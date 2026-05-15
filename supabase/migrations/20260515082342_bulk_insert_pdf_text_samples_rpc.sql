@@ -24,8 +24,8 @@ BEGIN
   -- Suppress the per-row trigger for this transaction
   SET LOCAL app.skip_parse_pdf_trigger = '1';
 
-  -- Clear existing sample rows
-  DELETE FROM pdf_text_samples;
+  -- Clear existing sample rows (WHERE clause required by pg_safeupdate)
+  DELETE FROM pdf_text_samples WHERE id IS NOT NULL;
 
   -- Insert all rows at once
   INSERT INTO pdf_text_samples (
