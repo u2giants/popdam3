@@ -13,7 +13,6 @@ LANGUAGE sql STABLE SECURITY DEFINER AS $$
        JOIN assets a ON a.id = pts.asset_id
        WHERE a.file_type = 'ai'
          AND a.is_deleted = false
-         AND a.thumbnail_url IS NULL
          AND pts.extracted_text LIKE '%saved without PDF Content%'
          AND NOT EXISTS (
            SELECT 1 FROM ai_sentinel_cleanup_log l WHERE l.ai_asset_id = a.id
