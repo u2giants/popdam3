@@ -1,213 +1,126 @@
 #Requires -RunAsAdministrator
-<#
-.SYNOPSIS
-  Installs the PopDAM Windows Render Agent as a Scheduled Task
-  that runs in an interactive desktop session (required for
-  Adobe Illustrator COM automation).
-
-.DESCRIPTION
-  Performs a preflight scrub before installation:
-    - Removes existing scheduled task if present
-    - Removes legacy NSSM service if present
-    - Cleans stale temp artifacts (popdam-gs-*, popdam-ink-*, popdam-im-*, magick-*)
-    - Recreates config/log directories cleanly
-
-  Then creates a Scheduled Task "PopDAM Windows Render Agent" that:
-    - Triggers at logon for the specified user
-    - Runs only when the user is logged on (interactive session)
-    - Restarts on failure (up to 3 times, 60s delay)
-    - Runs the launcher wrapper (handles drive mapping before starting agent)
-    - Stores logs in %ProgramData%\PopDAM\logs\
-
-.PARAMETER InstallDir
-  Path to the agent installation directory.
-  Default: C:\Program Files\PopDAM\WindowsAgent
-
-.PARAMETER Username
-  The Windows user account under which the task runs.
-  Default: current user ($env:USERNAME)
-
-.EXAMPLE
-  .\install-scheduled-task.ps1
-  .\install-scheduled-task.ps1 -InstallDir "D:\PopDAM\WindowsAgent"
-  .\install-scheduled-task.ps1 -Username "DOMAIN\renderuser"
-#>
-
-param(
-    [string]$InstallDir = "C:\Program Files\PopDAM\WindowsAgent",
-    [string]$Username = $env:USERNAME
-)
-
-$ErrorActionPreference = "Stop"
-$TaskName = "PopDAM Windows Render Agent"
-
-Write-Host ""
-Write-Host "╔══════════════════════════════════════════════════════════╗" -ForegroundColor Cyan
-Write-Host "║  PopDAM Windows Agent — Install                         ║" -ForegroundColor Cyan
-Write-Host "╚══════════════════════════════════════════════════════════╝" -ForegroundColor Cyan
-Write-Host ""
-
-# ── Preflight Scrub ─────────────────────────────────────────────────
-
-Write-Host "── Preflight Scrub ──" -ForegroundColor Yellow
-
-# Remove existing scheduled task
-$existing = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-if ($existing) {
-    Write-Host "  Stopping and removing existing task '$TaskName'..." -ForegroundColor Yellow
-    Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-    Start-Sleep -Seconds 2
-    Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false
-    Write-Host "  Existing task removed." -ForegroundColor Green
-} else {
-    Write-Host "  No existing task found." -ForegroundColor DarkGray
+param([string]$InstallDir = 'C:\Program Files\PopDAM\WindowsAgent', [switch]$VerifyOnly, [switch]$PreflightOnly)
+$ErrorActionPreference = 'Stop'
+$name = 'PopDAM Windows Render Agent'
+$account = 'popdam-render'
+$task = Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue
+function Test-BootTask($candidate) {
+    $local = Get-LocalUser -Name $account -ErrorAction SilentlyContinue
+    if (-not $local -or -not $local.Enabled) { return $false }
+    $admins = Get-LocalGroupMember -SID 'S-1-5-32-544'
+    if ($admins | Where-Object { $_.SID -eq $local.SID }) { return $false }
+    return $candidate -and $candidate.Principal.UserId -match '(^|\\)popdam-render$' -and
+        $candidate.Principal.LogonType -eq 'Password' -and $candidate.Principal.RunLevel -eq 'Limited' -and
+        ($candidate.Triggers | Where-Object { $_.CimClass.CimClassName -eq 'MSFT_TaskBootTrigger' }) -and
+        $candidate.Settings.MultipleInstances -eq 'IgnoreNew' -and $candidate.Settings.RestartCount -eq 3 -and
+        $candidate.Settings.RestartInterval -eq 'PT1M' -and $candidate.Settings.ExecutionTimeLimit -eq 'PT0S' -and
+        $candidate.Actions.Count -eq 1 -and $candidate.Actions[0].Execute -eq (Join-Path $InstallDir 'popdam-launcher.bat') -and
+        $candidate.Actions[0].WorkingDirectory -eq $InstallDir
 }
-
-# Remove legacy NSSM service
-$legacyService = Get-Service -Name "PopDAMWindowsAgent" -ErrorAction SilentlyContinue
-if ($legacyService) {
-    Write-Host "  Legacy service 'PopDAMWindowsAgent' detected — removing..." -ForegroundColor Yellow
-    Stop-Service -Name "PopDAMWindowsAgent" -Force -ErrorAction SilentlyContinue
-    Start-Sleep -Seconds 2
-    $nssm = Get-Command nssm -ErrorAction SilentlyContinue
-    if ($nssm) {
-        & nssm remove PopDAMWindowsAgent confirm 2>&1 | Out-Null
-    } else {
-        & sc.exe delete PopDAMWindowsAgent 2>&1 | Out-Null
+if (Test-BootTask $task) { Write-Output 'Canonical boot task preserved'; exit 0 }
+if ($task) { throw 'Existing noncompliant task requires reviewed host migration; installer will not change it.' }
+if ($PreflightOnly) {
+    if (Test-Path (Join-Path $InstallDir 'node.exe')) { throw 'Existing files without compliant task need reviewed migration' }
+    if (Get-LocalUser -Name $account -ErrorAction SilentlyContinue) { throw 'Existing account needs credential reconciliation' }
+    exit 0
+}
+if ($VerifyOnly) { throw 'Boot task not provisioned' }
+if (Get-LocalUser -Name $account -ErrorAction SilentlyContinue) { throw 'Existing account needs credential reconciliation' }
+foreach ($file in 'node.exe','popdam-launcher.bat','dist\index.js') {
+    if (-not (Test-Path -LiteralPath (Join-Path $InstallDir $file))) { throw 'Installation prerequisite missing' }
+}
+$recovery = Join-Path $env:ProgramData 'PopDAM-host-recovery'
+if (Test-Path $recovery) { throw 'Existing recovery checkpoint must be reconciled' }
+New-Item -ItemType Directory -Path $recovery | Out-Null
+$acl = New-Object System.Security.AccessControl.DirectorySecurity
+$acl.SetAccessRuleProtection($true, $false)
+foreach ($sid in 'S-1-5-18','S-1-5-32-544') {
+    $id = New-Object System.Security.Principal.SecurityIdentifier($sid)
+    $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($id,'FullControl','ContainerInherit,ObjectInherit','None','Allow')))
+}
+Set-Acl -LiteralPath $recovery -AclObject $acl
+Add-Type -AssemblyName System.Security
+$bytes = New-Object byte[] 48
+$rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+$rng.GetBytes($bytes); $rng.Dispose()
+$password = [Convert]::ToBase64String($bytes) + 'aA1!'
+$plainBytes = [Text.Encoding]::UTF8.GetBytes($password)
+$protected = [Security.Cryptography.ProtectedData]::Protect($plainBytes,$null,[Security.Cryptography.DataProtectionScope]::LocalMachine)
+[IO.File]::WriteAllBytes((Join-Path $recovery 'account-password.dpapi'),$protected)
+[Array]::Clear($plainBytes,0,$plainBytes.Length); [Array]::Clear($bytes,0,$bytes.Length)
+# A recoverable password exists before any account/task mutation. Vault escrow
+# must consume this protected recovery file through the reviewed canonical lane.
+@($InstallDir,(Join-Path $env:ProgramData 'PopDAM'),(Join-Path $InstallDir '.env'),(Join-Path $env:ProgramData 'PopDAM\agent-config.json')) | Where-Object { Test-Path -LiteralPath $_ } | ForEach-Object {
+    [pscustomobject]@{Path=$_;Sddl=(Get-Acl -LiteralPath $_).Sddl}
+} | ConvertTo-Json | Set-Content (Join-Path $recovery 'acls.json')
+$mutex=New-Object Threading.Mutex($false,'Global\PopDAMFreshInstallRecovery')
+$held=$false
+try {$held=$mutex.WaitOne(30000)} catch [Threading.AbandonedMutexException] {$held=$true}
+if(-not $held){throw 'Recovery lock busy'}
+try {
+New-Item -ItemType File -Path (Join-Path $recovery 'fresh-install.marker') | Out-Null
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'rollback-fresh-task.ps1') -Destination (Join-Path $recovery 'rollback.ps1')
+$rollbackAction = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -File "' + (Join-Path $recovery 'rollback.ps1') + '"')
+$rollbackTriggers = @(New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(10); New-ScheduledTaskTrigger -AtStartup)
+$rollbackSettings=New-ScheduledTaskSettingsSet -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit (New-TimeSpan -Minutes 5) -MultipleInstances IgnoreNew -StartWhenAvailable
+Register-ScheduledTask -TaskName 'PopDAM Fresh Install Recovery' -Action $rollbackAction -Trigger $rollbackTriggers -Settings $rollbackSettings -User 'SYSTEM' -RunLevel Highest | Out-Null
+if (Test-Path (Join-Path $recovery 'rolled-back.marker')) { throw 'Recovery already ran' }
+New-LocalUser -Name $account -Password (ConvertTo-SecureString $password -AsPlainText -Force) -PasswordNeverExpires | Out-Null
+Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $account
+foreach ($path in @($InstallDir,(Join-Path $env:ProgramData 'PopDAM'))) {
+    $current = Get-Acl -LiteralPath $path
+    $current.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule($account,'Modify','ContainerInherit,ObjectInherit','None','Allow')))
+    Set-Acl -LiteralPath $path -AclObject $current
+}
+$configAcl=New-Object Security.AccessControl.DirectorySecurity
+$configAcl.SetAccessRuleProtection($true,$false)
+foreach($identity in @('SYSTEM','BUILTIN\Administrators',$account)) {
+    $rights=if($identity -eq $account){'Modify'}else{'FullControl'}
+    $configAcl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule($identity,$rights,'ContainerInherit,ObjectInherit','None','Allow')))
+}
+Set-Acl -LiteralPath (Join-Path $env:ProgramData 'PopDAM') -AclObject $configAcl
+foreach ($path in @((Join-Path $InstallDir '.env'),(Join-Path $env:ProgramData 'PopDAM\agent-config.json'))) {
+    if (-not (Test-Path -LiteralPath $path)) { continue }
+    $fileAcl = New-Object Security.AccessControl.FileSecurity
+    $fileAcl.SetAccessRuleProtection($true,$false)
+    foreach ($identity in @('SYSTEM','BUILTIN\Administrators',$account)) {
+        $rights = if ($identity -eq $account) { if ($path.EndsWith('.env')) { 'Read' } else { 'Modify' } } else { 'FullControl' }
+        $fileAcl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule($identity,$rights,'Allow')))
     }
-    Write-Host "  Legacy service removed." -ForegroundColor Green
-} else {
-    Write-Host "  No legacy service found." -ForegroundColor DarkGray
+    Set-Acl -LiteralPath $path -AclObject $fileAcl
 }
+$action = New-ScheduledTaskAction -Execute (Join-Path $InstallDir 'popdam-launcher.bat') -WorkingDirectory $InstallDir
+$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -DontStopOnIdleEnd -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -StartWhenAvailable -MultipleInstances IgnoreNew
+$triggers = @(New-ScheduledTaskTrigger -AtStartup; New-ScheduledTaskTrigger -AtLogOn -User $account)
+Register-ScheduledTask -TaskName $name -Action $action -Settings $settings -Trigger $triggers -User $account -Password $password -RunLevel Limited | Out-Null
+$password = $null
+# Exact-task read/run access preserves the agent's self-update restart.
+$sid = (Get-LocalUser -Name $account).SID.Value
+$service = New-Object -ComObject Schedule.Service
+$service.Connect()
+$registered = $service.GetFolder('\').GetTask($name)
+$sddl = $registered.GetSecurityDescriptor(4)
+$security = New-Object Security.AccessControl.RawSecurityDescriptor($sddl)
+$ace = New-Object Security.AccessControl.CommonAce([Security.AccessControl.AceFlags]::None,[Security.AccessControl.AceQualifier]::AccessAllowed,0x1200a9,(New-Object Security.Principal.SecurityIdentifier($sid)),$false,$null)
+$security.DiscretionaryAcl.InsertAce($security.DiscretionaryAcl.Count,$ace)
+$registered.SetSecurityDescriptor($security.GetSddlForm([Security.AccessControl.AccessControlSections]::Access),0)
+if (-not (Test-BootTask (Get-ScheduledTask -TaskName $name))) { throw 'Boot task verification failed; protected recovery retained' }
+Write-Output 'Boot task installed; protected recovery retained; vault escrow and runtime proof required'
 
-# Clean stale temp artifacts
-$tempDir = $env:LOCALAPPDATA + "\Temp"
-if (-not (Test-Path $tempDir)) { $tempDir = $env:TEMP }
-$dirPrefixes = @("popdam-gs-*", "popdam-ink-*", "popdam-im-*")
-$filePrefixes = @("magick-*")
-$cleanedCount = 0
-
-foreach ($prefix in $dirPrefixes) {
-    $matches = Get-ChildItem -Path $tempDir -Directory -Filter $prefix -ErrorAction SilentlyContinue
-    foreach ($d in $matches) {
-        try {
-            Remove-Item -Recurse -Force $d.FullName -ErrorAction Stop
-            $cleanedCount++
-        } catch { <# locked, ignore #> }
+} catch {
+    # In-process compensation; executor-loss recovery remains a separate review gate.
+    # Fresh-install path never replaces a prior task/account. Recovery files stay.
+    $created = Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue
+    if ($created -and $created.State -ne 'Running') {
+        Unregister-ScheduledTask -TaskName $name -Confirm:$false -ErrorAction SilentlyContinue
     }
-}
-foreach ($prefix in $filePrefixes) {
-    $matches = Get-ChildItem -Path $tempDir -File -Filter $prefix -ErrorAction SilentlyContinue
-    foreach ($f in $matches) {
-        try {
-            Remove-Item -Force $f.FullName -ErrorAction Stop
-            $cleanedCount++
-        } catch { <# locked, ignore #> }
+    $user = Get-LocalUser -Name $account -ErrorAction SilentlyContinue
+    if ($user) { Disable-LocalUser -Name $account }
+    foreach ($saved in (Get-Content (Join-Path $recovery 'acls.json') -Raw | ConvertFrom-Json)) {
+        $previous = Get-Acl -LiteralPath $saved.Path
+        $previous.SetSecurityDescriptorSddlForm($saved.Sddl)
+        Set-Acl -LiteralPath $saved.Path -AclObject $previous
     }
+    throw 'Fresh task provisioning failed; account disabled, original ACLs restored, protected recovery retained'
 }
-if ($cleanedCount -gt 0) {
-    Write-Host "  Cleaned $cleanedCount stale temp items." -ForegroundColor Green
-} else {
-    Write-Host "  No stale temp artifacts." -ForegroundColor DarkGray
-}
-
-Write-Host ""
-
-# ── Validate install directory ──────────────────────────────────
-
-Write-Host "── Validation ──" -ForegroundColor Yellow
-
-$LauncherBat = Join-Path $InstallDir "popdam-launcher.bat"
-$NodeExe = Join-Path $InstallDir "node.exe"
-$EntryPoint = Join-Path $InstallDir "dist\index.js"
-
-if (-not (Test-Path $NodeExe)) {
-    Write-Error "node.exe not found at $NodeExe — is the agent installed?"
-    exit 1
-}
-if (-not (Test-Path $EntryPoint)) {
-    Write-Error "dist\index.js not found at $EntryPoint — is the agent built?"
-    exit 1
-}
-if (-not (Test-Path $LauncherBat)) {
-    Write-Warning "popdam-launcher.bat not found at $LauncherBat — drive mapping will not work."
-    Write-Host "  Falling back to direct node.exe execution." -ForegroundColor Yellow
-    $LauncherBat = $null
-} else {
-    Write-Host "  All required files found." -ForegroundColor Green
-}
-
-# ── Ensure ProgramData directories exist (clean) ────────────────
-
-$ConfigDir = Join-Path $env:ProgramData "PopDAM"
-$LogDir = Join-Path $ConfigDir "logs"
-New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
-Write-Host "  Config dir: $ConfigDir"
-Write-Host "  Log dir:    $LogDir"
-
-Write-Host ""
-
-# ── Create the scheduled task ───────────────────────────────────
-
-Write-Host "── Task Registration ──" -ForegroundColor Yellow
-Write-Host "  Install dir : $InstallDir"
-Write-Host "  User        : $Username"
-
-# Action: run launcher.bat (or node.exe directly as fallback)
-if ($LauncherBat) {
-    $action = New-ScheduledTaskAction `
-        -Execute $LauncherBat `
-        -WorkingDirectory $InstallDir
-    Write-Host "  Launcher    : $LauncherBat"
-} else {
-    $action = New-ScheduledTaskAction `
-        -Execute $NodeExe `
-        -Argument "dist\index.js" `
-        -WorkingDirectory $InstallDir
-    Write-Host "  Launcher    : $NodeExe dist\index.js (direct)"
-}
-
-# Trigger: at logon for the specified user
-$trigger = New-ScheduledTaskTrigger -AtLogOn -User $Username
-
-# Settings: restart on failure, don't stop on idle, run indefinitely
-$settings = New-ScheduledTaskSettingsSet `
-    -AllowStartIfOnBatteries `
-    -DontStopIfGoingOnBatteries `
-    -DontStopOnIdleEnd `
-    -RestartCount 3 `
-    -RestartInterval (New-TimeSpan -Seconds 60) `
-    -ExecutionTimeLimit (New-TimeSpan -Days 0) `
-    -StartWhenAvailable `
-    -MultipleInstances IgnoreNew
-
-# Principal: run only when user is logged on (interactive session)
-$principal = New-ScheduledTaskPrincipal `
-    -UserId $Username `
-    -LogonType Interactive `
-    -RunLevel Highest
-
-Register-ScheduledTask `
-    -TaskName $TaskName `
-    -Action $action `
-    -Trigger $trigger `
-    -Settings $settings `
-    -Principal $principal `
-    -Description "PopDAM Windows Render Agent — renders AI/PSD thumbnails using Adobe Illustrator. Requires interactive desktop session for COM automation." `
-    -Force
-
-# ── Verify ──────────────────────────────────────────────────────
-
-$task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-if ($task) {
-    Write-Host ""
-    Write-Host "SUCCESS: Scheduled task '$TaskName' created." -ForegroundColor Green
-    Write-Host ""
-    Write-Host "  To start now  : Start-ScheduledTask -TaskName '$TaskName'"
-    Write-Host "  To verify     : .\verify-agent.ps1"
-    Write-Host "  Logs          : $LogDir"
-    Write-Host ""
-} else {
-    Write-Error "Failed to create scheduled task."
-    exit 1
-}
+finally { $mutex.ReleaseMutex(); $mutex.Dispose() }
