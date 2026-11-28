@@ -370,14 +370,17 @@ async function gatherWork(offset: number, target: number): Promise<{ items: Rich
     const eligible = window.filter((r) => r.filename && r.extracted_text && isStyleGuideSourcePdf({ filename: r.filename, file_type: "pdf" }));
     if (eligible.length > 0) {
       const ids = eligible.map((r) => r.asset_id);
-      const [{ data: assetRows, error: assetErr }, { data: existing, error: exErr }] = await Promise.all([
-        client.from("assets").select("id, sku, style_group_id, is_deleted").in("id", ids),
-        // dam.* is not exposed to PostgREST, so go through the public RPC wrapper.
-        client.rpc("get_pdf_rich_extraction_hashes", { p_asset_ids: ids }),
-      ]);
-      if (assetErr) throw new Error(assetErr.message);
-      if (exErr) throw new Error(exErr.message);
-      const assetById = new Map((assetRows ?? []).filter((a) => !a.is_deleted).map((a) => [a.id as string, a]));
+      // .in() puts every id in the URL; a full window of UUIDs is too long (HTTP 400), so chunk it.
+      const assetRows: Array<Record<string, unknown>> = [];
+      for (let c = 0; c < ids.length; c += 150) {
+        const { data, error: assetErr } = await client.from("assets").select("id, sku, style_group_id, is_deleted").in("id", ids.slice(c, c + 150));
+        if (assetErr) throw new Error(assetErr.message || "assets lookup failed");
+        assetRows.push(...(data ?? []));
+      }
+      // dam.* is not exposed to PostgREST, so go through the public RPC wrapper (POST body, no URL limit).
+      const { data: existing, error: exErr } = await client.rpc("get_pdf_rich_extraction_hashes", { p_asset_ids: ids });
+      if (exErr) throw new Error(exErr.message || "rich extraction hash lookup failed");
+      const assetById = new Map(assetRows.filter((a) => !a.is_deleted).map((a) => [a.id as string, a]));
       const existingByAsset = new Map(((existing ?? []) as Array<RichPdfExtractionState & { asset_id: string }>).map((r) => [r.asset_id, r]));
       const now = Date.now();
       for (const r of eligible) {
