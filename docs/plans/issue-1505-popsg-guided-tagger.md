@@ -19,9 +19,10 @@ Issue: https://github.com/u2giants/popdam3/issues/1505
 | 2. Catalog guide module + tests | ✅ 2026-11-27 | `apps/worker/src/handlers/popsg-catalog-guide.test.ts` (commit ab8e976a9) |
 | 3. Guided prompt + save (vision-v2) | ✅ 2026-11-27 | `apps/worker/src/handlers/popsg-ai-tag.test.ts` (commit ab8e976a9) |
 | 4. PR merged, worker deployed | ✅ 2026-11-27 4:10 PM EST | merge ab8e976a9; Railway deployment 03328571 SUCCESS |
-| 5. Backup + wipe vision_ai | ⬜ open | |
-| 6. Sample run + quality check | ⬜ open | |
-| 7. Full re-tag | ⬜ open | |
+| 5. Backup + wipe vision_ai | ✅ 2026-11-27 6:45 PM EST | private backup on edge-dev3 (913,175 rows, gzip JSONL under the owner's home `backups/popdam3-1505/`); re-check: `select count(*) from public.style_guide_file_tags where source='vision_ai' and created_at < '2026-11-27 23:45Z'` = 0 |
+| 6. Sample run + quality check | ✅ 2026-11-27 6:50 PM EST | run `popsg-guided-20261127` at concurrency 8: 57 files, 0 failures; 25 character-tagged files all on-property; 6 thumbnails viewed correct (issue #1505 comment 7230406824) |
+| 7. Full re-tag | 🟡 PAUSED 2026-11-28 6:50 PM EST | 37,871 files completed vision-v2; 151,505 failed `ai_call` "OpenRouter 403 Key limit exceeded (daily limit)" from 1:56 AM EST 11-28; Straitly backup did not take over. Next: step 7a. Re-check: `select status,count(*) from public.style_guide_tagging_state where pipeline='vision' and rule_version='vision-v2' group by 1` |
+| 7a. Failover: OpenRouter 402/403 key or credit limit → Straitly, then resume run | ⬜ open | see HANDOFF.d/2026-11-27T2110Z-edge-dev3-claude-popsg-guided-tagger.md |
 | 8. Search test set, no PopSG regression | ⬜ open | |
 | 9. Phase 2: scraped file-name candidates (shared-db) | ⬜ open | |
 
