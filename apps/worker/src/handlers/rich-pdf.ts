@@ -274,8 +274,9 @@ async function readPending(): Promise<PendingRichPdfBatch | null> {
   return v && typeof v.batch_id === "string" ? v : null;
 }
 
+/** admin_config.value is NOT NULL, so "no batch" is stored as {}. */
 async function writePending(value: PendingRichPdfBatch | null): Promise<void> {
-  const { error } = await db().from("admin_config").upsert({ key: PENDING_BATCH_KEY, value, updated_at: new Date().toISOString() }, { onConflict: "key" });
+  const { error } = await db().from("admin_config").upsert({ key: PENDING_BATCH_KEY, value: value ?? {}, updated_at: new Date().toISOString() }, { onConflict: "key" });
   if (error) throw new Error(error.message);
 }
 
