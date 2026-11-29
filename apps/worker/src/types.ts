@@ -112,5 +112,7 @@ export interface BatchResult {
   retry_page_size?: number;
   last_stage?: OperationStage;
   last_stage_started_at?: string;
+  /** End this tick now (state is saved) so other operations run; the op resumes next tick. */
+  yield_tick?: boolean;
   [key: string]: unknown;
 }
