@@ -11,6 +11,7 @@ import { logger } from "../logger.js";
 import { getOpenRouterApiKey } from "../openrouter-key.js";
 import { getGoogleAiApiKey } from "../google-ai-key.js";
 import { getMetaApiKey } from "../provider-api-key.js";
+import { zaiCodingKeyIfAvailable, zaiCodingChatCompletion } from "../zai-coding.js";
 import { isDirectGeminiBatchModel } from "../gemini-batch.js";
 import { imageContent, publicImageContent, tool, OpenRouterError, type ChatCompletionRequest, type ChatMessage, type OpenRouterProviderInfo } from "../openrouter.js";
 import { getRuntimeModelCapabilities } from "../model-capabilities.js";
@@ -628,6 +629,7 @@ export function isRetryableTagTransportError(error: unknown): boolean {
   return error.name === "TimeoutError" || error.name === "AbortError" || /(?:timed out|timeout|fetch failed)/i.test(error.message);
 }
 
+let lastZaiFallbackLog = 0;
 export async function callTagAssetModel(
   apiKey: string,
   model: string,
@@ -637,6 +639,32 @@ export async function callTagAssetModel(
   provider?: ChatCompletionRequest["provider"],
   characterCatalogIds?: string[],
 ): Promise<TagAssetCompletionResult> {
+  // Owner decision 2026-11-29: z-ai/ GLM goes to the z.ai GLM Coding Plan
+  // subscription first; any failure falls back to the OpenRouter path below.
+  const zaiKey = await zaiCodingKeyIfAvailable(model);
+  if (zaiKey) {
+    try {
+      const sub = await executeStructuredOutput({
+        apiKey: zaiKey, model, messages, schemaName: "tag_asset", schema: tagAssetSchemaForCharacters(characterCatalogIds),
+        capabilities: { modelId: model, imageInput: true, tools: false, toolChoice: false, toolChoiceModes: [], structuredOutputs: false, jsonObject: true,
+          prefer: ["json_object" as const], source: "override" as const, fetchedAt: new Date().toISOString() },
+        timeoutMs, maxTokens, budgetMs: TAG_LADDER_BUDGET_MS, completion: zaiCodingChatCompletion, otherProviderRetry: false,
+        isTerminalError: () => true,
+        validate(raw) {
+          const value = normalizeTagAssetData(raw);
+          validateTagAssetData(value, "structured");
+          if (characterCatalogIds !== undefined) validateTagCharacterBinding(value.character_ids, characterCatalogIds);
+          return value;
+        },
+      });
+      return { tagData: sub.value, usage: sub.usage as TagAssetCompletionResult["usage"], outputMode: sub.outputMode, providerInfo: sub.providerInfo, retryCount: sub.repairCount, attempts: sub.attempts };
+    } catch (error) {
+      if (Date.now() - lastZaiFallbackLog > 60_000) {
+        lastZaiFallbackLog = Date.now();
+        logger.warn("ai-tag: z.ai subscription failed, falling back to OpenRouter", { model, error: (error instanceof Error ? error.message : String(error)).slice(0, 300) });
+      }
+    }
+  }
   const directMeta = isMetaDirectModel(model);
   const directColab = isColabDirectModel(model);
   let selectedApiKey = apiKey;
