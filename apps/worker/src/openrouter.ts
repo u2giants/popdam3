@@ -24,7 +24,41 @@ const OPENROUTER_BATCH_URL = "https://openrouter.ai/api/beta/batches";
 const OPENROUTER_GENERATION_URL = "https://openrouter.ai/api/v1/generation";
 const OPENAI_DIRECT_URL = "https://api.openai.com/v1/chat/completions";
 const STRAITLY_URL = "https://api.straitly.ai/v1/chat/completions";
+const OPENROUTER_LIMIT_COOLDOWN_MS = 5 * 60_000;
 let straitlyInFlight = 0;
+let openRouterLimitUntil = 0;
+let openRouterLimitLoggedUntil = 0;
+
+/**
+ * True when OpenRouter rejected the call for key/credit/spend exhaustion
+ * (HTTP 402, or HTTP 403 whose body reports a key/credit/spend/daily limit).
+ * Invalid-key 403s and policy refusals return false so they still fail loudly.
+ */
+export function isOpenRouterLimitError(status: number, body: string): boolean {
+  if (status === 402) return true;
+  if (status !== 403) return false;
+  return /\b(key|spend|credit|daily|weekly|monthly|usage)\s+limit\b|\blimit\s+exceeded\b|\binsufficient\s+credits?\b|\bout\s+of\s+credits?\b/i.test(body);
+}
+
+export function isOpenRouterLimited(now = Date.now()): boolean {
+  return now < openRouterLimitUntil;
+}
+
+export function markOpenRouterLimited(status?: number, now = Date.now()): void {
+  openRouterLimitUntil = Math.max(openRouterLimitUntil, now + OPENROUTER_LIMIT_COOLDOWN_MS);
+  if (now >= openRouterLimitLoggedUntil) {
+    openRouterLimitLoggedUntil = openRouterLimitUntil;
+    logger.warn("openrouter: key/credit limit reached, routing eligible calls to Straitly", {
+      status,
+      cooldownMs: OPENROUTER_LIMIT_COOLDOWN_MS,
+    });
+  }
+}
+
+export function resetOpenRouterLimitForTests(): void {
+  openRouterLimitUntil = 0;
+  openRouterLimitLoggedUntil = 0;
+}
 
 /**
  * Owner decision 2026-11-24: every interactive chat model that is not OpenAI
@@ -650,14 +684,18 @@ async function chatCompletionUnlogged(
     const provider = rest.length ? { ...otherProvider, ignore: rest } : otherProvider;
     request = { ...request, provider: Object.keys(provider).length ? provider : undefined };
   }
+  const openRouterLimited = isOpenRouterLimited();
   const straitlyMode = !skipStraitly && !openAiRouting && isStraitlyModel(request.model) ? await straitlyRouting() : null;
-  // "share:N" fills Straitly up to N requests in flight; the overflow goes to OpenRouter.
-  const straitlyShare = straitlyMode?.cap !== undefined && straitlyInFlight < straitlyMode.cap;
-  if (straitlyShare) straitlyInFlight++;
+  // "share:N" fills Straitly up to N requests in flight; the overflow goes to OpenRouter,
+  // unless OpenRouter is currently in a key/credit-limit cooldown.
+  const straitlyAllowed = straitlyMode !== null && (straitlyMode.cap === undefined || straitlyInFlight < straitlyMode.cap || openRouterLimited);
+  const straitlyShare = straitlyAllowed && straitlyMode?.cap !== undefined;
+  let straitlyInFlightCounted = straitlyShare;
+  if (straitlyInFlightCounted) straitlyInFlight++;
   let label = "OpenRouter";
   try {
-  const straitlyKey = straitlyMode && (straitlyMode.cap === undefined || straitlyShare) ? await getStraitlyApiKey() : null;
-  const straitly = straitlyKey !== null;
+  const straitlyKey = straitlyAllowed ? await getStraitlyApiKey() : null;
+  let straitly = straitlyKey !== null;
   if (straitly && !straitlyKey) {
     throw new OpenRouterError(401, "STRAITLY_API_KEY is not configured");
   }
@@ -676,13 +714,14 @@ async function chatCompletionUnlogged(
     : cheapest
     ? { ...request, provider: { sort: "price", allow_fallbacks: true, require_parameters: true, ...(allowlist ? { only: allowlist } : {}), ...(request.provider?.ignore?.length ? { ignore: request.provider.ignore } : {}) } }
     : { ...request, model: withExactoRouting(request.model) };
-  const url = openAiDirect ? OPENAI_DIRECT_URL : straitly ? STRAITLY_URL : OPENROUTER_URL;
-  const headers = openAiDirect
+  let url = openAiDirect ? OPENAI_DIRECT_URL : straitly ? STRAITLY_URL : OPENROUTER_URL;
+  let headers: Record<string, string> = openAiDirect
     ? { Authorization: `Bearer ${openAiRouting.apiKey}`, "Content-Type": "application/json" }
     : straitly
     ? { Authorization: `Bearer ${straitlyKey}`, "Content-Type": "application/json" }
     : openRouterHeaders(apiKey);
   label = openAiDirect ? "OpenAI" : straitly ? "Straitly" : "OpenRouter";
+  let failedOverToStraitly = false;
   let lastError: Error | null = null;
 
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
@@ -733,6 +772,28 @@ async function chatCompletionUnlogged(
     const errBody = await response.text();
     const errJson = parseJsonRecord(errBody);
 
+    if (!openAiDirect && !straitly && !failedOverToStraitly && isOpenRouterLimitError(response.status, errBody) && isStraitlyModel(request.model)) {
+      const fallbackMode = await straitlyRouting();
+      const fallbackKey = fallbackMode ? await getStraitlyApiKey() : "";
+      if (fallbackMode !== null && fallbackKey) {
+        markOpenRouterLimited(response.status);
+        if (!skipStraitly) {
+          failedOverToStraitly = true;
+          straitly = true;
+          label = "Straitly";
+          url = STRAITLY_URL;
+          headers = { Authorization: `Bearer ${fallbackKey}`, "Content-Type": "application/json" };
+          currentRequest = toStraitlyRequest(request);
+          if (fallbackMode.cap !== undefined && !straitlyInFlightCounted) {
+            straitlyInFlight++;
+            straitlyInFlightCounted = true;
+          }
+          attempt = -1;
+          continue;
+        }
+      }
+    }
+
     // OpenAI direct rejects some parameters on reasoning models (e.g. a
     // non-default temperature). Drop the named parameter once and retry.
     const unsupported = openAiDirect ? unsupportedOpenAiParam(response.status, errBody) : null;
@@ -768,7 +829,7 @@ async function chatCompletionUnlogged(
     if (error && typeof error === "object" && !("endpoint" in error)) (error as { endpoint?: string }).endpoint = label.toLowerCase();
     throw error;
   } finally {
-    if (straitlyShare) straitlyInFlight--;
+    if (straitlyInFlightCounted) straitlyInFlight--;
   }
 }
 

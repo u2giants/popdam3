@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildOpenRouterBatchPayload, chatCompletion, getOpenRouterBatch, isToolChoiceCompatibilityError, submitOpenRouterBatch, withExactoRouting } from "./openrouter.js";
+import { buildOpenRouterBatchPayload, chatCompletion, getOpenRouterBatch, isOpenRouterLimited, isOpenRouterLimitError, isToolChoiceCompatibilityError, resetOpenRouterLimitForTests, submitOpenRouterBatch, withExactoRouting } from "./openrouter.js";
 import { AmbiguousBatchSubmissionError, DefinitiveBatchRejectionError } from "./batch-submission-error.js";
-import { setOpenRouterRoutingForTests } from "./provider-api-key.js";
+import { setOpenRouterRoutingForTests, setStraitlyApiKeyForTests, setStraitlyRoutingForTests } from "./provider-api-key.js";
 setOpenRouterRoutingForTests("exacto");
 
 test("appends :exacto to a bare model slug", () => {
@@ -172,4 +172,80 @@ test("known provider metadata avoids a second generation lookup", async () => {
     assert.equal(result.providerInfo?.provider, "test-provider");
     assert.equal(calls, 1);
   } finally { globalThis.fetch = original; }
+});
+
+test("classifies OpenRouter 402 and key/credit-limit 403s, but not bad-key 403s", () => {
+  assert.equal(isOpenRouterLimitError(402, "Payment required"), true);
+  assert.equal(isOpenRouterLimitError(403, '{"error":{"message":"Key limit exceeded (daily limit)."}}'), true);
+  assert.equal(isOpenRouterLimitError(403, "Insufficient credits"), true);
+  assert.equal(isOpenRouterLimitError(403, '{"error":{"message":"Invalid API key"}}'), false);
+  assert.equal(isOpenRouterLimitError(403, "Forbidden"), false);
+  assert.equal(isOpenRouterLimitError(401, "Key limit exceeded"), false);
+});
+
+test("OpenRouter 402/403 key-limit fails over to Straitly and remembers cooldown; other 403 fails loudly", async () => {
+  resetOpenRouterLimitForTests();
+  setStraitlyApiKeyForTests("st-key");
+  setStraitlyRoutingForTests("share:0");
+  const original = globalThis.fetch;
+  const urls: string[] = [];
+  try {
+    globalThis.fetch = async (input) => {
+      const url = String(input);
+      urls.push(url);
+      if (url.includes("openrouter.ai")) {
+        return new Response(JSON.stringify({ error: { message: "Key limit exceeded (daily limit).", code: 403 } }), { status: 403 });
+      }
+      return new Response(JSON.stringify({ id: "st-1", choices: [{ message: { content: "from-straitly" } }] }), { status: 200 });
+    };
+    const first = await chatCompletion("or-key", { model: "z-ai/glm-5.3-flash", messages: [{ role: "user", content: "hi" }] });
+    assert.equal(first.content, "from-straitly");
+    assert.equal(first.providerInfo?.provider, "straitly");
+    assert.equal(isOpenRouterLimited(), true);
+    assert.deepEqual(urls, [
+      "https://openrouter.ai/api/v1/chat/completions",
+      "https://api.straitly.ai/v1/chat/completions",
+    ]);
+
+    // Subsequent calls go straight to Straitly while the cooldown is active.
+    const second = await chatCompletion("or-key", { model: "z-ai/glm-5.3-flash", messages: [{ role: "user", content: "hi" }] });
+    assert.equal(second.content, "from-straitly");
+    assert.deepEqual(urls, [
+      "https://openrouter.ai/api/v1/chat/completions",
+      "https://api.straitly.ai/v1/chat/completions",
+      "https://api.straitly.ai/v1/chat/completions",
+    ]);
+
+    // HTTP 402 also fails over to Straitly.
+    resetOpenRouterLimitForTests();
+    urls.length = 0;
+    globalThis.fetch = async (input) => {
+      const url = String(input);
+      urls.push(url);
+      if (url.includes("openrouter.ai")) return new Response("Payment required", { status: 402 });
+      return new Response(JSON.stringify({ id: "st-2", choices: [{ message: { content: "ok-402" } }] }), { status: 200 });
+    };
+    const paid = await chatCompletion("or-key", { model: "z-ai/glm-5.3-flash", messages: [{ role: "user", content: "hi" }] });
+    assert.equal(paid.content, "ok-402");
+    assert.equal(isOpenRouterLimited(), true);
+
+    // A non-limit 403 (e.g. bad key) still fails loudly without calling Straitly.
+    resetOpenRouterLimitForTests();
+    urls.length = 0;
+    globalThis.fetch = async (input) => {
+      urls.push(String(input));
+      return new Response(JSON.stringify({ error: { message: "Invalid API key" } }), { status: 403 });
+    };
+    await assert.rejects(
+      chatCompletion("or-key", { model: "z-ai/glm-5.3-flash", messages: [{ role: "user", content: "hi" }] }),
+      /OpenRouter 403:.*Invalid API key/,
+    );
+    assert.equal(isOpenRouterLimited(), false);
+    assert.deepEqual(urls, ["https://openrouter.ai/api/v1/chat/completions"]);
+  } finally {
+    globalThis.fetch = original;
+    resetOpenRouterLimitForTests();
+    setStraitlyApiKeyForTests(null);
+    setStraitlyRoutingForTests(null);
+  }
 });
