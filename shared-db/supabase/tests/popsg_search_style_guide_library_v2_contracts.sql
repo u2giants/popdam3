@@ -22,7 +22,7 @@ begin
   if to_regprocedure('public.search_style_guide_library_v2(text,text,text[],text[],text[],text[],text[],text[],text[],text[],timestamptz,timestamptz,text,integer,integer,extensions.vector(768),real,text,boolean)') is null then
     raise exception 'contract 1: v2 search RPC is missing';
   end if;
-  if md5((select p.prosrc from pg_proc p where p.oid = to_regprocedure('public.search_style_guide_library_v2(text,text,text[],text[],text[],text[],text[],text[],text[],text[],timestamptz,timestamptz,text,integer,integer,extensions.vector(768),real,text,boolean)'))) <> '9cd54a3f33e71d96687776c949a0dd37' then
+  if md5((select p.prosrc from pg_proc p where p.oid = to_regprocedure('public.search_style_guide_library_v2(text,text,text[],text[],text[],text[],text[],text[],text[],text[],timestamptz,timestamptz,text,integer,integer,extensions.vector(768),real,text,boolean)'))) <> '4cdf74e501875ef99580afa421262f19' then
     raise exception 'contract 1: v2 search body is not the reviewed semantic stage-2 body';
   end if;
   if to_regprocedure('public.search_style_guide_library_v2(text,text,text[],text[],text[],text[],text[],text[],text[],text[],timestamptz,timestamptz,text,integer,integer)') is not null then
@@ -454,6 +454,50 @@ begin
        or public.search_style_guide_library_v2(p_result_mode => v_mode, p_include_facets => false)->'facets'
           is distinct from '{}'::jsonb then
       raise exception 'contract 15: % default browse must honor p_include_facets', v_mode;
+    end if;
+  end loop;
+
+  -- Contract 16 (popdam3#1430): keyword matches (even weight D) always rank
+  -- above semantic-only matches (even cosine 1.0) in both files and guides
+  -- modes, while semantic-only matches stay in results below them.
+  update public.style_guide_search_documents
+     set search_vector = case
+           when style_guide_file_id = '25060000-0000-4000-8000-000000000011'
+             then setweight(to_tsvector('simple', 'zzwordoverpic'), 'D')
+           else to_tsvector('simple', 'zzsemanticpic')
+         end,
+         embedding = case
+           when style_guide_file_id = '25060000-0000-4000-8000-000000000013'
+             then (select ('[' || string_agg('0.001', ',') || ']')::extensions.vector
+                     from generate_series(1, 768))
+           else null
+         end,
+         embedding_model = case
+           when style_guide_file_id = '25060000-0000-4000-8000-000000000013'
+             then 'google/siglip2-base-patch16-naflex'
+           else null
+         end
+   where style_guide_file_id in (
+     '25060000-0000-4000-8000-000000000011',
+     '25060000-0000-4000-8000-000000000013');
+
+  foreach v_mode in array array['files', 'guides']
+  loop
+    v_result := public.search_style_guide_library_v2(
+      p_result_mode => v_mode, p_query => 'zzwordoverpic',
+      p_query_embedding => (select ('[' || string_agg('0.001', ',') || ']')::extensions.vector
+                              from generate_series(1, 768)),
+      p_sort => 'relevance', p_limit => 200);
+    if (v_result->>'total')::integer is distinct from 2
+       or jsonb_array_length(v_result->'results') is distinct from 2
+       or (v_mode = 'files' and (
+             (v_result->'results'->0->>'style_guide_file_id') is distinct from '25060000-0000-4000-8000-000000000011'
+             or (v_result->'results'->1->>'style_guide_file_id') is distinct from '25060000-0000-4000-8000-000000000013'))
+       or (v_mode = 'guides' and (
+             (v_result->'results'->0->>'style_guide_name') is distinct from 'GuideA'
+             or (v_result->'results'->1->>'style_guide_name') is distinct from 'GuideB')) then
+      raise exception 'contract 16: % keyword match must precede semantic-only row: %',
+        v_mode, v_result;
     end if;
   end loop;
 
