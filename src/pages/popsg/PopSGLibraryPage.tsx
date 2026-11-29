@@ -438,7 +438,10 @@ function FileDetailSheet({
                     const url = file.thumbnail_url!;
                     const name = `${file.filename.replace(/\.[^.]+$/, "")}-preview${url.match(/\.(jpe?g|png|webp)(?:\?|$)/i)?.[0].replace(/\?$/, "") ?? ".jpg"}`;
                     try {
-                      const res = await fetch(url);
+                      // Spaces has no CORS; use the same-origin /spaces/ proxy (nginx.conf).
+                      const u = new URL(url);
+                      const fetchUrl = u.hostname.endsWith("digitaloceanspaces.com") ? `/spaces${u.pathname}${u.search}` : url;
+                      const res = await fetch(fetchUrl);
                       if (!res.ok) throw new Error(String(res.status));
                       const href = URL.createObjectURL(await res.blob());
                       const a = document.createElement("a");
