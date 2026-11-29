@@ -1,4 +1,5 @@
-import { useState, useMemo, useEffect } from "react";
+import { openPreview, previewPosition, previewStep } from "./filePreview";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { formatDate } from "@/lib/format-date";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -353,31 +354,33 @@ function FolderTree({
 // ── File detail sheet ────────────────────────────────────────────────
 
 function FileDetailSheet({
-  file,
-  siblings = [],
-  onNavigate,
-  onClose,
+  preview, onNavigate, onClose, restoreFocus,
 }: {
-  file: StyleGuideFile | null;
-  siblings?: StyleGuideFile[];
-  onNavigate?: (file: StyleGuideFile) => void;
+  preview: ReturnType<typeof openPreview<StyleGuideFile>>;
+  onNavigate: (index: number) => void;
   onClose: () => void;
+  restoreFocus: () => void;
 }) {
-  const index = file ? siblings.findIndex((s) => s.id === file.id) : -1;
-  const prev = index > 0 ? siblings[index - 1] : null;
-  const next = index >= 0 && index < siblings.length - 1 ? siblings[index + 1] : null;
-  useEffect(() => {
-    if (!file || !onNavigate) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "ArrowLeft" && prev) onNavigate(prev);
-      if (e.key === "ArrowRight" && next) onNavigate(next);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [file, prev, next, onNavigate]);
+  const position = preview && previewPosition(preview);
+  const file = position?.file;
   return (
     <Sheet open={!!file} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent className="w-[96vw] overflow-y-auto sm:max-w-[96vw] lg:w-[90vw] lg:max-w-[90vw]">
+      <SheetContent
+        className="w-[96vw] overflow-y-auto sm:max-w-[96vw] lg:w-[90vw] lg:max-w-[90vw]"
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          restoreFocus();
+        }}
+        onKeyDown={(event) => {
+          if (!preview || !position) return;
+          const step = previewStep(event, event.currentTarget.contains(event.target as Node), position.previous, position.next);
+          if (step) {
+            event.preventDefault();
+            event.currentTarget.focus();
+            onNavigate(preview.index + step);
+          }
+        }}
+      >
         {file && (() => {
           const pathSegments = file.relative_path.split("/").filter(Boolean);
           return (
@@ -390,13 +393,13 @@ function FileDetailSheet({
               <div className="flex flex-col gap-6 lg:flex-row">
               {/* Thumbnail */}
               <div className="relative mb-4 flex aspect-square items-center justify-center overflow-hidden rounded-lg border border-border bg-muted/30 lg:mb-0 lg:aspect-auto lg:h-[80vh] lg:flex-1">
-                {onNavigate && index >= 0 && (
+                {preview && position && (
                   <>
                     <button
                       type="button"
                       aria-label="Previous file"
-                      disabled={!prev}
-                      onClick={() => prev && onNavigate(prev)}
+                      disabled={!position.previous}
+                      onClick={() => onNavigate(preview.index - 1)}
                       className="absolute left-3 top-1/2 z-10 -translate-y-1/2 rounded-full border border-border bg-background/90 p-3 shadow-md transition hover:bg-background disabled:opacity-30"
                     >
                       <ChevronLeft className="h-7 w-7" />
@@ -404,19 +407,19 @@ function FileDetailSheet({
                     <button
                       type="button"
                       aria-label="Next file"
-                      disabled={!next}
-                      onClick={() => next && onNavigate(next)}
+                      disabled={!position.next}
+                      onClick={() => onNavigate(preview.index + 1)}
                       className="absolute right-3 top-1/2 z-10 -translate-y-1/2 rounded-full border border-border bg-background/90 p-3 shadow-md transition hover:bg-background disabled:opacity-30"
                     >
                       <ChevronRight className="h-7 w-7" />
                     </button>
                     <span className="absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-full bg-background/90 px-3 py-1 text-xs shadow">
-                      {index + 1} / {siblings.length}
+                      {position.label}
                     </span>
                   </>
                 )}
                 {file.thumbnail_url ? (
-                  <img src={file.thumbnail_url} alt={file.filename} className="h-full w-full object-contain" />
+                  <img key={file.id} src={file.thumbnail_url} alt={file.filename} className="h-full w-full object-contain" />
                 ) : (
                   <div className="flex flex-col items-center gap-2 text-muted-foreground">
                     <ImageOff className="h-10 w-10" />
@@ -705,7 +708,7 @@ function ErrorState({ error, onRetry }: { error: unknown; onRetry: () => void })
 
 // ── File card ─────────────────────────────────────────────────────────
 
-function FileCard({ file, onClick }: { file: StyleGuideFile; onClick: () => void }) {
+function FileCard({ file, onClick }: { file: StyleGuideFile; onClick: React.MouseEventHandler<HTMLButtonElement> }) {
   const segments = file.relative_path.split("/").filter(Boolean);
   const propertyLabel = file.property_folder ?? segments[1] ?? "";
   const subfolders = segments.slice(2, -1);
@@ -756,7 +759,7 @@ function FileCard({ file, onClick }: { file: StyleGuideFile; onClick: () => void
   );
 }
 
-function GuideCard({ group, onClick }: { group: StyleGuideGroup; onClick: () => void }) {
+function GuideCard({ group, onClick }: { group: StyleGuideGroup; onClick: React.MouseEventHandler<HTMLButtonElement> }) {
   const location = [group.licensor_name, group.property_folder].filter(Boolean).join(" / ");
 
   return (
@@ -821,8 +824,8 @@ export default function PopSGLibraryPage() {
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState<PageSize>(60);
-  const [selectedFile, setSelectedFile] = useState<StyleGuideFile | null>(null);
-  const [fileSiblings, setFileSiblings] = useState<StyleGuideFile[]>([]);
+  const [preview, setPreview] = useState<ReturnType<typeof openPreview<StyleGuideFile>>>(null);
+  const opener = useRef<HTMLButtonElement | null>(null);
   const [selectedGroup, setSelectedGroup] = useState<StyleGuideGroup | null>(null);
 
   const crawlProgress = useCrawlProgress();
@@ -1289,10 +1292,10 @@ export default function PopSGLibraryPage() {
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
                 {displayMode === "guides"
                   ? groups.map((group) => (
-                    <GuideCard key={group.group_key} group={group} onClick={() => setSelectedGroup(group)} />
+                    <GuideCard key={group.group_key} group={group} onClick={(event) => { opener.current = event.currentTarget; setSelectedGroup(group); }} />
                   ))
                   : rows.map((f) => (
-                    <FileCard key={f.id} file={f} onClick={() => { setFileSiblings(rows as StyleGuideFile[]); setSelectedFile(f); }} />
+                    <FileCard key={f.id} file={f} onClick={(event) => { opener.current = event.currentTarget; setPreview(openPreview(rows, f, "page")); }} />
                   ))}
               </div>
 
@@ -1345,13 +1348,13 @@ export default function PopSGLibraryPage() {
       <GuideDetailSheet
         group={selectedGroup}
         onClose={() => setSelectedGroup(null)}
-        onOpenFile={(file, siblings) => { setFileSiblings(siblings); setSelectedFile(file); }}
+        onOpenFile={(file, siblings) => setPreview(openPreview(siblings, file, "guide"))}
       />
       <FileDetailSheet
-        file={selectedFile}
-        siblings={fileSiblings}
-        onNavigate={setSelectedFile}
-        onClose={() => setSelectedFile(null)}
+        preview={preview}
+        onNavigate={(index) => setPreview((current) => current && { ...current, index })}
+        onClose={() => setPreview(null)}
+        restoreFocus={() => opener.current?.focus()}
       />
     </div>
   );
