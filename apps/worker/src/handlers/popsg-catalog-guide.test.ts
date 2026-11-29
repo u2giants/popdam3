@@ -17,6 +17,13 @@ const catalog = (): PopSGCatalog => ({
   propertyCharacters: new Map([["P1", [ch("c1", "Captain Sky")]], ["P2", [ch("c2", "Pal Bot")]], ["P3", [ch("c3", "Moony"), ch("c4", "Moony Logo")]],
     ["P4", [ch("c9", "Wrong Licensor Guy")]], ["P5", many(401, "h")]]),
   licensorCharacters: new Map([["L1", [ch("c1", "Captain Sky"), ch("c2", "Pal Bot"), ch("c3", "Moony")]], ["L3", many(500, "x")]]),
+  characterById: new Map([
+    ["c1", { id: "c1", name: "Captain Sky", licensor_id: "L1" }],
+    ["c2", { id: "c2", name: "Pal Bot", licensor_id: "L1" }],
+    ["c3", { id: "c3", name: "Moony", licensor_id: "L1" }],
+    ["c9", { id: "c9", name: "Wrong Licensor Guy", licensor_id: "L2" }],
+    ...many(500, "x").map(c => [c.id.toLowerCase(), { ...c, licensor_id: "L3" }] as const),
+  ]),
 });
 const f = (licensor_name: string, property_folder: string | null, style_guide_folder: string | null = null) => ({ licensor_name, property_folder, style_guide_folder });
 
@@ -69,7 +76,29 @@ test("a folder named after the licensor matches no property", () => {
 
 test("unmapped licensor folder gets no candidates", () => {
   for (const name of ["Unknown", "empty"]) {
-    const g = resolvePopSGGuide(f(name, "Sky Rangers"), catalog());
+    const g = resolvePopSGGuide(f(name, "Sky Rangers"), catalog(), ["c1"]);
     assert.equal(g.characters.length, 0); assert.equal(g.allowedNames.size, 0);
   }
+});
+
+test("Phase 2 file-name candidates give characters to oversized generic folders (#1505)", () => {
+  const g = resolvePopSGGuide(f("Big Studio", "Misc"), catalog(), ["x0", "x1"]);
+  assert.deepEqual(g.characters.map(c => c.id), ["x0", "x1"]);
+  assert.ok(g.allowedNames.has("x person 0") && g.allowedNames.has("x person 1"));
+});
+
+test("Phase 2 unions with property candidates and drops cross-licensor ids (#1505)", () => {
+  const g = resolvePopSGGuide(f("Studio A", "Sky Rangers"), catalog(), ["c1", "c3", "c9"]);
+  assert.deepEqual(g.characters.map(c => c.id), ["c1", "c3"]);
+  assert.ok(!g.characters.some(c => c.id === "c9"));
+});
+
+test("Phase 2 keeps the 400-character cap (#1505)", () => {
+  const over = many(405, "x").map(c => c.id);
+  assert.equal(resolvePopSGGuide(f("Big Studio", "Misc"), catalog(), over).characters.length, 0);
+  const cat = catalog();
+  cat.propertyCharacters.set("P6", [ch("c1", "Captain Sky")]);
+  cat.properties.push({ id: "P6", licensor_id: "L3", name: "Tiny Big Show", names: ["Tiny Big Show"] });
+  const keepPhase1 = resolvePopSGGuide(f("Big Studio", "Tiny Big Show"), cat, over);
+  assert.deepEqual(keepPhase1.characters.map(c => c.id), ["c1"]);
 });
