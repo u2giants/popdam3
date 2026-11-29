@@ -22,7 +22,7 @@ begin
   if to_regprocedure('public.search_style_guide_library_v2(text,text,text[],text[],text[],text[],text[],text[],text[],text[],timestamptz,timestamptz,text,integer,integer,extensions.vector(768),real,text,boolean)') is null then
     raise exception 'contract 1: v2 search RPC is missing';
   end if;
-  if md5((select p.prosrc from pg_proc p where p.oid = to_regprocedure('public.search_style_guide_library_v2(text,text,text[],text[],text[],text[],text[],text[],text[],text[],timestamptz,timestamptz,text,integer,integer,extensions.vector(768),real,text,boolean)'))) <> '4cdf74e501875ef99580afa421262f19' then
+  if md5((select p.prosrc from pg_proc p where p.oid = to_regprocedure('public.search_style_guide_library_v2(text,text,text[],text[],text[],text[],text[],text[],text[],text[],timestamptz,timestamptz,text,integer,integer,extensions.vector(768),real,text,boolean)'))) <> '4778313b48637d93841e4c0a9f48b21a' then
     raise exception 'contract 1: v2 search body is not the reviewed semantic stage-2 body';
   end if;
   if to_regprocedure('public.search_style_guide_library_v2(text,text,text[],text[],text[],text[],text[],text[],text[],text[],timestamptz,timestamptz,text,integer,integer)') is not null then
@@ -497,6 +497,56 @@ begin
              (v_result->'results'->0->>'style_guide_name') is distinct from 'GuideA'
              or (v_result->'results'->1->>'style_guide_name') is distinct from 'GuideB')) then
       raise exception 'contract 16: % keyword match must precede semantic-only row: %',
+        v_mode, v_result;
+    end if;
+  end loop;
+
+  -- #7224: with p_fallback_query + p_query_embedding, a fallback-only text
+  -- match (rank < 0.35) must outrank a cosine-1.0 semantic-only row (0.35),
+  -- and a semantic-only child in GuideA must not inflate GuideA above GuideC.
+  update public.style_guide_search_documents
+     set search_vector = case
+           when style_guide_file_id = '25060000-0000-4000-8000-000000000011'
+             then setweight(to_tsvector('simple', 'zz7224fb'), 'D')
+           when style_guide_file_id = '25060000-0000-4000-8000-000000000014'
+             then setweight(to_tsvector('simple', 'zz7224fb'), 'C')
+           else to_tsvector('simple', 'zzsemanticpic')
+         end,
+         embedding = case
+           when style_guide_file_id in ('25060000-0000-4000-8000-000000000012', '25060000-0000-4000-8000-000000000013')
+             then (select ('[' || string_agg('0.001', ',') || ']')::extensions.vector
+                     from generate_series(1, 768))
+           else null
+         end,
+         embedding_model = case
+           when style_guide_file_id in ('25060000-0000-4000-8000-000000000012', '25060000-0000-4000-8000-000000000013')
+             then 'google/siglip2-base-patch16-naflex'
+           else null
+         end
+   where style_guide_file_id in (
+     '25060000-0000-4000-8000-000000000011',
+     '25060000-0000-4000-8000-000000000012',
+     '25060000-0000-4000-8000-000000000013',
+     '25060000-0000-4000-8000-000000000014');
+
+  foreach v_mode in array array['files', 'guides']
+  loop
+    v_result := public.search_style_guide_library_v2(
+      p_result_mode => v_mode, p_query => 'zz7224main',
+      p_fallback_query => 'zz7224fb',
+      p_query_embedding => (select ('[' || string_agg('0.001', ',') || ']')::extensions.vector
+                              from generate_series(1, 768)),
+      p_sort => 'relevance', p_limit => 200);
+    if (v_mode = 'files' and (
+          (v_result->>'total')::integer is distinct from 4
+          or (v_result->'results'->0->>'style_guide_file_id') is distinct from '25060000-0000-4000-8000-000000000014'
+          or (v_result->'results'->1->>'style_guide_file_id') is distinct from '25060000-0000-4000-8000-000000000011'))
+       or (v_mode = 'guides' and (
+             (v_result->>'total')::integer is distinct from 3
+             or (v_result->'results'->0->>'style_guide_name') is distinct from 'GuideC'
+             or (v_result->'results'->1->>'style_guide_name') is distinct from 'GuideA'
+             or (v_result->'results'->2->>'style_guide_name') is distinct from 'GuideB')) then
+      raise exception 'contract 16 (#7224): % fallback text tier and guide rank aggregation failed: %',
         v_mode, v_result;
     end if;
   end loop;
