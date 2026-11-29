@@ -506,6 +506,11 @@ HARD_BLOCKED = {
     # 20261225151704 (PR #7233, u2giants/popdam3#1505): production apply hit the statement timeout
     # and rolled back (run 46287523005). Never applied to production. Superseded by 20261225151804.
     "20261225151704",
+    # 20261225151703 (PR #7228, popcre/shared-db#7224 / u2giants/popdam3#1430): PR files metadata
+    # listed 20261225151705 while the merge queue landed 20261225151703 on main, so the automatic
+    # selector marked PR #7228 never-promote (not on main). Never applied anywhere. Superseded by
+    # 20261225151900 (identical executable SQL).
+    "20261225151703",
     # 20261225151400 (PR #7212, u2giants/popdam3#1430): held by review finding #7213. Never applied
     # to production and no longer needed: the 20261225151300 job finished the rebuild on
     # 2026-11-27 (admin_config POPSG_STALE_TAG_REBUILD done=true) and unscheduled itself.
@@ -654,6 +659,7 @@ RETIRED_VERSION_REASONS = {
     "20261225131200": "PR #7119 (#7117 factory approval upload policy): applied to preview, but its three automatic production applies were refused because the production lane lease was held for PR #7116 (runs 45635561432, 45657013307, 45659367174), and it parked. Never applied to production. Superseded by 20261225141200 with identical executable SQL. Never apply this version.",
     "20261225150900": "PR #7197 (u2giants/popdam3#1430): held from production by review finding #7198 (batch rebuild did not update content_sha256). Never applied to production. Superseded by 20261225151000 (PR #7202). Never apply this version.",
     "20261225151704": "PR #7233 (u2giants/popdam3#1505 no-scrape catalog links): applied to preview, but its production apply hit the statement timeout and rolled back; never applied to production. Superseded by 20261225151804 (folder triples aggregated once). Never apply this version.",
+    "20261225151703": "PR #7228 (popcre/shared-db#7224 / u2giants/popdam3#1430): PR files metadata listed 20261225151705 while the merge queue landed 20261225151703 on main, so the automatic selector marked PR #7228 never-promote (not on main). Never applied anywhere. Superseded by 20261225151900 with identical executable SQL. Never apply this version.",
     "20261225151603": "PR #7229 (u2giants/popdam3#1505 no-scrape catalog links): preview apply refused by its own self-check, which counted only property-folder keys; never applied anywhere. Superseded by 20261225151704. Never apply this version.",
     "20261225151500": "PR #7217 (u2giants/popdam3#1505 no-scrape catalog links): preview apply failed on a temp-table syntax error; never applied anywhere. Superseded by 20261225151603 with the syntax and a union type cast fixed. Never apply this version.",
     "20261225151400": "PR #7212 (u2giants/popdam3#1430 one-window rebuild job): held by review finding #7213; never applied to production and not needed, because 20261225151300 completed the rebuild on 2026-11-27 and unscheduled itself. Never apply this version.",
