@@ -33,6 +33,7 @@ import {
   ArrowRight,
   AlertCircle,
   Files,
+  ChevronLeft,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useCrawlProgress } from "@/hooks/useCrawlProgress";
@@ -353,11 +354,27 @@ function FolderTree({
 
 function FileDetailSheet({
   file,
+  siblings = [],
+  onNavigate,
   onClose,
 }: {
   file: StyleGuideFile | null;
+  siblings?: StyleGuideFile[];
+  onNavigate?: (file: StyleGuideFile) => void;
   onClose: () => void;
 }) {
+  const index = file ? siblings.findIndex((s) => s.id === file.id) : -1;
+  const prev = index > 0 ? siblings[index - 1] : null;
+  const next = index >= 0 && index < siblings.length - 1 ? siblings[index + 1] : null;
+  useEffect(() => {
+    if (!file || !onNavigate) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "ArrowLeft" && prev) onNavigate(prev);
+      if (e.key === "ArrowRight" && next) onNavigate(next);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [file, prev, next, onNavigate]);
   return (
     <Sheet open={!!file} onOpenChange={(o) => !o && onClose()}>
       <SheetContent className="w-[96vw] overflow-y-auto sm:max-w-[96vw] lg:w-[90vw] lg:max-w-[90vw]">
@@ -372,7 +389,32 @@ function FileDetailSheet({
 
               <div className="flex flex-col gap-6 lg:flex-row">
               {/* Thumbnail */}
-              <div className="mb-4 flex aspect-square items-center justify-center overflow-hidden rounded-lg border border-border bg-muted/30 lg:mb-0 lg:aspect-auto lg:h-[80vh] lg:flex-1">
+              <div className="relative mb-4 flex aspect-square items-center justify-center overflow-hidden rounded-lg border border-border bg-muted/30 lg:mb-0 lg:aspect-auto lg:h-[80vh] lg:flex-1">
+                {onNavigate && index >= 0 && (
+                  <>
+                    <button
+                      type="button"
+                      aria-label="Previous file"
+                      disabled={!prev}
+                      onClick={() => prev && onNavigate(prev)}
+                      className="absolute left-3 top-1/2 z-10 -translate-y-1/2 rounded-full border border-border bg-background/90 p-3 shadow-md transition hover:bg-background disabled:opacity-30"
+                    >
+                      <ChevronLeft className="h-7 w-7" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Next file"
+                      disabled={!next}
+                      onClick={() => next && onNavigate(next)}
+                      className="absolute right-3 top-1/2 z-10 -translate-y-1/2 rounded-full border border-border bg-background/90 p-3 shadow-md transition hover:bg-background disabled:opacity-30"
+                    >
+                      <ChevronRight className="h-7 w-7" />
+                    </button>
+                    <span className="absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-full bg-background/90 px-3 py-1 text-xs shadow">
+                      {index + 1} / {siblings.length}
+                    </span>
+                  </>
+                )}
                 {file.thumbnail_url ? (
                   <img src={file.thumbnail_url} alt={file.filename} className="h-full w-full object-contain" />
                 ) : (
@@ -475,7 +517,7 @@ function GuideDetailSheet({
 }: {
   group: StyleGuideGroup | null;
   onClose: () => void;
-  onOpenFile: (file: StyleGuideFile) => void;
+  onOpenFile: (file: StyleGuideFile, siblings: StyleGuideFile[]) => void;
 }) {
   const { data: files = [], isLoading, error: filesError } = useQuery({
     queryKey: ["popsg", "guide-files", group?.group_key],
@@ -564,7 +606,7 @@ function GuideDetailSheet({
                     file={file}
                     onClick={() => {
                       onClose();
-                      onOpenFile(file);
+                      onOpenFile(file, files);
                     }}
                   />
                 ))}
@@ -780,6 +822,7 @@ export default function PopSGLibraryPage() {
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState<PageSize>(60);
   const [selectedFile, setSelectedFile] = useState<StyleGuideFile | null>(null);
+  const [fileSiblings, setFileSiblings] = useState<StyleGuideFile[]>([]);
   const [selectedGroup, setSelectedGroup] = useState<StyleGuideGroup | null>(null);
 
   const crawlProgress = useCrawlProgress();
@@ -1249,7 +1292,7 @@ export default function PopSGLibraryPage() {
                     <GuideCard key={group.group_key} group={group} onClick={() => setSelectedGroup(group)} />
                   ))
                   : rows.map((f) => (
-                    <FileCard key={f.id} file={f} onClick={() => setSelectedFile(f)} />
+                    <FileCard key={f.id} file={f} onClick={() => { setFileSiblings(rows as StyleGuideFile[]); setSelectedFile(f); }} />
                   ))}
               </div>
 
@@ -1302,9 +1345,14 @@ export default function PopSGLibraryPage() {
       <GuideDetailSheet
         group={selectedGroup}
         onClose={() => setSelectedGroup(null)}
-        onOpenFile={(file) => setSelectedFile(file)}
+        onOpenFile={(file, siblings) => { setFileSiblings(siblings); setSelectedFile(file); }}
       />
-      <FileDetailSheet file={selectedFile} onClose={() => setSelectedFile(null)} />
+      <FileDetailSheet
+        file={selectedFile}
+        siblings={fileSiblings}
+        onNavigate={setSelectedFile}
+        onClose={() => setSelectedFile(null)}
+      />
     </div>
   );
 }
