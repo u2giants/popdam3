@@ -14,7 +14,7 @@ import {
   getAiTaggingApiKey, TAG_LADDER_BUDGET_MS,
 } from "./ai-tagging-shared.js";
 import { normalizePopSGTag, type PopSGTagFacet } from "./popsg-tags.js";
-import { loadPopSGCatalog, resolvePopSGGuide, type PopSGGuide } from "./popsg-catalog-guide.js";
+import { loadPopSGCatalog, loadPopSGFileScrapeCharacters, resolvePopSGGuide, type PopSGGuide } from "./popsg-catalog-guide.js";
 
 export const POPSG_VISION_RULE_VERSION = "vision-v2";
 export const POPSG_AI_TAG_CONFIG_KEY = "AI_TAG_POPSG_RUN";
@@ -168,7 +168,12 @@ export function recordPopSGHost(provider: string | null | undefined, ok: boolean
   hostTallyLoggedAt = now;
 }
 
-export async function tagPopSGFile(file: PopSGVisionFile, model: string, attempts: number): Promise<PopSGTagOutcome> {
+export async function tagPopSGFile(
+  file: PopSGVisionFile,
+  model: string,
+  attempts: number,
+  scrapeCharacterIds?: readonly string[],
+): Promise<PopSGTagOutcome> {
   let image;
   try { image = await fetchImageData(file.thumbnail_url); }
   catch (e) {
@@ -179,7 +184,8 @@ export async function tagPopSGFile(file: PopSGVisionFile, model: string, attempt
     }
     return { outcome: "failed", error: `Thumbnail fetch error: ${msg.slice(0, 200)}` };
   }
-  const guide = resolvePopSGGuide(file, await loadPopSGCatalog());
+  const extraCharIds = scrapeCharacterIds ?? (await loadPopSGFileScrapeCharacters([file.id])).get(file.id) ?? [];
+  const guide = resolvePopSGGuide(file, await loadPopSGCatalog(), extraCharIds);
   const prompt = await buildImageTaggingPrompt({ id: file.id, filename: file.filename, relative_path: file.relative_path,
     file_type: file.file_extension, tags: null, licensor_id: null, property_id: null, sku: null }, { characters: guide.characters });
   const context = [file.licensor_name && `licensor folder "${file.licensor_name}"`, file.property_folder && `property folder "${file.property_folder}"`, file.style_guide_folder && `style guide "${file.style_guide_folder}"`].filter(Boolean).join(", ");
@@ -209,7 +215,8 @@ export interface PopSGAiTagDeps {
   config?: unknown;
   fetchPage?: (afterId: string | null, limit: number) => Promise<PopSGVisionFile[]>;
   doneStates?: (ids: string[]) => Promise<Map<string, { status: string; attempt_count: number; rule_version?: string | null }>>;
-  tagFile?: (file: PopSGVisionFile, model: string, attempts: number) => Promise<PopSGTagOutcome>;
+  loadScrapeCharacters?: (ids: string[]) => Promise<Map<string, string[]>>;
+  tagFile?: (file: PopSGVisionFile, model: string, attempts: number, scrapeCharacterIds?: readonly string[]) => Promise<PopSGTagOutcome>;
   taggedRecently?: () => Promise<boolean>;
   refreshSearch?: () => Promise<number>;
 }
@@ -271,8 +278,13 @@ export async function handlePopSGAiTag(opState: OpState, deps: PopSGAiTagDeps = 
   const isDone = (id: string) => { const st = states.get(id); return st?.status === "completed" && (st.rule_version ?? POPSG_VISION_RULE_VERSION) === POPSG_VISION_RULE_VERSION; };
   const todo = files.filter(f => !isDone(f.id));
   const skipped = files.length - todo.length;
+  let scrapeChars = new Map<string, string[]>();
+  if (todo.length && (deps.loadScrapeCharacters || !deps.tagFile)) {
+    try { scrapeChars = await (deps.loadScrapeCharacters ?? loadPopSGFileScrapeCharacters)(todo.map(f => f.id)); }
+    catch (error) { return { ok: false, done: false, error: String(error), error_stage: "candidate_fetch" }; }
+  }
   const tagFile = deps.tagFile ?? tagPopSGFile;
-  const results = await settledPool(todo, run.concurrency, f => tagFile(f, model, (states.get(f.id)?.attempt_count ?? 0) + 1));
+  const results = await settledPool(todo, run.concurrency, f => tagFile(f, model, (states.get(f.id)?.attempt_count ?? 0) + 1, scrapeChars.get(f.id) ?? []));
   let tagged = 0, failed = 0, unavailable = 0;
   const failureSamples: Array<{ at: string; asset_id: string; filename: string; relative_path: string; error: string }> = [];
   results.forEach((r, i) => {
