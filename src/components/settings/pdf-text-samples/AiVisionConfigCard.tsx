@@ -99,7 +99,7 @@ export function AiVisionConfigCard() {
       <CardContent className="space-y-3">
         <p className="text-sm text-muted-foreground">
           Used as the final fallback when mupdf text extraction and OCR both fail (e.g. scanned PDFs with no machine-readable text).
-          Sourced from OpenRouter. Available models in Settings → Processing → AI Tagging controls which models appear here; a saved selection that is turned off remains visible.
+          Sourced from OpenRouter. Step 1 · Model Pool in Settings → AI Settings controls which models appear here; a saved selection that is turned off remains visible.
         </p>
         {modelsLoading && (
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -132,8 +132,8 @@ export function AiVisionConfigCard() {
         {!modelsLoading && availableVisionModels.length > 0 && visionModels.length === 0 && (
           <p className="text-sm text-amber-600">
             {currentOutsidePool
-              ? "All PDF catalog models are turned off in Available models; the saved selection remains available. Turn one on in Settings → Processing → AI Tagging."
-              : "All PDF models are turned off in Available models. Turn one on in Settings → Processing → AI Tagging."}
+              ? "All PDF catalog models are turned off in Step 1 · Model Pool; the saved selection remains available. Turn one on in Settings → AI Settings → Step 1 · Model Pool."
+              : "All PDF models are turned off in Step 1 · Model Pool. Turn one on in Settings → AI Settings → Step 1 · Model Pool."}
           </p>
         )}
         {selectModels.length > 0 && (

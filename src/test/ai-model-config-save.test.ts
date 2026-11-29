@@ -1,5 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
-import { saveAiModelConfig, saveAiModelPool, type AiModelConfigDraft } from "@/lib/ai-model-config-save";
+import {
+  saveAgentModelCatalog,
+  saveAiModelConfig,
+  saveAiModelPool,
+  saveAiProviderKey,
+  saveAiTaskModels,
+  savePdfSampleVisionModel,
+  type AiModelConfigDraft,
+} from "@/lib/ai-model-config-save";
 
 const draft: AiModelConfigDraft = {
   modelsJson: "[]",
@@ -271,5 +279,66 @@ describe("saveAiModelPool", () => {
       .mockResolvedValueOnce({ ok: true, config: { AI_MODEL_POOL: { value: {} } } });
 
     await expect(saveAiModelPool(call, { openrouter: ["openai/gpt-5"] })).rejects.toThrow("Model Pool was not persisted");
+  });
+});
+
+describe("targeted AI settings save helpers", () => {
+  it("saves and verifies a single provider API key", async () => {
+    const call = vi.fn()
+      .mockResolvedValueOnce({ ok: true })
+      .mockResolvedValueOnce({ ok: true, config: { OPENAI_API_KEY: { value: "", configured: true } } });
+
+    await expect(saveAiProviderKey(call, { field: "openaiKey", value: " sk-proj-test " })).resolves.toBeTruthy();
+    expect(call).toHaveBeenNthCalledWith(1, "set-config", { entries: { OPENAI_API_KEY: "sk-proj-test" } });
+    expect(call).toHaveBeenNthCalledWith(2, "get-config", { keys: ["OPENAI_API_KEY"] });
+  });
+
+  it("refuses to clear Google key while Direct Gemini Batch is active", async () => {
+    const call = vi.fn();
+    await expect(saveAiProviderKey(call, {
+      field: "googleKey",
+      value: "",
+      clear: true,
+      savedTaskModels: { vision_tagging: "google-direct/gemini-3.8-flash:batch" },
+    })).rejects.toThrow("Select a different Image Tagging model");
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  it("saves and verifies AI_TASK_MODELS for a single feature", async () => {
+    const nextTaskModels = {
+      vision_tagging: "openai/gpt-5",
+      text_classification: "anthropic/claude-haiku-4.5",
+    };
+    const call = vi.fn()
+      .mockResolvedValueOnce({ ok: true })
+      .mockResolvedValueOnce({ ok: true, config: { AI_TASK_MODELS: { value: nextTaskModels } } });
+
+    await expect(saveAiTaskModels(call, {
+      nextTaskModels,
+      savedTaskModels: { vision_tagging: "qwen/qwen3-vl-32b-instruct" },
+    })).resolves.toBeTruthy();
+    expect(call).toHaveBeenNthCalledWith(1, "set-config", { entries: { AI_TASK_MODELS: nextTaskModels } });
+    expect(call).toHaveBeenNthCalledWith(2, "get-config", { keys: ["AI_TASK_MODELS"] });
+  });
+
+  it("saves and verifies PDF_EXTRACTION_CONFIG.ai_vision_model_id", async () => {
+    const call = vi.fn()
+      .mockResolvedValueOnce({ ok: true })
+      .mockResolvedValueOnce({ ok: true, config: { PDF_EXTRACTION_CONFIG: { value: { ai_vision_model_id: "google/gemini-2.5-flash" } } } });
+
+    await expect(savePdfSampleVisionModel(call, "google/gemini-2.5-flash")).resolves.toBeTruthy();
+    expect(call).toHaveBeenNthCalledWith(1, "set-config", { entries: { PDF_EXTRACTION_CONFIG: { ai_vision_model_id: "google/gemini-2.5-flash" } } });
+    expect(call).toHaveBeenNthCalledWith(2, "get-config", { keys: ["PDF_EXTRACTION_CONFIG"] });
+  });
+
+  it("saves and verifies Agent Model Catalog JSON", async () => {
+    const models = [{ id: "gemini-flash", provider: "google" }];
+    const call = vi.fn()
+      .mockResolvedValueOnce({ ok: true })
+      .mockResolvedValueOnce({ ok: true, config: { AI_MODELS: { value: models } } });
+
+    await expect(saveAgentModelCatalog(call, JSON.stringify(models))).resolves.toBeTruthy();
+    expect(call).toHaveBeenNthCalledWith(1, "set-config", { entries: { AI_MODELS: models } });
+    expect(call).toHaveBeenNthCalledWith(2, "get-config", { keys: ["AI_MODELS"] });
   });
 });
