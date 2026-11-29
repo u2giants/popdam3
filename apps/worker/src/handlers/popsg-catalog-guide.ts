@@ -16,6 +16,7 @@ export interface PopSGCatalog {
   properties: Array<{ id: string; licensor_id: string; name: string; names: string[] }>;
   propertyCharacters: Map<string, CatalogCharacter[]>;
   licensorCharacters: Map<string, CatalogCharacter[]>;
+  characterById?: Map<string, CatalogCharacter & { licensor_id: string | null }>;
 }
 export interface PopSGGuide {
   licensorIds: string[]; propertyIds: string[];
@@ -60,6 +61,7 @@ function dedupe(chars: CatalogCharacter[]): CatalogCharacter[] {
 export function resolvePopSGGuide(
   file: { licensor_name: string | null; property_folder: string | null; style_guide_folder: string | null },
   catalog: PopSGCatalog,
+  fileNameCharacterIds: readonly string[] = [],
 ): PopSGGuide {
   const licensorIds = catalog.licensorMap[(file.licensor_name ?? "").trim().toLowerCase()] ?? [];
   const scoped = catalog.properties.filter(p => licensorIds.includes(p.licensor_id));
@@ -79,6 +81,26 @@ export function resolvePopSGGuide(
     const all = dedupe(licensorIds.flatMap(id => catalog.licensorCharacters.get(id) ?? []));
     characters = all.length <= LICENSOR_CHARACTER_LIST_LIMIT ? all : [];
   }
+  if (fileNameCharacterIds.length && licensorIds.length) {
+    const licensorSet = new Set(licensorIds);
+    const extra: CatalogCharacter[] = [];
+    for (const rawId of fileNameCharacterIds) {
+      const id = rawId.toLowerCase();
+      const c = catalog.characterById?.get(id);
+      if (c) {
+        if (c.licensor_id && licensorSet.has(c.licensor_id)) extra.push({ id: c.id, name: c.name });
+        continue;
+      }
+      for (const lid of licensorIds) {
+        const hit = (catalog.licensorCharacters.get(lid) ?? []).find(x => x.id.toLowerCase() === id);
+        if (hit) { extra.push(hit); break; }
+      }
+    }
+    if (extra.length) {
+      const combined = dedupe([...characters, ...extra]);
+      if (combined.length <= LICENSOR_CHARACTER_LIST_LIMIT) characters = combined;
+    }
+  }
   const propertyIds = picked.map(p => p.id);
   const allowedNames = new Set<string>();
   for (const c of characters) allowedNames.add(normalizePopSGTag(c.name));
@@ -86,6 +108,27 @@ export function resolvePopSGGuide(
   for (const id of licensorIds) { const n = catalog.licensors.get(id); if (n) allowedNames.add(normalizePopSGTag(n)); }
   allowedNames.delete("");
   return { licensorIds, propertyIds, characters, allowedNames };
+}
+
+/**
+ * Phase 2 (#1505): look up core.character ids linked in per-licensor scrape
+ * tables to scraped assets sharing the normalized file name of each PopSG file.
+ */
+export async function loadPopSGFileScrapeCharacters(
+  fileIds: readonly string[],
+): Promise<Map<string, string[]>> {
+  const unique = [...new Set(fileIds.filter(Boolean))];
+  const out = new Map<string, string[]>();
+  if (!unique.length) return out;
+  const { data, error } = await db().rpc("popsg_file_scrape_characters", { p_file_ids: unique });
+  if (error) throw new Error(`popsg_file_scrape_characters: ${error.message}`);
+  for (const row of (data ?? []) as Array<{ style_guide_file_id?: string; character_id?: string }>) {
+    if (!row.style_guide_file_id || !row.character_id) continue;
+    const list = out.get(row.style_guide_file_id) ?? [];
+    list.push(row.character_id);
+    out.set(row.style_guide_file_id, list);
+  }
+  return out;
 }
 
 async function readAll<T>(load: (from: number, to: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>, label: string): Promise<T[]> {
@@ -119,6 +162,7 @@ export async function loadPopSGCatalog(): Promise<PopSGCatalog> {
     (a, b) => core().from("property_character_source_edge").select("property_id, character_id").eq("evidence_kind", "co_occurrence").eq("is_current", true).order("property_id").order("character_id").range(a, b), "edges");
   const live = (s: string | null) => !["archived", "deleted"].includes(s ?? "");
   const charById = new Map(chars.filter(c => live(c.status)).map(c => [c.id, { id: c.id, name: c.name }]));
+  const characterById = new Map(chars.filter(c => live(c.status)).map(c => [c.id.toLowerCase(), { id: c.id, name: c.name, licensor_id: c.licensor_id }]));
   const propertyCharacters = new Map<string, CatalogCharacter[]>();
   for (const l of [...links, ...edges]) {
     const c = charById.get(l.character_id);
@@ -139,7 +183,7 @@ export async function loadPopSGCatalog(): Promise<PopSGCatalog> {
     licensors: new Map(licensors.map(l => [l.id, l.name])),
     properties: props.filter(p => live(p.status)).map(p => ({ id: p.id, licensor_id: p.licensor_id, name: p.name,
       names: [p.name, p.short_name, p.nickname, p.submission_property_name].filter((n): n is string => !!n?.trim()) })),
-    propertyCharacters, licensorCharacters,
+    propertyCharacters, licensorCharacters, characterById,
   };
   cached = { at: Date.now(), catalog };
   return catalog;
