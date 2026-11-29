@@ -57,7 +57,8 @@ describe("fetchPopSGV2Page empty-result retry (#883)", () => {
       data: { mode: "hybrid", skipped: "names_only", expansion: "Broad Property", fallback: null, fallback_kind: null },
       error: null,
     } as never);
-    await fetchPopSGV2Page("files", { ...filters, nameSearch: "exact char" } as never, "modified_at", "desc", 0, 50 as never);
+    const exactFilters = { licensor: "all", property: "all", nameSearch: "exact char", fileTypes: [], thumbStatus: "all" } as never;
+    await fetchPopSGV2Page("files", exactFilters, "modified_at", "desc", 0, 50 as never);
     expect(rpcCalls).toHaveLength(1);
     expect(rpcCalls[0].p_query).toBe("exact char");
     expect(rpcCalls[0].p_fallback_query).toBe("broad property");
