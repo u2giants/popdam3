@@ -122,7 +122,9 @@ declare
     -- Added by issue #965 (plan_pmt-metadata-element-normalization.md). Same
     -- mandatory-existence coupling as pmt_asset_metadata_value: naming it here
     -- makes this file fail on any database that does not yet have the table.
-    'pmt_metadata_element'];
+    'pmt_metadata_element',
+    -- Added by issue #7232 (2026-11-29 facet & caret-pair delta landing).
+    'pmt_facet_delta_capture','pmt_facet_delta_entity','pmt_facet_delta_pair'];
   v_nbcu text[] := array[
     'nbcu_capture','nbcu_scope','nbcu_property','nbcu_ip_family',
     'nbcu_character','nbcu_style_guide','nbcu_asset','nbcu_asset_metadata_value',

@@ -199,9 +199,18 @@ begin
       brand_property_id, option_source_id, captured_at, source_url, raw, source_hash)
     values (900000003, 900000103, 'X', 'Y', 1, 1008, date '2026-08-06',
             'https://example.invalid/contract-test', '{}'::jsonb, 'h');
-    raise exception 'option_source_id = 1008 was ACCEPTED; the 1007 pin does not enforce';
+    raise exception 'option_source_id = 1008 was ACCEPTED; the allowlist check does not enforce';
   exception when check_violation then null;
   end;
+
+  insert into plm.opa_property_character (
+    licensed_property_id, character_id, property_name, character_name,
+    brand_property_id, option_source_id, captured_at, source_url, raw, source_hash)
+  values
+    (900000011, 900000111, 'Contract Test Disney Multi', 'Contract Test Char 7',
+     900000011, 7, date '2026-11-29', 'https://example.invalid/contract-test', '{}'::jsonb, 'h7'),
+    (900000012, 900000112, 'Contract Test Lucas Multi', 'Contract Test Char 15',
+     900000012, 15, date '2026-11-29', 'https://example.invalid/contract-test', '{}'::jsonb, 'h15');
 
   begin
     insert into plm.opa_property_character (

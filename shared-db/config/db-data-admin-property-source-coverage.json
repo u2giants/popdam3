@@ -106,7 +106,7 @@
       "disposition": "exposed",
       "source_system": "nbcu_creative_asset_factory",
       "source_table": "plm.nbcu_property",
-      "table_prefixes": ["nbcu_"],
+      "table_prefixes": ["nbcu_", "caf_"],
       "reason": "Creative Asset Factory Property vocabulary."
     },
     {
