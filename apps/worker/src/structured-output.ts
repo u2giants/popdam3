@@ -1,4 +1,4 @@
-import { chatCompletion, isStraitlyModel, isTerminalOpenRouterError, tool, type ChatCompletionRequest, type ChatMessage, type OpenRouterProviderInfo } from "./openrouter.js";
+import { chatCompletion, isOpenRouterLimitError, isOpenRouterLimited, isStraitlyModel, isTerminalOpenRouterError, OpenRouterError, tool, type ChatCompletionRequest, type ChatMessage, type OpenRouterProviderInfo } from "./openrouter.js";
 import { recordOpenRouterSchema, withOpenRouterTask } from "./openrouter-call-log.js";
 import { buildStructuredOutputPlan, type CapabilityOverride, type ModelCapabilities, type StructuredOutputMethod } from "./model-capabilities.js";
 import { recordProviderAttempt } from "./provider-health.js";
@@ -75,8 +75,10 @@ export async function executeStructuredOutput<T>(options: ExecuteStructuredOutpu
   // "tag") is skipped for the rest of this call, and the same method is tried
   // once more elsewhere, so one bad host does not walk the whole ladder.
   // Owner ruling 2026-11-27: GLM tagging goes to OpenRouter first, Straitly is the backup.
-  const ignored: string[] = options.openRouterFirst ? ["straitly"] : [];
-  let straitlyBackupUsed = false;
+  // Skip OpenRouter while its key/credit-limit cooldown is active so calls go straight to Straitly.
+  const tryOpenRouterFirst = Boolean(options.openRouterFirst && (options.completion || !isOpenRouterLimited()));
+  const ignored: string[] = tryOpenRouterFirst ? ["straitly"] : [];
+  let straitlyBackupUsed = Boolean(options.openRouterFirst && !tryOpenRouterFirst);
   const ladderStarted = Date.now();
   const plan = buildStructuredOutputPlan(options.capabilities, options.override);
   for (let index = 0; index < plan.length; index++) {
@@ -107,10 +109,11 @@ export async function executeStructuredOutput<T>(options: ExecuteStructuredOutpu
       if (stage !== "transport") recordOpenRouterSchema({ task: options.schemaName, model: options.model, host: servedBy, ok: false, errorClass: stage === "parse" ? "invalid_json" : "schema_invalid" });
       attempts.push({ method, status: "failed", latencyMs: Date.now() - started, requestedForm, httpStatus: (error as { status?: number })?.status, error: safe(error), parse: stage === "parse" ? "failed" : undefined, validation: stage === "validation" ? "failed" : undefined, providerInfo: (error as { providerInfo?: OpenRouterProviderInfo })?.providerInfo ?? servedInfo, endpoint: typeof endpoint === "string" ? endpoint : undefined, endpointFailure: endpointFailure || undefined });
       recordProviderAttempt(options.model, attempts[attempts.length - 1]);
+      const openRouterLimit = error instanceof OpenRouterError && isOpenRouterLimitError(error.status, error.body);
       // Owner ruling 2026-11-27: an endpoint outage on Straitly is retried on
       // the second endpoint (OpenRouter) before the call gives up, even when
       // the error is otherwise terminal (429/5xx).
-      if (options.openRouterFirst && stage === "transport" && !straitlyBackupUsed && ignored.includes("straitly") && (endpointFailure || !isTerminalError(error))) {
+      if (options.openRouterFirst && stage === "transport" && !straitlyBackupUsed && ignored.includes("straitly") && (endpointFailure || openRouterLimit || !isTerminalError(error))) {
         straitlyBackupUsed = true;
         ignored.splice(ignored.indexOf("straitly"), 1);
         plan.splice(index + 1, 0, method);

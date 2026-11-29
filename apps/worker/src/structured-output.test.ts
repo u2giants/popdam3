@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { executeStructuredOutput, isStrictCompatibleSchema } from "./structured-output.js";
 import type { ModelCapabilities } from "./model-capabilities.js";
-import { setOpenRouterRoutingForTests } from "./provider-api-key.js";
+import { resetOpenRouterLimitForTests } from "./openrouter.js";
+import { setOpenRouterRoutingForTests, setStraitlyApiKeyForTests, setStraitlyRoutingForTests } from "./provider-api-key.js";
 setOpenRouterRoutingForTests("exacto");
 
 const capabilities: ModelCapabilities = { modelId: "test/model", imageInput: true, tools: true, toolChoice: true, toolChoiceModes: ["required"], structuredOutputs: true, jsonObject: true, prefer: [], source: "live", fetchedAt: new Date().toISOString() };
@@ -112,4 +113,63 @@ test("a reroute away from Straitly goes to OpenRouter with cheapest routing", as
     const provider = body.provider as Record<string, unknown>;
     assert.equal(provider.sort, "price"); assert.equal(provider.ignore, undefined);
   } finally { globalThis.fetch = original; setOpenRouterRoutingForTests("exacto"); }
+});
+
+test("openRouterFirst fails over to Straitly on 403 key limit and skips OpenRouter on the next call", async () => {
+  resetOpenRouterLimitForTests();
+  setStraitlyApiKeyForTests("st-key");
+  setStraitlyRoutingForTests("share:48");
+  const original = globalThis.fetch;
+  const urls: string[] = [];
+  globalThis.fetch = async (u) => {
+    const url = String(u);
+    urls.push(url);
+    if (url.includes("openrouter.ai")) {
+      return new Response(JSON.stringify({ error: { message: "Key limit exceeded (daily limit)." } }), { status: 403 });
+    }
+    return response({ content: '{"answer":"ok"}' });
+  };
+  try {
+    const first = await executeStructuredOutput({
+      apiKey: "or-key", model: "z-ai/glm-5.3-flash", messages: [{ role: "user", content: "test" }],
+      schemaName: "answer", schema, validate, capabilities, openRouterFirst: true,
+    });
+    assert.equal(first.value, "ok");
+    assert.deepEqual(urls, [
+      "https://openrouter.ai/api/v1/chat/completions",
+      "https://api.straitly.ai/v1/chat/completions",
+    ]);
+
+    const second = await executeStructuredOutput({
+      apiKey: "or-key", model: "z-ai/glm-5.3-flash", messages: [{ role: "user", content: "test" }],
+      schemaName: "answer", schema, validate, capabilities, openRouterFirst: true,
+    });
+    assert.equal(second.value, "ok");
+    assert.deepEqual(urls, [
+      "https://openrouter.ai/api/v1/chat/completions",
+      "https://api.straitly.ai/v1/chat/completions",
+      "https://api.straitly.ai/v1/chat/completions",
+    ]);
+
+    // A non-limit 403 still fails loudly.
+    resetOpenRouterLimitForTests();
+    urls.length = 0;
+    globalThis.fetch = async (u) => {
+      urls.push(String(u));
+      return new Response(JSON.stringify({ error: { message: "Invalid API key" } }), { status: 403 });
+    };
+    await assert.rejects(
+      executeStructuredOutput({
+        apiKey: "or-key", model: "z-ai/glm-5.3-flash", messages: [{ role: "user", content: "test" }],
+        schemaName: "answer", schema, validate, capabilities, openRouterFirst: true,
+      }),
+      /OpenRouter 403:.*Invalid API key/,
+    );
+    assert.deepEqual(urls, ["https://openrouter.ai/api/v1/chat/completions"]);
+  } finally {
+    globalThis.fetch = original;
+    resetOpenRouterLimitForTests();
+    setStraitlyApiKeyForTests(null);
+    setStraitlyRoutingForTests(null);
+  }
 });
