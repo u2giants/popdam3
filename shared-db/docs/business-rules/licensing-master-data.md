@@ -1,5 +1,5 @@
 ---
-summary: "Settled rules for Licensors, Properties, Characters, Style Guides and Franchises: source authority (ColdLion vs licensor scrapes), owner rulings 2026-08 to 09."
+summary: "Settled rules for Licensors, Properties, Characters, Style Guides and Franchises: source authority (ColdLion vs licensor scrapes), owner rulings 2026-08 to 11."
 kind: living
 status: current
 read-when: deciding which source owns a Licensor or Property name, status or relationship
@@ -9,7 +9,7 @@ read-when: deciding which source owns a Licensor or Property name, status or rel
 
 **Status:** Settled
 
-**Controlling owner rulings:** Albert Hazan, 2026-08-16, 2026-08-19, 2026-08-23, 2026-08-25, 2026-09-06, and 2026-09-14. The 2026-09-14 ruling records that Disney, Marvel, and Lucasfilm / Star Wars are three separate Licensors. The 2026-09-06 ruling records that Paramount, Viacom Multi and Nickelodeon are one Licensor. The 2026-08-23 ruling establishes signed-contract authority for Warner Bros. licensing membership. The 2026-08-25 ruling records the Marvel portal-authority split effective December 2025.
+**Controlling owner rulings:** Albert Hazan, 2026-08-16, 2026-08-19, 2026-08-23, 2026-08-25, 2026-09-06, 2026-09-14, and 2026-11-29. The 2026-11-29 ruling records that Marvel ASGARD has been retired and all Marvel is now on Disney OPA (for submissions) and Disney DCP Vault (for style-guide assets). The 2026-09-14 ruling records that Disney, Marvel, and Lucasfilm / Star Wars are three separate Licensors. The 2026-09-06 ruling records that Paramount, Viacom Multi and Nickelodeon are one Licensor. The 2026-08-23 ruling establishes signed-contract authority for Warner Bros. licensing membership. The 2026-08-25 ruling records the Marvel portal-authority split effective December 2025.
 
 **Structure at a glance:** [One-page structure map](../licensing-master-data-structure-map.md) — layers, live table counts, relationship rules, and where each mapping stands.
 
@@ -123,13 +123,15 @@ No refresh hard-deletes licensing Master Data.
 
 ## Marvel portal authority
 
-**Status: Settled. Authority: Albert Hazan, 2026-08-25. Effective: December 2025.**
+**Status: Settled. Authority: Albert Hazan, 2026-08-25 (Effective December 2025); updated 2026-11-29.**
 
-- Marvel product submissions and product approvals are performed in Disney OPA as of December 2025. OPA is therefore the authoritative workflow and submission-side vocabulary for current Marvel product submissions.
-- Marvel ASGARD remains the authoritative source for Marvel Creative Assets, including style guides, asset-library organization, and creative-asset search metadata.
-- The portals have different business roles. An ASGARD guide, campaign, film, art pack, folder, or search value must not be promoted to a canonical submission Property merely because its label resembles an OPA option.
-- OPA submission evidence and ASGARD Creative Asset evidence must retain separate source provenance. Where the two use different labels, preserve both and leave any unresolved mapping explicit rather than forcing a name match.
-- Historical Marvel submission records created before the December 2025 transition retain their original source provenance. This ruling changes the current workflow authority; it does not relabel historical records as OPA-originated.
+**Owner ruling (2026-11-29):** *"ASGARD has been retired and now all Marvel is on Disney OPA (for submissions) and Vault (for style guide assets)."*
+
+- Marvel product submissions and product approvals are performed in Disney OPA as of December 2025. OPA is therefore the authoritative workflow and submission-side vocabulary for current Marvel product submissions (under the OPA Disney creation branch; signed contracts still govern the Marvel vs. Disney studio split below).
+- Disney DCP Vault is now the authoritative portal for Marvel style guides and creative assets following ASGARD retirement (preserving separate Marvel studio landing tables, provenance, and exact-ID crosswalks).
+- The portals keep distinct business roles. Never promote a DCP Vault guide or asset-library label (or historical ASGARD label) to a canonical OPA submission Property by name alone.
+- Preserve OPA submission evidence, DCP Vault Marvel creative evidence, and pre-retirement ASGARD captures with separate source provenance.
+- **Historical (superseded 2026-11-29):** Under the 2026-08-25 ruling, Marvel Creative Assets remained on ASGARD (`asgard.mvlhub.com`, which now fails with an expired certificate and is retired); pre-retirement ASGARD captures remain historical audit evidence only. Historical Marvel submission records created before December 2025 retain their original source provenance.
 
 ## Disney source-purpose authority
 
@@ -145,7 +147,7 @@ No refresh hard-deletes licensing Master Data.
 - This is confirmed in the captured OPA data, not assumed. Every captured OPA Property carries exactly one branch, and only two branch values exist: `disney` (1,445 Properties) and `lucasfilm` (74). Marvel Properties such as Avengers, Black Panther, and Deadpool Classic sit under `disney` and are identical to non-Marvel Disney Properties on every other captured axis (region, line of business, product type, template, workflow). No hidden backend separator exists behind the OPA front end.
 - Consequence: OPA branch membership can prove that a Property is *not* Lucasfilm / Star Wars, but it can never distinguish Marvel from Disney. Direct OPA scope is therefore insufficient authority for the Disney-versus-Marvel question.
 - Ruling: for the Disney and Marvel split only, the signed contract schedule is the controlling authority. Contract section membership decides Marvel versus Disney, and an OPA `disney` branch value must not be treated as a contradiction of a contract clause that places the Property under Marvel. Lucasfilm / Star Wars is unaffected and keeps the existing contract-and-OPA agreement rule.
-- Marvel Creative Asset authority is unchanged and remains ASGARD.
+- Historical (superseded 2026-11-29): Marvel Creative Asset authority was ASGARD until ASGARD was retired on 2026-11-29; Marvel style-guide and creative assets now reside on Disney DCP Vault (see Marvel portal authority above).
 - Because OPA cannot separate them, every scrape or generated list that groups OPA rows by Licensor must run the plausibility check in [`../licensor-assignment-sanity-check.md`](../licensor-assignment-sanity-check.md). Without it, four Marvel properties sat under Disney in the 2026-10-15 mapping workbook.
 
 ### OPA submissions presence is authority for entitlement
@@ -173,7 +175,7 @@ See [the structural and private-loader contract](../app-migration-notes/opa-rout
 - Applied 2026-09-05: 96 of those 180 resolve to exactly one OPA Property and were recorded as approved on submissions-system authority. The remaining 84 have no OPA Property at all and are therefore NOT covered by this ruling; they are mostly shorts, umbrella and marketing slugs. Absence from OPA is not by itself a ruling that POP lacks rights - it is an open question.
 - A Property absent from OPA gains nothing from this rule. Entitlement for those still needs a contract clause or a separate owner ruling.
 - Signed agreements and schedules govern POP entitlement and every explicit Property-to-Licensor relationship they state. Direct captured OPA creation-branch membership governs submissions-system Property scope and relationships. Neither authority may be inferred from normalized names, canonical Master Data ownership, source labels, or landing-table families. Contract and direct OPA disagreement fails closed with both concrete assertions retained for Licensing review.
-- DCP Vault is Creative style-guide and asset evidence only for Disney and Lucasfilm / Star Wars; it cannot assign Property ownership. DCP Creative presentation may acquire studio placement only through an explicit approved exact-source-identity crosswalk to one or more OPA `licensed_property_id` values and an authoritative signed-contract assertion, direct latest-approved OPA scope, or both in agreement. Missing authority, conflicting direct OPA scopes, and contract/OPA disagreement fail closed. Marvel Creative authority is ASGARD only; Marvel-tagged DCP rows remain mixed-guide raw evidence and are excluded from Marvel Creative presentation.
+- DCP Vault is Creative style-guide and asset evidence for Disney, Lucasfilm / Star Wars, and (as of the 2026-11-29 ASGARD retirement ruling) Marvel; it cannot assign Property ownership on its own. DCP Creative presentation may acquire studio placement only through an explicit approved exact-source-identity crosswalk to one or more OPA `licensed_property_id` values and an authoritative signed-contract assertion, direct latest-approved OPA scope, or both in agreement. Missing authority, conflicting direct OPA scopes, and contract/OPA disagreement fail closed. Legacy multi-licensor / mixed-guide DCP rows (under the 2026-10-02 multi-licensor exclusion) remain excluded from Marvel Creative presentation; pre-retirement ASGARD captures remain historical audit evidence only.
 - The historical DCP presentation-resolution ledger remains immutable evidence but is no longer current Property-to-Licensor/Studio authority. Its old contract, canonical, name, and source-title decisions must not drive current presentation.
 - The known OPA Property-to-Character extract does not prove that other portal hierarchy relationships are absent. Capture direct hierarchy selectors when available; never synthesize them from `brandPropertyID`, constant `optionSourceID`, names, or table families.
 
