@@ -29,6 +29,13 @@ import { HelperPasswordCard } from "./settings/HelperPasswordCard";
 import { PairingCodesSection, PathTesterSection } from "./settings/PairingAndPaths";
 import { SettingsSearch, SubTabBar, TipTab } from "./settings/SettingsNav";
 import { InvitationSection, UsersSection } from "@/components/settings/UsersTab";
+import AiSettingsTab, { type AiSettingsSubTab } from "@/components/settings/ai-settings/AiSettingsTab";
+
+const AI_SETTINGS_SUB_TABS: readonly AiSettingsSubTab[] = ["general", "model-pool", "ai-features"];
+
+function parseAiSettingsSubTab(value: string | null): AiSettingsSubTab {
+  return AI_SETTINGS_SUB_TABS.includes(value as AiSettingsSubTab) ? (value as AiSettingsSubTab) : "general";
+}
 
 export default function SettingsPage() {
   const { user, loading: authLoading } = useAuth();
@@ -37,16 +44,41 @@ export default function SettingsPage() {
   const activeTab = searchParams.get("tab") || "general";
   const canManagePackagingTypeSettings = canManagePackagingTypes(user?.email, isRealAdmin);
   const handleTabChange = useCallback((value: string) => {
+    if (value === "ai-settings") {
+      const sub = parseAiSettingsSubTab(searchParams.get("sub"));
+      setSearchParams({ tab: value, sub }, { replace: true });
+      return;
+    }
     setSearchParams({ tab: value }, { replace: true });
-  }, [setSearchParams]);
+  }, [searchParams, setSearchParams]);
 
   const [storageSubTab, setStorageSubTab] = useState("nas");
   const [agentsSubTab, setAgentsSubTab] = useState("bridge");
+  const [aiSettingsSubTab, setAiSettingsSubTab] = useState<AiSettingsSubTab>(() =>
+    activeTab === "ai-settings" ? parseAiSettingsSubTab(searchParams.get("sub")) : "general",
+  );
   const [processingSubTab, setProcessingSubTab] = useState("ai-tagging");
   const [fileHealthSubTab, setFileHealthSubTab] = useState("style-guide");
   const [referenceSubTab, setReferenceSubTab] = useState("packaging-types");
 
+  const handleAiSettingsSubTabChange = useCallback((subTab: AiSettingsSubTab) => {
+    setAiSettingsSubTab(subTab);
+    setSearchParams({ tab: "ai-settings", sub: subTab }, { replace: true });
+  }, [setSearchParams]);
+
+  useEffect(() => {
+    if (activeTab === "ai-settings") {
+      setAiSettingsSubTab(parseAiSettingsSubTab(searchParams.get("sub")));
+    }
+  }, [activeTab, searchParams]);
+
   const navigateTo = useCallback((tab: string, subTab?: string) => {
+    if (tab === "ai-settings") {
+      const nextSub = parseAiSettingsSubTab(subTab ?? null);
+      setAiSettingsSubTab(nextSub);
+      setSearchParams({ tab: "ai-settings", sub: nextSub }, { replace: true });
+      return;
+    }
     handleTabChange(tab);
     if (subTab) {
       if (tab === "storage") setStorageSubTab(subTab);
@@ -55,7 +87,7 @@ export default function SettingsPage() {
       else if (tab === "file-health") setFileHealthSubTab(subTab);
       else if (tab === "reference-data") setReferenceSubTab(subTab);
     }
-  }, [handleTabChange]);
+  }, [handleTabChange, setSearchParams]);
 
   useEffect(() => {
     if (activeTab === "reference-data" && !canManagePackagingTypeSettings && !authLoading && !isAdminLoading) {
@@ -90,6 +122,7 @@ export default function SettingsPage() {
           {canManagePackagingTypeSettings && (
             <TipTab value="reference-data" label="Reference Data" tip="Shared lookup tables used by DAM and other apps" />
           )}
+          <TipTab value="ai-settings" label="AI Settings" tip="Model Pool, AI Features, and general AI options" />
           <TipTab value="processing" label="Processing" tip="AI tagging, PDF text extraction, ERP enrichment, and taxonomy APIs" />
           <TipTab value="file-health" label="File Health" tip="Style guide crawl, TIFF compression, and file quality checks" />
           <TipTab value="maintenance" label="Maintenance" tip="Bulk data operations: rebuild style groups, reprocess metadata" />
@@ -163,6 +196,15 @@ export default function SettingsPage() {
           </TabsContent>
         )}
 
+        {/* ── AI Settings ── */}
+        <TabsContent value="ai-settings" className="space-y-4">
+          <AiSettingsTab
+            activeSubTab={aiSettingsSubTab}
+            onSubTabChange={handleAiSettingsSubTabChange}
+            onNavigate={navigateTo}
+          />
+        </TabsContent>
+
         {/* ── Processing (AI Tagging + PDF Text + ERP + Taxonomy) ── */}
         <TabsContent value="processing" className="space-y-4">
           <SubTabBar
@@ -176,7 +218,7 @@ export default function SettingsPage() {
             active={processingSubTab}
             onChange={setProcessingSubTab}
           />
-          {processingSubTab === "ai-tagging" && <AiTaggingTab />}
+          {processingSubTab === "ai-tagging" && <AiTaggingTab onNavigate={navigateTo} />}
           {processingSubTab === "ai-bakeoff" && <AiTagBakeoffTab />}
           {processingSubTab === "pdf-text" && <PdfTextSamplesTab />}
           {processingSubTab === "erp" && <ErpEnrichmentTab />}

@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect } from "react";
 import { Sparkles, ListOrdered } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { useAdminApi } from "@/hooks/useAdminApi";
 import type { OperationState } from "@/hooks/usePersistentOperation";
 import type { RequestOpFn } from "./diagnostics/types";
@@ -8,12 +9,16 @@ import { OP_NAMES, getLane, OP_CONFLICTS } from "./diagnostics/types";
 import { AiTaggingSection } from "./diagnostics/AiTaggingSection";
 import { ConflictDialog, type ConflictState } from "./diagnostics/ConflictDialog";
 import { QueueManagerDialog } from "./diagnostics/QueueManagerDialog";
-import { AiTaggingInstructionsSection, CharacterStatsSection, AiModelsConfigSection } from "./ApisTab";
+import { CharacterStatsSection } from "./ApisTab";
 import { SearchIndexCard } from "./SearchIndexCard";
 import { ImageEmbedCard } from "./ImageEmbedCard";
 import { SemanticFloorCard } from "./SemanticFloorCard";
 
-export default function AiTaggingTab() {
+export default function AiTaggingTab({
+  onNavigate,
+}: {
+  onNavigate?: (tab: string, subTab?: string) => void;
+}) {
   const { call } = useAdminApi();
   const [conflictState, setConflictState] = useState<ConflictState | null>(null);
   const [showQueue, setShowQueue] = useState(false);
@@ -102,8 +107,29 @@ export default function AiTaggingTab() {
       <SearchIndexCard />
       <ImageEmbedCard />
       <SemanticFloorCard />
-      <AiModelsConfigSection />
-      <AiTaggingInstructionsSection />
+      <Card>
+        <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
+          <div className="space-y-0.5">
+            <p className="text-sm font-medium">AI Models, Keys &amp; Tagging Instructions</p>
+            <p className="text-xs text-muted-foreground">
+              Provider keys, the Model Pool, per-feature model assignments, and custom tagging instructions now live in AI Settings.
+            </p>
+          </div>
+          {onNavigate && (
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" size="sm" className="h-8 text-xs" onClick={() => onNavigate("ai-settings", "model-pool")}>
+                Step 1 · Model Pool
+              </Button>
+              <Button type="button" variant="outline" size="sm" className="h-8 text-xs" onClick={() => onNavigate("ai-settings", "ai-features")}>
+                Step 2 · AI Features
+              </Button>
+              <Button type="button" variant="outline" size="sm" className="h-8 text-xs" onClick={() => onNavigate("ai-settings", "general")}>
+                General
+              </Button>
+            </div>
+          )}
+        </CardContent>
+      </Card>
       <CharacterStatsSection />
 
       <ConflictDialog state={conflictState} onClose={() => setConflictState(null)} />
