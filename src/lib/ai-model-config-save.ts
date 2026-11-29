@@ -29,14 +29,16 @@ export interface AiModelConfigDraft {
 
 export type AiModelKeyField = "openRouterKey" | "googleKey" | "metaKey" | "scaleDownKey" | "anthropicKey" | "openaiKey";
 
-const KEY_ROWS: ReadonlyArray<[AiModelKeyField, string]> = [
-  ["openRouterKey", "OPENROUTER_API_KEY"],
-  ["googleKey", "GOOGLE_AI_API_KEY"],
-  ["metaKey", "META_API_KEY"],
-  ["scaleDownKey", "SCALEDOWN_API_KEY"],
-  ["anthropicKey", "ANTHROPIC_API_KEY"],
-  ["openaiKey", "OPENAI_API_KEY"],
-];
+export const AI_KEY_CONFIG_NAMES: Record<AiModelKeyField, string> = {
+  openRouterKey: "OPENROUTER_API_KEY",
+  googleKey: "GOOGLE_AI_API_KEY",
+  metaKey: "META_API_KEY",
+  scaleDownKey: "SCALEDOWN_API_KEY",
+  anthropicKey: "ANTHROPIC_API_KEY",
+  openaiKey: "OPENAI_API_KEY",
+};
+
+const KEY_ROWS: ReadonlyArray<[AiModelKeyField, string]> = Object.entries(AI_KEY_CONFIG_NAMES) as Array<[AiModelKeyField, string]>;
 
 /** Key-order-independent equality: jsonb does not preserve object key order. */
 export function sameTaskModels(stored: unknown, expected: Record<string, string>): boolean {
@@ -69,6 +71,141 @@ export async function saveAiModelPool(
   return confirmed;
 }
 
+function validateTaskModelsForSave(
+  expectedTaskModels: Record<string, string>,
+  options: {
+    savedTaskModels?: Record<string, string>;
+    googleKeyWillBeConfigured: boolean;
+    metaKeyWillBeConfigured: boolean;
+    clearingMetaKey?: boolean;
+  },
+) {
+  for (const [taskKey, modelId] of Object.entries(expectedTaskModels)) {
+    const selectionChanged = modelId !== (options.savedTaskModels?.[taskKey] ?? "");
+    if (selectionChanged && !modelAllowedForTask(modelId, taskKey, taskKey.endsWith("_fallback"))) {
+      throw new Error("This provider-specific model is not supported for that task. Direct Gemini Batch is only available for primary Image Tagging; ScaleDown is only available for PDF Text Extraction.");
+    }
+  }
+  const primaryVision = expectedTaskModels.vision_tagging?.trim() ?? "";
+  if (primaryVision.startsWith("google-direct/") && primaryVision.endsWith(":batch") && !options.googleKeyWillBeConfigured) {
+    throw new Error("Save a Google AI API key before selecting Direct Gemini Batch.");
+  }
+  const selectsMetaDirect = Object.values(expectedTaskModels).some((model) =>
+    typeof model === "string" && model.trim().startsWith("meta-direct/")
+  );
+  const changesToMetaDirect = Object.entries(expectedTaskModels).some(([taskKey, model]) =>
+    typeof model === "string"
+      && model.trim().startsWith("meta-direct/")
+      && model.trim() !== (options.savedTaskModels?.[taskKey] ?? "").trim()
+  );
+  if ((changesToMetaDirect && !options.metaKeyWillBeConfigured) || (selectsMetaDirect && options.clearingMetaKey)) {
+    throw new Error("Save a Meta Model API key before selecting a Meta Direct model.");
+  }
+}
+
+export async function saveAiProviderKey(
+  call: AdminApiCall,
+  options: {
+    field: AiModelKeyField;
+    value: string;
+    clear?: boolean;
+    savedTaskModels?: Record<string, string>;
+  },
+): Promise<AdminApiResponse> {
+  const clear = options.clear === true;
+  const trimmed = options.value.trim();
+  if (!clear && !trimmed) {
+    throw new Error("Enter an API key before saving.");
+  }
+  if (clear && options.field === "googleKey") {
+    const primaryVision = options.savedTaskModels?.vision_tagging?.trim() ?? "";
+    if (primaryVision.startsWith("google-direct/") && primaryVision.endsWith(":batch")) {
+      throw new Error("Select a different Image Tagging model before clearing the Google AI API key.");
+    }
+  }
+  if (clear && options.field === "metaKey") {
+    const usesMetaDirect = Object.values(options.savedTaskModels ?? {}).some(
+      (model) => typeof model === "string" && model.trim().startsWith("meta-direct/"),
+    );
+    if (usesMetaDirect) {
+      throw new Error("Select a different model before clearing the Meta Model API key.");
+    }
+  }
+
+  const configKey = AI_KEY_CONFIG_NAMES[options.field];
+  await call("set-config", { entries: { [configKey]: clear ? "" : trimmed } });
+
+  const confirmed = await call("get-config", { keys: [configKey] });
+  const stored = confirmed?.config?.[configKey] as { configured?: unknown } | undefined;
+  if (stored?.configured !== !clear) {
+    throw new Error(clear ? "An API key was not cleared. Please retry." : "An API key change was not persisted. Please retry.");
+  }
+  return confirmed;
+}
+
+export async function saveAiTaskModels(
+  call: AdminApiCall,
+  options: {
+    nextTaskModels: Record<string, string>;
+    savedTaskModels?: Record<string, string>;
+    configuredKeys?: Partial<Record<AiModelKeyField, boolean>>;
+  },
+): Promise<AdminApiResponse> {
+  const expectedTaskModels = { ...options.nextTaskModels };
+  validateTaskModelsForSave(expectedTaskModels, {
+    savedTaskModels: options.savedTaskModels,
+    googleKeyWillBeConfigured: options.configuredKeys?.googleKey === true,
+    metaKeyWillBeConfigured: options.configuredKeys?.metaKey === true,
+  });
+
+  await call("set-config", { entries: { AI_TASK_MODELS: expectedTaskModels } });
+
+  const confirmed = await call("get-config", { keys: ["AI_TASK_MODELS"] });
+  const storedTaskModels = unwrapConfigValue(confirmed?.config?.AI_TASK_MODELS) ?? {};
+  if (!sameTaskModels(storedTaskModels, expectedTaskModels)) {
+    throw new Error("AI model selection was not persisted. Please retry.");
+  }
+  return confirmed;
+}
+
+export async function savePdfSampleVisionModel(
+  call: AdminApiCall,
+  modelId: string,
+): Promise<AdminApiResponse> {
+  const trimmed = modelId.trim();
+  if (trimmed && !modelAllowedForTask(trimmed, "pdf_extraction")) {
+    throw new Error("This provider-specific model is not supported for PDF Text Sample Vision.");
+  }
+  await call("set-config", { entries: { PDF_EXTRACTION_CONFIG: { ai_vision_model_id: trimmed } } });
+
+  const confirmed = await call("get-config", { keys: ["PDF_EXTRACTION_CONFIG"] });
+  const stored = unwrapConfigValue(confirmed?.config?.PDF_EXTRACTION_CONFIG) as Record<string, unknown> | null | undefined;
+  if ((stored?.ai_vision_model_id ?? "") !== trimmed) {
+    throw new Error("PDF sample vision model was not persisted. Please retry.");
+  }
+  return confirmed;
+}
+
+export async function saveAgentModelCatalog(
+  call: AdminApiCall,
+  modelsJson: string,
+): Promise<AdminApiResponse> {
+  let models: unknown;
+  try {
+    models = modelsJson.trim() ? JSON.parse(modelsJson) : [];
+  } catch {
+    throw new Error("Invalid JSON in AI Models");
+  }
+  await call("set-config", { entries: { AI_MODELS: models } });
+
+  const confirmed = await call("get-config", { keys: ["AI_MODELS"] });
+  const stored = unwrapConfigValue(confirmed?.config?.AI_MODELS);
+  if (JSON.stringify(stored ?? []) !== JSON.stringify(models)) {
+    throw new Error("Agent model catalog was not persisted. Please retry.");
+  }
+  return confirmed;
+}
+
 export async function saveAiModelConfig(
   call: AdminApiCall,
   draft: AiModelConfigDraft,
@@ -85,31 +222,16 @@ export async function saveAiModelConfig(
   const expectedTaskModels = { ...draft.taskModels };
   const expectedModelPool = normalizeAiModelPool(draft.modelPool);
   const clearKeys = new Set(draft.clearKeys ?? []);
-  for (const [taskKey, modelId] of Object.entries(expectedTaskModels)) {
-    const selectionChanged = modelId !== (draft.savedTaskModels?.[taskKey] ?? "");
-    if (selectionChanged && !modelAllowedForTask(modelId, taskKey, taskKey.endsWith("_fallback"))) {
-      throw new Error("This provider-specific model is not supported for that task. Direct Gemini Batch is only available for primary Image Tagging; ScaleDown is only available for PDF Text Extraction.");
-    }
-  }
-  const primaryVision = expectedTaskModels.vision_tagging?.trim() ?? "";
   const googleKeyWillBeConfigured = !clearKeys.has("googleKey")
     && (draft.googleKey.trim().length > 0 || draft.configuredKeys?.googleKey === true);
-  if (primaryVision.startsWith("google-direct/") && primaryVision.endsWith(":batch") && !googleKeyWillBeConfigured) {
-    throw new Error("Save a Google AI API key before selecting Direct Gemini Batch.");
-  }
   const metaKeyWillBeConfigured = !clearKeys.has("metaKey")
     && (draft.metaKey.trim().length > 0 || draft.configuredKeys?.metaKey === true);
-  const selectsMetaDirect = Object.values(expectedTaskModels).some((model) =>
-    typeof model === "string" && model.trim().startsWith("meta-direct/")
-  );
-  const changesToMetaDirect = Object.entries(expectedTaskModels).some(([taskKey, model]) =>
-    typeof model === "string"
-      && model.trim().startsWith("meta-direct/")
-      && model.trim() !== (draft.savedTaskModels?.[taskKey] ?? "").trim()
-  );
-  if ((changesToMetaDirect && !metaKeyWillBeConfigured) || (selectsMetaDirect && clearKeys.has("metaKey"))) {
-    throw new Error("Save a Meta Model API key before selecting a Meta Direct model.");
-  }
+  validateTaskModelsForSave(expectedTaskModels, {
+    savedTaskModels: draft.savedTaskModels,
+    googleKeyWillBeConfigured,
+    metaKeyWillBeConfigured,
+    clearingMetaKey: clearKeys.has("metaKey"),
+  });
   const entries: Record<string, unknown> = {
     AI_MODELS: models,
     AI_TASK_MODELS: expectedTaskModels,
