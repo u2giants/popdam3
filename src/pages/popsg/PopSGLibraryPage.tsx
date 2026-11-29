@@ -360,18 +360,19 @@ function FileDetailSheet({
 }) {
   return (
     <Sheet open={!!file} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent className="w-full max-w-md overflow-y-auto">
+      <SheetContent className="w-[96vw] overflow-y-auto sm:max-w-[96vw] lg:w-[90vw] lg:max-w-[90vw]">
         {file && (() => {
           const pathSegments = file.relative_path.split("/").filter(Boolean);
           return (
             <>
               <SheetHeader className="mb-4">
-                <SheetTitle className="truncate text-sm font-semibold">{file.filename}</SheetTitle>
+                <SheetTitle className="truncate text-lg font-semibold">{file.filename}</SheetTitle>
                 <SheetDescription className="sr-only">File preview and metadata</SheetDescription>
               </SheetHeader>
 
+              <div className="flex flex-col gap-6 lg:flex-row">
               {/* Thumbnail */}
-              <div className="mb-4 overflow-hidden rounded-lg border border-border bg-muted/30 aspect-square flex items-center justify-center">
+              <div className="mb-4 flex aspect-square items-center justify-center overflow-hidden rounded-lg border border-border bg-muted/30 lg:mb-0 lg:aspect-auto lg:h-[80vh] lg:flex-1">
                 {file.thumbnail_url ? (
                   <img src={file.thumbnail_url} alt={file.filename} className="h-full w-full object-contain" />
                 ) : (
@@ -386,6 +387,7 @@ function FileDetailSheet({
                 )}
               </div>
 
+              <div className="lg:w-80 lg:shrink-0">
               {/* Path breadcrumbs */}
               <div className="mb-4">
                 <p className="mb-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
@@ -456,6 +458,8 @@ function FileDetailSheet({
                   </div>
                 ))}
               </dl>
+              </div>
+              </div>
             </>
           );
         })()}
