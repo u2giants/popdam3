@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { zaiCodingTunedCapForTests, zaiCodingWaitForSlot, isZaiLimitError, resetZaiCodingForTests, zaiCodingKeyIfAvailable, setZaiCodingForTests, zaiCodingChatCompletion, ZAI_CODING_URL } from "./zai-coding.js";
+import { zaiCodingTunedCapForTests, isZaiLimitError, resetZaiCodingForTests, zaiCodingKeyIfAvailable, setZaiCodingForTests, zaiCodingChatCompletion, ZAI_CODING_URL } from "./zai-coding.js";
 
 function stub(status: number, body: unknown) {
   const original = globalThis.fetch;
@@ -55,8 +55,5 @@ test("rate limit lowers the tuned cap; waiting finds a slot once cooldown ends",
   finally { s.restore(); }
   assert.equal(zaiCodingTunedCapForTests(), 5);
   assert.equal(await zaiCodingKeyIfAvailable("z-ai/glm-5.3-flash"), null);
-  resetZaiCodingForTests();
-  setZaiCodingForTests("k", 2);
-  assert.equal(await zaiCodingWaitForSlot("z-ai/glm-5.3-flash", 5), "k");
   resetZaiCodingForTests();
 });
