@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isZaiLimitError, resetZaiCodingForTests, zaiCodingKeyIfAvailable, setZaiCodingForTests, zaiCodingChatCompletion, ZAI_CODING_URL } from "./zai-coding.js";
+import { zaiCodingTunedCapForTests, zaiCodingWaitForSlot, isZaiLimitError, resetZaiCodingForTests, zaiCodingKeyIfAvailable, setZaiCodingForTests, zaiCodingChatCompletion, ZAI_CODING_URL } from "./zai-coding.js";
 
 function stub(status: number, body: unknown) {
   const original = globalThis.fetch;
@@ -42,5 +42,21 @@ test("limit classification", async () => {
   assert.equal(isZaiLimitError(400, "image error 1210"), false);
   setZaiCodingForTests("k", 4);
   assert.equal(await zaiCodingKeyIfAvailable("qwen/x"), null);
+  resetZaiCodingForTests();
+});
+
+test("rate limit lowers the tuned cap; waiting finds a slot once cooldown ends", async () => {
+  resetZaiCodingForTests();
+  setZaiCodingForTests("k", 6);
+  assert.equal(await zaiCodingKeyIfAvailable("z-ai/glm-5.3-flash"), "k");
+  assert.equal(zaiCodingTunedCapForTests(), 6);
+  const s = stub(429, { error: { code: "1302" } });
+  try { await assert.rejects(zaiCodingChatCompletion("k", { model: "z-ai/glm-5.3-flash", messages: [] } as never)); }
+  finally { s.restore(); }
+  assert.equal(zaiCodingTunedCapForTests(), 5);
+  assert.equal(await zaiCodingKeyIfAvailable("z-ai/glm-5.3-flash"), null);
+  resetZaiCodingForTests();
+  setZaiCodingForTests("k", 2);
+  assert.equal(await zaiCodingWaitForSlot("z-ai/glm-5.3-flash", 5), "k");
   resetZaiCodingForTests();
 });
