@@ -1555,6 +1555,12 @@ export async function tick(): Promise<void> {
       return;
     }
 
+    // The op is waiting on outside work (e.g. a provider batch): give other operations the worker.
+    if (result.yield_tick) {
+      logger.info("tick: yielding while op waits on external work", { opKey, batches: batchCount });
+      return;
+    }
+
     // Yield after MAX_BATCHES_PER_TICK so other operations get a turn
     if (batchCount >= operationBatchLimit(opKey)) {
       logger.info("tick: yielding after max batches", { opKey, batches: batchCount, cursor });
