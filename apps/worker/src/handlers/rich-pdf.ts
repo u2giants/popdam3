@@ -232,7 +232,6 @@ export interface PendingRichPdfBatch {
 export const PENDING_BATCH_KEY = "RICH_PDF_PENDING_BATCH";
 /** Owner rule: no automated hold longer than 30 minutes. */
 export const BATCH_MAX_WAIT_MS = 30 * 60 * 1000;
-const POLL_SLEEP_MS = 20_000;
 
 export function richPdfUserMessage(docKind: string, filename: string, text: string): string {
   return `Document kind: ${docKind}\nFilename: ${filename}\n\nPDF TEXT:\n${text}\n\nReturn the json object.`;
@@ -399,7 +398,7 @@ async function gatherWork(offset: number, target: number): Promise<{ items: Rich
 }
 
 /**
- * One tick. With a batch in flight: wait briefly, apply results when it has
+ * One tick. With a batch in flight: check once (yielding the worker if unfinished), apply results when it has
  * ended, or switch to direct reads past 30 minutes. Otherwise gather the next
  * PDFs and submit them as one batch.
  */
@@ -415,14 +414,11 @@ export async function handleRichPdfExtract(opState: OpState): Promise<BatchResul
     const pending = await readPending();
     if (pending) {
       const client = anthropic(apiKey);
-      let batch = await client.messages.batches.retrieve(pending.batch_id);
-      if (batch.processing_status !== "ended" && !batchOverdue(pending)) {
-        await new Promise((r) => setTimeout(r, POLL_SLEEP_MS));
-        batch = await client.messages.batches.retrieve(pending.batch_id);
-      }
+      const batch = await client.messages.batches.retrieve(pending.batch_id);
       if (batch.processing_status !== "ended") {
         if (!batchOverdue(pending)) {
-          return { ok: true, done: false, processed: 0, batch_id: pending.batch_id, batch_waiting: pending.items.length, nextOffset: offset };
+          // Check once and hand the worker back; the next tick checks again.
+          return { ok: true, done: false, processed: 0, batch_id: pending.batch_id, batch_waiting: pending.items.length, nextOffset: offset, yield_tick: true };
         }
         // Past 30 minutes: stop waiting. Cancel, then read whatever the batch did not finish.
         logger.warn(`rich-pdf batch ${pending.batch_id} unfinished after 30 min; cancelling and reading directly`);
@@ -470,7 +466,7 @@ export async function handleRichPdfExtract(opState: OpState): Promise<BatchResul
     });
     await writePending({ batch_id: batch.id, submitted_at: new Date().toISOString(), cursor_after: work.scanOffset, items: work.items });
     logger.info(`rich-pdf batch ${batch.id} submitted with ${work.items.length} PDFs`);
-    return { ok: true, done: false, processed: 0, submitted: work.items.length, skipped: work.skipped, scanned: work.scanned, batch_id: batch.id, nextOffset: offset };
+    return { ok: true, done: false, processed: 0, submitted: work.items.length, skipped: work.skipped, scanned: work.scanned, batch_id: batch.id, nextOffset: offset, yield_tick: true };
   } catch (err) {
     return { ok: false, done: false, error: (err as Error).message };
   }
