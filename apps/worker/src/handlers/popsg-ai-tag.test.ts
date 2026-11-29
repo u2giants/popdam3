@@ -56,3 +56,19 @@ test("search refresh failure never stops tagging", async () => {
   const failing = await handlePopSGAiTag(op(), { config: cfg, refreshSearch: async () => { throw new Error("down"); }, fetchPage: async () => [file("a")], doneStates: async () => new Map(), tagFile: async () => ({ outcome: "tagged" }) });
   assert.equal(failing.ok, true); assert.equal(failing.tagged, 1);
 });
+
+test("batches Phase 2 file-name character lookups for todo files (#1505)", async () => {
+  let queried: string[] = [];
+  const passed = new Map<string, readonly string[]>();
+  const r = await handlePopSGAiTag(op(), {
+    config: cfg,
+    refreshSearch: async () => 0,
+    fetchPage: async () => [file("a"), file("b")],
+    doneStates: async () => new Map([["b", { status: "completed", attempt_count: 1, rule_version: "vision-v2" }]]),
+    loadScrapeCharacters: async (ids) => { queried = ids; return new Map([["a", ["c1", "c2"]]]); },
+    tagFile: async (f, _m, _a, chars) => { passed.set(f.id, chars ?? []); return { outcome: "tagged" }; },
+  });
+  assert.equal(r.ok, true);
+  assert.deepEqual(queried, ["a"]);
+  assert.deepEqual(passed.get("a"), ["c1", "c2"]);
+});
