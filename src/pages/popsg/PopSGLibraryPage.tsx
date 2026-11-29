@@ -34,6 +34,7 @@ import {
   AlertCircle,
   Files,
   ChevronLeft,
+  Download,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useCrawlProgress } from "@/hooks/useCrawlProgress";
@@ -430,6 +431,32 @@ function FileDetailSheet({
               </div>
 
               <div className="lg:w-80 lg:shrink-0">
+              {file.thumbnail_url && (
+                <Button
+                  className="mb-4 w-full gap-2"
+                  onClick={async () => {
+                    const url = file.thumbnail_url!;
+                    const name = `${file.filename.replace(/\.[^.]+$/, "")}-preview${url.match(/\.(jpe?g|png|webp)(?:\?|$)/i)?.[0].replace(/\?$/, "") ?? ".jpg"}`;
+                    try {
+                      const res = await fetch(url);
+                      if (!res.ok) throw new Error(String(res.status));
+                      const href = URL.createObjectURL(await res.blob());
+                      const a = document.createElement("a");
+                      a.href = href;
+                      a.download = name;
+                      document.body.appendChild(a);
+                      a.click();
+                      a.remove();
+                      setTimeout(() => URL.revokeObjectURL(href), 1000);
+                    } catch {
+                      window.open(url, "_blank", "noopener");
+                    }
+                  }}
+                >
+                  <Download className="h-4 w-4" />
+                  Download preview
+                </Button>
+              )}
               {/* Path breadcrumbs */}
               <div className="mb-4">
                 <p className="mb-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
