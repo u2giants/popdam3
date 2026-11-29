@@ -522,11 +522,11 @@ function GuideDetailSheet({
 
   return (
     <Sheet open={!!group} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent className="w-full max-w-xl overflow-y-auto">
+      <SheetContent className="w-[96vw] overflow-y-auto sm:max-w-[96vw] lg:w-[90vw] lg:max-w-[90vw]">
         {group && (
           <>
             <SheetHeader className="mb-4">
-              <SheetTitle className="truncate text-sm font-semibold">{group.style_guide_name}</SheetTitle>
+              <SheetTitle className="truncate text-lg font-semibold">{group.style_guide_name}</SheetTitle>
               <SheetDescription className="sr-only">Style guide files and metadata</SheetDescription>
             </SheetHeader>
 
@@ -551,7 +551,7 @@ function GuideDetailSheet({
                 Unable to load this style guide.
               </div>
             ) : (
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5">
                 {files.map((file) => (
                   <FileCard
                     key={file.id}
