@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { supabase } from "@/integrations/supabase/client";
 
 const rpcCalls: Array<Record<string, unknown>> = [];
 vi.mock("@/integrations/supabase/client", () => ({
@@ -12,12 +13,12 @@ vi.mock("@/integrations/supabase/client", () => ({
     rpc: vi.fn((_name: string, args: Record<string, unknown>) => {
       rpcCalls.push(args);
       // The typed words match nothing; the fallback name matches 250 files.
-      const total = args.p_query === "paw patrol" ? 250 : 0;
+      const total = args.p_query === "paw patrol" || args.p_query === "exact char" ? 250 : 0;
       const offset = Number(args.p_offset ?? 0);
       const limit = Number(args.p_limit ?? 0);
       const count = Math.max(0, Math.min(limit, total - offset));
       const data = {
-        result_mode: "files",
+        result_mode: String(args.p_result_mode ?? "files"),
         total,
         results: Array.from({ length: count }, (_, i) => ({ style_guide_file_id: `f${offset + i}`, filename: `f${offset + i}.pdf`, relative_path: `a/f${offset + i}.pdf`, directory_path: "a" })),
       };
@@ -49,5 +50,16 @@ describe("fetchPopSGV2Page empty-result retry (#883)", () => {
     expect(rpcCalls).toHaveLength(2);
     expect(rpcCalls.every((a) => a.p_limit !== 1)).toBe(true);
     expect(rpcCalls.map((a) => a.p_offset)).toEqual([100, 100]);
+  });
+
+  it("sends semantic expansion as p_fallback_query instead of mixing it into p_query (#1430)", async () => {
+    vi.mocked(supabase.functions.invoke).mockResolvedValueOnce({
+      data: { mode: "hybrid", skipped: "names_only", expansion: "Broad Property", fallback: null, fallback_kind: null },
+      error: null,
+    } as never);
+    await fetchPopSGV2Page("files", { ...filters, nameSearch: "exact char" } as never, "modified_at", "desc", 0, 50 as never);
+    expect(rpcCalls).toHaveLength(1);
+    expect(rpcCalls[0].p_query).toBe("exact char");
+    expect(rpcCalls[0].p_fallback_query).toBe("broad property");
   });
 });

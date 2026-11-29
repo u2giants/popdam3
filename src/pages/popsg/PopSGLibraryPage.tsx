@@ -159,17 +159,18 @@ export async function fetchPopSGV2Page(
   ]);
   // The spelling fix comes back with the embedding call, so no extra serial round-trip.
   const fallbackTerms = addCorrectedTerm(synonymTerms, corrected);
-  const expandedTerms = expansion ? [...fallbackTerms, expansion] : fallbackTerms;
   const searchFilters = {
     licensor: filters.licensor,
     property: filters.property,
-    query: buildPopSGV2WebsearchQuery(expandedTerms),
+    query: buildPopSGV2WebsearchQuery(fallbackTerms),
     extensions: filters.fileTypes,
     preview: filters.thumbStatus,
   };
-  // A known name inside the words (#887): its files follow the all-word matches.
-  let fallbackQuery = fallback && fallbackAfterMatches
-    ? buildPopSGV2WebsearchQuery(await expandFallbackTerms(fallback))
+  // Semantic name expansion (#1430) and a known name inside the words (#887)
+  // follow the keyword matches so word matches always rank above meaning guesses.
+  const afterTerm = fallback && fallbackAfterMatches ? fallback : expansion;
+  let fallbackQuery = afterTerm
+    ? buildPopSGV2WebsearchQuery(await expandFallbackTerms(afterTerm, afterTerm === expansion ? { spelling: false } : undefined))
     : null;
   const fetchChunk = async (offset: number, limit: number) => {
     const { data, error } = await supabase.rpc("search_style_guide_library_v2", buildPopSGV2Args({
@@ -192,10 +193,11 @@ export async function fetchPopSGV2Page(
 
   let first = await fetchChunk(pageOffset, Math.min(pageSize, POPSG_SEARCH_RPC_LIMIT));
   // Every word must match, so one extra or misspelt word can empty the page.
-  // Only then search the known name or nearest spelling the words contain;
+  // Only then search the known name, semantic name expansion, or nearest spelling;
   // a search that finds anything pays nothing extra.
-  if (fallback && first.total === 0) {
-    searchFilters.query = fallbackQuery ?? buildPopSGV2WebsearchQuery(await expandFallbackTerms(fallback));
+  const emptyFallback = fallback ?? expansion;
+  if (emptyFallback && first.total === 0) {
+    searchFilters.query = fallbackQuery ?? buildPopSGV2WebsearchQuery(await expandFallbackTerms(emptyFallback));
     fallbackQuery = null;
     first = await fetchChunk(pageOffset, Math.min(pageSize, POPSG_SEARCH_RPC_LIMIT));
   }
