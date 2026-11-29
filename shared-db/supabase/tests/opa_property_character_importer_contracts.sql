@@ -338,7 +338,7 @@ begin
       'Without it an operator cannot find the bad row without the content. Message: %',
       left(v_status, 300);
   end if;
-  if v_status not like '%optionSourceID is not 1007%' then
+  if v_status not like '%optionSourceID is not in (1007, 7, 15)%' then
     raise exception 'the guard did not report WHICH check failed. Message: %',
       left(v_status, 300);
   end if;
@@ -485,6 +485,19 @@ begin
   if not v_caught then
     raise exception 'a snapshot losing two thirds of the held rows was ACCEPTED inside a '
       '10%% shrink band; a truncated extract would land silently';
+  end if;
+
+  -- ==================================================================================
+  -- 9b. MULTI-SOURCE optionSourceID (7 and 15) must both succeed cleanly.
+  -- ==================================================================================
+  select * into v_r from plm.sync_opa_property_character(
+    jsonb_set(
+      jsonb_set(v_snapshot, '{rows,0,optionSourceID}', '7'::jsonb),
+      '{rows,1,optionSourceID}', '15'::jsonb),
+    'mirror_only',
+    1.0);
+  if v_r.rows_seen <> 3 then
+    raise exception 'multi-source optionSourceID (7, 15) import failed: seen=%', v_r.rows_seen;
   end if;
 
   -- ==================================================================================
