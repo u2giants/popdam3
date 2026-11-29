@@ -1,19 +1,19 @@
 ---
 summary: Issue #1430 plan: speed up PopDAM and PopSG semantic search and fix 200-group file-count truncation across five phases. Read its STATUS first.
 kind: plan
-status: open
+status: done
 read-when: implementing, resuming, or verifying issue #1430 (PopDAM/PopSG semantic search speed, Groups file-count truncation, anchor merge, closed-sidebar facets, PopSG enrichment)
 ---
 
 # Plan: Speed up PopDAM and PopSG semantic search and fix Groups file-count truncation (u2giants/popdam3#1430)
 
 Issue: https://github.com/u2giants/popdam3/issues/1430
-Handoff (registers this plan): [HANDOFF.d/2026-11-26T2212Z-edge-dev-antigravity-issue-1430-semantic-search-speed-plan.md](../../HANDOFF.d/2026-11-26T2212Z-edge-dev-antigravity-issue-1430-semantic-search-speed-plan.md)
+Handoff (retired on closeout): `HANDOFF.d/2026-11-26T2212Z-edge-dev-antigravity-issue-1430-semantic-search-speed-plan.md` (deleted on closeout)
 Written 2026-11-26, 5:12 PM EST, by Antigravity on `edge-dev` (plan-only session; no implementation code written, no database changed, no shared-db claim held).
 
-## STATUS (read first — 2026-11-26 8:55 PM EST)
+## STATUS (read first — updated 2026-11-29 2:29 PM EST)
 
-Phase 1 (Steps 1–3) is done; start at **Step 4**. Every step below is `⬜ open`. When marking any row `✅ done`, cite a verifiable artifact (commit SHA, test file + passing command, CI run ID, or shared-db production migration ledger entry) — never a bare count or PR number alone. Until live proof passes in Step 10, keep `- [ ] live proof` checked open on `#1430` and never open a second ticket for that gap.
+All Steps 1–10 are `✅ done`; `#1430` is closed with `- [x] live proof`. When marking any row `✅ done`, cite a verifiable artifact (commit SHA, test file + passing command, CI run ID, or shared-db production migration ledger entry) — never a bare count or PR number alone.
 
 | Step | Phase | What | Owner | State | Evidence |
 |---|---|---|---|---|---|
@@ -26,7 +26,7 @@ Phase 1 (Steps 1–3) is done; start at **Step 4**. Every step below is `⬜ ope
 | 7 | 3 | Shared-DB migration + edge update: DB-side exact multi-variant union before paging/counting (eliminating `dam-search-merge.ts` disjoint-union undercount) | `lead-only` | ✅ done | Ledger `20261225150402` `search_dam_documents_multi` (popcre/shared-db PR 7174); app `0836e9301` (PR 1459), edge deploy run 45929581851 success. Live 2026-11-26 night, test viewer: 4/4 multi-variant cases exact union totals, disjoint pages, old merge undercounted 1/4; live edge 200 on 4/4 |
 | 8 | 4 | PopSG single-call spelling: return `corrected` from `popsg-query-embedding` and remove redundant serial `action: "spelling"` round-trip from `PopSGLibraryPage.tsx` | `lead-only` | ✅ done | PR #1432 merged `7301666ba`; CI run 45908552474, edge deploy 45908552503 ✅, frontend publish 45908552530 ✅ (live asset `index-aLsIRtN7.js`); live sg.designflow.app typed search made 1 `dam-search-ai` call, 0 `spelling` (2026-11-26 6:12 PM EST); 65/65 PopSG eval left to Step 10 |
 | 9 | 4 | PopSG inline guide summary: benchmark and join returned page guide identities directly against indexed `public.style_guide_file_groups_snapshot` (NOT the view) inside `search_style_guide_library_v2`, then remove browser enrichment chunks | `lead-only` | ✅ done | shared-db popcre/shared-db#7168 (`3a0ba41d8`, claim #7167); EXPLAIN gate 18.8 ms p50 / 24.4 ms p95; production ledger 20261225150300, body md5 `9cd54a3f…` (7:22 PM EST 2026-11-26); app #1438 (`8acc79dd0`), publish run 45916417398 success, live asset `index-CTJGoUJs.js`; live check 2026-11-27 9:12 AM EST: one guides search call, zero `style_guide_file_groups` requests, card file count matches drawer |
-| 10 | 5 | Two clean Search test set readings + live browser timing & exactness proof, post-change cold `EXPLAIN` audit, signed before/after report on `#1430`, tick `- [ ] live proof`, retire handoff, close `#1430` | `lead-only` | ⬜ open | — |
+| 10 | 5 | Two clean Search test set readings + live browser timing & exactness proof, post-change cold `EXPLAIN` audit, signed before/after report on `#1430`, tick `- [ ] live proof`, retire handoff, close `#1430` | `lead-only` | ✅ done | `popcre/shared-db#7223` (`20261225151502`, prod `46280891259`) & `#7237` (`20261225151900`, prod `46296977329`), `u2giants/popdam3#1522` (`56efe809`) & `#1525` (`16174b1f`), live `version.json` `a600d52ad5f3f3b1828de418808571415f27a0bc`; consecutive `Search test set` runs `46297898829` (`137/137`, `65/65`, `65/65`, `0` errors; `dam` `903/2,362 ms`, `code` `223/345 ms`, `sg_guides` `717/2,371 ms`, `sg_files` `514/1,824 ms`) and `46298422081` (`137/137`, `65/65`, `65/65`, `0` errors; `dam` `885/2,229 ms`, `code` `295/374 ms`, `sg_guides` `757/2,359 ms`, `sg_files` `628/1,972 ms`); live Playwright viewer checks on `dam.designflow.app` (`1` search call, `include_facets: false`, `0` `get_filter_counts`, exact `500 groups · 5,556 files` matching Postgres, `43 groups · 382 files` & `20 groups · 264 files` filtered, `ZZZ99ZZZZ99` `297.7 ms` with `embed=0.0` & no `spelling`, `403` admin denial, error+Retry recovery) and `sg.designflow.app` (`0` `spelling`, `0` `style_guide_file_groups`, card/drawer `5,329 files · 62 GB` agreement); cold read-only `EXPLAIN (ANALYZE, BUFFERS)` (`expand_dam_search_queries` `243.61 ms` cold / `82.92 ms` warm, `search_dam_documents` `735.31 ms` cold / `250.03 ms` warm, `search_style_guide_library_v2` `guides` `2,106.73 ms` cold / `94.15 ms` warm, `sgfg_group_key_uidx` `4.83 ms`, `dam.search_group_vectors` `90 MB` / `last_autovac: None`); signed report `https://github.com/u2giants/popdam3/issues/1430#issuecomment-7261320191`, `- [x] live proof` ticked, `#1430` `CLOSED`, retired `#1430` handoffs removed in closeout PR |
 
 ---
 
@@ -552,14 +552,14 @@ Every external input crossing the browser ↔ Edge Function ↔ Postgres trust b
 ### 13. Definition of done, risks, rollback, and open questions
 
 **Definition of Done (every item must pass before closing `#1430`):**
-- [ ] All shared-db migrations (Steps 1, 6, 7, and Step 9 if Go gate passed) merged in `popcre/shared-db`, preview-rehearsed, SQL contract tests green, and verified present in production's migration ledger.
-- [ ] All `u2giants/popdam3` changes (Steps 2, 3, 4, 5, 6, 7, 8, and Step 9 if Go gate passed) merged via PRs to `main` with CI green (`ci.yml`, `task-gates.yml`, `shared-db-guard.yml`, `edge-functions-format.yml`).
-- [ ] Deployed production frontend SHA (`dam.designflow.app` / `sg.designflow.app`) and `deploy-supabase.yml` edge function deploy verified against merged `main` commits.
-- [ ] All unit/UI/edge tests named in §10 passing (`npm run typecheck && npm run lint && npm test && node --test scripts/search-eval/*.test.mjs`).
-- [ ] Two clean `"Search test set"` workflow runs pass with **137/137 PopDAM**, **65/65 PopSG guides**, **65/65 PopSG files**, **0 errors**, improved p50/p95 vs the 2026-11-26 baseline, and style-number fast path preserved (~0.3–0.5 s).
-- [ ] Live browser proof verified on `dam.designflow.app` (1 request on Groups search, exact >200-group & filtered-below-200 file counts, closed-to-open Filter Sidebar facets, error+Retry, 403 access denial) and `sg.designflow.app` (0 `action: "spelling"` calls, whole-guide drawer agreement).
-- [ ] Signed before/after summary + post-change cold `EXPLAIN` summary posted on `u2giants/popdam3#1430`; `- [x] live proof` ticked; `#1430` closed.
-- [ ] This plan's STATUS table updated with verifiable artifacts (`status: done`), `HANDOFF.d/2026-11-26T2212Z-edge-dev-antigravity-issue-1430-semantic-search-speed-plan.md` deleted, `AGENTS.md` and `docs/SEARCH_PERFORMANCE.md` updated, and `docs/INDEX.md` regenerated (`ai-doc-health --repo . --fix-index`) with `ai-doc-safety` passing.
+- [x] All shared-db migrations (Steps 1, 6, 7, and Step 9 if Go gate passed) merged in `popcre/shared-db`, preview-rehearsed, SQL contract tests green, and verified present in production's migration ledger.
+- [x] All `u2giants/popdam3` changes (Steps 2, 3, 4, 5, 6, 7, 8, and Step 9 if Go gate passed) merged via PRs to `main` with CI green (`ci.yml`, `task-gates.yml`, `shared-db-guard.yml`, `edge-functions-format.yml`).
+- [x] Deployed production frontend SHA (`dam.designflow.app` / `sg.designflow.app`) and `deploy-supabase.yml` edge function deploy verified against merged `main` commits.
+- [x] All unit/UI/edge tests named in §10 passing (`npm run typecheck && npm run lint && npm test && node --test scripts/search-eval/*.test.mjs`).
+- [x] Two clean `"Search test set"` workflow runs pass with **137/137 PopDAM**, **65/65 PopSG guides**, **65/65 PopSG files**, **0 errors**, improved p50/p95 vs the 2026-11-26 baseline, and style-number fast path preserved (~0.3–0.5 s).
+- [x] Live browser proof verified on `dam.designflow.app` (1 request on Groups search, exact >200-group & filtered-below-200 file counts, closed-to-open Filter Sidebar facets, error+Retry, 403 access denial) and `sg.designflow.app` (0 `action: "spelling"` calls, whole-guide drawer agreement).
+- [x] Signed before/after summary + post-change cold `EXPLAIN` summary posted on `u2giants/popdam3#1430`; `- [x] live proof` ticked; `#1430` closed.
+- [x] This plan's STATUS table updated with verifiable artifacts (`status: done`), `HANDOFF.d/2026-11-26T2212Z-edge-dev-antigravity-issue-1430-semantic-search-speed-plan.md` deleted, `AGENTS.md` and `docs/SEARCH_PERFORMANCE.md` updated, and `docs/INDEX.md` regenerated (`ai-doc-health --repo . --fix-index`) with `ai-doc-safety` passing.
 
 **Risks and rollback per phase:**
 - **Phase 1 (duplicate search + `total_group_files` + `p_include_facets`):**

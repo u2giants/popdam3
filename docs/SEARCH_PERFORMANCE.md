@@ -10,7 +10,7 @@ read-when: making search faster or diagnosing timeouts
 PopDAM library search is backed by Supabase Postgres, not an external search
 cluster.
 
-Active speedup plan: [Issue #1430 — PopDAM and PopSG semantic search speed and Groups file-count truncation](plans/issue-1430-semantic-search-speed.md) (read its STATUS table first; do not re-derive or re-plan completed steps).
+Completed speedup plan: [Issue #1430 — PopDAM and PopSG semantic search speed and Groups file-count truncation](plans/issue-1430-semantic-search-speed.md) (`status: done`).
 
 ## Current Stack
 
@@ -24,7 +24,25 @@ Active speedup plan: [Issue #1430 — PopDAM and PopSG semantic search speed and
   vectors (768) and Qwen3-Embedding-0.6B text-meaning vectors (1024,
   `dam.search_text_vectors`, #1037).
 - `search_dam_documents(...)` supports keyword-only search now and hybrid
-  keyword + semantic search when a query embedding is supplied.
+  keyword + semantic search when a query embedding is supplied. In `#1430`, it
+  gained exact whole-group `total_group_files`, `p_include_facets` (default
+  `true`; passed `false` while the PopDAM Filter Sidebar is closed),
+  group-only `dam_search_named_scope(p_filters, false)`, and `p_compute_anchor`
+  (folding the style-group picture-floor anchor into the same exact vector
+  scan). Multi-variant product expansions run in one DB call via
+  `search_dam_documents_multi(...)`.
+- In PopDAM Groups mode, `useStyleGroups` reads `total_group_files` directly
+  from the single `dam-search-ai` response (no duplicate `useStyleGroupAssetCount`
+  search and no 200-group truncation). `getSearchMode()` preloads, `user_roles`
+  checks defer to admin actions, `admin_config` reads are combined, `countDocs`
+  is cached, in-flight `/embed-text-batch` misses coalesce, and speculative
+  embeds overlap spelling only after both code gates (`product_code`,
+  `catalog_format`) pass.
+- In PopSG (`search_style_guide_library_v2`), `popsg-query-embedding` returns
+  `corrected` in a single call, whole-guide summaries (`whole_guide_file_count`,
+  `total_size_bytes`, `member_directory_paths`) are joined inline from
+  `public.style_guide_file_groups_snapshot`, and `p_fallback_query` keeps
+  word-matching results ranked ahead of picture-only matches (`#1430`).
 - The legacy RPCs `search_assets_full_text(...)` and
   `search_style_groups_full_text(...)` remain as wrappers so the app does not
   need a coordinated frontend cutover.
@@ -70,7 +88,7 @@ latency.
 A first typed search is slower than repeats of the same query (#1196: measured
 2.7–6.3 s first versus 1.1–2.0 s warm). Per-step Server-Timing
 (`scripts/search-eval/step-timing.mjs --first-hit`) attributes it to a database
-buffer-cache miss — `search_rpc` and `anchor_rpc` run 2–10× their warm cost on
+buffer-cache miss — `search_rpc` runs 2–10× its warm cost on
 the first execution of a query — plus a cold-isolate spelling-vocabulary load
 (0.5–1.3 s). The query-embedding cache miss adds only ~0.15–0.25 s and is not
 the cause.
@@ -86,7 +104,7 @@ Mitigations in place:
   inside that search's spelling step.
 
 When first searches regress, measure with `step-timing.mjs --first-hit` (viewer
-tester) and compare `first` vs `repeat` per step: `search_rpc`/`anchor_rpc`
+tester) and compare `first` vs `repeat` per step: `search_rpc`
 growth means database cache misses; `spelling` growth means isolate churn.
 
 ## Useful Checks
