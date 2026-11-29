@@ -11,6 +11,9 @@ PRIMARY = "public.ecr.aws/supabase/postgres:17.6.1.132"
 ALTERNATE = ("ghcr.io/supabase/postgres@"
              "sha256:9d50688a826cf1455a0e91013160171de73b4d31df1509014e73463fb276a84d")
 
+REALTIME = "public.ecr.aws/supabase/realtime:v2.103.2"
+REALTIME_ALT = "ghcr.io/supabase/realtime:v2.103.2"
+
 
 class EphemeralStartup(unittest.TestCase):
     def run_start(self, scenario):
@@ -20,7 +23,10 @@ class EphemeralStartup(unittest.TestCase):
             supabase.write_text("""#!/usr/bin/env bash
 set -eu
 printf 'start %s %s\n' "$SUPABASE_INTERNAL_IMAGE_REGISTRY" "$*" >> "$TRACE"
-[[ $SCENARIO = ordinary || -f $RUNNER_TEMP/tagged ]] && exit 0
+[[ $SCENARIO = ordinary ]] && exit 0
+[[ $SCENARIO != realtime && -f $RUNNER_TEMP/tagged ]] && exit 0
+[[ $SCENARIO = realtime && -f $RUNNER_TEMP/tagged-realtime ]] && exit 0
+if [[ $SCENARIO = realtime && -f $RUNNER_TEMP/tagged ]]; then PRIMARY=$REALTIME; fi
 if [[ $SCENARIO = unrelated ]]; then
   printf 'failed to start Postgres: health check failed\n'
   exit 1
@@ -39,7 +45,7 @@ exit 1
 set -eu
 printf 'docker %s\n' "$*" >> "$TRACE"
 case "$1 $2" in
-  "pull --platform") test "$3 $4" = "linux/amd64 $ALTERNATE" ;;
+  "pull --platform") [[ "$3 $4" = "linux/amd64 $ALTERNATE" || "$3 $4" = "linux/amd64 $REALTIME_ALT" ]] ;;
   "image inspect")
     case "$4" in
       *RepoDigests*) [[ $SCENARIO != wrong_digest ]] && printf '%s\n' "$ALTERNATE" ;;
@@ -47,8 +53,9 @@ case "$1 $2" in
       *Id*) printf '%s\n' sha256:fixture ;;
     esac ;;
   "image tag")
-    test "$3 $4" = "$ALTERNATE $PRIMARY"
-    touch "$RUNNER_TEMP/tagged" ;;
+    if [[ "$3 $4" = "$ALTERNATE $PRIMARY" ]]; then touch "$RUNNER_TEMP/tagged"
+    elif [[ "$3 $4" = "$REALTIME_ALT $REALTIME" ]]; then touch "$RUNNER_TEMP/tagged-realtime"
+    else exit 3; fi ;;
   *) exit 2 ;;
 esac
 """)
@@ -56,7 +63,8 @@ esac
                 executable.chmod(0o700)
             trace = root / "trace"
             env = {**os.environ, "PATH": f"{root}:{os.environ['PATH']}", "RUNNER_TEMP": str(root),
-                   "TRACE": str(trace), "SCENARIO": scenario, "PRIMARY": PRIMARY, "ALTERNATE": ALTERNATE}
+                   "TRACE": str(trace), "SCENARIO": scenario, "PRIMARY": PRIMARY, "ALTERNATE": ALTERNATE,
+                   "REALTIME": REALTIME, "REALTIME_ALT": REALTIME_ALT}
             result = subprocess.run(["bash", str(START)], env=env, text=True, capture_output=True)
             return result.returncode, trace.read_text().splitlines()
 
@@ -71,6 +79,13 @@ esac
                          ["start public.ecr.aws db start"] * 2)
         self.assertIn(f"docker pull --platform linux/amd64 {ALTERNATE}", calls)
         self.assertIn(f"docker image tag {ALTERNATE} {PRIMARY}", calls)
+
+    def test_recovers_each_denied_image_once(self):
+        status, calls = self.run_start("realtime")
+        self.assertEqual(status, 0)
+        self.assertEqual(len([line for line in calls if line.startswith("start ")]), 3)
+        self.assertIn(f"docker image tag {ALTERNATE} {PRIMARY}", calls)
+        self.assertIn(f"docker image tag {REALTIME_ALT} {REALTIME}", calls)
 
     def test_refuses_unrelated_failure_or_unverified_image(self):
         for scenario in ("unrelated", "unrelated_after_diagnostic", "wrong_digest"):
