@@ -30,14 +30,6 @@ export async function zaiCodingCap(): Promise<number> {
   return Number.isFinite(raw) && raw >= 0 ? Math.floor(raw) : 6;
 }
 
-/** admin_config.ZAI_CODING_ONLY = "on": owner ruling 2026-11-29, no OpenRouter fallback; wait for the subscription instead. */
-export async function zaiCodingOnly(): Promise<boolean> {
-  if (onlyOverride !== null) return onlyOverride;
-  return (await resolveDirectProviderApiKey("ZAI_CODING_ONLY", "").catch(() => "")).toLowerCase() === "on";
-}
-let onlyOverride: boolean | null = null;
-export function setZaiCodingOnlyForTests(v: boolean | null): void { onlyOverride = v; }
-
 // Self-tuning cap (owner ask 2026-11-29: keep probing above 6). Starts at the
 // configured cap; after PROBE_MS with no rate-limit it tries one more; a rate
 // limit (1302) steps back down by one. Never above MAX_CAP.
@@ -69,24 +61,13 @@ export async function zaiCodingKeyIfAvailable(model: string, now = Date.now()): 
   return key;
 }
 
-/** Subscription-only mode: wait (up to 10 min) for a free slot instead of falling back. */
-export async function zaiCodingWaitForSlot(model: string, sleepMs = 500): Promise<string | null> {
-  const deadline = Date.now() + 10 * 60_000;
-  while (Date.now() < deadline) {
-    const key = await zaiCodingKeyIfAvailable(model);
-    if (key) return key;
-    await new Promise(r => setTimeout(r, sleepMs + Math.random() * sleepMs));
-  }
-  return null;
-}
-
 /** Quota, plan-limit or rate-limit answers put the subscription on a short cooldown. */
 export function isZaiLimitError(status: number, body: string): boolean {
   if (status === 429 || status === 402) return true;
   return /\b(1113|1302|1303|1304|1305|1308|1310)\b|quota|limit|insufficient|balance/i.test(body) && status >= 400 && status < 500 && status !== 400;
 }
 
-export function resetZaiCodingForTests(): void { limitedUntil = 0; inFlight = 0; keyOverride = null; capOverride = null; onlyOverride = null; tunedCap = null; lastStepAt = 0; }
+export function resetZaiCodingForTests(): void { limitedUntil = 0; inFlight = 0; keyOverride = null; capOverride = null; tunedCap = null; lastStepAt = 0; }
 
 export async function zaiCodingChatCompletion(apiKey: string, request: ChatCompletionRequest, timeoutMs = 60_000): Promise<ChatCompletionResult> {
   const { provider: _p, meta_max_output_tokens: _m, model, ...rest } = request;
