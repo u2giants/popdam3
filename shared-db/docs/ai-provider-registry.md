@@ -36,21 +36,23 @@ wildcard `sail-research/*`), `task_scope` (`vision_tagging`,
    (`select * from core.ai_provider_registry_effective where model_id = $1`).
    If the read fails, keep the last good copy; never call with no rules
    loaded if a copy was ever loaded.
-2. A rule matches when its task is your task or `*`, and its slug equals the
-   provider or is a `family/*` wildcard covering it. Most specific wins:
-   exact slug over wildcard, exact task over `*`. Note a task such as
-   `structured_vision_tagging` also counts as vision work: apps doing
-   structured vision tagging must apply both `vision_tagging` and
-   `structured_vision_tagging` rules.
-3. Send matched `block` slugs in OpenRouter `provider.ignore`; send `prefer`
-   slugs first in `provider.order` (with `allow_fallbacks: true` unless the app
-   has a reason not to). `allow` is informational (known good).
+2. A rule matches a candidate provider when its `task_scope` is `*` or one
+   of the task names the call is doing (a structured picture-tagging call is
+   doing both `vision_tagging` and `structured_vision_tagging`, so it lists
+   both), and its slug equals the provider tag or is `family/*` with the
+   provider tag starting `family/`. Expand `family/*` against the model's
+   current OpenRouter endpoint list (`/api/v1/models/<model>/endpoints`).
+3. Across all matching rules for one provider: any `block` wins; otherwise
+   any `prefer`; otherwise `allow`. Send blocked tags in `provider.ignore`
+   and preferred tags first in `provider.order` (with `allow_fallbacks: true`
+   unless the app has a reason not to). `allow` is informational (known good).
 4. Honour `request_tips` for the matched provider.
 5. Report outcomes with `core.report_ai_provider_observation` (at least
    failures; `ok` too if cheap). `detail` is at most 500 characters and must
    never contain licensed character/property names, prompts, images or secrets.
 6. Changing a rule (new block, unblock, prefer) is ordinary data, not a schema
-   change: call `core.upsert_ai_provider_rule` with an evidence link.
+   change: call `core.upsert_ai_provider_rule` with an evidence link. Parameters left
+   NULL keep the stored value; status and reporting app are always replaced.
 
 Read access: `authenticated`, `service_role`, `ai_readonly_reader`, `designflow_prod_backend_runtime`
 (other logins get a grant when they adopt). Nobody but `service_role` writes the tables directly.
