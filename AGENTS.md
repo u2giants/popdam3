@@ -62,6 +62,7 @@ Always start with `AGENTS.md` (this file), then `HANDOFF.md` → the open files 
 | MCP servers / 1Password secrets | `docs/MCP_SERVERS.md`, `docs/1password.md` |
 | Bugs / incidents | `docs/incident-log.md`, `docs/idiosyncrasies.md`, `docs/KNOWN_QUIRKS.md`, open `HANDOFF.d/` files |
 | Changing any AI model reference | `docs/MODEL_RULES.md`, `docs/KNOWN_QUIRKS.md` |
+| Shared Admin Portal (AI Settings, Users & Roles, Data Admin) | [docs/plans/issue-1551-shared-admin-portal.md](docs/plans/issue-1551-shared-admin-portal.md) (STATUS first) |
 
 Active plans live at the root as `plan_*.md` — always read each plan's STATUS first; do not re-derive completed steps. One implementation plan per open GitHub issue sits in `docs/plans/issue-<n>-*.md`. The full list with statuses is in `docs/INDEX.md`.
 
