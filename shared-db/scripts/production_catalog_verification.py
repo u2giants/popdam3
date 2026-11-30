@@ -1404,6 +1404,26 @@ select (select count(*) from actor_characters)=98
 """
 
 CATALOG_CONTRACTS = {
+    # Issue #7294: sandbox rehearsal roles have no usable role memberships.
+    "dflow_sandbox_provider_registry_roles_v1": r"""
+(select count(*) from pg_catalog.pg_roles
+ where rolname in ('ai_readonly_reader', 'designflow_prod_backend_runtime')
+   and not (rolcanlogin or rolinherit or rolsuper or rolcreatedb
+            or rolcreaterole or rolreplication or rolbypassrls)) = 2
+and not exists (
+ select 1 from pg_catalog.pg_auth_members membership
+ join pg_catalog.pg_roles role
+   on role.oid in (membership.member, membership.roleid)
+ where role.rolname in ('ai_readonly_reader', 'designflow_prod_backend_runtime')
+   and not (
+     membership.roleid = role.oid
+     and membership.member = 'postgres'::regrole::oid
+     and membership.admin_option
+     and not membership.inherit_option
+     and not membership.set_option
+   )
+)
+""",
     # Issue #6781: curated alias Pooh -> Winnie The Pooh (Disney); exactly one row.
     "curated_alias_pooh_v2": r"""
 (select count(*) from core.character_alias a
