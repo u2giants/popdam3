@@ -3,6 +3,7 @@ import test from "node:test";
 import { handleBulkAiTag } from "./ai-tagging.js";
 import type { OpenRouterBatchJobState } from "../types.js";
 import { accountFingerprint } from "../batch-provider.js";
+import { resetProviderRegistryForTests, setProviderRegistryLoaderForTests } from "../provider-registry.js";
 
 test("saved artwork batch polls its original provider job", async () => {
   const prior = accountFingerprint("prior-key");
@@ -40,6 +41,11 @@ test("saved artwork batch polls its original provider job", async () => {
       assert.equal(calls.at(-1), "GET https://openrouter.ai/api/beta/batches/batch_saved");
       return Response.json(scenario.status === 200 ? {id: "batch_saved", status: scenario.providerStatus } : {error: "fixture"}, {status: scenario.status});
     };
+    let registryReads = 0;
+    setProviderRegistryLoaderForTests(async () => {
+      registryReads += 1;
+      throw new Error("registry offline");
+    });
     try {
       const external_job: OpenRouterBatchJobState = {
         version: 1, phase: "pending", provider: "openrouter", model: "test/vision-model:batch", output_method: "json_schema",
@@ -59,6 +65,7 @@ test("saved artwork batch polls its original provider job", async () => {
       assert.equal(saved.account_fingerprint, scenario.fp);
       assert.equal(saved.transient_poll_failures, scenario.failures);
       assert.equal(calls.length, 1);
+      assert.equal(registryReads, 0, "a submitted batch needs no routing refresh to be polled");
       if (scenario.delay) assert.ok(Date.parse(saved.next_poll_at!) - Date.now() >= scenario.delay - 1000);
       if (scenario.phase === "completed") {
         assert.equal(result.failed, 1);
@@ -67,6 +74,7 @@ test("saved artwork batch polls its original provider job", async () => {
       }
     } finally {
       globalThis.fetch = original;
+      resetProviderRegistryForTests();
     }
   }
 });

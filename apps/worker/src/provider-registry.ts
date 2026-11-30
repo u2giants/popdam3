@@ -166,6 +166,7 @@ export async function getProviderRegistryRules(modelId: string, now = Date.now()
   if (testRowsByModel !== null) {
     return { rows: testRowsByModel[key] ?? [], loaded: true };
   }
+  // Hermetic suites use an empty snapshot unless they provide a registry loader.
   if (!testRegistryLoader && isDummyTestSupabase()) {
     return { rows: [], loaded: true };
   }
