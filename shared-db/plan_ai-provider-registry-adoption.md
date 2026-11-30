@@ -14,7 +14,7 @@ Tracking issue: [#7294](https://github.com/popcre/shared-db/issues/7294). Handof
 | Step | What | State | Evidence |
 |---|---|---|---|
 | 0 | Contract + registry live (`core.ai_provider_registry*`) | ✅ done 2026-11-29 | migrations `20261225152001`, `…152102`, `…152202` on `main`; `docs/ai-provider-registry.md` |
-| 0b | PopDAM worker obeys it | ✅ done 2026-11-29 | `u2giants/popdam3` `apps/worker/src/provider-registry.ts` on `main` (commit 426f867e7 latest) |
+| 0b | PopDAM worker uses central routing | 🟡 partial | PopDAM already uses soft preferences and enforces loaded blocks. Verify and align its first-load failure behavior with L3. |
 | 0c | Central admin edits it | ✅ done | `u2giants/central_admin` `src/modules/ai-settings/OpenRouterProvidersTab.tsx`, `server/src/supabaseAdmin.ts` `listOpenRouterProviders` |
 | 1 | Runtime config RPC returns provider rules | ✅ done 2026-11-30 | [#7299](https://github.com/popcre/shared-db/pull/7299) merged and [production apply](https://github.com/popcre/shared-db/actions/runs/46466902025) passed. All five app settings responses returned the original fields and the same five rules, including the existing block. |
 | 2 | Shared test vectors (cross-language truth) | ✅ done 2026-11-30 | [#7300](https://github.com/popcre/shared-db/pull/7300) merged. The 14 valid vectors matched PopDAM. Malformed input parity is tracked in [PopDAM #1577](https://github.com/u2giants/popdam3/issues/1577). Do not recreate the vectors. |
@@ -90,7 +90,7 @@ Oracle, POP CRM worker obeying block/prefer/tips and reporting failures; POP PIM
 **NOT in this plan:**
 - Synology monitor (`u2giants/synology-monitor#47`) and ai-devops (`popcre/ai-devops#2925`) — not
   centrally managed apps; their own issues stay open, separate work.
-- PopDAM — done; do not touch except to read it as the reference.
+- PopDAM already uses soft preferences. Its original startup fallback is historical and must be checked against the revised L3.
 - Central admin UI changes (it already edits rules).
 - Automatic blocking from failure rates (report only; humans/AI decide blocks via evidence).
 - Changing which models any app uses.
@@ -117,7 +117,7 @@ Use the status table for current delivery evidence. The baseline below explains 
   `wafer/*` allow. Read them: `select * from core.ai_provider_registry_effective;`.
 - **Reference implementation** `u2giants/popdam3` `apps/worker/src/provider-registry.ts`
   (617 lines): `getProviderRegistryRules` (cache 60 s, keep last good copy, 30 s back-off on read
-  failure, fail open if never loaded), `getModelEndpointTags` (OpenRouter
+  failure, previously continued if never loaded), `getModelEndpointTags` (OpenRouter
   `/api/v1/models/<model>/endpoints`, cache 10 min, expands `family/*`),
   `resolveProviderRegistryDirective` (block wins > prefer > allow; returns `ignore`, `order`,
   `requestTips`), `mergeProviderWithRegistry`, `isHardProviderPin` (a caller's explicit
@@ -197,8 +197,9 @@ The STATUS table names the committed and deployed work. Do not redo the complete
   reports failures with Oracle attribution.
 - L2: matching semantics are exactly `docs/ai-provider-registry.md` rules 2–4 (task scopes, `*`,
   `family/*` expansion via OpenRouter endpoints, block > prefer > allow, tips of matched rule).
-- L3: fail open: if the app has never loaded rules, call exactly as today; if a refresh fails, keep
-  the last good copy. Never fail a business call because the registry is unreachable.
+- L3: keep the last good copy if a refresh fails. Return a retryable error
+  before sending when no valid copy is available. A loaded empty array is
+  valid and permits a request with no registry rules.
 - L4: a caller's explicit hard pin (`allow_fallbacks:false` with `order`/`only`) is respected;
   registry `ignore` is still added; registry `prefer` does not reorder a hard pin.
   A blocked pinned endpoint is excluded by OpenRouter's `ignore` filter even when it remains
@@ -206,11 +207,12 @@ The STATUS table names the committed and deployed work. Do not redo the complete
   fails without widening the route. [OpenRouter routing controls](https://openrouter.ai/blog/announcements/how-we-rebuilt-provider-routing/).
 - L5: report at least failures via `core.report_ai_provider_observation`, fire-and-forget, never
   awaited on the business path, `reporting_app` = the app slug.
-- L6: DesignFlow's hard-coded allowlist is retired. Its intent ("only measured-good hosts for
-  `z-ai/glm-5.3-flash`", owner 2026-11-28) moves into the registry as `prefer` rows for the four
-  hosts with evidence link `u2giants/popdam3#1493`, and DesignFlow keeps
-  `allow_fallbacks:false` for that model **only when** the registry has ≥1 `prefer` row for it
-  (so behaviour is unchanged: only those hosts). Remove the env override.
+- L6: The owner's 2026-11-30 direction replaces DesignFlow's mandatory host
+  list with the four central preferences backed by
+  `u2giants/popdam3#1493`. Try eligible preferred hosts first and allow
+  fallback to any other eligible host. Registry blocks are mandatory. Retest
+  active blocks about every two months and record evidence before changing
+  a rule. Remove the old environment override.
 - L7: Shared test vectors live in this repo at `docs/ai-provider-registry-test-vectors.json`; every
   app's unit tests load a copy (vendored, with the source commit SHA in a comment) and must pass
   all cases.
@@ -288,7 +290,7 @@ Branch `sandbox-albert` → PR to `develop` → `main` per `GATEKEEPER.md`; iden
    from `.env.example`/`cloudbuild.yaml` if present.
 3. Insert the four L6 `prefer` rows via `core.upsert_ai_provider_rule` (service role, evidence
    `https://github.com/u2giants/popdam3/issues/1493`, `reporting_app` `designflow`) **before**
-   deploying the code, so behaviour never widens.
+   deploying the code, so eligible preferred providers can be tried first.
 4. Audit every file listed in §5 for direct `fetch` to OpenRouter that bypasses
    `chatCompletionViaOpenRouter`; route each through the registry `applyToBody` (batch/embedding
    endpoints: apply `ignore`/`order` only where the endpoint accepts a `provider` object).
@@ -299,8 +301,8 @@ Branch `sandbox-albert` → PR to `develop` → `main` per `GATEKEEPER.md`; iden
    provider keys, or private evidence fields.
 
 - **Done when:** unit tests pass all shared vectors; on the deployed sandbox, a call to
-  `z-ai/glm-5.3-flash` logs a request body whose `provider.ignore` includes `relace/fp4` and whose
-  `provider.order` lists the four preferred hosts; production deploy verified by commit SHA.
+  `z-ai/glm-5.3-flash` uses the four text preferences with fallback enabled. Verify the
+  separate vision exclusion on a matching request. Verify the production commit and live routing.
 
 ### Step 4 — The Oracle obeys — `helper-ok` for 4a–4c after the lead fixes the module's interface; `lead-only` for 4d
 Stop-and-ask: any call site that is not OpenRouter-bound, or a test vector that cannot pass
@@ -359,7 +361,7 @@ Stop-and-ask: any hit.
 | `status` | unknown value `"maybe"` | vector `unknown_status_ignored` |
 | `request_tips.max_tokens_cap` | negative, string, 10^9 | per-app test `tips_invalid_cap_ignored` (cap applied only if integer 1..1,000,000) |
 | `request_tips` | unknown keys | ignored; vector `tips_merge_max_tokens_min` includes an unknown key |
-| Registry read | DB down / RPC error | per-app test `registry_unavailable_keeps_last_good` and `never_loaded_passthrough` |
+| Registry read | DB down / RPC error | per-app test `registry_unavailable_keeps_last_good` and `never_loaded_rejects_before_send`; a valid empty list still permits sending |
 | Endpoints API | timeout / 500 / non-JSON | per-app test `endpoints_failure_no_expansion` (wildcards simply don't expand; exact rules still apply) |
 | Everything blocked | all endpoints of a model blocked | per-app test `all_blocked_still_calls` — send ignore list; let OpenRouter return its 404; log it; do not crash or loop |
 | Observation detail | contains prompt text / names | per-app test `observation_detail_sanitized` (≤500 chars, no message content) |
@@ -385,7 +387,7 @@ Stop-and-ask: any hit.
   `GATEKEEPER.md`, sandbox → develop → main).
 - No waits/holds >30 minutes in any code (cache TTLs above are fine; they are not holds).
 - Never edit a live server; deploy through each repo's pipeline.
-- Do not widen DesignFlow's host set (L6 ordering: rows before code).
+- DesignFlow prefers the measured hosts and can fall back to any eligible host (L6).
 - Quote human-facing times in EST.
 - Gotcha: OpenRouter returns 404 "No endpoints found…" when `ignore` removes every candidate —
   that is the correct, visible failure; do not retry in a loop.
@@ -420,8 +422,8 @@ table updated with artifacts (commit SHA / CI run / query), handoff closed.
 Risks and rollback:
 - RPC change breaks an app's config parse → apps ignore unknown keys today (verify in step 1 by
   reading each reader); rollback = new migration restoring the previous body.
-- DesignFlow host set widens → prevented by L6 ordering; rollback = revert the PR (old allowlist
-  returns).
+- DesignFlow routing changes → the owner allows fallback outside preferred hosts. Verify a
+  fallback still excludes every matched block.
 - Endpoints API slow → bounded 5 s timeout, 10-min cache, wildcard simply not expanded.
 - Everything blocked for a model → visible OpenRouter 404; fix by editing rules in central admin.
 
