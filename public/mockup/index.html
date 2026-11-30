@@ -20070,7 +20070,7 @@ const KM_DIAMOND=`// the diamonds are worked out here, not read from a picture: 
 // pixels and showed as soft squares and waves across the mat (Andre, 8.11). Shading only, worked out per pixel, and
 // faded out before the diamonds get small enough to beat with the pixels: it fades out between 12 and 7 pixels a diamond in the final picture (kSS = how much the export is scaled down after render).
 vec2 kQ(){ return vUv*kRep*kCells; }
-float kDFade(){ vec2 w=fwidth(kQ())*kSS; return clamp((0.143-max(w.x,w.y))/0.06, 0.0, 1.0); }   // full from 12 pixels a diamond in the final picture, gone at 7
+float kDFade(){ vec2 w=fwidth(kQ())*kSS; float m=max(w.x,w.y); return kSS>1.01 ? clamp((0.33-m)/0.13, 0.0, 1.0) : clamp((0.143-m)/0.06, 0.0, 1.0); }   // a PNG is drawn bigger and scaled down smoothly, which already stops the beating: there it fades only under ~4 pixels a diamond   // full from 12 pixels a diamond in the final picture, gone at 7
 float kDiamondH(){ vec2 q=kQ(); float s=sin(3.14159265*fract(q.x+q.y)), t=sin(3.14159265*fract(q.x-q.y)); return sqrt(s*t); }   // raised diamonds, grooves along both diagonals   // fract first: sin/cos of big angles are rough on some GPUs
 vec3 kDiamondN(){ vec2 q=kQ(); float sa=sin(6.2831853*(q.x+q.y)), sb=sin(6.2831853*(q.x-q.y));
   vec2 g=vec2(sa+sb, sa-sb)*0.6*kDFade(); return normalize(vec3(-g, 1.0)); }
@@ -20111,7 +20111,8 @@ float kSdf(vec2 p){ vec4 t=texture2D(kSDF, p/kPage); return ((t.r*255.0*256.0+t.
       .replace("#include <uv_pars_fragment>","#include <uv_pars_fragment>\n"+KM_DIAMOND)
       .replace("#include <map_fragment>",`#include <map_fragment>
   // shading only, no normal map: the normal map path showed as soft squares and waves (Andre, 8.11), and sharp highlights beat with the pixels
-  diffuseColor.rgb *= mix(1.0, 0.55+0.45*kDiamondH(), kAmt*0.75*kDFade());
+  // in a PNG the picture is drawn bigger then scaled down, which softens the diamonds: a little more there so it looks like the view (Andre, 8.12)
+  diffuseColor.rgb *= mix(1.0, 0.55+0.45*kDiamondH(), min(1.0, kAmt*0.75*kDFade()*(kSS>1.01?1.1:1.0)));
   // a painted emboss, like a Bevel & Emboss: the edges that face the light (top left) lighter, the others darker, fading inward
   { vec2 p=vUv*kPage; float e=0.05, d=kSdf(p);
     vec2 n=normalize(vec2(kSdf(p+vec2(e,0.0))-kSdf(p-vec2(e,0.0)), kSdf(p+vec2(0.0,e))-kSdf(p-vec2(0.0,e)))+1e-6);
@@ -22084,12 +22085,15 @@ function renderCropped(size, solid){
   renderer.render(scene,camera);
   const full=document.createElement("canvas"); full.width=w; full.height=h;
   full.getContext("2d").drawImage(canvas,0,0);
-  S.renderSS=1; renderer.setPixelRatio(prevPR); resize(); renderer.render(scene,camera);
   const d=full.getContext("2d").getImageData(0,0,w,h).data;
   let x0=w,y0=h,x1=0,y1=0;
   for(let y=0;y<h;y+=2) for(let x=0;x<w;x+=2){ if(d[(y*w+x)*4+3]>8){ if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; } }
   const pad=Math.round(Math.max(x1-x0,y1-y0)*0.03);
   x0=Math.max(0,x0-pad); y0=Math.max(0,y0-pad); x1=Math.min(w,x1+pad); y1=Math.min(h,y1+pad);
+  // the kitchen mat's diamonds fade by their size in the final picture: the first guess (big/size) ignored the crop, so the
+  // PNG came out weaker than the view (Andre, 8.12). With the crop known, draw again at the true scale.
+  if(KMAT){ const real=Math.max(1,Math.max(x1-x0,y1-y0)/size); if(Math.abs(real-S.renderSS)>0.05){ S.renderSS=real; renderer.render(scene,camera); const fx=full.getContext("2d"); fx.clearRect(0,0,w,h); fx.drawImage(canvas,0,0); } }
+  S.renderSS=1; renderer.setPixelRatio(prevPR); resize(); renderer.render(scene,camera);
   const k=size/Math.max(x1-x0,y1-y0);
   const W=Math.round((x1-x0)*k), H=Math.round((y1-y0)*k);
   // halve in steps (each step at most 2x) for a clean, sharp reduction
@@ -24815,7 +24819,7 @@ const KM_DIAMOND=`// the diamonds are worked out here, not read from a picture: 
 // pixels and showed as soft squares and waves across the mat (Andre, 8.11). Shading only, worked out per pixel, and
 // faded out before the diamonds get small enough to beat with the pixels: it fades out between 12 and 7 pixels a diamond in the final picture (kSS = how much the export is scaled down after render).
 vec2 kQ(){ return vUv*kRep*kCells; }
-float kDFade(){ vec2 w=fwidth(kQ())*kSS; return clamp((0.143-max(w.x,w.y))/0.06, 0.0, 1.0); }   // full from 12 pixels a diamond in the final picture, gone at 7
+float kDFade(){ vec2 w=fwidth(kQ())*kSS; float m=max(w.x,w.y); return kSS>1.01 ? clamp((0.33-m)/0.13, 0.0, 1.0) : clamp((0.143-m)/0.06, 0.0, 1.0); }   // a PNG is drawn bigger and scaled down smoothly, which already stops the beating: there it fades only under ~4 pixels a diamond   // full from 12 pixels a diamond in the final picture, gone at 7
 float kDiamondH(){ vec2 q=kQ(); float s=sin(3.14159265*fract(q.x+q.y)), t=sin(3.14159265*fract(q.x-q.y)); return sqrt(s*t); }   // raised diamonds, grooves along both diagonals   // fract first: sin/cos of big angles are rough on some GPUs
 vec3 kDiamondN(){ vec2 q=kQ(); float sa=sin(6.2831853*(q.x+q.y)), sb=sin(6.2831853*(q.x-q.y));
   vec2 g=vec2(sa+sb, sa-sb)*0.6*kDFade(); return normalize(vec3(-g, 1.0)); }
@@ -24856,7 +24860,8 @@ float kSdf(vec2 p){ vec4 t=texture2D(kSDF, p/kPage); return ((t.r*255.0*256.0+t.
       .replace("#include <uv_pars_fragment>","#include <uv_pars_fragment>\n"+KM_DIAMOND)
       .replace("#include <map_fragment>",`#include <map_fragment>
   // shading only, no normal map: the normal map path showed as soft squares and waves (Andre, 8.11), and sharp highlights beat with the pixels
-  diffuseColor.rgb *= mix(1.0, 0.55+0.45*kDiamondH(), kAmt*0.75*kDFade());
+  // in a PNG the picture is drawn bigger then scaled down, which softens the diamonds: a little more there so it looks like the view (Andre, 8.12)
+  diffuseColor.rgb *= mix(1.0, 0.55+0.45*kDiamondH(), min(1.0, kAmt*0.75*kDFade()*(kSS>1.01?1.1:1.0)));
   // a painted emboss, like a Bevel & Emboss: the edges that face the light (top left) lighter, the others darker, fading inward
   { vec2 p=vUv*kPage; float e=0.05, d=kSdf(p);
     vec2 n=normalize(vec2(kSdf(p+vec2(e,0.0))-kSdf(p-vec2(e,0.0)), kSdf(p+vec2(0.0,e))-kSdf(p-vec2(0.0,e)))+1e-6);
@@ -26829,12 +26834,15 @@ function renderCropped(size, solid){
   renderer.render(scene,camera);
   const full=document.createElement("canvas"); full.width=w; full.height=h;
   full.getContext("2d").drawImage(canvas,0,0);
-  S.renderSS=1; renderer.setPixelRatio(prevPR); resize(); renderer.render(scene,camera);
   const d=full.getContext("2d").getImageData(0,0,w,h).data;
   let x0=w,y0=h,x1=0,y1=0;
   for(let y=0;y<h;y+=2) for(let x=0;x<w;x+=2){ if(d[(y*w+x)*4+3]>8){ if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; } }
   const pad=Math.round(Math.max(x1-x0,y1-y0)*0.03);
   x0=Math.max(0,x0-pad); y0=Math.max(0,y0-pad); x1=Math.min(w,x1+pad); y1=Math.min(h,y1+pad);
+  // the kitchen mat's diamonds fade by their size in the final picture: the first guess (big/size) ignored the crop, so the
+  // PNG came out weaker than the view (Andre, 8.12). With the crop known, draw again at the true scale.
+  if(KMAT){ const real=Math.max(1,Math.max(x1-x0,y1-y0)/size); if(Math.abs(real-S.renderSS)>0.05){ S.renderSS=real; renderer.render(scene,camera); const fx=full.getContext("2d"); fx.clearRect(0,0,w,h); fx.drawImage(canvas,0,0); } }
+  S.renderSS=1; renderer.setPixelRatio(prevPR); resize(); renderer.render(scene,camera);
   const k=size/Math.max(x1-x0,y1-y0);
   const W=Math.round((x1-x0)*k), H=Math.round((y1-y0)*k);
   // halve in steps (each step at most 2x) for a clean, sharp reduction
@@ -29560,7 +29568,7 @@ const KM_DIAMOND=`// the diamonds are worked out here, not read from a picture: 
 // pixels and showed as soft squares and waves across the mat (Andre, 8.11). Shading only, worked out per pixel, and
 // faded out before the diamonds get small enough to beat with the pixels: it fades out between 12 and 7 pixels a diamond in the final picture (kSS = how much the export is scaled down after render).
 vec2 kQ(){ return vUv*kRep*kCells; }
-float kDFade(){ vec2 w=fwidth(kQ())*kSS; return clamp((0.143-max(w.x,w.y))/0.06, 0.0, 1.0); }   // full from 12 pixels a diamond in the final picture, gone at 7
+float kDFade(){ vec2 w=fwidth(kQ())*kSS; float m=max(w.x,w.y); return kSS>1.01 ? clamp((0.33-m)/0.13, 0.0, 1.0) : clamp((0.143-m)/0.06, 0.0, 1.0); }   // a PNG is drawn bigger and scaled down smoothly, which already stops the beating: there it fades only under ~4 pixels a diamond   // full from 12 pixels a diamond in the final picture, gone at 7
 float kDiamondH(){ vec2 q=kQ(); float s=sin(3.14159265*fract(q.x+q.y)), t=sin(3.14159265*fract(q.x-q.y)); return sqrt(s*t); }   // raised diamonds, grooves along both diagonals   // fract first: sin/cos of big angles are rough on some GPUs
 vec3 kDiamondN(){ vec2 q=kQ(); float sa=sin(6.2831853*(q.x+q.y)), sb=sin(6.2831853*(q.x-q.y));
   vec2 g=vec2(sa+sb, sa-sb)*0.6*kDFade(); return normalize(vec3(-g, 1.0)); }
@@ -29601,7 +29609,8 @@ float kSdf(vec2 p){ vec4 t=texture2D(kSDF, p/kPage); return ((t.r*255.0*256.0+t.
       .replace("#include <uv_pars_fragment>","#include <uv_pars_fragment>\n"+KM_DIAMOND)
       .replace("#include <map_fragment>",`#include <map_fragment>
   // shading only, no normal map: the normal map path showed as soft squares and waves (Andre, 8.11), and sharp highlights beat with the pixels
-  diffuseColor.rgb *= mix(1.0, 0.55+0.45*kDiamondH(), kAmt*0.75*kDFade());
+  // in a PNG the picture is drawn bigger then scaled down, which softens the diamonds: a little more there so it looks like the view (Andre, 8.12)
+  diffuseColor.rgb *= mix(1.0, 0.55+0.45*kDiamondH(), min(1.0, kAmt*0.75*kDFade()*(kSS>1.01?1.1:1.0)));
   // a painted emboss, like a Bevel & Emboss: the edges that face the light (top left) lighter, the others darker, fading inward
   { vec2 p=vUv*kPage; float e=0.05, d=kSdf(p);
     vec2 n=normalize(vec2(kSdf(p+vec2(e,0.0))-kSdf(p-vec2(e,0.0)), kSdf(p+vec2(0.0,e))-kSdf(p-vec2(0.0,e)))+1e-6);
@@ -31574,12 +31583,15 @@ function renderCropped(size, solid){
   renderer.render(scene,camera);
   const full=document.createElement("canvas"); full.width=w; full.height=h;
   full.getContext("2d").drawImage(canvas,0,0);
-  S.renderSS=1; renderer.setPixelRatio(prevPR); resize(); renderer.render(scene,camera);
   const d=full.getContext("2d").getImageData(0,0,w,h).data;
   let x0=w,y0=h,x1=0,y1=0;
   for(let y=0;y<h;y+=2) for(let x=0;x<w;x+=2){ if(d[(y*w+x)*4+3]>8){ if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; } }
   const pad=Math.round(Math.max(x1-x0,y1-y0)*0.03);
   x0=Math.max(0,x0-pad); y0=Math.max(0,y0-pad); x1=Math.min(w,x1+pad); y1=Math.min(h,y1+pad);
+  // the kitchen mat's diamonds fade by their size in the final picture: the first guess (big/size) ignored the crop, so the
+  // PNG came out weaker than the view (Andre, 8.12). With the crop known, draw again at the true scale.
+  if(KMAT){ const real=Math.max(1,Math.max(x1-x0,y1-y0)/size); if(Math.abs(real-S.renderSS)>0.05){ S.renderSS=real; renderer.render(scene,camera); const fx=full.getContext("2d"); fx.clearRect(0,0,w,h); fx.drawImage(canvas,0,0); } }
+  S.renderSS=1; renderer.setPixelRatio(prevPR); resize(); renderer.render(scene,camera);
   const k=size/Math.max(x1-x0,y1-y0);
   const W=Math.round((x1-x0)*k), H=Math.round((y1-y0)*k);
   // halve in steps (each step at most 2x) for a clean, sharp reduction
@@ -34305,7 +34317,7 @@ const KM_DIAMOND=`// the diamonds are worked out here, not read from a picture: 
 // pixels and showed as soft squares and waves across the mat (Andre, 8.11). Shading only, worked out per pixel, and
 // faded out before the diamonds get small enough to beat with the pixels: it fades out between 12 and 7 pixels a diamond in the final picture (kSS = how much the export is scaled down after render).
 vec2 kQ(){ return vUv*kRep*kCells; }
-float kDFade(){ vec2 w=fwidth(kQ())*kSS; return clamp((0.143-max(w.x,w.y))/0.06, 0.0, 1.0); }   // full from 12 pixels a diamond in the final picture, gone at 7
+float kDFade(){ vec2 w=fwidth(kQ())*kSS; float m=max(w.x,w.y); return kSS>1.01 ? clamp((0.33-m)/0.13, 0.0, 1.0) : clamp((0.143-m)/0.06, 0.0, 1.0); }   // a PNG is drawn bigger and scaled down smoothly, which already stops the beating: there it fades only under ~4 pixels a diamond   // full from 12 pixels a diamond in the final picture, gone at 7
 float kDiamondH(){ vec2 q=kQ(); float s=sin(3.14159265*fract(q.x+q.y)), t=sin(3.14159265*fract(q.x-q.y)); return sqrt(s*t); }   // raised diamonds, grooves along both diagonals   // fract first: sin/cos of big angles are rough on some GPUs
 vec3 kDiamondN(){ vec2 q=kQ(); float sa=sin(6.2831853*(q.x+q.y)), sb=sin(6.2831853*(q.x-q.y));
   vec2 g=vec2(sa+sb, sa-sb)*0.6*kDFade(); return normalize(vec3(-g, 1.0)); }
@@ -34346,7 +34358,8 @@ float kSdf(vec2 p){ vec4 t=texture2D(kSDF, p/kPage); return ((t.r*255.0*256.0+t.
       .replace("#include <uv_pars_fragment>","#include <uv_pars_fragment>\n"+KM_DIAMOND)
       .replace("#include <map_fragment>",`#include <map_fragment>
   // shading only, no normal map: the normal map path showed as soft squares and waves (Andre, 8.11), and sharp highlights beat with the pixels
-  diffuseColor.rgb *= mix(1.0, 0.55+0.45*kDiamondH(), kAmt*0.75*kDFade());
+  // in a PNG the picture is drawn bigger then scaled down, which softens the diamonds: a little more there so it looks like the view (Andre, 8.12)
+  diffuseColor.rgb *= mix(1.0, 0.55+0.45*kDiamondH(), min(1.0, kAmt*0.75*kDFade()*(kSS>1.01?1.1:1.0)));
   // a painted emboss, like a Bevel & Emboss: the edges that face the light (top left) lighter, the others darker, fading inward
   { vec2 p=vUv*kPage; float e=0.05, d=kSdf(p);
     vec2 n=normalize(vec2(kSdf(p+vec2(e,0.0))-kSdf(p-vec2(e,0.0)), kSdf(p+vec2(0.0,e))-kSdf(p-vec2(0.0,e)))+1e-6);
@@ -36319,12 +36332,15 @@ function renderCropped(size, solid){
   renderer.render(scene,camera);
   const full=document.createElement("canvas"); full.width=w; full.height=h;
   full.getContext("2d").drawImage(canvas,0,0);
-  S.renderSS=1; renderer.setPixelRatio(prevPR); resize(); renderer.render(scene,camera);
   const d=full.getContext("2d").getImageData(0,0,w,h).data;
   let x0=w,y0=h,x1=0,y1=0;
   for(let y=0;y<h;y+=2) for(let x=0;x<w;x+=2){ if(d[(y*w+x)*4+3]>8){ if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; } }
   const pad=Math.round(Math.max(x1-x0,y1-y0)*0.03);
   x0=Math.max(0,x0-pad); y0=Math.max(0,y0-pad); x1=Math.min(w,x1+pad); y1=Math.min(h,y1+pad);
+  // the kitchen mat's diamonds fade by their size in the final picture: the first guess (big/size) ignored the crop, so the
+  // PNG came out weaker than the view (Andre, 8.12). With the crop known, draw again at the true scale.
+  if(KMAT){ const real=Math.max(1,Math.max(x1-x0,y1-y0)/size); if(Math.abs(real-S.renderSS)>0.05){ S.renderSS=real; renderer.render(scene,camera); const fx=full.getContext("2d"); fx.clearRect(0,0,w,h); fx.drawImage(canvas,0,0); } }
+  S.renderSS=1; renderer.setPixelRatio(prevPR); resize(); renderer.render(scene,camera);
   const k=size/Math.max(x1-x0,y1-y0);
   const W=Math.round((x1-x0)*k), H=Math.round((y1-y0)*k);
   // halve in steps (each step at most 2x) for a clean, sharp reduction
@@ -39050,7 +39066,7 @@ const KM_DIAMOND=`// the diamonds are worked out here, not read from a picture: 
 // pixels and showed as soft squares and waves across the mat (Andre, 8.11). Shading only, worked out per pixel, and
 // faded out before the diamonds get small enough to beat with the pixels: it fades out between 12 and 7 pixels a diamond in the final picture (kSS = how much the export is scaled down after render).
 vec2 kQ(){ return vUv*kRep*kCells; }
-float kDFade(){ vec2 w=fwidth(kQ())*kSS; return clamp((0.143-max(w.x,w.y))/0.06, 0.0, 1.0); }   // full from 12 pixels a diamond in the final picture, gone at 7
+float kDFade(){ vec2 w=fwidth(kQ())*kSS; float m=max(w.x,w.y); return kSS>1.01 ? clamp((0.33-m)/0.13, 0.0, 1.0) : clamp((0.143-m)/0.06, 0.0, 1.0); }   // a PNG is drawn bigger and scaled down smoothly, which already stops the beating: there it fades only under ~4 pixels a diamond   // full from 12 pixels a diamond in the final picture, gone at 7
 float kDiamondH(){ vec2 q=kQ(); float s=sin(3.14159265*fract(q.x+q.y)), t=sin(3.14159265*fract(q.x-q.y)); return sqrt(s*t); }   // raised diamonds, grooves along both diagonals   // fract first: sin/cos of big angles are rough on some GPUs
 vec3 kDiamondN(){ vec2 q=kQ(); float sa=sin(6.2831853*(q.x+q.y)), sb=sin(6.2831853*(q.x-q.y));
   vec2 g=vec2(sa+sb, sa-sb)*0.6*kDFade(); return normalize(vec3(-g, 1.0)); }
@@ -39091,7 +39107,8 @@ float kSdf(vec2 p){ vec4 t=texture2D(kSDF, p/kPage); return ((t.r*255.0*256.0+t.
       .replace("#include <uv_pars_fragment>","#include <uv_pars_fragment>\n"+KM_DIAMOND)
       .replace("#include <map_fragment>",`#include <map_fragment>
   // shading only, no normal map: the normal map path showed as soft squares and waves (Andre, 8.11), and sharp highlights beat with the pixels
-  diffuseColor.rgb *= mix(1.0, 0.55+0.45*kDiamondH(), kAmt*0.75*kDFade());
+  // in a PNG the picture is drawn bigger then scaled down, which softens the diamonds: a little more there so it looks like the view (Andre, 8.12)
+  diffuseColor.rgb *= mix(1.0, 0.55+0.45*kDiamondH(), min(1.0, kAmt*0.75*kDFade()*(kSS>1.01?1.1:1.0)));
   // a painted emboss, like a Bevel & Emboss: the edges that face the light (top left) lighter, the others darker, fading inward
   { vec2 p=vUv*kPage; float e=0.05, d=kSdf(p);
     vec2 n=normalize(vec2(kSdf(p+vec2(e,0.0))-kSdf(p-vec2(e,0.0)), kSdf(p+vec2(0.0,e))-kSdf(p-vec2(0.0,e)))+1e-6);
@@ -41064,12 +41081,15 @@ function renderCropped(size, solid){
   renderer.render(scene,camera);
   const full=document.createElement("canvas"); full.width=w; full.height=h;
   full.getContext("2d").drawImage(canvas,0,0);
-  S.renderSS=1; renderer.setPixelRatio(prevPR); resize(); renderer.render(scene,camera);
   const d=full.getContext("2d").getImageData(0,0,w,h).data;
   let x0=w,y0=h,x1=0,y1=0;
   for(let y=0;y<h;y+=2) for(let x=0;x<w;x+=2){ if(d[(y*w+x)*4+3]>8){ if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; } }
   const pad=Math.round(Math.max(x1-x0,y1-y0)*0.03);
   x0=Math.max(0,x0-pad); y0=Math.max(0,y0-pad); x1=Math.min(w,x1+pad); y1=Math.min(h,y1+pad);
+  // the kitchen mat's diamonds fade by their size in the final picture: the first guess (big/size) ignored the crop, so the
+  // PNG came out weaker than the view (Andre, 8.12). With the crop known, draw again at the true scale.
+  if(KMAT){ const real=Math.max(1,Math.max(x1-x0,y1-y0)/size); if(Math.abs(real-S.renderSS)>0.05){ S.renderSS=real; renderer.render(scene,camera); const fx=full.getContext("2d"); fx.clearRect(0,0,w,h); fx.drawImage(canvas,0,0); } }
+  S.renderSS=1; renderer.setPixelRatio(prevPR); resize(); renderer.render(scene,camera);
   const k=size/Math.max(x1-x0,y1-y0);
   const W=Math.round((x1-x0)*k), H=Math.round((y1-y0)*k);
   // halve in steps (each step at most 2x) for a clean, sharp reduction
@@ -43795,7 +43815,7 @@ const KM_DIAMOND=`// the diamonds are worked out here, not read from a picture: 
 // pixels and showed as soft squares and waves across the mat (Andre, 8.11). Shading only, worked out per pixel, and
 // faded out before the diamonds get small enough to beat with the pixels: it fades out between 12 and 7 pixels a diamond in the final picture (kSS = how much the export is scaled down after render).
 vec2 kQ(){ return vUv*kRep*kCells; }
-float kDFade(){ vec2 w=fwidth(kQ())*kSS; return clamp((0.143-max(w.x,w.y))/0.06, 0.0, 1.0); }   // full from 12 pixels a diamond in the final picture, gone at 7
+float kDFade(){ vec2 w=fwidth(kQ())*kSS; float m=max(w.x,w.y); return kSS>1.01 ? clamp((0.33-m)/0.13, 0.0, 1.0) : clamp((0.143-m)/0.06, 0.0, 1.0); }   // a PNG is drawn bigger and scaled down smoothly, which already stops the beating: there it fades only under ~4 pixels a diamond   // full from 12 pixels a diamond in the final picture, gone at 7
 float kDiamondH(){ vec2 q=kQ(); float s=sin(3.14159265*fract(q.x+q.y)), t=sin(3.14159265*fract(q.x-q.y)); return sqrt(s*t); }   // raised diamonds, grooves along both diagonals   // fract first: sin/cos of big angles are rough on some GPUs
 vec3 kDiamondN(){ vec2 q=kQ(); float sa=sin(6.2831853*(q.x+q.y)), sb=sin(6.2831853*(q.x-q.y));
   vec2 g=vec2(sa+sb, sa-sb)*0.6*kDFade(); return normalize(vec3(-g, 1.0)); }
@@ -43836,7 +43856,8 @@ float kSdf(vec2 p){ vec4 t=texture2D(kSDF, p/kPage); return ((t.r*255.0*256.0+t.
       .replace("#include <uv_pars_fragment>","#include <uv_pars_fragment>\n"+KM_DIAMOND)
       .replace("#include <map_fragment>",`#include <map_fragment>
   // shading only, no normal map: the normal map path showed as soft squares and waves (Andre, 8.11), and sharp highlights beat with the pixels
-  diffuseColor.rgb *= mix(1.0, 0.55+0.45*kDiamondH(), kAmt*0.75*kDFade());
+  // in a PNG the picture is drawn bigger then scaled down, which softens the diamonds: a little more there so it looks like the view (Andre, 8.12)
+  diffuseColor.rgb *= mix(1.0, 0.55+0.45*kDiamondH(), min(1.0, kAmt*0.75*kDFade()*(kSS>1.01?1.1:1.0)));
   // a painted emboss, like a Bevel & Emboss: the edges that face the light (top left) lighter, the others darker, fading inward
   { vec2 p=vUv*kPage; float e=0.05, d=kSdf(p);
     vec2 n=normalize(vec2(kSdf(p+vec2(e,0.0))-kSdf(p-vec2(e,0.0)), kSdf(p+vec2(0.0,e))-kSdf(p-vec2(0.0,e)))+1e-6);
@@ -45809,12 +45830,15 @@ function renderCropped(size, solid){
   renderer.render(scene,camera);
   const full=document.createElement("canvas"); full.width=w; full.height=h;
   full.getContext("2d").drawImage(canvas,0,0);
-  S.renderSS=1; renderer.setPixelRatio(prevPR); resize(); renderer.render(scene,camera);
   const d=full.getContext("2d").getImageData(0,0,w,h).data;
   let x0=w,y0=h,x1=0,y1=0;
   for(let y=0;y<h;y+=2) for(let x=0;x<w;x+=2){ if(d[(y*w+x)*4+3]>8){ if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; } }
   const pad=Math.round(Math.max(x1-x0,y1-y0)*0.03);
   x0=Math.max(0,x0-pad); y0=Math.max(0,y0-pad); x1=Math.min(w,x1+pad); y1=Math.min(h,y1+pad);
+  // the kitchen mat's diamonds fade by their size in the final picture: the first guess (big/size) ignored the crop, so the
+  // PNG came out weaker than the view (Andre, 8.12). With the crop known, draw again at the true scale.
+  if(KMAT){ const real=Math.max(1,Math.max(x1-x0,y1-y0)/size); if(Math.abs(real-S.renderSS)>0.05){ S.renderSS=real; renderer.render(scene,camera); const fx=full.getContext("2d"); fx.clearRect(0,0,w,h); fx.drawImage(canvas,0,0); } }
+  S.renderSS=1; renderer.setPixelRatio(prevPR); resize(); renderer.render(scene,camera);
   const k=size/Math.max(x1-x0,y1-y0);
   const W=Math.round((x1-x0)*k), H=Math.round((y1-y0)*k);
   // halve in steps (each step at most 2x) for a clean, sharp reduction
@@ -48540,7 +48564,7 @@ const KM_DIAMOND=`// the diamonds are worked out here, not read from a picture: 
 // pixels and showed as soft squares and waves across the mat (Andre, 8.11). Shading only, worked out per pixel, and
 // faded out before the diamonds get small enough to beat with the pixels: it fades out between 12 and 7 pixels a diamond in the final picture (kSS = how much the export is scaled down after render).
 vec2 kQ(){ return vUv*kRep*kCells; }
-float kDFade(){ vec2 w=fwidth(kQ())*kSS; return clamp((0.143-max(w.x,w.y))/0.06, 0.0, 1.0); }   // full from 12 pixels a diamond in the final picture, gone at 7
+float kDFade(){ vec2 w=fwidth(kQ())*kSS; float m=max(w.x,w.y); return kSS>1.01 ? clamp((0.33-m)/0.13, 0.0, 1.0) : clamp((0.143-m)/0.06, 0.0, 1.0); }   // a PNG is drawn bigger and scaled down smoothly, which already stops the beating: there it fades only under ~4 pixels a diamond   // full from 12 pixels a diamond in the final picture, gone at 7
 float kDiamondH(){ vec2 q=kQ(); float s=sin(3.14159265*fract(q.x+q.y)), t=sin(3.14159265*fract(q.x-q.y)); return sqrt(s*t); }   // raised diamonds, grooves along both diagonals   // fract first: sin/cos of big angles are rough on some GPUs
 vec3 kDiamondN(){ vec2 q=kQ(); float sa=sin(6.2831853*(q.x+q.y)), sb=sin(6.2831853*(q.x-q.y));
   vec2 g=vec2(sa+sb, sa-sb)*0.6*kDFade(); return normalize(vec3(-g, 1.0)); }
@@ -48581,7 +48605,8 @@ float kSdf(vec2 p){ vec4 t=texture2D(kSDF, p/kPage); return ((t.r*255.0*256.0+t.
       .replace("#include <uv_pars_fragment>","#include <uv_pars_fragment>\n"+KM_DIAMOND)
       .replace("#include <map_fragment>",`#include <map_fragment>
   // shading only, no normal map: the normal map path showed as soft squares and waves (Andre, 8.11), and sharp highlights beat with the pixels
-  diffuseColor.rgb *= mix(1.0, 0.55+0.45*kDiamondH(), kAmt*0.75*kDFade());
+  // in a PNG the picture is drawn bigger then scaled down, which softens the diamonds: a little more there so it looks like the view (Andre, 8.12)
+  diffuseColor.rgb *= mix(1.0, 0.55+0.45*kDiamondH(), min(1.0, kAmt*0.75*kDFade()*(kSS>1.01?1.1:1.0)));
   // a painted emboss, like a Bevel & Emboss: the edges that face the light (top left) lighter, the others darker, fading inward
   { vec2 p=vUv*kPage; float e=0.05, d=kSdf(p);
     vec2 n=normalize(vec2(kSdf(p+vec2(e,0.0))-kSdf(p-vec2(e,0.0)), kSdf(p+vec2(0.0,e))-kSdf(p-vec2(0.0,e)))+1e-6);
@@ -50554,12 +50579,15 @@ function renderCropped(size, solid){
   renderer.render(scene,camera);
   const full=document.createElement("canvas"); full.width=w; full.height=h;
   full.getContext("2d").drawImage(canvas,0,0);
-  S.renderSS=1; renderer.setPixelRatio(prevPR); resize(); renderer.render(scene,camera);
   const d=full.getContext("2d").getImageData(0,0,w,h).data;
   let x0=w,y0=h,x1=0,y1=0;
   for(let y=0;y<h;y+=2) for(let x=0;x<w;x+=2){ if(d[(y*w+x)*4+3]>8){ if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; } }
   const pad=Math.round(Math.max(x1-x0,y1-y0)*0.03);
   x0=Math.max(0,x0-pad); y0=Math.max(0,y0-pad); x1=Math.min(w,x1+pad); y1=Math.min(h,y1+pad);
+  // the kitchen mat's diamonds fade by their size in the final picture: the first guess (big/size) ignored the crop, so the
+  // PNG came out weaker than the view (Andre, 8.12). With the crop known, draw again at the true scale.
+  if(KMAT){ const real=Math.max(1,Math.max(x1-x0,y1-y0)/size); if(Math.abs(real-S.renderSS)>0.05){ S.renderSS=real; renderer.render(scene,camera); const fx=full.getContext("2d"); fx.clearRect(0,0,w,h); fx.drawImage(canvas,0,0); } }
+  S.renderSS=1; renderer.setPixelRatio(prevPR); resize(); renderer.render(scene,camera);
   const k=size/Math.max(x1-x0,y1-y0);
   const W=Math.round((x1-x0)*k), H=Math.round((y1-y0)*k);
   // halve in steps (each step at most 2x) for a clean, sharp reduction
@@ -53285,7 +53313,7 @@ const KM_DIAMOND=`// the diamonds are worked out here, not read from a picture: 
 // pixels and showed as soft squares and waves across the mat (Andre, 8.11). Shading only, worked out per pixel, and
 // faded out before the diamonds get small enough to beat with the pixels: it fades out between 12 and 7 pixels a diamond in the final picture (kSS = how much the export is scaled down after render).
 vec2 kQ(){ return vUv*kRep*kCells; }
-float kDFade(){ vec2 w=fwidth(kQ())*kSS; return clamp((0.143-max(w.x,w.y))/0.06, 0.0, 1.0); }   // full from 12 pixels a diamond in the final picture, gone at 7
+float kDFade(){ vec2 w=fwidth(kQ())*kSS; float m=max(w.x,w.y); return kSS>1.01 ? clamp((0.33-m)/0.13, 0.0, 1.0) : clamp((0.143-m)/0.06, 0.0, 1.0); }   // a PNG is drawn bigger and scaled down smoothly, which already stops the beating: there it fades only under ~4 pixels a diamond   // full from 12 pixels a diamond in the final picture, gone at 7
 float kDiamondH(){ vec2 q=kQ(); float s=sin(3.14159265*fract(q.x+q.y)), t=sin(3.14159265*fract(q.x-q.y)); return sqrt(s*t); }   // raised diamonds, grooves along both diagonals   // fract first: sin/cos of big angles are rough on some GPUs
 vec3 kDiamondN(){ vec2 q=kQ(); float sa=sin(6.2831853*(q.x+q.y)), sb=sin(6.2831853*(q.x-q.y));
   vec2 g=vec2(sa+sb, sa-sb)*0.6*kDFade(); return normalize(vec3(-g, 1.0)); }
@@ -53326,7 +53354,8 @@ float kSdf(vec2 p){ vec4 t=texture2D(kSDF, p/kPage); return ((t.r*255.0*256.0+t.
       .replace("#include <uv_pars_fragment>","#include <uv_pars_fragment>\n"+KM_DIAMOND)
       .replace("#include <map_fragment>",`#include <map_fragment>
   // shading only, no normal map: the normal map path showed as soft squares and waves (Andre, 8.11), and sharp highlights beat with the pixels
-  diffuseColor.rgb *= mix(1.0, 0.55+0.45*kDiamondH(), kAmt*0.75*kDFade());
+  // in a PNG the picture is drawn bigger then scaled down, which softens the diamonds: a little more there so it looks like the view (Andre, 8.12)
+  diffuseColor.rgb *= mix(1.0, 0.55+0.45*kDiamondH(), min(1.0, kAmt*0.75*kDFade()*(kSS>1.01?1.1:1.0)));
   // a painted emboss, like a Bevel & Emboss: the edges that face the light (top left) lighter, the others darker, fading inward
   { vec2 p=vUv*kPage; float e=0.05, d=kSdf(p);
     vec2 n=normalize(vec2(kSdf(p+vec2(e,0.0))-kSdf(p-vec2(e,0.0)), kSdf(p+vec2(0.0,e))-kSdf(p-vec2(0.0,e)))+1e-6);
@@ -55299,12 +55328,15 @@ function renderCropped(size, solid){
   renderer.render(scene,camera);
   const full=document.createElement("canvas"); full.width=w; full.height=h;
   full.getContext("2d").drawImage(canvas,0,0);
-  S.renderSS=1; renderer.setPixelRatio(prevPR); resize(); renderer.render(scene,camera);
   const d=full.getContext("2d").getImageData(0,0,w,h).data;
   let x0=w,y0=h,x1=0,y1=0;
   for(let y=0;y<h;y+=2) for(let x=0;x<w;x+=2){ if(d[(y*w+x)*4+3]>8){ if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; } }
   const pad=Math.round(Math.max(x1-x0,y1-y0)*0.03);
   x0=Math.max(0,x0-pad); y0=Math.max(0,y0-pad); x1=Math.min(w,x1+pad); y1=Math.min(h,y1+pad);
+  // the kitchen mat's diamonds fade by their size in the final picture: the first guess (big/size) ignored the crop, so the
+  // PNG came out weaker than the view (Andre, 8.12). With the crop known, draw again at the true scale.
+  if(KMAT){ const real=Math.max(1,Math.max(x1-x0,y1-y0)/size); if(Math.abs(real-S.renderSS)>0.05){ S.renderSS=real; renderer.render(scene,camera); const fx=full.getContext("2d"); fx.clearRect(0,0,w,h); fx.drawImage(canvas,0,0); } }
+  S.renderSS=1; renderer.setPixelRatio(prevPR); resize(); renderer.render(scene,camera);
   const k=size/Math.max(x1-x0,y1-y0);
   const W=Math.round((x1-x0)*k), H=Math.round((y1-y0)*k);
   // halve in steps (each step at most 2x) for a clean, sharp reduction
@@ -58030,7 +58062,7 @@ const KM_DIAMOND=`// the diamonds are worked out here, not read from a picture: 
 // pixels and showed as soft squares and waves across the mat (Andre, 8.11). Shading only, worked out per pixel, and
 // faded out before the diamonds get small enough to beat with the pixels: it fades out between 12 and 7 pixels a diamond in the final picture (kSS = how much the export is scaled down after render).
 vec2 kQ(){ return vUv*kRep*kCells; }
-float kDFade(){ vec2 w=fwidth(kQ())*kSS; return clamp((0.143-max(w.x,w.y))/0.06, 0.0, 1.0); }   // full from 12 pixels a diamond in the final picture, gone at 7
+float kDFade(){ vec2 w=fwidth(kQ())*kSS; float m=max(w.x,w.y); return kSS>1.01 ? clamp((0.33-m)/0.13, 0.0, 1.0) : clamp((0.143-m)/0.06, 0.0, 1.0); }   // a PNG is drawn bigger and scaled down smoothly, which already stops the beating: there it fades only under ~4 pixels a diamond   // full from 12 pixels a diamond in the final picture, gone at 7
 float kDiamondH(){ vec2 q=kQ(); float s=sin(3.14159265*fract(q.x+q.y)), t=sin(3.14159265*fract(q.x-q.y)); return sqrt(s*t); }   // raised diamonds, grooves along both diagonals   // fract first: sin/cos of big angles are rough on some GPUs
 vec3 kDiamondN(){ vec2 q=kQ(); float sa=sin(6.2831853*(q.x+q.y)), sb=sin(6.2831853*(q.x-q.y));
   vec2 g=vec2(sa+sb, sa-sb)*0.6*kDFade(); return normalize(vec3(-g, 1.0)); }
@@ -58071,7 +58103,8 @@ float kSdf(vec2 p){ vec4 t=texture2D(kSDF, p/kPage); return ((t.r*255.0*256.0+t.
       .replace("#include <uv_pars_fragment>","#include <uv_pars_fragment>\n"+KM_DIAMOND)
       .replace("#include <map_fragment>",`#include <map_fragment>
   // shading only, no normal map: the normal map path showed as soft squares and waves (Andre, 8.11), and sharp highlights beat with the pixels
-  diffuseColor.rgb *= mix(1.0, 0.55+0.45*kDiamondH(), kAmt*0.75*kDFade());
+  // in a PNG the picture is drawn bigger then scaled down, which softens the diamonds: a little more there so it looks like the view (Andre, 8.12)
+  diffuseColor.rgb *= mix(1.0, 0.55+0.45*kDiamondH(), min(1.0, kAmt*0.75*kDFade()*(kSS>1.01?1.1:1.0)));
   // a painted emboss, like a Bevel & Emboss: the edges that face the light (top left) lighter, the others darker, fading inward
   { vec2 p=vUv*kPage; float e=0.05, d=kSdf(p);
     vec2 n=normalize(vec2(kSdf(p+vec2(e,0.0))-kSdf(p-vec2(e,0.0)), kSdf(p+vec2(0.0,e))-kSdf(p-vec2(0.0,e)))+1e-6);
@@ -60044,12 +60077,15 @@ function renderCropped(size, solid){
   renderer.render(scene,camera);
   const full=document.createElement("canvas"); full.width=w; full.height=h;
   full.getContext("2d").drawImage(canvas,0,0);
-  S.renderSS=1; renderer.setPixelRatio(prevPR); resize(); renderer.render(scene,camera);
   const d=full.getContext("2d").getImageData(0,0,w,h).data;
   let x0=w,y0=h,x1=0,y1=0;
   for(let y=0;y<h;y+=2) for(let x=0;x<w;x+=2){ if(d[(y*w+x)*4+3]>8){ if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; } }
   const pad=Math.round(Math.max(x1-x0,y1-y0)*0.03);
   x0=Math.max(0,x0-pad); y0=Math.max(0,y0-pad); x1=Math.min(w,x1+pad); y1=Math.min(h,y1+pad);
+  // the kitchen mat's diamonds fade by their size in the final picture: the first guess (big/size) ignored the crop, so the
+  // PNG came out weaker than the view (Andre, 8.12). With the crop known, draw again at the true scale.
+  if(KMAT){ const real=Math.max(1,Math.max(x1-x0,y1-y0)/size); if(Math.abs(real-S.renderSS)>0.05){ S.renderSS=real; renderer.render(scene,camera); const fx=full.getContext("2d"); fx.clearRect(0,0,w,h); fx.drawImage(canvas,0,0); } }
+  S.renderSS=1; renderer.setPixelRatio(prevPR); resize(); renderer.render(scene,camera);
   const k=size/Math.max(x1-x0,y1-y0);
   const W=Math.round((x1-x0)*k), H=Math.round((y1-y0)*k);
   // halve in steps (each step at most 2x) for a clean, sharp reduction
@@ -62775,7 +62811,7 @@ const KM_DIAMOND=`// the diamonds are worked out here, not read from a picture: 
 // pixels and showed as soft squares and waves across the mat (Andre, 8.11). Shading only, worked out per pixel, and
 // faded out before the diamonds get small enough to beat with the pixels: it fades out between 12 and 7 pixels a diamond in the final picture (kSS = how much the export is scaled down after render).
 vec2 kQ(){ return vUv*kRep*kCells; }
-float kDFade(){ vec2 w=fwidth(kQ())*kSS; return clamp((0.143-max(w.x,w.y))/0.06, 0.0, 1.0); }   // full from 12 pixels a diamond in the final picture, gone at 7
+float kDFade(){ vec2 w=fwidth(kQ())*kSS; float m=max(w.x,w.y); return kSS>1.01 ? clamp((0.33-m)/0.13, 0.0, 1.0) : clamp((0.143-m)/0.06, 0.0, 1.0); }   // a PNG is drawn bigger and scaled down smoothly, which already stops the beating: there it fades only under ~4 pixels a diamond   // full from 12 pixels a diamond in the final picture, gone at 7
 float kDiamondH(){ vec2 q=kQ(); float s=sin(3.14159265*fract(q.x+q.y)), t=sin(3.14159265*fract(q.x-q.y)); return sqrt(s*t); }   // raised diamonds, grooves along both diagonals   // fract first: sin/cos of big angles are rough on some GPUs
 vec3 kDiamondN(){ vec2 q=kQ(); float sa=sin(6.2831853*(q.x+q.y)), sb=sin(6.2831853*(q.x-q.y));
   vec2 g=vec2(sa+sb, sa-sb)*0.6*kDFade(); return normalize(vec3(-g, 1.0)); }
@@ -62816,7 +62852,8 @@ float kSdf(vec2 p){ vec4 t=texture2D(kSDF, p/kPage); return ((t.r*255.0*256.0+t.
       .replace("#include <uv_pars_fragment>","#include <uv_pars_fragment>\n"+KM_DIAMOND)
       .replace("#include <map_fragment>",`#include <map_fragment>
   // shading only, no normal map: the normal map path showed as soft squares and waves (Andre, 8.11), and sharp highlights beat with the pixels
-  diffuseColor.rgb *= mix(1.0, 0.55+0.45*kDiamondH(), kAmt*0.75*kDFade());
+  // in a PNG the picture is drawn bigger then scaled down, which softens the diamonds: a little more there so it looks like the view (Andre, 8.12)
+  diffuseColor.rgb *= mix(1.0, 0.55+0.45*kDiamondH(), min(1.0, kAmt*0.75*kDFade()*(kSS>1.01?1.1:1.0)));
   // a painted emboss, like a Bevel & Emboss: the edges that face the light (top left) lighter, the others darker, fading inward
   { vec2 p=vUv*kPage; float e=0.05, d=kSdf(p);
     vec2 n=normalize(vec2(kSdf(p+vec2(e,0.0))-kSdf(p-vec2(e,0.0)), kSdf(p+vec2(0.0,e))-kSdf(p-vec2(0.0,e)))+1e-6);
@@ -64789,12 +64826,15 @@ function renderCropped(size, solid){
   renderer.render(scene,camera);
   const full=document.createElement("canvas"); full.width=w; full.height=h;
   full.getContext("2d").drawImage(canvas,0,0);
-  S.renderSS=1; renderer.setPixelRatio(prevPR); resize(); renderer.render(scene,camera);
   const d=full.getContext("2d").getImageData(0,0,w,h).data;
   let x0=w,y0=h,x1=0,y1=0;
   for(let y=0;y<h;y+=2) for(let x=0;x<w;x+=2){ if(d[(y*w+x)*4+3]>8){ if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; } }
   const pad=Math.round(Math.max(x1-x0,y1-y0)*0.03);
   x0=Math.max(0,x0-pad); y0=Math.max(0,y0-pad); x1=Math.min(w,x1+pad); y1=Math.min(h,y1+pad);
+  // the kitchen mat's diamonds fade by their size in the final picture: the first guess (big/size) ignored the crop, so the
+  // PNG came out weaker than the view (Andre, 8.12). With the crop known, draw again at the true scale.
+  if(KMAT){ const real=Math.max(1,Math.max(x1-x0,y1-y0)/size); if(Math.abs(real-S.renderSS)>0.05){ S.renderSS=real; renderer.render(scene,camera); const fx=full.getContext("2d"); fx.clearRect(0,0,w,h); fx.drawImage(canvas,0,0); } }
+  S.renderSS=1; renderer.setPixelRatio(prevPR); resize(); renderer.render(scene,camera);
   const k=size/Math.max(x1-x0,y1-y0);
   const W=Math.round((x1-x0)*k), H=Math.round((y1-y0)*k);
   // halve in steps (each step at most 2x) for a clean, sharp reduction
@@ -67520,7 +67560,7 @@ const KM_DIAMOND=`// the diamonds are worked out here, not read from a picture: 
 // pixels and showed as soft squares and waves across the mat (Andre, 8.11). Shading only, worked out per pixel, and
 // faded out before the diamonds get small enough to beat with the pixels: it fades out between 12 and 7 pixels a diamond in the final picture (kSS = how much the export is scaled down after render).
 vec2 kQ(){ return vUv*kRep*kCells; }
-float kDFade(){ vec2 w=fwidth(kQ())*kSS; return clamp((0.143-max(w.x,w.y))/0.06, 0.0, 1.0); }   // full from 12 pixels a diamond in the final picture, gone at 7
+float kDFade(){ vec2 w=fwidth(kQ())*kSS; float m=max(w.x,w.y); return kSS>1.01 ? clamp((0.33-m)/0.13, 0.0, 1.0) : clamp((0.143-m)/0.06, 0.0, 1.0); }   // a PNG is drawn bigger and scaled down smoothly, which already stops the beating: there it fades only under ~4 pixels a diamond   // full from 12 pixels a diamond in the final picture, gone at 7
 float kDiamondH(){ vec2 q=kQ(); float s=sin(3.14159265*fract(q.x+q.y)), t=sin(3.14159265*fract(q.x-q.y)); return sqrt(s*t); }   // raised diamonds, grooves along both diagonals   // fract first: sin/cos of big angles are rough on some GPUs
 vec3 kDiamondN(){ vec2 q=kQ(); float sa=sin(6.2831853*(q.x+q.y)), sb=sin(6.2831853*(q.x-q.y));
   vec2 g=vec2(sa+sb, sa-sb)*0.6*kDFade(); return normalize(vec3(-g, 1.0)); }
@@ -67561,7 +67601,8 @@ float kSdf(vec2 p){ vec4 t=texture2D(kSDF, p/kPage); return ((t.r*255.0*256.0+t.
       .replace("#include <uv_pars_fragment>","#include <uv_pars_fragment>\n"+KM_DIAMOND)
       .replace("#include <map_fragment>",`#include <map_fragment>
   // shading only, no normal map: the normal map path showed as soft squares and waves (Andre, 8.11), and sharp highlights beat with the pixels
-  diffuseColor.rgb *= mix(1.0, 0.55+0.45*kDiamondH(), kAmt*0.75*kDFade());
+  // in a PNG the picture is drawn bigger then scaled down, which softens the diamonds: a little more there so it looks like the view (Andre, 8.12)
+  diffuseColor.rgb *= mix(1.0, 0.55+0.45*kDiamondH(), min(1.0, kAmt*0.75*kDFade()*(kSS>1.01?1.1:1.0)));
   // a painted emboss, like a Bevel & Emboss: the edges that face the light (top left) lighter, the others darker, fading inward
   { vec2 p=vUv*kPage; float e=0.05, d=kSdf(p);
     vec2 n=normalize(vec2(kSdf(p+vec2(e,0.0))-kSdf(p-vec2(e,0.0)), kSdf(p+vec2(0.0,e))-kSdf(p-vec2(0.0,e)))+1e-6);
@@ -69534,12 +69575,15 @@ function renderCropped(size, solid){
   renderer.render(scene,camera);
   const full=document.createElement("canvas"); full.width=w; full.height=h;
   full.getContext("2d").drawImage(canvas,0,0);
-  S.renderSS=1; renderer.setPixelRatio(prevPR); resize(); renderer.render(scene,camera);
   const d=full.getContext("2d").getImageData(0,0,w,h).data;
   let x0=w,y0=h,x1=0,y1=0;
   for(let y=0;y<h;y+=2) for(let x=0;x<w;x+=2){ if(d[(y*w+x)*4+3]>8){ if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; } }
   const pad=Math.round(Math.max(x1-x0,y1-y0)*0.03);
   x0=Math.max(0,x0-pad); y0=Math.max(0,y0-pad); x1=Math.min(w,x1+pad); y1=Math.min(h,y1+pad);
+  // the kitchen mat's diamonds fade by their size in the final picture: the first guess (big/size) ignored the crop, so the
+  // PNG came out weaker than the view (Andre, 8.12). With the crop known, draw again at the true scale.
+  if(KMAT){ const real=Math.max(1,Math.max(x1-x0,y1-y0)/size); if(Math.abs(real-S.renderSS)>0.05){ S.renderSS=real; renderer.render(scene,camera); const fx=full.getContext("2d"); fx.clearRect(0,0,w,h); fx.drawImage(canvas,0,0); } }
+  S.renderSS=1; renderer.setPixelRatio(prevPR); resize(); renderer.render(scene,camera);
   const k=size/Math.max(x1-x0,y1-y0);
   const W=Math.round((x1-x0)*k), H=Math.round((y1-y0)*k);
   // halve in steps (each step at most 2x) for a clean, sharp reduction
@@ -72265,7 +72309,7 @@ const KM_DIAMOND=`// the diamonds are worked out here, not read from a picture: 
 // pixels and showed as soft squares and waves across the mat (Andre, 8.11). Shading only, worked out per pixel, and
 // faded out before the diamonds get small enough to beat with the pixels: it fades out between 12 and 7 pixels a diamond in the final picture (kSS = how much the export is scaled down after render).
 vec2 kQ(){ return vUv*kRep*kCells; }
-float kDFade(){ vec2 w=fwidth(kQ())*kSS; return clamp((0.143-max(w.x,w.y))/0.06, 0.0, 1.0); }   // full from 12 pixels a diamond in the final picture, gone at 7
+float kDFade(){ vec2 w=fwidth(kQ())*kSS; float m=max(w.x,w.y); return kSS>1.01 ? clamp((0.33-m)/0.13, 0.0, 1.0) : clamp((0.143-m)/0.06, 0.0, 1.0); }   // a PNG is drawn bigger and scaled down smoothly, which already stops the beating: there it fades only under ~4 pixels a diamond   // full from 12 pixels a diamond in the final picture, gone at 7
 float kDiamondH(){ vec2 q=kQ(); float s=sin(3.14159265*fract(q.x+q.y)), t=sin(3.14159265*fract(q.x-q.y)); return sqrt(s*t); }   // raised diamonds, grooves along both diagonals   // fract first: sin/cos of big angles are rough on some GPUs
 vec3 kDiamondN(){ vec2 q=kQ(); float sa=sin(6.2831853*(q.x+q.y)), sb=sin(6.2831853*(q.x-q.y));
   vec2 g=vec2(sa+sb, sa-sb)*0.6*kDFade(); return normalize(vec3(-g, 1.0)); }
@@ -72306,7 +72350,8 @@ float kSdf(vec2 p){ vec4 t=texture2D(kSDF, p/kPage); return ((t.r*255.0*256.0+t.
       .replace("#include <uv_pars_fragment>","#include <uv_pars_fragment>\n"+KM_DIAMOND)
       .replace("#include <map_fragment>",`#include <map_fragment>
   // shading only, no normal map: the normal map path showed as soft squares and waves (Andre, 8.11), and sharp highlights beat with the pixels
-  diffuseColor.rgb *= mix(1.0, 0.55+0.45*kDiamondH(), kAmt*0.75*kDFade());
+  // in a PNG the picture is drawn bigger then scaled down, which softens the diamonds: a little more there so it looks like the view (Andre, 8.12)
+  diffuseColor.rgb *= mix(1.0, 0.55+0.45*kDiamondH(), min(1.0, kAmt*0.75*kDFade()*(kSS>1.01?1.1:1.0)));
   // a painted emboss, like a Bevel & Emboss: the edges that face the light (top left) lighter, the others darker, fading inward
   { vec2 p=vUv*kPage; float e=0.05, d=kSdf(p);
     vec2 n=normalize(vec2(kSdf(p+vec2(e,0.0))-kSdf(p-vec2(e,0.0)), kSdf(p+vec2(0.0,e))-kSdf(p-vec2(0.0,e)))+1e-6);
@@ -74279,12 +74324,15 @@ function renderCropped(size, solid){
   renderer.render(scene,camera);
   const full=document.createElement("canvas"); full.width=w; full.height=h;
   full.getContext("2d").drawImage(canvas,0,0);
-  S.renderSS=1; renderer.setPixelRatio(prevPR); resize(); renderer.render(scene,camera);
   const d=full.getContext("2d").getImageData(0,0,w,h).data;
   let x0=w,y0=h,x1=0,y1=0;
   for(let y=0;y<h;y+=2) for(let x=0;x<w;x+=2){ if(d[(y*w+x)*4+3]>8){ if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; } }
   const pad=Math.round(Math.max(x1-x0,y1-y0)*0.03);
   x0=Math.max(0,x0-pad); y0=Math.max(0,y0-pad); x1=Math.min(w,x1+pad); y1=Math.min(h,y1+pad);
+  // the kitchen mat's diamonds fade by their size in the final picture: the first guess (big/size) ignored the crop, so the
+  // PNG came out weaker than the view (Andre, 8.12). With the crop known, draw again at the true scale.
+  if(KMAT){ const real=Math.max(1,Math.max(x1-x0,y1-y0)/size); if(Math.abs(real-S.renderSS)>0.05){ S.renderSS=real; renderer.render(scene,camera); const fx=full.getContext("2d"); fx.clearRect(0,0,w,h); fx.drawImage(canvas,0,0); } }
+  S.renderSS=1; renderer.setPixelRatio(prevPR); resize(); renderer.render(scene,camera);
   const k=size/Math.max(x1-x0,y1-y0);
   const W=Math.round((x1-x0)*k), H=Math.round((y1-y0)*k);
   // halve in steps (each step at most 2x) for a clean, sharp reduction
@@ -77010,7 +77058,7 @@ const KM_DIAMOND=`// the diamonds are worked out here, not read from a picture: 
 // pixels and showed as soft squares and waves across the mat (Andre, 8.11). Shading only, worked out per pixel, and
 // faded out before the diamonds get small enough to beat with the pixels: it fades out between 12 and 7 pixels a diamond in the final picture (kSS = how much the export is scaled down after render).
 vec2 kQ(){ return vUv*kRep*kCells; }
-float kDFade(){ vec2 w=fwidth(kQ())*kSS; return clamp((0.143-max(w.x,w.y))/0.06, 0.0, 1.0); }   // full from 12 pixels a diamond in the final picture, gone at 7
+float kDFade(){ vec2 w=fwidth(kQ())*kSS; float m=max(w.x,w.y); return kSS>1.01 ? clamp((0.33-m)/0.13, 0.0, 1.0) : clamp((0.143-m)/0.06, 0.0, 1.0); }   // a PNG is drawn bigger and scaled down smoothly, which already stops the beating: there it fades only under ~4 pixels a diamond   // full from 12 pixels a diamond in the final picture, gone at 7
 float kDiamondH(){ vec2 q=kQ(); float s=sin(3.14159265*fract(q.x+q.y)), t=sin(3.14159265*fract(q.x-q.y)); return sqrt(s*t); }   // raised diamonds, grooves along both diagonals   // fract first: sin/cos of big angles are rough on some GPUs
 vec3 kDiamondN(){ vec2 q=kQ(); float sa=sin(6.2831853*(q.x+q.y)), sb=sin(6.2831853*(q.x-q.y));
   vec2 g=vec2(sa+sb, sa-sb)*0.6*kDFade(); return normalize(vec3(-g, 1.0)); }
@@ -77051,7 +77099,8 @@ float kSdf(vec2 p){ vec4 t=texture2D(kSDF, p/kPage); return ((t.r*255.0*256.0+t.
       .replace("#include <uv_pars_fragment>","#include <uv_pars_fragment>\n"+KM_DIAMOND)
       .replace("#include <map_fragment>",`#include <map_fragment>
   // shading only, no normal map: the normal map path showed as soft squares and waves (Andre, 8.11), and sharp highlights beat with the pixels
-  diffuseColor.rgb *= mix(1.0, 0.55+0.45*kDiamondH(), kAmt*0.75*kDFade());
+  // in a PNG the picture is drawn bigger then scaled down, which softens the diamonds: a little more there so it looks like the view (Andre, 8.12)
+  diffuseColor.rgb *= mix(1.0, 0.55+0.45*kDiamondH(), min(1.0, kAmt*0.75*kDFade()*(kSS>1.01?1.1:1.0)));
   // a painted emboss, like a Bevel & Emboss: the edges that face the light (top left) lighter, the others darker, fading inward
   { vec2 p=vUv*kPage; float e=0.05, d=kSdf(p);
     vec2 n=normalize(vec2(kSdf(p+vec2(e,0.0))-kSdf(p-vec2(e,0.0)), kSdf(p+vec2(0.0,e))-kSdf(p-vec2(0.0,e)))+1e-6);
@@ -79024,12 +79073,15 @@ function renderCropped(size, solid){
   renderer.render(scene,camera);
   const full=document.createElement("canvas"); full.width=w; full.height=h;
   full.getContext("2d").drawImage(canvas,0,0);
-  S.renderSS=1; renderer.setPixelRatio(prevPR); resize(); renderer.render(scene,camera);
   const d=full.getContext("2d").getImageData(0,0,w,h).data;
   let x0=w,y0=h,x1=0,y1=0;
   for(let y=0;y<h;y+=2) for(let x=0;x<w;x+=2){ if(d[(y*w+x)*4+3]>8){ if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; } }
   const pad=Math.round(Math.max(x1-x0,y1-y0)*0.03);
   x0=Math.max(0,x0-pad); y0=Math.max(0,y0-pad); x1=Math.min(w,x1+pad); y1=Math.min(h,y1+pad);
+  // the kitchen mat's diamonds fade by their size in the final picture: the first guess (big/size) ignored the crop, so the
+  // PNG came out weaker than the view (Andre, 8.12). With the crop known, draw again at the true scale.
+  if(KMAT){ const real=Math.max(1,Math.max(x1-x0,y1-y0)/size); if(Math.abs(real-S.renderSS)>0.05){ S.renderSS=real; renderer.render(scene,camera); const fx=full.getContext("2d"); fx.clearRect(0,0,w,h); fx.drawImage(canvas,0,0); } }
+  S.renderSS=1; renderer.setPixelRatio(prevPR); resize(); renderer.render(scene,camera);
   const k=size/Math.max(x1-x0,y1-y0);
   const W=Math.round((x1-x0)*k), H=Math.round((y1-y0)*k);
   // halve in steps (each step at most 2x) for a clean, sharp reduction
@@ -83971,15 +84023,16 @@ confirmButton($("newBtn"), newMockup);
 api.loadFile=loadFile; api.state=S;
 }
 </script>
-<script>const APP_BUILD="2026-11-27 10:17 AM EST · 55a287a";</script>
+<script>const APP_BUILD="2026-11-30 12:14 PM EST · b9edd34";</script>
 <script>
 /* ---------- version history ----------
    1.x Shadowbox Mockup (standalone) · 2.x Canvas Mockup (standalone)
    3.x Product Mockups (both tools in one page) · 4.x Product Mockups on the Pop Creations design system
    A new feature set bumps the second number; a big change in structure or look bumps the first.
    Notes: short, most important first; cosmetic changes summed up in one "Visual updates" line. */
-const APP_VERSION="8.11";
+const APP_VERSION="8.12";
 const CHANGELOG=[
+  {v:"8.12", date:"2026-11-27", items:["Kitchen Mat: the diamond texture in the PNG looks like the view (it came out weaker)."]},
   {v:"8.11", date:"2026-11-26", items:["Kitchen Mat in any shape: it follows the art, like MDF Die-Cut (art that fills the artboard makes the artboard's rectangle; a DIELINE layer can set the cut).", "Kitchen Mat: the top is smooth, with only the cushion and the fine diamond texture (the soft squares are gone)."]},
   {v:"8.10", date:"2026-11-24", items:["New product: Kitchen Mat (Home Goods › Floor & Mats). The artboard is the mat: cushioned, rounded edge with the print over it, an embossed texture (Diamond, Basketweave or Leather) with size and strength, dark back.", "Create presentation: Cmd/Ctrl+S saves, Cmd/Ctrl+Z undoes (Shift to redo). Export all asks the file name first. Sizes and slide titles can be edited by clicking them on the slide.", "The page opens straight in the new look: the old home with the side bar no longer shows for a few seconds first.", "Choosing art (Replace, the drop zone): every file can be picked; some .ai files showed greyed out."]},
   {v:"8.9", date:"2026-11-23", items:["Files with a linked (placed) image open with the image: it went missing in Layered MDF Die-Cut, Bookend and other products that read Illustrator's own art."]},
