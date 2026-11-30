@@ -3,6 +3,8 @@ import test from "node:test";
 import { buildOpenRouterBatchPayload, chatCompletion, getOpenRouterBatch, isOpenRouterLimited, isOpenRouterLimitError, isToolChoiceCompatibilityError, resetOpenRouterLimitForTests, submitOpenRouterBatch, withExactoRouting } from "./openrouter.js";
 import { AmbiguousBatchSubmissionError, DefinitiveBatchRejectionError } from "./batch-submission-error.js";
 import { setOpenRouterRoutingForTests, setStraitlyApiKeyForTests, setStraitlyRoutingForTests } from "./provider-api-key.js";
+import { setZaiCodingOnlyForTests } from "./zai-coding.js";
+setZaiCodingOnlyForTests(false);
 setOpenRouterRoutingForTests("exacto");
 
 test("appends :exacto to a bare model slug", () => {
