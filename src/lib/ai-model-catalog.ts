@@ -42,6 +42,52 @@ export const SCALEDOWN_SUMMARIZE_CATALOG_MODEL: AiCatalogModel & {
   capabilitySource: "direct_provider",
 };
 
+type DirectCatalogModel = typeof SCALEDOWN_SUMMARIZE_CATALOG_MODEL;
+
+/** All four published ScaleDown task models, injected when the live endpoint has no list API. */
+export const SCALEDOWN_CATALOG_MODELS: readonly DirectCatalogModel[] = [
+  {
+    id: "scaledown/classify",
+    name: "ScaleDown: Classify (direct API)",
+    supportsTools: false,
+    supportsStructuredOutputs: false,
+    supportsResponseFormat: false,
+    toolChoiceModes: [],
+    inputModalities: ["text"],
+    imageInput: false,
+    contextLength: null,
+    pricing: { prompt: "0.00000005", completion: "0" },
+    capabilitySource: "direct_provider",
+  },
+  {
+    id: "scaledown/compress",
+    name: "ScaleDown: Compress (direct API)",
+    supportsTools: false,
+    supportsStructuredOutputs: false,
+    supportsResponseFormat: false,
+    toolChoiceModes: [],
+    inputModalities: ["text"],
+    imageInput: false,
+    contextLength: null,
+    pricing: { prompt: "0.00000005", completion: "0" },
+    capabilitySource: "direct_provider",
+  },
+  {
+    id: "scaledown/extract",
+    name: "ScaleDown: Extract (direct API)",
+    supportsTools: false,
+    supportsStructuredOutputs: false,
+    supportsResponseFormat: false,
+    toolChoiceModes: [],
+    inputModalities: ["text"],
+    imageInput: false,
+    contextLength: null,
+    pricing: { prompt: "0.00000005", completion: "0" },
+    capabilitySource: "direct_provider",
+  },
+  SCALEDOWN_SUMMARIZE_CATALOG_MODEL,
+];
+
 export type AiCapabilityChip =
   | "vision"
   | "text"
