@@ -108,6 +108,18 @@ begin
   if exists (select 1 from plm.taxonomy_sync_alert where payload->'codes' ? ('V'||v_s)) then
     raise exception 'malformed active value raised an alert';
   end if;
+
+  -- #2541: an owner-retired property stays inactive even when ColdLion still reports it active.
+  insert into plm.licensing_write_authorization(backend_pid,transaction_id,target_table,write_kind,plan_id,plan_hash,actor,protected_columns,expires_at)
+  values(pg_backend_pid(),txid_current(),'core.property','coldlion_status',gen_random_uuid(),repeat('9',64),'2541-contract',array['status'],clock_timestamp()+interval '1 minute');
+  update core.property
+     set status = 'inactive'::app.entity_status,
+         metadata = coalesce(metadata, '{}'::jsonb) || jsonb_build_object('owner_ruling', jsonb_build_object('status', 'inactive'))
+   where id = v_c;
+  v_res := plm.sync_core_property_from_coldlion(true);
+  if (select status::text from core.property where id = v_c) <> 'inactive' then
+    raise exception '#2541 contract: ColdLion sync reactivated owner-retired property';
+  end if;
 end;
 $$;
 
