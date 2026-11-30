@@ -184,6 +184,17 @@
       "reason": "The Sesame capture carries no source Property vocabulary."
     },
     {
+      "family": "paul_frank_creative_catalog",
+      "licensor": "Paul Frank",
+      "business_purpose": "Creative catalog and submissions provenance",
+      "disposition": "not_applicable_no_source_property_vocabulary",
+      "table_names": [
+        "paul_frank_capture", "paul_frank_character_candidate", "paul_frank_character_evidence",
+        "paul_frank_file", "paul_frank_folder"
+      ],
+      "reason": "The creative capture carries the source identity of one already matched submissions property as provenance. It does not serve a separate Property vocabulary to the matching inventory."
+    },
+    {
       "family": "coldlion_erp_canonical",
       "licensor": "ColdLion (POP Creations operational data)",
       "business_purpose": "Canonical operational ERP data",

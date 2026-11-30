@@ -109,6 +109,31 @@ talent likeness, and DCP withdrawal signals — all in the business-rules file.
   ([`fix_characters_style_guides.md`](../fix_characters_style_guides.md)). Old
   associations are evidence, never authority.
 
+## Paul Frank metadata import
+
+[#7314](https://github.com/popcre/shared-db/issues/7314) defines the atomic metadata
+import. The private loader calls `api.import_paul_frank_catalog(p_capture jsonb)`
+with a project-bound, dedicated Supabase Auth user. The identity needs the
+server-managed boolean `app_metadata.paul_frank_catalog_import` and no staff
+roles. Resolve the credentials from the protected vault for the exact target.
+Provisioning and use must have an approved route for that target. The migration
+neither creates an Auth account nor authorizes a production import.
+
+The request supplies the source identity, checksum, complete marker, capture time,
+reconciliation counts, folder/file inventory, and provisional filename evidence.
+The import checks the existing property, validates the hierarchy, and publishes the
+complete capture in one transaction. Identical retries return the saved counts.
+A changed run key payload, short count, stale capture, or identity conflict is
+rejected. Preview and production use the same contract and separate credentials.
+
+The PLM capture and folder tables preserve the submission property and portal
+contract/article references, empty folders, and source IDs. Agreement terms and
+territory are excluded. `api.paul_frank_catalog_files` and
+`api.paul_frank_catalog_character_evidence` inherit the landing tables’ reader
+policies. The PLM filename-reuse and guide-pair views derive provisional evidence
+from the complete inventory. Publication leaves existing local guides and approved
+character relationships intact. File records contain metadata only.
+
 ## Verify it yourself
 
 ```sql
