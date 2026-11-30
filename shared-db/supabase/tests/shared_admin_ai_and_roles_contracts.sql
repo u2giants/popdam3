@@ -14,6 +14,7 @@ declare
   v_user_auth uuid;
   v_priv text;
   v_cfg jsonb;
+  v_provider_rules jsonb;
   v_obj jsonb;
   v_rule_id bigint;
   v_refused boolean;
@@ -149,6 +150,25 @@ begin
         display_name = excluded.display_name,
         updated_by = excluded.updated_by;
 
+  select coalesce(
+    jsonb_agg(to_jsonb(rule) order by rule.model_id, rule.provider_slug, rule.task_scope),
+    '[]'::jsonb
+  )
+  into v_provider_rules
+  from core.ai_provider_registry_effective rule;
+
+  if not (v_provider_rules @> '[{"model_id":"z-ai/glm-5.3-flash","provider_slug":"relace/fp4"}]') then
+    raise exception '(b) expected the seeded OpenRouter provider rule';
+  end if;
+
+  set local role service_role;
+  v_cfg := core.get_app_ai_runtime_config('oracle');
+  reset role;
+  if v_cfg->'provider_rules' is distinct from v_provider_rules
+     or not (v_cfg ?& array['app_slug', 'fetched_at', 'assignments', 'pool', 'keys']) then
+    raise exception '(b) service_role runtime config is missing provider rules or existing keys';
+  end if;
+
   v_cfg := core.get_app_ai_runtime_config('popdam');
   if v_cfg->>'app_slug' <> 'popdam' then
     raise exception '(b) expected app_slug popdam, got %', v_cfg->>'app_slug';
@@ -214,6 +234,7 @@ begin
 
   v_cfg := core.get_app_ai_runtime_config('designflow');
   if v_cfg->>'app_slug' <> 'designflow'
+     or v_cfg->'provider_rules' is distinct from v_provider_rules
      or not exists (
        select 1 from jsonb_array_elements(v_cfg->'assignments') e
        where e->>'feature_key' = 'zztest_feature_designflow'
