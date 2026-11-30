@@ -245,3 +245,4 @@ hour by model, endpoint (`straitly` / `openrouter`), upstream host and outcome
 `admin_config.AI_PROVIDER_HEALTH` (`value.buckets["YYYY-MM-DDTHH"]["model|endpoint|host"]`),
 flushed every 5 minutes. Hours older than 14 days are dropped on every write, so
 the row stays small. Read: `select value->'buckets' from admin_config where key='AI_PROVIDER_HEALTH';`
+`apps/worker/src/provider-registry.ts` also annotates loaded `core.ai_provider_registry_effective` rows with these 14-day counts in worker startup/refresh logs (`#1541`).
