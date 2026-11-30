@@ -34,6 +34,8 @@ wildcard `sail-research/*`), `task_scope` (`vision_tagging`,
 
 1. Load the rules for your model at start-up and refresh at least hourly
    (`select * from core.ai_provider_registry_effective where model_id = $1`).
+   Apps that already use `core.get_app_ai_runtime_config(...)` read its
+   `provider_rules` array, which includes rules for all models.
    If the read fails, keep the last good copy; never call with no rules
    loaded if a copy was ever loaded.
 2. A rule matches a candidate provider when its `task_scope` is `*` or one
