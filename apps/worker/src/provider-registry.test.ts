@@ -211,10 +211,28 @@ describe("provider registry resolution", () => {
     }
   });
 
-  it("extracts exact tags safely, ignores model IDs and non-OpenRouter gateways, and keeps detail technical-only", () => {
+  it("extracts exact tags safely, ignores model IDs and non-OpenRouter gateways, and keeps detail technical-only", async () => {
     assert.equal(extractProviderSlug({ provider: "Wafer", tag: "wafer/us" }), "wafer/us");
     assert.equal(extractProviderSlug({ provider: "Wafer", endpoint: "z-ai/glm-5.3-flash", model: "z-ai/glm-5.3-flash" }, "z-ai/glm-5.3-flash"), "wafer");
+    assert.equal(extractProviderSlug({ provider: "Wafer", endpoint: "z-ai/glm-5.3-flash-20260826" }, "z-ai/glm-5.3-flash"), "wafer");
     assert.equal(extractProviderSlug({ provider: "Pareto Inference" }), "pareto-inference");
+
+    // Verify collectProviderInfo never copies selectedEndpoint.model into endpoint
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async () => new Response(JSON.stringify({
+      id: "gen-snap",
+      choices: [{ message: { content: "ok" } }],
+      openrouter_metadata: {
+        endpoints: { available: [{ selected: true, provider_name: "Wafer", model: "z-ai/glm-5.3-flash-20260826" }] },
+      },
+    }), { status: 200, headers: { "content-type": "application/json" } });
+    try {
+      const res = await chatCompletion("or-key", { model: "anthropic/z-ai-snap-test", messages: [{ role: "user", content: "hi" }] });
+      assert.equal(res.providerInfo?.endpoint, null);
+      assert.equal(extractProviderSlug(res.providerInfo, "z-ai/glm-5.3-flash"), "wafer");
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
     assert.equal(extractProviderSlug({ provider: "straitly" }), null);
     assert.equal(extractProviderSlug({ provider: "zai-coding" }), null);
     assert.equal(classifyObservationOutcome({ ok: false, stage: "validation" }), "schema_invalid");
