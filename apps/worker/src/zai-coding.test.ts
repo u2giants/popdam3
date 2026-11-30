@@ -57,3 +57,23 @@ test("rate limit lowers the tuned cap; waiting finds a slot once cooldown ends",
   assert.equal(await zaiCodingKeyIfAvailable("z-ai/glm-5.3-flash"), null);
   resetZaiCodingForTests();
 });
+
+test("every structured GLM feature uses the subscription first, OpenRouter after a failure", async () => {
+  const { executeStructuredOutput } = await import("./structured-output.js");
+  const caps = { modelId: "z-ai/glm-5.3-flash", imageInput: false, tools: true, toolChoice: true, toolChoiceModes: ["auto"], structuredOutputs: true, jsonObject: true, prefer: ["json_schema"], source: "override", fetchedAt: "" } as never;
+  const base = { apiKey: "or", model: "z-ai/glm-5.3-flash", messages: [{ role: "user", content: "hi" }], schemaName: "t", schema: { type: "object" }, capabilities: caps, validate: (v: Record<string, unknown>) => v, zaiFirst: true, openRouterFirst: true } as never;
+  resetZaiCodingForTests();
+  setZaiCodingForTests("k", 4);
+  let s = stub(200, { choices: [{ message: { content: '{"a":1}' } }] });
+  try {
+    const r = await executeStructuredOutput(base);
+    assert.deepEqual(r.value, { a: 1 });
+    assert.equal(s.sent[0].url, ZAI_CODING_URL);
+  } finally { s.restore(); }
+  s = stub(500, "down");
+  try {
+    await executeStructuredOutput(base).catch(() => undefined);
+    assert.equal(s.sent[0].url, ZAI_CODING_URL);
+    assert.ok(s.sent.some(x => x.url !== ZAI_CODING_URL), "fell back to OpenRouter");
+  } finally { s.restore(); resetZaiCodingForTests(); }
+});

@@ -122,7 +122,7 @@ test("hard provider pin (allow_fallbacks: false) on z-ai model never falls throu
         schema,
         validate,
         capabilities,
-        openRouterFirst: true,
+        openRouterFirst: true, zaiFirst: false,
         provider: { only: ["relace/fp4"], allow_fallbacks: false },
       }),
       /Structured output failed/,
@@ -167,7 +167,7 @@ test("openRouterFirst fails over to Straitly on 403 key limit and skips OpenRout
   try {
     const first = await executeStructuredOutput({
       apiKey: "or-key", model: "z-ai/glm-5.3-flash", messages: [{ role: "user", content: "test" }],
-      schemaName: "answer", schema, validate, capabilities, openRouterFirst: true,
+      schemaName: "answer", schema, validate, capabilities, openRouterFirst: true, zaiFirst: false,
     });
     assert.equal(first.value, "ok");
     assert.deepEqual(urls, [
@@ -177,7 +177,7 @@ test("openRouterFirst fails over to Straitly on 403 key limit and skips OpenRout
 
     const second = await executeStructuredOutput({
       apiKey: "or-key", model: "z-ai/glm-5.3-flash", messages: [{ role: "user", content: "test" }],
-      schemaName: "answer", schema, validate, capabilities, openRouterFirst: true,
+      schemaName: "answer", schema, validate, capabilities, openRouterFirst: true, zaiFirst: false,
     });
     assert.equal(second.value, "ok");
     assert.deepEqual(urls, [
@@ -196,7 +196,7 @@ test("openRouterFirst fails over to Straitly on 403 key limit and skips OpenRout
     await assert.rejects(
       executeStructuredOutput({
         apiKey: "or-key", model: "z-ai/glm-5.3-flash", messages: [{ role: "user", content: "test" }],
-        schemaName: "answer", schema, validate, capabilities, openRouterFirst: true,
+        schemaName: "answer", schema, validate, capabilities, openRouterFirst: true, zaiFirst: false,
       }),
       /OpenRouter 403:.*Invalid API key/,
     );
