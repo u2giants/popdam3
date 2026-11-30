@@ -2,7 +2,7 @@ import { setStraitlyApiKeyForTests, setStraitlyRoutingForTests, setOpenRouterRou
 import assert from "node:assert/strict";
 import test from "node:test";
 import { chatCompletion } from "./openrouter.js";
-import { parseOpenAiRoute, setOpenAiRoutingLoaderForTests } from "./openai-route.js";
+import { isOpenAiDirectModel, isOpenAiModel, openAiDirectModelId, parseOpenAiRoute, setOpenAiRoutingLoaderForTests } from "./openai-route.js";
 
 function capture(reply: Record<string, unknown>) {
   const calls: Array<{ url: string; auth: string; body: Record<string, unknown> }> = [];
@@ -132,4 +132,19 @@ test("share:N fills Straitly up to N in flight and overflows to OpenRouter", asy
       "https://api.straitly.ai/v1/chat/completions",
     ]);
   } finally { globalThis.fetch = original; setStraitlyApiKeyForTests(null); setStraitlyRoutingForTests(null); setOpenRouterRoutingForTests(null); }
+});
+
+test("openai-direct/ models always go directly to api.openai.com even when switch is openrouter", async () => {
+  assert.equal(isOpenAiDirectModel("openai-direct/gpt-5"), true);
+  assert.equal(isOpenAiModel("openai-direct/gpt-5"), true);
+  assert.equal(openAiDirectModelId("openai-direct/gpt-5"), "gpt-5");
+
+  setOpenAiRoutingLoaderForTests(async () => ({ route: "openrouter", apiKey: "sk-direct" }));
+  const f = capture(ok);
+  try {
+    await chatCompletion("or-key", { model: "openai-direct/gpt-5", messages: [{ role: "user", content: "x" }] });
+    assert.equal(f.calls[0].url, "https://api.openai.com/v1/chat/completions");
+    assert.equal(f.calls[0].auth, "Bearer sk-direct");
+    assert.equal(f.calls[0].body.model, "gpt-5");
+  } finally { f.restore(); setOpenAiRoutingLoaderForTests(null); }
 });

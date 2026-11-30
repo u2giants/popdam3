@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useAdminApi } from "@/hooks/useAdminApi";
 import {
-  SCALEDOWN_SUMMARIZE_CATALOG_MODEL,
+  SCALEDOWN_CATALOG_MODELS,
   type AiCatalogModel,
 } from "@/lib/ai-model-catalog";
 import { type AiModelKeyField } from "@/lib/ai-model-config-save";
@@ -79,13 +79,19 @@ export function useAiSettingsData() {
     return result;
   }, [cfg]);
 
-  const openRouterRevision = (cfg.OPENROUTER_API_KEY as { updated_at?: unknown } | undefined)?.updated_at;
-  const openRouterFingerprint = typeof openRouterRevision === "string" ? openRouterRevision : "unset";
-  const googleRevision = (cfg.GOOGLE_AI_API_KEY as { updated_at?: unknown } | undefined)?.updated_at;
-  const googleFingerprint = typeof googleRevision === "string" ? googleRevision : "unset";
+  const keyFingerprint = useMemo(
+    () =>
+      AI_PROVIDERS.map((provider) => {
+        const rev = (cfg[provider.configKey] as { updated_at?: unknown; configured?: unknown } | undefined);
+        const ts = typeof rev?.updated_at === "string" ? rev.updated_at : "unset";
+        const conf = rev?.configured === true ? "1" : "0";
+        return `${provider.id}:${conf}:${ts}`;
+      }).join("|"),
+    [cfg],
+  );
   const modelQueryKey = useMemo(
-    () => ["vision-models", openRouterFingerprint, googleFingerprint] as const,
-    [openRouterFingerprint, googleFingerprint],
+    () => ["vision-models", keyFingerprint] as const,
+    [keyFingerprint],
   );
 
   const {
@@ -94,7 +100,11 @@ export function useAiSettingsData() {
     isLoading: loadingModels,
     error: modelsError,
     refetch: refetchModels,
-  } = useQuery<{ models: CatalogVisionModel[]; warning?: string | null }>({
+  } = useQuery<{
+    models: CatalogVisionModel[];
+    warning?: string | null;
+    providerErrors?: Record<string, string>;
+  }>({
     queryKey: modelQueryKey,
     enabled: !!configData,
     queryFn: async () => {
@@ -135,8 +145,14 @@ export function useAiSettingsData() {
         }))
         .sort((a, b) => a.id.localeCompare(b.id));
       const warning = typeof data?.catalog_warning === "string" ? data.catalog_warning : null;
+      const rawErrors = data?.provider_errors;
+      const providerErrors = rawErrors && typeof rawErrors === "object" && !Array.isArray(rawErrors)
+        ? Object.fromEntries(
+          Object.entries(rawErrors as Record<string, unknown>).filter(([, v]) => typeof v === "string" && v.trim()),
+        ) as Record<string, string>
+        : {};
       const previous = queryClient.getQueryData<{ models: CatalogVisionModel[] }>(modelQueryKey)?.models;
-      return { models: preserveCatalogOnWarning(previous, incoming, warning), warning };
+      return { models: preserveCatalogOnWarning(previous, incoming, warning), warning, providerErrors };
     },
     staleTime: 5 * 60 * 1000,
     retry: 1,
@@ -144,21 +160,25 @@ export function useAiSettingsData() {
 
   const catalogModels = useMemo<CatalogVisionModel[]>(() => {
     const base = visionCatalog?.models ?? [];
-    if (base.some((m) => m.id === SCALEDOWN_SUMMARIZE_CATALOG_MODEL.id)) return base;
-    const scaledown: CatalogVisionModel = {
-      id: SCALEDOWN_SUMMARIZE_CATALOG_MODEL.id,
-      name: SCALEDOWN_SUMMARIZE_CATALOG_MODEL.name,
-      supportsTools: SCALEDOWN_SUMMARIZE_CATALOG_MODEL.supportsTools,
-      supportsStructuredOutputs: SCALEDOWN_SUMMARIZE_CATALOG_MODEL.supportsStructuredOutputs,
-      supportsResponseFormat: SCALEDOWN_SUMMARIZE_CATALOG_MODEL.supportsResponseFormat,
-      toolChoiceModes: SCALEDOWN_SUMMARIZE_CATALOG_MODEL.toolChoiceModes,
-      inputModalities: SCALEDOWN_SUMMARIZE_CATALOG_MODEL.inputModalities,
-      imageInput: SCALEDOWN_SUMMARIZE_CATALOG_MODEL.imageInput,
-      contextLength: SCALEDOWN_SUMMARIZE_CATALOG_MODEL.contextLength,
-      pricing: SCALEDOWN_SUMMARIZE_CATALOG_MODEL.pricing,
-      capabilitySource: SCALEDOWN_SUMMARIZE_CATALOG_MODEL.capabilitySource,
-    };
-    return [...base, scaledown].sort((a, b) => a.id.localeCompare(b.id));
+    const byId = new Map(base.map((m) => [m.id, m]));
+    for (const sd of SCALEDOWN_CATALOG_MODELS) {
+      if (!byId.has(sd.id)) {
+        byId.set(sd.id, {
+          id: sd.id,
+          name: sd.name,
+          supportsTools: sd.supportsTools,
+          supportsStructuredOutputs: sd.supportsStructuredOutputs,
+          supportsResponseFormat: sd.supportsResponseFormat,
+          toolChoiceModes: sd.toolChoiceModes,
+          inputModalities: sd.inputModalities,
+          imageInput: sd.imageInput,
+          contextLength: sd.contextLength,
+          pricing: sd.pricing,
+          capabilitySource: sd.capabilitySource,
+        });
+      }
+    }
+    return [...byId.values()].sort((a, b) => a.id.localeCompare(b.id));
   }, [visionCatalog]);
 
   const savedModelPool: AiModelPool = useMemo(
@@ -215,6 +235,7 @@ export function useAiSettingsData() {
     openAiDirect,
     catalogModels,
     catalogWarning: visionCatalog?.warning ?? null,
+    providerErrors: visionCatalog?.providerErrors ?? {},
     loadingModels,
     fetchingModels,
     modelsError,

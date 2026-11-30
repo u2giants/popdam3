@@ -132,10 +132,23 @@ describe("AI Model Pool", () => {
   });
 
   it("groups built-in models by their API endpoint", () => {
+    expect(aiModelEndpoint("openai-direct/gpt-5")).toBe("openai-direct");
+    expect(aiModelEndpoint("anthropic-direct/claude-sonnet-4-5")).toBe("anthropic-direct");
     expect(aiModelEndpoint("google-direct/gemini-3.8-flash:batch")).toBe("google-direct");
     expect(aiModelEndpoint("meta-direct/muse-spark-1.3-contributor")).toBe("meta-direct");
     expect(aiModelEndpoint("scaledown/summarize")).toBe("scaledown-direct");
+    expect(aiModelEndpoint("scaledown/classify")).toBe("scaledown-direct");
     expect(aiModelEndpoint("anthropic/claude-haiku-4.5")).toBe("openrouter");
+  });
+
+  it("limits non-summarize ScaleDown models and keeps anthropic-direct out of OpenRouter-only tasks", () => {
+    expect(modelAllowedForTask("scaledown/classify", "pdf_extraction")).toBe(false);
+    expect(modelAllowedForTask("scaledown/compress", "vision_tagging")).toBe(false);
+    expect(modelAllowedForTask("scaledown/extract", "text_classification")).toBe(false);
+    expect(modelAllowedForTask("anthropic-direct/claude-haiku-5-5", "rich_pdf_extraction")).toBe(true);
+    expect(modelAllowedForTask("anthropic-direct/claude-haiku-5-5", "vision_tagging")).toBe(false);
+    expect(modelAllowedForTask("openai-direct/gpt-5", "vision_tagging")).toBe(true);
+    expect(modelAllowedForTask("openai-direct/gpt-5", "grid_ai_helper")).toBe(true);
   });
 
   it("shows all models before an endpoint has a saved selection", () => {

@@ -67,6 +67,39 @@ const catalogModels: CatalogVisionModel[] = [
     pricing: null,
   },
   {
+    id: "scaledown/classify",
+    name: "ScaleDown: Classify (direct API)",
+    supportsTools: false,
+    supportsStructuredOutputs: false,
+    supportsResponseFormat: false,
+    toolChoiceModes: [],
+    inputModalities: ["text"],
+    imageInput: false,
+    pricing: { prompt: "0.00000005", completion: "0" },
+  },
+  {
+    id: "scaledown/compress",
+    name: "ScaleDown: Compress (direct API)",
+    supportsTools: false,
+    supportsStructuredOutputs: false,
+    supportsResponseFormat: false,
+    toolChoiceModes: [],
+    inputModalities: ["text"],
+    imageInput: false,
+    pricing: { prompt: "0.00000005", completion: "0" },
+  },
+  {
+    id: "scaledown/extract",
+    name: "ScaleDown: Extract (direct API)",
+    supportsTools: false,
+    supportsStructuredOutputs: false,
+    supportsResponseFormat: false,
+    toolChoiceModes: [],
+    inputModalities: ["text"],
+    imageInput: false,
+    pricing: { prompt: "0.00000005", completion: "0" },
+  },
+  {
     id: "scaledown/summarize",
     name: "ScaleDown: Summarize (direct API)",
     supportsTools: false,
@@ -76,6 +109,28 @@ const catalogModels: CatalogVisionModel[] = [
     inputModalities: ["text", "image"],
     imageInput: true,
     pricing: { prompt: "0.00000005", completion: "0" },
+  },
+  {
+    id: "openai-direct/gpt-5",
+    name: "GPT-5 (direct API)",
+    supportsTools: true,
+    supportsStructuredOutputs: true,
+    supportsResponseFormat: true,
+    toolChoiceModes: ["named", "required", "auto"],
+    inputModalities: ["text", "image"],
+    imageInput: true,
+    pricing: { prompt: "0.00000125", completion: "0.00001" },
+  },
+  {
+    id: "anthropic-direct/claude-sonnet-4-5",
+    name: "Claude Sonnet 4.5 (direct API)",
+    supportsTools: true,
+    supportsStructuredOutputs: true,
+    supportsResponseFormat: true,
+    toolChoiceModes: ["named", "required", "auto"],
+    inputModalities: ["text", "image"],
+    imageInput: true,
+    pricing: { prompt: "0.000003", completion: "0.000015" },
   },
 ];
 
@@ -96,12 +151,14 @@ function renderPoolTab({
   savedTaskModels = {},
   savedPdfVisionModel = "",
   configuredKeys = defaultKeys,
+  providerErrors = {},
   onRefreshCatalog = vi.fn().mockResolvedValue(undefined),
 }: {
   savedModelPool?: AiModelPool;
   savedTaskModels?: Record<string, string>;
   savedPdfVisionModel?: string;
   configuredKeys?: Record<AiModelKeyField, boolean>;
+  providerErrors?: Record<string, string>;
   onRefreshCatalog?: () => Promise<void>;
 } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -116,6 +173,7 @@ function renderPoolTab({
         savedPdfVisionModel={savedPdfVisionModel}
         catalogModels={catalogModels}
         catalogWarning={null}
+        providerErrors={providerErrors}
         loadingModels={false}
         fetchingModels={false}
         modelsError={null}
@@ -248,5 +306,42 @@ describe("AiModelPoolTab (Step 1 — Model Pool)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Undo changes" }));
     expect(screen.queryByText(/not saved yet/)).not.toBeInTheDocument();
+  });
+
+  it("shows OpenAI, Anthropic, and all four ScaleDown models plus provider errors", () => {
+    renderPoolTab({
+      configuredKeys: { ...defaultKeys, openaiKey: true, anthropicKey: true, scaleDownKey: true },
+      providerErrors: { "openai-direct": "Provider answered HTTP 401" },
+    });
+
+    expect(screen.getByText(/Provider answered HTTP 401/)).toBeInTheDocument();
+    expect(screen.getByText("4 ticked of 4 available · all + future")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Filter models"), { target: { value: "scaledown/" } });
+    expect(screen.getByText("scaledown/classify")).toBeInTheDocument();
+    expect(screen.getByText("scaledown/compress")).toBeInTheDocument();
+    expect(screen.getByText("scaledown/extract")).toBeInTheDocument();
+    expect(screen.getByText("scaledown/summarize")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Filter models"), { target: { value: "openai-direct/" } });
+    expect(screen.getByText("openai-direct/gpt-5")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Filter models"), { target: { value: "anthropic-direct/" } });
+    expect(screen.getByText("anthropic-direct/claude-sonnet-4-5")).toBeInTheDocument();
+  });
+
+  it("refreshes models immediately after saving an OpenAI or Anthropic API key", async () => {
+    call
+      .mockResolvedValueOnce({ ok: true })
+      .mockResolvedValueOnce({ ok: true, config: { ANTHROPIC_API_KEY: { value: "", configured: true } } });
+    const { onRefreshCatalog } = renderPoolTab();
+
+    fireEvent.change(screen.getByLabelText("Anthropic API Key"), { target: { value: "sk-ant-test" } });
+    fireEvent.submit(screen.getByLabelText("Anthropic API Key").closest("form")!);
+
+    await waitFor(() => expect(call).toHaveBeenNthCalledWith(1, "set-config", {
+      entries: { ANTHROPIC_API_KEY: "sk-ant-test" },
+    }));
+    await waitFor(() => expect(onRefreshCatalog).toHaveBeenCalledOnce());
   });
 });

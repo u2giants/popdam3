@@ -57,6 +57,7 @@ export function AiModelPoolTab({
   savedPdfVisionModel,
   catalogModels,
   catalogWarning,
+  providerErrors,
   loadingModels,
   fetchingModels,
   modelsError,
@@ -70,6 +71,7 @@ export function AiModelPoolTab({
   savedPdfVisionModel: string;
   catalogModels: CatalogVisionModel[];
   catalogWarning: string | null;
+  providerErrors: Record<string, string>;
   loadingModels: boolean;
   fetchingModels: boolean;
   modelsError: unknown;
@@ -192,7 +194,7 @@ export function AiModelPoolTab({
       });
       setKeyInputs((prev) => ({ ...prev, [provider.id]: "" }));
       setReplacing((prev) => ({ ...prev, [provider.id]: false }));
-      await queryClient.invalidateQueries({ queryKey: ["admin-config"] });
+      await queryClient.refetchQueries({ queryKey: ["admin-config"] });
       toast.success(`${provider.label} API key saved`);
       if (provider.canRefresh) {
         await onRefreshCatalog();
@@ -215,7 +217,7 @@ export function AiModelPoolTab({
       });
       setKeyInputs((prev) => ({ ...prev, [provider.id]: "" }));
       setReplacing((prev) => ({ ...prev, [provider.id]: false }));
-      await queryClient.invalidateQueries({ queryKey: ["admin-config"] });
+      await queryClient.refetchQueries({ queryKey: ["admin-config"] });
       toast.success(`${provider.label} API key removed`);
     } catch (err) {
       toast.error((err as Error).message);
@@ -311,6 +313,8 @@ export function AiModelPoolTab({
           const keyVal = keyInputs[provider.id] ?? "";
           const visible = !!keyVisible[provider.id];
           const isSavingThisKey = savingKeyProvider === provider.id;
+          const providerError = (provider.endpoint ? providerErrors[provider.endpoint] : undefined)
+            ?? (provider.id === "openrouter" ? catalogWarning : null);
 
           return (
             <Card
@@ -323,8 +327,10 @@ export function AiModelPoolTab({
                     <h4 className="text-sm font-semibold">{provider.label}</h4>
                     <p className="text-xs text-muted-foreground">
                       {isConfigured ? "Key saved" : "No API key set"}
-                      {provider.id === "openrouter" && catalogWarning ? (
-                        <span className="text-amber-600 dark:text-amber-400"> · {catalogWarning}</span>
+                      {providerError ? (
+                        <span className="text-destructive"> · {providerError}</span>
+                      ) : isConfigured && provider.endpoint && providerModels.length === 0 && !loadingModels && !fetchingModels ? (
+                        <span> · Click Download latest to load models from this provider.</span>
                       ) : null}
                     </p>
                   </div>
