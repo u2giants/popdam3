@@ -78,6 +78,21 @@ describe("provider registry resolution", () => {
     assert.deepEqual(directive.ignore, ["sail-research"]);
   });
 
+  it("blocks explicit family endpoints missing from the catalog, including their tips", () => {
+    const rows: AiProviderRegistryRow[] = [
+      { model_id: "m", task_scope: "*", provider_slug: "wafer/us", status: "prefer", request_tips: { max_tokens_cap: 10 } },
+      { model_id: "m", task_scope: "*", provider_slug: "wafer/eu", status: "allow", request_tips: { image_as_base64: true } },
+      { model_id: "m", task_scope: "text", provider_slug: "wafer/*", status: "block" },
+    ];
+    for (const catalog of [[], ["wafer/jp"]]) {
+      const directive = resolveProviderRegistryDirective(rows, ["text"], catalog);
+      assert.deepEqual(directive.order, []);
+      assert.deepEqual(directive.requestTips, {});
+      assert.ok(directive.ignore.includes("wafer/us"));
+      assert.ok(directive.ignore.includes("wafer/eu"));
+    }
+  });
+
   it("caches rules, deduplicates concurrent reads, keeps last good copy on error, and fails open if never loaded", async () => {
     let calls = 0;
     let shouldFail = false;

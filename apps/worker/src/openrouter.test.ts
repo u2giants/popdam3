@@ -163,13 +163,15 @@ test("known provider metadata avoids a second generation lookup", async () => {
   try {
     globalThis.fetch = async () => {
       calls++;
-      return new Response(JSON.stringify({ id: "gen-test", choices: [{ message: { content: "ok" } }] }), {
+      return new Response(JSON.stringify({ id: "gen-test", openrouter_metadata: { endpoints: { available: [{ selected: true, model: "anthropic/test-model" }] } }, choices: [{ message: { content: "ok" } }] }), {
         headers: { "x-openrouter-provider": "test-provider" },
       });
     };
     const result = await chatCompletion("key", { model: "anthropic/test-model", messages: [] });
     assert.equal(result.content, "ok");
     assert.equal(result.providerInfo?.provider, "test-provider");
+    assert.equal(result.providerInfo?.endpoint, null);
+    assert.equal(result.providerInfo?.model, "anthropic/test-model");
     assert.equal(calls, 1);
   } finally { globalThis.fetch = original; }
 });

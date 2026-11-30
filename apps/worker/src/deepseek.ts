@@ -111,6 +111,7 @@ export async function deepSeekChat(opts: DeepSeekChatOptions): Promise<DeepSeekR
         headers: {
           "Authorization": `Bearer ${apiKey}`,
           "Content-Type": "application/json",
+          ...(isOpenRouter ? { "X-OpenRouter-Metadata": "enabled" } : {}),
         },
         body: JSON.stringify(body),
         signal: controller.signal,
