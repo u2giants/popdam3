@@ -22,13 +22,17 @@ fi
 if command -v op >/dev/null 2>&1; then
   # Desktop sessions have no op sign-in; use the managed service account.
   sa="$HOME/.config/ai-devops/op-service-account"
-  if [[ -z "${OP_SERVICE_ACCOUNT_TOKEN:-}" && -s "$sa" ]]; then
+  # A missing, empty or unexpanded token in the launching app's env made op fail
+  # with "No accounts configured"; always prefer the managed file when present.
+  if [[ -s "$sa" && "${OP_SERVICE_ACCOUNT_TOKEN:-}" != ops_* ]]; then
     OP_SERVICE_ACCOUNT_TOKEN="$(cat "$sa")"; export OP_SERVICE_ACCOUNT_TOKEN
   fi
-  refs="$(mktemp)"; trap 'rm -f "$refs"' EXIT
-  printf 'SUPABASE_ACCESS_TOKEN=op://vibe_coding/Supabase CLI Personal Access Token/credential\n' > "$refs"
-  op run --env-file="$refs" -- "${server[@]}"
-  exit $?
+  # Cache it once (owner-only file) so later starts never depend on 1Password.
+  if tok="$(op read 'op://vibe_coding/Supabase CLI Personal Access Token/credential' 2>/dev/null)" && [[ -n "$tok" ]]; then
+    (umask 077; mkdir -p "$(dirname "$token_file")"; printf '%s' "$tok" > "$token_file")
+    SUPABASE_ACCESS_TOKEN="$tok"; export SUPABASE_ACCESS_TOKEN; unset tok
+    exec "${server[@]}"
+  fi
 fi
 
 echo "supabase-mcp: no SUPABASE_ACCESS_TOKEN, no $token_file, no op CLI" >&2
