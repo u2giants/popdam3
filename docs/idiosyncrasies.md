@@ -318,3 +318,9 @@ Owner ruling, Albert Hazan, 2026-11-01: "DC and Harry Potter were not left out. 
 DC and Harry Potter are properties under the Warner Bros licensor (`WB`), never licensors. Character and property work resolves them through the Warner scrape. A `DC` or `HP` SKU code, or a `DC`/`HP` row in `core.licensor`, does not make either one a licensor.
 
 Live data as of 2026-11-01 7:35 AM EST had not caught up: `core.licensor` still held active `DC` (14 properties, 557 style groups) and `HP` (12 properties, 179 style groups) rows with no characters. Re-measure before relying on these rows.
+
+## "- DESPERATE" licensors are real sub-licenses, not duplicates
+
+**Looks like:** ColdLion licensors such as `FORD - DESPERATE`, `CHEVY - DESPERATE`, `GENERAL MOTORS - DESPERATE`, `ANHEUSER BUSCH - DESPERATE`, and `MILLER / COORS - DESPERATE` are junk duplicates of the plain brand names.
+**Actually:** Desperate Enterprises is a company POP goes through to sub-license properties too small for POP to hold a direct license with (owner statement, Albert, 2026-11-30). The suffix marks the licensing route: the brand is licensed through Desperate Enterprises, not directly. ColdLion sends each of these once. The plain-name twins (`X-FORD`, `X-ANHEUSERBUSCH`, `X-NASA`) were PopSG backfill rows from migration `20260724021500`, already retired inactive on 2026-11-16 (shared-db #6440).
+**Do not change because:** do not merge, rename, or strip the suffix; it carries the business relationship. No ColdLion cleanup is needed.
