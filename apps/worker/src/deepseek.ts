@@ -111,6 +111,7 @@ export async function deepSeekChat(opts: DeepSeekChatOptions): Promise<DeepSeekR
         headers: {
           "Authorization": `Bearer ${apiKey}`,
           "Content-Type": "application/json",
+          ...(isOpenRouter ? { "X-OpenRouter-Metadata": "enabled" } : {}),
         },
         body: JSON.stringify(body),
         signal: controller.signal,
@@ -122,7 +123,7 @@ export async function deepSeekChat(opts: DeepSeekChatOptions): Promise<DeepSeekR
           const slug = extractProviderSlug({
             provider: response.headers.get("x-openrouter-provider"),
             tag: response.headers.get("x-openrouter-endpoint-tag"),
-          });
+          }, model);
           if (slug) {
             reportProviderObservation({
               modelId: model,
@@ -154,7 +155,7 @@ export async function deepSeekChat(opts: DeepSeekChatOptions): Promise<DeepSeekR
         ? extractProviderSlug({
             provider: response.headers.get("x-openrouter-provider") ?? json.provider ?? selected?.provider_name,
             tag: response.headers.get("x-openrouter-endpoint-tag") ?? selected?.tag,
-          })
+          }, model)
         : null;
       const content = json.choices?.[0]?.message?.content;
       if (typeof content !== "string" || content.trim().length === 0) {

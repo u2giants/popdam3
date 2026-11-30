@@ -70,12 +70,15 @@ describe("provider registry resolution", () => {
     assert.deepEqual(directive.requestTips, { no_strict_schema: true, max_tokens_cap: 3500, image_as_base64: true });
   });
 
-  it("falls back to bare family slug when wildcard endpoints are unavailable", () => {
+  it("falls back to bare family slug when wildcard endpoints are unavailable and still overrides family/* prefer", () => {
     const rows: AiProviderRegistryRow[] = [
       { model_id: "z-ai/glm-5.3-flash", provider_slug: "sail-research/*", task_scope: "vision_tagging", status: "block" },
+      { model_id: "z-ai/glm-5.3-flash", provider_slug: "sail-research/us", task_scope: "vision_tagging", status: "prefer", request_tips: { no_strict_schema: true } },
     ];
     const directive = resolveProviderRegistryDirective(rows, ["vision_tagging"], []);
     assert.deepEqual(directive.ignore, ["sail-research"]);
+    assert.deepEqual(directive.order, []);
+    assert.deepEqual(directive.requestTips, {});
   });
 
   it("caches rules, deduplicates concurrent reads, keeps last good copy on error, and fails open if never loaded", async () => {
@@ -208,8 +211,9 @@ describe("provider registry resolution", () => {
     }
   });
 
-  it("extracts exact tags safely, ignores non-OpenRouter gateways, and keeps detail technical-only", () => {
+  it("extracts exact tags safely, ignores model IDs and non-OpenRouter gateways, and keeps detail technical-only", () => {
     assert.equal(extractProviderSlug({ provider: "Wafer", tag: "wafer/us" }), "wafer/us");
+    assert.equal(extractProviderSlug({ provider: "Wafer", endpoint: "z-ai/glm-5.3-flash", model: "z-ai/glm-5.3-flash" }, "z-ai/glm-5.3-flash"), "wafer");
     assert.equal(extractProviderSlug({ provider: "Pareto Inference" }), "pareto-inference");
     assert.equal(extractProviderSlug({ provider: "straitly" }), null);
     assert.equal(extractProviderSlug({ provider: "zai-coding" }), null);
