@@ -67,13 +67,20 @@ begin
   perform set_config('request.jwt.claims', '{"sub":"91007314-0000-4000-8000-000000000003","role":"authenticated","app_metadata":{"roles":["licensing"],"paul_frank_catalog_import":true}}', true);
   begin
     perform api.import_paul_frank_catalog(current_setting('test.paul_frank_payload')::jsonb);
-    raise exception 'A staff account with the importer claim was able to write';
+    raise exception 'A staff account was able to execute the backend importer';
+  exception when insufficient_privilege then null;
+  end;
+  perform set_config('request.jwt.claims', '{"sub":"91007314-0000-4000-8000-000000000004","role":"authenticated","app_metadata":{"paul_frank_catalog_import":true}}', true);
+  begin
+    perform api.import_paul_frank_catalog(current_setting('test.paul_frank_payload')::jsonb);
+    raise exception 'A standalone authenticated account was able to execute the backend importer';
   exception when insufficient_privilege then null;
   end;
 end
 $$;
 
-select set_config('request.jwt.claims', '{"sub":"91007314-0000-4000-8000-000000000004","role":"authenticated","app_metadata":{"paul_frank_catalog_import":true}}', true) is not null as claims_set;
+set local role service_role;
+select set_config('request.jwt.claims', '{"role":"service_role"}', true) is not null as service_claims_set;
 
 do $$
 declare
@@ -106,8 +113,28 @@ begin
     raise exception 'Same run key accepted changed payload' using errcode = 'XX000';
   exception when raise_exception then null;
   end;
+end
+$$;
+
+reset role;
+select set_config('request.jwt.claims', '', true) is not null as backend_claims_cleared;
+
+do $$
+begin
+  if api.import_paul_frank_catalog(current_setting('test.paul_frank_payload')::jsonb)
+     is distinct from (current_setting('test.paul_frank_payload')::jsonb -> 'expected_counts') then
+    raise exception 'Backend owner session retry did not reconcile';
+  end if;
+end
+$$;
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"91007314-0000-4000-8000-000000000004","role":"authenticated"}', true) is not null as empty_claims_set;
+
+do $$
+begin
   if exists (select 1 from api.paul_frank_catalog_files) then
-    raise exception 'The dedicated loader inherited catalog read privileges';
+    raise exception 'Role-free authenticated caller unexpectedly saw catalog files';
   end if;
 end
 $$;
@@ -128,6 +155,7 @@ end
 $$;
 
 reset role;
+select set_config('request.jwt.claims', '', true) is not null as reset_claims_cleared;
 
 do $$
 begin
@@ -148,7 +176,8 @@ begin
     raise exception 'Catalog publication violated source counts or preservation';
   end if;
   if has_function_privilege('anon', 'api.import_paul_frank_catalog(jsonb)', 'EXECUTE')
-     or has_function_privilege('service_role', 'api.import_paul_frank_catalog(jsonb)', 'EXECUTE')
+     or has_function_privilege('authenticated', 'api.import_paul_frank_catalog(jsonb)', 'EXECUTE')
+     or not has_function_privilege('service_role', 'api.import_paul_frank_catalog(jsonb)', 'EXECUTE')
      or has_table_privilege('authenticated', 'plm.paul_frank_file', 'INSERT')
      or has_table_privilege('anon', 'api.paul_frank_catalog_files', 'SELECT') then
     raise exception 'Unexpected Paul Frank import privileges';

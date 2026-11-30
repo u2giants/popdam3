@@ -112,12 +112,12 @@ talent likeness, and DCP withdrawal signals — all in the business-rules file.
 ## Paul Frank metadata import
 
 [#7314](https://github.com/popcre/shared-db/issues/7314) defines the atomic metadata
-import. The private loader calls `api.import_paul_frank_catalog(p_capture jsonb)`
-with a project-bound, dedicated Supabase Auth user. The identity needs the
-server-managed boolean `app_metadata.paul_frank_catalog_import` and no staff
-roles. Resolve the credentials from the protected vault for the exact target.
-Provisioning and use must have an approved route for that target. The migration
-neither creates an Auth account nor authorizes a production import.
+import. Following the owner instruction (`2026-11-30 4:30 PM EST`), the private loader
+calls `api.import_paul_frank_catalog(p_capture jsonb)` through the standard
+backend loader path (`service_role` or governed Supabase Management backend
+owner session, matching the other licensor loaders). `anon` and `authenticated`
+application callers are denied execute access. The migration neither creates an
+Auth account nor authorizes a production import.
 
 The request supplies the source identity, checksum, complete marker, capture time,
 reconciliation counts, folder/file inventory, and provisional filename evidence.
