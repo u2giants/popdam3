@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { deepSeekChat, DeepSeekError } from "./deepseek.js";
+import { resetProviderRegistryForTests, setProviderRegistryLoaderForTests } from "./provider-registry.js";
 
 function stubFetch(status: number, body: unknown): { calls: string[]; restore: () => void } {
   const original = globalThis.fetch;
@@ -51,6 +52,27 @@ test("posts to the configured baseUrl when provided (OpenRouter routing)", async
     assert.equal(result.model, "deepseek/deepseek-v4.1-flash-1017");
   } finally {
     restore();
+  }
+});
+
+test("defers the OpenRouter path when the registry has no valid snapshot", async () => {
+  setProviderRegistryLoaderForTests(async () => { throw new Error("registry offline"); });
+  const { calls, restore } = stubFetch(200, {});
+  try {
+    await assert.rejects(
+      deepSeekChat({
+        apiKey: "test",
+        model: "deepseek/deepseek-v4.1-flash-1017",
+        system: "prefix",
+        user: "text",
+        baseUrl: "https://openrouter.ai/api/v1/chat/completions",
+      }),
+      { name: "DeepSeekError", status: 503, message: /provider rules are temporarily unavailable/ },
+    );
+    assert.deepEqual(calls, []);
+  } finally {
+    restore();
+    resetProviderRegistryForTests();
   }
 });
 

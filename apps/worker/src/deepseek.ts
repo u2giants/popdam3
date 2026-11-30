@@ -19,6 +19,7 @@ import {
   classifyObservationOutcome,
   extractProviderSlug,
   getProviderRegistryDirective,
+  PROVIDER_REGISTRY_UNAVAILABLE,
   mergeProviderWithRegistry,
   reportProviderObservation,
 } from "./provider-registry.js";
@@ -83,6 +84,7 @@ export async function deepSeekChat(opts: DeepSeekChatOptions): Promise<DeepSeekR
 
   const isOpenRouter = baseUrl.includes("openrouter.ai");
   const directive = isOpenRouter ? await getProviderRegistryDirective(model, ["text"]) : null;
+  if (directive && !directive.loaded) throw new DeepSeekError(PROVIDER_REGISTRY_UNAVAILABLE, 503);
   const provider = directive ? mergeProviderWithRegistry(undefined, directive) : undefined;
 
   const body: Record<string, unknown> = {

@@ -42,7 +42,7 @@ import {
 import { PreSubmissionError } from "../batch-submission-error.js";
 import { RepairNotAuthorizedError, RepairUnavailableError, safeRepairReason, structuredBatchResult } from "../batch-result-repair.js";
 import { buildStructuredOutputPlan, getRuntimeModelCapabilities, type StructuredOutputMethod } from "../model-capabilities.js";
-import { applyMaxTokensCap, getProviderRegistryDirective, mergeProviderWithRegistry } from "../provider-registry.js";
+import { applyMaxTokensCap, getProviderRegistryDirective, mergeProviderWithRegistry, PROVIDER_REGISTRY_UNAVAILABLE } from "../provider-registry.js";
 import { executeStructuredOutput } from "../structured-output.js";
 import {
   isMetaDirectModel,
@@ -613,11 +613,11 @@ async function handleDurableGroupProfiles(
   const models = dependencies.models ?? await getVisionModels();
   // Once a job exists, its saved provider/model/routing identity is
   // authoritative; current Settings only choose the identity of a NEW job.
-  const identity = batchJobIdentity(opState.external_job, models);
+  const job = opState.external_job;
+  const identity = batchJobIdentity(job, models);
   const { model, batchProvider } = identity;
   const apiKey = dependencies.apiKey ?? await getBatchProviderApiKey(batchProvider);
   if (!apiKey) {
-    const job = opState.external_job;
     // With a held receipt nothing was sent yet: fail through the governed
     // never-submitted reset instead of an ordinary error that would strand it.
     if (job?.lease_token && job.phase === "submitting" && !job.provider_batch_id) {
@@ -625,11 +625,16 @@ async function handleDurableGroupProfiles(
     }
     return { ok: false, done: false, error: "No batch provider API key configured" };
   }
-  const registryDirective = batchProvider === "openrouter"
+  const canSubmit = !job || job.phase === "prepared" || (job.phase === "submitting" && !job.provider_batch_id);
+  const registryDirective = batchProvider === "openrouter" && canSubmit
     ? await getProviderRegistryDirective(model, ["vision_tagging", "structured_vision_tagging"])
     : null;
-  const providerPin = batchProvider === "openrouter"
-    ? mergeProviderWithRegistry(buildProviderPin(identity.providerPin), registryDirective!)
+  if (registryDirective && !registryDirective.loaded) {
+    if (job?.phase === "submitting" && job.lease_token) throw new PreSubmissionError(PROVIDER_REGISTRY_UNAVAILABLE);
+    return { ok: true, done: false, nextOffset: job?.page_cursor ?? opState.cursor ?? 0, state_transition: "yield_without_save" };
+  }
+  const providerPin = registryDirective
+    ? mergeProviderWithRegistry(buildProviderPin(identity.providerPin), registryDirective)
     : undefined;
   const maxTokens = applyMaxTokensCap(3000, registryDirective?.requestTips);
   const fetchGroups = dependencies.fetchGroups ?? defaultFetchGroups;
@@ -638,7 +643,6 @@ async function handleDurableGroupProfiles(
     ((representatives: StyleGroupRepresentativeCandidate[]) =>
       prepareGroupImages(representatives, dependencies.maxImageBytes ?? MAX_GROUP_IMAGE_BYTES));
   const client = dependencies.client ?? (db() as unknown as GroupProfileRpcClient);
-  const job = opState.external_job;
 
   if (!job) {
     const capabilities = await getRuntimeModelCapabilities(apiKey, model);

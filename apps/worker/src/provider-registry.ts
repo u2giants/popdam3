@@ -2,7 +2,7 @@
  * Company-wide OpenRouter provider registry client (popcre/shared-db#7245, u2giants/popdam3#1541).
  *
  * Reads `core.ai_provider_registry_effective` per model (cached briefly, keeps last good copy
- * on read errors, fails open to today's routing if never loaded), expands `family/*` wildcards
+ * on read errors), expands `family/*` wildcards
  * against OpenRouter's endpoint catalog, merges `block` / `prefer` / `request_tips`, and reports
  * outcomes back through `core.report_ai_provider_observation`.
  */
@@ -69,6 +69,8 @@ export interface ProviderObservationInput {
   outcome: AiProviderObservationOutcome;
   detail?: string | null;
 }
+
+export const PROVIDER_REGISTRY_UNAVAILABLE = "OpenRouter provider rules are temporarily unavailable";
 
 const REGISTRY_CACHE_MS = 60_000;
 const REGISTRY_FAIL_BACKOFF_MS = 30_000;
@@ -164,8 +166,9 @@ export async function getProviderRegistryRules(modelId: string, now = Date.now()
   if (testRowsByModel !== null) {
     return { rows: testRowsByModel[key] ?? [], loaded: true };
   }
+  // Hermetic suites use an empty snapshot unless they provide a registry loader.
   if (!testRegistryLoader && isDummyTestSupabase()) {
-    return { rows: [], loaded: false };
+    return { rows: [], loaded: true };
   }
 
   const cached = registryCache.get(key);
@@ -191,7 +194,8 @@ export async function getProviderRegistryRules(modelId: string, now = Date.now()
             db().schema("core").from("ai_provider_registry_effective").select("*").eq("model_id", key),
           );
           if (error) throw new Error(error.message);
-          rows = (Array.isArray(data) ? data : []) as AiProviderRegistryRow[];
+          if (!Array.isArray(data)) throw new Error("Invalid provider registry response");
+          rows = data as AiProviderRegistryRow[];
         }
 
         const sig = rulesSignature(rows);
@@ -233,7 +237,7 @@ export async function getProviderRegistryRules(modelId: string, now = Date.now()
           logger.warn(
             prev?.hasLoaded
               ? "provider-registry: refresh failed; keeping last good rules"
-              : "provider-registry: initial read failed; keeping default routing",
+              : "provider-registry: initial read failed; OpenRouter requests are deferred",
             { model: key, error: msg.slice(0, 200) },
           );
         }
@@ -316,6 +320,13 @@ export async function getModelEndpointTags(modelId: string, now = Date.now()): P
   return pending;
 }
 
+function isValidRegistryRule(row: AiProviderRegistryRow): boolean {
+  if (!["allow", "block", "prefer"].includes(row.status) || typeof row.provider_slug !== "string") return false;
+  const slug = row.provider_slug.trim().toLowerCase();
+  const tag = /^[^/]+\/\*$/.test(slug) ? slug.slice(0, -2) : slug;
+  return SLUG_RE.test(tag) && tag.split("/").every((part) => part !== "." && part !== "..");
+}
+
 function expandProviderSlug(slugRaw: string, endpointTags: readonly string[]): string[] {
   const slug = slugRaw.trim().toLowerCase();
   if (!slug) return [];
@@ -342,7 +353,7 @@ export function resolveProviderRegistryDirective(
   loaded = true,
 ): ProviderRegistryDirective {
   const scopeSet = new Set(taskScopes.map((s) => s.trim()).filter(Boolean));
-  const matching = rows.filter((row) => row.task_scope === "*" || scopeSet.has(row.task_scope));
+  const matching = rows.filter((row) => (row.task_scope === "*" || scopeSet.has(row.task_scope)) && isValidRegistryRule(row));
   const normalizedTags = endpointTags.map((t) => t.trim().toLowerCase()).filter(Boolean);
 
   const statusesByTag = new Map<string, Set<AiProviderRegistryStatus>>();
@@ -411,7 +422,7 @@ export async function getProviderRegistryDirective(
   }
   const scopeSet = new Set(taskScopes.map((s) => s.trim()).filter(Boolean));
   const needsWildcard = rows.some(
-    (r) => r.provider_slug.trim().endsWith("/*") && (r.task_scope === "*" || scopeSet.has(r.task_scope)),
+    (r) => (r.task_scope === "*" || scopeSet.has(r.task_scope)) && isValidRegistryRule(r) && r.provider_slug.trim().endsWith("/*"),
   );
   const endpointTags = needsWildcard ? await getModelEndpointTags(modelId) : [];
   return resolveProviderRegistryDirective(rows, taskScopes, endpointTags, loaded);
