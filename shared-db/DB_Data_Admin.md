@@ -7,13 +7,14 @@ read-when: any DB Data Admin (data.designflow.app) work; migrations cite this fi
 
 # DB Data Admin — authoritative product and implementation specification
 
-Status: **approved direction; implementation not started**  
-Decision date: **2026-07-21**  
-Owner and code repository: **`popcre/shared-db`**
+Status: **live in `u2giants/central_admin` (`https://admin.designflow.app/data-admin`)**  
+Decision date: **2026-11-29** (migrated from `u2giants/popdam3` per `u2giants/popdam3#1551` / `#1556`)  
+Owner and database repository: **`popcre/shared-db`** (SQL/RPC contracts & Master Data curation rules)
 
-Frontend location: **`apps/db-data-admin/` in `u2giants/popdam3`** (moved from this repository on 2026-09-16, popdam3 PR #135)
+Frontend location: **`src/modules/data-admin/` in `u2giants/central_admin`** (moved from `apps/db-data-admin/` in `u2giants/popdam3`, originally from `popcre/shared-db` on 2026-09-16)
 
-Production URL: **`https://data.designflow.app`**
+Production URL: **`https://admin.designflow.app/data-admin`** (`https://data.designflow.app` permanently HTTP 308 redirects to `https://admin.designflow.app/data-admin` after live proof)  
+Development URL: **`https://admin-dev.designflow.app/data-admin`**
 
 > **Domain identity is non-negotiable:** this hostname now means DB Data Admin
 > exclusively. A retired application previously used the DNS name, but it has
