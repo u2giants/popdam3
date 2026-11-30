@@ -1,11 +1,11 @@
 import { ExternalLink, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { SubTabBar } from "@/pages/settings/SettingsNav";
+import { PopAdminEmbed } from "@/components/settings/PopAdminEmbed";
 import { AiSettingsGeneralTab } from "./AiSettingsGeneralTab";
 import { useAiSettingsData } from "./useAiSettingsData";
 
-export type AiSettingsSubTab = "general" | "model-pool" | "ai-features";
+export type AiSettingsSubTab = "general" | "model-pool" | "ai-features" | "openrouter-providers";
 
 const POP_ADMIN_AI_URL = "https://admin.designflow.app/ai-settings?app=popdam";
 
@@ -13,37 +13,13 @@ const AI_SETTINGS_TABS: Array<{ id: AiSettingsSubTab; label: string }> = [
   { id: "general", label: "General" },
   { id: "model-pool", label: "Step 1 · Model Pool" },
   { id: "ai-features", label: "Step 2 · AI Features" },
+  { id: "openrouter-providers", label: "OpenRouter Providers" },
 ];
-
-function PortalRedirectCard({
-  title,
-  description,
-}: {
-  title: string;
-  description: string;
-}) {
-  return (
-    <Card>
-      <CardHeader className="pb-2">
-        <CardTitle className="text-base">{title}</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        <p className="text-xs text-muted-foreground">{description}</p>
-        <Button asChild size="sm" variant="default" className="gap-1.5 text-xs">
-          <a href={POP_ADMIN_AI_URL} target="_blank" rel="noopener noreferrer">
-            Open PopDAM AI Settings in POP Admin Portal
-            <ExternalLink className="h-3.5 w-3.5" />
-          </a>
-        </Button>
-      </CardContent>
-    </Card>
-  );
-}
 
 /**
  * Top-level Settings → AI Settings section.
- * Per-app Step 1 · Model Pool (provider API keys & allowed models) and Step 2 · AI Features
- * are managed centrally in the POP Admin Portal (`https://admin.designflow.app/ai-settings?app=popdam`).
+ * Per-app Step 1 · Model Pool (provider API keys & allowed models), Step 2 · AI Features,
+ * and company-wide OpenRouter Providers render inline from POP Admin Portal (`https://admin.designflow.app`).
  */
 export default function AiSettingsTab({
   activeSubTab,
@@ -95,16 +71,26 @@ export default function AiSettingsTab({
       )}
 
       {activeSubTab === "model-pool" && (
-        <PortalRedirectCard
-          title="Step 1 — Model Pool"
-          description="Provider API keys (write-only AES-256-GCM encrypted) and PopDAM's allowed Model Pool are managed in POP Admin Portal."
+        <PopAdminEmbed
+          path="/ai-settings"
+          params={{ app: "popdam", tab: "model-pool", lockTab: "1" }}
+          title="PopDAM Step 1 Model Pool"
         />
       )}
 
       {activeSubTab === "ai-features" && (
-        <PortalRedirectCard
-          title="Step 2 — AI Features"
-          description="Per-feature model assignments for Image Tagging, ERP Classification, PDF Extraction, Rich PDF, Grid AI, and Master Data JEV are managed in POP Admin Portal."
+        <PopAdminEmbed
+          path="/ai-settings"
+          params={{ app: "popdam", tab: "ai-features", lockTab: "1" }}
+          title="PopDAM Step 2 AI Features"
+        />
+      )}
+
+      {activeSubTab === "openrouter-providers" && (
+        <PopAdminEmbed
+          path="/ai-settings"
+          params={{ app: "popdam", tab: "openrouter-providers", lockTab: "1" }}
+          title="OpenRouter Providers"
         />
       )}
     </div>

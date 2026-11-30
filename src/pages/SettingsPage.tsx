@@ -31,7 +31,12 @@ import { SettingsSearch, SubTabBar, TipTab } from "./settings/SettingsNav";
 import { InvitationSection, UsersSection } from "@/components/settings/UsersTab";
 import AiSettingsTab, { type AiSettingsSubTab } from "@/components/settings/ai-settings/AiSettingsTab";
 
-const AI_SETTINGS_SUB_TABS: readonly AiSettingsSubTab[] = ["general", "model-pool", "ai-features"];
+const AI_SETTINGS_SUB_TABS: readonly AiSettingsSubTab[] = [
+  "general",
+  "model-pool",
+  "ai-features",
+  "openrouter-providers",
+];
 
 function parseAiSettingsSubTab(value: string | null): AiSettingsSubTab {
   return AI_SETTINGS_SUB_TABS.includes(value as AiSettingsSubTab) ? (value as AiSettingsSubTab) : "general";

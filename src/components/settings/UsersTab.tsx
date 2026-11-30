@@ -5,6 +5,7 @@ import { useAdminApi } from "@/hooks/useAdminApi";
 import { supabase } from "@/integrations/supabase/client";
 import { useImpersonation } from "@/contexts/ImpersonationContext";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { PopAdminEmbed } from "@/components/settings/PopAdminEmbed";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -85,10 +86,10 @@ export function UsersSection() {
           <Users className="h-4 w-4" /> Active Users
         </CardTitle>
       </CardHeader>
-      <CardContent>
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/40 px-3 py-2">
+      <CardContent className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/40 px-3 py-2">
           <p className="text-xs text-muted-foreground">
-            User roles and app access are managed centrally in the POP Admin Portal.
+            User roles and app access are managed centrally via POP Admin Portal (rendered inline below).
           </p>
           <Button asChild size="sm" variant="outline" className="h-7 shrink-0 gap-1.5 text-xs">
             <a
@@ -101,6 +102,7 @@ export function UsersSection() {
             </a>
           </Button>
         </div>
+        <PopAdminEmbed path="/users" params={{ app: "popdam" }} title="POP Users & Roles" minHeight={640} />
         {isLoading && <p className="text-xs text-muted-foreground">Loading…</p>}
         {!isLoading && (!data || data.length === 0) && (
           <p className="text-xs text-muted-foreground">No users found.</p>
