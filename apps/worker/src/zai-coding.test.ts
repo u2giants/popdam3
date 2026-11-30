@@ -163,7 +163,7 @@ test("callTagAssetModel in ZAI_CODING_ONLY mode calls z.ai once on 1301 contentF
   } finally { s.restore(); resetZaiCodingForTests(); }
 });
 
-test("callTagAssetModel with ZAI_CODING_ONLY off does not fall back to OpenRouter on 1301 contentFilter", async () => {
+test("callTagAssetModel sends a 1301 contentFilter refusal on to OpenRouter (owner ruling 2026-11-30)", async () => {
   const { callTagAssetModel } = await import("./handlers/ai-tagging-shared.js");
   const { setZaiCodingOnlyForTests } = await import("./zai-coding.js");
   resetZaiCodingForTests();
@@ -171,11 +171,8 @@ test("callTagAssetModel with ZAI_CODING_ONLY off does not fall back to OpenRoute
   setZaiCodingOnlyForTests(false);
   const s = stub(400, { contentFilter: [{ level: 2, role: "user" }], error: { code: "1301", message: "System detected potentially unsafe or sensitive content" } });
   try {
-    await assert.rejects(
-      callTagAssetModel("or-key", "z-ai/glm-5.3-flash", [{ role: "user", content: "hi" }], 5000),
-      /z\.ai coding 400:.*1301/,
-    );
-    assert.equal(s.sent.length, 1);
+    await assert.rejects(callTagAssetModel("or-key", "z-ai/glm-5.3-flash", [{ role: "user", content: "hi" }], 5000));
     assert.equal(s.sent[0].url, ZAI_CODING_URL);
+    assert.ok(s.sent.some(r => r.url !== ZAI_CODING_URL), "an OpenRouter attempt follows the z.ai refusal");
   } finally { s.restore(); resetZaiCodingForTests(); }
 });
