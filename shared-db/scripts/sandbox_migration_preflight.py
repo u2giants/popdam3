@@ -82,6 +82,9 @@ select pg_get_functiondef(to_regprocedure('plm.import_coldlion_customers(jsonb)'
 
 # Versions this route refuses outright, with the reason printed on refusal.
 SANDBOX_BLOCKED = {
+    "20261225152504": "#7272: refused on sandbox (run 46351626581): its self-check names dflow_prod with live schemas. Superseded by 20261225152607.",
+    "20261225152505": "#7272: production half of the Core Product Type -> HTS link pair; sandbox uses 20261225152607.",
+    "20261225152606": "#7272: production-only backend grant role (designflow_prod_backend_grants does not exist on sandbox).",
     "20261225141700": "#7154: stops on sandbox because designflow_prod_item_master_grants does not exist (run 45852863298). Superseded by 20261225141800.",
     "20261225141800": "#7154: production-only runtime role grant (designflow_prod_item_master_runtime does not exist on sandbox; sandbox connects directly).",
     "20261225130400": "#7070: stops because the sandbox has no pg_cron (run 45549448884). Superseded by sandbox catch-up 20261225130600.",
