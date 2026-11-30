@@ -20,6 +20,7 @@ import { runGitHubCommand } from './lib/github-transport.mjs';
 import { createTreeReader } from './lib/github-tree.mjs';
 
 import { proposeTrain, trainRecordRef, assertDispatchMatchesTrain } from './db-flow/migration-train.mjs';
+import { fetchReadOnlyQuery } from './lib/designflow-db-query-fetch.mjs';
 
 const CANONICAL = 'popcre/shared-db';
 const WORKFLOW = 'shared-supabase-migrations.yml';
@@ -686,8 +687,8 @@ async function readProduction(query) {
     throw Error('Authenticated production catalog access is unavailable');
   // Target comes from reviewed central policy and the fixed HTTPS endpoint.
   // A project label returned by SQL is never used as connection authority.
-  const response = await fetch(`https://api.supabase.com/v1/projects/${project}/database/query`, {
-    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(30_000),
+  const response = await fetchReadOnlyQuery(`https://api.supabase.com/v1/projects/${project}/database/query`, {
+    method: 'POST', redirect: 'error',
     headers: { Authorization: `Bearer ${process.env.SUPABASE_ACCESS_TOKEN}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ query, read_only: true }),
   });
