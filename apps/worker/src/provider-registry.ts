@@ -371,12 +371,16 @@ export function resolveProviderRegistryDirective(
     }
   }
   const ignoreSet = new Set(ignore);
+  const blockedPrefixes = ignore.filter((t) => !t.includes("/")).map((t) => `${t}/`);
+  const isBlockedTag = (tag: string) => ignoreSet.has(tag) || blockedPrefixes.some((prefix) => tag.startsWith(prefix));
+
+  const filteredOrder = order.filter((tag) => !isBlockedTag(tag));
 
   const requestTips: AiProviderRequestTips = {};
   for (const row of matching) {
     if (row.status === "block") continue;
     const expanded = expandedByRule.get(row) ?? [];
-    if (expanded.length > 0 && expanded.every((tag) => ignoreSet.has(tag))) continue;
+    if (expanded.length > 0 && expanded.every((tag) => isBlockedTag(tag))) continue;
     const tips = row.request_tips;
     if (!tips || typeof tips !== "object" || Array.isArray(tips)) continue;
     if (tips.image_as_base64 === true) requestTips.image_as_base64 = true;
@@ -389,7 +393,7 @@ export function resolveProviderRegistryDirective(
 
   return {
     ignore,
-    order,
+    order: filteredOrder,
     requestTips,
     matchedRuleCount: matching.length,
     loaded,
@@ -496,21 +500,30 @@ export async function ensureBase64ImageMessages(
  * Prefers confirmed OpenRouter endpoint tags (`wafer/us`); falls back to normalized
  * provider family slug (`wafer`); returns null for non-OpenRouter gateways or unknown hosts.
  */
-export function extractProviderSlug(providerInfo?: OpenRouterProviderInfo): string | null {
+export function extractProviderSlug(providerInfo?: OpenRouterProviderInfo, modelId?: string): string | null {
   if (!providerInfo) return null;
   const rawProvider = providerInfo.provider?.trim().toLowerCase() ?? "";
   if (NON_OPENROUTER_HOSTS.has(rawProvider)) return null;
+
+  const disallowed = new Set(
+    [providerInfo.model, modelId]
+      .filter((v): v is string => typeof v === "string" && v.trim() !== "")
+      .flatMap((v) => {
+        const lower = v.trim().toLowerCase();
+        return [lower, bareModel(lower)];
+      }),
+  );
 
   const candidates = [providerInfo.tag, providerInfo.endpoint];
   for (const candidate of candidates) {
     if (typeof candidate !== "string") continue;
     const clean = candidate.trim().toLowerCase();
-    if (clean && !NON_OPENROUTER_HOSTS.has(clean) && SLUG_RE.test(clean)) return clean;
+    if (clean && !NON_OPENROUTER_HOSTS.has(clean) && !disallowed.has(clean) && SLUG_RE.test(clean)) return clean;
   }
 
   if (rawProvider) {
     const normalized = rawProvider.replace(/\s+/g, "-");
-    if (SLUG_RE.test(normalized)) return normalized;
+    if (!disallowed.has(normalized) && SLUG_RE.test(normalized)) return normalized;
   }
   return null;
 }

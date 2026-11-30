@@ -668,7 +668,7 @@ export async function chatCompletion(
       ignored: callMeta.ignored,
     });
     if (!inStructuredObservationScope() && callMeta.via === "OpenRouter") {
-      const slug = extractProviderSlug(result.providerInfo);
+      const slug = extractProviderSlug(result.providerInfo, request.model);
       if (slug) {
         reportProviderObservation({
           modelId: request.model,
@@ -695,7 +695,7 @@ export async function chatCompletion(
       ignored: callMeta.ignored,
     });
     if (!inStructuredObservationScope() && callMeta.via === "OpenRouter") {
-      const slug = extractProviderSlug(providerInfo);
+      const slug = extractProviderSlug(providerInfo, request.model);
       if (slug) {
         reportProviderObservation({
           modelId: request.model,

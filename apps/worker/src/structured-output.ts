@@ -127,7 +127,7 @@ export async function executeStructuredOutput<T>(options: ExecuteStructuredOutpu
       attempts.push({ method, status: "success", latencyMs, requestedForm, parse: "ok", validation: "ok", usage: result.usage, providerInfo: result.providerInfo });
       recordProviderAttempt(options.model, attempts[attempts.length - 1]);
       if (usesOpenRouter) {
-        const slug = extractProviderSlug(result.providerInfo);
+        const slug = extractProviderSlug(result.providerInfo, options.model);
         if (slug) {
           reportProviderObservation({
             modelId: baseModelId(options.model),
@@ -149,7 +149,7 @@ export async function executeStructuredOutput<T>(options: ExecuteStructuredOutpu
       attempts.push({ method, status: "failed", latencyMs, requestedForm, httpStatus, error: safe(error), parse: stage === "parse" ? "failed" : undefined, validation: stage === "validation" ? "failed" : undefined, providerInfo: errProviderInfo, endpoint: typeof endpoint === "string" ? endpoint : undefined, endpointFailure: endpointFailure || undefined });
       recordProviderAttempt(options.model, attempts[attempts.length - 1]);
       if (usesOpenRouter) {
-        const slug = extractProviderSlug(errProviderInfo);
+        const slug = extractProviderSlug(errProviderInfo, options.model);
         if (slug) {
           reportProviderObservation({
             modelId: baseModelId(options.model),
@@ -252,7 +252,7 @@ export async function runJsonRepair<T>(options: JsonRepairOptions<T>): Promise<
     const value = options.validate(candidate);
     const latencyMs = Date.now() - started;
     if (usesOpenRouter) {
-      const slug = extractProviderSlug(result.providerInfo);
+      const slug = extractProviderSlug(result.providerInfo, options.model);
       if (slug) {
         reportProviderObservation({
           modelId: baseModelId(options.model),
@@ -269,7 +269,7 @@ export async function runJsonRepair<T>(options: JsonRepairOptions<T>): Promise<
     const httpStatus = (error as { status?: number })?.status;
     const errProviderInfo = (error as { providerInfo?: OpenRouterProviderInfo })?.providerInfo ?? servedInfo;
     if (usesOpenRouter) {
-      const slug = extractProviderSlug(errProviderInfo);
+      const slug = extractProviderSlug(errProviderInfo, options.model);
       if (slug) {
         reportProviderObservation({
           modelId: baseModelId(options.model),
