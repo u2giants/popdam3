@@ -219,9 +219,19 @@ Verbatim Albert, 2026-11-29 10:24 PM EST, after being shown that ColdLion MG06 c
 
 > "retire it"
 
-**Effect** (popcre/shared-db#2541, migration `20261225152503`, PR #7271).
+**Effect** (popcre/shared-db#2541, migration `20261225152503`, PR #7271; **superseded 2026-11-30 by 6.48**).
 - `core.property` row `99bbe795-2528-4260-9ec2-ceaa31ce0c80` (`DY` / `SA`) is set `inactive`, with `metadata.owner_ruling.status = 'inactive'` and an immutable row recorded in `core.taxonomy_owner_ruling`.
 - `plm.sync_core_property_from_coldlion` does not reactivate any `inactive` property while its `metadata->'owner_ruling'->>'status' = 'inactive'`, even if ColdLion still carries the MG06 code active (refining 6.37 and adding an owner-retired exception to 6.39).
 - **Limit:** Only the nightly ColdLion sync is guarded; manual changes via `api.db_data_admin_set_property_status` are not blocked and do not re-apply the ruling.
 - **Reversal:** Clear `metadata.owner_ruling.status` (or set it away from `'inactive'`) so the next ColdLion sync resumes controlling status.
+
+### 6.48 OWNER RULING — move SA under NASA; ColdLion is authoritative, fix mistakes at the source (Albert Hazan, 2026-11-30)
+
+Verbatim Albert, 2026-11-30 9:35 AM EST, after being shown that ColdLion carries `SA` active under `NA` (NASA) on all 38 items and only DesignFlow's old hierarchy had placed `SA` under `DY`:
+
+> "move it under NASA. coldlion is authoritative. If there's a mistake in coldlion i want to correct it at the source"
+
+**Effect** (popcre/shared-db#2541, migration `20261225152808`; supersedes 6.47).
+- `core.property` row `99bbe795-2528-4260-9ec2-ceaa31ce0c80` (`SA`) and its misfiled `DY` child rows (`plm.item`, `public.style_groups`, `public.assets`, `plm.property_import`, and `dflow_prod."merchGroup"`) are moved to licensor `NA` (`d8e7cc3b-42ea-40c6-a0c6-911b51a6ae13`) and `SA` is restored to `active` matching ColdLion, with `metadata.owner_ruling` cleared.
+- `plm.sync_core_property_from_coldlion` is restored to pure ColdLion active/inactive status authority (reverting the `owner_ruling.status = 'inactive'` override from 6.47). Mistakes in ColdLion are corrected inside ColdLion itself, not overridden in Supabase.
 

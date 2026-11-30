@@ -22,7 +22,7 @@ Licensing Master Data consists of Licensors, Properties, Characters, Style Guide
 - ColdLion owns official Licensor names.
 - Inside an authorized licensor scrape's Property coverage, that source owns official Property names, ownership, entities, and direct relationships it publishes.
 - For a ColdLion-only Property under a Licensor that has no authorized scrape data, ColdLion's Property name and owning Licensor are canonical truth.
-- ColdLion owns whether POP currently carries a Property except where Albert identifies a signed agreement and amendments as the controlling entitlement schedule (Warner Bros.) or records an explicit owner retirement ruling (such as `DY/SA` in §6.47).
+- ColdLion owns whether POP currently carries a Property except where Albert identifies a signed agreement and amendments as the controlling entitlement schedule. Warner Bros. is the first such exception; its signed contract schedule controls Active/Inactive licensing membership. (§6.48 reaffirms that ColdLion mistakes are corrected at the source in ColdLion rather than overridden in Supabase.)
 - DesignFlow's old imported licensing data has no authority for names, ownership, relationships, or Active/Inactive status.
 - Internal spelling may be retained as an alias but must not replace a source-owned official name.
 - Absence from a source never proves that an entity ceased to exist. Preserve the row and flag disappearance for review.
@@ -85,7 +85,7 @@ Where the canonical submission lists and reviewed mappings live (private reposit
 
 ## Creation and status
 
-A Property discovered by an authorized licensor source starts Potential. A ColdLion-only Property under a Licensor with no authorized scrape data may be created from ColdLion's name and ownership as canonical truth, subject to identity and collision safeguards. Guarded ColdLion membership then makes it Active or Inactive, except an explicit owner retirement ruling (`metadata.owner_ruling.status = 'inactive'`, §6.47) keeps the row Inactive across nightly ColdLion syncs. A ColdLion Property inside a scrape-covered Licensor's scope still waits for the authorized scrape or Licensing review when its canonical match is unresolved.
+A Property discovered by an authorized licensor source starts Potential. A ColdLion-only Property under a Licensor with no authorized scrape data may be created from ColdLion's name and ownership as canonical truth, subject to identity and collision safeguards. Guarded ColdLion membership then makes it Active or Inactive (§6.48: ColdLion status is authoritative; mistakes in ColdLion are fixed at the source in ColdLion). A ColdLion Property inside a scrape-covered Licensor's scope still waits for the authorized scrape or Licensing review when its canonical match is unresolved.
 
 No refresh hard-deletes licensing Master Data.
 
