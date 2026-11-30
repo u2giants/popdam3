@@ -20,6 +20,7 @@
 3. **Separate shared platform repository** (`popcre/pop-admin`, pending final confirmation vs. `u2giants/pop-admin` before Phase 2), while database structure/migrations stay in `popcre/shared-db`.
 4. **Data Admin remains active** (MG06 was only a one-time cleanup) and moves from `popdam3/apps/db-data-admin/` into the combined portal.
 5. **Users & Roles moves out of DesignFlow** into the combined portal alongside centralized Microsoft/Supabase SSO.
+6. **OpenRouter provider list lives inside AI Settings:** The company-wide OpenRouter `allow` / `block` / `prefer` host registry (`core.ai_provider_registry`) is an editable sub-tab (`OpenRouter Providers`) inside the shared AI Settings module, backed by `core.admin_upsert_ai_provider_rule`.
 
 ## Open Non-Blocking Question
 
