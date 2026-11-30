@@ -15,6 +15,7 @@ import { zaiCodingKeyIfAvailable, zaiCodingChatCompletion } from "../zai-coding.
 import { isDirectGeminiBatchModel } from "../gemini-batch.js";
 import { imageContent, publicImageContent, tool, OpenRouterError, type ChatCompletionRequest, type ChatMessage, type OpenRouterProviderInfo } from "../openrouter.js";
 import { getRuntimeModelCapabilities } from "../model-capabilities.js";
+import { isHardProviderPin } from "../provider-registry.js";
 import { executeStructuredOutput, type OutputAttempt } from "../structured-output.js";
 import {
   TAG_ASSET_SCHEMA,
@@ -641,7 +642,8 @@ export async function callTagAssetModel(
 ): Promise<TagAssetCompletionResult> {
   // Owner decision 2026-11-29 (latest): z-ai/ GLM tries the z.ai GLM Coding Plan
   // subscription first; when it is busy, rate limited or fails, OpenRouter takes over.
-  const zaiKey = await zaiCodingKeyIfAvailable(model);
+  // An explicit hard pin (allow_fallbacks: false) must stay on OpenRouter.
+  const zaiKey = isHardProviderPin(provider) ? null : await zaiCodingKeyIfAvailable(model);
   if (zaiKey) {
     try {
       const sub = await executeStructuredOutput({
@@ -705,6 +707,7 @@ export async function callTagAssetModel(
     apiKey: selectedApiKey, model, messages, schemaName: "tag_asset", schema: tagAssetSchemaForCharacters(characterCatalogIds),
     capabilities, timeoutMs, maxTokens, provider: directMeta || directColab ? undefined : provider, budgetMs: TAG_LADDER_BUDGET_MS,
     openRouterFirst: !directMeta && !directColab && model.trim().toLowerCase().startsWith("z-ai/"),
+    taskScopes: directMeta || directColab ? undefined : ["vision_tagging", "structured_vision_tagging"],
     completion: directMeta ? metaChatCompletion : directColab ? colabChatCompletion : undefined,
     isTerminalError: directMeta
       ? (error) => isTerminalMetaModelApiError(error) || isRetryableTagTransportError(error)

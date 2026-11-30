@@ -16,7 +16,19 @@
 import { logger } from "./logger.js";
 import { classifyOpenRouterError, currentOpenRouterTask, recordOpenRouterCall } from "./openrouter-call-log.js";
 import { getOpenAiRouting, isOpenAiModel, openAiDirectModelId } from "./openai-route.js";
-import { getStraitlyApiKey, straitlyRouting, openRouterCheapestRouting, openRouterProviderAllowlist } from "./provider-api-key.js";
+import { getStraitlyApiKey, straitlyRouting, openRouterCheapestRouting } from "./provider-api-key.js";
+import {
+  applyMaxTokensCap,
+  buildSafeObservationDetail,
+  classifyObservationOutcome,
+  ensureBase64ImageMessages,
+  extractProviderSlug,
+  getProviderRegistryDirective,
+  inStructuredObservationScope,
+  isHardProviderPin,
+  mergeProviderWithRegistry,
+  reportProviderObservation,
+} from "./provider-registry.js";
 import { AmbiguousBatchSubmissionError, classifySubmissionHttpFailure, pollTransport, PreSubmissionError } from "./batch-submission-error.js";
 
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
@@ -303,6 +315,7 @@ export interface OpenRouterAttempt {
 export interface OpenRouterProviderInfo {
   provider?: string | null;
   endpoint?: string | null;
+  tag?: string | null;
   model?: string | null;
   generationId?: string | null;
   upstreamId?: string | null;
@@ -485,6 +498,12 @@ function collectProviderInfo(headers: Headers, body?: Record<string, unknown>): 
       str(representativeAttempt?.endpoint_name) ?? str(representativeAttempt?.tag) ??
       str(representativeAttempt?.slug) ?? str(representativeAttempt?.model)
     ),
+    tag: (
+      pickHeader(headers, ["x-openrouter-endpoint-tag", "openrouter-endpoint-tag"]) ??
+      str(selectedEndpoint?.tag) ??
+      str(representativeAttempt?.tag) ??
+      str(body?.endpoint_tag)
+    ),
     model: (
       pickHeader(headers, ["x-openrouter-model", "openrouter-model"]) ??
       (typeof body?.model === "string" ? body.model : null) ??
@@ -526,6 +545,7 @@ async function enrichProviderInfo(apiKey: string, info: OpenRouterProviderInfo, 
       ...info,
       provider: info.provider ?? (typeof data.provider_name === "string" ? data.provider_name : null),
       endpoint: info.endpoint ?? (typeof data.endpoint_name === "string" ? data.endpoint_name : null),
+      tag: info.tag ?? str(data.tag) ?? str(data.endpoint_tag),
       model: info.model ?? (typeof data.model === "string" ? data.model : null),
       upstreamId: typeof data.upstream_id === "string" ? data.upstream_id : info.upstreamId,
       upstreamStatus: typeof data.upstream_status === "number" ? data.upstream_status : info.upstreamStatus,
@@ -633,14 +653,68 @@ export async function chatCompletion(
 ): Promise<ChatCompletionResult> {
   const started = Date.now();
   const task = currentOpenRouterTask();
+  const callMeta: { ignored?: string[]; via?: string } = {};
   try {
-    const result = await chatCompletionUnlogged(apiKey, request, timeoutMs);
+    const result = await chatCompletionUnlogged(apiKey, request, timeoutMs, callMeta);
     const empty = !result.toolCalls?.length && !result.content?.trim();
-    recordOpenRouterCall({ task, model: request.model, host: result.providerInfo?.provider, ok: !empty, latencyMs: Date.now() - started, httpStatus: 200, errorClass: empty ? "empty" : undefined });
+    recordOpenRouterCall({
+      task,
+      model: request.model,
+      host: result.providerInfo?.provider,
+      ok: !empty,
+      latencyMs: Date.now() - started,
+      httpStatus: 200,
+      errorClass: empty ? "empty" : undefined,
+      ignored: callMeta.ignored,
+    });
+    if (!inStructuredObservationScope() && callMeta.via === "OpenRouter") {
+      const slug = extractProviderSlug(result.providerInfo, request.model);
+      if (slug) {
+        reportProviderObservation({
+          modelId: request.model,
+          providerSlug: slug,
+          taskScope: task || "*",
+          outcome: empty ? "other" : "ok",
+          detail: buildSafeObservationDetail({ method: "chat", httpStatus: 200, latencyMs: Date.now() - started, errorClass: empty ? "empty" : undefined }),
+        });
+      }
+    }
     return result;
   } catch (error) {
     const status = (error as { status?: unknown })?.status;
-    recordOpenRouterCall({ task, model: request.model, host: (error as { providerInfo?: OpenRouterProviderInfo })?.providerInfo?.provider, ok: false, latencyMs: Date.now() - started, httpStatus: typeof status === "number" ? status : undefined, errorClass: classifyOpenRouterError(error) });
+    const providerInfo = (error as { providerInfo?: OpenRouterProviderInfo })?.providerInfo;
+    const errorClass = classifyOpenRouterError(error);
+    recordOpenRouterCall({
+      task,
+      model: request.model,
+      host: providerInfo?.provider,
+      ok: false,
+      latencyMs: Date.now() - started,
+      httpStatus: typeof status === "number" ? status : undefined,
+      errorClass,
+      ignored: callMeta.ignored,
+    });
+    if (!inStructuredObservationScope() && callMeta.via === "OpenRouter") {
+      const slug = extractProviderSlug(providerInfo, request.model);
+      if (slug) {
+        reportProviderObservation({
+          modelId: request.model,
+          providerSlug: slug,
+          taskScope: task || "*",
+          outcome: classifyObservationOutcome({
+            ok: false,
+            httpStatus: typeof status === "number" ? status : undefined,
+            errorMessage: error instanceof Error ? error.message : String(error),
+          }),
+          detail: buildSafeObservationDetail({
+            method: "chat",
+            httpStatus: typeof status === "number" ? status : undefined,
+            latencyMs: Date.now() - started,
+            errorClass,
+          }),
+        });
+      }
+    }
     throw error;
   }
 }
@@ -649,6 +723,7 @@ async function chatCompletionUnlogged(
   apiKey: string,
   request: ChatCompletionRequest,
   timeoutMs: number,
+  callMeta?: { ignored?: string[]; via?: string },
 ): Promise<ChatCompletionResult> {
   if (request.model.trim().endsWith(":batch")) {
     throw new Error("Batch-only models require the durable asynchronous Batch API path");
@@ -684,8 +759,9 @@ async function chatCompletionUnlogged(
     const provider = rest.length ? { ...otherProvider, ignore: rest } : otherProvider;
     request = { ...request, provider: Object.keys(provider).length ? provider : undefined };
   }
+  const hardPin = isHardProviderPin(request.provider);
   const openRouterLimited = isOpenRouterLimited();
-  const straitlyMode = !skipStraitly && !openAiRouting && isStraitlyModel(request.model) ? await straitlyRouting() : null;
+  const straitlyMode = !skipStraitly && !hardPin && !openAiRouting && isStraitlyModel(request.model) ? await straitlyRouting() : null;
   // "share:N" fills Straitly up to N requests in flight; the overflow goes to OpenRouter,
   // unless OpenRouter is currently in a key/credit-limit cooldown.
   const straitlyAllowed = straitlyMode !== null && (straitlyMode.cap === undefined || straitlyInFlight < straitlyMode.cap || openRouterLimited);
@@ -699,20 +775,60 @@ async function chatCompletionUnlogged(
   if (straitly && !straitlyKey) {
     throw new OpenRouterError(401, "STRAITLY_API_KEY is not configured");
   }
+  if (!openAiDirect && !straitly && !inStructuredObservationScope()) {
+    const directive = await getProviderRegistryDirective(request.model, []);
+    const mergedProvider = mergeProviderWithRegistry(request.provider, directive);
+    const tips = directive.requestTips;
+    let nextRequest: ChatCompletionRequest = { ...request, provider: mergedProvider };
+    if (tips.image_as_base64) {
+      nextRequest = { ...nextRequest, messages: await ensureBase64ImageMessages(nextRequest.messages) };
+    }
+    if (tips.max_tokens_cap && nextRequest.max_tokens !== undefined) {
+      nextRequest = { ...nextRequest, max_tokens: applyMaxTokensCap(nextRequest.max_tokens, tips) };
+    }
+    if (tips.no_strict_schema && nextRequest.response_format?.type === "json_schema") {
+      nextRequest = {
+        ...nextRequest,
+        response_format: {
+          type: "json_schema",
+          json_schema: { ...nextRequest.response_format.json_schema, strict: false },
+        },
+      };
+    }
+    request = nextRequest;
+  }
   const routingOverride = MODEL_ROUTING_OVERRIDES[baseModelId(request.model)];
-  // A provider object that only lists hosts to skip keeps cheapest routing.
-  const ignoreOnly = !!request.provider && Object.keys(request.provider).every((key) => key === "ignore");
-  const cheapest = !openAiDirect && !straitly && !routingOverride && (!request.provider || ignoreOnly) && !request.model.includes(":") &&
+  const hasCallerSelection = Boolean(request.provider?.only?.length || request.provider?.allow_fallbacks === false);
+  const hasOrder = Boolean(request.provider?.order?.length);
+  const cheapest = !openAiDirect && !straitly && !routingOverride && !hasCallerSelection && !hasOrder && !request.model.includes(":") &&
     await openRouterCheapestRouting();
-  const allowlist = cheapest ? await openRouterProviderAllowlist(request.model) : null;
   let currentRequest: ChatCompletionRequest | Record<string, unknown> = openAiDirect
     ? toOpenAiDirectRequest(request)
     : straitly
     ? toStraitlyRequest(request)
     : routingOverride
-    ? { ...request, model: baseModelId(request.model), provider: request.provider ?? routingOverride }
+    ? {
+        ...request,
+        model: baseModelId(request.model),
+        provider: {
+          ...(hasCallerSelection || hasOrder ? request.provider : routingOverride),
+          ...(request.provider?.ignore?.length ? { ignore: request.provider.ignore } : {}),
+        },
+      }
+    : hasOrder && !hasCallerSelection && !request.model.includes(":")
+    ? {
+        ...request,
+        model: baseModelId(request.model),
+        provider: {
+          ...request.provider,
+          allow_fallbacks: request.provider?.allow_fallbacks ?? true,
+          require_parameters: request.provider?.require_parameters ?? true,
+        },
+      }
     : cheapest
-    ? { ...request, provider: { sort: "price", allow_fallbacks: true, require_parameters: true, ...(allowlist ? { only: allowlist } : {}), ...(request.provider?.ignore?.length ? { ignore: request.provider.ignore } : {}) } }
+    ? { ...request, provider: { sort: "price", allow_fallbacks: true, require_parameters: true, ...(request.provider?.ignore?.length ? { ignore: request.provider.ignore } : {}) } }
+    : hasCallerSelection
+    ? { ...request, model: baseModelId(request.model) }
     : { ...request, model: withExactoRouting(request.model) };
   let url = openAiDirect ? OPENAI_DIRECT_URL : straitly ? STRAITLY_URL : OPENROUTER_URL;
   let headers: Record<string, string> = openAiDirect
@@ -721,6 +837,12 @@ async function chatCompletionUnlogged(
     ? { Authorization: `Bearer ${straitlyKey}`, "Content-Type": "application/json" }
     : openRouterHeaders(apiKey);
   label = openAiDirect ? "OpenAI" : straitly ? "Straitly" : "OpenRouter";
+  if (callMeta) {
+    callMeta.via = label;
+    callMeta.ignored = !openAiDirect && !straitly
+      ? (currentRequest as { provider?: ChatCompletionRequest["provider"] }).provider?.ignore?.filter((h) => h.toLowerCase() !== "straitly")
+      : undefined;
+  }
   let failedOverToStraitly = false;
   let lastError: Error | null = null;
 
@@ -772,7 +894,7 @@ async function chatCompletionUnlogged(
     const errBody = await response.text();
     const errJson = parseJsonRecord(errBody);
 
-    if (!openAiDirect && !straitly && !failedOverToStraitly && isOpenRouterLimitError(response.status, errBody) && isStraitlyModel(request.model)) {
+    if (!openAiDirect && !straitly && !hardPin && !failedOverToStraitly && isOpenRouterLimitError(response.status, errBody) && isStraitlyModel(request.model)) {
       const fallbackMode = await straitlyRouting();
       const fallbackKey = fallbackMode ? await getStraitlyApiKey() : "";
       if (fallbackMode !== null && fallbackKey) {
@@ -781,6 +903,7 @@ async function chatCompletionUnlogged(
           failedOverToStraitly = true;
           straitly = true;
           label = "Straitly";
+          if (callMeta) callMeta.via = label;
           url = STRAITLY_URL;
           headers = { Authorization: `Bearer ${fallbackKey}`, "Content-Type": "application/json" };
           currentRequest = toStraitlyRequest(request);

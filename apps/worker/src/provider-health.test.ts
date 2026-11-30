@@ -1,6 +1,6 @@
 import { describe, it, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { addCount, classifyAttempt, healthKey, hourOf, mergeBuckets, recordProviderAttempt, pendingProviderHealthForTests, resetProviderHealthForTests, RETAIN_HOURS } from "./provider-health.js";
+import { addCount, annotateRegistryWithHealth14d, classifyAttempt, healthKey, hourOf, mergeBuckets, recordProviderAttempt, summarizeProviderHealth14d, pendingProviderHealthForTests, resetProviderHealthForTests, RETAIN_HOURS } from "./provider-health.js";
 
 describe("provider health", () => {
   beforeEach(() => resetProviderHealthForTests());
@@ -29,6 +29,28 @@ describe("provider health", () => {
     const out = mergeBuckets(base, add, now);
     assert.equal(out[old], undefined);
     assert.equal(out["2026-11-27T19"].k.ok, 5);
+  });
+  it("annotates registry rows with 14-day OpenRouter failure counts", () => {
+    const now = new Date("2026-11-29T20:00:00Z");
+    const buckets: Record<string, Record<string, Record<string, number>>> = {};
+    addCount(buckets, "2026-11-29T18", healthKey("z-ai/glm-5.3-flash", "openrouter", "Wafer"), "ok", 9);
+    addCount(buckets, "2026-11-29T19", healthKey("z-ai/glm-5.3-flash", "openrouter", "Wafer"), "invalid", 1);
+    addCount(buckets, "2026-11-29T19", healthKey("z-ai/glm-5.3-flash", "openrouter", "Pareto Inference"), "invalid", 3);
+    const summary = summarizeProviderHealth14d(buckets, "z-ai/glm-5.3-flash", now);
+    assert.equal(summary.length, 2);
+    const annotated = annotateRegistryWithHealth14d(
+      [
+        { model_id: "z-ai/glm-5.3-flash", provider_slug: "wafer/us" },
+        { model_id: "z-ai/glm-5.3-flash", provider_slug: "pareto-inference/nvfp4" },
+      ],
+      buckets,
+      now,
+    );
+    assert.equal(annotated[0].health_14d.calls, 10);
+    assert.equal(annotated[0].health_14d.failures, 1);
+    assert.equal(annotated[0].health_14d.failure_rate, 0.1);
+    assert.equal(annotated[1].health_14d.calls, 3);
+    assert.equal(annotated[1].health_14d.failures, 3);
   });
 });
 

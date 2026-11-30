@@ -42,6 +42,7 @@ import {
 import { PreSubmissionError } from "../batch-submission-error.js";
 import { RepairNotAuthorizedError, RepairUnavailableError, safeRepairReason, structuredBatchResult } from "../batch-result-repair.js";
 import { buildStructuredOutputPlan, getRuntimeModelCapabilities, type StructuredOutputMethod } from "../model-capabilities.js";
+import { applyMaxTokensCap, getProviderRegistryDirective, mergeProviderWithRegistry } from "../provider-registry.js";
 import { executeStructuredOutput } from "../structured-output.js";
 import {
   isMetaDirectModel,
@@ -443,6 +444,7 @@ export async function callStyleGroupModel(
     timeoutMs: AI_TIMEOUT_MS,
     maxTokens: 3000,
     provider: directMeta ? undefined : buildProviderPin(models?.providerPin ?? null),
+    taskScopes: directMeta ? undefined : ["vision_tagging", "structured_vision_tagging"],
     completion: directMeta ? metaChatCompletion : undefined,
     isTerminalError: directMeta ? isTerminalMetaModelApiError : undefined,
     validate: (value) => validateStyleGroupProfileData(value, "structured"),
@@ -557,6 +559,7 @@ async function prepareGroupSubmissions(
     model: string;
     batchProvider: DurableBatchProvider;
     providerPin: ChatCompletionRequest["provider"];
+    maxTokens?: number;
     outputMethod: Exclude<StructuredOutputMethod, "json_repair">;
     fetchMembers: (groupId: string) => Promise<StyleGroupRepresentativeCandidate[]>;
     fetchImages: (representatives: StyleGroupRepresentativeCandidate[]) => Promise<PreparedGroupImages>;
@@ -581,7 +584,7 @@ async function prepareGroupSubmissions(
     const request: ChatCompletionRequest = {
       model: options.model,
       messages: buildGroupProfileMessages(group, prepared.representatives, prepared.images, options.batchProvider === "openrouter"),
-      max_tokens: 3000,
+      max_tokens: options.maxTokens ?? 3000,
       provider: options.providerPin,
     };
     applyStructuredOutputMethod(request, options.outputMethod);
@@ -622,7 +625,13 @@ async function handleDurableGroupProfiles(
     }
     return { ok: false, done: false, error: "No batch provider API key configured" };
   }
-  const providerPin = batchProvider === "openrouter" ? buildProviderPin(identity.providerPin) : undefined;
+  const registryDirective = batchProvider === "openrouter"
+    ? await getProviderRegistryDirective(model, ["vision_tagging", "structured_vision_tagging"])
+    : null;
+  const providerPin = batchProvider === "openrouter"
+    ? mergeProviderWithRegistry(buildProviderPin(identity.providerPin), registryDirective!)
+    : undefined;
+  const maxTokens = applyMaxTokensCap(3000, registryDirective?.requestTips);
   const fetchGroups = dependencies.fetchGroups ?? defaultFetchGroups;
   const fetchMembers = dependencies.fetchMembers ?? defaultFetchMembers;
   const fetchImages = dependencies.fetchImages ??
@@ -663,7 +672,7 @@ async function handleDurableGroupProfiles(
     // can never be dropped, so a page with no usable image must never create one.
     const preparation = await prepareGroupSubmissions(
       draftItems.map((item, index) => ({ item, group: groups[index] })),
-      { model, batchProvider, providerPin, outputMethod, fetchMembers, fetchImages },
+      { model, batchProvider, providerPin, maxTokens, outputMethod, fetchMembers, fetchImages },
     );
     const pageCounts = { profiled: 0, ...groupPageAccounting(preparation.unusable, Math.max(0, requestedCount - groups.length)) };
     if (!preparation.included.length) {
@@ -728,7 +737,7 @@ async function handleDurableGroupProfiles(
       if (groups[0]) targets.push({ item, group: groups[0] });
       else missingGroups++;
     }
-    const preparation = await prepareGroupSubmissions(targets, { model, batchProvider, providerPin, outputMethod, fetchMembers, fetchImages });
+    const preparation = await prepareGroupSubmissions(targets, { model, batchProvider, providerPin, maxTokens, outputMethod, fetchMembers, fetchImages });
     const visualAnalysisUnavailable = preparation.unusable.length;
     const preparedBatch = preparation.preparedBatch;
     const includedSubmissions = preparation.included;

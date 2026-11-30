@@ -1,5 +1,6 @@
 import { changedFields } from "../../../../supabase/functions/_shared/changed-fields.js";
 import { parallelTagRun, parallelModel } from "./ai-tag-parallel.js";
+import { applyMaxTokensCap, getProviderRegistryDirective, mergeProviderWithRegistry } from "../provider-registry.js";
 import { buildStructuredOutputRequest, buildJsonRepairRequest, failedEndpoints, type OutputAttempt } from "../structured-output.js";
 /**
  * AI Tagging handler — persistent worker version.
@@ -252,6 +253,7 @@ async function buildBatchAssetRequest(
   customId: string,
   provider: ChatCompletionRequest["provider"],
   method: Exclude<StructuredOutputMethod, "json_repair">,
+  maxTokens = 4000,
 ) {
   const client = db();
   const { data: asset, error } = await client.from("assets")
@@ -271,7 +273,7 @@ async function buildBatchAssetRequest(
   const request: ChatCompletionRequest = {
     model,
     messages,
-    max_tokens: 4000,
+    max_tokens: maxTokens,
     provider,
   };
   if (method === "json_schema") {
@@ -545,6 +547,7 @@ async function prepareAssetSubmissions(
   provider: ChatCompletionRequest["provider"],
   outputMethod: Exclude<StructuredOutputMethod, "json_repair">,
   batchProvider: DurableBatchProvider,
+  maxTokens = 4000,
 ): Promise<AssetPreparation> {
   const submissions = [];
   const unusable: Array<{ custom_id: string; reason: string }> = [];
@@ -552,7 +555,7 @@ async function prepareAssetSubmissions(
   const missing: string[] = [];
   for (const item of items) {
     try {
-      const prepared = await buildBatchAssetRequest(item.asset_id, tagAll, model, item.custom_id, provider, outputMethod);
+      const prepared = await buildBatchAssetRequest(item.asset_id, tagAll, model, item.custom_id, provider, outputMethod, maxTokens);
       if (prepared) submissions.push(prepared);
       else alreadyTagged.push(item.custom_id);
     } catch (error) {
@@ -620,7 +623,13 @@ async function handleDurableBatchTag(
     if (job?.lease_token && job.phase === "submitting" && !job.provider_batch_id) throw new PreSubmissionError(missing, true);
     return { ok: false, done: false, error: missing };
   }
-  const provider = batchProvider === "openrouter" ? buildProviderPin(providerPin) : undefined;
+  const registryDirective = batchProvider === "openrouter"
+    ? await getProviderRegistryDirective(model, ["vision_tagging", "structured_vision_tagging"])
+    : null;
+  const provider = batchProvider === "openrouter"
+    ? mergeProviderWithRegistry(buildProviderPin(providerPin), registryDirective!)
+    : undefined;
+  const maxTokens = applyMaxTokensCap(4000, registryDirective?.requestTips);
 
   if (!job) {
     const capabilities = await getRuntimeModelCapabilities(apiKey, model);
@@ -664,7 +673,7 @@ async function handleDurableBatchTag(
     // Image preparation and usability filtering run BEFORE any external_job
     // exists: a prepared job is protected by the shared-db guarded writer and
     // can never be dropped, so a page with no usable image must never create one.
-    const preparation = await prepareAssetSubmissions(draftItems, tagAll, model, provider, outputMethod, batchProvider);
+    const preparation = await prepareAssetSubmissions(draftItems, tagAll, model, provider, outputMethod, batchProvider, maxTokens);
     const pageCounts = { tagged: 0, ...assetPageAccounting(draftItems, preparation) };
     if (!preparation.included.length) {
       // Record the page as per-item failures and advance; no provider job.
@@ -725,7 +734,7 @@ async function handleDurableBatchTag(
       return { ok: true, done: false, nextOffset: job.page_cursor ?? opState.cursor ?? 0, state_transition: "claim_submission", transient_prepared_batch: cached };
     }
     const outputMethod = job.output_method ?? "json_schema";
-    const preparation = await prepareAssetSubmissions(job.items ?? [], tagAll, model, provider, outputMethod, batchProvider);
+    const preparation = await prepareAssetSubmissions(job.items ?? [], tagAll, model, provider, outputMethod, batchProvider, maxTokens);
     const visualAnalysisUnavailable = preparation.unusable.length;
     const preparedBatch = preparation.preparedBatch;
     const includedSubmissions = preparation.included;

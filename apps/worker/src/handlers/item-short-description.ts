@@ -91,6 +91,7 @@ async function shortenOne(model: string, apiKey: string, capabilities: ModelCapa
     capabilities,
     timeoutMs: AI_TIMEOUT_MS,
     maxTokens: 200,
+    taskScopes: directMeta ? undefined : ["text"],
     completion: directMeta ? metaChatCompletion : undefined,
     isTerminalError: directMeta ? isTerminalMetaModelApiError : undefined,
     validate: validateShortDescription,
