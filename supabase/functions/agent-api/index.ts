@@ -876,9 +876,7 @@ async function handleHeartbeat(
             ...((configMap.AI_TASK_MODELS as Record<string, string>) || {}),
             ...sharedTaskModels,
           },
-          pdf_extraction: sharedPdfSampleModel
-            ? { ...(legacyPdfCfg ?? {}), ai_vision_model_id: sharedPdfSampleModel }
-            : legacyPdfCfg,
+          pdf_extraction: sharedPdfSampleModel ? { ...(legacyPdfCfg ?? {}), ai_vision_model_id: sharedPdfSampleModel } : legacyPdfCfg,
         };
       })(),
     },
