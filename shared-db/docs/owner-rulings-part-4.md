@@ -213,3 +213,15 @@ Verbatim Albert, 2026-11-27 2:04 PM EST: "WE (designflow) are the authoritative 
 
 **Effect.** DesignFlow's BA# is the record; ColdLion's `brand_assurance_no` is a downstream copy. Inbound ColdLion syncs must not overwrite DesignFlow's BA#, and a blank DesignFlow BA# is not sent to ColdLion. Same business topic as 6.45.
 
+### 6.47 OWNER RULING — retire misfiled legacy MG06 property DY/SA (Albert Hazan, 2026-11-29)
+
+Verbatim Albert, 2026-11-29 10:24 PM EST, after being shown that ColdLion MG06 code `SA` under `DY` (`core.property` `99bbe795-2528-4260-9ec2-ceaa31ce0c80`) cannot match any Disney submissions property and holds misfiled non-Disney items with zero Disney style-guide files, and asked whether to move it or retire it:
+
+> "retire it"
+
+**Effect** (popcre/shared-db#2541, migration `20261225152503`, PR #7271).
+- `core.property` row `99bbe795-2528-4260-9ec2-ceaa31ce0c80` (`DY` / `SA`) is set `inactive`, with `metadata.owner_ruling.status = 'inactive'` and an immutable row recorded in `core.taxonomy_owner_ruling`.
+- `plm.sync_core_property_from_coldlion` does not reactivate any `inactive` property while its `metadata->'owner_ruling'->>'status' = 'inactive'`, even if ColdLion still carries the MG06 code active (refining 6.37 and adding an owner-retired exception to 6.39).
+- **Limit:** Only the nightly ColdLion sync is guarded; manual changes via `api.db_data_admin_set_property_status` are not blocked and do not re-apply the ruling.
+- **Reversal:** Clear `metadata.owner_ruling.status` (or set it away from `'inactive'`) so the next ColdLion sync resumes controlling status.
+
