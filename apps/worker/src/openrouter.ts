@@ -15,7 +15,7 @@
 
 import { logger } from "./logger.js";
 import { classifyOpenRouterError, currentOpenRouterTask, recordOpenRouterCall } from "./openrouter-call-log.js";
-import { getOpenAiRouting, isOpenAiModel, openAiDirectModelId } from "./openai-route.js";
+import { getOpenAiRouting, isOpenAiDirectModel, isOpenAiModel, openAiDirectModelId } from "./openai-route.js";
 import { getStraitlyApiKey, straitlyRouting, openRouterCheapestRouting } from "./provider-api-key.js";
 import {
   applyMaxTokensCap,
@@ -745,9 +745,11 @@ async function chatCompletionUnlogged(
   //
   // OpenAI models go to api.openai.com unless the admin switch says
   // OpenRouter (see openai-route.ts). No silent fallback either way.
+  const forceOpenAiDirect = isOpenAiDirectModel(request.model);
   const openAiRouting = isOpenAiModel(request.model) ? await getOpenAiRouting() : null;
-  const openAiDirect = openAiRouting?.route === "direct";
-  if (openAiDirect && !openAiRouting.apiKey) {
+  const openAiDirect = Boolean(openAiRouting && (forceOpenAiDirect || openAiRouting.route === "direct"));
+  const openAiApiKey = openAiRouting?.apiKey ?? "";
+  if (openAiDirect && !openAiApiKey) {
     throw new OpenRouterError(401, "OPENAI_API_KEY is not configured; set it in Settings or switch OpenAI models to OpenRouter");
   }
   // A structured-output reroute that lists "straitly" in provider.ignore goes to OpenRouter instead.
@@ -832,7 +834,7 @@ async function chatCompletionUnlogged(
     : { ...request, model: withExactoRouting(request.model) };
   let url = openAiDirect ? OPENAI_DIRECT_URL : straitly ? STRAITLY_URL : OPENROUTER_URL;
   let headers: Record<string, string> = openAiDirect
-    ? { Authorization: `Bearer ${openAiRouting.apiKey}`, "Content-Type": "application/json" }
+    ? { Authorization: `Bearer ${openAiApiKey}`, "Content-Type": "application/json" }
     : straitly
     ? { Authorization: `Bearer ${straitlyKey}`, "Content-Type": "application/json" }
     : openRouterHeaders(apiKey);
