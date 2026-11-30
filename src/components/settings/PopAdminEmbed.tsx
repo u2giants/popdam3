@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
@@ -40,22 +40,22 @@ export function PopAdminEmbed({
     return { embedUrl: embed.toString(), standaloneUrl: standalone.toString() };
   }, [params, path, portalBase]);
 
+  const sendToken = useCallback(async () => {
+    const targetWindow = iframeRef.current?.contentWindow;
+    if (!targetWindow) return;
+    try {
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+      if (token) {
+        targetWindow.postMessage({ type: "pop-admin:auth", provider: "supabase", accessToken: token }, portalOrigin);
+      }
+    } catch {
+      // Ignore session lookup errors; iframe provides standalone SSO fallback.
+    }
+  }, [portalOrigin]);
+
   useEffect(() => {
     let active = true;
-
-    const sendToken = async () => {
-      const targetWindow = iframeRef.current?.contentWindow;
-      if (!targetWindow) return;
-      try {
-        const { data } = await supabase.auth.getSession();
-        const token = data.session?.access_token;
-        if (active && token) {
-          targetWindow.postMessage({ type: "pop-admin:auth", accessToken: token }, portalOrigin);
-        }
-      } catch {
-        // Ignore session lookup errors; iframe provides standalone SSO fallback.
-      }
-    };
 
     const onMessage = (event: MessageEvent) => {
       if (event.origin !== portalOrigin || event.source !== iframeRef.current?.contentWindow) return;
@@ -75,7 +75,10 @@ export function PopAdminEmbed({
         ? supabase.auth.onAuthStateChange((_event, nextSession) => {
             const targetWindow = iframeRef.current?.contentWindow;
             if (active && targetWindow && nextSession?.access_token) {
-              targetWindow.postMessage({ type: "pop-admin:auth", accessToken: nextSession.access_token }, portalOrigin);
+              targetWindow.postMessage(
+                { type: "pop-admin:auth", provider: "supabase", accessToken: nextSession.access_token },
+                portalOrigin,
+              );
             }
           }).data.subscription
         : null;
@@ -85,7 +88,7 @@ export function PopAdminEmbed({
       window.removeEventListener("message", onMessage);
       subscription?.unsubscribe();
     };
-  }, [minHeight, portalOrigin]);
+  }, [minHeight, portalOrigin, sendToken]);
 
   return (
     <div className="space-y-2">
@@ -101,6 +104,9 @@ export function PopAdminEmbed({
         ref={iframeRef}
         src={embedUrl}
         title={title}
+        onLoad={() => {
+          void sendToken();
+        }}
         className="w-full rounded-lg border border-border bg-white"
         style={{ height: `${height}px`, minHeight: `${minHeight}px` }}
         allow="clipboard-write"
