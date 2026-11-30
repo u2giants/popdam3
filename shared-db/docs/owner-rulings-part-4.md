@@ -231,7 +231,7 @@ Verbatim Albert, 2026-11-30 9:35 AM EST, after being shown that ColdLion carries
 
 > "move it under NASA. coldlion is authoritative. If there's a mistake in coldlion i want to correct it at the source"
 
-**Effect** (popcre/shared-db#2541, migration `20261225152808`; supersedes 6.47).
+**Effect** (popcre/shared-db#2541, migration `20261225152908` re-issuing retired `20261225152808`; supersedes 6.47).
 - `core.property` row `99bbe795-2528-4260-9ec2-ceaa31ce0c80` (`SA`) and its misfiled `DY` child rows (`plm.item`, `public.style_groups`, `public.assets`, `plm.property_import`, and `dflow_prod."merchGroup"`) are moved to licensor `NA` (`d8e7cc3b-42ea-40c6-a0c6-911b51a6ae13`) and `SA` is restored to `active` matching ColdLion, with `metadata.owner_ruling` cleared.
 - `plm.sync_core_property_from_coldlion` is restored to pure ColdLion active/inactive status authority (reverting the `owner_ruling.status = 'inactive'` override from 6.47). Mistakes in ColdLion are corrected inside ColdLion itself, not overridden in Supabase.
 
