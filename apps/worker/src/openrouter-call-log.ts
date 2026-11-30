@@ -19,6 +19,7 @@ interface Row {
   errors: Partial<Record<OpenRouterErrorClass, number>>;
   http_status: Record<string, number>;
   latencies: number[];
+  ignored: Set<string>;
 }
 
 const tally = new Map<string, Row>();
@@ -44,7 +45,7 @@ function row(task: string, model: string, host: string | null | undefined): Row 
   const h = host || "unknown";
   const key = `${task}\u0000${model}\u0000${h}`;
   let r = tally.get(key);
-  if (!r) { r = { task, model, host: h, ok: 0, failed: 0, schema_ok: 0, schema_failed: 0, errors: {}, http_status: {}, latencies: [] }; tally.set(key, r); }
+  if (!r) { r = { task, model, host: h, ok: 0, failed: 0, schema_ok: 0, schema_failed: 0, errors: {}, http_status: {}, latencies: [], ignored: new Set() }; tally.set(key, r); }
   return r;
 }
 
@@ -58,7 +59,8 @@ export function flushOpenRouterCallLog(now = Date.now(), force = false): Record<
   const calls = [...tally.values()].map((r) => {
     const sorted = [...r.latencies].sort((a, b) => a - b);
     return { task: r.task, model: r.model, host: r.host, ok: r.ok, failed: r.failed, schema_ok: r.schema_ok, schema_failed: r.schema_failed,
-      error_class: r.errors, http_status: r.http_status, p50_latency_ms: pct(sorted, 0.5), p95_latency_ms: pct(sorted, 0.95) };
+      error_class: r.errors, http_status: r.http_status, p50_latency_ms: pct(sorted, 0.5), p95_latency_ms: pct(sorted, 0.95),
+      ...(r.ignored.size ? { ignored: [...r.ignored].sort() } : {}) };
   });
   tally.clear();
   loggedAt = now;
@@ -67,13 +69,14 @@ export function flushOpenRouterCallLog(now = Date.now(), force = false): Record<
 }
 
 /** One transport-level call outcome (success or failure). */
-export function recordOpenRouterCall(input: { task?: string; model: string; host?: string | null; ok: boolean; latencyMs: number; httpStatus?: number; errorClass?: OpenRouterErrorClass }, now = Date.now()): void {
+export function recordOpenRouterCall(input: { task?: string; model: string; host?: string | null; ok: boolean; latencyMs: number; httpStatus?: number; errorClass?: OpenRouterErrorClass; ignored?: string[] }, now = Date.now()): void {
   const r = row(input.task || "unknown", input.model, input.host);
   if (input.ok) r.ok++; else r.failed++;
   if (!input.ok) r.errors[input.errorClass ?? "other"] = (r.errors[input.errorClass ?? "other"] ?? 0) + 1;
   const status = String(input.httpStatus ?? (input.ok ? 200 : "none"));
   r.http_status[status] = (r.http_status[status] ?? 0) + 1;
   r.latencies.push(Math.max(0, Math.round(input.latencyMs)));
+  for (const slug of input.ignored ?? []) if (slug) r.ignored.add(slug);
   flushOpenRouterCallLog(now);
 }
 
