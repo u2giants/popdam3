@@ -679,7 +679,6 @@ export async function callTagAssetModel(
         isTerminalError: () => true, validate: validateZaiTagData,
       }));
     } catch (error) {
-      if (isContentFilterError(error)) throw error;
       if (Date.now() - lastZaiFallbackLog > 60_000) {
         lastZaiFallbackLog = Date.now();
         logger.warn("ai-tag: z.ai subscription failed, falling back to OpenRouter", { model, error: (error instanceof Error ? error.message : String(error)).slice(0, 300) });
@@ -722,9 +721,9 @@ export async function callTagAssetModel(
     source: "override" as const,
     fetchedAt: new Date().toISOString(),
   } : await getRuntimeModelCapabilities(selectedApiKey, model);
-  const result = await executeStructuredOutput({
+  const runOnce = (prov: ChatCompletionRequest["provider"]) => executeStructuredOutput({
     apiKey: selectedApiKey, model, messages, schemaName: "tag_asset", schema: tagAssetSchemaForCharacters(characterCatalogIds),
-    capabilities, timeoutMs, maxTokens, provider: directMeta || directColab ? undefined : provider, budgetMs: TAG_LADDER_BUDGET_MS,
+    capabilities, timeoutMs, maxTokens, provider: directMeta || directColab ? undefined : prov, budgetMs: TAG_LADDER_BUDGET_MS,
     openRouterFirst: !directMeta && !directColab && model.trim().toLowerCase().startsWith("z-ai/"),
     zaiFirst: false, // subscription already tried above
     taskScopes: directMeta || directColab ? undefined : ["vision_tagging", "structured_vision_tagging"],
@@ -745,8 +744,30 @@ export async function callTagAssetModel(
       } if (characterCatalogIds !== undefined) validateTagCharacterBinding(value.character_ids, characterCatalogIds); return value;
     },
   });
+  // Owner ruling 2026-11-30 4:34 PM EST: "we don't have sensitive content". When a host
+  // refuses an image as sensitive (content filter), retry on other OpenRouter hosts,
+  // excluding each refusing one, until one accepts or no new host is left.
+  const result = await (async () => {
+    const refused: string[] = [];
+    for (;;) {
+      const ignore = [...(provider?.ignore ?? []), ...refused];
+      try {
+        return await runOnce(directMeta || directColab || !refused.length ? provider : { ...provider, ignore });
+      } catch (error) {
+        if (directMeta || directColab || isHardProviderPin(provider) || !isContentFilterError(error) || refused.length >= MAX_CONTENT_FILTER_HOSTS) throw error;
+        const attempts = (error as { attempts?: Array<{ providerInfo?: { provider?: string | null } }> }).attempts ?? [];
+        const host = (error as { providerInfo?: { provider?: string | null } }).providerInfo?.provider
+          ?? [...attempts].reverse().find(at => at.providerInfo?.provider)?.providerInfo?.provider;
+        if (!host || refused.includes(host)) throw error;
+        refused.push(host);
+        logger.warn("ai-tag: host refused image as sensitive, trying another host", { model, host, refused: refused.length });
+      }
+    }
+  })();
   return { tagData: result.value, usage: result.usage as TagAssetCompletionResult["usage"], outputMode: result.outputMode, providerInfo: result.providerInfo, retryCount: result.repairCount, attempts: result.attempts };
 }
+
+const MAX_CONTENT_FILTER_HOSTS = 8;
 
 export function getAiTaggingApiKey(model?: string): Promise<string> {
   if (model && isDirectGeminiBatchModel(model)) return getGoogleAiApiKey();
