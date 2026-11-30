@@ -7,7 +7,7 @@ read-when: making DesignFlow, The Oracle, POP CRM or POP PIM obey core.ai_provid
 
 # Plan — apps obey the central OpenRouter provider list
 
-Handoff for this plan: [HANDOFF.d/20261130T140400Z-edge-dev3-claude-provider-registry-adoption-plan.md](HANDOFF.d/20261130T140400Z-edge-dev3-claude-provider-registry-adoption-plan.md)
+Tracking issue: [#7294](https://github.com/popcre/shared-db/issues/7294). Handoff for this plan: [HANDOFF.d/20261130T140400Z-edge-dev3-claude-provider-registry-adoption-plan.md](HANDOFF.d/20261130T140400Z-edge-dev3-claude-provider-registry-adoption-plan.md)
 
 ## STATUS (read first)
 
