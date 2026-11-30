@@ -195,6 +195,9 @@ Nothing for steps 1–7 is committed anywhere yet.
   the last good copy. Never fail a business call because the registry is unreachable.
 - L4: a caller's explicit hard pin (`allow_fallbacks:false` with `order`/`only`) is respected;
   registry `ignore` is still added; registry `prefer` does not reorder a hard pin.
+  A blocked pinned endpoint is excluded by OpenRouter's `ignore` filter even when it remains
+  in `order` or `only`. Keep the original pin and `allow_fallbacks:false`; an exhausted pin
+  fails without widening the route. [OpenRouter routing controls](https://openrouter.ai/blog/announcements/how-we-rebuilt-provider-routing/).
 - L5: report at least failures via `core.report_ai_provider_observation`, fire-and-forget, never
   awaited on the business path, `reporting_app` = the app slug.
 - L6: DesignFlow's hard-coded allowlist is retired. Its intent ("only measured-good hosts for
@@ -249,14 +252,17 @@ Order: 1 → 2 → (3, 4, 5, 6 in parallel) → 7. Each app step is one PR in th
   `block_wins_over_prefer`, `prefer_orders_first`, `allow_is_informational`,
   `scope_star_matches_all`, `scope_mismatch_ignored` (block for `vision_tagging`, call is `text`),
   `structured_vision_both_scopes`, `hard_pin_respected` (caller `allow_fallbacks:false` keeps its
-  order, registry ignore added), `no_rules_loaded_passthrough`, `tips_merge_max_tokens_min`
+  order, registry ignore added), `hard_pin_target_blocked`, `hard_pin_plus_registry_prefer`,
+  `no_rules_loaded_passthrough`, `tips_merge_max_tokens_min`
   (two caps → smallest), `tips_image_as_base64`, `unknown_status_ignored`,
   `malformed_slug_ignored` (e.g. `"../x"`, `"A B"` — skipped, not thrown).
 - Generate `expect` by running PopDAM's `resolveProviderRegistryDirective` on each case (write a
   tiny script in a scratch dir; do not commit to popdam3). Where PopDAM differs from the contract
   text, the contract wins — fix the vector and open a popdam3 issue.
-- **Done when:** file merged; a run of PopDAM's resolver over it matches every case (record the
-  command in the PR).
+- **Done when:** file merged; the valid inputs match the PopDAM reference resolver. Check malformed and
+  unknown values separately against the contract's input-validation cases and record differences.
+  The database rejects unknown statuses and uppercase or spaced slugs. Its slug constraint
+  currently accepts `../x`, so consumers must also reject dot-only path segments.
 
 ### Step 3 — DesignFlow backend + item-master obey — `lead-only` (production outcome; retires an owner-requested allowlist)
 

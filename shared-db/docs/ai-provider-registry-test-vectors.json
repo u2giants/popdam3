@@ -1,0 +1,184 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "block_exact",
+      "model": "z-ai/glm-5.3-flash",
+      "task_scopes": ["vision_tagging"],
+      "endpoint_tags": [],
+      "rules": [
+        {"model_id":"z-ai/glm-5.3-flash","provider_slug":"relace/fp4","status":"block","task_scope":"vision_tagging","request_tips":{}}
+      ],
+      "caller_provider": null,
+      "expect": {"ignore":["relace/fp4"],"order":[],"allow_fallbacks":null,"tips":{}}
+    },
+    {
+      "name": "block_family_wildcard",
+      "model": "z-ai/glm-5.3-flash",
+      "task_scopes": ["vision_tagging"],
+      "endpoint_tags": ["sail-research/fp4","sail-research/fp8","wafer/us"],
+      "rules": [
+        {"model_id":"z-ai/glm-5.3-flash","provider_slug":"sail-research/*","status":"block","task_scope":"*","request_tips":{}}
+      ],
+      "caller_provider": null,
+      "expect": {"ignore":["sail-research/fp4","sail-research/fp8"],"order":[],"allow_fallbacks":null,"tips":{}}
+    },
+    {
+      "name": "block_wins_over_prefer",
+      "model": "z-ai/glm-5.3-flash",
+      "task_scopes": ["vision_tagging"],
+      "endpoint_tags": [],
+      "rules": [
+        {"model_id":"z-ai/glm-5.3-flash","provider_slug":"relace/fp4","status":"prefer","task_scope":"*","request_tips":{}},
+        {"model_id":"z-ai/glm-5.3-flash","provider_slug":"relace/fp4","status":"block","task_scope":"vision_tagging","request_tips":{}}
+      ],
+      "caller_provider": null,
+      "expect": {"ignore":["relace/fp4"],"order":[],"allow_fallbacks":null,"tips":{}}
+    },
+    {
+      "name": "prefer_orders_first",
+      "model": "z-ai/glm-5.3-flash",
+      "task_scopes": ["vision_tagging"],
+      "endpoint_tags": [],
+      "rules": [
+        {"model_id":"z-ai/glm-5.3-flash","provider_slug":"wafer/us","status":"prefer","task_scope":"*","request_tips":{}}
+      ],
+      "caller_provider": null,
+      "expect": {"ignore":[],"order":["wafer/us"],"allow_fallbacks":true,"tips":{}}
+    },
+    {
+      "name": "allow_is_informational",
+      "model": "z-ai/glm-5.3-flash",
+      "task_scopes": ["vision_tagging"],
+      "endpoint_tags": [],
+      "rules": [
+        {"model_id":"z-ai/glm-5.3-flash","provider_slug":"wafer/us","status":"allow","task_scope":"*","request_tips":{}}
+      ],
+      "caller_provider": null,
+      "expect": {"ignore":[],"order":[],"allow_fallbacks":null,"tips":{}}
+    },
+    {
+      "name": "scope_star_matches_all",
+      "model": "z-ai/glm-5.3-flash",
+      "task_scopes": ["text"],
+      "endpoint_tags": [],
+      "rules": [
+        {"model_id":"z-ai/glm-5.3-flash","provider_slug":"relace/fp4","status":"block","task_scope":"*","request_tips":{}}
+      ],
+      "caller_provider": null,
+      "expect": {"ignore":["relace/fp4"],"order":[],"allow_fallbacks":null,"tips":{}}
+    },
+    {
+      "name": "scope_mismatch_ignored",
+      "model": "z-ai/glm-5.3-flash",
+      "task_scopes": ["text"],
+      "endpoint_tags": [],
+      "rules": [
+        {"model_id":"z-ai/glm-5.3-flash","provider_slug":"relace/fp4","status":"block","task_scope":"vision_tagging","request_tips":{}}
+      ],
+      "caller_provider": null,
+      "expect": {"ignore":[],"order":[],"allow_fallbacks":null,"tips":{}}
+    },
+    {
+      "name": "structured_vision_both_scopes",
+      "model": "z-ai/glm-5.3-flash",
+      "task_scopes": ["vision_tagging","structured_vision_tagging"],
+      "endpoint_tags": [],
+      "rules": [
+        {"model_id":"z-ai/glm-5.3-flash","provider_slug":"relace/fp4","status":"block","task_scope":"vision_tagging","request_tips":{}},
+        {"model_id":"z-ai/glm-5.3-flash","provider_slug":"pareto-inference/nvfp4","status":"block","task_scope":"structured_vision_tagging","request_tips":{}}
+      ],
+      "caller_provider": null,
+      "expect": {"ignore":["relace/fp4","pareto-inference/nvfp4"],"order":[],"allow_fallbacks":null,"tips":{}}
+    },
+    {
+      "name": "hard_pin_respected",
+      "model": "z-ai/glm-5.3-flash",
+      "task_scopes": ["vision_tagging"],
+      "endpoint_tags": [],
+      "rules": [
+        {"model_id":"z-ai/glm-5.3-flash","provider_slug":"relace/fp4","status":"block","task_scope":"vision_tagging","request_tips":{}}
+      ],
+      "caller_provider": {"order":["morph/fp8"],"allow_fallbacks":false},
+      "expect": {"ignore":["relace/fp4"],"order":["morph/fp8"],"allow_fallbacks":false,"tips":{}}
+    },
+    {
+      "name": "hard_pin_target_blocked",
+      "model": "z-ai/glm-5.3-flash",
+      "task_scopes": ["vision_tagging"],
+      "endpoint_tags": [],
+      "rules": [
+        {"model_id":"z-ai/glm-5.3-flash","provider_slug":"relace/fp4","status":"block","task_scope":"vision_tagging","request_tips":{}},
+        {"model_id":"z-ai/glm-5.3-flash","provider_slug":"wafer/us","status":"prefer","task_scope":"*","request_tips":{}}
+      ],
+      "caller_provider": {"order":["relace/fp4"],"allow_fallbacks":false},
+      "expect": {"ignore":["relace/fp4"],"order":["relace/fp4"],"allow_fallbacks":false,"tips":{}}
+    },
+    {
+      "name": "hard_pin_plus_registry_prefer",
+      "model": "z-ai/glm-5.3-flash",
+      "task_scopes": ["vision_tagging"],
+      "endpoint_tags": [],
+      "rules": [
+        {"model_id":"z-ai/glm-5.3-flash","provider_slug":"wafer/us","status":"prefer","task_scope":"*","request_tips":{}}
+      ],
+      "caller_provider": {"order":["morph/fp8"],"allow_fallbacks":false},
+      "expect": {"ignore":[],"order":["morph/fp8"],"allow_fallbacks":false,"tips":{}}
+    },
+    {
+      "name": "no_rules_loaded_passthrough",
+      "model": "z-ai/glm-5.3-flash",
+      "task_scopes": ["vision_tagging"],
+      "endpoint_tags": [],
+      "rules": [],
+      "caller_provider": {"order":["morph/fp8"],"allow_fallbacks":false},
+      "expect": {"ignore":[],"order":["morph/fp8"],"allow_fallbacks":false,"tips":{}}
+    },
+    {
+      "name": "tips_merge_max_tokens_min",
+      "model": "z-ai/glm-5.3-flash",
+      "task_scopes": ["vision_tagging"],
+      "endpoint_tags": [],
+      "rules": [
+        {"model_id":"z-ai/glm-5.3-flash","provider_slug":"wafer/us","status":"allow","task_scope":"*","request_tips":{"max_tokens_cap":800,"unknown_key":true}},
+        {"model_id":"z-ai/glm-5.3-flash","provider_slug":"morph/fp8","status":"allow","task_scope":"*","request_tips":{"max_tokens_cap":300}}
+      ],
+      "caller_provider": null,
+      "expect": {"ignore":[],"order":[],"allow_fallbacks":null,"tips":{"max_tokens_cap":300}}
+    },
+    {
+      "name": "tips_image_as_base64",
+      "model": "z-ai/glm-5.3-flash",
+      "task_scopes": ["vision_tagging"],
+      "endpoint_tags": [],
+      "rules": [
+        {"model_id":"z-ai/glm-5.3-flash","provider_slug":"wafer/us","status":"allow","task_scope":"*","request_tips":{"image_as_base64":true}}
+      ],
+      "caller_provider": null,
+      "expect": {"ignore":[],"order":[],"allow_fallbacks":null,"tips":{"image_as_base64":true}}
+    },
+    {
+      "name": "unknown_status_ignored",
+      "model": "z-ai/glm-5.3-flash",
+      "task_scopes": ["vision_tagging"],
+      "endpoint_tags": [],
+      "rules": [
+        {"model_id":"z-ai/glm-5.3-flash","provider_slug":"wafer/us","status":"unknown","task_scope":"*","request_tips":{"image_as_base64":true}}
+      ],
+      "caller_provider": null,
+      "expect": {"ignore":[],"order":[],"allow_fallbacks":null,"tips":{}}
+    },
+    {
+      "name": "malformed_slug_ignored",
+      "model": "z-ai/glm-5.3-flash",
+      "task_scopes": ["vision_tagging"],
+      "endpoint_tags": [],
+      "rules": [
+        {"model_id":"z-ai/glm-5.3-flash","provider_slug":"../x","status":"block","task_scope":"*","request_tips":{}},
+        {"model_id":"z-ai/glm-5.3-flash","provider_slug":"A B","status":"prefer","task_scope":"*","request_tips":{}}
+      ],
+      "caller_provider": null,
+      "expect": {"ignore":[],"order":[],"allow_fallbacks":null,"tips":{}}
+    }
+  ]
+}
