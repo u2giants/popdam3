@@ -53,7 +53,7 @@ test("rate limit lowers the tuned cap; waiting finds a slot once cooldown ends",
   const s = stub(429, { error: { code: "1302" } });
   try { await assert.rejects(zaiCodingChatCompletion("k", { model: "z-ai/glm-5.3-flash", messages: [] } as never)); }
   finally { s.restore(); }
-  assert.equal(zaiCodingTunedCapForTests(), 5);
+  assert.equal(zaiCodingTunedCapForTests(), 4);
   assert.equal(await zaiCodingKeyIfAvailable("z-ai/glm-5.3-flash"), null);
   resetZaiCodingForTests();
 });
@@ -76,4 +76,46 @@ test("every structured GLM feature uses the subscription first, OpenRouter after
     assert.equal(s.sent[0].url, ZAI_CODING_URL);
     assert.ok(s.sent.some(x => x.url !== ZAI_CODING_URL), "fell back to OpenRouter");
   } finally { s.restore(); resetZaiCodingForTests(); }
+});
+
+const req = { model: "z-ai/glm-5.3-flash", messages: [] } as never;
+
+test("a burst of 6 simultaneous 1302s lowers the cap once, floored at 3", async () => {
+  resetZaiCodingForTests();
+  setZaiCodingForTests("k", 6);
+  await zaiCodingKeyIfAvailable("z-ai/glm-5.3-flash");
+  const s = stub(429, { error: { code: "1302" } });
+  try { await Promise.allSettled(Array.from({ length: 6 }, () => zaiCodingChatCompletion("k", req))); }
+  finally { s.restore(); }
+  assert.equal(zaiCodingTunedCapForTests(), 4);
+  // a second burst 31 s later lowers again but not below 3
+  resetZaiCodingForTests(); setZaiCodingForTests("k", 3);
+  await zaiCodingKeyIfAvailable("z-ai/glm-5.3-flash");
+  const s2 = stub(429, { error: { code: "1302" } });
+  try { await Promise.allSettled(Array.from({ length: 6 }, () => zaiCodingChatCompletion("k", req))); }
+  finally { s2.restore(); }
+  assert.equal(zaiCodingTunedCapForTests(), 3);
+  resetZaiCodingForTests();
+});
+
+test("recovers to base in 2-minute steps, then probes above base every 10 minutes", async () => {
+  resetZaiCodingForTests();
+  setZaiCodingForTests("k", 6);
+  await zaiCodingKeyIfAvailable("z-ai/glm-5.3-flash");
+  const s = stub(429, { error: { code: "1302" } });
+  try { await Promise.allSettled(Array.from({ length: 6 }, () => zaiCodingChatCompletion("k", req))); }
+  finally { s.restore(); }
+  assert.equal(zaiCodingTunedCapForTests(), 4);
+  const t0 = Date.now();
+  await zaiCodingKeyIfAvailable("z-ai/glm-5.3-flash", t0 + 60_000);
+  assert.equal(zaiCodingTunedCapForTests(), 4);
+  await zaiCodingKeyIfAvailable("z-ai/glm-5.3-flash", t0 + 121_000);
+  assert.equal(zaiCodingTunedCapForTests(), 5);
+  await zaiCodingKeyIfAvailable("z-ai/glm-5.3-flash", t0 + 242_000);
+  assert.equal(zaiCodingTunedCapForTests(), 6);
+  await zaiCodingKeyIfAvailable("z-ai/glm-5.3-flash", t0 + 363_000);
+  assert.equal(zaiCodingTunedCapForTests(), 6, "above base waits the slow probe");
+  await zaiCodingKeyIfAvailable("z-ai/glm-5.3-flash", t0 + 843_000);
+  assert.equal(zaiCodingTunedCapForTests(), 7);
+  resetZaiCodingForTests();
 });
