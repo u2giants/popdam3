@@ -12,6 +12,14 @@ read-when: granting, revoking or debugging PopDAM user access
 **18 of 35 PopDAM users saw an empty Styles page** — not because of a bug, but
 because they were provisioned on only one of the three axes below.
 
+> **Sole Administrative Writer (effective 2026-11-30, `20261225152608_shared_admin_ai_and_roles.sql`):**
+> `https://admin.designflow.app/users` (`u2giants/central_admin`, calling
+> `app.admin_list_users_access`, `app.admin_set_user_app_access`, and
+> `app.admin_set_user_role`) is the sole administrative writer for shared
+> `app.user_role` and `app.app_access` across `dam`, `sg`, `crm`, `pm`, `plm`,
+> `dflow`, `oracle`, and `admin`. Legacy settings screens in `popdam3`,
+> `popcrm-web`, and DesignFlow are read-only links to `admin.designflow.app/users`.
+
 ## The trap, in one sentence
 
 **Giving someone `public.app_access('popdam')` lets them log in and see
