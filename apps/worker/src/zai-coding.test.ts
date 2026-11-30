@@ -119,3 +119,17 @@ test("recovers to base in 2-minute steps, then probes above base every 10 minute
   assert.equal(zaiCodingTunedCapForTests(), 7);
   resetZaiCodingForTests();
 });
+
+test("subscription-only: chatCompletion for z-ai never calls OpenRouter", async () => {
+  const { chatCompletion } = await import("./openrouter.js");
+  const { setZaiCodingOnlyForTests } = await import("./zai-coding.js");
+  resetZaiCodingForTests();
+  setZaiCodingForTests("k", 4);
+  setZaiCodingOnlyForTests(true);
+  const s = stub(200, { choices: [{ message: { content: '{"ok":true}' } }] });
+  try {
+    const r = await chatCompletion("openrouter-key", { model: "z-ai/glm-5.3-flash", messages: [{ role: "user", content: "hi" }] } as never);
+    assert.equal(r.providerInfo?.provider, "zai-coding");
+    assert.ok(s.sent.every(c => c.url === ZAI_CODING_URL));
+  } finally { s.restore(); resetZaiCodingForTests(); }
+});

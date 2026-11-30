@@ -6,7 +6,7 @@ import { withDependencyTimeout } from "./bounded-dependency.js";
 import { getSharedPopdamKey } from "./shared-ai-config.js";
 
 const CACHE_TTL_MS = 60_000;
-type DirectProviderKey = "META_API_KEY" | "SCALEDOWN_API_KEY" | "STRAITLY_API_KEY" | "STRAITLY_ROUTING" | "OPENROUTER_ROUTING" | "ZAI_CODING_API_KEY" | "ZAI_CODING_CONCURRENCY";
+type DirectProviderKey = "META_API_KEY" | "SCALEDOWN_API_KEY" | "STRAITLY_API_KEY" | "STRAITLY_ROUTING" | "OPENROUTER_ROUTING" | "ZAI_CODING_API_KEY" | "ZAI_CODING_CONCURRENCY" | "ZAI_CODING_ONLY";
 type KeyRow = { found: boolean; value: string };
 const cache = new Map<DirectProviderKey, { value: string; cachedAt: number }>();
 
