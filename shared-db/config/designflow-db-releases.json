@@ -54,7 +54,16 @@
           "allow_deletions": false
         },
         "baseline": null
-      }
+      },
+      "nonclosing_sources": [
+        {
+          "work_issue": 7294,
+          "source_pr": 7299,
+          "migration_hashes": {
+            "20261225152809": "aab68153d8121083c3b44b393145bb0d7b160f9affb3ba42cb997121fe9cef74"
+          }
+        }
+      ]
     },
     {
       "repository": "popcre/designflow-item-master",
@@ -63,7 +72,8 @@
         "designflow_prod_backend_runtime"
       ],
       "schemas": [
-        "dflow_prod"
+        "dflow_prod",
+        "core"
       ],
       "required_sources": [
         {
@@ -100,7 +110,16 @@
           "allow_deletions": false
         },
         "baseline": null
-      }
+      },
+      "nonclosing_sources": [
+        {
+          "work_issue": 7294,
+          "source_pr": 7306,
+          "migration_hashes": {
+            "20261225152910": "65185ed1e2becc94a75cebe33444e4070778bbc40a020430f9d4ee4ddf8dd5ad"
+          }
+        }
+      ]
     },
     {
       "repository": "popcre/designflow-tracking",
