@@ -51,8 +51,19 @@ to this system.
 | Division | Code | Licensed? | Categories produced |
 |---|---|---|---|
 | POP | `CW001` | Licensed designs only | Wall Art, Tabletop Decor, Clocks |
-| Spruce Licensed | `SP001` | Licensed designs only | Storage, Workspace, Floor Coverings, Garden, and eventually Stationery |
+| Spruce Licensed | `SP001` | Licensed designs only | Storage, Workspace, Stationery, Floor Coverings, Garden |
 | Spruce Generic | `EH001` | Generic (non-licensed) designs only | All eight categories |
+
+**Restated — owner ruling by Albert Hazan, 2026-11-29 8:53 PM EST**, in his words:
+
+> CW001: all licensed wall art, tabletop decor, and clocks. no non-licensed (generic) product.
+> SP001: all licensed floor coverings, workspace, stationery, storage and garden products. no non-licensed (generic) product.
+> EH001: all non-licensed (generic) product. No licensed product.
+
+Also 2026-11-29: Spruce Licensed is the inverse of POP — it "cannot contain any wall art,
+tabletop decor or clocks". The Product Types screen marks a type unavailable in a
+division whose categories exclude it. "Canvas growth chart" is not a product type: it is
+printed canvas wall art whose artwork is a growth chart (POP).
 
 So licensed-versus-generic is decided by the division, and the two licensed
 divisions split the categories between them with no overlap: POP takes the
