@@ -25,6 +25,7 @@ import {
   ensureBase64ImageMessages,
   extractProviderSlug,
   getProviderRegistryDirective,
+  PROVIDER_REGISTRY_UNAVAILABLE,
   inStructuredObservationScope,
   isHardProviderPin,
   mergeProviderWithRegistry,
@@ -801,8 +802,17 @@ async function chatCompletionUnlogged(
   if (straitly && !straitlyKey) {
     throw new OpenRouterError(401, "STRAITLY_API_KEY is not configured");
   }
-  if (!openAiDirect && !straitly && !inStructuredObservationScope()) {
-    const directive = await getProviderRegistryDirective(request.model, []);
+  // Reapply mandatory rules at the transport boundary, including a
+  // structured retry that changes from a direct provider to OpenRouter.
+  if (!openAiDirect && !straitly) {
+    const hasImage = request.messages.some((message) => Array.isArray(message.content)
+      && message.content.some((part) => part.type === "image_url"));
+    const scopes = hasImage ? ["vision_tagging"] : ["text"];
+    if (hasImage && (request.response_format || request.tools?.length)) {
+      scopes.push("structured_vision_tagging");
+    }
+    const directive = await getProviderRegistryDirective(request.model, scopes);
+    if (!directive.loaded) throw new OpenRouterError(503, PROVIDER_REGISTRY_UNAVAILABLE);
     const mergedProvider = mergeProviderWithRegistry(request.provider, directive);
     const tips = directive.requestTips;
     let nextRequest: ChatCompletionRequest = { ...request, provider: mergedProvider };

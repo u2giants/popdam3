@@ -1,6 +1,6 @@
 import { changedFields } from "../../../../supabase/functions/_shared/changed-fields.js";
 import { parallelTagRun, parallelModel } from "./ai-tag-parallel.js";
-import { applyMaxTokensCap, getProviderRegistryDirective, mergeProviderWithRegistry } from "../provider-registry.js";
+import { applyMaxTokensCap, getProviderRegistryDirective, mergeProviderWithRegistry, PROVIDER_REGISTRY_UNAVAILABLE } from "../provider-registry.js";
 import { buildStructuredOutputRequest, buildJsonRepairRequest, failedEndpoints, type OutputAttempt } from "../structured-output.js";
 /**
  * AI Tagging handler — persistent worker version.
@@ -634,11 +634,16 @@ async function handleDurableBatchTag(
     if (job?.lease_token && job.phase === "submitting" && !job.provider_batch_id) throw new PreSubmissionError(missing, true);
     return { ok: false, done: false, error: missing };
   }
-  const registryDirective = batchProvider === "openrouter"
+  const canSubmit = !job || job.phase === "prepared" || (job.phase === "submitting" && !job.provider_batch_id);
+  const registryDirective = batchProvider === "openrouter" && canSubmit
     ? await getProviderRegistryDirective(model, ["vision_tagging", "structured_vision_tagging"])
     : null;
-  const provider = batchProvider === "openrouter"
-    ? mergeProviderWithRegistry(buildProviderPin(providerPin), registryDirective!)
+  if (registryDirective && !registryDirective.loaded) {
+    if (job?.phase === "submitting" && job.lease_token) throw new PreSubmissionError(PROVIDER_REGISTRY_UNAVAILABLE);
+    return { ok: true, done: false, nextOffset: job?.page_cursor ?? opState.cursor ?? 0, state_transition: "yield_without_save" };
+  }
+  const provider = registryDirective
+    ? mergeProviderWithRegistry(buildProviderPin(providerPin), registryDirective)
     : undefined;
   const maxTokens = applyMaxTokensCap(4000, registryDirective?.requestTips);
 
