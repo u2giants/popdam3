@@ -6,6 +6,7 @@
 // like AI_TAG_PARALLEL_RUN; its run_id must equal the operation's run_id.
 import { db } from "../supabase.js";
 import { logger } from "../logger.js";
+import { isContentFilterError } from "../openrouter.js";
 import type { BatchResult, OpState } from "../types.js";
 import { parallelTagRun, type ParallelTagRun } from "./ai-tag-parallel.js";
 import { settledPool, isRetryableStructuredOutputError } from "./ai-tagging.js";
@@ -18,6 +19,7 @@ import { loadPopSGCatalog, loadPopSGFileScrapeCharacters, resolvePopSGGuide, typ
 
 export const POPSG_VISION_RULE_VERSION = "vision-v2";
 export const POPSG_AI_TAG_CONFIG_KEY = "AI_TAG_POPSG_RUN";
+export const TERMINAL_ERROR_CODES = new Set(["content_filtered", "image_unavailable"]);
 const AI_TIMEOUT_MS = 60_000;
 const PAGE_MULTIPLIER = 4;
 
@@ -168,53 +170,75 @@ export function recordPopSGHost(provider: string | null | undefined, ok: boolean
   hostTallyLoggedAt = now;
 }
 
+export interface PopSGTagFileDeps {
+  fetchImageData?: typeof fetchImageData;
+  loadScrapeCharacters?: typeof loadPopSGFileScrapeCharacters;
+  loadCatalog?: typeof loadPopSGCatalog;
+  buildPrompt?: typeof buildImageTaggingPrompt;
+  getApiKey?: typeof getAiTaggingApiKey;
+  callModel?: typeof callTagAssetModel;
+  saveTags?: typeof saveTags;
+  writeState?: typeof writeState;
+}
+
 export async function tagPopSGFile(
   file: PopSGVisionFile,
   model: string,
   attempts: number,
   scrapeCharacterIds?: readonly string[],
+  deps: PopSGTagFileDeps = {},
 ): Promise<PopSGTagOutcome> {
+  const persistState = deps.writeState ?? writeState;
   let image;
-  try { image = await fetchImageData(file.thumbnail_url); }
+  try { image = await (deps.fetchImageData ?? fetchImageData)(file.thumbnail_url); }
   catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     if (/HTTP (403|404)/.test(msg)) {
-      await writeState(file.id, { status: "failed", attempt_count: attempts, error_code: "image_unavailable", error_detail: msg.slice(0, 300) }).catch(() => undefined);
+      await persistState(file.id, { status: "failed", attempt_count: attempts, error_code: "image_unavailable", error_detail: msg.slice(0, 300) }).catch(() => undefined);
       return { outcome: "unavailable", error: msg };
     }
     return { outcome: "failed", error: `Thumbnail fetch error: ${msg.slice(0, 200)}` };
   }
-  const extraCharIds = scrapeCharacterIds ?? (await loadPopSGFileScrapeCharacters([file.id])).get(file.id) ?? [];
-  const guide = resolvePopSGGuide(file, await loadPopSGCatalog(), extraCharIds);
-  const prompt = await buildImageTaggingPrompt({ id: file.id, filename: file.filename, relative_path: file.relative_path,
+  const extraCharIds = scrapeCharacterIds ?? (await (deps.loadScrapeCharacters ?? loadPopSGFileScrapeCharacters)([file.id])).get(file.id) ?? [];
+  const guide = resolvePopSGGuide(file, await (deps.loadCatalog ?? loadPopSGCatalog)(), extraCharIds);
+  const prompt = await (deps.buildPrompt ?? buildImageTaggingPrompt)({ id: file.id, filename: file.filename, relative_path: file.relative_path,
     file_type: file.file_extension, tags: null, licensor_id: null, property_id: null, sku: null }, { characters: guide.characters });
   const context = [file.licensor_name && `licensor folder "${file.licensor_name}"`, file.property_folder && `property folder "${file.property_folder}"`, file.style_guide_folder && `style guide "${file.style_guide_folder}"`].filter(Boolean).join(", ");
   const messages = buildImageTaggingMessages(prompt, image,
     `This is a page or art file from a licensor style guide${context ? ` (${context})` : ""}. Analyze the image and return structured tags matching the tag_asset schema. Name characters only by choosing ids from the supplied character list, and only when clearly visible; never put licensor, property or character names in asset_tags.`);
-  const apiKey = await getAiTaggingApiKey(model);
+  const apiKey = await (deps.getApiKey ?? getAiTaggingApiKey)(model);
   const started = Date.now();
   let lastError = "AI call failed";
+  let contentFiltered = false;
   for (let retry = 0; retry <= 1; retry++) {
     try {
-      const { tagData, providerInfo } = await callTagAssetModel(apiKey, model, messages, AI_TIMEOUT_MS, 4000, undefined, guide.characters.map(c => c.id.toLowerCase()));
+      const { tagData, providerInfo } = await (deps.callModel ?? callTagAssetModel)(apiKey, model, messages, AI_TIMEOUT_MS, 4000, undefined, guide.characters.map(c => c.id.toLowerCase()));
       recordPopSGHost(providerInfo?.provider, true);
-      await saveTags(file, tagData, model, attempts, guide);
+      await (deps.saveTags ?? saveTags)(file, tagData, model, attempts, guide);
       return { outcome: "tagged" };
     } catch (e) {
       lastError = e instanceof Error ? e.message : String(e);
       recordPopSGHost((e as { providerInfo?: { provider?: string | null } })?.providerInfo?.provider, false);
+      if (isContentFilterError(e) || isContentFilterError(lastError)) {
+        contentFiltered = true;
+        break;
+      }
       if (retry === 0 && Date.now() - started < TAG_LADDER_BUDGET_MS && isRetryableStructuredOutputError(lastError)) continue;
       break;
     }
   }
-  await writeState(file.id, { status: "failed", attempt_count: attempts, error_code: "ai_call", error_detail: lastError.slice(0, 300) }).catch(() => undefined);
+  if (contentFiltered) {
+    await persistState(file.id, { status: "failed", attempt_count: attempts, error_code: "content_filtered", error_detail: lastError.slice(0, 300) }).catch(() => undefined);
+    return { outcome: "unavailable", error: `Content filter refusal: ${lastError.slice(0, 200)}` };
+  }
+  await persistState(file.id, { status: "failed", attempt_count: attempts, error_code: "ai_call", error_detail: lastError.slice(0, 300) }).catch(() => undefined);
   return { outcome: "failed", error: `AI call error: ${lastError.slice(0, 300)}` };
 }
 
 export interface PopSGAiTagDeps {
   config?: unknown;
   fetchPage?: (afterId: string | null, limit: number) => Promise<PopSGVisionFile[]>;
-  doneStates?: (ids: string[]) => Promise<Map<string, { status: string; attempt_count: number; rule_version?: string | null }>>;
+  doneStates?: (ids: string[]) => Promise<Map<string, { status: string; attempt_count: number; rule_version?: string | null; error_code?: string | null }>>;
   loadScrapeCharacters?: (ids: string[]) => Promise<Map<string, string[]>>;
   tagFile?: (file: PopSGVisionFile, model: string, attempts: number, scrapeCharacterIds?: readonly string[]) => Promise<PopSGTagOutcome>;
   taggedRecently?: () => Promise<boolean>;
@@ -230,9 +254,9 @@ async function fetchPageDefault(afterId: string | null, limit: number): Promise<
   return (data ?? []) as PopSGVisionFile[];
 }
 async function doneStatesDefault(ids: string[]) {
-  const { data, error } = await db().from("style_guide_tagging_state").select("style_guide_file_id, status, attempt_count, rule_version").eq("pipeline", "vision").in("style_guide_file_id", ids);
+  const { data, error } = await db().from("style_guide_tagging_state").select("style_guide_file_id, status, attempt_count, rule_version, error_code").eq("pipeline", "vision").in("style_guide_file_id", ids);
   if (error) throw new Error(`state fetch: ${error.message}`);
-  return new Map((data ?? []).map(r => [r.style_guide_file_id as string, { status: r.status as string, attempt_count: Number(r.attempt_count) || 0, rule_version: (r.rule_version as string | null) ?? null }]));
+  return new Map((data ?? []).map(r => [r.style_guide_file_id as string, { status: r.status as string, attempt_count: Number(r.attempt_count) || 0, rule_version: (r.rule_version as string | null) ?? null, error_code: (r.error_code as string | null) ?? null }]));
 }
 async function taggedRecentlyDefault() {
   const since = new Date(Date.now() - 3_600_000).toISOString();
@@ -260,7 +284,7 @@ export async function handlePopSGAiTag(opState: OpState, deps: PopSGAiTagDeps = 
   if (synced) logger.info(`ai-tag-popsg: refreshed ${synced} search records`);
   const cursor = typeof opState.cursor === "string" && opState.cursor ? opState.cursor : null;
   let files: PopSGVisionFile[];
-  let states: Map<string, { status: string; attempt_count: number; rule_version?: string | null }>;
+  let states: Map<string, { status: string; attempt_count: number; rule_version?: string | null; error_code?: string | null }>;
   try {
     files = await (deps.fetchPage ?? fetchPageDefault)(cursor, run.concurrency * PAGE_MULTIPLIER);
     states = files.length ? await (deps.doneStates ?? doneStatesDefault)(files.map(f => f.id)) : new Map();
@@ -274,8 +298,12 @@ export async function handlePopSGAiTag(opState: OpState, deps: PopSGAiTagDeps = 
     }
     return { ok: true, done: true, tagged: 0, skipped: 0, failed: 0, failure_samples: [], skip_samples: [], nextOffset: cursor ?? 0 };
   }
-  // A file is done only when tagged by this rule version; older picture tags are redone (#1505).
-  const isDone = (id: string) => { const st = states.get(id); return st?.status === "completed" && (st.rule_version ?? POPSG_VISION_RULE_VERSION) === POPSG_VISION_RULE_VERSION; };
+  // A file is done only when tagged (or terminally refused) by this rule version; older picture tags are redone (#1505).
+  const isDone = (id: string) => {
+    const st = states.get(id);
+    if (!st || (st.rule_version ?? POPSG_VISION_RULE_VERSION) !== POPSG_VISION_RULE_VERSION) return false;
+    return st.status === "completed" || (st.status === "failed" && TERMINAL_ERROR_CODES.has(st.error_code ?? ""));
+  };
   const todo = files.filter(f => !isDone(f.id));
   const skipped = files.length - todo.length;
   let scrapeChars = new Map<string, string[]>();
