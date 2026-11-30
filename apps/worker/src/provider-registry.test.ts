@@ -81,7 +81,7 @@ describe("provider registry resolution", () => {
     assert.deepEqual(directive.requestTips, {});
   });
 
-  it("caches rules, deduplicates concurrent reads, keeps last good copy on error, and fails open if never loaded", async () => {
+  it("caches rules, deduplicates concurrent reads, keeps last good copy on error, and distinguishes a failed initial read", async () => {
     let calls = 0;
     let shouldFail = false;
     setProviderRegistryLoaderForTests(async () => {
@@ -112,10 +112,43 @@ describe("provider registry resolution", () => {
     assert.equal(d.loaded, true);
     assert.equal(d.rows.length, 1);
 
-    // Fresh model that fails on initial load fails open without throwing
+    // A failed initial read must be distinguishable from a valid empty snapshot
     const e = await getProviderRegistryRules("other/model", 1_100_000);
     assert.equal(e.loaded, false);
     assert.deepEqual(e.rows, []);
+  });
+
+  it("drops malformed slugs and unknown statuses before applying rules or tips", () => {
+    const common = { model_id: "z-ai/glm-5.3-flash", task_scope: "vision_tagging" };
+    const invalidStatus = "unsupported" as AiProviderRegistryRow["status"];
+    const directive = resolveProviderRegistryDirective([
+      { ...common, provider_slug: "../x", status: "block" },
+      { ...common, provider_slug: "sail research/*", status: "prefer" },
+      { ...common, provider_slug: "wafer/us", status: invalidStatus, request_tips: { image_as_base64: true } },
+      { ...common, provider_slug: "relace/fp4", status: "block" },
+    ], ["vision_tagging"]);
+    assert.deepEqual(directive.ignore, ["relace/fp4"]);
+    assert.deepEqual(directive.order, []);
+    assert.deepEqual(directive.requestTips, {});
+  });
+
+  it("defers an OpenRouter completion before its first valid registry read", async () => {
+    setProviderRegistryLoaderForTests(async () => { throw new Error("registry unreachable"); });
+    let sent = false;
+    const original = globalThis.fetch;
+    globalThis.fetch = async () => {
+      sent = true;
+      throw new Error("unexpected network call");
+    };
+    try {
+      await assert.rejects(
+        chatCompletion("test", { model: "z-ai/glm-5.3-flash", messages: [{ role: "user", content: "test" }] }),
+        { status: 503, message: /provider rules are temporarily unavailable/ },
+      );
+      assert.equal(sent, false);
+    } finally {
+      globalThis.fetch = original;
+    }
   });
 
   it("merges registry block and prefer with caller provider and preserves blocks alongside pins", () => {
