@@ -66,6 +66,26 @@ wildcard `sail-research/*`), `task_scope` (`vision_tagging`,
    until a supported rule change removes it. The review itself never expires
    or lifts a block.
 
+8. For every app's OpenRouter workload, use the actual serving provider as
+   the cost baseline. Rank active, unlisted providers by the estimated cost
+   of the same model, request size and task scope. Start isolated trials with
+   the cheapest candidate. An allow, preference or block for the same model
+   means the endpoint is already listed, even when the listing covers a different task. Do not test an active block in this workflow.
+   The separate periodic retest handles blocked providers.
+9. Trial only synthetic inputs under the existing account and data controls.
+   Compare against the baseline on the same fixtures and record the exact
+   provider, model, scope, prices, correctness, cost and failures. Add a
+   provider as an allow or preference after results support it. Block a
+   repeatable incompatibility in its affected scope. Leave inconclusive
+   results unlisted. Apply the decision through the central Admin Portal so
+   it reaches every app using that model and scope.
+
+To produce the candidate list, run `node scripts/plan-ai-provider-trials.mjs
+MODEL SCOPE BASELINE INPUT_TOKENS OUTPUT_TOKENS [IMAGE_COUNT] < rules.json`
+using a verified registry snapshot containing the full rule list. Choose token
+and image counts from the representative workload. The planner uses OpenRouter's
+live per-endpoint catalog and does not modify the registry.
+
 Read access: `authenticated`, `service_role`, `ai_readonly_reader`, `designflow_prod_backend_runtime`
 (other logins get a grant when they adopt). Nobody but `service_role` writes the tables directly.
 
