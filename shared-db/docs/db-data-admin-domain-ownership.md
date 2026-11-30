@@ -9,9 +9,7 @@ read-when: deciding what data.designflow.app is or who owns its hostname, DNS an
 
 ## Current and permanent meaning
 
-`https://data.designflow.app` belongs exclusively to **DB Data Admin**, the
-administrator application whose source is `apps/db-data-admin/` in this
-repository.
+`https://data.designflow.app` belongs exclusively to **DB Data Admin**, whose canonical application source now lives in `u2giants/central_admin` (`src/modules/data-admin/`, served at `https://admin.designflow.app/data-admin`, dev `https://admin-dev.designflow.app/data-admin`). Once `https://admin.designflow.app/data-admin` is live-verified, `https://data.designflow.app` permanently HTTP 308 redirects to `https://admin.designflow.app/data-admin` so bookmarked DB Data Admin URLs continue to land cleanly in the Unified POP Admin Portal (`u2giants/popdam3#1551` / `#1556`).
 
 It is not a generic “data” endpoint. It is not the address of a database,
 Supabase, a migration source, a compatibility API, or the retired legacy
@@ -20,12 +18,13 @@ migration notes, DNS history, or an old TLS certificate.
 
 | Item | Authoritative owner |
 |---|---|
-| Application | DB Data Admin |
-| Source code | `u2giants/shared-db` → `apps/db-data-admin/` |
+| Application | DB Data Admin (module inside Unified POP Admin Portal) |
+| Source code | `u2giants/central_admin` → `src/modules/data-admin/` |
 | Product specification | `DB_Data_Admin.md` |
-| Production hostname | `data.designflow.app` |
-| Development hostname | `data-dev.designflow.app` |
-| Build artifact | `ghcr.io/u2giants/db-data-admin:sha-<commit>` |
+| Canonical production URL | `https://admin.designflow.app/data-admin` |
+| Legacy hostname (HTTP 308 redirect to canonical URL) | `data.designflow.app` |
+| Development URL | `https://admin-dev.designflow.app/data-admin` |
+| Build artifact | `ghcr.io/u2giants/central_admin:sha-<commit>` |
 | Runtime configuration and domain binding | Coolify |
 | DNS | Cloudflare |
 | Database | Shared hosted Supabase project |
@@ -56,7 +55,7 @@ grant permission to recreate or connect to one.
    tokens, deployment files, or rollback instructions.
 4. When historical provenance matters, say “retired-source provenance” and
    make clear that no live dependency exists.
-5. Change DB Data Admin source in this repository, build through GitHub Actions,
+5. Change DB Data Admin source in `u2giants/central_admin`, build through GitHub Actions,
    publish the immutable GHCR image, and let Coolify own deployment and domain
    binding. Never deploy by editing the VPS.
 
