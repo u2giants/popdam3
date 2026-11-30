@@ -95,6 +95,9 @@ describe("UsersSection read-only retirement", () => {
     expect(portalLink).toHaveAttribute("target", "_blank");
     expect(portalLink).toHaveAttribute("rel", "noopener noreferrer");
 
+    const usersFrame = screen.getByTitle("POP Users & Roles");
+    expect(usersFrame).toHaveAttribute("src", "https://admin.designflow.app/users?app=popdam&embed=1");
+
     expect(await screen.findByText("alice@example.com")).toBeInTheDocument();
     expect(screen.getByText("bob@example.com")).toBeInTheDocument();
     expect(screen.getAllByText("PopDAM")).toHaveLength(2);

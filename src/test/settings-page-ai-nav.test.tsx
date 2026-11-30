@@ -74,7 +74,7 @@ describe("SettingsPage AI Settings navigation", () => {
     });
   });
 
-  it("renders the top-level AI Settings tab and its 3 sub-tabs matching DesignFlow", async () => {
+  it("renders the top-level AI Settings tab and its 4 sub-tabs including embedded POP Admin views", async () => {
     renderSettingsPage("/settings?tab=ai-settings");
 
     expect(screen.getByRole("tab", { name: "AI Settings" })).toHaveAttribute("aria-selected", "true");
@@ -82,26 +82,34 @@ describe("SettingsPage AI Settings navigation", () => {
     expect(screen.getByRole("button", { name: "General" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Step 1 · Model Pool" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Step 2 · AI Features" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "OpenRouter Providers" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "General" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Step 1 · Model Pool" }));
-    expect(await screen.findByText("Step 1 — Model Pool")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Open PopDAM AI Settings in POP Admin Portal/i })).toHaveAttribute(
-      "href",
-      "https://admin.designflow.app/ai-settings?app=popdam",
+    const poolFrame = await screen.findByTitle("PopDAM Step 1 Model Pool");
+    expect(poolFrame).toHaveAttribute(
+      "src",
+      "https://admin.designflow.app/ai-settings?app=popdam&tab=model-pool&lockTab=1&embed=1",
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Step 2 · AI Features" }));
-    expect(await screen.findByText("Step 2 — AI Features")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Open PopDAM AI Settings in POP Admin Portal/i })).toHaveAttribute(
-      "href",
-      "https://admin.designflow.app/ai-settings?app=popdam",
+    const featuresFrame = await screen.findByTitle("PopDAM Step 2 AI Features");
+    expect(featuresFrame).toHaveAttribute(
+      "src",
+      "https://admin.designflow.app/ai-settings?app=popdam&tab=ai-features&lockTab=1&embed=1",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "OpenRouter Providers" }));
+    const orFrame = await screen.findByTitle("OpenRouter Providers");
+    expect(orFrame).toHaveAttribute(
+      "src",
+      "https://admin.designflow.app/ai-settings?app=popdam&tab=openrouter-providers&lockTab=1&embed=1",
     );
   });
 
   it("opens directly to a deep-linked AI Settings sub-tab", async () => {
     renderSettingsPage("/settings?tab=ai-settings&sub=model-pool");
-    expect(await screen.findByText("Step 1 — Model Pool")).toBeInTheDocument();
+    expect(await screen.findByTitle("PopDAM Step 1 Model Pool")).toBeInTheDocument();
   });
 
   it("navigates from SettingsSearch to Step 2 · AI Features", async () => {
@@ -114,6 +122,6 @@ describe("SettingsPage AI Settings navigation", () => {
     const option = await screen.findByText("Step 2 · AI Features");
     fireEvent.mouseDown(option);
 
-    expect(await screen.findByText("Step 2 — AI Features")).toBeInTheDocument();
+    expect(await screen.findByTitle("PopDAM Step 2 AI Features")).toBeInTheDocument();
   });
 });
