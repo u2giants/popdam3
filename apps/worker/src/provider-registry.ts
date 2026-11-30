@@ -348,7 +348,10 @@ export function resolveProviderRegistryDirective(
   const statusesByTag = new Map<string, Set<AiProviderRegistryStatus>>();
   const expandedByRule = new Map<AiProviderRegistryRow, string[]>();
 
+  const blockedPrefixes: string[] = [];
   for (const row of matching) {
+    const slug = row.provider_slug.trim().toLowerCase();
+    if (row.status === "block" && slug.endsWith("/*")) blockedPrefixes.push(slug.slice(0, -1));
     const expanded = expandProviderSlug(row.provider_slug, normalizedTags);
     expandedByRule.set(row, expanded);
     for (const tag of expanded) {
@@ -364,7 +367,7 @@ export function resolveProviderRegistryDirective(
   const ignore: string[] = [];
   const order: string[] = [];
   for (const [tag, statuses] of statusesByTag.entries()) {
-    if (statuses.has("block")) {
+    if (statuses.has("block") || blockedPrefixes.some((prefix) => tag.startsWith(prefix))) {
       ignore.push(tag);
     } else if (statuses.has("prefer")) {
       order.push(tag);

@@ -494,9 +494,8 @@ function collectProviderInfo(headers: Headers, body?: Record<string, unknown>): 
       (typeof selectedEndpoint?.endpoint_name === "string" ? selectedEndpoint.endpoint_name : null) ??
       (typeof selectedEndpoint?.tag === "string" ? selectedEndpoint.tag : null) ??
       (typeof selectedEndpoint?.slug === "string" ? selectedEndpoint.slug : null) ??
-      (typeof selectedEndpoint?.model === "string" ? selectedEndpoint.model : null) ??
       str(representativeAttempt?.endpoint_name) ?? str(representativeAttempt?.tag) ??
-      str(representativeAttempt?.slug) ?? str(representativeAttempt?.model)
+      str(representativeAttempt?.slug)
     ),
     tag: (
       pickHeader(headers, ["x-openrouter-endpoint-tag", "openrouter-endpoint-tag"]) ??
