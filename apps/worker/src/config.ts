@@ -30,6 +30,7 @@ export const config = {
 
   // OpenRouter API key — single gateway for most AI providers
   openRouterApiKey: optional("OPENROUTER_API_KEY", ""),
+  aiKeyEncryptionSecret: optional("AI_KEY_ENCRYPTION_SECRET", ""),
 
   // Direct Google Gemini key. The database-managed value is authoritative;
   // this environment value is only a worker fallback during config outages.

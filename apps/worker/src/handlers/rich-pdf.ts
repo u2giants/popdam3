@@ -19,6 +19,7 @@ import { config } from "../config.js";
 import Anthropic from "@anthropic-ai/sdk";
 import { isStyleGuideSourcePdf } from "./ai-tagging-shared.js";
 import { logger } from "../logger.js";
+import { getSharedPopdamFeature, getSharedPopdamKey } from "../shared-ai-config.js";
 import type { BatchResult, OpState } from "../types.js";
 
 export const RICH_PDF_SCHEMA_VERSION = 1;
@@ -237,9 +238,10 @@ export function richPdfUserMessage(docKind: string, filename: string, text: stri
   return `Document kind: ${docKind}\nFilename: ${filename}\n\nPDF TEXT:\n${text}\n\nReturn the json object.`;
 }
 
-export function richPdfRequestParams(user: string): Anthropic.MessageCreateParamsNonStreaming {
+export function richPdfRequestParams(user: string, model: string = RICH_PDF_MODEL): Anthropic.MessageCreateParamsNonStreaming {
+  const bareModel = model.replace(/^(?:anthropic-direct|anthropic)\//i, "").trim() || RICH_PDF_MODEL;
   return {
-    model: RICH_PDF_MODEL,
+    model: bareModel,
     max_tokens: 16000,
     system: buildRichPdfSystemPrompt(),
     messages: [{ role: "user", content: user }],
@@ -280,7 +282,7 @@ async function writePending(value: PendingRichPdfBatch | null): Promise<void> {
 }
 
 /** Save one model answer (or failure) and note the style group to roll up. */
-async function saveResult(item: RichPdfItem, outcome: { text: string } | { error: string }, groups: Set<string>): Promise<boolean> {
+async function saveResult(item: RichPdfItem, outcome: { text: string } | { error: string }, groups: Set<string>, model: string = RICH_PDF_MODEL): Promise<boolean> {
   const client = db();
   let data: RichPdfData = {};
   let parseError: string | null = null;
@@ -294,7 +296,7 @@ async function saveResult(item: RichPdfItem, outcome: { text: string } | { error
     p_doc_kind: item.doc_kind,
     p_data: parseError ? {} : data,
     p_source_text_sha256: item.hash,
-    p_model: RICH_PDF_MODEL,
+    p_model: model,
     p_prompt_version: RICH_PDF_PROMPT_VERSION,
     p_schema_version: RICH_PDF_SCHEMA_VERSION,
     p_parse_error: parseError ? parseError.slice(0, 500) : null,
@@ -318,7 +320,7 @@ async function rollUp(groups: Set<string>, concurrency = 6): Promise<void> {
 }
 
 /** Fallback for a batch past 30 minutes: read the unfinished items directly. */
-async function readDirect(apiKey: string, items: RichPdfItem[], groups: Set<string>): Promise<{ ok: number; failed: number }> {
+async function readDirect(apiKey: string, items: RichPdfItem[], groups: Set<string>, model: string = RICH_PDF_MODEL): Promise<{ ok: number; failed: number }> {
   const client = db();
   const { data: rows, error } = await client.from("pdf_text_samples").select("asset_id, filename, extracted_text").in("asset_id", items.map((i) => i.asset_id));
   if (error) throw new Error(error.message);
@@ -332,11 +334,11 @@ async function readDirect(apiKey: string, items: RichPdfItem[], groups: Set<stri
       if (!row?.extracted_text) outcome = { error: "PDF text no longer available" };
       else {
         try {
-          const m = await anthropic(apiKey).messages.create(richPdfRequestParams(richPdfUserMessage(item.doc_kind, row.filename ?? "", row.extracted_text)));
+          const m = await anthropic(apiKey).messages.create(richPdfRequestParams(richPdfUserMessage(item.doc_kind, row.filename ?? "", row.extracted_text), model));
           outcome = { text: messageText(m) };
         } catch (e) { outcome = { error: (e as Error).message }; }
       }
-      if (await saveResult(item, outcome, groups)) ok++; else failed++;
+      if (await saveResult(item, outcome, groups, model)) ok++; else failed++;
     }));
   }
   return { ok, failed };
@@ -403,10 +405,15 @@ async function gatherWork(offset: number, target: number): Promise<{ items: Rich
  * PDFs and submit them as one batch.
  */
 export async function handleRichPdfExtract(opState: OpState): Promise<BatchResult> {
-  const apiKey = config.anthropicApiKey;
+  const [sharedAnthropicKey, sharedFeature] = await Promise.all([
+    getSharedPopdamKey("anthropic").catch(() => null),
+    getSharedPopdamFeature("rich_pdf_extraction").catch(() => null),
+  ]);
+  const apiKey = sharedAnthropicKey || config.anthropicApiKey;
   if (!apiKey) {
-    return { ok: false, done: false, error: "No Anthropic API key configured (set ANTHROPIC_API_KEY in the Railway worker env)" };
+    return { ok: false, done: false, error: "No Anthropic API key configured (set ANTHROPIC_API_KEY in POP Admin Portal or worker env)" };
   }
+  const activeModel = sharedFeature?.primary_model?.replace(/^(?:anthropic-direct|anthropic)\//i, "").trim() || RICH_PDF_MODEL;
   const offset = typeof opState.cursor === "number" ? opState.cursor : 0;
   const groups = new Set<string>();
 
@@ -434,10 +441,10 @@ export async function handleRichPdfExtract(opState: OpState): Promise<BatchResul
           if (res.result.type === "succeeded") {
             let outcome: { text: string } | { error: string };
             try { outcome = { text: messageText(res.result.message) }; } catch (e) { outcome = { error: (e as Error).message }; }
-            if (await saveResult(item, outcome, groups)) processed++; else failed++;
+            if (await saveResult(item, outcome, groups, activeModel)) processed++; else failed++;
             done.add(item.asset_id);
           } else if (res.result.type === "errored" && res.result.error.error?.type === "invalid_request_error") {
-            await saveResult(item, { error: `batch request rejected: ${res.result.error.error.message ?? "invalid request"}` }, groups);
+            await saveResult(item, { error: `batch request rejected: ${res.result.error.error.message ?? "invalid request"}` }, groups, activeModel);
             failed++; done.add(item.asset_id);
           }
           // errored (server), canceled, expired: left for the direct fallback below.
@@ -445,7 +452,7 @@ export async function handleRichPdfExtract(opState: OpState): Promise<BatchResul
       }
       const rest = pending.items.filter((i) => !done.has(i.asset_id));
       if (rest.length > 0) {
-        const direct = await readDirect(apiKey, rest, groups);
+        const direct = await readDirect(apiKey, rest, groups, activeModel);
         processed += direct.ok; failed += direct.failed;
       }
       await rollUp(groups);
@@ -461,7 +468,7 @@ export async function handleRichPdfExtract(opState: OpState): Promise<BatchResul
     const batch = await anthropic(apiKey).messages.batches.create({
       requests: work.items.map((item) => {
         const t = work.texts.get(item.asset_id)!;
-        return { custom_id: item.asset_id, params: richPdfRequestParams(richPdfUserMessage(item.doc_kind, t.filename, t.text)) };
+        return { custom_id: item.asset_id, params: richPdfRequestParams(richPdfUserMessage(item.doc_kind, t.filename, t.text), activeModel) };
       }),
     });
     await writePending({ batch_id: batch.id, submitted_at: new Date().toISOString(), cursor_after: work.scanOffset, items: work.items });

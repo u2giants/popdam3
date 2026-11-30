@@ -10,6 +10,7 @@ import { db, type DB } from "../supabase.js";
 import { config } from "../config.js";
 import { getOpenRouterApiKey } from "../openrouter-key.js";
 import { logger } from "../logger.js";
+import { getSharedPopdamFeature } from "../shared-ai-config.js";
 import type { ChatMessage } from "../openrouter.js";
 import { getRuntimeModelCapabilities } from "../model-capabilities.js";
 import { executeStructuredOutput } from "../structured-output.js";
@@ -49,6 +50,12 @@ let classCacheExpires = 0;
 
 export async function getClassificationModel(): Promise<string> {
   if (cachedClassModel && Date.now() < classCacheExpires) return cachedClassModel;
+  const sharedFeature = await getSharedPopdamFeature("text_classification").catch(() => null);
+  if (sharedFeature?.primary_model) {
+    cachedClassModel = sharedFeature.primary_model;
+    classCacheExpires = Date.now() + 60_000;
+    return cachedClassModel;
+  }
   const client = db();
   const { data, error } = await client
     .from("admin_config")

@@ -85,15 +85,23 @@ describe("SettingsPage AI Settings navigation", () => {
     expect(screen.getByRole("heading", { name: "General" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Step 1 · Model Pool" }));
-    expect(await screen.findByRole("heading", { name: "Step 1 — Model Pool" })).toBeInTheDocument();
+    expect(await screen.findByText("Step 1 — Model Pool")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Open PopDAM AI Settings in POP Admin Portal/i })).toHaveAttribute(
+      "href",
+      "https://admin.designflow.app/ai-settings?app=popdam",
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Step 2 · AI Features" }));
-    expect(await screen.findByRole("heading", { name: "Step 2 — AI Features" })).toBeInTheDocument();
+    expect(await screen.findByText("Step 2 — AI Features")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Open PopDAM AI Settings in POP Admin Portal/i })).toHaveAttribute(
+      "href",
+      "https://admin.designflow.app/ai-settings?app=popdam",
+    );
   });
 
   it("opens directly to a deep-linked AI Settings sub-tab", async () => {
     renderSettingsPage("/settings?tab=ai-settings&sub=model-pool");
-    expect(await screen.findByRole("heading", { name: "Step 1 — Model Pool" })).toBeInTheDocument();
+    expect(await screen.findByText("Step 1 — Model Pool")).toBeInTheDocument();
   });
 
   it("navigates from SettingsSearch to Step 2 · AI Features", async () => {
@@ -106,6 +114,6 @@ describe("SettingsPage AI Settings navigation", () => {
     const option = await screen.findByText("Step 2 · AI Features");
     fireEvent.mouseDown(option);
 
-    expect(await screen.findByRole("heading", { name: "Step 2 — AI Features" })).toBeInTheDocument();
+    expect(await screen.findByText("Step 2 — AI Features")).toBeInTheDocument();
   });
 });
