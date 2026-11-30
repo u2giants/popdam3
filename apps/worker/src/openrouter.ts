@@ -102,6 +102,15 @@ export class OpenRouterError extends Error {
   }
 }
 
+/** Error raised by the direct z.ai GLM Coding Plan endpoint; extends OpenRouterError so shared status/body handling works while keeping the message accurate. */
+export class ZaiCodingError extends OpenRouterError {
+  constructor(status: number, body: string) {
+    super(status, body);
+    this.name = "ZaiCodingError";
+    this.message = `z.ai coding ${status}: ${body.slice(0, 300)}`;
+  }
+}
+
 // ── Types ────────────────────────────────────────────────────────────────────
 
 export type ContentPart =
@@ -401,8 +410,20 @@ export function baseModelId(model: string): string {
   return model.split(":")[0].trim();
 }
 
+/** True when an upstream provider (e.g. z.ai code 1301) rejected the input via content filtering. */
+export function isContentFilterError(error: unknown): boolean {
+  const text = error instanceof OpenRouterError
+    ? `${error.status} ${error.body}`
+    : error instanceof Error
+      ? error.message
+      : String(error ?? "");
+  return /"contentFilter"|content[_ -]?filter|unsafe or sensitive content/i.test(text) ||
+    (/\b1301\b/.test(text) && /"error"\s*:|sensitive|filter/i.test(text));
+}
+
 export function isTerminalOpenRouterError(error: unknown): boolean {
   if (!(error instanceof OpenRouterError)) return false;
+  if (isContentFilterError(error)) return true;
   const body = error.body.toLowerCase();
   return error.status === 401 || error.status === 403 || error.status === 429 || error.status >= 500 ||
     /billing|credit|payment|invalid (?:image|media)|content[_ -]?policy|safety|moderation|blocked|refusal/.test(body);

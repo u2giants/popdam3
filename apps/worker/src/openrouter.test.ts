@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildOpenRouterBatchPayload, chatCompletion, getOpenRouterBatch, isOpenRouterLimited, isOpenRouterLimitError, isToolChoiceCompatibilityError, resetOpenRouterLimitForTests, submitOpenRouterBatch, withExactoRouting } from "./openrouter.js";
+import { buildOpenRouterBatchPayload, chatCompletion, getOpenRouterBatch, isContentFilterError, isOpenRouterLimited, isOpenRouterLimitError, isTerminalOpenRouterError, isToolChoiceCompatibilityError, OpenRouterError, resetOpenRouterLimitForTests, submitOpenRouterBatch, withExactoRouting } from "./openrouter.js";
 import { AmbiguousBatchSubmissionError, DefinitiveBatchRejectionError } from "./batch-submission-error.js";
 import { setOpenRouterRoutingForTests, setStraitlyApiKeyForTests, setStraitlyRoutingForTests } from "./provider-api-key.js";
 import { setZaiCodingOnlyForTests } from "./zai-coding.js";
@@ -250,4 +250,19 @@ test("OpenRouter 402/403 key-limit fails over to Straitly and remembers cooldown
     setStraitlyApiKeyForTests(null);
     setStraitlyRoutingForTests(null);
   }
+});
+
+test("classifies z.ai 1301 contentFilter responses as terminal", () => {
+  const zaiFilterBody = JSON.stringify({
+    contentFilter: [{ level: 2, role: "user" }],
+    error: { code: "1301", message: "System detected potentially unsafe or sensitive content in input or generation." },
+  });
+  const err = new OpenRouterError(400, zaiFilterBody);
+  assert.equal(isContentFilterError(err), true);
+  assert.equal(isTerminalOpenRouterError(err), true);
+  assert.equal(isContentFilterError(`Structured output failed: json_object: z.ai coding 400: ${zaiFilterBody}`), true);
+
+  const plain400 = new OpenRouterError(400, JSON.stringify({ error: { code: "1210", message: "bad image" } }));
+  assert.equal(isContentFilterError(plain400), false);
+  assert.equal(isTerminalOpenRouterError(plain400), false);
 });

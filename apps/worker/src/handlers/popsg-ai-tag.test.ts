@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { handlePopSGAiTag, popsgVisionTags, type PopSGVisionFile } from "./popsg-ai-tag.js";
+import { handlePopSGAiTag, popsgVisionTags, tagPopSGFile, type PopSGVisionFile } from "./popsg-ai-tag.js";
+import { ZaiCodingError } from "../zai-coding.js";
 import type { OpState } from "../types.js";
 
 const cfg = { models: ["z-ai/glm-5.3-flash"], run_id: "popsg-1", discover: true, untagged_only: true, concurrency: 4 };
@@ -71,4 +72,48 @@ test("batches Phase 2 file-name character lookups for todo files (#1505)", async
   assert.equal(r.ok, true);
   assert.deepEqual(queried, ["a"]);
   assert.deepEqual(passed.get("a"), ["c1", "c2"]);
+});
+
+test("skips terminal content_filtered and image_unavailable failures on vision-v2, while retrying ai_call (#1505)", async () => {
+  const seen: string[] = [];
+  const r = await handlePopSGAiTag(op(), {
+    config: cfg,
+    refreshSearch: async () => 0,
+    fetchPage: async () => [file("a"), file("b"), file("c"), file("d")],
+    doneStates: async () => new Map([
+      ["a", { status: "failed", attempt_count: 3, rule_version: "vision-v2", error_code: "content_filtered" }],
+      ["b", { status: "failed", attempt_count: 1, rule_version: "vision-v2", error_code: "image_unavailable" }],
+      ["c", { status: "failed", attempt_count: 2, rule_version: "vision-v2", error_code: "ai_call" }],
+      ["d", { status: "failed", attempt_count: 1, rule_version: "vision-v1", error_code: "content_filtered" }],
+    ]),
+    loadScrapeCharacters: async () => new Map(),
+    tagFile: async (f) => { seen.push(f.id); return { outcome: "tagged" }; },
+  });
+  assert.equal(r.ok, true);
+  assert.equal(r.skipped, 2);
+  assert.equal(r.tagged, 2);
+  assert.deepEqual(seen.sort(), ["c", "d"]);
+});
+
+test("tagPopSGFile records content_filtered without retrying and returns unavailable (#1505)", async () => {
+  const writes: Array<{ fileId: string; fields: Record<string, unknown> }> = [];
+  let modelCalls = 0;
+  const outcome = await tagPopSGFile(file("f1"), "z-ai/glm-5.3-flash", 4, [], {
+    fetchImageData: async () => ({ base64: "AA==", mimeType: "image/jpeg" }),
+    loadCatalog: async () => ({ licensorMap: {}, licensors: new Map(), properties: [], propertyCharacters: new Map(), licensorCharacters: new Map() }),
+    buildPrompt: async () => "system prompt",
+    getApiKey: async () => "",
+    callModel: async () => {
+      modelCalls++;
+      throw new ZaiCodingError(400, JSON.stringify({ contentFilter: [{ level: 2, role: "user" }], error: { code: "1301", message: "System detected potentially unsafe or sensitive content" } }));
+    },
+    writeState: async (fileId, fields) => { writes.push({ fileId, fields }); },
+  });
+  assert.equal(modelCalls, 1);
+  assert.equal(outcome.outcome, "unavailable");
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].fileId, "f1");
+  assert.equal(writes[0].fields.status, "failed");
+  assert.equal(writes[0].fields.error_code, "content_filtered");
+  assert.equal(writes[0].fields.attempt_count, 4);
 });
