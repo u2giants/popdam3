@@ -15,9 +15,9 @@ begin
   -- a status-only update keeps stored facts
   perform core.upsert_ai_provider_rule('zztest/model','zzfam/*','vision_tagging','allow','zztest2');
   select * into r from core.ai_provider_registry where id = v_id;
-  if r.status <> 'allow' or r.reporting_app <> 'zztest2' or r.image_input is distinct from false
-     or r.notes <> 'n1' or r.evidence_url <> 'https://example.invalid/1'
-     or r.request_tips <> '{"no_strict_schema":true}'::jsonb then
+  if r.status is distinct from 'allow' or r.reporting_app is distinct from 'zztest2' or r.image_input is distinct from false
+     or r.notes is distinct from 'n1' or r.evidence_url is distinct from 'https://example.invalid/1'
+     or r.request_tips is distinct from '{"no_strict_schema":true}'::jsonb then
     raise exception 'FAIL: status-only upsert lost stored facts: %', row_to_json(r);
   end if;
 
