@@ -19,7 +19,7 @@ provider allow/block lists; they read this one.
 | `core.ai_provider_observation` | Append-only call outcomes reported by apps |
 | `core.ai_provider_registry_effective` | Rules plus a 7-day calls / failures / failure-rate rollup |
 | `core.upsert_ai_provider_rule(...)` | Write or replace a rule (service_role) |
-| `core.report_ai_provider_observation(...)` | Append one outcome (service_role, DesignFlow backend runtime) |
+| `core.report_ai_provider_observation(...)` | Append one outcome (service_role and the runtime roles for DesignFlow backend and Item Master) |
 
 Columns: `model_id` (OpenRouter model, e.g. `z-ai/glm-5.3-flash`),
 `provider_slug` (OpenRouter endpoint tag, e.g. `relace/fp4`, or a family
@@ -35,7 +35,9 @@ wildcard `sail-research/*`), `task_scope` (`vision_tagging`,
 1. Load the rules for your model at start-up and refresh at least hourly
    (`select * from core.ai_provider_registry_effective where model_id = $1`).
    Apps that already use `core.get_app_ai_runtime_config(...)` read its
-   `provider_rules` array, which includes rules for all models.
+   `provider_rules` array, which includes rules for all models. Item Master
+   loads only the five rule fields listed below. Oracle uses its dedicated
+   shared routing connection when its scoped role is deployed.
    If the read fails, keep the last good copy; never call with no rules
    loaded if a copy was ever loaded.
 2. A rule matches a candidate provider when its `task_scope` is `*` or one
@@ -58,3 +60,8 @@ wildcard `sail-research/*`), `task_scope` (`vision_tagging`,
 
 Read access: `authenticated`, `service_role`, `ai_readonly_reader`, `designflow_prod_backend_runtime`
 (other logins get a grant when they adopt). Nobody but `service_role` writes the tables directly.
+
+Item Master reads exactly `model_id`, `provider_slug`, `task_scope`, `status`,
+`request_tips` with `designflow_prod_item_master_runtime`. The role also
+executes the report function. Its login does not receive the broader app
+settings function, provider keys, notes, or observation reads. See #7294.
