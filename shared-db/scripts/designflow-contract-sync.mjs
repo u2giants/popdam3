@@ -26,6 +26,7 @@ import { productionCatalogQuery, verifyCatalogProof } from './lib/designflow-db-
 import { runGitHubCommand } from './lib/github-transport.mjs';
 import { createTreeReader } from './lib/github-tree.mjs';
 import { releasePolicy } from './designflow-db-release.mjs';
+import { fetchReadOnlyQuery } from './lib/designflow-db-query-fetch.mjs';
 
 const CANONICAL = 'popcre/shared-db';
 const PROJECT = 'qsllyeztdwjgirsysgai';
@@ -55,10 +56,9 @@ const manifestTree = createTreeReader({
 });
 
 async function readProduction(query) {
-  const response = await fetch(`https://api.supabase.com/v1/projects/${PROJECT}/database/query`, {
+  const response = await fetchReadOnlyQuery(`https://api.supabase.com/v1/projects/${PROJECT}/database/query`, {
     method: 'POST',
     redirect: 'error',
-    signal: AbortSignal.timeout(30_000),
     headers: {
       Authorization: `Bearer ${process.env.SUPABASE_ACCESS_TOKEN}`,
       'Content-Type': 'application/json',
