@@ -19,6 +19,7 @@ import { isValidAutoResumeCursor } from "../operation-retry.js";
 import { readFileSync } from "node:fs";
 import type { OpState } from "../types.js";
 import { config } from "../config.js";
+import { resetProviderRegistryForTests, setProviderRegistryLoaderForTests } from "../provider-registry.js";
 
 const GROUP_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const ASSET_A = "11111111-1111-4111-8111-111111111111";
@@ -930,6 +931,33 @@ test("groups dropped while rebuilding a claimed payload are recorded when it is 
     assert.equal(pending.provider_pin, "anthropic", "the submission stamps the identity it used, not Settings");
   } finally {
     restore();
+  }
+});
+
+test("a cold registry failure defers new group work and preserves a held submission receipt", async () => {
+  const { PreSubmissionError } = await import("../batch-submission-error.js");
+  setProviderRegistryLoaderForTests(async () => { throw new Error("registry offline"); });
+  const state = { status: "running", cursor: 3, run_id: "run1" } as OpState;
+  const dependencies = deps({
+    client: recordingClient(),
+    apiKey: "test-key",
+    models: { primary: "test/vision-model:batch", fallback: null, providerPin: null },
+    fetchGroups: async () => assert.fail("must not prepare or submit while the registry is offline"),
+  });
+  try {
+    const deferred = await handleStyleGroupProfiles(state, dependencies);
+    assert.deepEqual(deferred, { ok: true, done: false, nextOffset: 3, state_transition: "yield_without_save" });
+    const held = {
+      ...state,
+      external_job: {
+        version: 1, phase: "submitting", provider: "openrouter", model: "test/vision-model:batch", lease_token: "lease-1",
+        page_cursor: 3, next_cursor: GROUP_ID, scope: "style_group", group_items: [], items: [],
+      },
+    } as OpState;
+    await assert.rejects(handleStyleGroupProfiles(held, dependencies), (error: unknown) =>
+      error instanceof PreSubmissionError && error.permanent === false && /provider rules/.test(error.message));
+  } finally {
+    resetProviderRegistryForTests();
   }
 });
 
