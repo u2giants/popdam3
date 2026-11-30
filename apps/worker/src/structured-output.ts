@@ -2,6 +2,8 @@ import { baseModelId, chatCompletion, isOpenRouterLimitError, isOpenRouterLimite
 import { recordOpenRouterSchema, withOpenRouterTask } from "./openrouter-call-log.js";
 import { buildStructuredOutputPlan, type CapabilityOverride, type ModelCapabilities, type StructuredOutputMethod } from "./model-capabilities.js";
 import { recordProviderAttempt } from "./provider-health.js";
+import { zaiCodingChatCompletion, zaiCodingKeyIfAvailable } from "./zai-coding.js";
+import { logger } from "./logger.js";
 import {
   applyMaxTokensCap,
   buildSafeObservationDetail,
@@ -17,7 +19,7 @@ import {
 } from "./provider-registry.js";
 
 export interface OutputAttempt { method: StructuredOutputMethod; status: "success" | "failed"; latencyMs: number; requestedForm?: string; httpStatus?: number; error?: string; parse?: "ok" | "failed"; validation?: "ok" | "failed"; usage?: unknown; providerInfo?: OpenRouterProviderInfo; /** Endpoint that served or failed this call (e.g. straitly, openrouter). */ endpoint?: string; /** True when the endpoint itself failed (outage, overload, timeout), not the answer. */ endpointFailure?: boolean; }
-export interface ExecuteStructuredOutputOptions<T> { apiKey: string; model: string; messages: ChatMessage[]; schemaName: string; schema: Record<string, unknown>; validate: (value: Record<string, unknown>) => T; capabilities: ModelCapabilities; override?: CapabilityOverride; timeoutMs?: number; maxTokens?: number; provider?: ChatCompletionRequest["provider"]; completion?: typeof chatCompletion; isTerminalError?: (error: unknown) => boolean; /** Stop starting new methods once this many ms have passed. */ budgetMs?: number; /** Retry a bad answer with no reported host on OpenRouter (default: only on the normal chat path). */ otherProviderRetry?: boolean; /** Send to OpenRouter first; Straitly only as the backup on an endpoint error. */ openRouterFirst?: boolean; /** Registry task scopes (e.g. ["vision_tagging", "structured_vision_tagging"] or ["text"]). */ taskScopes?: string[]; /** Optional registry request_tips override. */ requestTips?: AiProviderRequestTips; }
+export interface ExecuteStructuredOutputOptions<T> { apiKey: string; model: string; messages: ChatMessage[]; schemaName: string; schema: Record<string, unknown>; validate: (value: Record<string, unknown>) => T; capabilities: ModelCapabilities; override?: CapabilityOverride; timeoutMs?: number; maxTokens?: number; provider?: ChatCompletionRequest["provider"]; completion?: typeof chatCompletion; isTerminalError?: (error: unknown) => boolean; /** Stop starting new methods once this many ms have passed. */ budgetMs?: number; /** Retry a bad answer with no reported host on OpenRouter (default: only on the normal chat path). */ otherProviderRetry?: boolean; /** Send to OpenRouter first; Straitly only as the backup on an endpoint error. */ openRouterFirst?: boolean; /** Registry task scopes (e.g. ["vision_tagging", "structured_vision_tagging"] or ["text"]). */ taskScopes?: string[]; /** Optional registry request_tips override. */ requestTips?: AiProviderRequestTips; /** z-ai/ GLM on the normal chat path tries the owner's z.ai subscription first (default true). */ zaiFirst?: boolean; }
 
 export function parseStructuredJson(content?: string): Record<string, unknown> | null {
   if (!content?.trim()) return null;
@@ -81,6 +83,23 @@ export function withIgnoredProviders(provider: ChatCompletionRequest["provider"]
 }
 
 export async function executeStructuredOutput<T>(options: ExecuteStructuredOutputOptions<T>): Promise<{ value: T; outputMode: StructuredOutputMethod; attempts: OutputAttempt[]; usage?: unknown; providerInfo?: OpenRouterProviderInfo; repairCount: number }> {
+  // Owner ruling 2026-11-30: every z-ai/ GLM feature uses the z.ai GLM Coding Plan
+  // subscription first; OpenRouter/Straitly only when it is busy, limited or fails.
+  if (!options.completion && options.zaiFirst !== false && !isHardProviderPin(options.provider)) {
+    const zaiKey = await zaiCodingKeyIfAvailable(options.model);
+    if (zaiKey) {
+      try {
+        return await executeStructuredOutput({
+          ...options, apiKey: zaiKey, completion: zaiCodingChatCompletion, zaiFirst: false, otherProviderRetry: false, openRouterFirst: false,
+          isTerminalError: () => true, taskScopes: undefined, override: undefined,
+          requestTips: { ...(options.requestTips ?? {}), image_as_base64: true },
+          capabilities: { ...options.capabilities, tools: false, toolChoice: false, toolChoiceModes: [], structuredOutputs: false, jsonObject: true, prefer: ["json_object"], source: "override" },
+        });
+      } catch (error) {
+        logger.warn("structured-output: z.ai subscription failed, falling back to OpenRouter", { model: options.model, task: options.schemaName, error: safe(error).slice(0, 300) });
+      }
+    }
+  }
   const completion = options.completion ?? chatCompletion;
   const usesOpenRouter = completion === chatCompletion;
   const isTerminalError = options.isTerminalError ?? isTerminalOpenRouterError;

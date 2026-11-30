@@ -707,6 +707,7 @@ export async function callTagAssetModel(
     apiKey: selectedApiKey, model, messages, schemaName: "tag_asset", schema: tagAssetSchemaForCharacters(characterCatalogIds),
     capabilities, timeoutMs, maxTokens, provider: directMeta || directColab ? undefined : provider, budgetMs: TAG_LADDER_BUDGET_MS,
     openRouterFirst: !directMeta && !directColab && model.trim().toLowerCase().startsWith("z-ai/"),
+    zaiFirst: false, // subscription already tried above
     taskScopes: directMeta || directColab ? undefined : ["vision_tagging", "structured_vision_tagging"],
     completion: directMeta ? metaChatCompletion : directColab ? colabChatCompletion : undefined,
     isTerminalError: directMeta
