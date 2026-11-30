@@ -31,25 +31,37 @@ export async function zaiCodingCap(): Promise<number> {
 }
 
 // Self-tuning cap (owner ask 2026-11-29: keep probing above 6). Starts at the
-// configured cap; after PROBE_MS with no rate-limit it tries one more; a rate
-// limit (1302) steps back down by one. Never above MAX_CAP.
+// configured base cap. A 1302 burst fails every in-flight call at once, so one
+// burst lowers the cap once (later 1302s within DECREASE_HOLD_MS are ignored),
+// multiplicatively and never below MIN_CAP. Below base it climbs back +1 every
+// RECOVER_MS without a limit; at/above base it probes +1 every PROBE_MS up to MAX_CAP.
+const RECOVER_MS = 2 * 60_000;
 const PROBE_MS = 10 * 60_000;
+const DECREASE_HOLD_MS = 30_000;
+const MIN_CAP = 3;
 const MAX_CAP = 32;
 let tunedCap: number | null = null;
 let lastStepAt = 0;
+let lastDecreaseAt = -Infinity;
 async function effectiveCap(now = Date.now()): Promise<number> {
   const base = await zaiCodingCap().catch(() => 0);
   if (base === 0) return 0;
   if (tunedCap === null) { tunedCap = base; lastStepAt = now; }
-  if (now - lastStepAt >= PROBE_MS && now >= limitedUntil && tunedCap < MAX_CAP) {
+  const recovering = tunedCap < base;
+  if (now - lastStepAt >= (recovering ? RECOVER_MS : PROBE_MS) && now >= limitedUntil && tunedCap < MAX_CAP) {
     tunedCap++; lastStepAt = now;
-    logger.info("zai-coding: probing higher concurrency", { cap: tunedCap });
+    logger.info(recovering ? "zai-coding: cap recovering toward base" : "zai-coding: probing higher concurrency", { cap: tunedCap, base, reason: recovering ? "no rate limit for 2 min" : "no rate limit for 10 min" });
   }
   return tunedCap;
 }
 function onRateLimited(now = Date.now()): void {
-  if (tunedCap !== null && tunedCap > 1) { tunedCap--; logger.info("zai-coding: rate limited, cap lowered", { cap: tunedCap }); }
-  lastStepAt = now;
+  if (tunedCap === null || now - lastDecreaseAt < DECREASE_HOLD_MS) return; // same burst
+  const next = Math.max(Math.min(MIN_CAP, tunedCap), Math.floor(tunedCap * 0.75));
+  lastDecreaseAt = now; lastStepAt = now;
+  if (next < tunedCap) {
+    logger.info("zai-coding: rate limited, cap lowered", { from: tunedCap, cap: next, reason: "1302 rate limit" });
+    tunedCap = next;
+  }
 }
 export function zaiCodingTunedCapForTests(): number | null { return tunedCap; }
 
@@ -67,7 +79,7 @@ export function isZaiLimitError(status: number, body: string): boolean {
   return /\b(1113|1302|1303|1304|1305|1308|1310)\b|quota|limit|insufficient|balance/i.test(body) && status >= 400 && status < 500 && status !== 400;
 }
 
-export function resetZaiCodingForTests(): void { limitedUntil = 0; inFlight = 0; keyOverride = null; capOverride = null; tunedCap = null; lastStepAt = 0; }
+export function resetZaiCodingForTests(): void { limitedUntil = 0; inFlight = 0; keyOverride = null; capOverride = null; tunedCap = null; lastStepAt = 0; lastDecreaseAt = -Infinity; }
 
 export async function zaiCodingChatCompletion(apiKey: string, request: ChatCompletionRequest, timeoutMs = 60_000): Promise<ChatCompletionResult> {
   const { provider: _p, meta_max_output_tokens: _m, model, ...rest } = request;
