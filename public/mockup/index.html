@@ -8667,31 +8667,35 @@ function iccWorkerPart(){
     return 'self.__PL=self.__pl=' + k + ';self.__lut=new Float32Array([' + Array.from(lut, v => Math.round(v*1000)/1000).join(",") + ']);(' + plRgb.toString() + ')();\n' + s;
   }
   function plRgb(){
-    const L = self.__lut, G = 17, n = G - 1, t = [0, 0, 0];
+    const L = self.__lut, G = 17, n = G - 1, t = [0, 0, 0, 0];
     // a cache of recent colors (images repeat a lot of them), keyed by the 8-bit RGB
-    const keys = new Int32Array(65536).fill(-1), vals = new Uint8ClampedArray(65536*3);
+    const keys = new Int32Array(65536).fill(-1), vals = new Uint8ClampedArray(65536*4);
     self.__plRgb = function(R, Gr, B, d, o){
-      if(self.__pl === 2){ d[o] = d[o + 1] = d[o + 2] = 255; return; }
       R = R <= 0 ? 0 : R >= 1 ? 1 : R; Gr = Gr <= 0 ? 0 : Gr >= 1 ? 1 : Gr; B = B <= 0 ? 0 : B >= 1 ? 1 : B;
-      const key = ((R*255 + 0.5) << 16) | ((Gr*255 + 0.5) << 8) | (B*255 + 0.5), h = ((key*0x9E3779B1) >>> 16) & 0xffff, h3 = h*3;
-      if(keys[h] === key){ d[o] = vals[h3]; d[o + 1] = vals[h3 + 1]; d[o + 2] = vals[h3 + 2]; return; }
+      const key = ((R*255 + 0.5) << 16) | ((Gr*255 + 0.5) << 8) | (B*255 + 0.5), h = ((key*0x9E3779B1) >>> 16) & 0xffff, h3 = h*4;
+      if(keys[h] === key){ if(self.__pl === 2){ d[o] = d[o + 1] = d[o + 2] = vals[h3 + 3]; return; } d[o] = vals[h3]; d[o + 1] = vals[h3 + 1]; d[o + 2] = vals[h3 + 2]; return; }
       const x = R*n, y = Gr*n, z = B*n;
       const i = Math.min(n - 1, x | 0), j = Math.min(n - 1, y | 0), k = Math.min(n - 1, z | 0), fx = x - i, fy = y - j, fz = z - k;
-      t[0] = t[1] = t[2] = 0;
+      t[0] = t[1] = t[2] = t[3] = 0;
       for(let q = 0; q < 8; q++){
         const a = q >> 2 & 1, b = q >> 1 & 1, c = q & 1, w = (a ? fx : 1 - fx)*(b ? fy : 1 - fy)*(c ? fz : 1 - fz);
-        if(!w) continue; const p = (((i + a)*G + j + b)*G + k + c)*3;
-        t[0] += w*L[p]; t[1] += w*L[p + 1]; t[2] += w*L[p + 2];
+        if(!w) continue; const p = (((i + a)*G + j + b)*G + k + c)*4;
+        t[0] += w*L[p]; t[1] += w*L[p + 1]; t[2] += w*L[p + 2]; t[3] += w*L[p + 3];
       }
-      d[o] = vals[h3] = 255 - 255*t[0]; d[o + 1] = vals[h3 + 1] = 255 - 255*t[1]; d[o + 2] = vals[h3 + 2] = 255 - 255*t[2]; keys[h] = key;
+      vals[h3] = 255 - 255*t[0]; vals[h3 + 1] = 255 - 255*t[1]; vals[h3 + 2] = 255 - 255*t[2]; vals[h3 + 3] = 255 - 255*t[3]; keys[h] = key;
+      if(self.__pl === 2){ d[o] = d[o + 1] = d[o + 2] = vals[h3 + 3]; return; }
+      d[o] = vals[h3]; d[o + 1] = vals[h3 + 1]; d[o + 2] = vals[h3 + 2];
     };
   }
-  // RGB -> C M Y (K = 0) that the final conversion turns back into the same RGB: solved once per profile
+  // RGB -> C M Y K that the final conversion turns back into the same RGB: solved once per profile. Dark colors take some K
+  // (C M Y alone can't reach a deep navy: Pantone 294 C came out a light purple, kitchenmat_6c_art, 8.13)
   function inverseTable(conv){
-    const G = 17, out = new Float32Array(G*G*G*3), f = [0, 0, 0], e = 0.02;
-    const err = (c, tgt) => { conv(c[0], c[1], c[2], 0, f); return [f[0]/255 - tgt[0], f[1]/255 - tgt[1], f[2]/255 - tgt[2]]; };
+    const G = 17, out = new Float32Array(G*G*G*4), f = [0, 0, 0], e = 0.02;
+    let K = 0;
+    const err = (c, tgt) => { conv(c[0], c[1], c[2], K, f); return [f[0]/255 - tgt[0], f[1]/255 - tgt[1], f[2]/255 - tgt[2]]; };
     for(let i = 0; i < G; i++) for(let j = 0; j < G; j++) for(let k = 0; k < G; k++){
       const tgt = [i/(G - 1), j/(G - 1), k/(G - 1)]; let c = [1 - tgt[0], 1 - tgt[1], 1 - tgt[2]];
+      K = Math.max(0, Math.min(1, (0.7 - Math.max(tgt[0], tgt[1], tgt[2]))/0.7))*0.95;
       for(let it = 0; it < 14; it++){
         const r0 = err(c, tgt); if(Math.abs(r0[0]) + Math.abs(r0[1]) + Math.abs(r0[2]) < 0.004) break;
         const J = [0, 1, 2].map(q => { const cc = c.slice(); cc[q] = Math.min(1, cc[q] + e); const r1 = err(cc, tgt); const h = cc[q] - c[q] || -e; if(cc[q] === c[q]){ cc[q] -= e; const r2 = err(cc, tgt); return r2.map((v, z) => (v - r0[z])/(-e)); } return r1.map((v, z) => (v - r0[z])/h); });
@@ -8702,7 +8706,7 @@ function iccWorkerPart(){
         const x = [0, 1, 2].map(q => det(M.map((row, z) => row.map((v, w) => w === q ? -r0[z] : v)))/D);
         c = c.map((v, q) => Math.max(0, Math.min(1, v + 0.9*x[q])));
       }
-      const p = ((i*G + j)*G + k)*3; out[p] = c[0]; out[p + 1] = c[1]; out[p + 2] = c[2];
+      const p = ((i*G + j)*G + k)*4; out[p] = c[0]; out[p + 1] = c[1]; out[p + 2] = c[2]; out[p + 3] = K;
     }
     return out;
   }
@@ -8722,7 +8726,22 @@ function iccWorkerPart(){
     try{
       const s = new TextDecoder("latin1").decode(u8);
       // Multiply and Screen come out almost the same either way; the others (Color Burn, Overlay, Soft Light...) do not
-      return /\/CS\s*\/DeviceCMYK/.test(s) && /\/BM\s*\/(?!Normal\b|Compatible\b|Multiply\b|Screen\b)[A-Za-z]+/.test(s);
+      // a CMYK group: /DeviceCMYK, or an ICC profile with 4 inks (Illustrator writes /CS [/ICCBased n 0 R] for a CMYK document)
+      let cmyk = /\/CS\s*\/DeviceCMYK/.test(s);
+      if(!cmyk){
+        const obj = id => { const m = new RegExp("[\\r\\n]" + id + " 0 obj\\s*").exec(s); return m ? s.slice(m.index + m[0].length, m.index + m[0].length + 300) : ""; };
+        const fourInks = id => /\/N\s+4\b/.test(obj(id));
+        const re = /\/CS\s*(?:(\d+)\s+0\s+R|\[\s*\/ICCBased\s+(\d+)\s+0\s+R)[^>]{0,120}\/S\s*\/Transparency/g; let m, n = 0;
+        while(!cmyk && (m = re.exec(s)) && n++ < 50){
+          if(m[2]) cmyk = fourInks(m[2]);
+          else { const a = obj(m[1]).match(/^\[\s*\/ICCBased\s+(\d+)\s+0\s+R/); cmyk = !!a && fourInks(a[1]); }
+        }
+      }
+      if(!cmyk) return false;
+      // blend modes other than Normal/Multiply/Screen, or see-through objects (opacity under 100 %): in a CMYK document
+      // Illustrator mixes those on the inks, so a 60 % red over white is a salmon, not a pink (kitchenmat_6c_art, Andre 8.13)
+      // (only with spot colors: plain CMYK and RGB art with opacity already looks right the usual way, and changed when sent through here)
+      return /\/BM\s*\/(?!Normal\b|Compatible\b|Multiply\b|Screen\b)[A-Za-z]+/.test(s) || (/\/(?:ca|CA)\s+0?\.\d*[1-9]/.test(s) && /\/(?:Separation|DeviceN)\b/.test(s));
     }catch(e){ return false; }
   }
 
@@ -84023,15 +84042,16 @@ confirmButton($("newBtn"), newMockup);
 api.loadFile=loadFile; api.state=S;
 }
 </script>
-<script>const APP_BUILD="2026-11-30 12:14 PM EST · b9edd34";</script>
+<script>const APP_BUILD="2026-11-30 4:20 PM EST · 101dd8a";</script>
 <script>
 /* ---------- version history ----------
    1.x Shadowbox Mockup (standalone) · 2.x Canvas Mockup (standalone)
    3.x Product Mockups (both tools in one page) · 4.x Product Mockups on the Pop Creations design system
    A new feature set bumps the second number; a big change in structure or look bumps the first.
    Notes: short, most important first; cosmetic changes summed up in one "Visual updates" line. */
-const APP_VERSION="8.12";
+const APP_VERSION="8.13";
 const CHANGELOG=[
+  {v:"8.13", date:"2026-11-30", items:["Pantone colors with transparency in CMYK files now mix like in Illustrator (a Pantone red at 60% came out pink instead of salmon)."]},
   {v:"8.12", date:"2026-11-27", items:["Kitchen Mat: the diamond texture in the PNG looks like the view (it came out weaker)."]},
   {v:"8.11", date:"2026-11-26", items:["Kitchen Mat in any shape: it follows the art, like MDF Die-Cut (art that fills the artboard makes the artboard's rectangle; a DIELINE layer can set the cut).", "Kitchen Mat: the top is smooth, with only the cushion and the fine diamond texture (the soft squares are gone)."]},
   {v:"8.10", date:"2026-11-24", items:["New product: Kitchen Mat (Home Goods › Floor & Mats). The artboard is the mat: cushioned, rounded edge with the print over it, an embossed texture (Diamond, Basketweave or Leather) with size and strength, dark back.", "Create presentation: Cmd/Ctrl+S saves, Cmd/Ctrl+Z undoes (Shift to redo). Export all asks the file name first. Sizes and slide titles can be edited by clicking them on the slide.", "The page opens straight in the new look: the old home with the side bar no longer shows for a few seconds first.", "Choosing art (Replace, the drop zone): every file can be picked; some .ai files showed greyed out."]},
