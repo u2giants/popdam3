@@ -93,8 +93,21 @@ async function run(body: Record<string, unknown>, agentType = "windows-render", 
     "err",
     "pickWindowsNasPassword",
     "snapshotCommands",
+    "getSharedPopdamRuntimeConfig",
+    "unsealSharedApiKey",
+    "Deno",
     `const LOG_TAIL_LINES=50, COUNTER_HISTORY_LIMIT=60, WINDOWS_OFFLINE_MS=300000, REQUEST_AGE_MS=300000, DEFAULT_BATCH_SIZE=20, ADAPTIVE_IDLE_SECONDS=30, ADAPTIVE_ACTIVE_SECONDS=5; ${compiled}; return handleHeartbeat;`,
-  )(() => db, (b: any, k: string) => b[k] ?? null, (x: any) => x, (x: any) => x, pickWindowsNasPassword, snapshotCommands);
+  )(
+    () => db,
+    (b: any, k: string) => b[k] ?? null,
+    (x: any) => x,
+    (x: any) => x,
+    pickWindowsNasPassword,
+    snapshotCommands,
+    async () => null,
+    async () => null,
+    { env: { get: () => "" } },
+  );
   let response;
   for (let i = 0; i < repeats; i++) response = await invoke(body, "fixture-agent", agentType, "fixture");
   return { response, writes };
