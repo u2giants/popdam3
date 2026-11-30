@@ -16,17 +16,16 @@ Tracking issue: [#7294](https://github.com/popcre/shared-db/issues/7294). Handof
 | 0 | Contract + registry live (`core.ai_provider_registry*`) | ✅ done 2026-11-29 | migrations `20261225152001`, `…152102`, `…152202` on `main`; `docs/ai-provider-registry.md` |
 | 0b | PopDAM worker obeys it | ✅ done 2026-11-29 | `u2giants/popdam3` `apps/worker/src/provider-registry.ts` on `main` (commit 426f867e7 latest) |
 | 0c | Central admin edits it | ✅ done | `u2giants/central_admin` `src/modules/ai-settings/OpenRouterProvidersTab.tsx`, `server/src/supabaseAdmin.ts` `listOpenRouterProviders` |
-| 1 | Runtime config RPC returns provider rules | 🟡 partial 2026-11-30 | [#7299](https://github.com/popcre/shared-db/pull/7299) merged. [Shared preview](https://github.com/popcre/shared-db/actions/runs/46459963554) applied the exact migration and the service role read four rules alongside the existing settings. Production qualification stopped at the #7297 release lock. Replacement [#7302](https://github.com/popcre/shared-db/pull/7302) merged. |
+| 1 | Runtime config RPC returns provider rules | ✅ done 2026-11-30 | [#7299](https://github.com/popcre/shared-db/pull/7299) merged and [production apply](https://github.com/popcre/shared-db/actions/runs/46466902025) passed. All five app settings responses returned the original fields and the same five rules, including the existing block. |
 | 2 | Shared test vectors (cross-language truth) | ✅ done 2026-11-30 | [#7300](https://github.com/popcre/shared-db/pull/7300) merged. The 14 valid vectors matched PopDAM. Malformed input parity is tracked in [PopDAM #1577](https://github.com/u2giants/popdam3/issues/1577). Do not recreate the vectors. |
 | 3 | DesignFlow backend + item-master obey | 🟡 partial 2026-11-30 | [Backend #702](https://github.com/popcre/designflow-backend/pull/702) passed 4,907 tests on the develop projection and its sandbox candidate is live. [#7304](https://github.com/popcre/shared-db/pull/7304) supplies sandbox-only rehearsal roles. [Item Master #338](https://github.com/popcre/designflow-item-master/pull/338) passed 1,383 tests. [#7306](https://github.com/popcre/shared-db/pull/7306) gives Item Master exact read/report access. [#7303](https://github.com/popcre/shared-db/pull/7303) updates release admission. Both apps still need live routing proof. |
-| 4 | The Oracle obeys | 🟡 partial 2026-11-30 | [#740](https://github.com/u2giants/theoracle/pull/740) contains the Muse-approved transport integration. Shared vectors and direct-provider boundary tests passed. Full Brain CI and live proof remain open. |
+| 4 | The Oracle obeys | 🟡 partial 2026-11-30 | [#740](https://github.com/u2giants/theoracle/pull/740) and [#741](https://github.com/u2giants/theoracle/pull/741) merged and the Brain image built. Oracle uses a separate document database. The scoped shared connection in [#7310](https://github.com/popcre/shared-db/pull/7310) needs delivery alongside actual app routing proof. |
 | 5 | POP CRM worker obeys | 🟡 partial 2026-11-30 | [CRM #78](https://github.com/u2giants/popcrm-web/issues/78) has 484 passing tests, Muse's review, and the exact source now live in the website release. Background workers and Fireflies need the supported worker release and real routing proof. |
 | 6 | POP PIM — confirm no OpenRouter calls | ✅ done 2026-11-30 | Default branch `ce4efb277440487d3ecf46924c2c7b7e050d3068` searched. [Evidence in CRM #78](https://github.com/u2giants/popcrm-web/issues/78). Do not add an adapter. |
 | 7 | Live proof per app + close issues | ⬜ open | [#7294](https://github.com/popcre/shared-db/issues/7294) remains the delivery issue until the production database and app checks pass. |
 
-**Resume at step 1 production proof.** Reconcile the automatic production queue with
-the existing preview receipt for #7299. Continue step 3 in Albert's sandbox and
-step 4 Brain CI independently. Keep step 5 open for the actual worker release.
+**Resume at step 3 sandbox routing.** Continue the Item Master database grant,
+Oracle dedicated settings connection, and CRM worker proof on their linked issues.
 
 ---
 
@@ -140,8 +139,9 @@ Use the status table for current delivery evidence. The baseline below explains 
   cache 1 h, retry 60 s) as role `designflow_prod_backend_runtime`.
 - **DesignFlow item-master** (`popcre/designflow-item-master`, `develop`): OpenRouter callers
   `services/display-desc-draft.service.js`, `services/embedding.service.js`,
-  `services/hts-product-phrase.service.js`; settings `services/ai-settings.js`; it references
-  `get_app_ai_runtime_config` in 2 files.
+  `services/hts-product-phrase.service.js`; settings `services/ai-settings.js`. The app
+  runtime does not use `get_app_ai_runtime_config`. References in the mirrored
+  shared-db copy are documentation or shared database source.
 - **The Oracle** (`u2giants/theoracle`, `main`): `apps/brain/brain/llm.py` —
   `resolve_provider`, `gate_payload_for_provider` (line ~162, already filters parameters per
   provider), `post_chat_with_rescue` (~268), `post_chat_json_body` (~356), `log_openrouter_call`
@@ -156,7 +156,7 @@ Use the status table for current delivery evidence. The baseline below explains 
   (`src/features/settings/PopAdminEmbed.tsx`); no OpenRouter call found by search for
   `openrouter.ai/api|OPENROUTER|chat/completions` (2026-11-30).
 
-Nothing for steps 1–7 is committed anywhere yet.
+The STATUS table names the committed and deployed work. Do not redo the completed steps.
 
 ### 6. Key findings
 
@@ -189,9 +189,12 @@ Nothing for steps 1–7 is committed anywhere yet.
 ### 8. Design decisions
 
 **Locked (do not relitigate):**
-- L1 (2026-11-30): rules reach apps through `core.get_app_ai_runtime_config`, as a new top-level
-  key `provider_rules`: array of rows from `core.ai_provider_registry_effective` (all columns),
-  **for all models** (the table is small). No new RPC, no app-specific filtering in SQL.
+- L1 (2026-11-30): one shared provider registry supplies all model rules. Apps
+  already using the runtime config read its `provider_rules` array. Item Master
+  has a separate runtime login and reads the five routing columns with no
+  access to whole-app settings. Oracle’s document database stays separate.
+  Its dedicated shared connection reads Oracle seats and rule fields, and
+  reports failures with Oracle attribution.
 - L2: matching semantics are exactly `docs/ai-provider-registry.md` rules 2–4 (task scopes, `*`,
   `family/*` expansion via OpenRouter endpoints, block > prefer > allow, tips of matched rule).
 - L3: fail open: if the app has never loaded rules, call exactly as today; if a refresh fails, keep
@@ -291,7 +294,9 @@ Branch `sandbox-albert` → PR to `develop` → `main` per `GATEKEEPER.md`; iden
    endpoints: apply `ignore`/`order` only where the endpoint accepts a `provider` object).
 5. Item-master: same helper (copy the module; note source SHA in header) wired into
    `display-desc-draft.service.js`, `embedding.service.js`, `hts-product-phrase.service.js`,
-   reading `provider_rules` from its central-config reader.
+   reading the five routing columns from the shared registry under its
+   dedicated role. The live app does not acquire the general settings RPC,
+   provider keys, or private evidence fields.
 
 - **Done when:** unit tests pass all shared vectors; on the deployed sandbox, a call to
   `z-ai/glm-5.3-flash` logs a request body whose `provider.ignore` includes `relace/fp4` and whose
