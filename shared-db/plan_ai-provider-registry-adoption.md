@@ -14,18 +14,18 @@ Tracking issue: [#7294](https://github.com/popcre/shared-db/issues/7294). Handof
 | Step | What | State | Evidence |
 |---|---|---|---|
 | 0 | Contract + registry live (`core.ai_provider_registry*`) | ✅ done 2026-11-29 | migrations `20261225152001`, `…152102`, `…152202` on `main`; `docs/ai-provider-registry.md` |
-| 0b | PopDAM worker uses central routing | 🟡 partial | PopDAM already uses soft preferences and enforces loaded blocks. Verify and align its first-load failure behavior with L3. |
+| 0b | PopDAM worker uses central routing | ✅ done 2026-11-30 | [#1596](https://github.com/u2giants/popdam3/pull/1596) shipped the first-load guard. [Production proof](https://github.com/u2giants/popdam3/issues/1577#issuecomment-7293151147) verified the live worker and 33 successful calls with zero blocked-provider matches. |
 | 0c | Central admin edits it | ✅ done | `u2giants/central_admin` `src/modules/ai-settings/OpenRouterProvidersTab.tsx`, `server/src/supabaseAdmin.ts` `listOpenRouterProviders` |
 | 1 | Runtime config RPC returns provider rules | ✅ done 2026-11-30 | [#7299](https://github.com/popcre/shared-db/pull/7299) merged and [production apply](https://github.com/popcre/shared-db/actions/runs/46466902025) passed. All five app settings responses returned the original fields and the same five rules, including the existing block. |
-| 2 | Shared test vectors (cross-language truth) | ✅ done 2026-11-30 | [#7300](https://github.com/popcre/shared-db/pull/7300) merged. The 14 valid vectors matched PopDAM. Malformed input parity is tracked in [PopDAM #1577](https://github.com/u2giants/popdam3/issues/1577). Do not recreate the vectors. |
-| 3 | DesignFlow backend + item-master obey | 🟡 partial 2026-11-30 | [Backend #702](https://github.com/popcre/designflow-backend/pull/702) passed 4,907 tests on the develop projection and its sandbox candidate is live. [#7304](https://github.com/popcre/shared-db/pull/7304) supplies sandbox-only rehearsal roles. [Item Master #338](https://github.com/popcre/designflow-item-master/pull/338) passed 1,383 tests. [#7306](https://github.com/popcre/shared-db/pull/7306) gives Item Master exact read/report access. [#7303](https://github.com/popcre/shared-db/pull/7303) updates release admission. Both apps still need live routing proof. |
-| 4 | The Oracle obeys | 🟡 partial 2026-11-30 | [#740](https://github.com/u2giants/theoracle/pull/740) and [#741](https://github.com/u2giants/theoracle/pull/741) merged and the Brain image built. Oracle uses a separate document database. The scoped shared connection in [#7310](https://github.com/popcre/shared-db/pull/7310) needs delivery alongside actual app routing proof. |
-| 5 | POP CRM worker obeys | 🟡 partial 2026-11-30 | [CRM #78](https://github.com/u2giants/popcrm-web/issues/78) has 484 passing tests, Muse's review, and the exact source now live in the website release. Background workers and Fireflies need the supported worker release and real routing proof. |
+| 2 | Shared test vectors (cross-language truth) | ✅ done 2026-11-30 | [#7300](https://github.com/popcre/shared-db/pull/7300) merged. The 14 valid vectors matched PopDAM. [PopDAM #1577](https://github.com/u2giants/popdam3/issues/1577) closed after the malformed input checks shipped. Do not recreate the vectors. |
+| 3 | DesignFlow backend + item-master obey | 🟡 partial 2026-11-30 | [Production backend image test](https://github.com/popcre/designflow-backend/issues/677#issuecomment-7293151368) passed through the real gateway. [#7306](https://github.com/popcre/shared-db/pull/7306) delivered the scoped Item Master grant. [Item Master #338](https://github.com/popcre/designflow-item-master/pull/338) passed 1,385 tests. Its required first sandbox is occupied by [#335](https://github.com/popcre/designflow-item-master/pull/335), and the supplemental release proof was refused. |
+| 4 | The Oracle obeys | 🟡 partial 2026-11-30 | [#745](https://github.com/u2giants/theoracle/pull/745) merged and its Brain image built. [#7310](https://github.com/popcre/shared-db/pull/7310) delivered the scoped role and grant. [Production credential activation was refused](https://github.com/u2giants/theoracle/issues/734#issuecomment-7293423446). The connection and live routing proof remain open. |
+| 5 | POP CRM worker obeys | 🟡 partial 2026-11-30 | [#80](https://github.com/u2giants/popcrm-web/pull/80) passed 487 tests. The worker release gate refused the generic path, the OpenRouter key is disabled, and Fireflies returns 503. [Production blockers](https://github.com/u2giants/popcrm-web/issues/78#issuecomment-7293423414). |
 | 6 | POP PIM — confirm no OpenRouter calls | ✅ done 2026-11-30 | Default branch `ce4efb277440487d3ecf46924c2c7b7e050d3068` searched. [Evidence in CRM #78](https://github.com/u2giants/popcrm-web/issues/78). Do not add an adapter. |
 | 7 | Live proof per app + close issues | ⬜ open | [#7294](https://github.com/popcre/shared-db/issues/7294) remains the delivery issue until the production database and app checks pass. |
 
-**Resume at step 3 sandbox routing.** Continue the Item Master database grant,
-Oracle dedicated settings connection, and CRM worker proof on their linked issues.
+**Resume with the three blocked app releases.** See the [production handoff](https://github.com/popcre/shared-db/pull/7330) and the [current rollout evidence](https://github.com/popcre/shared-db/issues/7294#issuecomment-7293439138) before re-running any checks.
+
 
 ---
 
@@ -74,13 +74,13 @@ workflow.
 Albert asked for one company-wide allow/block/tips list that all apps obey. The registry was built
 (`popcre/shared-db#7245`/#7246), PopDAM adopted it (`u2giants/popdam3#1541`, PR #1544), and AI
 settings were then centralised into `central_admin`. On 2026-11-30 Albert asked whether the
-central refactor made the apps obey the list: it did not — the central page *edits* the list, but
-only PopDAM's code *reads* it at call time (checked 2026-11-30 9:00 AM EST: no
+central refactor made the apps obey the list. At that point the central page edited the list, and
+only PopDAM read it at call time (checked 2026-11-30 9:00 AM EST: no
 `ai_provider_registry` reference on the default branch of theoracle, popcrm-web, poppim-web,
 designflow-backend/item-master application code).
 
 Adoption issues already open (use them; do not open new ones): `popcre/designflow-backend#677`,
-`u2giants/theoracle#734`. Create one for POP CRM (`u2giants/popcrm-web`) only if none exists.
+`u2giants/theoracle#734`, and `u2giants/popcrm-web#78`.
 
 ### 4. Scope
 
@@ -90,7 +90,7 @@ Oracle, POP CRM worker obeying block/prefer/tips and reporting failures; POP PIM
 **NOT in this plan:**
 - Synology monitor (`u2giants/synology-monitor#47`) and ai-devops (`popcre/ai-devops#2925`) — not
   centrally managed apps; their own issues stay open, separate work.
-- PopDAM already uses soft preferences. Its original startup fallback is historical and must be checked against the revised L3.
+- PopDAM already used soft preferences. Its first-load guard now follows L3 and was verified in production. See step 0b.
 - Central admin UI changes (it already edits rules).
 - Automatic blocking from failure rates (report only; humans/AI decide blocks via evidence).
 - Changing which models any app uses.
