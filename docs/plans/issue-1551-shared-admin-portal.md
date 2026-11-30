@@ -11,7 +11,7 @@ read-when: implementing issue #1551 or any of its 7 child phase issues (#1552-#1
 - **Phase Child Issues:**
   - Phase 1 (Shared DB Contracts): https://github.com/u2giants/popdam3/issues/1552
   - Phase 2 (Shared Platform Repo, Shell, SSO, Coolify): https://github.com/u2giants/popdam3/issues/1553
-  - Phase 3 (Unified AI Settings — Step 1 & Step 2): https://github.com/u2giants/popdam3/issues/1554
+  - Phase 3 (Unified AI Settings — Step 1, Step 2 & OpenRouter Providers): https://github.com/u2giants/popdam3/issues/1554
   - Phase 4 (Unified Users & Roles — closes `popdam3#566`): https://github.com/u2giants/popdam3/issues/1555
   - Phase 5 (Migrate Data Admin into Combined Portal): https://github.com/u2giants/popdam3/issues/1556
   - Phase 6 (Cut Over PopDAM & DesignFlow): https://github.com/u2giants/popdam3/issues/1557
@@ -27,7 +27,7 @@ read-when: implementing issue #1551 or any of its 7 child phase issues (#1552-#1
 |---|---|---|---|---|
 | Phase 1: Shared DB contracts for per-app AI config & Users/Roles | #1552 | ⬜ open | 2026-11-29 | — |
 | Phase 2: Create `pop-admin` repo, portal shell, SSO & Coolify deploy | #1553 | ⬜ open | 2026-11-29 | — |
-| Phase 3: Unified AI Settings module (Step 1 pool + Step 2 features) | #1554 | ⬜ open | 2026-11-29 | — |
+| Phase 3: Unified AI Settings module (Step 1, Step 2 & OpenRouter Providers) | #1554 | ⬜ open | 2026-11-29 | — |
 | Phase 4: Unified Users & Roles module (close `popdam3#566`) | #1555 | ⬜ open | 2026-11-29 | — |
 | Phase 5: Migrate Data Admin from `popdam3` into combined portal | #1556 | ⬜ open | 2026-11-29 | — |
 | Phase 6: Cut over PopDAM & DesignFlow to shared AI Settings | #1557 | ⬜ open | 2026-11-29 | — |
@@ -38,7 +38,7 @@ read-when: implementing issue #1551 or any of its 7 child phase issues (#1552-#1
 ## 1. The ultimate goal — what we are actually trying to achieve
 
 Give POP Creations **one combined admin website** (`https://admin.designflow.app`) so an administrator goes to one place to manage:
-1. **AI Settings** across all five product applications (**PopDAM**, **DesignFlow**, **The Oracle**, **PopCRM**, and **PopPIM**) — using the exact same software for **Step 1 (Model Pool & per-app provider API keys)** and **Step 2 (scoping allowed models to each app's specific AI functions)**, while keeping each app's API keys and Step 1 pool isolated to that app.
+1. **AI Settings** across all five product applications (**PopDAM**, **DesignFlow**, **The Oracle**, **PopCRM**, and **PopPIM**) — using the exact same software for **Step 1 (Model Pool & per-app provider API keys)**, **Step 2 (scoping allowed models to each app's specific AI functions)**, and the company-wide **OpenRouter Providers** allow/block/prefer list (`core.ai_provider_registry`), while keeping each app's API keys and Step 1 pool isolated to that app.
 2. **Users & Roles** across all applications — replacing the legacy assumption that DesignFlow owns role administration and closing the gap where PopDAM and PopCRM have partial or missing role-assignment controls.
 3. **Data Admin** — bringing shared Master Data curation (Customers, Vendors, Licensors, Properties, Scraped Properties, duplicate merges) into the same admin portal instead of housing it inside the PopDAM repository.
 
@@ -76,9 +76,9 @@ On November 29, 2026, Albert reviewed the AI model-picker duplication across the
 ## 4. Scope — in and out
 
 ### In scope
-1. **Phase 1 (`#1552`):** Shared PostgreSQL tables, RLS policies, and `SECURITY DEFINER` RPCs in `popcre/shared-db` for per-app encrypted AI provider keys, shared live provider catalogs, per-app Step 1 pools, per-app Step 2 feature registries/assignments, and centralized Users & Roles management (completing the backend prerequisite for `u2giants/popdam3#566`).
+1. **Phase 1 (`#1552`):** Shared PostgreSQL tables, RLS policies, and `SECURITY DEFINER` RPCs in `popcre/shared-db` for per-app encrypted AI provider keys, shared live provider catalogs, per-app Step 1 pools, per-app Step 2 feature registries/assignments, admin updates to `core.ai_provider_registry` (`core.admin_upsert_ai_provider_rule`), and centralized Users & Roles management (completing the backend prerequisite for `u2giants/popdam3#566`).
 2. **Phase 2 (`#1553`):** New shared platform repository (`popcre/pop-admin`), React/Vite/Node portal shell, Microsoft/Azure Supabase Auth login (`administrator`-only), AES-256-GCM key sealing/unsealing, live provider catalog fetchers, CI, and Coolify dev/prod deployments (`admin-dev.designflow.app`, `admin.designflow.app`).
-3. **Phase 3 (`#1554`):** Unified **AI Settings** module (`Step 1 · Model Pool` + `Step 2 · AI Features`) supporting per-app selection across all five product apps (`popdam`, `designflow`, `oracle`, `popcrm`, `poppim`) with URL deep-linking and adversarial security/resilience tests.
+3. **Phase 3 (`#1554`):** Unified **AI Settings** module (`Step 1 · Model Pool`, `Step 2 · AI Features`, and editable company-wide `OpenRouter Providers` allow/block/prefer sub-tab) supporting per-app selection across all five product apps (`popdam`, `designflow`, `oracle`, `popcrm`, `poppim`) with URL deep-linking and adversarial security/resilience tests.
 4. **Phase 4 (`#1555`):** Unified **Users & Roles** module in `pop-admin`, retiring duplicate user/role mutation forms from PopDAM and PopCRM, updating shared ownership docs away from DesignFlow, and closing `u2giants/popdam3#566`.
 5. **Phase 5 (`#1556`):** Migrating `apps/db-data-admin/` out of `u2giants/popdam3` into `pop-admin` (`/data-admin`), updating `shared-db` domain ownership docs, redirecting `https://data.designflow.app` → `https://admin.designflow.app/data-admin`, and retiring `apps/db-data-admin/` from `popdam3`.
 6. **Phase 6 (`#1557`):** Cutting over **PopDAM** and **DesignFlow** backends to read `core.get_app_ai_runtime_config` and replacing their Step 1 / Step 2 UIs with deep-links to `https://admin.designflow.app/ai-settings?app=<slug>`.
@@ -89,7 +89,7 @@ On November 29, 2026, Albert reviewed the AI model-picker duplication across the
 - **Do NOT** put web/UI application runtime code into `popcre/shared-db` (`shared-db` owns migrations, SQL contracts, generated types, and data-sync scripts only).
 - **Do NOT** merge or modify existing ColdLion/OPA/Paramount/Warner ERP or licensor data-sync jobs.
 - **Do NOT** change AI task prompts, structured-output schemas, Vision Bake-Off evaluation logic, HTS Lab evaluation logic, or SigLIP2 self-hosted embedding pipelines (those workflows merely *read* the selected model/key from the new shared config).
-- **Do NOT** redesign OpenRouter host allowlist/blocklist policy (`core.ai_provider_registry` in `20261225152001_ai_provider_registry.sql` already handles that centrally; AI Settings only surfaces read-only host health from `core.ai_provider_registry_effective`).
+- **Do NOT** add *automated* host-demotion rules to OpenRouter provider routing before the `#1493` host consistency study closes on 2026-12-05 (the manual/admin allow/block/prefer UI backed by `core.ai_provider_registry` *is* in scope in Phase 3; automatic demotion policies remain out of scope pending owner review).
 - **Do NOT** build custom token-spend accounting or billing dashboards beyond displaying OpenRouter's list price per million tokens.
 
 ---
@@ -159,6 +159,7 @@ Every fact below was directly observed in the workspaces on November 29, 2026:
 5. **2026-11-29 — Data Admin Retained & Migrated:** Data Admin remains active and moves from `u2giants/popdam3/apps/db-data-admin` into the combined portal; `https://data.designflow.app` redirects to the new portal path.
 6. **2026-11-29 — Users & Roles Moves Out of DesignFlow:** Centralized in the new portal via `app.admin_*` RPCs, resolving `u2giants/popdam3#566`.
 7. **2026-11-29 — Runtime Consumption via Shared RPC + Last-Good Cache:** Product apps read their assigned models and encrypted keys from `core.get_app_ai_runtime_config(p_app_slug)` at startup / periodic refresh and retain the last-good config if a DB read transiently fails (same resilience contract as `core.ai_provider_registry`).
+8. **2026-11-29 — OpenRouter Provider List Inside AI Settings:** The company-wide OpenRouter provider `allow` / `block` / `prefer` list (`core.ai_provider_registry` / `core.ai_provider_registry_effective`) is an editable third sub-tab (`OpenRouter Providers`, clearly badged "Company-wide · applies to all apps") inside the shared AI Settings module, written via `core.admin_upsert_ai_provider_rule`.
 
 ### Open decisions (to confirm or finalize within criteria)
 1. **GitHub Org for the new repo (`popcre/pop-admin` vs. `u2giants/pop-admin`):** Default is `popcre/pop-admin` (matching `popcre/shared-db` and `popcre/ai-devops`), pending Albert's confirmation before Phase 2 Step 1 creates the repo.
@@ -189,6 +190,7 @@ Every fact below was directly observed in the workspaces on November 29, 2026:
      - `core.ai_app_feature_registry` (`app_slug text not null`, `feature_key text not null`, `area text not null`, `label text not null`, `description text not null`, `mode text not null`, `requires_vision boolean not null default false`, `requires_tools boolean not null default false`, `requires_structured_output boolean not null default false`, `brief text`, `default_model text`, `active boolean not null default true`, `primary key (app_slug, feature_key)`).
      - `core.ai_app_feature_assignment` (`app_slug text not null`, `feature_key text not null`, `primary_model text`, `fallback_model text`, `provider_pin text`, `display_name text`, `updated_by uuid references app.profile(id)`, `updated_at timestamptz not null default now()`, `primary key (app_slug, feature_key)`, FK `(app_slug, feature_key)` → `core.ai_app_feature_registry`).
      - `core.get_app_ai_runtime_config(p_app_slug text)` (`SECURITY DEFINER`, `SET search_path = core, pg_catalog`): returns JSONB containing `assignments`, `pool`, and encrypted `keys` strictly for `p_app_slug`. Grant `EXECUTE` **only** to `service_role`, `designflow_prod_backend_runtime`, and dedicated per-app backend roles (never `anon` or `authenticated`).
+     - `core.admin_upsert_ai_provider_rule(...)` (`SECURITY DEFINER`, requires caller to hold an active `'administrator'` row in `app.user_role`): validates `provider_slug` shape per `20261225152202_ai_provider_registry_slug_shape.sql` and forbids copying a bare model ID into `provider_slug` (`popdam3#1541`), delegates to `core.upsert_ai_provider_rule(...)`, and writes an audit row into `app.activity`.
    - **Dependencies:** Step 1.1.
    - **Verification gate:** Rehearsal against preview `rjyboqwcdzcocqgmsyel` succeeds; `core.get_app_ai_runtime_config('popdam')` returns zero rows/keys belonging to `'designflow'`.
    - **Who does it:** `lead-only` — Reason: `shared-db` schema, RLS, and `SECURITY DEFINER` grants protect production credentials and cross-app isolation.
@@ -206,7 +208,7 @@ Every fact below was directly observed in the workspaces on November 29, 2026:
    - **Who does it:** `lead-only` — Reason: authorization and last-admin lockout guards govern company-wide app access.
 
 4. **Step 1.4 — Write SQL contract tests (`supabase/tests/shared_admin_ai_and_roles_contracts.sql`)**
-   - **Action:** Create contract assertions covering all DB rows in the Adversarial-Cases Table below (`anon` denial, `authenticated` denial on keys, cross-app key isolation, non-admin RPC denial, last-admin guard, and audit logging).
+   - **Action:** Create contract assertions covering all DB rows in the Adversarial-Cases Table below (`anon` denial, `authenticated` denial on keys, cross-app key isolation, non-admin RPC denial, last-admin guard, `core.admin_upsert_ai_provider_rule` non-admin denial + invalid slug rejection + `app.activity` audit logging).
    - **Dependencies:** Steps 1.2, 1.3.
    - **Verification gate:** All assertions pass in `popcre/shared-db` CI preview rehearsal (`shared-supabase-migrations.yml`).
    - **Who does it:** `helper-ok` — Reason: mechanical SQL contract test assertions against finalized schema signatures. **Stop-and-ask trigger:** Stop and report to lead if `app.app_role` enum values or `app.activity` required columns differ from `20260621150815_app_core.sql`.
@@ -252,10 +254,10 @@ Every fact below was directly observed in the workspaces on November 29, 2026:
 ---
 
 ### Phase 3 — Unified AI Settings Module (Issue #1554)
-*Cut point after Phase 3: Step 1 & Step 2 work live across all 5 app scopes with adversarial tests green.*
+*Cut point after Phase 3: Step 1, Step 2, and OpenRouter Providers work live across all 5 app scopes with adversarial tests green.*
 
 10. **Step 3.1 — Implement App Switcher & URL Deep-Link Router (`src/modules/ai-settings/AiSettingsPage.tsx`)**
-    - **Action:** Support selecting among `PopDAM` (`popdam`), `DesignFlow` (`designflow`), `The Oracle` (`oracle`), `PopCRM` (`popcrm`), and `PopPIM` (`poppim`), synced with `?app=<slug>&tab=model-pool|ai-features`. Switching apps clears any unsaved draft state or prompts before discarding.
+    - **Action:** Support selecting among `PopDAM` (`popdam`), `DesignFlow` (`designflow`), `The Oracle` (`oracle`), `PopCRM` (`popcrm`), and `PopPIM` (`poppim`), synced with `?app=<slug>&tab=model-pool|ai-features|openrouter-providers`. Switching apps clears any unsaved draft state or prompts before discarding, while keeping `OpenRouter Providers` clearly badged as company-wide.
     - **Dependencies:** Phase 2 complete.
     - **Verification gate:** Vitest navigation test proves switching between `popdam` and `designflow` updates keys, pool, and features cleanly with zero cross-app state bleed.
     - **Who does it:** `helper-ok` — Reason: standard React URL query-param state and tab container. **Stop-and-ask trigger:** Stop and ask lead if any app slug or tab name conflicts with `core.ai_app_feature_registry`.
@@ -267,14 +269,20 @@ Every fact below was directly observed in the workspaces on November 29, 2026:
     - **Who does it:** `helper-ok` — Reason: UI port of existing tested `AiModelPoolTab.tsx` component to the new per-app API client. **Stop-and-ask trigger:** Stop and ask lead if any catalog capability field or pricing edge case in `pop-admin` diverges from `AiModelPoolTab.tsx`.
 
 12. **Step 3.3 — Build Step 2 · AI Features UI (`src/modules/ai-settings/AiFeaturesTab.tsx`)**
-    - **Action:** Render `core.ai_app_feature_registry` rows for the selected app grouped by `area`; show selection `brief`, required capabilities, primary + optional fallback + provider-pin pickers strictly constrained to that app's ticked Step 1 pool and matching required capabilities (e.g., Vision required ⇒ text-only models excluded), plus read-only OpenRouter host health status from `core.ai_provider_registry_effective`.
+    - **Action:** Render `core.ai_app_feature_registry` rows for the selected app grouped by `area`; show selection `brief`, required capabilities, primary + optional fallback + provider-pin pickers strictly constrained to that app's ticked Step 1 pool and matching required capabilities (e.g., Vision required ⇒ text-only models excluded), plus read-only OpenRouter host health status from `core.ai_provider_registry_effective` with a quick link to the `OpenRouter Providers` sub-tab.
     - **Dependencies:** Step 3.2.
     - **Verification gate:** Vitest tests prove models outside the app's Step 1 pool or lacking required capabilities cannot be assigned in Step 2.
     - **Who does it:** `lead-only` — Reason: enforces capability compatibility, Step 1 pool constraints, and host-health surface across all apps.
 
+12b. **Step 3.3b — Build `OpenRouter Providers` sub-tab (`src/modules/ai-settings/OpenRouterProvidersTab.tsx` + `server/src/routes/openrouter-providers.ts`)**
+    - **Action:** Render the company-wide OpenRouter provider registry (`core.ai_provider_registry_effective`: rules + 7-day calls, failures, and failure rate) and OpenRouter's live `/api/v1/models/<model>/endpoints` list. Allow admins to filter by model/provider/status and create or edit `allow` | `block` | `prefer` rules, `task_scope` (`*`, `text`, `vision_tagging`, `structured_vision_tagging`), capability flags, `request_tips`, `notes`, and `evidence_url` via `core.admin_upsert_ai_provider_rule`. Enforce slug-shape validation (`popdam3#1541`) and admin role check.
+    - **Dependencies:** Step 3.1, Phase 1.
+    - **Verification gate:** `server/__tests__/openrouter-providers.test.ts` and `src/modules/ai-settings/__tests__/openrouter-providers.test.tsx` pass.
+    - **Who does it:** `lead-only` — Reason: governs live OpenRouter host allow/block/prefer routing across all five apps and enforces slug-shape guardrails.
+
 13. **Step 3.4 — Adversarial suite & Playwright live proof**
-    - **Action:** Execute all tests in the Adversarial-Cases Table below + Playwright walkthrough against `https://admin-dev.designflow.app/ai-settings` and `https://admin.designflow.app/ai-settings` testing two distinct apps side-by-side (`popdam` and `designflow`) to verify per-app key and pool isolation.
-    - **Dependencies:** Step 3.3.
+    - **Action:** Execute all tests in the Adversarial-Cases Table below + Playwright walkthrough against `https://admin-dev.designflow.app/ai-settings` and `https://admin.designflow.app/ai-settings` testing two distinct apps side-by-side (`popdam` and `designflow`) to verify per-app key and pool isolation, plus editing an OpenRouter provider rule and verifying persistence in `core.ai_provider_registry_effective` and `app.activity`.
+    - **Dependencies:** Steps 3.3, 3.3b.
     - **Verification gate:** All unit, adversarial, and Playwright tests pass; live screenshots attached to `#1554`.
     - **Who does it:** `lead-only` — Reason: live-proof judgment and cross-app isolation verification.
 
@@ -391,6 +399,7 @@ Every fact below was directly observed in the workspaces on November 29, 2026:
 | Admin role / access mutation | Last active `administrator` tries to revoke own `administrator` role or `'admin'` app access | Rejected atomically in DB RPC; at least one active administrator always remains | `supabase/tests/shared_admin_ai_and_roles_contracts.sql` (`test_last_admin_cannot_lock_out`) |
 | PopPIM `jev-gateway` env vars | `SUPABASE_SERVICE_ROLE_KEY` injected into `jev-gateway` process env | `loadConfig` throws `"refusing service-role env name"` at startup | `jev-gateway/test/gate.test.mjs` (`refusesServiceRoleEnv`) |
 | Runtime DB timeout during live AI call | `core.get_app_ai_runtime_config` fails or times out after startup | Product app retains last-good cached config and logs structured warning (matching `core.ai_provider_registry` rule #1) | Runtime cache unit tests in `popdam3`, `designflow-backend`, `popcrm-web`, `theoracle` |
+| OpenRouter provider rule (`POST /api/ai/openrouter-providers`) | Bare model ID copied into `provider_slug` (`popdam3#1541`), invalid status, malformed `request_tips` JSON, or non-admin caller | Rejected with HTTP 400/403 before DB write and enforced by slug-shape check + admin guard inside `core.admin_upsert_ai_provider_rule` | `server/__tests__/openrouter-providers.test.ts` + `supabase/tests/shared_admin_ai_and_roles_contracts.sql` |
 
 ---
 
@@ -400,7 +409,7 @@ Every fact below was directly observed in the workspaces on November 29, 2026:
   - New: `supabase/tests/shared_admin_ai_and_roles_contracts.sql` (RLS denial, cross-app key isolation, admin-only guard, last-admin lockout protection, `app.activity` audit insertion).
   - Existing suite: full preview migration rehearsal via `.github/workflows/shared-supabase-migrations.yml`.
 - **`popcre/pop-admin`:**
-  - New: `server/__tests__/key-sealing.test.ts`, `server/__tests__/catalog-refresh.test.ts`, `src/__tests__/auth-guard.test.tsx`, `src/modules/ai-settings/__tests__/app-switcher.test.tsx`, `src/modules/ai-settings/__tests__/pool-in-use-guard.test.ts`, `src/modules/ai-settings/__tests__/pricing-guard.test.ts`, `src/modules/ai-settings/__tests__/feature-capability-filter.test.ts`, `src/modules/users-roles/__tests__/users-roles.test.tsx`, plus ported Data Admin Vitest & Playwright suites.
+  - New: `server/__tests__/key-sealing.test.ts`, `server/__tests__/catalog-refresh.test.ts`, `server/__tests__/openrouter-providers.test.ts`, `src/__tests__/auth-guard.test.tsx`, `src/modules/ai-settings/__tests__/app-switcher.test.tsx`, `src/modules/ai-settings/__tests__/pool-in-use-guard.test.ts`, `src/modules/ai-settings/__tests__/pricing-guard.test.ts`, `src/modules/ai-settings/__tests__/feature-capability-filter.test.ts`, `src/modules/ai-settings/__tests__/openrouter-providers.test.tsx`, `src/modules/users-roles/__tests__/users-roles.test.tsx`, plus ported Data Admin Vitest & Playwright suites.
   - Commands: `npm run lint`, `npm run typecheck`, `npm test`, `npm run test:browser`, `npm audit --omit=dev --audit-level=high`.
 - **`u2giants/popdam3`:**
   - New/updated: worker runtime cache fallback test (`apps/worker/src/shared-ai-config.test.ts`) and Settings deep-link smoke test.
@@ -457,7 +466,7 @@ Every fact below was directly observed in the workspaces on November 29, 2026:
 ### Definition of done
 - [ ] All 7 child issues (`#1552`–`#1558`) completed, verified with live proof, and closed; parent issue `#1551` closed.
 - [ ] `core.ai_app_*` and `app.admin_*` promoted to production `qsllyeztdwjgirsysgai`.
-- [ ] `https://admin.designflow.app` serves **AI Settings** (per-app Step 1 & Step 2), **Users & Roles** (`popdam3#566` closed), and **Data Admin** (`https://data.designflow.app` 308-redirected).
+- [ ] `https://admin.designflow.app` serves **AI Settings** (per-app Step 1 & Step 2 plus company-wide OpenRouter Providers), **Users & Roles** (`popdam3#566` closed), and **Data Admin** (`https://data.designflow.app` 308-redirected).
 - [ ] All 5 product apps (PopDAM, DesignFlow, The Oracle, PopCRM, PopPIM) read their AI models and scoped keys from `core.get_app_ai_runtime_config`, with duplicated model-picker UIs and catalog-fetchers retired.
 - [ ] Every repo's CI is green and deployed SHAs match `main`.
 - [ ] `STATUS` table in this plan updated to `✅ done` with artifact citations; paired `HANDOFF.d/` file closed cleanly.
@@ -478,7 +487,7 @@ Every fact below was directly observed in the workspaces on November 29, 2026:
 ## Mandatory Self-Audit Gate (Verified November 29, 2026)
 
 1. **Could a brand-new AI session with no project knowledge and no context from this conversation execute this plan to perfection, without asking me anything?**
-   **Yes.** Sections 1–2 name every repository, stack, URL, and Supabase project ref; Section 5 cites exact verified `file:line` locations across all 6 existing repos; Section 8 separates locked 2026-11-29 rulings from the single open org confirmation; Section 9 defines 26 concrete, ordered steps across 7 phases with verification gates, `lead-only`/`helper-ok` tags, stop-and-ask triggers, and an Adversarial-Cases Table; Section 12 specifies 1Password vault locations without values. *(No gaps found.)*
+   **Yes.** Sections 1–2 name every repository, stack, URL, and Supabase project ref; Section 5 cites exact verified `file:line` locations across all 6 existing repos; Section 8 separates locked 2026-11-29 rulings from the single open org confirmation; Section 9 defines 27 concrete, ordered steps across 7 phases with verification gates, `lead-only`/`helper-ok` tags, stop-and-ask triggers, and an Adversarial-Cases Table; Section 12 specifies 1Password vault locations without values. *(No gaps found.)*
 2. **Does the plan carry every piece of background, nuance, and reasoning I currently hold — including what we ruled out and why?**
    **Yes.** Section 3 captures the trigger and MG06/Data Admin/Users-and-Roles context; Section 6 explains the Angular-vs-React and private-storage root causes; Section 7 explicitly records all 6 rejected alternatives (npm package, housing in `popdam3`, housing in `shared-db`, single company-wide pool/keys, keeping Users & Roles in DesignFlow, separate admin websites); Section 11 preserves critical repo hazards (`on_auth_user_created_popdam`, `jev-gateway` `ENV_ALLOWLIST`, `data.designflow.app` ownership contract, DesignFlow `GATEKEEPER.md`). *(No gaps found.)*
 3. **Is the ultimate goal stated clearly enough that the implementer could make a correct judgment call if a step turns out to be wrong?**
