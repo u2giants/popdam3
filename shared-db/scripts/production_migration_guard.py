@@ -735,6 +735,12 @@ PREVIEW_ONLY_HISTORICAL_RESTORATIONS = {
 KNOWN_MIGRATION_TARGETS = frozenset({"production", "preview", "designflow-nonprod", "designflow-prod"})
 
 FOREIGN_TARGET_MIGRATIONS = {
+    "20261225152909": {
+        "target": "designflow-nonprod",
+        "project": "DesignFlow sandbox",
+        "issue": "#7294",
+        "note": "Two NOLOGIN roles for replaying the provider registry and shared runtime config on the dedicated DesignFlow sandbox. The SQL requires the sandbox schema layout and refuses dflow_prod. Production identities come from their own migrations.",
+    },
     "20261225130600": {
         "target": "designflow-nonprod",
         "project": "DesignFlow sandbox xupnyeifmpsacrqahwwm",

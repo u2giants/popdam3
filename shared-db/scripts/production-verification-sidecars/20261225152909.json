@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "migration_version": "20261225152909",
+  "migration_sha256": "ad76bb6fb0793b6242b3b43d24c07eb32effaa993b7edb3c69a736b467ec5ba8",
+  "checks": [
+    {
+      "id": "dflow_sandbox_provider_registry_roles",
+      "kind": "catalog_contract",
+      "contract": "dflow_sandbox_provider_registry_roles_v1",
+      "expected_count": 1
+    }
+  ]
+}
