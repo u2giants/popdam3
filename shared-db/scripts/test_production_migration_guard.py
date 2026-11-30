@@ -350,7 +350,7 @@ class GuardTests(unittest.TestCase):
 
     def test_2508_replaced_originals_cannot_be_applied_but_successors_stay_available(self):
         paths = local_migrations(REPO)
-        pairs = {"20261001122410": "20261006004845", "20260914061331": "20260914075758", "20260930212107": "20261005044103", "20261007143431": "20261007171252"}
+        pairs = {"20261001122410": "20261006004845", "20260914061331": "20260914075758", "20260930212107": "20261005044103", "20261007143431": "20261007171252", "20261225152203": "20261225152303"}
         for original, successor in pairs.items():
             with self.subTest(original=original):
                 self.assertEqual(classify_pending_version(original, set(), REPO, paths, "production")["kind"], "retired")
@@ -383,6 +383,7 @@ class GuardTests(unittest.TestCase):
                 "20261225151603",
                 "20261225151703",
                 "20261225151704",
+                "20261225152203",
                 "20261225150900",
                 "20261225130000",
                 "20261225130100",

@@ -503,6 +503,10 @@ HARD_BLOCKED = {
     # 20261225151603 (PR #7229, u2giants/popdam3#1505): preview apply refused by its own
     # resolution self-check (run 46281576411). Never applied anywhere. Superseded by 20261225151704.
     "20261225151603",
+    # 20261225152203 (PR #7251, #7232): applied to preview (run 46322432861), then hit the 120s
+    # statement timeout on production statement 2b and rolled back cleanly (run 46322987362).
+    # Never applied to production. Superseded by 20261225152303.
+    "20261225152203",
     # 20261225151704 (PR #7233, u2giants/popdam3#1505): production apply hit the statement timeout
     # and rolled back (run 46287523005). Never applied to production. Superseded by 20261225151804.
     "20261225151704",
@@ -655,6 +659,7 @@ RETIRED_VERSION_REASONS = {
     "20261225120402": "PR #7076 (C4 retirement of PopDAM legacy lists): its derived-from base 20261116120100 was a sandbox catch-up no ledger outside sandbox holds, so the preview preflight refused it (run 45520189197). Never applied. Superseded by 20261225120502 with identical executable SQL. Never apply this version.",
     "20261225131200": "PR #7119 (#7117 factory approval upload policy): applied to preview, but its three automatic production applies were refused because the production lane lease was held for PR #7116 (runs 45635561432, 45657013307, 45659367174), and it parked. Never applied to production. Superseded by 20261225141200 with identical executable SQL. Never apply this version.",
     "20261225150900": "PR #7197 (u2giants/popdam3#1430): held from production by review finding #7198 (batch rebuild did not update content_sha256). Never applied to production. Superseded by 20261225151000 (PR #7202). Never apply this version.",
+    "20261225152203": "PR #7251 (#7232 2026-11-29 catalog promotion): applied to preview (run 46322432861), but its production apply hit the 120s statement timeout on section 2b and rolled back cleanly (run 46322987362); never applied to production. Superseded by 20261225152303 (materialized section 2 inputs + #7252 fix). Never apply this version.",
     "20261225151704": "PR #7233 (u2giants/popdam3#1505 no-scrape catalog links): applied to preview, but its production apply hit the statement timeout and rolled back; never applied to production. Superseded by 20261225151804 (folder triples aggregated once). Never apply this version.",
     "20261225151703": (
         "Renumbered from 20261225151602 to 20261225151703 before PR #7228 merged. "
