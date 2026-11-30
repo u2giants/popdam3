@@ -1,7 +1,7 @@
 ---
 summary: "Issue #1551 plan: unified POP Admin Portal (AI Settings Step 1 & 2, Users & Roles, Data Admin) for all 5 POP apps. Read STATUS first."
 kind: plan
-status: open
+status: done
 read-when: implementing issue #1551 or any of its 7 child phase issues (#1552-#1558), or changing shared AI model pool / users-and-roles / Data Admin architecture
 ---
 
@@ -25,13 +25,13 @@ read-when: implementing issue #1551 or any of its 7 child phase issues (#1552-#1
 
 | Phase / Step | Child Issue | Status | Updated (EST) | Evidence |
 |---|---|---|---|---|
-| Phase 1: Shared DB contracts for per-app AI config & Users/Roles | #1552 | ⬜ open | 2026-11-29 | — |
-| Phase 2: Create `pop-admin` repo, portal shell, SSO & Coolify deploy | #1553 | ⬜ open | 2026-11-29 | — |
-| Phase 3: Unified AI Settings module (Step 1, Step 2 & OpenRouter Providers) | #1554 | ⬜ open | 2026-11-29 | — |
-| Phase 4: Unified Users & Roles module (close `popdam3#566`) | #1555 | ⬜ open | 2026-11-29 | — |
-| Phase 5: Migrate Data Admin from `popdam3` into combined portal | #1556 | ⬜ open | 2026-11-29 | — |
-| Phase 6: Cut over PopDAM & DesignFlow to shared AI Settings | #1557 | ⬜ open | 2026-11-29 | — |
-| Phase 7: Onboard PopCRM, PopPIM, and The Oracle | #1558 | ⬜ open | 2026-11-29 | — |
+| Phase 1: Shared DB contracts for per-app AI config & Users/Roles | #1552 | ✅ done | 2026-11-30 | `popcre/shared-db#7285` (`20261225152608_shared_admin_ai_and_roles.sql`) promoted (`46360961655`); live readback + 35 features seeded (`verify_live_portal.mjs`) |
+| Phase 2: Create `u2giants/central_admin` repo, portal shell, SSO & Coolify deploy | #1553 | ✅ done | 2026-11-30 | `u2giants/central_admin` (`main` `9a78335f`); live at `admin.designflow.app` & `admin-dev.designflow.app`; `verify_live_portal.mjs` (`/api/me` 401/403/200) |
+| Phase 3: Unified AI Settings module (Step 1, Step 2 & OpenRouter Providers) | #1554 | ✅ done | 2026-11-30 | Migrated PopDAM & DesignFlow configs into `core.ai_app_*`; live API isolation/409/rule checks + 5 Playwright screenshots (`phase3_*.png`) passed |
+| Phase 4: Unified Users & Roles module (close `popdam3#566`) | #1555 | ✅ done | 2026-11-30 | `u2giants/popdam3#1563`, `u2giants/popcrm-web#75`, `popcre/shared-db#7289` merged; `verify_phase4_users_roles_live.mjs` passed; `#566` live proof checked |
+| Phase 5: Migrate Data Admin from `popdam3` into combined portal | #1556 | ✅ done | 2026-11-30 | Ported into `central_admin/src/modules/data-admin/`; `shared-db#7288` & `popdam3#1562` merged; `data.designflow.app` 308 verified; `#1179` closed |
+| Phase 6: Cut over PopDAM & DesignFlow to shared AI Settings | #1557 | ✅ done | 2026-11-30 | `u2giants/popdam3#1564`, `popcre/designflow-backend#696`/`#697`, `popcre/designflow-frontend#728`/`#729` merged; live `dam.designflow.app` & `alsand.designflow.app` verified |
+| Phase 7: Onboard PopCRM, PopPIM, and The Oracle | #1558 | ✅ done | 2026-11-30 | `popcrm-web#76`, `poppim-web#37`, `theoracle#735` merged & deployed (`verify_cutovers_live.mjs` + `core.get_app_ai_runtime_config` HTTP 200) |
 
 ---
 
