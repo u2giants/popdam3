@@ -5147,6 +5147,22 @@ export type Database = {
       }
       parse_pdf_files_used: { Args: { p_asset_id: string }; Returns: number }
       parse_pdf_files_used_v2: { Args: { p_asset_id: string }; Returns: number }
+      popsg_file_scrape_characters: {
+        Args: { p_file_ids: string[] }
+        Returns: {
+          character_id: string
+          style_guide_file_id: string
+        }[]
+      }
+      popsg_rebuild_vision_tag_cache_batch: {
+        Args: { p_after: string; p_limit: number }
+        Returns: {
+          documents_changed: number
+          files_changed: number
+          last_id: string
+        }[]
+      }
+      popsg_stale_tag_rebuild_job: { Args: never; Returns: number }
       prepare_sku_style_guide_resolution: {
         Args: { p_full?: boolean }
         Returns: number
