@@ -513,17 +513,19 @@ export function extractProviderSlug(providerInfo?: OpenRouterProviderInfo, model
         return [lower, bareModel(lower)];
       }),
   );
+  const disallowedPrefixes = [...disallowed].map((d) => `${d}-`);
+  const isModelLike = (val: string) => disallowed.has(val) || disallowedPrefixes.some((p) => val.startsWith(p));
 
   const candidates = [providerInfo.tag, providerInfo.endpoint];
   for (const candidate of candidates) {
     if (typeof candidate !== "string") continue;
     const clean = candidate.trim().toLowerCase();
-    if (clean && !NON_OPENROUTER_HOSTS.has(clean) && !disallowed.has(clean) && SLUG_RE.test(clean)) return clean;
+    if (clean && !NON_OPENROUTER_HOSTS.has(clean) && !isModelLike(clean) && SLUG_RE.test(clean)) return clean;
   }
 
   if (rawProvider) {
     const normalized = rawProvider.replace(/\s+/g, "-");
-    if (!disallowed.has(normalized) && SLUG_RE.test(normalized)) return normalized;
+    if (!isModelLike(normalized) && SLUG_RE.test(normalized)) return normalized;
   }
   return null;
 }
