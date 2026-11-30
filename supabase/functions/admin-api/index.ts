@@ -16,22 +16,10 @@ import {
   directGeminiBatchAllowedForServerConsumer,
   directGeminiBatchSelectionHasKey,
   isDirectGeminiBatchModelId,
-  safeSecretFingerprint,
   upsertConfigRowsAtomically,
   withValidatedCounterparts,
 } from "../_shared/direct-batch-model.ts";
 import { isAdminConfigSecretKey, redactAdminConfigSecret } from "../_shared/admin-config-secret.ts";
-import {
-  buildOpenRouterPublicIndex,
-  type CatalogEntry,
-  mapAnthropicDirectModels,
-  mapMetaDirectModels,
-  mapOpenAiDirectModels,
-  mapScaleDownDirectModels,
-  type OpenRouterPublicIndex,
-  SCALEDOWN_DIRECT_MODELS,
-  usablePricing,
-} from "../_shared/ai-provider-catalog.ts";
 
 // ── Extracted handler modules ───────────────────────────────────────
 import {
@@ -908,432 +896,40 @@ async function handleBrowseStyleGuideFiles(body: Record<string, unknown>) {
   });
 }
 
-// ── Route: get-openrouter-vision-models ─────────────────────────────
-
-const BUILTIN_AI_MODEL_CAPABILITY_OVERRIDES: Record<string, Record<string, unknown>> = {
-  "meta/muse-spark-1.3": {
-    tool_choice_modes: ["auto"],
-    prefer: ["json_schema", "json_object", "tool_auto"],
-  },
-  "minimax/minimax-m3": {
-    tools: false,
-    prefer: ["json_schema", "json_object"],
-  },
-};
-
-const META_DIRECT_VISION_MODELS = [
-  {
-    id: "meta-direct/muse-spark-1.3-contributor",
-    name: "Meta Muse Spark 1.3 Contributor (direct API; training data enabled)",
-    context_length: 1_048_576,
-    input_modalities: ["text", "image"],
-    image_input: true,
-    supports_tools: true,
-    supports_tool_choice: true,
-    tool_choice_modes: ["auto"],
-    supports_structured_outputs: true,
-    supports_response_format: true,
-    capability_source: "direct_provider",
-    applied_override: null,
-    pricing: { prompt: "0.0000001", completion: "0.0000002", input_cache_read: "0.000000002" },
-  },
-];
-
-const FALLBACK_GOOGLE_DIRECT_MODELS = [
-  {
-    id: "google-direct/gemini-3.8-flash:batch",
-    name: "Google Gemini 3.8 Flash Batch (direct API)",
-    context_length: null,
-    input_modalities: ["text", "image"],
-    image_input: true,
-    supports_tools: false,
-    supports_tool_choice: false,
-    tool_choice_modes: [],
-    supports_structured_outputs: true,
-    supports_response_format: true,
-    capability_source: "direct_provider",
-    applied_override: null,
-    pricing: null,
-  },
-];
-
-const DIRECT_VISION_MODELS = [
-  ...META_DIRECT_VISION_MODELS,
-  ...FALLBACK_GOOGLE_DIRECT_MODELS,
-  ...SCALEDOWN_DIRECT_MODELS,
-];
-const openRouterVisionCatalogByAccount = new Map<string, Array<Record<string, unknown>>>();
-const googleDirectCatalogByAccount = new Map<string, Array<Record<string, unknown>>>();
-const openAiDirectCatalogByAccount = new Map<string, CatalogEntry[]>();
-const anthropicDirectCatalogByAccount = new Map<string, CatalogEntry[]>();
-const metaDirectCatalogByAccount = new Map<string, CatalogEntry[]>();
-let openRouterPublicIndexCache: { fetchedAt: number; index: OpenRouterPublicIndex } | null = null;
-
-function setBoundedCache<T>(cache: Map<string, T>, key: string, value: T, maxSize = 4): void {
-  cache.set(key, value);
-  if (cache.size > maxSize) {
-    const oldest = cache.keys().next().value;
-    if (oldest) cache.delete(oldest);
-  }
-}
-
-async function loadOpenRouterPublicIndex(): Promise<OpenRouterPublicIndex> {
-  if (openRouterPublicIndexCache && Date.now() - openRouterPublicIndexCache.fetchedAt < 10 * 60_000) {
-    return openRouterPublicIndexCache.index;
-  }
-  try {
-    const resp = await fetch("https://openrouter.ai/api/v1/models", { signal: AbortSignal.timeout(10_000) });
-    if (!resp.ok) throw new Error(`public catalog HTTP ${resp.status}`);
-    const payload = await resp.json() as { data?: Array<Record<string, unknown>> };
-    const index = buildOpenRouterPublicIndex(payload.data ?? []);
-    openRouterPublicIndexCache = { fetchedAt: Date.now(), index };
-    return index;
-  } catch {
-    return openRouterPublicIndexCache?.index ?? buildOpenRouterPublicIndex([]);
-  }
-}
-
-function findOpenRouterPricing(
-  openRouterItems: Array<Record<string, unknown>>,
-  candidates: string[],
-  publicIndex: OpenRouterPublicIndex,
-): Record<string, unknown> | null {
-  for (const candidate of candidates) {
-    const fromAccount = openRouterItems.find((item) => String(item.id) === candidate);
-    const accountPricing = usablePricing(fromAccount?.pricing);
-    if (accountPricing) return accountPricing;
-    const publicPrice = publicIndex.byRawId.get(candidate)?.pricing ?? null;
-    if (publicPrice) return publicPrice;
-  }
-  return null;
-}
-
-function googleTwinCandidates(bareId: string): string[] {
-  return [
-    `google/${bareId}`,
-    `google/${bareId}:batch`,
-    `google/${bareId}-001`,
-    `google/${bareId}-001:batch`,
-  ];
-}
-
-function googleDirectModelEntry(
-  bareId: string,
-  displayName: string,
-  contextLength: number | null,
-  openRouterItems: Array<Record<string, unknown>>,
-  publicIndex: OpenRouterPublicIndex,
-  capabilitySource: string,
-) {
-  return {
-    id: `google-direct/${bareId}:batch`,
-    name: `${displayName} Batch (direct API)`,
-    context_length: contextLength,
-    input_modalities: ["text", "image"],
-    image_input: true,
-    supports_tools: false,
-    supports_tool_choice: false,
-    tool_choice_modes: [],
-    supports_structured_outputs: true,
-    supports_response_format: true,
-    capability_source: capabilitySource,
-    applied_override: null,
-    pricing: findOpenRouterPricing(openRouterItems, googleTwinCandidates(bareId), publicIndex),
-  };
-}
-
-function mapGoogleDirectModels(
-  payload: unknown,
-  openRouterItems: Array<Record<string, unknown>>,
-  publicIndex: OpenRouterPublicIndex,
-  capabilitySource: string,
-): Array<Record<string, unknown>> {
-  const rawModels = (payload as { models?: unknown })?.models;
-  if (!Array.isArray(rawModels)) return [];
-  const mapped: Array<Record<string, unknown>> = [];
-  for (const raw of rawModels) {
-    const name = String((raw as { name?: unknown })?.name ?? "").replace(/^models\//, "");
-    const displayName = String((raw as { displayName?: unknown })?.displayName ?? name);
-    const methods = Array.isArray((raw as { supportedGenerationMethods?: unknown })?.supportedGenerationMethods)
-      ? (raw as { supportedGenerationMethods: unknown[] }).supportedGenerationMethods.map(String)
-      : [];
-    const inputTokenLimit = (raw as { inputTokenLimit?: unknown })?.inputTokenLimit;
-    if (!name || !/gemini/i.test(`${name} ${displayName}`)) continue;
-    if (methods.length > 0 && !methods.includes("generateContent")) continue;
-    if (/embedding|aqa|imagen|learnlm|text-embedding/i.test(name)) continue;
-    mapped.push(googleDirectModelEntry(
-      name,
-      displayName,
-      typeof inputTokenLimit === "number" ? inputTokenLimit : null,
-      openRouterItems,
-      publicIndex,
-      capabilitySource,
-    ));
-  }
-  return mapped.sort((a, b) => String(a.id).localeCompare(String(b.id)));
-}
-
-async function fetchGoogleDirectModels(
-  googleApiKey: string | null,
-  openRouterItems: Array<Record<string, unknown>>,
-  publicIndex: OpenRouterPublicIndex,
-): Promise<{ models: Array<Record<string, unknown>>; error: string | null }> {
-  const key = googleApiKey?.trim() ?? "";
-  if (!key) {
-    return {
-      models: FALLBACK_GOOGLE_DIRECT_MODELS.map((model) => ({
-        ...model,
-        pricing: findOpenRouterPricing(
-          openRouterItems,
-          googleTwinCandidates(String(model.id).replace(/^google-direct\//, "").replace(/:batch$/, "")),
-          publicIndex,
-        ),
-      })),
-      error: null,
-    };
-  }
-  const fp = await safeSecretFingerprint(key);
-  try {
-    const resp = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000", {
-      headers: { "x-goog-api-key": key },
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!resp.ok) throw new Error(`Provider answered HTTP ${resp.status}`);
-    const payload = await resp.json();
-    const mapped = mapGoogleDirectModels(payload, openRouterItems, publicIndex, "direct_provider");
-    if (mapped.length === 0) return { models: FALLBACK_GOOGLE_DIRECT_MODELS, error: null };
-    setBoundedCache(googleDirectCatalogByAccount, fp, mapped);
-    return { models: mapped, error: null };
-  } catch (e) {
-    return {
-      models: googleDirectCatalogByAccount.get(fp) ?? FALLBACK_GOOGLE_DIRECT_MODELS,
-      error: e instanceof Error ? e.message : "Could not reach Google Gemini",
-    };
-  }
-}
-
-async function fetchOpenAiDirectModels(
-  openaiApiKey: string | null,
-  openRouterItems: Array<Record<string, unknown>>,
-  publicIndex: OpenRouterPublicIndex,
-): Promise<{ models: CatalogEntry[]; error: string | null }> {
-  const key = openaiApiKey?.trim() ?? "";
-  if (!key) return { models: [], error: null };
-  const fp = await safeSecretFingerprint(key);
-  try {
-    const resp = await fetch("https://api.openai.com/v1/models", {
-      headers: { Authorization: `Bearer ${key}` },
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!resp.ok) throw new Error(`Provider answered HTTP ${resp.status}`);
-    const payload = await resp.json();
-    const mapped = mapOpenAiDirectModels(payload, publicIndex, openRouterItems);
-    setBoundedCache(openAiDirectCatalogByAccount, fp, mapped);
-    return { models: mapped, error: null };
-  } catch (e) {
-    return {
-      models: openAiDirectCatalogByAccount.get(fp) ?? [],
-      error: e instanceof Error ? e.message : "Could not reach OpenAI",
-    };
-  }
-}
-
-async function fetchAnthropicDirectModels(
-  anthropicApiKey: string | null,
-  openRouterItems: Array<Record<string, unknown>>,
-  publicIndex: OpenRouterPublicIndex,
-): Promise<{ models: CatalogEntry[]; error: string | null }> {
-  const key = anthropicApiKey?.trim() ?? "";
-  if (!key) return { models: [], error: null };
-  const fp = await safeSecretFingerprint(key);
-  try {
-    const resp = await fetch("https://api.anthropic.com/v1/models?limit=1000", {
-      headers: { "x-api-key": key, "anthropic-version": "2023-06-01" },
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!resp.ok) throw new Error(`Provider answered HTTP ${resp.status}`);
-    const payload = await resp.json();
-    const mapped = mapAnthropicDirectModels(payload, publicIndex, openRouterItems);
-    setBoundedCache(anthropicDirectCatalogByAccount, fp, mapped);
-    return { models: mapped, error: null };
-  } catch (e) {
-    return {
-      models: anthropicDirectCatalogByAccount.get(fp) ?? [],
-      error: e instanceof Error ? e.message : "Could not reach Anthropic",
-    };
-  }
-}
-
-async function fetchMetaDirectModels(
-  metaApiKey: string | null,
-  openRouterItems: Array<Record<string, unknown>>,
-  publicIndex: OpenRouterPublicIndex,
-): Promise<{ models: CatalogEntry[]; error: string | null }> {
-  const fallback = META_DIRECT_VISION_MODELS as unknown as CatalogEntry[];
-  const key = metaApiKey?.trim() ?? "";
-  if (!key) return { models: [...fallback], error: null };
-  const fp = await safeSecretFingerprint(key);
-  try {
-    const resp = await fetch("https://api.meta.ai/v1/models", {
-      headers: { Authorization: `Bearer ${key}` },
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (resp.status === 401 || resp.status === 403) {
-      throw new Error(`Provider answered HTTP ${resp.status}`);
-    }
-    if (!resp.ok) {
-      return { models: metaDirectCatalogByAccount.get(fp) ?? [...fallback], error: null };
-    }
-    const payload = await resp.json();
-    const mapped = mapMetaDirectModels(payload, fallback, publicIndex, openRouterItems);
-    setBoundedCache(metaDirectCatalogByAccount, fp, mapped);
-    return { models: mapped, error: null };
-  } catch (e) {
-    return {
-      models: metaDirectCatalogByAccount.get(fp) ?? [...fallback],
-      error: e instanceof Error ? e.message : "Could not reach Meta",
-    };
-  }
-}
-
-async function fetchScaleDownDirectModels(
-  scaleDownApiKey: string | null,
-  openRouterItems: Array<Record<string, unknown>>,
-  publicIndex: OpenRouterPublicIndex,
-): Promise<{ models: CatalogEntry[]; error: string | null }> {
-  const key = scaleDownApiKey?.trim() ?? "";
-  const defaults = mapScaleDownDirectModels(null, publicIndex, openRouterItems);
-  if (!key) return { models: defaults, error: null };
-  try {
-    const resp = await fetch("https://api.scaledown.xyz/v1/models", {
-      headers: { Authorization: `Bearer ${key}`, "x-api-key": key },
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (resp.status === 401 || resp.status === 403) {
-      return { models: defaults, error: `Provider answered HTTP ${resp.status}` };
-    }
-    if (!resp.ok) {
-      // ScaleDown publishes four task models and no list endpoint.
-      return { models: defaults, error: null };
-    }
-    const payload = await resp.json();
-    return {
-      models: mapScaleDownDirectModels(payload, publicIndex, openRouterItems),
-      error: null,
-    };
-  } catch {
-    return { models: defaults, error: null };
-  }
-}
+// ── Route: get-openrouter-vision-models (reads central POP Admin catalog cache) ─
 
 async function handleGetOpenrouterVisionModels() {
   const db = serviceClient();
-  const { data: configRows, error: configError } = await db
-    .from("admin_config")
-    .select("key,value")
-    .in("key", [
-      "OPENROUTER_API_KEY",
-      "GOOGLE_AI_API_KEY",
-      "META_API_KEY",
-      "SCALEDOWN_API_KEY",
-      "OPENAI_API_KEY",
-      "ANTHROPIC_API_KEY",
-      "AI_MODEL_CAPABILITY_OVERRIDES",
-    ]);
-
-  const keyFor = (name: string) => (configRows?.find((row) => row.key === name)?.value as string | null) ?? null;
-  const apiKey = keyFor("OPENROUTER_API_KEY");
-  const googleApiKey = keyFor("GOOGLE_AI_API_KEY");
-  const metaApiKey = keyFor("META_API_KEY");
-  const scaleDownApiKey = keyFor("SCALEDOWN_API_KEY");
-  const openaiApiKey = keyFor("OPENAI_API_KEY");
-  const anthropicApiKey = keyFor("ANTHROPIC_API_KEY");
-  const overrides = (configRows?.find((row) => row.key === "AI_MODEL_CAPABILITY_OVERRIDES")?.value as Record<string, Record<string, unknown>> | null) ?? {};
-  if (configError) {
+  const { data: rows, error } = await db
+    .schema("core")
+    .from("ai_provider_catalog_cache")
+    .select("provider_id, models_json, warning, last_error");
+  if (error) {
     return json({
       ok: true,
-      models: DIRECT_VISION_MODELS,
-      catalog_warning: `AI model configuration unavailable: ${configError.message}`,
+      models: [],
+      catalog_warning: `AI catalog cache unavailable: ${error.message}`,
       provider_errors: {},
     });
   }
-  const accountFingerprint = await safeSecretFingerprint(apiKey ?? googleApiKey ?? openaiApiKey ?? anthropicApiKey ?? "unset");
-
-  let items: Array<Record<string, unknown>> = [];
-  let catalogWarning: string | null = null;
-  const publicIndexPromise = loadOpenRouterPublicIndex();
-  if (!apiKey) {
-    catalogWarning = null;
-  } else {
-    try {
-      const resp = await fetch("https://openrouter.ai/api/v1/models/user", {
-        headers: { Authorization: `Bearer ${apiKey}` },
-        signal: AbortSignal.timeout(10_000),
-      });
-      if (resp.ok) {
-        const payload = await resp.json() as { data?: Array<Record<string, unknown>> } | Array<Record<string, unknown>>;
-        items = Array.isArray(payload) ? payload : Array.isArray(payload.data) ? payload.data : [];
-        setBoundedCache(openRouterVisionCatalogByAccount, accountFingerprint, items);
-      } else {
-        catalogWarning = `OpenRouter catalog unavailable (HTTP ${resp.status})`;
-      }
-    } catch {
-      catalogWarning = "OpenRouter catalog unavailable (network error)";
-    }
-    if (catalogWarning) items = openRouterVisionCatalogByAccount.get(accountFingerprint) ?? [];
-  }
-  const publicIndex = await publicIndexPromise;
-  const openRouterModels = items.map((m) => {
-    const id = m.id as string;
-    const params = Array.isArray(m.supported_parameters) ? m.supported_parameters as string[] : [];
-    const arch = m.architecture as Record<string, unknown> | undefined;
-    const inputModalities = Array.isArray(arch?.input_modalities) ? arch.input_modalities as string[] : [];
-    const builtInOverride = BUILTIN_AI_MODEL_CAPABILITY_OVERRIDES[id];
-    const configuredOverride = overrides[id];
-    const override = builtInOverride || configuredOverride ? { ...builtInOverride, ...configuredOverride } : null;
-    return ({
-      id,
-      name: (m.name as string | null) ?? (m.id as string),
-      context_length: m.context_length as number | null,
-      input_modalities: inputModalities,
-      image_input: inputModalities.length ? inputModalities.includes("image") : null,
-      supports_tools: override?.tools ?? params.includes("tools"),
-      supports_tool_choice: override?.tool_choice ?? params.includes("tool_choice"),
-      tool_choice_modes: override?.tool_choice_modes ?? (params.includes("tool_choice") ? ["named", "required", "auto"] : []),
-      supports_structured_outputs: override?.structured_outputs ?? params.includes("structured_outputs"),
-      supports_response_format: override?.json_object ?? params.includes("response_format"),
-      capability_source: override ? "override" : "live",
-      applied_override: override,
-      pricing: usablePricing(m.pricing) ?? publicIndex.byRawId.get(id)?.pricing ?? null,
-    });
-  });
-
-  const [googleRes, openAiRes, anthropicRes, metaRes, scaleDownRes] = await Promise.all([
-    fetchGoogleDirectModels(googleApiKey, items, publicIndex),
-    fetchOpenAiDirectModels(openaiApiKey, items, publicIndex),
-    fetchAnthropicDirectModels(anthropicApiKey, items, publicIndex),
-    fetchMetaDirectModels(metaApiKey, items, publicIndex),
-    fetchScaleDownDirectModels(scaleDownApiKey, items, publicIndex),
-  ]);
-
+  const models: Array<Record<string, unknown>> = [];
   const providerErrors: Record<string, string> = {};
-  if (catalogWarning) providerErrors.openrouter = catalogWarning;
-  if (googleRes.error) providerErrors["google-direct"] = googleRes.error;
-  if (openAiRes.error) providerErrors["openai-direct"] = openAiRes.error;
-  if (anthropicRes.error) providerErrors["anthropic-direct"] = anthropicRes.error;
-  if (metaRes.error) providerErrors["meta-direct"] = metaRes.error;
-  if (scaleDownRes.error) providerErrors["scaledown-direct"] = scaleDownRes.error;
-
+  let catalogWarning: string | null = null;
+  for (const row of (rows ?? []) as Array<{ provider_id: string; models_json?: unknown[]; warning?: string | null; last_error?: string | null }>) {
+    if (Array.isArray(row.models_json)) {
+      for (const item of row.models_json) {
+        if (item && typeof item === "object") models.push(item as Record<string, unknown>);
+      }
+    }
+    const issue = row.last_error || row.warning;
+    if (issue) {
+      providerErrors[row.provider_id] = issue;
+      if (row.provider_id === "openrouter" && !catalogWarning) catalogWarning = issue;
+    }
+  }
   return json({
     ok: true,
-    models: [
-      ...openRouterModels,
-      ...openAiRes.models,
-      ...anthropicRes.models,
-      ...metaRes.models,
-      ...googleRes.models,
-      ...scaleDownRes.models,
-    ],
+    models,
     catalog_warning: catalogWarning,
     provider_errors: providerErrors,
   });
