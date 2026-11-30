@@ -82,6 +82,7 @@ select pg_get_functiondef(to_regprocedure('plm.import_coldlion_customers(jsonb)'
 
 # Versions this route refuses outright, with the reason printed on refusal.
 SANDBOX_BLOCKED = {
+    "20261225152708": "#7272: production reissue of the Core Product Type -> HTS link half; sandbox uses 20261225152607.",
     "20261225152504": "#7272: refused on sandbox (run 46351626581): its self-check names dflow_prod with live schemas. Superseded by 20261225152607.",
     "20261225152505": "#7272: production half of the Core Product Type -> HTS link pair; sandbox uses 20261225152607.",
     "20261225152606": "#7272: production-only backend grant role (designflow_prod_backend_grants does not exist on sandbox).",
