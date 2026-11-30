@@ -545,6 +545,12 @@ HARD_BLOCKED = {
     # the create-only split 20261225010406 + 20261225010407, which carries its
     # exact executable SQL and needs no declaration in either walk.
     "20261225010304",
+    # 20261225152505 / 20261225152606 (PRs #7273/#7280, popcre/shared-db#7272): parked —
+    # the trigger put sandbox half 20261225152504 in PR7273's allowlist (run 46359692892)
+    # and 20261225152606 depends on 20261225152505 (run 46363360392). Never applied to
+    # production or preview. Superseded by the re-issue 20261225152708 (same SQL, one file).
+    "20261225152505",
+    "20261225152606",
 }
 
 # One authority for versions that must never be applied. The post-batch
@@ -676,6 +682,8 @@ RETIRED_VERSION_REASONS = {
     "20261225130200": "PR #7071 (factory licensor/retailer approvals): its batch was refused at preview because 20261225130200 declared the sandbox-only base 20261116120100 (run 45535905928). Never applied. Superseded by the re-issue 20261225130300/130400/130500 with identical executable SQL. Never apply this version.",
     "20261225091203": "PR #7024 (C2 re-point of public.asset_characters at core.character): its derived-from bases were sandbox catch-ups no ledger outside sandbox holds, so the preview preflight refused three times (runs 45451516994, 45453158775, 45454438874) and the change was parked. Never applied. Superseded by 20261225091406 with identical executable SQL. Never apply this version.",
     "20261225090902": "PR #7006 (S2 drop of PopDAM production-order copy tables): its first derived-from bases were sandbox catch-ups no ledger outside sandbox holds, so the preview preflight refused three times (run 45283352676) and the change was parked. Never applied. Superseded by 20261225091103 with identical executable SQL. Never apply this version.",
+    "20261225152505": "PR #7273 (#7272 Core Product Type -> HTS link, production half): parked; the automatic trigger included sandbox half 20261225152504 in its preview allowlist (run 46359692892, foreign-target block). Never applied to preview or production. Superseded by 20261225152708 with the same executable SQL. Never apply this version.",
+    "20261225152606": "PR #7280 (#7272 backend grants): parked; preview refused it because 20261225152505 was never applied (run 46363360392). Never applied anywhere. Superseded by 20261225152708, which carries the same grants. Never apply this version.",
 }
 RETIRED_VERSIONS = frozenset(RETIRED_VERSION_REASONS)
 HELD_VERSIONS = frozenset({"20260802170000", "20260802171000"})
