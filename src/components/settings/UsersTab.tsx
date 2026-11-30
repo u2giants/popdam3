@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { Users, UserPlus, Eye, RefreshCw, Trash2, Loader2 } from "lucide-react";
+import { Users, UserPlus, Eye, RefreshCw, Trash2, Loader2, ExternalLink } from "lucide-react";
 import { toast } from "sonner";
 
 interface UserRecord {
@@ -25,15 +25,15 @@ const APP_OPTIONS = [
   { id: "styleguides", label: "PopSG" },
 ] as const;
 
-// App-schema roles (per-user picker). The write path is the administrator-gated
-// api.crm_admin_set_user_roles RPC (popcre/shared-db 20261026155023).
-const ROLE_OPTIONS = [
-  { value: "viewer", label: "Viewer" },
-  { value: "designer", label: "Designer" },
-  { value: "licensing", label: "Licensing" },
-  { value: "sales", label: "Sales" },
-  { value: "administrator", label: "Administrator" },
-] as const;
+const ROLE_LABELS: Record<string, string> = {
+  viewer: "Viewer",
+  designer: "Designer",
+  licensing: "Licensing",
+  sales: "Sales",
+  sales_assistant: "Sales Asst.",
+  administrator: "Administrator",
+  vendor: "Vendor",
+};
 
 interface StaffRoleRecord {
   id: string; // app.profile id
@@ -44,10 +44,8 @@ interface StaffRoleRecord {
 
 export function UsersSection() {
   const { call } = useAdminApi();
-  const queryClient = useQueryClient();
   const { startImpersonation } = useImpersonation();
   const navigate = useNavigate();
-  const [savingUserId, setSavingUserId] = useState<string | null>(null);
 
   const { data, isLoading } = useQuery({
     queryKey: ["admin-users"],
@@ -57,7 +55,7 @@ export function UsersSection() {
 
   // App-role axis: administrator-gated directory RPC. Absent or refused (e.g.
   // the caller is a public admin without an app administrator role) simply
-  // hides the picker instead of breaking the tab.
+  // hides the role badges instead of breaking the tab.
   const { data: staffRoles } = useQuery({
     queryKey: ["admin-staff-roles"],
     queryFn: async () => {
@@ -75,49 +73,9 @@ export function UsersSection() {
   });
   const rolesByEmail = new Map((staffRoles ?? []).map((r) => [r.email.toLowerCase(), r]));
 
-  const handleSetRole = async (u: UserRecord, role: string | null) => {
-    const staff = rolesByEmail.get(u.email.toLowerCase());
-    if (!staff) {
-      toast.error("No staff profile found for this user");
-      return;
-    }
-    setSavingUserId(u.id);
-    try {
-      const { error } = await (supabase as any)
-        .schema("api")
-        .rpc("crm_admin_set_user_roles", {
-          p_profile_id: staff.id,
-          p_roles: role ? [role] : [],
-        });
-      if (error) throw error;
-      toast.success(role ? `Set ${u.email} to ${role}` : `Cleared the role for ${u.email}`);
-      queryClient.invalidateQueries({ queryKey: ["admin-staff-roles"] });
-    } catch (e) {
-      toast.error((e as Error).message || "Failed to update role");
-    } finally {
-      setSavingUserId(null);
-    }
-  };
-
   const handleImpersonate = (u: UserRecord) => {
     startImpersonation({ id: u.id, email: u.email, isAdmin: u.isAdmin });
     navigate("/library");
-  };
-
-  const handleToggleApp = async (u: UserRecord, app: string, checked: boolean) => {
-    const nextApps = checked
-      ? Array.from(new Set([...u.apps, app]))
-      : u.apps.filter((a) => a !== app);
-    setSavingUserId(u.id);
-    try {
-      await call("set-user-apps", { user_id: u.id, apps: nextApps });
-      toast.success(`Updated app access for ${u.email}`);
-      queryClient.invalidateQueries({ queryKey: ["admin-users"] });
-    } catch (e) {
-      toast.error((e as Error).message || "Failed to update app access");
-    } finally {
-      setSavingUserId(null);
-    }
   };
 
   return (
@@ -128,71 +86,64 @@ export function UsersSection() {
         </CardTitle>
       </CardHeader>
       <CardContent>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/40 px-3 py-2">
+          <p className="text-xs text-muted-foreground">
+            User roles and app access are managed centrally in the POP Admin Portal.
+          </p>
+          <Button asChild size="sm" variant="outline" className="h-7 shrink-0 gap-1.5 text-xs">
+            <a
+              href="https://admin.designflow.app/users"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Manage roles &amp; app access in POP Admin Portal →
+              <ExternalLink className="h-3 w-3" />
+            </a>
+          </Button>
+        </div>
         {isLoading && <p className="text-xs text-muted-foreground">Loading…</p>}
         {!isLoading && (!data || data.length === 0) && (
           <p className="text-xs text-muted-foreground">No users found.</p>
         )}
         <div className="space-y-2">
-          {data?.map((u) => (
-            <div key={u.id} className="flex items-center justify-between rounded-md border border-border px-3 py-2 gap-3">
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium truncate">{u.email}</p>
-                <p className="text-xs text-muted-foreground">{u.isAdmin ? "Admin" : "User"}</p>
-              </div>
-              <div className="flex items-center gap-3 shrink-0">
-                {APP_OPTIONS.map((opt) => {
-                  const checked = u.apps.includes(opt.id);
-                  return (
-                    <label
-                      key={opt.id}
-                      className="flex items-center gap-1.5 text-xs cursor-pointer select-none"
-                      title={`Toggle ${opt.label} access for ${u.email}`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        disabled={savingUserId === u.id}
-                        onChange={(e) => handleToggleApp(u, opt.id, e.target.checked)}
-                        className="h-3.5 w-3.5 accent-primary cursor-pointer"
-                      />
-                      <span className={checked ? "" : "text-muted-foreground"}>{opt.label}</span>
-                    </label>
-                  );
-                })}
-                {staffRoles && rolesByEmail.get(u.email.toLowerCase()) && (
-                  <select
-                    value={(() => {
-                      const r = rolesByEmail.get(u.email.toLowerCase())!.roles;
-                      return r.length === 1 ? r[0] : r.length === 0 ? "" : "__multi";
-                    })()}
-                    disabled={savingUserId === u.id}
-                    onChange={(e) => handleSetRole(u, e.target.value === "" ? null : e.target.value === "__multi" ? null : e.target.value)}
-                    className="bg-secondary text-secondary-foreground rounded-md px-2 py-1 text-xs border border-border shrink-0"
-                    title="App role (controls PopPIM/CRM data access). Picking a role replaces any current role."
-                  >
-                    <option value="">No role</option>
-                    {ROLE_OPTIONS.map((o) => (
-                      <option key={o.value} value={o.value}>{o.label}</option>
+          {data?.map((u) => {
+            const staff = rolesByEmail.get(u.email.toLowerCase());
+            return (
+              <div key={u.id} className="flex items-center justify-between rounded-md border border-border px-3 py-2 gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium truncate">{u.email}</p>
+                  <p className="text-xs text-muted-foreground">{u.isAdmin ? "Admin" : "User"}</p>
+                </div>
+                <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+                  {u.apps.map((app) => (
+                    <Badge key={app} variant="outline" className="text-[11px]">
+                      {APP_OPTIONS.find((o) => o.id === app)?.label ?? app}
+                    </Badge>
+                  ))}
+                  {staff && staff.roles.length > 0 &&
+                    staff.roles.map((role) => (
+                      <Badge key={role} variant="secondary" className="text-[11px]">
+                        {ROLE_LABELS[role] ?? role}
+                      </Badge>
                     ))}
-                    {rolesByEmail.get(u.email.toLowerCase())!.roles.length > 1 && (
-                      <option value="__multi" disabled>
-                        Multiple ({rolesByEmail.get(u.email.toLowerCase())!.roles.join(", ")})
-                      </option>
-                    )}
-                  </select>
-                )}
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="ml-1 shrink-0 gap-1.5"
-                  onClick={() => handleImpersonate(u)}
-                >
-                  <Eye className="h-3.5 w-3.5" />
-                  View as
-                </Button>
+                  {staff && staff.roles.length === 0 && (
+                    <Badge variant="outline" className="text-[11px] text-muted-foreground">
+                      No role
+                    </Badge>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="ml-1 shrink-0 gap-1.5"
+                    onClick={() => handleImpersonate(u)}
+                  >
+                    <Eye className="h-3.5 w-3.5" />
+                    View as
+                  </Button>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </CardContent>
     </Card>

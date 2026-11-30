@@ -45,9 +45,10 @@ This shared trigger creates the `app.profile` and grants `crm` at first signup.
 Company-domain accounts also receive `dam`; Microsoft/Azure accounts on that domain
 receive `pm` (PopPIM), delivered by `popcre/shared-db#5587` for #545. Each grant uses
 `on conflict do nothing`, preserving an existing revocation. These are first-login
-bootstrap defaults; DesignFlow remains the intended sole administrative writer of
-later role/access changes under the permissions-cutover plan. Linking Microsoft to
-an already-created password account does not rerun the signup trigger or grant
+bootstrap defaults; the unified POP Admin Portal (`u2giants/central_admin`,
+`https://admin.designflow.app/users`) is the sole administrative writer of later
+`app.user_role` and `app.app_access` changes across PopDAM, PopCRM, PopPIM,
+DesignFlow, and The Oracle. Linking Microsoft to an already-created password account does not rerun the signup trigger or grant
 PopPIM automatically. User-specific role selection remains separate.
 
 Do not reuse the generic `on_auth_user_created` trigger name for PopDAM. A shared CRM migration (`20260621162220_crm_auth_provision` in `/worksp/shared-db`) dropped/recreated that generic trigger and replaced PopDAM's profile/app-access provisioning. The PopDAM fix is migration `20260630173500_restore_popdam_auth_trigger.sql`, which adds the separate trigger name and backfills missing `public.profiles`, `public.user_roles`, and `public.app_access('popdam')` rows for managed SSO users.
