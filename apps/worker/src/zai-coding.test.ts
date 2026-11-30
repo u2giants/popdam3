@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { zaiCodingTunedCapForTests, isZaiLimitError, resetZaiCodingForTests, zaiCodingKeyIfAvailable, setZaiCodingForTests, zaiCodingChatCompletion, ZAI_CODING_URL } from "./zai-coding.js";
+import { zaiCodingTunedCapForTests, isZaiLimitError, resetZaiCodingForTests, zaiCodingKeyIfAvailable, setZaiCodingForTests, zaiCodingChatCompletion, ZaiCodingError, ZAI_CODING_URL } from "./zai-coding.js";
+import { OpenRouterError } from "./openrouter.js";
 
 function stub(status: number, body: unknown) {
   const original = globalThis.fetch;
@@ -131,5 +132,50 @@ test("subscription-only: chatCompletion for z-ai never calls OpenRouter", async 
     const r = await chatCompletion("openrouter-key", { model: "z-ai/glm-5.3-flash", messages: [{ role: "user", content: "hi" }] } as never);
     assert.equal(r.providerInfo?.provider, "zai-coding");
     assert.ok(s.sent.every(c => c.url === ZAI_CODING_URL));
+  } finally { s.restore(); resetZaiCodingForTests(); }
+});
+
+test("zaiCodingChatCompletion raises ZaiCodingError with z.ai prefix (not OpenRouter)", async () => {
+  resetZaiCodingForTests();
+  const s = stub(400, { contentFilter: [{ level: 2, role: "user" }], error: { code: "1301", message: "unsafe" } });
+  try {
+    await assert.rejects(
+      zaiCodingChatCompletion("k", { model: "z-ai/glm-5.3-flash", messages: [] } as never),
+      (err: unknown) => err instanceof ZaiCodingError && err instanceof OpenRouterError && /^z\.ai coding 400:/.test(err.message),
+    );
+  } finally { s.restore(); resetZaiCodingForTests(); }
+});
+
+test("callTagAssetModel in ZAI_CODING_ONLY mode calls z.ai once on 1301 contentFilter without OpenRouter fallback", async () => {
+  const { callTagAssetModel } = await import("./handlers/ai-tagging-shared.js");
+  const { setZaiCodingOnlyForTests } = await import("./zai-coding.js");
+  resetZaiCodingForTests();
+  setZaiCodingForTests("k", 4);
+  setZaiCodingOnlyForTests(true);
+  const s = stub(400, { contentFilter: [{ level: 2, role: "user" }], error: { code: "1301", message: "System detected potentially unsafe or sensitive content" } });
+  try {
+    await assert.rejects(
+      callTagAssetModel("or-key", "z-ai/glm-5.3-flash", [{ role: "user", content: "hi" }], 5000),
+      /z\.ai coding 400:.*1301/,
+    );
+    assert.equal(s.sent.length, 1);
+    assert.equal(s.sent[0].url, ZAI_CODING_URL);
+  } finally { s.restore(); resetZaiCodingForTests(); }
+});
+
+test("callTagAssetModel with ZAI_CODING_ONLY off does not fall back to OpenRouter on 1301 contentFilter", async () => {
+  const { callTagAssetModel } = await import("./handlers/ai-tagging-shared.js");
+  const { setZaiCodingOnlyForTests } = await import("./zai-coding.js");
+  resetZaiCodingForTests();
+  setZaiCodingForTests("k", 4);
+  setZaiCodingOnlyForTests(false);
+  const s = stub(400, { contentFilter: [{ level: 2, role: "user" }], error: { code: "1301", message: "System detected potentially unsafe or sensitive content" } });
+  try {
+    await assert.rejects(
+      callTagAssetModel("or-key", "z-ai/glm-5.3-flash", [{ role: "user", content: "hi" }], 5000),
+      /z\.ai coding 400:.*1301/,
+    );
+    assert.equal(s.sent.length, 1);
+    assert.equal(s.sent[0].url, ZAI_CODING_URL);
   } finally { s.restore(); resetZaiCodingForTests(); }
 });

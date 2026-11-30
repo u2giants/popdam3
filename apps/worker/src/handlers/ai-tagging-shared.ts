@@ -11,9 +11,9 @@ import { logger } from "../logger.js";
 import { getOpenRouterApiKey } from "../openrouter-key.js";
 import { getGoogleAiApiKey } from "../google-ai-key.js";
 import { getMetaApiKey } from "../provider-api-key.js";
-import { zaiCodingKeyIfAvailable, zaiCodingChatCompletion } from "../zai-coding.js";
+import { isZaiModel, zaiCodingChatCompletion, zaiCodingKeyIfAvailable, zaiCodingOnly, zaiCodingOnlyCompletion } from "../zai-coding.js";
 import { isDirectGeminiBatchModel } from "../gemini-batch.js";
-import { imageContent, publicImageContent, tool, OpenRouterError, type ChatCompletionRequest, type ChatMessage, type OpenRouterProviderInfo } from "../openrouter.js";
+import { imageContent, isContentFilterError, publicImageContent, tool, OpenRouterError, type ChatCompletionRequest, type ChatMessage, type OpenRouterProviderInfo } from "../openrouter.js";
 import { getRuntimeModelCapabilities } from "../model-capabilities.js";
 import { isHardProviderPin } from "../provider-registry.js";
 import { executeStructuredOutput, type OutputAttempt } from "../structured-output.js";
@@ -640,27 +640,46 @@ export async function callTagAssetModel(
   provider?: ChatCompletionRequest["provider"],
   characterCatalogIds?: string[],
 ): Promise<TagAssetCompletionResult> {
-  // Owner decision 2026-11-29 (latest): z-ai/ GLM tries the z.ai GLM Coding Plan
-  // subscription first; when it is busy, rate limited or fails, OpenRouter takes over.
+  const zaiCapabilities = () => ({
+    modelId: model, imageInput: true, tools: false, toolChoice: false, toolChoiceModes: [], structuredOutputs: false, jsonObject: true,
+    prefer: ["json_object" as const], source: "override" as const, fetchedAt: new Date().toISOString(),
+  });
+  const validateZaiTagData = (raw: Record<string, unknown>) => {
+    const value = normalizeTagAssetData(raw);
+    validateTagAssetData(value, "structured");
+    if (characterCatalogIds !== undefined) validateTagCharacterBinding(value.character_ids, characterCatalogIds);
+    return value;
+  };
+  const toResult = (sub: Awaited<ReturnType<typeof executeStructuredOutput<Record<string, unknown>>>>): TagAssetCompletionResult => ({
+    tagData: sub.value, usage: sub.usage as TagAssetCompletionResult["usage"], outputMode: sub.outputMode,
+    providerInfo: sub.providerInfo, retryCount: sub.repairCount, attempts: sub.attempts,
+  });
+
+  // Owner ruling 2026-11-30: with ZAI_CODING_ONLY=on every z-ai/ GLM call uses the
+  // subscription only (waiting for a slot and retrying 429/5xx), never falling back.
+  if (isZaiModel(model) && !isHardProviderPin(provider) && await zaiCodingOnly()) {
+    return toResult(await executeStructuredOutput({
+      apiKey: "", model, messages, schemaName: "tag_asset", schema: tagAssetSchemaForCharacters(characterCatalogIds),
+      capabilities: zaiCapabilities(), timeoutMs, maxTokens, budgetMs: TAG_LADDER_BUDGET_MS,
+      completion: (_k, req, t) => zaiCodingOnlyCompletion(req, t), otherProviderRetry: false,
+      isTerminalError: () => true, validate: validateZaiTagData,
+    }));
+  }
+
+  // Owner decision 2026-11-29 (latest): when ZAI_CODING_ONLY is off, z-ai/ GLM tries
+  // the subscription first; OpenRouter takes over on busy/limit/non-content-filter failure.
   // An explicit hard pin (allow_fallbacks: false) must stay on OpenRouter.
   const zaiKey = isHardProviderPin(provider) ? null : await zaiCodingKeyIfAvailable(model);
   if (zaiKey) {
     try {
-      const sub = await executeStructuredOutput({
+      return toResult(await executeStructuredOutput({
         apiKey: zaiKey, model, messages, schemaName: "tag_asset", schema: tagAssetSchemaForCharacters(characterCatalogIds),
-        capabilities: { modelId: model, imageInput: true, tools: false, toolChoice: false, toolChoiceModes: [], structuredOutputs: false, jsonObject: true,
-          prefer: ["json_object" as const], source: "override" as const, fetchedAt: new Date().toISOString() },
-        timeoutMs, maxTokens, budgetMs: TAG_LADDER_BUDGET_MS, completion: zaiCodingChatCompletion, otherProviderRetry: false,
-        isTerminalError: () => true,
-        validate(raw) {
-          const value = normalizeTagAssetData(raw);
-          validateTagAssetData(value, "structured");
-          if (characterCatalogIds !== undefined) validateTagCharacterBinding(value.character_ids, characterCatalogIds);
-          return value;
-        },
-      });
-      return { tagData: sub.value, usage: sub.usage as TagAssetCompletionResult["usage"], outputMode: sub.outputMode, providerInfo: sub.providerInfo, retryCount: sub.repairCount, attempts: sub.attempts };
+        capabilities: zaiCapabilities(), timeoutMs, maxTokens, budgetMs: TAG_LADDER_BUDGET_MS,
+        completion: zaiCodingChatCompletion, otherProviderRetry: false,
+        isTerminalError: () => true, validate: validateZaiTagData,
+      }));
     } catch (error) {
+      if (isContentFilterError(error)) throw error;
       if (Date.now() - lastZaiFallbackLog > 60_000) {
         lastZaiFallbackLog = Date.now();
         logger.warn("ai-tag: z.ai subscription failed, falling back to OpenRouter", { model, error: (error instanceof Error ? error.message : String(error)).slice(0, 300) });

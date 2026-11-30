@@ -5,8 +5,9 @@
 // (remote image URLs fail with code 1210). `reasoning_content` is ignored.
 import { logger } from "./logger.js";
 import { resolveDirectProviderApiKey } from "./provider-api-key.js";
-import { OpenRouterError, type ChatCompletionRequest, type ChatCompletionResult } from "./openrouter.js";
+import { ZaiCodingError, type ChatCompletionRequest, type ChatCompletionResult } from "./openrouter.js";
 
+export { ZaiCodingError };
 export const ZAI_CODING_URL = "https://api.z.ai/api/coding/paas/v4/chat/completions";
 const COOLDOWN_MS = 5 * 60_000;
 const RATE_COOLDOWN_MS = 10_000;
@@ -133,13 +134,16 @@ export async function zaiCodingChatCompletion(apiKey: string, request: ChatCompl
     const text = await res.text();
     if (!res.ok) {
       if (isZaiLimitError(res.status, text)) {
-        if (Date.now() >= limitedUntil) logger.warn("zai-coding: subscription limited, using OpenRouter", { status: res.status, body: text.slice(0, 200) });
+        if (Date.now() >= limitedUntil) {
+          const only = await zaiCodingOnly().catch(() => false);
+          logger.warn(only ? "zai-coding: subscription limited" : "zai-coding: subscription limited, using OpenRouter", { status: res.status, body: text.slice(0, 200) });
+        }
         // 1302 = per-request rate limit (short pause); anything else = plan quota.
         const rate = /\b1302\b/.test(text);
         if (rate) onRateLimited();
         limitedUntil = Date.now() + (rate ? RATE_COOLDOWN_MS : COOLDOWN_MS);
       }
-      throw Object.assign(new OpenRouterError(res.status, text.slice(0, 500)), { endpoint: "zai-coding" });
+      throw Object.assign(new ZaiCodingError(res.status, text.slice(0, 500)), { endpoint: "zai-coding" });
     }
     const data = JSON.parse(text) as { id?: string; model?: string; usage?: ChatCompletionResult["usage"]; choices?: Array<{ message?: { content?: string; tool_calls?: Array<{ function: { name: string; arguments: string } }> } }> };
     const msg = data.choices?.[0]?.message;
