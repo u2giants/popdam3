@@ -54,7 +54,7 @@ This initiative spans one new combined admin portal (`pop-admin`), the shared co
 
 | System / App | Repo (GitHub) | Web / API Stack | Production URL & Host | AI / Admin Role Today |
 |---|---|---|---|---|
-| **POP Admin Portal (NEW)** | `popcre/pop-admin` (confirm org with Albert before Phase 2) | React 19 + Vite + TypeScript + Tailwind + shadcn/ui + Node API (`server/`) | `https://admin.designflow.app` / `https://admin-dev.designflow.app` (Coolify on `hetz`, GHCR) | Single combined admin portal: AI Settings, Users & Roles, Data Admin |
+| **POP Admin Portal (NEW)** | `u2giants/pop-admin` | React 19 + Vite + TypeScript + Tailwind + shadcn/ui + Node API (`server/`) | `https://admin.designflow.app` / `https://admin-dev.designflow.app` (Coolify on `hetz`, GHCR) | Single combined admin portal: AI Settings, Users & Roles, Data Admin |
 | **Shared Database** | `popcre/shared-db` (`main`) | PostgreSQL (Supabase), SQL migrations & contract tests | Prod `qsllyeztdwjgirsysgai`, Preview `rjyboqwcdzcocqgmsyel` | Single source of truth for schema, `app.*` auth/roles, `core.*` master data, `core.ai_provider_registry` |
 | **PopDAM (and PopSG)** | `u2giants/popdam3` (`main`) | React + Vite + Tailwind + shadcn/ui; Supabase Edge Functions (`supabase/functions/`); Railway Cloud Worker (`apps/worker/`) | `https://dam.designflow.app`, `https://sg.designflow.app` (Coolify + Railway); also currently hosts `apps/db-data-admin/` (`https://data.designflow.app`) | Has full 3-tab AI Settings (`General`, `Step 1 · Model Pool`, `Step 2 · AI Features`) reading `admin_config`; hosts `apps/db-data-admin/` |
 | **DesignFlow PLM** | `popcre/designflow-frontend`, `popcre/designflow-backend`, `popcre/designflow-bff` (`sandbox-albert` → `develop` → `main`) | Angular 22 + Express/Node.js (GCP Cloud Run / Cloud Build) | DesignFlow PLM (`designflow.app`) | Has its own `model-pool.service.js` (`app_settings`) + Angular `ai-settings.component.ts`; historically designated sole writer of `app.user_role` |
@@ -77,7 +77,7 @@ On November 29, 2026, Albert reviewed the AI model-picker duplication across the
 
 ### In scope
 1. **Phase 1 (`#1552`):** Shared PostgreSQL tables, RLS policies, and `SECURITY DEFINER` RPCs in `popcre/shared-db` for per-app encrypted AI provider keys, shared live provider catalogs, per-app Step 1 pools, per-app Step 2 feature registries/assignments, admin updates to `core.ai_provider_registry` (`core.admin_upsert_ai_provider_rule`), and centralized Users & Roles management (completing the backend prerequisite for `u2giants/popdam3#566`).
-2. **Phase 2 (`#1553`):** New shared platform repository (`popcre/pop-admin`), React/Vite/Node portal shell, Microsoft/Azure Supabase Auth login (`administrator`-only), AES-256-GCM key sealing/unsealing, live provider catalog fetchers, CI, and Coolify dev/prod deployments (`admin-dev.designflow.app`, `admin.designflow.app`).
+2. **Phase 2 (`#1553`):** New shared platform repository (`u2giants/pop-admin`), React/Vite/Node portal shell, Microsoft/Azure Supabase Auth login (`administrator`-only), AES-256-GCM key sealing/unsealing, live provider catalog fetchers, CI, and Coolify dev/prod deployments (`admin-dev.designflow.app`, `admin.designflow.app`).
 3. **Phase 3 (`#1554`):** Unified **AI Settings** module (`Step 1 · Model Pool`, `Step 2 · AI Features`, and editable company-wide `OpenRouter Providers` allow/block/prefer sub-tab) supporting per-app selection across all five product apps (`popdam`, `designflow`, `oracle`, `popcrm`, `poppim`) with URL deep-linking and adversarial security/resilience tests.
 4. **Phase 4 (`#1555`):** Unified **Users & Roles** module in `pop-admin`, retiring duplicate user/role mutation forms from PopDAM and PopCRM, updating shared ownership docs away from DesignFlow, and closing `u2giants/popdam3#566`.
 5. **Phase 5 (`#1556`):** Migrating `apps/db-data-admin/` out of `u2giants/popdam3` into `pop-admin` (`/data-admin`), updating `shared-db` domain ownership docs, redirecting `https://data.designflow.app` → `https://admin.designflow.app/data-admin`, and retiring `apps/db-data-admin/` from `popdam3`.
@@ -154,7 +154,7 @@ Every fact below was directly observed in the workspaces on November 29, 2026:
 ### Locked decisions (do NOT relitigate)
 1. **2026-11-29 — Combined Admin Website:** One unified web portal (`AI Settings`, `Users & Roles`, `Data Admin`, extensible for future shared modules).
 2. **2026-11-29 — Per-App Isolation for Step 1 & Keys:** `Step 1 · Model Pool` and provider API keys are **separate per app** (`popdam`, `designflow`, `oracle`, `popcrm`, `poppim`). Keys are write-only in the UI, encrypted at rest with AES-256-GCM, and never returned to the browser.
-3. **2026-11-29 — Dedicated Shared Platform Repo:** Shared portal code lives in its own repository (`pop-admin`), separate from `popcre/shared-db` and separate from all 5 product apps.
+3. **2026-11-29 — Dedicated Shared Platform Repo (`u2giants/pop-admin`):** Shared portal code lives in its own repository under Albert's personal GitHub (`u2giants/pop-admin`), separate from `popcre/shared-db` and separate from all 5 product apps.
 4. **2026-11-29 — Shared Database Remains in `popcre/shared-db`:** All new tables, enums, RLS policies, and `SECURITY DEFINER` RPCs are authored claim-first in `popcre/shared-db` and promoted through preview rehearsal.
 5. **2026-11-29 — Data Admin Retained & Migrated:** Data Admin remains active and moves from `u2giants/popdam3/apps/db-data-admin` into the combined portal; `https://data.designflow.app` redirects to the new portal path.
 6. **2026-11-29 — Users & Roles Moves Out of DesignFlow:** Centralized in the new portal via `app.admin_*` RPCs, resolving `u2giants/popdam3#566`.
@@ -162,9 +162,8 @@ Every fact below was directly observed in the workspaces on November 29, 2026:
 8. **2026-11-29 — OpenRouter Provider List Inside AI Settings:** The company-wide OpenRouter provider `allow` / `block` / `prefer` list (`core.ai_provider_registry` / `core.ai_provider_registry_effective`) is an editable third sub-tab (`OpenRouter Providers`, clearly badged "Company-wide · applies to all apps") inside the shared AI Settings module, written via `core.admin_upsert_ai_provider_rule`.
 
 ### Open decisions (to confirm or finalize within criteria)
-1. **GitHub Org for the new repo (`popcre/pop-admin` vs. `u2giants/pop-admin`):** Default is `popcre/pop-admin` (matching `popcre/shared-db` and `popcre/ai-devops`), pending Albert's confirmation before Phase 2 Step 1 creates the repo.
-2. **Primary Portal Hostname:** Default is `https://admin.designflow.app` (`https://admin-dev.designflow.app` for dev), with Coolify/Cloudflare HTTP 308 redirect from `https://data.designflow.app` once Phase 5 is live.
-3. **Product App Integration UX:** Default is opening `https://admin.designflow.app/ai-settings?app=<slug>` from each app's Settings page (same-origin SSO session works seamlessly across `*.designflow.app` or via Microsoft SSO). Implementers may optionally add an iframe embed later only if X-Frame/CSP headers are explicitly tested without breaking Supabase OAuth redirects.
+1. **Primary Portal Hostname:** Default is `https://admin.designflow.app` (`https://admin-dev.designflow.app` for dev), with Coolify/Cloudflare HTTP 308 redirect from `https://data.designflow.app` once Phase 5 is live.
+2. **Product App Integration UX:** Default is opening `https://admin.designflow.app/ai-settings?app=<slug>` from each app's Settings page (same-origin SSO session works seamlessly across `*.designflow.app` or via Microsoft SSO). Implementers may optionally add an iframe embed later only if X-Frame/CSP headers are explicitly tested without breaking Supabase OAuth redirects.
 
 ---
 
@@ -221,11 +220,11 @@ Every fact below was directly observed in the workspaces on November 29, 2026:
 
 ---
 
-### Phase 2 — Create Shared Platform Repo (`popcre/pop-admin`), Portal Shell, SSO & Coolify Deploy (Issue #1553)
+### Phase 2 — Create Shared Platform Repo (`u2giants/pop-admin`), Portal Shell, SSO & Coolify Deploy (Issue #1553)
 *Cut point after Phase 2: `https://admin.designflow.app` and `https://admin-dev.designflow.app` serve the authenticated portal shell.*
 
-6. **Step 2.1 — Confirm org & initialize `popcre/pop-admin`**
-   - **Action:** Confirm with Albert if `popcre/pop-admin` (default) vs `u2giants/pop-admin` is preferred; create repo with branch protection + merge queue, `AGENTS.md`, `HANDOFF.md` → `HANDOFF.d/`, `.ai-devops/task-gates.json`, `.doc-health.json`, React 19 + Vite + TypeScript + Tailwind + shadcn/ui frontend (`src/`), and Node/TypeScript API server (`server/`).
+6. **Step 2.1 — Initialize `u2giants/pop-admin`**
+   - **Action:** Create `u2giants/pop-admin` with branch protection + merge queue, `AGENTS.md`, `HANDOFF.md` → `HANDOFF.d/`, `.ai-devops/task-gates.json`, `.doc-health.json`, React 19 + Vite + TypeScript + Tailwind + shadcn/ui frontend (`src/`), and Node/TypeScript API server (`server/`).
    - **Dependencies:** Phase 1 complete.
    - **Verification gate:** `npm ci && npm run build` exits 0 cleanly in a fresh clone; `git var GIT_COMMITTER_IDENT` matches Albert Hazan.
    - **Who does it:** `lead-only` — Reason: repository creation, protection settings, and initial project scaffolding.
@@ -321,7 +320,7 @@ Every fact below was directly observed in the workspaces on November 29, 2026:
     - **Who does it:** `helper-ok` — Reason: both apps are React 19 + Vite + TypeScript with existing unit/Playwright coverage. **Stop-and-ask trigger:** Stop and ask lead if RevoGrid build rules or any `check-data-admin-launch-readiness.test.mjs` gate fails in `pop-admin`.
 
 18. **Step 5.2 — Update `DB_Data_Admin.md` & `docs/db-data-admin-domain-ownership.md` in `popcre/shared-db`**
-    - **Action:** Open PR in `popcre/shared-db` updating Data Admin's canonical home to `popcre/pop-admin` (`https://admin.designflow.app/data-admin`) and authorizing the HTTP 308 redirect from `https://data.designflow.app`.
+    - **Action:** Open PR in `popcre/shared-db` updating Data Admin's canonical home to `u2giants/pop-admin` (`https://admin.designflow.app/data-admin`) and authorizing the HTTP 308 redirect from `https://data.designflow.app`.
     - **Dependencies:** Step 5.1 deployed and verified on `admin-dev.designflow.app`.
     - **Verification gate:** `popcre/shared-db` PR merged with `ai-doc-health` green.
     - **Who does it:** `lead-only` — Reason: `db-data-admin-domain-ownership.md` is a formal domain-ownership contract.
@@ -408,7 +407,7 @@ Every fact below was directly observed in the workspaces on November 29, 2026:
 - **`popcre/shared-db`:**
   - New: `supabase/tests/shared_admin_ai_and_roles_contracts.sql` (RLS denial, cross-app key isolation, admin-only guard, last-admin lockout protection, `app.activity` audit insertion).
   - Existing suite: full preview migration rehearsal via `.github/workflows/shared-supabase-migrations.yml`.
-- **`popcre/pop-admin`:**
+- **`u2giants/pop-admin`:**
   - New: `server/__tests__/key-sealing.test.ts`, `server/__tests__/catalog-refresh.test.ts`, `server/__tests__/openrouter-providers.test.ts`, `src/__tests__/auth-guard.test.tsx`, `src/modules/ai-settings/__tests__/app-switcher.test.tsx`, `src/modules/ai-settings/__tests__/pool-in-use-guard.test.ts`, `src/modules/ai-settings/__tests__/pricing-guard.test.ts`, `src/modules/ai-settings/__tests__/feature-capability-filter.test.ts`, `src/modules/ai-settings/__tests__/openrouter-providers.test.tsx`, `src/modules/users-roles/__tests__/users-roles.test.tsx`, plus ported Data Admin Vitest & Playwright suites.
   - Commands: `npm run lint`, `npm run typecheck`, `npm test`, `npm run test:browser`, `npm audit --omit=dev --audit-level=high`.
 - **`u2giants/popdam3`:**
@@ -480,14 +479,14 @@ Every fact below was directly observed in the workspaces on November 29, 2026:
   - *Mitigation:* Keep `apps/db-data-admin/` live until `admin.designflow.app/data-admin` passes live proof and HTTP 308 redirect from `data.designflow.app` is verified.
 
 ### Open questions (criteria to resolve)
-1. **Repo owner org (`popcre/pop-admin` vs. `u2giants/pop-admin`):** Ask Albert once before Phase 2 Step 2.1; default is `popcre/pop-admin` because `shared-db` and `ai-devops` sit in `popcre`.
+None — all owner design decisions (combined portal, per-app Step 1 pools & scoped keys, editable OpenRouter Providers tab, Users & Roles move, Data Admin migration, and `u2giants/pop-admin` repository location) are locked as of November 29, 2026.
 
 ---
 
 ## Mandatory Self-Audit Gate (Verified November 29, 2026)
 
 1. **Could a brand-new AI session with no project knowledge and no context from this conversation execute this plan to perfection, without asking me anything?**
-   **Yes.** Sections 1–2 name every repository, stack, URL, and Supabase project ref; Section 5 cites exact verified `file:line` locations across all 6 existing repos; Section 8 separates locked 2026-11-29 rulings from the single open org confirmation; Section 9 defines 27 concrete, ordered steps across 7 phases with verification gates, `lead-only`/`helper-ok` tags, stop-and-ask triggers, and an Adversarial-Cases Table; Section 12 specifies 1Password vault locations without values. *(No gaps found.)*
+   **Yes.** Sections 1–2 name every repository, stack, URL, and Supabase project ref; Section 5 cites exact verified `file:line` locations across all 6 existing repos; Section 8 records all locked 2026-11-29 rulings (including `u2giants/pop-admin`) and implementation-scoped choices; Section 9 defines 27 concrete, ordered steps across 7 phases with verification gates, `lead-only`/`helper-ok` tags, stop-and-ask triggers, and an Adversarial-Cases Table; Section 12 specifies 1Password vault locations without values. *(No gaps found.)*
 2. **Does the plan carry every piece of background, nuance, and reasoning I currently hold — including what we ruled out and why?**
    **Yes.** Section 3 captures the trigger and MG06/Data Admin/Users-and-Roles context; Section 6 explains the Angular-vs-React and private-storage root causes; Section 7 explicitly records all 6 rejected alternatives (npm package, housing in `popdam3`, housing in `shared-db`, single company-wide pool/keys, keeping Users & Roles in DesignFlow, separate admin websites); Section 11 preserves critical repo hazards (`on_auth_user_created_popdam`, `jev-gateway` `ENV_ALLOWLIST`, `data.designflow.app` ownership contract, DesignFlow `GATEKEEPER.md`). *(No gaps found.)*
 3. **Is the ultimate goal stated clearly enough that the implementer could make a correct judgment call if a step turns out to be wrong?**
@@ -518,5 +517,4 @@ You are the Lead session executing the Unified POP Admin Portal implementation p
 3. Checks & completion:
    - You (the lead) run and verify every test suite, adversarial-cases table test, `ai-doc-health` / `ai-doc-safety`, CI check, deployment SHA verification, and Playwright live proof before closing any child issue (#1552-#1558).
    - Keep `- [ ] live proof` on each child issue until live proof is captured; update the STATUS table in `docs/plans/issue-1551-shared-admin-portal.md` after each phase lands.
-   - Confirm with Albert before Phase 2 Step 2.1 whether the new repo should live under `popcre/pop-admin` (default) or `u2giants/pop-admin`.
 ```

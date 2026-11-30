@@ -17,14 +17,14 @@
 
 1. **One combined admin website** (`https://admin.designflow.app`) hosting **AI Settings**, **Users & Roles**, **Data Admin**, and future shared modules.
 2. **Per-app Step 1 Model Pool & per-app scoped API keys:** PopDAM, DesignFlow, The Oracle, PopCRM, and PopPIM each keep their own provider keys, Step 1 pool, and Step 2 assignments inside the shared UI.
-3. **Separate shared platform repository** (`popcre/pop-admin`, pending final confirmation vs. `u2giants/pop-admin` before Phase 2), while database structure/migrations stay in `popcre/shared-db`.
+3. **Separate shared platform repository** (`u2giants/pop-admin` under Albert's personal GitHub, locked Nov 29, 2026), while database structure/migrations stay in `popcre/shared-db`.
 4. **Data Admin remains active** (MG06 was only a one-time cleanup) and moves from `popdam3/apps/db-data-admin/` into the combined portal.
 5. **Users & Roles moves out of DesignFlow** into the combined portal alongside centralized Microsoft/Supabase SSO.
 6. **OpenRouter provider list lives inside AI Settings:** The company-wide OpenRouter `allow` / `block` / `prefer` host registry (`core.ai_provider_registry`) is an editable sub-tab (`OpenRouter Providers`) inside the shared AI Settings module, backed by `core.admin_upsert_ai_provider_rule`.
 
-## Open Non-Blocking Question
+## Open Questions
 
-- Confirm before Phase 2 (`#1553`) whether the new shared portal repository should be created under `popcre/pop-admin` (default) or `u2giants/pop-admin`.
+None — all owner design decisions are locked as of November 29, 2026.
 
 ## Where the Next Session Starts
 
