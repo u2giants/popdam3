@@ -843,6 +843,18 @@ FOREIGN_TARGET_MIGRATIONS = {
         "issue": "#5026",
         "note": "Paired production half of PR#5812 (issue #5020): creates the dflow_prod.mg_combination_description / dflow_prod.item_product_description pairs with audit and human-override guard triggers on the DesignFlow production project only. The migration's own self-check refuses to run where dflow_prod is missing, and the paired sandbox half is version 20261106050346 (issue #5020). This is target scope, not retirement.",
     },
+    "20261225152504": {
+        "target": "designflow-nonprod",
+        "project": "DesignFlow sandbox xupnyeifmpsacrqahwwm",
+        "issue": "#7272",
+        "note": "PR#7273, claim #7272 (popcre/designflow-backend#691 step 1.1). Core Product Type -> HTS link sandbox half; the sandbox route refused it (run 46351626581) and 20261225152607 reissues it. Its own self-check refuses to run where dflow_prod exists; the paired production half is 20261225152505. This is target scope, not retirement.",
+    },
+    "20261225152607": {
+        "target": "designflow-nonprod",
+        "project": "DesignFlow sandbox xupnyeifmpsacrqahwwm",
+        "issue": "#7272",
+        "note": "PR#7280, claim #7272. Sandbox reissue of 20261225152504 (Core Product Type -> HTS link tables, plm.\"itemHeader\".hts_auto_source). Its own self-check refuses to run where dflow_prod exists; the paired production half is 20261225152505 with grants 20261225152606, which the shared preview and production lanes promote normally. This is target scope, not retirement.",
+    },
     "20261106050346": {
         "target": "designflow-nonprod",
         "project": "DesignFlow sandbox xupnyeifmpsacrqahwwm",
