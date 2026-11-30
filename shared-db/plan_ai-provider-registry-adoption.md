@@ -16,15 +16,17 @@ Tracking issue: [#7294](https://github.com/popcre/shared-db/issues/7294). Handof
 | 0 | Contract + registry live (`core.ai_provider_registry*`) | ✅ done 2026-11-29 | migrations `20261225152001`, `…152102`, `…152202` on `main`; `docs/ai-provider-registry.md` |
 | 0b | PopDAM worker obeys it | ✅ done 2026-11-29 | `u2giants/popdam3` `apps/worker/src/provider-registry.ts` on `main` (commit 426f867e7 latest) |
 | 0c | Central admin edits it | ✅ done | `u2giants/central_admin` `src/modules/ai-settings/OpenRouterProvidersTab.tsx`, `server/src/supabaseAdmin.ts` `listOpenRouterProviders` |
-| 1 | Runtime config RPC returns provider rules | ⬜ open | |
-| 2 | Shared test vectors (cross-language truth) | ⬜ open | |
-| 3 | DesignFlow backend + item-master obey | ⬜ open | |
-| 4 | The Oracle obeys | ⬜ open | |
-| 5 | POP CRM worker obeys | ⬜ open | |
-| 6 | POP PIM — confirm no OpenRouter calls | ⬜ open | |
-| 7 | Live proof per app + close issues | ⬜ open | |
+| 1 | Runtime config RPC returns provider rules | 🟡 partial 2026-11-30 | [#7299](https://github.com/popcre/shared-db/pull/7299) merged. [Shared preview](https://github.com/popcre/shared-db/actions/runs/46459963554) applied the exact migration and the service role read four rules alongside the existing settings. Production qualification stopped at the #7297 release lock. Replacement [#7302](https://github.com/popcre/shared-db/pull/7302) merged. |
+| 2 | Shared test vectors (cross-language truth) | ✅ done 2026-11-30 | [#7300](https://github.com/popcre/shared-db/pull/7300) merged. The 14 valid vectors matched PopDAM. Malformed input parity is tracked in [PopDAM #1577](https://github.com/u2giants/popdam3/issues/1577). Do not recreate the vectors. |
+| 3 | DesignFlow backend + item-master obey | 🟡 partial 2026-11-30 | [Backend #702](https://github.com/popcre/designflow-backend/pull/702) passed 4,907 tests on the develop projection and its sandbox candidate is live. [#7304](https://github.com/popcre/shared-db/pull/7304) supplies sandbox-only rehearsal roles. [Item Master #338](https://github.com/popcre/designflow-item-master/pull/338) passed 1,383 tests. [#7306](https://github.com/popcre/shared-db/pull/7306) gives Item Master exact read/report access. [#7303](https://github.com/popcre/shared-db/pull/7303) updates release admission. Both apps still need live routing proof. |
+| 4 | The Oracle obeys | 🟡 partial 2026-11-30 | [#740](https://github.com/u2giants/theoracle/pull/740) contains the Muse-approved transport integration. Shared vectors and direct-provider boundary tests passed. Full Brain CI and live proof remain open. |
+| 5 | POP CRM worker obeys | 🟡 partial 2026-11-30 | [CRM #78](https://github.com/u2giants/popcrm-web/issues/78) has 484 passing tests, Muse's review, and the exact source now live in the website release. Background workers and Fireflies need the supported worker release and real routing proof. |
+| 6 | POP PIM — confirm no OpenRouter calls | ✅ done 2026-11-30 | Default branch `ce4efb277440487d3ecf46924c2c7b7e050d3068` searched. [Evidence in CRM #78](https://github.com/u2giants/popcrm-web/issues/78). Do not add an adapter. |
+| 7 | Live proof per app + close issues | ⬜ open | [#7294](https://github.com/popcre/shared-db/issues/7294) remains the delivery issue until the production database and app checks pass. |
 
-**A fresh session starts at step 1.** Steps 3–6 may run in parallel after steps 1–2 merge.
+**Resume at step 1 production proof.** Reconcile the automatic production queue with
+the existing preview receipt for #7299. Continue step 3 in Albert's sandbox and
+step 4 Brain CI independently. Keep step 5 open for the actual worker release.
 
 ---
 
@@ -36,8 +38,8 @@ Albert keeps **one** list of OpenRouter providers in the central admin app: prov
 **blocked** (never use), **preferred** (try first), **allowed** (known good), plus **tips** on how a
 provider must be called (e.g. "send pictures as embedded data, not links", "no strict JSON schema",
 "cap the answer length"). When he blocks a provider there, **every POP app stops using it within an
-hour, with no code change and no redeploy**, and every app follows the tips automatically. Today
-only PopDAM does; DesignFlow, The Oracle and POP CRM ignore the list, so a provider blocked for
+hour, with no code change and no redeploy**, and every app follows the tips automatically. At the start of this rollout,
+only PopDAM did this. DesignFlow, The Oracle and POP CRM ignored the list, so a provider blocked for
 breaking picture tagging is still used by them, and the money/quality lesson has to be relearned
 app by app.
 
@@ -58,8 +60,7 @@ All five centrally managed apps (`designflow`, `oracle`, `popcrm`, `popdam`, `po
 read their AI settings from the shared database through
 **`core.get_app_ai_runtime_config(p_app_slug)`** (migration
 `supabase/migrations/20261225152608_shared_admin_ai_and_roles.sql`), which returns the app's
-feature→model assignments, model pool and sealed API keys. It does **not** return provider rules —
-that gap is why this plan exists.
+feature→model assignments, model pool and sealed API keys. Before step 1, it did not return provider rules. The merged additive change is verified in shared preview. See the status above for production.
 
 The shared database is the POP Supabase project `qsllyeztdwjgirsysgai`; all structure changes go
 through this repo (`popcre/shared-db`) and reach production only through its automatic promotion
@@ -101,7 +102,9 @@ Oracle, POP CRM worker obeying block/prefer/tips and reporting failures; POP PIM
 
 ## Part 2 — What we already know
 
-### 5. Current state of the code
+### 5. Pre-adoption code baseline, 2026-11-30
+
+Use the status table for current delivery evidence. The baseline below explains the original integration points.
 
 - **Registry (live):** `core.ai_provider_registry` (rules), `core.ai_provider_observation`
   (append-only outcomes), view `core.ai_provider_registry_effective` (rules + 7-day
