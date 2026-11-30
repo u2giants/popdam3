@@ -1,11 +1,13 @@
-import { Sparkles } from "lucide-react";
+import { ExternalLink, Sparkles } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { SubTabBar } from "@/pages/settings/SettingsNav";
-import { AiFeaturesTab } from "./AiFeaturesTab";
-import { AiModelPoolTab } from "./AiModelPoolTab";
 import { AiSettingsGeneralTab } from "./AiSettingsGeneralTab";
 import { useAiSettingsData } from "./useAiSettingsData";
 
 export type AiSettingsSubTab = "general" | "model-pool" | "ai-features";
+
+const POP_ADMIN_AI_URL = "https://admin.designflow.app/ai-settings?app=popdam";
 
 const AI_SETTINGS_TABS: Array<{ id: AiSettingsSubTab; label: string }> = [
   { id: "general", label: "General" },
@@ -13,14 +15,39 @@ const AI_SETTINGS_TABS: Array<{ id: AiSettingsSubTab; label: string }> = [
   { id: "ai-features", label: "Step 2 · AI Features" },
 ];
 
+function PortalRedirectCard({
+  title,
+  description,
+}: {
+  title: string;
+  description: string;
+}) {
+  return (
+    <Card>
+      <CardHeader className="pb-2">
+        <CardTitle className="text-base">{title}</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <p className="text-xs text-muted-foreground">{description}</p>
+        <Button asChild size="sm" variant="default" className="gap-1.5 text-xs">
+          <a href={POP_ADMIN_AI_URL} target="_blank" rel="noopener noreferrer">
+            Open PopDAM AI Settings in POP Admin Portal
+            <ExternalLink className="h-3.5 w-3.5" />
+          </a>
+        </Button>
+      </CardContent>
+    </Card>
+  );
+}
+
 /**
- * Top-level Settings → AI Settings section matching DesignFlow's 3-tab
- * structure: General, Step 1 · Model Pool, and Step 2 · AI Features.
+ * Top-level Settings → AI Settings section.
+ * Per-app Step 1 · Model Pool (provider API keys & allowed models) and Step 2 · AI Features
+ * are managed centrally in the POP Admin Portal (`https://admin.designflow.app/ai-settings?app=popdam`).
  */
 export default function AiSettingsTab({
   activeSubTab,
   onSubTabChange,
-  onNavigate,
 }: {
   activeSubTab: AiSettingsSubTab;
   onSubTabChange: (subTab: AiSettingsSubTab) => void;
@@ -30,11 +57,21 @@ export default function AiSettingsTab({
 
   return (
     <div className="space-y-4">
-      <div className="space-y-1">
-        <h2 className="flex items-center gap-2 text-lg font-semibold">
-          <Sparkles className="h-5 w-5" /> AI Settings
-        </h2>
-        <p className="text-xs text-muted-foreground">AI models and options</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1">
+          <h2 className="flex items-center gap-2 text-lg font-semibold">
+            <Sparkles className="h-5 w-5" /> AI Settings
+          </h2>
+          <p className="text-xs text-muted-foreground">
+            Model Pool, provider API keys, and AI Feature model selection live in the POP Admin Portal.
+          </p>
+        </div>
+        <Button asChild size="sm" variant="outline" className="h-8 gap-1.5 text-xs">
+          <a href={POP_ADMIN_AI_URL} target="_blank" rel="noopener noreferrer">
+            Manage in POP Admin Portal
+            <ExternalLink className="h-3.5 w-3.5" />
+          </a>
+        </Button>
       </div>
 
       <SubTabBar
@@ -58,34 +95,16 @@ export default function AiSettingsTab({
       )}
 
       {activeSubTab === "model-pool" && (
-        <AiModelPoolTab
-          configLoaded={data.configLoaded}
-          configuredKeys={data.configuredKeys}
-          savedModelPool={data.savedModelPool}
-          savedTaskModels={data.savedTaskModels}
-          savedDisplayNames={data.savedDisplayNames}
-          savedPdfVisionModel={data.savedPdfVisionModel}
-          catalogModels={data.catalogModels}
-          catalogWarning={data.catalogWarning}
-          providerErrors={data.providerErrors}
-          loadingModels={data.loadingModels}
-          fetchingModels={data.fetchingModels}
-          modelsError={data.modelsError}
-          onRefreshCatalog={data.refreshCatalog}
+        <PortalRedirectCard
+          title="Step 1 — Model Pool"
+          description="Provider API keys (write-only AES-256-GCM encrypted) and PopDAM's allowed Model Pool are managed in POP Admin Portal."
         />
       )}
 
       {activeSubTab === "ai-features" && (
-        <AiFeaturesTab
-          configLoaded={data.configLoaded}
-          configuredKeys={data.configuredKeys}
-          savedModelPool={data.savedModelPool}
-          savedTaskModels={data.savedTaskModels}
-          savedDisplayNames={data.savedDisplayNames}
-          savedPdfVisionModel={data.savedPdfVisionModel}
-          catalogModels={data.catalogModels}
-          loadingModels={data.loadingModels}
-          onNavigate={onNavigate}
+        <PortalRedirectCard
+          title="Step 2 — AI Features"
+          description="Per-feature model assignments for Image Tagging, ERP Classification, PDF Extraction, Rich PDF, Grid AI, and Master Data JEV are managed in POP Admin Portal."
         />
       )}
     </div>

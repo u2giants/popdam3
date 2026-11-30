@@ -12,6 +12,7 @@
  */
 import { db } from "./supabase.js";
 import { withDependencyTimeout } from "./bounded-dependency.js";
+import { getSharedPopdamKey } from "./shared-ai-config.js";
 
 export type OpenAiRoute = "direct" | "openrouter";
 export interface OpenAiRouting { route: OpenAiRoute; apiKey: string }
@@ -48,15 +49,18 @@ export function parseOpenAiRoute(value: unknown): OpenAiRoute {
 }
 
 async function loadFromAdminConfig(): Promise<OpenAiRouting> {
-  const { data, error } = await withDependencyTimeout(
-    "OpenAI routing config read",
-    db().from("admin_config").select("key, value").in("key", ["OPENAI_ROUTE", "OPENAI_API_KEY"]),
-  );
+  const [sharedKey, { data, error }] = await Promise.all([
+    getSharedPopdamKey("openai"),
+    withDependencyTimeout(
+      "OpenAI routing config read",
+      db().from("admin_config").select("key, value").in("key", ["OPENAI_ROUTE", "OPENAI_API_KEY"]),
+    ),
+  ]);
   if (error) throw new Error(`Could not read OpenAI routing config: ${error.message}`);
   const rows = (data ?? []) as Array<{ key: string; value: unknown }>;
   return {
     route: parseOpenAiRoute(rows.find((r) => r.key === "OPENAI_ROUTE")?.value),
-    apiKey: unwrap(rows.find((r) => r.key === "OPENAI_API_KEY")?.value),
+    apiKey: sharedKey || unwrap(rows.find((r) => r.key === "OPENAI_API_KEY")?.value),
   };
 }
 

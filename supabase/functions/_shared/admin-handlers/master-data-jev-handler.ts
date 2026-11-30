@@ -1,5 +1,6 @@
 import { err, json } from "../http.ts";
 import { serviceClient } from "../service-client.ts";
+import { getSharedPopdamKey } from "../shared-ai-config.ts";
 
 const OPENROUTER_DECISIONS_URL = "https://openrouter.ai/api/alpha/decisions";
 const JEV_MODEL = "typesafe/jev-1.13";
@@ -90,13 +91,18 @@ export async function handleRankMasterDataMatchCandidates(body: Record<string, u
     return err("Every candidate needs an id and label", 400);
   }
 
-  const { data, error } = await serviceClient()
-    .from("admin_config")
-    .select("value")
-    .eq("key", "OPENROUTER_API_KEY")
-    .maybeSingle();
-  if (error) return err("Could not read OpenRouter configuration", 500);
-  const apiKey = typeof data?.value === "string" ? data.value : "";
+  const db = serviceClient();
+  const sharedKey = await getSharedPopdamKey(db, "openrouter").catch(() => null);
+  let apiKey = sharedKey ?? "";
+  if (!apiKey) {
+    const { data, error } = await db
+      .from("admin_config")
+      .select("value")
+      .eq("key", "OPENROUTER_API_KEY")
+      .maybeSingle();
+    if (error) return err("Could not read OpenRouter configuration", 500);
+    apiKey = typeof data?.value === "string" ? data.value : "";
+  }
   if (!apiKey) return err("OPENROUTER_API_KEY is not configured", 400);
 
   const criteria = Object.fromEntries([

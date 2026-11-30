@@ -72,6 +72,7 @@ import {
 } from "./ai-tagging-shared.js";
 import { GROUP_SHOT_CHARACTER_ID, customerMatchForms, finishTagResult, isKnownDesigner, isManagerNotTechnicalDesigner } from "./tag-finish.js";
 import { indexBatchResults, nextBatchAction, pollBoundProviderBatch, transientPollDelayMs } from "./ai-tagging-batch-state.js";
+import { getSharedPopdamFeature } from "../shared-ai-config.js";
 
 const AI_TIMEOUT_MS = 60_000;
 // Last-resort fallback only, used if admin_config.AI_TASK_MODELS is missing.
@@ -108,6 +109,16 @@ let cacheExpiresAt = 0;
 
 export async function getVisionModels(): Promise<{ primary: string; fallback: string | null; providerPin: string | null }> {
   if (cachedModels && Date.now() < cacheExpiresAt) return cachedModels;
+  const sharedFeature = await getSharedPopdamFeature("vision_tagging").catch(() => null);
+  if (sharedFeature?.primary_model) {
+    cachedModels = {
+      primary: sharedFeature.primary_model,
+      fallback: sharedFeature.fallback_model || null,
+      providerPin: sharedFeature.provider_pin || null,
+    };
+    cacheExpiresAt = Date.now() + 60_000;
+    return cachedModels;
+  }
   const client = db();
   const { data, error } = await withDependencyTimeout(
     "AI task model config read",
