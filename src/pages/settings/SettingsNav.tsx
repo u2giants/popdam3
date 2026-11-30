@@ -51,6 +51,7 @@ export const SETTINGS_SEARCH_ITEMS: { label: string; desc: string; tab: string; 
   { label: "AI Settings — General", desc: "OpenAI direct routing, tagging instructions, and agent model catalog", tab: "ai-settings", subTab: "general" },
   { label: "Step 1 · Model Pool", desc: "Provider API keys and which models each provider may supply", tab: "ai-settings", subTab: "model-pool" },
   { label: "Step 2 · AI Features", desc: "Choose which Model Pool models each AI feature uses", tab: "ai-settings", subTab: "ai-features" },
+  { label: "OpenRouter Providers", desc: "Company-wide OpenRouter host allow, block, and prefer rules", tab: "ai-settings", subTab: "openrouter-providers" },
   { label: "AI Tagging", desc: "Run AI tagging jobs, search index, and character priority stats", tab: "processing", subTab: "ai-tagging" },
   { label: "Vision Bake-Off", desc: "Compare five AI vision tagging models side by side", tab: "processing", subTab: "ai-bakeoff" },
   { label: "PDF Text Extraction", desc: "Test and review PDF text and OCR extraction", tab: "processing", subTab: "pdf-text" },
