@@ -67,6 +67,7 @@ export default function AiSettingsTab({
           savedPdfVisionModel={data.savedPdfVisionModel}
           catalogModels={data.catalogModels}
           catalogWarning={data.catalogWarning}
+          providerErrors={data.providerErrors}
           loadingModels={data.loadingModels}
           fetchingModels={data.fetchingModels}
           modelsError={data.modelsError}

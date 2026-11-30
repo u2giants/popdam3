@@ -20,13 +20,18 @@ const CACHE_TTL_MS = 60_000;
 let cached: OpenAiRouting | null = null;
 let cachedAt = 0;
 
-export function isOpenAiModel(model: string): boolean {
-  return model.trim().toLowerCase().startsWith("openai/");
+export function isOpenAiDirectModel(model: string): boolean {
+  return model.trim().toLowerCase().startsWith("openai-direct/");
 }
 
-/** OpenAI's own model id: "openai/gpt-6-luna:exacto" → "gpt-6-luna". */
+export function isOpenAiModel(model: string): boolean {
+  const lower = model.trim().toLowerCase();
+  return lower.startsWith("openai/") || lower.startsWith("openai-direct/");
+}
+
+/** OpenAI's own model id: "openai/gpt-6-luna:exacto" or "openai-direct/gpt-6-luna" → "gpt-6-luna". */
 export function openAiDirectModelId(model: string): string {
-  return model.trim().split(":")[0].slice("openai/".length);
+  return model.trim().split(":")[0].replace(/^(?:openai-direct|openai)\//i, "");
 }
 
 function unwrap(value: unknown): string {

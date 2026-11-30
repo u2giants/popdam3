@@ -1,4 +1,11 @@
-export const AI_MODEL_ENDPOINTS = ["openrouter", "google-direct", "meta-direct", "scaledown-direct"] as const;
+export const AI_MODEL_ENDPOINTS = [
+  "openrouter",
+  "openai-direct",
+  "anthropic-direct",
+  "google-direct",
+  "meta-direct",
+  "scaledown-direct",
+] as const;
 export const SCALEDOWN_SUMMARIZE_MODEL = {
   id: "scaledown/summarize",
   name: "ScaleDown: Summarize (direct API)",
@@ -8,6 +15,8 @@ export type AiModelEndpoint = (typeof AI_MODEL_ENDPOINTS)[number];
 export type AiModelPool = Partial<Record<AiModelEndpoint, string[]>> & Record<string, unknown>;
 
 export function aiModelEndpoint(modelId: string): AiModelEndpoint {
+  if (modelId.startsWith("openai-direct/")) return "openai-direct";
+  if (modelId.startsWith("anthropic-direct/")) return "anthropic-direct";
   if (modelId.startsWith("google-direct/")) return "google-direct";
   if (modelId.startsWith("meta-direct/")) return "meta-direct";
   if (modelId.startsWith("scaledown/")) return "scaledown-direct";
@@ -59,9 +68,16 @@ export function sameAiModelPool(left: unknown, right: unknown): boolean {
 
 export function modelAllowedForTask(modelId: string, taskKey: string, fallback = false): boolean {
   const normalizedModelId = modelId.trim();
-  // ScaleDown reaches only the PDF page reader: it has no tools or structured
-  // output, so Image Tagging and ERP Classification must never offer it.
-  if (normalizedModelId.startsWith("scaledown/")) return taskKey === "pdf_extraction" && !fallback;
+  // ScaleDown `summarize` reaches the PDF page reader; other ScaleDown task
+  // models (`classify`, `compress`, `extract`) do not accept page images.
+  if (normalizedModelId.startsWith("scaledown/")) {
+    return normalizedModelId === "scaledown/summarize" && taskKey === "pdf_extraction" && !fallback;
+  }
+  // Direct Anthropic models are for direct Anthropic consumers (e.g. Rich PDF
+  // Extraction), not the OpenRouter-only connected workers.
+  if (normalizedModelId.startsWith("anthropic-direct/")) {
+    return !["vision_tagging", "text_classification", "pdf_extraction"].includes(taskKey);
+  }
   // Every `:batch` variant (OpenRouter or direct Gemini) needs the durable
   // asynchronous path, which only primary Image Tagging implements.
   if (!normalizedModelId.endsWith(":batch")) return true;
