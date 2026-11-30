@@ -4,6 +4,8 @@ import { executeStructuredOutput, isStrictCompatibleSchema } from "./structured-
 import type { ModelCapabilities } from "./model-capabilities.js";
 import { resetOpenRouterLimitForTests } from "./openrouter.js";
 import { setOpenRouterRoutingForTests, setStraitlyApiKeyForTests, setStraitlyRoutingForTests } from "./provider-api-key.js";
+import { setZaiCodingOnlyForTests } from "./zai-coding.js";
+setZaiCodingOnlyForTests(false);
 setOpenRouterRoutingForTests("exacto");
 
 const capabilities: ModelCapabilities = { modelId: "test/model", imageInput: true, tools: true, toolChoice: true, toolChoiceModes: ["required"], structuredOutputs: true, jsonObject: true, prefer: [], source: "live", fetchedAt: new Date().toISOString() };
