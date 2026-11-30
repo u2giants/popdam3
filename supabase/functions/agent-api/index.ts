@@ -53,6 +53,7 @@ import { isExcludedRelativePath, JUNK_FILENAMES } from "../_shared/path-filters.
 import { talentLikenessFromFilename } from "../_shared/talent-likeness.ts";
 import { corsServe, err, json } from "../_shared/http.ts";
 import { serviceClient } from "../_shared/service-client.ts";
+import { getSharedPopdamKey, getSharedPopdamRuntimeConfig, unsealSharedApiKey } from "../_shared/shared-ai-config.ts";
 import { persistDamRenderCompletion } from "../_shared/dam-render-completion.ts";
 import { writeWithRetry } from "../_shared/sg-render-completion.ts";
 import { optionalNumber, optionalString, requireCanonicalRelativePath, requireExactString, requireNumber, requireString } from "../_shared/validators.ts";
@@ -837,18 +838,49 @@ async function handleHeartbeat(
         const name = r.replace(/\/+$/, "").split("/").pop() || r;
         return { root_id: name, display_name: name, server_path: r };
       }),
-      ai: {
-        anthropic_api_key: (configMap.ANTHROPIC_API_KEY as string) || "",
-        google_ai_api_key: (configMap.GOOGLE_AI_API_KEY as string) || "",
-        openai_api_key: (configMap.OPENAI_API_KEY as string) || "",
-        openrouter_api_key: (configMap.OPENROUTER_API_KEY as string) || "",
-        // "openrouter" sends openai/* models via OpenRouter; anything else = OpenAI direct.
-        openai_route: (configMap.OPENAI_ROUTE as string) === "openrouter" ? "openrouter" : "direct",
-        scaledown_api_key: (configMap.SCALEDOWN_API_KEY as string) || "",
-        models: (configMap.AI_MODELS as unknown[]) || [],
-        ai_task_models: (configMap.AI_TASK_MODELS as Record<string, string>) || {},
-        pdf_extraction: (configMap.PDF_EXTRACTION_CONFIG as Record<string, unknown>) || null,
-      },
+      ai: await (async () => {
+        const sharedRuntime = await getSharedPopdamRuntimeConfig(serviceClient()).catch(() => null);
+        const sharedKeys = new Map<string, string>();
+        const sharedSecret = (Deno.env.get("AI_KEY_ENCRYPTION_SECRET") ?? "").trim();
+        if (sharedSecret && sharedRuntime?.keys?.length) {
+          for (const row of sharedRuntime.keys) {
+            if (!row?.provider_id || !row.ciphertext_b64) continue;
+            try {
+              const plain = await unsealSharedApiKey(row, sharedSecret);
+              if (plain) sharedKeys.set(row.provider_id.toLowerCase(), plain);
+            } catch {
+              // Ignore individual sealed key errors and keep legacy fallback
+            }
+          }
+        }
+        const sharedTaskModels: Record<string, string> = {};
+        for (const a of sharedRuntime?.assignments ?? []) {
+          if (a.feature_key && a.primary_model) sharedTaskModels[a.feature_key] = a.primary_model;
+          if (a.feature_key === "vision_tagging") {
+            if (a.fallback_model) sharedTaskModels.vision_tagging_fallback = a.fallback_model;
+            if (a.provider_pin) sharedTaskModels.vision_tagging_provider = a.provider_pin;
+          }
+        }
+        const legacyPdfCfg = (configMap.PDF_EXTRACTION_CONFIG as Record<string, unknown>) || null;
+        const sharedPdfSampleModel = sharedTaskModels.pdf_sample_vision;
+        return {
+          anthropic_api_key: sharedKeys.get("anthropic") || (configMap.ANTHROPIC_API_KEY as string) || "",
+          google_ai_api_key: sharedKeys.get("google") || (configMap.GOOGLE_AI_API_KEY as string) || "",
+          openai_api_key: sharedKeys.get("openai") || (configMap.OPENAI_API_KEY as string) || "",
+          openrouter_api_key: sharedKeys.get("openrouter") || (configMap.OPENROUTER_API_KEY as string) || "",
+          // "openrouter" sends openai/* models via OpenRouter; anything else = OpenAI direct.
+          openai_route: (configMap.OPENAI_ROUTE as string) === "openrouter" ? "openrouter" : "direct",
+          scaledown_api_key: sharedKeys.get("scaledown") || (configMap.SCALEDOWN_API_KEY as string) || "",
+          models: (configMap.AI_MODELS as unknown[]) || [],
+          ai_task_models: {
+            ...((configMap.AI_TASK_MODELS as Record<string, string>) || {}),
+            ...sharedTaskModels,
+          },
+          pdf_extraction: sharedPdfSampleModel
+            ? { ...(legacyPdfCfg ?? {}), ai_vision_model_id: sharedPdfSampleModel }
+            : legacyPdfCfg,
+        };
+      })(),
     },
     ...(commandDeferral ? { command_deferral: commandDeferral } : {}),
     commands: commandDeferral ? {} : {
@@ -3926,12 +3958,16 @@ async function handleTranscribeStyleGuidePdfPage(body: Record<string, unknown>, 
     { data: file, error: fileError },
     { data: models, error: modelError },
     { data: metaKeyRow, error: metaKeyError },
+    sharedRuntime,
+    sharedMetaKey,
   ] = await Promise.all([
     db.from("style_guide_pdf_text").select("status,claimed_by,claim_expires_at,content_identity")
       .eq("style_guide_file_id", fileId).maybeSingle(),
     db.from("style_guide_files").select("is_active,file_extension").eq("id", fileId).maybeSingle(),
     db.from("admin_config").select("value").eq("key", "AI_TASK_MODELS").maybeSingle(),
     db.from("admin_config").select("value").eq("key", "META_API_KEY").maybeSingle(),
+    getSharedPopdamRuntimeConfig(db).catch(() => null),
+    getSharedPopdamKey(db, "meta").catch(() => null),
   ]);
   if (leaseError || fileError || modelError || metaKeyError) return err("PopSG PDF transcription eligibility could not be verified", 503);
   if (!file?.is_active || !["pdf", ".pdf"].includes(String(file.file_extension).toLowerCase())) {
@@ -3942,9 +3978,10 @@ async function handleTranscribeStyleGuidePdfPage(body: Record<string, unknown>, 
   } catch (error) {
     return err((error as Error).message, 409);
   }
-  const model = String((models?.value as Record<string, unknown> | null)?.pdf_extraction ?? "").trim();
+  const sharedPdfModel = sharedRuntime?.assignments?.find((a) => a.feature_key === "pdf_extraction")?.primary_model ?? "";
+  const model = sharedPdfModel.trim() || String((models?.value as Record<string, unknown> | null)?.pdf_extraction ?? "").trim();
   const settingsKey = typeof metaKeyRow?.value === "string" ? metaKeyRow.value.trim() : "";
-  const apiKey = metaKeyRow ? settingsKey : Deno.env.get("META_API_KEY") ?? "";
+  const apiKey = sharedMetaKey || (metaKeyRow ? settingsKey : Deno.env.get("META_API_KEY") ?? "");
   if (!apiKey) return err("PopSG PDF transcription provider is not configured", 503);
   let text: string;
   try {

@@ -1,0 +1,112 @@
+import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import { describe, it, beforeEach } from "node:test";
+import {
+  getSharedPopdamFeature,
+  getSharedPopdamKey,
+  getSharedPopdamPool,
+  parseEncryptionSecret,
+  refreshSharedAiConfig,
+  setSharedAiConfigTestHooks,
+  unsealApiKey,
+} from "./shared-ai-config.js";
+
+function sealForTest(plaintext: string, secretHex: string) {
+  const key = parseEncryptionSecret(secretHex);
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+  const ciphertext = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
+  return {
+    ciphertext_b64: ciphertext.toString("base64"),
+    iv_b64: iv.toString("base64"),
+    auth_tag_b64: cipher.getAuthTag().toString("base64"),
+  };
+}
+
+describe("shared-ai-config", () => {
+  const secretHex = "a".repeat(64);
+
+  beforeEach(() => {
+    setSharedAiConfigTestHooks();
+  });
+
+  it("unseals AES-256-GCM keys matching central_admin format", () => {
+    const sealed = sealForTest("sk-or-v1-test-key-1234567890", secretHex);
+    assert.equal(unsealApiKey(sealed, secretHex), "sk-or-v1-test-key-1234567890");
+  });
+
+  it("caches runtime config and preserves last-good snapshot when refresh fails", async () => {
+    let calls = 0;
+    const sealed = sealForTest("sk-or-v1-live-openrouter", secretHex);
+
+    setSharedAiConfigTestHooks({
+      secret: secretHex,
+      loader: async () => {
+        calls += 1;
+        if (calls === 2) {
+          throw new Error("transient supabase failure");
+        }
+        return {
+          app_slug: "popdam",
+          assignments: [
+            {
+              app_slug: "popdam",
+              feature_key: "vision_tagging",
+              primary_model: "qwen/qwen3-vl-32b-instruct",
+              fallback_model: "openai/gpt-6-luna",
+              provider_pin: "alibaba",
+              display_name: null,
+            },
+          ],
+          pool: [
+            {
+              app_slug: "popdam",
+              provider_endpoint: "openrouter",
+              allowed_model_ids: ["qwen/qwen3-vl-32b-instruct"],
+              use_all: false,
+            },
+          ],
+          keys: [{ provider_id: "openrouter", ...sealed }],
+        };
+      },
+    });
+
+    assert.equal(await getSharedPopdamKey("openrouter"), "sk-or-v1-live-openrouter");
+    const feat = await getSharedPopdamFeature("vision_tagging");
+    assert.equal(feat?.primary_model, "qwen/qwen3-vl-32b-instruct");
+    assert.equal(feat?.fallback_model, "openai/gpt-6-luna");
+    assert.equal((await getSharedPopdamPool()).length, 1);
+    assert.equal(calls, 1);
+
+    // Forced refresh throws -> last-good values stay intact
+    await refreshSharedAiConfig();
+    assert.equal(calls, 2);
+    assert.equal(await getSharedPopdamKey("openrouter"), "sk-or-v1-live-openrouter");
+    assert.equal((await getSharedPopdamFeature("vision_tagging"))?.provider_pin, "alibaba");
+  });
+
+  it("handles missing encryption secret gracefully without throwing", async () => {
+    const sealed = sealForTest("sk-or-v1-should-skip", secretHex);
+    setSharedAiConfigTestHooks({
+      secret: "",
+      loader: async () => ({
+        app_slug: "popdam",
+        assignments: [
+          {
+            app_slug: "popdam",
+            feature_key: "text_classification",
+            primary_model: "anthropic/claude-haiku-4.5",
+            fallback_model: null,
+            provider_pin: null,
+            display_name: null,
+          },
+        ],
+        pool: [],
+        keys: [{ provider_id: "openrouter", ...sealed }],
+      }),
+    });
+
+    assert.equal(await getSharedPopdamKey("openrouter"), null);
+    assert.equal((await getSharedPopdamFeature("text_classification"))?.primary_model, "anthropic/claude-haiku-4.5");
+  });
+});

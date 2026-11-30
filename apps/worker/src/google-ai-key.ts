@@ -3,6 +3,7 @@ import { config } from "./config.js";
 import { db } from "./supabase.js";
 import { logger } from "./logger.js";
 import { withDependencyTimeout } from "./bounded-dependency.js";
+import { getSharedPopdamKey } from "./shared-ai-config.js";
 
 const CACHE_TTL_MS = 60_000;
 let cachedKey: string | null = null;
@@ -18,6 +19,8 @@ function unwrap(value: unknown): string {
 }
 
 async function readKeyFromAdminConfig(): Promise<string> {
+  const sharedKey = await getSharedPopdamKey("google");
+  if (sharedKey) return sharedKey;
   const { data, error } = await withDependencyTimeout(
     "Google AI key config read",
     db().from("admin_config").select("value").eq("key", "GOOGLE_AI_API_KEY").maybeSingle(),

@@ -16,6 +16,7 @@ import { tick } from "./operation-loop.js";
 import { maybeEmbedPendingSearchDocuments } from "./handlers/embed-search.js";
 import { withDependencyTimeout } from "./bounded-dependency.js";
 import { maybeWriteWorkerHeartbeat, startHeartbeatTimer } from "./worker-heartbeat.js";
+import { refreshSharedAiConfig, SHARED_AI_CONFIG_REFRESH_MS } from "./shared-ai-config.js";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -69,6 +70,11 @@ async function main() {
     process.exit(1);
   }
   logger.info("worker: connected to Supabase — polling loop started");
+  await withDependencyTimeout("worker shared AI config warmup", refreshSharedAiConfig().catch(() => null));
+  const sharedAiRefreshTimer = setInterval(() => {
+    void refreshSharedAiConfig();
+  }, SHARED_AI_CONFIG_REFRESH_MS);
+  sharedAiRefreshTimer.unref();
   await withDependencyTimeout("worker heartbeat", maybeWriteWorkerHeartbeat());
 
   while (running) {
