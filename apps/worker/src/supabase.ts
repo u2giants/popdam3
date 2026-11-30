@@ -17,3 +17,7 @@ export function db(): DB {
   }
   return _client;
 }
+
+export function isDummyTestSupabase(): boolean {
+  return config.supabaseUrl === "http://localhost" && config.supabaseServiceRoleKey === "test";
+}

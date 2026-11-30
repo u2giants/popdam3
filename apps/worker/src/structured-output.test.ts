@@ -90,7 +90,7 @@ test("a host is skipped only once and the ladder stops starting steps after its 
   assert.equal(calls, 2);
 });
 
-test("an ignore-only provider keeps cheapest routing and its allowlist", async () => {
+test("an ignore-only provider keeps cheapest routing", async () => {
   const { chatCompletion } = await import("./openrouter.js");
   setOpenRouterRoutingForTests("cheapest");
   const original = globalThis.fetch; let body: Record<string, unknown> = {};
@@ -100,6 +100,41 @@ test("an ignore-only provider keeps cheapest routing and its allowlist", async (
     const provider = body.provider as Record<string, unknown>;
     assert.equal(provider.sort, "price"); assert.deepEqual(provider.ignore, ["Bad Host"]);
   } finally { globalThis.fetch = original; setOpenRouterRoutingForTests("exacto"); }
+});
+
+test("hard provider pin (allow_fallbacks: false) on z-ai model never falls through to Straitly on transport, limit, or validation failure", async () => {
+  resetOpenRouterLimitForTests();
+  setStraitlyApiKeyForTests("st-key");
+  setStraitlyRoutingForTests("share:48");
+  const original = globalThis.fetch;
+  const urls: string[] = [];
+  globalThis.fetch = async (u) => {
+    urls.push(String(u));
+    return new Response(JSON.stringify({ error: { message: "No endpoints found" } }), { status: 404 });
+  };
+  try {
+    await assert.rejects(
+      executeStructuredOutput({
+        apiKey: "or-key",
+        model: "z-ai/glm-5.3-flash",
+        messages: [{ role: "user", content: "test" }],
+        schemaName: "answer",
+        schema,
+        validate,
+        capabilities,
+        openRouterFirst: true,
+        provider: { only: ["relace/fp4"], allow_fallbacks: false },
+      }),
+      /Structured output failed/,
+    );
+    assert.ok(urls.length > 0);
+    assert.ok(urls.every((u) => u.includes("openrouter.ai")), `expected only openrouter.ai calls, got ${JSON.stringify(urls)}`);
+  } finally {
+    globalThis.fetch = original;
+    resetOpenRouterLimitForTests();
+    setStraitlyApiKeyForTests(null);
+    setStraitlyRoutingForTests(null);
+  }
 });
 
 test("a reroute away from Straitly goes to OpenRouter with cheapest routing", async () => {

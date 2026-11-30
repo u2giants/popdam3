@@ -1,10 +1,23 @@
-import { chatCompletion, isOpenRouterLimitError, isOpenRouterLimited, isStraitlyModel, isTerminalOpenRouterError, OpenRouterError, tool, type ChatCompletionRequest, type ChatMessage, type OpenRouterProviderInfo } from "./openrouter.js";
+import { baseModelId, chatCompletion, isOpenRouterLimitError, isOpenRouterLimited, isStraitlyModel, isTerminalOpenRouterError, OpenRouterError, tool, type ChatCompletionRequest, type ChatMessage, type OpenRouterProviderInfo } from "./openrouter.js";
 import { recordOpenRouterSchema, withOpenRouterTask } from "./openrouter-call-log.js";
 import { buildStructuredOutputPlan, type CapabilityOverride, type ModelCapabilities, type StructuredOutputMethod } from "./model-capabilities.js";
 import { recordProviderAttempt } from "./provider-health.js";
+import {
+  applyMaxTokensCap,
+  buildSafeObservationDetail,
+  classifyObservationOutcome,
+  ensureBase64ImageMessages,
+  extractProviderSlug,
+  getProviderRegistryDirective,
+  isHardProviderPin,
+  mergeProviderWithRegistry,
+  reportProviderObservation,
+  withStructuredObservationScope,
+  type AiProviderRequestTips,
+} from "./provider-registry.js";
 
 export interface OutputAttempt { method: StructuredOutputMethod; status: "success" | "failed"; latencyMs: number; requestedForm?: string; httpStatus?: number; error?: string; parse?: "ok" | "failed"; validation?: "ok" | "failed"; usage?: unknown; providerInfo?: OpenRouterProviderInfo; /** Endpoint that served or failed this call (e.g. straitly, openrouter). */ endpoint?: string; /** True when the endpoint itself failed (outage, overload, timeout), not the answer. */ endpointFailure?: boolean; }
-export interface ExecuteStructuredOutputOptions<T> { apiKey: string; model: string; messages: ChatMessage[]; schemaName: string; schema: Record<string, unknown>; validate: (value: Record<string, unknown>) => T; capabilities: ModelCapabilities; override?: CapabilityOverride; timeoutMs?: number; maxTokens?: number; provider?: ChatCompletionRequest["provider"]; completion?: typeof chatCompletion; isTerminalError?: (error: unknown) => boolean; /** Stop starting new methods once this many ms have passed. */ budgetMs?: number; /** Retry a bad answer with no reported host on OpenRouter (default: only on the normal chat path). */ otherProviderRetry?: boolean; /** Send to OpenRouter first; Straitly only as the backup on an endpoint error. */ openRouterFirst?: boolean; }
+export interface ExecuteStructuredOutputOptions<T> { apiKey: string; model: string; messages: ChatMessage[]; schemaName: string; schema: Record<string, unknown>; validate: (value: Record<string, unknown>) => T; capabilities: ModelCapabilities; override?: CapabilityOverride; timeoutMs?: number; maxTokens?: number; provider?: ChatCompletionRequest["provider"]; completion?: typeof chatCompletion; isTerminalError?: (error: unknown) => boolean; /** Stop starting new methods once this many ms have passed. */ budgetMs?: number; /** Retry a bad answer with no reported host on OpenRouter (default: only on the normal chat path). */ otherProviderRetry?: boolean; /** Send to OpenRouter first; Straitly only as the backup on an endpoint error. */ openRouterFirst?: boolean; /** Registry task scopes (e.g. ["vision_tagging", "structured_vision_tagging"] or ["text"]). */ taskScopes?: string[]; /** Optional registry request_tips override. */ requestTips?: AiProviderRequestTips; }
 
 export function parseStructuredJson(content?: string): Record<string, unknown> | null {
   if (!content?.trim()) return null;
@@ -47,14 +60,16 @@ export function isStrictCompatibleSchema(schema: Record<string, unknown>): boole
   return true;
 }
 
-export function buildStructuredOutputRequest(options: Pick<ExecuteStructuredOutputOptions<unknown>, "model" | "messages" | "maxTokens" | "provider" | "schema" | "schemaName">, method: StructuredOutputMethod): ChatCompletionRequest {
-  const request: ChatCompletionRequest = { model: options.model, messages: options.messages, max_tokens: options.maxTokens ?? 1500, provider: options.provider };
+export function buildStructuredOutputRequest(options: Pick<ExecuteStructuredOutputOptions<unknown>, "model" | "messages" | "maxTokens" | "provider" | "schema" | "schemaName" | "requestTips">, method: StructuredOutputMethod): ChatCompletionRequest {
+  const maxTokens = applyMaxTokensCap(options.maxTokens ?? 1500, options.requestTips);
+  const request: ChatCompletionRequest = { model: options.model, messages: options.messages, max_tokens: maxTokens, provider: options.provider };
   if (method.startsWith("tool_")) {
     request.tools = [tool(options.schemaName, `Return structured ${options.schemaName} data.`, options.schema)];
     request.tool_choice = method === "tool_named" ? { type: "function", function: { name: options.schemaName } } : method === "tool_required" ? "required" : "auto";
   } else {
     request.messages = [...options.messages, { role: "user", content: `Return only one valid JSON object matching this JSON Schema: ${JSON.stringify(options.schema)}. No markdown or commentary.` }];
-    request.response_format = method === "json_schema" ? { type: "json_schema", json_schema: { name: options.schemaName, strict: isStrictCompatibleSchema(options.schema), schema: options.schema } } : { type: "json_object" };
+    const strict = options.requestTips?.no_strict_schema ? false : isStrictCompatibleSchema(options.schema);
+    request.response_format = method === "json_schema" ? { type: "json_schema", json_schema: { name: options.schemaName, strict, schema: options.schema } } : { type: "json_object" };
   }
   return request;
 }
@@ -67,18 +82,26 @@ export function withIgnoredProviders(provider: ChatCompletionRequest["provider"]
 
 export async function executeStructuredOutput<T>(options: ExecuteStructuredOutputOptions<T>): Promise<{ value: T; outputMode: StructuredOutputMethod; attempts: OutputAttempt[]; usage?: unknown; providerInfo?: OpenRouterProviderInfo; repairCount: number }> {
   const completion = options.completion ?? chatCompletion;
+  const usesOpenRouter = completion === chatCompletion;
   const isTerminalError = options.isTerminalError ?? isTerminalOpenRouterError;
   const attempts: OutputAttempt[] = [];
   let repairSource: string | null = null;
   let jsonMethodFailed = false;
+  const directive = usesOpenRouter ? await getProviderRegistryDirective(options.model, options.taskScopes ?? []) : null;
+  const baseProvider = directive ? mergeProviderWithRegistry(options.provider, directive) : options.provider;
+  const requestTips = directive ? { ...directive.requestTips, ...(options.requestTips ?? {}) } : options.requestTips;
+  const messages = requestTips?.image_as_base64 ? await ensureBase64ImageMessages(options.messages) : options.messages;
+  const observationScope = options.taskScopes?.[options.taskScopes.length - 1] ?? "*";
+  const hardPin = isHardProviderPin(baseProvider);
   // A host that returns well-formed but invalid output (e.g. tag items with no
   // "tag") is skipped for the rest of this call, and the same method is tried
   // once more elsewhere, so one bad host does not walk the whole ladder.
   // Owner ruling 2026-11-27: GLM tagging goes to OpenRouter first, Straitly is the backup.
   // Skip OpenRouter while its key/credit-limit cooldown is active so calls go straight to Straitly.
-  const tryOpenRouterFirst = Boolean(options.openRouterFirst && (options.completion || !isOpenRouterLimited()));
+  // Hard pins (allow_fallbacks: false) never fall through to Straitly.
+  const tryOpenRouterFirst = hardPin || Boolean(options.openRouterFirst && (options.completion || !isOpenRouterLimited()));
   const ignored: string[] = tryOpenRouterFirst ? ["straitly"] : [];
-  let straitlyBackupUsed = Boolean(options.openRouterFirst && !tryOpenRouterFirst);
+  let straitlyBackupUsed = hardPin || Boolean(options.openRouterFirst && !tryOpenRouterFirst);
   const ladderStarted = Date.now();
   const plan = buildStructuredOutputPlan(options.capabilities, options.override);
   for (let index = 0; index < plan.length; index++) {
@@ -90,8 +113,8 @@ export async function executeStructuredOutput<T>(options: ExecuteStructuredOutpu
     const requestedForm = method === "tool_named" ? "tool_choice:named" : method === "tool_required" ? "tool_choice:required" : method === "tool_auto" ? "tool_choice:auto" : `response_format:${method}`;
     let stage: "transport" | "parse" | "validation" = "transport";
     try {
-      const request = buildStructuredOutputRequest({ ...options, provider: withIgnoredProviders(options.provider, ignored) }, method);
-      const result = await withOpenRouterTask(options.schemaName, () => completion(options.apiKey, request, options.timeoutMs));
+      const request = buildStructuredOutputRequest({ ...options, messages, requestTips, provider: withIgnoredProviders(baseProvider, ignored) }, method);
+      const result = await withStructuredObservationScope(() => withOpenRouterTask(options.schemaName, () => completion(options.apiKey, request, options.timeoutMs)));
       servedBy = result.providerInfo?.provider ?? null;
       servedInfo = result.providerInfo;
       stage = "parse";
@@ -99,21 +122,49 @@ export async function executeStructuredOutput<T>(options: ExecuteStructuredOutpu
       if (!candidate) throw new Error("No parsable structured output");
       stage = "validation";
       const value = options.validate(candidate);
+      const latencyMs = Date.now() - started;
       recordOpenRouterSchema({ task: options.schemaName, model: options.model, host: servedBy, ok: true });
-      attempts.push({ method, status: "success", latencyMs: Date.now() - started, requestedForm, parse: "ok", validation: "ok", usage: result.usage, providerInfo: result.providerInfo });
+      attempts.push({ method, status: "success", latencyMs, requestedForm, parse: "ok", validation: "ok", usage: result.usage, providerInfo: result.providerInfo });
       recordProviderAttempt(options.model, attempts[attempts.length - 1]);
+      if (usesOpenRouter) {
+        const slug = extractProviderSlug(result.providerInfo, options.model);
+        if (slug) {
+          reportProviderObservation({
+            modelId: baseModelId(options.model),
+            providerSlug: slug,
+            taskScope: observationScope,
+            outcome: "ok",
+            detail: buildSafeObservationDetail({ method, httpStatus: 200, latencyMs }),
+          });
+        }
+      }
       return { value, outputMode: method, attempts, usage: result.usage, providerInfo: result.providerInfo, repairCount: 0 };
     } catch (error) {
       const endpoint = (error as { endpoint?: unknown })?.endpoint;
       const endpointFailure = stage === "transport" && isEndpointFailure(error);
+      const latencyMs = Date.now() - started;
+      const httpStatus = (error as { status?: number })?.status;
+      const errProviderInfo = (error as { providerInfo?: OpenRouterProviderInfo })?.providerInfo ?? servedInfo;
       if (stage !== "transport") recordOpenRouterSchema({ task: options.schemaName, model: options.model, host: servedBy, ok: false, errorClass: stage === "parse" ? "invalid_json" : "schema_invalid" });
-      attempts.push({ method, status: "failed", latencyMs: Date.now() - started, requestedForm, httpStatus: (error as { status?: number })?.status, error: safe(error), parse: stage === "parse" ? "failed" : undefined, validation: stage === "validation" ? "failed" : undefined, providerInfo: (error as { providerInfo?: OpenRouterProviderInfo })?.providerInfo ?? servedInfo, endpoint: typeof endpoint === "string" ? endpoint : undefined, endpointFailure: endpointFailure || undefined });
+      attempts.push({ method, status: "failed", latencyMs, requestedForm, httpStatus, error: safe(error), parse: stage === "parse" ? "failed" : undefined, validation: stage === "validation" ? "failed" : undefined, providerInfo: errProviderInfo, endpoint: typeof endpoint === "string" ? endpoint : undefined, endpointFailure: endpointFailure || undefined });
       recordProviderAttempt(options.model, attempts[attempts.length - 1]);
+      if (usesOpenRouter) {
+        const slug = extractProviderSlug(errProviderInfo, options.model);
+        if (slug) {
+          reportProviderObservation({
+            modelId: baseModelId(options.model),
+            providerSlug: slug,
+            taskScope: observationScope,
+            outcome: classifyObservationOutcome({ ok: false, stage, httpStatus, errorMessage: error instanceof Error ? error.message : String(error) }),
+            detail: buildSafeObservationDetail({ method, stage, httpStatus, latencyMs }),
+          });
+        }
+      }
       const openRouterLimit = error instanceof OpenRouterError && isOpenRouterLimitError(error.status, error.body);
       // Owner ruling 2026-11-27: an endpoint outage on Straitly is retried on
       // the second endpoint (OpenRouter) before the call gives up, even when
-      // the error is otherwise terminal (429/5xx).
-      if (options.openRouterFirst && stage === "transport" && !straitlyBackupUsed && ignored.includes("straitly") && (endpointFailure || openRouterLimit || !isTerminalError(error))) {
+      // the error is otherwise terminal (429/5xx). Never bypass a hard pin.
+      if (options.openRouterFirst && !hardPin && stage === "transport" && !straitlyBackupUsed && ignored.includes("straitly") && (endpointFailure || openRouterLimit || !isTerminalError(error))) {
         straitlyBackupUsed = true;
         ignored.splice(ignored.indexOf("straitly"), 1);
         plan.splice(index + 1, 0, method);
@@ -127,7 +178,7 @@ export async function executeStructuredOutput<T>(options: ExecuteStructuredOutpu
       if (isTerminalError(error)) throw Object.assign(error as Error, { attempts });
       repairSource = safe(error);
       if (method === "json_schema" || method === "json_object") jsonMethodFailed = true;
-      if (stage === "validation" && servedBy && !ignored.includes(servedBy)) {
+      if (!hardPin && stage === "validation" && servedBy && !ignored.includes(servedBy)) {
         ignored.push(servedBy);
         plan.splice(index + 1, 0, method);
       } else if ((stage === "validation" || stage === "parse") && !servedBy && (options.otherProviderRetry ?? !options.completion) && isStraitlyModel(options.model) && !ignored.includes("straitly")) {
@@ -146,7 +197,7 @@ export async function executeStructuredOutput<T>(options: ExecuteStructuredOutpu
   if (repairSource && jsonMethodFailed && options.capabilities.jsonObject !== false) {
     let repaired: Awaited<ReturnType<typeof runJsonRepair<T>>>;
     try {
-      repaired = await runJsonRepair({ ...options, provider: withIgnoredProviders(options.provider, ignored), completion, isTerminalError, repairSource });
+      repaired = await runJsonRepair({ ...options, messages, requestTips, taskScope: observationScope, provider: withIgnoredProviders(baseProvider, ignored), completion, isTerminalError, repairSource });
     } catch (error) {
       const repairAttempts = (error as { attempts?: OutputAttempt[] }).attempts ?? [];
       throw Object.assign(error as Error, { attempts: [...attempts, ...repairAttempts] });
@@ -167,12 +218,15 @@ export interface JsonRepairOptions<T> {
   maxTokens?: number;
   timeoutMs?: number;
   provider?: ChatCompletionRequest["provider"];
+  requestTips?: AiProviderRequestTips;
+  taskScope?: string;
   completion?: typeof chatCompletion;
   isTerminalError?: (error: unknown) => boolean;
 }
 
 export function buildJsonRepairRequest(options: Omit<JsonRepairOptions<unknown>, "validate">): ChatCompletionRequest {
-  return { model: options.model, messages: [...options.messages, { role: "user", content: `A previous response failed validation: ${safe(options.repairSource)}. Return corrected JSON only.${options.schema ? ` Match this JSON Schema exactly: ${JSON.stringify(options.schema)}.` : ""}` }], response_format: { type: "json_object" }, max_tokens: options.maxTokens ?? 1500, temperature: 0, provider: options.provider };
+  const maxTokens = applyMaxTokensCap(options.maxTokens ?? 1500, options.requestTips);
+  return { model: options.model, messages: [...options.messages, { role: "user", content: `A previous response failed validation: ${safe(options.repairSource)}. Return corrected JSON only.${options.schema ? ` Match this JSON Schema exactly: ${JSON.stringify(options.schema)}.` : ""}` }], response_format: { type: "json_object" }, max_tokens: maxTokens, temperature: 0, provider: options.provider };
 }
 
 /**
@@ -185,17 +239,48 @@ export async function runJsonRepair<T>(options: JsonRepairOptions<T>): Promise<
   | { ok: false; attempt: OutputAttempt }
 > {
   const completion = options.completion ?? chatCompletion;
+  const usesOpenRouter = completion === chatCompletion;
   const isTerminalError = options.isTerminalError ?? isTerminalOpenRouterError;
   const method: StructuredOutputMethod = "json_repair"; const started = Date.now();
   let stage: "transport" | "parse" | "validation" = "transport";
+  let servedInfo: OpenRouterProviderInfo | undefined;
   try {
-    const result = await withOpenRouterTask("json_repair", () => completion(options.apiKey, buildJsonRepairRequest(options), options.timeoutMs));
+    const result = await withStructuredObservationScope(() => withOpenRouterTask("json_repair", () => completion(options.apiKey, buildJsonRepairRequest(options), options.timeoutMs)));
+    servedInfo = result.providerInfo;
     stage = "parse"; const candidate = parseStructuredJson(result.content); if (!candidate) throw new Error("No parsable JSON after repair");
     stage = "validation";
     const value = options.validate(candidate);
-    return { ok: true, value, usage: result.usage, providerInfo: result.providerInfo, attempt: { method, status: "success", latencyMs: Date.now() - started, requestedForm: "response_format:json_object", parse: "ok", validation: "ok", usage: result.usage, providerInfo: result.providerInfo } };
+    const latencyMs = Date.now() - started;
+    if (usesOpenRouter) {
+      const slug = extractProviderSlug(result.providerInfo, options.model);
+      if (slug) {
+        reportProviderObservation({
+          modelId: baseModelId(options.model),
+          providerSlug: slug,
+          taskScope: options.taskScope ?? "*",
+          outcome: "ok",
+          detail: buildSafeObservationDetail({ method, httpStatus: 200, latencyMs }),
+        });
+      }
+    }
+    return { ok: true, value, usage: result.usage, providerInfo: result.providerInfo, attempt: { method, status: "success", latencyMs, requestedForm: "response_format:json_object", parse: "ok", validation: "ok", usage: result.usage, providerInfo: result.providerInfo } };
   } catch (error) {
-    const attempt: OutputAttempt = { method, status: "failed", latencyMs: Date.now() - started, requestedForm: "response_format:json_object", httpStatus: (error as { status?: number })?.status, error: safe(error), parse: stage === "parse" ? "failed" : undefined, validation: stage === "validation" ? "failed" : undefined };
+    const latencyMs = Date.now() - started;
+    const httpStatus = (error as { status?: number })?.status;
+    const errProviderInfo = (error as { providerInfo?: OpenRouterProviderInfo })?.providerInfo ?? servedInfo;
+    if (usesOpenRouter) {
+      const slug = extractProviderSlug(errProviderInfo, options.model);
+      if (slug) {
+        reportProviderObservation({
+          modelId: baseModelId(options.model),
+          providerSlug: slug,
+          taskScope: options.taskScope ?? "*",
+          outcome: classifyObservationOutcome({ ok: false, stage, httpStatus, errorMessage: error instanceof Error ? error.message : String(error) }),
+          detail: buildSafeObservationDetail({ method, stage, httpStatus, latencyMs }),
+        });
+      }
+    }
+    const attempt: OutputAttempt = { method, status: "failed", latencyMs, requestedForm: "response_format:json_object", httpStatus, error: safe(error), parse: stage === "parse" ? "failed" : undefined, validation: stage === "validation" ? "failed" : undefined };
     if (isTerminalError(error)) throw Object.assign(error as Error, { attempts: [attempt] });
     return { ok: false, attempt };
   }
