@@ -74,13 +74,13 @@ export async function zaiCodingKeyIfAvailable(model: string, now = Date.now()): 
   return key;
 }
 
-/** admin_config.ZAI_CODING_ONLY = "on" (owner ruling 2026-11-30, re-confirmed): every z-ai/ GLM call
- * goes through the subscription, never OpenRouter or Straitly. Calls wait for a free slot. */
+/** Subscription-only mode is retired. Owner ruling 2026-11-30 3:49 PM EST: when the
+ * z.ai plan is busy, GLM switches to OpenRouter. admin_config.ZAI_CODING_ONLY is ignored;
+ * the override exists only so tests can still exercise the subscription-only path. */
 let onlyOverride: boolean | null = null;
 export function setZaiCodingOnlyForTests(v: boolean | null): void { onlyOverride = v; }
 export async function zaiCodingOnly(): Promise<boolean> {
-  if (onlyOverride !== null) return onlyOverride;
-  return (await resolveDirectProviderApiKey("ZAI_CODING_ONLY", process.env.ZAI_CODING_ONLY ?? "").catch(() => "")).toLowerCase() === "on";
+  return onlyOverride ?? false;
 }
 export function isZaiModel(model: string): boolean { return model.trim().toLowerCase().startsWith("z-ai/"); }
 
