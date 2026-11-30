@@ -153,3 +153,21 @@ pin today; ERP classification and PDF extraction do not (add a sibling
 
 **Do not change because**: Treat this as a bake-off measurement path, not a silent production behavior change. Production Image Tagging still uses `assets.thumbnail_url`; moving production to hi-res raster inputs requires an agent-side rendition/backfill plan and, likely, a shared-db column for the new URL.
 
+
+## 62. GLM routing: z.ai plan first, OpenRouter when busy or refused (2026-11-30)
+
+**Files**: `apps/worker/src/zai-coding.ts`, `apps/worker/src/handlers/ai-tagging-shared.ts` (`callTagAssetModel`).
+
+**What it looks like**: `admin_config.ZAI_CODING_ONLY = {"value":"on"}` suggests every `z-ai/` GLM call stays on the z.ai GLM Coding Plan subscription.
+
+**Actually**: The flag is ignored (PR #1592). Every `z-ai/` GLM tagging call tries the subscription first and moves to OpenRouter when:
+- the worker's own concurrency cap is full (starts at `ZAI_CODING_CONCURRENCY`, default 6; +1 every 10 min without a rate limit, max 32; down on each 1302);
+- z.ai answers 1302/429 rate limit (all calls skip the plan for 10 s) or a plan-quota error (5 min);
+- the plan errors or times out (60 s);
+- z.ai refuses the image as sensitive content (code 1301, `contentFilter`) — PR #1594.
+
+On OpenRouter, a content-filter refusal retries with the refusing host added to `provider.ignore`, up to 8 hosts (`MAX_CONTENT_FILTER_HOSTS`), until one accepts. A hard provider pin (`allow_fallbacks: false`) is never rerouted. Log lines: `ai-tag: z.ai subscription failed, falling back to OpenRouter` and `ai-tag: host refused image as sensitive, trying another host`.
+
+**Owner rulings** (Albert, 2026-11-30): 3:49 PM EST, asked whether a busy plan should switch or wait: "Switch to OpenRouter". 4:34 PM EST: "we don't have sensitive content. if the plan refuses an image as sensitive content, send to another provider and keep trying different providers until one accepts it". These supersede the 2026-11-29/30 subscription-only rulings (#1537, #1575).
+
+**Do not change because**: reinstating subscription-only mode or making 1301 terminal reverses a direct owner ruling. Live proof: 3:52 PM EST busy-plan fallback; 4:37 PM EST 1301 refusal sent to OpenRouter. The OpenRouter host-to-host retry had not fired live as of 4:47 PM EST.
