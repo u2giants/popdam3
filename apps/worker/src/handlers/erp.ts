@@ -627,6 +627,7 @@ Use the provided tool to return your classification.`;
       const aiResult = await executeStructuredOutput({
         apiKey, model: classificationModel, messages, maxTokens: 1024,
         schemaName: "classify_product", schema: ERP_CLASSIFICATION_SCHEMA, capabilities,
+        taskScopes: ["text"],
         validate: validateErpClassification,
       });
       const parsed = aiResult.value;
