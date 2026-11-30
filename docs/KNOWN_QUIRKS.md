@@ -23,6 +23,33 @@ This document explains intentional code decisions that may appear like bugs or b
 
 ---
 
+## Connectors fail at session start when the main checkout is stale
+
+**Looks like:** `supabase` fails with "No accounts configured for use with
+1Password CLI" / CONNECTION_CLOSED, and `devops-mcp` / `synology-monitor` fail
+with "Server rejected the configured Authorization header (HTTP 401/403)" —
+even in a worktree whose `.mcp.json` is already fixed.
+
+**Actually (proven 2026-11-30):** Claude desktop starts every session with
+`--project-config-root <main checkout>`, so connector definitions come from
+`~/repos/popdam3/.mcp.json`, not the worktree's copy. The main checkout sat on a
+Nov 24 commit, before #1479: its `supabase-mcp.sh` never loaded the 1Password
+service-account file, and its `devops-mcp`/`synology-monitor` were `http`
+entries with `Bearer ${DEVOPS_MCP_TOKEN}` / `${NAS_MCP_TOKEN}`. The desktop app
+passes **no** `OP_SERVICE_ACCOUNT_TOKEN`, `DEVOPS_MCP_TOKEN` or `NAS_MCP_TOKEN`
+to sessions (checked in each session process's environment), so `op` had no
+account and the headers went out empty. It was never a bad token value.
+
+**Fix:** ai-devops `bin/ai-install-canonical-sync` (popcre/ai-devops#2941)
+fast-forwards every clean, default-branch main checkout under `~/repos` every
+10 minutes, so the app always reads current launchers. The launchers
+themselves load the service-account file and never rely on the app's env.
+
+**Do not change because:** pointing connectors back at app-supplied env vars
+reintroduces the failure; the app does not forward them.
+
+---
+
 ## Search needs the newer "dam" access row, not just the legacy "popdam" entry
 
 Signing in and browsing are gated by the legacy `public.app_access` row
