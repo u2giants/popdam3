@@ -109,8 +109,7 @@ begin
     raise exception 'malformed active value raised an alert';
   end if;
 
-  -- #2541: an owner-retired property stays inactive even when ColdLion still reports it active,
-  -- while an ordinary inactive property without owner_ruling.status='inactive' still reactivates.
+  -- #2541 (§6.48): ColdLion is authoritative even if a row previously carried owner_ruling.status='inactive'.
   insert into plm.licensing_write_authorization(backend_pid,transaction_id,target_table,write_kind,plan_id,plan_hash,actor,protected_columns,expires_at)
   select pg_backend_pid(),txid_current(),'core.property','coldlion_status',gen_random_uuid(),repeat(g::text,64),'2541-contract',array['status'],clock_timestamp()+interval '1 minute'
     from generate_series(8,9) g;
@@ -122,14 +121,14 @@ begin
      set status = 'inactive'::app.entity_status
    where licensor_id = v_lic and code = 'N'||v_s;
   v_res := plm.sync_core_property_from_coldlion(true);
-  if (select status::text from core.property where id = v_c) <> 'inactive' then
-    raise exception '#2541 contract: ColdLion sync reactivated owner-retired property';
+  if (select status::text from core.property where id = v_c) <> 'active' then
+    raise exception '#2541 contract: ColdLion sync failed to restore active property under §6.48';
   end if;
   if (select status::text from core.property where licensor_id = v_lic and code = 'N'||v_s) <> 'active' then
     raise exception '#2541 contract: ColdLion sync failed to reactivate ordinary inactive property';
   end if;
-  if (v_res->>'status_changed')::int <> 1 then
-    raise exception '#2541 contract: expected status_changed=1, got %', v_res;
+  if (v_res->>'status_changed')::int <> 2 then
+    raise exception '#2541 contract: expected status_changed=2, got %', v_res;
   end if;
 end;
 $$;
