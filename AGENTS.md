@@ -85,7 +85,6 @@ apps/bridge-agent/       ← Synology NAS scanner + thumbnailer
 apps/windows-agent/      ← Windows render agent (Inkscape/IM/GS/Poppler/Indra OCR)
 apps/image-embed-worker/ ← GPU embed poller (edge-dev)
 apps/text-embed/         ← SigLIP2 query-tower embedding service
-apps/db-data-admin/      ← Shared Master Data admin frontend (own workflow)
 apps/popdam-helper/      ← Electron desktop helper
 packages/path-filters/, packages/agent-common/  ← shared workspace packages
 scripts/, deploy/, .github/workflows/           ← tooling and CI/CD
