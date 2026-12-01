@@ -31,30 +31,27 @@ def failed_attempts_for_operation(runs,operation_id,target,policy_digest,read_re
         if not isinstance(title,str):continue
         match=pattern.fullmatch(title)
         if not match:continue
-        is_failed=r.get('conclusion') in FAILED_CONCLUSIONS
-        run_attempt=int(r.get('run_attempt') or 1)
-        is_rerun=run_attempt>1
-        if not (is_failed or is_rerun):continue
+        if r.get('conclusion') not in FAILED_CONCLUSIONS:continue
         dispatch_ref=match.group(1)
         try:
             receipt=read_receipt(dispatch_ref)
-        except Exception:
-            receipt=None
-        if (
-            isinstance(receipt,dict)
-            and receipt.get('operation_id')==operation_id
-            and receipt.get('target')==target
-            and isinstance(receipt.get('policy_digest'),str)
-            and receipt['policy_digest']
-            and receipt['policy_digest']!=policy_digest
-        ):
-            continue
-        if is_failed and is_rerun:
-            total+=run_attempt
-        elif is_failed:
-            total+=1
-        else:
-            total+=max(1,run_attempt-1)
+        except Exception as error:
+            raise maintenance.Refusal('dispatch receipt unreadable') from error
+        if receipt is not None:
+            if (
+                not isinstance(receipt,dict)
+                or not isinstance(receipt.get('operation_id'),str) or not receipt['operation_id']
+                or not isinstance(receipt.get('target'),str) or not receipt['target']
+                or not isinstance(receipt.get('policy_digest'),str) or not receipt['policy_digest']
+            ):
+                raise maintenance.Refusal('malformed dispatch receipt')
+            if (
+                receipt['operation_id']==operation_id
+                and receipt['target']==target
+                and receipt['policy_digest']!=policy_digest
+            ):
+                continue
+        total+=1
     return total
 
 
