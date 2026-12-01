@@ -39,7 +39,8 @@ export function freshQueuedState(runId: string, nowIso: string, previous?: OpSta
     run_id: runId,
     params: {},
     progress: {},
-    cursor: undefined,
+    // The loop fails any run with no cursor; fresh runs start at 0 like the app's own Start button.
+    cursor: 0,
     last_successful_cursor: undefined,
     auto_resume_attempts: 0,
     error: undefined,

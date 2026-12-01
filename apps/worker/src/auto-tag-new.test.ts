@@ -22,6 +22,7 @@ test("queues both systems when new files wait and runs are idle", async () => {
   assert.equal(calls[1].state.run_id, "popsg-run");
   assert.equal(calls[1].rev, 7);
   assert.equal(calls[0].state.status, "queued");
+  assert.equal(calls[0].state.cursor, 0, "a run without a cursor is failed as legacy by the loop");
 });
 
 test("leaves running or queued runs alone", async () => {
