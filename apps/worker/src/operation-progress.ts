@@ -221,6 +221,11 @@ export function mergeProgress(opKey: string, prev: Record<string, unknown>, batc
           ?? (prev.image_embed_status as Record<string, unknown>),
       };
     }
+    case "rich-pdf-extract": {
+      const { yield_tick: _previousYield, ...previousProgress } = prev;
+      const { yield_tick: _currentYield, ...batchProgress } = batch;
+      return { ...previousProgress, ...batchProgress, batch_waiting: batch.batch_waiting ?? 0 };
+    }
     default:
       return { ...prev, ...batch };
   }
