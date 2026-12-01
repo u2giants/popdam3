@@ -13,11 +13,11 @@ Companion (desktop side of the same retry): [issue-1087 plan](issue-1087-helper-
 
 ## STATUS
 
-| Step | State (2026-11-25) | Evidence |
+| Step | State (2026-12-01) | Evidence |
 |---|---|---|
-| 1. Decide retry outcome from stored state | ⬜ open | |
-| 2. No asset rewrite / stale fields on retry | ⬜ open | |
-| 3. Tests incl. setting flips | ⬜ open | |
+| 1. Decide retry outcome from stored state | ✅ done | Extracted `makeCompleteCheckin` in `supabase/functions/helper-api/complete-checkin.ts`; `sameUpload && status` (`complete`/`verifying`) short-circuit 200 before `useVerification` and before any writes; 409 guard preserved; wired in `supabase/functions/helper-api/index.ts`. |
+| 2. No asset rewrite / stale fields on retry | ✅ done | Removed `alreadyComplete` and its wrapper; stored-state shortcuts return with zero DB writes; normal `complete` update sets `verify_deadline_at: null`, `verify_resolve_at: null`, `expected_quick_hash: null` (verified against `shared-db/types/database.types.ts`). |
+| 3. Tests incl. setting flips | ✅ done | Rewrote `supabase/functions/helper-api/complete-checkin.test.ts` importing `makeCompleteCheckin` directly (6 existing + 5 new cases); `npx vitest run supabase/functions/helper-api/complete-checkin.test.ts` passed 11/11; `npm run typecheck` and strict `tsc` passed. |
 | 4. Deploy + live proof | ⬜ open | |
 
 **Fresh session starts at step 1.** Review-fixer labels on #1116 (`fixer-deferred`) are not proof of anything; the code on main still has every finding (checked 2026-11-25 at 787c20b8).

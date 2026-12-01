@@ -19,6 +19,7 @@ import { requireAdmin } from "../_shared/admin-auth.ts";
 import { corsServe, err, json } from "../_shared/http.ts";
 import { serviceClient } from "../_shared/service-client.ts";
 import { createClient } from "../_shared/supabase-js.ts";
+import { makeCompleteCheckin } from "./complete-checkin.ts";
 
 // Stuck-check-in lifecycle timing (Seafile only). Both deadlines are measured
 // from when the checkout entered 'verifying' but are pushed forward by the
@@ -408,115 +409,15 @@ async function handlePrepareCheckin(req: Request): Promise<Response> {
   });
 }
 
-async function handleCompleteCheckin(req: Request): Promise<Response> {
-  const userId = await getUserId(req);
-  if (!userId) return err("Unauthorized", 401);
-
-  const body = await req.json();
-  const {
-    checkout_id,
-    final_hash,
-    final_quick_hash,
-    final_size,
-    upload_method,
-    synology_upload_user,
-    source_provider,
-    source_version,
-  } = body;
-  if (!checkout_id) return err("checkout_id required");
-
-  const db = serviceClient();
-
-  const { data: checkout, error: loadErr } = await db
-    .from("asset_checkouts")
-    .select("id, asset_id, status, source_hash, checkin_hash")
-    .eq("id", checkout_id)
-    .eq("user_id", userId)
-    .maybeSingle();
-
-  if (loadErr) return err(loadErr.message, 500);
-  if (!checkout) return err("Checkout not found", 404);
-
-  const useVerification = source_provider === "seafile" && await isCheckinVerificationEnabled(db);
-
-  // Idempotent retry: the helper keeps its job until this route confirms a
-  // durable save, so a retry after a lost/ambiguous response must succeed when
-  // the same upload was already recorded instead of failing on the new status.
-  const sameUpload = !!final_hash && checkout.checkin_hash === final_hash;
-  if (sameUpload && checkout.status === "verifying" && useVerification) {
-    return json({ ok: true, checkout_id, status: "verifying" });
-  }
-  const alreadyComplete = sameUpload && checkout.status === "complete" && !useVerification;
-  if (!alreadyComplete && !["checkin_queued", "uploading", "verifying"].includes(checkout.status)) {
-    return err(`Checkout is in status '${checkout.status}', cannot complete`, 409);
-  }
-
-  const now = new Date().toISOString();
-
-  // Seafile-sourced check-ins take an extra hop to reach the NYC Synology, so the
-  // helper's HTTP upload returning does NOT prove the fully-synced file landed
-  // intact. Park them in 'verifying' (lock stays held — 'verifying' is in the
-  // one-active-per-asset index) until the bridge agent on the Synology confirms
-  // receipt. The helper's post-upload full hash/size become the EXPECTED values
-  // the agent will match against; the asset's quick_hash is NOT updated until the
-  // file is confirmed. Synology direct uploads complete immediately as before.
-  if (useVerification) {
-    const nowMs = Date.now();
-    const { error: verifyErr } = await db.from("asset_checkouts").update({
-      status: "verifying",
-      checkin_hash: final_hash ?? null, // full content hash (forensic record)
-      expected_quick_hash: final_quick_hash ?? null, // what the bridge agent verifies against
-      checkin_size: final_size ?? null,
-      upload_method: upload_method ?? null,
-      synology_upload_user: synology_upload_user ?? null,
-      source_provider,
-      source_version: source_version ?? null,
-      verify_attempts: 0,
-      verify_deadline_at: new Date(nowMs + VERIFY_FLAG_MS).toISOString(),
-      verify_resolve_at: new Date(nowMs + VERIFY_RESOLVE_MS).toISOString(),
-      verify_last_attempt_at: null,
-      verify_failed_at: null,
-      verify_error: null,
-      verified_at: null,
-      final_hash: null,
-      final_size: null,
-      redrive_count: 0,
-      redrive_requested: false,
-      resolution: null,
-    }).eq("id", checkout_id);
-    if (verifyErr) return err(`Check-in not saved: ${verifyErr.message}`, 500);
-
-    return json({ ok: true, checkout_id, status: "verifying" });
-  }
-
-  // Update asset quick_hash and file_size FIRST. assets.quick_hash stores the
-  // project quick-hash, not the forensic full SHA-256 kept in checkin_hash.
-  // Writing the asset before releasing the checkout means a failure here leaves
-  // the checkout in a retryable status; the helper keeps its job and retries.
-  if (final_quick_hash || final_size) {
-    const assetUpdate: Record<string, unknown> = { updated_at: now };
-    if (final_quick_hash) assetUpdate.quick_hash = final_quick_hash;
-    if (final_size) assetUpdate.file_size = final_size;
-    const { error: assetErr } = await db.from("assets").update(assetUpdate).eq("id", checkout.asset_id);
-    if (assetErr) return err(`Check-in not saved: ${assetErr.message}`, 500);
-  }
-
-  if (!alreadyComplete) {
-    const { error: completeErr } = await db.from("asset_checkouts").update({
-      status: "complete",
-      checked_in_at: now,
-      checkin_hash: final_hash ?? null,
-      checkin_size: final_size ?? null,
-      upload_method: upload_method ?? null,
-      synology_upload_user: synology_upload_user ?? null,
-      source_provider: source_provider ?? null,
-      source_version: source_version ?? null,
-    }).eq("id", checkout_id);
-    if (completeErr) return err(`Check-in not saved: ${completeErr.message}`, 500);
-  }
-
-  return json({ ok: true, checkout_id, status: "complete" });
-}
+const handleCompleteCheckin = makeCompleteCheckin({
+  getUserId,
+  serviceClient,
+  isCheckinVerificationEnabled,
+  json,
+  err,
+  verifyFlagMs: VERIFY_FLAG_MS,
+  verifyResolveMs: VERIFY_RESOLVE_MS,
+});
 
 // Re-drive: the server asked the helper to re-upload a stuck check-in from its
 // retained snapshot. Returns fresh Synology upload instructions (allowed while
