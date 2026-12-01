@@ -2,7 +2,7 @@ import { baseModelId, chatCompletion, isOpenRouterLimitError, isOpenRouterLimite
 import { recordOpenRouterSchema, withOpenRouterTask } from "./openrouter-call-log.js";
 import { buildStructuredOutputPlan, type CapabilityOverride, type ModelCapabilities, type StructuredOutputMethod } from "./model-capabilities.js";
 import { recordProviderAttempt } from "./provider-health.js";
-import { zaiCodingChatCompletion, zaiCodingKeyIfAvailable } from "./zai-coding.js";
+import { zaiCodingAcquireKey, zaiCodingBusyAwareCompletion } from "./zai-coding.js";
 import { logger } from "./logger.js";
 import {
   applyMaxTokensCap,
@@ -91,11 +91,11 @@ export async function executeStructuredOutput<T>(options: ExecuteStructuredOutpu
   // Owner ruling 2026-11-30: every z-ai/ GLM feature uses the z.ai GLM Coding Plan
   // subscription first; OpenRouter/Straitly only when it is busy, limited or fails.
   if (!options.completion && options.zaiFirst !== false && !isHardProviderPin(options.provider)) {
-    const zaiKey = await zaiCodingKeyIfAvailable(options.model);
+    const zaiKey = await zaiCodingAcquireKey(options.model);
     if (zaiKey) {
       try {
         return await executeStructuredOutput({
-          ...options, apiKey: zaiKey, completion: zaiCodingChatCompletion, zaiFirst: false, otherProviderRetry: false, openRouterFirst: false,
+          ...options, apiKey: zaiKey, completion: zaiCodingBusyAwareCompletion, zaiFirst: false, otherProviderRetry: false, openRouterFirst: false,
           isTerminalError: () => true, taskScopes: undefined, override: undefined,
           requestTips: { ...(options.requestTips ?? {}), image_as_base64: true },
           capabilities: { ...options.capabilities, tools: false, toolChoice: false, toolChoiceModes: [], structuredOutputs: false, jsonObject: true, prefer: ["json_object"], source: "override" },
