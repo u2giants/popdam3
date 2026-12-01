@@ -24,9 +24,21 @@ for attempt in 1 2 3 4 5; do
   cat "$attempt_log" >> "$log"
 
   # Only an ECR data-limit denial of a Supabase image qualifies.
-  [[ "$(tail -n 2 "$attempt_log")" == "$quota"$'\n'"$debug" ]] || exit 1
-  primary="$(grep -oE '^Retrying after 8s: public\.ecr\.aws/supabase/[a-z0-9._-]+:[A-Za-z0-9._-]+$' "$attempt_log" |
-    tail -n 1 | sed 's/^Retrying after 8s: //')" || true
+  (( attempt < 5 )) || exit 1
+  # Bind the terminal denial to its retry. Ignore only CLI housekeeping;
+  # unrelated output breaks the association, including after the denial.
+  primary="$(awk -v quota="$quota" -v debug="$debug" '
+    /^Stopping containers\.\.\.$/ || /^WARNING: .*renam/ { next }
+    /^Retrying after 8s: public\.ecr\.aws\/supabase\/[a-z0-9._-]+:[A-Za-z0-9._-]+$/ {
+      image = $NF
+      denied = 0
+      next
+    }
+    $0 == quota && image != "" { denied = 1; next }
+    $0 == debug && denied == 1 { denied = 2; next }
+    { image = ""; denied = 0 }
+    END { if (denied == 2) print image }
+  ' "$attempt_log")"
   [[ -n "$primary" ]] || exit 1
   [[ "$recovered" != *" $primary "* ]] || exit 1
   if [[ "$primary" == "$postgres" ]]; then
@@ -39,6 +51,9 @@ for attempt in 1 2 3 4 5; do
   timeout -k 10s 5m docker pull --platform linux/amd64 "$alternate"
   if [[ "$alternate" == *@sha256:* ]]; then
     timeout -k 5s 30s docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$alternate" |
+      grep -Fxq "$alternate"
+  else
+    timeout -k 5s 30s docker image inspect --format '{{range .RepoTags}}{{println .}}{{end}}' "$alternate" |
       grep -Fxq "$alternate"
   fi
   test "$(timeout -k 5s 30s docker image inspect --format '{{.Os}}/{{.Architecture}}' "$alternate")" = linux/amd64

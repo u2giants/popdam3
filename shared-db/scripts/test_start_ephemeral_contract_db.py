@@ -24,16 +24,23 @@ class EphemeralStartup(unittest.TestCase):
 set -eu
 printf 'start %s %s\n' "$SUPABASE_INTERNAL_IMAGE_REGISTRY" "$*" >> "$TRACE"
 [[ $SCENARIO = ordinary ]] && exit 0
-[[ $SCENARIO != realtime && -f $RUNNER_TEMP/tagged ]] && exit 0
-[[ $SCENARIO = realtime && -f $RUNNER_TEMP/tagged-realtime ]] && exit 0
-if [[ $SCENARIO = realtime && -f $RUNNER_TEMP/tagged ]]; then PRIMARY=$REALTIME; fi
+attempt=$(grep -c '^start ' "$TRACE")
+case "$SCENARIO:$attempt" in
+  realtime:2) echo "Retrying after 8s: $PRIMARY"; PRIMARY=$REALTIME ;;
+  realtime:3) exit 0 ;;
+  quota:2) exit 0 ;;
+  cap:*) PRIMARY="public.ecr.aws/supabase/image:$attempt" ;;
+  wrong_tag:*) PRIMARY=$REALTIME ;;
+esac
 if [[ $SCENARIO = unrelated ]]; then
   printf 'failed to start Postgres: health check failed\n'
   exit 1
 fi
 printf '%s\n' "Retrying after 8s: $PRIMARY"
+[[ $SCENARIO != stale ]] || echo 'Retrying after 8s: another.registry/image:v1'
 printf 'Stopping containers...\n'
 printf 'failed to pull docker image: Error response from daemon: error from registry: Data limit exceeded\n'
+[[ $SCENARIO != realtime ]] || echo 'WARNING: project renaming'
 if [[ $SCENARIO = unrelated_after_diagnostic ]]; then
   printf 'failed to start Postgres: health check failed\n'
 fi
@@ -45,17 +52,16 @@ exit 1
 set -eu
 printf 'docker %s\n' "$*" >> "$TRACE"
 case "$1 $2" in
-  "pull --platform") [[ "$3 $4" = "linux/amd64 $ALTERNATE" || "$3 $4" = "linux/amd64 $REALTIME_ALT" ]] ;;
+  "pull --platform") [[ "$3 $4" = "linux/amd64 $ALTERNATE" || "$3 $4" = "linux/amd64 $REALTIME_ALT" || $SCENARIO = cap ]] ;;
   "image inspect")
     case "$4" in
       *RepoDigests*) [[ $SCENARIO != wrong_digest ]] && printf '%s\n' "$ALTERNATE" ;;
+      *RepoTags*) if [[ $SCENARIO = wrong_tag ]]; then echo ghcr.io/supabase/realtime:other; else echo "$5"; fi ;;
       *Architecture*) printf '%s\n' linux/amd64 ;;
       *Id*) printf '%s\n' sha256:fixture ;;
     esac ;;
   "image tag")
-    if [[ "$3 $4" = "$ALTERNATE $PRIMARY" ]]; then touch "$RUNNER_TEMP/tagged"
-    elif [[ "$3 $4" = "$REALTIME_ALT $REALTIME" ]]; then touch "$RUNNER_TEMP/tagged-realtime"
-    else exit 3; fi ;;
+    [[ "$3 $4" = "$ALTERNATE $PRIMARY" || "$3 $4" = "$REALTIME_ALT $REALTIME" || $SCENARIO = cap ]] ;;
   *) exit 2 ;;
 esac
 """)
@@ -87,15 +93,27 @@ esac
         self.assertIn(f"docker image tag {ALTERNATE} {PRIMARY}", calls)
         self.assertIn(f"docker image tag {REALTIME_ALT} {REALTIME}", calls)
 
+    def test_repeated_denial_stops_without_guessing_another_image(self):
+        status, calls = self.run_start("repeat")
+        self.assertNotEqual(status, 0)
+        self.assertEqual(sum(line.startswith("start ") for line in calls), 2)
+        self.assertEqual(sum(line.startswith("docker pull ") for line in calls), 1)
+
+    def test_fifth_failure_stops_without_an_unused_pull(self):
+        status, calls = self.run_start("cap")
+        self.assertNotEqual(status, 0)
+        self.assertEqual(sum(line.startswith("start ") for line in calls), 5)
+        self.assertEqual(sum(line.startswith("docker pull ") for line in calls), 4)
+
     def test_refuses_unrelated_failure_or_unverified_image(self):
-        for scenario in ("unrelated", "unrelated_after_diagnostic", "wrong_digest"):
+        for scenario in ("unrelated", "unrelated_after_diagnostic", "wrong_digest", "wrong_tag", "stale"):
             with self.subTest(scenario=scenario):
                 status, calls = self.run_start(scenario)
                 self.assertNotEqual(status, 0)
                 self.assertEqual([line for line in calls if line.startswith("start ")],
                                  ["start public.ecr.aws db start"])
                 self.assertFalse(any(line.startswith("docker image tag") for line in calls))
-                if scenario != "wrong_digest":
+                if scenario not in ("wrong_digest", "wrong_tag"):
                     self.assertEqual(len(calls), 1)
 
 
