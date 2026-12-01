@@ -213,11 +213,9 @@ type SampleRow = {
   char_count: number | null;
 };
 
-/** One PDF sent to the model; enough to write its row once the answer is back. */
+/** One PDF sent to the model. Asset metadata is read when applying results. */
 export interface RichPdfItem {
   asset_id: string;
-  style_group_id: string | null;
-  sku: string | null;
   doc_kind: "tech_pack" | "licensing_sheet";
   hash: string;
 }
@@ -281,8 +279,27 @@ async function writePending(value: PendingRichPdfBatch | null): Promise<void> {
   if (error) throw new Error(error.message);
 }
 
+type RichPdfAsset = { id: string; sku: string | null; style_group_id: string | null; is_deleted: boolean };
+type RichPdfApplyItem = RichPdfItem & Pick<RichPdfAsset, "sku" | "style_group_id">;
+const ASSET_LOOKUP_LIMIT = 150;
+
+async function lookupActiveAssets(ids: readonly string[]): Promise<Map<string, RichPdfAsset>> {
+  const client = db();
+  const assets = new Map<string, RichPdfAsset>();
+  // PostgREST encodes each UUID in the URL, so a full batch must be split.
+  for (let i = 0; i < ids.length; i += ASSET_LOOKUP_LIMIT) {
+    const { data, error } = await client.from("assets")
+      .select("id, sku, style_group_id, is_deleted").in("id", ids.slice(i, i + ASSET_LOOKUP_LIMIT));
+    if (error) throw new Error(error.message || "assets lookup failed");
+    for (const asset of (data ?? []) as RichPdfAsset[]) {
+      if (!asset.is_deleted) assets.set(asset.id, asset);
+    }
+  }
+  return assets;
+}
+
 /** Save one model answer (or failure) and note the style group to roll up. */
-async function saveResult(item: RichPdfItem, outcome: { text: string } | { error: string }, groups: Set<string>, model: string = RICH_PDF_MODEL): Promise<boolean> {
+async function saveResult(item: RichPdfApplyItem, outcome: { text: string } | { error: string }, groups: Set<string>, model: string = RICH_PDF_MODEL): Promise<boolean> {
   const client = db();
   let data: RichPdfData = {};
   let parseError: string | null = null;
@@ -320,7 +337,7 @@ async function rollUp(groups: Set<string>, concurrency = 6): Promise<void> {
 }
 
 /** Fallback for a batch past 30 minutes: read the unfinished items directly. */
-async function readDirect(apiKey: string, items: RichPdfItem[], groups: Set<string>, model: string = RICH_PDF_MODEL): Promise<{ ok: number; failed: number }> {
+async function readDirect(apiKey: string, items: RichPdfApplyItem[], groups: Set<string>, model: string = RICH_PDF_MODEL): Promise<{ ok: number; failed: number }> {
   const client = db();
   const { data: rows, error } = await client.from("pdf_text_samples").select("asset_id, filename, extracted_text").in("asset_id", items.map((i) => i.asset_id));
   if (error) throw new Error(error.message);
@@ -371,26 +388,18 @@ async function gatherWork(offset: number, target: number): Promise<{ items: Rich
     const eligible = window.filter((r) => r.filename && r.extracted_text && isStyleGuideSourcePdf({ filename: r.filename, file_type: "pdf" }));
     if (eligible.length > 0) {
       const ids = eligible.map((r) => r.asset_id);
-      // .in() puts every id in the URL; a full window of UUIDs is too long (HTTP 400), so chunk it.
-      const assetRows: Array<Record<string, unknown>> = [];
-      for (let c = 0; c < ids.length; c += 150) {
-        const { data, error: assetErr } = await client.from("assets").select("id, sku, style_group_id, is_deleted").in("id", ids.slice(c, c + 150));
-        if (assetErr) throw new Error(assetErr.message || "assets lookup failed");
-        assetRows.push(...(data ?? []));
-      }
+      const assetById = await lookupActiveAssets(ids);
       // dam.* is not exposed to PostgREST, so go through the public RPC wrapper (POST body, no URL limit).
       const { data: existing, error: exErr } = await client.rpc("get_pdf_rich_extraction_hashes", { p_asset_ids: ids });
       if (exErr) throw new Error(exErr.message || "rich extraction hash lookup failed");
-      const assetById = new Map(assetRows.filter((a) => !a.is_deleted).map((a) => [a.id as string, a]));
       const existingByAsset = new Map(((existing ?? []) as Array<RichPdfExtractionState & { asset_id: string }>).map((r) => [r.asset_id, r]));
       const now = Date.now();
       for (const r of eligible) {
-        const asset = assetById.get(r.asset_id);
-        if (!asset) continue;
+        if (!assetById.has(r.asset_id)) continue;
         const hash = richPdfSourceKey(r.extracted_text as string);
         if (!shouldExtractRichPdf(existingByAsset.get(r.asset_id), hash, now, retryAfterHours)) { skipped++; continue; }
         const docKind = docKindFromFilename(r.filename ?? "");
-        items.push({ asset_id: r.asset_id, style_group_id: (asset.style_group_id as string | null) ?? null, sku: (asset.sku as string | null) ?? null, doc_kind: docKind, hash });
+        items.push({ asset_id: r.asset_id, doc_kind: docKind, hash });
         texts.set(r.asset_id, { filename: r.filename ?? "", text: r.extracted_text as string });
       }
     }
@@ -431,7 +440,12 @@ export async function handleRichPdfExtract(opState: OpState): Promise<BatchResul
         logger.warn(`rich-pdf batch ${pending.batch_id} unfinished after 30 min; cancelling and reading directly`);
         await client.messages.batches.cancel(pending.batch_id).catch((e) => logger.warn(`cancel failed: ${(e as Error).message}`));
       }
-      const byId = new Map(pending.items.map((i) => [i.asset_id, i]));
+      const activeAssets = await lookupActiveAssets(pending.items.map((item) => item.asset_id));
+      const byId = new Map<string, RichPdfApplyItem>();
+      for (const item of pending.items) {
+        const asset = activeAssets.get(item.asset_id);
+        if (asset) byId.set(item.asset_id, { ...item, sku: asset.sku, style_group_id: asset.style_group_id });
+      }
       const done = new Set<string>();
       let processed = 0, failed = 0;
       if (batch.processing_status === "ended" || batch.results_url) {
@@ -450,7 +464,7 @@ export async function handleRichPdfExtract(opState: OpState): Promise<BatchResul
           // errored (server), canceled, expired: left for the direct fallback below.
         }
       }
-      const rest = pending.items.filter((i) => !done.has(i.asset_id));
+      const rest = [...byId.values()].filter((item) => !done.has(item.asset_id));
       if (rest.length > 0) {
         const direct = await readDirect(apiKey, rest, groups, activeModel);
         processed += direct.ok; failed += direct.failed;
