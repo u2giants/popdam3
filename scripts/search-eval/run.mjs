@@ -6,6 +6,7 @@
 // never commit it), --report <file> (aggregate only, safe to share), --label <text>.
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
+import { searchPopSG } from "./popsg-search.mjs";
 import { scoreSearch, summarize, trustWarning } from "./score.mjs";
 import { createViewerSession, ViewerAuthenticationError } from "./viewer-session.mjs";
 
@@ -74,30 +75,6 @@ const damSearch = (query) => timed(async () => {
   return { hits: data.results.map((r) => r.entity_id), total: data.total_count, semantic: data.semantic ?? null, corrected_query: data.corrected_query ?? null };
 });
 
-// Same expansion and query text as src/pages/popsg/PopSGLibraryPage.tsx.
-async function popsgQuery(query, expansion = null, corrected = null) {
-  const variants = new Set();
-  const add = (value) => {
-    const v = value.trim().toLowerCase();
-    if (!v) return;
-    variants.add(v);
-    if (v.includes("-")) variants.add(v.replace(/-/g, " "));
-    if (/\s/.test(v)) variants.add(v.replace(/\s+/g, "-"));
-  };
-  const term = query.replace(/[(),]/g, " ").replace(/\s+/g, " ").trim();
-  add(term);
-  const rows = await viewerPost("/rest/v1/rpc/expand_dam_search_queries", { p_query: term });
-  for (const row of rows ?? []) if (row?.query_text) add(row.query_text);
-  // The spelling fix arrives with the embedding (popsg-query-embedding), as on the live page (#1430 Step 8).
-  if (typeof corrected === "string" && corrected.trim()) add(corrected);
-  if (expansion) add(expansion);
-  return [...variants]
-    .map((t) => t.replace(/["\\]/g, " ").replace(/\s+/g, " ").trim())
-    .filter(Boolean)
-    .map((t, i) => (i === 0 ? t : `"${t}"`))
-    .join(" OR ");
-}
-
 // Kept only in the private --raw file, to judge results that are not judged yet.
 const sgDetail = (r) => ({
   licensor: r.licensor_name,
@@ -108,44 +85,11 @@ const sgDetail = (r) => ({
   tags: r.tag_names ?? [],
 });
 
-// Same meaning-based leg as fetchPopSGQueryEmbedding / parsePopSGQueryEmbedding on the live page:
-// without it this harness scored the retired keyword-only path, not what people see.
-async function popsgSemantic(query) {
-  const row = await viewerPost("/functions/v1/dam-search-ai", { action: "popsg-query-embedding", query: query.trim() });
-  const skip = row?.mode === "keyword" || (row?.mode === "hybrid" && ["product_code", "not_meaningful", "names_only"].includes(row.skipped));
-  if (!skip && row?.mode !== "hybrid") throw new Error("popsg-query-embedding: unexpected mode");
-  const vector = Array.isArray(row?.embedding) && row.embedding.length === 768 ? row.embedding : null;
-  if (!skip && !vector) throw new Error("popsg-query-embedding: no embedding");
-  return {
-    embedding: !skip && vector ? `[${vector.join(",")}]` : null,
-    floor: typeof row?.min_semantic_score === "number" ? row.min_semantic_score : null,
-    expansion: row?.mode === "hybrid" && typeof row.expansion === "string" && row.expansion.trim() ? row.expansion.trim() : null,
-    fallback: row?.mode === "hybrid" && typeof row.fallback === "string" && row.fallback.trim() ? row.fallback.trim() : null,
-    fallbackAfterMatches: row?.mode === "hybrid" && row.fallback_kind === "name",
-    corrected: row?.mode === "hybrid" && typeof row.corrected === "string" && row.corrected.trim() ? row.corrected.trim() : null,
-    mode: row?.mode ?? null,
-  };
-}
-
 const sgSearch = (query, mode) => timed(async () => {
-  const semantic = await popsgSemantic(query);
-  // Same as the live page: semantic name expansion (#1430) and a known name
-  // inside the words (#887) are listed after the keyword matches.
-  const afterTerm = semantic.fallback && semantic.fallbackAfterMatches ? semantic.fallback : semantic.expansion;
-  const after = afterTerm ? await popsgQuery(afterTerm) : null;
-  const search = (p_query, p_fallback_query = null) => viewerPost("/rest/v1/rpc/search_style_guide_library_v2", {
-    p_result_mode: mode, p_query, p_sort: "relevance", p_limit: 50, p_offset: 0, p_include_facets: false,
-    ...(p_fallback_query ? { p_fallback_query } : {}),
-    ...(semantic.embedding ? { p_query_embedding: semantic.embedding } : {}),
-    ...(semantic.embedding && semantic.floor != null ? { p_min_semantic_score: semantic.floor } : {}),
-  }, 45_000);
-  let data = await search(await popsgQuery(query, null, semantic.corrected), after);
-  // Same empty-result retry as the live page.
-  const emptyFallback = semantic.fallback ?? semantic.expansion;
-  if (emptyFallback && (data.total ?? (data.results ?? []).length) === 0) data = await search(after ?? await popsgQuery(emptyFallback));
+  const { data, semantic } = await searchPopSG((_, path, body) => viewerPost(path, body, 45_000), query, mode);
   const results = data.results ?? [];
   const hits = results.map((r) => (mode === "guides" ? r.guide_key : r.style_guide_file_id));
-  return { hits, total: data.total ?? hits.length, details: results.map(sgDetail), semantic: semantic.embedding ? "siglip2" : semantic.mode };
+  return { hits, total: data.total ?? hits.length, details: results.map(sgDetail), semantic };
 });
 
 const set = await loadSet();

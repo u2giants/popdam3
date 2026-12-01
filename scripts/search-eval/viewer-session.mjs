@@ -11,8 +11,9 @@ export class ViewerAuthenticationError extends Error {
 
 export function createViewerSession({ authenticate, now = Date.now }) {
   let session;
-  return async function getToken() {
-    if (session && now() < session.expiresAt - RENEWAL_MARGIN_MS) return session.token;
+  let renewal;
+
+  async function renew() {
     session = undefined;
     const started = now();
     try {
@@ -38,5 +39,11 @@ export function createViewerSession({ authenticate, now = Date.now }) {
       // Never include the auth response, credentials or token in reports/errors.
       throw new ViewerAuthenticationError();
     }
+  }
+
+  return async function getToken() {
+    if (session && now() < session.expiresAt - RENEWAL_MARGIN_MS) return session.token;
+    renewal ??= renew().finally(() => { renewal = undefined; });
+    return renewal;
   };
 }

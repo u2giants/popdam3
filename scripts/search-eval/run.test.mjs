@@ -31,7 +31,7 @@ for (const failSpelling of [false, true]) {
           result = [{ value: { version: "fake", cases: [{ id: "fake-case", kind: "character", query: "example", dam: {}, sg_guides: {}, sg_files: {} }] } }];
         } else {
           const body = JSON.parse(options.body);
-          clock += 2_000_000;
+          if (body.action === "search" || path === "/rest/v1/rpc/search_style_guide_library_v2") clock += 2_000_000;
           if (body.action === "popsg-query-embedding" && failSpelling) return new Response("{}", { status: 401 });
           if (path === "/rest/v1/rpc/expand_dam_search_queries") result = [];
           else if (path === "/rest/v1/rpc/search_style_guide_library_v2") { guideSearches++; result = { results: [], total: 0 }; }
@@ -145,31 +145,40 @@ test("a failed checkpoint replacement preserves the prior engine and partial res
   assert.equal(completed.started_at, preserved.started_at);
 });
 
-test("sends semantic expansion as p_fallback_query instead of p_query (#1430)", async (t) => {
-  const rpcBodies = [];
-  const oldArgs = process.argv;
-  const oldEnv = { ...process.env };
-  t.after(() => { process.argv = oldArgs; process.env = oldEnv; });
-  process.argv = [...oldArgs.slice(0, 2), "--label", "expansion-fallback"];
-  Object.assign(process.env, { SUPABASE_URL: "https://example.invalid", SUPABASE_PUBLISHABLE_KEY: "publishable", SEARCH_EVAL_EMAIL: "viewer@example.invalid", SEARCH_EVAL_PASSWORD: "fake" });
-  t.mock.method(console, "log", () => {});
-  t.mock.method(globalThis, "fetch", async (url, options = {}) => {
-    const path = new URL(url).pathname;
-    if (path === "/auth/v1/token") return Response.json({ access_token: "fake", expires_in: 3600 });
-    if (path === "/rest/v1/admin_config") return Response.json([{ value: { version: "fake", cases: [{ id: "fake-case", kind: "character", query: "exact char", sg_guides: {} }] } }]);
-    if (path === "/rest/v1/rpc/expand_dam_search_queries") return Response.json([]);
-    if (path === "/rest/v1/rpc/search_style_guide_library_v2") {
+for (const script of ["run", "step-timing"]) {
+  test(`${script} sends semantic expansion as p_fallback_query without a spelling call (#1430)`, async (t) => {
+    const rpcBodies = [];
+    const unexpected = [];
+    const oldArgs = process.argv;
+    const oldEnv = { ...process.env };
+    t.after(() => { process.argv = oldArgs; process.env = oldEnv; });
+    process.argv = [...oldArgs.slice(0, 2), "--label", "expansion-fallback", "--first-hit", "--repeat", "1"];
+    Object.assign(process.env, { SUPABASE_URL: "https://example.invalid", SUPABASE_PUBLISHABLE_KEY: "publishable", SEARCH_EVAL_EMAIL: "viewer@example.invalid", SEARCH_EVAL_PASSWORD: "fake" });
+    t.mock.method(console, "log", () => {});
+    t.mock.method(globalThis, "fetch", async (url, options = {}) => {
+      const path = new URL(url).pathname;
+      if (path === "/auth/v1/token") return Response.json({ access_token: "fake", expires_in: 3600 });
+      if (path === "/rest/v1/admin_config") return Response.json([{ value: { version: "fake", cases: [{ id: "fake-case", kind: "character", query: "exact char", sg_guides: {} }] } }]);
+      if (path === "/rest/v1/rpc/expand_dam_search_queries") return Response.json([]);
+      if (path === "/rest/v1/rpc/search_style_guide_library_v2") {
+        const body = JSON.parse(options.body);
+        rpcBodies.push(body);
+        return Response.json({ results: [{ guide_key: "g1" }], total: 1 });
+      }
       const body = JSON.parse(options.body);
-      rpcBodies.push(body);
-      return Response.json({ results: [{ guide_key: "g1" }], total: 1 });
-    }
-    if (JSON.parse(options.body).action === "popsg-query-embedding") {
-      return Response.json({ mode: "hybrid", skipped: "names_only", expansion: "Broad Property", fallback: null, fallback_kind: null });
-    }
-    return Response.json({ results: [], total_count: 0 });
+      if (path === "/functions/v1/dam-search-ai" && body.action === "search" && body.query.startsWith("warmup ")) {
+        return Response.json({ results: [], total_count: 0 });
+      }
+      if (path === "/functions/v1/dam-search-ai" && body.action === "popsg-query-embedding") {
+        return Response.json({ mode: "hybrid", skipped: "names_only", expansion: "Broad Property", fallback: null, fallback_kind: null });
+      }
+      unexpected.push({ path, body });
+      throw new Error(`Unexpected request to ${path}`);
+    });
+    await import(`./${script}.mjs?test=expansion-as-fallback`);
+    assert.deepEqual(unexpected, []);
+    assert.equal(rpcBodies.length, 1);
+    assert.equal(rpcBodies[0].p_query, 'exact char OR "exact-char"');
+    assert.equal(rpcBodies[0].p_fallback_query, 'broad property OR "broad-property"');
   });
-  await import("./run.mjs?test=expansion-as-fallback");
-  assert.equal(rpcBodies.length, 1);
-  assert.equal(rpcBodies[0].p_query, 'exact char OR "exact-char"');
-  assert.equal(rpcBodies[0].p_fallback_query, 'broad property OR "broad-property"');
-});
+}
