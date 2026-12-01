@@ -14,12 +14,24 @@ begin
   if to_regclass('core."merchGroup"') is null then
     select c.relname into r from pg_class c where c.relnamespace = 'core'::regnamespace
       and c.relkind = 'r' and c.relname ~ '^merchGroup_retired_[0-9]{8}$' order by c.relname desc limit 1;
-    if r is not null then execute format('alter table core.%I rename to "merchGroup"', r); end if;
+    if r is not null then
+      execute format('alter table core.%I rename to "merchGroup"', r);
+    elsif to_regclass('dflow_prod."merchGroup"') is not null then
+      execute 'create table core."merchGroup" (like dflow_prod."merchGroup" including defaults including identity including constraints including indexes)';
+    elsif to_regclass('dflow."merchGroup"') is not null then
+      execute 'create table core."merchGroup" (like dflow."merchGroup" including defaults including identity including constraints including indexes)';
+    end if;
   end if;
   if to_regclass('core."merchGroupHeaders"') is null then
     select c.relname into r from pg_class c where c.relnamespace = 'core'::regnamespace
       and c.relkind = 'r' and c.relname ~ '^merchGroupHeaders_retired_[0-9]{8}$' order by c.relname desc limit 1;
-    if r is not null then execute format('alter table core.%I rename to "merchGroupHeaders"', r); end if;
+    if r is not null then
+      execute format('alter table core.%I rename to "merchGroupHeaders"', r);
+    elsif to_regclass('dflow_prod."merchGroupHeaders"') is not null then
+      execute 'create table core."merchGroupHeaders" (like dflow_prod."merchGroupHeaders" including defaults including identity including constraints including indexes)';
+    elsif to_regclass('dflow."merchGroupHeaders"') is not null then
+      execute 'create table core."merchGroupHeaders" (like dflow."merchGroupHeaders" including defaults including identity including constraints including indexes)';
+    end if;
   end if;
 end
 $zz6345$;
