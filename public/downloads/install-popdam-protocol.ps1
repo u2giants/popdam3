@@ -25,8 +25,7 @@ if (!(Test-Path "C:\PopDAM")) {
 # 2. Check that popdam-open.js is in place
 if (!(Test-Path $scriptPath)) {
     Write-Host ""
-    Write-Host "[!] popdam-open.js not found at $scriptPath" -ForegroundColor Yellow
-    Write-Host "    Download it from PopDAM → Downloads and place it in C:\PopDAM\" -ForegroundColor Yellow
+    Write-Host "[!] $scriptPath is missing, so popdam:// was not registered; run Step 1 on the PopDAM Downloads page first." -ForegroundColor Yellow
     Read-Host "Press Enter to exit"
     exit 1
 }
