@@ -226,11 +226,13 @@ export interface RichPdfItem {
 export interface PendingRichPdfBatch {
   batch_id: string;
   submitted_at: string;
+  last_checked_at?: string;
   cursor_after: number;
   items: RichPdfItem[];
 }
 
 export const PENDING_BATCH_KEY = "RICH_PDF_PENDING_BATCH";
+const BATCH_POLL_INTERVAL_MS = 20_000;
 /** Owner rule: no automated hold longer than 30 minutes. */
 export const BATCH_MAX_WAIT_MS = 30 * 60 * 1000;
 
@@ -260,6 +262,11 @@ export function messageText(m: Pick<Anthropic.Message, "stop_reason" | "content"
 export function batchOverdue(pending: Pick<PendingRichPdfBatch, "submitted_at">, now = Date.now()): boolean {
   const t = Date.parse(pending.submitted_at);
   return !Number.isFinite(t) || now - t >= BATCH_MAX_WAIT_MS;
+}
+
+export function batchCheckDue(pending: Pick<PendingRichPdfBatch, "submitted_at" | "last_checked_at">, now = Date.now()): boolean {
+  const lastCheck = Date.parse(pending.last_checked_at ?? pending.submitted_at);
+  return batchOverdue(pending, now) || !Number.isFinite(lastCheck) || now - lastCheck >= BATCH_POLL_INTERVAL_MS;
 }
 
 let anthropicClient: Anthropic | null = null;
@@ -420,12 +427,23 @@ export async function handleRichPdfExtract(opState: OpState): Promise<BatchResul
   try {
     const pending = await readPending();
     if (pending) {
+      const waiting: BatchResult = {
+        ok: true,
+        done: false,
+        processed: 0,
+        batch_id: pending.batch_id,
+        batch_waiting: pending.items.length,
+        nextOffset: offset,
+        yield_tick: true,
+      };
+      if (!batchCheckDue(pending)) return waiting;
+
       const client = anthropic(apiKey);
       const batch = await client.messages.batches.retrieve(pending.batch_id);
       if (batch.processing_status !== "ended") {
         if (!batchOverdue(pending)) {
-          // Check once and hand the worker back; the next tick checks again.
-          return { ok: true, done: false, processed: 0, batch_id: pending.batch_id, batch_waiting: pending.items.length, nextOffset: offset, yield_tick: true };
+          await writePending({ ...pending, last_checked_at: new Date().toISOString() });
+          return waiting;
         }
         // Past 30 minutes: stop waiting. Cancel, then read whatever the batch did not finish.
         logger.warn(`rich-pdf batch ${pending.batch_id} unfinished after 30 min; cancelling and reading directly`);
@@ -473,7 +491,7 @@ export async function handleRichPdfExtract(opState: OpState): Promise<BatchResul
     });
     await writePending({ batch_id: batch.id, submitted_at: new Date().toISOString(), cursor_after: work.scanOffset, items: work.items });
     logger.info(`rich-pdf batch ${batch.id} submitted with ${work.items.length} PDFs`);
-    return { ok: true, done: false, processed: 0, submitted: work.items.length, skipped: work.skipped, scanned: work.scanned, batch_id: batch.id, nextOffset: offset, yield_tick: true };
+    return { ok: true, done: false, processed: 0, submitted: work.items.length, batch_waiting: work.items.length, skipped: work.skipped, scanned: work.scanned, batch_id: batch.id, nextOffset: offset, yield_tick: true };
   } catch (err) {
     return { ok: false, done: false, error: (err as Error).message };
   }

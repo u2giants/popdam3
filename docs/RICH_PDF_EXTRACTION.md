@@ -13,8 +13,9 @@ read-when: changing rich PDF extraction or its facets
 > `AI_TASK_MODELS.rich_pdf_extraction`). Key: Railway worker `ANTHROPIC_API_KEY`
 > (value from 1Password `vibe_coding` "Anthropic Claude API for shared-db"). One tick
 > submits up to `RICH_PDF_BATCH_SIZE` (default 1000) PDFs as one batch and saves it in
-> `admin_config.RICH_PDF_PENDING_BATCH`; later ticks poll every ~20 s, apply results and
-> advance the cursor. A batch unfinished after 30 minutes is cancelled and its
+> `admin_config.RICH_PDF_PENDING_BATCH`. Later ticks yield while waiting and check
+> the provider at most once every 20 seconds, with a final check at the 30-minute limit.
+> Once results are available, the worker applies them and advances the cursor. A batch unfinished after 30 minutes is cancelled and its
 > unfinished PDFs are read with direct Haiku low calls. Bake-off (250 PDFs): Haiku low
 > 99.6% main-material accuracy, about $0.60 per 1,000 PDFs before the batch discount.
 > The DeepSeek notes below are history.
