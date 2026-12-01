@@ -65,6 +65,7 @@ export const OP_NAMES: Record<string, string> = {
   "backfill-sku-names": "Backfill SKU Names",
   "rebuild-style-groups": "Rebuild Style Groups",
   "ai-tag-untagged": "AI Tag Untagged",
+  "ai-tag-new": "Auto-tag New Files",
   "ai-tag-all": "Re-tag Everything",
   "ai-tag-groups": "AI Tag Groups",
   "ai-tag-parallel": "Parallel File Tagging",

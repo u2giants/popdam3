@@ -1,0 +1,129 @@
+// Automatic tagging of newly arrived files (owner request 2026-12-01).
+//
+// Every few minutes the operation loop asks: are there PopDAM assets or PopSG
+// style-guide files that have never been picture-tagged? If so, and the
+// matching tagging run is idle, it queues that run. The runs themselves use the
+// configured vision model (z-ai GLM), which goes to the z.ai GLM Coding Plan
+// subscription first and OpenRouter only when the plan is busy.
+//
+// PopDAM uses its own `ai-tag-new` operation so a stuck historical
+// `ai-tag-untagged` record can never block automatic tagging.
+// Turn off with admin_config.AUTO_TAG_NEW_FILES = {"enabled": false}.
+import { db } from "./supabase.js";
+import { logger } from "./logger.js";
+import type { OpState } from "./types.js";
+import { POPSG_AI_TAG_CONFIG_KEY } from "./handlers/popsg-ai-tag.js";
+
+export const AUTO_TAG_CHECK_MS = 5 * 60 * 1000;
+export const POPDAM_AUTO_OP = "ai-tag-new";
+export const POPSG_AUTO_OP = "ai-tag-popsg";
+const POPSG_LOOKBACK_MS = 14 * 24 * 60 * 60 * 1000;
+const ACTIVE =new Set(["running", "queued"]);
+
+export interface AutoTagDeps {
+  enabled(): Promise<boolean>;
+  popdamPending(): Promise<boolean>;
+  popsgPending(): Promise<boolean>;
+  popsgRunId(): Promise<string | null>;
+  loadOps(): Promise<Record<string, OpState>>;
+  queue(opKey: string, state: OpState, expectedRevision: number): Promise<boolean>;
+  now(): number;
+}
+
+let lastCheckAt = 0;
+export function resetAutoTagForTests(): void { lastCheckAt = 0; }
+
+export function freshQueuedState(runId: string, nowIso: string, previous?: OpState): OpState {
+  return {
+    status: "queued",
+    run_id: runId,
+    params: {},
+    progress: {},
+    cursor: undefined,
+    last_successful_cursor: undefined,
+    auto_resume_attempts: 0,
+    error: undefined,
+    interruption_reason_code: undefined,
+    started_at: nowIso,
+    updated_at: nowIso,
+    queue_position: Number.MAX_SAFE_INTEGER,
+    state_revision: previous?.state_revision,
+  };
+}
+
+/** Returns the operation keys it queued (for tests and logs). */
+export async function maybeQueueAutoTagging(deps: AutoTagDeps = defaultDeps): Promise<string[]> {
+  const now = deps.now();
+  if (now - lastCheckAt < AUTO_TAG_CHECK_MS) return [];
+  lastCheckAt = now;
+  if (!(await deps.enabled())) return [];
+  const ops = await deps.loadOps();
+  const queued: string[] = [];
+  const nowIso = new Date(now).toISOString();
+
+  const popdam = ops[POPDAM_AUTO_OP];
+  if (!ACTIVE.has(popdam?.status ?? "") && await deps.popdamPending()) {
+    const state = freshQueuedState(`auto-${nowIso}`, nowIso, popdam);
+    if (await deps.queue(POPDAM_AUTO_OP, state, popdam?.state_revision ?? 0)) queued.push(POPDAM_AUTO_OP);
+  }
+
+  const popsg = ops[POPSG_AUTO_OP];
+  if (!ACTIVE.has(popsg?.status ?? "") && await deps.popsgPending()) {
+    // The PopSG handler only runs when its run_id matches AI_TAG_POPSG_RUN.
+    const runId = await deps.popsgRunId();
+    if (runId) {
+      const state = freshQueuedState(runId, nowIso, popsg);
+      if (await deps.queue(POPSG_AUTO_OP, state, popsg?.state_revision ?? 0)) queued.push(POPSG_AUTO_OP);
+    } else {
+      logger.warn("auto-tag: PopSG files are waiting but AI_TAG_POPSG_RUN has no run_id");
+    }
+  }
+  if (queued.length) logger.info("auto-tag: queued tagging for newly arrived files", { ops: queued });
+  return queued;
+}
+
+const defaultDeps: AutoTagDeps = {
+  async enabled() {
+    const { data } = await db().from("admin_config").select("value").eq("key", "AUTO_TAG_NEW_FILES").maybeSingle();
+    return (data?.value as { enabled?: boolean } | null)?.enabled !== false;
+  },
+  async popdamPending() {
+    const { data, error } = await db().rpc("get_ai_tag_candidates", { p_mode: "untagged", p_limit: 1 });
+    if (error) throw new Error(`auto-tag PopDAM check: ${error.message}`);
+    return Array.isArray(data) && data.length > 0;
+  },
+  async popsgPending() {
+    // New arrivals are recent: look at files added in the last two weeks and see
+    // whether any lacks a finished picture-tag record. (A queued run then scans
+    // the whole library, so older stragglers are picked up too.)
+    const since = new Date(Date.now() - POPSG_LOOKBACK_MS).toISOString();
+    const { data: files, error } = await db().from("style_guide_files").select("id")
+      .eq("is_active", true).not("thumbnail_url", "is", null).gte("created_at", since).order("created_at", { ascending: false }).limit(1000);
+    if (error) throw new Error(`auto-tag PopSG check: ${error.message}`);
+    const ids = (files ?? []).map(f => f.id as string);
+    for (let i = 0; i < ids.length; i += 200) {
+      const slice = ids.slice(i, i + 200);
+      const { data: states, error: stateError } = await db().from("style_guide_tagging_state").select("style_guide_file_id")
+        .eq("pipeline", "vision").in("status", ["completed", "failed"]).in("style_guide_file_id", slice);
+      if (stateError) throw new Error(`auto-tag PopSG state check: ${stateError.message}`);
+      if ((states ?? []).length < slice.length) return true;
+    }
+    return false;
+  },
+  async popsgRunId() {
+    const { data } = await db().from("admin_config").select("value").eq("key", POPSG_AI_TAG_CONFIG_KEY).maybeSingle();
+    const runId = (data?.value as { run_id?: unknown } | null)?.run_id;
+    return typeof runId === "string" && runId ? runId : null;
+  },
+  async loadOps() {
+    const { data, error } = await db().from("admin_config").select("value").eq("key", "BULK_OPERATIONS").maybeSingle();
+    if (error) throw new Error(`auto-tag load: ${error.message}`);
+    return (data?.value as Record<string, OpState>) ?? {};
+  },
+  async queue(opKey, state, expectedRevision) {
+    const { data, error } = await db().rpc("update_bulk_operation", { p_op_key: opKey, p_op_state: state, p_expected_revision: expectedRevision });
+    if (error) { logger.warn("auto-tag: queue failed", { opKey, error: error.message }); return false; }
+    return Boolean((data as { ok?: boolean } | null)?.ok);
+  },
+  now: () => Date.now(),
+};

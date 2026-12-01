@@ -58,6 +58,8 @@ test("real tick does not record a terminal failure after a concurrent Stop refus
     }
     // The independent deterministic style-guide lane performs this read-only RPC.
     if (url.pathname.endsWith("/rpc/get_style_guide_deterministic_tag_batch_v2")) return Response.json([]);
+    // The automatic new-file tagging check is read-only too.
+    if (url.pathname.endsWith("/rpc/get_ai_tag_candidates")) return Response.json([]);
     if ((init?.method ?? "GET") !== "GET") terminalCalls.push(url.pathname);
     return Response.json([]);
   };

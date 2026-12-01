@@ -25,6 +25,7 @@ export function mergeProgress(opKey: string, prev: Record<string, unknown>, batc
   const normalizedKey = opKey.startsWith("ai-tag-single-") ? "ai-tag-all" : opKey;
   switch (normalizedKey) {
     case "ai-tag-untagged":
+    case "ai-tag-new":
     case "ai-tag-all":
     case "ai-tag-groups":
     case "ai-tag-parallel":
@@ -235,6 +236,7 @@ export function buildResultMessage(opKey: string, progress: Record<string, unkno
   const normalizedKey = opKey.startsWith("ai-tag-single-") ? "ai-tag-all" : opKey;
   switch (normalizedKey) {
     case "ai-tag-untagged":
+    case "ai-tag-new":
     case "ai-tag-all":
     case "ai-tag-groups":
     case "ai-tag-parallel":

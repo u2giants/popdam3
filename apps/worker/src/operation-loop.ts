@@ -32,6 +32,7 @@ import { handleApplyErpEnrichment, handleClassifyErpCategories } from "./handler
 import { handleShortenItemDescriptions } from "./handlers/item-short-description.js";
 import { handleRichPdfExtract } from "./handlers/rich-pdf.js";
 import { handlePopSGFileTags, processPendingPopSGTags } from "./handlers/popsg-tags.js";
+import { maybeQueueAutoTagging } from "./auto-tag-new.js";
 import { handlePopSGAiTag } from "./handlers/popsg-ai-tag.js";
 import { maybeMirrorSeaDrive } from "./handlers/seadrive-mirror.js";
 import { handleEmbedSearch } from "./handlers/embed-search.js";
@@ -611,6 +612,7 @@ export async function dispatch(opKey: string, opState: OpState): Promise<BatchRe
 
   switch (opKey) {
     case "ai-tag-untagged":
+    case "ai-tag-new":
       return handleBulkAiTag(opState, false);
     case "ai-tag-all":
     case "ai-tag-groups":
@@ -839,6 +841,12 @@ export async function tick(): Promise<void> {
     await withDependencyTimeout("PopSG pending-tag maintenance", processPendingPopSGTags());
   } catch (error) {
     logger.warn("tick: PopSG maintenance exceeded its budget; continuing to queued operations", { error: String(error) });
+  }
+
+  try {
+    await withDependencyTimeout("Automatic tagging of new files", maybeQueueAutoTagging());
+  } catch (error) {
+    logger.warn("tick: automatic new-file tagging check failed; continuing", { error: String(error) });
   }
 
   // Load all operations
