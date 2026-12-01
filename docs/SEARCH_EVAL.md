@@ -72,6 +72,10 @@ Use a new checkpoint for each before/after run; source identity is supplied expl
 so independently verify the deployed source.
 Keep the checkpoint private; it contains query result identifiers and catalog details.
 The aggregate report includes the set SHA-256, p50/p95 timings and error categories.
+The evaluator and per-step timing script send the same PopSG search request.
+The timing script measures the main query and its separately ranked fallback
+together, including the retry when the first response has no results. The
+embedding and main synonym measurements can overlap, as they do in PopSG.
 Compare identical sets and preserve natural catalog updates as a limitation; do not
 interpret expired authentication or unavailable searches as relevance judgments.
 
