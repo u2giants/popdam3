@@ -18,7 +18,14 @@ export const AUTO_TAG_CHECK_MS = 5 * 60 * 1000;
 export const POPDAM_AUTO_OP = "ai-tag-new";
 export const POPSG_AUTO_OP = "ai-tag-popsg";
 const POPSG_LOOKBACK_MS = 14 * 24 * 60 * 60 * 1000;
-const ACTIVE =new Set(["running", "queued"]);
+const ACTIVE = new Set(["running", "queued"]);
+/** A run that just failed is not restarted for 30 minutes, so a broken run cannot spin. */
+export const FAILED_RETRY_MS = 30 * 60 * 1000;
+function idle(op: OpState | undefined, now: number): boolean {
+  if (ACTIVE.has(op?.status ?? "")) return false;
+  if (op?.status === "failed" && op.updated_at && now - new Date(op.updated_at).getTime() < FAILED_RETRY_MS) return false;
+  return true;
+}
 
 export interface AutoTagDeps {
   enabled(): Promise<boolean>;
@@ -39,7 +46,8 @@ export function freshQueuedState(runId: string, nowIso: string, previous?: OpSta
     run_id: runId,
     params: {},
     progress: {},
-    cursor: undefined,
+    // The loop fails any running op without a cursor; 0 is the Start button's value.
+    cursor: 0,
     last_successful_cursor: undefined,
     auto_resume_attempts: 0,
     error: undefined,
@@ -62,13 +70,13 @@ export async function maybeQueueAutoTagging(deps: AutoTagDeps = defaultDeps): Pr
   const nowIso = new Date(now).toISOString();
 
   const popdam = ops[POPDAM_AUTO_OP];
-  if (!ACTIVE.has(popdam?.status ?? "") && await deps.popdamPending()) {
+  if (idle(popdam, now) && await deps.popdamPending()) {
     const state = freshQueuedState(`auto-${nowIso}`, nowIso, popdam);
     if (await deps.queue(POPDAM_AUTO_OP, state, popdam?.state_revision ?? 0)) queued.push(POPDAM_AUTO_OP);
   }
 
   const popsg = ops[POPSG_AUTO_OP];
-  if (!ACTIVE.has(popsg?.status ?? "") && await deps.popsgPending()) {
+  if (idle(popsg, now) && await deps.popsgPending()) {
     // The PopSG handler only runs when its run_id matches AI_TAG_POPSG_RUN.
     const runId = await deps.popsgRunId();
     if (runId) {
