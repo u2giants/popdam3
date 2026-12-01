@@ -3,6 +3,8 @@ import test from "node:test";
 import { buildOpenRouterBatchPayload, chatCompletion, getOpenRouterBatch, isContentFilterError, isOpenRouterLimited, isOpenRouterLimitError, isTerminalOpenRouterError, isToolChoiceCompatibilityError, OpenRouterError, resetOpenRouterLimitForTests, submitOpenRouterBatch, withExactoRouting } from "./openrouter.js";
 import { AmbiguousBatchSubmissionError, DefinitiveBatchRejectionError } from "./batch-submission-error.js";
 import { setOpenRouterRoutingForTests, setStraitlyApiKeyForTests, setStraitlyRoutingForTests } from "./provider-api-key.js";
+import { flushOpenRouterCallLog, withOpenRouterTask } from "./openrouter-call-log.js";
+import { resetProviderRegistryForTests, setProviderRegistryForTests } from "./provider-registry.js";
 import { setZaiCodingOnlyForTests } from "./zai-coding.js";
 setZaiCodingOnlyForTests(false);
 setOpenRouterRoutingForTests("exacto");
@@ -265,4 +267,76 @@ test("classifies z.ai 1301 contentFilter responses as terminal", () => {
   const plain400 = new OpenRouterError(400, JSON.stringify({ error: { code: "1210", message: "bad image" } }));
   assert.equal(isContentFilterError(plain400), false);
   assert.equal(isTerminalOpenRouterError(plain400), false);
+});
+
+test("blank STRAITLY_API_KEY failure records host 'straitly' in call log", async (t) => {
+  flushOpenRouterCallLog(Date.now(), true);
+  resetOpenRouterLimitForTests();
+  setStraitlyApiKeyForTests("");
+  setStraitlyRoutingForTests(null);
+  t.mock.method(globalThis, "fetch", async () => {
+    throw new Error("fetch must not be called when STRAITLY_API_KEY is blank");
+  });
+  t.after(() => {
+    setStraitlyApiKeyForTests(null);
+    setStraitlyRoutingForTests(null);
+    resetOpenRouterLimitForTests();
+    flushOpenRouterCallLog(Date.now(), true);
+  });
+
+  await assert.rejects(
+    withOpenRouterTask("tag_asset", () =>
+      chatCompletion("or-key", { model: "z-ai/glm-5.3-flash", messages: [{ role: "user", content: "hi" }] }),
+    ),
+    (error: unknown) =>
+      error instanceof OpenRouterError &&
+      error.status === 401 &&
+      /STRAITLY_API_KEY is not configured/.test(error.message) &&
+      (error as { endpoint?: string }).endpoint === "straitly",
+  );
+
+  const calls = flushOpenRouterCallLog(Date.now(), true)!;
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].task, "tag_asset");
+  assert.equal(calls[0].host, "straitly");
+  assert.equal(calls[0].failed, 1);
+  assert.deepEqual(calls[0].http_status, { "401": 1 });
+  assert.deepEqual(calls[0].error_class, { http_4xx: 1 });
+});
+
+test("OpenRouter to Straitly failover clears ignored provider list from Straitly tally row", async (t) => {
+  flushOpenRouterCallLog(Date.now(), true);
+  resetOpenRouterLimitForTests();
+  setProviderRegistryForTests({});
+  setStraitlyApiKeyForTests("st-key");
+  setStraitlyRoutingForTests("share:0");
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request) => {
+    const url = String(input);
+    if (url.includes("openrouter.ai")) {
+      return new Response(JSON.stringify({ error: { message: "Key limit exceeded (daily limit).", code: 403 } }), { status: 403 });
+    }
+    return new Response(JSON.stringify({ id: "st-1", choices: [{ message: { content: "from-straitly" } }] }), { status: 200 });
+  });
+  t.after(() => {
+    resetProviderRegistryForTests();
+    resetOpenRouterLimitForTests();
+    setStraitlyApiKeyForTests(null);
+    setStraitlyRoutingForTests(null);
+    flushOpenRouterCallLog(Date.now(), true);
+  });
+
+  const result = await withOpenRouterTask("tag_asset", () =>
+    chatCompletion("or-key", {
+      model: "z-ai/glm-5.3-flash",
+      messages: [{ role: "user", content: "hi" }],
+      provider: { ignore: ["bad-provider"] },
+    }),
+  );
+  assert.equal(result.content, "from-straitly");
+
+  const calls = flushOpenRouterCallLog(Date.now(), true)!;
+  const straitlyRow = calls.find((c) => c.host === "straitly");
+  assert.ok(straitlyRow, `expected straitly tally row in ${JSON.stringify(calls)}`);
+  assert.equal(straitlyRow.ok, 1);
+  assert.equal("ignored" in straitlyRow, false);
 });
