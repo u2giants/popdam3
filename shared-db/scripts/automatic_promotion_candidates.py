@@ -1731,7 +1731,7 @@ def recover_dead_preview_lease(repo: str) -> bool:
         recovered_holder = payload.get("holderId") or holder_id
         generation = payload.get("generation")
         if generation is None:
-            print("::warning::preview-lease: recovery output missing generation; dispatching anyway")
+            print("::warning::preview-lease: recovery output lacks generation; dispatching anyway")
             return False
         release = subprocess.run(
             ["node", os.path.join(HERE, "manage-migration-coordination.mjs"),
