@@ -528,3 +528,24 @@ test("twenty scattered failures merged in one large batch do not stop a run", as
   progress = mergeProgress("ai-tag-parallel", progress, { ok: true, done: false, tagged: 171, failed: 21, failure_samples: Array.from({ length: 21 }, () => ({ at, error })) });
   assert.equal(detectFailureKillSwitch(progress), null);
 });
+
+test("rich PDF progress drops the yield flag and clears the waiting count after applying results", () => {
+  const waiting = mergeProgress("rich-pdf-extract", { yield_tick: true, submitted: 3 }, {
+    ok: true, done: false, processed: 0, batch_waiting: 3, yield_tick: true,
+  });
+  assert.equal(waiting.submitted, 3);
+  assert.equal(waiting.batch_waiting, 3);
+  assert.equal("yield_tick" in waiting, false);
+
+  const applied = mergeProgress("rich-pdf-extract", waiting, { ok: true, done: false, processed: 3 });
+  assert.equal(applied.processed, 3);
+  assert.equal(applied.batch_waiting, 0);
+});
+
+test("the worker persists successful batch progress before yielding to other operations", () => {
+  const source = readFileSync(new URL("./operation-loop.ts", import.meta.url), "utf8");
+  const persisted = source.indexOf("const stillRunning = await persistOpState");
+  const yielded = source.indexOf("if (result.yield_tick)");
+  assert.ok(persisted >= 0 && yielded > persisted);
+  assert.match(source.slice(persisted, yielded), /progress,\s*status: "running"/);
+});

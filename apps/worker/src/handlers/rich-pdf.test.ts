@@ -8,6 +8,7 @@ import {
   RICH_PDF_PROMPT_VERSION,
   splitMainMaterials,
   batchOverdue,
+  batchCheckDue,
   messageText,
   richPdfRequestParams,
   RICH_PDF_MODEL,
@@ -134,4 +135,20 @@ test("refusals and cut-off replies are failures, not data", () => {
   assert.throws(() => messageText({ stop_reason: "refusal", content: [] } as any), /refused/);
   assert.throws(() => messageText({ stop_reason: "max_tokens", content: [] } as any), /cut off/);
   assert.equal(messageText({ stop_reason: "end_turn", content: [{ type: "text", text: "{}" }] } as any), "{}");
+});
+
+test("rich PDF polling resumes from the last check and honors the batch deadline", () => {
+  const submitted = Date.parse("2026-01-01T00:00:00Z");
+  const pending = { submitted_at: new Date(submitted).toISOString() };
+  assert.equal(batchCheckDue(pending, submitted + 19_999), false);
+  assert.equal(batchCheckDue(pending, submitted + 20_000), true);
+
+  const checked = { ...pending, last_checked_at: new Date(submitted + 20_500).toISOString() };
+  assert.equal(batchCheckDue(checked, submitted + 40_499), false);
+  assert.equal(batchCheckDue(checked, submitted + 40_500), true);
+
+  const deadline = submitted + 30 * 60 * 1000;
+  const recent = { ...pending, last_checked_at: new Date(deadline - 1000).toISOString() };
+  assert.equal(batchCheckDue(recent, deadline - 1), false);
+  assert.equal(batchCheckDue(recent, deadline), true);
 });
