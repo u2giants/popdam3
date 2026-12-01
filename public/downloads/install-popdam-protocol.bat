@@ -20,8 +20,7 @@ if not exist "C:\PopDAM" (
 :: 2. Check that popdam-open.js is in place
 if not exist "C:\PopDAM\popdam-open.js" (
     echo.
-    echo [!] popdam-open.js not found at C:\PopDAM\popdam-open.js
-    echo     Download it from PopDAM and place it in C:\PopDAM\
+    echo [!] C:\PopDAM\popdam-open.js is missing, so popdam:// was not registered; run Step 1 on the PopDAM Downloads page first.
     pause
     exit /b 1
 )
