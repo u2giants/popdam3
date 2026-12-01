@@ -5,7 +5,8 @@ import { readFileSync } from 'node:fs';
 import { canonicalJson, sha256 } from './db-flow/evidence-bundle.mjs';
 import { proposeTrain, trainRecordRef } from './db-flow/migration-train.mjs';
 import { manifestDigest } from './lib/designflow-db-release.mjs';
-import { sourceFacts, nonclosingSourceBinding, batchSourceIdentity, assessRelease, runObserver, releasePolicy, dispatchTitle, verifyApplyReceipt, verifyAppliedFiles, workflowRuns, artifactContainsSource, assertObserverSource, publishAppStatus, prepareReleaseReady, productionRunMatches, verifyBatchProductionFiles, batchRunCandidate, validatedTrainRefFromLog, currentLiveRecoveryCommandFrom } from './designflow-db-release.mjs';
+import { isMutatingCall } from './lib/github-transport.mjs';
+import { sourceFacts, nonclosingSourceBinding, batchSourceIdentity, assessRelease, runObserver, releasePolicy, dispatchTitle, verifyApplyReceipt, verifyAppliedFiles, workflowRuns, artifactContainsSource, assertObserverSource, publishAppStatus, prepareReleaseReady, productionRunMatches, verifyBatchProductionFiles, batchRunCandidate, validatedTrainRefFromLog, currentLiveRecoveryCommandFrom, command as ghCommand, api as ghApi, assertOperatorApiReserve } from './designflow-db-release.mjs';
 
 const head = 'a'.repeat(40), repository = 'popcre/designflow-tracking';
 const path = 'supabase/migrations/20261022194647_synthetic.sql', content = '-- synthetic only\n';
@@ -662,4 +663,93 @@ test('stale current-live certificates dispatch one read-only reverification on c
   assert.equal(dispatchCurrentLiveReverification({ command: 'cmd', inputs },
     reads([], [{ status: 'completed', conclusion: 'failure', head_sha: main }]), () => assert.fail()).dispatched, false);
   assert.equal(dispatchCurrentLiveReverification(null, reads(), () => assert.fail()).command, null);
+});
+
+test('operator-allowance reserve preflight checks the operator credential even when DFLOW_GITHUB_READ_TOKEN is set', () => {
+  const prevReadToken = process.env.DFLOW_GITHUB_READ_TOKEN;
+  process.env.DFLOW_GITHUB_READ_TOKEN = 'read-token-full-quota';
+  try {
+    const tokensSeen = [];
+    const spawnFor = remainingByToken => (_file, args, options) => {
+      assert.deepEqual(args, ['api', 'rate_limit']);
+      const token = options.env?.GH_TOKEN;
+      tokensSeen.push(token);
+      const remaining = remainingByToken.get(token);
+      return JSON.stringify({ resources: { core: { remaining } } });
+    };
+    const readWith = spawn => (endpoint, body, opts) => ghApi(endpoint, body, { ...opts, spawn });
+
+    const quotas = new Map([
+      ['read-token-full-quota', 5000],
+      ['operator-gh-token', 999],
+      ['operator-sync-token', 500],
+      ['operator-healthy-token', 1000],
+      [undefined, 999],
+    ]);
+
+    assert.throws(
+      () => assertOperatorApiReserve({
+        env: { GH_TOKEN: 'operator-gh-token', DFLOW_GITHUB_READ_TOKEN: 'read-token-full-quota' },
+        read: readWith(spawnFor(quotas)),
+      }),
+      /GitHub API reserve is unavailable/,
+    );
+    assert.throws(
+      () => assertOperatorApiReserve({
+        env: { SYNC_TOKEN: 'operator-sync-token', DFLOW_GITHUB_READ_TOKEN: 'read-token-full-quota' },
+        read: readWith(spawnFor(quotas)),
+      }),
+      /GitHub API reserve is unavailable/,
+    );
+    assert.throws(
+      () => assertOperatorApiReserve({
+        env: { DFLOW_GITHUB_READ_TOKEN: 'read-token-full-quota' },
+        read: readWith(spawnFor(quotas)),
+      }),
+      /GitHub API reserve is unavailable/,
+    );
+    assert.equal(
+      assertOperatorApiReserve({
+        env: { GH_TOKEN: 'operator-healthy-token', DFLOW_GITHUB_READ_TOKEN: 'read-token-full-quota' },
+        read: readWith(spawnFor(quotas)),
+      }),
+      1000,
+    );
+    assert.deepEqual(tokensSeen, ['operator-gh-token', 'operator-sync-token', undefined, 'operator-healthy-token']);
+  } finally {
+    if (prevReadToken === undefined) delete process.env.DFLOW_GITHUB_READ_TOKEN;
+    else process.env.DFLOW_GITHUB_READ_TOKEN = prevReadToken;
+  }
+});
+
+test('read-token, explicit-token, and mutation routing are consistent across command/api and direct reads', () => {
+  const calls = [];
+  const fakeRun = (args, opts) => {
+    calls.push({ args, opts });
+    return JSON.stringify({ ok: true });
+  };
+
+  // Default read leaves executor undefined so runGitHubCommand applies DFLOW_GITHUB_READ_TOKEN.
+  assert.deepEqual(ghApi('repos/popcre/shared-db/commits/main', undefined, { run: fakeRun }), { ok: true });
+  assert.equal(calls[0].opts.executor, undefined);
+  assert.equal(calls[0].opts.input, undefined);
+  assert.equal(isMutatingCall(calls[0].args), false);
+
+  // Explicit token binds an executor with GH_TOKEN so DFLOW_GITHUB_READ_TOKEN is bypassed.
+  const spawned = [];
+  const fakeSpawn = (file, argv, options) => { spawned.push({ file, argv, token: options.env.GH_TOKEN }); return '{"ok":true}'; };
+  ghCommand(['api', 'repos/popcre/shared-db'], { token: 'explicit-token', env: { GH_TOKEN: 'ambient' }, run: fakeRun, spawn: fakeSpawn });
+  assert.equal(typeof calls[1].opts.executor, 'function');
+  calls[1].opts.executor('gh', calls[1].args, {});
+  assert.deepEqual(spawned, [{ file: 'gh', argv: ['api', 'repos/popcre/shared-db'], token: 'explicit-token' }]);
+
+  // Mutating api() calls set POST + input so runGitHubCommand never routes them to the read token.
+  ghApi('repos/popcre/shared-db/actions/workflows/x.yml/dispatches', { ref: 'main' }, { run: fakeRun });
+  assert.deepEqual(calls[2].args, ['api', 'repos/popcre/shared-db/actions/workflows/x.yml/dispatches', '--method', 'POST', '--input', '-']);
+  assert.equal(calls[2].opts.input, '{"ref":"main"}');
+  assert.equal(isMutatingCall(calls[2].args), true);
+
+  // Direct runGitHubCommand artifact reads share the non-mutating classification.
+  assert.equal(isMutatingCall(['api', 'repos/popcre/shared-db/actions/artifacts/1/zip']), false);
+  assert.equal(isMutatingCall(['api', '-i', 'repos/popcre/shared-db/actions/artifacts/1']), false);
 });
