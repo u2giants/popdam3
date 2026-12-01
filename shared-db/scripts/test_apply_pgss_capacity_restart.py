@@ -3,10 +3,13 @@
 from datetime import datetime, timezone
 import json
 from pathlib import Path
+import sys
 import tempfile
 import unittest
+from unittest import mock
 from zoneinfo import ZoneInfo
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import apply_pgss_capacity_restart as mod
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -56,13 +59,14 @@ def make_catalog(effective='5000', pending_restart=False, postmaster='2026-11-06
 
 
 class FakeAPI:
-    def __init__(self, ref, token, *, initial_config, catalog_sequence, identity_id=None, concurrent_config=None):
+    def __init__(self, ref, token, *, initial_config, catalog_sequence, identity_id=None, concurrent_config=None, branches=None):
         self.ref = ref
         self.token = token
         self.config = dict(initial_config)
         self.concurrent_config = concurrent_config
         self.catalog_sequence = list(catalog_sequence)
         self.identity_id = ref if identity_id is None else identity_id
+        self.branches = branches
         self.put_payloads = []
         self.get_config_calls = 0
 
@@ -75,6 +79,8 @@ class FakeAPI:
         if (method, kind) == ('GET', 'identity'):
             return {'id': self.identity_id}
         if (method, kind) == ('GET', 'branches'):
+            if self.branches is not None:
+                return self.branches
             return [{'project_ref': self.identity_id, 'status': 'FUNCTIONS_DEPLOYED'}]
         if (method, kind) == ('PUT', 'config'):
             # Enforce API contract checks
@@ -339,6 +345,112 @@ class TestApplyPgssCapacityRestart(unittest.TestCase):
         self.assertEqual(branches[0]['project_ref'], PREVIEW_REF)
         self.assertTrue(all(ua == 'shared-db-pgss-capacity-restart/1.0' for _, _, ua in seen))
         self.assertTrue(seen[2][1].endswith(f'/v1/projects/{PROD_REF}/branches'))
+
+    def test_api_refuses_branches_without_parent_ref(self):
+        for ref in (PROD_REF, PREVIEW_REF):
+            api = mod.API(ref, 'tok', parent_ref=None)
+            with self.assertRaisesRegex(mod.Refused, 'parent target unavailable'):
+                api.call('GET', 'branches')
+
+    def test_refuses_preview_when_parent_branches_lack_preview_ref(self):
+        cases = (
+            {'identity_id': 'bbbbbbbbbbbbbbbbbbbb'},
+            {'branches': []},
+            {'branches': {'project_ref': PREVIEW_REF}},
+        )
+        for kwargs in cases:
+            api = FakeAPI(
+                PREVIEW_REF, 'tok',
+                initial_config={'statement_timeout': '60s'},
+                catalog_sequence=[make_catalog(effective='5000')],
+                **kwargs,
+            )
+            with self.assertRaisesRegex(mod.Refused, 'point-of-use preview branch identity refused'):
+                mod.apply_capacity_restart(api, PLAN, 'preview', lambda: None)
+            self.assertEqual(api.put_payloads, [])
+
+    def test_run_default_api_factory_sets_parent_ref_by_target(self):
+        class FakeResp:
+            def __init__(self, status, payload):
+                self.status = status
+                self._raw = json.dumps(payload).encode()
+
+            def read(self, n=-1):
+                return self._raw
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        sat_ny = datetime(2026, 11, 21, 21, 30, 0, tzinfo=ZoneInfo('America/New_York'))
+        clock = FakeClock()
+        configs = {PREVIEW_REF: {}, PROD_REF: {'max_connections': 100}}
+        catalogs = {
+            PREVIEW_REF: [
+                make_catalog(effective='5000', postmaster='2026-08-18 16:04:35-04', dealloc=1),
+                make_catalog(effective='40000', postmaster='2026-11-21 21:30:10-05', dealloc=0),
+            ],
+            PROD_REF: [
+                make_catalog(effective='5000', postmaster='2026-11-06 11:20:19-05', dealloc=113),
+                make_catalog(effective='40000', postmaster='2026-11-21 21:31:05-05', dealloc=0),
+            ],
+        }
+        seen_urls = []
+
+        class FakeTransport:
+            def open(self, req, timeout=25):
+                method = req.get_method()
+                url = req.full_url
+                seen_urls.append((method, url))
+                if url == f'https://api.supabase.com/v1/projects/{PROD_REF}/branches' and method == 'GET':
+                    return FakeResp(200, [{'project_ref': PREVIEW_REF, 'status': 'FUNCTIONS_DEPLOYED'}])
+                if url == f'https://api.supabase.com/v1/projects/{PROD_REF}' and method == 'GET':
+                    return FakeResp(200, {'id': PROD_REF})
+                target_ref = PREVIEW_REF if PREVIEW_REF in url else PROD_REF
+                if url.endswith('/config/database/postgres') and method == 'GET':
+                    return FakeResp(200, configs[target_ref])
+                if url.endswith('/config/database/postgres') and method == 'PUT':
+                    body = json.loads(req.data.decode())
+                    stored = {k: v for k, v in body.items() if k != 'restart_database'}
+                    configs[target_ref] = stored
+                    return FakeResp(201, stored)
+                if url.endswith('/database/query/read-only') and method == 'POST':
+                    return FakeResp(201, catalogs[target_ref].pop(0))
+                raise AssertionError(f'unexpected request {(method, url)}')
+
+        init_calls = []
+        orig_init = mod.API.__init__
+
+        def spy_init(api_self, ref, token, *, parent_ref=None, transport=None):
+            init_calls.append((ref, parent_ref))
+            orig_init(api_self, ref, token, parent_ref=parent_ref, transport=transport)
+
+        with tempfile.TemporaryDirectory() as tmp, \
+             mock.patch.object(mod.urllib.request, 'build_opener', return_value=FakeTransport()), \
+             mock.patch.object(mod.API, '__init__', spy_init):
+            prev_out = Path(tmp) / 'preview.json'
+            prod_out = Path(tmp) / 'production.json'
+            prev_receipt = mod.run(
+                'preview', 'preview_and_production', prev_out,
+                env=make_env('preview_and_production'), root=ROOT,
+                fence=lambda: None, now_utc=sat_ny,
+                sleep_fn=clock.sleep, monotonic_fn=clock.monotonic,
+            )
+            prod_receipt = mod.run(
+                'production', 'preview_and_production', prod_out, preview_receipt=prev_out,
+                env=make_env('preview_and_production'), root=ROOT,
+                fence=lambda: None, now_utc=sat_ny,
+                sleep_fn=clock.sleep, monotonic_fn=clock.monotonic,
+            )
+
+        self.assertTrue(prev_receipt['succeeded'])
+        self.assertTrue(prod_receipt['succeeded'])
+        self.assertEqual(init_calls, [(PREVIEW_REF, PROD_REF), (PROD_REF, None)])
+        self.assertIn(('GET', f'https://api.supabase.com/v1/projects/{PROD_REF}/branches'), seen_urls)
+        self.assertNotIn(('GET', f'https://api.supabase.com/v1/projects/{PREVIEW_REF}'), seen_urls)
+        self.assertIn(('GET', f'https://api.supabase.com/v1/projects/{PROD_REF}'), seen_urls)
 
 
 if __name__ == '__main__':

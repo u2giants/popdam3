@@ -32,14 +32,22 @@ independently verified and issue 5609 is accepted.
   5:00 AM `America/New_York`**). Preview rehearsal may run at any time.
 - Native locking: uses existing `preview-maintenance` and `production` exclusive
   refs via `scripts/pgss-restart-exclusive.mjs` without introducing a new lock lane.
+- Point-of-use target identity: before any `PUT`, `preview` verifies that its
+  target ref appears as a `project_ref` entry in
+  `GET /v1/projects/{parent}/branches` against the canonical production parent
+  project (failing closed if absent), and `production` verifies
+  `GET /v1/projects/{ref}` returns a matching `id`.
 - Override preservation: reads `GET /config/database/postgres`, verifies no
   concurrent drift immediately before `PUT`, preserves every other existing
   override verbatim, and sends at most one `PUT`.
 - Post-restart verification: polls read-only catalog (`supabase_read_only_user`,
   `transaction_read_only = on`) until `pg_postmaster_start_time()` advances,
-  `pg_stat_statements.max = '40000'`, `pending_restart = false`, and all four
-  protected #5610 indexes remain `valid = true, ready = true` with exact
-  production OIDs and definition MD5s.
+  `pg_stat_statements.max = '40000'`, `pending_restart = false`, and the single
+  surviving protected #5610 index (`idx_assets_tags`; the other three #5610
+  candidates having been dropped by migration
+  `20261225050100_drop_verified_unused_indexes_5610.sql`) remains
+  `valid = true, ready = true` across the restart, matching its exact
+  production OIDs and definition MD5 on production.
 - Privacy: receipts contain only hashes, target fingerprints, and bounded
   numeric/boolean fields; no secrets, tokens, raw vendor responses, or project
   identifiers are printed.
