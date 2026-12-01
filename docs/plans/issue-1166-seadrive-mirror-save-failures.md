@@ -12,15 +12,15 @@ Covers [u2giants/popdam3#1166](https://github.com/u2giants/popdam3/issues/1166) 
 
 ## STATUS
 
-| Step | State (2026-11-25) | Evidence |
+| Step | State (2026-12-01) | Evidence |
 |---|---|---|
-| 1. Reads that fail are not "nothing stored" | ⬜ open | |
-| 2. Skip re-upload when the copy already exists | ⬜ open | |
-| 3. One save helper catches thrown and returned errors | ⬜ open | |
-| 4. Tests incl. log assertions | ⬜ open | |
+| 1. Reads that fail are not "nothing stored" | ✅ done | `readConfig` throws `admin_config read failed: ...`; `runMirrorWith` catches initial read failure, logs `seadrive-mirror: settings unreadable; skipping run`, returns without writing (`seadrive-mirror.ts`) |
+| 2. Skip re-upload when the copy already exists | ✅ done | Imported `HeadObjectCommand`; extracted `objectExists(s3, cfg, key)` and checked in `mirrorOne` before `fetch` (skips upload on `ContentLength > 0` logging `already mirrored`; falls back to upload on 404/HEAD error) |
+| 3. One save helper catches thrown and returned errors | ✅ done | `saveLatest(upsert, value, existing, now, reason)` (`recordLatest` alias retained) handles returned + thrown errors, logs `{ attempted_version, published_version, published_mirrored, reason, error }`, used for both `"checked_at"` and `"record"`, with same-version downgrade guard |
+| 4. Tests incl. log assertions | ✅ done | All 13 tests in `src/handlers/seadrive-mirror.test.ts` (6 existing + 7 new incl. `mock.method(logger, "error")` assertions) pass; `tsc --noEmit` & `npm run build` clean |
 | 5. Deploy + live proof | ⬜ open | |
 
-**Fresh session starts at step 1.** Findings verified on main 787c20b8 (2026-11-25).
+**Next session starts at step 5.** Steps 1–4 implemented on branch `fix/issue-1166-seadrive-mirror`.
 
 ## 1. Ultimate goal
 
