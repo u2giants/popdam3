@@ -87,6 +87,12 @@ vi.mock("../_shared/search-spelling.ts", () => ({
   RARE_WORD_DOCS: 3,
   VOCABULARY_BUDGET_MS: 4000,
   addNameToVocabulary: vi.fn(),
+  createSpellingContext: () => ({
+    adjacentPairs: new Map(),
+    cooccurringPairs: new Map(),
+    wordFrequency: new Map(),
+    standaloneWords: new Set(),
+  }),
   checkSpelling: async (_query: string, lookup: { countDocs(word: string): Promise<number> }) => {
     state.spellingCalls += 1;
     // The real spelling step counts unknown words; a failed count costs only this search's help.

@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { getPopSGQueryEmbedding, zeroResultFallback } from "./popsg-query-embedding.ts";
+import { addNameToVocabulary, createSpellingContext } from "./search-spelling.ts";
 
 it("PopSG hybrid awaits the catalog and embeds ordinary words", async () => {
   let calls = 0;
@@ -96,4 +97,17 @@ it("returns the spelling fix with the embedding so no second call is needed (#14
   expect(gibberish.corrected).toBeNull();
   const keyword = await getPopSGQueryEmbedding("keyword", "wordz", lookup, embed);
   expect(keyword.corrected).toBeNull();
+});
+
+it("empty-result fallback uses catalog context to break multi-word spelling ties", () => {
+  const names = new Set(["blue panda", "red pando"]);
+  const vocabulary = new Map<string, number>();
+  const context = createSpellingContext();
+  for (const name of ["Blue Panda", "Red Pando"]) {
+    addNameToVocabulary(vocabulary, name, 1_000_000, context);
+  }
+  expect(zeroResultFallback("red pandz", names, vocabulary, new Set(), context)).toEqual({
+    fallback: "red pando",
+    kind: "spelling",
+  });
 });
