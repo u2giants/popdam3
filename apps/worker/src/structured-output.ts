@@ -22,7 +22,7 @@ export interface OutputAttempt { method: StructuredOutputMethod; status: "succes
 export interface ExecuteStructuredOutputOptions<T> { apiKey: string; model: string; messages: ChatMessage[]; schemaName: string; schema: Record<string, unknown>; validate: (value: Record<string, unknown>) => T; capabilities: ModelCapabilities; override?: CapabilityOverride; timeoutMs?: number; maxTokens?: number; provider?: ChatCompletionRequest["provider"]; completion?: typeof chatCompletion; isTerminalError?: (error: unknown) => boolean; /** Stop starting new methods once this many ms have passed. */ budgetMs?: number; /** Retry a bad answer with no reported host on OpenRouter (default: only on the normal chat path). */ otherProviderRetry?: boolean; /** Send to OpenRouter first; Straitly only as the backup on an endpoint error. */ openRouterFirst?: boolean; /** Registry task scopes (e.g. ["vision_tagging", "structured_vision_tagging"] or ["text"]). */ taskScopes?: string[]; /** Optional registry request_tips override. */ requestTips?: AiProviderRequestTips; /** z-ai/ GLM on the normal chat path tries the owner's z.ai subscription first (default true). */ zaiFirst?: boolean; }
 
 export function parseStructuredJson(content?: string): Record<string, unknown> | null {
-  if (!content?.trim()) return null;
+  if (typeof content !== "string" || !content.trim()) return null;
   const candidates = [content.trim(), content.match(/```(?:json)?\s*([\s\S]*?)```/i)?.[1], content.match(/\{[\s\S]*\}/)?.[0]];
   for (const candidate of candidates) try { const value = JSON.parse(candidate ?? ""); if (value && typeof value === "object" && !Array.isArray(value)) return value; } catch { /* next */ }
   return null;
@@ -42,6 +42,11 @@ export function isEndpointFailure(error: unknown): boolean {
 /** Distinct endpoints whose own failure (see isEndpointFailure) ended an attempt. */
 export function failedEndpoints(attempts: readonly OutputAttempt[] | undefined): string[] {
   return [...new Set((attempts ?? []).filter((a) => a.endpointFailure && a.endpoint).map((a) => a.endpoint as string))];
+}
+
+function schemaLogHost(usesOpenRouter: boolean, provider?: string | null): string | undefined {
+  if (!usesOpenRouter || provider === "zai-coding") return undefined;
+  return provider || "openrouter";
 }
 
 function safe(error: unknown) { return (error instanceof Error ? error.message : String(error)).replace(/data:[^;]+;base64,[A-Za-z0-9+/=]+/g, "[image removed]").slice(0, 500); }
@@ -128,6 +133,7 @@ export async function executeStructuredOutput<T>(options: ExecuteStructuredOutpu
     if (options.budgetMs !== undefined && index > 0 && Date.now() - ladderStarted > options.budgetMs) break;
     const started = Date.now();
     let servedBy: string | null = null;
+    let logHost: string | undefined;
     let servedInfo: OpenRouterProviderInfo | undefined;
     const requestedForm = method === "tool_named" ? "tool_choice:named" : method === "tool_required" ? "tool_choice:required" : method === "tool_auto" ? "tool_choice:auto" : `response_format:${method}`;
     let stage: "transport" | "parse" | "validation" = "transport";
@@ -135,6 +141,7 @@ export async function executeStructuredOutput<T>(options: ExecuteStructuredOutpu
       const request = buildStructuredOutputRequest({ ...options, messages, requestTips, provider: withIgnoredProviders(baseProvider, ignored) }, method);
       const result = await withStructuredObservationScope(() => withOpenRouterTask(options.schemaName, () => completion(options.apiKey, request, options.timeoutMs)));
       servedBy = result.providerInfo?.provider ?? null;
+      logHost = schemaLogHost(usesOpenRouter, servedBy);
       servedInfo = result.providerInfo;
       stage = "parse";
       const candidate = result.toolCalls?.[0]?.arguments ?? parseStructuredJson(result.content);
@@ -142,7 +149,7 @@ export async function executeStructuredOutput<T>(options: ExecuteStructuredOutpu
       stage = "validation";
       const value = options.validate(candidate);
       const latencyMs = Date.now() - started;
-      recordOpenRouterSchema({ task: options.schemaName, model: options.model, host: servedBy, ok: true });
+      if (logHost) recordOpenRouterSchema({ task: options.schemaName, model: options.model, host: logHost, ok: true });
       attempts.push({ method, status: "success", latencyMs, requestedForm, parse: "ok", validation: "ok", usage: result.usage, providerInfo: result.providerInfo });
       recordProviderAttempt(options.model, attempts[attempts.length - 1]);
       if (usesOpenRouter) {
@@ -164,7 +171,7 @@ export async function executeStructuredOutput<T>(options: ExecuteStructuredOutpu
       const latencyMs = Date.now() - started;
       const httpStatus = (error as { status?: number })?.status;
       const errProviderInfo = (error as { providerInfo?: OpenRouterProviderInfo })?.providerInfo ?? servedInfo;
-      if (stage !== "transport") recordOpenRouterSchema({ task: options.schemaName, model: options.model, host: servedBy, ok: false, errorClass: stage === "parse" ? "invalid_json" : "schema_invalid" });
+      if (logHost && stage !== "transport") recordOpenRouterSchema({ task: options.schemaName, model: options.model, host: logHost, ok: false, errorClass: stage === "parse" ? "invalid_json" : "schema_invalid" });
       attempts.push({ method, status: "failed", latencyMs, requestedForm, httpStatus, error: safe(error), parse: stage === "parse" ? "failed" : undefined, validation: stage === "validation" ? "failed" : undefined, providerInfo: errProviderInfo, endpoint: typeof endpoint === "string" ? endpoint : undefined, endpointFailure: endpointFailure || undefined });
       recordProviderAttempt(options.model, attempts[attempts.length - 1]);
       if (usesOpenRouter) {
@@ -263,13 +270,16 @@ export async function runJsonRepair<T>(options: JsonRepairOptions<T>): Promise<
   const method: StructuredOutputMethod = "json_repair"; const started = Date.now();
   let stage: "transport" | "parse" | "validation" = "transport";
   let servedInfo: OpenRouterProviderInfo | undefined;
+  let logHost: string | undefined;
   try {
     const result = await withStructuredObservationScope(() => withOpenRouterTask("json_repair", () => completion(options.apiKey, buildJsonRepairRequest(options), options.timeoutMs)));
     servedInfo = result.providerInfo;
+    logHost = schemaLogHost(usesOpenRouter, servedInfo?.provider);
     stage = "parse"; const candidate = parseStructuredJson(result.content); if (!candidate) throw new Error("No parsable JSON after repair");
     stage = "validation";
     const value = options.validate(candidate);
     const latencyMs = Date.now() - started;
+    if (logHost) recordOpenRouterSchema({ task: method, model: options.model, host: logHost, ok: true });
     if (usesOpenRouter) {
       const slug = extractProviderSlug(result.providerInfo, options.model);
       if (slug) {
@@ -287,6 +297,9 @@ export async function runJsonRepair<T>(options: JsonRepairOptions<T>): Promise<
     const latencyMs = Date.now() - started;
     const httpStatus = (error as { status?: number })?.status;
     const errProviderInfo = (error as { providerInfo?: OpenRouterProviderInfo })?.providerInfo ?? servedInfo;
+    if (logHost && stage !== "transport") {
+      recordOpenRouterSchema({ task: method, model: options.model, host: logHost, ok: false, errorClass: stage === "parse" ? "invalid_json" : "schema_invalid" });
+    }
     if (usesOpenRouter) {
       const slug = extractProviderSlug(errProviderInfo, options.model);
       if (slug) {

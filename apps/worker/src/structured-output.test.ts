@@ -4,6 +4,8 @@ import { executeStructuredOutput, isStrictCompatibleSchema } from "./structured-
 import type { ModelCapabilities } from "./model-capabilities.js";
 import { resetOpenRouterLimitForTests } from "./openrouter.js";
 import { setOpenRouterRoutingForTests, setStraitlyApiKeyForTests, setStraitlyRoutingForTests } from "./provider-api-key.js";
+import { flushOpenRouterCallLog } from "./openrouter-call-log.js";
+import { setProviderRegistryForTests, setObservationReporterForTests, resetProviderRegistryForTests } from "./provider-registry.js";
 import { setZaiCodingOnlyForTests } from "./zai-coding.js";
 setZaiCodingOnlyForTests(false);
 setOpenRouterRoutingForTests("exacto");
@@ -209,4 +211,41 @@ test("openRouterFirst fails over to Straitly on 403 key limit and skips OpenRout
     setStraitlyApiKeyForTests(null);
     setStraitlyRoutingForTests(null);
   }
+});
+
+test("structured transport and repair report separate parse and validation tallies", async (t) => {
+  flushOpenRouterCallLog(Date.now(), true);
+  setProviderRegistryForTests({});
+  setObservationReporterForTests(() => {});
+  t.after(resetProviderRegistryForTests);
+  const messages = [
+    { content: "" },
+    { content: "{}" },
+    { content: '{"answer":"repaired"}' },
+  ];
+  const fetch = t.mock.method(globalThis, "fetch", async () => {
+    const message = messages.shift();
+    assert.ok(message, "unexpected request");
+    return response(message);
+  });
+  const options = { apiKey: "test", model: "anthropic/test-model", messages: [], schemaName: "proof", schema, validate,
+    capabilities: { ...capabilities, tools: false, structuredOutputs: true }, otherProviderRetry: false };
+  const result = await executeStructuredOutput(options);
+  assert.equal(result.value, "repaired");
+  assert.equal(fetch.mock.callCount(), 3);
+
+  const calls = flushOpenRouterCallLog(Date.now(), true)!;
+  const proof = calls.find((entry) => entry.task === "proof")!;
+  assert.equal(proof.host, "openrouter");
+  assert.equal(proof.failed, 1);
+  assert.deepEqual(proof.error_class, { empty: 1 });
+  assert.deepEqual(proof.schema_error_class, { invalid_json: 1, schema_invalid: 1 });
+  const repair = calls.find((entry) => entry.task === "json_repair")!;
+  assert.equal(repair.ok, 1);
+  assert.equal(repair.schema_ok, 1);
+
+  await executeStructuredOutput({
+    ...options, completion: async () => ({ content: '{"answer":"external"}' }),
+  });
+  assert.deepEqual(flushOpenRouterCallLog(Date.now(), true), []);
 });
