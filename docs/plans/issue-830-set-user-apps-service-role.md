@@ -16,8 +16,8 @@ Written 2026-11-25 3:56 PM EST by Claude (plan only; nothing implemented).
 
 | Step | State | Evidence / notes |
 |---|---|---|
-| 1. Fix `granted_by` in `handleSetUserApps` | ⬜ open | Still `granted_by: _userId` at `supabase/functions/admin-api/index.ts:527` on `origin/main` 787c20b8 |
-| 2. Extend the source-contract test (both sites, CRLF-safe) | ⬜ open | `src/test/invite-user-service-role.test.ts` guards only `invited_by` and does not normalize CRLF |
+| 1. Fix `granted_by` in `handleSetUserApps` | ✅ done | `supabase/functions/admin-api/index.ts:526` updated to `granted_by: _userId === "system" ? null : _userId`; `rg` gate returns no old `granted_by: _userId` matches |
+| 2. Extend the source-contract test (both sites, CRLF-safe) | ✅ done | `src/test/invite-user-service-role.test.ts` normalizes CRLF and guards both `handleInviteUser` and `handleSetUserApps` (`2 passed (2)`, verified fail when Step 1 reverted) |
 | 3. PR → CI → merge → edge deploy verified | ⬜ open | — |
 | 4. Live proof with the service key, cleanup, close #830 | ⬜ open | — |
 
