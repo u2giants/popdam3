@@ -13,13 +13,13 @@ Written November 25, 2026, 3:58 PM EST on `al8960ofc` by Claude Code (worktree `
 
 ## STATUS — read before executing
 
-| Step | State (Nov 25, 2026) | Evidence |
+| Step | State (Dec 1, 2026) | Evidence |
 |---|---|---|
 | 0. Findings that need no change | ✅ decided in planning | f1 (Retry also clears caches) is the intended behaviour; f2 (other tabs) is wrong — module variables live per browser tab, see §6 |
-| 1. Preflight | ⬜ open | |
-| 2. Page-level Refresh test asserts fresh backend reads | ⬜ open | |
-| 3. Strengthen the cache-reset test (fresh rows, order) | ⬜ open | |
-| 4. Move the style-group cache next to the asset cache | ⬜ open | |
+| 1. Preflight | ✅ done | `npx vitest run src/test/library-mode-queries.test.tsx src/test/relevance-page-fetch.test.ts` on untouched tree: `Test Files 2 passed (2)`, `Tests 8 passed (8)` |
+| 2. Page-level Refresh test asserts fresh backend reads | ✅ done | Added `"Refresh and Retry clear the ranked search caches before re-reading"` in `src/test/library-mode-queries.test.tsx`; fails when `resetLibrarySearchCaches()` is removed from `handleRefresh` (`expected "spy" to be called 1 times, but got 0 times`), passes when restored |
+| 3. Strengthen the cache-reset test (fresh rows, order) | ✅ done | Strengthened `"drops the cached ranked lists so a refresh re-reads matches (#839)"` (`["a2", "a1"]` / `["g2", "g1"]`, RPC & ID read increments, row read IDs) and added `"a refresh after a failed ranked read re-reads instead of reusing the failure"` in `src/test/relevance-page-fetch.test.ts`; wired `clearFullTextSearchIdCaches()` into `resetLibrarySearchCaches()` |
+| 4. Move the style-group cache next to the asset cache | ✅ done | Moved `styleGroupRankedListCache` and `clearStyleGroupRankedListCache` to `src/lib/full-text-search.ts`, re-exported `clearStyleGroupRankedListCache` from `src/hooks/useStyleGroups.ts`, removed `@/hooks/useStyleGroups` import from `src/hooks/useAssets.ts` |
 | 5. Land, deploy, live proof, close | ⬜ open | |
 
 **Start at Step 1.**
