@@ -35,6 +35,8 @@ function installClient(routes: {
   groupRows?: Record<string, unknown>[];
   assetFullText?: { asset_id: string }[];
   groupFullText?: { style_group_id: string }[];
+  failAssetIds?: boolean;
+  failGroupIds?: boolean;
 }) {
   const requests: RecordedRequest[] = [];
   const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
@@ -49,12 +51,18 @@ function installClient(routes: {
     const select = url.searchParams.get("select") ?? "";
     if (url.pathname.endsWith("/assets")) {
       if (select === "id") {
+        if (routes.failAssetIds) {
+          return new Response(JSON.stringify({ message: "ranked read failed" }), { status: 500, headers: { "Content-Type": "application/json" } });
+        }
         return new Response(JSON.stringify(routes.assetIds ?? []), { status: 200, headers: { "Content-Type": "application/json" } });
       }
       return new Response(JSON.stringify(matchRows(routes.assetRows ?? [], url.searchParams)), { status: 200, headers: { "Content-Type": "application/json" } });
     }
     if (url.pathname.endsWith("/style_groups")) {
       if (select === "id") {
+        if (routes.failGroupIds) {
+          return new Response(JSON.stringify({ message: "ranked read failed" }), { status: 500, headers: { "Content-Type": "application/json" } });
+        }
         return new Response(JSON.stringify(routes.groupIds ?? []), { status: 200, headers: { "Content-Type": "application/json" } });
       }
       return new Response(JSON.stringify(matchRows(routes.groupRows ?? [], url.searchParams)), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -97,6 +105,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   clearAssetRankedListCache();
   clearStyleGroupRankedListCache();
+  resetLibrarySearchCaches();
   mocks.mode.mockResolvedValue("keyword");
 });
 
@@ -151,33 +160,104 @@ describe("relevance-sorted asset pages", () => {
 
 describe("library refresh", () => {
   it("drops the cached ranked lists so a refresh re-reads matches (#839)", async () => {
-    const { requests } = installClient({
+    const routes = {
       assetFullText: [{ asset_id: "a1" }],
       assetIds: [{ id: "a1" }],
       assetRows: [{ id: "a1", filename: "only.psd" }],
       groupFullText: [{ style_group_id: "g1" }],
       groupIds: [{ id: "g1" }],
       groupRows: [{ id: "g1", sku: "A", asset_count: 1 }],
-    });
+    };
+    const { requests } = installClient(routes);
+    const assetRpcReads = () => requests.filter((r) => r.url.endsWith("rpc/search_assets_full_text"));
+    const groupRpcReads = () => requests.filter((r) => r.url.endsWith("rpc/search_style_groups_full_text"));
     const assetIdReads = () => requests.filter((r) => r.url.endsWith("/assets") && r.params.get("select") === "id");
     const groupIdReads = () => requests.filter((r) => r.url.endsWith("/style_groups") && r.params.get("select") === "id");
+    const assetPageReads = () => requests.filter((r) => r.url.endsWith("/assets") && r.params.get("select") === "*");
+    const groupPageReads = () => requests.filter((r) => r.url.endsWith("/style_groups") && r.params.get("select") !== "id");
 
+    const firstAssets = await (useAssets(searchFilters("mug"), "modified_at", "desc", 0, "2020-01-01", 2) as unknown as { queryFn: (c: { signal: AbortSignal }) => Promise<any> })
+      .queryFn({ signal: new AbortController().signal });
+    const firstGroups = await (useStyleGroups(searchFilters("mug"), "modified_at", "desc", 0, 2, "2020-01-01") as unknown as { queryFn: (c: { signal: AbortSignal }) => Promise<any> })
+      .queryFn({ signal: new AbortController().signal });
     await (useAssets(searchFilters("mug"), "modified_at", "desc", 0, "2020-01-01", 2) as unknown as { queryFn: (c: { signal: AbortSignal }) => Promise<any> })
       .queryFn({ signal: new AbortController().signal });
     await (useStyleGroups(searchFilters("mug"), "modified_at", "desc", 0, 2, "2020-01-01") as unknown as { queryFn: (c: { signal: AbortSignal }) => Promise<any> })
       .queryFn({ signal: new AbortController().signal });
-    await (useAssets(searchFilters("mug"), "modified_at", "desc", 0, "2020-01-01", 2) as unknown as { queryFn: (c: { signal: AbortSignal }) => Promise<any> })
-      .queryFn({ signal: new AbortController().signal });
-    await (useStyleGroups(searchFilters("mug"), "modified_at", "desc", 0, 2, "2020-01-01") as unknown as { queryFn: (c: { signal: AbortSignal }) => Promise<any> })
-      .queryFn({ signal: new AbortController().signal });
+    expect(pageIdsOf(firstAssets)).toEqual(["a1"]);
+    expect(pageIdsOf(firstGroups)).toEqual(["g1"]);
+    expect(assetRpcReads()).toHaveLength(1);
+    expect(groupRpcReads()).toHaveLength(1);
     expect(assetIdReads()).toHaveLength(1);
     expect(groupIdReads()).toHaveLength(1);
 
     resetLibrarySearchCaches();
-    await (useAssets(searchFilters("mug"), "modified_at", "desc", 0, "2020-01-01", 2) as unknown as { queryFn: (c: { signal: AbortSignal }) => Promise<any> })
+    routes.assetFullText = [{ asset_id: "a2" }, { asset_id: "a1" }];
+    routes.assetIds = [{ id: "a1" }, { id: "a2" }];
+    routes.assetRows = [
+      { id: "a1", filename: "only.psd" },
+      { id: "a2", filename: "newer.psd" },
+    ];
+    routes.groupFullText = [{ style_group_id: "g2" }, { style_group_id: "g1" }];
+    routes.groupIds = [{ id: "g1" }, { id: "g2" }];
+    routes.groupRows = [
+      { id: "g1", sku: "A", asset_count: 1 },
+      { id: "g2", sku: "B", asset_count: 2 },
+    ];
+
+    const refreshedAssets = await (useAssets(searchFilters("mug"), "modified_at", "desc", 0, "2020-01-01", 2) as unknown as { queryFn: (c: { signal: AbortSignal }) => Promise<any> })
       .queryFn({ signal: new AbortController().signal });
-    await (useStyleGroups(searchFilters("mug"), "modified_at", "desc", 0, 2, "2020-01-01") as unknown as { queryFn: (c: { signal: AbortSignal }) => Promise<any> })
+    const refreshedGroups = await (useStyleGroups(searchFilters("mug"), "modified_at", "desc", 0, 2, "2020-01-01") as unknown as { queryFn: (c: { signal: AbortSignal }) => Promise<any> })
       .queryFn({ signal: new AbortController().signal });
+    expect(assetRpcReads()).toHaveLength(2);
+    expect(groupRpcReads()).toHaveLength(2);
+    expect(assetIdReads()).toHaveLength(2);
+    expect(groupIdReads()).toHaveLength(2);
+    expect(pageIdsOf(refreshedAssets)).toEqual(["a2", "a1"]);
+    expect(pageIdsOf(refreshedGroups)).toEqual(["g2", "g1"]);
+    expect(requestedIds(assetPageReads().at(-1)!.params)).toEqual(new Set(["a2", "a1"]));
+    expect(requestedIds(groupPageReads().at(-1)!.params)).toEqual(new Set(["g2", "g1"]));
+  });
+
+  it("a refresh after a failed ranked read re-reads instead of reusing the failure", async () => {
+    const routes = {
+      assetFullText: [{ asset_id: "a1" }],
+      assetIds: [{ id: "a1" }],
+      assetRows: [{ id: "a1", filename: "only.psd" }],
+      groupFullText: [{ style_group_id: "g1" }],
+      groupIds: [{ id: "g1" }],
+      groupRows: [{ id: "g1", sku: "A", asset_count: 1 }],
+      failAssetIds: true,
+      failGroupIds: true,
+    };
+    const { requests } = installClient(routes);
+    const assetRpcReads = () => requests.filter((r) => r.url.endsWith("rpc/search_assets_full_text"));
+    const groupRpcReads = () => requests.filter((r) => r.url.endsWith("rpc/search_style_groups_full_text"));
+    const assetIdReads = () => requests.filter((r) => r.url.endsWith("/assets") && r.params.get("select") === "id");
+    const groupIdReads = () => requests.filter((r) => r.url.endsWith("/style_groups") && r.params.get("select") === "id");
+
+    await expect(
+      (useAssets(searchFilters("mug"), "modified_at", "desc", 0, "2020-01-01", 2) as unknown as { queryFn: (c: { signal: AbortSignal }) => Promise<any> })
+        .queryFn({ signal: new AbortController().signal }),
+    ).rejects.toBeDefined();
+    await expect(
+      (useStyleGroups(searchFilters("mug"), "modified_at", "desc", 0, 2, "2020-01-01") as unknown as { queryFn: (c: { signal: AbortSignal }) => Promise<any> })
+        .queryFn({ signal: new AbortController().signal }),
+    ).rejects.toBeDefined();
+
+    routes.failAssetIds = false;
+    routes.failGroupIds = false;
+    resetLibrarySearchCaches();
+
+    const recoveredAssets = await (useAssets(searchFilters("mug"), "modified_at", "desc", 0, "2020-01-01", 2) as unknown as { queryFn: (c: { signal: AbortSignal }) => Promise<any> })
+      .queryFn({ signal: new AbortController().signal });
+    const recoveredGroups = await (useStyleGroups(searchFilters("mug"), "modified_at", "desc", 0, 2, "2020-01-01") as unknown as { queryFn: (c: { signal: AbortSignal }) => Promise<any> })
+      .queryFn({ signal: new AbortController().signal });
+
+    expect(pageIdsOf(recoveredAssets)).toEqual(["a1"]);
+    expect(pageIdsOf(recoveredGroups)).toEqual(["g1"]);
+    expect(assetRpcReads()).toHaveLength(2);
+    expect(groupRpcReads()).toHaveLength(2);
     expect(assetIdReads()).toHaveLength(2);
     expect(groupIdReads()).toHaveLength(2);
   });
