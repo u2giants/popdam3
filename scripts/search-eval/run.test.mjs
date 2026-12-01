@@ -181,4 +181,59 @@ for (const script of ["run", "step-timing"]) {
     assert.equal(rpcBodies[0].p_query, 'exact char OR "exact-char"');
     assert.equal(rpcBodies[0].p_fallback_query, 'broad property OR "broad-property"');
   });
+
+  test(`${script} retries empty PopSG results with the fallback query and original picture leg (#1605)`, async (t) => {
+    const embedding = Array(768).fill(0.25);
+    const rpcBodies = [];
+    const unexpected = [];
+    const oldArgs = process.argv;
+    const oldEnv = { ...process.env };
+    t.after(() => { process.argv = oldArgs; process.env = oldEnv; });
+    process.argv = [...oldArgs.slice(0, 2), "--label", "empty-result-retry", "--first-hit", "--repeat", "1"];
+    Object.assign(process.env, { SUPABASE_URL: "https://example.invalid", SUPABASE_PUBLISHABLE_KEY: "publishable", SEARCH_EVAL_EMAIL: "viewer@example.invalid", SEARCH_EVAL_PASSWORD: "fake" });
+    t.mock.method(console, "log", () => {});
+    t.mock.method(globalThis, "fetch", async (url, options = {}) => {
+      const path = new URL(url).pathname;
+      if (path === "/auth/v1/token") return Response.json({ access_token: "fake", expires_in: 3600 });
+      if (path === "/rest/v1/admin_config") return Response.json([{ value: { version: "fake", cases: [{ id: "fake-case", kind: "character", query: "exact char", sg_guides: {} }] } }]);
+      if (path === "/rest/v1/rpc/expand_dam_search_queries") return Response.json([]);
+      if (path === "/rest/v1/rpc/search_style_guide_library_v2") {
+        const body = JSON.parse(options.body);
+        rpcBodies.push(body);
+        return rpcBodies.length === 1
+          ? Response.json({ results: [], total: 0 })
+          : Response.json({ results: [{ guide_key: "g1" }], total: 1 });
+      }
+      const body = JSON.parse(options.body);
+      if (path === "/functions/v1/dam-search-ai" && body.action === "search" && body.query.startsWith("warmup ")) {
+        return Response.json({ results: [], total_count: 0 });
+      }
+      if (path === "/functions/v1/dam-search-ai" && body.action === "popsg-query-embedding") {
+        return Response.json({
+          mode: "hybrid",
+          embedding,
+          min_semantic_score: 0.35,
+          expansion: null,
+          fallback: "Broad Property",
+          fallback_kind: "name",
+        });
+      }
+      if (path === "/functions/v1/dam-search-ai" && body.action === "spelling") {
+        return Response.json({});
+      }
+      unexpected.push({ path, body });
+      throw new Error(`Unexpected request to ${path}`);
+    });
+    await import(`./${script}.mjs?test=empty-result-retry`);
+    assert.deepEqual(unexpected, []);
+    assert.equal(rpcBodies.length, 2);
+    assert.equal(rpcBodies[0].p_query, 'exact char OR "exact-char"');
+    assert.equal(rpcBodies[0].p_fallback_query, 'broad property OR "broad-property"');
+    assert.equal(rpcBodies[0].p_query_embedding, `[${embedding.join(",")}]`);
+    assert.equal(rpcBodies[0].p_min_semantic_score, 0.35);
+    assert.equal(rpcBodies[1].p_query, 'broad property OR "broad-property"');
+    assert.equal("p_fallback_query" in rpcBodies[1], false);
+    assert.equal(rpcBodies[1].p_query_embedding, rpcBodies[0].p_query_embedding);
+    assert.equal(rpcBodies[1].p_min_semantic_score, 0.35);
+  });
 }

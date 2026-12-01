@@ -66,3 +66,48 @@ test("a failed renewal propagates once and never reuses the old session", async 
   await assert.rejects(getToken(), ViewerAuthenticationError);
   assert.equal(calls, 3);
 });
+
+test("overlapping getToken calls share one authenticate invocation", async () => {
+  let calls = 0;
+  let resolveAuth;
+  const getToken = createViewerSession({
+    now: () => 1_000_000,
+    authenticate: () => {
+      calls++;
+      return new Promise((resolve) => { resolveAuth = resolve; });
+    },
+  });
+  const first = getToken();
+  const second = getToken();
+  assert.equal(calls, 1);
+  resolveAuth({ access_token: "shared-viewer", expires_in: 3600 });
+  assert.deepEqual(await Promise.all([first, second]), ["shared-viewer", "shared-viewer"]);
+  assert.equal(await getToken(), "shared-viewer");
+  assert.equal(calls, 1);
+});
+
+test("a failed shared renewal rejects both callers and a later getToken retries cleanly", async () => {
+  let clock = 0;
+  let calls = 0;
+  let rejectPending;
+  const getToken = createViewerSession({
+    now: () => clock,
+    authenticate: () => {
+      calls++;
+      if (calls === 1) return Promise.resolve({ access_token: "initial-viewer", expires_in: 3600 });
+      if (calls === 2) return new Promise((_, reject) => { rejectPending = reject; });
+      return Promise.resolve({ access_token: "recovered-viewer", expires_in: 3600 });
+    },
+  });
+  assert.equal(await getToken(), "initial-viewer");
+  clock = 3_540_000;
+  const first = getToken();
+  const second = getToken();
+  assert.equal(calls, 2);
+  const firstRejection = assert.rejects(first, ViewerAuthenticationError);
+  const secondRejection = assert.rejects(second, ViewerAuthenticationError);
+  rejectPending(new Error("private authentication response"));
+  await Promise.all([firstRejection, secondRejection]);
+  assert.equal(await getToken(), "recovered-viewer");
+  assert.equal(calls, 3);
+});
