@@ -517,6 +517,9 @@ HARD_BLOCKED = {
     # 20261225153810 (PR #7346, #7345): preview applied; production apply evidence download failed
     # (run 46671962179) before any database write and the run parked. Superseded by 20261225153910.
     "20261225153810",
+    # 20261225153910 (PR #7348, #7345): three preview applies refused by a stale preview lease left by
+    # run 46673429993; never applied anywhere. Superseded by 20261225154010.
+    "20261225153910",
     # 20261225151704 (PR #7233, u2giants/popdam3#1505): production apply hit the statement timeout
     # and rolled back (run 46287523005). Never applied to production. Superseded by 20261225151804.
     "20261225151704",
@@ -677,6 +680,7 @@ RETIRED_VERSION_REASONS = {
     "20261225150900": "PR #7197 (u2giants/popdam3#1430): held from production by review finding #7198 (batch rebuild did not update content_sha256). Never applied to production. Superseded by 20261225151000 (PR #7202). Never apply this version.",
     "20261225152203": "PR #7251 (#7232 2026-11-29 catalog promotion): applied to preview (run 46322432861), but its production apply hit the 120s statement timeout on section 2b and rolled back cleanly (run 46322987362); never applied to production. Superseded by 20261225152303 (materialized section 2 inputs + #7252 fix). Never apply this version.",
     "20261225152808": "PR #7297 (#2541 SA-to-NA reparenting): applied to preview (run 46449200421), but production apply hit operator does not exist text = integer on plm.property_import.division_code and rolled back cleanly (run 46450029895); never applied to production. Superseded by 20261225152908 with text literals. Never apply this version.",
+    "20261225153910": "PR #7348 (#7345 sequence ceiling catch-up reissue): its three preview applies were refused because a stale preview lease from run 46673429993 held the lane (runs 46716441862, 46717758766, 46719289550), and it parked. Never applied anywhere. Superseded by 20261225154010 with identical executable SQL. Never apply this version.",
     "20261225153810": "PR #7346 (#7345 sequence ceiling catch-up): applied to preview, but its production apply failed fetching review evidence before any database write (run 46671962179) and automatic promotion parked it. Never applied to production. Superseded by 20261225153910 with identical executable SQL. Never apply this version.",
     "20261225153110": "PR #7316 (#7315 style guide to character edges): preview apply failed with UNION types text and numeric cannot be matched (run 46499814417); never applied anywhere. Superseded by 20261225153210 with typed nulls. Never apply this version.",
     "20261225151704": "PR #7233 (u2giants/popdam3#1505 no-scrape catalog links): applied to preview, but its production apply hit the statement timeout and rolled back; never applied to production. Superseded by 20261225151804 (folder triples aggregated once). Never apply this version.",
