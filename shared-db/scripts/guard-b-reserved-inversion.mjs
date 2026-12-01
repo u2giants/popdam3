@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 //
-// GUARD B RESERVED-INVERSION EXEMPTION (issue #6798).
+// GUARD B RESERVED-INVERSION EXEMPTION (issue #6798, hardened #6800).
 //
 // THE DEFECT. `--reserve-version --future-minutes N` hands out a version above
 // main's newest, but reservation order is not merge order: A reserves, B
@@ -11,18 +11,29 @@
 // THE GUARD'S INTENT, KEPT. Guard B exists so older DDL never lands after newer
 // DDL that touches the same object (a stale `create or replace` restoring a
 // corrected body) and so a version is never hand-picked behind main. The apply
-// lanes already apply bounded, named version sets below a ledger head, so
-// version order alone is not the danger; object overlap is.
+// lanes apply bounded, named version sets below a ledger head, so version
+// order alone is safe ONLY when the overtaken and added migrations are
+// restricted to modelled DDL whose object keys are disjoint and cannot hide
+// DML or cross-object dependencies.
 //
 // THE RULE. An added migration whose version sorts below main's newest is
 // accepted ONLY when ALL of these hold, otherwise Guard B refuses as before:
 //   1. its version holds a live `refs/db-claims/<version>` reservation (it was
 //      allocated by the atomic tool, not picked by hand);
-//   2. its SQL yields at least one object under the BROAD dispatch parser
+//   2. neither the added migration nor any newer main migration contains
+//      migration-time DML (`INSERT`/`UPDATE`/`DELETE`/`MERGE`/`COPY`/
+//      `TRUNCATE`) or dynamic `EXECUTE` outside function/procedure bodies,
+//      since `dispatchObjectKeys` models only DDL classes and misses table
+//      data writes;
+//   3. neither the added migration nor any newer main migration creates,
+//      alters, or drops schemas, types/domains, sequences, extensions, or
+//      schema-wide privileges (`ALTER DEFAULT PRIVILEGES`, `ON ALL ... IN
+//      SCHEMA`), since key equality cannot prove cross-object independence
+//      (e.g. `schema s` vs `table s.t`, or `type` vs column/function use);
+//   4. the added SQL yields at least one object under `dispatchObjectKeys`
 //      (zero detected objects cannot prove anything, so it fails closed);
-//   3. no migration already on main with a NEWER version writes any object it
-//      writes (same broad parser: any write to the same target collides);
-//   4. every such newer main migration is readable on disk (fails closed).
+//   5. every newer main migration is readable on disk (fails closed) and shares
+//      no `dispatchObjectKeys` `<kind> <target>` entry with the added SQL.
 //
 // Usage: node scripts/guard-b-reserved-inversion.mjs <added-file> <migration-dir> <newer-versions-file>
 // Exit 0 = exempt, 1 = refuse (reason on stderr). Never exits 0 on doubt.
@@ -34,7 +45,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync, readdirSync, existsSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { dispatchObjectKeys } from './check-pr-object-collisions.mjs'
+import { dispatchObjectKeys, extractOperations, normalizeSql } from './check-pr-object-collisions.mjs'
 
 export function isReserved(version, { env = process.env, cwd = process.cwd(), lsRemote } = {}) {
   if (env.CHECK_SQL_RESERVED_VERSIONS) {
@@ -51,18 +62,90 @@ export function isReserved(version, { env = process.env, cwd = process.cwd(), ls
 }
 
 /**
+ * Strip comments, non-DO dollar-quoted bodies (e.g. function bodies), and
+ * single-quoted string literals so migration-time statements in top-level SQL
+ * and top-level DO blocks remain visible without false positives from prose or
+ * stored routine definitions.
+ */
+function stripNonExecutableBodies(sql) {
+  return normalizeSql(sql)
+    .replace(/\$([A-Za-z_]*)\$([\s\S]*?)\$\1\$/g, (_whole, _tag, body, offset, source) =>
+      /\bdo(?:\s+language\s+[a-z_][a-z0-9_$]*)?\s*$/i.test(source.slice(0, offset)) ? body : ' ')
+    .replace(/'(?:[^']|'')*'/g, ' ')
+}
+
+function findUnsupportedShape(sql) {
+  const text = stripNonExecutableBodies(sql)
+  for (const rawStatement of text.split(';')) {
+    const statement = rawStatement.trim()
+    if (!statement) continue
+    if (/\binsert\s+into\b/i.test(statement)) return 'contains DML (INSERT) that dispatch keys do not model'
+    if (/\bdelete\s+from\b/i.test(statement)) return 'contains DML (DELETE) that dispatch keys do not model'
+    if (/\bmerge\s+into\b/i.test(statement)) return 'contains DML (MERGE) that dispatch keys do not model'
+    if (/(?:^|\b(?:begin|then|else|loop))\s*update\b/i.test(statement) || (/\bwith\b/i.test(statement) && /\)\s*update\b/i.test(statement))) {
+      return 'contains DML (UPDATE) that dispatch keys do not model'
+    }
+    if (/(?:^|\b(?:begin|then|else|loop))\s*copy\b/i.test(statement)) return 'contains DML (COPY) that dispatch keys do not model'
+    if (/(?:^|\b(?:begin|then|else|loop))\s*truncate\b/i.test(statement)) return 'contains DML (TRUNCATE) that dispatch keys do not model'
+    if (/(?:^|\b(?:begin|then|else|loop))\s*execute\b(?!\s+(?:function|procedure)\b)/i.test(statement)) {
+      return 'contains dynamic EXECUTE SQL that dispatch keys do not model'
+    }
+  }
+  if (/\b(?:create|alter|drop)\s+schema\b/i.test(text)) {
+    return 'contains schema DDL that can have cross-object dependencies'
+  }
+  if (/\b(?:create|alter|drop)\s+(?:type|domain)\b/i.test(text)) {
+    return 'contains type/domain DDL that can have cross-object dependencies'
+  }
+  if (/\b(?:create|alter|drop)\s+(?:temp\s+|temporary\s+)?sequence\b/i.test(text)) {
+    return 'contains sequence DDL that can have cross-object dependencies'
+  }
+  if (/\b(?:create|alter|drop)\s+extension\b/i.test(text)) {
+    return 'contains extension DDL that can have cross-object dependencies'
+  }
+  if (/\balter\s+default\s+privileges\b/i.test(text) || /\b(?:grant|revoke)\b[^;]*?\son\s+all\s+(?:tables|sequences|functions|procedures|routines)\s+in\s+schema\b/i.test(text)) {
+    return 'contains schema-wide privilege DDL that can have cross-object dependencies'
+  }
+  const ops = extractOperations(sql)
+  if (ops.some((op) => op.kind === 'schema' && (op.action === 'write' || op.action === 'drop' || op.action === 'alter'))) {
+    return 'contains schema DDL that can have cross-object dependencies'
+  }
+  if (ops.some((op) => op.kind === 'type' && op.action !== 'comment')) {
+    return 'contains type/domain DDL that can have cross-object dependencies'
+  }
+  if (ops.some((op) => op.kind === 'sequence' && (op.action === 'write' || op.action === 'drop'))) {
+    return 'contains sequence DDL that can have cross-object dependencies'
+  }
+  return null
+}
+
+/**
  * Pure decision. `newer` is [{ name, sql }] for every main migration whose version
  * sorts above `version`; `undefined` sql means it could not be read.
  * @returns {{ok: boolean, reason: string}}
  */
 export function decideInversion({ version, sql, reserved, newer }) {
   if (!reserved) return { ok: false, reason: `version ${version} holds no live refs/db-claims reservation` }
-  const mine = dispatchObjectKeys(sql)
+  let mine
+  try {
+    const mineGuard = findUnsupportedShape(sql)
+    if (mineGuard) return { ok: false, reason: `${version} ${mineGuard}; disjointness cannot be proven` }
+    mine = dispatchObjectKeys(sql)
+  } catch (error) {
+    return { ok: false, reason: `${version} could not be safely parsed: ${error.message}` }
+  }
   if (mine.length === 0) return { ok: false, reason: `no objects detected in ${version}; disjointness cannot be proven` }
   const set = new Set(mine)
   for (const entry of newer) {
     if (entry.sql === undefined) return { ok: false, reason: `newer main migration ${entry.name} could not be read` }
-    const overlap = dispatchObjectKeys(entry.sql).filter((key) => set.has(key))
+    let overlap
+    try {
+      const newerGuard = findUnsupportedShape(entry.sql)
+      if (newerGuard) return { ok: false, reason: `newer main migration ${entry.name} ${newerGuard}` }
+      overlap = dispatchObjectKeys(entry.sql).filter((key) => set.has(key))
+    } catch (error) {
+      return { ok: false, reason: `newer main migration ${entry.name} could not be safely parsed: ${error.message}` }
+    }
     if (overlap.length) return { ok: false, reason: `newer main migration ${entry.name} also writes ${overlap.join(', ')}` }
   }
   return { ok: true, reason: `reserved ${version}; objects (${mine.join(', ')}) untouched by the ${newer.length} newer main migration(s)` }
