@@ -35,7 +35,7 @@
     "duration": "5 min 41 s",
     "processing_agent": "windows-render-agent (windowsBackfillCapable; bridge fallback not used)",
     "progress_polls": [
-      { "at_utc": "2026-11-15T23:54:13.790Z", "processed": 180, "remaining": 429, "live_current_file": "HSD68HPHW02_LICENSING SHEET.pdf", "live_current_step": "processing", "stats": { "pdf_text": 179, "failed": 1 } },
+      { "at_utc": "2026-11-15T23:54:13.790Z", "processed": 180, "remaining": 429, "live_current_file": "[licensed filename redacted]", "live_current_step": "processing", "stats": { "pdf_text": 179, "failed": 1 } },
       { "at_utc": "2026-11-15T23:57:44.262Z", "processed": 619, "remaining": 0, "live_current_file": null, "live_current_step": "idle", "status": "completed", "stats": { "pdf_text": 608, "failed": 9, "skipped": 2 } }
     ],
     "final_stats": { "pdf_text": 608, "failed": 9, "skipped": 2, "ocr_text": 0, "ai_vision": 0, "files_used_added": 0 },
