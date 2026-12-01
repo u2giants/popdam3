@@ -307,6 +307,25 @@ version 1 single-source receipt checks and promotion behavior remain unchanged.
 
 ## Immediate consumer notifications: source and activation
 
+Direct GitHub repository webhooks send signed push and pull-request events from
+all six consumers to the Monitor release receiver. It accepts main and develop
+pushes and same-repository pull requests targeting main. The receiver checks the
+signature before making a fixed request to the existing central observer.
+A webhook response confirms dispatch only. The observer still owns readiness
+and production proof.
+
+Monitor keeps the dispatch key and a dedicated webhook signing value as
+runtime-only settings. GitHub repository hooks do not use Actions minutes.
+The central observer continues to use its existing hosted workflow. The
+shared-db sync completion notice and scheduled fallback still cover delivery.
+
+Cutover for #7150 requires signed eligible deliveries from all six repositories
+and successful central observer execution. Then disable the old consumer
+workflow and remove only its dedicated secret from each consumer. Preserve
+the App key in the receiver and in 1Password. Rollback restores the consumer
+secret from 1Password and re-enables its workflow. The legacy provisioning
+record below remains available for rollback.
+
 Issue #4655 owns `config/designflow-consumer-release-notify.yml` as the canonical notification template. It uses JSON syntax (valid YAML) so its configuration tests require only Python’s standard library; no YAML package is required. The six eventual copies belong at `.github/workflows/designflow-db-release-notify.yml` in the named application repositories. Change the template first and keep all six copies byte-identical. Retire the copies and dedicated dispatch credential only after a native cross-repository event trigger replaces them and actual event delivery is proved.
 
 The five-minute cron is a fallback, not a latency guarantee: actual scheduled runs 39902566401 and 39933299973 arrived at 12:51 AM EDT and 5:38 AM EDT on October 23, 2026; no later scheduled run existed at 9:35 AM EDT that day. Notifications reuse the existing central workflow, which independently reads current application heads, requirements and production proof. A notification supplies no release authorization.
