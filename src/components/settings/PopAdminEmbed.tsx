@@ -20,23 +20,31 @@ export function PopAdminEmbed({
   const [height, setHeight] = useState(minHeight);
 
   const portalBase = useMemo(() => {
-    const raw = (import.meta.env.VITE_POP_ADMIN_URL as string | undefined)?.trim() || DEFAULT_POP_ADMIN_URL;
-    return raw.replace(/\/+$/, "");
+    const configured = import.meta.env.VITE_POP_ADMIN_URL?.trim();
+    if (configured) {
+      try {
+        const url = new URL(configured);
+        if (url.protocol === "https:" || url.protocol === "http:") return url;
+      } catch {
+        // Use the default portal when the configured URL is malformed.
+      }
+    }
+    return new URL(DEFAULT_POP_ADMIN_URL);
   }, []);
 
-  const portalOrigin = useMemo(() => new URL(portalBase).origin, [portalBase]);
+  const portalOrigin = portalBase.origin;
 
   const { embedUrl, standaloneUrl } = useMemo(() => {
     const cleanPath = path.startsWith("/") ? path : `/${path}`;
-    const standalone = new URL(`${portalBase}${cleanPath}`);
-    const embed = new URL(`${portalBase}${cleanPath}`);
+    const embed = new URL(portalBase.origin);
+    embed.pathname = `${portalBase.pathname.replace(/\/+$/, "")}${cleanPath}`;
     for (const [k, v] of Object.entries(params)) {
-      if (v) {
-        standalone.searchParams.set(k, v);
-        embed.searchParams.set(k, v);
-      }
+      if (v) embed.searchParams.set(k, v);
     }
     embed.searchParams.set("embed", "1");
+    const standalone = new URL(embed);
+    standalone.searchParams.delete("embed");
+    standalone.searchParams.delete("lockTab");
     return { embedUrl: embed.toString(), standaloneUrl: standalone.toString() };
   }, [params, path, portalBase]);
 
@@ -46,7 +54,7 @@ export function PopAdminEmbed({
     try {
       const { data } = await supabase.auth.getSession();
       const token = data.session?.access_token;
-      if (token) {
+      if (token && iframeRef.current?.contentWindow === targetWindow) {
         targetWindow.postMessage({ type: "pop-admin:auth", provider: "supabase", accessToken: token }, portalOrigin);
       }
     } catch {
