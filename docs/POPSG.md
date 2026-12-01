@@ -54,6 +54,7 @@ The PopSG library defaults to **Style Guides** view, not individual files. This 
 - Display modes: **Style Guides** (default) and **Files**.
 - Style Guide cards show `style_guide_name`, licensor/property location, file count, total size, latest modified date, and the newest available thumbnail in the folder.
 - Opening a Style Guide shows the files in that folder, ordered by newest modified date first.
+- Use the preview buttons or Left and Right while the preview has focus. In Files view, the counter covers the current page. Opened from a style guide, it covers that guide’s files.
 - File-type filters apply only in Files view; guide-level filtering uses folder/search, preview status, and sort controls.
 
 ### `style_guide_files` columns
