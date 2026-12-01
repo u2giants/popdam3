@@ -739,6 +739,12 @@ PREVIEW_ONLY_HISTORICAL_RESTORATIONS = {
 KNOWN_MIGRATION_TARGETS = frozenset({"production", "preview", "designflow-nonprod", "designflow-prod"})
 
 FOREIGN_TARGET_MIGRATIONS = {
+    "20261225153610": {
+        "target": "designflow-nonprod",
+        "project": "DesignFlow sandbox",
+        "issue": "#7335",
+        "note": "Work issue popcre/designflow-item-master#205 / #6198 post-retention drop of DesignFlow non-production core.\"merchGroup_retired_20261112\" and core.\"merchGroupHeaders_retired_20261112\". Refuses wherever dflow_prod exists; shared preview and production are excluded.",
+    },
     "20261225152909": {
         "target": "designflow-nonprod",
         "project": "DesignFlow sandbox",
