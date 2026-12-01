@@ -12,6 +12,7 @@
 
 import { config } from "./config.js";
 import { logger } from "./logger.js";
+import { flushOpenRouterCallLog } from "./openrouter-call-log.js";
 import { tick } from "./operation-loop.js";
 import { maybeEmbedPendingSearchDocuments } from "./handlers/embed-search.js";
 import { withDependencyTimeout } from "./bounded-dependency.js";
@@ -91,6 +92,7 @@ async function main() {
     await sleep(config.pollIntervalMs);
   }
 
+  flushOpenRouterCallLog(Date.now(), true);
   logger.info("worker: shutdown complete");
 }
 
