@@ -23,6 +23,11 @@ read-when: changing rich PDF extraction or its facets
 > **Status — SHIPPED to production 2026-07-15** (design spike was 2026-07-09, below).
 > Schema, worker op, and frontend are all live.
 >
+> Applying a finished batch uses each PDF’s current SKU and style group. PDFs
+> deleted or removed while the batch ran are skipped. Unfinished PDFs are
+> saved for direct recovery in groups of up to six per worker tick. Other jobs
+> can run between groups, and a restart resumes the saved list.
+>
 > **Live objects:** `dam.pdf_rich_extraction` (raw per-PDF), `style_groups.rich_metadata`
 > (product rollup), `assets.product_material` / `product_dimensions` (facets),
 > `refresh_style_group_rich_metadata()`, `get_dam_material_facets()`, and the public
