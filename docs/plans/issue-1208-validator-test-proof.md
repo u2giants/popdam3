@@ -16,10 +16,10 @@ Written 2026-11-25 by Claude (plan only; no implementation started).
 
 | # | Step | State | Evidence / notes |
 |---|------|-------|------------------|
-| 1 | Worktree + branch | ⬜ open | |
-| 2 | Identity assertion + explained mocks in `validators.test.ts` | ⬜ open | file on `origin/main` `787c20b8` |
-| 3 | Add `{ value: undefined }` and the four named cases | ⬜ open | |
-| 4 | PR, merge, close #1208 | ⬜ open | |
+| 1 | Worktree + branch | ✅ done | Worktree `wt-issue-1208` on `fix/issue-1208-validator-tests`; baseline `npx vitest run supabase/functions/_shared/validators.test.ts` passed (`18 passed (18)`) after aligning junction target casing (`D:\repos\popdam3\node_modules`). |
+| 2 | Identity assertion + explained mocks in `validators.test.ts` | ✅ done | Added explanatory comment above `vi.mock` calls and `toBe` identity test for `requireString` and `optionalString`. Mutation probe on `admin-utils.ts` left for coordinator/lead in Step 4 (`admin-utils.ts` untouched per scoped-file rules). |
+| 3 | Add `{ value: undefined }` and the four named cases | ✅ done | Added `{ value: undefined }` to `requireString` rejection table and `backend-string-validators_case_1..4` across both `admin` and `agent` paths; `npx vitest run supabase/functions/_shared/validators.test.ts` passed (`29 passed (29)`). |
+| 4 | PR, merge, close #1208 | ⬜ open | Coordinator to run mutation probe on `admin-utils.ts`, open/merge PR, and close #1208. |
 
 Review finding 4 (cleanup-18 STATUS overstated completion) is **moot**: that plan's Step 4 now records live admin and Windows-agent route proof (edge deploy run 44591473524). Nothing to do for it.
 
