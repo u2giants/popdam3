@@ -11,7 +11,7 @@ import { logger } from "../logger.js";
 import { getOpenRouterApiKey } from "../openrouter-key.js";
 import { getGoogleAiApiKey } from "../google-ai-key.js";
 import { getMetaApiKey } from "../provider-api-key.js";
-import { isZaiModel, zaiCodingChatCompletion, zaiCodingKeyIfAvailable, zaiCodingOnly, zaiCodingOnlyCompletion } from "../zai-coding.js";
+import { isZaiModel, zaiCodingAcquireKey, zaiCodingBusyAwareCompletion, zaiCodingOnly, zaiCodingOnlyCompletion } from "../zai-coding.js";
 import { isDirectGeminiBatchModel } from "../gemini-batch.js";
 import { imageContent, isContentFilterError, publicImageContent, tool, OpenRouterError, type ChatCompletionRequest, type ChatMessage, type OpenRouterProviderInfo } from "../openrouter.js";
 import { getRuntimeModelCapabilities } from "../model-capabilities.js";
@@ -669,13 +669,13 @@ export async function callTagAssetModel(
   // Owner decision 2026-11-29 (latest): when ZAI_CODING_ONLY is off, z-ai/ GLM tries
   // the subscription first; OpenRouter takes over on busy/limit/non-content-filter failure.
   // An explicit hard pin (allow_fallbacks: false) must stay on OpenRouter.
-  const zaiKey = isHardProviderPin(provider) ? null : await zaiCodingKeyIfAvailable(model);
+  const zaiKey = isHardProviderPin(provider) ? null : await zaiCodingAcquireKey(model);
   if (zaiKey) {
     try {
       return toResult(await executeStructuredOutput({
         apiKey: zaiKey, model, messages, schemaName: "tag_asset", schema: tagAssetSchemaForCharacters(characterCatalogIds),
         capabilities: zaiCapabilities(), timeoutMs, maxTokens, budgetMs: TAG_LADDER_BUDGET_MS,
-        completion: zaiCodingChatCompletion, otherProviderRetry: false,
+        completion: zaiCodingBusyAwareCompletion, otherProviderRetry: false,
         isTerminalError: () => true, validate: validateZaiTagData,
       }));
     } catch (error) {

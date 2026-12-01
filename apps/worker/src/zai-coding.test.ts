@@ -176,3 +176,69 @@ test("callTagAssetModel sends a 1301 contentFilter refusal on to OpenRouter (own
     assert.ok(s.sent.some(r => r.url !== ZAI_CODING_URL), "an OpenRouter attempt follows the z.ai refusal");
   } finally { s.restore(); resetZaiCodingForTests(); }
 });
+
+// Owner ruling 2026-12-01: busy => wait for GLM; out of credit or a GLM problem => OpenRouter.
+import { isZaiBusyError, zaiCodingAcquireKey, zaiCodingBusyAwareCompletion, zaiCodingUnavailable } from "./zai-coding.js";
+
+test("busy vs out-of-credit classification", () => {
+  assert.equal(isZaiBusyError(429, '{"error":{"code":"1302"}}'), true);
+  assert.equal(isZaiBusyError(429, "Too many requests"), true);
+  assert.equal(isZaiBusyError(429, '{"error":{"code":"1113","message":"Insufficient balance"}}'), false);
+  assert.equal(isZaiBusyError(429, '{"error":{"code":"1308","message":"usage limit"}}'), false);
+  assert.equal(isZaiBusyError(500, "server error"), false);
+});
+
+test("a busy subscription is waited for and retried on GLM, never sent to OpenRouter", async () => {
+  resetZaiCodingForTests();
+  setZaiCodingForTests("k", 6);
+  const original = globalThis.fetch;
+  const urls: string[] = [];
+  let n = 0;
+  globalThis.fetch = async (input) => {
+    urls.push(String(input));
+    n++;
+    return n === 1
+      ? new Response(JSON.stringify({ error: { code: "1302", message: "Rate limit reached for requests" } }), { status: 429 })
+      : new Response(JSON.stringify({ choices: [{ message: { content: "{}" } }] }), { status: 200 });
+  };
+  try {
+    const r = await zaiCodingBusyAwareCompletion("k", { model: "z-ai/glm-5.3-flash", messages: [] } as never, 5_000, 30_000);
+    assert.equal(r.providerInfo?.provider, "zai-coding");
+    assert.equal(urls.length, 2);
+    assert.ok(urls.every(u => u === ZAI_CODING_URL), "only the subscription endpoint is called");
+    assert.equal(zaiCodingUnavailable(), false);
+  } finally { globalThis.fetch = original; resetZaiCodingForTests(); }
+});
+
+test("out of credit sends calls to OpenRouter", async () => {
+  resetZaiCodingForTests();
+  setZaiCodingForTests("k", 6);
+  const s = stub(429, { error: { code: "1113", message: "Insufficient balance or no resource package" } });
+  try {
+    await assert.rejects(zaiCodingBusyAwareCompletion("k", { model: "z-ai/glm-5.3-flash", messages: [] } as never, 5_000, 30_000));
+    assert.equal(s.sent.length, 1, "no retry on the subscription");
+    assert.equal(zaiCodingUnavailable(), true);
+    assert.equal(await zaiCodingAcquireKey("z-ai/glm-5.3-flash", 1_000), null);
+  } finally { s.restore(); resetZaiCodingForTests(); }
+});
+
+test("a GLM server error sends calls to OpenRouter", async () => {
+  resetZaiCodingForTests();
+  setZaiCodingForTests("k", 6);
+  const s = stub(503, "unavailable");
+  try {
+    await assert.rejects(zaiCodingBusyAwareCompletion("k", { model: "z-ai/glm-5.3-flash", messages: [] } as never, 5_000, 30_000));
+    assert.equal(await zaiCodingAcquireKey("z-ai/glm-5.3-flash", 1_000), null);
+  } finally { s.restore(); resetZaiCodingForTests(); }
+});
+
+test("all slots busy: waits for a free slot instead of returning null", async () => {
+  resetZaiCodingForTests();
+  setZaiCodingForTests("k", 6);
+  const s = stub(429, { error: { code: "1302" } });
+  try { await assert.rejects(zaiCodingChatCompletion("k", { model: "z-ai/glm-5.3-flash", messages: [] } as never)); }
+  finally { s.restore(); }
+  assert.equal(await zaiCodingKeyIfAvailable("z-ai/glm-5.3-flash"), null, "in the short busy pause");
+  assert.equal(await zaiCodingAcquireKey("z-ai/glm-5.3-flash", 30_000, 200), "k", "acquire waits it out");
+  resetZaiCodingForTests();
+});
