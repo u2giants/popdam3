@@ -5,7 +5,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * Under production concurrency that count made the bounded block time out too.
  */
 
-type Recorded = { kind: "rows" | "count"; select: string; head: boolean };
+type Recorded = {
+  kind: "rows" | "count";
+  select: string;
+  head: boolean;
+  isCalls: Array<[string, unknown]>;
+  inCalls: Array<[string, string[]]>;
+};
 const recorded: Recorded[] = [];
 const rpcCalls: Array<{ name: string; args: any }> = [];
 const orCalls: string[] = [];
@@ -13,6 +19,11 @@ let lastRows: any[] = [];
 
 let rowBehaviour: () => Promise<{ data: any[]; error: unknown }> = async () => ({
   data: [{ order_line_id: "line-1" }],
+  error: null,
+});
+
+let hydrationBehaviour: (ids: string[]) => Promise<{ data: any[]; error: unknown }> = async (ids) => ({
+  data: lastRows.filter((row) => ids.includes(row.order_line_id)),
   error: null,
 });
 
@@ -29,9 +40,14 @@ let countBehaviour: () => Promise<{ count: number | null; error: unknown }> = as
   error: null,
 });
 
-function builder(kind: "rows" | "count", head: boolean) {
+function builder(entry: Recorded) {
+  let inIds: string[] | null = null;
   const chain: any = {
-    is: () => chain,
+    is: (column: string, value: unknown) => {
+      entry.isCalls.push([column, value]);
+      return chain;
+    },
+    eq: () => chain,
     not: () => chain,
     filter: () => chain,
     or: (clause: string) => {
@@ -44,11 +60,15 @@ function builder(kind: "rows" | "count", head: boolean) {
       lastRows = result.data ?? [];
       return result;
     },
-    in: async (_column: string, ids: string[]) => ({
-      data: lastRows.filter((row) => ids.includes(row.order_line_id)),
-      error: null,
-    }),
-    then: (resolve: any, reject: any) => countBehaviour().then(resolve, reject),
+    in: (_column: string, ids: string[]) => {
+      entry.inCalls.push([_column, ids]);
+      inIds = ids;
+      return chain;
+    },
+    then: (resolve: any, reject: any) => {
+      const promise = inIds !== null ? hydrationBehaviour(inIds) : countBehaviour();
+      return promise.then(resolve, reject);
+    },
   };
   return chain;
 }
@@ -65,21 +85,39 @@ vi.mock("@/integrations/supabase/client", () => ({
       from: () => ({
         select: (select: string, options?: { count?: string; head?: boolean }) => {
           const head = options?.head === true;
-          recorded.push({ kind: head ? "count" : "rows", select, head });
-          return builder(head ? "count" : "rows", head);
+          const entry: Recorded = {
+            kind: head ? "count" : "rows",
+            select,
+            head,
+            isCalls: [],
+            inCalls: [],
+          };
+          recorded.push(entry);
+          return builder(entry);
         },
       }),
     }),
   },
 }));
 
-const { fetchOrderListBlock, updateOrderListSalesDateErrors } = await import("@/hooks/useOrderList");
+const {
+  ORDER_LIST_SELECT,
+  fetchOrderListBlock,
+  fetchOrderListCount,
+  fetchOrderListStatusCounts,
+  updateOrderListSalesDateErrors,
+} = await import("@/hooks/useOrderList");
 
 beforeEach(() => {
   recorded.length = 0;
   rpcCalls.length = 0;
   orCalls.length = 0;
+  lastRows = [];
   rowBehaviour = async () => ({ data: [{ order_line_id: "line-1" }], error: null });
+  hydrationBehaviour = async (ids) => ({
+    data: lastRows.filter((row) => ids.includes(row.order_line_id)),
+    error: null,
+  });
   salesOrderDateBehaviour = async (args) => ({
     data: args.p_line_ids.map((order_line_id: string) => ({ order_line_id, sales_order_date: null })),
     error: null,
@@ -305,5 +343,76 @@ describe("OrderList Vendor IDs", () => {
     const recovered = await fetchOrderListBlock({ startRow: 0, endRow: 2 });
     expect(recovered.rows.map(row => row.vendor_code)).toEqual(["A01", "0042"]);
     expect(recovered.vendorIdsError).toBeNull();
+  });
+});
+
+describe("OrderList voided lines filter", () => {
+  it("excludes voided lines on fetchOrderListBlock hydration query", async () => {
+    await fetchOrderListBlock({ startRow: 0, endRow: 100 });
+
+    const hydrationQuery = recorded[1];
+    expect(hydrationQuery.select).toBe(ORDER_LIST_SELECT);
+    expect(hydrationQuery.inCalls).toEqual([["order_line_id", ["line-1"]]]);
+    expect(hydrationQuery.isCalls).toContainEqual(["line_voided_at", null]);
+  });
+
+  it("excludes voided lines on the ID-ranking query from applyOrderListShape", async () => {
+    await fetchOrderListBlock({
+      startRow: 0,
+      endRow: 100,
+      filterModel: { eta: { type: "blank" } },
+    });
+
+    const idRankingQuery = recorded[0];
+    expect(idRankingQuery.select).toBe("order_line_id");
+    expect(idRankingQuery.isCalls).toContainEqual(["eta", null]);
+    expect(idRankingQuery.isCalls).toContainEqual(["line_voided_at", null]);
+  });
+
+  it("excludes voided lines on fetchOrderListCount", async () => {
+    const count = await fetchOrderListCount({ startRow: 0, endRow: 100 });
+
+    expect(count).toBe(24486);
+    expect(recorded).toHaveLength(1);
+    expect(recorded[0].kind).toBe("count");
+    expect(recorded[0].head).toBe(true);
+    expect(recorded[0].isCalls).toContainEqual(["line_voided_at", null]);
+  });
+
+  it("excludes voided lines on every countWhere query in fetchOrderListStatusCounts", async () => {
+    const countsSequence = [100, 80, 5, 15];
+    let index = 0;
+    countBehaviour = async () => ({ count: countsSequence[index++], error: null });
+
+    const counts = await fetchOrderListStatusCounts();
+
+    expect(counts).toEqual({ total: 100, linked: 80, ambiguous: 5, unmatched: 15 });
+    expect(recorded).toHaveLength(4);
+    expect(recorded.every((query) => query.kind === "count" && query.head === true)).toBe(true);
+    expect(recorded.every((query) => query.isCalls.some(([col, val]) => col === "line_voided_at" && val === null))).toBe(true);
+    expect(recorded[3].isCalls).toContainEqual(["item_id", null]);
+  });
+
+  it("drops a line voided between the ID query and hydration without error", async () => {
+    rowBehaviour = async () => ({
+      data: [{ order_line_id: "a" }, { order_line_id: "b" }],
+      error: null,
+    });
+    hydrationBehaviour = async () => ({
+      data: [{ order_line_id: "a" }],
+      error: null,
+    });
+
+    const block = await fetchOrderListBlock({ startRow: 0, endRow: 2 });
+
+    expect(block.rows).toHaveLength(1);
+    expect(block.rows.map((row) => row.order_line_id)).toEqual(["a"]);
+    expect(block.salesOrderDatesError).toBeNull();
+    expect(block.assortmentQuantitiesError).toBeNull();
+    expect(block.vendorIdsError).toBeNull();
+    expect(rpcCalls.map((call) => [call.name, call.args])).toEqual([
+      ["get_dam_order_sales_order_dates", { p_line_ids: ["a"] }],
+      ["get_dam_order_vendor_ids", { p_line_ids: ["a"] }],
+    ]);
   });
 });

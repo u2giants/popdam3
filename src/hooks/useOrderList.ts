@@ -318,13 +318,13 @@ async function fetchOrderListRowsById(ids: string[]): Promise<OrderListRow[]> {
   if (ids.length === 0) return [];
   const chunks: string[][] = [];
   for (let i = 0; i < ids.length; i += ORDER_LIST_ID_CHUNK) chunks.push(ids.slice(i, i + ORDER_LIST_ID_CHUNK));
-  const results = await Promise.all(chunks.map((chunk) => orderListTable().select(ORDER_LIST_SELECT).in("order_line_id", chunk)));
+  const results = await Promise.all(chunks.map((chunk) => orderListTable().select(ORDER_LIST_SELECT).in("order_line_id", chunk).is("line_voided_at", null)));
   const byId = new Map<string, OrderListRow>();
   for (const { data, error } of results as Array<{ data: OrderListRow[] | null; error: unknown }>) {
     if (error) throw error;
     for (const row of data ?? []) byId.set(row.order_line_id, row);
   }
-  // A line deleted between the two requests simply drops out of this block.
+  // A line deleted or voided between the two requests simply drops out of this block.
   return ids.flatMap((id) => {
     const row = byId.get(id);
     return row ? [row] : [];

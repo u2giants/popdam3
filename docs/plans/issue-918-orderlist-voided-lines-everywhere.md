@@ -16,9 +16,9 @@ Written 2026-11-25 (about 4:15 PM EST) by Claude on `al8960ofc`, plan only. Code
 
 | Step | State | Evidence |
 |---|---|---|
-| 0. Re-verify finding 1 (Find allowlist) is in production | ⬜ open | — |
-| 1. Add the void filter to the by-ID row fetch | ⬜ open | — |
-| 2. Tests: block, count, status counts and row fetch exclude voided lines | ⬜ open | — |
+| 0. Re-verify finding 1 (Find allowlist) is in production | ⬜ open | Read-only mirror `shared-db/supabase/migrations/20261110221520_orderlist_find_line_voided_filter.sql` verified (`line_voided_at` + `order_voided_at` in `find_dam_order_list_row` allowlist); production live check still open |
+| 1. Add the void filter to the by-ID row fetch | ✅ done | Verified `fetchOrderListRowsById` only caller in `src/` is `fetchOrderListBlock`; added `.is("line_voided_at", null)` and updated comment in `src/hooks/useOrderList.ts:321,327` |
+| 2. Tests: block, count, status counts and row fetch exclude voided lines | ✅ done | Added 5 tests in `src/test/order-list-block-count.test.ts` (`OrderList voided lines filter`); `npx vitest run src/test/order-list.test.ts src/test/order-list-block-count.test.ts` passed (61/61) |
 | 3. PR, CI, merge, deploy verified | ⬜ open | — |
 | 4. Live proof on PO 62012008, close #918 | ⬜ open | — |
 
