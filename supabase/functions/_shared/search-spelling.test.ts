@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   addNameToVocabulary,
   checkSpelling,
+  createSpellingContext,
   editDistance,
   nearestWord,
   SPELLING_BUDGET_MS,
@@ -169,5 +170,111 @@ describe("search spelling", () => {
   it("breaks equal-authority spelling ties deterministically", () => {
     expect(nearestWord("starn", new Map([["start", 1], ["stark", 1]]))).toBe("stark");
     expect(nearestWord("starn", new Map([["stark", 1], ["start", 1]]))).toBe("stark");
+  });
+
+  it("prefers an adjacent catalog-name pair over an alphabetically-earlier unrelated word", async () => {
+    const vocab = new Map<string, number>();
+    const context = createSpellingContext();
+    for (const name of ["Azure Panda", "Crimson Pando"]) {
+      addNameToVocabulary(vocab, name, 1_000_000, context);
+    }
+    expect(nearestWord("pandz", vocab)).toBe("panda");
+    const countDocs = vi.fn(async () => 0);
+    const result = await checkSpelling("crimson pandz", {
+      countDocs,
+      vocabulary: async () => vocab,
+      context: async () => context,
+    });
+    expect(result).toEqual({ corrected: "crimson pando", meaningful: true });
+    // Context resolved the tie in memory without extra countDocs queries for candidates.
+    expect(countDocs).toHaveBeenCalledTimes(1);
+    expect(countDocs).toHaveBeenCalledWith("pandz", expect.any(AbortSignal));
+  });
+
+  it("uses co-occurring catalog words regardless of word order or intervening words", async () => {
+    const vocab = new Map<string, number>();
+    const context = createSpellingContext();
+    for (const name of ["Green Knighs", "Dark Space Knight"]) {
+      addNameToVocabulary(vocab, name, 1_000_000, context);
+    }
+    const ctxLookup: SpellingLookup = {
+      countDocs: async () => 0,
+      vocabulary: async () => vocab,
+      context: async () => context,
+    };
+    expect(await checkSpelling("dark knigt", ctxLookup)).toEqual({ corrected: "dark knight", meaningful: true });
+    expect(await checkSpelling("knigt dark", ctxLookup)).toEqual({ corrected: "knight dark", meaningful: true });
+  });
+
+  it("re-evaluates an earlier tied word using another word corrected in the same query", async () => {
+    const vocab = new Map<string, number>();
+    const context = createSpellingContext();
+    for (const name of ["Green Knighs", "Dark Space Knight"]) {
+      addNameToVocabulary(vocab, name, 1_000_000, context);
+    }
+    const result = await checkSpelling("knigt darck", {
+      countDocs: async () => 0,
+      vocabulary: async () => vocab,
+      context: async () => context,
+    });
+    expect(result).toEqual({ corrected: "knight dark", meaningful: true });
+  });
+
+  it("uses short catalog neighbor words when matching adjacent pairs", async () => {
+    const vocab = new Map<string, number>();
+    const context = createSpellingContext();
+    for (const name of ["Ms Beana", "Mr Beano"]) {
+      addNameToVocabulary(vocab, name, 1_000_000, context);
+    }
+    const result = await checkSpelling("mr beanx", {
+      countDocs: async (word) => (word === "mr" ? 3 : 0),
+      vocabulary: async () => vocab,
+      context: async () => context,
+    });
+    expect(result).toEqual({ corrected: "mr beano", meaningful: true });
+  });
+
+  it("breaks single-word ties by standalone status and name-occurrence frequency", () => {
+    const vocab = new Map<string, number>();
+    const context = createSpellingContext();
+    for (const name of ["Swift Ben", "Swiftman", "Silver Maple", "Golden Maple", "Red Maplb"]) {
+      addNameToVocabulary(vocab, name, 1_000_000, context);
+    }
+    expect(nearestWord("swiftmen", vocab, { context })).toBe("swiftman");
+    expect(nearestWord("maplx", vocab, { context })).toBe("maple");
+  });
+
+  it("falls back to corpus countDocs on remaining single-word ties within budget", async () => {
+    const vocab = new Map<string, number>();
+    const context = createSpellingContext();
+    for (const name of ["Coral Stond", "Amber Stone"]) {
+      addNameToVocabulary(vocab, name, 1_000_000, context);
+    }
+    const result = await checkSpelling("stonx", {
+      countDocs: async (word) => (word === "stone" ? 3 : 0),
+      vocabulary: async () => vocab,
+      context: async () => context,
+    });
+    expect(result).toEqual({ corrected: "stone", meaningful: true });
+  });
+
+  it("fails open to alphabetical winner when tie-break countDocs times out", async () => {
+    vi.useFakeTimers();
+    try {
+      const vocab = new Map<string, number>();
+      const context = createSpellingContext();
+      for (const name of ["Coral Stond", "Amber Stone"]) {
+        addNameToVocabulary(vocab, name, 1_000_000, context);
+      }
+      const result = checkSpelling("stonx", {
+        countDocs: (word) => (word === "stonx" ? Promise.resolve(0) : new Promise(() => {})),
+        vocabulary: async () => vocab,
+        context: async () => context,
+      });
+      await vi.advanceTimersByTimeAsync(400);
+      await expect(result).resolves.toEqual({ corrected: "stond", meaningful: true });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
