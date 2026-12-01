@@ -816,6 +816,10 @@ async function chatCompletionUnlogged(
   try {
   const straitlyKey = straitlyAllowed ? await getStraitlyApiKey() : null;
   let straitly = straitlyKey !== null;
+  if (straitly) {
+    label = "Straitly";
+    callMeta.via = label;
+  }
   if (straitly && !straitlyKey) {
     throw new OpenRouterError(401, "STRAITLY_API_KEY is not configured");
   }
@@ -970,6 +974,7 @@ async function chatCompletionUnlogged(
           straitly = true;
           label = "Straitly";
           callMeta.via = label;
+          callMeta.ignored = undefined;
           url = STRAITLY_URL;
           headers = { Authorization: `Bearer ${fallbackKey}`, "Content-Type": "application/json" };
           currentRequest = toStraitlyRequest(request);
