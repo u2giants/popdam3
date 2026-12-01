@@ -6781,16 +6781,15 @@ CATALOG_CONTRACTS["dflow_art_piece_mg_fks_dflow_prod_v1"] = (
     " and (con.convalidated or not exists (select 1 from dflow_prod.\"merchGroup\")))=10"
 )
 
-# Claim #6345 (designflow-item-master#205 3.2), migration 20261115085448. The
-# stale core."merchGroup" / "merchGroupHeaders" are gone under their own names
-# and survive (never dropped) as core."*_retired_<YYYYMMDD>" ordinary tables.
+# Claim #6345 (designflow-item-master#205 3.2), migration 20261115085448,
+# followed by post-retention drop under claim #7339 (20261225153711). The
+# stale core."merchGroup" / "merchGroupHeaders" remain absent under their
+# original names (renamed to *_retired_<YYYYMMDD>, then dropped after retention).
 CATALOG_CONTRACTS["core_merch_group_prod_retired_v1"] = (
     "to_regclass('core.\"merchGroup\"') is null"
     " and to_regclass('core.\"merchGroupHeaders\"') is null"
-    " and exists (select 1 from pg_class c where c.relnamespace='core'::regnamespace and c.relkind='r'"
-    " and c.relname ~ '^merchGroup_retired_[0-9]{8}$')"
-    " and exists (select 1 from pg_class c where c.relnamespace='core'::regnamespace and c.relkind='r'"
-    " and c.relname ~ '^merchGroupHeaders_retired_[0-9]{8}$')"
+    " and to_regclass('dflow_prod.\"merchGroup\"') is not null"
+    " and to_regclass('dflow_prod.\"merchGroupHeaders\"') is not null"
 )
 
 

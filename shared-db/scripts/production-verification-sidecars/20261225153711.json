@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "migration_version": "20261225153711",
+  "migration_sha256": "2ab4c1267997a31b274ae769705b98df951f190db8692f5d1f400a6526eb3f54",
+  "checks": [
+    {
+      "id": "retire_core_merch_group_20261115",
+      "kind": "catalog_absence",
+      "object": "core.\"merchGroup_retired_20261115\"",
+      "expected_count": 1
+    },
+    {
+      "id": "retire_core_merch_group_headers_20261115",
+      "kind": "catalog_absence",
+      "object": "core.\"merchGroupHeaders_retired_20261115\"",
+      "expected_count": 1
+    }
+  ]
+}

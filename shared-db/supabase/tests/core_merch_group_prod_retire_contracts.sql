@@ -25,10 +25,18 @@ begin
   if to_regclass('core."merchGroup"') is null then
     select relname into r from pg_class where relnamespace = 'core'::regnamespace
       and relname ~ '^merchGroup_retired_[0-9]{8}$' order by relname desc limit 1;
-    execute format('alter table core.%I rename to "merchGroup"', r);
+    if r is not null then
+      execute format('alter table core.%I rename to "merchGroup"', r);
+    else
+      execute 'create table core."merchGroup" (like dflow_prod."merchGroup" including defaults including identity including constraints including indexes)';
+    end if;
     select relname into r from pg_class where relnamespace = 'core'::regnamespace
       and relname ~ '^merchGroupHeaders_retired_[0-9]{8}$' order by relname desc limit 1;
-    execute format('alter table core.%I rename to "merchGroupHeaders"', r);
+    if r is not null then
+      execute format('alter table core.%I rename to "merchGroupHeaders"', r);
+    else
+      execute 'create table core."merchGroupHeaders" (like dflow_prod."merchGroupHeaders" including defaults including identity including constraints including indexes)';
+    end if;
   end if;
   perform set_config('zz.mg_rows', (select count(*) from core."merchGroup")::text, true);
   create table core.zz6345_child (mg_id integer references core."merchGroup"(mg_id));

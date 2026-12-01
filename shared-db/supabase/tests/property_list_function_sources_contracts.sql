@@ -13,13 +13,10 @@ declare
   v_def text;
   v_clean text;
 begin
-  -- core."merchGroup" (frozen 2026-06-26) is retired: renamed, never dropped.
+  -- core."merchGroup" / "merchGroupHeaders" (frozen 2026-06-26) stay retired
+  -- (renamed by 20261115085448, then dropped after the 14-day retention window).
   assert to_regclass('core."merchGroup"') is null, 'core."merchGroup" must stay retired';
-  assert exists (
-    select 1 from pg_class c
-    join pg_namespace n on n.oid = c.relnamespace
-    where n.nspname = 'core' and c.relname ~ '^merchGroup_retired_[0-9]{8}$'
-  ), 'a retired core."merchGroup" copy must exist (rename, not drop)';
+  assert to_regclass('core."merchGroupHeaders"') is null, 'core."merchGroupHeaders" must stay retired';
 
   -- Every function below must exist and must not read any merch-group copy.
   -- Sanitized first: ''merchGroupDetails'', ''merchGroup'' and
