@@ -152,6 +152,8 @@ Verbatim Albert, 2026-11-13 4:01 PM EST, after a draft sheet for Jamielynn propo
 - A property's use is judged by its items in ColdLion, never by licensor-submission counts (a new license such as STEAL A BRAINROT can have items but no submissions yet).
 - Style moves between existing properties are unaffected.
 
+Albert later retired the individual DY/SA property in [§6.47](#647-owner-ruling--retire-misfiled-legacy-mg06-property-dysa-albert-hazan-2026-11-29). [§6.48](#648-owner-ruling--move-sa-under-nasa-coldlion-is-authoritative-fix-mistakes-at-the-source-albert-hazan-2026-11-30) supersedes that retirement.
+
 ### 6.40 OWNER RULING — the one-property X-Men half of 6.38 is dropped; the submissions site scrape wins (Albert Hazan, 2026-11-14)
 
 Verbatim Albert, 2026-11-14, after being shown that the OPA submissions site scrape lists OPA 640 "X-Men" and OPA 1107 "X-Men Classic" as separate entries (separate licensedPropertyIDs and brandPropertyIDs), and being asked whether to treat OPA 640 as an alias of OPA 1107:
