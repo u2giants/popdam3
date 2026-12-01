@@ -8,6 +8,7 @@
 //          --first-hit (skip the warm-up pass and report each query's first run against
 //          its repeats — the #1196 first-search-after-idle view).
 import { writeFileSync } from "node:fs";
+import { searchPopSG } from "./popsg-search.mjs";
 import { createViewerSession } from "./viewer-session.mjs";
 
 const arg = (n) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : null; };
@@ -52,21 +53,7 @@ async function dam(query, pass = null) {
 // Same call order as run.mjs sgSearch / the live PopSG page.
 async function sg(query, mode, pass = null) {
   const steps = {}; const t = now();
-  const sem = await clock(steps, "embedding_call", () => vp("/functions/v1/dam-search-ai", { action: "popsg-query-embedding", query: query.trim() }));
-  const term = query.replace(/[(),]/g, " ").replace(/\s+/g, " ").trim();
-  const variants = new Set([term.toLowerCase()]);
-  const rows = await clock(steps, "expand_rpc", () => vp("/rest/v1/rpc/expand_dam_search_queries", { p_query: term }));
-  for (const r of rows ?? []) if (r?.query_text) variants.add(r.query_text.toLowerCase());
-  const sp = await clock(steps, "spelling_call", () => vp("/functions/v1/dam-search-ai", { action: "spelling", query: term }).catch(() => null));
-  if (typeof sp?.corrected === "string") variants.add(sp.corrected.toLowerCase());
-  if (typeof sem?.expansion === "string" && sem.expansion.trim()) variants.add(sem.expansion.trim().toLowerCase());
-  const q = [...variants].map((v) => v.replace(/["\\]/g, " ").trim()).filter(Boolean).map((v, i) => (i ? `"${v}"` : v)).join(" OR ");
-  const vec = Array.isArray(sem?.embedding) && sem.embedding.length === 768 ? `[${sem.embedding.join(",")}]` : null;
-  await clock(steps, "library_rpc", () => vp("/rest/v1/rpc/search_style_guide_library_v2", {
-    p_result_mode: mode, p_query: q, p_sort: "relevance", p_limit: 50, p_offset: 0, p_include_facets: false,
-    ...(vec ? { p_query_embedding: vec } : {}),
-    ...(vec && typeof sem.min_semantic_score === "number" ? { p_min_semantic_score: sem.min_semantic_score } : {}),
-  }));
+  await searchPopSG((name, path, body) => clock(steps, name, () => vp(path, body)), query, mode);
   steps.end_to_end = now() - t;
   samples[mode === "guides" ? "sg_guides" : "sg_files"].push({ query, pass, steps });
 }
