@@ -23,7 +23,9 @@ read-when: changing rich PDF extraction or its facets
 > Schema, worker op, and frontend are all live.
 >
 > Applying a finished batch uses each PDF’s current SKU and style group. PDFs
-> deleted or removed while the batch ran are skipped.
+> deleted or removed while the batch ran are skipped. Unfinished PDFs are
+> saved for direct recovery in groups of up to six per worker tick. Other jobs
+> can run between groups, and a restart resumes the saved list.
 >
 > **Live objects:** `dam.pdf_rich_extraction` (raw per-PDF), `style_groups.rich_metadata`
 > (product rollup), `assets.product_material` / `product_dimensions` (facets),
