@@ -1,5 +1,5 @@
 import { isProductCodeSearch, type ProductCodeLookup } from "./product-code.ts";
-import { editDistance, type SpellingResult } from "./search-spelling.ts";
+import { editDistance, type NearestWordOptions, type SpellingContext, type SpellingResult, wordContextOptions } from "./search-spelling.ts";
 
 /**
  * Decide intentional keyword-only queries separately from embedding failures.
@@ -85,6 +85,7 @@ export function zeroResultFallback(
   knownNames: Set<string>,
   vocabulary: Map<string, number> | null,
   productWords: ReadonlySet<string> = new Set(),
+  context?: SpellingContext,
 ): { fallback: string; kind: PopSGFallbackKind } | null {
   const words = query.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean);
   if (!words.length || words.length > 8) return null;
@@ -98,28 +99,65 @@ export function zeroResultFallback(
     }
   }
   if (!vocabulary) return null;
-  const corrected = words.map((word) => nearestKnownWord(word, knownNames, vocabulary) ?? word).join(" ");
+  const corrected = words
+    .map((word, index) => nearestKnownWord(word, knownNames, vocabulary, wordContextOptions(words, index, context)) ?? word)
+    .join(" ");
   return corrected !== words.join(" ") ? { fallback: corrected, kind: "spelling" } : null;
 }
 
 /**
- * Nearest other known word. On a tie a word that is a whole name by itself wins
- * over one that only exists as two name words joined ("spidermen" -> spiderman,
- * not the joined form of a two-word character name), then alphabetical.
+ * Nearest other known word. On a tie, a candidate pairing with neighboring query words
+ * in catalog names wins first, then a word that is a whole name by itself, then
+ * standalone/frequency authority, then alphabetical.
  */
-function nearestKnownWord(word: string, knownNames: Set<string>, vocabulary: Map<string, number>): string | null {
+function nearestKnownWord(
+  word: string,
+  knownNames: Set<string>,
+  vocabulary: Map<string, number>,
+  options?: NearestWordOptions,
+): string | null {
   if (word.length < 5 || !/^[a-z]+$/.test(word)) return null;
   const max = word.length >= 8 ? 2 : 1;
-  let best: string | null = null, bestDistance = max + 1, bestWhole = false;
+  const ctx = options?.context;
+  const left = options?.leftNeighbor ?? null;
+  const right = options?.rightNeighbor ?? null;
+  const others = options?.otherWords ?? [];
+  let best: string | null = null;
+  let bestDistance = max + 1;
+  let bestAdj = -1;
+  let bestCo = -1;
+  let bestWhole = false;
+  let bestFreq = -1;
   for (const candidate of vocabulary.keys()) {
     if (candidate === word) continue;
     const distance = editDistance(word, candidate, max);
     if (distance > max || distance > bestDistance) continue;
+    const adj = ctx
+      ? (left && ctx.adjacentPairs.has(`${left}\0${candidate}`) ? 1 : 0) +
+        (right && ctx.adjacentPairs.has(`${candidate}\0${right}`) ? 1 : 0)
+      : 0;
+    const co = ctx
+      ? others.reduce((acc, other) => {
+        if (other === candidate) return acc;
+        const key = other < candidate ? `${other}\0${candidate}` : `${candidate}\0${other}`;
+        return acc + (ctx.cooccurringPairs.has(key) ? 1 : 0);
+      }, 0)
+      : 0;
     const whole = knownNames.has(candidate);
-    if (distance < bestDistance || (whole && !bestWhole) || (whole === bestWhole && candidate < best!)) {
+    const freq = ctx?.wordFrequency.get(candidate) ?? 0;
+    const better = distance < bestDistance ||
+      adj > bestAdj ||
+      (adj === bestAdj && co > bestCo) ||
+      (adj === bestAdj && co === bestCo && whole && !bestWhole) ||
+      (adj === bestAdj && co === bestCo && whole === bestWhole && freq > bestFreq) ||
+      (adj === bestAdj && co === bestCo && whole === bestWhole && freq === bestFreq && (best === null || candidate < best));
+    if (better) {
       best = candidate;
       bestDistance = distance;
+      bestAdj = adj;
+      bestCo = co;
       bestWhole = whole;
+      bestFreq = freq;
     }
   }
   return best;

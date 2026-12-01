@@ -11,7 +11,15 @@ import { getPopSGQueryEmbedding, nameExpansion, type NameVectors, zeroResultFall
 import { hasCatalogCodeFormat } from "../_shared/catalog-code-format.ts";
 import { withSearchRequestBudget } from "../_shared/search-request-budget.ts";
 import { isProductCodeSearch } from "../_shared/product-code.ts";
-import { addNameToVocabulary, checkSpelling, RARE_WORD_DOCS, type SpellingLookup, VOCABULARY_BUDGET_MS } from "../_shared/search-spelling.ts";
+import {
+  addNameToVocabulary,
+  checkSpelling,
+  createSpellingContext,
+  RARE_WORD_DOCS,
+  type SpellingContext,
+  type SpellingLookup,
+  VOCABULARY_BUDGET_MS,
+} from "../_shared/search-spelling.ts";
 import { mergeSearchPages, type SearchHit, type SearchPage } from "../_shared/dam-search-merge.ts";
 import { type BatchEmbedOutcome, createQueryEmbedder, type EmbedWithText } from "../_shared/query-embed-batch.ts";
 import { type LicensorName, namedLicensorIds, withSemanticLicensorScope } from "../_shared/named-licensors.ts";
@@ -68,7 +76,8 @@ const PRODUCT_WORDS = [
   "sign",
 ];
 const PRODUCT_WORD_SET: ReadonlySet<string> = new Set(PRODUCT_WORDS);
-let vocabularyCache: { expires: number; words: Promise<Map<string, number>> } | null = null;
+type VocabularyData = { words: Map<string, number>; context: SpellingContext };
+let vocabularyCache: { expires: number; data: Promise<VocabularyData> } | null = null;
 /** Exact licensor, property and character names, filled with the spelling vocabulary. */
 const knownFullNames = new Set<string>();
 const normalizeName = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -232,25 +241,39 @@ export function resetCountDocsCacheForTests() {
   countDocsCache.clear();
 }
 
+function loadVocabularyData(): Promise<VocabularyData> {
+  if (vocabularyCache && vocabularyCache.expires > Date.now()) return vocabularyCache.data;
+  const data = (async () => {
+    const words = new Map<string, number>();
+    const context = createSpellingContext();
+    for (const word of PRODUCT_WORDS) {
+      words.set(word, 1_000_000);
+      if (word.length >= 4) {
+        context.standaloneWords.add(word);
+        context.wordFrequency.set(word, 1);
+      }
+    }
+    for (const name of await spellingNames(AbortSignal.timeout(VOCABULARY_BUDGET_MS))) {
+      // Canonical names have equal authority; core.character has no usage_count.
+      addNameToVocabulary(words, name, 1_000_000, context);
+      knownFullNames.add(normalizeName(name));
+    }
+    return { words, context };
+  })();
+  data.catch(() => {
+    vocabularyCache = null;
+  });
+  vocabularyCache = { expires: Date.now() + VOCABULARY_TTL_MS, data };
+  return data;
+}
+
 /** Licensor, property and character names plus product words, refreshed hourly. */
 const spellingLookup: SpellingLookup = {
   vocabulary() {
-    if (vocabularyCache && vocabularyCache.expires > Date.now()) return vocabularyCache.words;
-    const words = (async () => {
-      const vocabulary = new Map<string, number>();
-      PRODUCT_WORDS.forEach((word) => vocabulary.set(word, 1_000_000));
-      for (const name of await spellingNames(AbortSignal.timeout(VOCABULARY_BUDGET_MS))) {
-        // Canonical names have equal authority; core.character has no usage_count.
-        addNameToVocabulary(vocabulary, name, 1_000_000);
-        knownFullNames.add(normalizeName(name));
-      }
-      return vocabulary;
-    })();
-    words.catch(() => {
-      vocabularyCache = null;
-    });
-    vocabularyCache = { expires: Date.now() + VOCABULARY_TTL_MS, words };
-    return words;
+    return loadVocabularyData().then((data) => data.words);
+  },
+  context() {
+    return loadVocabularyData().then((data) => data.context);
   },
   async countDocs(word, signal) {
     // Successful counts only: an error, abort or timeout is never cached (#1430).
@@ -543,11 +566,16 @@ async function handleRequest(req: Request, requestSignal: AbortSignal): Promise<
     // Optional help: a missing or stale name list only skips the expansion.
     // An exact known name ("captain america") already searches well; widening it to
     // its property (Avengers) only floods the top. Only inexact words get the help.
-    const vocabulary = await spellingLookup.vocabulary().catch(() => null);
+    const [vocabulary, spellingContext] = await Promise.all([
+      spellingLookup.vocabulary().catch(() => null),
+      spellingLookup.context?.().catch(() => undefined) ?? Promise.resolve(undefined),
+    ]);
     const expansion = knownFullNames.has(normalizeName(query)) ? null : nameExpansion(semantic.embedding, await popsgNameVectors());
     // Kind "name" is listed after the all-word matches (#887); the other kinds
     // are used by the page only when the words as typed find nothing.
-    const fallback = mode === "hybrid" && !semantic.skipped && !expansion ? zeroResultFallback(query, knownFullNames, vocabulary, PRODUCT_WORD_SET) : null;
+    const fallback = mode === "hybrid" && !semantic.skipped && !expansion
+      ? zeroResultFallback(query, knownFullNames, vocabulary, PRODUCT_WORD_SET, spellingContext)
+      : null;
     return json({
       ok: true,
       mode,
