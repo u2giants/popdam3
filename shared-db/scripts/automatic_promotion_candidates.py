@@ -579,6 +579,26 @@ PERMANENT_REFUSAL_RE = re.compile(
     r"ENGINEER ACTION REQUIRED: automatic qualification found no evidence route"
     r".*produced evidence with (?:a different \S+ than|\S+ (?:present|absent) where)"
     r".*high-risk to live data")
+REFUNDABLE_REFUSAL_STEPS = {
+    "Acquire the exclusive GitHub-backed preview lane",
+    "Acquire the exclusive production lane and freeze merges",
+    "Verify immutable production review evidence",
+    "Re-verify immutable production review evidence",
+}
+RERUN_REFUSAL_STEP = "Refuse a re-run of a production apply run"
+# #7356: runtime-only refusal wording for no-write coordination/infrastructure
+# failures before any database work. Covers historical runs before the updated
+# in-job marker (46716441862/46717758766/46719289550 on PR #7348) and pre-apply
+# review jobs without a `refund-eligible-fault` step (46671962179 attempt 1).
+REFUNDABLE_REFUSAL_RE = re.compile(
+    r"##\[error\]REFUSED: refs/db-coordination/(?:preview|production) is occupied; "
+    r"hold_reason lease:(?:preview|production) held by "
+    r"|##\[error\]Production apply review evidence rejected: Command "
+    r"'\['gh', 'api', 'repos/[^']+/actions/(?:artifacts/\d+/zip|runs/\d+(?:/artifacts[^']*)?)'\]' "
+    r"returned non-zero exit status \d+\."
+    r"|##\[error\]CI INFRASTRUCTURE:[^\n]*NO MIGRATION WAS APPLIED"
+)
+PREVIEW_LEASE_RECOVERY_HOLDER_PREFIX = "automatic-promotion-recovery"
 
 
 def stale_main_refusal_only(repo: str, run: dict[str, Any]) -> bool:
@@ -636,22 +656,67 @@ def our_workflow(run: dict[str, Any]) -> bool:
     return not path or path == WORKFLOW_PATH
 
 
+def _job_log(repo: str, job_id: int) -> str:
+    """Fetch one exact job's log via the jobs API (unlike `gh run view --job --log-failed`,
+    which returns the latest attempt's log on a re-run)."""
+    cmd = ["gh", "api", f"repos/{repo}/actions/jobs/{job_id}/logs", "--allow-escape-sequences"]
+    done = subprocess.run(cmd, check=False, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          text=True, encoding="utf-8", errors="replace")
+    if done.returncode == 0:
+        return done.stdout
+    if "unknown flag" in (done.stderr or "").lower():
+        fallback = cmd[:-1]
+        return subprocess.run(fallback, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              text=True, encoding="utf-8", errors="replace").stdout
+    raise subprocess.CalledProcessError(done.returncode, cmd, output=done.stdout, stderr=done.stderr)
+
+
+def refundable_no_write_refusal_only(repo: str, run: dict[str, Any],
+                                     attempts: list[list[dict[str, Any]]] | None = None) -> bool:
+    """True when every failure across all attempts of this run is a known
+    no-write coordination or pre-apply infrastructure refusal (#7356). Any real
+    SQL/apply/guard failure, mixed failure, or unreadable evidence returns False."""
+    try:
+        if attempts is None:
+            attempts = attempt_jobs(repo, run)
+        refused_jobs: list[dict[str, Any]] = []
+        for jobs in attempts:
+            for job in jobs:
+                bad = [s for s in (job.get("steps") or [])
+                       if s.get("conclusion") == "failure" and s.get("name") != REFUND_STEP]
+                if bad:
+                    names = {s.get("name") for s in bad}
+                    if not names <= (REFUNDABLE_REFUSAL_STEPS | {RERUN_REFUSAL_STEP}):
+                        return False
+                    if names & REFUNDABLE_REFUSAL_STEPS:
+                        refused_jobs.append(job)
+        if not refused_jobs:
+            return False
+        logs = "".join(_job_log(repo, job["id"]) for job in refused_jobs)
+    except (subprocess.CalledProcessError, ValueError, OSError, KeyError, TypeError):
+        return False
+    return bool(REFUNDABLE_REFUSAL_RE.search(ANSI_RE.sub("", logs)))
+
+
 def refund_eligible_in_any_attempt(repo: str, run: dict[str, Any]) -> bool:
     """True when any attempt carries a succeeded `refund-eligible-fault` marker
-    step (plan §9 2.1/2.2). Judged PER ATTEMPT and ANY attempt suffices: a re-run
-    must not hide an earlier attempt's classification (the same rule as
-    `applied_in_any_attempt`). The marker step is emitted only by our own
-    workflow, so this is forgable only by compromising the workflow itself."""
+    step (plan §9 2.1/2.2), or every failure across all attempts is a known
+    no-write coordination/infrastructure refusal (#7356). Judged PER ATTEMPT
+    and ANY attempt suffices for the marker: a re-run must not hide an earlier
+    attempt's classification (the same rule as `applied_in_any_attempt`)."""
     try:
-        return any(
-            any(s.get("name") == REFUND_STEP and s.get("conclusion") == "success"
-                for job in jobs for s in (job.get("steps") or []))
-            for jobs in attempt_jobs(repo, run))
+        attempts = attempt_jobs(repo, run)
     except (subprocess.CalledProcessError, ValueError, OSError) as exc:
         # Fail safe: an unreadable marker never refunds (the status quo keeps
         # counting the run) and the reason is named for the log reader.
         print(f"::warning::reading refund marker of run {run.get('id')} failed ({exc}); treating as a change fault")
         return False
+    if any(
+        any(s.get("name") == REFUND_STEP and s.get("conclusion") == "success"
+            for job in jobs for s in (job.get("steps") or []))
+        for jobs in attempts):
+        return True
+    return refundable_no_write_refusal_only(repo, run, attempts=attempts)
 
 
 def names_pr(pr: dict[str, Any], title: str) -> bool:
@@ -1442,6 +1507,7 @@ def main(now: datetime | None = None) -> int:
         # attempt be overtaken, so preview + production never finished.
         if backstop_freeze(pr):
             wait_for_merge_queue_drain(repo)
+        recover_dead_preview_lease(repo)
         # Selection takes minutes and main can move meanwhile; dispatching the
         # SHA read at start makes the preview refuse ("requires the exact current
         # main SHA"), re-arming the backstop freeze forever. Re-read main now,
@@ -1627,6 +1693,69 @@ def backstop_freeze(pr: dict[str, Any]) -> bool:
         print(f"::warning::backstop merge freeze for PR #{pr['number']} not set (exit {result.returncode}); dispatching anyway")
         return False
     return True
+
+
+def recover_dead_preview_lease(repo: str) -> bool:
+    """Auto-recover and release a preview lease held by a dead run (#7356).
+
+    Fast-path: if `refs/db-coordination/preview` is absent, do nothing. If it
+    is held, delegate safety evaluation and atomic takeover to
+    `manage-migration-coordination.mjs --recover-exclusive preview`, which
+    refuses whenever the recorded run is live, unreadable, has an active
+    re-attempt/newer run, or is still within the 10-minute grace window. When
+    recovery succeeds, immediately release the recovered lease by holder+gen so
+    the dispatched preview rehearsal starts on a clean lane."""
+    try:
+        ref = subprocess.run(
+            ["gh", "api", f"repos/{repo}/git/ref/db-coordination/preview"],
+            check=False, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, encoding="utf-8", errors="replace",
+        )
+        if ref.returncode != 0:
+            return False
+        holder_id = f"{PREVIEW_LEASE_RECOVERY_HOLDER_PREFIX}:{os.environ.get('GITHUB_RUN_ID') or 'local'}"
+        recover = subprocess.run(
+            ["node", os.path.join(HERE, "manage-migration-coordination.mjs"),
+             "--recover-exclusive", "preview", "--holder-id", holder_id, "--apply-recovery"],
+            check=False, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, encoding="utf-8", errors="replace",
+        )
+        try:
+            payload = json.loads(recover.stdout or "{}")
+        except ValueError:
+            payload = {}
+        if recover.returncode != 0 or not payload.get("recovered"):
+            reason = payload.get("reason") or (recover.stderr or recover.stdout or "").strip() or f"exit {recover.returncode}"
+            print(f"preview-lease: held and not auto-recoverable ({reason}); dispatching anyway")
+            return False
+        recovered_holder = payload.get("holderId") or holder_id
+        generation = payload.get("generation")
+        if generation is None:
+            print("::warning::preview-lease: recovery output missing generation; dispatching anyway")
+            return False
+        release = subprocess.run(
+            ["node", os.path.join(HERE, "manage-migration-coordination.mjs"),
+             "--release-exclusive", "preview",
+             "--holder-id", str(recovered_holder),
+             "--generation", str(generation)],
+            check=False, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, encoding="utf-8", errors="replace",
+        )
+        if release.returncode == 0:
+            print(
+                f"preview-lease: auto-recovered and released dead holder "
+                f"({payload.get('reason', 'dead holder')}; previous {payload.get('previousOwnerSha')}, gen {generation})"
+            )
+            return True
+        err = (release.stderr or release.stdout or "").strip() or f"exit {release.returncode}"
+        print(
+            f"::warning::preview-lease: recovered dead holder (gen {generation}) "
+            f"but release failed ({err}); dispatching anyway"
+        )
+        return False
+    except OSError as exc:
+        print(f"::warning::preview-lease: auto-recovery check failed ({exc}); dispatching anyway")
+        return False
 
 
 def dispatch(repo: str, pr: dict[str, Any], main_sha: str, runs: list[dict[str, Any]] | None = None) -> None:

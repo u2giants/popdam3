@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -363,6 +364,59 @@ class WorkflowWiringTests(unittest.TestCase):
         self.assertIn("ENGINEER ACTION REQUIRED", self.apply)
         self.assertIn("HISTORICAL_SOURCE_MAP", self.apply.split("automatic-production-promotion:", 1)[1].split("production-dry-run:", 1)[0])
         self.assertNotIn("--include-all", self.apply.split("automatic-production-promotion:", 1)[1].split("production-dry-run:", 1)[0])
+
+
+class ArtifactDownloadRetryAndRefundSinkTests(unittest.TestCase):
+    def test_download_artifact_zip_retries_transient_error_then_succeeds(self):
+        calls = 0
+
+        def fake_run(cmd, check=False, stdout=None, stderr=None):
+            nonlocal calls
+            calls += 1
+            if calls < 3:
+                raise subprocess.CalledProcessError(1, cmd)
+            stdout.write(b"ok-zip")
+            return subprocess.CompletedProcess(cmd, 0)
+
+        with tempfile.TemporaryDirectory() as temp, \
+                mock.patch.object(gate.subprocess, "run", side_effect=fake_run), \
+                mock.patch.object(gate.time, "sleep") as sleepy:
+            dest = Path(temp, "artifact.zip")
+            gate.download_artifact_zip(123, dest)
+            self.assertEqual(dest.read_bytes(), b"ok-zip")
+            self.assertEqual(calls, 3)
+            self.assertEqual(sleepy.call_count, 2)
+
+    def test_download_artifact_zip_raises_after_three_failures(self):
+        with tempfile.TemporaryDirectory() as temp, \
+                mock.patch.object(gate.subprocess, "run", side_effect=subprocess.CalledProcessError(1, ["gh"])), \
+                mock.patch.object(gate.time, "sleep") as sleepy, \
+                self.assertRaises(subprocess.CalledProcessError):
+            gate.download_artifact_zip(123, Path(temp, "artifact.zip"))
+        self.assertEqual(sleepy.call_count, 2)
+
+    def test_main_emits_infra_marker_and_writes_sink_only_on_gh_command_failure(self):
+        argv = ["x", "--review-run-id", str(RUN_ID), "--expected-artifact-digest", "sha256:" + "a" * 64,
+                "--commit-sha", SHA, "--allowlist", ALLOWLIST]
+        with tempfile.TemporaryDirectory() as temp:
+            sink = Path(temp, "refund.log")
+            with mock.patch.object(sys, "argv", argv), \
+                    mock.patch.dict("os.environ", {"REFUND_FAULT_EVIDENCE": str(sink)}), \
+                    mock.patch.object(gate, "verify", side_effect=subprocess.CalledProcessError(1, ["gh", "api", "x"])), \
+                    mock.patch("sys.stderr", new_callable=io.StringIO) as err:
+                self.assertEqual(gate.main(), 1)
+            self.assertIn("CI INFRASTRUCTURE:", err.getvalue())
+            self.assertIn("NO MIGRATION WAS APPLIED", err.getvalue())
+            self.assertIn("NO MIGRATION WAS APPLIED", sink.read_text(encoding="utf-8"))
+
+            sink.unlink()
+            with mock.patch.object(sys, "argv", argv), \
+                    mock.patch.dict("os.environ", {"REFUND_FAULT_EVIDENCE": str(sink)}), \
+                    mock.patch.object(gate, "verify", side_effect=gate.EvidenceError("bad digest")), \
+                    mock.patch("sys.stderr", new_callable=io.StringIO) as err:
+                self.assertEqual(gate.main(), 1)
+            self.assertNotIn("CI INFRASTRUCTURE:", err.getvalue())
+            self.assertFalse(sink.exists())
 
 
 if __name__ == "__main__":
