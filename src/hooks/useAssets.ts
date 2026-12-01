@@ -6,8 +6,13 @@ import { useAdminApi } from "@/hooks/useAdminApi";
 import { buildProductCategoryOrFilter } from "@/lib/product-category-filters";
 import { type DamDocumentType, invalidateSearchMode, searchAccessStatus, buildDamSearchFilters, fetchHybridSearchPage, getSearchMode, parseDamSearchFacets, keepAcrossFacetChange, sortByRank } from "@/lib/dam-search";
 import { sortByConceptThenRank } from "@/lib/search-concept-rank";
-import { createFullTextSearchHelpers, getOrLoadRankedIds, type RankedListCacheEntry } from "@/lib/full-text-search";
-import { clearStyleGroupRankedListCache } from "@/hooks/useStyleGroups";
+import {
+  clearFullTextSearchIdCaches,
+  clearStyleGroupRankedListCache,
+  createFullTextSearchHelpers,
+  getOrLoadRankedIds,
+  type RankedListCacheEntry,
+} from "@/lib/full-text-search";
 
 const PAGE_SIZE = 200;
 const NO_MATCH_UUID = "00000000-0000-0000-0000-000000000000";
@@ -26,6 +31,7 @@ export function clearAssetRankedListCache(): void {
  */
 export function resetLibrarySearchCaches(): void {
   invalidateSearchMode();
+  clearFullTextSearchIdCaches();
   clearAssetRankedListCache();
   clearStyleGroupRankedListCache();
 }
