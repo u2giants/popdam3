@@ -10,17 +10,17 @@ read-when: "Verifying #5610 live proof, storage reduction, no-regression timing,
 - **Owning issue:** `popcre/shared-db#5610` (also supplies the shared `public.assets` decision for `#5747`)
 - **Delivered migration:** `supabase/migrations/20261225050100_drop_verified_unused_indexes_5610.sql` via [PR #6907](https://github.com/popcre/shared-db/pull/6907) (merged as `4f81c0510884364bee4fb92da83489b2863ddffa`)
 - **Preview rehearsal:** [run 44802202957](https://github.com/popcre/shared-db/actions/runs/44802202957)
-- **Production automatic promotion:** [run 44802910645](https://github.com/popcre/shared-db/actions/runs/44802910645) (opened post-delivery observation at November 20, 2026, 2:37:57 PM EST)
+- **Production automatic promotion:** [run 44802910645](https://github.com/popcre/shared-db/actions/runs/44802910645) (completed `success` on November 20, 2026, 2:31:26 PM – 2:37:05 PM EST across `SQL migration guards`, `Production apply review`, `Production apply (automatic evidence gates)` including `Fresh dry-run, then apply` and `Post-apply catalog verification`, and `Nudge the production queue`; opened post-delivery observation at 2:37:57 PM EST. Note: this proof is a prose report referencing the GitHub Actions run and read-only DB/Logs API checks; no separate `.github/live-proofs/5610.sql` artifact was committed.)
 - **Live verification timestamp:** November 21, 2026, 9:08:04 PM EST (~30.5 hours post-delivery)
 - **Target:** The shared production Supabase project (read-only queries wrapped in `BEGIN TRANSACTION READ ONLY; ... ROLLBACK;`; no production writes or statistics resets).
 
 ## Verdict
 
-No-regression and representative-access criteria for Step 6 are **satisfied**:
+Within the measured scope below, Step 6 storage, catalog, and representative-access checks passed:
 1. All three dropped indexes remain absent; all protected, vector, active, and HTS KEEP indexes remain present.
 2. Combined relation storage decreased by **277,151,744 bytes (~264.3 MiB / 277 MB)** at migration apply.
-3. Across **30.5 continuous post-delivery hours** (November 20, 2:37:58 PM EST through November 21, 9:08:00 PM EST), all **978** measured search and style-guide API requests succeeded (**100% 2xx, 0 4xx, 0 5xx**), with cumulative post-delivery mean origin times **faster** than the pre-release 24-hour baseline across every active route (`search_dam_documents` -25.8%, `search_style_guide_library_v2` -7.8%, `style_guide_files` GET -44.8%, PATCH -11.0%).
-4. Live function-body inspection and read-only `EXPLAIN (ANALYZE, BUFFERS)` prove none of the live search or browse RPCs can use any of the three dropped index expressions, and all active paths use their retained indexes cleanly with intact role grants.
+3. Across **30.5 continuous post-delivery hours** (November 20, 2:37:58 PM EST through November 21, 9:08:00 PM EST), all **978** requests measured on the **4 active tracked HTTP routes** in Supabase `edge_logs` succeeded (**100% 2xx, 0 4xx, 0 5xx**), with cumulative post-delivery mean origin times **faster** than the pre-release 24-hour baseline on each of those routes (`search_dam_documents` -25.8%, `search_style_guide_library_v2` -7.8%, `style_guide_files` GET -44.8%, PATCH -11.0%; the other 6 tracked routes had 0 requests). **Scope bounds:** `pg_stat_statements` deltas are invalid due to ongoing evictions (`dealloc: 112 -> 113`), and direct table access via arbitrary PostgREST column filters, the DesignFlow backend, or cron jobs is not separately measured by `edge_logs`.
+4. Live `pg_get_functiondef` inspection as of November 21 confirms that **no current live search or candidate RPC body** references any of the three dropped index expressions, and representative read-only `EXPLAIN (ANALYZE, BUFFERS)` checks use their retained indexes cleanly with intact role grants.
 
 ---
 
@@ -31,7 +31,7 @@ Observed at **November 21, 2026, 9:08:04 PM EST**:
 - `pg_postmaster_start_time()`: `November 6, 2026, 11:20:19.434455 AM EST` (unchanged)
 - `pg_stat_database.stats_reset`: `NULL` (unchanged)
 - `extensions.pg_stat_statements_info.stats_reset`: `November 6, 2026, 11:20:19.263334 AM EST` (unchanged)
-- `extensions.pg_stat_statements_info.dealloc`: `113` (up from `112` at 2:37 PM EST; `pg_stat_statements.max = 5000`). Statement-delta comparison remains invalidated by ongoing evictions (tracked separately on `#5609`); independent Logs API aggregates, live `EXPLAIN (ANALYZE, BUFFERS)`, and live function-body proof establish no-regression instead.
+- `extensions.pg_stat_statements_info.dealloc`: `113` (up from `112` at 2:37 PM EST; `pg_stat_statements.max = 5000`). Statement-delta comparison remains invalidated by ongoing evictions (tracked separately on `#5609`); therefore, this proof relies on the bounded 30.5h `edge_logs` aggregates (4 active tracked routes), representative read-only `EXPLAIN (ANALYZE, BUFFERS)`, and live `pg_get_functiondef` inspection instead of per-statement `pg_stat_statements` deltas.
 
 ### Index Presence Check (`to_regclass`)
 
@@ -61,9 +61,9 @@ Observed at **November 21, 2026, 9:08:04 PM EST**:
 
 ---
 
-## 2. Independent Supabase Logs API Evidence (30.5h Post-Release)
+## 2. Independent Supabase Logs API Evidence (30.5h Post-Release, Bounded Scope)
 
-Aggregate edge-log metrics from the Supabase Logs API (`source = 'edge_logs'`, same tracked route set as `docs/verification/issue-5610-index-observation/search-request-capture.sql`, broken down by HTTP method and percentiles; no request samples returned):
+Aggregate edge-log metrics from the Supabase Logs API (`source = 'edge_logs'`, querying the fixed 10-route set in `docs/verification/issue-5610-index-observation/search-request-capture.sql`, broken down by HTTP method and percentiles; no request samples returned). In the 30.5h post-delivery window, 4 route/method combinations accounted for all 978 observed requests while the other 6 tracked routes had 0 requests. Direct table access via arbitrary PostgREST column filters, the DesignFlow backend, or cron jobs is not separately measured by `edge_logs`, and `pg_stat_statements` deltas are invalid due to evictions (`dealloc: 112 -> 113`):
 
 - **Pre-24h baseline:** November 19, 1:54 PM EST – November 20, 1:54 PM EST
 - **Post 0–24h:** November 20, 2:37:58 PM EST – November 21, 2:37:58 PM EST
@@ -88,11 +88,12 @@ Aggregate edge-log metrics from the Supabase Logs API (`source = 'edge_logs'`, s
 
 All database checks executed inside `BEGIN TRANSACTION READ ONLY; ... ROLLBACK;` on production on November 21, 2026 (~9:10 PM EST).
 
-### Structural Impossibility of Regression from the Three Dropped Indexes
-Live `pg_get_functiondef` inspection of all active search and candidate RPCs confirms:
-- `public.search_dam_documents`: searches `public.dam_search_documents` / `public.dam_search_keys.search_tsv` using `'english'` (never `'simple'`), joining `public.assets` only by `id` or `style_group_id`. It cannot match `idx_assets_full_text_search`.
-- `public.search_style_guide_library_v2`: searches `public.style_guide_search_documents.search_vector`, joining `public.style_guide_files` only by `id` (`style_guide_files_pkey`). `directory_path` is only projected in output JSON (never filtered via `ILIKE`/`%` on `public.style_guide_files`), and `tag_search_text` is never referenced.
-- `public.get_ai_tag_candidates`: reads `public.assets` exclusively through the retained `idx_assets_ai_tag_all_candidates` and `idx_assets_ai_tag_untagged_candidates` indexes.
+### Current Live Function-Body Inspection (as of November 21, 2026)
+Live `pg_get_functiondef` inspection of the active search and candidate RPCs as of November 21, 2026 confirms that **no current live RPC body references any of the three dropped index expressions** (this is a fact of the live definitions at inspection time, not an immutable guarantee from historical source):
+- `public.search_assets_full_text`: `popdam3` still calls this RPC and its grants remain intact. Earlier migration source (`supabase/migrations/20260709150000_dam_full_text_search.sql`, lines 60–72) filtered `public.assets` with the exact `to_tsvector('simple', ...)` concatenation indexed by `idx_assets_full_text_search`. However, its **current** live body (matching `supabase/migrations/20261021063716_popdam_search_high_df_timeout.sql`, lines 304–311) delegates directly to `public.search_dam_documents(...)`. If an older `search_assets_full_text` definition were ever reinstated (e.g., via a name-resolved wrapper), keyword DAM search through it would silently fall back to a sequential scan of `public.assets`.
+- `public.search_dam_documents`: current live body searches `public.dam_search_documents` / `public.dam_search_keys.search_tsv` using `'english'` (never the `'simple'` concatenation on `public.assets`), joining `public.assets` only by `id` or `style_group_id`, so it does not use `idx_assets_full_text_search`.
+- `public.search_style_guide_library_v2`: current live body searches `public.style_guide_search_documents.search_vector`, joining `public.style_guide_files` only by `id` (`style_guide_files_pkey`). `directory_path` is only projected in output JSON (never filtered via `ILIKE`/`%` on `public.style_guide_files`), and `tag_search_text` is not referenced by the RPC. (Direct PostgREST `ILIKE`/`%` filters against `style_guide_files.directory_path` or `tag_search_text` remain syntactically possible outside RPCs; consumer source audits found no active base-table trigram readers.)
+- `public.get_ai_tag_candidates`: current live body reads `public.assets` through the retained `idx_assets_ai_tag_all_candidates` and `idx_assets_ai_tag_untagged_candidates` indexes.
 
 ### Representative Live `EXPLAIN (ANALYZE, BUFFERS)` Results
 
