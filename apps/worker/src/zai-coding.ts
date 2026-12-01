@@ -1,7 +1,11 @@
 // z.ai GLM Coding Plan (owner's subscription) as the main provider for z-ai/ GLM
 // tagging. Owner decision 2026-11-29: "we are using this subscription."
-// Any failure (quota, rate limit, outage, bad answer) falls back to the normal
-// OpenRouter/Straitly path in the caller. Images must be base64 data URLs
+// Owner ruling 2026-12-01 2:46 PM EST: "turn off the openrouter fallback when the
+// glm subscription is fine, just a little busy. if there's a problem with GLM or our
+// subscription is out of credit then it's ok to move to openrouter."
+// So: busy (all slots in use, or a 1302 rate limit) => wait for the subscription.
+// Out of credit / plan limit, outage (5xx, network), or a slot not free after
+// BUSY_WAIT_MS => the caller's normal OpenRouter path. Images must be base64 data URLs
 // (remote image URLs fail with code 1210). `reasoning_content` is ignored.
 import { logger } from "./logger.js";
 import { resolveDirectProviderApiKey } from "./provider-api-key.js";
@@ -12,6 +16,11 @@ export const ZAI_CODING_URL = "https://api.z.ai/api/coding/paas/v4/chat/completi
 const COOLDOWN_MS = 5 * 60_000;
 const RATE_COOLDOWN_MS = 10_000;
 let limitedUntil = 0;
+/** Set by out-of-credit/plan-limit answers and outages: OpenRouter is used until then. */
+let outUntil = 0;
+const OUTAGE_COOLDOWN_MS = 60_000;
+/** Longest a call waits for a busy subscription before that counts as a GLM problem. */
+export const BUSY_WAIT_MS = 10 * 60_000;
 let inFlight = 0;
 
 let keyOverride: string | null = null;
@@ -74,8 +83,8 @@ export async function zaiCodingKeyIfAvailable(model: string, now = Date.now()): 
   return key;
 }
 
-/** Subscription-only mode is retired. Owner ruling 2026-11-30 3:49 PM EST: when the
- * z.ai plan is busy, GLM switches to OpenRouter. admin_config.ZAI_CODING_ONLY is ignored;
+/** Subscription-only mode is retired (2026-11-30). Since 2026-12-01 a merely busy plan is waited
+ * for (zaiCodingAcquireKey); OpenRouter only on no credit or a GLM problem. ZAI_CODING_ONLY is ignored;
  * the override exists only so tests can still exercise the subscription-only path. */
 let onlyOverride: boolean | null = null;
 export function setZaiCodingOnlyForTests(v: boolean | null): void { onlyOverride = v; }
@@ -112,13 +121,63 @@ export async function zaiCodingOnlyCompletion(request: ChatCompletionRequest, ti
   throw lastError ?? Object.assign(new Error("z.ai subscription busy or limited (subscription-only mode, OpenRouter not used)"), { endpoint: "zai-coding" });
 }
 
+/** True for "busy" answers: a 1302 rate limit, or a plain 429 that names no credit/plan limit. */
+export function isZaiBusyError(status: number, body: string): boolean {
+  if (/\b1302\b/.test(body)) return true;
+  return status === 429 && !/\b(1113|1304|1308|1310)\b|quota|insufficient|balance|credit/i.test(body);
+}
+
+/** The subscription is out of credit, at its plan limit, or down: use OpenRouter. */
+export function zaiCodingUnavailable(now = Date.now()): boolean { return now < outUntil; }
+
+/**
+ * Key for a z-ai/ call that should use the subscription. Waits while it is merely busy.
+ * Null (use OpenRouter) when: not a GLM model, no key, disabled (cap 0), out of
+ * credit / down, or still busy after maxWaitMs.
+ */
+export async function zaiCodingAcquireKey(model: string, maxWaitMs = BUSY_WAIT_MS, sleepMs = 500): Promise<string | null> {
+  if (!isZaiModel(model) || zaiCodingUnavailable()) return null;
+  const key = await getZaiCodingApiKey().catch(() => "");
+  if (!key || await effectiveCap().catch(() => 0) === 0) return null;
+  const deadline = Date.now() + maxWaitMs;
+  for (;;) {
+    if (zaiCodingUnavailable()) return null;
+    const ready = await zaiCodingKeyIfAvailable(model);
+    if (ready) return ready;
+    if (Date.now() >= deadline) {
+      logger.warn("zai-coding: still busy after waiting; using OpenRouter", { waited_ms: maxWaitMs });
+      return null;
+    }
+    await new Promise(r => setTimeout(r, sleepMs + Math.random() * sleepMs));
+  }
+}
+
+/**
+ * Subscription call that rides out "busy": a 1302/429 waits for a free slot and
+ * retries on the subscription. Any other failure (no credit, outage, bad answer)
+ * is thrown so the caller can use OpenRouter.
+ */
+export async function zaiCodingBusyAwareCompletion(apiKey: string, request: ChatCompletionRequest, timeoutMs = 60_000, maxWaitMs = BUSY_WAIT_MS): Promise<ChatCompletionResult> {
+  const deadline = Date.now() + maxWaitMs;
+  let key = apiKey;
+  for (;;) {
+    try { return await zaiCodingChatCompletion(key, request, timeoutMs); }
+    catch (error) {
+      if (!(error instanceof ZaiCodingError) || !isZaiBusyError(error.status, error.body ?? error.message)) throw error;
+      const next = await zaiCodingAcquireKey(request.model, Math.max(0, deadline - Date.now()));
+      if (!next) throw error;
+      key = next;
+    }
+  }
+}
+
 /** Quota, plan-limit or rate-limit answers put the subscription on a short cooldown. */
 export function isZaiLimitError(status: number, body: string): boolean {
   if (status === 429 || status === 402) return true;
   return /\b(1113|1302|1303|1304|1305|1308|1310)\b|quota|limit|insufficient|balance/i.test(body) && status >= 400 && status < 500 && status !== 400;
 }
 
-export function resetZaiCodingForTests(): void { onlyOverride = null; limitedUntil = 0; inFlight = 0; keyOverride = null; capOverride = null; tunedCap = null; lastStepAt = 0; lastDecreaseAt = -Infinity; }
+export function resetZaiCodingForTests(): void { onlyOverride = null; limitedUntil = 0; outUntil = 0; inFlight = 0; keyOverride = null; capOverride = null; tunedCap = null; lastStepAt = 0; lastDecreaseAt = -Infinity; }
 
 export async function zaiCodingChatCompletion(apiKey: string, request: ChatCompletionRequest, timeoutMs = 60_000): Promise<ChatCompletionResult> {
   const { provider: _p, meta_max_output_tokens: _m, model, ...rest } = request;
@@ -134,14 +193,21 @@ export async function zaiCodingChatCompletion(apiKey: string, request: ChatCompl
     const text = await res.text();
     if (!res.ok) {
       if (isZaiLimitError(res.status, text)) {
-        if (Date.now() >= limitedUntil) {
-          const only = await zaiCodingOnly().catch(() => false);
-          logger.warn(only ? "zai-coding: subscription limited" : "zai-coding: subscription limited, using OpenRouter", { status: res.status, body: text.slice(0, 200) });
+        // Busy (1302 / plain 429) = short pause, then the subscription again.
+        // Anything else = out of credit or plan limit: OpenRouter for a while.
+        const busy = isZaiBusyError(res.status, text);
+        if (busy) {
+          if (Date.now() >= limitedUntil) logger.warn("zai-coding: subscription busy; waiting for it", { status: res.status, body: text.slice(0, 200) });
+          onRateLimited();
+          limitedUntil = Date.now() + RATE_COOLDOWN_MS;
+        } else {
+          if (Date.now() >= outUntil) logger.warn("zai-coding: subscription out of credit or at its limit; using OpenRouter", { status: res.status, body: text.slice(0, 200) });
+          limitedUntil = Date.now() + COOLDOWN_MS;
+          outUntil = limitedUntil;
         }
-        // 1302 = per-request rate limit (short pause); anything else = plan quota.
-        const rate = /\b1302\b/.test(text);
-        if (rate) onRateLimited();
-        limitedUntil = Date.now() + (rate ? RATE_COOLDOWN_MS : COOLDOWN_MS);
+      } else if (res.status >= 500) {
+        if (Date.now() >= outUntil) logger.warn("zai-coding: subscription error; using OpenRouter", { status: res.status, body: text.slice(0, 200) });
+        outUntil = Date.now() + OUTAGE_COOLDOWN_MS;
       }
       throw Object.assign(new ZaiCodingError(res.status, text.slice(0, 500)), { endpoint: "zai-coding" });
     }
