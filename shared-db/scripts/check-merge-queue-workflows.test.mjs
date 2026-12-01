@@ -512,15 +512,95 @@ test('the production run ends its promotion freeze even when the apply job is sk
   assert.ok(job.indexOf(checkout) < job.indexOf(backstop), 'the checkout must precede the release that needs it')
 })
 
-// #6805 follow-up: the selector's backstop freeze, armed before every
+function declaredNeeds(jobBlock) {
+  const inlineArray = /^ {4}needs:\s*\[([^\]]*)\]/m.exec(jobBlock)
+  if (inlineArray) {
+    return new Set(inlineArray[1].split(',').map((item) => item.trim()).filter(Boolean))
+  }
+  const single = /^ {4}needs:\s*([A-Za-z0-9_-]+)\s*$/m.exec(jobBlock)
+  if (single) return new Set([single[1]])
+  const multi = /^ {4}needs:\s*\n((?: {6}- [A-Za-z0-9_-]+\s*\n?)+)/m.exec(jobBlock)
+  if (multi) {
+    return new Set([...multi[1].matchAll(/^ {6}- ([A-Za-z0-9_-]+)/gm)].map((m) => m[1]))
+  }
+  return new Set()
+}
+
+function stepIfReferencesNeedsProblems(workflowText) {
+  const problems = []
+  for (const [jobId, block] of jobBlocks(workflowText)) {
+    const stepsAt = block.indexOf('\n    steps:\n')
+    if (stepsAt < 0) continue
+    const lines = block.slice(stepsAt).split('\n')
+    for (let i = 0; i < lines.length; i += 1) {
+      const match = /^ {8}if:\s*(.*)$/.exec(lines[i])
+      if (!match) continue
+      let expr = match[1].trim()
+      if (/^[>|][+-]?$/.test(expr)) {
+        const cont = []
+        while (i + 1 < lines.length && /^ {10}\S/.test(lines[i + 1])) {
+          i += 1
+          cont.push(lines[i].trim())
+        }
+        expr = cont.join(' ')
+      }
+      const codeOnly = expr.replace(/#.*$/, '')
+      if (/\bneeds\./.test(codeOnly)) {
+        problems.push(`job "${jobId}" has a step-level if: referencing needs.* (${expr})`)
+      }
+    }
+  }
+  return problems
+}
+
+function undeclaredNeedsProblems(workflowText) {
+  const problems = []
+  for (const [jobId, block] of jobBlocks(workflowText)) {
+    const declared = declaredNeeds(block)
+    const nonComment = block.replace(/^\s*#.*$/gm, '')
+    for (const [, dep] of nonComment.matchAll(/\bneeds\.([A-Za-z0-9_-]+)\./g)) {
+      if (!declared.has(dep)) {
+        problems.push(`job "${jobId}" reads needs.${dep}.* without declaring "${dep}" in needs:`)
+      }
+    }
+  }
+  return problems
+}
+
+function evalBackstopGate(ifExpr, { target, mergedPreviewSourcePr = '', mergedPreviewSourcePrMap = '', automaticProductionPromotionResult }) {
+  const body = ifExpr.trim().replace(/^\$\{\{\s*|\s*\}\}$/g, '')
+  const js = body
+    .replace(/\balways\(\)/g, 'true')
+    .replace(/\binputs\.target\b/g, JSON.stringify(target))
+    .replace(/\binputs\.merged_preview_source_pr\b/g, JSON.stringify(mergedPreviewSourcePr))
+    .replace(/\binputs\.merged_preview_source_pr_map\b/g, JSON.stringify(mergedPreviewSourcePrMap))
+    .replace(/\benv\.AUTOMATIC_PRODUCTION_PROMOTION_RESULT\b/g, JSON.stringify(automaticProductionPromotionResult ?? ''))
+    .replace(/==/g, '===')
+    .replace(/!=/g, '!==')
+  assert.doesNotMatch(js, /\b(?:inputs|env|needs|steps|github)\./, `unrecognized context in gate expression: ${ifExpr}`)
+  return Boolean(new Function(`return (${js})`)())
+}
+
+// #6805 follow-up & #6823: the selector's backstop freeze, armed before every
 // post-merge preview, must end with a preview run that dispatched nothing, and
-// only that owner's freeze may be released there.
+// only that owner's freeze may be released there. Because GitHub Actions does
+// not permit `needs.*` in step-level `if:`, the notify job exposes
+// `needs.automatic-production-promotion.result` via job-level `env:` while
+// keeping its own `if: always()` guarantee intact.
 test('a failed post-merge preview releases only the selector backstop freeze', () => {
   const text = readWorkflow('shared-supabase-migrations.yml')
   const job = jobBlockByName(text, 'Nudge the production queue')
+  assert.ok(job, 'the notify job was not found in shared-supabase-migrations.yml')
+  assert.match(job, /^ {4}if: always\(\) && github\.event_name == 'workflow_dispatch'$/m, 'notify-production-queue must keep its job-level always() guarantee')
+  assert.ok(declaredNeeds(job).has('automatic-production-promotion'), 'notify-production-queue must declare automatic-production-promotion in needs:')
+  assert.match(
+    job,
+    /^ {4}env:\n(?: {6}.*\n)* {6}AUTOMATIC_PRODUCTION_PROMOTION_RESULT: \$\{\{ needs\.automatic-production-promotion\.result \}\}$/m,
+    'notify-production-queue must expose needs.automatic-production-promotion.result via job-level env:',
+  )
   const release = stepBlock(job, 'Release the selector backstop freeze when this preview run dispatched no production apply')
   assert.ok(release, 'the failed-preview backstop release is missing from the notify job')
-  const gate = /^ {8}if: always\(\) && inputs\.target == 'preview' && \(inputs\.merged_preview_source_pr != '' \|\| inputs\.merged_preview_source_pr_map != ''\) && needs\.automatic-production-promotion\.result != 'success'$/m
+  const gate = /^ {8}if: always\(\) && inputs\.target == 'preview' && \(inputs\.merged_preview_source_pr != '' \|\| inputs\.merged_preview_source_pr_map != ''\) && env\.AUTOMATIC_PRODUCTION_PROMOTION_RESULT != '' && env\.AUTOMATIC_PRODUCTION_PROMOTION_RESULT != 'success'$/m
   assert.match(release, gate)
   assert.match(release, /continue-on-error: true/)
   assert.match(release, /--release-promotion-freeze --owner automatic-promotion-backstop$/m)
@@ -528,6 +608,45 @@ test('a failed post-merge preview releases only the selector backstop freeze', (
   const checkout = stepBlock(job, 'Check out the coordination CLI for the failed-preview backstop freeze release')
   assert.ok(checkout && job.indexOf(checkout) < job.indexOf(release), 'the release needs its checkout first')
   assert.match(checkout, gate)
+
+  const releaseIf = /^ {8}if: (.+)$/m.exec(release)?.[1]
+  const checkoutIf = /^ {8}if: (.+)$/m.exec(checkout)?.[1]
+  assert.equal(checkoutIf, releaseIf, 'checkout and release must share the exact same gate')
+  // Success/takeover: qualification dispatched production, so the backstop
+  // release must NEVER fire (for either single-PR or multi-PR preview maps).
+  assert.equal(evalBackstopGate(releaseIf, { target: 'preview', mergedPreviewSourcePr: '6812', automaticProductionPromotionResult: 'success' }), false)
+  assert.equal(evalBackstopGate(releaseIf, { target: 'preview', mergedPreviewSourcePrMap: '{"1":6812}', automaticProductionPromotionResult: 'success' }), false)
+  // Missing/empty env must fail closed rather than racing qualification.
+  assert.equal(evalBackstopGate(releaseIf, { target: 'preview', mergedPreviewSourcePr: '6812', automaticProductionPromotionResult: '' }), false)
+  // Non-success outcomes (failed preview skipped promotion, or qualification failed/cancelled) release the backstop freeze.
+  for (const outcome of ['failure', 'cancelled', 'skipped']) {
+    assert.equal(evalBackstopGate(releaseIf, { target: 'preview', mergedPreviewSourcePr: '6812', automaticProductionPromotionResult: outcome }), true)
+    assert.equal(evalBackstopGate(releaseIf, { target: 'preview', mergedPreviewSourcePrMap: '{"1":6812}', automaticProductionPromotionResult: outcome }), true)
+  }
+  // Non-preview or non-merged-preview runs never trigger the backstop release.
+  assert.equal(evalBackstopGate(releaseIf, { target: 'production', mergedPreviewSourcePr: '6812', automaticProductionPromotionResult: 'failure' }), false)
+  assert.equal(evalBackstopGate(releaseIf, { target: 'preview', automaticProductionPromotionResult: 'failure' }), false)
+})
+
+test('shared-supabase-migrations.yml never uses needs.* in step-level if: and declares every needs.* dependency (#6823)', () => {
+  const text = readWorkflow('shared-supabase-migrations.yml')
+  assert.deepEqual(stepIfReferencesNeedsProblems(text), [])
+  assert.deepEqual(undeclaredNeedsProblems(text), [])
+
+  // Negative fixtures: both checks must catch the exact #6823 failure modes.
+  const stepNeedsFixture = text.replace(
+    'env.AUTOMATIC_PRODUCTION_PROMOTION_RESULT != \'success\'',
+    'needs.automatic-production-promotion.result != \'success\'',
+  )
+  assert.notEqual(stepNeedsFixture, text)
+  assert.equal(stepIfReferencesNeedsProblems(stepNeedsFixture).length, 1)
+
+  const missingNeedsFixture = text.replace(
+    'needs: [validate, preview, automatic-production-promotion, production-dry-run, production-apply-review, production-apply, index-maintenance]',
+    'needs: [validate, preview, production-dry-run, production-apply-review, production-apply, index-maintenance]',
+  )
+  assert.notEqual(missingNeedsFixture, text)
+  assert.equal(undeclaredNeedsProblems(missingNeedsFixture).length, 1)
 })
 
 // #5937 behavior 2 / review finding #5958 Finding 1. The freeze check in
