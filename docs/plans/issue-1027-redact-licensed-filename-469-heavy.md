@@ -13,10 +13,10 @@ Written November 25, 2026, 4:05 PM EST on `al8960ofc` by Claude (session b5bcb2f
 
 ## STATUS — read before executing
 
-| Step | State (Nov 25, 2026) | Evidence / artifact |
+| Step | State (Dec 1, 2026) | Evidence / artifact |
 |---|---|---|
-| 1. Redact the filename in `backfill-run-log.json` | ⬜ open | — |
-| 2. Add a guard test over `verification/` | ⬜ open | — |
+| 1. Redact the filename in `backfill-run-log.json` | ✅ done | `verification/469-heavy/backfill-run-log.json:38` set to `"[licensed filename redacted]"`; `JSON.parse` exited 0; scan of `verification/` (excl. `.private/`) returned 0 matches |
+| 2. Add a guard test over `verification/` | ✅ done | `verification/no-licensed-filenames.test.mjs` failed on `verification/469-heavy/backfill-run-log.json:38` before redaction (1 fail) and passed after (2/2 pass); wired into `.github/workflows/ci.yml:80` |
 | 3. Merge, comment, close #1027 | ⬜ open | — |
 
 **Start at Step 1.**
