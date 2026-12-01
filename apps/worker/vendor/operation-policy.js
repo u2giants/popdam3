@@ -120,12 +120,30 @@ export const OP_CONFLICTS = {
   "ai-tag-bakeoff": ["rebuild-style-groups", "reprocess-metadata", "propagate-group-tags", "ai-tag-group-profiles", "refresh-group-metadata"],
   "propagate-group-tags": ["ai-tag-untagged", "ai-tag-new", "ai-tag-all", "ai-tag-groups", "ai-tag-parallel", "ai-tag-bakeoff", "ai-tag-group-profiles"],
   "refresh-group-metadata": ["ai-tag-untagged", "ai-tag-new", "ai-tag-all", "ai-tag-groups", "ai-tag-parallel", "ai-tag-bakeoff", "ai-tag-group-profiles"],
-  "rebuild-style-groups": ["ai-tag-untagged", "ai-tag-new", "ai-tag-all", "ai-tag-groups", "ai-tag-parallel", "ai-tag-bakeoff", "rich-pdf-extract", "ai-tag-group-profiles"],
+  "rebuild-style-groups": [
+    "ai-tag-untagged",
+    "ai-tag-new",
+    "ai-tag-all",
+    "ai-tag-groups",
+    "ai-tag-parallel",
+    "ai-tag-bakeoff",
+    "rich-pdf-extract",
+    "ai-tag-group-profiles",
+  ],
   "rich-pdf-extract": ["rebuild-style-groups"],
   // Both tagging runs share one worker loop and one model route: PopSG waits
   // for the whole-library PopDAM run instead of halving its speed.
   "ai-tag-popsg": ["ai-tag-parallel"],
-  "reprocess-metadata": ["ai-tag-untagged", "ai-tag-new", "ai-tag-all", "ai-tag-groups", "ai-tag-parallel", "ai-tag-bakeoff", "erp-enrichment", "ai-tag-group-profiles"],
+  "reprocess-metadata": [
+    "ai-tag-untagged",
+    "ai-tag-new",
+    "ai-tag-all",
+    "ai-tag-groups",
+    "ai-tag-parallel",
+    "ai-tag-bakeoff",
+    "erp-enrichment",
+    "ai-tag-group-profiles",
+  ],
   "backfill-sku-names": ["erp-enrichment"],
   "erp-enrichment": ["reprocess-metadata", "backfill-sku-names"],
   // rebuild-image-vectors mass-enqueues image-embed index jobs while ai-tag-all
