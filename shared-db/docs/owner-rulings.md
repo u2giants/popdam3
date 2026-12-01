@@ -64,6 +64,8 @@ read-when: a citation says AGENTS.md §6.x or owner-rulings.md and you need to f
 | [6.44](owner-rulings-part-4.md#644-owner-ruling--solo-minnie-goes-under-minnie--minnie--me-the-mickey-mouse-family--minnie--me-placement-is-deleted-albert-hazan-2026-11-25) | OWNER RULING — solo Minnie goes under "Minnie" > "Minnie & Me"; the "Mickey Mouse Family > Minnie & Me" placement is deleted (Albert Hazan, 2026-11-25) |
 | [6.45](owner-rulings-part-4.md#645-owner-ruling--every-licensors-approval--submission-number-is-the-ba-under-its-own-name-albert-hazan-2026-11-27) | OWNER RULING — every licensor's approval / submission number is the BA#, under its own name (Albert Hazan, 2026-11-27) |
 | [6.46](owner-rulings-part-4.md#646-owner-ruling--designflow-is-authoritative-for-the-ba-it-pushes-to-coldlion-and-never-pulls-from-it-albert-hazan-2026-11-27) | OWNER RULING — DesignFlow is authoritative for the BA#; it pushes to ColdLion and never pulls from it (Albert Hazan, 2026-11-27) |
+| [6.47](owner-rulings-part-4.md#647-owner-ruling--retire-misfiled-legacy-mg06-property-dysa-albert-hazan-2026-11-29) | OWNER RULING — retire misfiled legacy MG06 property DY/SA (Albert Hazan, 2026-11-29, superseded by 6.48) |
+| [6.48](owner-rulings-part-4.md#648-owner-ruling--move-sa-under-nasa-coldlion-is-authoritative-fix-mistakes-at-the-source-albert-hazan-2026-11-30) | OWNER RULING — move SA under NASA and correct ColdLion mistakes at the source (Albert Hazan, 2026-11-30) |
 
 ---
 

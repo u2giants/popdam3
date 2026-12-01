@@ -9,7 +9,7 @@ read-when: deciding which source owns a Licensor or Property name, status or rel
 
 **Status:** Settled
 
-**Controlling owner rulings:** Albert Hazan, 2026-08-16, 2026-08-19, 2026-08-23, 2026-08-25, 2026-09-06, 2026-09-14, and 2026-11-29. The 2026-11-29 ruling records that Marvel ASGARD has been retired and all Marvel is now on Disney OPA (for submissions) and Disney DCP Vault (for style-guide assets). The 2026-09-14 ruling records that Disney, Marvel, and Lucasfilm / Star Wars are three separate Licensors. The 2026-09-06 ruling records that Paramount, Viacom Multi and Nickelodeon are one Licensor. The 2026-08-23 ruling establishes signed-contract authority for Warner Bros. licensing membership. The 2026-08-25 ruling records the Marvel portal-authority split effective December 2025.
+**Controlling owner rulings:** Albert Hazan, 2026-08-16, 2026-08-19, 2026-08-23, 2026-08-25, 2026-09-06, 2026-09-14, 2026-11-29, and 2026-11-30. The 2026-11-30 ruling (§6.48) moves SA under NASA and reaffirms ColdLion status authority. The 2026-11-29 Marvel ruling records that Marvel ASGARD has been retired and all Marvel is now on Disney OPA (for submissions) and Disney DCP Vault (for style-guide assets). The 2026-09-14 ruling records that Disney, Marvel, and Lucasfilm / Star Wars are three separate Licensors. The 2026-09-06 ruling records that Paramount, Viacom Multi and Nickelodeon are one Licensor. The 2026-08-23 ruling establishes signed-contract authority for Warner Bros. licensing membership. The 2026-08-25 ruling records the Marvel portal-authority split effective December 2025.
 
 **Structure at a glance:** [One-page structure map](../licensing-master-data-structure-map.md) — layers, live table counts, relationship rules, and where each mapping stands.
 
@@ -247,7 +247,7 @@ This reading was flagged as a policy judgement — not a mechanical fact — by 
 
 ## Refresh cadence and conflict handling
 
-Authorized licensor sources run at least weekly. Within their Property coverage, an authorized source wins disagreements about Property spelling or ownership. Outside that coverage, ColdLion-only Property data under a Licensor with no scrape data is canonical. ColdLion remains authoritative for Licensor names and normally for Property Active/Inactive, except where a signed entitlement schedule is explicitly controlling, as it is for Warner Bros. When identity or coverage is ambiguous, retain evidence and send it to review rather than guessing.
+Authorized licensor sources run at least weekly. Within their Property coverage, an authorized source wins disagreements about Property spelling or ownership. Outside that coverage, ColdLion-only Property data under a Licensor with no scrape data is canonical. ColdLion remains authoritative for Licensor names and normally for Property Active/Inactive, except where a signed entitlement schedule is explicitly controlling, as it is for Warner Bros. The §6.48 ruling directs corrections to ColdLion. When identity or coverage is ambiguous, retain evidence and send it to review rather than guessing.
 
 ## Implementation and evidence
 

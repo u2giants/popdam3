@@ -127,7 +127,7 @@ begin
   if (select status::text from core.property where licensor_id = v_lic and code = 'N'||v_s) <> 'active' then
     raise exception '#2541 contract: ColdLion sync failed to reactivate ordinary inactive property';
   end if;
-  if (v_res->>'status_changed')::int <> 2 then
+  if (v_res->>'status_changed')::int is distinct from 2 then
     raise exception '#2541 contract: expected status_changed=2, got %', v_res;
   end if;
 end;
