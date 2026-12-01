@@ -4251,6 +4251,15 @@ export type Database = {
       }
     }
     Functions: {
+      _reconcile_ambiguous_bulk_operation_core: {
+        Args: {
+          p_actor: string
+          p_expected_revision: number
+          p_op_key: string
+          p_reason: string
+        }
+        Returns: Json
+      }
       acknowledge_taxonomy_sync_alert: {
         Args: { p_acknowledgement: Json; p_alert_id: string }
         Returns: Json
@@ -5404,6 +5413,14 @@ export type Database = {
               rows_examined: number
             }[]
           }
+      reconcile_ambiguous_bulk_operation: {
+        Args: {
+          p_expected_revision: number
+          p_op_key: string
+          p_reason: string
+        }
+        Returns: Json
+      }
       reconcile_stale_sg_files_batch: {
         Args: {
           p_batch_size?: number
@@ -5867,6 +5884,10 @@ export type Database = {
           p_size_bytes: number
         }
         Returns: string
+      }
+      sweep_ambiguous_bulk_operations: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
       }
       sync_clickup_tasks: {
         Args: { p_mode?: string; p_snapshot: Json }
