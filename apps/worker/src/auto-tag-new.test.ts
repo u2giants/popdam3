@@ -1,6 +1,6 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { maybeQueueAutoTagging, resetAutoTagForTests, AUTO_TAG_CHECK_MS, type AutoTagDeps } from "./auto-tag-new.js";
+import { maybeQueueAutoTagging, resetAutoTagForTests, AUTO_TAG_CHECK_MS, FAILED_RETRY_MS, type AutoTagDeps } from "./auto-tag-new.js";
 import type { OpState } from "./types.js";
 
 function deps(over: Partial<AutoTagDeps> = {}, ops: Record<string, OpState> = {}) {
@@ -22,6 +22,8 @@ test("queues both systems when new files wait and runs are idle", async () => {
   assert.equal(calls[1].state.run_id, "popsg-run");
   assert.equal(calls[1].rev, 7);
   assert.equal(calls[0].state.status, "queued");
+  assert.equal(calls[0].state.cursor, 0, "a run without a cursor is failed by the loop");
+  assert.equal(JSON.parse(JSON.stringify(calls[1].state)).cursor, 0);
 });
 
 test("leaves running or queued runs alone", async () => {
@@ -41,4 +43,11 @@ test("does nothing when nothing is waiting, when switched off, or between checks
   assert.deepEqual(await maybeQueueAutoTagging(s.d), []);
   s.advance(AUTO_TAG_CHECK_MS);
   assert.equal((await maybeQueueAutoTagging(s.d)).length, 2);
+});
+
+test("waits 30 minutes before restarting a run that failed", async () => {
+  const recent = new Date(1_000_000_000_000 - 60_000).toISOString();
+  const old = new Date(1_000_000_000_000 - FAILED_RETRY_MS - 1).toISOString();
+  const { d } = deps({}, { "ai-tag-new": { status: "failed", updated_at: recent }, "ai-tag-popsg": { status: "failed", updated_at: old } });
+  assert.deepEqual(await maybeQueueAutoTagging(d), ["ai-tag-popsg"]);
 });
