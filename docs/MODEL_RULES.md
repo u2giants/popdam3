@@ -103,6 +103,20 @@ OpenRouter. Regular OpenRouter PDF extraction is unchanged when selected.
 - Model config: `admin_config.AI_TASK_MODELS.rich_pdf_extraction` (defaults to `deepseek-chat` in code). JSON mode (`response_format: json_object`).
 - General rule: for a cacheable, high-volume LLM batch, prefer the direct provider API over OpenRouter. See `docs/RICH_PDF_EXTRACTION.md` and `docs/KNOWN_QUIRKS.md` #64.
 
+### Worker provider call reporting
+
+Filter Railway worker logs for `openrouter-call`. Nonempty windows report their
+actual start, end and duration, including a partial window at graceful shutdown.
+Rows group calls by task, model and host. When OpenRouter does not identify a
+provider, the row uses `openrouter`. The direct endpoints use `openai-direct`
+and `straitly` on both success and failure.
+
+`error_class` counts final failed calls. `retry_error_class` counts failed
+requests that were retried. Latency percentiles describe the final request and
+exclude time spent waiting between attempts. `schema_error_class` counts parse
+and validation failures separately, including JSON repair. Clients that bypass
+this worker call path have separate reporting.
+
 ### ERP Product Category Classification
 - Uses OpenRouter to classify ERP items into product categories when deterministic MG code rules can't resolve them.
 - Model config: `admin_config.AI_TASK_MODELS.text_classification`; the current default in `apps/worker/src/handlers/erp.ts` is `anthropic/claude-3.5-haiku`.

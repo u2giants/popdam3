@@ -14,7 +14,7 @@
  */
 
 import { logger } from "./logger.js";
-import { classifyOpenRouterError, currentOpenRouterTask, recordOpenRouterCall } from "./openrouter-call-log.js";
+import { classifyOpenRouterError, currentOpenRouterTask, recordOpenRouterCall, recordOpenRouterRetry } from "./openrouter-call-log.js";
 import { getOpenAiRouting, isOpenAiDirectModel, isOpenAiModel, openAiDirectModelId } from "./openai-route.js";
 import { isZaiModel, zaiCodingOnly, zaiCodingOnlyCompletion } from "./zai-coding.js";
 import { getStraitlyApiKey, straitlyRouting, openRouterCheapestRouting } from "./provider-api-key.js";
@@ -666,6 +666,20 @@ function batchErrorText(value: unknown): string {
   try { return JSON.stringify(value); } catch { return String(value); }
 }
 
+interface ChatCallTelemetry {
+  ignored?: string[];
+  via?: string;
+  attemptStarted?: number;
+  responseStatus?: number;
+  responseProvider?: string | null;
+}
+
+function chatCallHost(via?: string, provider?: string | null): string | undefined {
+  if (via === "OpenAI") return "openai-direct";
+  if (via === "Straitly") return "straitly";
+  return provider || via?.toLowerCase();
+}
+
 // ── Main call ────────────────────────────────────────────────────────────────
 
 export async function chatCompletion(
@@ -675,20 +689,20 @@ export async function chatCompletion(
 ): Promise<ChatCompletionResult> {
   const started = Date.now();
   const task = currentOpenRouterTask();
-  const callMeta: { ignored?: string[]; via?: string } = {};
+  const callMeta: ChatCallTelemetry = {};
   // Owner ruling 2026-11-30: with ZAI_CODING_ONLY=on every z-ai/ GLM call goes to the
   // z.ai subscription. This is the one choke point, so no path can reach OpenRouter.
   if (isZaiModel(request.model) && await zaiCodingOnly()) return zaiCodingOnlyCompletion(request, timeoutMs);
   try {
     const result = await chatCompletionUnlogged(apiKey, request, timeoutMs, callMeta);
-    const empty = !result.toolCalls?.length && !result.content?.trim();
+    const empty = !result.toolCalls?.length && (typeof result.content === "string" ? !result.content.trim() : !result.content);
     recordOpenRouterCall({
       task,
       model: request.model,
-      host: result.providerInfo?.provider,
+      host: chatCallHost(callMeta.via, result.providerInfo?.provider),
       ok: !empty,
-      latencyMs: Date.now() - started,
-      httpStatus: 200,
+      latencyMs: Date.now() - (callMeta.attemptStarted ?? started),
+      httpStatus: callMeta.responseStatus ?? 200,
       errorClass: empty ? "empty" : undefined,
       ignored: callMeta.ignored,
     });
@@ -706,16 +720,17 @@ export async function chatCompletion(
     }
     return result;
   } catch (error) {
-    const status = (error as { status?: unknown })?.status;
+    const errorStatus = (error as { status?: unknown })?.status;
+    const status = typeof errorStatus === "number" ? errorStatus : callMeta.responseStatus;
     const providerInfo = (error as { providerInfo?: OpenRouterProviderInfo })?.providerInfo;
     const errorClass = classifyOpenRouterError(error);
     recordOpenRouterCall({
       task,
       model: request.model,
-      host: providerInfo?.provider,
+      host: chatCallHost(callMeta.via, providerInfo?.provider ?? callMeta.responseProvider),
       ok: false,
-      latencyMs: Date.now() - started,
-      httpStatus: typeof status === "number" ? status : undefined,
+      latencyMs: Date.now() - (callMeta.attemptStarted ?? started),
+      httpStatus: status,
       errorClass,
       ignored: callMeta.ignored,
     });
@@ -728,12 +743,12 @@ export async function chatCompletion(
           taskScope: task || "*",
           outcome: classifyObservationOutcome({
             ok: false,
-            httpStatus: typeof status === "number" ? status : undefined,
+            httpStatus: typeof errorStatus === "number" ? errorStatus : undefined,
             errorMessage: error instanceof Error ? error.message : String(error),
           }),
           detail: buildSafeObservationDetail({
             method: "chat",
-            httpStatus: typeof status === "number" ? status : undefined,
+            httpStatus: typeof errorStatus === "number" ? errorStatus : undefined,
             latencyMs: Date.now() - started,
             errorClass,
           }),
@@ -748,7 +763,7 @@ async function chatCompletionUnlogged(
   apiKey: string,
   request: ChatCompletionRequest,
   timeoutMs: number,
-  callMeta?: { ignored?: string[]; via?: string },
+  callMeta: ChatCallTelemetry,
 ): Promise<ChatCompletionResult> {
   if (request.model.trim().endsWith(":batch")) {
     throw new Error("Batch-only models require the durable asynchronous Batch API path");
@@ -774,6 +789,7 @@ async function chatCompletionUnlogged(
   const openAiRouting = isOpenAiModel(request.model) ? await getOpenAiRouting() : null;
   const openAiDirect = Boolean(openAiRouting && (forceOpenAiDirect || openAiRouting.route === "direct"));
   const openAiApiKey = openAiRouting?.apiKey ?? "";
+  if (openAiDirect) callMeta.via = "OpenAI";
   if (openAiDirect && !openAiApiKey) {
     throw new OpenRouterError(401, "OPENAI_API_KEY is not configured; set it in Settings or switch OpenAI models to OpenRouter");
   }
@@ -796,6 +812,7 @@ async function chatCompletionUnlogged(
   let straitlyInFlightCounted = straitlyShare;
   if (straitlyInFlightCounted) straitlyInFlight++;
   let label = "OpenRouter";
+  callMeta.via ??= label;
   try {
   const straitlyKey = straitlyAllowed ? await getStraitlyApiKey() : null;
   let straitly = straitlyKey !== null;
@@ -873,17 +890,24 @@ async function chatCompletionUnlogged(
     ? { Authorization: `Bearer ${straitlyKey}`, "Content-Type": "application/json" }
     : openRouterHeaders(apiKey);
   label = openAiDirect ? "OpenAI" : straitly ? "Straitly" : "OpenRouter";
-  if (callMeta) {
-    callMeta.via = label;
-    callMeta.ignored = !openAiDirect && !straitly
-      ? (currentRequest as { provider?: ChatCompletionRequest["provider"] }).provider?.ignore?.filter((h) => h.toLowerCase() !== "straitly")
-      : undefined;
-  }
+  callMeta.via = label;
+  callMeta.ignored = !openAiDirect && !straitly
+    ? (currentRequest as { provider?: ChatCompletionRequest["provider"] }).provider?.ignore?.filter((h) => h.toLowerCase() !== "straitly")
+    : undefined;
+  const recordRetry = (error: unknown) => recordOpenRouterRetry({
+    task: currentOpenRouterTask(),
+    model: request.model,
+    host: chatCallHost(label, callMeta.responseProvider),
+    errorClass: classifyOpenRouterError(error),
+  });
   let failedOverToStraitly = false;
   let lastError: Error | null = null;
 
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
     let response: Response;
+    callMeta.attemptStarted = Date.now();
+    callMeta.responseStatus = undefined;
+    callMeta.responseProvider = undefined;
     try {
       response = await fetch(url, {
         method: "POST",
@@ -894,12 +918,15 @@ async function chatCompletionUnlogged(
     } catch (e) {
       lastError = e instanceof Error ? e : new Error(String(e));
       if (attempt < MAX_RETRIES) {
+        recordRetry(lastError);
         await new Promise((r) => setTimeout(r, 2000 * (attempt + 1)));
         continue;
       }
       throw lastError;
     }
 
+    callMeta.responseStatus = response.status;
+    callMeta.responseProvider = pickHeader(response.headers, ["x-openrouter-provider", "openrouter-provider"]);
     if (response.ok) {
       const data = await response.json() as Record<string, unknown>;
       return parseChatCompletionResult(apiKey, data, response.headers, timeoutMs, false, openAiDirect, straitly);
@@ -913,6 +940,7 @@ async function chatCompletionUnlogged(
       const retryAfter = Math.min(Number.isFinite(parsedRetryAfter) && parsedRetryAfter > 0 ? parsedRetryAfter : 5, 60);
       logger.warn("openrouter: rate limited", { attempt, retryAfter, via: label });
       if (attempt < MAX_RETRIES) {
+        recordRetry({ status: response.status });
         await new Promise((r) => setTimeout(r, retryAfter * 1000));
         continue;
       }
@@ -922,6 +950,7 @@ async function chatCompletionUnlogged(
     if (response.status >= 500 && attempt < MAX_RETRIES) {
       // Drain the body so the socket is released before retrying.
       await response.text().catch(() => "");
+      recordRetry({ status: response.status });
       logger.warn("openrouter: transient error, retrying", { status: response.status, attempt });
       await new Promise((r) => setTimeout(r, 2000 * (attempt + 1)));
       continue;
@@ -936,10 +965,11 @@ async function chatCompletionUnlogged(
       if (fallbackMode !== null && fallbackKey) {
         markOpenRouterLimited(response.status);
         if (!skipStraitly) {
+          recordRetry({ status: response.status });
           failedOverToStraitly = true;
           straitly = true;
           label = "Straitly";
-          if (callMeta) callMeta.via = label;
+          callMeta.via = label;
           url = STRAITLY_URL;
           headers = { Authorization: `Bearer ${fallbackKey}`, "Content-Type": "application/json" };
           currentRequest = toStraitlyRequest(request);
@@ -961,6 +991,7 @@ async function chatCompletionUnlogged(
       const { [unsupported]: _dropped, ...rest } = currentRequest as Record<string, unknown>;
       currentRequest = rest;
       attempt--;
+      recordRetry({ status: response.status });
       continue;
     }
 
@@ -975,6 +1006,7 @@ async function chatCompletionUnlogged(
       });
       currentRequest = { ...currentRequest, tool_choice: nextChoice };
       attempt--; // don't count this against retry budget
+      recordRetry({ status: response.status });
       continue;
     }
 
