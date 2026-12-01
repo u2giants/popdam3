@@ -17,10 +17,10 @@ Related, already merged: cleanup plan [issue-1200-19](issue-1200-19-downloadable
 |---|---|---|
 | 0. Finding 1 (UNC paths rejected) | ✅ not a bug | Ran main's `public/downloads/popdam-open.js` under `cscript` on Windows 11 (al8960ofc, 2026-11-25, Explorer call replaced by an echo): `\\localhost\c$\Windows` → opened; `C:\Windows\notepad.exe` → opened parent; `\\.\c:` → refused. The illegal-character set does not contain `\`. |
 | 0b. Finding 3 (32-bit wscript path) | ✅ no change needed | A 32-bit caller's `System32` is redirected to `SysWOW64\wscript.exe`, which runs the same JScript; nothing breaks. Recorded so nobody "fixes" it. |
-| 1. Permanent handler test | ⬜ open | |
-| 2. Verified download of the handler | ⬜ open | |
-| 3. Download from the current site, not a fixed host | ⬜ open | |
-| 4. Document installer behaviour | ⬜ open | |
+| 1. Permanent handler test | ✅ done (2026-12-01) | Added `src/test/popdam-open-handler.test.ts` executing `public/downloads/popdam-open.js` in `node:vm` with stubbed `WScript` and `ActiveXObject` (`11/11` cases green). |
+| 2. Verified download of the handler | ✅ done (2026-12-01) | Updated `winStep1` in `src/pages/DownloadsPage.tsx` to check `StartsWith("// PopDAM's Windows URL handler.")` before creating `C:\PopDAM` / writing `popdam-open.js`, and updated `winStep2` to exit `1` if `C:\PopDAM\popdam-open.js` is missing. Live Windows execution awaits deploy (Step 5). |
+| 3. Download from the current site, not a fixed host | ✅ done (2026-12-01) | Updated `src/pages/DownloadsPage.tsx` to build the Step 1 URL from `window.location.origin`; confirmed no SSR usage of `DownloadsPage`; added `src/test/downloads-snippets.test.ts` (`2/2` cases green). |
+| 4. Document installer behaviour | ✅ done (2026-12-01) | Added `## Open Folder on Windows` to `docs/POPDAM_HELPER.md` and updated missing-handler messages in `public/downloads/install-popdam-protocol.bat` (CRLF preserved) and `public/downloads/install-popdam-protocol.ps1`. |
 | 5. Deploy + live proof | ⬜ open | |
 
 **Fresh session starts at step 1.**

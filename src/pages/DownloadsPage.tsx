@@ -79,9 +79,14 @@ export default function DownloadsPage() {
   const seaMac = seadrive?.mac_url ?? SEADRIVE_FALLBACK;
   const seaWin = seadrive?.win_url ?? SEADRIVE_FALLBACK;
 
-  const winStep1 = `New-Item -ItemType Directory -Path 'C:\\PopDAM' -Force | Out-Null; Invoke-WebRequest -UseBasicParsing -Uri 'https://dam.designflow.app/downloads/popdam-open.js' -OutFile 'C:\\PopDAM\\popdam-open.js' -ErrorAction Stop; Write-Host '[OK] Downloaded C:\\PopDAM\\popdam-open.js'`;
+  const origin =
+    typeof window !== "undefined" && window.location?.origin
+      ? window.location.origin
+      : "https://dam.designflow.app";
 
-  const winStep2 = `New-Item -Path 'HKCU:\\Software\\Classes\\popdam\\shell\\open\\command' -Force | Out-Null; Set-ItemProperty -Path 'HKCU:\\Software\\Classes\\popdam' -Name '(Default)' -Value 'URL:PopDAM Protocol'; New-ItemProperty -Path 'HKCU:\\Software\\Classes\\popdam' -Name 'URL Protocol' -PropertyType String -Value '' -Force | Out-Null; Set-ItemProperty -Path 'HKCU:\\Software\\Classes\\popdam\\shell\\open\\command' -Name '(Default)' -Value ('"{0}\\System32\\wscript.exe" "C:\\PopDAM\\popdam-open.js" "%1"' -f $env:SystemRoot); Write-Host '[OK] Protocol handler registered'`;
+  const winStep1 = `$r = Invoke-WebRequest -UseBasicParsing -Uri '${origin}/downloads/popdam-open.js' -ErrorAction Stop; if (-not $r.Content.StartsWith("// PopDAM's Windows URL handler.")) { Write-Host '[X] Download was not the PopDAM handler — nothing saved'; exit 1 }; New-Item -ItemType Directory -Path 'C:\\PopDAM' -Force | Out-Null; Set-Content -Path 'C:\\PopDAM\\popdam-open.js' -Value $r.Content -Encoding ASCII; Write-Host '[OK] Downloaded C:\\PopDAM\\popdam-open.js'`;
+
+  const winStep2 = `if (-not (Test-Path 'C:\\PopDAM\\popdam-open.js')) { Write-Host '[X] Run step 1 first'; exit 1 }; New-Item -Path 'HKCU:\\Software\\Classes\\popdam\\shell\\open\\command' -Force | Out-Null; Set-ItemProperty -Path 'HKCU:\\Software\\Classes\\popdam' -Name '(Default)' -Value 'URL:PopDAM Protocol'; New-ItemProperty -Path 'HKCU:\\Software\\Classes\\popdam' -Name 'URL Protocol' -PropertyType String -Value '' -Force | Out-Null; Set-ItemProperty -Path 'HKCU:\\Software\\Classes\\popdam\\shell\\open\\command' -Name '(Default)' -Value ('"{0}\\System32\\wscript.exe" "C:\\PopDAM\\popdam-open.js" "%1"' -f $env:SystemRoot); Write-Host '[OK] Protocol handler registered'`;
 
   return (
     <div className="container max-w-4xl py-8 space-y-6">
