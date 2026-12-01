@@ -215,16 +215,29 @@ class SelectionTests(unittest.TestCase):
         receipts={ref:{'operation_id':op,'target':target,'policy_digest':digest}}
         self.assertEqual(automatic.failed_attempts_for_operation([run],op,target,digest,receipts.get),1)
 
-    def test_rerun_attempt_counts_toward_attempt_cap(self):
+    def test_successful_rerun_does_not_count_and_failed_rerun_counts_once(self):
         op,target,digest='test-operation','preview','digest-1'
-        run_ok,ref_ok=self._maintenance_run(op,target,'a'*40,conclusion='success',run_attempt=2)
-        run_fail,ref_fail=self._maintenance_run(op,target,'b'*40,conclusion='failure',run_attempt=2)
-        receipts={
-            ref_ok:{'operation_id':op,'target':target,'policy_digest':digest},
+        ok_runs=[];receipts={}
+        for ch in ('a','b','c'):
+            run_ok,ref_ok=self._maintenance_run(op,target,ch*40,conclusion='success',run_attempt=2)
+            ok_runs.append(run_ok)
+            receipts[ref_ok]={'operation_id':op,'target':target,'policy_digest':digest}
+        self.assertEqual(automatic.failed_attempts_for_operation(ok_runs,op,target,digest,receipts.get),0)
+
+        run_fail_rerun,ref_fail=self._maintenance_run(op,target,'d'*40,conclusion='failure',run_attempt=2)
+        run_ok_3,ref_ok_3=self._maintenance_run(op,target,'e'*40,conclusion='success',run_attempt=3)
+        run_fail_1,ref_fail_1=self._maintenance_run(op,target,'f'*40,conclusion='failure',run_attempt=1)
+        run_fail_2,ref_fail_2=self._maintenance_run(op,target,'1'*40,conclusion='failure',run_attempt=3)
+        receipts.update({
             ref_fail:{'operation_id':op,'target':target,'policy_digest':digest},
-        }
-        self.assertGreaterEqual(automatic.failed_attempts_for_operation([run_ok],op,target,digest,receipts.get),1)
-        self.assertEqual(automatic.failed_attempts_for_operation([run_fail],op,target,digest,receipts.get),2)
+            ref_ok_3:{'operation_id':op,'target':target,'policy_digest':digest},
+            ref_fail_1:{'operation_id':op,'target':target,'policy_digest':digest},
+            ref_fail_2:{'operation_id':op,'target':target,'policy_digest':digest},
+        })
+        self.assertEqual(automatic.failed_attempts_for_operation([run_fail_rerun],op,target,digest,receipts.get),1)
+        self.assertEqual(automatic.failed_attempts_for_operation([run_fail_rerun,run_ok_3],op,target,digest,receipts.get),1)
+        self.assertEqual(automatic.failed_attempts_for_operation([run_fail_1,run_fail_rerun],op,target,digest,receipts.get),2)
+        self.assertEqual(automatic.failed_attempts_for_operation([run_fail_1,run_fail_rerun,run_fail_2],op,target,digest,receipts.get),3)
 
     def test_attempt_matching_rejects_operation_id_prefix_collision(self):
         digest='digest-1'
@@ -244,14 +257,52 @@ class SelectionTests(unittest.TestCase):
         runs=[{'display_title':t,'conclusion':'failure','run_attempt':1} for t in bad_titles]
         self.assertEqual(automatic.failed_attempts_for_operation(runs,op,target,digest,lambda ref:None),0)
 
-    def test_unreadable_or_missing_dispatch_receipt_counts_fail_closed(self):
+    def test_missing_dispatch_receipt_counts_fail_closed(self):
+        op,target,digest='test-operation','preview','digest-1'
+        runs=[self._maintenance_run(op,target,ch*40)[0] for ch in ('a','b','c')]
+        self.assertEqual(automatic.failed_attempts_for_operation(runs[:1],op,target,digest,lambda _:None),1)
+        self.assertEqual(automatic.failed_attempts_for_operation(runs,op,target,digest,lambda _:None),3)
+
+    def test_unreadable_or_malformed_dispatch_receipt_refuses_fail_closed(self):
         op,target,digest='test-operation','preview','digest-1'
         run,_=self._maintenance_run(op,target,'a'*40)
         def raise_cpe(_):raise subprocess.CalledProcessError(1,'git')
         def raise_val(_):raise ValueError('bad json')
-        for reader in (lambda _:None,lambda _:'corrupt',lambda _:[],raise_cpe,raise_val):
+        bad_readers=(
+            raise_cpe,
+            raise_val,
+            lambda _:'corrupt',
+            lambda _:[],
+            lambda _:123,
+            lambda _:{},
+            lambda _:{'operation_id':op},
+            lambda _:{'operation_id':op,'target':target},
+            lambda _:{'operation_id':op,'target':target,'policy_digest':''},
+            lambda _:{'operation_id':op,'target':target,'policy_digest':None},
+            lambda _:{'operation_id':op,'target':target,'policy_digest':123},
+            lambda _:{'operation_id':'','target':target,'policy_digest':'old-digest'},
+            lambda _:{'operation_id':op,'target':'','policy_digest':'old-digest'},
+        )
+        for reader in bad_readers:
             with self.subTest(reader=reader):
-                self.assertEqual(automatic.failed_attempts_for_operation([run],op,target,digest,reader),1)
+                with self.assertRaises(maintenance.Refusal):
+                    automatic.failed_attempts_for_operation([run],op,target,digest,reader)
+
+    def test_main_refuses_fail_closed_on_unreadable_dispatch_receipt(self):
+        policy={'schema_version':1,'operations':{'test-operation':entry()}}
+        run,_=self._maintenance_run('test-operation','preview','a'*40)
+        with tempfile.TemporaryDirectory() as root:
+            path=Path(root)/'policy.json';path.write_text(json.dumps(policy))
+            receipts=MagicMock()
+            receipts.read.side_effect=lambda ref:None if ref.endswith('/complete') else (_ for _ in ()).throw(subprocess.CalledProcessError(1,'gh'))
+            with patch.dict(os.environ,{'GITHUB_REPOSITORY':maintenance.REPO}),patch.object(maintenance,'POLICY',path),\
+                 patch.object(maintenance,'Receipts',return_value=receipts),patch.object(maintenance,'gh',return_value={'sha':'b'*40}),\
+                 patch.object(promotion,'workflow_runs',side_effect=[[],[run]]),\
+                 patch.object(promotion,'prefetch_holds',return_value=lambda pr:[]),\
+                 patch.object(automatic.subprocess,'run') as dispatch,patch.object(sys,'argv',['automatic_index_maintenance.py']):
+                with self.assertRaises(maintenance.Refusal):
+                    automatic.main()
+            dispatch.assert_not_called()
 
     def test_mismatched_receipt_identity_counts_fail_closed(self):
         op,target,digest='test-operation','preview','digest-1'
