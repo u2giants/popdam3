@@ -92,18 +92,32 @@ export async function assessRelease({ repository, head, manifest, policy, branch
   return { ...identity, status: 'ready', requirements: proven, catalog_sha256: hash(JSON.stringify(catalog)) };
 }
 
-function command(args, { input, timeout = 60_000, token } = {}) {
-  // Reads without an explicit token use DFLOW_GITHUB_READ_TOKEN inside the
-  // shared transport (shared-db#6772); writes use the operator credential.
-  const executor = token ? ((file, argv, options) => execFileSync(file, argv, { ...options, env: { ...process.env, GH_TOKEN: token } })) : undefined;
-  try { return runGitHubCommand(args, { executor, input, timeoutMs: timeout, maxBuffer: 20 * 1024 * 1024 }); }
+export function command(args, { input, timeout = 60_000, token, bypassReadToken = false, env = process.env, run = runGitHubCommand, spawn = execFileSync } = {}) {
+  // Reads without an explicit token or bypassReadToken use DFLOW_GITHUB_READ_TOKEN
+  // inside the shared transport (shared-db#6772), as do the direct
+  // runGitHubCommand reads (binary encoding:null artifact zips and the -i 404
+  // check, which bypass command() only to preserve binary output or error.stdout).
+  // Writes, explicit token calls, and bypassReadToken use the specified/operator credential.
+  const executor = token
+    ? ((file, argv, options) => spawn(file, argv, { ...options, env: { ...env, GH_TOKEN: token } }))
+    : (bypassReadToken ? ((file, argv, options) => spawn(file, argv, { ...options, env })) : undefined);
+  try { return run(args, { executor, input, timeoutMs: timeout, maxBuffer: 20 * 1024 * 1024 }); }
   catch { throw Error(`GitHub operation refused or unavailable: ${args[0]}`); }
 }
-function api(endpoint, body, { token } = {}) {
+export function api(endpoint, body, { token, bypassReadToken = false, env = process.env, run = runGitHubCommand, spawn = execFileSync } = {}) {
   const args = ['api', endpoint];
   if (body !== undefined) args.push('--method', 'POST', '--input', '-');
-  const output = command(args, { token, input: body === undefined ? undefined : JSON.stringify(body) });
+  const output = command(args, { token, bypassReadToken, env, run, spawn, input: body === undefined ? undefined : JSON.stringify(body) });
   return output.trim() ? JSON.parse(output) : null;
+}
+export function assertOperatorApiReserve({ env = process.env, read = api } = {}) {
+  const operatorToken = env.GH_TOKEN || env.SYNC_TOKEN;
+  const remaining = read('rate_limit', undefined, {
+    ...(operatorToken ? { token: operatorToken } : { bypassReadToken: true }),
+    env,
+  })?.resources?.core?.remaining;
+  if (!Number.isSafeInteger(remaining) || remaining < 1000) throw Error('GitHub API reserve is unavailable');
+  return remaining;
 }
 function pages(endpoint, limit = 5) {
   const rows = [];
@@ -978,8 +992,7 @@ export async function main() {
     throw Error('Observer executes only from canonical main with --observe');
   assertObserverSource(process.env, execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8', timeout: 10_000 }).trim());
   const policy = JSON.parse(readFileSync(policyPath, 'utf8'));
-  const remaining = api('rate_limit').resources.core.remaining;
-  if (!Number.isSafeInteger(remaining) || remaining < 1000) throw Error('GitHub API reserve is unavailable');
+  assertOperatorApiReserve();
   const factsCache = new Map(), evidenceCache = new Map();
   const memo = (cache, key, fn) => {
     if (!cache.has(key)) cache.set(key, fn());
