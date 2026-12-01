@@ -1466,3 +1466,51 @@ test('protected SQL source validates actual PR SQL and never executes PR helper 
   assert.equal(git(source,['rev-parse','HEAD']),sourceSha)
  } finally {rmSync(directory,{recursive:true,force:true,maxRetries:20,retryDelay:250})}
 })
+
+test('governed --data-root boundary refuses CHECK_SQL_RESERVED_VERSIONS override (#6800)', () => {
+  const directory = mkdtempSync(path.join(process.env.TMPDIR ?? '/tmp', 'protected-sql-reserved-'))
+  const source = path.join(directory, 'source')
+  const data = path.join(directory, 'data')
+  const reservedFile = path.join(directory, 'reserved.txt')
+  const git = (root, args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+  const init = (root) => {
+    mkdirSync(root, { recursive: true })
+    git(root, ['init', '-q'])
+    git(root, ['config', 'gc.auto', '0'])
+    git(root, ['config', 'maintenance.auto', 'false'])
+    git(root, ['config', 'user.name', 'Test'])
+    git(root, ['config', 'user.email', 'test@example.invalid'])
+  }
+  try {
+    init(source)
+    cpSync(path.join(repoRoot, 'scripts'), path.join(source, 'scripts'), { recursive: true })
+    git(source, ['add', 'scripts'])
+    git(source, ['commit', '-qm', 'trusted source'])
+    const sourceSha = git(source, ['rev-parse', 'HEAD'])
+
+    init(data)
+    mkdirSync(path.join(data, 'supabase/migrations'), { recursive: true })
+    writeFileSync(path.join(data, 'supabase/migrations/20261201000000_main.sql'), 'create table core.a (id int);\n')
+    for (const name of ['20260621150714_foundation.sql', '20260621150815_app_core.sql', '20260621151024_domain_tables.sql', '20260621151155_api_rls_realtime.sql']) {
+      cpSync(path.join(repoRoot, 'supabase/migrations', name), path.join(data, 'supabase/migrations', name))
+    }
+    git(data, ['add', '.'])
+    git(data, ['commit', '-qm', 'base'])
+    git(data, ['update-ref', 'refs/remotes/origin/main', 'HEAD'])
+
+    writeFileSync(path.join(data, 'supabase/migrations/20261101000000_backdated.sql'), 'create or replace function popsg.safe_fn() returns int language sql as $$ select 1 $$;\n')
+    git(data, ['add', '.'])
+    git(data, ['commit', '-qm', 'backdated PR data'])
+    writeFileSync(reservedFile, '20261101000000\n')
+
+    const result = spawnSync(
+      bashCommand,
+      [path.join(source, 'scripts/check-sql.sh'), '--data-root', data, '--head-sha', git(data, ['rev-parse', 'HEAD']), '--source-sha', sourceSha],
+      { cwd: data, encoding: 'utf8', env: { ...process.env, GITHUB_BASE_REF: 'main', DATABASE_URL: '', CHECK_SQL_RESERVED_VERSIONS: toBashPath(reservedFile) } },
+    )
+    assert.equal(result.status, 2, result.stdout + result.stderr)
+    assert.match(result.stderr, /Data boundary forbids test overrides/)
+  } finally {
+    rmSync(directory, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 })
+  }
+})

@@ -7,7 +7,7 @@ if [[ "$#" -gt 0 ]]; then
   [[ "$#" = 6 && "$1" = --data-root && "$3" = --head-sha && "$5" = --source-sha ]] || { echo 'Explicit data root/head/source identity required' >&2; exit 2; }
   root_dir="$(node "$source_dir/scripts/lib/agent-evidence-paths.mjs" --data-root "$2" --head-sha "$4" --source-root "$source_dir" --source-sha "$6")"
   # Guard seams cannot override a security-bound actual PR data inventory.
-  for boundary_var in CHECK_SQL_MIGRATION_DIR CHECK_SQL_MAIN_NEWEST CHECK_SQL_MIGRATIONS_ONLY CHECK_SQL_EOL_DIFF_FILE CHECK_SQL_PLPGSQL_LINT_FILES; do
+  for boundary_var in CHECK_SQL_MIGRATION_DIR CHECK_SQL_MAIN_NEWEST CHECK_SQL_MIGRATIONS_ONLY CHECK_SQL_EOL_DIFF_FILE CHECK_SQL_PLPGSQL_LINT_FILES CHECK_SQL_RESERVED_VERSIONS; do
     [[ -z "${!boundary_var:-}" ]] || { echo 'Data boundary forbids test overrides' >&2; exit 2; }
   done
   cd "$root_dir"
