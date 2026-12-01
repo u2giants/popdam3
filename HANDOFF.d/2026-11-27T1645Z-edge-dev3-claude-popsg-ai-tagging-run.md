@@ -1,10 +1,12 @@
 ---
 summary: Monitor the PopSG AI image-tagging run (ai-tag-popsg) to completion.
 kind: handoff
-status: open
+status: closed
 read-when: Continuing PopSG AI tagging or checking its run.
 ---
 # Handoff — PopSG AI image tagging run: monitor to completion
+
+> Closed 2026-12-01: run completed, 221,034/221,034 tagged, 0 failed (last tag 9:15 PM EST 2026-11-30). Follow-ups shipped in #1494, #1500, #1502, #1506.
 
 ## 1. Goal
 Tag all PopSG style-guide files with previews (221,034 active) with model `z-ai/glm-5.3-flash` (owner-mandated; never switch), via the PopDAM tagger path.
