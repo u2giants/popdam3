@@ -1,13 +1,13 @@
 ---
 summary: Plan for issue 1505: catalog-guided PopSG picture tagger, vision_ai wipe, vision-v2 re-tag, and Search test set no-regression proof.
 kind: plan
-status: open
+status: done
 read-when: Working on ai-tag-popsg, PopSG vision tags, or catalog-guided tagging.
 ---
 
 # Issue 1505 — catalog-guided PopSG picture tagger
 
-Handoff: [HANDOFF.d/2026-11-27T2110Z-edge-dev3-claude-popsg-guided-tagger.md](../../HANDOFF.d/2026-11-27T2110Z-edge-dev3-claude-popsg-guided-tagger.md)
+Handoff (retired on closeout): `HANDOFF.d/2026-11-27T2110Z-edge-dev3-claude-popsg-guided-tagger.md` (deleted on closeout)
 Issue: https://github.com/u2giants/popdam3/issues/1505
 
 ## STATUS (update on every change)
@@ -23,7 +23,7 @@ Issue: https://github.com/u2giants/popdam3/issues/1505
 | 6. Sample run + quality check | ✅ 2026-11-27 6:50 PM EST | run `popsg-guided-20261127` at concurrency 8: 57 files, 0 failures; 25 character-tagged files all on-property; 6 thumbnails viewed correct (issue #1505 comment 7230406824) |
 | 7. Full re-tag | ✅ done 2026-11-30 9:15:58 PM EST | `vision-v2` finished (`221,034` completed, `0` failed, `0` pending; `0` terminal `content_filtered`/`image_unavailable`; `0` new OpenRouter 401s after 2026-11-30 10:42 AM EST; `2,694,155` `vision_ai` tag links). `BULK_OPERATIONS.ai-tag-popsg.status = completed` (`run_id = popsg-guided-20261127`, cursor `ffffbf64-bb7b-470e-831d-17c9b2f7a8a4`). `admin_config.ZAI_CODING_ONLY` DB value remains `{"value": "on"}`; per PRs `#1592` (`1a30e7cd`) and `#1594` (`8b858e5d`) (`docs/KNOWN_QUIRKS-ai-tagging.md` #62), worker routing ignores that flag, tries the z.ai subscription first, overflows to OpenRouter when busy/limited/errored, and retries up to 8 OpenRouter hosts on sensitive-content refusals. Note: `30` newly ingested active thumbnail files from the 2026-11-30 9:00:15 PM EST nightly crawl (`created_at` 9:10:33 PM EST, UUIDs behind cursor) remain untagged. |
 | 7a. Failover: OpenRouter 402/403 key or credit limit → Straitly, then resume run | ✅ 2026-11-29 9:40 AM EST | PR #1521 merged `b89a9f93`; Railway deployment `3f509438` SUCCESS; live Straitly failover verified (`101,427 → 101,429` completed, `119,607 → 119,605` failed) |
-| 8. Search test set, no PopSG regression | 🟡 proof run 46666155269 (2026-12-01 9:25 AM EST) | `Search test set` run [`46666155269`](https://github.com/u2giants/popdam3/actions/runs/46666155269) (`issue-1505-after-vision-v2`): `dam` `136/137` (`0` errors, `precision_top10 = 0.977`), `sg_guides` `64/65` (+4 vs baseline `46033084361` `60/65`, `0` errors, `precision_top10 = 0.854`), `sg_files` `64/65` (+7 vs baseline `46033084361` `57/65`, `0` errors, `precision_top10 = 0.998`). Every PopSG `character` (`38/38`), `licensor` (`10/10`), and `nonsense` (`2/2`) case passed (`0` PopSG vision-v2 regression). Sole miss across all three engines is `mis-086` (`kind: misspelling`), root-caused to a `core.character` addition on 2026-11-29 7:43 PM EST taking the alphabetical edit-distance-1 tie-break in `SEARCH_SPELLING_NAMES` (refreshed 2026-12-01 9:08:58 AM EST) — tracked in [#1608](https://github.com/u2giants/popdam3/issues/1608). Re-run `Search test set` for `>= 137/65/65` after `#1608` lands (or close `#1505` if owner/coordinator accepts `46666155269` as `#1505` proof). |
+| 8. Search test set, no PopSG regression | ✅ done 2026-12-01 10:11 AM EST | `Search test set` run [`46674573438`](https://github.com/u2giants/popdam3/actions/runs/46674573438) (`2026-12-01 10:11 AM EST`): `dam` `137/137` (`0` errors, `precision_top10 = 0.978`, `p50 = 1571 ms`, `p95 = 3189 ms`), `sg_guides` `65/65` (+5 vs baseline `46033084361` `60/65`, `0` errors, `precision_top10 = 0.858`, `p50 = 1128 ms`, `p95 = 3137 ms`), `sg_files` `65/65` (+8 vs baseline `46033084361` `57/65`, `0` errors, `precision_top10 = 1`, `p50 = 965 ms`, `p95 = 2643 ms`). Follows `#1608` fix (`PR #1610` merged `dda5f9d4`, `deploy-supabase.yml` run `46674275538` `success`); advisory `#1532` noted (scores satisfy acceptance at `137/65/65` without a Phase 2 rule-version bump). |
 | 9. Phase 2: scraped file-name candidates (shared-db) | ✅ 2026-11-29 | Live via `popcre/shared-db#7222` (migration `20261225151501`, promoted `46284491562`) + `u2giants/popdam3#1531` (merged `1f764f9ed`, deployed `fa161006`). Live 960-file check: 589 → 637 files with character lists, 0 cross-licensor leaks |
 
 A fresh session starts at the first ⬜ row.
