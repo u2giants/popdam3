@@ -24,6 +24,22 @@ export type RankedListCacheEntry = {
   promise: Promise<string[]>;
 };
 
+export const styleGroupRankedListCache = new Map<string, RankedListCacheEntry>();
+
+/** Test/refresh hook: drop every cached ranked-filtered style-group list. */
+export function clearStyleGroupRankedListCache(): void {
+  styleGroupRankedListCache.clear();
+}
+
+const searchIdCaches = new Set<Map<string, SearchIdCacheEntry>>();
+
+/** Test/refresh hook: drop every cached full-text ID lookup so refresh re-runs RPCs. */
+export function clearFullTextSearchIdCaches(): void {
+  for (const cache of searchIdCaches) {
+    cache.clear();
+  }
+}
+
 export function setRankedListCacheEntry(
   cache: Map<string, RankedListCacheEntry>,
   key: string,
@@ -71,6 +87,7 @@ export interface FullTextSearchSpec {
 export function createFullTextSearchHelpers(spec: FullTextSearchSpec) {
   const { documentType, rpcName, idField, fallbackColumns } = spec;
   const searchIdCache = new Map<string, SearchIdCacheEntry>();
+  searchIdCaches.add(searchIdCache);
 
   /**
    * Build the ILIKE fallback OR filter across every searchable column for every

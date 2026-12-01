@@ -4,7 +4,14 @@ import type { Database } from "@/integrations/supabase/types";
 import { buildProductCategoryOrFilter } from "@/lib/product-category-filters";
 import { buildDamSearchFilters, fetchHybridSearchPage, getSearchMode, parseDamSearchFacets, keepAcrossFacetChange, sortByRank } from "@/lib/dam-search";
 import { sortByConceptThenRank } from "@/lib/search-concept-rank";
-import { createFullTextSearchHelpers, getOrLoadRankedIds, type RankedListCacheEntry } from "@/lib/full-text-search";
+import {
+  clearStyleGroupRankedListCache,
+  createFullTextSearchHelpers,
+  getOrLoadRankedIds,
+  styleGroupRankedListCache,
+} from "@/lib/full-text-search";
+
+export { clearStyleGroupRankedListCache };
 
 type WorkflowStatus = Database["public"]["Enums"]["workflow_status"];
 import type { AssetFilters, FacetCounts } from "@/types/assets";
@@ -53,13 +60,6 @@ export interface StyleGroup {
 
 const PAGE_SIZE = 200;
 const NO_MATCH_UUID = "00000000-0000-0000-0000-000000000000";
-
-const styleGroupRankedListCache = new Map<string, RankedListCacheEntry>();
-
-/** Test/refresh hook: drop every cached ranked-filtered list. */
-export function clearStyleGroupRankedListCache(): void {
-  styleGroupRankedListCache.clear();
-}
 
 const STYLE_GROUP_SEARCH_COLUMNS = [
   "sku",

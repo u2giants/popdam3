@@ -4,6 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 const search = vi.hoisted(() => vi.fn());
 const countsRpc = vi.hoisted(() => vi.fn());
+const resetCaches = vi.hoisted(() => vi.fn());
 const mode = vi.hoisted(() => ({ value: 'hybrid' }));
 vi.mock('@/integrations/supabase/client', () => {
   const chain = (data: unknown) => {
@@ -18,7 +19,20 @@ vi.mock('@/integrations/supabase/client', () => {
 });
 vi.mock('@/lib/dam-search', async (original) => ({ ...await original<typeof import('@/lib/dam-search')>(), getSearchMode: () => Promise.resolve(mode.value), fetchHybridSearchPage: search, invalidateSearchMode: vi.fn() }));
 vi.mock('@/hooks/useStyleGroups', async (original) => ({ ...await original<typeof import('@/hooks/useStyleGroups')>(), useStyleGroupCount: () => ({ data: 0 }), useUngroupedCount: () => ({ data: 0 }), useTotalAssetCount: () => ({ data: 0 }), useStyleGroupAssetCount: () => ({ data: 0 }) }));
-vi.mock('@/hooks/useAssets', async (original) => ({ ...await original<typeof import('@/hooks/useAssets')>(), useVisibilityDate: () => ({ data: '2020-01-01' }), useFilterOptions: () => ({ licensors: [], properties: [] }), usePathFacets: () => ({ data: {} }), useProductMaterials: () => ({ data: [] }) }));
+vi.mock('@/hooks/useAssets', async (original) => {
+  const actual = await original<typeof import('@/hooks/useAssets')>();
+  return {
+    ...actual,
+    resetLibrarySearchCaches: () => {
+      resetCaches();
+      actual.resetLibrarySearchCaches();
+    },
+    useVisibilityDate: () => ({ data: '2020-01-01' }),
+    useFilterOptions: () => ({ licensors: [], properties: [] }),
+    usePathFacets: () => ({ data: {} }),
+    useProductMaterials: () => ({ data: [] }),
+  };
+});
 vi.mock('@/hooks/useDamCustomers', () => ({ useDamCustomerFacets: () => ({ data: [] }) }));
 vi.mock('@/hooks/useIsAdmin', () => ({ useIsAdmin: () => ({ isAdmin: false }) }));
 vi.mock('@/hooks/useAgentStatus', () => ({ useAgentStatus: () => ({}) }));
@@ -39,7 +53,7 @@ vi.mock('@/components/library/BulkActionBar', () => ({ default: () => null }));
 vi.mock('@/components/library/PaginationBar', () => ({ default: () => null }));
 import LibraryPage from '@/pages/Index';
 
-beforeEach(() => { mode.value='hybrid'; countsRpc.mockReset(); search.mockReset().mockResolvedValue({ ids: [], totalCount: 0, hasMore: false, facets: {} }); });
+beforeEach(() => { mode.value='hybrid'; countsRpc.mockReset(); resetCaches.mockReset(); search.mockReset().mockResolvedValue({ ids: [], totalCount: 0, hasMore: false, facets: {} }); });
 it('searches only the visible mode, restores both directions and preserves refresh/cache/retry', async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   render(<QueryClientProvider client={client}><LibraryPage /></QueryClientProvider>);
@@ -121,4 +135,34 @@ it('does not publish previous-filter facets while a new scoped response is pendi
   resolve({ids:[],totalCount:0,hasMore:false,facets:{fileType:{ai:17},status:{},workflowStatus:{},stage:{'fixture-stage':17},isLicensed:{true:17,false:0}}});
   await waitFor(()=>expect(screen.getByTestId('facets')).toHaveTextContent('"ai":17'));
   expect(countsRpc).not.toHaveBeenCalled();client.clear();
+});
+
+it('Refresh and Retry clear the ranked search caches before re-reading', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  render(<QueryClientProvider client={client}><LibraryPage /></QueryClientProvider>);
+
+  fireEvent.change(screen.getByRole('textbox', { name: 'Search' }), { target: { value: 'mug' } });
+  await waitFor(() => expect(search).toHaveBeenCalledWith(expect.objectContaining({ query: 'mug', documentType: 'style_group' })));
+
+  resetCaches.mockClear();
+  search.mockClear();
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+  await waitFor(() => expect(search).toHaveBeenCalledTimes(1));
+  expect(search).toHaveBeenLastCalledWith(expect.objectContaining({ query: 'mug', documentType: 'style_group' }));
+  expect(resetCaches).toHaveBeenCalledTimes(1);
+  expect(resetCaches.mock.invocationCallOrder[0]).toBeLessThan(search.mock.invocationCallOrder[0]);
+
+  search.mockRejectedValueOnce(new Error('Search unavailable'));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Search' }), { target: { value: 'failed' } });
+  await screen.findByRole('alert');
+
+  resetCaches.mockClear();
+  search.mockClear();
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await waitFor(() => expect(search).toHaveBeenCalledTimes(1));
+  expect(search).toHaveBeenLastCalledWith(expect.objectContaining({ query: 'failed', documentType: 'style_group' }));
+  expect(resetCaches).toHaveBeenCalledTimes(1);
+  expect(resetCaches.mock.invocationCallOrder[0]).toBeLessThan(search.mock.invocationCallOrder[0]);
+  await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+  client.clear();
 });
