@@ -102,13 +102,22 @@ def gh_json(endpoint: str) -> Any:
 
 
 def download_artifact_zip(artifact_id: int, destination: Path) -> None:
-    with destination.open("wb") as handle:
-        subprocess.run(
-            ["gh", "api", f"repos/{REPOSITORY}/actions/artifacts/{artifact_id}/zip"],
-            check=True,
-            stdout=handle,
-            stderr=subprocess.PIPE,
-        )
+    # Read-only. Retry transient GitHub artifact-download errors before failing
+    # closed (#7356: run 46671962179 failed on a single zip fetch error).
+    for attempt in range(3):
+        try:
+            with destination.open("wb") as handle:
+                subprocess.run(
+                    ["gh", "api", f"repos/{REPOSITORY}/actions/artifacts/{artifact_id}/zip"],
+                    check=True,
+                    stdout=handle,
+                    stderr=subprocess.PIPE,
+                )
+            return
+        except subprocess.CalledProcessError:
+            if attempt == 2:
+                raise
+            time.sleep(5 * (attempt + 1))
 
 
 def validate_request(run_id: str, digest: str, sha: str, allowlist: str) -> list[str]:
@@ -336,6 +345,21 @@ def verify(
     return output
 
 
+def _append_refund_sink(line: str) -> None:
+    sink = os.environ.get("REFUND_FAULT_EVIDENCE") or (
+        os.path.join(os.environ["RUNNER_TEMP"], "refund-fault-evidence.log")
+        if os.environ.get("RUNNER_TEMP")
+        else None
+    )
+    if not sink:
+        return
+    try:
+        with open(sink, "a", encoding="utf-8") as handle:
+            handle.write(line + "\n")
+    except OSError:
+        pass
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--review-run-id", required=True)
@@ -352,7 +376,13 @@ def main() -> int:
             allowlist_raw=args.allowlist,
             output_dir=args.output_dir,
         )
-    except (EvidenceError, OSError, subprocess.CalledProcessError, zipfile.BadZipFile) as exc:
+    except subprocess.CalledProcessError as exc:
+        print(f"::error::Production apply review evidence rejected: {exc}", file=sys.stderr)
+        infra = f"CI INFRASTRUCTURE: production review evidence fetch failed ({exc}); NO MIGRATION WAS APPLIED"
+        print(f"::error::{infra}", file=sys.stderr)
+        _append_refund_sink(infra)
+        return 1
+    except (EvidenceError, OSError, zipfile.BadZipFile) as exc:
         print(f"::error::Production apply review evidence rejected: {exc}", file=sys.stderr)
         return 1
     print(f"Verified immutable production review evidence: {output}")

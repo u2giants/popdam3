@@ -726,6 +726,7 @@ class FreshRecheckBeforeDispatch(unittest.TestCase):
              mock.patch.object(m, "dispatch") as sent, \
              mock.patch.object(m, "prune_claims", lambda *a: None), \
              mock.patch.object(m, "claim_dispatch", lambda *a: True), \
+             mock.patch.object(m, "recover_dead_preview_lease", lambda *a: False), \
              mock.patch.object(sys, "argv", ["x"]), \
              mock.patch.dict(os.environ, {"GITHUB_REPOSITORY": "o/r"}), \
              contextlib.redirect_stdout(io.StringIO()) as out:
@@ -2057,6 +2058,17 @@ class RefundFaultClassifier(unittest.TestCase):
         self.assertFalse(classifier.classify_failure(
             "::error::REFUSED: refs/db-coordination/production is occupied\n"))
 
+    def test_preview_lease_contention_is_refundable(self):
+        # #7356: runs 46716441862/46717758766/46719289550 refused only because
+        # dead run 46673429993 held refs/db-coordination/preview.
+        text = ("::error::REFUSED: refs/db-coordination/preview is occupied; "
+                "hold_reason lease:preview held by preview lease 1dfb18668ae2, "
+                "holder github-actions:46673429993, PR #7346, run 46673429993, "
+                "acquired 2026-12-01T15:01:30.822Z\n")
+        self.assertTrue(classifier.classify_failure(text))
+        self.assertFalse(classifier.classify_failure(
+            "::error::REFUSED: refs/db-coordination/preview is occupied\n"))
+
     def test_a_plain_sql_error_or_guard_refusal_stays_a_change_fault(self):
         for text in ("ERROR:  syntax error at or near \"select\"\n",
                      "REFUSED: merged_preview_source_pr is a post-merge APPLY\n",
@@ -3304,6 +3316,7 @@ class SelfScheduledRecheck(unittest.TestCase):
                      mock.patch.object(m, "claim_dispatch", return_value=True), \
                      mock.patch.object(m, "prune_claims", return_value=None), \
                      mock.patch.object(m, "backstop_freeze", return_value=False), \
+                     mock.patch.object(m, "recover_dead_preview_lease", return_value=False), \
                      mock.patch.object(m, "dispatch", return_value=None), \
                      mock.patch.object(m, "reconcile_stranded_marks", return_value=[]), \
                      mock.patch.object(m, "retry_orphaned_findings", return_value=[]), \
@@ -3418,3 +3431,239 @@ class OrphanedFindingRetry(unittest.TestCase):
                 mock.patch.object(m, "gh_write") as write:
             self.assertIn("not retried", m.retry_orphaned_findings("o/r", [self.entry(["fixer-deferred"])], self.now)[0])
         write.assert_not_called()
+
+
+class NoWriteRefusalsAreRefundEligible(unittest.TestCase):
+    """#7356: no-write refusals (occupied preview/production lease; production
+    apply review evidence download failure) must be refund-eligible rather than
+    consuming ordinary automatic attempts."""
+
+    PREVIEW_OCCUPIED_LOG = (
+        "preview\tUNKNOWN STEP\t2026-12-01T18:38:11.7675379Z ##[error]REFUSED: "
+        "refs/db-coordination/preview is occupied; hold_reason lease:preview held by "
+        "preview lease 1dfb18668ae2, holder github-actions:46673429993, PR #7346, "
+        "run 46673429993, acquired 2026-12-01T15:01:30.822Z\n"
+    )
+    EVIDENCE_DOWNLOAD_LOG = (
+        "Production apply review\tUNKNOWN STEP\t2026-12-01T14:53:48.7044401Z "
+        "##[error]Production apply review evidence rejected: Command "
+        "'['gh', 'api', 'repos/popcre/shared-db/actions/artifacts/15501920182/zip']' "
+        "returned non-zero exit status 1.\n"
+    )
+
+    @classmethod
+    def setUpClass(cls):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, ".github", "workflows", "shared-supabase-migrations.yml"), encoding="utf-8") as fh:
+            cls.workflow_text = fh.read()
+
+    def test_refundable_step_names_and_runtime_only_wording_match_workflow(self):
+        for name in m.REFUNDABLE_REFUSAL_STEPS | {m.RERUN_REFUSAL_STEP}:
+            self.assertIn(f"- name: {name}", self.workflow_text)
+        self.assertNotIn("##[error]", self.workflow_text)
+        for phrase in ("refs/db-coordination/preview is occupied",
+                       "Production apply review evidence rejected:"):
+            self.assertNotIn(phrase, self.workflow_text)
+
+    def _run_refund_check(self, jobs_by_attempt, logs_by_job, run=None, unknown_flag_once=False):
+        calls = []
+        seen_escape = False
+
+        def fake_sub(cmd, **kw):
+            nonlocal seen_escape
+            calls.append(list(cmd))
+            if "--allow-escape-sequences" in cmd and unknown_flag_once and not seen_escape:
+                seen_escape = True
+                return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="unknown flag: --allow-escape-sequences")
+            for job_id, text in logs_by_job.items():
+                if f"/actions/jobs/{job_id}/logs" in cmd[2]:
+                    return subprocess.CompletedProcess(cmd, 0, stdout=text, stderr="")
+            raise AssertionError(f"unexpected subprocess call: {cmd}")
+
+        run = run or {"id": 46716441862, "run_attempt": len(jobs_by_attempt)}
+        with mock.patch.object(m, "run_jobs",
+                               side_effect=lambda repo, rid, attempt=None: jobs_by_attempt[attempt or 1]), \
+                mock.patch.object(m.subprocess, "run", side_effect=fake_sub):
+            return m.refund_eligible_in_any_attempt("o/r", run), calls
+
+    def test_occupied_preview_lease_with_failed_marker_is_refund_eligible(self):
+        jobs = {1: [{"id": 142891655256, "name": "preview", "steps": [
+            {"name": "Acquire the exclusive GitHub-backed preview lane", "conclusion": "failure"},
+            {"name": m.REFUND_STEP, "conclusion": "failure"},
+        ]}]}
+        ok, calls = self._run_refund_check(jobs, {142891655256: self.PREVIEW_OCCUPIED_LOG})
+        self.assertTrue(ok)
+        self.assertIn("repos/o/r/actions/jobs/142891655256/logs", calls[0][2])
+
+    def test_evidence_download_error_on_attempt_1_with_rerun_refusal_on_attempt_2_is_refundable(self):
+        # Run 46671962179 shape: attempt 1 failed on artifact zip download,
+        # attempt 2 refused because a production apply run is never re-run.
+        jobs = {
+            1: [{"id": 142731556394, "name": "Production apply review (immutable evidence + hard guards)",
+                 "steps": [{"name": "Verify immutable production review evidence", "conclusion": "failure"}]}],
+            2: [{"id": 142865391309, "name": "Production apply review (immutable evidence + hard guards)",
+                 "steps": [{"name": "Refuse a re-run of a production apply run", "conclusion": "failure"}]}],
+        }
+        run = {"id": 46671962179, "run_attempt": 2}
+        ok, calls = self._run_refund_check(jobs, {142731556394: self.EVIDENCE_DOWNLOAD_LOG},
+                                           run=run, unknown_flag_once=True)
+        self.assertTrue(ok)
+        self.assertEqual(len(calls), 2)
+        self.assertIn("--allow-escape-sequences", calls[0])
+        self.assertNotIn("--allow-escape-sequences", calls[1])
+
+    def test_real_rejections_mixed_failures_echoed_text_and_unreadable_logs_are_not_refunded(self):
+        jobs_evidence = {1: [{"id": 10, "steps": [
+            {"name": "Verify immutable production review evidence", "conclusion": "failure"}]}]}
+        ok, _ = self._run_refund_check(
+            jobs_evidence,
+            {10: "##[error]Production apply review evidence rejected: downloaded artifact bytes do not match the pinned digest\n"},
+        )
+        self.assertFalse(ok)
+
+        ok, _ = self._run_refund_check(
+            jobs_evidence,
+            {10: "echo '##[error]REFUSED: refs/db-coordination/preview is occupied'\n"},
+        )
+        self.assertFalse(ok)
+
+        mixed_jobs = {1: [{"id": 11, "steps": [
+            {"name": "Acquire the exclusive GitHub-backed preview lane", "conclusion": "failure"},
+            {"name": "Bounded apply", "conclusion": "failure"},
+        ]}]}
+        ok, calls = self._run_refund_check(mixed_jobs, {11: self.PREVIEW_OCCUPIED_LOG})
+        self.assertFalse(ok)
+        self.assertEqual(calls, [])
+
+        rerun_only = {1: [{"id": 12, "steps": [
+            {"name": m.RERUN_REFUSAL_STEP, "conclusion": "failure"},
+        ]}]}
+        ok, calls = self._run_refund_check(rerun_only, {12: self.EVIDENCE_DOWNLOAD_LOG})
+        self.assertFalse(ok)
+        self.assertEqual(calls, [])
+
+        with mock.patch.object(m, "run_jobs", return_value=jobs_evidence[1]), \
+                mock.patch.object(m.subprocess, "run",
+                                  return_value=subprocess.CompletedProcess(["gh"], 1, stdout="", stderr="boom")):
+            self.assertFalse(m.refund_eligible_in_any_attempt("o/r", {"id": 99, "run_attempt": 1}))
+
+    def test_pr_7348_replay_with_three_occupied_preview_runs_is_not_parked(self):
+        pr = {"number": 7348, "merged_at": "2026-12-01T18:32:03Z", "versions": ["20261225153910"]}
+        runs = [
+            {"id": rid, "display_title": "DB preview apply 48d3 PR7348 20261225153910",
+             "status": "completed", "conclusion": "failure", "run_attempt": 1,
+             "created_at": ts}
+            for rid, ts in (
+                (46716441862, "2026-12-01T18:35:01Z"),
+                (46717758766, "2026-12-01T18:41:51Z"),
+                (46719289550, "2026-12-01T18:49:52Z"),
+            )
+        ]
+        jobs = [{"id": 142891655256, "steps": [
+            {"name": "Acquire the exclusive GitHub-backed preview lane", "conclusion": "failure"},
+            {"name": m.REFUND_STEP, "conclusion": "failure"},
+        ]}]
+        with mock.patch.object(m, "run_jobs", return_value=jobs), \
+                mock.patch.object(m.subprocess, "run",
+                                  return_value=subprocess.CompletedProcess(["gh"], 0, stdout=self.PREVIEW_OCCUPIED_LOG, stderr="")):
+            action, got, _ = m.decide([pr], runs, lambda n: [],
+                                      refunded=lambda r: m.refund_eligible_in_any_attempt("popcre/shared-db", r))
+            self.assertEqual((action, got["number"]), ("dispatch", 7348))
+            fourth = {**runs[-1], "id": 46720000000, "created_at": "2026-12-01T18:55:00Z"}
+            skipped = []
+            action4, _, _ = m.decide([pr], runs + [fourth], lambda n: [], skipped=skipped,
+                                     refunded=lambda r: m.refund_eligible_in_any_attempt("popcre/shared-db", r))
+            self.assertEqual(action4, "idle")
+            self.assertEqual(skipped[0]["refunds"], m.MAX_REFUNDS)
+            self.assertEqual(skipped[0]["exhausted"], 0)
+
+
+class DeadPreviewLeaseAutoRecovery(unittest.TestCase):
+    """#7356: before dispatching a preview rehearsal, auto-recover and release
+    a preview lease held by a conclusively dead run."""
+
+    def test_absent_preview_ref_skips_recovery(self):
+        calls = []
+        def fake(cmd, **kw):
+            calls.append(cmd)
+            return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="Not Found")
+        with mock.patch.object(m.subprocess, "run", side_effect=fake):
+            self.assertFalse(m.recover_dead_preview_lease("o/r"))
+        self.assertEqual(len(calls), 1)
+        self.assertIn("git/ref/db-coordination/preview", calls[0][2])
+
+    def test_dead_holder_is_recovered_and_released(self):
+        calls = []
+        def fake(cmd, **kw):
+            calls.append(list(cmd))
+            if cmd[:2] == ["gh", "api"]:
+                return subprocess.CompletedProcess(cmd, 0, stdout='{"ref":"refs/db-coordination/preview"}', stderr="")
+            if "--recover-exclusive" in cmd:
+                return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps({
+                    "recovered": True, "holderId": "automatic-promotion-recovery:99",
+                    "generation": 2, "previousOwnerSha": "abc123",
+                    "reason": "run 46673429993 is failure, its grace has elapsed",
+                }), stderr="")
+            if "--release-exclusive" in cmd:
+                return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps({"released": True}), stderr="")
+            raise AssertionError(f"unexpected call: {cmd}")
+        with mock.patch.object(m.subprocess, "run", side_effect=fake), \
+                mock.patch.dict(os.environ, {"GITHUB_RUN_ID": "99"}), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertTrue(m.recover_dead_preview_lease("o/r"))
+        self.assertEqual(len(calls), 3)
+        self.assertIn("--release-exclusive", calls[2])
+        self.assertIn("2", calls[2])
+        self.assertIn("auto-recovered and released dead holder", out.getvalue())
+
+    def test_live_holder_or_grace_refusal_does_not_release(self):
+        calls = []
+        def fake(cmd, **kw):
+            calls.append(list(cmd))
+            if cmd[:2] == ["gh", "api"]:
+                return subprocess.CompletedProcess(cmd, 0, stdout='{"ref":"refs/db-coordination/preview"}', stderr="")
+            return subprocess.CompletedProcess(cmd, 1, stdout=json.dumps({
+                "recovered": False, "reason": "run 123 is in_progress",
+            }), stderr="RECOVERY REFUSED")
+        with mock.patch.object(m.subprocess, "run", side_effect=fake), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertFalse(m.recover_dead_preview_lease("o/r"))
+        self.assertEqual(len(calls), 2)
+        self.assertIn("not auto-recoverable", out.getvalue())
+
+    def test_release_failure_after_recovery_warns_without_raising(self):
+        def fake(cmd, **kw):
+            if cmd[:2] == ["gh", "api"]:
+                return subprocess.CompletedProcess(cmd, 0, stdout="{}", stderr="")
+            if "--recover-exclusive" in cmd:
+                return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps({
+                    "recovered": True, "holderId": "h", "generation": 2,
+                }), stderr="")
+            return subprocess.CompletedProcess(cmd, 2, stdout="", stderr="release failed")
+        with mock.patch.object(m.subprocess, "run", side_effect=fake), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertFalse(m.recover_dead_preview_lease("o/r"))
+        self.assertIn("::warning::preview-lease: recovered dead holder", out.getvalue())
+
+    def test_main_runs_recovery_on_dispatch_and_skips_on_dry_run(self):
+        pr = {"number": 7, "merged_at": "2026-01-01T00:00:00Z", "versions": ["20260101000000"]}
+        for dry_run, expected_calls in ((True, 0), (False, 1)):
+            with self.subTest(dry_run=dry_run), \
+                 mock.patch.object(m, "gh", return_value={"sha": "abc"}), \
+                 mock.patch.object(m, "merged_migration_prs", return_value=[pr]), \
+                 mock.patch.object(m, "workflow_runs", return_value=[]), \
+                 mock.patch.object(m, "prefetch_holds", return_value=lambda n: []), \
+                 mock.patch.object(m, "is_held", return_value=[]), \
+                 mock.patch.object(m, "backstop_freeze", return_value=False), \
+                 mock.patch.object(m, "prune_claims", return_value=None), \
+                 mock.patch.object(m, "claim_dispatch", return_value=True), \
+                 mock.patch.object(m, "dispatch", return_value=None), \
+                 mock.patch.object(m, "reconcile_stranded_marks", return_value=[]), \
+                 mock.patch.object(m, "retry_orphaned_findings", return_value=[]), \
+                 mock.patch.object(m, "adopt_merged_findings", return_value=[]), \
+                 mock.patch.object(m, "recover_dead_preview_lease", return_value=True) as rec, \
+                 mock.patch.object(sys, "argv", ["x", "--dry-run"] if dry_run else ["x"]), \
+                 mock.patch.dict(os.environ, {"GITHUB_REPOSITORY": "o/r"}), \
+                 contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(m.main(m._time("2026-01-02T00:00:00Z")), 0)
+                self.assertEqual(rec.call_count, expected_calls)

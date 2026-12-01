@@ -78,6 +78,10 @@ COORDINATION_REFUSALS = (
     # #7070: the production lane lease was held by another pull request's
     # apply. Contention, not the change: PR #7119 parked on this alone.
     "refs/db-coordination/production is occupied; hold_reason lease:production held by",
+    # #7356: the preview lane lease was held by another (possibly dead) run's
+    # rehearsal or recovery. Contention, not the change: PR #7348 parked on runs
+    # 46716441862, 46717758766, 46719289550 when dead run 46673429993 held it.
+    "refs/db-coordination/preview is occupied; hold_reason lease:preview held by",
 )
 
 ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
