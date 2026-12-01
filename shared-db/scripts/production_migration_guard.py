@@ -743,7 +743,13 @@ FOREIGN_TARGET_MIGRATIONS = {
         "target": "designflow-nonprod",
         "project": "DesignFlow sandbox",
         "issue": "#7335",
-        "note": "Work issue popcre/designflow-item-master#205 / #6198 post-retention drop of DesignFlow non-production core.\"merchGroup_retired_20261112\" and core.\"merchGroupHeaders_retired_20261112\". Refuses wherever dflow_prod exists; shared preview and production are excluded.",
+        "note": "Work issue popcre/designflow-item-master#205 / #6198 post-retention drop of DesignFlow non-production core.\"merchGroup_retired_20261112\" and core.\"merchGroupHeaders_retired_20261112\". Refused on sandbox (run 46549383438: self-check named dflow_prod together with live schema dflow); superseded by 20261225153710. Shared preview and production are excluded.",
+    },
+    "20261225153710": {
+        "target": "designflow-nonprod",
+        "project": "DesignFlow sandbox",
+        "issue": "#7335",
+        "note": "Sandbox reissue of 20261225153610 (popcre/designflow-item-master#205 / #6198): drops DesignFlow non-production core.\"merchGroup_retired_20261112\" and core.\"merchGroupHeaders_retired_20261112\" with the dflow_prod self-check isolated in its own DO block. Shared preview and production are excluded.",
     },
     "20261225152909": {
         "target": "designflow-nonprod",
