@@ -14,7 +14,7 @@
 
 import { Readable } from "node:stream";
 import type { ReadableStream as WebReadableStream } from "node:stream/web";
-import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, PutObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { db } from "../supabase.js";
 import { logger } from "../logger.js";
 
@@ -28,7 +28,7 @@ const INSTALLER_FETCH_TIMEOUT_MS = 10 * 60 * 1000;
 // does not re-launch on every worker tick.
 const RETRY_COOLDOWN_MS = 60 * 60 * 1000;
 
-interface SeaDriveLatest {
+export interface SeaDriveLatest {
   version: string;
   mac_url: string | null;
   win_url: string | null;
@@ -37,7 +37,7 @@ interface SeaDriveLatest {
   checked_at: string;
 }
 
-interface SpacesCfg {
+export interface SpacesCfg {
   key: string;
   secret: string;
   region: string;
@@ -45,15 +45,26 @@ interface SpacesCfg {
   baseUrl: string;
 }
 
-async function readConfig<T = unknown>(keys: string[]): Promise<Record<string, T>> {
-  const { data } = await db().from("admin_config").select("key, value").in("key", keys);
+export type ConfigSelect = (keys: string[]) => PromiseLike<{
+  data: Array<{ key: string; value: unknown }> | null;
+  error: { message: string } | null;
+}>;
+
+export async function readConfig<T = unknown>(
+  keys: string[],
+  select: ConfigSelect = (k) => db().from("admin_config").select("key, value").in("key", k),
+): Promise<Record<string, T>> {
+  const { data, error } = await select(keys);
+  if (error) throw new Error(`admin_config read failed: ${error.message}`);
   const out: Record<string, T> = {};
   for (const row of data ?? []) out[row.key as string] = row.value as T;
   return out;
 }
 
-async function loadSpacesCfg(): Promise<SpacesCfg | null> {
-  const c = await readConfig<string>([
+async function loadSpacesCfg(
+  readCfg: <T = unknown>(keys: string[]) => Promise<Record<string, T>>,
+): Promise<SpacesCfg | null> {
+  const c = await readCfg<string>([
     "DO_SPACES_KEY", "DO_SPACES_SECRET", "DO_SPACES_REGION", "DO_SPACES_BUCKET", "DO_SPACES_BASE_URL",
   ]);
   if (!c.DO_SPACES_KEY || !c.DO_SPACES_SECRET || !c.DO_SPACES_BUCKET) return null;
@@ -88,14 +99,42 @@ export function parseDownloadPage(html: string): { version: string; mac: string 
   };
 }
 
-async function mirrorOne(
-  s3: S3Client,
+export interface SpacesClient {
+  send(command: HeadObjectCommand): Promise<{ ContentLength?: number }>;
+  send(command: PutObjectCommand): Promise<unknown>;
+}
+
+/** Check whether an installer object already exists in Spaces with non-zero length. */
+export async function objectExists(
+  s3: Pick<SpacesClient, "send">,
+  cfg: Pick<SpacesCfg, "bucket">,
+  key: string,
+): Promise<boolean> {
+  try {
+    const head = await s3.send(new HeadObjectCommand({ Bucket: cfg.bucket, Key: key }));
+    return typeof head?.ContentLength === "number" && head.ContentLength > 0;
+  } catch {
+    // 404 / NotFound or missing HEAD permission — fall back to upload.
+    return false;
+  }
+}
+
+export async function mirrorOne(
+  s3: SpacesClient,
   cfg: SpacesCfg,
   sourceUrl: string,
   ext: string,
   version: string,
+  checkExists: typeof objectExists = objectExists,
+  fetchFn: typeof fetch = fetch,
 ): Promise<string> {
-  const res = await fetch(sourceUrl, { signal: AbortSignal.timeout(INSTALLER_FETCH_TIMEOUT_MS) });
+  const objectKey = `${SPACES_PREFIX}/seadrive-${version}.${ext}`;
+  if (await checkExists(s3, cfg, objectKey)) {
+    logger.info("seadrive-mirror: already mirrored", { objectKey });
+    return `${cfg.baseUrl}/${objectKey}`;
+  }
+
+  const res = await fetchFn(sourceUrl, { signal: AbortSignal.timeout(INSTALLER_FETCH_TIMEOUT_MS) });
   if (!res.ok || !res.body) throw new Error(`download ${sourceUrl} failed (${res.status})`);
   // Stream the body straight into Spaces instead of buffering it whole (#199).
   // The abort signal above also bounds the streamed transfer.
@@ -104,7 +143,6 @@ async function mirrorOne(
     await res.body.cancel().catch(() => {});
     throw new Error(`download ${sourceUrl} has no content-length; cannot stream upload`);
   }
-  const objectKey = `${SPACES_PREFIX}/seadrive-${version}.${ext}`;
   await s3.send(
     new PutObjectCommand({
       Bucket: cfg.bucket,
@@ -164,31 +202,58 @@ export type LatestUpsert = (row: {
   key: string;
   value: SeaDriveLatest;
   updated_at: string;
-}) => PromiseLike<{ error: { message: string } | null }>;
+}) => PromiseLike<{ data?: unknown; error: { message: string } | null }>;
+
+export type SaveReason = "record" | "checked_at";
 
 /**
- * Persist the latest SeaDrive entry. A rejected write is logged with the
- * version that is still published, and false is returned so the caller never
- * claims the new version was recorded (#1100).
+ * Persist the latest SeaDrive entry. Refuses to downgrade an existing mirrored
+ * entry of the same version, catches both returned and thrown write errors,
+ * logs the attempted and still-published versions, and returns false on failure
+ * (#1100, #1166).
  */
-export async function recordLatest(
+export async function saveLatest(
   upsert: LatestUpsert,
   value: SeaDriveLatest,
   existing: SeaDriveLatest | null,
   now: string,
+  reason: SaveReason = "record",
 ): Promise<boolean> {
-  const { error } = await upsert({ key: STORE_KEY, value, updated_at: now });
-  if (error) {
-    logger.error("seadrive-mirror: failed to record latest; previous entry still published", {
+  if (existing?.version === value.version && existing.mirrored && !value.mirrored) {
+    logger.warn("seadrive-mirror: refusing to downgrade mirrored entry with unmirrored result", {
+      attempted_version: value.version,
+      published_version: existing.version,
+      published_mirrored: existing.mirrored,
+      reason,
+    });
+    return false;
+  }
+
+  let errorMessage: string | null = null;
+  try {
+    const res = await upsert({ key: STORE_KEY, value, updated_at: now });
+    if (res?.error) {
+      errorMessage = res.error.message;
+    }
+  } catch (e) {
+    errorMessage = e instanceof Error ? e.message : String(e);
+  }
+
+  if (errorMessage !== null) {
+    logger.error("seadrive-mirror: failed to save latest; previous entry still published", {
       attempted_version: value.version,
       published_version: existing?.version ?? null,
       published_mirrored: existing?.mirrored ?? null,
-      error: error.message,
+      reason,
+      error: errorMessage,
     });
     return false;
   }
   return true;
 }
+
+/** Backwards-compatible alias for `saveLatest`. */
+export const recordLatest = saveLatest;
 
 export function maybeMirrorSeaDrive(): Promise<void> {
   if (inFlight) return Promise.resolve();
@@ -198,16 +263,50 @@ export function maybeMirrorSeaDrive(): Promise<void> {
   return inFlight;
 }
 
-async function runMirror(): Promise<void> {
+export interface RunMirrorDeps {
+  readConfig: <T = unknown>(keys: string[]) => Promise<Record<string, T>>;
+  upsertLatest: LatestUpsert;
+  fetchPage: (url: string, init?: RequestInit) => Promise<Response>;
+  createS3: (cfg: SpacesCfg) => SpacesClient;
+  mirrorOneFn: typeof mirrorOne;
+  now: () => number;
+}
+
+function defaultS3(cfg: SpacesCfg): SpacesClient {
+  return new S3Client({
+    region: cfg.region,
+    endpoint: `https://${cfg.region}.digitaloceanspaces.com`,
+    credentials: { accessKeyId: cfg.key, secretAccessKey: cfg.secret },
+    forcePathStyle: false,
+  });
+}
+
+export async function runMirrorWith(overrides: Partial<RunMirrorDeps> = {}): Promise<void> {
+  const readCfg = overrides.readConfig ?? readConfig;
+  const upsert = overrides.upsertLatest ?? ((row) => db().from("admin_config").upsert(row, { onConflict: "key" }));
+  const fetchPage = overrides.fetchPage ?? fetch;
+  const createS3 = overrides.createS3 ?? defaultS3;
+  const mirrorOneImpl = overrides.mirrorOneFn ?? mirrorOne;
+  const nowMs = overrides.now ?? Date.now;
+
   try {
-    const existingMap = await readConfig<SeaDriveLatest>([STORE_KEY]);
+    let existingMap: Record<string, SeaDriveLatest>;
+    try {
+      existingMap = await readCfg<SeaDriveLatest>([STORE_KEY]);
+    } catch (e) {
+      logger.error("seadrive-mirror: settings unreadable; skipping run", {
+        error: e instanceof Error ? e.message : String(e),
+      });
+      return;
+    }
+
     const existing = existingMap[STORE_KEY];
     if (existing?.checked_at) {
-      const age = Date.now() - new Date(existing.checked_at).getTime();
+      const age = nowMs() - new Date(existing.checked_at).getTime();
       if (age >= 0 && age < CHECK_INTERVAL_MS) return; // throttled
     }
 
-    const pageRes = await fetch(DOWNLOAD_PAGE, { signal: AbortSignal.timeout(PAGE_FETCH_TIMEOUT_MS) });
+    const pageRes = await fetchPage(DOWNLOAD_PAGE, { signal: AbortSignal.timeout(PAGE_FETCH_TIMEOUT_MS) });
     if (!pageRes.ok) {
       logger.warn("seadrive-mirror: download page fetch failed", { status: pageRes.status });
       return;
@@ -218,37 +317,23 @@ async function runMirror(): Promise<void> {
       return;
     }
 
-    const now = new Date().toISOString();
+    const now = new Date(nowMs()).toISOString();
     const alreadyCurrent = existing?.version === parsed.version && existing?.mirrored;
     if (alreadyCurrent) {
       // Same version already mirrored — just bump checked_at.
-      const { error: bumpErr } = await db().from("admin_config").upsert(
-        { key: STORE_KEY, value: { ...existing, checked_at: now }, updated_at: now },
-        { onConflict: "key" },
-      );
-      if (bumpErr) {
-        logger.error("seadrive-mirror: failed to update checked_at", {
-          version: parsed.version,
-          error: bumpErr.message,
-        });
-      }
+      await saveLatest(upsert, { ...existing, checked_at: now }, existing, now, "checked_at");
       return;
     }
 
-    const cfg = await loadSpacesCfg();
+    const cfg = await loadSpacesCfg(readCfg);
     let macUrl: string | null = parsed.mac;
     let winUrl: string | null = parsed.win;
     let mirrored = false;
 
     if (cfg) {
-      const s3 = new S3Client({
-        region: cfg.region,
-        endpoint: `https://${cfg.region}.digitaloceanspaces.com`,
-        credentials: { accessKeyId: cfg.key, secretAccessKey: cfg.secret },
-        forcePathStyle: false,
-      });
+      const s3 = createS3(cfg);
       ({ macUrl, winUrl, mirrored } = await mirrorInstallers(parsed, (src, ext, version) =>
-        mirrorOne(s3, cfg, src, ext, version),
+        mirrorOneImpl(s3, cfg, src, ext, version),
       ));
     } else {
       logger.warn("seadrive-mirror: Spaces config missing; recording official URLs only");
@@ -262,12 +347,7 @@ async function runMirror(): Promise<void> {
       mirrored,
       checked_at: now,
     };
-    const saved = await recordLatest(
-      (row) => db().from("admin_config").upsert(row, { onConflict: "key" }),
-      value,
-      existing ?? null,
-      now,
-    );
+    const saved = await saveLatest(upsert, value, existing ?? null, now, "record");
     if (!saved) return;
     logger.info("seadrive-mirror: recorded latest", { version: parsed.version, mirrored });
   } catch (e) {
@@ -275,4 +355,8 @@ async function runMirror(): Promise<void> {
       error: e instanceof Error ? e.message : String(e),
     });
   }
+}
+
+async function runMirror(): Promise<void> {
+  return runMirrorWith();
 }
