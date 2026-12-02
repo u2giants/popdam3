@@ -384,8 +384,8 @@ async function runModel(runId: string, asset: BakeoffAsset, slot: Slot, modelId:
 
   const started = Date.now();
   try {
-    const { tagData: output, usage, outputMode, providerInfo, retryCount, attempts } = isScaleDownModel(modelId)
-      ? { ...(await scaleDownTagImage(modelId, prompt, image, AI_TIMEOUT_MS)), outputMode: "scaledown_summary_json", providerInfo: undefined, retryCount: 0, attempts: [] }
+    const { tagData: output, usage, outputMode, providerInfo, retryCount, attempts, droppedTags } = isScaleDownModel(modelId)
+      ? { ...(await scaleDownTagImage(modelId, prompt, image, AI_TIMEOUT_MS)), outputMode: "scaledown_summary_json", providerInfo: undefined, retryCount: 0, attempts: [], droppedTags: undefined }
       : await callTagAssetModel(
         await getOpenRouterApiKey(),
         modelId,
@@ -403,8 +403,8 @@ async function runModel(runId: string, asset: BakeoffAsset, slot: Slot, modelId:
     const { characterNames, propertyName } = await resolveNames(characterIds, propertyId);
     const costUsd = computeCostUsd(usage, pricing);
     const rawOutput = Object.keys(debug).length > 0
-      ? { ...output, _popdam_debug: debug, _popdam_output_mode: outputMode, _popdam_output_attempts: attempts, _popdam_provider: providerInfo, _popdam_retry_count: retryCount, _popdam_image_rendition: rendition }
-      : { ...output, _popdam_output_mode: outputMode, _popdam_output_attempts: attempts, _popdam_provider: providerInfo, _popdam_retry_count: retryCount, _popdam_image_rendition: rendition };
+      ? { ...output, _popdam_debug: debug, _popdam_output_mode: outputMode, _popdam_output_attempts: attempts, _popdam_provider: providerInfo, _popdam_retry_count: retryCount, _popdam_image_rendition: rendition, ...(droppedTags?.length ? { _popdam_dropped_tags: droppedTags } : {}) }
+      : { ...output, _popdam_output_mode: outputMode, _popdam_output_attempts: attempts, _popdam_provider: providerInfo, _popdam_retry_count: retryCount, _popdam_image_rendition: rendition, ...(droppedTags?.length ? { _popdam_dropped_tags: droppedTags } : {}) };
 
     try {
       await upsertBakeoffResult({

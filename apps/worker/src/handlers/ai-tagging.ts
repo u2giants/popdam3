@@ -68,6 +68,7 @@ import {
   TAG_ASSET_SCHEMA,
   TAG_ASSET_TOOL,
   validateTagAssetData,
+  normalizeTagAssetData,
   TAG_LADDER_BUDGET_MS,
 } from "./ai-tagging-shared.js";
 import { GROUP_SHOT_CHARACTER_ID, customerMatchForms, finishTagResult, isKnownDesigner, isManagerNotTechnicalDesigner } from "./tag-finish.js";
@@ -370,6 +371,7 @@ export async function applyBatchTagResult(
   injectedClient?: ReturnType<typeof db>,
   characterCatalogIds?: string[],
 ): Promise<{ fileSourcesFailed: boolean }> {
+  rawTagData = normalizeTagAssetData(rawTagData);
   validateTagAssetData(rawTagData, "batch");
   const client = injectedClient ?? db();
   const { data: asset, error: assetError } = await client.from("assets").select("id, filename, file_type, sku, style_group_id, licensor_id, property_id, designer_name, technical_designer_name, status, ai_model, ai_description, cover_description, scene_description, asset_type, content_type, art_source, design_style, design_ref, freelancer_name").eq("id", assetId).single();
@@ -921,7 +923,7 @@ async function handleDurableBatchTag(
         result: completion,
         toolName: "tag_asset",
         schema: TAG_ASSET_SCHEMA as Record<string, unknown>,
-        validate: (value) => { validateTagAssetData(value, "batch"); return value; },
+        validate: (value) => { const repaired = normalizeTagAssetData(value); validateTagAssetData(repaired, "batch"); return repaired; },
         maxTokens: 4000,
         provider: provider,
       });
@@ -1213,7 +1215,7 @@ export async function handleBulkAiTag(
     const ids = Array.isArray(opState.params?.asset_ids) ? opState.params.asset_ids as string[] : null;
     if (requireAssetIds && !ids?.length) return { ok: false, done: true, error: "Single-asset tag operation has no asset ID" };
     return handleMetaTagResponse(opState, {
-      model, apiKey: await getAiTaggingApiKey(model), unavailable: isVisualAnalysisUnavailableError, missing: error => error instanceof AssetMissingError, validate: async (value, binding) => { validateTagAssetData(value, "structured"); await validateCharacterReferences(value.character_ids, binding); },
+      model, apiKey: await getAiTaggingApiKey(model), unavailable: isVisualAnalysisUnavailableError, missing: error => error instanceof AssetMissingError, validate: async (value, binding) => { validateTagAssetData(normalizeTagAssetData(value), "structured"); await validateCharacterReferences(value.character_ids, binding); },
       apply: async (id, value, model, binding) => {
         const applied = await applyBatchTagResult(id, value, model, undefined, binding);
         if (applied.fileSourcesFailed) logger.warn("ai-tag: file_sources gap on Meta-tagged asset", { assetId: id });
