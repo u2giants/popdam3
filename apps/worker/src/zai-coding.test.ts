@@ -242,3 +242,21 @@ test("all slots busy: waits for a free slot instead of returning null", async ()
   assert.equal(await zaiCodingAcquireKey("z-ai/glm-5.3-flash", 30_000, 200), "k", "acquire waits it out");
   resetZaiCodingForTests();
 });
+
+test("a request timeout counts as busy: retried on the subscription, not OpenRouter", async () => {
+  resetZaiCodingForTests();
+  setZaiCodingForTests("k", 6);
+  const original = globalThis.fetch;
+  let n = 0;
+  globalThis.fetch = async () => {
+    n++;
+    if (n === 1) throw Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" });
+    return new Response(JSON.stringify({ choices: [{ message: { content: "{}" } }] }), { status: 200 });
+  };
+  try {
+    const r = await zaiCodingBusyAwareCompletion("k", { model: "z-ai/glm-5.3-flash", messages: [] } as never, 5_000, 30_000);
+    assert.equal(r.providerInfo?.provider, "zai-coding");
+    assert.equal(n, 2);
+    assert.equal(zaiCodingUnavailable(), false);
+  } finally { globalThis.fetch = original; resetZaiCodingForTests(); }
+});

@@ -153,8 +153,8 @@ export async function zaiCodingAcquireKey(model: string, maxWaitMs = BUSY_WAIT_M
 }
 
 /**
- * Subscription call that rides out "busy": a 1302/429 waits for a free slot and
- * retries on the subscription. Any other failure (no credit, outage, bad answer)
+ * Subscription call that rides out "busy": a 1302/429 or a request timeout waits for a
+ * free slot and retries on the subscription, until maxWaitMs. Any other failure (no credit, outage, bad answer)
  * is thrown so the caller can use OpenRouter.
  */
 export async function zaiCodingBusyAwareCompletion(apiKey: string, request: ChatCompletionRequest, timeoutMs = 60_000, maxWaitMs = BUSY_WAIT_MS): Promise<ChatCompletionResult> {
@@ -163,7 +163,10 @@ export async function zaiCodingBusyAwareCompletion(apiKey: string, request: Chat
   for (;;) {
     try { return await zaiCodingChatCompletion(key, request, timeoutMs); }
     catch (error) {
-      if (!(error instanceof ZaiCodingError) || !isZaiBusyError(error.status, error.body ?? error.message)) throw error;
+      // A request timeout means slow, not broken: ride it out like a 1302 (review #1618).
+      const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
+      const busy = timedOut || (error instanceof ZaiCodingError && isZaiBusyError(error.status, error.body ?? error.message));
+      if (!busy) throw error;
       const next = await zaiCodingAcquireKey(request.model, Math.max(0, deadline - Date.now()));
       if (!next) throw error;
       key = next;
