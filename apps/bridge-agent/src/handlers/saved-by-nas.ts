@@ -13,6 +13,7 @@
  *   the log between the saved time and the first snapshot holding this
  *   version shows exactly one person bringing the file in once, and nothing
  *   else (no delete, no second create), with every log read succeeding.
+ *   A save is still named when part of the log read failed: a found event is valid.
  *
  * Optional: without admin_config NAS_FILE_ACTIVITY (or the
  * NAS_FILE_ACTIVITY_URL/TOKEN env vars) nothing changes.
@@ -69,6 +70,12 @@ export function pickSaver(v: Pick<SnapshotVersion, "source_path" | "size" | "mti
     const d = e.time - t;
     if (e.source === "drive") {
       if (d < -WINDOW_SEC || d > DRIVE_LATE_SEC) continue;
+      // Drive's action codes are not confirmed, so a Drive event names the saver
+      // only when no other person touched the same file through Drive in the window.
+      const other = events.some((o) => o.source === "drive" && samePath(o.path, v.source_path)
+        && o.time - t >= -WINDOW_SEC && o.time - t <= DRIVE_LATE_SEC
+        && o.username.toLowerCase() !== e.username.toLowerCase());
+      if (other) continue;
     } else {
       if (Math.abs(d) > WINDOW_SEC || !SAVE_ACTIONS.has(e.action)) continue;
       // SMB/File Station record the size; a rename's size is the finished file's size.
@@ -89,10 +96,15 @@ export function transferBounds(v: Pick<SnapshotVersion, "mtime" | "first_taken_a
   return { since, until };
 }
 
+/** Arrival actions by the same person this close together count as one copy. */
+export const ARRIVAL_MERGE_SEC = 120;
+const ARRIVALS = new Set(["create", "upload", "copy", "move"]);
+
 /**
- * One unambiguous transfer in the bounds, or null. Exactly one person; one
- * create/upload/copy/move; no delete. Evidence is an event with the final size,
- * or a create followed by a write from that person (large copies log a chunk size).
+ * One unambiguous transfer in the bounds, or null. Exactly one person; exactly one
+ * arrival (create/upload/copy/move; several within 2 minutes count as one); no delete.
+ * Evidence is an event with the final size, or a create followed by a write from
+ * that person (large copies log a chunk size). A lone write or rename is not a transfer.
  */
 export function pickTransfer(
   v: Pick<SnapshotVersion, "source_path" | "size">,
@@ -105,8 +117,9 @@ export function pickTransfer(
   if (on.length === 0) return null;
   if (new Set(on.map((e) => e.username.toLowerCase())).size !== 1) return null;
   if (on.some((e) => e.action === "delete")) return null;
-  const arrivals = on.filter((e) => ["create", "upload", "copy", "move"].includes(e.action));
-  if (arrivals.length > 1) return null;
+  const arrivals = on.filter((e) => ARRIVALS.has(e.action));
+  if (arrivals.length === 0) return null;
+  if (arrivals[arrivals.length - 1].time - arrivals[0].time > ARRIVAL_MERGE_SEC) return null;
   const finalSize = on.find((e) => SAVE_ACTIONS.has(e.action) && e.size === v.size);
   const create = on.find((e) => e.action === "create");
   const writeAfter = create && on.find((e) => e.action === "write" && e.time >= create.time);
@@ -125,7 +138,10 @@ function currentEnv(): { url?: string; token?: string } {
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
-/** Events for [since, until] in 6-hour reads; null if any read fails (incomplete coverage). */
+/**
+ * Events for [since, until] in 6-hour reads; null if any read fails.
+ * strict: an `errors` entry for SMB or File Station also means null (incomplete coverage).
+ */
 async function readEvents(
   env: { url: string; token: string },
   fetchFn: Fetch,
@@ -133,6 +149,7 @@ async function readEvents(
   until: number,
   contains: string,
   deadline: number,
+  strict: boolean,
 ): Promise<NasEvent[] | null> {
   const out: NasEvent[] = [];
   for (let s = since; s <= until; s += CHUNK_SEC + 1) {
@@ -147,7 +164,7 @@ async function readEvents(
     if (!res.ok) return null;
     const body = (await res.json()) as { events?: NasEvent[]; errors?: Record<string, string> };
     // A failed SMB or File Station read means the log was not fully seen.
-    if (body.errors?.smb || body.errors?.filestation) return null;
+    if (strict && (body.errors?.smb || body.errors?.filestation)) return null;
     out.push(...(body.events ?? []));
   }
   return out;
@@ -162,21 +179,24 @@ export async function addNasSavers<T extends SnapshotVersion>(
   if (!env.url || !env.token) return versions;
   const cfg = { url: env.url, token: env.token };
   const deadline = Date.now() + deadlineMs;
-  const out: Array<T & { saved_by_nas?: SavedByNas }> = [];
-  for (const v of versions) {
+  const out: Array<T & { saved_by_nas?: SavedByNas }> = [...versions];
+  // Newest first, so the versions at the top of the list get the shared time budget.
+  const order = versions.map((_, i) => i).sort((a, b) => versions[b].first_taken_at.localeCompare(versions[a].first_taken_at));
+  for (const i of order) {
+    const v = versions[i];
     const t = Math.floor(new Date(v.mtime).getTime() / 1000);
     const contains = v.source_path.split("/").pop() ?? "";
     try {
-      const near = await readEvents(cfg, fetchFn, t - WINDOW_SEC, t + DRIVE_LATE_SEC, contains, deadline);
+      const near = await readEvents(cfg, fetchFn, t - WINDOW_SEC, t + DRIVE_LATE_SEC, contains, deadline, false);
       let who = near ? pickSaver(v, near) : null;
       if (!who) {
         const b = transferBounds(v);
-        const events = b ? await readEvents(cfg, fetchFn, b.since, b.until, contains, deadline) : null;
+        const events = b ? await readEvents(cfg, fetchFn, b.since, b.until, contains, deadline, true) : null;
         if (b && events) who = pickTransfer(v, events, b);
       }
-      out.push(who ? { ...v, saved_by_nas: who } : v);
+      if (who) out[i] = { ...v, saved_by_nas: who };
     } catch {
-      out.push(v); // names are a bonus; never fail the listing
+      // names are a bonus; never fail the listing
     }
   }
   return out;
