@@ -410,6 +410,60 @@ begin
     end if;
   end loop;
 
+  -- (e2) #7286: re-granting active access and re-revoking revoked access are
+  --      no-ops and must not write audit rows.
+  set local role authenticated;
+  v_obj := app.admin_set_user_app_access(v_user_profile, 'sg'::app.app_name, false);
+  reset role;
+  select count(*) into v_expected_count from app.activity a
+   where a.target_table = 'app_access' and a.target_id = v_user_profile;
+  set local role authenticated;
+  v_obj := app.admin_set_user_app_access(v_user_profile, 'oracle'::app.app_name, true);
+  v_obj := app.admin_set_user_app_access(v_user_profile, 'sg'::app.app_name, false);
+  if v_obj is null or v_obj->'apps' <> '["dflow","oracle"]'::jsonb then
+    raise exception '(e2) no-op calls changed JSONB: %', v_obj;
+  end if;
+  reset role;
+  if (select count(*) from app.activity a
+       where a.target_table = 'app_access' and a.target_id = v_user_profile)
+     <> v_expected_count then
+    raise exception '(e2) no-op grant/revoke wrote app.activity rows';
+  end if;
+  set local role authenticated;
+  v_obj := app.admin_set_user_app_access(v_user_profile, 'sg'::app.app_name, true);
+  reset role;
+
+  -- (i) #7286: administrator reads the four admin_read tables through RLS.
+  perform set_config('request.jwt.claim.sub', v_admin_auth::text, true);
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', v_admin_auth, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  if not exists (select 1 from core.ai_app_model_pool where provider_endpoint = 'zztest/ep-popdam')
+     or not exists (select 1 from core.ai_app_feature_registry where feature_key = 'zztest_feature_popdam')
+     or not exists (select 1 from core.ai_app_feature_assignment where feature_key = 'zztest_feature_popdam') then
+    raise exception '(i) administrator cannot read admin_read AI config tables';
+  end if;
+  perform 1 from core.ai_provider_catalog_cache limit 1;
+  reset role;
+
+  -- (j) #7286: ai_readonly_reader (BYPASSRLS by design, see its contract) may
+  --     read the four non-secret config tables but never provider keys.
+  foreach v_priv in array array['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER'] loop
+    if has_table_privilege('ai_readonly_reader', 'core.ai_app_provider_key', v_priv) then
+      raise exception '(j) ai_readonly_reader must not have % on core.ai_app_provider_key', v_priv;
+    end if;
+  end loop;
+  foreach v_call in array array['core.ai_provider_catalog_cache','core.ai_app_model_pool',
+                                'core.ai_app_feature_registry','core.ai_app_feature_assignment'] loop
+    if not has_table_privilege('ai_readonly_reader', v_call, 'SELECT')
+       or has_table_privilege('ai_readonly_reader', v_call, 'INSERT')
+       or has_table_privilege('ai_readonly_reader', v_call, 'UPDATE')
+       or has_table_privilege('ai_readonly_reader', v_call, 'DELETE') then
+      raise exception '(j) ai_readonly_reader must have read-only access to %', v_call;
+    end if;
+  end loop;
+
+  perform set_config('request.jwt.claim.sub', v_admin_auth::text, true);
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', v_admin_auth, 'role', 'authenticated')::text, true);
   set local role authenticated;
 
   -- ---------------------------------------------------------------------------
