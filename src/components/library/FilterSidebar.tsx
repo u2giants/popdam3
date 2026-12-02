@@ -8,6 +8,7 @@ import { STAGE_OPTIONS } from "@/types/assets";
 import { Constants } from "@/integrations/supabase/types";
 import { cn } from "@/lib/utils";
 import { formatCount } from "@/lib/format-count";
+import { SIDEBAR_DEFAULT_WIDTH } from "@/lib/filter-sidebar-width";
 
 interface FilterSidebarProps {
   filters: AssetFilters;
@@ -21,6 +22,8 @@ interface FilterSidebarProps {
   /** Distinct product-material values for the Material facet (rich-PDF extraction). */
   materialOptions?: string[];
   mode?: "groups" | "assets";
+  /** Reports the current (user-resizable) sidebar width in px. */
+  onWidthChange?: (width: number) => void;
 }
 
 // ── Display name maps ───────────────────────────────────────────────
@@ -47,7 +50,6 @@ const FILE_STATUS_OPTIONS: { value: FileStatusFilter; label: string }[] = [
 const SIDEBAR_WIDTH_KEY = "library-filter-sidebar-width";
 const SIDEBAR_MIN_WIDTH = 180;
 const SIDEBAR_MAX_WIDTH = 520;
-const SIDEBAR_DEFAULT_WIDTH = 214;
 
 function clampSidebarWidth(px: number) {
   return Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, Math.round(px)));
@@ -482,6 +484,7 @@ export default function FilterSidebar({
   programOptions = [],
   materialOptions = [],
   mode = "groups",
+  onWidthChange,
 }: FilterSidebarProps) {
   const update = (partial: Partial<AssetFilters>) =>
     onFiltersChange({ ...filters, ...partial });
@@ -513,7 +516,8 @@ export default function FilterSidebar({
 
   useEffect(() => {
     window.localStorage.setItem(SIDEBAR_WIDTH_KEY, String(width));
-  }, [width]);
+    onWidthChange?.(width);
+  }, [width, onWidthChange]);
 
   const startResize = (e: React.MouseEvent) => {
     e.preventDefault();
