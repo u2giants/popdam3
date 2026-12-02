@@ -784,7 +784,8 @@ export async function callTagAssetModel(
       } catch (error) {
         if (directMeta || directColab || isHardProviderPin(provider) || !isContentFilterError(error) || refused.length >= MAX_CONTENT_FILTER_HOSTS) throw error;
         const attempts = (error as { attempts?: Array<{ providerInfo?: { provider?: string | null } }> }).attempts ?? [];
-        const host = (error as { providerInfo?: { provider?: string | null } }).providerInfo?.provider
+        const info = (error as { providerInfo?: { provider?: string | null; refusedProvider?: string | null } }).providerInfo;
+        const host = info?.refusedProvider ?? info?.provider
           ?? [...attempts].reverse().find(at => at.providerInfo?.provider)?.providerInfo?.provider;
         if (!host || refused.includes(host)) throw error;
         refused.push(host);

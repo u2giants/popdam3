@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildOpenRouterBatchPayload, chatCompletion, getOpenRouterBatch, isContentFilterError, isOpenRouterLimited, isOpenRouterLimitError, isTerminalOpenRouterError, isToolChoiceCompatibilityError, OpenRouterError, resetOpenRouterLimitForTests, submitOpenRouterBatch, withExactoRouting } from "./openrouter.js";
+import { buildOpenRouterBatchPayload, chatCompletion, collectProviderInfo, getOpenRouterBatch, isContentFilterError, isOpenRouterLimited, isOpenRouterLimitError, isTerminalOpenRouterError, isToolChoiceCompatibilityError, OpenRouterError, resetOpenRouterLimitForTests, submitOpenRouterBatch, withExactoRouting } from "./openrouter.js";
 import { AmbiguousBatchSubmissionError, DefinitiveBatchRejectionError } from "./batch-submission-error.js";
 import { setOpenRouterRoutingForTests, setStraitlyApiKeyForTests, setStraitlyRoutingForTests } from "./provider-api-key.js";
 import { flushOpenRouterCallLog, withOpenRouterTask } from "./openrouter-call-log.js";
@@ -339,4 +339,17 @@ test("OpenRouter to Straitly failover clears ignored provider list from Straitly
   assert.ok(straitlyRow, `expected straitly tally row in ${JSON.stringify(calls)}`);
   assert.equal(straitlyRow.ok, 1);
   assert.equal("ignored" in straitlyRow, false);
+});
+
+test("#1677: error.metadata.provider_name becomes refusedProvider, not the attribution provider", () => {
+  const info = collectProviderInfo(new Headers(), {
+    error: { code: 400, message: "content_filter", metadata: { provider_name: "Inception" } },
+    openrouter_metadata: { attempts: [{ provider: "inception", status: 400 }] },
+  });
+  assert.equal(info.refusedProvider, "Inception");
+  assert.equal(info.provider, "inception");
+  const bare = collectProviderInfo(new Headers(), { error: { code: 400, metadata: { provider_name: "Wafer" } } });
+  assert.equal(bare.refusedProvider, "Wafer");
+  assert.equal(bare.provider, null);
+  assert.equal(collectProviderInfo(new Headers(), { error: { code: 400 } }).refusedProvider, null);
 });
