@@ -91,6 +91,7 @@ import { mergeCompatAuditFlagged } from "../_shared/compat-audit-preview-merge.t
 import { appendScanHistory, buildScanHistoryEntry, isExpiredSiblingScanRow, SCAN_HISTORY_KEY, TERMINAL_SCAN_STATUSES } from "../_shared/scan-history.ts";
 import { emitIndexedWriteReceipt } from "../_shared/indexed-write-receipt.ts";
 import { pickWindowsNasPassword } from "../_shared/windows-nas-password.ts";
+import { classifySignError, isSupportedProgram, isWindowsAgent, sanitizeCompletion } from "../_shared/factory-approval-payload.ts";
 import {
   reportResult,
   RESTORE_REQUEST_KEY,
@@ -4086,52 +4087,80 @@ async function handleCompleteStyleGuidePdfText(body: Record<string, unknown>) {
 // ── Route: claim/complete factory approval form OCR (shared-db#7070) ─────────
 // Disney FAMA and NBCU LMS PDFs uploaded in DesignFlow; the Windows agent reads them with Indra.
 
-async function handleClaimFactoryApprovalForms(body: Record<string, unknown>) {
+async function recordFactoryFormFailure(db: ReturnType<typeof serviceClient>, formId: string, error: string) {
+  await db.schema("core").rpc("record_factory_approval_form_ocr", {
+    p_form_id: formId,
+    p_ocr_text: null,
+    p_name: null,
+    p_number: null,
+    p_expires_on: null,
+    p_error: error.slice(0, 500),
+    p_engine: "indra",
+  });
+}
+
+async function handleClaimFactoryApprovalForms(body: Record<string, unknown>, agentId: string, agentType: string) {
+  if (!isWindowsAgent(agentType)) return err("factory approval forms are read by the Windows render agent only", 403);
   const db = serviceClient();
   const limit = Math.min(Math.max(Number(body.limit ?? 10) || 10, 1), 10);
   const { data, error } = await db.schema("core").rpc("claim_factory_approval_form_ocr", { p_limit: limit });
   if (error) return err(`claim_factory_approval_form_ocr failed: ${error.message}`, 500);
-  const rows = (data as Array<{ id: string; program: string; storage_bucket: string; storage_path: string; file_name: string | null }>) ?? [];
+  const rows = (data as Array<{ id: string; program: string; storage_bucket: string; storage_path: string; file_name: string | null; ocr_attempts: number | null }>) ?? [];
   const forms = [];
   for (const r of rows) {
-    const { data: signed, error: signErr } = await db.storage.from(r.storage_bucket || "factory-approval-forms")
-      .createSignedUrl(r.storage_path, 900);
-    if (signErr || !signed?.signedUrl) {
-      await db.schema("core").rpc("record_factory_approval_form_ocr", {
-        p_form_id: r.id,
-        p_ocr_text: null,
-        p_name: null,
-        p_number: null,
-        p_expires_on: null,
-        p_error: `storage: ${signErr?.message ?? "no signed url"}`.slice(0, 500),
-        p_engine: "indra",
-      });
-      continue;
+    const attempts = Number(r.ocr_attempts) || 1;
+    try {
+      if (!isSupportedProgram(r.program)) {
+        await recordFactoryFormFailure(db, r.id, `unsupported program ${String(r.program).slice(0, 40)}`);
+        continue;
+      }
+      let signedUrl: string | null = null;
+      let signMessage = "no signed url";
+      try {
+        const { data: signed, error: signErr } = await db.storage.from(r.storage_bucket || "factory-approval-forms")
+          .createSignedUrl(r.storage_path, 1800);
+        signedUrl = signed?.signedUrl ?? null;
+        if (signErr) signMessage = signErr.message;
+      } catch (e) {
+        signMessage = String((e as Error)?.message ?? e);
+      }
+      if (!signedUrl) {
+        if (classifySignError(signMessage, attempts) === "permanent") {
+          await recordFactoryFormFailure(db, r.id, `storage: ${signMessage}`);
+        } else {
+          console.warn(`[agent-api] factory form ${r.id} sign failed (attempt ${attempts}, will retry): ${signMessage}`);
+        }
+        continue;
+      }
+      forms.push({ id: r.id, program: r.program, file_name: r.file_name, download_url: signedUrl, attempts });
+    } catch (e) {
+      // Leave the row for the 30-minute lease; never drop the rest of the batch.
+      console.warn(`[agent-api] factory form ${r.id} claim step failed: ${String((e as Error)?.message ?? e)}`);
     }
-    forms.push({ id: r.id, program: r.program, file_name: r.file_name, download_url: signed.signedUrl });
   }
+  console.log(`[agent-api] claim-factory-approval-forms agent=${agentId} claimed=${rows.length} delivered=${forms.length}`);
   return json({ ok: true, forms });
 }
 
-async function handleCompleteFactoryApprovalForm(body: Record<string, unknown>) {
+async function handleCompleteFactoryApprovalForm(body: Record<string, unknown>, agentId: string, agentType: string) {
+  if (!isWindowsAgent(agentType)) return err("factory approval forms are read by the Windows render agent only", 403);
   const db = serviceClient();
-  const str = (v: unknown) => (typeof v === "string" && v.trim() ? v : null);
-  const formId = str(body.form_id);
-  if (!formId) return err("form_id required", 400);
-  const aliases = Array.isArray(body.aliases) ? (body.aliases as unknown[]).filter((a) => typeof a === "string") : null;
+  const c = sanitizeCompletion(body);
+  if (!c.formId) return err("form_id required", 400);
   const { error } = await db.schema("core").rpc("record_factory_approval_form_ocr", {
-    p_form_id: formId,
-    p_ocr_text: str(body.ocr_text),
-    p_name: str(body.name),
-    p_number: str(body.number),
-    p_expires_on: str(body.expires_on),
-    p_error: str(body.error)?.slice(0, 1000) ?? null,
+    p_form_id: c.formId,
+    p_ocr_text: c.ocrText,
+    p_name: c.name,
+    p_number: c.number,
+    p_expires_on: c.expiresOn,
+    p_error: c.error,
     p_engine: "indra",
-    p_issued_on: str(body.issued_on),
-    p_form_reference: str(body.form_reference),
-    p_aliases: aliases && aliases.length ? aliases : null,
+    p_issued_on: c.issuedOn,
+    p_form_reference: c.formReference,
+    p_aliases: c.aliases,
   });
   if (error) return err(`record_factory_approval_form_ocr failed: ${error.message}`, 500);
+  console.log(`[agent-api] complete-factory-approval-form agent=${agentId} form=${c.formId} ${c.error ? "failed" : "done"}`);
   return json({ ok: true });
 }
 
@@ -5256,9 +5285,9 @@ corsServe(async (req: Request) => {
       case "complete-style-guide-pdf-text":
         return await handleCompleteStyleGuidePdfText(body);
       case "claim-factory-approval-forms":
-        return await handleClaimFactoryApprovalForms(body);
+        return await handleClaimFactoryApprovalForms(body, agentId, agentType);
       case "complete-factory-approval-form":
-        return await handleCompleteFactoryApprovalForm(body);
+        return await handleCompleteFactoryApprovalForm(body, agentId, agentType);
       case "claim-pdf-backfill-batch":
         return await handleClaimPdfBackfillBatch();
       case "complete-pdf-backfill-batch":
