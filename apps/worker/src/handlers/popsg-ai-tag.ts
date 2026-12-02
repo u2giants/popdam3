@@ -6,7 +6,7 @@
 // like AI_TAG_PARALLEL_RUN; its run_id must equal the operation's run_id.
 import { db } from "../supabase.js";
 import { logger } from "../logger.js";
-import { isContentFilterError } from "../openrouter.js";
+import { isContentFilterError, OpenRouterError } from "../openrouter.js";
 import type { BatchResult, OpState } from "../types.js";
 import { parallelTagRun, type ParallelTagRun } from "./ai-tag-parallel.js";
 import { settledPool, isRetryableStructuredOutputError } from "./ai-tagging.js";
@@ -219,7 +219,9 @@ export async function tagPopSGFile(
     } catch (e) {
       lastError = e instanceof Error ? e.message : String(e);
       recordPopSGHost((e as { providerInfo?: { provider?: string | null } })?.providerInfo?.provider, false);
-      if (isContentFilterError(e) || isContentFilterError(lastError)) {
+      // Only a provider HTTP error (OpenRouter or z.ai) can be a content-filter refusal; a generic
+      // error that merely mentions "content_filter" stays a retryable ai_call failure (#1584).
+      if (e instanceof OpenRouterError && isContentFilterError(e)) {
         contentFiltered = true;
         break;
       }

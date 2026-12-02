@@ -117,3 +117,18 @@ test("tagPopSGFile records content_filtered without retrying and returns unavail
   assert.equal(writes[0].fields.error_code, "content_filtered");
   assert.equal(writes[0].fields.attempt_count, 4);
 });
+
+test("tagPopSGFile keeps a generic error mentioning content_filter as a retryable ai_call failure (#1584)", async () => {
+  const writes: Array<{ fileId: string; fields: Record<string, unknown> }> = [];
+  const outcome = await tagPopSGFile(file("f2"), "z-ai/glm-5.3-flash", 2, [], {
+    fetchImageData: async () => ({ base64: "AA==", mimeType: "image/jpeg" }),
+    loadCatalog: async () => ({ licensorMap: {}, licensors: new Map(), properties: [], propertyCharacters: new Map(), licensorCharacters: new Map() }),
+    buildPrompt: async () => "system prompt",
+    getApiKey: async () => "",
+    callModel: async () => { throw new Error("HTTP 403: proxy denied /content_filter"); },
+    writeState: async (fileId, fields) => { writes.push({ fileId, fields }); },
+  });
+  assert.equal(outcome.outcome, "failed");
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].fields.error_code, "ai_call");
+});
