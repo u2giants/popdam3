@@ -14,6 +14,9 @@ declare
   v_tag_path uuid;
   v_names text[];
   v_text text;
+  v_last uuid;
+  v_fc integer;
+  v_dc integer;
 begin
   insert into public.style_guide_tags (tag, normalized_tag, display_name, facet)
     values ('zz1430 example hero', 'zz1430 example hero', 'zz1430 example hero', 'other') returning id into v_tag_ai;
@@ -52,9 +55,31 @@ begin
      setweight(to_tsvector('simple', 'zz1430 example hero'), 'C') || setweight(to_tsvector('simple', 'zzkeeptext'), 'D')
     from public.style_guide_files f where f.id = v_file;
   -- The batch rebuild handles this file and reports it.
-  if (select last_id from public.popsg_rebuild_vision_tag_cache_batch(null, 1000) limit 1) is null then
-    raise exception 'batch rebuild found no vision-tagged file';
+  -- One-row page starting just before this file: it is the page, and both counts move (#7196).
+  select b.last_id, b.files_changed, b.documents_changed into v_last, v_fc, v_dc
+    from public.popsg_rebuild_vision_tag_cache_batch('14300000-0000-4000-8000-000000000000', 1) b;
+  if v_last is distinct from v_file or v_dc <> 1 then
+    raise exception 'batch page wrong: last %, files %, documents %', v_last, v_fc, v_dc;
   end if;
+  -- The rebuilt document keeps the canonical content fingerprint.
+  if exists (select 1 from public.style_guide_search_documents d
+              where d.style_guide_file_id = v_file
+                and d.content_sha256 is distinct from encode(extensions.digest(
+                      coalesce(d.source_identity, '') || '|' || coalesce(d.thumbnail_url, ''), 'sha256'), 'hex')) then
+    raise exception 'content_sha256 does not match the rebuilt source identity';
+  end if;
+  -- Past the last id the walk reports done as (null, 0, 0).
+  select b.last_id, b.files_changed, b.documents_changed into v_last, v_fc, v_dc
+    from public.popsg_rebuild_vision_tag_cache_batch('ffffffff-ffff-4fff-bfff-ffffffffffff', 1) b;
+  if v_last is not null or v_fc <> 0 or v_dc <> 0 then
+    raise exception 'done sentinel wrong: %, %, %', v_last, v_fc, v_dc;
+  end if;
+  -- A zero limit is refused, not widened to one.
+  begin
+    perform public.popsg_rebuild_vision_tag_cache_batch(null, 0);
+    raise exception 'zero limit was accepted';
+  exception when sqlstate '22023' then null;
+  end;
   -- The cron walk does the same for a document left stale (#1430 Step: finish without the worker).
   update public.style_guide_search_documents
      set tag_names = array['zz1430 example hero'],
