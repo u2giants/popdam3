@@ -65,7 +65,7 @@ import {
 } from "../style-group-representatives.js";
 import { fetchImageData, getAiTaggingApiKey, parseJsonObject, type ImageData } from "./ai-tagging-shared.js";
 import { ApplyWriteError, clearRequestJob, MAX_APPLY_WRITE_ATTEMPTS, indexBatchResults, nextBatchAction, pollBoundProviderBatch, transientPollDelayMs } from "./ai-tagging-batch-state.js";
-import { getVisionModels } from "./ai-tagging.js";
+import { getVisionModels, isProviderRulesUnavailable, PROVIDER_RULES_PAUSE_ERROR } from "./ai-tagging.js";
 
 const AI_TIMEOUT_MS = 90_000;
 // Small pages keep progress flowing while Muse Contributor retries (10-minute stale guard).
@@ -1066,6 +1066,12 @@ export async function handleStyleGroupProfiles(
       if (result.outcome === "profiled") profiled++;
       else if (result.outcome === "visual_analysis_unavailable") visualAnalysisUnavailable++;
     } catch (error) {
+      if (isProviderRulesUnavailable(error)) {
+        // #1598 follow-up: pause the page (cursor unchanged) instead of failing
+        // groups; already-profiled groups on this page are re-profiled on retry.
+        logger.warn("ai-style-group-profile: provider rules unavailable; pausing page for retry", { styleGroupId: group.id });
+        return { ok: false, done: false, error: PROVIDER_RULES_PAUSE_ERROR, error_stage: "tag_write", last_stage_started_at: stageStartedAt };
+      }
       failed++;
       const message = error instanceof Error ? error.message : String(error);
       logger.warn("ai-style-group-profile: group failed", { styleGroupId: group.id, error: message.slice(0, 300) });
