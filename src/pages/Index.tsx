@@ -198,7 +198,12 @@ export default function LibraryPage() {
     // browsing and keyword search (no totalGroupFiles) still need this count.
     isGroupsMode && hasLibraryFilters && (!searching || (sgData !== undefined && typeof sgData.totalGroupFiles !== "number")),
   );
-  const searchGroupFiles = searching && typeof sgData?.totalGroupFiles === "number" ? sgData.totalGroupFiles : undefined;
+  const reportedGroupFiles = searching && typeof sgData?.totalGroupFiles === "number" ? sgData.totalGroupFiles : undefined;
+  // Keep the last reported total while the next search loads, so the header never flashes "0 files".
+  const lastGroupFilesRef = useRef<number | undefined>(undefined);
+  if (reportedGroupFiles !== undefined) lastGroupFilesRef.current = reportedGroupFiles;
+  else if (!searching || sgData !== undefined) lastGroupFilesRef.current = undefined;
+  const searchGroupFiles = reportedGroupFiles ?? (searching && sgData === undefined ? lastGroupFilesRef.current : undefined);
   const selectedGroups = groups.filter((g) => selectedIds.has(g.id));
 
   const detailGroup = useMemo(

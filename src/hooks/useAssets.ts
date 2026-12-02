@@ -416,6 +416,7 @@ export function useAssets(
           assets,
           totalCount: rankedIds.length,
           searchFacets: undefined as FacetCounts | undefined,
+          facetsIncluded: undefined as boolean | undefined,
           pageSize: effectivePageSize,
           page,
         };
@@ -469,6 +470,7 @@ export function useAssets(
         assets,
         totalCount: count ?? 0,
         searchFacets: undefined as FacetCounts | undefined,
+          facetsIncluded: undefined as boolean | undefined,
         pageSize: effectivePageSize,
         page,
       };

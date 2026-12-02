@@ -1,3 +1,4 @@
+import { hashKey } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { AssetFilters, FacetCounts } from "@/types/assets";
 import { searchAccessStatus } from "../../supabase/functions/_shared/search-access";
@@ -268,7 +269,7 @@ export function sameQueryExceptFacets(previous: readonly unknown[] | undefined, 
   if (!previous || previous.length !== next.length || previous.length === 0) return false;
   const last = next.length - 1;
   if (previous[last] === next[last]) return false;
-  return JSON.stringify(previous.slice(0, last)) === JSON.stringify(next.slice(0, last));
+  return hashKey(previous.slice(0, last)) === hashKey(next.slice(0, last));
 }
 
 /** React Query placeholderData that keeps the previous page only across a facet-flag change. */
