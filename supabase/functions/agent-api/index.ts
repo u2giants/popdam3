@@ -4105,7 +4105,8 @@ async function handleClaimFactoryApprovalForms(body: Record<string, unknown>, ag
   const limit = Math.min(Math.max(Number(body.limit ?? 10) || 10, 1), 10);
   const { data, error } = await db.schema("core").rpc("claim_factory_approval_form_ocr", { p_limit: limit });
   if (error) return err(`claim_factory_approval_form_ocr failed: ${error.message}`, 500);
-  const rows = (data as Array<{ id: string; program: string; storage_bucket: string; storage_path: string; file_name: string | null; ocr_attempts: number | null }>) ?? [];
+  const rows =
+    (data as Array<{ id: string; program: string; storage_bucket: string; storage_path: string; file_name: string | null; ocr_attempts: number | null }>) ?? [];
   const forms = [];
   for (const r of rows) {
     const attempts = Number(r.ocr_attempts) || 1;
