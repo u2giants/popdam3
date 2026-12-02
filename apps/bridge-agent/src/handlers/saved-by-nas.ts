@@ -61,6 +61,13 @@ export function samePath(eventPath: string, rel: string): boolean {
 }
 
 const SAVE_ACTIONS = new Set(["write", "rename", "create", "upload", "move", "copy"]);
+/**
+ * Synology Drive log codes that put a file version in place (u2giants/popdam3#1357),
+ * from Drive's own log viewer (SYNO.SDS.CSTN.LogType): 13 add, 15 modify, 17 rename,
+ * 18 copy, 19 restore a copy, 56 file request upload. Others such as 14 remove,
+ * 23 download, 24 preview, 68/69 lock/unlock are not saves.
+ */
+export const DRIVE_SAVE_CODES = new Set(["13", "15", "17", "18", "19", "56"]);
 
 export function pickSaver(v: Pick<SnapshotVersion, "source_path" | "size" | "mtime">, events: NasEvent[]): SavedByNas | null {
   const t = Math.floor(new Date(v.mtime).getTime() / 1000);
@@ -69,10 +76,10 @@ export function pickSaver(v: Pick<SnapshotVersion, "source_path" | "size" | "mti
     if (!samePath(e.path, v.source_path)) continue;
     const d = e.time - t;
     if (e.source === "drive") {
-      if (d < -WINDOW_SEC || d > DRIVE_LATE_SEC) continue;
-      // Drive's action codes are not confirmed, so a Drive event names the saver
-      // only when no other person touched the same file through Drive in the window.
-      const other = events.some((o) => o.source === "drive" && samePath(o.path, v.source_path)
+      if (d < -WINDOW_SEC || d > DRIVE_LATE_SEC || !DRIVE_SAVE_CODES.has(e.action)) continue;
+      // Drive logs no size, so a Drive save names the saver only when no other
+      // person saved the same file through Drive in the window.
+      const other = events.some((o) => o.source === "drive" && DRIVE_SAVE_CODES.has(o.action) && samePath(o.path, v.source_path)
         && o.time - t >= -WINDOW_SEC && o.time - t <= DRIVE_LATE_SEC
         && o.username.toLowerCase() !== e.username.toLowerCase());
       if (other) continue;
