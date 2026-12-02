@@ -32,16 +32,16 @@ describe("saved-by from NAS logs (popdam3#1342)", () => {
     assert.deepEqual(pickSaver(v, [e]), { name: "aagudelo", via: "drive", kind: "save" });
   });
 
-  it("a Drive download, preview, delete or lock is not a save and does not block another person's save (#1357)", () => {
+  it("a Drive download, preview, delete, lock or file-request upload is not a save and does not block another person's save (#1357, #1653)", () => {
     const at = (action: string, u = "IML\\aagudelo"): NasEvent => ({ source: "drive", time: T + 20, username: u, action, path: `/${REL}` });
-    for (const code of ["23", "24", "14", "68", "69"]) assert.equal(pickSaver(v, [at(code)]), null);
+    for (const code of ["23", "24", "14", "56", "68", "69"]) assert.equal(pickSaver(v, [at(code)]), null, code);
     assert.deepEqual(pickSaver(v, [at("13"), at("23", "IML\\viewer")]), { name: "aagudelo", via: "drive", kind: "save" });
   });
 
   it("accepts every Drive save code, as a string or a number, and rejects missing or unknown codes", () => {
     const at = (action: unknown): NasEvent => ({ source: "drive", time: T + 20, username: "IML\\aagudelo", action: action as string, path: `/${REL}` });
     const saved = { name: "aagudelo", via: "drive", kind: "save" };
-    for (const code of ["13", "15", "17", "18", "19", "56"]) {
+    for (const code of ["4", "13", "15", "17", "18", "19"]) {
       assert.deepEqual(pickSaver(v, [at(code)]), saved, code);
       assert.deepEqual(pickSaver(v, [at(Number(code))]), saved, `numeric ${code}`);
     }

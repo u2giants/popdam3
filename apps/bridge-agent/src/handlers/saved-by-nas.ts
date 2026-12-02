@@ -64,13 +64,16 @@ export function samePath(eventPath: string, rel: string): boolean {
 const SAVE_ACTIONS = new Set(["write", "rename", "create", "upload", "move", "copy"]);
 /**
  * Synology Drive log codes that put a file version in place (u2giants/popdam3#1357),
- * from Drive's own log viewer (SYNO.SDS.CSTN.LogType): 13 add, 15 modify, 17 rename,
- * 18 copy, 19 restore a copy, 56 file request upload. Others such as 14 remove,
- * 23 download, 24 preview, 68/69 lock/unlock are not saves.
+ * from Drive's own log viewer (SYNO.SDS.CSTN.LogType) and checked live on 2026-12-02
+ * (#1653): 4 restore an older version in place, 13 add, 15 modify, 17 rename,
+ * 18 copy, 19 restore an older version as a copy. Others such as 14 remove,
+ * 23 download, 24 preview, 68/69 lock/unlock are not saves. 56 (file request
+ * upload) is not a save either: Drive logs the request's owner, not the
+ * outside person who uploaded the file.
  */
-export const DRIVE_SAVE_CODES = new Set(["13", "15", "17", "18", "19", "56"]);
+export const DRIVE_SAVE_CODES = new Set(["4", "13", "15", "17", "18", "19"]);
 /** Drive codes known not to be saves; anything else is logged once so a format change is visible. */
-const DRIVE_OTHER_CODES = new Set(["14", "23", "24", "68", "69"]);
+const DRIVE_OTHER_CODES = new Set(["14", "23", "24", "56", "68", "69"]);
 const warnedDriveActions = new Set<string>();
 const MAX_DRIVE_WARNINGS = 10;
 
