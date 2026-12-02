@@ -9,15 +9,21 @@
       ]
     },
     "devops-mcp": {
-      "command": "/home/ahazan/.config/ai-devops/mcp-remote-launch.sh",
+      "command": "bash",
       "args": [
+        "-c",
+        "exec \"$HOME/.config/ai-devops/mcp-remote-launch.sh\" \"$@\"",
+        "mcp-remote-launch",
         "https://mcp.designflow.app/mcp",
         "op://vibe_coding/f335s4oy3m6n74jmwj74hunrtu/devops_token"
       ]
     },
     "synology-monitor": {
-      "command": "/home/ahazan/.config/ai-devops/mcp-remote-launch.sh",
+      "command": "bash",
       "args": [
+        "-c",
+        "exec \"$HOME/.config/ai-devops/mcp-remote-launch.sh\" \"$@\"",
+        "mcp-remote-launch",
         "https://nas-mcp.designflow.app/mcp",
         "op://vibe_coding/f335s4oy3m6n74jmwj74hunrtu/nas_token"
       ]
