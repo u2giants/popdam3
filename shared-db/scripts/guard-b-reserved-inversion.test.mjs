@@ -76,6 +76,7 @@ test('decideInversion refuses mixed DDL+DML in either added or newer migrations 
     ['TRUNCATE', 'create table core.x (id int); truncate table core.y;\n'],
     ['DO-block DML', 'create table core.x (id int); do $$ begin if true then update core.y set a = 1; end if; end $$;\n'],
     ['CTE UPDATE', 'create table core.x (id int); with s as (select 1 as id) update core.y set a = s.id from s;\n'],
+    ['UPDATE inside CTE', 'create table core.x (id int); with u as (update core.y set a = 1 returning id) select * from u;\n'],
     ['DO-block dynamic EXECUTE', "create table core.x (id int); do $$ begin execute 'insert into core.y values (1)'; end $$;\n"],
   ]) {
     const mineMixed = decideInversion({ version: '1', sql: dmlSql, reserved: true, newer: [{ name: '2_alter.sql', sql: alterY }] })
@@ -97,6 +98,27 @@ test('decideInversion refuses mixed DDL+DML in either added or newer migrations 
   ].join('\n')
   assert.equal(decideInversion({ version: '1', sql: fnWithDmlBody, reserved: true, newer: [{ name: '2_b.sql', sql: B[1] }] }).ok, true)
   assert.equal(decideInversion({ version: '1', sql: triggerAndPolicy, reserved: true, newer: [{ name: '2_b.sql', sql: B[1] }] }).ok, true)
+})
+
+test('decideInversion refuses single-quoted DO bodies in either migration', () => {
+  const ddl = 'create table core.x (id int); '
+  for (const block of [
+    "do 'begin insert into core.y values (1); end;';",
+    "do language plpgsql 'begin execute ''select 1''; end;';",
+    "do language 'plpgsql' 'begin null; end;';",
+    "do E'begin create schema s; end;';",
+  ]) {
+    const added = decideInversion({ version: '1', sql: ddl + block, reserved: true, newer: [] })
+    assert.equal(added.ok, false, block)
+    assert.match(added.reason, /single-quoted DO body/)
+
+    const newer = decideInversion({ version: '1', sql: B[1], reserved: true, newer: [{ name: '2_mixed.sql', sql: ddl + block }] })
+    assert.equal(newer.ok, false, block)
+    assert.match(newer.reason, /single-quoted DO body/)
+  }
+
+  const comment = "comment on table core.x is 'Example: do ''begin null; end;'';';"
+  assert.equal(decideInversion({ version: '1', sql: ddl + comment, reserved: true, newer: [] }).ok, true)
 })
 
 test('decideInversion refuses schema, type/domain, sequence, and extension cross-object dependencies (#6800)', () => {
