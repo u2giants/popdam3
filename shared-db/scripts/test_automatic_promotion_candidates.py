@@ -2454,7 +2454,7 @@ class ClassifiedRefundBudget(unittest.TestCase):
 
     def test_the_parking_alert_names_the_cap_and_refunds_used(self):
         pr = {k: v for k, v in self.pr.items()}
-        runs = self.failures(4)
+        runs = self.recent(4, 20)
         saved = (m.gh, m.merged_migration_prs, m.workflow_runs, m.is_held,
                  m.refund_eligible_in_any_attempt, m.stale_main_refusal_only,
                  sys.argv, os.environ.get("GITHUB_REPOSITORY"))
@@ -2478,6 +2478,41 @@ class ClassifiedRefundBudget(unittest.TestCase):
                 os.environ.pop("GITHUB_REPOSITORY", None)
             else:
                 os.environ["GITHUB_REPOSITORY"] = saved[7]
+
+    # popcre/ai-devops#2367: a no-write failure never parks a change for good.
+    def recent(self, n, minutes_ago):
+        return [{"id": 100 + i, "display_title": "DB preview apply abc PR7 20260101000000",
+                 "status": "completed", "conclusion": "failure",
+                 "created_at": (m._time("2026-01-03T00:00:00Z") - m.timedelta(minutes=minutes_ago - i)).strftime("%Y-%m-%dT%H:%M:%SZ")}
+                for i in range(n)]
+
+    def test_four_recent_classified_failures_still_park_and_alert(self):
+        skipped = []
+        action, _, _ = m.decide([self.pr], self.recent(4, 20), lambda n: [], refunded=self.all_classified(),
+                                skipped=skipped, now=m._time("2026-01-03T00:00:00Z"))
+        self.assertEqual(action, "idle")
+        self.assertEqual(skipped[0]["refunds"], m.MAX_REFUNDS)
+
+    def test_classified_failures_older_than_the_window_no_longer_park(self):
+        now = m._time("2026-01-03T00:00:00Z")
+        for runs in (self.failures(9), self.recent(4, 40) + self.recent(2, 10)):
+            action, got, _ = m.decide([self.pr], runs, lambda n: [], refunded=self.all_classified(), now=now)
+            self.assertEqual((action, got["number"]), ("dispatch", 7))
+
+    def test_the_window_edge_and_ordinary_failures_are_untouched(self):
+        now = m._time("2026-01-03T00:00:00Z")
+        edge = self.recent(4, 30)  # the oldest is exactly 30 minutes old: still counted
+        self.assertEqual(m.decide([self.pr], edge, lambda n: [], refunded=self.all_classified(), now=now)[0], "idle")
+        # An unclassified (ordinary) failure never ages out: three still park.
+        self.assertEqual(m.decide([self.pr], self.failures(3), lambda n: [], main_sha="x", now=now)[0], "idle")
+
+    def test_the_parked_label_follows_the_same_window_without_the_hold_clock(self):
+        now = m._time("2026-01-03T00:00:00Z")
+        args = (lambda n: [], lambda r: False, lambda r: set(), lambda r: False, self.all_classified(),
+                None, lambda r: (False, set()))
+        self.assertEqual(m.classify_pr(self.pr, self.recent(4, 20), *args, refund_now=now)[0], "parked")
+        self.assertEqual(m.classify_pr(self.pr, self.recent(4, 90), *args, refund_now=now)[0], "dispatchable")
+        self.assertEqual(m.classify_pr(self.pr, self.recent(4, 90), *args)[0], "parked", "no clock: unchanged")
 
     def test_ordinary_failures_still_count_exactly_as_before(self):
         action, got, _ = m.decide([self.pr], self.failures(2), lambda n: [], main_sha="x")

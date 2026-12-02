@@ -63,6 +63,13 @@ MAX_ATTEMPTS = 3
 # since merge are refunded, and the refund that finds the cap exhausted parks
 # the change with "3 refunds used, now parked" (unbounded is not acceptable).
 MAX_REFUNDS = 3
+# popcre/ai-devops#2367: a classified no-write failure is someone else's
+# breakage, so it must never park a change for good -- a permanent park forces
+# a renamed duplicate migration (PR #7345 was reissued twice on 2026-12-01).
+# The cap now bounds the retry RATE: only classified failures from the last
+# REFUND_WINDOW count against MAX_REFUNDS. A change that used its refunds is
+# passed over with the same loud alert, then retried once they age out.
+REFUND_WINDOW = timedelta(minutes=30)
 # The workflow's fault-classification marker step (plan §9 2.1). A succeeded
 # step of exactly this name in any attempt marks the run refund-eligible.
 REFUND_STEP = "refund-eligible-fault"
@@ -783,7 +790,8 @@ def classify_pr(pr: dict[str, Any], runs: list[dict[str, Any]], held: callable,
                 refunded: callable, live: set[str] | None,
                 dependency_evidence: callable,
                 permanent: callable = lambda run: False,
-                now: datetime | None = None) -> tuple[str, dict[str, Any]]:
+                now: datetime | None = None,
+                refund_now: datetime | None = None) -> tuple[str, dict[str, Any]]:
     """Classify one candidate PR against this pass's evidence; the single source
     of per-PR status shared by decide() and the stranded-PR reconciler
     (plan_promotion_stranding_watch.md R3). `runs` must already be filtered to
@@ -904,6 +912,13 @@ def classify_pr(pr: dict[str, Any], runs: list[dict[str, Any]], held: callable,
         if stale(failure):
             continue
         if refunded(failure):
+            # Aged out of the retry-rate window: neither attempt nor refund.
+            # Only when the caller supplies a clock (production always does);
+            # the label reconciler passes `refund_now` so its promotion-parked
+            # mark agrees with this decision without changing its hold rules.
+            clock = now if now is not None else refund_now
+            if clock is not None and clock - _time(failure.get("created_at") or pr["merged_at"]) > REFUND_WINDOW:
+                continue
             if refunds >= MAX_REFUNDS:
                 refund_parked = True
                 break
@@ -2216,7 +2231,7 @@ def reconcile_stranded_marks(repo: str, candidates: list[dict[str, Any]], runs: 
             continue
         try:
             kind, detail = classify_pr(pr, runs, held, applied_m, refused_m, stale_m, refunded_m,
-                                       live, dependency_evidence, permanent_m)
+                                       live, dependency_evidence, permanent_m, refund_now=now)
             entry = {**pr, **detail}
             if kind == "held" and now - hold_since(entry) > HELD_ESCALATE_AFTER:
                 desired[HELD_LABEL][number] = entry
