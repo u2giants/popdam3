@@ -113,3 +113,61 @@ describe("Older copies saved-by line (popdam3#1357)", () => {
     vi.useRealTimers();
   });
 });
+
+describe("Older copies Seafile lookup (popdam3#1344)", () => {
+  const key = { source_path: "a/x.psd", size: 572_000, mtime: "2025-09-22T18:14:00Z" };
+  function mock(seafile: (body: unknown) => Promise<unknown>) {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    admin.isAdmin = true;
+    api.call = vi.fn(async (action: string, body: unknown) => {
+      if (action === "request-snapshot-versions") return { request_id: "r1" };
+      if (action === "get-saved-by") return seafile(body);
+      return { result: { ok: true, versions: [v("a/x.psd", "2026-09-01", "2026-09-10")] } };
+    });
+  }
+  async function find() {
+    fireEvent.click(screen.getByText("Find older copies"));
+    await vi.advanceTimersByTimeAsync(2500);
+    await waitFor(() => screen.getByText(/Kept in snapshots/));
+  }
+
+  it("asks for saved-by with each version and shows the Seafile name", async () => {
+    mock(async () => ({ versions: [{ ...key, via: "seafile", name: "João" }] }));
+    render(<OlderCopiesSection assetId="a" relativePath="a/x.psd" />);
+    await find();
+    await waitFor(() => screen.getByText("Saved by João (Seafile)"));
+    expect(api.call).toHaveBeenCalledWith("get-saved-by", { asset_id: "a", versions: [key] });
+    vi.useRealTimers();
+  });
+
+  it("shows a NAS save", async () => {
+    mock(async () => ({ versions: [{ ...key, via: "nas", name: null }] }));
+    render(<OlderCopiesSection assetId="a" relativePath="a/x.psd" />);
+    await find();
+    await waitFor(() => screen.getByText("Saved on the office NAS"));
+    vi.useRealTimers();
+  });
+
+  it("a failed lookup keeps the version list", async () => {
+    mock(async () => { throw new Error("down"); });
+    render(<OlderCopiesSection assetId="a" relativePath="a/x.psd" />);
+    await find();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(screen.getByText("The snapshots hold only one version of this file.")).toBeTruthy();
+    expect(screen.queryByText(/Saved by/)).toBeNull();
+    vi.useRealTimers();
+  });
+
+  it("a slow answer for a previous asset never shows on the new one", async () => {
+    let settle: (x: unknown) => void = () => {};
+    mock(() => new Promise((r) => { settle = r; }));
+    const { rerender } = render(<OlderCopiesSection assetId="a" relativePath="a/x.psd" />);
+    await find();
+    rerender(<OlderCopiesSection assetId="b" relativePath="a/x.psd" />);
+    expect(screen.queryByText(/Kept in snapshots/)).toBeNull();
+    settle({ versions: [{ ...key, via: "seafile", name: "Stale" }] });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(screen.queryByText(/Stale/)).toBeNull();
+    vi.useRealTimers();
+  });
+});

@@ -5,7 +5,7 @@ vi.mock("@/integrations/supabase/client", () => ({
   supabase: { functions: { invoke }, from: () => ({ select: () => ({ eq: () => ({ maybeSingle }) }) }) },
 }));
 
-import { buildDamSearchFilters, fetchHybridSearchIds, fetchHybridSearchPage, fetchSearchIds, getSearchMode, invalidateSearchMode, parseSearchMode, preloadSearchMode, sortByRank } from "@/lib/dam-search";
+import { buildDamSearchFilters, keepAcrossFacetChange, sameQueryExceptFacets, fetchHybridSearchIds, fetchHybridSearchPage, fetchSearchIds, getSearchMode, invalidateSearchMode, parseSearchMode, preloadSearchMode, sortByRank } from "@/lib/dam-search";
 import { defaultFilters } from "@/types/assets";
 
 describe("DAM hybrid search", () => {
@@ -315,5 +315,25 @@ describe("DAM hybrid search", () => {
     expect(invoke).toHaveBeenCalledWith("dam-search-ai", expect.objectContaining({
       body: expect.objectContaining({ filters: { fileType: ["psd"] } }),
     }));
+  });
+
+  it("forwards include_facets:false and reports omitted facets with the exact group file total", async () => {
+    invoke.mockResolvedValue({
+      data: { results: [], total_count: 4, has_more: false, facets: {}, facets_included: false, total_group_files: 37 },
+      error: null,
+    });
+    const page = await fetchHybridSearchPage({ query: "elf", documentType: "style_group", limit: 10, includeFacets: false });
+    expect(page).toMatchObject({ facetsIncluded: false, facets: {}, totalGroupFiles: 37 });
+    expect(invoke.mock.calls[0][1].body.include_facets).toBe(false);
+  });
+
+  it("treats a facet-flag-only key change as the same query regardless of filter key order", () => {
+    const a = ["style-groups", { search: "elf", fileType: undefined, tags: ["x"] }, 0, false];
+    const b = ["style-groups", { tags: ["x"], search: "elf" }, 0, true];
+    expect(sameQueryExceptFacets(a, b)).toBe(true);
+    expect(sameQueryExceptFacets(a, ["style-groups", { search: "elk" }, 0, true])).toBe(false);
+    expect(sameQueryExceptFacets(a, a)).toBe(false);
+    expect(keepAcrossFacetChange(b)("prev", { queryKey: a })).toBe("prev");
+    expect(keepAcrossFacetChange(b)("prev", { queryKey: ["other"] })).toBeUndefined();
   });
 });

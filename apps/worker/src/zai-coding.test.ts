@@ -309,3 +309,70 @@ test("timeouts that keep happening past maxWaitMs stop retrying and throw (revie
     assert.ok(n < 50, `stopped after ${n} tries`);
   } finally { globalThis.fetch = original; resetZaiCodingForTests(); }
 });
+
+// #1595: content-filter host-exclusion retry loop in callTagAssetModel.
+async function runFilterLoop(hosts: Array<string | null>, provider?: Record<string, unknown>) {
+  const { callTagAssetModel } = await import("./handlers/ai-tagging-shared.js");
+  const { setOpenRouterRoutingForTests } = await import("./provider-api-key.js");
+  setOpenRouterRoutingForTests("exacto");
+  resetZaiCodingForTests();
+  const original = globalThis.fetch;
+  const ignores: unknown[] = [];
+  let i = 0;
+  const tag = (name: string) => ({ tag: name, category: "color", confidence: 0.9, evidence: ["seen"] });
+  const good = { ai_description: "d", scene_description: "s", content_type: "other", asset_tags: [tag("red"), tag("blue"), tag("green"), tag("yellow")] };
+  globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    if (url.includes("/models")) return new Response(JSON.stringify({ data: [{ id: "z-ai/glm-5.3-flash", architecture: { input_modalities: ["text", "image"] }, supported_parameters: ["response_format"] }] }), { status: 200 });
+    if (!url.includes("/chat/completions")) return new Response("{}", { status: 404 });
+    ignores.push((JSON.parse(String(init?.body)).provider ?? {}).ignore);
+    const host = i < hosts.length ? hosts[i] : undefined;
+    i++;
+    if (host === undefined) return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(good) } }] }), { status: 200 });
+    const error: Record<string, unknown> = { code: 400, message: "content_filter: unsafe or sensitive content" };
+    if (host) error.metadata = { provider_name: host, raw: "refused" };
+    return new Response(JSON.stringify({ error }), { status: 400 });
+  };
+  try {
+    const result = await callTagAssetModel("or-key", "z-ai/glm-5.3-flash", [{ role: "user", content: "hi" }], 5000, 4000, provider as never)
+      .then(r => ({ ok: true as const, r }), (e: unknown) => ({ ok: false as const, e }));
+    return { result, ignores };
+  } finally { globalThis.fetch = original; }
+}
+
+test("content-filter refusal retries on another host, excluding the refuser (error.metadata.provider_name)", async () => {
+  const { result, ignores } = await runFilterLoop(["HostA"]);
+  assert.equal(result.ok, true, `${JSON.stringify(ignores)} ${result.ok ? "" : String((result.e as Error)?.message ?? result.e)}`);
+  assert.deepEqual(ignores.at(-1), ["HostA"]);
+});
+
+test("refused hosts accumulate alongside caller provider.ignore", async () => {
+  const { result, ignores } = await runFilterLoop(["HostA", "HostB"], { ignore: ["Caller"] });
+  assert.equal(result.ok, true);
+  assert.deepEqual(ignores.at(-1), ["Caller", "HostA", "HostB"]);
+});
+
+test("content-filter loop stops on a repeated host", async () => {
+  const { result } = await runFilterLoop(["HostA", "HostA"]);
+  assert.equal(result.ok, false);
+});
+
+test("content-filter loop stops when the refusing host is unknown", async () => {
+  const { result, ignores } = await runFilterLoop([null]);
+  assert.equal(result.ok, false);
+  assert.ok(ignores.every(x => x === undefined), "no host-exclusion retry was sent");
+});
+
+test("content-filter loop never retries under a hard provider pin", async () => {
+  const { result, ignores } = await runFilterLoop(["HostA"], { only: ["HostA"], allow_fallbacks: false });
+  assert.equal(result.ok, false);
+  assert.ok(ignores.every(x => x === undefined));
+});
+
+test("content-filter loop stops after MAX_CONTENT_FILTER_HOSTS (8) refused hosts", async () => {
+  const hosts = Array.from({ length: 12 }, (_, k) => `Host${k}`);
+  const { result, ignores } = await runFilterLoop(hosts);
+  assert.equal(result.ok, false);
+  assert.equal((ignores.at(-1) as string[]).length, 8);
+  assert.ok(!ignores.some(x => Array.isArray(x) && x.includes("Host8")));
+});
