@@ -21,9 +21,9 @@ and how their tokens are managed. Established/rotated 2026-06-22.
 
 | MCP server | Endpoint | Runs where | Auth |
 |---|---|---|---|
-| `supabase` | local `npx @supabase/mcp-server-supabase` `--project-ref qsllyeztdwjgirsysgai` | local | `SUPABASE_ACCESS_TOKEN` env, wired via an explicit `env: {"SUPABASE_ACCESS_TOKEN": "${SUPABASE_ACCESS_TOKEN}"}` block in `.mcp.json` (added 2026-07-09 — see below) |
-| `devops-mcp` | `https://mcp.designflow.app/mcp` (native `type:http`) | Coolify **Service** on the Hetzner VPS (uuid `vj5f76xet05bxwdq4utw1kho`) | `Authorization: Bearer ${DEVOPS_MCP_TOKEN}` |
-| `synology-monitor` | `https://nas-mcp.designflow.app/mcp` (native `type:http`) | Coolify **Application** on the VPS (uuid `efl17f5iocnz94840pexre9d`); relays to the NAS | `Authorization: Bearer ${NAS_MCP_TOKEN}` |
+| `supabase` | `scripts/mcp/supabase-mcp.sh` (runs `npx @supabase/mcp-server-supabase`) `--project-ref qsllyeztdwjgirsysgai` | local | `SUPABASE_ACCESS_TOKEN` resolved by the launcher script (see below); no `env:` block in `.mcp.json` |
+| `devops-mcp` | `https://mcp.designflow.app/mcp` via `mcp-remote-launch.sh` (see below) | Coolify **Service** on Hetzner VPS (uuid `vj5f76xet05bxwdq4utw1kho`) | bearer token read from 1Password by the launcher |
+| `synology-monitor` | `https://nas-mcp.designflow.app/mcp` via `mcp-remote-launch.sh` (see below) | Coolify **Application** on VPS (uuid `efl17f5iocnz94840pexre9d`); relays NAS | bearer token read from 1Password by the launcher |
 | `playwright` | local `npx @playwright/mcp` | local | none |
 
 Current `.mcp.json` wiring (issue #1480): `devops-mcp` and `synology-monitor`
