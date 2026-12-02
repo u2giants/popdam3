@@ -59,6 +59,8 @@ export type ImageData = {
 
 export type TagAssetCompletionResult = {
   tagData: Record<string, unknown>;
+  /** Tags the worker dropped or cut while repairing the model's answer. */
+  droppedTags?: string[];
   usage?: {
     prompt_tokens?: number;
     completion_tokens?: number;
@@ -108,30 +110,40 @@ function isToolCapabilityError(error: unknown): boolean {
 
 /**
  * Repairs common model slips before validation: evidence given as one string
- * becomes a one-item list, and tags that still lack a name or evidence, or
- * repeat an earlier tag, are dropped. The 4-tag minimum still applies after.
+ * becomes a one-item list, and a numeric confidence string becomes a number
+ * (a blank one is left for validation to reject). Tags whose name is not a
+ * non-empty string, that lack evidence, or that repeat an earlier tag
+ * (case-insensitive) are dropped, and the list is cut to the first 18. The
+ * 4-tag minimum still applies after. Every dropped or cut tag is appended to
+ * `dropped`. Idempotent; the input object is not changed.
  */
-export function normalizeTagAssetData(value: Record<string, unknown>): Record<string, unknown> {
+export function normalizeTagAssetData(value: Record<string, unknown>, dropped: string[] = []): Record<string, unknown> {
   if (!Array.isArray(value.asset_tags)) return value;
   const seen = new Set<string>();
   const kept: Array<Record<string, unknown>> = [];
   for (const raw of value.asset_tags as unknown[]) {
-    if (!raw || typeof raw !== "object") continue;
+    if (!raw || typeof raw !== "object") { dropped.push(String(raw)); continue; }
     const item = { ...(raw as Record<string, unknown>) };
     if (typeof item.evidence === "string") item.evidence = [item.evidence];
     if (Array.isArray(item.evidence)) {
       item.evidence = item.evidence.filter((e): e is string => typeof e === "string" && e.trim() !== "");
     }
-    if (typeof item.confidence === "string" && Number.isFinite(Number(item.confidence))) item.confidence = Number(item.confidence);
-    const tag = normalizeMetadataTag(item.tag);
-    if (!tag || !Array.isArray(item.evidence) || item.evidence.length === 0 || seen.has(tag)) continue;
+    if (typeof item.confidence === "string" && item.confidence.trim() !== "" && Number.isFinite(Number(item.confidence))) item.confidence = Number(item.confidence);
+    const tag = typeof item.tag === "string" ? normalizeMetadataTag(item.tag) : "";
+    if (!tag || !Array.isArray(item.evidence) || item.evidence.length === 0 || seen.has(tag)) {
+      dropped.push(typeof item.tag === "string" ? item.tag : String(JSON.stringify(item.tag)));
+      continue;
+    }
     seen.add(tag);
     kept.push(item);
   }
+  for (const item of kept.slice(18)) dropped.push(String(item.tag));
   return { ...value, asset_tags: kept.slice(0, 18) };
 }
 
-let lastInvalidSampleLog = 0;
+/** Last "invalid sample" log time per model, so one model cannot hide another's. */
+const lastInvalidSampleLog = new Map<string, number>();
+const lastRepairLog = new Map<string, number>();
 
 export function validateTagAssetData(value: Record<string, unknown>, mode: string) {
   const errors: string[] = [];
@@ -644,15 +656,28 @@ export async function callTagAssetModel(
     modelId: model, imageInput: true, tools: false, toolChoice: false, toolChoiceModes: [], structuredOutputs: false, jsonObject: true,
     prefer: ["json_object" as const], source: "override" as const, fetchedAt: new Date().toISOString(),
   });
+  let droppedTags: string[] = [];
+  const normalizeAndNote = (raw: Record<string, unknown>) => {
+    const dropped: string[] = [];
+    const value = normalizeTagAssetData(raw, dropped);
+    droppedTags = dropped;
+    return value;
+  };
+  const noteRepair = () => {
+    if (!droppedTags.length || Date.now() - (lastRepairLog.get(model) ?? 0) <= 60_000) return;
+    lastRepairLog.set(model, Date.now());
+    logger.info("ai-tag: dropped tags while repairing model answer", { model, dropped_tags: droppedTags.slice(0, 40) });
+  };
   const validateZaiTagData = (raw: Record<string, unknown>) => {
-    const value = normalizeTagAssetData(raw);
+    const value = normalizeAndNote(raw);
     validateTagAssetData(value, "structured");
+    noteRepair();
     if (characterCatalogIds !== undefined) validateTagCharacterBinding(value.character_ids, characterCatalogIds);
     return value;
   };
   const toResult = (sub: Awaited<ReturnType<typeof executeStructuredOutput<Record<string, unknown>>>>): TagAssetCompletionResult => ({
     tagData: sub.value, usage: sub.usage as TagAssetCompletionResult["usage"], outputMode: sub.outputMode,
-    providerInfo: sub.providerInfo, retryCount: sub.repairCount, attempts: sub.attempts,
+    providerInfo: sub.providerInfo, retryCount: sub.repairCount, attempts: sub.attempts, droppedTags,
   });
 
   // Owner ruling 2026-11-30: with ZAI_CODING_ONLY=on every z-ai/ GLM call uses the
@@ -735,14 +760,16 @@ export async function callTagAssetModel(
         ? (error) => isTerminalColabVisionApiError(error) || isRetryableTagTransportError(error)
         : undefined,
     validate(raw) {
-      const value = normalizeTagAssetData(raw);
+      const value = normalizeAndNote(raw);
       try { validateTagAssetData(value, "structured"); } catch (error) {
-        if (Date.now() - lastInvalidSampleLog > 60_000) {
-          lastInvalidSampleLog = Date.now();
-          logger.warn("ai-tag: invalid structured tag sample", { model, sample: JSON.stringify(raw).slice(0, 1200) });
+        if (Date.now() - (lastInvalidSampleLog.get(model) ?? 0) > 60_000) {
+          lastInvalidSampleLog.set(model, Date.now());
+          logger.warn("ai-tag: invalid structured tag sample", { model, asset_tags: String(JSON.stringify(raw.asset_tags)).slice(0, 1200), dropped_tags: droppedTags.slice(0, 40) });
         }
         throw error;
-      } if (characterCatalogIds !== undefined) validateTagCharacterBinding(value.character_ids, characterCatalogIds); return value;
+      }
+      noteRepair();
+      if (characterCatalogIds !== undefined) validateTagCharacterBinding(value.character_ids, characterCatalogIds); return value;
     },
   });
   // Owner ruling 2026-11-30 4:34 PM EST: "we don't have sensitive content". When a host
@@ -765,7 +792,7 @@ export async function callTagAssetModel(
       }
     }
   })();
-  return { tagData: result.value, usage: result.usage as TagAssetCompletionResult["usage"], outputMode: result.outputMode, providerInfo: result.providerInfo, retryCount: result.repairCount, attempts: result.attempts };
+  return { tagData: result.value, usage: result.usage as TagAssetCompletionResult["usage"], outputMode: result.outputMode, providerInfo: result.providerInfo, retryCount: result.repairCount, attempts: result.attempts, droppedTags };
 }
 
 const MAX_CONTENT_FILTER_HOSTS = 8;
