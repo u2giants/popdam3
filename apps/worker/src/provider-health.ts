@@ -66,23 +66,23 @@ export function recordProviderAttempt(model: string, attempt: {
     const endpoint = attempt.endpoint ?? (upstream === "straitly" ? "straitly" : upstream === "openai-direct" ? "openai" : upstream ? "openrouter" : null);
     const provider = upstream === "straitly" ? "straitly" : upstream;
     addCount(pending, hourOf(now), healthKey(model, endpoint, provider), classifyAttempt(attempt));
-    if (!timer && process.env.NODE_ENV !== "test" && !process.env.VITEST) {
+    if (!timer && process.env.NODE_ENV !== "test" && !process.env.VITEST && !process.env.NODE_TEST_CONTEXT) {
       timer = setInterval(() => { void flushProviderHealth(); }, FLUSH_MS);
       timer.unref?.();
     }
   } catch { /* stats must never break a model call */ }
 }
 
-export async function flushProviderHealth(now = new Date()): Promise<void> {
+export async function flushProviderHealth(now = new Date(), client: Pick<ReturnType<typeof db>, "from"> = db()): Promise<void> {
   if (Object.keys(pending).length === 0) return;
   const batch = pending;
   pending = {};
   try {
-    const { data, error } = await db().from("admin_config").select("value").eq("key", PROVIDER_HEALTH_KEY).maybeSingle();
+    const { data, error } = await client.from("admin_config").select("value").eq("key", PROVIDER_HEALTH_KEY).maybeSingle();
     if (error) throw new Error(error.message);
     const existing = ((data?.value as { buckets?: HealthBuckets } | null)?.buckets) ?? {};
     const buckets = mergeBuckets(existing, batch, now);
-    const { error: upErr } = await db().from("admin_config").upsert(
+    const { error: upErr } = await client.from("admin_config").upsert(
       { key: PROVIDER_HEALTH_KEY, value: { buckets, retain_hours: RETAIN_HOURS, updated_at: now.toISOString() }, updated_at: now.toISOString() },
       { onConflict: "key" },
     );
@@ -245,6 +245,8 @@ export function annotateRegistryWithHealth14d<T extends { model_id: string; prov
 
 export function pendingProviderHealthForTests(): HealthBuckets { return pending; }
 export function resetProviderHealthForTests(): void {
+  if (timer) clearInterval(timer);
+  timer = null;
   pending = {};
   lastKnownBuckets = {};
   loadedBucketsAt = 0;
