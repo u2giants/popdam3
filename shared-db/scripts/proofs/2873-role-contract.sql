@@ -466,6 +466,7 @@ insert into t2873_expected values
   ('designflow_prod_tracking_grants','sequence','dflow_prod.sample_sample_id_pk_seq','USAGE'),
   ('designflow_prod_tracking_grants','sequence','dflow_prod.sample_shipment_item_shipment_item_id_pk_seq','USAGE'),
   ('designflow_prod_tracking_grants','function','dflow_prod.claim_sample_shipment_notice','EXECUTE'),
+  ('designflow_prod_tracking_grants','function','dflow_prod.prod_order_sales_order_link','EXECUTE'),
   ('designflow_prod_tracking_grants','function','dflow_prod.pack_sample_reservation','EXECUTE'),
   ('designflow_prod_tracking_grants','function','dflow_prod.post_sample_approval_event','EXECUTE'),
   ('designflow_prod_tracking_grants','function','dflow_prod.post_sample_movement','EXECUTE'),
