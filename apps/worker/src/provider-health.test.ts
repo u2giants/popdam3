@@ -1,3 +1,4 @@
+import { OpenRouterError } from "./openrouter.js";
 import { describe, it, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { addCount, annotateRegistryWithHealth14d, classifyAttempt, healthKey, hourOf, mergeBuckets, recordProviderAttempt, summarizeProviderHealth14d, pendingProviderHealthForTests, resetProviderHealthForTests, RETAIN_HOURS } from "./provider-health.js";
@@ -86,8 +87,8 @@ describe("openRouterFirst", () => {
   it("starts on OpenRouter and falls back to Straitly once on an endpoint error", async () => {
     const seen: unknown[] = [];
     const out = await executeStructuredOutput({ apiKey: "k", model: "z-ai/glm", messages: [], schemaName: "s", schema: { type: "object" }, capabilities: caps, timeoutMs: 1000, openRouterFirst: true,
-      isTerminalError: () => false,
-      completion: async (_k: string, req: { provider?: { ignore?: string[] } }) => { seen.push([...(req.provider?.ignore ?? [])]); if (seen.length === 1) throw Object.assign(new Error("OpenRouter 503"), { status: 503 }); return { content: "{\"ok\":1}" }; },
+      isTerminalError: () => true, zaiFirst: false,
+      completion: async (_k: string, req: { provider?: { ignore?: string[] } }) => { seen.push([...(req.provider?.ignore ?? [])]); if (seen.length === 1) throw Object.assign(new OpenRouterError(503, "upstream down"), { endpoint: "openrouter" }); return { content: "{\"ok\":1}" }; },
       validate: (v: unknown) => v } as never);
     assert.deepEqual(seen, [["straitly"], []]);
     assert.ok(out.value);
