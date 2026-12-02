@@ -3,7 +3,7 @@
  * this file in the NAS snapshots — following renames and moves — and restores
  * one BESIDE the current file. Never overwrites.
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { format } from "date-fns";
 import { Archive, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -106,6 +106,14 @@ function OlderCopiesInner({ assetId, relativePath, fileSize, modifiedAt }: Props
   const [savedBy, setSavedBy] = useState<Record<string, SavedByInfo>>({});
   // No saved-by line shows until the Seafile lookup settles, so labels never flip.
   const [savedBySettled, setSavedBySettled] = useState(false);
+  // Each search gets a number; an answer from an older search or another asset is dropped.
+  const searchSeq = useRef(0);
+  useEffect(() => {
+    searchSeq.current++;
+    setState({ kind: "idle" });
+    setSavedBy({});
+    setSavedBySettled(false);
+  }, [assetId]);
 
   async function poll(action: string, requestId: string) {
     const until = Date.now() + TIMEOUT_MS;
@@ -118,12 +126,15 @@ function OlderCopiesInner({ assetId, relativePath, fileSize, modifiedAt }: Props
   }
 
   async function find() {
+    const seq = ++searchSeq.current;
+    const stale = () => seq !== searchSeq.current;
     setState({ kind: "searching" });
     setSavedBy({});
     setSavedBySettled(false);
     try {
       const { request_id } = await call<{ request_id: string }>("request-snapshot-versions", { asset_id: assetId });
       const r = await poll("get-snapshot-versions-result", request_id);
+      if (stale()) return;
       if (!r.ok) throw new Error(String(r.error ?? "Search failed"));
       const raw = (r.versions as SnapshotVersion[]) ?? [];
       setState({ kind: "listed", versions: mergeVersions(raw) });
@@ -132,11 +143,13 @@ function OlderCopiesInner({ assetId, relativePath, fileSize, modifiedAt }: Props
         asset_id: assetId,
         versions: raw.map((v) => ({ source_path: v.source_path, size: v.size, mtime: v.mtime })),
       }).then((res) => {
+        if (stale()) return;
         const m: Record<string, SavedByInfo> = {};
         for (const x of res.versions ?? []) m[savedByKey(x)] = { via: x.via, name: x.name };
         setSavedBy(m);
-      }).catch(() => {}).finally(() => setSavedBySettled(true));
+      }).catch(() => {}).finally(() => { if (!stale()) setSavedBySettled(true); });
     } catch (e) {
+      if (stale()) return;
       setState({ kind: "error", message: (e as Error).message });
     }
   }
