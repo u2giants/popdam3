@@ -15,6 +15,12 @@ interface UseResizablePanelOptions {
    * dragging the handle left widens the panel.
    */
   side?: "left" | "right";
+  /**
+   * Current space limit (px) when it is tighter than `max`, e.g. the room left
+   * in a docked layout. Drags start from and clamp to it, so the handle has no
+   * dead zone, but the saved width is not shrunk when the room changes.
+   */
+  limit?: number;
 }
 
 /**
@@ -28,6 +34,7 @@ export function useResizablePanel({
   min,
   max,
   side = "left",
+  limit,
 }: UseResizablePanelOptions) {
   const clamp = useCallback((w: number) => Math.min(max, Math.max(min, w)), [min, max]);
 
@@ -48,10 +55,10 @@ export function useResizablePanel({
     (e: React.PointerEvent) => {
       e.preventDefault();
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-      drag.current = { startX: e.clientX, startWidth: width };
+      drag.current = { startX: e.clientX, startWidth: limit === undefined ? width : Math.min(width, limit) };
       setDragging(true);
     },
-    [width],
+    [width, limit],
   );
 
   const onPointerMove = useCallback(
@@ -60,9 +67,9 @@ export function useResizablePanel({
       if (!(e.currentTarget as HTMLElement).hasPointerCapture(e.pointerId)) return;
       const delta = e.clientX - drag.current.startX;
       const next = side === "left" ? drag.current.startWidth - delta : drag.current.startWidth + delta;
-      setWidth(clamp(next));
+      setWidth(clamp(limit === undefined ? next : Math.min(next, limit)));
     },
-    [side, clamp],
+    [side, clamp, limit],
   );
 
   const endDrag = useCallback(
