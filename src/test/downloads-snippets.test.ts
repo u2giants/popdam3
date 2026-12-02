@@ -46,12 +46,13 @@ describe("DownloadsPage Windows protocol snippets", () => {
 
     expect(step1Code).toContain("https://sg.designflow.app/downloads/popdam-open.js");
     expect(step1Code).not.toContain("https://dam.designflow.app/downloads/popdam-open.js");
-    expect(step1Code).toContain("$c = if ($r.Content -is [byte[]]) { [Text.Encoding]::UTF8.GetString($r.Content) } else { [string]$r.Content }");
-    expect(step1Code).toContain("-Value $c -Encoding ASCII");
+    expect(step1Code).toContain("$b = $r.RawContentStream.ToArray()");
+    expect(step1Code).not.toContain("-Encoding ASCII");
+    expect(step1Code).toContain("[IO.File]::WriteAllBytes('C:\\PopDAM\\popdam-open.js', $b)");
+    expect(step1Code).toContain("[IO.File]::ReadAllBytes('C:\\PopDAM\\popdam-open.js')");
     expect(step1Code).not.toContain("$r.Content.StartsWith");
     expect(step1Code).toContain('$c.StartsWith("// PopDAM\'s Windows URL handler.")');
     expect(step1Code).toContain("exit 1");
-    expect(step1Code).toContain("Set-Content -Path 'C:\\PopDAM\\popdam-open.js'");
     expect(step1Code).not.toMatch(/[\r\n]/);
 
     const step2Label = screen.getByText("Step 2 — Register popdam:// protocol");
