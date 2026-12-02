@@ -351,6 +351,16 @@ export async function checkin(checkoutId: string): Promise<void> {
     return;
   }
 
+  // The server already holds this checkout as checkin_queued but the local
+  // upload list lost the job (e.g. after "Repair upload list"). A second
+  // prepare-checkin would be refused, so say what to do instead.
+  if (record.status === "checkin_queued") {
+    record.errorMessage =
+      "The upload for this check-in was lost. Discard this checkout and check the file out again.";
+    notify();
+    throw new Error(record.errorMessage);
+  }
+
   updateStatus(checkoutId, "checkin_queued");
 
   // If anything before the upload is enqueued fails (file still saving,
