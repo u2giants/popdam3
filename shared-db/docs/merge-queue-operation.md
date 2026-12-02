@@ -143,6 +143,11 @@ was reverted within minutes. A parameter change therefore lands as ONE PR, in th
   create-only ref); only the "merge is occupied" refusal is retried — production active, promotion
   freeze, moved head or a stuck author mutex still fail on the first attempt. Past the budget the job
   fails closed and posts the failure status as before. Do not time dispatches around other merges.
+- **A promotion freeze is waited out, not ejected** (2026-12-02). Both freeze checks run through
+  `scripts/wait-out-promotion-freeze.mjs`, which re-runs the unchanged `--check-promotion-freeze`
+  every 30 seconds for up to 30 minutes (the freeze TTL; no automated wait may exceed 30). Only the "merges are paused for a
+  production run" refusal is retried; the freeze is never bypassed or shortened. Before this, a
+  group queued during a production run was ejected and had to be re-queued (PR #7390, three times).
 - A failed rehearsal means the next group stays blocked. Recover preview through the existing
   governed procedures; never post the status manually and never bypass with `--admin`.
 - If the queue mutation does not land within the `authorize` job's hold budget, the job revokes the

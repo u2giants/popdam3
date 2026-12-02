@@ -663,6 +663,7 @@ test('the required SQL migration guards job refuses queue merges while a promoti
   assert.match(step, /^ {8}if: github\.event_name == 'merge_group'$/m)
   assert.ok(step.includes('merge-queue-contract.mjs --resolve-queue-pr'), 'the step does not resolve the queued PR through the contract')
   assert.ok(step.includes('--check-promotion-freeze --pr'), 'the step does not run the freeze check')
+  assert.ok(step.includes('wait-out-promotion-freeze.mjs --'), 'a queued PR must wait out a freeze, not be ejected')
   assert.ok(job.includes('pull-requests: read'), 'the job needs pull-requests: read to read the queued PR file list')
   assert.ok(!/continue-on-error/.test(step), 'the freeze refusal must fail loudly')
   // The advisory gate copy stays: the gate still checks the freeze for its own
