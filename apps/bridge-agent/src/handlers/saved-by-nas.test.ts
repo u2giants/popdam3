@@ -32,6 +32,13 @@ describe("saved-by from NAS logs (popdam3#1342)", () => {
     assert.deepEqual(pickSaver(v, [e]), { name: "aagudelo", via: "drive", kind: "save" });
   });
 
+  it("a Drive save with a blank or missing username neither crashes nor hides another person's save (#1674)", () => {
+    const at = (u: unknown): NasEvent => ({ source: "drive", time: T + 20, username: u as string, action: "15", path: `/${REL}` });
+    const saved = { name: "aagudelo", via: "drive", kind: "save" };
+    assert.deepEqual(pickSaver(v, [at("IML\\aagudelo"), at(undefined)]), saved);
+    assert.deepEqual(pickSaver(v, [at("IML\\aagudelo"), at("  ")]), saved);
+  });
+
   it("a Drive download, preview, delete, lock or file-request upload is not a save and does not block another person's save (#1357, #1653)", () => {
     const at = (action: string, u = "IML\\aagudelo"): NasEvent => ({ source: "drive", time: T + 20, username: u, action, path: `/${REL}` });
     for (const code of ["23", "24", "14", "56", "68", "69"]) assert.equal(pickSaver(v, [at(code)]), null, code);

@@ -72,6 +72,19 @@ describe("Older copies list wording", () => {
   });
 });
 
+describe("Older copies timeout (#1674)", () => {
+  it("names the real wait time when the NAS helper never answers", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    admin.isAdmin = true;
+    api.call = vi.fn(async (action: string) => action === "request-snapshot-versions" ? { request_id: "r1" } : { result: null });
+    render(<OlderCopiesSection assetId="a" relativePath="a/x.psd" fileSize={1} modifiedAt="2020-01-01T00:00:00Z" />);
+    fireEvent.click(screen.getByText("Find older copies"));
+    await vi.advanceTimersByTimeAsync(95_000);
+    await waitFor(() => screen.getByText(/did not answer within 90 seconds/));
+    vi.useRealTimers();
+  });
+});
+
 describe("Older copies saved-by line (popdam3#1357)", () => {
   async function show(nas: Record<string, unknown>, seafile: Promise<unknown>) {
     vi.useFakeTimers({ shouldAdvanceTime: true });
