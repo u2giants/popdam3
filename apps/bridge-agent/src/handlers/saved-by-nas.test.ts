@@ -28,8 +28,14 @@ describe("saved-by from NAS logs (popdam3#1342)", () => {
   });
 
   it("a Drive save matches by path and time", () => {
-    const e: NasEvent = { source: "drive", time: T + 20, username: "IML\\aagudelo", action: "23", path: `/${REL}` };
+    const e: NasEvent = { source: "drive", time: T + 20, username: "IML\\aagudelo", action: "15", path: `/${REL}` };
     assert.deepEqual(pickSaver(v, [e]), { name: "aagudelo", via: "drive", kind: "save" });
+  });
+
+  it("a Drive download, preview, delete or lock is not a save and does not block another person's save (#1357)", () => {
+    const at = (action: string, u = "IML\\aagudelo"): NasEvent => ({ source: "drive", time: T + 20, username: u, action, path: `/${REL}` });
+    for (const code of ["23", "24", "14", "68", "69"]) assert.equal(pickSaver(v, [at(code)]), null);
+    assert.deepEqual(pickSaver(v, [at("13"), at("23", "IML\\viewer")]), { name: "aagudelo", via: "drive", kind: "save" });
   });
 
   it("does nothing without configuration and never fails the listing", async () => {
@@ -122,7 +128,7 @@ describe("saved-by from NAS logs (popdam3#1342)", () => {
     const b = { since: T, until: T + 20000 };
 
     it("a Drive save survives a failed SMB read", async () => {
-      const d: NasEvent = { source: "drive", time: T + 20, username: "IML\\aagudelo", action: "23", path: `/${REL}` };
+      const d: NasEvent = { source: "drive", time: T + 20, username: "IML\\aagudelo", action: "15", path: `/${REL}` };
       const f = async () => new Response(JSON.stringify({ events: [d], errors: { smb: "busy" } }), { status: 200 });
       const [r] = await addNasSavers([v], { url: "http://nas", token: "t" }, f);
       assert.deepEqual(r.saved_by_nas, { name: "aagudelo", via: "drive", kind: "save" });
