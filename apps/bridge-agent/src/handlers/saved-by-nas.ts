@@ -140,7 +140,7 @@ type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
 /**
  * Events for [since, until] in 6-hour reads; null if any read fails.
- * strict: an `errors` entry for SMB or File Station also means null (incomplete coverage).
+ * strict: an `errors` entry for SMB, the SMB archive or File Station also means null (incomplete coverage).
  */
 async function readEvents(
   env: { url: string; token: string },
@@ -164,7 +164,7 @@ async function readEvents(
     if (!res.ok) return null;
     const body = (await res.json()) as { events?: NasEvent[]; errors?: Record<string, string> };
     // A failed SMB or File Station read means the log was not fully seen.
-    if (strict && (body.errors?.smb || body.errors?.filestation)) return null;
+    if (strict && (body.errors?.smb || body.errors?.["smb-archive"] || body.errors?.filestation)) return null;
     out.push(...(body.events ?? []));
   }
   return out;

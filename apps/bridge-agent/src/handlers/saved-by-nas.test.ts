@@ -106,6 +106,14 @@ describe("saved-by from NAS logs (popdam3#1342)", () => {
       const [r] = await addNasSavers([vv], { url: "http://nas", token: "t" }, f);
       assert.equal(r.saved_by_nas, undefined);
     });
+
+    it("gives no transfer name when the SMB archive read failed", async () => {
+      const vv = { ...v, first_taken_at: new Date((T + 3600) * 1000).toISOString(), prev_taken_at: MTIME };
+      let n = 0;
+      const f = async () => new Response(JSON.stringify(n++ === 0 ? { events: [] } : { events: [ev(100, "create", 0), ev(101, "write", 1880115)], errors: { "smb-archive": "busy" } }), { status: 200 });
+      const [r] = await addNasSavers([vv], { url: "http://nas", token: "t" }, f);
+      assert.equal(r.saved_by_nas, undefined);
+    });
   });
 
   describe("review findings (popdam3#1357)", () => {
