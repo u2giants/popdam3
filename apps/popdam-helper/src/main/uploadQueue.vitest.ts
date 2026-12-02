@@ -106,4 +106,12 @@ describe("uploadQueue retry of failed jobs (#1401)", () => {
     const q = await load();
     expect(q.getPendingJobs()).toEqual([{ checkoutId: "a", status: "failed", retryCount: 3 }]);
   });
+
+  it("startup resumes interrupted uploading jobs as pending", async () => {
+    const job = { checkoutId: "u", status: "uploading", retryCount: 1, lastAttempt: null };
+    writeFileSync(p(), JSON.stringify([job]));
+    writeFileSync(`${p()}.bak`, JSON.stringify([job]));
+    const q = await load();
+    expect(q.getPendingJobs()).toEqual([{ checkoutId: "u", status: "pending", retryCount: 1 }]);
+  });
 });
