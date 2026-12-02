@@ -1674,11 +1674,11 @@ class StrandedLabelReconciler(unittest.TestCase):
     def test_held_threshold_and_unknown_read(self):
         fake = StrandedRepoFake(labels={11: {HELD}})
         finding = _finding(901, "2026-11-17T00:00:00Z")
-        nine_hours = _pr(9, merged="2026-11-17T11:00:00Z", findings=[finding])  # held 60 min
-        seven_hours = _pr(10, merged="2026-11-17T11:45:00Z")  # held 15 min
+        held_sixty_min = _pr(9, merged="2026-11-17T11:00:00Z", findings=[finding])  # held 60 min
+        held_fifteen_min = _pr(10, merged="2026-11-17T11:45:00Z")  # held 15 min
         unknown = _pr(11, merged="2026-11-17T11:00:00Z")
         held = lambda n: {9: [finding], 10: [finding], 11: True}.get(n, [])
-        results, _ = _reconcile(fake, [nine_hours, seven_hours, unknown], held=held)
+        results, _ = _reconcile(fake, [held_sixty_min, held_fifteen_min, unknown], held=held)
         self.assertEqual(fake.touched(), [9])
         self.assertEqual(_outcomes(results), {(9, HELD): "posted", (11, HELD): "unknown"})
         self.assertIn(HELD, fake.labels[11])
@@ -3407,6 +3407,21 @@ class OrphanedFindingRetry(unittest.TestCase):
         self.assertEqual(m.orphaned_findings([self.entry(["fixer-done"])], self.now), [])
         self.assertEqual(m.orphaned_findings([self.entry(["fixer-deferred"], state="closed")], self.now), [])
         self.assertEqual(m.orphaned_findings([self.entry(["fixer-deferred"], exhausted=3)], self.now), [])
+
+    def test_retry_window_is_shorter_than_hold_timeout(self):
+        # #6911: equal windows meant the hold timed out first and the finding
+        # was adopted without its one retry.
+        self.assertLess(m.ORPHAN_RETRY_AFTER, m.HOLD_TIMEOUT)
+        self.assertLessEqual(m.HOLD_TIMEOUT, timedelta(minutes=30))
+
+    def test_parked_finding_is_retried_before_the_hold_times_out(self):
+        # Held 20 minutes: past the retry window, inside the hold timeout.
+        entry = self.entry(["fixer-deferred"], merged="2026-11-18T15:40:00Z")
+        entry["findings"][0]["created_at"] = "2026-11-18T15:40:00Z"
+        self.assertEqual([(pr, f["number"]) for pr, f in m.orphaned_findings([entry], self.now)],
+                         [(6650, 6651)])
+        with mock.patch.object(m.review_finding_hold, "pull_head_sha", return_value=None):
+            self.assertEqual(m.adopt_merged_findings("o/r", [entry], self.now, dry_run=True), [])
 
     def test_retry_writes_note_removes_label_and_dispatches_once(self):
         writes = []
