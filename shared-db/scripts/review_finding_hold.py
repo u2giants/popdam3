@@ -29,6 +29,11 @@ from typing import Any, Callable, Iterable
 LABEL = "review-finding"
 WINDOW = timedelta(hours=24)
 INVALID_LABEL = "fixer-invalid"
+# Owner-approval hold (Uma, 2026-12-02): a `review-finding` issue that ALSO
+# carries this label is a human approval gate on a DesignFlow database change,
+# not an advisory finding. Only an explicit approval (closing it) releases it:
+# no timeout, no adoption, no superseded-head release, no fixer retry.
+OWNER_APPROVAL_LABEL = "owner-approval-hold"
 INVALID_MARKER = re.compile(r"<!-- review-fixer-invalid:v1 (\{[^\n]*\}) -->")
 # #6701: a finding reviewed against a head that is no longer the delivered PR
 # head must not hold production. The advisory review is advice only (owner
@@ -39,6 +44,11 @@ HEAD_SHA_RE = re.compile(r"^Head SHA:\s*`([0-9a-f]{40})`", re.M)
 def references(body: str | None, repository: str, pr: int) -> bool:
     url = re.escape(f"https://github.com/{repository}/pull/{pr}")
     return re.search(url + r"(?![0-9])", body or "") is not None
+
+
+def is_owner_approval_hold(issue: dict[str, Any]) -> bool:
+    return any((l.get("name") if isinstance(l, dict) else l) == OWNER_APPROVAL_LABEL
+               for l in issue.get("labels") or [])
 
 
 def finding_head_sha(issue: dict[str, Any]) -> str | None:
@@ -71,7 +81,8 @@ def holds(issues: Iterable[dict[str, Any]], repository: str, pr: int, now: datet
     head = (pr_head or "").lower() or None
     return [i for i in issues if references(i.get("body"), repository, pr) and blocking(i, now)
             and not (invalid is not None and invalid(i))
-            and not (head and finding_head_sha(i) and finding_head_sha(i) != head)]
+            and (is_owner_approval_hold(i)
+                 or not (head and finding_head_sha(i) and finding_head_sha(i) != head))]
 
 
 def _gh(endpoint: str) -> list[Any]:

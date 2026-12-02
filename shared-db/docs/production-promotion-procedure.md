@@ -335,3 +335,23 @@ and dry-run provenance remain prerequisites. After a workflow change, launch a n
 historical recovery on reviewed current main; original apply runs retain their
 native historical byte/provenance checks. Qualification is not database delivery
 or application acceptance, and current reviewer-capability blockers remain open.
+
+## Owner-approval holds (added 2026-12-02)
+
+Most holds on automatic production promotion are advisory review findings: an
+open issue labelled `review-finding` that names the source PR. The trigger
+stops holding for one of those after 30 minutes and closes it as adopted
+(owner ruling 2026-10-29). That rule is unchanged.
+
+Some holds are a person's approval gate instead, for example Uma's approval of
+a DesignFlow database change (shared-db#7287). Mark those with **both** labels:
+`review-finding` and `owner-approval-hold`. For such an issue the trigger:
+
+- never stops holding because of time, a newer PR head, or a fixer retry;
+- never posts an adoption note or closes the issue;
+- prints `owner-hold: PR #N ...` in every run so the held lane is visible.
+
+The only way to release it is to close the issue after the approval is posted
+on it. Code: `OWNER_APPROVAL_LABEL` in `scripts/review_finding_hold.py` and
+`scripts/automatic_promotion_candidates.py`. Tests:
+`scripts/test_promotion_orphan_gaps_6701.py` (`OwnerApprovalHold`).
