@@ -3,6 +3,36 @@ import test from "node:test";
 import { zaiCodingTunedCapForTests, isZaiLimitError, resetZaiCodingForTests, zaiCodingKeyIfAvailable, setZaiCodingForTests, zaiCodingChatCompletion, ZaiCodingError, ZAI_CODING_URL } from "./zai-coding.js";
 import { OpenRouterError } from "./openrouter.js";
 
+test("callTagAssetModel reports droppedTags from the accepted answer, not a rejected earlier one (#1650)", async () => {
+  const { callTagAssetModel } = await import("./handlers/ai-tagging-shared.js");
+  const { setZaiCodingOnlyForTests } = await import("./zai-coding.js");
+  // The z.ai subscription answer is rejected; the OpenRouter answer is kept.
+  resetZaiCodingForTests();
+  setZaiCodingForTests("k", 4);
+  setZaiCodingOnlyForTests(false);
+  const tag = (name: string) => ({ tag: name, category: "color", confidence: 0.9, evidence: ["seen"] });
+  const base = { ai_description: "d", scene_description: "s", content_type: "other" };
+  // Repair drops the duplicate "RED", leaving 2 tags, so this answer fails.
+  const rejected = { ...base, asset_tags: [tag("red"), tag("blue"), tag("RED")] };
+  const accepted = { ...base, asset_tags: [tag("red"), tag("blue"), tag("green"), tag("yellow")] };
+  const original = globalThis.fetch;
+  const urls: string[] = [];
+  const answer = (body: unknown) => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(body) } }] }), { status: 200 });
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    urls.push(url);
+    if (url === ZAI_CODING_URL) return answer(rejected);
+    if (url.includes("/models")) return new Response(JSON.stringify({ data: [{ id: "z-ai/glm-5.3-flash", architecture: { input_modalities: ["text", "image"] }, supported_parameters: ["response_format"] }] }), { status: 200 });
+    return answer(accepted);
+  };
+  try {
+    const result = await callTagAssetModel("or-key", "z-ai/glm-5.3-flash", [{ role: "user", content: "hi" }], 5000);
+    assert.equal(urls[0], ZAI_CODING_URL);
+    assert.equal((result.tagData.asset_tags as unknown[]).length, 4);
+    assert.deepEqual(result.droppedTags, []);
+  } finally { globalThis.fetch = original; resetZaiCodingForTests(); }
+});
+
 function stub(status: number, body: unknown) {
   const original = globalThis.fetch;
   const sent: Array<{ url: string; body: Record<string, unknown> }> = [];

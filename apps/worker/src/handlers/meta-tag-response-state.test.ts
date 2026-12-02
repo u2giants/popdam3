@@ -49,6 +49,10 @@ test("restart with saved response retrieves without POST, checkpoints apply then
  const pending=await handleMetaTagResponse(state(),d);assert.equal((pending.external_job as {phase:string}).phase,"applying");assert.equal(applies,0);
  const applied=await handleMetaTagResponse(state("applying"),d);assert.equal(applied.tagged,1);assert.equal((applied.external_job as {phase:string}).phase,"completed");assert.equal(applies,1);
 });
+test("apply saves the repaired copy that validate returns (#1650)",async()=>{
+ const d=deps();let saved:Record<string,unknown>|undefined;d.validate=value=>({...value,repaired:true});d.apply=async(_id,value)=>{saved=value;};
+ await handleMetaTagResponse(state("applying"),d);assert.deepEqual(saved,{answer:"ok",repaired:true});
+});
 test("known-ID GET timeout preserves exact ID and retries only retrieval",async()=>{
  const d=deps();d.retrieve=async()=>{throw new DOMException("timed out","TimeoutError");};
  const result=await handleMetaTagResponse(state(),d);assert.equal(result.ok,true);assert.equal(result.failed,undefined);assert.equal((result.external_job as {provider_batch_id:string}).provider_batch_id,"resp_test");
