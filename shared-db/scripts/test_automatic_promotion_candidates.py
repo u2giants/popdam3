@@ -2958,6 +2958,18 @@ class MergeQueueDrain(unittest.TestCase):
                 self.assertIn("drain check failed", output.getvalue())
                 self.assertNotIn("merge queue drained", output.getvalue())
 
+    def test_gh_failure_fails_open(self):
+        # #7333: a failed gh call (auth error, CLI crash) must not block dispatch.
+        with mock.patch.object(m, "gh", side_effect=subprocess.CalledProcessError(1, "gh")):
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                self.assertFalse(m.wait_for_merge_queue_drain("o/r", sleep=lambda s: None))
+            self.assertIn("drain check failed", output.getvalue())
+
+    def test_drain_leaves_half_the_freeze_for_rehearsal(self):
+        # #7333: the worst-case drain must leave at least half the freeze window.
+        self.assertLessEqual(m.QUEUE_DRAIN_TIMEOUT_SECONDS * 2, m.PROMOTION_FREEZE_TTL_MINUTES * 60)
+
     def test_freeze_request_uses_thirty_minutes_from_acquisition(self):
         with mock.patch.object(m.subprocess, "run", return_value=mock.Mock(stdout="", returncode=0)) as run, \
              contextlib.redirect_stdout(io.StringIO()):
