@@ -712,7 +712,7 @@ property **by value** against `core.licensor` (name + merch-group `code`) and `c
 **Do not change because**: prompt or schema rewording was measured to raise the failure rate; recovering a missing `tag` from evidence is unsafe (whole files arrive with no tags). Albert ruled the model stays GLM 5.3 Flash. Live, the first 15 minutes after the fix still failed ~8% (down from ~10.6%): some files fail on the second host too, so the remaining gap is open, not solved.
 
 **Follow-ups 2026-11-25/26** (all live by bd2c5b6):
-- Straitly is the primary route for GLM (`STRAITLY_ROUTING = "share:48"`), not off. A reroute that ignores `straitly` now skips Straitly and goes to OpenRouter (#1407, 7fce17f); Straitly also returns missing-tag answers (probe: 1/20 invalid, 3/20 overloaded/timeouts, median ~31 s).
+- (Superseded: GLM now uses the z.ai subscription first, then OpenRouter-first with Straitly as backup — #1506, #1571, #1617.) Straitly was the primary route for GLM (`STRAITLY_ROUTING = "share:48"`) at the time. A reroute that ignores `straitly` now skips Straitly and goes to OpenRouter (#1407, 7fce17f); Straitly also returns missing-tag answers (probe: 1/20 invalid, 3/20 overloaded/timeouts, median ~31 s).
 - Relace is listed for the model but OpenRouter never routes our image requests there; unusable.
 - Parallel cap raised 32 → 48 (#1411); at 48 throughput rose from ~11 to ~25–45 tagged/min.
 - The tier-1 same-error kill switch kept stopping runs on scattered missing-tag failures. #1415 added a burst rule using each failure sample's `seen` (running total); #1420 (83312e5) fixed it to measure from the running total before the failure's batch, because a 192-item batch's ~20 failures all share one `seen`.
