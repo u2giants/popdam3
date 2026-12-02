@@ -66,6 +66,21 @@ test("versions are collapsed when size+mtime are identical; old folder names fou
   assert.deepEqual([v[1].source_path, v[1].size], ["New/f.psd", 9]);
 });
 
+test("prev_taken_at is the snapshot before a version first appears, including after a gap (popdam3#1357)", async () => {
+  const m = await mount();
+  await put(m, `#snapshot/${S1}/a/f.psd`, "v1");
+  await put(m, `#snapshot/${S2}/a/f.psd`, "v2-longer");
+  // S3 has no copy (gap); it comes back in S4.
+  await mkdir(path.join(m, "#snapshot", S3), { recursive: true });
+  const S4 = "GMT+00-2026.12.01-00.00.00";
+  await put(m, `#snapshot/${S4}/a/f.psd`, "v2-longer");
+  const v = await listSnapshotVersions(m, ["a/f.psd"]);
+  assert.equal(v.length, 3);
+  assert.equal(v[0].prev_taken_at, undefined); // first seen in the oldest snapshot
+  assert.equal(v[1].prev_taken_at, parseSnapshotTime(S1));
+  assert.equal(v[2].prev_taken_at, parseSnapshotTime(S3));
+});
+
 test("cap of 200 respected", async () => {
   const m = await mount();
   for (let i = 0; i < MAX_VERSIONS + 5; i++) {

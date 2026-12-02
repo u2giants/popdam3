@@ -71,3 +71,45 @@ describe("Older copies list wording", () => {
     vi.useRealTimers();
   });
 });
+
+describe("Older copies saved-by line (popdam3#1357)", () => {
+  async function show(nas: Record<string, unknown>, seafile: Promise<unknown>) {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    admin.isAdmin = true;
+    api.call = vi.fn(async (action: string) => {
+      if (action === "request-snapshot-versions") return { request_id: "r1" };
+      if (action === "get-saved-by") return seafile;
+      return { result: { ok: true, versions: [{ ...v("a/x.psd", "2026-09-01", "2026-09-10"), saved_by_nas: nas }] } };
+    });
+    render(<OlderCopiesSection assetId="a" relativePath="a/x.psd" fileSize={1} modifiedAt="2020-01-01T00:00:00Z" />);
+    fireEvent.click(screen.getByText("Find older copies"));
+    await vi.advanceTimersByTimeAsync(2500);
+    await waitFor(() => screen.getByText(/Kept in snapshots/));
+  }
+  const key = { source_path: "a/x.psd", size: 572_000, mtime: "2025-09-22T18:14:00Z" };
+
+  it("a transfer is worded as a transfer when Seafile has no person", async () => {
+    await show({ name: "dmoreno", via: "smb", kind: "transfer" }, Promise.resolve({ versions: [{ ...key, via: null, name: null }] }));
+    await waitFor(() => screen.getByText(/Transferred in by dmoreno \(office network drive\)/));
+    vi.useRealTimers();
+  });
+
+  it("a person's Seafile save beats a NAS transfer, and no label shows before the lookup settles", async () => {
+    let settle: (x: unknown) => void = () => {};
+    await show({ name: "dmoreno", via: "smb", kind: "transfer" }, new Promise((r) => { settle = r; }));
+    expect(screen.queryByText(/Transferred in by/)).toBeNull();
+    expect(screen.queryByText(/Saved by/)).toBeNull();
+    settle({ versions: [{ ...key, via: "seafile", name: "João" }] });
+    await waitFor(() => screen.getByText("Saved by João (Seafile)"));
+    expect(screen.queryByText(/Transferred in by/)).toBeNull();
+    vi.useRealTimers();
+  });
+
+  it("a failed lookup still shows the NAS name", async () => {
+    const failed = Promise.reject(new Error("down"));
+    failed.catch(() => {});
+    await show({ name: "asilva", via: "drive", kind: "save" }, failed);
+    await waitFor(() => screen.getByText("Saved by asilva (Synology Drive)"));
+    vi.useRealTimers();
+  });
+});
