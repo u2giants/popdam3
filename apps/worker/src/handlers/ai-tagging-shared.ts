@@ -656,23 +656,21 @@ export async function callTagAssetModel(
     modelId: model, imageInput: true, tools: false, toolChoice: false, toolChoiceModes: [], structuredOutputs: false, jsonObject: true,
     prefer: ["json_object" as const], source: "override" as const, fetchedAt: new Date().toISOString(),
   });
+  // Only the attempt that passes every check sets droppedTags; a rejected attempt never does.
   let droppedTags: string[] = [];
-  const normalizeAndNote = (raw: Record<string, unknown>) => {
-    const dropped: string[] = [];
-    const value = normalizeTagAssetData(raw, dropped);
+  const recentlyLogged = (log: Map<string, number>) => { const at = log.get(model); return at !== undefined && Date.now() - at <= 60_000; };
+  const keepAccepted = (dropped: string[]) => {
     droppedTags = dropped;
-    return value;
-  };
-  const noteRepair = () => {
-    if (!droppedTags.length || Date.now() - (lastRepairLog.get(model) ?? 0) <= 60_000) return;
+    if (!dropped.length || recentlyLogged(lastRepairLog)) return;
     lastRepairLog.set(model, Date.now());
-    logger.info("ai-tag: dropped tags while repairing model answer", { model, dropped_tags: droppedTags.slice(0, 40) });
+    logger.info("ai-tag: dropped tags while repairing model answer", { model, dropped_tags: dropped.slice(0, 40) });
   };
   const validateZaiTagData = (raw: Record<string, unknown>) => {
-    const value = normalizeAndNote(raw);
+    const dropped: string[] = [];
+    const value = normalizeTagAssetData(raw, dropped);
     validateTagAssetData(value, "structured");
-    noteRepair();
     if (characterCatalogIds !== undefined) validateTagCharacterBinding(value.character_ids, characterCatalogIds);
+    keepAccepted(dropped);
     return value;
   };
   const toResult = (sub: Awaited<ReturnType<typeof executeStructuredOutput<Record<string, unknown>>>>): TagAssetCompletionResult => ({
@@ -760,16 +758,18 @@ export async function callTagAssetModel(
         ? (error) => isTerminalColabVisionApiError(error) || isRetryableTagTransportError(error)
         : undefined,
     validate(raw) {
-      const value = normalizeAndNote(raw);
+      const dropped: string[] = [];
+      const value = normalizeTagAssetData(raw, dropped);
       try { validateTagAssetData(value, "structured"); } catch (error) {
-        if (Date.now() - (lastInvalidSampleLog.get(model) ?? 0) > 60_000) {
+        if (!recentlyLogged(lastInvalidSampleLog)) {
           lastInvalidSampleLog.set(model, Date.now());
-          logger.warn("ai-tag: invalid structured tag sample", { model, asset_tags: String(JSON.stringify(raw.asset_tags)).slice(0, 1200), dropped_tags: droppedTags.slice(0, 40) });
+          logger.warn("ai-tag: invalid structured tag sample", { model, asset_tags: String(JSON.stringify(raw.asset_tags)).slice(0, 1200), dropped_tags: dropped.slice(0, 40) });
         }
         throw error;
       }
-      noteRepair();
-      if (characterCatalogIds !== undefined) validateTagCharacterBinding(value.character_ids, characterCatalogIds); return value;
+      if (characterCatalogIds !== undefined) validateTagCharacterBinding(value.character_ids, characterCatalogIds);
+      keepAccepted(dropped);
+      return value;
     },
   });
   // Owner ruling 2026-11-30 4:34 PM EST: "we don't have sensitive content". When a host

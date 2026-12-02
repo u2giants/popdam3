@@ -1217,7 +1217,7 @@ export async function handleBulkAiTag(
     const ids = Array.isArray(opState.params?.asset_ids) ? opState.params.asset_ids as string[] : null;
     if (requireAssetIds && !ids?.length) return { ok: false, done: true, error: "Single-asset tag operation has no asset ID" };
     return handleMetaTagResponse(opState, {
-      model, apiKey: await getAiTaggingApiKey(model), unavailable: isVisualAnalysisUnavailableError, missing: error => error instanceof AssetMissingError, validate: async (value, binding) => { validateTagAssetData(normalizeTagAssetData(value), "structured"); await validateCharacterReferences(value.character_ids, binding); },
+      model, apiKey: await getAiTaggingApiKey(model), unavailable: isVisualAnalysisUnavailableError, missing: error => error instanceof AssetMissingError, validate: async (value, binding) => { const repaired = normalizeTagAssetData(value); validateTagAssetData(repaired, "structured"); await validateCharacterReferences(repaired.character_ids, binding); return repaired; },
       apply: async (id, value, model, binding) => {
         const applied = await applyBatchTagResult(id, value, model, undefined, binding);
         if (applied.fileSourcesFailed) logger.warn("ai-tag: file_sources gap on Meta-tagged asset", { assetId: id });
