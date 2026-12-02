@@ -239,6 +239,20 @@ export function richPdfUserMessage(docKind: string, filename: string, text: stri
   return `Document kind: ${docKind}\nFilename: ${filename}\n\nPDF TEXT:\n${text}\n\nReturn the json object.`;
 }
 
+/**
+ * This reader only talks to Anthropic, so only a Claude model from the shared
+ * settings can be used. Anything else (for example a DeepSeek id left over from
+ * an older setup) would fail every PDF with "model not found", so it falls back
+ * to the owner-chosen default (Claude Haiku 5.5) and says so in the log.
+ */
+export function richPdfModelFromSetting(setting: string | null | undefined): string {
+  const bare = (setting ?? "").replace(/^(?:anthropic-direct|anthropic)\//i, "").trim();
+  if (!bare) return RICH_PDF_MODEL;
+  if (/^claude-/i.test(bare)) return bare;
+  logger.warn("rich-pdf: shared model setting is not a Claude model; using the default", { setting, used: RICH_PDF_MODEL });
+  return RICH_PDF_MODEL;
+}
+
 export function richPdfRequestParams(user: string, model: string = RICH_PDF_MODEL): Anthropic.MessageCreateParamsNonStreaming {
   const bareModel = model.replace(/^(?:anthropic-direct|anthropic)\//i, "").trim() || RICH_PDF_MODEL;
   return {
@@ -442,7 +456,7 @@ export async function handleRichPdfExtract(opState: OpState): Promise<BatchResul
   if (!apiKey) {
     return { ok: false, done: false, error: "No Anthropic API key configured (set ANTHROPIC_API_KEY in POP Admin Portal or worker env)" };
   }
-  const activeModel = sharedFeature?.primary_model?.replace(/^(?:anthropic-direct|anthropic)\//i, "").trim() || RICH_PDF_MODEL;
+  const activeModel = richPdfModelFromSetting(sharedFeature?.primary_model);
   const offset = typeof opState.cursor === "number" ? opState.cursor : 0;
   const groups = new Set<string>();
 
