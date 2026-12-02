@@ -197,6 +197,7 @@ Key env vars (set in `deploy/synology/docker-compose.yml`):
 | `POPDAM_BUILD_SHA` | Injected at Docker build time; shown in heartbeat version info |
 | `NAS_MOUNT` | Container-side mount path for NAS volume |
 | `SUPABASE_ANON_KEY` | Optional; enables Realtime watcher for instant scan delivery |
+| `NAS_FILE_ACTIVITY_URL` / `NAS_FILE_ACTIVITY_TOKEN` | Optional fallback for the read-only synology-monitor `nas-api` "saved by" lookup in Older copies. Normally delivered by heartbeat from `admin_config.NAS_FILE_ACTIVITY` (`{url, token}`), which wins. Values are trimmed; blank = off. The token is a secret (1Password `vibe_coding`). |
 
 ---
 

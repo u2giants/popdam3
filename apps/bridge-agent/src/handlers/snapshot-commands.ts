@@ -5,7 +5,20 @@ import { logger } from "../common/logger.js";
 import { addNasSavers } from "./saved-by-nas.js";
 import { listSnapshotVersions, restoreFromSnapshot, type RestoreRequest } from "./snapshot-tools.js";
 
+/** Request ids being worked on; a heartbeat re-delivers a command until it is answered. */
+const running = new Set<string>();
+
 export async function handleSnapshotVersions(cmd: { request_id: string; candidates: string[] }) {
+  if (running.has(cmd.request_id)) return;
+  running.add(cmd.request_id);
+  try {
+    await listVersions(cmd);
+  } finally {
+    running.delete(cmd.request_id);
+  }
+}
+
+async function listVersions(cmd: { request_id: string; candidates: string[] }) {
   logger.info("Snapshot versions requested", { requestId: cmd.request_id, candidates: cmd.candidates.length });
   try {
     const versions = await addNasSavers(await listSnapshotVersions(config.nasContainerMountRoot, cmd.candidates));
@@ -18,6 +31,16 @@ export async function handleSnapshotVersions(cmd: { request_id: string; candidat
 }
 
 export async function handleSnapshotRestore(cmd: { request_id: string } & RestoreRequest) {
+  if (running.has(cmd.request_id)) return;
+  running.add(cmd.request_id);
+  try {
+    await restore(cmd);
+  } finally {
+    running.delete(cmd.request_id);
+  }
+}
+
+async function restore(cmd: { request_id: string } & RestoreRequest) {
   logger.info("Snapshot restore requested", { requestId: cmd.request_id, snapshot: cmd.snapshot });
   try {
     const r = await restoreFromSnapshot(config.nasContainerMountRoot, cmd);
