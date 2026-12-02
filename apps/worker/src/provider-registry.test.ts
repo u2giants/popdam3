@@ -2,6 +2,7 @@ import { beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   applyMaxTokensCap,
+  batchRepairProvider,
   buildSafeObservationDetail,
   classifyObservationOutcome,
   ensureBase64ImageMessages,
@@ -116,6 +117,28 @@ describe("provider registry resolution", () => {
     const e = await getProviderRegistryRules("other/model", 1_100_000);
     assert.equal(e.loaded, false);
     assert.deepEqual(e.rows, []);
+  });
+
+  it("retries a failed first registry read once before deferring", async () => {
+    let calls = 0;
+    setProviderRegistryLoaderForTests(async () => {
+      calls++;
+      if (calls === 1) throw new Error("transient");
+      return [];
+    });
+    const r = await getProviderRegistryRules("retry/model", 2_000_000);
+    assert.equal(calls, 2);
+    assert.equal(r.loaded, true);
+  });
+
+  it("keeps a saved hard pin on the apply-phase repair after submission", () => {
+    assert.deepEqual(batchRepairProvider("openrouter", undefined, "anthropic, amazon-bedrock"), {
+      only: ["anthropic", "amazon-bedrock"], allow_fallbacks: false,
+    });
+    const submit = { only: ["anthropic"], allow_fallbacks: false, ignore: ["x"] };
+    assert.equal(batchRepairProvider("openrouter", submit, "anthropic"), submit);
+    assert.equal(batchRepairProvider("openrouter", undefined, null), undefined);
+    assert.equal(batchRepairProvider("google-gemini", undefined, "anthropic"), undefined);
   });
 
   it("drops malformed slugs and unknown statuses before applying rules or tips", () => {

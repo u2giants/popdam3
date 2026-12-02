@@ -1,6 +1,6 @@
 import { changedFields } from "../../../../supabase/functions/_shared/changed-fields.js";
 import { parallelTagRun, parallelModel } from "./ai-tag-parallel.js";
-import { applyMaxTokensCap, getProviderRegistryDirective, mergeProviderWithRegistry, PROVIDER_REGISTRY_UNAVAILABLE } from "../provider-registry.js";
+import { applyMaxTokensCap, batchRepairProvider, getProviderRegistryDirective, mergeProviderWithRegistry, PROVIDER_REGISTRY_UNAVAILABLE } from "../provider-registry.js";
 import { buildStructuredOutputRequest, buildJsonRepairRequest, failedEndpoints, type OutputAttempt } from "../structured-output.js";
 /**
  * AI Tagging handler — persistent worker version.
@@ -647,6 +647,8 @@ async function handleDurableBatchTag(
   const provider = registryDirective
     ? mergeProviderWithRegistry(buildProviderPin(providerPin), registryDirective)
     : undefined;
+  // The apply-phase JSON repair must keep the saved pin even after submission.
+  const repairProvider = batchRepairProvider(batchProvider, provider, providerPin);
   const maxTokens = applyMaxTokensCap(4000, registryDirective?.requestTips);
 
   if (!job) {
@@ -925,7 +927,7 @@ async function handleDurableBatchTag(
         schema: TAG_ASSET_SCHEMA as Record<string, unknown>,
         validate: (value) => { const repaired = normalizeTagAssetData(value); validateTagAssetData(repaired, "batch"); return repaired; },
         maxTokens: 4000,
-        provider: provider,
+        provider: repairProvider,
       });
       try {
         await applyBatchTagResult(item.asset_id, tagData, model);
