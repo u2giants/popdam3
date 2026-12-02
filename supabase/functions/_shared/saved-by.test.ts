@@ -136,7 +136,8 @@ describe("saved-by review findings (popdam3#1344)", () => {
 
   it("a blank Seafile name falls back to the email", async () => {
     const r = await run(async () =>
-      new Response(JSON.stringify({ commits: [{ ctime: T + 2, rev_file_size: 100, user_info: { name: " ", email: "joao@x.test" } }] })));
+      new Response(JSON.stringify({ commits: [{ ctime: T + 2, rev_file_size: 100, user_info: { name: " ", email: "joao@x.test" } }] }))
+    );
     expect((r.body.versions as Array<{ name: string }>)[0].name).toBe("joao@x.test");
   });
 
@@ -145,20 +146,24 @@ describe("saved-by review findings (popdam3#1344)", () => {
     const r = await run(async (url) => {
       urls.push(url);
       const page2 = new URL(url).searchParams.get("commit_id") === "c2";
-      return new Response(JSON.stringify(page2
-        ? { commits: [commit(T + 2, 100, "Paged")], next_start_commit: null }
-        : { commits: [], next_start_commit: "c2" }));
+      return new Response(
+        JSON.stringify(page2 ? { commits: [commit(T + 2, 100, "Paged")], next_start_commit: null } : { commits: [], next_start_commit: "c2" }),
+      );
     });
     expect(urls.some((u) => u.includes("commit_id=c2"))).toBe(true);
     expect((r.body.versions as Array<{ name: string }>)[0].name).toBe("Paged");
   });
 
   it("a failed, non-JSON or not-OK path keeps revisions found on other paths", async () => {
-    for (const bad of [
-      async () => { throw new Error("network"); },
-      async () => new Response("<html>", { status: 200 }),
-      async () => new Response("no", { status: 500 }),
-    ]) {
+    for (
+      const bad of [
+        async () => {
+          throw new Error("network");
+        },
+        async () => new Response("<html>", { status: 200 }),
+        async () => new Response("no", { status: 500 }),
+      ]
+    ) {
       const r = await run(async (url, init) => {
         expect(init?.signal).toBeInstanceOf(AbortSignal);
         const p = new URL(url).searchParams.get("p");
