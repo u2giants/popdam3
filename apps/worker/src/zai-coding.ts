@@ -167,6 +167,8 @@ export async function zaiCodingBusyAwareCompletion(apiKey: string, request: Chat
       const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
       const busy = timedOut || (error instanceof ZaiCodingError && isZaiBusyError(error.status, error.body ?? error.message));
       if (!busy) throw error;
+      // Out of time: stop here so the caller can use OpenRouter (review #1648).
+      if (Date.now() >= deadline) throw error;
       const next = await zaiCodingAcquireKey(request.model, Math.max(0, deadline - Date.now()));
       if (!next) throw error;
       key = next;

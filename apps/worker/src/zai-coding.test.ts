@@ -260,3 +260,22 @@ test("a request timeout counts as busy: retried on the subscription, not OpenRou
     assert.equal(zaiCodingUnavailable(), false);
   } finally { globalThis.fetch = original; resetZaiCodingForTests(); }
 });
+
+test("timeouts that keep happening past maxWaitMs stop retrying and throw (review #1648)", async () => {
+  resetZaiCodingForTests();
+  setZaiCodingForTests("k", 6);
+  const original = globalThis.fetch;
+  let n = 0;
+  globalThis.fetch = async () => {
+    n++;
+    await new Promise(r => setTimeout(r, 20));
+    throw Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" });
+  };
+  try {
+    await assert.rejects(
+      zaiCodingBusyAwareCompletion("k", { model: "z-ai/glm-5.3-flash", messages: [] } as never, 5_000, 100),
+      (e: Error) => e.name === "TimeoutError",
+    );
+    assert.ok(n < 50, `stopped after ${n} tries`);
+  } finally { globalThis.fetch = original; resetZaiCodingForTests(); }
+});
