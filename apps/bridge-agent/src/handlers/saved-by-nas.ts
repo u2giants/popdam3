@@ -100,7 +100,7 @@ export function pickSaver(v: Pick<SnapshotVersion, "source_path" | "size" | "mti
       // person saved the same file through Drive in the window.
       const other = events.some((o) => o.source === "drive" && isDriveSave(o.action) && samePath(o.path, v.source_path)
         && o.time - t >= -WINDOW_SEC && o.time - t <= DRIVE_LATE_SEC
-        && o.username.toLowerCase() !== e.username.toLowerCase());
+        && !!o.username?.trim() && o.username.toLowerCase() !== e.username.toLowerCase());
       if (other) continue;
     } else {
       if (Math.abs(d) > WINDOW_SEC || !SAVE_ACTIONS.has(String(e.action))) continue;
