@@ -837,10 +837,10 @@ def classify_pr(pr: dict[str, Any], runs: list[dict[str, Any]], held: callable,
     findings = held(pr["number"])
     if findings:
         if isinstance(findings, list):
-            # #6701: a review-finding hold times out when `now` is supplied
-            # (production always supplies it). Advisory findings are advice
-            # only (owner ruling 2026-10-29); holding a merged PR for hours
-            # with no disposition was a de-facto production gate.
+            # #6701: a review-finding hold times out after HOLD_TIMEOUT when
+            # `now` is supplied (production always supplies it). Advisory
+            # findings are advice only (owner ruling 2026-10-29); no automated
+            # hold may outlast 30 minutes (owner standing rule).
             owner_holds = [f for f in findings if _owner_hold(f)]
             if owner_holds:
                 refs = ", ".join(f"#{f.get('number')}" for f in owner_holds)
@@ -1098,11 +1098,14 @@ def overdue_holds(skipped: list[dict[str, Any]], now: datetime) -> list[str]:
 # retries the fixer on it exactly once (the blocker -- a claim, a flaky agent
 # run -- has usually cleared after the merge), leaving a marked note on the
 # finding so the retry is visible and never repeats.
-ORPHAN_RETRY_AFTER = timedelta(minutes=30)
+# #6911: must stay below HOLD_TIMEOUT, or the hold times out first and the
+# finding is adopted without its one retry.
+ORPHAN_RETRY_AFTER = timedelta(minutes=15)
 # #6701: a review-finding hold older than this no longer blocks promotion.
-# The orphan-retry nudge above still runs so parked findings get one fixer
-# attempt; a still-open finding past the timeout is adopted (disposition note)
-# rather than holding production forever.
+# The orphan retry above runs first (at ORPHAN_RETRY_AFTER) so parked findings
+# get one fixer attempt; a still-open finding past the timeout is adopted
+# (disposition note) instead of holding production. 30 minutes is the owner's
+# ceiling for any automated hold.
 HOLD_TIMEOUT = timedelta(minutes=30)
 FIXER_TERMINAL_LABELS = ("fixer-deferred", "fixer-failed")
 ORPHAN_RETRY_MARKER = "<!-- promotion-orphan-retry:v1 -->"
@@ -1870,9 +1873,9 @@ def claim_is_stale(claim: dict[str, Any], runs: list[dict[str, Any]], live: set[
         return True
     if associated:
         # #6493 Step 4: the pipeline is over once its NEWEST run ended without
-        # success. Requiring every run to have failed kept the claim live for
-        # 4 h after preview passed and the production apply failed (PR #6370,
-        # 2026-11-17: 97 min with the whole queue parked behind it). Retries
+        # success. Requiring every run to have failed kept the claim live
+        # until CLAIM_IDLE_LIMIT after preview passed and the production apply
+        # failed (PR #6370, 2026-11-17: the whole queue parked behind it). Retries
         # stay bounded by the attempt caps in decide().
         newest = max(associated, key=lambda r: r.get("created_at") or "")
         return newest.get("conclusion") != "success"
@@ -2017,6 +2020,9 @@ def report_stuck_change(repo: str, entries: list[dict[str, Any]], now: datetime)
 
 PARKED_LABEL = "promotion-parked"
 HELD_LABEL = "promotion-held"
+# #6911: a readable review-finding hold times out at HOLD_TIMEOUT (same
+# 30 minutes), so this label in practice marks owner-approval holds and
+# unreadable finding queries, which never time out.
 HELD_ESCALATE_AFTER = timedelta(minutes=30)
 LABEL_COLOURS = {PARKED_LABEL: "B60205", HELD_LABEL: "FBCA04"}
 LABEL_DESCRIPTIONS = {
