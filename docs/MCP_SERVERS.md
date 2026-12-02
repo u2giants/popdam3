@@ -105,10 +105,12 @@ and confirm the configured project ref before any database call.
   not extend to stdio `env` blocks either — fall back to `op run` (above) or ask the user.
 
 **Permanent fix (2026-09-22):** the `supabase` server now launches through
-`scripts/mcp/supabase-mcp.sh`, which injects `SUPABASE_ACCESS_TOKEN` into the
-child process only: existing env var, else the Supabase CLI token file
-`~/.supabase/access-token`, else `op run` against 1Password item
-"Supabase CLI Personal Access Token" (vault `vibe_coding`). No secret lives in
+`scripts/mcp/supabase-mcp.sh`, which sets `SUPABASE_ACCESS_TOKEN` for the
+child process: existing env var, else the Supabase CLI token file
+`~/.supabase/access-token`, else `op read` from 1Password item
+"Supabase CLI Personal Access Token" (vault `vibe_coding`). A token read from
+1Password is cached on disk in that token file (mode 600); after rotating the
+PAT, delete the file so the next start re-reads 1Password. No secret lives in
 `.mcp.json`. If it still reports Unauthorized, run `supabase login` to refresh
 the token file.
 
