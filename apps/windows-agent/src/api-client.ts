@@ -499,14 +499,21 @@ export async function bootstrap(
 
 export interface FactoryApprovalFormJob {
   id: string;
-  program: "disney" | "nbcu";
+  /** "disney" or "nbcu"; anything else is refused by the parser. */
+  program: string;
   file_name: string | null;
   download_url: string;
+  /** Claims so far, this one included (older edge functions omit it: treat as 1). */
+  attempts?: number;
 }
 
 export async function claimFactoryApprovalForms(limit = 10): Promise<FactoryApprovalFormJob[]> {
   const data = await callApi("claim-factory-approval-forms", { limit });
-  return (data.forms as FactoryApprovalFormJob[]) ?? [];
+  if (!Array.isArray(data.forms)) return [];
+  return (data.forms as unknown[]).filter((f): f is FactoryApprovalFormJob => {
+    const o = f as Record<string, unknown> | null;
+    return !!o && typeof o.id === "string" && typeof o.download_url === "string";
+  });
 }
 
 export async function completeFactoryApprovalForm(result: {
