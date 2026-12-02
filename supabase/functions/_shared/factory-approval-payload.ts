@@ -30,7 +30,15 @@ const text = (v: unknown, max: number): string | null => {
   const t = v.trim();
   return t && t.length <= max ? t : null;
 };
-const date = (v: unknown): string | null => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v.trim()) ? v.trim() : null;
+/** A real calendar date in YYYY-MM-DD form (rejects 2026-02-31). */
+const date = (v: unknown): string | null => {
+  if (typeof v !== "string") return null;
+  const t = v.trim();
+  const m = t.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return null;
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3] ? t : null;
+};
 
 export interface FactoryFormCompletion {
   formId: string | null;

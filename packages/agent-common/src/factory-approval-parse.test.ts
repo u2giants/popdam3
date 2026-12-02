@@ -172,3 +172,13 @@ test("a label followed by another label still finds a later occurrence", () => {
   const f = parseNbcuLmsForm("Issued Date:\nApproval Expiration Date:\nIssued Date: May 28, 2026\n");
   assert.equal(f.issuedOn, "2026-05-28");
 });
+
+test("nbcu code does not join a word to the number (#1675)", () => {
+  assert.equal(parseNbcuLmsForm("Manufacturer Code: ID 12813\n").number, "12813");
+});
+
+test("over-long name is dropped before completion (#1675)", () => {
+  const f = parseFactoryApprovalForm("nbcu", `Manufacturer Name: ${"x".repeat(301)}\nManufacturer Code: L-12813\n`);
+  assert.equal(f.name, null);
+  assert.equal(f.number, "L-12813");
+});

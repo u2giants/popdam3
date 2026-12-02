@@ -4088,7 +4088,7 @@ async function handleCompleteStyleGuidePdfText(body: Record<string, unknown>) {
 // Disney FAMA and NBCU LMS PDFs uploaded in DesignFlow; the Windows agent reads them with Indra.
 
 async function recordFactoryFormFailure(db: ReturnType<typeof serviceClient>, formId: string, error: string) {
-  await db.schema("core").rpc("record_factory_approval_form_ocr", {
+  const { error: rpcErr } = await db.schema("core").rpc("record_factory_approval_form_ocr", {
     p_form_id: formId,
     p_ocr_text: null,
     p_name: null,
@@ -4097,6 +4097,7 @@ async function recordFactoryFormFailure(db: ReturnType<typeof serviceClient>, fo
     p_error: error.slice(0, 500),
     p_engine: "indra",
   });
+  if (rpcErr) console.error(`[agent-api] factory form ${formId} failure not recorded: ${rpcErr.message}`);
 }
 
 async function handleClaimFactoryApprovalForms(body: Record<string, unknown>, agentId: string, agentType: string) {
