@@ -70,3 +70,27 @@ test("ScaleDown truncation envelope is rejected instead of stored as page text",
     globalThis.fetch = originalFetch;
   }
 });
+
+test("OpenAI selection: direct by default, OpenRouter when switched, loud failure without a key", async () => {
+  const page = Buffer.from("fixture");
+  const originalFetch = globalThis.fetch;
+  const calls: Array<{ url: string; model: string }> = [];
+  globalThis.fetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
+    calls.push({ url: String(url), model: JSON.parse(String(init?.body)).model });
+    return new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] }), { status: 200 });
+  }) as typeof fetch;
+  try {
+    const base = { models: [], pdf_extraction: null, googleApiKey: "", anthropicApiKey: "",
+      openRouterApiKey: "fixture-router-key", openAiApiKey: "fixture-openai-key",
+      aiTaskModels: { pdf_extraction: "openai/gpt-6-luna" } };
+    await callAiVision(page, base);
+    assert.equal(calls[0].url, "https://api.openai.com/v1/chat/completions");
+    assert.equal(calls[0].model, "gpt-6-luna");
+    await callAiVision(page, { ...base, openAiRoute: "openrouter" as const });
+    assert.match(calls[1].url, /openrouter\.ai/);
+    await assert.rejects(callAiVision(page, { ...base, openAiApiKey: "" }), /OPENAI_API_KEY/);
+    assert.equal(calls.length, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

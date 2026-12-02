@@ -128,12 +128,16 @@ export async function callPdfAiVision(
   const selected = aiConfig.aiTaskModels?.pdf_extraction?.trim() ?? "";
   if (selected.toLowerCase().startsWith("openai/") && aiConfig.openAiRoute !== "openrouter") {
     if (!aiConfig.openAiApiKey) throw new Error("OPENAI_API_KEY is not configured; set it in Settings or switch OpenAI models to OpenRouter");
+    const catalogDef = aiConfig.models.find((m) => m.id === selected);
+    if (catalogDef && !catalogDef.capabilities.includes("vision")) throw new Error(`PDF AI model ${selected} does not support vision`);
+    const directModel = selected.split(":")[0].slice("openai/".length).trim();
+    if (!directModel) throw new Error(`PDF AI model ${selected} has no OpenAI model name`);
     const res = await fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",
       headers: { Authorization: `Bearer ${aiConfig.openAiApiKey}`, "Content-Type": "application/json" },
       signal: AbortSignal.timeout(60_000),
       body: JSON.stringify({
-        model: selected.split(":")[0].slice("openai/".length),
+        model: directModel,
         messages: [{
           role: "user",
           content: [

@@ -75,7 +75,7 @@ test("a non-ScaleDown selection still routes through OpenRouter when its key is 
   }
 });
 
-test("an OpenAI selection goes directly to OpenAI by default, or OpenRouter when switched", async () => {
+test("OpenAI selection: direct by default, OpenRouter when switched, loud failure without a key", async () => {
   const page = Buffer.from("fixture");
   const originalFetch = globalThis.fetch;
   const calls: Array<{ url: string; model: string }> = [];
