@@ -10,6 +10,7 @@ import { defaultFilters, countActiveFilters, hasActiveFilters, type AssetFilters
 import type { Asset, CardStyle } from "@/types/assets";
 import LibraryTopBar from "@/components/library/LibraryTopBar";
 import FilterSidebar from "@/components/library/FilterSidebar";
+import { SIDEBAR_DEFAULT_WIDTH } from "@/lib/filter-sidebar-width";
 import StyleGroupGrid from "@/components/library/StyleGroupGrid";
 import StyleGroupListView from "@/components/library/StyleGroupListView";
 import StyleGroupDetailPanel from "@/components/library/StyleGroupDetailPanel";
@@ -24,6 +25,7 @@ import { useScanLifecycle } from "@/hooks/useScanLifecycle";
 import { useSelectionManager } from "@/hooks/useSelectionManager";
 import { useResizablePanel } from "@/hooks/useResizablePanel";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { useWindowWidth } from "@/hooks/use-window-width";
 import { useCompactChrome } from "@/hooks/use-compact-chrome";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
 import { cn } from "@/lib/utils";
@@ -57,6 +59,13 @@ export default function LibraryPage() {
   // ── Detail panel resize (side-by-side layout only; below 1400px it overlays)
   const isDesktop = useMediaQuery("(min-width: 1400px)");
   const compactChrome = useCompactChrome();
+  const windowWidth = useWindowWidth();
+  const [filterSidebarWidth, setFilterSidebarWidth] = useState(SIDEBAR_DEFAULT_WIDTH);
+  // Docked: never squeeze the list below its 400px floor (plus the filter sidebar when open).
+  const dockedMax = Math.max(
+    DETAIL_MIN_WIDTH,
+    Math.min(DETAIL_MAX_WIDTH, windowWidth - 400 - (filtersOpen ? filterSidebarWidth : 0) - 16),
+  );
   const { width: detailWidth, dragging: detailDragging, reset: resetDetailWidth, handleProps: detailHandleProps } =
     useResizablePanel({
       // v2: the panel now opens wider by default; old saved narrow widths are ignored.
@@ -64,16 +73,14 @@ export default function LibraryPage() {
       defaultWidth: DETAIL_DEFAULT_WIDTH,
       min: DETAIL_MIN_WIDTH,
       max: DETAIL_MAX_WIDTH,
+      // Drag range matches the docked space, so the handle has no dead zone.
+      limit: isDesktop ? dockedMax : undefined,
       side: "left",
     });
   // Panel width: dynamic when docked side-by-side, fixed default when overlaying.
-  // Docked: never squeeze the list below its 400px floor (plus the filter sidebar when open).
   const panelWidth = isDesktop
-    ? Math.max(
-        DETAIL_MIN_WIDTH,
-        Math.min(detailWidth, (typeof window !== "undefined" ? window.innerWidth : 1400) - 400 - (filtersOpen ? 214 : 0) - 16),
-      )
-    : Math.min(DETAIL_DEFAULT_WIDTH, Math.max(DETAIL_MIN_WIDTH, (typeof window !== "undefined" ? window.innerWidth : 1200) - 160));
+    ? Math.min(detailWidth, dockedMax)
+    : Math.min(DETAIL_DEFAULT_WIDTH, Math.max(DETAIL_MIN_WIDTH, windowWidth - 160));
 
   // ── Agent & scan state ──────────────────────────────────────────
   const agentStatus = useAgentStatus(isAdmin);
@@ -269,6 +276,7 @@ export default function LibraryPage() {
             filters={filters}
             onFiltersChange={handleFiltersChange}
             onClose={() => setFiltersOpen(false)}
+            onWidthChange={setFilterSidebarWidth}
             licensors={licensors}
             properties={properties}
             facetCounts={facetCounts ?? null}

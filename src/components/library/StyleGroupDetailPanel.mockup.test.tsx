@@ -29,6 +29,10 @@ vi.mock("@/integrations/supabase/client", () => ({
   },
 }));
 
+vi.mock("@/components/library/OlderCopiesSection", () => ({
+  default: ({ assetId }: { assetId: string }) => <div data-testid="older-copies">{assetId}</div>,
+}));
+
 const baseGroup: StyleGroup = {
   id: "g1",
   sku: "VDE86MVSP01",
@@ -230,5 +234,34 @@ describe("StyleGroupDetailPanel split layout (wide panel)", () => {
   it("flows tab content into two columns", () => {
     const { container } = renderPanel(baseGroup, 1280);
     expect(container.querySelector('[style*="column-count: 2"]')).not.toBeNull();
+  });
+});
+
+describe("StyleGroupDetailPanel files tab (PR #1638)", () => {
+  beforeEach(() => {
+    delete h.tables["assets"];
+  });
+
+  it("hides older copies for a multi-file group until a file is selected", async () => {
+    h.tables["assets"] = [assetRow({}), assetRow({ id: "a2", filename: "Back.ai", relative_path: "/MARVEL/VDE86MVSP01/Back.ai" })];
+    renderPanel(baseGroup);
+    fireEvent.click(screen.getByRole("button", { name: /^Files/ }));
+    await screen.findByText("Back.ai");
+    expect(screen.queryByTestId("older-copies")).toBeNull();
+    fireEvent.click(screen.getByText("Back.ai"));
+    expect(screen.getByTestId("older-copies").textContent).toBe("a2");
+  });
+
+  it("shows older copies right away for a single-file group", async () => {
+    h.tables["assets"] = [assetRow({})];
+    renderPanel(baseGroup);
+    fireEvent.click(screen.getByRole("button", { name: /^Files/ }));
+    expect((await screen.findByTestId("older-copies")).textContent).toBe("a1");
+  });
+
+  it("bounds the thumbnail strip height and scrolls it", async () => {
+    h.tables["assets"] = [assetRow({}), assetRow({ id: "a2", filename: "Back.ai", thumbnail_url: "https://popdam.nyc3.digitaloceanspaces.com/thumbnails/a2.jpg" })];
+    const { container } = renderPanel(baseGroup);
+    await waitFor(() => expect(container.querySelector(".max-h-24.overflow-y-auto")).not.toBeNull());
   });
 });
