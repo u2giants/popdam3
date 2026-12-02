@@ -42,7 +42,7 @@ import {
 import { PreSubmissionError } from "../batch-submission-error.js";
 import { RepairNotAuthorizedError, RepairUnavailableError, safeRepairReason, structuredBatchResult } from "../batch-result-repair.js";
 import { buildStructuredOutputPlan, getRuntimeModelCapabilities, type StructuredOutputMethod } from "../model-capabilities.js";
-import { applyMaxTokensCap, getProviderRegistryDirective, mergeProviderWithRegistry, PROVIDER_REGISTRY_UNAVAILABLE } from "../provider-registry.js";
+import { applyMaxTokensCap, batchRepairProvider, getProviderRegistryDirective, mergeProviderWithRegistry, PROVIDER_REGISTRY_UNAVAILABLE } from "../provider-registry.js";
 import { executeStructuredOutput } from "../structured-output.js";
 import {
   isMetaDirectModel,
@@ -636,6 +636,8 @@ async function handleDurableGroupProfiles(
   const providerPin = registryDirective
     ? mergeProviderWithRegistry(buildProviderPin(identity.providerPin), registryDirective)
     : undefined;
+  // The apply-phase JSON repair must keep the saved pin even after submission.
+  const repairProviderPin = batchRepairProvider(batchProvider, providerPin, identity.providerPin);
   const maxTokens = applyMaxTokensCap(3000, registryDirective?.requestTips);
   const fetchGroups = dependencies.fetchGroups ?? defaultFetchGroups;
   const fetchMembers = dependencies.fetchMembers ?? defaultFetchMembers;
@@ -908,7 +910,7 @@ async function handleDurableGroupProfiles(
         toolName: SCHEMA_NAME,
         schema: TAG_STYLE_GROUP_SCHEMA as Record<string, unknown>,
         validate: (value) => validateStyleGroupProfileData(value, "batch"),
-        provider: providerPin,
+        provider: repairProviderPin,
       });
       let group: StyleGroupProfileRow | undefined;
       try {

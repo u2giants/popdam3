@@ -186,16 +186,23 @@ export async function getProviderRegistryRules(modelId: string, now = Date.now()
     pending = (async () => {
       try {
         let rows: AiProviderRegistryRow[];
-        if (testRegistryLoader) {
-          rows = await testRegistryLoader(key);
-        } else {
+        const readOnce = async (): Promise<AiProviderRegistryRow[]> => {
+          if (testRegistryLoader) return testRegistryLoader(key);
           const { data, error } = await withDependencyTimeout(
             "AI provider registry read",
             db().schema("core").from("ai_provider_registry_effective").select("*").eq("model_id", key),
           );
           if (error) throw new Error(error.message);
           if (!Array.isArray(data)) throw new Error("Invalid provider registry response");
-          rows = data as AiProviderRegistryRow[];
+          return data as AiProviderRegistryRow[];
+        };
+        try {
+          rows = await readOnce();
+        } catch (firstError) {
+          // With no good copy yet, one transient error would defer every
+          // OpenRouter call for this model for the backoff window: retry once.
+          if (registryCache.get(key)?.hasLoaded) throw firstError;
+          rows = await readOnce();
         }
 
         const sig = rulesSignature(rows);
@@ -453,6 +460,22 @@ export function mergeProviderWithRegistry(
     return { ...(callerProvider ?? {}), ignore };
   }
   return callerProvider;
+}
+
+/**
+ * Provider routing for the apply-phase JSON repair of a saved batch. After
+ * submission the registry directive is not re-read, but the repair must still
+ * keep the batch's saved hard pin (never drop it or fall through to Straitly).
+ */
+export function batchRepairProvider(
+  batchProvider: string,
+  submitProvider: ChatCompletionRequest["provider"] | undefined,
+  savedPin: string | null | undefined,
+): ChatCompletionRequest["provider"] | undefined {
+  if (submitProvider) return submitProvider;
+  if (batchProvider !== "openrouter") return undefined;
+  const only = (savedPin ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  return only.length ? { only, allow_fallbacks: false } : undefined;
 }
 
 export function applyMaxTokensCap(maxTokens: number, tips?: AiProviderRequestTips): number {
