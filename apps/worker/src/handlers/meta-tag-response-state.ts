@@ -28,7 +28,8 @@ export interface MetaTagDependencies {
   model: string; apiKey: string;
   candidate: () => Promise<MetaTagCandidate | null>;
   prepare: (id: string, method: typeof META_TAG_METHODS[number], repairError?: string, outputTokenLimit?: 32768) => Promise<PreparedMetaTagRequest | null>;
-  validate: (value: Record<string, unknown>, binding: string[]) => void | Promise<void>;
+  /** May return a repaired copy; that copy is what gets saved. */
+  validate: (value: Record<string, unknown>, binding: string[]) => Record<string, unknown> | void | Promise<Record<string, unknown> | void>;
   apply: (id: string, value: Record<string, unknown>, model: string, binding: string[]) => Promise<void>;
   create?: typeof createStoredMetaResponse; retrieve?: typeof retrieveStoredMetaResponse;
   now?: () => number;
@@ -184,7 +185,7 @@ export async function handleMetaTagResponse(state: OpState, deps: MetaTagDepende
     const parsed = parseMetaResponse(response, deps.model);
     value = parsed.toolCalls?.[0]?.arguments ?? parseStructuredJson(parsed.content)!;
     if (!value) throw new Error("No structured output");
-    await deps.validate(value, job.meta_character_catalog_ids);
+    value = (await deps.validate(value, job.meta_character_catalog_ids)) ?? value;
   } catch (error) {
     if (error instanceof CharacterCatalogDependencyError) return { ok: false, done: false, error: error.message, error_code: "dependency_timeout", external_job: job };
     return invalidResult(error);
