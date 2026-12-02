@@ -240,7 +240,7 @@ Order: 1 → 2 → (3, 4, 5, 6 in parallel) → 7. Each app step is one PR in th
   `create or replace function core.get_app_ai_runtime_config` copying the current body from
   `20261225152608_…sql` **verbatim** and adding
   `'provider_rules', coalesce((select jsonb_agg(to_jsonb(e) order by e.model_id, e.provider_slug, e.task_scope) from core.ai_provider_registry_effective e), '[]'::jsonb)`
-  to the returned object. Keep `security definer`, search_path, role checks and grants unchanged.
+  to the returned object. Keep `security definer`, search_path, role checks and grants unchanged: no new role gets execute. Callers stay `service_role` (Oracle, CRM worker, PIM) and `designflow_prod_backend_runtime` (DesignFlow); any other identity needs its own grant decision on the shared-db issue first.
 - Contract test in `supabase/tests/` (extend `shared_admin_ai_and_roles_contracts.sql`): the key
   exists, is an array, contains the seeded `relace/fp4` row, and the existing keys are unchanged.
 - Update `docs/ai-provider-registry.md`: add "Rules also arrive in
@@ -248,7 +248,7 @@ Order: 1 → 2 → (3, 4, 5, 6 in parallel) → 7. Each app step is one PR in th
   that" under rule 1.
 - **Done when:** after promotion, as service role:
   `select jsonb_array_length(core.get_app_ai_runtime_config('oracle')->'provider_rules')` ≥ 4, and
-  the old keys still present. Verify DesignFlow's runtime role can call it for `designflow`.
+  the old keys still present. Verify DesignFlow's runtime role can call it for `designflow` (`set role designflow_prod_backend_runtime; select core.get_app_ai_runtime_config('designflow') ? 'provider_rules'` returns true).
 
 ### Step 2 — Shared test vectors — `lead-only` (it defines truth for three languages)
 
@@ -354,6 +354,8 @@ Stop-and-ask: any hit.
   `u2giants/theoracle#734`, the CRM issue; update this STATUS table with artifacts.
 
 ### Adversarial cases (trust boundary: registry rows and OpenRouter endpoint list are external input)
+
+The database already rejects bad `provider_slug` shapes (`20261225152202_ai_provider_registry_slug_shape.sql`), unknown `status` values (allow/block/prefer only) and non-positive caps at insert time. The app-side tests below are defense in depth for the OpenRouter endpoint list and for older rows or future schema drift, not the first line of defense.
 
 | Input | Hostile / broken case | Test that proves safe handling |
 |---|---|---|
