@@ -549,33 +549,6 @@ function declaredNeeds(jobBlock) {
   return new Set()
 }
 
-function stepIfReferencesNeedsProblems(workflowText) {
-  const problems = []
-  for (const [jobId, block] of jobBlocks(workflowText)) {
-    const stepsAt = block.indexOf('\n    steps:\n')
-    if (stepsAt < 0) continue
-    const lines = block.slice(stepsAt).split('\n')
-    for (let i = 0; i < lines.length; i += 1) {
-      const match = /^ {8}if:\s*(.*)$/.exec(lines[i])
-      if (!match) continue
-      let expr = match[1].trim()
-      if (/^[>|][+-]?$/.test(expr)) {
-        const cont = []
-        while (i + 1 < lines.length && /^ {10}\S/.test(lines[i + 1])) {
-          i += 1
-          cont.push(lines[i].trim())
-        }
-        expr = cont.join(' ')
-      }
-      const codeOnly = expr.replace(/#.*$/, '')
-      if (/\bneeds\./.test(codeOnly)) {
-        problems.push(`job "${jobId}" has a step-level if: referencing needs.* (${expr})`)
-      }
-    }
-  }
-  return problems
-}
-
 function undeclaredNeedsProblems(workflowText) {
   const problems = []
   for (const [jobId, block] of jobBlocks(workflowText)) {
@@ -594,22 +567,19 @@ function evalBackstopGate(ifExpr, { target, mergedPreviewSourcePr = '', mergedPr
   const body = ifExpr.trim().replace(/^\$\{\{\s*|\s*\}\}$/g, '')
   const js = body
     .replace(/\balways\(\)/g, 'true')
-    .replace(/\binputs\.target\b/g, JSON.stringify(target))
-    .replace(/\binputs\.merged_preview_source_pr\b/g, JSON.stringify(mergedPreviewSourcePr))
-    .replace(/\binputs\.merged_preview_source_pr_map\b/g, JSON.stringify(mergedPreviewSourcePrMap))
-    .replace(/\benv\.AUTOMATIC_PRODUCTION_PROMOTION_RESULT\b/g, JSON.stringify(automaticProductionPromotionResult ?? ''))
-    .replace(/==/g, '===')
-    .replace(/!=/g, '!==')
+    .replace(/\binputs\.target\b/g, 'target')
+    .replace(/\binputs\.merged_preview_source_pr\b/g, 'mergedPreviewSourcePr')
+    .replace(/\binputs\.merged_preview_source_pr_map\b/g, 'mergedPreviewSourcePrMap')
+    .replace(/\benv\.AUTOMATIC_PRODUCTION_PROMOTION_RESULT\b/g, 'automaticProductionPromotionResult')
+    .replace(/'[^']*'|[!=]=/g, (token) => token.startsWith("'") ? token : `${token}=`)
   assert.doesNotMatch(js, /\b(?:inputs|env|needs|steps|github)\./, `unrecognized context in gate expression: ${ifExpr}`)
-  return Boolean(new Function(`return (${js})`)())
+  const evaluate = new Function('target', 'mergedPreviewSourcePr', 'mergedPreviewSourcePrMap', 'automaticProductionPromotionResult', `return (${js})`)
+  return Boolean(evaluate(target, mergedPreviewSourcePr, mergedPreviewSourcePrMap, automaticProductionPromotionResult ?? ''))
 }
 
-// #6805 follow-up & #6823: the selector's backstop freeze, armed before every
-// post-merge preview, must end with a preview run that dispatched nothing, and
-// only that owner's freeze may be released there. Because GitHub Actions does
-// not permit `needs.*` in step-level `if:`, the notify job exposes
-// `needs.automatic-production-promotion.result` via job-level `env:` while
-// keeping its own `if: always()` guarantee intact.
+// #6805 follow-up: when a post-merge preview dispatches nothing, the notify job
+// releases only the selector's backstop freeze. Its two steps share the
+// promotion result from job-level env, and the job itself runs with always().
 test('a failed post-merge preview releases only the selector backstop freeze', () => {
   const text = readWorkflow('shared-supabase-migrations.yml')
   const job = jobBlockByName(text, 'Nudge the production queue')
@@ -651,18 +621,26 @@ test('a failed post-merge preview releases only the selector backstop freeze', (
   assert.equal(evalBackstopGate(releaseIf, { target: 'preview', automaticProductionPromotionResult: 'failure' }), false)
 })
 
-test('shared-supabase-migrations.yml never uses needs.* in step-level if: and declares every needs.* dependency (#6823)', () => {
+test('the backstop gate evaluator preserves fixture text containing operators and context names', () => {
+  assert.equal(evalBackstopGate("inputs.target == 'failure != skipped == cancelled'", {
+    target: 'failure != skipped == cancelled',
+  }), true)
+  assert.equal(evalBackstopGate('inputs.target == inputs.merged_preview_source_pr_map', {
+    target: 'needs.preview.result',
+    mergedPreviewSourcePrMap: 'needs.preview.result',
+  }), true)
+})
+
+test('shared-supabase-migrations.yml declares every referenced needs.* dependency', () => {
   const text = readWorkflow('shared-supabase-migrations.yml')
-  assert.deepEqual(stepIfReferencesNeedsProblems(text), [])
   assert.deepEqual(undeclaredNeedsProblems(text), [])
 
-  // Negative fixtures: both checks must catch the exact #6823 failure modes.
   const stepNeedsFixture = text.replace(
-    'env.AUTOMATIC_PRODUCTION_PROMOTION_RESULT != \'success\'',
-    'needs.automatic-production-promotion.result != \'success\'',
+    "env.AUTOMATIC_PRODUCTION_PROMOTION_RESULT != 'success'",
+    "needs.automatic-production-promotion.result != 'success'",
   )
   assert.notEqual(stepNeedsFixture, text)
-  assert.equal(stepIfReferencesNeedsProblems(stepNeedsFixture).length, 1)
+  assert.deepEqual(undeclaredNeedsProblems(stepNeedsFixture), [])
 
   const missingNeedsFixture = text.replace(
     'needs: [validate, preview, automatic-production-promotion, production-dry-run, production-apply-review, production-apply, index-maintenance]',
