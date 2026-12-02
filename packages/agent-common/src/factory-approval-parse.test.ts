@@ -85,3 +85,66 @@ for (const [file, check] of [
 ] as const) {
   test(`real sample ${file ?? "(not set)"}`, { skip: !file || !existsSync(file) }, () => check(readFileSync(file as string, "utf8")));
 }
+
+// Issue #1346: fillable-form text with every label first and values later. Values invented.
+const FAMA_OUT_OF_ORDER = `FACILITY AND MERCHANDISE AUTHORIZATION
+FAMA ID
+Issuance Date
+LICENSEE/VENDOR NAME:
+FACILITY NAME:
+FACILITY ALIAS NAME(S):
+FACILITY ADDRESS:
+EXAMPLE TOYS CO., LTD (FAC-000777)
+AB12CD34EF56
+03/04/2026
+Sample Gifts Products Co., Ltd.
+`;
+
+test("FAMA out-of-order labels then values", () => {
+  const f = parseFamaForm(FAMA_OUT_OF_ORDER);
+  assert.equal(f.name, "EXAMPLE TOYS CO., LTD");
+  assert.equal(f.number, "FAC-000777");
+  assert.equal(f.formReference, "AB12CD34EF56");
+  assert.equal(f.issuedOn, "2026-03-04");
+  assert.deepEqual(f.aliases, ["Sample Gifts Products Co., Ltd."]);
+});
+
+test("FAMA labelled facility name wins over another FAC line", () => {
+  const f = parseFamaForm("OTHER PLANT CO (FAC-000002)\nFACILITY NAME: RIGHT CO (FAC-000001)\n");
+  assert.equal(f.name, "RIGHT CO");
+  assert.equal(f.number, "FAC-000001");
+});
+
+test("FAMA two FAC lines and no label → name and number null", () => {
+  const f = parseFamaForm("ONE CO (FAC-000001)\nTWO CO (FAC-000002)\n");
+  assert.equal(f.name, null);
+  assert.equal(f.number, null);
+});
+
+test("FAMA ID with suffix keeps the token", () => {
+  assert.equal(parseFamaForm("FAMA ID: 1WSJUPOCR6TX extra\n").formReference, "1WSJUPOCR6TX");
+});
+
+test("FAMA ID fallback ignores bare tokens when no FAMA ID label exists", () => {
+  assert.equal(parseFamaForm("ACME CO (FAC-000001)\nAB12CD34EF56\n").formReference, null);
+});
+
+test("FAMA ID fallback refuses two bare tokens", () => {
+  assert.equal(parseFamaForm("FAMA ID\nIssuance Date\nAB12CD34EF56\nZZ99YY88XX77\n").formReference, null);
+});
+
+test("FAMA two bare dates → issuedOn null", () => {
+  assert.equal(parseFamaForm("Issuance Date\n03/04/2026\n01/01/2020\n").issuedOn, null);
+  assert.equal(parseFamaForm("Issuance Date\nExpiration Date\n03/04/2027\n").issuedOn, null);
+});
+
+test("FAMA Expires Date label parsed", () => {
+  assert.equal(parseFamaForm("Expires Date: 03/04/2027\n").expiresOn, "2027-03-04");
+});
+
+test("FAMA alias fallback excludes the name, the facility line split, duplicates", () => {
+  const f = parseFamaForm(FAMA_OUT_OF_ORDER + "SAMPLE GIFTS PRODUCTS CO., LTD.\nPOP CREATIONS INC (VEN-000123)\n");
+  assert.deepEqual(f.aliases, ["Sample Gifts Products Co., Ltd."]);
+  const g = parseFamaForm(FAMA_OUT_OF_ORDER + "EXAMPLE TOYS CO., LTD\n");
+  assert.deepEqual(g.aliases, ["Sample Gifts Products Co., Ltd."]);
+});
