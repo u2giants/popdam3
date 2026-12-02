@@ -30,8 +30,7 @@ const text = (v: unknown, max: number): string | null => {
   const t = v.trim();
   return t && t.length <= max ? t : null;
 };
-const date = (v: unknown): string | null =>
-  typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v.trim()) ? v.trim() : null;
+const date = (v: unknown): string | null => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v.trim()) ? v.trim() : null;
 
 export interface FactoryFormCompletion {
   formId: string | null;
