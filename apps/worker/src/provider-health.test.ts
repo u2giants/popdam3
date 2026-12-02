@@ -1,7 +1,7 @@
 import { OpenRouterError } from "./openrouter.js";
 import { describe, it, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { addCount, annotateRegistryWithHealth14d, classifyAttempt, healthKey, hourOf, mergeBuckets, recordProviderAttempt, summarizeProviderHealth14d, pendingProviderHealthForTests, resetProviderHealthForTests, RETAIN_HOURS } from "./provider-health.js";
+import { addCount, flushProviderHealth, annotateRegistryWithHealth14d, classifyAttempt, healthKey, hourOf, mergeBuckets, recordProviderAttempt, summarizeProviderHealth14d, pendingProviderHealthForTests, resetProviderHealthForTests, RETAIN_HOURS } from "./provider-health.js";
 
 describe("provider health", () => {
   beforeEach(() => resetProviderHealthForTests());
@@ -92,5 +92,46 @@ describe("openRouterFirst", () => {
       validate: (v: unknown) => v } as never);
     assert.deepEqual(seen, [["straitly"], []]);
     assert.ok(out.value);
+  });
+});
+
+describe("provider health flush and integration", () => {
+  beforeEach(() => resetProviderHealthForTests());
+  const now = new Date("2026-11-27T20:10:00Z");
+  function fakeClient(opts: { upsertError?: string; saved?: unknown[] }) {
+    return {
+      from: () => ({
+        select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { value: { buckets: { "2026-11-27T19": { k: { ok: 2 } } } } }, error: null }) }) }),
+        upsert: async (row: unknown) => { opts.saved?.push(row); return { error: opts.upsertError ? { message: opts.upsertError } : null }; },
+      }),
+    } as never;
+  }
+  it("saves pending counts merged with stored counts and clears pending", async () => {
+    recordProviderAttempt("m", { status: "success", providerInfo: { provider: "DeepInfra" } }, now);
+    const saved: Array<{ value: { buckets: Record<string, unknown> } }> = [];
+    await flushProviderHealth(now, fakeClient({ saved: saved as unknown[] }));
+    assert.equal(saved.length, 1);
+    assert.deepEqual(saved[0].value.buckets["2026-11-27T19"], { k: { ok: 2 } });
+    assert.deepEqual(saved[0].value.buckets["2026-11-27T20"], { "m|openrouter|DeepInfra": { ok: 1 } });
+    assert.deepEqual(pendingProviderHealthForTests(), {});
+  });
+  it("puts counts back in the queue when saving fails", async () => {
+    recordProviderAttempt("m", { status: "success", providerInfo: { provider: "DeepInfra" } }, now);
+    await flushProviderHealth(now, fakeClient({ upsertError: "boom" }));
+    assert.deepEqual(pendingProviderHealthForTests()["2026-11-27T20"], { "m|openrouter|DeepInfra": { ok: 1 } });
+  });
+  it("structured calls record the provider for parse failures and repairs", async () => {
+    let call = 0;
+    await executeStructuredOutput({
+      apiKey: "key", model: "test/model", messages: [{ role: "user", content: "x" }], schemaName: "answer",
+      schema: { type: "object", properties: { a: { type: "string" } }, required: ["a"] },
+      validate: (v) => { if (typeof v.a !== "string") throw new Error("bad"); return v; },
+      capabilities: { tools: false, toolChoice: false, toolChoiceModes: [], structuredOutputs: false, jsonObject: true, prefer: ["json_object"], source: "override" } as never,
+      zaiFirst: false, isTerminalError: () => false,
+      completion: async () => { call++; return { content: call === 1 ? "not json" : '{"a":"ok"}', providerInfo: { provider: "Bad Host" } } as never; },
+    });
+    const keys = Object.values(pendingProviderHealthForTests())[0];
+    assert.equal(keys["test/model|openrouter|Bad Host"]?.parse, 1);
+    assert.equal(keys["test/model|openrouter|Bad Host"]?.ok, 1);
   });
 });
