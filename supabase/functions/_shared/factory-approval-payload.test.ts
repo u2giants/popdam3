@@ -46,6 +46,12 @@ describe("factory approval routes (#1341)", () => {
     expect(c.issuedOn).toBe("2026-05-28");
   });
 
+  it("impossible calendar dates become null (#1675)", () => {
+    const c = sanitizeCompletion({ form_id: "f", expires_on: "2026-02-31", issued_on: "2024-02-29" });
+    expect(c.expiresOn).toBeNull();
+    expect(c.issuedOn).toBe("2024-02-29");
+  });
+
   it("form_id required", () => {
     expect(sanitizeCompletion({}).formId).toBeNull();
   });

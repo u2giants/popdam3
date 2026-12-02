@@ -173,7 +173,7 @@ export function parseNbcuLmsForm(text: string): FactoryApprovalFields {
   const name = valueAfter(ls, /Manufacturer\s+Name\s*:/i) ?? valueAfter(ls, /Factory\s+Name\s*:/i);
   const codeRaw = valueAfter(ls, /Manufacturer\s+(?:Code|ID|Number)\s*:/i) ?? valueAfter(ls, /Factory\s+(?:Code|ID)\s*:/i);
   // Keep the whole code (letter prefix included), upper-cased: "abc12345" -> "ABC12345", "L - 12813" -> "L-12813".
-  const number = (codeRaw?.match(/\b[A-Z]{1,3}\s*-?\s*\d{3,}\b/i)?.[0] ?? codeRaw?.match(/\b\d{3,}\b/)?.[0])
+  const number = (codeRaw?.match(/\b[A-Z]{1,3}(?:\s*-\s*)?\d{3,}\b/i)?.[0] ?? codeRaw?.match(/\b\d{3,}\b/)?.[0])
     ?.replace(/\s+/g, "").toUpperCase() ?? null;
   const issued = valueAfter(ls, /Issue(?:d)?\s+Date\s*:/i) ?? valueAfter(ls, /Date\s+Issued\s*:/i);
   const expires = valueAfter(ls, /(?:Approval\s+)?Expir(?:ation|y)\s+Date\s*:/i) ?? valueAfter(ls, /Expires\s*(?:on)?\s*:/i);
@@ -187,6 +187,10 @@ export function parseNbcuLmsForm(text: string): FactoryApprovalFields {
   };
 }
 
+/** Same caps as agent-api sanitizeCompletion. */
+const NAME_MAX_CHARS = 300;
+const CODE_MAX_CHARS = 40;
+
 export class UnsupportedProgramError extends Error {
   constructor(program: unknown) {
     super(`unsupported program ${String(program).slice(0, 40)}`);
@@ -199,7 +203,13 @@ export class UnsupportedProgramError extends Error {
  * Any program other than "disney" or "nbcu" throws UnsupportedProgramError.
  */
 export function parseFactoryApprovalForm(program: unknown, text: string): FactoryApprovalFields {
-  if (program === "disney") return parseFamaForm(text);
-  if (program === "nbcu") return parseNbcuLmsForm(text);
-  throw new UnsupportedProgramError(program);
+  if (program !== "disney" && program !== "nbcu") throw new UnsupportedProgramError(program);
+  const f = program === "disney" ? parseFamaForm(text) : parseNbcuLmsForm(text);
+  // Match the API's caps so an over-long value fails here instead of being dropped after "done".
+  return {
+    ...f,
+    name: f.name && f.name.length <= NAME_MAX_CHARS ? f.name : null,
+    number: f.number && f.number.length <= CODE_MAX_CHARS ? f.number : null,
+    formReference: f.formReference && f.formReference.length <= CODE_MAX_CHARS ? f.formReference : null,
+  };
 }
