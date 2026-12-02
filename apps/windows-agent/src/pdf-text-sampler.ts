@@ -56,10 +56,10 @@ export interface AiConfig {
   anthropicApiKey: string;
   /** OpenRouter API key — if set, all AI vision calls go through openrouter.ai */
   openRouterApiKey?: string;
-  /** ScaleDown API key — used when the selected model is a scaledown/ id */
   /** OpenAI direct key and routing switch for openai/* models. */
   openAiApiKey?: string;
   openAiRoute?: "direct" | "openrouter";
+  /** ScaleDown API key — used when the selected model is a scaledown/ id */
   scaleDownApiKey?: string;
   /** Per-task model overrides from AI_TASK_MODELS admin config */
   aiTaskModels?: Record<string, string>;

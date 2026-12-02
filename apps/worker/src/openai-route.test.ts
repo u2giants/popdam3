@@ -105,6 +105,36 @@ test("unsupported parameter is dropped once and retried", async () => {
   } finally { globalThis.fetch = original; setOpenAiRoutingLoaderForTests(null); }
 });
 
+test("unsupported functional parameter fails loudly instead of being dropped", async () => {
+  setOpenAiRoutingLoaderForTests(async () => ({ route: "direct", apiKey: "k" }));
+  const original = globalThis.fetch; let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    return new Response(JSON.stringify({ error: { message: "Unsupported parameter: 'response_format' is not supported with this model." } }), { status: 400 });
+  };
+  try {
+    await assert.rejects(chatCompletion("or", { model: "openai/gpt-6-luna", messages: [{ role: "user", content: "x" }], response_format: { type: "json_object" } } as never));
+    assert.equal(calls, 1);
+  } finally { globalThis.fetch = original; setOpenAiRoutingLoaderForTests(null); }
+});
+
+test("a server that rejects every droppable parameter stops after a bounded number of calls", async () => {
+  setOpenAiRoutingLoaderForTests(async () => ({ route: "direct", apiKey: "k" }));
+  const original = globalThis.fetch; let calls = 0;
+  const params = ["temperature", "top_p", "presence_penalty", "frequency_penalty", "seed", "stop"];
+  globalThis.fetch = async (_i, init) => {
+    calls++;
+    const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    const next = params.find((p) => p in body) ?? "temperature";
+    return new Response(JSON.stringify({ error: { message: `Unsupported parameter: '${next}'` } }), { status: 400 });
+  };
+  try {
+    await assert.rejects(chatCompletion("or", { model: "openai/gpt-6-luna", messages: [{ role: "user", content: "x" }],
+      temperature: 0, top_p: 1, presence_penalty: 0, frequency_penalty: 0, seed: 1, stop: ["x"] } as never));
+    assert.equal(calls, params.length + 1);
+  } finally { globalThis.fetch = original; setOpenAiRoutingLoaderForTests(null); }
+});
+
 test("share:N fills Straitly up to N in flight and overflows to OpenRouter", async () => {
   setStraitlyApiKeyForTests("st-key");
   setStraitlyRoutingForTests("share:1");
