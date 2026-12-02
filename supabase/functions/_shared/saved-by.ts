@@ -46,6 +46,12 @@ export const PERSON_LATE_SEC = 900;
 export const NAS_UPLOAD_LAG_SEC = 12 * 3600;
 const MAX_PAGES = 4;
 const MAX_VERSIONS = 50;
+/** One Seafile history request may take this long before it is given up. */
+export const SEAFILE_TIMEOUT_MS = 8000;
+
+function text(x: unknown): string | null {
+  return typeof x === "string" && x.trim() ? x.trim() : null;
+}
 
 export function parseLibraries(raw: unknown): Library[] {
   let v = raw;
@@ -64,12 +70,12 @@ export function parseLibraries(raw: unknown): Library[] {
 
 /** NAS relative path → Seafile library + path inside it, or null when no library covers it. */
 export function toSeafile(path: string, libs: Library[]): { libraryId: string; path: string } | null {
+  // Longest prefix wins: a PopDAM root can hold nested subfolder libraries.
+  let best: Library | null = null;
   for (const l of libs) {
-    if (path === l.pathPrefix || path.startsWith(l.pathPrefix + "/")) {
-      return { libraryId: l.libraryId, path: path.slice(l.pathPrefix.length) || "/" };
-    }
+    if ((path === l.pathPrefix || path.startsWith(l.pathPrefix + "/")) && (!best || l.pathPrefix.length > best.pathPrefix.length)) best = l;
   }
-  return null;
+  return best ? { libraryId: best.libraryId, path: path.slice(best.pathPrefix.length) || "/" } : null;
 }
 
 export function isSyncAccount(r: Revision, syncEmails: string[]): boolean {
@@ -78,9 +84,10 @@ export function isSyncAccount(r: Revision, syncEmails: string[]): boolean {
 
 export function matchVersion(v: VersionIn, revs: Revision[], syncEmails: string[]): Pick<SavedBy, "via" | "name"> {
   const t = Math.floor(new Date(v.mtime).getTime() / 1000);
+  if (!Number.isFinite(t)) return { via: null, name: null };
   // Only revisions that could be this version: same size, plausible timing for who made them.
   const eligible = revs.filter((r) => {
-    if (r.size !== v.size) return false;
+    if (r.size !== v.size || !Number.isFinite(r.ctime)) return false;
     const d = r.ctime - t;
     // A NAS save reaches Seafile later, whenever the sync account next uploads.
     if (isSyncAccount(r, syncEmails)) return d >= -MATCH_WINDOW_SEC && d <= NAS_UPLOAD_LAG_SEC;
@@ -103,22 +110,31 @@ async function fileHistory(fetchFn: Fetch, server: string, token: string, librar
   const out: Revision[] = [];
   let commit: string | null = null;
   for (let page = 0; page < MAX_PAGES; page++) {
-    const u = new URL(`${server}/api2/repos/${libraryId}/file/history/`);
-    u.searchParams.set("p", path);
-    if (commit) u.searchParams.set("commit_id", commit);
-    const res = await fetchFn(u.toString(), { headers: { Authorization: `Token ${token}`, Accept: "application/json" } });
-    if (!res.ok) break;
-    const body = await res.json() as { commits?: Record<string, unknown>[]; next_start_commit?: string | null };
-    for (const c of body.commits ?? []) {
+    let body: { commits?: Record<string, unknown>[]; next_start_commit?: string | null };
+    // A failed or slow page keeps what earlier pages and paths already found.
+    try {
+      const u = new URL(`${server}/api2/repos/${libraryId}/file/history/`);
+      u.searchParams.set("p", path);
+      if (commit) u.searchParams.set("commit_id", commit);
+      const res = await fetchFn(u.toString(), {
+        headers: { Authorization: `Token ${token}`, Accept: "application/json" },
+        signal: AbortSignal.timeout(SEAFILE_TIMEOUT_MS),
+      });
+      if (!res.ok) break;
+      body = await res.json();
+    } catch {
+      break;
+    }
+    for (const c of Array.isArray(body?.commits) ? body.commits : []) {
       const info = (c.user_info ?? {}) as Record<string, unknown>;
       out.push({
         ctime: Number(c.ctime),
         size: Number(c.rev_file_size),
-        name: typeof info.name === "string" ? info.name : null,
-        email: typeof info.email === "string" ? info.email : (typeof c.creator_name === "string" ? c.creator_name : null),
+        name: text(info.name),
+        email: text(info.email) ?? text(c.creator_name),
       });
     }
-    commit = body.next_start_commit ?? null;
+    commit = text(body?.next_start_commit);
     if (!commit) break;
   }
   return out;

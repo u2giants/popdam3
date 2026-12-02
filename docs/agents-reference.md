@@ -336,6 +336,7 @@ Full entries live in [`docs/idiosyncrasies.md`](idiosyncrasies.md) — read the 
 | `EXTERNAL_SUPABASE_PROJECT_ID` | CI → Supabase CLI target project | GitHub secret | No | Yes |
 | `GHCR_PAT` | GHCR push fallback (frontend) + bridge agent CI | GitHub secret | No | Yes |
 | `GHCR_USERNAME` | Optional username for `GHCR_PAT` owner | GitHub secret | No | No |
+| `NAS_FILE_ACTIVITY` (`NAS_FILE_ACTIVITY_URL` / `_TOKEN`) | Bridge → synology-monitor `nas-api` "saved by" names for Older copies | `admin_config.NAS_FILE_ACTIVITY` `{url, token}` (primary, sent in heartbeat); bridge env fallback; token in 1Password `vibe_coding` | No | Optional |
 | `COOLIFY_TOKEN` | CI → Coolify deploy API | GitHub secret | No | Yes |
 | `COOLIFY_APP_UUID` | CI → Coolify deploy API | GitHub secret | No | Yes |
 | `COOLIFY_URL` | CI → Coolify deploy API | GitHub secret | No | Yes |

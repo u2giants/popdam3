@@ -506,6 +506,8 @@ function collectProviderInfo(headers: Headers, body?: Record<string, unknown>): 
       pickHeader(headers, ["x-openrouter-provider", "openrouter-provider"]) ??
       (typeof body?.provider === "string" ? body.provider : null) ??
       (typeof body?.provider_name === "string" ? body.provider_name : null) ??
+      // OpenRouter error bodies name the refusing upstream host here (#1595).
+      str((body?.error as { metadata?: { provider_name?: unknown } } | undefined)?.metadata?.provider_name) ??
       (typeof selectedEndpoint?.provider_name === "string" ? selectedEndpoint.provider_name : null) ??
       (typeof selectedEndpoint?.provider === "string" ? selectedEndpoint.provider : null) ??
       str(representativeAttempt?.provider_name) ?? str(representativeAttempt?.provider)

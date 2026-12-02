@@ -272,7 +272,9 @@ export function useStyleGroups(
         return {
           groups,
           totalCount: rankedIds.length,
+          totalGroupFiles: undefined as number | undefined,
           searchFacets: undefined as FacetCounts | undefined,
+          facetsIncluded: undefined as boolean | undefined,
           pageSize: effectivePageSize,
           page,
         };
@@ -317,7 +319,9 @@ export function useStyleGroups(
       return {
         groups,
         totalCount: count ?? 0,
+        totalGroupFiles: undefined as number | undefined,
         searchFacets: undefined as FacetCounts | undefined,
+        facetsIncluded: undefined as boolean | undefined,
         pageSize: effectivePageSize,
         page,
       };

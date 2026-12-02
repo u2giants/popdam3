@@ -292,7 +292,9 @@ export async function runJsonRepair<T>(options: JsonRepairOptions<T>): Promise<
         });
       }
     }
-    return { ok: true, value, usage: result.usage, providerInfo: result.providerInfo, attempt: { method, status: "success", latencyMs, requestedForm: "response_format:json_object", parse: "ok", validation: "ok", usage: result.usage, providerInfo: result.providerInfo } };
+    const okAttempt: OutputAttempt = { method, status: "success", latencyMs, requestedForm: "response_format:json_object", parse: "ok", validation: "ok", usage: result.usage, providerInfo: result.providerInfo };
+    recordProviderAttempt(options.model, okAttempt);
+    return { ok: true, value, usage: result.usage, providerInfo: result.providerInfo, attempt: okAttempt };
   } catch (error) {
     const latencyMs = Date.now() - started;
     const httpStatus = (error as { status?: number })?.status;
@@ -312,7 +314,8 @@ export async function runJsonRepair<T>(options: JsonRepairOptions<T>): Promise<
         });
       }
     }
-    const attempt: OutputAttempt = { method, status: "failed", latencyMs, requestedForm: "response_format:json_object", httpStatus, error: safe(error), parse: stage === "parse" ? "failed" : undefined, validation: stage === "validation" ? "failed" : undefined };
+    const attempt: OutputAttempt = { method, status: "failed", latencyMs, requestedForm: "response_format:json_object", httpStatus, error: safe(error), parse: stage === "parse" ? "failed" : undefined, validation: stage === "validation" ? "failed" : undefined, providerInfo: errProviderInfo, endpoint: typeof (error as { endpoint?: unknown })?.endpoint === "string" ? (error as { endpoint: string }).endpoint : undefined };
+    recordProviderAttempt(options.model, attempt);
     if (isTerminalError(error)) throw Object.assign(error as Error, { attempts: [attempt] });
     return { ok: false, attempt };
   }
