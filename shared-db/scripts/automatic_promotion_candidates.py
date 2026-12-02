@@ -591,12 +591,15 @@ RERUN_REFUSAL_STEP = "Refuse a re-run of a production apply run"
 # in-job marker (46716441862/46717758766/46719289550 on PR #7348) and pre-apply
 # review jobs without a `refund-eligible-fault` step (46671962179 attempt 1).
 REFUNDABLE_REFUSAL_RE = re.compile(
-    r"##\[error\]REFUSED: refs/db-coordination/(?:preview|production) is occupied; "
+    # Match an annotation at the start of a raw or timestamped log message.
+    r"^(?:(?:[^\t\r\n]*\t){0,2}\d{4}-\d{2}-\d{2}T[\d:.]+Z )?"
+    r"##\[error\](?:REFUSED: refs/db-coordination/(?:preview|production) is occupied; "
     r"hold_reason lease:(?:preview|production) held by "
-    r"|##\[error\]Production apply review evidence rejected: Command "
+    r"|Production apply review evidence rejected: Command "
     r"'\['gh', 'api', 'repos/[^']+/actions/(?:artifacts/\d+/zip|runs/\d+(?:/artifacts[^']*)?)'\]' "
     r"returned non-zero exit status \d+\."
-    r"|##\[error\]CI INFRASTRUCTURE:[^\n]*NO MIGRATION WAS APPLIED"
+    r"|CI INFRASTRUCTURE:[^\n]*NO MIGRATION WAS APPLIED)",
+    re.MULTILINE,
 )
 PREVIEW_LEASE_RECOVERY_HOLDER_PREFIX = "automatic-promotion-recovery"
 
@@ -684,18 +687,23 @@ def refundable_no_write_refusal_only(repo: str, run: dict[str, Any],
             for job in jobs:
                 bad = [s for s in (job.get("steps") or [])
                        if s.get("conclusion") == "failure" and s.get("name") != REFUND_STEP]
+                conclusion = job.get("conclusion")
+                if conclusion not in (None, "success", "skipped", "neutral", "failure"):
+                    return False
+                if conclusion == "failure" and not bad:
+                    return False
                 if bad:
                     names = {s.get("name") for s in bad}
                     if not names <= (REFUNDABLE_REFUSAL_STEPS | {RERUN_REFUSAL_STEP}):
                         return False
                     if names & REFUNDABLE_REFUSAL_STEPS:
                         refused_jobs.append(job)
-        if not refused_jobs:
-            return False
-        logs = "".join(_job_log(repo, job["id"]) for job in refused_jobs)
+        return bool(refused_jobs) and all(
+            REFUNDABLE_REFUSAL_RE.search(ANSI_RE.sub("", _job_log(repo, job["id"])))
+            for job in refused_jobs
+        )
     except (subprocess.CalledProcessError, ValueError, OSError, KeyError, TypeError):
         return False
-    return bool(REFUNDABLE_REFUSAL_RE.search(ANSI_RE.sub("", logs)))
 
 
 def refund_eligible_in_any_attempt(repo: str, run: dict[str, Any]) -> bool:
