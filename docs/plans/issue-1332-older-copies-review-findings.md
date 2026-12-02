@@ -19,7 +19,7 @@ Handoff registering this plan: [HANDOFF.d/2026-11-25T2055Z-al8960ofc-claude-olde
 
 ## STATUS
 
-Written 2026-11-25 against `origin/main` at `787c20b8`. Nothing implemented.
+Written 2026-11-25 against `origin/main` at `787c20b8`. Nothing implemented except: step 6's Drive save-code filter (1357 O1) shipped in PR #1651 as bridge 1.17.4, hardened in #1652 (numeric codes accepted, unknown codes logged). The real `nas-api` Drive `action` format is still unverified from a live sample. Step 10 therefore ships bridge 1.17.5, not 1.17.4.
 
 | Step | What | Issues | State |
 |---|---|---|---|

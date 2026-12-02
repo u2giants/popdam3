@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { addNasSavers, displayUser, pickSaver, pickTransfer, samePath, transferBounds, type NasEvent } from "./saved-by-nas.js";
+import { addNasSavers, displayUser, isDriveSave, pickSaver, pickTransfer, samePath, transferBounds, type NasEvent } from "./saved-by-nas.js";
 
 const REL = "Decor/Character Licensed/Lidl/PJ6XDYMM01/TECHPACK/PJ6XDYMM01_PACKAGING.ai";
 const MTIME = "2026-11-25T03:50:44.000Z";
@@ -36,6 +36,17 @@ describe("saved-by from NAS logs (popdam3#1342)", () => {
     const at = (action: string, u = "IML\\aagudelo"): NasEvent => ({ source: "drive", time: T + 20, username: u, action, path: `/${REL}` });
     for (const code of ["23", "24", "14", "68", "69"]) assert.equal(pickSaver(v, [at(code)]), null);
     assert.deepEqual(pickSaver(v, [at("13"), at("23", "IML\\viewer")]), { name: "aagudelo", via: "drive", kind: "save" });
+  });
+
+  it("accepts every Drive save code, as a string or a number, and rejects missing or unknown codes", () => {
+    const at = (action: unknown): NasEvent => ({ source: "drive", time: T + 20, username: "IML\\aagudelo", action: action as string, path: `/${REL}` });
+    const saved = { name: "aagudelo", via: "drive", kind: "save" };
+    for (const code of ["13", "15", "17", "18", "19", "56"]) {
+      assert.deepEqual(pickSaver(v, [at(code)]), saved, code);
+      assert.deepEqual(pickSaver(v, [at(Number(code))]), saved, `numeric ${code}`);
+    }
+    for (const bad of [undefined, null, "", "modify", 23]) assert.equal(pickSaver(v, [at(bad)]), null, String(bad));
+    assert.equal(isDriveSave(" 15 "), true);
   });
 
   it("does nothing without configuration and never fails the listing", async () => {
