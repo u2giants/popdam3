@@ -1165,6 +1165,27 @@ const PARALLEL_PAGE_MULTIPLIER = 4;
 /** Runs fn over items with at most `limit` in flight; a worker takes the next
  * item as soon as it finishes, so one slow item never idles the others.
  * Results keep input order, in Promise.allSettled shape. */
+/**
+ * #1598 follow-up: when the OpenRouter/DeepSeek provider rules cannot be read,
+ * every picture on a live page fails for the same short database blip. Instead
+ * of recording those as failures, the page is paused (non-ok, transient "503"
+ * error) without moving the cursor, so the operation loop auto-resumes and the
+ * whole page is retried. Pictures already tagged on that page are skipped on
+ * retry in untagged-only runs; tag-all/force runs re-tag them (acceptable).
+ */
+export const PROVIDER_RULES_PAUSE_ERROR = `503: ${PROVIDER_REGISTRY_UNAVAILABLE} — pausing live tagging; this page will be retried`;
+
+export function isProviderRulesUnavailable(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message : String(error ?? "");
+  return msg.includes(PROVIDER_REGISTRY_UNAVAILABLE);
+}
+
+export function pageHitProviderRulesOutage(results: PromiseSettledResult<{ outcome: string; error?: string }>[]): boolean {
+  return results.some((r) => r.status === "fulfilled"
+    ? r.value.outcome === "failed" && isProviderRulesUnavailable(r.value.error)
+    : isProviderRulesUnavailable(r.reason));
+}
+
 export async function settledPool<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<PromiseSettledResult<R>[]> {
   const results: PromiseSettledResult<R>[] = new Array(items.length);
   let next = 0;
@@ -1287,6 +1308,10 @@ export async function handleBulkAiTag(
           const result = await tagAsset(id, tagAll, parallel ? parallelModel(parallel, id) : undefined, parallel && !parallel.force ? [...parallel.models, ...(configuredModels.fallback ? [configuredModels.fallback] : [])] : undefined);
           return { ...result, asset_id: id };
         });
+      if (pageHitProviderRulesOutage(results)) {
+        logger.warn("ai-tag: provider rules unavailable; pausing page for retry", { offset: assetOffset, page: page.length });
+        return { ok: false, done: false, error: PROVIDER_RULES_PAUSE_ERROR, error_stage: "tag_write" };
+      }
       for (const r of results) {
         if (r.status === "fulfilled") {
           if (r.value.outcome === "tagged") {
@@ -1424,6 +1449,11 @@ export async function handleBulkAiTag(
           : await tagAsset(asset.id as string, tagAll);
         return { ...result, asset };
       });
+
+    if (pageHitProviderRulesOutage(results)) {
+      logger.warn("ai-tag: provider rules unavailable; pausing page for retry", { page: assets.length });
+      return { ok: false, done: false, error: PROVIDER_RULES_PAUSE_ERROR, error_stage: "tag_write", last_stage_started_at: stageStartedAt, elapsed_ms: fetchElapsedMs };
+    }
 
     for (const r of results) {
       if (r.status === "fulfilled") {
