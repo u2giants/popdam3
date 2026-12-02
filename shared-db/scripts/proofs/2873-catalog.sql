@@ -460,6 +460,7 @@ WITH expected(grantee,kind,name,priv) AS (VALUES
  ('designflow_prod_tracking_grants','function','dflow_prod.post_sample_remote_request_event(uuid,text,text,text,text,text,text,jsonb)','EXECUTE'),
  ('designflow_prod_tracking_grants','function','dflow_prod.reserve_sample_remote_request_item(uuid,text,text,text,text)','EXECUTE'),
  ('designflow_prod_tracking_grants','function','dflow_prod.claim_sample_shipment_notice(bigint)','EXECUTE'),
+ ('designflow_prod_tracking_grants','function','dflow_prod.prod_order_sales_order_link(integer[])','EXECUTE'),
  ('designflow_prod_data_sync_grants','table','dflow_prod.ProdOrderDetail','SELECT'),
  ('designflow_prod_data_sync_grants','table','dflow_prod.ProdOrderDetail','INSERT'),
  ('designflow_prod_data_sync_grants','table','dflow_prod.ProdOrderHeader','SELECT'),
