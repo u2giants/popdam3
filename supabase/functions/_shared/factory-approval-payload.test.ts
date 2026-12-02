@@ -35,8 +35,12 @@ describe("factory approval routes (#1341)", () => {
 
   it("over-long name/number/reference become null, bad dates become null", () => {
     const c = sanitizeCompletion({
-      form_id: "f", name: "n".repeat(301), number: "1".repeat(41), form_reference: "r".repeat(41),
-      expires_on: "May 2027", issued_on: "2026-05-28",
+      form_id: "f",
+      name: "n".repeat(301),
+      number: "1".repeat(41),
+      form_reference: "r".repeat(41),
+      expires_on: "May 2027",
+      issued_on: "2026-05-28",
     });
     expect([c.name, c.number, c.formReference, c.expiresOn]).toEqual([null, null, null, null]);
     expect(c.issuedOn).toBe("2026-05-28");
