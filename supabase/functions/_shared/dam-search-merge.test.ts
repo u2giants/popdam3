@@ -101,3 +101,14 @@ describe("mergeSearchPages rows", () => {
     expect(merged.results.map((r) => r.entity_id)).toEqual(["a", "b"]);
   });
 });
+
+describe("mergeSearchPages group file total", () => {
+  it("takes the largest file total even from a variant with fewer groups", () => {
+    const merged = mergeSearchPages([
+      page({ total_count: 10, total_group_files: 20 }),
+      page({ total_count: 5, total_group_files: 90 }),
+    ]);
+    expect(merged.total_count).toBe(10);
+    expect(merged.total_group_files).toBe(90);
+  });
+});
