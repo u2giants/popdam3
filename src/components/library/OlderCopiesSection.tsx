@@ -122,7 +122,7 @@ function OlderCopiesInner({ assetId, relativePath, fileSize, modifiedAt }: Props
       const { result } = await call<{ result: Record<string, unknown> | null }>(action, { request_id: requestId });
       if (result) return result;
     }
-    throw new Error("The NAS helper did not answer within 60 seconds");
+    throw new Error(`The NAS helper did not answer within ${TIMEOUT_MS / 1000} seconds`);
   }
 
   async function find() {
