@@ -95,7 +95,13 @@ export function detectFactoryApprovalProgram(text: string): FactoryApprovalProgr
 }
 
 const FAC_TAIL = /\(?\s*FAC\s*-\s*\d{4,}\s*\)?\s*$/i;
-const COMPANY_WORD = /\b(co\.?|ltd\.?|limited|company|corp\.?|corporation|factory|industr(?:y|ial)\s+co|products)\b/i;
+/** The single distinct item, or null when there are none or several (missing beats wrong). */
+function uniqueOrNull<T>(items: T[]): T | null {
+  const distinct = [...new Set(items)];
+  return distinct.length === 1 ? distinct[0] : null;
+}
+
+const COMPANY_WORD =/\b(co\.?|ltd\.?|limited|company|corp\.?|corporation|factory|industr(?:y|ial)\s+co|products)\b/i;
 
 /**
  * FAMA PDFs are fillable forms: embedded text often lists every label first and
@@ -104,8 +110,9 @@ const COMPANY_WORD = /\b(co\.?|ltd\.?|limited|company|corp\.?|corporation|factor
  */
 export function parseFamaForm(text: string): FactoryApprovalFields {
   const ls = lines(text);
-  const facLine = ls.find((l) => FAC_TAIL.test(l) && l.replace(FAC_TAIL, "").trim().length > 2);
-  const rawName = facLine ?? valueAfter(ls, /FACILITY\s+NAME\s*:/i);
+  // Labelled value first; else the facility line only when exactly one exists.
+  const facLines = ls.filter((l) => FAC_TAIL.test(l) && l.replace(FAC_TAIL, "").trim().length > 2);
+  const rawName = valueAfter(ls, /FACILITY\s+NAME\s*:/i) ?? uniqueOrNull(facLines);
   let name: string | null = null;
   let number: string | null = null;
   if (rawName) {
@@ -114,31 +121,48 @@ export function parseFamaForm(text: string): FactoryApprovalFields {
     name = rawName.replace(FAC_TAIL, "").replace(/^FACILITY\s+NAME\s*:\s*/i, "").trim() || null;
   }
   if (!number) {
-    const fac = text.match(/\bFAC\s*-\s*(\d{4,})\b/i);
-    if (fac) number = `FAC-${fac[1]}`;
+    number = uniqueOrNull([...text.matchAll(/\bFAC\s*-\s*(\d{4,})\b/gi)].map((m) => `FAC-${m[1]}`));
   }
 
-  const isRef = (l: string) => /^[A-Z0-9]{8,16}$/.test(l) && /[A-Z]/.test(l) && /\d/.test(l);
-  const refRaw = valueAfter(ls, /FAMA\s+ID\s*(?:#|NO\.?|NUMBER)?\s*:?/i);
-  const formReference = (refRaw && isRef(refRaw.trim()) ? refRaw.trim() : null) ?? ls.find(isRef) ?? null;
+  // FAMA ID: first letter+digit token in the labelled value; else a unique bare token
+  // line, and only when the form has a FAMA ID label at all.
+  const REF = /\b(?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*\d)[A-Z0-9]{8,16}\b/;
+  const isRefLine = (l: string) => /^[A-Z0-9]{8,16}$/.test(l) && /[A-Z]/.test(l) && /\d/.test(l);
+  const FAMA_ID = /FAMA\s+ID\s*(?:#|NO\.?|NUMBER)?\s*:?/i;
+  const refRaw = valueAfter(ls, FAMA_ID);
+  const formReference = refRaw?.match(REF)?.[0]
+    ?? (ls.some((l) => FAMA_ID.test(l)) ? uniqueOrNull(ls.filter(isRefLine)) : null);
 
+  // Issue date: labelled; else the only bare date, and only when no expiry label exists.
+  const bareDates = ls.filter((l) => /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(l));
+  const hasExpiryLabel = ls.some((l) => /Expir(?:ation|y|es)\s+Date/i.test(l));
   const issuedOn = parseFormDate(valueAfter(ls, /Issu(?:ance|ed)\s+Date\s*:/i))
-    ?? parseFormDate(ls.find((l) => /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(l)) ?? null);
+    ?? (bareDates.length === 1 && !hasExpiryLabel ? parseFormDate(bareDates[0]) : null);
 
   // Aliases: labelled lines when the label is followed by values; otherwise company-like
   // lines that are neither the facility nor the licensee (POP Creations, COM- code).
   let aliases = linesAfter(ls, /FACILITY\s+ALIAS\s+NAME\(?S?\)?\s*:/i, /^(FACILITY|FAMA|ISSUANCE|LICENSEE|VENDOR|STREET|ADDRESS)\b/i)
     .filter((l) => !/^(N\/?A|none)$/i.test(l));
+  // Accepted limitation: short aliases with no company word are found only via the label.
   if (aliases.length === 0) {
+    const facTexts = facLines.map((f) => f.toLowerCase());
     aliases = ls.filter((l) => l.length <= 120 && COMPANY_WORD.test(l) && !FAC_TAIL.test(l)
-      && !/\(COM-\d+\)|\bDBA\b|POP CREATIONS|Disney|Licensee|Facility|Authori[sz]ation/i.test(l)
-      && !/\d{3,}/.test(l));
+      && !/\(COM-\d+\)|\(VEN-\d+\)|\bDBA\b|POP CREATIONS|Disney|Licensee|Vendor|Facility|Authori[sz]ation/i.test(l)
+      && !/\d{3,}/.test(l)
+      && !facTexts.some((f) => f.startsWith(l.toLowerCase())));
   }
+  const seen = new Set<string>(name ? [name.toLowerCase()] : []);
+  aliases = aliases.filter((a) => {
+    const k = a.toLowerCase();
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  }).map((a) => a.slice(0, 200)).slice(0, 10);
   return {
     name,
     number,
     issuedOn,
-    expiresOn: parseFormDate(valueAfter(ls, /Expir(?:ation|y)\s+Date\s*:/i)),
+    expiresOn: parseFormDate(valueAfter(ls, /Expir(?:ation|y|es)\s+Date\s*:/i)),
     formReference,
     aliases: aliases.length ? aliases : null,
   };
