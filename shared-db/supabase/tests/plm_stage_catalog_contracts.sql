@@ -65,7 +65,17 @@ begin
           polrelid = any (array['plm.stage_list'::regclass, 'plm.stage'::regclass, 'plm.stage_duration'::regclass])
           and polcmd = 'r'
           and polroles is not distinct from array[(select oid from pg_roles where rolname = 'designflow_prod_item_master_runtime')]
-        )
+      )
+      or (
+        -- #7051: read-only query-plan role, SELECT-only using(true), on the four
+        -- tables the Tracking grid reads.
+        polrelid = any (array['plm.stage'::regclass, 'plm.stage_duration'::regclass,
+                              'plm.prod_stage_progress'::regclass, 'plm.prod_stage_option'::regclass])
+        and polcmd = 'r'
+        and polname = 'tracking_query_reader_read'
+        and pg_get_expr(polqual, polrelid) = 'true'
+        and polroles is not distinct from array[(select oid from pg_roles where rolname = 'tracking_query_reader')]
+      )
       )
   ) then
     raise exception 'stage catalog tables must have no RLS policy except the authorized tracking/item_master runtime role policies';
