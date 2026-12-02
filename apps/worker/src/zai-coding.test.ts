@@ -336,8 +336,8 @@ async function runFilterLoop(hosts: Array<string | null>, provider?: Record<stri
   try {
     const result = await callTagAssetModel("or-key", "z-ai/glm-5.3-flash", [{ role: "user", content: "hi" }], 5000, 4000, provider as never)
       .then(r => ({ ok: true as const, r }), (e: unknown) => ({ ok: false as const, e }));
-    return { result, ignores };
-  } finally { globalThis.fetch = original; }
+    return { result, ignores, calls: i };
+  } finally { globalThis.fetch = original; setOpenRouterRoutingForTests(null); resetZaiCodingForTests(); }
 }
 
 test("content-filter refusal retries on another host, excluding the refuser (error.metadata.provider_name)", async () => {
@@ -353,8 +353,9 @@ test("refused hosts accumulate alongside caller provider.ignore", async () => {
 });
 
 test("content-filter loop stops on a repeated host", async () => {
-  const { result } = await runFilterLoop(["HostA", "HostA"]);
+  const { result, calls } = await runFilterLoop(["HostA", "HostA"]);
   assert.equal(result.ok, false);
+  assert.equal(calls, 2, "one exclusion retry, then stop");
 });
 
 test("content-filter loop stops when the refusing host is unknown", async () => {
@@ -364,8 +365,9 @@ test("content-filter loop stops when the refusing host is unknown", async () => 
 });
 
 test("content-filter loop never retries under a hard provider pin", async () => {
-  const { result, ignores } = await runFilterLoop(["HostA"], { only: ["HostA"], allow_fallbacks: false });
+  const { result, ignores, calls } = await runFilterLoop(["HostA"], { only: ["HostA"], allow_fallbacks: false });
   assert.equal(result.ok, false);
+  assert.equal(calls, 1);
   assert.ok(ignores.every(x => x === undefined));
 });
 

@@ -331,6 +331,9 @@ export interface OpenRouterProviderInfo {
   generationId?: string | null;
   upstreamId?: string | null;
   upstreamStatus?: number | null;
+  /** Display name of the host that refused, from an error body's error.metadata.provider_name (#1595, #1677).
+   *  Kept apart from `provider` so a display name never feeds slug attribution or provider health. */
+  refusedProvider?: string | null;
   /** Every endpoint OpenRouter attempted for this call — failed legs included. */
   attempts?: OpenRouterAttempt[];
   routerMetadata?: unknown;
@@ -469,7 +472,7 @@ function pickHeader(headers: Headers, names: string[]) {
   return null;
 }
 
-function collectProviderInfo(headers: Headers, body?: Record<string, unknown>): OpenRouterProviderInfo {
+export function collectProviderInfo(headers: Headers, body?: Record<string, unknown>): OpenRouterProviderInfo {
   const selectedHeaders: Record<string, string> = {};
   headers.forEach((value, key) => {
     const lower = key.toLowerCase();
@@ -502,12 +505,11 @@ function collectProviderInfo(headers: Headers, body?: Record<string, unknown>): 
   const representativeAttempt = successfulAttempt ?? rawAttempts[rawAttempts.length - 1] ?? null;
 
   return {
+    refusedProvider: str((body?.error as { metadata?: { provider_name?: unknown } } | undefined)?.metadata?.provider_name),
     provider: (
       pickHeader(headers, ["x-openrouter-provider", "openrouter-provider"]) ??
       (typeof body?.provider === "string" ? body.provider : null) ??
       (typeof body?.provider_name === "string" ? body.provider_name : null) ??
-      // OpenRouter error bodies name the refusing upstream host here (#1595).
-      str((body?.error as { metadata?: { provider_name?: unknown } } | undefined)?.metadata?.provider_name) ??
       (typeof selectedEndpoint?.provider_name === "string" ? selectedEndpoint.provider_name : null) ??
       (typeof selectedEndpoint?.provider === "string" ? selectedEndpoint.provider : null) ??
       str(representativeAttempt?.provider_name) ?? str(representativeAttempt?.provider)
