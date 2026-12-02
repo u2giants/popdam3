@@ -39,7 +39,7 @@ type State =
   | { kind: "error"; message: string };
 
 const POLL_MS = 2000;
-const TIMEOUT_MS = 60_000;
+const TIMEOUT_MS = 90_000;
 
 const fmtSize = (n: number) =>
   n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GB` : n >= 1024 ** 2 ? `${(n / 1024 ** 2).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
@@ -194,7 +194,7 @@ function OlderCopiesInner({ assetId, relativePath, fileSize, modifiedAt }: Props
                   {current && <span className="font-normal" style={muted}> · same as the current file</span>}
                 </p>
                 {savedBySettled && (() => {
-                  const nas = v.saved_by_nas;
+                  const nas = v.saved_by_nas?.name?.trim() ? v.saved_by_nas : undefined;
                   const where = nas?.via === "drive" ? "Synology Drive" : nas?.via === "filestation" ? "NAS web File Station" : "office network drive";
                   // A confirmed save beats a later transfer; a person's Seafile save beats a transfer too.
                   if (nas && nas.kind !== "transfer") return <p className="text-[11px]" style={{ color: "var(--pd-fg-muted)" }}>Saved by {nas.name} ({where})</p>;
