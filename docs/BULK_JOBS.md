@@ -76,6 +76,10 @@ After an interruption, ordinary untagged mode skips assets whose validated metad
 
 ---
 
+## Automatic tagging of new files
+
+Since 2026-12-01 (PRs #1613, #1615), every five minutes the worker checks for never-tagged PopDAM assets and for PopSG files added in the last 14 days that have no finished picture tag. When it finds any, it queues `ai-tag-new` (PopDAM; same handler as `ai-tag-untagged`, kept separate because the October `ai-tag-untagged` record is stuck on an unresolved Meta job) or `ai-tag-popsg`. It doesn't queue a run that is already running or queued, or one that failed less than 30 minutes ago. Code: `apps/worker/src/auto-tag-new.ts`. Off switch: `admin_config.AUTO_TAG_NEW_FILES = {"enabled": false}`. Model routing follows the owner ruling of 2026-12-01 2:46 PM EST: when the GLM subscription is busy the worker waits for it; OpenRouter is used only when the subscription is out of credit, GLM returns an error, or it stays busy for more than 10 minutes.
+
 ## Lane System
 
 Jobs in the **same lane** are automatically serialized — the runner will not promote a queued job until the running job in that lane finishes or is stopped.
