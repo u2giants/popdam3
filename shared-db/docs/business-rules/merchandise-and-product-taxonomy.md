@@ -303,7 +303,13 @@ different date and purpose from the May 14, 2025 item-learning boundary in this 
 
 ## Assembled item descriptions (designers pick parts)
 
-Work issue: popcre/designflow-item-master#194. Not built yet; these are the business rules it must follow.
+Work issue: popcre/designflow-item-master#194. Built and running on the sandbox (switched off in production until the approval pass); these are the business rules it follows.
+
+**Settled later (Albert, 2026-11-25 to 2026-11-27):**
+- Every item-creation path uses the builder, including the PDF item-sheet upload (2026-11-26); the signed-sheet exemption was withdrawn.
+- In a description the product type is one unbroken span and the artwork is one unbroken span; a type is never pieced together from two places (2026-11-25).
+- Core product types serve two purposes: internal grouping and reporting, and customs (HTS) lookup. Finishes and embellishments stay out of the type name (2026-11-27).
+- No core product type exists without a material. When the description leaves it out, the item's tech pack is read; if that does not state it either, the item is held, never given a material-less type (2026-11-27).
 
 **Settled (Albert, 2026-11-09 to 2026-11-12):**
 
