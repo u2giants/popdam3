@@ -858,8 +858,9 @@ async function handleHeartbeat(
         for (const a of sharedRuntime?.assignments ?? []) {
           if (a.feature_key && a.primary_model) sharedTaskModels[a.feature_key] = a.primary_model;
           if (a.feature_key === "vision_tagging") {
-            if (a.fallback_model) sharedTaskModels.vision_tagging_fallback = a.fallback_model;
-            if (a.provider_pin) sharedTaskModels.vision_tagging_provider = a.provider_pin;
+            // Portal owns vision_tagging: a cleared fallback/pin must override legacy values.
+            sharedTaskModels.vision_tagging_fallback = a.fallback_model || "";
+            sharedTaskModels.vision_tagging_provider = a.provider_pin || "";
           }
         }
         const legacyPdfCfg = (configMap.PDF_EXTRACTION_CONFIG as Record<string, unknown>) || null;
