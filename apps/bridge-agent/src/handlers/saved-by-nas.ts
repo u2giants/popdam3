@@ -46,7 +46,7 @@ export const CHUNK_SEC = 6 * 3600;
 export const MAX_TRANSFER_SEC = 72 * 3600;
 const TIMEOUT_MS = 15_000;
 /** All log reads for one listing share this deadline. */
-const LISTING_DEADLINE_MS = 45_000;
+const LISTING_DEADLINE_MS = 20_000;
 
 /** `IML\asilva` → `asilva`. */
 export function displayUser(u: string): string {
@@ -89,7 +89,7 @@ export function pickSaver(v: Pick<SnapshotVersion, "source_path" | "size" | "mti
   const t = Math.floor(new Date(v.mtime).getTime() / 1000);
   let best: NasEvent | null = null;
   for (const e of events) {
-    if (!samePath(e.path, v.source_path)) continue;
+    if (!e.username?.trim() || !samePath(e.path, v.source_path)) continue;
     const d = e.time - t;
     if (e.source === "drive") {
       if (d < -WINDOW_SEC || d > DRIVE_LATE_SEC || !isDriveSave(e.action)) continue;
@@ -103,6 +103,13 @@ export function pickSaver(v: Pick<SnapshotVersion, "source_path" | "size" | "mti
       if (Math.abs(d) > WINDOW_SEC || !SAVE_ACTIONS.has(String(e.action))) continue;
       // SMB/File Station record the size; a rename's size is the finished file's size.
       if (e.size && e.size !== v.size) continue;
+      // Without a size, only trust the event when nobody else touched the file in the window.
+      if (!e.size) {
+        const users = new Set(events
+          .filter((o) => o.source !== "drive" && o.username?.trim() && samePath(o.path, v.source_path) && Math.abs(o.time - t) <= WINDOW_SEC)
+          .map((o) => o.username.toLowerCase()));
+        if (users.size !== 1) continue;
+      }
     }
     if (!best || Math.abs(e.time - t) < Math.abs(best.time - t)) best = e;
   }
@@ -135,7 +142,7 @@ export function pickTransfer(
   b: { since: number; until: number },
 ): SavedByNas | null {
   const on = events
-    .filter((e) => e.source !== "drive" && samePath(e.path, v.source_path) && e.time >= b.since && e.time <= b.until)
+    .filter((e) => e.source !== "drive" && e.username?.trim() && samePath(e.path, v.source_path) && e.time >= b.since && e.time <= b.until)
     .sort((a, c) => a.time - c.time);
   if (on.length === 0) return null;
   if (new Set(on.map((e) => e.username.toLowerCase())).size !== 1) return null;
@@ -153,11 +160,16 @@ export function pickTransfer(
 /** Set from the server's heartbeat config (admin_config NAS_FILE_ACTIVITY); env vars are a fallback. */
 let fromServer: { url?: string; token?: string } | null = null;
 export function setNasFileActivity(cfg: { url?: string; token?: string } | null): void {
-  fromServer = cfg && typeof cfg.url === "string" && typeof cfg.token === "string" ? { url: cfg.url, token: cfg.token } : null;
+  const url = typeof cfg?.url === "string" ? cfg.url.trim() : "";
+  const token = typeof cfg?.token === "string" ? cfg.token.trim() : "";
+  fromServer = url && token ? { url, token } : null;
 }
 function currentEnv(): { url?: string; token?: string } {
-  return fromServer ?? { url: process.env.NAS_FILE_ACTIVITY_URL, token: process.env.NAS_FILE_ACTIVITY_TOKEN };
+  return fromServer ?? { url: process.env.NAS_FILE_ACTIVITY_URL?.trim(), token: process.env.NAS_FILE_ACTIVITY_TOKEN?.trim() };
 }
+
+/** Why a log read gave no answer; counted per listing and logged once. */
+export type ReadFailure = "status" | "timeout" | "parse" | "errors" | "deadline" | "network";
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
@@ -173,19 +185,33 @@ async function readEvents(
   contains: string,
   deadline: number,
   strict: boolean,
+  fail: (why: ReadFailure) => void,
 ): Promise<NasEvent[] | null> {
   const out: NasEvent[] = [];
   for (let s = since; s <= until; s += CHUNK_SEC + 1) {
     const left = deadline - Date.now();
-    if (left <= 0) return null;
-    const res = await fetchFn(`${env.url.replace(/\/+$/, "")}/file-activity`, {
+    if (left <= 0) { fail("deadline"); return null; }
+    let res: Response;
+    try {
+      res = await fetchFn(`${env.url.replace(/\/+$/, "")}/file-activity`, {
       method: "POST",
       headers: { Authorization: `Bearer ${env.token}`, "Content-Type": "application/json" },
       body: JSON.stringify({ since: s, until: Math.min(until, s + CHUNK_SEC), contains }),
       signal: AbortSignal.timeout(Math.min(TIMEOUT_MS, left)),
-    });
-    if (!res.ok) return null;
-    const body = (await res.json()) as { events?: NasEvent[]; errors?: Record<string, string> };
+      });
+    } catch (e) {
+      fail((e as Error)?.name === "TimeoutError" || (e as Error)?.name === "AbortError" ? "timeout" : "network");
+      return null;
+    }
+    if (!res.ok) { fail("status"); return null; }
+    let body: { events?: NasEvent[]; errors?: Record<string, string> };
+    try {
+      body = (await res.json()) as typeof body;
+    } catch {
+      fail("parse");
+      return null;
+    }
+    if (body.errors && Object.keys(body.errors).length > 0) fail("errors");
     // A failed SMB or File Station read means the log was not fully seen.
     if (strict && (body.errors?.smb || body.errors?.["smb-archive"] || body.errors?.filestation)) return null;
     out.push(...(body.events ?? []));
@@ -198,11 +224,22 @@ export async function addNasSavers<T extends SnapshotVersion>(
   env: { url?: string; token?: string } = currentEnv(),
   fetchFn: Fetch = fetch,
   deadlineMs = LISTING_DEADLINE_MS,
+  warn: (msg: string, meta: Record<string, unknown>) => void = (m, meta) => console.warn(`[saved-by-nas] ${m}`, JSON.stringify(meta)),
 ): Promise<Array<T & { saved_by_nas?: SavedByNas }>> {
   if (!env.url || !env.token) return versions;
   const cfg = { url: env.url, token: env.token };
   const deadline = Date.now() + deadlineMs;
   const out: Array<T & { saved_by_nas?: SavedByNas }> = [...versions];
+  const failures: Partial<Record<ReadFailure, number>> = {};
+  const fail = (why: ReadFailure) => { failures[why] = (failures[why] ?? 0) + 1; };
+  // Versions that differ only by folder ask the same question; read it once.
+  const memo = new Map<string, Promise<NasEvent[] | null>>();
+  const read = (since: number, until: number, contains: string, strict: boolean) => {
+    const key = `${since}|${until}|${contains}|${strict}`;
+    let p = memo.get(key);
+    if (!p) { p = readEvents(cfg, fetchFn, since, until, contains, deadline, strict, fail); memo.set(key, p); }
+    return p;
+  };
   // Newest first, so the versions at the top of the list get the shared time budget.
   const order = versions.map((_, i) => i).sort((a, b) => versions[b].first_taken_at.localeCompare(versions[a].first_taken_at));
   for (const i of order) {
@@ -210,17 +247,19 @@ export async function addNasSavers<T extends SnapshotVersion>(
     const t = Math.floor(new Date(v.mtime).getTime() / 1000);
     const contains = v.source_path.split("/").pop() ?? "";
     try {
-      const near = await readEvents(cfg, fetchFn, t - WINDOW_SEC, t + DRIVE_LATE_SEC, contains, deadline, false);
+      const near = await read(t - WINDOW_SEC, t + DRIVE_LATE_SEC, contains, false);
       let who = near ? pickSaver(v, near) : null;
       if (!who) {
         const b = transferBounds(v);
-        const events = b ? await readEvents(cfg, fetchFn, b.since, b.until, contains, deadline, true) : null;
+        const events = b ? await read(b.since, b.until, contains, true) : null;
         if (b && events) who = pickTransfer(v, events, b);
       }
       if (who) out[i] = { ...v, saved_by_nas: who };
     } catch {
       // names are a bonus; never fail the listing
+      fail("parse");
     }
   }
+  if (Object.keys(failures).length > 0) warn("NAS saved-by lookups incomplete", { versions: versions.length, failures });
   return out;
 }
