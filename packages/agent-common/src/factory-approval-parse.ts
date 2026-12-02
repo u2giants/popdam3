@@ -172,7 +172,9 @@ export function parseNbcuLmsForm(text: string): FactoryApprovalFields {
   const ls = lines(text);
   const name = valueAfter(ls, /Manufacturer\s+Name\s*:/i) ?? valueAfter(ls, /Factory\s+Name\s*:/i);
   const codeRaw = valueAfter(ls, /Manufacturer\s+(?:Code|ID|Number)\s*:/i) ?? valueAfter(ls, /Factory\s+(?:Code|ID)\s*:/i);
-  const number = codeRaw?.match(/[A-Z]{1,3}\s*-\s*\d+|\d{3,}/i)?.[0].replace(/\s+/g, "") ?? null;
+  // Keep the whole code (letter prefix included), upper-cased: "abc12345" -> "ABC12345", "L - 12813" -> "L-12813".
+  const number = (codeRaw?.match(/\b[A-Z]{1,3}\s*-?\s*\d{3,}\b/i)?.[0] ?? codeRaw?.match(/\b\d{3,}\b/)?.[0])
+    ?.replace(/\s+/g, "").toUpperCase() ?? null;
   const issued = valueAfter(ls, /Issue(?:d)?\s+Date\s*:/i) ?? valueAfter(ls, /Date\s+Issued\s*:/i);
   const expires = valueAfter(ls, /(?:Approval\s+)?Expir(?:ation|y)\s+Date\s*:/i) ?? valueAfter(ls, /Expires\s*(?:on)?\s*:/i);
   return {
@@ -185,7 +187,19 @@ export function parseNbcuLmsForm(text: string): FactoryApprovalFields {
   };
 }
 
-/** Parse by the program the form was uploaded under; null name and number means unreadable. */
-export function parseFactoryApprovalForm(program: FactoryApprovalProgram, text: string): FactoryApprovalFields {
-  return program === "disney" ? parseFamaForm(text) : parseNbcuLmsForm(text);
+export class UnsupportedProgramError extends Error {
+  constructor(program: unknown) {
+    super(`unsupported program ${String(program).slice(0, 40)}`);
+    this.name = "UnsupportedProgramError";
+  }
+}
+
+/**
+ * Parse by the program the form was uploaded under; null name and number means unreadable.
+ * Any program other than "disney" or "nbcu" throws UnsupportedProgramError.
+ */
+export function parseFactoryApprovalForm(program: unknown, text: string): FactoryApprovalFields {
+  if (program === "disney") return parseFamaForm(text);
+  if (program === "nbcu") return parseNbcuLmsForm(text);
+  throw new UnsupportedProgramError(program);
 }

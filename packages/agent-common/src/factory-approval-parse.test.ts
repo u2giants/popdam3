@@ -3,9 +3,11 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import {
   detectFactoryApprovalProgram,
+  parseFactoryApprovalForm,
   parseFamaForm,
   parseFormDate,
   parseNbcuLmsForm,
+  UnsupportedProgramError,
 } from "./factory-approval-parse";
 
 const FAMA = `FACILITY AND MERCHANDISE AUTHORIZATION
@@ -147,4 +149,26 @@ test("FAMA alias fallback excludes the name, the facility line split, duplicates
   assert.deepEqual(f.aliases, ["Sample Gifts Products Co., Ltd."]);
   const g = parseFamaForm(FAMA_OUT_OF_ORDER + "EXAMPLE TOYS CO., LTD\n");
   assert.deepEqual(g.aliases, ["Sample Gifts Products Co., Ltd."]);
+});
+
+// Issue #1341 findings.
+test("nbcu keeps letter prefix", () => {
+  assert.equal(parseNbcuLmsForm("Manufacturer Code: ABC12345\n").number, "ABC12345");
+  assert.equal(parseNbcuLmsForm("Manufacturer Code: abc12345\n").number, "ABC12345");
+});
+
+test("nbcu normalises spaced dash", () => {
+  assert.equal(parseNbcuLmsForm("Manufacturer Code: l - 12813\n").number, "L-12813");
+  assert.equal(parseNbcuLmsForm("Manufacturer Code: 12813\n").number, "12813");
+});
+
+test("unknown program throws", () => {
+  assert.throws(() => parseFactoryApprovalForm("warner", LMS), UnsupportedProgramError);
+  assert.throws(() => parseFactoryApprovalForm(undefined, LMS), /unsupported program/);
+  assert.equal(parseFactoryApprovalForm("nbcu", LMS).number, "L-12813");
+});
+
+test("a label followed by another label still finds a later occurrence", () => {
+  const f = parseNbcuLmsForm("Issued Date:\nApproval Expiration Date:\nIssued Date: May 28, 2026\n");
+  assert.equal(f.issuedOn, "2026-05-28");
 });
