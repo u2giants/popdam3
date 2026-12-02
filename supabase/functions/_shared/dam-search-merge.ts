@@ -42,7 +42,10 @@ export function mergeSearchPages(pages: SearchPage[]): SearchPage {
     if (page.total_count > totalCount) {
       totalCount = page.total_count;
       facets = page.facets;
-      totalGroupFiles = page.total_group_files ?? null;
+    }
+    // Files are maxed on their own: a variant with fewer groups can hold more files.
+    if (typeof page.total_group_files === "number" && (totalGroupFiles === null || page.total_group_files > totalGroupFiles)) {
+      totalGroupFiles = page.total_group_files;
     }
     hasMore = hasMore || page.has_more;
     for (const hit of page.results) {
