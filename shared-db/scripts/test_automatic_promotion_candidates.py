@@ -2958,6 +2958,21 @@ class MergeQueueDrain(unittest.TestCase):
                 self.assertIn("drain check failed", output.getvalue())
                 self.assertNotIn("merge queue drained", output.getvalue())
 
+    def test_entries_queued_after_freeze_do_not_hold_the_drain(self):
+        # #7394: groups queued after the freeze wait it out in the queue; counting
+        # them would stall the selector for the whole drain timeout.
+        nodes = [{"enqueuedAt": "2026-12-02T10:00:00Z"}, {"enqueuedAt": "2026-12-02T10:06:00Z"}]
+        payload = {"data": {"repository": {"mergeQueue": {"entries": {"totalCount": 2, "nodes": nodes}}}}}
+        with mock.patch.object(m, "gh", return_value=payload):
+            self.assertEqual(m.merge_queue_entries("o/r"), 2)
+            self.assertEqual(m.merge_queue_entries("o/r", before="2026-12-02T10:05:00+00:00"), 1)
+            self.assertEqual(m.merge_queue_entries("o/r", before="2026-12-02T09:00:00+00:00"), 0)
+        for bad in ([], [{"enqueuedAt": None}, nodes[1]], None):
+            broken = {"data": {"repository": {"mergeQueue": {"entries": {"totalCount": 2, "nodes": bad}}}}}
+            with self.subTest(nodes=bad), mock.patch.object(m, "gh", return_value=broken):
+                with self.assertRaises(ValueError):
+                    m.merge_queue_entries("o/r", before="2026-12-02T10:05:00+00:00")
+
     def test_gh_failure_fails_open(self):
         # #7333: a failed gh call (auth error, CLI crash) must not block dispatch.
         with mock.patch.object(m, "gh", side_effect=subprocess.CalledProcessError(1, "gh")):
@@ -2994,7 +3009,7 @@ class MergeQueueDrain(unittest.TestCase):
                      mock.patch.object(m, "production_ledger", lambda: None), \
                      mock.patch.object(m, "merged_migration_prs", lambda repo: [pr]), \
                      mock.patch.object(m, "backstop_freeze", lambda p: calls.append("freeze") or frozen), \
-                     mock.patch.object(m, "wait_for_merge_queue_drain", lambda repo: calls.append("drain") or drained), \
+                     mock.patch.object(m, "wait_for_merge_queue_drain", lambda repo, **kw: calls.append("drain") or drained), \
                      mock.patch.object(m, "dispatch", lambda repo, p, sha, runs=None: calls.append(f"dispatch {sha}")), \
                      mock.patch.object(m, "prune_claims", lambda *a: None), \
                      mock.patch.object(m, "claim_dispatch", lambda *a: True), \

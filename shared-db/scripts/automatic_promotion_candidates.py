@@ -1542,8 +1542,9 @@ def main(now: datetime | None = None) -> int:
         # #6800: freeze on EVERY dispatch, not only after repeated main-moved
         # refusals. With merges every few minutes the backstop alone let every
         # attempt be overtaken, so preview + production never finished.
+        frozen_at = datetime.now(timezone.utc).isoformat()
         if backstop_freeze(pr):
-            wait_for_merge_queue_drain(repo)
+            wait_for_merge_queue_drain(repo, frozen_at=frozen_at)
         recover_dead_preview_lease(repo)
         # Selection takes minutes and main can move meanwhile; dispatching the
         # SHA read at start makes the preview refuse ("requires the exact current
@@ -1668,10 +1669,13 @@ def main(now: datetime | None = None) -> int:
     return 0
 
 
-def merge_queue_entries(repo: str) -> int:
+def merge_queue_entries(repo: str, before: str | None = None) -> int:
+    """Count merge-queue entries. With `before` (ISO time), count only entries
+    enqueued before it: entries queued after the freeze wait it out in the
+    queue (#7394) and must not hold the drain, or both sides wait on each other."""
     owner, name = repo.split("/", 1)
     query = ("query($o:String!,$n:String!){repository(owner:$o,name:$n){"
-             "mergeQueue(branch:\"main\"){entries(first:50){totalCount}}}}")
+             "mergeQueue(branch:\"main\"){entries(first:50){totalCount nodes{enqueuedAt}}}}}")
     data = gh("graphql", "-f", f"query={query}", "-f", f"o={owner}", "-f", f"n={name}")
     if not isinstance(data, dict) or data.get("errors"):
         raise ValueError("invalid merge-queue GraphQL response")
@@ -1681,11 +1685,20 @@ def merge_queue_entries(repo: str) -> int:
         raise ValueError("missing merge-queue entry count") from error
     if type(count) is not int or count < 0:
         raise ValueError("invalid merge-queue entry count")
-    return count
+    if before is None:
+        return count
+    nodes = data["data"]["repository"]["mergeQueue"]["entries"].get("nodes")
+    if not isinstance(nodes, list) or len(nodes) != count:
+        raise ValueError("incomplete merge-queue entry list")
+    times = [n.get("enqueuedAt") if isinstance(n, dict) else None for n in nodes]
+    if not all(isinstance(t, str) and t for t in times):
+        raise ValueError("invalid merge-queue enqueue time")
+    cutoff = datetime.fromisoformat(before.replace("Z", "+00:00"))
+    return sum(datetime.fromisoformat(t.replace("Z", "+00:00")) < cutoff for t in times)
 
 
 def wait_for_merge_queue_drain(repo: str, timeout: float | None = None, poll: float | None = None,
-                               entries=None, sleep=time.sleep, clock=time.monotonic) -> bool:
+                               entries=None, frozen_at: str | None = None, sleep=time.sleep, clock=time.monotonic) -> bool:
     """#6800: hold the dispatch until no merge-queue entry can still land.
     Groups started after the freeze are refused by the required freeze check
     and ejected; groups validated before it land or fail. Bounded: on timeout or
@@ -1693,7 +1706,7 @@ def wait_for_merge_queue_drain(repo: str, timeout: float | None = None, poll: fl
     main exactly as before (the selector re-dispatches against the new tip)."""
     timeout = QUEUE_DRAIN_TIMEOUT_SECONDS if timeout is None else timeout
     poll = QUEUE_DRAIN_POLL_SECONDS if poll is None else poll
-    entries = entries or (lambda: merge_queue_entries(repo))
+    entries = entries or (lambda: merge_queue_entries(repo, before=frozen_at))
     deadline = clock() + timeout
     while True:
         try:

@@ -145,7 +145,10 @@ was reverted within minutes. A parameter change therefore lands as ONE PR, in th
   fails closed and posts the failure status as before. Do not time dispatches around other merges.
 - **A promotion freeze is waited out, not ejected** (2026-12-02). Both freeze checks run through
   `scripts/wait-out-promotion-freeze.mjs`, which re-runs the unchanged `--check-promotion-freeze`
-  every 30 seconds for up to 30 minutes (the freeze TTL; no automated wait may exceed 30). Only the "merges are paused for a
+  every 30 seconds for up to 30 minutes (no automated wait may exceed 30). The backstop freeze lasts
+  30 minutes, but production qualification can extend it to 45; a group still frozen at 30 minutes is
+  ejected and must be re-queued. The promotion selector's queue drain counts only entries queued
+  before its freeze, so groups waiting out the freeze do not stall it (#7394). Only the "merges are paused for a
   production run" refusal is retried; the freeze is never bypassed or shortened. Before this, a
   group queued during a production run was ejected and had to be re-queued (PR #7390, three times).
 - A failed rehearsal means the next group stays blocked. Recover preview through the existing
