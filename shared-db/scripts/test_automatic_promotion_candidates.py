@@ -3512,18 +3512,12 @@ class NoWriteRefusalsAreRefundEligible(unittest.TestCase):
         self.assertIn("--allow-escape-sequences", calls[0])
         self.assertNotIn("--allow-escape-sequences", calls[1])
 
-    def test_real_rejections_mixed_failures_echoed_text_and_unreadable_logs_are_not_refunded(self):
+    def test_real_rejections_mixed_steps_and_unreadable_logs_are_not_refunded(self):
         jobs_evidence = {1: [{"id": 10, "steps": [
             {"name": "Verify immutable production review evidence", "conclusion": "failure"}]}]}
         ok, _ = self._run_refund_check(
             jobs_evidence,
             {10: "##[error]Production apply review evidence rejected: downloaded artifact bytes do not match the pinned digest\n"},
-        )
-        self.assertFalse(ok)
-
-        ok, _ = self._run_refund_check(
-            jobs_evidence,
-            {10: "echo '##[error]REFUSED: refs/db-coordination/preview is occupied'\n"},
         )
         self.assertFalse(ok)
 
@@ -3546,6 +3540,42 @@ class NoWriteRefusalsAreRefundEligible(unittest.TestCase):
                 mock.patch.object(m.subprocess, "run",
                                   return_value=subprocess.CompletedProcess(["gh"], 1, stdout="", stderr="boom")):
             self.assertFalse(m.refund_eligible_in_any_attempt("o/r", {"id": 99, "run_attempt": 1}))
+
+    def test_each_failed_job_across_attempts_needs_its_own_refusal_log(self):
+        step = {"name": "Verify immutable production review evidence", "conclusion": "failure"}
+        jobs = {
+            1: [{"id": 10, "conclusion": "failure", "steps": [step]}],
+            2: [{"id": 11, "conclusion": "failure", "steps": [step]}],
+        }
+        logs = {10: self.EVIDENCE_DOWNLOAD_LOG, 11: self.EVIDENCE_DOWNLOAD_LOG}
+        ok, _ = self._run_refund_check(jobs, logs)
+        self.assertTrue(ok)
+
+        logs[11] = (
+            "##[error]Production apply review evidence rejected: "
+            "downloaded artifact bytes do not match the pinned digest\n"
+        )
+        ok, _ = self._run_refund_check(jobs, logs)
+        self.assertFalse(ok)
+
+    def test_unexplained_job_failure_prevents_refund(self):
+        refused = {"id": 10, "conclusion": "failure", "steps": [
+            {"name": "Acquire the exclusive GitHub-backed preview lane", "conclusion": "failure"},
+        ]}
+        for conclusion in ("failure", "timed_out", "cancelled", "action_required"):
+            with self.subTest(conclusion=conclusion):
+                jobs = {1: [refused, {"id": 11, "conclusion": conclusion, "steps": []}]}
+                ok, _ = self._run_refund_check(jobs, {10: self.PREVIEW_OCCUPIED_LOG})
+                self.assertFalse(ok)
+
+    def test_echoed_shell_source_with_full_refusal_text_does_not_refund(self):
+        jobs = {1: [{"id": 10, "conclusion": "failure", "steps": [
+            {"name": "Acquire the exclusive GitHub-backed preview lane", "conclusion": "failure"},
+        ]}]}
+        prefix, annotation = self.PREVIEW_OCCUPIED_LOG.split("##[error]", 1)
+        echoed = f"{prefix}echo '##[error]{annotation.rstrip()}'\n"
+        ok, _ = self._run_refund_check(jobs, {10: echoed})
+        self.assertFalse(ok)
 
     def test_pr_7348_replay_with_three_occupied_preview_runs_is_not_parked(self):
         pr = {"number": 7348, "merged_at": "2026-12-01T18:32:03Z", "versions": ["20261225153910"]}
