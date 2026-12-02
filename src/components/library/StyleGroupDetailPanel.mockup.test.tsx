@@ -86,11 +86,11 @@ function assetRow(over: Record<string, unknown>) {
   };
 }
 
-function renderPanel(group: StyleGroup) {
+function renderPanel(group: StyleGroup, width = 420) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <StyleGroupDetailPanel group={group} width={420} onClose={() => {}} />
+      <StyleGroupDetailPanel group={group} width={width} onClose={() => {}} />
     </QueryClientProvider>,
   );
 }
@@ -207,5 +207,28 @@ describe("StyleGroupDetailPanel mockup button", () => {
     expect(params.get("nameB")).toBe("Back.ai");
     expect(url.endsWith("#/lenticular")).toBe(true);
     vi.unstubAllGlobals();
+  });
+});
+
+describe("StyleGroupDetailPanel split layout (wide panel)", () => {
+  beforeEach(() => {
+    delete h.tables["assets"];
+  });
+
+  it("puts the close button in the tab bar and keeps actions outside the left scroll area", () => {
+    renderPanel(baseGroup, 1000);
+    const close = screen.getByRole("button", { name: "Close" });
+    expect(close.closest('[role="tablist"], div')?.textContent).toContain("Overview");
+    const aside = document.querySelector("aside")!;
+    const scroller = aside.firstElementChild as HTMLElement;
+    expect(scroller.className).toContain("overflow-y-auto");
+    const download = screen.getByText("Download all");
+    expect(aside.contains(download)).toBe(true);
+    expect(scroller.contains(download)).toBe(false);
+  });
+
+  it("flows tab content into two columns", () => {
+    const { container } = renderPanel(baseGroup, 1280);
+    expect(container.querySelector('[style*="column-count: 2"]')).not.toBeNull();
   });
 });
