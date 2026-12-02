@@ -666,8 +666,9 @@ export async function callTagAssetModel(
     }));
   }
 
-  // Owner decision 2026-11-29 (latest): when ZAI_CODING_ONLY is off, z-ai/ GLM tries
-  // the subscription first; OpenRouter takes over on busy/limit/non-content-filter failure.
+  // Owner ruling 2026-12-01 2:46 PM EST: z-ai/ GLM uses the subscription and waits while it
+  // is merely busy (slots full, 1302, slow answer); OpenRouter only when it is out of credit,
+  // down, refuses the content, or is still busy after BUSY_WAIT_MS.
   // An explicit hard pin (allow_fallbacks: false) must stay on OpenRouter.
   const zaiKey = isHardProviderPin(provider) ? null : await zaiCodingAcquireKey(model);
   if (zaiKey) {
