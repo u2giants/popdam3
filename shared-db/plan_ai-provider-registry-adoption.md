@@ -240,7 +240,7 @@ Order: 1 → 2 → (3, 4, 5, 6 in parallel) → 7. Each app step is one PR in th
   `create or replace function core.get_app_ai_runtime_config` copying the current body from
   `20261225152608_…sql` **verbatim** and adding
   `'provider_rules', coalesce((select jsonb_agg(to_jsonb(e) order by e.model_id, e.provider_slug, e.task_scope) from core.ai_provider_registry_effective e), '[]'::jsonb)`
-  to the returned object. Keep `security definer`, search_path, role checks and grants unchanged: no new role gets execute. Callers stay `service_role` (Oracle, CRM worker, PIM) and `designflow_prod_backend_runtime` (DesignFlow); any other identity needs its own grant decision on the shared-db issue first.
+  to the returned object. Keep `security definer`, search_path, role checks and grants unchanged: no new role gets execute. Callers stay `service_role` (Oracle, CRM worker, PIM) and `designflow_prod_backend_runtime` (DesignFlow); any other identity needs its own grant decision on the shared-db issue first. Each `provider_rules` entry should carry only the five contract fields (`model_id`, `provider_slug`, `task_scope`, `status`, `request_tips`; see `docs/ai-provider-registry.md`), as the Oracle RPC does. The shipped `20261225152809_ai_runtime_config_provider_rules.sql` returns whole view rows (including `notes` and `evidence_url`); narrowing it needs its own claimed shared-db migration and a contract test that rejects the extra keys.
 - Contract test in `supabase/tests/` (extend `shared_admin_ai_and_roles_contracts.sql`): the key
   exists, is an array, contains the seeded `relace/fp4` row, and the existing keys are unchanged.
 - Update `docs/ai-provider-registry.md`: add "Rules also arrive in
@@ -355,7 +355,7 @@ Stop-and-ask: any hit.
 
 ### Adversarial cases (trust boundary: registry rows and OpenRouter endpoint list are external input)
 
-The database already rejects bad `provider_slug` shapes (`20261225152202_ai_provider_registry_slug_shape.sql`), unknown `status` values (allow/block/prefer only) and non-positive caps at insert time. The app-side tests below are defense in depth for the OpenRouter endpoint list and for older rows or future schema drift, not the first line of defense.
+What the database guards at insert time: the slug shape constraint (`20261225152202_ai_provider_registry_slug_shape.sql`) rejects uppercase, spaced and empty `provider_slug` values, but it still accepts dot-only path segments such as `../x`; `status` must be allow/block/prefer; `max_output` must be positive. Nothing checks `request_tips` beyond being a JSON object, so `request_tips.max_tokens_cap` is unguarded. The `malformed_slug_ignored` vector and the `tips_invalid_cap_ignored` test are therefore required, not optional defense in depth; the other app-side tests also cover the OpenRouter endpoint list, older rows and future schema drift.
 
 | Input | Hostile / broken case | Test that proves safe handling |
 |---|---|---|
