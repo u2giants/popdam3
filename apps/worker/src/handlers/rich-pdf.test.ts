@@ -10,6 +10,7 @@ import {
   batchOverdue,
   batchCheckDue,
   messageText,
+  richPdfModelFromSetting,
   richPdfRequestParams,
   RICH_PDF_MODEL,
 } from "./rich-pdf.js";
@@ -151,4 +152,12 @@ test("rich PDF polling resumes from the last check and honors the batch deadline
   const recent = { ...pending, last_checked_at: new Date(deadline - 1000).toISOString() };
   assert.equal(batchCheckDue(recent, deadline - 1), false);
   assert.equal(batchCheckDue(recent, deadline), true);
+});
+
+test("rich-pdf model setting: only Claude models are used; others fall back to the default", () => {
+  assert.equal(richPdfModelFromSetting(null), "claude-haiku-5-5");
+  assert.equal(richPdfModelFromSetting(""), "claude-haiku-5-5");
+  assert.equal(richPdfModelFromSetting("anthropic/claude-sonnet-5-5"), "claude-sonnet-5-5");
+  assert.equal(richPdfModelFromSetting("claude-haiku-5-5"), "claude-haiku-5-5");
+  assert.equal(richPdfModelFromSetting("deepseek/deepseek-v4.1-flash-1017"), "claude-haiku-5-5");
 });
