@@ -331,7 +331,12 @@ async function resolveCopyAndOpen(
 
 // ── Check-in ──────────────────────────────────────────────────────────────────
 
+// Check-ins still being prepared (waiting for the save, snapshot, server
+// call). A second trigger during that time must not look like a lost upload.
+const checkinsInFlight = new Set<string>();
+
 export async function checkin(checkoutId: string): Promise<void> {
+  if (checkinsInFlight.has(checkoutId)) return;
   const record = active.get(checkoutId);
   if (!record) throw new Error(`Checkout ${checkoutId} not found`);
 
@@ -362,6 +367,7 @@ export async function checkin(checkoutId: string): Promise<void> {
   }
 
   updateStatus(checkoutId, "checkin_queued");
+  checkinsInFlight.add(checkoutId);
 
   // If anything before the upload is enqueued fails (file still saving,
   // snapshot error, API error), return to "active" so the user can retry and
@@ -399,6 +405,8 @@ export async function checkin(checkoutId: string): Promise<void> {
     updateStatus(checkoutId, "active");
     notify();
     throw e;
+  } finally {
+    checkinsInFlight.delete(checkoutId);
   }
 
   updateStatus(checkoutId, "uploading");

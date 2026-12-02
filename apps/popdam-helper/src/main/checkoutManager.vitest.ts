@@ -9,9 +9,11 @@ let serverStatus = "checkin_queued";
 vi.mock("electron", () => ({ shell: { openPath: vi.fn(), showItemInFolder: vi.fn() } }));
 vi.mock("chokidar", () => ({ default: { watch: vi.fn() } }));
 vi.mock("./logger", () => ({ log: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
+const waitForFileStable = vi.fn();
+vi.mock("fs", async (orig) => ({ ...(await orig<typeof import("fs")>()), existsSync: () => true }));
 vi.mock("./fileOps", () => ({
   resolveAssetPath: vi.fn(), copyToWorkspace: vi.fn(), writeCheckoutMeta: vi.fn(),
-  waitForFileStable: vi.fn(), createSnapshot: vi.fn(), checkoutDir: vi.fn(),
+  waitForFileStable, createSnapshot: vi.fn(), checkoutDir: vi.fn(),
 }));
 vi.mock("./hash", () => ({ sha256File: vi.fn() }));
 vi.mock("./damClient", () => ({
@@ -69,5 +71,28 @@ describe("checkin retry of a failed upload (#1401)", () => {
     const rec = m.getActiveCheckouts()[0];
     expect(rec.status).toBe("uploading");
     expect(rec.errorMessage).toBeNull();
+  });
+
+  it("rejects with a clear error when the server is checkin_queued but the upload is lost", async () => {
+    requeueFailed.mockReturnValue([]);
+    hasJob.mockReturnValue(false);
+    const m = await load();
+    await expect(m.checkin("co1")).rejects.toThrow(/upload for this check-in was lost/);
+    expect(prepareCheckin).not.toHaveBeenCalled();
+    expect(m.getActiveCheckouts()[0].errorMessage).toMatch(/Discard this checkout/);
+  });
+
+  it("a second check-in while the first is still preparing does not report a lost upload", async () => {
+    serverStatus = "active";
+    requeueFailed.mockReturnValue([]);
+    hasJob.mockReturnValue(false);
+    let release!: () => void;
+    waitForFileStable.mockReturnValue(new Promise<void>((r) => { release = r; }));
+    const m = await load();
+    const first = m.checkin("co1").catch(() => undefined);
+    await m.checkin("co1");
+    expect(m.getActiveCheckouts()[0].errorMessage ?? null).toBeNull();
+    release();
+    await first;
   });
 });
