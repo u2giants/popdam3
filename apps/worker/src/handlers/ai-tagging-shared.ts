@@ -1,6 +1,7 @@
-import { isMetaDirectModel, isTerminalMetaModelApiError, metaChatCompletion } from "../meta-model-api.js";
+import { isMetaDirectModel, isTerminalMetaModelApiError, MetaModelApiError, metaChatCompletion } from "../meta-model-api.js";
 import {
   colabChatCompletion,
+  ColabVisionApiError,
   getColabVisionApiKey,
   getColabVisionConfig,
   isColabDirectModel,
@@ -30,6 +31,11 @@ import { displayCharacterName } from "./tag-finish.js";
 const THUMBNAIL_FETCH_TIMEOUT_MS = 20_000;
 /** A file's structured-output ladder starts no new step after this long. */
 export const TAG_LADDER_BUDGET_MS = 60_000;
+
+export function isTagProviderContentFilterRefusal(error: unknown): boolean {
+  return (error instanceof OpenRouterError || error instanceof MetaModelApiError || error instanceof ColabVisionApiError)
+    && isContentFilterError(error.body);
+}
 
 export { TAG_ASSET_SCHEMA };
 
@@ -753,9 +759,9 @@ export async function callTagAssetModel(
     taskScopes: directMeta || directColab ? undefined : ["vision_tagging", "structured_vision_tagging"],
     completion: directMeta ? metaChatCompletion : directColab ? colabChatCompletion : undefined,
     isTerminalError: directMeta
-      ? (error) => isTerminalMetaModelApiError(error) || isRetryableTagTransportError(error)
+      ? (error) => isTerminalMetaModelApiError(error) || isTagProviderContentFilterRefusal(error) || isRetryableTagTransportError(error)
       : directColab
-        ? (error) => isTerminalColabVisionApiError(error) || isRetryableTagTransportError(error)
+        ? (error) => isTerminalColabVisionApiError(error) || isTagProviderContentFilterRefusal(error) || isRetryableTagTransportError(error)
         : undefined,
     validate(raw) {
       const dropped: string[] = [];
