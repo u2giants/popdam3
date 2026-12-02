@@ -104,6 +104,8 @@ function OlderCopiesInner({ assetId, relativePath, fileSize, modifiedAt }: Props
   const [state, setState] = useState<State>({ kind: "idle" });
   const [confirm, setConfirm] = useState<MergedVersion | null>(null);
   const [savedBy, setSavedBy] = useState<Record<string, SavedByInfo>>({});
+  // No saved-by line shows until the Seafile lookup settles, so labels never flip.
+  const [savedBySettled, setSavedBySettled] = useState(false);
 
   async function poll(action: string, requestId: string) {
     const until = Date.now() + TIMEOUT_MS;
@@ -118,6 +120,7 @@ function OlderCopiesInner({ assetId, relativePath, fileSize, modifiedAt }: Props
   async function find() {
     setState({ kind: "searching" });
     setSavedBy({});
+    setSavedBySettled(false);
     try {
       const { request_id } = await call<{ request_id: string }>("request-snapshot-versions", { asset_id: assetId });
       const r = await poll("get-snapshot-versions-result", request_id);
@@ -132,7 +135,7 @@ function OlderCopiesInner({ assetId, relativePath, fileSize, modifiedAt }: Props
         const m: Record<string, SavedByInfo> = {};
         for (const x of res.versions ?? []) m[savedByKey(x)] = { via: x.via, name: x.name };
         setSavedBy(m);
-      }).catch(() => {});
+      }).catch(() => {}).finally(() => setSavedBySettled(true));
     } catch (e) {
       setState({ kind: "error", message: (e as Error).message });
     }
@@ -190,7 +193,7 @@ function OlderCopiesInner({ assetId, relativePath, fileSize, modifiedAt }: Props
                   Saved {fmtSaved(v.mtime)} · {fmtSize(v.size)}
                   {current && <span className="font-normal" style={muted}> · same as the current file</span>}
                 </p>
-                {(() => {
+                {savedBySettled && (() => {
                   const nas = v.saved_by_nas;
                   const where = nas?.via === "drive" ? "Synology Drive" : nas?.via === "filestation" ? "NAS web File Station" : "office network drive";
                   // A confirmed save beats a later transfer; a person's Seafile save beats a transfer too.
