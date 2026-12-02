@@ -32,7 +32,13 @@ export function createAutoInstaller(deps: AutoInstallDeps) {
     }
     installing = true;
     deps.log(`Installing update ${downloadedVersion} automatically (no outstanding checkouts)`);
-    deps.install();
+    try {
+      deps.install();
+    } catch (e) {
+      installing = false;
+      deps.log(`Automatic install of ${downloadedVersion} failed: ${(e as Error)?.message ?? e}`);
+      return false;
+    }
     return true;
   }
 
@@ -43,6 +49,12 @@ export function createAutoInstaller(deps: AutoInstallDeps) {
     },
     onCheckoutsChanged(): boolean {
       return tryInstall();
+    },
+    /** The restart was vetoed (e.g. "Stay open"); allow a later retry. */
+    onInstallAborted(): void {
+      if (!installing) return;
+      installing = false;
+      deps.log(`Automatic install of ${downloadedVersion} was cancelled; will retry when checkouts finish`);
     },
   };
 }
