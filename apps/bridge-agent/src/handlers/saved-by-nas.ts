@@ -24,7 +24,8 @@ export interface NasEvent {
   source: "smb" | "drive" | "filestation";
   time: number;
   username: string;
-  action: string;
+  /** Verb for SMB/File Station; a Drive log code, which may arrive as a number. */
+  action: string | number;
   size?: number;
   path: string;
 }
@@ -68,6 +69,21 @@ const SAVE_ACTIONS = new Set(["write", "rename", "create", "upload", "move", "co
  * 23 download, 24 preview, 68/69 lock/unlock are not saves.
  */
 export const DRIVE_SAVE_CODES = new Set(["13", "15", "17", "18", "19", "56"]);
+/** Drive codes known not to be saves; anything else is logged once so a format change is visible. */
+const DRIVE_OTHER_CODES = new Set(["14", "23", "24", "68", "69"]);
+const warnedDriveActions = new Set<string>();
+const MAX_DRIVE_WARNINGS = 10;
+
+/** Is this Drive action a save? Accepts the code as a string or a number. */
+export function isDriveSave(action: unknown): boolean {
+  const code = action === undefined || action === null ? "" : String(action).trim();
+  if (DRIVE_SAVE_CODES.has(code)) return true;
+  if (!DRIVE_OTHER_CODES.has(code) && warnedDriveActions.size < MAX_DRIVE_WARNINGS && !warnedDriveActions.has(code)) {
+    warnedDriveActions.add(code);
+    console.warn(`[saved-by-nas] unrecognised Drive action ${JSON.stringify(action)}; not treated as a save`);
+  }
+  return false;
+}
 
 export function pickSaver(v: Pick<SnapshotVersion, "source_path" | "size" | "mtime">, events: NasEvent[]): SavedByNas | null {
   const t = Math.floor(new Date(v.mtime).getTime() / 1000);
@@ -76,15 +92,15 @@ export function pickSaver(v: Pick<SnapshotVersion, "source_path" | "size" | "mti
     if (!samePath(e.path, v.source_path)) continue;
     const d = e.time - t;
     if (e.source === "drive") {
-      if (d < -WINDOW_SEC || d > DRIVE_LATE_SEC || !DRIVE_SAVE_CODES.has(e.action)) continue;
+      if (d < -WINDOW_SEC || d > DRIVE_LATE_SEC || !isDriveSave(e.action)) continue;
       // Drive logs no size, so a Drive save names the saver only when no other
       // person saved the same file through Drive in the window.
-      const other = events.some((o) => o.source === "drive" && DRIVE_SAVE_CODES.has(o.action) && samePath(o.path, v.source_path)
+      const other = events.some((o) => o.source === "drive" && isDriveSave(o.action) && samePath(o.path, v.source_path)
         && o.time - t >= -WINDOW_SEC && o.time - t <= DRIVE_LATE_SEC
         && o.username.toLowerCase() !== e.username.toLowerCase());
       if (other) continue;
     } else {
-      if (Math.abs(d) > WINDOW_SEC || !SAVE_ACTIONS.has(e.action)) continue;
+      if (Math.abs(d) > WINDOW_SEC || !SAVE_ACTIONS.has(String(e.action))) continue;
       // SMB/File Station record the size; a rename's size is the finished file's size.
       if (e.size && e.size !== v.size) continue;
     }
@@ -124,10 +140,10 @@ export function pickTransfer(
   if (on.length === 0) return null;
   if (new Set(on.map((e) => e.username.toLowerCase())).size !== 1) return null;
   if (on.some((e) => e.action === "delete")) return null;
-  const arrivals = on.filter((e) => ARRIVALS.has(e.action));
+  const arrivals = on.filter((e) => ARRIVALS.has(String(e.action)));
   if (arrivals.length === 0) return null;
   if (arrivals[arrivals.length - 1].time - arrivals[0].time > ARRIVAL_MERGE_SEC) return null;
-  const finalSize = on.find((e) => SAVE_ACTIONS.has(e.action) && e.size === v.size);
+  const finalSize = on.find((e) => SAVE_ACTIONS.has(String(e.action)) && e.size === v.size);
   const create = on.find((e) => e.action === "create");
   const writeAfter = create && on.find((e) => e.action === "write" && e.time >= create.time);
   const ev = finalSize ?? (writeAfter ? create : undefined);
