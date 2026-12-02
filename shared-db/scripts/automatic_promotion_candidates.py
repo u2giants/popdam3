@@ -72,8 +72,9 @@ ALERT_AFTER = timedelta(minutes=30)
 # candidates promote earliest deadline first, then merge order.
 PROMOTE_BY_RE = re.compile(r"^--\s*promote-by:\s*(\S+)\s*$", re.MULTILINE | re.IGNORECASE)
 # #6800: one freeze window starts at acquisition on every dispatch. The
-# drain spends at most 15 minutes of it, leaving the rest for dispatch and
-# preview rehearsal until production qualification takes over for the same PR.
+# drain spends at most 15 minutes of it, so at least 15 minutes remain for
+# dispatch and preview rehearsal until production qualification takes over for
+# the same PR (#7333: tests pin drain <= half the freeze window).
 PROMOTION_FREEZE_TTL_MINUTES = 30
 QUEUE_DRAIN_TIMEOUT_SECONDS = 15 * 60
 QUEUE_DRAIN_POLL_SECONDS = 20
