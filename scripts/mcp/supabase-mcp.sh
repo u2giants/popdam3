@@ -24,7 +24,9 @@ if command -v op >/dev/null 2>&1; then
   sa="$HOME/.config/ai-devops/op-service-account"
   # A missing, empty or unexpanded token in the launching app's env made op fail
   # with "No accounts configured"; always prefer the managed file when present.
-  if [[ -s "$sa" && "${OP_SERVICE_ACCOUNT_TOKEN:-}" != ops_* ]]; then
+  # Only trust it if it is ours and not readable by group/others.
+  if [[ -s "$sa" && -O "$sa" && -z "$(find "$sa" -perm /077 2>/dev/null)" \
+        && "${OP_SERVICE_ACCOUNT_TOKEN:-}" != ops_* ]]; then
     OP_SERVICE_ACCOUNT_TOKEN="$(cat "$sa")"; export OP_SERVICE_ACCOUNT_TOKEN
   fi
   # Cache it once (owner-only file) so later starts never depend on 1Password.
@@ -35,5 +37,5 @@ if command -v op >/dev/null 2>&1; then
   fi
 fi
 
-echo "supabase-mcp: no SUPABASE_ACCESS_TOKEN, no $token_file, no op CLI" >&2
+echo "supabase-mcp: no SUPABASE_ACCESS_TOKEN, no $token_file, and no usable op CLI/1Password read" >&2
 exit 1
