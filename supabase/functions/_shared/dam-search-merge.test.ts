@@ -103,12 +103,21 @@ describe("mergeSearchPages rows", () => {
 });
 
 describe("mergeSearchPages group file total", () => {
-  it("takes the largest file total even from a variant with fewer groups", () => {
+  it("takes the file total from the same page as the group total (#1676)", () => {
     const merged = mergeSearchPages([
       page({ total_count: 10, total_group_files: 20 }),
       page({ total_count: 5, total_group_files: 90 }),
     ]);
     expect(merged.total_count).toBe(10);
-    expect(merged.total_group_files).toBe(90);
+    expect(merged.total_group_files).toBe(20);
+  });
+
+  it("reports no file total when the winning page has none (#1676)", () => {
+    const merged = mergeSearchPages([
+      page({ total_count: 3, total_group_files: 9 }),
+      page({ total_count: 10, total_group_files: null }),
+    ]);
+    expect(merged.total_count).toBe(10);
+    expect(merged.total_group_files).toBeNull();
   });
 });

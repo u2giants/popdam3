@@ -200,10 +200,12 @@ export default function LibraryPage() {
   );
   const reportedGroupFiles = searching && typeof sgData?.totalGroupFiles === "number" ? sgData.totalGroupFiles : undefined;
   // Keep the last reported total while the next search loads, so the header never flashes "0 files".
-  const lastGroupFilesRef = useRef<number | undefined>(undefined);
-  if (reportedGroupFiles !== undefined) lastGroupFilesRef.current = reportedGroupFiles;
-  else if (!searching || sgData !== undefined) lastGroupFilesRef.current = undefined;
-  const searchGroupFiles = reportedGroupFiles ?? (searching && sgData === undefined ? lastGroupFilesRef.current : undefined);
+  // #1676: only for a refetch of the same search; a new search, page, sort or a failed search drops it.
+  const groupFilesKey = JSON.stringify([filters, sortField, sortDirection, page, pageSize, visibilityDate]);
+  const lastGroupFilesRef = useRef<{ key: string; files: number } | undefined>(undefined);
+  if (reportedGroupFiles !== undefined) lastGroupFilesRef.current = { key: groupFilesKey, files: reportedGroupFiles };
+  else if (!searching || sgData !== undefined || sgError || lastGroupFilesRef.current?.key !== groupFilesKey) lastGroupFilesRef.current = undefined;
+  const searchGroupFiles = reportedGroupFiles ?? lastGroupFilesRef.current?.files;
   const selectedGroups = groups.filter((g) => selectedIds.has(g.id));
 
   const detailGroup = useMemo(
