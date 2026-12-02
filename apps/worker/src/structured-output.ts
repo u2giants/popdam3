@@ -87,10 +87,18 @@ export function withIgnoredProviders(provider: ChatCompletionRequest["provider"]
   return { ...(provider ?? {}), ignore: [...new Set([...(provider?.ignore ?? []), ...ignored])] };
 }
 
+// After any z.ai-first failure (5xx, timeout, bad answer), skip the z.ai-first
+// attempt for a short window so an outage does not add delay and a warning to
+// every structured call. Limit errors already have their own cooldown in zai-coding.
+export const ZAI_FIRST_FAILURE_COOLDOWN_MS = 60_000;
+let zaiFirstSkipUntil = 0;
+export function resetZaiFirstCooldownForTests(): void { zaiFirstSkipUntil = 0; }
+export function zaiFirstCoolingDown(now = Date.now()): boolean { return now < zaiFirstSkipUntil; }
+
 export async function executeStructuredOutput<T>(options: ExecuteStructuredOutputOptions<T>): Promise<{ value: T; outputMode: StructuredOutputMethod; attempts: OutputAttempt[]; usage?: unknown; providerInfo?: OpenRouterProviderInfo; repairCount: number }> {
   // Owner ruling 2026-11-30: every z-ai/ GLM feature uses the z.ai GLM Coding Plan
   // subscription first; OpenRouter/Straitly only when it is busy, limited or fails.
-  if (!options.completion && options.zaiFirst !== false && !isHardProviderPin(options.provider)) {
+  if (!options.completion && options.zaiFirst !== false && !isHardProviderPin(options.provider) && !zaiFirstCoolingDown()) {
     const zaiKey = await zaiCodingAcquireKey(options.model);
     if (zaiKey) {
       try {
@@ -101,6 +109,7 @@ export async function executeStructuredOutput<T>(options: ExecuteStructuredOutpu
           capabilities: { ...options.capabilities, tools: false, toolChoice: false, toolChoiceModes: [], structuredOutputs: false, jsonObject: true, prefer: ["json_object"], source: "override" },
         });
       } catch (error) {
+        zaiFirstSkipUntil = Date.now() + ZAI_FIRST_FAILURE_COOLDOWN_MS;
         logger.warn("structured-output: z.ai subscription failed, falling back to OpenRouter", { model: options.model, task: options.schemaName, error: safe(error).slice(0, 300) });
       }
     }

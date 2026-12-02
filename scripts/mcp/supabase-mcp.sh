@@ -40,11 +40,18 @@ if command -v op >/dev/null 2>&1; then
     fi
   fi
   # Cache it once (owner-only file) so later starts never depend on 1Password.
-  if tok="$(op read 'op://vibe_coding/Supabase CLI Personal Access Token/credential' 2>/dev/null)" && [[ -n "$tok" ]]; then
-    (umask 077; mkdir -p "$(dirname "$token_file")"; printf '%s' "$tok" > "$token_file")
+  # A failed cache write only warns; the token is already in hand. A rotated PAT
+  # is picked up after deleting the cache file.
+  op_err="$(mktemp)"
+  if tok="$(op read 'op://vibe_coding/Supabase CLI Personal Access Token/credential' 2>"$op_err")" && [[ -n "$tok" ]]; then
+    rm -f "$op_err"
+    (umask 077; mkdir -p "$(dirname "$token_file")" && printf '%s' "$tok" > "$token_file" && chmod 600 "$token_file") \
+      || echo "supabase-mcp: could not cache token to $token_file; continuing" >&2
     SUPABASE_ACCESS_TOKEN="$tok"; export SUPABASE_ACCESS_TOKEN; unset tok
     exec "${server[@]}"
   fi
+  echo "supabase-mcp: 1Password read failed (service-account file $sa): $(head -c 300 "$op_err")" >&2
+  rm -f "$op_err"
 fi
 
 echo "supabase-mcp: no SUPABASE_ACCESS_TOKEN, no $token_file, and no usable op CLI/1Password read" >&2
