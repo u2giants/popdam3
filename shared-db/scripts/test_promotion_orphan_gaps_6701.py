@@ -155,5 +155,50 @@ class AdoptMergedFindings(unittest.TestCase):
         self.assertEqual(lines, [])
 
 
+class OwnerApprovalHold(unittest.TestCase):
+    """Uma 2026-12-02: an owner-approval hold never times out or gets adopted;
+    an ordinary advisory hold keeps the 30-minute timeout."""
+    pr = {"number": 7273, "merged_at": "2026-11-02T17:00:00Z", "versions": ["20261102170000"]}
+    owner = {"number": 7287, "created_at": "2026-11-02T17:30:00Z", "state": "open",
+             "labels": [{"name": "review-finding"}, {"name": hold.OWNER_APPROVAL_LABEL}],
+             "body": f"Head SHA: `{'a' * 40}`"}
+    advisory = {"number": 7291, "created_at": "2026-11-02T17:30:00Z", "state": "open",
+                "labels": [{"name": "review-finding"}]}
+
+    def test_owner_hold_survives_far_past_the_timeout(self):
+        late = NOW + timedelta(days=30)
+        skipped = []
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            action, _, _ = m.decide([self.pr], [], lambda n: [self.owner], now=late, skipped=skipped)
+        self.assertNotEqual(action, "dispatch")
+        self.assertTrue(skipped[0].get("owner_hold"))
+        self.assertFalse(skipped[0].get("hold_timed_out"))
+        self.assertIn("owner-hold: PR #7273", out.getvalue())
+
+    def test_owner_hold_is_never_adopted_or_closed(self):
+        entry = {**self.pr, "findings": [self.owner], "hold_timed_out": True}
+        with mock.patch.object(m, "gh_write") as write, \
+                mock.patch.object(hold, "pull_head_sha", return_value="b" * 40):
+            lines = m.adopt_merged_findings("o/r", [entry], NOW + timedelta(days=30))
+        write.assert_not_called()
+        self.assertIn("owner-approval hold", lines[0])
+
+    def test_owner_hold_is_not_released_by_a_superseded_head(self):
+        got = hold.holds([{**self.owner, "body": self.owner["body"] + "\nhttps://github.com/o/r/pull/1"}],
+                         "o/r", 1, NOW, pr_head="b" * 40)
+        self.assertEqual(len(got), 1)
+
+    def test_label_constants_agree(self):
+        self.assertEqual(m.OWNER_APPROVAL_LABEL, hold.OWNER_APPROVAL_LABEL)
+
+    def test_advisory_hold_still_times_out(self):
+        skipped = []
+        with contextlib.redirect_stdout(io.StringIO()):
+            action, pr, _ = m.decide([self.pr], [], lambda n: [self.advisory], now=NOW, skipped=skipped)
+        self.assertEqual((action, pr["number"]), ("dispatch", 7273))
+        self.assertTrue(skipped[0].get("hold_timed_out"))
+        self.assertFalse(skipped[0].get("owner_hold"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -841,6 +841,12 @@ def classify_pr(pr: dict[str, Any], runs: list[dict[str, Any]], held: callable,
             # (production always supplies it). Advisory findings are advice
             # only (owner ruling 2026-10-29); holding a merged PR for hours
             # with no disposition was a de-facto production gate.
+            owner_holds = [f for f in findings if _owner_hold(f)]
+            if owner_holds:
+                refs = ", ".join(f"#{f.get('number')}" for f in owner_holds)
+                print(f"owner-hold: PR #{pr['number']} held for owner approval ({refs}); "
+                      "never times out; closing the hold issue is the approval")
+                return "held", {"findings": findings, "owner_hold": True}
             if now is not None:
                 since = hold_since({**pr, "findings": findings})
                 age = now - since
@@ -969,7 +975,8 @@ def decide(prs: list[dict[str, Any]], runs: list[dict[str, Any]], held: callable
         elif kind in ("held", "unknown-hold"):
             passed_over += 1
             if skipped is not None:
-                skipped.append({**pr, "findings": detail["findings"]})
+                skipped.append({**pr, "findings": detail["findings"],
+                                **({"owner_hold": True} if detail.get("owner_hold") else {})})
             continue
         elif kind == "waiting-on-dependency":
             passed_over += 1
@@ -1102,6 +1109,15 @@ ORPHAN_RETRY_MARKER = "<!-- promotion-orphan-retry:v1 -->"
 ADOPT_MARKER = "<!-- promotion-adopt-merged:v1 -->"
 
 
+# Must equal review_finding_hold.OWNER_APPROVAL_LABEL (asserted in tests).
+OWNER_APPROVAL_LABEL = "owner-approval-hold"
+
+
+def _owner_hold(issue: dict[str, Any]) -> bool:
+    """Owner-approval hold (Uma, 2026-12-02): never timed out or adopted."""
+    return OWNER_APPROVAL_LABEL in _label_names(issue)
+
+
 def _label_names(issue: dict[str, Any]) -> set[str]:
     return {l.get("name") if isinstance(l, dict) else l for l in issue.get("labels") or []}
 
@@ -1114,7 +1130,8 @@ def orphaned_findings(skipped: list[dict[str, Any]], now: datetime) -> list[tupl
     found, seen = [], set()
     for entry in skipped:
         if (entry.get("exhausted") or entry.get("refunds") or entry.get("pending_dependencies")
-                or entry.get("never_promote") or entry.get("hold_timed_out")):
+                or entry.get("never_promote") or entry.get("hold_timed_out")
+                or entry.get("owner_hold")):
             continue
         if now - hold_since(entry) <= ORPHAN_RETRY_AFTER:
             continue
@@ -1204,6 +1221,11 @@ def adopt_merged_findings(repo: str, skipped: list[dict[str, Any]], now: datetim
         for finding in findings:
             n = finding.get("number")
             if not n or n in seen or finding.get("state") != "open":
+                continue
+            if _owner_hold(finding):
+                lines.append(f"finding #{n} (on merged PR #{pr_number}): owner-approval hold; "
+                             "never adopted, waits for explicit approval")
+                seen.add(n)
                 continue
             seen.add(n)
             finding_head = review_finding_hold.finding_head_sha(finding)
@@ -1465,6 +1487,12 @@ def main(now: datetime | None = None) -> int:
             print(f"never-promote: PR #{entry['number']} versions {versions} — "
                   f"{entry.get('never_promote_reason', 'retired original')}; "
                   "not in production via this lane")
+            continue
+        if entry.get("owner_hold"):
+            refs = ", ".join(f"#{f.get('number')}" for f in entry.get("findings") or []
+                             if _owner_hold(f))
+            print(f"owner-hold: PR #{entry['number']} waiting on owner approval ({refs}); "
+                  "not promoted until the hold issue is closed")
             continue
         if entry.get("hold_timed_out"):
             refs = ", ".join(f"#{f.get('number')}" for f in entry.get("findings") or [])
