@@ -207,10 +207,16 @@ resize/responsive contract, orchestrated from `Index.tsx` via the
   `1400px` the panel overlays absolutely (as before) and the handle is not
   rendered. The `1400px` breakpoint matches the existing `max-[1399px]:` overlay
   classes — keep the two in sync if either changes.
-- **Width is clamped and persisted.** Range is `[360, 960]` px, saved to
-  `localStorage` under key **`pd-detail-panel-width`**. Double-clicking the handle
-  resets to `408`. The list keeps a `min-w-[400px]` floor and the panel wrappers
+- **Width is clamped and persisted.** Range is `[360, 1280]` px (default `900`), saved to
+  `localStorage` under key **`pd-detail-panel-width-v2`**. Double-clicking the handle
+  resets to the default. When docked, the width is also clamped so the list keeps
+  its 400px floor (plus the filter sidebar when open). The list keeps a `min-w-[400px]` floor and the panel wrappers
   are `shrink-0` so the dragged width is honored and the list absorbs the squeeze.
+- **Style group panel splits at `width ≥ 720`** (`SPLIT_THRESHOLD`): preview,
+  thumbnails and title scroll in a left column while the Download/Open folder
+  footer stays pinned under them; tabs and content fill the right side and flow
+  into two columns when that side is ≥ 520px. The thumbnail strip wraps but is
+  capped at `max-h-24` with its own scroll.
 - **Content reflows into two columns when wide.** Above `width ≥ 620` (`WIDE_THRESHOLD`
   in each panel) the scrollable content switches from a single vertical stack to a
   two-column CSS multi-column layout (`break-inside-avoid` per section), the
