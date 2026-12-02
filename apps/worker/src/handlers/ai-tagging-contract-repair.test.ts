@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validateTagAssetData, isRetryableTagTransportError } from "./ai-tagging-shared.js";
+import { validateTagAssetData, normalizeTagAssetData, isRetryableTagTransportError } from "./ai-tagging-shared.js";
 import { executeStructuredOutput } from "../structured-output.js";
 
 function valid() {
@@ -36,4 +36,31 @@ test("Meta transport timeout ends the output ladder immediately without repair o
   assert.equal(calls, 1);
   assert.equal(isRetryableTagTransportError(new Error("fetch failed")), true);
   assert.equal(isRetryableTagTransportError(new Error("invalid art_source")), false);
+});
+
+test("normalizeTagAssetData repairs small slips, records dropped tags, and leaves the input unchanged", () => {
+  const tag = (name: unknown, extra: Record<string, unknown> = {}) => ({ tag: name, category: "color", confidence: 0.9, evidence: ["seen"], ...extra });
+  const input = { content_type: "other", asset_tags: [
+    tag("Red", { evidence: "one string", confidence: "0.5" }), tag("red"), tag({ name: "x" }), tag("no evidence", { evidence: [] }),
+    ...Array.from({ length: 20 }, (_, i) => tag(`t${i}`)),
+  ] };
+  const before = JSON.stringify(input);
+  const dropped: string[] = [];
+  const out = normalizeTagAssetData(input, dropped) as { content_type: string; asset_tags: Array<Record<string, unknown>> };
+  assert.equal(JSON.stringify(input), before);
+  assert.equal(out.content_type, "other");
+  assert.equal(out.asset_tags.length, 18);
+  assert.deepEqual(out.asset_tags[0].evidence, ["one string"]);
+  assert.equal(out.asset_tags[0].confidence, 0.5);
+  assert.ok(!out.asset_tags.some((t) => typeof t.tag !== "string"));
+  assert.deepEqual(dropped, ["red", '{"name":"x"}', "no evidence", "t17", "t18", "t19"]);
+  assert.deepEqual(normalizeTagAssetData(out), out);
+});
+
+test("blank confidence is not turned into zero and is still rejected", () => {
+  for (const confidence of ["", "  "]) {
+    const data = valid() as unknown as { asset_tags: Array<Record<string, unknown>> } & Record<string, unknown>;
+    data.asset_tags[0].confidence = confidence;
+    assert.throws(() => validateTagAssetData(normalizeTagAssetData(data), "structured"), /confidence/);
+  }
 });

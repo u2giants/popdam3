@@ -154,20 +154,20 @@ pin today; ERP classification and PDF extraction do not (add a sibling
 **Do not change because**: Treat this as a bake-off measurement path, not a silent production behavior change. Production Image Tagging still uses `assets.thumbnail_url`; moving production to hi-res raster inputs requires an agent-side rendition/backfill plan and, likely, a shared-db column for the new URL.
 
 
-## 62. GLM routing: z.ai plan first, OpenRouter when busy or refused (2026-11-30)
+## 62. GLM routing: z.ai plan first; wait while busy, OpenRouter on no credit or a GLM problem (2026-12-01)
 
-**Files**: `apps/worker/src/zai-coding.ts`, `apps/worker/src/handlers/ai-tagging-shared.ts` (`callTagAssetModel`).
+**Files**: `apps/worker/src/zai-coding.ts`, `apps/worker/src/handlers/ai-tagging-shared.ts` (`callTagAssetModel`), `apps/worker/src/structured-output.ts`.
 
-**What it looks like**: `admin_config.ZAI_CODING_ONLY = {"value":"on"}` suggests every `z-ai/` GLM call stays on the z.ai GLM Coding Plan subscription.
+**What it looks like**: `admin_config.ZAI_CODING_ONLY = {"value":"on"}` suggests subscription-only mode. The flag is ignored (PR #1592).
 
-**Actually**: The flag is ignored (PR #1592). Every `z-ai/` GLM tagging call tries the subscription first and moves to OpenRouter when:
-- the worker's own concurrency cap is full (starts at `ZAI_CODING_CONCURRENCY`, default 6; +1 every 10 min without a rate limit, max 32; down on each 1302);
-- z.ai answers 1302/429 rate limit (all calls skip the plan for 10 s) or a plan-quota error (5 min);
-- the plan errors or times out (60 s);
-- z.ai refuses the image as sensitive content (code 1301, `contentFilter`) — PR #1594.
+**Actually** (PR #1617, #1618): every `z-ai/` GLM call uses the z.ai GLM Coding Plan subscription. When it is merely busy (all local slots full, a 1302/plain 429, or a request timeout) the call waits for a slot and retries on the subscription, for up to `BUSY_WAIT_MS` (10 min). It moves to OpenRouter only when:
+- the plan is out of credit or at its plan limit (1113/1304/1308/1310, quota/balance; 5 min);
+- the plan errors (5xx; 60 s);
+- z.ai refuses the image as sensitive content (code 1301, `contentFilter`) — PR #1594;
+- it is still busy after `BUSY_WAIT_MS`.
 
-On OpenRouter, a content-filter refusal retries with the refusing host added to `provider.ignore`, up to 8 hosts (`MAX_CONTENT_FILTER_HOSTS`), until one accepts. A hard provider pin (`allow_fallbacks: false`) is never rerouted. Log lines: `ai-tag: z.ai subscription failed, falling back to OpenRouter` and `ai-tag: host refused image as sensitive, trying another host`.
+On OpenRouter, a content-filter refusal retries with the refusing host added to `provider.ignore`, up to 8 hosts. A hard provider pin (`allow_fallbacks: false`) is never rerouted.
 
-**Owner rulings** (Albert, 2026-11-30): 3:49 PM EST, asked whether a busy plan should switch or wait: "Switch to OpenRouter". 4:34 PM EST: "we don't have sensitive content. if the plan refuses an image as sensitive content, send to another provider and keep trying different providers until one accepts it". These supersede the 2026-11-29/30 subscription-only rulings (#1537, #1575).
+**Owner rulings** (Albert): 2026-12-01 2:46 PM EST: "turn off the openrouter fallback when the glm subscription is fine, just a little busy. if there's a problem with GLM or our subscription is out of credit then it's ok to move to openrouter." This supersedes the 2026-11-30 3:49 PM EST "Switch to OpenRouter" busy-plan ruling. 2026-11-30 4:34 PM EST (still in force): send sensitive-content refusals to other providers until one accepts.
 
-**Do not change because**: reinstating subscription-only mode or making 1301 terminal reverses a direct owner ruling. Live proof: 3:52 PM EST busy-plan fallback; 4:37 PM EST 1301 refusal sent to OpenRouter. The OpenRouter host-to-host retry had not fired live as of 4:47 PM EST.
+**Do not change because**: switching a busy plan to OpenRouter, or making 1301 terminal, reverses a direct owner ruling.

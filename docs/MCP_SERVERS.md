@@ -26,6 +26,15 @@ and how their tokens are managed. Established/rotated 2026-06-22.
 | `synology-monitor` | `https://nas-mcp.designflow.app/mcp` (native `type:http`) | Coolify **Application** on the VPS (uuid `efl17f5iocnz94840pexre9d`); relays to the NAS | `Authorization: Bearer ${NAS_MCP_TOKEN}` |
 | `playwright` | local `npx @playwright/mcp` | local | none |
 
+Current `.mcp.json` wiring (issue #1480): `devops-mcp` and `synology-monitor`
+start through the per-machine launcher `$HOME/.config/ai-devops/mcp-remote-launch.sh`
+(installed by `popcre/ai-devops` sync-dotfiles, not stored here), invoked via
+`bash -c` so no user-specific absolute path is committed. A machine without that
+launcher cannot start these two servers; run sync-dotfiles. `supabase` uses
+`scripts/mcp/supabase-mcp.sh`: env var, then `~/.supabase/access-token`, then
+`op read` using `OP_SERVICE_ACCOUNT_TOKEN` or the file
+`~/.config/ai-devops/op-service-account` (used only if owned by you and mode 600/400).
+
 Note: `synology-monitor` uses **`/mcp`** (streamable HTTP), not `/sse`. The server image was
 upgraded from SSE to HTTP-Stream on 2026-06-22; `.mcp.json` was switched to the native
 `type:http` transport to match (mcp-remote/`/sse` no longer works).

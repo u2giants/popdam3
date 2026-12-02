@@ -58,6 +58,12 @@ describe("saved-by helpers (popdam3#1342)", () => {
     expect(matchVersion(v, [rev(T + 673, 100, "João Melhorance"), rev(T + 30, 100, "nas-sync", "sync@auth.local")], [])).toEqual({ via: "nas", name: null });
   });
 
+  it("a person's same-size commit between 15 minutes and 12 hours is ignored, so a sync revision there means a NAS save (popdam3#1357)", () => {
+    const v = { source_path: "p", size: 100, mtime: MTIME };
+    expect(matchVersion(v, [rev(T + 1200, 100, "João Melhorance"), rev(T + 3600, 100, "nas-sync", "sync@auth.local")], [])).toEqual({ via: "nas", name: null });
+    expect(matchVersion(v, [rev(T + 1200, 100, "João Melhorance")], [])).toEqual({ via: null, name: null });
+  });
+
   it("a NAS save uploaded minutes later by the sync account is a NAS save", () => {
     const v = { source_path: "p", size: 100, mtime: MTIME };
     expect(matchVersion(v, [rev(T + 354, 100, "nas-sync", "sync@auth.local")], [])).toEqual({ via: "nas", name: null });

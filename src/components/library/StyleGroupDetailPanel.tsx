@@ -69,7 +69,7 @@ export default function StyleGroupDetailPanel({ group, onClose, width = 408 }: S
   const leftWidth = split ? Math.min(440, Math.max(300, Math.round(width * 0.38))) : 0;
   // Width available to tab content, used to pick how many columns it flows into.
   const contentWidth = split ? width - leftWidth : width;
-  const contentCols = contentWidth >= 900 ? 3 : contentWidth >= 520 ? 2 : 1;
+  const contentCols = contentWidth >= 520 ? 2 : 1;
   const filesGrid = contentWidth >= 600;
   const compact = useCompactChrome();
   const queryClient = useQueryClient();
@@ -513,7 +513,7 @@ export default function StyleGroupDetailPanel({ group, onClose, width = 408 }: S
           {/* Thumbnail strip */}
           {thumbStrip.length > 1 && (
             <div className={cn(
-              "flex flex-wrap gap-1 px-3 bg-[var(--pd-surface-2,hsl(var(--muted)/0.3))] border-b border-[var(--pd-border,hsl(var(--border)))]",
+              "flex flex-wrap gap-1 px-3 max-h-24 overflow-y-auto bg-[var(--pd-surface-2,hsl(var(--muted)/0.3))] border-b border-[var(--pd-border,hsl(var(--border)))]",
               compact ? "py-1" : "py-1.5",
             )}>
               {thumbStrip.map((a, idx) => (
@@ -1197,7 +1197,7 @@ export default function StyleGroupDetailPanel({ group, onClose, width = 408 }: S
                 )}
                 {/* Older copies for the selected file (admin only; component self-gates), popdam3#963 */}
                 {(() => {
-                  const sel = orderedAssets.find((a) => a.id === (selectedAssetId ?? localPrimaryId ?? orderedAssets[0]?.id));
+                  const sel = orderedAssets.find((a) => a.id === (selectedAssetId ?? (orderedAssets.length === 1 ? orderedAssets[0].id : null)));
                   return sel ? (
                     <div className="pt-3 col-span-full">
                       <OlderCopiesSection key={sel.id} assetId={sel.id} relativePath={sel.relative_path} fileSize={sel.file_size} modifiedAt={sel.modified_at} />
@@ -1360,12 +1360,14 @@ export default function StyleGroupDetailPanel({ group, onClose, width = 408 }: S
             <>
               {/* Left: preview, title and actions stay in view while the right side scrolls */}
               <aside
-                className="flex shrink-0 flex-col overflow-y-auto border-r border-[var(--pd-border,hsl(var(--border)))]"
+                className="flex shrink-0 flex-col overflow-hidden border-r border-[var(--pd-border,hsl(var(--border)))]"
                 style={{ width: leftWidth }}
               >
-                {heroEl}
-                {thumbsEl}
-                {titleEl}
+                <div className="min-h-0 flex-1 overflow-y-auto">
+                  {heroEl}
+                  {thumbsEl}
+                  {titleEl}
+                </div>
                 {footerEl}
               </aside>
               <div className="flex min-w-0 flex-1 flex-col">
