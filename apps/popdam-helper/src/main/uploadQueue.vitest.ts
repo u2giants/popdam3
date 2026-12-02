@@ -100,10 +100,10 @@ describe("uploadQueue retry of failed jobs (#1401)", () => {
     expect(q.requeueFailed("zzz")).toEqual([]);
   });
 
-  it("startup gives failed jobs a fresh set of attempts", async () => {
+  it("startup leaves failed jobs failed (#1403)", async () => {
     writeFileSync(p(), JSON.stringify([failed("a")]));
     writeFileSync(`${p()}.bak`, JSON.stringify([failed("a")]));
     const q = await load();
-    expect(q.getPendingJobs()).toEqual([{ checkoutId: "a", status: "pending", retryCount: 0 }]);
+    expect(q.getPendingJobs()).toEqual([{ checkoutId: "a", status: "failed", retryCount: 3 }]);
   });
 });
