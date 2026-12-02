@@ -44,4 +44,36 @@ describe("createAutoInstaller", () => {
     ai.onUpdateDownloaded("1.4.24");
     expect(install).toHaveBeenCalledTimes(1);
   });
+
+  it("retries after discard and after verifying -> complete", () => {
+    const { ai, install, checkouts } = setup([{ status: "active" }, { status: "verifying" }]);
+    ai.onUpdateDownloaded("1.4.24");
+    checkouts[0].status = "discarded";
+    expect(ai.onCheckoutsChanged()).toBe(false);
+    checkouts[1].status = "complete";
+    expect(ai.onCheckoutsChanged()).toBe(true);
+    expect(install).toHaveBeenCalledTimes(1);
+  });
+
+  it("error and conflict checkouts block install", () => {
+    const { ai, install } = setup([{ status: "error" }, { status: "conflict" }]);
+    expect(ai.onUpdateDownloaded("1.4.24")).toBe(false);
+    expect(install).not.toHaveBeenCalled();
+  });
+
+  it("allows a retry after install throws", () => {
+    const { ai, install } = setup([]);
+    install.mockImplementationOnce(() => { throw new Error("boom"); });
+    expect(ai.onUpdateDownloaded("1.4.24")).toBe(false);
+    expect(ai.onCheckoutsChanged()).toBe(true);
+    expect(install).toHaveBeenCalledTimes(2);
+  });
+
+  it("allows a retry after the restart is cancelled", () => {
+    const { ai, install } = setup([]);
+    ai.onUpdateDownloaded("1.4.24");
+    ai.onInstallAborted();
+    expect(ai.onCheckoutsChanged()).toBe(true);
+    expect(install).toHaveBeenCalledTimes(2);
+  });
 });
