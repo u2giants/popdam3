@@ -789,10 +789,12 @@ export async function callTagAssetModel(
         return await runOnce(directMeta || directColab || !refused.length ? provider : { ...provider, ignore });
       } catch (error) {
         if (directMeta || directColab || isHardProviderPin(provider) || !isContentFilterError(error) || refused.length >= MAX_CONTENT_FILTER_HOSTS) throw error;
-        const attempts = (error as { attempts?: Array<{ providerInfo?: { provider?: string | null } }> }).attempts ?? [];
-        const info = (error as { providerInfo?: { provider?: string | null; refusedProvider?: string | null } }).providerInfo;
+        const attempts = (error as { attempts?: OutputAttempt[] }).attempts ?? [];
+        const info = providerInfoFromError(error);
         const host = info?.refusedProvider ?? info?.provider
-          ?? [...attempts].reverse().find(at => at.providerInfo?.provider)?.providerInfo?.provider;
+          ?? [...attempts].reverse()
+            .map(at => at.providerInfo?.refusedProvider ?? at.providerInfo?.provider)
+            .find(Boolean);
         if (!host || refused.includes(host)) throw error;
         refused.push(host);
         logger.warn("ai-tag: host refused image as sensitive, trying another host", { model, host, refused: refused.length });
