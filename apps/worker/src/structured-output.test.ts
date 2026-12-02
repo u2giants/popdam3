@@ -249,3 +249,19 @@ test("structured transport and repair report separate parse and validation talli
   });
   assert.deepEqual(flushOpenRouterCallLog(Date.now(), true), []);
 });
+
+test("a non-limit z.ai-first failure starts a cooldown so the next call skips z.ai", async () => {
+  const { setZaiCodingForTests, resetZaiCodingForTests, ZAI_CODING_URL } = await import("./zai-coding.js");
+  const { resetZaiFirstCooldownForTests, zaiFirstCoolingDown } = await import("./structured-output.js");
+  const original = globalThis.fetch; const urls: string[] = [];
+  setZaiCodingForTests("zai-key"); resetZaiFirstCooldownForTests();
+  globalThis.fetch = async (url) => { urls.push(String(url)); return String(url) === ZAI_CODING_URL ? response({ error: "boom" }, 500) : response({ content: '{"answer":"ok"}' }); };
+  try {
+    const opts = { apiKey: "or-key", model: "z-ai/glm-5.3-flash", messages: [{ role: "user" as const, content: "test" }], schemaName: "answer", schema, validate, capabilities, openRouterFirst: true };
+    assert.equal((await executeStructuredOutput(opts)).value, "ok");
+    const zaiCalls = urls.filter((u) => u === ZAI_CODING_URL).length;
+    assert.ok(zaiCalls >= 1); assert.equal(zaiFirstCoolingDown(), true);
+    assert.equal((await executeStructuredOutput(opts)).value, "ok");
+    assert.equal(urls.filter((u) => u === ZAI_CODING_URL).length, zaiCalls);
+  } finally { globalThis.fetch = original; resetZaiCodingForTests(); setZaiCodingOnlyForTests(false); resetZaiFirstCooldownForTests(); }
+});
