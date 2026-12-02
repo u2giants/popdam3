@@ -906,6 +906,10 @@ async function chatCompletionUnlogged(
   });
   let failedOverToStraitly = false;
   let lastError: Error | null = null;
+  // Compatibility retries (dropped OpenAI params, tool_choice fallbacks) do not
+  // use the error-retry budget, but they are capped so they always end.
+  const maxCompatRetries = toolChoiceFallbacks.length + DROPPABLE_OPENAI_PARAMS.length;
+  let compatRetries = 0;
 
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
     let response: Response;
@@ -991,10 +995,11 @@ async function chatCompletionUnlogged(
     // OpenAI direct rejects some parameters on reasoning models (e.g. a
     // non-default temperature). Drop the named parameter once and retry.
     const unsupported = openAiDirect ? unsupportedOpenAiParam(response.status, errBody) : null;
-    if (unsupported && unsupported in currentRequest) {
+    if (unsupported && unsupported in currentRequest && compatRetries < maxCompatRetries) {
       logger.warn("openai-direct: dropping unsupported parameter", { model: currentRequest.model, param: unsupported });
       const { [unsupported]: _dropped, ...rest } = currentRequest as Record<string, unknown>;
       currentRequest = rest;
+      compatRetries++;
       attempt--;
       recordRetry({ status: response.status });
       continue;
@@ -1002,7 +1007,7 @@ async function chatCompletionUnlogged(
 
     // tool_choice compatibility fallback: if the model rejects our tool_choice
     // value, retry with the next less-strict value in the ladder.
-    if (isToolChoiceCompatibilityError(response.status, errBody) && toolChoiceFallbacks.length > 0) {
+    if (isToolChoiceCompatibilityError(response.status, errBody) && toolChoiceFallbacks.length > 0 && compatRetries < maxCompatRetries) {
       const nextChoice = toolChoiceFallbacks.shift()!;
       logger.warn("openrouter: tool_choice not supported, retrying with fallback", {
         model: currentRequest.model,
@@ -1010,6 +1015,7 @@ async function chatCompletionUnlogged(
         to: nextChoice,
       });
       currentRequest = { ...currentRequest, tool_choice: nextChoice };
+      compatRetries++;
       attempt--; // don't count this against retry budget
       recordRetry({ status: response.status });
       continue;
@@ -1039,8 +1045,14 @@ export function toOpenAiDirectRequest(request: ChatCompletionRequest): Record<st
   };
 }
 
+/** Sampling knobs that are safe to drop. Anything else (tools, tool_choice,
+ * response_format, max_completion_tokens) changes what the call returns, so a
+ * rejection of it fails loudly instead of being dropped. */
+export const DROPPABLE_OPENAI_PARAMS = ["temperature", "top_p", "presence_penalty", "frequency_penalty", "logprobs", "top_logprobs", "seed", "stop"] as const;
+
 export function unsupportedOpenAiParam(status: number, body: string): string | null {
   if (status !== 400) return null;
   const match = /unsupported (?:parameter|value): '([a-z_]+)'/i.exec(body);
-  return match && match[1] !== "model" && match[1] !== "messages" ? match[1] : null;
+  const name = match?.[1].toLowerCase();
+  return name && (DROPPABLE_OPENAI_PARAMS as readonly string[]).includes(name) ? name : null;
 }
