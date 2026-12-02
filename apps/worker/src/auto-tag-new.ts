@@ -19,11 +19,19 @@ export const POPDAM_AUTO_OP = "ai-tag-new";
 export const POPSG_AUTO_OP = "ai-tag-popsg";
 const POPSG_LOOKBACK_MS = 14 * 24 * 60 * 60 * 1000;
 const ACTIVE = new Set(["running", "queued"]);
-/** A run that just failed is not restarted for 30 minutes, so a broken run cannot spin. */
+/**
+ * A run that just finished (failed or completed) is not restarted for 30
+ * minutes, so a broken run or a file that can never be tagged cannot spin.
+ */
 export const FAILED_RETRY_MS = 30 * 60 * 1000;
 function idle(op: OpState | undefined, now: number): boolean {
-  if (ACTIVE.has(op?.status ?? "")) return false;
-  if (op?.status === "failed" && op.updated_at && now - new Date(op.updated_at).getTime() < FAILED_RETRY_MS) return false;
+  if (!op) return true;
+  if (ACTIVE.has(op.status ?? "")) return false;
+  // An owner Stop is never undone automatically.
+  if (op.interruption_reason_code === "user_stop") return false;
+  // An interrupted run keeps its cursor; leave it to the loop's auto-resume.
+  if (op.status === "interrupted" && op.next_auto_resume_at && new Date(op.next_auto_resume_at).getTime() > now) return false;
+  if (op.updated_at && now - new Date(op.updated_at).getTime() < FAILED_RETRY_MS) return false;
   return true;
 }
 
@@ -92,7 +100,8 @@ export async function maybeQueueAutoTagging(deps: AutoTagDeps = defaultDeps): Pr
 
 const defaultDeps: AutoTagDeps = {
   async enabled() {
-    const { data } = await db().from("admin_config").select("value").eq("key", "AUTO_TAG_NEW_FILES").maybeSingle();
+    const { data, error } = await db().from("admin_config").select("value").eq("key", "AUTO_TAG_NEW_FILES").maybeSingle();
+    if (error) throw new Error(`auto-tag switch check: ${error.message}`);
     return (data?.value as { enabled?: boolean } | null)?.enabled !== false;
   },
   async popdamPending() {
@@ -119,7 +128,8 @@ const defaultDeps: AutoTagDeps = {
     return false;
   },
   async popsgRunId() {
-    const { data } = await db().from("admin_config").select("value").eq("key", POPSG_AI_TAG_CONFIG_KEY).maybeSingle();
+    const { data, error } = await db().from("admin_config").select("value").eq("key", POPSG_AI_TAG_CONFIG_KEY).maybeSingle();
+    if (error) throw new Error(`auto-tag PopSG run check: ${error.message}`);
     const runId = (data?.value as { run_id?: unknown } | null)?.run_id;
     return typeof runId === "string" && runId ? runId : null;
   },

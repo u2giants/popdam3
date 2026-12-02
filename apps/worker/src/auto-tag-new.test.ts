@@ -17,7 +17,7 @@ function deps(over: Partial<AutoTagDeps> = {}, ops: Record<string, OpState> = {}
 beforeEach(() => resetAutoTagForTests());
 
 test("queues both systems when new files wait and runs are idle", async () => {
-  const { d, calls } = deps({}, { "ai-tag-popsg": { status: "completed", state_revision: 7 } });
+  const { d, calls } = deps({}, { "ai-tag-popsg": { status: "completed", state_revision: 7, updated_at: new Date(0).toISOString() } });
   assert.deepEqual(await maybeQueueAutoTagging(d), ["ai-tag-new", "ai-tag-popsg"]);
   assert.equal(calls[1].state.run_id, "popsg-run");
   assert.equal(calls[1].rev, 7);
@@ -50,4 +50,16 @@ test("waits 30 minutes before restarting a run that failed", async () => {
   const old = new Date(1_000_000_000_000 - FAILED_RETRY_MS - 1).toISOString();
   const { d } = deps({}, { "ai-tag-new": { status: "failed", updated_at: recent }, "ai-tag-popsg": { status: "failed", updated_at: old } });
   assert.deepEqual(await maybeQueueAutoTagging(d), ["ai-tag-popsg"]);
+});
+
+test("never undoes an owner Stop, waits on auto-resume, and cools down after a finished run", async () => {
+  const t = 1_000_000_000_000;
+  const { d } = deps({}, {
+    "ai-tag-new": { status: "interrupted", interruption_reason_code: "user_stop", updated_at: new Date(0).toISOString() },
+    "ai-tag-popsg": { status: "interrupted", interruption_reason_code: "rate_limited", cursor: 5, next_auto_resume_at: new Date(t + 60_000).toISOString() },
+  });
+  assert.deepEqual(await maybeQueueAutoTagging(d), []);
+  resetAutoTagForTests();
+  const done = deps({}, { "ai-tag-new": { status: "completed", updated_at: new Date(t - 60_000).toISOString() } });
+  assert.deepEqual(await maybeQueueAutoTagging(done.d), ["ai-tag-popsg"]);
 });
