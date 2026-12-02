@@ -19,7 +19,7 @@ and why is in §7 and §8.
 | 0. Plan landed | ✅ | PR #6560 (draft 1), PR #6562 (revision 2); revision 3 by the PR that carries this text |
 | 1. Permission: trigger job `pull-requests: write` + guard test | ✅ | PR #6589 (merged da185c26f) |
 | 2. Shared per-PR classifier (pure refactor) | ✅ | PR #6589 (merged da185c26f) |
-| 3. Reconciler: mark parked + held-over-8h, repair, clear | ✅ | PR #6589 (merged da185c26f) |
+| 3. Reconciler: mark parked + held-over-30-min, repair, clear | ✅ | PR #6589 (merged da185c26f) |
 | 4. Durable failure reporting | ✅ | PR #6589 (merged da185c26f) |
 | 5. Tests | ✅ | PR #6589 (merged da185c26f) |
 | 6. Live proof A (immediate): today's stranded PRs carry notice + label; real API responses recorded | ✅ | first real hold PR #6873 labelled by run 44737187529, no FAILED; wording fix PR #6897 |
@@ -73,7 +73,7 @@ Vocabulary used below:
 - **Held** — a PR passed over because an open blocking `review-finding` issue
   names it. In code: an entry in `skipped` with a non-empty `findings` list
   and no `exhausted`/`refunds`/`pending_dependencies`.
-- **Stranded** — parked, or held longer than 8 hours.
+- **Stranded** — parked, or held longer than 30 minutes.
 - **Production ledger** — the set of migration versions applied in
   production; `production_ledger()` in the selector, passed around as `live`.
 - **Roll-up** — the single open tracking issue titled
@@ -271,7 +271,7 @@ independent reviewer (Muse); the record is on issue #6561.
   its own exception guard and can never change the run's exit code.
 - **R2. Two labels on the PR.** `promotion-parked` (out of automatic attempts
   or refunds) and `promotion-held` (held by review findings longer than
-  `HELD_ESCALATE_AFTER = 8 hours`, age by the `overdue_holds` rule). Each
+  `HELD_ESCALATE_AFTER = 30 minutes`, age by the `overdue_holds` rule). Each
   comes with one notice comment carrying a hidden marker
   `<!-- promotion-stranded:<label> -->`. Both labels may sit on one PR.
   Eight hours, not 24: the label is cheap, clears itself, and the only
@@ -361,7 +361,7 @@ Worktree from fresh `origin/main`. Claim the files on issue #6561 first
    *Done when:* the entire existing suite passes with no test edited.
 
 3. **Label plumbing.** Constants `PARKED_LABEL`, `HELD_LABEL`,
-   `HELD_ESCALATE_AFTER = timedelta(hours=8)`, and the marker format.
+   `HELD_ESCALATE_AFTER = timedelta(minutes=30)`, and the marker format.
    `ensure_label(repo, name, description) -> bool`: GET the label; 404 →
    create; 422 on create counts as success; anything else → warning, False.
    `labelled_prs(repo, label)`: paginated `issues?labels=…&state=all`,
@@ -444,8 +444,8 @@ existing block does.
 | Held PR **behind a dispatchable PR** is still marked | `test_held_pr_behind_dispatch_pick_is_marked` |
 | Parked PR behind a dispatchable PR is still marked | `test_parked_pr_behind_dispatch_pick_is_marked` |
 | `wait` pass: held reconciled, parked untouched | `test_wait_pass_reconciles_holds_only` |
-| Held 9h marked; 7h not; unknown read neither marked nor cleared | `test_held_threshold_and_unknown_read` |
-| `overdue_holds` (30 min) and the 8h rule deliberately differ | `test_alert_and_escalation_thresholds_differ` |
+| Held 60 min marked; 15 min not; unknown read neither marked nor cleared | `test_held_threshold_and_unknown_read` |
+| `overdue_holds` and the label rule both use 30 minutes (owner ceiling) | `test_alert_and_escalation_thresholds_are_thirty_minutes` |
 | Labelled + marker → zero writes | `test_marked_pr_is_left_alone` |
 | Labelled, no marker → notice posted (`repaired`) | `test_label_without_notice_is_repaired` |
 | Marker, label removed by hand → label re-added, no new notice | `test_removed_label_is_restored_without_duplicate_notice` |
