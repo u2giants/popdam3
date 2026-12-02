@@ -376,3 +376,42 @@ test("content-filter loop stops after MAX_CONTENT_FILTER_HOSTS (8) refused hosts
   assert.equal((ignores.at(-1) as string[]).length, 8);
   assert.ok(!ignores.some(x => Array.isArray(x) && x.includes("Host8")));
 });
+
+// #1538 / #1576: subscription-only calls are bounded and fail fast on permanent conditions.
+test("subscription-only call fails at once with no key or zero concurrency", async () => {
+  const { zaiCodingOnlyCompletion } = await import("./zai-coding.js");
+  const req = { model: "z-ai/glm-5.3-flash", messages: [] } as never;
+  for (const [key, cap] of [["", 4], ["k", 0]] as const) {
+    resetZaiCodingForTests();
+    setZaiCodingForTests(key, cap);
+    const s = stub(200, {});
+    const started = Date.now();
+    try {
+      await assert.rejects(zaiCodingOnlyCompletion(req, 5_000, 60_000), /not configured|disabled/);
+      assert.ok(Date.now() - started < 1_000, "no slot wait");
+      assert.equal(s.sent.length, 0);
+    } finally { s.restore(); resetZaiCodingForTests(); }
+  }
+});
+
+test("subscription-only call stops at its overall wait budget, not 6 x the slot wait", async () => {
+  const { zaiCodingOnlyCompletion } = await import("./zai-coding.js");
+  resetZaiCodingForTests();
+  setZaiCodingForTests("k", 4);
+  const s = stub(429, { error: { code: "1302" } });
+  const started = Date.now();
+  try {
+    await assert.rejects(zaiCodingOnlyCompletion({ model: "z-ai/glm-5.3-flash", messages: [] } as never, 5_000, 300), /429/);
+    assert.ok(Date.now() - started < 3_000, `took ${Date.now() - started} ms`);
+    assert.equal(s.sent.length, 1, "busy cooldown outlasts the budget, so no second try");
+  } finally { s.restore(); resetZaiCodingForTests(); }
+});
+
+test("retired ZAI_CODING_ONLY flag is ignored even with whitespace", async () => {
+  const { zaiCodingOnly } = await import("./zai-coding.js");
+  resetZaiCodingForTests();
+  const prev = process.env.ZAI_CODING_ONLY;
+  process.env.ZAI_CODING_ONLY = " on ";
+  try { assert.equal(await zaiCodingOnly(), false); }
+  finally { if (prev === undefined) delete process.env.ZAI_CODING_ONLY; else process.env.ZAI_CODING_ONLY = prev; resetZaiCodingForTests(); }
+});
