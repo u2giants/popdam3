@@ -56,10 +56,18 @@ test("never undoes an owner Stop, waits on auto-resume, and cools down after a f
   const t = 1_000_000_000_000;
   const { d } = deps({}, {
     "ai-tag-new": { status: "interrupted", interruption_reason_code: "user_stop", updated_at: new Date(0).toISOString() },
-    "ai-tag-popsg": { status: "interrupted", interruption_reason_code: "rate_limited", cursor: 5, next_auto_resume_at: new Date(t + 60_000).toISOString() },
+    "ai-tag-popsg": { status: "interrupted", interruption_reason_code: "rate_limited", cursor: "11111111-1111-4111-8111-111111111111", next_auto_resume_at: new Date(t + 60_000).toISOString() },
   });
   assert.deepEqual(await maybeQueueAutoTagging(d), []);
   resetAutoTagForTests();
   const done = deps({}, { "ai-tag-new": { status: "completed", updated_at: new Date(t - 60_000).toISOString() } });
   assert.deepEqual(await maybeQueueAutoTagging(done.d), ["ai-tag-popsg"]);
+});
+
+test("does not wait on an auto-resume the loop can never perform", async () => {
+  const t = 1_000_000_000_000;
+  const { d } = deps({}, {
+    "ai-tag-popsg": { status: "interrupted", interruption_reason_code: "rate_limited", cursor: "not-a-uuid", updated_at: new Date(0).toISOString(), next_auto_resume_at: new Date(t + 60_000).toISOString() },
+  });
+  assert.deepEqual(await maybeQueueAutoTagging(d), ["ai-tag-new", "ai-tag-popsg"]);
 });
