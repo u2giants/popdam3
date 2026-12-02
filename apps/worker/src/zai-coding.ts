@@ -88,8 +88,16 @@ export async function zaiCodingKeyIfAvailable(model: string, now = Date.now()): 
  * the override exists only so tests can still exercise the subscription-only path. */
 let onlyOverride: boolean | null = null;
 export function setZaiCodingOnlyForTests(v: boolean | null): void { onlyOverride = v; }
+let warnedOnlyFlag = false;
 export async function zaiCodingOnly(): Promise<boolean> {
-  return onlyOverride ?? false;
+  if (onlyOverride !== null) return onlyOverride;
+  // Retired flag: say so once if it is still set, so nobody thinks it is in force (#1593).
+  if (!warnedOnlyFlag) {
+    warnedOnlyFlag = true;
+    // Env only: no network read on the chat hot path.
+    if (/^(on|true|1|yes)$/i.test((process.env.ZAI_CODING_ONLY ?? "").trim())) logger.warn("zai-coding: ZAI_CODING_ONLY is retired and ignored; busy GLM waits, OpenRouter on no credit or a GLM problem");
+  }
+  return false;
 }
 export function isZaiModel(model: string): boolean { return model.trim().toLowerCase().startsWith("z-ai/"); }
 
@@ -103,22 +111,29 @@ export async function zaiCodingWaitForSlot(model: string, maxWaitMs = 10 * 60_00
   }
 }
 
-/** Subscription-only call: waits for a slot and retries rate limits; never touches OpenRouter. */
-export async function zaiCodingOnlyCompletion(request: ChatCompletionRequest, timeoutMs = 60_000, maxWaitMs = 10 * 60_000): Promise<ChatCompletionResult> {
+/** Subscription-only call: waits for a slot and retries rate limits; never touches OpenRouter.
+ * The whole call (all slot waits and retries) is bounded by maxWaitMs, and a missing key or
+ * zero concurrency fails at once instead of waiting (#1538, #1576). */
+export async function zaiCodingOnlyCompletion(request: ChatCompletionRequest, timeoutMs = 60_000, maxWaitMs = timeoutMs): Promise<ChatCompletionResult> {
   const { ensureBase64ImageMessages } = await import("./provider-registry.js");
+  const endpointError = (msg: string) => Object.assign(new Error(msg), { endpoint: "zai-coding" });
+  if (!await getZaiCodingApiKey().catch(() => "")) throw endpointError("z.ai subscription key is not configured (subscription-only mode)");
+  if (await effectiveCap().catch(() => 0) === 0) throw endpointError("z.ai subscription is disabled (ZAI_CODING_CONCURRENCY=0)");
   const messages = await ensureBase64ImageMessages(request.messages);
+  const deadline = Date.now() + maxWaitMs;
   let lastError: unknown = null;
   for (let attempt = 0; attempt < 6; attempt++) {
-    const key = await zaiCodingWaitForSlot(request.model, maxWaitMs);
+    const key = await zaiCodingWaitForSlot(request.model, Math.max(0, deadline - Date.now()));
     if (!key) break;
     try { return await zaiCodingChatCompletion(key, { ...request, messages }, timeoutMs); }
     catch (error) {
       lastError = error;
       const status = (error as { status?: number }).status;
       if (!(status === 429 || (status !== undefined && status >= 500))) throw error;
+      if (Date.now() >= deadline) break;
     }
   }
-  throw lastError ?? Object.assign(new Error("z.ai subscription busy or limited (subscription-only mode, OpenRouter not used)"), { endpoint: "zai-coding" });
+  throw lastError ?? endpointError("z.ai subscription busy or limited (subscription-only mode, OpenRouter not used)");
 }
 
 /** True for "busy" answers: a 1302 rate limit, or a plain 429 that names no credit/plan limit. */
@@ -182,7 +197,7 @@ export function isZaiLimitError(status: number, body: string): boolean {
   return /\b(1113|1302|1303|1304|1305|1308|1310)\b|quota|limit|insufficient|balance/i.test(body) && status >= 400 && status < 500 && status !== 400;
 }
 
-export function resetZaiCodingForTests(): void { onlyOverride = null; limitedUntil = 0; outUntil = 0; inFlight = 0; keyOverride = null; capOverride = null; tunedCap = null; lastStepAt = 0; lastDecreaseAt = -Infinity; }
+export function resetZaiCodingForTests(): void { onlyOverride = null; warnedOnlyFlag = false; limitedUntil = 0; outUntil = 0; inFlight = 0; keyOverride = null; capOverride = null; tunedCap = null; lastStepAt = 0; lastDecreaseAt = -Infinity; }
 
 export async function zaiCodingChatCompletion(apiKey: string, request: ChatCompletionRequest, timeoutMs = 60_000): Promise<ChatCompletionResult> {
   const { provider: _p, meta_max_output_tokens: _m, model, ...rest } = request;
