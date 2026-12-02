@@ -12,6 +12,7 @@
 import { db } from "./supabase.js";
 import { logger } from "./logger.js";
 import type { OpState } from "./types.js";
+import { isTransientInterruption, isValidAutoResumeCursor } from "./operation-retry.js";
 import { POPSG_AI_TAG_CONFIG_KEY } from "./handlers/popsg-ai-tag.js";
 
 export const AUTO_TAG_CHECK_MS = 5 * 60 * 1000;
@@ -24,13 +25,16 @@ const ACTIVE = new Set(["running", "queued"]);
  * minutes, so a broken run or a file that can never be tagged cannot spin.
  */
 export const FAILED_RETRY_MS = 30 * 60 * 1000;
-function idle(op: OpState | undefined, now: number): boolean {
+function idle(opKey: string, op: OpState | undefined, now: number): boolean {
   if (!op) return true;
   if (ACTIVE.has(op.status ?? "")) return false;
-  // An owner Stop is never undone automatically.
+  // An owner Stop holds until the owner restarts the run (a restart writes a
+  // fresh state without user_stop); auto-tag never clears it itself.
   if (op.interruption_reason_code === "user_stop") return false;
-  // An interrupted run keeps its cursor; leave it to the loop's auto-resume.
-  if (op.status === "interrupted" && op.next_auto_resume_at && new Date(op.next_auto_resume_at).getTime() > now) return false;
+  // An interrupted run keeps its cursor; leave it to the loop's auto-resume,
+  // but only when the loop really will resume it (same tests as the loop).
+  if (op.status === "interrupted" && op.next_auto_resume_at && new Date(op.next_auto_resume_at).getTime() > now &&
+    isTransientInterruption(op.interruption_reason_code) && isValidAutoResumeCursor(opKey, op.cursor)) return false;
   if (op.updated_at && now - new Date(op.updated_at).getTime() < FAILED_RETRY_MS) return false;
   return true;
 }
@@ -78,13 +82,13 @@ export async function maybeQueueAutoTagging(deps: AutoTagDeps = defaultDeps): Pr
   const nowIso = new Date(now).toISOString();
 
   const popdam = ops[POPDAM_AUTO_OP];
-  if (idle(popdam, now) && await deps.popdamPending()) {
+  if (idle(POPDAM_AUTO_OP, popdam, now) && await deps.popdamPending()) {
     const state = freshQueuedState(`auto-${nowIso}`, nowIso, popdam);
     if (await deps.queue(POPDAM_AUTO_OP, state, popdam?.state_revision ?? 0)) queued.push(POPDAM_AUTO_OP);
   }
 
   const popsg = ops[POPSG_AUTO_OP];
-  if (idle(popsg, now) && await deps.popsgPending()) {
+  if (idle(POPSG_AUTO_OP, popsg, now) && await deps.popsgPending()) {
     // The PopSG handler only runs when its run_id matches AI_TAG_POPSG_RUN.
     const runId = await deps.popsgRunId();
     if (runId) {
