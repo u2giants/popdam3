@@ -59,6 +59,13 @@ begin
     raise exception 'Factory view exposes a mapping outside core.factory_source_ref';
   end if;
 
+  if exists (
+    select 1 from core.factory_source_ref
+    where source_system = 'designflow' and source_table = 'Factory'
+  ) then
+    raise exception 'DesignFlow Factory refs must use source_system designflow_plm (issue #7128)';
+  end if;
+
   if has_table_privilege('anon', 'dflow.factory_canonical_identity', 'SELECT') then
     raise exception 'anon must not read the Factory identity bridge';
   end if;
