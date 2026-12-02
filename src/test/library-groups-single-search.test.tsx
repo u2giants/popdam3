@@ -105,6 +105,32 @@ describe('Style groups mode runs one search per typed query', () => {
     client.clear();
   });
 
+  it('drops the previous search file total while a new search loads (#1676)', async () => {
+    search.mockImplementation(async ({ query }: { query: string }) => query === 'lenticular'
+      ? page({ totalCount: 512, totalGroupFiles: 14320 })
+      : new Promise<Page>(() => {}));
+    const client = renderPage();
+    typeSearch('lenticular');
+    await waitFor(() => expect(screen.getByTestId('file-count')).toHaveTextContent('14320'));
+    typeSearch('elf');
+    await waitFor(() => expect(search).toHaveBeenCalledWith(expect.objectContaining({ query: 'elf' })));
+    expect(screen.getByTestId('file-count')).not.toHaveTextContent('14320');
+    client.clear();
+  });
+
+  it('keeps the file total while the same search refetches with the sidebar open (#1676)', async () => {
+    search.mockImplementation(async ({ includeFacets }: { includeFacets: boolean }) => includeFacets
+      ? new Promise<Page>(() => {})
+      : page({ totalCount: 512, totalGroupFiles: 14320 }));
+    const client = renderPage();
+    typeSearch('lenticular');
+    await waitFor(() => expect(screen.getByTestId('file-count')).toHaveTextContent('14320'));
+    openFilters();
+    await waitFor(() => expect(search).toHaveBeenCalledWith(expect.objectContaining({ includeFacets: true })));
+    expect(screen.getByTestId('file-count')).toHaveTextContent('14320');
+    client.clear();
+  });
+
   it('fetches facets with a new search when the sidebar opens, without stale counts or get_filter_counts', async () => {
     let resolveFacets!: (value: Page) => void;
     search.mockImplementation(async ({ includeFacets }: { includeFacets: boolean }) => includeFacets
