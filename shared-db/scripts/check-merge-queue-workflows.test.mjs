@@ -414,6 +414,29 @@ test('preview ordering uses the candidate migration paths and retains the latest
   assert.ok(!text.includes('--require-preview-rehearsal --sha "$BASE_SHA"'))
 })
 
+// popcre/ai-devops#2367: the advisory gate reads the preceding rehearsal once.
+// Its 25-minute wait held nothing (the gate is not required) and turned 7 of
+// 55 merge groups red on 2026-11-30..12-02 for changes that merged anyway.
+test('the preview note reads once, never waits, and stays red only for a failed rehearsal', () => {
+  const text = readWorkflow('merge-queue-gate.yml')
+  assert.ok(text.includes('PREVIEW_HOLD_MAX_SECONDS=1 node scripts/merge-queue-contract.mjs --require-preview-rehearsal'), 'the preview note must end after one read')
+  assert.ok(text.includes("grep -q 'did not complete a successful post-merge preview rehearsal within'"), 'only the not-yet-rehearsed outcome may be downgraded to a notice')
+  assert.ok(text.includes('exit "$rc"'), 'a failed rehearsal or a broken read must keep its exit code')
+  assert.ok(text.includes('::notice title=Preceding migration not rehearsed yet::'))
+  assert.ok(!text.includes('name: Require the latest preceding migration merge'), 'the step no longer requires anything')
+})
+
+test('one read of an unrehearsed preceding migration ends at once with the wording the gate downgrades', async () => {
+  const { awaitPreviewRehearsal } = await import('./merge-queue-contract.mjs')
+  let reads = 0, slept = 0
+  await assert.rejects(awaitPreviewRehearsal({
+    sha: 'a'.repeat(40), budgetMs: 1000, intervalMs: 15000,
+    readStatuses: async () => { reads += 1; return [] }, sleep: async () => { slept += 1 }, log: () => {},
+  }), /did not complete a successful post-merge preview rehearsal within/)
+  assert.equal(reads, 1)
+  assert.equal(slept, 0)
+})
+
 // #4731: queue admission must use the dedicated admission app token, never
 // github.token alone (GITHUB_TOKEN-created queue entries start no merge_group
 // checks) and never a broad authority secret.

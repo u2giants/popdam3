@@ -133,9 +133,12 @@ was reverted within minutes. A parameter change therefore lands as ONE PR, in th
 
 ## Bounded failures
 
-- The gate's preview hold waits 25 minutes (`PREVIEW_HOLD_MAX_SECONDS`), inside the ruleset's
-  90-minute check-response timeout. A group that times out is removed by GitHub and can be
-  re-queued after the hold clears; nothing is merged partially.
+- The gate's preview check no longer waits (popcre/ai-devops#2367, 2026-12-02). The gate is
+  advisory, so its former 25-minute wait (`PREVIEW_HOLD_MAX_SECONDS`) held nothing: measured
+  2026-11-30 to 12-02, 7 of 55 merge groups waited it out, went red and merged anyway. It now
+  reads the preceding migration's rehearsal once. Not yet rehearsed is a notice; a rehearsal that
+  failed still turns the gate red. The promotion lane rehearses and applies in merge order.
+  Older text in this file that describes a 25-minute preview hold is history.
 - **Merge-lane contention waits instead of ejecting** (2026-10-28). When another PR's queue run or
   guarded merge holds `refs/db-coordination/merge`, the `Queue interlock` acquisition retries every
   15 seconds for up to 900 seconds (`scripts/acquire-merge-lane-waiting.mjs`), logging each wait with
