@@ -65,12 +65,18 @@ export function isReserved(version, { env = process.env, cwd = process.cwd(), ls
  * Strip comments, non-DO dollar-quoted bodies (e.g. function bodies), and
  * single-quoted string literals so migration-time statements in top-level SQL
  * and top-level DO blocks remain visible without false positives from prose or
- * stored routine definitions.
+ * stored routine definitions. Refuse single-quoted DO bodies before stripping
+ * them because their executable SQL would otherwise be hidden.
  */
 function stripNonExecutableBodies(sql) {
+  const doHeader = /(?:^|;)\s*do\b(?:\s+language\s+(?:[a-z_][a-z0-9_$]*|"(?:[^"]|"")*"|'(?:[^']|'')*'))?\s*$/i
   return normalizeSql(sql)
-    .replace(/\$([A-Za-z_]*)\$([\s\S]*?)\$\1\$/g, (_whole, _tag, body, offset, source) =>
-      /\bdo(?:\s+language\s+[a-z_][a-z0-9_$]*)?\s*$/i.test(source.slice(0, offset)) ? body : ' ')
+    .replace(/\$([A-Za-z_]\w*|)\$([\s\S]*?)\$\1\$|\b[eE]'(?:\\[\s\S]|[^'\\]|'')*'|(?:\b[uU]&)?'(?:[^']|'')*'/g,
+      (_literal, _tag, body, offset, source) => {
+        if (!doHeader.test(source.slice(0, offset))) return ' '
+        if (body === undefined) throw new Error('single-quoted DO body is not supported')
+        return body
+      })
     .replace(/'(?:[^']|'')*'/g, ' ')
 }
 
@@ -82,7 +88,8 @@ function findUnsupportedShape(sql) {
     if (/\binsert\s+into\b/i.test(statement)) return 'contains DML (INSERT) that dispatch keys do not model'
     if (/\bdelete\s+from\b/i.test(statement)) return 'contains DML (DELETE) that dispatch keys do not model'
     if (/\bmerge\s+into\b/i.test(statement)) return 'contains DML (MERGE) that dispatch keys do not model'
-    if (/(?:^|\b(?:begin|then|else|loop))\s*update\b/i.test(statement) || (/\bwith\b/i.test(statement) && /\)\s*update\b/i.test(statement))) {
+    if (/(?:^|\b(?:begin|then|else|loop))\s*update\b/i.test(statement) ||
+        (/\bwith\b/i.test(statement) && /(?:\)\s*|\bas\b\s*(?:(?:not\s+)?materialized\s*)?\(\s*)update\b/i.test(statement))) {
       return 'contains DML (UPDATE) that dispatch keys do not model'
     }
     if (/(?:^|\b(?:begin|then|else|loop))\s*copy\b/i.test(statement)) return 'contains DML (COPY) that dispatch keys do not model'
