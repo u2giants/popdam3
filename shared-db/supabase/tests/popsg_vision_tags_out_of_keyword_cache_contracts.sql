@@ -54,11 +54,14 @@ begin
      null, 0, 'stale', 'stale',
      setweight(to_tsvector('simple', 'zz1430 example hero'), 'C') || setweight(to_tsvector('simple', 'zzkeeptext'), 'D')
     from public.style_guide_files f where f.id = v_file;
-  -- The batch rebuild handles this file and reports it.
+  -- Restore a stale vision tag in the file cache so the batch must repair it too.
+  update public.style_guide_files
+     set tag_names = array['zz1430 example hero'], tag_search_text = 'zz1430 example hero'
+   where id = v_file;
   -- One-row page starting just before this file: it is the page, and both counts move (#7196).
   select b.last_id, b.files_changed, b.documents_changed into v_last, v_fc, v_dc
     from public.popsg_rebuild_vision_tag_cache_batch('14300000-0000-4000-8000-000000000000', 1) b;
-  if v_last is distinct from v_file or v_dc <> 1 then
+  if v_last is distinct from v_file or v_fc is distinct from 1 or v_dc is distinct from 1 then
     raise exception 'batch page wrong: last %, files %, documents %', v_last, v_fc, v_dc;
   end if;
   -- The rebuilt document keeps the canonical content fingerprint.
@@ -69,9 +72,9 @@ begin
     raise exception 'content_sha256 does not match the rebuilt source identity';
   end if;
   -- Past the last id the walk reports done as (null, 0, 0).
-  select b.last_id, b.files_changed, b.documents_changed into v_last, v_fc, v_dc
+  select b.last_id, b.files_changed, b.documents_changed into strict v_last, v_fc, v_dc
     from public.popsg_rebuild_vision_tag_cache_batch('ffffffff-ffff-4fff-bfff-ffffffffffff', 1) b;
-  if v_last is not null or v_fc <> 0 or v_dc <> 0 then
+  if v_last is not null or v_fc is distinct from 0 or v_dc is distinct from 0 then
     raise exception 'done sentinel wrong: %, %, %', v_last, v_fc, v_dc;
   end if;
   -- A zero limit is refused, not widened to one.
