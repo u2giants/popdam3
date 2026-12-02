@@ -73,7 +73,7 @@ describe("saved-by from NAS logs (popdam3#1342)", () => {
     it("refuses anything ambiguous", () => {
       assert.equal(pickTransfer(v, [ev(10, "create", 0), ev(11, "write", 1880115), ev(50, "write", 1880115, "IML\\asilva")], b), null);
       assert.equal(pickTransfer(v, [ev(10, "create", 0), ev(11, "write", 1880115), ev(40, "delete", 1880115)], b), null);
-      assert.equal(pickTransfer(v, [ev(10, "create", 0), ev(20, "create", 0), ev(21, "write", 1880115)], b), null);
+      assert.equal(pickTransfer(v, [ev(10, "create", 0), ev(400, "create", 0), ev(401, "write", 1880115)], b), null);
       assert.equal(pickTransfer(v, [ev(30000, "create", 0), ev(30001, "write", 1880115)], b), null); // after the snapshot
     });
 
@@ -105,6 +105,47 @@ describe("saved-by from NAS logs (popdam3#1342)", () => {
       const f = async () => new Response(JSON.stringify(n++ === 0 ? { events: [] } : { events: [ev(100, "create", 0), ev(101, "write", 1880115)], errors: { smb: "busy" } }), { status: 200 });
       const [r] = await addNasSavers([vv], { url: "http://nas", token: "t" }, f);
       assert.equal(r.saved_by_nas, undefined);
+    });
+  });
+
+  describe("review findings (popdam3#1357)", () => {
+    const ev = (dt: number, action: string, size: number, user = "IML\\dmoreno"): NasEvent =>
+      ({ source: "smb", time: T + dt, username: user, action, size, path: `/mac/${REL}` });
+    const b = { since: T, until: T + 20000 };
+
+    it("a Drive save survives a failed SMB read", async () => {
+      const d: NasEvent = { source: "drive", time: T + 20, username: "IML\\aagudelo", action: "23", path: `/${REL}` };
+      const f = async () => new Response(JSON.stringify({ events: [d], errors: { smb: "busy" } }), { status: 200 });
+      const [r] = await addNasSavers([v], { url: "http://nas", token: "t" }, f);
+      assert.deepEqual(r.saved_by_nas, { name: "aagudelo", via: "drive", kind: "save" });
+    });
+
+    it("a lone same-size write or rename is not a transfer", () => {
+      assert.equal(pickTransfer(v, [ev(500, "write", 1880115)], b), null);
+      assert.equal(pickTransfer(v, [ev(500, "rename", 1880115)], b), null);
+    });
+
+    it("two arrival records of one copy count as one; far apart they do not", () => {
+      assert.equal(pickTransfer(v, [ev(500, "create", 0), ev(510, "copy", 1880115)], b)?.name, "dmoreno");
+      assert.equal(pickTransfer(v, [ev(500, "create", 0), ev(5000, "copy", 1880115)], b), null);
+    });
+
+    it("a Drive event is not named when another person used Drive on the file in the window", () => {
+      const d = (dt: number, u: string): NasEvent => ({ source: "drive", time: T + dt, username: u, action: "15", path: `/${REL}` });
+      assert.equal(pickSaver(v, [d(20, "IML\\a"), d(600, "IML\\b")]), null);
+      assert.equal(pickSaver(v, [d(20, "IML\\a"), d(600, "IML\\a")])?.name, "a");
+    });
+
+    it("newest versions are looked up first; results keep the original order", async () => {
+      const older = { ...v, mtime: "2026-11-20T00:00:00.000Z", first_taken_at: "2026-11-20T01:00:00.000Z" };
+      const order: number[] = [];
+      const f = async (_u: string, init?: RequestInit) => {
+        order.push(JSON.parse(String(init?.body)).since);
+        return new Response(JSON.stringify({ events: [] }), { status: 200 });
+      };
+      const out = await addNasSavers([older, v], { url: "http://nas", token: "t" }, f);
+      assert.equal(order[0], T - 300);
+      assert.deepEqual(out.map((x) => x.mtime), [older.mtime, v.mtime]);
     });
   });
 });

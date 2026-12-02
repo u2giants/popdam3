@@ -67,8 +67,12 @@ export default function LibraryPage() {
       side: "left",
     });
   // Panel width: dynamic when docked side-by-side, fixed default when overlaying.
+  // Docked: never squeeze the list below its 400px floor (plus the filter sidebar when open).
   const panelWidth = isDesktop
-    ? detailWidth
+    ? Math.max(
+        DETAIL_MIN_WIDTH,
+        Math.min(detailWidth, (typeof window !== "undefined" ? window.innerWidth : 1400) - 400 - (filtersOpen ? 214 : 0) - 16),
+      )
     : Math.min(DETAIL_DEFAULT_WIDTH, Math.max(DETAIL_MIN_WIDTH, (typeof window !== "undefined" ? window.innerWidth : 1200) - 160));
 
   // ── Agent & scan state ──────────────────────────────────────────

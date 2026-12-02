@@ -112,13 +112,10 @@ function recoverStaleJobs(): void {
     if (job.status === "uploading") {
       job.status = "pending";
       recovered++;
-    } else if (job.status === "failed") {
-      // A fresh start (e.g. after the drive or credentials were fixed) gets a
-      // fresh set of attempts, so a failed check-in is never stuck for good.
-      job.status = "pending";
-      job.retryCount = 0;
-      recovered++;
     }
+    // "failed" jobs stay failed: many failures (missing snapshot, 4xx from the
+    // server) never fix themselves, so retrying is left to the user ("Check In"
+    // again) or to a settings change (retryFailedUploads).
   }
   if (recovered > 0) {
     writeJobs(jobs);
