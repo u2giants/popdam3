@@ -173,4 +173,47 @@ describe("saved-by from NAS logs (popdam3#1342)", () => {
       assert.deepEqual(out.map((x) => x.mtime), [older.mtime, v.mtime]);
     });
   });
+
+  describe("review findings (popdam3#1352)", () => {
+    it("ignores events with a blank username", () => {
+      assert.equal(pickSaver(v, [smb(5, "  ", 1880115)]), null);
+      assert.equal(pickTransfer(v, [{ ...smb(60, "", 1880115), action: "copy" }], { since: T, until: T + 3600 }), null);
+    });
+
+    it("an SMB event without a size counts only when one person touched the file", () => {
+      assert.equal(pickSaver(v, [smb(5, "a", 0)])?.name, "a");
+      assert.equal(pickSaver(v, [smb(5, "a", 0), smb(60, "b", 999)]), null);
+    });
+
+    it("reads each question once when versions differ only by folder", async () => {
+      let calls = 0;
+      const f = async () => { calls++; return new Response(JSON.stringify({ events: [] }), { status: 200 }); };
+      const w = { ...v, source_path: "Other/" + REL.split("/").pop() };
+      const x = { ...v, source_path: "Old/" + REL.split("/").pop() };
+      await addNasSavers([w, x], { url: "http://x", token: "t" }, f);
+      assert.equal(calls, 2); // one near read + one transfer read, shared by both versions
+    });
+
+    it("logs one summary when reads fail, and nothing when they succeed", async () => {
+      const logs: Array<Record<string, unknown>> = [];
+      const warn = (_m: string, meta: Record<string, unknown>) => { logs.push(meta); };
+      await addNasSavers([v], { url: "http://x", token: "t" }, async () => new Response("no", { status: 401 }), 20_000, warn);
+      assert.equal(logs.length, 1);
+      assert.ok((logs[0].failures as Record<string, number>).status >= 1);
+      logs.length = 0;
+      await addNasSavers([v], { url: "http://x", token: "t" }, async () => new Response("{", { status: 200 }), 20_000, warn);
+      assert.ok((logs[0].failures as Record<string, number>).parse >= 1);
+      logs.length = 0;
+      await addNasSavers([v], { url: "http://x", token: "t" }, async () => new Response(JSON.stringify({ events: [] }), { status: 200 }), 20_000, warn);
+      assert.equal(logs.length, 0);
+    });
+
+    it("a past deadline stops reading and is reported", async () => {
+      const logs: Array<Record<string, unknown>> = [];
+      let calls = 0;
+      await addNasSavers([v], { url: "http://x", token: "t" }, async () => { calls++; return new Response("{}"); }, -1, (_m, meta) => logs.push(meta));
+      assert.equal(calls, 0);
+      assert.ok((logs[0].failures as Record<string, number>).deadline >= 1);
+    });
+  });
 });
