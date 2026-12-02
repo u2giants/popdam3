@@ -154,7 +154,6 @@ app.whenReady().then(async () => {
     updateUploadProgress(checkoutId, percent);
     sendToRenderer("checkouts-changed");
     updateTrayIcon();
-    autoInstaller?.onCheckoutsChanged();
   });
   // Seafile check-ins stay in 'verifying' after upload until the bridge agent
   // confirms receipt on the Synology — keep them visible, don't mark complete.
@@ -216,6 +215,8 @@ app.whenReady().then(async () => {
   onCheckoutsChanged(() => {
     sendToRenderer("checkouts-changed");
     updateTrayIcon();
+    // Every unblock path (upload, discard, Seafile verify) funnels through here.
+    autoInstaller?.onCheckoutsChanged();
   });
 
   // Heartbeat — reads deviceId dynamically so it works after OAuth sign-in
@@ -299,5 +300,8 @@ app.on("before-quit", (event) => {
   if (choice === 1) {
     quitConfirmed = true;
     app.quit();
+  } else {
+    // A silent update restart was blocked by a new checkout; retry later.
+    autoInstaller?.onInstallAborted();
   }
 });
