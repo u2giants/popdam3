@@ -18,8 +18,9 @@ import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 
 export const FROZEN = /merges are paused for a production run/
-// Standing rule: no automated wait over 30 minutes. The freeze TTL is 30, so a
-// 30-minute budget covers any freeze that was live when the check started.
+// Standing rule: no automated wait over 30 minutes. The backstop freeze TTL is
+// 30, but production qualification takes it over with up to 45 (#7394); a group
+// still frozen after 30 minutes fails closed and is re-queued, as before.
 export const DEFAULT_WAIT_SECONDS = 30 * 60
 
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
