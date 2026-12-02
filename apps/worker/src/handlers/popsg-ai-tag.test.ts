@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { handlePopSGAiTag, popsgVisionTags, tagPopSGFile, type PopSGVisionFile } from "./popsg-ai-tag.js";
+import { getColabVisionConfig, resetColabVisionConfigCacheForTests } from "../colab-vision-api.js";
+import { META_MUSE_CONTRIBUTOR_MODEL, MetaModelApiError } from "../meta-model-api.js";
 import { ZaiCodingError } from "../zai-coding.js";
 import type { OpState } from "../types.js";
 
@@ -95,39 +97,61 @@ test("skips terminal content_filtered and image_unavailable failures on vision-v
   assert.deepEqual(seen.sort(), ["c", "d"]);
 });
 
-test("tagPopSGFile records content_filtered without retrying and returns unavailable (#1505)", async () => {
+const refusalFile = file("11111111-1111-4111-8111-111111111111");
+const refusalDeps = {
+  fetchImageData: async () => ({ base64: "AA==", mimeType: "image/jpeg" }),
+  loadCatalog: async () => ({ licensorMap: {}, licensors: new Map(), properties: [], propertyCharacters: new Map(), licensorCharacters: new Map() }),
+  buildPrompt: async () => "system prompt",
+  getApiKey: async () => "",
+};
+
+for (const [model, error] of [
+  ["z-ai/glm-5.3-flash", new ZaiCodingError(400, JSON.stringify({ contentFilter: [{ level: 2, role: "user" }], error: { code: "1301", message: "System detected potentially unsafe or sensitive content" } }))],
+  [META_MUSE_CONTRIBUTOR_MODEL, new MetaModelApiError(400, JSON.stringify({ detail: "x".repeat(300), error: { code: "content_filter" } }))],
+] as const) {
+  test(`tagPopSGFile records a ${error.name} refusal as content_filtered without retrying`, async (t) => {
+    const callModel = t.mock.fn(async () => { throw error; });
+    const writeState = t.mock.fn(async (_fileId: string, _fields: Record<string, unknown>) => {});
+    const outcome = await tagPopSGFile(refusalFile, model, 4, [], { ...refusalDeps, callModel, writeState });
+    assert.equal(callModel.mock.callCount(), 1);
+    assert.equal(outcome.outcome, "unavailable");
+    assert.equal(writeState.mock.callCount(), 1);
+    const [fileId, fields] = writeState.mock.calls[0].arguments;
+    assert.equal(fileId, refusalFile.id);
+    assert.equal(fields.status, "failed");
+    assert.equal(fields.error_code, "content_filtered");
+    assert.equal(fields.attempt_count, 4);
+  });
+}
+
+test("tagPopSGFile keeps a Colab HTTP 400 content refusal through structured output", async (t) => {
+  resetColabVisionConfigCacheForTests();
+  t.after(resetColabVisionConfigCacheForTests);
+  await getColabVisionConfig(async () => ({
+    found: true, baseUrl: "https://colab.example.com", apiKey: "test", autoShutdown: false,
+  }));
+  const fetch = t.mock.method(globalThis, "fetch", async () =>
+    new Response(JSON.stringify({ error: { code: "content_filter" } }), { status: 400 }));
   const writes: Array<{ fileId: string; fields: Record<string, unknown> }> = [];
-  let modelCalls = 0;
-  const outcome = await tagPopSGFile(file("f1"), "z-ai/glm-5.3-flash", 4, [], {
-    fetchImageData: async () => ({ base64: "AA==", mimeType: "image/jpeg" }),
-    loadCatalog: async () => ({ licensorMap: {}, licensors: new Map(), properties: [], propertyCharacters: new Map(), licensorCharacters: new Map() }),
-    buildPrompt: async () => "system prompt",
-    getApiKey: async () => "",
-    callModel: async () => {
-      modelCalls++;
-      throw new ZaiCodingError(400, JSON.stringify({ contentFilter: [{ level: 2, role: "user" }], error: { code: "1301", message: "System detected potentially unsafe or sensitive content" } }));
-    },
+  const outcome = await tagPopSGFile(refusalFile, "colab-direct/qwen", 1, [], {
+    ...refusalDeps,
     writeState: async (fileId, fields) => { writes.push({ fileId, fields }); },
   });
-  assert.equal(modelCalls, 1);
+  assert.equal(fetch.mock.callCount(), 1);
   assert.equal(outcome.outcome, "unavailable");
   assert.equal(writes.length, 1);
-  assert.equal(writes[0].fileId, "f1");
-  assert.equal(writes[0].fields.status, "failed");
   assert.equal(writes[0].fields.error_code, "content_filtered");
-  assert.equal(writes[0].fields.attempt_count, 4);
 });
 
-test("tagPopSGFile keeps a generic error mentioning content_filter as a retryable ai_call failure (#1584)", async () => {
+test("tagPopSGFile records a generic content_filter error as ai_call after one model call (#1584)", async (t) => {
+  const callModel = t.mock.fn(async () => { throw new Error("HTTP 403: proxy denied /content_filter"); });
   const writes: Array<{ fileId: string; fields: Record<string, unknown> }> = [];
-  const outcome = await tagPopSGFile(file("f2"), "z-ai/glm-5.3-flash", 2, [], {
-    fetchImageData: async () => ({ base64: "AA==", mimeType: "image/jpeg" }),
-    loadCatalog: async () => ({ licensorMap: {}, licensors: new Map(), properties: [], propertyCharacters: new Map(), licensorCharacters: new Map() }),
-    buildPrompt: async () => "system prompt",
-    getApiKey: async () => "",
-    callModel: async () => { throw new Error("HTTP 403: proxy denied /content_filter"); },
+  const outcome = await tagPopSGFile(refusalFile, "z-ai/glm-5.3-flash", 2, [], {
+    ...refusalDeps,
+    callModel,
     writeState: async (fileId, fields) => { writes.push({ fileId, fields }); },
   });
+  assert.equal(callModel.mock.callCount(), 1);
   assert.equal(outcome.outcome, "failed");
   assert.equal(writes.length, 1);
   assert.equal(writes[0].fields.error_code, "ai_call");

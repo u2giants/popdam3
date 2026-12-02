@@ -6,13 +6,12 @@
 // like AI_TAG_PARALLEL_RUN; its run_id must equal the operation's run_id.
 import { db } from "../supabase.js";
 import { logger } from "../logger.js";
-import { isContentFilterError, OpenRouterError } from "../openrouter.js";
 import type { BatchResult, OpState } from "../types.js";
 import { parallelTagRun, type ParallelTagRun } from "./ai-tag-parallel.js";
 import { settledPool, isRetryableStructuredOutputError } from "./ai-tagging.js";
 import {
   buildImageTaggingMessages, buildImageTaggingPrompt, callTagAssetModel, fetchImageData,
-  getAiTaggingApiKey, TAG_LADDER_BUDGET_MS,
+  getAiTaggingApiKey, isTagProviderContentFilterRefusal, TAG_LADDER_BUDGET_MS,
 } from "./ai-tagging-shared.js";
 import { normalizePopSGTag, type PopSGTagFacet } from "./popsg-tags.js";
 import { loadPopSGCatalog, loadPopSGFileScrapeCharacters, resolvePopSGGuide, type PopSGGuide } from "./popsg-catalog-guide.js";
@@ -219,9 +218,8 @@ export async function tagPopSGFile(
     } catch (e) {
       lastError = e instanceof Error ? e.message : String(e);
       recordPopSGHost((e as { providerInfo?: { provider?: string | null } })?.providerInfo?.provider, false);
-      // Only a provider HTTP error (OpenRouter or z.ai) can be a content-filter refusal; a generic
-      // error that merely mentions "content_filter" stays a retryable ai_call failure (#1584).
-      if (e instanceof OpenRouterError && isContentFilterError(e)) {
+      // Require a provider error so generic errors stay eligible for later passes (#1584).
+      if (isTagProviderContentFilterRefusal(e)) {
         contentFiltered = true;
         break;
       }
