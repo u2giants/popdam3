@@ -1033,12 +1033,14 @@ export async function tick(): Promise<void> {
   const groupingRetryReady = grouping && isDueAutoResume("rebuild-style-groups", grouping) &&
     !otherRunningKeys.some(key => getLane(key) === getLane("rebuild-style-groups")) &&
     !runningTagConflict("rebuild-style-groups", otherRunningKeys);
+  let parallelYieldRefused = false;
   if (parallelRun?.status === "running" && (grouping?.status === "queued" || groupingRetryReady)) {
     const yielded: OpState = {...parallelRun, status: "queued", queue_position: Number.MAX_SAFE_INTEGER, updated_at: new Date().toISOString()};
     if (await persistOpState("ai-tag-parallel", yielded, {onlyIfRunning: true, expectedRevision: parallelRun.state_revision ?? 0})) {
       logger.info("tick: parallel tagging yielded to style group rebuild");
+      return;
     }
-    return;
+    parallelYieldRefused = true;
   }
 
   for (const [nextOpKey, nextOp] of queuedEntries) {
@@ -1067,10 +1069,6 @@ export async function tick(): Promise<void> {
     activeLanes.add(lane);
   }
 
-  if (runningEntries.length === 0) {
-    return; // Nothing to do — idle
-  }
-
   // Round-robin: pick least-recently-updated running op
   runningEntries.sort((a, b) => {
     const aTime = a[1].updated_at ? new Date(a[1].updated_at).getTime() : 0;
@@ -1078,7 +1076,11 @@ export async function tick(): Promise<void> {
     return aTime - bTime;
   });
 
-  const [opKey, opState] = runningEntries[0] as [string, OpState];
+  // A refused yield can mean tagging changed after the snapshot. Keep its
+  // lane reserved until the next read and dispatch only independent work.
+  const nextRun = runningEntries.find(([key]) => !parallelYieldRefused || key !== "ai-tag-parallel");
+  if (!nextRun) return;
+  const [opKey, opState] = nextRun;
 
   // A promotion or retry save assigned a new revision. Pick it up on the next
   // tick before ERP classification checks that revision to authorize writes.
