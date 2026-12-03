@@ -182,7 +182,7 @@ export async function refreshSharedAiConfig(): Promise<SharedAiConfigSnapshot | 
 
 /** Returns the cached snapshot, loading/refreshing if stale. */
 export async function getSharedAiConfig(): Promise<SharedAiConfigSnapshot | null> {
-  if (lastGoodSnapshot && Date.now() < nextRefreshAt) {
+  if (Date.now() < nextRefreshAt) {
     return lastGoodSnapshot;
   }
   return refreshSharedAiConfig();

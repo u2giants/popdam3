@@ -109,4 +109,19 @@ describe("shared-ai-config", () => {
     assert.equal(await getSharedPopdamKey("openrouter"), null);
     assert.equal((await getSharedPopdamFeature("text_classification"))?.primary_model, "anthropic/claude-haiku-4.5");
   });
+
+  it("backs off after a cold-start failure instead of retrying on every lookup", async () => {
+    let calls = 0;
+    setSharedAiConfigTestHooks({
+      secret: secretHex,
+      loader: async () => {
+        calls += 1;
+        throw new Error("cold start failure");
+      },
+    });
+    assert.equal(await getSharedPopdamKey("openai"), null);
+    assert.equal(await getSharedPopdamKey("openai"), null);
+    assert.equal(await getSharedPopdamFeature("vision_tagging"), null);
+    assert.equal(calls, 1);
+  });
 });

@@ -1,7 +1,9 @@
 import { err, json } from "../http.ts";
 import { serviceClient } from "../service-client.ts";
+import { getSharedPopdamKey, getSharedPopdamRuntimeConfig } from "../shared-ai-config.ts";
 
-const MODEL = "gpt-5.6-luna";
+const DEFAULT_MODEL = "gpt-5.6-luna";
+const FEATURE_KEY = "grid_ai_helper";
 type Field = { key: string; label: string };
 
 function outputText(payload: Record<string, unknown>): string {
@@ -22,9 +24,16 @@ export async function handlePlanGridBulkEdit(body: Record<string, unknown>) {
     .slice(0, 120);
   if (!instruction || !fields.length) return err("Instruction and editable fields are required", 400);
 
-  const { data, error } = await serviceClient().from("admin_config").select("value").eq("key", "OPENAI_API_KEY").maybeSingle();
-  if (error) return err("Could not read OpenAI configuration", 500);
-  const apiKey = typeof data?.value === "string" ? data.value : "";
+  const client = serviceClient();
+  const sharedRuntime = await getSharedPopdamRuntimeConfig(client).catch(() => null);
+  const assigned = sharedRuntime?.assignments?.find((a) => a.feature_key === FEATURE_KEY)?.primary_model;
+  const MODEL = (assigned ?? "").replace(/^[^/]+\//, "").trim() || DEFAULT_MODEL;
+  let apiKey = (await getSharedPopdamKey(client, "openai").catch(() => null)) ?? "";
+  if (!apiKey) {
+    const { data, error } = await client.from("admin_config").select("value").eq("key", "OPENAI_API_KEY").maybeSingle();
+    if (error) return err("Could not read OpenAI configuration", 500);
+    apiKey = typeof data?.value === "string" ? data.value : "";
+  }
   if (!apiKey) return err("OPENAI_API_KEY is not configured", 400);
 
   const response = await fetch("https://api.openai.com/v1/responses", {
