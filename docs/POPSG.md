@@ -187,17 +187,14 @@ A `pg_cron` job (`nightly-sg-crawl`) fires at **02:00 UTC every day** (= 9pm EST
 
 ---
 
-## Style Guide Sources (`sku_files_used`) — files-used resolution
+## Style Guide Sources
 
-A SKU's **"Style Guide Sources"** panel (`StyleGroupDetailPanel.tsx`) lists the licensor source files used to make a design. Data flow:
+A licensed SKU's **Style Guide Sources** panel (`StyleGroupDetailPanel.tsx`) shows two lists:
 
-```
-licensing-sheet / tech-pack PDF
-  └─ text extracted by the PDF backfill (pdf_text_samples)  [see AGENTS.md "PDF text backfill"]
-       └─ "Files Used:" section parsed → sku_files_used (sku, file_name, source)
-            └─ resolved to a real style_guide_files row → style_guide_file_id
-                 └─ panel shows the resolved file (or "unresolved")
-```
+- **Source art files** shows the original `sku_files_used.file_name` values from the licensing sheet or tech pack's “Files Used” list.
+- **Licensor style guides** shows `sku_style_guide_links` rows with the guide label, source system, match method, and source filename when present. Badges flag multiple portal matches and confidence below 100%.
+
+The legacy `sku_files_used.style_guide_file_id` remains stored for historical use and is hidden from the panel. If either lookup fails, the panel shows “Style guide sources unavailable.” The empty message appears after both lookups succeed with no records for the SKU.
 
 **Scoping rule (migration `20260610070731`, 2026-06-10):** only a **PDF whose filename contains `licensing sheet` / `license sheet` / `tech pack` / `techpack`** may produce `sku_files_used` rows — enforced by `is_style_guide_source_pdf(file_type, filename)`. This gates **all three** write paths:
 1. `parse_pdf_files_used()` (the `pdf_text_samples` AFTER-INSERT trigger + the `backfill_pdf_files_used()` admin RPC)
