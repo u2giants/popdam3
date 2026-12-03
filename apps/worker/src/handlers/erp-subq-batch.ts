@@ -36,6 +36,8 @@ export const ERP_CATEGORY_RULES = `Categories (pick exactly one):
 
 Company rules:
 - "MDF letter", "canvas", "MDF box", "printed glass" and "shadowbox" items are Wall.
+- Doormats (coir, rubber, outdoor or shaped mats) and all floor mats are Floor, never Garden or Wall (owner 2026-12-03).
+- MDF blocks are Tabletop (owner 2026-12-03).
 - When the past decisions below show a clear convention for a product type, follow it.
 - If the description is ambiguous, give a low confidence instead of guessing.`;
 
