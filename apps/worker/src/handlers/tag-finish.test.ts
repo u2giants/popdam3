@@ -115,7 +115,7 @@ test("a named character outside the records is still a search tag", () => {
 });
 
 test("scan debris and form text never become tags", () => {
-  for (const junk of ["mdsh7sesc02", "c0010dynx01", "art_piece", "____new structure", "classic_glu_13_cmyk", "pantone 186 c", "pms 267 c", "legal line", "upc sticker", "prop 65 label", "dimensions 24 x 36", "page 2 of 3", "wip version 3", "dollar general fw26", "burlington ss 2026", "dollar general summer 2027", "ey friends and al related character", "character licensed", "pop creations", "albert hazan", "sarbani ghosh"]) {
+  for (const junk of ["mdsh7sesc02", "c0010dynx01", "art_piece", "____new structure", "classic_glu_13_cmyk", "Pantone 186 C", "pms 267 c", "  Legal   Line ", "upc sticker", "prop 65 label", "dimensions 24 x 36", "page 2 of 3", "wip version 3", "dollar general fw26", "burlington ss 2026", "dollar general summer 2027", "ey friends and al related character", "character licensed", "pop creations"]) {
     assert.ok(isJunkTag(junk), junk);
   }
 });
@@ -127,8 +127,31 @@ test("real search words survive the junk rule", () => {
 });
 
 test("a character sharing a designer's first name keeps its tag", () => {
-  const r = finishTagResult({ tagData: { ai_description: "x", asset_tags: [tag("peter pan"), tag("amy rose"), tag("luis"), tag("legal line")] }, characterIds: [], characterNames: new Map(), filename: null, licensed: false, designerFirstNames: new Set(["peter", "amy", "luis"]) });
-  assert.deepEqual(tags(r), ["peter pan", "amy rose"]);
+  const modelTags = [tag("peter pan"), tag("amy rose"), tag("james and the giant peach")];
+  const r = finishTagResult({
+    tagData: { asset_tags: modelTags, character_names: ["Amy Rose"] },
+    characterIds: ["peter"],
+    characterNames: new Map([["peter", "Peter Pan (Disney)"]]),
+    propertyName: "James and the Giant Peach",
+    filename: null,
+    licensed: true,
+    designerFirstNames: new Set(["peter", "amy", "james"]),
+  });
+  assert.deepEqual(r.tagData.asset_tags, modelTags);
+});
+
+test("model tags and sheet packaging both reject names from the designer list", () => {
+  const input = {
+    characterIds: [],
+    characterNames: new Map<string, string>(),
+    filename: null,
+    licensed: false,
+    designerFirstNames: new Set(["luis", "albert", "sarbani", "peter"]),
+  };
+  for (const value of ["Luis", " Luis  Herrera ", "Albert Hazan", "Sarbani Ghosh", "Peter Pan Box"]) {
+    assert.deepEqual(tags(finishTagResult({ ...input, tagData: { asset_tags: [tag(value)] } })), [], value);
+    assert.deepEqual(tags(finishTagResult({ ...input, tagData: {}, sheet: { packaging_type: value } })), [], value);
+  }
 });
 
 test("sheet packaging survives even though the same words are blocked from the model", () => {
