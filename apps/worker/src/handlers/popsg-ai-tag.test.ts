@@ -197,13 +197,17 @@ test("recordPopSGHost accumulates counts, throttles to 60s, logs window_ms/since
 
 for (const [label, error, expectedHosts] of [
   ["OpenRouterError with endpoint (takes precedence over providerInfo)", Object.assign(new OpenRouterError(429, "rate limited", { provider: "Novita" }), { endpoint: "straitly" }), { straitly: { ok: 0, failed: 1 } }],
+  ["OpenRouterError with endpoint openrouter and providerInfo.provider (prefers upstream provider)", Object.assign(new OpenRouterError(400, "bad", { provider: "AtlasCloud" }), { endpoint: "openrouter" }), { AtlasCloud: { ok: 0, failed: 1 } }],
+  ["OpenRouterError with endpoint openrouter and providerInfo.refusedProvider (prefers refused upstream provider)", Object.assign(new OpenRouterError(400, "refused", { refusedProvider: "Novita" }), { endpoint: "openrouter" }), { Novita: { ok: 0, failed: 1 } }],
+  ["OpenRouterError with endpoint openrouter and empty providerInfo (falls back to openrouter)", Object.assign(new OpenRouterError(502, "bad gateway"), { endpoint: "openrouter" }), { openrouter: { ok: 0, failed: 1 } }],
   ["transport Error with endpoint", Object.assign(new Error("fetch failed"), { endpoint: "straitly" }), { straitly: { ok: 0, failed: 1 } }],
   ["StructuredOutput ladder exhausted with attempts across hosts", Object.assign(new Error("Structured output failed: tool_named: 429; json_object: bad"), {
     attempts: [
       { method: "tool_named", status: "failed", latencyMs: 10, endpoint: "straitly", endpointFailure: true },
-      { method: "json_object", status: "failed", latencyMs: 20, providerInfo: { provider: "Novita" } },
+      { method: "json_object", status: "failed", latencyMs: 20, endpoint: "openrouter", providerInfo: { provider: "Novita" } },
+      { method: "json_schema", status: "failed", latencyMs: 25, endpoint: "openrouter", providerInfo: { refusedProvider: "DeepInfra" } },
     ],
-  }), { straitly: { ok: 0, failed: 1 }, Novita: { ok: 0, failed: 1 } }],
+  }), { straitly: { ok: 0, failed: 1 }, Novita: { ok: 0, failed: 1 }, DeepInfra: { ok: 0, failed: 1 } }],
   ["ZaiCodingError", new ZaiCodingError(500, "server error"), { "zai-coding": { ok: 0, failed: 1 } }],
   ["MetaModelApiError with attempts", Object.assign(new MetaModelApiError(503, "overloaded"), {
     attempts: [{ method: "json_schema", status: "failed", latencyMs: 10 }],
