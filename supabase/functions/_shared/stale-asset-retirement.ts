@@ -19,6 +19,19 @@ export function isRevivableRetirement(lastNewRelativePath: string | null | undef
   return lastNewRelativePath.startsWith(RETIRED_STALE_MARKER) || lastNewRelativePath === RETIRED_MISSING_MARKER;
 }
 
+/** A successful revival advances last_seen_at in the same write that restores the asset. */
+export function revivalSeenAt(
+  history: { new_relative_path: string; detected_at: string } | null,
+  lastSeenAt: string,
+  now: number,
+): string | null {
+  if (!history || !isRevivableRetirement(history.new_relative_path)) return null;
+  const retiredAt = Date.parse(history.detected_at);
+  if (Date.parse(lastSeenAt) > retiredAt) return null;
+  // Advance past the marker even if the database and edge clocks differ slightly.
+  return new Date(Math.max(now, retiredAt + 1)).toISOString();
+}
+
 export interface RetirementIdentity {
   id: string;
   filename: string | null;

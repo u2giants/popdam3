@@ -80,9 +80,9 @@ import { assignStyleGroup, STYLE_GROUP_ASSIGNMENT_COLUMNS, unassignStyleGroup } 
 import {
   AI_INHERITANCE_COLUMNS,
   inheritedAiFields,
-  isRevivableRetirement,
   RETIRED_MISSING_MARKER,
   RETIRED_STALE_MARKER,
+  revivalSeenAt,
   staleRetirementRefusal,
 } from "../_shared/stale-asset-retirement.ts";
 import { findSurvivingCopy } from "../_shared/surviving-copy.ts";
@@ -1350,20 +1350,21 @@ async function handleIngest(
     // A file back at the path of a record retired as stale, or retired because
     // the file had vanished from the NAS, is live again. Other soft deletes
     // (purges, duplicates) stay deleted.
-    let revive = false;
+    let revivedAt: string | null = null;
     if (existingByPath.is_deleted) {
-      const { data: lastHistory } = await db
+      const { data: lastHistory, error: historyError } = await db
         .from("asset_path_history")
-        .select("new_relative_path")
+        .select("new_relative_path, detected_at")
         .eq("asset_id", existingByPath.id)
         .order("detected_at", { ascending: false })
         .limit(1)
         .maybeSingle();
-      revive = isRevivableRetirement(lastHistory?.new_relative_path);
+      if (historyError) return err(historyError.message, 500);
+      revivedAt = revivalSeenAt(lastHistory, existingByPath.last_seen_at, Date.now());
     }
 
     const updateFields: Record<string, unknown> = {
-      ...(revive ? { is_deleted: false } : {}),
+      ...(revivedAt ? { is_deleted: false } : {}),
       filename,
       file_type: fileType,
       file_size: fileSize,
@@ -1373,7 +1374,7 @@ async function handleIngest(
       file_created_at: fileCreatedAt || modifiedAt,
       quick_hash: quickHash,
       quick_hash_version: quickHashVersion,
-      last_seen_at: new Date().toISOString(),
+      last_seen_at: revivedAt ?? new Date().toISOString(),
       // The file is on the NAS (seen by the walk; changed enough to ingest),
       // so any "no longer on the NAS" mark is cleared.
       file_missing_at: null,
@@ -1394,7 +1395,11 @@ async function handleIngest(
     const { last_seen_at: _seen, ...updateCandidate } = updateFields;
     const updateDiff = changedFields(existingByPath as Record<string, unknown>, updateCandidate);
     if (Object.keys(updateDiff).length > 0) {
-      const updateQuery = db.from("assets").update({ ...updateDiff, last_seen_at: updateFields.last_seen_at }).eq("id", existingByPath.id);
+      let updateQuery = db.from("assets").update({ ...updateDiff, last_seen_at: updateFields.last_seen_at }).eq("id", existingByPath.id);
+      if (revivedAt) {
+        // A concurrent revival can consume the marker before a subsequent purge.
+        updateQuery = updateQuery.eq("is_deleted", true).eq("relative_path", relativePath).eq("last_seen_at", existingByPath.last_seen_at);
+      }
       const { data: updatedRows, error: updateError } = INDEXED_WRITE_MEASUREMENT ? await updateQuery.select("id") : await updateQuery;
       logIndexedWriteResult("public.assets", "ingest-update", 1, updateError ? 0 : INDEXED_WRITE_MEASUREMENT ? updatedRows?.length ?? null : null);
 
