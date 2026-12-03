@@ -14,7 +14,7 @@
 -- 'cpt_link:<link id>:<agree_count>'). The sandbox item service writes items to
 -- plm."itemHeader" (designflow-item-master config/table-schema-map.js; see
 -- 20261225130904); dflow."itemHeader" is a stale copy (read live 2026-11-29).
--- No grants: sandbox services run as the postgres pooler admin (same as
+-- Only the postgres pooler admin reads and writes the sandbox HTS tables (as in
 -- 20261106050346). Item and MG ids are plain integers, no FKs (the pair shares
 -- one shape; production hts_rag also carries alsand rows).
 -- Idempotent (safe on top of a partial 20261225152504). Rollback: drop the two tables, their _history tables, the
