@@ -63,6 +63,7 @@ export default function OrdersPage() {
   // matches the database saw. count null = not known yet (or legacy fallback).
   const [findResult, setFindResult] = useState<{ position: number; count: number | null } | null>(null);
   const findGeneration = useRef(0);
+  const lastAppliedFindStep = useRef(0);
   const [bambooRoseOpen, setBambooRoseOpen] = useState(false);
   const [clearOpen, setClearOpen] = useState(false);
   const [buySheetOpen, setBuySheetOpen] = useState(false);
@@ -234,6 +235,7 @@ export default function OrdersPage() {
         const match = await findOrderListRow({ ...request, occurrence: target });
         if (generation !== findGeneration.current) return;
         if (!match) return;
+        lastAppliedFindStep.current = generation;
         setFindResult({ position: target, count: match.matchCount ?? total ?? null });
         setHighlightedRowId(match.rowId);
         navigateToOrderListMatch(api, match.index);
@@ -246,8 +248,8 @@ export default function OrdersPage() {
 
   useEffect(() => {
     const term = search.trim();
+    const generation = ++findGeneration.current;
     if (!term) {
-      findGeneration.current += 1;
       setHighlightedRowId(null);
       setFindResult(null);
       return;
@@ -258,7 +260,8 @@ export default function OrdersPage() {
       if (!api) return;
       try {
         const match = await findOrderListRow(buildFindRequest());
-        if (cancelled) return;
+        // The first match still matters if a step found no row.
+        if (cancelled || lastAppliedFindStep.current > generation) return;
         if (!match) {
           setHighlightedRowId(null);
           setFindResult({ position: 0, count: 0 });
@@ -269,7 +272,7 @@ export default function OrdersPage() {
         setHighlightedRowId(match.rowId);
         navigateToOrderListMatch(api, match.index);
       } catch (error) {
-        if (cancelled) return;
+        if (cancelled || lastAppliedFindStep.current > generation) return;
         toast.error((error as Error).message);
       }
     }, 300);
