@@ -93,13 +93,16 @@ function splitParentBase(p) {
 function findLoggedMatch(row, logRows) {
   const [oldParent, oldBase] = splitParentBase(row.old_path);
   const [, newBase] = splitParentBase(row.new_path);
+  let parentAtLog = oldParent;
   for (let i = 0; i < logRows.length; i++) {
     const l = logRows[i];
     if (l.reverted_at != null) continue;
-    const parentAtLog = oldParent ? forwardMap(oldParent, logRows.slice(0, i)) : "";
     const candOld = parentAtLog ? `${parentAtLog}/${oldBase}` : oldBase;
     const candNew = parentAtLog ? `${parentAtLog}/${newBase}` : newBase;
     if (l.old_path === candOld && l.new_path === candNew) return l;
+    if (parentAtLog) {
+      parentAtLog = forwardMap(parentAtLog, [l]);
+    }
   }
   return null;
 }
@@ -402,7 +405,7 @@ export async function run(argvOrCtx = process.argv, ctxArg = {}) {
     for (const s of steps) {
       let r;
       try {
-        r = ssh(`mv -n ${shq(disk(s.from))} ${shq(disk(s.to))} && [ ! -e ${shq(disk(s.from))} ] && [ -d ${shq(disk(s.to))} ] && echo ok`);
+        r = ssh(`[ ! -e ${shq(disk(s.to))} ] && mv -n ${shq(disk(s.from))} ${shq(disk(s.to))} && [ ! -e ${shq(disk(s.from))} ] && [ -d ${shq(disk(s.to))} ] && echo ok`);
       } catch (e) {
         throw new Error(`rename failed for ${s.from}; batch ${batchId} stopped, revert with --revert ${batchId}: ${e.message}`);
       }
@@ -423,14 +426,14 @@ commit;`);
         let rbOut;
         let rbErr;
         try {
-          rbOut = ssh(`mv -n ${shq(disk(s.to))} ${shq(disk(s.from))} && [ -d ${shq(disk(s.from))} ] && [ ! -e ${shq(disk(s.to))} ] && echo ok`);
+          rbOut = ssh(`[ ! -e ${shq(disk(s.from))} ] && mv -n ${shq(disk(s.to))} ${shq(disk(s.from))} && [ ! -e ${shq(disk(s.to))} ] && [ -d ${shq(disk(s.from))} ] && echo ok`);
         } catch (err) {
           rbErr = err;
         }
         if (rbErr || rbOut !== "ok") {
           const rbMsg = rbErr ? rbErr.message : `unexpected output: ${rbOut}`;
           throw new Error(
-            `database update failed for ${s.from} (${e.message}); rollback failed (${rbMsg}); folder left at ${s.to}; run --revert ${batchId}`,
+            `database update failed for ${s.from} (${e.message}); rollback failed (${rbMsg}); folder left at ${s.to} (not logged in DB) — move ${s.to} back to ${s.from} manually before running --revert ${batchId}`,
           );
         }
         throw new Error(`database update failed for ${s.from}; that folder was renamed back. ${e.message}`);

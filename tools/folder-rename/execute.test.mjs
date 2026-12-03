@@ -178,7 +178,18 @@ function makeTempEnv({ csvRows = [], assets = [], styleGroups = [], checkouts = 
     // Pattern: mv -n src dst && ...
     if (cmd.startsWith("mv -n ")) {
       const [src, dst] = qs.map(mapHostPath);
-      if (!fs.existsSync(src) || fs.existsSync(dst)) return "";
+      if (!fs.existsSync(src)) return "";
+      if (fs.existsSync(dst)) {
+        if (fs.statSync(dst).isDirectory()) {
+          // Real POSIX `mv -n src dst` nests src inside dst when dst is a directory
+          fs.renameSync(src, path.join(dst, path.basename(src)));
+          if (cmd.includes("&& echo ok")) {
+            return !fs.existsSync(src) && fs.existsSync(dst) && fs.statSync(dst).isDirectory() ? "ok" : "";
+          }
+          return "";
+        }
+        return "";
+      }
       fs.mkdirSync(path.dirname(dst), { recursive: true });
       fs.renameSync(src, dst);
       if (cmd.includes("&& echo ok")) {
@@ -596,7 +607,7 @@ test("rename failure names the batch id and writes run log", async (t) => {
   env.writeFiles(["Root/A/f.psd"]);
 
   const failingSsh = (cmd, input) => {
-    if (cmd.startsWith("mv -n ")) throw new Error("ssh permission denied");
+    if (cmd.includes("mv -n ")) throw new Error("ssh permission denied");
     return env.ssh(cmd, input);
   };
 
@@ -661,7 +672,7 @@ test("rollback failure keeps both DB error and left-folder error with batch id",
   };
   let mvCount = 0;
   const sshRollbackFail = (cmd, input) => {
-    if (cmd.startsWith("mv -n ")) {
+    if (cmd.includes("mv -n ")) {
       mvCount++;
       if (mvCount === 2) throw new Error("nas disconnected");
     }
@@ -682,7 +693,7 @@ test("rollback failure keeps both DB error and left-folder error with batch id",
   const batchId = fs.readFileSync(path.join(env.logDir, logs[0]), "utf8").match(/batch_id: ([0-9a-f-]+)/)[1];
   assert.match(err.message, /statement timeout/);
   assert.match(err.message, /nas disconnected/);
-  assert.ok(err.message.includes(`folder left at Root/B; run --revert ${batchId}`));
+  assert.ok(err.message.includes(`folder left at Root/B (not logged in DB) — move Root/B back to Root/A manually before running --revert ${batchId}`));
 });
 
 test("revert refuses when old path exists on disk", async (t) => {
@@ -865,4 +876,98 @@ test("revert db failure moves folder back and writes revert log", async (t) => {
   assert.equal(env.db.renameLog[0].reverted_at, null);
   const revLog = fs.readFileSync(path.join(env.logDir, `run-revert-rev-db-fail-${fwd.batchId.slice(0, 8)}.md`), "utf8");
   assert.match(revLog, /stopped: revert database update failed/);
+});
+
+test("forward mv-time guard refuses without nesting if target appears after preconditions pass", async (t) => {
+  const env = makeTempEnv({
+    csvRows: [{ old_path: "Root/A", new_path: "Root/B", rule: "r" }],
+    assets: [{ relative_path: "Root/A/f.psd", customer: "C", program: "P" }],
+  });
+  t.after(env.cleanup);
+  env.writeFiles(["Root/A/f.psd"]);
+
+  const raceSsh = (cmd, input) => {
+    const out = env.ssh(cmd, input);
+    if (cmd.includes("&& echo src;")) {
+      env.makeDirs(["Root/B"]);
+    }
+    return out;
+  };
+
+  await assert.rejects(
+    run(
+      ["--db", "prod", "--disk-root", env.diskRoot, "--csv", env.csvPath, "--match", "Root/A", "--batch-label", "fwd-race", "--sharesync-checked", "tester now", "--no-snapshot"],
+      { ssh: raceSsh, psql: env.psql, logDir: env.logDir },
+    ),
+    /rename failed/,
+  );
+
+  assert.ok(fs.existsSync(path.join(env.diskRoot, "Root/A/f.psd")));
+  assert.ok(!fs.existsSync(path.join(env.diskRoot, "Root/B/A")));
+  assert.equal(env.db.renameLog.length, 0);
+});
+
+test("revert mv-time guard refuses without nesting if old path appears after preconditions pass", async (t) => {
+  const env = makeTempEnv({
+    csvRows: [{ old_path: "Root/Cust", new_path: "Root/C", rule: "abbr" }],
+    assets: [{ relative_path: "Root/Cust/a.ai", customer: "Cust", program: "P" }],
+  });
+  t.after(env.cleanup);
+  env.writeFiles(["Root/Cust/a.ai"]);
+
+  const fwd = await run(
+    ["--db", "prod", "--disk-root", env.diskRoot, "--csv", env.csvPath, "--match", "Root/Cust", "--batch-label", "fwd-r6", "--sharesync-checked", "tester now", "--no-snapshot"],
+    { ssh: env.ssh, psql: env.psql, logDir: env.logDir },
+  );
+
+  const raceSsh = (cmd, input) => {
+    const out = env.ssh(cmd, input);
+    if (cmd.includes("&& echo src;")) {
+      env.makeDirs(["Root/Cust"]);
+    }
+    return out;
+  };
+
+  await assert.rejects(
+    run(
+      ["--db", "prod", "--disk-root", env.diskRoot, "--revert", fwd.batchId, "--batch-label", "rev-race", "--sharesync-checked", "tester now"],
+      { ssh: raceSsh, psql: env.psql, logDir: env.logDir },
+    ),
+    /revert rename failed/,
+  );
+
+  assert.ok(fs.existsSync(path.join(env.diskRoot, "Root/C/a.ai")));
+  assert.ok(!fs.existsSync(path.join(env.diskRoot, "Root/Cust/C")));
+  assert.equal(env.db.renameLog[0].reverted_at, null);
+});
+
+test("planSteps scales cleanly across large logs with parent and child renames", () => {
+  const csv = [];
+  const log = [];
+  for (let i = 0; i < 200; i++) {
+    csv.push({ old_path: `Top${i}`, new_path: `T${i}`, rule: "top" });
+    csv.push({ old_path: `Top${i}/Folder ${i} Name`, new_path: `T${i}/F${i}`, rule: "child" });
+    csv.push({ old_path: `Top${i}/Pending ${i}`, new_path: `T${i}/P${i}`, rule: "child" });
+  }
+  // 2000 log rows: mix already-done parent-first and child-first entries plus unrelated history
+  for (let i = 0; i < 100; i++) {
+    log.push({ old_path: `Top${i}`, new_path: `T${i}` });
+    log.push({ old_path: `T${i}/Folder ${i} Name`, new_path: `T${i}/F${i}` });
+  }
+  for (let i = 100; i < 200; i++) {
+    log.push({ old_path: `Top${i}/Folder ${i} Name`, new_path: `Top${i}/F${i}` });
+    log.push({ old_path: `Top${i}`, new_path: `T${i}` });
+  }
+  while (log.length < 2000) {
+    const k = log.length;
+    log.push({ old_path: `Other/${k}/Old`, new_path: `Other/${k}/New` });
+  }
+
+  const t0 = performance.now();
+  const steps = planSteps(csv, (p) => forwardMap(p, log), log);
+  const elapsedMs = performance.now() - t0;
+
+  assert.equal(steps.length, 200);
+  assert.ok(steps.every((s, idx) => s.from === `T${idx}/Pending ${idx}` || s.from.startsWith("T")));
+  assert.ok(elapsedMs < 2000, `expected <2000ms, got ${elapsedMs.toFixed(1)}ms`);
 });
