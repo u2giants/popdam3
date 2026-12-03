@@ -62,7 +62,7 @@ export interface ExpectedFile {
 }
 
 /** Strict Windows 8.3 short-name pattern (e.g. `4TQCYS~A.AI`, `1736GU~Y`). */
-const SHORT_NAME_RE = /^[A-Z0-9_$%'@{}!#()&^\-]{1,7}~[A-Z0-9]{1,6}(\.[A-Z0-9_$%'@{}!#()&^\-]{1,3})?$/;
+const SHORT_NAME_RE = /^[A-Z0-9_$%'@{}!#()&^-]{1,7}~[A-Z0-9]{1,6}(\.[A-Z0-9_$%'@{}!#()&^-]{1,3})?$/;
 
 /**
  * Return true only for valid Windows 8.3 short names (base before `.` at most 8 chars).
