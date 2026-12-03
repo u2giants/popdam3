@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 let storedSession: { accessToken: string; refreshToken: string } | null = null;
-const refreshSessionMock = vi.fn<() => Promise<string | null>>();
+const fetchMock = vi.fn();
+const storeSession = vi.fn();
 const handlers = new Map<string, (...args: unknown[]) => unknown>();
 
 vi.mock("electron", () => ({
@@ -12,17 +13,19 @@ vi.mock("electron", () => ({
   },
   dialog: { showOpenDialog: vi.fn() },
   app: { isPackaged: false, getPath: () => "/tmp" },
+  safeStorage: {},
   shell: { openExternal: vi.fn(), openPath: vi.fn() },
 }));
 vi.mock("./logger", () => ({ log: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
-vi.mock("./config", () => ({ getConfig: vi.fn(), saveConfig: vi.fn() }));
-vi.mock("./session", () => ({ refreshSession: refreshSessionMock }));
-vi.mock("./credentials", () => ({
+vi.mock("./config", () => ({
+  getConfig: () => ({ supabaseUrl: "https://sb.example", supabaseAnonKey: "anon" }),
+  saveConfig: vi.fn(),
+}));
+vi.mock("./credentials", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./credentials")>()),
   loadSession: () => storedSession,
-  storeSession: vi.fn(),
-  clearSession: vi.fn(),
-  storeToken: vi.fn(),
-  loadToken: vi.fn(),
+  storeSession,
+  clearSession: () => { storedSession = null; },
 }));
 vi.mock("./checkoutManager", () => ({
   getActiveCheckouts: vi.fn(),
@@ -45,23 +48,29 @@ function makeJwt(payload: Record<string, unknown>): string {
   return `h.${encoded}.s`;
 }
 
-beforeEach(() => {
+let getAuthState: () => unknown;
+
+beforeEach(async () => {
   vi.resetModules();
   handlers.clear();
   storedSession = null;
-  refreshSessionMock.mockReset();
+  fetchMock.mockReset();
+  storeSession.mockReset();
+  vi.stubGlobal("fetch", fetchMock);
+  const { registerIpcHandlers } = await import("./ipc");
+  registerIpcHandlers();
+  getAuthState = handlers.get("get-auth-state")!;
 });
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe("get-auth-state IPC handler (#1412)", () => {
   it("returns logged-out state when no session is stored", async () => {
-    const { registerIpcHandlers } = await import("./ipc");
-    registerIpcHandlers();
-    const handler = handlers.get("get-auth-state")!;
-    expect(await handler()).toEqual({
+    expect(await getAuthState()).toEqual({
       ok: true,
       data: { loggedIn: false, userId: null, email: null, accessToken: null },
     });
-    expect(refreshSessionMock).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("decodes userId and email from a valid non-expired token without refreshing", async () => {
@@ -71,7 +80,6 @@ describe("get-auth-state IPC handler (#1412)", () => {
       exp: Math.floor(Date.now() / 1000) + 3600,
     });
     storedSession = { accessToken: token, refreshToken: "r1" };
-    const { getAuthState } = await import("./ipc");
     expect(await getAuthState()).toEqual({
       ok: true,
       data: {
@@ -81,7 +89,7 @@ describe("get-auth-state IPC handler (#1412)", () => {
         accessToken: token,
       },
     });
-    expect(refreshSessionMock).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("re-decodes userId and email from the refreshed JWT when the stored token is expired", async () => {
@@ -96,12 +104,9 @@ describe("get-auth-state IPC handler (#1412)", () => {
       exp: Math.floor(Date.now() / 1000) + 3600,
     });
     storedSession = { accessToken: expiredToken, refreshToken: "r1" };
-    refreshSessionMock.mockResolvedValueOnce(freshToken);
+    fetchMock.mockResolvedValueOnce(Response.json({ access_token: freshToken, refresh_token: "r2" }));
 
-    const { registerIpcHandlers } = await import("./ipc");
-    registerIpcHandlers();
-    const handler = handlers.get("get-auth-state")!;
-    expect(await handler()).toEqual({
+    expect(await getAuthState()).toEqual({
       ok: true,
       data: {
         loggedIn: true,
@@ -110,7 +115,7 @@ describe("get-auth-state IPC handler (#1412)", () => {
         accessToken: freshToken,
       },
     });
-    expect(refreshSessionMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("does not keep stale userId or email if the refreshed JWT omits them", async () => {
@@ -123,9 +128,8 @@ describe("get-auth-state IPC handler (#1412)", () => {
       exp: Math.floor(Date.now() / 1000) + 3600,
     });
     storedSession = { accessToken: expiredToken, refreshToken: "r1" };
-    refreshSessionMock.mockResolvedValueOnce(freshToken);
+    fetchMock.mockResolvedValueOnce(Response.json({ access_token: freshToken, refresh_token: "r2" }));
 
-    const { getAuthState } = await import("./ipc");
     expect(await getAuthState()).toEqual({
       ok: true,
       data: {
@@ -137,29 +141,51 @@ describe("get-auth-state IPC handler (#1412)", () => {
     });
   });
 
-  it("returns logged-out state when refreshSession returns null for an expired token", async () => {
+  it("returns logged-out state when the refresh token is rejected", async () => {
     const expiredToken = makeJwt({
       sub: "old-user",
       email: "old@example.com",
       exp: Math.floor(Date.now() / 1000) - 60,
     });
     storedSession = { accessToken: expiredToken, refreshToken: "bad" };
-    refreshSessionMock.mockResolvedValueOnce(null);
+    fetchMock.mockResolvedValueOnce(Response.json({ error: "invalid_grant" }, { status: 400 }));
 
-    const { getAuthState } = await import("./ipc");
     expect(await getAuthState()).toEqual({
       ok: true,
       data: { loggedIn: false, userId: null, email: null, accessToken: null },
     });
+    expect(storedSession).toBeNull();
+  });
+
+  it("keeps the stored identity during a temporary refresh failure", async () => {
+    storedSession = {
+      accessToken: makeJwt({ sub: "user-1", email: "user@example.com", exp: 1 }),
+      refreshToken: "r1",
+    };
+    fetchMock.mockResolvedValueOnce(Response.json({}, { status: 503 }));
+
+    expect(await getAuthState()).toEqual({
+      ok: true,
+      data: { loggedIn: true, userId: "user-1", email: "user@example.com", accessToken: null },
+    });
+    expect(storedSession?.refreshToken).toBe("r1");
+  });
+
+  it("rejects unexpected refresh errors through the registered handler", async () => {
+    storedSession = { accessToken: makeJwt({ exp: 1 }), refreshToken: "r1" };
+    const error = new Error("unexpected write failure");
+    storeSession.mockImplementationOnce(() => { throw error; });
+    fetchMock.mockResolvedValueOnce(Response.json({ access_token: "new", refresh_token: "r2" }));
+
+    await expect(getAuthState()).rejects.toBe(error);
   });
 
   it("handles malformed stored JWT gracefully without crashing", async () => {
     storedSession = { accessToken: "not-a-jwt", refreshToken: "r1" };
-    const { getAuthState } = await import("./ipc");
     expect(await getAuthState()).toEqual({
       ok: true,
       data: { loggedIn: true, userId: null, email: null, accessToken: "not-a-jwt" },
     });
-    expect(refreshSessionMock).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
