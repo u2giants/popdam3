@@ -74,6 +74,17 @@ then project the edge.
 
 ---
 
+### WWE photo-library evidence
+
+[#7474](https://github.com/popcre/shared-db/issues/7474) records an inferred
+guide-to-character source edge when a manually tagged photo matches a unique
+guide title in the same capture and belongs to a single mapped WWE talent
+collection. The evidence counts distinct supporting photos per catalog pair.
+This records a catalog inference, and only a direct licensor assertion can
+establish a canonical guide-page appearance. The PopSG file lookup shipped in
+[#7456](https://github.com/popcre/shared-db/issues/7456) is a separate use of
+the photo-library capture.
+
 ## 2. Two empty parents, not one
 
 Verified live, 2026-09-04, in a single statement:
