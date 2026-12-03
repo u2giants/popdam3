@@ -1226,7 +1226,7 @@ export async function handleBulkAiTag(
     try { parallel = parallelTagRun(setting, opState.run_id, opState.params?.asset_ids); }
     catch (error) { return { ok: false, done: false, error: String(error), error_stage: "candidate_fetch" }; }
     if (parallel) CONCURRENCY = parallel.concurrency;
-    // An untagged-only run discovers and tags only assets that were never tagged.
+    // untagged_only (discover runs only) selects candidates with get_ai_tag_candidates('untagged'): status not 'tagged', cover tiers 5/9 excluded, and groups that already have an AI-tagged representative skipped.
     if (parallel?.untagged_only) tagAll = false;
     // A page holds several pool-widths so slow files overlap fast ones
     // instead of stalling the whole page; each page is still checkpointed.
