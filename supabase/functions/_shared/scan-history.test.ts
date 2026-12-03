@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { appendScanHistory, buildScanHistoryEntry, isExpiredSiblingScanRow, TERMINAL_SCAN_STATUSES } from "./scan-history.ts";
-import { isRevivableRetirement, RETIRED_MISSING_MARKER, RETIRED_STALE_MARKER } from "./stale-asset-retirement.ts";
+import { isRevivableRetirement, RETIRED_MISSING_MARKER, RETIRED_STALE_MARKER, revivalSeenAt } from "./stale-asset-retirement.ts";
 
 describe("scan history", () => {
   it("records how long a run took", () => {
@@ -47,5 +47,26 @@ describe("retirements a returning file undoes", () => {
     expect(isRevivableRetirement(RETIRED_MISSING_MARKER)).toBe(true);
     expect(isRevivableRetirement("Decor/new/a.psd")).toBe(false);
     expect(isRevivableRetirement(null)).toBe(false);
+  });
+
+  it.each([`${RETIRED_STALE_MARKER}abc`, RETIRED_MISSING_MARKER])(
+    "revives %s once, even if the history is unchanged by a later purge",
+    (marker) => {
+      const history = { new_relative_path: marker, detected_at: "2026-11-18T12:00:00.000123Z" };
+      const now = Date.parse("2026-11-18T12:00:00.000Z");
+      const seenBeforeRetirement = "2026-11-17T12:00:00.000Z";
+      const revivedAt = revivalSeenAt(history, seenBeforeRetirement, now);
+      expect(revivedAt).toBe("2026-11-18T12:00:00.001Z");
+      expect(revivalSeenAt(history, revivedAt!, now + 1000)).toBeNull();
+      const nextRetirement = { ...history, detected_at: "2026-11-18T12:00:01.000Z" };
+      expect(revivalSeenAt(nextRetirement, revivedAt!, now + 2000)).toBe("2026-11-18T12:00:02.000Z");
+    },
+  );
+
+  it("keeps a soft-deleted asset deleted when its latest history is absent or a normal move", () => {
+    const seen = "2026-11-17T12:00:00.000Z";
+    const history = { new_relative_path: "Decor/new/a.psd", detected_at: "2026-11-18T12:00:00.000Z" };
+    expect(revivalSeenAt(null, seen, Date.parse(history.detected_at))).toBeNull();
+    expect(revivalSeenAt(history, seen, Date.parse(history.detected_at))).toBeNull();
   });
 });
