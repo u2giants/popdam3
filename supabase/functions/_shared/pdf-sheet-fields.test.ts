@@ -94,6 +94,13 @@ describe("parsePdfSheetFields", () => {
     expect(parsePdfSheetFields("RETAILER\nX\nLICENSE\nAcme - Sub", "x.pdf").licensor).toBe("Acme - Sub");
   });
 
+  it("strips licensor suffixes on both form layouts and in copyright text", () => {
+    expect(parsePdfSheetFields("Designer: X\nLicense: Acme LLC", "x.pdf").licensor).toBe("Acme");
+    expect(parsePdfSheetFields("RETAILER\nX\nLICENSE\nAcme LLC", "x.pdf").licensor).toBe("Acme");
+    expect(parsePdfSheetFields("RETAILER\nX\nLICENSE / LEGAL LINE\n©Acme, Inc. All Rights Reserved", "x.pdf").licensor).toBe("Acme");
+    expect(parsePdfSheetFields("RETAILER\nX\n©Acme All Rights Reserved", "x.pdf").licensor).toBe("Acme");
+  });
+
   it("returns no fields for ordinary documents", () => {
     const f = parsePdfSheetFields("Invoice 123\nTotal due", "invoice.pdf");
     expect(f.layout).toBeNull();
@@ -166,6 +173,13 @@ describe("parsePdfSheetFields", () => {
     expect(f.files_used).toEqual(["AB_0010.ai"]);
   });
 
+  it("stops collecting assets at legal boilerplate", () => {
+    const parseAssets = (value: string) => parsePdfSheetFields(`RETAILER\nX\nASSET/STYLE GUIDE\n${value}`, "x.pdf").files_used;
+    expect(parseAssets("LEGAL LINE\nPRODUCT:\nAB_0010.ai\n©2024 Acme Inc. Item 12345\nAB_0011.ai")).toEqual(["AB_0010.ai"]);
+    expect(parseAssets("LEGAL LINE\n2024-A1 Legal notice: reproduction prohibited\nAB_0010.ai")).toEqual([]);
+    expect(parseAssets("ALL RIGHTS RESERVED 2024-A1\nAB_0010.ai")).toEqual([]);
+  });
+
   it("accepts joint designer credits with a slash but not N/A or view labels", () => {
     expect(parsePdfSheetFields("Designer: ROBIN/KIM", "x.pdf").creative_designer).toBe("ROBIN/KIM");
     for (const placeholder of ["N/A", "n/a", "N / A", "-"]) {
@@ -180,6 +194,18 @@ describe("parsePdfSheetFields", () => {
     const f = parsePdfSheetFields("CREATIVE DESIGNER\n3/4 View\nTECHNICAL DESIGNER\nROBIN\nTOP\nKIM\nRETAILER\nX", "x.pdf");
     expect(f.creative_designer).toBe("ROBIN");
     expect(f.technical_designer).toBe("KIM");
+  });
+
+  it("keeps a single two-line technical designer in one role", () => {
+    for (const text of [
+      "TECHNICAL DESIGNER\nJOHN\nDOE",
+      "TECHNICAL DESIGNER\nJOHN\nDOE\nCREATIVE DESIGNER",
+    ]) {
+      expect(parsePdfSheetFields(text, "x.pdf")).toMatchObject({
+        creative_designer: null,
+        technical_designer: "JOHN",
+      });
+    }
   });
 
   it("reads packaging format and skips packaging notes", () => {

@@ -166,6 +166,8 @@ const ACCEPT: Partial<Record<V2Field, (v: string) => boolean>> = {
 const FORM_FURNITURE =
   /^\W*(?:\S\W+)?(?:Date\s*:|REV\s*\d|PAGE\s*\d|(?:New Submission|Revised Submission|Revised Development|Revised|Artwork Approved|Packaging|Concept|Pre-Pro|Contractual|Annual|Other|Licensor Info|Development Stage)[\s_\])-]*$)/i;
 
+const LEGAL_TEXT = /[©®™]|^legal\b|\b(?:legal (?:line|notice|disclaimer)|rights reserved|under license|licensed by|registered trademarks?)\b/i;
+
 function assetsAfter(lines: string[], start: number): string[] {
   const found: string[] = [];
   for (let i = start; i < lines.length && i < start + 14; i++) {
@@ -179,6 +181,7 @@ function assetsAfter(lines: string[], start: number): string[] {
     const stripped = line.replace(/^ASSETS?\s*:\s*/i, "");
     const warning = stripped.search(/\b(?:prop\s*65|warnings?\b|[a-z\d]*warnings?\.ca\.gov\b)/i);
     const value = warning === -1 ? stripped : stripped.slice(0, warning);
+    if (LEGAL_TEXT.test(value)) break;
     found.push(...splitFiles(value).flatMap(assetTokens));
     if (warning !== -1) break;
   }
@@ -197,6 +200,9 @@ function materialsAfter(lines: string[], start: number): string | null {
 }
 
 const FILENAME_SKU = /(?:^|[^A-Z0-9])([A-Z]{2,3}[A-Z0-9]{8,9})(?=[^A-Z0-9]|$)/;
+
+const stripLicensorSuffix = (value: string | null) =>
+  clean(value?.replace(/^[©Ø]\s*/, "").replace(/(?:,\s*|\s+)(?:LLC|Inc|All Rights)\b.*$/i, ""));
 
 /** The filename wins over OCR: sheets misread O for 0 in SKUs. */
 export function skuFromFilename(filename: string): string | null {
@@ -235,7 +241,7 @@ export function parsePdfSheetFields(text: string, filename: string): PdfSheetFie
     out.creative_designer = designer && isPersonName(designer) ? designer : null;
     const manager = inline(lines, /^Manager\s*:\s*(.*)$/i);
     out.manager = manager && isPersonName(manager) ? manager : null;
-    out.licensor = inline(lines, /^License\s*:\s*(.*)$/i);
+    out.licensor = stripLicensorSuffix(inline(lines, /^License\s*:\s*(.*)$/i));
     out.style_guide = inline(lines, /^CORE\/STYLE GUIDE USED\s*:\s*(.*)$/i);
     out.files_used = splitFiles(inline(lines, /^FILES USED\s*:\s*(.*)$/i));
     textSku = inline(lines, /^Style#\/SKU\s*:\s*(.*)$/i) ?? inline(lines, /^STYLE#\s*:\s*(.*)$/i);
@@ -255,24 +261,27 @@ export function parsePdfSheetFields(text: string, filename: string): PdfSheetFie
         seen.add(field);
         if (field === "materials") out.materials = materialsAfter(lines, i + 1);
         else if (field === "licensor") {
-          out.licensor = clean(valueAfter(lines, i + 1, false)?.replace(/^[©Ø]\s*/, "").replace(/\s+(LLC|Inc|All Rights)\b.*$/i, ""));
+          out.licensor = stripLicensorSuffix(valueAfter(lines, i + 1, false));
         } else out[field] = valueAfter(lines, i + 1, field === "product_type" || field === "packaging_type", field === "product_type", ACCEPT[field]);
       }
       if (ASSET_HEADINGS.has(key) && out.files_used.length === 0) out.files_used = assetsAfter(lines, i + 1);
     });
     // OCR sometimes reads both designer headings first, then both names, in order.
     if (!out.creative_designer && out.technical_designer) {
-      const t = lines.findIndex((l) => norm(l) === "TECHNICALDESIGNER");
-      const names: string[] = [];
-      for (let i = t + 1; i < lines.length && i <= t + 6 && !isFieldHeading(lines[i]); i++) {
-        if (lines[i] && !isOtherHeading(lines[i]) && isPersonName(lines[i])) names.push(lines[i]);
-      }
-      if (names.length >= 2) {
-        out.creative_designer = clean(names[0]);
-        out.technical_designer = clean(names[1]);
+      const creativeHeading = lines.findIndex((line) => norm(line) === "CREATIVEDESIGNER");
+      const technicalHeading = lines.findIndex((line) => norm(line) === "TECHNICALDESIGNER");
+      if (creativeHeading >= 0 && creativeHeading < technicalHeading) {
+        const names: string[] = [];
+        for (let i = technicalHeading + 1; i < lines.length && i <= technicalHeading + 6 && !isFieldHeading(lines[i]); i++) {
+          if (lines[i] && !isOtherHeading(lines[i]) && isPersonName(lines[i])) names.push(lines[i]);
+        }
+        if (names.length >= 2) {
+          out.creative_designer = clean(names[0]);
+          out.technical_designer = clean(names[1]);
+        }
       }
     }
-    if (!out.licensor) out.licensor = clean(lines.find((l) => /^©\s*[A-Za-z]{3}/.test(l))?.replace(/^©\s*/, "").replace(/\s+(LLC|Inc|All Rights)\b.*$/i, ""));
+    if (!out.licensor) out.licensor = stripLicensorSuffix(lines.find((l) => /^©\s*[A-Za-z]{3}/.test(l)) ?? null);
     textSku = textSku ?? inline(lines, /^SKU\s*[#:]+\s*(.*)$/i);
   }
 
