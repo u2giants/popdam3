@@ -1,7 +1,7 @@
 ---
 summary: "Make the worker's SeaDrive installer copy robust to database hiccups: no repeated big uploads after a failed save, no downgrading a good entry when settings can't be read, every save failure logged with versions, and tests that pin it."
 kind: plan
-status: open
+status: done
 read-when: "implementing #1166 (SeaDrive mirror save-failure findings from PR #1162 / #1100)"
 ---
 
@@ -12,15 +12,15 @@ Covers [u2giants/popdam3#1166](https://github.com/u2giants/popdam3/issues/1166) 
 
 ## STATUS
 
-| Step | State (2026-12-01) | Evidence |
+| Step | State (2026-12-02) | Evidence |
 |---|---|---|
 | 1. Reads that fail are not "nothing stored" | ✅ done | `readConfig` throws `admin_config read failed: ...`; `runMirrorWith` catches initial read failure, logs `seadrive-mirror: settings unreadable; skipping run`, returns without writing (`seadrive-mirror.ts`) |
 | 2. Skip re-upload when the copy already exists | ✅ done | Imported `HeadObjectCommand`; extracted `objectExists(s3, cfg, key)` and checked in `mirrorOne` before `fetch` (skips upload on `ContentLength > 0` logging `already mirrored`; falls back to upload on 404/HEAD error) |
 | 3. One save helper catches thrown and returned errors | ✅ done | `saveLatest(upsert, value, existing, now, reason)` (`recordLatest` alias retained) handles returned + thrown errors, logs `{ attempted_version, published_version, published_mirrored, reason, error }`, used for both `"checked_at"` and `"record"`, with same-version downgrade guard |
 | 4. Tests incl. log assertions | ✅ done | All 13 tests in `src/handlers/seadrive-mirror.test.ts` (6 existing + 7 new incl. `mock.method(logger, "error")` assertions) pass; `tsc --noEmit` & `npm run build` clean |
-| 5. Deploy + live proof | ⬜ open | |
+| 5. Deploy + live proof | ✅ done (2026-12-02) | Merged PR #1626 (`ffa510cc`); Railway deploys `7faf208e` (`ffa510cc`) and `7f988b3f` (`2fb1d8a0`) live with 0 spurious uploads. Verified at 8:43 AM EST: `SEADRIVE_LATEST` `mirrored: true` (`3.0.27`), Spaces HTTP 200 HEAD on `.pkg`/`.msi`, live `objectExists`/`HeadObject` skip-reupload & simulated save-failure log verified, and `/downloads` SeaDrive links point to Spaces; signed comment [`#issuecomment-7347466368`](https://github.com/u2giants/popdam3/issues/1166#issuecomment-7347466368); issue #1166 closed. |
 
-**Next session starts at step 5.** Steps 1–4 implemented on branch `fix/issue-1166-seadrive-mirror`.
+Done — issue #1166 closed with live proof. Do not redo.
 
 ## 1. Ultimate goal
 

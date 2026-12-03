@@ -1,7 +1,7 @@
 ---
 summary: Issue #830 plan: admin-api set-user-apps still writes the service-role sentinel "system" into a uuid column. Read its STATUS first.
 kind: plan
-status: open
+status: done
 read-when: implementing issue #830, or touching granted_by / invited_by in admin-api
 ---
 
@@ -18,10 +18,10 @@ Written 2026-11-25 3:56 PM EST by Claude (plan only; nothing implemented).
 |---|---|---|
 | 1. Fix `granted_by` in `handleSetUserApps` | ✅ done | `supabase/functions/admin-api/index.ts:526` updated to `granted_by: _userId === "system" ? null : _userId`; `rg` gate returns no old `granted_by: _userId` matches |
 | 2. Extend the source-contract test (both sites, CRLF-safe) | ✅ done | `src/test/invite-user-service-role.test.ts` normalizes CRLF and guards both `handleInviteUser` and `handleSetUserApps` (`2 passed (2)`, verified fail when Step 1 reverted) |
-| 3. PR → CI → merge → edge deploy verified | ⬜ open | — |
-| 4. Live proof with the service key, cleanup, close #830 | ⬜ open | — |
+| 3. PR → CI → merge → edge deploy verified | ✅ done (2026-12-01) | Merged PR #1623 (`4dd4dba7`, CI `lint-test-build` run `46737413458`, `deploy-supabase.yml` run `46738529910`) |
+| 4. Live proof with the service key, cleanup, close #830 | ✅ done (2026-12-02) | Live proof on isolated QA user `65f4c515-0905-44cf-bfa2-ae4e512629be` at 8:40 AM EST (`popdam` granted with `granted_by: null`, baseline restored); signed comment [`#issuecomment-7347276565`](https://github.com/u2giants/popdam3/issues/830#issuecomment-7347276565); issue #830 closed |
 
-Where a fresh session starts: Step 1.
+Done — issue #830 closed with live proof. Do not redo.
 
 ## 1. Ultimate goal
 
