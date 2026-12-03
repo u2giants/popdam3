@@ -32,6 +32,7 @@ import {
   SUBQ_BATCH_SIZE,
   SUBQ_PROMPT_VERSION,
   type BatchAnswer,
+  ERP_OWNER_RULINGS,
 } from "./erp-subq-batch.js";
 
 const DEFAULT_CLASSIFICATION_MODEL = "anthropic/claude-3.5-haiku";
@@ -725,6 +726,9 @@ CORRECTION EXAMPLES (learn from these past mistakes):
 - "printed glass" → Wall (glass panels with printed artwork are wall art, not Tabletop)
 - "molded shadowbox" → Wall (shadow boxes in this catalog are wall-hung display frames, not Storage)
 - "shadowbox" → Wall (all shadowbox items are wall-mounted, not freestanding storage)
+
+OWNER RULINGS (always follow):
+${ERP_OWNER_RULINGS}
 
 Product to classify:
 - Style Number: ${item.style_number || "unknown"}
