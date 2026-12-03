@@ -104,6 +104,7 @@ function splitFiles(value: string | null): string[] {
 
 const CONTINUES = /(\b(AND|WITH|FOR|OF|OR)|[,&+])$/i;
 const CONTINUATION = /^(AND|WITH|&)\s+[A-Z]{2}/i;
+const NON_VALUE_CONTINUATION = /^(?:[\d©®™]|PO#|Ages\b)/i;
 
 /** First value line after a heading, plus its obvious wrapped continuation. */
 function valueAfter(lines: string[], start: number, wrap: boolean, joinSingleWord = false, accept: (v: string) => boolean = () => true): string | null {
@@ -118,7 +119,8 @@ function valueAfter(lines: string[], start: number, wrap: boolean, joinSingleWor
     if (wrap) {
       const next = lines[i + 1];
       if (
-        next && !isFieldHeading(next) && !isOtherHeading(next) && (CONTINUES.test(value) || CONTINUATION.test(next) || (joinSingleWord && !/\s/.test(value)))
+        next && !isFieldHeading(next) && !isOtherHeading(next) && accept(next) && !NON_VALUE_CONTINUATION.test(next) &&
+        (CONTINUES.test(value) || CONTINUATION.test(next) || (joinSingleWord && !/\s/.test(value)))
       ) {
         value = `${value} ${next}`;
       }
@@ -128,7 +130,19 @@ function valueAfter(lines: string[], start: number, wrap: boolean, joinSingleWor
   return null;
 }
 
-const looksLikeAssetCode = (t: string) => t.length >= 4 && /\d/.test(t) && !/\s/.test(t) && !/[:"”°©]/.test(t) && !/\.(gov|com)$/i.test(t);
+const looksLikeAssetCode = (t: string) => t.length >= 4 && /\d/.test(t) && !/[:"”°©]/.test(t) && !/\.(gov|com)$/i.test(t);
+const ASSET_FORM_WORD = /^(?:PROP|LABEL|WARNINGS?|PAGE|PG|TYPE|VIEW|SIZE|LINE|LEGAL|STYLE|GUIDE)$/i;
+
+function assetTokens(token: string): string[] {
+  const parts = token.split(/\s+/);
+  if (parts.length === 1) return looksLikeAssetCode(token) ? [token] : [];
+  if (
+    parts.length <= 3 && /[A-Za-z]/.test(token) && looksLikeAssetCode(token) &&
+    parts.every((part) => part.length >= 2 && !ASSET_FORM_WORD.test(part) && !/\.(gov|com)$/i.test(part))
+  ) return [token];
+
+  return parts.filter((part) => /[A-Za-z]/.test(part) && looksLikeAssetCode(part));
+}
 
 /** People's names: letters only, and never form text that sits near the heading. */
 const isPersonName = (v: string) =>
@@ -137,33 +151,36 @@ const isPersonName = (v: string) =>
   !/\b(FACTORY|VIEW|PAGE|DETAILS|DIMENSIONS|PHOTO|PRODUCT|PACKAGING|SKU|TOP|BOTTOM|BODY|LID|FRONT|BACK|SIDE|INSIDE|OUTSIDE)\b/i.test(v);
 const hasWord = (v: string) => /[A-Za-z]{2}/.test(v);
 const isPackagingValue = (v: string) => hasWord(v) && !/[©®™]|^Ages\b|popcreations|^PO#|^(LEGAL|UPC|THERE)\b/i.test(v);
+const isSizeValue = (v: string) => /\d\s*(?:["”'′″]|(?:in(?:ches|ch)?|cm|mm|m|ft)\b|[x×]\s*\d)|\b[WHDL]\s*:\s*\d/i.test(v);
 const ACCEPT: Partial<Record<V2Field, (v: string) => boolean>> = {
   creative_designer: isPersonName,
   technical_designer: isPersonName,
   art_director: isPersonName,
   retailer: hasWord,
   product_type: hasWord,
+  product_size: isSizeValue,
   packaging_type: isPackagingValue,
 };
 
 /** Tick-box labels and page furniture that follow "Description" on a blank form. */
 const FORM_FURNITURE =
-  /^\W*\S?\W*\s*(New Submission|Revised Submission|Revised Development|Revised|Artwork Approved|Packaging|Concept|Pre-Pro|Contractual|Annual|Other|Licensor Info|Development Stage|Date\s*:|REV\s*\d|PAGE\s*\d)/i;
+  /^\W*(?:\S\W+)?(?:Date\s*:|REV\s*\d|PAGE\s*\d|(?:New Submission|Revised Submission|Revised Development|Revised|Artwork Approved|Packaging|Concept|Pre-Pro|Contractual|Annual|Other|Licensor Info|Development Stage)[\s_\])-]*$)/i;
 
 function assetsAfter(lines: string[], start: number): string[] {
   const found: string[] = [];
   for (let i = start; i < lines.length && i < start + 14; i++) {
     const line = lines[i];
     if (!line) continue;
-    if (isFieldHeading(line) || /prop\s*65|warning/i.test(line)) break;
+    if (isFieldHeading(line)) break;
     if (isOtherHeading(line)) {
       if (found.length > 0) break;
       continue;
     }
     const stripped = line.replace(/^ASSETS?\s*:\s*/i, "");
-    for (const token of splitFiles(stripped)) {
-      if (looksLikeAssetCode(token)) found.push(token);
-    }
+    const warning = stripped.search(/\b(?:prop\s*65|warnings?\b|[a-z\d]*warnings?\.ca\.gov\b)/i);
+    const value = warning === -1 ? stripped : stripped.slice(0, warning);
+    found.push(...splitFiles(value).flatMap(assetTokens));
+    if (warning !== -1) break;
   }
   return found;
 }
@@ -216,7 +233,8 @@ export function parsePdfSheetFields(text: string, filename: string): PdfSheetFie
   if (hasV1) {
     const designer = inline(lines, /^Designer\s*:\s*(.*)$/i);
     out.creative_designer = designer && isPersonName(designer) ? designer : null;
-    out.manager = inline(lines, /^Manager\s*:\s*(.*)$/i);
+    const manager = inline(lines, /^Manager\s*:\s*(.*)$/i);
+    out.manager = manager && isPersonName(manager) ? manager : null;
     out.licensor = inline(lines, /^License\s*:\s*(.*)$/i);
     out.style_guide = inline(lines, /^CORE\/STYLE GUIDE USED\s*:\s*(.*)$/i);
     out.files_used = splitFiles(inline(lines, /^FILES USED\s*:\s*(.*)$/i));
