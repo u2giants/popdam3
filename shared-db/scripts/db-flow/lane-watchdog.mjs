@@ -172,13 +172,21 @@ export function planDispatches({
 
 export const DEFAULT_GHOST_MIN_AGE_MS = 30 * 60 * 1000
 
+// Ghosts that GitHub refuses to cancel, force-cancel or delete, and that a
+// GitHub Support purge ticket now owns. They are logged on every sweep but no
+// longer turn the check red, so a NEW ghost still shows up. Remove an entry
+// once Support purges the run. Each entry names its tracking issue.
+export const ESCALATED_GHOSTS = new Map([
+  [44471863119, 'popcre/shared-db#7438 (GitHub Support purge requested 2026-12-03)'],
+])
+
 /**
  * The reap plan. `runs` are `GET /actions/runs?status=queued` entries
  * ({id, status, created_at, name, head_branch, html_url}); `jobsCount` when
  * the caller probed the run's jobs endpoint is honoured — a run that did
  * create jobs is not a ghost however old. Returns { reap, notes }.
  */
-export function planGhostActions(runs, nowMs = Date.now(), minAgeMs = DEFAULT_GHOST_MIN_AGE_MS) {
+export function planGhostActions(runs, nowMs = Date.now(), minAgeMs = DEFAULT_GHOST_MIN_AGE_MS, escalated = ESCALATED_GHOSTS) {
   const reap = []
   const notes = []
   for (const run of runs ?? []) {
@@ -190,6 +198,10 @@ export function planGhostActions(runs, nowMs = Date.now(), minAgeMs = DEFAULT_GH
     }
     if (run.status !== 'queued') continue
     if (run.jobsCount !== undefined && run.jobsCount > 0) continue
+    if (escalated.has(id)) {
+      notes.push({ id, action: 'skip-escalated-ghost', reason: `known unremovable ghost, owned by ${escalated.get(id)}` })
+      continue
+    }
     const ageMs = nowMs - createdMs
     if (ageMs < minAgeMs) {
       notes.push({ id, action: 'skip-young-run', reason: `queued ${Math.round(ageMs / 60000)}m (< ${Math.round(minAgeMs / 60000)}m floor); still within dispatch grace` })

@@ -11,6 +11,22 @@
       "legacy_semantic_key": "scripts/sandbox_migration_preflight.py:0d2d210ab0fdf1547dca214f9c6dcf737faa0a486e152853040afa6edef995bc:1"
     },
     {
+      "site": "scripts/sandbox_migration_preflight.py:68",
+      "semantic_key": "scripts/sandbox_migration_preflight.py:531478d709d90226f3fecc6db6f8d972fd80f45150b195a90029d29bc8caed90:context-75ad82c76911af98bd29bab5a976cc760c2ec205ea6c654166eae37c7be75149",
+      "line_sha256": "531478d709d90226f3fecc6db6f8d972fd80f45150b195a90029d29bc8caed90",
+      "disposition": "excluded",
+      "reason": "Dictionary value in SANDBOX_BLOCKED documenting why version 20261224000000 is refused; the word missing narrates a past sandbox condition and asserts nothing about the database.",
+      "legacy_semantic_key": "scripts/sandbox_migration_preflight.py:531478d709d90226f3fecc6db6f8d972fd80f45150b195a90029d29bc8caed90:1"
+    },
+    {
+      "site": "scripts/sandbox_migration_preflight.py:293",
+      "semantic_key": "scripts/sandbox_migration_preflight.py:68d902e46b9811e011dc84fc4888a11afded9b13185941904337cb1e552c8ab2:context-1c006a8fbd01bf6b013dd7f49d43716d54c726bb771ed1742971de1cc6ca5094",
+      "line_sha256": "68d902e46b9811e011dc84fc4888a11afded9b13185941904337cb1e552c8ab2",
+      "disposition": "excluded",
+      "reason": "Local branch on the sandbox probe result: once the correction is recorded, each customer sync check must pass or the preflight refuses.",
+      "legacy_semantic_key": "scripts/sandbox_migration_preflight.py:68d902e46b9811e011dc84fc4888a11afded9b13185941904337cb1e552c8ab2:1"
+    },
+    {
       "site": "scripts/sandbox_migration_preflight.py:308",
       "semantic_key": "scripts/sandbox_migration_preflight.py:e686a2ef27bffc620df1c846b6d1f4312831a451aa831b3129a42017c87b25f8:context-dceedb3bbd3a1d82acaf408cc3138ac369ccde3c76db96c2b7a5dd40cd5724be",
       "line_sha256": "e686a2ef27bffc620df1c846b6d1f4312831a451aa831b3129a42017c87b25f8",
@@ -19,12 +35,12 @@
       "legacy_semantic_key": "scripts/sandbox_migration_preflight.py:e686a2ef27bffc620df1c846b6d1f4312831a451aa831b3129a42017c87b25f8:1"
     },
     {
-      "site": "scripts/sandbox_migration_preflight.py:68",
-      "semantic_key": "scripts/sandbox_migration_preflight.py:531478d709d90226f3fecc6db6f8d972fd80f45150b195a90029d29bc8caed90:context-75ad82c76911af98bd29bab5a976cc760c2ec205ea6c654166eae37c7be75149",
-      "line_sha256": "531478d709d90226f3fecc6db6f8d972fd80f45150b195a90029d29bc8caed90",
+      "site": "scripts/sandbox_migration_preflight.py:276",
+      "semantic_key": "scripts/sandbox_migration_preflight.py:eac8316eba25fe378edbdf8be36083d9acef7812138a27297a11b7da97127e35:context-a204dd7ed80c67b69e4456a0f7100c8ee2099c5bb0cfe63abc4aa5a26d6e1835",
+      "line_sha256": "eac8316eba25fe378edbdf8be36083d9acef7812138a27297a11b7da97127e35",
       "disposition": "excluded",
-      "reason": "Dictionary value in SANDBOX_BLOCKED documenting why version 20261224000000 is refused; the word missing narrates a past sandbox condition and asserts nothing about the database.",
-      "legacy_semantic_key": "scripts/sandbox_migration_preflight.py:531478d709d90226f3fecc6db6f8d972fd80f45150b195a90029d29bc8caed90:1"
+      "reason": "Local boolean read from the sandbox probe: whether the customer correction is recorded in the sandbox ledger; a non-boolean refuses.",
+      "legacy_semantic_key": "scripts/sandbox_migration_preflight.py:eac8316eba25fe378edbdf8be36083d9acef7812138a27297a11b7da97127e35:1"
     }
   ]
 }
