@@ -16,15 +16,15 @@ Written 2026-11-25 (3:55 PM EST) by Claude (plan only; no implementation started
 
 | # | Step | State | Evidence |
 |---|------|-------|----------|
-| 1 | Re-confirm the three findings on `main` | ⬜ open | |
-| 2 | Strict 8.3 short-name test | ⬜ open | |
-| 3 | A failing `stat` skips that candidate | ⬜ open | |
-| 4 | Bounded depth and total work; per-branch isolation | ⬜ open | |
-| 5 | Tests | ⬜ open | |
+| 1 | Re-confirm the three findings on `main` | ✅ done | Verified W1 (`isMangledName`), W2 (unguarded `statOf`), W3 (unbounded recursion / no branch try-catch) in `apps/windows-agent/src/smb-resolve.ts` |
+| 2 | Strict 8.3 short-name test | ✅ done | Replaced `isMangledName` with `isShortName` (base ≤ 8 chars + strict 8.3 regex) in `apps/windows-agent/src/smb-resolve.ts` |
+| 3 | A failing `stat` skips that candidate | ✅ done | Wrapped `statOf(n)` in `matchMangledFile` with `try/catch` → `false` |
+| 4 | Bounded depth and total work; per-branch isolation | ✅ done | Added `{ calls: 500, depth: 3 }` budget in `resolveFrom`, per-branch `try/catch`, and non-throwing `resolveExistingSmbPath` with `logger.warn` |
+| 5 | Tests | ✅ done | Added §10 unit tests in `apps/windows-agent/src/smb-resolve.test.ts` (27/27 pass; `tsx --test` 191/191 pass; `build` and `typecheck` pass) |
 | 6 | PR, CI, merge, release the Windows agent | ⬜ open | |
 | 7 | Live proof on a real job and close | ⬜ open | |
 
-**Where a fresh session starts:** step 1.
+**Where a fresh session starts:** step 6.
 
 ---
 
