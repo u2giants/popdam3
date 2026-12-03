@@ -96,29 +96,54 @@ test("page halving floors at ten", () => {
   assert.equal(nextErpApplyPageSize(ERP_APPLY_MIN_PAGE_SIZE), ERP_APPLY_MIN_PAGE_SIZE);
 });
 
-/** Page-fetch-only fake: resolves transient errors, then a final empty page. */
-class TimeoutThenEmptyClient {
-  public pageSizes: number[] = [];
-  constructor(private transientFailures: number, private finalError: string | null = null) {}
-  schema() { return { from: () => this.builder() }; }
-  private builder() {
-    const b: Record<string, unknown> = {
-      select: () => b, not: () => b, neq: () => b, order: () => b, gt: () => b,
-      limit: (count: number) => { this.pageSizes.push(count); return b; },
-      then: (resolve: (v: { data: unknown[]; error: { message: string } | null }) => void) => {
-        if (this.transientFailures > 0) {
-          this.transientFailures -= 1;
-          resolve({ data: [], error: { message: "apply_erp_item_updates failed: canceling statement due to statement timeout" } });
-        } else if (this.finalError) {
-          const message = this.finalError;
-          this.finalError = null;
-          resolve({ data: [], error: { message } });
-        } else {
-          resolve({ data: [], error: null });
-        }
-      },
+class ErpApplyClient {
+  readonly pageSizes: number[] = [];
+  readonly cursors: string[] = [];
+  readonly calls: string[] = [];
+
+  constructor(private failures: number, private options: {
+    at?: "plm_item_list" | "pim_item_picker" | "apply_erp_item_updates";
+    message?: string;
+    rejectWith?: Error;
+  } = {}) {}
+
+  schema() { return this; }
+
+  from(table: string) {
+    const query = {
+      select: () => query, not: () => query, neq: () => query, order: () => query,
+      eq: () => query, in: () => query, insert: () => this.response(table, []),
+      gt: (_column: string, cursor: string) => { this.cursors.push(cursor); return query; },
+      limit: (count: number) => { this.pageSizes.push(count); return query; },
+      then: (resolve: (value: unknown) => void, reject: (reason: unknown) => void) =>
+        this.response(table, this.rows(table)).then(resolve, reject),
     };
-    return b;
+    return query;
+  }
+
+  rpc(name: string) {
+    return this.response(name, [{ asset_count: 1, group_count: 0, asset_id: "asset-1" }]);
+  }
+
+  private rows(table: string) {
+    if (!this.options.at || this.options.at === "plm_item_list") return [];
+    if (table === "plm_item_list") {
+      return [{ id: "item-1", source_id: "erp-1", source_system: "coldlion", style_number: "SKU1", division_code: "D" }];
+    }
+    if (table === "pim_item_picker") {
+      return [{ item_id: "canonical-1", item_number: "erp-1", source_system: "coldlion", division_code: "D" }];
+    }
+    return [];
+  }
+
+  private async response(call: string, data: unknown[]) {
+    this.calls.push(call);
+    if (call === (this.options.at ?? "plm_item_list") && this.failures > 0) {
+      this.failures -= 1;
+      if (this.options.rejectWith) throw this.options.rejectWith;
+      return { data: [], error: { message: this.options.message ?? "canceling statement due to statement timeout" } };
+    }
+    return { data, error: null };
   }
 }
 
@@ -131,35 +156,79 @@ const OP_STATE: OpState = {
 };
 
 test("a transient-timeout page retries the same cursor at halved sizes, then succeeds", async () => {
-  const client = new TimeoutThenEmptyClient(2);
+  const client = new ErpApplyClient(2);
   const result = await handleApplyErpEnrichment(OP_STATE, client as never);
   assert.deepEqual(client.pageSizes, [100, 50, 25]);
+  assert.deepEqual(client.cursors, [OP_STATE.cursor, OP_STATE.cursor, OP_STATE.cursor]);
   assert.equal(result.ok, true);
   assert.equal(result.done, true);
   assert.equal(result.retry_page_size, 25);
 });
 
 test("non-transient page errors return immediately without downsizing", async () => {
-  const client = new TimeoutThenEmptyClient(0, "relation does not exist");
+  const client = new ErpApplyClient(1, { message: "relation does not exist" });
   const result = await handleApplyErpEnrichment(OP_STATE, client as never);
   assert.deepEqual(client.pageSizes, [100]);
   assert.equal(result.ok, false);
   assert.equal(result.error, "relation does not exist");
+  assert.equal(result.retry_page_size, undefined);
 });
 
-test("downsizing is bounded: four halvings then the page error parks the op", async () => {
-  const client = new TimeoutThenEmptyClient(99);
+test("downsizing parks at the floor and resumes at that size", async () => {
+  const client = new ErpApplyClient(99);
   const result = await handleApplyErpEnrichment(OP_STATE, client as never);
   assert.deepEqual(client.pageSizes, [100, 50, 25, 12, 10]);
   assert.equal(result.ok, false);
   assert.match(String(result.error), /statement timeout/);
+  assert.equal(result.retry_page_size, ERP_APPLY_MIN_PAGE_SIZE);
+
+  const resumed = new ErpApplyClient(0);
+  const state: OpState = { ...OP_STATE, progress: { ...OP_STATE.progress, retry_page_size: result.retry_page_size } };
+  await handleApplyErpEnrichment(state, resumed as never);
+  assert.deepEqual(resumed.pageSizes, [ERP_APPLY_MIN_PAGE_SIZE]);
 });
 
 test("a persisted working page size is the first size tried", async () => {
-  const client = new TimeoutThenEmptyClient(0);
+  const client = new ErpApplyClient(0);
   const state: OpState = { ...OP_STATE, progress: { total: 2100, retry_page_size: 25 } };
   const result = await handleApplyErpEnrichment(state, client as never);
   assert.deepEqual(client.pageSizes, [25]);
   assert.equal(result.ok, true);
   assert.equal(result.retry_page_size, 25);
+});
+
+test("an apply RPC timeout retries the same cursor with a smaller page", async () => {
+  const client = new ErpApplyClient(1, { at: "apply_erp_item_updates" });
+  const result = await handleApplyErpEnrichment(OP_STATE, client as never);
+  assert.deepEqual(client.pageSizes, [100, 50]);
+  assert.deepEqual(client.cursors, [OP_STATE.cursor, OP_STATE.cursor]);
+  assert.equal(client.calls.filter((call) => call === "apply_erp_item_updates").length, 2);
+  assert.equal(result.ok, true);
+  assert.equal(result.assets_updated, 1);
+  assert.equal(result.retry_page_size, 50);
+});
+
+test("a canonical ID lookup timeout throws and retries at a smaller size", async () => {
+  const client = new ErpApplyClient(1, { at: "pim_item_picker", message: "canceling statement due to lock timeout" });
+  const result = await handleApplyErpEnrichment(OP_STATE, client as never);
+  assert.deepEqual(client.pageSizes, [100, 50]);
+  assert.equal(client.calls.filter((call) => call === "pim_item_picker").length, 2);
+  assert.equal(result.ok, true);
+  assert.equal(result.retry_page_size, 50);
+});
+
+test("a rejected apply RPC that keeps timing out parks at the floor", async () => {
+  const client = new ErpApplyClient(99, { at: "apply_erp_item_updates", rejectWith: new Error("statement timeout") });
+  const result = await handleApplyErpEnrichment(OP_STATE, client as never);
+  assert.deepEqual(client.pageSizes, [100, 50, 25, 12, 10]);
+  assert.equal(result.ok, false);
+  assert.equal(result.error, "statement timeout");
+  assert.equal(result.retry_page_size, ERP_APPLY_MIN_PAGE_SIZE);
+});
+
+test("a non-timeout rejection still propagates unchanged", async () => {
+  const error = new Error("relation does not exist");
+  const client = new ErpApplyClient(1, { at: "pim_item_picker", rejectWith: error });
+  await assert.rejects(handleApplyErpEnrichment(OP_STATE, client as never), (actual) => actual === error);
+  assert.deepEqual(client.pageSizes, [100]);
 });
