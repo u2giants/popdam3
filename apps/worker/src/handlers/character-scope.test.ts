@@ -98,3 +98,14 @@ test("co-occurrence edges are offered alongside property links", async () => {
   const ids = await offered(catalogClient([{ id: id(1), name: "A" }], [], [{ id: id(2), name: "B" }]), promptAsset("p", "lic"));
   assert.deepEqual(ids.sort(), [id(1), id(2)]);
 });
+
+test("the property cap counts unique usable characters across links and edges", async () => {
+  const links = Array.from({ length: LICENSOR_CHARACTER_LIST_LIMIT }, (_, i) => ({ id: uuid(i + 1), name: `Character ${i}` }));
+  const fallback = [{ id: uuid(901), name: "Fallback" }];
+  const retired = { id: uuid(902), name: "Retired", status: "archived" };
+  const edges = [links[0], retired];
+  const asset = promptAsset("p", "lic");
+
+  assert.equal((await offered(catalogClient(links, fallback, edges), asset)).length, LICENSOR_CHARACTER_LIST_LIMIT);
+  assert.deepEqual(await offered(catalogClient(links, fallback, [...edges, { id: uuid(903), name: "Extra" }]), asset), []);
+});
