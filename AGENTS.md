@@ -145,6 +145,7 @@ docs/archive/           # history, not operating guidance
 ## Intentional quirks, incidents, pending work
 
 - Quirks (looks wrong but is intentional): full index and rules at agents-reference → Intentional quirks; entries in `docs/idiosyncrasies.md` (short registry) and `docs/KNOWN_QUIRKS.md` (deep dives). Read the matching entry before changing any of that behaviour.
+  - [Licensor-retired character labels are excluded from AI tagging](docs/idiosyncrasies.md#licensor-retired-character-labels-are-excluded-from-ai-tagging).
 - Incidents: `docs/incident-log.md` — read the matching entry before changing behaviour an incident touched. Index: agents-reference → Critical incidents.
 - Pending work and open handoffs: agents-reference → Pending work; `HANDOFF.md` → open files in `HANDOFF.d/` (read newest-first; never edit another session's file).
 

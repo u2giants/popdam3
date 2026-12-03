@@ -305,8 +305,8 @@ export async function validateCharacterReferences(
   if (ids.some(id => !existing.has(id))) throw new CharacterReferenceValidationError();
   return ids;
 }
-/** Licensor list rows that are labels, not someone a person could draw. */
-export const NOT_A_CHARACTER = /do not use|\blogo\b|no character likeness|no reportable elements|\(general\)|\bno likeness\b|\bwith likeness\b|general \(no name|film elements/i;
+/** Exclude retired labels and artwork descriptors from the licensor character list. */
+export const NOT_A_CHARACTER = /do not use|\b(?:dnu|discontinued|logo)\b|no character likeness|no reportable elements|\(general\)|\bno likeness\b|\bwith likeness\b|general \(no name|film elements/i;
 
 function normalizedCharacterName(name: string): string {
   return displayCharacterName(name).toLowerCase().replace(/^the\s+/, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
