@@ -24,6 +24,18 @@ test("retires when only the stale path is gone", async () => {
   assert.deepEqual(retired, ["s"]);
 });
 
+test("logs a retirement refusal with its reason", async () => {
+  const warnings: unknown[] = [];
+  await retireConfirmedStaleRecords([{ id: "s", relative_path: "Decor/old/a.pdf" }], "n", "/mnt/Decor/new/a.pdf", "/mnt", {
+    stat: async (p) => {
+      if (p === "/mnt/Decor/old/a.pdf") throw enoent();
+    },
+    retire: async () => ({ retired: false, reason: "hash_mismatch" }),
+    warn: (message, details) => warnings.push([message, details]),
+  });
+  assert.deepEqual(warnings, [["Stale record kept by server", { assetId: "s", reason: "hash_mismatch" }]]);
+});
+
 test("keeps the record when the file still exists", async () => {
   assert.deepEqual(await run(async () => {}), []);
 });

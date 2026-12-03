@@ -128,6 +128,22 @@ Response:
 - `action` — `created` | `updated` | `moved` | `noop`
 - `asset_id`
 - `ok`
+- `stale_candidates` — on `created` only. Up to 20 other live records as `{ id, relative_path }` with the same filename, sampled hash and nonzero size. The bridge verifies each candidate on disk before requesting retirement.
+
+### POST /agent/retire-stale-asset
+
+Purpose: let an authenticated agent soft-delete a stale duplicate after confirming that its path is absent and the surviving file and stale path's top-level folder are readable.
+
+Request:
+- `asset_id` — record to retire
+- `surviving_asset_id` — record with the surviving file
+- `confirmed_absent_path` — the stale record's relative path checked by the agent
+
+Response:
+- `ok` and `retired` — successful retirement returns both as `true`.
+- `reason` — when `ok` is `true` and `retired` is `false`: `not_found`, `same_record`, `not_live`, `path_changed_since_check`, `same_path`, `hash_mismatch`, `filename_mismatch`, `size_mismatch` or `open_checkout`.
+
+The server rechecks identity and open checkouts, copies missing AI data to the survivor, and records the retirement before soft-deleting. Both records keep their paths. Ingest can revive a retired record when its file returns. Once revived, that retirement cannot undo a later purge.
 
 ### POST /agent/check-changed
 
