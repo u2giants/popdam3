@@ -18,7 +18,8 @@ import { logger } from "../logger.js";
 import { subqChat, type SubqUsage } from "../subq.js";
 
 export const ERP_BATCH_TASK_KEY = "erp_classification_batch";
-export const SUBQ_BATCH_SIZE = 150;
+// Live 2026-12-02: 150 items ran past the 7-minute call limit; 80 took 3 minutes.
+export const SUBQ_BATCH_SIZE = 60;
 export const SUBQ_PROMPT_VERSION = "subq-batch-v1";
 const HISTORY_PAGE = 1000;
 const HISTORY_MAX = 20_000;
