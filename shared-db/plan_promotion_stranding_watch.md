@@ -274,7 +274,7 @@ independent reviewer (Muse); the record is on issue #6561.
   `HELD_ESCALATE_AFTER = 30 minutes`, age by the `overdue_holds` rule). Each
   comes with one notice comment carrying a hidden marker
   `<!-- promotion-stranded:<label> -->`. Both labels may sit on one PR.
-  Eight hours, not 24: the label is cheap, clears itself, and the only
+  Thirty minutes, not eight hours: the label is cheap, clears itself, and the only
   earlier signal is a run annotation nobody reads. A hold whose finding read
   failed or returned unknown is UNKNOWN: neither marked nor cleared.
 - **R3. Parked status comes from one shared classifier.** Extract the
