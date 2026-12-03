@@ -27,6 +27,47 @@ import { log } from "./logger";
 import { stagePhotoshopPlugin } from "./editorToken";
 import type { LocalConfig } from "@shared/types";
 
+function decodeJwtPayload(token: string): Record<string, unknown> | null {
+  try {
+    const payloadB64 = token.split(".")[1];
+    if (!payloadB64) return null;
+    const parsed = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf-8"));
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function getAuthState(): Promise<{
+  ok: true;
+  data: { loggedIn: boolean; userId: string | null; email: string | null; accessToken: string | null };
+}> {
+  const session = loadSession();
+  if (!session) {
+    return { ok: true, data: { loggedIn: false, userId: null, email: null, accessToken: null } };
+  }
+  // Decode JWT payload to extract sub (userId) and email without a crypto library.
+  let accessToken: string | null = session.accessToken;
+  const initialPayload = decodeJwtPayload(session.accessToken);
+  let userId = typeof initialPayload?.sub === "string" ? initialPayload.sub : null;
+  let email = typeof initialPayload?.email === "string" ? initialPayload.email : null;
+  const exp = typeof initialPayload?.exp === "number" ? initialPayload.exp : null;
+  if (exp !== null && exp * 1000 <= Date.now()) {
+    // Expired access token: refresh instead of signing out (#1396), then re-decode
+    // the fresh token so userId and email reflect the refreshed JWT (#1412).
+    accessToken = await refreshSession();
+    if (!accessToken) {
+      return { ok: true, data: { loggedIn: false, userId: null, email: null, accessToken: null } };
+    }
+    const freshPayload = decodeJwtPayload(accessToken);
+    userId = typeof freshPayload?.sub === "string" ? freshPayload.sub : null;
+    email = typeof freshPayload?.email === "string" ? freshPayload.email : null;
+  }
+  return { ok: true, data: { loggedIn: true, userId, email, accessToken } };
+}
+
 async function registerDeviceAfterSignIn(): Promise<void> {
   const config = getConfig();
   const { registerDevice } = await import("./damClient");
@@ -129,33 +170,7 @@ export function registerIpcHandlers(): void {
   });
 
   // ── Auth ────────────────────────────────────────────────────────────────────
-  ipcMain.handle("get-auth-state", async () => {
-    const session = loadSession();
-    if (!session) {
-      return { ok: true, data: { loggedIn: false, userId: null, email: null, accessToken: null } };
-    }
-    // Decode JWT payload to extract sub (userId) and email without a crypto library
-    let accessToken: string | null = session.accessToken;
-    let userId: string | null = null;
-    let email: string | null = null;
-    try {
-      const payloadB64 = session.accessToken.split(".")[1];
-      const payload = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf-8"));
-      userId = (payload.sub as string) ?? null;
-      email = (payload.email as string) ?? null;
-      const exp = typeof payload.exp === "number" ? payload.exp : null;
-      if (exp && exp * 1000 <= Date.now()) {
-        // Expired access token: refresh instead of signing out (#1396).
-        accessToken = await refreshSession();
-        if (!accessToken) {
-          return { ok: true, data: { loggedIn: false, userId: null, email: null, accessToken: null } };
-        }
-      }
-    } catch {
-      // JWT decode failed — session still valid, just no email display
-    }
-    return { ok: true, data: { loggedIn: true, userId, email, accessToken } };
-  });
+  ipcMain.handle("get-auth-state", getAuthState);
 
   ipcMain.handle("sign-in", async (_event, { email, password }: { email: string; password: string }) => {
     const { supabaseUrl, supabaseAnonKey, damUrl } = getConfig();
