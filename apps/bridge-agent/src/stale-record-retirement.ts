@@ -34,7 +34,10 @@ export async function retireConfirmedStaleRecords(
       await deps.stat(survivingAbsolutePath);
       await deps.stat(resolveUnderRoot(mountRoot, candidate.relative_path.split("/")[0]));
       if (!await isConfirmedAbsent(fullPath, deps.stat)) continue;
-      await deps.retire(candidate.id, survivingAssetId, candidate.relative_path);
+      const result = await deps.retire(candidate.id, survivingAssetId, candidate.relative_path);
+      if (!result.retired) {
+        deps.warn("Stale record kept by server", { assetId: candidate.id, reason: result.reason ?? "unknown" });
+      }
     } catch (e) {
       deps.warn("Stale record check failed; keeping the record", { assetId: candidate.id, error: (e as Error).message });
     }
