@@ -8,7 +8,7 @@ read-when: reviewing the #6574 stranded-migration prevention guards or their liv
 # Implementation Plan: Prevent stranded migrations
 
 Issue: [popcre/shared-db#6574](https://github.com/popcre/shared-db/issues/6574) (claim-first there).
-Handoff: `HANDOFF.d/20261117T1545Z-edge-dev3-claude-stranded-migration-prevention-plan.md` (retired 2026-11-19, issue 6574 closed; text in git history)
+Handoff: `HANDOFF.d/20261117T1545Z-edge-dev3-claude-stranded-migration-prevention-plan.md` (retired 2026-11-19, issue 6574 closed; readable in [git history](https://github.com/popcre/shared-db/blob/c2f367ba0355e51c18ac592f40ed412e2cd302b9/HANDOFF.d/20261117T1545Z-edge-dev3-claude-stranded-migration-prevention-plan.md))
 
 ## STATUS
 
