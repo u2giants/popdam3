@@ -1,7 +1,7 @@
 ---
 summary: Issue #918 plan — make every OrderList read path (row fetch by ID, grid blocks, counts) exclude voided lines and prove it with tests. Read its STATUS first.
 kind: plan
-status: open
+status: done
 read-when: implementing or planning issue work for issue-918, or changing how OrderList hides voided lines
 ---
 
@@ -16,13 +16,13 @@ Written 2026-11-25 (about 4:15 PM EST) by Claude on `al8960ofc`, plan only. Code
 
 | Step | State | Evidence |
 |---|---|---|
-| 0. Re-verify finding 1 (Find allowlist) is in production | ⬜ open | Read-only mirror `shared-db/supabase/migrations/20261110221520_orderlist_find_line_voided_filter.sql` verified (`line_voided_at` + `order_voided_at` in `find_dam_order_list_row` allowlist); production live check still open |
+| 0. Re-verify finding 1 (Find allowlist) is in production | ✅ done (2026-12-02) | Read-only mirror `shared-db/supabase/migrations/20261110221520_orderlist_find_line_voided_filter.sql` verified and live `find_dam_order_list_row` RPC succeeded (HTTP 200) against production `https://dam.designflow.app/orders` |
 | 1. Add the void filter to the by-ID row fetch | ✅ done | Verified `fetchOrderListRowsById` only caller in `src/` is `fetchOrderListBlock`; added `.is("line_voided_at", null)` and updated comment in `src/hooks/useOrderList.ts:321,327` |
 | 2. Tests: block, count, status counts and row fetch exclude voided lines | ✅ done | Added 5 tests in `src/test/order-list-block-count.test.ts` (`OrderList voided lines filter`); `npx vitest run src/test/order-list.test.ts src/test/order-list-block-count.test.ts` passed (61/61) |
-| 3. PR, CI, merge, deploy verified | ⬜ open | — |
-| 4. Live proof on PO 62012008, close #918 | ⬜ open | — |
+| 3. PR, CI, merge, deploy verified | ✅ done (2026-12-01) | Merged PR #1624 (`84efe1bf`, CI `lint-test-build` run `46737419451`, `publish-frontend.yml` run `46738577564`); live frontend `c1986f67` includes `84efe1bf` |
+| 4. Live proof on PO 62012008, close #918 | ✅ done (2026-12-02) | Verified at 8:48 AM EST: OrderList showed `25,088` active lines (matching DB active count vs `79` voided), all 11 `dam_order_list` requests incl. `order_line_id=in.(...)` hydration included `line_voided_at=is.null`, PO `62012008` rendered 4 active `BRG62*` rows and 0 `AAH62*` voided rows, Find `AAH62DCJK02` returned `[]`; signed comment [`#issuecomment-7347496461`](https://github.com/u2giants/popdam3/issues/918#issuecomment-7347496461); issue #918 closed |
 
-**Where a fresh session starts:** Step 0 (one read-only query), then Step 1.
+Done — issue #918 closed with live proof. Do not redo.
 
 ---
 

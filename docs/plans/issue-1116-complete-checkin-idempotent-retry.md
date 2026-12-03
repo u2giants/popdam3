@@ -1,7 +1,7 @@
 ---
 summary: "Make the server's check-in completion safely repeatable: a retry of an already-saved check-in must succeed whatever the verification setting is now, without stale fields or extra writes."
 kind: plan
-status: open
+status: done
 read-when: "implementing #1116 (helper-api complete-checkin idempotent retry)"
 ---
 
@@ -13,14 +13,14 @@ Companion (desktop side of the same retry): [issue-1087 plan](issue-1087-helper-
 
 ## STATUS
 
-| Step | State (2026-12-01) | Evidence |
+| Step | State (2026-12-02) | Evidence |
 |---|---|---|
 | 1. Decide retry outcome from stored state | ✅ done | Extracted `makeCompleteCheckin` in `supabase/functions/helper-api/complete-checkin.ts`; `sameUpload && status` (`complete`/`verifying`) short-circuit 200 before `useVerification` and before any writes; 409 guard preserved; wired in `supabase/functions/helper-api/index.ts`. |
 | 2. No asset rewrite / stale fields on retry | ✅ done | Removed `alreadyComplete` and its wrapper; stored-state shortcuts return with zero DB writes; normal `complete` update sets `verify_deadline_at: null`, `verify_resolve_at: null`, `expected_quick_hash: null` (verified against `shared-db/types/database.types.ts`). |
 | 3. Tests incl. setting flips | ✅ done | Rewrote `supabase/functions/helper-api/complete-checkin.test.ts` importing `makeCompleteCheckin` directly (6 existing + 5 new cases); `npx vitest run supabase/functions/helper-api/complete-checkin.test.ts` passed 11/11; `npm run typecheck` and strict `tsc` passed. |
-| 4. Deploy + live proof | ⬜ open | |
+| 4. Deploy + live proof | ✅ done (2026-12-02) | Merged PR #1625 (`1f55256c`, `deploy-supabase.yml` run `46738389329`). Live proof at 8:41 AM EST against `helper-api` on completed checkout `0dbdba1d-9797-4366-9b3b-23d96ab4d008` with `CHECKIN_VERIFICATION_ENABLED = true` and `source_provider: "seafile"`: matching hash returned HTTP 200 `status: "complete"`, mismatched hash returned HTTP 409, zero DB timestamp mutations; signed comment [`#issuecomment-7347301493`](https://github.com/u2giants/popdam3/issues/1116#issuecomment-7347301493); issue #1116 closed. |
 
-**Fresh session starts at step 1.** Review-fixer labels on #1116 (`fixer-deferred`) are not proof of anything; the code on main still has every finding (checked 2026-11-25 at 787c20b8).
+Done — issue #1116 closed with live proof. Do not redo.
 
 ## 1. Ultimate goal
 
