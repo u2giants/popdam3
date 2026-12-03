@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "migration_version": "20261225161112",
+  "migration_sha256": "d943781f21a259f251294ea1511c72f8807910f46047e3525a36b0c0e9ecba21",
+  "checks": [
+    {
+      "id": "wwe_guide_reissue_current_indirect_evidence",
+      "kind": "exact_row_count",
+      "relation": "core.style_guide_character_source_edge",
+      "filters": [
+        {
+          "column": "created_by",
+          "type": "text",
+          "equals": "shared-db migration 20261225161112"
+        },
+        {
+          "column": "source_system",
+          "type": "text",
+          "equals": "wwe_bam"
+        },
+        {
+          "column": "is_current",
+          "type": "boolean",
+          "equals": true
+        },
+        {
+          "column": "is_direct_source_relationship",
+          "type": "boolean",
+          "equals": false
+        }
+      ],
+      "expected_count": 275
+    },
+    {
+      "id": "wwe_guide_reissue_current_direct_assertions",
+      "kind": "exact_row_count",
+      "relation": "core.style_guide_character_source_edge",
+      "filters": [
+        {
+          "column": "created_by",
+          "type": "text",
+          "equals": "shared-db migration 20261225161112"
+        },
+        {
+          "column": "source_system",
+          "type": "text",
+          "equals": "wwe_bam"
+        },
+        {
+          "column": "is_current",
+          "type": "boolean",
+          "equals": true
+        },
+        {
+          "column": "is_direct_source_relationship",
+          "type": "boolean",
+          "equals": true
+        }
+      ],
+      "expected_count": 0
+    }
+  ]
+}
