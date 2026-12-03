@@ -511,6 +511,9 @@ HARD_BLOCKED = {
     # hit text = integer on plm.property_import.division_code and rolled back cleanly (run 46450029895,
     # SQLSTATE 42883). Never applied to production. Superseded by 20261225152908.
     "20261225152808",
+    # 20261225160610 (PR #7457, #7456): held by review finding #7458; never applied anywhere.
+    # Superseded by 20261225160710.
+    "20261225160610",
     # 20261225153110 (PR #7316, #7315): preview apply hit UNION types text and numeric (run 46499814417).
     # Never applied anywhere. Superseded by 20261225153210.
     "20261225153110",
@@ -682,6 +685,7 @@ RETIRED_VERSION_REASONS = {
     "20261225152808": "PR #7297 (#2541 SA-to-NA reparenting): applied to preview (run 46449200421), but production apply hit operator does not exist text = integer on plm.property_import.division_code and rolled back cleanly (run 46450029895); never applied to production. Superseded by 20261225152908 with text literals. Never apply this version.",
     "20261225153910": "PR #7348 (#7345 sequence ceiling catch-up reissue): its three preview applies were refused because a stale preview lease from run 46673429993 held the lane (runs 46716441862, 46717758766, 46719289550), and it parked. Never applied anywhere. Superseded by 20261225154010 with identical executable SQL. Never apply this version.",
     "20261225153810": "PR #7346 (#7345 sequence ceiling catch-up): applied to preview, but its production apply failed fetching review evidence before any database write (run 46671962179) and automatic promotion parked it. Never applied to production. Superseded by 20261225153910 with identical executable SQL. Never apply this version.",
+    "20261225160610": "PR #7457 (#7456 WWE talent characters): held from production by review finding #7458; never applied anywhere. Superseded by 20261225160710 (exact names, self-checks, filename index, capture-pinned branch). Never apply this version.",
     "20261225153110": "PR #7316 (#7315 style guide to character edges): preview apply failed with UNION types text and numeric cannot be matched (run 46499814417); never applied anywhere. Superseded by 20261225153210 with typed nulls. Never apply this version.",
     "20261225151704": "PR #7233 (u2giants/popdam3#1505 no-scrape catalog links): applied to preview, but its production apply hit the statement timeout and rolled back; never applied to production. Superseded by 20261225151804 (folder triples aggregated once). Never apply this version.",
     "20261225151703": (
