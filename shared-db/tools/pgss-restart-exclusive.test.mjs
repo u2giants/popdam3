@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { qualify, checkLease } from './pgss-restart-exclusive.mjs'
+import { qualify, checkLease } from '../scripts/pgss-restart-exclusive.mjs'
 
 const env = {
   GITHUB_REPOSITORY: 'popcre/shared-db',
