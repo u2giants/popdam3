@@ -29,8 +29,8 @@ Written 2026-11-25 (3:55 PM EST) by Claude (plan only; no implementation started
 | 4 | Rename tool: quoting (label, `$$`, character counts) | ✅ done | `tools/folder-rename/execute.mjs`, `execute.test.mjs` |
 | 5 | Rename tool: checkout states, failure paths, clock | ✅ done | `tools/folder-rename/execute.mjs`, `execute.test.mjs` |
 | 6 | Rename tool: safe revert | ✅ done | `tools/folder-rename/execute.mjs`, `execute.test.mjs` |
-| 7 | Rename tool: ShareSync check, scan state, customer/program summary, log on failure | ⬜ open | |
-| 8 | Rename tool tests against a temp folder and a stub database | ✅ done | `node --test tools/folder-rename/execute.test.mjs` (21 pass) |
+| 7 | Rename tool: ShareSync check, scan state, customer/program summary, log on failure | ✅ done | `tools/folder-rename/execute.mjs`, `execute.test.mjs` |
+| 8 | Rename tool tests against a temp folder and a stub database | ✅ done | `node --test tools/folder-rename/execute.test.mjs` (24 pass; 45 total in `tools/folder-rename/*.test.mjs`) |
 | 9 | Name rules: brackets, spaced ranges, space before dot | ⬜ open | |
 | 10 | Name rules: punctuated customer names in child folders | ⬜ open | |
 | 11 | Name rules: short owner names with `_finished`; rescue branch | ⬜ open | |
