@@ -29,8 +29,9 @@ and Property-like internal labels never create additional Licensors.
 inventories. The page groups by that key, never by splitting label text, so each
 licensor shows exactly one Creative and one Submissions section. Disney, Marvel,
 Lucasfilm / Star Wars and 20th Century are separate groups. DCP Vault rows
-group by their source system; Marvel OPA rows and Marvel ASGARD rows group under
-Marvel. A DCP Vault authority or mapping conflict stays visible in its row
+group by their source system. Marvel OPA submissions and the Marvel studio
+creative records group under Marvel. Use [the current Marvel portal rule](https://github.com/popcre/shared-db/blob/main/docs/business-rules/licensing-master-data.md#marvel-portal-authority)
+when searching Marvel style guides or asset filenames. A DCP Vault authority or mapping conflict stays visible in its row
 status or mapping state without changing the source-system licensor group.
 
 Pixar is part of Disney and is not its own licensor (#3539). Rows whose

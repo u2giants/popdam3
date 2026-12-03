@@ -19,7 +19,7 @@ author, no reason, and no history; a decision made here carries all three.
 ## Why it exists
 
 OPA carries exactly two creation branches, `disney` (1,445 Properties) and
-`lucasfilm` (74). When Disney moved Marvel product submissions out of ASGARD into
+`lucasfilm` (74). When Disney moved Marvel product submissions into
 OPA, Marvel was merged into the Disney branch instead of getting its own the way
 Lucasfilm did. OPA therefore cannot distinguish Marvel from Disney at all.
 
@@ -147,5 +147,5 @@ name-matching one. They deliberately do not share this queue.
 The contract-to-OPA name match that produces the candidate sets is built in the
 private repository `u2giants/licensor-source-data` under
 `reconciliation/opa-contract-match-20260831/`. It matches the 148 K2557 schedule
-clauses against 1,519 OPA Properties, 325 DCP Vault names, and 75 ASGARD guides.
+clauses against 1,519 OPA Properties, 325 DCP Vault names, and 75 guides from the historical Marvel creative capture.
 No licensed rows are reproduced in this repository.

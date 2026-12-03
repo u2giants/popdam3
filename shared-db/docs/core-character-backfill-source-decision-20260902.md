@@ -118,9 +118,9 @@ require resolver or timestamp evidence. The stronger OPA audit shape is the mode
 being propagated to newer promotion contracts. Do not route around these source
 resolution records with a direct insert into `core.character`.
 
-`plm.marvel_asgard_character` is a Tier-1 *input* but resolves through
-`plm.marvel_asgard_character_opa_resolution` into the OPA identity space rather
-than directly into `core.character`. Follow that table; do not promote it twice.
+Historical Marvel character observations in `plm.marvel_asgard_character`
+retain their existing OPA resolutions in `plm.marvel_asgard_character_opa_resolution`.
+Use the [current Marvel portal rule](business-rules/licensing-master-data.md#marvel-portal-authority) for new source evidence.
 
 ### Tier 2 — real identities, promotion contract NOT yet built
 
