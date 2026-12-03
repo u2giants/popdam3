@@ -9,6 +9,7 @@
  */
 import { existsSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
+import { logger } from "./common/logger.js";
 
 /** Windows path rules are used on every platform so the resolver behaves the same under test. */
 const win = path.win32;
@@ -60,9 +61,17 @@ export interface ExpectedFile {
   mtimeMs: number;
 }
 
-/** Windows 8.3 short names look like `4TQCYS~A.AI`: they contain `~`. */
-function isMangledName(name: string): boolean {
-  return name.includes("~");
+/** Strict Windows 8.3 short-name pattern (e.g. `4TQCYS~A.AI`, `1736GU~Y`). */
+const SHORT_NAME_RE = /^[A-Z0-9_$%'@{}!#()&^\-]{1,7}~[A-Z0-9]{1,6}(\.[A-Z0-9_$%'@{}!#()&^\-]{1,3})?$/;
+
+/**
+ * Return true only for valid Windows 8.3 short names (base before `.` at most 8 chars).
+ * Rejects ordinary designer names with `~` such as `~tmp`, `my~notes`, or lowercase names.
+ */
+export function isShortName(name: string): boolean {
+  const dot = name.indexOf(".");
+  const baseLength = dot === -1 ? name.length : dot;
+  return baseLength <= 8 && SHORT_NAME_RE.test(name);
 }
 
 /**
@@ -79,9 +88,13 @@ export function matchMangledFile(
   const ext = win.extname(requested).toLowerCase();
   if (!ext) return null;
   const hits = listed.filter((n) => {
-    if (!isMangledName(n) || win.extname(n).toLowerCase() !== ext) return false;
-    const st = statOf(n);
-    return st.size === expected.size && Math.abs(st.mtimeMs - expected.mtimeMs) <= 2000;
+    if (!isShortName(n) || win.extname(n).toLowerCase() !== ext) return false;
+    try {
+      const st = statOf(n);
+      return st.size === expected.size && Math.abs(st.mtimeMs - expected.mtimeMs) <= 2000;
+    } catch {
+      return false;
+    }
   });
   return hits.length === 1 ? hits[0] : null;
 }
@@ -116,6 +129,21 @@ const realFs: SmbFs = {
 
 /** Upper bound on mangled folder candidates probed for one segment. */
 const MAX_MANGLED_DIR_CANDIDATES = 64;
+/** Maximum total `list` + `stat` SMB calls per resolution. */
+const MAX_SMB_CALLS = 500;
+/** Maximum mangled-folder probing depth per branch. */
+const MAX_MANGLED_DEPTH = 3;
+
+interface ResolveBudget {
+  calls: number;
+  depth: number;
+}
+
+function consumeCall(budget: ResolveBudget): boolean {
+  if (budget.calls <= 0) return false;
+  budget.calls -= 1;
+  return true;
+}
 
 /**
  * Resolve `segments[i..]` under `cur`. Returns the full listed path, or null.
@@ -125,12 +153,20 @@ const MAX_MANGLED_DIR_CANDIDATES = 64;
  * each mangled folder is probed: it is accepted only when exactly one of them
  * contains the rest of the path.
  */
-function resolveFrom(fs: SmbFs, cur: string, segments: string[], i: number, expected?: ExpectedFile): string | null {
+function resolveFrom(
+  fs: SmbFs,
+  cur: string,
+  segments: string[],
+  i: number,
+  expected: ExpectedFile | undefined,
+  budget: ResolveBudget,
+): string | null {
   if (i === segments.length) return cur;
   const seg = segments[i];
   const last = i === segments.length - 1;
   const direct = win.join(cur, seg);
-  if (fs.exists(direct)) return resolveFrom(fs, direct, segments, i + 1, expected);
+  if (fs.exists(direct)) return resolveFrom(fs, direct, segments, i + 1, expected, budget);
+  if (!consumeCall(budget)) return null;
   let listed: string[];
   try {
     listed = fs.list(cur);
@@ -138,34 +174,73 @@ function resolveFrom(fs: SmbFs, cur: string, segments: string[], i: number, expe
     return null;
   }
   const named = matchSmbName(seg, listed);
-  if (named) return resolveFrom(fs, win.join(cur, named), segments, i + 1, expected);
+  if (named) return resolveFrom(fs, win.join(cur, named), segments, i + 1, expected, budget);
   if (last) {
     if (!expected) return null;
-    const m = matchMangledFile(seg, listed, (n) => fs.stat(win.join(cur, n)), expected);
-    return m ? win.join(cur, m) : null;
+    let budgetExhausted = false;
+    const m = matchMangledFile(
+      seg,
+      listed,
+      (n) => {
+        if (!consumeCall(budget)) {
+          budgetExhausted = true;
+          throw new Error("SMB call budget exhausted");
+        }
+        return fs.stat(win.join(cur, n));
+      },
+      expected,
+    );
+    return budgetExhausted ? null : m ? win.join(cur, m) : null;
   }
-  const dirs = listed.filter((n) => {
-    if (!isMangledName(n)) return false;
+  if (budget.depth <= 0) return null;
+  const dirs: string[] = [];
+  for (const n of listed) {
+    if (!isShortName(n)) continue;
+    if (!consumeCall(budget)) return null;
     try {
-      return fs.stat(win.join(cur, n)).isDirectory;
+      if (fs.stat(win.join(cur, n)).isDirectory) {
+        dirs.push(n);
+        if (dirs.length > MAX_MANGLED_DIR_CANDIDATES) return null;
+      }
     } catch {
-      return false;
+      // Unreadable entry cannot be verified as a directory; skip it.
     }
-  });
-  if (dirs.length === 0 || dirs.length > MAX_MANGLED_DIR_CANDIDATES) return null;
-  const hits = dirs
-    .map((d) => resolveFrom(fs, win.join(cur, d), segments, i + 1, expected))
-    .filter((r): r is string => r !== null);
+  }
+  if (dirs.length === 0) return null;
+  const hits: string[] = [];
+  for (const d of dirs) {
+    if (budget.calls <= 0) return null;
+    budget.depth -= 1;
+    let r: string | null = null;
+    try {
+      r = resolveFrom(fs, win.join(cur, d), segments, i + 1, expected, budget);
+    } catch {
+      r = null;
+    } finally {
+      budget.depth += 1;
+    }
+    if (r !== null) hits.push(r);
+  }
   return hits.length === 1 ? hits[0] : null;
 }
 
 /**
  * Return the path with each segment replaced by the name the share actually lists.
  * Returns the input unchanged when it already exists or when a segment cannot be matched.
+ * Never throws; unexpected errors are logged once at warn and return the input unchanged.
  */
 export function resolveExistingSmbPath(windowsPath: string, expected?: ExpectedFile, fs: SmbFs = realFs): string {
-  if (fs.exists(windowsPath)) return windowsPath;
-  const split = splitSmbRoot(windowsPath);
-  if (!split) return windowsPath;
-  return resolveFrom(fs, split.root, split.segments, 0, expected) ?? windowsPath;
+  try {
+    if (fs.exists(windowsPath)) return windowsPath;
+    const split = splitSmbRoot(windowsPath);
+    if (!split) return windowsPath;
+    const budget: ResolveBudget = { calls: MAX_SMB_CALLS, depth: MAX_MANGLED_DEPTH };
+    return resolveFrom(fs, split.root, split.segments, 0, expected, budget) ?? windowsPath;
+  } catch (err) {
+    logger.warn("SMB path resolution failed; falling back to input path", {
+      windowsPath,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return windowsPath;
+  }
 }
