@@ -42,6 +42,12 @@ test("shorten-item-descriptions resumes from its style_groups.id cursor", () => 
   assert.equal(isValidAutoResumeCursor("shorten-item-descriptions", "not-a-uuid"), false);
 });
 
+test("ERP classification resumes from its item checkpoint or cursor zero", () => {
+  assert.equal(isValidAutoResumeCursor("erp-classify", "123e4567-e89b-42d3-a456-426614174000"), true);
+  assert.equal(isValidAutoResumeCursor("erp-classify", 0), true);
+  assert.equal(isValidAutoResumeCursor("erp-classify", CURSOR), false);
+});
+
 // Whole-library parallel tagging persists the same keyset cursor as ordinary AI
 // tagging. Its interrupted checkpoint must resume without starting a new run.
 test("parallel tagging resumes valid keysets and rejects malformed checkpoints", () => {

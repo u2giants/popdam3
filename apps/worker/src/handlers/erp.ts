@@ -25,7 +25,7 @@ import {
   rawMgFieldsFromCanonical,
 } from "../canonical-erp-items.js";
 import { getSubqApiKey } from "../provider-api-key.js";
-import { isSubqDirectModel } from "../subq.js";
+import { isSubqDirectModel, SubqError } from "../subq.js";
 import {
   classifyBatchWithSubq,
   ERP_BATCH_TASK_KEY,
@@ -492,7 +492,10 @@ function isUnclassifiable(item: { item_description: string | null; style_number:
   return false;
 }
 
-export async function handleClassifyErpCategories(opState: OpState): Promise<BatchResult> {
+export async function handleClassifyErpCategories(
+  opState: OpState,
+  canApplyResults?: () => Promise<boolean>,
+): Promise<BatchResult> {
   const client = db();
   const batchModel = await getBatchClassificationModel();
   const useSubq = isSubqDirectModel(batchModel);
@@ -613,6 +616,7 @@ export async function handleClassifyErpCategories(opState: OpState): Promise<Bat
   if (useSubq) {
     const toSort = candidates.filter((item) => !isUnclassifiable(item));
     if (toSort.length > 0) {
+      if (canApplyResults && !await canApplyResults()) return { ok: true, done: false };
       try {
         const { answers } = await classifyBatchWithSubq({
           apiKey,
@@ -624,12 +628,18 @@ export async function handleClassifyErpCategories(opState: OpState): Promise<Bat
           if (answer) subqAnswers.set(item, answer);
         });
       } catch (e) {
-        return { ok: false, done: false, error: `SubQ batch sorting failed: ${String(e instanceof Error ? e.message : e).slice(0, 300)}` };
+        return {
+          ok: false,
+          done: false,
+          error: e instanceof SubqError ? e.message : "SubQ batch sorting failed while preparing or reading results",
+          error_code: e instanceof SubqError ? e.reason : undefined,
+        };
       }
     }
   }
 
   for (const item of candidates) {
+    if (canApplyResults && !await canApplyResults()) return { ok: true, done: false };
     const rawMgFields = rawMgFieldsFromCanonical(item);
     if (isUnclassifiable(item)) {
       const { error: insertError } = await client.from("product_category_predictions").insert({

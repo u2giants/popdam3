@@ -37,3 +37,11 @@ describe("erp-enrichment apply cursor (#630)", () => {
     expect(isResumableOperationCursor("erp-enrichment", "not-a-uuid")).toBe(false);
   });
 });
+
+describe("ERP classification cursor", () => {
+  it("resumes its saved UUID checkpoint and rejects malformed strings", () => {
+    expect(isResumableOperationCursor("erp-classify", "22d04f21-aa69-4443-a2b2-913253903176")).toBe(true);
+    expect(isResumableOperationCursor("erp-classify", 0)).toBe(true);
+    expect(isResumableOperationCursor("erp-classify", "not-a-uuid")).toBe(false);
+  });
+});

@@ -493,6 +493,7 @@ export function classifyError(msg: string): string {
   if (m.includes("thumbnail fetch timed out before submission")) return "dependency_timeout";
   if (m.includes("thumbnail fetch temporarily failed before submission")) return "dependency_timeout";
   if (m.includes("config read timed out") || m.includes("dependency timed out")) return "dependency_timeout";
+  if (m === "erp classification checkpoint unavailable") return "dependency_timeout";
   if (m.includes("57014") || m.includes("statement timeout")) return "statement_timeout";
   // Postgres raises lock timeouts as "canceling statement due to lock timeout"
   // (also 57014): same transient cap class as a statement timeout (#630). Left
@@ -507,8 +508,9 @@ export function classifyError(msg: string): string {
 }
 
 export function interruptionReason(result: BatchResult): string {
-  if (result.error_code === "legacy_cursor" || result.error_code === "invalid_cursor" || result.error_code === "meta_inference_deadline") {
-    return result.error_code;
+  const code = result.error_code;
+  if (code && (isTransientInterruption(code) || code === "legacy_cursor" || code === "invalid_cursor" || code === "meta_inference_deadline")) {
+    return code;
   }
   return classifyError(normalizeBatchError(result.error));
 }
@@ -600,7 +602,7 @@ export function scopeSingleAssetTag(opKey: string, opState: OpState): OpState | 
   };
 }
 
-export async function dispatch(opKey: string, opState: OpState): Promise<BatchResult> {
+export async function dispatch(opKey: string, opState: OpState, canApplyErpResults?: () => Promise<boolean>): Promise<BatchResult> {
   // Handle dynamic single-asset tagging keys (ai-tag-single-{uuid})
   if (opKey.startsWith("ai-tag-single-")) {
     const scopedState = scopeSingleAssetTag(opKey, opState);
@@ -638,7 +640,7 @@ export async function dispatch(opKey: string, opState: OpState): Promise<BatchRe
     case "erp-enrichment":
       return handleApplyErpEnrichment(opState);
     case "erp-classify":
-      return handleClassifyErpCategories(opState);
+      return handleClassifyErpCategories(opState, canApplyErpResults);
     case "shorten-item-descriptions":
       return handleShortenItemDescriptions(opState);
     case "rich-pdf-extract":
@@ -813,6 +815,52 @@ async function heartbeatWhileWaiting(opKey: string, state: OpState): Promise<voi
   } catch (error) {
     logger.warn("tick: wait heartbeat failed", { opKey, error: normalizeBatchError(error, "heartbeat failed").slice(0, 200) });
   }
+}
+
+function watchErpClassification(state: OpState) {
+  let active = true;
+  let pending: Promise<boolean> | undefined;
+
+  const refresh = async () => {
+    if (!active) return false;
+    const { data, error } = await withDependencyTimeout("ERP classification dependency", db()
+      .from("admin_config").select("value").eq("key", CONFIG_KEY).maybeSingle());
+    if (error) throw new Error("ERP classification checkpoint unavailable");
+    const fresh = (data?.value as Record<string, OpState> | undefined)?.["erp-classify"];
+    const expectedRevision = state.state_revision ?? 0;
+    if (fresh?.status !== "running" || (fresh.state_revision ?? 0) !== expectedRevision ||
+        fresh.started_at !== state.started_at || (fresh.run_id && fresh.run_id !== state.run_id)) {
+      active = false;
+      return false;
+    }
+    if (!needsWaitHeartbeat(fresh)) return true;
+    const saved = await withDependencyTimeout("ERP classification dependency", guardedPersistOpState(
+      "erp-classify", { ...fresh, updated_at: new Date().toISOString() }, { expectedRevision },
+    )).catch(() => { throw new Error("ERP classification checkpoint unavailable"); });
+    if (!saved.ok) {
+      active = false;
+      return false;
+    }
+    state.state_revision = saved.state_revision;
+    return true;
+  };
+
+  const startCheck = () => pending = refresh().finally(() => { pending = undefined; });
+  const timer = setInterval(() => {
+    if (!pending) void startCheck().catch(() => logger.warn("erp-classify: operation heartbeat unavailable"));
+  }, WAIT_HEARTBEAT_MS);
+
+  return {
+    async check() {
+      // Wait for an in-flight heartbeat, then read again before authorizing a write.
+      await pending;
+      return startCheck();
+    },
+    async close() {
+      clearInterval(timer);
+      await pending?.catch(() => undefined);
+    },
+  };
 }
 
 // Share the retry predicate with checkpoint yielding: neither a user stop nor
@@ -1012,6 +1060,10 @@ export async function tick(): Promise<void> {
 
   const [opKey, opState] = runningEntries[0] as [string, OpState];
 
+  // A promotion or retry save assigned a new revision. Pick it up on the next
+  // tick before ERP classification checks that revision to authorize writes.
+  if (opKey === "erp-classify" && originalOps[opKey]?.status !== "running") return;
+
   // Old UI bundles can create an already-running manual tag through the RPC.
   // Queue it before any dispatch; it promotes normally after the parallel run.
   if (opKey.startsWith("ai-tag-single-") && runningKeys.has("ai-tag-parallel")) {
@@ -1052,6 +1104,12 @@ export async function tick(): Promise<void> {
   let cursor = currentState.cursor ?? 0;
   let progress = { ...(currentState.progress ?? {}) };
   let batchCount = 0;
+  const saveCheckpoint = async (state: OpState) => {
+    if (opKey !== "erp-classify") return persistOpState(opKey, state, true);
+    const saved = await guardedPersistOpState(opKey, state, { expectedRevision: currentState.state_revision ?? 0 });
+    if (saved.ok) currentState.state_revision = saved.state_revision;
+    return saved.ok;
+  };
 
   logger.info("tick: processing op", { opKey, cursor, run_id: opState.run_id });
 
@@ -1137,15 +1195,21 @@ export async function tick(): Promise<void> {
         && cachedPayload.preparedAt === currentState.external_job.prepared_at
         ? cachedPayload.payload
         : undefined;
-      result = await dispatch(opKey, {
-        ...currentState,
-        cursor,
-        progress,
-        external_job: currentState.external_job && rememberedLeaseToken
-          ? { ...currentState.external_job, lease_token: rememberedLeaseToken }
-          : currentState.external_job,
-        ...(reusablePayload ? { transient_prepared_batch: reusablePayload } : {}),
-      });
+      const erpRun = opKey === "erp-classify" ? watchErpClassification(currentState) : undefined;
+      try {
+        result = await dispatch(opKey, {
+          ...currentState,
+          cursor,
+          progress,
+          external_job: currentState.external_job && rememberedLeaseToken
+            ? { ...currentState.external_job, lease_token: rememberedLeaseToken }
+            : currentState.external_job,
+          ...(reusablePayload ? { transient_prepared_batch: reusablePayload } : {}),
+        }, erpRun?.check);
+        if (erpRun && !await erpRun.check()) return;
+      } finally {
+        await erpRun?.close();
+      }
     } catch (e) {
       const heldJob = currentState.external_job;
       const heldReceiptToken = submissionLeaseTokens.get(opKey);
@@ -1176,7 +1240,7 @@ export async function tick(): Promise<void> {
         next_auto_resume_at: nextAutoResumeAt(reason, currentState),
         updated_at: new Date().toISOString(),
       };
-      const persisted = await persistOpState(opKey, failureState, { onlyIfRunning: true });
+      const persisted = await saveCheckpoint(failureState);
       if (persisted && failureState.status === "failed") await recordStyleGroupTerminalOutcome(opKey, failureState, "failed");
       return;
     }
@@ -1438,7 +1502,7 @@ export async function tick(): Promise<void> {
         next_auto_resume_at: nextAutoResumeAt(reason, currentState),
         updated_at: new Date().toISOString(),
       };
-      const persisted = await persistOpState(opKey, failureState, { onlyIfRunning: true });
+      const persisted = await saveCheckpoint(failureState);
       if (persisted && failureState.status === "failed") await recordStyleGroupTerminalOutcome(opKey, failureState, "failed");
       return;
     }
@@ -1490,7 +1554,7 @@ export async function tick(): Promise<void> {
       last_stage_started_at: result.last_stage_started_at,
       // A long drain meets occasional timeouts; only attempts with no batch
       // finished in between mean it is stuck (#706).
-      ...(opKey === "sg-embed-search" ? { auto_resume_attempts: 0 } : {}),
+      ...(opKey === "sg-embed-search" || opKey === "erp-classify" ? { auto_resume_attempts: 0 } : {}),
     };
 
     // Advance cursor
@@ -1502,7 +1566,7 @@ export async function tick(): Promise<void> {
 
     // Save progress after every batch — conditional on status still being "running"
     // so a user stop isn't silently overwritten by the worker's next persist.
-    const stillRunning = await persistOpState(opKey, {
+    const stillRunning = await saveCheckpoint({
       ...currentState,
       cursor,
       progress,
@@ -1515,7 +1579,7 @@ export async function tick(): Promise<void> {
       last_stage_started_at: result.last_stage_started_at,
       last_successful_cursor: cursor,
       updated_at: new Date().toISOString(),
-    }, true);
+    });
     if (!stillRunning) {
       logger.info("tick: op stopped externally — aborting after batch", { opKey, batchCount });
       return;
@@ -1559,7 +1623,7 @@ export async function tick(): Promise<void> {
         result_message: buildResultMessage(opKey, progress),
         updated_at: new Date().toISOString(),
       };
-      if (await persistOpState(opKey, completedState, { onlyIfRunning: true })) await recordStyleGroupTerminalOutcome(opKey, completedState, "succeeded");
+      if (await saveCheckpoint(completedState)) await recordStyleGroupTerminalOutcome(opKey, completedState, "succeeded");
       return;
     }
 
