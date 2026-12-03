@@ -176,9 +176,7 @@ export const DEFAULT_GHOST_MIN_AGE_MS = 30 * 60 * 1000
 // GitHub Support purge ticket now owns. They are logged on every sweep but no
 // longer turn the check red, so a NEW ghost still shows up. Remove an entry
 // once Support purges the run. Each entry names its tracking issue.
-export const ESCALATED_GHOSTS = new Map([
-  [44471863119, 'popcre/shared-db#7438 (GitHub Support purge requested 2026-12-03)'],
-])
+export const ESCALATED_GHOSTS = new Map([])
 
 /**
  * The reap plan. `runs` are `GET /actions/runs?status=queued` entries
