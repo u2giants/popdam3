@@ -1,0 +1,155 @@
+/**
+ * Batch ERP product-category sorting with SubQ Savant (owner decision
+ * 2026-12-02: "Yes, switch to Savant").
+ *
+ * Savant's 4M-token context lets one call carry every past sorting decision
+ * (~6,000 items, ~150k tokens) as examples, so it follows this company's own
+ * conventions (MDF boxes and shadowboxes are Wall, and so on). In a held-out
+ * test it matched 192 of 199 past decisions and 15 of 19 human-reviewed items,
+ * against 8 of 19 for the per-item GLM 5.3 Flash path. It is slow (about five
+ * minutes per call), so it runs only in this batch operation.
+ *
+ * Selected by admin_config.AI_TASK_MODELS.erp_classification_batch =
+ * "subq-direct/subq-savant-1.4". When that key is blank the per-item
+ * text_classification path runs unchanged.
+ */
+import { db } from "../supabase.js";
+import { logger } from "../logger.js";
+import { subqChat, type SubqUsage } from "../subq.js";
+
+export const ERP_BATCH_TASK_KEY = "erp_classification_batch";
+export const SUBQ_BATCH_SIZE = 150;
+export const SUBQ_PROMPT_VERSION = "subq-batch-v1";
+const HISTORY_PAGE = 1000;
+const HISTORY_MAX = 20_000;
+
+export const ERP_CATEGORY_RULES = `Categories (pick exactly one):
+- Wall: wall art, wall clocks, wall signs, letters/plaques, canvas, frames, mirrors mounted on walls
+- Tabletop: picture frames that sit on tables, decorative objects, sculptures, figurines, candle holders, vases, desk accessories
+- Clock: any type of clock
+- Storage: boxes, baskets, bins, organizers, chests, cabinets
+- Workspace: desk organizers, office supplies, pen holders, paperweights, desk lamps
+- Floor: floor lamps, large sculptures, plant stands, umbrella stands, floor decor
+- Garden: outdoor décor, planters, garden statues, wind chimes, outdoor signs
+- Other: only when no other category applies
+
+Company rules:
+- "MDF letter", "canvas", "MDF box", "printed glass" and "shadowbox" items are Wall.
+- When the past decisions below show a clear convention for a product type, follow it.
+- If the description is ambiguous, give a low confidence instead of guessing.`;
+
+export const ERP_CATEGORIES = ["Wall", "Tabletop", "Clock", "Storage", "Workspace", "Floor", "Garden", "Other"] as const;
+
+export interface PastDecision {
+  description: string;
+  category: string;
+  humanReviewed: boolean;
+}
+
+export interface BatchItem {
+  description: string;
+}
+
+export interface BatchAnswer {
+  category: string;
+  confidence: number;
+}
+
+/** The stable part of the prompt: rules plus every past decision. Sent first so SubQ caches it. */
+export function buildSubqSystemPrompt(history: PastDecision[]): string {
+  const reviewed = history.filter((h) => h.humanReviewed);
+  const automatic = history.filter((h) => !h.humanReviewed);
+  const lines = (rows: PastDecision[]) => rows.map((h) => `${h.description} => ${h.category}`).join("\n");
+  return `You sort home décor products for POP Creations into one category each.
+
+${ERP_CATEGORY_RULES}
+
+PAST DECISIONS CHECKED BY A PERSON (most trusted):
+${lines(reviewed) || "(none)"}
+
+OTHER PAST DECISIONS (${automatic.length}):
+${lines(automatic) || "(none)"}`;
+}
+
+export function buildSubqUserPrompt(items: BatchItem[]): string {
+  const list = items.map((item, i) => `${i}. ${item.description.replace(/\s+/g, " ").trim()}`).join("\n");
+  return `Sort every NEW item below. Reply ONLY with compact JSON mapping each item number to its category and your confidence from 0 to 1, for example {"0":{"c":"Wall","p":0.95},"1":{"c":"Tabletop","p":0.6}}.
+
+NEW ITEMS:
+${list}`;
+}
+
+/** Reads Savant's numbered answers. Unknown categories, bad confidences and missing numbers are left out. */
+export function parseSubqAnswers(content: string, count: number): Map<number, BatchAnswer> {
+  const start = content.indexOf("{");
+  const end = content.lastIndexOf("}");
+  if (start < 0 || end <= start) throw new Error("SubQ answer contained no JSON object");
+  const parsed = JSON.parse(content.slice(start, end + 1)) as Record<string, unknown>;
+  const answers = new Map<number, BatchAnswer>();
+  for (const [key, value] of Object.entries(parsed)) {
+    const index = Number(key);
+    if (!Number.isInteger(index) || index < 0 || index >= count) continue;
+    if (!value || typeof value !== "object") continue;
+    const { c, p } = value as { c?: unknown; p?: unknown };
+    if (typeof c !== "string" || !(ERP_CATEGORIES as readonly string[]).includes(c)) continue;
+    if (typeof p !== "number" || !Number.isFinite(p) || p < 0 || p > 1) continue;
+    answers.set(index, { category: c, confidence: p });
+  }
+  return answers;
+}
+
+/** Loads past decisions: human-reviewed (approved) and confident automatic ones. Newest wins per description. */
+export async function loadPastDecisions(): Promise<PastDecision[]> {
+  const client = db();
+  const byDescription = new Map<string, PastDecision>();
+  for (let from = 0; from < HISTORY_MAX; from += HISTORY_PAGE) {
+    const { data, error } = await client
+      .from("product_category_predictions")
+      .select("id, predicted_category, status, input_context")
+      .in("status", ["approved", "auto_applied"])
+      .order("id", { ascending: true })
+      .range(from, from + HISTORY_PAGE - 1);
+    if (error) throw new Error(`Could not load past sorting decisions: ${error.message}`);
+    const rows = (data ?? []) as Array<{ predicted_category: string | null; status: string; input_context: { item_description?: string | null } | null }>;
+    for (const row of rows) {
+      const description = row.input_context?.item_description?.replace(/\s+/g, " ").trim();
+      if (!description || !row.predicted_category) continue;
+      const key = description.toLowerCase();
+      const humanReviewed = row.status === "approved";
+      const existing = byDescription.get(key);
+      if (existing?.humanReviewed && !humanReviewed) continue;
+      byDescription.set(key, { description, category: row.predicted_category, humanReviewed });
+    }
+    if (rows.length < HISTORY_PAGE) break;
+  }
+  return [...byDescription.values()];
+}
+
+export async function classifyBatchWithSubq(options: {
+  apiKey: string;
+  model: string;
+  items: BatchItem[];
+  history?: PastDecision[];
+  chat?: typeof subqChat;
+}): Promise<{ answers: Map<number, BatchAnswer>; usage: SubqUsage }> {
+  const history = options.history ?? await loadPastDecisions();
+  const chat = options.chat ?? subqChat;
+  const started = Date.now();
+  const { content, usage } = await chat({
+    apiKey: options.apiKey,
+    model: options.model,
+    system: buildSubqSystemPrompt(history),
+    user: buildSubqUserPrompt(options.items),
+  });
+  const answers = parseSubqAnswers(content, options.items.length);
+  logger.info("erp-classify: SubQ batch finished", {
+    items: options.items.length,
+    answered: answers.size,
+    history: history.length,
+    seconds: Math.round((Date.now() - started) / 1000),
+    prompt_tokens: usage.prompt_tokens,
+    cached_tokens: usage.prompt_tokens_details?.cached_tokens,
+    completion_tokens: usage.completion_tokens,
+  });
+  return { answers, usage };
+}
