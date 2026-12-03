@@ -98,6 +98,33 @@ test("untagged-only discovery runs are parsed and cannot be combined with force"
   assert.throws(() => parallelTagRun({...setting, discover: true, untagged_only: true, force: true}, "run", undefined));
   assert.throws(() => parallelTagRun({...setting, discover: true, untagged_only: "yes"}, "run", undefined));
 });
+test("untagged_only without discover throws", () => {
+  assert.throws(
+    () => parallelTagRun({...setting, untagged_only: true}, "run", [id]),
+    /Parallel tagging untagged_only requires discover: true and no explicit asset IDs/,
+  );
+});
+test("untagged_only with discover:true but explicit IDs throws", () => {
+  assert.throws(
+    () => parallelTagRun({...setting, discover: true, untagged_only: true}, "run", [id]),
+    /Parallel tagging untagged_only requires discover: true and no explicit asset IDs/,
+  );
+  assert.throws(
+    () => parallelTagRun({...setting, discover: true, untagged_only: true, force: true}, "run", [id]),
+    /Parallel tagging untagged_only requires discover: true and no explicit asset IDs/,
+  );
+});
+test("untagged_only with discover and no IDs returns untagged_only:true", () => {
+  const run = parallelTagRun({...setting, discover: true, untagged_only: true}, "run", null)!;
+  assert.equal(run.discover, true);
+  assert.equal(run.untagged_only, true);
+});
+test("force+untagged_only with discover throws the force message", () => {
+  assert.throws(
+    () => parallelTagRun({...setting, discover: true, untagged_only: true, force: true}, "run", undefined),
+    /Parallel tagging cannot combine force with untagged_only/,
+  );
+});
 test("settledPool starts the next item when any worker frees up, not after the slowest", async () => {
   const started: number[] = [];
   let releaseSlow!: () => void;

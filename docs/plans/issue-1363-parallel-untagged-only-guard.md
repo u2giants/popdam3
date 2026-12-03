@@ -12,11 +12,11 @@ Handoff registration: [HANDOFF.d/2026-11-25T2059Z-al8960ofc-claude-ai-tagging-ro
 
 ## STATUS
 
-| Step | State (2026-11-25) | Evidence |
+| Step | State (2026-12-02) | Evidence |
 |---|---|---|
-| 1. Reject `untagged_only` unless the run is a discover run | ⬜ open | — |
-| 2. Correct the comment and docs wording | ⬜ open | — |
-| 3. Handler test asserts `p_mode: "untagged"` | ⬜ open | — |
+| 1. Reject `untagged_only` unless the run is a discover run | ✅ done | `ai-tag-parallel.ts` checks `v.untagged_only === true && !discover` before `force`; 4 unit tests in `ai-tag-parallel.test.ts` pass |
+| 2. Correct the comment and docs wording | ✅ done | Updated `ai-tagging.ts` comment and `docs/MODEL_RULES.md` (`docs/BULK_JOBS.md` lists no parallel config); `grep -rn "never tagged" apps/worker/src docs/MODEL_RULES.md docs/BULK_JOBS.md` returns 0 matches |
+| 3. Handler test asserts `p_mode: "untagged"` | ✅ done | Added positive (`p_mode: "untagged"`, `force === false`) and negative (`asset_ids` rejected) tests in `ai-tagging.test.ts`; targeted suite 42/42 pass, `npm run build` exits 0, full suite 721/723 pass (2 pre-existing `meta-connection.test.ts` `UND_ERR_INVALID_ARG` failures on Node v26.13.1) |
 | 4. Land and live proof | ⬜ open | `- [ ] live proof` on #1363 |
 
 A fresh session starts at step 1.

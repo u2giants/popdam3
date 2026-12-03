@@ -313,3 +313,45 @@ test("alias matching abstains on conflicting normalized characters and capped re
   assert.deepEqual(await resolve([alias("Hero (A)", first), alias("Hero aka Other", first)]), [existing, first]);
   assert.deepEqual(await resolve(Array.from({ length: 50 }, () => alias("Hero", first))), [existing]);
 });
+
+test("parallel untagged_only discover run queries untagged candidates and clears tagAll", async () => {
+  const calls: Array<Record<string, unknown>> = [];
+  const seen: Array<{ id: string; force: boolean; model: string | undefined }> = [];
+  const result = await handleBulkAiTag(
+    { run_id: "parallel-untagged", status: "running", cursor: 0 },
+    true,
+    {
+      client: fakeClient([{ data: [candidate(IDS[0], 1)], error: null }], calls),
+      parallelConfig: { run_id: "parallel-untagged", models: ["openai/gpt-6-luna"], concurrency: 2, discover: true, untagged_only: true },
+      tagAsset: async (id, force, model) => {
+        seen.push({ id, force, model });
+        return { outcome: "tagged" as const };
+      },
+    },
+  );
+  assert.equal(result.ok, true);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].p_mode, "untagged");
+  assert.deepEqual(seen, [{ id: IDS[0], force: false, model: "openai/gpt-6-luna" }]);
+});
+
+test("parallel untagged_only with explicit asset_ids fails closed before querying or tagging", async () => {
+  const calls: Array<Record<string, unknown>> = [];
+  let submitted = false;
+  const result = await handleBulkAiTag(
+    { run_id: "parallel-untagged", status: "running", cursor: 0, params: { asset_ids: IDS } },
+    true,
+    {
+      client: fakeClient([], calls),
+      parallelConfig: { run_id: "parallel-untagged", models: ["openai/gpt-6-luna"], concurrency: 2, discover: true, untagged_only: true },
+      tagAsset: async () => {
+        submitted = true;
+        return { outcome: "tagged" as const };
+      },
+    },
+  );
+  assert.equal(result.ok, false);
+  assert.match(result.error ?? "", /untagged_only requires discover/);
+  assert.equal(calls.length, 0);
+  assert.equal(submitted, false);
+});
