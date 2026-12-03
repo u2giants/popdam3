@@ -20,6 +20,20 @@ export function qualifyRebuildRowCounts(batch: BatchResult, op: OpState): BatchR
   return { ...batch, rebuild_counts_exact: exact };
 }
 
+/**
+ * Stamps cumulative processed count (`seen`) and this batch's item count
+ * (`batch_size`) on structured failure samples so Tier 1 kill-switch burst
+ * detection computes the exact processed denominator across small batches.
+ */
+function stampFailureSamples(samples: unknown, seen: number, batchSize: number): unknown[] {
+  if (!Array.isArray(samples)) return [];
+  return samples.map((sample) =>
+    sample && typeof sample === "object"
+      ? { ...(sample as Record<string, unknown>), seen, batch_size: batchSize }
+      : sample,
+  );
+}
+
 export function mergeProgress(opKey: string, prev: Record<string, unknown>, batch: BatchResult): Record<string, unknown> {
   // Normalize dynamic keys for matching
   const normalizedKey = opKey.startsWith("ai-tag-single-") ? "ai-tag-all" : opKey;
@@ -31,12 +45,12 @@ export function mergeProgress(opKey: string, prev: Record<string, unknown>, batc
     case "ai-tag-parallel":
     case "ai-tag-popsg": {
       const prevFail = Array.isArray(prev.failure_samples) ? prev.failure_samples as unknown[] : [];
-      // Each failure remembers how many items had been processed by then, so the
-      // kill switch can tell a burst of failures from rare ones spread over many successes.
-      const seen = ((prev.tagged as number) || 0) + ((prev.skipped as number) || 0) + ((prev.failed as number) || 0) +
-        ((batch.tagged as number) || 0) + ((batch.skipped as number) || 0) + ((batch.failed as number) || 0);
-      const batchFail = (Array.isArray(batch.failure_samples) ? batch.failure_samples as unknown[] : [])
-        .map((sample) => sample && typeof sample === "object" ? { ...sample as Record<string, unknown>, seen } : sample);
+      // Each failure remembers both the cumulative processed total (`seen`) and its
+      // batch size (`batch_size`), so the kill switch computes the exact window
+      // processed count even across small batches or zero-failure gaps.
+      const batchSize = ((batch.tagged as number) || 0) + ((batch.skipped as number) || 0) + ((batch.failed as number) || 0);
+      const seen = ((prev.tagged as number) || 0) + ((prev.skipped as number) || 0) + ((prev.failed as number) || 0) + batchSize;
+      const batchFail = stampFailureSamples(batch.failure_samples, seen, batchSize);
       const prevSkip = Array.isArray(prev.skip_samples) ? prev.skip_samples as unknown[] : [];
       const batchSkip = Array.isArray(batch.skip_samples) ? batch.skip_samples as unknown[] : [];
       return {
@@ -53,7 +67,9 @@ export function mergeProgress(opKey: string, prev: Record<string, unknown>, batc
     }
     case "ai-tag-group-profiles": {
       const prevFail = Array.isArray(prev.failure_samples) ? prev.failure_samples as unknown[] : [];
-      const batchFail = Array.isArray(batch.failure_samples) ? batch.failure_samples as unknown[] : [];
+      const batchSize = ((batch.profiled as number) || 0) + ((batch.skipped as number) || 0) + ((batch.failed as number) || 0);
+      const seen = ((prev.profiled as number) || 0) + ((prev.skipped as number) || 0) + ((prev.failed as number) || 0) + batchSize;
+      const batchFail = stampFailureSamples(batch.failure_samples, seen, batchSize);
       return {
         profiled: ((prev.profiled as number) || 0) + ((batch.profiled as number) || 0),
         skipped: ((prev.skipped as number) || 0) + ((batch.skipped as number) || 0),
@@ -66,7 +82,9 @@ export function mergeProgress(opKey: string, prev: Record<string, unknown>, batc
     }
     case "ai-tag-bakeoff": {
       const prevFail = Array.isArray(prev.failure_samples) ? prev.failure_samples as unknown[] : [];
-      const batchFail = Array.isArray(batch.failure_samples) ? batch.failure_samples as unknown[] : [];
+      const batchSize = ((batch.evaluated as number) || 0) + ((batch.failed as number) || 0);
+      const seen = ((prev.evaluated as number) || 0) + ((prev.failed as number) || 0) + batchSize;
+      const batchFail = stampFailureSamples(batch.failure_samples, seen, batchSize);
       return {
         evaluated: ((prev.evaluated as number) || 0) + ((batch.evaluated as number) || 0),
         failed: ((prev.failed as number) || 0) + ((batch.failed as number) || 0),
@@ -138,16 +156,18 @@ export function mergeProgress(opKey: string, prev: Record<string, unknown>, batc
         // later tick starts there instead of re-burning a timeout at 100.
         retry_page_size: (batch.retry_page_size as number) ?? prev.retry_page_size,
       };
-    case "shorten-item-descriptions":
+    case "shorten-item-descriptions": {
+      const prevFail = Array.isArray(prev.failure_samples) ? prev.failure_samples as unknown[] : [];
+      const batchSize = ((batch.shortened as number) || 0) + ((batch.failed as number) || 0);
+      const seen = ((prev.shortened as number) || 0) + ((prev.failed as number) || 0) + batchSize;
+      const batchFail = stampFailureSamples(batch.failure_samples, seen, batchSize);
       return {
         shortened: ((prev.shortened as number) || 0) + ((batch.shortened as number) || 0),
         failed: ((prev.failed as number) || 0) + ((batch.failed as number) || 0),
         scanned: ((prev.scanned as number) || 0) + ((batch.scanned as number) || 0),
-        failure_samples: [
-          ...(Array.isArray(prev.failure_samples) ? prev.failure_samples : []),
-          ...(Array.isArray(batch.failure_samples) ? batch.failure_samples : []),
-        ].slice(-100),
+        failure_samples: [...prevFail, ...batchFail].slice(-100),
       };
+    }
     case "erp-classify":
       return {
         classified: ((prev.classified as number) || 0) + ((batch.classified as number) || 0),
@@ -160,7 +180,9 @@ export function mergeProgress(opKey: string, prev: Record<string, unknown>, batc
       // Terminology deliberately changed from "assets propagated" to "groups
       // refreshed": nothing is copied between files any more.
       const prevFail = Array.isArray(prev.failure_samples) ? prev.failure_samples as unknown[] : [];
-      const batchFail = Array.isArray(batch.failure_samples) ? batch.failure_samples as unknown[] : [];
+      const batchSize = ((batch.refreshed as number) || 0) + ((batch.unchanged as number) || 0) + ((batch.failed as number) || 0);
+      const seen = ((prev.refreshed as number) || 0) + ((prev.unchanged as number) || 0) + ((prev.failed as number) || 0) + batchSize;
+      const batchFail = stampFailureSamples(batch.failure_samples, seen, batchSize);
       return {
         refreshed: ((prev.refreshed as number) || 0) + ((batch.refreshed as number) || 0),
         unchanged: ((prev.unchanged as number) || 0) + ((batch.unchanged as number) || 0),
@@ -182,7 +204,11 @@ export function mergeProgress(opKey: string, prev: Record<string, unknown>, batc
         relinked: ((prev.relinked as number) || 0) + ((batch.relinked as number) || 0),
         errors: ((prev.errors as number) || 0) + ((batch.errors as number) || 0),
       };
-    case "tag-popsg-files":
+    case "tag-popsg-files": {
+      const prevFail = Array.isArray(prev.failure_samples) ? prev.failure_samples as unknown[] : [];
+      const batchSize = ((batch.processed as number) || 0) + ((batch.failed as number) || 0);
+      const seen = ((prev.processed as number) || 0) + ((prev.failed as number) || 0) + batchSize;
+      const batchFail = stampFailureSamples(batch.failure_samples, seen, batchSize);
       return {
         processed: ((prev.processed as number) || 0) + ((batch.processed as number) || 0),
         tags_written: ((prev.tags_written as number) || 0) + ((batch.tags_written as number) || 0),
@@ -193,11 +219,9 @@ export function mergeProgress(opKey: string, prev: Record<string, unknown>, batc
         property_unmatched: ((prev.property_unmatched as number) || 0) + ((batch.property_unmatched as number) || 0),
         consensus_folders: ((prev.consensus_folders as number) || 0) + ((batch.consensus_folders as number) || 0),
         consensus_relationships: ((prev.consensus_relationships as number) || 0) + ((batch.consensus_relationships as number) || 0),
-        failure_samples: [
-          ...(Array.isArray(prev.failure_samples) ? prev.failure_samples : []),
-          ...(Array.isArray(batch.failure_samples) ? batch.failure_samples : []),
-        ].slice(-100),
+        failure_samples: [...prevFail, ...batchFail].slice(-100),
       };
+    }
     case "embed-dam-search":
       return {
         claimed: ((prev.claimed as number) || 0) + ((batch.claimed as number) || 0),
@@ -211,6 +235,9 @@ export function mergeProgress(opKey: string, prev: Record<string, unknown>, batc
       };
     case "rebuild-image-vectors": {
       const prevFail = Array.isArray(prev.failure_samples) ? prev.failure_samples as unknown[] : [];
+      // handleImageEmbedBackfill emits plain string samples ("<assetId>: <error>")
+      // rather than structured { error } objects, so Tier 1 burst gating never
+      // matches them (and full-page enqueue failure already sets ok: false).
       const batchFail = Array.isArray(batch.failure_samples) ? batch.failure_samples as unknown[] : [];
       return {
         stale_found: ((prev.stale_found as number) || 0) + ((batch.stale_found as number) || 0),

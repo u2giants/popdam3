@@ -544,13 +544,17 @@ const KILL_RATE_MIN_SAMPLE = 50;    // need at least this many processed first
  * Only considers failures that occurred on or after startedAt (current run).
  */
 export function detectFailureKillSwitch(progress: Record<string, unknown>, startedAt?: string): string | null {
-  const allSamples = progress.failure_samples as Array<{ at?: string; error?: string; reason_category?: string; seen?: number }> | undefined;
+  const allSamples = progress.failure_samples as Array<{ at?: string; error?: string; reason_category?: string; seen?: number; batch_size?: number }> | undefined;
   const startMs = startedAt ? new Date(startedAt).getTime() : 0;
 
   // Only consider failures from the current run (filter by started_at). Items
   // whose image is unusable are per-item data problems, not systematic
   // breakage: they are recorded and skipped past, never a reason to stop.
-  const samples = allSamples?.filter((s) => (!s.at || new Date(s.at).getTime() >= startMs) && s.reason_category !== "image_unusable");
+  const runSamples = allSamples?.filter(
+    (s): s is { at?: string; error?: string; reason_category?: string; seen?: number; batch_size?: number } =>
+      Boolean(s) && typeof s === "object" && (!s.at || new Date(s.at).getTime() >= startMs),
+  );
+  const samples = runSamples?.filter((s) => s.reason_category !== "image_unusable");
 
   const failed  = Math.max(0, ((progress.failed as number) || 0) - ((progress.image_unusable as number) || 0));
   const tagged  = (progress.tagged  as number) || 0;
@@ -562,20 +566,36 @@ export function detectFailureKillSwitch(progress: Record<string, unknown>, start
     const recent = samples.slice(-KILL_SAME_ERROR_COUNT);
     const normalize = (e?: string) => (e ?? "").slice(0, 120).trim();
     const first = normalize(recent[0].error);
-    // `seen` is the running total when a failure's batch merged, so the window of items
-    // processed starts at the total before the first recent failure's batch (the last
-    // sample with a smaller `seen`, else zero) — failures from one batch share a `seen`.
-    const firstSeen = recent[0].seen, lastSeen = recent[recent.length - 1].seen;
-    let processed = KILL_SAME_ERROR_COUNT;
-    if (typeof firstSeen === "number" && typeof lastSeen === "number") {
-      const older = (allSamples ?? []).map((s) => s.seen)
-        .filter((v): v is number => typeof v === "number" && v < firstSeen);
-      const windowStart = older.length ? Math.max(...older) : 0;
-      processed = Math.max(KILL_SAME_ERROR_COUNT, lastSeen - windowStart);
-    }
-    const burst = KILL_SAME_ERROR_COUNT / processed >= KILL_SAME_ERROR_MIN_SHARE;
-    if (first && burst && recent.every((s) => normalize(s.error) === first)) {
-      return `Last ${KILL_SAME_ERROR_COUNT} failures share the same error: "${first.slice(0, 200)}"`;
+    // Require every sample in the 20-failure window to carry a finite `seen`
+    // count before firing Tier 1. Skipping the burst gate on legacy/hybrid
+    // windows (where pre-deploy samples lack `seen`) avoids false positives
+    // when scattered pre-deploy failures precede a single post-deploy error;
+    // Tier 2 still guards overall failure rate, and Tier 1 resumes as soon
+    // as 20 stamped failures accumulate.
+    const allStamped = recent.every((s) => typeof s.seen === "number" && Number.isFinite(s.seen));
+    if (first && allStamped && recent.every((s) => normalize(s.error) === first)) {
+      const firstSeen = recent[0].seen as number;
+      const lastSeen = recent[recent.length - 1].seen as number;
+      const firstBatchSize = recent[0].batch_size;
+      // `seen` is the running total at the end of the failure's batch, and
+      // `batch_size` is the item count of that batch. Using `firstSeen - firstBatchSize`
+      // starts the window at the exact beginning of `recent[0]`'s batch even when
+      // earlier batches had zero failures (or were truncated from the sample buffer).
+      // If `recent[0]` is a pre-`batch_size` sample with `seen` only, fall back to
+      // the highest earlier `seen` in this run (or 0).
+      let windowStart: number;
+      if (typeof firstBatchSize === "number" && Number.isFinite(firstBatchSize) && firstBatchSize >= 0) {
+        windowStart = Math.max(0, firstSeen - firstBatchSize);
+      } else {
+        const older = (runSamples ?? [])
+          .map((s) => s.seen)
+          .filter((v): v is number => typeof v === "number" && Number.isFinite(v) && v < firstSeen);
+        windowStart = older.length ? Math.max(...older) : 0;
+      }
+      const processed = Math.max(KILL_SAME_ERROR_COUNT, lastSeen - windowStart);
+      if (KILL_SAME_ERROR_COUNT / processed >= KILL_SAME_ERROR_MIN_SHARE) {
+        return `Last ${KILL_SAME_ERROR_COUNT} failures share the same error: "${first.slice(0, 200)}"`;
+      }
     }
   }
 
