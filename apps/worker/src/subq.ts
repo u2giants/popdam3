@@ -26,7 +26,11 @@ export function subqProviderModelId(model: string): string {
 }
 
 export class SubqError extends Error {
-  constructor(message: string, readonly status?: number) {
+  constructor(
+    message: string,
+    readonly status?: number,
+    readonly reason?: "rate_limited" | "gateway_timeout" | "connection_error" | "dependency_timeout",
+  ) {
     super(message);
     this.name = "SubqError";
   }
@@ -66,7 +70,7 @@ export function parseSubqStream(raw: string): { content: string; usage: SubqUsag
     } catch {
       continue;
     }
-    if (chunk.error) throw new SubqError(`SubQ stream error: ${String(chunk.error.message ?? "unknown").slice(0, 300)}`);
+    if (chunk.error) throw new SubqError("SubQ reported a stream error");
     if (chunk.usage) usage = chunk.usage;
     for (const choice of chunk.choices ?? []) content += choice.delta?.content ?? "";
   }
@@ -97,7 +101,6 @@ export async function subqChat(opts: SubqChatOptions): Promise<{ content: string
     ],
   });
 
-  let lastError: Error | null = null;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -109,31 +112,26 @@ export async function subqChat(opts: SubqChatOptions): Promise<{ content: string
         signal: controller.signal,
       });
       if (!response.ok) {
-        const text = await response.text().catch(() => "");
-        const error = new SubqError(`HTTP ${response.status}: ${text.slice(0, 300)}`, response.status);
-        if ((response.status === 429 || response.status >= 500) && attempt < maxRetries) {
-          lastError = error;
-          await new Promise((r) => setTimeout(r, 2_000 * 2 ** attempt));
-          continue;
-        }
-        throw error;
+        const { status } = response;
+        const reason = status === 429 ? "rate_limited" : status >= 500 ? "gateway_timeout" : undefined;
+        throw new SubqError(`SubQ returned HTTP ${status}`, status, reason);
       }
       const parsed = parseSubqStream(await response.text());
       if (!parsed.content.trim()) throw new SubqError("SubQ returned empty content");
       return parsed;
     } catch (err) {
-      // A timed-out call is not retried here: one more slow attempt could keep
-      // the run silent past the 10-minute stale guard. The next batch retries.
-      const retryable = err instanceof TypeError;
-      if (retryable && attempt < maxRetries) {
-        lastError = err as Error;
-        continue;
-      }
-      if (err instanceof SubqError) throw err;
-      throw new SubqError((err as Error).message);
+      const error = err instanceof SubqError ? err
+        : controller.signal.aborted ? new SubqError("SubQ request timed out", undefined, "dependency_timeout")
+        : err instanceof TypeError ? new SubqError("SubQ network request failed", undefined, "connection_error")
+        : new SubqError("SubQ request failed");
+      // Leave timed-out calls to the operation's checkpoint retry.
+      if (!error.reason || error.reason === "dependency_timeout" || attempt === maxRetries) throw error;
     } finally {
       clearTimeout(timer);
+      // Release the response even if we intentionally left its error body unread.
+      controller.abort();
     }
+    await new Promise((resolve) => setTimeout(resolve, 2_000 * 2 ** attempt));
   }
-  throw new SubqError(lastError?.message ?? "SubQ request failed after retries");
+  throw new SubqError("SubQ request failed after retries");
 }

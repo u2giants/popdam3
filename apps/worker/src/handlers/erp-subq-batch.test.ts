@@ -55,7 +55,10 @@ test("the stream reader joins text pieces and keeps the final usage", () => {
 });
 
 test("a stream error is reported, not treated as an empty answer", () => {
-  assert.throws(() => parseSubqStream('data: {"error":{"message":"overloaded"}}'), /overloaded/);
+  assert.throws(
+    () => parseSubqStream('data: {"error":{"message":"private provider data"}}'),
+    { message: "SubQ reported a stream error" },
+  );
 });
 
 test("the client sends the bare model id, streams, and retries a server error once", async () => {
@@ -75,14 +78,46 @@ test("the client sends the bare model id, streams, and retries a server error on
   assert.equal(bodies[0].reasoning_effort, "low");
 });
 
-test("a bad request is not retried", async () => {
+test("a bad request is neither retried nor exposed through the error message", async () => {
   let calls = 0;
   const fetchImpl = (async () => {
     calls++;
-    return new Response("bad", { status: 400 });
+    return new Response("private provider data", { status: 400 });
   }) as unknown as typeof fetch;
-  await assert.rejects(subqChat({ apiKey: "k", model: "subq-savant-1.4", system: "s", user: "u", fetchImpl }), /HTTP 400/);
+  await assert.rejects(subqChat({ apiKey: "k", model: "subq-savant-1.4", system: "s", user: "u", fetchImpl }),
+    { message: "SubQ returned HTTP 400", status: 400 });
   assert.equal(calls, 1);
+});
+
+test("a rate limit does not read the response body and aborts the connection", async () => {
+  let signal: AbortSignal | null | undefined;
+  const response = new Response(new ReadableStream(), { status: 429 });
+  response.text = () => { assert.fail("rate limit body must remain unread"); };
+  const fetchImpl: typeof fetch = async (_input, init) => {
+    signal = init?.signal;
+    return response;
+  };
+  await assert.rejects(subqChat({ apiKey: "k", model: "m", system: "s", user: "u", fetchImpl, maxRetries: 0 }),
+    { message: "SubQ returned HTTP 429", reason: "rate_limited" });
+  assert.equal(signal?.aborted, true);
+});
+
+test("a stalled successful response is timed out while reading its stream", async () => {
+  const fetchImpl: typeof fetch = async (_input, init) => new Response(new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode('data: {"choices":[]}\n'));
+      const signal = init!.signal!;
+      signal.addEventListener("abort", () => controller.error(signal.reason), { once: true });
+    },
+  }));
+  await assert.rejects(subqChat({ apiKey: "k", model: "m", system: "s", user: "u", fetchImpl, timeoutMs: 20 }),
+    { message: "SubQ request timed out", reason: "dependency_timeout" });
+});
+
+test("network failures are safe to display and classified as retryable", async () => {
+  const fetchImpl: typeof fetch = async () => { throw new TypeError("private provider URL"); };
+  await assert.rejects(subqChat({ apiKey: "k", model: "m", system: "s", user: "u", fetchImpl, maxRetries: 0 }),
+    { message: "SubQ network request failed", reason: "connection_error" });
 });
 
 test("a missing key fails before any network call", async () => {

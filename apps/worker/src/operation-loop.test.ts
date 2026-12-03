@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { buildResultMessage, classifyError, getLane, interruptionReason, runningTagConflict, isProtectedExternalJob, mergeProgress, nextAutoResumeAt, normalizeBatchError, qualifyRebuildRowCounts, rebuildCursorReceipt, scopeSingleAssetTag } from "./operation-loop.js";
+import { buildResultMessage, classifyError, getLane, interruptionReason, runningTagConflict, isProtectedExternalJob, mergeProgress, nextAutoResumeAt, normalizeBatchError, qualifyRebuildRowCounts, rebuildCursorReceipt, scopeSingleAssetTag, tick, WAIT_HEARTBEAT_MS } from "./operation-loop.js";
 import { hashCursorCheckpoint } from "./handlers/style-groups.js";
 import type { OpState } from "./types.js";
 
@@ -544,8 +544,101 @@ test("rich PDF progress drops the yield flag and clears the waiting count after 
 
 test("the worker persists successful batch progress before yielding to other operations", () => {
   const source = readFileSync(new URL("./operation-loop.ts", import.meta.url), "utf8");
-  const persisted = source.indexOf("const stillRunning = await persistOpState");
+  const persisted = source.indexOf("const stillRunning = await saveCheckpoint");
   const yielded = source.indexOf("if (result.yield_tick)");
   assert.ok(persisted >= 0 && yielded > persisted);
   assert.match(source.slice(persisted, yielded), /progress,\s*status: "running"/);
+});
+
+test("explicit SubQ failure reasons schedule retry without relying on message text", () => {
+  for (const error_code of ["rate_limited", "gateway_timeout", "connection_error", "dependency_timeout"]) {
+    const reason = interruptionReason({ ok: false, done: false, error: "SubQ request failed", error_code });
+    assert.equal(reason, error_code);
+    assert.ok(nextAutoResumeAt(reason, { status: "running", cursor: 0 }));
+  }
+});
+
+test("ERP classification resumes a saved batch, heartbeats, and discards results after Stop", { timeout: 3_000 }, async (t) => {
+  const now = Date.parse("2026-12-02T12:00:00Z");
+  t.mock.timers.enable({ apis: ["Date", "setInterval"], now });
+  const cursor = "123e4567-e89b-42d3-a456-426614173fff";
+  let state: OpState = {
+    status: "interrupted",
+    interruption_reason_code: "gateway_timeout",
+    cursor,
+    run_id: "erp-test-run",
+    state_revision: 4,
+    started_at: new Date(now).toISOString(),
+    updated_at: new Date(now).toISOString(),
+  };
+  let predictionWrites = 0;
+  let heartbeatWrites = 0;
+  let heartbeatSaved!: () => void;
+  const heartbeat = new Promise<void>((resolve) => { heartbeatSaved = resolve; });
+  const item = {
+    id: ASSET_ID, source_id: "ART1", source_system: "coldlion",
+    division_code: "SP001", style_number: "ART1", item_description: "Wall art canvas",
+  };
+  const configs: Record<string, unknown> = {
+    AUTO_TAG_NEW_FILES: { enabled: false },
+    AI_TASK_MODELS: { erp_classification_batch: "subq-direct/subq-savant-1.4" },
+    SUBQ_API_KEY: "fake-subq-key",
+  };
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input));
+    if (url.hostname === "api.subq.ai") {
+      t.mock.timers.tick(WAIT_HEARTBEAT_MS);
+      await heartbeat;
+      state = { ...state, status: "interrupted", interruption_reason_code: "user_stop", state_revision: 7 };
+      const content = JSON.stringify({ 0: { c: "Wall", p: 1 } });
+      const chunk = JSON.stringify({ choices: [{ delta: { content } }] });
+      return new Response(`data: ${chunk}\ndata: [DONE]`);
+    }
+    if (url.hostname !== "localhost") return new Response(null, { status: 503 });
+    switch (url.pathname.split("/").at(-1)) {
+      case "admin_config": {
+        const key = url.searchParams.get("key")?.replace(/^eq\./, "") ?? "";
+        const value = key === "BULK_OPERATIONS" ? { "erp-classify": state } : configs[key];
+        return Response.json(value === undefined ? [] : [{ value }]);
+      }
+      case "plm_item_list":
+        assert.equal(url.searchParams.get("id"), `gt.${cursor}`);
+        return Response.json([item]);
+      case "pim_item_picker":
+        return Response.json([{ item_id: item.id, item_number: item.source_id, source_system: item.source_system, division_code: item.division_code }]);
+      case "assets":
+        return Response.json([{ sku: item.style_number, division_code: item.division_code }]);
+      case "product_category_predictions":
+        if (init?.method === "POST") predictionWrites++;
+        return Response.json([]);
+      case "update_bulk_operation": {
+        const request = JSON.parse(String(init?.body));
+        assert.equal(request.p_expected_revision, state.state_revision);
+        assert.equal(request.p_op_key, "erp-classify");
+        assert.equal(request.p_op_state.cursor, cursor);
+        if (state.status === "interrupted") {
+          assert.equal(request.p_op_state.status, "running");
+        } else {
+          assert.equal(request.p_only_if_status, "running");
+          assert.equal(request.p_op_state.updated_at, new Date(now + WAIT_HEARTBEAT_MS).toISOString());
+          heartbeatWrites++;
+          heartbeatSaved();
+        }
+        const revision = state.state_revision! + 1;
+        state = { ...request.p_op_state, state_revision: revision };
+        return Response.json({ ok: true, reason: "updated", state_revision: revision, lease_receipt_issued: false });
+      }
+      default:
+        return Response.json([]);
+    }
+  });
+
+  await tick();
+  assert.equal(state.status, "running");
+  assert.equal(state.auto_resume_attempts, 1);
+  await tick();
+  assert.equal(heartbeatWrites, 1);
+  assert.equal(predictionWrites, 0);
+  assert.equal(state.status, "interrupted");
+  assert.equal(state.cursor, cursor);
 });
