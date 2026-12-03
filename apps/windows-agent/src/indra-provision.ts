@@ -44,6 +44,9 @@ export const INDRA_REVISION_MARKER = ".indra-revision";
 
 /** Long outputs (pip/tqdm) — execFile's default 1 MiB buffer is too small. */
 const STEP_MAX_BUFFER = 32 * 1024 * 1024;
+export const PROVISION_BUDGET_MS = 28 * 60_000;
+const STEP_RESERVE_MS = 30_000;
+const VERIFY_STEP_TIMEOUT_MS = 180_000;
 
 export type IndraState = "ready" | "installing" | "missing" | "error";
 
@@ -122,8 +125,9 @@ export function powerShellString(value: string): string {
 export function deepVerifyScript(modelsDir: string): string {
   const dir = pythonString(modelsDir.replace(/\\/g, "/"));
   return [
-    "import importlib.metadata as m, pathlib;",
-    `v = m.version("indra-ocr"); assert v == ${pythonString(INDRA_PACKAGE_VERSION)}, "indra-ocr " + v + " is not the pinned version";`,
+    "import importlib.metadata as m, pathlib, re;",
+    `n = lambda s: re.sub(r"(\\.0+)+$", "", s.strip());`,
+    `v = m.version("indra-ocr"); assert n(v) == n(${pythonString(INDRA_PACKAGE_VERSION)}), "indra-ocr " + v + " is not the pinned version";`,
     `r = (pathlib.Path(${dir}) / ${pythonString(INDRA_REVISION_MARKER)});`,
     `assert r.exists() and r.read_text().strip() == ${pythonString(INDRA_MODEL_REVISION)}, "models are not the pinned revision";`,
     `from indra_ocr import OrtOCR; OrtOCR(${dir}); print('indra-ok')`,
@@ -183,6 +187,13 @@ export async function findSystemPython(): Promise<string | null> {
   return candidates.find((path) => existsSync(path)) ?? null;
 }
 
+/** Clip a step's timeout to the remaining provision budget (leaving 30 s reserve); null if < 30 s remains. */
+export function stepTimeout(defaultMs: number, deadline: number, now: number = Date.now()): number | null {
+  const available = deadline - now - STEP_RESERVE_MS;
+  if (available <= 0 || defaultMs <= 0) return null;
+  return Math.min(defaultMs, available);
+}
+
 /** Ordered provisioning steps — pure so tests can assert the pins without touching the network. */
 export function provisionPlan(
   systemPython: string,
@@ -199,8 +210,8 @@ export function provisionPlan(
   return [
     { step: "venv", file: systemPython, args: ["-m", "venv", INDRA_ROOT], timeoutMs: 180_000 },
     { step: "package", file: INDRA_PYTHON, args: ["-m", "pip", "install", "--quiet", "--disable-pip-version-check", INDRA_PACKAGE_SPEC], timeoutMs: 420_000 },
-    { step: "models", file: INDRA_PYTHON, args: ["-c", modelsDownload], timeoutMs: 900_000 },
-    { step: "verify", file: INDRA_PYTHON, args: ["-c", deepVerifyScript(modelsDir)], timeoutMs: 180_000 },
+    { step: "models", file: INDRA_PYTHON, args: ["-c", modelsDownload], timeoutMs: 840_000 },
+    { step: "verify", file: INDRA_PYTHON, args: ["-c", deepVerifyScript(modelsDir)], timeoutMs: VERIFY_STEP_TIMEOUT_MS },
   ];
 }
 
@@ -231,16 +242,88 @@ function activateInProcess(modelsDir: string, pythonPath: string, force: boolean
   process.env.INDRA_OCR_MODEL_DIR = modelsDir;
 }
 
-async function verifyInstall(modelsDir: string, pythonPath: string): Promise<void> {
+export type KillTreeExec = (
+  file: string,
+  args: string[],
+  options: { windowsHide: boolean },
+  cb: (error: Error | null) => void,
+) => unknown;
+
+/** Kill a child process and all its descendants (Windows `taskkill /T /F`; `SIGKILL` elsewhere). */
+export function killTree(
+  pid: number | undefined,
+  opts: {
+    platform?: NodeJS.Platform;
+    exec?: KillTreeExec;
+    killFallback?: (pid: number) => void;
+  } = {},
+): Promise<void> {
+  if (!pid || pid <= 0) return Promise.resolve();
+  const platform = opts.platform ?? process.platform;
+  if (platform === "win32") {
+    const exec: KillTreeExec =
+      opts.exec ?? ((file, args, options, cb) => execFile(file, args, { ...options, timeout: 10_000 }, (err) => cb(err)));
+    return new Promise((resolve) => {
+      exec("taskkill", ["/PID", String(pid), "/T", "/F"], { windowsHide: true }, () => resolve());
+    });
+  }
+  if (opts.killFallback) {
+    opts.killFallback(pid);
+  } else {
+    try {
+      process.kill(pid, "SIGKILL");
+    } catch {
+      // process already exited
+    }
+  }
+  return Promise.resolve();
+}
+
+function runStep(file: string, args: string[], timeoutMs: number): Promise<{ stdout: string; stderr: string }> {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let timedOut = false;
+
+    const child = execFile(
+      file,
+      args,
+      { windowsHide: true, maxBuffer: STEP_MAX_BUFFER },
+      (error, stdout, stderr) => {
+        clearTimeout(timer);
+        if (settled || timedOut) return;
+        settled = true;
+        if (error) {
+          const err = error as Error & { stderr?: string };
+          if (err.stderr === undefined && stderr) err.stderr = stderr;
+          reject(err);
+          return;
+        }
+        resolve({ stdout, stderr });
+      },
+    );
+
+    const timer = setTimeout(() => {
+      if (settled) return;
+      timedOut = true;
+      void killTree(child.pid, { killFallback: () => child.kill("SIGKILL") }).finally(() => {
+        if (settled) return;
+        settled = true;
+        reject(Object.assign(new Error(`Command timed out after ${timeoutMs} ms`), { killed: true }));
+      });
+    }, timeoutMs);
+  });
+}
+
+async function verifyInstall(
+  modelsDir: string,
+  pythonPath: string,
+  timeoutMs: number = VERIFY_STEP_TIMEOUT_MS,
+): Promise<void> {
   if (!existsSync(pythonPath)) throw new Error(`interpreter not found: ${pythonPath}`);
   if (!hasModelFiles(modelsDir)) {
     throw new Error("Indra models are incomplete (meta.json/model files missing)");
   }
-  const { stdout } = await execFileAsync(pythonPath, ["-c", deepVerifyScript(modelsDir)], {
-    windowsHide: true,
-    timeout: 180_000,
-    maxBuffer: STEP_MAX_BUFFER,
-  });
+  const { stdout } = await runStep(pythonPath, ["-c", deepVerifyScript(modelsDir)], timeoutMs);
   if (!stdout.includes("indra-ok")) throw new Error("Indra model load check produced no confirmation");
 }
 
@@ -257,11 +340,12 @@ function errorMessage(error: unknown): string {
  * a restart overlapping a still-running provision and a stray second instance,
  * and because the supervisor must not grow an Indra dependency.
  */
-export const LOCK_STALE_MS = 45 * 60_000; // covers the longest provision (sum of step timeouts ~30 min)
+export const LOCK_HEARTBEAT_MS = 30_000;
+export const LOCK_STALE_MS = 2 * 60_000; // stale if no heartbeat for 2 min
 const LOCK_DEAD_PID_GRACE_MS = 30_000;
-// A waiter must outlast the stale window, or it gives up on a lock that is
-// still considered fresh and never gets the chance to steal it.
-export const LOCK_WAIT_MS = LOCK_STALE_MS + 5 * 60_000;
+// Waiter cap is 30 min (<=30-min rule). Live holders refresh every 30 s so
+// healthy installs stay fresh while a hung or dead holder is detected in 2 min.
+export const LOCK_WAIT_MS = 30 * 60_000;
 const LOCK_POLL_MS = 2_000;
 
 export function defaultLockPath(): string {
@@ -322,15 +406,43 @@ function tryCreateLock(lockPath: string, content: string): boolean {
 }
 
 /**
- * Remove the lock only if it still holds `expected`. A plain read-then-unlink
- * races: between the read and the unlink another process can steal the lock
- * and write its own, which the unlink would then destroy. Renaming is atomic,
- * so we move the file aside first and inspect what we actually took; if it is
- * not the content we judged, we put it back with a no-clobber link (which
- * fails if yet another holder has since created a fresh lock).
- * Returns true when the expected lock was removed.
+ * Refresh the lock's `at` timestamp while holding it. Returns false if the lock
+ * disappeared or was stolen by another token (never overwrites a foreign lock).
  */
-export function removeLockIfUnchanged(lockPath: string, expected: string): boolean {
+export function refreshProvisionLock(lockPath: string, info: ProvisionLockInfo): boolean {
+  if (!info.token) return false;
+  let raw = "";
+  try {
+    raw = readFileSync(lockPath, "utf8");
+  } catch (error) {
+    logger.warn("Indra OCR: provisioning lock missing during heartbeat — stopping refresh", {
+      lockPath,
+      error: String((error as Error)?.message ?? error),
+    });
+    return false;
+  }
+  const current = parseProvisionLock(raw);
+  if (!current || current.token !== info.token) {
+    logger.warn("Indra OCR: provisioning lock was stolen — stopping refresh", {
+      lockPath,
+      expectedToken: info.token,
+      actualHolder: current,
+    });
+    return false;
+  }
+  try {
+    writeFileSync(lockPath, JSON.stringify({ pid: info.pid, at: Date.now(), token: info.token }));
+    return true;
+  } catch (error) {
+    logger.warn("Indra OCR: failed to refresh provisioning lock", {
+      lockPath,
+      error: String((error as Error)?.message ?? error),
+    });
+    return false;
+  }
+}
+
+function removeLockIf(lockPath: string, matches: (taken: string) => boolean): boolean {
   const aside = `${lockPath}.${process.pid}.${randomUUID()}.del`;
   try {
     renameSync(lockPath, aside);
@@ -338,12 +450,15 @@ export function removeLockIfUnchanged(lockPath: string, expected: string): boole
     return false; // already gone or taken by someone else
   }
   let taken = "";
+  let readOk = false;
   try {
     taken = readFileSync(aside, "utf8");
+    readOk = true;
   } catch {
     // unreadable — treat as not ours to keep
   }
-  if (taken !== expected) {
+  const matched = readOk && matches(taken);
+  if (!matched) {
     try {
       linkSync(aside, lockPath);
     } catch {
@@ -355,28 +470,62 @@ export function removeLockIfUnchanged(lockPath: string, expected: string): boole
   } catch {
     // best effort
   }
-  return taken === expected;
+  return matched;
 }
 
-/** Acquire the provisioning lock. Returns a release function; throws on wait timeout. */
+/**
+ * Remove the lock only if it still holds `expected`. A plain read-then-unlink
+ * races: between the read and the unlink another process can steal the lock
+ * and write its own, which the unlink would then destroy. Renaming is atomic,
+ * so we move the file aside first and inspect what we actually took; if it is
+ * not the content we judged, we put it back with a no-clobber link (which
+ * fails if yet another holder has since created a fresh lock).
+ * Returns true when the expected lock was removed.
+ */
+export function removeLockIfUnchanged(lockPath: string, expected: string): boolean {
+  return removeLockIf(lockPath, (taken) => taken === expected);
+}
+
+function removeLockByToken(lockPath: string, token: string): boolean {
+  return removeLockIf(lockPath, (taken) => parseProvisionLock(taken)?.token === token);
+}
+
+/** Acquire the provisioning lock (and keep it fresh with heartbeats). Returns a release function; throws on wait timeout. */
 export async function acquireProvisionLock(
   options: {
     lockPath?: string;
     staleMs?: number;
     waitMs?: number;
     pollMs?: number;
+    heartbeatMs?: number;
     pidAlive?: (pid: number) => boolean;
   } = {},
 ): Promise<() => void> {
   const lockPath = options.lockPath ?? defaultLockPath();
   const waitMs = options.waitMs ?? LOCK_WAIT_MS;
   const pollMs = options.pollMs ?? LOCK_POLL_MS;
+  const heartbeatMs = options.heartbeatMs ?? LOCK_HEARTBEAT_MS;
   const deadline = Date.now() + waitMs;
   for (;;) {
-    const mine = JSON.stringify({ pid: process.pid, at: Date.now(), token: randomUUID() });
+    const info: ProvisionLockInfo = { pid: process.pid, at: Date.now(), token: randomUUID() };
+    const mine = JSON.stringify(info);
     if (tryCreateLock(lockPath, mine)) {
+      let timer: NodeJS.Timeout | null = null;
+      if (heartbeatMs > 0) {
+        timer = setInterval(() => {
+          if (!refreshProvisionLock(lockPath, info)) {
+            if (timer) clearInterval(timer);
+            timer = null;
+          }
+        }, heartbeatMs);
+        timer.unref();
+      }
       return () => {
-        removeLockIfUnchanged(lockPath, mine);
+        if (timer) {
+          clearInterval(timer);
+          timer = null;
+        }
+        removeLockByToken(lockPath, info.token!);
       };
     }
     let raw = "";
@@ -385,14 +534,14 @@ export async function acquireProvisionLock(
     } catch {
       continue; // vanished between create and read — retry create
     }
-    const info = parseProvisionLock(raw);
-    if (isProvisionLockStale(info, Date.now(), { staleMs: options.staleMs, pidAlive: options.pidAlive })) {
-      logger.warn("Indra OCR: stealing stale provisioning lock", { lockPath, holder: info });
+    const existing = parseProvisionLock(raw);
+    if (isProvisionLockStale(existing, Date.now(), { staleMs: options.staleMs, pidAlive: options.pidAlive })) {
+      logger.warn("Indra OCR: stealing stale provisioning lock", { lockPath, holder: existing });
       removeLockIfUnchanged(lockPath, raw); // lost the race → loop and retry create
       continue;
     }
     if (Date.now() >= deadline) {
-      throw new Error(`Indra provisioning lock is held by pid ${info?.pid ?? "unknown"} (${lockPath})`);
+      throw new Error("another agent on this computer has been installing Indra for 30 minutes");
     }
     await new Promise((resolve) => setTimeout(resolve, pollMs));
   }
@@ -420,6 +569,7 @@ export async function provisionIndra(onProgress?: (detail: string) => void): Pro
   try {
     onProgress?.("waiting for provisioning lock");
     releaseLock = await acquireProvisionLock({ lockPath: defaultLockPath() });
+    const deadline = Date.now() + PROVISION_BUDGET_MS;
     onProgress?.("provisioning");
     let needsFullInstall = !engineLooksComplete(modelsDir);
     if (!needsFullInstall) {
@@ -428,7 +578,9 @@ export async function provisionIndra(onProgress?: (detail: string) => void): Pro
         logger.info("Indra OCR: engine already on disk — verifying before reuse", { pythonPath, modelsDir });
         onProgress?.("verifying");
         activateInProcess(modelsDir, pythonPath, false);
-        await verifyInstall(modelsDir, pythonPath);
+        const verifyTimeout = stepTimeout(VERIFY_STEP_TIMEOUT_MS, deadline);
+        if (verifyTimeout === null) throw new Error("Indra provisioning ran out of time at verify");
+        await verifyInstall(modelsDir, pythonPath, verifyTimeout);
       } catch (error) {
         // Present but broken (e.g. an interrupted download): reprovision —
         // snapshot_download re-fetches files whose size/hash does not match.
@@ -451,18 +603,26 @@ export async function provisionIndra(onProgress?: (detail: string) => void): Pro
       }
       logger.info("Indra OCR: provisioning engine", { systemPython, modelsDir });
       for (const { step, file, args, timeoutMs } of provisionPlan(systemPython, modelsDir)) {
+        const remainingTimeout = stepTimeout(timeoutMs, deadline);
+        if (remainingTimeout === null) {
+          throw new Error(`Indra provisioning ran out of time at ${step}`);
+        }
         logger.info(`Indra OCR: ${step}…`);
         onProgress?.(`installing (${step})`);
         try {
-          await execFileAsync(file, args, { windowsHide: true, timeout: timeoutMs, maxBuffer: STEP_MAX_BUFFER });
+          await runStep(file, args, remainingTimeout);
         } catch (error) {
           throw failure(step, error);
         }
       }
       // Full install owns the default paths — overwrite whatever pointed at the broken engine.
       activateInProcess(modelsDir, INDRA_PYTHON, true);
+      const verifyTimeout = stepTimeout(VERIFY_STEP_TIMEOUT_MS, deadline);
+      if (verifyTimeout === null) {
+        throw new Error("Indra provisioning ran out of time at verify");
+      }
       onProgress?.("verifying");
-      await verifyInstall(modelsDir, INDRA_PYTHON);
+      await verifyInstall(modelsDir, INDRA_PYTHON, verifyTimeout);
     }
     await persistMachineEnv(modelsDir);
     const status: IndraStatus = {

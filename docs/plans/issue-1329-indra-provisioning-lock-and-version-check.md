@@ -16,12 +16,12 @@ Written 2026-11-25 3:55 PM EST by Claude (plan only; no implementation started).
 
 | # | Step | State | Evidence |
 |---|------|-------|----------|
-| 1 | Heartbeat lock: holder refreshes, stale after 2 min without refresh, waiter capped at 30 min | ⬜ open | — |
-| 2 | Whole-provision budget under 28 min; each step's timeout clipped to what is left | ⬜ open | — |
-| 3 | Kill the whole child-process tree when a step times out | ⬜ open | — |
-| 4 | Version check tolerant of trailing `.0`, still rejects pre/post releases | ⬜ open | — |
-| 5 | Regression tests for version check, marker, lock, budget | ⬜ open | — |
-| 6 | Runbook §10 corrected; reason for the bridge 1.2.0 bump recorded | ⬜ open | — |
+| 1 | Heartbeat lock: holder refreshes, stale after 2 min without refresh, waiter capped at 30 min | ✅ done | `LOCK_HEARTBEAT_MS = 30_000`, `LOCK_STALE_MS = 2 * 60_000`, `LOCK_WAIT_MS = 30 * 60_000`, `refreshProvisionLock()`, token-checked release, new waiter timeout detail in `apps/windows-agent/src/indra-provision.ts` |
+| 2 | Whole-provision budget under 28 min; each step's timeout clipped to what is left | ✅ done | `PROVISION_BUDGET_MS = 28 * 60_000`, `stepTimeout()`, models timeout `840_000` in `apps/windows-agent/src/indra-provision.ts` |
+| 3 | Kill the whole child-process tree when a step times out | ✅ done | `killTree()` (`taskkill /PID <pid> /T /F` on `win32`, `SIGKILL` elsewhere) + `runStep()` in `apps/windows-agent/src/indra-provision.ts` |
+| 4 | Version check tolerant of trailing `.0`, still rejects pre/post releases | ✅ done | `re.sub(r"(\.0+)+$", "", s.strip())` normaliser in `deepVerifyScript()` |
+| 5 | Regression tests for version check, marker, lock, budget | ✅ done | All §10 tests added in `apps/windows-agent/src/indra-provision.test.ts` (27/27 pass via `tsx --test`) |
+| 6 | Runbook §10 corrected; reason for the bridge 1.2.0 bump recorded | ✅ done | Updated `docs/WINDOWS_AGENT_RUNBOOK.md` §10 ("Cross-process lock" + "Why 1.2.0 on both agents") |
 | 7 | Release a Windows agent build and prove live on the Windows box | ⬜ open | — |
 
 Fresh session starts at step 1. Steps 1–4 touch one file and should land in one PR with step 5's tests and step 6's doc edit; step 7 is after merge.
