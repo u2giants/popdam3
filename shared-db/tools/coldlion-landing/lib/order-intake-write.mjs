@@ -1134,10 +1134,7 @@ select ${sqlUuid(runId)}, '/orderHistory', 'POP',
                        or pl.id in (select google_line from pg_temp.coldlion_auto_merge)),
          'coldlion_refs', (select jsonb_agg(to_jsonb(r)) from plm.production_order_line_source_ref r
                     where r.source_system = 'coldlion'
-                      and r.production_order_line_id in (select placeholder_line from pg_temp.coldlion_auto_merge)),
-         'snapshots', (select coalesce(jsonb_agg(jsonb_build_object('id', s.id, 'production_order_line_id', s.production_order_line_id)), '[]')
-                    from dam.production_order_snapshot s
-                    where s.production_order_line_id in (select placeholder_line from pg_temp.coldlion_auto_merge)))),
+                      and r.production_order_line_id in (select placeholder_line from pg_temp.coldlion_auto_merge)))),
        'succeeded', ${sqlText(REQUESTED_BY)}, now(), now(), 'automatic merge onto Google OrderList lines'
 where exists (select 1 from pg_temp.coldlion_auto_merge);
 
@@ -1174,11 +1171,6 @@ update plm.production_order_line_source_ref r
    set production_order_line_id = m.google_line
   from pg_temp.coldlion_auto_merge m
  where r.production_order_line_id = m.placeholder_line and r.source_system = 'coldlion';
-
-update dam.production_order_snapshot s
-   set production_order_line_id = m.google_line
-  from pg_temp.coldlion_auto_merge m
- where s.production_order_line_id = m.placeholder_line;
 
 delete from plm.production_order_line where id in (select placeholder_line from pg_temp.coldlion_auto_merge);
 
@@ -1345,9 +1337,8 @@ export const WRITE_REQUIRED_TABLES = Object.freeze([
   "coldlion.item_detail",
   "coldlion.division",
   // The automatic merge (buildAutoMergeSql) reads ColdLion's own Import PO
-  // reference and moves line snapshots onto the Google line.
+  // reference. dam.production_order_snapshot was dropped by #7006.
   "coldlion.order_history_line",
-  "dam.production_order_snapshot",
   // The no-sales-order production claim (order-intake-prod-only.mjs).
   "coldlion.prod_history_line",
   "coldlion.prod_history_component",
@@ -1487,8 +1478,6 @@ export const WRITE_REQUIRED_COLUMNS = Object.freeze([
   { schema: "coldlion", table: "order_history_line", column: "fetched_at" },
   { schema: "coldlion", table: "order_history_line", column: "created_at" },
   { schema: "coldlion", table: "order_history_line", column: "id", type: "uuid" },
-  { schema: "dam", table: "production_order_snapshot", column: "id", type: "uuid" },
-  { schema: "dam", table: "production_order_snapshot", column: "production_order_line_id", type: "uuid" },
   { schema: "plm", table: "production_order_line", column: "source_style_type" },
   // Every staging column the winner selection reads (Phase B specs).
   ...INTAKE_READ_COLUMNS,
