@@ -372,3 +372,13 @@ test('the epoch scan covers .yaml workflows and tolerates a comment on concurren
     assert.deepEqual(epochSuffixGaps(dir).sort(), ['bad.yaml: group: z', 'bad.yml: group: w'])
   } finally { rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
 })
+
+test('planGhostActions skips an escalated ghost but still reaps a new one', () => {
+  const old = '2020-01-01T00:00:00Z'
+  const { reap, notes } = planGhostActions([
+    { id: 44471863119, status: 'queued', created_at: old },
+    { id: 7, status: 'queued', created_at: old },
+  ], Date.parse('2020-01-02T00:00:00Z'))
+  assert.deepEqual(reap.map((r) => r.id), [7])
+  assert.ok(notes.some((n) => n.id === 44471863119 && n.action === 'skip-escalated-ghost'))
+})
