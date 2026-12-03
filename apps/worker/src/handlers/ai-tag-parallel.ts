@@ -8,6 +8,7 @@ export function parallelTagRun(value: unknown, runId: string | undefined, explic
   if (v.run_id !== runId) return null;
   // A whole-library run pages through candidates: its IDs would not fit in the shared operations record.
   const discover = v.discover === true && explicitIds == null;
+  if (v.untagged_only === true && !discover) throw new Error("Parallel tagging untagged_only requires discover: true and no explicit asset IDs");
   if (discover && (typeof runId !== "string" || !runId)) throw new Error("Parallel tagging requires a run identity");
   if (!discover && (typeof runId !== "string" || !runId || !Array.isArray(explicitIds) || !explicitIds.length || new Set(explicitIds).size !== explicitIds.length || explicitIds.some(id => typeof id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)))) throw new Error("Parallel tagging requires unique explicit asset IDs and a run identity");
   const isValidParallelModel = (m: unknown): m is string =>
@@ -20,7 +21,6 @@ export function parallelTagRun(value: unknown, runId: string | undefined, explic
   if (v.max_cursor !== undefined && (!Number.isSafeInteger(v.max_cursor) || Number(v.max_cursor) < 0 || Number(v.max_cursor) > (Array.isArray(explicitIds) ? explicitIds.length : 0))) throw new Error("Invalid parallel tagging trial cursor");
   if (v.force !== undefined && typeof v.force !== "boolean") throw new Error("Invalid parallel tagging force flag");
   if (v.untagged_only !== undefined && typeof v.untagged_only !== "boolean") throw new Error("Invalid parallel tagging untagged_only flag");
-  if (v.untagged_only === true && !discover) throw new Error("Parallel tagging untagged_only requires discover: true and no explicit asset IDs");
   if (v.untagged_only === true && v.force === true) throw new Error("Parallel tagging cannot combine force with untagged_only");
   return { run_id: runId as string, models: v.models as string[], concurrency: Number(v.concurrency), ...(v.max_cursor === undefined ? {} : {max_cursor: Number(v.max_cursor)}), ...(v.force ? {force: true} : {}), ...(discover ? {discover: true} : {}), ...(v.untagged_only === true ? {untagged_only: true} : {}) };
 }
