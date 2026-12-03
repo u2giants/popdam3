@@ -8,11 +8,37 @@
  */
 
 import { getConfig } from "./config";
-import { clearSession, loadSession, storeSession } from "./credentials";
+import { CredentialStoreError, clearSession, loadSession, storeSession } from "./credentials";
 import { log } from "./logger";
 
 /** Refresh when the access token has less than this long left. */
 const EXPIRY_MARGIN_MS = 2 * 60 * 1000;
+
+function isCredentialStoreError(err: unknown): err is CredentialStoreError {
+  return (
+    (typeof CredentialStoreError === "function" && err instanceof CredentialStoreError) ||
+    (err instanceof Error && err.name === "CredentialStoreError")
+  );
+}
+
+/**
+ * Only treat HTTP 401 or a refresh-token-specific HTTP 400 (invalid_grant /
+ * refresh_token_*) as a revoked/expired refresh token; other 4xx codes such as
+ * 404, 408, 409, 422, or 429 may be transient or a misconfigured URL.
+ */
+function isRefreshTokenRejected(status: number, body: Record<string, unknown>): boolean {
+  if (status === 401) return true;
+  if (status !== 400) return false;
+  const error = typeof body.error === "string" ? body.error.toLowerCase() : "";
+  if (error === "invalid_grant" || error.startsWith("refresh_token_")) return true;
+  const errorCode = typeof body.error_code === "string" ? body.error_code.toLowerCase() : "";
+  if (errorCode.startsWith("refresh_token_")) return true;
+  for (const key of ["error_description", "msg", "message"] as const) {
+    const val = body[key];
+    if (typeof val === "string" && /invalid refresh token/i.test(val)) return true;
+  }
+  return false;
+}
 
 export function tokenExpiresAt(accessToken: string): number | null {
   try {
@@ -56,11 +82,23 @@ async function doRefresh(): Promise<string | null> {
     log.warn("Session refresh failed (network):", e instanceof Error ? e.message : String(e));
     return null;
   }
-  const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  const rawJson = await res.json().catch(() => null);
+  const json =
+    rawJson && typeof rawJson === "object" && !Array.isArray(rawJson)
+      ? (rawJson as Record<string, unknown>)
+      : {};
   if (!res.ok) {
-    if (res.status >= 400 && res.status < 500) {
+    if (isRefreshTokenRejected(res.status, json)) {
       log.warn(`Session refresh rejected (${res.status}); signing out.`);
-      clearSession();
+      try {
+        clearSession();
+      } catch (e) {
+        if (isCredentialStoreError(e)) {
+          log.warn("Could not clear rejected session from credential store:", e.message);
+          return null;
+        }
+        throw e;
+      }
     } else {
       log.warn(`Session refresh failed (${res.status}); will retry later.`);
     }
@@ -72,7 +110,15 @@ async function doRefresh(): Promise<string | null> {
     log.warn("Session refresh returned no tokens.");
     return null;
   }
-  storeSession(accessToken, refreshToken);
+  try {
+    storeSession(accessToken, refreshToken);
+  } catch (e) {
+    if (isCredentialStoreError(e)) {
+      log.warn("Could not save refreshed session to credential store:", e.message);
+      return null;
+    }
+    throw e;
+  }
   log.info("Session refreshed.");
   return accessToken;
 }
