@@ -16,10 +16,10 @@ Written 2026-11-25 by Claude (plan only; no implementation started).
 
 | # | Step | State | Evidence / notes |
 |---|------|-------|------------------|
-| 1 | Worktree + branch | ⬜ open | |
-| 2 | `quickHashV1` fails closed on a short read or a file that changed while hashing (review F5) | ⬜ open | `packages/agent-common/src/quick-hash-v1.ts:7-30` on `origin/main` `787c20b8` |
-| 3 | Confirm every caller retries on that error | ⬜ open | callers in §5 |
-| 4 | Contract test: Helper's shared imports are in its tsconfig include and release filter (review F3) | ⬜ open | |
+| 1 | Worktree + branch | ✅ done | `d:\repos\popdam3-worktrees\issue-1221` on `hydrogen/fix-1221` |
+| 2 | `quickHashV1` fails closed on a short read or a file that changed while hashing (review F5) | ✅ done | `packages/agent-common/src/quick-hash-v1.ts` opens first, checks `bytesRead` and before/after `fh.stat()`; 6 V1 fixtures unchanged + 2 race tests in `src/test/check-in-and-sampling-contracts.test.ts` |
+| 3 | Confirm every caller retries on that error | ✅ done | `uploadQueue.ts`, `index.ts`, `checkin-verifier.ts` main path retry; `checkin-verifier.ts` `resolveStuck` returns `not_ready` on hash race, tested in `apps/bridge-agent/src/checkin-verifier-hash-race.test.ts` |
+| 4 | Contract test: Helper's shared imports are in its tsconfig include and release filter (review F3) | ✅ done | `src/test/helper-shared-imports.test.ts` passes (probe with fake import in `hash.ts` failed as expected) |
 | 5 | Bridge version bump, PR, merge, publish | ⬜ open | |
 | 6 | Live proof, close #1221 | ⬜ open | |
 
