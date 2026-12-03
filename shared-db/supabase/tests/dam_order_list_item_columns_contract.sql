@@ -117,6 +117,13 @@ begin
       and roles = array['designflow_prod_data_sync_grants']::name[]
       and cmd = 'SELECT' and permissive = 'PERMISSIVE'
       and qual = '(source_system = ''coldlion''::text)' and with_check is null
+    )
+    -- #7422: The Oracle's read-only reader; SELECT only, to that role only.
+    and not (
+      policyname = 'oracle_directory_reader_read'
+      and roles = array['oracle_directory_reader']::name[]
+      and cmd = 'SELECT' and permissive = 'PERMISSIVE'
+      and qual = 'true' and with_check is null
     );
 
   if v_policies is distinct from array['item_popdam_read','plm_admin_write','plm_read'] then
