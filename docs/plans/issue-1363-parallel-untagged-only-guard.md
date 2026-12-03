@@ -14,12 +14,12 @@ Handoff registration: [HANDOFF.d/2026-11-25T2059Z-al8960ofc-claude-ai-tagging-ro
 
 | Step | State (2026-12-02) | Evidence |
 |---|---|---|
-| 1. Reject `untagged_only` unless the run is a discover run | ✅ done | `ai-tag-parallel.ts` checks `v.untagged_only === true && !discover` before `force`; 4 unit tests in `ai-tag-parallel.test.ts` pass |
-| 2. Correct the comment and docs wording | ✅ done | Updated `ai-tagging.ts` comment and `docs/MODEL_RULES.md` (`docs/BULK_JOBS.md` lists no parallel config); `grep -rn "never tagged" apps/worker/src docs/MODEL_RULES.md docs/BULK_JOBS.md` returns 0 matches |
-| 3. Handler test asserts `p_mode: "untagged"` | ✅ done | Added positive (`p_mode: "untagged"`, `force === false`) and negative (`asset_ids` rejected) tests in `ai-tagging.test.ts`; targeted suite 42/42 pass, `npm run build` exits 0, full suite 721/723 pass (2 pre-existing `meta-connection.test.ts` `UND_ERR_INVALID_ARG` failures on Node v26.13.1) |
-| 4. Land and live proof | ⬜ open | `- [ ] live proof` on #1363 |
+| 1. Reject `untagged_only` unless the run is a discover run | ✅ done | The #1698 follow-up checks discovery before explicit IDs and covers missing discovery both with and without IDs. |
+| 2. Correct the comment and docs wording | ✅ done | The worker comment explains the discovery guard and mode override. Model Rules describes candidate eligibility. Bulk Jobs lists both parallel run modes. |
+| 3. Handler test asserts `p_mode: "untagged"` | ✅ done | The #1698 follow-up tests verify both candidate modes when the caller requests all and verify rejection of explicit IDs with `untagged_only`. Both focused test files passed, 37 tests total. |
+| 4. Land and live proof | ⬜ open | PR #1697 merged. The current live configuration was not checked by the file-only #1698 fixer. The [run handoff](../../HANDOFF.d/2026-11-27T1430Z-edge-dev-claude-close-nested-tagging-2.md) records completion of the historical run. Keep `- [ ] live proof` on #1363. |
 
-A fresh session starts at step 1.
+A fresh session resumes at step 4.
 
 ## 1. Ultimate goal
 
@@ -59,7 +59,7 @@ All five were verified as present on `main` @ `787c20b8` (2026-11-25).
 - Changing explicit-ID skip rules in `tagSingleAsset`.
 - Colab or provider routing.
 
-## 5. Current state of the code
+## 5. Code before PR #1697
 
 - `ai-tag-parallel.ts:2`: `ParallelTagRun` includes `untagged_only?: boolean`.
 - `ai-tag-parallel.ts:10`: `discover = v.discover === true && explicitIds == null`. A config with `discover: true`, but an operation started with explicit IDs, silently becomes an explicit run.
@@ -98,7 +98,7 @@ Open: none.
 ## 9. The plan
 
 **Step 1. Fail closed.** `helper-ok`: a single validation line with exact tests.
-- In `ai-tag-parallel.ts`, after the `untagged_only` type check, add: `if (v.untagged_only === true && !discover) throw new Error("Parallel tagging untagged_only requires discover: true and no explicit asset IDs")`. Here `discover` is the local variable at `:10`, so a `discover: true` config started with explicit IDs is also refused.
+- In `ai-tag-parallel.ts`, check `v.untagged_only === true && !discover` before validating explicit IDs so both invalid run shapes return the discovery requirement.
 - Keep the `force` conflict check, and order the checks so the `force` message only appears when `discover` is true. That covers the reviewer's misleading-message point (3).
 - Gate: these new tests in `apps/worker/src/handlers/ai-tag-parallel.test.ts` pass:
   - "untagged_only without discover throws";
@@ -116,7 +116,7 @@ Open: none.
 
 **Step 3. Handler-level test.** `helper-ok`.
 - In `apps/worker/src/handlers/ai-tagging.test.ts`, copy the pattern at around `:207` (it asserts `calls[0].p_mode === "all"`): use a fake client that records `rpc` calls, a `parallelConfig` with `{run_id, models:[m], concurrency:2, discover:true, untagged_only:true}`, no `asset_ids`, and a `tagAsset` spy.
-- Assert `calls[0].p_mode === "untagged"`, and that the spy received `tagAll === false`.
+- Assert `calls[0].p_mode === "untagged"` when the caller requests all candidates. Verify the all-candidates mode separately with discovery enabled and `untagged_only` omitted.
 - Add the negative case: the same config with `asset_ids` set → the handler returns `ok:false`, with an error containing "untagged_only requires discover".
 - Gate: both tests pass.
 - Stop-and-ask trigger: the handler's dependency injection does not allow a fake RPC client.
