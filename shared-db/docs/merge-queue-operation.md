@@ -18,35 +18,27 @@ design history, never cherry-picked). This is repository maintenance; it changes
   merge method `MERGE`, `check_response_timeout_minutes=90` (raised from 30 in issue #4746: the
   2026-10-23/24 Actions starvation starved three all-green entries to the 30-minute timeout behind
   one-at-a-time batching, so the window must absorb check-start delay, not just the check runtimes
-  that sized the original 30; the 25-minute preview hold still fits inside it).
+  that sized the original 30).
 - The reviewed pull-request head is immutable. The queue tests a separate synthetic commit containing
   that exact head plus current `main`; `.github/workflows/merge-queue-gate.yml` proves the reviewed
   head is an ancestor of the group commit before anything passes.
 - Migration PRs enter in ascending reserved-version order: `scripts/merge-queue-contract.mjs` refuses
   a candidate when another open non-draft migration PR starts at an earlier version, and refuses
   GitHub's 3,000-file coverage ceiling rather than judging a truncated file list.
-- `guarded-migration-merge.yml` remains the SOLE admission path. It re-proves the exact head, review,
-  claims, collisions, required checks and production lock, reads the live queue state under the merge
-  lock, and then either merges directly (queue inactive) or enqueues with `--match-head-commit`
-  (queue active). An unknown or mismatched active ruleset refuses before any merge attempt.
-  It never uses `--admin`. After activation, GitHub is the sole merger.
-- **Superseded 2026-11-05: the bullet above is the pre-C2c state.**
+- **Superseded 2026-11-05:**
   `guarded-migration-merge.yml` was removed from `main` on 2026-10-31 (PR #5234,
   Stage C2c, popcre/ai-devops#2172). Admission today is the queue itself with the lean
   required checks — `SQL migration guards`, `supabase/tests against an ephemeral database`,
   `Destructive SQL outside migrations` (owner ruling 2026-10-30) — proved by
   `merge-queue-gate.yml`. GitHub is the sole merger.
-- After a migration-bearing merge, the next merge group waits until that exact `main` commit carries
+- After a migration-bearing merge, the gate reads once whether that exact `main` commit carries
   `Post-merge preview rehearsal: success`, posted only by a successful post-merge rehearsal run of
-  `.github/workflows/shared-supabase-migrations.yml` (never on failure, never manually). A success
-  recorded on a later `main` commit that contains it also releases the hold (#4782/#4787): a
-  rehearsal on a later tip replays the same pending migration, so it proves at least as much. This
-  covers the case where non-migration merges advanced `main` while the target's own rehearsal was
-  blocked and the rehearsal workflow (correctly) refuses any tip that is no longer current — the
-  exact-SHA-only wait deadlocked every migration group on 2026-10-25.
-- **Queue interlock through the mutation** (issue #3421). The preview hold can wait 25 minutes after
-  the gate first reads authorization, and a production freeze in that window revokes the PR-head
-  status and takes the production lane. A stale pre-wait read must never authorize the merge. The
+  `.github/workflows/shared-supabase-migrations.yml` (never on failure, never manually). Not yet rehearsed
+  produces a notice, not a failure or a wait. No automated mechanism orders rehearsals if a preceding
+  migration has not finished; the promotion lane rehearses and applies in merge order on its own. A success
+  recorded on a later `main` commit that contains it also releases or satisfies the check (#4782/#4787).
+- **Queue interlock through the mutation** (issue #3421). A production freeze in the queue window
+  revokes the PR-head status and takes the production lane. A stale pre-read must never authorize the merge. The
   `authorize` job (`Queue interlock`) therefore owns the asynchronous mutation, not merely the status
   posting: it acquires the exclusive merge lane, re-reads PR-head authorization and the production
   interlock under that lock (`merge-queue-contract.mjs --recheck-interlock`), posts group-SHA success
@@ -114,13 +106,10 @@ was reverted within minutes. A parameter change therefore lands as ONE PR, in th
 - A queued PR shows `Merge queue gate` and every other required context running on the synthetic
   `gh-readonly-queue/main/pr-<n>-<sha>` ref. Removing a PR from the queue is done from the GitHub UI
   (the PR's merge-queue box) — never by deleting refs or cancelling someone else's group.
-- If `Merge queue gate` fails on the preview hold, the preceding migration's exact merge SHA needs
-  its post-merge rehearsal: dispatch `shared-supabase-migrations.yml` with `target=preview`,
-  `mode=apply`, `merged_preview_source_pr` (or the map form) and `commit_sha` = that merge commit,
-  under the existing preview lock. If that commit is no longer the current tip (non-migration
-  merges advanced `main` past it), dispatch the rehearsal against the current tip instead; the gate
-  releases the next group on the success status posted on the exact SHA or on any later `main`
-  commit that contains it.
+- If `Merge queue gate` reports that a preceding migration has not completed a successful rehearsal,
+  nothing is held: dispatch `shared-supabase-migrations.yml` with `target=preview`, `mode=apply`,
+  and `commit_sha` = that merge commit if desired, though the promotion lane rehearses and applies
+  in merge order on its own without manual intervention.
 - If the merged-main apply is REFUSED because preview already holds every allowlisted version
   (the claim lane applied it pre-merge; the hard guard's own directive), dispatch the
   historical-recovery lane instead — `mode=apply`, `historical_preview_source_pr` (single version)

@@ -437,6 +437,27 @@ test('one read of an unrehearsed preceding migration ends at once with the wordi
   assert.equal(slept, 0)
 })
 
+test('a failed rehearsal status throws immediately without downgrade and stays red', async () => {
+  const { awaitPreviewRehearsal } = await import('./merge-queue-contract.mjs')
+  let reads = 0
+  const descendantSha = 'c'.repeat(40)
+  await assert.rejects(awaitPreviewRehearsal({
+    sha: 'b'.repeat(40),
+    descendants: [descendantSha],
+    budgetMs: 1000,
+    intervalMs: 15000,
+    readStatuses: async (targetSha) => {
+      reads += 1
+      if (targetSha === descendantSha) {
+        return [{ context: 'Post-merge preview rehearsal', state: 'success', created_at: '2026-12-02T12:00:00Z', id: 2 }]
+      }
+      return [{ context: 'Post-merge preview rehearsal', state: 'failure', created_at: '2026-12-02T12:00:00Z', id: 1 }]
+    },
+    sleep: async () => {}, log: () => {},
+  }), /is failure; recover preview through the governed procedures/)
+  assert.ok(reads > 0)
+})
+
 // #4731: queue admission must use the dedicated admission app token, never
 // github.token alone (GITHUB_TOKEN-created queue entries start no merge_group
 // checks) and never a broad authority secret.
