@@ -189,6 +189,8 @@ A `pg_cron` job (`nightly-sg-crawl`) fires at **02:00 UTC every day** (= 9pm EST
 
 ## Style Guide Sources
 
+For current Marvel artwork, style guides, and filename searches, open [Marvel in Disney DCP Vault](https://dcpvault.disney.com/content/disney/en_US/homepage/marvel.html). Use [the companywide source rule](https://github.com/popcre/shared-db/blob/main/docs/business-rules/licensing-master-data.md#marvel-portal-authority) for authority and provenance. A search of PopSG covers its local style-guide library. A live search of DCP Vault covers the creative assets available to the signed-in account.
+
 A licensed SKU's **Style Guide Sources** panel (`StyleGroupDetailPanel.tsx`) shows two lists:
 
 - **Source art files** shows the original `sku_files_used.file_name` values from the licensing sheet or tech pack's “Files Used” list.
