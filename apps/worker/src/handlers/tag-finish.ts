@@ -63,12 +63,6 @@ function mentions(text: string, phrase: string): boolean {
   return new RegExp(`(?:^|[^\\p{L}\\p{N}])${escaped}(?:[^\\p{L}\\p{N}]|$)`, "iu").test(text);
 }
 
-/** Staff written out in full. First names alone can't decide this: "Peter Parker" and "Amy Rose" are characters. */
-const STAFF_FULL_NAMES = new Set([
-  "albert hazan", "sarbani ghosh", "nimesh niyomal", "james ashley", "isaac clark", "khim tugas", "peter paul", "jessica pinilla",
-  "beckett schiaparelli", "danilo moreno", "malachi cameron", "jen chaffier", "derrick smith", "deborah salles", "tanisha shah", "zarit calderon",
-]);
-
 /** Section headings and print furniture that appear on every sheet, so they tell two files apart for nobody. */
 const FORM_TEXT_TAGS = new Set([
   "dimensions", "dimension callouts", "dimensions callouts", "dimension diagram", "dimensions text", "callouts", "measurements",
@@ -96,9 +90,14 @@ const JUNK_TAG_PATTERNS: RegExp[] = [
   /[\u0400-\u052F]/, // scanned text in another alphabet
 ];
 
+function normalizeTag(value: string): string {
+  return value.replace(/\u2019/g, "'").trim().replace(/\s+/g, " ").toLowerCase();
+}
+
 /** True for scan debris and form text. Selected characters and sheet facts are added after this check. */
 export function isJunkTag(tag: string): boolean {
-  return tag.length > 40 || FORM_TEXT_TAGS.has(tag) || STAFF_FULL_NAMES.has(tag) || JUNK_TAG_PATTERNS.some(pattern => pattern.test(tag));
+  const normalized = normalizeTag(tag);
+  return normalized.length > 40 || FORM_TEXT_TAGS.has(normalized) || JUNK_TAG_PATTERNS.some(pattern => pattern.test(normalized));
 }
 
 export interface SheetTagFacts {
@@ -118,7 +117,7 @@ export interface FinishTagInput {
   groupShotCharacterExists?: boolean;
   /** Lower-case customer names and aliases; a sheet retailer becomes a tag only when it starts with one. */
   customerNames?: string[];
-  /** Lower-case designer first names; a person is never a packaging or customer tag. */
+  /** Lower-case first names maintained in the database's known_designer_first_name list. */
   designerFirstNames?: Set<string>;
   /** Licensing names from the file's records; always tags, whatever the model wrote. */
   licensorName?: string | null;
@@ -162,18 +161,24 @@ function sheetTagValue(value: string | null | undefined, firstChar = /^\p{L}/u):
 
 export function finishTagResult(input: FinishTagInput): { tagData: Record<string, unknown>; characterIds: string[] } {
   const { tagData, filename, licensed, sheet, characterNames, customerNames = [], designerFirstNames = new Set<string>() } = input;
-  const isFirstName = (value: string) => designerFirstNames.has(value);
   const groupShot = input.characterIds.length > CHARACTER_LIMIT;
   // The prompt asks for the most prominent character first.
   const characterIds = groupShot ? input.characterIds.slice(0, 1) : input.characterIds;
   const names = characterIds.map(id => characterNames.get(id)).filter((name): name is string => !!name).map(displayCharacterName);
+  const licensingNames = [input.licensorName, input.propertyName].map(name => normalizeTag(name ?? "")).filter(Boolean);
+  const namedCharacters = (Array.isArray(tagData.character_names) ? tagData.character_names : [])
+    .map(name => typeof name === "string" ? sheetTagValue(name) : null)
+    .filter((name): name is string => !!name && name !== GROUP_SHOT_TAG);
+  const characterAndLicensingTags = new Set([...names.map(normalizeTag), ...namedCharacters, ...licensingNames]);
+  // A first-name match can also be a character, such as Peter Pan.
+  const isPersonName = (value: string) => designerFirstNames.has(value.split(" ")[0]) && !characterAndLicensingTags.has(value);
 
   const tags = new Map<string, Record<string, unknown>>();
   const add = (tag: string, category: string, evidence: string, existing?: Record<string, unknown>) => {
     if (!tags.has(tag)) tags.set(tag, existing ? { ...existing, tag } : { tag, category, confidence: 1, evidence: [evidence] });
   };
   for (const item of (tagData.asset_tags as Array<Record<string, unknown>>) ?? []) {
-    let raw = String(item.tag ?? "").replace(/\u2019/g, "'").trim().replace(/\s+/g, " ").toLowerCase();
+    let raw = normalizeTag(String(item.tag ?? ""));
     // "comic-book-cover" is a slug, not a search term; "close-up" and "spider-man" stay.
     if ((raw.match(/-/g) ?? []).length >= 2) raw = raw.replace(/-/g, " ");
     if (JUNK_TAG.test(raw)) continue;
@@ -181,7 +186,7 @@ export function finishTagResult(input: FinishTagInput): { tagData: Record<string
     if (seasonCustomer) raw = seasonCustomer;
     const renamed = raw in LABEL_RENAMES ? LABEL_RENAMES[raw] : raw;
     // Internal ids and file formats are not search terms, and neither is a designer's own name.
-    if (renamed && !/^character id\b/.test(renamed) && !/^(psd|pdf|ai)$/.test(renamed) && !isJunkTag(renamed) && !isFirstName(renamed)) add(renamed, String(item.category), "model", item);
+    if (renamed && !/^character id\b/.test(renamed) && !/^(psd|pdf|ai)$/.test(renamed) && !isJunkTag(renamed) && !isPersonName(renamed)) add(renamed, String(item.category), "model", item);
   }
   const fileLabels = labelsFromFilename(filename);
   for (const label of fileLabels) add(label, "file_type", "file name");
@@ -190,25 +195,19 @@ export function finishTagResult(input: FinishTagInput): { tagData: Record<string
   if (fileLabels.includes("tech pack") && !fileLabels.includes("licensing sheet")) { tags.delete("licensing sheet"); tags.delete("costing sheet"); }
   // A sheet shows example photos; the file itself is a document, not product photography.
   if (fileLabels.includes("licensing sheet") || fileLabels.includes("tech pack")) tags.delete("product photography");
-  for (const name of [input.licensorName, input.propertyName]) {
-    const licensing = (name ?? "").trim().replace(/\s+/g, " ").toLowerCase();
-    if (licensing) add(licensing, "other", "licensing record");
-  }
+  for (const name of licensingNames) add(name, "other", "licensing record");
   if (licensed && (tags.has("licensing sheet") || tags.has("costing sheet"))) {
     add("licensing sheet", "file_type", "paired sheet label");
     add("costing sheet", "file_type", "paired sheet label");
   }
-  for (const name of names) add(name.toLowerCase(), "visible_content", "selected character");
+  for (const name of names) add(normalizeTag(name), "visible_content", "selected character");
   // A character the licensor records lack (Chase, Chucky) still has to be findable in search.
-  for (const name of Array.isArray(tagData.character_names) ? tagData.character_names : []) {
-    const seen = typeof name === "string" ? sheetTagValue(name) : null;
-    if (seen && seen !== GROUP_SHOT_TAG) add(seen, "visible_content", "named character");
-  }
+  for (const name of namedCharacters) add(name, "visible_content", "named character");
   // "Group shot" means more than three characters, whatever the model wrote.
   if (!groupShot) tags.delete(GROUP_SHOT_TAG);
   if (groupShot) add(GROUP_SHOT_TAG, "visible_content", "more than three characters");
   const packaging = sheetTagValue(sheet?.packaging_type);
-  if (packaging && !designerFirstNames.has(packaging.split(/\s+/)[0])) add(packaging, "other", "sheet packaging type");
+  if (packaging && !isPersonName(packaging)) add(packaging, "other", "sheet packaging type");
   // Customers can start with a digit ("4 Seasons"); the customer match below still gates it.
   const retailer = sheetTagValue(sheet?.retailer, /^[\p{L}\p{N}]/u);
   const customer = retailer ? matchingCustomer(retailer, customerNames) : null;
