@@ -99,6 +99,35 @@ test("co-occurrence edges are offered alongside property links", async () => {
   assert.deepEqual(ids.sort(), [id(1), id(2)]);
 });
 
+test("retired licensor labels stay out of the prompt and its bound character IDs", async () => {
+  const current = { id: uuid(1), name: "Dnuka Thornby" };
+  const retired = [
+    { id: uuid(2), name: "Venom - DO NOT USE" },
+    { id: uuid(3), name: "DNU-Old Art" },
+    { id: uuid(4), name: "Skyward Falls - dnu Old Art" },
+    { id: uuid(5), name: "Batman Forever (DNU)" },
+    { id: uuid(6), name: "Cars (Discontinued)" },
+  ];
+  const clients = [
+    catalogClient([current, ...retired.slice(0, 2)], [], retired.slice(2)),
+    catalogClient([], [current, ...retired]),
+  ];
+  for (const client of clients) {
+    let ids: string[] | undefined;
+    const prompt = await buildImageTaggingPrompt(promptAsset("p", "lic"), {
+      client,
+      onCharacterCatalog: value => { ids = value; },
+    });
+
+    assert.deepEqual(ids, [current.id]);
+    assert.ok(prompt.includes(`${current.name} (${current.id})`));
+    for (const { id, name } of retired) {
+      assert.ok(!prompt.includes(name), name);
+      assert.ok(!prompt.includes(id), id);
+    }
+  }
+});
+
 test("the property cap counts unique usable characters across links and edges", async () => {
   const links = Array.from({ length: LICENSOR_CHARACTER_LIST_LIMIT }, (_, i) => ({ id: uuid(i + 1), name: `Character ${i}` }));
   const fallback = [{ id: uuid(901), name: "Fallback" }];
