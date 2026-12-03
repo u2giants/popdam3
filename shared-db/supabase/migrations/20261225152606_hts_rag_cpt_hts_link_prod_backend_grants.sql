@@ -8,7 +8,7 @@
 -- 2026-11-29 11:20 PM EST: backend_grants had no hts_rag usage and no select on
 -- item_product_description / mg_combination_description; item_master_grants
 -- already has UPDATE on dflow_prod."itemHeader" (nothing added for 3.1).
--- No delete. Recoverable: revoke the grants and drop the two policies.
+-- No delete. Recoverable: revoke the grants and drop the backend policies.
 
 set lock_timeout = '5s';
 set statement_timeout = '2min';
@@ -29,10 +29,39 @@ grant select on dflow_prod.item_product_description, dflow_prod.mg_combination_d
   to designflow_prod_backend_grants;
 
 drop policy if exists backend_all on hts_rag.cpt_hts_observation;
-create policy backend_all on hts_rag.cpt_hts_observation
-  for all to designflow_prod_backend_grants
+drop policy if exists backend_select on hts_rag.cpt_hts_observation;
+create policy backend_select on hts_rag.cpt_hts_observation
+  for select to designflow_prod_backend_grants
+  using (environment = 'production');
+drop policy if exists backend_insert on hts_rag.cpt_hts_observation;
+create policy backend_insert on hts_rag.cpt_hts_observation
+  for insert to designflow_prod_backend_grants
+  with check (environment = 'production');
+drop policy if exists backend_update on hts_rag.cpt_hts_observation;
+create policy backend_update on hts_rag.cpt_hts_observation
+  for update to designflow_prod_backend_grants
   using (environment = 'production') with check (environment = 'production');
+
 drop policy if exists backend_all on hts_rag.cpt_hts_link;
-create policy backend_all on hts_rag.cpt_hts_link
-  for all to designflow_prod_backend_grants
+drop policy if exists backend_select on hts_rag.cpt_hts_link;
+create policy backend_select on hts_rag.cpt_hts_link
+  for select to designflow_prod_backend_grants
+  using (environment = 'production');
+drop policy if exists backend_insert on hts_rag.cpt_hts_link;
+create policy backend_insert on hts_rag.cpt_hts_link
+  for insert to designflow_prod_backend_grants
+  with check (environment = 'production');
+drop policy if exists backend_update on hts_rag.cpt_hts_link;
+create policy backend_update on hts_rag.cpt_hts_link
+  for update to designflow_prod_backend_grants
   using (environment = 'production') with check (environment = 'production');
+
+drop policy if exists backend_select on dflow_prod.item_product_description;
+create policy backend_select on dflow_prod.item_product_description
+  for select to designflow_prod_backend_grants
+  using (true);
+
+drop policy if exists backend_select on dflow_prod.mg_combination_description;
+create policy backend_select on dflow_prod.mg_combination_description
+  for select to designflow_prod_backend_grants
+  using (true);
