@@ -49,6 +49,10 @@ export const config = {
   scaledownApiKey: optional("SCALEDOWN_API_KEY", ""),
   straitlyApiKey: optional("STRAITLY_API_KEY", ""),
 
+  // SubQ (subq.ai) key — "subq-direct/..." models, used for batch ERP
+  // product-category sorting. admin_config.SUBQ_API_KEY wins when saved.
+  subqApiKey: optional("SUBQ_API_KEY", ""),
+
   // DeepSeek chat key for cacheable high-volume batch work (rich-PDF
   // extraction). Value lives in 1Password ai-provider-api-keys (deepseek
   // field); set DEEPSEEK_API_KEY in the Railway worker env. When
