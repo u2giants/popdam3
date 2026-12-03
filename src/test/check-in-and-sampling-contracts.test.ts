@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { FileHandle } from "node:fs/promises";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -27,6 +28,60 @@ it.each([
   } finally {
     await rm(folder, { recursive: true });
   }
+});
+
+it("throws when the file shrinks between open and read", async () => {
+  let closed = false;
+  const fakeHandle = {
+    stat: async () => ({ size: 1024, mtimeMs: 1000 }),
+    read: async (buf: Buffer) => ({ bytesRead: Math.max(0, buf.length - 1), buffer: buf }),
+    close: async () => { closed = true; },
+  } as unknown as FileHandle;
+
+  await expect(quickHashV1("/tmp/shrunk.psd", { open: async () => fakeHandle }))
+    .rejects.toThrow("File changed while computing quick hash: /tmp/shrunk.psd");
+  expect(closed).toBe(true);
+
+  let tailClosed = false;
+  let readCalls = 0;
+  const tailShortHandle = {
+    stat: async () => ({ size: 70_000, mtimeMs: 2000 }),
+    read: async (buf: Buffer) => {
+      readCalls += 1;
+      return { bytesRead: readCalls === 1 ? buf.length : buf.length - 10, buffer: buf };
+    },
+    close: async () => { tailClosed = true; },
+  } as unknown as FileHandle;
+
+  await expect(quickHashV1("/tmp/tail-shrunk.psd", { open: async () => tailShortHandle }))
+    .rejects.toThrow("File changed while computing quick hash: /tmp/tail-shrunk.psd");
+  expect(tailClosed).toBe(true);
+});
+
+it("throws when size or mtime changes during hashing", async () => {
+  let sizeStats = 0;
+  let sizeClosed = false;
+  const sizeChangedHandle = {
+    stat: async () => ({ size: ++sizeStats === 1 ? 1024 : 2048, mtimeMs: 1000 }),
+    read: async (buf: Buffer) => ({ bytesRead: buf.length, buffer: buf }),
+    close: async () => { sizeClosed = true; },
+  } as unknown as FileHandle;
+
+  await expect(quickHashV1("/tmp/grew.psd", { open: async () => sizeChangedHandle }))
+    .rejects.toThrow("File changed while computing quick hash: /tmp/grew.psd");
+  expect(sizeClosed).toBe(true);
+
+  let mtimeStats = 0;
+  let mtimeClosed = false;
+  const mtimeChangedHandle = {
+    stat: async () => ({ size: 1024, mtimeMs: ++mtimeStats === 1 ? 1000 : 1001 }),
+    read: async (buf: Buffer) => ({ bytesRead: buf.length, buffer: buf }),
+    close: async () => { mtimeClosed = true; },
+  } as unknown as FileHandle;
+
+  await expect(quickHashV1("/tmp/rewritten.psd", { open: async () => mtimeChangedHandle }))
+    .rejects.toThrow("File changed while computing quick hash: /tmp/rewritten.psd");
+  expect(mtimeClosed).toBe(true);
 });
 
 it.each([
