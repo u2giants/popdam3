@@ -80,15 +80,15 @@ test("a whole-library run needs no explicit IDs, only its discover flag", () => 
 test("a whole-library run tags a candidate page instead of demanding asset IDs", async () => {
   const seen: Array<[string, string | undefined]> = [];
   const rows = Array.from({length: 8}, (_, i) => ({id: `00000000-0000-4000-8000-00000000000${i}`, thumbnail_url: "u", filename: "f", relative_path: "p", style_group_id: null, primary_sort_tier: 1}));
-  const limits: number[] = [];
+  const queries: Array<{p_limit: number; p_mode: string}> = [];
   const result = await handleBulkAiTag({status: "running", run_id: "r", cursor: 0, params: {}} as never, true, {
     parallelConfig: {run_id: "r", models: ["z-ai/glm-5.3-flash"], concurrency: 8, force: true, discover: true},
-    client: {rpc: async (_: string, args: {p_limit: number}) => { limits.push(args.p_limit); return {data: rows, error: null}; }} as never,
+    client: {rpc: async (_: string, {p_limit, p_mode}: {p_limit: number; p_mode: string}) => { queries.push({p_limit, p_mode}); return {data: rows, error: null}; }} as never,
     tagAsset: async (id: string, _force: boolean, model?: string) => { seen.push([id, model]); return {outcome: "tagged"}; },
   } as never, true, true);
   assert.equal(result.ok, true);
   assert.equal(result.tagged, 8);
-  assert.deepEqual(limits, [32]);
+  assert.deepEqual(queries, [{p_limit: 32, p_mode: "all"}]);
   assert.ok(seen.every(([, model]) => model === "z-ai/glm-5.3-flash"));
 });
 test("untagged-only discovery runs are parsed and cannot be combined with force", () => {
@@ -98,11 +98,13 @@ test("untagged-only discovery runs are parsed and cannot be combined with force"
   assert.throws(() => parallelTagRun({...setting, discover: true, untagged_only: true, force: true}, "run", undefined));
   assert.throws(() => parallelTagRun({...setting, discover: true, untagged_only: "yes"}, "run", undefined));
 });
-test("untagged_only without discover throws", () => {
-  assert.throws(
-    () => parallelTagRun({...setting, untagged_only: true}, "run", [id]),
-    /Parallel tagging untagged_only requires discover: true and no explicit asset IDs/,
-  );
+test("untagged_only without discover throws with or without explicit IDs", () => {
+  for (const explicitIds of [undefined, [id]]) {
+    assert.throws(
+      () => parallelTagRun({...setting, untagged_only: true}, "run", explicitIds),
+      /Parallel tagging untagged_only requires discover: true and no explicit asset IDs/,
+    );
+  }
 });
 test("untagged_only with discover:true but explicit IDs throws", () => {
   assert.throws(

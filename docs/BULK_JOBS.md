@@ -40,7 +40,7 @@ Image-tagging prompts cache only successful static instruction and character-cat
 | `ai-tag-untagged` | ai-tagging | assets, asset_tags, asset_characters | manual |
 | `ai-tag-all` | ai-tagging | assets, asset_tags, asset_characters | manual |
 | `ai-tag-groups` | ai-tagging | assets, asset_tags, asset_characters | manual |
-| `ai-tag-parallel` | ai-parallel | assets, asset_tags, asset_characters, sku_files_used | exact-run explicit IDs |
+| `ai-tag-parallel` | ai-parallel | assets, asset_tags, asset_characters, sku_files_used | exact-run explicit IDs or candidate discovery |
 | `ai-tag-bakeoff` | ai-tagging | ai_tag_bakeoff_runs, ai_tag_bakeoff_results | manual |
 | `propagate-group-tags` | style-groups | assets, asset_tags, asset_characters | manual |
 | `rebuild-style-groups` | style-groups | assets (style_group_id), style_groups | manual |
@@ -53,6 +53,8 @@ Image-tagging prompts cache only successful static instruction and character-cat
 | `erp-classify` | erp | product_category_predictions | manual |
 | `rich-pdf-extract` | rich-pdf | dam.pdf_rich_extraction, style_groups.rich_metadata, assets.product_material/product_dimensions | manual (Settings → PDF Text → Rich PDF Extraction) |
 | `sg-embed-search` | search-index | none (coverage report only) | manual |
+
+Parallel tagging with `untagged_only: true` requires `discover: true` and no explicit asset IDs. See [AI model rules](MODEL_RULES.md) for the parallel run settings.
 
 ---
 
