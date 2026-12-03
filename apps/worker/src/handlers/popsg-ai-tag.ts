@@ -6,6 +6,10 @@
 // like AI_TAG_PARALLEL_RUN; its run_id must equal the operation's run_id.
 import { db } from "../supabase.js";
 import { logger } from "../logger.js";
+import { ZaiCodingError } from "../openrouter.js";
+import { MetaModelApiError } from "../meta-model-api.js";
+import { ColabVisionApiError } from "../colab-vision-api.js";
+import type { OutputAttempt } from "../structured-output.js";
 import type { BatchResult, OpState } from "../types.js";
 import { parallelTagRun, type ParallelTagRun } from "./ai-tag-parallel.js";
 import { settledPool, isRetryableStructuredOutputError } from "./ai-tagging.js";
@@ -158,15 +162,71 @@ async function writeState(fileId: string, fields: Record<string, unknown>) {
 /** Per-host success/failure tally for overflow routing proof; logged at most once a minute. */
 const hostTally = new Map<string, { ok: number; failed: number }>();
 let hostTallyLoggedAt = Date.now();
+export function resetPopSGHostTallyForTests(now = Date.now()): void {
+  hostTally.clear();
+  hostTallyLoggedAt = now;
+}
 export function recordPopSGHost(provider: string | null | undefined, ok: boolean, now = Date.now()): void {
   const key = provider || "unknown";
   const row = hostTally.get(key) ?? { ok: 0, failed: 0 };
   if (ok) row.ok++; else row.failed++;
   hostTally.set(key, row);
   if (now - hostTallyLoggedAt < 60_000) return;
-  logger.info("ai-tag-popsg: hosts served", { hosts: Object.fromEntries(hostTally) });
+  logger.info("ai-tag-popsg: hosts served", {
+    hosts: Object.fromEntries(hostTally),
+    window_ms: now - hostTallyLoggedAt,
+    since: new Date(hostTallyLoggedAt).toISOString(),
+  });
   hostTally.clear();
   hostTallyLoggedAt = now;
+}
+
+type HostInfo = { provider?: string | null; refusedProvider?: string | null; endpoint?: string | null };
+
+function hostFromProviderInfo(info?: HostInfo | null): string | undefined {
+  const host = info?.provider || info?.refusedProvider || info?.endpoint;
+  return typeof host === "string" && host ? host : undefined;
+}
+
+function hostFromAttempt(attempt: OutputAttempt, fallbackHost?: string): string | undefined {
+  if (typeof attempt.endpoint === "string" && attempt.endpoint) return attempt.endpoint;
+  return hostFromProviderInfo(attempt.providerInfo) ?? fallbackHost;
+}
+
+function hostFromError(error: unknown): string | undefined {
+  if (!error || typeof error !== "object") return undefined;
+  const err = error as { endpoint?: unknown; providerInfo?: HostInfo | null; name?: unknown };
+  if (typeof err.endpoint === "string" && err.endpoint) return err.endpoint;
+  const fromInfo = hostFromProviderInfo(err.providerInfo);
+  if (fromInfo) return fromInfo;
+  if (error instanceof ZaiCodingError || err.name === "ZaiCodingError") return "zai-coding";
+  if (error instanceof MetaModelApiError || err.name === "MetaModelApiError") return "meta-model-api";
+  if (error instanceof ColabVisionApiError || err.name === "ColabVisionApiError") return "google-colab";
+  return undefined;
+}
+
+function recordPopSGModelResult(result: { providerInfo?: HostInfo | null; attempts?: readonly OutputAttempt[] }): void {
+  for (const attempt of result.attempts ?? []) {
+    if (attempt.status === "failed") recordPopSGHost(hostFromAttempt(attempt), false);
+  }
+  const successAttempt = [...(result.attempts ?? [])].reverse().find(a => a.status === "success");
+  const host = hostFromProviderInfo(result.providerInfo) ?? (successAttempt ? hostFromAttempt(successAttempt) : undefined);
+  recordPopSGHost(host, true);
+}
+
+function recordPopSGModelError(error: unknown): void {
+  const outerHost = hostFromError(error);
+  const rawAttempts = error && typeof error === "object" ? (error as { attempts?: unknown }).attempts : undefined;
+  const failedAttempts = Array.isArray(rawAttempts)
+    ? (rawAttempts as OutputAttempt[]).filter(a => a && a.status !== "success")
+    : [];
+  if (failedAttempts.length > 0) {
+    for (const attempt of failedAttempts) {
+      recordPopSGHost(hostFromAttempt(attempt, outerHost), false);
+    }
+    return;
+  }
+  recordPopSGHost(outerHost, false);
 }
 
 export interface PopSGTagFileDeps {
@@ -209,15 +269,16 @@ export async function tagPopSGFile(
   const started = Date.now();
   let lastError = "AI call failed";
   let contentFiltered = false;
+  let tagResult: { tagData: Record<string, unknown> } | null = null;
   for (let retry = 0; retry <= 1; retry++) {
     try {
-      const { tagData, providerInfo } = await (deps.callModel ?? callTagAssetModel)(apiKey, model, messages, AI_TIMEOUT_MS, 4000, undefined, guide.characters.map(c => c.id.toLowerCase()));
-      recordPopSGHost(providerInfo?.provider, true);
-      await (deps.saveTags ?? saveTags)(file, tagData, model, attempts, guide);
-      return { outcome: "tagged" };
+      const result = await (deps.callModel ?? callTagAssetModel)(apiKey, model, messages, AI_TIMEOUT_MS, 4000, undefined, guide.characters.map(c => c.id.toLowerCase()));
+      recordPopSGModelResult(result);
+      tagResult = result;
+      break;
     } catch (e) {
       lastError = e instanceof Error ? e.message : String(e);
-      recordPopSGHost((e as { providerInfo?: { provider?: string | null } })?.providerInfo?.provider, false);
+      recordPopSGModelError(e);
       // Require a provider error so generic errors stay eligible for later passes (#1584).
       if (isTagProviderContentFilterRefusal(e)) {
         contentFiltered = true;
@@ -225,6 +286,14 @@ export async function tagPopSGFile(
       }
       if (retry === 0 && Date.now() - started < TAG_LADDER_BUDGET_MS && isRetryableStructuredOutputError(lastError)) continue;
       break;
+    }
+  }
+  if (tagResult) {
+    try {
+      await (deps.saveTags ?? saveTags)(file, tagResult.tagData, model, attempts, guide);
+      return { outcome: "tagged" };
+    } catch (e) {
+      lastError = e instanceof Error ? e.message : String(e);
     }
   }
   if (contentFiltered) {
