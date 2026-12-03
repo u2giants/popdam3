@@ -114,8 +114,50 @@ describe("parsePdfSheetFields", () => {
   });
 
   it("treats tick-box labels after Description as blank", () => {
-    for (const label of ["_] New Submission", "Packaging", "_) Packaging"]) {
+    for (const label of ["_] New Submission", "Packaging", "_) Packaging ]", "Other", "Date: 01/02/2026", "PAGE 2 OF 3"]) {
       expect(parsePdfSheetFields(`Designer: X Y\nDescription\n${label}`, "x.pdf").description).toBeNull();
+    }
+  });
+
+  it("keeps a description that starts with a tick-box word", () => {
+    for (const description of ["Packaging includes 2 pieces", "Concept art for FW26"]) {
+      expect(parsePdfSheetFields(`Designer: X Y\nDescription\n${description}`, "x.pdf").description).toBe(description);
+    }
+  });
+
+  it("keeps spaced asset names on a V2 ASSETS line", () => {
+    const f = parsePdfSheetFields("RETAILER\nX\nASSET/STYLE GUIDE\nASSETS: AB_0010 P1, AB 0029.psd", "x.pdf");
+    expect(f.files_used).toEqual(["AB_0010 P1", "AB 0029.psd"]);
+  });
+
+  it("drops form words that share a line with an asset", () => {
+    const parseAssets = (value: string) => parsePdfSheetFields(`RETAILER\nX\nASSET/STYLE GUIDE\nASSETS: ${value}`, "x.pdf").files_used;
+    expect(parseAssets("AB_0010.ai Prop 65 Label\n12345")).toEqual(["AB_0010.ai"]);
+    expect(parseAssets("STYLE GUIDE 2024 PG 12")).toEqual([]);
+    expect(parseAssets("7pt type 5Warnings.ca.gov\n12345")).toEqual([]);
+  });
+
+  it("does not absorb a number or legal mark after a one-word product type", () => {
+    const parseType = (next: string) => parsePdfSheetFields(`PRODUCT TYPE\nCANVAS\n${next}`, "x.pdf").product_type;
+    for (const junk of ["12", "©Acme", "Ages 4+"]) {
+      expect(parseType(junk)).toBe("CANVAS");
+    }
+    expect(parseType("WALL ART")).toBe("CANVAS WALL ART");
+  });
+
+  it("rejects form text and keeps measurements where a product size belongs", () => {
+    const parseSize = (value: string) => parsePdfSheetFields(`PRODUCT SIZE\n${value}`, "x.pdf").product_size;
+    for (const junk of ["12", "())", "SEE PAGE 2"]) {
+      expect(parseSize(junk)).toBeNull();
+    }
+    for (const size of ["16 x 20 in", "10 inch", "16×20"]) {
+      expect(parseSize(size)).toBe(size);
+    }
+  });
+
+  it("treats a non-person manager as blank", () => {
+    for (const junk of ["N/A", "-", "BATTERY BOX 12"]) {
+      expect(parsePdfSheetFields(`Manager: ${junk}`, "x.pdf").manager).toBeNull();
     }
   });
 
@@ -126,7 +168,7 @@ describe("parsePdfSheetFields", () => {
 
   it("accepts joint designer credits with a slash but not N/A or view labels", () => {
     expect(parsePdfSheetFields("Designer: ROBIN/KIM", "x.pdf").creative_designer).toBe("ROBIN/KIM");
-    for (const placeholder of ["N/A", "n/a", "N / A"]) {
+    for (const placeholder of ["N/A", "n/a", "N / A", "-"]) {
       expect(parsePdfSheetFields(`Designer: ${placeholder}`, "x.pdf").creative_designer).toBeNull();
     }
     const v2 = parsePdfSheetFields("CREATIVE DESIGNER\nN/A\nROBIN/KIM\nTECHNICAL DESIGNER\n3/4 View\nKIM\nRETAILER\nX", "x.pdf");
