@@ -190,7 +190,7 @@ files that take effect on merge. Nothing is uncommitted. This handoff file is th
 5. **#6574 Fix B live proof.** Wait for the next real permanent producer-mismatch refusal. You'll know it worked when
    the selector parks that PR after its first such refusal with no further retries. Then tick the proof on #6574 and
    close it, and apply the successor rule to
-   [`HANDOFF.d/20261117T1545Z-edge-dev3-claude-stranded-migration-prevention-plan.md`](https://github.com/popcre/shared-db/blob/main/HANDOFF.d/20261117T1545Z-edge-dev3-claude-stranded-migration-prevention-plan.md).
+   [`HANDOFF.d/20261117T1545Z-edge-dev3-claude-stranded-migration-prevention-plan.md`](https://github.com/popcre/shared-db/blob/0630ced132fdba39edace3248b0fb71b4b750e32/HANDOFF.d/20261117T1545Z-edge-dev3-claude-stranded-migration-prevention-plan.md).
 6. Only after 1–4: judge whether SLO B needs more work (the fixed ~8 min), and write that as a new step on #6493
    rather than starting Step 5.
 
