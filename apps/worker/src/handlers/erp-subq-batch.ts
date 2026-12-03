@@ -24,6 +24,11 @@ export const SUBQ_PROMPT_VERSION = "subq-batch-v1";
 const HISTORY_PAGE = 1000;
 const HISTORY_MAX = 20_000;
 
+/** Owner rulings used by every ERP sorting prompt (batch and per-item). */
+export const ERP_OWNER_RULINGS = `- Doormats (coir, rubber, outdoor or shaped mats) and all floor mats are Floor, never Garden or Wall (owner 2026-12-03).
+- MDF blocks are Tabletop (owner 2026-12-03).
+- Small photo frames (die-cut MDF frames and other small picture frames that hold a photo) are Tabletop (owner 2026-12-03).`;
+
 export const ERP_CATEGORY_RULES = `Categories (pick exactly one):
 - Wall: wall art, wall clocks, wall signs, letters/plaques, canvas, frames, mirrors mounted on walls
 - Tabletop: picture frames that sit on tables, decorative objects, sculptures, figurines, candle holders, vases, desk accessories
@@ -36,8 +41,7 @@ export const ERP_CATEGORY_RULES = `Categories (pick exactly one):
 
 Company rules:
 - "MDF letter", "canvas", "MDF box", "printed glass" and "shadowbox" items are Wall.
-- Doormats (coir, rubber, outdoor or shaped mats) and all floor mats are Floor, never Garden or Wall (owner 2026-12-03).
-- MDF blocks are Tabletop (owner 2026-12-03).
+${ERP_OWNER_RULINGS}
 - When the past decisions below show a clear convention for a product type, follow it.
 - If the description is ambiguous, give a low confidence instead of guessing.`;
 
