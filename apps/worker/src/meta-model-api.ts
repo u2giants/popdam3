@@ -1,8 +1,18 @@
+import { fetch as undiciFetch, type RequestInit as UndiciRequestInit, type Response as UndiciResponse } from "undici";
 import { accountFingerprint } from "./batch-provider.js";
 import type { ChatCompletionRequest, ChatCompletionResult, ChatMessage, OpenRouterProviderInfo } from "./openrouter.js";
 import { AmbiguousBatchSubmissionError, classifySubmissionHttpFailure, DefinitiveBatchRejectionError, PreSubmissionError } from "./batch-submission-error.js";
 import { metaDispatcher } from "./meta-connection.js";
 import { isTransientInterruption } from "./operation-retry.js";
+
+// Keep production paired with undici's fetch + Agent while allowing unit tests
+// that monkey-patch globalThis.fetch to still intercept requests.
+const builtInGlobalFetch = globalThis.fetch;
+function fetchWithMetaDispatcher(url: string, options: UndiciRequestInit): Promise<UndiciResponse> {
+  return globalThis.fetch !== builtInGlobalFetch
+    ? (globalThis.fetch(url, options as RequestInit) as unknown as Promise<UndiciResponse>)
+    : undiciFetch(url, options);
+}
 
 // Contributor models are served only by the Responses API; Chat Completions
 // returns 404 model_not_found for them (verified 2026-09-23).
@@ -314,18 +324,18 @@ export async function metaChatCompletion(
 ): Promise<ChatCompletionResult> {
   if (!apiKey) throw new MetaModelApiError(401, "Meta API key is not configured in Settings");
 
-  let response: Response;
+  let response: UndiciResponse;
   let bodyText: string;
   for (let attempt = 0; ; attempt++) {
     [response, bodyText] = await withContributorSlot(request.model, async () => {
-      const requestOptions = {
+      const requestOptions: UndiciRequestInit = {
         method: "POST",
         headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
         body: JSON.stringify(buildMetaResponsesBody(request)),
         signal: AbortSignal.timeout(timeoutMs),
         dispatcher: metaDispatcher,
       };
-      const res = await fetch(META_RESPONSES_URL, requestOptions);
+      const res = await fetchWithMetaDispatcher(META_RESPONSES_URL, requestOptions);
       return [res, await res.text()] as const;
     });
     if (response.ok) break;
@@ -402,15 +412,15 @@ export async function createStoredMetaResponse(apiKey: string, request: ChatComp
         if (error instanceof PreSubmissionError) throw error;
         throw new PreSubmissionError("Meta request failed its pre-POST guard");
       }
-      const requestOptions = {
+      const requestOptions: UndiciRequestInit = {
         method: "POST", headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
         body: JSON.stringify({ ...body, stream: true, store: true }),
         signal: AbortSignal.timeout(timeoutMs), dispatcher: metaDispatcher,
       };
-      const response = await fetch(META_RESPONSES_URL, requestOptions);
+      const response = await fetchWithMetaDispatcher(META_RESPONSES_URL, requestOptions);
       if (!response.ok) throw classifyMetaSubmissionFailure(response.status, await response.text());
       if (!response.body) throw new AmbiguousBatchSubmissionError("Meta");
-      reader = response.body.getReader();
+      reader = response.body.getReader() as ReadableStreamDefaultReader<Uint8Array>;
       const decoder = new TextDecoder("utf-8", { fatal: true }); let pending = "";
       for (;;) {
         const chunk = await reader.read();
@@ -450,10 +460,10 @@ export async function retrieveStoredMetaResponse(apiKey: string, id: string, tim
   const binding = expectedModel === undefined ? undefined : durableReservations.get(id);
   const fingerprint = expectedModel === undefined ? undefined : accountFingerprint(apiKey);
   if (expectedModel !== undefined && !sameDurableBinding(id, binding, fingerprint!, expectedModel)) throw new Error("Meta durable response binding does not match retrieval account/model");
-  const requestOptions = {
+  const requestOptions: UndiciRequestInit = {
     headers: { Authorization: `Bearer ${apiKey}` }, signal: AbortSignal.timeout(timeoutMs), dispatcher: metaDispatcher,
   };
-  const response = await fetch(`${META_RESPONSES_URL}/${encodeURIComponent(id)}`, requestOptions);
+  const response = await fetchWithMetaDispatcher(`${META_RESPONSES_URL}/${encodeURIComponent(id)}`, requestOptions);
   if (!response.ok) throw new MetaModelApiError(response.status, "Stored response retrieval failed");
   const body = await response.json() as Record<string, unknown>;
   if (body.id !== id) throw new Error("Meta returned a different response ID");
