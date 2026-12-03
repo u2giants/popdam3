@@ -36,7 +36,7 @@ wildcard `sail-research/*`), `task_scope` (`vision_tagging`,
    (`select * from core.ai_provider_registry_effective where model_id = $1`).
    Apps that already use `core.get_app_ai_runtime_config(...)` read its
    `provider_rules` array, which includes rules for all models. Item Master
-   loads only the five rule fields listed below. Oracle uses its dedicated
+   and Monitor load only the five rule fields listed below. Oracle uses its dedicated
    shared routing connection when its scoped role is deployed.
    If the read fails, keep the last good copy. If none exists, stop before
    sending the OpenRouter request and return a retryable error. A successfully
@@ -94,9 +94,14 @@ Item Master reads exactly `model_id`, `provider_slug`, `task_scope`, `status`,
 executes the report function. Its login does not receive the broader app
 settings function, provider keys, notes, or observation reads. See #7294.
 
-Monitor reads the same five fields directly from `core.ai_provider_registry`
-as `monitor_ai_routing_runtime`. ai-devops keeps its policy reads on
-`ai_readonly_reader` and uses `ai_devops_provider_reporter` for its separate
-reporting connection. Each consumer calls its own append function, which fixes
-the app and text scope and accepts only an HTTP status in the detail field.
-See #7464.
+Monitor follows Item Master's five-field routing contract. Its runtime reads
+the rule rows directly from `core.ai_provider_registry`. The effective view's
+seven-day observation rollup is for policy evaluation. Runtime routing consumes
+the policy decisions recorded in `status` and `request_tips`.
+
+ai-devops reads policy through `ai_readonly_reader` and sends observations to
+the authenticated Monitor endpoint. Monitor holds both database runtime
+identities. Each reporting function fixes the app and text scope. It stores
+an HTTP status from 100 to 599 as `http=NNN`, stores SQL NULL for any other
+detail, and records an HTTP 4xx or 5xx passed with outcome `ok` as
+`http_error`. See #7464 and #7468.
