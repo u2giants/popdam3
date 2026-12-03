@@ -1,7 +1,7 @@
 ---
 summary: "Issue #1174 plan: prove end to end that the library Refresh and Retry buttons drop the cached ranked search lists and re-read fresh results, and move the style-group cache next to the asset cache. Read its STATUS first."
 kind: plan
-status: open
+status: done
 read-when: "implementing issue #1174, or changing PopDAM library Refresh, Retry or the ranked-list caches in useAssets / useStyleGroups"
 ---
 
@@ -13,16 +13,16 @@ Written November 25, 2026, 3:58 PM EST on `al8960ofc` by Claude Code (worktree `
 
 ## STATUS — read before executing
 
-| Step | State (Dec 1, 2026) | Evidence |
+| Step | State (Dec 2, 2026) | Evidence |
 |---|---|---|
 | 0. Findings that need no change | ✅ decided in planning | f1 (Retry also clears caches) is the intended behaviour; f2 (other tabs) is wrong — module variables live per browser tab, see §6 |
 | 1. Preflight | ✅ done | `npx vitest run src/test/library-mode-queries.test.tsx src/test/relevance-page-fetch.test.ts` on untouched tree: `Test Files 2 passed (2)`, `Tests 8 passed (8)` |
 | 2. Page-level Refresh test asserts fresh backend reads | ✅ done | Added `"Refresh and Retry clear the ranked search caches before re-reading"` in `src/test/library-mode-queries.test.tsx`; fails when `resetLibrarySearchCaches()` is removed from `handleRefresh` (`expected "spy" to be called 1 times, but got 0 times`), passes when restored |
 | 3. Strengthen the cache-reset test (fresh rows, order) | ✅ done | Strengthened `"drops the cached ranked lists so a refresh re-reads matches (#839)"` (`["a2", "a1"]` / `["g2", "g1"]`, RPC & ID read increments, row read IDs) and added `"a refresh after a failed ranked read re-reads instead of reusing the failure"` in `src/test/relevance-page-fetch.test.ts`; wired `clearFullTextSearchIdCaches()` into `resetLibrarySearchCaches()` |
 | 4. Move the style-group cache next to the asset cache | ✅ done | Moved `styleGroupRankedListCache` and `clearStyleGroupRankedListCache` to `src/lib/full-text-search.ts`, re-exported `clearStyleGroupRankedListCache` from `src/hooks/useStyleGroups.ts`, removed `@/hooks/useStyleGroups` import from `src/hooks/useAssets.ts` |
-| 5. Land, deploy, live proof, close | ⬜ open | |
+| 5. Land, deploy, live proof, close | ✅ done (2026-12-02) | Merged PR #1627 (`d3c5bfa6`), live on `https://dam.designflow.app` (`c1986f67`). Verified at 8:46 AM EST: `LibraryTopBar` removed its manual Refresh button in `e4795e6f`, so `LibrarySearchError`'s `Retry` button (`src/pages/Index.tsx:282`) is the live UI control wired to `handleRefresh`. Live `Retry` after a simulated 1st-call search 500 in both Style Groups and Files modes fired fresh `dam-search-ai` requests (1 → 2) and rendered clean results; signed comment [`#issuecomment-7347468038`](https://github.com/u2giants/popdam3/issues/1174#issuecomment-7347468038); issue #1174 closed. |
 
-**Start at Step 1.**
+Done — issue #1174 closed with live proof. Do not redo.
 
 ---
 

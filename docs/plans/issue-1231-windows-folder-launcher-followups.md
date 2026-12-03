@@ -13,7 +13,7 @@ Related, already merged: cleanup plan [issue-1200-19](issue-1200-19-downloadable
 
 ## STATUS
 
-| Step | State (2026-11-25) | Evidence |
+| Step | State (2026-12-02) | Evidence |
 |---|---|---|
 | 0. Finding 1 (UNC paths rejected) | ✅ not a bug | Ran main's `public/downloads/popdam-open.js` under `cscript` on Windows 11 (al8960ofc, 2026-11-25, Explorer call replaced by an echo): `\\localhost\c$\Windows` → opened; `C:\Windows\notepad.exe` → opened parent; `\\.\c:` → refused. The illegal-character set does not contain `\`. |
 | 0b. Finding 3 (32-bit wscript path) | ✅ no change needed | A 32-bit caller's `System32` is redirected to `SysWOW64\wscript.exe`, which runs the same JScript; nothing breaks. Recorded so nobody "fixes" it. |
@@ -21,9 +21,9 @@ Related, already merged: cleanup plan [issue-1200-19](issue-1200-19-downloadable
 | 2. Verified download of the handler | ✅ done (2026-12-01) | Updated `winStep1` in `src/pages/DownloadsPage.tsx` to check `StartsWith("// PopDAM's Windows URL handler.")` before creating `C:\PopDAM` / writing `popdam-open.js`, and updated `winStep2` to exit `1` if `C:\PopDAM\popdam-open.js` is missing. Live Windows execution awaits deploy (Step 5). |
 | 3. Download from the current site, not a fixed host | ✅ done (2026-12-01) | Updated `src/pages/DownloadsPage.tsx` to build the Step 1 URL from `window.location.origin`; confirmed no SSR usage of `DownloadsPage`; added `src/test/downloads-snippets.test.ts` (`2/2` cases green). |
 | 4. Document installer behaviour | ✅ done (2026-12-01) | Added `## Open Folder on Windows` to `docs/POPDAM_HELPER.md` and updated missing-handler messages in `public/downloads/install-popdam-protocol.bat` (CRLF preserved) and `public/downloads/install-popdam-protocol.ps1`. |
-| 5. Deploy + live proof | ⬜ open | |
+| 5. Deploy + live proof | 🟡 failed live proof (2026-12-02) | PR #1628 (`3fb3c523`) deployed to `https://dam.designflow.app` (`c1986f67`). Live Windows proof on `EDGE-DEV` at 8:48 AM EST found two runtime failures ([`#issuecomment-7347530935`](https://github.com/u2giants/popdam3/issues/1231#issuecomment-7347530935)): (1) `wscript.exe` / `cscript.exe` without `//E:JScript` fails (`There is no script engine for file extension ".js".`) when `HKCU\Software\Classes\.js = jsfile_node`; (2) served `install-popdam-protocol.bat` has `CRLF=0 bareLF=43`, causing `cmd.exe` errors on `::` comment lines. Issue #1231 remains OPEN. |
 
-**Fresh session starts at step 1.**
+Fresh session starts at fixing the two Step 5 Windows live-proof failures (`//E:JScript` + `.bat` CRLF), then re-deploying and re-proving on Windows.
 
 ## 1. Ultimate goal
 
