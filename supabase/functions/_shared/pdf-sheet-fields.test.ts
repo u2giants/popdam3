@@ -197,10 +197,12 @@ describe("parsePdfSheetFields", () => {
   });
 
   it("keeps a single two-line technical designer in one role", () => {
-    for (const text of [
-      "TECHNICAL DESIGNER\nJOHN\nDOE",
-      "TECHNICAL DESIGNER\nJOHN\nDOE\nCREATIVE DESIGNER",
-    ]) {
+    for (
+      const text of [
+        "TECHNICAL DESIGNER\nJOHN\nDOE",
+        "TECHNICAL DESIGNER\nJOHN\nDOE\nCREATIVE DESIGNER",
+      ]
+    ) {
       expect(parsePdfSheetFields(text, "x.pdf")).toMatchObject({
         creative_designer: null,
         technical_designer: "JOHN",
