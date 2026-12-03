@@ -7,7 +7,7 @@ read-when: reviewing the automatic-production-trigger step order or index-mainte
 
 # Implementation Plan: Prevent Index Maintenance from Starving Schema Promotions
 
-Companion handoff: retired in follow-up STATUS PR (originally `HANDOFF.d/2026-11-22T1820Z-edge-dev-antigravity-index-maintenance-no-starvation.md`).
+Companion handoff: retired on `main` (`HANDOFF.d/2026-11-22T1820Z-edge-dev-antigravity-index-maintenance-no-starvation.md` verified deleted per Finding 1).
 
 ## STATUS
 
@@ -190,7 +190,7 @@ Baseline commit on `popcre/shared-db` `main`: `759bea851` (2026-11-22).
 2. **`scripts/test_automatic_promotion_candidates.py`:**
    - `test_main_writes_dispatched_output`: verifies `dispatched=true` on real dispatch and `dispatched=false` on ledger-unreadable early return (`:1362`), `--dry-run` break (`:1439-1440`), and no-candidate paths.
 3. **Existing suite that must stay green:**
-   - `python -m unittest discover -s scripts -p "test_*.py"` (all offline tests in `popcre/shared-db`).
+   - `python -m unittest scripts/test_automatic_promotion_candidates.py scripts/test_automatic_index_maintenance.py` and `node scripts/check-delivery-local.mjs` (exact offline CI commands used in `.github/workflows/tools-offline-tests.yml`).
 
 ## 11. Constraints, Standing Rules, and Gotchas in Force
 
@@ -202,7 +202,7 @@ Baseline commit on `popcre/shared-db` `main`: `759bea851` (2026-11-22).
 - **No SQL/migration changes:** This plan touches workflow and Python orchestration only; do not add files under `supabase/migrations/`.
 - **Re-arm runbook (important):** After fixing an executor bug (like PR `#6948`), an already-exhausted operation stays stopped until an engineer edits its policy entry in `config/nontransactional-index-maintenance.json` (changing `policy_digest`) or deletes the failed workflow runs. Deleting or corrupting dispatch receipts does NOT re-arm (fail-closed).
 - **Gotcha — `Save the workflow-run cache`:** Currently gated on `steps.index_maintenance.outcome != 'skipped'`. After reordering, `index_maintenance` WILL be skipped whenever `selector` dispatches, so update that cache-save condition to check `steps.selector.outcome != 'skipped' || steps.index_maintenance.outcome != 'skipped'`.
-- **Gotcha — coupled assertions in `scripts/test_automatic_index_maintenance.py`:** Lines `:171` (step order), `:180` (exact `if:` string), and `:141-166` (`run_main` positional `workflow_runs` mock side-effects) must all be updated together.
+- **Gotcha — coupled assertions in `scripts/test_automatic_index_maintenance.py` and `scripts/test_automatic_promotion_candidates.py`:** Workflow structural checks in `TriggerReactsToFailures`, `TriggerTokenCanOwnTheTrackingIssue`, `LaneGuard`, issue-event, and recheck tests read workflow structure; lines `:171` (step order), `:180` (exact `if:` string), and `:141-166` (`run_main` positional `workflow_runs` mock side-effects) must all be updated together.
 
 ## 12. Access and Environment
 

@@ -360,7 +360,7 @@ class SelectionTests(unittest.TestCase):
         policy={'schema_version':1,'operations':{'test-operation':val}}
         bad={'phase':'complete','operation_id':'test-operation','target':'production','source_pr':2,'policy_digest':maintenance.digest(val)}
         with self.assertRaises(maintenance.Refusal):
-            select(policy,lambda ref:bad,[],lambda pr:False,'a'*40,exhausted=lambda *_:False)
+            select(policy,lambda ref:bad,[],lambda pr:False,'a'*40,exhausted=lambda *_:True)
         runs=[self._maintenance_run('test-operation','preview',ch*40)[0] for ch in ('a','b')]
         picked=select(
             policy,lambda ref:None,[],lambda pr:False,'c'*40,
