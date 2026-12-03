@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach } from "vitest";
+import { afterEach, beforeEach } from "vitest";
 import { describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import StyleGroupDetailPanel from "@/components/library/StyleGroupDetailPanel";
@@ -9,22 +9,23 @@ import type { StyleGroup } from "@/hooks/useStyleGroups";
 // resolve null so the panel falls back to group-level data.
 const h = vi.hoisted(() => {
   const tables: Record<string, Array<Record<string, unknown>>> = {};
-  const makeChain = (rows: () => Array<Record<string, unknown>> | null): Record<string, unknown> => {
+  const errors: Record<string, { code: string; message: string }> = {};
+  const makeChain = (table: string): Record<string, unknown> => {
     const chain: Record<string, unknown> = {};
     for (const m of ["select", "eq", "order", "limit", "in", "or", "not", "is"]) {
       chain[m] = () => chain;
     }
     chain.then = (res: unknown, rej: unknown) =>
-      Promise.resolve({ data: rows(), error: null }).then(res as never, rej as never);
+      Promise.resolve({ data: tables[table] ?? null, error: errors[table] ?? null }).then(res as never, rej as never);
     return chain;
   };
-  return { tables, makeChain };
+  return { tables, errors, makeChain };
 });
 
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
-    from: (t: string) => h.makeChain(() => h.tables[t] ?? null),
-    schema: () => ({ from: (t: string) => h.makeChain(() => h.tables[t] ?? null) }),
+    from: h.makeChain,
+    schema: () => ({ from: h.makeChain }),
     rpc: vi.fn(async () => ({ data: null, error: null })),
   },
 }));
@@ -263,5 +264,86 @@ describe("StyleGroupDetailPanel files tab (PR #1638)", () => {
     h.tables["assets"] = [assetRow({}), assetRow({ id: "a2", filename: "Back.ai", thumbnail_url: "https://popdam.nyc3.digitaloceanspaces.com/thumbnails/a2.jpg" })];
     const { container } = renderPanel(baseGroup);
     await waitFor(() => expect(container.querySelector(".max-h-24.overflow-y-auto")).not.toBeNull());
+  });
+});
+
+describe("StyleGroupDetailPanel style guide sources", () => {
+  const emptyMessage = "No source-art files or style guides recorded for this SKU";
+  const portalLink = {
+    id: "link-1",
+    file_name: "Spider-Man.ai",
+    source_system: "Disney portal",
+    style_guide_label: "Spider-Man Summer",
+    match_method: "filename_exact",
+    match_confidence: 1,
+    matched_asset_count: 1,
+  };
+
+  beforeEach(() => {
+    delete h.tables.assets;
+    h.tables.sku_files_used = [];
+    h.tables.sku_style_guide_links = [];
+  });
+
+  afterEach(() => {
+    delete h.tables.sku_files_used;
+    delete h.tables.sku_style_guide_links;
+    delete h.errors.sku_files_used;
+    delete h.errors.sku_style_guide_links;
+  });
+
+  it("shows source art when there are no licensor links", async () => {
+    h.tables.sku_files_used = [{ id: "source-1", file_name: "Source Art.ai" }];
+
+    renderPanel(baseGroup);
+
+    expect(await screen.findByText("Source Art.ai")).toBeInTheDocument();
+    expect(screen.getByText("Source art files")).toBeInTheDocument();
+    expect(screen.queryByText("Licensor style guides")).not.toBeInTheDocument();
+  });
+
+  it("shows the licensor link and its match details when there is no source art", async () => {
+    h.tables.sku_style_guide_links = [portalLink];
+
+    renderPanel(baseGroup);
+
+    expect(await screen.findByText("Spider-Man Summer")).toBeInTheDocument();
+    expect(screen.getByText("Licensor style guides")).toBeInTheDocument();
+    expect(screen.getByText("Disney portal · portal file match · via Spider-Man.ai")).toBeInTheDocument();
+    expect(screen.queryByText("Source art files")).not.toBeInTheDocument();
+    expect(screen.queryByText(/ambiguous|confidence/i)).not.toBeInTheDocument();
+  });
+
+  it("marks ambiguous and lower-confidence licensor links", async () => {
+    h.tables.sku_style_guide_links = [{ ...portalLink, matched_asset_count: 3, match_confidence: 0.8 }];
+
+    renderPanel(baseGroup);
+
+    expect(await screen.findByText("ambiguous — 3 portal matches")).toBeInTheDocument();
+    expect(screen.getByText("80% confidence")).toBeInTheDocument();
+  });
+
+  it("shows the empty message after both lookups succeed without rows", async () => {
+    renderPanel(baseGroup);
+
+    expect(screen.getByText("Loading style guide sources…")).toBeInTheDocument();
+    expect(screen.queryByText(emptyMessage)).not.toBeInTheDocument();
+    expect(await screen.findByText(emptyMessage)).toBeInTheDocument();
+  });
+
+  it.each(["sku_files_used", "sku_style_guide_links"])("shows unavailable when %s fails", async (table) => {
+    delete h.tables[table];
+    h.errors[table] = { code: "PGRST205", message: "Table unavailable" };
+
+    renderPanel(baseGroup);
+
+    expect(await screen.findByText("Style guide sources unavailable")).toHaveAttribute("role", "alert");
+    expect(screen.queryByText(emptyMessage)).not.toBeInTheDocument();
+  });
+
+  it("hides style guide sources for an unlicensed group", () => {
+    renderPanel({ ...baseGroup, is_licensed: false });
+
+    expect(screen.queryByText("Style Guide Sources")).not.toBeInTheDocument();
   });
 });

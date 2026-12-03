@@ -143,39 +143,33 @@ export default function StyleGroupDetailPanel({ group, onClose, width = 408 }: S
     staleTime: 5 * 60 * 1000,
   });
 
-  const { data: sourceFiles } = useQuery({
+  const { data: sourceFiles, isError: sourceFilesFailed, isPending: sourceFilesPending } = useQuery({
     queryKey: ["sku-files-used", group.sku],
     enabled: !!group.sku && group.is_licensed,
     queryFn: async () => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("sku_files_used")
         .select("id, file_name")
         .eq("sku", group.sku)
         .order("file_name");
-      return (data ?? []) as Array<{ id: string; file_name: string }>;
+      if (error) throw error;
+      return data ?? [];
     },
     staleTime: 2 * 60 * 1000,
   });
 
-  const { data: styleGuideLinks } = useQuery({
+  const { data: styleGuideLinks, isError: styleGuideLinksFailed, isPending: styleGuideLinksPending } = useQuery({
     queryKey: ["sku-style-guide-links", group.sku],
     enabled: !!group.sku && group.is_licensed,
     queryFn: async () => {
-      const { data } = await (supabase as any)
+      const { data, error } = await supabase
         .from("sku_style_guide_links")
         .select("id, file_name, source_system, style_guide_label, match_method, match_confidence, matched_asset_count")
         .eq("sku", group.sku)
         .order("match_confidence", { ascending: false })
         .order("style_guide_label");
-      return (data ?? []) as Array<{
-        id: string;
-        file_name: string | null;
-        source_system: string;
-        style_guide_label: string;
-        match_method: string;
-        match_confidence: number;
-        matched_asset_count: number;
-      }>;
+      if (error) throw error;
+      return data ?? [];
     },
     staleTime: 2 * 60 * 1000,
   });
@@ -996,7 +990,11 @@ export default function StyleGroupDetailPanel({ group, onClose, width = 408 }: S
                     <SectionLabel>
                       <span className="flex items-center gap-1.5"><FileText className="h-3 w-3" /> Style Guide Sources</span>
                     </SectionLabel>
-                    {(!sourceFiles || sourceFiles.length === 0) && (!styleGuideLinks || styleGuideLinks.length === 0) ? (
+                    {sourceFilesFailed || styleGuideLinksFailed ? (
+                      <p role="alert" className="text-[12px] text-destructive">Style guide sources unavailable</p>
+                    ) : group.sku && (sourceFilesPending || styleGuideLinksPending) ? (
+                      <p className="text-[12px] text-muted-foreground/50">Loading style guide sources…</p>
+                    ) : !sourceFiles?.length && !styleGuideLinks?.length ? (
                       <p className="text-[12px] text-muted-foreground/50">No source-art files or style guides recorded for this SKU</p>
                     ) : (
                       <div className="space-y-3">
