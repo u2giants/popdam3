@@ -37,6 +37,9 @@ begin
     (b||'In Development/Customer Adopted/Desperate Signs/SS24/f.psd', 'In Development', 'Desperate Signs', 'SS24'),
     (b||'In Development/Customer Adopted/_FINISHED/Desperate/SS23/f.psd', 'In Development', 'Desperate Signs', 'SS23'),
     (b||'In Development/Customer Adopted/VW/2026/Wall/f.psd', 'In Development', 'Variety Wholesalers', 'Wall 2026'),
+    (b||'In Development/Customer Adopted/Variety Wholesalers/2026/Wall/f.psd', 'In Development', 'Variety Wholesalers', 'Wall 2026'),
+    (b||'In Development/Customer Adopted/_FINISHED/Sobel/Wall/f.psd', 'In Development', 'Sobel Westex', 'Wall'),
+    (b||'In Development/Customer Adopted/_FINISHED/Sobel Westex_finished/Wall/f.psd', 'In Development', 'Sobel Westex', 'Wall'),
     (b||'In Development/Customer Adopted/Aldi/Wall/f.psd', 'In Development', 'Aldi''s', 'Wall'),
     (b||'In Development/Customer Adopted/Amazon/Wall/f.psd', 'In Development', 'Amazon', 'Wall')
   ) v(p, st, cu, pr) loop
@@ -46,6 +49,21 @@ begin
       raise exception 'infer_path_attrs(%) = %, expected % / % / %', c.p, got, c.st, c.cu, c.pr;
     end if;
   end loop;
+end $$;
+
+-- The asset and style-group path triggers require the alias table when a path
+-- contains a customer. Install the table before replacing infer_path_attrs.
+-- The rollback below restores the name after simulating a missing table.
+alter table dam.customer_folder_alias rename to customer_folder_alias_missing_test;
+
+do $$
+begin
+  perform public.infer_path_attrs('Decor/Character Licensed/____New Structure/In Dev/Cust Adopted/VW/Wall/f.psd');
+  raise exception 'expected infer_path_attrs to reject a missing customer alias table';
+exception when undefined_table then
+  if position('dam.customer_folder_alias' in sqlerrm) = 0 then
+    raise;
+  end if;
 end $$;
 
 rollback;
