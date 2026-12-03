@@ -188,17 +188,21 @@ function hostFromProviderInfo(info?: HostInfo | null): string | undefined {
   return typeof host === "string" && host ? host : undefined;
 }
 
+function resolveHost(endpoint: unknown, info?: HostInfo | null): string | undefined {
+  const ep = typeof endpoint === "string" && endpoint ? endpoint : undefined;
+  if (ep && ep !== "openrouter") return ep;
+  return hostFromProviderInfo(info) ?? ep;
+}
+
 function hostFromAttempt(attempt: OutputAttempt, fallbackHost?: string): string | undefined {
-  if (typeof attempt.endpoint === "string" && attempt.endpoint) return attempt.endpoint;
-  return hostFromProviderInfo(attempt.providerInfo) ?? fallbackHost;
+  return resolveHost(attempt.endpoint, attempt.providerInfo) ?? fallbackHost;
 }
 
 function hostFromError(error: unknown): string | undefined {
   if (!error || typeof error !== "object") return undefined;
   const err = error as { endpoint?: unknown; providerInfo?: HostInfo | null; name?: unknown };
-  if (typeof err.endpoint === "string" && err.endpoint) return err.endpoint;
-  const fromInfo = hostFromProviderInfo(err.providerInfo);
-  if (fromInfo) return fromInfo;
+  const resolved = resolveHost(err.endpoint, err.providerInfo);
+  if (resolved) return resolved;
   if (error instanceof ZaiCodingError || err.name === "ZaiCodingError") return "zai-coding";
   if (error instanceof MetaModelApiError || err.name === "MetaModelApiError") return "meta-model-api";
   if (error instanceof ColabVisionApiError || err.name === "ColabVisionApiError") return "google-colab";
