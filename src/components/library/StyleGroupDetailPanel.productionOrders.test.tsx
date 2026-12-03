@@ -1,8 +1,9 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import StyleGroupDetailPanel from "@/components/library/StyleGroupDetailPanel";
 import type { StyleGroup } from "@/hooks/useStyleGroups";
+import { fetchStyleProductionOrders } from "@/lib/productionOrders";
 
 const h = vi.hoisted(() => {
   const tables: Record<string, Array<Record<string, unknown>>> = {};
@@ -73,11 +74,10 @@ const baseGroup: StyleGroup = {
   program: null,
 };
 
-function renderPanel(group: StyleGroup = baseGroup) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function renderPanel(client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(
     <QueryClientProvider client={client}>
-      <StyleGroupDetailPanel group={group} onClose={() => {}} />
+      <StyleGroupDetailPanel group={baseGroup} onClose={() => {}} />
     </QueryClientProvider>,
   );
 }
@@ -128,6 +128,49 @@ describe("StyleGroupDetailPanel Production POs (#1304)", () => {
 
     expect(await screen.findByText("No production POs recorded for this SKU")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("keeps cached production POs visible after a refresh fails", async () => {
+    h.rpcMock
+      .mockResolvedValueOnce({
+        data: [{
+          production_order_id: "po-1",
+          production_order_number: "D3401",
+          status: null,
+          customer_name: null,
+          quantity: null,
+          order_date: null,
+          due_date: null,
+          updated_at: null,
+        }],
+        error: null,
+      })
+      .mockResolvedValueOnce({ data: null, error: { message: "network error" } });
+    const client = new QueryClient();
+    const query = {
+      queryKey: ["style-prod-orders", baseGroup.sku],
+      queryFn: () => fetchStyleProductionOrders(baseGroup.sku),
+      retry: false,
+    };
+    await client.fetchQuery(query);
+    await expect(client.fetchQuery(query)).rejects.toEqual({ message: "network error" });
+
+    renderPanel(client);
+
+    expect(screen.getByText("D3401")).toBeInTheDocument();
+    expect(screen.queryByText(/Could not load production POs/i)).not.toBeInTheDocument();
+  });
+
+  it("shows loading when the first production PO lookup is paused offline", () => {
+    const isOnline = vi.spyOn(onlineManager, "isOnline").mockReturnValue(false);
+    try {
+      renderPanel();
+
+      expect(screen.getByText("Loading production POs…")).toBeInTheDocument();
+      expect(screen.queryByText(/No production POs recorded/i)).not.toBeInTheDocument();
+    } finally {
+      isOnline.mockRestore();
+    }
   });
 
   it("renders two production orders with soonest due date first", async () => {

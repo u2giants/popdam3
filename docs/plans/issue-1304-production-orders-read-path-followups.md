@@ -17,8 +17,8 @@ Written 2026-11-25 (about 4:20 PM EST) by Claude on `al8960ofc`, plan only. Code
 
 | Step | State | Evidence |
 |---|---|---|
-| 0. Confirm the read function and the copy-table drop are live in production | ⬜ open | — |
-| 1. Style panel shows a lookup failure, not "No production POs" | ✅ done | `src/components/library/StyleGroupDetailPanel.tsx` (`productionOrdersFailed` / `productionOrdersLoading` / Retry) |
+| 0. Confirm the read function and the copy-table drop are live in production | ✅ done | [Production evidence](../../plan_shared_data_no_copies.md#status-read-first), stages S1 and S2 (shared-db#6992 and #6993) |
+| 1. Style panel shows a lookup failure, not "No production POs" | ✅ done | `src/components/library/StyleGroupDetailPanel.tsx` (`productionOrdersFailed` / `productionOrdersPending` / Retry) |
 | 2. Router docs: agents-reference rows and quirk title | ✅ done | `docs/agents-reference.md` (updated task table, task-to-file row, quirks index) |
 | 3. Schema and ERP docs: retired sync marked retired | ✅ done | `docs/SCHEMA.md` §2.15, `docs/ERP_ENRICHMENT_PLAN.md` §8 |
 | 4. Prove every retired credential name is gone (read-only) | ⬜ open | — |
@@ -26,7 +26,7 @@ Written 2026-11-25 (about 4:20 PM EST) by Claude on `al8960ofc`, plan only. Code
 | 6. PR, CI, merge, deploy verified | ⬜ open | — |
 | 7. Live proof, close #1304 | ⬜ open | — |
 
-**Where a fresh session starts:** Step 0, then Steps 1–5 in any order.
+**Where a fresh session starts:** Step 4, then Steps 6–7.
 
 ---
 
@@ -43,8 +43,8 @@ PopDAM (repo `u2giants/popdam3`; React + Vite web app `src/`; edge functions `su
 Read path today:
 - `src/lib/productionOrders.ts:48-54` `fetchStyleProductionOrders(sku)` calls RPC `api.dam_production_orders_for_sku({ p_sku })` and throws on error; `toStyleProductionOrders` maps and sorts.
 - Database function: `shared-db/supabase/migrations/20261225090701_dam_production_orders_for_sku.sql` (popcre/shared-db#6986; production proof popcre/shared-db#6992 comment 7114472875). It aggregates lines into one row per production order.
-- `src/components/library/StyleGroupDetailPanel.tsx:183-188` `useQuery` reads only `data`; `:945-946` renders "No production POs recorded for this SKU" when `data` is empty **or undefined** — which includes the error state.
-- Existing test: `src/lib/productionOrders.test.ts` (mapping and sort only).
+- `src/components/library/StyleGroupDetailPanel.tsx` shows loading while the initial lookup is pending, including offline pauses. A failure without cached results shows an inline error and Retry. Cached results stay visible if a refresh fails.
+- Tests: `src/lib/productionOrders.test.ts` covers mapping, sorting and lookup failures. `src/components/library/StyleGroupDetailPanel.productionOrders.test.tsx` covers panel states and Retry.
 
 Retired: the PLM-feed copy (`prod_order_sync_runs`, `prod_order_headers_raw`, `prod_order_headers_current`), its edge handler `supabase/functions/_shared/admin-handlers/prod-order-handlers.ts`, worker schedule, admin actions, settings card. Tables dropped by `shared-db/supabase/migrations/20261225091103_drop_popdam_prod_order_copy_and_dam_snapshots.sql:288-290`.
 
@@ -54,22 +54,22 @@ Advisory review issue on merged PR #1296. Labels are not proof of a fix. Its fin
 
 ## 4. Scope
 
-In: the open findings below. NOT in: changing what the function returns; ColdLion sales orders in the panel; the OrderList page; deleting the historical app migration `supabase/migrations/20260615183000_add_prod_order_headers.sql` (this repo's legacy migrations folder is frozen history — the tables are dropped by shared-db; leave the file, note it in SCHEMA.md).
+In: the findings below. NOT in: changing what the function returns; ColdLion sales orders in the panel; the OrderList page; deleting the historical app migration `supabase/migrations/20260615183000_add_prod_order_headers.sql` (this repo's legacy migrations folder is frozen history — the tables are dropped by shared-db; leave the file, note it in SCHEMA.md).
 
 ## 5. Current state
 
-PR #1296 merged; read path live and proven 2026-11-23 4:25 PM EST on design AA062VMAT03 (D3401/D3402/D3731) per #1272. Credentials retired per #1300 (comment by the #1272 session, ~3:30 PM EST 2026-11-23). Nothing in this plan has started.
+PR #1296 merged; read path live and proven 2026-11-23 4:25 PM EST on design AA062VMAT03 (D3401/D3402/D3731) per #1272. Credentials retired per #1300 (comment by the #1272 session, ~3:30 PM EST 2026-11-23). PR #1706 merged the panel, documentation and test changes. Steps 4, 6 and 7 track the remaining verification.
 
 ## 6. Findings — current status
 
 | # | Finding | Status | Evidence |
 |---|---|---|---|
-| f1 | Read function not in repo; failure is silent | **Partly resolved** | Function is in the mirror (`20261225090701_…`) and proven live (shared-db#6992). Still open: silent failure at `StyleGroupDetailPanel.tsx:183-188,945-946` |
-| f2 | Router points at the deleted handler; old quirk title; stale ERP doc route | **Open** | `docs/agents-reference.md:61` (routes "production PO sync" to stale `docs/ERP_ENRICHMENT_PLAN.md`), `:204` (routes to deleted `prod-order-handlers.ts`, browser-JWT advice), `:294` (old title "PLM production PO sync has two auth layers…"; the entry at `docs/idiosyncrasies.md:70` is now "Production orders are read from the shared database, never copied") |
-| f3 | Schema and ERP docs describe the sync as live | **Open** | `docs/SCHEMA.md:257-279` "synced from the PLM API"; `docs/ERP_ENRICHMENT_PLAN.md:150-197` section 8 incl. UI card and secret-storage instructions |
+| f1 | Read function not in repo; failure is silent | **Resolved** | Function is in the mirror (`20261225090701_…`) and proven live (shared-db#6992). The panel shows a lookup error and Retry when it has no results to display. |
+| f2 | Router points at the deleted handler; old quirk title; stale ERP doc route | **Resolved** | `docs/agents-reference.md` routes to the shared read path and matches the quirk title in `docs/idiosyncrasies.md`. |
+| f3 | Schema and ERP docs describe the sync as live | **Resolved** | `docs/SCHEMA.md` §2.15 and `docs/ERP_ENRICHMENT_PLAN.md` §8 document the retired sync. |
 | f4 | Credentials left with no consumer | **Mostly resolved** | #1300: edge secrets `PROD_ORDER_API_TOKEN_2`, `PROD_ORDER_GOOGLE_SERVICE_ACCOUNT_JSON` unset; `admin_config` `PROD_ORDER_API_TOKEN_2_HEADER`, `PROD_ORDER_API_ENDPOINT` deleted; GCP service account `popdam-po-sync` deleted; two 1Password items archived. Not yet shown: the other names the reviewer listed — edge secrets `PROD_ORDER_API_TOKEN_1`, `PROD_ORDER_API_AUTH_HEADERS`, `PROD_ORDER_CLOUD_RUN_AUDIENCE`, and any other `admin_config` key starting `PROD_ORDER_` |
 | f5 | Duplicate React keys if one row per line | **Resolved** | Function aggregates to one row per order (fixer analysis on #1304; function body in mirror) |
-| f6 | Tests for lookup failure / panel error | **Open** | `src/lib/productionOrders.test.ts` covers mapping only |
+| f6 | Tests for lookup failure / panel error | **Resolved** | `src/lib/productionOrders.test.ts` covers lookup errors. `src/components/library/StyleGroupDetailPanel.productionOrders.test.tsx` covers error display and Retry. |
 
 ## 7. Approaches considered and rejected
 
@@ -84,6 +84,8 @@ Locked: owner ruling 2026-11-23 (#1272) — read from the shared database, never
 ## 9. The plan
 
 ### Step 0 — Production check (lead-only; read-only)
+Completed using the recorded production checks for [stages S1 and S2](../../plan_shared_data_no_copies.md#status-read-first). Stage S2 records production apply run `45314731038` and the table-removal proof on [shared-db#6993](https://github.com/popcre/shared-db/issues/6993).
+
 Supabase MCP `execute_sql` (read-only) on `qsllyeztdwjgirsysgai`:
 ```sql
 select version from supabase_migrations.schema_migrations where version in ('20261225090701','20261225091103');
@@ -92,7 +94,7 @@ select to_regclass('public.prod_order_headers_current');
 You'll know it worked when both versions are listed and `to_regclass` is null. If the drop is not applied, SCHEMA.md in step 3 must say "being dropped (shared-db migration 20261225091103)" instead of "dropped".
 
 ### Step 1 — Show lookup failures (helper-ok; edit named)
-`StyleGroupDetailPanel.tsx:183-188`: `const { data: productionOrders, isError: productionOrdersFailed, isLoading: productionOrdersLoading } = useQuery(…)`. At `:945`: if `productionOrdersLoading` render "Loading production POs…"; else if `productionOrdersFailed` render, in the same small text style but amber/destructive, "Could not load production POs. Try again later." with a "Retry" link calling `refetch()`; else the existing empty/list branches.
+`StyleGroupDetailPanel.tsx` shows "Loading production POs…" when a SKU lookup is pending. An error without cached results shows "Could not load production POs. Try again later." with a Retry button. Cached results still render after a failed refresh.
 You'll know it worked when panel tests 2–3 (section 10) pass.
 Stop-and-ask trigger: the panel's query uses a shared wrapper that already handles errors.
 
@@ -131,10 +133,12 @@ On https://dam.designflow.app, open design AA062VMAT03: Production POs lists D34
 `src/lib/productionOrders.test.ts`:
 1. `fetchStyleProductionOrders` throws when the RPC returns `{ error }` (mock `supabase.schema().rpc`).
 
-New `src/test/style-group-production-orders.test.tsx` (render the panel section with the query mocked — reuse mocks from an existing `StyleGroupDetailPanel` test if one exists: `git grep -ln "StyleGroupDetailPanel" src/test`):
+`src/components/library/StyleGroupDetailPanel.productionOrders.test.tsx`:
 2. Query error → "Could not load production POs" and a Retry control; not "No production POs recorded".
 3. Empty success → "No production POs recorded for this SKU".
 4. Two orders → two rows with distinct keys, soonest due first.
+5. Failed refresh → cached production orders stay visible.
+6. Paused first lookup → loading message stays visible.
 
 Must stay green: `npm run lint`, `npm run typecheck`, `npm run test`.
 
