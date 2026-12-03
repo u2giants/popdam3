@@ -115,6 +115,65 @@ begin
   select count(*) into n from dflow_prod.product_type_search('canvas', null, 'ZZ1', array['approved'], 1);
   if n <> 1 then raise exception 'S11 limit ignored'; end if;
 
+  -- Finding 1 & 2 explicit additional tests:
+  declare
+    v_row record;
+    v_res record;
+    v_score_vec double precision;
+    v_score_fts double precision;
+    v_fts_rank int;
+    v_trgm_rank int;
+    v_vec_rank int;
+  begin
+    select score, vector_rank into v_score_vec, v_vec_rank from dflow_prod.product_type_search('Printed canvas art', e1, 'ZZ1') where product_type_id = pt_pick;
+    select score into v_score_fts from dflow_prod.product_type_search('Printed canvas art', null, 'ZZ1') where product_type_id = pt_canvas;
+    if v_score_vec <= v_score_fts then
+      raise exception 'F1.1 vector weighted score (%) did not outscore FTS weighted score (%)', v_score_vec, v_score_fts;
+    end if;
+
+    select trgm_rank into v_trgm_rank from dflow_prod.product_type_search('Printed canvas art', null, 'ZZ1') where product_type_id = pt_canvas;
+    if v_trgm_rank is null then raise exception 'F1.2 strong trigram match expected non-null trgm_rank'; end if;
+
+    select trgm_rank into v_trgm_rank from dflow_prod.product_type_search('canvas xpto', null, 'ZZ1') where product_type_id = pt_canvas;
+    if v_trgm_rank is not null then
+      raise exception 'F1.2 weak trigram match expected null trgm_rank, got %', v_trgm_rank;
+    end if;
+
+    select mg01_id, mg02_id, mg03_id into v_res from dflow_prod.product_type_search('Printed canvas art', null, 'ZZ1') where product_type_id = pt_canvas;
+    if v_res.mg01_id is null or v_res.mg02_id is null or v_res.mg03_id is null then
+      raise exception 'F2.1 fixed product type missing resolved IDs: %', v_res;
+    end if;
+    select mg01_id, mg02_id, mg03_id into v_res from dflow_prod.product_type_search('Foil canvas wall piece', null, 'ZZ1') where product_type_id = pt_pick;
+    if v_res.mg01_id is null or v_res.mg02_id is null or v_res.mg03_id is not null then
+      raise exception 'F2.2 pick product type must have null mg03_id: %', v_res;
+    end if;
+
+    update dflow_prod.product_type_mg set division_code = 'Z', mg01_code = 'Z', mg02_code = 'Z', mg03_code = '00' where product_type_id = pt_canvas and division_code is null;
+    insert into dflow_prod.product_type_mg (product_type_id, division_code, mg01_code, mg01_category, mg01_name, mg02_code, mg02_category, mg02_name, mg03_mode, mg03_code, mg03_category, mg03_name)
+      values (pt_canvas, 'ZZ1', 'A', 'Wall', 'Stretched/Box', 'A2', 'Wall', 'Canvas', 'fixed', '11', 'Wall', 'Foil');
+    select mg01_id, mg02_id into v_res from dflow_prod.product_type_search('Printed canvas art', null, 'ZZ1') where product_type_id = pt_canvas;
+    if v_res.mg01_id is distinct from 9100 or v_res.mg02_id is distinct from 9101 then
+      raise exception 'F2.3 division override did not take precedence over null default, got mg01_id = %, mg02_id = %', v_res.mg01_id, v_res.mg02_id;
+    end if;
+    delete from dflow_prod.product_type_mg where product_type_id = pt_canvas and division_code = 'ZZ1';
+    update dflow_prod.product_type_mg set division_code = null, mg01_code = 'A', mg02_code = 'A2', mg03_code = '11' where product_type_id = pt_canvas;
+
+    update dflow_prod."merchGroup" set is_active = false where mg_id = 9102;
+    select count(*) into n from dflow_prod.product_type_search('Printed canvas art', null, 'ZZ1') where product_type_id = pt_canvas;
+    if n <> 0 then
+      raise exception 'F2.3 inactive MG03 for fixed mapping did not exclude product type, got count %', n;
+    end if;
+    update dflow_prod."merchGroup" set is_active = true where mg_id = 9102;
+
+    insert into dflow_prod."merchGroup" (mg_id, mg_code, mg_desc, "mgTypeCode", "divisionCode_fk", is_active, parent_id, "mgCategory")
+      values (9199, 'A2', 'Canvas', '02', 'ZZ1', true, 9100, 'Wall');
+    select count(*) into n from dflow_prod.product_type_search('Printed canvas art', null, 'ZZ1') where product_type_id = pt_canvas;
+    if n <> 0 then
+      raise exception 'F2.4 ambiguous MG02 did not exclude product type, got count %', n;
+    end if;
+    delete from dflow_prod."merchGroup" where mg_id = 9199;
+  end;
+
   -- E. embellishment phrases
   insert into dflow_prod.embellishment_phrase (phrase, use_count) values ('zz embroidered applique', 3), ('zz glitter edge', 9), ('zz foil accents', 1);
   select e.phrase into r from dflow_prod.embellishment_phrase_search('embroidrd patch', null) e limit 1;
