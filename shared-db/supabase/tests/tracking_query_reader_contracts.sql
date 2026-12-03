@@ -32,7 +32,6 @@ insert into tqr_allow values
   ('plm.stage_duration', true),
   ('coldlion.order_history_line', true),
   ('coldlion.prod_history_line', true);
-grant select on tqr_allow to tracking_query_reader;
 
 -- Order independence: a few CI test files run unwrapped and drop/recreate some
 -- dflow_prod tables (cascading to the sales-order link views) as bare stubs that
@@ -60,9 +59,43 @@ declare v_role oid := (select oid from pg_roles where rolname = 'tracking_query_
   v_bad text; r record;
 begin
   if v_role is null then raise exception 'A0 role tracking_query_reader missing'; end if;
+  
+  -- Finding 5: grant select on tqr_allow to tracking_query_reader moved after role existence check.
+  perform 1;
+end
+$a$;
+
+grant select on tqr_allow to tracking_query_reader;
+
+do $a2$
+declare v_role oid := (select oid from pg_roles where rolname = 'tracking_query_reader');
+  v_bad text; r record;
+begin
   if (select rolsuper or rolcreaterole or rolcreatedb or rolbypassrls or rolreplication
         from pg_roles where oid = v_role) then
     raise exception 'A0 tracking_query_reader has an elevated role attribute';
+  end if;
+
+  -- Finding 2: Pin rolinherit = false and assert zero pg_auth_members rows in either direction.
+  if (select rolinherit from pg_roles where oid = v_role) is not false then
+    raise exception 'A0 tracking_query_reader must have rolinherit = false';
+  end if;
+  if exists (select 1 from pg_auth_members where member = v_role or grantor = v_role) then
+    raise exception 'A0 tracking_query_reader has pg_auth_members memberships';
+  end if;
+
+  -- Finding 3: Assert role-level settings and connection limit.
+  if (select rolconnlimit from pg_roles where oid = v_role) <> 2 then
+    raise exception 'A0 tracking_query_reader must have rolconnlimit = 2';
+  end if;
+
+  if not exists (
+    select 1 from pg_db_role_setting
+    where setrole = v_role
+      and setdatabase = 0
+      and setconfig @> array['default_transaction_read_only=on', 'statement_timeout=30s', 'idle_in_transaction_session_timeout=60s']
+  ) then
+    raise exception 'A0 tracking_query_reader missing required role settings in pg_db_role_setting';
   end if;
 
   for r in select rel from tqr_allow where to_regclass(rel) is not null loop
@@ -113,7 +146,7 @@ begin
     and polrelid not in (select to_regclass(rel) from tqr_allow where rls_policy and to_regclass(rel) is not null);
   if v_bad is not null then raise exception 'B2 tracking_query_reader policy on unexpected table: %', v_bad; end if;
 end
-$a$;
+$a2$;
 
 -- Owner-side row counts, captured before switching role.
 create temp table tqr_counts(rel text primary key, n bigint) on commit drop;
@@ -129,7 +162,7 @@ end
 $c0$;
 
 do $c$
-declare r record; v_n bigint; v_ok boolean;
+declare r record; v_n bigint; v_ok boolean; v_col text;
 begin
   begin
     set local role tracking_query_reader;
@@ -160,6 +193,18 @@ begin
       v_ok := true;
     end;
     if not v_ok then raise exception 'C3 tracking_query_reader may INSERT into %', r.rel; end if;
+
+    -- Finding 4: Add UPDATE probe matching header claim.
+    v_ok := false;
+    begin
+      select attname into v_col from pg_attribute
+      where attrelid = r.rel::regclass and attnum > 0 and not attisdropped
+      order by attnum limit 1;
+      execute format('update %s set %I = %I where false', r.rel, v_col, v_col);
+    exception when insufficient_privilege or wrong_object_type or object_not_in_prerequisite_state or feature_not_supported or syntax_error then
+      v_ok := true;
+    end;
+    if not v_ok then raise exception 'C4 tracking_query_reader may UPDATE %', r.rel; end if;
   end loop;
 
   reset role;
