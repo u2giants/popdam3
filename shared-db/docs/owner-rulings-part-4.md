@@ -237,3 +237,16 @@ Verbatim Albert, 2026-11-30 9:35 AM EST, after being shown that ColdLion carries
 - `core.property` row `99bbe795-2528-4260-9ec2-ceaa31ce0c80` (`SA`) and its misfiled `DY` child rows (`plm.item`, `public.style_groups`, `public.assets`, `plm.property_import`, and `dflow_prod."merchGroup"`) are moved to licensor `NA` (`d8e7cc3b-42ea-40c6-a0c6-911b51a6ae13`) and `SA` is restored to `active` matching ColdLion, with `metadata.owner_ruling` cleared.
 - `plm.sync_core_property_from_coldlion` is restored to pure ColdLion active/inactive status authority (reverting the `owner_ruling.status = 'inactive'` override from 6.47). Mistakes in ColdLion are corrected inside ColdLion itself, not overridden in Supabase.
 
+
+### 6.49 OWNER RULING — ignore ColdLion production milestones; DesignFlow tracks production (Albert Hazan, 2026-12-02)
+
+Albert's exact words, 2026-12-02 8:26 PM EST, after hearing that the production-milestone table was empty in production:
+
+> "i don't know what milestone data is, but if it has to do with tracking the production process, that is defunct. we now do that natively in designflow"
+
+He confirmed at 8:29 PM EST: "document somewhere that milestones from coldlion should be ignored going forward".
+
+**Effect** (popcre/shared-db#7378):
+- Production milestone data from ColdLion is no longer used. That includes `plm.prod_order_milestone_schedule` and anything fed into it from ColdLion. Do not import it, do not fill it, and do not treat an empty table as a bug.
+- To track production progress, use DesignFlow PLM's own production tracking.
+- Oracle's read rule on the table stays harmless. Do not build reports, checks, or Oracle answers on it.
