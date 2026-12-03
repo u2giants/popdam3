@@ -180,7 +180,12 @@ export default function StyleGroupDetailPanel({ group, onClose, width = 408 }: S
     staleTime: 2 * 60 * 1000,
   });
 
-  const { data: productionOrders } = useQuery({
+  const {
+    data: productionOrders,
+    isError: productionOrdersFailed,
+    isLoading: productionOrdersLoading,
+    refetch: refetchProductionOrders,
+  } = useQuery({
     queryKey: ["style-prod-orders", group.sku],
     enabled: !!group.sku,
     queryFn: () => fetchStyleProductionOrders(group.sku),
@@ -942,7 +947,20 @@ export default function StyleGroupDetailPanel({ group, onClose, width = 408 }: S
                   <SectionLabel>
                     <span className="flex items-center gap-1.5"><ClipboardList className="h-3 w-3" /> Production POs</span>
                   </SectionLabel>
-                  {!productionOrders || productionOrders.length === 0 ? (
+                  {productionOrdersLoading ? (
+                    <p className="text-[12px] text-muted-foreground/50">Loading production POs…</p>
+                  ) : productionOrdersFailed ? (
+                    <div role="alert" className="flex items-center gap-2 text-[12px] text-destructive">
+                      <span>Could not load production POs. Try again later.</span>
+                      <button
+                        type="button"
+                        onClick={() => void refetchProductionOrders()}
+                        className="font-medium underline hover:no-underline cursor-pointer"
+                      >
+                        Retry
+                      </button>
+                    </div>
+                  ) : !productionOrders || productionOrders.length === 0 ? (
                     <p className="text-[12px] text-muted-foreground/50">No production POs recorded for this SKU</p>
                   ) : (
                     <div className="space-y-2">

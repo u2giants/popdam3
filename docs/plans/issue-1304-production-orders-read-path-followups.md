@@ -18,11 +18,11 @@ Written 2026-11-25 (about 4:20 PM EST) by Claude on `al8960ofc`, plan only. Code
 | Step | State | Evidence |
 |---|---|---|
 | 0. Confirm the read function and the copy-table drop are live in production | ⬜ open | — |
-| 1. Style panel shows a lookup failure, not "No production POs" | ⬜ open | — |
-| 2. Router docs: agents-reference rows and quirk title | ⬜ open | — |
-| 3. Schema and ERP docs: retired sync marked retired | ⬜ open | — |
+| 1. Style panel shows a lookup failure, not "No production POs" | ✅ done | `src/components/library/StyleGroupDetailPanel.tsx` (`productionOrdersFailed` / `productionOrdersLoading` / Retry) |
+| 2. Router docs: agents-reference rows and quirk title | ✅ done | `docs/agents-reference.md` (updated task table, task-to-file row, quirks index) |
+| 3. Schema and ERP docs: retired sync marked retired | ✅ done | `docs/SCHEMA.md` §2.15, `docs/ERP_ENRICHMENT_PLAN.md` §8 |
 | 4. Prove every retired credential name is gone (read-only) | ⬜ open | — |
-| 5. Tests: lookup failure and panel error | ⬜ open | — |
+| 5. Tests: lookup failure and panel error | ✅ done | `src/lib/productionOrders.test.ts`, `src/components/library/StyleGroupDetailPanel.productionOrders.test.tsx` |
 | 6. PR, CI, merge, deploy verified | ⬜ open | — |
 | 7. Live proof, close #1304 | ⬜ open | — |
 
