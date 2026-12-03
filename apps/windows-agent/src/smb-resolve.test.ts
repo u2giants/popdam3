@@ -284,6 +284,26 @@ describe("resolveExistingSmbPath with mangled folders", () => {
     assert.ok(smbCalls >= 400, `expected budget to run near 500 calls before stopping, got ${smbCalls}`);
   });
 
+  it("returns the input when the final sibling runs out of calls after an earlier hit", () => {
+    const firstHit = "Z:\\E\\FIRST~1\\art.ai";
+    const finalFolder = "Z:\\E\\FINAL~1";
+    const competingFile = "MATCH~1.AI";
+    // The parent listing, two directory stats, and final listing leave 496 file stats.
+    const candidates = Array.from({ length: 496 }, (_, i) => `F${i}~1.AI`);
+    const fsFinalSibling: SmbFs = {
+      exists: (p) => p === "Z:\\E" || p === firstHit,
+      list: (p) => p === finalFolder ? candidates : ["FIRST~1", "FINAL~1"],
+      stat: (p) => p.startsWith(finalFolder + "\\")
+        ? { size: p.endsWith(competingFile) ? exp.size : 0, mtimeMs: exp.mtimeMs, isDirectory: false }
+        : { size: 0, mtimeMs: 0, isDirectory: true },
+    };
+    const target = "Z:\\E\\12\uF022\\art.ai";
+
+    assert.equal(resolveExistingSmbPath(target, exp, fsFinalSibling), firstHit);
+    candidates.push(competingFile);
+    assert.equal(resolveExistingSmbPath(target, exp, fsFinalSibling), target);
+  });
+
   it("a throwing branch is skipped", () => {
     const fsThrowingBranch: SmbFs = {
       ...fs,
