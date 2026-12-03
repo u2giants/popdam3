@@ -93,9 +93,18 @@ test("another running conflict prevents retry-yield",async()=>{
   const ops:Record<string,OpState>=fixture();ops["rich-pdf-extract"]={status:"running",cursor:0,updated_at:new Date().toISOString()};
   await mockWorker(ops,async({rebuildCalls})=>{await tick();assert.equal(ops["ai-tag-parallel"].status,"running");assert.equal(rebuildCalls(),0);});
 });
-test("refused checkpoint yield does not retry grouping or overwrite either operation",async()=>{
-  const ops:Record<string,OpState>=fixture();const before=structuredClone(ops);
-  await mockWorker(ops,async({rejectYield,rebuildCalls})=>{rejectYield();await tick();assert.deepEqual(ops,before);assert.equal(rebuildCalls(),0);});
+test("refused checkpoint yield still promotes unrelated queued work", async () => {
+  const ops: Record<string, OpState> = fixture();
+  ops["erp-classify"] = { status: "queued", run_id: "erp", cursor: 0, state_revision: 1 };
+  const before = structuredClone(ops);
+  await mockWorker(ops, async ({ rejectYield, rebuildCalls }) => {
+    rejectYield();
+    await tick();
+    assert.deepEqual(ops["ai-tag-parallel"], before["ai-tag-parallel"]);
+    assert.deepEqual(ops["rebuild-style-groups"], before["rebuild-style-groups"]);
+    assert.equal(rebuildCalls(), 0);
+    assert.equal(ops["erp-classify"].status, "running");
+  });
 });
 
 test("checkpoint yielding preserves discovered keysets, progress and provider receipt unchanged",async()=>{

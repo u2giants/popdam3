@@ -77,6 +77,25 @@ test("a whole-library run needs no explicit IDs, only its discover flag", () => 
   assert.throws(()=>parallelTagRun({run_id:"r",models:["z-ai/glm-5.3-flash"],concurrency:8},"r",undefined));
 });
 
+test("discover must be a boolean for explicit and whole-library tagging runs", () => {
+  for (const ids of [[id], undefined]) {
+    assert.throws(
+      () => parallelTagRun({ ...setting, discover: "true" }, "run", ids),
+      /Invalid parallel tagging discover flag/,
+    );
+  }
+});
+
+test("a whole-library run rejects an explicit-ID trial cursor", () => {
+  for (const max_cursor of [0, 1]) {
+    assert.throws(
+      () => parallelTagRun({ ...setting, discover: true, max_cursor }, "run", undefined),
+      /A whole-library run does not take a trial cursor/,
+    );
+  }
+  assert.equal(parallelTagRun({ ...setting, discover: true, max_cursor: 1 }, "run", [id])?.max_cursor, 1);
+});
+
 test("a whole-library run tags a candidate page instead of demanding asset IDs", async () => {
   const seen: Array<[string, string | undefined]> = [];
   const rows = Array.from({length: 8}, (_, i) => ({id: `00000000-0000-4000-8000-00000000000${i}`, thumbnail_url: "u", filename: "f", relative_path: "p", style_group_id: null, primary_sort_tier: 1}));
