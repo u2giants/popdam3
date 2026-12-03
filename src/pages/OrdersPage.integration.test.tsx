@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   user: { id: "user-1" } as { id: string } | null,
   authLoading: false,
   gridRefresh: vi.fn(),
+  ensureIndexVisible: vi.fn(),
   setGridOption: vi.fn(),
   getColumnState: vi.fn(),
   getFilterModel: vi.fn(),
@@ -64,7 +65,7 @@ vi.mock("@/components/orders/OrderListGrid", async () => {
       paginationGetRowCount: () => 0,
       paginationGetPageSize: () => 100,
       paginationGoToPage: vi.fn(),
-      ensureIndexVisible: vi.fn(),
+      ensureIndexVisible: mocks.ensureIndexVisible,
     } }));
     return <div data-testid="orderlist-grid">Existing OrderList grid</div>;
   }) };
@@ -188,6 +189,68 @@ describe("OrdersPage integration wiring", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     expect(findOrderListRow).toHaveBeenLastCalledWith({ search: "SKU", filterModel: {}, sortModel: [], occurrence: 1 });
     expect(screen.getByRole("status")).toHaveTextContent("1 of 3");
+  });
+
+  it.each([
+    {
+      name: "keeps the stepped match when the first Find lookup resolves late",
+      step: { rowId: "line-b", index: 9, matchCount: 3 },
+      count: 3,
+      label: "2 of 3",
+      index: 9,
+    },
+    {
+      name: "shows the first match when an early step finds no second match",
+      step: null,
+      count: 1,
+      label: "1 of 1",
+      index: 3,
+    },
+  ])("$name", async ({ step, count, label, index }) => {
+    const { findOrderListRow } = await import("@/hooks/useOrderList");
+    let resolveFirst: (match: Awaited<ReturnType<typeof findOrderListRow>>) => void = () => {};
+    vi.mocked(findOrderListRow)
+      .mockReturnValueOnce(new Promise((resolve) => { resolveFirst = resolve; }))
+      .mockResolvedValueOnce(step);
+    render(<OrdersPage />);
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Find in orders" }), { target: { value: "SKU" } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+    fireEvent.click(screen.getByRole("button", { name: "Next match" }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(findOrderListRow).toHaveBeenLastCalledWith(expect.objectContaining({ occurrence: 2 }));
+
+    await act(async () => {
+      resolveFirst({ rowId: "line-a", index: 3, matchCount: count });
+      await vi.advanceTimersByTimeAsync(32);
+    });
+    expect(screen.getByRole("status")).toHaveTextContent(label);
+    expect(mocks.ensureIndexVisible).toHaveBeenCalledExactlyOnceWith(index, "middle");
+  });
+
+  it("discards a stale step result after the Find term changes", async () => {
+    const { findOrderListRow } = await import("@/hooks/useOrderList");
+    let resolveStep: (match: Awaited<ReturnType<typeof findOrderListRow>>) => void = () => {};
+    vi.mocked(findOrderListRow)
+      .mockResolvedValueOnce({ rowId: "line-a", index: 3, matchCount: 3 })
+      .mockReturnValueOnce(new Promise((resolve) => { resolveStep = resolve; }))
+      .mockResolvedValueOnce({ rowId: "line-c", index: 20, matchCount: 2 });
+    render(<OrdersPage />);
+
+    const input = screen.getByRole("textbox", { name: "Find in orders" });
+    fireEvent.change(input, { target: { value: "SKU" } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(findOrderListRow).toHaveBeenLastCalledWith(expect.objectContaining({ search: "SKU", occurrence: 2 }));
+
+    fireEvent.change(input, { target: { value: "OTHER" } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+    await act(async () => {
+      resolveStep({ rowId: "line-b", index: 9, matchCount: 3 });
+      await vi.advanceTimersByTimeAsync(32);
+    });
+    expect(screen.getByRole("status")).toHaveTextContent("1 of 2");
+    expect(mocks.ensureIndexVisible).toHaveBeenLastCalledWith(20, "middle");
   });
 
   it("reports zero Find matches without step buttons", async () => {
