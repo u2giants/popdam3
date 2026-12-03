@@ -93,3 +93,10 @@ Item Master reads exactly `model_id`, `provider_slug`, `task_scope`, `status`,
 `request_tips` with `designflow_prod_item_master_runtime`. The role also
 executes the report function. Its login does not receive the broader app
 settings function, provider keys, notes, or observation reads. See #7294.
+
+Monitor reads the same five fields directly from `core.ai_provider_registry`
+as `monitor_ai_routing_runtime`. ai-devops keeps its policy reads on
+`ai_readonly_reader` and uses `ai_devops_provider_reporter` for its separate
+reporting connection. Each consumer calls its own append function, which fixes
+the app and text scope and accepts only an HTTP status in the detail field.
+See #7464.
