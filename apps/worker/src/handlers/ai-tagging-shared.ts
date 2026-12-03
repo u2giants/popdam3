@@ -427,7 +427,7 @@ export async function resolveCharacterScope(
   return scope;
 }
 
-/** A licensor list longer than this is too broad to offer without property links. */
+/** A property or licensor list longer than this is too broad to offer. */
 export const LICENSOR_CHARACTER_LIST_LIMIT = 400;
 
 export function skuLicensorCode(sku: string | null | undefined): string | null {
@@ -529,6 +529,10 @@ export async function buildImageTaggingPrompt(asset: TaggingPromptAsset, options
   }
   // Licensor-retired labels ("Venom - Do Not Use") and logos must never be offered as characters.
   characters = [...new Map(characters.filter(c => !["archived", "deleted"].includes(c.status ?? "") && !NOT_A_CHARACTER.test(c.name)).map(c => [c.id, c])).values()].sort((a, b) => a.name.localeCompare(b.name));
+  if (scope.property_id && characters.length > LICENSOR_CHARACTER_LIST_LIMIT) {
+    logger.warn("ai-tag: property character list too large to offer", { property_id: scope.property_id, count: characters.length });
+    characters = [];
+  }
 
   if (options.onCharacterCatalog) {
     let ids: string[];
