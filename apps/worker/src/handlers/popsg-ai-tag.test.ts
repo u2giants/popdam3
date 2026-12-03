@@ -1,9 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { handlePopSGAiTag, popsgVisionTags, tagPopSGFile, type PopSGVisionFile } from "./popsg-ai-tag.js";
-import { getColabVisionConfig, resetColabVisionConfigCacheForTests } from "../colab-vision-api.js";
+import { handlePopSGAiTag, popsgVisionTags, recordPopSGHost, resetPopSGHostTallyForTests, tagPopSGFile, type PopSGVisionFile } from "./popsg-ai-tag.js";
+import { ColabVisionApiError, getColabVisionConfig, resetColabVisionConfigCacheForTests } from "../colab-vision-api.js";
 import { META_MUSE_CONTRIBUTOR_MODEL, MetaModelApiError } from "../meta-model-api.js";
+import { OpenRouterError } from "../openrouter.js";
 import { ZaiCodingError } from "../zai-coding.js";
+import { logger } from "../logger.js";
 import type { OpState } from "../types.js";
 
 const cfg = { models: ["z-ai/glm-5.3-flash"], run_id: "popsg-1", discover: true, untagged_only: true, concurrency: 4 };
@@ -155,4 +157,146 @@ test("tagPopSGFile records a generic content_filter error as ai_call after one m
   assert.equal(outcome.outcome, "failed");
   assert.equal(writes.length, 1);
   assert.equal(writes[0].fields.error_code, "ai_call");
+});
+
+test("recordPopSGHost accumulates counts, throttles to 60s, logs window_ms/since, and resets (#1487)", (t) => {
+  const logs: Array<{ msg: string; meta?: Record<string, unknown> }> = [];
+  t.mock.method(logger, "info", (msg: string, meta?: Record<string, unknown>) => { logs.push({ msg, meta }); });
+  t.after(() => resetPopSGHostTallyForTests());
+
+  resetPopSGHostTallyForTests(1_000_000);
+  recordPopSGHost("straitly", true, 1_010_000);
+  recordPopSGHost("straitly", false, 1_020_000);
+  recordPopSGHost(undefined, false, 1_030_000);
+  recordPopSGHost("openrouter", true, 1_059_999);
+  assert.equal(logs.length, 0);
+
+  recordPopSGHost("openrouter", true, 1_060_000);
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0].msg, "ai-tag-popsg: hosts served");
+  assert.deepEqual(logs[0].meta?.hosts, {
+    straitly: { ok: 1, failed: 1 },
+    unknown: { ok: 0, failed: 1 },
+    openrouter: { ok: 2, failed: 0 },
+  });
+  assert.equal(logs[0].meta?.window_ms, 60_000);
+  assert.equal(logs[0].meta?.since, new Date(1_000_000).toISOString());
+
+  // Cleared after flush and throttled for the next window
+  recordPopSGHost("straitly", true, 1_070_000);
+  assert.equal(logs.length, 1);
+
+  // resetPopSGHostTallyForTests clears accumulated counts and sets window start
+  resetPopSGHostTallyForTests(2_000_000);
+  recordPopSGHost("Novita", true, 2_065_000);
+  assert.equal(logs.length, 2);
+  assert.deepEqual(logs[1].meta?.hosts, { Novita: { ok: 1, failed: 0 } });
+  assert.equal(logs[1].meta?.window_ms, 65_000);
+  assert.equal(logs[1].meta?.since, new Date(2_000_000).toISOString());
+});
+
+for (const [label, error, expectedHosts] of [
+  ["OpenRouterError with endpoint (takes precedence over providerInfo)", Object.assign(new OpenRouterError(429, "rate limited", { provider: "Novita" }), { endpoint: "straitly" }), { straitly: { ok: 0, failed: 1 } }],
+  ["transport Error with endpoint", Object.assign(new Error("fetch failed"), { endpoint: "straitly" }), { straitly: { ok: 0, failed: 1 } }],
+  ["StructuredOutput ladder exhausted with attempts across hosts", Object.assign(new Error("Structured output failed: tool_named: 429; json_object: bad"), {
+    attempts: [
+      { method: "tool_named", status: "failed", latencyMs: 10, endpoint: "straitly", endpointFailure: true },
+      { method: "json_object", status: "failed", latencyMs: 20, providerInfo: { provider: "Novita" } },
+    ],
+  }), { straitly: { ok: 0, failed: 1 }, Novita: { ok: 0, failed: 1 } }],
+  ["ZaiCodingError", new ZaiCodingError(500, "server error"), { "zai-coding": { ok: 0, failed: 1 } }],
+  ["MetaModelApiError with attempts", Object.assign(new MetaModelApiError(503, "overloaded"), {
+    attempts: [{ method: "json_schema", status: "failed", latencyMs: 10 }],
+  }), { "meta-model-api": { ok: 0, failed: 1 } }],
+  ["ColabVisionApiError", new ColabVisionApiError(503, "down"), { "google-colab": { ok: 0, failed: 1 } }],
+  ["OpenRouterError with providerInfo only", new OpenRouterError(400, "bad", { provider: "AtlasCloud" }), { AtlasCloud: { ok: 0, failed: 1 } }],
+] as const) {
+  test(`tagPopSGFile attributes host failure for ${label} (#1487)`, async (t) => {
+    const logs: Array<{ msg: string; meta?: Record<string, unknown> }> = [];
+    t.mock.method(logger, "info", (msg: string, meta?: Record<string, unknown>) => { logs.push({ msg, meta }); });
+    t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+    t.after(() => resetPopSGHostTallyForTests());
+    resetPopSGHostTallyForTests(1_000_000);
+
+    const outcome = await tagPopSGFile(refusalFile, "z-ai/glm-5.3-flash", 1, [], {
+      ...refusalDeps,
+      callModel: async () => { throw error; },
+      writeState: async () => {},
+    });
+    assert.equal(outcome.outcome, "failed");
+
+    recordPopSGHost("flush-marker", true, 1_060_000);
+    assert.equal(logs.length, 1);
+    assert.deepEqual(logs[0].meta?.hosts, { ...expectedHosts, "flush-marker": { ok: 1, failed: 0 } });
+  });
+}
+
+test("tagPopSGFile attributes prior failed fallback attempts when callModel succeeds (#1487)", async (t) => {
+  const logs: Array<{ msg: string; meta?: Record<string, unknown> }> = [];
+  t.mock.method(logger, "info", (msg: string, meta?: Record<string, unknown>) => { logs.push({ msg, meta }); });
+  t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+  t.after(() => resetPopSGHostTallyForTests());
+  resetPopSGHostTallyForTests(1_000_000);
+
+  const outcome = await tagPopSGFile(refusalFile, "z-ai/glm-5.3-flash", 1, [], {
+    ...refusalDeps,
+    callModel: async () => ({
+      tagData: { asset_tags: [] },
+      outputMode: "json_object",
+      retryCount: 0,
+      providerInfo: { provider: "Novita" },
+      attempts: [
+        { method: "json_object", status: "failed", latencyMs: 10, endpoint: "straitly", endpointFailure: true },
+        { method: "json_object", status: "success", latencyMs: 20, providerInfo: { provider: "Novita" } },
+      ],
+    }),
+    saveTags: async () => {},
+    writeState: async () => {},
+  });
+  assert.equal(outcome.outcome, "tagged");
+
+  recordPopSGHost("flush-marker", true, 1_060_000);
+  assert.equal(logs.length, 1);
+  assert.deepEqual(logs[0].meta?.hosts, {
+    straitly: { ok: 0, failed: 1 },
+    Novita: { ok: 1, failed: 0 },
+    "flush-marker": { ok: 1, failed: 0 },
+  });
+});
+
+test("tagPopSGFile does not record a host failure or double-count when saveTags throws (#1487)", async (t) => {
+  const logs: Array<{ msg: string; meta?: Record<string, unknown> }> = [];
+  t.mock.method(logger, "info", (msg: string, meta?: Record<string, unknown>) => { logs.push({ msg, meta }); });
+  t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+  t.after(() => resetPopSGHostTallyForTests());
+  resetPopSGHostTallyForTests(1_000_000);
+
+  const callModel = t.mock.fn(async () => ({
+    tagData: { asset_tags: [] },
+    outputMode: "json_object" as const,
+    retryCount: 0,
+    providerInfo: { provider: "straitly" },
+    attempts: [{ method: "json_object" as const, status: "success" as const, latencyMs: 15, providerInfo: { provider: "straitly" } }],
+  }));
+  const writes: Array<{ fileId: string; fields: Record<string, unknown> }> = [];
+
+  const outcome = await tagPopSGFile(refusalFile, "z-ai/glm-5.3-flash", 2, [], {
+    ...refusalDeps,
+    callModel,
+    saveTags: async () => { throw new Error("No usable tags"); },
+    writeState: async (fileId, fields) => { writes.push({ fileId, fields }); },
+  });
+
+  assert.equal(callModel.mock.callCount(), 1);
+  assert.equal(outcome.outcome, "failed");
+  assert.match(outcome.error ?? "", /No usable tags/);
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].fields.error_code, "ai_call");
+
+  recordPopSGHost("flush-marker", true, 1_060_000);
+  assert.equal(logs.length, 1);
+  assert.deepEqual(logs[0].meta?.hosts, {
+    straitly: { ok: 1, failed: 0 },
+    "flush-marker": { ok: 1, failed: 0 },
+  });
 });
