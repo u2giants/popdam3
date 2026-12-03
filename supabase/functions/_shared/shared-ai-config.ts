@@ -3,7 +3,7 @@
  * Decrypts AES-256-GCM keys sealed by `u2giants/central_admin` using Web Crypto.
  */
 
-import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
+import type { SupabaseClient } from "./supabase-js.ts";
 
 const APP_SLUG = "popdam";
 
@@ -26,8 +26,18 @@ export interface SharedAiRuntimePayload {
   keys?: SharedAiSealedKey[];
 }
 
-function decodeBase64(b64: string): Uint8Array {
-  const bin = atob(b64);
+/**
+ * Lenient Base64 decode matching Node's `Buffer.from(s, "base64")` used by the worker:
+ * accepts URL-safe chars, stops at the first "=", skips invalid characters, tolerates missing padding.
+ */
+export function decodeBase64(b64: string): Uint8Array {
+  let clean = String(b64 ?? "").replace(/-/g, "+").replace(/_/g, "/");
+  const padAt = clean.indexOf("=");
+  if (padAt >= 0) clean = clean.slice(0, padAt);
+  clean = clean.replace(/[^A-Za-z0-9+/]/g, "");
+  if (clean.length % 4 === 1) clean = clean.slice(0, -1);
+  while (clean.length % 4 !== 0) clean += "=";
+  const bin = atob(clean);
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i += 1) {
     bytes[i] = bin.charCodeAt(i);
@@ -43,7 +53,8 @@ function decodeHex(hex: string): Uint8Array {
   return out;
 }
 
-async function deriveAesKey(secret: string): Promise<CryptoKey> {
+/** Raw 32-byte AES key derivation; must match the worker's `parseEncryptionSecret`. */
+export async function deriveAesKeyBytes(secret: string): Promise<Uint8Array> {
   const trimmed = secret.trim();
   if (!trimmed) throw new Error("AI_KEY_ENCRYPTION_SECRET is empty");
 
@@ -81,6 +92,11 @@ async function deriveAesKey(secret: string): Promise<CryptoKey> {
     }
   }
 
+  return rawKeyBytes;
+}
+
+async function deriveAesKey(secret: string): Promise<CryptoKey> {
+  const rawKeyBytes = await deriveAesKeyBytes(secret);
   return crypto.subtle.importKey("raw", rawKeyBytes, { name: "AES-GCM" }, false, ["decrypt"]);
 }
 

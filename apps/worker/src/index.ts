@@ -72,7 +72,7 @@ async function main() {
     process.exit(1);
   }
   logger.info("worker: connected to Supabase — polling loop started");
-  await withDependencyTimeout("worker shared AI config warmup", refreshSharedAiConfig().catch(() => null));
+  await withDependencyTimeout("worker shared AI config warmup", refreshSharedAiConfig()).catch(() => null);
   const sharedAiRefreshTimer = setInterval(() => {
     void refreshSharedAiConfig();
   }, SHARED_AI_CONFIG_REFRESH_MS);
