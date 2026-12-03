@@ -1,6 +1,7 @@
 -- u2giants/popdam3#1037 Step 2 (popcre/shared-db#6607): named-character rule on
 -- public.search_dam_documents and public.dam_search_semantic_anchor_named.
--- requiredCharacterIds / requiredLegacyCharacterIds / requiredCharacterNames apply to EVERY leg;
+-- requiredCharacterIds and requiredCharacterNames apply to EVERY leg;
+-- the retired requiredLegacyCharacterIds key is ignored.
 -- semanticPropertyIds + semanticPropertyCharacterIds apply to picture-only matches. Absent keys =
 -- unchanged behaviour.
 begin;
@@ -24,8 +25,8 @@ $alias_fixture$;
 
 do $test$
 declare
-  lic uuid; prop uuid; ch1 uuid; ch2 uuid; leg_lic uuid := gen_random_uuid(); leg_prop uuid := gen_random_uuid();
-  lc1 uuid := gen_random_uuid();
+  lic uuid; prop uuid; ch1 uuid; ch2 uuid;
+  image_character uuid := gen_random_uuid();
   g1 uuid; g2 uuid; g3 uuid; g4 uuid; g5 uuid; g6 uuid; g7 uuid;
   a1 uuid; a3a uuid; a3b uuid; a4 uuid; a5 uuid; a6 uuid; a7 uuid; a8 uuid;
   e0 extensions.vector := (array[1]::real[] || array_fill(0::real, array[767]))::extensions.vector;
@@ -137,19 +138,24 @@ begin
 
   insert into public.asset_licensor_characters (asset_id, character_id) values
     (a1, ch1), (a3b, ch1), (a4, ch2), (a6, ch1), (a8, ch1);
-  -- C2 (#6995): asset_characters.character_id references core.character; the row is
-  -- added after the name lookup above so it does not count as a canonical match there.
-  insert into core.character(id,name) values(lc1,'ZQ1037 Legacy Character');
-  insert into public.asset_characters (asset_id, character_id) values (a7, lc1);
-  -- C4 (#6996): also carry the core-id tag where every database (incl. the CI baseline,
-  -- which does not replay C2) holds it, so the no-op check below does not depend on C2.
-  insert into public.asset_licensor_characters (asset_id, character_id) values (a7, lc1);
+  insert into core.character (id, name) values (image_character, 'ZQ1037 Image Character');
+  if exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.asset_characters'::regclass
+      and conname = 'asset_characters_character_id_fkey'
+      and confrelid = 'core.character'::regclass
+  ) then
+    insert into public.asset_characters (asset_id, character_id) values (a7, image_character);
+  else
+    -- A disposable replay that retains the legacy FK can use the other core-id tag table.
+    insert into public.asset_licensor_characters (asset_id, character_id) values (a7, image_character);
+  end if;
   update public.assets set is_deleted = true where id = a6;
 
   -- g1: keyword + picture, tagged ch1.          g2: keyword + picture, no character.
   -- g3: picture only, ch1 on its second file.   g4: picture only, ch2, property prop.
   -- g5: picture only, untagged, names the character in its text.
-  -- g6: picture only, ch1 only on a deleted file.  g7: picture only, legacy character.
+  -- g6: picture only, ch1 only on a deleted file.  g7: picture only, tagged image_character.
   -- a8: ungrouped picture-only asset tagged ch1.
   -- In-scope (ch1) pictures sit at cosine 0.707 (eh); everything else at 1.0 (e0).
   insert into public.dam_search_documents (document_type, entity_id, asset_id, style_group_id, title, path, embedding, embedding_model)
@@ -211,11 +217,13 @@ begin
 
   -- C4 (#6996): image tags hold core ids; the retired requiredLegacyCharacterIds key is
   -- accepted and ignored (a stale id must not narrow or break the result).
-  f := jsonb_build_object('requiredCharacterIds', jsonb_build_array(lc1),
+  f := jsonb_build_object('requiredCharacterIds', jsonb_build_array(image_character),
     'requiredLegacyCharacterIds', jsonb_build_array(gen_random_uuid()));
   select array_agg(entity_id), min(total_count) into ids, n
   from public.search_dam_documents('zq1037token', f, 50, 0, null, e0, 0, 0.5);
-  if n <> 1 or ids <> array[g7] then raise exception 'C4 core-id image tag: total % ids %', n, ids; end if;
+  if n is distinct from 1 or ids is distinct from array[g7] then
+    raise exception 'C4 core-id image tag: total % ids %', n, ids;
+  end if;
 
   -- Property accepted set: picture-only matches must carry the property or a linked character;
   -- keyword matches stay.
