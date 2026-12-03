@@ -183,7 +183,7 @@ export default function StyleGroupDetailPanel({ group, onClose, width = 408 }: S
   const {
     data: productionOrders,
     isError: productionOrdersFailed,
-    isLoading: productionOrdersLoading,
+    isPending: productionOrdersPending,
     refetch: refetchProductionOrders,
   } = useQuery({
     queryKey: ["style-prod-orders", group.sku],
@@ -947,9 +947,9 @@ export default function StyleGroupDetailPanel({ group, onClose, width = 408 }: S
                   <SectionLabel>
                     <span className="flex items-center gap-1.5"><ClipboardList className="h-3 w-3" /> Production POs</span>
                   </SectionLabel>
-                  {productionOrdersLoading ? (
+                  {group.sku && productionOrdersPending ? (
                     <p className="text-[12px] text-muted-foreground/50">Loading production POs…</p>
-                  ) : productionOrdersFailed ? (
+                  ) : productionOrdersFailed && !productionOrders ? (
                     <div role="alert" className="flex items-center gap-2 text-[12px] text-destructive">
                       <span>Could not load production POs. Try again later.</span>
                       <button

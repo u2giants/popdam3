@@ -256,7 +256,7 @@ AI classification results for ERP items missing `mg_category`.
 
 ### 2.15 Production PO Tables
 
-Retired 2026-11-23 (popdam3#1272). The `prod_order_*` copy tables were dropped by shared-db migration `20261225091103`. Production orders are read from `plm.production_order*` through `api.dam_production_orders_for_sku`. The old app migration `supabase/migrations/20260615183000_add_prod_order_headers.sql` is history only.
+Retired 2026-11-23 (popdam3#1272). The `prod_order_*` copy tables were dropped by shared-db migration `20261225091103` ([production evidence](../plan_shared_data_no_copies.md#status-read-first), stage S2). Production orders are read from `plm.production_order*` through `api.dam_production_orders_for_sku`. The old app migration `supabase/migrations/20260615183000_add_prod_order_headers.sql` is history only.
 
 #### OrderList contract (owned by shared-db)
 
