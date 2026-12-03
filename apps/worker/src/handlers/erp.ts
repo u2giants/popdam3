@@ -320,10 +320,9 @@ function firstRowByMatchKey(rows: unknown): Map<string, Record<string, unknown>>
  * cancel with a statement/lock timeout even though nothing is wrong (#630).
  * The handler therefore retries a transient-timeout page at the SAME cursor
  * with a halved page size — at most ERP_APPLY_MAX_DOWNSIZE_STEPS times, never
- * below ERP_APPLY_MIN_PAGE_SIZE — and only then parks as before. The working
- * page size is reported as retry_page_size so later ticks start there instead
- * of re-burning a timeout at 100. No changes to the RPC, triggers or search
- * logic; every smaller page keeps the same per-page atomicity contract.
+ * below ERP_APPLY_MIN_PAGE_SIZE. Returned and thrown timeouts both downsize.
+ * Later ticks start at the working size, or at the floor if timeouts persist.
+ * Every smaller page keeps the same per-page atomicity contract.
  */
 export const ERP_APPLY_PAGE_SIZE = 100;
 export const ERP_APPLY_MIN_PAGE_SIZE = 10;
@@ -351,12 +350,18 @@ export async function handleApplyErpEnrichment(opState: OpState, client: DB = db
     : ERP_APPLY_PAGE_SIZE;
   let downsizeSteps = 0;
   for (;;) {
-    const result = await runErpApplyPage(mode, afterId, opState, client, pageSize);
+    let result: BatchResult;
+    try {
+      result = await runErpApplyPage(mode, afterId, opState, client, pageSize);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!isErpTransientDbTimeout(message)) throw error;
+      result = { ok: false, done: false, error: message };
+    }
     if (result.ok) return { ...result, retry_page_size: pageSize };
-    if (!isErpTransientDbTimeout(result.error)
-      || pageSize <= ERP_APPLY_MIN_PAGE_SIZE
-      || downsizeSteps >= ERP_APPLY_MAX_DOWNSIZE_STEPS) {
-      return result;
+    if (!isErpTransientDbTimeout(result.error)) return result;
+    if (pageSize <= ERP_APPLY_MIN_PAGE_SIZE || downsizeSteps >= ERP_APPLY_MAX_DOWNSIZE_STEPS) {
+      return { ...result, retry_page_size: ERP_APPLY_MIN_PAGE_SIZE };
     }
     pageSize = nextErpApplyPageSize(pageSize);
     downsizeSteps += 1;
