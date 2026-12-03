@@ -9,26 +9,19 @@ vi.mock("./logger", () => ({ log: { info: vi.fn(), warn: logWarn, error: vi.fn()
 vi.mock("./config", () => ({
   getConfig: () => ({ supabaseUrl: "https://sb.example", supabaseAnonKey: "anon", damUrl: "https://dam.example" }),
 }));
-vi.mock("./credentials", () => {
-  class CredentialStoreError extends Error {
-    constructor(message: string) {
-      super(message);
-      this.name = "CredentialStoreError";
-    }
-  }
-  return {
-    CredentialStoreError,
-    loadSession: () => stored,
-    storeSession: (accessToken: string, refreshToken: string) => {
-      if (storeSessionError) throw storeSessionError;
-      stored = { accessToken, refreshToken };
-    },
-    clearSession: () => {
-      if (clearSessionError) throw clearSessionError;
-      stored = null;
-    },
-  };
-});
+vi.mock("electron", () => ({ app: { getPath: () => "/tmp" }, safeStorage: {} }));
+vi.mock("./credentials", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./credentials")>()),
+  loadSession: () => stored,
+  storeSession: (accessToken: string, refreshToken: string) => {
+    if (storeSessionError) throw storeSessionError;
+    stored = { accessToken, refreshToken };
+  },
+  clearSession: () => {
+    if (clearSessionError) throw clearSessionError;
+    stored = null;
+  },
+}));
 
 function jwt(expSecondsFromNow: number): string {
   const payload = Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + expSecondsFromNow })).toString("base64url");
@@ -73,9 +66,9 @@ describe("session refresh (#1396)", () => {
   it("shares one refresh between concurrent callers", async () => {
     stored = { accessToken: jwt(-10), refreshToken: "r1" };
     fetchMock.mockResolvedValueOnce(json(200, { access_token: jwt(3600), refresh_token: "r2" }));
-    const { refreshSession } = await import("./session");
-    const [a, b] = await Promise.all([refreshSession(), refreshSession()]);
-    expect(a).toBe(b);
+    const { refreshSession, refreshSessionWithStatus } = await import("./session");
+    const [token, result] = await Promise.all([refreshSession(), refreshSessionWithStatus()]);
+    expect(result).toEqual({ status: "refreshed", accessToken: token });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -166,13 +159,13 @@ describe("session refresh hardening (#1412)", () => {
     expect(stored).not.toBeNull();
   });
 
-  it("catches CredentialStoreError from clearSession and returns null without rejecting", async () => {
+  it("reports sign-out when clearing a rejected session fails", async () => {
     const { CredentialStoreError } = await import("./credentials");
     clearSessionError = new CredentialStoreError("disk full");
     stored = { accessToken: jwt(-10), refreshToken: "bad" };
     fetchMock.mockResolvedValueOnce(json(400, { error: "invalid_grant" }));
-    const { refreshSession, getValidAccessToken } = await import("./session");
-    await expect(refreshSession()).resolves.toBeNull();
+    const { refreshSessionWithStatus, getValidAccessToken } = await import("./session");
+    await expect(refreshSessionWithStatus()).resolves.toEqual({ status: "signed-out" });
     expect(logWarn).toHaveBeenCalledWith(
       "Could not clear rejected session from credential store:",
       "disk full",
@@ -199,6 +192,25 @@ describe("session refresh hardening (#1412)", () => {
     );
     // Token still has ~30s left so getValidAccessToken falls back cleanly without rejecting
     await expect(getValidAccessToken()).resolves.toBe(aboutToExpire);
+  });
+
+  it("recognizes a credential-store error by name", async () => {
+    stored = { accessToken: jwt(-10), refreshToken: "r1" };
+    storeSessionError = new Error("read-only store");
+    storeSessionError.name = "CredentialStoreError";
+    fetchMock.mockResolvedValueOnce(json(200, { access_token: jwt(3600), refresh_token: "r2" }));
+
+    const { refreshSessionWithStatus } = await import("./session");
+    await expect(refreshSessionWithStatus()).resolves.toEqual({ status: "unavailable" });
+  });
+
+  it("propagates unexpected errors from clearSession", async () => {
+    stored = { accessToken: jwt(-10), refreshToken: "bad" };
+    clearSessionError = new Error("unexpected clear failure");
+    fetchMock.mockResolvedValueOnce(json(401, {}));
+
+    const { refreshSessionWithStatus } = await import("./session");
+    await expect(refreshSessionWithStatus()).rejects.toBe(clearSessionError);
   });
 
   it("damClient 401 retry does not reject with CredentialStoreError when storeSession fails", async () => {
