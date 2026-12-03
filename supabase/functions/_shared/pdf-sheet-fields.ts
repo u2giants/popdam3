@@ -201,8 +201,7 @@ function materialsAfter(lines: string[], start: number): string | null {
 
 const FILENAME_SKU = /(?:^|[^A-Z0-9])([A-Z]{2,3}[A-Z0-9]{8,9})(?=[^A-Z0-9]|$)/;
 
-const stripLicensorSuffix = (value: string | null) =>
-  clean(value?.replace(/^[©Ø]\s*/, "").replace(/(?:,\s*|\s+)(?:LLC|Inc|All Rights)\b.*$/i, ""));
+const stripLicensorSuffix = (value: string | null) => clean(value?.replace(/^[©Ø]\s*/, "").replace(/(?:,\s*|\s+)(?:LLC|Inc|All Rights)\b.*$/i, ""));
 
 /** The filename wins over OCR: sheets misread O for 0 in SKUs. */
 export function skuFromFilename(filename: string): string | null {
