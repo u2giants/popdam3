@@ -24,6 +24,15 @@ import {
   canonicalItems,
   rawMgFieldsFromCanonical,
 } from "../canonical-erp-items.js";
+import { getSubqApiKey } from "../provider-api-key.js";
+import { isSubqDirectModel } from "../subq.js";
+import {
+  classifyBatchWithSubq,
+  ERP_BATCH_TASK_KEY,
+  SUBQ_BATCH_SIZE,
+  SUBQ_PROMPT_VERSION,
+  type BatchAnswer,
+} from "./erp-subq-batch.js";
 
 const DEFAULT_CLASSIFICATION_MODEL = "anthropic/claude-3.5-haiku";
 const CATEGORIES = ["Wall", "Tabletop", "Clock", "Storage", "Workspace", "Floor", "Garden", "Other"];
@@ -71,6 +80,32 @@ export async function getClassificationModel(): Promise<string> {
   cachedClassModel = models?.text_classification || DEFAULT_CLASSIFICATION_MODEL;
   classCacheExpires = Date.now() + 60_000;
   return cachedClassModel;
+}
+
+let cachedBatchModel: string | null = null;
+let batchCacheExpires = 0;
+
+/**
+ * Batch sorting model (admin_config.AI_TASK_MODELS.erp_classification_batch).
+ * Only product-category sorting reads it; the short-description writer keeps
+ * using text_classification. Blank means the per-item path runs.
+ */
+export async function getBatchClassificationModel(): Promise<string> {
+  if (cachedBatchModel !== null && Date.now() < batchCacheExpires) return cachedBatchModel;
+  const { data, error } = await db()
+    .from("admin_config")
+    .select("value")
+    .eq("key", "AI_TASK_MODELS")
+    .maybeSingle();
+  if (error && cachedBatchModel !== null) {
+    batchCacheExpires = Date.now() + 60_000;
+    return cachedBatchModel;
+  }
+  if (error) throw new Error(`Could not read AI_TASK_MODELS: ${error.message}`);
+  const models = data?.value as Record<string, string> | null;
+  cachedBatchModel = (models?.[ERP_BATCH_TASK_KEY] ?? "").trim();
+  batchCacheExpires = Date.now() + 60_000;
+  return cachedBatchModel;
 }
 
 // ── ERP Enrichment ───────────────────────────────────────────────────────────
@@ -459,19 +494,28 @@ function isUnclassifiable(item: { item_description: string | null; style_number:
 
 export async function handleClassifyErpCategories(opState: OpState): Promise<BatchResult> {
   const client = db();
-  const apiKey = (await getOpenRouterApiKey()) || config.anthropicApiKey;
+  const batchModel = await getBatchClassificationModel();
+  const useSubq = isSubqDirectModel(batchModel);
+  const apiKey = useSubq ? await getSubqApiKey() : (await getOpenRouterApiKey()) || config.anthropicApiKey;
   if (!apiKey) {
-    return { ok: false, done: false, error: "No AI API key configured (OPENROUTER_API_KEY or ANTHROPIC_API_KEY)" };
+    return {
+      ok: false,
+      done: false,
+      error: useSubq
+        ? "No SubQ API key configured (SUBQ_API_KEY)"
+        : "No AI API key configured (OPENROUTER_API_KEY or ANTHROPIC_API_KEY)",
+    };
   }
 
   // Read model from admin_config (cached)
-  const classificationModel = await getClassificationModel();
+  const classificationModel = useSubq ? batchModel : await getClassificationModel();
 
   // Under the old 45s edge function these were 5/80/50. The persistent worker
-  // has no timeout, so we can classify more candidates per tick.
-  const batchSize = 15;
+  // has no timeout, so we can classify more candidates per tick. SubQ sorts a
+  // whole batch in one slow call, so it takes a larger batch.
+  const batchSize = useSubq ? SUBQ_BATCH_SIZE : 15;
   const scanWindow = 200;
-  const maxScanWindows = 20;
+  const maxScanWindows = useSubq ? 100 : 20;
   let scanAfter = erpKeysetAfter(opState.cursor);
   let scanned = 0;
   let exhausted = false;
@@ -564,6 +608,27 @@ export async function handleClassifyErpCategories(opState: OpState): Promise<Bat
   let skippedUnclassifiable = 0;
   let failed = 0;
 
+  // SubQ: one call sorts every classifiable candidate, with all past decisions as examples.
+  const subqAnswers = new Map<ErpCandidate, BatchAnswer>();
+  if (useSubq) {
+    const toSort = candidates.filter((item) => !isUnclassifiable(item));
+    if (toSort.length > 0) {
+      try {
+        const { answers } = await classifyBatchWithSubq({
+          apiKey,
+          model: classificationModel,
+          items: toSort.map((item) => ({ description: item.item_description || item.style_number || "" })),
+        });
+        toSort.forEach((item, i) => {
+          const answer = answers.get(i);
+          if (answer) subqAnswers.set(item, answer);
+        });
+      } catch (e) {
+        return { ok: false, done: false, error: `SubQ batch sorting failed: ${String(e instanceof Error ? e.message : e).slice(0, 300)}` };
+      }
+    }
+  }
+
   for (const item of candidates) {
     const rawMgFields = rawMgFieldsFromCanonical(item);
     if (isUnclassifiable(item)) {
@@ -585,6 +650,34 @@ export async function handleClassifyErpCategories(opState: OpState): Promise<Bat
         continue;
       }
       skippedUnclassifiable++;
+      continue;
+    }
+
+    if (useSubq) {
+      const answer = subqAnswers.get(item);
+      if (!answer) {
+        failed++;
+        logger.warn("erp-classify: SubQ gave no valid answer", { external_id: item.source_id });
+        continue;
+      }
+      const { error: insertError } = await client.from("product_category_predictions").insert({
+        erp_item_id: null,
+        external_id: canonicalItemKey(item),
+        predicted_category: answer.category,
+        confidence: answer.confidence,
+        rationale: "Sorted in a batch by SubQ Savant using past sorting decisions as examples",
+        classification_source: "ai",
+        ai_model: classificationModel,
+        ai_prompt_version: SUBQ_PROMPT_VERSION,
+        status: answer.confidence >= 0.65 ? "auto_applied" : "pending",
+        input_context: { style_number: item.style_number, item_description: item.item_description, raw_mg_fields: rawMgFields },
+      });
+      if (insertError) {
+        failed++;
+        logger.warn("erp-classify: failed to save SubQ result", { external_id: item.source_id, error: insertError.message });
+        continue;
+      }
+      classified++;
       continue;
     }
 

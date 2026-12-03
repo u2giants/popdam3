@@ -1,0 +1,106 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  buildSubqSystemPrompt,
+  buildSubqUserPrompt,
+  classifyBatchWithSubq,
+  parseSubqAnswers,
+} from "./erp-subq-batch.js";
+import { isSubqDirectModel, parseSubqStream, subqChat, subqProviderModelId } from "../subq.js";
+
+test("SubQ model ids are recognized and the prefix is stripped before the call", () => {
+  assert.equal(isSubqDirectModel("subq-direct/subq-savant-1.4"), true);
+  assert.equal(isSubqDirectModel("z-ai/glm-5.3-flash"), false);
+  assert.equal(isSubqDirectModel(""), false);
+  assert.equal(subqProviderModelId("subq-direct/subq-savant-1.4"), "subq-savant-1.4");
+});
+
+test("the stable prompt puts human-reviewed decisions first and carries the company rules", () => {
+  const prompt = buildSubqSystemPrompt([
+    { description: "Disney canvas Mickey 16x20", category: "Wall", humanReviewed: false },
+    { description: "Ceramic block Thor hammer", category: "Tabletop", humanReviewed: true },
+  ]);
+  assert.match(prompt, /shadowbox/);
+  assert.ok(prompt.indexOf("Ceramic block Thor hammer => Tabletop") < prompt.indexOf("Disney canvas Mickey 16x20 => Wall"));
+  assert.match(prompt, /OTHER PAST DECISIONS \(1\)/);
+});
+
+test("new items are numbered from zero with whitespace collapsed", () => {
+  const prompt = buildSubqUserPrompt([{ description: "MDF  box\nStitch" }, { description: "Wall clock" }]);
+  assert.match(prompt, /\n0\. MDF box Stitch\n1\. Wall clock$/);
+});
+
+test("answers keep only valid numbers, categories and confidences", () => {
+  const answers = parseSubqAnswers(
+    'Here you go: {"0":{"c":"Wall","p":0.95},"1":{"c":"Furniture","p":0.9},"2":{"c":"Clock","p":1.5},"3":{"c":"Storage","p":0.4},"9":{"c":"Wall","p":0.9}}',
+    4,
+  );
+  assert.deepEqual([...answers.entries()], [
+    [0, { category: "Wall", confidence: 0.95 }],
+    [3, { category: "Storage", confidence: 0.4 }],
+  ]);
+  assert.throws(() => parseSubqAnswers("no json here", 1), /no JSON/);
+});
+
+test("the stream reader joins text pieces and keeps the final usage", () => {
+  const raw = [
+    'data: {"choices":[{"delta":{"content":"{\\"0\\":"}}]}',
+    'data: {"choices":[{"delta":{"content":"{\\"c\\":\\"Wall\\",\\"p\\":0.9}}"}}]}',
+    'data: {"choices":[],"usage":{"prompt_tokens":100,"completion_tokens":5}}',
+    "data: [DONE]",
+  ].join("\n");
+  const parsed = parseSubqStream(raw);
+  assert.equal(parsed.content, '{"0":{"c":"Wall","p":0.9}}');
+  assert.equal(parsed.usage.prompt_tokens, 100);
+});
+
+test("a stream error is reported, not treated as an empty answer", () => {
+  assert.throws(() => parseSubqStream('data: {"error":{"message":"overloaded"}}'), /overloaded/);
+});
+
+test("the client sends the bare model id, streams, and retries a server error once", async () => {
+  const bodies: Array<Record<string, unknown>> = [];
+  let calls = 0;
+  const fetchImpl = (async (_url: string, init: RequestInit) => {
+    calls++;
+    bodies.push(JSON.parse(String(init.body)));
+    if (calls === 1) return new Response("busy", { status: 503 });
+    return new Response('data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: [DONE]\n', { status: 200 });
+  }) as unknown as typeof fetch;
+  const result = await subqChat({ apiKey: "k", model: "subq-direct/subq-savant-1.4", system: "s", user: "u", fetchImpl, maxRetries: 1 });
+  assert.equal(result.content, "ok");
+  assert.equal(calls, 2);
+  assert.equal(bodies[0].model, "subq-savant-1.4");
+  assert.equal(bodies[0].stream, true);
+  assert.equal(bodies[0].reasoning_effort, "low");
+});
+
+test("a bad request is not retried", async () => {
+  let calls = 0;
+  const fetchImpl = (async () => {
+    calls++;
+    return new Response("bad", { status: 400 });
+  }) as unknown as typeof fetch;
+  await assert.rejects(subqChat({ apiKey: "k", model: "subq-savant-1.4", system: "s", user: "u", fetchImpl }), /HTTP 400/);
+  assert.equal(calls, 1);
+});
+
+test("a missing key fails before any network call", async () => {
+  await assert.rejects(subqChat({ apiKey: "", model: "subq-savant-1.4", system: "s", user: "u" }), /not configured/);
+});
+
+test("batch sorting maps numbered answers back to items", async () => {
+  const { answers } = await classifyBatchWithSubq({
+    apiKey: "k",
+    model: "subq-direct/subq-savant-1.4",
+    items: [{ description: "Disney canvas" }, { description: "Wall clock" }],
+    history: [{ description: "Marvel canvas", category: "Wall", humanReviewed: true }],
+    chat: async (opts) => {
+      assert.match(opts.system, /Marvel canvas => Wall/);
+      assert.match(opts.user, /0\. Disney canvas/);
+      return { content: '{"0":{"c":"Wall","p":0.97},"1":{"c":"Clock","p":0.99}}', usage: {} };
+    },
+  });
+  assert.equal(answers.get(0)?.category, "Wall");
+  assert.equal(answers.get(1)?.category, "Clock");
+});
