@@ -1,12 +1,12 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { buildTriageItems, describeColdLionSource, rankLinkCandidates, type TriageRow } from "@/lib/coldlion-triage";
 
 const rpc = vi.fn();
-const editSave = vi.fn();
-let editRowError: Error | null = null;
+const fetchEditRow = vi.fn<(row: TriageRow) => Promise<{ data: TriageRow | null; error: Error | null }>>();
 let listRows: TriageRow[] = [];
 let candidateRows: TriageRow[] = [];
 
@@ -14,7 +14,7 @@ function builder(result: () => TriageRow[]) {
   const chain: any = {
     select: () => chain, or: () => chain, eq: () => chain, not: () => chain, is: () => chain,
     limit: () => Promise.resolve({ data: result(), error: null }),
-    single: () => Promise.resolve({ data: { ...result()[0], order_person: "Preserved person", assortment_id: "AS1" }, error: editRowError }),
+    single: () => fetchEditRow(result()[0]),
   };
   return chain;
 }
@@ -26,10 +26,6 @@ vi.mock("@/integrations/supabase/client", () => ({
   },
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
-vi.mock("@/hooks/useOrderList", () => ({
-  ORDER_LIST_SUMMARY_QUERY_KEY: ["order-list-summary"], ORDER_LIST_SELECT: "order_line_id,order_id,sku,customer_po_number,order_person,assortment_id",
-  useUpdateOrder: () => ({ isPending: false, mutate: editSave }),
-}));
 vi.mock("@/hooks/useDamCustomers", () => ({ useDamCustomers: () => ({ data: [] }) }));
 
 const row = (over: Partial<TriageRow>): TriageRow => ({
@@ -67,15 +63,18 @@ describe("triage items", () => {
 describe("To reconcile page", () => {
   beforeEach(() => {
     rpc.mockReset();
-    editSave.mockReset();
-    editRowError = null;
+    fetchEditRow.mockReset().mockImplementation(async (row) => ({
+      data: { ...row, order_person: "Preserved person", assortment_id: "AS1" },
+      error: null,
+    }));
     candidateRows = [];
   });
 
   const renderPage = async () => {
     const { default: ReconcilePage } = await import("@/pages/ReconcilePage");
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    return render(<QueryClientProvider client={client}><ReconcilePage /></QueryClientProvider>);
+    render(<QueryClientProvider client={client}><ReconcilePage /></QueryClientProvider>);
+    return client;
   };
 
   it("guides a quantity decision and sends the chosen action", async () => {
@@ -99,27 +98,54 @@ describe("To reconcile page", () => {
   });
   it("opens the current order line so a wrong SKU or customer PO can be corrected", async () => {
     listRows = [row({ coldlion_unmatched: true })];
+    rpc.mockResolvedValue({ error: null });
     await renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Edit this order line" }));
     const sku = await screen.findByLabelText("Style #");
     expect((sku as HTMLInputElement).value).toBe("HSD88DYWP02");
     fireEvent.change(sku, { target: { value: "CORRECTSKU" } });
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
-    expect(editSave).toHaveBeenCalledWith(expect.objectContaining({
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith("update_dam_order", expect.objectContaining({
       p_order_id: "o1",
       p_line_patches: [expect.objectContaining({ id: "l1", sku: "CORRECTSKU", order_person: "Preserved person", assortment_id: "AS1" })],
-    }), expect.anything());
-    expect(rpc).not.toHaveBeenCalled();
+    })));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("keeps unsaved corrections when the save and the background reload fail", async () => {
+    listRows = [row({ coldlion_unmatched: true })];
+    rpc.mockResolvedValue({ error: new Error("Save rejected") });
+    const client = await renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Edit this order line" }));
+    const sku = await screen.findByLabelText("Style #");
+    fireEvent.change(sku, { target: { value: "CORRECTSKU" } });
+
+    let failReload!: () => void;
+    fetchEditRow.mockImplementationOnce(() => new Promise((resolve) => {
+      failReload = () => resolve({ data: null, error: new Error("Reload unavailable") });
+    }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => expect(fetchEditRow).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled());
+    expect(toast.error).toHaveBeenCalledWith("OrderList save failed: Save rejected");
+    expect(screen.getByLabelText("Style #")).toBe(sku);
+    expect(sku).toHaveValue("CORRECTSKU");
+
+    failReload();
+    await waitFor(() => expect(client.getQueryState(["coldlion-triage-edit", "l1"])?.status).toBe("error"));
+    expect(screen.getByLabelText("Style #")).toBe(sku);
+    expect(sku).toHaveValue("CORRECTSKU");
   });
 
   it("does not open a partial editor when loading the full line fails", async () => {
     listRows = [row({ coldlion_unmatched: true })];
-    editRowError = new Error("unavailable");
+    fetchEditRow.mockResolvedValueOnce({ data: null, error: new Error("unavailable") });
     await renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Edit this order line" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("No changes were made");
     expect(screen.queryByLabelText("Style #")).toBeNull();
-    expect(editSave).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
   });
 
 });

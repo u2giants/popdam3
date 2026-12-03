@@ -76,6 +76,8 @@ export function useColdLionTriageEditRow(lineId: string | null) {
     queryKey: ["coldlion-triage-edit", lineId],
     enabled: Boolean(lineId),
     staleTime: 0,
+    // The editor initializes its form once, so each opening needs a fresh row.
+    gcTime: 0,
     refetchOnWindowFocus: false,
     queryFn: async () => {
       const { data, error } = await orderListTable()

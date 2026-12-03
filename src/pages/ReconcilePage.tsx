@@ -192,14 +192,14 @@ export default function ReconcilePage() {
       ) : null}
 
       {editingLineId && editRow.isLoading ? <p role="status">Loading order line…</p> : null}
-      {editingLineId && editRow.error ? (
+      {editingLineId && editRow.isLoadingError ? (
         <div role="alert" className="space-y-2 text-destructive">
           <p>Could not load this order line. No changes were made.</p>
           <Button variant="outline" size="sm" onClick={() => editRow.refetch()}>Try again</Button>
           <Button variant="ghost" size="sm" onClick={() => setEditingLineId(null)}>Cancel</Button>
         </div>
       ) : null}
-      {editingLineId && editRow.data && !editRow.isFetching && !editRow.error ? (
+      {editingLineId && editRow.data ? (
         <OrderEditorDialog key={editingLineId} mode="edit" row={editRow.data}
           isSaving={updateOrder.isPending} customerOptions={customers.data ?? []}
           onClose={() => setEditingLineId(null)}
