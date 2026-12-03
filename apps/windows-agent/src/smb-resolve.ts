@@ -137,10 +137,14 @@ const MAX_MANGLED_DEPTH = 3;
 interface ResolveBudget {
   calls: number;
   depth: number;
+  exhausted: boolean;
 }
 
 function consumeCall(budget: ResolveBudget): boolean {
-  if (budget.calls <= 0) return false;
+  if (budget.calls <= 0) {
+    budget.exhausted = true;
+    return false;
+  }
   budget.calls -= 1;
   return true;
 }
@@ -177,20 +181,16 @@ function resolveFrom(
   if (named) return resolveFrom(fs, win.join(cur, named), segments, i + 1, expected, budget);
   if (last) {
     if (!expected) return null;
-    let budgetExhausted = false;
     const m = matchMangledFile(
       seg,
       listed,
       (n) => {
-        if (!consumeCall(budget)) {
-          budgetExhausted = true;
-          throw new Error("SMB call budget exhausted");
-        }
+        if (!consumeCall(budget)) throw new Error("SMB call budget exhausted");
         return fs.stat(win.join(cur, n));
       },
       expected,
     );
-    return budgetExhausted ? null : m ? win.join(cur, m) : null;
+    return !budget.exhausted && m ? win.join(cur, m) : null;
   }
   if (budget.depth <= 0) return null;
   const dirs: string[] = [];
@@ -209,7 +209,10 @@ function resolveFrom(
   if (dirs.length === 0) return null;
   const hits: string[] = [];
   for (const d of dirs) {
-    if (budget.calls <= 0) return null;
+    if (budget.calls <= 0) {
+      budget.exhausted = true;
+      return null;
+    }
     budget.depth -= 1;
     let r: string | null = null;
     try {
@@ -219,6 +222,7 @@ function resolveFrom(
     } finally {
       budget.depth += 1;
     }
+    if (budget.exhausted) return null;
     if (r !== null) hits.push(r);
   }
   return hits.length === 1 ? hits[0] : null;
@@ -234,7 +238,7 @@ export function resolveExistingSmbPath(windowsPath: string, expected?: ExpectedF
     if (fs.exists(windowsPath)) return windowsPath;
     const split = splitSmbRoot(windowsPath);
     if (!split) return windowsPath;
-    const budget: ResolveBudget = { calls: MAX_SMB_CALLS, depth: MAX_MANGLED_DEPTH };
+    const budget: ResolveBudget = { calls: MAX_SMB_CALLS, depth: MAX_MANGLED_DEPTH, exhausted: false };
     return resolveFrom(fs, split.root, split.segments, 0, expected, budget) ?? windowsPath;
   } catch (err) {
     logger.warn("SMB path resolution failed; falling back to input path", {
