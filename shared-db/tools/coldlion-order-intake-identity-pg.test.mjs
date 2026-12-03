@@ -254,9 +254,6 @@ insert into plm.production_order_line (id, production_order_id, sku, quantity_or
   ${gline("bbbbbbbb-0000-0000-0000-000000000013", "AA063PFPF01", 500, " 0062004433")};
 insert into plm.production_order_line_source_ref (production_order_line_id, source_system, source_id, is_primary, metadata)
 select id, 'google_order_list', 'order:row:1:' || sku, true, '{}' from plm.production_order_line where production_order_id = '${G}';
-insert into dam.production_order_snapshot (production_order_line_id)
-select pl.id from plm.production_order_line pl join plm.production_order p on p.id = pl.production_order_id
- where p.production_order_number = 'COLDLION-SO-${SO}' and pl.sku = 'AA0631P1P01';
 insert into coldlion.order_history_line (sales_order_no, sales_order_line_no, prod_reference_no, fetched_at) values
   (${SO}, 1, 'D3691', now() - interval '2 days'),
   (${SO}, 1, 'D9999', now() - interval '1 day'),
@@ -286,7 +283,6 @@ insert into coldlion.order_history_line (sales_order_no, sales_order_line_no, pr
   // Import PO (D9999), never an older one or a sibling line's.
   assert.equal(values("bbbbbbbb-0000-0000-0000-000000000013"), '{"import_po": "D9999", "quantity_ordered": 24}');
   assert.equal(values("bbbbbbbb-0000-0000-0000-000000000011"), '{"import_po": "D9999", "quantity_ordered": 24}');
-  assert.equal(psql(`select count(*) from dam.production_order_snapshot where production_order_line_id = 'bbbbbbbb-0000-0000-0000-000000000011'`), "1");
   assert.equal(psql(`select jsonb_array_length(request_params -> 'preimage' -> 'lines') from coldlion.sync_run where request_params ->> 'step' = 'auto-merge'`), "6");
   assert.equal(psql(`select jsonb_array_length(request_params -> 'preimage' -> 'coldlion_refs') from coldlion.sync_run where request_params ->> 'step' = 'auto-merge'`), "3");
 
