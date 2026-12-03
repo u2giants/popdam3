@@ -184,23 +184,41 @@ export async function verifyPendingCheckins(mountRoot: string): Promise<void> {
  *   - on-disk matches the uploaded file  → 'verified' (it arrived, just late)
  *   - on-disk matches the original master → 'resolved' / matches_original
  *   - file absent                         → 'resolved' / missing
+ *   - file changed mid-hash               → 'not_ready' (retry next pass)
  *   - anything else                       → 'resolved' / foreign
  */
-async function resolveStuck(
+export interface ResolveStuckDeps {
+  stat: (path: string) => Promise<{ size: number }>;
+  computeQuickHash: typeof computeQuickHash;
+  reportCheckinVerification: typeof api.reportCheckinVerification;
+  warn: (message: string, details?: Record<string, unknown>) => void;
+  info: (message: string, details?: Record<string, unknown>) => void;
+}
+
+const defaultResolveStuckDeps: ResolveStuckDeps = {
+  stat,
+  computeQuickHash,
+  reportCheckinVerification: api.reportCheckinVerification,
+  warn: (m, d) => logger.warn(m, d),
+  info: (m, d) => logger.info(m, d),
+};
+
+export async function resolveStuck(
   item: api.CheckinVerificationItem,
   absPath: string,
+  deps: ResolveStuckDeps = defaultResolveStuckDeps,
 ): Promise<void> {
   let size: number;
   try {
-    const s = await stat(absPath);
+    const s = await deps.stat(absPath);
     size = s.size;
   } catch {
-    await api.reportCheckinVerification({
+    await deps.reportCheckinVerification({
       checkout_id: item.checkout_id,
       outcome: "resolved",
       disk_state: "missing",
     });
-    logger.warn("Check-in auto-resolved: file never arrived", {
+    deps.warn("Check-in auto-resolved: file never arrived", {
       checkout_id: item.checkout_id,
       path: item.relative_path,
     });
@@ -209,20 +227,34 @@ async function resolveStuck(
 
   let quickHash: string | null = null;
   try {
-    quickHash = (await computeQuickHash(absPath)).quick_hash;
-  } catch {
+    quickHash = (await deps.computeQuickHash(absPath)).quick_hash;
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    if (msg.includes("changed while computing quick hash")) {
+      deps.warn("Check-in verification deferred at resolve time: file changed while hashing", {
+        checkout_id: item.checkout_id,
+        path: item.relative_path,
+        error: msg,
+      });
+      await deps.reportCheckinVerification({
+        checkout_id: item.checkout_id,
+        outcome: "not_ready",
+        detail: `Verification error: ${msg}`.slice(0, 500),
+      });
+      return;
+    }
     /* unreadable — fall through to foreign */
   }
 
   if (quickHash && item.expected_hash && quickHash === item.expected_hash) {
     // It actually landed (very late). Honour it rather than failing the check-in.
-    await api.reportCheckinVerification({
+    await deps.reportCheckinVerification({
       checkout_id: item.checkout_id,
       outcome: "verified",
       final_hash: quickHash,
       final_size: size,
     });
-    logger.info("Check-in verified at resolve time (late arrival)", {
+    deps.info("Check-in verified at resolve time (late arrival)", {
       checkout_id: item.checkout_id,
       path: item.relative_path,
     });
@@ -236,12 +268,12 @@ async function resolveStuck(
     (item.original_size == null || size === item.original_size);
 
   const diskState = matchesOriginal ? "matches_original" : "foreign";
-  await api.reportCheckinVerification({
+  await deps.reportCheckinVerification({
     checkout_id: item.checkout_id,
     outcome: "resolved",
     disk_state: diskState,
   });
-  logger.warn("Check-in auto-resolved", {
+  deps.warn("Check-in auto-resolved", {
     checkout_id: item.checkout_id,
     path: item.relative_path,
     disk_state: diskState,
