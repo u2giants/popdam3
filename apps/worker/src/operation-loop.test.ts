@@ -529,6 +529,175 @@ test("twenty scattered failures merged in one large batch do not stop a run", as
   assert.equal(detectFailureKillSwitch(progress), null);
 });
 
+test("small-batch systematic failures at 0.5 share fire even after zero-failure batches", async () => {
+  const { detectFailureKillSwitch } = await import("./operation-loop.js");
+  const at = new Date().toISOString();
+  const error = "AI call error: Model returned invalid structured tag data";
+
+  // 5 failures per 10-item batch over 4 batches = 20/40 = 0.5, preceded by an older isolated failure and clean batches
+  let tenBatchProgress = mergeProgress("ai-tag-parallel", {}, { ok: true, done: false, tagged: 9, failed: 1, failure_samples: [{ at, error }] });
+  for (let i = 0; i < 10; i++) {
+    tenBatchProgress = mergeProgress("ai-tag-parallel", tenBatchProgress, { ok: true, done: false, tagged: 10, failed: 0, failure_samples: [] });
+  }
+  for (let i = 0; i < 4; i++) {
+    tenBatchProgress = mergeProgress("ai-tag-parallel", tenBatchProgress, {
+      ok: true,
+      done: false,
+      tagged: 5,
+      failed: 5,
+      failure_samples: Array.from({ length: 5 }, () => ({ at, error })),
+    });
+  }
+  assert.match(detectFailureKillSwitch(tenBatchProgress) ?? "", /same error/);
+
+  // 1 failure per 2-item batch over 20 batches = 20/40 = 0.5, preceded by clean batches
+  let twoBatchProgress = mergeProgress("ai-tag-parallel", {}, { ok: true, done: false, tagged: 200, failed: 0, failure_samples: [] });
+  for (let i = 0; i < 20; i++) {
+    twoBatchProgress = mergeProgress("ai-tag-parallel", twoBatchProgress, {
+      ok: true,
+      done: false,
+      tagged: 1,
+      failed: 1,
+      failure_samples: [{ at, error }],
+    });
+  }
+  assert.match(detectFailureKillSwitch(twoBatchProgress) ?? "", /same error/);
+});
+
+test("small-batch spread just below 0.5 share does not fire Tier 1", async () => {
+  const { detectFailureKillSwitch } = await import("./operation-loop.js");
+  const at = new Date().toISOString();
+  const error = "AI call error: Model returned invalid structured tag data";
+
+  // 19 * 2-item batches (1 fail each) + 1 * 3-item batch (1 fail) = 20 / 41 (< 0.5)
+  let twoItemNearMiss: Record<string, unknown> = {};
+  for (let i = 0; i < 19; i++) {
+    twoItemNearMiss = mergeProgress("ai-tag-parallel", twoItemNearMiss, { ok: true, done: false, tagged: 1, failed: 1, failure_samples: [{ at, error }] });
+  }
+  twoItemNearMiss = mergeProgress("ai-tag-parallel", twoItemNearMiss, { ok: true, done: false, tagged: 2, failed: 1, failure_samples: [{ at, error }] });
+  assert.equal(detectFailureKillSwitch(twoItemNearMiss), null);
+
+  // 3 * 10-item batches (5 fails each) + 1 * 11-item batch (5 fails) = 20 / 41 (< 0.5)
+  let tenItemNearMiss: Record<string, unknown> = {};
+  for (let i = 0; i < 3; i++) {
+    tenItemNearMiss = mergeProgress("ai-tag-parallel", tenItemNearMiss, {
+      ok: true,
+      done: false,
+      tagged: 5,
+      failed: 5,
+      failure_samples: Array.from({ length: 5 }, () => ({ at, error })),
+    });
+  }
+  tenItemNearMiss = mergeProgress("ai-tag-parallel", tenItemNearMiss, {
+    ok: true,
+    done: false,
+    tagged: 6,
+    failed: 5,
+    failure_samples: Array.from({ length: 5 }, () => ({ at, error })),
+  });
+  assert.equal(detectFailureKillSwitch(tenItemNearMiss), null);
+});
+
+test("missing seen skips Tier 1 on legacy and hybrid windows until 20 stamped failures accumulate", async () => {
+  const { detectFailureKillSwitch } = await import("./operation-loop.js");
+  const at = new Date().toISOString();
+  const error = "AI call error: Model returned invalid structured tag data";
+
+  // Pure legacy samples without `seen`: skipped by Tier 1 (keep failed < 50 so Tier 2 does not trigger)
+  const legacyOnly = {
+    tagged: 100,
+    failed: 20,
+    failure_samples: Array.from({ length: 20 }, () => ({ at, error })),
+  };
+  assert.equal(detectFailureKillSwitch(legacyOnly), null);
+
+  // Hybrid window: 15 legacy unstamped samples + 5 stamped samples -> still skipped until 20 stamped failures exist
+  let hybrid: Record<string, unknown> = {
+    tagged: 500,
+    failed: 15,
+    failure_samples: Array.from({ length: 15 }, () => ({ at, error })),
+  };
+  hybrid = mergeProgress("ai-tag-parallel", hybrid, {
+    ok: true,
+    done: false,
+    tagged: 5,
+    failed: 5,
+    failure_samples: Array.from({ length: 5 }, () => ({ at, error })),
+  });
+  assert.equal(detectFailureKillSwitch(hybrid), null);
+
+  // Once 15 more stamped failures arrive (20 stamped in `recent` out of 40 items), Tier 1 fires
+  for (let i = 0; i < 3; i++) {
+    hybrid = mergeProgress("ai-tag-parallel", hybrid, {
+      ok: true,
+      done: false,
+      tagged: 5,
+      failed: 5,
+      failure_samples: Array.from({ length: 5 }, () => ({ at, error })),
+    });
+  }
+  assert.match(detectFailureKillSwitch(hybrid) ?? "", /same error/);
+
+  // Pre-`batch_size` samples with `seen` only still fall back cleanly to the prior `seen`
+  const seenOnlyBurst = {
+    tagged: 120,
+    failed: 21,
+    failure_samples: [
+      { at, error, seen: 100 },
+      ...Array.from({ length: 20 }, () => ({ at, error, seen: 140 })),
+    ],
+  };
+  assert.match(detectFailureKillSwitch(seenOnlyBurst) ?? "", /same error/);
+});
+
+test("group-profiles, bakeoff, and other structured-failure operations stamp seen and batch_size for Tier 1", async () => {
+  const { detectFailureKillSwitch } = await import("./operation-loop.js");
+  const at = new Date().toISOString();
+  const error = "Provider returned error";
+
+  let groupProfiles = mergeProgress("ai-tag-group-profiles", {}, { ok: true, done: false, profiled: 100, failed: 0, failure_samples: [] });
+  for (let i = 0; i < 4; i++) {
+    groupProfiles = mergeProgress("ai-tag-group-profiles", groupProfiles, {
+      ok: true,
+      done: false,
+      profiled: 5,
+      failed: 5,
+      failure_samples: Array.from({ length: 5 }, () => ({ at, error })),
+    });
+  }
+  assert.match(detectFailureKillSwitch(groupProfiles) ?? "", /same error/);
+
+  let bakeoff: Record<string, unknown> = {};
+  for (let i = 0; i < 5; i++) {
+    bakeoff = mergeProgress("ai-tag-bakeoff", bakeoff, {
+      ok: true,
+      done: false,
+      evaluated: 4,
+      failed: 4,
+      failure_samples: Array.from({ length: 4 }, () => ({ at, error })),
+    });
+  }
+  assert.match(detectFailureKillSwitch(bakeoff) ?? "", /same error/);
+
+  for (const [opKey, okKey] of [
+    ["shorten-item-descriptions", "shortened"],
+    ["refresh-group-metadata", "refreshed"],
+    ["tag-popsg-files", "processed"],
+  ] as const) {
+    let progress: Record<string, unknown> = {};
+    for (let i = 0; i < 4; i++) {
+      progress = mergeProgress(opKey, progress, {
+        ok: true,
+        done: false,
+        [okKey]: 5,
+        failed: 5,
+        failure_samples: Array.from({ length: 5 }, () => ({ at, error })),
+      });
+    }
+    assert.match(detectFailureKillSwitch(progress) ?? "", /same error/, opKey);
+  }
+});
+
 test("rich PDF progress drops the yield flag and clears the waiting count after applying results", () => {
   const waiting = mergeProgress("rich-pdf-extract", { yield_tick: true, submitted: 3 }, {
     ok: true, done: false, processed: 0, batch_waiting: 3, yield_tick: true,
