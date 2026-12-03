@@ -20,12 +20,14 @@
  */
 
 import { readFile, stat } from "node:fs/promises";
+import { readFileWithinLimit } from "./common/bounded-read.js";
 import { resolveUnderRoot } from "./common/path-containment.js";
 import { logger } from "./common/logger.js";
 import * as api from "./api-client";
 import { uploadPdfPage, uploadThumbnail } from "./uploader";
 import { type AiConfig, callAiVision } from "./pdf-text-sampler";
 import { indraPython, ocrPngWithIndra, ocrPngsWithIndra } from "./common/indra-ocr.js";
+import { RESCAN_SIZE_LIMIT_BYTES, RESCAN_SIZE_ERROR, rescanBatchShouldStop } from "./pdf-rescan-policy.js";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const dynamicImport = new Function("m", "return import(m)") as (m: string) => Promise<any>;
@@ -250,8 +252,6 @@ export async function processOne(
 // ── Indra rescan of one PDF ───────────────────────────────────────────────────
 
 const RESCAN_MAX_PAGES = 12;
-/** The rescan renders at most RESCAN_MAX_PAGES, so large print-ready sheets are readable (largest live: 792 MB). */
-const RESCAN_SIZE_LIMIT_BYTES = 1024 * 1024 * 1024;
 const RESCAN_MAX_RENDER_PX = 4000;
 const RESCAN_BATCH_PAUSE_MS = 2_000;
 
@@ -273,13 +273,13 @@ export async function processOneForRescan(
     sample_thumbnail_url: null,
     asset_thumbnail_url: null as string | null,
   };
-  const fileStat = await stat(fullPath);
-  if (fileStat.size > RESCAN_SIZE_LIMIT_BYTES) {
-    return { ...base, extracted_text: null, page_count: null, char_count: 0, extraction_error: "file_over_1gb" };
+  const buffer = await readFileWithinLimit(fullPath, RESCAN_SIZE_LIMIT_BYTES);
+  if (buffer === null) {
+    return { ...base, extracted_text: null, page_count: null, char_count: 0, extraction_error: RESCAN_SIZE_ERROR };
   }
 
   const mupdf = await dynamicImport("mupdf");
-  const doc = mupdf.Document.openDocument(await readFile(fullPath), "application/pdf");
+  const doc = mupdf.Document.openDocument(buffer, "application/pdf");
   let numPages = 0;
   const pngs: Buffer[] = [];
   try {
@@ -381,9 +381,8 @@ export async function runPdfBackfill(mountRoot: string, aiConfig: AiConfig): Pro
       }
     }
 
-    // A whole batch failing means the share or Indra is down, not ten bad files.
-    // Commit nothing, so those files stay in the queue.
-    if (isRescan && results.length > 1 && results.every((r) => r.extraction_error)) {
+    // Keep batches with a possible share or Indra outage queued for retry.
+    if (isRescan && rescanBatchShouldStop(results)) {
       logger.error("PDF rescan: every file in the batch failed — stopping without commit", { firstError: results[0].extraction_error });
       await api.reportPdfBackfillProgress(totalProcessed, batch.total, null, "batch_failed");
       break;
