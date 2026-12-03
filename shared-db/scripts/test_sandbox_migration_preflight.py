@@ -51,9 +51,18 @@ class AllowlistTests(unittest.TestCase):
 
     def test_refusals(self) -> None:
         for raw in ("", "2026", "20260101000000,20260101000000", "20260102000000,20260101000000",
-                    "20260905072856", "20260103000000", "20260101000000,"):
+                    "20260905072856", "20260103000000", "20260101000000,", "20261224000000"):
             with self.assertRaises(sp.Refusal, msg=raw):
                 sp.parse_sandbox_allowlist(raw, self.migrations)
+
+    def test_batch24_blocked_and_foreign_target_entries(self) -> None:
+        from production_migration_guard import FOREIGN_TARGET_MIGRATIONS
+        self.assertIn("20261224000000", sp.SANDBOX_BLOCKED)
+        self.assertIn("issue #6472", sp.SANDBOX_BLOCKED["20261224000000"])
+        entry = FOREIGN_TARGET_MIGRATIONS.get("20261224010000")
+        self.assertIsNotNone(entry)
+        self.assertEqual(entry["target"], "designflow-nonprod")
+        self.assertIn("batch 24", entry["note"])
 
     def test_issue_2204_migration_is_blocked_on_the_real_repo(self) -> None:
         from production_migration_guard import local_migrations
