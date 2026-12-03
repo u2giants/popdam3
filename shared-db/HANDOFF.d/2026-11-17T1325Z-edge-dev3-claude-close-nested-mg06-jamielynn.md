@@ -95,10 +95,9 @@ Dropbox `ai/email-to-uma-merchgroup-functions-2026-11-12.md`. Act on her reply o
 pipeline). Low priority; start only after 1–3 are idle.
 
 ## Child handoffs
-- https://github.com/popcre/shared-db/blob/main/HANDOFF.d/20261112T2100Z-edge-dev3-claude-close-nested-mg06.md
-- https://github.com/popcre/shared-db/blob/main/HANDOFF.d/20261112T2100Z-edge-dev3-claude-mg06-site-path-step6.md
+- https://github.com/popcre/shared-db/blob/e5a897027e4b8e02cbbbb8e7464063a4c7d24c55/HANDOFF.d/2026-11-12T2100Z-edge-dev3-claude-mg06-site-path-step6.md
 - https://github.com/popcre/shared-db/blob/main/HANDOFF.d/2026-11-12T2052Z-edge-dev3-claude-opa-submission-properties.md
-- [coldlion-property-feed-and-stale-tables.md (git history)](https://github.com/popcre/shared-db/blob/c2f367ba0355e51c18ac592f40ed412e2cd302b9/HANDOFF.d/2026-11-12T2052Z-edge-dev3-claude-coldlion-property-feed-and-stale-tables.md)
+- [coldlion-property-feed-and-stale-tables.md (git history)](https://github.com/popcre/shared-db/blob/0630ced132fdba39edace3248b0fb71b4b750e32/HANDOFF.d/2026-11-12T2052Z-edge-dev3-claude-coldlion-property-feed-and-stale-tables.md)
 
 ## Self-audit
 Cold-start ready: rulings quoted, every task has next action, done-when, issue or "no PR". No secrets.
