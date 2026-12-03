@@ -324,3 +324,10 @@ Live data as of 2026-11-01 7:35 AM EST had not caught up: `core.licensor` still 
 **Looks like:** ColdLion licensors such as `FORD - DESPERATE`, `CHEVY - DESPERATE`, `GENERAL MOTORS - DESPERATE`, `ANHEUSER BUSCH - DESPERATE`, and `MILLER / COORS - DESPERATE` are junk duplicates of the plain brand names.
 **Actually:** Desperate Enterprises is a company POP goes through to sub-license properties too small for POP to hold a direct license with (owner statement, Albert, 2026-11-30). The suffix marks the licensing route: the brand is licensed through Desperate Enterprises, not directly. ColdLion sends each of these once. The plain-name twins (`X-FORD`, `X-ANHEUSERBUSCH`, `X-NASA`) were PopSG backfill rows from migration `20260724021500`, already retired inactive on 2026-11-16 (shared-db #6440).
 **Do not change because:** do not merge, rename, or strip the suffix; it carries the business relationship. No ColdLion cleanup is needed.
+
+## Licensor-retired character labels are excluded from AI tagging
+
+**Looks like:** A character is active in the licensor catalog but absent from the tagging choices.
+**Actually:** The worker filters labels marked `Do Not Use`, `DNU`, or `Discontinued` before building the prompt and setting the character IDs the model can return. The same filter covers property links, co-occurrence links, and the licensor fallback list.
+**Why:** Licensors can record retirement in the label while the catalog row remains active.
+**Do not change because:** Removing the filter can offer retired labels and let AI tagging link artwork to them.
