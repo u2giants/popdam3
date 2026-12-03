@@ -25,12 +25,12 @@ Written 2026-11-25 (3:55 PM EST) by Claude (plan only; no implementation started
 |---|------|-------|----------|
 | 1 | Re-confirm findings on `main`; tell the Phase 5 session to hold batches | ⬜ open | |
 | 2 | Run the folder-rename tests in CI | ⬜ open | |
-| 3 | Rename tool: skip already-renamed rows; guard empty steps | ⬜ open | |
-| 4 | Rename tool: quoting (label, `$$`, character counts) | ⬜ open | |
-| 5 | Rename tool: checkout states, failure paths, clock | ⬜ open | |
-| 6 | Rename tool: safe revert | ⬜ open | |
+| 3 | Rename tool: skip already-renamed rows; guard empty steps | ✅ done | `tools/folder-rename/execute.mjs`, `execute.test.mjs` |
+| 4 | Rename tool: quoting (label, `$$`, character counts) | ✅ done | `tools/folder-rename/execute.mjs`, `execute.test.mjs` |
+| 5 | Rename tool: checkout states, failure paths, clock | ✅ done | `tools/folder-rename/execute.mjs`, `execute.test.mjs` |
+| 6 | Rename tool: safe revert | ✅ done | `tools/folder-rename/execute.mjs`, `execute.test.mjs` |
 | 7 | Rename tool: ShareSync check, scan state, customer/program summary, log on failure | ⬜ open | |
-| 8 | Rename tool tests against a temp folder and a stub database | ⬜ open | |
+| 8 | Rename tool tests against a temp folder and a stub database | ✅ done | `node --test tools/folder-rename/execute.test.mjs` (21 pass) |
 | 9 | Name rules: brackets, spaced ranges, space before dot | ⬜ open | |
 | 10 | Name rules: punctuated customer names in child folders | ⬜ open | |
 | 11 | Name rules: short owner names with `_finished`; rescue branch | ⬜ open | |
