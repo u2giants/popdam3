@@ -194,7 +194,6 @@ There are 11 Edge Functions. All are deployed to Supabase Edge Runtime (Deno).
 | `POST` | `/checkouts/discard` | Helper or web | Abandon a checkout, set status to `discarded` |
 | `POST` | `/checkouts/heartbeat` | Helper | Keep checkout alive, update `last_heartbeat_at` |
 | `GET` | `/checkouts/open` | Helper | List user's active checkouts on startup (to resume watchers) |
-| `POST` | `/logs` | Helper | Store audit / error events |
 
 **Token flow:** The web DAM calls `POST /tokens` with `{ action, asset_id }`. The function writes a row to `helper_tokens` (32-char random hex, 5-minute TTL) and returns a `popdam://action?token=X&assetId=Y` URL. The OS hands this URL to the running Helper. The Helper calls `/checkouts/start` with the token — which validates it is unused and unexpired, then marks it consumed.
 
