@@ -44,6 +44,9 @@ const tableQuery = (table: string) => {
         order: () => query,
         range: () => query,
         textSearch: () => query,
+        ilike: () => ({
+          limit: async () => ({ data: table === "style_groups" && state.productCode ? [{ id: "catalog-match" }] : [], error: null }),
+        }),
         abortSignal: async () => {
           if (table === "dam_search_keys") {
             state.keyCountQueries += 1;
@@ -82,7 +85,6 @@ vi.mock("../_shared/service-client.ts", () => ({
   }),
 }));
 vi.mock("../_shared/admin-auth.ts", () => ({ authenticateUser: state.authenticate }));
-vi.mock("../_shared/product-code.ts", () => ({ isProductCodeSearch: async () => state.productCode }));
 vi.mock("../_shared/search-spelling.ts", () => ({
   RARE_WORD_DOCS: 3,
   VOCABULARY_BUDGET_MS: 4000,
@@ -112,15 +114,17 @@ const embedFetch = () =>
     return Response.json({ ok: true, vector: Array(768).fill(0) });
   });
 
-const search = (query = "test phrase", signal?: AbortSignal, documentTypes?: string[]) =>
+const post = (body: Record<string, unknown>, signal?: AbortSignal) =>
   state.handler!(
     new Request("https://example.invalid", {
       method: "POST",
       headers: { Authorization: "Bearer viewer", "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "search", query, document_types: documentTypes }),
+      body: JSON.stringify(body),
       signal,
     }),
   );
+const search = (query = "test phrase", signal?: AbortSignal, documentTypes?: string[]) =>
+  post({ action: "search", query, document_types: documentTypes }, signal);
 
 describe("DAM search embedding availability", () => {
   afterEach(() => vi.useRealTimers());
@@ -161,6 +165,22 @@ describe("DAM search embedding availability", () => {
       data: name.startsWith("dam_search_semantic_anchor") ? 0.5 : [],
       error: null,
     }));
+  });
+
+  it.each([
+    { query: "friendly forest animal", productCode: false, skipped: "names_only", embedCalls: 1 },
+    { query: "TEST123", productCode: true, skipped: "product_code", embedCalls: 0 },
+  ])("PopSG hybrid search handles $query with $embedCalls embedding calls", async ({ query, productCode, skipped, embedCalls }) => {
+    state.config.push({ key: "POPSG_SEARCH_MODE", value: "hybrid" });
+    state.productCode = productCode;
+    const fetch = embedFetch();
+    vi.stubGlobal("fetch", fetch);
+
+    const response = await post({ action: "popsg-query-embedding", query });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ ok: true, mode: "hybrid", skipped });
+    expect(fetch).toHaveBeenCalledTimes(embedCalls);
   });
 
   it("retries a failed provider then returns unavailable before any keyword result", async () => {
@@ -526,14 +546,6 @@ describe("DAM search embedding availability", () => {
   });
 
   describe("#1430 search speed", () => {
-    const post = (body: Record<string, unknown>) =>
-      state.handler!(
-        new Request("https://example.invalid", {
-          method: "POST",
-          headers: { Authorization: "Bearer viewer", "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        }),
-      );
     const searchCalls = () => state.rpc.mock.calls.filter(([name]) => name === "search_dam_documents");
     const batchBodies = (fetch: ReturnType<typeof embedFetch>) =>
       fetch.mock.calls
