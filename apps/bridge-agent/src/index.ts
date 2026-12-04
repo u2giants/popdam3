@@ -1217,9 +1217,8 @@ async function processFile(file: FileCandidate) {
       // No sibling — continue
     }
 
-    // 3. Sentinel check: reads 64KB of the file header to detect the Adobe
-    //    "no PDF compatibility" marker. No mupdf needed — pure file read.
-    //    Only runs on .ai files that passed the above two checks.
+    // 3. Skip Adobe's PDF placeholder page. Native PostScript passes through
+    //    to ingest so it can be rendered on Windows.
     const isSentinel = await isAiWithoutPdfCompat(file.absolutePath);
     if (isSentinel) {
       logger.info("Skipping .ai: no PDF compat (sentinel) — recording in ignore list", { path: file.relativePath });

@@ -295,8 +295,8 @@ async function isAiWithoutPdfCompat(filePath: string): Promise<boolean> {
   // Modern format: PDF-wrapped. Do NOT byte-search for "/CompatibilityAlert" — it is
   // defined in the resource dictionary of EVERY modern .ai PDF (including fully
   // compatible artwork), so it flags essentially all files. Instead extract page-0
-  // text with mupdf and confirm the page paints no real artwork; this matches the
-  // bridge agent's shared detector. mupdf is an optional dep here (see pdf-backfill.ts),
+  // text with mupdf and confirm the page paints no real artwork.
+  // mupdf is an optional dep here (see pdf-backfill.ts),
   // so if it is unavailable we fall back to attempting PDF-based rendering.
   try {
     const mupdf: any = await dynamicImport("mupdf").catch(() => null);
