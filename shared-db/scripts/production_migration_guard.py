@@ -917,6 +917,12 @@ FOREIGN_TARGET_MIGRATIONS = {
         "issue": "#7041",
         "note": "Sandbox-only follow-up to 20261225091506 (popcre/designflow-item-master#194 step 5.1): re-points dflow.item_description_parts.item_fk from the stale dflow.\"itemHeader\" copy to plm.\"itemHeader\", the table the sandbox item service writes. The migration's own self-check refuses to run where dflow_prod exists; production keeps dflow_prod.\"itemHeader\" and has no paired half. This is target scope, not retirement.",
     },
+    "20261225162900": {
+        "target": "designflow-nonprod",
+        "project": "DesignFlow sandbox",
+        "issue": "#7099",
+        "note": "Sandbox search ranking correction. The shared preview and production lanes apply the paired version 20261225162901.",
+    },
     "20261225130703": {
         "target": "designflow-nonprod",
         "project": "DesignFlow sandbox xupnyeifmpsacrqahwwm",
