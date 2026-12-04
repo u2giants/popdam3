@@ -1,4 +1,4 @@
-/** Same deadline as the existing browser search request; never reset per batch. */
+/** Catalog-format and named-scope lookups share a deadline measured from request arrival. */
 export const SEARCH_REQUEST_TIMEOUT_MS = 30_000;
 
 export function searchRequestBudget(requestSignal: AbortSignal) {
@@ -17,7 +17,7 @@ export function searchRequestBudget(requestSignal: AbortSignal) {
   };
 }
 
-export async function withSearchRequestBudget<T>(request: Request, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
+export async function withSearchLookupBudget<T>(request: Request, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const budget = searchRequestBudget(request.signal);
   try {
     return await work(budget.signal);

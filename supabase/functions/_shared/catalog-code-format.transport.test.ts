@@ -1,14 +1,14 @@
 import { createServer } from "node:http";
 import { expect, it, vi } from "vitest";
 const serving = vi.hoisted(() => ({ handler: null as null | ((request: Request) => Promise<Response>) }));
-vi.mock("https://deno.land/std@0.168.0/http/server.ts", () => ({
+vi.mock("./http-server.ts", () => ({
   serve: (handler: typeof serving.handler) => {
     serving.handler = handler;
   },
 }));
 import { corsServe, err, json } from "./http";
 import { hasCatalogCodeFormat } from "./catalog-code-format";
-import { withSearchRequestBudget } from "./search-request-budget";
+import { withSearchLookupBudget } from "./search-request-budget";
 
 async function bounded<T>(work: Promise<T>): Promise<T> {
   let timer!: ReturnType<typeof setTimeout>;
@@ -44,7 +44,7 @@ it("the existing CORS Request signal cancels actual pending HTTP work for the fo
     return { data: true, error: null };
   });
   corsServe((request) =>
-    withSearchRequestBudget(request, async (signal) => {
+    withSearchLookupBudget(request, async (signal) => {
       try {
         return json({ format: await hasCatalogCodeFormat("ZZZ83MVSP99", read, signal) });
       } catch {
@@ -58,7 +58,9 @@ it("the existing CORS Request signal cancels actual pending HTTP work for the fo
   );
   try {
     await bounded(witnessed);
-    controller.abort();
+    const reason = new Error("Caller cancelled the search");
+    controller.abort(reason);
+    expect(read.mock.calls[0][1].reason).toBe(reason);
     expect((await result).status).toBe(503);
     await bounded(disconnected);
     expect(read).toHaveBeenCalledOnce();
