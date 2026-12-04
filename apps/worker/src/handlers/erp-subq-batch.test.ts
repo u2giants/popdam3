@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { logger } from "../logger.js";
 import {
   buildSubqSystemPrompt,
   buildSubqUserPrompt,
@@ -154,4 +155,50 @@ test("owner rulings are forced after Savant", () => {
   assert.equal(ownerRulingCategory("Spongebob framed wall art gold frame w mat 11x13\""), null);
   assert.equal(ownerRulingCategory("Disney Block MDF perpetual calendar Pooh 4.33x7\""), null);
   assert.equal(ownerRulingCategory("Mickey canvas wall art 12x16\""), null);
+});
+
+test("owner rulings recognize plural products and only the specified mats", () => {
+  assert.equal(ownerRulingCategory("MDF blocks"), "Tabletop");
+  assert.equal(ownerRulingCategory("Tall MDF signs with easel backs"), "Wall");
+  for (const mat of ["doormats", "door mats", "coir mats", "rubber mat", "outdoor mats", "shaped mats", "floor mats"]) {
+    assert.equal(ownerRulingCategory(mat), "Floor", mat);
+  }
+  for (const mat of ["cutting mat", "craft mats", "yoga mat", "desk mat", "mat"]) {
+    assert.equal(ownerRulingCategory(mat), null, mat);
+  }
+});
+
+test("small photo frames use all dimensions and explicit size or MDF cues", () => {
+  for (const size of ["8x14", "8 x 10 × 12", "14in", "12 inches", "20 x 40 cm"]) {
+    assert.equal(ownerRulingCategory(`MDF photo frames ${size}`), null, size);
+  }
+  for (const size of ["8x10", "10 inch", "10in", "20 × 25 cm", "28cm"]) {
+    assert.equal(ownerRulingCategory(`Metal picture frames ${size}`), "Tabletop", size);
+  }
+  assert.equal(ownerRulingCategory("Small picture frames"), "Tabletop");
+  assert.equal(ownerRulingCategory("MDF photo frame"), "Tabletop");
+  assert.equal(ownerRulingCategory("Die-cut MDF frames"), "Tabletop");
+  assert.equal(ownerRulingCategory("Large MDF photo frame"), null);
+  assert.equal(ownerRulingCategory("Picture frame"), null);
+});
+
+test("batch overrides only conflicting valid answers and counts those changes", async (t) => {
+  const log = t.mock.method(logger, "info");
+  const { answers } = await classifyBatchWithSubq({
+    apiKey: "k",
+    model: "savant",
+    items: ["MDF blocks", "craft mat", "door mats", "MDF blocks", "small picture frames"].map(description => ({ description })),
+    history: [],
+    chat: async () => ({
+      content: '{"0":{"c":"Wall","p":0.8},"1":{"c":"Workspace","p":0.5},"2":{"c":"Floor","p":0.7},"3":{"c":"invalid","p":1}}',
+      usage: {},
+    }),
+  });
+  assert.deepEqual([...answers.entries()], [
+    [0, { category: "Tabletop", confidence: 1, overriddenCategory: "Wall" }],
+    [1, { category: "Workspace", confidence: 0.5 }],
+    [2, { category: "Floor", confidence: 0.7 }],
+  ]);
+  assert.equal(log.mock.calls[0].arguments[1]?.answered, 3);
+  assert.equal(log.mock.calls[0].arguments[1]?.owner_ruling_overrides, 1);
 });
