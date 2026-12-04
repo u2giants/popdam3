@@ -1,6 +1,6 @@
 // Folder shortening rule engine (u2giants/popdam3#963). Pure: no Node or Deno APIs.
 // Used by the CLI planner (tools/folder-rename/plan.mjs) and the admin folder guard (Phase 6).
-const SEP = "[\\s_\\-–,.()&+]";
+const SEP = "[\\s_\\-–,.()\\[\\]&+]";
 
 function escapeRe(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -22,11 +22,21 @@ export function tidy(name) {
     .replace(/\s+/g, " ")
     .replace(/\s*-\s*(?:-\s*)+/g, " - ")
     .replace(/_{2,}/g, "_")
+    .replace(/\(\s+/g, "(")
+    .replace(/\s+\)/g, ")")
+    .replace(/\[\s+/g, "[")
+    .replace(/\s+\]/g, "]")
     .replace(/\(\s*\)/g, "")
+    .replace(/\[\s*\]/g, "")
+    .replace(/\s+\.(?=\S)/g, ".")
     .replace(/\s+_/g, " ")
     .replace(/_\s+/g, " ");
   n = n.replace(/^[\s\-_,.&+]+/, "").replace(/[\s\-_,&+]+$/, "");
   return n.replace(/\s+/g, " ").trim();
+}
+
+function termPattern(term) {
+  return term.split(/[^A-Za-z0-9]+/).filter(Boolean).map(escapeRe).join("[^A-Za-z0-9]*");
 }
 
 /** Remove whole-word occurrences of each term (case-insensitive). */
@@ -34,8 +44,10 @@ export function stripTerms(name, terms) {
   let n = name;
   const sorted = [...terms].filter(Boolean).sort((a, b) => b.length - a.length);
   for (const t of sorted) {
-    const re = new RegExp(`(^|${SEP})${escapeRe(t)}(?='?s?(?:$|${SEP}))('?s?)`, "gi");
-    n = n.replace(re, (_m, pre) => (pre && /\s/.test(pre) ? " " : pre === "" ? "" : pre));
+    const pat = termPattern(t);
+    if (!pat) continue;
+    const re = new RegExp(`(?<![A-Za-z0-9])${pat}(?:'?s)?(?![A-Za-z0-9])`, "gi");
+    n = n.replace(re, "");
   }
   return n;
 }
@@ -90,9 +102,38 @@ function contextFor(relSegs, rules) {
   return ctx;
 }
 
-/** Years standing alone in a name (not part of a date like 12.18.2023 or 2023-01). */
+const YEAR_RANGE_RE = /(?<![\d.\-\/–,])(?:19|20)\d\d(?:\s*(?:[-–]|to)\s*(?:19|20)\d\d)+(?![\d.\-\/–,])/gi;
+const STANDALONE_YEAR_RE = /(?<![\d.\-\/–,])((?:19|20)\d\d)(?![\d.\-\/–,])/g;
+
+function yearRangeSpans(seg) {
+  return [...seg.matchAll(YEAR_RANGE_RE)].map((m) => [m.index, m.index + m[0].length]);
+}
+
+function inSpans(idx, spans) {
+  return spans.some(([start, end]) => idx >= start && idx < end);
+}
+
+/** Years standing alone in a name (not part of a date like 12.18.2023 or a range like 2026 - 2027). */
 export function standaloneYears(seg) {
-  return [...seg.matchAll(/(?<![\d.\-\/,])((?:19|20)\d\d)(?![\d.\-\/,])/g)].map((m) => m[1]);
+  const spans = yearRangeSpans(seg);
+  return [...seg.matchAll(STANDALONE_YEAR_RE)]
+    .filter((m) => !inSpans(m.index, spans))
+    .map((m) => m[1]);
+}
+
+function stripStandaloneYears(name, years) {
+  if (!years.size) return name;
+  const spans = yearRangeSpans(name);
+  const re = new RegExp(`(^|${SEP})((?:19|20)\\d\\d)(?=$|${SEP})`, "g");
+  return name.replace(re, (full, pre, y, offset) => {
+    const yearStart = offset + pre.length;
+    const yearEnd = yearStart + y.length;
+    const prevCh = yearStart > 0 ? name[yearStart - 1] : "";
+    const nextCh = yearEnd < name.length ? name[yearEnd] : "";
+    if (/[\d.\-\/–,]/.test(prevCh) || /[\d.\-\/–,]/.test(nextCh)) return full;
+    if (inSpans(yearStart, spans) || !years.has(y)) return full;
+    return pre && /\s/.test(pre) ? " " : pre === "" ? "" : pre;
+  });
 }
 
 /** Customer named by a `_FINISHED` child, with or without the suffix. */
@@ -119,7 +160,8 @@ export function aliasFor(name, rules) {
 export function replaceCustomerNames(n, rules) {
   const entries = Object.entries(rules.customer_aliases).sort((a, b) => b[0].length - a[0].length);
   for (const [k, v] of entries) {
-    const pat = k.split(/[^A-Za-z0-9]+/).filter(Boolean).map(escapeRe).join("[^A-Za-z0-9]*");
+    const pat = termPattern(k);
+    if (!pat) continue;
     n = n.replace(new RegExp(`(?<![A-Za-z0-9])${pat}(?![A-Za-z0-9])`, "gi"), v);
   }
   return n;
@@ -176,7 +218,7 @@ export function proposeName(name, relParents, rules, opts = {}) {
   // 2. Customer short names.
   if (isCustomerFolder === "customer") {
     const alias = aliasFor(name, rules);
-    if (alias) applied.push("customer_alias");
+    if (alias && alias !== name) applied.push("customer_alias");
     return { name: alias ?? name, applied };
   }
   if (isCustomerFolder === "finished") {
@@ -184,7 +226,7 @@ export function proposeName(name, relParents, rules, opts = {}) {
     const m = name.match(new RegExp(`^(.*?)(${escapeRe(fb.suffix)})?$`, "i"));
     let n = m[1];
     const alias = aliasFor(n, rules);
-    if (alias) {
+    if (alias && alias !== n) {
       n = alias;
       applied.push("customer_alias");
     }
@@ -224,8 +266,8 @@ export function proposeName(name, relParents, rules, opts = {}) {
     const years = new Set(relParents.flatMap(standaloneYears));
     if (ctx.yearParent) years.add(ctx.yearParent);
     if (years.size) {
-      n = stripTerms(n, [...years].filter((y) => standaloneYears(n).includes(y)));
-      n = n.replace(/(?<![A-Za-z])(FH|FW|SS|SP|HO)((?:19|20)\d\d)(?![\d.\-\/,])/gi, (m, code, y) => (years.has(y) ? code : m));
+      n = stripStandaloneYears(n, years);
+      n = n.replace(/(?<![A-Za-z])(FH|FW|SS|SP|HO)((?:19|20)\d\d)(?![\d.\-\/–,])/gi, (m, code, y) => (years.has(y) ? code : m));
       if (n !== before) n = tidy(n);
     }
     if (n !== before) applied.push("strip_year");
@@ -294,7 +336,7 @@ export function planRenames(dirs, rules, opts = {}) {
       if (p.applied.length === 0) continue;
       const oldName = p.d.slice(p.d.lastIndexOf("/") + 1);
       if (
-        p.name.replace(/^_/, "").trim().length < 3 && !(p.applied.length === 1 && p.applied[0] === "customer_alias") &&
+        p.name.replace(/^_/, "").trim().length < 3 && !p.applied.includes("customer_alias") &&
         replaceCustomerNames(oldName, rules) !== oldName
       ) {
         p.name = replaceCustomerNames(oldName, rules);
@@ -303,7 +345,7 @@ export function planRenames(dirs, rules, opts = {}) {
         attention.push({ kind: "would_be_empty", old_path: p.d, proposed: "", note: "kept old name" });
         p.name = p.d.slice(p.d.lastIndexOf("/") + 1);
         p.applied = [];
-      } else if (p.name.replace(/^_/, "").length < 3 && !(p.applied.length === 1 && p.applied[0] === "customer_alias")) {
+      } else if (p.name.replace(/^_/, "").length < 3 && !p.applied.includes("customer_alias")) {
         attention.push({ kind: "fragment_under_3", old_path: p.d, proposed: p.name, note: "kept old name" });
         p.name = p.d.slice(p.d.lastIndexOf("/") + 1);
         p.applied = [];
