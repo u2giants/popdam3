@@ -126,7 +126,7 @@ All POP apps share one Supabase backend. Keep shared-db work isolated:
 
 ## Multi-model AI usage in code
 
-Model locations, structured-output contract, Exacto routing, endpoint pinning, bake-off rules, and Google/DeepSeek keys are documented in [docs/MODEL_RULES.md](MODEL_RULES.md). Quirks that look like bugs are in [docs/KNOWN_QUIRKS.md](KNOWN_QUIRKS.md). Before changing any model reference, read those files — a model is configured in several places (dmin_config.AI_TASK_MODELS, worker handlers, bridge/windows samplers).
+Model locations, structured-output contract, shared-registry provider routing, endpoint pinning, bake-off rules, and Google/DeepSeek keys are documented in [docs/MODEL_RULES.md](MODEL_RULES.md). Quirks that look like bugs are in [docs/KNOWN_QUIRKS.md](KNOWN_QUIRKS.md). Before changing any model reference, read those files — a model is configured in several places (dmin_config.AI_TASK_MODELS, worker handlers, bridge/windows samplers).
 
 ## Repository structure
 

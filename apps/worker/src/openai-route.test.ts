@@ -46,7 +46,9 @@ test("switch set to openrouter keeps the OpenRouter path", async () => {
     await chatCompletion("or-key", { model: "openai/gpt-6-luna", messages: [{ role: "user", content: "x" }] });
     assert.equal(f.calls[0].url, "https://openrouter.ai/api/v1/chat/completions");
     assert.equal(f.calls[0].auth, "Bearer or-key");
-    assert.equal(f.calls[0].body.model, "openai/gpt-6-luna:exacto");
+    assert.equal(f.calls[0].body.model, "openai/gpt-6-luna");
+    // No registry rules: the shared rule sorts the full provider list by price (popcre/shared-db#7499).
+    assert.deepEqual(f.calls[0].body.provider, { sort: "price", require_parameters: true });
   } finally { f.restore(); setOpenAiRoutingLoaderForTests(null); }
 });
 
