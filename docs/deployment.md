@@ -13,8 +13,8 @@ Every production change follows this path:
 
 1. Develop on a feature branch and open a pull request targeting `main`. Verify the GitHub remote with `git remote -v` and push to the remote whose URL is `https://github.com/u2giants/popdam3.git`; do not assume a remote alias identifies GitHub. Let required checks pass before merging through the normal protected path. Do not push application changes directly to `main`.
 2. GitHub Actions evaluates path filters and runs the relevant workflow(s).
-3. For frontend changes: `publish-frontend.yml` builds the React app, builds a Docker image with `Dockerfile.ci`, pushes it to GHCR as `ghcr.io/u2giants/popdam-frontend:latest`, `:sha-<short-sha>`, and `:<short-sha>` using `GHCR_PAT` when present, otherwise the workflow `GITHUB_TOKEN`, then calls the Coolify deploy API.
-4. Coolify receives the webhook, pulls `:latest` from GHCR, and replaces the running container. No SSH is involved.
+3. For frontend changes: `publish-frontend.yml` builds the React app, builds a Docker image with `Dockerfile.ci`, pushes it to GHCR as `ghcr.io/u2giants/popdam-frontend:latest`, `:sha-<full-sha>`, `:sha-<short-sha>`, and `:<short-sha>` using `GHCR_PAT` when present, otherwise the workflow `GITHUB_TOKEN`, then pins Coolify to `:sha-<full-sha>` and calls the deploy API.
+4. Coolify receives the webhook, pulls the pinned image from GHCR, and replaces the running container. The workflow checks the live `/version.json` against the target commit.
 5. For Supabase edge-function changes: `deploy-supabase.yml` deploys all edge functions, then auto-generates and commits `src/integrations/supabase/types.ts`. Shared database structure changes are authored in canonical `popcre/shared-db` on a feature branch and pull request, then applied through its governed workflow; they are never run from this repository.
 6. For pushes to `main` that change files under `apps/worker/`, Railway detects the change and triggers its own rebuild automatically — no GitHub Actions step required. GitHub's green `popdam / production` deployment badge is Railway worker status, not proof that the frontend has deployed.
 
@@ -38,7 +38,7 @@ A missing image-pin credential or a rejected PATCH stops deployment before the d
 | Name | File | Trigger | What it does |
 |------|------|---------|-------------|
 | CI | `ci.yml` | Push or PR to `main` | Lint, test, and build the frontend with Bun. No deployment. |
-| Publish Frontend Image | `publish-frontend.yml` | Push to `main` touching `src/**`, `public/**`, `index.html`, `package.json`, `package-lock.json`, `vite.config.ts`, `tailwind.config.ts`, `postcss.config.js`, `tsconfig*.json`, `Dockerfile`, `Dockerfile.ci`, `nginx.conf`, or the workflow file; also `workflow_dispatch` | `npm ci` → `vite build` → GHCR login via `GHCR_PAT` or `GITHUB_TOKEN` → `docker/build-push-action` with `Dockerfile.ci` → push to GHCR (`:latest`, `:sha-<sha>`, `:<sha>`) → POST Coolify deploy API |
+| Publish Frontend Image | `publish-frontend.yml` | Push to `main` touching `src/**`, `public/**`, `index.html`, `package.json`, `package-lock.json`, `vite.config.ts`, `tailwind.config.ts`, `postcss.config.js`, `tsconfig*.json`, `Dockerfile`, `Dockerfile.ci`, `nginx.conf`, or the workflow file; also `workflow_dispatch` | `npm ci` → `vite build` → GHCR login via `GHCR_PAT` or `GITHUB_TOKEN` → `docker/build-push-action` with `Dockerfile.ci` → push to GHCR (`:latest`, `:sha-<full-sha>`, `:sha-<short-sha>`, `:<short-sha>`) → pin full-SHA tag in Coolify → POST deploy → verify live commit |
 | Deploy Supabase Edge Functions | `deploy-supabase.yml` | Push to `main` touching `supabase/functions/**` or the workflow file; also `workflow_dispatch` | Deploy all edge functions except `_shared` and fail the job if any deploy fails → generate TypeScript types → commit types back to `main` with `[skip ci]` |
 | Edge Functions Format | `edge-functions-format.yml` | Push or PR to `main` touching `supabase/functions/**/*.ts`; also `workflow_dispatch` | Runs `deno fmt` on `supabase/functions/` and commits any formatting changes back |
 | Publish Bridge Agent | `publish-bridge-agent.yml` | Push to `main` touching `apps/bridge-agent/**` or `packages/path-filters/**`; also tags matching `bridge-v*` | Builds and pushes Docker image `ghcr.io/u2giants/popdam-bridge` to GHCR with tags `:latest`, `:stable`, `:v{version}`, `:<sha>`; upserts `BRIDGE_LATEST_BUILD` in `admin_config` via Supabase PostgREST |
@@ -74,7 +74,7 @@ maintaining GitHub secrets; do not create accounts or change their permissions.
 ### Frontend GHCR Package Access
 
 What changed:
-`publish-frontend.yml` logs in to GHCR with `GHCR_PAT` when present, otherwise `GITHUB_TOKEN`, uses Docker's official login/build-push actions, and pushes `popdam-frontend:latest`, `:sha-<sha>`, and `:<sha>`. It also supports `workflow_dispatch` for manual redeploys.
+`publish-frontend.yml` logs in to GHCR with `GHCR_PAT` when present, otherwise `GITHUB_TOKEN`, uses Docker's official login/build-push actions, and pushes `popdam-frontend:latest`, `:sha-<full-sha>`, `:sha-<short-sha>`, and `:<short-sha>`. It also supports `workflow_dispatch` for manual redeploys.
 
 Why:
 On 2026-06-10, production stayed on commit `8c0508d` because later frontend workflows passed build but failed before publishing a newer GHCR `:latest` image. Verified failures were `permission_denied: write_package` for `GITHUB_TOKEN` and `denied` for the existing `GHCR_PAT` retry; the fixed workflow uses a valid package-write `GHCR_PAT` fallback for the user-scoped package.
@@ -106,7 +106,7 @@ Shared-db #4111 and PopDAM #275 are closed. The #275 UI proof passed 53 administ
 A frontend deployment is not proven live until all four checks pass:
 
 1. The `Publish Frontend Image` GitHub Actions run is green.
-2. GHCR has fresh `ghcr.io/u2giants/popdam-frontend:latest`, `:sha-<short-sha>`, and `:<short-sha>` tags for the target commit.
+2. GHCR has fresh `ghcr.io/u2giants/popdam-frontend:latest`, `:sha-<full-sha>`, `:sha-<short-sha>`, and `:<short-sha>` tags for the target commit.
 3. Coolify's deployment record is `finished`; a successful API response only means the deployment was queued.
 4. Both `https://dam.designflow.app/library` and `https://sg.designflow.app/library` return HTTP 200 with a fresh `Last-Modified` header or new asset hash.
 
@@ -125,7 +125,9 @@ Why:
 This kept Coolify's compose project, labels, network, restart policy, and container name ownership intact while bypassing the broken GHCR push. The first local image served `403` because `dist/` files copied into nginx as unreadable (`index.html` mode `600`, asset directories `700`); `Dockerfile.ci` now runs `chmod -R a+rX /usr/share/nginx/html` to make future images nginx-readable.
 
 Future sessions should:
-Prefer the normal GitHub Actions → GHCR → Coolify path. If GHCR is down or package permissions block an urgent deploy and the shell is already on the VPS, build the frontend image locally, verify it is tagged `ghcr.io/u2giants/popdam-frontend:latest`, then recreate only the Coolify service from `/data/coolify/applications/qxj8a0j3tpa9lq4q5rs6pezy/docker-compose.yaml`. After recreation, verify `docker ps` reports the container healthy and `curl -I https://sg.designflow.app/library` returns `200`. Do not use this as the routine path; fix GHCR package access afterward.
+Prefer the normal GitHub Actions → GHCR → Coolify path. If GHCR is down or package permissions block an urgent deploy and the shell is already on the VPS, build from a clean checkout of the target commit with `docker build --build-arg APP_COMMIT="$(git rev-parse HEAD)" -t "ghcr.io/u2giants/popdam-frontend:sha-$(git rev-parse HEAD)" .`.
+
+Use the Coolify application's generated Compose file under `/data/coolify/applications/qxj8a0j3tpa9lq4q5rs6pezy/`. If its frontend service references a different tag, add a temporary Compose override setting only that service's `image` to the locally built full-SHA tag. Pass the original file first and the override second with `-f` to both Compose commands. Confirm the target image with `docker compose config --images`, then run `docker compose up -d --pull never --no-deps --force-recreate <frontend-service>`. Verify container health, the target commit at `https://dam.designflow.app/version.json`, and HTTP 200 at `https://sg.designflow.app/library`. Once GHCR access is restored, publish and redeploy through the normal workflow to reconcile Coolify's saved pin.
 
 ---
 
@@ -134,7 +136,8 @@ Prefer the normal GitHub Actions → GHCR → Coolify path. If GHCR is down or p
 **Frontend image:** `ghcr.io/u2giants/popdam-frontend`
 
 Tags pushed on every qualifying push to `main`:
-- `:latest` — what Coolify pulls on deploy
+- `:latest` — moving tag for the last published build
+- `:sha-<full-sha>` — immutable tag pinned in Coolify for deployment
 - `:sha-<git-short-sha>` — immutable rollback/audit tag preferred by the CI/CD rules
 - `:<git-short-sha>` — immutable tag for rollback (e.g., `ghcr.io/u2giants/popdam-frontend:a3f2c1d`)
 
@@ -156,14 +159,14 @@ Tags pushed when `apps/bridge-agent/**` changes:
 
 ## Coolify
 
-**How it is triggered:** GitHub Actions POSTs to the Coolify REST API after pushing the image to GHCR:
+**How it is triggered:** GitHub Actions POSTs to the Coolify REST API after publishing the image and setting the application’s `docker_registry_image_tag` to `sha-<full-sha>` via PATCH:
 
 ```
-GET/POST $COOLIFY_URL/api/v1/deploy?uuid=$COOLIFY_APP_UUID&force=false
+POST $COOLIFY_URL/api/v1/deploy?uuid=$COOLIFY_APP_UUID&force=false
 Authorization: Bearer $COOLIFY_TOKEN
 ```
 
-Coolify then pulls `ghcr.io/u2giants/popdam-frontend:latest` and replaces the running container. No SSH. No `docker run` on the server.
+Coolify then pulls `ghcr.io/u2giants/popdam-frontend:sha-<full-sha>` and replaces the running container. No SSH. No `docker run` on the server.
 
 **App UUID:** `qxj8a0j3tpa9lq4q5rs6pezy`
 
@@ -177,7 +180,7 @@ Coolify then pulls `ghcr.io/u2giants/popdam-frontend:latest` and replaces the ru
 
 **What Coolify owns:** container lifecycle, restart policy, health checks, domain bindings. Domain `dam.designflow.app` is routed via Docker labels that Coolify applies. Domain `sg.designflow.app` is routed via a Traefik file provider at `/data/coolify/proxy/dynamic/popdam-sg.yml` on the VPS host (bind-mounted into `coolify-proxy`), using a `@docker` cross-provider service reference to the same `popdam-frontend` container.
 
-**Private GHCR pull credential:** Coolify's deployment helper uses the VPS Docker credential file (`/root/.docker/config.json`) to pull `ghcr.io/u2giants/popdam-frontend:latest`. Do not store the token value in docs or commit it to the repo. If Coolify logs `error from registry: unauthorized`, refresh the VPS Docker login for `ghcr.io`, then rerun the GitHub Actions workflow so the deploy still follows the normal CI → GHCR → Coolify path.
+**Private GHCR pull credential:** Coolify's deployment helper uses the VPS Docker credential file (`/root/.docker/config.json`) to pull `ghcr.io/u2giants/popdam-frontend:sha-<full-sha>`. Do not store the token value in docs or commit it to the repo. If Coolify logs `error from registry: unauthorized`, refresh the VPS Docker login for `ghcr.io`, then rerun the GitHub Actions workflow so the deploy still follows the normal CI → GHCR → Coolify path.
 
 ---
 
