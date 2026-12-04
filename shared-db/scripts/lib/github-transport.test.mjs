@@ -8,6 +8,9 @@
 
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import {
   runGitHubCommand,
   ghCommandTimeoutMs,
@@ -19,6 +22,8 @@ import {
   GitHubTransportError,
   spawnGitHub,
   isRateLimitExhausted,
+  isReadTokenUnavailable,
+  hostQuotaLatch,
   rateLimitMaxWaitMs,
   rateLimitResetDelayMs,
   realBucketResetDelayMs,
@@ -415,4 +420,280 @@ test('a timed-out read is never retried even when its stderr looks transient (re
   const executor = () => { calls += 1; const e = new Error('ETIMEDOUT'); e.code = 'ETIMEDOUT'; e.stderr = 'connection timed out'; throw e }
   assert.throws(() => runGitHubCommand(['api', 'repos/o/r'], { executor, wait: () => {}, reportStderr: () => {}, timeoutMs: 1000 }), /was killed/)
   assert.equal(calls, 1)
+})
+
+// ---------------------------------------------------------------------------
+// #6780: DFLOW_GITHUB_READ_TOKEN routing, budget, 404, latch, and env injection
+// ---------------------------------------------------------------------------
+
+test('DFLOW_GITHUB_READ_TOKEN routes reads via App token while writes keep GH_TOKEN (#6780)', () => {
+  const seen = []
+  const executor = (_bin, args, options) => {
+    seen.push({ args, ghToken: options.env?.GH_TOKEN, githubToken: options.env?.GITHUB_TOKEN })
+    return '{"ok":true}'
+  }
+  const env = { DFLOW_GITHUB_READ_TOKEN: 'app-read-tok', GH_TOKEN: 'op-tok', GITHUB_TOKEN: 'actions-tok' }
+  assert.deepEqual(ghJson(['api', 'repos/o/r/pulls'], { executor, env, wait: noWait }), { ok: true })
+  assert.deepEqual(ghJson(['api', '-X', 'POST', 'repos/o/r/issues/1/comments'], { executor, env, input: '{"body":"hi"}', wait: noWait }), { ok: true })
+  assert.equal(seen.length, 2)
+  assert.equal(seen[0].ghToken, 'app-read-tok', 'read uses DFLOW_GITHUB_READ_TOKEN as GH_TOKEN')
+  assert.equal(seen[1].ghToken, 'op-tok', 'write keeps caller GH_TOKEN')
+})
+
+test('DFLOW_GITHUB_READ_TOKEN overrides GITHUB_TOKEN when GH_TOKEN is unset and restores it on fallback (#6780)', () => {
+  const seen = []
+  const executor = (_bin, _args, options) => {
+    seen.push({ ghToken: options.env?.GH_TOKEN, githubToken: options.env?.GITHUB_TOKEN })
+    if (options.env?.GH_TOKEN === 'app-read-tok') {
+      const error = new Error('Command failed')
+      error.stderr = 'HTTP 403: Resource not accessible by integration'
+      throw error
+    }
+    return '{"ok":true}'
+  }
+  const printed = []
+  const out = ghJson(['api', 'repos/o/r/pulls'], {
+    executor,
+    env: { DFLOW_GITHUB_READ_TOKEN: 'app-read-tok', GITHUB_TOKEN: 'actions-tok' },
+    wait: noWait,
+    reportStderr: (t) => printed.push(t),
+  })
+  assert.deepEqual(out, { ok: true })
+  assert.deepEqual(seen, [
+    { ghToken: 'app-read-tok', githubToken: 'actions-tok' },
+    { ghToken: undefined, githubToken: 'actions-tok' },
+  ])
+  assert.equal(printed.length, 1)
+  assert.match(printed[0], /falling back to GH_TOKEN/)
+})
+
+test('attempts: 1 strictly spends at most one wire call even when readToken is refused (#6780)', () => {
+  for (const stderr of [
+    'HTTP 403: Resource not accessible by integration',
+    'HTTP 401: Bad credentials',
+    RATE_LIMITED,
+    'HTTP 502 Bad Gateway',
+  ]) {
+    const calls = []
+    const executor = (_bin, args, options) => {
+      calls.push({ args, ghToken: options.env?.GH_TOKEN })
+      const error = new Error('Command failed')
+      error.stderr = stderr
+      throw error
+    }
+    assert.throws(
+      () => runGitHubCommand(['api', 'repos/o/r/pulls'], {
+        executor,
+        attempts: 1,
+        env: { DFLOW_GITHUB_READ_TOKEN: 'app-read-tok', GH_TOKEN: 'op-tok' },
+        wait: () => assert.fail('attempts: 1 must not wait'),
+        reportStderr() {},
+      }),
+      (error) => error instanceof GitHubTransportError,
+    )
+    assert.equal(calls.length, 1, `attempts: 1 must spend exactly 1 call for ${stderr}`)
+    assert.equal(calls[0].ghToken, 'app-read-tok')
+  }
+})
+
+test('read-token fallback and transient retries share ONE total attempt budget (#6780)', () => {
+  const tokens = []
+  const executor = (_bin, _args, options) => {
+    tokens.push(options.env?.GH_TOKEN)
+    const error = new Error('Command failed')
+    error.stderr = options.env?.GH_TOKEN === 'app-read-tok'
+      ? 'HTTP 403: Resource not accessible by integration'
+      : 'HTTP 502 Bad Gateway'
+    throw error
+  }
+  assert.throws(
+    () => runGitHubCommand(['api', 'repos/o/r/pulls'], {
+      executor,
+      attempts: 4,
+      env: { DFLOW_GITHUB_READ_TOKEN: 'app-read-tok', GH_TOKEN: 'op-tok' },
+      wait: noWait,
+      reportStderr() {},
+    }),
+    (error) => error instanceof GitHubTransportError && /502/.test(error.message),
+  )
+  assert.deepEqual(tokens, ['app-read-tok', 'op-tok', 'op-tok', 'op-tok'], 'total calls across readToken + GH_TOKEN must equal attempts (4), never 2*attempts')
+})
+
+test('transient errors on readToken count against the same shared budget before fallback (#6780)', () => {
+  const tokens = []
+  const executor = (_bin, _args, options) => {
+    tokens.push(options.env?.GH_TOKEN)
+    if (tokens.length <= 2) {
+      const error = new Error('Command failed')
+      error.stderr = 'HTTP 502 Bad Gateway'
+      throw error
+    }
+    if (tokens.length === 3) {
+      const error = new Error('Command failed')
+      error.stderr = 'HTTP 401: Bad credentials'
+      throw error
+    }
+    return '{"ok":true}'
+  }
+  const out = ghJson(['api', 'repos/o/r/pulls'], {
+    executor,
+    attempts: 4,
+    env: { DFLOW_GITHUB_READ_TOKEN: 'app-read-tok', GH_TOKEN: 'op-tok' },
+    wait: noWait,
+    reportStderr() {},
+  })
+  assert.deepEqual(out, { ok: true })
+  assert.deepEqual(tokens, ['app-read-tok', 'app-read-tok', 'app-read-tok', 'op-tok'])
+})
+
+test('HTTP 404 with DFLOW_GITHUB_READ_TOKEN costs one call and stays quiet when expected (#6780)', () => {
+  const calls = []
+  const printed = []
+  const executor = (_bin, args, options) => {
+    calls.push({ args, ghToken: options.env?.GH_TOKEN })
+    const error = new Error('Command failed')
+    error.stderr = 'HTTP 404: Not Found'
+    throw error
+  }
+  assert.throws(() => runGitHubCommand(['api', 'repos/o/r/git/ref/heads/missing'], {
+    executor,
+    attempts: 4,
+    env: { DFLOW_GITHUB_READ_TOKEN: 'app-read-tok', GH_TOKEN: 'op-tok' },
+    expectedFailure: /HTTP 404/i,
+    wait: noWait,
+    reportStderr: (t) => printed.push(t),
+  }))
+  assert.equal(calls.length, 1, '404 must cost exactly one call even with readToken')
+  assert.equal(printed.length, 0, 'expected 404 must stay quiet')
+})
+
+test('ETIMEDOUT on readToken fails in one call and never falls back to GH_TOKEN (#6780)', () => {
+  const calls = []
+  const executor = (_bin, _args, options) => {
+    calls.push(options.env?.GH_TOKEN)
+    const error = new Error('spawnSync gh ETIMEDOUT')
+    error.code = 'ETIMEDOUT'
+    error.stderr = ''
+    throw error
+  }
+  assert.throws(
+    () => runGitHubCommand(['api', 'repos/o/r'], {
+      executor,
+      attempts: 4,
+      readToken: 'app-read-tok',
+      wait: noWait,
+      reportStderr() {},
+      timeoutMs: 2000,
+    }),
+    /did not answer within 2s and was killed/,
+  )
+  assert.deepEqual(calls, ['app-read-tok'])
+})
+
+test('quotaLatch and repository probe are preserved across readToken and GH_TOKEN fallback (#6780)', () => {
+  let latchReads = 0
+  const latched = {
+    read() { latchReads += 1; return NOW_MS + 120_000 },
+    write() { assert.fail('must not write when already latched') },
+  }
+  let wireCalls = 0
+  assert.throws(
+    () => runGitHubCommand(['api', 'repos/o/r/pulls'], {
+      executor: () => { wireCalls += 1; return '{}' },
+      env: { DFLOW_GITHUB_READ_TOKEN: 'app-read-tok', GH_TOKEN: 'op-tok' },
+      quotaLatch: latched,
+      now: () => NOW_MS,
+      maxRateLimitWaitMs: 0,
+      reportStderr() {},
+    }),
+    (error) => error.quotaLatched === true && error.rateLimitExhausted === true,
+  )
+  assert.equal(latchReads, 1, 'readToken attempt must consult quotaLatch')
+  assert.equal(wireCalls, 0, 'latched readToken must not send a wire call')
+
+  // When readToken falls back to GH_TOKEN and GH_TOKEN hits rate limit with
+  // contradicting rate_limit probe, repository probe must still run.
+  const nowS = Math.floor(NOW_MS / 1000)
+  const realReset = nowS + 300
+  const calls = []
+  let opFailed = 0
+  const executor = (_bin, args, options) => {
+    const joined = args.join(' ')
+    calls.push({ joined, ghToken: options.env?.GH_TOKEN })
+    if (options.env?.GH_TOKEN === 'app-read-tok') {
+      const e = new Error('Command failed'); e.stderr = 'HTTP 403: Resource not accessible by integration'; throw e
+    }
+    if (joined === 'api -i rate_limit') return rateLimitResponse(nowS + 3600, 5000)
+    if (joined === 'api -i repos/o/r') {
+      const e = new Error('Command failed')
+      e.stdout = `HTTP/2.0 403 Forbidden\nX-Ratelimit-Remaining: 0\nX-Ratelimit-Reset: ${realReset}\n\n{}`
+      e.stderr = RATE_LIMITED
+      throw e
+    }
+    if (opFailed < 1) { opFailed += 1; const e = new Error('Command failed'); e.stderr = RATE_LIMITED; throw e }
+    return '{"ok":true}'
+  }
+  const waits = []
+  const latchWrites = []
+  const out = ghJson(['api', 'repos/o/r/pulls'], {
+    executor,
+    env: { DFLOW_GITHUB_READ_TOKEN: 'app-read-tok', GH_TOKEN: 'op-tok' },
+    repository: 'o/r',
+    quotaLatch: { read: () => null, write: (args, resetMs) => latchWrites.push({ args, resetMs }) },
+    wait: (ms) => waits.push(ms),
+    now: () => NOW_MS,
+    maxRateLimitWaitMs: OPTED_MS,
+    reportStderr() {},
+  })
+  assert.deepEqual(out, { ok: true })
+  assert.deepEqual(calls, [
+    { joined: 'api repos/o/r/pulls', ghToken: 'app-read-tok' },
+    { joined: 'api repos/o/r/pulls', ghToken: 'op-tok' },
+    { joined: 'api -i rate_limit', ghToken: 'op-tok' },
+    { joined: 'api -i repos/o/r', ghToken: 'op-tok' },
+    { joined: 'api repos/o/r/pulls', ghToken: 'op-tok' },
+  ])
+  assert.deepEqual(waits, [301000])
+  assert.equal(latchWrites.length, 1)
+})
+
+test('hostQuotaLatch isolates GH_TOKEN, GITHUB_TOKEN, and App read token identities (#6780)', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'gh-latch-6780-'))
+  try {
+    const appLatch = hostQuotaLatch({ GITHUB_QUOTA_LATCH_DIR: dir, GH_TOKEN: 'app-tok', GITHUB_TOKEN: 'actions-tok' })
+    const opLatch = hostQuotaLatch({ GITHUB_QUOTA_LATCH_DIR: dir, GH_TOKEN: 'op-tok', GITHUB_TOKEN: 'actions-tok' })
+    const actionsLatch = hostQuotaLatch({ GITHUB_QUOTA_LATCH_DIR: dir, GITHUB_TOKEN: 'actions-tok' })
+    appLatch.write(['api', 'repos/o/r'], NOW_MS + 60_000)
+    assert.equal(appLatch.read(['api', 'repos/o/r']), NOW_MS + 60_000)
+    assert.equal(opLatch.read(['api', 'repos/o/r']), null, 'GH_TOKEN latch must not be blocked by App token')
+    assert.equal(actionsLatch.read(['api', 'repos/o/r']), null, 'GITHUB_TOKEN latch must not be blocked by GH_TOKEN/App token')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('custom executor without env/readToken ignores process.env.DFLOW_GITHUB_READ_TOKEN, and readToken: null disables env (#6780)', () => {
+  const saved = process.env.DFLOW_GITHUB_READ_TOKEN
+  process.env.DFLOW_GITHUB_READ_TOKEN = 'ambient-app-tok'
+  try {
+    let seenOptions = null
+    runGitHubCommand(['api', 'repos/o/r'], {
+      executor: (_b, _a, o) => { seenOptions = o; return '{}' },
+    })
+    assert.equal(seenOptions.env, undefined, 'custom executor without env/readToken keeps caller token binding')
+
+    let seenDisabled = null
+    runGitHubCommand(['api', 'repos/o/r'], {
+      executor: (_b, _a, o) => { seenDisabled = o; return '{}' },
+      env: { DFLOW_GITHUB_READ_TOKEN: 'app-tok', GH_TOKEN: 'op-tok' },
+      readToken: null,
+    })
+    assert.equal(seenDisabled.env.GH_TOKEN, 'op-tok', 'explicit readToken: null disables DFLOW_GITHUB_READ_TOKEN')
+    assert.equal(isReadTokenUnavailable({ stderr: 'HTTP 404: Not Found' }), false)
+    assert.equal(isReadTokenUnavailable({ stderr: 'HTTP 403: Resource not accessible by integration' }), true)
+    assert.equal(isReadTokenUnavailable({ stderr: 'HTTP 401: Bad credentials' }), true)
+  } finally {
+    if (saved === undefined) delete process.env.DFLOW_GITHUB_READ_TOKEN
+    else process.env.DFLOW_GITHUB_READ_TOKEN = saved
+  }
 })

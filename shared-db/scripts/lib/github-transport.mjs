@@ -129,6 +129,17 @@ export function isRateLimitExhausted(error) {
   return RATE_LIMIT_EXHAUSTED.test(text) && RATE_LIMIT_STATUS.test(text)
 }
 
+const READ_TOKEN_UNAVAILABLE =
+  /HTTP (?:401|403|429)\b|Resource not accessible by integration|Bad credentials/i
+
+export function isReadTokenUnavailable(error) {
+  const text = String(error?.stderr ?? error?.message ?? error ?? '')
+  return READ_TOKEN_UNAVAILABLE.test(text) ||
+    error?.status === 401 ||
+    error?.status === 403 ||
+    error?.status === 429
+}
+
 // OPT-IN. Unset means 0: fail fast, exactly as before this wait existed. Only a
 // step that holds no lock sets GITHUB_RATE_LIMIT_MAX_WAIT_SECONDS (e.g. 900). A
 // lock-holding step therefore never waits, whether or not anyone remembered to
@@ -327,48 +338,60 @@ export function isMutatingCall(args) {
  * @param {RegExp}   [opts.expectedFailure] A failure that is an ANSWER, not a
  *        fault (e.g. HTTP 404 for "does this ref exist?"). Never re-printed to
  *        stderr, never retried, still thrown.
+ * @param {object}   [opts.env] Environment variables (defaults to process.env).
+ * @param {string|null} [opts.readToken] Optional read-only App token override
+ *        (defaults to env.DFLOW_GITHUB_READ_TOKEN for default executor or
+ *        explicitly injected env).
  */
-export function runGitHubCommand(args, {
-  executor = execFileSync,
-  wait = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms),
-  attempts = 4,
-  idempotentWrite = false,
-  expectedFailure = null,
-  wrapError = null,
-  reportStderr = (text) => process.stderr.write(text),
-  maxBuffer = 64 * 1024 * 1024,
-  input,
-  encoding = 'utf8',
-  // A caller that asked for exactly ONE attempt asked never to be replayed --
-  // a locked reviewer wire budget counts every request, and a quota wait costs
-  // an uncounted probe plus a replay. It therefore fails fast by default.
-  maxRateLimitWaitMs = attempts <= 1 ? 0 : rateLimitMaxWaitMs(),
-  now = Date.now,
-  // Only the real binary shares the host latch by default. An injected fake
-  // executor is a test fixture and must never read or write the machine's latch.
-  quotaLatch = executor === execFileSync ? hostQuotaLatch() : null,
-  // Only the real binary probes the real bucket by default; tests inject it.
-  repository = executor === execFileSync ? (process.env.GITHUB_REPOSITORY || null) : null,
-  timeoutMs = ghCommandTimeoutMs(),
-} = {}) {
+export function runGitHubCommand(args, options = {}) {
+  const {
+    executor = execFileSync,
+    wait = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms),
+    attempts = 4,
+    idempotentWrite = false,
+    expectedFailure = null,
+    wrapError = null,
+    reportStderr = (text) => process.stderr.write(text),
+    maxBuffer = 64 * 1024 * 1024,
+    input,
+    encoding = 'utf8',
+    env = process.env,
+    // A caller that asked for exactly ONE attempt asked never to be replayed --
+    // a locked reviewer wire budget counts every request, and a quota wait costs
+    // an uncounted probe plus a replay. It therefore fails fast by default.
+    maxRateLimitWaitMs = attempts <= 1 ? 0 : rateLimitMaxWaitMs(env),
+    now = Date.now,
+    // Only the real binary probes the real bucket by default; tests inject it.
+    repository = executor === execFileSync ? (env?.GITHUB_REPOSITORY || null) : null,
+    timeoutMs = ghCommandTimeoutMs(env),
+  } = options
   const mutating = isMutatingCall(args) || input !== undefined
+  const hasExplicitEnv = options.env !== undefined
+  const hasExplicitReadToken = options.readToken !== undefined
   // A job may hand its READS a separate App installation token (own hourly
   // allowance) in DFLOW_GITHUB_READ_TOKEN; writes keep the job's GH_TOKEN. The
   // back-to-back DesignFlow release observer otherwise spent ~2,500 requests an
-  // hour of the owner's personal allowance (shared-db#6772). Any refusal --
-  // including a 404, which an App without access to a repository also answers
-  // -- is replayed once on GH_TOKEN, so no answer ever depends on the App's reach.
-  const readToken = process.env.DFLOW_GITHUB_READ_TOKEN
-  if (readToken && !mutating && executor === execFileSync && !arguments[1]?.__readTokenTried) {
-    try {
-      return runGitHubCommand(args, { ...(arguments[1] || {}), __readTokenTried: true,
-        executor: (file, argv, options) => execFileSync(file, argv, { ...options, env: { ...process.env, ...(options?.env || {}), GH_TOKEN: readToken } }) })
-    } catch {
-      reportStderr(`gh ${args[0]} ${args[1] || ''}: App read token refused; replaying on GH_TOKEN
-`)
-    }
-    return runGitHubCommand(args, { ...(arguments[1] || {}), __readTokenTried: true })
-  }
+  // hour of the owner's personal allowance (shared-db#6772). Only real
+  // read-token unavailability (auth/scope/quota) falls back to GH_TOKEN within
+  // the single shared attempt budget -- never expected answers such as 404, and
+  // never beyond `attempts` (so `attempts: 1` stays strictly one wire call).
+  const rawReadToken = hasExplicitReadToken
+    ? options.readToken
+    : (executor === execFileSync || hasExplicitEnv ? env?.DFLOW_GITHUB_READ_TOKEN : null)
+  const trimmedReadToken = typeof rawReadToken === 'string' && rawReadToken.trim() ? rawReadToken.trim() : null
+  const primaryToken = env?.GH_TOKEN || env?.GITHUB_TOKEN || null
+  const readToken = trimmedReadToken && trimmedReadToken !== primaryToken ? trimmedReadToken : null
+
+  // Only the real binary shares the host latch by default. An injected fake
+  // executor is a test fixture and must never read or write the machine's latch.
+  const hasExplicitLatch = options.quotaLatch !== undefined
+  const defaultLatch = hasExplicitLatch
+    ? options.quotaLatch
+    : (executor === execFileSync ? hostQuotaLatch(env) : null)
+  const readTokenLatch = hasExplicitLatch
+    ? options.quotaLatch
+    : (executor === execFileSync && readToken ? hostQuotaLatch({ ...env, GH_TOKEN: readToken }) : null)
+
   const allowed = mutating && !idempotentWrite ? 1 : Math.max(1, attempts)
   // A request BODY only reaches the child through a piped stdin. An earlier
   // hand-rolled wrapper set stdio:['ignore',...] alongside `input`, so gh sent
@@ -380,11 +403,21 @@ export function runGitHubCommand(args, {
     ? { encoding, maxBuffer, stdio: ['ignore', 'pipe', 'pipe'], timeout: timeoutMs, killSignal: 'SIGKILL' }
     : { encoding, maxBuffer, input, timeout: timeoutMs, killSignal: 'SIGKILL' }
   let attempt = 0
+  let usingReadToken = Boolean(readToken && !mutating)
   let rateLimitWaited = false
   for (;;) {
+    const activeLatch = usingReadToken ? readTokenLatch : defaultLatch
+    const attemptEnv = usingReadToken
+      ? { ...env, GH_TOKEN: readToken }
+      : (hasExplicitEnv ? env : undefined)
+    const withEnv = (opts) => (attemptEnv ? { ...opts, env: attemptEnv } : opts)
     let latchedReset = null
-    try { latchedReset = quotaLatch ? quotaLatch.read(args) : null } catch { latchedReset = null }
+    try { latchedReset = activeLatch ? activeLatch.read(args) : null } catch { latchedReset = null }
     if (latchedReset !== null && latchedReset > now()) {
+      if (usingReadToken && readTokenLatch !== defaultLatch) {
+        usingReadToken = false
+        continue
+      }
       const delay = latchedReset - now()
       if (!mutating && !rateLimitWaited && maxRateLimitWaitMs > 0 && delay <= maxRateLimitWaitMs) {
         rateLimitWaited = true
@@ -397,15 +430,30 @@ GitHub API rate limit exhausted (host-wide latch); waiting ${Math.ceil(delay / 1
       throw latchedRateLimitError(args, latchedReset, wrapError)
     }
     try {
-      return executor('gh', args, spawnOptions)
+      return executor('gh', args, withEnv(spawnOptions))
     } catch (error) {
       const transient = isTransientGitHubTransport(error)
       const exhausted = isRateLimitExhausted(error)
+      const timedOut = isCommandTimeout(error)
+      const captured = String(error?.stderr ?? '').trim()
+      const detail = timedOut
+        ? `gh did not answer within ${Math.round(timeoutMs / 1000)}s and was killed; the call is failed, not retried${captured ? `\n${captured}` : ''}`
+        : (captured || String(error?.message ?? '').trim())
+      const expected = Boolean(expectedFailure && expectedFailure.test(detail))
+      if (usingReadToken && !timedOut && !expected && isReadTokenUnavailable(error) && attempt < allowed - 1) {
+        if (exhausted && readTokenLatch && readTokenLatch !== defaultLatch) {
+          try { if ((readTokenLatch.read(args) ?? 0) <= now()) readTokenLatch.write(args, now() + UNKNOWN_RESET_LATCH_MS) } catch { /* best-effort */ }
+        }
+        reportStderr(`gh ${args[0]} ${args[1] || ''}: App read token refused; falling back to GH_TOKEN\n`)
+        usingReadToken = false
+        attempt += 1
+        continue
+      }
       if (exhausted && !mutating && !rateLimitWaited && maxRateLimitWaitMs > 0) {
         let delay = null
         let probe = null
         try {
-          probe = executor('gh', ['api', '-i', 'rate_limit'], { encoding: 'utf8', maxBuffer, stdio: ['ignore', 'pipe', 'pipe'], timeout: timeoutMs, killSignal: 'SIGKILL' })
+          probe = executor('gh', ['api', '-i', 'rate_limit'], withEnv({ encoding: 'utf8', maxBuffer, stdio: ['ignore', 'pipe', 'pipe'], timeout: timeoutMs, killSignal: 'SIGKILL' }))
           delay = rateLimitResetDelayMs(probe, args, now())
         } catch {
           delay = null // an unreadable reset is refused below, never guessed
@@ -415,16 +463,16 @@ GitHub API rate limit exhausted (host-wide latch); waiting ${Math.ceil(delay / 1
           // it is reading the wrong bucket (#3743). Ask a real endpoint.
           let real = null
           try {
-            real = executor('gh', ['api', '-i', `repos/${repository}`], { encoding: 'utf8', maxBuffer, stdio: ['ignore', 'pipe', 'pipe'], timeout: timeoutMs, killSignal: 'SIGKILL' })
+            real = executor('gh', ['api', '-i', `repos/${repository}`], withEnv({ encoding: 'utf8', maxBuffer, stdio: ['ignore', 'pipe', 'pipe'], timeout: timeoutMs, killSignal: 'SIGKILL' }))
           } catch (probeError) {
             real = probeError?.stdout ?? null
           }
           delay = realBucketResetDelayMs(real, now())
           probe = null
         }
-        if (quotaLatch) {
+        if (activeLatch) {
           const buckets = delay === null ? quotaBucketsFor(args) : exhaustedBuckets(probe, args)
-          try { quotaLatch.write(args, now() + (delay ?? UNKNOWN_RESET_LATCH_MS), buckets) } catch { /* the brake is best-effort; the refusal below is not */ }
+          try { activeLatch.write(args, now() + (delay ?? UNKNOWN_RESET_LATCH_MS), buckets) } catch { /* the brake is best-effort; the refusal below is not */ }
         }
         if (delay !== null && delay <= maxRateLimitWaitMs) {
           rateLimitWaited = true
@@ -433,18 +481,13 @@ GitHub API rate limit exhausted (host-wide latch); waiting ${Math.ceil(delay / 1
           continue
         }
       }
-      if (exhausted && quotaLatch && (mutating || rateLimitWaited || maxRateLimitWaitMs <= 0)) {
+      if (exhausted && activeLatch && (mutating || rateLimitWaited || maxRateLimitWaitMs <= 0)) {
         // No free probe was made (fail-fast caller or a write): brake every other
         // caller for a short bounded window rather than guess a reset time.
-        try { if ((quotaLatch.read(args) ?? 0) <= now()) quotaLatch.write(args, now() + UNKNOWN_RESET_LATCH_MS) } catch { /* best-effort */ }
+        try { if ((activeLatch.read(args) ?? 0) <= now()) activeLatch.write(args, now() + UNKNOWN_RESET_LATCH_MS) } catch { /* best-effort */ }
       }
       // A timed-out child is never replayed, even if its stderr looks transient (#3791).
-      if (!transient || isCommandTimeout(error) || attempt >= allowed - 1) {
-        const captured = String(error?.stderr ?? '').trim()
-        const timedOut = isCommandTimeout(error)
-        const detail = timedOut
-          ? `gh did not answer within ${Math.round(timeoutMs / 1000)}s and was killed; the call is failed, not retried${captured ? `\n${captured}` : ''}`
-          : (captured || String(error?.message ?? '').trim())
+      if (!transient || timedOut || attempt >= allowed - 1) {
         const wrapped = wrapError
           ? wrapError(detail, error)
           : new GitHubTransportError(`GitHub command failed: ${detail}`)
@@ -455,7 +498,7 @@ GitHub API rate limit exhausted (host-wide latch); waiting ${Math.ceil(delay / 1
         // so a quota preflight can read the real reset (#3743).
         if (error?.stdout !== undefined) wrapped.stdout = error.stdout
         // Quieter for the expected answers, LOUDER for real faults.
-        if (captured && !(expectedFailure && expectedFailure.test(detail))) {
+        if (captured && !expected) {
           reportStderr(`gh ${args.join(' ')}\n${captured}\n`)
         }
         throw wrapped
