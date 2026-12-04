@@ -48,7 +48,7 @@ Located in `apps/bridge-agent/`. A TypeScript/Node.js process packaged as a Dock
 
 ### Worker
 
-Located in `apps/worker/`. A persistent Node.js process deployed on Railway (auto-deploys from every push to `main`). Uses a service-role Supabase client (`SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY`).
+Located in `apps/worker/`. A persistent Node.js process deployed on Railway (auto-deploys when a push to `main` changes files under `apps/worker/`). Uses a service-role Supabase client (`SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY`).
 
 **What it does:** polls `admin_config.BULK_OPERATIONS` every 1 s (configurable). Each tick reads the operations JSON blob, detects stale locks, auto-resumes interrupted ops, promotes queued ops into empty lanes with conflict isolation, dispatches batch handlers, and persists state back via the `update_bulk_operation` RPC. There is no HTTP endpoint; all triggering is done by writing to `admin_config.BULK_OPERATIONS` from the frontend or admin API.
 
@@ -215,7 +215,7 @@ PopSG once had its own Supabase project (`eeueczxhezfhyrhdmidg`); that `supabase
 | **DigitalOcean Spaces** | S3-compatible object storage. Bucket `popdam`, region `nyc3`. CDN at `cdn.designflow.app`. Stores all asset thumbnails. Path format: `thumbnails/{asset_id}.jpg`. |
 | **OpenRouter / Anthropic** | AI inference. OpenRouter (`OPENROUTER_API_KEY`) is the preferred provider; `ANTHROPIC_API_KEY` and `GOOGLE_AI_API_KEY` are fallbacks. Used by the Railway worker for ERP category classification, production Image Tagging, and Vision Bake-Off. The bridge agent's PDF text extraction uses a vision model via OpenRouter as a last-resort fallback after MuPDF + OCR. |
 | **Coolify** | Container orchestration on VPS `178.156.180.212`. Owns the `popdam-frontend` container lifecycle, runtime env vars, domain bindings, health checks, and restart policy. CI triggers deploys via the Coolify REST API (`POST /api/v1/deploy?uuid=qxj8a0j3tpa9lq4q5rs6pezy`). |
-| **Railway** | Hosts the cloud worker (`apps/worker/`). Auto-deploys from every push to `main`. Worker connects to Supabase directly using a service role key. |
+| **Railway** | Hosts the cloud worker (`apps/worker/`). Auto-deploys when a push to `main` changes files under `apps/worker/`. Worker connects to Supabase directly using a service role key. |
 | **DesignFlow ERP API** | `https://api.item.designflow.app/lib/getApiAllItems`. Source of ERP item data synced into `erp_items_current`. |
 | **Brevo** | Transactional email for invitation emails, via the `send-invite-email` edge function. |
 | **Authentik** | Legacy company SSO provider at `auth.designflow.app`. PKCE flow handled by `authenticate-with-authentik` edge function; login button hidden while Microsoft/Azure is primary. |

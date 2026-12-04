@@ -15,4 +15,4 @@ The engine chooses the strongest matching class. Browser paths retain authentica
 
 ## Release boundary
 
-Railway rebuilds the production worker after every push to `main`, regardless of path. This rollout does not authorize production deployment, so its reviewed pull request must remain unmerged until that release is explicitly authorized. No database, runtime, host, infrastructure, or production action is part of this change.
+At the time of this rollout, Railway rebuilt the production worker after each push to `main`. The rollout therefore required explicit release authorization before merge and excluded database, runtime, host, infrastructure, and production actions. See the [current worker deployment instructions](../deployment.md) for the path filter now in use.

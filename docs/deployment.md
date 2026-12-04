@@ -16,11 +16,11 @@ Every production change follows this path:
 3. For frontend changes: `publish-frontend.yml` builds the React app, builds a Docker image with `Dockerfile.ci`, pushes it to GHCR as `ghcr.io/u2giants/popdam-frontend:latest`, `:sha-<short-sha>`, and `:<short-sha>` using `GHCR_PAT` when present, otherwise the workflow `GITHUB_TOKEN`, then calls the Coolify deploy API.
 4. Coolify receives the webhook, pulls `:latest` from GHCR, and replaces the running container. No SSH is involved.
 5. For Supabase edge-function changes: `deploy-supabase.yml` deploys all edge functions, then auto-generates and commits `src/integrations/supabase/types.ts`. Shared database structure changes are authored in canonical `popcre/shared-db` on a feature branch and pull request, then applied through its governed workflow; they are never run from this repository.
-6. For Railway worker changes: Railway detects the push to `main` and triggers its own rebuild automatically — no GitHub Actions step required. GitHub's green `popdam / production` deployment badge is Railway worker status, not proof that the frontend has deployed.
+6. For pushes to `main` that change files under `apps/worker/`, Railway detects the change and triggers its own rebuild automatically — no GitHub Actions step required. GitHub's green `popdam / production` deployment badge is Railway worker status, not proof that the frontend has deployed.
 
-Railway worker watch patterns in Railway Infrastructure as Code (`.railway/railway.ts`, applied with `railway config apply`) cover `/apps/worker/**` from the repository root, including when the service root is `apps/worker`. This includes the Dockerfile, package manifests, TypeScript configuration, source, six vendored contract files, and Railway configuration. The worker Dockerfile copies no build inputs from outside this directory. Canonical shared contracts imported at monorepo-relative paths are supplied inside the image by these vendored copies; update the copies together with their canonical source. Unrelated frontend, documentation and shared-db mirror changes must not replace the worker. Automatic deployment remains enabled for worker inputs. See [Railway watch paths](https://docs.railway.com/builds/build-configuration) and [Infrastructure as Code](https://docs.railway.com/infrastructure-as-code).
+Railway worker watch patterns in Railway Infrastructure as Code (`.railway/railway.ts`, applied with `railway config apply`) cover `/apps/worker/**` from the repository root, including when the service root is `apps/worker`. This includes the Dockerfile, package manifests, TypeScript configuration, source, and six vendored contract files. The service configuration itself is outside the watched directory and requires a separate `railway config apply` after merge. The worker Dockerfile copies no build inputs from outside this directory. Canonical shared contracts imported at monorepo-relative paths are supplied inside the image by these vendored copies; update the copies together with their canonical source. Unrelated frontend, documentation and shared-db mirror changes must not replace the worker. Automatic deployment remains enabled for worker inputs. See [Railway watch paths](https://docs.railway.com/builds/build-configuration) and [Infrastructure as Code](https://docs.railway.com/infrastructure-as-code).
 
-The watch-filter repair requires deployed configuration proof and a subsequent unrelated source update that leaves the worker deployment unchanged; source configuration alone is not acceptance. Existing TOML configuration is a legacy Railway interface with a documented December 1, 2026 cutoff; migrate through a separate scoped change before that date.
+The [November 5 deployment record](https://github.com/u2giants/popdam3/issues/680#issuecomment-6653605960) covers the original filter release, a documentation-only push that left the worker running, and the next worker change that deployed. After applying a change to the watch pattern, verify the effective pattern on the production service. Compare subsequent merged commits with Railway deployment history: a worker-only push should deploy its exact commit and resume polling, and an unrelated push should leave the deployment ID unchanged.
 
 
 Both `dam.designflow.app` (PopDAM) and `sg.designflow.app` (PopSG) are served by the same container. Traefik on the VPS routes both hostnames to `popdam-frontend`.
@@ -234,7 +234,7 @@ features that call them fail.
 
 Application changes are merged to `main` through feature branches and pull requests after required checks; production workflows run from the merged source. There is no staging environment or manual staging-to-production promotion step.
 
-Railway auto-deploys on every push to `main` regardless of which files changed (Railway does not support path filters). This means every push to `main` triggers a Railway worker rebuild, even if `apps/worker/` was not touched.
+Railway auto-deploys the worker when a push to `main` changes files under `apps/worker/`.
 
 ---
 
@@ -320,9 +320,9 @@ The updater validates Compose before mutation, recreates only `bridge-agent`, wa
 
 The cloud worker (`apps/worker/`) runs on Railway as a persistent Node.js process.
 
-**Deploy trigger:** Railway watches `main` and rebuilds on every push — there is no path filter. A push that only touches `src/` still triggers a Railway rebuild of the worker. This is a Railway platform constraint.
+**Deploy trigger:** Railway watches `/apps/worker/**` on `main`. A push that changes only `src/` leaves the worker running.
 
-**No manual step required.** Railway detects the push, rebuilds from `apps/worker/Dockerfile`, and replaces the running container automatically.
+**No manual step required.** Railway detects a matching push, rebuilds from `apps/worker/Dockerfile`, and replaces the running container automatically.
 
 **Runtime env vars** are set in the Railway dashboard: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GOOGLE_AI_API_KEY`, `META_API_KEY`, `SCALEDOWN_API_KEY`, and `STRAITLY_API_KEY` (1Password: "straitly ai api endpoint API key"). The OpenRouter key comes from `admin_config.OPENROUTER_API_KEY` (Settings → Processing → AI Tagging); a Railway `OPENROUTER_API_KEY` is only a fallback. Meta and ScaleDown keys set in Settings take precedence, with Railway values used only if the corresponding Settings row is missing or unreadable.
 

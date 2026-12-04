@@ -126,7 +126,7 @@ PopDAM is a **hybrid system** split into "Brain" (cloud) and "Muscle" (on-premis
 | **Edge Functions** | Supabase | Deno/TypeScript | GitHub Actions → `deploy-supabase.yml` |
 | **Bridge Agent** | Synology NAS (Docker) | Node.js/TypeScript | GHCR image → `docker pull` on NAS |
 | **Windows Agent** | Office Windows PC | Node.js/TypeScript | NSIS installer → GitHub Releases |
-| **Cloud Worker** | Railway | Node.js/TypeScript | Auto-deploy from `main` branch |
+| **Cloud Worker** | Railway | Node.js/TypeScript | Push to `main` changing files under `apps/worker/` |
 
 ---
 

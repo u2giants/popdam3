@@ -158,10 +158,10 @@ When the op is finished or has no next key, the worker writes `null`, never a ba
 **Actually:** The bridge agent sets `thumbnail_url` at insert time (single DB write). If the trigger only fired on UPDATE (which it did before migration `20260529132758`), those assets never triggered the sync, leaving `primary_asset_id = null`. A backfill in that migration fixed 482 affected groups.
 **Do not change because:** Reverting to UPDATE-only would silently break cover assignment for any asset inserted with a thumbnail already set.
 
-## Railway worker deploys on every push to `main`
+## Railway worker deploys for `main` changes matching `/apps/worker/**`
 
-**Looks like:** Wasteful — most pushes don't touch `apps/worker/`.
-**Actually:** Railway doesn't support path filters. Every push triggers a Railway rebuild regardless of which files changed. This is a Railway platform constraint, not a bug.
+**Looks like:** A frontend-only merge to `main` is missing its worker deployment.
+**Actually:** Railway watches `/apps/worker/**` from the repository root. Unrelated pushes leave running worker jobs alone. Changes to `.railway/railway.ts` require a separate configuration apply.
 
 ## `admin_config.OPENROUTER_API_KEY` is the single source of the OpenRouter key
 

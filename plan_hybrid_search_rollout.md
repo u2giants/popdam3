@@ -88,7 +88,7 @@ PopDAM is POP Creations’ internal digital-asset manager for licensed consumer-
 - Canonical shared-schema repo: `/worksp/shared-db`, GitHub `u2giants/shared-db`; branch + PR through its single orchestrator.
 - Frontend: React/Vite in `src/`; production at `https://dam.designflow.app` and `https://sg.designflow.app`, published to GHCR and deployed by Coolify.
 - Search edge function: `supabase/functions/dam-search-ai/index.ts`, deployed to Supabase project `qsllyeztdwjgirsysgai` by `Deploy Supabase Edge Functions`.
-- Persistent worker: `apps/worker/`, deployed by Railway from every push to PopDAM `main`.
+- Persistent worker: `apps/worker/`, deployed by Railway when a push to PopDAM `main` changes files under `apps/worker/`.
 - Database: the shared Supabase project `qsllyeztdwjgirsysgai`; all structural changes are canonical shared-db migrations.
 - Runtime feature/config state: `public.admin_config`, managed through authenticated application workflows rather than ad-hoc production SQL.
 

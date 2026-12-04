@@ -77,7 +77,7 @@ Repository and delivery facts:
   not create a feature branch.
 - Frontend: React/Vite under `src/`, published to GHCR and run by Coolify.
 - Cloud worker: Node/TypeScript under `apps/worker/`, automatically rebuilt by
-  Railway on every push to `main`.
+  Railway when a push to `main` changes files under `apps/worker/`.
 - Bridge agent: Node/TypeScript under `apps/bridge-agent/`, packaged as the
   Synology container image.
 - Windows agent: Node/TypeScript under `apps/windows-agent/`, packaged by the
