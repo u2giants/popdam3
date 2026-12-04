@@ -5,6 +5,9 @@ declare
   app record;
   tbl text;
   priv text;
+  expected_policy record;
+  read_roles constant name[] := array['designflow_prod_backend_grants', 'designflow_prod_item_master_grants'];
+  policy_roles name[];
 begin
   for app in select * from (values
     ('designflow_prod_item_master_runtime', 'designflow_prod_item_master_grants'),
@@ -71,11 +74,42 @@ begin
     raise exception 'Data Syncing gained a write the reconcile must not have';
   end if;
 
-  if (select count(*) from pg_policies where schemaname = 'plm' and cmd = 'SELECT'
-      and policyname like '%designflow_runtime_read') <> 7
-     or exists (select from pg_policies where schemaname = 'plm' and policyname like '%designflow_runtime_read'
-      and cmd <> 'SELECT') then
-    raise exception 'runtime read policies missing or not read-only';
+  -- Keep schema qualification stable when PostgreSQL deparses the USING expressions.
+  set local search_path = pg_catalog;
+  if (select count(*) from pg_policies where schemaname = 'plm'
+      and policyname::text ~ '_designflow_runtime_read$') <> 7 then
+    raise exception 'expected exactly seven runtime read policies';
   end if;
+  for expected_policy in select * from (values
+    ('designflow_item', 'true'),
+    ('item_merch_group', $qual$(EXISTS ( SELECT FROM plm.designflow_item h
+      WHERE (h.canonical_item_id = item_merch_group.item_id)))$qual$),
+    ('licensing_status', $qual$(source_system = ANY
+      (ARRAY['designflow_licensing_status'::text, 'designflow_item_milestone'::text]))$qual$),
+    ('licensing_status_assignee', $qual$(EXISTS ( SELECT FROM plm.licensing_status s
+      WHERE ((s.id = licensing_status_assignee.licensing_status_id) AND (s.source_system = 'designflow_licensing_status'::text))))$qual$),
+    ('licensing_feedback', $qual$(source_system = 'designflow_licensing_feedback'::text)$qual$),
+    ('licensing_feedback_mention', $qual$(EXISTS ( SELECT FROM plm.licensing_feedback f
+      WHERE ((f.id = licensing_feedback_mention.licensing_feedback_id) AND (f.source_system = 'designflow_licensing_feedback'::text))))$qual$),
+    ('licensing_attachment', $qual$(source_reference ~
+      '^(itemAttachment|licensingStatus|licensingFeedbackReply):[0-9]+(:[0-9]+)?$'::text)$qual$)
+  ) v(table_name, qual)
+  loop
+    policy_roles := read_roles;
+    if expected_policy.table_name <> 'item_merch_group' then
+      policy_roles := array_append(policy_roles, 'designflow_prod_tracking_grants'::name);
+    end if;
+    if not exists (
+      select from pg_policies p
+      where p.schemaname = 'plm' and p.tablename = expected_policy.table_name
+        and p.policyname = expected_policy.table_name || '_designflow_runtime_read'
+        and p.cmd = 'SELECT' and p.permissive = 'PERMISSIVE' and p.with_check is null
+        and p.roles @> policy_roles and p.roles <@ policy_roles
+        and regexp_replace(p.qual, '[[:space:]]+', ' ', 'g')
+          = regexp_replace(expected_policy.qual, '[[:space:]]+', ' ', 'g')
+    ) then
+      raise exception 'runtime read policy differs for plm.%', expected_policy.table_name;
+    end if;
+  end loop;
 end
 $test$;
