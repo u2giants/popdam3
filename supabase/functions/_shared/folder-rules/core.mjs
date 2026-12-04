@@ -102,7 +102,7 @@ function contextFor(relSegs, rules) {
   return ctx;
 }
 
-const YEAR_RANGE_RE = /(?<![\d.\-\/–,])(?:19|20)\d\d(?:\s*(?:[-–]|to)\s*(?:19|20)\d\d)+(?![\d.\-\/–,])/gi;
+const YEAR_RANGE_RE = /(?<!\d)(?:19|20)\d\d(?:\s*(?:[-–]|to)\s*(?:19|20)\d\d)+(?!\d)/gi;
 const STANDALONE_YEAR_RE = /(?<![\d.\-\/–,])((?:19|20)\d\d)(?![\d.\-\/–,])/g;
 
 function yearRangeSpans(seg) {
@@ -335,8 +335,10 @@ export function planRenames(dirs, rules, opts = {}) {
       }
       if (p.applied.length === 0) continue;
       const oldName = p.d.slice(p.d.lastIndexOf("/") + 1);
+      const approvedAlias = p.applied.includes("customer_alias") ||
+        (p.applied.includes("drop_finished_suffix") && Object.values(rules.customer_aliases).includes(p.name));
       if (
-        p.name.replace(/^_/, "").trim().length < 3 && !p.applied.includes("customer_alias") &&
+        p.name.replace(/^_/, "").trim().length < 3 && !approvedAlias &&
         replaceCustomerNames(oldName, rules) !== oldName
       ) {
         p.name = replaceCustomerNames(oldName, rules);
@@ -345,7 +347,7 @@ export function planRenames(dirs, rules, opts = {}) {
         attention.push({ kind: "would_be_empty", old_path: p.d, proposed: "", note: "kept old name" });
         p.name = p.d.slice(p.d.lastIndexOf("/") + 1);
         p.applied = [];
-      } else if (p.name.replace(/^_/, "").length < 3 && !p.applied.includes("customer_alias")) {
+      } else if (p.name.replace(/^_/, "").length < 3 && !approvedAlias) {
         attention.push({ kind: "fragment_under_3", old_path: p.d, proposed: p.name, note: "kept old name" });
         p.name = p.d.slice(p.d.lastIndexOf("/") + 1);
         p.applied = [];

@@ -242,6 +242,8 @@ function makeTempEnv({ csvRows = [], assets = [], styleGroups = [], checkouts = 
       }
     }
 
+    if (sql.includes("public.infer_path_attrs")) return "";
+
     if (sql.includes("admin_config")) {
       return JSON.stringify({
         auto: db.adminConfig.AUTO_SCAN_CONFIG,
@@ -355,6 +357,30 @@ function makeTempEnv({ csvRows = [], assets = [], styleGroups = [], checkouts = 
 }
 
 // ── Step 3-8 Integration & Adversarial Tests (§10) ───────────────────────────
+
+test("customer alias drift stops the finished batch before any rename", async (t) => {
+  const parent = "Decor/Character Licensed/____New Structure/In Dev/Cust Adopted/_FINISHED";
+  const rows = [["Ollie's_finished", "Ollies"], ["POP Shelf_finished", "Popshelf"]].map(([from, to]) => ({
+    old_path: `${parent}/${from}`, new_path: `${parent}/${to}`, rule: "customer_alias+drop_finished_suffix",
+  }));
+  const env = makeTempEnv({ csvRows: rows, assets: [] });
+  t.after(env.cleanup);
+  env.makeDirs(rows.map((row) => row.old_path));
+  const psql = (db, sql) => {
+    if (!sql.includes("public.infer_path_attrs")) return env.psql(db, sql);
+    assert.match(sql, /Ollie''s_finished/);
+    assert.match(sql, /POP Shelf_finished/);
+    return rows.map((row) => row.old_path).join("\n");
+  };
+  await assert.rejects(run(
+    ["--db", "preview", "--disk-root", env.diskRoot, "--csv", env.csvPath, "--match", parent],
+    { ssh: env.ssh, psql, logDir: env.logDir },
+  ), /preconditions failed/);
+  const log = fs.readFileSync(path.join(env.logDir, fs.readdirSync(env.logDir)[0]), "utf8");
+  assert.match(log, /database customer would change/);
+  for (const row of rows) assert.ok(fs.existsSync(path.join(env.diskRoot, row.old_path)));
+  assert.equal(env.db.renameLog.length, 0);
+});
 
 test("precondition failure aborts untouched and writes run log", async (t) => {
   const env = makeTempEnv({
