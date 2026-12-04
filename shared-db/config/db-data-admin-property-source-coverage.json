@@ -427,6 +427,14 @@
       "disposition": "not_applicable_no_source_property_vocabulary",
       "table_names": ["licensor_submission_pdf", "licensor_submission_pdf_capture"],
       "reason": "OCR readings of our own submission confirmation PDFs, one row per PDF keyed to our style number (#5952); per-item evidence for review against ColdLion, not a licensor portal Property vocabulary."
+    },
+    {
+      "family": "licensor_catalog_delta_observations",
+      "licensor": "Multiple licensor portals",
+      "business_purpose": "Verified supplemental catalog and submission observations",
+      "disposition": "not_applicable_no_source_property_vocabulary",
+      "table_names": ["licensor_catalog_delta_capture", "licensor_catalog_delta_observation"],
+      "reason": "Protected runtime capture evidence. The source observations carry relationships or submission history, while each portal's Property vocabulary remains in its own existing landing family."
     }
   ]
 }

@@ -233,6 +233,10 @@
         "production"
       ],
       "initial_credential_contract": "monitor-provider-reporting-v1"
+    },
+    "20261225163001": {
+      "sha256": "5ab4dcd5326bdc2b647c500b9e5c42332338529a6921a86c27c0641bdf87c70e",
+      "targets": ["preview", "production"]
     }
   }
 }
