@@ -363,6 +363,16 @@ export async function run(argvOrCtx = process.argv, ctxArg = {}) {
     const problems = [];
     const { scan, scanLines } = checkShareSyncAndScan(psql, db, a, problems, Boolean(a["dry-run"]));
     const top = [...new Set(steps.map((s) => s.from))];
+    const customerSteps = steps.filter((s) => s.rule.split("+").some((rule) =>
+      rule === "customer_alias" || rule === "drop_finished_suffix"
+    ));
+    if (customerSteps.length) {
+      const paths = customerSteps.map((s) => `(${q(s.from)}, ${q(s.to)})`).join(", ");
+      const drift = psql(db, `select old_path from (values ${paths}) as folders(old_path, new_path)
+        where (public.infer_path_attrs(old_path)->>'customer') is distinct from
+              (public.infer_path_attrs(new_path)->>'customer');`);
+      if (drift) problems.push(`database customer would change for: ${drift}`);
+    }
     const statusList = ACTIVE_CHECKOUT_STATUSES.map(q).join(", ");
     const checkouts = psql(
       db,

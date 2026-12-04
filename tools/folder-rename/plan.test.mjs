@@ -152,6 +152,11 @@ test("spaced year ranges are kept intact while standalone years still strip", ()
     `${CA}/Ross/2026/Ross Wall 2026 TO 2027`,
     `${CA}/Ross/2026/2026 Ross Storage 2026 - 2027`,
   ]);
+  for (const suffix of [", Spring", ".merged"]) {
+    const folder = `${CA}/Ross/2026/Ross Wall 2026 - 2027${suffix}`;
+    const result = plan([`${CA}/Ross`, `${CA}/Ross/2026`, folder]);
+    assert.equal(newOf(result, folder), `${R}/In Dev/Cust Adopted/Ross/2026/Wall 2026 - 2027${suffix}`);
+  }
   assert.equal(newOf(res, `${CA}/Ross/2026/Ross Wall 2026 - 2027`), `${R}/In Dev/Cust Adopted/Ross/2026/Wall 2026 - 2027`);
   assert.equal(newOf(res, `${CA}/Ross/2026/Ross Wall 2026 – 2027`), `${R}/In Dev/Cust Adopted/Ross/2026/Wall 2026 – 2027`);
   assert.equal(newOf(res, `${CA}/Ross/2026/Ross Wall 2026 TO 2027`), `${R}/In Dev/Cust Adopted/Ross/2026/Wall 2026 TO 2027`);
@@ -194,6 +199,9 @@ test("punctuated customer names strip cleanly from children without bogus case_o
 });
 
 test("short owner names Variety Wholesalers and VW_finished become VW via planRenames", () => {
+  const short = plan([`${CA}/_FINISHED`, `${CA}/_FINISHED/VW_finished`]);
+  assert.equal(newOf(short, `${CA}/_FINISHED/VW_finished`), `${R}/In Dev/Cust Adopted/_FINISHED/VW`);
+  assert.deepEqual(short.attention, []);
   const res = plan([
     `${CA}/Variety Wholesalers`,
     `${CA}/_FINISHED`,
