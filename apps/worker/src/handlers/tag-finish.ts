@@ -232,7 +232,10 @@ export function isKnownDesigner(value: unknown, knownFirstNames: Set<string>): v
   return !!first && knownFirstNames.has(first);
 }
 
-/** Owner ruling Nov 4, 2026: Albert is the manager on older tech packs, never the technical designer. */
-export function isManagerNotTechnicalDesigner(value: string): boolean {
-  return /^(?:manager\s*:\s*)?albert\b/i.test(value.trim());
+/**
+ * Albert is the manager on older tech packs. Block any standalone "Albert",
+ * including in shared credits, because the first-name list cannot distinguish two Alberts.
+ */
+export function isManagerNotTechnicalDesigner(value: unknown): boolean {
+  return typeof value === "string" && /(?<![\p{L}\p{N}])albert(?![\p{L}\p{N}])/iu.test(value);
 }

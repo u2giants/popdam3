@@ -100,13 +100,16 @@ const handlerSource = readFileSync(fileURLToPath(new URL("./ai-tagging.ts", impo
 function recordingSupabase() {
   const rpcCalls: Array<{ name: string; params: Record<string, unknown> }> = [];
   const tableCalls: Array<{ table: string; op: string; payload?: unknown }> = [];
-  const asset = { id: "", filename: "photo.jpg", file_type: "jpg", sku: null };
+  const asset = { id: "", filename: "photo.jpg", file_type: "jpg", sku: null, designer_name: null, technical_designer_name: null };
   const client = {
     rpc: async (name: string, params: Record<string, unknown>) => {
       rpcCalls.push({ name, params });
       return { error: null };
     },
     from(table: string) {
+      if (table === "known_designer_first_name") {
+        return { select: async () => ({ data: [{ first_name: "ALBERT" }, { first_name: "ZARIT" }], error: null }) };
+      }
       const chain = {
         select: () => chain,
         eq: () => chain,
@@ -142,6 +145,30 @@ test("the durable-batch writer uses the same atomic asset-only contract as the n
   assert.equal(tagWrites[0].params.p_source, "ai");
   assert.equal(tagWrites[0].params.p_model, "fixture-model");
   assert.ok(!tableCalls.some((call) => call.table === "asset_tags"), "asset_tags is never written directly");
+});
+
+test("batch tagging keeps Albert in the designer field only and saves other technical designers", async () => {
+  const assetId = groups[0].assets[1].id;
+  const tagData = typedResult(["blue", "3/4 view", "studio scene", "visible zipper"]);
+  for (const [technicalDesigner, expected] of [
+    ["Albert Hazan", undefined],
+    ["Zarit / Albert", undefined],
+    ["Zarit Calderon", "Zarit Calderon"],
+  ] as const) {
+    const { client, tableCalls } = recordingSupabase();
+    await applyBatchTagResult(assetId, {
+      ...tagData,
+      designer_name: "Albert Hazan",
+      technical_designer_name: technicalDesigner,
+    }, "fixture-model", client as never);
+
+    const update = tableCalls.find(({ table, op }) => table === "assets" && op === "update");
+    assert.ok(update);
+    const payload = update.payload as Record<string, unknown>;
+    assert.equal(payload.designer_name, "Albert Hazan");
+    if (expected === undefined) assert.ok(!Object.hasOwn(payload, "technical_designer_name"), technicalDesigner);
+    else assert.equal(payload.technical_designer_name, expected);
+  }
 });
 
 test("neither writer accepts a Style Group category on an asset", () => {

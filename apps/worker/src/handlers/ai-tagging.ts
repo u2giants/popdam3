@@ -428,7 +428,9 @@ export async function applyBatchTagResult(
   // The PDF rescan owns designers from sheet headings. The model may only fill a blank, with a known person.
   const knownDesigners = await knownDesignerFirstNames(client);
   for (const [key, current] of [["designer_name", asset.designer_name], ["technical_designer_name", asset.technical_designer_name]] as const) {
-    if (!current && isKnownDesigner(tagData[key], knownDesigners) && !(key === "technical_designer_name" && isManagerNotTechnicalDesigner(tagData[key]))) updates[key] = tagData[key];
+    const name = tagData[key];
+    if (key === "technical_designer_name" && isManagerNotTechnicalDesigner(name)) continue;
+    if (!current && isKnownDesigner(name, knownDesigners)) updates[key] = name;
   }
   for (const key of ["ai_description", "cover_description", "scene_description", "asset_type", "content_type", "art_source", "design_style", "design_ref", "freelancer_name"]) {
     if (tagData[key]) updates[key] = tagData[key];
