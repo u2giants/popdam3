@@ -1,4 +1,4 @@
-# PopDAM Protocol Handler Installer for Windows
+﻿# PopDAM Protocol Handler Installer for Windows
 # Registers the popdam:// URI scheme so "Open Folder" works from the web app.
 #
 # Usage: Right-click → "Run with PowerShell"  (or run from admin terminal)
@@ -44,10 +44,10 @@ try {
     if (!(Test-Path $cmdPath)) {
         New-Item -Path $cmdPath -Force | Out-Null
     }
-    Set-ItemProperty -Path $cmdPath -Name "(Default)" -Value "`"$scriptHost`" `"$scriptPath`" `"%1`""
+    Set-ItemProperty -Path $cmdPath -Name "(Default)" -Value "`"$scriptHost`" //E:JScript `"$scriptPath`" `"%1`""
 
     Write-Host "[OK] Protocol handler registered: popdam://" -ForegroundColor Green
-    Write-Host "     Command: `"$scriptHost`" `"$scriptPath`" `"%1`"" -ForegroundColor Gray
+    Write-Host "     Command: `"$scriptHost`" //E:JScript `"$scriptPath`" `"%1`"" -ForegroundColor Gray
 } catch {
     Write-Host "[ERROR] Failed to register protocol: $_" -ForegroundColor Red
     Write-Host "        Try running this script as Administrator." -ForegroundColor Yellow

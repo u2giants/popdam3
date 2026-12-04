@@ -54,7 +54,7 @@ createSnapshot() — copies file to Snapshots/checkoutId/
 
 ## Open Folder on Windows
 
-As a lightweight alternative to the Desktop Helper app, Windows users can register `popdam://` to open asset folders via `C:\PopDAM\popdam-open.js` (invoked by `wscript.exe` under `HKCU\Software\Classes\popdam`).
+As a lightweight alternative to the Desktop Helper app, Windows users can register `popdam://` to open asset folders via `C:\PopDAM\popdam-open.js` (invoked by `wscript.exe //E:JScript` under `HKCU\Software\Classes\popdam`, which ensures execution as JScript even if `.js` is associated with Node.js or an editor).
 
 - **Requirement:** `C:\PopDAM\popdam-open.js` must exist before registering the protocol.
 - **Installer behaviour:** `install-popdam-protocol.bat`, `install-popdam-protocol.ps1`, and PowerShell Step 2 on the Downloads page stop with exit code `1` without registering `popdam://` if `C:\PopDAM\popdam-open.js` is missing.
