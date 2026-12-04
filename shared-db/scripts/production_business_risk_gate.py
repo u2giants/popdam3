@@ -723,7 +723,17 @@ def prove_preview_migration_contents(
             and entry.get("initial_credential_role") == "designflow_hts_evaluation_reader"
             and apply_lines[1] == expected_apply + " initial_credential=login_verified"
         )
-        if apply_lines[1] != expected_apply and not legacy_initial_login:
+        # The first catalog release recorded its verified counts on the same
+        # line. Accept only that immutable migration and its exact counts.
+        # Keep the existing two-line, ledger, hash and producer checks.
+        catalog_release_receipt = (
+            version == "20261225163101"
+            and expected_hash == "3e81f9c84e495fa54341a9d185db6b22bdf5966680fe08db4bbbbe9fc061a50b"
+            and count == "15"
+            and apply_lines[1] == expected_apply
+            + " captures=12 supplemental=12338 typed=16375 scoped_evidence=34265"
+        )
+        if apply_lines[1] != expected_apply and not (legacy_initial_login or catalog_release_receipt):
             raise RiskGateError(f"atomic preview apply proof is incomplete or forged for {version}")
 
 
