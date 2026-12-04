@@ -5,11 +5,11 @@ import { authenticateUser } from "../_shared/admin-auth.ts";
 import { rolesGrantAdmin } from "../_shared/auth-policy.ts";
 import { parseSemanticFloor, SEARCH_MIN_SEMANTIC_SCORE_KEY } from "../_shared/semantic-floor.ts";
 import { unwrapConfigValue } from "../_shared/config-utils.ts";
-import { loadDamSearchMode, searchAccessStatus } from "../_shared/search-access.ts";
+import { loadDamSearchMode, requireDamAccess, searchAccessStatus } from "../_shared/search-access.ts";
 import { expandProductQueries } from "../_shared/search-query-expand.ts";
 import { getPopSGQueryEmbedding, nameExpansion, type NameVectors, zeroResultFallback } from "../_shared/popsg-query-embedding.ts";
 import { hasCatalogCodeFormat } from "../_shared/catalog-code-format.ts";
-import { withSearchRequestBudget } from "../_shared/search-request-budget.ts";
+import { withSearchLookupBudget } from "../_shared/search-request-budget.ts";
 import { isProductCodeSearch } from "../_shared/product-code.ts";
 import {
   addNameToVocabulary,
@@ -51,7 +51,7 @@ export const SEARCH_TEXT_SCORE_MARGIN_KEY = "SEARCH_TEXT_SCORE_MARGIN";
 
 const VOCABULARY_TTL_MS = 60 * 60 * 1000;
 // Measured live 2026-11-18: under load the name lookup took ~1.5 s and every typed search
-// answered "Search unavailable"; the request budget still bounds the whole search.
+// answered "Search unavailable"; the request deadline also limits this lookup.
 const NAME_SCOPE_TIMEOUT_MS = 5000;
 const LICENSOR_READ_TIMEOUT_MS = 3000;
 const PRODUCT_WORDS = [
@@ -627,11 +627,6 @@ async function handleRequest(req: Request, requestSignal: AbortSignal): Promise<
       await (async () => {
         const query = typeof body.query === "string" ? body.query.trim() : "";
         if (!query) return err("Missing query", 400);
-        // Start the spelling-vocabulary load now so it overlaps the catalog checks
-        // and embed instead of serializing inside this search's spelling step. On a
-        // cold isolate that load is 0.5-1.3 s of the first search's wall time (#1196).
-        // The load is per-isolate cached; a failure only costs this search's spelling.
-        void spellingLookup.vocabulary().catch(() => {});
         const limit = Math.min(200, Math.max(1, Math.trunc(Number(body.limit) || 50)));
         const offset = Math.min(10_000, Math.max(0, Math.trunc(Number(body.offset) || 0)));
         const minRank = Number.isFinite(Number(body.min_rank)) ? Math.min(1, Math.max(0, Number(body.min_rank))) : 0;
@@ -648,6 +643,16 @@ async function handleRequest(req: Request, requestSignal: AbortSignal): Promise<
         if (typeof filters !== "object" || Array.isArray(filters)) {
           return err("Invalid filters", 400);
         }
+        try {
+          await requireDamAccess(auth.client);
+        } catch (error) {
+          return err("Search unavailable", searchAccessStatus(error) ?? 503);
+        }
+        // Start the spelling-vocabulary load now so it overlaps the catalog checks
+        // and embed instead of serializing inside this search's spelling step. On a
+        // cold isolate that load is 0.5-1.3 s of the first search's wall time (#1196).
+        // The load is per-isolate cached; a failure only costs this search's spelling.
+        void spellingLookup.vocabulary().catch(() => {});
         // Confirm product codes with the catalog before preparing a meaning search.
         const productCodeSearch = await timer.time("product_code", () =>
           isProductCodeSearch(
@@ -933,4 +938,4 @@ async function handleRequest(req: Request, requestSignal: AbortSignal): Promise<
   return err(`Unknown action: ${action}`, 404);
 }
 
-corsServe((req) => withSearchRequestBudget(req, (signal) => handleRequest(req, signal)));
+corsServe((req) => withSearchLookupBudget(req, (signal) => handleRequest(req, signal)));

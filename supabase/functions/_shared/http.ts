@@ -12,7 +12,7 @@
  *   });
  */
 
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { serve } from "./http-server.ts";
 import { sandboxOrigin } from "./sandbox-origin.ts";
 
 const CORS_ALLOW_HEADERS = "authorization, x-client-info, apikey, content-type, x-agent-key, " +
