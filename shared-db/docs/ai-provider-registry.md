@@ -2,7 +2,7 @@
 summary: "Contract for the company-wide OpenRouter provider registry every POP app must read and obey."
 kind: living
 status: current
-read-when: an app calls OpenRouter, or you want to allow, block or prefer an OpenRouter provider
+read-when: an app calls OpenRouter, or you want to allow, block or validate an OpenRouter provider
 ---
 
 # Company-wide OpenRouter provider registry (#7245)
@@ -18,14 +18,18 @@ provider allow/block lists; they read this one.
 | `core.ai_provider_registry` | One rule per `(model_id, provider_slug, task_scope)` |
 | `core.ai_provider_observation` | Append-only call outcomes reported by apps |
 | `core.ai_provider_registry_effective` | Rules plus a 7-day calls / failures / failure-rate rollup |
-| `core.upsert_ai_provider_rule(...)` | Write or replace a rule (service_role) |
+| `core.upsert_ai_provider_rule(...)` | Write or replace a rule (service_role); legacy `prefer` is stored as `validated` |
+| `core.record_ai_provider_prices(model, prices, checked_at)` | Central prober's price writer (service_role, #7499) |
 | `core.report_ai_provider_observation(...)` | Append one outcome (service_role and the runtime roles for DesignFlow backend and Item Master) |
 
 Columns: `model_id` (OpenRouter model, e.g. `z-ai/glm-5.3-flash`),
 `provider_slug` (OpenRouter endpoint tag, e.g. `relace/fp4`, or a family
 wildcard `sail-research/*`), `task_scope` (`vision_tagging`,
 `structured_vision_tagging`, `text`, or `*`), `status` (`allow` | `block` |
-`prefer`), capability facts (`image_input`, `json_schema`, `json_object`,
+`validated`; shown as "Validated performance"; legacy `prefer` means the same),
+`price_prompt` / `price_completion` (USD per token for that exact endpoint)
+and `price_checked_at` (the model's last central price analysis, the same on
+every row of the model; migration `20261225163002`), capability facts (`image_input`, `json_schema`, `json_object`,
 `tools`, `max_output`; null = unknown), `request_tips` jsonb
 (`image_as_base64`, `no_strict_schema`, `max_tokens_cap`, ...), `notes`,
 `evidence_url`, `reporting_app`, `observed_at`.
@@ -48,16 +52,22 @@ wildcard `sail-research/*`), `task_scope` (`vision_tagging`,
    provider tag starting `family/`. Expand `family/*` against the model's
    current OpenRouter endpoint list (`/api/v1/models/<model>/endpoints`).
 3. Across all matching rules for one provider: any `block` wins; otherwise
-   any `prefer`; otherwise `allow`. Send blocked tags in `provider.ignore`
-   and preferred tags first in `provider.order`, with fallback to any eligible
-   unblocked provider. A preference must never create a `provider.only` list
-   or turn fallback off. `allow` is informational (known good). A deliberately
-   pinned test still obeys all matching blocks.
+   any `validated` (or legacy `prefer`); otherwise `allow`. Blocked tags
+   always go in `provider.ignore`. The model's price snapshot is the newest
+   `price_checked_at` over all its rows. **Fresh (8 hours old or less):** send
+   the validated tags first in `provider.order`, sorted cheapest first by
+   their stored `price_prompt + price_completion` (unpriced last), with
+   fallback on. **Stale or missing:** ignore the validated order and send
+   `provider.sort = "price"` so OpenRouter tries every unblocked provider
+   cheapest first. The registry must never create a `provider.only` list or
+   turn fallback off. `allow` is informational (known good). A deliberately
+   pinned test still obeys all matching blocks. Test vectors (version 2, with
+   a fixed `now`): `docs/ai-provider-registry-test-vectors.json`.
 4. Honour `request_tips` for the matched provider.
 5. Report outcomes with `core.report_ai_provider_observation` (at least
    failures; `ok` too if cheap). `detail` is at most 500 characters and must
    never contain licensed character/property names, prompts, images or secrets.
-6. Changing a rule (new block, unblock, prefer) is ordinary data, not a schema
+6. Changing a rule (new block, unblock, validate) is ordinary data, not a schema
    change: call `core.upsert_ai_provider_rule` with an evidence link. Parameters left
    NULL keep the stored value; status and reporting app are always replaced.
 7. Retest every active block about every two months. Reproduce the original
@@ -66,19 +76,21 @@ wildcard `sail-research/*`), `task_scope` (`vision_tagging`,
    until a supported rule change removes it. The review itself never expires
    or lifts a block.
 
-8. For every app's OpenRouter workload, use the actual serving provider as
-   the cost baseline. Rank active, unlisted providers by the estimated cost
-   of the same model, request size and task scope. Start isolated trials with
-   the cheapest candidate. An allow, preference or block for the same model
-   means the endpoint is already listed, even when the listing covers a different task. Do not test an active block in this workflow.
-   The separate periodic retest handles blocked providers.
-9. Trial only synthetic inputs under the existing account and data controls.
-   Compare against the baseline on the same fixtures and record the exact
-   provider, model, scope, prices, correctness, cost and failures. Add a
-   provider as an allow or preference after results support it. Block a
-   repeatable incompatibility in its affected scope. Leave inconclusive
-   results unlisted. Apply the decision through the central Admin Portal so
-   it reaches every app using that model and scope.
+8. Prices and decisions come from one central prober in the Admin Portal
+   server (`u2giants/central_admin`), run hourly and on demand. It acts on
+   every model in use whose snapshot is missing or older than 8 hours: it
+   reads the model's full OpenRouter endpoint list, records every endpoint's
+   price with `core.record_ai_provider_prices`, then probes from the cheapest
+   endpoint up for each task scope under a capped per-run budget. Apps never
+   run their own probes or keep their own price lists. Active blocks are not
+   re-probed here; the periodic retest (rule 7) handles them.
+9. Probes use only synthetic inputs under the existing account and data
+   controls, each pinned to one endpoint. Record the exact provider, model,
+   scope, price, correctness against the fixture, latency and failure in the
+   rule's notes and evidence. Consistent passes become `validated`; a
+   repeatable incompatibility becomes `block` in its affected scope;
+   inconclusive results stay unlisted. Decisions are written to the registry,
+   so they reach every app using that model and scope.
 
 To produce the candidate list, run `node scripts/plan-ai-provider-trials.mjs
 MODEL SCOPE BASELINE INPUT_TOKENS OUTPUT_TOKENS [IMAGE_COUNT] < rules.json`

@@ -1,4 +1,4 @@
--- OpenRouter provider registry contract tests (#7245, #7247, #7250).
+-- OpenRouter provider registry contract tests (#7245, #7247, #7250, #7499).
 -- Runs in one transaction and ends in ROLLBACK. Every value is invented.
 begin;
 
@@ -37,6 +37,37 @@ begin
   if r.calls_7d <> 2 or r.failures_7d <> 1 then
     raise exception 'FAIL: wildcard rollup counted % calls / % failures', r.calls_7d, r.failures_7d;
   end if;
+
+  -- #7499: 'prefer' is stored as 'validated'; prices and the model snapshot are recorded
+  v_id := core.upsert_ai_provider_rule('zztest/model','zzcheap/fp8','*','prefer','zztest');
+  select * into r from core.ai_provider_registry where id = v_id;
+  if r.status is distinct from 'validated' then
+    raise exception 'FAIL: prefer not mapped to validated: %', r.status;
+  end if;
+  if core.record_ai_provider_prices('zztest/model',
+       '{"zzcheap/fp8":{"prompt":"0.0000001","completion":0.0000004},"zznotlisted/x":{"prompt":1,"completion":1}}'::jsonb,
+       now() - interval '1 minute') <> 4 then
+    raise exception 'FAIL: record_ai_provider_prices did not stamp every row of the model';
+  end if;
+  select * into r from core.ai_provider_registry where id = v_id;
+  if r.price_prompt is distinct from 0.0000001 or r.price_completion is distinct from 0.0000004
+     or r.price_checked_at is null then
+    raise exception 'FAIL: prices not stored: %', row_to_json(r);
+  end if;
+  select * into r from core.ai_provider_registry where model_id = 'zztest/model' and provider_slug = 'zzhost';
+  if r.price_checked_at is null or r.price_prompt is not null then
+    raise exception 'FAIL: unpriced row snapshot wrong: %', row_to_json(r);
+  end if;
+  if not exists (select 1 from jsonb_array_elements(core.get_oracle_ai_routing() -> 'provider_rules') e
+                 where e ->> 'provider_slug' = 'zzcheap/fp8' and e ->> 'status' = 'validated'
+                   and e ? 'price_checked_at' and (e ->> 'price_prompt')::numeric = 0.0000001) then
+    raise exception 'FAIL: oracle routing lacks validated price fields';
+  end if;
+  begin
+    perform core.record_ai_provider_prices('zztest/model', '[]'::jsonb);
+    raise exception 'FAIL: non-object prices accepted';
+  exception when invalid_parameter_value then null;
+  end;
 end $t$;
 
 rollback;

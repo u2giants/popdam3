@@ -17,7 +17,8 @@ begin
     and has_column_privilege(monitor, a.attrelid, a.attnum, 'SELECT');
 
   if policy_columns is distinct from array[
-       'model_id', 'provider_slug', 'request_tips', 'status', 'task_scope'
+       'model_id', 'price_checked_at', 'price_completion', 'price_prompt',
+    'provider_slug', 'request_tips', 'status', 'task_scope'  -- price fields: #7499
      ]::name[]
      or has_table_privilege(monitor, 'core.ai_provider_registry', 'SELECT')
      or has_any_column_privilege(reviewer, 'core.ai_provider_registry', 'SELECT')
