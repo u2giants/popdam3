@@ -545,7 +545,7 @@ class Poller:
         self.sg_batch = max(config.SG_SEARCH_CLAIM_BATCH, min(fit, config.SG_SEARCH_CLAIM_BATCH_MAX))
 
     def serve_query_lane_between_saves(self) -> None:
-        # Uploaded-image searches must not wait out a whole SG batch.
+        # Uploaded-image searches must not wait out a whole background batch.
         if getattr(self.args, "text_only", False):
             return  # text-only box: no picture models, never touches the query lane
         if time.time() - self.last_query_poll < config.QUERY_POLL_S:
@@ -602,7 +602,8 @@ class Poller:
         except Exception as exc:
             log(event="search_mark_error_failed", entity=str(entity_id), error=str(exc)[:160])
 
-    def process_search_batch(self, rows) -> None:
+    def process_search_batch(self, rows) -> float:
+        """Process claimed rows and return seconds spent serving picture queries."""
         # rows: (document_type, entity_id, search_text, thumbnail_url,
         #        content_sha256, lease_token, lease_expires_at, attempt)
         for row in rows:
@@ -626,7 +627,7 @@ class Poller:
                     row, f"download/decode: {type(exc).__name__}: {str(exc)[:200]}", "transient")
 
         if not decoded:
-            return
+            return 0.0
         # No border-crop here: the existing corpus in dam_search_documents was
         # embedded uncropped, and mixed treatment would skew similarity.
         try:
@@ -635,8 +636,9 @@ class Poller:
             for row, _img in decoded:
                 self.search_failed += 1
                 self.search_mark_error(row, f"embed batch: {type(exc).__name__}: {str(exc)[:200]}", "transient")
-            return
+            return 0.0
 
+        query_seconds = 0.0
         for idx, (row, _img) in enumerate(decoded):
             vec = vectors[idx]
             if not (np.isfinite(vec).all() and len(vec) == config.DIM):
@@ -651,19 +653,24 @@ class Poller:
             except Exception as exc:
                 self.search_failed += 1
                 self.search_mark_error(row, f"upsert: {type(exc).__name__}: {str(exc)[:200]}", "transient")
-            if row[0] is None:
-                self.serve_query_lane_between_saves()
+            query_started = time.monotonic()
+            self.serve_query_lane_between_saves()
+            query_seconds += time.monotonic() - query_started
+        return query_seconds
 
     def poll_search_lane(self, claim=None, lane="dam") -> str:
         """One search-lane cycle. Returns 'claimed', 'empty', or 'error'
         (claim-level failure, e.g. grants not yet applied -> cooldown)."""
+        started = time.monotonic()
         try:
             rows = (claim or self.claim_search_docs)()
         except Exception as exc:
             log(event="search_lane_error", lane=lane, error=f"{type(exc).__name__}: {str(exc)[:200]}")
             return "error"
         if rows:
-            self.process_search_batch(rows)
+            query_seconds = self.process_search_batch(rows)
+            if lane == "sg":
+                self.tune_sg_batch(time.monotonic() - started - query_seconds, len(rows))
             rate = self.search_done / max(time.time() - self.t0, 1e-6)
             log(event="search_batch", lane=lane, claimed=len(rows), done=self.search_done,
                 failed=self.search_failed, stale=self.search_stale, rate=round(rate, 2))
@@ -814,12 +821,9 @@ class Poller:
                 if not self.args.no_search_lane and time.time() >= sg_cooldown_until \
                         and time.time() - last_sg >= config.SG_SEARCH_POLL_S:
                     last_sg = time.time()
-                    claimed_before = self.sg_batch
                     status = self.poll_search_lane(self.claim_sg_docs, lane="sg")
                     if status == "error":
                         sg_cooldown_until = time.time() + config.SEARCH_LANE_ERROR_COOLDOWN_S
-                    elif status == "claimed":
-                        self.tune_sg_batch(time.time() - last_sg, claimed_before)
                 if not self.args.no_text_lane and time.time() >= self.text_cooldown_until \
                         and time.time() - last_text >= text_wait:
                     last_text = time.time()

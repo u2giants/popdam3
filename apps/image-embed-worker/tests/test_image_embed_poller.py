@@ -396,9 +396,38 @@ def test_sg_claim_fits_round_budget(monkeypatch):
     assert p.sg_batch == 1
 
 
+@pytest.mark.parametrize("lane", ["dam", "sg"])
+def test_search_batch_serves_queries_and_tunes_only_from_document_work(monkeypatch, lane):
+    rows = [_row("first"), _row("second")]
+    if lane == "sg":
+        rows = [(None, *row[1:]) for row in rows]
+    p, _calls = _search_poller(monkeypatch, rows)
+    p.sg_batch = 32
+    seconds = 0
+    saves_at_query = []
+
+    def save(row, vec):
+        nonlocal seconds
+        seconds += 10
+        return True
+
+    def serve_query():
+        nonlocal seconds
+        saves_at_query.append(p.search_done)
+        seconds += 30
+
+    monkeypatch.setattr(poller.time, "monotonic", lambda: seconds)
+    monkeypatch.setattr(p, "search_upsert", save)
+    monkeypatch.setattr(p, "serve_query_lane_between_saves", serve_query)
+    assert p.poll_search_lane(lambda: rows, lane=lane) == "claimed"
+    assert saves_at_query == [1, 2]
+    assert p.sg_batch == (2 if lane == "sg" else 32)
+
+
 def test_query_lane_is_served_between_saves(monkeypatch):
     p, _calls = _search_poller(monkeypatch, [])
     jobs = []
+    monkeypatch.setattr(poller.time, "time", lambda: 1000.0)
     monkeypatch.setattr(p, "embed_enabled", lambda: True)
     monkeypatch.setattr(p, "claim_query_job", lambda: ["job"])
     monkeypatch.setattr(p, "process_query_job", jobs.append)
@@ -425,7 +454,7 @@ def test_sg_claim_yields_after_one_document_without_changing_dam_batch(monkeypat
 def test_search_logs_identify_lane(monkeypatch, capsys, lane, fails):
     import json
     p, _calls = _search_poller(monkeypatch, [])
-    monkeypatch.setattr(p, "process_search_batch", lambda rows: None)
+    monkeypatch.setattr(p, "process_search_batch", lambda rows: 0.0)
 
     def claim():
         if fails:
