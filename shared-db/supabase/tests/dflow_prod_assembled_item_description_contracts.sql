@@ -27,6 +27,7 @@ insert into dflow_prod."itemHeader" (item_id_pk) overriding system value values 
 
 \i supabase/migrations/20261225091507_dflow_prod_assembled_item_description.sql
 \i supabase/migrations/20261225091507_dflow_prod_assembled_item_description.sql
+\i supabase/migrations/20261225162212_dflow_prod_item_description_parts_revoke_delete.sql
 
 do $t$
 declare n int; pt bigint; pt2 bigint; ptm bigint; conv bigint; p1 bigint;
@@ -158,11 +159,16 @@ begin
     and tablename in ('product_type','embellishment_phrase')
     and (indexdef ilike '%hnsw%' or indexdef ilike '%ivfflat%');
   if n <> 0 then raise exception 'I2 a vector index exists'; end if;
-  -- J. grants: the item-master grants role reads and writes every table; anon gets nothing.
+  -- J. grants: item-master can read, insert, and update all nine tables.
+  -- It can delete from the other eight tables, but never directly from parts history.
   select count(*) into n from information_schema.tables t
     where t.table_schema = 'dflow_prod' and t.table_name in ('product_type','product_type_mg','product_type_mg03_allowed','product_type_request','description_convention','item_description_parts','embellishment_phrase','product_type_search_log','mg_display_name')
-      and has_table_privilege('designflow_prod_item_master_grants', format('dflow_prod.%I', t.table_name), 'SELECT,INSERT,UPDATE,DELETE');
-  if n <> 9 then raise exception 'J1 grants role lacks privileges on % tables', 9 - n; end if;
+      and has_table_privilege('designflow_prod_item_master_grants', format('dflow_prod.%I', t.table_name), 'SELECT')
+      and has_table_privilege('designflow_prod_item_master_grants', format('dflow_prod.%I', t.table_name), 'INSERT')
+      and has_table_privilege('designflow_prod_item_master_grants', format('dflow_prod.%I', t.table_name), 'UPDATE')
+      and has_table_privilege('designflow_prod_item_master_grants', format('dflow_prod.%I', t.table_name), 'DELETE')
+        = (t.table_name <> 'item_description_parts');
+  if n <> 9 then raise exception 'J1 grants role has unexpected privileges on % tables', 9 - n; end if;
   if exists (select 1 from pg_roles where rolname = 'anon') then
     select count(*) into n from information_schema.role_table_grants
       where table_schema = 'dflow_prod' and grantee in ('anon','authenticated')
