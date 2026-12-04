@@ -30,6 +30,14 @@ describe("ingestion rules", () => {
     expect(explainIngestion("Decor/@eaDir/art.psd", []).ingested).toBe(false);
   });
 
+  it("shows the server rejection of ___old folders without excluding __old", () => {
+    expect(explainIngestion("Decor/___OLD/art.psd", [])).toEqual({
+      ingested: false,
+      reason: 'The server rejects files in folder "___OLD".',
+    });
+    expect(explainIngestion("Decor/__old/art.psd", []).ingested).toBe(true);
+  });
+
   it("includes mockup raster filenames without admitting unrelated images", () => {
     for (const extension of ["png", "jpg", "jpeg", "PNG", "JPG", "JPEG"]) {
       expect(explainIngestion(`Decor/a/Product_MoCkUp.${extension}`, []).ingested).toBe(true);
