@@ -197,12 +197,23 @@ Response:
 
 Purpose: Windows agent claims the next pending render job (skip-locked)
 
+The server uses the agent identity authenticated by the `x-agent-key` header.
+
 Request:
-- `agent_id`
+- `batch_size` — optional, defaults to 1
 
 Response:
 - `job` | `null`
+- `jobs` — array of claimed render jobs
 - `ok`
+
+### POST /agent/claim
+
+Purpose: claim bulk processing jobs for the identity authenticated by `x-agent-key`.
+
+Request: `{ batch_size?: number }` — defaults to 5.
+
+Response: `{ ok: true, jobs }`
 
 ### POST /agent/complete-render
 
@@ -236,12 +247,13 @@ Response: `{ ok: true }`
 
 ### POST /agent/report-dir-browse
 
-Purpose: bridge agent reports directory listing results (response to `commands.browse_dir`)
+Purpose: bridge or Windows agent reports a directory listing or error (response to `commands.browse_dir`)
 
 Request:
 - `request_id` — must match the pending `DIR_BROWSE_REQUEST.request_id`
-- `path` — the directory that was listed
-- `entries` — array of `{ name, type: "dir"|"file", size?, modified_at? }`
+- `path` — the requested directory
+- `entries` — array of `{ name, is_dir, size?, modified? }`, empty on failure
+- `error` — present when the agent could not list the directory
 
 Response: `{ ok: true }`
 
@@ -285,7 +297,7 @@ Purpose: retrieve the most recent directory browse result
 
 Request: none
 
-Response: `{ ok: true, result: { request_id, path, entries, browsed_at } | null }`
+Response: `{ ok: true, result: { request_id, path, entries, listed_at, error? } | null }`
 
 ### GET|PUT /admin/config
 

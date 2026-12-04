@@ -6,7 +6,7 @@ import ts from "typescript";
 
 // Execute the actual edge router, authentication and claim handler. Only module
 // boundaries are replaced: no network, server listener, or real job can exist.
-function routerFixture() {
+function routerFixture(action = "claim-tiff-job") {
   const pairedId = "00000000-0000-4000-8000-000000000001";
   const key = "synthetic-agent-key";
   const hash = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -32,7 +32,7 @@ function routerFixture() {
       };
     },
     async rpc(name: string, params: Record<string, unknown>) {
-      expect(name).toBe("claim_tiff_jobs");
+      expect(name).toBe(action === "claim" ? "claim_jobs" : "claim_tiff_jobs");
       claims.push(params);
       return { data: [], error: null };
     },
@@ -49,6 +49,10 @@ function routerFixture() {
     ts.transpileModule(text, {
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
     }).outputText;
+  const validators = {};
+  runInNewContext(compile(readFileSync(new URL("./validators.ts", import.meta.url), "utf8")), {
+    exports: validators,
+  });
   const tiffExports = {};
   runInNewContext(compile(readFileSync(new URL("./agent-handlers/tiff.ts", import.meta.url), "utf8")), {
     exports: tiffExports,
@@ -71,6 +75,7 @@ function routerFixture() {
       if (name.endsWith("/http.ts")) return http;
       if (name.endsWith("/service-client.ts")) return { serviceClient: () => client };
       if (name.endsWith("/crypto.ts")) return { sha256Hex: async (value: string) => hash(value) };
+      if (name.endsWith("/validators.ts")) return validators;
       return new Proxy({}, {
         get(_target, property) {
           throw new Error(`Unexpected dependency ${name}:${String(property)}`);
@@ -85,13 +90,21 @@ function routerFixture() {
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (agentKey !== null) headers["x-agent-key"] = agentKey;
       return handler(
-        new Request("http://localhost/functions/v1/agent-api", { method: "POST", headers, body: JSON.stringify({ action: "claim-tiff-job", ...body }) }),
+        new Request("http://localhost/functions/v1/agent-api", { method: "POST", headers, body: JSON.stringify({ action, ...body }) }),
       );
     },
   };
 }
 
 describe("actual agent router claim identity", () => {
+  it("claims bulk jobs using the authenticated registration without a body identity", async () => {
+    const fixture = routerFixture("claim");
+    const response = await fixture.request({ batch_size: 3 });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: true, jobs: [] });
+    expect(fixture.claims).toEqual([{ p_agent_id: fixture.pairedId, p_batch_size: 3 }]);
+  });
+
   it.each([
     ["mismatched", { agent_id: "00000000-0000-4000-8000-000000000002" }],
     ["missing", {}],

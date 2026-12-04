@@ -22,6 +22,7 @@ interface BrowseResult {
   path: string;
   entries: DirEntry[];
   listed_at: string;
+  error?: string;
 }
 
 async function browseViaHelper(path: string): Promise<BrowseResult> {
@@ -77,16 +78,20 @@ export default function DirectoryBrowserTab() {
         channel.unsubscribe();
       };
 
-      const finish = (r: BrowseResult) => {
-        if (settled) return;
-        settle();
-        resolve(r);
-      };
-
       const fail = (msg: string) => {
         if (settled) return;
         settle();
         reject(new Error(msg));
+      };
+
+      const finish = (r: BrowseResult | null) => {
+        if (settled || r?.request_id !== request_id) return;
+        if (r.error) {
+          fail(r.error);
+          return;
+        }
+        settle();
+        resolve(r);
       };
 
       // Primary: Realtime — fires the instant the agent writes DIR_BROWSE_RESULT
@@ -96,9 +101,7 @@ export default function DirectoryBrowserTab() {
           "postgres_changes",
           { event: "UPDATE", schema: "public", table: "admin_config", filter: "key=eq.DIR_BROWSE_RESULT" },
           (payload) => {
-            const v = (payload.new as Record<string, unknown>).value as Record<string, unknown> | null;
-            if (!v || v.request_id !== request_id) return;
-            finish({ request_id: v.request_id as string, path: v.path as string, entries: v.entries as DirEntry[], listed_at: v.listed_at as string });
+            finish(payload.new.value as BrowseResult | null);
           }
         )
         .subscribe();
@@ -115,8 +118,7 @@ export default function DirectoryBrowserTab() {
         polling = true;
         try {
           const resp = await call("get-dir-browse-result");
-          const r = resp?.result as BrowseResult | null;
-          if (r?.request_id === request_id) finish(r);
+          finish(resp?.result as BrowseResult | null);
         } catch { /* keep polling */ } finally {
           polling = false;
         }
