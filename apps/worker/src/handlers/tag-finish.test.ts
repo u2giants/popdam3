@@ -165,9 +165,19 @@ test("a known name with stray model text is rejected", () => {
   for (const bad of ["LUIS', \"art_source\": null}", "LUIS (UPDATED BY DANILO MAR12)", "LUIS_x", "LUIS provides more color to your hair while adding body and volume"]) assert.ok(!isKnownDesigner(bad, known), bad);
 });
 
-test("the manager is not saved as technical designer", () => {
-  for (const manager of ["Albert Hazan", "ALBERT", "albert hazan "]) assert.ok(isManagerNotTechnicalDesigner(manager), manager);
-  for (const designer of ["Zarit Calderon", "Alberta Smith", "Danilo"]) assert.ok(!isManagerNotTechnicalDesigner(designer), designer);
+test("the technical designer guard matches standalone Albert in any credit", () => {
+  for (const manager of ["Albert Hazan", "ALBERT", " albert hazan ", "Manager: Albert", "Zarit / Albert", "Zarit & Albert Hazan", "Albert Smith"]) {
+    assert.equal(isManagerNotTechnicalDesigner(manager), true, manager);
+  }
+  for (const designer of ["Zarit Calderon", "Alberta Smith", "Albertson", "Dalbert", "Áalbert"]) {
+    assert.equal(isManagerNotTechnicalDesigner(designer), false, designer);
+  }
+});
+
+test("the technical designer guard ignores non-text input", () => {
+  for (const value of [null, undefined, 42, {}, ["Albert"]]) {
+    assert.equal(isManagerNotTechnicalDesigner(value), false);
+  }
 });
 
 test("sheet retailers match customers by legal name, display name or alias", () => {
