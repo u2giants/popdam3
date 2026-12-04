@@ -1,7 +1,7 @@
 ---
 summary: Plan for #1310, #985, #1007, #1012 (and #1328 findings 4–6) — fix the folder-rename name rules and make the NAS rename tool safe for the remaining batches; must land before the next production batch. Read its STATUS first.
 kind: plan
-status: open
+status: done
 read-when: changing tools/folder-rename/ or supabase/functions/_shared/folder-rules/core.mjs, or before running any Phase 5 rename batch after the Desperate Signs pilot
 ---
 
@@ -24,7 +24,7 @@ Written 2026-11-25 (3:55 PM EST) by Claude (plan only; no implementation started
 | # | Step | State | Evidence |
 |---|------|-------|----------|
 | 1 | Re-confirm findings on `main`; tell the Phase 5 session to hold batches | ✅ done | `#963` comment `7420317750`; `dam.folder_rename_log` verified (no batch since 2026-11-25 Dollar General second pilot `53ee58ef` / `fd579f2b`) |
-| 2 | Run the folder-rename tests in CI | ✅ done | `.github/workflows/ci.yml` (`Folder rename tests and rules parity` step in `lint-test-build`) |
+| 2 | Run the folder-rename tests in CI | ✅ done | `.github/workflows/ci.yml` (`Folder rename tests and rules parity` step in `lint-test-build`, run `47399069344`: 53/53 pass) |
 | 3 | Rename tool: skip already-renamed rows; guard empty steps | ✅ done | `tools/folder-rename/execute.mjs`, `execute.test.mjs` |
 | 4 | Rename tool: quoting (label, `$$`, character counts) | ✅ done | `tools/folder-rename/execute.mjs`, `execute.test.mjs` |
 | 5 | Rename tool: checkout states, failure paths, clock | ✅ done | `tools/folder-rename/execute.mjs`, `execute.test.mjs` |
@@ -35,9 +35,9 @@ Written 2026-11-25 (3:55 PM EST) by Claude (plan only; no implementation started
 | 10 | Name rules: punctuated customer names in child folders | ✅ done | `supabase/functions/_shared/folder-rules/core.mjs`, both `rules.json` (`Ollie's`→`Ollies`, `POP Shelf`→`Popshelf`), `plan.test.mjs` |
 | 11 | Name rules: short owner names with `_finished`; rescue branch | ✅ done | `supabase/functions/_shared/folder-rules/core.mjs`, `tools/folder-rename/plan.test.mjs` |
 | 12 | Planner tests (engine level) | ✅ done | `tools/folder-rename/plan.test.mjs` (26 pass; 53 total in `tools/folder-rename/*.test.mjs`) |
-| 13 | Regenerate the rename list; explain every changed row | ✅ done | `verification/folder-shortening/old-to-new.csv` (4,087 rows), `needs-attention.csv`, `summary.md`, `old-to-new-diff-2026-12-04.md` |
-| 14 | PR, CI, merge; rehearsal re-run on preview | ⬜ open | |
-| 15 | Comment on each issue; close the ones fully done | ⬜ open | |
+| 13 | Regenerate the rename list; explain every changed row | ✅ done | PR #1754 (`b9fa5f33b`): `verification/folder-shortening/old-to-new.csv` (4,087 rows), `needs-attention.csv`, `summary.md`, `old-to-new-diff-2026-12-04.md` |
+| 14 | PR, CI, merge; rehearsal re-run on preview | ✅ done | PR #1754 merged (`b9fa5f33b`); two-stage preview rehearsal (`run-rehearsal-dt-inner-7be1f37c.md`, `run-rehearsal-dt-parent-d4744db3.md`, `run-revert-rehearsal-dt-parent-d4744db3.md`, `run-revert-rehearsal-dt-inner-7be1f37c.md`) + `dam.path_as_of` verified |
+| 15 | Comment on each issue; close the ones fully done | ✅ done | Signed comments on #985, #1007, #1012, #1310, #1328, #963; closed #985, #1007, #1012, #1310 |
 
 **Where a fresh session starts:** step 1. Context cut point: after step 8 (tool done) — write a handoff, re-read steps 9–15 before continuing.
 
