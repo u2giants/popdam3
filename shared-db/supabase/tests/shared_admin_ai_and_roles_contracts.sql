@@ -517,7 +517,7 @@ begin
       and r.model_id = 'zztest/model'
       and r.provider_slug = 'zzhost/fp8'
       and r.task_scope = 'vision_tagging'
-      and r.status = 'prefer'
+      and r.status = 'validated'  -- legacy 'prefer' maps to 'validated' (#7499)
       and r.reporting_app = 'admin-portal'
       and r.image_input is true
       and r.notes = 'ok'

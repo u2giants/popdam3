@@ -11,7 +11,8 @@ begin
     and has_column_privilege(role_name, a.attrelid, a.attnum, 'SELECT');
 
   if allowed_columns is distinct from array[
-    'model_id', 'provider_slug', 'request_tips', 'status', 'task_scope'
+    'model_id', 'price_checked_at', 'price_completion', 'price_prompt',
+    'provider_slug', 'request_tips', 'status', 'task_scope'  -- price fields: #7499
   ]::name[] then
     raise exception 'item-master runtime rule columns differ from the exact contract: %', allowed_columns;
   end if;
