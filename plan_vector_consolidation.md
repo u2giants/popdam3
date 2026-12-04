@@ -52,7 +52,7 @@ Tagging (#680) stays out of this plan's scope, but shares its database, worker a
 1. **Promotion gate — updated November 5, 2026.** T1 character/alias production proof is complete. Review findings hold their corresponding source, not every source in the repository. Current provider readiness, exact-source checks, immutable migration order and native claim/stage authority still govern each promotion. Never revive retired global queue/review interlocks; see the coordinator closeout above.
 2. **Worker restarts.** A merge touching the worker restarts it during the 7.7-day tagging run and PopSG indexing. Allowed, except 1:00 to 3:30 AM EST. Deliberately stopping or restarting the run is never allowed. Concurrency stays 8.
 3. **One test set.** Step 5 extends `SEARCH_EVAL_SET_V1` (`docs/SEARCH_EVAL.md`, `scripts/search-eval/`). No public fixture: licensed names stay out of this public repo. Add latency p50/p95 and the plan's missing query kinds to that set.
-4. **Failure behaviour.** In hybrid mode a failed embedding shows error and Retry, never keyword results (Albert, Nov 1; D4). Only a product code skips embedding on purpose. Replaces Step 6a's fallback sentences and the "stay available (keyword)" line in the #706 plan.
+4. **Failure behaviour.** In hybrid mode a failed embedding shows error and Retry, never keyword results (Albert, Nov 1; D4). Only a product code skips embedding on purpose. Supersedes the "stay available (keyword)" line in the #706 plan.
 5. **Pending now excludes rows waiting for a thumbnail.** Step 1 reuses the definition in `get_dam_search_embedding_status` (migration `20261105002300`), or the alarm fires on rows that can never drain. The §5 SQL overcounts.
 6. **Step 1 drill.** Stopping the poller also pauses picture search, so run it outside business hours.
 7. **Step 2 gate.** PopSG will drain within hours, so "24 hours falling" cannot be measured. Pass: drained with no manual resume, then 24 hours unattended holding near zero.
@@ -259,8 +259,8 @@ select public.image_embed_status();
   catalog format that is not in the catalog (it returns no matches). Other
   unfamiliar text keeps its existing behavior.
 - D6 (this plan): **no activation without the scorecard in §9 step 5
-  passing**, and no scorecard without a fixed query list checked into the
-  repo.
+  passing**, and no scorecard without a fixed query list in the private
+  `SEARCH_EVAL_SET_V1` set.
 
 **Open (implementer decides, with the rule):**
 - O1 DECIDED Nov 4, 2026 (#706): GPU poller lane. The Railway operation embedded file names through the text tower, against D1; nonsense outscored real searches. Original rule, superseded: Where the PopSG lane runs. Rule: if the Railway `sg-embed-search`
@@ -336,35 +336,26 @@ in Spaces; those remain errored with category `permanent`.
 
 ### Phase 2 — Know whether search is good
 
-**Step 5. Scorecard.** Add `src/test/fixtures/search-scorecard.json`: 30
-DAM queries and 30 PopSG queries, each with `must_find` (entity ids or
-page ids known to the catalog), `must_not_find_any` for nonsense tokens, and
-a latency budget (3 s PopSG, 8 s DAM viewer ceiling, 3 s target). Include at
-least: 5 exact SKUs, 5 SKU prefixes, 5 character+product phrases
-("spiderman coir", "stitch blanket"), 5 descriptive phrases with no catalog
-words ("cute yellow character", "red race car"), 5 customer/program names,
-5 nonsense. A script `scripts/search-scorecard.ts` runs them through the
-live edge functions as the viewer tester (1Password `vibe_coding`, item
-"PopDAM viewer tester" / "PopSG tester") and prints pass/fail per row plus
-p50/p95 latency. Commit the output to
-`docs/verification/search-scorecard/<date>.md` every time it runs.
-*Gate:* first run committed; failures listed on #706 (PopSG) and a new
-PopDAM issue "DAM search scorecard failures" for DAM.
+**Step 5. Scorecard.** Extend the private `SEARCH_EVAL_SET_V1` set using
+[the search evaluation guide](docs/SEARCH_EVAL.md) and `scripts/search-eval/`.
+Cover at least 30 queries per corpus, with five each for exact SKUs, SKU
+prefixes, character plus product, descriptions without catalog words,
+customer/program names, and nonsense. Keep queries, expected catalog IDs
+and judgments private. Run live searches as the viewer tester, check the
+expected matches and empty nonsense results, and report p50/p95 latency
+against the 3 s PopSG budget and 3 s DAM target (8 s viewer ceiling).
+*Gate:* record aggregate scores, failure counts and latency on #680 and #706.
 
 ### Phase 3 — PopSG activation
 
-**Step 6a. Adapter.** New `src/pages/popsg/popsgSemanticSearch.ts`: embeds
-the trimmed query once through `dam-search-ai` action `sg-embed-query`
-(add to `supabase/functions/dam-search-ai/index.ts`, same text tower, same
-auth helper, corpus as closed enum), passes `p_query_embedding` and the
-floor to `search_style_guide_library_v2`, 6 s AbortController timeout. On
-embed failure: run the keyword call for the whole page (never mix pages).
-On 401/403: existing login UI, never keyword fallback. Mode comes from a
-new `admin_config.POPSG_SEARCH_MODE` (`keyword` | `hybrid`), read through
-the existing `search-modes` action extended with a `corpus` field.
-Tests: `popsgSemanticSearch.test.ts` — "falls back to keyword for the whole
-page when embed times out", "auth denial never falls back", "hybrid off →
-no embed call".
+**Step 6a. Adapter.** Use the existing `popsg-query-embedding` action and
+the adapter in `PopSGLibraryPage.tsx` and `popsgSearchV2.ts`. In hybrid
+mode, pass the query embedding and floor to `search_style_guide_library_v2`.
+If embedding fails or times out, show an error with Retry and do not request
+keyword results. On 401/403, use the existing login UI. Product-code queries
+intentionally skip embedding.
+Tests: verify a hybrid timeout shows Retry without a keyword request,
+auth denial uses the login UI, and keyword mode skips embedding.
 **Step 6b. Activate.** Set `POPSG_SEARCH_MODE=hybrid` only when PopSG
 pending < 1% and Step 5 passes for PopSG. Delete test account
 `sg-qa-semantic-20261028@popcre.com` and its invitation row.
@@ -382,7 +373,7 @@ pointing here; move the HANDOFF.d files they reference under
 row to point here first.
 
 **Step 8. Live proof and close.** Tick `- [ ] live proof` on #706 and #663
-with the scorecard file and the watchdog drill. Close both. Update this
+with the aggregate scorecard results and the watchdog drill. Close both. Update this
 STATUS table.
 
 ## 10. Tests required
@@ -391,7 +382,7 @@ STATUS table.
   resume; 57014 is transient.
 - `apps/image-embed-worker/tests/`: existing 17 stay green on edge-dev;
   add "missing thumbnail is transient after PR #5585" if the poller changes.
-- `src/pages/popsg/popsgSemanticSearch.test.ts`: the three cases in Step 6a.
+- `src/pages/popsg/popsgSearchV2.test.ts`: the three cases in Step 6a.
 - shared-db `supabase/tests/`: contract for `get_search_embedding_health`
   (grants, one row per corpus, stale flag) and for
   `reset_dam_search_embedding_errors` (bounded, service_role only, never
@@ -404,7 +395,7 @@ STATUS table.
 
 | Input | Hostile case | Test |
 |---|---|---|
-| Query string | 10,000 chars | `popsgSemanticSearch.test.ts` "query truncated to 512 chars before embed" |
+| Query string | 10,000 chars | `popsgSearchV2.test.ts` "query truncated to 512 chars before embed" |
 | Query string | SQL/HTML in text | existing RPC parameterization; scorecard nonsense row `'; drop table` returns 0 |
 | Corpus field | `"dam; popsg"` / unknown | `dam-search-ai` test "unknown corpus → 400" |
 | Embedding vector | wrong dimension from tower | `dam-search-ai` test "non-768 vector → semantic leg skipped, keyword page served" |
