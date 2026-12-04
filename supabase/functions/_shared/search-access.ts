@@ -11,13 +11,17 @@ export function searchAccessStatus(error: unknown): 401 | 403 | null {
 type ReadResult = { data: unknown; error: unknown };
 
 /** Use exactly the ranked-search authority, including its canonical administrator bypass. */
+export async function requireDamAccess(caller: { rpc(name: "require_dam_access"): PromiseLike<ReadResult> }): Promise<void> {
+  const access = await caller.rpc("require_dam_access");
+  if (access.error) throw access.error;
+  if (access.data !== true) throw Object.assign(new Error("DAM access required"), { status: 403 });
+}
+
 export async function loadDamSearchMode(
   caller: { rpc(name: "require_dam_access"): PromiseLike<ReadResult> },
   readMode: () => PromiseLike<ReadResult>,
 ): Promise<"keyword" | "hybrid"> {
-  const access = await caller.rpc("require_dam_access");
-  if (access.error) throw access.error;
-  if (access.data !== true) throw Object.assign(new Error("DAM access required"), { status: 403 });
+  await requireDamAccess(caller);
   const config = await readMode();
   if (config.error) throw config.error;
   const row = config.data as { value?: unknown } | null;

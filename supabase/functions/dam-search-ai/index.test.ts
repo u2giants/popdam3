@@ -6,6 +6,7 @@ const state = vi.hoisted(() => ({
   meaningful: true,
   corrected: null as string | null,
   rpc: vi.fn(),
+  accessRpc: vi.fn(),
   formatRpc: vi.fn(),
   namesRpc: vi.fn(),
   authenticate: vi.fn(),
@@ -67,14 +68,16 @@ const tableQuery = (table: string) => {
     },
   };
 };
-vi.mock("../_shared/http.ts", () => ({
-  corsServe: (handler: typeof state.handler) => {
+vi.mock("../_shared/http-server.ts", () => ({
+  serve: (handler: typeof state.handler) => {
     state.handler = handler;
   },
-  err: (error: string, status: number) => Response.json({ error }, { status }),
-  json: (body: unknown) => Response.json(body),
 }));
-vi.mock("../_shared/supabase-js.ts", () => ({ createClient: () => ({ rpc: state.rpc }) }));
+vi.mock("../_shared/supabase-js.ts", () => ({
+  createClient: () => ({
+    rpc: (name: string, ...args: unknown[]) => name === "require_dam_access" ? state.accessRpc(name, ...args) : state.rpc(name, ...args),
+  }),
+}));
 vi.mock("../_shared/service-client.ts", () => ({
   serviceClient: () => ({
     rpc: (name: string, args: unknown) => ({
@@ -149,6 +152,7 @@ describe("DAM search embedding availability", () => {
     state.adminConfigReads = 0;
     state.roles = [];
     state.authenticate.mockResolvedValue({ ok: true, via: "user", userId: "viewer" });
+    state.accessRpc.mockReset().mockResolvedValue({ data: true, error: null });
     state.formatRpc.mockReset().mockResolvedValue({ data: false, error: null });
     state.namesRpc.mockReset().mockImplementation(async () => ({
       data: {
@@ -188,7 +192,7 @@ describe("DAM search embedding availability", () => {
     vi.stubGlobal("fetch", fetch);
     const response = await search("retry provider");
     expect(response.status).toBe(503);
-    expect(await response.json()).toEqual({ error: "Search unavailable" });
+    expect(await response.json()).toEqual({ ok: false, error: "Search unavailable" });
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(state.rpc).not.toHaveBeenCalled();
   });
@@ -224,7 +228,7 @@ describe("DAM search embedding availability", () => {
     state.namesRpc.mockResolvedValue(reply);
     const response = await search("Beryl frame");
     expect(response.status).toBe(503);
-    expect(await response.json()).toEqual({ error: "Search unavailable" });
+    expect(await response.json()).toEqual({ ok: false, error: "Search unavailable" });
     expect(state.rpc).not.toHaveBeenCalled();
   });
 
@@ -324,7 +328,7 @@ describe("DAM search embedding availability", () => {
       vi.stubGlobal("fetch", fetch);
       const response = await search("ZZZ83MVSP99");
       expect(response.status).toBe(503);
-      expect(await response.json()).toEqual({ error: "Search unavailable" });
+      expect(await response.json()).toEqual({ ok: false, error: "Search unavailable" });
       expect(fetch).not.toHaveBeenCalled();
       expect(state.rpc).not.toHaveBeenCalled();
     });
@@ -399,10 +403,12 @@ describe("DAM search embedding availability", () => {
 
   it("retains caller-scoped DAM permission failure rather than using the service client for search", async () => {
     state.formatRpc.mockResolvedValue({ data: true, error: null });
-    state.rpc.mockResolvedValue({ data: null, error: { code: "42501", message: "denied" } });
+    state.accessRpc.mockResolvedValue({ data: null, error: { code: "42501", message: "denied" } });
     vi.stubGlobal("fetch", embedFetch());
     expect((await search("ZZZ83MVSP99")).status).toBe(403);
-    expect(state.rpc).not.toHaveBeenCalledWith("dam_catalog_code_format_exists", expect.anything());
+    expect(state.accessRpc).toHaveBeenCalledExactlyOnceWith("require_dam_access");
+    expect(state.formatRpc).not.toHaveBeenCalled();
+    expect(state.rpc).not.toHaveBeenCalled();
   });
 
   it("scopes picture-only matches to the licensor a search names, and only then (#892)", async () => {
