@@ -92,7 +92,9 @@ async function loadNames(table: "licensor" | "property" | "character", signal: A
   if (countError) throw new Error(countError.message);
   const pages = await Promise.all(Array.from({ length: Math.ceil((count ?? 0) / pageSize) }, async (_, page) => {
     const from = page * pageSize;
-    const { data, error } = await serviceClient().schema("core").from(table).select("name,status").order("id").range(from, from + pageSize - 1).abortSignal(signal);
+    const { data, error } = await serviceClient().schema("core").from(table).select("name,status").order("id").range(from, from + pageSize - 1).abortSignal(
+      signal,
+    );
     if (error) throw new Error(error.message);
     return (data ?? []) as Record<string, unknown>[];
   }));
