@@ -4,6 +4,7 @@ import {
   buildSubqSystemPrompt,
   buildSubqUserPrompt,
   classifyBatchWithSubq,
+  ERP_OWNER_RULINGS,
   parseSubqAnswers,
 } from "./erp-subq-batch.js";
 import { isSubqDirectModel, parseSubqStream, subqChat, subqProviderModelId } from "../subq.js";
@@ -21,6 +22,8 @@ test("the stable prompt puts human-reviewed decisions first and carries the comp
     { description: "Ceramic block Thor hammer", category: "Tabletop", humanReviewed: true },
   ]);
   assert.match(prompt, /shadowbox/);
+  assert.ok(prompt.includes(ERP_OWNER_RULINGS));
+  assert.match(prompt, /Apply this exception only when the description indicates the sign is tall\./);
   assert.ok(prompt.indexOf("Ceramic block Thor hammer => Tabletop") < prompt.indexOf("Disney canvas Mickey 16x20 => Wall"));
   assert.match(prompt, /OTHER PAST DECISIONS \(1\)/);
 });

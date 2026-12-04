@@ -35,6 +35,7 @@ import {
   ERP_OWNER_RULINGS,
 } from "./erp-subq-batch.js";
 
+const ERP_ITEM_PROMPT_VERSION = "v2";
 const DEFAULT_CLASSIFICATION_MODEL = "anthropic/claude-3.5-haiku";
 const CATEGORIES = ["Wall", "Tabletop", "Clock", "Storage", "Workspace", "Floor", "Garden", "Other"];
 /**
@@ -498,6 +499,50 @@ function isUnclassifiable(item: { item_description: string | null; style_number:
   return false;
 }
 
+export function buildErpItemPrompt(
+  item: { style_number: string | null; item_description: string | null },
+  rawMgFields: Record<string, string>,
+): string {
+  return `Classify this product into exactly ONE of these 8 categories for home décor products:
+- Wall (wall art, wall clocks, wall signs, letters/plaques, canvas, frames, mirrors mounted on walls)
+- Tabletop (picture frames that sit on tables, decorative objects, sculptures, figurines, candle holders, vases, desk accessories)
+- Clock (any type of clock - wall clocks, desk clocks, mantle clocks, alarm clocks)
+- Storage (boxes, baskets, bins, organizers, chests, cabinets)
+- Workspace (desk organizers, office supplies, pen holders, paperweights, desk lamps)
+- Floor (floor lamps, large sculptures, plant stands, umbrella stands, floor decor)
+- Garden (outdoor décor, planters, garden statues, wind chimes, outdoor signs)
+- Other (odds and ends that don't fit any of the above — use only when no other category applies)
+
+IMPORTANT CLASSIFICATION RULES:
+1. "MDF letter" or "letter" items are WALL products (decorative letters mount on walls)
+2. "Canvas" items are always WALL products
+3. "MDF box" items are WALL products (decorative MDF wall art), NOT Storage
+4. If description mentions specific characters (Marvel, Disney, etc.) look for product type keywords
+5. If you cannot determine the category with certainty, set confidence below 0.5
+6. DO NOT guess - if the description is ambiguous or unclear, use low confidence
+
+CORRECTION EXAMPLES (learn from these past mistakes):
+- "Disney MDF box" → Wall (MDF boxes in this company are decorative wall art panels, not storage)
+- "Marvel MDF box 3D" → Wall (3D MDF wall art)
+- "MDF letter A Disney" → Wall (decorative wall letter)
+- "Canvas stretched Disney Princess" → Wall (stretched canvas wall art)
+- "LED canvas Disney" → Wall (illuminated wall art)
+- "Disney wooden box" → Wall (decorative wooden wall panels, not storage containers)
+- "printed glass" → Wall (glass panels with printed artwork are wall art, not Tabletop)
+- "molded shadowbox" → Wall (shadow boxes in this catalog are wall-hung display frames, not Storage)
+- "shadowbox" → Wall (all shadowbox items are wall-mounted, not freestanding storage)
+
+OWNER RULINGS (always follow):
+${ERP_OWNER_RULINGS}
+
+Product to classify:
+- Style Number: ${item.style_number || "unknown"}
+- Description: ${item.item_description || "none"}
+- MG fields: ${JSON.stringify(rawMgFields)}
+
+Use the provided tool to return your classification.`;
+}
+
 export async function handleClassifyErpCategories(
   opState: OpState,
   canApplyResults?: () => Promise<boolean>,
@@ -698,44 +743,7 @@ export async function handleClassifyErpCategories(
     }
 
     try {
-      const prompt = `Classify this product into exactly ONE of these 8 categories for home décor products:
-- Wall (wall art, wall clocks, wall signs, letters/plaques, canvas, frames, mirrors mounted on walls)
-- Tabletop (picture frames that sit on tables, decorative objects, sculptures, figurines, candle holders, vases, desk accessories)
-- Clock (any type of clock - wall clocks, desk clocks, mantle clocks, alarm clocks)
-- Storage (boxes, baskets, bins, organizers, chests, cabinets)
-- Workspace (desk organizers, office supplies, pen holders, paperweights, desk lamps)
-- Floor (floor lamps, large sculptures, plant stands, umbrella stands, floor decor)
-- Garden (outdoor décor, planters, garden statues, wind chimes, outdoor signs)
-- Other (odds and ends that don't fit any of the above — use only when no other category applies)
-
-IMPORTANT CLASSIFICATION RULES:
-1. "MDF letter" or "letter" items are WALL products (decorative letters mount on walls)
-2. "Canvas" items are always WALL products
-3. "MDF box" items are WALL products (decorative MDF wall art), NOT Storage
-4. If description mentions specific characters (Marvel, Disney, etc.) look for product type keywords
-5. If you cannot determine the category with certainty, set confidence below 0.5
-6. DO NOT guess - if the description is ambiguous or unclear, use low confidence
-
-CORRECTION EXAMPLES (learn from these past mistakes):
-- "Disney MDF box" → Wall (MDF boxes in this company are decorative wall art panels, not storage)
-- "Marvel MDF box 3D" → Wall (3D MDF wall art)
-- "MDF letter A Disney" → Wall (decorative wall letter)
-- "Canvas stretched Disney Princess" → Wall (stretched canvas wall art)
-- "LED canvas Disney" → Wall (illuminated wall art)
-- "Disney wooden box" → Wall (decorative wooden wall panels, not storage containers)
-- "printed glass" → Wall (glass panels with printed artwork are wall art, not Tabletop)
-- "molded shadowbox" → Wall (shadow boxes in this catalog are wall-hung display frames, not Storage)
-- "shadowbox" → Wall (all shadowbox items are wall-mounted, not freestanding storage)
-
-OWNER RULINGS (always follow):
-${ERP_OWNER_RULINGS}
-
-Product to classify:
-- Style Number: ${item.style_number || "unknown"}
-- Description: ${item.item_description || "none"}
-- MG fields: ${JSON.stringify(rawMgFields)}
-
-Use the provided tool to return your classification.`;
+      const prompt = buildErpItemPrompt(item, rawMgFields);
 
       const messages: ChatMessage[] = [
         { role: "system", content: "You are a product classification expert for a home décor company. Classify each product into exactly one category." },
@@ -761,7 +769,7 @@ Use the provided tool to return your classification.`;
         rationale: parsed.rationale,
         classification_source: "ai",
         ai_model: classificationModel,
-        ai_prompt_version: "v1",
+        ai_prompt_version: ERP_ITEM_PROMPT_VERSION,
         status,
         input_context: { style_number: item.style_number, item_description: item.item_description, raw_mg_fields: rawMgFields },
       });

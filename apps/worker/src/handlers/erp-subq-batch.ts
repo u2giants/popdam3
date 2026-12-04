@@ -20,7 +20,7 @@ import { subqChat, type SubqUsage } from "../subq.js";
 export const ERP_BATCH_TASK_KEY = "erp_classification_batch";
 // Live 2026-12-02: 150 items ran past the 7-minute call limit; 80 took 3 minutes.
 export const SUBQ_BATCH_SIZE = 60;
-export const SUBQ_PROMPT_VERSION = "subq-batch-v1";
+export const SUBQ_PROMPT_VERSION = "subq-batch-v2";
 const HISTORY_PAGE = 1000;
 const HISTORY_MAX = 20_000;
 
@@ -29,7 +29,7 @@ export const ERP_OWNER_RULINGS = `- Doormats (coir, rubber, outdoor or shaped ma
 - MDF blocks are Tabletop (owner 2026-12-03).
 - Small photo frames (die-cut MDF frames and other small picture frames that hold a photo) are Tabletop (owner 2026-12-03).
 - Wood piggy banks (die-cut or not) are Tabletop (owner 2026-12-03).
-- Tall MDF signs with an easel back are Wall (owner 2026-12-03).`;
+- Tall MDF signs with an easel back are Wall (owner 2026-12-03). Apply this exception only when the description indicates the sign is tall. For other easel-back signs, use the usual category guidance and give low confidence if the category is unclear.`;
 
 export const ERP_CATEGORY_RULES = `Categories (pick exactly one):
 - Wall: wall art, wall clocks, wall signs, letters/plaques, canvas, frames, mirrors mounted on walls
