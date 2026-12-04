@@ -56,9 +56,8 @@ export async function handleDirBrowse(cmd: { request_id: string; path: string })
   const target = cmd.path.trim();
   logger.info("Dir browse requested", { requestId: cmd.request_id, path: target });
 
+  let entries: api.DirEntry[];
   try {
-    let entries: api.DirEntry[];
-
     if (!target) {
       // Empty path → list scan roots
       const scanRootsCfg = config.scanRoots ?? [];
@@ -74,7 +73,7 @@ export async function handleDirBrowse(cmd: { request_id: string; path: string })
       );
     } else {
       if (!(await isInsideAllowedRoots(target, [config.nasContainerMountRoot, ...(config.scanRoots ?? [])]))) {
-        throw new Error("Path is outside the configured NAS roots");
+        return api.reportDirBrowse(cmd.request_id, target, [], "Path is outside the configured NAS roots");
       }
       const rawEntries = await readdir(target, { withFileTypes: true });
       entries = await Promise.all(
@@ -91,12 +90,12 @@ export async function handleDirBrowse(cmd: { request_id: string; path: string })
         })
       );
     }
-
-    await api.reportDirBrowse(cmd.request_id, target, entries);
-    logger.info("Dir browse completed", { path: target, count: entries.length });
   } catch (e) {
     const msg = (e as NodeJS.ErrnoException).message ?? String(e);
     logger.warn("Dir browse failed", { path: target, error: msg });
-    await api.reportDirBrowse(cmd.request_id, target, []);
+    return api.reportDirBrowse(cmd.request_id, target, [], "Unable to list the requested directory");
   }
+
+  await api.reportDirBrowse(cmd.request_id, target, entries);
+  logger.info("Dir browse completed", { path: target, count: entries.length });
 }

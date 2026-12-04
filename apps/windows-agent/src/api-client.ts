@@ -323,8 +323,9 @@ export async function reportDirBrowse(
   requestId: string,
   path: string,
   entries: DirEntry[],
+  error?: string,
 ): Promise<void> {
-  await callApi("report-dir-browse", { request_id: requestId, path, entries });
+  await callApi("report-dir-browse", { request_id: requestId, path, entries, error });
 }
 
 // ── Pairing (unauthenticated — uses one-time pairing code) ─────
