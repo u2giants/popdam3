@@ -16,6 +16,7 @@ import { flushOpenRouterCallLog } from "./openrouter-call-log.js";
 import { flushProviderHealth } from "./provider-health.js";
 import { tick } from "./operation-loop.js";
 import { maybeEmbedPendingSearchDocuments } from "./handlers/embed-search.js";
+import { maybeAutoStartErpClassify } from "./handlers/erp-auto-classify.js";
 import { withDependencyTimeout } from "./bounded-dependency.js";
 import { maybeWriteWorkerHeartbeat, startHeartbeatTimer } from "./worker-heartbeat.js";
 import { refreshSharedAiConfig, SHARED_AI_CONFIG_REFRESH_MS } from "./shared-ai-config.js";
@@ -84,6 +85,7 @@ async function main() {
       await withDependencyTimeout("worker heartbeat", maybeWriteWorkerHeartbeat());
       await tick();
       await withDependencyTimeout("search embedding maintenance", maybeEmbedPendingSearchDocuments());
+      await withDependencyTimeout("ERP auto-classify check", maybeAutoStartErpClassify());
     } catch (e) {
       logger.error("worker: unhandled error in tick", {
         error: e instanceof Error ? e.message : String(e),
