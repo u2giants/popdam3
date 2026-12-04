@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { isLiveName, RETIRED_LABEL } from "../../supabase/functions/_shared/retired-labels";
 import { describe, expect, it } from "vitest";
 
 // Normalize CRLF so source-shape assertions hold on Windows checkouts
@@ -18,7 +19,9 @@ describe("canonical licensor/property contract", () => {
 
   it("reads spelling names from ordered canonical taxonomy with bounded minimal reads", () => {
     const search = read("supabase/functions/dam-search-ai/index.ts");
-    expect(search).toContain('.schema("core").from(table).select("name").order("id")');
+    expect(search).toContain('.schema("core").from(table).select("name,status").order("id")');
+    expect(search).toContain("isLiveName(row.name, row.status)");
+    expect(search).toContain('const SPELLING_NAMES_KEY = "SEARCH_SPELLING_NAMES_V2"');
     for (const table of ["licensor", "property", "character"]) {
       expect(search).toContain(`loadNames("${table}", signal)`);
     }
@@ -27,6 +30,17 @@ describe("canonical licensor/property contract", () => {
     expect(search).not.toMatch(/loadNames\("(?:licensors|properties|characters)"/);
     expect(search).not.toContain("row.usage_count");
     expect(search).not.toContain('select("*")');
+  });
+
+  it("excludes retired labels by the same rule as the tagging worker", () => {
+    const worker = read("apps/worker/src/handlers/ai-tagging-shared.ts");
+    expect(worker).toContain(`export const NOT_A_CHARACTER = ${RETIRED_LABEL};`);
+    expect(isLiveName("Marvel Logo", "active")).toBe(false);
+    expect(isLiveName("Venom - Do Not Use", "active")).toBe(false);
+    expect(isLiveName("Elsa", "archived")).toBe(false);
+    expect(isLiveName("Elsa", "deleted")).toBe(false);
+    expect(isLiveName(null, "active")).toBe(false);
+    expect(isLiveName("Logan", "active")).toBe(true);
   });
 
   it("has no PopDAM-side taxonomy writer", () => {

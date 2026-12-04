@@ -1,3 +1,4 @@
+import { isLiveName } from "../_shared/retired-labels.ts";
 import { createClient } from "../_shared/supabase-js.ts";
 import { corsServe, err, json } from "../_shared/http.ts";
 import { serviceClient } from "../_shared/service-client.ts";
@@ -79,10 +80,10 @@ const PRODUCT_WORD_SET: ReadonlySet<string> = new Set(PRODUCT_WORDS);
 type VocabularyData = { words: Map<string, number>; context: SpellingContext };
 let vocabularyCache: { expires: number; data: Promise<VocabularyData> } | null = null;
 /** Exact licensor, property and character names, filled with the spelling vocabulary. */
-const knownFullNames = new Set<string>();
+let knownFullNames = new Set<string>();
 const normalizeName = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
-const SPELLING_NAMES_KEY = "SEARCH_SPELLING_NAMES";
+const SPELLING_NAMES_KEY = "SEARCH_SPELLING_NAMES_V2";
 
 async function loadNames(table: "licensor" | "property" | "character", signal: AbortSignal): Promise<string[]> {
   // Pages load in parallel: ~15k characters paged one by one overran the spelling budget.
@@ -91,11 +92,11 @@ async function loadNames(table: "licensor" | "property" | "character", signal: A
   if (countError) throw new Error(countError.message);
   const pages = await Promise.all(Array.from({ length: Math.ceil((count ?? 0) / pageSize) }, async (_, page) => {
     const from = page * pageSize;
-    const { data, error } = await serviceClient().schema("core").from(table).select("name").order("id").range(from, from + pageSize - 1).abortSignal(signal);
+    const { data, error } = await serviceClient().schema("core").from(table).select("name,status").order("id").range(from, from + pageSize - 1).abortSignal(signal);
     if (error) throw new Error(error.message);
     return (data ?? []) as Record<string, unknown>[];
   }));
-  return pages.flat().flatMap((row) => typeof row.name === "string" ? [row.name] : []);
+  return pages.flat().flatMap((row) => isLiveName(row.name, row.status) ? [row.name] : []);
 }
 
 /** Live name load from the core tables, saved as one admin_config row for cold starts. */
@@ -253,11 +254,13 @@ function loadVocabularyData(): Promise<VocabularyData> {
         context.wordFrequency.set(word, 1);
       }
     }
+    const fullNames = new Set<string>();
     for (const name of await spellingNames(AbortSignal.timeout(VOCABULARY_BUDGET_MS))) {
       // Canonical names have equal authority; core.character has no usage_count.
       addNameToVocabulary(words, name, 1_000_000, context);
-      knownFullNames.add(normalizeName(name));
+      fullNames.add(normalizeName(name));
     }
+    knownFullNames = fullNames;
     return { words, context };
   })();
   data.catch(() => {

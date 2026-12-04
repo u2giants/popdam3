@@ -11,6 +11,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.app.json",
     "preview": "vite preview",
     "sync:coldlion-prepacks": "node scripts/sync-coldlion-prepacks.mjs",
+    "test:search-eval": "node --test scripts/search-eval/run.test.mjs scripts/search-eval/score.test.mjs scripts/search-eval/step-timing.test.mjs scripts/search-eval/viewer-session.test.mjs",
+    "pretest": "npm run test:search-eval",
     "test": "vitest run",
     "test:watch": "vitest"
   },
