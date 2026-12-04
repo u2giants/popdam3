@@ -30,6 +30,8 @@ $roles$;
 \i supabase/migrations/20261225130703_dflow_product_type_search_tuning.sql
 \i supabase/migrations/20261225130703_dflow_product_type_search_tuning.sql
 
+\i supabase/migrations/20261225162900_dflow_description_search_ranking.sql
+
 do $t$
 declare
   n int; v_root int; v_m2 int; v_m3 int; v_m3b int; v_m2x int;
@@ -93,6 +95,12 @@ begin
   -- S6 search_terms count: "picture" finds the canvas type.
   select s.product_type_id into m from dflow.product_type_search('picture', null, 'ZZ1') s limit 1;
   if m is distinct from pt_canvas then raise exception 'S6 search_terms not searched'; end if;
+  if not exists (select 1 from dflow.product_type_search('picturx', null, 'ZZ1')
+                  where product_type_id = pt_canvas and fts_rank is null and trgm_rank is not null)
+    then raise exception 'Misspelled search term must match by trigram alone'; end if;
+  if not exists (select 1 from dflow.product_type_search('printez', null, 'ZZ1')
+                  where product_type_id = pt_canvas and fts_rank is null and trgm_rank is not null)
+    then raise exception 'Misspelled name must match by trigram alone'; end if;
   -- S7 vector: the closest vector wins even with no shared word; a vector of another size is ignored.
   update dflow.product_type set embedding = cast('[0,0,1]' as extensions.vector), embedding_model = 'zz', embedding_dim = 3 where id = pt_pick;
   update dflow.product_type set embedding = cast('[1,0,0]' as extensions.vector), embedding_model = 'zz', embedding_dim = 3 where id = pt_canvas;
@@ -184,6 +192,13 @@ begin
   if r.phrase <> 'zz glitter edge' then raise exception 'E2 empty query not ordered by use_count'; end if;
   select count(*) into n from dflow.embellishment_phrase_search('zz', null, 2);
   if n > 2 then raise exception 'E3 limit ignored'; end if;
+  -- The best match arrives after more than 200 weaker matches in both rankings.
+  insert into dflow.embellishment_phrase (phrase)
+    select 'woven trim ' || i from generate_series(1, 210) i;
+  insert into dflow.embellishment_phrase (phrase) values ('woven rosette');
+  if not exists (select 1 from dflow.embellishment_phrase_search('woven rosette', null, 1)
+                 where phrase = 'woven rosette' and fts_rank = 1 and trgm_rank = 1)
+    then raise exception 'E4 best phrase missing after the 200-candidate cutoff'; end if;
   -- P. not executable by public
   if has_function_privilege('public', 'dflow.product_type_search(text, text, text, text[], integer)', 'EXECUTE') then raise exception 'P1 public can execute'; end if;
 end
