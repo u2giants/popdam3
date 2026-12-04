@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildOpenRouterBatchPayload, chatCompletion, collectProviderInfo, getOpenRouterBatch, isContentFilterError, isOpenRouterLimited, isOpenRouterLimitError, isTerminalOpenRouterError, isToolChoiceCompatibilityError, OpenRouterError, resetOpenRouterLimitForTests, submitOpenRouterBatch, withExactoRouting } from "./openrouter.js";
+import { buildOpenRouterBatchPayload, chatCompletion, collectProviderInfo, getOpenRouterBatch, isContentFilterError, isOpenRouterLimited, isOpenRouterLimitError, isTerminalOpenRouterError, isToolChoiceCompatibilityError, OpenRouterError, resetOpenRouterLimitForTests, submitOpenRouterBatch } from "./openrouter.js";
 import { AmbiguousBatchSubmissionError, DefinitiveBatchRejectionError } from "./batch-submission-error.js";
 import { setOpenRouterRoutingForTests, setStraitlyApiKeyForTests, setStraitlyRoutingForTests } from "./provider-api-key.js";
 import { flushOpenRouterCallLog, withOpenRouterTask } from "./openrouter-call-log.js";
@@ -8,23 +8,6 @@ import { resetProviderRegistryForTests, setProviderRegistryForTests } from "./pr
 import { setZaiCodingOnlyForTests } from "./zai-coding.js";
 setZaiCodingOnlyForTests(false);
 setOpenRouterRoutingForTests("exacto");
-
-test("appends :exacto to a bare model slug", () => {
-  assert.equal(withExactoRouting("qwen/qwen3-vl-32b-instruct"), "qwen/qwen3-vl-32b-instruct:exacto");
-  assert.equal(withExactoRouting("deepseek/deepseek-v4-pro"), "deepseek/deepseek-v4-pro:exacto");
-});
-
-test("leaves a model that already carries an explicit variant untouched", () => {
-  assert.equal(withExactoRouting("minimax/minimax-m3:exacto"), "minimax/minimax-m3:exacto");
-  assert.equal(withExactoRouting("qwen/qwen3-vl-32b-instruct:nitro"), "qwen/qwen3-vl-32b-instruct:nitro");
-  assert.equal(withExactoRouting("some/model:free"), "some/model:free");
-});
-
-test("trims surrounding whitespace and no-ops on empty input", () => {
-  assert.equal(withExactoRouting("  deepseek/deepseek-v4-flash  "), "deepseek/deepseek-v4-flash:exacto");
-  assert.equal(withExactoRouting(""), "");
-  assert.equal(withExactoRouting("   "), "");
-});
 
 test("tool choice compatibility fallback accepts provider 400 and 404 errors", () => {
   assert.equal(isToolChoiceCompatibilityError(400, 'only "auto" is supported for tool_choice'), true);
