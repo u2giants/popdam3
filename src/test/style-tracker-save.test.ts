@@ -1,5 +1,13 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { bridgeWriteCounts, refreshStyleTrackerBridgeWithRetry, StyleRowSavedBridgeRefreshError } from "@/lib/style-tracker-save";
+
+it("reports an edit refresh failure and still refreshes the audit history", () => {
+  const page = readFileSync("src/pages/StylesPage.tsx", "utf8");
+  const settled = page.split("const updateCell = useMutation")[1].split("onSettled:")[1].split("onError:")[0];
+  expect(settled).toMatch(/await refreshEditedRow\(row\.id, row\.source_sheet\)\.catch\(\(\) => \{\s+toast\.error\("Could not refresh the changed row"/);
+  expect(settled).toMatch(/\}\);\s+void queryClient\.invalidateQueries\(\{ queryKey: \["style-cell-audit"\]/);
+});
 
 describe("style tracker split save", () => {
   it("retries only the idempotent bridge refresh", async () => {

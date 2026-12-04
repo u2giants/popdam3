@@ -12,7 +12,7 @@
 import { app, dialog } from "electron";
 import { parseCheckoutBatch, checkoutBatch } from "../shared/checkoutBatch";
 import { log } from "./logger";
-import { checkout, checkin, discard, revealFile, openFile } from "./checkoutManager";
+import { checkout, claimCheckout, completeCheckout, checkin, discard, revealFile, openFile } from "./checkoutManager";
 import { showWindow, sendToRenderer, showNotification } from "./tray";
 
 /**
@@ -81,7 +81,7 @@ export async function handleDeepLink(url: string): Promise<void> {
   try {
     switch (link.action) {
       case "checkout-batch": {
-        await checkoutBatch(link.tokens ?? [], checkout);
+        await checkoutBatch(link.tokens ?? [], claimCheckout, completeCheckout);
         break;
       }
       case "checkout":

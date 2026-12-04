@@ -373,21 +373,32 @@ export default function StyleGroupDetailPanel({ group, onClose, width = 408 }: S
       toast.error("This group has more than 50 files", { description: "Check out files individually for this large group." });
       return;
     }
-    try {
-      const tokens: string[] = [];
-      for (const asset of groupAssets) {
+    const tokens: string[] = [];
+    const failures: string[] = [];
+    for (const asset of groupAssets) {
+      try {
         const { data, error } = await supabase.functions.invoke("helper-api/tokens", {
           body: { action: "checkout", asset_id: asset.id },
         });
+        const response = error?.context;
+        const details = response instanceof Response ? await response.json().catch(() => null) : null;
         if (error || !data?.ok || !/^[a-f0-9]{32}$/.test(data.token ?? "")) {
-          throw new Error(error?.message ?? data?.error ?? "Could not create checkout link");
+          throw new Error(details?.error ?? data?.error ?? error?.message ?? "Could not create checkout link");
         }
         tokens.push(data.token);
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        failures.push(`${asset.filename}: ${reason}`);
       }
+    }
+    if (tokens.length > 0) {
       window.location.href = `popdam://checkout-batch?tokens=${tokens.join(",")}`;
-      toast("Opening files in PopDAM Helper…");
-    } catch (error) {
-      toast.error("Could not download all files", { description: error instanceof Error ? error.message : String(error) });
+      toast(`Opening ${tokens.length} file(s) in PopDAM Helper…`);
+      if (failures.length > 0) {
+        toast.warning(`Skipped ${failures.length} file(s)`, { description: failures[0] });
+      }
+    } else {
+      toast.error("Could not download any files", { description: failures[0] });
     }
   }
 
