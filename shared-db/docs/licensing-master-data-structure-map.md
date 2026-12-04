@@ -134,6 +134,26 @@ policies. The PLM filename-reuse and guide-pair views derive provisional evidenc
 from the complete inventory. Publication leaves existing local guides and approved
 character relationships intact. File records contain metadata only.
 
+## December portal catalog delta
+
+[#7496](https://github.com/popcre/shared-db/issues/7496) tracks the automatic
+delivery of the December portal refresh. Its private manifest pins every
+payload and states the scope that was actually observed. Preview and
+production verify the same bytes and row counts before committing the catalog
+data with their migration ledger entries.
+
+The supplemental observations distinguish direct source assertions,
+co-occurrence and inference. The extended source records preserve scoped
+assets, tag namespaces and historical observations. A reported count or a
+partial portal view does not replace a complete catalog. The latest verified
+Warner facet and NBCU leaf-taxonomy captures use their existing landing tables,
+with earlier captures retained.
+
+Canonical links still require qualified identity, enabled licensor scope and
+direct source support. A portal absence or a source filename match does not
+change a canonical relationship. Issue #7496 keeps the read-only SKU review
+and remaining source gaps with the catalog results.
+
 ## Verify it yourself
 
 ```sql
