@@ -13,6 +13,16 @@
       "source": "scripts/atomic_migration_apply.py"
     },
     {
+      "source": "scripts/atomic_migration_apply.py",
+      "site": "scripts/atomic_migration_apply.py:800",
+      "semantic_key": "scripts/atomic_migration_apply.py:6ed634860b35c454a5d5db391ae3da0a7c250ffb5a5391e6bc6bb630f613ffcc:context-8a96f48d83c1ae11d34414272853991f067ec2806c6d04ef66a24d758191f0eb",
+      "legacy_semantic_key": "scripts/atomic_migration_apply.py:6ed634860b35c454a5d5db391ae3da0a7c250ffb5a5391e6bc6bb630f613ffcc:1",
+      "line_sha256": "6ed634860b35c454a5d5db391ae3da0a7c250ffb5a5391e6bc6bb630f613ffcc",
+      "disposition": "excluded",
+      "reason": "A missing or changed pinned CA must refuse before either reporter credential is sent to a database. This is a target-identity boundary with no retry or fallback.",
+      "current_review": "Reviewed for #7464: exact Monitor activation preflights the CA digest and then uses verify-full on both targets."
+    },
+    {
       "site": "scripts/atomic_migration_apply.py:418",
       "semantic_key": "scripts/atomic_migration_apply.py:34dfc6f33d70ec8beab84494f627de88c62b8c827b22b8a14100a21690250493:context-4cf5609d921f11a688f30b1136e9cb562bd64a932b146015ce9025bb69d0523b",
       "line_sha256": "34dfc6f33d70ec8beab84494f627de88c62b8c827b22b8a14100a21690250493",

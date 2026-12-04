@@ -1404,6 +1404,30 @@ select (select count(*) from actor_characters)=98
 """
 
 CATALOG_CONTRACTS = {
+    "monitor_provider_reporting_signins_v1": r"""
+(select count(*) from pg_catalog.pg_roles
+ where rolname in ('monitor_ai_routing_runtime', 'ai_devops_provider_reporter')
+   and rolcanlogin and rolconnlimit = 5
+   and not (rolinherit or rolsuper or rolcreatedb or rolcreaterole or rolreplication or rolbypassrls)) = 2
+and not exists (
+ select from pg_catalog.pg_auth_members membership
+ join pg_catalog.pg_roles role on role.oid = membership.member
+ where role.rolname in ('monitor_ai_routing_runtime', 'ai_devops_provider_reporter')
+)
+and to_regprocedure('core.report_monitor_ai_provider_observation(text,text,text,text)') is not null
+and to_regprocedure('core.report_ai_devops_provider_observation(text,text,text,text)') is not null
+and has_function_privilege('monitor_ai_routing_runtime', 'core.report_monitor_ai_provider_observation(text,text,text,text)', 'EXECUTE')
+and not has_function_privilege('monitor_ai_routing_runtime', 'core.report_ai_devops_provider_observation(text,text,text,text)', 'EXECUTE')
+and has_function_privilege('ai_devops_provider_reporter', 'core.report_ai_devops_provider_observation(text,text,text,text)', 'EXECUTE')
+and not has_function_privilege('ai_devops_provider_reporter', 'core.report_monitor_ai_provider_observation(text,text,text,text)', 'EXECUTE')
+and (select array_agg(attname::text order by attname) from pg_catalog.pg_attribute
+     where attrelid = to_regclass('core.ai_provider_registry') and attnum > 0 and not attisdropped
+       and has_column_privilege('monitor_ai_routing_runtime', attrelid, attnum, 'SELECT')) =
+    array['model_id', 'provider_slug', 'request_tips', 'status', 'task_scope']
+and not has_any_column_privilege('ai_devops_provider_reporter', 'core.ai_provider_registry', 'SELECT')
+and not has_table_privilege('monitor_ai_routing_runtime', 'core.ai_provider_observation', 'INSERT')
+and not has_table_privilege('ai_devops_provider_reporter', 'core.ai_provider_observation', 'INSERT')
+""",
     # Issue #7294: sandbox rehearsal roles have no usable role memberships.
     "dflow_sandbox_provider_registry_roles_v1": r"""
 (select count(*) from pg_catalog.pg_roles

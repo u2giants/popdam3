@@ -225,6 +225,14 @@
         "preview",
         "production"
       ]
+    },
+    "20261225162112": {
+      "sha256": "ffe5ab2a1a800dd56a215ad0e1ce3a9b7fbb0282ff6d5f23269fb025dcaf608b",
+      "targets": [
+        "preview",
+        "production"
+      ],
+      "initial_credential_contract": "monitor-provider-reporting-v1"
     }
   }
 }

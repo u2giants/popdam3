@@ -105,3 +105,13 @@ identities. Each reporting function fixes the app and text scope. It stores
 an HTTP status from 100 to 599 as `http=NNN`, stores SQL NULL for any other
 detail, and records an HTTP 4xx or 5xx passed with outcome `ok` as
 `http_error`. See #7464 and #7468.
+
+The atomic migration for #7464 activates the two pre-existing dormant
+sign-ins together using separate, protected preview and production
+credentials. The executor sends SCRAM verifiers to PostgreSQL, checks the
+stored verifiers inside the transaction, and verifies both sign-ins before
+it emits the apply receipt. It refuses either role with an existing login,
+password, role membership or broader role attributes. Store the production
+credentials only in Monitor's protected server configuration and deployment
+credential stores. Both roles are trusted in-house service identities under the
+[direct-login rule](security/pg-net-direct-login-rule.md).
