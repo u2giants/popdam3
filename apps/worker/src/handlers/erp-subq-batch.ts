@@ -27,7 +27,9 @@ const HISTORY_MAX = 20_000;
 /** Owner rulings used by every ERP sorting prompt (batch and per-item). */
 export const ERP_OWNER_RULINGS = `- Doormats (coir, rubber, outdoor or shaped mats) and all floor mats are Floor, never Garden or Wall (owner 2026-12-03).
 - MDF blocks are Tabletop (owner 2026-12-03).
-- Small photo frames (die-cut MDF frames and other small picture frames that hold a photo) are Tabletop (owner 2026-12-03).`;
+- Small photo frames (die-cut MDF frames and other small picture frames that hold a photo) are Tabletop (owner 2026-12-03).
+- Wood piggy banks (die-cut or not) are Tabletop (owner 2026-12-03).
+- Tall MDF signs with an easel back are Wall (owner 2026-12-03).`;
 
 export const ERP_CATEGORY_RULES = `Categories (pick exactly one):
 - Wall: wall art, wall clocks, wall signs, letters/plaques, canvas, frames, mirrors mounted on walls
