@@ -50,7 +50,10 @@ export function useScanLifecycle(scanProgress: ScanProgress & { pollNow: () => v
       setScanTriggered(false);
       const c = scanProgress.counters;
       let summary = "";
-      if (c) {
+      if (curr === "idle") {
+        summary = "Scan ended without a final result. Check the agent if files are missing.";
+        toast.info("Scan ended", { description: summary });
+      } else if (c) {
         const parts: string[] = [];
         if (c.files_checked) parts.push(`${c.files_checked.toLocaleString()} files checked`);
         if (c.ingested_new) parts.push(`${c.ingested_new} new`);
@@ -67,18 +70,14 @@ export function useScanLifecycle(scanProgress: ScanProgress & { pollNow: () => v
         if (curr === "completed_with_errors") {
           toast.warning("Scan completed with errors", { description: summary });
         } else {
-          toast.success(curr === "idle" ? "Scan ended" : "Scan complete", { description: summary });
+          toast.success("Scan complete", { description: summary });
         }
-      } else if (curr === "idle") {
-        // No terminal status arrived, so we cannot claim the scan finished.
-        summary = "Scan ended without a final result. Check the agent if files are missing.";
-        toast.info("Scan ended", { description: summary });
       } else {
         summary = "Nothing new to sync — all assets are up to date.";
         toast.success("Scan complete", { description: summary });
       }
 
-      setLastScanStatus(curr === "completed_with_errors" ? "completed_with_errors" : "completed");
+      setLastScanStatus(curr === "idle" ? null : curr === "completed_with_errors" ? "completed_with_errors" : "completed");
       setLastScanTime(new Date().toISOString());
       setLastScanSummary(summary);
 
