@@ -55,6 +55,9 @@ export const EXCLUDED_FOLDERS = [
   "sample",
 ] as const;
 
+/** Folders rejected by agent-api at ingest, separate from the scanner blocklist. */
+export const INGEST_REJECTED_FOLDERS: readonly string[] = ["___old"];
+
 export type IngestionRuleKind = "pdf_include" | "image_include" | "filename_exclude" | "folder_exclude";
 
 export interface IngestionRule {
@@ -174,7 +177,7 @@ export interface IngestionVerdict {
 }
 
 /**
- * Name-based verdict for the settings tester. Mirrors the scanner's order.
+ * Name-based verdict for the settings tester. Includes server-side folder exclusions.
  * It cannot see the date cutoff, a same-named .pdf beside an .ai file, or
  * which other files share the folder.
  */
@@ -191,6 +194,9 @@ export function explainIngestion(path: string, rules: IngestionRule[]): Ingestio
     const lower = seg.toLowerCase();
     if ((EXCLUDED_FOLDER_PREFIXES as readonly string[]).includes(seg[0]) || (EXCLUDED_FOLDERS as readonly string[]).includes(lower)) {
       return { ingested: false, reason: `Folder "${seg}" is always skipped.` };
+    }
+    if (INGEST_REJECTED_FOLDERS.includes(lower)) {
+      return { ingested: false, reason: `The server rejects files in folder "${seg}".` };
     }
     if (isFolderExcludedByRules(seg, rules)) return { ingested: false, reason: `Your rule skips folder "${seg}".` };
   }
