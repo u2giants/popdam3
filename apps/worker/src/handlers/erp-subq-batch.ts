@@ -60,6 +60,7 @@ export interface BatchItem {
 }
 
 export interface BatchAnswer {
+  overriddenCategory?: string;
   category: string;
   confidence: number;
 }
@@ -115,7 +116,7 @@ export async function loadPastDecisions(): Promise<PastDecision[]> {
     const { data, error } = await client
       .from("product_category_predictions")
       .select("id, predicted_category, status, input_context")
-      .in("status", ["approved", "auto_applied"])
+      .or("status.eq.approved,and(status.eq.auto_applied,classification_source.neq.rule)")
       .order("id", { ascending: true })
       .range(from, from + HISTORY_PAGE - 1);
     if (error) throw new Error(`Could not load past sorting decisions: ${error.message}`);
@@ -134,16 +135,41 @@ export async function loadPastDecisions(): Promise<PastDecision[]> {
   return [...byDescription.values()];
 }
 
+// A unit on a dimension group applies to its unmarked dimensions (20 x 25 cm).
+function largestFrameDimensionInches(description: string): number | undefined {
+  const number = String.raw`(?:\d+(?:\.\d+)?|\.\d+)`;
+  const unit = String.raw`(?:["”″]|inches|inch|in|cm|mm)`;
+  const dimension = `${number}(?:\\s*${unit})?`;
+  const measurements = new RegExp(
+    `(?<![\\w.])(?:${dimension}(?:\\s*[x×]\\s*${dimension})+|${number}\\s*${unit})(?![\\w.])`, "g",
+  );
+  let largest: number | undefined;
+  for (const [group] of description.matchAll(measurements)) {
+    const parts = [...group.matchAll(new RegExp(`(${number})(?:\\s*(${unit}))?`, "g"))];
+    const groupUnit = parts.find((part) => part[2])?.[2];
+    for (const [, value, explicitUnit] of parts) {
+      const units = explicitUnit ?? groupUnit;
+      const inches = Number(value) / (units === "cm" ? 2.54 : units === "mm" ? 25.4 : 1);
+      largest = Math.max(largest ?? 0, inches);
+    }
+  }
+  return largest;
+}
+
 /** Owner rulings as a hard check applied after Savant answers. Returns the forced category, or null. */
 export function ownerRulingCategory(description: string): string | null {
   const s = description.toLowerCase();
-  const sizes = [...s.matchAll(/(?:^|[\sx])(\d+(?:\.\d+)?)(?=\s*(?:["”]|x\s*\d))/g)].map((m) => Number(m[1]));
-  const largest = Math.max(0, ...sizes);
-  if (/\btall\b/.test(s) && /\bmdf\b/.test(s) && /\beasel\b/.test(s) && /\bsign\b/.test(s)) return "Wall";
-  if (/\bmats?\b/.test(s) && !/\bframe/.test(s) && !/\b(mouse|desk|place|table|bath)\s*mats?\b/.test(s)) return "Floor";
-  if (/\bmdf\b/.test(s) && /\bblock\b/.test(s) && !/calendar/.test(s)) return "Tabletop";
+  if (/\btall\b/.test(s) && /\bmdf\b/.test(s) && /\beasel\b/.test(s) && /\bsigns?\b/.test(s)) return "Wall";
+  if (/\b(?:door[ -]?|(?:floor|coir|rubber|outdoor|shaped)[ -]+)mats?\b/.test(s) && !/\bframe/.test(s)) return "Floor";
+  if (/\bmdf\b/.test(s) && /\bblocks?\b/.test(s) && !/calendar/.test(s)) return "Tabletop";
   if (/piggy\s*bank/.test(s) && /\b(wood|wooden|mdf)\b/.test(s)) return "Tabletop";
-  if (/\bmdf\b/.test(s) && /\b(photo|picture)\s*frame\b/.test(s) && largest > 0 && largest < 12) return "Tabletop";
+  const photoFrame = /\b(?:photo|picture)[ -]*frames?\b/.test(s);
+  const dieCutFrame = /\bdie[ -]?cut\b/.test(s) && /\bmdf\b/.test(s) && /\bframes?\b/.test(s);
+  if (photoFrame || dieCutFrame) {
+    const largest = largestFrameDimensionInches(s);
+    if (largest !== undefined) return largest > 0 && largest < 12 ? "Tabletop" : null;
+    if (!/\b(?:large|oversized|wall)\b/.test(s) && (/\bsmall\b/.test(s) || /\bmdf\b/.test(s))) return "Tabletop";
+  }
   return null;
 }
 
@@ -165,14 +191,12 @@ export async function classifyBatchWithSubq(options: {
   });
   const answers = parseSubqAnswers(content, options.items.length);
   let ruled = 0;
-  options.items.forEach((item, index) => {
-    const forced = ownerRulingCategory(item.description);
-    if (!forced) return;
-    const current = answers.get(index);
-    if (current?.category === forced) return;
-    answers.set(index, { category: forced, confidence: 1 });
+  for (const [index, current] of answers) {
+    const forced = ownerRulingCategory(options.items[index].description);
+    if (!forced || current.category === forced) continue;
+    answers.set(index, { category: forced, confidence: 1, overriddenCategory: current.category });
     ruled += 1;
-  });
+  }
   logger.info("erp-classify: SubQ batch finished", {
     items: options.items.length,
     answered: answers.size,
