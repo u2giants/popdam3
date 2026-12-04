@@ -18,6 +18,9 @@ import sys
 import tempfile
 from urllib.parse import parse_qsl, unquote, urlparse
 
+from catalog_delta_extended_packet import (
+    EXPECTED_EVIDENCE_COUNT, EXPECTED_TYPED_COUNT, apply_extended_release, read_extended_release,
+)
 from licensor_catalog_delta_packet import (
     CATALOG_DELTA_VERSION, EXPECTED_CAPTURES, EXPECTED_COUNT, PacketError,
     apply_observations, load_packet,
@@ -629,7 +632,9 @@ def licensor_catalog_apply(env: dict[str, str], version: str, name: str, raw: st
     if version != CATALOG_DELTA_VERSION:
         raise Refusal("private catalog packet is outside its fixed migration version")
     try:
-        payloads = load_packet(env.get("LICENSOR_CATALOG_SOURCE_TOKEN", ""))
+        token = env.get("LICENSOR_CATALOG_SOURCE_TOKEN", "")
+        observations = load_packet(token)
+        extended = read_extended_release(token)
         with credential_connection(env) as connection:
             with connection.cursor() as cursor:
                 cursor.execute("SET LOCAL lock_timeout = '5s'")
@@ -639,8 +644,17 @@ def licensor_catalog_apply(env: dict[str, str], version: str, name: str, raw: st
                 cursor.execute(PROTECTED_PARAMETER_LOGGING_SQL)
                 if cursor.fetchone() != (True,):
                     raise Refusal("database logging does not satisfy protected catalog transport")
+                cursor.execute("""
+                    SELECT NOT EXISTS (SELECT 1 FROM supabase_migrations.schema_migrations
+                                       WHERE version = '20261225163001')
+                      AND to_regclass('plm.licensor_catalog_delta_capture') IS NULL
+                      AND to_regclass('plm.licensor_catalog_delta_record') IS NULL
+                """)
+                if cursor.fetchone() != (True,):
+                    raise Refusal("unexpected predecessor catalog state, no catalog changes applied")
                 cursor.execute(raw, prepare=False)
-                apply_observations(cursor, payloads)
+                apply_observations(cursor, observations)
+                apply_extended_release(cursor, extended)
                 cursor.execute(
                     "INSERT INTO supabase_migrations.schema_migrations(version,statements,name) VALUES (%s,%s,%s)",
                     (version, statements, name),
@@ -856,7 +870,8 @@ def main() -> int:
                 if verify != f"1|{len(statements)}|{name}":
                     raise Refusal("private catalog committed but ledger verification failed")
                 print(f"ATOMIC APPLY OK: target={args.target} version={version} ledger_row=1 statements={len(statements)}"
-                      f" captures={EXPECTED_CAPTURES} observations={EXPECTED_COUNT}")
+                      f" captures={EXPECTED_CAPTURES} supplemental={EXPECTED_COUNT}"
+                      f" typed={EXPECTED_TYPED_COUNT} scoped_evidence={EXPECTED_EVIDENCE_COUNT}")
                 continue
             if version == MONITOR_CREDENTIAL_VERSION:
                 initial_monitor_credentials_apply(env, version, name, raw, statements)

@@ -8,19 +8,40 @@ from urllib.error import URLError
 from urllib.parse import quote
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-CATALOG_DELTA_VERSION = "20261225163001"
-PACKAGE_COMMIT = "96c0a3ea40f5d47100999719615e1f557e58fbad"
-PACKAGE_DIR = "outputs/catalog-delta-2026-12-04-ingestion"
-MANIFEST_SHA256 = "bdea559a230e588f98675ef520bff692a0f7b94b37cdd73e19cba31df85def33"
+CATALOG_DELTA_VERSION = "20261225163101"
+PACKAGE_COMMIT = "a49ee5afc70cad67c7fe8b406f1435a87883ae3d"
+PACKAGE_DIR = "outputs/catalog-delta-2026-12-04-ingestion-release"
+MANIFEST_SHA256 = "6b404235973d993c036cd4f42fa7d111bd99d311bdb01535fc99d58744e14cae"
 EXPECTED_CAPTURES = 12
-EXPECTED_COUNT = 12339
+EXPECTED_COUNT = 12338
 MAX_FILE_BYTES = 4 * 1024 * 1024
 FILE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,119}\.json")
 HASH = re.compile(r"[0-9a-f]{64}")
+CONTACT_KEYS = frozenset({
+    "address", "contact", "contactname", "email", "emailaddress", "phone",
+    "phonenumber", "postaladdress", "streetaddress", "submittedby", "telephone", "username",
+})
+EMAIL_VALUE = re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.I)
 
 
 class PacketError(RuntimeError):
     """A refusal whose message contains no protected input."""
+
+
+def assert_no_contact_values(value) -> None:
+    """Enforce the catalog contact-data rule before any private row is sent to SQL."""
+    pending = [value]
+    while pending:
+        node = pending.pop()
+        if isinstance(node, dict):
+            for name, child in node.items():
+                if child and re.sub(r"[^a-z]", "", name.lower()) in CONTACT_KEYS:
+                    raise PacketError("Private catalog packet contains a populated contact field")
+                pending.append(child)
+        elif isinstance(node, list):
+            pending.extend(node)
+        elif isinstance(node, str) and EMAIL_VALUE.search(node):
+            raise PacketError("Private catalog packet contains an email-like value")
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -28,22 +49,27 @@ class NoRedirect(HTTPRedirectHandler):
         raise PacketError("Private catalog file fetch redirected")
 
 
-def read_private_file(name: str, token: str) -> bytes:
+def read_private_file(name: str, token: str, *, directory: str = PACKAGE_DIR,
+                      revision: str = PACKAGE_COMMIT, size_limit: int = MAX_FILE_BYTES) -> bytes:
     if not token:
         raise PacketError("Private catalog source credential is unavailable")
     if not FILE_NAME.fullmatch(name):
         raise PacketError("Private catalog file name is invalid")
-    path = quote(f"{PACKAGE_DIR}/{name}", safe="/")
+    if (not re.fullmatch(r"outputs/[A-Za-z0-9_-]+", directory)
+            or not re.fullmatch(r"[0-9a-f]{40}", revision)
+            or not 0 < size_limit <= 8 * 1024 * 1024):
+        raise PacketError("Private catalog source pin or file size is invalid")
+    path = quote(f"{directory}/{name}", safe="/")
     request = Request(
-        f"https://api.github.com/repos/u2giants/licensor-source-data/contents/{path}?ref={PACKAGE_COMMIT}",
+        f"https://api.github.com/repos/u2giants/licensor-source-data/contents/{path}?ref={revision}",
         headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github.raw+json"},
     )
     try:
         with build_opener(NoRedirect()).open(request, timeout=15) as response:
-            raw = response.read(MAX_FILE_BYTES + 1)
+            raw = response.read(size_limit + 1)
     except (URLError, TimeoutError):
         raise PacketError("Private catalog file fetch failed") from None
-    if len(raw) > MAX_FILE_BYTES:
+    if len(raw) > size_limit:
         raise PacketError("Private catalog file exceeded its size bound")
     return raw
 
@@ -86,6 +112,7 @@ def load_packet(token: str, read=read_private_file) -> list[dict]:
             payloads.append(payload)
         if sum(p["expected_count"] for p in payloads) != EXPECTED_COUNT:
             raise PacketError("Private catalog payload totals disagree with manifest")
+        assert_no_contact_values(payloads)
         return payloads
     except (KeyError, TypeError, ValueError, UnicodeError):
         raise PacketError("Private catalog packet has an invalid shape") from None

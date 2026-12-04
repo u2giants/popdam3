@@ -768,6 +768,7 @@ PREVIEW_PRODUCER_PATHS = (
     "scripts/migration_derivation.py",
     "scripts/atomic_migration_apply.py",
     "scripts/licensor_catalog_delta_packet.py",
+    "scripts/catalog_delta_extended_packet.py",
     # Step 2.6 (#2367): the large-table preflight reads table sizes from the
     # linked preview target through the atomic apply's proved pooler identity,
     # immediately before the bounded write. Unpinned, its verdict could come

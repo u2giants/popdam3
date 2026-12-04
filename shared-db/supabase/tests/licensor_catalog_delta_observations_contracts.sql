@@ -44,6 +44,7 @@ begin
     jsonb_set(payload, '{captured_at}', '"2026-02-31T00:00:00Z"'),
     jsonb_set(payload, '{rows,0}', '42'),
     jsonb_set(payload, '{rows,0,evidence_kind}', '"direct_source_assertion"'),
+    jsonb_set(payload, '{rows,0,object_key}', to_jsonb('fixture' || chr(64) || 'example.invalid')),
     jsonb_set(payload, '{rows,0,source_count}', '"157"'),
     jsonb_set(payload, '{rows,0,entitled_count}', '-1'),
     jsonb_set(payload, '{rows,0}', (payload->'rows'->0) || '{"extra":"fixture"}'),

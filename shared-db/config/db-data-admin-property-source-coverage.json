@@ -433,7 +433,7 @@
       "licensor": "Multiple licensor portals",
       "business_purpose": "Verified supplemental catalog and submission observations",
       "disposition": "not_applicable_no_source_property_vocabulary",
-      "table_names": ["licensor_catalog_delta_capture", "licensor_catalog_delta_observation"],
+      "table_names": ["licensor_catalog_delta_capture", "licensor_catalog_delta_observation", "licensor_catalog_delta_record_batch", "licensor_catalog_delta_record"],
       "reason": "Protected runtime capture evidence. The source observations carry relationships or submission history, while each portal's Property vocabulary remains in its own existing landing family."
     }
   ]

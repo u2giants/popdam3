@@ -44,6 +44,12 @@ class PacketTests(unittest.TestCase):
         with self.assertRaisesRegex(packet.PacketError, "file list"):
             self.load()
 
+    def test_rejects_contact_data_before_database_transport(self):
+        with self.assertRaisesRegex(packet.PacketError, "contact field"):
+            packet.assert_no_contact_values({"source": [{"Phone_Number": "fixture only"}]})
+        with self.assertRaisesRegex(packet.PacketError, "email-like value"):
+            packet.assert_no_contact_values({"guide": "fixture" + "@" + "example.invalid"})
+
     def test_rejects_protected_exclusion(self):
         record = json.loads(self.payload)
         record["portal"] = "nbcu_workfront"
