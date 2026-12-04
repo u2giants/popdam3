@@ -161,12 +161,33 @@ test("a created batch whose ID is not a non-empty string stays on the ambiguous 
   }
 });
 
-test("known provider metadata avoids a second generation lookup", async () => {
+test("known provider and endpoint metadata avoid a second generation lookup", async () => {
   const original = globalThis.fetch;
   let calls = 0;
   try {
     globalThis.fetch = async () => {
       calls++;
+      return new Response(JSON.stringify({ id: "gen-test", choices: [{ message: { content: "ok" } }] }), {
+        headers: { "x-openrouter-provider": "test-provider", "x-openrouter-endpoint": "ep-1" },
+      });
+    };
+    const result = await chatCompletion("key", { model: "anthropic/test-model", messages: [] });
+    assert.equal(result.content, "ok");
+    assert.equal(result.providerInfo?.provider, "test-provider");
+    assert.equal(result.providerInfo?.endpoint, "ep-1");
+    assert.equal(calls, 1);
+  } finally { globalThis.fetch = original; }
+});
+
+test("provider-only response still looks up the endpoint", async () => {
+  const original = globalThis.fetch;
+  let calls = 0;
+  try {
+    globalThis.fetch = async (input) => {
+      calls++;
+      if (String(input).startsWith("https://openrouter.ai/api/v1/generation?")) {
+        return new Response(JSON.stringify({ data: { endpoint_name: "ep-1", upstream_id: "u-1" } }));
+      }
       return new Response(JSON.stringify({ id: "gen-test", choices: [{ message: { content: "ok" } }] }), {
         headers: { "x-openrouter-provider": "test-provider" },
       });
@@ -174,7 +195,9 @@ test("known provider metadata avoids a second generation lookup", async () => {
     const result = await chatCompletion("key", { model: "anthropic/test-model", messages: [] });
     assert.equal(result.content, "ok");
     assert.equal(result.providerInfo?.provider, "test-provider");
-    assert.equal(calls, 1);
+    assert.equal(result.providerInfo?.endpoint, "ep-1");
+    assert.equal(result.providerInfo?.upstreamId, "u-1");
+    assert.equal(calls, 2);
   } finally { globalThis.fetch = original; }
 });
 

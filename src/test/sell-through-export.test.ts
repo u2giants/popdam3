@@ -105,3 +105,34 @@ it("fetches each unique thumbnail once and places it on every matching row", asy
   await workbook.xlsx.load(bytes);
   expect(workbook.getWorksheet("Sell-through Images")!.getImages()).toHaveLength(5);
 });
+
+it("reports failed and missing thumbnails while exporting the other images", async () => {
+  const parsed = parseSellThroughCsv("Vendor Stock Number\nA\nB\nC");
+  const rows = createSellThroughPreviewRows(parsed, new Map([
+    ["A", { sku: "A", thumbnailUrl: "https://example.test/a.png" }],
+    ["B", { sku: "B", thumbnailUrl: "https://example.test/b.png" }],
+    ["C", { sku: "C", thumbnailUrl: null }],
+  ]));
+  const generated = await generateSellThroughWorkbook(parsed.headers, rows, async (url) => {
+    // The row gains a thumbnail after the list of URLs to fetch was collected.
+    rows[2].match!.thumbnailUrl = "https://example.test/c.png";
+    if (url.endsWith("/b.png")) throw new Error("thumbnail unavailable");
+    return { buffer: new ArrayBuffer(8), contentType: "image/png" };
+  });
+
+  expect(generated.blob).toBeInstanceOf(Blob);
+  expect(generated.thumbnailFailures).toEqual([
+    { sku: "B", url: "https://example.test/b.png", reason: "thumbnail unavailable" },
+    { sku: "C", url: "https://example.test/c.png", reason: "thumbnail not fetched" },
+  ]);
+  const ExcelJS = await import("exceljs");
+  const workbook = new ExcelJS.default.Workbook();
+  const bytes = await new Promise<ArrayBuffer>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as ArrayBuffer);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsArrayBuffer(generated.blob);
+  });
+  await workbook.xlsx.load(bytes);
+  expect(workbook.getWorksheet("Sell-through Images")!.getImages()).toHaveLength(1);
+});

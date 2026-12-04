@@ -332,7 +332,7 @@ export async function generateSellThroughWorkbook(
   rows.forEach((previewRow, i) => {
     const url = previewRow.match?.thumbnailUrl;
     if (!url) return;
-    const image = images.get(url)!;
+    const image = images.get(url) ?? { error: "thumbnail not fetched" };
     if ("id" in image) {
       sheet.addImage(image.id, { tl: { col: 0.15, row: i + 1.15 }, ext: { width: 72, height: 72 } });
     } else {
