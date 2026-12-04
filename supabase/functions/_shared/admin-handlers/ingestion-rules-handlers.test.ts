@@ -32,8 +32,12 @@ it("returns zero for blank folder names and null when the count fails", async ()
 
 it("sets attribution for new rules and uses stored attribution for existing rules", async () => {
   const existing = {
-    id: "existing", kind: "folder_exclude", value: "temp", enabled: true,
-    created_at: "2026-01-01T00:00:00.000Z", created_by: "original-user",
+    id: "existing",
+    kind: "folder_exclude",
+    value: "temp",
+    enabled: true,
+    created_at: "2026-01-01T00:00:00.000Z",
+    created_by: "original-user",
   };
   const row = { value: { revision: 3, rules: [existing] }, updated_at: existing.created_at };
   const select = () => ({ eq: () => ({ maybeSingle: async () => ({ data: row }) }) });
