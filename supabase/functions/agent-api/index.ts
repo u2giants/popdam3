@@ -1,4 +1,6 @@
-let lastRenderPruneAt = 0;
+let nextRenderPruneAt = 0;
+const RENDER_PRUNE_INTERVAL_MS = 3_600_000;
+const RENDER_PRUNE_RETRY_MS = 300_000;
 // ── Shared constants ─────────────────────────────────────────────────
 const DEFAULT_BATCH_SIZE = 100;
 const MAX_CLAIM_BATCH = 5;
@@ -418,11 +420,11 @@ async function handleHeartbeat(
       }
     })(),
 
-    // 2b. Prune once per hour per warm instance, not once per agent heartbeat.
+    // 2b. Prune hourly per warm instance and retry failures after five minutes.
     (async () => {
       const now = Date.now();
-      if (now - lastRenderPruneAt < 3_600_000) return;
-      lastRenderPruneAt = now;
+      if (now < nextRenderPruneAt) return;
+      nextRenderPruneAt = now + RENDER_PRUNE_INTERVAL_MS;
       try {
         const { error } = await db.from("render_queue")
           .delete()
@@ -430,7 +432,7 @@ async function handleHeartbeat(
           .lt("created_at", new Date(now - 3 * 24 * 60 * 60 * 1000).toISOString());
         if (error) throw error;
       } catch (pruneErr) {
-        lastRenderPruneAt = 0;
+        nextRenderPruneAt = Date.now() + RENDER_PRUNE_RETRY_MS;
         console.error("render_queue prune failed:", pruneErr);
       }
     })(),
