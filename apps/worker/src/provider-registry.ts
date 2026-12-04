@@ -3,8 +3,14 @@
  *
  * Reads `core.ai_provider_registry_effective` per model (cached briefly, keeps last good copy
  * on read errors), expands `family/*` wildcards
- * against OpenRouter's endpoint catalog, merges `block` / `prefer` / `request_tips`, and reports
- * outcomes back through `core.report_ai_provider_observation`.
+ * against OpenRouter's endpoint catalog, merges `block` / `validated` (legacy `prefer`) /
+ * `request_tips`, and reports outcomes back through `core.report_ai_provider_observation`.
+ *
+ * Routing rule (popcre/shared-db#7499, one rule for every app): blocks always go in
+ * `provider.ignore`. When the model's central price snapshot (`price_checked_at`) is at most
+ * 8 hours old, "validated performance" providers go in `provider.order`, cheapest first by the
+ * stored price, with fallback on. When the snapshot is older or missing, the validated list is
+ * not used and the call sends `provider.sort = "price"` over every unblocked provider.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import { db, isDummyTestSupabase } from "./supabase.js";
@@ -17,7 +23,8 @@ import {
 } from "./provider-health.js";
 import type { ChatCompletionRequest, ChatMessage, OpenRouterProviderInfo } from "./openrouter.js";
 
-export type AiProviderRegistryStatus = "allow" | "block" | "prefer";
+/** `prefer` is the legacy name of `validated` ("Validated performance"); both mean the same. */
+export type AiProviderRegistryStatus = "allow" | "block" | "validated" | "prefer";
 export type AiProviderObservationOutcome =
   | "ok"
   | "schema_invalid"
@@ -52,11 +59,21 @@ export interface AiProviderRegistryRow {
   calls_7d?: number;
   failures_7d?: number;
   failure_rate_7d?: number | null;
+  /** USD per token from the central prober; JSON number or numeric string. Absent before the #7499 migration. */
+  price_prompt?: number | string | null;
+  price_completion?: number | string | null;
+  /** Per-model time of the central prober's last price analysis (same on every row of a model). */
+  price_checked_at?: string | null;
 }
 
 export interface ProviderRegistryDirective {
   ignore: string[];
+  /** Validated providers, cheapest first; empty unless the price snapshot is fresh. */
   order: string[];
+  /** "price" when the full unblocked list must be sorted by OpenRouter (stale/missing snapshot or nothing validated). */
+  sort?: "price";
+  /** True when the model's price snapshot is at most 8 hours old. */
+  priceSnapshotFresh: boolean;
   requestTips: AiProviderRequestTips;
   matchedRuleCount: number;
   loaded: boolean;
@@ -73,6 +90,7 @@ export interface ProviderObservationInput {
 export const PROVIDER_REGISTRY_UNAVAILABLE = "OpenRouter provider rules are temporarily unavailable";
 
 const REGISTRY_CACHE_MS = 60_000;
+export const PRICE_SNAPSHOT_MAX_AGE_MS = 8 * 60 * 60_000;
 const REGISTRY_FAIL_BACKOFF_MS = 30_000;
 const ENDPOINTS_CACHE_MS = 10 * 60_000;
 const LOG_THROTTLE_MS = 60_000;
@@ -150,7 +168,7 @@ export function isHardProviderPin(provider?: ChatCompletionRequest["provider"]):
 
 function rulesSignature(rows: readonly AiProviderRegistryRow[]): string {
   return rows
-    .map((r) => `${r.provider_slug}|${r.task_scope}|${r.status}|${JSON.stringify(r.request_tips ?? {})}`)
+    .map((r) => `${r.provider_slug}|${r.task_scope}|${r.status}|${JSON.stringify(r.request_tips ?? {})}|${r.price_prompt ?? ""}|${r.price_completion ?? ""}|${r.price_checked_at ?? ""}`)
     .sort()
     .join(";");
 }
@@ -232,6 +250,9 @@ export async function getProviderRegistryRules(modelId: string, now = Date.now()
               failures_7d: r.failures_7d ?? 0,
               failure_rate_7d: r.failure_rate_7d ?? null,
               health_14d: r.health_14d,
+              price_prompt: r.price_prompt ?? null,
+              price_completion: r.price_completion ?? null,
+              price_checked_at: r.price_checked_at ?? null,
             })),
           });
         }
@@ -328,7 +349,7 @@ export async function getModelEndpointTags(modelId: string, now = Date.now()): P
 }
 
 function isValidRegistryRule(row: AiProviderRegistryRow): boolean {
-  if (!["allow", "block", "prefer"].includes(row.status) || typeof row.provider_slug !== "string") return false;
+  if (!["allow", "block", "validated", "prefer"].includes(row.status) || typeof row.provider_slug !== "string") return false;
   const slug = row.provider_slug.trim().toLowerCase();
   const tag = /^[^/]+\/\*$/.test(slug) ? slug.slice(0, -2) : slug;
   return SLUG_RE.test(tag) && tag.split("/").every((part) => part !== "." && part !== "..");
@@ -346,11 +367,34 @@ function expandProviderSlug(slugRaw: string, endpointTags: readonly string[]): s
   return [slug];
 }
 
+function isValidatedStatus(status: AiProviderRegistryStatus): boolean {
+  return status === "validated" || status === "prefer";
+}
+
+function priceNumber(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+/** Newest `price_checked_at` over every row of the model (any scope, any status), or null. */
+export function priceSnapshotTime(rows: readonly AiProviderRegistryRow[]): number | null {
+  let latest: number | null = null;
+  for (const row of rows) {
+    if (typeof row.price_checked_at !== "string" || !row.price_checked_at) continue;
+    const t = Date.parse(row.price_checked_at);
+    if (Number.isFinite(t) && (latest === null || t > latest)) latest = t;
+  }
+  return latest;
+}
+
 /**
- * Pure rule resolver matching `docs/ai-provider-registry.md`:
+ * Pure rule resolver matching `docs/ai-provider-registry.md` (popcre/shared-db#7499):
  * - `task_scope` matches `*` or any scope in `taskScopes`
- * - `block` overrides `prefer` and `allow`
- * - `prefer` tags go into `order` (unless blocked)
+ * - `block` overrides `validated` / `prefer` and `allow`, and always goes to `ignore`
+ * - fresh price snapshot (≤ 8 h): validated tags go into `order`, cheapest first by stored price
+ *   (unpriced last, ties by slug)
+ * - stale/missing snapshot or nothing validated: `order` is empty and `sort` is "price"
  * - `request_tips` are merged from active non-blocked rows
  */
 export function resolveProviderRegistryDirective(
@@ -358,17 +402,22 @@ export function resolveProviderRegistryDirective(
   taskScopes: readonly string[] = [],
   endpointTags: readonly string[] = [],
   loaded = true,
+  now: number = Date.now(),
 ): ProviderRegistryDirective {
   const scopeSet = new Set(taskScopes.map((s) => s.trim()).filter(Boolean));
   const matching = rows.filter((row) => (row.task_scope === "*" || scopeSet.has(row.task_scope)) && isValidRegistryRule(row));
   const normalizedTags = endpointTags.map((t) => t.trim().toLowerCase()).filter(Boolean);
 
   const statusesByTag = new Map<string, Set<AiProviderRegistryStatus>>();
+  const priceByTag = new Map<string, number>();
   const expandedByRule = new Map<AiProviderRegistryRow, string[]>();
 
   for (const row of matching) {
     const expanded = expandProviderSlug(row.provider_slug, normalizedTags);
     expandedByRule.set(row, expanded);
+    const prompt = priceNumber(row.price_prompt);
+    const completion = priceNumber(row.price_completion);
+    const price = prompt !== null && completion !== null ? prompt + completion : null;
     for (const tag of expanded) {
       let set = statusesByTag.get(tag);
       if (!set) {
@@ -376,23 +425,41 @@ export function resolveProviderRegistryDirective(
         statusesByTag.set(tag, set);
       }
       set.add(row.status);
+      if (isValidatedStatus(row.status) && price !== null) {
+        const prev = priceByTag.get(tag);
+        priceByTag.set(tag, prev === undefined ? price : Math.min(prev, price));
+      }
     }
   }
 
   const ignore: string[] = [];
-  const order: string[] = [];
+  const validated: string[] = [];
   for (const [tag, statuses] of statusesByTag.entries()) {
     if (statuses.has("block")) {
       ignore.push(tag);
-    } else if (statuses.has("prefer")) {
-      order.push(tag);
+    } else if (statuses.has("validated") || statuses.has("prefer")) {
+      validated.push(tag);
     }
   }
   const ignoreSet = new Set(ignore);
   const blockedPrefixes = ignore.filter((t) => !t.includes("/")).map((t) => `${t}/`);
   const isBlockedTag = (tag: string) => ignoreSet.has(tag) || blockedPrefixes.some((prefix) => tag.startsWith(prefix));
 
-  const filteredOrder = order.filter((tag) => !isBlockedTag(tag));
+  // Rows are loaded per model, so every row here belongs to the same model (any scope, any status).
+  const snapshot = priceSnapshotTime(rows);
+  const priceSnapshotFresh = snapshot !== null && now - snapshot <= PRICE_SNAPSHOT_MAX_AGE_MS;
+
+  const validatedTags = validated.filter((tag) => !isBlockedTag(tag));
+  const order = priceSnapshotFresh
+    ? [...validatedTags].sort((a, b) => {
+        const pa = priceByTag.get(a);
+        const pb = priceByTag.get(b);
+        if (pa !== undefined && pb !== undefined && pa !== pb) return pa - pb;
+        if (pa === undefined && pb !== undefined) return 1;
+        if (pb === undefined && pa !== undefined) return -1;
+        return a < b ? -1 : a > b ? 1 : 0;
+      })
+    : [];
 
   const requestTips: AiProviderRequestTips = {};
   for (const row of matching) {
@@ -411,7 +478,9 @@ export function resolveProviderRegistryDirective(
 
   return {
     ignore,
-    order: filteredOrder,
+    order,
+    ...(order.length === 0 ? { sort: "price" as const } : {}),
+    priceSnapshotFresh,
     requestTips,
     matchedRuleCount: matching.length,
     loaded,
@@ -425,7 +494,8 @@ export async function getProviderRegistryDirective(
 ): Promise<ProviderRegistryDirective> {
   const { rows, loaded } = await getProviderRegistryRules(modelId);
   if (rows.length === 0) {
-    return { ignore: [], order: [], requestTips: {}, matchedRuleCount: 0, loaded };
+    // No rules for this model: the full provider list, cheapest first.
+    return { ignore: [], order: [], sort: "price", priceSnapshotFresh: false, requestTips: {}, matchedRuleCount: 0, loaded };
   }
   const scopeSet = new Set(taskScopes.map((s) => s.trim()).filter(Boolean));
   const needsWildcard = rows.some(
@@ -436,25 +506,33 @@ export async function getProviderRegistryDirective(
 }
 
 /**
- * Merges a caller-supplied `provider` object with registry directives.
- * Registry `block` (`ignore`) always applies, even alongside caller `only` or `order`.
+ * Merges a caller-supplied `provider` object with registry directives (popcre/shared-db#7499).
+ * - Registry `block` (`ignore`) always applies, even alongside a caller hard pin.
+ * - Caller hard pin (`allow_fallbacks: false` with `order`/`only`): kept as is, only `ignore` added.
+ * - Fresh validated list: `order` = validated cheapest first, then any caller `order` entries;
+ *   `allow_fallbacks` true unless the caller set it. No `sort`.
+ * - Otherwise: `sort: "price"` over every unblocked provider, unless the caller set `sort` or `order`.
+ * The registry never emits `only` and never turns fallback off.
  */
 export function mergeProviderWithRegistry(
   callerProvider: ChatCompletionRequest["provider"],
   directive: ProviderRegistryDirective,
 ): ChatCompletionRequest["provider"] {
   const ignore = [...new Set([...(callerProvider?.ignore ?? []), ...directive.ignore])];
-  const hasCallerSelection = Boolean(callerProvider?.only?.length || callerProvider?.order?.length);
-  if (hasCallerSelection) {
+  const withIgnore = ignore.length > 0 ? { ignore } : {};
+  if (isHardProviderPin(callerProvider)) {
     return ignore.length > 0 ? { ...callerProvider, ignore } : callerProvider;
   }
   if (directive.order.length > 0) {
     return {
       ...(callerProvider ?? {}),
-      order: directive.order,
+      order: [...new Set([...directive.order, ...(callerProvider?.order ?? [])])],
       allow_fallbacks: callerProvider?.allow_fallbacks ?? true,
-      ...(ignore.length > 0 ? { ignore } : {}),
+      ...withIgnore,
     };
+  }
+  if (directive.sort && !callerProvider?.sort && !callerProvider?.order?.length) {
+    return { ...(callerProvider ?? {}), sort: directive.sort, ...withIgnore };
   }
   if (ignore.length > 0) {
     return { ...(callerProvider ?? {}), ignore };
