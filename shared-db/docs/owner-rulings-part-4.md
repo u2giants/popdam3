@@ -251,13 +251,13 @@ He confirmed at 8:29 PM EST: "document somewhere that milestones from coldlion s
 - To track production progress, use DesignFlow PLM's own production tracking.
 - Oracle's read rule on the table stays harmless. Do not build reports, checks, or Oracle answers on it.
 
-### 6.50 OWNER RULING — licensor approval PDFs override ColdLion MG06 and the Nov 12 specificity heuristic (Albert Hazan, 2026-12-04)
+### 6.50 OWNER RULING — live licensor submissions site outranks ColdLion MG06 and old approval PDFs (Albert Hazan, 2026-12-04)
 
-Albert's exact words, 2026-12-04 6:25 AM EST, resolving the 112 waiting styles from issue #6208 (including Venom vs Spider-Man and Marvel Comics Retro):
+Albert initially said at `2026-12-04 6:25 AM EST` (`#6208`) to *"update all 112 in ColdLion to match the approval PDFs. document this"*, then corrected that ruling at `2026-12-04 7:50 AM EST` verbatim:
 
-> "update all 112 in ColdLion to match the approval PDFs. document this"
+> "i made a mistake. our canonical rule is that the MG06 (property) values should match what the licensor submissions site says."
 
-**Effect** (popcre/shared-db#6208; reaffirms October 11 #2541, 6.31, 6.40, and 6.48):
-- When ColdLion's MG06 Property disagrees with a licensor's approval or submission PDF, the approval/submission PDF wins and ColdLion is updated at the source to match it (always using the division's active MG06 code).
-- The informal "specificity rule" heuristic from the November 12 review workbook (which had proposed keeping a more specific ColdLion property over the property on the approval PDF) is retired and must not override a licensor approval/submission PDF.
-- All 112 previously waiting styles on #6208 are resolved by this rule (5 already matched live ColdLion on 2026-12-04; the remaining 107 are queued in Jamielynn's ColdLion change sheet).
+**Effect** (`popcre/shared-db#6208`; reaffirms October 11 `#2541`, `6.31`, `6.40`, `#2703`, and `6.48`):
+- The live scraped licensor submissions site (including current compliance and selectability) is always the canonical authority for MG06 Property values — never an old approval PDF by itself, and never the retired November 12 specificity heuristic.
+- Any ColdLion MG06 value that is non-compliant or not selectable on the live submissions site (41 Disney/Marvel styles on `#6208`) must move to the compliant submissions-site Property using the division's active MG06 code.
+- When both ColdLion's current Property and an item's approval PDF name valid, compliant live submissions-site Properties (the remaining 66 styles on `#6208`), an old PDF does not automatically override ColdLion; choosing between valid compliant options requires an owner or licensing decision.
