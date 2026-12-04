@@ -39,6 +39,64 @@ export type Database = {
   }
   public: {
     Tables: {
+      _bak_subq_fix_20261203: {
+        Row: {
+          ai_model: string | null
+          ai_prompt_version: string | null
+          classification_source: string | null
+          confidence: number | null
+          created_at: string | null
+          erp_item_id: string | null
+          external_id: string | null
+          id: string | null
+          input_context: Json | null
+          item_identity_status: string | null
+          plm_item_id: string | null
+          predicted_category: string | null
+          rationale: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          status: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          ai_model?: string | null
+          ai_prompt_version?: string | null
+          classification_source?: string | null
+          confidence?: number | null
+          created_at?: string | null
+          erp_item_id?: string | null
+          external_id?: string | null
+          id?: string | null
+          input_context?: Json | null
+          item_identity_status?: string | null
+          plm_item_id?: string | null
+          predicted_category?: string | null
+          rationale?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string | null
+        }
+        Update: {
+          ai_model?: string | null
+          ai_prompt_version?: string | null
+          classification_source?: string | null
+          confidence?: number | null
+          created_at?: string | null
+          erp_item_id?: string | null
+          external_id?: string | null
+          id?: string | null
+          input_context?: Json | null
+          item_identity_status?: string | null
+          plm_item_id?: string | null
+          predicted_category?: string | null
+          rationale?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string | null
+        }
+        Relationships: []
+      }
       admin_config: {
         Row: {
           key: string
