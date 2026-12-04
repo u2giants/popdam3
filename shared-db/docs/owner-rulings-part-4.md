@@ -250,3 +250,14 @@ He confirmed at 8:29 PM EST: "document somewhere that milestones from coldlion s
 - Production milestone data from ColdLion is no longer used. That includes `plm.prod_order_milestone_schedule` and anything fed into it from ColdLion. Do not import it, do not fill it, and do not treat an empty table as a bug.
 - To track production progress, use DesignFlow PLM's own production tracking.
 - Oracle's read rule on the table stays harmless. Do not build reports, checks, or Oracle answers on it.
+
+### 6.50 OWNER RULING — licensor approval PDFs override ColdLion MG06 and the Nov 12 specificity heuristic (Albert Hazan, 2026-12-04)
+
+Albert's exact words, 2026-12-04 6:25 AM EST, resolving the 112 waiting styles from issue #6208 (including Venom vs Spider-Man and Marvel Comics Retro):
+
+> "update all 112 in ColdLion to match the approval PDFs. document this"
+
+**Effect** (popcre/shared-db#6208; reaffirms October 11 #2541, 6.31, 6.40, and 6.48):
+- When ColdLion's MG06 Property disagrees with a licensor's approval or submission PDF, the approval/submission PDF wins and ColdLion is updated at the source to match it (always using the division's active MG06 code).
+- The informal "specificity rule" heuristic from the November 12 review workbook (which had proposed keeping a more specific ColdLion property over the property on the approval PDF) is retired and must not override a licensor approval/submission PDF.
+- All 112 previously waiting styles on #6208 are resolved by this rule (5 already matched live ColdLion on 2026-12-04; the remaining 107 are queued in Jamielynn's ColdLion change sheet).

@@ -9,7 +9,7 @@ read-when: deciding which source owns a Licensor or Property name, status or rel
 
 **Status:** Settled
 
-**Controlling owner rulings:** Albert Hazan, 2026-08-16, 2026-08-19, 2026-08-23, 2026-08-25, 2026-09-06, 2026-09-14, 2026-11-29, and 2026-11-30. The 2026-11-30 ruling (§6.48) moves SA under NASA and reaffirms ColdLion status authority. The 2026-11-29 Marvel ruling records that Marvel uses Disney OPA for submissions and Disney DCP Vault for all current style-guide and creative assets. The 2026-09-14 ruling records that Disney, Marvel, and Lucasfilm / Star Wars are three separate Licensors. The 2026-09-06 ruling records that Paramount, Viacom Multi and Nickelodeon are one Licensor. The 2026-08-23 ruling establishes signed-contract authority for Warner Bros. licensing membership. The 2026-08-25 ruling records the Marvel portal-authority split effective December 2025.
+**Controlling owner rulings:** Albert Hazan, 2026-08-16, 2026-08-19, 2026-08-23, 2026-08-25, 2026-09-06, 2026-09-14, 2026-11-29, 2026-11-30, and 2026-12-04. The 2026-12-04 ruling (§6.50) establishes that licensor approval/submission PDFs override conflicting ColdLion MG06 values and retires the November 12 specificity heuristic. The 2026-11-30 ruling (§6.48) moves SA under NASA and reaffirms ColdLion status authority. The 2026-11-29 Marvel ruling records that Marvel uses Disney OPA for submissions and Disney DCP Vault for all current style-guide and creative assets. The 2026-09-14 ruling records that Disney, Marvel, and Lucasfilm / Star Wars are three separate Licensors. The 2026-09-06 ruling records that Paramount, Viacom Multi and Nickelodeon are one Licensor. The 2026-08-23 ruling establishes signed-contract authority for Warner Bros. licensing membership. The 2026-08-25 ruling records the Marvel portal-authority split effective December 2025.
 
 **Structure at a glance:** [One-page structure map](../licensing-master-data-structure-map.md) — layers, live table counts, relationship rules, and where each mapping stands.
 
@@ -48,6 +48,8 @@ Licensing Master Data consists of Licensors, Properties, Characters, Style Guide
 DesignFlow PLM's intended outcome is to populate the fields of an Item's submission in each Licensor's system automatically. The Item's assigned Property must match exactly the Property that the Licensor's submission system shows. The authorized scraped submission vocabulary retained in Supabase is the source for that match, with its Licensor and source identity preserved; a creative-asset vocabulary is not automatically a submission vocabulary.
 
 ColdLion's current MG06 Property choices are to be replaced with those approved submission Property values. Existing pre-switchover Items must be mapped to the new Property list; the licensing team is working on that mapping. New Items will select from the new MG06 values. This is the target cutover, not evidence that the mappings or the ColdLion update are already delivered.
+
+Under the 2026-12-04 ruling ([§6.50](../owner-rulings-part-4.md#650-owner-ruling--licensor-approval-pdfs-override-coldlion-mg06-and-the-nov-12-specificity-heuristic-albert-hazan-2026-12-04)), when an item's ColdLion MG06 Property disagrees with its licensor approval or submission PDF, the approval/submission PDF wins and ColdLion is updated at the source using the division's active MG06 code. Do not keep a "more specific" ColdLion value over the approval/submission PDF; the informal November 12 specificity heuristic is retired.
 
 ### What this changes
 
