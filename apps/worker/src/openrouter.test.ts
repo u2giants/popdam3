@@ -2,12 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { buildOpenRouterBatchPayload, chatCompletion, collectProviderInfo, getOpenRouterBatch, isContentFilterError, isOpenRouterLimited, isOpenRouterLimitError, isTerminalOpenRouterError, isToolChoiceCompatibilityError, OpenRouterError, resetOpenRouterLimitForTests, submitOpenRouterBatch } from "./openrouter.js";
 import { AmbiguousBatchSubmissionError, DefinitiveBatchRejectionError } from "./batch-submission-error.js";
-import { setOpenRouterRoutingForTests, setStraitlyApiKeyForTests, setStraitlyRoutingForTests } from "./provider-api-key.js";
+import { setStraitlyApiKeyForTests, setStraitlyRoutingForTests } from "./provider-api-key.js";
 import { flushOpenRouterCallLog, withOpenRouterTask } from "./openrouter-call-log.js";
 import { resetProviderRegistryForTests, setProviderRegistryForTests } from "./provider-registry.js";
 import { setZaiCodingOnlyForTests } from "./zai-coding.js";
 setZaiCodingOnlyForTests(false);
-setOpenRouterRoutingForTests("exacto");
 
 test("tool choice compatibility fallback accepts provider 400 and 404 errors", () => {
   assert.equal(isToolChoiceCompatibilityError(400, 'only "auto" is supported for tool_choice'), true);
