@@ -4,7 +4,7 @@
 **Target:** live `dam-search-ai` on production `qsllyeztdwjgirsysgai`  
 **Role:** administrator tester (authenticated). Keyword mode (`search-modes` → `dam: keyword`).  
 **Judgments:** private suite in protected evidence dir (real IDs not in this file).  
-**Synthetic fixtures:** `src/test/fixtures/semantic-search-cases.json` (40 cases, 10/view).
+**Synthetic fixtures at baseline:** 40 cases, 10/view (fixture since retired).
 
 ## Keyword baseline — aggregate (no licensed identifiers)
 
