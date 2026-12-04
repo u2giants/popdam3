@@ -35,7 +35,7 @@ import {
   ERP_OWNER_RULINGS,
 } from "./erp-subq-batch.js";
 
-const ERP_ITEM_PROMPT_VERSION = "v2";
+const ERP_ITEM_PROMPT_VERSION = "v3";
 const DEFAULT_CLASSIFICATION_MODEL = "anthropic/claude-3.5-haiku";
 const CATEGORIES = ["Wall", "Tabletop", "Clock", "Storage", "Workspace", "Floor", "Garden", "Other"];
 /**
