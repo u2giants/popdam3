@@ -154,6 +154,8 @@ test("owner rulings are forced after Savant", () => {
   assert.equal(ownerRulingCategory("Disney infant MDF photo frame Mickey 13x19\" 1\" frame width"), null);
   assert.equal(ownerRulingCategory("Spongebob framed wall art gold frame w mat 11x13\""), null);
   assert.equal(ownerRulingCategory("Disney Block MDF perpetual calendar Pooh 4.33x7\""), null);
+  assert.equal(ownerRulingCategory("Die Cut Corkboard Disney Stitch Laying Down 11.5x10\" x11mm"), "Wall");
+  assert.equal(ownerRulingCategory("Strawberry Shortcake DIY Ceramic Mini Planter w 6 paint pots 4x4\""), "Garden");
   assert.equal(ownerRulingCategory("Mickey canvas wall art 12x16\""), null);
 });
 
