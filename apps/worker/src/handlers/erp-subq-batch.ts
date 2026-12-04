@@ -20,7 +20,7 @@ import { subqChat, type SubqUsage } from "../subq.js";
 export const ERP_BATCH_TASK_KEY = "erp_classification_batch";
 // Live 2026-12-02: 150 items ran past the 7-minute call limit; 80 took 3 minutes.
 export const SUBQ_BATCH_SIZE = 60;
-export const SUBQ_PROMPT_VERSION = "subq-batch-v2";
+export const SUBQ_PROMPT_VERSION = "subq-batch-v3";
 const HISTORY_PAGE = 1000;
 const HISTORY_MAX = 20_000;
 
@@ -30,7 +30,7 @@ export const ERP_OWNER_RULINGS = `- Doormats (coir, rubber, outdoor or shaped ma
 - Small photo frames (die-cut MDF frames and other small picture frames that hold a photo) are Tabletop (owner 2026-12-03).
 - Wood piggy banks (die-cut or not) are Tabletop (owner 2026-12-03).
 - Tall MDF signs with an easel back are Wall (owner 2026-12-03). Apply this exception only when the description indicates the sign is tall. For other easel-back signs, use the usual category guidance and give low confidence if the category is unclear.
-- Corkboards are Wall (owner 2026-12-04).
+- Functional wall items are Wall, never Workspace, Storage or Tabletop (owner 2026-12-04): anything functional that hangs on a wall, such as corkboards, memo boards, dry erase boards, chalkboards, letter boards, pegboards, wall shelves, hooks, key holders, wall mail organizers, coat racks, and framed or wall calendars. Items that stand on a table or desk (easels, lap desks, folding display shelves, perpetual or countdown desk calendars) are not functional wall.
 - Paint-your-own (DIY) planter kits are Garden (owner 2026-12-04).`;
 
 export const ERP_CATEGORY_RULES = `Categories (pick exactly one):
@@ -158,10 +158,18 @@ function largestFrameDimensionInches(description: string): number | undefined {
   return largest;
 }
 
+const FUNCTIONAL_WALL = /cork\s*board|memo\s*board|dry[- ]?erase|white\s*board|chalk\s*board|letter\s*board|peg\s*board|\bshel(f|ves)\b|\bhooks?\b|wall\s*calendar|framed\s*calendar|key\s*(holder|rack|hook)|mail\s*organi[sz]er|coat\s*rack/;
+const NOT_WALL_HUNG = /\beasel\b|lap\s*desk|table\s*top|tabletop|folding|perpetual|countdown|\bdesk\s*(org|caddy)/;
+
+/** Owner ruling 2026-12-04: anything functional that hangs on a wall is Wall ("functional wall"). */
+export function isFunctionalWall(lowerDescription: string): boolean {
+  return FUNCTIONAL_WALL.test(lowerDescription) && !NOT_WALL_HUNG.test(lowerDescription);
+}
+
 /** Owner rulings as a hard check applied after Savant answers. Returns the forced category, or null. */
 export function ownerRulingCategory(description: string): string | null {
   const s = description.toLowerCase();
-  if (/\bcork\s*board/.test(s)) return "Wall";
+  if (isFunctionalWall(s)) return "Wall";
   if (/\bdiy\b|paint[- ]your[- ]own/.test(s) && /\bplanters?\b/.test(s)) return "Garden";
   if (/\btall\b/.test(s) && /\bmdf\b/.test(s) && /\beasel\b/.test(s) && /\bsigns?\b/.test(s)) return "Wall";
   if (/\b(?:door[ -]?|(?:floor|coir|rubber|outdoor|shaped)[ -]+)mats?\b/.test(s) && !/\bframe/.test(s)) return "Floor";
