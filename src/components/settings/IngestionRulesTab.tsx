@@ -8,10 +8,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { agentAppliesRules } from "@/lib/agent-version";
 import { formatDateTime } from "@/lib/format-date";
 import {
   EXCLUDED_FOLDER_PREFIXES, EXCLUDED_FOLDERS, explainIngestion, IMAGE_KEYWORDS, type IngestionRule,
-  type IngestionRuleKind, PDF_KEYWORDS, validateIngestionRuleValue,
+  type IngestionRuleKind, INGEST_REJECTED_FOLDERS, PDF_KEYWORDS, validateIngestionRuleValue,
 } from "@/lib/ingestion-rules";
 
 interface Stored {
@@ -26,17 +27,6 @@ const KIND_LABELS: Record<IngestionRuleKind, string> = {
   filename_exclude: "Never ingest files whose name contains",
   folder_exclude: "Never ingest anything inside a folder named",
 };
-
-/** The first NAS agent version that applies added rules. */
-const RULES_AGENT_VERSION = [1, 16, 21];
-
-function agentAppliesRules(version: unknown): boolean {
-  const parts = String(version ?? "").split(".").map(Number);
-  for (let i = 0; i < 3; i++) {
-    if ((parts[i] || 0) !== RULES_AGENT_VERSION[i]) return (parts[i] || 0) > RULES_AGENT_VERSION[i];
-  }
-  return true;
-}
 
 function Chips({ items }: { items: readonly string[] }) {
   return (
@@ -112,7 +102,6 @@ export default function IngestionRulesTab() {
           value: clean,
           enabled: true,
           ...(note.trim() ? { note: note.trim() } : {}),
-          created_at: new Date().toISOString(),
         }],
         summary: `Added: ${KIND_LABELS[kind]} "${clean}"`,
       },
@@ -159,8 +148,9 @@ export default function IngestionRulesTab() {
             {subfolders.length ? <Chips items={subfolders} /> : "All subfolders are allowed."}
           </BuiltIn>
           <BuiltIn title="Folders always skipped">
-            <p className="mb-1">Names starting with {EXCLUDED_FOLDER_PREFIXES.join(" ")} and also ___old, plus:</p>
+            <p className="mb-1">The scanner skips names starting with {EXCLUDED_FOLDER_PREFIXES.join(" ")} and the folders listed below.</p>
             <Chips items={EXCLUDED_FOLDERS} />
+            <p className="mt-1">The server rejects files in {INGEST_REJECTED_FOLDERS.join(", ")} folders.</p>
           </BuiltIn>
           <BuiltIn title="Other files always skipped">
             Shortcuts (symbolic links), and every other file type. Adding a new file type needs a software change, because previews and the library must support it first.

@@ -55,7 +55,7 @@ export async function saveIngestionRules(
     if (problem) throw new IngestionRulesError(`"${r?.value}": ${problem}`, 400);
   }
   const rules = normalizeIngestionRules(input.rules);
-  if (rules.length !== input.rules.length) {
+  if (rules.length !== input.rules.length || new Set(rules.map((rule) => rule.id)).size !== rules.length) {
     throw new IngestionRulesError("A rule is malformed or duplicates another rule.", 400);
   }
 
@@ -68,9 +68,16 @@ export async function saveIngestionRules(
   }
 
   const now = new Date().toISOString();
+  const previousRules = new Map(current.rules.map((rule) => [rule.id, rule]));
   const next: StoredValue = {
     revision: current.revision + 1,
-    rules,
+    rules: rules.map((rule) => {
+      const previous = previousRules.get(rule.id);
+      if (previous?.kind === rule.kind && previous.value === rule.value) {
+        return { ...rule, created_at: previous.created_at, created_by: previous.created_by };
+      }
+      return { ...rule, created_at: now, created_by: userId };
+    }),
     history: [{
       revision: current.revision + 1,
       at: now,
@@ -92,9 +99,12 @@ export async function saveIngestionRules(
 
 /** Live library records a would-be exclusion touches. Null when the count times out. */
 export async function countAssetsMatchingExclusion(db: Db, kind: unknown, value: unknown): Promise<number | null> {
-  const text = String(value ?? "").trim().replace(/[\\%_]/g, "\\$&");
+  const text = String(value ?? "").trim();
   if (!text) return 0;
+  if (kind === "folder_exclude" && /[/\\]/.test(text)) return 0;
   const query = db.from("assets").select("id", { count: "planned", head: true }).eq("is_deleted", false);
-  const { count, error } = kind === "folder_exclude" ? await query.ilike("relative_path", `%/${text}/%`) : await query.ilike("filename", `%${text}%`);
+  const { count, error } = kind === "folder_exclude"
+    ? await query.filter("relative_path", "imatch", `(^|/)${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/`)
+    : await query.ilike("filename", `%${text.replace(/[\\%_]/g, "\\$&")}%`);
   return error ? null : count ?? 0;
 }
