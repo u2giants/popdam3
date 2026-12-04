@@ -726,10 +726,12 @@ export async function handleClassifyErpCategories(
         external_id: canonicalItemKey(item),
         predicted_category: answer.category,
         confidence: answer.confidence,
-        rationale: "Sorted in a batch by SubQ Savant using past sorting decisions as examples",
-        classification_source: "ai",
-        ai_model: classificationModel,
-        ai_prompt_version: SUBQ_PROMPT_VERSION,
+        rationale: answer.overriddenCategory
+          ? `Owner ruling overrode SubQ Savant’s category ${answer.overriddenCategory}`
+          : "Sorted in a batch by SubQ Savant using past sorting decisions as examples",
+        classification_source: answer.overriddenCategory ? "rule" : "ai",
+        ai_model: answer.overriddenCategory ? null : classificationModel,
+        ai_prompt_version: answer.overriddenCategory ? null : SUBQ_PROMPT_VERSION,
         status: answer.confidence >= 0.65 ? "auto_applied" : "pending",
         input_context: { style_number: item.style_number, item_description: item.item_description, raw_mg_fields: rawMgFields },
       });
