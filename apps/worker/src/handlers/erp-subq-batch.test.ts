@@ -5,6 +5,7 @@ import {
   buildSubqUserPrompt,
   classifyBatchWithSubq,
   ERP_OWNER_RULINGS,
+  ownerRulingCategory,
   parseSubqAnswers,
 } from "./erp-subq-batch.js";
 import { isSubqDirectModel, parseSubqStream, subqChat, subqProviderModelId } from "../subq.js";
@@ -141,4 +142,16 @@ test("batch sorting maps numbered answers back to items", async () => {
   });
   assert.equal(answers.get(0)?.category, "Wall");
   assert.equal(answers.get(1)?.category, "Clock");
+});
+
+test("owner rulings are forced after Savant", () => {
+  assert.equal(ownerRulingCategory("Coir Mat Disney Mickey Hi 18x30\" x.59\""), "Floor");
+  assert.equal(ownerRulingCategory("Die Cut MDF Block Harry Potter Hedwig 6.8x7\" x1\""), "Tabletop");
+  assert.equal(ownerRulingCategory("Sega Sonic Die-cut Wood Piggy Bank 6.7x7\" x4mm"), "Tabletop");
+  assert.equal(ownerRulingCategory("Disney Fall Holiday tall MDF sign w easel back Hocus Pocus 8x36"), "Wall");
+  assert.equal(ownerRulingCategory("Disney Mickey MDF photo frame die-cut grad black frame 10.5\""), "Tabletop");
+  assert.equal(ownerRulingCategory("Disney infant MDF photo frame Mickey 13x19\" 1\" frame width"), null);
+  assert.equal(ownerRulingCategory("Spongebob framed wall art gold frame w mat 11x13\""), null);
+  assert.equal(ownerRulingCategory("Disney Block MDF perpetual calendar Pooh 4.33x7\""), null);
+  assert.equal(ownerRulingCategory("Mickey canvas wall art 12x16\""), null);
 });

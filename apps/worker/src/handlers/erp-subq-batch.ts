@@ -134,6 +134,19 @@ export async function loadPastDecisions(): Promise<PastDecision[]> {
   return [...byDescription.values()];
 }
 
+/** Owner rulings as a hard check applied after Savant answers. Returns the forced category, or null. */
+export function ownerRulingCategory(description: string): string | null {
+  const s = description.toLowerCase();
+  const sizes = [...s.matchAll(/(?:^|[\sx])(\d+(?:\.\d+)?)(?=\s*(?:["”]|x\s*\d))/g)].map((m) => Number(m[1]));
+  const largest = Math.max(0, ...sizes);
+  if (/\btall\b/.test(s) && /\bmdf\b/.test(s) && /\beasel\b/.test(s) && /\bsign\b/.test(s)) return "Wall";
+  if (/\bmats?\b/.test(s) && !/\bframe/.test(s) && !/\b(mouse|desk|place|table|bath)\s*mats?\b/.test(s)) return "Floor";
+  if (/\bmdf\b/.test(s) && /\bblock\b/.test(s) && !/calendar/.test(s)) return "Tabletop";
+  if (/piggy\s*bank/.test(s) && /\b(wood|wooden|mdf)\b/.test(s)) return "Tabletop";
+  if (/\bmdf\b/.test(s) && /\b(photo|picture)\s*frame\b/.test(s) && largest > 0 && largest < 12) return "Tabletop";
+  return null;
+}
+
 export async function classifyBatchWithSubq(options: {
   apiKey: string;
   model: string;
@@ -151,9 +164,19 @@ export async function classifyBatchWithSubq(options: {
     user: buildSubqUserPrompt(options.items),
   });
   const answers = parseSubqAnswers(content, options.items.length);
+  let ruled = 0;
+  options.items.forEach((item, index) => {
+    const forced = ownerRulingCategory(item.description);
+    if (!forced) return;
+    const current = answers.get(index);
+    if (current?.category === forced) return;
+    answers.set(index, { category: forced, confidence: 1 });
+    ruled += 1;
+  });
   logger.info("erp-classify: SubQ batch finished", {
     items: options.items.length,
     answered: answers.size,
+    owner_ruling_overrides: ruled,
     history: history.length,
     seconds: Math.round((Date.now() - started) / 1000),
     prompt_tokens: usage.prompt_tokens,
