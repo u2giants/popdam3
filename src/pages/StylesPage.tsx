@@ -296,7 +296,9 @@ export default function StylesPage() {
       await refreshStyleTrackerBridgeWithRetry(refreshBridgeWithMeasurement);
     },
     onSettled: async (_data, _error, { row }) => {
-      await refreshEditedRow(row.id, row.source_sheet);
+      await refreshEditedRow(row.id, row.source_sheet).catch(() => {
+        toast.error("Could not refresh the changed row", { description: "Refresh to load its latest values." });
+      });
       void queryClient.invalidateQueries({ queryKey: ["style-cell-audit"] });
     },
     onError: (error) => {

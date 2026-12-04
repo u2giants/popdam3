@@ -11,20 +11,21 @@ Issue: https://github.com/u2giants/popdam3/issues/763 (review finding on merged 
 Handoff: [HANDOFF.d/2026-11-25T2057Z-al8960ofc-claude-library-screen-plans.md](../../HANDOFF.d/2026-11-25T2057Z-al8960ofc-claude-library-screen-plans.md)
 Written 2026-11-25 by Claude (plan only; no implementation started).
 
-## STATUS — 2026-11-25
+## STATUS — 2026-12-04
 
 | # | Step | State | Evidence |
 |---|------|-------|----------|
 | 0 | Finding 1 (test imports Deno module into app typecheck) | ✅ already fixed on main | `src/test/export-pagination.test.ts:2` now imports the dependency-free `supabase/functions/_shared/export-pagination.ts` (no imports at all); re-check: `grep -n import supabase/functions/_shared/export-pagination.ts` prints nothing |
-| 1 | Helper: claim every batch token before any file copy starts | ⬜ open | — |
-| 2 | Helper: tests for claim-first batch | ⬜ open | — |
-| 3 | Web: "Download all" launches the files it could get tokens for and reports the rest | ⬜ open | — |
-| 4 | Web: StylesPage `onSettled` refresh failure shows a toast, never an unhandled rejection | ⬜ open | — |
-| 5 | Web tests for steps 3–4 | ⬜ open | — |
-| 6 | PR, CI, merge, Helper release, deployed SHA verified | ⬜ open | — |
+| 1 | Helper: claim every batch token before any file copy starts | ✅ implemented | The batch claims tokens first and copies files in order. Helper version 1.4.28. |
+| 2 | Helper: tests for claim-first batch | ✅ passed | Batch order, continued processing after failures, and failed-copy lock release. |
+| 3 | Web: "Download all" launches the files it could get tokens for and reports the rest | ✅ implemented | The warning gives the skipped count, first filename, and reason. If every request fails, the Helper stays closed. |
+| 4 | Web: StylesPage `onSettled` refresh failure shows a toast, never an unhandled rejection | ✅ implemented | The audit history still refreshes when the row refresh fails. |
+| 5 | Web tests for steps 3–4 | ✅ passed | Panel tests cover partial and total token failure. The Styles test checks the refresh warning and audit invalidation. App type check passed. |
+| 6 | PR, CI, merge, Helper release, deployed SHA verified | ⬜ open | The automatic fixer workflow owns publication. |
 | 7 | Live proof (Download all on a 15+ file group; Styles edit with refresh failure) | ⬜ open | — |
 
-A fresh session starts at step 1.
+A fresh session starts at step 6. Steps 0–5 are complete and should not be
+redone. The five focused test files passed all 35 tests.
 
 ## Part 1 — Why
 
@@ -87,7 +88,7 @@ finding 1 (done).
 
 ## Part 2 — What we already know
 
-### 5. Current state of the code
+### 5. Code before the fix
 - `apps/popdam-helper/src/main/checkoutManager.ts:123-156` `checkout(token, assetId?)`:
   calls `apiStartCheckout` (server consumes token + creates lock, returns
   `checkout_id, asset, root_mappings, open_after_checkout`), then

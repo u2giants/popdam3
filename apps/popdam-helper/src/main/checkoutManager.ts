@@ -124,6 +124,10 @@ export async function checkout(
   token: string,
   assetId?: string,
 ): Promise<{ checkoutId: string; workspacePath: string }> {
+  return completeCheckout(await claimCheckout(token, assetId));
+}
+
+export async function claimCheckout(token: string, assetId?: string) {
   const config = getConfig();
 
   const res = await apiStartCheckout({
@@ -134,6 +138,10 @@ export async function checkout(
     computer_id: config.deviceName,
   });
 
+  return { res, config };
+}
+
+export async function completeCheckout({ res, config }: Awaited<ReturnType<typeof claimCheckout>>) {
   const { checkout_id, asset, root_mappings } = res;
 
   // From here on the server has already created the checkout lock. If anything
@@ -158,8 +166,8 @@ export async function checkout(
 /**
  * The half of a checkout that runs AFTER the server lock exists: resolve the
  * source file (Seafile/SeaDrive or Synology), copy it into the private
- * workspace, record it, and open it. Split out so `checkout()` can release the
- * server lock if any of this throws (see the try/catch in `checkout`).
+ * workspace, record it, and open it. `completeCheckout` releases the server
+ * lock if any of this throws.
  */
 async function resolveCopyAndOpen(
   checkout_id: string,
