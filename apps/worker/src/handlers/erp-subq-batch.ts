@@ -158,18 +158,18 @@ function largestFrameDimensionInches(description: string): number | undefined {
   return largest;
 }
 
-const FUNCTIONAL_WALL = /cork\s*board|memo\s*board|dry[- ]?erase|white\s*board|chalk\s*board|letter\s*board|peg\s*board|\bshel(f|ves)\b|\bhooks?\b|wall\s*calendar|framed\s*calendar|key\s*(holder|rack|hook)|mail\s*organi[sz]er|coat\s*rack/;
-const NOT_WALL_HUNG = /\beasel\b|lap\s*desk|table\s*top|tabletop|folding|perpetual|countdown|\bdesk\s*(org|caddy)/;
+const WALL_BOARD = /\b(?:cork|memo|dry[- ]?erase|white|chalk|letter|peg)\s*boards?\b/;
+const WALL_FIXTURE = /\bwall[ -]+(?:mounted[ -]+)?(?:shelf|shelves|hooks?|mail[ -]+organi[sz]ers?|calendars?)\b|\bframed[ -]+calendars?\b|\bkey\s*(?:holders?|racks?|hooks?)\b|\bcoat\s*racks?\b|\bmail[ -]+organi[sz]ers?\s+(?:with|w\/?)\s+hooks?\b/;
+const NOT_WALL_HUNG = /\beasels?\b|lap\s*desk|table[ -]*top|folding|perpetual|countdown|\bdesks?\b|\bdesk(?:org|caddy)|\bshelf[ -]+sitters?\b|\bfree[ -]?standing\b/;
 
 /** Owner ruling 2026-12-04: anything functional that hangs on a wall is Wall ("functional wall"). */
 export function isFunctionalWall(lowerDescription: string): boolean {
-  return FUNCTIONAL_WALL.test(lowerDescription) && !NOT_WALL_HUNG.test(lowerDescription);
+  return (WALL_BOARD.test(lowerDescription) || WALL_FIXTURE.test(lowerDescription)) && !NOT_WALL_HUNG.test(lowerDescription);
 }
 
 /** Owner rulings as a hard check applied after Savant answers. Returns the forced category, or null. */
 export function ownerRulingCategory(description: string): string | null {
   const s = description.toLowerCase();
-  if (isFunctionalWall(s)) return "Wall";
   if (/\bdiy\b|paint[- ]your[- ]own/.test(s) && /\bplanters?\b/.test(s)) return "Garden";
   if (/\btall\b/.test(s) && /\bmdf\b/.test(s) && /\beasel\b/.test(s) && /\bsigns?\b/.test(s)) return "Wall";
   if (/\b(?:door[ -]?|(?:floor|coir|rubber|outdoor|shaped)[ -]+)mats?\b/.test(s) && !/\bframe/.test(s)) return "Floor";
@@ -181,8 +181,9 @@ export function ownerRulingCategory(description: string): string | null {
     const largest = largestFrameDimensionInches(s);
     if (largest !== undefined) return largest > 0 && largest < 12 ? "Tabletop" : null;
     if (!/\b(?:large|oversized|wall)\b/.test(s) && (/\bsmall\b/.test(s) || /\bmdf\b/.test(s))) return "Tabletop";
+    return null;
   }
-  return null;
+  return isFunctionalWall(s) ? "Wall" : null;
 }
 
 export async function classifyBatchWithSubq(options: {

@@ -158,11 +158,26 @@ test("owner rulings are forced after Savant", () => {
   assert.equal(ownerRulingCategory("Strawberry Shortcake DIY Ceramic Mini Planter w 6 paint pots 4x4\""), "Garden");
   assert.equal(ownerRulingCategory("Disney Mickey Mouse Dry Erase Memo board Clubhouse 105x148mm"), "Wall");
   assert.equal(ownerRulingCategory("WB Gilmore Girls MDF Mail Organizer with hooks Dragonfly Inn 10.62x6.1\""), "Wall");
-  assert.equal(ownerRulingCategory("12x6 x 1 2pk MDF shelf Disney Princess"), "Wall");
+  assert.equal(ownerRulingCategory("12x6 x 1 2pk MDF shelf Disney Princess"), null);
   assert.equal(ownerRulingCategory("Dry Erase Canvas Wifi Easel 5x8\" Farm House"), null);
   assert.equal(ownerRulingCategory("DC Justice League Folding Display Shelf 8x14x4"), null);
   assert.equal(ownerRulingCategory("Disney Stitch Lap Desk Dry Erase with Marker 15.5x23.5\""), null);
   assert.equal(ownerRulingCategory("Mickey canvas wall art 12x16\""), null);
+});
+
+test("functional wall checks respect frame rulings and standing products", () => {
+  assert.equal(ownerRulingCategory("MDF shelf sitter photo frame"), "Tabletop");
+  assert.equal(ownerRulingCategory("MDF photo frame with wall hooks 8x10"), "Tabletop");
+  assert.equal(ownerRulingCategory("MDF photo frame with wall hooks 13x19"), null);
+  for (const item of ["Shelf Sitter Disney 5x4", "Peppa Pig shelf 6x3 tabletop",
+    "Hook and loop fastener organizer", "Mickey Mouse desk mail organizer",
+    "Freestanding letter board", "Calendar Disney Princess", "Dry erase markers"]) {
+    assert.equal(ownerRulingCategory(item), null, item);
+  }
+  for (const item of ["Wall shelves", "Wall-mounted hooks", "Wall mail organizer",
+    "Framed calendar", "Wall calendar"]) {
+    assert.equal(ownerRulingCategory(item), "Wall", item);
+  }
 });
 
 test("owner rulings recognize plural products and only the specified mats", () => {
