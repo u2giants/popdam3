@@ -20,6 +20,69 @@ class AtomicMigrationPostgresTests(unittest.TestCase):
         self.assertEqual(result.returncode == 0, ok, result.stderr)
         return result
 
+    def test_monitor_credential_activation_is_atomic_and_never_rotates(self):
+        import psycopg
+
+        roles = list(atomic.MONITOR_CREDENTIAL_ENV)
+        version = atomic.MONITOR_CREDENTIAL_VERSION
+        migration = Path(__file__).resolve().parents[1] / "supabase/migrations" / (
+            version + "_monitor_provider_reporting_signins.sql"
+        )
+        if os.environ.get("MONITOR_CREDENTIAL_MIGRATION_FILE"):
+            migration = Path(os.environ["MONITOR_CREDENTIAL_MIGRATION_FILE"])
+        raw = migration.read_text(encoding="utf-8")
+        name = "monitor_provider_reporting_signins"
+        statements = atomic.split_sql(raw)
+        env = {
+            **os.environ,
+            "MONITOR_AI_ROUTING_PASSWORD": "fixture_only_Monitor00000000000000000000",
+            "AI_DEVOPS_PROVIDER_REPORTER_PASSWORD": "fixture_only_Toolkit11111111111111111111",
+        }
+        role_sql = ",".join("'" + role + "'" for role in roles)
+        ledger_check = "select count(*) from supabase_migrations.schema_migrations where version='" + version + "';"
+        role_check = ("select rolname || '|' || rolcanlogin::int || '|' || (rolpassword is not null)::int "
+                      "from pg_authid where rolname in (" + role_sql + ") order by rolname;")
+        dormant = "\n".join(role + "|0|0" for role in roles)
+        active = "\n".join(role + "|1|1" for role in roles)
+
+        try:
+            self.psql("".join("create role " + role + " nologin noinherit;" for role in roles))
+            self.psql("grant pg_read_all_data to monitor_ai_routing_runtime;")
+            with self.assertRaisesRegex(atomic.Refusal, "with no role memberships"):
+                atomic.initial_monitor_credentials_apply(env, version, name, raw, statements)
+            self.assertEqual(self.psql(role_check).stdout.strip(), dormant)
+            self.assertEqual(self.psql(ledger_check).stdout.strip(), "0")
+            self.psql("revoke pg_read_all_data from monitor_ai_routing_runtime;")
+            for role in roles:
+                # Remove either role after LOGIN and before its PASSWORD. The
+                # second removal fails after the first PASSWORD was issued.
+                with self.subTest(role=role), self.assertRaisesRegex(atomic.Refusal, "both roles and ledger rolled back"):
+                    atomic.initial_monitor_credentials_apply(
+                        env, version, name, raw + "\nDROP ROLE " + role + ";", statements,
+                    )
+                self.assertEqual(self.psql(role_check).stdout.strip(), dormant)
+                self.assertEqual(self.psql(ledger_check).stdout.strip(), "0")
+            with self.assertRaisesRegex(atomic.Refusal, "both protected Monitor passwords"):
+                atomic.initial_monitor_credentials_apply(
+                    {**env, "MONITOR_AI_ROUTING_PASSWORD": ""}, version, name, raw, statements,
+                )
+            self.assertEqual(self.psql(role_check).stdout.strip(), dormant)
+            atomic.initial_monitor_credentials_apply(env, version, name, raw, statements)
+            atomic.verify_monitor_credential_logins(env)
+            self.assertEqual(self.psql(role_check).stdout.strip(), active)
+            self.assertEqual(self.psql(ledger_check).stdout.strip(), "1")
+            for role, variable in atomic.MONITOR_CREDENTIAL_ENV.items():
+                changed = {**env, variable: env[variable] + "_changed"}
+                with self.subTest(role=role), self.assertRaises(psycopg.OperationalError):
+                    with atomic.credential_connection(changed, monitor_role=role):
+                        self.fail("a changed credential signed in")
+                with self.assertRaisesRegex(atomic.Refusal, "must be dormant and passwordless"):
+                    atomic.initial_monitor_credentials_apply(changed, version, name, raw, statements)
+            atomic.verify_monitor_credential_logins(env)
+        finally:
+            self.psql("".join("drop role if exists " + role + ";" for role in roles) +
+                      "delete from supabase_migrations.schema_migrations where version='" + version + "';")
+
     def setUp(self):
         self.psql("drop schema if exists atomic_test cascade; create schema atomic_test; create schema if not exists supabase_migrations; create table if not exists supabase_migrations.schema_migrations(version varchar primary key, statements text[], name text); delete from supabase_migrations.schema_migrations where version like '299902%';")
 

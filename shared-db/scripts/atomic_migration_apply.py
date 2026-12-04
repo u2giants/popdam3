@@ -45,6 +45,14 @@ EXPECTED_COLUMNS = {
 HTS_CREDENTIAL_VERSION = "20261105121341"
 HTS_CREDENTIAL_ROLE = "designflow_hts_evaluation_reader"
 HTS_CREDENTIAL_ENV = "DESIGNFLOW_HTS_EVALUATION_PASSWORD"
+MONITOR_CREDENTIAL_VERSION = "20261225162112"
+MONITOR_CREDENTIAL_CONTRACT = "monitor-provider-reporting-v1"
+MONITOR_CREDENTIAL_SHA256 = "ffe5ab2a1a800dd56a215ad0e1ce3a9b7fbb0282ff6d5f23269fb025dcaf608b"
+MONITOR_CA_SHA256 = "700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7"
+MONITOR_CREDENTIAL_ENV = {
+    "ai_devops_provider_reporter": "AI_DEVOPS_PROVIDER_REPORTER_PASSWORD",
+    "monitor_ai_routing_runtime": "MONITOR_AI_ROUTING_PASSWORD",
+}
 LIBPQ_ENV_KEYS = frozenset({
     "PGHOST", "PGHOSTADDR", "PGPORT", "PGDATABASE", "PGUSER", "PGPASSWORD",
     "PGPASSFILE", "PGSERVICE", "PGSERVICEFILE", "PGSYSCONFDIR", "PGOPTIONS",
@@ -108,6 +116,12 @@ def read_policy() -> dict[str, dict[str, object]]:
             "initial_credential_role" in entry and (version != HTS_CREDENTIAL_VERSION or entry["initial_credential_role"] != HTS_CREDENTIAL_ROLE)
         ):
             raise Refusal("initial credential policy is outside the fixed HTS identity allowlist")
+        if version == MONITOR_CREDENTIAL_VERSION or "initial_credential_contract" in entry:
+            if (version != MONITOR_CREDENTIAL_VERSION
+                    or set(entry) != {"sha256", "targets", "initial_credential_contract"}
+                    or entry["initial_credential_contract"] != MONITOR_CREDENTIAL_CONTRACT
+                    or entry["sha256"] != MONITOR_CREDENTIAL_SHA256):
+                raise Refusal("initial credential contract is outside the fixed Monitor version")
     return migrations
 
 
@@ -571,7 +585,7 @@ def build_wrapper(version: str, name: str, raw: str, statements: list[str], *, a
     )
 
 
-def credential_connection(env: dict[str, str], *, reader: bool = False):
+def credential_connection(env: dict[str, str], *, reader: bool = False, monitor_role: str | None = None):
     """Use exactly the already-proved libpq target, with no ambient overrides."""
     import psycopg
     saved = {key: os.environ[key] for key in LIBPQ_ENV_KEYS if key in os.environ}
@@ -579,11 +593,13 @@ def credential_connection(env: dict[str, str], *, reader: bool = False):
         for key in LIBPQ_ENV_KEYS:
             os.environ.pop(key, None)
         os.environ.update({key: value for key, value in env.items() if key in LIBPQ_ENV_KEYS})
-        if reader:
+        if reader or monitor_role:
             # Pooler usernames retain the project suffix of the proved operator.
             suffix = "." + env["PGUSER"].split(".", 1)[1] if "." in env["PGUSER"] else ""
-            os.environ["PGUSER"] = HTS_CREDENTIAL_ROLE + suffix
-            os.environ["PGPASSWORD"] = env[HTS_CREDENTIAL_ENV]
+            role = HTS_CREDENTIAL_ROLE if reader else monitor_role
+            password_variable = HTS_CREDENTIAL_ENV if reader else MONITOR_CREDENTIAL_ENV[role]
+            os.environ["PGUSER"] = role + suffix
+            os.environ["PGPASSWORD"] = env[password_variable]
         return psycopg.connect(connect_timeout=15)
     finally:
         for key in LIBPQ_ENV_KEYS:
@@ -653,6 +669,88 @@ def initial_credential_apply(env: dict[str, str], version: str, name: str, raw: 
         raise Refusal("initial evaluation access apply failed; DDL, credential and ledger rolled back together") from None
 
 
+def monitor_credential_values(env: dict[str, str]) -> dict[str, str]:
+    passwords = {role: env.get(variable, "") for role, variable in MONITOR_CREDENTIAL_ENV.items()}
+    if (any(not re.fullmatch(r"[A-Za-z0-9_-]{32,256}", password) for password in passwords.values())
+            or len(set(passwords.values())) != len(passwords)):
+        raise Refusal("both protected Monitor passwords must be distinct, URL-safe and at least 32 characters")
+    return passwords
+
+
+def initial_monitor_credentials_apply(env: dict[str, str], version: str, name: str, raw: str,
+                                      statements: list[str]) -> None:
+    """Activate the two pre-existing app roles and ledger row in one transaction."""
+    if (version != MONITOR_CREDENTIAL_VERSION
+            or read_policy()[version].get("initial_credential_contract") != MONITOR_CREDENTIAL_CONTRACT):
+        raise Refusal("initial Monitor credentials are outside the fixed version")
+    passwords = monitor_credential_values(env)
+    try:
+        with credential_connection(env) as connection:
+            # libpq builds SCRAM verifiers locally. Plaintext never becomes SQL
+            # text, a bind value, a temporary file, or a subprocess argument.
+            verifiers = {
+                role: connection.pgconn.encrypt_password(password.encode("ascii"), role.encode("ascii"),
+                                                        b"scram-sha-256").decode("ascii")
+                for role, password in passwords.items()
+            }
+            if any(not verifier.startswith("SCRAM-SHA-256$") for verifier in verifiers.values()):
+                raise Refusal("libpq did not return both SCRAM verifiers")
+            with connection.cursor() as cursor:
+                cursor.execute("SET LOCAL lock_timeout = '5s'")
+                cursor.execute("SET LOCAL statement_timeout = '30s'")
+                cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended('monitor-provider-reporting-v1',0))")
+                cursor.execute(
+                    "SELECT rolname, rolcanlogin, rolpassword IS NOT NULL, "
+                    "rolsuper OR rolinherit OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls, "
+                    "EXISTS (SELECT FROM pg_auth_members WHERE member = roles.oid) "
+                    "FROM pg_authid AS roles WHERE rolname = ANY(%s) ORDER BY rolname", (list(passwords),),
+                )
+                if cursor.fetchall() != [(role, False, False, False, False) for role in passwords]:
+                    raise Refusal("both pre-existing Monitor roles must be dormant and passwordless with no role memberships")
+                cursor.execute(raw, prepare=False)
+                cursor.execute("SELECT set_config('app.monitor_routing_verifier', %s, true), "
+                               "set_config('app.monitor_reporter_verifier', %s, true)",
+                               (verifiers["monitor_ai_routing_runtime"], verifiers["ai_devops_provider_reporter"]))
+                cursor.execute("""DO $credential$
+                    BEGIN
+                      EXECUTE format('ALTER ROLE monitor_ai_routing_runtime PASSWORD %L',
+                        current_setting('app.monitor_routing_verifier'));
+                      EXECUTE format('ALTER ROLE ai_devops_provider_reporter PASSWORD %L',
+                        current_setting('app.monitor_reporter_verifier'));
+                    EXCEPTION WHEN OTHERS THEN
+                      RAISE EXCEPTION 'initial Monitor credential issuance failed';
+                    END $credential$;""")
+                cursor.execute("SELECT set_config('app.monitor_routing_verifier', '', true), "
+                               "set_config('app.monitor_reporter_verifier', '', true)")
+                cursor.execute(
+                    "SELECT rolname, rolcanlogin, coalesce(rolpassword = CASE rolname "
+                    "WHEN 'ai_devops_provider_reporter' THEN %s "
+                    "WHEN 'monitor_ai_routing_runtime' THEN %s END,false) "
+                    "FROM pg_authid WHERE rolname = ANY(%s) ORDER BY rolname",
+                    (verifiers["ai_devops_provider_reporter"], verifiers["monitor_ai_routing_runtime"], list(passwords)),
+                )
+                if cursor.fetchall() != [(role, True, True) for role in passwords]:
+                    raise Refusal("both initial Monitor logins and SCRAM credentials must exist before commit")
+                cursor.execute("INSERT INTO supabase_migrations.schema_migrations(version,statements,name) VALUES (%s,%s,%s)",
+                               (version, statements, name))
+    except Refusal:
+        raise
+    except Exception:
+        raise Refusal("initial Monitor access apply failed; both roles and ledger rolled back together") from None
+
+
+def verify_monitor_credential_logins(env: dict[str, str]) -> None:
+    try:
+        for role in MONITOR_CREDENTIAL_ENV:
+            with credential_connection(env, monitor_role=role) as runtime:
+                with runtime.cursor() as cursor:
+                    cursor.execute("SELECT current_user")
+                    if cursor.fetchone() != (role,):
+                        raise Refusal("Monitor runtime identity differs")
+    except Exception:
+        raise Refusal("Monitor access committed but login verification failed; preserve ledger and recover without rerun or rotation") from None
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--migrations-dir", type=Path, required=True)
@@ -696,6 +794,13 @@ def main() -> int:
         # Validate every byte, target and ledger before the first mutation.
         candidates = [(version, *load_candidate(args.migrations_dir, version, args.target)) for version in versions]
         url, env = linked_connection(args.linked_dir, args.expected_project_ref)
+        if MONITOR_CREDENTIAL_VERSION in versions:
+            ca = ROOT / "scripts/certs/supabase-root-2021.crt"
+            if not ca.is_file() or hashlib.sha256(canonical_migration_bytes(ca)).hexdigest() != MONITOR_CA_SHA256:
+                raise Refusal("the pinned Supabase root certificate is missing or changed")
+            env.update(PGSSLMODE="verify-full", PGSSLROOTCERT=str(ca))
+            if args.mode == "apply":
+                monitor_credential_values(env)
         for version, path, name, raw, statements in candidates:
             credential = read_policy()[version].get("initial_credential_role")
             if credential and args.mode == "apply" and len(env.get(HTS_CREDENTIAL_ENV, "")) < 32:
@@ -705,6 +810,15 @@ def main() -> int:
         if args.mode == "check":
             return 0
         for version, path, name, raw, statements in candidates:
+            if version == MONITOR_CREDENTIAL_VERSION:
+                initial_monitor_credentials_apply(env, version, name, raw, statements)
+                verify = psql(url, env, "select count(*)||'|'||coalesce(max(cardinality(statements)),-1)||'|'||"
+                    "coalesce(max(name),'') from supabase_migrations.schema_migrations where version='" + version + "';\n")
+                if verify != f"1|{len(statements)}|{name}":
+                    raise Refusal("Monitor access committed but ledger verification failed; do not rerun or rotate")
+                verify_monitor_credential_logins(env)
+                print(f"ATOMIC APPLY OK: target={args.target} version={version} ledger_row=1 statements={len(statements)}")
+                continue
             if read_policy()[version].get("initial_credential_role"):
                 initial_credential_apply(env, version, name, raw, statements)
                 verify = psql(url, env, "select count(*)||'|'||coalesce(max(cardinality(statements)),-1)||'|'||"
