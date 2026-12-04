@@ -29,7 +29,9 @@ export const ERP_OWNER_RULINGS = `- Doormats (coir, rubber, outdoor or shaped ma
 - MDF blocks are Tabletop (owner 2026-12-03).
 - Small photo frames (die-cut MDF frames and other small picture frames that hold a photo) are Tabletop (owner 2026-12-03).
 - Wood piggy banks (die-cut or not) are Tabletop (owner 2026-12-03).
-- Tall MDF signs with an easel back are Wall (owner 2026-12-03). Apply this exception only when the description indicates the sign is tall. For other easel-back signs, use the usual category guidance and give low confidence if the category is unclear.`;
+- Tall MDF signs with an easel back are Wall (owner 2026-12-03). Apply this exception only when the description indicates the sign is tall. For other easel-back signs, use the usual category guidance and give low confidence if the category is unclear.
+- Corkboards are Wall (owner 2026-12-04).
+- Paint-your-own (DIY) planter kits are Garden (owner 2026-12-04).`;
 
 export const ERP_CATEGORY_RULES = `Categories (pick exactly one):
 - Wall: wall art, wall clocks, wall signs, letters/plaques, canvas, frames, mirrors mounted on walls
@@ -159,6 +161,8 @@ function largestFrameDimensionInches(description: string): number | undefined {
 /** Owner rulings as a hard check applied after Savant answers. Returns the forced category, or null. */
 export function ownerRulingCategory(description: string): string | null {
   const s = description.toLowerCase();
+  if (/\bcork\s*board/.test(s)) return "Wall";
+  if (/\bdiy\b|paint[- ]your[- ]own/.test(s) && /\bplanters?\b/.test(s)) return "Garden";
   if (/\btall\b/.test(s) && /\bmdf\b/.test(s) && /\beasel\b/.test(s) && /\bsigns?\b/.test(s)) return "Wall";
   if (/\b(?:door[ -]?|(?:floor|coir|rubber|outdoor|shaped)[ -]+)mats?\b/.test(s) && !/\bframe/.test(s)) return "Floor";
   if (/\bmdf\b/.test(s) && /\bblocks?\b/.test(s) && !/calendar/.test(s)) return "Tabletop";
