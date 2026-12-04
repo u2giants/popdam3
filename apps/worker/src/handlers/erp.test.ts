@@ -1,6 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validateErpClassification } from "./erp.js";
+import { buildErpItemPrompt, validateErpClassification } from "./erp.js";
+import { ERP_OWNER_RULINGS } from "./erp-subq-batch.js";
+
+test("the per-item classification prompt includes the shared owner rulings", () => {
+  const prompt = buildErpItemPrompt({ style_number: "S1", item_description: "MDF sign with easel back" }, {});
+  assert.ok(prompt.includes(ERP_OWNER_RULINGS));
+});
 
 test("ERP classification accepts a complete valid result", () => {
   assert.deepEqual(validateErpClassification({ category: "Wall", confidence: 0.9, rationale: "Wall-mounted canvas" }), { category: "Wall", confidence: 0.9, rationale: "Wall-mounted canvas" });
