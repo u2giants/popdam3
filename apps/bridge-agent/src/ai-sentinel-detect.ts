@@ -69,9 +69,9 @@ async function readHead(filePath: string, n = 512): Promise<string> {
 export async function inspectAiPage(filePath: string): Promise<AiPageInfo> {
   const head = await readHead(filePath);
 
-  // Old format: pure PostScript, no PDF layer — always a sentinel.
+  // Native PostScript has artwork that Windows can render directly.
   if (head.startsWith("%!PS-Adobe-") && !head.includes("%PDF-")) {
-    return { isSentinel: true, oldFormat: true, pageCount: 1, pageText: "" };
+    return { isSentinel: false, oldFormat: true, pageCount: 1, pageText: "" };
   }
 
   // Modern format: PDF-wrapped.
