@@ -10,32 +10,12 @@ Issue: https://github.com/u2giants/popdam3/issues/544
 Handoff: [HANDOFF.d/2026-11-04T2145Z-hetz-claude-issue-plans.md](../../HANDOFF.d/2026-11-04T2145Z-hetz-claude-issue-plans.md)
 Written 2026-11-04 by Claude (plan only; no implementation started).
 
-This plan **supersedes the tool-version assumptions** of the root
-[`plan_mockup_auto_match.md`](../../plan_mockup_auto_match.md) (written
-2026-10-27 against pop-mock v6.10). That file's Part 1 (goal), §6 (findings),
-§7 (rejected approaches) and §8 (locked decisions) still hold and are not
-duplicated here; this plan re-targets every step at pop-mock **7.3**, the
-version vendored today, and says exactly what remains. When the two plans
-disagree on a tool detail, **this plan wins**; when they disagree on the goal,
-the root plan's §1 wins.
+## STATUS
 
-## STATUS — 2026-11-04 (nothing started)
-
-| # | Step | State | Evidence |
-|---|------|-------|----------|
-| 0 | Refresh the root plan header (point it here; bump "v6.10" → "7.4") | ⬜ open | — |
-| 1 | pop-mock 7.4 link loader: `artB`/`nameB`, `fallback`, layered-only guard | ⬜ open | — |
-| 2 | Vendor 7.4 into `public/mockup/index.html` | ⬜ open | — |
-| 3 | `pickMockupRoute()` in `src/lib/mockup-tool.ts` (11 products, mirrors tool RULES) + tests | ⬜ open | — |
-| 4 | `buildMockupUrl()` v2 (object arg, route, artB, fallback) + tests | ⬜ open | — |
-| 5 | `StyleGroupDetailPanel` hero button: route + lenticular A/B | ⬜ open | — |
-| 6 | `AssetDetailPanel` button: route from asset fields | ⬜ open | — |
-| 7 | Docs: `docs/MOCKUP_TOOL.md`, `AGENTS.md` router row, root plan STATUS | ⬜ open | — |
-| 8 | PR, CI green, squash-merge, deployed SHA verified, `/mockup/` serves 7.4 | ⬜ open | — |
-| 9 | Live proof on dam.designflow.app (lenticular A/B, clock, framed, canvas, cork, unmatched) | ⬜ open | — |
-
-Where a fresh session starts: step 0, after reading this whole file and the
-root plan's §1, §6, §7, §8.
+The [root plan’s STATUS table](../../plan_mockup_auto_match.md) is the completion
+record for #544. It links here for the original specifications and records the
+v7.4 release and deployment in steps 1–8. Resume at step 9 for the outstanding
+production screenshots. The sections below preserve the November 4 design.
 
 ---
 
@@ -167,7 +147,7 @@ Vendored tool 7.3 (`public/mockup/index.html`), verified by grep:
   B (`:13855-13860`).
 - Changelog entries `{v:"7.3", date:"2026-11-03"}` … at `:30891-30894`.
 
-Not started: everything in STATUS rows 0-9. No branch, no commits.
+At the November 4 planning date, implementation had not started.
 
 ## 6. Key findings (verified 2026-11-04; add to root plan §6, which still holds)
 
