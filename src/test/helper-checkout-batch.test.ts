@@ -9,9 +9,25 @@ describe("Helper batch checkout", () => {
       expect(parseCheckoutBatch(input)).toBeNull();
     }
   });
-  it("continues later files when an earlier checkout fails and reports the failure", async () => {
-    const checkout = vi.fn(async (token: string) => { if (token === b) throw new Error("Locked"); });
-    await expect(checkoutBatch([a, b, c], checkout)).rejects.toThrow("1 file(s)");
-    expect(checkout.mock.calls.map(([token]) => token)).toEqual([a, b, c]);
+  it("claims the whole batch before copying any files", async () => {
+    const calls: string[] = [];
+    await checkoutBatch([a, b, c], async (token) => {
+      calls.push(`claim:${token}`);
+      return token;
+    }, async (claim) => {
+      calls.push(`complete:${claim}`);
+    });
+    expect(calls).toEqual([`claim:${a}`, `claim:${b}`, `claim:${c}`, `complete:${a}`, `complete:${b}`, `complete:${c}`]);
+  });
+
+  it("continues later files after a failed claim or copy and reports both failures", async () => {
+    const complete = vi.fn(async (claim: string) => {
+      if (claim === a) throw new Error("Copy failed");
+    });
+    await expect(checkoutBatch([a, b, c], async (token) => {
+      if (token === b) throw new Error("Locked");
+      return token;
+    }, complete)).rejects.toThrow("2 file(s) could not be checked out: Locked");
+    expect(complete.mock.calls).toEqual([[a], [c]]);
   });
 });

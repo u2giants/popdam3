@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach } from "vitest";
 import { describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { toast } from "sonner";
 import StyleGroupDetailPanel from "@/components/library/StyleGroupDetailPanel";
 import type { StyleGroup } from "@/hooks/useStyleGroups";
 
@@ -19,7 +20,7 @@ const h = vi.hoisted(() => {
       Promise.resolve({ data: tables[table] ?? null, error: errors[table] ?? null }).then(res as never, rej as never);
     return chain;
   };
-  return { tables, errors, makeChain };
+  return { tables, errors, makeChain, invoke: vi.fn() };
 });
 
 vi.mock("@/integrations/supabase/client", () => ({
@@ -27,7 +28,12 @@ vi.mock("@/integrations/supabase/client", () => ({
     from: h.makeChain,
     schema: () => ({ from: h.makeChain }),
     rpc: vi.fn(async () => ({ data: null, error: null })),
+    functions: { invoke: h.invoke },
   },
+}));
+
+vi.mock("sonner", () => ({
+  toast: Object.assign(vi.fn(), { error: vi.fn(), warning: vi.fn(), success: vi.fn() }),
 }));
 
 vi.mock("@/components/library/OlderCopiesSection", () => ({
@@ -212,6 +218,61 @@ describe("StyleGroupDetailPanel mockup button", () => {
     expect(params.get("nameB")).toBe("Back.ai");
     expect(url.endsWith("#/lenticular")).toBe(true);
     vi.unstubAllGlobals();
+  });
+});
+
+describe("StyleGroupDetailPanel Download all", () => {
+  const originalLocation = Object.getOwnPropertyDescriptor(window, "location")!;
+  const token = "a".repeat(32);
+  const locked = () => ({
+    error: {
+      message: "Edge Function returned a non-2xx status code",
+      context: new Response(JSON.stringify({ error: "Asset is currently checked out by another user" }), { status: 409 }),
+    },
+  });
+
+  beforeEach(() => {
+    h.invoke.mockReset();
+    vi.mocked(toast).mockClear();
+    vi.mocked(toast.error).mockClear();
+    vi.mocked(toast.warning).mockClear();
+    h.tables.assets = [
+      assetRow({}),
+      assetRow({ id: "a2", filename: "Back.ai", relative_path: "/MARVEL/VDE86MVSP01/Back.ai" }),
+    ];
+    Object.defineProperty(window, "location", { configurable: true, value: new URL(window.location.href) });
+  });
+
+  afterEach(() => {
+    Object.defineProperty(window, "location", originalLocation);
+    delete h.tables.assets;
+  });
+
+  it("launches a later file when the first file is locked", async () => {
+    h.invoke.mockResolvedValueOnce(locked()).mockResolvedValueOnce({ data: { ok: true, token } });
+    renderPanel(baseGroup);
+    await waitForHeroThumbnail("thumbnails/a1.jpg");
+    fireEvent.click(screen.getByText("Download all"));
+
+    await waitFor(() => expect(toast.warning).toHaveBeenCalledWith("Skipped 1 file(s)", {
+      description: "Front.ai: Asset is currently checked out by another user",
+    }));
+    expect(window.location.href).toBe(`popdam://checkout-batch?tokens=${token}`);
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("shows an error and leaves the Helper closed when every token request fails", async () => {
+    h.invoke.mockResolvedValueOnce(locked()).mockRejectedValueOnce(new Error("Could not reach server"));
+    renderPanel(baseGroup);
+    await waitForHeroThumbnail("thumbnails/a1.jpg");
+    fireEvent.click(screen.getByText("Download all"));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Could not download any files", {
+      description: "Front.ai: Asset is currently checked out by another user",
+    }));
+    expect(window.location.href).toBe(originalLocation.get!.call(window).href);
+    expect(toast).not.toHaveBeenCalled();
+    expect(toast.warning).not.toHaveBeenCalled();
   });
 });
 
