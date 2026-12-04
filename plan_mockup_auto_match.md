@@ -1,5 +1,5 @@
 ---
-summary: Mockup auto-match: open the right product with the right images from an item; refreshed 2026-11-06 for pop-mock 7.3; read STATUS first.
+summary: Mockup auto-match: open the right product with the right images from an item; shipped in pop-mock 7.4; live screenshots pending; read STATUS first.
 kind: plan
 status: open
 read-when: improving mockup auto-matching
@@ -7,7 +7,7 @@ read-when: improving mockup auto-matching
 
 # Implementation Plan — Mockup auto-match: right product, right images, sharper art
 
-**STATUS — 2026-11-06 (refreshed for pop-mock 7.3; see the 2026-11-06 refresh note below)**
+**STATUS — pop-mock 7.4 shipped 2026-11-06**
 
 | # | Step | State | Evidence |
 |---|------|-------|----------|
@@ -19,7 +19,7 @@ read-when: improving mockup auto-matching
 | 6 | AssetDetailPanel button uses route | ✅ done 2026-11-06 | commit `asset-detail mockup button routes clocks to the clock product` (product_category "Clock" → clock, else canvas — plan §8 preferred default). |
 | 7 | Docs (`docs/MOCKUP_TOOL.md`, `AGENTS.md` router) updated | ✅ done 2026-11-06 | commit `docs(#544): mockup tool auto-matching…`; MOCKUP_TOOL.md covers 7.4 params, matching rules, A/B strategy, automated vendoring; AGENTS.md router row updated. |
 | 8 | PR(s), CI green, merged, deployed SHA verified | ✅ done 2026-11-06 | popdam3 PR #853 merged as `90dc3e5c` (all checks green); publish-frontend run succeeded for 90dc3e5; live bundle `assets/Index-CNQ8iAZp.js` verified to contain the new route code (lenticular/shadowbox/pdf-pages/artB). |
-| 9 | Live proof on production (lenticular A/B, clock, framed, canvas, unmatched) | ✅ done 2026-11-06 | Route selection recomputed with the deployed `mockup-tool.ts` on real production items, then each URL opened on the live tool (dam.designflow.app/mockup/, v7.4): lenticular ×2 → "Framed 3D Lenticular", framed → "Framed Print", clock → "Clock", unmatched glass → "Canvas", MDF-cover item → plaque rule → Framed Print with note (v7.4 flat-image design). All art URLs verified 200 image/jpeg same-origin. Reproduction URLs recorded on #544; screenshots captured (headless session could not attach image files). |
+| 9 | Live proof on production (lenticular A/B, clock, framed, canvas, unmatched) | Open — screenshots pending | Route selection recomputed with the deployed `mockup-tool.ts` on real production items, then each URL opened on the live tool (dam.designflow.app/mockup/, v7.4): lenticular ×2 → "Framed 3D Lenticular", framed → "Framed Print", clock → "Clock", unmatched glass → "Canvas", MDF-cover item → plaque rule → Framed Print with note (v7.4 flat-image design). All art URLs verified 200 image/jpeg same-origin. Reproduction URLs are recorded on [#544](https://github.com/u2giants/popdam3/issues/544). To close this step, link durable screenshots for each state listed in step 9. |
 
 **2026-11-06 refresh (issue #544 scope note):** pop-mock is no longer a hand-edited
 single file at v6.9. It is v7.3, built from `source/` (`python3 source/build.py`
@@ -35,8 +35,8 @@ is "merge the pop-mock release PR and let the sync workflow land the vendored
 file on popdam3 main", then rebase the popdam3 feature branch. PopDAM-side
 steps 3-9 are unchanged in substance.
 
-A fresh session starts at step 1 and re-reads this whole plan first.
-Handoff entry (discovery + traps): retired 2026-11-11 with the workstream complete — preserved in git history (`HANDOFF.d/20261027T1434Z-edge-dev-zcode-mockup-auto-match-plan.md`).
+Resume at step 9. This STATUS table tracks completion. The [companion plan](docs/plans/issue-544-mockup-auto-match.md) preserves the original tool specifications.
+Handoff entry (discovery + traps): retired 2026-11-11 after deployment — preserved in git history (`HANDOFF.d/20261027T1434Z-edge-dev-zcode-mockup-auto-match-plan.md`).
 
 ---
 
@@ -305,7 +305,7 @@ the description — acceptable, mostly yields canvas; "Clock" works).
 Gate: typecheck + existing suite green.
 
 **Step 7 — docs**: update `docs/MOCKUP_TOOL.md` (new params, matching rules,
-A/B strategy, v6.10 sync note); update the `AGENTS.md` router row to mention
+A/B strategy, v7.4 sync note); update the `AGENTS.md` router row to mention
 auto-matching; keep one paragraph each.
 
 **Step 8 — land**: one PR for steps 2-7 (plus the pop-mock push from step 1
@@ -314,7 +314,7 @@ npm run lint && npm run build` locally; PR; wait CI with
 `/c/repos/ai-devops/bin/ai-pr-wait <n> --repo u2giants/popdam3
 --timeout-minutes 10 --fit-tool-call`; merge `--squash --delete-branch`;
 deploy is automatic (publish-frontend). Gate: merged SHA + build stamp on
-dam.designflow.app header shows the new commit; `/mockup/` serves 6.10.
+dam.designflow.app header shows the new commit; `/mockup/` serves the v7.4 release or later.
 
 **Step 9 — live proof on production** (browser, AI tester login): open one
 group per class — lenticular (e.g. any "…Framed Lenticular" group: expect
@@ -404,7 +404,7 @@ New/extended unit tests (vitest, run `npx vitest run <path>`):
 ## Part 13 — Definition of done + risks
 
 Done means: steps 1-9 STATUS rows cite artifacts (commits, CI runs, live
-screenshots, grep outputs); production shows the tool at v6.10; live proof
+screenshots, grep outputs); production shows the tool at v7.4 or later; live proof
 covers lenticular A/B, clock, framed, canvas, unmatched; docs and
 `docs/MOCKUP_TOOL.md` updated; this plan's STATUS updated; the tracking
 issue's `- [ ] live proof` checked with evidence.
