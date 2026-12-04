@@ -125,3 +125,132 @@ test("year shown by any higher folder is dropped; dates kept", async () => {
   const deep = ["In Development", "Customer Adopted", "Walmart", "Hard Storage 2025", "_working"];
   assert.equal(proposeName("Seasonal Storage 2025", deep, rules).name, "Seasonal Storage");
 });
+
+test("brackets tidy collapses inner spaces before dropping empty brackets", () => {
+  assert.equal(tidy("Group 27 (Feb )"), "Group 27 (Feb)");
+  assert.equal(tidy("Group 27 ( Feb )"), "Group 27 (Feb)");
+  assert.equal(tidy("Group 27 [ Feb ]"), "Group 27 [Feb]");
+  assert.equal(tidy("Group 27 (  ) [ ]"), "Group 27");
+  const res = plan([
+    `${CA}/Hobby Lobby`,
+    `${CA}/Hobby Lobby/2026`,
+    `${CA}/Hobby Lobby/2026/Hobby Lobby Group 27 (Feb 2026)`,
+    `${CA}/Hobby Lobby/2026/Hobby Lobby Group 28 [Feb 2026]`,
+    `${CA}/Hobby Lobby/2026/Hobby Lobby Group 29 (2026)`,
+  ]);
+  assert.equal(newOf(res, `${CA}/Hobby Lobby/2026/Hobby Lobby Group 27 (Feb 2026)`), `${R}/In Dev/Cust Adopted/Hobby_Lobby/2026/Group 27 (Feb)`);
+  assert.equal(newOf(res, `${CA}/Hobby Lobby/2026/Hobby Lobby Group 28 [Feb 2026]`), `${R}/In Dev/Cust Adopted/Hobby_Lobby/2026/Group 28 [Feb]`);
+  assert.equal(newOf(res, `${CA}/Hobby Lobby/2026/Hobby Lobby Group 29 (2026)`), `${R}/In Dev/Cust Adopted/Hobby_Lobby/2026/Group 29`);
+});
+
+test("spaced year ranges are kept intact while standalone years still strip", () => {
+  const res = plan([
+    `${CA}/Ross`,
+    `${CA}/Ross/2026`,
+    `${CA}/Ross/2026/Ross Wall 2026 - 2027`,
+    `${CA}/Ross/2026/Ross Wall 2026 – 2027`,
+    `${CA}/Ross/2026/Ross Wall 2026 TO 2027`,
+    `${CA}/Ross/2026/2026 Ross Storage 2026 - 2027`,
+  ]);
+  assert.equal(newOf(res, `${CA}/Ross/2026/Ross Wall 2026 - 2027`), `${R}/In Dev/Cust Adopted/Ross/2026/Wall 2026 - 2027`);
+  assert.equal(newOf(res, `${CA}/Ross/2026/Ross Wall 2026 – 2027`), `${R}/In Dev/Cust Adopted/Ross/2026/Wall 2026 – 2027`);
+  assert.equal(newOf(res, `${CA}/Ross/2026/Ross Wall 2026 TO 2027`), `${R}/In Dev/Cust Adopted/Ross/2026/Wall 2026 TO 2027`);
+  assert.equal(newOf(res, `${CA}/Ross/2026/2026 Ross Storage 2026 - 2027`), `${R}/In Dev/Cust Adopted/Ross/2026/Storage 2026 - 2027`);
+});
+
+test("no space before dot suffix after stripping", () => {
+  assert.equal(tidy("x .merged"), "x.merged");
+  assert.equal(tidy("x ."), "x .");
+  const res = plan([`${CA}/Ross`, `${CA}/Ross/Ross x .merged`]);
+  assert.equal(newOf(res, `${CA}/Ross/Ross x .merged`), `${R}/In Dev/Cust Adopted/Ross/x.merged`);
+});
+
+test("punctuated customer names strip cleanly from children without bogus case_only", () => {
+  const res = plan([
+    `${CA}/Ollies`,
+    `${CA}/Ollies/Ollies Fall Wall`,
+    `${CA}/Popshelf`,
+    `${CA}/Popshelf/Popshelf Wall Art`,
+    `${CA}/_FINISHED`,
+    `${CA}/_FINISHED/Ollie's_finished`,
+    `${CA}/_FINISHED/Ollie's_finished/Ollies Nick Clocks SS24`,
+    `${CA}/_FINISHED/POP Shelf_finished`,
+    `${CA}/_FINISHED/POP Shelf_finished/Popshelf Wall Decor`,
+    `${CA}/Hobby Lobby`,
+    `${CA}/Hobby Lobby/HobbyLobby Wall Art`,
+    `${CA}/Hobby Lobby/Hobby_Lobby Wall Decor`,
+  ]);
+  assert.equal(res.attention.length, 0);
+  assert.equal(newOf(res, `${CA}/Ollies`), `${R}/In Dev/Cust Adopted/Ollies`);
+  assert.equal(newOf(res, `${CA}/Ollies/Ollies Fall Wall`), `${R}/In Dev/Cust Adopted/Ollies/Fall Wall`);
+  assert.equal(newOf(res, `${CA}/Popshelf`), `${R}/In Dev/Cust Adopted/Popshelf`);
+  assert.equal(newOf(res, `${CA}/Popshelf/Popshelf Wall Art`), `${R}/In Dev/Cust Adopted/Popshelf/Wall Art`);
+  assert.equal(newOf(res, `${CA}/_FINISHED/Ollie's_finished`), `${R}/In Dev/Cust Adopted/_FINISHED/Ollies`);
+  assert.equal(newOf(res, `${CA}/_FINISHED/Ollie's_finished/Ollies Nick Clocks SS24`), `${R}/In Dev/Cust Adopted/_FINISHED/Ollies/Nick Clocks SS24`);
+  assert.equal(newOf(res, `${CA}/_FINISHED/POP Shelf_finished`), `${R}/In Dev/Cust Adopted/_FINISHED/Popshelf`);
+  assert.equal(newOf(res, `${CA}/_FINISHED/POP Shelf_finished/Popshelf Wall Decor`), `${R}/In Dev/Cust Adopted/_FINISHED/Popshelf/Wall Decor`);
+  assert.equal(newOf(res, `${CA}/Hobby Lobby/HobbyLobby Wall Art`), `${R}/In Dev/Cust Adopted/Hobby_Lobby/Wall Art`);
+  assert.equal(newOf(res, `${CA}/Hobby Lobby/Hobby_Lobby Wall Decor`), `${R}/In Dev/Cust Adopted/Hobby_Lobby/Wall Decor`);
+});
+
+test("short owner names Variety Wholesalers and VW_finished become VW via planRenames", () => {
+  const res = plan([
+    `${CA}/Variety Wholesalers`,
+    `${CA}/_FINISHED`,
+    `${CA}/_FINISHED/Variety Wholesalers_finished`,
+  ]);
+  assert.equal(res.attention.length, 0);
+  assert.equal(newOf(res, `${CA}/Variety Wholesalers`), `${R}/In Dev/Cust Adopted/VW`);
+  assert.equal(newOf(res, `${CA}/_FINISHED/Variety Wholesalers_finished`), `${R}/In Dev/Cust Adopted/_FINISHED/VW`);
+  const fin = res.renames.find((r) => r.old_path.endsWith("/Variety Wholesalers_finished"));
+  assert.equal(fin.rule, "customer_alias+drop_finished_suffix");
+});
+
+test("rescue keeps short customer alias in name when stripping leaves under 3 chars", () => {
+  const res = plan([
+    `${CA}/Dollar Tree`,
+    `${CA}/Dollar Tree/2027`,
+    `${CA}/Dollar Tree/2027/Dollar Tree SS 2027`,
+  ]);
+  assert.equal(res.attention.length, 0);
+  assert.equal(newOf(res, `${CA}/Dollar Tree/2027/Dollar Tree SS 2027`), `${R}/In Dev/Cust Adopted/Dollar_Tree/2027/Dollar_Tree SS 2027`);
+  const row = res.renames.find((r) => r.old_path.endsWith("/Dollar Tree SS 2027"));
+  assert.equal(row.rule, "customer_alias_in_name");
+});
+
+test("Concept Approved Designs renames to Concept_Approved via planRenames", () => {
+  const res = planRenames([R, `${R}/Concept Approved Designs`], rules);
+  assert.equal(res.attention.length, 0);
+  assert.equal(res.map.get(`${R}/Concept Approved Designs`), `${R}/Concept_Approved`);
+  assert.equal(res.renames[0].rule, "stage_abbreviation");
+});
+
+test("idempotent on full regenerated old-to-new.csv output", () => {
+  const csvPath = new URL("../../verification/folder-shortening/old-to-new.csv", import.meta.url);
+  const lines = fs.readFileSync(csvPath, "utf8").trim().split(/\r?\n/);
+  const head = lines.shift().split(",");
+  const newPathIdx = head.indexOf("new_path");
+  const dirs = new Set([R]);
+  for (const line of lines) {
+    const cells = [];
+    let cur = "", inQ = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (inQ) {
+        if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+        else if (ch === '"') inQ = false;
+        else cur += ch;
+      } else if (ch === '"') inQ = true;
+      else if (ch === ",") { cells.push(cur); cur = ""; }
+      else cur += ch;
+    }
+    cells.push(cur);
+    const p = cells[newPathIdx];
+    const parts = p.split("/");
+    for (let k = R.split("/").length + 1; k <= parts.length; k++) {
+      dirs.add(parts.slice(0, k).join("/"));
+    }
+  }
+  const res = planRenames([...dirs], rules);
+  assert.equal(res.renames.length, 0);
+});

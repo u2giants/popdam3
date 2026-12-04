@@ -23,19 +23,19 @@ Written 2026-11-25 (3:55 PM EST) by Claude (plan only; no implementation started
 
 | # | Step | State | Evidence |
 |---|------|-------|----------|
-| 1 | Re-confirm findings on `main`; tell the Phase 5 session to hold batches | ⬜ open | |
-| 2 | Run the folder-rename tests in CI | ⬜ open | |
+| 1 | Re-confirm findings on `main`; tell the Phase 5 session to hold batches | ✅ done | `#963` comment `7420317750`; `dam.folder_rename_log` verified (no batch since 2026-11-25 Dollar General second pilot `53ee58ef` / `fd579f2b`) |
+| 2 | Run the folder-rename tests in CI | ✅ done | `.github/workflows/ci.yml` (`Folder rename tests and rules parity` step in `lint-test-build`) |
 | 3 | Rename tool: skip already-renamed rows; guard empty steps | ✅ done | `tools/folder-rename/execute.mjs`, `execute.test.mjs` |
 | 4 | Rename tool: quoting (label, `$$`, character counts) | ✅ done | `tools/folder-rename/execute.mjs`, `execute.test.mjs` |
 | 5 | Rename tool: checkout states, failure paths, clock | ✅ done | `tools/folder-rename/execute.mjs`, `execute.test.mjs` |
 | 6 | Rename tool: safe revert | ✅ done | `tools/folder-rename/execute.mjs`, `execute.test.mjs` |
 | 7 | Rename tool: ShareSync check, scan state, customer/program summary, log on failure | ✅ done | `tools/folder-rename/execute.mjs`, `execute.test.mjs` |
-| 8 | Rename tool tests against a temp folder and a stub database | ✅ done | `node --test tools/folder-rename/execute.test.mjs` (24 pass; 45 total in `tools/folder-rename/*.test.mjs`) |
-| 9 | Name rules: brackets, spaced ranges, space before dot | ⬜ open | |
-| 10 | Name rules: punctuated customer names in child folders | ⬜ open | |
-| 11 | Name rules: short owner names with `_finished`; rescue branch | ⬜ open | |
-| 12 | Planner tests (engine level) | ⬜ open | |
-| 13 | Regenerate the rename list; explain every changed row | ⬜ open | |
+| 8 | Rename tool tests against a temp folder and a stub database | ✅ done | `node --test tools/folder-rename/execute.test.mjs` (24 pass; 53 total in `tools/folder-rename/*.test.mjs`) |
+| 9 | Name rules: brackets, spaced ranges, space before dot | ✅ done | `supabase/functions/_shared/folder-rules/core.mjs`, `tools/folder-rename/plan.test.mjs` |
+| 10 | Name rules: punctuated customer names in child folders | ✅ done | `supabase/functions/_shared/folder-rules/core.mjs`, both `rules.json` (`Ollie's`→`Ollies`, `POP Shelf`→`Popshelf`), `plan.test.mjs` |
+| 11 | Name rules: short owner names with `_finished`; rescue branch | ✅ done | `supabase/functions/_shared/folder-rules/core.mjs`, `tools/folder-rename/plan.test.mjs` |
+| 12 | Planner tests (engine level) | ✅ done | `tools/folder-rename/plan.test.mjs` (26 pass; 53 total in `tools/folder-rename/*.test.mjs`) |
+| 13 | Regenerate the rename list; explain every changed row | ✅ done | `verification/folder-shortening/old-to-new.csv` (4,087 rows), `needs-attention.csv`, `summary.md`, `old-to-new-diff-2026-12-04.md` |
 | 14 | PR, CI, merge; rehearsal re-run on preview | ⬜ open | |
 | 15 | Comment on each issue; close the ones fully done | ⬜ open | |
 
