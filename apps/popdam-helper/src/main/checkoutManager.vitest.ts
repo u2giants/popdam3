@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const prepareCheckin = vi.fn();
+const startCheckout = vi.fn();
+const discardCheckout = vi.fn();
 const requeueFailed = vi.fn();
 const hasJob = vi.fn();
 const enqueue = vi.fn();
@@ -17,7 +19,7 @@ vi.mock("./fileOps", () => ({
 }));
 vi.mock("./hash", () => ({ sha256File: vi.fn() }));
 vi.mock("./damClient", () => ({
-  startCheckout: vi.fn(), prepareCheckin, discardCheckout: vi.fn(), redrive: vi.fn(),
+  startCheckout, prepareCheckin, discardCheckout, redrive: vi.fn(),
   getOpenCheckouts: async () => ({
     checkouts: [{ id: "co1", status: serverStatus, checked_out_at: new Date().toISOString(),
       source_hash: "h", source_size: 1, assets: { id: "a", filename: "f.ai", relative_path: "x/f.ai" } }],
@@ -41,6 +43,22 @@ async function load() {
 beforeEach(() => {
   vi.clearAllMocks();
   serverStatus = "checkin_queued";
+});
+
+it("releases the claimed lock if completing the checkout fails", async () => {
+  startCheckout.mockResolvedValueOnce({
+    checkout_id: "co2",
+    asset: { relative_path: "x/f.ai" },
+    root_mappings: [],
+  });
+  discardCheckout.mockResolvedValueOnce(undefined);
+  const m = await import("./checkoutManager");
+
+  const claim = await m.claimCheckout("token");
+
+  expect(discardCheckout).not.toHaveBeenCalled();
+  await expect(m.completeCheckout(claim)).rejects.toThrow();
+  expect(discardCheckout).toHaveBeenCalledExactlyOnceWith("co2");
 });
 
 describe("checkin retry of a failed upload (#1401)", () => {
