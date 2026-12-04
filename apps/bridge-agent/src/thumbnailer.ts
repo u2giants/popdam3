@@ -21,7 +21,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createWorker } from "tesseract.js";
 import { logger } from "./common/logger.js";
-import { isAiSentinel } from "./ai-sentinel-detect.js";
+import { inspectAiPage, isAiSentinel } from "./ai-sentinel-detect.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -129,7 +129,7 @@ async function thumbnailPsd(filePath: string): Promise<ThumbnailResult> {
  * page-0 warning-text check with a draw-operation probe so that real artwork carrying
  * the CompatibilityAlert text is NOT misclassified as a placeholder.
  *
- * Returns true if the file should skip PDF-based rendering.
+ * Returns true for an Adobe PDF placeholder page.
  */
 export async function isAiWithoutPdfCompat(filePath: string): Promise<boolean> {
   try {
@@ -249,18 +249,11 @@ async function thumbnailAiGhostscript(filePath: string): Promise<ThumbnailResult
 }
 
 async function thumbnailAi(filePath: string): Promise<ThumbnailResult> {
-  // Pre-flight: detect AI files saved without PDF compatibility.
-  // These produce a /CompatibilityAlert page when rendered — a warning notice, not artwork.
-  // Skip all PDF-based methods and attempt sibling fallback only.
-  let skipPdfRendering = false;
-  try {
-    skipPdfRendering = await isAiWithoutPdfCompat(filePath);
-  } catch (e) {
-    logger.warn("AI compat pre-check failed, proceeding with normal render", { filePath, error: (e as Error).message });
-  }
+  const pageInfo = await inspectAiPage(filePath).catch(() => null);
 
-  if (skipPdfRendering) {
-    logger.warn("AI file has no PDF compatibility — skipping PDF rendering to avoid placeholder thumbnail", { filePath });
+  // Windows applies the native PostScript bounding box when rendering.
+  if (pageInfo?.isSentinel || pageInfo?.oldFormat) {
+    logger.warn("AI file has no PDF preview — trying a sibling image before Windows rendering", { filePath });
     try {
       return await thumbnailFromSibling(filePath);
     } catch {
