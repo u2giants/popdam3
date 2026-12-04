@@ -8,7 +8,7 @@ import { parseSemanticFloor, SEARCH_MIN_SEMANTIC_SCORE_KEY } from "../_shared/se
 import { unwrapConfigValue } from "../_shared/config-utils.ts";
 import { loadDamSearchMode, requireDamAccess, searchAccessStatus } from "../_shared/search-access.ts";
 import { expandProductQueries } from "../_shared/search-query-expand.ts";
-import { getPopSGQueryEmbedding, nameExpansion, type NameVectors, zeroResultFallback } from "../_shared/popsg-query-embedding.ts";
+import { getPopSGQueryEmbedding, nameExpansion, type NameVectors, validNameVectors, zeroResultFallback } from "../_shared/popsg-query-embedding.ts";
 import { hasCatalogCodeFormat } from "../_shared/catalog-code-format.ts";
 import { withSearchLookupBudget } from "../_shared/search-request-budget.ts";
 import { isProductCodeSearch } from "../_shared/product-code.ts";
@@ -229,8 +229,8 @@ function popsgNameVectors(): Promise<NameVectors | null> {
     const { data, error } = await serviceClient().from("admin_config").select("value")
       .eq("key", "POPSG_NAME_VECTORS").maybeSingle();
     if (error || !data) return null;
-    const stored = unwrapConfigValue(data.value) as NameVectors | null;
-    return Array.isArray(stored?.names) && Array.isArray(stored?.vectors) ? stored : null;
+    const stored = unwrapConfigValue<{ model?: unknown }>(data.value);
+    return stored?.model === SIGLIP2_MODEL && validNameVectors(stored, SIGLIP2_DIM) ? stored : null;
   })().catch(() => null);
   nameVectorCache = { expires: Date.now() + VOCABULARY_TTL_MS, value };
   return value;
@@ -575,7 +575,14 @@ async function handleRequest(req: Request, requestSignal: AbortSignal): Promise<
       spellingLookup.vocabulary().catch(() => null),
       spellingLookup.context?.().catch(() => undefined) ?? Promise.resolve(undefined),
     ]);
-    const expansion = knownFullNames.has(normalizeName(query)) ? null : nameExpansion(semantic.embedding, await popsgNameVectors());
+    let expansion: string | null = null;
+    if (semantic.embedding && !knownFullNames.has(normalizeName(query))) {
+      try {
+        expansion = nameExpansion(semantic.embedding, await popsgNameVectors());
+      } catch {
+        // Continue the search without the optional name match.
+      }
+    }
     // Kind "name" is listed after the all-word matches (#887); the other kinds
     // are used by the page only when the words as typed find nothing.
     const fallback = mode === "hybrid" && !semantic.skipped && !expansion
