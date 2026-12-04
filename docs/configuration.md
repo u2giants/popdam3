@@ -52,6 +52,7 @@ These are optional; omitting them leaves the version display blank in the header
 | `GHCR_PAT` | Classic PAT (`write:packages`) owned by a package admin | Preferred frontend GHCR publish credential when present; required while package Actions access blocks `GITHUB_TOKEN` writes |
 | `GHCR_USERNAME` | Optional GitHub username for `GHCR_PAT` owner | Currently unused by `publish-frontend.yml`; keep only if a future workflow uses a non-`github.actor` username |
 | `COOLIFY_TOKEN` | Coolify API token (deploy permission) | Trigger Coolify deployment |
+| `COOLIFY_WRITE_TOKEN` | Coolify API token scoped to the PopDAM frontend application | Pin Coolify to the immutable image tag (PATCH) |
 | `COOLIFY_APP_UUID` | Coolify app UUID | Coolify app identifier |
 | `COOLIFY_URL` | Coolify API base URL | Coolify API base URL |
 

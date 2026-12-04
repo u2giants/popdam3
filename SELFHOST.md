@@ -86,6 +86,7 @@ Triggers on push to `main` touching: `src/**`, `public/**`, `index.html`, `packa
 | Secret | Purpose |
 |--------|---------|
 | `COOLIFY_TOKEN` | Coolify API token (deploy permission) — ID 30 in the Coolify DB |
+| `COOLIFY_WRITE_TOKEN` | Coolify API token scoped to the PopDAM frontend application; pins the immutable image tag with PATCH |
 | `COOLIFY_APP_UUID` | `qxj8a0j3tpa9lq4q5rs6pezy` — passed to the deploy endpoint |
 | `COOLIFY_URL` | `https://coolify.designflow.app` — Coolify API base URL |
 | `GHCR_PAT` | Optional package-write token for `ghcr.io/u2giants/popdam-frontend` when GitHub's package Actions access blocks `GITHUB_TOKEN` |
