@@ -628,25 +628,24 @@ class ProductionBusinessRiskGateTests(unittest.TestCase):
         self.assertEqual(["--rate-limit-wait-seconds 900" in block for block in invocations], [True, False],
                          "the lane-held invocation must fail fast")
 
-    def atomic_preview_fixture(self):
+    def atomic_preview_fixture(self, version="20260816110750", content=None, statements=8):
         temp = tempfile.TemporaryDirectory()
         root = Path(temp.name)
         migrations = root / "supabase/migrations"
         migrations.mkdir(parents=True)
         config = root / "config"
         config.mkdir()
-        version = "20260816110750"
         filename = migrations / f"{version}_safe_forward.sql"
-        filename.write_text("lock table plm.bridge in share mode;\n", encoding="utf-8")
+        filename.write_bytes(content if content is not None else b"lock table plm.bridge in share mode;\n")
         digest = canonical_sha256(filename)
         (config / "atomic-migration-allowlist.json").write_text(json.dumps({
             "schema_version": 1,
             "migrations": {version: {"sha256": digest, "targets": ["preview", "production"]}},
         }), encoding="utf-8")
-        preflight = f"ATOMIC PREFLIGHT OK: target=preview version={version} sha256={digest} statements=8"
+        preflight = f"ATOMIC PREFLIGHT OK: target=preview version={version} sha256={digest} statements={statements}"
         texts = {
             "preview-dry-run.txt": preflight + "\n",
-            "preview-apply.txt": preflight + "\n" + f"ATOMIC APPLY OK: target=preview version={version} ledger_row=1 statements=8\n",
+            "preview-apply.txt": preflight + "\n" + f"ATOMIC APPLY OK: target=preview version={version} ledger_row=1 statements={statements}\n",
             "migration-content-manifest.json": json.dumps({version: digest}),
         }
         return temp, root, version, digest, texts
@@ -659,6 +658,31 @@ class ProductionBusinessRiskGateTests(unittest.TestCase):
                 before_versions={"20260801000000"},
                 after_versions={"20260801000000", version}, historical=False,
             )
+
+    def test_atomic_catalog_receipt_requires_exact_migration_and_counts(self):
+        version = "20261225163101"
+        migration = Path(__file__).resolve().parents[1] / "supabase" / "migrations" / (
+            f"{version}_licensor_catalog_delta_release.sql"
+        )
+        content = migration.read_bytes()
+        suffix = " captures=12 supplemental=12338 typed=16375 scoped_evidence=34265"
+        samples = (
+            (version, content, suffix, True),
+            (version, content, suffix.replace("12338", "12337"), False),
+            (version, content + b"\n", suffix, False),
+            ("20261225163102", content, suffix, False),
+        )
+        for candidate, payload, receipt, accepted in samples:
+            temp, root, current_version, _, texts = self.atomic_preview_fixture(candidate, payload, 15)
+            with self.subTest(version=candidate, accepted=accepted), temp:
+                texts["preview-apply.txt"] = texts["preview-apply.txt"].strip() + receipt + "\n"
+                args = dict(texts=texts, allowlist=[current_version], repo_root=root,
+                            before_versions=set(), after_versions={current_version}, historical=False)
+                if accepted:
+                    prove_preview_migration_contents(**args)
+                else:
+                    with self.assertRaisesRegex(RiskGateError, "atomic preview apply proof"):
+                        prove_preview_migration_contents(**args)
 
     def test_atomic_preview_proof_rejects_wrong_version_hash_filename_and_incomplete_proof(self):
         mutations = {
