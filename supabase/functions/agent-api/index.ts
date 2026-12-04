@@ -2342,8 +2342,7 @@ async function handleTriggerScan(_body: Record<string, unknown>) {
 
 // ── Route: claim ────────────────────────────────────────────────────
 
-async function handleClaim(body: Record<string, unknown>) {
-  const agentId = requireString(body, "agent_id");
+async function handleClaim(body: Record<string, unknown>, agentId: string) {
   const batchSize = optionalNumber(body, "batch_size") ?? 5;
 
   const db = serviceClient();
@@ -2497,6 +2496,7 @@ async function handleReportPathTest(body: Record<string, unknown>) {
 async function handleReportDirBrowse(body: Record<string, unknown>) {
   const requestId = requireString(body, "request_id");
   const path = optionalString(body, "path") ?? "";
+  const browseError = optionalString(body, "error");
   const entries = body.entries;
   if (!Array.isArray(entries)) return err("Missing 'entries' array");
 
@@ -2509,6 +2509,7 @@ async function handleReportDirBrowse(body: Record<string, unknown>) {
         request_id: requestId,
         path,
         entries,
+        ...(browseError ? { error: browseError } : {}),
         listed_at: new Date().toISOString(),
       },
       updated_at: new Date().toISOString(),
@@ -5222,7 +5223,7 @@ corsServe(async (req: Request) => {
       case "trigger-scan":
         return await handleTriggerScan(body);
       case "claim":
-        return await handleClaim(body);
+        return await handleClaim(body, agentId);
       case "complete":
         return await handleComplete(body);
       case "reset-stale":
