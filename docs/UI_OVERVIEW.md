@@ -407,11 +407,8 @@ Configures DigitalOcean Spaces connection (bucket, region, endpoint, public base
 
 ### Tab: AI Tagging
 - Configure AI tagging instructions (custom prompt additions stored in `admin_config`).
-- Legacy taxonomy endpoint fields and sync controls remain visible, but
-  `sync-external` was retired on 2026-07-23 and returns HTTP 410. They no longer
-  populate licensors, properties, or `public.characters`; see
-  `docs/SCHEMA.md` §2.3 for the character catalog's verified and unverified
-  source lineage.
+- See [the character catalog](SCHEMA.md#23-characters) for what is known about
+  the sources of character tags.
 - Untagged asset count and AI tagging controls (tag untagged / tag all).
 - Tag propagation controls.
 - Vision Bake-Off for comparing five OpenRouter vision models against the same
