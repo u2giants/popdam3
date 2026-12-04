@@ -34,6 +34,18 @@ export interface NameVectors {
   vectors: number[][];
 }
 
+export function validNameVectors(value: unknown, dimensions: number): value is NameVectors {
+  if (!value || typeof value !== "object" || !("names" in value) || !("vectors" in value)) return false;
+  const { names, vectors } = value;
+  if (!Array.isArray(names) || !Array.isArray(vectors) || !names.length || names.length !== vectors.length) return false;
+  for (let i = 0; i < names.length; i++) {
+    const vector = vectors[i];
+    if (typeof names[i] !== "string" || !Array.isArray(vector) || vector.length !== dimensions) return false;
+    for (const component of vector) if (!Number.isFinite(component)) return false;
+  }
+  return true;
+}
+
 const cosine = (a: number[], b: number[]) => {
   let dot = 0, na = 0, nb = 0;
   for (let i = 0; i < a.length; i++) {
@@ -50,7 +62,7 @@ const cosine = (a: number[], b: number[]) => {
  * Null when no name stands out.
  */
 export function nameExpansion(embedding: number[] | null, names: NameVectors | null): string | null {
-  if (!embedding || !names?.names.length) return null;
+  if (!embedding?.length || !embedding.every(Number.isFinite) || !validNameVectors(names, embedding.length)) return null;
   let best = -1, second = -1, bestName: string | null = null;
   names.vectors.forEach((vector, index) => {
     const score = cosine(embedding, vector);
