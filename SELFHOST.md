@@ -51,9 +51,9 @@ Production deployment for `dam.designflow.app` (PopDAM) and `sg.designflow.app` 
 
 ### Key facts
 
-- **Coolify owns the container.** App UUID `qxj8a0j3tpa9lq4q5rs6pezy`. Coolify pulls `:latest` from GHCR and manages the container lifecycle. Do not run `docker run` manually for this container.
+- **Coolify owns the container.** App UUID `qxj8a0j3tpa9lq4q5rs6pezy`. Coolify pulls the pinned `:sha-<full-sha>` tag from GHCR and manages the container lifecycle. Do not run `docker run` manually for this container.
 - **GitHub Actions triggers Coolify, not the server.** After pushing the image, CI posts to Coolify's deploy API. Coolify then pulls the image and replaces the container.
-- **Private GHCR pulls require a VPS Docker login.** Coolify's helper mounts `/root/.docker/config.json` when pulling `ghcr.io/u2giants/popdam-frontend:latest`. If Coolify logs registry `unauthorized`, refresh the `ghcr.io` login on the VPS without recording token values in docs.
+- **Private GHCR pulls require a VPS Docker login.** Coolify's helper mounts `/root/.docker/config.json` when pulling `ghcr.io/u2giants/popdam-frontend:sha-<full-sha>`. If Coolify logs registry `unauthorized`, refresh the `ghcr.io` login on the VPS without recording token values in docs.
 - **Traefik reads from `/data/coolify/proxy/dynamic/` on the host.** This directory is bind-mounted into `coolify-proxy` as `/traefik/dynamic/`. Files placed here are watched and loaded live (no restart needed).
 - **`dam.designflow.app` is routed via Docker labels** set by Coolify on the managed container. The Traefik service name `https-0-qxj8a0j3tpa9lq4q5rs6pezy` is derived from the app UUID and remains stable across redeploys even though the container name changes.
 - **`sg.designflow.app` is routed via a file provider** at `/data/coolify/proxy/dynamic/popdam-sg.yml`. Coolify's Docker label mechanism only applies the first FQDN per app; a separate file provider handles the second hostname using a `@docker` cross-provider service reference.
@@ -77,9 +77,9 @@ Triggers on push to `main` touching: `src/**`, `public/**`, `index.html`, `packa
 3. **`npm run build`** — Vite produces `dist/`
 4. **Docker build** using `Dockerfile.ci` (runtime-only nginx; Node build runs in the Actions runner):
    - base: `nginx:1.27-alpine`
-   - tags: `ghcr.io/u2giants/popdam-frontend:latest`, `:sha-<short-sha>`, and `:<short-sha>`
+   - tags: `ghcr.io/u2giants/popdam-frontend:latest`, `:sha-<full-sha>`, `:sha-<short-sha>`, and `:<short-sha>`
 5. **Push** tags to GHCR (authenticated via `GHCR_PAT` when present, otherwise the workflow `GITHUB_TOKEN`)
-6. **Trigger Coolify** — `GET /api/v1/deploy?uuid=qxj8a0j3tpa9lq4q5rs6pezy&force=false` with `Authorization: Bearer $COOLIFY_TOKEN`
+6. **Pin and deploy** — set the Coolify application tag to `sha-<full-sha>` using `COOLIFY_WRITE_TOKEN`, then call `POST /api/v1/deploy?uuid=qxj8a0j3tpa9lq4q5rs6pezy&force=false` with `Authorization: Bearer $COOLIFY_TOKEN`
 
 ### Required GitHub Secrets
 
@@ -140,7 +140,8 @@ The `@docker` suffix references the service registered by Coolify's Docker provi
 
 | Image | Tag | Purpose |
 |-------|-----|---------|
-| `ghcr.io/u2giants/popdam-frontend` | `latest` | Current prod — Coolify pulls this on every deploy |
+| `ghcr.io/u2giants/popdam-frontend` | `latest` | Last published build |
+| `ghcr.io/u2giants/popdam-frontend` | `sha-<full-sha>` | Coolify production pin |
 | `ghcr.io/u2giants/popdam-frontend` | `sha-<short-sha>` | Preferred immutable rollback/audit target |
 | `ghcr.io/u2giants/popdam-frontend` | `<short-sha>` | Pinned rollback target |
 
