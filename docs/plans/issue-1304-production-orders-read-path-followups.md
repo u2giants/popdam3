@@ -1,7 +1,7 @@
 ---
 summary: Issue #1304 plan: show production-PO lookup failures, fix docs about the retired sync, prove old credentials gone. Read its STATUS first.
 kind: plan
-status: open
+status: done
 read-when: implementing or planning issue work for issue-1304, or changing the style panel's Production POs section
 ---
 
@@ -21,12 +21,12 @@ Written 2026-11-25 (about 4:20 PM EST) by Claude on `al8960ofc`, plan only. Code
 | 1. Style panel shows a lookup failure, not "No production POs" | ✅ done | `src/components/library/StyleGroupDetailPanel.tsx` (`productionOrdersFailed` / `productionOrdersPending` / Retry) |
 | 2. Router docs: agents-reference rows and quirk title | ✅ done | `docs/agents-reference.md` (updated task table, task-to-file row, quirks index) |
 | 3. Schema and ERP docs: retired sync marked retired | ✅ done | `docs/SCHEMA.md` §2.15, `docs/ERP_ENRICHMENT_PLAN.md` §8 |
-| 4. Prove every retired credential name is gone (read-only) | ⬜ open | — |
+| 4. Prove every retired credential name is gone (read-only) | ✅ done (2026-12-04 1:24 PM EST) | Read-only audit (names only): 0 `PROD_ORDER_*` Supabase secrets (15 total), 0 `PROD_ORDER_%` rows in `public.admin_config`, 0 active 1Password items (only 2 archived: `fp6dt6ew7xl2iejt5v7k5sfd6u`, `sg2w62x5cmshksqx3shtx2nhb4`), 0 `popdam-po-sync` GCP SAs; [evidence on #1304](https://github.com/u2giants/popdam3/issues/1304#issuecomment-7420379717) |
 | 5. Tests: lookup failure and panel error | ✅ done | `src/lib/productionOrders.test.ts`, `src/components/library/StyleGroupDetailPanel.productionOrders.test.tsx` |
-| 6. PR, CI, merge, deploy verified | ⬜ open | — |
-| 7. Live proof, close #1304 | ⬜ open | — |
+| 6. PR, CI, merge, deploy verified | ✅ done (2026-12-04 1:24 PM EST) | PR #1706 merged (`194268f9`); `/version.json` serves `c2b65876` (descendant of `194268f9` and `80427419`); `publish-frontend.yml` run `47306927041` green; `dam`/`sg` `/library` HTTP 200 |
+| 7. Live proof, close #1304 | ✅ done (2026-12-04 1:24 PM EST) | Playwright live proof on `https://dam.designflow.app` (`AA062VMAT03`: `D3401`/`D3402`/`D3731` loaded; aborted RPC showed `"Could not load production POs. Try again later."` + `Retry`, not `"No production POs recorded"`; `Retry` reloaded POs); [#1304 closed](https://github.com/u2giants/popdam3/issues/1304#issuecomment-7420379717) |
 
-**Where a fresh session starts:** Step 4, then Steps 6–7.
+**Where a fresh session starts:** All steps complete (2026-12-04 1:24 PM EST); #1304 closed.
 
 ---
 
@@ -67,7 +67,7 @@ PR #1296 merged; read path live and proven 2026-11-23 4:25 PM EST on design AA06
 | f1 | Read function not in repo; failure is silent | **Resolved** | Function is in the mirror (`20261225090701_…`) and proven live (shared-db#6992). The panel shows a lookup error and Retry when it has no results to display. |
 | f2 | Router points at the deleted handler; old quirk title; stale ERP doc route | **Resolved** | `docs/agents-reference.md` routes to the shared read path and matches the quirk title in `docs/idiosyncrasies.md`. |
 | f3 | Schema and ERP docs describe the sync as live | **Resolved** | `docs/SCHEMA.md` §2.15 and `docs/ERP_ENRICHMENT_PLAN.md` §8 document the retired sync. |
-| f4 | Credentials left with no consumer | **Mostly resolved** | #1300: edge secrets `PROD_ORDER_API_TOKEN_2`, `PROD_ORDER_GOOGLE_SERVICE_ACCOUNT_JSON` unset; `admin_config` `PROD_ORDER_API_TOKEN_2_HEADER`, `PROD_ORDER_API_ENDPOINT` deleted; GCP service account `popdam-po-sync` deleted; two 1Password items archived. Not yet shown: the other names the reviewer listed — edge secrets `PROD_ORDER_API_TOKEN_1`, `PROD_ORDER_API_AUTH_HEADERS`, `PROD_ORDER_CLOUD_RUN_AUDIENCE`, and any other `admin_config` key starting `PROD_ORDER_` |
+| f4 | Credentials left with no consumer | **Resolved** | #1300 + Step 4 audit (2026-12-04 1:24 PM EST, [#1304](https://github.com/u2giants/popdam3/issues/1304#issuecomment-7420379717)): 0 `PROD_ORDER_*` Supabase secrets, 0 `PROD_ORDER_%` `admin_config` rows, 0 `popdam-po-sync` GCP SAs, 0 active 1Password items (2 archived only) |
 | f5 | Duplicate React keys if one row per line | **Resolved** | Function aggregates to one row per order (fixer analysis on #1304; function body in mirror) |
 | f6 | Tests for lookup failure / panel error | **Resolved** | `src/lib/productionOrders.test.ts` covers lookup errors. `src/components/library/StyleGroupDetailPanel.productionOrders.test.tsx` covers error display and Retry. |
 
