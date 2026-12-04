@@ -24,7 +24,7 @@ import {
 } from "./provider-registry.js";
 import { executeStructuredOutput } from "./structured-output.js";
 import { chatCompletion, resetOpenRouterLimitForTests } from "./openrouter.js";
-import { setOpenRouterRoutingForTests, setStraitlyApiKeyForTests, setStraitlyRoutingForTests } from "./provider-api-key.js";
+import { setStraitlyApiKeyForTests, setStraitlyRoutingForTests } from "./provider-api-key.js";
 import { setZaiCodingForTests, resetZaiCodingForTests } from "./zai-coding.js";
 import { callTagAssetModel } from "./handlers/ai-tagging-shared.js";
 import type { ModelCapabilities } from "./model-capabilities.js";
@@ -47,7 +47,6 @@ describe("provider registry resolution", () => {
     resetProviderRegistryForTests();
     resetOpenRouterLimitForTests();
     resetZaiCodingForTests();
-    setOpenRouterRoutingForTests("exacto");
     setStraitlyApiKeyForTests(null);
     setStraitlyRoutingForTests("off");
   });
@@ -420,7 +419,14 @@ describe("shared registry test vectors v2 (popcre/shared-db#7499)", () => {
       { model_id: "m/x", provider_slug: "wafer/us", task_scope: "*", status: "validated", price_prompt: "1", price_completion: "1", price_checked_at: vectors.now },
       { model_id: "m/x", provider_slug: "deepinfra/fp8", task_scope: "*", status: "prefer", price_prompt: 0.1, price_completion: 0.1, price_checked_at: vectors.now },
     ], ["text"], [], true, now);
-    assert.deepEqual(mergeProviderWithRegistry({ order: ["morph/fp8", "wafer/us"] }, directive), {
+    const only = { only: ["morph/fp8"], allow_fallbacks: true };
+    const stale = resolveProviderRegistryDirective([], ["text"], [], true, now);
+    for (const routing of [directive, stale]) {
+      assert.deepEqual(mergeProviderWithRegistry(only, { ...routing, ignore: ["blocked"] }), {
+        ...only, ignore: ["blocked"],
+      });
+    }
+    assert.deepEqual(mergeProviderWithRegistry({ sort: "latency", order: ["morph/fp8", "wafer/us"] }, directive), {
       order: ["deepinfra/fp8", "wafer/us", "morph/fp8"],
       allow_fallbacks: true,
     });

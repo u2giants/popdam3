@@ -313,8 +313,6 @@ test("timeouts that keep happening past maxWaitMs stop retrying and throw (revie
 // #1595: content-filter host-exclusion retry loop in callTagAssetModel.
 async function runFilterLoop(hosts: Array<string | null>, provider?: Record<string, unknown>) {
   const { callTagAssetModel } = await import("./handlers/ai-tagging-shared.js");
-  const { setOpenRouterRoutingForTests } = await import("./provider-api-key.js");
-  setOpenRouterRoutingForTests("exacto");
   resetZaiCodingForTests();
   const original = globalThis.fetch;
   const ignores: unknown[] = [];
@@ -337,7 +335,7 @@ async function runFilterLoop(hosts: Array<string | null>, provider?: Record<stri
     const result = await callTagAssetModel("or-key", "z-ai/glm-5.3-flash", [{ role: "user", content: "hi" }], 5000, 4000, provider as never)
       .then(r => ({ ok: true as const, r }), (e: unknown) => ({ ok: false as const, e }));
     return { result, ignores, calls: i };
-  } finally { globalThis.fetch = original; setOpenRouterRoutingForTests(null); resetZaiCodingForTests(); }
+  } finally { globalThis.fetch = original; resetZaiCodingForTests(); }
 }
 
 test("content-filter refusal retries on another host, excluding the refuser (error.metadata.provider_name)", async () => {

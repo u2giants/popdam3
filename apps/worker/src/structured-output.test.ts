@@ -3,12 +3,11 @@ import assert from "node:assert/strict";
 import { executeStructuredOutput, isStrictCompatibleSchema } from "./structured-output.js";
 import type { ModelCapabilities } from "./model-capabilities.js";
 import { resetOpenRouterLimitForTests } from "./openrouter.js";
-import { setOpenRouterRoutingForTests, setStraitlyApiKeyForTests, setStraitlyRoutingForTests } from "./provider-api-key.js";
+import { setStraitlyApiKeyForTests, setStraitlyRoutingForTests } from "./provider-api-key.js";
 import { flushOpenRouterCallLog } from "./openrouter-call-log.js";
 import { setProviderRegistryForTests, setObservationReporterForTests, resetProviderRegistryForTests } from "./provider-registry.js";
 import { setZaiCodingOnlyForTests } from "./zai-coding.js";
 setZaiCodingOnlyForTests(false);
-setOpenRouterRoutingForTests("exacto");
 
 const capabilities: ModelCapabilities = { modelId: "test/model", imageInput: true, tools: true, toolChoice: true, toolChoiceModes: ["required"], structuredOutputs: true, jsonObject: true, prefer: [], source: "live", fetchedAt: new Date().toISOString() };
 const schema = { type: "object", properties: { answer: { type: "string" } }, required: ["answer"] };
@@ -21,10 +20,11 @@ test("strict schema is used only when every property is required", () => {
 });
 
 test("executor continues after invalid schema output and succeeds with JSON object", async () => {
-  const original = globalThis.fetch; const seen: unknown[] = [];
+  const original = globalThis.fetch; const seen: { model: string }[] = [];
   globalThis.fetch = async (_url, init) => { seen.push(JSON.parse(String(init?.body))); return seen.length === 1 ? response({ content: "{}" }) : response({ content: '{"answer":"ok"}' }); };
   try {
     const result = await executeStructuredOutput({ apiKey: "key", model: "anthropic/test-model:exacto", messages: [{ role: "user", content: "test" }], schemaName: "answer", schema, validate, capabilities });
+    assert.deepEqual(seen.map(body => body.model), ["anthropic/test-model", "anthropic/test-model"]);
     assert.equal(result.value, "ok"); assert.deepEqual(result.attempts.map((a) => a.method), ["json_schema", "json_object"]);
   } finally { globalThis.fetch = original; }
 });
@@ -96,14 +96,13 @@ test("a host is skipped only once and the ladder stops starting steps after its 
 
 test("an ignore-only provider keeps cheapest routing", async () => {
   const { chatCompletion } = await import("./openrouter.js");
-  setOpenRouterRoutingForTests("cheapest");
   const original = globalThis.fetch; let body: Record<string, unknown> = {};
   globalThis.fetch = async (_url, init) => { body = JSON.parse(String(init?.body)); return response({ content: "{}" }); };
   try {
     await chatCompletion("key", { model: "anthropic/test-model", messages: [{ role: "user", content: "x" }], provider: { ignore: ["Bad Host"] } });
     const provider = body.provider as Record<string, unknown>;
     assert.equal(provider.sort, "price"); assert.deepEqual(provider.ignore, ["Bad Host"]);
-  } finally { globalThis.fetch = original; setOpenRouterRoutingForTests("exacto"); }
+  } finally { globalThis.fetch = original; }
 });
 
 test("hard provider pin (allow_fallbacks: false) on z-ai model never falls through to Straitly on transport, limit, or validation failure", async () => {
@@ -143,7 +142,6 @@ test("hard provider pin (allow_fallbacks: false) on z-ai model never falls throu
 
 test("a reroute away from Straitly goes to OpenRouter with cheapest routing", async () => {
   const { chatCompletion } = await import("./openrouter.js");
-  setOpenRouterRoutingForTests("cheapest");
   const original = globalThis.fetch; let url = ""; let body: Record<string, unknown> = {};
   globalThis.fetch = async (u, init) => { url = String(u); body = JSON.parse(String(init?.body)); return response({ content: "{}" }); };
   try {
@@ -151,7 +149,7 @@ test("a reroute away from Straitly goes to OpenRouter with cheapest routing", as
     assert.match(url, /openrouter\.ai/);
     const provider = body.provider as Record<string, unknown>;
     assert.equal(provider.sort, "price"); assert.equal(provider.ignore, undefined);
-  } finally { globalThis.fetch = original; setOpenRouterRoutingForTests("exacto"); }
+  } finally { globalThis.fetch = original; }
 });
 
 test("openRouterFirst fails over to Straitly on 403 key limit and skips OpenRouter on the next call", async () => {

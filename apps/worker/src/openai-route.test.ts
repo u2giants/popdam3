@@ -1,4 +1,4 @@
-import { setStraitlyApiKeyForTests, setStraitlyRoutingForTests, setOpenRouterRoutingForTests } from "./provider-api-key.js";
+import { setStraitlyApiKeyForTests, setStraitlyRoutingForTests } from "./provider-api-key.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { chatCompletion } from "./openrouter.js";
@@ -140,7 +140,6 @@ test("a server that rejects every droppable parameter stops after a bounded numb
 test("share:N fills Straitly up to N in flight and overflows to OpenRouter", async () => {
   setStraitlyApiKeyForTests("st-key");
   setStraitlyRoutingForTests("share:1");
-  setOpenRouterRoutingForTests("exacto");
   const urls: string[] = [];
   let release!: () => void;
   const gate = new Promise<void>((r) => { release = r; });
@@ -163,7 +162,7 @@ test("share:N fills Straitly up to N in flight and overflows to OpenRouter", asy
       "https://openrouter.ai/api/v1/chat/completions",
       "https://api.straitly.ai/v1/chat/completions",
     ]);
-  } finally { globalThis.fetch = original; setStraitlyApiKeyForTests(null); setStraitlyRoutingForTests(null); setOpenRouterRoutingForTests(null); }
+  } finally { globalThis.fetch = original; setStraitlyApiKeyForTests(null); setStraitlyRoutingForTests(null); }
 });
 
 test("openai-direct/ models always go directly to api.openai.com even when switch is openrouter", async () => {

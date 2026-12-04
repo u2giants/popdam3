@@ -832,7 +832,7 @@ async function chatCompletionUnlogged(
     : isHardProviderPin(request.provider)
     ? { ...request, model: baseModelId(request.model) }
     : request.provider
-    ? { ...request, provider: { ...request.provider, require_parameters: request.provider.require_parameters ?? true } }
+    ? { ...request, model: baseModelId(request.model), provider: { ...request.provider, require_parameters: request.provider.require_parameters ?? true } }
     : request;
   let url = openAiDirect ? OPENAI_DIRECT_URL : straitly ? STRAITLY_URL : OPENROUTER_URL;
   let headers: Record<string, string> = openAiDirect
