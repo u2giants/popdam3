@@ -8,16 +8,16 @@
  *   "qwen/qwen3-vl-32b-instruct"
  *   "deepseek/deepseek-v4-pro"
  *
- * Every request is routed through the "Exacto" variant by default (see
- * withExactoRouting) for best tool-calling accuracy. Pin an explicit ":variant"
- * suffix on a model slug to opt out.
+ * Provider choice for every OpenRouter call comes from the shared provider
+ * registry rule (provider-registry.ts, popcre/shared-db#7499): blocks ignored,
+ * fresh validated providers cheapest first, otherwise sort by price.
  */
 
 import { logger } from "./logger.js";
 import { classifyOpenRouterError, currentOpenRouterTask, recordOpenRouterCall, recordOpenRouterRetry } from "./openrouter-call-log.js";
 import { getOpenAiRouting, isOpenAiDirectModel, isOpenAiModel, openAiDirectModelId } from "./openai-route.js";
 import { isZaiModel, zaiCodingOnly, zaiCodingOnlyCompletion } from "./zai-coding.js";
-import { getStraitlyApiKey, straitlyRouting, openRouterCheapestRouting } from "./provider-api-key.js";
+import { getStraitlyApiKey, straitlyRouting } from "./provider-api-key.js";
 import {
   applyMaxTokensCap,
   buildSafeObservationDetail,
@@ -373,41 +373,6 @@ export function buildProviderPin(
   if (list.length === 0) return undefined;
   return { only: list, allow_fallbacks: false };
 }
-
-/**
- * OpenRouter "Exacto" routing variant. Routes each request to the upstream
- * provider endpoint with the best measured tool-calling / structured-output
- * accuracy for the given model. Exacto is a free virtual variant (no separate
- * endpoint pool, no price premium), applied to every call by default because
- * our tagging/ERP pipelines depend on reliable tool calls and JSON — it is the
- * routing-level fix for the cross-provider tool_choice/malformed-JSON failures
- * this client otherwise papers over with fallback ladders.
- *
- * A model that already carries an explicit ":variant" suffix (":nitro",
- * ":floor", ":free", ":exacto", …) is returned unchanged, so a caller can opt a
- * specific model out of Exacto by pinning its own variant in the model slug.
- */
-export function withExactoRouting(model: string): string {
-  const trimmed = model.trim();
-  if (!trimmed || trimmed.includes(":")) return trimmed;
-  return `${trimmed}:exacto`;
-}
-
-/**
- * Per-model routing overrides that take precedence over Exacto.
- *
- * Some models regress badly under Exacto's "best tool-calling accuracy" routing.
- * minimax/minimax-m3 is the clearest case (2026-07-14): 8 of its 9 OpenRouter
- * endpoints do NOT support function-calling, and the one that does (AtlasCloud)
- * returns truncated tool-call JSON — so Exacto pinned us to it and MiniMax failed
- * ~89% (vs ~14% on default routing). Its first-party "minimax" endpoint supports
- * response_format (JSON schema), not tools, so we hard-pin to that provider and
- * skip Exacto; the json_schema fallback leg carries the call (minimax-m3 is also
- * on the modelSupportsTools skip list so the tool leg is never attempted).
- */
-const MODEL_ROUTING_OVERRIDES: Record<string, NonNullable<ChatCompletionRequest["provider"]>> = {
-  "minimax/minimax-m3": { only: ["minimax"], allow_fallbacks: false },
-};
 
 /** The bare "author/slug" model id, stripped of any ":variant" suffix. */
 export function baseModelId(model: string): string {
@@ -783,10 +748,8 @@ async function chatCompletionUnlogged(
     toolChoiceFallbacks.push("auto");
   }
 
-  // A per-model routing override (e.g. minimax/minimax-m3) wins over Exacto:
-  // send the bare model pinned to a known-good provider. Otherwise apply Exacto
-  // by default (idempotent — a slug with an explicit variant is left untouched).
-  // A caller-supplied provider (e.g. the config endpoint pin) always wins.
+  // OpenRouter provider choice comes only from the shared registry rule
+  // (popcre/shared-db#7499), applied below; a caller hard pin is kept.
   //
   // OpenAI models go to api.openai.com unless the admin switch says
   // OpenRouter (see openai-route.ts). No silent fallback either way.
@@ -859,39 +822,18 @@ async function chatCompletionUnlogged(
     }
     request = nextRequest;
   }
-  const routingOverride = MODEL_ROUTING_OVERRIDES[baseModelId(request.model)];
-  const hasCallerSelection = Boolean(request.provider?.only?.length || request.provider?.allow_fallbacks === false);
-  const hasOrder = Boolean(request.provider?.order?.length);
-  const cheapest = !openAiDirect && !straitly && !routingOverride && !hasCallerSelection && !hasOrder && !request.model.includes(":") &&
-    await openRouterCheapestRouting();
+  // require_parameters is a capability filter, not a routing preference: it keeps
+  // OpenRouter off endpoints that cannot serve this request's tools/response_format.
+  // Registry request_tips cannot express it, so it stays here (not on hard pins).
   let currentRequest: ChatCompletionRequest | Record<string, unknown> = openAiDirect
     ? toOpenAiDirectRequest(request)
     : straitly
     ? toStraitlyRequest(request)
-    : routingOverride
-    ? {
-        ...request,
-        model: baseModelId(request.model),
-        provider: {
-          ...(hasCallerSelection || hasOrder ? request.provider : routingOverride),
-          ...(request.provider?.ignore?.length ? { ignore: request.provider.ignore } : {}),
-        },
-      }
-    : hasOrder && !hasCallerSelection && !request.model.includes(":")
-    ? {
-        ...request,
-        model: baseModelId(request.model),
-        provider: {
-          ...request.provider,
-          allow_fallbacks: request.provider?.allow_fallbacks ?? true,
-          require_parameters: request.provider?.require_parameters ?? true,
-        },
-      }
-    : cheapest
-    ? { ...request, provider: { sort: "price", allow_fallbacks: true, require_parameters: true, ...(request.provider?.ignore?.length ? { ignore: request.provider.ignore } : {}) } }
-    : hasCallerSelection
+    : isHardProviderPin(request.provider)
     ? { ...request, model: baseModelId(request.model) }
-    : { ...request, model: withExactoRouting(request.model) };
+    : request.provider
+    ? { ...request, provider: { ...request.provider, require_parameters: request.provider.require_parameters ?? true } }
+    : request;
   let url = openAiDirect ? OPENAI_DIRECT_URL : straitly ? STRAITLY_URL : OPENROUTER_URL;
   let headers: Record<string, string> = openAiDirect
     ? { Authorization: `Bearer ${openAiApiKey}`, "Content-Type": "application/json" }

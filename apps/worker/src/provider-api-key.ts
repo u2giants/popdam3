@@ -78,7 +78,7 @@ export function getScaleDownApiKey(): Promise<string> {
 let straitlyKeyOverride: string | null = null;
 let openRouterRoutingOverride: string | null = null;
 
-/** Test hook: force OPENROUTER_ROUTING (null restores normal lookup). */
+/** Test hook kept for older tests; OPENROUTER_ROUTING no longer affects routing (popcre/shared-db#7499). */
 export function setOpenRouterRoutingForTests(value: string | null): void {
   openRouterRoutingOverride = value;
 }
@@ -107,12 +107,6 @@ export async function straitlyRouting(): Promise<{ cap?: number } | null> {
   if (raw === "off") return null;
   const share = /^share:(\d+)$/.exec(raw);
   return share ? { cap: Number(share[1]) } : {};
-}
-
-/** admin_config.OPENROUTER_ROUTING = "cheapest" routes by price among healthy providers instead of Exacto. */
-export async function openRouterCheapestRouting(): Promise<boolean> {
-  if (straitlyKeyOverride !== null || openRouterRoutingOverride !== null) return openRouterRoutingOverride === "cheapest";
-  return (await resolveDirectProviderApiKey("OPENROUTER_ROUTING", "")).toLowerCase() === "cheapest";
 }
 
 /** Test hook: force the Straitly key (null restores normal lookup). */

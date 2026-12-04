@@ -1,5 +1,6 @@
 import { beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   applyMaxTokensCap,
   batchRepairProvider,
@@ -65,9 +66,16 @@ describe("provider registry resolution", () => {
       { model_id: "z-ai/glm-5.3-flash", provider_slug: "deepinfra/fp4", task_scope: "text", status: "block", request_tips: {} },
     ];
     const endpoints = ["relace/fp4", "sail-research/us", "sail-research/fp4", "pareto-inference/nvfp4", "wafer/us", "wafer/nvfp4", "deepinfra/fp4"];
+    // No price snapshot yet: the validated list is not used; sort the full list by price.
     const directive = resolveProviderRegistryDirective(rows, ["vision_tagging", "structured_vision_tagging"], endpoints);
     assert.deepEqual(directive.ignore, ["relace/fp4", "sail-research/us", "sail-research/fp4", "pareto-inference/nvfp4", "wafer/nvfp4"]);
-    assert.deepEqual(directive.order, ["wafer/us"]);
+    assert.deepEqual(directive.order, []);
+    assert.equal(directive.sort, "price");
+    // Fresh snapshot: the validated (legacy prefer) tag goes into order.
+    const fresh = rows.map((r) => ({ ...r, price_checked_at: new Date().toISOString() }));
+    const freshDirective = resolveProviderRegistryDirective(fresh, ["vision_tagging", "structured_vision_tagging"], endpoints);
+    assert.deepEqual(freshDirective.order, ["wafer/us"]);
+    assert.equal(freshDirective.sort, undefined);
     assert.deepEqual(directive.requestTips, { no_strict_schema: true, max_tokens_cap: 3500, image_as_base64: true });
   });
 
@@ -175,10 +183,11 @@ describe("provider registry resolution", () => {
   });
 
   it("merges registry block and prefer with caller provider and preserves blocks alongside pins", () => {
+    const checked = new Date().toISOString();
     const directive = resolveProviderRegistryDirective(
       [
-        { model_id: "z-ai/glm-5.3-flash", provider_slug: "relace/fp4", task_scope: "*", status: "block" },
-        { model_id: "z-ai/glm-5.3-flash", provider_slug: "wafer/us", task_scope: "*", status: "prefer" },
+        { model_id: "z-ai/glm-5.3-flash", provider_slug: "relace/fp4", task_scope: "*", status: "block", price_checked_at: checked },
+        { model_id: "z-ai/glm-5.3-flash", provider_slug: "wafer/us", task_scope: "*", status: "prefer", price_checked_at: checked },
       ],
       ["vision_tagging"],
     );
@@ -210,7 +219,7 @@ describe("provider registry resolution", () => {
         { model_id: "z-ai/glm-5.3-flash", provider_slug: "relace/fp4", task_scope: "vision_tagging", status: "block" },
         { model_id: "z-ai/glm-5.3-flash", provider_slug: "sail-research/*", task_scope: "vision_tagging", status: "block" },
         { model_id: "z-ai/glm-5.3-flash", provider_slug: "pareto-inference/nvfp4", task_scope: "structured_vision_tagging", status: "block" },
-        { model_id: "z-ai/glm-5.3-flash", provider_slug: "wafer/us", task_scope: "vision_tagging", status: "prefer", request_tips: { no_strict_schema: true, max_tokens_cap: 2048 } },
+        { model_id: "z-ai/glm-5.3-flash", provider_slug: "wafer/us", task_scope: "vision_tagging", status: "validated", request_tips: { no_strict_schema: true, max_tokens_cap: 2048 }, price_prompt: "0.0000003", price_completion: "0.0000012", price_checked_at: new Date().toISOString() },
       ],
     });
     setProviderEndpointsForTests({
@@ -355,5 +364,65 @@ describe("provider registry resolution", () => {
     } finally {
       globalThis.fetch = originalFetch;
     }
+  });
+});
+
+interface RegistryVectorCase {
+  name: string;
+  model: string;
+  task_scopes: string[];
+  endpoint_tags: string[];
+  rules: AiProviderRegistryRow[];
+  caller_provider: { order?: string[]; only?: string[]; allow_fallbacks?: boolean } | null;
+  expect: { ignore: string[]; order: string[]; allow_fallbacks: boolean | null; tips: Record<string, unknown>; sort: string | null };
+}
+
+describe("shared registry test vectors v2 (popcre/shared-db#7499)", () => {
+  const vectors = JSON.parse(readFileSync(new URL("./fixtures/ai-provider-registry-test-vectors.v2.json", import.meta.url), "utf8")) as {
+    version: number;
+    now: string;
+    cases: RegistryVectorCase[];
+  };
+  const now = Date.parse(vectors.now);
+
+  it("uses version 2 with a fixed clock", () => {
+    assert.equal(vectors.version, 2);
+    assert.ok(Number.isFinite(now));
+    assert.ok(vectors.cases.length > 0);
+  });
+
+  for (const c of vectors.cases) {
+    it(c.name, () => {
+      const rows = c.rules.filter((r) => r.model_id.split(":")[0] === c.model.split(":")[0]);
+      const directive = resolveProviderRegistryDirective(rows, c.task_scopes, c.endpoint_tags, true, now);
+      const merged = mergeProviderWithRegistry(c.caller_provider ?? undefined, directive);
+      assert.deepEqual(merged?.ignore ?? [], c.expect.ignore, "ignore");
+      assert.deepEqual(merged?.order ?? [], c.expect.order, "order");
+      assert.equal(merged?.allow_fallbacks ?? null, c.expect.allow_fallbacks, "allow_fallbacks");
+      assert.equal(merged?.sort ?? null, c.expect.sort, "sort");
+      assert.equal(merged?.only, c.caller_provider?.only, "registry never emits only");
+      assert.deepEqual(directive.requestTips, c.expect.tips, "tips");
+    });
+  }
+
+  it("treats a snapshot exactly 8 hours old as fresh and one second older as stale", () => {
+    const row = (checked: string): AiProviderRegistryRow => ({
+      model_id: "z-ai/glm-5.3-flash", provider_slug: "wafer/us", task_scope: "*", status: "validated",
+      price_prompt: 3e-7, price_completion: 1.2e-6, price_checked_at: checked,
+    });
+    assert.deepEqual(resolveProviderRegistryDirective([row("2026-12-04T13:00:00Z")], ["text"], [], true, now).order, ["wafer/us"]);
+    assert.equal(resolveProviderRegistryDirective([row("2026-12-04T12:59:59Z")], ["text"], [], true, now).sort, "price");
+    assert.equal(resolveProviderRegistryDirective([row("not a date")], ["text"], [], true, now).sort, "price");
+  });
+
+  it("appends caller order entries after the validated cheapest-first order", () => {
+    const directive = resolveProviderRegistryDirective([
+      { model_id: "m/x", provider_slug: "wafer/us", task_scope: "*", status: "validated", price_prompt: "1", price_completion: "1", price_checked_at: vectors.now },
+      { model_id: "m/x", provider_slug: "deepinfra/fp8", task_scope: "*", status: "prefer", price_prompt: 0.1, price_completion: 0.1, price_checked_at: vectors.now },
+    ], ["text"], [], true, now);
+    assert.deepEqual(mergeProviderWithRegistry({ order: ["morph/fp8", "wafer/us"] }, directive), {
+      order: ["deepinfra/fp8", "wafer/us", "morph/fp8"],
+      allow_fallbacks: true,
+    });
   });
 });

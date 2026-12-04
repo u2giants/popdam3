@@ -507,6 +507,8 @@ Moved to [KNOWN_QUIRKS-ai-tagging.md](KNOWN_QUIRKS-ai-tagging.md): vision models
 
 ## 62. Every OpenRouter Call Is Routed Through Exacto by Default (2026-07-14)
 
+> **Retired (December 2026, popcre/shared-db#7499):** Exacto, `MODEL_ROUTING_OVERRIDES` and `OPENROUTER_ROUTING` were removed. Provider choice now comes only from the shared registry rule (see `docs/MODEL_RULES.md`). The text below is history.
+
 **File**: `apps/worker/src/openrouter.ts` (`withExactoRouting`, applied inside `chatCompletion`).
 
 **What it looks like**: The worker configures bare model slugs (e.g. `qwen/qwen3-vl-32b-instruct`) in `admin_config.AI_TASK_MODELS`, but the model string actually sent to OpenRouter has a `:exacto` suffix appended.
