@@ -509,6 +509,7 @@ export async function getProviderRegistryDirective(
  * Merges a caller-supplied `provider` object with registry directives (popcre/shared-db#7499).
  * - Registry `block` (`ignore`) always applies, even alongside a caller hard pin.
  * - Caller hard pin (`allow_fallbacks: false` with `order`/`only`): kept as is, only `ignore` added.
+ * - Caller only lists also retain their selection regardless of fallback.
  * - Fresh validated list: `order` = validated cheapest first, then any caller `order` entries;
  *   `allow_fallbacks` true unless the caller set it. No `sort`.
  * - Otherwise: `sort: "price"` over every unblocked provider, unless the caller set `sort` or `order`.
@@ -520,12 +521,13 @@ export function mergeProviderWithRegistry(
 ): ChatCompletionRequest["provider"] {
   const ignore = [...new Set([...(callerProvider?.ignore ?? []), ...directive.ignore])];
   const withIgnore = ignore.length > 0 ? { ignore } : {};
-  if (isHardProviderPin(callerProvider)) {
+  if (callerProvider?.only?.length || isHardProviderPin(callerProvider)) {
     return ignore.length > 0 ? { ...callerProvider, ignore } : callerProvider;
   }
   if (directive.order.length > 0) {
+    const { sort: _sort, ...provider } = callerProvider ?? {};
     return {
-      ...(callerProvider ?? {}),
+      ...provider,
       order: [...new Set([...directive.order, ...(callerProvider?.order ?? [])])],
       allow_fallbacks: callerProvider?.allow_fallbacks ?? true,
       ...withIgnore,

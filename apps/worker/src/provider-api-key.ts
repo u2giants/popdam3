@@ -6,7 +6,7 @@ import { withDependencyTimeout } from "./bounded-dependency.js";
 import { getSharedPopdamKey } from "./shared-ai-config.js";
 
 const CACHE_TTL_MS = 60_000;
-type DirectProviderKey = "META_API_KEY" | "SCALEDOWN_API_KEY" | "SUBQ_API_KEY" | "STRAITLY_API_KEY" | "STRAITLY_ROUTING" | "OPENROUTER_ROUTING" | "ZAI_CODING_API_KEY" | "ZAI_CODING_CONCURRENCY" | "ZAI_CODING_ONLY";
+type DirectProviderKey = "META_API_KEY" | "SCALEDOWN_API_KEY" | "SUBQ_API_KEY" | "STRAITLY_API_KEY" | "STRAITLY_ROUTING" | "ZAI_CODING_API_KEY" | "ZAI_CODING_CONCURRENCY" | "ZAI_CODING_ONLY";
 type KeyRow = { found: boolean; value: string };
 const cache = new Map<DirectProviderKey, { value: string; cachedAt: number }>();
 
@@ -76,12 +76,6 @@ export function getScaleDownApiKey(): Promise<string> {
 }
 
 let straitlyKeyOverride: string | null = null;
-let openRouterRoutingOverride: string | null = null;
-
-/** Test hook kept for older tests; OPENROUTER_ROUTING no longer affects routing (popcre/shared-db#7499). */
-export function setOpenRouterRoutingForTests(value: string | null): void {
-  openRouterRoutingOverride = value;
-}
 
 export function getStraitlyApiKey(): Promise<string> {
   if (straitlyKeyOverride !== null) return Promise.resolve(straitlyKeyOverride);
