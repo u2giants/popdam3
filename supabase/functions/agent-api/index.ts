@@ -2282,7 +2282,7 @@ async function handleCompleteRender(body: Record<string, unknown>) {
     if (asset?.style_group_id) {
       const { data: groupAssets } = await db
         .from("assets")
-        .select("id, filename, relative_path, file_type, asset_type, created_at, thumbnail_url, thumbnail_error")
+        .select("id, filename, relative_path, file_type, asset_type, created_at, thumbnail_url, thumbnail_error, primary_sort_tier")
         .eq("style_group_id", asset.style_group_id)
         .eq("is_deleted", false);
 
