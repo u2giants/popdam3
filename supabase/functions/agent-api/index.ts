@@ -77,6 +77,7 @@ import {
   SG_SCHEDULED_REFRESH_RETRY_MS,
   shouldRetrySgRefreshTimeout,
 } from "../_shared/sg-crawl-state.ts";
+import { parseCrawlSeenCount, parseCrawlUpsertIds } from "../_shared/sg-crawl-replies.ts";
 import { failExhaustedSgRenderJobs, persistSgRenderCompletion, SG_RENDER_MAX_ATTEMPTS } from "../_shared/sg-render-completion.ts";
 import { assignStyleGroup, STYLE_GROUP_ASSIGNMENT_COLUMNS, unassignStyleGroup } from "../_shared/style-group-assignment.ts";
 import {
@@ -3505,16 +3506,18 @@ async function handleCompleteStyleGuideCrawl(body: Record<string, unknown>) {
     // every crawled row's id; reconcile reads the side table.
     const { data: upsertedRows, error: upsertErr } = await db
       .rpc("upsert_style_guide_crawl_files", { p_run_id: runId, p_rows: rows });
-    logIndexedWriteResult("public.style_guide_files", "crawl-upsert", rows.length, upsertErr ? 0 : upsertedRows?.length ?? null);
+    const fileIds = parseCrawlUpsertIds(upsertedRows);
+    logIndexedWriteResult("public.style_guide_files", "crawl-upsert", rows.length, upsertErr ? 0 : fileIds?.length ?? null);
 
     if (upsertErr) {
       console.error("[complete-style-guide-crawl] Upsert error:", upsertErr);
       return err(`File upsert failed: ${upsertErr.message}`, 500);
     }
 
+    if (fileIds === null) return err("File upsert returned an invalid reply", 500);
+
     // Queue render jobs for this batch progressively (don't wait until crawl done)
-    if (upsertedRows && upsertedRows.length > 0) {
-      const fileIds = upsertedRows.map((r: { id: string }) => r.id);
+    if (fileIds.length > 0) {
       const { error: queueErr } = await db.rpc("queue_sg_render_jobs_by_ids", { p_file_ids: fileIds });
       if (queueErr) {
         console.warn("[complete-style-guide-crawl] SG render queue error (non-fatal):", queueErr.message);
@@ -3544,7 +3547,11 @@ async function handleCompleteStyleGuideCrawl(body: Record<string, unknown>) {
         console.error("[complete-style-guide-crawl] Could not count accepted files:", acceptedCountErr.message);
         return err(`Could not count accepted crawl files: ${acceptedCountErr.message}`, 500);
       }
-      acceptedFileCount += Number(count ?? 0);
+      const seenCount = parseCrawlSeenCount(count);
+      if (seenCount === null || !Number.isSafeInteger(acceptedFileCount + seenCount)) {
+        return err("Could not count accepted crawl files: invalid reply", 500);
+      }
+      acceptedFileCount += seenCount;
     }
     const zeroFileCrawl = finalFileCount === 0;
     const effectiveCrawlError = crawlError ||
