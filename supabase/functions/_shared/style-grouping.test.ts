@@ -9,6 +9,7 @@ const rendered = {
   file_type: "ai",
   asset_type: "artwork",
   created_at: "2026-01-01T00:00:00Z",
+  primary_sort_tier: 4,
   thumbnail_url: "https://example.invalid/art.jpg",
   thumbnail_error: null,
 };
@@ -18,6 +19,7 @@ const cover = {
   filename: "comp-view.png",
   file_type: "png",
   asset_type: "image",
+  primary_sort_tier: 3,
   thumbnail_url: "https://example.invalid/cover.jpg",
 };
 
@@ -59,22 +61,28 @@ describe("render completion primary thumbnail cache", () => {
 });
 
 describe("COMP cover rank (owner ruling 2026-11-10)", () => {
-  const mk = (id: string, filename: string, relative_path = `g/${filename}`) => ({
+  const mk = (id: string, primary_sort_tier: number | null, created_at = "2026-01-01T00:00:00Z") => ({
     ...rendered,
     id,
-    filename,
-    relative_path,
-    thumbnail_url: "https://example.invalid/t.jpg",
+    primary_sort_tier,
+    created_at,
   });
-  it("COMP beats art and other files", () => {
-    expect(selectPrimaryAsset([mk("a", "x_ART.psd"), mk("c", "x_COMP.jpg")])).toBe("c");
-    expect(selectPrimaryAsset([mk("o", "x.psd"), mk("c", "x_COMP_VIEW.png")])).toBe("c");
+  it("selects the lowest database tier", () => {
+    expect(selectPrimaryAsset([mk("a", 11), mk("c", 10)])).toBe("c");
   });
-  it("mockup and 3-4 photos beat COMP", () => {
-    expect(selectPrimaryAsset([mk("c", "x_COMPVIEW.jpg"), mk("m", "x_mockup.jpg")])).toBe("m");
-    expect(selectPrimaryAsset([mk("c", "x-COMP-VIEW.jpg"), mk("p", "x_3-4.jpg", "g/professional photos/x_3-4.jpg")])).toBe("p");
+  it("uses the oldest asset when tiers tie", () => {
+    expect(selectPrimaryAsset([mk("newer", 4, "2026-01-02T00:00:00Z"), mk("older", 4)])).toBe("older");
   });
-  it("words like 'complete' are not COMP", () => {
-    expect(selectPrimaryAsset([mk("a", "x_art.psd"), mk("n", "complete.jpg")])).toBe("a");
+  it("uses the lower ID when tier and creation time tie", () => {
+    expect(selectPrimaryAsset([mk("b", 4), mk("a", 4)])).toBe("a");
+  });
+  it("ranks a null tier last", () => {
+    expect(selectPrimaryAsset([mk("unknown", null), mk("ranked", 99)])).toBe("ranked");
+  });
+  it("mirrors the owner ruling with database-computed tiers", () => {
+    expect(selectPrimaryAsset([mk("art-thumb", 4), mk("comp-thumb", 3), mk("mockup-thumb", 2)])).toBe("mockup-thumb");
+    expect(selectPrimaryAsset([mk("art-no-thumb", 11), mk("comp-no-thumb", 10), mk("mockup-no-thumb", 9)])).toBe("mockup-no-thumb");
+    expect(selectPrimaryAsset([mk("art-thumb", 4), mk("comp-thumb", 3)])).toBe("comp-thumb");
+    expect(selectPrimaryAsset([mk("art-no-thumb", 11), mk("comp-no-thumb", 10)])).toBe("comp-no-thumb");
   });
 });
