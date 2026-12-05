@@ -112,7 +112,7 @@ export default function SettingsPage() {
           <h1 className="text-2xl font-semibold">Settings</h1>
         </div>
         <div className="flex items-center gap-4">
-          <SettingsSearch onNavigate={navigateTo} canShowPackagingTypes={canManagePackagingTypeSettings} />
+          <SettingsSearch isAdmin={isAdmin} onNavigate={navigateTo} canShowPackagingTypes={canManagePackagingTypeSettings} />
           <span className="text-xs text-muted-foreground font-mono select-all" title="Git commit hash and date of this build">
             {__APP_COMMIT__} · {formatDateTime(__APP_DATE__)}
           </span>
