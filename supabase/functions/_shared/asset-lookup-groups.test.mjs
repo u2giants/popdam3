@@ -10,7 +10,7 @@ test("500 punctuation-heavy paths fit fully encoded requests and retain lookup o
   for (const group of groups) {
     const url = new URL("https://project.supabase.co/rest/v1/assets");
     url.searchParams.set("select", "relative_path,filename,modified_at,file_size,quick_hash,thumbnail_url,thumbnail_error,hires_url,width,height");
-    url.searchParams.set("relative_path", `in.(${group.map(p => `"${p}"`).join(",")})`);
+    url.searchParams.set("relative_path", `in.(${group.map((p) => `"${p}"`).join(",")})`);
     url.searchParams.set("is_deleted", "eq.false");
     assert.ok(url.href.length <= 8000);
   }
