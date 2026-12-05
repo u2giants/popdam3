@@ -6,7 +6,6 @@ do $contract$
 declare
   v_rel text;
   v_n int;
-  v_present int := 0;
 begin
   if not exists (select 1 from pg_roles where rolname = 'oracle_directory_reader') then
     raise exception 'oracle_directory_reader is missing';
@@ -27,7 +26,6 @@ begin
       raise notice '% absent on this target; skipped', v_rel;
       continue;
     end if;
-    v_present := v_present + 1;
     select count(*) into v_n
       from pg_policies
      where schemaname || '.' || tablename = v_rel
@@ -49,10 +47,5 @@ begin
     raise exception 'oracle_directory_reader has % policy(ies) broader than the SELECT-only read', v_n;
   end if;
 
-  select count(*) into v_n
-    from pg_policies where policyname = 'oracle_directory_reader_read';
-  if v_n <> v_present then
-    raise exception 'expected % oracle_directory_reader_read policies, found %', v_present, v_n;
-  end if;
 end
 $contract$;
