@@ -34,8 +34,8 @@ export function setIngestionRules(raw: unknown): void {
   activeRules = normalizeIngestionRules(raw);
 }
 
-// Raster keyword filter: only ingest png/jpg/jpeg files matching comp-view or mockup keywords.
-// These become the style group's default cover (see selectPrimaryAsset).
+// Accept comp-view, compview, mockup, whole-word COMP variants,
+// and configured image_include matches for PNG and JPEG files.
 export function isCompViewFilename(filename: string): boolean {
   return matchesImageRules(filename, activeRules);
 }
@@ -247,7 +247,7 @@ async function* scanDirectory(
       continue;
     }
 
-    // Raster keyword filter: only accept png/jpg comp views
+    // Apply the shared raster filename rules to PNG and JPEG candidates.
     if (RASTER_EXTENSIONS.has(ext) && !isCompViewFilename(entry.name)) {
       counters.rejected_wrong_type++;
       continue;
