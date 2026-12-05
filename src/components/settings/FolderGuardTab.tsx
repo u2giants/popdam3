@@ -9,20 +9,12 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Loader2, RefreshCw } from "lucide-react";
 import { formatDateTime } from "@/lib/format-date";
 
-interface Rename { old_path: string; new_path: string; rule: string }
-interface Over { folder: string; files_over: number; longest: number; longest_after_rules: number; suggested_path: string }
-interface Report {
-  generated_at: string; target_max_path: number; files_checked: number; folders_checked: number; files_over: number;
-  rule_breaking_total: number; over_length_total: number; attention_total: number;
-  rule_breaking: Rename[]; over_length: Over[];
-}
-
 const ROOT = "Decor/Character Licensed/____New Structure/";
 const short = (p: string) => (p.startsWith(ROOT) ? p.slice(ROOT.length) : p);
 
 // Reads every live file path under the design tree (16 parallel id ranges) and
 // checks it in the browser with the same rule engine as the rename planner.
-async function loadReport(): Promise<Report> {
+async function loadReport() {
   const PAGE = 1000;
   const hex = "0123456789abcdef";
   const like = `${rules.root.replace(/_/g, "\\_")}/%`;
@@ -45,7 +37,7 @@ async function loadReport(): Promise<Report> {
       }
     }),
   );
-  return { generated_at: new Date().toISOString(), ...folderGuard(paths, rules, { limit: 200 }) } as Report;
+  return { generated_at: new Date().toISOString(), ...folderGuard(paths, rules, { limit: 200 }) };
 }
 
 export default function FolderGuardTab() {

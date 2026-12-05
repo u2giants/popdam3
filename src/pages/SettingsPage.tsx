@@ -44,7 +44,7 @@ function parseAiSettingsSubTab(value: string | null): AiSettingsSubTab {
 
 export default function SettingsPage() {
   const { user, loading: authLoading } = useAuth();
-  const { isRealAdmin, isLoading: isAdminLoading } = useIsAdmin();
+  const { isAdmin, isRealAdmin, isLoading: isAdminLoading } = useIsAdmin();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = searchParams.get("tab") || "general";
   const canManagePackagingTypeSettings = canManagePackagingTypes(user?.email, isRealAdmin);
@@ -237,7 +237,7 @@ export default function SettingsPage() {
               { id: "style-guide", label: "Style Guide Crawl" },
               { id: "tiff", label: "TIFF Compression" },
               { id: "files", label: "File Quality" },
-              { id: "folder-names", label: "Folder Names" },
+              ...(isAdmin ? [{ id: "folder-names", label: "Folder Names" }] : []),
             ]}
             active={fileHealthSubTab}
             onChange={setFileHealthSubTab}
@@ -245,7 +245,7 @@ export default function SettingsPage() {
           {fileHealthSubTab === "style-guide" && <StyleGuideCrawlTab />}
           {fileHealthSubTab === "tiff" && <TiffHygieneTab />}
           {fileHealthSubTab === "files" && <FileHygieneTab />}
-          {fileHealthSubTab === "folder-names" && <FolderGuardTab />}
+          {isAdmin && fileHealthSubTab === "folder-names" && <FolderGuardTab />}
         </TabsContent>
 
         {/* ── Maintenance ── */}
