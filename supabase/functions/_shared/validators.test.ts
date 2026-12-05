@@ -68,7 +68,7 @@ describe("agent requireExactString", () => {
   it("keeps surrounding whitespace (exact file names, #1233)", () => {
     expect(agent.requireExactString({ value: " x.ai" }, "value")).toBe(" x.ai");
     expect(agent.requireExactString({ value: "x.ai " }, "value")).toBe("x.ai ");
-    expect(agent.requireExactString({ value: " " }, "value")).toBe(" ");
+    expect(() => agent.requireExactString({ value: " " }, "value")).toThrow("Missing required string field");
   });
 
   it("rejects missing, empty and non-string values", () => {

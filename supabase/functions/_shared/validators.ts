@@ -19,7 +19,7 @@ export function requireString(obj: Record<string, unknown>, key: string): string
  */
 export function requireExactString(obj: Record<string, unknown>, key: string): string {
   const v = obj[key];
-  if (typeof v !== "string" || v === "") {
+  if (typeof v !== "string" || v.trim() === "") {
     throw new Error(`Missing required string field: ${key}`);
   }
   return v;
@@ -65,7 +65,7 @@ export function requireCanonicalRelativePath(
   if (typeof raw !== "string" || raw.trim() === "") {
     throw new Error(`Missing required string field: ${key}`);
   }
-  let p = raw.trim().replace(/\\/g, "/");
+  let p = raw.replace(/\\/g, "/");
   p = p.replace(/^\/+/, "").replace(/\/+$/, "");
   if (p === "") {
     throw new Error(`${key} cannot be empty after normalization`);
