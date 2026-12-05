@@ -45,10 +45,15 @@ export async function findSurvivingCopy(db: ServiceClient, stale: RetirementIden
 
   // Tier 1 — the same file instance (inode; a rename still proves it).
   if (stale.nas_volume && stale.nas_ino != null) {
-    const rows = await candidates(db, [
-      { column: "nas_volume", value: stale.nas_volume },
-      { column: "nas_ino", value: String(stale.nas_ino) },
-    ], stale, missingIds);
+    const rows = await candidates(
+      db,
+      [
+        { column: "nas_volume", value: stale.nas_volume },
+        { column: "nas_ino", value: String(stale.nas_ino) },
+      ],
+      stale,
+      missingIds,
+    );
     for (const row of rows) {
       if (artworkMatchTier(probe, { ...row, is_deleted: false }) === "inode") return row;
     }
@@ -65,10 +70,15 @@ export async function findSurvivingCopy(db: ServiceClient, stale: RetirementIden
   // Tier 3 — the colliding hint, kept as the last resort for records ingested
   // before the identity columns (and still the strictest pair check).
   if (!stale.filename || !stale.file_size || !stale.quick_hash) return null;
-  const rows = await candidates(db, [
-    { column: "filename", value: stale.filename },
-    { column: "file_size", value: stale.file_size as unknown as string },
-    { column: "quick_hash", value: stale.quick_hash },
-  ], stale, missingIds);
+  const rows = await candidates(
+    db,
+    [
+      { column: "filename", value: stale.filename },
+      { column: "file_size", value: stale.file_size as unknown as string },
+      { column: "quick_hash", value: stale.quick_hash },
+    ],
+    stale,
+    missingIds,
+  );
   return provenSurvivingCopy(probe, rows, stale.relative_path);
 }

@@ -81,13 +81,7 @@ import {
 import { parseCrawlSeenCount, parseCrawlUpsertIds } from "../_shared/sg-crawl-replies.ts";
 import { failExhaustedSgRenderJobs, persistSgRenderCompletion, SG_RENDER_MAX_ATTEMPTS } from "../_shared/sg-render-completion.ts";
 import { assignStyleGroup, STYLE_GROUP_ASSIGNMENT_COLUMNS, unassignStyleGroup } from "../_shared/style-group-assignment.ts";
-import {
-  AI_INHERITANCE_COLUMNS,
-  inheritedAiFields,
-  RETIRED_STALE_MARKER,
-  revivalSeenAt,
-  staleRetirementRefusal,
-} from "../_shared/stale-asset-retirement.ts";
+import { AI_INHERITANCE_COLUMNS, inheritedAiFields, RETIRED_STALE_MARKER, revivalSeenAt, staleRetirementRefusal } from "../_shared/stale-asset-retirement.ts";
 import { handleRetireMissingAssets } from "./retire-missing-assets.ts";
 import { mergeCompatAuditFlagged } from "../_shared/compat-audit-preview-merge.ts";
 import { appendScanHistory, buildScanHistoryEntry, isExpiredSiblingScanRow, SCAN_HISTORY_KEY, TERMINAL_SCAN_STATUSES } from "../_shared/scan-history.ts";
