@@ -73,6 +73,11 @@ test("known designers only", () => {
   assert.ok(!isKnownDesigner(null, known));
 });
 
+test("short workflow folder names are junk tags", () => {
+  assert.ok(isJunkTag("in dev"));
+  assert.ok(isJunkTag("cust adopted"));
+});
+
 test("junk tags go, aka names shorten, and a named licensing sheet is not a tech pack", () => {
   const r = finish({ asset_tags: [tag("character id 8ca8"), tag("psd"), tag("tech pack"), tag("blue")] }, [], "X_LICENSING SHEET.pdf");
   assert.deepEqual(tags(r), ["blue", "licensing sheet", "costing sheet"]);
