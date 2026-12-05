@@ -68,7 +68,7 @@ async function regularFile(full: string) {
  * oldest first. Consecutive snapshots with identical size+mtime at the same
  * path collapse into one version.
  */
-export async function listSnapshotVersions(mountRoot: string, candidates: string[]): Promise<SnapshotVersion[]> {
+export async function listSnapshotVersions(mountRoot: string, candidates: string[]): Promise<{ versions: SnapshotVersion[]; truncated: boolean }> {
   const safe = candidates.filter((c) => {
     try {
       assertSafeRelativePath(c);
@@ -110,7 +110,7 @@ export async function listSnapshotVersions(mountRoot: string, candidates: string
     prevTaken = taken;
   }
   versions.sort((a, b) => a.first_taken_at.localeCompare(b.first_taken_at) || a.source_path.localeCompare(b.source_path));
-  return versions.slice(-MAX_VERSIONS);
+  return { versions: versions.slice(-MAX_VERSIONS), truncated: versions.length > MAX_VERSIONS };
 }
 
 async function sha256(file: string): Promise<string> {
