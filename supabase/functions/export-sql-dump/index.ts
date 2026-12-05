@@ -9,6 +9,7 @@ import {
   manifestEntry,
   parseCutoff,
   snapshotColumn,
+  snapshotCutoff,
 } from "../_shared/export-pagination.ts";
 /**
  * Chunked SQL data exporter for migration from Lovable Cloud.
@@ -22,7 +23,8 @@ import {
  *                            carries the cursor for the following chunk.
  *
  * Live ingestion keeps writing while an export runs (#1132): the cutoff keeps
- * counts stable and keyset paging keeps rows from shifting between chunks.
+ * later timestamps outside the export. Character links have no cutoff column;
+ * pause their writers before the manifest and through the last chunk.
  * offset only labels the chunk.
  *
  * Each chunk is a self-contained transaction:
@@ -111,13 +113,14 @@ corsServe(async (req) => {
       } catch {
         return new Response(JSON.stringify({ error: "Invalid chunk_size" }), { status: 400, headers: { "Content-Type": "application/json" } });
       }
-      const cutoff = new Date().toISOString();
+      const cutoff = snapshotCutoff(Date.now());
       const tables: ManifestEntry[] = [];
 
       for (const table of TABLES_IN_ORDER) {
         const col = snapshotColumn(table);
         let countQuery = tableSource(db, table).select("*", { count: "exact", head: true });
-        if (col) countQuery = countQuery.lte(col, cutoff);
+        if (table === "style_groups") countQuery = countQuery.or(`created_at.is.null,created_at.lte.${cutoff}`);
+        else if (col) countQuery = countQuery.lte(col, cutoff);
         const { count, error } = await countQuery;
         try {
           tables.push(manifestEntry(table, count, error, chunkSize));
@@ -170,7 +173,8 @@ corsServe(async (req) => {
     while (rows.length < chunkSize) {
       const requested = Math.min(POSTGREST_PAGE, chunkSize - rows.length);
       let query = orderedTableSource(db, table);
-      if (col && cutoff) query = query.lte(col, cutoff);
+      if (table === "style_groups" && cutoff) query = query.or(`created_at.is.null,created_at.lte.${cutoff}`);
+      else if (col && cutoff) query = query.lte(col, cutoff);
       if (afterKey) query = query.or(afterCursorFilter(table, afterKey));
       const { data: page, error } = await query.limit(requested);
 
