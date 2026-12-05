@@ -59,7 +59,7 @@ export function BambooRoseDialog({ open, onClose }: Props) {
         .in("start_ship_date", [...new Set(parsed.lines.map((l) => l.delivery_date))]);
       if (factError) throw factError;
       if (!facts?.length) {
-        throw new Error("This HFC is not in OrderList yet. Close this, use \"Import buy sheet\" with the same HFC first, then come back.");
+        throw new Error("This HFC is not in OrderList yet. Close this, use Burlington → \"Import buy sheet (HFC)\" with the same HFC first, then come back.");
       }
       const { rows, checks: notes } = buildBambooRoseRows(parsed, facts as OrderListFact[], opts);
       const bytes = await fillBambooRoseTemplate(await template.arrayBuffer(), rows);

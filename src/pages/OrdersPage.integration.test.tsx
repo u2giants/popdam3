@@ -387,6 +387,17 @@ describe("OrdersPage integration wiring", () => {
     expect(mocks.channels).toHaveLength(1);
   });
 
+  it.each([
+    ["Import buy sheet (HFC)", "Import Burlington buy sheet (HFC)"],
+    ["Bamboo Rose sheet", "Burlington Bamboo Rose sheet"],
+  ])("opens the matching dialog from Burlington → %s", (item, dialog) => {
+    render(<OrdersPage />);
+    fireEvent.keyDown(screen.getByRole("button", { name: "Burlington" }), { key: "Enter" });
+    act(() => { vi.advanceTimersByTime(200); });
+    fireEvent.click(screen.getByRole("menuitem", { name: item }));
+    expect(screen.getByRole("dialog", { name: dialog })).toBeInTheDocument();
+  });
+
   it("hides the Clear-my-last-HFC-upload item on production builds (sandbox only)", () => {
     render(<OrdersPage />);
     const trigger = screen.getByRole("button", { name: /Burlington/ });
