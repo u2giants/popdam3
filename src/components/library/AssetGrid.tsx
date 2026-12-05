@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useStrictNasConfig } from "@/hooks/useNasConfig";
 import type { Asset } from "@/types/assets";
 import {
   ContextMenu,
@@ -71,27 +71,6 @@ function GlassBadge({ children, className }: { children: React.ReactNode; classN
       {children}
     </span>
   );
-}
-
-function useNasConfig(): NasConfig | null {
-  const { data } = useQuery({
-    // Cache key "strict": queryFn returns null when any key is missing.
-    // Do not share with the defaults-backfilled shape in the detail panels.
-    queryKey: ["nas-config", "strict"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("admin_config")
-        .select("key, value")
-        .in("key", ["NAS_HOST", "NAS_IP", "NAS_SHARE"]);
-      if (error) throw error;
-      const map: Record<string, string> = {};
-      for (const row of data ?? []) map[row.key] = row.value as string;
-      if (!map.NAS_HOST || !map.NAS_IP || !map.NAS_SHARE) return null;
-      return { NAS_HOST: map.NAS_HOST, NAS_IP: map.NAS_IP, NAS_SHARE: map.NAS_SHARE };
-    },
-    staleTime: 60_000,
-  });
-  return data ?? null;
 }
 
 const AssetCard = memo(function AssetCard({
@@ -330,7 +309,7 @@ function SkeletonCard() {
 }
 
 export default function AssetGrid({ assets, selectedIds, onSelect, onOpenDetail, isLoading }: AssetGridProps) {
-  const nasConfig = useNasConfig();
+  const nasConfig = useStrictNasConfig();
 
   if (isLoading && assets.length === 0) {
     return (
