@@ -375,121 +375,125 @@ export function textLegSettings(
   return { on, model, minScore: unit(SEARCH_TEXT_MIN_SCORE_KEY, TEXT_MIN_SCORE), margin: unit(SEARCH_TEXT_SCORE_MARGIN_KEY, TEXT_SCORE_MARGIN) };
 }
 
-const queryEmbedder = createQueryEmbedder({
-  async embedBatch(texts) {
-    const attempt = async (): Promise<BatchEmbedOutcome> => {
-      const base = Deno.env.get("TEXT_EMBED_URL");
-      if (!base) {
-        console.error("TEXT_EMBED_URL is not configured; semantic leg skipped");
-        return { status: "failed" };
-      }
-      const key = Deno.env.get("TEXT_EMBED_KEY") ?? "";
-      try {
-        const res = await fetch(new URL("/embed-text-batch", base), {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...(key ? { "X-Embed-Key": key } : {}),
-          },
-          body: JSON.stringify({ texts: texts.map((text) => text.slice(0, 8000)) }),
-          signal: AbortSignal.timeout(4000),
-        });
-        if (res.status === 404 || res.status === 405) return { status: "absent" };
-        if (!res.ok) {
-          console.error(`text-embed batch failed: HTTP ${res.status}`);
+const newQueryEmbedder = () =>
+  createQueryEmbedder({
+    async embedBatch(texts) {
+      const attempt = async (): Promise<BatchEmbedOutcome> => {
+        const base = Deno.env.get("TEXT_EMBED_URL");
+        if (!base) {
+          console.error("TEXT_EMBED_URL is not configured; semantic leg skipped");
           return { status: "failed" };
         }
-        const payload = await res.json() as {
-          ok?: boolean;
-          dim?: number;
-          model?: string;
-          vectors?: number[][];
-          text_model?: string;
-          text_vectors?: number[][];
-        };
-        if (
-          !payload.ok || !Array.isArray(payload.vectors) || payload.vectors.length !== texts.length ||
-          payload.vectors.some((v) => !Array.isArray(v) || v.length !== SIGLIP2_DIM)
-        ) {
-          console.error(
-            `text-embed batch returned bad vectors count=${payload.vectors?.length ?? 0} texts=${texts.length}`,
-          );
+        const key = Deno.env.get("TEXT_EMBED_KEY") ?? "";
+        try {
+          const res = await fetch(new URL("/embed-text-batch", base), {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...(key ? { "X-Embed-Key": key } : {}),
+            },
+            body: JSON.stringify({ texts: texts.map((text) => text.slice(0, 8000)) }),
+            signal: AbortSignal.timeout(4000),
+          });
+          if (res.status === 404 || res.status === 405) return { status: "absent" };
+          if (!res.ok) {
+            console.error(`text-embed batch failed: HTTP ${res.status}`);
+            return { status: "failed" };
+          }
+          const payload = await res.json() as {
+            ok?: boolean;
+            dim?: number;
+            model?: string;
+            vectors?: number[][];
+            text_model?: string;
+            text_vectors?: number[][];
+          };
+          if (
+            !payload.ok || !Array.isArray(payload.vectors) || payload.vectors.length !== texts.length ||
+            payload.vectors.some((v) => !Array.isArray(v) || v.length !== SIGLIP2_DIM)
+          ) {
+            console.error(
+              `text-embed batch returned bad vectors count=${payload.vectors?.length ?? 0} texts=${texts.length}`,
+            );
+            return { status: "failed" };
+          }
+          if (payload.model && payload.model !== SIGLIP2_MODEL) {
+            queryEmbedder = newQueryEmbedder();
+            console.error(`text-embed model mismatch: ${payload.model}`);
+            return { status: "failed" };
+          }
+          // popdam3#1037 Step 6: text-meaning vectors ride the same call. A malformed set is
+          // dropped (not the picture vectors); the text leg then fails the search when required.
+          const textOk = Array.isArray(payload.text_vectors) && payload.text_vectors.length === texts.length &&
+            payload.text_vectors.every((v) => Array.isArray(v) && v.length === TEXT_MEANING_DIM) &&
+            typeof payload.text_model === "string" && payload.text_model.length > 0;
+          if (payload.text_vectors !== undefined && !textOk) {
+            console.error(`text-embed batch returned bad text vectors count=${payload.text_vectors?.length ?? 0}`);
+          }
+          return {
+            status: "ok",
+            vectors: payload.vectors,
+            ...(textOk ? { textVectors: payload.text_vectors, textModel: payload.text_model } : {}),
+          };
+        } catch (e) {
+          console.error("text-embed batch call failed", e instanceof Error ? e.message : e);
           return { status: "failed" };
         }
-        if (payload.model && payload.model !== SIGLIP2_MODEL) {
-          console.error(`text-embed model mismatch: ${payload.model}`);
-          return { status: "failed" };
-        }
-        // popdam3#1037 Step 6: text-meaning vectors ride the same call. A malformed set is
-        // dropped (not the picture vectors); the text leg then fails the search when required.
-        const textOk = Array.isArray(payload.text_vectors) && payload.text_vectors.length === texts.length &&
-          payload.text_vectors.every((v) => Array.isArray(v) && v.length === TEXT_MEANING_DIM) &&
-          typeof payload.text_model === "string" && payload.text_model.length > 0;
-        if (payload.text_vectors !== undefined && !textOk) {
-          console.error(`text-embed batch returned bad text vectors count=${payload.text_vectors?.length ?? 0}`);
-        }
-        return {
-          status: "ok",
-          vectors: payload.vectors,
-          ...(textOk ? { textVectors: payload.text_vectors, textModel: payload.text_model } : {}),
-        };
-      } catch (e) {
-        console.error("text-embed batch call failed", e instanceof Error ? e.message : e);
-        return { status: "failed" };
-      }
-    };
-    const first = await attempt();
-    if (first.status !== "failed") return first;
-    return attempt();
-  },
-  async embedOne(input) {
-    const attempt = async (): Promise<number[] | null> => {
-      const base = Deno.env.get("TEXT_EMBED_URL");
-      if (!base) {
-        console.error("TEXT_EMBED_URL is not configured; semantic leg skipped");
-        return null;
-      }
-      const key = Deno.env.get("TEXT_EMBED_KEY") ?? "";
-      try {
-        const res = await fetch(new URL("/embed-text", base), {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...(key ? { "X-Embed-Key": key } : {}),
-          },
-          body: JSON.stringify({ text: input.slice(0, 8000) }),
-          signal: AbortSignal.timeout(4000),
-        });
-        if (!res.ok) {
-          console.error(`text-embed failed: HTTP ${res.status}`);
+      };
+      const first = await attempt();
+      if (first.status !== "failed") return first;
+      return attempt();
+    },
+    async embedOne(input) {
+      const attempt = async (): Promise<number[] | null> => {
+        const base = Deno.env.get("TEXT_EMBED_URL");
+        if (!base) {
+          console.error("TEXT_EMBED_URL is not configured; semantic leg skipped");
           return null;
         }
-        const payload = await res.json() as {
-          ok?: boolean;
-          dim?: number;
-          model?: string;
-          vector?: number[];
-        };
-        if (!payload.ok || !Array.isArray(payload.vector) || payload.vector.length !== SIGLIP2_DIM) {
-          console.error(`text-embed returned bad vector dim=${payload.vector?.length ?? 0}`);
+        const key = Deno.env.get("TEXT_EMBED_KEY") ?? "";
+        try {
+          const res = await fetch(new URL("/embed-text", base), {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...(key ? { "X-Embed-Key": key } : {}),
+            },
+            body: JSON.stringify({ text: input.slice(0, 8000) }),
+            signal: AbortSignal.timeout(4000),
+          });
+          if (!res.ok) {
+            console.error(`text-embed failed: HTTP ${res.status}`);
+            return null;
+          }
+          const payload = await res.json() as {
+            ok?: boolean;
+            dim?: number;
+            model?: string;
+            vector?: number[];
+          };
+          if (!payload.ok || !Array.isArray(payload.vector) || payload.vector.length !== SIGLIP2_DIM) {
+            console.error(`text-embed returned bad vector dim=${payload.vector?.length ?? 0}`);
+            return null;
+          }
+          if (payload.model && payload.model !== SIGLIP2_MODEL) {
+            queryEmbedder = newQueryEmbedder();
+            console.error(`text-embed model mismatch: ${payload.model}`);
+            return null;
+          }
+          return payload.vector;
+        } catch (e) {
+          console.error("text-embed call failed", e instanceof Error ? e.message : e);
           return null;
         }
-        if (payload.model && payload.model !== SIGLIP2_MODEL) {
-          console.error(`text-embed model mismatch: ${payload.model}`);
-          return null;
-        }
-        return payload.vector;
-      } catch (e) {
-        console.error("text-embed call failed", e instanceof Error ? e.message : e);
-        return null;
-      }
-    };
-    const first = await attempt();
-    if (first) return first;
-    return attempt();
-  },
-});
+      };
+      const first = await attempt();
+      if (first) return first;
+      return attempt();
+    },
+  });
 
+let queryEmbedder = newQueryEmbedder();
 const embedQueryText = (input: string) => queryEmbedder.embed(input);
 
 /**
