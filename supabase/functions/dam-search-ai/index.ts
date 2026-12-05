@@ -375,7 +375,7 @@ export function textLegSettings(
   return { on, model, minScore: unit(SEARCH_TEXT_MIN_SCORE_KEY, TEXT_MIN_SCORE), margin: unit(SEARCH_TEXT_SCORE_MARGIN_KEY, TEXT_SCORE_MARGIN) };
 }
 
-const queryEmbedder = createQueryEmbedder({
+const newQueryEmbedder = () => createQueryEmbedder({
   async embedBatch(texts) {
     const attempt = async (): Promise<BatchEmbedOutcome> => {
       const base = Deno.env.get("TEXT_EMBED_URL");
@@ -417,6 +417,7 @@ const queryEmbedder = createQueryEmbedder({
           return { status: "failed" };
         }
         if (payload.model && payload.model !== SIGLIP2_MODEL) {
+          queryEmbedder = newQueryEmbedder();
           console.error(`text-embed model mismatch: ${payload.model}`);
           return { status: "failed" };
         }
@@ -475,6 +476,7 @@ const queryEmbedder = createQueryEmbedder({
           return null;
         }
         if (payload.model && payload.model !== SIGLIP2_MODEL) {
+          queryEmbedder = newQueryEmbedder();
           console.error(`text-embed model mismatch: ${payload.model}`);
           return null;
         }
@@ -490,6 +492,7 @@ const queryEmbedder = createQueryEmbedder({
   },
 });
 
+let queryEmbedder = newQueryEmbedder();
 const embedQueryText = (input: string) => queryEmbedder.embed(input);
 
 /**
