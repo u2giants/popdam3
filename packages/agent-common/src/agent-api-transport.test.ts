@@ -1,6 +1,3 @@
-import test from "node:test";
-import assert from "node:assert/strict";
-
 // Pins the two deployment policies of the shared agent-api transport (#708):
 // single-shot for the Windows render agent, 5-attempt retry with backoff for
 // the bridge agent. 4xx never retries on either policy.
