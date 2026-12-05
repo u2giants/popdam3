@@ -123,7 +123,17 @@ foreach ($t in $manifest.tables) {
             if (-not $problem) {
                 $rowsInChunk = [int]("$($resp.Headers['X-Rows-In-Chunk'])")
                 $expectedSha = "$($resp.Headers['X-Content-SHA256'])"
-                $actualSha = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($resp.Content))).ToLowerInvariant()
+                try {
+                    $sha = [Security.Cryptography.SHA256]::Create()
+                    try {
+                        $digest = $sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($resp.Content))
+                        $actualSha = [BitConverter]::ToString($digest).Replace("-", "").ToLowerInvariant()
+                    } finally {
+                        $sha.Dispose()
+                    }
+                } catch {
+                    Fail-Run "$fileName checksum failed: $_"
+                }
                 if (-not $expectedSha) { $problem = "has no X-Content-SHA256 header" }
                 elseif ($actualSha -ne $expectedSha) { $problem = "is truncated or corrupted (SHA-256 mismatch)" }
                 elseif (-not $resp.Content.TrimEnd().EndsWith("COMMIT;")) { $problem = "is truncated (no COMMIT)" }
@@ -133,7 +143,7 @@ foreach ($t in $manifest.tables) {
                 }
                 elseif ($rowsInChunk -ne $expectedRows) { $problem = "has $rowsInChunk rows, expected $expectedRows" }
             }
-            if (-not $problem) { break }
+            if (-not $problem -or $attempt -eq $MaxAttempts) { break }
             Write-Host " retry $attempt ($problem)" -ForegroundColor Yellow -NoNewline
             Start-Sleep -Seconds (5 * $attempt)
         }
