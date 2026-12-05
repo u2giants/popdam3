@@ -15,6 +15,7 @@ query side, instruction prefix, last-token pooling, L2 normalize.
 from __future__ import annotations
 
 import copy
+import logging
 import os
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -34,6 +35,7 @@ TEXT_MODEL_ID = "Qwen/Qwen3-Embedding-0.6B"
 TEXT_MODEL_REVISION = "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3"
 TEXT_MODEL_STAMP = f"{TEXT_MODEL_ID}@{TEXT_MODEL_REVISION}"
 TEXT_DIM = 1024
+# Search thresholds were tuned with no space after Query: (#1043).
 QUERY_PREFIX = "Instruct: Given a product search query, retrieve matching product descriptions\nQuery:"
 # Typed queries are short; cap the tokens so a pasted paragraph cannot stall the CPU.
 TEXT_MAX_TOKENS = int(os.environ.get("TEXT_MAX_TOKENS", "64"))
@@ -44,21 +46,27 @@ _device = "cuda" if torch.cuda.is_available() else "cpu"
 _processor = AutoProcessor.from_pretrained(MODEL_ID)
 _model = AutoModel.from_pretrained(MODEL_ID).to(_device).eval()
 
-_text_tokenizer = AutoTokenizer.from_pretrained(
-    TEXT_MODEL_ID, revision=TEXT_MODEL_REVISION, padding_side="left"
-)
-_text_model = AutoModel.from_pretrained(
-    TEXT_MODEL_ID, revision=TEXT_MODEL_REVISION, dtype=torch.float32
-).to(_device).eval()
 _pool = ThreadPoolExecutor(max_workers=1)
-# The instruction prefix is identical for every query, so its attention cache is
-# computed once at startup; each request then runs only its own few tokens
-# (~2x faster on CPU, same vectors to within float rounding).
-_prefix_ids = _text_tokenizer(QUERY_PREFIX, add_special_tokens=False)["input_ids"]
-with torch.inference_mode():
-    _prefix_cache = _text_model(
-        input_ids=torch.tensor([_prefix_ids], device=_device), use_cache=True
-    ).past_key_values
+try:
+    _text_tokenizer = AutoTokenizer.from_pretrained(
+        TEXT_MODEL_ID, revision=TEXT_MODEL_REVISION, padding_side="left"
+    )
+    if _text_tokenizer.pad_token_id is None:
+        raise ValueError("Qwen tokenizer needs a padding token")
+    _text_model = AutoModel.from_pretrained(
+        TEXT_MODEL_ID, revision=TEXT_MODEL_REVISION, dtype=torch.float32
+    ).to(_device).eval()
+    # The instruction prefix is identical for every query, so its attention cache is
+    # computed once at startup; each request then runs only its own few tokens
+    # (~2x faster on CPU, same vectors to within float rounding).
+    _prefix_ids = _text_tokenizer(QUERY_PREFIX, add_special_tokens=False)["input_ids"]
+    with torch.inference_mode():
+        _prefix_cache = _text_model(
+            input_ids=torch.tensor([_prefix_ids], device=_device), use_cache=True
+        ).past_key_values
+except Exception:
+    logging.exception("Qwen initialization failed")
+    _text_model = None
 
 
 # One limit for every text the service accepts, single or batched (#1105).
@@ -140,7 +148,7 @@ def _embed_query_texts(texts: list[str]) -> list[list[float]]:
 @torch.inference_mode()
 def _embed_query_texts_full(texts: list[str]) -> list[list[float]]:
     """Reference path: whole prefixed text, left padding, last token."""
-    prefix_tokens = len(_prefix_ids) + 1
+    prefix_tokens = len(_prefix_ids)
     inputs = _text_tokenizer(
         [query_text_for(t) for t in texts],
         return_tensors="pt",
@@ -172,8 +180,7 @@ def health() -> dict:
         "model": MODEL_STAMP,
         "device": _device,
         "dim": 768,
-        "text_model": TEXT_MODEL_STAMP,
-        "text_dim": TEXT_DIM,
+        **({"text_model": TEXT_MODEL_STAMP, "text_dim": TEXT_DIM} if _text_model is not None else {}),
     }
 
 
@@ -210,21 +217,27 @@ def embed_text_batch_route(
         raise HTTPException(status_code=400, detail="empty text in batch")
     started = time.perf_counter()
     # Both models in parallel: torch releases the GIL during the forward pass.
-    text_future = _pool.submit(_embed_query_texts, texts)
+    text_future = _pool.submit(_embed_query_texts, texts) if _text_model is not None else None
     vectors = _embed_texts(texts)
-    text_vectors = text_future.result()
     if not vectors or any(len(v) != 768 for v in vectors):
         raise HTTPException(status_code=500, detail="bad dims in batch")
-    if len(text_vectors) != len(texts) or any(len(v) != TEXT_DIM for v in text_vectors):
-        raise HTTPException(status_code=500, detail="bad text dims in batch")
+    meaning = {}
+    if text_future is not None:
+        try:
+            # Leave room for transport inside the search caller's four-second deadline.
+            text_vectors = text_future.result(timeout=max(0, 3 - (time.perf_counter() - started)))
+            if len(text_vectors) != len(texts) or any(len(v) != TEXT_DIM for v in text_vectors):
+                raise ValueError("bad text dims in batch")
+            meaning = {"text_vectors": text_vectors, "text_dim": TEXT_DIM, "text_model": TEXT_MODEL_STAMP}
+        except Exception:
+            text_future.cancel()
+            logging.exception("Qwen batch failed")
     return {
         "ok": True,
         "dim": 768,
         "model": MODEL_STAMP,
         "vectors": vectors,
-        "text_dim": TEXT_DIM,
-        "text_model": TEXT_MODEL_STAMP,
-        "text_vectors": text_vectors,
+        **meaning,
         "took_ms": int((time.perf_counter() - started) * 1000),
     }
 

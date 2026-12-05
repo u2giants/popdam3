@@ -1,6 +1,6 @@
 # PopDAM SigLIP2 text-embed service (query-time only)
 # CPU is sufficient: one short query → 768 floats.
-FROM python:3.12-slim
+FROM python:3.12-slim AS runtime
 
 WORKDIR /app
 
@@ -19,7 +19,7 @@ RUN python -c "from transformers import AutoModel, AutoProcessor; m='google/sigl
 RUN python -c "from transformers import AutoModel, AutoTokenizer; m='Qwen/Qwen3-Embedding-0.6B'; r='97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3'; AutoTokenizer.from_pretrained(m, revision=r); AutoModel.from_pretrained(m, revision=r)"
 ENV HF_HUB_OFFLINE=1
 
-COPY main.py test_main.py ./
+COPY main.py ./
 
 ENV PORT=8090
 EXPOSE 8090
@@ -32,3 +32,11 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=120s CMD curl -fsS http:/
 # on the 8-core host (2 threads each kept total CPU at four cores before).
 ENV OMP_NUM_THREADS=4 MKL_NUM_THREADS=4
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8090", "--workers", "2"]
+
+FROM runtime AS test
+COPY requirements-dev.txt test_main.py ./
+RUN pip install --no-cache-dir -r requirements-dev.txt
+RUN PYTHONDONTWRITEBYTECODE=1 python -m pytest -q test_main.py && touch /tmp/tests-passed
+
+FROM runtime
+COPY --from=test /tmp/tests-passed /app/.tests-passed
