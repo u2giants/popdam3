@@ -112,7 +112,7 @@ const embedFetch = () =>
   vi.fn(async (input: URL | RequestInfo, init?: RequestInit) => {
     if (new URL(String(input)).pathname === "/embed-text-batch") {
       const texts = JSON.parse(String(init?.body ?? "{}")).texts as string[];
-      return Response.json({ ok: true, vectors: texts.map(() => Array(768).fill(0)) });
+      return Response.json({ ok: true, vectors: texts.map((_, index) => Array(768).fill(index)) });
     }
     return Response.json({ ok: true, vector: Array(768).fill(0) });
   });
@@ -479,7 +479,7 @@ describe("DAM search embedding availability", () => {
   it("rides the query and its product-phrase variants in ONE batched text-embed call", async () => {
     const fetch = embedFetch();
     vi.stubGlobal("fetch", fetch);
-    expect((await search("spiderman floor covering")).status).toBe(200);
+    expect((await search("spiderman  floor covering")).status).toBe(200);
     // One service round trip total: the typed query plus mat/rug variants.
     expect(fetch).toHaveBeenCalledOnce();
     expect(fetch.mock.calls[0][1]?.body).toEqual(
@@ -493,9 +493,9 @@ describe("DAM search embedding availability", () => {
     expect(
       (multi[0][1].p_variants as { query: string; query_embedding: number[]; compute_anchor: boolean }[]).map((
         v,
-      ) => [v.query, v.query_embedding.length, v.compute_anchor]),
+      ) => [v.query, v.query_embedding, v.compute_anchor]),
     )
-      .toEqual([["spiderman floor covering", 768, true], ["spiderman mat", 768, true], ["spiderman rug", 768, true]]);
+      .toEqual([["spiderman floor covering", Array(768).fill(0), true], ["spiderman mat", Array(768).fill(1), true], ["spiderman rug", Array(768).fill(2), true]]);
     expect(state.rpc).not.toHaveBeenCalledWith(expect.stringMatching(/^dam_search_semantic_anchor/), expect.anything());
   });
 
