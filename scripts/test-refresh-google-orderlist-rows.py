@@ -14,6 +14,14 @@ class RefreshBoundaryTests(unittest.TestCase):
   old={'sku':'AAQ14DYWP01','quantity_ordered':'100','case_pack':'4','metadata':{'buy_sheet':{'quantity':100}}}
   actual=s.merged_payload(old,{'sku':'AAQ14DYWP01','quantity_ordered':None,'case_pack':None},{},s.m.LINE_COLUMNS)
   self.assertEqual((actual['quantity_ordered'],actual['case_pack']),(s.Decimal('100'),s.Decimal('4')))
+  changed=s.merged_payload(old,{'sku':'OTHER'},{},s.m.LINE_COLUMNS)
+  self.assertIsNone(changed['quantity_ordered'])
+  self.assertIsNone(changed['case_pack'])
+  invalid=s.merged_payload(old,{'sku':old['sku']},{
+      'order_list_snapshot':{'quantity_raw':'Wrong QTY'},
+      'invalid_line_values':{s.m.COL_CASE_PACK:'Wrong case'}},s.m.LINE_COLUMNS)
+  self.assertIsNone(invalid['quantity_ordered'])
+  self.assertIsNone(invalid['case_pack'])
   typed=s.merged_payload(old,{'sku':'AAQ14DYWP01','quantity_ordered':s.Decimal('120')},{},s.m.LINE_COLUMNS)
   self.assertEqual(typed['quantity_ordered'],s.Decimal('120'))
   plain=s.merged_payload({'sku':'X','quantity_ordered':'5','metadata':{}},{'sku':'X','quantity_ordered':None},{},s.m.LINE_COLUMNS)

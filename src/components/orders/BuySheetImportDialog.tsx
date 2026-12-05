@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -69,6 +69,8 @@ export function BuySheetImportDialog({ open, onClose, onApplied, customerOptions
   const [parsed, setParsed] = useState<BuySheetParse | null>(null);
   const [masterSkus, setMasterSkus] = useState<Record<string, string>>({});
   const [preview, setPreview] = useState<ImportResult | null>(null);
+  const request = useRef(0);
+  const [previewDirty, setPreviewDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [itemInfo, setItemInfo] = useState<Record<string, { itemDescription: string | null; licensor: string | null }>>({});
@@ -107,6 +109,9 @@ export function BuySheetImportDialog({ open, onClose, onApplied, customerOptions
   const customer = customerId || defaultCustomer;
 
   const reset = () => {
+    request.current++;
+    setBusy(false);
+    setPreviewDirty(false);
     setFile(null);
     setParsed(null);
     setPreview(null);
@@ -129,32 +134,38 @@ export function BuySheetImportDialog({ open, onClose, onApplied, customerOptions
     return data as ImportResult;
   };
 
-  const runPreview = async (skus = masterSkus) => {
+  const runPreview = async () => {
+    const id = ++request.current;
     setBusy(true);
     setError(null);
     try {
-      setPreview(await call(false, skus));
+      const result = await call(false);
+      if (id !== request.current) return;
+      setPreview(result);
+      setPreviewDirty(false);
     } catch (e: any) {
-      setError(e?.message ?? String(e));
+      if (id === request.current) setError(e?.message ?? String(e));
     } finally {
-      setBusy(false);
+      if (id === request.current) setBusy(false);
     }
   };
 
   const onFile = async (picked: File | undefined) => {
     reset();
     if (!picked) return;
+    const id = request.current;
     setBusy(true);
     try {
       const bytes = await picked.arrayBuffer();
       const [{ sheetName, grid }, sha] = await Promise.all([readBuySheetGrid(bytes), sha256Hex(bytes)]);
       const result = parseBuySheetGrid(grid);
+      if (id !== request.current) return;
       setFile({ name: picked.name, sha, sheetName, grid });
       setParsed(result);
     } catch (e: any) {
-      setError(e?.message ?? String(e));
+      if (id === request.current) setError(e?.message ?? String(e));
     } finally {
-      setBusy(false);
+      if (id === request.current) setBusy(false);
     }
   };
 
@@ -181,11 +192,12 @@ export function BuySheetImportDialog({ open, onClose, onApplied, customerOptions
     : !parsed ? "This file could not be read as a buy sheet (see the message above)."
     : !customer ? "Choose the customer first."
     : !preview ? "Press Preview first. Import unlocks once the preview shows what will change."
+    : previewDirty ? "Press Preview to check the changed master SKUs before importing."
     : preview.applied ? "This sheet is imported."
     : isRevision ? "Import is stopped because this sheet revises one already imported (see the red note above)."
     : (counts.new ?? 0) + (counts.updated ?? 0) === 0
       ? (counts.held ?? 0) > 0
-        ? "Nothing to import yet: type each pack's master SKU (assortment #) from JamieLynn in the boxes above, then Import unlocks."
+        ? "Nothing to import yet: type each pack's master SKU (assortment #) from JamieLynn in the boxes above, then press Preview."
         : "Nothing to import: every line on this sheet is already in OrderList with the same quantities."
     : null;
 
@@ -206,6 +218,7 @@ export function BuySheetImportDialog({ open, onClose, onApplied, customerOptions
             <select
               aria-label="Customer"
               className="h-9 rounded-md border bg-background px-2"
+              disabled={busy}
               value={customer}
               onChange={(e) => { setCustomerId(e.target.value); setPreview(null); }}
             >
@@ -215,7 +228,7 @@ export function BuySheetImportDialog({ open, onClose, onApplied, customerOptions
           </label>
           <label className="flex flex-col gap-1">
             Buy sheet (.xlsx)
-            <Input aria-label="Buy sheet file" type="file" accept=".xlsx" onChange={(e) => void onFile(e.target.files?.[0])} />
+            <Input aria-label="Buy sheet file" disabled={busy} type="file" accept=".xlsx" onChange={(e) => void onFile(e.target.files?.[0])} />
           </label>
           <Button type="button" disabled={!parsed || !customer || busy} onClick={() => void runPreview()}>
             Preview
@@ -264,8 +277,12 @@ export function BuySheetImportDialog({ open, onClose, onApplied, customerOptions
                       placeholder="Master SKU"
                       className="h-8 w-36"
                       value={masterSkus[a.group] ?? ""}
-                      onChange={(e) => setMasterSkus((prev) => ({ ...prev, [a.group]: e.target.value }))}
-                      onBlur={() => { if (preview && !preview.applied) void runPreview(); }}
+                      disabled={busy || preview.applied}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        setMasterSkus((prev) => ({ ...prev, [a.group]: value }));
+                        setPreviewDirty(true);
+                      }}
                     />
                   </div>
                 ))}
@@ -281,7 +298,7 @@ export function BuySheetImportDialog({ open, onClose, onApplied, customerOptions
               </thead>
               <tbody>
                 {preview.lines.filter((l) => l.outcome !== "skipped").map((l) => (
-                  <tr key={`${l.sku}|${l.delivery_date}`} className="border-b">
+                  <tr key={`${l.sku}|${l.delivery_date}|${l.group}|${l.order_number ?? ""}`} className="border-b">
                     <td className="p-1">{OUTCOME_LABEL[l.outcome]}</td>
                     <td className="p-1">{l.order_number ?? ""}</td>
                     <td className="p-1">{l.sku}</td>
