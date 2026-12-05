@@ -23,7 +23,7 @@ not maintain a competing copy of a business rule.
 
 Always start with:
 
-- `AGENTS.md` (this file)
+- [AGENTS.md](../AGENTS.md)
 - `HANDOFF.md` **if it exists** — unfinished/in-progress work; required reading before continuing anything.
 
 Active plans (read STATUS first; do not re-derive completed steps):
