@@ -369,3 +369,16 @@ test("2421 rejects an absent watermark, half-recorded pairs, future cutoffs and 
   missingParams.rebuild_op_state = { status: "queued", params: { watermark_protocol: 1, changed_cutoff: "not-a-time", rebuild_mode: "incremental" } };
   assert.throws(() => evaluateWatermark2421(missingParams), ProofFailure);
 });
+
+test("2421 requires a successful run even when a pending run exists", () => {
+  const state = goodState2421();
+  for (const watermark of [{}, { pending_run_id: "run-pending", pending_cutoff: "2026-11-13T06:00:00Z" }]) {
+    assert.throws(() => evaluateWatermark2421({ ...state, watermark_state: watermark }), /no recorded successful run/);
+  }
+});
+
+test("2421 rejects otherwise valid rebuild params without a protocol marker", () => {
+  const state = goodState2421();
+  delete state.rebuild_op_state.params.watermark_protocol;
+  assert.throws(() => evaluateWatermark2421(state), /watermark_protocol/);
+});

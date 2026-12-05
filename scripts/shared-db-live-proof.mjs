@@ -1127,6 +1127,7 @@ export function evaluateWatermark2421(proof) {
     const hasId = typeof watermark[idKey] === "string" && watermark[idKey].length > 0;
     const hasCutoff = typeof watermark[cutoffKey] === "string" && watermark[cutoffKey].length > 0;
     if (hasId !== hasCutoff) fail(`2421 watermark ${idKey}/${cutoffKey} are not recorded together`);
+    if (idKey === "last_successful_run_id" && !hasId) fail("2421 watermark has no recorded successful run");
     if (hasCutoff) {
       const at = Date.parse(watermark[cutoffKey]);
       if (!Number.isFinite(at)) fail(`2421 watermark ${cutoffKey} is not a timestamp`);
@@ -1142,14 +1143,12 @@ export function evaluateWatermark2421(proof) {
   const op = proof.rebuild_op_state;
   if (op && typeof op === "object" && !Array.isArray(op) && op.params && typeof op.params === "object") {
     const protocol = op.params.watermark_protocol;
-    if (protocol !== undefined && Number(protocol) !== 1) fail(`2421 rebuild params watermark_protocol is ${JSON.stringify(protocol)}`);
-    if (Number(protocol) === 1) {
-      if (!("changed_since" in op.params)) fail("2421 protocol run params lack changed_since");
-      const cutoff = Date.parse(op.params.changed_cutoff);
-      if (!Number.isFinite(cutoff)) fail("2421 protocol run params lack a parsable changed_cutoff");
-      if (!["full", "incremental"].includes(op.params.rebuild_mode)) {
-        fail(`2421 protocol run params rebuild_mode is ${JSON.stringify(op.params.rebuild_mode)}`);
-      }
+    if (protocol !== 1) fail(`2421 rebuild params watermark_protocol is ${JSON.stringify(protocol)}`);
+    if (!("changed_since" in op.params)) fail("2421 protocol run params lack changed_since");
+    const cutoff = Date.parse(op.params.changed_cutoff);
+    if (!Number.isFinite(cutoff)) fail("2421 protocol run params lack a parsable changed_cutoff");
+    if (!["full", "incremental"].includes(op.params.rebuild_mode)) {
+      fail(`2421 protocol run params rebuild_mode is ${JSON.stringify(op.params.rebuild_mode)}`);
     }
   }
   return {
