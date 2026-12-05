@@ -78,21 +78,39 @@ export function BuySheetImportDialog({ open, onClose, onApplied, customerOptions
   const [error, setError] = useState<string | null>(null);
   const [itemInfo, setItemInfo] = useState<Record<string, { itemDescription: string | null; licensor: string | null }>>({});
 
+  const [itemNotice, setItemNotice] = useState<"loading" | "unavailable" | null>(null);
+
   // Item Master details for the sheet's styles, for the assortment description suggestion.
   // sku_normalized is lower-case in api.dam_order_list.
   useEffect(() => {
     const skus = [...new Set((parsed?.lines ?? []).map((l) => l.sku.trim().toLowerCase()))];
-    if (skus.length === 0) { setItemInfo({}); return; }
+    setItemInfo({});
+    setItemNotice(skus.length ? "loading" : null);
+    if (!skus.length) return;
     let cancelled = false;
-    void (supabase as any).schema("api").from("dam_order_list")
-      .select("sku_normalized,item_description,master_data_licensor")
-      .in("sku_normalized", skus).not("item_id", "is", null).limit(2000)
-      .then(({ data }: { data: Array<{ sku_normalized: string; item_description: string | null; master_data_licensor: string | null }> | null }) => {
-        if (cancelled) return;
-        const info: Record<string, { itemDescription: string | null; licensor: string | null }> = {};
-        for (const r of data ?? []) info[r.sku_normalized] ??= { itemDescription: r.item_description, licensor: r.master_data_licensor };
+    async function loadDetails() {
+      const info: typeof itemInfo = {};
+      try {
+        for (let start = 0; start < skus.length; start += 8) {
+          await Promise.all(skus.slice(start, start + 8).map(async (sku) => {
+            const { data, error } = await (supabase as any).schema("api").from("dam_order_list")
+              .select("item_description,master_data_licensor")
+              .eq("sku_normalized", sku).not("item_id", "is", null)
+              .order("item_description", { nullsFirst: false })
+              .order("master_data_licensor", { nullsFirst: false })
+              .order("order_line_id").limit(1);
+            if (error) throw error;
+            if (data?.[0]) info[sku] = { itemDescription: data[0].item_description, licensor: data[0].master_data_licensor };
+          }));
+          if (cancelled) return;
+        }
         setItemInfo(info);
-      });
+        setItemNotice(null);
+      } catch {
+        if (!cancelled) setItemNotice("unavailable");
+      }
+    }
+    void loadDetails();
     return () => { cancelled = true; };
   }, [parsed]);
 
@@ -266,12 +284,21 @@ export function BuySheetImportDialog({ open, onClose, onApplied, customerOptions
             {assortments.length > 0 && (
               <div className="space-y-1 rounded border p-2">
                 <p>For each pack: copy the description for JamieLynn, then type the master SKU (assortment #) she gives you. No PO # is needed; production POs are added later.</p>
+                {itemNotice && <p role="status">{itemNotice === "loading" ? "Loading Item Master details…" : "Item Master details unavailable. Descriptions use the buy sheet only."}</p>}
                 {assortments.map((a) => (
                   <div key={a.group} className="flex items-center gap-2 text-xs">
                     <span className="w-40 shrink-0">Ship {a.group.split("|")[0]}, pack {a.group.split("|")[1]}</span>
                     <code className="flex-1 rounded bg-muted px-1" title={a.skus.join(", ")}>{a.description}</code>
                     <Button type="button" size="sm" variant="outline" aria-label={`Copy description for ${a.group}`}
-                      onClick={() => { void navigator.clipboard?.writeText(a.description); toast.success("Description copied"); }}>
+                      disabled={itemNotice === "loading"}
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(a.description);
+                          toast.success("Description copied");
+                        } catch {
+                          toast.error("Could not copy. Select the description and copy it by hand.");
+                        }
+                      }}>
                       Copy
                     </Button>
                     <Input
