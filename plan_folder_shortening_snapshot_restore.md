@@ -1,5 +1,5 @@
 ---
-summary: Shorten NAS folder names and make restore-from-snapshot follow renames (#963); phases 1-4 landed, snapshot restore remains; read STATUS first.
+summary: Snapshot restore is live and staged NAS folder renames are underway (#963).
 kind: plan
 status: open
 read-when: continuing NAS folder shortening (#963)
@@ -13,7 +13,7 @@ Written 2026-11-11 (New York time) by Claude on `hetz`, from a brainstorm with A
 
 ## STATUS — read this first
 
-Phases 0–3 are done (restore from snapshot is live, admin only; PopDAM reads both old and short folder names). Next: Phase 4. Nothing on the NAS has been renamed.
+Phases 0–3 are done (restore from snapshot is live, admin only; PopDAM reads both old and short folder names). The Phase 4 rename list is frozen and the Phase 5 pilot passed.
 
 | Step | State | Date | Evidence |
 |---|---|---|---|
@@ -134,7 +134,7 @@ Nothing for this plan is built. All references below are to `main` at commit `28
 - On ingest, `agent-api` looks for an existing asset with the same `quick_hash` **and** filename at a different path, and only treats it as a move if there is **exactly one** candidate: `supabase/functions/agent-api/index.ts:1119-1131`. It then updates `relative_path` and writes a history row (`:1173-1177`).
 - `quick_hash` is a *sampled* hash (first 64 KB + last 64 KB + size) — distinct files can collide, and identical copies are common (`index.ts:1099-1117`).
 - History table as the app uses it: `public.asset_path_history (id, asset_id, old_relative_path, new_relative_path, detected_at)` — `supabase/migrations/20260220125350_1b4ac457-e648-499a-a8e7-a6f6e01eb542.sql:123-129`. Other writers: stale-asset retirement (`index.ts:1398`) and the explicit `move-asset` action (`handleMoveAsset`, `index.ts:1464`, insert at `:1508`).
-- **History is deleted after 90 days** by cron job `purge-asset-path-history-old-rows` (`supabase/migrations/20260506110948_queue_and_history_retention_crons.sql:24-33`). The table once reached ~4.7M rows (`supabase/migrations/20260619131239_…sql:1`).
+- Before Phase 1, **history was deleted after 90 days** (now 400 days) by cron job `purge-asset-path-history-old-rows` (`supabase/migrations/20260506110948_queue_and_history_retention_crons.sql:24-33`). The table once reached ~4.7M rows (`supabase/migrations/20260619131239_…sql:1`).
 - The shared-db mirror also shows a differently shaped `dam.asset_path_history (old_path, new_path, changed_at, source_system, metadata)` at `shared-db/supabase/migrations/20260621151024_domain_tables.sql:289-297`. **Which object is live, and whether `public.asset_path_history` is now a view over it, is unverified — step 0.2.**
 - The only reader in the UI: `src/components/library/AssetDetailPanel.tsx:240-253` (last 10 moves).
 
@@ -166,7 +166,7 @@ Nothing for this plan is built. All references below are to `main` at commit `28
 
 1. **Renaming folders does not destroy history.** A btrfs snapshot is frozen; every snapshot taken before a rename still holds the file at its old path. The only thing lost is *discoverability*: Synology's built-in "browse previous versions" on a renamed folder only reaches back to rename day, because it looks for the same path in each snapshot. Fix = translate the path, which needs a rename record.
 2. **File names do not change**, so a file is always findable in an old snapshot by name. The rename record makes it exact and fast instead of a search.
-3. **The existing move history cannot serve as the rename record.** It is per-asset (millions of rows for a mass rename — this table already hit 4.7M rows and had to be pruned) and is purged after 90 days, while snapshots go back about 5.5 months. A folder-level record is thousands of rows and can be kept forever.
+3. **The existing move history cannot serve as the rename record.** It is per-asset (millions of rows for a mass rename — this table already hit 4.7M rows and had to be pruned) and at the time was purged after 90 days, while snapshots went back about 5.5 months. A folder-level record is thousands of rows and can be kept forever.
 4. **The 90-day purge also hurts the restore feature for ordinary moves.** A file that a designer moved 4 months ago cannot be traced to its older location today. Step 1.3 addresses this.
 5. **A full rescan is NOT a safe way to update PopDAM after a mass rename.** Albert's instinct was "popdam is easy, it'll all be updated once a full scan completes". But move detection requires exactly one asset with the same sampled hash and filename (`agent-api/index.ts:1119-1131`). Duplicate copies and hash collisions fall through, get ingested as **new** assets, and the old rows are later retired — losing their tags, AI metadata, and style-group links. PopDAM's stored paths must therefore be rewritten directly, folder by folder, in step with the renames (D4).
 6. **The Stage/Customer/Program rule uses exact string compares**, so renaming `In Development` or `Customer Adopted` today would silently blank `customer` and `program` on every file under them and change the `stage` value, emptying the Stage filter. PopDAM must be taught both spellings and deployed **before** any rename (Phase 3).
@@ -182,7 +182,7 @@ Nothing for this plan is built. All references below are to `main` at commit `28
 | Keep the old-to-new list as a spreadsheet / document | Albert asked whether it "exists in the system" or is "paperwork that has to be handled manually". Paperwork gets lost and cannot drive an automatic restore. It lives in the database. |
 | Leave old names behind as shortcuts (symlinks) so nothing breaks | Symlinks behave inconsistently over Windows file sharing and Synology Drive, would be scanned as clutter, and leave the long names visible — the thing being removed. Not pursued. |
 | Let a full PopDAM rescan pick up the renames | Finding 5: duplicates and hash collisions become new assets and lose metadata; and it would write millions of history rows. |
-| Use `asset_path_history` as the rename record | Finding 3: wrong grain, purged at 90 days. |
+| Use `asset_path_history` as the rename record | Finding 3: wrong grain, then purged at 90 days. |
 | A "restore" button for designers | Albert: only he restores files. Admin-only. |
 | Restore over the current file | Albert chose "restore beside the current file" (2026-11-11). |
 | Rename everything in one night | No way to observe ShareSync, backup, and Synology Drive behaviour before committing. Staged with a pilot instead (Phase 5). |
