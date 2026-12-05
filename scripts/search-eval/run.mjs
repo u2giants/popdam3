@@ -115,8 +115,12 @@ const persist = () => {
 // Warm the edge-function isolates so cold starts don't inflate the first
 // few timed searches. Five short queries are enough to load modules and
 // the spelling vocabulary on each active isolate.
-for (const warm of ["a", "b", "c", "d", "e"]) {
-  await damSearch(`warmup ${warm}`).catch(() => {});
+const engines = Object.keys(rows);
+const pending = set.cases.some(testCase => engines.some(engine => testCase[engine] && !raw[testCase.id]?.[engine]));
+if (pending) {
+  for (const warm of ["a", "b", "c", "d", "e"]) {
+    await damSearch(`warmup ${warm}`).catch(() => {});
+  }
 }
 for (const testCase of set.cases) {
   raw[testCase.id] ??= {};
