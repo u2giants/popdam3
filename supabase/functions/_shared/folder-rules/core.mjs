@@ -293,6 +293,10 @@ export function proposeName(name, relParents, rules, opts = {}) {
   return { name: n, applied };
 }
 
+export function hasSystemFolder(path) {
+  return path.split("/").some((s) => s === "@eaDir" || s === "#recycle" || s === "#snapshot");
+}
+
 /**
  * Plan renames for a full folder listing. dirs: array of paths relative to
  * the share, all under rules.root. Returns { renames, attention, map }.
@@ -301,7 +305,7 @@ export function planRenames(dirs, rules, opts = {}) {
   const root = rules.root;
   const rel = dirs
     .filter((d) => d === root || d.startsWith(`${root}/`))
-    .filter((d) => !d.split("/").some((s) => s === "@eaDir" || s === "#recycle" || s === "#snapshot"));
+    .filter((d) => !hasSystemFolder(d));
   const sorted = [...new Set(rel)].sort((a, b) => {
     const da = a.split("/").length;
     const db = b.split("/").length;

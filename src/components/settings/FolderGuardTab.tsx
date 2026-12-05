@@ -10,7 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Loader2, RefreshCw } from "lucide-react";
 import { formatDateTime } from "@/lib/format-date";
 
-const ROOT = "Decor/Character Licensed/____New Structure/";
+const ROOT = rules.root + "/";
 const short = (p: string) => (p.startsWith(ROOT) ? p.slice(ROOT.length) : p);
 
 async function loadReport() {
@@ -38,13 +38,14 @@ export default function FolderGuardTab() {
           Folders under the design tree that break the naming rules, or hold files whose location is too long for
           Windows programs. Suggested names only — nothing is renamed from this screen.
         </p>
-        {q.isLoading && <p><Loader2 className="inline h-4 w-4 animate-spin" /> Checking every file…</p>}
+        {q.isLoading && <p><Loader2 className="inline h-4 w-4 animate-spin" /> Checking indexed assets…</p>}
         {q.error && <p className="text-destructive">{String((q.error as Error).message)}</p>}
         {r && (
           <>
             <p data-testid="folder-guard-summary">
-              Checked {r.files_checked.toLocaleString()} files in {r.folders_checked.toLocaleString()} folders at{" "}
+              Checked {r.files_checked.toLocaleString()} indexed assets in {r.folders_checked.toLocaleString()} folders at{" "}
               {formatDateTime(r.generated_at)}. {r.rule_breaking_total.toLocaleString()} folders break the naming rules;{" "}
+              {r.attention_total.toLocaleString()} folders need attention.{" "}
               {r.over_length_total.toLocaleString()} folders hold {r.files_over.toLocaleString()} files longer than{" "}
               {r.target_max_path} characters.
             </p>
@@ -61,6 +62,16 @@ export default function FolderGuardTab() {
                 ))}
               </TableBody>
             </Table>
+            {r.attention.length > 0 && (
+              <>
+                <h3 className="font-medium">Folders needing attention (first {r.attention.length})</h3>
+                <ul className="list-disc pl-5">
+                  {r.attention.map((x) => (
+                    <li key={x.old_path + ":" + x.kind}><span className="font-mono text-xs">{short(x.old_path)}</span> — {x.kind.replaceAll("_", " ")} ({x.note})</li>
+                  ))}
+                </ul>
+              </>
+            )}
             <h3 className="font-medium">Folders with files over {r.target_max_path} characters (longest first, first {r.over_length.length})</h3>
             <Table>
               <TableHeader><TableRow><TableHead>Folder</TableHead><TableHead>Files</TableHead><TableHead>Longest</TableHead><TableHead>After rules</TableHead><TableHead>Suggested folder</TableHead></TableRow></TableHeader>
