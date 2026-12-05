@@ -30,6 +30,8 @@ same stamp.
 | `POST /embed-text` | `{text}` (1–8000 characters) | `{ok, dim, model, vector[768], took_ms}` |
 | `POST /embed-text-batch` | `{texts: [up to 16, each 1–8000 characters]}` | `{ok, dim, model, vectors[768][], text_dim, text_model, text_vectors[1024][], took_ms}` |
 
+The batch route omits the three text-meaning fields when Qwen is unavailable. Health omits its text-model fields if Qwen initialization fails.
+
 Auth: optional `X-Embed-Key` header matching `EMBED_API_KEY` (open if unset).
 
 The service answers ONE CPU forward pass per request and serialises concurrent
@@ -46,7 +48,6 @@ nothing.
 
 ```bash
 docker build -t te-test apps/text-embed
-docker run --rm te-test python -m pytest -q test_main.py
 ```
 
 ## Run locally (edge-dev GPU)

@@ -1,6 +1,4 @@
-"""Tests for the text-embed service. Run inside the image (models baked in):
-    docker run --rm -e EMBED_API_KEY=k <image> python -m pytest -q test_main.py
-"""
+"""Model-backed tests run during the image build."""
 import math
 import os
 
@@ -55,17 +53,34 @@ def test_batch_padding_does_not_change_vectors():
     assert _cos(alone, padded) > 0.999
 
 
-def test_prefix_cache_matches_full_forward():
+def test_prefix_cache_matches_full_forward(monkeypatch):
     qs = ["marie frame", "spiderman lap desk", "nightmare before christmas jack skellington sign"]
-    for a, b in zip(main._embed_query_texts(qs), main._embed_query_texts_full(qs)):
+    expected = main._embed_query_texts_full(qs)
+    def unexpected_fallback(texts):
+        raise AssertionError("prefix cache bypassed")
+    monkeypatch.setattr(main, "_embed_query_texts_full", unexpected_fallback)
+    for a, b in zip(main._embed_query_texts(qs), expected, strict=True):
         assert _cos(a, b) > 0.9999
 
 
 def test_long_query_truncated():
     # Longest text the service accepts (#1105): still cut to TEXT_MAX_TOKENS.
     long = ("frame " * main.TEXT_MAX_CHARS)[: main.TEXT_MAX_CHARS]
-    body = client.post("/embed-text-batch", json={"texts": [long]}, headers=H).json()
-    assert len(body["text_vectors"][0]) == 1024
+    lengths = []
+    def record_length(module, args, kwargs):
+        lengths.append(kwargs["attention_mask"].shape[1])
+    with main._text_model.register_forward_pre_hook(record_length, with_kwargs=True):
+        main._embed_query_texts([long])
+    assert lengths == [len(main._prefix_ids) + main.TEXT_MAX_TOKENS]
+
+
+def test_qwen_failure_preserves_pictures(monkeypatch):
+    def broken(texts):
+        raise RuntimeError("Qwen unavailable")
+    monkeypatch.setattr(main, "_embed_query_texts", broken)
+    body = client.post("/embed-text-batch", json={"texts": ["frame"]}, headers=H).json()
+    assert len(body["vectors"][0]) == 768
+    assert "text_vectors" not in body
 
 
 def test_single_and_batch_share_one_text_limit():
