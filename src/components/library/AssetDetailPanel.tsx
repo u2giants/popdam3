@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Asset } from "@/types/assets";
-import { getPathDisplayModes, getUserSyncRoot, setUserSyncRoot } from "@/lib/path-utils";
+import { getAssetDisplayName, getPathDisplayModes, getUserSyncRoot, setUserSyncRoot } from "@/lib/path-utils";
 import { getOpenFolderUri, buildOpenFolderUri, getPreferredPathMode, setPreferredPathMode, type PathMode } from "@/lib/open-folder";
 import { formatFilename } from "@/lib/format-filename";
 import { buildMockupUrl, type MockupRoute } from "@/lib/mockup-tool";
@@ -103,7 +103,7 @@ function openMockupTool(asset: Asset) {
     ? "clock"
     : "canvas";
   const win = window.open(
-    buildMockupUrl({ art: asset.thumbnail_url, name: asset.relative_path.split("/").pop() || asset.filename, route }),
+    buildMockupUrl({ art: asset.thumbnail_url, name: getAssetDisplayName(asset), route }),
     "_blank",
     "noopener",
   );
@@ -213,9 +213,7 @@ export default function AssetDetailPanel({ asset, onClose, onOpenGroup, width = 
   const fileType = (asset.file_type ?? "").toLowerCase();
   const typeColor = getTypeColor(fileType);
   const typeHue = getTypeHue(fileType);
-  // The exact disk name is the basename of relative_path: the filename column
-  // may hold a pre-#1233 trimmed name (" x.ai" stored as "x.ai").
-  const displayName = asset.relative_path.split("/").pop() || asset.filename;
+  const displayName = getAssetDisplayName(asset);
 
   // ── NAS config ──────────────────────────────────────────────
   const nasConfig = useNasConfig();

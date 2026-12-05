@@ -1,3 +1,4 @@
+import { getAssetDisplayName } from "@/lib/path-utils";
 import type { Asset } from "@/types/assets";
 import { ImageOff } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -111,6 +112,7 @@ export default function AssetListView({ assets, selectedIds, onSelect, isLoading
       {/* Rows */}
       <div>
         {assets.map((asset) => {
+          const displayName = getAssetDisplayName(asset);
           const selected = selectedIds.has(asset.id);
           const superseded = isSuperseded(asset);
           const skuLine = asset.sku ?? null;
@@ -137,9 +139,9 @@ export default function AssetListView({ assets, selectedIds, onSelect, isLoading
               <div className="min-w-0 pr-3">
                 <div
                   className="truncate font-mono text-[12.5px] font-semibold leading-tight"
-                  title={asset.filename}
+                  title={displayName}
                 >
-                  {asset.filename}
+                  {displayName}
                 </div>
                 <div
                   className="text-[11px] leading-tight mt-0.5"
