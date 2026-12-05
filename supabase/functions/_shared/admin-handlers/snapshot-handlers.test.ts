@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { requiredAuth } from "../admin-action-access.ts";
 import {
   getResult,
   reportResult,
@@ -76,12 +77,11 @@ describe("snapshot restore requests (popdam3#963)", () => {
 
   it("non-admin cannot list or restore", () => {
     const src = readFileSync(new URL("../../admin-api/index.ts", import.meta.url), "utf-8");
-    const block = src.slice(src.indexOf("const USER_ACCESSIBLE_ACTIONS"), src.indexOf("]);", src.indexOf("const USER_ACCESSIBLE_ACTIONS")));
     for (const a of ["request-snapshot-versions", "get-snapshot-versions-result", "request-snapshot-restore", "get-snapshot-restore-result"]) {
       expect(src).toContain(`case "${a}"`);
-      expect(block).not.toContain(a);
+      expect(requiredAuth(a)).toBe("admin");
     }
-    expect(src).toMatch(/USER_ACCESSIBLE_ACTIONS\.has\(action\) \? await authenticateUser\(req\) : await authenticateAdmin\(req\)/);
+    expect(src).toContain('requiredAuth(action) === "user"');
   });
 
   it("versions request carries server-computed candidates and is delivered to the bridge", async () => {
