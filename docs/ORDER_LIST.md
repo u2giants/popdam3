@@ -153,11 +153,10 @@ with no D-number (e.g. sheet row 12212) are not keyed by reference and stay.
 
 Burlington sends a "PURCHASE ORDER WORKSHEET - DOMESTIC" bulk buy (HFC /
 up-front production) 1–2 months before its official PO. On `/orders`,
-**Import buy sheet** lets any signed-in user upload it instead of hand-typing
+**Burlington → Import buy sheet (HFC)** lets any signed-in user upload it instead of hand-typing
 the buy:
 
-1. Choose the customer (canonical customer list, Burlington by default) and
-   the `.xlsx`. The browser reads the sheet (`src/lib/buy-sheet-import.ts`) and
+1. Choose the Burlington `.xlsx`. The browser reads the sheet (`src/lib/buy-sheet-import.ts`) and
    shows styles and unit totals per delivery.
 2. **Preview** calls `public.import_dam_buy_sheet(..., p_apply => false)`
    (shared-db [#6008](https://github.com/popcre/shared-db/issues/6008)) and lists
