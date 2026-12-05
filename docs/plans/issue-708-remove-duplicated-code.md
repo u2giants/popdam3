@@ -12,21 +12,20 @@ Written 2026-11-04 by Claude (plan only; no implementation started).
 
 ## STATUS
 
-**Superseded STATUS (2026-11-25):** issue #708 is closed; Steps 2–7 landed in PR #850 and PR #856. Remaining review findings (#851, #857) are planned in [issue-851-857-duplicated-code-followups.md](issue-851-857-duplicated-code-followups.md), whose Step 7 rewrites this table.
+Issue #708 is closed. The original implementation steps below are historical.
+The [follow-up plan for #851 and #857](issue-851-857-duplicated-code-followups.md) tracks remaining verification.
 
-| # | Step | State | Evidence / notes |
-|---|------|-------|------------------|
-| 1 | Worktree + branch | ⬜ open | |
-| 2 | One `useNasConfig` hook; three `["nas-config"]` queries replaced | ⬜ open | all three still present (§5) |
-| 3 | `admin-api/index.ts` imports `isTransientError`/`withRetry` from `_shared/admin-utils.ts` | ⬜ open | copies at `admin-api/index.ts:234-257` |
-| 4 | One `generatePairingCode()`; four inline generators replaced | ⬜ open | four copies (§5) |
-| 5 | Shared search-resolver factory for `useAssets`/`useStyleGroups` | ⬜ open | five mirrored functions each (§5) |
-| 6 | Decide and record `meta-direct` Windows-only answer on #708 | ⬜ open | intended (§6.5) — needs the one-line record on the issue |
-| 7 | Agent drift: move `logger` and `tenant-supervisor` into `packages/agent-common`; record the other four as intentionally divergent | ⬜ open | drift counts in §5 |
-| 8 | PR, CI, merge, deploy verification | ⬜ open | |
-| 9 | Live proof on #708, close | ⬜ open | `- [ ] live proof` stays on #708 |
-
-**Where a fresh session starts:** Step 1, after confirming PR #713 and the #471 dead-code PR (`docs/plans/issue-471-dead-code-removal.md`) are merged — this plan touches `admin-api/index.ts` and the agents, which both of those also touch. Phases: Steps 2–5 are the frontend/edge-function phase (one PR); Steps 6–7 are the agent phase and may be a second PR if context runs short (natural cut point after Step 5).
+| # | Step | State and evidence |
+|---|------|--------------------|
+| 1 | Worktree and branch | Completed for PRs #850 and #856. |
+| 2 | NAS configuration | #850 split the cache keys. The #851 fix consolidates the three readers and their error handling. |
+| 3 | Retry helpers | Shared in #850 (`9255ca69a`). The #851 fix removes the unused import. |
+| 4 | Pairing codes | Generator shared in #850. |
+| 5 | Search resolvers | Factory shared in #850 with separate per-entity caches. |
+| 6 | Windows-only meta-direct route | Bridge source records the reason in #856 (`9c99c1dda`). |
+| 7 | Agent duplication | #850 shared the logger. #856 documented separate supervisor install contracts and platform policies. The #851 fix adds the PDF sampler headers and regression tests. |
+| 8 | Delivery | Original changes merged in #850 and #856. Follow-up delivery is tracked separately. |
+| 9 | Live proof | Follow-up verification remains open in the linked plan. |
 
 ---
 
