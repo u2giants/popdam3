@@ -21,6 +21,11 @@ test("flags un-aliased customer folder and over-length files with suggestion", (
   assert.ok(r.over_length[0].longest_after_rules < r.over_length[0].longest);
 });
 
+test("system folders are excluded from every report count", () => {
+  const paths = ["@eaDir", "#recycle", "#snapshot"].map(folder => `${R}/In Development/${folder}/${"x".repeat(220)}.ai`);
+  assert.deepEqual(folderGuard(paths, rules), folderGuard([], rules));
+});
+
 test("clean tree reports nothing", () => {
   const r = folderGuard([`${R}/In Dev/Cust Adopted/Aldi/Spring/a.ai`, "Other/x.ai"], rules);
   assert.equal(r.files_checked, 1);
