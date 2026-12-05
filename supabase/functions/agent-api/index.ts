@@ -1200,7 +1200,7 @@ async function handleIngest(
   // basename (#1233) so a renamed copy can never steal a record. The
   // (quick_hash, basename) match stays as the last resort for records ingested
   // before the identity columns — it is a SAMPLED hint that collides for
-  // template-derived files (#51), with its existing guard rails:
+  // template-derived files (docs/archive/quirks-fixed-history.md #51), with its existing guard rails:
   //   - skip move detection for 0-byte files (constant hash);
   //   - require the EXACT disk basename of relative_path (a same-hash file
   //     whose disk name differs by as little as a leading space is a different

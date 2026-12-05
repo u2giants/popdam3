@@ -184,7 +184,7 @@ Cloud/API requirements:
 - Ambiguous same-hash/same-name candidates must fall through to create/update by path, not flip a shared asset row.
 - Because this match is a hint, it cannot alone prove that a record whose file is gone from the NAS is a move: the missing-file step hides only when a live record at another path shares the identity and the pair passes `staleRetirementRefusal` (§3.5, #1198), and even that can collide for template-derived files. Foolproof move identity (NAS file identity plus a full-content fallback) is separate work (#1198).
 
-This guard was added in bridge v1.16.2 and the matching `agent-api` after duplicate copies caused asset rows to "flip-flap" between paths and bloated `asset_path_history`. See `docs/KNOWN_QUIRKS.md` #51.
+This guard was added in bridge v1.16.2 and the matching `agent-api` after duplicate copies caused asset rows to "flip-flap" between paths and bloated `asset_path_history`. See [archived quirk #51](archive/quirks-fixed-history.md#51-quick_hash-collisions-and-duplicate-copies-can-make-assets-flip-flap-between-folders-fixed-forward--cleaned-2026-06-20).
 
 ---
 
