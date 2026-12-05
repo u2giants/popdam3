@@ -1,8 +1,10 @@
 # Phase 2 live proof — restore from snapshot (#963, step 2.7)
 
-Date: 2026-11-11, about 6:50 PM EST (America/New_York). Site: https://dam.designflow.app, frontend build `829da81`,
+Date: 2026-11-11. Site: https://dam.designflow.app, frontend build `829da81`,
 bridge helper build `baa75e2` (PR #971), database objects from popcre/shared-db#6078 (production apply run
-43122565603 → production apply succeeded 2026-11-11 ~6:55 PM EST).
+43122565603 → production apply succeeded 2026-11-11 ~6:55 PM EST). This time marks completion of the whole run. The successful lookup in result 1 establishes that
+`dam_asset_path_candidates` was available before the restore. The evidence does not timestamp the function
+installation or the restore precisely enough to order the restore against run completion.
 
 Signed in as the PopDAM administrator tester (1Password `vibe_coding`, administrator tester item).
 
