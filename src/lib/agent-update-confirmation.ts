@@ -16,8 +16,8 @@ export function isStatusForRequest(status: UpdateStatus | null | undefined, requ
   const reported = ms(status.reported_at);
   const requested = ms(requestedAt);
   if (Number.isNaN(reported) || Number.isNaN(requested)) return false;
-  if (status.agent_type !== undefined && status.agent_type !== "bridge") return false;
-  return reported >= requested;
+  if (status.agent_type !== "bridge") return false;
+  return reported >= requested - 2_000;
 }
 
 export interface InstallBaseline {
@@ -37,7 +37,7 @@ export function isInstallConfirmed(agent: AgentRow | null | undefined, base: Ins
   const vi = (agent.version_info as Record<string, unknown> | null) || {};
   const sha = typeof vi.build_sha === "string" ? vi.build_sha : null;
   const version = typeof vi.version === "string" ? vi.version : null;
-  if (base.targetSha && sha) return sha === base.targetSha;
+  if (base.targetSha) return sha !== null && sha === base.targetSha;
   if (base.targetVersion && version) return version === base.targetVersion;
   // No published target known: require evidence the build actually changed.
   if (base.fromSha && sha) return sha !== base.fromSha;

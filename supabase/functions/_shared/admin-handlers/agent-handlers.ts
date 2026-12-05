@@ -709,26 +709,34 @@ export async function handleTriggerAgentUpdate(
     return err("update_action must be 'check' or 'apply'");
   }
 
+  const agentType = body.agent_type;
+  if (agentType !== "bridge" && agentType !== "windows-render" && agentType !== "all") {
+    return err("agent_type must be 'bridge', 'windows-render' or 'all'");
+  }
+
   const db = serviceClient();
   const requestId = crypto.randomUUID();
   const actorId = userId === "system" ? null : userId;
   const requestedAt = new Date().toISOString();
 
-  const { error } = await db.from("admin_config").upsert({
-    key: "AGENT_UPDATE_REQUEST",
-    value: {
-      request_id: requestId,
-      requested_at: requestedAt,
-      requested_by: actorId,
-      action,
-    },
-    updated_at: new Date().toISOString(),
-    updated_by: actorId,
-  });
+  if (agentType !== "windows-render") {
+    const { error } = await db.from("admin_config").upsert({
+      key: "AGENT_UPDATE_REQUEST",
+      value: {
+        request_id: requestId,
+        requested_at: requestedAt,
+        requested_by: actorId,
+        action,
+        agent_type: agentType,
+      },
+      updated_at: new Date().toISOString(),
+      updated_by: actorId,
+    });
 
-  if (error) return err(error.message, 500);
+    if (error) return err(error.message, 500);
+  }
 
-  if (!shouldFlagWindowsRenderers(action, body.agent_type)) {
+  if (!shouldFlagWindowsRenderers(action, agentType)) {
     return json({ ok: true, request_id: requestId, requested_at: requestedAt });
   }
 
