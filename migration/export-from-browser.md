@@ -1,7 +1,7 @@
 # Export Data from Lovable Cloud — Browser Method
 
 Since Lovable Cloud doesn't show you the Service Role Key, use this method instead.
-You'll call the export function **from your browser** while logged in as admin.
+You'll call the export function **from your browser** while logged in as admin. If the row count fails, the endpoint returns HTTP 500 with a JSON `error` message. Discard that download and retry.
 
 ---
 
