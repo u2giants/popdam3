@@ -60,7 +60,7 @@ import { getSharedPopdamKey, getSharedPopdamRuntimeConfig, unsealSharedApiKey } 
 import { persistDamRenderCompletion } from "../_shared/dam-render-completion.ts";
 import { writeWithRetry } from "../_shared/sg-render-completion.ts";
 import { optionalNumber, optionalString, requireCanonicalRelativePath, requireExactString, requireNumber, requireString } from "../_shared/validators.ts";
-import { pickMoveCandidate } from "../_shared/move-candidates.ts";
+import { findPagedMoveCandidate } from "../_shared/move-candidates.ts";
 import { type FileIdentity, moveMatchTier } from "../_shared/file-identity.ts";
 import { type DerivedMetadata, deriveMetadataFromPath, getCachedConfig } from "../_shared/metadata-derivation.ts";
 import { type LicensingResolution, resolveAuthoritativeLicensing } from "../_shared/licensing-resolution.ts";
@@ -1102,10 +1102,11 @@ async function handleIngest(
   const filename = requireExactString(body, "filename");
 
   // ── Junk-file guard: skip system/temp files before any DB work ──
+  const junkCheckName = filename.trim();
   if (
-    filename.startsWith("._") ||
-    filename.startsWith("~") ||
-    JUNK_FILENAMES.has(filename) ||
+    junkCheckName.startsWith("._") ||
+    junkCheckName.startsWith("~") ||
+    JUNK_FILENAMES.has(junkCheckName) ||
     relativePath.includes("__MACOSX")
   ) {
     return json({ ok: true, action: "skipped", reason: "junk file" });
@@ -1245,19 +1246,19 @@ async function handleIngest(
         existingByHash = rows[0];
       }
     }
-    // Tier 3 — the colliding hint (a wider candidate pool: the picker applies
-    // the exact-basename rule among same-hash rows).
+    // Tier 3 — scan same-hash rows in stable pages until uniqueness is known.
     if (!existingByHash) {
-      const { data: hashCandidates, error: hintError } = await db
-        .from("assets")
-        .select("*")
-        .eq("quick_hash", quickHash)
-        .eq("is_deleted", false)
-        .neq("relative_path", relativePath)
-        .limit(25);
-      if (hintError) throw new Error(hintError.message);
-      const picked = pickMoveCandidate((hashCandidates ?? []) as Array<{ relative_path: string }>, relativePath);
-      existingByHash = picked as ({ id: string; relative_path: string } & Record<string, unknown>) | null;
+      existingByHash = await findPagedMoveCandidate(relativePath, async (afterId) => {
+        let query = db.from("assets").select("*")
+          .eq("quick_hash", quickHash)
+          .eq("is_deleted", false)
+          .neq("relative_path", relativePath)
+          .order("id");
+        if (afterId) query = query.gt("id", afterId);
+        const { data, error } = await query.limit(100);
+        if (error) throw new Error(error.message);
+        return (data ?? []) as Array<{ id: string; relative_path: string } & Record<string, unknown>>;
+      });
     }
   }
 
