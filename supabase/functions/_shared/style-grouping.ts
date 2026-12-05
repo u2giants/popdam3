@@ -55,10 +55,12 @@ export function selectPrimaryAsset(
   for (const asset of assets) {
     const tier = asset.primary_sort_tier ?? Infinity;
     const bestTier = best?.primary_sort_tier ?? Infinity;
-    if (!best || tier < bestTier || (tier === bestTier && (
-      asset.created_at < best.created_at ||
-      (asset.created_at === best.created_at && asset.id < best.id)
-    ))) {
+    if (
+      !best || tier < bestTier || (tier === bestTier && (
+        asset.created_at < best.created_at ||
+        (asset.created_at === best.created_at && asset.id < best.id)
+      ))
+    ) {
       best = asset;
     }
   }
