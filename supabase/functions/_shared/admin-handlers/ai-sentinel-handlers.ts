@@ -16,7 +16,7 @@ import { serviceClient } from "../service-client.ts";
 import { credentialsFromConfig, deleteSpacesObjects } from "../spaces-delete.ts";
 import { requireBridgeLatest } from "../bridge-version.ts";
 import { markAiIgnored } from "../mark-ai-ignored.ts";
-import { handleListSiblingImages } from "./sibling-scan-handlers.ts";
+import { queueSiblingScan } from "./sibling-scan-handlers.ts";
 
 // The bridge agent's pdf-text-sampler collapses a confirmed sentinel's extracted_text
 // to exactly this canonical phrase. We match it EXACTLY (not as a substring): a real
@@ -199,7 +199,7 @@ export async function handleRunAiSentinelCleanup(body: Record<string, unknown>) 
     // flow. The bridge will find any JPG/PNG/PDF on disk; the user can then choose to
     // ingest them via the normal sibling scan UI. We do not auto-ingest here.
     const folderPath = asset.relative_path.replace(/\/[^/]*$/, "");
-    await handleListSiblingImages({ folder_path: folderPath, style_group_id: asset.style_group_id ?? undefined });
+    await queueSiblingScan(db, folderPath, asset.style_group_id);
 
     // 6. Log the action (no replacement recorded — user picks from sibling scan results)
     await db.from("ai_sentinel_cleanup_log").insert({
