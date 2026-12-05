@@ -10,3 +10,9 @@ test('slugs job names and drops aggregate jobs', () => {
     { name: 'SQL migration guards', conclusion: 'success' },
   ]), 'tools-offline-tests=failure sql-migration-guards=success')
 })
+
+test('refuses empty and aggregate-only job lists', () => {
+  for (const jobs of [[], [{ name: 'aggregate', conclusion: 'success' }]]) {
+    assert.throws(() => formatResults(jobs), /No non-aggregate job results/)
+  }
+})

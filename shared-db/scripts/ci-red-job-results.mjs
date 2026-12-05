@@ -11,10 +11,12 @@ export function slug(name) {
 }
 
 export function formatResults(jobs) {
-  return jobs
+  const results = jobs
     .filter((job) => !/aggregate/i.test(String(job?.name ?? '')))
     .map((job) => `${slug(job.name)}=${job.conclusion ?? ''}`)
     .join(' ')
+  if (!results) throw new Error('No non-aggregate job results to report')
+  return results
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
