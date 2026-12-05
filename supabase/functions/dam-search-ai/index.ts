@@ -503,7 +503,15 @@ const embedQueryText = (input: string) => queryEmbedder.embed(input);
 function stepTimer() {
   const started = performance.now();
   const steps: Record<string, number> = {};
+  let variantsCount: number | undefined;
+  function log(status: number) {
+    steps.total = performance.now() - started;
+    console.log(JSON.stringify({ event: "dam_search_timing", status, steps, variants_count: variantsCount }));
+  }
   return {
+    setVariantsCount(count: number) {
+      variantsCount = count;
+    },
     add(name: string, ms: number) {
       steps[name] = Math.max(steps[name] ?? 0, ms);
     },
@@ -515,10 +523,16 @@ function stepTimer() {
         this.add(name, performance.now() - t);
       }
     },
-    finish(response: Response): Response {
-      steps.total = performance.now() - started;
+    async finish(work: Promise<Response>): Promise<Response> {
+      let response: Response;
+      try {
+        response = await work;
+      } catch (error) {
+        log(500);
+        throw error;
+      }
+      log(response.status);
       const header = Object.entries(steps).map(([name, ms]) => `${name};dur=${ms.toFixed(1)}`).join(", ");
-      console.log(JSON.stringify({ event: "dam_search_timing", status: response.status, steps }));
       const headers = new Headers(response.headers);
       headers.set("Server-Timing", header);
       return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
@@ -640,7 +654,7 @@ async function handleRequest(req: Request, requestSignal: AbortSignal): Promise<
 
   if (action === "search") {
     return timer.finish(
-      await (async () => {
+      (async () => {
         const query = typeof body.query === "string" ? body.query.trim() : "";
         if (!query) return err("Missing query", 400);
         const limit = Math.min(200, Math.max(1, Math.trunc(Number(body.limit) || 50)));
@@ -854,7 +868,7 @@ async function handleRequest(req: Request, requestSignal: AbortSignal): Promise<
           let { data, error } = await timer.time("search_rpc", invoke);
           if (error) {
             console.error(`search_dam_documents variant "${variant}" failed; retrying once`, error.message);
-            ({ data, error } = await invoke());
+            ({ data, error } = await timer.time("search_rpc_retry", invoke));
           }
           return { data, error };
         };
@@ -887,11 +901,11 @@ async function handleRequest(req: Request, requestSignal: AbortSignal): Promise<
           let { data, error } = await timer.time("search_rpc", invoke);
           if (error) {
             console.error("search_dam_documents_multi failed; retrying once", error.message);
-            ({ data, error } = await invoke());
+            ({ data, error } = await timer.time("search_rpc_retry", invoke));
           }
           return { data, error };
         };
-        timer.add("variants", queryVariants.length);
+        timer.setVariantsCount(queryVariants.length);
         const variantResults = await timer.time(
           "rpc_phase",
           queryVariants.length > 1

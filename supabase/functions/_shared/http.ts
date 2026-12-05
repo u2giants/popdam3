@@ -19,7 +19,7 @@ const CORS_ALLOW_HEADERS = "authorization, x-client-info, apikey, content-type, 
   "x-supabase-client-platform, x-supabase-client-platform-version, " +
   "x-supabase-client-runtime, x-supabase-client-runtime-version";
 
-const CORS_EXPOSE_HEADERS = "X-Row-Count, Content-Disposition";
+const CORS_EXPOSE_HEADERS = "X-Row-Count, Content-Disposition, Server-Timing";
 
 // Exact browser origins allowed to call PopDAM edge functions:
 //   dam.designflow.app — PopDAM frontend

@@ -171,6 +171,28 @@ describe("DAM search embedding availability", () => {
     }));
   });
 
+  it("reports search and retry durations separately from the variant count", async () => {
+    state.productCode = true;
+    state.rpc.mockResolvedValueOnce({ error: { message: "retry" } });
+    const log = vi.spyOn(console, "log");
+    const response = await post({ action: "search", query: "TEST123" });
+    expect(response.status).toBe(200);
+    const timing = response.headers.get("Server-Timing")!;
+    expect(timing).toMatch(/search_rpc_retry;dur=\d+\.\d/);
+    expect(timing).toMatch(/total;dur=\d+\.\d/);
+    expect(timing).not.toContain("variants");
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('"variants_count":1'));
+  });
+
+  it("logs a thrown search failure and propagates the original error", async () => {
+    state.productCode = true;
+    const failure = new Error("connection lost");
+    state.rpc.mockRejectedValueOnce(failure);
+    const log = vi.spyOn(console, "log");
+    await expect(search("TEST123")).rejects.toBe(failure);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('"event":"dam_search_timing","status":500'));
+  });
+
   it.each([
     { query: "friendly forest animal", productCode: false, skipped: "names_only", embedCalls: 1 },
     { query: "TEST123", productCode: true, skipped: "product_code", embedCalls: 0 },
