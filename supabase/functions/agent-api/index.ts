@@ -1629,17 +1629,17 @@ async function handleRetireMissingAssets(body: Record<string, unknown>) {
   const ids = [...wanted.keys()];
   const db = serviceClient();
 
-  const { data: rows, error: readError } = await db
+  const { data: rows, error: readError } = ids.length ? await db
     .from("assets")
     .select("id, relative_path, filename, file_size, quick_hash, is_deleted")
-    .in("id", ids);
+    .in("id", ids) : { data: [], error: null };
   if (readError) return err(readError.message, 500);
 
-  const { data: checkouts, error: checkoutError } = await db
+  const { data: checkouts, error: checkoutError } = ids.length ? await db
     .from("asset_checkouts")
     .select("asset_id")
     .in("asset_id", ids)
-    .is("checked_in_at", null);
+    .is("checked_in_at", null) : { data: [], error: null };
   if (checkoutError) return err(checkoutError.message, 500);
   const checkedOut = new Set((checkouts ?? []).map((c: { asset_id: string }) => c.asset_id));
 
@@ -1705,6 +1705,7 @@ async function handleRetireMissingAssets(body: Record<string, unknown>) {
   // are trigger-heavy), so an already-marked record keeps its original stamp
   // and a seen file's mark is cleared by the bridge's clear list below.
   let flagged = 0;
+  let cleared = 0;
   for (let i = 0; i < keptIds.length; i += RETIRE_MISSING_CHUNK) {
     const { data, error } = await db
       .from("assets")
@@ -1712,10 +1713,9 @@ async function handleRetireMissingAssets(body: Record<string, unknown>) {
       .in("id", keptIds.slice(i, i + RETIRE_MISSING_CHUNK))
       .is("file_missing_at", null)
       .select("id");
-    if (error) return json({ ok: true, retired: 0, kept: keptIds.length, skipped, partial: true, error: error.message });
+    if (error) return json({ ok: true, retired: 0, kept: keptIds.length, flagged, cleared, skipped, partial: true, error: error.message });
     flagged += (data ?? []).length;
   }
-  let cleared = 0;
   for (let i = 0; i < clearIds.length; i += RETIRE_MISSING_CHUNK) {
     const { data, error } = await db
       .from("assets")
@@ -1723,7 +1723,7 @@ async function handleRetireMissingAssets(body: Record<string, unknown>) {
       .in("id", clearIds.slice(i, i + RETIRE_MISSING_CHUNK))
       .not("file_missing_at", "is", null)
       .select("id");
-    if (error) return json({ ok: true, retired: 0, kept: keptIds.length, skipped, partial: true, error: error.message });
+    if (error) return json({ ok: true, retired: 0, kept: keptIds.length, flagged, cleared, skipped, partial: true, error: error.message });
     cleared += (data ?? []).length;
   }
 
