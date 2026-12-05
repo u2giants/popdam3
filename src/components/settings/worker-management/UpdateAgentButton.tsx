@@ -109,7 +109,7 @@ export function UpdateAgentButton() {
     setUpdateStatusMsg({ type: "info", text: "Sending update request to bridge agent…" });
     try {
       const triggerTime = Date.now();
-      await call("trigger-agent-update", { update_action: "apply" });
+      await call("trigger-agent-update", { update_action: "apply", agent_type: "bridge" });
       setUpdateStatusMsg({ type: "info", text: "Update queued — bridge will pull the new image and restart (up to ~5 minutes on a slow NAS)…" });
       sessionStorage.setItem(BRIDGE_UPDATE_SESSION_KEY, JSON.stringify({ triggeredAt: triggerTime, fromVersion: currentVersion }));
       await runUpdatePoll(triggerTime, currentVersion);
