@@ -246,11 +246,12 @@ test("a partial retirement reported by the cloud stops the run with its count", 
     retireBatchSize: 3,
   }, {
     listLivePaths: async () => ({ assets: live(...paths), next_after_id: null }),
-    retire: async () => (++calls === 1 ? { retired: 1, error: "statement timeout" } : { retired: 3 }),
+    retire: async () => (++calls === 1 ? { retired: 1, flagged: 2, error: "statement timeout" } : { retired: 3 }),
     stat: async () => { throw enoent(); },
     readdir: async () => ["x"],
   });
   assert.equal(result.refused, "retire_failed");
+  assert.equal(result.flagged, 2);
   assert.equal(result.retired, 1);
   assert.equal(calls, 1);
 });

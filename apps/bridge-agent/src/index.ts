@@ -150,6 +150,7 @@ const counters: api.Counters = {
   unresolved_licensor: 0,
   unresolved_property: 0,
   retired_missing: 0,
+  flagged_missing: 0,
 };
 
 function resetCounters() {
@@ -174,6 +175,7 @@ function resetCounters() {
   counters.unresolved_licensor = 0;
   counters.unresolved_property = 0;
   counters.retired_missing = 0;
+  counters.flagged_missing = 0;
 }
 
 // ── Cloud Config State (overridden by heartbeat config sync) ────────
@@ -1092,6 +1094,7 @@ async function reconcileCatalogWithDisk(candidates: FileCandidate[], scanRoots: 
       shouldAbort: () => abortRequested,
     });
     counters.retired_missing = result.retired;
+    counters.flagged_missing = result.flagged;
     if (result.refused) {
       logger.warn("Missing-file reconciliation stopped early", { ...result });
       if (result.refused === "too_many_missing" || result.refused === "retire_failed") {
