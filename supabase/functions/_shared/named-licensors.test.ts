@@ -28,7 +28,11 @@ describe("withSemanticLicensorScope", () => {
     expect(withSemanticLicensorScope({ stage: "x" }, ["a"], false)).toEqual({ stage: "x" });
     expect(withSemanticLicensorScope({ stage: "x" }, [], true)).toEqual({ stage: "x" });
   });
-  it("leaves an explicit licensor filter alone", () => {
-    expect(withSemanticLicensorScope({ licensorId: "z" }, ["a"], true)).toEqual({ licensorId: "z" });
+  it("uses the selected licensor for picture searches even when the query names another", () => {
+    const filters = { licensorId: "z" };
+    const expected = { ...filters, semanticLicensorIds: ["z"] };
+    expect(withSemanticLicensorScope(filters, [], true)).toEqual(expected);
+    expect(withSemanticLicensorScope(filters, ["a"], true)).toEqual(expected);
+    expect(withSemanticLicensorScope(filters, ["a"], false)).toEqual(filters);
   });
 });
