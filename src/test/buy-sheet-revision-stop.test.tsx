@@ -1,6 +1,9 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+vi.mock("sonner", () => ({ toast: { success: vi.fn() } }));
+import { toast } from "sonner";
+
 const rpc = vi.fn();
 const chain: any = {
   select: () => chain, in: () => chain, not: () => chain, limit: () => chain,
@@ -40,6 +43,35 @@ describe("buy sheet revision stop (owner rule 2026-11-10)", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("revises a buy sheet that was already imported");
     expect(screen.getByRole("button", { name: "Import" })).toBeDisabled();
     expect(await screen.findByText('Marvel Molded Shadowbox 12x15"')).toBeInTheDocument();
+  });
+
+  it.each([
+    { applied: false, revision: false },
+    { applied: false, revision: true },
+    { applied: true, revision: true },
+  ])("handles apply result applied=$applied, revision line=$revision", async ({ applied, revision }) => {
+    const clean = { applied: false, counts: { new: 1 }, unmatched_styles: [], lines: [] };
+    rpc.mockResolvedValueOnce({ data: clean }).mockResolvedValueOnce({
+      data: { ...clean, applied, lines: revision ? [{ sku: "X1", quantity: 5, outcome: "revision" }] : [] },
+    });
+    const onApplied = vi.fn();
+    render(<BuySheetImportDialog open onClose={() => {}} onApplied={onApplied} customerOptions={[{ id: "c1", label: "Burlington" }]} />);
+    fireEvent.change(screen.getByLabelText("Buy sheet file"), { target: { files: [{ name: "s.xlsx", arrayBuffer: async () => new ArrayBuffer(1) }] } });
+    const preview = screen.getByRole("button", { name: "Preview" });
+    await waitFor(() => expect(preview).toBeEnabled());
+    fireEvent.click(preview);
+    const button = screen.getByRole("button", { name: "Import" });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    if (revision) {
+      expect(await screen.findByRole("alert")).toHaveTextContent("1 line");
+      expect(screen.getByText(/1 revision ·/)).toBeInTheDocument();
+      expect(button).toBeDisabled();
+    } else {
+      expect(await screen.findByText("The buy sheet was not imported.")).toBeInTheDocument();
+    }
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(onApplied).not.toHaveBeenCalled();
   });
 
   it("says why Import is unavailable before Preview and when every pack is held", async () => {
