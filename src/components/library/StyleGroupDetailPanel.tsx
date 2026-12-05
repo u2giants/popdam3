@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { StyleGroup } from "@/hooks/useStyleGroups";
 import type { Asset } from "@/types/assets";
-import { getPathDisplayModes, getUserSyncRoot } from "@/lib/path-utils";
+import { getAssetDisplayName, getPathDisplayModes, getUserSyncRoot } from "@/lib/path-utils";
 import { getOpenFolderUri, buildOpenFolderUri, getPreferredPathMode } from "@/lib/open-folder";
 import { formatFilename } from "@/lib/format-filename";
 import { buildMockupUrl, pickMockupRoute, type MockupUrlOptions } from "@/lib/mockup-tool";
@@ -206,7 +206,7 @@ export default function StyleGroupDetailPanel({ group, onClose, width = 408 }: S
       group.cover_description,
       itemDescription,
     ]);
-    const name = currentThumbAsset?.filename ?? group.sku;
+    const name = currentThumbAsset ? getAssetDisplayName(currentThumbAsset) : group.sku;
     let opts: MockupUrlOptions = { art: displayThumbnail, name, route };
     if (route === "lenticular") {
       if (currentThumbAsset?.pdf_page2_url) {
@@ -224,7 +224,7 @@ export default function StyleGroupDetailPanel({ group, onClose, width = 408 }: S
           art: displayThumbnail,
           name,
           artB: pictureB?.thumbnail_url ?? null,
-          nameB: pictureB?.filename ?? null,
+          nameB: pictureB ? getAssetDisplayName(pictureB) : null,
           route,
         };
       }
@@ -519,7 +519,7 @@ export default function StyleGroupDetailPanel({ group, onClose, width = 408 }: S
                   )}
                   onClick={() => { setSelectedAssetId(null); setCarouselIndex(idx); }}
                 >
-                  <img src={a.thumbnail_url!} alt={a.filename} className="h-full w-full object-cover" />
+                  <img src={a.thumbnail_url!} alt={getAssetDisplayName(a)} className="h-full w-full object-cover" />
                   {a.id === localPrimaryId && (
                     <Star
                       aria-label="Cover image"
@@ -1079,6 +1079,7 @@ export default function StyleGroupDetailPanel({ group, onClose, width = 408 }: S
                     const hasThumb = !!asset.thumbnail_url;
                     const thumbIdx = thumbStrip.findIndex((a) => a.id === asset.id);
                     const isViewing = thumbIdx >= 0 && thumbIdx === carouselIndex;
+                    const displayName = getAssetDisplayName(asset);
                     const uncPath = nasConfig ? getPathDisplayModes(asset.relative_path, nasConfig, null).uncHost : null;
                     const isSuperseded = (asset as any).is_superseded ?? false;
 
@@ -1102,7 +1103,7 @@ export default function StyleGroupDetailPanel({ group, onClose, width = 408 }: S
                               <div className="h-9 w-9 shrink-0 rounded-md overflow-hidden border border-[var(--pd-border,hsl(var(--border)))] bg-[var(--pd-surface-2,hsl(var(--muted)/0.5))]">
                                 <img
                                   src={asset.thumbnail_url!}
-                                  alt={asset.filename}
+                                  alt={displayName}
                                   className="h-full w-full object-cover"
                                   loading="lazy"
                                 />
@@ -1120,8 +1121,8 @@ export default function StyleGroupDetailPanel({ group, onClose, width = 408 }: S
 
                             {/* Info */}
                             <div className="flex-1 min-w-0 space-y-0.5">
-                              <p className="font-mono text-[13px] font-[600] truncate" title={asset.filename}>
-                                {formatFilename(asset.filename, filesGrid ? 34 : 26)}
+                              <p className="font-mono text-[13px] font-[600] truncate" title={displayName}>
+                                {formatFilename(displayName, filesGrid ? 34 : 26)}
                               </p>
                               <div className="flex items-center gap-1.5 flex-wrap">
                                 <span className="text-[11px] text-muted-foreground">{formatSize(asset.file_size)}</span>
