@@ -7,6 +7,11 @@
 #   3. Run:  copy((await (await import('/src/integrations/supabase/client.ts')).supabase.auth.getSession()).data.session.access_token)
 #   4. Your JWT is now on your clipboard — paste it below
 #
+# Timestamped rows use a cutoff 15 minutes before the manifest. Character links
+# have no insertion timestamp. Pause ingestion, tagging, and other character-link
+# edits at least 15 minutes before starting, drain pending writes, and keep them
+# paused through the last chunk. Matching counts alone cannot prove link membership.
+#
 # USAGE:
 #   1. Paste your admin JWT into the $AuthToken variable below
 #   2. Run: .\download-sql-dump.ps1

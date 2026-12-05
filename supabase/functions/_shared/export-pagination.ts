@@ -88,16 +88,14 @@ export function clampChunkSize(requested: number): number {
   return Math.min(requested, MAX_CHUNK);
 }
 
-/**
- * Insert-time column that freezes a table at the manifest's cutoff (#1132).
- * Rows ingested after the cutoff are excluded from both the count and every
- * chunk, so a live export sees a stable row set. null = no such column
- * (low-churn master data); its live count still guards completeness.
- */
+/** Allow 15 minutes for clock skew and in-flight writes before counting rows. */
+export function snapshotCutoff(nowMs: number): string {
+  return new Date(nowMs - 15 * 60 * 1000).toISOString();
+}
+
+/** Character links lack an insertion timestamp. Pause link writes throughout the export. */
 export function snapshotColumn(table: string): string | null {
   switch (table) {
-    case "licensors":
-    case "properties":
     case "asset_characters":
       return null;
     case "erp_sync_runs":
@@ -155,6 +153,6 @@ export function afterCursorFilter(table: string, key: string[]): string {
 export function parseCutoff(raw: string | null): string | null {
   if (raw === null || raw === "") return null;
   const t = Date.parse(raw);
-  if (!Number.isFinite(t)) throw new Error("Invalid cutoff");
+  if (!Number.isFinite(t) || t > Date.now()) throw new Error("Invalid cutoff");
   return new Date(t).toISOString();
 }

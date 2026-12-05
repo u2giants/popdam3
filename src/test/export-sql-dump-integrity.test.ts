@@ -13,6 +13,7 @@ import {
   manifestEntry,
   parseCutoff,
   snapshotColumn,
+  snapshotCutoff,
 } from "../../supabase/functions/_shared/export-pagination";
 
 describe("SQL dump manifest (#1082)", () => {
@@ -75,7 +76,8 @@ describe("SQL dump under live ingestion (#1132) and large chunks (#1096)", () =>
   });
 
   it("freezes ingestion tables at the manifest cutoff", () => {
-    for (const t of ["assets", "render_queue", "asset_tags"]) expect(snapshotColumn(t)).toBe("created_at");
+    for (const t of ["assets", "render_queue", "asset_tags", "licensors", "properties"]) expect(snapshotColumn(t)).toBe("created_at");
+    expect(snapshotCutoff(Date.UTC(2026, 0, 1, 0, 15))).toBe("2026-01-01T00:00:00.000Z");
     expect(snapshotColumn("asset_characters")).toBeNull();
     expect(src).toMatch(/countQuery\.lte\(col, cutoff\)/);
     expect(src).toMatch(/query\.lte\(col, cutoff\)/);
