@@ -201,7 +201,7 @@ begin
       where attrelid = r.rel::regclass and attnum > 0 and not attisdropped
       order by attnum limit 1;
       execute format('update %s set %I = %I where false', r.rel, v_col, v_col);
-    exception when insufficient_privilege or wrong_object_type or object_not_in_prerequisite_state or feature_not_supported or syntax_error then
+    exception when insufficient_privilege or wrong_object_type or object_not_in_prerequisite_state or feature_not_supported then
       v_ok := true;
     end;
     if not v_ok then raise exception 'C4 tracking_query_reader may UPDATE %', r.rel; end if;
