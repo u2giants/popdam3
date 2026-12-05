@@ -3,12 +3,12 @@
 // (a) folders whose name breaks the rules, with the suggested name, and
 // (b) folders holding files whose path is over the target length.
 // Never renames anything; renames go through the Phase 5 executor.
-import { mapFile, planRenames } from "./core.mjs";
+import { hasSystemFolder, mapFile, planRenames } from "./core.mjs";
 
 export function folderGuard(files, rules, { limit = 200 } = {}) {
   const max = rules.target_max_path;
   const root = rules.root;
-  const inRoot = files.filter((f) => f.startsWith(`${root}/`));
+  const inRoot = files.filter((f) => f.startsWith(`${root}/`) && !hasSystemFolder(f.slice(0, f.lastIndexOf("/"))));
   const dirs = new Set([root]);
   for (const f of inRoot) {
     let d = f.slice(0, f.lastIndexOf("/"));

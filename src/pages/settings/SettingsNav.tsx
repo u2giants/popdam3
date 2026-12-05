@@ -35,7 +35,7 @@ export function SubTabBar({ tabs, active, onChange }: { tabs: { id: string; labe
 
 // ── Settings search ─────────────────────────────────────────────────
 
-export const SETTINGS_SEARCH_ITEMS: { label: string; desc: string; tab: string; subTab?: string; requiresPackagingTypesAccess?: boolean }[] = [
+export const SETTINGS_SEARCH_ITEMS: { label: string; desc: string; tab: string; subTab?: string; adminOnly?: boolean; requiresPackagingTypesAccess?: boolean }[] = [
   { label: "Users & Access", desc: "Manage users, roles, and invitations", tab: "general" },
   { label: "App Password", desc: "Helper app password for Synology integration", tab: "general" },
   { label: "Packaging Types", desc: "Shared packaging lookup values", tab: "reference-data", subTab: "packaging-types", requiresPackagingTypesAccess: true },
@@ -59,6 +59,7 @@ export const SETTINGS_SEARCH_ITEMS: { label: string; desc: string; tab: string; 
   { label: "Taxonomy", desc: "View canonical licensors and properties from shared master data", tab: "processing", subTab: "taxonomy" },
   { label: "Style Guide Crawl", desc: "Crawl and index style guide files", tab: "file-health", subTab: "style-guide" },
   { label: "TIFF Compression", desc: "Scan and compress uncompressed TIFF files", tab: "file-health", subTab: "tiff" },
+  { label: "Folder Names", desc: "Check folder names and long paths", tab: "file-health", subTab: "folder-names", adminOnly: true },
   { label: "File Quality Checks", desc: "Scan for and review embedded-file quality issues", tab: "file-health", subTab: "files" },
   { label: "Maintenance & Bulk Jobs", desc: "Rebuild style groups, reprocess metadata, rebuild indexes", tab: "maintenance" },
   { label: "Diagnostics", desc: "System health, connected agents, error history, database inspector", tab: "diagnostics" },
@@ -66,9 +67,11 @@ export const SETTINGS_SEARCH_ITEMS: { label: string; desc: string; tab: string; 
 
 export function SettingsSearch({
   onNavigate,
+  isAdmin,
   canShowPackagingTypes,
 }: {
   onNavigate: (tab: string, subTab?: string) => void;
+  isAdmin: boolean;
   canShowPackagingTypes: boolean;
 }) {
   const [query, setQuery] = useState("");
@@ -79,10 +82,11 @@ export function SettingsSearch({
     if (!query.trim()) return [];
     const q = query.toLowerCase();
     return SETTINGS_SEARCH_ITEMS.filter((item) => {
+      if (item.adminOnly && !isAdmin) return false;
       if (item.requiresPackagingTypesAccess && !canShowPackagingTypes) return false;
       return item.label.toLowerCase().includes(q) || item.desc.toLowerCase().includes(q);
     });
-  }, [canShowPackagingTypes, query]);
+  }, [canShowPackagingTypes, isAdmin, query]);
 
   return (
     <div className="relative w-72">

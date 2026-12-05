@@ -1,10 +1,12 @@
 import type { supabase } from "@/integrations/supabase/client";
 
+import { escapeLikePattern } from "../../supabase/functions/_shared/product-code.ts";
+
 const PAGE = 1000;
 const bounds = Array.from("0123456789abcdef", digit => digit + "0000000-0000-0000-0000-000000000000");
 
 export async function scanFolderPaths(client: typeof supabase, root: string) {
-  const like = root.replace(/_/g, "\\_") + "/%";
+  const like = escapeLikePattern(root) + "/%";
   const controller = new AbortController();
   const paths: string[] = [];
   const ranges = bounds.entries();

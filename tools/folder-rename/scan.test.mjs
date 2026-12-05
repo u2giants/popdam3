@@ -26,7 +26,7 @@ test("scans all sixteen ranges with bounded concurrency and advances a full page
     await Promise.resolve();
     active--;
     assert.deepEqual(q.eq, ["is_deleted", false]);
-    assert.deepEqual(q.like, ["relative_path", "a\\_b/%"]);
+    assert.deepEqual(q.like, ["relative_path", "a\\_b\\%c\\\\d/%"]);
     assert.deepEqual(q.order, ["id"]);
     assert.deepEqual(q.limit, [1000]);
     if (q.gt) {
@@ -40,7 +40,7 @@ test("scans all sixteen ranges with bounded concurrency and advances a full page
     assert.deepEqual(q.lt, i === 15 ? undefined : ["id", boundary(i + 1)]);
     starts.push(i);
     return { data: i === 5 ? page : [] };
-  }), "a_b");
+  }), "a_b%c\\d");
   assert.equal(starts.length, 16);
   assert.equal(peak, 4);
   assert.deepEqual(paths, [...page.map(row => row.relative_path), "tail"]);
