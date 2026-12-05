@@ -1,9 +1,10 @@
+import { useNasConfig } from "@/hooks/useNasConfig";
 import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { StyleGroup } from "@/hooks/useStyleGroups";
 import type { Asset } from "@/types/assets";
-import { getPathDisplayModes, getUserSyncRoot, type NasConfig } from "@/lib/path-utils";
+import { getPathDisplayModes, getUserSyncRoot } from "@/lib/path-utils";
 import { getOpenFolderUri, buildOpenFolderUri, getPreferredPathMode } from "@/lib/open-folder";
 import { formatFilename } from "@/lib/format-filename";
 import { buildMockupUrl, pickMockupRoute, type MockupUrlOptions } from "@/lib/mockup-tool";
@@ -123,25 +124,7 @@ export default function StyleGroupDetailPanel({ group, onClose, width = 408 }: S
     },
   });
 
-  const { data: nasConfig } = useQuery({
-    // Cache key "defaults": queryFn backfills defaults (never null).
-    // Do not share with the strict-nullable shape in AssetGrid.
-    queryKey: ["nas-config", "defaults"],
-    queryFn: async () => {
-      const { data } = await supabase
-        .from("admin_config")
-        .select("key, value")
-        .in("key", ["NAS_HOST", "NAS_IP", "NAS_SHARE"]);
-      const map: Record<string, string> = {};
-      for (const row of data ?? []) map[row.key] = typeof row.value === "string" ? row.value : String(row.value);
-      return {
-        NAS_HOST: map.NAS_HOST ?? "nas",
-        NAS_IP: map.NAS_IP ?? "0.0.0.0",
-        NAS_SHARE: map.NAS_SHARE ?? "share",
-      } as NasConfig;
-    },
-    staleTime: 5 * 60 * 1000,
-  });
+  const nasConfig = useNasConfig();
 
   const { data: sourceFiles, isError: sourceFilesFailed, isPending: sourceFilesPending } = useQuery({
     queryKey: ["sku-files-used", group.sku],

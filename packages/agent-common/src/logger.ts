@@ -19,13 +19,16 @@ const LEVEL_ORDER: Record<LogLevel, number> = {
   error: 40,
 };
 
-function resolveMinLevel(): number {
-  const raw = (process.env.LOG_LEVEL || "").trim().toLowerCase();
+export function resolveMinLevel(
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+): number {
+  const raw = (env.LOG_LEVEL || "").trim().toLowerCase();
   if (raw === "debug") return LEVEL_ORDER.debug;
   if (raw === "warn") return LEVEL_ORDER.warn;
   if (raw === "error") return LEVEL_ORDER.error;
   // Unset or unrecognized: platform default (see header).
-  return process.platform === "win32" ? LEVEL_ORDER.info : LEVEL_ORDER.debug;
+  return platform === "win32" ? LEVEL_ORDER.info : LEVEL_ORDER.debug;
 }
 
 const MIN_LEVEL = resolveMinLevel();
