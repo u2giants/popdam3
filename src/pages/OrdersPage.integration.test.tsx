@@ -4,6 +4,7 @@ import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   user: { id: "user-1" } as { id: string } | null,
   authLoading: false,
+  nonProduction: false,
   gridRefresh: vi.fn(),
   ensureIndexVisible: vi.fn(),
   setGridOption: vi.fn(),
@@ -14,6 +15,10 @@ const mocks = vi.hoisted(() => ({
   removedChannels: [] as unknown[],
 }));
 
+vi.mock("@/lib/app-mode", () => ({
+  get IS_NON_PRODUCTION_DATABASE() { return mocks.nonProduction; },
+  POPDAM_SUPABASE_PROJECT_REF: "test-project",
+}));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: mocks.user, loading: mocks.authLoading }) }));
 vi.mock("@/hooks/useDamCustomers", () => ({ useDamCustomers: () => ({ data: [] }) }));
 vi.mock("@/hooks/useOrderList", () => ({
@@ -45,7 +50,7 @@ vi.mock("@/integrations/supabase/client", () => ({
       return channel;
     }),
     removeChannel: vi.fn((channel: unknown) => { mocks.removedChannels.push(channel); return Promise.resolve("ok"); }),
-    rpc: vi.fn(),
+    rpc: vi.fn().mockResolvedValue({ data: null, error: null }),
   },
 }));
 
@@ -86,6 +91,7 @@ describe("OrdersPage integration wiring", () => {
     vi.clearAllMocks();
     mocks.user = { id: "user-1" };
     mocks.authLoading = false;
+    mocks.nonProduction = false;
     mocks.channels.length = 0;
     mocks.removedChannels.length = 0;
     mocks.datasource = undefined;
@@ -405,6 +411,18 @@ describe("OrdersPage integration wiring", () => {
     act(() => { vi.advanceTimersByTime(200); });
     expect(screen.getByText("Import buy sheet (HFC)")).toBeInTheDocument();
     expect(screen.getByText("Bamboo Rose sheet")).toBeInTheDocument();
-    expect(screen.queryByText("Clear my last HFC upload")).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Clear my last HFC upload" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Clear my last HFC upload" })).not.toBeInTheDocument();
+  });
+
+  it("opens the clear-upload dialog from the Burlington menu in sandbox mode", async () => {
+    mocks.nonProduction = true;
+    render(<OrdersPage />);
+    fireEvent.keyDown(screen.getByRole("button", { name: "Burlington" }), { key: "Enter" });
+    act(() => { vi.advanceTimersByTime(200); });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("menuitem", { name: "Clear my last HFC upload" }));
+    });
+    expect(screen.getByRole("dialog", { name: "Clear my last HFC upload" })).toBeInTheDocument();
   });
 });
