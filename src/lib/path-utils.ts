@@ -17,6 +17,11 @@ export interface PathDisplayModes {
   container: string | null;
 }
 
+// Older assets may have a trimmed filename, but relative_path retains the disk spelling.
+export function getAssetDisplayName(asset: { relative_path: string; filename: string }): string {
+  return asset.relative_path.split("/").pop() || asset.filename;
+}
+
 function toBackslash(p: string): string {
   return p.replace(/\//g, "\\");
 }
