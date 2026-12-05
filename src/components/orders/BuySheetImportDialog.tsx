@@ -35,6 +35,10 @@ type ImportResult = {
   lines: ResultLine[];
 };
 
+function revisionCount(result: ImportResult) {
+  return result.counts?.revision || result.lines.filter((line) => line.outcome === "revision").length;
+}
+
 type Props = {
   open: boolean;
   onClose: () => void;
@@ -170,11 +174,17 @@ export function BuySheetImportDialog({ open, onClose, onApplied, customerOptions
   };
 
   const apply = async () => {
+    if (busy || importBlockedReason !== null) return;
     setBusy(true);
     setError(null);
     try {
       const result = await call(true);
       setPreview(result);
+      if (revisionCount(result) > 0) return;
+      if (!result.applied) {
+        setError("The buy sheet was not imported.");
+        return;
+      }
       const c = result.counts ?? {};
       toast.success(`Buy sheet imported: ${c.new ?? 0} new, ${c.updated ?? 0} updated, ${c.held ?? 0} held.`);
       onApplied();
@@ -186,15 +196,16 @@ export function BuySheetImportDialog({ open, onClose, onApplied, customerOptions
   };
 
   const counts = preview?.counts ?? {};
-  const isRevision = (counts.revision ?? 0) > 0;
+  const revisions = preview ? revisionCount(preview) : 0;
+  const isRevision = revisions > 0;
   const importBlockedReason = busy ? null
     : !file ? "Choose the HFC buy sheet file first."
     : !parsed ? "This file could not be read as a buy sheet (see the message above)."
     : !customer ? "Choose the customer first."
     : !preview ? "Press Preview first. Import unlocks once the preview shows what will change."
     : previewDirty ? "Press Preview to check the changed master SKUs before importing."
-    : preview.applied ? "This sheet is imported."
     : isRevision ? "Import is stopped because this sheet revises one already imported (see the red note above)."
+    : preview.applied ? "This sheet is imported."
     : (counts.new ?? 0) + (counts.updated ?? 0) === 0
       ? (counts.held ?? 0) > 0
         ? "Nothing to import yet: type each pack's master SKU (assortment #) from JamieLynn in the boxes above, then press Preview."
@@ -247,12 +258,12 @@ export function BuySheetImportDialog({ open, onClose, onApplied, customerOptions
         {preview && (
           <div className="space-y-3 text-sm">
             <p className="font-medium">
-              {preview.applied ? "Imported" : "Preview"}: {counts.new ?? 0} new · {counts.updated ?? 0} updated · {counts.unchanged ?? 0} unchanged ·{" "}
-              {counts.held ?? 0} held · {preview.unmatched_styles.length} styles not linked to Item Master
+              {preview.applied && !isRevision ? "Imported" : "Preview"}: {counts.new ?? 0} new · {counts.updated ?? 0} updated · {counts.unchanged ?? 0} unchanged ·{" "}
+              {counts.held ?? 0} held · {revisions} revision · {preview.unmatched_styles.length} styles not linked to Item Master
             </p>
             {isRevision && (
               <div role="alert" className="rounded border border-destructive/40 bg-destructive/10 p-2 text-destructive">
-                Stop: this sheet revises a buy sheet that was already imported ({counts.revision} lines). Revised buy sheets
+                Stop: this sheet revises a buy sheet that was already imported ({revisions} {revisions === 1 ? "line" : "lines"}). Revised buy sheets
                 are not supported yet, so nothing can be imported. Do not enter the changes by hand; report this sheet to
                 Albert.
               </div>
