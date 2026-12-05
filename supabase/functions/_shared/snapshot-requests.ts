@@ -128,7 +128,12 @@ export function snapshotCommands(configMap: Record<string, unknown>) {
   const v = configMap[VERSIONS_REQUEST_KEY] as Record<string, unknown> | undefined;
   const r = configMap[RESTORE_REQUEST_KEY] as Record<string, unknown> | undefined;
   return {
-    snapshot_versions: v?.status === "pending" ? { request_id: String(v.request_id), candidates: (v.candidates as string[]) ?? [] } : null,
+    snapshot_versions: v?.status === "pending"
+      ? {
+        request_id: String(v.request_id),
+        candidates: Array.isArray(v.candidates) ? v.candidates.filter((p): p is string => typeof p === "string") : [],
+      }
+      : null,
     snapshot_restore: r?.status === "pending"
       ? {
         request_id: String(r.request_id),

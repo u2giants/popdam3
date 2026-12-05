@@ -46,7 +46,7 @@ test("rejects unsafe source paths", async () => {
   await assert.rejects(restoreFromSnapshot(m, { snapshot: S1, source_path: "a/f", destination_dir: "../x" }, 0), /Unsafe path/);
   // unsafe candidates are dropped from listing, never touched
   await mkdir(path.join(m, "#snapshot", S1), { recursive: true });
-  assert.deepEqual(await listSnapshotVersions(m, ["../outside", "/abs"]), []);
+  assert.deepEqual(await listSnapshotVersions(m, ["../outside", "/abs"]), { versions: [], truncated: false });
 });
 
 test("snapshot timestamp parsed with its GMT offset", () => {
@@ -60,7 +60,7 @@ test("versions are collapsed when size+mtime are identical; old folder names fou
   await put(m, `#snapshot/${S2}/Old Name/f.psd`, "v1");
   await put(m, `#snapshot/${S3}/New/f.psd`, "v2-longer", new Date("2026-11-01T00:00:00Z"));
   await mkdir(path.join(m, "#snapshot", "not-a-snapshot"), { recursive: true });
-  const v = await listSnapshotVersions(m, ["New/f.psd", "Old Name/f.psd"]);
+  const { versions: v } = await listSnapshotVersions(m, ["New/f.psd", "Old Name/f.psd"]);
   assert.equal(v.length, 2);
   assert.deepEqual([v[0].source_path, v[0].first_snapshot, v[0].last_snapshot, v[0].snapshot_count], ["Old Name/f.psd", S1, S2, 2]);
   assert.deepEqual([v[1].source_path, v[1].size], ["New/f.psd", 9]);
@@ -74,7 +74,7 @@ test("prev_taken_at is the snapshot before a version first appears, including af
   await mkdir(path.join(m, "#snapshot", S3), { recursive: true });
   const S4 = "GMT+00-2026.12.01-00.00.00";
   await put(m, `#snapshot/${S4}/a/f.psd`, "v2-longer");
-  const v = await listSnapshotVersions(m, ["a/f.psd"]);
+  const { versions: v } = await listSnapshotVersions(m, ["a/f.psd"]);
   assert.equal(v.length, 3);
   assert.equal(v[0].prev_taken_at, undefined); // first seen in the oldest snapshot
   assert.equal(v[1].prev_taken_at, parseSnapshotTime(S1));
@@ -89,7 +89,8 @@ test("cap of 200 respected", async () => {
     const name = `GMT+00-${d.getUTCFullYear()}.${p(d.getUTCMonth() + 1)}.${p(d.getUTCDate())}-${p(d.getUTCHours())}.00.00`;
     await put(m, `#snapshot/${name}/a/f.psd`, "x".repeat(i + 1));
   }
-  const v = await listSnapshotVersions(m, ["a/f.psd"]);
+  const { versions: v, truncated } = await listSnapshotVersions(m, ["a/f.psd"]);
+  assert.equal(truncated, true);
   assert.equal(v.length, MAX_VERSIONS);
   assert.equal(v[v.length - 1].size, MAX_VERSIONS + 5);
 });
@@ -99,7 +100,7 @@ test("only regular files are listed or restored", async () => {
   await put(m, "a/real.psd", "secret");
   await mkdir(path.join(m, "#snapshot", S1, "a", "dir.psd"), { recursive: true });
   await symlink(path.join(m, "a/real.psd"), path.join(m, "#snapshot", S1, "a", "link.psd"));
-  assert.deepEqual(await listSnapshotVersions(m, ["a/dir.psd", "a/link.psd"]), []);
+  assert.deepEqual(await listSnapshotVersions(m, ["a/dir.psd", "a/link.psd"]), { versions: [], truncated: false });
   for (const source_path of ["a/dir.psd", "a/link.psd"]) {
     await assert.rejects(restoreFromSnapshot(m, { snapshot: S1, source_path, destination_dir: "a" }, 0), /not a regular file/);
   }
@@ -150,7 +151,7 @@ test("handles special characters in names", async () => {
   const file = `${dir}/50% off_ "Tag" ü .psd`;
   await put(m, `#snapshot/${S1}/${file}`, "old");
   await put(m, file, "new");
-  const v = await listSnapshotVersions(m, [file]);
+  const { versions: v } = await listSnapshotVersions(m, [file]);
   assert.equal(v.length, 1);
   const r = await restoreFromSnapshot(m, { snapshot: S1, source_path: file, destination_dir: dir }, 0);
   assert.equal(r.restored_relative_path, `${dir}/50% off_ "Tag" ü  (restored 2026-05-29).psd`);

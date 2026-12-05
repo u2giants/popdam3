@@ -33,7 +33,7 @@ const savedByKey = (v: { source_path: string; size: number; mtime: string }) => 
 type State =
   | { kind: "idle" }
   | { kind: "searching" }
-  | { kind: "listed"; versions: MergedVersion[] }
+  | { kind: "listed"; versions: MergedVersion[]; truncated: boolean }
   | { kind: "restoring" }
   | { kind: "restored"; path: string }
   | { kind: "error"; message: string };
@@ -45,7 +45,7 @@ const fmtSize = (n: number) =>
   n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GB` : n >= 1024 ** 2 ? `${(n / 1024 ** 2).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
 const fmtDay = (iso: string) => format(new Date(iso), "MMM d, yyyy");
 const fmtSaved = (iso: string) => format(new Date(iso), "MMM d, yyyy 'at' h:mm a");
-const folderOf = (p: string) => p.slice(0, p.lastIndexOf("/"));
+const folderOf = (p: string) => p.substring(0, p.lastIndexOf("/"));
 
 /** One version of the file's content, however many snapshots or folders it appeared in. */
 export interface MergedVersion extends SnapshotVersion {
@@ -137,7 +137,7 @@ function OlderCopiesInner({ assetId, relativePath, fileSize, modifiedAt }: Props
       if (stale()) return;
       if (!r.ok) throw new Error(String(r.error ?? "Search failed"));
       const raw = (r.versions as SnapshotVersion[]) ?? [];
-      setState({ kind: "listed", versions: mergeVersions(raw) });
+      setState({ kind: "listed", versions: mergeVersions(raw), truncated: r.truncated === true });
       // Names are a bonus: a failure here never hides the list.
       call<{ versions?: Array<SavedByInfo & { source_path: string; size: number; mtime: string }> }>("get-saved-by", {
         asset_id: assetId,
@@ -188,7 +188,9 @@ function OlderCopiesInner({ assetId, relativePath, fileSize, modifiedAt }: Props
       )}
       {state.kind === "listed" && state.versions.length > 0 && (
         <p className="text-[11px]" style={muted}>
-          {state.versions.length === 1
+          {state.truncated
+            ? "Showing recent versions only. Older snapshot entries were omitted."
+            : state.versions.length === 1
             ? "The snapshots hold only one version of this file."
             : `The snapshots hold ${state.versions.length} different versions of this file, newest first.`}
         </p>
@@ -222,7 +224,7 @@ function OlderCopiesInner({ assetId, relativePath, fileSize, modifiedAt }: Props
                     : `Kept in snapshots from ${fmtDay(v.first_taken_at)} to ${fmtDay(v.last_taken_at)}`}
                 </p>
                 {oldFolders.map((f) => (
-                  <p key={f} className="text-[10px] font-mono break-all" style={muted}>was in: {f}</p>
+                  <p key={f} className="text-[10px] font-mono break-all" style={muted}>was in: {f || "/"}</p>
                 ))}
                 {!current && (
                   <Button size="sm" variant="ghost" className="h-6 px-2 text-[11px]" disabled={busy} onClick={() => setConfirm(v)}>
