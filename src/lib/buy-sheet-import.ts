@@ -7,8 +7,8 @@
  * labels sit one column off the data), so item columns are found by content.
  * Its quantity cells are mostly formulas saved without results, so the
  * worksheet's own formula rules are re-applied here:
- *   - Total # of Prepacks: a typed number, or (formula) the previous row's
- *     value while the Complex Pack ID is unchanged, else nothing;
+ *   - Total # of Prepacks: a typed number, or (formula) the last value
+ *     for the same Complex Pack ID in this delivery;
  *   - Total Prepack Units: prepacks x qty in each prepack.
  * The database function (public.import_dam_buy_sheet) decides matching.
  */
@@ -89,6 +89,7 @@ export function exFactoryDate(label: string, reference: Date): string | null {
     const floor = Date.UTC(reference.getFullYear(), reference.getMonth(), reference.getDate()) - 120 * 86400000;
     if (candidate < floor) year += 1;
   }
+  if (new Date(Date.UTC(year, month - 1, day)).getUTCDate() !== day) return null;
   return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
@@ -173,15 +174,13 @@ export function parseBuySheetGrid(grid: BuySheetGrid, reference: Date = new Date
     }
     const date = label ? exFactoryDate(label, reference) : null;
     // A delivery with no date and no quantity is an unused block.
-    let previousPack: number | null = null;
-    let previousPrepacks = 0;
+    const prepacksByPack = new Map<number, number>();
     const rows = itemRows.map((r) => {
       const pack = num(cell(r, packCol))!;
       const raw = cell(r, packsCol);
       let prepacks = num(raw);
-      if (prepacks == null) prepacks = isFormula(raw) && pack === previousPack ? previousPrepacks : 0;
-      previousPack = pack;
-      previousPrepacks = prepacks;
+      if (prepacks == null) prepacks = isFormula(raw) ? (prepacksByPack.get(pack) ?? 0) : 0;
+      prepacksByPack.set(pack, prepacks);
       const qtyPer = num(cell(r, qtyCol)) ?? 0;
       const typedUnits = num(cell(r, unitsCol));
       const units = typedUnits ?? prepacks * qtyPer;
@@ -189,6 +188,7 @@ export function parseBuySheetGrid(grid: BuySheetGrid, reference: Date = new Date
     });
     const total = rows.reduce((s, x) => s + x.units, 0);
     if (!date) {
+      if (total > 0 && label) throw new Error(`Delivery #${i + 1} has an invalid ex-factory date: ${label}.`);
       if (total > 0) throw new Error(`Delivery #${i + 1} has quantities but no ex-factory date.`);
       continue;
     }
@@ -252,7 +252,12 @@ export async function readBuySheetGrid(data: ArrayBuffer | Uint8Array): Promise<
       if (v == null) value = null;
       else if (typeof v === "number" || typeof v === "string") value = v;
       else if (typeof v === "boolean") value = String(v);
-      else if (v instanceof Date) value = v.toISOString().slice(0, 10);
+      else if (v instanceof Date) {
+        // Preserve local-midnight date cells as well as Excel serial dates decoded in UTC.
+        value = v.getHours() === 0 && v.getMinutes() === 0 && v.getSeconds() === 0 && v.getMilliseconds() === 0
+          ? `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, "0")}-${String(v.getDate()).padStart(2, "0")}`
+          : v.toISOString().slice(0, 10);
+      }
       else if (v.richText) value = v.richText.map((t: any) => t.text).join("");
       else if ("result" in v && v.result !== undefined && (typeof v.result !== "object" || v.result === null)) value = v.result ?? null;
       else if (v.formula || v.sharedFormula) value = { formula: String(v.formula ?? `=${v.sharedFormula}`) };

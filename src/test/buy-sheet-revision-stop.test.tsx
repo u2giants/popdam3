@@ -47,7 +47,7 @@ describe("buy sheet revision stop (owner rule 2026-11-10)", () => {
       data: {
         applied: false, import_id: null, customer: "Burlington", counts: { held: 1 }, unmatched_styles: [],
         lines: [{ sku: "X1", delivery_date: "2026-12-10", quantity: 5, group: "2026-12-10|1", outcome: "held",
-          reason: "no order number", order_number: null, previous_quantity: null, item_match: "matched" }],
+          reason: "Order number missing", order_number: null, previous_quantity: null, item_match: "matched" }],
       },
       error: null,
     });
@@ -56,6 +56,13 @@ describe("buy sheet revision stop (owner rule 2026-11-10)", () => {
     expect(await screen.findByText(/Press Preview first/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Preview" }));
     expect(await screen.findByText(/type each pack.s master SKU/)).toBeInTheDocument();
+    const master = screen.getByLabelText("Master SKU for 2026-12-10|1");
+    fireEvent.change(master, { target: { value: " abc " } });
+    fireEvent.blur(master);
+    expect(screen.getByRole("button", { name: "Import" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    await waitFor(() => expect(rpc).toHaveBeenLastCalledWith("import_dam_buy_sheet",
+      expect.objectContaining({ p_master_skus: { "2026-12-10|1": "ABC" }, p_apply: false })));
     expect(screen.getByRole("button", { name: "Import" })).toBeDisabled();
   });
 });

@@ -81,8 +81,13 @@ def merged_payload(old,desired,metadata,columns,source_id=None):
         # A customer buy-sheet import (public.import_dam_buy_sheet) owns the
         # quantity and case pack of a line Google left blank; a blank Google
         # cell must not erase them.
-        for field in ('quantity_ordered','case_pack'):
-            if result.get(field) is None and old.get(field) is not None:
+        snapshot = metadata.get('order_list_snapshot', {})
+        raw_values = {
+            'quantity_ordered': snapshot.get('quantity_raw', snapshot.get('assortment_parent_quantity_raw')),
+            'case_pack': metadata.get('invalid_line_values', {}).get(m.COL_CASE_PACK),
+        }
+        for field, raw in raw_values.items():
+            if not normalized(raw) and result.get(field) is None and old.get(field) is not None:
                 result[field]=Decimal(str(old[field]))
     if old and 'sku' in columns and normalized(old['sku'])==normalized(result.get('sku')):
         # Preserve an established item link and its decision; the sheet has no
