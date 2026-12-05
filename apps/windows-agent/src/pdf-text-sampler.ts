@@ -1,6 +1,10 @@
 /**
  * PDF Text Sampler (Windows Agent)
  *
+ * Per-agent by design (#708): cascade wiring and progress descriptions differ,
+ * and only Windows supports the meta-direct content lease. Both agents share
+ * the AI-vision cascade and batch loop.
+ *
  * Reads each PDF asset from the NAS and extracts text using a cascade:
  *
  *   1. mupdf  — native text extraction (primary; robust C library)

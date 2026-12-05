@@ -11,7 +11,7 @@ import { corsServe, err, json } from "../_shared/http.ts";
 import { findRunningConflict } from "../_shared/operation-constants.ts";
 import { serviceClient } from "../_shared/service-client.ts";
 import { isAllowedThumbnailUrl, optionalString, requireString } from "../_shared/validators.ts";
-import { formatPostgrestError, isTransientError, withRetry } from "../_shared/admin-utils.ts";
+import { formatPostgrestError, withRetry } from "../_shared/admin-utils.ts";
 import {
   directGeminiBatchAllowedForServerConsumer,
   directGeminiBatchSelectionHasKey,
