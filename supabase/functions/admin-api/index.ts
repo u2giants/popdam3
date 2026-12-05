@@ -20,6 +20,7 @@ import {
   withValidatedCounterparts,
 } from "../_shared/direct-batch-model.ts";
 import { isAdminConfigSecretKey, redactAdminConfigSecret } from "../_shared/admin-config-secret.ts";
+import { requiredAuth } from "../_shared/admin-action-access.ts";
 
 // ── Extracted handler modules ───────────────────────────────────────
 import {
@@ -173,27 +174,6 @@ async function authenticateAdmin(
   if (!result.ok) return authFailureResponse(result.reason);
   return { userId: result.userId };
 }
-
-// ── Actions accessible to any authenticated user (not admin-only) ────
-
-const USER_ACCESSIBLE_ACTIONS = new Set([
-  "sync-group-tags",
-  "refresh-group-metadata",
-  "add-scoped-tag",
-  "remove-scoped-tag",
-  "review-scoped-tag",
-  "fetch-thumbnail-by-url",
-  // Library filter facets (licensors/properties + non-deleted asset counts);
-  // read-only, same data the library grid already shows every user (#709).
-  "get-filter-options",
-  // Find sibling files / alternative images: open to every signed-in user
-  // (owner ruling, Albert, 2026-11-10: "make find sibling files available to
-  // all users"; supersedes the 2026-10-22 designers-and-admins restriction).
-  "list-sibling-images",
-  "get-sibling-scan-result",
-  "get-sibling-scan-by-folder",
-  "ingest-sibling-images",
-]);
 
 async function handleFetchThumbnailByUrl(body: Record<string, unknown>): Promise<Response> {
   const url = optionalString(body, "url");
@@ -1727,8 +1707,8 @@ corsServe(async (req: Request) => {
     const action = (body.action as string) || route;
     console.log(`admin-api action: ${action}`);
 
-    // Choose auth level: some actions are open to all authenticated users
-    const authResult = USER_ACCESSIBLE_ACTIONS.has(action) ? await authenticateUser(req) : await authenticateAdmin(req);
+    // Choose auth level: some actions are open to all authenticated users.
+    const authResult = requiredAuth(action) === "user" ? await authenticateUser(req) : await authenticateAdmin(req);
     if (authResult instanceof Response) return authResult;
     const { userId } = authResult;
 
@@ -1933,7 +1913,7 @@ corsServe(async (req: Request) => {
 
       // ── Sibling scans (from sibling-scan-handlers.ts) ──
       case "list-sibling-images":
-        return await handleListSiblingImages(body);
+        return await handleListSiblingImages(body, userId);
       case "get-sibling-scan-result":
         return await handleGetSiblingScanResult(body);
       case "get-sibling-scan-by-folder":
