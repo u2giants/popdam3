@@ -693,17 +693,14 @@ class Poller:
         return self._run(_q)
 
     def text_mark_error(self, row, message: str, category: str) -> None:
-        try:
-            def _q(c):
-                with c.cursor() as cur:
-                    cur.execute(
-                        "select public.mark_dam_search_text_embedding_error(%s, %s, %s, %s, %s, %s)",
-                        (row[0], row[1], row[3], row[5], message[:500], category),
-                    )
-                    return cur.fetchone()[0]
-            self._run(_q)
-        except Exception as exc:
-            log(event="text_mark_error_failed", entity=str(row[1]), error=str(exc)[:160])
+        def _q(c):
+            with c.cursor() as cur:
+                cur.execute(
+                    "select public.mark_dam_search_text_embedding_error(%s, %s, %s, %s, %s, %s)",
+                    (row[0], row[1], row[3], row[5], message[:500], category),
+                )
+                return cur.fetchone()[0]
+        self._run(_q)
 
     def text_upsert(self, row, vector) -> bool:
         def _q(c):
@@ -732,13 +729,7 @@ class Poller:
             ready.append((row, text))
         if not ready:
             return
-        try:
-            vectors = self.text_embedder.embed([t for _r, t in ready])
-        except Exception as exc:
-            for row, _t in ready:
-                self.text_failed += 1
-                self.text_mark_error(row, f"embed batch: {type(exc).__name__}: {str(exc)[:200]}", "transient")
-            return
+        vectors = self.text_embedder.embed([t for _r, t in ready])
         for idx, (row, _t) in enumerate(ready):
             vec = vectors[idx]
             if len(vec) != config.TEXT_DIM or not np.isfinite(vec).all():
@@ -751,6 +742,10 @@ class Poller:
                 else:
                     self.text_stale += 1  # lease lost or input changed: re-queued by the DB
             except Exception as exc:
+                # Only data and constraint errors belong to the individual row.
+                state = getattr(exc, "sqlstate", None) or ""
+                if state == "22023" or not state.startswith(("22", "23")):
+                    raise
                 self.text_failed += 1
                 self.text_mark_error(row, f"upsert: {type(exc).__name__}: {str(exc)[:200]}", "transient")
             self.serve_query_lane_between_saves()
@@ -770,8 +765,8 @@ class Poller:
         t = time.time()
         try:
             self.process_text_batch(rows)
-        except RuntimeError as exc:
-            log(event="text_lane_error", error=str(exc)[:300])
+        except Exception as exc:
+            log(event="text_lane_error", error=f"{type(exc).__name__}: {str(exc)[:200]}")
             return "error"
         log(event="text_batch", claimed=len(rows), done=self.text_done, failed=self.text_failed,
             stale=self.text_stale, docs_per_s=round(len(rows) / max(time.time() - t, 1e-6), 2))
