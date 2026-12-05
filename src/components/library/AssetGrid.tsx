@@ -11,7 +11,7 @@ import { Download, FolderOpen, Copy, PanelRight, Loader2, ImageOff } from "lucid
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { buildOpenFolderUri, getPreferredPathMode } from "@/lib/open-folder";
-import { getPathDisplayModes, type NasConfig } from "@/lib/path-utils";
+import { getAssetDisplayName, getPathDisplayModes, type NasConfig } from "@/lib/path-utils";
 import { toast } from "sonner";
 import { memo, useState } from "react";
 
@@ -138,9 +138,7 @@ const AssetCard = memo(function AssetCard({
   }
 
   const fileSizeStr = formatFileSize(asset.file_size);
-  // The exact disk name is the basename of relative_path: the filename column
-  // may hold a pre-#1233 trimmed name (" x.ai" stored as "x.ai").
-  const displayName = asset.relative_path.split("/").pop() || asset.filename;
+  const displayName = getAssetDisplayName(asset);
 
   return (
     <ContextMenu>
