@@ -31,7 +31,11 @@ export function withSemanticLicensorScope(
   licensorIds: ReadonlyArray<string>,
   usesPictures: boolean,
 ): Record<string, unknown> {
-  // An explicit licensor filter already limits every match; nothing to add.
-  if (!usesPictures || licensorIds.length === 0 || filters.licensorId) return filters;
+  if (!usesPictures) return filters;
+  // The picture anchor reads semanticLicensorIds even for a sidebar selection.
+  if (typeof filters.licensorId === "string" && filters.licensorId) {
+    return { ...filters, semanticLicensorIds: [filters.licensorId] };
+  }
+  if (licensorIds.length === 0) return filters;
   return { ...filters, semanticLicensorIds: [...licensorIds] };
 }
