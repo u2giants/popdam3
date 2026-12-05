@@ -421,6 +421,13 @@ def collisions(repo: Path, raw_allowlist: str, project_ref: str, token: str, que
         raise Refusal(f"collision preflight may read only the sandbox, not {project_ref}")
     migrations = local_migrations(repo)
     allowlist = parse_sandbox_allowlist(raw_allowlist, migrations)
+    # The merged #7041 migration returns successfully if its parent is absent.
+    # Refuse before db push can record that no-op in the sandbox ledger.
+    if "20261225130904" in allowlist:
+        rows = query(project_ref, token, """select to_regclass('plm."itemHeader"') is not null as present""")
+        if not (isinstance(rows, list) and len(rows) == 1 and isinstance(rows[0], dict)
+                and rows[0].get("present") is True):
+            raise Refusal('20261225130904 requires plm."itemHeader" on the sandbox')
     names: list[tuple[str, str]] = []
     for version in allowlist:
         for item in created_names(migrations[version].read_text(encoding="utf-8")):

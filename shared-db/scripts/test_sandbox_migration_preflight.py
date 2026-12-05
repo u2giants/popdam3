@@ -259,6 +259,18 @@ class CollisionTests(unittest.TestCase):
         with self.assertRaises(sp.Refusal):
             sp.collisions(repo, "20260101000000", sp.PRODUCTION_PROJECT_REF, "t", query=lambda *a: [])
 
+    def test_item_parts_repoint_requires_the_live_parent(self) -> None:
+        def probe(rows):
+            def query(ref, token, sql):
+                self.assertIn("""to_regclass('plm."itemHeader"')""", sql)
+                return rows
+            sp.collisions(ROOT, "20261225130904", sp.SANDBOX_PROJECT_REF, "t", query=query)
+
+        probe([{"present": True}])
+        for rows in ([], [{"present": False}], [{"present": "true"}]):
+            with self.subTest(rows=rows), self.assertRaisesRegex(sp.Refusal, "requires plm"):
+                probe(rows)
+
     def test_probe_sql_is_select_only(self) -> None:
         sql = sp.build_collision_sql([("relation", "app.t"), ("type", "app.k"), ("function", "app.f"), ("schema", "s")])
         self.assertTrue(sql.startswith("select "))
