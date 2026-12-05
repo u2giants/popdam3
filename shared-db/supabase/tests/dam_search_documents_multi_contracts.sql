@@ -84,6 +84,48 @@ begin
 end;
 $test$;
 
+-- Isolate the variant boundary inside this rolled-back transaction. Report one
+-- missing row on demand so the exactness guard can be tested without 20,001 assets.
+create or replace function public.search_dam_documents(p_query text, p_filters jsonb, p_limit integer, p_offset integer, p_document_types text[] DEFAULT NULL::text[], p_query_embedding extensions.vector DEFAULT NULL::extensions.vector, p_min_rank real DEFAULT 0, p_min_semantic_score real DEFAULT NULL::real, p_query_text_embedding extensions.halfvec DEFAULT NULL::extensions.halfvec, p_min_text_score real DEFAULT NULL::real, p_text_score_margin real DEFAULT NULL::real, p_include_facets boolean DEFAULT true, p_compute_anchor boolean DEFAULT false)
+ RETURNS TABLE(document_type text, entity_id uuid, asset_id uuid, style_group_id uuid, keyword_rank real, semantic_rank real, rank real, total_count bigint, has_more boolean, facets jsonb, text_rank real, total_group_files bigint)
+ language plpgsql stable security definer
+set search_path = public, extensions
+as $stub$
+begin
+  if p_query_embedding::text is distinct from '[1,0]'
+     or p_query_text_embedding::text is distinct from '[0,1]'
+     or p_compute_anchor is distinct from true
+     or p_filters is distinct from jsonb_build_object('scope', p_query)
+     or p_include_facets is distinct from false then
+    raise exception 'variant arguments did not reach ranked search';
+  end if;
+  entity_id := '00000000-0000-4000-8000-000000000001';
+  total_count := case when p_query = 'incomplete' then 2 else 1 end;
+  facets := '{"unexpected":true}';
+  return next;
+end;
+$stub$;
+
+do $test$
+declare
+  variants jsonb := '[{"query":"one","filters":{"scope":"one"},"query_embedding":[1,0],"query_text_embedding":"[0,1]","compute_anchor":true},
+                      {"query":"two","filters":{"scope":"two"},"query_embedding":"[1,0]","query_text_embedding":[0,1],"compute_anchor":true}]';
+  result record;
+begin
+  select * into strict result from public.search_dam_documents_multi(variants, 10, 0, p_include_facets => false);
+  if result.total_count is distinct from 1 or result.facets is distinct from '{}'::jsonb then
+    raise exception 'expected one deduplicated result with empty facets';
+  end if;
+  begin
+    perform public.search_dam_documents_multi('[{"query":"incomplete","filters":{"scope":"incomplete"},
+      "query_embedding":[1,0],"query_text_embedding":[0,1],"compute_anchor":true}]', 10, 0, p_include_facets => false);
+    raise exception 'accepted an incomplete variant';
+  exception when sqlstate 'P0001' then
+    if sqlerrm <> 'DAM multi-variant union cannot be exact (variant total 2 > 1 rows)' then raise; end if;
+  end;
+end;
+$test$;
+
 -- An authenticated caller without DAM access is refused.
 do $test$
 begin
