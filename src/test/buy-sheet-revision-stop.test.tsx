@@ -27,6 +27,14 @@ vi.mock("@/lib/buy-sheet-import", () => ({
 import { BuySheetImportDialog } from "@/components/orders/BuySheetImportDialog";
 
 describe("buy sheet revision stop (owner rule 2026-11-10)", () => {
+  it("blocks preview when Burlington is missing from the customer list", async () => {
+    render(<BuySheetImportDialog open onClose={() => {}} onApplied={() => {}} customerOptions={[{ id: "other", label: "Other" }]} />);
+    fireEvent.change(screen.getByLabelText("Buy sheet file"), { target: { files: [{ name: "s.xlsx", arrayBuffer: async () => new ArrayBuffer(1) }] } });
+    expect(await screen.findByText(/1 styles,/)).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Burlington is missing");
+    expect(screen.getByRole("button", { name: "Preview" })).toBeDisabled();
+  });
+
   it("shows the stop message and keeps Import disabled when the sheet revises an imported one", async () => {
     rpc.mockResolvedValue({
       data: {
@@ -36,10 +44,12 @@ describe("buy sheet revision stop (owner rule 2026-11-10)", () => {
       },
       error: null,
     });
-    render(<BuySheetImportDialog open onClose={() => {}} onApplied={() => {}} customerOptions={[{ id: "c1", label: "Burlington" }]} />);
+    render(<BuySheetImportDialog open onClose={() => {}} onApplied={() => {}} customerOptions={[{ id: "other", label: "Other" }, { id: "c1", label: "Burlington" }]} />);
     fireEvent.change(screen.getByLabelText("Buy sheet file"), { target: { files: [{ name: "s.xlsx", arrayBuffer: async () => new ArrayBuffer(1) }] } });
     await waitFor(() => expect(screen.getByRole("button", { name: "Preview" })).not.toBeDisabled());
     fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    expect(screen.queryByRole("combobox", { name: "Customer" })).toBeNull();
+    expect(rpc).toHaveBeenCalledWith("import_dam_buy_sheet", expect.objectContaining({ p_customer_id: "c1" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("revises a buy sheet that was already imported");
     expect(screen.getByRole("button", { name: "Import" })).toBeDisabled();
     expect(await screen.findByText('Marvel Molded Shadowbox 12x15"')).toBeInTheDocument();

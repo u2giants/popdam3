@@ -64,11 +64,10 @@ function rawSheet(sheetName: string, grid: BuySheetGrid) {
 }
 
 export function BuySheetImportDialog({ open, onClose, onApplied, customerOptions }: Props) {
-  const defaultCustomer = useMemo(
+  const customer = useMemo(
     () => customerOptions.find((c) => c.label.trim().toLowerCase() === "burlington")?.id ?? "",
     [customerOptions],
   );
-  const [customerId, setCustomerId] = useState("");
   const [file, setFile] = useState<{ name: string; sha: string; sheetName: string; grid: BuySheetGrid } | null>(null);
   const [parsed, setParsed] = useState<BuySheetParse | null>(null);
   const [masterSkus, setMasterSkus] = useState<Record<string, string>>({});
@@ -110,7 +109,6 @@ export function BuySheetImportDialog({ open, onClose, onApplied, customerOptions
       }))),
     }));
   }, [parsed, itemInfo]);
-  const customer = customerId || defaultCustomer;
 
   const reset = () => {
     request.current++;
@@ -201,7 +199,7 @@ export function BuySheetImportDialog({ open, onClose, onApplied, customerOptions
   const importBlockedReason = busy ? null
     : !file ? "Choose the HFC buy sheet file first."
     : !parsed ? "This file could not be read as a buy sheet (see the message above)."
-    : !customer ? "Choose the customer first."
+    : !customer ? "Burlington is missing from the customer list."
     : !preview ? "Press Preview first. Import unlocks once the preview shows what will change."
     : previewDirty ? "Press Preview to check the changed master SKUs before importing."
     : isRevision ? "Import is stopped because this sheet revises one already imported (see the red note above)."
@@ -216,7 +214,7 @@ export function BuySheetImportDialog({ open, onClose, onApplied, customerOptions
     <Dialog open={open} onOpenChange={(next) => { if (!next) { reset(); onClose(); } }}>
       <DialogContent className="max-h-[90vh] max-w-5xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Import customer buy sheet</DialogTitle>
+          <DialogTitle>Import Burlington buy sheet (HFC)</DialogTitle>
           <DialogDescription>
             Upload a bulk buy sheet (Burlington purchase order worksheet). You see a preview first; nothing changes until you
             press Import. Each style and delivery becomes one OrderList line. A sheet that revises one already imported is stopped.
@@ -224,19 +222,12 @@ export function BuySheetImportDialog({ open, onClose, onApplied, customerOptions
         </DialogHeader>
 
         <div className="flex flex-wrap items-end gap-3 text-sm">
-          <label className="flex flex-col gap-1">
-            Customer
-            <select
-              aria-label="Customer"
-              className="h-9 rounded-md border bg-background px-2"
-              disabled={busy}
-              value={customer}
-              onChange={(e) => { setCustomerId(e.target.value); setPreview(null); }}
-            >
-              <option value="">Choose customer</option>
-              {customerOptions.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-            </select>
-          </label>
+          <p>Customer: Burlington</p>
+          {!customer && (
+            <p role="alert" className="text-destructive">
+              Burlington is missing from the customer list, so the buy sheet cannot be imported. Tell Albert.
+            </p>
+          )}
           <label className="flex flex-col gap-1">
             Buy sheet (.xlsx)
             <Input aria-label="Buy sheet file" disabled={busy} type="file" accept=".xlsx" onChange={(e) => void onFile(e.target.files?.[0])} />
