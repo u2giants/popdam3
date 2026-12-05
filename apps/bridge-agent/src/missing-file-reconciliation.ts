@@ -64,6 +64,7 @@ export interface ReconcileResult {
   retired: number;
   /** Confirmed-absent records the cloud left in place: no surviving copy proved a move (#1198). */
   kept: number;
+  flagged: number;
   /** "No longer on the NAS" marks cleared because the walk saw the file again. */
   cleared_missing_flags: number;
   refused?: "skipped_dirs" | "root_unreadable" | "too_many_missing" | "aborted" | "retire_failed";
@@ -86,7 +87,7 @@ async function rootsReadable(roots: string[], readdir: ReconcileDeps["readdir"])
 }
 
 export async function reconcileMissingFiles(options: ReconcileOptions, deps: ReconcileDeps): Promise<ReconcileResult> {
-  const result: ReconcileResult = { live_under_roots: 0, missing: 0, retired: 0, kept: 0, cleared_missing_flags: 0 };
+  const result: ReconcileResult = { live_under_roots: 0, missing: 0, retired: 0, kept: 0, flagged: 0, cleared_missing_flags: 0 };
   if (options.skippedDirsTruncated) return { ...result, refused: "skipped_dirs" };
   const skipped = options.skippedDirs.map((d) => d.replace(/^\/+|\/+$/g, "")).filter(Boolean);
 
@@ -170,9 +171,10 @@ export async function reconcileMissingFiles(options: ReconcileOptions, deps: Rec
   for (let i = 0; i < missing.length; i += batchSize) {
     if (deps.shouldAbort?.()) return { ...result, refused: "aborted" };
     try {
-      const { retired, kept, error } = await deps.retire(missing.slice(i, i + batchSize));
+      const { retired, kept, flagged, error } = await deps.retire(missing.slice(i, i + batchSize));
       result.retired += retired;
       result.kept += kept ?? 0;
+      result.flagged += flagged ?? 0;
       if (error) return { ...result, refused: "retire_failed", retire_error: error };
     } catch (e) {
       return { ...result, refused: "retire_failed", retire_error: (e as Error).message };
