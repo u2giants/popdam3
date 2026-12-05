@@ -8,15 +8,13 @@ export function mergeCompatAuditFlagged(
   stored: unknown,
   incoming: unknown,
 ): Array<Record<string, unknown>> {
-  const merged: Array<Record<string, unknown>> = [];
-  const seen = new Set<string>();
+  const merged = new Map<string, Record<string, unknown>>();
   for (const entry of [...asEntries(stored), ...asEntries(incoming)]) {
     const id = entry.id;
-    if (typeof id !== "string" || seen.has(id)) continue;
-    seen.add(id);
-    merged.push(entry);
+    if (typeof id !== "string") continue;
+    merged.set(id, { ...merged.get(id), ...entry });
   }
-  return merged;
+  return [...merged.values()];
 }
 
 function asEntries(value: unknown): Array<Record<string, unknown>> {

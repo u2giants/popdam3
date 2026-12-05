@@ -71,3 +71,18 @@ test("finish sends only undelivered flags and propagates completion errors", asy
   await assert.rejects(reporter.finish(12), /complete failed/);
   assert.equal(reporter.undelivered, 1);
 });
+
+test("flags recorded during progress or completion stay pending for the next write", async () => {
+  const batches: CompatPreviewFlag[][] = [];
+  const capture = async (_scanned: number, flags: CompatPreviewFlag[]) => { batches.push(flags); };
+  const reporter = new CompatPreviewReporter({ progress: capture, complete: capture, onProgressError: () => assert.fail("unexpected progress error") });
+  reporter.record(flag("a"));
+  const progress = reporter.reportProgress(1);
+  reporter.record(flag("b"));
+  await progress;
+  const completion = reporter.finish(2);
+  reporter.record(flag("c"));
+  await completion;
+  await reporter.finish(3);
+  assert.deepEqual(batches, [[flag("a")], [flag("b")], [flag("c")]]);
+});

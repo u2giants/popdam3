@@ -19,6 +19,11 @@ describe("mergeCompatAuditFlagged", () => {
     expect(mergeCompatAuditFlagged(stored, [f("b")]).map((e) => e.id)).toEqual(["a", "b"]);
   });
 
+  it("updates repeated assets in place and preserves omitted fields", () => {
+    const update = { id: "a", thumbnail_url: "new" };
+    expect(mergeCompatAuditFlagged([f("a"), f("b")], [update])).toEqual([{ ...f("a"), ...update }, f("b")]);
+  });
+
   it("ignores malformed entries", () => {
     expect(mergeCompatAuditFlagged("nope", [null, 3, { relative_path: "x" }, f("a")]).map((e) => e.id)).toEqual(["a"]);
   });
