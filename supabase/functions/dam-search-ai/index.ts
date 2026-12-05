@@ -336,9 +336,7 @@ async function authenticateCaller(req: Request) {
 
 /**
  * Embed typed query words with SigLIP2 text tower via apps/text-embed.
- * All texts a search needs ride ONE batched call: the service answers one CPU
- * forward pass per request and serialises concurrent requests, so a variant
- * fan-out of one HTTP call each paid 1–3 s of tail (measured #804, 2026-11-08).
+ * Batch the query and its variants so each model processes all texts together.
  * Falls back to the single-text endpoint while the old service image runs.
  * One immediate retry: a single slow embed must not silently downgrade a
  * search to keyword-only (that downgrade is itself a result-set change users
@@ -749,11 +747,7 @@ async function handleRequest(req: Request, requestSignal: AbortSignal): Promise<
         // Keyword-only variants skip the picture leg (no embedding).
         const expanded = [...expandProductQueries(query), ...(spelling.corrected ? expandProductQueries(spelling.corrected) : [])]
           .filter((variant, index, all) => all.findIndex((other) => other.query === variant.query) === index);
-        // Every text the picture leg needs — the typed query plus its product-phrase
-        // variants — rides ONE batched text-embed call: the service answers one CPU
-        // forward pass per request and serialises concurrent requests, so separate
-        // calls (one per variant, or query-then-variants) queue behind each other
-        // and pay 1–3 s of tail (#804). One call, one latency draw.
+        // Send all picture variants in one batch to avoid extra model calls.
         const semanticTexts = usePictures ? [...new Set(expanded.filter(({ semantic }) => semantic).map(({ query: variant }) => variant))] : [];
         const configResult = searchConfig ? await searchConfig : null;
         const textLeg = configResult ? textLegSettings(configResult) : { on: false, model: null, minScore: TEXT_MIN_SCORE, margin: TEXT_SCORE_MARGIN };
@@ -788,7 +782,7 @@ async function handleRequest(req: Request, requestSignal: AbortSignal): Promise<
           return err("Search unavailable", 503);
         }
         const embeddings = embedded?.vectors ?? null;
-        const embedding = embeddings?.get(query) ?? null;
+        const embedding = embeddings?.get(expanded[0].query) ?? null;
         // Server-side only: callers cannot override the admin-configured floor. A missing floor
         // key fails open (no floor); a failed config read already failed closed above.
         const floorRow = configResult?.data?.find((row) => row.key === SEARCH_MIN_SEMANTIC_SCORE_KEY);

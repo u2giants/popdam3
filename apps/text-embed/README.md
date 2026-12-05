@@ -34,15 +34,14 @@ The batch route omits the three text-meaning fields when Qwen is unavailable. He
 
 Auth: optional `X-Embed-Key` header matching `EMBED_API_KEY` (open if unset).
 
-The service answers ONE CPU forward pass per request and serialises concurrent
-requests, so `dam-search-ai` sends the typed query plus its product-phrase
-variants together through `/embed-text-batch` — one forward pass and one
-latency draw instead of calls that queue behind each other (#804). Texts are
-padded to a fixed 64 tokens either way, so extra texts in a batch cost almost
-nothing.
+Two Uvicorn workers can serve requests in parallel. Search sends the typed
+query and its product-phrase variants together through `/embed-text-batch`
+so each model processes the texts in one pass. `/embed-text` stays SigLIP2-only.
 
-`/embed-text` (single text) stays SigLIP2-only. Each worker holds both models
-(about 4 GB resident).
+Each worker holds both models (about 4 GB resident per worker). Before changing
+worker or thread counts, check the Coolify container's memory limit against
+peak usage with concurrent batches, and compare search latency under its actual
+CPU quota using the eval harness.
 
 ## Tests
 
