@@ -5,7 +5,7 @@
 import { refreshStyleGroupCounts } from "../style-group-counts-refresh.ts";
 import { err, json } from "../http.ts";
 import { serviceClient } from "../service-client.ts";
-import { hasParentSegment, isAllowedThumbnailUrl, optionalString, requireString } from "../validators.ts";
+import { hasParentSegment, isAllowedThumbnailUrl, requireString } from "../validators.ts";
 
 const SIBLING_SCAN_CACHE_TTL_MS = 10 * 60 * 1000;
 
@@ -40,21 +40,65 @@ async function markStaleScanFailed(
 
 // ── list-sibling-images ─────────────────────────────────────────────
 
-export async function handleListSiblingImages(body: Record<string, unknown>) {
-  const rawPath = requireString(body, "folder_path");
-  const styleGroupId = optionalString(body, "style_group_id");
-  const folderPath = rawPath.trim().replace(/\\/g, "/").replace(/^\/+/, "").replace(/\/+$/, "");
+function normalizeFolder(path: string): string {
+  return path.trim().replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+}
+
+async function nextUserRequest(db: ReturnType<typeof serviceClient>, userId: string) {
+  const userRequests = () =>
+    db.from("admin_config").select("key, requested_at:value->>requested_at")
+      .like("key", "sibling_scan_request_%").eq("value->>requested_by", userId);
+  // Concurrent callers seeing the same queue head must compete for one insert.
+  const { data: latest, error: headError } = await userRequests()
+    .order("value->>requested_at", { ascending: false }).limit(1).maybeSingle();
+  if (headError) return err(headError.message, 500);
+  const { data: waiting, error: quotaError } = await userRequests()
+    .in("value->>status", ["pending", "claimed"]).limit(3);
+  if (quotaError) return err(quotaError.message, 500);
+  if (!waiting || waiting.length >= 3) return err("You already have scans waiting; try again in a few minutes", 429);
+  const predecessor = latest?.key ?? `first-${Math.floor(Date.now() / SIBLING_SCAN_CACHE_TTL_MS)}`;
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${userId}/${predecessor}`));
+  const requestId = Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  const latestTime = Date.parse(latest?.requested_at ?? "") || 0;
+  return { requestId, requestedAt: new Date(Math.max(Date.now(), latestTime + 1)).toISOString() };
+}
+
+export async function handleListSiblingImages(body: Record<string, unknown>, userId: string) {
+  if (!userId) return err("Authentication required", 401);
+  const folderPath = normalizeFolder(requireString(body, "folder_path"));
+  const styleGroupId = typeof body.style_group_id === "string" ? body.style_group_id.trim() : "";
+  if (!styleGroupId) return err("style_group_id is required");
   if (!folderPath || hasParentSegment(folderPath)) return err("folder_path must be a path under the NAS root");
   const db = serviceClient();
+  const { data: group, error: groupError } = await db.from("style_groups")
+    .select("folder_path").eq("id", styleGroupId).maybeSingle();
+  if (groupError) return err(groupError.message, 500);
+  if (!group) return err("Style group not found", 404);
+  if (normalizeFolder(group.folder_path ?? "") !== folderPath) return err("This folder is not this style group's folder");
 
+  return queueSiblingScan(db, folderPath, styleGroupId, userId);
+}
+
+// Sentinel cleanup also queues scans for folders derived from stored assets,
+// including assets that have no style group.
+export async function queueSiblingScan(
+  db: ReturnType<typeof serviceClient>,
+  folder: string,
+  styleGroupId: string | null,
+  userId?: string,
+) {
+  const folderPath = normalizeFolder(folder);
+  if (!folderPath || hasParentSegment(folderPath)) return err("folder_path must be a path under the NAS root");
   // Check for a recent completed result for this folder (within 10 minutes)
-  const { data: existingRows } = await db
+  const { data: existingRows, error: lookupError } = await db
     .from("admin_config")
     .select("key, value, updated_at")
     .like("key", "sibling_scan_request_%")
+    .eq("value->>folder_path", folderPath)
     .order("updated_at", { ascending: false })
     .limit(50);
 
+  if (lookupError) return err(lookupError.message, 500);
   if (existingRows) {
     for (const row of existingRows) {
       const val = row.value as Record<string, unknown>;
@@ -101,21 +145,23 @@ export async function handleListSiblingImages(body: Record<string, unknown>) {
     }
   }
 
-  // No recent result — create new pending request
-  const requestId = crypto.randomUUID();
-  console.log(`[list-sibling-images] Queuing new request ${requestId} for ${folderPath}`);
-  const { error } = await db.from("admin_config").upsert({
+  const request = userId ? await nextUserRequest(db, userId) : { requestId: crypto.randomUUID(), requestedAt: new Date().toISOString() };
+  if (request instanceof Response) return request;
+  const { requestId, requestedAt } = request;
+  const { error } = await db.from("admin_config").insert({
     key: `sibling_scan_request_${requestId}`,
     value: {
       folder_path: folderPath,
       style_group_id: styleGroupId,
-      requested_at: new Date().toISOString(),
+      requested_by: userId,
+      requested_at: requestedAt,
       status: "pending",
       extensions: [".jpg", ".jpeg", ".png", ".pdf"],
     },
     updated_at: new Date().toISOString(),
   });
 
+  if (error?.code === "23505") return err("A scan was just queued; try again", 429);
   if (error) return err(error.message, 500);
 
   return json({
@@ -257,12 +303,31 @@ export async function handleIngestSiblingImages(body: Record<string, unknown>, u
   if (sgErr) return err(sgErr.message, 500);
   if (!sg) return err("Style group not found", 404);
 
+  const folderPath = normalizeFolder(sg.folder_path ?? "");
+  if (!folderPath || hasParentSegment(folderPath)) return err("Scan this folder first");
+  const { data: scan, error: scanError } = await db.from("admin_config")
+    .select("value").like("key", "sibling_scan_request_%")
+    .eq("value->>folder_path", folderPath).eq("value->>status", "completed")
+    .order("updated_at", { ascending: false }).limit(1).maybeSingle();
+  if (scanError) return err(scanError.message, 500);
+  if (!Array.isArray(scan?.value?.images)) return err("Scan this folder first");
+  const scanned = new Map<string, Record<string, unknown>>();
+  for (const file of scan.value.images) {
+    if (typeof file?.relative_path === "string" && file.relative_path.startsWith(folderPath + "/")) {
+      scanned.set(file.relative_path, file);
+    }
+  }
+
   const results: Array<{ filename: string; action: string; asset_id?: string; error?: string }> = [];
   const now = new Date().toISOString();
 
   for (const img of images) {
-    const imgObj = img as Record<string, unknown>;
-    const relativePath = typeof imgObj.relative_path === "string" ? imgObj.relative_path : "";
+    const relativePath = typeof img?.relative_path === "string" ? img.relative_path : "";
+    const imgObj = scanned.get(relativePath);
+    if (!imgObj) {
+      results.push({ filename: relativePath, action: "error", error: "Not found in this group's folder scan; scan again" });
+      continue;
+    }
     const filename = typeof imgObj.filename === "string" ? imgObj.filename : "";
     const fileSize = typeof imgObj.file_size === "number" ? imgObj.file_size : 0;
     const thumbnailUrl = typeof imgObj.thumbnail_url === "string" ? imgObj.thumbnail_url : null;
