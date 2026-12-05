@@ -69,21 +69,25 @@ test("checkpoints each engine and resumes without replaying completed searches",
   process.argv = [...oldArgs.slice(0, 2), "--checkpoint", checkpoint, "--phase", "before", "--run-id", "test-run", "--source-head", "fake-head", "--label", "before"];
   Object.assign(process.env, { SUPABASE_URL: "https://example.invalid", SUPABASE_PUBLISHABLE_KEY: "publishable", SEARCH_EVAL_EMAIL: "viewer@example.invalid", SEARCH_EVAL_PASSWORD: "fake" });
   let searches = 0;
+  let warmups = 0;
   let changedSet = false;
   t.mock.method(console, "log", () => {});
   t.mock.method(globalThis, "fetch", async (url, options) => {
     const path = new URL(url).pathname;
     if (path === "/auth/v1/token") return Response.json({ access_token: "fake", expires_in: 3600 });
     if (path === "/rest/v1/admin_config") return Response.json([{ value: { version: changedSet ? "changed" : "fake", cases: [{ id: "fake-case", kind: "character", query: "example", dam: {} }] } }]);
-    if (!String(JSON.parse(options.body).query ?? "").startsWith("warmup ")) searches++;
+    if (String(JSON.parse(options.body).query ?? "").startsWith("warmup ")) warmups++;
+    else searches++;
     return Response.json({ results: [], total_count: 0 });
   });
   await import("./run.mjs?test=checkpoint-first");
   assert.equal(searches, 1);
+  assert.equal(warmups, 5);
   const saved = JSON.parse(readFileSync(checkpoint));
   assert.ok(saved.set_hash);
   assert.ok(saved.raw["fake-case"].dam);
   await import("./run.mjs?test=checkpoint-resume");
+  assert.equal(warmups, 5, "a completed resume sends no additional warmups");
   assert.equal(searches, 1, "does not silently rerun successful or failed completed requests");
   for (const flag of ["label", "phase", "run-id", "source-head"]) {
     const index = process.argv.indexOf(`--${flag}`) + 1;
