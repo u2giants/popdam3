@@ -45,8 +45,9 @@ function normalizeFolder(path: string): string {
 }
 
 async function nextUserRequest(db: ReturnType<typeof serviceClient>, userId: string) {
-  const userRequests = () => db.from("admin_config").select("key, requested_at:value->>requested_at")
-    .like("key", "sibling_scan_request_%").eq("value->>requested_by", userId);
+  const userRequests = () =>
+    db.from("admin_config").select("key, requested_at:value->>requested_at")
+      .like("key", "sibling_scan_request_%").eq("value->>requested_by", userId);
   // Concurrent callers seeing the same queue head must compete for one insert.
   const { data: latest, error: headError } = await userRequests()
     .order("value->>requested_at", { ascending: false }).limit(1).maybeSingle();
@@ -57,7 +58,7 @@ async function nextUserRequest(db: ReturnType<typeof serviceClient>, userId: str
   if (!waiting || waiting.length >= 3) return err("You already have scans waiting; try again in a few minutes", 429);
   const predecessor = latest?.key ?? `first-${Math.floor(Date.now() / SIBLING_SCAN_CACHE_TTL_MS)}`;
   const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${userId}/${predecessor}`));
-  const requestId = Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, "0")).join("");
+  const requestId = Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, "0")).join("");
   const latestTime = Date.parse(latest?.requested_at ?? "") || 0;
   return { requestId, requestedAt: new Date(Math.max(Date.now(), latestTime + 1)).toISOString() };
 }
@@ -81,7 +82,10 @@ export async function handleListSiblingImages(body: Record<string, unknown>, use
 // Sentinel cleanup also queues scans for folders derived from stored assets,
 // including assets that have no style group.
 export async function queueSiblingScan(
-  db: ReturnType<typeof serviceClient>, folder: string, styleGroupId: string | null, userId?: string,
+  db: ReturnType<typeof serviceClient>,
+  folder: string,
+  styleGroupId: string | null,
+  userId?: string,
 ) {
   const folderPath = normalizeFolder(folder);
   if (!folderPath || hasParentSegment(folderPath)) return err("folder_path must be a path under the NAS root");
@@ -141,9 +145,7 @@ export async function queueSiblingScan(
     }
   }
 
-  const request = userId
-    ? await nextUserRequest(db, userId)
-    : { requestId: crypto.randomUUID(), requestedAt: new Date().toISOString() };
+  const request = userId ? await nextUserRequest(db, userId) : { requestId: crypto.randomUUID(), requestedAt: new Date().toISOString() };
   if (request instanceof Response) return request;
   const { requestId, requestedAt } = request;
   const { error } = await db.from("admin_config").insert({
