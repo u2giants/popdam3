@@ -40,7 +40,7 @@ export class CompatPreviewReporter {
 
   /** Posts progress after a batch. Never throws; a failed write keeps its flags pending. */
   async reportProgress(scanned: number): Promise<void> {
-    const batch = this.pending;
+    const batch = this.pending.slice();
     try {
       await this.opts.progress(scanned, batch);
       this.pending = this.pending.slice(batch.length);
@@ -51,7 +51,8 @@ export class CompatPreviewReporter {
 
   /** Posts the final result with any undelivered flags. Throws if the write fails. */
   async finish(scanned: number, error?: string): Promise<void> {
-    await this.opts.complete(scanned, this.pending, error);
-    this.pending = [];
+    const batch = this.pending.slice();
+    await this.opts.complete(scanned, batch, error);
+    this.pending = this.pending.slice(batch.length);
   }
 }
