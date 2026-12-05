@@ -40,6 +40,7 @@ const SG_INGESTABLE_EXTENSIONS = new Set([
   "png",
 ]);
 
+import { groupAssetLookupPaths } from "../_shared/asset-lookup-groups.ts";
 import {
   handleClaimTiffJob,
   handleClaimTiffReinspect,
@@ -2552,22 +2553,8 @@ async function handleCheckChanged(body: Record<string, unknown>) {
   // Fetch existing assets by relative_path. The IN list travels in the request
   // URL, so long NAS paths overflow the gateway limit (400/414) when hundreds
   // are sent at once; that error made the bridge treat every file as changed.
-  // Split the lookup into URL-sized groups.
-  const LOOKUP_URL_BUDGET = 8000;
-  const lookupGroups: string[][] = [];
-  let group: string[] = [];
-  let groupLen = 0;
-  for (const rp of relativePaths) {
-    const len = encodeURIComponent(`"${rp}",`).length;
-    if (group.length > 0 && groupLen + len > LOOKUP_URL_BUDGET) {
-      lookupGroups.push(group);
-      group = [];
-      groupLen = 0;
-    }
-    group.push(rp);
-    groupLen += len;
-  }
-  if (group.length > 0) lookupGroups.push(group);
+  // Paths too large for one request miss existingMap and are reprocessed individually.
+  const lookupGroups = groupAssetLookupPaths(relativePaths);
 
   const existingAssets: Array<Record<string, any>> = [];
   const LOOKUP_CONCURRENCY = 6;
