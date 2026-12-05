@@ -495,7 +495,11 @@ describe("DAM search embedding availability", () => {
         v,
       ) => [v.query, v.query_embedding, v.compute_anchor]),
     )
-      .toEqual([["spiderman floor covering", Array(768).fill(0), true], ["spiderman mat", Array(768).fill(1), true], ["spiderman rug", Array(768).fill(2), true]]);
+      .toEqual([["spiderman floor covering", Array(768).fill(0), true], ["spiderman mat", Array(768).fill(1), true], [
+        "spiderman rug",
+        Array(768).fill(2),
+        true,
+      ]]);
     expect(state.rpc).not.toHaveBeenCalledWith(expect.stringMatching(/^dam_search_semantic_anchor/), expect.anything());
   });
 
