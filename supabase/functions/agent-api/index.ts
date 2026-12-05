@@ -1629,17 +1629,21 @@ async function handleRetireMissingAssets(body: Record<string, unknown>) {
   const ids = [...wanted.keys()];
   const db = serviceClient();
 
-  const { data: rows, error: readError } = ids.length ? await db
-    .from("assets")
-    .select("id, relative_path, filename, file_size, quick_hash, is_deleted")
-    .in("id", ids) : { data: [], error: null };
+  const { data: rows, error: readError } = ids.length
+    ? await db
+      .from("assets")
+      .select("id, relative_path, filename, file_size, quick_hash, is_deleted")
+      .in("id", ids)
+    : { data: [], error: null };
   if (readError) return err(readError.message, 500);
 
-  const { data: checkouts, error: checkoutError } = ids.length ? await db
-    .from("asset_checkouts")
-    .select("asset_id")
-    .in("asset_id", ids)
-    .is("checked_in_at", null) : { data: [], error: null };
+  const { data: checkouts, error: checkoutError } = ids.length
+    ? await db
+      .from("asset_checkouts")
+      .select("asset_id")
+      .in("asset_id", ids)
+      .is("checked_in_at", null)
+    : { data: [], error: null };
   if (checkoutError) return err(checkoutError.message, 500);
   const checkedOut = new Set((checkouts ?? []).map((c: { asset_id: string }) => c.asset_id));
 
