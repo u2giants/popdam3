@@ -12,12 +12,12 @@
 #   3. Edit the $ServiceRoleKey variable below
 #   4. Run: .\export-all-tables.ps1
 #
-# The script will create a subfolder called "export" with all CSV files.
+# The script will create a separate folder under "export" for each run.
 #
 # FAILURE RULES (#1097):
 #   - Any HTTP error, bad page, short page or row-count mismatch fails that table.
 #   - Each table is written to <table>.csv.tmp and replaces <table>.csv only after
-#     every page has validated. A failed table keeps its previous complete file.
+#     every page has validated. Earlier run folders are preserved.
 #   - If any table fails, the script lists the failed tables and exits with code 1.
 #     The import steps are printed only after a fully successful run.
 
@@ -69,11 +69,10 @@ $Tables = @(
 
 # ── SCRIPT ───────────────────────────────────────────────────────────────────
 
-if (-not (Test-Path $OutputDir)) {
-    New-Item -ItemType Directory -Path $OutputDir | Out-Null
-}
-# Absolute path, so .NET file calls resolve the same folder as Join-Path below
-$OutputDirFull = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDir)
+$MustHaveRows = @("licensors", "properties", "characters", "product_categories", "product_types", "product_subtypes")
+$runName = "$(Get-Date -Format yyyyMMdd-HHmmss)-$([guid]::NewGuid())"
+$runPath = Join-Path $OutputDir "$runName-INCOMPLETE"
+$OutputDirFull = (New-Item -ItemType Directory -Path $runPath).FullName
 
 $Headers = @{
     "Authorization" = "Bearer $ServiceRoleKey"
@@ -149,7 +148,7 @@ function Export-Table([string]$Table) {
                 # The server answers JSON only for "no more rows" or for an error
                 $jsonBody = $response.Content | ConvertFrom-Json
                 if ($jsonBody.error) { throw "page $page : $($jsonBody.error)" }
-                if ([int]$jsonBody.rowsInPage -ne 0) { throw "page $page returned JSON data where CSV was expected" }
+                if ($null -eq $jsonBody.rowsInPage -or [int]$jsonBody.rowsInPage -ne 0) { throw "page $page returned JSON data where CSV was expected" }
                 if ($null -eq $jsonBody.totalCount) { throw "page $page has no totalCount" }
                 $totalCount = [int64]$jsonBody.totalCount
                 $pageRows = 0
@@ -182,15 +181,15 @@ function Export-Table([string]$Table) {
         if ($totalRows -ne $totalCount) { throw "received $totalRows rows, server reports $totalCount" }
 
         if ($totalRows -eq 0) {
-            # A verified empty table has no file; drop any older file so the folder matches this run
-            if (Test-Path -LiteralPath $filePath) { Remove-Item -LiteralPath $filePath -Force }
+            if ($MustHaveRows -contains $Table) { throw "Reference table $Table returned no rows" }
             Write-Host "  Empty table, no file written" -ForegroundColor DarkGray
-            return
+            return @{ table = $Table; rows = 0; file = $null }
         }
 
         if ((Get-Item -LiteralPath $tmpPath).Length -eq 0) { throw "temporary file is empty" }
         Publish-File $tmpPath $filePath
-        Write-Host "  ✅ Saved: $filePath ($totalRows rows)" -ForegroundColor Green
+        Write-Host "  ✅ Saved: $Table.csv ($totalRows rows)" -ForegroundColor Green
+        return @{ table = $Table; rows = $totalRows; file = "$Table.csv" }
     }
     finally {
         # Only a failed run leaves a temp file behind; remove it either way
@@ -198,13 +197,13 @@ function Export-Table([string]$Table) {
     }
 }
 
+$entries = @()
 $FailedTables = @()
 foreach ($table in $Tables) {
     try {
-        Export-Table $table
+        $entries += Export-Table $table
     } catch {
         Write-Host "  EXPORT FAILED for $table : $_" -ForegroundColor Red
-        Write-Host "  The previous $table.csv (if any) was left unchanged." -ForegroundColor Yellow
         $FailedTables += $table
     }
 }
@@ -212,9 +211,12 @@ foreach ($table in $Tables) {
 if ($FailedTables.Count -gt 0) {
     Write-Host ""
     Write-Host "EXPORT INCOMPLETE: $($FailedTables.Count) table(s) failed: $($FailedTables -join ', ')" -ForegroundColor Red
-    Write-Host "Do NOT import the failed tables from this run. Re-run the export after fixing the error." -ForegroundColor Red
+    Write-Host "Do NOT import from $OutputDirFull. Re-run the export after fixing the error." -ForegroundColor Red
     exit 1
 }
+
+@{ tables = $entries } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $OutputDirFull "export-complete.json") -Encoding UTF8
+$OutputDirFull = (Rename-Item -LiteralPath $OutputDirFull -NewName $runName -PassThru).FullName
 
 Write-Host "`n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" -ForegroundColor Cyan
 Write-Host "Export complete! Files saved to: $OutputDirFull" -ForegroundColor Green
