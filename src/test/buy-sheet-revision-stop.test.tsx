@@ -1,12 +1,13 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("sonner", () => ({ toast: { success: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 import { toast } from "sonner";
 
 const rpc = vi.fn();
+const eq = vi.fn(() => chain);
 const chain: any = {
-  select: () => chain, in: () => chain, not: () => chain, limit: () => chain,
+  select: () => chain, eq, order: () => chain, not: () => chain, limit: () => chain,
   then: (f: (r: unknown) => unknown) => Promise.resolve({ data: [{ sku_normalized: "x1", item_description: "Molded Shadowbox", master_data_licensor: "MARVEL" }] }).then(f),
 };
 vi.mock("@/integrations/supabase/client", () => ({
@@ -17,7 +18,7 @@ vi.mock("@/lib/buy-sheet-import", () => ({
   sha256Hex: async () => "a".repeat(64),
   parseBuySheetGrid: () => ({
     itemRowCount: 1,
-    lines: [{ sku: "X1", delivery_date: "2026-12-10", quantity: 5, group: "2026-12-10|1", description: "12X15 MOLD" }],
+    lines: [{ sku: "X1", delivery_date: "2026-12-10", quantity: 5, group: "2026-12-10|1", description: "12X15" }],
     deliveries: [{ date: "2026-12-10" }],
     totalsByDelivery: { "2026-12-10": 5 },
     headerFields: {},
@@ -52,6 +53,7 @@ describe("buy sheet revision stop (owner rule 2026-11-10)", () => {
     expect(rpc).toHaveBeenCalledWith("import_dam_buy_sheet", expect.objectContaining({ p_customer_id: "c1" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("revises a buy sheet that was already imported");
     expect(screen.getByRole("button", { name: "Import" })).toBeDisabled();
+    expect(eq).toHaveBeenCalledWith("sku_normalized", "x1");
     expect(await screen.findByText('Marvel Molded Shadowbox 12x15"')).toBeInTheDocument();
   });
 
