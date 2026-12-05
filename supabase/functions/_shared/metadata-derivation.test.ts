@@ -2,14 +2,17 @@ import { describe, expect, it } from "vitest";
 import { deriveMetadataFromPath } from "./metadata-derivation.js";
 import type { ServiceClient } from "./service-client.js";
 
-// admin_config has no WORKFLOW_FOLDER_MAP override → default map is used.
+const override = { "in process": "custom_status" };
 const db = {
-  from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }) }) }) }),
+  from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { value: override } }) }) }) }),
 } as unknown as ServiceClient;
 
 const base = "Decor/Character Licensed/____New Structure/";
 
 describe("deriveMetadataFromPath short folder names (#963)", () => {
+  it("configured entries override matching defaults", async () => {
+    expect((await deriveMetadataFromPath(base + "In Process/f.psd", db)).workflow_status).toBe("custom_status");
+  });
   it("In Dev → in_development", async () => {
     expect((await deriveMetadataFromPath(base + "In Dev/Ross/f.psd", db)).workflow_status).toBe("in_development");
   });

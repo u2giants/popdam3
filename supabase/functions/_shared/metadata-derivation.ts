@@ -78,7 +78,7 @@ export async function deriveMetadataFromPath(
   try {
     const wfValue = await getCachedConfig<Record<string, string>>(db, "WORKFLOW_FOLDER_MAP");
     if (wfValue && typeof wfValue === "object" && !Array.isArray(wfValue)) {
-      workflowFolderMap = wfValue;
+      workflowFolderMap = { ...DEFAULT_WORKFLOW_FOLDER_MAP, ...wfValue };
     }
   } catch (_) { /* use defaults */ }
 
