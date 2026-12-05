@@ -21,8 +21,8 @@ export async function handleSnapshotVersions(cmd: { request_id: string; candidat
 async function listVersions(cmd: { request_id: string; candidates: string[] }) {
   logger.info("Snapshot versions requested", { requestId: cmd.request_id, candidates: cmd.candidates.length });
   try {
-    const versions = await addNasSavers(await listSnapshotVersions(config.nasContainerMountRoot, cmd.candidates));
-    await api.reportSnapshotVersions(cmd.request_id, { ok: true, versions });
+    const { versions, truncated } = await listSnapshotVersions(config.nasContainerMountRoot, cmd.candidates);
+    await api.reportSnapshotVersions(cmd.request_id, { ok: true, versions: await addNasSavers(versions), truncated });
   } catch (e) {
     const msg = (e as Error).message ?? String(e);
     logger.warn("Snapshot versions failed", { error: msg });
