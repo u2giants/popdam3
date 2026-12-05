@@ -39,6 +39,22 @@ export type Database = {
   }
   public: {
     Tables: {
+      _bak_functional_wall_20261204: {
+        Row: {
+          k: string | null
+          row: Json | null
+        }
+        ComputedFields: never
+        Insert: {
+          k?: string | null
+          row?: Json | null
+        }
+        Update: {
+          k?: string | null
+          row?: Json | null
+        }
+        Relationships: []
+      }
       _bak_subq_fix_20261203: {
         Row: {
           ai_model: string | null
