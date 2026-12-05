@@ -23,6 +23,7 @@ async function candidates(
   db: ServiceClient,
   where: { column: string; value: string } | { column: string; value: string }[],
   stale: RetirementIdentity,
+  missingIds: readonly string[],
 ): Promise<RetirementIdentity[]> {
   const filters = Array.isArray(where) ? where : [where];
   let query = db
@@ -31,6 +32,7 @@ async function candidates(
     .eq("is_deleted", false)
     .neq("id", stale.id)
     .neq("relative_path", stale.relative_path);
+  if (missingIds.length) query = query.not("id", "in", `(${missingIds.join(",")})`);
   for (const f of filters) query = query.eq(f.column, f.value);
   const { data, error } = await query.limit(5);
   if (error) throw new Error(error.message);
@@ -38,7 +40,7 @@ async function candidates(
 }
 
 /** Returns the survivor proving the artwork survives, or null when the record must keep its place. */
-export async function findSurvivingCopy(db: ServiceClient, stale: RetirementIdentity): Promise<RetirementIdentity | null> {
+export async function findSurvivingCopy(db: ServiceClient, stale: RetirementIdentity, missingIds: readonly string[] = []): Promise<RetirementIdentity | null> {
   const probe: FileIdentity = { ...stale, is_deleted: false };
 
   // Tier 1 — the same file instance (inode; a rename still proves it).
@@ -46,7 +48,7 @@ export async function findSurvivingCopy(db: ServiceClient, stale: RetirementIden
     const rows = await candidates(db, [
       { column: "nas_volume", value: stale.nas_volume },
       { column: "nas_ino", value: String(stale.nas_ino) },
-    ], stale);
+    ], stale, missingIds);
     for (const row of rows) {
       if (artworkMatchTier(probe, { ...row, is_deleted: false }) === "inode") return row;
     }
@@ -54,7 +56,7 @@ export async function findSurvivingCopy(db: ServiceClient, stale: RetirementIden
 
   // Tier 2 — byte-identical content (name-free: a renamed copy holds the artwork).
   if (stale.content_sha256) {
-    const rows = await candidates(db, { column: "content_sha256", value: stale.content_sha256 }, stale);
+    const rows = await candidates(db, { column: "content_sha256", value: stale.content_sha256 }, stale, missingIds);
     for (const row of rows) {
       if (artworkMatchTier(probe, { ...row, is_deleted: false }) === "content_hash") return row;
     }
@@ -67,6 +69,6 @@ export async function findSurvivingCopy(db: ServiceClient, stale: RetirementIden
     { column: "filename", value: stale.filename },
     { column: "file_size", value: stale.file_size as unknown as string },
     { column: "quick_hash", value: stale.quick_hash },
-  ], stale);
+  ], stale, missingIds);
   return provenSurvivingCopy(probe, rows, stale.relative_path);
 }
