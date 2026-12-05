@@ -45,6 +45,7 @@ export interface EmbedWithText {
   textVectors: Map<string, TextVector | null>;
 }
 
+const MAX_BATCH_SIZE = 16;
 const MAX_CACHE_ENTRIES = 256;
 
 export function createQueryEmbedder(transport: QueryEmbedTransport): QueryEmbedder {
@@ -72,12 +73,28 @@ export function createQueryEmbedder(transport: QueryEmbedTransport): QueryEmbedd
   // the call is in flight, so a failed outcome is never cached. The transport takes
   // no caller signal, so one caller giving up cannot fail another.
   const inFlight = new Map<string, Promise<BatchEmbedOutcome>>();
+  const requestBatches = async (texts: string[]): Promise<BatchEmbedOutcome> => {
+    if (texts.length <= MAX_BATCH_SIZE) return transport.embedBatch(texts);
+    const vectors: number[][] = [];
+    const textVectors: (number[] | null)[] = [];
+    let textModel: string | null = null;
+    for (let start = 0; start < texts.length; start += MAX_BATCH_SIZE) {
+      const chunk = texts.slice(start, start + MAX_BATCH_SIZE);
+      const outcome = await transport.embedBatch(chunk);
+      if (outcome.status !== "ok") return outcome;
+      if (textModel && outcome.textModel && textModel !== outcome.textModel) return { status: "failed" };
+      textModel = outcome.textModel ?? textModel;
+      vectors.push(...outcome.vectors);
+      textVectors.push(...chunk.map((_, index) => outcome.textVectors?.[index] ?? null));
+    }
+    return { status: "ok", vectors, textVectors, textModel };
+  };
   const embedBatch = async (texts: string[]): Promise<BatchEmbedOutcome> => {
     const sorted = [...new Set(texts)].sort();
     const key = JSON.stringify(sorted);
     let shared = inFlight.get(key);
     if (!shared) {
-      shared = transport.embedBatch(sorted).finally(() => inFlight.delete(key));
+      shared = requestBatches(sorted).finally(() => inFlight.delete(key));
       inFlight.set(key, shared);
     }
     const outcome = await shared;

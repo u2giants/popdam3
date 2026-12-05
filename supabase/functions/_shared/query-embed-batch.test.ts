@@ -8,7 +8,7 @@ function recorder() {
   const transport: QueryEmbedTransport = {
     async embedBatch(texts) {
       calls.batch.push(texts);
-      return null;
+      return { status: "absent" };
     },
     async embedOne(text) {
       calls.single.push(text);
@@ -58,10 +58,6 @@ describe("createQueryEmbedder", () => {
 
   it("falls back to single-text calls when the batch endpoint is absent", async () => {
     const { calls, transport } = recorder();
-    transport.embedBatch = async (texts) => {
-      calls.batch.push(texts);
-      return { status: "absent" };
-    };
     const embedder = createQueryEmbedder(transport);
     const out = await embedder.embedAll(["mat", "rug"]);
     expect(calls.batch).toEqual([["mat", "rug"]]);
