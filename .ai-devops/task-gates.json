@@ -135,6 +135,10 @@
       "class": "deployment"
     },
     {
+      "glob": ".railway/**",
+      "class": "deployment"
+    },
+    {
       "glob": "apps/worker/**",
       "class": "deployment"
     },

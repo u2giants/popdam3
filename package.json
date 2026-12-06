@@ -8,7 +8,7 @@
     "build": "tsc --noEmit -p tsconfig.app.json && vite build",
     "build:dev": "vite build --mode development",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit -p tsconfig.app.json",
+    "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc -p .railway/tsconfig.json && node --test tests/railway-config.test.mjs",
     "preview": "vite preview",
     "sync:coldlion-prepacks": "node scripts/sync-coldlion-prepacks.mjs",
     "test:search-eval": "node --test scripts/search-eval/run.test.mjs scripts/search-eval/score.test.mjs scripts/search-eval/step-timing.test.mjs scripts/search-eval/viewer-session.test.mjs",
