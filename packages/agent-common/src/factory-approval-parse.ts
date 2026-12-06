@@ -173,7 +173,7 @@ export function parseNbcuLmsForm(text: string): FactoryApprovalFields {
   const name = valueAfter(ls, /Manufacturer\s+Name\s*:/i) ?? valueAfter(ls, /Factory\s+Name\s*:/i);
   const codeRaw = valueAfter(ls, /Manufacturer\s+(?:Code|ID|Number)\s*:/i) ?? valueAfter(ls, /Factory\s+(?:Code|ID)\s*:/i);
   // Keep the whole code (letter prefix included), upper-cased: "abc12345" -> "ABC12345", "L - 12813" -> "L-12813".
-  const number = (codeRaw?.match(/\b[A-Z]{1,3}(?:\s*-\s*)?\d{3,}\b/i)?.[0] ?? codeRaw?.match(/\b\d{3,}\b/)?.[0])
+  const number = (codeRaw?.match(/\b[A-Z]{1,3}(?:\s*-\s*)?\d{3,}\b/i)?.[0] ?? codeRaw?.match(/^(?:ID\s+)?(\d{3,})$/i)?.[1])
     ?.replace(/\s+/g, "").toUpperCase() ?? null;
   const issued = valueAfter(ls, /Issue(?:d)?\s+Date\s*:/i) ?? valueAfter(ls, /Date\s+Issued\s*:/i);
   const expires = valueAfter(ls, /(?:Approval\s+)?Expir(?:ation|y)\s+Date\s*:/i) ?? valueAfter(ls, /Expires\s*(?:on)?\s*:/i);
