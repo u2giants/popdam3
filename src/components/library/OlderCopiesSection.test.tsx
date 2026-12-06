@@ -31,10 +31,15 @@ const v = (path: string, first: string, last: string, mtime = "2025-09-22T18:14:
 
 describe("mergeVersions", () => {
   it("treats a folder move of the same file as one version", () => {
-    const out = mergeVersions([
-      v("Old/Long Folder/a.psd", "2026-08-31", "2026-11-24"),
-      v("New/a.psd", "2026-11-24", "2026-11-24"),
-    ]);
+    const versions = [
+      v("New/a.psd", "2026-11-20", "2026-11-24"),
+      v("Old/Long Folder/a.psd", "2026-08-31", "2026-11-19"),
+      v("New/a.psd", "2026-11-21", "2026-11-22"),
+    ];
+    const original = structuredClone(versions);
+    const out = mergeVersions(versions);
+    expect(versions).toEqual(original);
+    expect(out[0].last_snapshot).toBe("2026-11-24");
     expect(out).toHaveLength(1);
     expect(out[0].first_taken_at).toBe("2026-08-31T12:00:00Z");
     expect(out[0].source_path).toBe("New/a.psd");
@@ -65,9 +70,10 @@ describe("Older copies list wording", () => {
     await vi.advanceTimersByTimeAsync(2500);
     await waitFor(() => screen.getByText("The snapshots hold only one version of this file."));
     expect(screen.getByText(/Kept in snapshots from Aug 31, 2026 to Nov 24, 2026/)).toBeTruthy();
-    expect(screen.getByText(/same as the current file/)).toBeTruthy();
+    expect(screen.getByText(/matches the last scanned size and saved time/)).toBeTruthy();
     expect(screen.getByText("was in: Old/Long Folder")).toBeTruthy();
-    expect(screen.queryByText("Restore beside current file")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Restore beside current file" }));
+    expect(screen.getByRole("dialog")).toBeTruthy();
     vi.useRealTimers();
   });
 });
