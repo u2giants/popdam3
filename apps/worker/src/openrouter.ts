@@ -656,6 +656,7 @@ export async function chatCompletion(
   apiKey: string,
   request: ChatCompletionRequest,
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
+  structuredFailover?: { straitlyTimeoutMs?: number },
 ): Promise<ChatCompletionResult> {
   const started = Date.now();
   const task = currentOpenRouterTask();
@@ -664,7 +665,7 @@ export async function chatCompletion(
   // z.ai subscription. This is the one choke point, so no path can reach OpenRouter.
   if (isZaiModel(request.model) && await zaiCodingOnly()) return zaiCodingOnlyCompletion(request, timeoutMs);
   try {
-    const result = await chatCompletionUnlogged(apiKey, request, timeoutMs, callMeta);
+    const result = await chatCompletionUnlogged(apiKey, request, timeoutMs, callMeta, structuredFailover);
     const empty = !result.toolCalls?.length && (typeof result.content === "string" ? !result.content.trim() : !result.content);
     recordOpenRouterCall({
       task,
@@ -734,6 +735,7 @@ async function chatCompletionUnlogged(
   request: ChatCompletionRequest,
   timeoutMs: number,
   callMeta: ChatCallTelemetry,
+  structuredFailover?: { straitlyTimeoutMs?: number },
 ): Promise<ChatCompletionResult> {
   if (request.model.trim().endsWith(":batch")) {
     throw new Error("Batch-only models require the durable asynchronous Batch API path");
@@ -859,6 +861,8 @@ async function chatCompletionUnlogged(
   let compatRetries = 0;
 
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+    const failOverImmediately = straitly && structuredFailover !== undefined;
+    const fetchTimeout = failOverImmediately ? Math.min(timeoutMs, structuredFailover.straitlyTimeoutMs ?? timeoutMs) : timeoutMs;
     let response: Response;
     callMeta.attemptStarted = Date.now();
     callMeta.responseStatus = undefined;
@@ -867,12 +871,12 @@ async function chatCompletionUnlogged(
       response = await fetch(url, {
         method: "POST",
         headers,
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: AbortSignal.timeout(fetchTimeout),
         body: JSON.stringify(currentRequest),
       });
     } catch (e) {
       lastError = e instanceof Error ? e : new Error(String(e));
-      if (attempt < MAX_RETRIES) {
+      if (!failOverImmediately && attempt < MAX_RETRIES) {
         recordRetry(lastError);
         await new Promise((r) => setTimeout(r, 2000 * (attempt + 1)));
         continue;
@@ -887,7 +891,7 @@ async function chatCompletionUnlogged(
       return parseChatCompletionResult(apiKey, data, response.headers, timeoutMs, false, openAiDirect, straitly);
     }
 
-    if (response.status === 429) {
+    if (response.status === 429 && !failOverImmediately) {
       // Rate limited — wait and retry
       // retry-after may be an HTTP date (NaN) or huge; bound it to 5..60 s so
       // the worker loop neither spins nor sleeps for an hour.
@@ -902,7 +906,7 @@ async function chatCompletionUnlogged(
       throw new OpenRouterError(429, `${label} rate limited after retries`);
     }
 
-    if (response.status >= 500 && attempt < MAX_RETRIES) {
+    if (!failOverImmediately && response.status >= 500 && attempt < MAX_RETRIES) {
       // Drain the body so the socket is released before retrying.
       await response.text().catch(() => "");
       recordRetry({ status: response.status });
