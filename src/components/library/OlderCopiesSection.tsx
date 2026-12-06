@@ -197,16 +197,16 @@ function OlderCopiesInner({ assetId, relativePath, fileSize, modifiedAt }: Props
       )}
       {state.kind === "listed" && state.versions.length > 0 && (
         <div className="space-y-1.5">
-          {[...state.versions].reverse().map((v) => {
+          {[...state.versions].reverse().map((v, index) => {
             const current = sameAsCurrent(v, fileSize, modifiedAt);
             const oldFolders = v.folders.filter((f) => f !== folderOf(relativePath));
             const sameDay = fmtDay(v.first_taken_at) === fmtDay(v.last_taken_at);
             const who = savedBy[savedByKey(v)];
             return (
-              <div key={`${v.source_path}|${v.first_snapshot}`} className="rounded p-2 space-y-0.5" style={{ background: "var(--pd-surface-2)" }}>
+              <div key={index} className="rounded p-2 space-y-0.5" style={{ background: "var(--pd-surface-2)" }}>
                 <p className="text-[11px] font-medium" style={{ color: "var(--pd-fg-muted)" }}>
                   Saved {fmtSaved(v.mtime)} · {fmtSize(v.size)}
-                  {current && <span className="font-normal" style={muted}> · same as the current file</span>}
+                  {current && <span className="font-normal" style={muted}> · matches the last scanned size and saved time</span>}
                 </p>
                 {savedBySettled && (() => {
                   const nas = v.saved_by_nas?.name?.trim() ? v.saved_by_nas : undefined;
@@ -226,11 +226,9 @@ function OlderCopiesInner({ assetId, relativePath, fileSize, modifiedAt }: Props
                 {oldFolders.map((f) => (
                   <p key={f} className="text-[10px] font-mono break-all" style={muted}>was in: {f || "/"}</p>
                 ))}
-                {!current && (
-                  <Button size="sm" variant="ghost" className="h-6 px-2 text-[11px]" disabled={busy} onClick={() => setConfirm(v)}>
-                    Restore beside current file
-                  </Button>
-                )}
+                <Button size="sm" variant="ghost" className="h-6 px-2 text-[11px]" disabled={busy} onClick={() => setConfirm(v)}>
+                  Restore beside current file
+                </Button>
               </div>
             );
           })}
