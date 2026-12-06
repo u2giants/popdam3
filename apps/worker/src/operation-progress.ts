@@ -54,6 +54,8 @@ export function mergeProgress(opKey: string, prev: Record<string, unknown>, batc
       const prevSkip = Array.isArray(prev.skip_samples) ? prev.skip_samples as unknown[] : [];
       const batchSkip = Array.isArray(batch.skip_samples) ? batch.skip_samples as unknown[] : [];
       return {
+        ...(normalizedKey === "ai-tag-parallel" && (batch.catch_up_started || prev.catch_up_started)
+          ? { catch_up_started: true } : {}),
         tagged: ((prev.tagged as number) || 0) + ((batch.tagged as number) || 0),
         skipped: ((prev.skipped as number) || 0) + ((batch.skipped as number) || 0),
         failed: ((prev.failed as number) || 0) + ((batch.failed as number) || 0),

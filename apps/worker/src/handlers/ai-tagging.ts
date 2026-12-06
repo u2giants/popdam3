@@ -1358,13 +1358,21 @@ export async function handleBulkAiTag(
 
   const stageStartedAt = new Date().toISOString();
   const fetchStarted = Date.now();
-  const { data, error: fetchErr } = await client.rpc("get_ai_tag_candidates", {
+  const pageParams = {
     p_mode: tagAll ? "all" : "untagged",
     p_limit: BATCH_SIZE,
     p_after_tier: cursor?.tier ?? null,
     p_after_id: cursor?.id ?? null,
     p_group_ids: groupIds && groupIds.length > 0 ? groupIds : null,
-  });
+  };
+  let page = await client.rpc("get_ai_tag_candidates", pageParams);
+  const catchUpPass = !page.error && Array.isArray(page.data) && page.data.length === 0
+    && cursor !== null && parallel?.discover && parallel.untagged_only
+    && Number(opState.progress?.tagged ?? 0) > 0 && !opState.progress?.catch_up_started;
+  if (catchUpPass) {
+    page = await client.rpc("get_ai_tag_candidates", { ...pageParams, p_after_tier: null, p_after_id: null });
+  }
+  const { data, error: fetchErr } = page;
   const fetchElapsedMs = Date.now() - fetchStarted;
 
   if (fetchErr) {
@@ -1411,12 +1419,6 @@ export async function handleBulkAiTag(
   });
 
   if (!assets || assets.length === 0) {
-    // A whole-library untagged run starts its next pass by itself while the last
-    // hour still tagged something; files that only ever fail then end the run.
-    if (parallel?.discover && parallel.untagged_only && cursor && await taggedWithinLastHour()) {
-      logger.info("ai-tag: pass finished; starting the next pass", { stage: "candidate_fetch" });
-      return { ok: true, done: false, tagged: 0, skipped: 0, failed: 0, failure_samples: [], skip_samples: [], nextOffset: 0, last_stage: "candidate_fetch", last_stage_started_at: stageStartedAt, elapsed_ms: fetchElapsedMs };
-    }
     if (usesColab) {
       await releaseColabConsumerAndMaybeShutdown(colabConsumerId, { reason: "bulk_ai_tag_completed" });
     }
@@ -1520,14 +1522,9 @@ export async function handleBulkAiTag(
     failure_samples: failureSamples.slice(-200),
     skip_samples: skipSamples.slice(-200),
     nextOffset: nextCursor,
+    ...(catchUpPass ? { catch_up_started: true } : {}),
     last_stage: "tag_write",
     last_stage_started_at: stageStartedAt,
     elapsed_ms: fetchElapsedMs,
   };
-}
-
-async function taggedWithinLastHour(): Promise<boolean> {
-  const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-  const { data, error } = await db().from("assets").select("id").gte("ai_tagged_at", since).limit(1);
-  return !error && Array.isArray(data) && data.length > 0;
 }
