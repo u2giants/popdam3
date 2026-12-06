@@ -211,6 +211,8 @@ Runs on Railway. Environment variables are set in the Railway project dashboard.
 | `SUPABASE_URL` | Yes | Supabase project URL |
 | `SUPABASE_SERVICE_ROLE_KEY` | Yes | Supabase service role key |
 | `OPENROUTER_API_KEY` | No | Fallback when database-managed `OPENROUTER_API_KEY` is empty or unreadable |
+| `DEEPSEEK_BASE_URL` | No | Legacy chat completions endpoint. Defaults to `https://api.deepseek.com/chat/completions`. The November 20 rich-PDF retry used `https://openrouter.ai/api/v1/chat/completions`. |
+| `DEEPSEEK_API_KEY` | No | Legacy credential for that endpoint. The November retry used an OpenRouter key here. Current rich-PDF extraction uses Anthropic and ignores both DeepSeek settings. |
 | `META_API_KEY` | No | Fallback for direct Meta Image Tagging and content-lease-bound PopSG PDF transcription when no saved Settings key exists or the database read fails. |
 | `GOOGLE_AI_API_KEY` | No | Fallback when database-managed `GOOGLE_AI_API_KEY` is empty or unreadable |
 | `SCALEDOWN_API_KEY` | No | Worker fallback for the direct ScaleDown Vision Bake-Off when no saved Settings key exists or the database read fails. Agents do not read this variable: they receive only the saved `SCALEDOWN_API_KEY` row. |

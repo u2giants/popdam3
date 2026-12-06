@@ -18,7 +18,7 @@ read-when: changing rich PDF extraction or its facets
 > Once results are available, the worker applies them and advances the cursor. A batch unfinished after 30 minutes is cancelled and its
 > unfinished PDFs are read with direct Haiku low calls. Bake-off (250 PDFs): Haiku low
 > 99.6% main-material accuracy, about $0.60 per 1,000 PDFs before the batch discount.
-> The DeepSeek notes below are history.
+> The DeepSeek notes below describe the July direct route. The [November 20 retry](../verification/469-openrouter-retry/live-proof-2026-11-20.md) used DeepSeek through OpenRouter before the November 27 switch to Anthropic.
 
 > **Status — SHIPPED to production 2026-07-15** (design spike was 2026-07-09, below).
 > Schema, worker op, and frontend are all live.
