@@ -157,7 +157,8 @@ export function validateTagAssetData(value: Record<string, unknown>, mode: strin
     errors.push("asset_tags must be an array");
   } else {
     const tags = value.asset_tags as Array<Record<string, unknown>>;
-    if (tags.length < 4 || tags.length > 18) errors.push("asset_tags must contain 4-18 items");
+    if (tags.length < 4) errors.push("asset_tags must contain 4-18 items");
+    if (tags.length > 18) errors.push("asset_tags must contain at most 18 items");
     const normalizedTags: string[] = [];
     for (const item of tags) {
       if (!item || typeof item !== "object") {
