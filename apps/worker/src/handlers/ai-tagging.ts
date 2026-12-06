@@ -1138,14 +1138,13 @@ async function tagSingleAsset(assetId: string, force: boolean, parallelModel?: s
   const primaryResult = await attemptTag(primaryModel);
   if (primaryResult.outcome === "tagged") return primaryResult;
 
-  // If the primary model failed with a model-specific error and a fallback is configured, retry once
   const rawMsg = primaryResult._rawMsg ?? primaryResult.error ?? "";
   // Owner rulings: the backup model is used when the primary answered with too
   // few tags (2026-11-26), or when the primary failed on two DIFFERENT
   // endpoints for this file (2026-11-27). One endpoint failing twice, or any
   // failure that is not an endpoint failure, never moves to the backup model.
   const failedOn = primaryResult._failedEndpoints ?? [];
-  const reason = shouldUseBackupModel(primaryResult.error ?? rawMsg, failedOn);
+  const reason = shouldUseBackupModel(rawMsg, failedOn);
   if (fallbackModel && !fallbackModel.trim().endsWith(":batch") && reason) {
     logger.info(reason === "too_few_tags" ? "ai-tag: primary model returned too few tags — trying backup model" : "ai-tag: primary model failed on two endpoints — trying backup model", { assetId, primaryModel, fallbackModel, failedEndpoints: failedOn, error: rawMsg.slice(0, 200) });
     const fallbackResult = await attemptTag(fallbackModel);

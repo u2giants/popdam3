@@ -150,7 +150,13 @@ export async function executeStructuredOutput<T>(options: ExecuteStructuredOutpu
     let stage: "transport" | "parse" | "validation" = "transport";
     try {
       const request = buildStructuredOutputRequest({ ...options, messages, requestTips, provider: withIgnoredProviders(baseProvider, ignored) }, method);
-      const result = await withStructuredObservationScope(() => withOpenRouterTask(options.schemaName, () => completion(options.apiKey, request, options.timeoutMs)));
+      // Leave time for the alternate endpoint when the first Straitly fetch stalls.
+      const remainingMs = options.budgetMs === undefined ? undefined : options.budgetMs - (started - ladderStarted);
+      const straitlyTimeoutMs = remainingMs === undefined ? undefined : Math.max(1, Math.floor(remainingMs / 2));
+      const result = await withStructuredObservationScope(() => withOpenRouterTask(options.schemaName, () =>
+        usesOpenRouter
+          ? chatCompletion(options.apiKey, request, options.timeoutMs, { straitlyTimeoutMs })
+          : completion(options.apiKey, request, options.timeoutMs)));
       servedBy = result.providerInfo?.provider ?? null;
       logHost = schemaLogHost(usesOpenRouter, servedBy);
       servedInfo = result.providerInfo;
@@ -201,7 +207,7 @@ export async function executeStructuredOutput<T>(options: ExecuteStructuredOutpu
       // Owner ruling 2026-11-27: an endpoint outage on Straitly is retried on
       // the second endpoint (OpenRouter) before the call gives up, even when
       // the error is otherwise terminal (429/5xx). Never bypass a hard pin.
-      if (options.openRouterFirst && !hardPin && stage === "transport" && !straitlyBackupUsed && ignored.includes("straitly") && (endpointFailure || openRouterLimit || !isTerminalError(error))) {
+      if (options.openRouterFirst && endpoint === "openrouter" && isStraitlyModel(options.model) && !hardPin && stage === "transport" && !straitlyBackupUsed && ignored.includes("straitly") && (endpointFailure || openRouterLimit || !isTerminalError(error))) {
         straitlyBackupUsed = true;
         ignored.splice(ignored.indexOf("straitly"), 1);
         plan.splice(index + 1, 0, method);
@@ -225,11 +231,6 @@ export async function executeStructuredOutput<T>(options: ExecuteStructuredOutpu
         // Owner ruling 2026-11-27: a bad answer is retried right away on the
         // other provider. With no host reported, move off Straitly to OpenRouter.
         retriedAfterBadAnswer.add(method);
-        ignored.push("straitly");
-        plan.splice(index + 1, 0, method);
-      } else if (stage === "transport" && !ignored.includes("straitly")) {
-        // Owner ruling 2026-11-26: an endpoint error retries the SAME model on
-        // its backup endpoint (Straitly -> OpenRouter), never a different model.
         ignored.push("straitly");
         plan.splice(index + 1, 0, method);
       }
