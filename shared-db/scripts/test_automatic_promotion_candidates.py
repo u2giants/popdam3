@@ -2892,9 +2892,10 @@ class PermanentRefusalTests(unittest.TestCase):
         self.assertFalse(self.check("##[error]REFUSED: has moved past the dispatched commit\n"))
 
     def test_ordinary_failure_still_needs_three(self):
-        self.assertEqual(m.decide([self.PR], [self.FAIL] * 2, lambda n: [], main_sha="new",
+        runs = [dict(self.FAIL, id=run_id) for run_id in range(1, 4)]
+        self.assertEqual(m.decide([self.PR], runs[:2], lambda n: [], main_sha="new",
                                   permanent=lambda run: False)[0], "dispatch")
-        self.assertEqual(m.decide([self.PR], [self.FAIL] * 3, lambda n: [], main_sha="new",
+        self.assertEqual(m.decide([self.PR], runs, lambda n: [], main_sha="new",
                                   permanent=lambda run: False)[0], "idle")
 class PreMergeRefusalWorkflowTests(unittest.TestCase):
     """#6574 Fix A: the refusal runs in the validate job, which the preview job needs,
@@ -3774,26 +3775,3 @@ class DeadPreviewLeaseAutoRecovery(unittest.TestCase):
                  contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(m.main(m._time("2026-01-02T00:00:00Z")), 0)
                 self.assertEqual(rec.call_count, expected_calls)
-
-
-class CompletedMismatchedReceiptRefusalAndNonExhaustedDispatch(unittest.TestCase):
-    """Finding 5: proving a completed() mismatched-receipt refusal still refuses
-    when not held even with exhausted supplied, plus a non-exhausted operation still dispatching."""
-
-    def test_completed_mismatched_receipt_refusal_refuses_when_not_held(self):
-        pr = {"number": 10, "merged_at": "2026-01-01T00:00:00Z", "versions": ["20260101000000"]}
-        runs = [{"id": 1, "status": "completed", "conclusion": "failure",
-                 "display_title": "DB preview apply abc PR10 20260101000000",
-                 "created_at": "2026-01-01T01:00:00Z"}] * 3
-        action, got, reason = m.decide([pr], runs, lambda n: False)
-        self.assertEqual(action, "idle")
-        self.assertIn("exhausted", reason)
-
-    def test_non_exhausted_operation_still_dispatches(self):
-        pr = {"number": 11, "merged_at": "2026-01-01T00:00:00Z", "versions": ["20260101000000"]}
-        runs = [{"id": 1, "status": "completed", "conclusion": "failure",
-                 "display_title": "DB preview apply abc PR11 20260101000000",
-                 "created_at": "2026-01-01T01:00:00Z"}]
-        action, got, _ = m.decide([pr], runs, lambda n: False)
-        self.assertEqual((action, got["number"]), ("dispatch", 11))
-

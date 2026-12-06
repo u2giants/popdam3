@@ -190,7 +190,7 @@ Baseline commit on `popcre/shared-db` `main`: `759bea851` (2026-11-22).
 2. **`scripts/test_automatic_promotion_candidates.py`:**
    - `test_main_writes_dispatched_output`: verifies `dispatched=true` on real dispatch and `dispatched=false` on ledger-unreadable early return (`:1362`), `--dry-run` break (`:1439-1440`), and no-candidate paths.
 3. **Existing suite that must stay green:**
-   - `python -m unittest scripts/test_automatic_promotion_candidates.py scripts/test_automatic_index_maintenance.py` and `node scripts/check-delivery-local.mjs` (exact offline CI commands used in `.github/workflows/tools-offline-tests.yml`).
+   - Promotion selector tests run in `.github/workflows/promotion-selector-tests.yml`. Index maintenance tests run in `.github/workflows/shared-supabase-migrations.yml`. The delivery checker’s tests run in `.github/workflows/tools-offline-tests.yml` via `node --test`.
 
 ## 11. Constraints, Standing Rules, and Gotchas in Force
 
