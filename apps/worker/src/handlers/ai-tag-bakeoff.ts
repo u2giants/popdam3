@@ -1,5 +1,5 @@
 import { isMetaDirectModel } from "../meta-model-api.js";
-import { isColabDirectModel, markColabConsumerActive, releaseColabConsumerAndMaybeShutdown } from "../colab-vision-api.js";
+import { isColabDirectModel, markColabConsumerActive, runColabConsumerPage } from "../colab-vision-api.js";
 /**
  * AI tag model bake-off handler.
  *
@@ -501,6 +501,12 @@ async function markStaleRunningResults(runId: string) {
 }
 
 export async function handleAiTagBakeoff(opState: OpState): Promise<BatchResult> {
+  const colabConsumerId = `ai-tag-bakeoff:${opState.params?.run_id}`;
+  return runColabConsumerPage(colabConsumerId, "ai_tag_bakeoff_completed", () =>
+    handleAiTagBakeoffPage(colabConsumerId, opState));
+}
+
+async function handleAiTagBakeoffPage(colabConsumerId: string, opState: OpState): Promise<BatchResult> {
   if (!opState.cursor && !opState.external_job) clearPromptCache();
   const client = db();
   const runId = typeof opState.params?.run_id === "string" ? opState.params.run_id : null;
@@ -538,7 +544,6 @@ export async function handleAiTagBakeoff(opState: OpState): Promise<BatchResult>
 
   const activeRunModels = [typedRun.model_a, typedRun.model_b, typedRun.model_c, typedRun.model_d, typedRun.model_e].filter((m): m is string => Boolean(m));
   const bakeoffUsesColab = activeRunModels.some(isColabDirectModel);
-  const colabConsumerId = `ai-tag-bakeoff:${runId}`;
   if (bakeoffUsesColab) markColabConsumerActive(colabConsumerId);
 
   if (batchIds.length === 0) {
@@ -547,9 +552,6 @@ export async function handleAiTagBakeoff(opState: OpState): Promise<BatchResult>
       completed_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     }).eq("id", runId);
-    if (bakeoffUsesColab) {
-      await releaseColabConsumerAndMaybeShutdown(colabConsumerId, { reason: "ai_tag_bakeoff_completed" });
-    }
     return { ok: true, done: true, total_count: assetIds.length * activeRunModels.length, evaluated: 0, failed: 0, nextOffset: cursor };
   }
 
@@ -620,9 +622,6 @@ export async function handleAiTagBakeoff(opState: OpState): Promise<BatchResult>
       completed_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     }).eq("id", runId);
-    if (bakeoffUsesColab) {
-      await releaseColabConsumerAndMaybeShutdown(colabConsumerId, { reason: "ai_tag_bakeoff_completed" });
-    }
   }
 
   return {
