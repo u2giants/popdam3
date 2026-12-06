@@ -819,7 +819,8 @@ async function processThumbnail(
     const url = await uploadThumbnail(tempAssetId, result.buffer);
 
     let pdfPage2Url: string | undefined;
-    let hiresUrl: string | undefined;
+    // A source with no larger rendition is finished. Failed uploads remain retryable.
+    let hiresUrl = result.hiresBuffer ? undefined : url;
     if (result.hiresBuffer) {
       try {
         hiresUrl = await uploadHires(tempAssetId, result.hiresBuffer);
@@ -1124,6 +1125,9 @@ async function processScanCandidates(candidates: FileCandidate[], sessionId: str
     relative_path: f.relativePath,
     modified_at: f.modifiedAt.toISOString(),
     file_size: f.fileSize,
+    ...((cloudScanMinDate && f.modifiedAt < new Date(cloudScanMinDate)) ||
+      (f.fileType === "ai" && aiIgnoreSet.has(f.relativePath))
+      ? { hires_backfill_eligible: false } : {}),
   }));
   logScanMemory("preflight_payload_ready", {
     sessionId,

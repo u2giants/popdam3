@@ -564,7 +564,8 @@ async function processJob(job: api.RenderJob): Promise<void> {
     const cw = fileType === "ai" ? await getCompatWorker() : undefined;
     const result = await withRenderTimeout(renderFile(uncPath, fileType, cw), `render ${job.relative_path}`);
     const thumbnailUrl = await uploadThumbnail(job.asset_id, result.buffer);
-    let hiresUrl: string | undefined;
+    // A source with no larger rendition is finished. Failed uploads remain retryable.
+    let hiresUrl = result.hiresBuffer ? undefined : thumbnailUrl;
     if (result.hiresBuffer) {
       try {
         hiresUrl = await uploadHires(job.asset_id, result.hiresBuffer);
@@ -589,7 +590,9 @@ async function processJob(job: api.RenderJob): Promise<void> {
       }
     }
 
-    await api.completeRender(job.job_id, true, thumbnailUrl, undefined, hiresUrl);
+    await api.completeRender(job.job_id, true, thumbnailUrl, undefined, hiresUrl, {
+      width: result.width, height: result.height,
+    });
     jobsCompleted++;
     logger.info("Render job completed", { jobId: job.job_id, assetId: job.asset_id, thumbnailUrl });
   } catch (e) {
