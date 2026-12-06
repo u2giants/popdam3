@@ -79,6 +79,7 @@ export default function StyleGroupDetailPanel({ group, onClose, width = 408 }: S
   const [localPrimaryId, setLocalPrimaryId] = useState<string | null>(group.primary_asset_id);
   const [activeTab, setActiveTab] = useState<Tab>("overview");
   const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null);
+  const [searchedFiles, setSearchedFiles] = useState<ReadonlySet<string>>(new Set());
   const [carouselIndex, setCarouselIndex] = useState(0);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [syncingTags, setSyncingTags] = useState(false);
@@ -190,8 +191,9 @@ export default function StyleGroupDetailPanel({ group, onClose, width = 408 }: S
   }, [selectedAssetId, thumbStrip]);
 
   const currentThumbAsset = thumbStrip[carouselIndex] ?? null;
-  const displayThumbnail = currentThumbAsset?.thumbnail_url ?? group.thumbnail_url;
-  const detailAsset = currentThumbAsset ?? groupAssets?.[0] ?? null;
+  const selectedFile = selectedAssetId ? orderedAssets.find(asset => asset.id === selectedAssetId) : null;
+  const detailAsset = selectedFile ?? currentThumbAsset ?? orderedAssets[0] ?? null;
+  const displayThumbnail = selectedFile ? selectedFile.thumbnail_url : currentThumbAsset?.thumbnail_url ?? group.thumbnail_url;
 
   // Product mockup: the product route comes from the item's own descriptions
   // (lenticular > shadowbox > clock > framed > canvas > …; see mockup-tool.ts).
@@ -515,7 +517,7 @@ export default function StyleGroupDetailPanel({ group, onClose, width = 408 }: S
                   className={cn(
                     "relative shrink-0 rounded overflow-hidden border-2 transition-colors",
                     split ? "h-11 w-11" : compact ? "h-7 w-7" : "h-9 w-9",
-                    carouselIndex === idx ? "border-primary" : "border-transparent hover:border-muted-foreground/30"
+                    detailAsset?.id === a.id ? "border-primary" : "border-transparent hover:border-muted-foreground/30"
                   )}
                   onClick={() => { setSelectedAssetId(null); setCarouselIndex(idx); }}
                 >
@@ -1078,7 +1080,7 @@ export default function StyleGroupDetailPanel({ group, onClose, width = 408 }: S
                     const isCover = asset.id === localPrimaryId;
                     const hasThumb = !!asset.thumbnail_url;
                     const thumbIdx = thumbStrip.findIndex((a) => a.id === asset.id);
-                    const isViewing = thumbIdx >= 0 && thumbIdx === carouselIndex;
+                    const isViewing = asset.id === detailAsset?.id;
                     const displayName = getAssetDisplayName(asset);
                     const uncPath = nasConfig ? getPathDisplayModes(asset.relative_path, nasConfig, null).uncHost : null;
                     const isSuperseded = (asset as any).is_superseded ?? false;
@@ -1093,6 +1095,7 @@ export default function StyleGroupDetailPanel({ group, onClose, width = 408 }: S
                                 ? "bg-[var(--pd-accent,hsl(var(--primary)/0.08))] border-[var(--pd-accent,hsl(var(--primary)/0.3))]"
                                 : "border-transparent hover:bg-[hsl(var(--muted)/0.5)] hover:border-[var(--pd-border,hsl(var(--border)))]"
                             )}
+                            aria-current={isViewing || undefined}
                             onClick={() => {
                               setSelectedAssetId(asset.id);
                               if (thumbIdx >= 0) setCarouselIndex(thumbIdx);
@@ -1206,17 +1209,25 @@ export default function StyleGroupDetailPanel({ group, onClose, width = 408 }: S
                     );
                   })
                 )}
-                {/* Older copies for the selected file (admin only; component self-gates), popdam3#963 */}
-                {(() => {
-                  const sel = orderedAssets.find((a) => a.id === (selectedAssetId ?? (orderedAssets.length === 1 ? orderedAssets[0].id : null)));
-                  return sel ? (
-                    <div className="pt-3 col-span-full">
-                      <OlderCopiesSection key={sel.id} assetId={sel.id} relativePath={sel.relative_path} fileSize={sel.file_size} modifiedAt={sel.modified_at} />
-                    </div>
-                  ) : null;
-                })()}
               </div>
             )}
+
+            {/* Keep searches and restores mounted when the admin views another file. */}
+            {isAdmin && orderedAssets.map(asset => {
+              const visible = activeTab === "files" && asset.id === detailAsset?.id;
+              if (!visible && !searchedFiles.has(asset.id)) return null;
+              return (
+                <div key={asset.id} hidden={!visible} className="px-3 pb-3">
+                  <OlderCopiesSection
+                    assetId={asset.id}
+                    relativePath={asset.relative_path}
+                    fileSize={asset.file_size}
+                    modifiedAt={asset.modified_at}
+                    onSearchStart={() => setSearchedFiles(previous => new Set(previous).add(asset.id))}
+                  />
+                </div>
+              );
+            })}
 
             {/* ===== ACTIVITY TAB ===== */}
             {activeTab === "activity" && (

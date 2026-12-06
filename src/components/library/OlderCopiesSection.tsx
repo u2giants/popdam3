@@ -85,6 +85,7 @@ const sameAsCurrent = (v: SnapshotVersion, size?: number | null, modifiedAt?: st
   Math.abs(new Date(v.mtime).getTime() - new Date(modifiedAt).getTime()) < 2000;
 
 interface Props {
+  onSearchStart?: () => void;
   assetId: string;
   relativePath: string;
   /** Current file size and saved time, used to label the version that matches today's file. */
@@ -98,7 +99,7 @@ export default function OlderCopiesSection(props: Props) {
   return <OlderCopiesInner {...props} />;
 }
 
-function OlderCopiesInner({ assetId, relativePath, fileSize, modifiedAt }: Props) {
+function OlderCopiesInner({ assetId, relativePath, fileSize, modifiedAt, onSearchStart }: Props) {
   const { call } = useAdminApi();
   const { bridgeStatus } = useAgentStatus();
   const [state, setState] = useState<State>({ kind: "idle" });
@@ -126,6 +127,7 @@ function OlderCopiesInner({ assetId, relativePath, fileSize, modifiedAt }: Props
   }
 
   async function find() {
+    onSearchStart?.();
     const seq = ++searchSeq.current;
     const stale = () => seq !== searchSeq.current;
     setState({ kind: "searching" });
@@ -176,7 +178,7 @@ function OlderCopiesInner({ assetId, relativePath, fileSize, modifiedAt }: Props
   return (
     <section className="space-y-2" data-testid="older-copies">
       <h4 className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider" style={{ color: "var(--pd-fg-muted)" }}>
-        <Archive className="h-3.5 w-3.5" /> Older copies
+        <Archive className="h-3.5 w-3.5" /> Older copies · {relativePath.split("/").pop()}
       </h4>
       {offline && <p className="text-[11px]" style={muted}>The NAS helper is offline, so snapshots cannot be read right now.</p>}
       <Button size="sm" variant="outline" disabled={offline || busy} onClick={find}>
