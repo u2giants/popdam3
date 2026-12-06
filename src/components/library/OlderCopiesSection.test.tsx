@@ -1,5 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { format } from "date-fns";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+
+afterEach(() => { vi.useRealTimers(); });
 
 const admin = { isAdmin: false };
 vi.mock("@/hooks/useIsAdmin", () => ({ useIsAdmin: () => ({ isAdmin: admin.isAdmin, isRealAdmin: admin.isAdmin, isLoading: false }) }));
@@ -69,12 +72,31 @@ describe("Older copies list wording", () => {
     fireEvent.click(screen.getByText("Find older copies"));
     await vi.advanceTimersByTimeAsync(2500);
     await waitFor(() => screen.getByText("The snapshots hold only one version of this file."));
-    expect(screen.getByText(/Kept in snapshots from Aug 31, 2026 to Nov 24, 2026/)).toBeTruthy();
+    const first = format(new Date("2026-08-31T12:00:00Z"), "MMM d, yyyy");
+    const last = format(new Date("2026-11-24T12:00:00Z"), "MMM d, yyyy");
+    expect(screen.getByText(`Kept in snapshots from ${first} to ${last}`)).toBeTruthy();
     expect(screen.getByText(/matches the last scanned size and saved time/)).toBeTruthy();
     expect(screen.getByText("was in: Old/Long Folder")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Restore beside current file" }));
     expect(screen.getByRole("dialog")).toBeTruthy();
-    vi.useRealTimers();
+  });
+
+  it("offers to restore a different save kept in a single snapshot", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    admin.isAdmin = true;
+    const version = v("New/a.psd", "2026-11-24", "2026-11-24");
+    api.call = vi.fn(async (action: string) => {
+      if (action === "request-snapshot-versions") return { request_id: "r1" };
+      if (action === "get-saved-by") return { versions: [] };
+      return { result: { ok: true, versions: [version] } };
+    });
+    render(<OlderCopiesSection assetId="a" relativePath="New/a.psd" fileSize={1} modifiedAt={version.mtime} />);
+    fireEvent.click(screen.getByText("Find older copies"));
+    await vi.advanceTimersByTimeAsync(2500);
+    const day = format(new Date(version.first_taken_at), "MMM d, yyyy");
+    await waitFor(() => screen.getByText(`Kept in the snapshot of ${day}`));
+    fireEvent.click(screen.getByRole("button", { name: "Restore beside current file" }));
+    expect(screen.getByRole("dialog")).toBeTruthy();
   });
 });
 
@@ -87,7 +109,6 @@ describe("Older copies timeout (#1674)", () => {
     fireEvent.click(screen.getByText("Find older copies"));
     await vi.advanceTimersByTimeAsync(95_000);
     await waitFor(() => screen.getByText(/did not answer within 90 seconds/));
-    vi.useRealTimers();
   });
 });
 
@@ -110,7 +131,6 @@ describe("Older copies saved-by line (popdam3#1357)", () => {
   it("a transfer is worded as a transfer when Seafile has no person", async () => {
     await show({ name: "dmoreno", via: "smb", kind: "transfer" }, Promise.resolve({ versions: [{ ...key, via: null, name: null }] }));
     await waitFor(() => screen.getByText(/Transferred in by dmoreno \(office network drive\)/));
-    vi.useRealTimers();
   });
 
   it("a person's Seafile save beats a NAS transfer, and no label shows before the lookup settles", async () => {
@@ -121,7 +141,6 @@ describe("Older copies saved-by line (popdam3#1357)", () => {
     settle({ versions: [{ ...key, via: "seafile", name: "João" }] });
     await waitFor(() => screen.getByText("Saved by João (Seafile)"));
     expect(screen.queryByText(/Transferred in by/)).toBeNull();
-    vi.useRealTimers();
   });
 
   it("a failed lookup still shows the NAS name", async () => {
@@ -129,7 +148,6 @@ describe("Older copies saved-by line (popdam3#1357)", () => {
     failed.catch(() => {});
     await show({ name: "asilva", via: "drive", kind: "save" }, failed);
     await waitFor(() => screen.getByText("Saved by asilva (Synology Drive)"));
-    vi.useRealTimers();
   });
 });
 
@@ -156,7 +174,6 @@ describe("Older copies Seafile lookup (popdam3#1344)", () => {
     await find();
     await waitFor(() => screen.getByText("Saved by João (Seafile)"));
     expect(api.call).toHaveBeenCalledWith("get-saved-by", { asset_id: "a", versions: [key] });
-    vi.useRealTimers();
   });
 
   it("shows a NAS save", async () => {
@@ -164,7 +181,6 @@ describe("Older copies Seafile lookup (popdam3#1344)", () => {
     render(<OlderCopiesSection assetId="a" relativePath="a/x.psd" />);
     await find();
     await waitFor(() => screen.getByText("Saved on the office NAS"));
-    vi.useRealTimers();
   });
 
   it("a failed lookup keeps the version list", async () => {
@@ -174,7 +190,6 @@ describe("Older copies Seafile lookup (popdam3#1344)", () => {
     await vi.advanceTimersByTimeAsync(10);
     expect(screen.getByText("The snapshots hold only one version of this file.")).toBeTruthy();
     expect(screen.queryByText(/Saved by/)).toBeNull();
-    vi.useRealTimers();
   });
 
   it("a slow answer for a previous asset never shows on the new one", async () => {
@@ -187,6 +202,5 @@ describe("Older copies Seafile lookup (popdam3#1344)", () => {
     settle({ versions: [{ ...key, via: "seafile", name: "Stale" }] });
     await vi.advanceTimersByTimeAsync(10);
     expect(screen.queryByText(/Stale/)).toBeNull();
-    vi.useRealTimers();
   });
 });
