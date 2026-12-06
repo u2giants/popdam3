@@ -54,6 +54,8 @@ export function mergeProgress(opKey: string, prev: Record<string, unknown>, batc
       const prevSkip = Array.isArray(prev.skip_samples) ? prev.skip_samples as unknown[] : [];
       const batchSkip = Array.isArray(batch.skip_samples) ? batch.skip_samples as unknown[] : [];
       return {
+        ...(normalizedKey === "ai-tag-popsg" ? { pass_last_tagged_at: batch.nextOffset === 0 ? 0
+          : Number(batch.tagged) > 0 ? Date.now() : prev.pass_last_tagged_at ?? 0 } : {}),
         ...(normalizedKey === "ai-tag-parallel" && (batch.catch_up_started || prev.catch_up_started)
           ? { catch_up_started: true } : {}),
         tagged: ((prev.tagged as number) || 0) + ((batch.tagged as number) || 0),
@@ -269,6 +271,7 @@ export function buildResultMessage(opKey: string, progress: Record<string, unkno
     case "ai-tag-all":
     case "ai-tag-groups":
     case "ai-tag-parallel":
+    case "ai-tag-popsg":
       return `Tagged ${progress.tagged}. ${(Number(progress.visual_analysis_unavailable) || 0) + (Number(progress.image_unusable) || 0)} visual analyses unavailable. ${progress.skipped || 0} skipped. ${progress.failed || 0} failed${progress.image_unusable ? ` (${progress.image_unusable} with unusable images)` : ""}.`;
     case "ai-tag-group-profiles":
       return `Profiled ${progress.profiled || 0} style groups. ${(Number(progress.visual_analysis_unavailable) || 0) + (Number(progress.image_unusable) || 0)} without usable representative images. ${progress.failed || 0} failed${progress.image_unusable ? ` (${progress.image_unusable} with unusable images)` : ""}.`;

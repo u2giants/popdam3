@@ -8,18 +8,21 @@ import { ZaiCodingError } from "../zai-coding.js";
 import { logger } from "../logger.js";
 import type { OpState } from "../types.js";
 
+import { buildResultMessage, mergeProgress } from "../operation-progress.js";
+
+const [a, b, c, d] = [1, 2, 3, 4].map(n => `00000000-0000-4000-8000-00000000000${n}`);
 const cfg = { models: ["z-ai/glm-5.3-flash"], run_id: "popsg-1", discover: true, untagged_only: true, concurrency: 4 };
 const file = (id: string): PopSGVisionFile => ({ id, filename: `${id}.ai`, relative_path: `x/${id}.ai`, file_extension: "ai", licensor_name: "WB", property_folder: null, style_guide_folder: null, thumbnail_url: "https://t/x.jpg" });
 const op = (cursor: unknown = null, run_id = "popsg-1") => ({ status: "running", run_id, cursor } as unknown as OpState);
 
 test("tags only files without a completed vision state and advances the cursor", async () => {
   const seen: string[] = [];
-  const r = await handlePopSGAiTag(op(), { config: cfg,
-    fetchPage: async () => [file("a"), file("b"), file("c")],
-    doneStates: async () => new Map([["b", { status: "completed", attempt_count: 1 }], ["c", { status: "failed", attempt_count: 2 }]]),
-    tagFile: async (f, model, attempts) => { seen.push(`${f.id}:${model}:${attempts}`); return f.id === "c" ? { outcome: "failed", error: "missing tag" } : { outcome: "tagged" }; } });
-  assert.deepEqual(seen.sort(), ["a:z-ai/glm-5.3-flash:1", "c:z-ai/glm-5.3-flash:3"]);
-  assert.equal(r.tagged, 1); assert.equal(r.failed, 1); assert.equal(r.skipped, 1); assert.equal(r.nextOffset, "c"); assert.equal(r.done, false);
+  const r = await handlePopSGAiTag(op(), { config: cfg, refreshSearch: async () => 0,
+    fetchPage: async () => [file(a), file(b), file(c)],
+    doneStates: async () => new Map([[b, { status: "completed", attempt_count: 1 }], [c, { status: "failed", attempt_count: 2 }]]),
+    tagFile: async (f, model, attempts) => { seen.push(`${f.id}:${model}:${attempts}`); return f.id === c ? { outcome: "failed", error: "missing tag" } : { outcome: "tagged" }; } });
+  assert.deepEqual(seen.sort(), [`${a}:z-ai/glm-5.3-flash:1`, `${c}:z-ai/glm-5.3-flash:3`]);
+  assert.equal(r.tagged, 1); assert.equal(r.failed, 1); assert.equal(r.skipped, 1); assert.equal(r.nextOffset, c); assert.equal(r.done, false);
 });
 
 test("run_id mismatch refuses to run", async () => {
@@ -27,11 +30,20 @@ test("run_id mismatch refuses to run", async () => {
   assert.equal(r.ok, false);
 });
 
-test("end of pass starts the next pass while anything was tagged in the last hour", async () => {
-  const again = await handlePopSGAiTag(op("z"), { config: cfg, fetchPage: async () => [], taggedRecently: async () => true });
-  assert.equal(again.done, false); assert.equal(again.nextOffset, 0);
-  const done = await handlePopSGAiTag(op("z"), { config: cfg, fetchPage: async () => [], taggedRecently: async () => false });
+test("only a productive pass restarts, with a valid resume cursor", async () => {
+  const key = "ai-tag-popsg";
+  const progress = mergeProgress(key, {}, { ok: true, done: false, tagged: 2, skipped: 1, failed: 3 });
+  assert.match(buildResultMessage(key, progress), /Tagged 2.*1 skipped.*3 failed/);
+  const deps = { config: cfg, refreshSearch: async () => 0, fetchPage: async (cursor: string | null) => {
+    assert.equal(cursor, c);
+    return [];
+  } };
+  const again = await handlePopSGAiTag({ ...op(c), progress }, deps);
+  assert.equal(again.nextOffset, 0);
+  const done = await handlePopSGAiTag({ ...op(c), progress: mergeProgress(key, progress, again) }, deps);
   assert.equal(done.done, true);
+  const reset = await handlePopSGAiTag(op("invalid"), { ...deps, fetchPage: async cursor => { assert.equal(cursor, null); return []; } });
+  assert.equal(reset.ok, true);
 });
 
 test("maps tag_asset items to PopSG facets and drops duplicates", () => {
@@ -51,14 +63,14 @@ test("drops licensed names outside the file's candidates, whole or partial (#150
 
 test("files tagged by an older rule version are tagged again (#1505)", async () => {
   const seen: string[] = [];
-  await handlePopSGAiTag(op(), { config: cfg, refreshSearch: async () => 0, fetchPage: async () => [file("a"), file("b")],
-    doneStates: async () => new Map([["a", { status: "completed", attempt_count: 1, rule_version: "vision-v1" }], ["b", { status: "completed", attempt_count: 1, rule_version: "vision-v2" }]]),
+  await handlePopSGAiTag(op(), { config: cfg, refreshSearch: async () => 0, fetchPage: async () => [file(a), file(b)],
+    doneStates: async () => new Map([[a, { status: "completed", attempt_count: 1, rule_version: "vision-v1" }], [b, { status: "completed", attempt_count: 1, rule_version: "vision-v2" }]]),
     tagFile: async (f) => { seen.push(f.id); return { outcome: "tagged" }; } });
-  assert.deepEqual(seen, ["a"]);
+  assert.deepEqual(seen, [a]);
 });
 
 test("search refresh failure never stops tagging", async () => {
-  const failing = await handlePopSGAiTag(op(), { config: cfg, refreshSearch: async () => { throw new Error("down"); }, fetchPage: async () => [file("a")], doneStates: async () => new Map(), tagFile: async () => ({ outcome: "tagged" }) });
+  const failing = await handlePopSGAiTag(op(), { config: cfg, refreshSearch: async () => { throw new Error("down"); }, fetchPage: async () => [file(a)], doneStates: async () => new Map(), tagFile: async () => ({ outcome: "tagged" }) });
   assert.equal(failing.ok, true); assert.equal(failing.tagged, 1);
 });
 
@@ -68,14 +80,14 @@ test("batches Phase 2 file-name character lookups for todo files (#1505)", async
   const r = await handlePopSGAiTag(op(), {
     config: cfg,
     refreshSearch: async () => 0,
-    fetchPage: async () => [file("a"), file("b")],
-    doneStates: async () => new Map([["b", { status: "completed", attempt_count: 1, rule_version: "vision-v2" }]]),
-    loadScrapeCharacters: async (ids) => { queried = ids; return new Map([["a", ["c1", "c2"]]]); },
+    fetchPage: async () => [file(a), file(b)],
+    doneStates: async () => new Map([[b, { status: "completed", attempt_count: 1, rule_version: "vision-v2" }]]),
+    loadScrapeCharacters: async (ids) => { queried = ids; return new Map([[a, ["c1", "c2"]]]); },
     tagFile: async (f, _m, _a, chars) => { passed.set(f.id, chars ?? []); return { outcome: "tagged" }; },
   });
   assert.equal(r.ok, true);
-  assert.deepEqual(queried, ["a"]);
-  assert.deepEqual(passed.get("a"), ["c1", "c2"]);
+  assert.deepEqual(queried, [a]);
+  assert.deepEqual(passed.get(a), ["c1", "c2"]);
 });
 
 test("skips terminal content_filtered and image_unavailable failures on vision-v2, while retrying ai_call (#1505)", async () => {
@@ -83,20 +95,21 @@ test("skips terminal content_filtered and image_unavailable failures on vision-v
   const r = await handlePopSGAiTag(op(), {
     config: cfg,
     refreshSearch: async () => 0,
-    fetchPage: async () => [file("a"), file("b"), file("c"), file("d")],
+    fetchPage: async () => [file(a), file(b), file(c), file(d), file(refusalFile.id)],
     doneStates: async () => new Map([
-      ["a", { status: "failed", attempt_count: 3, rule_version: "vision-v2", error_code: "content_filtered" }],
-      ["b", { status: "failed", attempt_count: 1, rule_version: "vision-v2", error_code: "image_unavailable" }],
-      ["c", { status: "failed", attempt_count: 2, rule_version: "vision-v2", error_code: "ai_call" }],
-      ["d", { status: "failed", attempt_count: 1, rule_version: "vision-v1", error_code: "content_filtered" }],
+      [refusalFile.id, { status: "failed", attempt_count: 3, rule_version: "vision-v2", error_code: "ai_call" }],
+      [a, { status: "failed", attempt_count: 3, rule_version: "vision-v2", error_code: "content_filtered" }],
+      [b, { status: "failed", attempt_count: 1, rule_version: "vision-v2", error_code: "image_unavailable" }],
+      [c, { status: "failed", attempt_count: 2, rule_version: "vision-v2", error_code: "ai_call" }],
+      [d, { status: "failed", attempt_count: 1, rule_version: "vision-v1", error_code: "content_filtered" }],
     ]),
     loadScrapeCharacters: async () => new Map(),
     tagFile: async (f) => { seen.push(f.id); return { outcome: "tagged" }; },
   });
   assert.equal(r.ok, true);
-  assert.equal(r.skipped, 2);
+  assert.equal(r.skipped, 3);
   assert.equal(r.tagged, 2);
-  assert.deepEqual(seen.sort(), ["c", "d"]);
+  assert.deepEqual(seen.sort(), [c, d]);
 });
 
 const refusalFile = file("11111111-1111-4111-8111-111111111111");
@@ -106,6 +119,29 @@ const refusalDeps = {
   buildPrompt: async () => "system prompt",
   getApiKey: async () => "",
 };
+
+test("assigns files across both configured models", async () => {
+  const models = [...cfg.models, "example/second"];
+  const seen = new Set<string>();
+  await handlePopSGAiTag(op(), {
+    config: { ...cfg, models }, fetchPage: async () => [file(a), file(b)],
+    doneStates: async () => new Map(), refreshSearch: async () => 0,
+    tagFile: async (_f, model) => { seen.add(model); return { outcome: "tagged" }; },
+  });
+  assert.deepEqual(seen, new Set(models));
+});
+
+for (const stage of ["fetchImageData", "buildPrompt", "getApiKey"] as const) {
+  test(`records an attempt when ${stage} fails`, async () => {
+    const writes: Record<string, unknown>[] = [];
+    const result = await tagPopSGFile(refusalFile, cfg.models[0], 2, [], {
+      ...refusalDeps, [stage]: async () => { throw new Error("temporarily unavailable"); },
+      writeState: async (_id, fields) => { writes.push(fields); },
+    });
+    assert.equal(result.outcome, "failed");
+    assert.deepEqual(writes.map(row => row.attempt_count), [2]);
+  });
+}
 
 for (const [model, error] of [
   ["z-ai/glm-5.3-flash", new ZaiCodingError(400, JSON.stringify({ contentFilter: [{ level: 2, role: "user" }], error: { code: "1301", message: "System detected potentially unsafe or sensitive content" } }))],
