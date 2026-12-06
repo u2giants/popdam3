@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm, stat, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, stat, rename, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import sharp from "sharp";
@@ -149,6 +149,26 @@ test("verification compares mixed-size pages individually (#1115)", async () => 
     const bad = await verifyTiffPagesPreserved(a, b);
     assert.equal(bad.ok, false);
     assert.match(bad.reason ?? "", /page 2 pixel content differs/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("process job reports a failed install and restores the original artwork", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "tiff-process-"));
+  try {
+    const file = path.join(dir, "art.tif");
+    await makeTwoPageTiff(file);
+    const original = await readFile(file);
+    const result = await compressTiff(file, "process", new Date(), null, "swap-test", async (from, to) => {
+      if (from.endsWith("_popdam_temp.tif")) throw new Error("install busy");
+      await rename(from, to);
+    });
+    assert.equal(result.success, false);
+    assert.match(result.error ?? "", /original restored: install busy/);
+    assert.equal(result.timestamp_restore_status, "skipped");
+    assert.deepEqual(await readFile(file), original);
+    assert.deepEqual(await readdir(dir), ["art.tif"]);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
