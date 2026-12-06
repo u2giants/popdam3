@@ -12,8 +12,10 @@ interface BackfillAsset {
 export function createHiresBackfillSelector() {
   let remaining = 10;
   return (asset: BackfillAsset, path: string, eligible: boolean) => {
-    if (!eligible || !remaining || !asset.thumbnail_url || !asset.quick_hash ||
-        asset.hires_url || asset.thumbnail_error) return null;
+    if (
+      !eligible || !remaining || !asset.thumbnail_url || !asset.quick_hash ||
+      asset.hires_url || asset.thumbnail_error
+    ) return null;
     if (asset.width && asset.height && Math.max(asset.width, asset.height) < 800) return null;
     remaining--;
     return { relative_path: path, quick_hash: asset.quick_hash, thumbnail_url: asset.thumbnail_url };
