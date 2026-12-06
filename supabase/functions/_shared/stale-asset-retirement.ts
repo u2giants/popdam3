@@ -4,6 +4,8 @@
  * confirmed on the file system that the stale path is gone.
  */
 
+import { artworkMatchTier } from "./file-identity.ts";
+
 export const RETIRED_STALE_MARKER = "retired-stale-duplicate:";
 
 /**
@@ -55,6 +57,7 @@ export function staleRetirementRefusal(
   if (stale.is_deleted || survivor.is_deleted) return "not_live";
   if (stale.relative_path !== confirmedAbsentPath) return "path_changed_since_check";
   if (stale.relative_path === survivor.relative_path) return "same_path";
+  if (artworkMatchTier(stale, survivor)) return null;
   if (!stale.quick_hash || stale.quick_hash !== survivor.quick_hash) return "hash_mismatch";
   if (!stale.filename || stale.filename !== survivor.filename) return "filename_mismatch";
   if (!stale.file_size || stale.file_size !== survivor.file_size) return "size_mismatch";
