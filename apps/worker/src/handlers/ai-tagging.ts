@@ -17,7 +17,7 @@ import { buildStructuredOutputRequest, buildJsonRepairRequest, failedEndpoints, 
 
 import { handleMetaTagResponse } from "./meta-tag-response-state.js";
 import { isMetaDirectModel } from "../meta-model-api.js";
-import { isColabDirectModel, markColabConsumerActive, releaseColabConsumerAndMaybeShutdown } from "../colab-vision-api.js";
+import { isColabDirectModel, markColabConsumerActive, runColabConsumerPage } from "../colab-vision-api.js";
 import { db } from "../supabase.js";
 import { config } from "../config.js";
 import { logger } from "../logger.js";
@@ -1206,6 +1206,19 @@ export async function handleBulkAiTag(
   requireAssetIds = false,
   requireParallel = false,
 ): Promise<BatchResult> {
+  const colabConsumerId = `bulk-ai-tag:${opState.run_id ?? "default"}`;
+  return runColabConsumerPage(colabConsumerId, "bulk_ai_tag_completed", () =>
+    handleBulkAiTagPage(colabConsumerId, opState, tagAll, dependencies, requireAssetIds, requireParallel));
+}
+
+async function handleBulkAiTagPage(
+  colabConsumerId: string,
+  opState: OpState,
+  tagAll: boolean,
+  dependencies: AiTagHandlerDependencies,
+  requireAssetIds: boolean,
+  requireParallel: boolean,
+): Promise<BatchResult> {
   if (!opState.cursor && !opState.external_job) clearPromptCache();
   const client = (dependencies.client ?? db()) as AiTagRpcClient;
   const configuredBatchSize = dependencies.batchSize ?? config.aiBatchSize;
@@ -1284,7 +1297,6 @@ export async function handleBulkAiTag(
   const usesColab = isColabDirectModel(configuredModels.primary)
     || Boolean(configuredModels.fallback && isColabDirectModel(configuredModels.fallback))
     || Boolean(parallel?.models.some(isColabDirectModel));
-  const colabConsumerId = `bulk-ai-tag:${opState.run_id ?? "default"}`;
   if (usesColab) markColabConsumerActive(colabConsumerId);
 
   if (requireAssetIds && !parallel?.discover && (!assetIds || assetIds.length === 0)) {
@@ -1334,9 +1346,6 @@ export async function handleBulkAiTag(
 
     const nextOffset = assetOffset + page.length;
     const done = nextOffset >= assetIds.length;
-    if (done && usesColab) {
-      await releaseColabConsumerAndMaybeShutdown(colabConsumerId, { reason: "bulk_ai_tag_completed" });
-    }
     return { ok: true, done, tagged, skipped, failed, visual_analysis_unavailable: visualAnalysisUnavailable, file_sources_failed: fileSourcesFailed, failure_samples: failureSamples, skip_samples: [], nextOffset, last_stage: "tag_write" };
   }
 
@@ -1418,9 +1427,6 @@ export async function handleBulkAiTag(
   });
 
   if (!assets || assets.length === 0) {
-    if (usesColab) {
-      await releaseColabConsumerAndMaybeShutdown(colabConsumerId, { reason: "bulk_ai_tag_completed" });
-    }
     return {
       ok: true,
       done: true,

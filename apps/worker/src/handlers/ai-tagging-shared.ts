@@ -4,7 +4,8 @@ import {
   ColabVisionApiError,
   getColabVisionApiKey,
   getColabVisionConfig,
-  isColabDirectModel,
+  COLAB_DIRECT_PREFIX,
+  colabModelId,
   isTerminalColabVisionApiError,
 } from "../colab-vision-api.js";
 import { db } from "../supabase.js";
@@ -667,6 +668,8 @@ export async function callTagAssetModel(
   provider?: ChatCompletionRequest["provider"],
   characterCatalogIds?: string[],
 ): Promise<TagAssetCompletionResult> {
+  const directColab = model.trim().startsWith(COLAB_DIRECT_PREFIX);
+  if (directColab) colabModelId(model);
   const zaiCapabilities = () => ({
     modelId: model, imageInput: true, tools: false, toolChoice: false, toolChoiceModes: [], structuredOutputs: false, jsonObject: true,
     prefer: ["json_object" as const], source: "override" as const, fetchedAt: new Date().toISOString(),
@@ -725,7 +728,7 @@ export async function callTagAssetModel(
     }
   }
   const directMeta = isMetaDirectModel(model);
-  const directColab = isColabDirectModel(model);
+
   let selectedApiKey = apiKey;
   if (directMeta) {
     selectedApiKey = await getMetaApiKey();
@@ -817,6 +820,9 @@ const MAX_CONTENT_FILTER_HOSTS = 8;
 
 export function getAiTaggingApiKey(model?: string): Promise<string> {
   if (model && isDirectGeminiBatchModel(model)) return getGoogleAiApiKey();
-  if (model && isColabDirectModel(model)) return getColabVisionApiKey();
+  if (model?.trim().startsWith(COLAB_DIRECT_PREFIX)) {
+    colabModelId(model);
+    return getColabVisionApiKey();
+  }
   return model && isMetaDirectModel(model) ? getMetaApiKey() : getOpenRouterApiKey();
 }

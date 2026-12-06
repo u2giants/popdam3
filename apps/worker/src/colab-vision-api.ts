@@ -41,6 +41,9 @@ export function isColabDirectModel(model: string): boolean {
 }
 
 export function colabModelId(model: string): string {
+  if (!isColabDirectModel(model)) {
+    throw new ColabVisionApiError(400, `Invalid Colab Vision model ID: ${model}`);
+  }
   return model.trim().slice(COLAB_DIRECT_PREFIX.length);
 }
 
@@ -204,6 +207,22 @@ export async function releaseColabConsumerAndMaybeShutdown(
   return shutdownColabVisionServer(options);
 }
 
+// Successful intermediate pages retain the GPU for the next page of this run.
+export async function runColabConsumerPage<T extends { ok: boolean; done: boolean; state_transition?: unknown }>(
+  consumerId: string, reason: string, runPage: () => Promise<T>,
+): Promise<T> {
+  let continuing = false;
+  try {
+    const result = await runPage();
+    continuing = result.ok && !result.done && result.state_transition !== "yield_without_save";
+    return result;
+  } finally {
+    if (!continuing && activeColabConsumers.has(consumerId)) {
+      await releaseColabConsumerAndMaybeShutdown(consumerId, { reason });
+    }
+  }
+}
+
 export function resetColabVisionConfigCacheForTests(): void {
   cachedConfig = null;
   activeColabConsumers.clear();
@@ -239,9 +258,6 @@ export async function colabChatCompletion(
   options?: { baseUrl?: string; fetchImpl?: typeof fetch },
 ): Promise<ChatCompletionResult> {
   const targetModel = colabModelId(request.model);
-  if (!isColabDirectModel(request.model) || !targetModel) {
-    throw new ColabVisionApiError(400, `Invalid Colab Vision model ID: ${request.model}`);
-  }
   const baseUrl = options?.baseUrl
     ? validateColabBaseUrl(options.baseUrl)
     : (await getColabVisionConfig()).baseUrl;

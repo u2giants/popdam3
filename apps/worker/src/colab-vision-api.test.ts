@@ -11,6 +11,7 @@ import {
   markColabConsumerActive,
   releaseColabConsumerAndMaybeShutdown,
   resetColabVisionConfigCacheForTests,
+  runColabConsumerPage,
   shutdownColabVisionServer,
   validateColabBaseUrl,
 } from "./colab-vision-api.js";
@@ -21,6 +22,7 @@ test("isColabDirectModel and colabModelId enforce consistent model shapes", () =
   assert.equal(isColabDirectModel("  colab-direct/qwen3-vl-32b  "), true);
   assert.equal(isColabDirectModel("colab-direct/"), false);
   assert.equal(isColabDirectModel("colab-direct/a/b/c"), false);
+  assert.throws(() => colabModelId("colab-direct/a/b/c"), ColabVisionApiError);
   assert.equal(isColabDirectModel("qwen/qwen3-vl-32b-instruct"), false);
   assert.equal(colabModelId("colab-direct/Qwen/Qwen3-VL-32B-Instruct"), "Qwen/Qwen3-VL-32B-Instruct");
 });
@@ -50,6 +52,9 @@ test("validateColabBaseUrl enforces public HTTPS, allows fc.* domains, and rejec
     "https://[::ffff:127.0.0.1]:8000",
     "https://[fc00::1]:8000",
     "https://2130706433",
+    "https://0x7f.0.0.1",
+    "https://0177.0.0.1",
+    "https://0xC0.0xA8.1.1",
     "https://user:pass@bright-fox.trycloudflare.com",
   ]) {
     assert.throws(() => validateColabBaseUrl(bad), `expected rejection for ${bad}`);
@@ -182,6 +187,10 @@ test("shutdownColabVisionServer sends trimmed bearer auth by default, respects o
   // Concurrent consumers: first finisher defers shutdown; second finisher triggers it
   markColabConsumerActive("bulk-ai-tag:run-1");
   markColabConsumerActive("ai-tag-bakeoff:run-2");
+  for (const id of ["failed-page", "thrown-page"]) markColabConsumerActive(id);
+  await runColabConsumerPage("failed-page", "failed", async () => ({ ok: false, done: false }));
+  await assert.rejects(runColabConsumerPage("thrown-page", "failed", async () => { throw new Error("page failed"); }), /page failed/);
+  await runColabConsumerPage("bulk-ai-tag:run-1", "running", async () => ({ ok: true, done: false }));
   const deferred = await releaseColabConsumerAndMaybeShutdown("ai-tag-bakeoff:run-2", {
     reason: "ai_tag_bakeoff_completed",
     fetchImpl: fakeFetch,
