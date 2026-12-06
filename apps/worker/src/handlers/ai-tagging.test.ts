@@ -255,7 +255,15 @@ test("parallel explicit pages dispatch once per asset and preserve numeric check
   const result = await handleBulkAiTag({run_id: "parallel", status: "running", cursor: 3, params: {asset_ids: ids}}, true, {
     client: fakeClient([], calls),
     parallelConfig: {run_id: "parallel", models: ["openai/gpt-6-luna", "google/gemini-2.5-flash"], concurrency: 4},
-    tagAsset: async (id, _force, model) => { active++; peak = Math.max(peak, active); await new Promise(resolve => setTimeout(resolve, 5)); seen.push({id, model}); active--; return {outcome: "tagged"}; },
+    tagAsset: async (id, _force, model, acceptedModels) => {
+      assert.ok(acceptedModels?.includes("meta-direct/muse-spark-1.3-contributor"));
+      active++;
+      peak = Math.max(peak, active);
+      await new Promise(resolve => setTimeout(resolve, 5));
+      seen.push({id, model});
+      active--;
+      return {outcome: "tagged"};
+    },
   });
   assert.equal(result.nextOffset, 7); assert.equal(result.tagged, 4); assert.equal(peak, 4);
   assert.deepEqual(new Set(seen.map(x => x.id)), new Set(ids.slice(3,7)));
