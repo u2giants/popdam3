@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { handleBulkAiTag, isRetryableStructuredOutputError, isVisualAnalysisUnavailableError, type AiTagRpcClient } from "./ai-tagging.js";
+import { mergeProgress } from "../operation-progress.js";
 import { addNamedCharacters } from "./ai-tagging-shared.js";
 
 test("new executor aggregate errors retain same-model retry behavior", () => {
@@ -340,6 +341,32 @@ test("parallel untagged_only discovery queries untagged candidates when the call
   assert.equal(result.ok, true);
   assert.equal(calls.length, 1);
   assert.equal(calls[0].p_mode, "untagged");
+});
+
+test("parallel discovery checks once for remaining work after this run makes progress", async () => {
+  const calls: Array<Record<string, unknown>> = [];
+  const empty = { data: [], error: null };
+  const state = { run_id: "sweep", status: "running" as const, cursor: `ai1:2:${IDS[1]}` };
+  const dependencies = {
+    parallelConfig: { run_id: "sweep", models: ["openai/gpt-6-luna"], concurrency: 2, discover: true, untagged_only: true },
+    tagAsset: async () => ({ outcome: "failed" as const, error: "permanent failure" }),
+  };
+  const run = (progress: Record<string, unknown>, responses: RpcResponse[], cursor = state.cursor) =>
+    handleBulkAiTag({ ...state, cursor, progress }, true, { ...dependencies, client: fakeClient(responses, calls) });
+
+  assert.equal((await run({ failed: 1 }, [empty])).done, true);
+  const progress = { tagged: 1, failed: 1 };
+  assert.equal((await run(progress, [empty, empty])).done, true);
+  const error = await run(progress, [empty, { data: null, error: { code: "57014", message: "statement timeout" } }]);
+  assert.equal(error.error_stage, "candidate_fetch");
+  assert.equal(error.done, false);
+
+  const retry = await run(progress, [empty, { data: [candidate(IDS[0], 1)], error: null }]);
+  assert.equal(calls.at(-1)?.p_after_id, null);
+  assert.equal(retry.failed, 1);
+  assert.equal(retry.done, false);
+  const checkpoint = mergeProgress("ai-tag-parallel", progress, retry);
+  assert.equal((await run(checkpoint, [empty], retry.nextOffset as string)).done, true);
 });
 
 test("parallel untagged_only with explicit asset_ids fails closed before querying or tagging", async () => {
