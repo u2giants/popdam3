@@ -10,9 +10,10 @@ import {
   parseCutoff,
   snapshotColumn,
   snapshotCutoff,
+  verifyCoreRowsSQL,
 } from "../_shared/export-pagination.ts";
 /**
- * Chunked SQL data exporter for migration from Lovable Cloud.
+ * Chunked SQL data exporter for PopDAM backups. Shared master data is checked by ID.
  *
  * Two modes:
  *   GET ?action=manifest   → JSON with table names, row counts and a snapshot
@@ -201,7 +202,8 @@ corsServe(async (req) => {
     lines.push("SET session_replication_role = 'replica';");
     lines.push("");
 
-    const clear = includeTruncate ? clearTableSQL(sqlTarget(table)) : null;
+    const target = sqlTarget(table);
+    const clear = includeTruncate ? clearTableSQL(target) : null;
     if (clear) {
       lines.push(clear);
       lines.push("");
@@ -209,8 +211,10 @@ corsServe(async (req) => {
 
     if (rows.length === 0) {
       lines.push(`-- ${table}: no rows in this range`);
+    } else if (target.startsWith("core.")) {
+      lines.push(verifyCoreRowsSQL(target, rows));
     } else {
-      for (const row of rows) lines.push(insertRowSQL(sqlTarget(table), row));
+      for (const row of rows) lines.push(insertRowSQL(target, row));
     }
 
     lines.push("");

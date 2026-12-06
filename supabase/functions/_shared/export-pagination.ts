@@ -61,16 +61,29 @@ export function insertRowSQL(target: string, row: Record<string, unknown>): stri
   const names = Object.keys(row).map((c) => `"${c.replace(/"/g, '""')}"`);
   const cols = names.join(", ");
   const json = JSON.stringify(row).replace(/'/g, "''");
-  const base = `INSERT INTO ${target} (${cols}) SELECT ${cols} FROM jsonb_populate_record(NULL::${target}, '${json}'::jsonb)`;
-  if (!target.startsWith("core.")) return `${base};`;
-  // Shared master data: update in place, never delete (#1134).
-  const sets = names.filter((n) => n !== '"id"').map((n) => `${n} = EXCLUDED.${n}`).join(", ");
-  return `${base} ON CONFLICT ("id") DO ${sets ? `UPDATE SET ${sets}` : "NOTHING"};`;
+  return `INSERT INTO ${target} (${cols}) SELECT ${cols} FROM jsonb_populate_record(NULL::${target}, '${json}'::jsonb);`;
+}
+
+/** Shared data is loaded separately. Stop before restoring dependent rows if any ID is absent. */
+export function verifyCoreRowsSQL(target: string, rows: Record<string, unknown>[]): string {
+  const ids = JSON.stringify(rows.map(({ id }) => ({ id }))).replace(/'/g, "''");
+  // A dollar sign in an ID must not terminate the surrounding DO block.
+  const json = ids.replace(/\$/g, "\\u0024");
+  return `DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM jsonb_populate_recordset(NULL::${target}, '${json}'::jsonb) exported
+    WHERE NOT EXISTS (SELECT 1 FROM ${target} t WHERE t.id = exported.id)
+  ) THEN
+    RAISE EXCEPTION 'Missing IDs in ${target}. Load shared master data through popcre/shared-db first.';
+  END IF;
+END;
+$$;`;
 }
 
 /**
  * Statement that clears a table before its first chunk is restored (#1134).
- * Shared core master data is never wiped: its rows are upserted instead.
+ * Shared core master data is never wiped: the restore verifies its IDs.
  * PopDAM tables use DELETE under session_replication_role=replica, which
  * never cascades into other applications' tables (TRUNCATE ... CASCADE
  * reached the append-only plm tables and was refused).
