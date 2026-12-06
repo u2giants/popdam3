@@ -8,7 +8,7 @@ import {
   parseFormDate,
   parseNbcuLmsForm,
   UnsupportedProgramError,
-} from "./factory-approval-parse";
+} from "./factory-approval-parse.ts";
 
 const FAMA = `FACILITY AND MERCHANDISE AUTHORIZATION
 FAMA ID
@@ -181,4 +181,8 @@ test("over-long name is dropped before completion (#1675)", () => {
   const f = parseFactoryApprovalForm("nbcu", `Manufacturer Name: ${"x".repeat(301)}\nManufacturer Code: L-12813\n`);
   assert.equal(f.name, null);
   assert.equal(f.number, "L-12813");
+});
+
+test("unrelated digits in the manufacturer code field are ignored", () => {
+  assert.equal(parseNbcuLmsForm("Manufacturer Code: pending since 2025").number, null);
 });
