@@ -84,14 +84,25 @@ test("invalid output from one host retries the same method on another host", asy
   assert.deepEqual(requests, [{ method: "json_schema", ignore: undefined }, { method: "json_schema", ignore: ["Bad Host"] }]);
 });
 
+test("two invalid hosts advance to the next output method", async () => {
+  const methods: string[] = [];
+  await executeStructuredOutput({
+    apiKey: "key", model: "test/model", messages: [], schemaName: "answer", schema, validate, capabilities,
+    completion: async (_key, request) => {
+      methods.push(request.response_format?.type ?? "tool");
+      return { content: methods.length < 3 ? "{}" : '{"answer":"ok"}', providerInfo: { provider: String(methods.length) } } as never;
+    },
+  });
+  assert.deepEqual(methods, ["json_schema", "json_schema", "json_object"]);
+});
+
 test("a host is skipped only once and the ladder stops starting steps after its budget", async () => {
   let calls = 0;
   await assert.rejects(executeStructuredOutput({
     apiKey: "key", model: "z-ai/glm-5.3-flash", messages: [{ role: "user", content: "test" }], schemaName: "answer", schema, validate, capabilities, budgetMs: 0,
     completion: async () => { calls++; await new Promise((r) => setTimeout(r, 5)); return { content: "{}", providerInfo: { provider: "Bad Host" } } as never; },
   }));
-  // First step, its one reroute is skipped by the budget, then the JSON repair.
-  assert.equal(calls, 2);
+  assert.equal(calls, 1);
 });
 
 test("an ignore-only provider keeps cheapest routing", async () => {
