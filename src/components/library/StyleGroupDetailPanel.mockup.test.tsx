@@ -20,7 +20,7 @@ const h = vi.hoisted(() => {
       Promise.resolve({ data: tables[table] ?? null, error: errors[table] ?? null }).then(res as never, rej as never);
     return chain;
   };
-  return { tables, errors, makeChain, invoke: vi.fn() };
+  return { isAdmin: false, tables, errors, makeChain, invoke: vi.fn() };
 });
 
 vi.mock("@/integrations/supabase/client", () => ({
@@ -36,8 +36,12 @@ vi.mock("sonner", () => ({
   toast: Object.assign(vi.fn(), { error: vi.fn(), warning: vi.fn(), success: vi.fn() }),
 }));
 
+vi.mock("@/hooks/useIsAdmin", () => ({ useIsAdmin: () => ({ isAdmin: h.isAdmin }) }));
+
 vi.mock("@/components/library/OlderCopiesSection", () => ({
-  default: ({ assetId }: { assetId: string }) => <div data-testid="older-copies">{assetId}</div>,
+  default: ({ assetId, onSearchStart }: { assetId: string; onSearchStart: () => void }) => (
+    <button data-testid="older-copies" onClick={onSearchStart}>{assetId}</button>
+  ),
 }));
 
 const baseGroup: StyleGroup = {
@@ -86,7 +90,7 @@ function assetRow(over: Record<string, unknown>) {
     filename: "Front.ai",
     thumbnail_url: "https://popdam.nyc3.digitaloceanspaces.com/thumbnails/a1.jpg",
     pdf_page2_url: null,
-    relative_path: "/MARVEL/VDE86MVSP01/Front.ai",
+    relative_path: `/MARVEL/VDE86MVSP01/${over.filename ?? "Front.ai"}`,
     is_deleted: false,
     file_size: 1024,
     file_created_at: "2026-10-26T00:00:00Z",
@@ -304,17 +308,39 @@ describe("StyleGroupDetailPanel files tab (PR #1638)", () => {
     delete h.tables["assets"];
   });
 
-  it("hides older copies for a multi-file group until a file is selected", async () => {
-    h.tables["assets"] = [assetRow({}), assetRow({ id: "a2", filename: "Back.ai", relative_path: "/MARVEL/VDE86MVSP01/Back.ai" })];
+  afterEach(() => { h.isAdmin = false; });
+
+  it("tracks the highlighted row through carousel and thumbnail-free selections", async () => {
+    h.isAdmin = true;
+    h.tables["assets"] = [
+      assetRow({}),
+      assetRow({ id: "a2", filename: "Back.ai" }),
+      assetRow({ id: "a3", filename: "Notes.ai", thumbnail_url: null }),
+    ];
     renderPanel(baseGroup);
     fireEvent.click(screen.getByRole("button", { name: /^Files/ }));
-    await screen.findByText("Back.ai");
+    const first = await screen.findByRole("button", { name: "a1" });
+    fireEvent.click(first);
+    fireEvent.click(screen.getByRole("button", { name: "Back.ai" }));
+    expect(screen.getByRole("button", { name: "a2" })).toBeVisible();
+    fireEvent.click(screen.getByText("Notes.ai"));
+    expect(screen.getByText("Notes.ai").closest("[aria-current=true]")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "a3" })).toBeVisible();
+    expect(first).not.toBeVisible();
+    fireEvent.click(screen.getByText("Front.ai"));
+    expect(screen.getByRole("button", { name: "a1" })).toBe(first);
+  });
+
+  it("hides older copies from non-admins", async () => {
+    h.tables["assets"] = [assetRow({})];
+    renderPanel(baseGroup);
+    fireEvent.click(screen.getByRole("button", { name: /^Files/ }));
+    await screen.findByText("Front.ai");
     expect(screen.queryByTestId("older-copies")).toBeNull();
-    fireEvent.click(screen.getByText("Back.ai"));
-    expect(screen.getByTestId("older-copies").textContent).toBe("a2");
   });
 
   it("shows older copies right away for a single-file group", async () => {
+    h.isAdmin = true;
     h.tables["assets"] = [assetRow({})];
     renderPanel(baseGroup);
     fireEvent.click(screen.getByRole("button", { name: /^Files/ }));
