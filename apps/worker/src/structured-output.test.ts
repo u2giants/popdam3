@@ -151,16 +151,24 @@ test("hard provider pin (allow_fallbacks: false) on z-ai model never falls throu
   }
 });
 
-test("a reroute away from Straitly goes to OpenRouter with cheapest routing", async () => {
+test("removing the Straitly skip hint preserves OpenRouter routing options", async (t) => {
   const { chatCompletion } = await import("./openrouter.js");
-  const original = globalThis.fetch; let url = ""; let body: Record<string, unknown> = {};
-  globalThis.fetch = async (u, init) => { url = String(u); body = JSON.parse(String(init?.body)); return response({ content: "{}" }); };
-  try {
-    await chatCompletion("key", { model: "z-ai/glm-5.3-flash", messages: [{ role: "user", content: "x" }], provider: { ignore: ["straitly"] } });
-    assert.match(url, /openrouter\.ai/);
-    const provider = body.provider as Record<string, unknown>;
-    assert.equal(provider.sort, "price"); assert.equal(provider.ignore, undefined);
-  } finally { globalThis.fetch = original; }
+  setProviderRegistryForTests({});
+  t.after(resetProviderRegistryForTests);
+  const requests = t.mock.method(globalThis, "fetch", async (_url: string, _init: RequestInit) => response({ content: "{}" }));
+  async function sentProvider(provider?: import("./openrouter.js").ChatCompletionRequest["provider"]) {
+    await chatCompletion("key", { model: "anthropic/test-model", messages: [], provider });
+    const [url, init] = requests.mock.calls.at(-1)!.arguments;
+    assert.equal(new URL(url).hostname, "openrouter.ai");
+    return JSON.parse(String(init.body)).provider;
+  }
+  const defaults = await sentProvider();
+  assert.equal(defaults.sort, "price");
+  assert.deepEqual(await sentProvider({ ignore: ["Straitly"] }), defaults);
+  assert.deepEqual(await sentProvider({ ignore: ["Bad Host", "Straitly"] }), { ...defaults, ignore: ["Bad Host"] });
+  const pinned = await sentProvider({ ignore: ["Straitly"], allow_fallbacks: false });
+  assert.equal(pinned.allow_fallbacks, false);
+  assert.equal(pinned.ignore, undefined);
 });
 
 test("openRouterFirst fails over to Straitly on 403 key limit and skips OpenRouter on the next call", async () => {
@@ -275,7 +283,7 @@ test("a non-limit z.ai-first failure starts a cooldown so the next call skips z.
   } finally { globalThis.fetch = original; resetZaiCodingForTests(); setZaiCodingOnlyForTests(false); resetZaiFirstCooldownForTests(); }
 });
 
-test("Straitly rate limits, outages and timeouts leave a same-method OpenRouter attempt", async (t) => {
+test("Invalid Straitly output, rate limits, outages and timeouts leave a same-method OpenRouter attempt", async (t) => {
   setProviderRegistryForTests({});
   setStraitlyApiKeyForTests("st-key");
   setStraitlyRoutingForTests("share:48");
@@ -284,11 +292,12 @@ test("Straitly rate limits, outages and timeouts leave a same-method OpenRouter 
     setStraitlyApiKeyForTests(null);
     setStraitlyRoutingForTests(null);
   });
-  for (const failure of [429, 503, "timeout"]) {
+  for (const failure of ["invalid output", 429, 503, "timeout"]) {
     const hosts: string[] = [];
     t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
       hosts.push(new URL(url).hostname);
       if (hosts.length === 1) {
+        if (failure === "invalid output") return response({ content: "{}" });
         if (failure === "timeout") {
           await new Promise((_, reject) => init.signal!.addEventListener("abort", () => reject(init.signal!.reason)));
         }
@@ -300,6 +309,10 @@ test("Straitly rate limits, outages and timeouts leave a same-method OpenRouter 
       messages: [], schemaName: "answer", schema, validate, capabilities, timeoutMs: 5000, budgetMs: 500 });
     assert.equal(result.value, "ok");
     assert.deepEqual(hosts, ["api.straitly.ai", "openrouter.ai"]);
+    if (failure === "invalid output") {
+      assert.equal(result.attempts[0].providerInfo?.provider, "straitly");
+      assert.equal(result.attempts[0].validation, "failed");
+    }
     assert.equal(result.attempts[0].method, result.outputMode);
     t.mock.restoreAll();
   }
