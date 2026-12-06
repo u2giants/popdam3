@@ -57,6 +57,7 @@ import { talentLikenessFromFilename } from "../_shared/talent-likeness.ts";
 import { corsServe, err, json } from "../_shared/http.ts";
 import { serviceClient } from "../_shared/service-client.ts";
 import { getSharedPopdamKey, getSharedPopdamRuntimeConfig, unsealSharedApiKey } from "../_shared/shared-ai-config.ts";
+import { createHiresBackfillSelector, knownDimensions } from "../_shared/hires-backfill.ts";
 import { persistDamRenderCompletion } from "../_shared/dam-render-completion.ts";
 import { writeWithRetry } from "../_shared/sg-render-completion.ts";
 import { optionalNumber, optionalString, requireCanonicalRelativePath, requireExactString, requireNumber, requireString } from "../_shared/validators.ts";
@@ -1373,8 +1374,7 @@ async function handleIngest(
       filename,
       file_type: fileType,
       file_size: fileSize,
-      width,
-      height,
+      ...knownDimensions(width, height),
       modified_at: modifiedAt,
       file_created_at: fileCreatedAt || modifiedAt,
       quick_hash: quickHash,
@@ -2274,7 +2274,12 @@ async function handleCompleteRender(body: Record<string, unknown>) {
     },
     saveThumbnail: () =>
       db.from("assets")
-        .update({ thumbnail_url: thumbnailUrl, hires_url: optionalString(body, "hires_url") || null, thumbnail_error: null }, { count: "exact" })
+        .update({
+          thumbnail_url: thumbnailUrl,
+          hires_url: optionalString(body, "hires_url") || null,
+          thumbnail_error: null,
+          ...knownDimensions(optionalNumber(body, "width") ?? 0, optionalNumber(body, "height") ?? 0),
+        }, { count: "exact" })
         .eq("id", job.asset_id),
     failOwnCompletion: (reason, completedAt) =>
       db.from("render_queue")
@@ -2626,8 +2631,7 @@ async function handleCheckChanged(body: Record<string, unknown>) {
   // Hi-res backfill (popdam3#1272): re-render a few unchanged assets per batch
   // that predate the hi-res rendition. Only thumbnails that hit the 800px cap
   // (or whose size was never recorded) can have a larger source.
-  const HIRES_BACKFILL_PER_BATCH = 10;
-  let hiresBackfill = 0;
+  const selectBackfill = createHiresBackfillSelector();
 
   for (const file of files) {
     const f = file as Record<string, unknown>;
@@ -2674,19 +2678,12 @@ async function handleCheckChanged(body: Record<string, unknown>) {
       !PERMANENT_THUMB_ERRORS.includes(existing.thumbnail_error)
     ) {
       needsThumbnail.push(rp);
-    } else if (
-      existing.thumbnail_url &&
-      !existing.hires_url &&
-      existing.quick_hash &&
-      // Size unknown (most legacy rows store 0) or the thumbnail hit the cap.
-      // A re-render records the thumbnail size, so small originals drop out.
-      (!existing.width || !existing.height || Math.max(existing.width, existing.height) >= 800) &&
-      hiresBackfill < HIRES_BACKFILL_PER_BATCH
-    ) {
-      hiresBackfill++;
-      needsThumbnail.push(rp);
-      // Reuse the stored thumbnail name so the backfill orphans nothing.
-      existingThumbnails.push({ relative_path: rp, quick_hash: existing.quick_hash, thumbnail_url: existing.thumbnail_url });
+    } else {
+      const thumbnail = selectBackfill(existing, rp, f.hires_backfill_eligible !== false);
+      if (thumbnail) {
+        needsThumbnail.push(rp);
+        existingThumbnails.push(thumbnail);
+      }
     }
   }
 

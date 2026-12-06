@@ -9,6 +9,7 @@
  */
 
 export interface PreflightFile {
+  hires_backfill_eligible?: boolean;
   relative_path: string;
   modified_at: string;
   file_size: number;
