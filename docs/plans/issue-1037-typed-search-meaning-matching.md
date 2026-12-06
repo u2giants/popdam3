@@ -173,7 +173,7 @@ Measured read-only on production, November 17, 2026, about 1:20 PM EST.
 ### Step 1 — Failing searches into the private test set, BEFORE score
 
 - Add cases to `admin_config.SEARCH_EVAL_SET_V1` as a new `version` (procedure: `docs/SEARCH_EVAL.md` → "Judging new results"). Keep names and codes out of the repo and the issue.
-- Cases: (a) `marie frame`, must-find = the 9 products from the §3 SQL that are genuinely framed (judge by eye; exclude the lap desk and planter), must-not-appear = any product without the character; (b) at least five more "character + product type" searches chosen from real catalog names, including one where the type is written differently in the catalog; (c) word-form pairs: frame/framed/frames, and two more found with the query below; (d) compound and near-synonym pairs: lap desk / lapdesk / laptop desk, picture frame / photo frame; (e) two purely visual searches with no character or product word, to protect the picture leg.
+- Cases: (a) `marie frame`, must-find = the seven verified framed products in the private case (see the ranking criteria below), must-not-appear = any product without the character; (b) at least five more "character + product type" searches chosen from real catalog names, including one where the type is written differently in the catalog; (c) word-form pairs: frame/framed/frames, and two more found with the query below; (d) compound and near-synonym pairs: lap desk / lapdesk / laptop desk, picture frame / photo frame; (e) two purely visual searches with no character or product word, to protect the picture leg.
 - Scoring additions in `scripts/search-eval/score.mjs`: a `must_not_contain_other_character` check (fails when any top-20 result lacks the named character) and a `must_find_all` check (every must-find id within the first 50). Add unit tests beside `score.test.mjs`.
 - Run the workflow "Search test set" with label `before-1037`.
 - **Gate:** the new cases fail today for the reasons in §6, the original 119 still pass, run id recorded in STATUS.
@@ -231,7 +231,7 @@ shared-db change to `public.search_dam_documents` (new optional parameters, so t
 - The named-character rule (Step 2) and the licensor rule (#892) apply to text-leg candidates too.
 - Product-code searches keep skipping every embedding (`codeSearch`, `index.ts:502`).
 - Roll out behind `admin_config` key `SEARCH_TEXT_LEG_MODE` = `off` | `on` (read in the edge function like the floor, lines 516-534; default `off`). Ship dark, score, then switch on.
-- **Behaviour when done, for `marie frame`:** all 9 framed Marie products appear first (the four that say only "Framed" arrive through the text leg); the lap desk and planter, which truly contain both words, rank below every framed product; no other character appears.
+- **Behaviour when done, for `marie frame`:** all seven verified framed products in the private case appear first, including products described as "Framed". The lap desk and planter rank below every framed product, and no other character appears. The private case reclassified two of the nine candidates identified by the original text search.
 - **Gate:** every Step 1 case passes with the mode `on`; the original 119 PopDAM cases still pass; the two visual-only cases still return picture matches; p95 within 300 ms of BEFORE and under the 3-second target; `explain (analyze)` of the function for a broad query shows no statement near the 8-second ceiling noted in `plan_vector_consolidation.md` §3 item 4.
 
 ### Step 7 — Word forms in the exact-word leg
