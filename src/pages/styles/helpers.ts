@@ -311,7 +311,7 @@ export function parseDescriptionParts(value: unknown, options: DescriptionEditor
   const lowerDescription = remaining.toLowerCase();
   const approvedSize = options.size.reduce((longest, option) => {
     const label = option.toLowerCase();
-    const matches = lowerDescription === label || lowerDescription.endsWith(` ${label}`);
+    const matches = lowerDescription === label || (!/^\d+(?:\.\d+)?$/.test(label) && lowerDescription.endsWith(` ${label}`));
     return matches && option.length > longest.length ? option : longest;
   }, "");
   const legacyMatch = remaining.match(SIZE_AT_END_RE);
@@ -320,7 +320,7 @@ export function parseDescriptionParts(value: unknown, options: DescriptionEditor
     parts.size = approvedSize;
     remaining = remaining.slice(0, -approvedSize.length).trim();
   } else if (legacySize) {
-    parts.size = legacySize.replace(/\s*[x×]\s*/g, "x");
+    parts.size = legacySize;
     remaining = remaining.slice(0, legacyMatch?.index).trim();
   }
 
@@ -348,6 +348,13 @@ export function assembleDescription(parts: DescriptionParts) {
 
 export function optionSet(options: string[]) {
   return new Set(options.map((option) => normalized(option)));
+}
+
+export function bulkDescriptionValue(value: unknown, options: DescriptionEditorOptions, currentValue: unknown) {
+  const text = String(value ?? "").trim();
+  if (!text || parseDescriptionParts(text, options).size) return value;
+  const currentSize = parseDescriptionParts(currentValue, options).size;
+  return currentSize ? `${text} ${currentSize}` : value;
 }
 
 export function validateDescriptionSelection(value: unknown, options: DescriptionEditorOptions, currentValue?: unknown) {

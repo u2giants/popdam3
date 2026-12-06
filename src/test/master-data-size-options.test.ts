@@ -7,7 +7,7 @@ const db = vi.hoisted(() => ({
 
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { schema: db.schema } }));
 
-import { fetchSizeOptions, parseDescriptionParts, validateDescriptionSelection } from "@/pages/styles/helpers";
+import { assembleDescription, bulkDescriptionValue, fetchSizeOptions, parseDescriptionParts, validateDescriptionSelection } from "@/pages/styles/helpers";
 import type { DescriptionEditorOptions } from "@/pages/styles/types";
 
 const options: DescriptionEditorOptions = {
@@ -50,6 +50,21 @@ describe("Master Data Size options", () => {
     const value = `${description} 18oz`;
     expect(parseDescriptionParts(value, options).size).toBe("18oz");
     expect(validateDescriptionSelection(value, options)).toBeNull();
+  });
+
+  it("keeps a trailing artwork number and each line's own legacy size in a bulk edit", () => {
+    const picker = { ...options, size: [...options.size, "12", '24x24"'] };
+    const requested = `${description} 12`;
+    expect(parseDescriptionParts(requested, picker)).toMatchObject({ artDescription: "Artwork 12", size: "" });
+    for (const size of ['16x20" x1.2"', '24x24" x1.5"']) {
+      const old = `${description} ${size}`;
+      const value = bulkDescriptionValue(requested, picker, old);
+      expect(value).toBe(`${requested} ${size}`);
+      expect(parseDescriptionParts(value, picker).size).toBe(size);
+      expect(assembleDescription(parseDescriptionParts(value, picker))).toBe(value);
+      expect(validateDescriptionSelection(value, picker, old)).toBeNull();
+      expect(bulkDescriptionValue("", picker, old)).toBe("");
+    }
   });
 
   it("allows an existing legacy dimension only on the description that already has it", () => {
