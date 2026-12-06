@@ -9,8 +9,6 @@
  * the scan is already processing.
  */
 
-import { createHash } from "node:crypto";
-import { createReadStream } from "node:fs";
 import { quickHashV1 } from "./common/quick-hash-v1.js";
 
 const HASH_VERSION = 1;
@@ -25,13 +23,4 @@ export async function computeQuickHash(filePath: string): Promise<QuickHashResul
     quick_hash: await quickHashV1(filePath),
     quick_hash_version: HASH_VERSION,
   };
-}
-
-/** Full-content SHA-256 (hex). Streams the file — no size cap, no partial reads. */
-export async function computeContentSha256(filePath: string): Promise<string> {
-  const hash = createHash("sha256");
-  for await (const chunk of createReadStream(filePath)) {
-    hash.update(chunk as Buffer);
-  }
-  return hash.digest("hex");
 }

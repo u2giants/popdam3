@@ -20,7 +20,7 @@
 import { err, json } from "../http.ts";
 import { serviceClient } from "../service-client.ts";
 import { RETIRED_MISSING_MARKER, type RetirementIdentity } from "../stale-asset-retirement.ts";
-import { findSurvivingCopy } from "../surviving-copy.ts";
+import { findSurvivingCopy, IDENTITY_COLUMNS } from "../surviving-copy.ts";
 
 export const RESTORED_LEDGER = "restored-no-surviving-copy";
 const MAX_IDS = 200;
@@ -35,7 +35,7 @@ export async function handleRestoreMissingAssets(body: Record<string, unknown>) 
 
   const { data: rows, error: readError } = await db
     .from("assets")
-    .select("id, relative_path, filename, file_size, quick_hash, is_deleted")
+    .select(IDENTITY_COLUMNS)
     .in("id", ids as string[]);
   if (readError) return err(readError.message, 500);
 
