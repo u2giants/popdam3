@@ -15,9 +15,10 @@
         "check --before production --acknowledge (NAS fixture removal) - allowed by owner authorization",
         "check --before database --acknowledge (fixture row deletes) - allowed by owner authorization"
       ],
+      "scope_assessment": "The acknowledgement covered fixture cleanup as recorded on November 15. The rich-PDF record required successful retry proof before deletion. That condition was unmet.",
       "acknowledge_text": "Recovering the 2026-11-15 scheduled checks for u2giants/popdam3 #229 and #469 under a scoped parent-agent delegation (trigger rich-pdf-extract to retry the seeded failure fixture after DeepSeek provider recovery; remove the recorded _ai_test_681 NAS fixture files and fixture rows exactly as recorded in the 2026-11-15 evidence files; comment on the issues; commit evidence; open a PR to main). No schema changes, no credential changes, no scan triggering, no real design files touched."
     },
-    "secrets_handling": "SUPABASE_SECRET_KEY and SUPABASE_ACCESS_TOKEN only via 1Password op_run env injection; DeepSeek health call key via op_run env injection; no secret values printed"
+    "secrets_handling": "The recovery record identifies SUPABASE_SECRET_KEY as the admin-api service credential. The API accepts service-role authentication. The exact token format was not recorded. SUPABASE_ACCESS_TOKEN was used for Management API SQL. Credentials were injected through 1Password."
   },
   "item_1_issue_229_ordinary_ingest": {
     "verdict": "ingest proven; 0-errors counter confirmation not recoverable; box NOT ticked",
@@ -62,9 +63,10 @@
       "unresolved_licensor": 2130,
       "unresolved_property": 2130
     },
+    "phase_interpretation": "The ingest phase shows discovery had finished. The matching checked and candidate counts and rising update count are consistent with that phase. No terminal status was captured for this pass, including completed_with_errors.",
     "counter_history_note": "rolling 60-entry window (~30 min at heartbeat cadence); Nov 15-17 completed-pass snapshots aged out; SCAN_PROGRESS is a single row overwritten by the running pass; no per-scan history table exists",
     "processing_queue_failed_since_2026_11_15": 0,
-    "error_cause_note": "17 per-file processing exceptions in the current pass; causes not retained on any readable surface; docker log inspection blocked (sudo password required; documented privileged-credential mismatch)"
+    "error_cause_note": "17 per-file processing exceptions in the current pass; causes unverified; a healthy heartbeat can clear last_error; docker log inspection blocked (sudo password required; documented privileged-credential mismatch)"
   },
   "item_2_issue_469_fixtures": {
     "probe_1_filename_gate": {
@@ -107,15 +109,16 @@
       "method": "admin-api update-bulk-op, op_key=rich-pdf-extract, status=running, cursor=0 (recorded observation step)",
       "auto_stopped_at_est": "2026-11-18 11:36:54 AM EST",
       "op_result": "Auto-stopped: Failure rate 84% (90 failed out of 107 processed), interruption_reason_code=repeated_failure, scanned=200, skipped=17, processed=0, failed=90",
+      "production_impact": "The production operation reported 90 failures before reaching the fixture. The worker could persist the 401 response excerpt and refresh the 24-hour retry cooldown for unchanged input. An upsert could replace earlier extraction data. No before/after row inventory established distinct rows changed or prior data lost. Cleanup targeted only fixture IDs.",
       "same_signature_as": "2026-11-15 run"
     },
     "root_cause": {
       "error": "HTTP 401: Authentication Fails, Your api key: ****80f9 is invalid",
       "type": "authentication_error",
       "source": "persisted parse_error rows written by the worker (dam.pdf_rich_extraction)",
-      "diagnosis": "Railway worker DEEPSEEK_API_KEY is invalid; Nov 15 'provider outage' explained by the same 401; provider itself is healthy",
-      "related_finding": "1Password item 'ai provider api keys openai deepseek chatgpt qwen' field 'deepseek' is EMPTY (injects 0 bytes); live worker value exists only in the Railway worker env"
+      "diagnosis": "Railway worker DEEPSEEK_API_KEY is invalid; Nov 15 'provider outage' explained by the same 401; provider itself is healthy"
     },
+    "credential_recovery_follow_up": "At recovery time the documented 1Password deepseek field was empty. Restoring the historical Railway configuration from that field required a valid value. Restoration was not verified.",
     "fixture_state_before_cleanup": {
       "asset_id": "a4690000-4690-4000-8000-000000000001",
       "offset_in_pdf_text_samples_order_by_asset_id": 18814,
@@ -149,7 +152,7 @@
       "dam.pdf_rich_extraction_for_a4690000": 0
     },
     "method": "exact recorded commands (NAS rm via SSH edgesynology1; DB deletes via Supabase Management API SQL)",
-    "note": "per cleanup scope the rich-pdf retry fixture is gone; a new toytest failure row must be seeded when the worker key is fixed"
+    "note": "The rich-PDF fixture was deleted before retry proof, contrary to the November 15 cleanup condition. Repeating the proof requires a new fixture."
   },
   "residual": [
     "#229 ordinary-ingest box: needs a completed-pass counters read on build 487af886 showing errors=0 (or owner acceptance of the asset-row proof)",
