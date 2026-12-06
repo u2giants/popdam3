@@ -14,7 +14,7 @@
  * admin-api's restore-missing-assets (restore only without proof).
  */
 import type { ServiceClient } from "./service-client.ts";
-import { staleRetirementRefusal, type RetirementIdentity } from "./stale-asset-retirement.ts";
+import { type RetirementIdentity, staleRetirementRefusal } from "./stale-asset-retirement.ts";
 
 export const IDENTITY_COLUMNS = "id, filename, quick_hash, file_size, relative_path, is_deleted, nas_volume, nas_ino, content_sha256";
 
