@@ -107,9 +107,7 @@ was reverted within minutes. A parameter change therefore lands as ONE PR, in th
   `gh-readonly-queue/main/pr-<n>-<sha>` ref. Removing a PR from the queue is done from the GitHub UI
   (the PR's merge-queue box) — never by deleting refs or cancelling someone else's group.
 - If `Merge queue gate` reports that a preceding migration has not completed a successful rehearsal,
-  nothing is held: dispatch `shared-supabase-migrations.yml` with `target=preview`, `mode=apply`,
-  and `commit_sha` = that merge commit if desired, though the promotion lane rehearses and applies
-  in merge order on its own without manual intervention.
+  the queue continues. The promotion lane rehearses and applies migrations in merge order automatically.
 - If the merged-main apply is REFUSED because preview already holds every allowlisted version
   (the claim lane applied it pre-merge; the hard guard's own directive), dispatch the
   historical-recovery lane instead — `mode=apply`, `historical_preview_source_pr` (single version)
