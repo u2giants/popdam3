@@ -14,6 +14,8 @@
  *   5. NEVER return success if timestamp restoration is unverified
  */
 
+import { swapInCompressed, SwapRollbackError, type RenameFn } from "./tiff-swap";
+export { swapInCompressed } from "./tiff-swap";
 import sharp from "sharp";
 import path from "node:path";
 import { stat, rename, unlink, readdir, lstat, open } from "node:fs/promises";
@@ -314,6 +316,7 @@ export async function compressTiff(
   originalModifiedAt: Date,
   originalCreatedAt: Date | null,
   jobId?: string,
+  renameFn: RenameFn = rename,
 ): Promise<TiffJobResult> {
   const dir = path.dirname(filePath);
   const ext = path.extname(filePath);
@@ -412,13 +415,14 @@ export async function compressTiff(
     if (mode === "test") {
       return await handleTestMode(filePath, tempPath, dir, base, ext, targetTimestamps, newSize, jobId);
     } else {
-      return await handleProcessMode(filePath, tempPath, targetTimestamps, newSize, origSize, jobId);
+      return await handleProcessMode(filePath, tempPath, targetTimestamps, newSize, origSize, jobId, renameFn);
     }
   } catch (e) {
     await unlink(tempPath).catch(() => {});
     return {
       success: false,
       error: (e as Error).message,
+      error_code: e instanceof SwapRollbackError ? TIMESTAMP_ERROR.ROLLBACK_FAILED : undefined,
       timestamp_restore_status: "skipped",
       mtime_restored: false,
       creation_time_restored: false,
@@ -487,11 +491,12 @@ async function handleTestMode(
     logger.error("Test mode: timestamp restore failed on compressed file — rolling back", {
       jobId, filePath, error_code: compressedRestore.error_code,
     });
-    await safeRollback(filePath, bigPath, tempPath);
+    const restored = await atomicRollback(filePath, bigPath, jobId);
     return {
       success: false,
-      error: `Test mode timestamp restore failed: ${compressedRestore.error_message}`,
-      error_code: compressedRestore.error_code,
+      error: restored ? `Test mode timestamp restore failed: ${compressedRestore.error_message}`
+        : `Timestamp restore and rollback failed; original is at ${bigPath}`,
+      error_code: restored ? compressedRestore.error_code : TIMESTAMP_ERROR.ROLLBACK_FAILED,
       timestamp_restore_status: "failed",
       mtime_restored: compressedRestore.mtime_restored,
       creation_time_restored: compressedRestore.creation_time_restored,
@@ -542,6 +547,7 @@ async function handleProcessMode(
   newSize: number,
   origSize: number,
   jobId?: string,
+  renameFn: RenameFn = rename,
 ): Promise<TiffJobResult> {
   // Skip if compressed file isn't smaller
   if (newSize >= origSize) {
@@ -565,7 +571,7 @@ async function handleProcessMode(
 
   // Create backup + swap in compressed file; a failed swap restores the
   // original at its expected path before rethrowing (#1086).
-  await swapInCompressed(filePath, backupPath, tempPath);
+  await swapInCompressed(filePath, backupPath, tempPath, renameFn);
 
   // Restore timestamps with strict verification
   const restoreResult = await restoreTimestamps(filePath, timestamps, jobId);
@@ -648,39 +654,6 @@ async function handleProcessMode(
 
 // ── Rollback helpers ────────────────────────────────────────────
 
-type RenameFn = (from: string, to: string) => Promise<void>;
-
-/**
- * Move the original to `backupPath`, then move the compressed temp file into
- * the original's place. If the second move fails, put the original back at
- * `filePath` and discard the temp file, then rethrow, so a failed swap never
- * leaves the artwork missing at its normal location (#1086).
- */
-export async function swapInCompressed(
-  filePath: string,
-  backupPath: string,
-  tempPath: string,
-  renameFn: RenameFn = rename,
-): Promise<void> {
-  await renameFn(filePath, backupPath);
-  try {
-    await renameFn(tempPath, filePath);
-  } catch (swapErr) {
-    try {
-      await renameFn(backupPath, filePath);
-    } catch (restoreErr) {
-      logger.error("Swap failed AND original restore failed — original remains at backup path", {
-        filePath, backupPath, error: (restoreErr as Error).message,
-      });
-      throw new Error(
-        `Swap failed (${(swapErr as Error).message}) and restoring original failed (${(restoreErr as Error).message}); original is at ${backupPath}`,
-      );
-    }
-    await unlink(tempPath).catch(() => {});
-    throw new Error(`Swap failed, original restored: ${(swapErr as Error).message}`);
-  }
-}
-
 /** Rollback for process mode: put backup back as original */
 async function atomicRollback(
   currentPath: string,
@@ -688,8 +661,6 @@ async function atomicRollback(
   jobId?: string,
 ): Promise<boolean> {
   try {
-    // Remove the bad compressed file
-    await unlink(currentPath).catch(() => {});
     // Restore backup as original
     await rename(backupPath, currentPath);
     // Verify original is back
@@ -701,20 +672,6 @@ async function atomicRollback(
       jobId, currentPath, backupPath, error: (e as Error).message,
     });
     return false;
-  }
-}
-
-/** Rollback for test mode: put original back from _big */
-async function safeRollback(
-  currentPath: string,
-  bigPath: string,
-  _tempPath: string,
-): Promise<void> {
-  try {
-    await unlink(currentPath).catch(() => {});
-    await rename(bigPath, currentPath);
-  } catch (e) {
-    logger.error("Test mode rollback failed", { currentPath, bigPath, error: (e as Error).message });
   }
 }
 
