@@ -1471,8 +1471,14 @@ async function handleIngest(
   if (fileSize > 0) {
     try {
       const copies = await findArtworkCopies(db, {
-        id: newAsset.id, relative_path: relativePath, filename, quick_hash: quickHash,
-        file_size: fileSize, is_deleted: false, nas_volume: nasVolume, nas_ino: nasIno,
+        id: newAsset.id,
+        relative_path: relativePath,
+        filename,
+        quick_hash: quickHash,
+        file_size: fileSize,
+        is_deleted: false,
+        nas_volume: nasVolume,
+        nas_ino: nasIno,
         content_sha256: contentSha256,
       }, 20);
       staleCandidates = copies.map(({ id, relative_path }) => ({ id, relative_path }));
