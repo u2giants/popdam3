@@ -169,12 +169,14 @@ export async function completeRender(
   thumbnailUrl?: string,
   error?: string,
   hiresUrl?: string,
+  size?: { width: number; height: number },
 ): Promise<void> {
   await callApi("complete-render", {
     job_id: jobId,
     success,
     thumbnail_url: thumbnailUrl,
     hires_url: hiresUrl,
+    ...size,
     error,
   });
 }
