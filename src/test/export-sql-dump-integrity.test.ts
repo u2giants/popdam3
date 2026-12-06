@@ -8,6 +8,7 @@ import {
   encodeCursor,
   expectedChunkRows,
   insertRowSQL,
+  verifyCoreRowsSQL,
   MAX_CHUNK,
   deletesDuringExport,
   manifestEntry,
@@ -146,12 +147,17 @@ describe("SQL dump under live ingestion (#1132) and large chunks (#1096)", () =>
 });
 
 describe("SQL dump restore never cascades into shared tables (#1134)", () => {
-  it("deletes PopDAM tables, upserts core master data, no TRUNCATE CASCADE", () => {
+  it("deletes PopDAM tables, verifies core master IDs, no TRUNCATE CASCADE", () => {
     const src = readFileSync("supabase/functions/export-sql-dump/index.ts", "utf8");
     expect(src).not.toMatch(/TRUNCATE/);
     expect(clearTableSQL("public.assets")).toBe("DELETE FROM public.assets;");
     expect(clearTableSQL("core.licensor")).toBeNull();
-    expect(insertRowSQL("core.licensor", { id: "x", name: "n" })).toMatch(/ON CONFLICT \("id"\) DO UPDATE SET "name" = EXCLUDED\."name";$/);
+    const check = verifyCoreRowsSQL("core.licensor", [{ id: "a'$$", name: "ignored" }]);
+    expect(check).toContain("WHERE t.id = exported.id");
+    expect(check).toContain("RAISE EXCEPTION");
+    expect(check).toContain("a''\\u0024\\u0024");
+    expect(check).not.toMatch(/INSERT|UPDATE|DELETE|ignored/i);
+    expect(src).toContain('else if (target.startsWith("core.")) {\n      lines.push(verifyCoreRowsSQL(target, rows));');
     expect(insertRowSQL("public.assets", { id: "x" })).toMatch(/jsonb\);$/);
   });
 

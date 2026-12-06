@@ -26,7 +26,7 @@ $SupabaseUrl  = "https://qsllyeztdwjgirsysgai.supabase.co"
 $AuthToken    = if ($env:POPDAM_EXPORT_JWT) { $env:POPDAM_EXPORT_JWT } else { "PASTE_YOUR_JWT_HERE" }
 $OutputDir    = ".\dump"
 $ChunkSize    = 5000
-# Set to "true" to include TRUNCATE on first chunk of each table
+# Set to "true" to clear PopDAM tables on their first chunk. Shared master IDs are only checked.
 $IncludeTruncate = "true"
 # Attempts per chunk before the run is declared incomplete
 $MaxAttempts  = 4
