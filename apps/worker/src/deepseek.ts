@@ -1,12 +1,7 @@
 /**
  * DeepSeek chat client (OpenAI-compatible).
  *
- * Used for cacheable, high-volume batch work — currently rich-PDF extraction.
- * The endpoint is overridable via `DEEPSEEK_BASE_URL` so production can route
- * through OpenRouter (owner decision 2026-11-20: "use deepseek through
- * openrouter"); the default remains DeepSeek's direct API, whose automatic
- * prefix-based context caching bills cache-hit input tokens at ~1/10 the miss
- * price. See docs/RICH_PDF_EXTRACTION.md.
+ * Legacy client. Rich-PDF extraction now uses Anthropic Message Batches.
  *
  * To maximize cache hits, callers MUST put the stable content (instructions +
  * schema) in `system` (the shared prefix) and the variable content (the PDF
