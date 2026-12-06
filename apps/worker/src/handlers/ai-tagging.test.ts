@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { handleBulkAiTag, isRetryableStructuredOutputError, isVisualAnalysisUnavailableError, type AiTagRpcClient } from "./ai-tagging.js";
 import { mergeProgress } from "../operation-progress.js";
-import { addNamedCharacters } from "./ai-tagging-shared.js";
+import { addNamedCharacters, validateTagAssetData } from "./ai-tagging-shared.js";
 
 test("new executor aggregate errors retain same-model retry behavior", () => {
   assert.equal(isRetryableStructuredOutputError("Structured output failed: json_schema: no parsable JSON"), true);
@@ -388,4 +388,10 @@ test("parallel untagged_only with explicit asset_ids fails closed before queryin
   assert.match(result.error ?? "", /untagged_only requires discover/);
   assert.equal(calls.length, 0);
   assert.equal(submitted, false);
+});
+
+test("one through three tags fail the minimum tag count", () => {
+  for (const count of [1, 2, 3]) {
+    assert.throws(() => validateTagAssetData({ asset_tags: Array.from({ length: count }, () => ({})) }, "structured"), /asset_tags must contain 4-18 items/);
+  }
 });

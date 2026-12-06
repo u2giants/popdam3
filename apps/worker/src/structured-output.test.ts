@@ -274,3 +274,43 @@ test("a non-limit z.ai-first failure starts a cooldown so the next call skips z.
     assert.equal(urls.filter((u) => u === ZAI_CODING_URL).length, zaiCalls);
   } finally { globalThis.fetch = original; resetZaiCodingForTests(); setZaiCodingOnlyForTests(false); resetZaiFirstCooldownForTests(); }
 });
+
+test("Straitly rate limits, outages and timeouts leave a same-method OpenRouter attempt", async (t) => {
+  setProviderRegistryForTests({});
+  setStraitlyApiKeyForTests("st-key");
+  setStraitlyRoutingForTests("share:48");
+  t.after(() => {
+    resetProviderRegistryForTests();
+    setStraitlyApiKeyForTests(null);
+    setStraitlyRoutingForTests(null);
+  });
+  for (const failure of [429, 503, "timeout"]) {
+    const hosts: string[] = [];
+    t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+      hosts.push(new URL(url).hostname);
+      if (hosts.length === 1) {
+        if (failure === "timeout") {
+          await new Promise((_, reject) => init.signal!.addEventListener("abort", () => reject(init.signal!.reason)));
+        }
+        return response({}, Number(failure));
+      }
+      return response({ content: '{"answer":"ok"}' });
+    });
+    const result = await executeStructuredOutput({ apiKey: "key", model: "z-ai/glm-5.3-flash", zaiFirst: false,
+      messages: [], schemaName: "answer", schema, validate, capabilities, timeoutMs: 5000, budgetMs: 500 });
+    assert.equal(result.value, "ok");
+    assert.deepEqual(hosts, ["api.straitly.ai", "openrouter.ai"]);
+    assert.equal(result.attempts[0].method, result.outputMode);
+    t.mock.restoreAll();
+  }
+});
+
+test("an unlabelled transport failure advances to the next output method", async () => {
+  let calls = 0;
+  const result = await executeStructuredOutput({ apiKey: "key", model: "test/model", messages: [],
+    schemaName: "answer", schema, validate, capabilities, completion: async () => {
+      if (++calls === 1) throw new Error("fetch failed");
+      return { content: '{"answer":"ok"}' };
+    } });
+  assert.notEqual(result.attempts[0].method, result.outputMode);
+});

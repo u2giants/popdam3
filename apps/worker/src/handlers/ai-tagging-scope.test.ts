@@ -6,8 +6,7 @@ import { validateTagAssetData } from "./ai-tagging-shared.js";
 import {
   applyBatchTagResult,
   assetTagsForRpc,
-  isModelOutageError,
-  isModelSpecificError,
+  shouldUseBackupModel,
   writeAssetAiTags,
 } from "./ai-tagging.js";
 import { ASSET_TAG_CATEGORIES, GROUP_TAG_CATEGORIES } from "../tagging-metadata-policy.js";
@@ -274,40 +273,10 @@ test("three sibling files in one group keep their own visual facts and share no 
   assert.deepEqual(Object.keys(group.authoritative).sort(), ["licensor", "product_type", "property"]);
 });
 
-test("a model-specific failure falls back to the second model; an infrastructure failure does not", () => {
-  for (const modelFault of [
-    "data_inspection_failed",
-    "Unable to download the media resource",
-    "Failed to download multimodal content",
-    "No endpoints found",
-  ]) {
-    assert.equal(isModelSpecificError(modelFault), true, modelFault);
-  }
-  for (const infraFault of [
-    "canceling statement due to statement timeout",
-    "OpenRouter 502: bad gateway",
-    "connection reset by peer",
-  ]) {
-    assert.equal(isModelSpecificError(infraFault), false, infraFault);
-  }
-});
-
-test("a model outage triggers the backup; account faults and bad input do not", () => {
-  for (const outage of [
-    "OpenRouter 429: Rate limited after retries",
-    "OpenRouter 502: bad gateway",
-    "OpenRouter 503: unavailable",
-    "OpenRouter 400: {\"error\":{\"message\":\"x/y is not a valid model ID\"}}",
-    "The operation was aborted due to timeout",
-    "fetch failed",
-    "Model z-ai/glm-5.3-flash is not available in the OpenRouter account catalog",
-  ]) assert.equal(isModelOutageError(outage), true, outage);
-  for (const notOutage of [
-    "OpenRouter 401: User not found",
-    "OpenRouter 402: Insufficient credits",
-    "OpenRouter 400: invalid image",
-    "No parsable JSON",
-  ]) assert.equal(isModelOutageError(notOutage), false, notOutage);
+test("backup selection recognizes a late tag-count error and ignores unrelated faults", () => {
+  assert.equal(shouldUseBackupModel("x".repeat(400) + "asset_tags must contain 4-18 items", []), "too_few_tags");
+  assert.equal(shouldUseBackupModel("asset_tags must contain at most 18 items", []), null);
+  assert.equal(shouldUseBackupModel("data_inspection_failed", []), null);
 });
 
 test("the batch writer marks the asset tagged only after its tags are written", async () => {
