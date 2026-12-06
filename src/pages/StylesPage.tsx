@@ -28,7 +28,7 @@ import { refreshStyleTrackerBridgeWithRetry, StyleRowSavedBridgeRefreshError } f
 import { cn } from "@/lib/utils";
 import { type FieldKey, type StyleRow, type SheetColumn, type ReviewItem, type LinkCandidate, type JevRankingResponse, type DescriptionEditorOptions, type AuditCell, type SavedView } from "./styles/types";
 import { JEV_MATCH_FIELDS, configs, lightGridTheme, darkGridTheme } from "./styles/columns";
-import { valueFor, yesNoValue, numberValue, dateValue, googleDateDisplay, displayValueFor, normalized, fieldValue, fieldLabel, hasFieldMatch, hasManualResolution, fuzzyCandidate, statusFor, buildUpdate, columnLabel, auditTitle, auditDescription, formatAuditTime, fetchPropertyOptions, fetchSizeOptions, buildLicensorPropertyOptions, validateDescriptionSelection, isColdLionDescription, matchStatusExplanation, isUserCreatedRow } from "./styles/helpers";
+import { valueFor, yesNoValue, numberValue, dateValue, googleDateDisplay, displayValueFor, normalized, fieldValue, fieldLabel, hasFieldMatch, hasManualResolution, fuzzyCandidate, statusFor, buildUpdate, columnLabel, auditTitle, auditDescription, formatAuditTime, fetchPropertyOptions, fetchSizeOptions, buildLicensorPropertyOptions, bulkDescriptionValue, validateDescriptionSelection, isColdLionDescription, matchStatusExplanation, isUserCreatedRow } from "./styles/helpers";
 import { refreshBridgeWithMeasurement, fetchRowsPage, fetchStyleRow, fetchCellAuditLog, activeViewStorageKey, fetchSavedViews, fetchCount, searchCandidates, searchManualCandidates, fetchCustomerOptions, fetchLicensorOptions, fetchDesignerOptions, fetchFactoryOptions, fetchPackagingTypeOptions } from "./styles/api";
 import { DescriptionBuilderEditor, RowNumberCell, RowNumberHeader, RfqGroupCell } from "./styles/cells";
 
@@ -816,19 +816,21 @@ export default function StylesPage() {
     }
     if (column.typedField === "designer" && value && !designerOptionKeys.has(normalized(String(value)))) throw new Error("The requested designer is not in the Creative Designer list.");
     if (column.optionKind === "packagingType" && value && !packagingTypeOptionKeys.has(normalized(String(value)))) throw new Error("The requested packaging type is not in the Packaging Types list.");
-    if (column.typedField === "description") {
-      if (!sizeOptionsQuery.data) throw new Error("The shared Size list is unavailable.");
-      for (const row of selectedRows) {
-        if (isColdLionDescription(row, column)) continue;
-        const validationError = validateDescriptionSelection(value, descriptionOptions, row.description);
-        if (validationError) throw new Error(validationError);
-      }
-    }
     const editableRows = selectedRows.filter((row) => !isColdLionDescription(row, column));
     if (!editableRows.length) throw new Error("Description comes from ColdLion for linked lines and cannot be edited here.");
-    for (let index = 0; index < editableRows.length; index += 10) {
-      await Promise.all(editableRows.slice(index, index + 10).map(async (row) => {
-        const { error } = await (supabase as any).from("style_tracker_rows").update(buildUpdate(row, column, value)).eq("id", row.id);
+    const editingDescription = column.typedField === "description";
+    if (editingDescription && !sizeOptionsQuery.data) throw new Error("Description editing is paused until the shared Size list loads.");
+    const updates = editableRows.map((row) => {
+      const rowValue = editingDescription ? bulkDescriptionValue(value, descriptionOptions, row.description) : value;
+      if (editingDescription) {
+        const error = validateDescriptionSelection(rowValue, descriptionOptions, row.description);
+        if (error) throw new Error(`Row ${row.source_row_number ?? row.id}: ${error}`);
+      }
+      return { row, rowValue };
+    });
+    for (let index = 0; index < updates.length; index += 10) {
+      await Promise.all(updates.slice(index, index + 10).map(async ({ row, rowValue }) => {
+        const { error } = await (supabase as any).from("style_tracker_rows").update(buildUpdate(row, column, rowValue)).eq("id", row.id);
         if (error) throw error;
       }));
     }
@@ -852,7 +854,7 @@ export default function StylesPage() {
                 <p role="status" className="text-xs text-muted-foreground">{loadStatus.message}</p>
                 {isAdmin && sizeOptionsQuery.isError && (
                   <Button variant="outline" size="sm" onClick={() => void sizeOptionsQuery.refetch()}>
-                    Retry loading the shared Size list
+                    {!sizeOptionsQuery.data && "Description editing is paused. "}Retry loading the shared Size list
                   </Button>
                 )}
                 {loadStatus.showRetry && (
