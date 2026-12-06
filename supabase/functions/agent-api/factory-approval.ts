@@ -20,7 +20,12 @@ async function recordFactoryFormFailure(db: ReturnType<typeof serviceClient>, fo
   if (rpcErr) console.error(`[agent-api] factory form ${formId} failure not recorded: ${rpcErr.message}`);
 }
 
-export async function handleClaimFactoryApprovalForms(body: Record<string, unknown>, agentId: string, agentType: string, { serviceClient, json, err }: RouteDeps) {
+export async function handleClaimFactoryApprovalForms(
+  body: Record<string, unknown>,
+  agentId: string,
+  agentType: string,
+  { serviceClient, json, err }: RouteDeps,
+) {
   if (!isWindowsAgent(agentType)) return err("factory approval forms are read by the Windows render agent only", 403);
   const db = serviceClient();
   const limit = Math.min(Math.max(Number(body.limit ?? 10) || 10, 1), 10);
@@ -64,7 +69,12 @@ export async function handleClaimFactoryApprovalForms(body: Record<string, unkno
   return json({ ok: true, forms });
 }
 
-export async function handleCompleteFactoryApprovalForm(body: Record<string, unknown>, agentId: string, agentType: string, { serviceClient, json, err }: RouteDeps) {
+export async function handleCompleteFactoryApprovalForm(
+  body: Record<string, unknown>,
+  agentId: string,
+  agentType: string,
+  { serviceClient, json, err }: RouteDeps,
+) {
   if (!isWindowsAgent(agentType)) return err("factory approval forms are read by the Windows render agent only", 403);
   const db = serviceClient();
   const c = sanitizeCompletion(body);
