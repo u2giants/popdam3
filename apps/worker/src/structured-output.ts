@@ -136,10 +136,12 @@ export async function executeStructuredOutput<T>(options: ExecuteStructuredOutpu
   const ignored: string[] = tryOpenRouterFirst ? ["straitly"] : [];
   let straitlyBackupUsed = hardPin || Boolean(options.openRouterFirst && !tryOpenRouterFirst);
   const ladderStarted = Date.now();
+  const withinBudget = () => options.budgetMs === undefined || Date.now() - ladderStarted < options.budgetMs;
+  const retriedAfterBadAnswer = new Set<StructuredOutputMethod>();
   const plan = buildStructuredOutputPlan(options.capabilities, options.override);
   for (let index = 0; index < plan.length; index++) {
     const method = plan[index];
-    if (options.budgetMs !== undefined && index > 0 && Date.now() - ladderStarted > options.budgetMs) break;
+    if (index > 0 && !withinBudget()) break;
     const started = Date.now();
     let servedBy: string | null = null;
     let logHost: string | undefined;
@@ -215,10 +217,14 @@ export async function executeStructuredOutput<T>(options: ExecuteStructuredOutpu
       if (method === "json_schema" || method === "json_object") jsonMethodFailed = true;
       if (!hardPin && stage === "validation" && servedBy && !ignored.includes(servedBy)) {
         ignored.push(servedBy);
-        plan.splice(index + 1, 0, method);
-      } else if ((stage === "validation" || stage === "parse") && !servedBy && (options.otherProviderRetry ?? !options.completion) && isStraitlyModel(options.model) && !ignored.includes("straitly")) {
+        if (!retriedAfterBadAnswer.has(method)) {
+          retriedAfterBadAnswer.add(method);
+          plan.splice(index + 1, 0, method);
+        }
+      } else if ((stage === "validation" || stage === "parse") && !servedBy && !retriedAfterBadAnswer.has(method) && (options.otherProviderRetry ?? !options.completion) && isStraitlyModel(options.model) && !ignored.includes("straitly")) {
         // Owner ruling 2026-11-27: a bad answer is retried right away on the
         // other provider. With no host reported, move off Straitly to OpenRouter.
+        retriedAfterBadAnswer.add(method);
         ignored.push("straitly");
         plan.splice(index + 1, 0, method);
       } else if (stage === "transport" && !ignored.includes("straitly")) {
@@ -229,7 +235,7 @@ export async function executeStructuredOutput<T>(options: ExecuteStructuredOutpu
       }
     }
   }
-  if (repairSource && jsonMethodFailed && options.capabilities.jsonObject !== false) {
+  if (withinBudget() && repairSource && jsonMethodFailed && options.capabilities.jsonObject !== false) {
     let repaired: Awaited<ReturnType<typeof runJsonRepair<T>>>;
     try {
       repaired = await runJsonRepair({ ...options, messages, requestTips, taskScope: observationScope, provider: withIgnoredProviders(baseProvider, ignored), completion, isTerminalError, repairSource });
