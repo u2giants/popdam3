@@ -98,6 +98,8 @@ fallback during a bounded configuration-read outage.
 | `SUPABASE_URL` | Yes | Supabase project URL |
 | `SUPABASE_SERVICE_ROLE_KEY` | Yes | Supabase service role key |
 | `OPENROUTER_API_KEY` | No | Fallback for the database-managed OpenRouter key |
+| `DEEPSEEK_BASE_URL` | No | Legacy chat completions endpoint. Defaults to `https://api.deepseek.com/chat/completions`. The November 20 rich-PDF retry used `https://openrouter.ai/api/v1/chat/completions`. |
+| `DEEPSEEK_API_KEY` | No | Legacy credential for that endpoint. The November retry used an OpenRouter key here. Current rich-PDF extraction uses Anthropic and ignores both DeepSeek settings. |
 | `GOOGLE_AI_API_KEY` | No | Fallback for the database-managed Google key used by direct Gemini batches |
 
 **Critical:** provider keys in `admin_config` are the normal worker source; matching
