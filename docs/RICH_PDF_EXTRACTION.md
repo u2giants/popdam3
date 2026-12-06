@@ -8,10 +8,10 @@ read-when: changing rich PDF extraction or its facets
 # Rich PDF Extraction
 
 > **Model — owner decision 2026-11-27 (bake-off on #1488):** `rich-pdf-extract` reads
-> every PDF with **Claude Haiku 5.5 at low effort through the Anthropic Message Batches
-> API** (`claude-haiku-5-5`, fixed in `apps/worker/src/handlers/rich-pdf.ts`; it ignores
-> `AI_TASK_MODELS.rich_pdf_extraction`). Key: Railway worker `ANTHROPIC_API_KEY`
-> (value from 1Password `vibe_coding` "Anthropic Claude API for shared-db"). One tick
+> PDFs at low effort through the **Anthropic Message Batches API**. The default is
+> Claude Haiku 5.5 (`claude-haiku-5-5`). The shared `rich_pdf_extraction` setting
+> can select another Claude model. The worker uses the shared Anthropic key and
+> falls back to its `ANTHROPIC_API_KEY` environment variable. One tick
 > submits up to `RICH_PDF_BATCH_SIZE` (default 1000) PDFs as one batch and saves it in
 > `admin_config.RICH_PDF_PENDING_BATCH`. Later ticks yield while waiting and check
 > the provider at most once every 20 seconds, with a final check at the 30-minute limit.

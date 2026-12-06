@@ -99,8 +99,8 @@ OpenRouter. Regular OpenRouter PDF extraction is unchanged when selected.
 
 ### Rich PDF Extraction (`rich-pdf-extract` op, Railway worker)
 - Extracts structured product data from tech-pack / licensing-sheet PDFs into `dam.pdf_rich_extraction` → `style_groups.rich_metadata`. Code: `apps/worker/src/handlers/rich-pdf.ts`.
-- **Uses DeepSeek's DIRECT API, not OpenRouter** (`apps/worker/src/deepseek.ts`, key `DEEPSEEK_API_KEY` in the Railway worker env; value in 1Password `ai-provider-api-keys/deepseek`). Reason: the instructions+schema prefix is identical on every one of ~19k calls, and DeepSeek's automatic prefix caching bills cache hits at ~1/10 — which OpenRouter does not reliably pass through. Keep the stable prompt in the `system` message and the variable PDF text in `user` to maximize cache hits.
-- Model config: `admin_config.AI_TASK_MODELS.rich_pdf_extraction` (defaults to `deepseek-chat` in code). JSON mode (`response_format: json_object`).
+- The worker uses Anthropic Message Batches at low effort. It reads the shared `rich_pdf_extraction` primary model and defaults to `claude-haiku-5-5` when the setting is empty or names a non-Claude model.
+- It uses the shared Anthropic key, falling back to the worker's `ANTHROPIC_API_KEY`.
 - General rule: for a cacheable, high-volume LLM batch, prefer the direct provider API over OpenRouter. See `docs/RICH_PDF_EXTRACTION.md` and `docs/KNOWN_QUIRKS.md` #64.
 
 ### Worker provider call reporting

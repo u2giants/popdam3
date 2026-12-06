@@ -64,7 +64,7 @@ const RICH_PDF_FIELD_DOC = `{
 
 /**
  * Stable system prompt (instructions + schema). This is IDENTICAL for every
- * call, so it forms DeepSeek's cacheable prefix — keep it constant.
+ * call, so it forms the shared prompt prefix — keep it constant.
  */
 export function buildRichPdfSystemPrompt(): string {
   return [
