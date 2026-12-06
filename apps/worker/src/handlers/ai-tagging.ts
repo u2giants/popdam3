@@ -1316,8 +1316,11 @@ async function handleBulkAiTagPage(
     const failureSamples: Array<{ at: string; asset_id: string; filename: string; relative_path: string; error: string }> = [];
 
     {
+      const acceptedModels = parallel && !parallel.force
+        ? [...parallel.models, ...(configuredModels.fallback ? [configuredModels.fallback] : []), "meta-direct/muse-spark-1.3-contributor"]
+        : undefined;
       const results = await settledPool(page, CONCURRENCY, async (id) => {
-          const result = await tagAsset(id, tagAll, parallel ? parallelModel(parallel, id) : undefined, parallel && !parallel.force ? [...parallel.models, ...(configuredModels.fallback ? [configuredModels.fallback] : [])] : undefined);
+          const result = await tagAsset(id, tagAll, parallel ? parallelModel(parallel, id) : undefined, acceptedModels);
           return { ...result, asset_id: id };
         });
       if (pageHitProviderRulesOutage(results)) {
