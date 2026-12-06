@@ -13,8 +13,10 @@ scheduled prompts left no output). This record recovers them on Wednesday
 scoped parent-agent delegation. Task gate: `ai-task-gates start --class
 production`; `check --before production --acknowledge` and `check --before
 database --acknowledge` before each write class (acknowledge text = this scoped
-delegation; each gate returned "allowed by owner authorization"). No scan was
+delegation; each gate returned "allowed by owner authorization"). The acknowledgement covered fixture cleanup as recorded on November 15. The rich-PDF record required successful retry proof before deletion. That condition was unmet. No scan was
 triggered. No schema or credential changes. No real design files touched.
+
+Credentials: The recovery record identifies SUPABASE_SECRET_KEY as the admin-api service credential. The API accepts service-role authentication. The exact token format was not recorded. SUPABASE_ACCESS_TOKEN was used for Management API SQL. Credentials were injected through 1Password.
 
 Reads: admin-api (`list-agents`, `run-query` SELECT-only) with
 `SUPABASE_SECRET_KEY` from 1Password via op_run env injection only; DeepSeek
@@ -46,13 +48,14 @@ dirs_skipped_excluded 52,464; dirs_skipped_permission 0; rejected_wrong_type
 rejected_ai_has_pdf_sibling 14,180; unresolved_licensor 2,130;
 unresolved_property 2,130.
 
+The ingest phase shows discovery had finished. The matching checked and candidate counts and rising update count are consistent with that phase. No terminal status was captured for this pass, including completed_with_errors.
+
 **Why "0 errors" is not confirmable:** `counter_history` retains only the last
 60 heartbeat entries (~30 minutes at cadence), and `SCAN_PROGRESS` is a single
 row overwritten by the running pass — there is no per-scan history table. The
 Nov 15–17 completed-pass counter snapshots have aged out. The retained window
 shows `errors: 17` in the current pass (per-file processing exceptions;
-`processing_queue` has 0 failed rows since 2026-11-15; the per-file causes are
-not retained on any readable surface — docker log inspection on the NAS is
+`processing_queue` has 0 failed rows since 2026-11-15; a healthy heartbeat can clear last_error; the causes are unverified — docker log inspection on the NAS is
 blocked by the documented privileged-credential mismatch, `sudo` requires a
 password).
 
@@ -111,14 +114,13 @@ the next scan; box left unchecked.
   15: `Auto-stopped: Failure rate 84% (90 failed out of 107 processed)`,
   `interruption_reason_code: repeated_failure`, `scanned 200 / skipped 17 /
   processed 0 / failed 90`.
+- The production operation reported 90 failures before reaching the fixture. The worker could persist the 401 response excerpt and refresh the 24-hour retry cooldown for unchanged input. An upsert could replace earlier extraction data. No before/after row inventory established distinct rows changed or prior data lost. Cleanup targeted only fixture IDs.
 - **Root cause (from persisted failure rows): `HTTP 401: Authentication Fails,
   Your api key: ****80f9 is invalid`** (`authentication_error`) on every
   attempted extraction. The Railway worker's `DEEPSEEK_API_KEY` is invalid. The
   identical Nov 15 signature is explained by the same 401 — Friday's
-  "provider-side" diagnosis was wrong. Related finding: the documented 1Password
-  home (item `ai provider api keys openai deepseek chatgpt qwen`, field
-  `deepseek`) is **empty**; the live worker value exists only in the Railway
-  worker env.
+  "provider-side" diagnosis was wrong.
+- **Credential recovery follow-up.** At recovery time the documented 1Password deepseek field was empty. Restoring the historical Railway configuration from that field required a valid value. Restoration was not verified.
 - The fixture `a4690000-4690-4000-8000-000000000001` sorts at offset 18,814 of
   28,535 `pdf_text_samples` rows (ordered by `asset_id`); the run dies in the
   first 200-row window on the failing front rows and never advances its cursor,
@@ -145,8 +147,7 @@ the next scan; box left unchecked.
   `pdf_text_samples` and `dam.pdf_rich_extraction` rows (exact statements in
   `verification/469-richpdf-retry/live-proof-2026-11-15.md` cleanup). Verified:
   0 matching asset rows, 0 `pdf_text_samples` rows, 0 `dam.pdf_rich_extraction`
-  rows remain for the fixtures. Per the cleanup scope the rich-pdf retry fixture
-  is gone; a new toytest failure row must be seeded when the worker key is fixed.
+  rows remain for the fixtures. The rich-PDF fixture was deleted before retry proof, contrary to the November 15 cleanup condition. Repeating the proof requires a new fixture.
 
 ## Residual items
 
