@@ -30,6 +30,7 @@ expect_class src/App.tsx ui-live-workflow 'browser behavior requires authenticat
 expect_class AGENTS.md code 'agent rulebook receives protected full treatment'
 expect_class .ai-devops/task-gates.json code 'task-gate policy protects itself'
 expect_class .github/workflows/publish-frontend.yml deployment 'release workflow is protected deployment work'
+expect_class .railway/railway.ts deployment 'Railway configuration is protected deployment work'
 expect_class apps/worker/src/index.ts deployment 'Railway worker is protected deployment work'
 expect_class apps/bridge-agent/src/index.ts deployment 'NAS agent is protected deployment work'
 expect_class supabase/functions/admin-api/index.ts deployment 'edge function is protected deployment work'
