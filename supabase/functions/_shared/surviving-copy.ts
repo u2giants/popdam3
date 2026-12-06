@@ -14,59 +14,39 @@
  * admin-api's restore-missing-assets (restore only without proof).
  */
 import type { ServiceClient } from "./service-client.ts";
-import { artworkMatchTier, type FileIdentity } from "./file-identity.ts";
-import { provenSurvivingCopy, type RetirementIdentity } from "./stale-asset-retirement.ts";
+import { type RetirementIdentity, staleRetirementRefusal } from "./stale-asset-retirement.ts";
 
-const IDENTITY_COLUMNS = "id, filename, quick_hash, file_size, relative_path, is_deleted, nas_volume, nas_ino, content_sha256";
+export const IDENTITY_COLUMNS = "id, filename, quick_hash, file_size, relative_path, is_deleted, nas_volume, nas_ino, content_sha256";
 
-async function candidates(
-  db: ServiceClient,
-  where: { column: string; value: string } | { column: string; value: string }[],
-  stale: RetirementIdentity,
-): Promise<RetirementIdentity[]> {
-  const filters = Array.isArray(where) ? where : [where];
-  let query = db
-    .from("assets")
-    .select(IDENTITY_COLUMNS)
-    .eq("is_deleted", false)
-    .neq("id", stale.id)
-    .neq("relative_path", stale.relative_path);
-  for (const f of filters) query = query.eq(f.column, f.value);
-  const { data, error } = await query.limit(5);
-  if (error) throw new Error(error.message);
-  return (data ?? []) as RetirementIdentity[];
+/** Look up each identity separately so filenames and volume names remain literal filters. */
+export async function findArtworkCopies(db: ServiceClient, subject: RetirementIdentity, limit: number): Promise<RetirementIdentity[]> {
+  const tiers: Array<Array<[string, string | number]>> = [];
+  if (subject.nas_volume && subject.nas_ino != null) {
+    tiers.push([["nas_volume", subject.nas_volume], ["nas_ino", subject.nas_ino]]);
+  }
+  if (subject.content_sha256) tiers.push([["content_sha256", subject.content_sha256]]);
+  if (subject.filename && subject.file_size && subject.quick_hash) {
+    tiers.push([["filename", subject.filename], ["file_size", subject.file_size], ["quick_hash", subject.quick_hash]]);
+  }
+
+  const copies = new Map<string, RetirementIdentity>();
+  // Restore also probes retired subjects. Only the candidate must be live during lookup.
+  const probe = { ...subject, is_deleted: false };
+  for (const filters of tiers) {
+    let query = db.from("assets").select(IDENTITY_COLUMNS)
+      .eq("is_deleted", false).neq("id", subject.id).neq("relative_path", subject.relative_path);
+    for (const [column, value] of filters) query = query.eq(column, value);
+    const { data, error } = await query.limit(Math.max(5, limit));
+    if (error) throw new Error(error.message);
+    for (const row of (data ?? []) as RetirementIdentity[]) {
+      if (staleRetirementRefusal(probe, row, subject.relative_path) !== null) continue;
+      copies.set(row.id, row);
+      if (copies.size === limit) return [...copies.values()];
+    }
+  }
+  return [...copies.values()];
 }
 
-/** Returns the survivor proving the artwork survives, or null when the record must keep its place. */
 export async function findSurvivingCopy(db: ServiceClient, stale: RetirementIdentity): Promise<RetirementIdentity | null> {
-  const probe: FileIdentity = { ...stale, is_deleted: false };
-
-  // Tier 1 — the same file instance (inode; a rename still proves it).
-  if (stale.nas_volume && stale.nas_ino != null) {
-    const rows = await candidates(db, [
-      { column: "nas_volume", value: stale.nas_volume },
-      { column: "nas_ino", value: String(stale.nas_ino) },
-    ], stale);
-    for (const row of rows) {
-      if (artworkMatchTier(probe, { ...row, is_deleted: false }) === "inode") return row;
-    }
-  }
-
-  // Tier 2 — byte-identical content (name-free: a renamed copy holds the artwork).
-  if (stale.content_sha256) {
-    const rows = await candidates(db, { column: "content_sha256", value: stale.content_sha256 }, stale);
-    for (const row of rows) {
-      if (artworkMatchTier(probe, { ...row, is_deleted: false }) === "content_hash") return row;
-    }
-  }
-
-  // Tier 3 — the colliding hint, kept as the last resort for records ingested
-  // before the identity columns (and still the strictest pair check).
-  if (!stale.filename || !stale.file_size || !stale.quick_hash) return null;
-  const rows = await candidates(db, [
-    { column: "filename", value: stale.filename },
-    { column: "file_size", value: stale.file_size as unknown as string },
-    { column: "quick_hash", value: stale.quick_hash },
-  ], stale);
-  return provenSurvivingCopy(probe, rows, stale.relative_path);
+  return (await findArtworkCopies(db, stale, 1))[0] ?? null;
 }

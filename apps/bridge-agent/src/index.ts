@@ -26,7 +26,8 @@ import { createLivenessWatchdog, startEventLoopBackstop, setActivity, getActivit
 import { exec } from "node:child_process";
 import { stat, readFile, writeFile, mkdir, readdir } from "node:fs/promises";
 import { setIngestionRules, validateScanRoots, scanFiles, type FileCandidate, type ScanCallbacks } from "./scanner.js";
-import { computeQuickHash, computeContentSha256 } from "./hasher.js";
+import { computeContentSha256 } from "./content-sha256.js";
+import { computeQuickHash } from "./hasher.js";
 import { generateThumbnail, isAiWithoutPdfCompat, isBlankThumbnail, type PdfThumbnailResult } from "./thumbnailer.js";
 import { uploadThumbnail, uploadHires, uploadPdfPage, reinitializeS3Client } from "./uploader.js";
 import { randomUUID } from "node:crypto";

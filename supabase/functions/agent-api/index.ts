@@ -89,7 +89,7 @@ import {
   revivalSeenAt,
   staleRetirementRefusal,
 } from "../_shared/stale-asset-retirement.ts";
-import { findSurvivingCopy } from "../_shared/surviving-copy.ts";
+import { findArtworkCopies, findSurvivingCopy, IDENTITY_COLUMNS } from "../_shared/surviving-copy.ts";
 import { RETIRE_MISSING_CHUNK, retireMissingInChunks } from "../_shared/retire-missing-chunks.ts";
 import { mergeCompatAuditFlagged } from "../_shared/compat-audit-preview-merge.ts";
 import { appendScanHistory, buildScanHistoryEntry, isExpiredSiblingScanRow, SCAN_HISTORY_KEY, TERMINAL_SCAN_STATUSES } from "../_shared/scan-history.ts";
@@ -1295,7 +1295,7 @@ async function handleIngest(
       // Identity only when provided, so a pre-identity bridge never clears it.
       ...(nasVolume ? { nas_volume: nasVolume } : {}),
       ...(nasIno ? { nas_ino: nasIno } : {}),
-      ...(contentSha256 ? { content_sha256: contentSha256 } : {}),
+      ...("content_sha256" in body ? { content_sha256: contentSha256 } : {}),
       workflow_status: reDerived.workflow_status,
       is_licensed: reDerived.is_licensed,
       ...thumbMove,
@@ -1386,7 +1386,7 @@ async function handleIngest(
       // Identity only when provided, so a pre-identity bridge never clears it.
       ...(nasVolume ? { nas_volume: nasVolume } : {}),
       ...(nasIno ? { nas_ino: nasIno } : {}),
-      ...(contentSha256 ? { content_sha256: contentSha256 } : {}),
+      ...("content_sha256" in body ? { content_sha256: contentSha256 } : {}),
       workflow_status: derived.workflow_status,
       is_licensed: derived.is_licensed,
       ...(pdfPage2Url ? { pdf_page2_url: pdfPage2Url } : {}),
@@ -1446,7 +1446,7 @@ async function handleIngest(
     thumbnail_error: thumbnailError,
     ...(nasVolume ? { nas_volume: nasVolume } : {}),
     ...(nasIno ? { nas_ino: nasIno } : {}),
-    ...(contentSha256 ? { content_sha256: contentSha256 } : {}),
+    ...("content_sha256" in body ? { content_sha256: contentSha256 } : {}),
     workflow_status: derived.workflow_status,
     is_licensed: derived.is_licensed,
     ...(pdfPage2Url ? { pdf_page2_url: pdfPage2Url } : {}),
@@ -1469,16 +1469,23 @@ async function handleIngest(
   // The bridge checks these paths on disk and retires the ones that are gone (#81).
   let staleCandidates: Array<{ id: string; relative_path: string }> = [];
   if (fileSize > 0) {
-    const { data: sameIdentity } = await db
-      .from("assets")
-      .select("id, relative_path")
-      .eq("quick_hash", quickHash)
-      .eq("filename", filename)
-      .eq("file_size", fileSize)
-      .eq("is_deleted", false)
-      .neq("id", newAsset.id)
-      .limit(20);
-    staleCandidates = sameIdentity ?? [];
+    try {
+      const copies = await findArtworkCopies(db, {
+        id: newAsset.id,
+        relative_path: relativePath,
+        filename,
+        quick_hash: quickHash,
+        file_size: fileSize,
+        is_deleted: false,
+        nas_volume: nasVolume,
+        nas_ino: nasIno,
+        content_sha256: contentSha256,
+      }, 20);
+      staleCandidates = copies.map(({ id, relative_path }) => ({ id, relative_path }));
+    } catch (error) {
+      // The insert succeeded. Missing-file reconciliation can retry the lookup.
+      console.warn("ingest: stale candidate lookup failed", error);
+    }
   }
 
   return json({ ok: true, action: "created", stale_candidates: staleCandidates, asset_id: newAsset.id, needs_group_rebuild: true, licensing });
@@ -1496,7 +1503,7 @@ async function handleRetireStaleAsset(body: Record<string, unknown>) {
   const absentPath = requireString(body, "confirmed_absent_path");
   const db = serviceClient();
 
-  const columns = ["id", "filename", "quick_hash", "file_size", "relative_path", "is_deleted", ...AI_INHERITANCE_COLUMNS].join(", ");
+  const columns = [IDENTITY_COLUMNS, ...AI_INHERITANCE_COLUMNS].join(", ");
   const { data: rows, error: readError } = await db.from("assets").select(columns).in("id", [staleId, survivorId]);
   if (readError) return err(readError.message, 500);
   const stale = rows?.find((r: { id: string }) => r.id === staleId);
@@ -1632,7 +1639,7 @@ async function handleRetireMissingAssets(body: Record<string, unknown>) {
   const { data: rows, error: readError } = ids.length
     ? await db
       .from("assets")
-      .select("id, relative_path, filename, file_size, quick_hash, is_deleted")
+      .select(IDENTITY_COLUMNS)
       .in("id", ids)
     : { data: [], error: null };
   if (readError) return err(readError.message, 500);
