@@ -44,6 +44,7 @@ export type StyleRow = {
   staged_product_depth_id?: string | null;
   staged_product_depth_label?: string | null;
   staged_product_depth_selectable?: boolean | null;
+  designflow_depth?: string | null;
   rfq_groups?: Array<{
     id: number;
     name: string;
