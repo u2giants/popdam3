@@ -33,11 +33,12 @@ export type ItemDepth = { tracker_row_id: string; item_id_pk: number | null; des
 
 export type DepthTransferResult = {
   tracker_row_id: string;
-  outcome: "transferred" | "already_set" | "conflict" | "not_linked" | "item_not_found" | "item_ambiguous" | "nothing_staged";
+  outcome: "transferred" | "already_set" | "conflict" | "not_linked" | "item_not_found" | "item_ambiguous" | "nothing_staged" | "failed";
   item_id_pk: number | null;
   item_number: string | null;
   staged_depth: string | null;
   designflow_depth: string | null;
+  error_message?: string | null;
 };
 
 /** DesignFlow keeps 0 / 0.00 for "no Depth" on legacy items. */
@@ -64,6 +65,8 @@ export function depthTransferMessage(result: DepthTransferResult): { level: "suc
       return { level: "warning", text: `More than one DesignFlow item uses ${result.item_number}; Depth was not copied.` };
     case "item_not_found":
       return { level: "warning", text: `No DesignFlow item found for ${result.item_number}; Depth stays in Master Data.` };
+    case "failed":
+      return { level: "warning", text: `Depth could not be copied to ${item}; it stays in Master Data.` };
     default:
       return null;
   }
