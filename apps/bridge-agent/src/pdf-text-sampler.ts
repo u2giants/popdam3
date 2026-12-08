@@ -53,6 +53,8 @@ export interface AiConfig {
   openAiRoute?: "direct" | "openrouter";
   scaleDownApiKey?: string;
   aiTaskModels?: Record<string, string>;
+  /** admin_config.AI_MODEL_POOL from agent-api; enforced before any AI call. */
+  modelPool?: unknown;
 }
 
 /** Maximum PDF file size to load into memory (100 MB). Larger files are skipped. */

@@ -1,3 +1,4 @@
+import { unpooledAssignments } from "../../supabase/functions/_shared/model-pool-core";
 import { modelAllowedForTask, normalizeAiModelPool, sameAiModelPool, type AiModelPool } from "./ai-model-options";
 
 export type AdminApiCall = (
@@ -78,8 +79,15 @@ function validateTaskModelsForSave(
     googleKeyWillBeConfigured: boolean;
     metaKeyWillBeConfigured: boolean;
     clearingMetaKey?: boolean;
+    modelPool?: AiModelPool;
   },
 ) {
+  if (options.modelPool !== undefined) {
+    const bad = unpooledAssignments(expectedTaskModels, options.modelPool);
+    if (bad.length) {
+      throw new Error(`Not in the Model Pool: ${bad.map(([task, model]) => `${task} = ${model}`).join(", ")}. Tick it in Step 1 · Model Pool first.`);
+    }
+  }
   for (const [taskKey, modelId] of Object.entries(expectedTaskModels)) {
     const selectionChanged = modelId !== (options.savedTaskModels?.[taskKey] ?? "");
     if (selectionChanged && !modelAllowedForTask(modelId, taskKey, taskKey.endsWith("_fallback"))) {
@@ -149,10 +157,12 @@ export async function saveAiTaskModels(
     nextTaskModels: Record<string, string>;
     savedTaskModels?: Record<string, string>;
     configuredKeys?: Partial<Record<AiModelKeyField, boolean>>;
+    modelPool?: AiModelPool;
   },
 ): Promise<AdminApiResponse> {
   const expectedTaskModels = { ...options.nextTaskModels };
   validateTaskModelsForSave(expectedTaskModels, {
+    modelPool: options.modelPool,
     savedTaskModels: options.savedTaskModels,
     googleKeyWillBeConfigured: options.configuredKeys?.googleKey === true,
     metaKeyWillBeConfigured: options.configuredKeys?.metaKey === true,

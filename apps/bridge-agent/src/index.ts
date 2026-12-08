@@ -195,6 +195,7 @@ let cloudOpenAiApiKey = "";
 let cloudOpenAiRoute: "direct" | "openrouter" = "direct";
 let cloudScaleDownApiKey = "";
 let cloudAiTaskModels: Record<string, string> = {};
+let cloudModelPool: unknown = null;
 let cloudAiModels: AiModelDef[] = [];
 let cloudPdfExtractionConfig: { ai_vision_model_id: string } | null = null;
 
@@ -358,7 +359,7 @@ const heartbeatCommandHandlers = createBridgeCommandHandlers({
     openAiApiKey: cloudOpenAiApiKey,
     openAiRoute: cloudOpenAiRoute,
     scaleDownApiKey: cloudScaleDownApiKey,
-    aiTaskModels: cloudAiTaskModels,
+    aiTaskModels: cloudAiTaskModels, modelPool: cloudModelPool,
   }),
   runAiSentinelScan: (assets) => runAiSentinelScan(assets, config.nasContainerMountRoot),
   runBlankThumbCleanup: (assets) => runBlankThumbCleanup(assets),
@@ -371,7 +372,7 @@ const heartbeatCommandHandlers = createBridgeCommandHandlers({
     openAiApiKey: cloudOpenAiApiKey,
     openAiRoute: cloudOpenAiRoute,
     scaleDownApiKey: cloudScaleDownApiKey,
-    aiTaskModels: cloudAiTaskModels,
+    aiTaskModels: cloudAiTaskModels, modelPool: cloudModelPool,
   }),
   runCompatAudit,
   runCompatAuditPreview,
@@ -738,6 +739,7 @@ function applyCloudConfig(cfg: CloudConfig) {
     cloudOpenAiRoute = cfg.ai.openai_route === "openrouter" ? "openrouter" : "direct";
     if (cfg.ai.scaledown_api_key) cloudScaleDownApiKey = cfg.ai.scaledown_api_key;
     if (cfg.ai.ai_task_models) cloudAiTaskModels = cfg.ai.ai_task_models;
+    if ("model_pool" in cfg.ai) cloudModelPool = (cfg.ai as { model_pool?: unknown }).model_pool ?? null;
     if (Array.isArray(cfg.ai.models) && cfg.ai.models.length > 0) cloudAiModels = cfg.ai.models as AiModelDef[];
     if (cfg.ai.pdf_extraction !== undefined) {
       cloudPdfExtractionConfig = (cfg.ai.pdf_extraction as { ai_vision_model_id: string } | null) ?? null;

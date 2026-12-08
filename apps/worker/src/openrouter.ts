@@ -13,6 +13,8 @@
  * fresh validated providers cheapest first, otherwise sort by price.
  */
 
+import { requirePooledModel } from "./model-pool.js";
+import { isModelNotInPoolError } from "./model-pool-core.js";
 import { logger } from "./logger.js";
 import { classifyOpenRouterError, currentOpenRouterTask, recordOpenRouterCall, recordOpenRouterRetry } from "./openrouter-call-log.js";
 import { getOpenAiRouting, isOpenAiDirectModel, isOpenAiModel, openAiDirectModelId } from "./openai-route.js";
@@ -391,6 +393,7 @@ export function isContentFilterError(error: unknown): boolean {
 }
 
 export function isTerminalOpenRouterError(error: unknown): boolean {
+  if (isModelNotInPoolError(error)) return true;
   if (!(error instanceof OpenRouterError)) return false;
   if (isContentFilterError(error)) return true;
   const body = error.body.toLowerCase();
@@ -661,6 +664,8 @@ export async function chatCompletion(
   const started = Date.now();
   const task = currentOpenRouterTask();
   const callMeta: ChatCallTelemetry = {};
+  // Model Pool enforcement: an unticked model never leaves the worker.
+  await requirePooledModel(request.model);
   // Owner ruling 2026-11-30: with ZAI_CODING_ONLY=on every z-ai/ GLM call goes to the
   // z.ai subscription. This is the one choke point, so no path can reach OpenRouter.
   if (isZaiModel(request.model) && await zaiCodingOnly()) return zaiCodingOnlyCompletion(request, timeoutMs);
