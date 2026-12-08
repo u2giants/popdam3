@@ -73,8 +73,8 @@ export class ModelNotInPoolError extends Error {
 }
 
 export function isModelNotInPoolError(error: unknown): boolean {
-  return error instanceof ModelNotInPoolError
-    || (error instanceof Error && error.message.startsWith("MODEL_NOT_IN_POOL:"));
+  return error instanceof ModelNotInPoolError ||
+    (error instanceof Error && error.message.startsWith("MODEL_NOT_IN_POOL:"));
 }
 
 /** Throws ModelNotInPoolError when the model is not pooled. */

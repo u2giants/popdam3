@@ -247,7 +247,9 @@ async function modelPoolSaveRefusal(
   if (typeof pdfModel === "string" && pdfModel.trim()) taskModels["pdf_sample_vision"] = pdfModel;
   const bad = unpooledAssignments(taskModels, pool);
   if (!bad.length) return null;
-  return `Model Pool refused this save: ${bad.map(([task, model]) => `${task} = ${model}`).join(", ")} ${bad.length === 1 ? "is" : "are"} not in the Model Pool. Tick ${bad.length === 1 ? "it" : "them"} in Step 1 · Model Pool, or pick a pooled model.`;
+  return `Model Pool refused this save: ${bad.map(([task, model]) => `${task} = ${model}`).join(", ")} ${
+    bad.length === 1 ? "is" : "are"
+  } not in the Model Pool. Tick ${bad.length === 1 ? "it" : "them"} in Step 1 · Model Pool, or pick a pooled model.`;
 }
 
 async function handleSetConfig(
