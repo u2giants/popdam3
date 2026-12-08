@@ -8,6 +8,7 @@
  * text) in `user`, which comes last.
  */
 
+import { requirePooledModel } from "./model-pool.js";
 import {
   applyMaxTokensCap,
   buildSafeObservationDetail,
@@ -75,6 +76,7 @@ export async function deepSeekChat(opts: DeepSeekChatOptions): Promise<DeepSeekR
     baseUrl = DEEPSEEK_URL,
   } = opts;
 
+  await requirePooledModel(model);
   if (!apiKey) throw new DeepSeekError("DeepSeek API key not configured (set DEEPSEEK_API_KEY)");
 
   const isOpenRouter = baseUrl.includes("openrouter.ai");

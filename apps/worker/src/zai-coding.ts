@@ -7,6 +7,7 @@
 // Out of credit / plan limit, outage (5xx, network), or a slot not free after
 // BUSY_WAIT_MS => the caller's normal OpenRouter path. Images must be base64 data URLs
 // (remote image URLs fail with code 1210). `reasoning_content` is ignored.
+import { requirePooledModel } from "./model-pool.js";
 import { logger } from "./logger.js";
 import { resolveDirectProviderApiKey } from "./provider-api-key.js";
 import { ZaiCodingError, type ChatCompletionRequest, type ChatCompletionResult } from "./openrouter.js";
@@ -115,6 +116,7 @@ export async function zaiCodingWaitForSlot(model: string, maxWaitMs = 10 * 60_00
  * The whole call (all slot waits and retries) is bounded by maxWaitMs, and a missing key or
  * zero concurrency fails at once instead of waiting (#1538, #1576). */
 export async function zaiCodingOnlyCompletion(request: ChatCompletionRequest, timeoutMs = 60_000, maxWaitMs = timeoutMs): Promise<ChatCompletionResult> {
+  await requirePooledModel(request.model);
   const { ensureBase64ImageMessages } = await import("./provider-registry.js");
   const endpointError = (msg: string) => Object.assign(new Error(msg), { endpoint: "zai-coding" });
   if (!await getZaiCodingApiKey().catch(() => "")) throw endpointError("z.ai subscription key is not configured (subscription-only mode)");

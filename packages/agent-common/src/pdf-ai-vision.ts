@@ -15,6 +15,7 @@
  *     openrouter.ai — the bridge has no lease and must never forward one.
  */
 
+import { assertModelInPool } from "./model-pool-core.js";
 import { logger } from "./logger.js";
 
 export const PDF_EXTRACTION_PROMPT = "Transcribe only text that is visually legible. Preserve reading order where possible. Do not infer, complete, correct, or invent unclear text. Omit unreadable text. Return only the transcription.";
@@ -40,6 +41,8 @@ export interface PdfAiVisionConfig {
   openAiRoute?: "direct" | "openrouter";
   scaleDownApiKey?: string;
   aiTaskModels?: Record<string, string>;
+  /** admin_config.AI_MODEL_POOL as delivered by agent-api; null = unreadable (refuse). */
+  modelPool?: unknown;
 }
 
 export interface PdfAiVisionDeps {
@@ -106,6 +109,11 @@ export async function callPdfAiVision(
   aiConfig: PdfAiVisionConfig,
   deps: PdfAiVisionDeps,
 ): Promise<string> {
+  // Model Pool enforcement (docs/MODEL_RULES.md): an unticked model never runs.
+  if (aiConfig.modelPool !== undefined) {
+    const selectedModel = aiConfig.aiTaskModels?.pdf_extraction?.trim() || aiConfig.pdf_extraction?.ai_vision_model_id?.trim() || "";
+    if (selectedModel) assertModelInPool(selectedModel, aiConfig.modelPool);
+  }
   // Checked before everything else: a direct Meta selection is lease-bound and
   // Windows-only. Without the lease route it fails closed rather than being
   // posted to openrouter.ai (docs/MODEL_RULES.md).

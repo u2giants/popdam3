@@ -1,4 +1,5 @@
 import type { ChatCompletionRequest, ChatCompletionResult, OpenRouterBatchSubmission } from "./openrouter.js";
+import { requirePooledModel } from "./model-pool.js";
 import { AmbiguousBatchSubmissionError, classifySubmissionHttpFailure, pollTransport, PreSubmissionError } from "./batch-submission-error.js";
 
 const GEMINI_API_ROOT = "https://generativelanguage.googleapis.com/v1beta";
@@ -358,6 +359,7 @@ export async function geminiGenerateContent(
   request: ChatCompletionRequest,
   timeoutMs = 60_000,
 ): Promise<ChatCompletionResult> {
+  await requirePooledModel(request.model);
   const modelId = directGeminiModelId(request.model);
   const body = await requestToGemini(request);
   const response = await fetch(`${GEMINI_API_ROOT}/models/${encodeURIComponent(modelId)}:generateContent`, {

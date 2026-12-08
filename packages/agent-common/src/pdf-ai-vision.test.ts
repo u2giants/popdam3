@@ -67,3 +67,22 @@ test("an empty OpenAI model name fails before any call", async () => {
     assert.equal(calls.length, 0);
   });
 });
+
+test("Model Pool: an unpooled PDF model is refused before any network call", async () => {
+  await withFetch(ok, async (calls) => {
+    await assert.rejects(
+      callPdfAiVision(page, { ...base, modelPool: { openrouter: ["z-ai/glm-5.3-flash"] } }, deps),
+      /MODEL_NOT_IN_POOL/,
+    );
+    await assert.rejects(callPdfAiVision(page, { ...base, modelPool: null }, deps), /MODEL_NOT_IN_POOL/);
+    assert.deepEqual(calls, []);
+  });
+});
+
+test("Model Pool: a pooled PDF model still runs", async () => {
+  await withFetch(ok, async (calls) => {
+    const pooled = { ...base, modelPool: { openrouter: ["openai/gpt-6-luna:exacto"] } };
+    assert.equal(await callPdfAiVision(page, pooled, deps), "page text");
+    assert.equal(calls.length, 1);
+  });
+});

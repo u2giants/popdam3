@@ -342,3 +342,15 @@ describe("targeted AI settings save helpers", () => {
     expect(call).toHaveBeenNthCalledWith(2, "get-config", { keys: ["AI_MODELS"] });
   });
 });
+
+describe("Model Pool enforcement on save", () => {
+  it("refuses assigning a model that is not in the pool and never writes", async () => {
+    const calls: string[] = [];
+    const call = async (action: string) => { calls.push(action); return { ok: true, config: {} }; };
+    await expect(saveAiTaskModels(call, {
+      nextTaskModels: { vision_tagging: "qwen/qwen3-vl-32b-instruct" },
+      modelPool: { openrouter: ["z-ai/glm-5.3-flash"] },
+    })).rejects.toThrow(/Not in the Model Pool: vision_tagging = qwen\/qwen3-vl-32b-instruct/);
+    expect(calls).toEqual([]);
+  });
+});
