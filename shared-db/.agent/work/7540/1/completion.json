@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "work_issue": 7540,
+  "pr": 7541,
+  "outcome": "ready-for-merge",
+  "migration_versions": [
+    "20261225163500"
+  ],
+  "contract_ref": "refs/db-contracts/7540/1",
+  "contract_sha256": "900bc605f0c7eafdd89a946a4ad5e6de761d0dcc000fad6a0b7f894e576d2594",
+  "base_sha": "4ec2f27d8b697ac97583d434b8f2a3faf58d7b65",
+  "head_sha": "833429e12ba45db2cc491553322f3b26d7ee061c",
+  "files_changed": [
+    "supabase/migrations/20261225163500_dam_master_data_depth_transfer.sql",
+    "supabase/tests/dam_master_data_depth_transfer.sql"
+  ],
+  "db_reads": [
+    "table core.product_depth",
+    "table plm.style_tracker_item_bridge",
+    "table plm.item",
+    "table dflow_prod.users"
+  ],
+  "db_writes": [
+    "function public.transfer_style_tracker_staged_depth",
+    "function public.get_style_tracker_item_depth"
+  ],
+  "checks": [
+    {
+      "command": "bash scripts/check-sql.sh",
+      "exit_code": 0,
+      "evidence": "Static SQL, version ordering, verify cost, and PL/pgSQL checks passed."
+    },
+    {
+      "command": "PostgreSQL 17 Depth transfer contract",
+      "exit_code": 0,
+      "evidence": "Transferred, zero-as-blank, already_set, conflict, not_linked, non-admin refusal, AuditLog fields, read function and grants passed in a disposable PostgreSQL 17 database; a zero-as-conflict regression failed the test."
+    }
+  ],
+  "assumptions_resolved": [
+    "public.has_role(uuid, app_role), dflow_prod.users(id, name, email), itemHeader and AuditLog identity columns match production."
+  ],
+  "stop_conditions_hit": []
+}
