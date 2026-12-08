@@ -661,18 +661,26 @@ export default function StylesPage() {
             : column.optionKind || column.typedField === "customer" || column.typedField === "licensor" || column.typedField === "designer"
               ? "agRichSelectCellEditor"
               : undefined,
-        cellEditorPopup: column.typedField === "description" ? true : undefined,
-        cellEditorPopupPosition: column.typedField === "description" ? "under" : undefined,
-        cellEditorParams:
-          column.optionKind === "depth"
-            ? (params: { data?: StyleRow }) => ({
+        // Depth choices depend on the row (its own retired value stays listed), so
+        // the editor is chosen per row; cellEditorParams cannot be a function.
+        cellEditorSelector: column.optionKind === "depth"
+          ? (params) => ({
+              component: "agRichSelectCellEditor",
+              params: {
                 values: depthEditorValues(depthOptionsQuery.data ?? [], params.data?.staged_product_depth_id),
                 allowTyping: true,
                 filterList: true,
                 highlightMatch: true,
                 searchType: "matchAny",
                 formatValue: (depthId: string) => depthLabels.get(depthId) ?? params.data?.staged_product_depth_label ?? depthId,
-              })
+              },
+            })
+          : undefined,
+        cellEditorPopup: column.typedField === "description" ? true : undefined,
+        cellEditorPopupPosition: column.typedField === "description" ? "under" : undefined,
+        cellEditorParams:
+          column.optionKind === "depth"
+            ? undefined
             : column.typedField === "description"
             ? { options: descriptionOptions }
             : column.yesNo
