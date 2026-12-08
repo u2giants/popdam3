@@ -6,9 +6,13 @@
  * (source 'coldlion') by public.refresh_sku_human_description(), which also
  * enqueues this operation whenever a short description is missing or stale.
  *
- * The model is admin_config.AI_TASK_MODELS.text_classification (normally the
- * direct Meta Muse Spark contributor model). A short description whose source
- * is 'manual' is human-entered and is never overwritten.
+ * Models were picked by the 2026-12-08 bake-off
+ * (docs/decisions/2026-12-08-short-description-writer-model.md):
+ * admin_config.AI_TASK_MODELS.item_short_description (SubQ Savant 1.4), and
+ * item_short_description_fallback (DeepSeek V4.1 Flash 1017, a separate provider)
+ * for any item the primary fails. Blank settings use DEFAULT_SHORT_DESCRIPTION_MODEL.
+ * ERP category sorting has its own settings and is not affected.
+ * A short description whose source is 'manual' is human-entered and is never overwritten.
  */
 
 import { db } from "../supabase.js";
@@ -19,10 +23,16 @@ import type { ChatMessage } from "../openrouter.js";
 import { getRuntimeModelCapabilities, type ModelCapabilities } from "../model-capabilities.js";
 import { executeStructuredOutput } from "../structured-output.js";
 import { isMetaDirectModel, isTerminalMetaModelApiError, metaChatCompletion } from "../meta-model-api.js";
-import { getClassificationModel } from "./erp.js";
+import { getSubqApiKey } from "../provider-api-key.js";
+import { isSubqDirectModel, subqChat } from "../subq.js";
+import { parseStructuredJson } from "../structured-output.js";
 import type { BatchResult, OpState } from "../types.js";
 
 export const SHORT_DESCRIPTION_MAX_CHARS = 40;
+/** Backup writer, and the model used when no setting is saved. */
+export const DEFAULT_SHORT_DESCRIPTION_MODEL = "deepseek/deepseek-v4.1-flash-1017";
+export const SHORT_DESCRIPTION_TASK_KEY = "item_short_description";
+export const SHORT_DESCRIPTION_FALLBACK_TASK_KEY = "item_short_description_fallback";
 const SCAN_PAGE = 500;
 const MAX_PER_TICK = 24;
 const CONCURRENCY = 6;
@@ -80,23 +90,67 @@ const META_CAPABILITIES = (model: string): ModelCapabilities => ({
   fetchedAt: new Date().toISOString(),
 });
 
-async function shortenOne(model: string, apiKey: string, capabilities: ModelCapabilities, fullDescription: string): Promise<string> {
+type Writer = { model: string; shorten: (fullDescription: string) => Promise<string> };
+
+/** Primary and backup writer models from AI_TASK_MODELS (blank → DeepSeek V4.1 Flash 1017). */
+export function pickShortDescriptionModels(models: Record<string, unknown> | null | undefined): { primary: string; fallback: string } {
+  const read = (key: string) => (typeof models?.[key] === "string" ? (models[key] as string).trim() : "");
+  const primary = read(SHORT_DESCRIPTION_TASK_KEY) || DEFAULT_SHORT_DESCRIPTION_MODEL;
+  return { primary, fallback: read(SHORT_DESCRIPTION_FALLBACK_TASK_KEY) || DEFAULT_SHORT_DESCRIPTION_MODEL };
+}
+
+export function parseShortDescriptionReply(content: string): string {
+  const parsed = parseStructuredJson(content);
+  if (!parsed) throw new Error("reply is not JSON");
+  return validateShortDescription(parsed);
+}
+
+async function buildWriter(model: string): Promise<Writer | string> {
+  const messages = buildShortDescriptionMessages("");
+  if (isSubqDirectModel(model)) {
+    const apiKey = await getSubqApiKey();
+    if (!apiKey) return "No SubQ API key configured in Settings";
+    return {
+      model,
+      shorten: async (fullDescription) => {
+        const user = buildShortDescriptionMessages(fullDescription)[1].content as string;
+        const { content } = await subqChat({
+          apiKey, model, system: messages[0].content as string,
+          user: `${user}
+Reply with only JSON: {"short_description": "..."}`,
+          reasoningEffort: "low", timeoutMs: AI_TIMEOUT_MS, maxRetries: 1,
+        });
+        return parseShortDescriptionReply(content);
+      },
+    };
+  }
   const directMeta = isMetaDirectModel(model);
-  const result = await executeStructuredOutput({
-    apiKey,
+  const apiKey = directMeta ? await getMetaApiKey() : await getOpenRouterApiKey();
+  if (!apiKey) return `No AI API key configured in Settings (${directMeta ? "Meta" : "OpenRouter"})`;
+  const capabilities = directMeta ? META_CAPABILITIES(model) : await getRuntimeModelCapabilities(apiKey, model);
+  return {
     model,
-    messages: buildShortDescriptionMessages(fullDescription),
-    schemaName: "short_description",
-    schema: SHORT_DESCRIPTION_SCHEMA,
-    capabilities,
-    timeoutMs: AI_TIMEOUT_MS,
-    maxTokens: 200,
-    taskScopes: directMeta ? undefined : ["text"],
-    completion: directMeta ? metaChatCompletion : undefined,
-    isTerminalError: directMeta ? isTerminalMetaModelApiError : undefined,
-    validate: validateShortDescription,
-  });
-  return result.value;
+    shorten: async (fullDescription) => (await executeStructuredOutput({
+      apiKey,
+      model,
+      messages: buildShortDescriptionMessages(fullDescription),
+      schemaName: "short_description",
+      schema: SHORT_DESCRIPTION_SCHEMA,
+      capabilities,
+      timeoutMs: AI_TIMEOUT_MS,
+      maxTokens: directMeta ? 200 : 1000,
+      taskScopes: directMeta ? undefined : ["text"],
+      completion: directMeta ? metaChatCompletion : undefined,
+      isTerminalError: directMeta ? isTerminalMetaModelApiError : undefined,
+      validate: validateShortDescription,
+    })).value,
+  };
+}
+
+async function loadTaskModels(): Promise<Record<string, unknown> | null> {
+  const { data } = await db().from("admin_config").select("value").eq("key", "AI_TASK_MODELS").maybeSingle();
+  const value = data?.value as Record<string, unknown> | null;
+  return value && typeof value === "object" && "value" in value && typeof value.value === "object" ? (value.value as Record<string, unknown>) : value;
 }
 
 type GroupRow = {
@@ -114,13 +168,13 @@ export function isStale(row: GroupRow): boolean {
 
 export async function handleShortenItemDescriptions(opState: OpState): Promise<BatchResult> {
   const client = db();
-  const model = await getClassificationModel();
-  const directMeta = isMetaDirectModel(model);
-  const apiKey = directMeta ? await getMetaApiKey() : await getOpenRouterApiKey();
-  if (!apiKey) {
-    return { ok: false, done: false, error: `No AI API key configured in Settings (${directMeta ? "Meta" : "OpenRouter"})` };
-  }
-  const capabilities = directMeta ? META_CAPABILITIES(model) : await getRuntimeModelCapabilities(apiKey, model);
+  const { primary, fallback } = pickShortDescriptionModels(await loadTaskModels());
+  const primaryWriter = await buildWriter(primary);
+  const fallbackWriter = fallback === primary ? null : await buildWriter(fallback).catch((e) => String(e));
+  const backup = fallbackWriter && typeof fallbackWriter !== "string" ? fallbackWriter : null;
+  if (typeof primaryWriter === "string" && !backup) return { ok: false, done: false, error: primaryWriter };
+  const writers = [primaryWriter, backup].filter((w): w is Writer => !!w && typeof w !== "string");
+  const directMeta = isMetaDirectModel(writers[0].model);
 
   // Cursor is the last style_groups.id examined (uuid order). 0/empty = start.
   let after = typeof opState.cursor === "string" && opState.cursor.length > 0 ? opState.cursor : null;
@@ -160,7 +214,17 @@ export async function handleShortenItemDescriptions(opState: OpState): Promise<B
     await Promise.all(stale.slice(i, i + CONCURRENCY).map(async (row) => {
       const input = row.item_description as string;
       try {
-        const short = await shortenOne(model, apiKey, capabilities, input);
+        let short = "";
+        let model = "";
+        let lastError: unknown = null;
+        for (const writer of writers) {
+          try { short = await writer.shorten(input); model = writer.model; break; }
+          catch (e) {
+            lastError = e;
+            if (writer !== writers[writers.length - 1]) logger.warn("shorten-item-descriptions: primary failed, trying backup", { style_group_id: row.id, model: writer.model, error: (e instanceof Error ? e.message : String(e)).slice(0, 200) });
+          }
+        }
+        if (!model) throw lastError ?? new Error("no writer available");
         const { error } = await client
           .from("style_groups")
           .update({
