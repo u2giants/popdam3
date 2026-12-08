@@ -78,7 +78,7 @@ test("chat outcomes attribute direct endpoints, preserve HTTP response status, a
   await new Promise<void>((resolve) => setImmediate(resolve));
   t.mock.timers.tick(1_000);
   assert.ok(Array.isArray((await openAiCall).content));
-  const model = "deepseek/deepseek-v4-flash";
+  const model = "deepseek/deepseek-v4.1-flash-1017";
   await assert.rejects(call(model), /400/);
   await assert.rejects(call(model), /no choices/);
   await call(model);
