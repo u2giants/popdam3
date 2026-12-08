@@ -17,18 +17,18 @@ test("posts to the DeepSeek direct endpoint when no baseUrl is given", async () 
   const { calls, restore } = stubFetch(200, {
     choices: [{ message: { content: '{"ok":true}' } }],
     usage: { total_tokens: 1 },
-    model: "deepseek-chat",
+    model: "deepseek/deepseek-v4.1-flash-1017",
   });
   try {
     const result = await deepSeekChat({
       apiKey: "k",
-      model: "deepseek-chat",
+      model: "deepseek/deepseek-v4.1-flash-1017",
       system: "prefix",
       user: "text",
     });
     assert.deepEqual(calls, ["https://api.deepseek.com/chat/completions"]);
     assert.equal(result.content, '{"ok":true}');
-    assert.equal(result.model, "deepseek-chat");
+    assert.equal(result.model, "deepseek/deepseek-v4.1-flash-1017");
   } finally {
     restore();
   }

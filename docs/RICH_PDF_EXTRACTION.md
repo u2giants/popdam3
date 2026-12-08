@@ -51,7 +51,7 @@ read-when: changing rich PDF extraction or its facets
 > **Pass 2 remaining:** ~19k eligible PDFs have no `pdf_text_samples.extracted_text` yet
 > — on-prem text extraction must run first, then re-run `rich-pdf-extract` (idempotent
 > via `source_text_sha256`). Model config: `admin_config.AI_TASK_MODELS.rich_pdf_extraction`
-> (defaults to `deepseek-chat` in code).
+> (the worker reads Claude models only; see `richPdfModelFromSetting`).
 
 This note records the 2026-07-09 discovery spike for scraping tech-pack and licensing-sheet PDFs into structured style data.
 
