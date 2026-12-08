@@ -118,7 +118,7 @@ describe("snapshot restore requests (popdam3#963)", () => {
     const i = src.indexOf("Move detection: same file relocated");
     const block = src.slice(i, i + 4000);
     expect(block).toMatch(/\.eq\("quick_hash", quickHash\)/);
-    expect(block).toMatch(/pickMoveCandidate\(/);
+    expect(block).toMatch(/(pick|findPaged)MoveCandidate\(/);
     const bridge = readFileSync(new URL("../../../../apps/bridge-agent/src/handlers/snapshot-tools.ts", import.meta.url), "utf-8");
     expect(bridge).toMatch(/\(restored \$\{day\}/);
   });
