@@ -25,11 +25,12 @@ import { MASTER_DATA_DEFAULT_PAGE_SIZE, MASTER_DATA_PAGE_SIZE_OPTIONS } from "@/
 import { flattenMasterDataPages, masterDataLoadStatus, masterDataLoadRetry, masterDataLoadRetryDelay, retryMasterDataLoad, shouldAutoFetchMasterDataNextPage } from "@/lib/master-data-loading";
 import { getMg01Options, getMg02Options, getMg03Options } from "@/lib/mg-lookup";
 import { refreshStyleTrackerBridgeWithRetry, StyleRowSavedBridgeRefreshError } from "@/lib/style-tracker-save";
+import { depthCellText, depthDisplayLabels, depthEditorValues, resolveDepthText, validateDepthChange } from "@/lib/style-tracker-depth";
 import { cn } from "@/lib/utils";
 import { type FieldKey, type StyleRow, type SheetColumn, type ReviewItem, type LinkCandidate, type JevRankingResponse, type DescriptionEditorOptions, type AuditCell, type SavedView } from "./styles/types";
 import { JEV_MATCH_FIELDS, configs, lightGridTheme, darkGridTheme } from "./styles/columns";
 import { valueFor, yesNoValue, numberValue, dateValue, googleDateDisplay, displayValueFor, normalized, fieldValue, fieldLabel, hasFieldMatch, hasManualResolution, fuzzyCandidate, statusFor, buildUpdate, columnLabel, auditTitle, auditDescription, formatAuditTime, fetchPropertyOptions, fetchSizeOptions, buildLicensorPropertyOptions, bulkDescriptionValue, validateDescriptionSelection, isColdLionDescription, matchStatusExplanation, isUserCreatedRow } from "./styles/helpers";
-import { refreshBridgeWithMeasurement, fetchRowsPage, fetchStyleRow, fetchCellAuditLog, activeViewStorageKey, fetchSavedViews, fetchCount, searchCandidates, searchManualCandidates, fetchCustomerOptions, fetchLicensorOptions, fetchDesignerOptions, fetchFactoryOptions, fetchPackagingTypeOptions } from "./styles/api";
+import { refreshBridgeWithMeasurement, fetchRowsPage, fetchStyleRow, fetchCellAuditLog, activeViewStorageKey, fetchSavedViews, fetchCount, searchCandidates, searchManualCandidates, fetchCustomerOptions, fetchLicensorOptions, fetchDesignerOptions, fetchFactoryOptions, fetchPackagingTypeOptions, fetchDepthOptions } from "./styles/api";
 import { DescriptionBuilderEditor, RowNumberCell, RowNumberHeader, RfqGroupCell } from "./styles/cells";
 
 LicenseManager.setLicenseKey("");
@@ -84,6 +85,7 @@ export default function StylesPage() {
   const designerOptionsQuery = useQuery({ queryKey: ["style-tracker-designer-options"], queryFn: fetchDesignerOptions });
   const factoryOptionsQuery = useQuery({ queryKey: ["style-tracker-factory-options"], queryFn: fetchFactoryOptions });
   const packagingTypeOptionsQuery = useQuery({ queryKey: ["style-tracker-packaging-type-options"], queryFn: fetchPackagingTypeOptions });
+  const depthOptionsQuery = useQuery({ queryKey: ["style-tracker-depth-options"], queryFn: fetchDepthOptions });
   const savedViewsQuery = useQuery({
     queryKey: ["style-tracker-views", user?.id, active.name],
     queryFn: () => fetchSavedViews(user?.id, active.name),
@@ -196,6 +198,7 @@ export default function StylesPage() {
 
   const customerOptionById = useMemo(() => new Map((customerOptionsQuery.data ?? []).map((option) => [option.id, option.name])), [customerOptionsQuery.data]);
   const designerOptionKeys = useMemo(() => new Set((designerOptionsQuery.data ?? []).map((name) => normalized(name))), [designerOptionsQuery.data]);
+  const depthLabels = useMemo(() => depthDisplayLabels(depthOptionsQuery.data ?? []), [depthOptionsQuery.data]);
   const packagingTypeOptionKeys = useMemo(() => new Set((packagingTypeOptionsQuery.data ?? []).map((name) => normalized(name))), [packagingTypeOptionsQuery.data]);
   const descriptionOptions = useMemo<DescriptionEditorOptions>(() => {
     const mg01Options = getMg01Options();
@@ -290,6 +293,14 @@ export default function StylesPage() {
         if (nextValue && !packagingTypeOptionKeys.has(normalized(nextValue))) {
           throw new Error("Choose a packaging type from the shared Packaging Types list.");
         }
+      }
+      if (column.optionKind === "depth") {
+        const nextId = value ? String(value) : null;
+        const depthError = validateDepthChange(nextId, row.staged_product_depth_id, depthOptionsQuery.data ?? []);
+        if (depthError) throw new Error(depthError);
+        const { error } = await (supabase as any).from("style_tracker_rows").update({ staged_product_depth_id: nextId }).eq("id", row.id);
+        if (error) throw error;
+        return;
       }
       const { error } = await (supabase as any).from("style_tracker_rows").update(buildUpdate(row, column, value)).eq("id", row.id);
       if (error) throw error;
@@ -636,6 +647,7 @@ export default function StylesPage() {
         editable: (params) => isAdmin &&
           column.typedField !== "license_status" &&
           (column.typedField !== "description" || Boolean(sizeOptionsQuery.data)) &&
+          (column.optionKind !== "depth" || Boolean(depthOptionsQuery.data)) &&
           !isColdLionDescription(params.data, column),
         cellEditor:
           column.date
@@ -652,7 +664,16 @@ export default function StylesPage() {
         cellEditorPopup: column.typedField === "description" ? true : undefined,
         cellEditorPopupPosition: column.typedField === "description" ? "under" : undefined,
         cellEditorParams:
-          column.typedField === "description"
+          column.optionKind === "depth"
+            ? (params: { data?: StyleRow }) => ({
+                values: depthEditorValues(depthOptionsQuery.data ?? [], params.data?.staged_product_depth_id),
+                allowTyping: true,
+                filterList: true,
+                highlightMatch: true,
+                searchType: "matchAny",
+                formatValue: (depthId: string) => depthLabels.get(depthId) ?? params.data?.staged_product_depth_label ?? depthId,
+              })
+            : column.typedField === "description"
             ? { options: descriptionOptions }
             : column.yesNo
             ? { values: ["Yes", "No"] }
@@ -677,7 +698,11 @@ export default function StylesPage() {
             : undefined,
         filter: column.date ? "agDateColumnFilter" : true,
         cellDataType: column.date ? "dateString" : column.number ? "number" : undefined,
-        valueFormatter: column.date ? (params) => googleDateDisplay(params.value) : undefined,
+        valueFormatter: column.date
+          ? (params) => googleDateDisplay(params.value)
+          : column.optionKind === "depth"
+            ? (params) => depthCellText(params.data, depthLabels)
+            : undefined,
         sortable: true,
         resizable: true,
         valueGetter: (params) =>
@@ -687,12 +712,16 @@ export default function StylesPage() {
             ? yesNoValue(valueFor(params.data, column))
             : column.number
             ? numberValue(valueFor(params.data, column))
+            : column.optionKind === "depth"
+            ? params.data?.staged_product_depth_id ?? null
             : column.optionKind === "customer"
             ? params.data?.customer_id ?? null
             : column.optionKind === "designer"
               ? displayValueFor(params.data, column)
               : valueFor(params.data, column),
-        filterValueGetter: column.optionKind === "customer" || column.optionKind === "designer" ? (params) => displayValueFor(params.data, column) : undefined,
+        filterValueGetter: column.optionKind === "depth"
+          ? (params) => depthCellText(params.data, depthLabels)
+          : column.optionKind === "customer" || column.optionKind === "designer" ? (params) => displayValueFor(params.data, column) : undefined,
         cellRenderer: column.linkKind
           ? (params: { data?: StyleRow }) => {
               const status = statusFor(params.data, column);
@@ -715,6 +744,30 @@ export default function StylesPage() {
           : undefined,
         valueSetter: (params) => {
           if (!params.data || !isAdmin || column.typedField === "license_status") return false;
+          if (column.optionKind === "depth") {
+            const options = depthOptionsQuery.data ?? [];
+            const raw = params.newValue == null ? "" : String(params.newValue).trim();
+            let nextId: string | null = raw || null;
+            if (raw && !options.some((option) => option.id === raw) && raw !== params.data.staged_product_depth_id) {
+              const resolved = resolveDepthText(raw, options, depthLabels);
+              if ("error" in resolved) {
+                toast.error("Depth not saved", { description: resolved.error });
+                return false;
+              }
+              nextId = resolved.id;
+            }
+            const depthError = validateDepthChange(nextId, params.data.staged_product_depth_id, options);
+            if (depthError) {
+              toast.error("Depth not saved", { description: depthError });
+              return false;
+            }
+            if (nextId === (params.data.staged_product_depth_id ?? null)) return false;
+            const option = options.find((item) => item.id === nextId);
+            params.data.staged_product_depth_id = nextId;
+            params.data.staged_product_depth_label = option?.label ?? null;
+            params.data.staged_product_depth_selectable = option ? option.selectable : null;
+            return true;
+          }
           if (column.typedField === "description") {
             const validationError = validateDescriptionSelection(params.newValue, descriptionOptions, params.oldValue);
             if (validationError) {
@@ -751,7 +804,7 @@ export default function StylesPage() {
         },
       })),
     ],
-    [active, isAdmin, customerOptionById, customerOptionsQuery.data, descriptionOptions, designerOptionKeys, designerOptionsQuery.data, factoryOptionsQuery.data, licensorOptionsQuery.data, packagingTypeOptionKeys, packagingTypeOptionsQuery.data, sizeOptionsQuery.data],
+    [active, isAdmin, customerOptionById, customerOptionsQuery.data, descriptionOptions, designerOptionKeys, designerOptionsQuery.data, factoryOptionsQuery.data, licensorOptionsQuery.data, packagingTypeOptionKeys, packagingTypeOptionsQuery.data, sizeOptionsQuery.data, depthOptionsQuery.data, depthLabels],
   );
 
   const loadStatus = masterDataLoadStatus({
@@ -816,6 +869,19 @@ export default function StylesPage() {
     }
     if (column.typedField === "designer" && value && !designerOptionKeys.has(normalized(String(value)))) throw new Error("The requested designer is not in the Creative Designer list.");
     if (column.optionKind === "packagingType" && value && !packagingTypeOptionKeys.has(normalized(String(value)))) throw new Error("The requested packaging type is not in the Packaging Types list.");
+    if (column.optionKind === "depth") {
+      if (!depthOptionsQuery.data) throw new Error("Depth editing is paused until the shared Depth list loads.");
+      const resolved = resolveDepthText(String(value ?? ""), depthOptionsQuery.data, depthLabels);
+      if ("error" in resolved) throw new Error(resolved.error);
+      for (let index = 0; index < selectedRows.length; index += 10) {
+        await Promise.all(selectedRows.slice(index, index + 10).map(async (row) => {
+          const { error } = await (supabase as any).from("style_tracker_rows").update({ staged_product_depth_id: resolved.id }).eq("id", row.id);
+          if (error) throw error;
+        }));
+      }
+      await queryClient.invalidateQueries({ queryKey: ["style-rows", active.name] });
+      return;
+    }
     const editableRows = selectedRows.filter((row) => !isColdLionDescription(row, column));
     if (!editableRows.length) throw new Error("Description comes from ColdLion for linked lines and cannot be edited here.");
     const editingDescription = column.typedField === "description";
