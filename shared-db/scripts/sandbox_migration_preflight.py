@@ -130,6 +130,7 @@ select exists (select 1 from landing) as populated,
 
 # Versions this route refuses outright, with the reason printed on refusal.
 SANDBOX_BLOCKED = {
+    "20261225163800": "#7555: its merge_factory base 20261225130500 is not in the sandbox ledger. Superseded by sandbox catch-up 20261225163801.",
     "20261225153610": "#7335: refused on sandbox (run 46549383438): its self-check names dflow_prod with live schema dflow. Superseded by 20261225153710.",
     "20261225152910": "#7294: production-only Item Master provider grant; the sandbox uses its own database identity.",
     "20261225152708": "#7272: production reissue of the Core Product Type -> HTS link half; sandbox uses 20261225152607.",
