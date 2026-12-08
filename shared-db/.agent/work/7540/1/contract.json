@@ -1,0 +1,47 @@
+{
+  "schema_version": 2,
+  "work_issue": 7540,
+  "generation": 1,
+  "evidence_parent": null,
+  "work_type": "structural",
+  "route": "claim-first",
+  "goal": "Transfer a Master Data row's staged Product Depth onto its linked DesignFlow item with the DesignFlow save stamp and audit row, and read the item's current Depth.",
+  "base_sha": "4ec2f27d8b697ac97583d434b8f2a3faf58d7b65",
+  "dispatcher": "Claude chat 9461996e on edge-dev4",
+  "worker": "claude",
+  "branch": "claude/1273-depth-transfer",
+  "worktree": "D:/repos/shared-db-wt-1273",
+  "allowed_paths": [
+    "supabase/migrations/20261225163500_dam_master_data_depth_transfer.sql",
+    "supabase/tests/dam_master_data_depth_transfer.sql"
+  ],
+  "file_writes": [
+    "supabase/migrations/20261225163500_dam_master_data_depth_transfer.sql",
+    "supabase/tests/dam_master_data_depth_transfer.sql"
+  ],
+  "db_reads": [
+    "table core.product_depth",
+    "table plm.style_tracker_item_bridge",
+    "table plm.item",
+    "table dflow_prod.users"
+  ],
+  "db_writes": [
+    "function public.transfer_style_tracker_staged_depth",
+    "function public.get_style_tracker_item_depth"
+  ],
+  "prohibited_actions": [
+    "Do not change any table shape.",
+    "Do not call either function against real rows on preview or production.",
+    "Do not apply migrations directly to production."
+  ],
+  "required_checks": [
+    "bash scripts/check-sql.sh",
+    "PostgreSQL 17 Depth transfer contract"
+  ],
+  "assumptions": [
+    "At runtime the transfer writes dflow_prod.itemHeader (item_depth_size, mod_user_fk, mod_time_date), inserts dflow_prod.AuditLog, and clears public.style_tracker_rows.staged_product_depth_id; these are data writes, not shape changes."
+  ],
+  "stop_conditions": [
+    "Stop on an object collision or when the ephemeral contract test cannot prove the transfer outcomes."
+  ]
+}
