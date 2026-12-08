@@ -13,7 +13,6 @@ export default defineRailway(() => {
   });
 
   return project("popdam", {
-    variables: { managed: false },
     resources: [popdam3],
   });
 });
