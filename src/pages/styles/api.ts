@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { filterStyleTrackerCandidates } from "@/lib/style-tracker-candidates";
 import { fetchMasterDataPageRanges, STYLE_TRACKER_ROW_SELECT, nextMasterDataPageOffset, shouldFetchNextMasterDataBatch, masterDataBatchRanges, type MasterDataBatchRange } from "@/lib/master-data-loading";
 import { bridgeWriteCounts } from "@/lib/style-tracker-save";
+import { attachStagedDepths, chunkIds, type DepthOption, type StagedDepth } from "@/lib/style-tracker-depth";
 import { type FieldKey, type StyleRow, type ReviewItem, type LinkCandidate, type PickerOption, type AuditLogEntry, type AuditCell, type SavedView } from "./types";
 import { MANUAL_CANDIDATE_LIMIT } from "./columns";
 import { designerCandidateScore, compactPickerOptions } from "./helpers";
@@ -38,7 +39,7 @@ export async function fetchRowsPage(sourceSheet: string, pageOffset: number) {
     if (!rows.length) return rows;
     const { data: statuses, error: statusError } = await (supabase as any).rpc("get_dam_style_tracker_license_status", { p_row_ids: rows.map((row) => row.id) });
     if (statusError) throw statusError;
-    return mergeComputedLicenseStatus(rows, statuses ?? []);
+    return attachStagedDepths(mergeComputedLicenseStatus(rows, statuses ?? []), await fetchStagedDepths(rows.map((row) => row.id))) as StyleRow[];
   };
 
   // PostgREST caps responses at 1,000 rows. The first page is a 1,000-row and
@@ -62,7 +63,7 @@ export async function fetchStyleRow(id: string) {
   const { data: statuses, error: statusError } = await (supabase as any)
     .rpc("get_dam_style_tracker_license_status", { p_row_ids: [id] });
   if (statusError) throw statusError;
-  return mergeComputedLicenseStatus([data as StyleRow], statuses ?? [])[0];
+  return attachStagedDepths(mergeComputedLicenseStatus([data as StyleRow], statuses ?? []), await fetchStagedDepths([id]))[0] as StyleRow;
 }
 
 export async function fetchCellAuditLog(cell: AuditCell | null) {
@@ -285,4 +286,26 @@ export async function fetchPackagingTypeOptions() {
     .limit(1000);
   if (error) throw error;
   return compactPickerOptions(data);
+}
+
+/** Staged Depth for the given Master Data rows, read in short id chunks. */
+export async function fetchStagedDepths(rowIds: string[]) {
+  const chunks = await Promise.all(chunkIds(rowIds).map(async (ids) => {
+    const { data, error } = await (supabase as any)
+      .schema("api")
+      .from("style_tracker_staged_product_depth")
+      .select("tracker_row_id, product_depth_id, label, selectable")
+      .in("tracker_row_id", ids);
+    if (error) throw error;
+    return (data ?? []) as StagedDepth[];
+  }));
+  return chunks.flat();
+}
+
+/** Active shared Depths, in DesignFlow's original order (api.product_depth_list). */
+export async function fetchDepthOptions() {
+  const { data, error } = await (supabase as any).schema("api").rpc("product_depth_list", { p_selected_ids: null, p_search: null, p_limit: 1000 });
+  if (error) throw error;
+  return ((data ?? []) as { id: string; code: string | null; label: string; selectable: boolean }[])
+    .map((row): DepthOption => ({ id: row.id, code: row.code, label: row.label, selectable: row.selectable }));
 }

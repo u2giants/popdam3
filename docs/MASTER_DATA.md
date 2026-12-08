@@ -144,6 +144,7 @@ canonical item links. A pre-refresh database backup was taken before replacement
 - `Originally Designed For` (Licensed) and `Special Customer` (Generic) are canonical Customer relationships. Their dropdown reads `api.dam_customer_list`, displays `display_name` with `name` as the fallback, and saves `public.style_tracker_rows.customer_id` (`core.customer.id`). Customer names are not copied on selection, so later renames do not break or stale the relationship. Legacy imported customer text remains only on rows that could not be backfilled unambiguously and disappears when a user selects a canonical Customer.
 - `Designer` uses active `core.creative_designer` rows as its picker. Linked rows display and filter by `canonical_designer_name` from `public.style_tracker_rows_with_bridge`; unresolved imported designer text remains visible as a fallback. Saving a picker value keeps the audited sheet text in sync and refreshes `plm.style_tracker_item_bridge`, whose `creative_designer_id` is the canonical foreign key.
 - `Packaging Type` appears in both Licensed and Generic tabs and uses the active `core.packaging_type` list as its cell picker. The selected display name is stored in each row's flexible `row_data.packaging_type` field; this does not duplicate or modify the shared lookup table.
+- `Depth` appears in both Licensed and Generic tabs (after Packaging Type). It offers the active shared Depth list from `api.product_depth_list()` and stores the canonical id in `public.style_tracker_rows.staged_product_depth_id`; the grid reads it back through `api.style_tracker_staged_product_depth` by loaded row ids (`src/lib/style-tracker-depth.ts`). Repeated labels show their code. A retired Depth already on a row stays visible as "(inactive)"; new choices must be active (the database trigger enforces this too). The value is staged for transfer to the linked DesignFlow item ([#1273](https://github.com/u2giants/popdam3/issues/1273)); staged Depth edits are not yet written to the cell audit log, which records only `row_data` and customer changes.
 - `Catalog Image` is intentionally absent from both tabs. Its legacy imported
   value may remain in `row_data`, but it is not displayed or edited in Master
   Data.
@@ -294,7 +295,7 @@ Picker sources:
 
 - MG01, MG02, and MG03 use the human-readable MerchGroup values in `src/lib/mg-lookup.ts`, in that order. The saved description contains the labels, not the one-character ERP codes.
 - `core.property` has the property name and `licensor_id`; the UI shows the property picker as `Licensor Property`, so users browse by property but the final description includes the licensor automatically.
-- The Description editor uses the shared Product Size picker. Product Depth has a separate shared list and is tracked on [#1273](https://github.com/u2giants/popdam3/issues/1273).
+- The Description editor uses the shared Product Size picker. Product Depth is its own `Depth` column using the shared Depth list; carryover to DesignFlow is tracked on [#1273](https://github.com/u2giants/popdam3/issues/1273).
 
 Do not add browser-side PLM calls for these pickers. Add or update shared picker tables/RPCs in canonical `popcre/shared-db`, then consume them from the Master Data page.
 
