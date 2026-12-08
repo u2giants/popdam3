@@ -1,8 +1,16 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { isStale, validateShortDescription, buildShortDescriptionMessages } from "./item-short-description.js";
+import { isStale, validateShortDescription, buildShortDescriptionMessages, pickShortDescriptionModels, parseShortDescriptionReply, DEFAULT_SHORT_DESCRIPTION_MODEL } from "./item-short-description.js";
 
 describe("item short description", () => {
+  it("uses its own settings, never ERP sorting's, with DeepSeek as default and backup", () => {
+    assert.deepEqual(pickShortDescriptionModels({ text_classification: "anthropic/claude-3.5-haiku" }), { primary: DEFAULT_SHORT_DESCRIPTION_MODEL, fallback: DEFAULT_SHORT_DESCRIPTION_MODEL });
+    assert.deepEqual(pickShortDescriptionModels({ item_short_description: "subq-direct/subq-savant-1.4" }), { primary: "subq-direct/subq-savant-1.4", fallback: "deepseek/deepseek-v4.1-flash-1017" });
+  });
+  it("reads a plain-text JSON reply", () => {
+    assert.equal(parseShortDescriptionReply('{"short_description": "Snoopy Easter Plaque"}'), "Snoopy Easter Plaque");
+    assert.throws(() => parseShortDescriptionReply("Snoopy"));
+  });
   it("trims and accepts a short label", () => {
     assert.equal(validateShortDescription({ short_description: '  "Snoopy Easter Plaque." ' }), "Snoopy Easter Plaque");
   });
