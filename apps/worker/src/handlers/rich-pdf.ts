@@ -13,6 +13,7 @@
  * version); a PDF whose text and prompt are unchanged is skipped on re-run.
  */
 
+import { requirePooledModel } from "../model-pool.js";
 import { createHash } from "node:crypto";
 import { db } from "../supabase.js";
 import { config } from "../config.js";
@@ -457,6 +458,8 @@ export async function handleRichPdfExtract(opState: OpState): Promise<BatchResul
     return { ok: false, done: false, error: "No Anthropic API key configured (set ANTHROPIC_API_KEY in POP Admin Portal or worker env)" };
   }
   const activeModel = richPdfModelFromSetting(sharedFeature?.primary_model);
+  // Model Pool enforcement: the Claude model this reader actually calls must be ticked.
+  await requirePooledModel(`anthropic-direct/${activeModel}`);
   const offset = typeof opState.cursor === "number" ? opState.cursor : 0;
   const groups = new Set<string>();
 

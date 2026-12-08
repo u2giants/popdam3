@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { requirePooledModel } from "./model-pool.js";
 import { PreSubmissionError } from "./batch-submission-error.js";
 import { getGoogleAiApiKey } from "./google-ai-key.js";
 import { getOpenRouterApiKey } from "./openrouter-key.js";
@@ -129,6 +130,7 @@ export async function prepareProviderBatch(
   provider: DurableBatchProvider,
   items: OpenRouterBatchSubmission[],
 ): Promise<PreparedProviderBatch> {
+  for (const model of new Set(items.map((item) => item.request.model))) await requirePooledModel(model);
   return provider === "google-gemini" ? prepareGeminiBatch(items) : prepareOpenRouterBatch(items);
 }
 

@@ -11,6 +11,7 @@
  * Key: admin_config.SCALEDOWN_API_KEY, managed in Settings → Processing → AI
  * Tagging. The Railway environment value remains a rollout fallback.
  */
+import { requirePooledModel } from "./model-pool.js";
 import { getScaleDownApiKey } from "./provider-api-key.js";
 
 export const SCALEDOWN_PREFIX = "scaledown/";
@@ -60,6 +61,7 @@ export async function scaleDownTagImage(
   timeoutMs: number,
   apiKey?: string,
 ): Promise<{ tagData: Record<string, unknown>; usage: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number } }> {
+  await requirePooledModel(model);
   const selectedApiKey = apiKey ?? await getScaleDownApiKey();
   if (!selectedApiKey) throw new Error("ScaleDown API key is not configured in Settings");
   const resp = await fetch(SCALEDOWN_URL, {

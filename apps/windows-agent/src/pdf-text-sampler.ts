@@ -67,6 +67,8 @@ export interface AiConfig {
   scaleDownApiKey?: string;
   /** Per-task model overrides from AI_TASK_MODELS admin config */
   aiTaskModels?: Record<string, string>;
+  /** admin_config.AI_MODEL_POOL from agent-api; enforced before any AI call. */
+  modelPool?: unknown;
   /** Server-side direct provider route, bound to the current PopSG PDF lease. */
   directPdfVision?: (page: Buffer) => Promise<string>;
 }

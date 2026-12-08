@@ -19,6 +19,7 @@ import {
   upsertConfigRowsAtomically,
   withValidatedCounterparts,
 } from "../_shared/direct-batch-model.ts";
+import { unpooledAssignments } from "../_shared/model-pool-core.ts";
 import { isAdminConfigSecretKey, redactAdminConfigSecret } from "../_shared/admin-config-secret.ts";
 import { requiredAuth } from "../_shared/admin-action-access.ts";
 
@@ -226,6 +227,29 @@ async function handleGetConfig(body: Record<string, unknown>) {
 
 // ── Route: set-config ───────────────────────────────────────────────
 
+async function modelPoolSaveRefusal(
+  db: ReturnType<typeof serviceClient>,
+  entries: Record<string, unknown>,
+): Promise<string | null> {
+  const touches = ["AI_MODEL_POOL", "AI_TASK_MODELS", "PDF_EXTRACTION_CONFIG"].some((k) => entries[k] !== undefined);
+  if (!touches) return null;
+  const missing = ["AI_MODEL_POOL", "AI_TASK_MODELS", "PDF_EXTRACTION_CONFIG"].filter((k) => entries[k] === undefined);
+  const stored: Record<string, unknown> = {};
+  if (missing.length) {
+    const { data, error } = await db.from("admin_config").select("key, value").in("key", missing);
+    if (error) return `Could not verify the Model Pool: ${error.message}`;
+    for (const row of (data ?? []) as Array<{ key: string; value: unknown }>) stored[row.key] = row.value;
+  }
+  const pick = (k: string) => entries[k] !== undefined ? entries[k] : stored[k];
+  const pool = pick("AI_MODEL_POOL");
+  const taskModels = { ...((pick("AI_TASK_MODELS") as Record<string, unknown> | null) ?? {}) };
+  const pdfModel = (pick("PDF_EXTRACTION_CONFIG") as Record<string, unknown> | null)?.ai_vision_model_id;
+  if (typeof pdfModel === "string" && pdfModel.trim()) taskModels["pdf_sample_vision"] = pdfModel;
+  const bad = unpooledAssignments(taskModels, pool);
+  if (!bad.length) return null;
+  return `Model Pool refused this save: ${bad.map(([task, model]) => `${task} = ${model}`).join(", ")} ${bad.length === 1 ? "is" : "are"} not in the Model Pool. Tick ${bad.length === 1 ? "it" : "them"} in Step 1 · Model Pool, or pick a pooled model.`;
+}
+
 async function handleSetConfig(
   body: Record<string, unknown>,
   userId: string,
@@ -267,6 +291,10 @@ async function handleSetConfig(
   }
 
   const db = serviceClient();
+  // Model Pool enforcement: no saved assignment may name an unticked model,
+  // and the pool may not drop a model that is still assigned.
+  const poolRefusal = await modelPoolSaveRefusal(db, entries);
+  if (poolRefusal) return err(poolRefusal, 400);
   // The model/key invariant is checked against the counterpart row we read,
   // and that validated counterpart is rewritten in the SAME single upsert.
   // Concurrent saves then leave one request's validated pair, never a mix.
