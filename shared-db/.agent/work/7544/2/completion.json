@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "work_issue": 7544,
+  "pr": 7545,
+  "outcome": "ready-for-merge",
+  "migration_versions": [
+    "20261225163600"
+  ],
+  "contract_ref": "refs/db-contracts/7544/2",
+  "contract_sha256": "b0928f0f187ac9180eb2789a72cd4eb0c1791398b7371dbf109b564c6d7a8177",
+  "base_sha": "e74ead63a32d06864715c8d724f2abf9f8f51067",
+  "head_sha": "da4782c508d84881a19a7da766f5b31ebf695c07",
+  "files_changed": [
+    "supabase/migrations/20261225163600_dam_master_data_depth_transfer_fix.sql",
+    "supabase/tests/dam_master_data_depth_transfer.sql"
+  ],
+  "db_reads": [
+    "table core.product_depth",
+    "table plm.style_tracker_item_bridge",
+    "table plm.item",
+    "table dflow_prod.users"
+  ],
+  "db_writes": [
+    "function public.transfer_style_tracker_staged_depth",
+    "function public.get_style_tracker_item_depth"
+  ],
+  "checks": [
+    {
+      "command": "bash scripts/check-sql.sh",
+      "exit_code": 0,
+      "evidence": "Static SQL, version ordering, verify cost, and PL/pgSQL checks passed."
+    },
+    {
+      "command": "PostgreSQL 17 Depth transfer contract",
+      "exit_code": 0,
+      "evidence": "Long DesignFlow user name and email fallback stamp a 20-character mod_user_fk with the full name in AuditLog; a failing row returns failed with error_message while the other rows transfer; all prior cases pass. Against the unfixed function the test reproduces the varchar(20) error."
+    },
+    {
+      "command": "Production read-only EXPLAIN ANALYZE, 1,000 License.Style rows",
+      "exit_code": 0,
+      "evidence": "Before 65,704 ms with sequential scans on itemHeader; after 80 ms with an index scan on itemheader_item_num_id_uq; same 915 rows."
+    }
+  ],
+  "assumptions_resolved": [
+    "Production itemHeader.mod_user_fk is varchar(20), item_depth_size varchar(50), AuditLog.username varchar(255)."
+  ],
+  "stop_conditions_hit": []
+}
