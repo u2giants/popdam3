@@ -26,6 +26,7 @@ import {
 } from "../canonical-erp-items.js";
 import { getSubqApiKey } from "../provider-api-key.js";
 import { isSubqDirectModel, SubqError } from "../subq.js";
+import { decideChoice, isDecisionModel } from "../decisions.js";
 import {
   classifyBatchWithSubq,
   ERP_BATCH_TASK_KEY,
@@ -33,10 +34,32 @@ import {
   SUBQ_PROMPT_VERSION,
   type BatchAnswer,
   ERP_OWNER_RULINGS,
+  ownerRulingCategory,
 } from "./erp-subq-batch.js";
 
 const ERP_ITEM_PROMPT_VERSION = "v3";
 const DEFAULT_CLASSIFICATION_MODEL = "anthropic/claude-3.5-haiku";
+/**
+ * Product-category sorting models, picked by the 2026-12-08 bake-off
+ * (docs/decisions/2026-12-08-erp-sorting-decision-model.md): Liquid D1.3 Ultra
+ * first, SubQ Snap 1.3 (a separate provider) when it fails. Overridden by
+ * AI_TASK_MODELS.erp_classification_batch / erp_classification_batch_fallback.
+ */
+export const DEFAULT_SORTING_MODEL = "liquid/d1.3-ultra";
+export const DEFAULT_SORTING_FALLBACK_MODEL = "subq-direct/subq-snap-1.3";
+export const ERP_BATCH_FALLBACK_TASK_KEY = "erp_classification_batch_fallback";
+const DECISION_PROMPT_VERSION = "decision-v1";
+export const ERP_DECISION_INSTRUCTIONS = "Sort this POP Creations home decor product into exactly one category.";
+export const ERP_DECISION_CRITERIA: Record<string, string> = {
+  Wall: "Hangs on a wall: wall art, wall signs, letters/plaques, canvas, wall frames, mirrors, MDF letters, MDF boxes, shadowboxes, printed glass, tall MDF signs with easel back, and functional wall items (corkboards, memo/dry-erase/chalk/letter boards, pegboards, wall shelves, hooks, key holders, wall calendars, coat racks).",
+  Tabletop: "Sits on a table: small photo frames (incl. die-cut MDF photo frames), MDF blocks, wood piggy banks, decorative objects, figurines, candle holders, vases, easels.",
+  Clock: "Any type of clock.",
+  Storage: "Boxes, baskets, bins, organizers, chests, cabinets.",
+  Workspace: "Desk organizers, office supplies, pen holders, paperweights, desk lamps, lap desks, perpetual or countdown desk calendars.",
+  Floor: "Doormats (coir, rubber, outdoor, shaped) and all floor mats, floor lamps, large floor sculptures, plant stands, umbrella stands.",
+  Garden: "Outdoor decor, planters (incl. paint-your-own planter kits), garden statues, wind chimes, outdoor signs. Never doormats.",
+  Other: "Only when no other category applies.",
+};
 const CATEGORIES = ["Wall", "Tabletop", "Clock", "Storage", "Workspace", "Floor", "Garden", "Other"];
 /**
  * The ColdLion mirror carries mGCategory as '' (empty string) on every item
@@ -85,12 +108,19 @@ export async function getClassificationModel(): Promise<string> {
 }
 
 let cachedBatchModel: string | null = null;
+let cachedBatchFallback = DEFAULT_SORTING_FALLBACK_MODEL;
 let batchCacheExpires = 0;
+
+/** Fallback sorting model (AI_TASK_MODELS.erp_classification_batch_fallback, default SubQ Snap 1.3). */
+export async function getBatchFallbackModel(): Promise<string> {
+  await getBatchClassificationModel();
+  return cachedBatchFallback;
+}
 
 /**
  * Batch sorting model (admin_config.AI_TASK_MODELS.erp_classification_batch).
  * Only product-category sorting reads it; the short-description writer keeps
- * using text_classification. Blank means the per-item path runs.
+ * using text_classification. Blank means the decision-model default.
  */
 export async function getBatchClassificationModel(): Promise<string> {
   if (cachedBatchModel !== null && Date.now() < batchCacheExpires) return cachedBatchModel;
@@ -105,7 +135,8 @@ export async function getBatchClassificationModel(): Promise<string> {
   }
   if (error) throw new Error(`Could not read AI_TASK_MODELS: ${error.message}`);
   const models = data?.value as Record<string, string> | null;
-  cachedBatchModel = (models?.[ERP_BATCH_TASK_KEY] ?? "").trim();
+  cachedBatchModel = (models?.[ERP_BATCH_TASK_KEY] ?? "").trim() || DEFAULT_SORTING_MODEL;
+  cachedBatchFallback = (models?.[ERP_BATCH_FALLBACK_TASK_KEY] ?? "").trim() || DEFAULT_SORTING_FALLBACK_MODEL;
   batchCacheExpires = Date.now() + 60_000;
   return cachedBatchModel;
 }
@@ -549,8 +580,12 @@ export async function handleClassifyErpCategories(
 ): Promise<BatchResult> {
   const client = db();
   const batchModel = await getBatchClassificationModel();
-  const useSubq = isSubqDirectModel(batchModel);
-  const apiKey = useSubq ? await getSubqApiKey() : (await getOpenRouterApiKey()) || config.anthropicApiKey;
+  const useDecision = isDecisionModel(batchModel);
+  const useSubq = !useDecision && isSubqDirectModel(batchModel);
+  const fallbackModel = useDecision ? await getBatchFallbackModel() : "";
+  const keyFor = async (model: string) => isSubqDirectModel(model) ? await getSubqApiKey() : (await getOpenRouterApiKey()) || config.anthropicApiKey;
+  const apiKey = await keyFor(batchModel);
+  const fallbackKey = fallbackModel ? await keyFor(fallbackModel) : "";
   if (!apiKey) {
     return {
       ok: false,
@@ -562,12 +597,12 @@ export async function handleClassifyErpCategories(
   }
 
   // Read model from admin_config (cached)
-  const classificationModel = useSubq ? batchModel : await getClassificationModel();
+  const classificationModel = useSubq || useDecision ? batchModel : await getClassificationModel();
 
   // Under the old 45s edge function these were 5/80/50. The persistent worker
   // has no timeout, so we can classify more candidates per tick. SubQ sorts a
   // whole batch in one slow call, so it takes a larger batch.
-  const batchSize = useSubq ? SUBQ_BATCH_SIZE : 15;
+  const batchSize = useSubq || useDecision ? SUBQ_BATCH_SIZE : 15;
   const scanWindow = 200;
   const maxScanWindows = useSubq ? 100 : 20;
   let scanAfter = erpKeysetAfter(opState.cursor);
@@ -738,6 +773,48 @@ export async function handleClassifyErpCategories(
       if (insertError) {
         failed++;
         logger.warn("erp-classify: failed to save SubQ result", { external_id: item.source_id, error: insertError.message });
+        continue;
+      }
+      classified++;
+      continue;
+    }
+
+    if (useDecision) {
+      const description = (item.item_description || item.style_number || "").replace(/\s+/g, " ").trim();
+      let decided: { choice: string; probability: number } | null = null;
+      let usedModel = classificationModel;
+      for (const [model, key] of [[classificationModel, apiKey], [fallbackModel, fallbackKey]] as const) {
+        if (!model || !key || !isDecisionModel(model)) continue;
+        try {
+          decided = await decideChoice({ model, apiKey: key, state: description, instructions: ERP_DECISION_INSTRUCTIONS, criteria: ERP_DECISION_CRITERIA });
+          usedModel = model;
+          break;
+        } catch (e) {
+          logger.warn("erp-classify: decision model failed", { model, external_id: item.source_id, error: String(e) });
+        }
+      }
+      if (!decided) { failed++; continue; }
+      const forced = ownerRulingCategory(description);
+      const overridden = forced && forced !== decided.choice ? decided.choice : undefined;
+      const category = forced ?? decided.choice;
+      const confidence = overridden ? 1 : decided.probability;
+      const { error: insertError } = await client.from("product_category_predictions").insert({
+        erp_item_id: null,
+        external_id: canonicalItemKey(item),
+        predicted_category: category,
+        confidence,
+        rationale: overridden
+          ? `Owner ruling overrode ${usedModel}'s category ${overridden}`
+          : `Sorted by decision model ${usedModel}`,
+        classification_source: overridden ? "rule" : "ai",
+        ai_model: overridden ? null : usedModel,
+        ai_prompt_version: overridden ? null : DECISION_PROMPT_VERSION,
+        status: confidence >= 0.65 ? "auto_applied" : "pending",
+        input_context: { style_number: item.style_number, item_description: item.item_description, raw_mg_fields: rawMgFields },
+      });
+      if (insertError) {
+        failed++;
+        logger.warn("erp-classify: failed to save decision result", { external_id: item.source_id, error: insertError.message });
         continue;
       }
       classified++;
