@@ -40,6 +40,7 @@ const SG_INGESTABLE_EXTENSIONS = new Set([
   "png",
 ]);
 
+import { modelPoolRefusal, unpooledAssignments } from "../_shared/model-pool-core.ts";
 import { groupAssetLookupPaths } from "../_shared/asset-lookup-groups.ts";
 import {
   handleClaimTiffJob,
@@ -257,6 +258,7 @@ const HEARTBEAT_CONFIG_KEYS_BRIDGE = [
   "SCALEDOWN_API_KEY",
   "AI_MODELS",
   "AI_TASK_MODELS",
+  "AI_MODEL_POOL",
   "PDF_EXTRACTION_CONFIG",
   "PDF_TEXT_SAMPLE_REQUEST",
   "PDF_BACKFILL",
@@ -291,6 +293,7 @@ const HEARTBEAT_CONFIG_KEYS_WINDOWS = [
   "OPENAI_ROUTE",
   "SCALEDOWN_API_KEY",
   "AI_TASK_MODELS",
+  "AI_MODEL_POOL",
   "AI_MODELS",
   "COMPAT_AUDIT_REQUEST", // windows-only: OCR runs on Windows agent to avoid NAS CPU load
   "COMPAT_AUDIT_PREVIEW_REQUEST",
@@ -870,6 +873,23 @@ async function handleHeartbeat(
         }
         const legacyPdfCfg = (configMap.PDF_EXTRACTION_CONFIG as Record<string, unknown>) || null;
         const sharedPdfSampleModel = sharedTaskModels.pdf_sample_vision;
+        // Model Pool enforcement: an unticked model is never handed to an agent.
+        // It is blanked (the agent then fails loudly with "no model") and named in
+        // model_pool_refusals; newer agents also check model_pool themselves.
+        const modelPool = configMap.AI_MODEL_POOL ?? null;
+        const deliveredTaskModels: Record<string, string> = {
+          ...((configMap.AI_TASK_MODELS as Record<string, string>) || {}),
+          ...sharedTaskModels,
+        };
+        const deliveredPdf = sharedPdfSampleModel ? { ...(legacyPdfCfg ?? {}), ai_vision_model_id: sharedPdfSampleModel } : legacyPdfCfg;
+        const modelPoolRefusals: string[] = [];
+        for (const [task, model] of unpooledAssignments(deliveredTaskModels, modelPool)) {
+          deliveredTaskModels[task] = "";
+          modelPoolRefusals.push(modelPoolRefusal(model, modelPool) ?? model);
+        }
+        const pdfVisionModel = typeof deliveredPdf?.ai_vision_model_id === "string" ? deliveredPdf.ai_vision_model_id.trim() : "";
+        const pdfRefusal = pdfVisionModel ? modelPoolRefusal(pdfVisionModel, modelPool) : null;
+        if (pdfRefusal) modelPoolRefusals.push(pdfRefusal);
         return {
           anthropic_api_key: sharedKeys.get("anthropic") || (configMap.ANTHROPIC_API_KEY as string) || "",
           google_ai_api_key: sharedKeys.get("google") || (configMap.GOOGLE_AI_API_KEY as string) || "",
@@ -879,11 +899,10 @@ async function handleHeartbeat(
           openai_route: (configMap.OPENAI_ROUTE as string) === "openrouter" ? "openrouter" : "direct",
           scaledown_api_key: sharedKeys.get("scaledown") || (configMap.SCALEDOWN_API_KEY as string) || "",
           models: (configMap.AI_MODELS as unknown[]) || [],
-          ai_task_models: {
-            ...((configMap.AI_TASK_MODELS as Record<string, string>) || {}),
-            ...sharedTaskModels,
-          },
-          pdf_extraction: sharedPdfSampleModel ? { ...(legacyPdfCfg ?? {}), ai_vision_model_id: sharedPdfSampleModel } : legacyPdfCfg,
+          ai_task_models: deliveredTaskModels,
+          pdf_extraction: pdfRefusal ? { ...(deliveredPdf ?? {}), ai_vision_model_id: "" } : deliveredPdf,
+          model_pool: modelPool,
+          model_pool_refusals: modelPoolRefusals,
         };
       })(),
     },
@@ -3994,6 +4013,10 @@ async function handleTranscribeStyleGuidePdfPage(body: Record<string, unknown>, 
   const settingsKey = typeof metaKeyRow?.value === "string" ? metaKeyRow.value.trim() : "";
   const apiKey = sharedMetaKey || (metaKeyRow ? settingsKey : Deno.env.get("META_API_KEY") ?? "");
   if (!apiKey) return err("PopSG PDF transcription provider is not configured", 503);
+  const { data: poolRow, error: poolError } = await db.from("admin_config").select("value").eq("key", "AI_MODEL_POOL").maybeSingle();
+  if (poolError) return err("PopSG PDF transcription could not read the Model Pool", 503);
+  const poolRefusal = modelPoolRefusal(model, poolRow?.value ?? null);
+  if (poolRefusal) return err(`MODEL_NOT_IN_POOL: ${poolRefusal}`, 403);
   let text: string;
   try {
     text = await transcribePopSgPdfPage(model, apiKey, body.image_base64 as string);

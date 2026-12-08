@@ -10,6 +10,8 @@
  * Short cache TTL (15s) lets a new Colab session take effect without restarting Railway.
  */
 
+import { isModelNotInPoolError } from "./model-pool-core.js";
+import { requirePooledModel } from "./model-pool.js";
 import { config } from "./config.js";
 import { db } from "./supabase.js";
 import { logger } from "./logger.js";
@@ -48,6 +50,7 @@ export function colabModelId(model: string): string {
 }
 
 export function isTerminalColabVisionApiError(error: unknown): boolean {
+  if (isModelNotInPoolError(error)) return true;
   if (!(error instanceof ColabVisionApiError)) return false;
   return error.status === 401 || error.status === 403 || error.status === 404 || error.status === 429 || error.status >= 500;
 }
@@ -257,6 +260,7 @@ export async function colabChatCompletion(
   timeoutMs = DEFAULT_TIMEOUT_MS,
   options?: { baseUrl?: string; fetchImpl?: typeof fetch },
 ): Promise<ChatCompletionResult> {
+  await requirePooledModel(request.model);
   const targetModel = colabModelId(request.model);
   const baseUrl = options?.baseUrl
     ? validateColabBaseUrl(options.baseUrl)

@@ -13,6 +13,7 @@
  * The request streams so response headers arrive at once; a non-streaming
  * call can sit silent for longer than undici's 300 s header timeout.
  */
+import { requirePooledModel } from "./model-pool.js";
 
 export const SUBQ_MODEL_PREFIX = "subq-direct/";
 const SUBQ_URL = "https://api.subq.ai/v1/chat/completions";
@@ -88,6 +89,7 @@ export async function subqChat(opts: SubqChatOptions): Promise<{ content: string
     maxRetries = 2,
     fetchImpl = fetch,
   } = opts;
+  await requirePooledModel(model);
   if (!apiKey) throw new SubqError("SubQ API key not configured (admin_config.SUBQ_API_KEY or SUBQ_API_KEY env)");
 
   const body = JSON.stringify({

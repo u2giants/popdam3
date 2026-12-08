@@ -124,6 +124,7 @@ let cloudOpenAiRoute: "direct" | "openrouter" = "direct";
 let cloudScaleDownApiKey = "";
 let cloudAiModels: AiModelDef[] = [];
 let cloudAiTaskModels: Record<string, string> = {};
+let cloudModelPool: unknown = null;
 let cloudPdfExtractionConfig: { ai_vision_model_id: string } | null = null;
 
 // Indra OCR engine status — checked at startup, reported on every heartbeat so
@@ -357,6 +358,7 @@ async function applyCloudConfig(response: api.WindowsHeartbeatResponse) {
     if (ai.scaledown_api_key) cloudScaleDownApiKey = ai.scaledown_api_key;
     if (Array.isArray(ai.models) && ai.models.length > 0) cloudAiModels = ai.models as AiModelDef[];
     if (ai.ai_task_models && typeof ai.ai_task_models === "object") cloudAiTaskModels = ai.ai_task_models as Record<string, string>;
+    if ("model_pool" in ai) cloudModelPool = (ai as { model_pool?: unknown }).model_pool ?? null;
     if (ai.pdf_extraction !== undefined) {
       cloudPdfExtractionConfig = (ai.pdf_extraction as { ai_vision_model_id: string } | null) ?? null;
     }
@@ -394,7 +396,7 @@ const heartbeatCommandHandlers = createWindowsCommandHandlers({
       openAiApiKey: cloudOpenAiApiKey,
       openAiRoute: cloudOpenAiRoute,
       scaleDownApiKey: cloudScaleDownApiKey,
-      aiTaskModels: cloudAiTaskModels,
+      aiTaskModels: cloudAiTaskModels, modelPool: cloudModelPool,
     });
   },
   runPdfBackfill: () => {
@@ -408,7 +410,7 @@ const heartbeatCommandHandlers = createWindowsCommandHandlers({
       openAiApiKey: cloudOpenAiApiKey,
       openAiRoute: cloudOpenAiRoute,
       scaleDownApiKey: cloudScaleDownApiKey,
-      aiTaskModels: cloudAiTaskModels,
+      aiTaskModels: cloudAiTaskModels, modelPool: cloudModelPool,
     });
   },
   runStyleGuidePdfBackfill: () => runStyleGuidePdfBackfill(agentId, toSgUncPath, {
@@ -420,7 +422,7 @@ const heartbeatCommandHandlers = createWindowsCommandHandlers({
     openAiApiKey: cloudOpenAiApiKey,
     openAiRoute: cloudOpenAiRoute,
     scaleDownApiKey: cloudScaleDownApiKey,
-    aiTaskModels: cloudAiTaskModels,
+    aiTaskModels: cloudAiTaskModels, modelPool: cloudModelPool,
   }),
   triggerImmediateUpdate: (force) => (force ? triggerImmediateUpdate(agentId, true) : triggerImmediateUpdate(agentId)),
   forceRestart: () => process.exit(RESTART_EXIT_CODE),

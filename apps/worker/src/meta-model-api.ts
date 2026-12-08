@@ -1,4 +1,6 @@
+import { isModelNotInPoolError } from "./model-pool-core.js";
 import { fetch as undiciFetch, type RequestInit as UndiciRequestInit, type Response as UndiciResponse } from "undici";
+import { requirePooledModel } from "./model-pool.js";
 import { accountFingerprint } from "./batch-provider.js";
 import type { ChatCompletionRequest, ChatCompletionResult, ChatMessage, OpenRouterProviderInfo } from "./openrouter.js";
 import { AmbiguousBatchSubmissionError, classifySubmissionHttpFailure, DefinitiveBatchRejectionError, PreSubmissionError } from "./batch-submission-error.js";
@@ -41,6 +43,7 @@ export function metaModelId(model: string): string {
 }
 
 export function isTerminalMetaModelApiError(error: unknown): boolean {
+  if (isModelNotInPoolError(error)) return true;
   if (!(error instanceof MetaModelApiError)) return false;
   const body = error.body.toLowerCase();
   return error.status === 401 || error.status === 402 || error.status === 403 || error.status === 429 || error.status >= 500 ||
@@ -322,6 +325,7 @@ export async function metaChatCompletion(
   timeoutMs = DEFAULT_TIMEOUT_MS,
   retryDelaysMs: number[] = MODEL_NOT_FOUND_RETRY_DELAYS_MS,
 ): Promise<ChatCompletionResult> {
+  await requirePooledModel(request.model);
   if (!apiKey) throw new MetaModelApiError(401, "Meta API key is not configured in Settings");
 
   let response: UndiciResponse;
@@ -398,6 +402,7 @@ export function parseMetaResponse(raw: unknown, model: string): ChatCompletionRe
 
 /** One non-idempotent create. Any lost acknowledgement remains ambiguous. */
 export async function createStoredMetaResponse(apiKey: string, request: ChatCompletionRequest, timeoutMs = DEFAULT_TIMEOUT_MS, reservationOwner = "anonymous-meta-create", beforePost?: () => void): Promise<string> {
+  await requirePooledModel(request.model);
   const body = buildMetaResponsesBody(request); // Reject an invalid override before reserving any capacity.
   if (metaAsyncBusy(reservationOwner) || asyncCreating.has(reservationOwner)) throw new PreSubmissionError("Another Meta generation is still pending");
   asyncReservations.set(reservationOwner, null);
