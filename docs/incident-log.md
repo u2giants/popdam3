@@ -9,6 +9,14 @@ read-when: debugging a familiar symptom before re-investigating
 
 Moved verbatim from `AGENTS.md` on 2026-09-18 to keep the router under its size cap. Add new entries here, then add a one-line title to the index in `AGENTS.md` → Critical incidents.
 
+## 2026-12-08: Accidental live Depth carryover onto DesignFlow item MFZ14HPHP01 (reverted)
+
+What happened: during the live #1273 Depth proof at 12:39 AM EST, the Master Data grid refreshed and scrolled under the cursor. Depth `1in` was saved on the neighbouring row MFZ14HPHP01. The carryover wrote `1in` onto DesignFlow item 5170, which previously had `0`, with AuditLog row 694540.
+
+Fix: reverted at about 12:40 AM EST with a guarded one-row update. The original Depth, editor and timestamp were restored. AuditLog row 694541 records the revert, and both rows are kept. No other row changed.
+
+Lesson: Depth edits on production now change DesignFlow. Drive live Depth proofs only on a row whose item already holds the same value (the "already set" path). Re-check the focused row after any grid refresh before typing.
+
 ## 2026-11-25: Bulk AI tagging auto-stopped on missing-tag model output
 
 What happened: `ai-tag-parallel` hit the 20-identical-failures kill switch at 5:40 PM EST (last tag 5:35 PM EST) with 815 tagged and 97 failed (~10.6%). Each failure was `asset_tags must contain 4-18 items` after a ~4-minute structured-output ladder ending in "AI call error".
