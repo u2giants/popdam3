@@ -41,6 +41,9 @@ export type StyleRow = {
   canonical_customer_name?: string | null;
   factory_id?: string | null;
   plm_item_id?: string | null;
+  staged_product_depth_id?: string | null;
+  staged_product_depth_label?: string | null;
+  staged_product_depth_selectable?: boolean | null;
   rfq_groups?: Array<{
     id: number;
     name: string;
@@ -58,7 +61,7 @@ export type SheetColumn = {
   typedField?: keyof StyleRow;
   legacyKey?: string;
   linkKind?: FieldKey;
-  optionKind?: "customer" | "licensor" | "designer" | "factory" | "packagingType";
+  optionKind?: "customer" | "licensor" | "designer" | "factory" | "packagingType" | "depth";
   date?: boolean;
   yesNo?: boolean;
   number?: boolean;
