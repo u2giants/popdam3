@@ -1,3 +1,4 @@
+import { requirePooledModel } from "./model-pool.js";
 import { baseModelId } from "./openrouter.js";
 import { logger } from "./logger.js";
 import { db } from "./supabase.js";
@@ -57,6 +58,8 @@ function mergeOverride(profile: ModelCapabilities, override?: CapabilityOverride
 }
 
 export async function getModelCapabilities(apiKey: string, modelId: string, overrides: CapabilityOverrides = {}): Promise<ModelCapabilities> {
+  // Model Pool first, so an unticked model gets the pool error, not a catalog error.
+  await requirePooledModel(modelId);
   const selected = modelId.trim();
   const bare = baseModelId(modelId);
   let source: CapabilitySource = "live";
