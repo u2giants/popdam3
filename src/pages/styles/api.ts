@@ -39,9 +39,9 @@ export async function fetchRowsPage(sourceSheet: string, pageOffset: number) {
     if (!rows.length) return rows;
     const { data: statuses, error: statusError } = await (supabase as any).rpc("get_dam_style_tracker_license_status", { p_row_ids: rows.map((row) => row.id) });
     if (statusError) throw statusError;
-    const ids = rows.map((row) => row.id);
-    const [staged, items] = await Promise.all([fetchStagedDepths(ids), fetchItemDepths(ids)]);
-    return attachItemDepths(attachStagedDepths(mergeComputedLicenseStatus(rows, statuses ?? []), staged), items) as StyleRow[];
+    // The linked-item Depth read is loaded per edited row only until its
+    // shared-db query uses the item-number index (8 s per 1,000 rows, #1273).
+    return attachStagedDepths(mergeComputedLicenseStatus(rows, statuses ?? []), await fetchStagedDepths(rows.map((row) => row.id))) as StyleRow[];
   };
 
   // PostgREST caps responses at 1,000 rows. The first page is a 1,000-row and
