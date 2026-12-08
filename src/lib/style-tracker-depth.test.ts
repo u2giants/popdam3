@@ -68,6 +68,7 @@ describe("staged Depth", () => {
     const base = { tracker_row_id: "r", item_id_pk: 1, item_number: "ABC1", staged_depth: "1in", designflow_depth: "1in" };
     expect(depthTransferMessage({ ...base, outcome: "transferred" })).toEqual({ level: "success", text: "Depth 1in copied to DesignFlow item ABC1." });
     expect(depthTransferMessage({ ...base, outcome: "conflict", designflow_depth: "3in" })?.level).toBe("warning");
+    expect(depthTransferMessage({ ...base, outcome: "failed", error_message: "x" })).toEqual({ level: "warning", text: "Depth could not be copied to DesignFlow item ABC1; it stays in Master Data." });
     expect(depthTransferMessage({ ...base, outcome: "not_linked" })).toBeNull();
   });
 });
