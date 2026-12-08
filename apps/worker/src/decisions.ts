@@ -12,6 +12,7 @@
  * Chosen by the 2026-12-08 bake-off (docs/decisions/2026-12-08-erp-sorting-decision-model.md).
  */
 import { getProviderRegistryDirective, mergeProviderWithRegistry, PROVIDER_REGISTRY_UNAVAILABLE } from "./provider-registry.js";
+import { requirePooledModel } from "./model-pool.js";
 import { isSubqDirectModel, subqProviderModelId } from "./subq.js";
 
 const OPENROUTER_DECISIONS_URL = "https://openrouter.ai/api/alpha/decisions";
@@ -46,6 +47,7 @@ export async function decideChoice(opts: {
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
 }): Promise<DecisionChoice> {
+  await requirePooledModel(opts.model);
   const fetchImpl = opts.fetchImpl ?? fetch;
   const subq = isSubqDirectModel(opts.model);
   const body: Record<string, unknown> = {
