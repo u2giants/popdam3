@@ -5239,6 +5239,14 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
+      get_style_tracker_item_depth: {
+        Args: { p_row_ids: string[] }
+        Returns: {
+          designflow_depth: string
+          item_id_pk: number
+          tracker_row_id: string
+        }[]
+      }
       has_app_access: {
         Args: {
           _app: Database["public"]["Enums"]["app_name"]
@@ -6040,6 +6048,18 @@ export type Database = {
       taxonomy_circuit_breaker_state: {
         Args: { p_lane?: string }
         Returns: Json
+      }
+      transfer_style_tracker_staged_depth: {
+        Args: { p_row_ids: string[] }
+        Returns: {
+          designflow_depth: string
+          error_message: string
+          item_id_pk: number
+          item_number: string
+          outcome: string
+          staged_depth: string
+          tracker_row_id: string
+        }[]
       }
       trip_taxonomy_circuit_breaker: {
         Args: {
