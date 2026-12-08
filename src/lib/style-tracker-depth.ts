@@ -25,7 +25,49 @@ export type DepthFields = {
   staged_product_depth_id?: string | null;
   staged_product_depth_label?: string | null;
   staged_product_depth_selectable?: boolean | null;
+  /** Current Depth text on the linked DesignFlow item, when the row links to exactly one. */
+  designflow_depth?: string | null;
 };
+
+export type ItemDepth = { tracker_row_id: string; item_id_pk: number | null; designflow_depth: string | null };
+
+export type DepthTransferResult = {
+  tracker_row_id: string;
+  outcome: "transferred" | "already_set" | "conflict" | "not_linked" | "item_not_found" | "item_ambiguous" | "nothing_staged";
+  item_id_pk: number | null;
+  item_number: string | null;
+  staged_depth: string | null;
+  designflow_depth: string | null;
+};
+
+/** DesignFlow keeps 0 / 0.00 for "no Depth" on legacy items. */
+export function isBlankItemDepth(value: string | null | undefined) {
+  const text = String(value ?? "").trim();
+  return !text || /^0*(\.0*)?$/.test(text);
+}
+
+/** Attach the linked DesignFlow item's Depth text by row id. */
+export function attachItemDepths<T extends { id: string }>(rows: T[], items: ItemDepth[]): (T & DepthFields)[] {
+  const byRow = new Map(items.map((item) => [item.tracker_row_id, item.designflow_depth]));
+  return rows.map((row) => ({ ...row, designflow_depth: byRow.get(row.id) ?? null }));
+}
+
+/** One toast line per transfer outcome worth telling staff about; null when silent. */
+export function depthTransferMessage(result: DepthTransferResult): { level: "success" | "warning"; text: string } | null {
+  const item = result.item_number ? `DesignFlow item ${result.item_number}` : "the DesignFlow item";
+  switch (result.outcome) {
+    case "transferred":
+      return { level: "success", text: `Depth ${result.staged_depth} copied to ${item}.` };
+    case "conflict":
+      return { level: "warning", text: `${item} already has Depth ${result.designflow_depth}. Master Data keeps ${result.staged_depth} until one of them changes.` };
+    case "item_ambiguous":
+      return { level: "warning", text: `More than one DesignFlow item uses ${result.item_number}; Depth was not copied.` };
+    case "item_not_found":
+      return { level: "warning", text: `No DesignFlow item found for ${result.item_number}; Depth stays in Master Data.` };
+    default:
+      return null;
+  }
+}
 
 /** Ids per read: keeps each lookup URL short while loading 1,000-row batches. */
 export const STAGED_DEPTH_ID_CHUNK = 150;
@@ -63,12 +105,18 @@ export function depthDisplayLabels(options: DepthOption[]) {
   ]));
 }
 
-/** Cell text for a row: the label, marked when the stored Depth is retired. */
+/**
+ * Cell text for a row. A staged choice wins (marked when retired, and when the
+ * linked item holds a different Depth); otherwise the linked item's Depth shows.
+ */
 export function depthCellText(row: DepthFields | undefined, labels: Map<string, string>) {
   const id = row?.staged_product_depth_id;
-  if (!id) return "";
+  const itemDepth = isBlankItemDepth(row?.designflow_depth) ? "" : String(row?.designflow_depth).trim();
+  if (!id) return itemDepth;
   const label = labels.get(id) ?? row?.staged_product_depth_label ?? id;
-  return row?.staged_product_depth_selectable === false ? `${label} (inactive)` : label;
+  const text = row?.staged_product_depth_selectable === false ? `${label} (inactive)` : label;
+  const stagedLabel = (row?.staged_product_depth_label ?? label).trim().toLocaleLowerCase();
+  return itemDepth && itemDepth.toLocaleLowerCase() !== stagedLabel ? `${text} (DesignFlow has ${itemDepth})` : text;
 }
 
 /** Editor choices: active Depths, plus the row's own retired Depth so it stays visible. */

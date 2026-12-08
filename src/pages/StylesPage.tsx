@@ -25,12 +25,12 @@ import { MASTER_DATA_DEFAULT_PAGE_SIZE, MASTER_DATA_PAGE_SIZE_OPTIONS } from "@/
 import { flattenMasterDataPages, masterDataLoadStatus, masterDataLoadRetry, masterDataLoadRetryDelay, retryMasterDataLoad, shouldAutoFetchMasterDataNextPage } from "@/lib/master-data-loading";
 import { getMg01Options, getMg02Options, getMg03Options } from "@/lib/mg-lookup";
 import { refreshStyleTrackerBridgeWithRetry, StyleRowSavedBridgeRefreshError } from "@/lib/style-tracker-save";
-import { depthCellText, depthDisplayLabels, depthEditorValues, resolveDepthText, validateDepthChange } from "@/lib/style-tracker-depth";
+import { chunkIds, depthCellText, depthDisplayLabels, depthEditorValues, depthTransferMessage, resolveDepthText, validateDepthChange } from "@/lib/style-tracker-depth";
 import { cn } from "@/lib/utils";
 import { type FieldKey, type StyleRow, type SheetColumn, type ReviewItem, type LinkCandidate, type JevRankingResponse, type DescriptionEditorOptions, type AuditCell, type SavedView } from "./styles/types";
 import { JEV_MATCH_FIELDS, configs, lightGridTheme, darkGridTheme } from "./styles/columns";
 import { valueFor, yesNoValue, numberValue, dateValue, googleDateDisplay, displayValueFor, normalized, fieldValue, fieldLabel, hasFieldMatch, hasManualResolution, fuzzyCandidate, statusFor, buildUpdate, columnLabel, auditTitle, auditDescription, formatAuditTime, fetchPropertyOptions, fetchSizeOptions, buildLicensorPropertyOptions, bulkDescriptionValue, validateDescriptionSelection, isColdLionDescription, matchStatusExplanation, isUserCreatedRow } from "./styles/helpers";
-import { refreshBridgeWithMeasurement, fetchRowsPage, fetchStyleRow, fetchCellAuditLog, activeViewStorageKey, fetchSavedViews, fetchCount, searchCandidates, searchManualCandidates, fetchCustomerOptions, fetchLicensorOptions, fetchDesignerOptions, fetchFactoryOptions, fetchPackagingTypeOptions, fetchDepthOptions } from "./styles/api";
+import { refreshBridgeWithMeasurement, fetchRowsPage, fetchStyleRow, fetchCellAuditLog, activeViewStorageKey, fetchSavedViews, fetchCount, searchCandidates, searchManualCandidates, fetchCustomerOptions, fetchLicensorOptions, fetchDesignerOptions, fetchFactoryOptions, fetchPackagingTypeOptions, fetchDepthOptions, transferStagedDepths } from "./styles/api";
 import { DescriptionBuilderEditor, RowNumberCell, RowNumberHeader, RfqGroupCell } from "./styles/cells";
 
 LicenseManager.setLicenseKey("");
@@ -280,6 +280,24 @@ export default function StylesPage() {
     setSelectedReviewKey(null);
   };
 
+  /**
+   * Carry staged Depth onto linked DesignFlow items (#1273). The database decides:
+   * unlinked rows keep their staged choice, a different item Depth is a conflict.
+   * A transfer failure never undoes the Master Data save.
+   */
+  const carryDepthToDesignFlow = useCallback(async (rowIds: string[]) => {
+    try {
+      const results = (await Promise.all(chunkIds(rowIds, 500).map((ids) => transferStagedDepths(ids)))).flat();
+      for (const result of results) {
+        const message = depthTransferMessage(result);
+        if (message?.level === "success") toast.success(message.text);
+        else if (message) toast.warning(message.text);
+      }
+    } catch (error) {
+      toast.warning("Depth saved in Master Data; copying it to DesignFlow failed", { description: (error as Error).message });
+    }
+  }, []);
+
   const updateCell = useMutation({
     mutationFn: async ({ row, column, value }: { row: StyleRow; column: SheetColumn; value: unknown }) => {
       if (column.typedField === "designer") {
@@ -300,11 +318,14 @@ export default function StylesPage() {
         if (depthError) throw new Error(depthError);
         const { error } = await (supabase as any).from("style_tracker_rows").update({ staged_product_depth_id: nextId }).eq("id", row.id);
         if (error) throw error;
+        if (nextId) await carryDepthToDesignFlow([row.id]);
         return;
       }
       const { error } = await (supabase as any).from("style_tracker_rows").update(buildUpdate(row, column, value)).eq("id", row.id);
       if (error) throw error;
       await refreshStyleTrackerBridgeWithRetry(refreshBridgeWithMeasurement);
+      // The edit may have just linked the row (SKU, Description): carry its staged Depth.
+      if (row.staged_product_depth_id) await carryDepthToDesignFlow([row.id]);
     },
     onSettled: async (_data, _error, { row }) => {
       await refreshEditedRow(row.id, row.source_sheet).catch(() => {
@@ -887,6 +908,7 @@ export default function StylesPage() {
           if (error) throw error;
         }));
       }
+      if (resolved.id) await carryDepthToDesignFlow(selectedRows.map((row) => row.id));
       await queryClient.invalidateQueries({ queryKey: ["style-rows", active.name] });
       return;
     }

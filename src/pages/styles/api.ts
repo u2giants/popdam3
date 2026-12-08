@@ -3,7 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { filterStyleTrackerCandidates } from "@/lib/style-tracker-candidates";
 import { fetchMasterDataPageRanges, STYLE_TRACKER_ROW_SELECT, nextMasterDataPageOffset, shouldFetchNextMasterDataBatch, masterDataBatchRanges, type MasterDataBatchRange } from "@/lib/master-data-loading";
 import { bridgeWriteCounts } from "@/lib/style-tracker-save";
-import { attachStagedDepths, chunkIds, type DepthOption, type StagedDepth } from "@/lib/style-tracker-depth";
+import { attachItemDepths, attachStagedDepths, chunkIds, type DepthOption, type DepthTransferResult, type ItemDepth, type StagedDepth } from "@/lib/style-tracker-depth";
 import { type FieldKey, type StyleRow, type ReviewItem, type LinkCandidate, type PickerOption, type AuditLogEntry, type AuditCell, type SavedView } from "./types";
 import { MANUAL_CANDIDATE_LIMIT } from "./columns";
 import { designerCandidateScore, compactPickerOptions } from "./helpers";
@@ -39,7 +39,9 @@ export async function fetchRowsPage(sourceSheet: string, pageOffset: number) {
     if (!rows.length) return rows;
     const { data: statuses, error: statusError } = await (supabase as any).rpc("get_dam_style_tracker_license_status", { p_row_ids: rows.map((row) => row.id) });
     if (statusError) throw statusError;
-    return attachStagedDepths(mergeComputedLicenseStatus(rows, statuses ?? []), await fetchStagedDepths(rows.map((row) => row.id))) as StyleRow[];
+    const ids = rows.map((row) => row.id);
+    const [staged, items] = await Promise.all([fetchStagedDepths(ids), fetchItemDepths(ids)]);
+    return attachItemDepths(attachStagedDepths(mergeComputedLicenseStatus(rows, statuses ?? []), staged), items) as StyleRow[];
   };
 
   // PostgREST caps responses at 1,000 rows. The first page is a 1,000-row and
@@ -63,7 +65,8 @@ export async function fetchStyleRow(id: string) {
   const { data: statuses, error: statusError } = await (supabase as any)
     .rpc("get_dam_style_tracker_license_status", { p_row_ids: [id] });
   if (statusError) throw statusError;
-  return attachStagedDepths(mergeComputedLicenseStatus([data as StyleRow], statuses ?? []), await fetchStagedDepths([id]))[0] as StyleRow;
+  const [staged, items] = await Promise.all([fetchStagedDepths([id]), fetchItemDepths([id])]);
+  return attachItemDepths(attachStagedDepths(mergeComputedLicenseStatus([data as StyleRow], statuses ?? []), staged), items)[0] as StyleRow;
 }
 
 export async function fetchCellAuditLog(cell: AuditCell | null) {
@@ -308,4 +311,34 @@ export async function fetchDepthOptions() {
   if (error) throw error;
   return ((data ?? []) as { id: string; code: string | null; label: string; selectable: boolean }[])
     .map((row): DepthOption => ({ id: row.id, code: row.code, label: row.label, selectable: row.selectable }));
+}
+
+/** PostgREST "function not found": the shared-db function has not reached this database yet. */
+function isMissingFunction(error: { code?: string } | null) {
+  return error?.code === "PGRST202" || error?.code === "42883";
+}
+
+/**
+ * Current Depth on each linked DesignFlow item. A missing or failing read never
+ * blocks Master Data loading; the column then shows staged values only.
+ */
+export async function fetchItemDepths(rowIds: string[]) {
+  if (!rowIds.length) return [] as ItemDepth[];
+  const { data, error } = await (supabase as any).rpc("get_style_tracker_item_depth", { p_row_ids: rowIds });
+  if (error) {
+    if (!isMissingFunction(error)) console.warn("[master-data] linked item Depth read failed", error.message);
+    return [] as ItemDepth[];
+  }
+  return (data ?? []) as ItemDepth[];
+}
+
+/** Copy staged Depth onto linked DesignFlow items (shared-db transfer function). */
+export async function transferStagedDepths(rowIds: string[]) {
+  if (!rowIds.length) return [] as DepthTransferResult[];
+  const { data, error } = await (supabase as any).rpc("transfer_style_tracker_staged_depth", { p_row_ids: rowIds });
+  if (error) {
+    if (isMissingFunction(error)) return [] as DepthTransferResult[];
+    throw error;
+  }
+  return (data ?? []) as DepthTransferResult[];
 }
