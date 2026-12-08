@@ -159,5 +159,5 @@ test("rich-pdf model setting: only Claude models are used; others fall back to t
   assert.equal(richPdfModelFromSetting(""), "claude-haiku-5-5");
   assert.equal(richPdfModelFromSetting("anthropic/claude-sonnet-5-5"), "claude-sonnet-5-5");
   assert.equal(richPdfModelFromSetting("claude-haiku-5-5"), "claude-haiku-5-5");
-  assert.equal(richPdfModelFromSetting("deepseek/deepseek-v4.1-flash-1017"), "claude-haiku-5-5");
+  assert.throws(() => richPdfModelFromSetting("deepseek/deepseek-v4.1-flash-1017"), /only runs Claude models/);
 });
