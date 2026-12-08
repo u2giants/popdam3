@@ -1,0 +1,52 @@
+{
+  "schema_version": 2,
+  "work_issue": 7544,
+  "generation": 2,
+  "evidence_parent": {
+    "work_issue": 7544,
+    "generation": 1,
+    "contract_sha256": "3b27712a3e9b64e0fbdf1cf7632f08ff5741234cb145ac36af10eb1e54fe6adb"
+  },
+  "work_type": "structural",
+  "route": "claim-first",
+  "goal": "Stamp at most 20 characters into itemHeader.mod_user_fk with the full editor name in the audit row, and isolate each row's transfer so one failure never rolls back the others. Make every itemHeader item-number lookup in both functions use the partial unique index predicate, and drop the read function's redundant per-row count.",
+  "base_sha": "e74ead63a32d06864715c8d724f2abf9f8f51067",
+  "dispatcher": "Claude chat 9461996e on edge-dev4",
+  "worker": "claude",
+  "branch": "claude/1273-depth-transfer-fix",
+  "worktree": "D:/repos/shared-db-wt-1273",
+  "allowed_paths": [
+    "supabase/migrations/20261225163600_dam_master_data_depth_transfer_fix.sql",
+    "supabase/tests/dam_master_data_depth_transfer.sql"
+  ],
+  "file_writes": [
+    "supabase/migrations/20261225163600_dam_master_data_depth_transfer_fix.sql",
+    "supabase/tests/dam_master_data_depth_transfer.sql"
+  ],
+  "db_reads": [
+    "table core.product_depth",
+    "table plm.style_tracker_item_bridge",
+    "table plm.item",
+    "table dflow_prod.users"
+  ],
+  "db_writes": [
+    "function public.transfer_style_tracker_staged_depth",
+    "function public.get_style_tracker_item_depth"
+  ],
+  "prohibited_actions": [
+    "Do not change any table shape.",
+    "Do not call the function against real rows on preview or production.",
+    "Do not apply migrations directly to production."
+  ],
+  "required_checks": [
+    "bash scripts/check-sql.sh",
+    "PostgreSQL 17 Depth transfer contract"
+  ],
+  "assumptions": [
+    "dflow_prod.itemHeader.mod_user_fk is varchar(20) and AuditLog.username is varchar(255) (proven on preview 2026-12-08).",
+    "dflow_prod.itemHeader has only the partial unique index itemheader_item_num_id_uq on item_num_id where nullif(btrim(item_num_id),'') is not null."
+  ],
+  "stop_conditions": [
+    "Stop on an object collision or when the ephemeral contract test cannot prove the fix."
+  ]
+}
