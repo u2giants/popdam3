@@ -6,7 +6,7 @@
  *
  * All models are specified as OpenRouter model IDs, e.g.:
  *   "qwen/qwen3-vl-32b-instruct"
- *   "deepseek/deepseek-v4-pro"
+ *   "deepseek/deepseek-v4.1-flash-1017"
  *
  * Provider choice for every OpenRouter call comes from the shared provider
  * registry rule (provider-registry.ts, popcre/shared-db#7499): blocks ignored,

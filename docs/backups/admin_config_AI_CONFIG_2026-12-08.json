@@ -1,0 +1,1 @@
+{"key":"AI_CONFIG","value":{"enabled":true,"provider":"lovable","model_name":"google/gemini-3-flash-preview"},"updated_at":"2026-03-11 15:48:13.050604-04","removed":"2026-12-08 per owner ruling: Gemini 3 Flash not allowed; no code reads AI_CONFIG"}
