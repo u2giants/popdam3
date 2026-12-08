@@ -1,4 +1,4 @@
-import { baseModelId, chatCompletion, isOpenRouterLimitError, isOpenRouterLimited, isStraitlyModel, isTerminalOpenRouterError, OpenRouterError, tool, type ChatCompletionRequest, type ChatMessage, type OpenRouterProviderInfo } from "./openrouter.js";
+import { baseModelId, chatCompletion, isOpenRouterLimitError, isOpenRouterLimited, isStraitlyModel, isTerminalOpenRouterError, OpenRouterError, tool, type ChatCompletionRequest, type ChatCompletionResult, type ChatMessage, type OpenRouterProviderInfo } from "./openrouter.js";
 import { recordOpenRouterSchema, withOpenRouterTask } from "./openrouter-call-log.js";
 import { buildStructuredOutputPlan, type CapabilityOverride, type ModelCapabilities, type StructuredOutputMethod } from "./model-capabilities.js";
 import { recordProviderAttempt } from "./provider-health.js";
@@ -19,7 +19,9 @@ import {
 } from "./provider-registry.js";
 
 export interface OutputAttempt { method: StructuredOutputMethod; status: "success" | "failed"; latencyMs: number; requestedForm?: string; httpStatus?: number; error?: string; parse?: "ok" | "failed"; validation?: "ok" | "failed"; usage?: unknown; providerInfo?: OpenRouterProviderInfo; /** Endpoint that served or failed this call (e.g. straitly, openrouter). */ endpoint?: string; /** True when the endpoint itself failed (outage, overload, timeout), not the answer. */ endpointFailure?: boolean; }
-export interface ExecuteStructuredOutputOptions<T> { apiKey: string; model: string; messages: ChatMessage[]; schemaName: string; schema: Record<string, unknown>; validate: (value: Record<string, unknown>) => T; capabilities: ModelCapabilities; override?: CapabilityOverride; timeoutMs?: number; maxTokens?: number; provider?: ChatCompletionRequest["provider"]; completion?: typeof chatCompletion; isTerminalError?: (error: unknown) => boolean; /** Stop starting new methods once this many ms have passed. */ budgetMs?: number; /** Retry a bad answer with no reported host on OpenRouter (default: only on the normal chat path). */ otherProviderRetry?: boolean; /** Send to OpenRouter first; Straitly only as the backup on an endpoint error. */ openRouterFirst?: boolean; /** Registry task scopes (e.g. ["vision_tagging", "structured_vision_tagging"] or ["text"]). */ taskScopes?: string[]; /** Optional registry request_tips override. */ requestTips?: AiProviderRequestTips; /** z-ai/ GLM on the normal chat path tries the owner's z.ai subscription first (default true). */ zaiFirst?: boolean; }
+/** A provider call used in place of chatCompletion; only the first three arguments are passed. */
+export type StructuredCompletion = (apiKey: string, request: ChatCompletionRequest, timeoutMs?: number) => Promise<ChatCompletionResult>;
+export interface ExecuteStructuredOutputOptions<T> { apiKey: string; model: string; messages: ChatMessage[]; schemaName: string; schema: Record<string, unknown>; validate: (value: Record<string, unknown>) => T; capabilities: ModelCapabilities; override?: CapabilityOverride; timeoutMs?: number; maxTokens?: number; provider?: ChatCompletionRequest["provider"]; completion?: StructuredCompletion; isTerminalError?: (error: unknown) => boolean; /** Stop starting new methods once this many ms have passed. */ budgetMs?: number; /** Retry a bad answer with no reported host on OpenRouter (default: only on the normal chat path). */ otherProviderRetry?: boolean; /** Send to OpenRouter first; Straitly only as the backup on an endpoint error. */ openRouterFirst?: boolean; /** Registry task scopes (e.g. ["vision_tagging", "structured_vision_tagging"] or ["text"]). */ taskScopes?: string[]; /** Optional registry request_tips override. */ requestTips?: AiProviderRequestTips; /** z-ai/ GLM on the normal chat path tries the owner's z.ai subscription first (default true). */ zaiFirst?: boolean; }
 
 export function parseStructuredJson(content?: string): Record<string, unknown> | null {
   if (typeof content !== "string" || !content.trim()) return null;
@@ -262,7 +264,7 @@ export interface JsonRepairOptions<T> {
   provider?: ChatCompletionRequest["provider"];
   requestTips?: AiProviderRequestTips;
   taskScope?: string;
-  completion?: typeof chatCompletion;
+  completion?: StructuredCompletion;
   isTerminalError?: (error: unknown) => boolean;
 }
 

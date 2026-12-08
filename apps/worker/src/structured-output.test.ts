@@ -159,8 +159,8 @@ test("removing the Straitly skip hint preserves OpenRouter routing options", asy
   async function sentProvider(provider?: import("./openrouter.js").ChatCompletionRequest["provider"]) {
     await chatCompletion("key", { model: "anthropic/test-model", messages: [], provider });
     const [url, init] = requests.mock.calls.at(-1)!.arguments;
-    assert.equal(new URL(url).hostname, "openrouter.ai");
-    return JSON.parse(String(init.body)).provider;
+    assert.equal(new URL(String(url)).hostname, "openrouter.ai");
+    return JSON.parse(String(init?.body)).provider;
   }
   const defaults = await sentProvider();
   assert.equal(defaults.sort, "price");
