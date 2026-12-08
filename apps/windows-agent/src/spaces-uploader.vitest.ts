@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { createSpacesUploader } from "../../../packages/agent-common/src/spaces-uploader";
+import { createSpacesUploader } from "./common/spaces-uploader";
 
 const { build, send } = vi.hoisted(() => ({ build: vi.fn(), send: vi.fn() }));
 vi.mock("@aws-sdk/client-s3", () => ({
