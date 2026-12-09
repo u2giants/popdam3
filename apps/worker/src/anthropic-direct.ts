@@ -29,6 +29,13 @@ export async function getAnthropicDirectApiKey(): Promise<string> {
   return shared || config.anthropicApiKey || "";
 }
 
+class AnthropicDirectTerminalError extends Error {}
+
+export function isTerminalAnthropicDirectError(error: unknown): boolean {
+  // The SDK handles request retries. The output ladder handles invalid answers.
+  return error instanceof AnthropicDirectTerminalError || error instanceof Anthropic.APIError;
+}
+
 export function anthropicDirectCapabilities(model: string): ModelCapabilities {
   return {
     modelId: model, imageInput: true, tools: true, toolChoice: true, toolChoiceModes: ["named"],
@@ -81,10 +88,10 @@ function stripFences(text: string): string {
 /** A StructuredCompletion for `anthropic-direct/*`; refuses a model not in the Model Pool. */
 export async function anthropicDirectChatCompletion(apiKey: string, request: ChatCompletionRequest, timeoutMs = 60_000): Promise<ChatCompletionResult> {
   await requirePooledModel(request.model);
-  if (!apiKey) throw new Error("No Anthropic API key configured (set ANTHROPIC_API_KEY in POP Admin Portal or worker env)");
+  if (!apiKey) throw new AnthropicDirectTerminalError("No Anthropic API key configured (set ANTHROPIC_API_KEY in POP Admin Portal or worker env)");
   const client = new Anthropic({ apiKey, maxRetries: 2, timeout: timeoutMs });
   const message = await client.messages.create(buildAnthropicDirectParams(request));
-  if (message.stop_reason === "refusal") throw new Error("Anthropic model refused");
+  if (message.stop_reason === "refusal") throw new AnthropicDirectTerminalError("Anthropic model refused");
   if (message.stop_reason === "max_tokens") throw new Error("Anthropic reply cut off at max_tokens");
   const text = message.content.filter((b) => b.type === "text").map((b) => (b as Anthropic.TextBlock).text).join("");
   const toolCalls = message.content.filter((b) => b.type === "tool_use")

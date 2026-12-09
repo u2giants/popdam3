@@ -1,3 +1,5 @@
+import { ANTHROPIC_DIRECT_PREFIX, isAnthropicDirectModel } from "../anthropic-direct.js";
+import { isOpenAiDirectModel } from "../openai-route.js";
 import { isMetaDirectModel } from "../meta-model-api.js";
 import { isColabDirectModel, markColabConsumerActive, runColabConsumerPage } from "../colab-vision-api.js";
 /**
@@ -134,6 +136,40 @@ type ModelPricing = {
   prompt: number | null;
   completion: number | null;
 };
+
+// Standard Messages API prices in USD per token.
+const ANTHROPIC_PRICE_SOURCE = "https://platform.claude.com/docs/en/about-claude/pricing";
+const ANTHROPIC_PRICES = new Map<string, ModelPricing>([
+  ["claude-fable-5-2", { prompt: 8e-6, completion: 40e-6 }],
+  ["claude-fable-5-1", { prompt: 10e-6, completion: 50e-6 }],
+  ["claude-fable-5", { prompt: 10e-6, completion: 50e-6 }],
+  ["claude-mythos-5-2", { prompt: 8e-6, completion: 40e-6 }],
+  ["claude-mythos-5-1", { prompt: 10e-6, completion: 50e-6 }],
+  ["claude-mythos-5", { prompt: 10e-6, completion: 50e-6 }],
+  ["claude-opus-5-5", { prompt: 4e-6, completion: 20e-6 }],
+  ["claude-sonnet-5-5", { prompt: 2e-6, completion: 10e-6 }],
+  ["claude-sonnet-5", { prompt: 2e-6, completion: 10e-6 }],
+  ["claude-haiku-5-5", { prompt: 0.1e-6, completion: 0.5e-6 }],
+  ["claude-haiku-4-5", { prompt: 1e-6, completion: 5e-6 }],
+  ["claude-sonnet-4-5", { prompt: 3e-6, completion: 15e-6 }],
+  ["claude-sonnet-4", { prompt: 3e-6, completion: 15e-6 }],
+  ["claude-sonnet-4-6", { prompt: 3e-6, completion: 15e-6 }],
+  ["claude-opus-5", { prompt: 5e-6, completion: 25e-6 }],
+  ["claude-opus-4-8", { prompt: 5e-6, completion: 25e-6 }],
+  ["claude-opus-4-7", { prompt: 5e-6, completion: 25e-6 }],
+  ["claude-opus-4-6", { prompt: 5e-6, completion: 25e-6 }],
+  ["claude-opus-4-5", { prompt: 5e-6, completion: 25e-6 }],
+  ["claude-opus-4-1", { prompt: 15e-6, completion: 75e-6 }],
+  ["claude-opus-4", { prompt: 15e-6, completion: 75e-6 }],
+]);
+
+function anthropicPricing(modelId: string, promptTokens = 0): ModelPricing | undefined {
+  const model = modelId.trim().slice(ANTHROPIC_DIRECT_PREFIX.length).trim().replace(/-\d{8}$/, "");
+  if (model === "claude-haiku-5-5" && promptTokens > 100_000) {
+    return { prompt: 0.5e-6, completion: 2.5e-6 };
+  }
+  return ANTHROPIC_PRICES.get(model);
+}
 
 function providerInfoFromError(error: unknown): OpenRouterProviderInfo | undefined {
   if (error instanceof OpenRouterError) return error.providerInfo;
@@ -366,7 +402,7 @@ async function resolveBakeoffImageUrl(asset: BakeoffAsset): Promise<{ url: strin
   return null;
 }
 
-async function runModel(runId: string, asset: BakeoffAsset, slot: Slot, modelId: string, prompt: string, image: { base64: string; mimeType: string }, rendition: string, pricing: ModelPricing | undefined) {
+async function runModel(runId: string, asset: BakeoffAsset, slot: Slot, modelId: string, prompt: string, image: { base64: string; mimeType: string }, rendition: string, apiKey: string, prices: Map<string, ModelPricing>) {
   await upsertBakeoffResult({
     run_id: runId,
     asset_id: asset.id,
@@ -382,12 +418,22 @@ async function runModel(runId: string, asset: BakeoffAsset, slot: Slot, modelId:
     updated_at: new Date().toISOString(),
   });
 
+  const directAnthropic = isAnthropicDirectModel(modelId);
+  let pricing = directAnthropic ? anthropicPricing(modelId) : isScaleDownModel(modelId)
+    ? { prompt: SCALEDOWN_PRICE_PER_TOKEN, completion: 0 }
+    : prices.get(modelId);
+  const pricingSnapshot = () => pricing ? {
+    source: directAnthropic ? ANTHROPIC_PRICE_SOURCE : "openrouter.models.user",
+    fetched_at: new Date(directAnthropic ? Date.now() : pricingCache?.fetchedAt ?? Date.now()).toISOString(),
+    prompt_per_token: pricing.prompt,
+    completion_per_token: pricing.completion,
+  } : null;
   const started = Date.now();
   try {
     const { tagData: output, usage, outputMode, providerInfo, retryCount, attempts, droppedTags } = isScaleDownModel(modelId)
       ? { ...(await scaleDownTagImage(modelId, prompt, image, AI_TIMEOUT_MS)), outputMode: "scaledown_summary_json", providerInfo: undefined, retryCount: 0, attempts: [], droppedTags: undefined }
       : await callTagAssetModel(
-        await getOpenRouterApiKey(),
+        apiKey,
         modelId,
         buildImageTaggingMessages(prompt, image, "Analyze this design asset image and return structured tags matching the tag_asset schema."),
         isMetaDirectModel(modelId) ? META_TIMEOUT_MS : AI_TIMEOUT_MS,
@@ -401,6 +447,7 @@ async function runModel(runId: string, asset: BakeoffAsset, slot: Slot, modelId:
     );
     const { characterIds, propertyId, debug } = await normalizeModelTaxonomy(asset, output, tags);
     const { characterNames, propertyName } = await resolveNames(characterIds, propertyId);
+    if (directAnthropic) pricing = anthropicPricing(modelId, usage?.prompt_tokens);
     const costUsd = computeCostUsd(usage, pricing);
     const rawOutput = Object.keys(debug).length > 0
       ? { ...output, _popdam_debug: debug, _popdam_output_mode: outputMode, _popdam_output_attempts: attempts, _popdam_provider: providerInfo, _popdam_retry_count: retryCount, _popdam_image_rendition: rendition, ...(droppedTags?.length ? { _popdam_dropped_tags: droppedTags } : {}) }
@@ -425,12 +472,7 @@ async function runModel(runId: string, asset: BakeoffAsset, slot: Slot, modelId:
       completion_tokens: usage?.completion_tokens ?? null,
       total_tokens: usage?.total_tokens ?? null,
       cost_usd: costUsd,
-      pricing_snapshot: pricing ? {
-        source: "openrouter.models.user",
-        fetched_at: pricingCache ? new Date(pricingCache.fetchedAt).toISOString() : new Date().toISOString(),
-        prompt_per_token: pricing.prompt,
-        completion_per_token: pricing.completion,
-      } : null,
+      pricing_snapshot: pricingSnapshot(),
       error_message: null,
       updated_at: new Date().toISOString(),
       });
@@ -443,12 +485,7 @@ async function runModel(runId: string, asset: BakeoffAsset, slot: Slot, modelId:
         model_id: modelId,
         status: "failed",
         latency_ms: Date.now() - started,
-        pricing_snapshot: pricing ? {
-          source: "openrouter.models.user",
-          fetched_at: pricingCache ? new Date(pricingCache.fetchedAt).toISOString() : new Date().toISOString(),
-          prompt_per_token: pricing.prompt,
-          completion_per_token: pricing.completion,
-        } : null,
+        pricing_snapshot: pricingSnapshot(),
         error_message: `Result write failed: ${writeMsg}`.slice(0, 500),
         updated_at: new Date().toISOString(),
       });
@@ -467,12 +504,7 @@ async function runModel(runId: string, asset: BakeoffAsset, slot: Slot, modelId:
       model_id: modelId,
       status: "failed",
       latency_ms: Date.now() - started,
-      pricing_snapshot: pricing ? {
-        source: "openrouter.models.user",
-        fetched_at: pricingCache ? new Date(pricingCache.fetchedAt).toISOString() : new Date().toISOString(),
-        prompt_per_token: pricing.prompt,
-        completion_per_token: pricing.completion,
-      } : null,
+      pricing_snapshot: pricingSnapshot(),
       raw_output: {
         _popdam_provider: providerInfo,
         _popdam_output_attempts: attempts,
@@ -534,15 +566,19 @@ async function handleAiTagBakeoffPage(colabConsumerId: string, opState: OpState)
     return { ok: false, done: false, error: marked.error ? `${message}; the run could not be marked failed: ${marked.error.message}` : message };
   }
 
-  const apiKey = await getOpenRouterApiKey();
-  if (!apiKey) return { ok: false, done: false, error: "No AI API key configured (set the OpenRouter key in PopDAM Settings \u2192 APIs)" };
+  const activeRunModels = requestedModels.filter((m): m is string => typeof m === "string" && m.trim().length > 0);
+  const needsOpenRouter = activeRunModels.some((model) => !(
+    isAnthropicDirectModel(model) || isOpenAiDirectModel(model) || isMetaDirectModel(model) ||
+    isColabDirectModel(model) || isScaleDownModel(model)
+  ));
+  const apiKey = needsOpenRouter ? await getOpenRouterApiKey() : "";
+  if (needsOpenRouter && !apiKey) return { ok: false, done: false, error: "No AI API key configured (set the OpenRouter key in PopDAM Settings \u2192 APIs)" };
   await markStaleRunningResults(runId);
 
   if (cursor === 0) {
     await client.from("ai_tag_bakeoff_runs").update({ status: "running", updated_at: new Date().toISOString() }).eq("id", runId);
   }
 
-  const activeRunModels = [typedRun.model_a, typedRun.model_b, typedRun.model_c, typedRun.model_d, typedRun.model_e].filter((m): m is string => Boolean(m));
   const bakeoffUsesColab = activeRunModels.some(isColabDirectModel);
   if (bakeoffUsesColab) markColabConsumerActive(colabConsumerId);
 
@@ -564,9 +600,8 @@ async function handleAiTagBakeoffPage(colabConsumerId: string, opState: OpState)
   let evaluated = 0;
   let failed = 0;
   const failureSamples: Array<{ at: string; asset_id: string; filename: string; relative_path: string; error: string }> = [];
-  const runModels = [typedRun.model_a, typedRun.model_b, typedRun.model_c, typedRun.model_d, typedRun.model_e];
   const models: Array<[Slot, string]> = SLOTS
-    .map((slot, index): [Slot, string | null] => [slot, runModels[index] ?? null])
+    .map((slot, index): [Slot, string | null] => [slot, requestedModels[index] ?? null])
     .filter((entry): entry is [Slot, string] => typeof entry[1] === "string" && entry[1].trim().length > 0);
   let prices = new Map<string, ModelPricing>();
   if (apiKey) {
@@ -600,7 +635,7 @@ async function handleAiTagBakeoffPage(colabConsumerId: string, opState: OpState)
     try {
       const [prompt, image] = await Promise.all([buildImageTaggingPrompt(asset), fetchImageData(source.url)]);
       for (const [slot, modelId] of pending) {
-        const result = await runModel(runId, asset, slot, modelId, prompt, image, source.rendition, isScaleDownModel(modelId) ? { prompt: SCALEDOWN_PRICE_PER_TOKEN, completion: 0 } : prices.get(modelId));
+        const result = await runModel(runId, asset, slot, modelId, prompt, image, source.rendition, apiKey, prices);
         if (result.ok) evaluated++;
         else {
           failed++;

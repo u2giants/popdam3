@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { anthropicDirectChatCompletion, buildAnthropicDirectParams, isAnthropicDirectModel } from "./anthropic-direct.js";
+import { config } from "./config.js";
 import { setModelPoolForTests } from "./model-pool.js";
 import { callTagAssetModel } from "./handlers/ai-tagging-shared.js";
 
@@ -38,3 +39,36 @@ test("an anthropic-direct model not in the Model Pool is refused before any call
     setModelPoolForTests(null);
   }
 });
+
+for (const failure of [
+  {
+    name: "refusal",
+    response: () => Response.json({ stop_reason: "refusal" }),
+    error: /Anthropic model refused/,
+  },
+  {
+    name: "HTTP 401",
+    response: () => Response.json({ type: "error", error: { type: "authentication_error", message: "Invalid key" } }, { status: 401 }),
+    error: /401/,
+  },
+]) {
+  test(`an Anthropic ${failure.name} stops the tagging ladder after one call`, async (t) => {
+    const model = "anthropic-direct/claude-haiku-5-5";
+    setModelPoolForTests({ "anthropic-direct": [model] });
+    const oldKey = config.anthropicApiKey;
+    config.anthropicApiKey = "test-key";
+    t.after(() => {
+      config.anthropicApiKey = oldKey;
+      setModelPoolForTests(null);
+    });
+
+    const completion = t.mock.fn(failure.response);
+    t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) =>
+      String(input).includes("api.anthropic.com/v1/messages")
+        ? completion()
+        : Response.json({}));
+
+    await assert.rejects(callTagAssetModel("", model, [{ role: "user", content: "x" }], 1000), failure.error);
+    assert.equal(completion.mock.callCount(), 1);
+  });
+}
