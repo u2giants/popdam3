@@ -32,7 +32,9 @@ describe("PDF backfill auto re-check", () => {
   it("re-checks a finished run an hour after it finished or last checked", () => {
     expect(isPdfBackfillAutoRecheckDue({ status: "completed", completed_at: "2026-12-09T01:59:00Z" }, now)).toBe(true);
     expect(isPdfBackfillAutoRecheckDue({ status: "completed", completed_at: "2026-12-09T02:30:00Z" }, now)).toBe(false);
-    expect(isPdfBackfillAutoRecheckDue({ status: "completed", completed_at: "2026-11-15T00:00:00Z", last_auto_check_at: "2026-12-09T02:30:00Z" }, now)).toBe(false);
+    expect(isPdfBackfillAutoRecheckDue({ status: "completed", completed_at: "2026-11-15T00:00:00Z", last_auto_check_at: "2026-12-09T02:30:00Z" }, now)).toBe(
+      false,
+    );
     expect(isPdfBackfillAutoRecheckDue({ status: "completed" }, now)).toBe(true);
   });
   it("never restarts a running, paused or rescan job", () => {
