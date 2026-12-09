@@ -86,3 +86,35 @@ test("Model Pool: a pooled PDF model still runs", async () => {
     assert.equal(calls.length, 1);
   });
 });
+
+test("anthropic-direct route sends the bare Claude model name to api.anthropic.com", async () => {
+  await withFetch({ content: [{ type: "text", text: " claude text " }] }, async (calls) => {
+    const cfg = { ...base, anthropicApiKey: "fixture-anthropic-key", aiTaskModels: { pdf_extraction: "anthropic-direct/claude-haiku-5-5" } };
+    assert.equal(await callPdfAiVision(page, cfg, deps), "claude text");
+    assert.deepEqual(calls, [{ url: "https://api.anthropic.com/v1/messages", model: "claude-haiku-5-5" }]);
+  });
+});
+
+test("fallback runs once when the primary PDF model fails", async () => {
+  const original = globalThis.fetch;
+  const urls: string[] = [];
+  globalThis.fetch = (async (url: RequestInfo | URL) => {
+    urls.push(String(url));
+    if (String(url).includes("openrouter")) return new Response("down", { status: 503 });
+    return new Response(JSON.stringify({ content: [{ type: "text", text: "backup text" }] }), { status: 200 });
+  }) as typeof fetch;
+  try {
+    const cfg = { ...base, anthropicApiKey: "k", aiTaskModels: { pdf_extraction: "z-ai/glm-5.3-flash", pdf_extraction_fallback: "anthropic-direct/claude-haiku-5-5" } };
+    assert.equal(await callPdfAiVision(page, cfg, deps), "backup text");
+    assert.equal(urls.length, 2);
+  } finally { globalThis.fetch = original; }
+});
+
+test("an unpooled fallback is refused, never substituted", async () => {
+  await withFetch(ok, async () => {
+    const cfg = { ...base, aiTaskModels: { pdf_extraction: "z-ai/glm-5.3-flash", pdf_extraction_fallback: "anthropic-direct/claude-haiku-5-5" },
+      modelPool: { openrouter: ["z-ai/glm-5.3-flash"] } };
+    globalThis.fetch = (async () => new Response("down", { status: 503 })) as typeof fetch;
+    await assert.rejects(callPdfAiVision(page, cfg, deps), /pool/i);
+  });
+});
