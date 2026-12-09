@@ -51,13 +51,13 @@ export const ERP_BATCH_FALLBACK_TASK_KEY = "erp_classification_batch_fallback";
 const DECISION_PROMPT_VERSION = "decision-v1";
 export const ERP_DECISION_INSTRUCTIONS = "Sort this POP Creations home decor product into exactly one category.";
 export const ERP_DECISION_CRITERIA: Record<string, string> = {
-  Wall: "Hangs on a wall: wall art, wall signs, letters/plaques, canvas, wall frames, mirrors, MDF letters, MDF boxes, shadowboxes, printed glass, tall MDF signs with easel back, and functional wall items (corkboards, memo/dry-erase/chalk/letter boards, pegboards, wall shelves, hooks, key holders, wall calendars, coat racks).",
+  Wall: "Hangs on a wall: wall art, wall signs, porch leaners, letters/plaques (standing or not), embroidery kits with a hoop, canvas, wall frames, mirrors, MDF letters, MDF boxes, shadowboxes, printed glass, tall MDF signs with easel back, and functional wall items (corkboards, memo/dry-erase/chalk/letter boards, pegboards, wall shelves, hooks, key holders, wall calendars, coat racks).",
   Tabletop: "Sits on a table: small photo frames (incl. die-cut MDF photo frames), MDF blocks, wood piggy banks, decorative objects, figurines, candle holders, vases, easels.",
   Clock: "Any type of clock.",
-  Storage: "Boxes, baskets, bins, organizers, chests, cabinets.",
+  Storage: "Boxes, baskets, bins, fabric cubes, organizers, chests, cabinets.",
   Workspace: "Desk organizers, office supplies, pen holders, paperweights, desk lamps, lap desks, perpetual or countdown desk calendars.",
   Floor: "Doormats (coir, rubber, outdoor, shaped) and all floor mats, floor lamps, large floor sculptures, plant stands, umbrella stands.",
-  Garden: "Outdoor decor, planters (incl. paint-your-own planter kits), garden statues, wind chimes, outdoor signs. Never doormats.",
+  Garden: "Outdoor decor, planters (incl. paint-your-own planter kits), garden statues, wind chimes, outdoor signs, thermometers. Never doormats.",
   Other: "Only when no other category applies.",
 };
 const CATEGORIES = ["Wall", "Tabletop", "Clock", "Storage", "Workspace", "Floor", "Garden", "Other"];
@@ -517,7 +517,10 @@ async function runErpApplyPage(
 function isUnclassifiable(item: { item_description: string | null; style_number: string | null; source_id: string }): boolean {
   const desc = (item.item_description || "").trim().toLowerCase();
   const style = (item.style_number || "").trim();
-  if (!desc && !style) return true;
+  // Owner 2026-12-08: an item with no description is never sorted, and a lone
+  // product code (one word with digits, e.g. "MFZ93SWYD01") is not a description.
+  if (!desc) return true;
+  if (!/\s/.test(desc) && /\d/.test(desc)) return true;
   if (desc === item.source_id?.toLowerCase() || desc === style?.toLowerCase()) return true;
   if (desc.length > 0 && desc.length <= 6 && /^[a-z0-9]+$/i.test(desc)) return true;
   const junkPatterns = [
