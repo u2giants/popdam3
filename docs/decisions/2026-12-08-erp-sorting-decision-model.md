@@ -55,5 +55,8 @@ Common misses: stringed lights (human: Wall), advent calendar (human: Tabletop).
   `AI_TASK_MODELS.erp_classification_batch` is a decision model, falling back to
   `erp_classification_batch_fallback`. Defaults when blank: `liquid/d1.3-ultra` and
   `subq-direct/subq-snap-1.3` (replacing the old blank → `anthropic/claude-3.5-haiku` path for sorting).
+- Live proof: primary 2026-12-08 4:42 PM EST; backup 2026-12-09 5:10 PM EST (#1909), one real item
+  sorted through `sortItemWithDecisionModels` with the primary blocked in-process only, stored row
+  naming `subq-direct/subq-snap-1.3`. That step is the way to re-prove a model when the queue is empty.
 - SubQ Savant batch mode still runs if `erp_classification_batch` is set to `subq-direct/subq-savant-*`.
 - Savant was not in this bake-off: its prompt carries every past decision, including the Set A items, so it cannot be scored fairly on them.
