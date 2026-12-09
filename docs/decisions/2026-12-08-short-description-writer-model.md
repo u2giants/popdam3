@@ -74,3 +74,11 @@ so latency matters little.
 Bench scripts and raw outputs: session notes folder
 `side-session-notes/local_8c3e28f0-b7d9-4e5d-acde-6aca4433555f` (`bench.py`, `judge.py`,
 `outputs_final.json`, `scores.json`).
+
+## Update 2026-12-09: Muse Ember 1.1 primary, SubQ Savant 1.4 backup
+
+Same 60 items, same prompt, blind Opus 5.5 judge: Muse Ember 1.1 (low reasoning) 4.58 mean, 57/60 at 4+, 0 errors, p50 2.5 s;
+SubQ Savant 1.4 4.52 mean, 59/60 at 4+, 0 errors, p50 1.9 s. A tie on quality; Meta priced Ember below Savant, so by owner
+decision `AI_TASK_MODELS.item_short_description = meta-direct/muse-ember-1.1` and
+`item_short_description_fallback = subq-direct/subq-savant-1.4`. Use the Meta direct route: OpenRouter lists only the free preview,
+and without reasoning Ember 1.1 failed 49/60 for bad JSON. Live proof 3:57 PM EST Dec 9: 10 shortened by Ember, 0 failed.
