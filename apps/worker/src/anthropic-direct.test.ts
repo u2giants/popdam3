@@ -56,9 +56,9 @@ for (const failure of [
     const model = "anthropic-direct/claude-haiku-5-5";
     setModelPoolForTests({ "anthropic-direct": [model] });
     const oldKey = config.anthropicApiKey;
-    config.anthropicApiKey = "test-key";
+    (config as unknown as { anthropicApiKey: string }).anthropicApiKey = "test-key";
     t.after(() => {
-      config.anthropicApiKey = oldKey;
+      (config as unknown as { anthropicApiKey: string }).anthropicApiKey = oldKey;
       setModelPoolForTests(null);
     });
 

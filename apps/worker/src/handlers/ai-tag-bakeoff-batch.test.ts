@@ -69,13 +69,13 @@ test("a direct-only bake-off stores the Anthropic list-price estimate without an
   const results: Array<Record<string, unknown>> = [];
   const oldAnthropicKey = config.anthropicApiKey;
   const oldOpenRouterKey = config.openRouterApiKey;
-  config.anthropicApiKey = "test-anthropic-key";
-  config.openRouterApiKey = "";
+  (config as unknown as { anthropicApiKey: string }).anthropicApiKey = "test-anthropic-key";
+  (config as unknown as { openRouterApiKey: string }).openRouterApiKey = "";
   resetOpenRouterKeyCache();
   setModelPoolForTests({ "anthropic-direct": [model] });
   t.after(() => {
-    config.anthropicApiKey = oldAnthropicKey;
-    config.openRouterApiKey = oldOpenRouterKey;
+    (config as unknown as { anthropicApiKey: string }).anthropicApiKey = oldAnthropicKey;
+    (config as unknown as { openRouterApiKey: string }).openRouterApiKey = oldOpenRouterKey;
     resetOpenRouterKeyCache();
     setModelPoolForTests(null);
   });
