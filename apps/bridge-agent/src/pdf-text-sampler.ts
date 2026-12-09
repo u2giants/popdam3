@@ -31,6 +31,7 @@ import * as mupdf from "mupdf";
 import { createWorker } from "tesseract.js";
 import Anthropic from "@anthropic-ai/sdk";
 import { indraPython, ocrPngWithIndra } from "./common/indra-ocr.js";
+import { paidAiHoldReason } from "./common/indra-first.js";
 import { callPdfAiVision } from "./common/pdf-ai-vision.js";
 import { runPdfSampleBatch, type FileProgressEntry, type PdfSampleAsset, type PdfTextSampleResult } from "./common/pdf-sample-batch.js";
 export type { PdfSampleAsset, PdfTextSampleResult } from "./common/pdf-sample-batch.js";
@@ -231,6 +232,7 @@ async function processSinglePdf(
   // ── Step 3: OCR via Indra (tesseract.js only where Indra is not installed) ────────────────────────────────────
   let ocrText = "";
   let ocrEngine: "indra" | "tesseract" = "indra";
+  let indraRead = false;
   if (pngBuffer) {
     await reportProgress(index, total, asset.filename, "ocr", fileResults);
     const indra = indraPython();
@@ -238,6 +240,7 @@ async function processSinglePdf(
     if (indra) {
       try {
         ocrText = await ocrPngWithIndra(indra, pngBuffer);
+        indraRead = true;
       } catch (e) {
         indraFailed = true;
         logger.warn("PDF text sample: Indra OCR failed, falling back to tesseract.js", { filename: asset.filename, error: (e as Error).message });
@@ -273,6 +276,8 @@ async function processSinglePdf(
   if (pngBuffer) {
     await reportProgress(index, total, asset.filename, "ai_vision", fileResults);
     try {
+      const paidAiHeld = paidAiHoldReason(indraRead);
+      if (paidAiHeld) throw new Error(paidAiHeld);
       aiText = await callAiVision(pngBuffer, aiConfig);
     } catch (aiErr) {
       aiErrMsg = (aiErr as Error).message;
