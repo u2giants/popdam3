@@ -2375,12 +2375,26 @@ async function handleCompleteRender(body: Record<string, unknown>) {
         }
       }
     }
-  } else if (!success && job.attempts >= MAX_RENDER_ATTEMPTS) {
-    // Exhausted all attempts — mark asset with permanent thumbnail failure
-    await db
-      .from("assets")
-      .update({ thumbnail_error: "no_preview_or_render_failed" })
-      .eq("id", job.asset_id);
+  } else if (!success) {
+    // Each scan re-queues an unchanged file whose thumbnail failed as a NEW job
+    // (attempts restart at 1), so also count this file version's failed jobs.
+    // A save moves modified_at and earns fresh tries; the admin retry clears them.
+    let exhausted = job.attempts >= MAX_RENDER_ATTEMPTS;
+    if (!exhausted) {
+      const { data: asset } = await db.from("assets").select("modified_at").eq("id", job.asset_id).single();
+      let failed = db.from("render_queue").select("id", { count: "exact", head: true })
+        .eq("asset_id", job.asset_id).eq("status", "failed");
+      if (asset?.modified_at) failed = failed.gte("created_at", asset.modified_at);
+      const { count } = await failed;
+      exhausted = (count ?? 0) >= MAX_RENDER_ATTEMPTS;
+    }
+    if (exhausted) {
+      // Exhausted all attempts — mark asset with permanent thumbnail failure
+      await db
+        .from("assets")
+        .update({ thumbnail_error: "no_preview_or_render_failed" })
+        .eq("id", job.asset_id);
+    }
   }
 
   return json({ ok: true });
