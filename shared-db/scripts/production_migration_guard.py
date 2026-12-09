@@ -932,6 +932,12 @@ FOREIGN_TARGET_MIGRATIONS = {
         "issue": "#7272",
         "note": "PR#7273, claim #7272 (popcre/designflow-backend#691 step 1.1). Core Product Type -> HTS link sandbox half; the sandbox route refused it (run 46351626581) and 20261225152607 reissues it. Its own self-check refuses to run where dflow_prod exists; the paired production half is 20261225152505. This is target scope, not retirement.",
     },
+    "20261225171439": {
+        "target": "designflow-nonprod",
+        "project": "DesignFlow sandbox xupnyeifmpsacrqahwwm",
+        "issue": "#7583",
+        "note": "Claim #7584. Dual-track style review tables, sandbox half: creates dflow.style_review, dflow.style_review_field, dflow.mg_parent_intent and dflow.style_number_claim on the DesignFlow non-production project only (popcre/designflow-item-master#381 step 1.1). The migration's own self-check refuses to run where dflow_prod exists, and the paired production half is version 20261225171440 (claim #7585), which the shared preview and production lanes promote normally. This is target scope, not retirement.",
+    },
     "20261225152607": {
         "target": "designflow-nonprod",
         "project": "DesignFlow sandbox xupnyeifmpsacrqahwwm",
