@@ -20,3 +20,19 @@ export function isPdfRescanQuietHour(now: Date): boolean {
   const minutes = hour * 60 + minute;
   return minutes >= 30 && minutes < 180;
 }
+
+/** How often a finished PDF backfill re-checks for newly arrived tech packs / licensing sheets. */
+export const PDF_BACKFILL_AUTO_RECHECK_MS = 60 * 60 * 1000;
+
+/**
+ * A finished (not paused, not rescan) backfill is due to re-count new eligible PDFs once
+ * an hour, so files added after a run are read without anyone pressing Start.
+ */
+export function isPdfBackfillAutoRecheckDue(
+  config: Record<string, unknown> | null | undefined,
+  now: Date,
+): boolean {
+  if (!config || config.status !== "completed" || isPdfRescanMode(config)) return false;
+  const last = Date.parse(String(config.last_auto_check_at ?? config.completed_at ?? ""));
+  return !Number.isFinite(last) || now.getTime() - last >= PDF_BACKFILL_AUTO_RECHECK_MS;
+}
