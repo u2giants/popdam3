@@ -36,7 +36,7 @@ def literal(value):
 def json_sql(value):
     return literal(canonical(value))+'::jsonb'
 
-def inventory(root, master):
+def inventory(root, master, intel='intelligence_20261101'):
     root, master = Path(root).resolve(), Path(master).resolve()
     files=[]
     for p in sorted(root.rglob('*')):
@@ -48,7 +48,7 @@ def inventory(root, master):
     b=master.read_bytes()
     files.append(('item_master_snapshot/'+master.name,master,sha(b),len(b)))
     manifest=[dict(relative_path=n,sha256=h,byte_count=s) for n,p,h,s in files]
-    data=json.loads((root/'intelligence_20261101/intelligence.json').read_text())
+    data=json.loads((root/intel/'intelligence.json').read_text())
     if data['summary']['master_sha256'] != sha(b):
         raise ValueError('The exported item-master bytes differ from the report source')
     rows=[]
@@ -144,7 +144,8 @@ class ObjectStore:
             private_verified=True,structured_content=structured)
 
 def run(args):
-    ident,manifest,files,data,rows=inventory(args.root,args.master)
+    args.intelligence_dir=getattr(args,'intelligence_dir','intelligence_20261101')
+    ident,manifest,files,data,rows=inventory(args.root,args.master,args.intelligence_dir)
     store=ObjectStore()
     def preserve_file(record):
         name,path,digest,size=record
@@ -152,13 +153,13 @@ def run(args):
     with ThreadPoolExecutor(max_workers=4) as workers:
         objects=dict(workers.map(preserve_file,files))
     if args.archive_only:
-        if not (inventory(args.root,args.master)[0]==ident):raise ValueError('Source changed during archive')
+        if not (inventory(args.root,args.master,args.intelligence_dir)[0]==ident):raise ValueError('Source changed during archive')
         print(json.dumps(dict(dataset_id=ident,files=len(files),source_bytes=sum(x[3] for x in files),
             all_source_sha256_verified=True,all_objects_private=True,database_file_bytes=0)))
         return
     db=Database(args.expected_ref,args.project_ref_file)
     if args.apply:
-        db.query('insert into plm.customs_benchmark_dataset (dataset_id,benchmark_name,authority_scope,source_manifest,original_intelligence,authority_context,source_file_count,source_byte_count,observation_count) values ('+','.join([literal(ident),literal('customs_intelligence_20261101'),literal('historical_customs_evidence'),json_sql(manifest),json_sql(data),literal(CONTEXT),str(len(files)),str(sum(x[3] for x in files)),str(len(rows))])+') on conflict do nothing;',True)
+        db.query('insert into plm.customs_benchmark_dataset (dataset_id,benchmark_name,authority_scope,source_manifest,original_intelligence,authority_context,source_file_count,source_byte_count,observation_count) values ('+','.join([literal(ident),literal('customs_'+args.intelligence_dir),literal('historical_customs_evidence'),json_sql(manifest),json_sql(data),literal(CONTEXT),str(len(files)),str(sum(x[3] for x in files)),str(len(rows))])+') on conflict do nothing;',True)
         artifact_values=[]
         for name,path,digest,size in files:
             o=objects[name]
@@ -182,7 +183,7 @@ def run(args):
         if not ({k:a[k] for k in objects[a['relative_path']]}==objects[a['relative_path']]):raise ValueError('Archive location or extraction mismatch')
     observed=db.query('select section,source_ordinal,style_number,product_description,product_family,historical_hts,packet_reference,evidence_status,exact_historical_candidate,current_law_verified,original_record from plm.customs_benchmark_observation where dataset_id='+literal(ident))
     if not (sorted(observed,key=lambda r:(r['section'],r['source_ordinal']))==sorted(rows,key=lambda r:(r['section'],r['source_ordinal']))):raise ValueError('Observation or context mismatch')
-    if not (inventory(args.root,args.master)[0]==ident):raise ValueError('Source changed during verification')
+    if not (inventory(args.root,args.master,args.intelligence_dir)[0]==ident):raise ValueError('Source changed during verification')
     print(json.dumps(dict(target=args.expected_ref,dataset_id=ident,files=len(files),source_bytes=sum(x[3] for x in files),observations=len(rows),sections={s:len(data[s]) for s in SECTIONS},all_source_sha256_verified=True,all_row_context_verified=True,all_objects_private=True,database_file_bytes=0)))
 
 def main():
@@ -190,6 +191,7 @@ def main():
     p.add_argument('--root',required=True);p.add_argument('--master',required=True)
     p.add_argument('--expected-ref');p.add_argument('--project-ref-file')
     p.add_argument('--archive-only',action='store_true')
+    p.add_argument('--intelligence-dir',default='intelligence_20261101',help='Folder under --root holding intelligence.json; also names the dataset')
     p.add_argument('--apply',action='store_true')
     args=p.parse_args()
     if not args.archive_only and (not args.expected_ref or not args.project_ref_file):p.error('Database target and project-ref file required')
