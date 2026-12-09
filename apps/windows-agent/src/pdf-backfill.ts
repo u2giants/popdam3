@@ -27,6 +27,7 @@ import * as api from "./api-client";
 import { uploadPdfPage, uploadThumbnail } from "./uploader";
 import { type AiConfig, callAiVision } from "./pdf-text-sampler";
 import { indraPython, ocrPngWithIndra, ocrPngsWithIndra } from "./common/indra-ocr.js";
+import { paidAiHoldReason } from "./common/indra-first.js";
 import { RESCAN_SIZE_LIMIT_BYTES, RESCAN_SIZE_ERROR, rescanBatchShouldStop } from "./pdf-rescan-policy.js";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -167,12 +168,14 @@ export async function processOne(
   // Step 3: OCR via Indra (tesseract.js only where Indra is not installed)
   let ocrText = "";
   let ocrEngine: "indra" | "tesseract" = "indra";
+  let indraRead = false;
   if (pngBuffer) {
     const indra = indraPython();
     let indraFailed = false;
     if (indra) {
       try {
         ocrText = await ocrPngWithIndra(indra, pngBuffer);
+        indraRead = true;
       } catch (e) {
         indraFailed = true;
         extractionErrors.push(`indra: ${(e as Error).message}`);
@@ -213,6 +216,8 @@ export async function processOne(
   let aiErr = "";
   if (pngBuffer) {
     try {
+      const paidAiHeld = paidAiHoldReason(indraRead);
+      if (paidAiHeld) throw new Error(paidAiHeld);
       aiText = await callAiVision(pngBuffer, aiConfig);
     } catch (e) {
       aiErr = (e as Error).message;
