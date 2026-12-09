@@ -27,6 +27,7 @@ got the same images and the production prompt.
 | **z-ai/glm-5.3-flash** (OpenRouter) | **30/30** | 0.97 | 4.3 s / 8.5 s | 0 | 0.84 |
 | **claude-haiku-5-5** (Anthropic direct) | **30/30** | 0.97 | 4.8 s / 6.3 s | 0 | 0.99 |
 | scaledown/summarize (current) | 28/30 | 0.84 | 2.6 s / 3.7 s | 0 | 0.16 |
+| muse-ember-1.1 (Meta direct, tested 2026-12-09) | 30/30 | 0.97 | 11.3 s / 17.1 s | 0 | ~2.06 (est.) |
 | gpt-6-luna (OpenAI direct) | 27/30 | 0.97 | 7.8 s / 9.0 s | 0 | 1.05 |
 | deepseek/deepseek-v4.1-flash-1017 (OpenRouter) | 26/30 | 0.96 | 10.1 s / 18.2 s | 0 | 1.33 |
 | liquid/d1.3-ultra, google/gemini-decision-1, subq-snap-1.3, baseten/bison-1 | cannot do the task | — | — | 30/30 | — |
@@ -38,6 +39,8 @@ choice/score/box/yes-no questions and cannot return text; OpenRouter refuses the
 chat. OpenRouter's PopDAM data policy blocks `openai/gpt-6-luna`,
 `anthropic/claude-haiku-5.5` and `google/gemma-4-31b-it`, so Luna and Haiku were run
 through their direct providers, which production supports.
+
+**Muse Ember 1.1 (added 2026-12-09):** OpenRouter's data policy blocks `meta/muse-ember-1.1:free` and `meta/muse-ember`, so it ran on Meta's own API as `muse-ember-1.1`. It is as accurate as the winners but about 2.5x slower and costlier (cost estimated from OpenRouter's $0.10/$0.50 per 1M list price; Meta direct pricing is not published in the API), so the decision stands.
 
 **Decision:** primary `z-ai/glm-5.3-flash` (tied for most accurate, cheapest of the
 two, faster typical page). Fallback `anthropic-direct/claude-haiku-5-5`
