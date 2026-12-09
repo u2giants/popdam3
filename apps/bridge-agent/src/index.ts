@@ -193,6 +193,7 @@ let cloudGoogleAiApiKey = "";
 let cloudOpenRouterApiKey = "";
 let cloudOpenAiApiKey = "";
 let cloudOpenAiRoute: "direct" | "openrouter" = "direct";
+let cloudMetaApiKey = "";
 let cloudScaleDownApiKey = "";
 let cloudAiTaskModels: Record<string, string> = {};
 let cloudModelPool: unknown = null;
@@ -358,6 +359,7 @@ const heartbeatCommandHandlers = createBridgeCommandHandlers({
     openRouterApiKey: cloudOpenRouterApiKey,
     openAiApiKey: cloudOpenAiApiKey,
     openAiRoute: cloudOpenAiRoute,
+    metaApiKey: cloudMetaApiKey,
     scaleDownApiKey: cloudScaleDownApiKey,
     aiTaskModels: cloudAiTaskModels, modelPool: cloudModelPool,
   }),
@@ -371,6 +373,7 @@ const heartbeatCommandHandlers = createBridgeCommandHandlers({
     openRouterApiKey: cloudOpenRouterApiKey,
     openAiApiKey: cloudOpenAiApiKey,
     openAiRoute: cloudOpenAiRoute,
+    metaApiKey: cloudMetaApiKey,
     scaleDownApiKey: cloudScaleDownApiKey,
     aiTaskModels: cloudAiTaskModels, modelPool: cloudModelPool,
   }),
@@ -496,6 +499,7 @@ interface CloudConfig {
     openrouter_api_key?: string;
     openai_api_key?: string;
     openai_route?: "direct" | "openrouter";
+    meta_api_key?: string;
     scaledown_api_key?: string;
     ai_task_models?: Record<string, string>;
     models?: Array<{ id: string; provider: string; apiModel: string; capabilities: string[] }>;
@@ -737,6 +741,7 @@ function applyCloudConfig(cfg: CloudConfig) {
     if (cfg.ai.openrouter_api_key) cloudOpenRouterApiKey = cfg.ai.openrouter_api_key;
     if (cfg.ai.openai_api_key) cloudOpenAiApiKey = cfg.ai.openai_api_key;
     cloudOpenAiRoute = cfg.ai.openai_route === "openrouter" ? "openrouter" : "direct";
+    if (cfg.ai.meta_api_key) cloudMetaApiKey = cfg.ai.meta_api_key;
     if (cfg.ai.scaledown_api_key) cloudScaleDownApiKey = cfg.ai.scaledown_api_key;
     if (cfg.ai.ai_task_models) cloudAiTaskModels = cfg.ai.ai_task_models;
     if ("model_pool" in cfg.ai) cloudModelPool = (cfg.ai as { model_pool?: unknown }).model_pool ?? null;

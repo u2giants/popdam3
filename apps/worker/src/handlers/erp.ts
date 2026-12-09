@@ -24,7 +24,9 @@ import {
   canonicalItems,
   rawMgFieldsFromCanonical,
 } from "../canonical-erp-items.js";
-import { getSubqApiKey } from "../provider-api-key.js";
+import { getSubqApiKey, getMetaApiKey } from "../provider-api-key.js";
+import { isMetaDirectModel, isTerminalMetaModelApiError, metaChatCompletion } from "../meta-model-api.js";
+import type { ModelCapabilities } from "../model-capabilities.js";
 import { isSubqDirectModel, SubqError } from "../subq.js";
 import { decideChoice, isDecisionModel } from "../decisions.js";
 import {
@@ -61,6 +63,18 @@ export const ERP_DECISION_CRITERIA: Record<string, string> = {
   Other: "Only when no other category applies.",
 };
 const CATEGORIES = ["Wall", "Tabletop", "Clock", "Storage", "Workspace", "Floor", "Garden", "Other"];
+const META_CAPABILITIES = (model: string): ModelCapabilities => ({
+  modelId: model,
+  imageInput: false,
+  tools: true,
+  toolChoice: true,
+  toolChoiceModes: ["auto"],
+  structuredOutputs: true,
+  jsonObject: true,
+  prefer: ["json_schema", "json_object", "tool_auto"],
+  source: "override",
+  fetchedAt: new Date().toISOString(),
+});
 /**
  * The ColdLion mirror carries mGCategory as '' (empty string) on every item
  * (measured 2026-10-31: 19,893 of 19,893), never NULL. An is-null-only filter
@@ -586,8 +600,13 @@ export async function handleClassifyErpCategories(
   const useDecision = isDecisionModel(batchModel);
   const useSubq = !useDecision && isSubqDirectModel(batchModel);
   const fallbackModel = useDecision ? await getBatchFallbackModel() : "";
-  const keyFor = async (model: string) => isSubqDirectModel(model) ? await getSubqApiKey() : (await getOpenRouterApiKey()) || config.anthropicApiKey;
-  const apiKey = await keyFor(batchModel);
+  const classificationModel = useSubq || useDecision ? batchModel : await getClassificationModel();
+  const directMeta = !useSubq && !useDecision && isMetaDirectModel(classificationModel);
+  const keyFor = async (model: string) =>
+    isSubqDirectModel(model) ? await getSubqApiKey()
+    : isMetaDirectModel(model) ? await getMetaApiKey()
+    : (await getOpenRouterApiKey()) || config.anthropicApiKey;
+  const apiKey = await keyFor(classificationModel);
   const fallbackKey = fallbackModel ? await keyFor(fallbackModel) : "";
   if (!apiKey) {
     return {
@@ -595,12 +614,11 @@ export async function handleClassifyErpCategories(
       done: false,
       error: useSubq
         ? "No SubQ API key configured (SUBQ_API_KEY)"
-        : "No AI API key configured (OPENROUTER_API_KEY or ANTHROPIC_API_KEY)",
+        : directMeta
+          ? "No Meta API key configured (META_API_KEY)"
+          : "No AI API key configured (OPENROUTER_API_KEY or ANTHROPIC_API_KEY)",
     };
   }
-
-  // Read model from admin_config (cached)
-  const classificationModel = useSubq || useDecision ? batchModel : await getClassificationModel();
 
   // Under the old 45s edge function these were 5/80/50. The persistent worker
   // has no timeout, so we can classify more candidates per tick. SubQ sorts a
@@ -832,11 +850,15 @@ export async function handleClassifyErpCategories(
         { role: "user", content: prompt },
       ];
 
-      const capabilities = await getRuntimeModelCapabilities(apiKey, classificationModel);
+      const capabilities = directMeta
+        ? META_CAPABILITIES(classificationModel)
+        : await getRuntimeModelCapabilities(apiKey, classificationModel);
       const aiResult = await executeStructuredOutput({
         apiKey, model: classificationModel, messages, maxTokens: 1024,
         schemaName: "classify_product", schema: ERP_CLASSIFICATION_SCHEMA, capabilities,
-        taskScopes: ["text"],
+        taskScopes: directMeta ? undefined : ["text"],
+        completion: directMeta ? metaChatCompletion : undefined,
+        isTerminalError: directMeta ? isTerminalMetaModelApiError : undefined,
         validate: validateErpClassification,
       });
       const parsed = aiResult.value;
@@ -860,7 +882,11 @@ export async function handleClassifyErpCategories(
       classified++;
     } catch (e) {
       failed++;
-      logger.warn("erp-classify: classification error", { external_id: item.source_id, error: String(e) });
+      const msg = e instanceof Error ? e.message : String(e);
+      logger.warn("erp-classify: classification error", { external_id: item.source_id, error: msg });
+      if (directMeta && isTerminalMetaModelApiError(e)) {
+        return { ok: false, done: false, error: msg.slice(0, 300) };
+      }
     }
   }
 
