@@ -117,3 +117,35 @@ denied source-pointer/write access, and the sanitized prepack qualification.
 All raw query results and customs source values remain private. This is system
 readiness work, not a manual classification of the catalog or permission to
 tune on held-out items.
+
+## Refreshing from Albert's mailbox (new customs entries)
+
+Owner direction (Albert Hazan, 2026-12-09): the source is the PDF attachments whose
+name contains "Merged", and only in Outlook folder Inbox › Shipping › Customs of
+Albert's mailbox. These are C-Air packets named
+`C-AIR INTERNATIONAL, INC. - ... - INVOICE B######## COHHAZNYC (dd-Mon-yy) - Merged.PDF`.
+Some packets carry only the freight bill and CBP 7501 entry summary (codes, no styles);
+those are kept as coverage rows and cannot link to items.
+
+Scripts live in [`tools/customs-refresh/`](../tools/customs-refresh/). Run them in a
+private scratch folder, never in the repository; customs content stays private.
+
+1. **Find what is new.** List invoice numbers already loaded
+   (`original_record->>'source'` in `plm.customs_benchmark_observation`, read with the
+   `designflow_hts_evaluation_reader` login) into `skip.json`.
+2. **Fetch.** `node fetch-merged-pdfs.js <dir> skip.json` with env `MAILBOX` (Albert's address) and `PEM` from 1Password
+   item "Azure CLI mailbox read — Albert" (read-only Graph app, certificate login).
+3. **Text.** `pdftotext -layout` each PDF into a `.txt` beside it.
+4. **Read.** `node extract-lines.js <dir> extracted.json` (env `OPENAI_API_KEY`) pulls the
+   entry number, summary date and style/HTS rows of each packet.
+5. **Build.** Export the item master (`item_num_id` of `dflow_prod."itemHeader"`) to JSON,
+   then `python -X utf8 build-dataset.py <dir> extracted.json <master.json> <root> <YYYYMMDD>`.
+   Lines whose style or code is not literally in the PDF are dropped; styles not in the
+   item master (assortment `-BC` codes, PO numbers) go to `unmatched`.
+6. **Load.** `load-customs-benchmark.py --root <root> --master <master.json>
+   --intelligence-dir intelligence_<YYYYMMDD>`: first `--archive-only`, then `--apply`
+   with `CUSTOMS_DB_DIRECT=1` (the Management API rejects the payload size). Each refresh
+   is its own dataset; nothing earlier is replaced.
+
+First refresh, 2026-12-09: 74 invoices absent from the 2026-11-01 dataset (96 PDFs);
+23 had style rows; 287 item-linked lines; dataset `customs_intelligence_20261209`.
