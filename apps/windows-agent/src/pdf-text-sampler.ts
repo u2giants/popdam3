@@ -26,8 +26,8 @@ import { resolveUnderRoot } from "./common/path-containment.js";
 import { logger } from "./common/logger.js";
 import * as api from "./api-client";
 import { uploadPdfPage } from "./uploader";
-import { indraPython, ocrPngWithIndra } from "./common/indra-ocr.js";
-import { paidAiHoldReason } from "./common/indra-first.js";
+import { indraPython, ocrPngWithIndra, ocrPngsWithIndra } from "./common/indra-ocr.js";
+import { paidAiHoldReason, renderPdfPagesForIndra, supplementWithIndra } from "./common/indra-first.js";
 import { callPdfAiVision } from "./common/pdf-ai-vision.js";
 import { runPdfSampleBatch, type FileProgressEntry, type PdfSampleAsset, type PdfTextSampleResult } from "./common/pdf-sample-batch.js";
 export type { PdfSampleAsset, PdfTextSampleResult } from "./common/pdf-sample-batch.js";
@@ -170,13 +170,16 @@ async function processSinglePdf(
   const charCount = text.length;
 
   if (charCount >= 100) {
+    // Owner rule 2026-12-09: Indra reads every PDF; only lines it adds are kept.
+    const sup = await supplementWithIndra(text, indraPython(), async (max) => renderPdfPagesForIndra(mupdfRef, buffer, max), ocrPngsWithIndra);
+    if (sup.error) logger.warn("PDF text: Indra supplement skipped", { filename: asset.filename, error: sup.error });
     logger.info("PDF text sample: extracted via mupdf text", {
       filename: asset.filename, chars: charCount, pages: numPages,
     });
     return {
       asset_id: asset.id, filename: asset.filename, relative_path: asset.relative_path,
-      extraction_method: "pdf_text", ocr_engine: "embedded", extracted_text: text,
-      page_count: numPages, char_count: charCount, extraction_error: null,
+      extraction_method: "pdf_text", ocr_engine: sup.ocrEngine, extracted_text: sup.text,
+      page_count: numPages, char_count: sup.text.length, extraction_error: null,
     };
   }
 

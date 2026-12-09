@@ -1,6 +1,6 @@
 {
   "name": "@popdam/windows-agent",
-  "version": "0.17.3",
+  "version": "0.17.4",
   "private": true,
   "main": "dist/index.js",
   "scripts": {

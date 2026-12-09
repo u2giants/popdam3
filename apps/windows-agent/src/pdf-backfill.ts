@@ -27,7 +27,7 @@ import * as api from "./api-client";
 import { uploadPdfPage, uploadThumbnail } from "./uploader";
 import { type AiConfig, callAiVision } from "./pdf-text-sampler";
 import { indraPython, ocrPngWithIndra, ocrPngsWithIndra } from "./common/indra-ocr.js";
-import { paidAiHoldReason } from "./common/indra-first.js";
+import { paidAiHoldReason, renderPdfPagesForIndra, supplementWithIndra } from "./common/indra-first.js";
 import { RESCAN_SIZE_LIMIT_BYTES, RESCAN_SIZE_ERROR, rescanBatchShouldStop } from "./pdf-rescan-policy.js";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -153,12 +153,15 @@ export async function processOne(
 
   // Fast path: mupdf text was sufficient
   if (rawText.length >= 100) {
+    // Owner rule 2026-12-09: Indra reads every PDF; only lines it adds are kept.
+    const sup = await supplementWithIndra(rawText, indraPython(), async (max) => renderPdfPagesForIndra(mupdfRef, buffer, max), ocrPngsWithIndra);
+    if (sup.error) logger.warn("PDF text: Indra supplement skipped", { filename: asset.filename, error: sup.error });
     return {
       ...base,
-      extraction_method: "pdf_text", ocr_engine: "embedded",
-      extracted_text: rawText,
+      extraction_method: "pdf_text", ocr_engine: sup.ocrEngine,
+      extracted_text: sup.text,
       page_count: numPages,
-      char_count: rawText.length,
+      char_count: sup.text.length,
       extraction_error: null,
       sample_thumbnail_url: sampleThumbnailUrl,
       asset_thumbnail_url: assetThumbnailUrl,
