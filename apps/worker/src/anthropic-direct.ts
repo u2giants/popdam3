@@ -1,0 +1,101 @@
+/**
+ * Direct Anthropic calls for pooled `anthropic-direct/*` models outside Rich PDF
+ * Extraction (e.g. the vision bake-off). Claude models are not in the
+ * OpenRouter catalog, so these never go through OpenRouter capability lookup.
+ * Uses the same key as Rich PDF Extraction: the shared `anthropic` key, else
+ * the worker's ANTHROPIC_API_KEY.
+ */
+import Anthropic from "@anthropic-ai/sdk";
+import { requirePooledModel } from "./model-pool.js";
+import { config } from "./config.js";
+import { getSharedPopdamKey } from "./shared-ai-config.js";
+import type { ModelCapabilities } from "./model-capabilities.js";
+import type { ChatCompletionRequest, ChatCompletionResult, ContentPart } from "./openrouter.js";
+
+export const ANTHROPIC_DIRECT_PREFIX = "anthropic-direct/";
+
+export function isAnthropicDirectModel(model: string): boolean {
+  return model.trim().startsWith(ANTHROPIC_DIRECT_PREFIX);
+}
+
+export function anthropicDirectModelId(model: string): string {
+  const bare = model.trim().slice(ANTHROPIC_DIRECT_PREFIX.length).trim();
+  if (!bare) throw new Error(`Anthropic direct model "${model}" is missing a model name`);
+  return bare;
+}
+
+export async function getAnthropicDirectApiKey(): Promise<string> {
+  const shared = await getSharedPopdamKey("anthropic").catch(() => null);
+  return shared || config.anthropicApiKey || "";
+}
+
+export function anthropicDirectCapabilities(model: string): ModelCapabilities {
+  return {
+    modelId: model, imageInput: true, tools: true, toolChoice: true, toolChoiceModes: ["named"],
+    structuredOutputs: false, jsonObject: true, prefer: ["tool_named", "json_object"],
+    source: "override", fetchedAt: new Date().toISOString(),
+  };
+}
+
+type Block = Anthropic.TextBlockParam | Anthropic.ImageBlockParam;
+
+function toBlocks(content: string | ContentPart[]): Block[] {
+  if (typeof content === "string") return [{ type: "text", text: content }];
+  return content.map((part): Block => {
+    if (part.type === "text") return { type: "text", text: part.text };
+    const m = /^data:([^;]+);base64,(.*)$/s.exec(part.image_url.url);
+    if (!m) return { type: "image", source: { type: "url", url: part.image_url.url } };
+    return { type: "image", source: { type: "base64", media_type: m[1] as Anthropic.Base64ImageSource["media_type"], data: m[2] } };
+  });
+}
+
+/** Builds the Messages API body from an OpenAI-style chat request. */
+export function buildAnthropicDirectParams(request: ChatCompletionRequest): Anthropic.MessageCreateParamsNonStreaming {
+  const system = request.messages.filter((m) => m.role === "system")
+    .map((m) => typeof m.content === "string" ? m.content : m.content.map((p) => p.type === "text" ? p.text : "").join("")).join("\n\n");
+  const jsonOnly = !request.tools?.length && request.response_format;
+  const messages: Anthropic.MessageParam[] = request.messages.filter((m) => m.role !== "system")
+    .map((m) => ({ role: m.role as "user" | "assistant", content: toBlocks(m.content) }));
+  const params: Anthropic.MessageCreateParamsNonStreaming = {
+    model: anthropicDirectModelId(request.model),
+    max_tokens: request.max_tokens ?? 4000,
+    messages,
+    ...(system || jsonOnly ? { system: [system, jsonOnly ? "Respond with a single JSON object only, no prose or code fences." : ""].filter(Boolean).join("\n\n") } : {}),
+    ...(typeof request.temperature === "number" ? { temperature: request.temperature } : {}),
+  };
+  if (request.tools?.length) {
+    params.tools = request.tools.map((t) => ({
+      name: t.function.name, description: t.function.description, input_schema: t.function.parameters as Anthropic.Tool.InputSchema,
+    }));
+    const choice = request.tool_choice;
+    params.tool_choice = typeof choice === "object" ? { type: "tool", name: choice.function.name } : choice === "required" ? { type: "any" } : { type: "auto" };
+  }
+  return params;
+}
+
+function stripFences(text: string): string {
+  const m = /^\s*```(?:json)?\s*([\s\S]*?)\s*```\s*$/.exec(text);
+  return m ? m[1] : text;
+}
+
+/** A StructuredCompletion for `anthropic-direct/*`; refuses a model not in the Model Pool. */
+export async function anthropicDirectChatCompletion(apiKey: string, request: ChatCompletionRequest, timeoutMs = 60_000): Promise<ChatCompletionResult> {
+  await requirePooledModel(request.model);
+  if (!apiKey) throw new Error("No Anthropic API key configured (set ANTHROPIC_API_KEY in POP Admin Portal or worker env)");
+  const client = new Anthropic({ apiKey, maxRetries: 2, timeout: timeoutMs });
+  const message = await client.messages.create(buildAnthropicDirectParams(request));
+  if (message.stop_reason === "refusal") throw new Error("Anthropic model refused");
+  if (message.stop_reason === "max_tokens") throw new Error("Anthropic reply cut off at max_tokens");
+  const text = message.content.filter((b) => b.type === "text").map((b) => (b as Anthropic.TextBlock).text).join("");
+  const toolCalls = message.content.filter((b) => b.type === "tool_use")
+    .map((b) => ({ name: (b as Anthropic.ToolUseBlock).name, arguments: (b as Anthropic.ToolUseBlock).input as Record<string, unknown> }));
+  const input = message.usage.input_tokens + (message.usage.cache_read_input_tokens ?? 0) + (message.usage.cache_creation_input_tokens ?? 0);
+  return {
+    id: message.id,
+    model: message.model,
+    content: text ? stripFences(text) : undefined,
+    toolCalls: toolCalls.length ? toolCalls : undefined,
+    usage: { prompt_tokens: input, completion_tokens: message.usage.output_tokens, total_tokens: input + message.usage.output_tokens },
+    providerInfo: { provider: "anthropic", endpoint: "direct", model: message.model, generationId: message.id },
+  };
+}

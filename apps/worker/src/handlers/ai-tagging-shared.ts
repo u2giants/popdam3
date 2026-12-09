@@ -18,6 +18,8 @@ import { isDirectGeminiBatchModel } from "../gemini-batch.js";
 import { imageContent, isContentFilterError, publicImageContent, tool, OpenRouterError, type ChatCompletionRequest, type ChatMessage, type OpenRouterProviderInfo } from "../openrouter.js";
 import { getRuntimeModelCapabilities } from "../model-capabilities.js";
 import { isHardProviderPin } from "../provider-registry.js";
+import { requirePooledModel } from "../model-pool.js";
+import { anthropicDirectCapabilities, anthropicDirectChatCompletion, getAnthropicDirectApiKey, isAnthropicDirectModel } from "../anthropic-direct.js";
 import { executeStructuredOutput, type OutputAttempt } from "../structured-output.js";
 import {
   TAG_ASSET_SCHEMA,
@@ -726,6 +728,18 @@ export async function callTagAssetModel(
         logger.warn("ai-tag: z.ai subscription failed, falling back to OpenRouter", { model, error: (error instanceof Error ? error.message : String(error)).slice(0, 300) });
       }
     }
+  }
+  // Pooled anthropic-direct/* models (not in the OpenRouter catalog) call
+  // Anthropic directly, like Rich PDF Extraction. The completion checks the pool.
+  if (isAnthropicDirectModel(model)) {
+    await requirePooledModel(model);
+    return toResult(await executeStructuredOutput({
+      apiKey: await getAnthropicDirectApiKey(), model, messages, schemaName: "tag_asset", schema: tagAssetSchemaForCharacters(characterCatalogIds),
+      capabilities: anthropicDirectCapabilities(model), timeoutMs, maxTokens, budgetMs: TAG_LADDER_BUDGET_MS,
+      completion: anthropicDirectChatCompletion, otherProviderRetry: false, zaiFirst: false,
+      isTerminalError: (error) => isTagProviderContentFilterRefusal(error) || isRetryableTagTransportError(error),
+      validate: validateZaiTagData,
+    }));
   }
   const directMeta = isMetaDirectModel(model);
 
