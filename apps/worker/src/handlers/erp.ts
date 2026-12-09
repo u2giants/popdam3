@@ -591,6 +591,71 @@ Product to classify:
 Use the provided tool to return your classification.`;
 }
 
+/** The fields of an ERP row that decision-model sorting reads and saves. */
+export type DecisionSortItem = {
+  source_id: string;
+  source_system: string;
+  division_code: string | null;
+  style_number: string | null;
+  item_description: string | null;
+  mg01_code: string | null;
+  mg02_code: string | null;
+  mg03_code: string | null;
+  mg04_code: string | null;
+  mg05_code: string | null;
+  mg06_code: string | null;
+};
+
+/**
+ * Sort one item with decision models tried in order (primary, then backup)
+ * and save the prediction, naming the model that answered. Returns false when
+ * every model failed or the save failed.
+ */
+export async function sortItemWithDecisionModels(
+  client: DB,
+  item: DecisionSortItem,
+  models: ReadonlyArray<readonly [string, string]>,
+): Promise<boolean> {
+  const rawMgFields = rawMgFieldsFromCanonical(item);
+  const description = (item.item_description || item.style_number || "").replace(/\s+/g, " ").trim();
+  let decided: { choice: string; probability: number } | null = null;
+  let usedModel = "";
+  for (const [model, key] of models) {
+    if (!model || !key || !isDecisionModel(model)) continue;
+    try {
+      decided = await decideChoice({ model, apiKey: key, state: description, instructions: ERP_DECISION_INSTRUCTIONS, criteria: ERP_DECISION_CRITERIA });
+      usedModel = model;
+      break;
+    } catch (e) {
+      logger.warn("erp-classify: decision model failed", { model, external_id: item.source_id, error: String(e) });
+    }
+  }
+  if (!decided) return false;
+  const forced = ownerRulingCategory(description);
+  const overridden = forced && forced !== decided.choice ? decided.choice : undefined;
+  const category = forced ?? decided.choice;
+  const confidence = overridden ? 1 : decided.probability;
+  const { error: insertError } = await client.from("product_category_predictions").insert({
+    erp_item_id: null,
+    external_id: canonicalItemKey(item),
+    predicted_category: category,
+    confidence,
+    rationale: overridden
+      ? `Owner ruling overrode ${usedModel}'s category ${overridden}`
+      : `Sorted by decision model ${usedModel}`,
+    classification_source: overridden ? "rule" : "ai",
+    ai_model: overridden ? null : usedModel,
+    ai_prompt_version: overridden ? null : DECISION_PROMPT_VERSION,
+    status: confidence >= 0.65 ? "auto_applied" : "pending",
+    input_context: { style_number: item.style_number, item_description: item.item_description, raw_mg_fields: rawMgFields },
+  });
+  if (insertError) {
+    logger.warn("erp-classify: failed to save decision result", { external_id: item.source_id, error: insertError.message });
+    return false;
+  }
+  return true;
+}
+
 export async function handleClassifyErpCategories(
   opState: OpState,
   canApplyResults?: () => Promise<boolean>,
@@ -801,43 +866,8 @@ export async function handleClassifyErpCategories(
     }
 
     if (useDecision) {
-      const description = (item.item_description || item.style_number || "").replace(/\s+/g, " ").trim();
-      let decided: { choice: string; probability: number } | null = null;
-      let usedModel = classificationModel;
-      for (const [model, key] of [[classificationModel, apiKey], [fallbackModel, fallbackKey]] as const) {
-        if (!model || !key || !isDecisionModel(model)) continue;
-        try {
-          decided = await decideChoice({ model, apiKey: key, state: description, instructions: ERP_DECISION_INSTRUCTIONS, criteria: ERP_DECISION_CRITERIA });
-          usedModel = model;
-          break;
-        } catch (e) {
-          logger.warn("erp-classify: decision model failed", { model, external_id: item.source_id, error: String(e) });
-        }
-      }
-      if (!decided) { failed++; continue; }
-      const forced = ownerRulingCategory(description);
-      const overridden = forced && forced !== decided.choice ? decided.choice : undefined;
-      const category = forced ?? decided.choice;
-      const confidence = overridden ? 1 : decided.probability;
-      const { error: insertError } = await client.from("product_category_predictions").insert({
-        erp_item_id: null,
-        external_id: canonicalItemKey(item),
-        predicted_category: category,
-        confidence,
-        rationale: overridden
-          ? `Owner ruling overrode ${usedModel}'s category ${overridden}`
-          : `Sorted by decision model ${usedModel}`,
-        classification_source: overridden ? "rule" : "ai",
-        ai_model: overridden ? null : usedModel,
-        ai_prompt_version: overridden ? null : DECISION_PROMPT_VERSION,
-        status: confidence >= 0.65 ? "auto_applied" : "pending",
-        input_context: { style_number: item.style_number, item_description: item.item_description, raw_mg_fields: rawMgFields },
-      });
-      if (insertError) {
-        failed++;
-        logger.warn("erp-classify: failed to save decision result", { external_id: item.source_id, error: insertError.message });
-        continue;
-      }
+      const saved = await sortItemWithDecisionModels(client, item, [[classificationModel, apiKey], [fallbackModel, fallbackKey]]);
+      if (!saved) { failed++; continue; }
       classified++;
       continue;
     }
