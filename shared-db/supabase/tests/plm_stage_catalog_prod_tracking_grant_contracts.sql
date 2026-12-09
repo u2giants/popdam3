@@ -75,7 +75,11 @@ begin
   end if;
   if exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
              cross join lateral aclexplode(c.relacl) a
-             where n.nspname = 'plm' and a.grantee = 'designflow_prod_tracking_grants'::regrole)
+             where n.nspname = 'plm' and a.grantee = 'designflow_prod_tracking_grants'::regrole
+               -- #4251: the first move group carries the same table privileges tracking holds on
+               -- dflow_prod (20261225171037_plm_grid_udf_dflow_prod_role_grants).
+               and not (c.relname in ('GridAccessLevel', 'GridLayout', 'grid_cell_notes', 'UDFTable')
+                        and a.privilege_type in ('SELECT', 'INSERT', 'UPDATE', 'DELETE')))
      or has_schema_privilege('designflow_prod_tracking_grants', 'plm', 'CREATE')
      -- #4707: column-scoped read of the DesignFlow copy only (designflow_plm_read_paths_runtime_select_contracts).
      or exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
