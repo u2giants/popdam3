@@ -19,7 +19,7 @@ import { imageContent, isContentFilterError, publicImageContent, tool, OpenRoute
 import { getRuntimeModelCapabilities } from "../model-capabilities.js";
 import { isHardProviderPin } from "../provider-registry.js";
 import { requirePooledModel } from "../model-pool.js";
-import { anthropicDirectCapabilities, anthropicDirectChatCompletion, getAnthropicDirectApiKey, isAnthropicDirectModel } from "../anthropic-direct.js";
+import { anthropicDirectCapabilities, anthropicDirectChatCompletion, getAnthropicDirectApiKey, isAnthropicDirectModel, isTerminalAnthropicDirectError } from "../anthropic-direct.js";
 import { executeStructuredOutput, type OutputAttempt } from "../structured-output.js";
 import {
   TAG_ASSET_SCHEMA,
@@ -737,7 +737,7 @@ export async function callTagAssetModel(
       apiKey: await getAnthropicDirectApiKey(), model, messages, schemaName: "tag_asset", schema: tagAssetSchemaForCharacters(characterCatalogIds),
       capabilities: anthropicDirectCapabilities(model), timeoutMs, maxTokens, budgetMs: TAG_LADDER_BUDGET_MS,
       completion: anthropicDirectChatCompletion, otherProviderRetry: false, zaiFirst: false,
-      isTerminalError: (error) => isTagProviderContentFilterRefusal(error) || isRetryableTagTransportError(error),
+      isTerminalError: (error) => isTerminalAnthropicDirectError(error) || isRetryableTagTransportError(error),
       validate: validateZaiTagData,
     }));
   }

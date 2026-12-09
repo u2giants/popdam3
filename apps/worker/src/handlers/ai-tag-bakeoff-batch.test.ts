@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { handleAiTagBakeoff } from "./ai-tag-bakeoff.js";
 import type { OpState } from "../types.js";
+import { config } from "../config.js";
+import { setModelPoolForTests } from "../model-pool.js";
+import { resetOpenRouterKeyCache } from "../openrouter-key.js";
 
 test("a bake-off with a batch-only model is marked failed, never left running", async () => {
   const patches: Array<Record<string, unknown>> = [];
@@ -59,4 +62,82 @@ test("a re-queued bake-off skips answers that already succeeded", async () => {
   } finally {
     globalThis.fetch = original;
   }
+});
+
+test("a direct-only bake-off stores the Anthropic list-price estimate without an OpenRouter key", async (t) => {
+  const model = "anthropic-direct/claude-haiku-5-5";
+  const results: Array<Record<string, unknown>> = [];
+  const oldAnthropicKey = config.anthropicApiKey;
+  const oldOpenRouterKey = config.openRouterApiKey;
+  config.anthropicApiKey = "test-anthropic-key";
+  config.openRouterApiKey = "";
+  resetOpenRouterKeyCache();
+  setModelPoolForTests({ "anthropic-direct": [model] });
+  t.after(() => {
+    config.anthropicApiKey = oldAnthropicKey;
+    config.openRouterApiKey = oldOpenRouterKey;
+    resetOpenRouterKeyCache();
+    setModelPoolForTests(null);
+  });
+
+  let completionCalls = 0;
+  const openRouterRequests: string[] = [];
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const method = init?.method ?? "GET";
+    if (url.includes("openrouter.ai") || url.includes("OPENROUTER_API_KEY")) {
+      openRouterRequests.push(url);
+    }
+    if (url === "https://example.test/t.png") {
+      return new Response("image", { headers: { "content-type": "image/png" } });
+    }
+    if (url === "https://api.anthropic.com/v1/messages") {
+      completionCalls++;
+      return Response.json({
+        id: "msg_fixture",
+        model: "claude-haiku-5-5",
+        stop_reason: "tool_use",
+        usage: { input_tokens: 1000, output_tokens: 200 },
+        content: [{
+          type: "tool_use",
+          name: "tag_asset",
+          input: {
+            asset_tags: ["blue", "striped", "oval", "gradient"].map(tag => ({
+              tag, category: "visible_content", confidence: 1, evidence: [tag],
+            })),
+            ai_description: "Blue striped oval with a gradient.",
+            scene_description: "A striped oval centered on a blue background.",
+            content_type: "source_art",
+          },
+        }],
+      });
+    }
+    if (url.includes("/ai_tag_bakeoff_runs") && method === "GET") {
+      return Response.json({ id: "run-1", model_a: model, asset_ids: ["a1"] });
+    }
+    if (url.includes("/ai_tag_bakeoff_results") && method === "POST") {
+      results.push(JSON.parse(String(init?.body)));
+    }
+    if (url.includes("/rest/v1/assets")) {
+      return Response.json([{ id: "a1", filename: "a.png", relative_path: "x/a.png", thumbnail_url: "https://example.test/t.png" }]);
+    }
+    if (method === "PATCH" || url.includes("/ai_tag_bakeoff_results") && method === "POST") {
+      return new Response(null, { status: 204 });
+    }
+    return Response.json([]);
+  });
+
+  const result = await handleAiTagBakeoff({ status: "running", cursor: 0, params: { run_id: "run-1" } } as unknown as OpState);
+  assert.equal(result.done, true);
+  assert.equal(result.evaluated, 1, JSON.stringify(result));
+  assert.equal(result.failed, 0);
+  assert.equal(completionCalls, 1);
+  assert.deepEqual(openRouterRequests, []);
+  const saved = results.find(row => row.status === "succeeded");
+  assert.ok(saved);
+  const snapshot = saved.pricing_snapshot as Record<string, unknown>;
+  assert.match(String(snapshot.source), /claude\.com/);
+  assert.equal(snapshot.prompt_per_token, 0.0000001);
+  assert.equal(snapshot.completion_per_token, 0.0000005);
+  assert.equal(Number(Number(saved.cost_usd).toFixed(8)), 0.0002);
 });
