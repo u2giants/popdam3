@@ -118,3 +118,49 @@ test("an unpooled fallback is refused, never substituted", async () => {
     await assert.rejects(callPdfAiVision(page, cfg, deps), /pool/i);
   });
 });
+
+test("meta-direct route uses metaApiKey when directPdfVision is absent", async () => {
+  await withFetch({
+    status: "completed",
+    output: [{ type: "message", content: [{ type: "output_text", text: " meta page text " }] }],
+  }, async (calls) => {
+    const cfg: PdfAiVisionConfig = {
+      ...base,
+      metaApiKey: "fixture-meta-key",
+      aiTaskModels: { pdf_extraction: "meta-direct/sample-meta-model" },
+      modelPool: { "meta-direct": ["meta-direct/sample-meta-model"] },
+    };
+    assert.equal(await callPdfAiVision(page, cfg, deps), "meta page text");
+    assert.deepEqual(calls, [{ url: "https://api.meta.ai/v1/responses", model: "sample-meta-model" }]);
+  });
+});
+
+test("meta-direct falls back to pdf_extraction.ai_vision_model_id when pdf_extraction task key is unset", async () => {
+  await withFetch({
+    status: "completed",
+    output: [{ type: "message", content: [{ type: "output_text", text: "sample vision text" }] }],
+  }, async (calls) => {
+    const cfg: PdfAiVisionConfig = {
+      models: [],
+      pdf_extraction: { ai_vision_model_id: "meta-direct/sample-meta-model" },
+      googleApiKey: "",
+      anthropicApiKey: "",
+      metaApiKey: "fixture-meta-key",
+      aiTaskModels: {},
+      modelPool: { "meta-direct": ["meta-direct/sample-meta-model"] },
+    };
+    assert.equal(await callPdfAiVision(page, cfg, deps), "sample vision text");
+    assert.deepEqual(calls, [{ url: "https://api.meta.ai/v1/responses", model: "sample-meta-model" }]);
+  });
+});
+
+test("meta-direct without directPdfVision or metaApiKey fails closed before OpenRouter", async () => {
+  await withFetch(ok, async (calls) => {
+    const cfg: PdfAiVisionConfig = {
+      ...base,
+      aiTaskModels: { pdf_extraction: "meta-direct/sample-meta-model" },
+    };
+    await assert.rejects(callPdfAiVision(page, cfg, deps), /no lease/);
+    assert.deepEqual(calls, []);
+  });
+});

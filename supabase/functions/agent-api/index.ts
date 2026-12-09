@@ -255,6 +255,7 @@ const HEARTBEAT_CONFIG_KEYS_BRIDGE = [
   "OPENAI_API_KEY",
   "OPENROUTER_API_KEY",
   "OPENAI_ROUTE",
+  "META_API_KEY",
   "SCALEDOWN_API_KEY",
   "AI_MODELS",
   "AI_TASK_MODELS",
@@ -291,6 +292,7 @@ const HEARTBEAT_CONFIG_KEYS_WINDOWS = [
   "OPENAI_API_KEY",
   "OPENROUTER_API_KEY",
   "OPENAI_ROUTE",
+  "META_API_KEY",
   "SCALEDOWN_API_KEY",
   "AI_TASK_MODELS",
   "AI_MODEL_POOL",
@@ -937,6 +939,7 @@ async function handleHeartbeat(
           openrouter_api_key: sharedKeys.get("openrouter") || (configMap.OPENROUTER_API_KEY as string) || "",
           // "openrouter" sends openai/* models via OpenRouter; anything else = OpenAI direct.
           openai_route: (configMap.OPENAI_ROUTE as string) === "openrouter" ? "openrouter" : "direct",
+          meta_api_key: sharedKeys.get("meta") || (configMap.META_API_KEY as string) || "",
           scaledown_api_key: sharedKeys.get("scaledown") || (configMap.SCALEDOWN_API_KEY as string) || "",
           models: (configMap.AI_MODELS as unknown[]) || [],
           ai_task_models: deliveredTaskModels,

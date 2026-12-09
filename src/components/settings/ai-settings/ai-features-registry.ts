@@ -163,11 +163,10 @@ export const POPDAM_AI_FEATURES: readonly PopdamAiFeature[] = [
     area: "PDF & Documents",
     label: "Rich PDF Extraction",
     description: "Extracts structured product data (materials, dimensions, compliance, Pantone, approvals) from tech-pack and licensing-sheet PDFs.",
-    connected: false,
+    connected: true,
     storage: "task_models",
     mode: "single",
     taskKey: "rich_pdf_extraction",
-    legacyModelNote: "Anthropic claude-haiku-5-5",
   },
   {
     id: "grid_ai_helper",
@@ -299,6 +298,7 @@ export function assignedConnectedModels(
   add(savedTaskModels.text_classification, "ERP Classification");
   add(savedTaskModels.pdf_extraction, "PDF Text Extraction");
   add(savedPdfVisionModel, "PDF Text Sample Vision");
+  add(savedTaskModels.rich_pdf_extraction, "Rich PDF Extraction");
 
   return usage;
 }

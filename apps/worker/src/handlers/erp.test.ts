@@ -238,3 +238,74 @@ test("a non-timeout rejection still propagates unchanged", async () => {
   await assert.rejects(handleApplyErpEnrichment(OP_STATE, client as never), (actual) => actual === error);
   assert.deepEqual(client.pageSizes, [100]);
 });
+
+test("handleClassifyErpCategories routes meta-direct/* text_classification via Meta Responses API", async (t) => {
+  const { handleClassifyErpCategories } = await import("./erp.js");
+  const metaRequests: Array<{ url: string; model: string }> = [];
+  const inserted: Array<Record<string, unknown>> = [];
+
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input.toString());
+    const body = () => JSON.parse(init?.body as string) as Record<string, unknown>;
+    if (url.hostname === "api.meta.ai" && url.pathname === "/v1/responses") {
+      const parsed = body();
+      metaRequests.push({ url: url.toString(), model: String(parsed.model) });
+      return Response.json({
+        status: "completed",
+        output: [{
+          type: "message",
+          content: [{ type: "output_text", text: JSON.stringify({ category: "Wall", confidence: 0.94, rationale: "MDF wall plaque" }) }],
+        }],
+      });
+    }
+    switch (url.pathname) {
+      case "/rest/v1/admin_config": {
+        const keyFilter = url.searchParams.get("key") ?? "";
+        if (keyFilter.includes("AI_TASK_MODELS")) return Response.json({ value: { text_classification: "meta-direct/sample-meta-model", erp_classification_batch: "custom/per-item" } });
+        if (keyFilter.includes("META_API_KEY")) return Response.json({ value: "fixture-meta-key" });
+        return Response.json(null);
+      }
+      case "/rest/v1/plm_item_list":
+        return Response.json(url.searchParams.get("gt") || url.searchParams.get("id")?.startsWith("gt.")
+          ? []
+          : [{
+              id: "item-1",
+              source_id: "erp-1",
+              source_system: "coldlion",
+              division_code: "D",
+              style_number: "SKU-META-WALL",
+              item_description: "Printed MDF Wall Plaque 12x16",
+              mg_category: "",
+              mg01_code: "PLA",
+              mg02_code: null,
+              mg03_code: null,
+              mg04_code: null,
+              mg05_code: null,
+              mg06_code: null,
+            }]);
+      case "/rest/v1/pim_item_picker":
+        return Response.json([{ item_id: "canonical-1", item_number: "erp-1", source_system: "coldlion", division_code: "D" }]);
+      case "/rest/v1/assets":
+        return Response.json([{ sku: "SKU-META-WALL", division_code: "D" }]);
+      case "/rest/v1/style_groups":
+        return Response.json([]);
+      case "/rest/v1/product_category_predictions":
+        if (init?.method === "POST") {
+          inserted.push(body());
+          return Response.json([]);
+        }
+        return Response.json([]);
+      default:
+        throw new Error(`Unexpected request to ${url.toString()}`);
+    }
+  });
+
+  const result = await handleClassifyErpCategories({ status: "running" });
+  assert.equal(result.ok, true, result.error);
+  assert.equal(result.classified, 1);
+  assert.equal(result.failed, 0);
+  assert.deepEqual(metaRequests, [{ url: "https://api.meta.ai/v1/responses", model: "sample-meta-model" }]);
+  assert.equal(inserted.length, 1);
+  assert.equal(inserted[0].ai_model, "meta-direct/sample-meta-model");
+  assert.equal(inserted[0].predicted_category, "Wall");
+});

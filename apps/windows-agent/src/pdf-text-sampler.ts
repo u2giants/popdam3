@@ -64,6 +64,8 @@ export interface AiConfig {
   /** OpenAI direct key and routing switch for openai/* models. */
   openAiApiKey?: string;
   openAiRoute?: "direct" | "openrouter";
+  /** Meta direct key for non-leased `meta-direct/*` PDF transcription. */
+  metaApiKey?: string;
   /** ScaleDown API key — used when the selected model is a scaledown/ id */
   scaleDownApiKey?: string;
   /** Per-task model overrides from AI_TASK_MODELS admin config */

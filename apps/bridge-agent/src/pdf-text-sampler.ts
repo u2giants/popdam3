@@ -52,6 +52,7 @@ export interface AiConfig {
   /** OpenAI direct key and routing switch for openai/* models. */
   openAiApiKey?: string;
   openAiRoute?: "direct" | "openrouter";
+  metaApiKey?: string;
   scaleDownApiKey?: string;
   aiTaskModels?: Record<string, string>;
   /** admin_config.AI_MODEL_POOL from agent-api; enforced before any AI call. */
