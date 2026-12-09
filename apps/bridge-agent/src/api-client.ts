@@ -86,6 +86,7 @@ export interface Counters {
   unresolved_licensor: number;
   unresolved_property: number;
   retired_missing: number;
+  flagged_missing: number;
 }
 
 export interface WindowsRenderPolicy {
