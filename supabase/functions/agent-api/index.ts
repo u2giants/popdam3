@@ -68,7 +68,7 @@ import { type DerivedMetadata, deriveMetadataFromPath, getCachedConfig } from ".
 import { type LicensingResolution, resolveAuthoritativeLicensing } from "../_shared/licensing-resolution.ts";
 import { markAiIgnored } from "../_shared/mark-ai-ignored.ts";
 import { sha256Hex, toHex } from "../_shared/crypto.ts";
-import { isPdfBackfillComplete, isPdfRescanMode, isPdfRescanQuietHour } from "../_shared/pdf-backfill-state.ts";
+import { isPdfBackfillAutoRecheckDue, isPdfBackfillComplete, isPdfRescanMode, isPdfRescanQuietHour } from "../_shared/pdf-backfill-state.ts";
 import { parsePdfSheetFields } from "../_shared/pdf-sheet-fields.ts";
 import { assertPopSgPdfVisionLease, transcribePopSgPdfPage, validatePopSgPdfPage } from "../_shared/popsg-pdf-vision.ts";
 import {
@@ -469,6 +469,46 @@ async function handleHeartbeat(
     const { data: zPass, error: zPassErr } = await db.rpc("get_render_z_nas_password");
     if (zPassErr) console.error("get_render_z_nas_password failed:", zPassErr.message);
     else configMap.WINDOWS_AGENT_NAS_PASS = pickWindowsNasPassword(zPass, configMap.WINDOWS_AGENT_NAS_PASS);
+
+    // New tech packs / licensing sheets keep arriving after a backfill finishes; nothing
+    // else restarts it. Hourly, re-count and restart a finished run when new ones exist.
+    const bf = configMap.PDF_BACKFILL as Record<string, unknown> | undefined;
+    if (isPdfBackfillAutoRecheckDue(bf, new Date())) {
+      const { data: remainingCount, error: remainingErr } = await db.rpc("count_pdf_backfill_remaining");
+      if (remainingErr) {
+        console.error("PDF backfill auto re-check count failed:", remainingErr.message);
+      } else {
+        const remaining = Number(remainingCount ?? 0);
+        const nowIso = new Date().toISOString();
+        const next: Record<string, unknown> = remaining > 0
+          ? {
+            status: "running",
+            started_at: nowIso,
+            completed_at: null,
+            total: remaining,
+            processed: 0,
+            remaining,
+            last_batch_at: null,
+            claimed_by_agent_id: null,
+            claimed_by_agent_name: null,
+            stats: {},
+            files_used_added: 0,
+            auto_started: true,
+          }
+          : { ...bf, last_auto_check_at: nowIso };
+        // Only move a row that is still the finished one we read (no clobbering a manual start).
+        const { data: moved, error: moveErr } = await db.from("admin_config")
+          .update({ value: next, updated_at: nowIso })
+          .eq("key", "PDF_BACKFILL")
+          .eq("value->>status", "completed")
+          .select("key");
+        if (moveErr) console.error("PDF backfill auto re-check update failed:", moveErr.message);
+        else if (moved?.length) {
+          configMap.PDF_BACKFILL = next;
+          if (remaining > 0) console.log(`[heartbeat] PDF backfill auto-started for ${remaining} new PDFs`);
+        }
+      }
+    }
   }
 
   // Spaces
