@@ -130,6 +130,7 @@ select exists (select 1 from landing) as populated,
 
 # Versions this route refuses outright, with the reason printed on refusal.
 SANDBOX_BLOCKED = {
+    "20261225171137": "#7555: its base 20261225164002 is not in the sandbox ledger. Superseded by sandbox catch-up 20261225171138.",
     "20261225164002": "#7555: its base 20261225163901 is not in the sandbox ledger. Superseded by sandbox catch-up 20261225164003.",
     "20261225163901": "#7555: its base 20261225163800 is not in the sandbox ledger. Superseded by sandbox catch-up 20261225163902.",
     "20261225163800": "#7555: its merge_factory base 20261225130500 is not in the sandbox ledger. Superseded by sandbox catch-up 20261225163801.",
