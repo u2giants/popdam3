@@ -15,7 +15,7 @@
  *     openrouter.ai — the bridge has no lease and must never forward one.
  */
 
-import { assertModelInPool } from "./model-pool-core.js";
+import { assertModelInPool, ModelNotInPoolError } from "./model-pool-core.js";
 import { logger } from "./logger.js";
 
 export const PDF_EXTRACTION_PROMPT = "Transcribe only text that is visually legible. Preserve reading order where possible. Do not infer, complete, correct, or invent unclear text. Omit unreadable text. Return only the transcription.";
@@ -104,7 +104,58 @@ async function transcribeWithScaleDown(base64: string, apiKey: string): Promise<
   return trimmed;
 }
 
+/**
+ * Runs AI_TASK_MODELS.pdf_extraction; if that call fails and
+ * pdf_extraction_fallback is set, runs the fallback once (bake-off 2026-12-08:
+ * docs/decisions/2026-12-08-pdf-extraction-model-bakeoff.md). A Model Pool
+ * refusal is never failed over: an unticked model is a configuration error.
+ */
+async function transcribeWithAnthropic(base64: string, model: string, apiKey: string): Promise<string> {
+  const resp = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    signal: AbortSignal.timeout(60_000),
+    body: JSON.stringify({
+      model,
+      max_tokens: 4096,
+      messages: [{
+        role: "user",
+        content: [
+          { type: "image", source: { type: "base64", media_type: "image/png", data: base64 } },
+          { type: "text", text: PDF_EXTRACTION_PROMPT },
+        ],
+      }],
+    }),
+  });
+  if (!resp.ok) throw new Error(`Anthropic API ${resp.status}: ${(await resp.text()).slice(0, 200)}`);
+  const data = await resp.json() as { stop_reason?: string; content?: Array<{ type?: string; text?: string }> };
+  if (data.stop_reason === "max_tokens") throw new Error("Anthropic PDF transcription hit the output token limit");
+  const text = (data.content ?? []).filter((b) => b.type === "text").map((b) => b.text ?? "").join("").trim();
+  if (!text) throw new Error("Anthropic returned an empty PDF transcription");
+  return text;
+}
+
 export async function callPdfAiVision(
+  pngBuffer: Buffer,
+  aiConfig: PdfAiVisionConfig,
+  deps: PdfAiVisionDeps,
+): Promise<string> {
+  const fallback = aiConfig.aiTaskModels?.pdf_extraction_fallback?.trim();
+  try {
+    return await callSelectedPdfAiVision(pngBuffer, aiConfig, deps);
+  } catch (err) {
+    if (!fallback || err instanceof ModelNotInPoolError) throw err;
+    logger.warn("PDF AI vision: primary model failed, trying fallback", {
+      primary: aiConfig.aiTaskModels?.pdf_extraction, fallback, error: (err as Error).message,
+    });
+    return callSelectedPdfAiVision(pngBuffer, {
+      ...aiConfig,
+      aiTaskModels: { ...aiConfig.aiTaskModels, pdf_extraction: fallback },
+    }, deps);
+  }
+}
+
+async function callSelectedPdfAiVision(
   pngBuffer: Buffer,
   aiConfig: PdfAiVisionConfig,
   deps: PdfAiVisionDeps,
@@ -129,6 +180,14 @@ export async function callPdfAiVision(
   if (aiConfig.aiTaskModels?.pdf_extraction?.trim().startsWith("scaledown/")) {
     if (!aiConfig.scaleDownApiKey) throw new Error("SCALEDOWN_API_KEY is not configured in Settings");
     return transcribeWithScaleDown(base64, aiConfig.scaleDownApiKey);
+  }
+
+  // anthropic-direct/<model> goes straight to Anthropic (PopDAM's OpenRouter
+  // data policy blocks Claude). No silent fallback: a missing key is an error.
+  const selectedId = aiConfig.aiTaskModels?.pdf_extraction?.trim() ?? "";
+  if (selectedId.startsWith("anthropic-direct/")) {
+    if (!aiConfig.anthropicApiKey) throw new Error("ANTHROPIC_API_KEY is not configured in Settings");
+    return transcribeWithAnthropic(base64, selectedId.slice("anthropic-direct/".length), aiConfig.anthropicApiKey);
   }
 
   // OpenAI models go to OpenAI directly unless the admin switch says
