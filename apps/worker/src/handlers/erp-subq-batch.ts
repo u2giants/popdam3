@@ -31,7 +31,12 @@ export const ERP_OWNER_RULINGS = `- Doormats (coir, rubber, outdoor or shaped ma
 - Wood piggy banks (die-cut or not) are Tabletop (owner 2026-12-03).
 - Tall MDF signs with an easel back are Wall (owner 2026-12-03). Apply this exception only when the description indicates the sign is tall. For other easel-back signs, use the usual category guidance and give low confidence if the category is unclear.
 - Functional wall items are Wall, never Workspace, Storage or Tabletop (owner 2026-12-04): anything functional that hangs on a wall, such as corkboards, memo boards, dry erase boards, chalkboards, letter boards, pegboards, wall shelves, hooks, key holders, wall mail organizers, coat racks, and framed or wall calendars. Items that stand on a table or desk (easels, lap desks, folding display shelves, perpetual or countdown desk calendars) are not functional wall.
-- Paint-your-own (DIY) planter kits are Garden (owner 2026-12-04).`;
+- Paint-your-own (DIY) planter kits are Garden (owner 2026-12-04).
+- Plaques, standing or not, are Wall (owner 2026-12-08).
+- Porch leaners are Wall; a leaner is effectively a sign (owner 2026-12-08).
+- Embroidery kits that come with a hoop are Wall; the hoop is hung as wall art (owner 2026-12-08).
+- Thermometers are Garden (owner 2026-12-08).
+- Ceramic planters with a photo frame are Tabletop (owner 2026-12-08).`;
 
 export const ERP_CATEGORY_RULES = `Categories (pick exactly one):
 - Wall: wall art, wall clocks, wall signs, letters/plaques, canvas, frames, mirrors mounted on walls
@@ -171,6 +176,10 @@ export function ownerRulingCategory(description: string): string | null {
   const s = description.toLowerCase();
   if (isFunctionalWall(s)) return "Wall";
   if (/\bdiy\b|paint[- ]your[- ]own/.test(s) && /\bplanters?\b/.test(s)) return "Garden";
+  // Owner rulings 2026-12-08.
+  if (/\bplaques?\b/.test(s) || /\bporch[ -]?leaners?\b/.test(s)) return "Wall";
+  if (/\bembroidery\b/.test(s) && /\bhoops?\b/.test(s)) return "Wall";
+  if (/\bthermometers?\b/.test(s)) return "Garden";
   if (/\btall\b/.test(s) && /\bmdf\b/.test(s) && /\beasel\b/.test(s) && /\bsigns?\b/.test(s)) return "Wall";
   if (/\b(?:door[ -]?|(?:floor|coir|rubber|outdoor|shaped)[ -]+)mats?\b/.test(s) && !/\bframe/.test(s)) return "Floor";
   if (/\bmdf\b/.test(s) && /\bblocks?\b/.test(s) && !/calendar/.test(s)) return "Tabletop";
