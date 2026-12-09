@@ -147,6 +147,11 @@ test("batch sorting maps numbered answers back to items", async () => {
 
 test("owner rulings are forced after Savant", () => {
   assert.equal(ownerRulingCategory("Coir Mat Disney Mickey Hi 18x30\" x.59\""), "Floor");
+  assert.equal(ownerRulingCategory("NBC Shrek MDF Die Cut Plaque Standing Shrek 14x15.83\" x6mm"), "Wall");
+  assert.equal(ownerRulingCategory("NBC Friday the 13th Porch Leaner w/ LEDs Jason mask"), "Wall");
+  assert.equal(ownerRulingCategory("Disney DIY embroidery kit with hoop, needles and 7 thread colors Pooh florals 8x8\""), "Wall");
+  assert.equal(ownerRulingCategory("Disney Bambi Die cut iron thermometer Friends 11.8x2.74\" x7mm"), "Garden");
+  assert.equal(ownerRulingCategory("Coca Cola Ceramic Planter with Photo Frame Diet Coke can 4x5.1\" x2.4\""), "Tabletop");
   assert.equal(ownerRulingCategory("Die Cut MDF Block Harry Potter Hedwig 6.8x7\" x1\""), "Tabletop");
   assert.equal(ownerRulingCategory("Sega Sonic Die-cut Wood Piggy Bank 6.7x7\" x4mm"), "Tabletop");
   assert.equal(ownerRulingCategory("Disney Fall Holiday tall MDF sign w easel back Hocus Pocus 8x36"), "Wall");
