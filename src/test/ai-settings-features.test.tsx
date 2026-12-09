@@ -130,7 +130,7 @@ describe("AiFeaturesTab (Step 2 — AI Features)", () => {
     expect(screen.getByText("PDF & Documents")).toBeInTheDocument();
     expect(screen.getByText("Search & Assistants")).toBeInTheDocument();
 
-    expect(screen.getByRole("region", { name: "Rich PDF Extraction" })).toHaveTextContent("Not switched over yet");
+    expect(within(screen.getByRole("region", { name: "Rich PDF Extraction" })).getByRole("combobox", { name: "Rich PDF Extraction" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Grid AI Helper" })).toHaveTextContent("Not switched over yet");
     expect(screen.getByRole("region", { name: "Master Data JEV Matching" })).toHaveTextContent("Not switched over yet");
   });
