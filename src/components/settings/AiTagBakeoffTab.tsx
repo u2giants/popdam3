@@ -343,6 +343,14 @@ export default function AiTagBakeoffTab() {
     for (const model of BAKEOFF_ONLY_MODELS) {
       if (modelInPool(model.id, modelPool)) byId.set(model.id, model);
     }
+    // Ticked anthropic-direct/* models are not in the OpenRouter catalog; the
+    // worker runs them through the direct Anthropic path.
+    for (const id of modelPool["anthropic-direct"] ?? []) {
+      if (id.startsWith("anthropic-direct/claude-")) byId.set(id, {
+        id, name: id, supports_tools: true, tool_choice_modes: ["named"],
+        architecture: { input_modalities: ["text", "image"] },
+      });
+    }
     return [...byId.values()];
   }, [availableVisionModels, modelPool]);
   const poolHidesAllBakeoffModels = !modelsLoading && visionModels.length === 0
