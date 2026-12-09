@@ -1,6 +1,6 @@
 -- Verification for migration 20261225171137_core_factory_approval_sites_one_source (popcre/shared-db#7555).
 -- Replaces the #7557/#7561 sync tests. Proves: the exporter row creates only the first site and
--- never edits one afterwards; an exporter marked not approved drops its sites from renewals; an
+-- never edits one afterwards; a site entered directly is in renewals; an
 -- upload never touches a site; a form is read once; a merge keeps the later site expiry. Rolls back.
 begin;
 
@@ -27,16 +27,17 @@ begin
     raise exception '#7555: an exporter edit must not change an existing site';
   end if;
 
-  -- 2. Exporter marked not approved silences its sites' renewals.
-  if not exists (select 1 from core.factory_approval_renewal_due where factory_id = v_exp and facility_number = 'FAC-1') then
-    raise exception '#7555: an approved site due soon must be in renewals';
-  end if;
-  update core.factory_approval set is_approved = false where factory_id = v_exp and program = 'disney';
-  if exists (select 1 from core.factory_approval_renewal_due where factory_id = v_exp) then
-    raise exception '#7555: a withdrawn exporter must drop its sites from renewals';
+  -- 2. An approved site entered directly on a new factory (exporter row still seeded not
+  --    approved) is in renewals (#7578).
+  insert into core.factory (name, code) values ('Sites Direct #7555', 'T7555D') returning id into v_los;
+  insert into core.factory_approval_site (factory_id, program, facility_number, is_approved, expires_on, value_source)
+  values (v_los, 'disney', 'D-1', true, current_date + 1, 'manual');
+  if not exists (select 1 from core.factory_approval_renewal_due where factory_id = v_los and facility_number = 'D-1') then
+    raise exception '#7578: a directly entered approved site due soon must be in renewals';
   end if;
 
   -- 3. An upload re-approves the exporter but never touches a site.
+  update core.factory_approval set is_approved = false where factory_id = v_exp and program = 'disney';
   update core.factory_approval_site set is_approved = false where factory_id = v_exp and facility_number = 'FAC-1';
   insert into core.factory_approval_form (factory_id, program, storage_path) values (v_exp, 'disney', 't7555s/a.pdf') returning id into f1;
   select * into r from core.factory_approval_site where factory_id = v_exp and facility_number = 'FAC-1';
