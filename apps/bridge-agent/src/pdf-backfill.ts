@@ -31,6 +31,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { callAiVision, type AiConfig } from "./pdf-text-sampler.js";
 import { isAiWithoutPdfCompat } from "./thumbnailer.js";
 import { indraPython, ocrPngWithIndra } from "./common/indra-ocr.js";
+import { paidAiHoldReason } from "./common/indra-first.js";
 
 const PDF_SIZE_LIMIT_BYTES = 100 * 1024 * 1024;
 const THUMBNAIL_WIDTH = 800;
@@ -137,12 +138,14 @@ async function processOne(
   // Step 3: OCR via Indra (tesseract.js only where Indra is not installed)
   let ocrText = "";
   let ocrEngine: "indra" | "tesseract" = "indra";
+  let indraRead = false;
   if (pngBuffer) {
     const indra = indraPython();
     let indraFailed = false;
     if (indra) {
       try {
         ocrText = await ocrPngWithIndra(indra, pngBuffer);
+        indraRead = true;
       } catch (e) {
         indraFailed = true;
         logger.warn("PDF backfill: Indra OCR failed, falling back to tesseract.js", { filename: asset.filename, error: (e as Error).message });
@@ -174,6 +177,8 @@ async function processOne(
   let aiErr = "";
   if (pngBuffer) {
     try {
+      const paidAiHeld = paidAiHoldReason(indraRead);
+      if (paidAiHeld) throw new Error(paidAiHeld);
       aiText = await callAiVision(pngBuffer, aiConfig);
     } catch (e) {
       aiErr = (e as Error).message;
