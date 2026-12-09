@@ -6,6 +6,7 @@ const DEFAULT_BATCH_SIZE = 100;
 const MAX_CLAIM_BATCH = 5;
 const LEASE_DURATION_MINUTES = 5;
 const MAX_RENDER_ATTEMPTS = 5;
+const FAILED_RENDER_JOBS_BEFORE_GIVING_UP = 3;
 const REQUEST_AGE_MS = 5 * 60 * 1000; // 5 minutes
 const SIBLING_SCAN_LEASE_MS = 10 * 60 * 1000; // 10 minutes
 const WINDOWS_OFFLINE_MS = 5 * 60 * 1000; // 5 minutes
@@ -1471,6 +1472,13 @@ async function handleIngest(
       logIndexedWriteResult("public.assets", "ingest-update", 1, updateError ? 0 : INDEXED_WRITE_MEASUREMENT ? updatedRows?.length ?? null : null);
 
       if (updateError) return err(updateError.message, 500);
+      // New file content earns fresh render tries: complete-render counts this
+      // asset's failed jobs to decide when to give up.
+      if ("file_size" in updateDiff || "modified_at" in updateDiff || "quick_hash" in updateDiff) {
+        const { error: resetErr } = await db.from("render_queue").delete()
+          .eq("asset_id", existingByPath.id).eq("status", "failed");
+        if (resetErr) console.error(`ingest: render failure reset for ${existingByPath.id}: ${resetErr.message}`);
+      }
     }
 
     // processing_queue inserts removed — AI tagging is now handled by the Railway worker
@@ -2380,16 +2388,16 @@ async function handleCompleteRender(body: Record<string, unknown>) {
     }
   } else if (!success) {
     // Each scan re-queues an unchanged file whose thumbnail failed as a NEW job
-    // (attempts restart at 1), so also count this file version's failed jobs.
-    // A save moves modified_at and earns fresh tries; the admin retry clears them.
+    // (attempts restart at 1), so also count the asset's failed jobs. Failed
+    // rows are pruned after 3 days, so the limit must fit scans up to a day
+    // apart. Ingest of new content and the admin retry clear the history.
     let exhausted = job.attempts >= MAX_RENDER_ATTEMPTS;
     if (!exhausted) {
-      const { data: asset } = await db.from("assets").select("modified_at").eq("id", job.asset_id).single();
-      let failed = db.from("render_queue").select("id", { count: "exact", head: true })
+      const { count, error: countErr } = await db.from("render_queue")
+        .select("id", { count: "exact", head: true })
         .eq("asset_id", job.asset_id).eq("status", "failed");
-      if (asset?.modified_at) failed = failed.gte("created_at", asset.modified_at);
-      const { count } = await failed;
-      exhausted = (count ?? 0) >= MAX_RENDER_ATTEMPTS;
+      if (countErr) console.error(`[complete-render] failure count for ${job.asset_id}: ${countErr.message}`);
+      exhausted = (count ?? 0) >= FAILED_RENDER_JOBS_BEFORE_GIVING_UP;
     }
     if (exhausted) {
       // Exhausted all attempts — mark asset with permanent thumbnail failure

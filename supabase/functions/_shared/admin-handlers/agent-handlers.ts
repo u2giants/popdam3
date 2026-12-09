@@ -802,7 +802,18 @@ export async function handleRetryFailedRenders() {
     .in("status", ["pending", "claimed"]);
 
   const activeAssetIds = new Set((activeJobs ?? []).map((j) => j.asset_id));
-  const safeToRetry = failedJobs.filter((j) => !activeAssetIds.has(j.asset_id)).map((j) => j.id);
+  // One job per asset: an asset can hold several failed jobs, and only one
+  // active job per asset is allowed. Drop the extra history (fresh tries).
+  const keepByAsset = new Map<string, string>();
+  for (const j of failedJobs) {
+    if (!activeAssetIds.has(j.asset_id) && !keepByAsset.has(j.asset_id)) keepByAsset.set(j.asset_id, j.id);
+  }
+  const safeToRetry = [...keepByAsset.values()];
+  const extra = failedJobs.filter((j) => keepByAsset.has(j.asset_id) && keepByAsset.get(j.asset_id) !== j.id).map((j) => j.id);
+  for (let i = 0; i < extra.length; i += 500) {
+    const { error: delErr } = await db.from("render_queue").delete().in("id", extra.slice(i, i + 500));
+    if (delErr) return err(delErr.message, 500);
+  }
 
   if (safeToRetry.length === 0) {
     // Just delete the duplicates
