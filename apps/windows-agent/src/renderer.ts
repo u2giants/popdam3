@@ -38,6 +38,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { logger } from "./common/logger.js";
 import { readFileWithinLimit } from "./common/bounded-read.js";
+import { isPenPathExport, penPathExportToSvg } from "./pen-path-export.js";
 import { isCompatAlertBuffer, createCompatAuditWorker } from "./compat-audit";
 import { compositePsdWithPsdTools, isPsdDecodeFailure, psdToolsPython } from "./psd-tools-fallback";
 import { longPath as withLongPathPrefix } from "./smb-resolve";
@@ -372,6 +373,18 @@ async function nativePostscriptPage(filePath: string): Promise<{ dpi: number; se
     dpi: Math.min(150, THUMB_MAX_DIM * 72 / Math.max(width, height)),
     setup: `<</PageSize [${width} ${height}]>> setpagedevice ${-x0} ${-y0} translate`,
   };
+}
+
+// ── Photoshop pen path export (.ai holding only die-cut outlines) ──
+
+async function renderPenPathExport(filePath: string): Promise<RenderResult> {
+  const buf = await readFileWithinLimit(withLongPathPrefix(filePath), 16 * 1024 * 1024);
+  if (!buf) throw new Error("too large for a pen path export");
+  const svg = penPathExportToSvg(buf.toString("latin1"));
+  const size = /width="([\d.]+)" height="([\d.]+)"/.exec(svg);
+  const longest = size ? Math.max(+size[1], +size[2]) : PDF_HIRES_DIM;
+  const density = Math.min(600, Math.max(72, 72 * PDF_HIRES_DIM / longest));
+  return await encodeRenditions(sharp(Buffer.from(svg), { density }).flatten({ background: "#ffffff" }));
 }
 
 // ── Step 2a: Ghostscript ────────────────────────────────────────
@@ -764,17 +777,30 @@ export async function renderFile(
 
   // Retain the source identity, but use the existing PSD engines when an AI
   // filename contains an actual Photoshop file (8BPS), not Illustrator bytes.
+  let penPathFailure: string | null = null;
   if (fileType === "ai") {
     let isPsd = false;
+    let head = "";
     try {
       const fh = await open(withLongPathPrefix(uncPath), "r");
       try {
-        const header = Buffer.alloc(4);
+        const header = Buffer.alloc(256);
         const { bytesRead } = await fh.read(header, 0, header.length, 0);
-        isPsd = bytesRead === header.length && header.toString("ascii") === "8BPS";
+        isPsd = bytesRead >= 4 && header.toString("ascii", 0, 4) === "8BPS";
+        head = header.toString("latin1", 0, bytesRead);
       } finally { await fh.close(); }
     } catch { /* Preserve ordinary renderer error reporting. */ }
     if (isPsd) return renderFile(uncPath, "psd", compatWorker);
+    if (isPenPathExport(head)) {
+      try {
+        const result = await renderPenPathExport(uncPath);
+        logger.info("Pen path export render succeeded", { uncPath });
+        return result;
+      } catch (e) {
+        penPathFailure = `pen-path: ${(e as Error).message}`;
+        logger.warn("Pen path export render failed", { uncPath, error: penPathFailure });
+      }
+    }
   }
 
   // A few source files named .psd contain PDF bytes. Render their actual
@@ -796,7 +822,7 @@ export async function renderFile(
     if (isPdf) return renderPdf(uncPath);
   }
 
-  const failures: string[] = [];
+  const failures: string[] = penPathFailure ? [penPathFailure] : [];
 
   // Windows MAX_PATH = 260. Copy to a short-path temp so all renderers can open the file.
   // Sibling lookup still uses uncPath to scan the original directory.
