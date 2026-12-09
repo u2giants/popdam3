@@ -783,52 +783,75 @@ export async function handleGetUpdateStatus() {
 
 export async function handleRetryFailedRenders() {
   const db = serviceClient();
-  // First get failed jobs that DON'T already have an active (pending/claimed) sibling
-  const { data: failedJobs } = await db
-    .from("render_queue")
-    .select("id, asset_id")
-    .eq("status", "failed");
+  const batchSize = 200;
+  const failedJobs: { id: string; asset_id: string }[] = [];
+  let lastId: string | undefined;
+  while (true) {
+    let query = db.from("render_queue").select("id, asset_id")
+      .eq("status", "failed").order("id").limit(batchSize);
+    if (lastId !== undefined) query = query.gt("id", lastId);
+    const { data, error } = await query;
+    if (error) return err(error.message, 500);
+    if (!data?.length) break;
+    failedJobs.push(...data);
+    lastId = data[data.length - 1].id;
+  }
 
-  if (!failedJobs || failedJobs.length === 0) {
+  if (failedJobs.length === 0) {
     return json({ ok: true, requeued_count: 0 });
   }
 
-  // Find which assets already have an active job
-  const assetIds = failedJobs.map((j) => j.asset_id);
-  const { data: activeJobs } = await db
-    .from("render_queue")
-    .select("asset_id")
-    .in("asset_id", assetIds)
-    .in("status", ["pending", "claimed"]);
+  const assetIds = [...new Set(failedJobs.map((job) => job.asset_id))];
+  const activeAssetIds = new Set<string>();
+  for (let i = 0; i < assetIds.length; i += batchSize) {
+    const { data, error } = await db.from("render_queue").select("asset_id")
+      .in("asset_id", assetIds.slice(i, i + batchSize))
+      .in("status", ["pending", "claimed"]);
+    if (error) return err(error.message, 500);
+    for (const job of data ?? []) activeAssetIds.add(job.asset_id);
+  }
 
-  const activeAssetIds = new Set((activeJobs ?? []).map((j) => j.asset_id));
-  // One job per asset: an asset can hold several failed jobs, and only one
-  // active job per asset is allowed. Drop the extra history (fresh tries).
+  // Keep one job per inactive asset. For active assets, discard all failed siblings.
   const keepByAsset = new Map<string, string>();
-  for (const j of failedJobs) {
-    if (!activeAssetIds.has(j.asset_id) && !keepByAsset.has(j.asset_id)) keepByAsset.set(j.asset_id, j.id);
-  }
-  const safeToRetry = [...keepByAsset.values()];
-  const extra = failedJobs.filter((j) => keepByAsset.has(j.asset_id) && keepByAsset.get(j.asset_id) !== j.id).map((j) => j.id);
-  for (let i = 0; i < extra.length; i += 500) {
-    const { error: delErr } = await db.from("render_queue").delete().in("id", extra.slice(i, i + 500));
-    if (delErr) return err(delErr.message, 500);
+  const extra: string[] = [];
+  for (const job of failedJobs) {
+    if (activeAssetIds.has(job.asset_id) || keepByAsset.has(job.asset_id)) {
+      extra.push(job.id);
+    } else {
+      keepByAsset.set(job.asset_id, job.id);
+    }
   }
 
+  // Restore scan eligibility before changing the queue so a failed write can
+  // be retried and a subsequent render completion sees the retryable marker.
+  for (let i = 0; i < assetIds.length; i += batchSize) {
+    const { error } = await db.from("assets").update({ thumbnail_error: "render_failed" })
+      .in("id", assetIds.slice(i, i + batchSize))
+      .eq("thumbnail_error", "no_preview_or_render_failed");
+    if (error) return err(error.message, 500);
+  }
+
+  for (let i = 0; i < extra.length; i += batchSize) {
+    const { error } = await db.from("render_queue").delete()
+      .in("id", extra.slice(i, i + batchSize)).eq("status", "failed");
+    if (error) return err(error.message, 500);
+  }
+
+  const safeToRetry = [...keepByAsset.values()];
   if (safeToRetry.length === 0) {
-    // Just delete the duplicates
-    await db.from("render_queue").delete().eq("status", "failed").in("asset_id", [...activeAssetIds]);
     return json({ ok: true, requeued_count: 0, skipped_duplicates: activeAssetIds.size });
   }
 
-  const { data, error } = await db
-    .from("render_queue")
-    .update({ status: "pending", claimed_by: null, claimed_at: null, error_message: null, attempts: 0 })
-    .in("id", safeToRetry)
-    .select("id");
-
-  if (error) return err(error.message, 500);
-  return json({ ok: true, requeued_count: data?.length ?? 0 });
+  let requeuedCount = 0;
+  for (let i = 0; i < safeToRetry.length; i += batchSize) {
+    const { data, error } = await db.from("render_queue")
+      .update({ status: "pending", claimed_by: null, claimed_at: null, error_message: null, attempts: 0 })
+      .in("id", safeToRetry.slice(i, i + batchSize)).eq("status", "failed")
+      .select("id");
+    if (error) return err(error.message, 500);
+    requeuedCount += data?.length ?? 0;
+  }
+  return json({ ok: true, requeued_count: requeuedCount });
 }
 
 // ── set-agent-command ───────────────────────────────────────────────
