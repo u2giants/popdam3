@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isPdfBackfillComplete, isPdfRescanMode, isPdfRescanQuietHour } from "./pdf-backfill-state.ts";
+import { isPdfBackfillAutoRecheckDue, isPdfBackfillComplete, isPdfRescanMode, isPdfRescanQuietHour } from "./pdf-backfill-state.ts";
 
 describe("PDF backfill completion", () => {
   it("remains running while authoritative work remains", () => {
@@ -24,5 +24,23 @@ describe("PDF rescan state", () => {
     expect(isPdfRescanQuietHour(new Date("2026-11-03T05:29:00Z"))).toBe(false); // 12:29 AM EST
     expect(isPdfRescanQuietHour(new Date("2026-11-03T08:00:00Z"))).toBe(false); // 3:00 AM EST
     expect(isPdfRescanQuietHour(new Date("2026-11-03T15:00:00Z"))).toBe(false);
+  });
+});
+
+describe("PDF backfill auto re-check", () => {
+  const now = new Date("2026-12-09T03:00:00Z");
+  it("re-checks a finished run an hour after it finished or last checked", () => {
+    expect(isPdfBackfillAutoRecheckDue({ status: "completed", completed_at: "2026-12-09T01:59:00Z" }, now)).toBe(true);
+    expect(isPdfBackfillAutoRecheckDue({ status: "completed", completed_at: "2026-12-09T02:30:00Z" }, now)).toBe(false);
+    expect(isPdfBackfillAutoRecheckDue({ status: "completed", completed_at: "2026-11-15T00:00:00Z", last_auto_check_at: "2026-12-09T02:30:00Z" }, now)).toBe(
+      false,
+    );
+    expect(isPdfBackfillAutoRecheckDue({ status: "completed" }, now)).toBe(true);
+  });
+  it("never restarts a running, paused or rescan job", () => {
+    expect(isPdfBackfillAutoRecheckDue({ status: "running" }, now)).toBe(false);
+    expect(isPdfBackfillAutoRecheckDue({ status: "paused" }, now)).toBe(false);
+    expect(isPdfBackfillAutoRecheckDue({ status: "completed", mode: "indra_rescan" }, now)).toBe(false);
+    expect(isPdfBackfillAutoRecheckDue(undefined, now)).toBe(false);
   });
 });
