@@ -21,6 +21,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import { isStyleGuideSourcePdf } from "./ai-tagging-shared.js";
 import { logger } from "../logger.js";
 import { getSharedPopdamFeature, getSharedPopdamKey } from "../shared-ai-config.js";
+import { isMetaDirectModel, isTerminalMetaModelApiError, metaChatCompletion, metaModelId } from "../meta-model-api.js";
+import { getMetaApiKey } from "../provider-api-key.js";
 import type { BatchResult, OpState } from "../types.js";
 
 export const RICH_PDF_SCHEMA_VERSION = 1;
@@ -241,17 +243,24 @@ export function richPdfUserMessage(docKind: string, filename: string, text: stri
 }
 
 /**
- * This reader only talks to Anthropic, so only a Claude model from the shared
- * settings can be used. Anything else (for example a DeepSeek id left over from
- * an older setup) would fail every PDF with "model not found", so it is refused
- * loudly instead of being swapped. Blank means the owner-chosen default (Claude Haiku 5.5).
+ * Supported providers for Rich PDF Extraction: Claude models (Anthropic direct)
+ * and Direct Meta models (`meta-direct/*`). Anything else is refused loudly
+ * rather than silently swapped. Blank means the default Claude Haiku 5.5.
  */
 export function richPdfModelFromSetting(setting: string | null | undefined): string {
-  const bare = (setting ?? "").replace(/^(?:anthropic-direct|anthropic)\//i, "").trim();
+  const trimmed = (setting ?? "").trim();
+  if (!trimmed) return RICH_PDF_MODEL;
+  if (isMetaDirectModel(trimmed)) {
+    if (!metaModelId(trimmed)) {
+      throw new Error(`Rich PDF Extraction Meta Direct model "${setting}" is missing a model name.`);
+    }
+    return trimmed;
+  }
+  const bare = trimmed.replace(/^(?:anthropic-direct|anthropic)\//i, "").trim();
   if (!bare) return RICH_PDF_MODEL;
   if (/^claude-/i.test(bare)) return bare;
-  // No silent substitution: a non-Claude choice stops the job with a clear reason.
-  throw new Error(`Rich PDF Extraction only runs Claude models (Anthropic direct); "${setting}" is selected. Choose a Claude model for Rich PDF Extraction.`);
+  // No silent substitution: an unsupported choice stops the job with a clear reason.
+  throw new Error(`Rich PDF Extraction only runs Claude models (Anthropic direct) or Direct Meta models; "${setting}" is selected. Choose a supported model for Rich PDF Extraction.`);
 }
 
 export function richPdfRequestParams(user: string, model: string = RICH_PDF_MODEL): Anthropic.MessageCreateParamsNonStreaming {
@@ -443,44 +452,114 @@ async function gatherWork(offset: number, target: number): Promise<{ items: Rich
   return { items, texts, scanned, scanOffset, exhausted, skipped };
 }
 
+const META_DIRECT_CONCURRENCY = 4;
+
+async function loadRichPdfTaskModelFallback(): Promise<string | null> {
+  const { data } = await db().from("admin_config").select("value").eq("key", "AI_TASK_MODELS").maybeSingle();
+  const value = data?.value as Record<string, unknown> | null | undefined;
+  const unwrapped = value && typeof value === "object" && "value" in value && typeof value.value === "object"
+    ? (value.value as Record<string, unknown>)
+    : value;
+  const raw = unwrapped?.rich_pdf_extraction;
+  return typeof raw === "string" && raw.trim() ? raw.trim() : null;
+}
+
+async function readMetaDirect(
+  metaKey: string,
+  items: RichPdfApplyItem[],
+  texts: Map<string, { filename: string; text: string }>,
+  groups: Set<string>,
+  model: string,
+): Promise<{ ok: number; failed: number; terminalError?: string }> {
+  let ok = 0;
+  let failed = 0;
+  let terminalError: string | undefined;
+  for (let i = 0; i < items.length && !terminalError; i += META_DIRECT_CONCURRENCY) {
+    const chunk = items.slice(i, i + META_DIRECT_CONCURRENCY);
+    const settled = await Promise.allSettled(chunk.map(async (item) => {
+      const textEntry = texts.get(item.asset_id);
+      if (!textEntry?.text) {
+        return saveResult(item, { error: "PDF text no longer available" }, groups, model);
+      }
+      let outcome: { text: string } | { error: string };
+      try {
+        const res = await metaChatCompletion(metaKey, {
+          model,
+          messages: [
+            { role: "system", content: buildRichPdfSystemPrompt() },
+            { role: "user", content: richPdfUserMessage(item.doc_kind, textEntry.filename, textEntry.text) },
+          ],
+          response_format: { type: "json_object" },
+          max_tokens: 8000,
+        }, 120_000);
+        const content = res.content;
+        if (!content?.trim()) throw new Error("Meta Model API returned an empty reply");
+        outcome = { text: content };
+      } catch (e) {
+        if (isTerminalMetaModelApiError(e)) throw e;
+        outcome = { error: e instanceof Error ? e.message : String(e) };
+      }
+      return saveResult(item, outcome, groups, model);
+    }));
+    for (const r of settled) {
+      if (r.status === "rejected") {
+        const reason = r.reason;
+        if (isTerminalMetaModelApiError(reason)) {
+          terminalError = reason instanceof Error ? reason.message : String(reason);
+          failed++;
+        } else {
+          throw reason;
+        }
+      } else if (r.value) ok++;
+      else failed++;
+    }
+  }
+  return { ok, failed, ...(terminalError ? { terminalError } : {}) };
+}
+
 /**
- * One tick. With a batch in flight: check once (yielding the worker if unfinished), apply results when it has
- * ended, or switch to direct reads past 30 minutes. Otherwise gather the next
- * PDFs and submit them as one batch.
+ * One tick. With an Anthropic batch in flight: check once (yielding the worker if unfinished),
+ * apply results when it has ended, or switch to direct reads past 30 minutes.
+ * Otherwise gather the next PDFs and submit via Anthropic batch or run directly on Meta Direct.
  */
 export async function handleRichPdfExtract(opState: OpState): Promise<BatchResult> {
   const [sharedAnthropicKey, sharedFeature] = await Promise.all([
     getSharedPopdamKey("anthropic").catch(() => null),
     getSharedPopdamFeature("rich_pdf_extraction").catch(() => null),
   ]);
-  const apiKey = sharedAnthropicKey || config.anthropicApiKey;
-  if (!apiKey) {
-    return { ok: false, done: false, error: "No Anthropic API key configured (set ANTHROPIC_API_KEY in POP Admin Portal or worker env)" };
-  }
-  const activeModel = richPdfModelFromSetting(sharedFeature?.primary_model);
-  // Model Pool enforcement: the Claude model this reader actually calls must be ticked.
-  await requirePooledModel(`anthropic-direct/${activeModel}`);
+  const configuredSetting = sharedFeature?.primary_model?.trim()
+    ? sharedFeature.primary_model
+    : await loadRichPdfTaskModelFallback();
+  const activeModel = richPdfModelFromSetting(configuredSetting);
+  const directMeta = isMetaDirectModel(activeModel);
+  // Model Pool enforcement: the model this reader actually calls must be ticked.
+  await requirePooledModel(directMeta ? activeModel : `anthropic-direct/${activeModel}`);
+  const anthropicKey = sharedAnthropicKey || config.anthropicApiKey;
   const offset = typeof opState.cursor === "number" ? opState.cursor : 0;
   const groups = new Set<string>();
 
   try {
     const pending = await readPending();
-    if (pending?.direct_fallback) {
-      const currentItems = await lookupApplyItems(pending.items.slice(0, DIRECT_RECOVERY_LIMIT));
-      const { ok: processed, failed } = currentItems.size > 0
-        ? await readDirect(apiKey, [...currentItems.values()], groups, activeModel)
-        : { ok: 0, failed: 0 };
-      await rollUp(groups);
-      const remaining = pending.items.slice(DIRECT_RECOVERY_LIMIT);
-      await writePending(remaining.length > 0 ? { ...pending, items: remaining } : null);
-      return {
-        ok: true, done: false, processed, failed, groups_rolled_up: groups.size,
-        batch_id: pending.batch_id, batch_waiting: remaining.length,
-        nextOffset: remaining.length > 0 ? offset : pending.cursor_after,
-        yield_tick: true,
-      };
-    }
     if (pending) {
+      if (!anthropicKey) {
+        return { ok: false, done: false, error: "No Anthropic API key configured (set ANTHROPIC_API_KEY in POP Admin Portal or worker env)" };
+      }
+      if (pending.direct_fallback) {
+        const currentItems = await lookupApplyItems(pending.items.slice(0, DIRECT_RECOVERY_LIMIT));
+        const fallbackModel = /^claude-/i.test(activeModel) ? activeModel : RICH_PDF_MODEL;
+        const { ok: processed, failed } = currentItems.size > 0
+          ? await readDirect(anthropicKey, [...currentItems.values()], groups, fallbackModel)
+          : { ok: 0, failed: 0 };
+        await rollUp(groups);
+        const remaining = pending.items.slice(DIRECT_RECOVERY_LIMIT);
+        await writePending(remaining.length > 0 ? { ...pending, items: remaining } : null);
+        return {
+          ok: true, done: false, processed, failed, groups_rolled_up: groups.size,
+          batch_id: pending.batch_id, batch_waiting: remaining.length,
+          nextOffset: remaining.length > 0 ? offset : pending.cursor_after,
+          yield_tick: true,
+        };
+      }
       const waiting: BatchResult = {
         ok: true,
         done: false,
@@ -492,7 +571,7 @@ export async function handleRichPdfExtract(opState: OpState): Promise<BatchResul
       };
       if (!batchCheckDue(pending)) return waiting;
 
-      const client = anthropic(apiKey);
+      const client = anthropic(anthropicKey);
       const batch = await client.messages.batches.retrieve(pending.batch_id);
       if (batch.processing_status !== "ended") {
         if (!batchOverdue(pending)) {
@@ -505,6 +584,7 @@ export async function handleRichPdfExtract(opState: OpState): Promise<BatchResul
       }
       const byId = await lookupApplyItems(pending.items);
       const done = new Set<string>();
+      const batchModel = /^claude-/i.test(activeModel) ? activeModel : RICH_PDF_MODEL;
       let processed = 0, failed = 0;
       if (batch.processing_status === "ended" || batch.results_url) {
         for await (const res of await client.messages.batches.results(pending.batch_id)) {
@@ -513,10 +593,10 @@ export async function handleRichPdfExtract(opState: OpState): Promise<BatchResul
           if (res.result.type === "succeeded") {
             let outcome: { text: string } | { error: string };
             try { outcome = { text: messageText(res.result.message) }; } catch (e) { outcome = { error: (e as Error).message }; }
-            if (await saveResult(item, outcome, groups, activeModel)) processed++; else failed++;
+            if (await saveResult(item, outcome, groups, batchModel)) processed++; else failed++;
             done.add(item.asset_id);
           } else if (res.result.type === "errored" && res.result.error.error?.type === "invalid_request_error") {
-            await saveResult(item, { error: `batch request rejected: ${res.result.error.error.message ?? "invalid request"}` }, groups, activeModel);
+            await saveResult(item, { error: `batch request rejected: ${res.result.error.error.message ?? "invalid request"}` }, groups, batchModel);
             failed++; done.add(item.asset_id);
           }
           // errored (server), canceled, expired: left for the direct fallback below.
@@ -536,12 +616,42 @@ export async function handleRichPdfExtract(opState: OpState): Promise<BatchResul
       return { ok: true, done: false, processed, failed, groups_rolled_up: groups.size, batch_id: pending.batch_id, nextOffset: pending.cursor_after };
     }
 
+    if (directMeta) {
+      const metaKey = await getMetaApiKey();
+      if (!metaKey) {
+        return { ok: false, done: false, error: "No Meta API key configured (set META_API_KEY in POP Admin Portal or worker env)" };
+      }
+      const metaTargetRaw = Number(process.env.RICH_PDF_META_BATCH_SIZE ?? 20);
+      const metaTarget = Number.isFinite(metaTargetRaw) && metaTargetRaw > 0 ? metaTargetRaw : 20;
+      const work = await gatherWork(offset, metaTarget);
+      if (work.items.length === 0) {
+        return { ok: true, done: work.exhausted, processed: 0, skipped: work.skipped, scanned: work.scanned, nextOffset: work.scanOffset };
+      }
+      const byId = await lookupApplyItems(work.items);
+      const activeItems = work.items.map((item) => byId.get(item.asset_id)).filter((item): item is RichPdfApplyItem => Boolean(item));
+      const { ok: processed, failed, terminalError } = activeItems.length > 0
+        ? await readMetaDirect(metaKey, activeItems, work.texts, groups, activeModel)
+        : { ok: 0, failed: 0 };
+      await rollUp(groups);
+      if (terminalError) {
+        return { ok: false, done: false, processed, failed, groups_rolled_up: groups.size, error: terminalError.slice(0, 300) };
+      }
+      return {
+        ok: true, done: work.exhausted, processed, failed,
+        skipped: work.skipped, scanned: work.scanned, groups_rolled_up: groups.size,
+        nextOffset: work.scanOffset,
+      };
+    }
+
+    if (!anthropicKey) {
+      return { ok: false, done: false, error: "No Anthropic API key configured (set ANTHROPIC_API_KEY in POP Admin Portal or worker env)" };
+    }
     const batchTarget = Number(process.env.RICH_PDF_BATCH_SIZE ?? 1000);
     const work = await gatherWork(offset, Number.isFinite(batchTarget) && batchTarget > 0 ? batchTarget : 1000);
     if (work.items.length === 0) {
       return { ok: true, done: work.exhausted, processed: 0, skipped: work.skipped, scanned: work.scanned, nextOffset: work.scanOffset };
     }
-    const batch = await anthropic(apiKey).messages.batches.create({
+    const batch = await anthropic(anthropicKey).messages.batches.create({
       requests: work.items.map((item) => {
         const t = work.texts.get(item.asset_id)!;
         return { custom_id: item.asset_id, params: richPdfRequestParams(richPdfUserMessage(item.doc_kind, t.filename, t.text), activeModel) };

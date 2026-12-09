@@ -39,6 +39,8 @@ export interface PdfAiVisionConfig {
   /** OpenAI direct key; used for openai/* models unless openAiRoute is "openrouter". */
   openAiApiKey?: string;
   openAiRoute?: "direct" | "openrouter";
+  /** Meta direct key for non-leased `meta-direct/*` PDF transcription. */
+  metaApiKey?: string;
   scaleDownApiKey?: string;
   aiTaskModels?: Record<string, string>;
   /** admin_config.AI_MODEL_POOL as delivered by agent-api; null = unreadable (refuse). */
@@ -135,6 +137,44 @@ async function transcribeWithAnthropic(base64: string, model: string, apiKey: st
   return text;
 }
 
+async function transcribeWithMetaDirect(base64: string, model: string, apiKey: string): Promise<string> {
+  const bareModel = model.trim();
+  if (!bareModel) throw new Error("PDF AI meta-direct model has no model name");
+  const resp = await fetch("https://api.meta.ai/v1/responses", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(90_000),
+    body: JSON.stringify({
+      model: bareModel,
+      input: [{
+        role: "user",
+        content: [
+          { type: "input_image", image_url: `data:image/png;base64,${base64}` },
+          { type: "input_text", text: PDF_EXTRACTION_PROMPT },
+        ],
+      }],
+      max_output_tokens: 4096 + 16_384,
+    }),
+  });
+  if (!resp.ok) throw new Error(`Meta Model API ${resp.status}: ${(await resp.text()).slice(0, 200)}`);
+  const data = await resp.json() as {
+    status?: string;
+    output?: Array<{ type?: string; content?: Array<{ type?: string; text?: string }> }>;
+  };
+  if (data.status !== "completed" || !Array.isArray(data.output)) {
+    throw new Error("Meta Model API returned an incomplete PDF transcription response");
+  }
+  const parts = data.output.filter((entry) => entry.type === "message").flatMap((entry) => entry.content ?? []);
+  if (parts.some((part) => part.type === "refusal")) throw new Error("Meta Model API refused PDF transcription");
+  const text = parts
+    .filter((part) => part.type === "output_text" && typeof part.text === "string")
+    .map((part) => part.text ?? "")
+    .join("")
+    .trim();
+  if (!text) throw new Error("Meta Model API returned an empty PDF transcription");
+  return text;
+}
+
 export async function callPdfAiVision(
   pngBuffer: Buffer,
   aiConfig: PdfAiVisionConfig,
@@ -165,12 +205,23 @@ async function callSelectedPdfAiVision(
     const selectedModel = aiConfig.aiTaskModels?.pdf_extraction?.trim() || aiConfig.pdf_extraction?.ai_vision_model_id?.trim() || "";
     if (selectedModel) assertModelInPool(selectedModel, aiConfig.modelPool);
   }
-  // Checked before everything else: a direct Meta selection is lease-bound and
-  // Windows-only. Without the lease route it fails closed rather than being
-  // posted to openrouter.ai (docs/MODEL_RULES.md).
-  if (aiConfig.aiTaskModels?.pdf_extraction?.trim().startsWith("meta-direct/")) {
-    if (!deps.directPdfVision) throw new Error(deps.metaDirectUnavailableMessage);
-    return deps.directPdfVision(pngBuffer);
+  // Checked before everything else: if a PopSG lease-bound direct route is
+  // provided, always use it. Otherwise non-leased DAM transcription falls back
+  // to direct Meta Responses API when metaApiKey is configured; without either,
+  // fail closed instead of posting meta-direct/ to openrouter.ai.
+  const selectedMetaModel = aiConfig.aiTaskModels?.pdf_extraction?.trim()
+    || aiConfig.pdf_extraction?.ai_vision_model_id?.trim()
+    || "";
+  if (selectedMetaModel.startsWith("meta-direct/")) {
+    if (deps.directPdfVision) return deps.directPdfVision(pngBuffer);
+    if (aiConfig.metaApiKey) {
+      return transcribeWithMetaDirect(
+        pngBuffer.toString("base64"),
+        selectedMetaModel.slice("meta-direct/".length),
+        aiConfig.metaApiKey,
+      );
+    }
+    throw new Error(deps.metaDirectUnavailableMessage);
   }
 
   const base64 = pngBuffer.toString("base64");

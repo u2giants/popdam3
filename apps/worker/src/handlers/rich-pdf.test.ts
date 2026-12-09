@@ -154,10 +154,75 @@ test("rich PDF polling resumes from the last check and honors the batch deadline
   assert.equal(batchCheckDue(recent, deadline), true);
 });
 
-test("rich-pdf model setting: only Claude models are used; others fall back to the default", () => {
+test("rich-pdf model setting: Claude and Meta Direct models are accepted; others are refused", () => {
   assert.equal(richPdfModelFromSetting(null), "claude-haiku-5-5");
   assert.equal(richPdfModelFromSetting(""), "claude-haiku-5-5");
   assert.equal(richPdfModelFromSetting("anthropic/claude-sonnet-5-5"), "claude-sonnet-5-5");
   assert.equal(richPdfModelFromSetting("claude-haiku-5-5"), "claude-haiku-5-5");
+  assert.equal(richPdfModelFromSetting("meta-direct/sample-meta-model"), "meta-direct/sample-meta-model");
+  assert.throws(() => richPdfModelFromSetting("meta-direct/"), /missing a model name/);
   assert.throws(() => richPdfModelFromSetting("deepseek/deepseek-v4.1-flash-1017"), /only runs Claude models/);
+});
+
+test("handleRichPdfExtract routes meta-direct/* through Meta Responses API", async (t) => {
+  const { handleRichPdfExtract } = await import("./rich-pdf.js");
+  const metaRequests: Array<{ url: string; model: string }> = [];
+  const upserts: Array<Record<string, unknown>> = [];
+  const rolledUp: string[] = [];
+
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input.toString());
+    const body = () => JSON.parse(init?.body as string) as Record<string, unknown>;
+    if (url.hostname === "api.meta.ai" && url.pathname === "/v1/responses") {
+      const parsed = body();
+      metaRequests.push({ url: url.toString(), model: String(parsed.model) });
+      return Response.json({
+        status: "completed",
+        output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify({ season: "FW26" }) }] }],
+      });
+    }
+    switch (url.pathname) {
+      case "/rest/v1/admin_config": {
+        const keyFilter = url.searchParams.get("key") ?? "";
+        if (keyFilter.includes("RICH_PDF_PENDING_BATCH")) return Response.json(null);
+        if (keyFilter.includes("AI_TASK_MODELS")) return Response.json({ value: { rich_pdf_extraction: "meta-direct/sample-meta-model" } });
+        if (keyFilter.includes("META_API_KEY")) return Response.json({ value: "fixture-meta-key" });
+        return Response.json(null);
+      }
+      case "/rest/v1/pdf_text_samples":
+        return Response.json([{
+          asset_id: "11111111-1111-1111-1111-111111111111",
+          filename: "tech pack.pdf",
+          extracted_text: "Sample tech pack text for testing rich pdf extraction with enough chars to exceed threshold.",
+          char_count: 92,
+        }]);
+      case "/rest/v1/assets":
+        return Response.json([{
+          id: "11111111-1111-1111-1111-111111111111",
+          sku: "SKU-META-1",
+          style_group_id: "22222222-2222-2222-2222-222222222222",
+          is_deleted: false,
+        }]);
+      case "/rest/v1/rpc/get_pdf_rich_extraction_hashes":
+        return Response.json([]);
+      case "/rest/v1/rpc/upsert_pdf_rich_extraction":
+        upserts.push(body());
+        return Response.json(null);
+      case "/rest/v1/rpc/refresh_style_group_rich_metadata":
+      case "/rest/v1/rpc/refresh_dam_search_style_group_document":
+        rolledUp.push(String(body().p_style_group_id));
+        return Response.json(null);
+      default:
+        throw new Error(`Unexpected request to ${url.toString()}`);
+    }
+  });
+
+  const res = await handleRichPdfExtract({ status: "running", cursor: 0 });
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.processed, 1);
+  assert.equal(res.failed, 0);
+  assert.deepEqual(metaRequests, [{ url: "https://api.meta.ai/v1/responses", model: "sample-meta-model" }]);
+  assert.equal(upserts.length, 1);
+  assert.equal(upserts[0].p_model, "meta-direct/sample-meta-model");
+  assert.equal(rolledUp.length, 2);
 });
