@@ -66,7 +66,7 @@ export interface SharedAiConfigSnapshot {
   keyStatus: Map<string, CentralKeyStatus>;
 }
 
-/** The six provider keys read ONLY from the central store, by provider id → legacy config name. */
+/** The provider keys read ONLY from the central store, by provider id → legacy config name. */
 export const CENTRAL_PROVIDER_KEY_NAMES = {
   anthropic: "ANTHROPIC_API_KEY",
   google: "GOOGLE_AI_API_KEY",
@@ -74,6 +74,10 @@ export const CENTRAL_PROVIDER_KEY_NAMES = {
   openrouter: "OPENROUTER_API_KEY",
   meta: "META_API_KEY",
   scaledown: "SCALEDOWN_API_KEY",
+  // Key-only direct providers (no Portal model catalog); see docs/runbooks/ai-provider-key-rotation.md.
+  subq: "SUBQ_API_KEY",
+  straitly: "STRAITLY_API_KEY",
+  zai: "ZAI_CODING_API_KEY",
 } as const;
 export type CentralProviderId = keyof typeof CENTRAL_PROVIDER_KEY_NAMES;
 export type CentralKeyStatus = "ok" | "missing" | "unseal_failed" | "no_secret" | "rpc_failed";

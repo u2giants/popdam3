@@ -677,7 +677,7 @@ export async function handleClassifyErpCategories(
       ok: false,
       done: false,
       error: useSubq
-        ? "No SubQ API key configured (SUBQ_API_KEY)"
+        ? centralKeyErrorMessage("subq", await getCentralKeyStatus("subq"))
         : directMeta
           ? centralKeyErrorMessage("meta", await getCentralKeyStatus("meta"))
           : centralKeyErrorMessage("openrouter", await getCentralKeyStatus("openrouter")),
