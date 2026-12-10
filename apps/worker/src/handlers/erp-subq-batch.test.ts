@@ -126,7 +126,7 @@ test("network failures are safe to display and classified as retryable", async (
 });
 
 test("a missing key fails before any network call", async () => {
-  await assert.rejects(subqChat({ apiKey: "", model: "subq-savant-1.4", system: "s", user: "u" }), /not configured/);
+  await assert.rejects(subqChat({ apiKey: "", model: "subq-savant-1.4", system: "s", user: "u" }), /CENTRAL_AI_KEY_UNAVAILABLE: SUBQ_API_KEY/);
 });
 
 test("batch sorting maps numbered answers back to items", async () => {
