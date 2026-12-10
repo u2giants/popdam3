@@ -6,6 +6,9 @@ name: review-fixer
 # the issue as not planned with evidence. PR updates only retire stale
 # automatic fix PRs; they never start another model run (#2171).
 # Push and delete triggers were removed (step 1.5, popcre/ai-devops#2402).
+# GitHub blocks pull_request_target on public repositories by default
+# (enforced 2026-12-02). Repository Actions policy 29159 allows it for this
+# workflow path only; without it every PR-event run ends in startup_failure.
 
 on:
   pull_request_target:
