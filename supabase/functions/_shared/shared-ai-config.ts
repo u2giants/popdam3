@@ -155,10 +155,10 @@ export function centralKeyError(providerId: string, status: CentralKeyStatus | u
   const why = status === "no_secret"
     ? "AI_KEY_ENCRYPTION_SECRET is not set on this runtime"
     : status === "unseal_failed"
-      ? "the sealed key could not be decrypted (AI_KEY_ENCRYPTION_SECRET mismatch?)"
-      : status === "rpc_failed"
-        ? "core.get_app_ai_runtime_config('popdam') could not be read"
-        : "no key is saved for PopDAM";
+    ? "the sealed key could not be decrypted (AI_KEY_ENCRYPTION_SECRET mismatch?)"
+    : status === "rpc_failed"
+    ? "core.get_app_ai_runtime_config('popdam') could not be read"
+    : "no key is saved for PopDAM";
   return `CENTRAL_AI_KEY_UNAVAILABLE: ${name} (${providerId}) — ${why}. Save it in the POP Admin Portal (AI Settings → PopDAM → API keys).`;
 }
 

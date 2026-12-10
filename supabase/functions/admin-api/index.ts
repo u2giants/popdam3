@@ -12,11 +12,7 @@ import { findRunningConflict } from "../_shared/operation-constants.ts";
 import { serviceClient } from "../_shared/service-client.ts";
 import { isAllowedThumbnailUrl, optionalString, requireString } from "../_shared/validators.ts";
 import { formatPostgrestError, withRetry } from "../_shared/admin-utils.ts";
-import {
-  directGeminiBatchAllowedForServerConsumer,
-  isDirectGeminiBatchModelId,
-  upsertConfigRowsAtomically,
-} from "../_shared/direct-batch-model.ts";
+import { directGeminiBatchAllowedForServerConsumer, isDirectGeminiBatchModelId, upsertConfigRowsAtomically } from "../_shared/direct-batch-model.ts";
 import { unpooledAssignments } from "../_shared/model-pool-core.ts";
 import { isAdminConfigSecretKey, redactAdminConfigSecret } from "../_shared/admin-config-secret.ts";
 import { CENTRAL_KEY_CONFIG_NAMES, CENTRAL_PROVIDER_KEY_NAMES, centralKeyError, loadCentralPopdamKeys } from "../_shared/shared-ai-config.ts";
@@ -329,7 +325,10 @@ async function handleSetConfig(
   if (selectsDirectGemini) {
     const central = await loadCentralPopdamKeys(db);
     if (central.status.google !== "ok") {
-      return err(`Save a Google AI API key in the POP Admin Portal before selecting Direct Gemini Batch. ${centralKeyError("google", central.status.google)}`, 400);
+      return err(
+        `Save a Google AI API key in the POP Admin Portal before selecting Direct Gemini Batch. ${centralKeyError("google", central.status.google)}`,
+        400,
+      );
     }
   }
   const now = new Date().toISOString();
