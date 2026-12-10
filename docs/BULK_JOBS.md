@@ -107,7 +107,7 @@ Some jobs in *different* lanes write to the same database rows. Running them at 
 | `ai-tag-*` / `ai-tag-bakeoff` ↔ `reprocess-metadata` | Production tagging and metadata reprocessing both write overlapping asset fields; bake-off evaluates the same metadata/prompt context and should not be mixed with a metadata rewrite. **Data integrity/evaluation risk.** |
 | `reprocess-metadata` ↔ `erp-enrichment` | Both write overlapping asset metadata columns. **Data integrity risk.** |
 | `backfill-sku-names` ↔ `erp-enrichment` | Both write licensor/property code columns on `assets` and `style_groups`. **Data integrity risk.** |
-| `rich-pdf-extract` ↔ `rebuild-style-groups` | Rebuild reassigns `style_group_id`, which the rich-PDF rollup keys on to write `style_groups.rich_metadata` and project asset facets. **Data integrity risk.** (`rich-pdf-extract` also requires `DEEPSEEK_API_KEY` in the worker env — it fails fast with a clear message otherwise.) |
+| `rich-pdf-extract` ↔ `rebuild-style-groups` | Rebuild reassigns `style_group_id`, which the rich-PDF rollup keys on to write `style_groups.rich_metadata` and project asset facets. **Data integrity risk.** (`rich-pdf-extract` needs its model's provider key in the POP Admin Portal — it fails fast with a named `CENTRAL_AI_KEY_UNAVAILABLE` error otherwise.) |
 
 ### Incident history: ai-tag-* ↔ propagate-group-tags
 

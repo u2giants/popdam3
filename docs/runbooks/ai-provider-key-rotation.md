@@ -7,15 +7,20 @@ read-when: rotating, replacing or revoking any PopDAM AI provider key, or debugg
 
 # AI provider key rotation (PopDAM)
 
-Since 2026-12-10 PopDAM reads its six AI provider keys — Anthropic, OpenAI,
-OpenRouter, Google, Meta and ScaleDown — **only** from the POP Admin Portal
+Since 2026-12-10 PopDAM reads its AI provider keys — Anthropic, OpenAI,
+OpenRouter, Google, Meta, ScaleDown, SubQ, Straitly and Z.ai Coding (`zai`) —
+**only** from the POP Admin Portal
 sealed store (`core.ai_app_provider_key`, read through
 `core.get_app_ai_runtime_config('popdam')` and unsealed with
 `AI_KEY_ENCRYPTION_SECRET`). There is no copy in `public.admin_config` and no
-Railway env var for them. `admin-api set-config` refuses those six names.
+Railway env var for them. `admin-api set-config` refuses those names.
+SubQ, Straitly and Z.ai Coding are "key-only" providers in the Portal: it stores
+their keys but has no model catalog for them. Their non-secret settings
+(`STRAITLY_ROUTING`, `ZAI_CODING_CONCURRENCY`, `ZAI_CODING_ONLY`) stay in
+`admin_config`. DeepSeek models run through OpenRouter; there is no DeepSeek key.
 
-SubQ, Straitly, Colab, Text-embed and DeepSeek keys have no central home yet and
-are unchanged (admin_config / env).
+Not AI provider accounts, so not in the Portal: `TEXT_EMBED_KEY` (PopDAM's own
+embedding server) and the non-AI service keys (ColdLion, Spaces, Brevo, Seafile).
 
 ## Readers
 

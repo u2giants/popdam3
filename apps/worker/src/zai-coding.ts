@@ -10,6 +10,7 @@
 import { requirePooledModel } from "./model-pool.js";
 import { logger } from "./logger.js";
 import { resolveDirectProviderApiKey } from "./provider-api-key.js";
+import { getSharedPopdamKey } from "./shared-ai-config.js";
 import { ZaiCodingError, type ChatCompletionRequest, type ChatCompletionResult } from "./openrouter.js";
 
 export { ZaiCodingError };
@@ -28,10 +29,10 @@ let keyOverride: string | null = null;
 let capOverride: number | null = null;
 export function setZaiCodingForTests(key: string | null, cap: number | null = null): void { keyOverride = key; capOverride = cap; }
 
-/** admin_config.ZAI_CODING_API_KEY (env ZAI_CODING_API_KEY as fallback). */
+/** Central-only: the POP Admin Portal's Z.ai Coding key for PopDAM ("" when unavailable). */
 export async function getZaiCodingApiKey(): Promise<string> {
   if (keyOverride !== null) return keyOverride;
-  return (await resolveDirectProviderApiKey("ZAI_CODING_API_KEY", process.env.ZAI_CODING_API_KEY ?? "")).trim();
+  return ((await getSharedPopdamKey("zai")) ?? "").trim();
 }
 
 /** admin_config.ZAI_CODING_CONCURRENCY: starting cap on concurrent subscription calls. 0 disables. */

@@ -333,7 +333,7 @@ The session shipping a configuration change applies it from the merged `main` co
 
 After applying, read back the worker's source branch, root, builder, Dockerfile, watch pattern, IPv6 setting, restart policy and replica placement. Record the commit, redacted preview, apply result and readback on the tracking issue. Verify polling and compare deployments as described above. To roll back configuration, revert the change by PR, then preview, apply and verify the reverted configuration from merged `main`.
 
-**Runtime env vars** are set in the Railway dashboard: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GOOGLE_AI_API_KEY`, `META_API_KEY`, `SCALEDOWN_API_KEY`, and `STRAITLY_API_KEY` (1Password: "straitly ai api endpoint API key"). The OpenRouter key comes from `admin_config.OPENROUTER_API_KEY` (Settings → Processing → AI Tagging); a Railway `OPENROUTER_API_KEY` is only a fallback. Meta and ScaleDown keys set in Settings take precedence, with Railway values used only if the corresponding Settings row is missing or unreadable.
+**Runtime env vars** are set in the Railway dashboard: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` and `AI_KEY_ENCRYPTION_SECRET`. No AI provider key is set on Railway or in `admin_config`: every one comes from the POP Admin Portal (see `docs/runbooks/ai-provider-key-rotation.md`).
 
 **The worker is not triggered by HTTP.** It runs a continuous polling loop, reading `admin_config.BULK_OPERATIONS` every 1 second. Admin UI actions write a `queued` entry to that config key; the worker picks it up on the next poll.
 

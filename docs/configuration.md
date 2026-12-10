@@ -211,9 +211,7 @@ Runs on Railway. Environment variables are set in the Railway project dashboard.
 | `SUPABASE_URL` | Yes | Supabase project URL |
 | `SUPABASE_SERVICE_ROLE_KEY` | Yes | Supabase service role key |
 | `AI_KEY_ENCRYPTION_SECRET` | Yes | Unseals the AI provider keys from the POP Admin Portal store (1Password `POP Admin Portal - Key Encryption (production)`) |
-| `DEEPSEEK_BASE_URL` | No | Legacy chat completions endpoint. Defaults to `https://api.deepseek.com/chat/completions`. The November 20 rich-PDF retry used `https://openrouter.ai/api/v1/chat/completions`. |
-| `DEEPSEEK_API_KEY` | No | Legacy credential for that endpoint. The November retry used an OpenRouter key here. Current rich-PDF extraction uses Anthropic and ignores both DeepSeek settings. |
-| `STRAITLY_API_KEY` | Yes for non-OpenAI, non-Anthropic chat models | Worker key for Straitly (`api.straitly.ai`), which serves every interactive chat model except `openai/*` and `anthropic/*` (owner decision 2026-11-24). A saved `admin_config.STRAITLY_API_KEY` row wins. Missing key = hard error, no OpenRouter fallback. Batch jobs stay on OpenRouter. |
+| ~~`STRAITLY_API_KEY`~~ | Removed | Straitly (`api.straitly.ai`) serves every interactive chat model except `openai/*` and `anthropic/*` (owner decision 2026-11-24). Its key now lives only in the POP Admin Portal (see `docs/runbooks/ai-provider-key-rotation.md`). Missing key = hard error, no OpenRouter fallback. |
 | `RICH_PDF_RETRY_AFTER_HOURS` | No | Failed rich-PDF extraction cooldown in hours; default 24, with non-finite/non-positive values falling back to 24. Successful unchanged extractions stay skipped. |
 | `BULK_OPERATION_ALERT_WEBHOOK_URL` | Yes once the `bulk-operation-alert` function is deployed | Receives terminal `rebuild-style-groups` failure alerts; an unset value is logged as an undelivered alert, never treated as success. Set it to the deployed `bulk-operation-alert` function URL including its `?key=` shared secret (see below). |
 

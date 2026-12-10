@@ -28,7 +28,8 @@ export const config = {
   // The legacy JWT service-role key remains the database client credential.
   supabaseSecretKey: optional("SUPABASE_SECRET_KEY", ""),
 
-  // Unseals the six AI provider keys (anthropic, openai, openrouter, google, meta, scaledown),
+  // Unseals the AI provider keys (anthropic, openai, openrouter, google, meta, scaledown,
+  // subq, straitly, zai),
   // which come ONLY from the POP Admin Portal central store — never from env or admin_config.
   aiKeyEncryptionSecret: optional("AI_KEY_ENCRYPTION_SECRET", ""),
 
@@ -37,16 +38,8 @@ export const config = {
   colabVisionBaseUrl: optional("COLAB_VISION_BASE_URL", ""),
   colabVisionApiKey: optional("COLAB_VISION_API_KEY", ""),
 
-  straitlyApiKey: optional("STRAITLY_API_KEY", ""),
-
-  // SubQ (subq.ai) key — "subq-direct/..." models, used for batch ERP
-  // product-category sorting. admin_config.SUBQ_API_KEY wins when saved.
-  subqApiKey: optional("SUBQ_API_KEY", ""),
-
-  // Legacy DeepSeek settings. Rich-PDF extraction uses Anthropic.
-  deepSeekApiKey: optional("DEEPSEEK_API_KEY", ""),
-
-  deepSeekBaseUrl: optional("DEEPSEEK_BASE_URL", "https://api.deepseek.com/chat/completions"),
+  // SubQ, Straitly and Z.ai Coding keys come only from the POP Admin Portal
+  // central store (see provider-api-key.ts); DeepSeek models run via OpenRouter.
 
   // How often to poll Supabase for pending operations (ms).
   // 1s gives near-instant responsiveness without significant DB load.

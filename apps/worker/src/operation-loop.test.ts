@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { buildResultMessage, classifyError, getLane, interruptionReason, runningTagConflict, isProtectedExternalJob, mergeProgress, nextAutoResumeAt, normalizeBatchError, qualifyRebuildRowCounts, rebuildCursorReceipt, scopeSingleAssetTag, tick, WAIT_HEARTBEAT_MS } from "./operation-loop.js";
 import { hashCursorCheckpoint } from "./handlers/style-groups.js";
 import type { OpState } from "./types.js";
+import { setSharedPopdamKeysForTests } from "./shared-ai-config.js";
 
 test("DAM and PopSG remain independently schedulable in either worker order", () => {
   for (const [next, running] of [
@@ -751,8 +752,9 @@ test("ERP classification resumes a saved batch, heartbeats, and discards results
   const configs: Record<string, unknown> = {
     AUTO_TAG_NEW_FILES: { enabled: false },
     AI_TASK_MODELS: { erp_classification_batch: "subq-direct/subq-savant-1.4" },
-    SUBQ_API_KEY: "fake-subq-key",
   };
+  setSharedPopdamKeysForTests({ subq: "fake-subq-key" });
+  t.after(() => setSharedPopdamKeysForTests(null));
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input));
     if (url.hostname === "api.subq.ai") {

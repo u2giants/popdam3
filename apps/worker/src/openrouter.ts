@@ -13,7 +13,7 @@
  * fresh validated providers cheapest first, otherwise sort by price.
  */
 
-import { centralKeyErrorMessage } from "./shared-ai-config.js";
+import { centralKeyErrorMessage, getCentralKeyStatus } from "./shared-ai-config.js";
 import { requirePooledModel } from "./model-pool.js";
 import { isModelNotInPoolError } from "./model-pool-core.js";
 import { logger } from "./logger.js";
@@ -797,7 +797,7 @@ async function chatCompletionUnlogged(
     callMeta.via = label;
   }
   if (straitly && !straitlyKey) {
-    throw new OpenRouterError(401, "STRAITLY_API_KEY is not configured");
+    throw new OpenRouterError(401, centralKeyErrorMessage("straitly", await getCentralKeyStatus("straitly")));
   }
   // Reapply mandatory rules at the transport boundary, including a
   // structured retry that changes from a direct provider to OpenRouter.

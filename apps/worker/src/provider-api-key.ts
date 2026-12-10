@@ -1,16 +1,16 @@
 /**
- * Database-managed keys for direct model providers that have no central home yet (SubQ, Straitly,
- * Z.ai), with env-only rollout fallback. Meta and ScaleDown keys come ONLY from the POP Admin Portal
- * central sealed store (see getMetaApiKey / getScaleDownApiKey).
+ * Direct-provider keys (Meta, ScaleDown, SubQ, Straitly, Z.ai Coding) come ONLY from the POP Admin
+ * Portal central sealed store. admin_config still holds the non-secret routing settings
+ * (STRAITLY_ROUTING, ZAI_CODING_CONCURRENCY, ZAI_CODING_ONLY), read through
+ * resolveDirectProviderApiKey.
  */
-import { config } from "./config.js";
 import { db } from "./supabase.js";
 import { logger } from "./logger.js";
 import { withDependencyTimeout } from "./bounded-dependency.js";
 import { getSharedPopdamKey } from "./shared-ai-config.js";
 
 const CACHE_TTL_MS = 60_000;
-type DirectProviderKey = "SUBQ_API_KEY" | "STRAITLY_API_KEY" | "STRAITLY_ROUTING" | "ZAI_CODING_API_KEY" | "ZAI_CODING_CONCURRENCY" | "ZAI_CODING_ONLY";
+type DirectProviderKey = "STRAITLY_ROUTING" | "ZAI_CODING_CONCURRENCY" | "ZAI_CODING_ONLY";
 type KeyRow = { found: boolean; value: string };
 const cache = new Map<DirectProviderKey, { value: string; cachedAt: number }>();
 
@@ -62,8 +62,9 @@ export async function getMetaApiKey(): Promise<string> {
   return (await getSharedPopdamKey("meta")) ?? "";
 }
 
-export function getSubqApiKey(): Promise<string> {
-  return resolveDirectProviderApiKey("SUBQ_API_KEY", config.subqApiKey);
+/** Central-only: "" when the POP Admin Portal has no usable SubQ key for PopDAM. */
+export async function getSubqApiKey(): Promise<string> {
+  return (await getSharedPopdamKey("subq")) ?? "";
 }
 
 /** Central-only: "" when the POP Admin Portal has no usable ScaleDown key for PopDAM. */
@@ -75,7 +76,7 @@ let straitlyKeyOverride: string | null = null;
 
 export function getStraitlyApiKey(): Promise<string> {
   if (straitlyKeyOverride !== null) return Promise.resolve(straitlyKeyOverride);
-  return resolveDirectProviderApiKey("STRAITLY_API_KEY", config.straitlyApiKey);
+  return getSharedPopdamKey("straitly").then((key) => key ?? "");
 }
 
 /** admin_config.STRAITLY_ROUTING = "off" sends non-OpenAI models back to OpenRouter. */

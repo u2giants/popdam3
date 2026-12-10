@@ -226,8 +226,8 @@ When you test with `execute_sql`, run any write in its own call: a later
 **What it looks like**: An AI job fails with `CENTRAL_AI_KEY_UNAVAILABLE: OPENROUTER_API_KEY (openrouter) — …`,
 or saving `OPENROUTER_API_KEY` through `admin-api set-config` is refused.
 
-**Why**: Since 2026-12-10 the six AI provider keys (Anthropic, OpenAI, OpenRouter, Google, Meta,
-ScaleDown) are read **only** from the POP Admin Portal sealed store (`core.ai_app_provider_key`).
+**Why**: Since 2026-12-10 the AI provider keys (Anthropic, OpenAI, OpenRouter, Google, Meta,
+ScaleDown, SubQ, Straitly, Z.ai Coding) are read **only** from the POP Admin Portal sealed store (`core.ai_app_provider_key`).
 The old `admin_config` rows and Railway env vars were removed because three silently-falling-back
 copies hid a revoked key during the 2026-12-09 Anthropic rotation.
 

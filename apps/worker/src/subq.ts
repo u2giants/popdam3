@@ -14,6 +14,7 @@
  * call can sit silent for longer than undici's 300 s header timeout.
  */
 import { requirePooledModel } from "./model-pool.js";
+import { centralKeyErrorMessage, getCentralKeyStatus } from "./shared-ai-config.js";
 
 export const SUBQ_MODEL_PREFIX = "subq-direct/";
 const SUBQ_URL = "https://api.subq.ai/v1/chat/completions";
@@ -90,7 +91,7 @@ export async function subqChat(opts: SubqChatOptions): Promise<{ content: string
     fetchImpl = fetch,
   } = opts;
   await requirePooledModel(model);
-  if (!apiKey) throw new SubqError("SubQ API key not configured (admin_config.SUBQ_API_KEY or SUBQ_API_KEY env)");
+  if (!apiKey) throw new SubqError(centralKeyErrorMessage("subq", await getCentralKeyStatus("subq")));
 
   const body = JSON.stringify({
     model: subqProviderModelId(model),

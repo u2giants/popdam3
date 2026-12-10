@@ -296,7 +296,7 @@ test("blank STRAITLY_API_KEY failure records host 'straitly' in call log", async
     (error: unknown) =>
       error instanceof OpenRouterError &&
       error.status === 401 &&
-      /STRAITLY_API_KEY is not configured/.test(error.message) &&
+      /CENTRAL_AI_KEY_UNAVAILABLE: STRAITLY_API_KEY/.test(error.message) &&
       (error as { endpoint?: string }).endpoint === "straitly",
   );
 

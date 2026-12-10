@@ -125,7 +125,7 @@ export async function getSharedPopdamRuntimeConfig(
 }
 
 /**
- * The six provider keys PopDAM reads ONLY from the central sealed store (`core.ai_app_provider_key`).
+ * The provider keys PopDAM reads ONLY from the central sealed store (`core.ai_app_provider_key`).
  * There is no `admin_config` or env fallback for these: a missing or undecryptable key is an error.
  */
 export const CENTRAL_PROVIDER_KEY_NAMES = {
@@ -135,6 +135,10 @@ export const CENTRAL_PROVIDER_KEY_NAMES = {
   openrouter: "OPENROUTER_API_KEY",
   meta: "META_API_KEY",
   scaledown: "SCALEDOWN_API_KEY",
+  // Key-only direct providers (no Portal model catalog); see docs/runbooks/ai-provider-key-rotation.md.
+  subq: "SUBQ_API_KEY",
+  straitly: "STRAITLY_API_KEY",
+  zai: "ZAI_CODING_API_KEY",
 } as const;
 export type CentralProviderId = keyof typeof CENTRAL_PROVIDER_KEY_NAMES;
 export const CENTRAL_PROVIDER_IDS = Object.keys(CENTRAL_PROVIDER_KEY_NAMES) as CentralProviderId[];
