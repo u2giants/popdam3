@@ -1,10 +1,10 @@
+import { setSharedPopdamKeysForTests } from "../shared-ai-config.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { handleAiTagBakeoff } from "./ai-tag-bakeoff.js";
 import type { OpState } from "../types.js";
 import { config } from "../config.js";
 import { setModelPoolForTests } from "../model-pool.js";
-import { resetOpenRouterKeyCache } from "../openrouter-key.js";
 
 test("a bake-off with a batch-only model is marked failed, never left running", async () => {
   const patches: Array<Record<string, unknown>> = [];
@@ -35,7 +35,9 @@ test("a bake-off with a batch-only model is marked failed, never left running", 
   }
 });
 
-test("a re-queued bake-off skips answers that already succeeded", async () => {
+test("a re-queued bake-off skips answers that already succeeded", async (t) => {
+  setSharedPopdamKeysForTests({ openrouter: "test-key" });
+  t.after(() => setSharedPopdamKeysForTests(null));
   const modelCalls: string[] = [];
   const original = globalThis.fetch;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -67,16 +69,10 @@ test("a re-queued bake-off skips answers that already succeeded", async () => {
 test("a direct-only bake-off stores the Anthropic list-price estimate without an OpenRouter key", async (t) => {
   const model = "anthropic-direct/claude-haiku-5-5";
   const results: Array<Record<string, unknown>> = [];
-  const oldAnthropicKey = config.anthropicApiKey;
-  const oldOpenRouterKey = config.openRouterApiKey;
-  (config as unknown as { anthropicApiKey: string }).anthropicApiKey = "test-anthropic-key";
-  (config as unknown as { openRouterApiKey: string }).openRouterApiKey = "";
-  resetOpenRouterKeyCache();
+  setSharedPopdamKeysForTests({ anthropic: "test-anthropic-key" });
   setModelPoolForTests({ "anthropic-direct": [model] });
   t.after(() => {
-    (config as unknown as { anthropicApiKey: string }).anthropicApiKey = oldAnthropicKey;
-    (config as unknown as { openRouterApiKey: string }).openRouterApiKey = oldOpenRouterKey;
-    resetOpenRouterKeyCache();
+    setSharedPopdamKeysForTests(null);
     setModelPoolForTests(null);
   });
 

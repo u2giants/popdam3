@@ -116,7 +116,7 @@ export function AiVisionConfigCard() {
         )}
         {!modelsLoading && !modelsError && availableVisionModels.length === 0 && !savedModelId && (
           <p className="text-sm text-amber-600">
-            No vision models returned. Check that <code className="text-xs">OPENROUTER_API_KEY</code> is set in admin_config.
+            No vision models returned. Check that the OpenRouter key is saved in the POP Admin Portal (AI Settings → PopDAM → API keys).
           </p>
         )}
         {!modelsLoading && savedModelMissingFromCatalog && !currentOutsidePool && (

@@ -7,10 +7,9 @@
  */
 
 import { db, type DB } from "../supabase.js";
-import { config } from "../config.js";
 import { getOpenRouterApiKey } from "../openrouter-key.js";
 import { logger } from "../logger.js";
-import { getSharedPopdamFeature } from "../shared-ai-config.js";
+import { centralKeyErrorMessage, getCentralKeyStatus, getSharedPopdamFeature } from "../shared-ai-config.js";
 import type { ChatMessage } from "../openrouter.js";
 import { getRuntimeModelCapabilities } from "../model-capabilities.js";
 import { executeStructuredOutput } from "../structured-output.js";
@@ -670,7 +669,7 @@ export async function handleClassifyErpCategories(
   const keyFor = async (model: string) =>
     isSubqDirectModel(model) ? await getSubqApiKey()
     : isMetaDirectModel(model) ? await getMetaApiKey()
-    : (await getOpenRouterApiKey()) || config.anthropicApiKey;
+    : await getOpenRouterApiKey();
   const apiKey = await keyFor(classificationModel);
   const fallbackKey = fallbackModel ? await keyFor(fallbackModel) : "";
   if (!apiKey) {
@@ -680,8 +679,8 @@ export async function handleClassifyErpCategories(
       error: useSubq
         ? "No SubQ API key configured (SUBQ_API_KEY)"
         : directMeta
-          ? "No Meta API key configured (META_API_KEY)"
-          : "No AI API key configured (OPENROUTER_API_KEY or ANTHROPIC_API_KEY)",
+          ? centralKeyErrorMessage("meta", await getCentralKeyStatus("meta"))
+          : centralKeyErrorMessage("openrouter", await getCentralKeyStatus("openrouter")),
     };
   }
 

@@ -2,13 +2,12 @@
  * Direct Anthropic calls for pooled `anthropic-direct/*` models outside Rich PDF
  * Extraction (e.g. the vision bake-off). Claude models are not in the
  * OpenRouter catalog, so these never go through OpenRouter capability lookup.
- * Uses the same key as Rich PDF Extraction: the shared `anthropic` key, else
- * the worker's ANTHROPIC_API_KEY.
+ * Uses the same key as Rich PDF Extraction: the central `anthropic` key from the
+ * POP Admin Portal sealed store (no env or admin_config fallback).
  */
 import Anthropic from "@anthropic-ai/sdk";
 import { requirePooledModel } from "./model-pool.js";
-import { config } from "./config.js";
-import { getSharedPopdamKey } from "./shared-ai-config.js";
+import { centralKeyErrorMessage, getSharedPopdamKey } from "./shared-ai-config.js";
 import type { ModelCapabilities } from "./model-capabilities.js";
 import type { ChatCompletionRequest, ChatCompletionResult, ContentPart } from "./openrouter.js";
 
@@ -25,8 +24,7 @@ export function anthropicDirectModelId(model: string): string {
 }
 
 export async function getAnthropicDirectApiKey(): Promise<string> {
-  const shared = await getSharedPopdamKey("anthropic").catch(() => null);
-  return shared || config.anthropicApiKey || "";
+  return (await getSharedPopdamKey("anthropic")) ?? "";
 }
 
 class AnthropicDirectTerminalError extends Error {}
@@ -88,7 +86,7 @@ function stripFences(text: string): string {
 /** A StructuredCompletion for `anthropic-direct/*`; refuses a model not in the Model Pool. */
 export async function anthropicDirectChatCompletion(apiKey: string, request: ChatCompletionRequest, timeoutMs = 60_000): Promise<ChatCompletionResult> {
   await requirePooledModel(request.model);
-  if (!apiKey) throw new AnthropicDirectTerminalError("No Anthropic API key configured (set ANTHROPIC_API_KEY in POP Admin Portal or worker env)");
+  if (!apiKey) throw new AnthropicDirectTerminalError(centralKeyErrorMessage("anthropic", "missing"));
   const client = new Anthropic({ apiKey, maxRetries: 2, timeout: timeoutMs });
   const message = await client.messages.create(buildAnthropicDirectParams(request));
   if (message.stop_reason === "refusal") throw new AnthropicDirectTerminalError("Anthropic model refused");

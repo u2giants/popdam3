@@ -72,7 +72,8 @@ import {
 } from "./ai-tagging-shared.js";
 import { GROUP_SHOT_CHARACTER_ID, customerMatchForms, finishTagResult, isKnownDesigner, isManagerNotTechnicalDesigner } from "./tag-finish.js";
 import { indexBatchResults, nextBatchAction, pollBoundProviderBatch, transientPollDelayMs } from "./ai-tagging-batch-state.js";
-import { getSharedPopdamFeature } from "../shared-ai-config.js";
+import { centralKeyErrorMessage, getCentralKeyStatus, getSharedPopdamFeature } from "../shared-ai-config.js";
+import { isDirectGeminiBatchModel } from "../gemini-batch.js";
 
 const AI_TIMEOUT_MS = 60_000;
 // Last-resort fallback only, used if admin_config.AI_TASK_MODELS is missing.
@@ -1084,12 +1085,11 @@ async function tagSingleAsset(assetId: string, force: boolean, parallelModel?: s
   const attemptTag = async (model: string): Promise<AttemptResult> => {
     const apiKey = await getAiTaggingApiKey(model);
     if (!apiKey) {
-      const keyName = isMetaDirectModel(model)
-        ? "META_API_KEY"
-        : isColabDirectModel(model)
-          ? "COLAB_VISION_CONFIG"
-          : "OPENROUTER_API_KEY";
-      return { outcome: "failed", error: `No AI API key configured (set ${keyName} in Settings)` };
+      if (isColabDirectModel(model)) {
+        return { outcome: "failed", error: "No AI API key configured (set COLAB_VISION_CONFIG in Settings)" };
+      }
+      const provider = isMetaDirectModel(model) ? "meta" : isDirectGeminiBatchModel(model) ? "google" : "openrouter";
+      return { outcome: "failed", error: centralKeyErrorMessage(provider, await getCentralKeyStatus(provider)) };
     }
     const endpointsFailed = new Set<string>();
     for (let sameModelRetry = 0; sameModelRetry <= SAME_MODEL_STRUCTURED_RETRY_COUNT; sameModelRetry++) {

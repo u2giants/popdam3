@@ -305,7 +305,7 @@ Full entries live in [`docs/idiosyncrasies.md`](idiosyncrasies.md) — read the 
 - Style group rebuild `finalize_stats` calls `reconcile_style_group_stats_batch` in a loop
 - `trg_sync_primary_on_thumbnail` fires on INSERT **and** UPDATE
 - Railway worker deploys for `main` changes matching `/apps/worker/**`
-- `admin_config.OPENROUTER_API_KEY` is the single source of the OpenRouter key
+- AI provider keys (Anthropic, OpenAI, OpenRouter, Google, Meta, ScaleDown) live only in the POP Admin Portal store — [rotation runbook](runbooks/ai-provider-key-rotation.md)
 - A brand-new OpenRouter batch 404s on the first status poll
 - `.mcp.json` carries no secrets — MCP tokens come from 1Password (do NOT re-hardcode)
 - `supabase` MCP server needs its own explicit `env` block, unlike the `http`-type servers
@@ -329,9 +329,8 @@ Full entries live in [`docs/idiosyncrasies.md`](idiosyncrasies.md) — read the 
 |----------|---------|-------------|----------------|-----------------|
 | `SUPABASE_URL` | Supabase project URL for worker, edge functions, agents, CI notifications | Railway env, Supabase function env, GitHub secrets, agent `.env` | No for frontend (`src/lib/app-mode.ts` is hardcoded); yes for worker/agent dev | Yes |
 | `SUPABASE_SERVICE_ROLE_KEY` | Worker → Supabase service role | Railway env vars | No | Yes (Railway) |
-| `OPENROUTER_API_KEY` | Worker AI calls | `admin_config.OPENROUTER_API_KEY` (primary); Railway env var is a fallback only | No | No — set it in Settings → APIs |
-| `ANTHROPIC_API_KEY` | Worker ERP classification fallback/alternative; listed in `apps/worker/.env.example` | Railway env vars | No | Optional |
-| `GOOGLE_AI_API_KEY` | Direct Gemini Image Tagging batches and agent PDF text extraction | `admin_config` (primary); Railway env fallback; agent passthrough | No | Optional unless either direct-Google path is selected |
+| `AI_KEY_ENCRYPTION_SECRET` | Unseals the AI provider keys (worker, edge functions) | Railway env, Supabase function secrets; 1Password `POP Admin Portal - Key Encryption (production)` | No | Yes |
+| AI provider keys (Anthropic, OpenAI, OpenRouter, Google, Meta, ScaleDown) | All AI calls (worker, edge, agents via heartbeat) | ONLY the POP Admin Portal sealed store `core.ai_app_provider_key`; no admin_config row, no env var | No | Per selected model — see `docs/runbooks/ai-provider-key-rotation.md` |
 | `WORKER_POLL_INTERVAL_MS` / `AI_BATCH_CONCURRENCY` / `AI_BATCH_SIZE` | Worker tuning knobs | Railway env vars | No | Optional |
 | `SUPABASE_ACCESS_TOKEN` | CI → Supabase CLI for edge-function deploys/types | GitHub secret | No | Yes |
 | `EXTERNAL_SUPABASE_PROJECT_ID` | CI → Supabase CLI target project | GitHub secret | No | Yes |

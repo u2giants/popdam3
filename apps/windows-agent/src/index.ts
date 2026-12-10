@@ -17,6 +17,7 @@ import { resolveExistingSmbPath } from "./smb-resolve";
 import { config } from "./config";
 import { ClaimAccounting, maintenancePausesClaims, currentCommandDeferral, heartbeatDelivery } from "./maintenance-lease";
 import { getLogTail, logger } from "./common/logger.js";
+import { applyCentralAiKeys, type HeartbeatAiKeys } from "./common/central-ai-keys.js";
 import * as api from "./api-client";
 import { type CompatWorker, type PdfRenderResult, renderFile, renderNativeImage } from "./renderer";
 import { reinitializeS3Client, uploadHires, uploadPdfPage, uploadSgThumbnail, uploadThumbnail } from "./uploader";
@@ -351,13 +352,22 @@ async function applyCloudConfig(response: api.WindowsHeartbeatResponse) {
   // Update AI config
   if (response.config?.ai) {
     const ai = response.config.ai;
-    if (ai.anthropic_api_key) cloudAnthropicApiKey = ai.anthropic_api_key;
-    if (ai.google_ai_api_key) cloudGoogleAiApiKey = ai.google_ai_api_key;
-    if (ai.openrouter_api_key) cloudOpenRouterApiKey = ai.openrouter_api_key;
-    if (ai.openai_api_key) cloudOpenAiApiKey = ai.openai_api_key;
+    // Central-only keys: with key_status present, "" clears a stale key (logged by name).
+    const keys = applyCentralAiKeys(
+      {
+        anthropic: cloudAnthropicApiKey, google: cloudGoogleAiApiKey, openai: cloudOpenAiApiKey,
+        openrouter: cloudOpenRouterApiKey, meta: cloudMetaApiKey, scaledown: cloudScaleDownApiKey,
+      },
+      ai as HeartbeatAiKeys,
+      logger,
+    );
+    cloudAnthropicApiKey = keys.anthropic;
+    cloudGoogleAiApiKey = keys.google;
+    cloudOpenRouterApiKey = keys.openrouter;
+    cloudOpenAiApiKey = keys.openai;
+    cloudMetaApiKey = keys.meta;
+    cloudScaleDownApiKey = keys.scaledown;
     cloudOpenAiRoute = ai.openai_route === "openrouter" ? "openrouter" : "direct";
-    if (ai.meta_api_key) cloudMetaApiKey = ai.meta_api_key;
-    if (ai.scaledown_api_key) cloudScaleDownApiKey = ai.scaledown_api_key;
     if (Array.isArray(ai.models) && ai.models.length > 0) cloudAiModels = ai.models as AiModelDef[];
     if (ai.ai_task_models && typeof ai.ai_task_models === "object") cloudAiTaskModels = ai.ai_task_models as Record<string, string>;
     if ("model_pool" in ai) cloudModelPool = (ai as { model_pool?: unknown }).model_pool ?? null;

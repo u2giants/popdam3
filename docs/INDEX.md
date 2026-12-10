@@ -96,6 +96,7 @@ Read the summary; open a document only when it matches your task.
 | [docs/ai-session-doc-update-prompt.md](ai-session-doc-update-prompt.md) | current | End-of-session prompt telling an AI session which Markdown files to update with durable knowledge from its work. | closing a session that changed code or behavior |
 | [docs/orderlist-exception-tools.md](orderlist-exception-tools.md) | current | OrderList exception tools around issue #277: source exceptions own the live proof; the completed Sheets integration must not be replayed. | working on OrderList source exceptions |
 | [scripts/measure-indexed-writes.md](../scripts/measure-indexed-writes.md) | current | Opt-in, read-only observer measuring indexed-write behavior for issue #169; it never starts crawls and never writes to the database. | measuring indexed-write performance |
+| [docs/runbooks/ai-provider-key-rotation.md](runbooks/ai-provider-key-rotation.md) | current | How to rotate PopDAM's AI provider keys (Anthropic, OpenAI, OpenRouter, Google, Meta, ScaleDown), which live only in the POP Admin Portal central store. | rotating, replacing or revoking any PopDAM AI provider key, or debugging CENTRAL_AI_KEY_UNAVAILABLE |
 
 ## plan
 

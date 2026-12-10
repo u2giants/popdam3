@@ -19,6 +19,7 @@ export interface SharedAiSealedKey {
   ciphertext_b64: string;
   iv_b64: string;
   auth_tag_b64: string;
+  updated_at?: string | null;
 }
 
 export interface SharedAiRuntimePayload {
@@ -123,16 +124,97 @@ export async function getSharedPopdamRuntimeConfig(
   return data as SharedAiRuntimePayload;
 }
 
-export async function getSharedPopdamKey(db: SupabaseClient, providerId: string): Promise<string | null> {
-  const secret = (Deno.env.get("AI_KEY_ENCRYPTION_SECRET") ?? "").trim();
-  if (!secret) return null;
-  const payload = await getSharedPopdamRuntimeConfig(db);
-  const row = payload?.keys?.find((k) => k.provider_id.toLowerCase() === providerId.trim().toLowerCase());
-  if (!row) return null;
+/**
+ * The six provider keys PopDAM reads ONLY from the central sealed store (`core.ai_app_provider_key`).
+ * There is no `admin_config` or env fallback for these: a missing or undecryptable key is an error.
+ */
+export const CENTRAL_PROVIDER_KEY_NAMES = {
+  anthropic: "ANTHROPIC_API_KEY",
+  google: "GOOGLE_AI_API_KEY",
+  openai: "OPENAI_API_KEY",
+  openrouter: "OPENROUTER_API_KEY",
+  meta: "META_API_KEY",
+  scaledown: "SCALEDOWN_API_KEY",
+} as const;
+export type CentralProviderId = keyof typeof CENTRAL_PROVIDER_KEY_NAMES;
+export const CENTRAL_PROVIDER_IDS = Object.keys(CENTRAL_PROVIDER_KEY_NAMES) as CentralProviderId[];
+export const CENTRAL_KEY_CONFIG_NAMES: readonly string[] = Object.values(CENTRAL_PROVIDER_KEY_NAMES);
+
+/** ok | missing (no sealed row) | unseal_failed | no_secret (AI_KEY_ENCRYPTION_SECRET unset) | rpc_failed */
+export type CentralKeyStatus = "ok" | "missing" | "unseal_failed" | "no_secret" | "rpc_failed";
+
+export interface CentralKeyLoad {
+  keys: Map<string, string>;
+  status: Record<CentralProviderId, CentralKeyStatus>;
+  updatedAt: Record<string, string | null>;
+  runtime: SharedAiRuntimePayload | null;
+}
+
+export function centralKeyError(providerId: string, status: CentralKeyStatus | undefined): string {
+  const name = CENTRAL_PROVIDER_KEY_NAMES[providerId as CentralProviderId] ?? providerId;
+  const why = status === "no_secret"
+    ? "AI_KEY_ENCRYPTION_SECRET is not set on this runtime"
+    : status === "unseal_failed"
+    ? "the sealed key could not be decrypted (AI_KEY_ENCRYPTION_SECRET mismatch?)"
+    : status === "rpc_failed"
+    ? "core.get_app_ai_runtime_config('popdam') could not be read"
+    : "no key is saved for PopDAM";
+  return `CENTRAL_AI_KEY_UNAVAILABLE: ${name} (${providerId}) — ${why}. Save it in the POP Admin Portal (AI Settings → PopDAM → API keys).`;
+}
+
+/** Loads and unseals every central PopDAM provider key, logging each failure by name. Never throws. */
+export async function loadCentralPopdamKeys(db: SupabaseClient): Promise<CentralKeyLoad> {
+  const status = Object.fromEntries(CENTRAL_PROVIDER_IDS.map((p) => [p, "missing"])) as Record<CentralProviderId, CentralKeyStatus>;
+  const keys = new Map<string, string>();
+  const updatedAt: Record<string, string | null> = {};
+  let runtime: SharedAiRuntimePayload | null = null;
   try {
-    const val = await unsealSharedApiKey(row, secret);
-    return val || null;
-  } catch {
-    return null;
+    const { data, error } = await db.schema("core").rpc("get_app_ai_runtime_config", { p_app_slug: APP_SLUG });
+    if (error) throw new Error(error.message);
+    runtime = data && typeof data === "object" ? data as SharedAiRuntimePayload : null;
+  } catch (e) {
+    console.error("shared-ai-config: get_app_ai_runtime_config('popdam') failed", e instanceof Error ? e.message : String(e));
+    for (const p of CENTRAL_PROVIDER_IDS) status[p] = "rpc_failed";
+    return { keys, status, updatedAt, runtime: null };
   }
+  const secret = (Deno.env.get("AI_KEY_ENCRYPTION_SECRET") ?? "").trim();
+  for (const row of runtime?.keys ?? []) {
+    const provider = String(row?.provider_id ?? "").trim().toLowerCase();
+    if (!provider || !row.ciphertext_b64) continue;
+    updatedAt[provider] = row.updated_at ?? null;
+    if (!secret) {
+      if (provider in status) status[provider as CentralProviderId] = "no_secret";
+      continue;
+    }
+    try {
+      const plain = await unsealSharedApiKey(row, secret);
+      if (plain) {
+        keys.set(provider, plain);
+        if (provider in status) status[provider as CentralProviderId] = "ok";
+      }
+    } catch (e) {
+      if (provider in status) status[provider as CentralProviderId] = "unseal_failed";
+      console.error(`shared-ai-config: failed to unseal central ${provider} key`, e instanceof Error ? e.message : String(e));
+    }
+  }
+  for (const p of CENTRAL_PROVIDER_IDS) {
+    if (status[p] !== "ok") console.error(centralKeyError(p, status[p]));
+  }
+  return { keys, status, updatedAt, runtime };
+}
+
+/** Central-only key lookup; returns null (after logging the named reason) when unavailable. */
+export async function getSharedPopdamKey(db: SupabaseClient, providerId: string): Promise<string | null> {
+  const provider = providerId.trim().toLowerCase();
+  const loaded = await loadCentralPopdamKeys(db);
+  return loaded.keys.get(provider) ?? null;
+}
+
+/** Central-only key lookup that throws a named CENTRAL_AI_KEY_UNAVAILABLE error. */
+export async function requireSharedPopdamKey(db: SupabaseClient, providerId: string): Promise<string> {
+  const provider = providerId.trim().toLowerCase();
+  const loaded = await loadCentralPopdamKeys(db);
+  const key = loaded.keys.get(provider);
+  if (!key) throw new Error(centralKeyError(provider, loaded.status[provider as CentralProviderId]));
+  return key;
 }

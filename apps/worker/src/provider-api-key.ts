@@ -1,4 +1,8 @@
-/** Database-managed keys for direct model providers, with env-only rollout fallback. */
+/**
+ * Database-managed keys for direct model providers that have no central home yet (SubQ, Straitly,
+ * Z.ai), with env-only rollout fallback. Meta and ScaleDown keys come ONLY from the POP Admin Portal
+ * central sealed store (see getMetaApiKey / getScaleDownApiKey).
+ */
 import { config } from "./config.js";
 import { db } from "./supabase.js";
 import { logger } from "./logger.js";
@@ -6,14 +10,9 @@ import { withDependencyTimeout } from "./bounded-dependency.js";
 import { getSharedPopdamKey } from "./shared-ai-config.js";
 
 const CACHE_TTL_MS = 60_000;
-type DirectProviderKey = "META_API_KEY" | "SCALEDOWN_API_KEY" | "SUBQ_API_KEY" | "STRAITLY_API_KEY" | "STRAITLY_ROUTING" | "ZAI_CODING_API_KEY" | "ZAI_CODING_CONCURRENCY" | "ZAI_CODING_ONLY";
+type DirectProviderKey = "SUBQ_API_KEY" | "STRAITLY_API_KEY" | "STRAITLY_ROUTING" | "ZAI_CODING_API_KEY" | "ZAI_CODING_CONCURRENCY" | "ZAI_CODING_ONLY";
 type KeyRow = { found: boolean; value: string };
 const cache = new Map<DirectProviderKey, { value: string; cachedAt: number }>();
-
-const SHARED_PROVIDER_BY_KEY: Partial<Record<DirectProviderKey, string>> = {
-  META_API_KEY: "meta",
-  SCALEDOWN_API_KEY: "scaledown",
-};
 
 function unwrap(value: unknown): string {
   if (typeof value === "string") return value.trim();
@@ -25,11 +24,6 @@ function unwrap(value: unknown): string {
 }
 
 async function readKeyFromAdminConfig(key: DirectProviderKey): Promise<KeyRow> {
-  const sharedProvider = SHARED_PROVIDER_BY_KEY[key];
-  if (sharedProvider) {
-    const sharedKey = await getSharedPopdamKey(sharedProvider);
-    if (sharedKey) return { found: true, value: sharedKey };
-  }
   const { data, error } = await withDependencyTimeout(
     `${key} config read`,
     db().from("admin_config").select("value").eq("key", key).maybeSingle(),
@@ -63,16 +57,18 @@ export async function resolveDirectProviderApiKey(
   return value;
 }
 
-export function getMetaApiKey(): Promise<string> {
-  return resolveDirectProviderApiKey("META_API_KEY", config.metaApiKey);
+/** Central-only: "" when the POP Admin Portal has no usable Meta key for PopDAM. */
+export async function getMetaApiKey(): Promise<string> {
+  return (await getSharedPopdamKey("meta")) ?? "";
 }
 
 export function getSubqApiKey(): Promise<string> {
   return resolveDirectProviderApiKey("SUBQ_API_KEY", config.subqApiKey);
 }
 
-export function getScaleDownApiKey(): Promise<string> {
-  return resolveDirectProviderApiKey("SCALEDOWN_API_KEY", config.scaledownApiKey);
+/** Central-only: "" when the POP Admin Portal has no usable ScaleDown key for PopDAM. */
+export async function getScaleDownApiKey(): Promise<string> {
+  return (await getSharedPopdamKey("scaledown")) ?? "";
 }
 
 let straitlyKeyOverride: string | null = null;
