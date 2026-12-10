@@ -23,6 +23,14 @@ const LABEL_RENAMES: Record<string, string | null> = {
   "design asset": null,
 };
 
+const PRIMARY_KIND_BY_LABEL: Readonly<Record<string, string>> = {
+  "tech pack": "tech_pack",
+  "licensing sheet": "licensing_sheet",
+  "costing sheet": "licensing_sheet",
+  "product mockup": "render_mockup",
+  "packaging design": "packaging_art",
+};
+
 const FILENAME_LABELS: Array<[RegExp, string]> = [
   [/tech[ _-]?pack/, "tech pack"],
   [/licens\w*[ _-]?sheet/, "licensing sheet"],
@@ -35,7 +43,7 @@ const FILENAME_LABELS: Array<[RegExp, string]> = [
   [/front/, "front view"],
   [/back/, "back view"],
   [/art(?:work|file)?/, "art"],
-  [/packaging/, "packaging design"],
+  [/packaging|die[ _-]?line/, "packaging design"],
 ];
 
 /** Asset-type words a file name states outright; a word must stand alone ("Front", not "FRoom"). */
@@ -189,6 +197,8 @@ export function finishTagResult(input: FinishTagInput): { tagData: Record<string
     if (renamed && !/^character id\b/.test(renamed) && !/^(psd|pdf|ai)$/.test(renamed) && !isJunkTag(renamed) && !isPersonName(renamed)) add(renamed, String(item.category), "model", item);
   }
   const fileLabels = labelsFromFilename(filename);
+  const fileKinds = new Set(fileLabels.map(label => PRIMARY_KIND_BY_LABEL[label]).filter(Boolean));
+  const filenameKind = fileKinds.size === 1 ? [...fileKinds][0] : undefined;
   for (const label of fileLabels) add(label, "file_type", "file name");
   // A file named as a licensing sheet is one sheet, not also a tech pack.
   if (fileLabels.includes("licensing sheet") && !fileLabels.includes("tech pack")) tags.delete("tech pack");
@@ -220,7 +230,7 @@ export function finishTagResult(input: FinishTagInput): { tagData: Record<string
   if (groupShot && !mentions(description, GROUP_SHOT_TAG)) description = `${description.replace(/[.\s]+$/, "")}, ${GROUP_SHOT_TAG}.`;
 
   const linkedIds = groupShot && input.groupShotCharacterExists ? [...characterIds, GROUP_SHOT_CHARACTER_ID] : characterIds;
-  return { tagData: { ...tagData, asset_tags: [...tags.values()], ai_description: description, character_ids: linkedIds }, characterIds: linkedIds };
+  return { tagData: { ...tagData, ...(filenameKind && { content_type: filenameKind }), asset_tags: [...tags.values()], ai_description: description, character_ids: linkedIds }, characterIds: linkedIds };
 }
 
 /** A person's first name must be on the known list; sheet misreads ("BUYER") must not become designers. */
