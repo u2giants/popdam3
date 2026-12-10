@@ -22,7 +22,7 @@ read-when: Implementing or reviewing ai-tag-popsg prompt, schema, validation, or
 | Phase 1, Step 5 — **Pre-deploy** frozen N=100 benchmark (`z-ai/glm-5.3-flash` vs `muse-ember-1.1`, blind Opus 5.5 medium + Gemini 4 Neon, measuring residual motif loss) | ⬜ open | — |
 | Phase 1, Step 6 — Branch PR → CI green → merge to `main` → Railway worker deployed SHA verified (still `vision-v2`, zero bulk re-tag) | ⬜ open | — |
 | Phase 2, Step 7 — Decision gate: review Step 5 N=100 results with Albert; decide PopSG model switch and whether to bump `POPSG_VISION_RULE_VERSION` (`vision-v3`) | ⬜ open | — |
-| Phase 2, Step 8 — If approved: run mandatory **Search test set (`65/65` PopSG)** pre-rollout check, update config/pool, run bounded sample, execute rollout & close plan | ⬜ open | — |
+| Phase 2, Step 8 — If approved: run mandatory **Search test set (`65/65` PopSG)** baseline, bounded sample, approved rollout, and post-write scorecard | ⬜ open | — |
 
 **A fresh session starts at the first `⬜ open` row.**
 
@@ -160,7 +160,7 @@ All four design points from the 2026-12-10 `/ask-codex` (`gpt-6.2-astra` `low`) 
     - `character_ids`: `array` of UUID strings matching the supplied catalog (`popSGTagSchemaForCharacters(binding)` produces `items: { type: "string", enum: ids }` or `{ maxItems: 0 }` when `binding` is `[]`, reusing `normalizeCharacterIds` from `ai-tagging-shared.js`).
   - Export `buildPopSGTaggingSystemPrompt({ filename, fileExtension, characters })`:
     - Pure PopSG instructions: describes visual qualities (`file_type`, `view`, `scene`, `color`, `visible_content`, `technique`, `other`) using PopSG controlled visual terms (`art`, `line art`, `vector`, `product mockup`, `packaging design`, `tech pack`, etc.); instructs character identification **only** via `character_ids` from the supplied taxonomy list (or `[]` if none); states explicitly to use `filename`/`fileExtension` only for format hints and never copy licensor, property, studio, or character names from `filename`. Zero `Path:`, zero ERP/SKU/`cover_description`/`ai_description`/`scene_description`/`character_names`, zero `admin_config.TAGGING_INSTRUCTIONS`.
-  - Export `validatePopSGTagData(raw, binding?)`: calls `normalizeTagAssetData(raw, dropped)` + checks `asset_tags` (`4..18` distinct non-empty items with valid category, confidence `0..1`, non-empty `evidence[]`) + calls `validateTagCharacterBinding(value.character_ids, binding)` when `binding !== undefined`. Returns `{ value, dropped }`.
+  - Export `validatePopSGTagData(raw, binding?)`: first requires `Array.isArray(raw.character_ids)` on the original payload, then calls `normalizeTagAssetData(raw, dropped)` and checks `asset_tags` (`4..18` distinct non-empty items with valid category, confidence `0..1`, non-empty `evidence[]`) + calls `validateTagCharacterBinding(value.character_ids, binding)` when `binding !== undefined`. Returns `{ value, dropped }`.
   - Export exact Option B2 category allowlists (`POPSG_APPROVED_COLOR_TAGS`, `POPSG_APPROVED_MEDIUM_TAGS`) with clean unit-testable helper exports.
 - **Dependencies:** None (all design decisions locked in Section 8).
 - **Verification gate:** `cd apps/worker && npm run build` exits `0`.
@@ -182,6 +182,8 @@ All four design points from the 2026-12-10 `/ask-codex` (`gpt-6.2-astra` `low`) 
 - **Target:** `apps/worker/src/handlers/popsg-ai-tag.ts:50-100,241-317`.
 - **Behavior:**
   - Replace flat `Set<string>` return from `loadLicensedNames()` with structured `LicensedNameCatalog` preserving source roles (`licensors: Set<string>`, `properties: Set<string>`, `multiWordCharacters: Set<string>`, `singleWordCharacters: Set<string>`) built from `core.licensor`, `core.property`, `core.character`, and `core.character_alias` (`>=3` normalized chars; keep `popsgVisionTags` accepting either a legacy `ReadonlySet<string>` for backward compatibility or `LicensedNameCatalog` so tests are clean).
+  - Populate the property set from `core.property.name`, `short_name`, `nickname`, and `submission_property_name`, matching the guide resolver's name fields. Apply the same normalization to each non-empty value.
+  - Add a PopSG-only run validation path in `handlePopSGAiTag` that accepts prefixed `meta-direct/<model>` selections in `AI_TAG_POPSG_RUN` alongside the existing routes. Keep the PopDAM parallel-run model policy unchanged. Pass the exact pooled ID through `getAiTaggingApiKey(model)` and `callTagAssetModel` so the existing Meta key lookup, pool enforcement, and Meta transport are used. Keep the model ID configurable.
   - Update `popsgVisionTags(tagData, model, licensedNames, guide)` to implement Locked Decision 3 (Option B2 strict source precedence + exact category allowlist), with zero `guide.allowedNames` exemption.
   - Update `tagPopSGFile`:
     - Keep `resolvePopSGGuide` + `scrapeCharacterIds` + `LICENSOR_CHARACTER_LIST_LIMIT = 400` unchanged.
@@ -211,6 +213,9 @@ All four design points from the 2026-12-10 `/ask-codex` (`gpt-6.2-astra` `low`) 
   - Replace the real character fixture `"Batman"` at `popsg-ai-tag.test.ts:50` with a synthetic fixture (`"Synthetic Hero"`).
   - Update the `"Example Show logo"` assertion (`line 61`) to match Locked Decision 3 (Option B2 drops `"Example Show logo"`).
   - Add all 8 test cases from the Adversarial-Cases Table above (using synthetic names only!).
+  - With four valid tags, verify that a JSON-object response missing `character_ids` fails validation and that the same payload with explicit `character_ids: []` passes. Keep the foreign-ID rejection case.
+  - Exercise the property-name loader and filter together. Give a synthetic property distinct name fields and verify that a compound tag such as `Example Nickname logo`, whose only match is the nickname, is dropped.
+  - Exercise the pooled `meta-direct/muse-ember-1.1` config through `handlePopSGAiTag` with a matching run ID and a mocked candidate page and Meta transport. Assert the file reaches the Meta call with the configured ID and Meta key, and assert the bare ID is rejected before candidate fetch.
 - **Stop-and-ask trigger:** If any PopDAM test fails after Step 2/3 edits, OR if `zaiCodingBusyAwareCompletion` / `anthropicDirect` mocking requires refactoring non-exported helpers in `ai-tagging-shared.ts`, stop and ask the lead.
 - **Dependencies:** Steps 1–3.
 - **Verification gate:**
@@ -220,11 +225,13 @@ All four design points from the 2026-12-10 `/ask-codex` (`gpt-6.2-astra` `low`) 
 #### Step 5 — **Pre-deploy** frozen N = 100 A/B benchmark (`lead-only`: fair model comparison before touching production)
 - **Target:** Scratch benchmark suite reusing the exact frozen N = 100 `dataset.json` + thumbnails from Task 2, running against the branch's compiled `buildPopSGTaggingSystemPrompt`, `popSGTagSchemaForCharacters`, and `popsgVisionTags` (Option B2) **before** merging/deploying to Railway.
 - **Behavior:**
-  - Run both `z-ai/glm-5.3-flash` and `muse-ember-1.1` on all 100 frozen items cleanly.
+  - Recover the original 2026-12-09 Task 2 manifest and original thumbnail bytes from that evaluation's owner. The source bundle locator and digest are pending. Before running either model, deposit the recovered bundle in an access-controlled artifact store, record its authorized retrieval locator and SHA-256 in the Step 5 evidence, and verify that a reviewer can retrieve it and reproduce the digest. Include `dataset.json` and a checksum inventory for all 100 thumbnails, and verify the manifest IDs against the original Task 2 run records. Keep licensed files and manifest contents out of Git. Hold Step 5 and the implementation merge if the original inputs cannot be recovered and verified.
+  - Have two reviewers independently label the visible in-catalog character IDs for each frozen thumbnail while blinded to model outputs. Adjudicate disagreements and freeze a separate label file keyed by manifest file ID, with an explicit empty array for images with no visible in-catalog character. Record its SHA-256 with the private bundle evidence. Score both models against this same label file, counting predictions missing from the reference as false positives and missed reference IDs as false negatives. Use candidate lists for output validation.
+  - Run both `z-ai/glm-5.3-flash` and `meta-direct/muse-ember-1.1` on all 100 frozen items using the tested worker routes.
   - Measure: schema pass %, errors, raw rule-break leak rate (`licensor`/`property`/`character` names emitted in raw `asset_tags`), post-B2 saved visual tag count, **residual motif losses** (count & examples of visual motif nouns like `"fish"`, `"star"`, `"flower"`, `"crown"` dropped by single-word character collisions across both models), `character_ids` recall/precision, latency (`p50`/`p95`), and cost per 1k.
   - Run blind shuffled dual judging (`Claude Opus 5.5` medium + `Gemini 4 Neon`) and save a dedicated updated benchmark report artifact.
 - **Dependencies:** Step 4 green.
-- **Verification gate:** `100/100` completions per model, `100/100` dual blind judge evaluations, exact residual-motif-loss metrics documented.
+- **Verification gate:** Verified private retrieval locator and input and label digests, `100/100` completions per model, `100/100` dual blind judge evaluations, and exact residual-motif-loss metrics documented.
 
 #### Step 6 — Branch PR, CI, merge, and Railway deploy (`lead-only`: GitHub PR/merge & production verify)
 - **Behavior:** After verifying Step 5 confirms clean prompt behavior without unacceptable regressions: verify `GIT_COMMITTER_IDENT = Albert Hazan <u2giants@users.noreply.github.com>`, commit only owned files on a feature branch off `origin/main`, run `ai-doc-safety`, open signed PR (`ai-gh-signature`), wait for green CI (`CI` + `shared-db guard` + `Task Gates`), merge (never `--admin` or `--squash`), and verify Railway `apps/worker` deployment succeeded at the merge SHA (`POPSG_VISION_RULE_VERSION` still `"vision-v2"`, zero automatic 221k re-tag).
@@ -244,11 +251,13 @@ All four design points from the 2026-12-10 `/ask-codex` (`gpt-6.2-astra` `low`) 
 
 #### Step 8 — Search test set gate & approved rollout (`lead-only`: mandatory live regression proof)
 - **Behavior:** If owner approves switching model and/or bumping `POPSG_VISION_RULE_VERSION` to `"vision-v3"`:
-  1. Ensure the chosen model is in the Model Pool (`AI_MODEL_POOL` / `core.ai_app_model_pool`).
-  2. Run a bounded live sample (~50–300 files) if `vision-v3` is bumped (`>=90%` visual/character accuracy, `0` cross-licensor leaks) and run GitHub Action **Search test set**, confirming PopSG meets or beats baseline (`>= 65/65` `sg_guides` and `>= 65/65` `sg_files`) **before** letting a full-library `ai-tag-popsg` rollout run.
-  3. On completion, mark all `STATUS` rows ✅ with artifact/SHA/run evidence, update `docs/POPSG.md`, run `ai-doc-health --repo . --fix-index`, and delete paired handoff file `HANDOFF.d/2026-12-10T1505Z-edge-dev-antigravity-popsg-prompt-alignment.md`.
+  1. Confirm the chosen model's exact routed ID is in the Model Pool. Hold automatic queueing with `AUTO_TAG_NEW_FILES = {"enabled": false}` and record its prior value. Stop queued, running, or auto-resumable `ai-tag-popsg` work, wait for in-flight batches to finish, and suspend manual discover starts. Take and save a scored **Search test set** baseline for both PopSG surfaces before any sample or rollout writes.
+  2. For either approval, freeze 50–300 unique eligible file UUIDs and use a dedicated run ID with an explicit PopSG sample mode. Implement and test this mode in `handlePopSGAiTag` before starting the sample. Require the run ID and a validated ID list, query active files with thumbnails using an ID predicate on every page, and finish at exhaustion of that set. Fail closed on missing or invalid sample configuration, and refuse discover operations while the sample config is active. Allow intentional re-tagging of completed files within the set so a model-only sample exercises existing artwork. Test malformed IDs, out-of-set rows, pagination and restart behavior, and the refusal to fall back to discovery. Keep the automatic hold in place.
+  3. Compare before/after PopSG vision state and `vision_ai` file links by file ID, including failed attempts and partial writes. Require zero changed IDs outside the frozen set, report attempted and completed counts against the selected count, and review any missing files or failures. Verify the sampled writes are searchable and score both PopSG surfaces against baseline before releasing the run. Require both scores to meet or beat baseline and reach at least `65/65`, and require owner review confirming at least 90% visual/character accuracy and zero cross-licensor leaks. If a full re-tag is approved, deploy `vision-v3` with automatic queueing held and start it separately with a new discover run ID. For model-only approval, keep the rollout forward-only after the sample.
+  4. After the approved writes finish (the full re-tag when approved, otherwise the model-only sample, whose post-sample scorecard serves as the final result), verify keyword cache catch-up for that write scope and confirm changed tags are searchable through the live PopSG search path. Record the post-write **Search test set** result using the same cases and scoring as the baseline. For a full re-tag, run it again after the full set of writes is searchable. Require both `sg_guides` and `sg_files` to meet or beat baseline and score at least `65/65`. Keep automatic queueing held through this gate, then restore its prior setting after clearing the sample config and confirming the approved config is active.
+  5. On completion, mark all `STATUS` rows ✅ with artifact/SHA/run evidence, update `docs/POPSG.md`, run `ai-doc-health --repo . --fix-index`, and delete paired handoff file `HANDOFF.d/2026-12-10T1505Z-edge-dev-antigravity-popsg-prompt-alignment.md`.
 - **Dependencies:** Step 7.
-- **Verification gate:** **Search test set** workflow run URL showing `>= 65/65` PopSG (`sg_guides` and `sg_files`) + Railway deployed SHA verified.
+- **Verification gate:** Recorded sample ID and count reconciliation, baseline and post-write **Search test set** workflow URLs with both PopSG scores, proof that the approved writes are searchable, and verified Railway deployed SHA.
 
 ---
 
@@ -293,7 +302,7 @@ All four design points from the 2026-12-10 `/ask-codex` (`gpt-6.2-astra` `low`) 
 
 ### Definition of Done
 - **Phase 1 Done:** Prompt/schema/Option-B2 filter code & unit tests green, pre-deploy frozen N=100 A/B benchmark complete with residual motif-loss measurement and Opus 5.5 + Gemini 4 Neon blind report, PR merged, CI green, Railway worker deployed SHA verified (`vision-v2` retained), zero PopDAM regression.
-- **Overall Plan Done:** Phase 2 decision executed cleanly, mandatory **Search test set (`>= 65/65` PopSG)** green before rollout if `vision-v3` or model change is approved, `STATUS` table fully ✅ with evidence artifacts, `docs/POPSG.md` + `docs/INDEX.md` updated via `ai-doc-health`, and paired handoff deleted on closeout.
+- **Overall Plan Done:** Phase 2 decision executed cleanly, bounded sample accepted and scored PopSG baseline and post-write search gate passed for any approved version or model change, `STATUS` table fully ✅ with evidence artifacts, `docs/POPSG.md` + `docs/INDEX.md` updated via `ai-doc-health`, and paired handoff deleted on closeout.
 
 ### Risks & Mitigation / Rollback
 - **Residual motif losses under Option B2:** Step 5 explicitly measures ordinary visual motif words (e.g., `"fish"`, `"star"`, `"flower"`, `"crown"`) colliding with `character`/`character_alias` on both models' frozen N=100 outputs BEFORE live deployment so any needed motif allowlist expansion can be judged from real data.
@@ -305,7 +314,7 @@ All four design points from the 2026-12-10 `/ask-codex` (`gpt-6.2-astra` `low`) 
 ## Mandatory Self-Audit Answers
 
 1. **Could a brand-new AI session with no project knowledge and no context from this conversation execute this plan to perfection, without asking anything?**
-   **Yes.** Sections 1–4 explain PopDAM vs PopSG, the 2026-12-09 bug trigger, and strict boundaries; Sections 5–8 name every file/line, all five root-cause findings (including `loadLicensedNames` 14,572-term collision evidence and `saveTags` deletion hazard), rejected alternatives, and all four locked design decisions; Sections 9–10 provide ordered steps, exact Option B2 source-precedence + allowlist rules, a complete 8-row adversarial test table, and explicit verification gates.
+   The Step 5 benchmark requires the evaluation owner to recover and identify the original private inputs. Sections 1–4 explain PopDAM vs PopSG, the 2026-12-09 bug trigger, and strict boundaries; Sections 5–8 name every file/line, all five root-cause findings (including `loadLicensedNames` 14,572-term collision evidence and `saveTags` deletion hazard), rejected alternatives, and all four locked design decisions; Sections 9–10 provide ordered steps, exact Option B2 source-precedence + allowlist rules, a complete 8-row adversarial test table, and explicit verification gates.
 
 2. **Does the plan carry every piece of background, nuance, and reasoning currently held — including what we ruled out and why?**
    **Yes.** Section 6–8 capture all four prompt/schema/user/filter contradictions, why Candidate A and unguarded B1 both failed, the Codex Round 1 & Round 2 critiques (`ai-tagging-shared.ts:686,736,792` 3-path validation, `popsg-catalog-guide.ts:91` scrape cap preservation, `popsg-ai-tag.test.ts:50` fixture replacement, `saveTags` pre-deploy benchmark ordering), and why `vision-v2` stays fixed during Phase 1.
@@ -326,5 +335,5 @@ For helper-ok Step 4 (unit tests in popsg-ai-tag.test.ts + provider validation t
 Model-tier delegation rules: https://github.com/popcre/ai-devops/blob/main/templates/system/model-tier-delegation.md
 Helpers must return finished work or an evidenced blocker, make no design decisions, never merge or post to GitHub, stop and escalate on any trigger, and be taken back if stuck for 30 minutes.
 
-Do NOT merge/deploy before completing Step 5's pre-deploy benchmark, and do NOT bump POPSG_VISION_RULE_VERSION or start a full library re-tag until Phase 2 Steps 7–8 (owner approval + >=65/65 PopSG Search test set proof). Update the STATUS table at each step with concrete artifacts, commands, and commit SHAs.
+Complete Step 5's pre-deploy benchmark before merging and deploying implementation code. In Phase 2, hold automatic runs and capture the baseline before sample writes. Start a full-library re-tag only after owner approval and sample acceptance, then score search once the approved writes are searchable. Update the STATUS table at each step with concrete artifacts, commands, and commit SHAs.
 ```
