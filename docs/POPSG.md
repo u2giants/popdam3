@@ -9,7 +9,7 @@ read-when: changing PopSG pages, crawl or renders
 
 Semantic-search delivery is planned in [the combined PopDAM/PopSG plan](../plan_semantic_search_popdam_popsg.md); read its STATUS first. Existing keyword search remains the baseline until its live acceptance gates pass.
 
-> Active implementation plan: [`plan_popsg_production_readiness.md`](../plan_popsg_production_readiness.md). Read its STATUS table before work on crawl fidelity, previews, PDF/source coverage, or search/filter production readiness.
+> Active implementation plan: [`plan_popsg_prompt_alignment.md`](../plan_popsg_prompt_alignment.md) (vision prompt alignment & fair model re-test) and [`plan_popsg_production_readiness.md`](../plan_popsg_production_readiness.md). Read their STATUS tables before work on PopSG vision tagging, crawl fidelity, previews, PDF/source coverage, or search/filter production readiness.
 
 ## What is PopSG?
 
