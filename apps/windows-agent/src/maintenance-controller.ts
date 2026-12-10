@@ -11,11 +11,12 @@
  *
  * It ships inside dist/, which only SYSTEM and Administrators can modify.
  */
-import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { execFile, execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { hostname } from "node:os";
 import path from "node:path";
+import { promisify } from "node:util";
 import { currentCommandDeferral, type Lease } from "./maintenance-lease";
 
 export const LEASE_HOST = "EDGE-ALIEN";
@@ -36,27 +37,11 @@ export function buildLease(now: number, seconds: number, host: string, nonce: st
   return { nonce, host: LEASE_HOST, expires_at: now + parseLeaseSeconds(String(seconds)) * 1000 };
 }
 
-/** True while a lease is unexpired; unreadable input counts as active (fail closed). */
-export function leaseStillActive(raw: string, now: number): boolean {
-  try {
-    const lease = JSON.parse(raw) as Partial<Lease>;
-    return typeof lease.expires_at !== "number" || lease.expires_at > now;
-  } catch { return true; }
-}
-
 export function receiptMatches(raw: string, nonce: string): boolean {
   try {
     const r = JSON.parse(raw);
     return r.nonce === nonce && r.host === LEASE_HOST && r.idle === true && r.active_jobs === 0 && r.in_flight === 0;
   } catch { return false; }
-}
-
-const ADMINS = "*S-1-5-32-544";
-const SYSTEM = "*S-1-5-18";
-const USERS = "*S-1-5-32-545";
-
-function icacls(...args: string[]) {
-  execFileSync("icacls.exe", args, { stdio: ["ignore", "pipe", "pipe"], timeout: 15_000 });
 }
 
 function assertElevated() {
@@ -66,20 +51,146 @@ function assertElevated() {
   }
 }
 
-function assertPlainDirectory(dir: string) {
-  const st = lstatSync(dir);
-  if (st.isSymbolicLink() || !st.isDirectory()) throw new Error(`Refusing linked or non-directory path: ${dir}`);
+// Windows PowerShell uses the .NET Framework overload that supplies the security
+// descriptor to CreateDirectory itself. The mutex covers the entire transaction
+// and Windows releases it if its owning process dies.
+const LEASE_TRANSACTION = String.raw`
+$ErrorActionPreference = 'Stop'
+$root = $env:POPDAM_LEASE_ROOT
+$lease = $env:POPDAM_LEASE_JSON | ConvertFrom-Json
+$admin = [Security.Principal.SecurityIdentifier]::new('S-1-5-32-544')
+$system = [Security.Principal.SecurityIdentifier]::new('S-1-5-18')
+$trusted = @($admin.Value, $system.Value)
+$directoryAcl = [Security.AccessControl.DirectorySecurity]::new()
+$directoryAcl.SetSecurityDescriptorSddlForm('O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FRFX;;;BU)')
+
+Add-Type @'
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
+public static class LeaseDirectory {
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern SafeFileHandle CreateFile(string path, uint access, uint share,
+        System.IntPtr security, uint disposition, uint flags, System.IntPtr template);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool MoveFileEx(string source, string destination, uint flags);
+}
+'@
+
+function Assert-ControlEntry($item, [bool]$isRoot = $false) {
+    if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+        throw "Refusing reparse point: $($item.FullName)"
+    }
+    if (!$item.PSIsContainer -and $item.LinkType -eq 'HardLink') {
+        throw "Refusing hard link: $($item.FullName)"
+    }
+    $acl = Get-Acl -LiteralPath $item.FullName
+    $descriptor = [Security.AccessControl.RawSecurityDescriptor]::new($acl.GetSecurityDescriptorBinaryForm(), 0)
+    if ($descriptor.Owner.Value -notin $trusted -or $null -eq $descriptor.DiscretionaryAcl) {
+        throw "Untrusted owner or missing ACL: $($item.FullName)"
+    }
+    if ($isRoot -and (!$item.PSIsContainer -or !$acl.AreAccessRulesProtected)) {
+        throw "Expected a control directory with a protected ACL: $root"
+    }
+    $read = [int][Security.AccessControl.FileSystemRights]::ReadAndExecute -bor
+        [int][Security.AccessControl.FileSystemRights]::Synchronize
+    foreach ($ace in $descriptor.DiscretionaryAcl) {
+        if ($ace -isnot [Security.AccessControl.CommonAce] -or $ace.IsCallback) {
+            throw "Unexpected ACL entry: $($item.FullName)"
+        }
+        if ($ace.AceQualifier -eq 'AccessAllowed' -and $ace.SecurityIdentifier.Value -notin $trusted -and
+            ($ace.AccessMask -band (-bnot $read))) {
+            throw "Untrusted write access: $($item.FullName)"
+        }
+    }
+    if ($item.PSIsContainer) {
+        foreach ($child in Get-ChildItem -LiteralPath $item.FullName -Force) {
+            Assert-ControlEntry $child
+        }
+    }
 }
 
-/** Creates the control folder: Administrators own it; only SYSTEM and Administrators may write. */
-function ensureControlRoot(root: string) {
-  for (const dir of [root, path.join(root, "receipts")]) {
-    if (!existsSync(dir)) mkdirSync(dir);
-    assertPlainDirectory(dir);
+$mutexAcl = [Security.AccessControl.MutexSecurity]::new()
+foreach ($sid in @($admin, $system)) {
+    $mutexAcl.AddAccessRule([Security.AccessControl.MutexAccessRule]::new($sid, 'FullControl', 'Allow'))
+}
+$created = $false
+$mutex = [Threading.Mutex]::new($false, 'Global\PopDAMMaintenanceLease', [ref]$created, $mutexAcl)
+try {
+    $locked = $false
+    try { $locked = $mutex.WaitOne(10000) }
+    catch [Threading.AbandonedMutexException] { $locked = $true }
+    if (!$locked) { throw 'Timed out waiting for the maintenance controller' }
+    try {
+        for ($parent = [IO.Directory]::GetParent($root); $null -ne $parent; $parent = $parent.Parent) {
+            if ([IO.File]::GetAttributes($parent.FullName) -band [IO.FileAttributes]::ReparsePoint) {
+                throw "Refusing reparse point: $($parent.FullName)"
+            }
+        }
+        if ($env:POPDAM_LEASE_ACTION -eq 'issue') {
+            $null = [IO.Directory]::CreateDirectory($root, $directoryAcl)
+        }
+
+        # Open the directory itself, without following reparse points or sharing
+        # delete access, so it cannot be replaced during validation and use.
+        $handle = [LeaseDirectory]::CreateFile($root, 0x80, 1, [IntPtr]::Zero, 3, 0x02200000, [IntPtr]::Zero)
+        try {
+            if ($handle.IsInvalid) { throw "Cannot open control directory: $root" }
+            Assert-ControlEntry (Get-Item -LiteralPath $root -Force) $true
+            $receipts = Join-Path $root 'receipts'
+            $request = Join-Path $root 'maintenance-request.json'
+
+            if ($env:POPDAM_LEASE_ACTION -eq 'remove') {
+                if ([IO.File]::Exists($request)) {
+                    $current = [IO.File]::ReadAllText($request) | ConvertFrom-Json
+                    if ($current.nonce -ceq $lease.nonce) { [IO.File]::Delete($request) }
+                }
+            } else {
+                if ([IO.File]::Exists($request)) {
+                    $current = [IO.File]::ReadAllText($request) | ConvertFrom-Json
+                    if (($current.expires_at -isnot [long] -and $current.expires_at -isnot [int] -and
+                        $current.expires_at -isnot [double]) -or
+                        $current.expires_at -gt [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()) {
+                        throw 'A maintenance lease is already active; wait for it to expire'
+                    }
+                }
+
+                $null = [IO.Directory]::CreateDirectory($receipts, $directoryAcl)
+                $pending = Join-Path $root "maintenance-request-$($lease.nonce).new"
+                $fileAcl = [Security.AccessControl.FileSecurity]::new()
+                $fileAcl.SetSecurityDescriptorSddlForm('O:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FRFX;;;BU)')
+                $stream = [IO.FileStream]::new($pending, 'CreateNew', 'Write', 'None', 4096, 'None', $fileAcl)
+                try {
+                    try {
+                        $bytes = [Text.Encoding]::UTF8.GetBytes($env:POPDAM_LEASE_JSON)
+                        $stream.Write($bytes, 0, $bytes.Length)
+                    } finally { $stream.Dispose() }
+                    # MOVEFILE_REPLACE_EXISTING publishes the complete file in one rename.
+                    if (![LeaseDirectory]::MoveFileEx($pending, $request, 1)) {
+                        throw [ComponentModel.Win32Exception]::new([Runtime.InteropServices.Marshal]::GetLastWin32Error())
+                    }
+                } finally { [IO.File]::Delete($pending) }
+            }
+        } finally { $handle.Dispose() }
+    } finally { $mutex.ReleaseMutex() }
+} finally { $mutex.Dispose() }
+`;
+
+const run = promisify(execFile);
+
+export async function changeLease(root: string, lease: Lease, action: "issue" | "remove"): Promise<void> {
+  try {
+    await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", LEASE_TRANSACTION], {
+      env: { ...process.env, POPDAM_LEASE_ROOT: root, POPDAM_LEASE_JSON: JSON.stringify(lease), POPDAM_LEASE_ACTION: action },
+      timeout: 25_000,
+      windowsHide: true,
+    });
+  } catch (error) {
+    const stderr = (error as { stderr?: string }).stderr?.trim();
+    if (stderr) throw new Error(stderr);
+    throw error;
   }
-  icacls(root, "/setowner", ADMINS, "/T", "/C", "/Q");
-  icacls(root, "/inheritance:r", "/grant:r", `${SYSTEM}:(OI)(CI)F`, `${ADMINS}:(OI)(CI)F`, `${USERS}:(OI)(CI)RX`, "/Q");
-  icacls(path.join(root, "receipts"), "/reset", "/T", "/C", "/Q");
 }
 
 function log(event: string, detail: Record<string, unknown> = {}) {
@@ -94,24 +205,14 @@ async function main() {
   assertElevated();
 
   const root = path.join(process.env.ProgramData || "C:\\ProgramData", "PopDAM-managed-controller");
-  const requestFile = path.join(root, "maintenance-request.json");
   const receiptFile = path.join(root, "receipts", "maintenance-idle.json");
-  ensureControlRoot(root);
-
-  if (existsSync(requestFile) && leaseStillActive(readFileSync(requestFile, "utf8"), Date.now())) {
-    throw new Error("A maintenance lease is already active; wait for it to expire");
-  }
-
   const lease = buildLease(Date.now(), seconds, hostname(), randomBytes(16).toString("hex"));
-  const pending = path.join(root, `maintenance-request-${lease.nonce}.new`);
-  writeFileSync(pending, JSON.stringify(lease), { flag: "wx" });
-  icacls(pending, "/setowner", ADMINS, "/Q");
-  renameSync(pending, requestFile);
+  await changeLease(root, lease, "issue");
 
   // Prove the agent's own trust check accepts what was written.
   const accepted = currentCommandDeferral();
   if (accepted?.nonce !== lease.nonce) {
-    rmSync(requestFile, { force: true });
+    await changeLease(root, lease, "remove");
     throw new Error("The agent's trust check rejected the lease; it was withdrawn");
   }
   log("lease_issued", { nonce: lease.nonce, host: lease.host, expires_at: new Date(lease.expires_at).toISOString(), seconds });
@@ -128,7 +229,7 @@ async function main() {
     await new Promise((r) => setTimeout(r, 2_000));
   }
 
-  rmSync(requestFile, { force: true });
+  await changeLease(root, lease, "remove");
   log("lease_expired", { nonce: lease.nonce, idle_receipt: receipt !== null });
   if (receipt === null) process.exitCode = 2;
 }
