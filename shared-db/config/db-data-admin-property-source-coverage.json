@@ -435,6 +435,16 @@
       "disposition": "not_applicable_no_source_property_vocabulary",
       "table_names": ["licensor_catalog_delta_capture", "licensor_catalog_delta_observation", "licensor_catalog_delta_record_batch", "licensor_catalog_delta_record"],
       "reason": "Protected runtime capture evidence. The source observations carry relationships or submission history, while each portal's Property vocabulary remains in its own existing landing family."
+    },
+    {
+      "family": "designflow_factory_management",
+      "table_names": [
+        "factory_compliance_document",
+        "factory_management_profile"
+      ],
+      "disposition": "not_applicable_no_source_property_vocabulary",
+      "business_purpose": "DesignFlow factory sourcing profiles and factory compliance documentation.",
+      "reason": "These records describe suppliers and production sites. They do not collect licensor Property vocabulary."
     }
   ]
 }

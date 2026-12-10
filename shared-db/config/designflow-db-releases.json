@@ -13,7 +13,8 @@
       ],
       "schemas": [
         "dflow_prod",
-        "hts_rag"
+        "hts_rag",
+        "plm"
       ],
       "required_sources": [
         {
@@ -23,9 +24,13 @@
         {
           "work_issue": 4634,
           "source_pr": 4636
+        },
+        {
+          "work_issue": 7607,
+          "source_pr": 7608
         }
       ],
-      "contract_manifest_sha256": "9fc78b8961b4f6fc1e827ea9eb2d991ec18ff2806dfb93002adf834076692954",
+      "contract_manifest_sha256": "084a2625a6ad33daebe19288cfcfca935b46ce6cdbcccbcbce95acb7dc08b541",
       "main_protection": {
         "branch": "main",
         "baseline_sha256": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
