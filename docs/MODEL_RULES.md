@@ -74,6 +74,8 @@ lease; other PDF callers fail closed rather than forwarding that selection to
 OpenRouter. Regular OpenRouter PDF extraction is unchanged when selected.
 
 ### Vision Bake-Off
+
+Check the [bake-off register](bake-offs/README.md) before scheduling another run and add the result after it finishes.
 - Code path: `apps/worker/src/handlers/ai-tag-bakeoff.ts`, reusing `callTagAssetModel()` from `ai-tagging-shared.ts`.
 - Purpose: compare candidate models against the **same** production Image Tagging contract without overwriting production tags.
 - Model picker source: OpenRouter `/api/v1/models/user`, filtered to the current account's guardrails, image input, available pricing, and at least one supported structured-output path (`tools`, `structured_outputs`, or `response_format` JSON mode).
