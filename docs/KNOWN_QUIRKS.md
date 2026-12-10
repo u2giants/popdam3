@@ -720,3 +720,15 @@ property **by value** against `core.licensor` (name + merch-group `code`) and `c
 - The tier-1 same-error kill switch kept stopping runs on scattered missing-tag failures. #1415 added a burst rule using each failure sample's `seen` (running total); #1420 (83312e5) fixed it to measure from the running total before the failure's batch, because a 192-item batch's ~20 failures all share one `seen`.
 - A whole-library untagged pass ended after one sweep and nothing restarted it (idle from 4:58 PM EST 2026-11-26 with ~31,600 untagged). #1440 (bd2c5b6) loops back to the start while anything was tagged in the last hour.
 - Restarting by hand: `BULK_OPERATIONS.ai-tag-parallel.run_id` must equal `AI_TAG_PARALLEL_RUN.run_id` (`untagged-20261125`), or the parallel settings are ignored and the run goes stale.
+
+## 84. Failed renders used to re-queue forever; files that cannot render are now given up on (2026-12-09)
+
+**Looks like**: the same few dozen files fail in the render queue every ~3 hours forever. Every rescan sends unchanged files with a non-permanent `thumbnail_error` back through `needs_thumbnail`, and each pass creates a new job with `attempts` reset to 1.
+
+**Actually**: since #1901/#1903, `complete-render` gives up after `MAX_RENDER_ATTEMPTS` on one job, or once the asset has `FAILED_RENDER_JOBS_BEFORE_GIVING_UP` (3) failed jobs. It then sets `thumbnail_error = "no_preview_or_render_failed"`, which is permanent and stops the rescans. Failed rows are pruned after 3 days, so the count of 3 fits inside that window. A content change (size, mtime or quick hash) deletes the asset's failed rows so new content gets fresh tries. Admin "retry failed renders" keeps one failed job per asset, because the one-active-job index forbids duplicates.
+
+**Causes seen on 89 looping files (2026-12-09)**: 47 were empty (0 bytes); 32 were Photoshop "Pen Path Export" `.ai` files; 5 were `.ai` files saved without PDF compatibility; 2 were corrupt PSDs; 3 had been deleted from the NAS.
+
+The Pen Path Export files are Illustrator 3 PostScript containing only unpainted outlines. Windows agent 0.17.4 draws them as a black outline on white (`pen-path-export.ts`), and all 32 now render. The rest are correctly marked permanent.
+
+**Do not change because**: removing the give-up brings back the endless loop. Do not treat `no_preview_or_render_failed` as retryable during a rescan.
