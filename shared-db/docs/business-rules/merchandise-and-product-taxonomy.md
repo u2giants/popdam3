@@ -312,16 +312,14 @@ Work issue: popcre/designflow-item-master#194. Built and running on the sandbox 
 - **Business reason:** POP's licensor agreements license POP only for specific product types. Some products are ambiguous, so for licensor purposes POP must name them with contract-compliant wording that may differ from how POP describes the product internally (Core Product Type) or how U.S. Customs describes it for HTS classification.
 - **Scope:** Applies to **licensed products only**. Non-licensed products continue using the Core Product Type wording directly in the Item Description.
 - **Mapping and builder rule:** Each Core Product Type maps to a licensor-compatible product description for licensed products. The designer and/or Carlos chooses the actual Core Product Type (the real internal and customs product description), and the product description builder uses the mapped licensor-compatible product description in the Item Description.
-- **Governance:** A designated business owner must create and maintain the Core Product Type → licensor-compatible product description mapping list. Confidential contract-specific product lists stay in approved private repositories and never enter this public library.
+- **Per-licensor, many-to-one mapping (Settled, 2026-12-10):** The mapping is **per licensor** — each `(Core Product Type, Licensor)` pair maps to that licensor's contract-compliant product description. Multiple Core Product Types may map to the **same** licensor-compatible product description.
+- **Governance & list maintainers (Settled, 2026-12-10):** **Carlos**, **the licensing team**, **Marcel**, and **Maria** (in addition to admins) can all view and maintain the Core Product Type → licensor-compatible product description mapping list. Confidential contract-specific product lists stay in approved private repositories and never enter this public library.
 
 #### What this changes
 
 - Clarifies the 2026-11-09..12 and 2026-11-27 assembled-description rules below: the actual Core Product Type continues to govern internal grouping/reporting, MG01–MG03 resolution, and U.S. Customs (HTS) classification, while on **licensed products** the Item Description's product-type slot uses the mapped contract-compliant licensor-compatible wording instead of the raw Core Product Type name.
 - Connects this taxonomy to [`licensing-master-data.md`](licensing-master-data.md) (licensor contract compliance) and [`tariff-and-hts-classification.md`](tariff-and-hts-classification.md) (HTS classification continues reading the actual Core Product Type, never the licensor-facing wording).
-- **Still Unknown (awaiting owner clarification):**
-  1. Whether each Core Product Type has one licensor-compatible description across all licensors or can vary per licensor.
-  2. Whether an unmapped licensed Core Product Type blocks item creation / SKU request or falls back to the Core Product Type name with a warning.
-  3. Who owns creating and maintaining the mapping list.
+- **Still Unknown (awaiting owner clarification):** whether an unmapped licensed `(Core Product Type, Licensor)` pair blocks item creation / SKU request or falls back to the Core Product Type name with a warning.
 
 **Settled later (Albert, 2026-11-25 to 2026-11-27):**
 - Every item-creation path uses the builder, including the PDF item-sheet upload (2026-11-26); the signed-sheet exemption was withdrawn.
