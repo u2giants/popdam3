@@ -1,3 +1,4 @@
+import { setSharedPopdamKeysForTests } from "../shared-ai-config.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -84,10 +85,10 @@ function deps(overrides: Partial<StyleGroupProfileDependencies> = {}): StyleGrou
 
 test("Style Group profiling sends Muse directly to Meta without an OpenRouter provider", async () => {
   const originalFetch = globalThis.fetch;
-  const originalMetaKey = config.metaApiKey;
+
   let requestUrl = "";
   let requestBody: Record<string, unknown> = {};
-  (config as unknown as { metaApiKey: string }).metaApiKey = "test-meta-key";
+  setSharedPopdamKeysForTests({ meta: "test-meta-key" });
   globalThis.fetch = (async (input, init) => {
     requestUrl = String(input);
     requestBody = JSON.parse(String(init?.body));
@@ -111,7 +112,7 @@ test("Style Group profiling sends Muse directly to Meta without an OpenRouter pr
     assert.equal(requestBody.provider, undefined);
   } finally {
     globalThis.fetch = originalFetch;
-    (config as unknown as { metaApiKey: string }).metaApiKey = originalMetaKey;
+    setSharedPopdamKeysForTests(null);
   }
 });
 

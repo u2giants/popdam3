@@ -55,6 +55,9 @@ test("ERP keyset paging neither skips nor repeats rows when rows are inserted mi
 });
 
 import { buildErpApplyPayload, parseErpApplyResults, type ErpApplyPlan } from "./erp.js";
+import { setSharedPopdamKeysForTests } from "../shared-ai-config.js";
+// Provider keys come only from the central store; serve fixtures in its place.
+setSharedPopdamKeysForTests({ meta: "fixture-meta-key", openrouter: "test" });
 
 test("ERP apply payload keeps plan order and fields", () => {
   const plans = [

@@ -14,6 +14,9 @@ import {
   richPdfRequestParams,
   RICH_PDF_MODEL,
 } from "./rich-pdf.js";
+import { setSharedPopdamKeysForTests } from "../shared-ai-config.js";
+// Provider keys come only from the central store; serve fixtures in its place.
+setSharedPopdamKeysForTests({ meta: "fixture-meta-key", anthropic: "test" });
 
 test("system prompt is stable and carries the schema + json instruction", () => {
   const a = buildRichPdfSystemPrompt();

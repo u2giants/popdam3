@@ -4,6 +4,9 @@ import { handleBulkAiTag } from "./ai-tagging.js";
 import type { OpenRouterBatchJobState } from "../types.js";
 import { accountFingerprint } from "../batch-provider.js";
 import { resetProviderRegistryForTests, setProviderRegistryLoaderForTests } from "../provider-registry.js";
+import { setSharedPopdamKeysForTests } from "../shared-ai-config.js";
+// Provider keys come only from the central store; serve fixtures in its place.
+setSharedPopdamKeysForTests({ openrouter: "current-key" });
 
 test("saved artwork batch polls its original provider job", async () => {
   const prior = accountFingerprint("prior-key");

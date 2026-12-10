@@ -16,11 +16,10 @@
 import { requirePooledModel } from "../model-pool.js";
 import { createHash } from "node:crypto";
 import { db } from "../supabase.js";
-import { config } from "../config.js";
 import Anthropic from "@anthropic-ai/sdk";
 import { isStyleGuideSourcePdf } from "./ai-tagging-shared.js";
 import { logger } from "../logger.js";
-import { getSharedPopdamFeature, getSharedPopdamKey } from "../shared-ai-config.js";
+import { centralKeyErrorMessage, getCentralKeyStatus, getSharedPopdamFeature, getSharedPopdamKey } from "../shared-ai-config.js";
 import { isMetaDirectModel, isTerminalMetaModelApiError, metaChatCompletion, metaModelId } from "../meta-model-api.js";
 import { getMetaApiKey } from "../provider-api-key.js";
 import type { BatchResult, OpState } from "../types.js";
@@ -524,7 +523,7 @@ async function readMetaDirect(
  */
 export async function handleRichPdfExtract(opState: OpState): Promise<BatchResult> {
   const [sharedAnthropicKey, sharedFeature] = await Promise.all([
-    getSharedPopdamKey("anthropic").catch(() => null),
+    getSharedPopdamKey("anthropic"),
     getSharedPopdamFeature("rich_pdf_extraction").catch(() => null),
   ]);
   const configuredSetting = sharedFeature?.primary_model?.trim()
@@ -534,7 +533,8 @@ export async function handleRichPdfExtract(opState: OpState): Promise<BatchResul
   const directMeta = isMetaDirectModel(activeModel);
   // Model Pool enforcement: the model this reader actually calls must be ticked.
   await requirePooledModel(directMeta ? activeModel : `anthropic-direct/${activeModel}`);
-  const anthropicKey = sharedAnthropicKey || config.anthropicApiKey;
+  // Central-only: the POP Admin Portal sealed store is the sole source of this key.
+  const anthropicKey = sharedAnthropicKey ?? "";
   const offset = typeof opState.cursor === "number" ? opState.cursor : 0;
   const groups = new Set<string>();
 
@@ -542,7 +542,7 @@ export async function handleRichPdfExtract(opState: OpState): Promise<BatchResul
     const pending = await readPending();
     if (pending) {
       if (!anthropicKey) {
-        return { ok: false, done: false, error: "No Anthropic API key configured (set ANTHROPIC_API_KEY in POP Admin Portal or worker env)" };
+        return { ok: false, done: false, error: centralKeyErrorMessage("anthropic", await getCentralKeyStatus("anthropic")) };
       }
       if (pending.direct_fallback) {
         const currentItems = await lookupApplyItems(pending.items.slice(0, DIRECT_RECOVERY_LIMIT));
@@ -619,7 +619,7 @@ export async function handleRichPdfExtract(opState: OpState): Promise<BatchResul
     if (directMeta) {
       const metaKey = await getMetaApiKey();
       if (!metaKey) {
-        return { ok: false, done: false, error: "No Meta API key configured (set META_API_KEY in POP Admin Portal or worker env)" };
+        return { ok: false, done: false, error: centralKeyErrorMessage("meta", await getCentralKeyStatus("meta")) };
       }
       const metaTargetRaw = Number(process.env.RICH_PDF_META_BATCH_SIZE ?? 20);
       const metaTarget = Number.isFinite(metaTargetRaw) && metaTargetRaw > 0 ? metaTargetRaw : 20;
@@ -644,7 +644,7 @@ export async function handleRichPdfExtract(opState: OpState): Promise<BatchResul
     }
 
     if (!anthropicKey) {
-      return { ok: false, done: false, error: "No Anthropic API key configured (set ANTHROPIC_API_KEY in POP Admin Portal or worker env)" };
+      return { ok: false, done: false, error: centralKeyErrorMessage("anthropic", await getCentralKeyStatus("anthropic")) };
     }
     const batchTarget = Number(process.env.RICH_PDF_BATCH_SIZE ?? 1000);
     const work = await gatherWork(offset, Number.isFinite(batchTarget) && batchTarget > 0 ? batchTarget : 1000);
