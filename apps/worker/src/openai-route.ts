@@ -4,7 +4,7 @@
  * Every "openai/..." model goes straight to OpenAI's own API by default
  * (owner decision 2026-11-24). The admin switch in Settings → APIs
  * ("Send OpenAI models directly to OpenAI") writes admin_config.OPENAI_ROUTE:
- *   absent or "direct" → api.openai.com with admin_config.OPENAI_API_KEY
+ *   absent or "direct" → api.openai.com with the central (POP Admin Portal) OpenAI key
  *   "openrouter"       → the normal OpenRouter path
  * Non-OpenAI models are never affected.
  *
@@ -53,14 +53,15 @@ async function loadFromAdminConfig(): Promise<OpenAiRouting> {
     getSharedPopdamKey("openai"),
     withDependencyTimeout(
       "OpenAI routing config read",
-      db().from("admin_config").select("key, value").in("key", ["OPENAI_ROUTE", "OPENAI_API_KEY"]),
+      db().from("admin_config").select("key, value").in("key", ["OPENAI_ROUTE"]),
     ),
   ]);
   if (error) throw new Error(`Could not read OpenAI routing config: ${error.message}`);
   const rows = (data ?? []) as Array<{ key: string; value: unknown }>;
   return {
     route: parseOpenAiRoute(rows.find((r) => r.key === "OPENAI_ROUTE")?.value),
-    apiKey: sharedKey || unwrap(rows.find((r) => r.key === "OPENAI_API_KEY")?.value),
+    // Central-only: no admin_config fallback for the key.
+    apiKey: sharedKey ?? "",
   };
 }
 

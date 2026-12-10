@@ -1,6 +1,6 @@
 import { err, json } from "../http.ts";
 import { serviceClient } from "../service-client.ts";
-import { getSharedPopdamKey } from "../shared-ai-config.ts";
+import { centralKeyError, loadCentralPopdamKeys } from "../shared-ai-config.ts";
 
 const OPENROUTER_DECISIONS_URL = "https://openrouter.ai/api/alpha/decisions";
 const JEV_MODEL = "typesafe/jev-1.13";
@@ -92,18 +92,10 @@ export async function handleRankMasterDataMatchCandidates(body: Record<string, u
   }
 
   const db = serviceClient();
-  const sharedKey = await getSharedPopdamKey(db, "openrouter").catch(() => null);
-  let apiKey = sharedKey ?? "";
-  if (!apiKey) {
-    const { data, error } = await db
-      .from("admin_config")
-      .select("value")
-      .eq("key", "OPENROUTER_API_KEY")
-      .maybeSingle();
-    if (error) return err("Could not read OpenRouter configuration", 500);
-    apiKey = typeof data?.value === "string" ? data.value : "";
-  }
-  if (!apiKey) return err("OPENROUTER_API_KEY is not configured", 400);
+  // Central-only: the OpenRouter key comes ONLY from the POP Admin Portal sealed store.
+  const central = await loadCentralPopdamKeys(db);
+  const apiKey = central.keys.get("openrouter") ?? "";
+  if (!apiKey) return err(centralKeyError("openrouter", central.status.openrouter), 503);
 
   const criteria = Object.fromEntries([
     ...candidates.map((candidate, index) => [

@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { handleBulkAiTag, IMAGE_UNUSABLE_CATEGORY, type AiTagRpcClient } from "./ai-tagging.js";
 import type { OpState } from "../types.js";
+import { setSharedPopdamKeysForTests } from "../shared-ai-config.js";
+// Provider keys come only from the central store; serve fixtures in its place.
+setSharedPopdamKeysForTests({ openrouter: "test-openrouter-key" });
 
 // Own file on purpose: getVisionModels() caches Settings per process, and these
 // tests need the durable (":batch") model from the stubbed admin_config.

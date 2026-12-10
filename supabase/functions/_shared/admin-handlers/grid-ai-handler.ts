@@ -1,6 +1,6 @@
 import { err, json } from "../http.ts";
 import { serviceClient } from "../service-client.ts";
-import { getSharedPopdamKey, getSharedPopdamRuntimeConfig } from "../shared-ai-config.ts";
+import { centralKeyError, loadCentralPopdamKeys } from "../shared-ai-config.ts";
 
 const DEFAULT_MODEL = "gpt-5.6-luna";
 const FEATURE_KEY = "grid_ai_helper";
@@ -25,16 +25,12 @@ export async function handlePlanGridBulkEdit(body: Record<string, unknown>) {
   if (!instruction || !fields.length) return err("Instruction and editable fields are required", 400);
 
   const client = serviceClient();
-  const sharedRuntime = await getSharedPopdamRuntimeConfig(client).catch(() => null);
-  const assigned = sharedRuntime?.assignments?.find((a) => a.feature_key === FEATURE_KEY)?.primary_model;
+  // Central-only: the OpenAI key comes ONLY from the POP Admin Portal sealed store.
+  const central = await loadCentralPopdamKeys(client);
+  const assigned = central.runtime?.assignments?.find((a) => a.feature_key === FEATURE_KEY)?.primary_model;
   const MODEL = (assigned ?? "").replace(/^[^/]+\//, "").trim() || DEFAULT_MODEL;
-  let apiKey = (await getSharedPopdamKey(client, "openai").catch(() => null)) ?? "";
-  if (!apiKey) {
-    const { data, error } = await client.from("admin_config").select("value").eq("key", "OPENAI_API_KEY").maybeSingle();
-    if (error) return err("Could not read OpenAI configuration", 500);
-    apiKey = typeof data?.value === "string" ? data.value : "";
-  }
-  if (!apiKey) return err("OPENAI_API_KEY is not configured", 400);
+  const apiKey = central.keys.get("openai") ?? "";
+  if (!apiKey) return err(centralKeyError("openai", central.status.openai), 503);
 
   const response = await fetch("https://api.openai.com/v1/responses", {
     method: "POST",

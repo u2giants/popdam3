@@ -20,6 +20,7 @@ import { runCheckChangedPreflight, reusableThumbnailId } from "./check-changed-p
 import { reconcileMissingFiles } from "./missing-file-reconciliation.js";
 import { config } from "./config.js";
 import { getLogTail, logger } from "./common/logger.js";
+import { applyCentralAiKeys, type HeartbeatAiKeys } from "./common/central-ai-keys.js";
 import * as api from "./api-client.js";
 import { readFileSync, writeFileSync, unlinkSync } from "node:fs";
 import { createLivenessWatchdog, startEventLoopBackstop, setActivity, getActivity, withTimeout } from "./liveness-watchdog.js";
@@ -736,13 +737,22 @@ function applyCloudConfig(cfg: CloudConfig) {
 
   // Update AI config
   if (cfg.ai) {
-    if (cfg.ai.anthropic_api_key) cloudAnthropicApiKey = cfg.ai.anthropic_api_key;
-    if (cfg.ai.google_ai_api_key) cloudGoogleAiApiKey = cfg.ai.google_ai_api_key;
-    if (cfg.ai.openrouter_api_key) cloudOpenRouterApiKey = cfg.ai.openrouter_api_key;
-    if (cfg.ai.openai_api_key) cloudOpenAiApiKey = cfg.ai.openai_api_key;
+    // Central-only keys: with key_status present, "" clears a stale key (logged by name).
+    const keys = applyCentralAiKeys(
+      {
+        anthropic: cloudAnthropicApiKey, google: cloudGoogleAiApiKey, openai: cloudOpenAiApiKey,
+        openrouter: cloudOpenRouterApiKey, meta: cloudMetaApiKey, scaledown: cloudScaleDownApiKey,
+      },
+      cfg.ai as HeartbeatAiKeys,
+      logger,
+    );
+    cloudAnthropicApiKey = keys.anthropic;
+    cloudGoogleAiApiKey = keys.google;
+    cloudOpenRouterApiKey = keys.openrouter;
+    cloudOpenAiApiKey = keys.openai;
+    cloudMetaApiKey = keys.meta;
+    cloudScaleDownApiKey = keys.scaledown;
     cloudOpenAiRoute = cfg.ai.openai_route === "openrouter" ? "openrouter" : "direct";
-    if (cfg.ai.meta_api_key) cloudMetaApiKey = cfg.ai.meta_api_key;
-    if (cfg.ai.scaledown_api_key) cloudScaleDownApiKey = cfg.ai.scaledown_api_key;
     if (cfg.ai.ai_task_models) cloudAiTaskModels = cfg.ai.ai_task_models;
     if ("model_pool" in cfg.ai) cloudModelPool = (cfg.ai as { model_pool?: unknown }).model_pool ?? null;
     if (Array.isArray(cfg.ai.models) && cfg.ai.models.length > 0) cloudAiModels = cfg.ai.models as AiModelDef[];

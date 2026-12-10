@@ -1,3 +1,4 @@
+import { setSharedPopdamKeysForTests } from "./shared-ai-config.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { anthropicDirectChatCompletion, buildAnthropicDirectParams, isAnthropicDirectModel } from "./anthropic-direct.js";
@@ -55,10 +56,9 @@ for (const failure of [
   test(`an Anthropic ${failure.name} stops the tagging ladder after one call`, async (t) => {
     const model = "anthropic-direct/claude-haiku-5-5";
     setModelPoolForTests({ "anthropic-direct": [model] });
-    const oldKey = config.anthropicApiKey;
-    (config as unknown as { anthropicApiKey: string }).anthropicApiKey = "test-key";
+    setSharedPopdamKeysForTests({ anthropic: "test-key" });
     t.after(() => {
-      (config as unknown as { anthropicApiKey: string }).anthropicApiKey = oldKey;
+      setSharedPopdamKeysForTests(null);
       setModelPoolForTests(null);
     });
 

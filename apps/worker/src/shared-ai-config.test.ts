@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { describe, it, beforeEach } from "node:test";
 import {
+  getCentralKeyStatus,
   getSharedPopdamFeature,
   getSharedPopdamKey,
+  requireSharedPopdamKey,
   getSharedPopdamPool,
   parseEncryptionSecret,
   refreshSharedAiConfig,
@@ -28,6 +30,36 @@ describe("shared-ai-config", () => {
 
   beforeEach(() => {
     setSharedAiConfigTestHooks();
+  });
+
+  it("fails loudly with a named error when a central key is missing or undecryptable", async () => {
+    const good = sealForTest("sk-ant-central", secretHex);
+    const wrongSecret = sealForTest("sk-or-other-secret", "b".repeat(64));
+    setSharedAiConfigTestHooks({
+      secret: secretHex,
+      loader: async () => ({
+        app_slug: "popdam",
+        keys: [
+          { provider_id: "anthropic", ...good },
+          { provider_id: "openrouter", ...wrongSecret },
+        ],
+      }),
+    });
+    assert.equal(await requireSharedPopdamKey("anthropic"), "sk-ant-central");
+    assert.equal(await getCentralKeyStatus("openrouter"), "unseal_failed");
+    await assert.rejects(requireSharedPopdamKey("openrouter"), /CENTRAL_AI_KEY_UNAVAILABLE: OPENROUTER_API_KEY \(openrouter\).*could not be decrypted/);
+    assert.equal(await getCentralKeyStatus("meta"), "missing");
+    await assert.rejects(requireSharedPopdamKey("meta"), /CENTRAL_AI_KEY_UNAVAILABLE: META_API_KEY \(meta\).*no key is saved/);
+  });
+
+  it("reports no_secret when AI_KEY_ENCRYPTION_SECRET is unset", async () => {
+    setSharedAiConfigTestHooks({
+      secret: "",
+      loader: async () => ({ app_slug: "popdam", keys: [{ provider_id: "google", ...sealForTest("g", secretHex) }] }),
+    });
+    assert.equal(await getSharedPopdamKey("google"), null);
+    assert.equal(await getCentralKeyStatus("google"), "no_secret");
+    await assert.rejects(requireSharedPopdamKey("google"), /AI_KEY_ENCRYPTION_SECRET is not set/);
   });
 
   it("unseals AES-256-GCM keys matching central_admin format", () => {

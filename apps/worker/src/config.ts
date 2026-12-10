@@ -28,25 +28,15 @@ export const config = {
   // The legacy JWT service-role key remains the database client credential.
   supabaseSecretKey: optional("SUPABASE_SECRET_KEY", ""),
 
-  // OpenRouter API key — single gateway for most AI providers
-  openRouterApiKey: optional("OPENROUTER_API_KEY", ""),
+  // Unseals the six AI provider keys (anthropic, openai, openrouter, google, meta, scaledown),
+  // which come ONLY from the POP Admin Portal central store — never from env or admin_config.
   aiKeyEncryptionSecret: optional("AI_KEY_ENCRYPTION_SECRET", ""),
-
-  // Direct Google Gemini key. The database-managed value is authoritative;
-  // this environment value is only a worker fallback during config outages.
-  googleAiApiKey: optional("GOOGLE_AI_API_KEY", ""),
-
-  // Meta Model API direct key — used when an AI task selects a
-  // "meta-direct/..." model such as Muse Spark 1.3 Contributor.
-  metaApiKey: optional("META_API_KEY", ""),
 
   // Ephemeral Google Colab vision server fallback (admin_config.COLAB_VISION_CONFIG
   // is authoritative; used when an AI task selects a "colab-direct/..." model).
   colabVisionBaseUrl: optional("COLAB_VISION_BASE_URL", ""),
   colabVisionApiKey: optional("COLAB_VISION_API_KEY", ""),
 
-  // ScaleDown (scaledown.ai) key — bake-off only, "scaledown/..." models.
-  scaledownApiKey: optional("SCALEDOWN_API_KEY", ""),
   straitlyApiKey: optional("STRAITLY_API_KEY", ""),
 
   // SubQ (subq.ai) key — "subq-direct/..." models, used for batch ERP
@@ -57,10 +47,6 @@ export const config = {
   deepSeekApiKey: optional("DEEPSEEK_API_KEY", ""),
 
   deepSeekBaseUrl: optional("DEEPSEEK_BASE_URL", "https://api.deepseek.com/chat/completions"),
-
-  // Legacy direct Anthropic key (unused by the OpenRouter path; kept for
-  // any residual direct calls).
-  anthropicApiKey: optional("ANTHROPIC_API_KEY", ""),
 
   // How often to poll Supabase for pending operations (ms).
   // 1s gives near-instant responsiveness without significant DB load.

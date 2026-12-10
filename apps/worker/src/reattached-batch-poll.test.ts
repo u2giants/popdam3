@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {tick, holdsAcceptedAcknowledgement, forgetSubmissionState} from './operation-loop.js';
 import type {OpState} from './types.js';
+import { setSharedPopdamKeysForTests } from "./shared-ai-config.js";
+// Provider keys come only from the central store; serve fixtures in its place.
+setSharedPopdamKeysForTests({ openrouter: "test", meta: "test" });
 
 test('reattached failed batch persists terminal poll at claimed revision and clears without a new POST', async () => {
   const originalFetch = globalThis.fetch;

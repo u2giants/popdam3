@@ -39,6 +39,9 @@ export const AI_KEY_CONFIG_NAMES: Record<AiModelKeyField, string> = {
   openaiKey: "OPENAI_API_KEY",
 };
 
+export const PROVIDER_KEYS_IN_PORTAL =
+  "Provider API keys are managed only in the POP Admin Portal (AI Settings → PopDAM → API keys).";
+
 const KEY_ROWS: ReadonlyArray<[AiModelKeyField, string]> = Object.entries(AI_KEY_CONFIG_NAMES) as Array<[AiModelKeyField, string]>;
 
 /** Key-order-independent equality: jsonb does not preserve object key order. */
@@ -109,46 +112,6 @@ function validateTaskModelsForSave(
   if ((changesToMetaDirect && !options.metaKeyWillBeConfigured) || (selectsMetaDirect && options.clearingMetaKey)) {
     throw new Error("Save a Meta Model API key before selecting a Meta Direct model.");
   }
-}
-
-export async function saveAiProviderKey(
-  call: AdminApiCall,
-  options: {
-    field: AiModelKeyField;
-    value: string;
-    clear?: boolean;
-    savedTaskModels?: Record<string, string>;
-  },
-): Promise<AdminApiResponse> {
-  const clear = options.clear === true;
-  const trimmed = options.value.trim();
-  if (!clear && !trimmed) {
-    throw new Error("Enter an API key before saving.");
-  }
-  if (clear && options.field === "googleKey") {
-    const primaryVision = options.savedTaskModels?.vision_tagging?.trim() ?? "";
-    if (primaryVision.startsWith("google-direct/") && primaryVision.endsWith(":batch")) {
-      throw new Error("Select a different Image Tagging model before clearing the Google AI API key.");
-    }
-  }
-  if (clear && options.field === "metaKey") {
-    const usesMetaDirect = Object.values(options.savedTaskModels ?? {}).some(
-      (model) => typeof model === "string" && model.trim().startsWith("meta-direct/"),
-    );
-    if (usesMetaDirect) {
-      throw new Error("Select a different model before clearing the Meta Model API key.");
-    }
-  }
-
-  const configKey = AI_KEY_CONFIG_NAMES[options.field];
-  await call("set-config", { entries: { [configKey]: clear ? "" : trimmed } });
-
-  const confirmed = await call("get-config", { keys: [configKey] });
-  const stored = confirmed?.config?.[configKey] as { configured?: unknown } | undefined;
-  if (stored?.configured !== !clear) {
-    throw new Error(clear ? "An API key was not cleared. Please retry." : "An API key change was not persisted. Please retry.");
-  }
-  return confirmed;
 }
 
 export async function saveAiTaskModels(
@@ -232,6 +195,10 @@ export async function saveAiModelConfig(
   const expectedTaskModels = { ...draft.taskModels };
   const expectedModelPool = normalizeAiModelPool(draft.modelPool);
   const clearKeys = new Set(draft.clearKeys ?? []);
+  // Provider API keys live ONLY in the POP Admin Portal; PopDAM refuses to store them.
+  if (clearKeys.size > 0 || KEY_ROWS.some(([field]) => draft[field].trim().length > 0)) {
+    throw new Error(PROVIDER_KEYS_IN_PORTAL);
+  }
   const googleKeyWillBeConfigured = !clearKeys.has("googleKey")
     && (draft.googleKey.trim().length > 0 || draft.configuredKeys?.googleKey === true);
   const metaKeyWillBeConfigured = !clearKeys.has("metaKey")
@@ -248,22 +215,13 @@ export async function saveAiModelConfig(
     AI_MODEL_DISPLAY_NAMES: { ...draft.displayNames },
     AI_MODEL_POOL: expectedModelPool,
   };
-  const expectedKeys: Record<string, boolean> = {};
-  for (const [field, row] of KEY_ROWS) {
-    const value = draft[field].trim();
-    const shouldWrite = clearKeys.has(field) || value.length > 0;
-    if (shouldWrite) {
-      entries[row] = clearKeys.has(field) ? "" : value;
-      expectedKeys[row] = !clearKeys.has(field);
-    }
-  }
 
   await call("set-config", { entries });
 
   // Do not report success from the write response alone. Read the authoritative
   // values back through the same admin contract and prove the selected models
-  // and every changed (including cleared) key are what production stored.
-  const confirmed = await call("get-config", { keys: ["AI_TASK_MODELS", "AI_MODEL_POOL", ...Object.keys(expectedKeys)] });
+  // are what production stored.
+  const confirmed = await call("get-config", { keys: ["AI_TASK_MODELS", "AI_MODEL_POOL"] });
   const storedTaskModels = unwrapConfigValue(confirmed?.config?.AI_TASK_MODELS) ?? {};
   if (!sameTaskModels(storedTaskModels, expectedTaskModels)) {
     throw new Error("AI model selection was not persisted. Please retry.");
@@ -272,12 +230,5 @@ export async function saveAiModelConfig(
   if (!sameAiModelPool(storedModelPool, expectedModelPool)) {
     throw new Error("Model Pool was not persisted. Please retry.");
   }
-  for (const [row, value] of Object.entries(expectedKeys)) {
-    const stored = confirmed?.config?.[row] as { configured?: unknown } | undefined;
-    if (stored?.configured !== value) {
-      throw new Error(value ? "An API key change was not persisted. Please retry." : "An API key was not cleared. Please retry.");
-    }
-  }
-
   return confirmed;
 }

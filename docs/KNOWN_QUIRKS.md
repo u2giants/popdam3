@@ -221,20 +221,18 @@ When you test with `execute_sql`, run any write in its own call: a later
 
 ---
 
-## 18. `OPENROUTER_API_KEY` Lives in Two Places and They Don't Sync
+## 18. AI Provider Keys Live Only in the POP Admin Portal
 
-**What it looks like**: You set the OpenRouter API key in the admin UI but AI tagging still fails.
+**What it looks like**: An AI job fails with `CENTRAL_AI_KEY_UNAVAILABLE: OPENROUTER_API_KEY (openrouter) — …`,
+or saving `OPENROUTER_API_KEY` through `admin-api set-config` is refused.
 
-**Why**: Two completely separate consumers read the key from different sources:
+**Why**: Since 2026-12-10 the six AI provider keys (Anthropic, OpenAI, OpenRouter, Google, Meta,
+ScaleDown) are read **only** from the POP Admin Portal sealed store (`core.ai_app_provider_key`).
+The old `admin_config` rows and Railway env vars were removed because three silently-falling-back
+copies hid a revoked key during the 2026-12-09 Anthropic rotation.
 
-| Consumer | Where it reads the key | Set via |
-|---|---|---|
-| Bridge/Windows agents | `admin_config.OPENROUTER_API_KEY` | Admin UI → Settings → AI Models |
-| Railway worker (`apps/worker/`) | `process.env.OPENROUTER_API_KEY` | Railway dashboard → Variables |
-
-The admin UI only updates `admin_config`. The Railway worker reads from Railway ENV variables — setting the key in the UI does **not** make it available to the worker.
-
-**Fix**: Set `OPENROUTER_API_KEY` in both places.
+**Fix**: Save the key in the POP Admin Portal; follow
+[the rotation runbook](runbooks/ai-provider-key-rotation.md). Never re-add a plaintext copy.
 
 ---
 

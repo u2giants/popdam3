@@ -3,7 +3,6 @@ import {
   saveAgentModelCatalog,
   saveAiModelConfig,
   saveAiModelPool,
-  saveAiProviderKey,
   saveAiTaskModels,
   savePdfSampleVisionModel,
   type AiModelConfigDraft,
@@ -161,26 +160,11 @@ describe("saveAiModelConfig", () => {
     expect(call).not.toHaveBeenCalled();
   });
 
-  it("saves and verifies Meta and ScaleDown endpoint keys without returning their values", async () => {
-    const call = vi.fn()
-      .mockResolvedValueOnce({ ok: true })
-      .mockResolvedValueOnce({ ok: true, config: {
-        AI_TASK_MODELS: { value: draft.taskModels },
-        AI_MODEL_POOL: { value: {} },
-        META_API_KEY: { value: "", configured: true },
-        SCALEDOWN_API_KEY: { value: "", configured: true },
-      } });
-    await expect(saveAiModelConfig(call, {
-      ...draft,
-      metaKey: "meta-replacement",
-      scaleDownKey: "scaledown-replacement",
-    })).resolves.toBeTruthy();
-    const entries = call.mock.calls[0][1].entries as Record<string, unknown>;
-    expect(entries.META_API_KEY).toBe("meta-replacement");
-    expect(entries.SCALEDOWN_API_KEY).toBe("scaledown-replacement");
-    expect(call).toHaveBeenNthCalledWith(2, "get-config", {
-      keys: ["AI_TASK_MODELS", "AI_MODEL_POOL", "META_API_KEY", "SCALEDOWN_API_KEY"],
-    });
+  it("refuses to write or clear provider API keys (they live only in the POP Admin Portal)", async () => {
+    const call = vi.fn();
+    await expect(saveAiModelConfig(call, { ...draft, metaKey: "meta-replacement" })).rejects.toThrow("POP Admin Portal");
+    await expect(saveAiModelConfig(call, { ...draft, clearKeys: ["openaiKey"] })).rejects.toThrow("POP Admin Portal");
+    expect(call).not.toHaveBeenCalled();
   });
 
   it("does not let whitespace padding bypass the Google key check", async () => {
@@ -201,39 +185,6 @@ describe("saveAiModelConfig", () => {
     })).rejects.toThrow("not supported for that task");
     expect(call).not.toHaveBeenCalled();
   });
-  it("does not return old keys to the form and supports an explicit clear action", async () => {
-    const call = vi.fn()
-      .mockResolvedValueOnce({ ok: true })
-      .mockResolvedValueOnce({ ok: true, config: { AI_TASK_MODELS: { value: draft.taskModels }, AI_MODEL_POOL: { value: {} }, OPENAI_API_KEY: { value: "", configured: false } } });
-    await expect(saveAiModelConfig(call, {
-      ...draft,
-      configuredKeys: { openRouterKey: true, openaiKey: true },
-      clearKeys: ["openaiKey"],
-    })).resolves.toBeTruthy();
-    const entries = call.mock.calls[0][1].entries as Record<string, unknown>;
-    expect(entries.OPENAI_API_KEY).toBe("");
-    expect(entries).not.toHaveProperty("OPENROUTER_API_KEY");
-    expect(call).toHaveBeenNthCalledWith(2, "get-config", { keys: ["AI_TASK_MODELS", "AI_MODEL_POOL", "OPENAI_API_KEY"] });
-  });
-
-  it("does not report success when a cleared key is still stored", async () => {
-    const call = vi.fn()
-      .mockResolvedValueOnce({ ok: true })
-      .mockResolvedValueOnce({ ok: true, config: { AI_TASK_MODELS: { value: draft.taskModels }, AI_MODEL_POOL: { value: {} }, ANTHROPIC_API_KEY: { value: "", configured: true } } });
-    await expect(saveAiModelConfig(call, {
-      ...draft,
-      clearKeys: ["anthropicKey"],
-    })).rejects.toThrow("was not cleared");
-  });
-
-  it("saves a replacement without loading or echoing the previous key", async () => {
-    const call = vi.fn()
-      .mockResolvedValueOnce({ ok: true })
-      .mockResolvedValueOnce({ ok: true, config: { AI_TASK_MODELS: { value: draft.taskModels }, AI_MODEL_POOL: { value: {} }, OPENROUTER_API_KEY: { value: "", configured: true } } });
-    await expect(saveAiModelConfig(call, { ...draft, openRouterKey: "replacement-key" })).resolves.toBeTruthy();
-    expect(call.mock.calls[0][1].entries.OPENROUTER_API_KEY).toBe("replacement-key");
-  });
-
   it("allows the existing direct Gemini selection when its saved key is masked", async () => {
     const taskModels = { ...draft.taskModels, vision_tagging: "google-direct/gemini-3.8-flash:batch" };
     const call = vi.fn()
@@ -283,27 +234,6 @@ describe("saveAiModelPool", () => {
 });
 
 describe("targeted AI settings save helpers", () => {
-  it("saves and verifies a single provider API key", async () => {
-    const call = vi.fn()
-      .mockResolvedValueOnce({ ok: true })
-      .mockResolvedValueOnce({ ok: true, config: { OPENAI_API_KEY: { value: "", configured: true } } });
-
-    await expect(saveAiProviderKey(call, { field: "openaiKey", value: " sk-proj-test " })).resolves.toBeTruthy();
-    expect(call).toHaveBeenNthCalledWith(1, "set-config", { entries: { OPENAI_API_KEY: "sk-proj-test" } });
-    expect(call).toHaveBeenNthCalledWith(2, "get-config", { keys: ["OPENAI_API_KEY"] });
-  });
-
-  it("refuses to clear Google key while Direct Gemini Batch is active", async () => {
-    const call = vi.fn();
-    await expect(saveAiProviderKey(call, {
-      field: "googleKey",
-      value: "",
-      clear: true,
-      savedTaskModels: { vision_tagging: "google-direct/gemini-3.8-flash:batch" },
-    })).rejects.toThrow("Select a different Image Tagging model");
-    expect(call).not.toHaveBeenCalled();
-  });
-
   it("saves and verifies AI_TASK_MODELS for a single feature", async () => {
     const nextTaskModels = {
       vision_tagging: "openai/gpt-5",
