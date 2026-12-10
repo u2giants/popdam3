@@ -14,6 +14,8 @@ Check this register before paying to repeat a test. Reuse an existing sample and
 | Artwork file types, filename prompts, and blind judging | [December 2026 artwork classification](2026-12-artwork-file-types.md) |
 | ERP product category sorting | [Decision model comparison](../decisions/2026-12-08-erp-sorting-decision-model.md) |
 | Short product descriptions | [Description writer comparison](../decisions/2026-12-08-short-description-writer-model.md) |
+| Grid AI helper (Master Data / Orders bulk edit) | [December 10 comparison](../decisions/2026-12-10-grid-helper-model-bakeoff.md) |
+| Master Data match ranking (Jev suggestions) | [December 10 comparison](../decisions/2026-12-10-master-data-match-ranking-bakeoff.md) |
 | PDF extraction | [December 8 comparison](../decisions/2026-12-08-pdf-extraction-model-bakeoff.md) and [December 9 Muse evaluation](../decisions/2026-12-09-muse-ember-1-1-evaluation.md) |
 
 ## Record each run
