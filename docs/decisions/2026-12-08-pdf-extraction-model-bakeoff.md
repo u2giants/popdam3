@@ -50,3 +50,5 @@ ScaleDown dropped: it missed 2 of 30 pages and lost about 16% of the page text.
 **Limit:** the test pages are ones Indra could read. Production sends AI only the
 pages Indra could not read, and none of those exist yet (`extraction_method =
 ai_vision` count is 0), so the accuracy shown here is for readable tech packs.
+
+**Follow-up update (2026-12-09):** After a larger N=100 multi-category PDF evaluation (`docs/decisions/2026-12-09-muse-ember-1-1-evaluation.md`), `pdf_extraction` moved to `meta-direct/muse-ember-1.1` with `z-ai/glm-5.3-flash` fallback.
