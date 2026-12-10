@@ -201,3 +201,19 @@ test("licensor label rows are never offered as characters", () => {
   for (const label of ["Mickey - No Character Likeness", "Venom - Do Not Use", "Marvel Logo"]) assert.equal(NOT_A_CHARACTER.test(label), true, label);
   for (const name of ["Spider-Man", "Logan", "Likeness Larry"]) assert.equal(NOT_A_CHARACTER.test(name), false, name);
 });
+
+test("explicit filename kind wins while ambiguous names preserve the model answer", () => {
+  for (const [filename, expected] of [
+    ["SKU_TECHPACK.pdf", "tech_pack"],
+    ["SKU_LICENSING SHEET.pdf", "licensing_sheet"],
+    ["costing-sheet_license-sheet.pdf", "licensing_sheet"],
+    ["SKU_mock-up_v1.ai", "render_mockup"],
+    ["SKU_PACKAGING_dieline.ai", "packaging_art"],
+    ["SKU_die-line.ai", "packaging_art"],
+    ["packaging_mockup.pdf", "product_photo"],
+    ["mockupartist.ai", "product_photo"],
+    ["SKU.ai", "product_photo"],
+  ]) {
+    assert.equal(finish({ content_type: "product_photo" }, [], filename).tagData.content_type, expected, filename);
+  }
+});
