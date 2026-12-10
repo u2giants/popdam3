@@ -199,6 +199,14 @@ export function finishTagResult(input: FinishTagInput): { tagData: Record<string
   const fileLabels = labelsFromFilename(filename);
   const fileKinds = new Set(fileLabels.map(label => PRIMARY_KIND_BY_LABEL[label]).filter(Boolean));
   const filenameKind = fileKinds.size === 1 ? [...fileKinds][0] : undefined;
+  // Visible placement guides take priority over a mockup filename.
+  const placementMockup = filenameKind === "render_mockup"
+    && tagData.content_type === "spec_layout_doc"
+    && tags.has("embellishment placement design");
+  // A J-card can have a dieline, so the generic packaging cue is ambiguous.
+  const jcardPackaging = filenameKind === "packaging_art"
+    && /(?:^|[^a-z0-9])j[ _-]?card(?:[^a-z0-9]|$)/i.test(filename ?? "");
+  const primaryKind = placementMockup || jcardPackaging ? undefined : filenameKind;
   for (const label of fileLabels) add(label, "file_type", "file name");
   // A file named as a licensing sheet is one sheet, not also a tech pack.
   if (fileLabels.includes("licensing sheet") && !fileLabels.includes("tech pack")) tags.delete("tech pack");
@@ -230,7 +238,7 @@ export function finishTagResult(input: FinishTagInput): { tagData: Record<string
   if (groupShot && !mentions(description, GROUP_SHOT_TAG)) description = `${description.replace(/[.\s]+$/, "")}, ${GROUP_SHOT_TAG}.`;
 
   const linkedIds = groupShot && input.groupShotCharacterExists ? [...characterIds, GROUP_SHOT_CHARACTER_ID] : characterIds;
-  return { tagData: { ...tagData, ...(filenameKind && { content_type: filenameKind }), asset_tags: [...tags.values()], ai_description: description, character_ids: linkedIds }, characterIds: linkedIds };
+  return { tagData: { ...tagData, ...(primaryKind && { content_type: primaryKind }), asset_tags: [...tags.values()], ai_description: description, character_ids: linkedIds }, characterIds: linkedIds };
 }
 
 /** A person's first name must be on the known list; sheet misreads ("BUYER") must not become designers. */

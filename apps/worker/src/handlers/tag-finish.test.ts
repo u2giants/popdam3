@@ -217,3 +217,16 @@ test("explicit filename kind wins while ambiguous names preserve the model answe
     assert.equal(finish({ content_type: "product_photo" }, [], filename).tagData.content_type, expected, filename);
   }
 });
+
+test("mockup filenames preserve spec layouts with embellishment placement guides", () => {
+  const result = finish({
+    content_type: "spec_layout_doc",
+    asset_tags: [tag("embellishment placement design")],
+  }, [], "SKU_mockup.ai");
+  assert.equal(result.tagData.content_type, "spec_layout_doc");
+});
+
+test("J-card dieline filenames preserve the J-card classification", () => {
+  const result = finish({ content_type: "jcard" }, [], "SKU_J-card_dieline.ai");
+  assert.equal(result.tagData.content_type, "jcard");
+});
