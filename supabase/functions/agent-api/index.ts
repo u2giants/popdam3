@@ -58,7 +58,7 @@ import { isExcludedRelativePath, JUNK_FILENAMES } from "../_shared/path-filters.
 import { talentLikenessFromFilename } from "../_shared/talent-likeness.ts";
 import { corsServe, err, json } from "../_shared/http.ts";
 import { serviceClient } from "../_shared/service-client.ts";
-import { getSharedPopdamKey, getSharedPopdamRuntimeConfig, unsealSharedApiKey } from "../_shared/shared-ai-config.ts";
+import { centralKeyError, getSharedPopdamRuntimeConfig, loadCentralPopdamKeys } from "../_shared/shared-ai-config.ts";
 import { createHiresBackfillSelector, knownDimensions } from "../_shared/hires-backfill.ts";
 import { persistDamRenderCompletion } from "../_shared/dam-render-completion.ts";
 import { writeWithRetry } from "../_shared/sg-render-completion.ts";
@@ -251,13 +251,9 @@ const HEARTBEAT_CONFIG_KEYS_BRIDGE = [
   "INGESTION_RULES",
   "STYLE_GUIDE_SCAN_ROOTS",
   "STYLE_GUIDE_CRAWL_REQUEST",
-  "ANTHROPIC_API_KEY",
-  "GOOGLE_AI_API_KEY",
-  "OPENAI_API_KEY",
-  "OPENROUTER_API_KEY",
+  // The six AI provider keys are NOT admin_config keys: they come only from the
+  // central sealed store (core.ai_app_provider_key) — see loadCentralPopdamKeys.
   "OPENAI_ROUTE",
-  "META_API_KEY",
-  "SCALEDOWN_API_KEY",
   "AI_MODELS",
   "AI_TASK_MODELS",
   "AI_MODEL_POOL",
@@ -288,13 +284,9 @@ const HEARTBEAT_CONFIG_KEYS_WINDOWS = [
   "PDF_BACKFILL", // windows is now the primary full-library backfill processor
   "POPSG_PDF_BACKFILL", // trigger_popsg_pdf_backfill reads this key; absent = command always false
   "PDF_EXTRACTION_CONFIG",
-  "ANTHROPIC_API_KEY",
-  "GOOGLE_AI_API_KEY",
-  "OPENAI_API_KEY",
-  "OPENROUTER_API_KEY",
+  // The six AI provider keys are NOT admin_config keys: they come only from the
+  // central sealed store (core.ai_app_provider_key) — see loadCentralPopdamKeys.
   "OPENAI_ROUTE",
-  "META_API_KEY",
-  "SCALEDOWN_API_KEY",
   "AI_TASK_MODELS",
   "AI_MODEL_POOL",
   "AI_MODELS",
@@ -891,20 +883,12 @@ async function handleHeartbeat(
         return { root_id: name, display_name: name, server_path: r };
       }),
       ai: await (async () => {
-        const sharedRuntime = await getSharedPopdamRuntimeConfig(serviceClient()).catch(() => null);
-        const sharedKeys = new Map<string, string>();
-        const sharedSecret = (Deno.env.get("AI_KEY_ENCRYPTION_SECRET") ?? "").trim();
-        if (sharedSecret && sharedRuntime?.keys?.length) {
-          for (const row of sharedRuntime.keys) {
-            if (!row?.provider_id || !row.ciphertext_b64) continue;
-            try {
-              const plain = await unsealSharedApiKey(row, sharedSecret);
-              if (plain) sharedKeys.set(row.provider_id.toLowerCase(), plain);
-            } catch {
-              // Ignore individual sealed key errors and keep legacy fallback
-            }
-          }
-        }
+        // Central-only: provider keys come ONLY from core.ai_app_provider_key. A missing or
+        // undecryptable key is delivered as "" plus a named status, so agents fail loudly
+        // instead of silently keeping a stale key.
+        const central = await loadCentralPopdamKeys(serviceClient());
+        const sharedRuntime = central.runtime;
+        const sharedKeys = central.keys;
         const sharedTaskModels: Record<string, string> = {};
         for (const a of sharedRuntime?.assignments ?? []) {
           if (a.feature_key && a.primary_model) sharedTaskModels[a.feature_key] = a.primary_model;
@@ -934,14 +918,19 @@ async function handleHeartbeat(
         const pdfRefusal = pdfVisionModel ? modelPoolRefusal(pdfVisionModel, modelPool) : null;
         if (pdfRefusal) modelPoolRefusals.push(pdfRefusal);
         return {
-          anthropic_api_key: sharedKeys.get("anthropic") || (configMap.ANTHROPIC_API_KEY as string) || "",
-          google_ai_api_key: sharedKeys.get("google") || (configMap.GOOGLE_AI_API_KEY as string) || "",
-          openai_api_key: sharedKeys.get("openai") || (configMap.OPENAI_API_KEY as string) || "",
-          openrouter_api_key: sharedKeys.get("openrouter") || (configMap.OPENROUTER_API_KEY as string) || "",
+          anthropic_api_key: sharedKeys.get("anthropic") || "",
+          google_ai_api_key: sharedKeys.get("google") || "",
+          openai_api_key: sharedKeys.get("openai") || "",
+          openrouter_api_key: sharedKeys.get("openrouter") || "",
           // "openrouter" sends openai/* models via OpenRouter; anything else = OpenAI direct.
           openai_route: (configMap.OPENAI_ROUTE as string) === "openrouter" ? "openrouter" : "direct",
-          meta_api_key: sharedKeys.get("meta") || (configMap.META_API_KEY as string) || "",
-          scaledown_api_key: sharedKeys.get("scaledown") || (configMap.SCALEDOWN_API_KEY as string) || "",
+          meta_api_key: sharedKeys.get("meta") || "",
+          scaledown_api_key: sharedKeys.get("scaledown") || "",
+          // Per-provider central key status: ok | missing | unseal_failed | no_secret | rpc_failed.
+          key_status: central.status,
+          key_errors: Object.fromEntries(
+            Object.entries(central.status).filter(([, st]) => st !== "ok").map(([p, st]) => [p, centralKeyError(p, st)]),
+          ),
           models: (configMap.AI_MODELS as unknown[]) || [],
           ai_task_models: deliveredTaskModels,
           pdf_extraction: pdfRefusal ? { ...(deliveredPdf ?? {}), ai_vision_model_id: "" } : deliveredPdf,
@@ -4052,19 +4041,17 @@ async function handleTranscribeStyleGuidePdfPage(body: Record<string, unknown>, 
     { data: lease, error: leaseError },
     { data: file, error: fileError },
     { data: models, error: modelError },
-    { data: metaKeyRow, error: metaKeyError },
     sharedRuntime,
-    sharedMetaKey,
+    central,
   ] = await Promise.all([
     db.from("style_guide_pdf_text").select("status,claimed_by,claim_expires_at,content_identity")
       .eq("style_guide_file_id", fileId).maybeSingle(),
     db.from("style_guide_files").select("is_active,file_extension").eq("id", fileId).maybeSingle(),
     db.from("admin_config").select("value").eq("key", "AI_TASK_MODELS").maybeSingle(),
-    db.from("admin_config").select("value").eq("key", "META_API_KEY").maybeSingle(),
     getSharedPopdamRuntimeConfig(db).catch(() => null),
-    getSharedPopdamKey(db, "meta").catch(() => null),
+    loadCentralPopdamKeys(db),
   ]);
-  if (leaseError || fileError || modelError || metaKeyError) return err("PopSG PDF transcription eligibility could not be verified", 503);
+  if (leaseError || fileError || modelError) return err("PopSG PDF transcription eligibility could not be verified", 503);
   if (!file?.is_active || !["pdf", ".pdf"].includes(String(file.file_extension).toLowerCase())) {
     return err("PopSG PDF transcription requires an active PDF", 409);
   }
@@ -4075,9 +4062,8 @@ async function handleTranscribeStyleGuidePdfPage(body: Record<string, unknown>, 
   }
   const sharedPdfModel = sharedRuntime?.assignments?.find((a) => a.feature_key === "pdf_extraction")?.primary_model ?? "";
   const model = sharedPdfModel.trim() || String((models?.value as Record<string, unknown> | null)?.pdf_extraction ?? "").trim();
-  const settingsKey = typeof metaKeyRow?.value === "string" ? metaKeyRow.value.trim() : "";
-  const apiKey = sharedMetaKey || (metaKeyRow ? settingsKey : Deno.env.get("META_API_KEY") ?? "");
-  if (!apiKey) return err("PopSG PDF transcription provider is not configured", 503);
+  const apiKey = central.keys.get("meta") ?? "";
+  if (!apiKey) return err(centralKeyError("meta", central.status.meta), 503);
   const { data: poolRow, error: poolError } = await db.from("admin_config").select("value").eq("key", "AI_MODEL_POOL").maybeSingle();
   if (poolError) return err("PopSG PDF transcription could not read the Model Pool", 503);
   const poolRefusal = modelPoolRefusal(model, poolRow?.value ?? null);

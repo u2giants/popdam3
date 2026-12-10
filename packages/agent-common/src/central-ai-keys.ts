@@ -1,0 +1,69 @@
+/**
+ * Applies the six AI provider keys delivered in the agent heartbeat (`config.ai`).
+ *
+ * Keys come ONLY from the POP Admin Portal central store. A current server also sends
+ * `key_status` (ok | missing | unseal_failed | no_secret | rpc_failed) per provider: then the
+ * delivered value is applied exactly — "" clears the key — so an agent never silently keeps a
+ * stale or revoked key, and each unavailable key is logged by name when its status changes.
+ * An older server (no `key_status`) keeps the legacy "only overwrite with a non-empty value" rule.
+ */
+
+export interface CentralAiKeys {
+  anthropic: string;
+  google: string;
+  openai: string;
+  openrouter: string;
+  meta: string;
+  scaledown: string;
+}
+
+export interface HeartbeatAiKeys {
+  anthropic_api_key?: string;
+  google_ai_api_key?: string;
+  openai_api_key?: string;
+  openrouter_api_key?: string;
+  meta_api_key?: string;
+  scaledown_api_key?: string;
+  key_status?: Record<string, string>;
+  key_errors?: Record<string, string>;
+}
+
+const FIELDS: Array<[keyof CentralAiKeys, keyof HeartbeatAiKeys]> = [
+  ["anthropic", "anthropic_api_key"],
+  ["google", "google_ai_api_key"],
+  ["openai", "openai_api_key"],
+  ["openrouter", "openrouter_api_key"],
+  ["meta", "meta_api_key"],
+  ["scaledown", "scaledown_api_key"],
+];
+
+const lastStatus = new Map<string, string>();
+
+export function applyCentralAiKeys(
+  current: CentralAiKeys,
+  ai: HeartbeatAiKeys,
+  log: { error: (msg: string, meta?: Record<string, unknown>) => void; info: (msg: string, meta?: Record<string, unknown>) => void },
+): CentralAiKeys {
+  const next = { ...current };
+  const status = ai.key_status && typeof ai.key_status === "object" ? ai.key_status : null;
+  for (const [provider, field] of FIELDS) {
+    const value = typeof ai[field] === "string" ? (ai[field] as string) : "";
+    if (!status) {
+      if (value) next[provider] = value;
+      continue;
+    }
+    next[provider] = value;
+    const st = status[provider] ?? (value ? "ok" : "missing");
+    if (lastStatus.get(provider) !== st) {
+      lastStatus.set(provider, st);
+      if (st === "ok") log.info(`Central AI key available: ${provider}`);
+      else log.error(ai.key_errors?.[provider] ?? `CENTRAL_AI_KEY_UNAVAILABLE: ${provider} (${st})`, { provider, status: st });
+    }
+  }
+  return next;
+}
+
+/** Test hook. */
+export function resetCentralAiKeyStatusForTests(): void {
+  lastStatus.clear();
+}

@@ -14,13 +14,12 @@ import { isAllowedThumbnailUrl, optionalString, requireString } from "../_shared
 import { formatPostgrestError, withRetry } from "../_shared/admin-utils.ts";
 import {
   directGeminiBatchAllowedForServerConsumer,
-  directGeminiBatchSelectionHasKey,
   isDirectGeminiBatchModelId,
   upsertConfigRowsAtomically,
-  withValidatedCounterparts,
 } from "../_shared/direct-batch-model.ts";
 import { unpooledAssignments } from "../_shared/model-pool-core.ts";
 import { isAdminConfigSecretKey, redactAdminConfigSecret } from "../_shared/admin-config-secret.ts";
+import { CENTRAL_KEY_CONFIG_NAMES, CENTRAL_PROVIDER_KEY_NAMES, centralKeyError, loadCentralPopdamKeys } from "../_shared/shared-ai-config.ts";
 import { requiredAuth } from "../_shared/admin-action-access.ts";
 
 // ── Extracted handler modules ───────────────────────────────────────
@@ -219,8 +218,29 @@ async function handleGetConfig(body: Record<string, unknown>) {
 
   const config: Record<string, unknown> = {};
   for (const row of data || []) {
+    if (CENTRAL_KEY_CONFIG_NAMES.includes(row.key)) continue; // answered from the central store below
     const value = isAdminConfigSecretKey(row.key) ? redactAdminConfigSecret(row.value) : { value: row.value };
     config[row.key] = { ...value, updated_at: row.updated_at };
+  }
+  // The six AI provider keys live ONLY in the POP Admin Portal sealed store; answer
+  // "configured?" from there so PopDAM's settings screens stay truthful.
+  const wanted = Array.isArray(keys) && keys.length > 0
+    ? CENTRAL_KEY_CONFIG_NAMES.filter((name) => (keys as string[]).includes(name))
+    : [...CENTRAL_KEY_CONFIG_NAMES];
+  if (wanted.length > 0) {
+    const central = await loadCentralPopdamKeys(db);
+    for (const [provider, name] of Object.entries(CENTRAL_PROVIDER_KEY_NAMES)) {
+      if (!wanted.includes(name)) continue;
+      const status = central.status[provider as keyof typeof central.status];
+      config[name] = {
+        value: "",
+        configured: status === "ok",
+        source: "central",
+        status,
+        ...(status === "ok" ? {} : { error: centralKeyError(provider, status) }),
+        updated_at: central.updatedAt[provider] ?? null,
+      };
+    }
   }
   return json({ ok: true, config });
 }
@@ -274,6 +294,14 @@ async function handleSetConfig(
   if (Object.prototype.hasOwnProperty.call(entries, INGESTION_RULES_KEY)) {
     return err("INGESTION_RULES must be changed through save-ingestion-rules", 400);
   }
+  const centralNames = Object.keys(entries).filter((k) => CENTRAL_KEY_CONFIG_NAMES.includes(k));
+  if (centralNames.length > 0) {
+    return err(
+      `${centralNames.join(", ")} ${centralNames.length === 1 ? "is" : "are"} managed only in the POP Admin Portal ` +
+        "(AI Settings → PopDAM → API keys); PopDAM no longer stores provider keys.",
+      400,
+    );
+  }
   const taskModels = entries.AI_TASK_MODELS;
   const selectsDirectGemini = taskModels && typeof taskModels === "object" && !Array.isArray(taskModels) &&
     isDirectGeminiBatchModelId((taskModels as Record<string, unknown>).vision_tagging);
@@ -297,42 +325,15 @@ async function handleSetConfig(
   // and the pool may not drop a model that is still assigned.
   const poolRefusal = await modelPoolSaveRefusal(db, entries);
   if (poolRefusal) return err(poolRefusal, 400);
-  // The model/key invariant is checked against the counterpart row we read,
-  // and that validated counterpart is rewritten in the SAME single upsert.
-  // Concurrent saves then leave one request's validated pair, never a mix.
-  const counterpartRows: Record<string, unknown> = {};
-  // Clearing the Google key while Direct Gemini stays selected (from an
-  // earlier save) would leave production tagging without credentials.
-  if (!selectsDirectGemini && entries.GOOGLE_AI_API_KEY !== undefined && entries.AI_TASK_MODELS === undefined) {
-    const { data: modelsRow, error: modelsError } = await db
-      .from("admin_config")
-      .select("value")
-      .eq("key", "AI_TASK_MODELS")
-      .maybeSingle();
-    if (modelsError) return err(`Could not verify the Image Tagging model: ${modelsError.message}`, 500);
-    if (!directGeminiBatchSelectionHasKey(modelsRow?.value, entries.GOOGLE_AI_API_KEY)) {
-      return err("Select a different Image Tagging model before clearing the Google AI API key", 400);
-    }
-    counterpartRows.AI_TASK_MODELS = modelsRow?.value ?? null;
-  }
+  // Direct Gemini Batch needs the Google key, which lives only in the central store.
   if (selectsDirectGemini) {
-    let googleKey = entries.GOOGLE_AI_API_KEY;
-    if (googleKey === undefined) {
-      const { data: keyRow, error: keyError } = await db
-        .from("admin_config")
-        .select("value")
-        .eq("key", "GOOGLE_AI_API_KEY")
-        .maybeSingle();
-      if (keyError) return err(`Could not verify Google AI API key: ${keyError.message}`, 500);
-      googleKey = keyRow?.value;
-      counterpartRows.GOOGLE_AI_API_KEY = keyRow?.value ?? null;
-    }
-    if (!directGeminiBatchSelectionHasKey(taskModels, googleKey)) {
-      return err("Save a Google AI API key before selecting Direct Gemini Batch", 400);
+    const central = await loadCentralPopdamKeys(db);
+    if (central.status.google !== "ok") {
+      return err(`Save a Google AI API key in the POP Admin Portal before selecting Direct Gemini Batch. ${centralKeyError("google", central.status.google)}`, 400);
     }
   }
   const now = new Date().toISOString();
-  const upserts = Object.entries(withValidatedCounterparts(entries, counterpartRows)).map(
+  const upserts = Object.entries(entries).map(
     ([key, value]) => ({
       key,
       value,

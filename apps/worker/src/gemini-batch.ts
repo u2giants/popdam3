@@ -1,4 +1,5 @@
 import type { ChatCompletionRequest, ChatCompletionResult, OpenRouterBatchSubmission } from "./openrouter.js";
+import { centralKeyErrorMessage } from "./shared-ai-config.js";
 import { requirePooledModel } from "./model-pool.js";
 import { AmbiguousBatchSubmissionError, classifySubmissionHttpFailure, pollTransport, PreSubmissionError } from "./batch-submission-error.js";
 
@@ -232,7 +233,7 @@ export async function buildGeminiBatchPayload(
 }
 
 function headers(apiKey: string): Record<string, string> {
-  if (!apiKey) throw new GeminiBatchError(401, "GOOGLE_AI_API_KEY is not configured");
+  if (!apiKey) throw new GeminiBatchError(401, centralKeyErrorMessage("google", "missing"));
   return { "x-goog-api-key": apiKey, "Content-Type": "application/json" };
 }
 
@@ -255,7 +256,7 @@ export async function prepareGeminiBatch(items: OpenRouterBatchSubmission[]): Pr
 }
 
 export async function submitPreparedGeminiBatch(apiKey: string, prepared: PreparedGeminiBatch): Promise<GeminiBatchRecord> {
-  if (!apiKey) throw new PreSubmissionError("GOOGLE_AI_API_KEY is not configured");
+  if (!apiKey) throw new PreSubmissionError(centralKeyErrorMessage("google", "missing"));
   if (prepared.requestCount < 1) throw new PreSubmissionError("Gemini batch has no usable requests to submit");
   const requestHeaders = headers(apiKey);
   let response: Response;

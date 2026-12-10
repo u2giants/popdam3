@@ -118,6 +118,8 @@ export interface HeartbeatResponse {
       openai_route?: "direct" | "openrouter";
       meta_api_key?: string;
       scaledown_api_key?: string;
+      key_status?: Record<string, string>;
+      key_errors?: Record<string, string>;
       models?: Array<{ id: string; provider: string; apiModel: string; capabilities: string[] }>;
       ai_task_models?: Record<string, string>;
       pdf_extraction?: { ai_vision_model_id?: string } | null;

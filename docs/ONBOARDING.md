@@ -640,10 +640,11 @@ cd apps/worker && npm install && npm run build
 
 **Cloud Worker** (set in Railway dashboard, not a local `.env`):
 - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` — full DB access
-- `OPENROUTER_API_KEY` — AI tagging and ERP classification (primary)
-- `GOOGLE_AI_API_KEY` — Optional legacy fallback if no OpenRouter key
+- `AI_KEY_ENCRYPTION_SECRET` — unseals the AI provider keys
 
-Note: `OPENROUTER_API_KEY` set in the admin UI (Settings → AI Models) updates `admin_config` for agents, but does NOT reach the Railway worker — they are separate consumers. Set it in both places.
+AI provider keys (Anthropic, OpenAI, OpenRouter, Google, Meta, ScaleDown) are not env vars: they live
+only in the POP Admin Portal (AI Settings → PopDAM → API keys) and every runtime reads them from there.
+See `docs/runbooks/ai-provider-key-rotation.md`.
 
 **Edge Functions** (Supabase secrets):
 - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_ANON_KEY`

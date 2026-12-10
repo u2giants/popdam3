@@ -7,16 +7,17 @@ vi.mock("../http.ts", () => ({
   err: (error: string, status = 400) => new Response(JSON.stringify({ ok: false, error }), { status }),
 }));
 
-vi.mock("../service-client.ts", () => ({
-  serviceClient: () => ({
-    from: () => {
-      const query: Record<string, unknown> = {};
-      query.select = () => query;
-      query.eq = () => query;
-      query.maybeSingle = async () => ({ data: { value: fixture.apiKey }, error: null });
-      return query;
-    },
+vi.mock("../service-client.ts", () => ({ serviceClient: () => ({}) }));
+
+// Central-only: the OpenRouter key comes from the POP Admin Portal sealed store.
+vi.mock("../shared-ai-config.ts", () => ({
+  loadCentralPopdamKeys: async () => ({
+    keys: new Map(fixture.apiKey ? [["openrouter", fixture.apiKey]] : []),
+    status: { openrouter: fixture.apiKey ? "ok" : "missing" },
+    updatedAt: {},
+    runtime: null,
   }),
+  centralKeyError: (provider: string, status: string) => `CENTRAL_AI_KEY_UNAVAILABLE: ${provider} ${status}`,
 }));
 
 import { handleRankMasterDataMatchCandidates, parseJevCandidateRanking } from "./master-data-jev-handler.ts";
@@ -123,6 +124,16 @@ describe("handleRankMasterDataMatchCandidates", () => {
       provider: { zdr: true, data_collection: "deny" },
     });
     expect(body.questions.match.criteria).toHaveProperty("no_match");
+  });
+
+  it("fails loudly with a named error when the central OpenRouter key is missing", async () => {
+    fixture.apiKey = "";
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const response = await handleRankMasterDataMatchCandidates({ field_key: "licensor", raw_value: "Disney", candidates });
+    expect(response.status).toBe(503);
+    expect(await response.text()).toContain("CENTRAL_AI_KEY_UNAVAILABLE");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("rejects unsupported fields before making a model call", async () => {

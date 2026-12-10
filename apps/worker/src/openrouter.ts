@@ -13,6 +13,7 @@
  * fresh validated providers cheapest first, otherwise sort by price.
  */
 
+import { centralKeyErrorMessage } from "./shared-ai-config.js";
 import { requirePooledModel } from "./model-pool.js";
 import { isModelNotInPoolError } from "./model-pool-core.js";
 import { logger } from "./logger.js";
@@ -247,7 +248,7 @@ export function prepareOpenRouterBatch(items: OpenRouterBatchSubmission[]): Prep
 }
 
 export async function submitPreparedOpenRouterBatch(apiKey: string, prepared: PreparedOpenRouterBatch): Promise<OpenRouterBatchRecord> {
-  if (!apiKey) throw new PreSubmissionError("OPENROUTER_API_KEY is not configured");
+  if (!apiKey) throw new PreSubmissionError(centralKeyErrorMessage("openrouter", "missing"));
   let response: Response;
   try {
     response = await fetch(OPENROUTER_BATCH_URL, {
@@ -766,7 +767,7 @@ async function chatCompletionUnlogged(
   const openAiApiKey = openAiRouting?.apiKey ?? "";
   if (openAiDirect) callMeta.via = "OpenAI";
   if (openAiDirect && !openAiApiKey) {
-    throw new OpenRouterError(401, "OPENAI_API_KEY is not configured; set it in Settings or switch OpenAI models to OpenRouter");
+    throw new OpenRouterError(401, `${centralKeyErrorMessage("openai", "missing")} Or switch OpenAI models to OpenRouter.`);
   }
   // A structured-output reroute that lists "straitly" in provider.ignore goes to OpenRouter instead.
   const ignored = request.provider?.ignore ?? [];
