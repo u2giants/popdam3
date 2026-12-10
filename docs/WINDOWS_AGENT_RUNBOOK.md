@@ -343,6 +343,16 @@ The OCR engine (Python venv + models under `C:\ProgramData\PopDAM\indra`) is pro
 - **Manual path:** `scripts/windows-agent/install-service.ps1` (same pins). No system Python 3.11+ → the panel reports `no system Python found` and the agent stays on tesseract.js.
 - **Open plan:** lock windows, version check and tests — [issue #1329 plan](plans/issue-1329-indra-provisioning-lock-and-version-check.md) (read its STATUS first).
 
+## 11. Maintenance lease (pause new work on EDGE-ALIEN, agent >= 0.17.6)
+
+To pause the render agent for a short maintenance window, run the installed controller from an **elevated** administrator shell on EDGE-ALIEN (an SSH session with the `administrators_authorized_keys` key is elevated):
+
+```powershell
+& 'C:\Program Files\PopDAM\WindowsAgent\node.exe' 'C:\Program Files\PopDAM\WindowsAgent\dist\maintenance-controller.js' --seconds 180
+```
+
+It creates `C:\ProgramData\PopDAM-managed-controller` (Administrators own it; only SYSTEM and Administrators can write), writes one lease of 60–290 seconds, confirms the agent's own trust check accepts it, and prints JSON lines: `lease_issued`, `idle_receipt` (the agent's zero-work receipt once its work drains and the backend confirms the deferral), then `lease_expired`. It refuses a second lease while one is active. The lease expires on its own and claims resume; exit code 2 means no idle receipt arrived before expiry. Source: `apps/windows-agent/src/maintenance-controller.ts`; agent side: `maintenance-lease.ts`.
+
 ## 10. Factory approval forms (Disney FAMA / NBCU LMS)
 
 Every 2 minutes the agent asks agent-api `claim-factory-approval-forms` for pending
