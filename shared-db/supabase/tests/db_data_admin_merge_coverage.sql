@@ -78,6 +78,8 @@ begin
       ('core.factory', 'pim.factory_ext(factory_id)'),
       ('core.factory', 'pim.product(factory_id)'),
       ('core.factory', 'pim.product_sample(factory_id)'),
+      ('core.factory', 'plm.factory_management_profile(factory_id)'),
+      ('core.factory', 'plm.factory_compliance_document(factory_id)'),
       ('core.factory', 'plm.erp_vendor(factory_id)'),
       ('core.factory', 'plm.production_order(factory_id)'),
       ('core.factory', 'plm.rfq_vendor(factory_id)'),
@@ -143,6 +145,7 @@ begin
       ('core.factory', 'crm.opportunity'), ('core.factory', 'dam.factory_ext'),
       ('core.factory', 'pim.factory_ext'), ('core.factory', 'pim.product'),
       ('core.factory', 'pim.product_sample'), ('core.factory', 'plm.erp_vendor'),
+      ('core.factory', 'plm.factory_management_profile'), ('core.factory', 'plm.factory_compliance_document'),
       ('core.factory', 'plm.production_order'), ('core.factory', 'plm.rfq_vendor'),
       ('core.factory', 'plm.style_tracker_item_bridge')
   ), unmentioned as (
@@ -291,6 +294,10 @@ begin
   insert into crm.factory_ext (factory_id) values (v_factory_loser);
   insert into pim.factory_ext (factory_id) values (v_factory_loser), (v_factory_survivor);
   insert into dam.factory_ext (factory_id) values (v_factory_loser);
+  insert into plm.factory_management_profile (factory_id, local_name)
+    values (v_factory_loser, 'Factory merge profile fixture');
+  insert into plm.factory_compliance_document (factory_id, kind, title)
+    values (v_factory_loser, 'certificate', 'Factory merge certificate fixture');
   insert into core.factory_source_ref (
     factory_id, source_system, source_table, source_id, source_code
   ) values (v_factory_loser, 'merge_fixture', 'vendors', v_factory_source, 'OLD-VENDOR');
@@ -304,6 +311,12 @@ begin
   if exists (select 1 from core.factory where id = v_factory_loser) then
     raise exception 'Vendor loser still exists';
   end if;
+  if not exists (select 1 from plm.factory_management_profile
+                 where factory_id = v_factory_survivor and local_name = 'Factory merge profile fixture')
+  then raise exception 'Vendor management profile was not preserved'; end if;
+  if not exists (select 1 from plm.factory_compliance_document
+                 where factory_id = v_factory_survivor and title = 'Factory merge certificate fixture')
+  then raise exception 'Vendor compliance certificate was not preserved'; end if;
   if (select factory_id from core.factory_source_ref where source_id = v_factory_source)
      is distinct from v_factory_survivor then
     raise exception 'Vendor source reference was not preserved';

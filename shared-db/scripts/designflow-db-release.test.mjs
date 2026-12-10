@@ -428,7 +428,11 @@ test('canonical tracking/frontend baselines require the actual successor and rej
   for(const [i,source_pr]of [4648,4673].entries())old.requirements.push({work_issue:3869,source_pr,migrations:[{version:`2026102500010${i}`,path:`supabase/migrations/2026102500010${i}_old.sql`,sha256:'b'.repeat(64)}]});
   assert.throws(()=>releasePolicy(old,isolated),/Required baseline migration was omitted/);
  }
- assert.deepEqual(policy.repositories.find(a=>a.repository==='popcre/designflow-backend').required_sources,[{work_issue:4638,source_pr:4640},{work_issue:4634,source_pr:4636}]);
+ assert.deepEqual(policy.repositories.find(a=>a.repository==='popcre/designflow-backend').required_sources,[
+  {work_issue:4638,source_pr:4640},
+  {work_issue:4634,source_pr:4636},
+  {work_issue:7607,source_pr:7608},
+ ]);
 });
 
 import {parseOriginalUpload,authenticatedMissingArtifact} from './designflow-db-release.mjs';
