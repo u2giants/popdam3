@@ -22,7 +22,8 @@ begin
       'mg_combination_description', 'mg_combination_description_history',
       'item_product_description', 'item_product_description_history',  -- #5026; proved by its own exact contract
       'merchGroupRepairJournal',  -- #6584; repair undo journal
-      'product_type', 'product_type_mg', 'product_type_mg03_allowed', 'product_type_request', 'description_convention', 'item_description_parts', 'embellishment_phrase', 'product_type_search_log', 'mg_display_name'  -- #7041; proved by its own exact contract
+      'product_type', 'product_type_mg', 'product_type_mg03_allowed', 'product_type_request', 'description_convention', 'item_description_parts', 'embellishment_phrase', 'product_type_search_log', 'mg_display_name',  -- #7041; proved by its own exact contract
+      'style_review', 'style_review_field', 'mg_parent_intent', 'style_number_claim'  -- #7583; proved below
     );
   -- #6998 keeps the frozen baseline recoverable in the private archive.
   -- Count the archived customer table as part of that original inventory.
@@ -39,6 +40,16 @@ begin
 
   if v_tables <> 103 then
     raise exception 'expected 103 frozen dflow_prod baseline tables, found %', v_tables;
+  end if;
+
+  -- #7583: the four style review tables and the field reason CHECK.
+  if (select count(*) from information_schema.tables
+      where table_schema = 'dflow_prod'
+        and table_name in ('style_review', 'style_review_field', 'mg_parent_intent', 'style_number_claim')) <> 4
+     or not exists (select 1 from pg_constraint
+                    where conrelid = 'dflow_prod.style_review_field'::regclass
+                      and conname = 'style_review_field_reason_check' and contype = 'c') then
+    raise exception 'dflow_prod style review tables do not match #7583';
   end if;
 
   select count(*) into v_sequences
@@ -58,7 +69,8 @@ begin
                 'mg_combination_description', 'mg_combination_description_history',
                 'item_product_description', 'item_product_description_history',  -- #5026; excludes their three identity sequences the same way
                 'merchGroupRepairJournal',  -- #6584
-                'product_type', 'product_type_mg', 'product_type_mg03_allowed', 'product_type_request', 'description_convention', 'item_description_parts', 'embellishment_phrase', 'product_type_search_log', 'mg_display_name')  -- #7041
+                'product_type', 'product_type_mg', 'product_type_mg03_allowed', 'product_type_request', 'description_convention', 'item_description_parts', 'embellishment_phrase', 'product_type_search_log', 'mg_display_name',  -- #7041
+                'style_review', 'style_review_field', 'mg_parent_intent', 'style_number_claim')  -- #7583
          )
     );
   if not exists (
