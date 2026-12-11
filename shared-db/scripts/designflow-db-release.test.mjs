@@ -469,6 +469,22 @@ test('actual sourceFacts accepts a rigorously verified merged reference-only wor
  const f=sourceBindingFixture();const facts=sourceFacts(f.required,f.io);
  assert.equal(facts.work_issue,4646);assert.equal(facts.source_pr,4752);assert.equal(facts.merge_in_main,true);assert.equal(facts.files.length,1);
 });
+test('release source requires every production migration and excludes only registered foreign targets', () => {
+  const { state, io, required } = sourceBindingFixture();
+  state.linked = [{ number: required.work_issue }];
+  const production = 'supabase/migrations/20261225171839_designflow_factory_management.sql';
+  const sandbox = 'supabase/migrations/20261225171840_sandbox_catchup_factory_management.sql';
+  const unregistered = 'supabase/migrations/20990101000000_sandbox_named.sql';
+  const files = [production, sandbox, unregistered];
+  io.pages = () => files.map(filename => ({ filename, status: 'added' }));
+  io.content = () => '-- unchanged migration';
+
+  assert.deepEqual(sourceFacts(required, io).files.map(file => file.path), [production, unregistered]);
+
+  io.content = (_repo, path, ref) => path === sandbox && ref === state.pr.head.sha
+    ? '-- changed sandbox migration' : '-- unchanged migration';
+  assert.throws(() => sourceFacts(required, io), /changed after source approval/);
+});
 test('actual sourceFacts preserves real links and refuses conflicting or invalid fallback evidence',()=>{
  const linked=sourceBindingFixture();linked.state.linked=[{number:4646}];assert.equal(sourceFacts(linked.required,linked.io).work_issue,4646);
  for(const mutate of [f=>f.state.linked=[{number:99}],f=>f.state.linked=[{number:4646},{number:99}],f=>f.state.pr.body='Refs #4646',f=>f.state.pr.merged_at=null,f=>f.state.issueState='unknown',f=>f.state.completion.work_issue=99,f=>f.state.completion.migration_versions=[],f=>f.state.reserved=false]){const f=sourceBindingFixture();mutate(f);assert.throws(()=>sourceFacts(f.required,f.io));}

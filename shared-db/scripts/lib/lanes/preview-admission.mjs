@@ -14,6 +14,7 @@ import { REPO } from './constants.mjs'
 import { claimTitleIssues, claimTitleWorkIssue, claimWorkIssue } from './claim-maintenance.mjs'
 import { githubIo, main, validateOriginalPreviewApplyEvidence } from '../../manage-migration-coordination.mjs'
 import { sessionAuthorityRefusal } from '../session-authority.mjs'
+import { isForeignToMigrationTarget } from '../production-migration-targets.mjs'
 
 // THE CAPACITY HALF OF ONE FLOW SNAPSHOT ROW (issue #2301 Step 4). It is a named
 // function rather than an expression inside the snapshot because it now reads
@@ -139,9 +140,11 @@ export function deriveLivePreviewCandidate(issue,io,{claimNumber=null}={}){
   }
   else throw new LaneError(`claim #${claim.number} must have exactly one live pull request`)
   const head=pr.head.sha,prFiles=io.getPrFiles(pr.number),changed=prFiles.filter((file)=>file.status!=='removed').map((file)=>file.filename)
-  const migrations=changed.filter((file)=>/^supabase\/migrations\/\d{14}_[^/]+\.sql$/.test(file)),versions=migrations.map((file)=>path.basename(file).slice(0,14))
+  const migrations=changed.filter((file)=>/^supabase\/migrations\/\d{14}_[^/]+\.sql$/.test(file))
   if(!migrations.length)throw new LaneError('pull request has no added migration to prepare')
-  for(const row of claims)if(claimTitleWorkIssue(row.claim)===null&&versions.includes(row.lease.version))throw new LaneError(`open claim #${row.claim.number} with an invalid title protects recovery version ${row.lease.version}`)
+  const versions=migrations.filter(file=>!isForeignToMigrationTarget(file,'preview')).map(file=>path.basename(file).slice(0,14))
+  if(!versions.length)throw new LaneError('pull request has no added migration for shared preview')
+  for(const row of claims)if(claimTitleWorkIssue(row.claim)===null&&migrations.some(file=>path.basename(file).slice(0,14)===row.lease.version))throw new LaneError(`open claim #${row.claim.number} with an invalid title protects recovery version ${row.lease.version}`)
   const inventory=JSON.parse(io.getFileAt('config/orchestrator-global-invalidators-v1.json',head)),allFiles=new Set([...migrations,...changed.filter((file)=>/^(?:supabase\/tests\/|scripts\/production-verification-sidecars\/)/.test(file)),...inventory.files,'config/orchestrator-global-invalidators-v1.json'])
   const contents=new Map([...allFiles].map((file)=>[file,io.getFileAt(file,head)])),headTree=io.treeFiles(head),order=headTree.filter((file)=>/^supabase\/migrations\/\d{14}_[^/]+\.sql$/.test(file)).sort()
   // Preview readiness is structural evidence: classify the migration SQL itself, never its filename, and bind it to the claim's writes.
