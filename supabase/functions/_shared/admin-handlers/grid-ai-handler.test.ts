@@ -53,6 +53,7 @@ describe("handlePlanGridBulkEdit", () => {
     const [url, request] = fetchMock.mock.calls[0];
     expect(url).toBe("https://api.anthropic.com/v1/messages");
     expect(JSON.parse(request.body).tool_choice).toEqual({ type: "tool", name: "grid_bulk_edit" });
+    expect(JSON.parse(request.body).output_config).toEqual({ effort: "low" });
   });
 
   it("falls back to the assigned OpenAI model when the primary fails", async () => {
@@ -73,6 +74,22 @@ describe("handlePlanGridBulkEdit", () => {
     expect(await response.text()).toContain("OpenAI API error: 429");
   });
 
+  it("uses a fresh timeout for the fallback after a transport failure", async () => {
+    const fetchMock = vi.fn().mockRejectedValueOnce(new TypeError("connection reset")).mockResolvedValueOnce(openAiOk());
+    vi.stubGlobal("fetch", fetchMock);
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    try {
+      const response = await handlePlanGridBulkEdit(body);
+      expect(response.status).toBe(200);
+      await expect(response.json()).resolves.toMatchObject({ model: "gpt-6-luna" });
+      expect(timeout.mock.calls).toEqual([[15_000], [15_000]]);
+      expect(fetchMock.mock.calls[0][1].signal).toBe(timeout.mock.results[0].value);
+      expect(fetchMock.mock.calls[1][1].signal).toBe(timeout.mock.results[1].value);
+    } finally {
+      timeout.mockRestore();
+    }
+  });
+
   it("fails loudly with a named error when a central key is missing", async () => {
     fixture.keys = new Map();
     fixture.fallback = null;
@@ -84,14 +101,18 @@ describe("handlePlanGridBulkEdit", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("rejects a field that is not editable", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ content: [{ type: "tool_use", input: { field: "secret", value: 1, summary: "s" } }] }), { status: 200 }),
-      ),
-    );
+  it.each([
+    { field: "secret", value: 1, summary: "s" },
+    { field: "status", summary: "s" },
+    { field: "status", value: null, summary: {} },
+    { field: "status", value: [], summary: "s" },
+  ])("falls back after an invalid Anthropic plan (%j)", async (input) => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ content: [{ type: "tool_use", input }] })))
+      .mockResolvedValueOnce(openAiOk());
+    vi.stubGlobal("fetch", fetchMock);
     const response = await handlePlanGridBulkEdit(body);
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({ model: "gpt-6-luna" });
   });
 });
