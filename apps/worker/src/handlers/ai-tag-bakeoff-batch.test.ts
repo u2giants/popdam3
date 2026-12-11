@@ -69,7 +69,7 @@ test("a re-queued bake-off skips answers that already succeeded", async (t) => {
 test("a direct-only bake-off stores the Anthropic list-price estimate without an OpenRouter key", async (t) => {
   const model = "anthropic-direct/claude-haiku-5-5";
   const results: Array<Record<string, unknown>> = [];
-  setSharedPopdamKeysForTests({ anthropic: "test-anthropic-key" });
+  setSharedPopdamKeysForTests({ anthropic: "test-anthropic-key", straitly: "test-straitly-key" });
   setModelPoolForTests({ "anthropic-direct": [model] });
   t.after(() => {
     setSharedPopdamKeysForTests(null);
@@ -87,7 +87,8 @@ test("a direct-only bake-off stores the Anthropic list-price estimate without an
     if (url === "https://example.test/t.png") {
       return new Response("image", { headers: { "content-type": "image/png" } });
     }
-    if (url === "https://api.anthropic.com/v1/messages") {
+    // Haiku goes through Straitly's Anthropic-compatible endpoint (straitly-route.ts).
+    if (url === "https://api.straitly.ai/v1/messages") {
       completionCalls++;
       return Response.json({
         id: "msg_fixture",

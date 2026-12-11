@@ -74,7 +74,7 @@ test("chat outcomes attribute direct endpoints, preserve HTTP response status, a
     setStraitlyApiKeyForTests(null);
   });
   const call = (model: string) => withOpenRouterTask("tag", () => chatCompletion("test", { model, messages: [] }));
-  const openAiCall = call("openai/gpt-6-luna");
+  const openAiCall = call("openai/gpt-6-sol");
   await new Promise<void>((resolve) => setImmediate(resolve));
   t.mock.timers.tick(1_000);
   assert.ok(Array.isArray((await openAiCall).content));

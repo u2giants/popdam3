@@ -196,6 +196,7 @@ let cloudOpenAiApiKey = "";
 let cloudOpenAiRoute: "direct" | "openrouter" = "direct";
 let cloudMetaApiKey = "";
 let cloudScaleDownApiKey = "";
+let cloudStraitlyApiKey = "";
 let cloudAiTaskModels: Record<string, string> = {};
 let cloudModelPool: unknown = null;
 let cloudAiModels: AiModelDef[] = [];
@@ -361,7 +362,7 @@ const heartbeatCommandHandlers = createBridgeCommandHandlers({
     openAiApiKey: cloudOpenAiApiKey,
     openAiRoute: cloudOpenAiRoute,
     metaApiKey: cloudMetaApiKey,
-    scaleDownApiKey: cloudScaleDownApiKey,
+    scaleDownApiKey: cloudScaleDownApiKey, straitlyApiKey: cloudStraitlyApiKey,
     aiTaskModels: cloudAiTaskModels, modelPool: cloudModelPool,
   }),
   runAiSentinelScan: (assets) => runAiSentinelScan(assets, config.nasContainerMountRoot),
@@ -377,6 +378,7 @@ const heartbeatCommandHandlers = createBridgeCommandHandlers({
     openAiRoute: cloudOpenAiRoute,
     get metaApiKey() { return cloudMetaApiKey; },
     get scaleDownApiKey() { return cloudScaleDownApiKey; },
+      get straitlyApiKey() { return cloudStraitlyApiKey; },
     aiTaskModels: cloudAiTaskModels, modelPool: cloudModelPool,
   }),
   runCompatAudit,
@@ -742,7 +744,7 @@ function applyCloudConfig(cfg: CloudConfig) {
     const keys = applyCentralAiKeys(
       {
         anthropic: cloudAnthropicApiKey, google: cloudGoogleAiApiKey, openai: cloudOpenAiApiKey,
-        openrouter: cloudOpenRouterApiKey, meta: cloudMetaApiKey, scaledown: cloudScaleDownApiKey,
+        openrouter: cloudOpenRouterApiKey, meta: cloudMetaApiKey, scaledown: cloudScaleDownApiKey, straitly: cloudStraitlyApiKey,
       },
       cfg.ai as HeartbeatAiKeys,
       logger,
@@ -753,6 +755,7 @@ function applyCloudConfig(cfg: CloudConfig) {
     cloudOpenAiApiKey = keys.openai;
     cloudMetaApiKey = keys.meta;
     cloudScaleDownApiKey = keys.scaledown;
+    cloudStraitlyApiKey = keys.straitly ?? "";
     cloudOpenAiRoute = cfg.ai.openai_route === "openrouter" ? "openrouter" : "direct";
     if (cfg.ai.ai_task_models) cloudAiTaskModels = cfg.ai.ai_task_models;
     if ("model_pool" in cfg.ai) cloudModelPool = (cfg.ai as { model_pool?: unknown }).model_pool ?? null;
