@@ -3,7 +3,9 @@ import { serviceClient } from "../service-client.ts";
 import { centralKeyError, loadCentralPopdamKeys } from "../shared-ai-config.ts";
 
 const OPENROUTER_DECISIONS_URL = "https://openrouter.ai/api/alpha/decisions";
-const JEV_MODEL = "typesafe/jev-1.13";
+// Bake-off 2026-12-10 (docs/bake-offs/2026-12-10-master-data-matching-decision-models.md):
+// Liquid D1.3 Ultra replaced Jev; same Decisions API and answer shape.
+const JEV_MODEL = "liquid/d1.3-ultra";
 const MAX_CANDIDATES = 8;
 const MIN_SUGGESTION_CONFIDENCE = 0.7;
 const MIN_SUGGESTION_PROBABILITY = 0.6;
