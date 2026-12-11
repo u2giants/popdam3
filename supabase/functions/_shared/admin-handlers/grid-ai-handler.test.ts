@@ -1,0 +1,91 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const fixture = vi.hoisted(() => ({
+  keys: new Map<string, string>([["anthropic", "test-anthropic"], ["openai", "test-openai"]]),
+  primary: "anthropic-direct/claude-haiku-5-5" as string | null,
+  fallback: "openai/gpt-6-luna" as string | null,
+}));
+
+vi.mock("../http.ts", () => ({
+  json: (body: unknown, status = 200) => new Response(JSON.stringify(body), { status }),
+  err: (error: string, status = 400) => new Response(JSON.stringify({ ok: false, error }), { status }),
+}));
+vi.mock("../service-client.ts", () => ({ serviceClient: () => ({}) }));
+vi.mock("../shared-ai-config.ts", () => ({
+  loadCentralPopdamKeys: async () => ({
+    keys: fixture.keys,
+    status: { anthropic: fixture.keys.has("anthropic") ? "ok" : "missing", openai: fixture.keys.has("openai") ? "ok" : "missing" },
+    updatedAt: {},
+    runtime: { assignments: [{ feature_key: "grid_ai_helper", primary_model: fixture.primary, fallback_model: fixture.fallback }] },
+  }),
+  centralKeyError: (provider: string, status: string) => `CENTRAL_AI_KEY_UNAVAILABLE: ${provider} ${status}`,
+}));
+
+import { handlePlanGridBulkEdit, parseRoute } from "./grid-ai-handler.ts";
+
+const body = { page: "orders", instruction: "set status to Approved", fields: [{ key: "status", label: "Status" }] };
+const anthropicOk = () => new Response(JSON.stringify({ content: [{ type: "tool_use", input: { field: "status", value: "Approved", summary: "s" } }] }), { status: 200 });
+const openAiOk = () => new Response(JSON.stringify({ output_text: JSON.stringify({ field: "status", value: "Approved", summary: "s" }) }), { status: 200 });
+
+beforeEach(() => {
+  fixture.keys = new Map([["anthropic", "test-anthropic"], ["openai", "test-openai"]]);
+  fixture.primary = "anthropic-direct/claude-haiku-5-5";
+  fixture.fallback = "openai/gpt-6-luna";
+  vi.unstubAllGlobals();
+});
+
+describe("parseRoute", () => {
+  it("routes Anthropic ids to Anthropic direct with dashed versions", () => {
+    expect(parseRoute("anthropic-direct/claude-haiku-5-5")).toEqual({ provider: "anthropic", model: "claude-haiku-5-5" });
+    expect(parseRoute("anthropic/claude-haiku-5.5")).toEqual({ provider: "anthropic", model: "claude-haiku-5-5" });
+    expect(parseRoute("openai/gpt-6-luna")).toEqual({ provider: "openai", model: "gpt-6-luna" });
+  });
+});
+
+describe("handlePlanGridBulkEdit", () => {
+  it("uses the Anthropic primary with a forced tool call", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(anthropicOk());
+    vi.stubGlobal("fetch", fetchMock);
+    const response = await handlePlanGridBulkEdit(body);
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({ model: "claude-haiku-5-5", plan: { field: "status", value: "Approved" } });
+    const [url, request] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://api.anthropic.com/v1/messages");
+    expect(JSON.parse(request.body).tool_choice).toEqual({ type: "tool", name: "grid_bulk_edit" });
+  });
+
+  it("falls back to the assigned OpenAI model when the primary fails", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: {} }), { status: 529 }))
+      .mockResolvedValueOnce(openAiOk());
+    vi.stubGlobal("fetch", fetchMock);
+    const response = await handlePlanGridBulkEdit(body);
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({ model: "gpt-6-luna" });
+    expect(fetchMock.mock.calls[1][0]).toBe("https://api.openai.com/v1/responses");
+  });
+
+  it("returns the last error when every route fails", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 429 })));
+    const response = await handlePlanGridBulkEdit(body);
+    expect(response.status).toBe(502);
+    expect(await response.text()).toContain("OpenAI API error: 429");
+  });
+
+  it("fails loudly with a named error when a central key is missing", async () => {
+    fixture.keys = new Map();
+    fixture.fallback = null;
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const response = await handlePlanGridBulkEdit(body);
+    expect(response.status).toBe(503);
+    expect(await response.text()).toContain("CENTRAL_AI_KEY_UNAVAILABLE: anthropic");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects a field that is not editable", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ content: [{ type: "tool_use", input: { field: "secret", value: 1, summary: "s" } }] }), { status: 200 })));
+    const response = await handlePlanGridBulkEdit(body);
+    expect(response.status).toBe(400);
+  });
+});
