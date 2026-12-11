@@ -7,6 +7,7 @@ import {gzipSync,gunzipSync} from 'node:zlib'
 import {execFileSync} from 'node:child_process'
 import {ghJson} from './lanes/github-wire.mjs'
 import {currentRepository,isThisRepositoryOrHistorical} from './repository-identity.mjs'
+import {isForeignToMigrationTarget} from './production-migration-targets.mjs'
 const APPLY_PATH='.github/workflows/shared-supabase-migrations.yml'
 const RECOVERY_PATH='.github/workflows/production-catalog-verification-recovery.yml'
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
@@ -74,13 +75,15 @@ export function verifyProductionEvidence(evidence,io,read=ghJson,repository=curr
   const recoveryArtifact=(read(['api',`repos/${repository}/actions/runs/${recoveryMatch[2]}/artifacts`])?.artifacts??[]).find(row=>Number(row.id)===evidence.production_recovery_artifact_id)
   if(!recoveryArtifact)return false
   const recovered=io.readArtifactFiles(repository,recoveryArtifact.id,['production-catalog-recovery-binding.json','production-catalog-verification.json','production-ledger-recovery.txt'])
-  const versions=io.getPrFiles(Number(evidence.merge_pr)).map(file=>/^supabase\/migrations\/(\d{14})_[^/]+\.sql$/.exec(String(file?.filename??''))?.[1]).filter(Boolean)
+  const versions=io.getPrFiles(Number(evidence.merge_pr))
+   .filter(file=>!isForeignToMigrationTarget(file?.filename,'production'))
+   .map(file=>/^supabase\/migrations\/(\d{14})_[^/]+\.sql$/.exec(String(file?.filename??''))?.[1]).filter(Boolean)
   try{return matchesCatalogRecovery({evidence,applyRun:run,recoveryRun,recoveryArtifact,binding:JSON.parse(recovered.get('production-catalog-recovery-binding.json')),catalog:JSON.parse(recovered.get('production-catalog-verification.json')),versions,manifest:JSON.parse(original.get('migration-content-manifest.json')),jobs:read(['api',`repos/${repository}/actions/runs/${match[2]}/jobs?per_page=100`]),ledgerBefore:original.get('production-ledger-before.txt'),ledgerAfter:original.get('production-ledger-after.txt'),ledgerLive:recovered.get('production-ledger-recovery.txt')})}catch{return false}
 }
 
 // Separate present-state evidence. Never interprets this as a historical apply delta.
 export const CURRENT_LIVE_KIND='shared-db-current-live-reverification/v1'
-export const CURRENT_LIVE_TRUSTED_PATHS=['.github/workflows/production-catalog-verification-recovery.yml','scripts/lib/production-apply-artifact-name.mjs','scripts/designflow-db-release.mjs','scripts/lib/production-catalog-recovery.mjs','scripts/lib/current-live-attestation.mjs','scripts/production_catalog_recovery_evidence.py','scripts/production_catalog_verification.py','scripts/review_finding_hold.py','scripts/check-applied-migration-edit.mjs','scripts/atomic_migration_apply.py']
+export const CURRENT_LIVE_TRUSTED_PATHS=['.github/workflows/production-catalog-verification-recovery.yml','scripts/lib/production-apply-artifact-name.mjs','scripts/lib/production-migration-targets.mjs','scripts/designflow-db-release.mjs','scripts/lib/production-catalog-recovery.mjs','scripts/lib/current-live-attestation.mjs','scripts/production_catalog_recovery_evidence.py','scripts/production_catalog_verification.py','scripts/review_finding_hold.py','scripts/check-applied-migration-edit.mjs','scripts/atomic_migration_apply.py']
 const SHA=/^[a-f0-9]{40}$/
 const HEX=/^[a-f0-9]{64}$/
 const APPLY_JOBS=['SQL migration guards','Production apply review (immutable evidence + hard guards)','Production apply (automatic evidence gates)']
@@ -228,7 +231,8 @@ export function verifyCurrentLiveEvidence(e,io,read=ghJson,repository=currentRep
   if(linked.length!==1||Number(linked[0].number)!==e.work_issue)return false
   const pr=io.getPr(e.merge_pr)
   if(pr.base?.ref!=='main'||!pr.merged_at||pr.head?.sha!==b.source.head_sha||pr.merge_commit_sha!==e.merge_sha||!io.mergeCommitInMain(e.merge_sha))return false
-  const sourceFiles=io.getPrFiles(e.merge_pr).filter(f=>/^supabase\/migrations\/\d{14}_[^/]+\.sql$/.test(f.filename))
+  const sourceFiles=io.getPrFiles(e.merge_pr).filter(f=>
+   /^supabase\/migrations\/\d{14}_[^/]+\.sql$/.test(f.filename)&&!isForeignToMigrationTarget(f.filename,'production'))
   if(sourceFiles.length!==b.source.migrations.length)return false
   for(const m of b.source.migrations){
    if(!sourceFiles.some(f=>f.filename===m.path&&f.status==='added'))return false

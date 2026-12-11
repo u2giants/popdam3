@@ -147,6 +147,15 @@ function nativeLiveFixture(){
  return {x,e,run,artifact,files,io,read,prove:()=>approval};
 }
 test('native current-live route verifies trusted certificate without a database call',()=>{const f=nativeLiveFixture();assert.equal(verifyCurrentLiveEvidence(f.e,f.io,f.read,'popcre/shared-db',f.prove,()=>f.files,()=>f.files),true)})
+test('native current-live expects the exact production subset of a mixed-target source',()=>{
+ const f=nativeLiveFixture(),originalFiles=f.io.getPrFiles;
+ let companion='supabase/migrations/20261225171840_sandbox_catchup_factory_management.sql';
+ f.io.getPrFiles=()=>[...originalFiles(),{filename:companion,status:'added'}];
+ const verify=()=>verifyCurrentLiveEvidence(f.e,f.io,f.read,'popcre/shared-db',f.prove,()=>f.files,()=>f.files);
+ assert.equal(verify(),true);
+ companion='supabase/migrations/20990101000000_sandbox_named.sql';
+ assert.equal(verify(),false);
+})
 for(const [name,change] of Object.entries({
  'foreign certificate':f=>f.e.production_reverification_evidence='https://github.com/foreign/repo/actions/runs/40',
  'wrong certificate kind':f=>f.e.production_proof_kind='legacy',

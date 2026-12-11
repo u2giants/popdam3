@@ -3628,6 +3628,19 @@ test('preview preparation classifies migration SQL, not filenames, and binds it 
   { const noScope=mergedRehearsalIo().io; noScope.getIssue=()=>({body:'no scope fence here'}); assert.throws(()=>deriveLivePreviewCandidate(1769,noScope),/issue #1769 has no db-work-scope block; add exactly one before preparing preview dispatch/) }
 })
 
+test('shared preview applies only its migrations and admits structural writes from the whole source',()=>{
+  const {io,version}=mergedRehearsalIo()
+  const sandbox='supabase/migrations/20261225171840_sandbox_catchup_factory_management.sql'
+  const originalFiles=io.getPrFiles,originalRead=io.getFileAt
+  io.getPrFiles=()=>[...originalFiles(),{filename:sandbox,status:'added'}]
+  let sandboxSql='create table plm.wwe_property();'
+  io.getFileAt=(file)=>file===sandbox?sandboxSql:originalRead(file)
+  const result=deriveLivePreviewCandidate(1769,io)
+  assert.equal(result.manifest.preview_allowlist,version)
+  sandboxSql='create table plm.unclaimed_factory_table();'
+  assert.throws(()=>deriveLivePreviewCandidate(1769,io),/not all covered by claim/)
+})
+
 test('an already-applied merged claim receives validated evidence before route selection',()=>{
   const {io,mainSha,version}=mergedRehearsalIo()
   Object.assign(io,immutablePreviewApplyIo())
