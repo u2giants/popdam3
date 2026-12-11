@@ -40,6 +40,7 @@ import {
   type DurableBatchProvider,
   type PreparedProviderBatch,
   type ProviderBatchResultItem,
+  providerBatchTerminalReason,
 } from "../batch-provider.js";
 import { PreSubmissionError } from "../batch-submission-error.js";
 import { RepairNotAuthorizedError, RepairUnavailableError, safeRepairReason, structuredBatchResult } from "../batch-result-repair.js";
@@ -852,7 +853,7 @@ async function handleDurableBatchTag(
     // Record every unapplied item as a per-item failure and finish the job, so
     // the receipt-proven clear advances past it. (Failing the operation instead
     // would strand it: the database never lets a live pointer be dropped.)
-    const reason = `Provider batch ${record.status}`;
+    const reason = providerBatchTerminalReason(record);
     const at = new Date().toISOString();
     const pendingItems = (job.items ?? []).filter((item) => item.status !== "applied" && item.status !== "failed_terminal");
     return {
