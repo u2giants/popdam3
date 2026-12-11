@@ -22,7 +22,8 @@ import { logger } from "../logger.js";
 import { centralKeyErrorMessage, getCentralKeyStatus, getSharedPopdamFeature, getSharedPopdamKey } from "../shared-ai-config.js";
 import { isMetaDirectModel, isTerminalMetaModelApiError, metaChatCompletion, metaModelId } from "../meta-model-api.js";
 import { getMetaApiKey, getStraitlyApiKey } from "../provider-api-key.js";
-import { anthropicClientFor } from "../anthropic-direct.js";
+import { anthropicClientFor, anthropicKeyFor } from "../anthropic-direct.js";
+import { runOnRoute, type RouteEndpoint } from "../ai-endpoint-route.js";
 import { isStraitlyForcedModel } from "../straitly-route.js";
 import type { BatchResult, OpState } from "../types.js";
 
@@ -294,12 +295,12 @@ export function batchCheckDue(pending: Pick<PendingRichPdfBatch, "submitted_at" 
 }
 
 const anthropicClients = new Map<string, Anthropic>();
-/** Haiku goes through Straitly's Anthropic-compatible endpoint (straitly-route.ts); other Claude models to Anthropic. */
-function anthropic(apiKey: string, model: string): Anthropic {
-  const cacheKey = `${isStraitlyForcedModel(model) ? "straitly" : "anthropic"}:${apiKey}`;
+/** Messages client for one endpoint of the central route (ai-endpoint-route.ts). */
+function anthropic(apiKey: string, endpoint: RouteEndpoint): Anthropic {
+  const cacheKey = `${endpoint}:${apiKey}`;
   let client = anthropicClients.get(cacheKey);
   if (!client) {
-    client = anthropicClientFor(model, apiKey, { maxRetries: 4 });
+    client = anthropicClientFor(endpoint, apiKey, { maxRetries: 4 });
     anthropicClients.set(cacheKey, client);
   }
   return client;
@@ -406,7 +407,9 @@ async function readDirect(apiKey: string, items: RichPdfApplyItem[], groups: Set
     if (!row?.extracted_text) outcome = { error: "PDF text no longer available" };
     else {
       try {
-        const message = await anthropic(apiKey, model).messages.create(richPdfRequestParams(richPdfUserMessage(item.doc_kind, row.filename ?? "", row.extracted_text), model));
+        // Central route: Anthropic direct first, Straitly when the direct credit runs out.
+        const params = richPdfRequestParams(richPdfUserMessage(item.doc_kind, row.filename ?? "", row.extracted_text), model);
+        const message = await runOnRoute(model, async (endpoint) => anthropic(await anthropicKeyFor(endpoint), endpoint).messages.create(params));
         outcome = { text: messageText(message) };
       } catch (e) { outcome = { error: (e as Error).message }; }
     }
