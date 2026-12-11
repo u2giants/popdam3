@@ -228,6 +228,7 @@ describe("provider registry resolution", () => {
     const observations: ProviderObservationInput[] = [];
     setObservationReporterForTests((obs) => { observations.push(obs); });
 
+    setZaiCodingForTests(null, 0); // subscription off: this test covers the OpenRouter route (#1955)
     const seenBodies: Array<Record<string, unknown>> = [];
     const originalFetch = globalThis.fetch;
     globalThis.fetch = async (_url, init) => {
@@ -271,6 +272,7 @@ describe("provider registry resolution", () => {
       assert.equal(observations[0].taskScope, "structured_vision_tagging");
       assert.equal(observations[0].outcome, "ok");
     } finally {
+      resetZaiCodingForTests();
       globalThis.fetch = originalFetch;
     }
   });

@@ -351,6 +351,7 @@ test("timeouts that keep happening past maxWaitMs stop retrying and throw (revie
 async function runFilterLoop(hosts: Array<string | null>, provider?: Record<string, unknown>) {
   const { callTagAssetModel } = await import("./handlers/ai-tagging-shared.js");
   resetZaiCodingForTests();
+  setZaiCodingForTests(null, 0); // subscription off: these tests cover the OpenRouter route (#1955)
   const original = globalThis.fetch;
   const ignores: unknown[] = [];
   let i = 0;
