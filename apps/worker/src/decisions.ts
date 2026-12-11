@@ -9,7 +9,7 @@
  * - SubQ Decisions API (`https://api.subq.ai/v1/systemone`) for
  *   `subq-direct/subq-snap-*` models.
  *
- * Chosen by the 2026-12-08 bake-off (docs/decisions/2026-12-08-erp-sorting-decision-model.md).
+ * Chosen by the 2026-12-08 bake-off (docs/bake-offs/2026-12-08-erp-sorting-decision-model.md).
  */
 import { getProviderRegistryDirective, mergeProviderWithRegistry, PROVIDER_REGISTRY_UNAVAILABLE } from "./provider-registry.js";
 import { requirePooledModel } from "./model-pool.js";

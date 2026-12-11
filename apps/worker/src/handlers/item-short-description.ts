@@ -7,7 +7,7 @@
  * enqueues this operation whenever a short description is missing or stale.
  *
  * Models were picked by the 2026-12-08 bake-off
- * (docs/decisions/2026-12-08-short-description-writer-model.md):
+ * (docs/bake-offs/2026-12-08-short-description-writer-model.md):
  * admin_config.AI_TASK_MODELS.item_short_description (SubQ Savant 1.4), and
  * item_short_description_fallback (DeepSeek V4.1 Flash 1017, a separate provider)
  * for any item the primary fails. Blank settings use DEFAULT_SHORT_DESCRIPTION_MODEL.

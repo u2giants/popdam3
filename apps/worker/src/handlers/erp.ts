@@ -44,7 +44,7 @@ const ERP_ITEM_PROMPT_VERSION = "v3";
 const DEFAULT_CLASSIFICATION_MODEL = "anthropic/claude-haiku-4.5";
 /**
  * Product-category sorting models, picked by the 2026-12-08 bake-off
- * (docs/decisions/2026-12-08-erp-sorting-decision-model.md): Liquid D1.3 Ultra
+ * (docs/bake-offs/2026-12-08-erp-sorting-decision-model.md): Liquid D1.3 Ultra
  * first, SubQ Snap 1.3 (a separate provider) when it fails. Overridden by
  * AI_TASK_MODELS.erp_classification_batch / erp_classification_batch_fallback.
  */

@@ -111,7 +111,7 @@ async function transcribeWithScaleDown(base64: string, apiKey: string): Promise<
 /**
  * Runs AI_TASK_MODELS.pdf_extraction; if that call fails and
  * pdf_extraction_fallback is set, runs the fallback once (bake-off 2026-12-08:
- * docs/decisions/2026-12-08-pdf-extraction-model-bakeoff.md). A Model Pool
+ * docs/bake-offs/2026-12-08-pdf-extraction-model-bakeoff.md). A Model Pool
  * refusal is never failed over: an unticked model is a configuration error.
  */
 export function isStraitlyForcedModel(model: string): boolean {
