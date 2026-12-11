@@ -97,6 +97,8 @@ export function toStraitlyRequest(request: ChatCompletionRequest): Record<string
 }
 const DEFAULT_TIMEOUT_MS = 60_000;
 const MAX_BATCH_REQUESTS = 100;
+/** OpenRouter's batch providers cap each request's custom_id at 64 characters (#1940). */
+export const MAX_BATCH_CUSTOM_ID_LENGTH = 64;
 const MAX_RETRIES = 2;
 
 export class OpenRouterError extends Error {
@@ -208,7 +210,12 @@ export function buildOpenRouterBatchPayload(items: OpenRouterBatchSubmission[]) 
     throw new Error(`OpenRouter batch requires 1-${MAX_BATCH_REQUESTS} requests`);
   }
   const baseModel = baseModelId(items[0].request.model);
-  for (const { request } of items) assertBatchCompatibleMedia(request.messages);
+  for (const { customId, request } of items) {
+    if (!customId || customId.length > MAX_BATCH_CUSTOM_ID_LENGTH) {
+      throw new Error(`OpenRouter batch custom_id must be 1-${MAX_BATCH_CUSTOM_ID_LENGTH} characters`);
+    }
+    assertBatchCompatibleMedia(request.messages);
+  }
   return {
     endpoint: "/v1/chat/completions",
     model: baseModel,

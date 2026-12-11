@@ -685,10 +685,9 @@ async function handleDurableBatchTag(
       const last = candidates[candidates.length - 1];
       nextCursor = encodeAiTagCursor({ tier: last.primary_sort_tier!, id: last.id });
     }
-    const runId = opState.run_id ?? "unassigned";
     const draftItems = candidates.map((asset) => ({
       asset_id: asset.id,
-      custom_id: `popdam:${runId}:${asset.id}:${outputMethod}:0`,
+      custom_id: `a:${asset.id}:${outputMethod}`,
       status: "prepared" as const,
       filename: asset.filename,
       relative_path: asset.relative_path,

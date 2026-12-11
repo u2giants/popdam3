@@ -664,10 +664,9 @@ async function handleDurableGroupProfiles(
         ? { ok: true, done: nextExplicitOffset >= groupIds.length, profiled: 0, skipped: requestedCount, failed: 0, nextOffset: nextExplicitOffset }
         : { ok: true, done: true, profiled: 0, skipped: 0, failed: 0, nextOffset: opState.cursor ?? 0 };
     }
-    const runId = opState.run_id ?? "unassigned";
     const draftItems: GroupJobItem[] = groups.map((group) => ({
       style_group_id: group.id,
-      custom_id: `popdam-group:${runId}:${group.id}:${outputMethod}:0`,
+      custom_id: `g:${group.id}:${outputMethod}`,
       status: "prepared",
       sku: group.sku,
     }));
