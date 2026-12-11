@@ -143,7 +143,10 @@ async function transcribeWithStraitly(base64: string, model: string, apiKey: str
   const choice = data.choices?.[0];
   if (choice?.message?.refusal || choice?.finish_reason === "content_filter") throw new Error("Straitly refused PDF transcription");
   if (!choice?.message || typeof choice.message.content !== "string") throw new Error("Straitly returned a malformed PDF transcription response");
-  return choice.message.content.trim();
+  if (choice.finish_reason === "length") throw new Error("Straitly PDF transcription hit the output token limit");
+  const text = choice.message.content.trim();
+  if (!text) throw new Error("Straitly returned an empty PDF transcription");
+  return text;
 }
 
 async function transcribeWithAnthropic(base64: string, model: string, apiKey: string): Promise<string> {
