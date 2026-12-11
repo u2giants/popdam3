@@ -10,6 +10,7 @@ every section below lives in [`docs/agents-reference.md`](docs/agents-reference.
 (same section names), and the deep-dive docs under `docs/` it points to.
 
 Before changing anything, search the `decision` section of `docs/INDEX.md` for your topic and open only the matching files in `docs/decisions/`; settled owner rulings and design decisions live there and must not be contradicted.
+Model bake-off records (comparisons and their results, including model decisions settled by a bake-off) live in [`docs/bake-offs/`](docs/bake-offs/README.md); check its register before running or repeating a model comparison.
 
 Every new Markdown file opens with the four-key header (`summary`, `kind`,
 `status`, `read-when`); then regenerate the index with
