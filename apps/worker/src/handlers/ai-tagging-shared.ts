@@ -21,6 +21,7 @@ import { getRuntimeModelCapabilities } from "../model-capabilities.js";
 import { isHardProviderPin } from "../provider-registry.js";
 import { requirePooledModel } from "../model-pool.js";
 import { anthropicDirectCapabilities, anthropicDirectChatCompletion, getAnthropicDirectApiKey, isAnthropicDirectModel, isTerminalAnthropicDirectError } from "../anthropic-direct.js";
+import { BatchSchemaValidationError } from "../batch-result-repair.js";
 import { executeStructuredOutput, type OutputAttempt } from "../structured-output.js";
 import {
   TAG_ASSET_SCHEMA,
@@ -201,7 +202,7 @@ export function validateTagAssetData(value: Record<string, unknown>, mode: strin
     }
   }
   if (errors.length > 0) {
-    throw new Error(`Model returned invalid ${mode} tag data: ${errors.join("; ")}`);
+    throw new BatchSchemaValidationError(`${mode} tag data`, errors);
   }
 }
 
