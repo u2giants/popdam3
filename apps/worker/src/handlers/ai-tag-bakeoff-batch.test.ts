@@ -1,3 +1,5 @@
+import { setModelRoutesForTests } from "../ai-endpoint-route.js";
+setModelRoutesForTests([]);
 import { setSharedPopdamKeysForTests } from "../shared-ai-config.js";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -87,8 +89,8 @@ test("a direct-only bake-off stores the Anthropic list-price estimate without an
     if (url === "https://example.test/t.png") {
       return new Response("image", { headers: { "content-type": "image/png" } });
     }
-    // Haiku goes through Straitly's Anthropic-compatible endpoint (straitly-route.ts).
-    if (url === "https://api.straitly.ai/v1/messages") {
+    // Haiku goes to Anthropic direct first (central route, ai-endpoint-route.ts).
+    if (url === "https://api.anthropic.com/v1/messages") {
       completionCalls++;
       return Response.json({
         id: "msg_fixture",

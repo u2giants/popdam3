@@ -1,3 +1,5 @@
+import { setModelRoutesForTests } from "./ai-endpoint-route.js";
+setModelRoutesForTests([]);
 import test from "node:test";
 import assert from "node:assert/strict";
 import { classifyOpenRouterError, flushOpenRouterCallLog, recordOpenRouterCall, recordOpenRouterSchema, withOpenRouterTask } from "./openrouter-call-log.js";

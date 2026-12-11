@@ -1,3 +1,5 @@
+import { setModelRoutesForTests } from "../ai-endpoint-route.js";
+setModelRoutesForTests([]);
 import assert from "node:assert/strict";
 import { test } from "node:test";
 const { setSharedPopdamKeysForTests } = await import("../shared-ai-config.js");
@@ -30,7 +32,7 @@ test("an overdue PDF batch checkpoints unfinished work and uses current asset de
     if (url.pathname.includes("/messages/batches") || url.pathname === "/test-results") {
       assert.equal(url.hostname, "api.anthropic.com");
     }
-    if (url.pathname === "/v1/messages") assert.equal(url.hostname, "api.straitly.ai");
+    if (url.pathname === "/v1/messages") assert.equal(url.hostname, "api.anthropic.com");
     switch (url.pathname) {
       case "/rest/v1/admin_config":
         if (init?.method === "POST") {
