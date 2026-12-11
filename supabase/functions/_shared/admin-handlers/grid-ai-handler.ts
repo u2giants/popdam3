@@ -11,11 +11,11 @@ type Field = { key: string; label: string };
 function isValidPlan(plan: unknown, fields: Field[]): boolean {
   if (!plan || typeof plan !== "object" || Array.isArray(plan)) return false;
   const { field, value, summary } = plan as Record<string, unknown>;
-  return Object.keys(plan).length === 3
-    && Object.hasOwn(plan, "value")
-    && fields.some((allowed) => allowed.key === field)
-    && typeof summary === "string"
-    && (value === null || typeof value === "string" || typeof value === "boolean" || Number.isFinite(value));
+  return Object.keys(plan).length === 3 &&
+    Object.hasOwn(plan, "value") &&
+    fields.some((allowed) => allowed.key === field) &&
+    typeof summary === "string" &&
+    (value === null || typeof value === "string" || typeof value === "boolean" || Number.isFinite(value));
 }
 
 function outputText(payload: Record<string, unknown>): string {
