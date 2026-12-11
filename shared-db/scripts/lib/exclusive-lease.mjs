@@ -44,7 +44,7 @@ export const LEASE_BLOCK_VERSION = 1
 // first line of the owner commit message: that function refuses to free any mutex
 // whose message it does not recognise, so a new format would make a crash DURING
 // acquisition — mutex held, exclusive ref possibly created — permanently
-// unrecoverable by .github/workflows/recover-author-mutex.yml.
+// unrecoverable by .github/workflows/recover-exclusive-db-lane.yml (action: author-mutex).
 export const RECOGNIZED_PREFIX = 'db-coordination'
 
 // Grace after a run is conclusively finished, before its lane may be taken over.

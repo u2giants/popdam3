@@ -34,7 +34,7 @@ test('actionable fingerprint ignores workflow identity and ordering',()=>{assert
 
 test('workflow keeps unknown/manual failures red and gates automatic success on durable publication', async()=>{
   const {readFileSync}=await import('node:fs')
-  const s=readFileSync(new URL('../.github/workflows/migration-ledger-drift.yml',import.meta.url),'utf8')
+  const s=readFileSync(new URL('../.github/workflows/sync.yml',import.meta.url),'utf8')
   assert.match(s,/REPORT_CODE.*-ne.*CODE/)
   assert.match(s,/EVENT_NAME.*= "push".*EVENT_NAME.*= "schedule"/)
   assert.match(s,/if: steps\.check\.outputs\.drift == 'true'/)
@@ -85,7 +85,7 @@ test('drift, preview, invalid data or bad run identity never close an alarm', ()
 test('close that does not read back closed refuses success', () => { const f = clearFixture([{number:6740,title:TITLE,state:'open'}]); f.io.closeIssue=()=>{}; assert.throws(()=>clearAlarms(clearArgs(clean()), f.io), /did not close/) })
 test('workflow clears only on verified exit 0 production result', async () => {
   const { readFileSync } = await import('node:fs')
-  const s = readFileSync(new URL('../.github/workflows/migration-ledger-drift.yml', import.meta.url), 'utf8')
+  const s = readFileSync(new URL('../.github/workflows/sync.yml', import.meta.url), 'utf8')
   assert.match(s, /0\)\n\s+echo "No drift."\n\s+if \[ "\$TARGET" = "production" \]; then echo "clean=true"/)
   assert.match(s, /if: steps\.check\.outputs\.clean == 'true'/)
   assert.match(s, /report-ledger-drift-alarm\.mjs --clear \/tmp\/drift\.json/)

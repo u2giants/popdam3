@@ -83,7 +83,7 @@ Published contract, bounded implementation, adversarial checks passing, exact-he
 
 ## 14. Observed model comparison
 
-The original delegation split two Luna High and two Luna Extra High lanes, but the lanes covered different work and did not expose comparable token or cost measurements. That is not a controlled effort-level comparison. The follow-through used Luna High for CI diagnosis, reconciliation, independent audit and live-proof preparation. High found a concrete historical carried-slot replacement defect after initial reconciliation, and supplied a bounded repair with behavioral regression coverage. Extra High therefore has no demonstrated advantage on this job; High is the default for scoped mechanical work, with coordinator decisions and independent formal review retained. A stronger effort setting should be selected only when a comparable task shows fewer material errors or less coordinator correction at an acceptable measured cost. These observations do not establish a general speed or quality ranking.
+The observed High vs Extra High effort comparison is recorded in [the bake-off register](evals/bakeoffs/2026-10-14-luna-high-vs-extra-high-review-recovery.md).
 
 ## 15. Delivery continuation
 

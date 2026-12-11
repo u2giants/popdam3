@@ -134,7 +134,8 @@ test('the real .github/workflows directory passes the guard', () => {
   const result = checkWorkflowDirectory(REAL_DIR)
   assert.deepEqual(result.problems, [])
   assert.ok(result.ok)
-  assert.ok(result.files.length >= 40, `expected the real workflow directory to be non-trivial (found ${result.files.length})`)
+  // #7597 consolidated the folder below 35 files (CI 6.1); 20 still proves a real tree.
+  assert.ok(result.files.length >= 20, `expected the real workflow directory to be non-trivial (found ${result.files.length})`)
 })
 
 test('a marker-corrupted COPY of the real directory is refused (never touch the real files)', () => {

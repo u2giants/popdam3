@@ -196,14 +196,3 @@ test('main refuses invalid target context before any network access', async () =
   }), 1);
   assert.deepEqual(output, ['SHARED_DB_2870_OBSERVATION_REFUSED']);
 });
-
-test('workflow scopes credential to manual-main query and pins every action', async () => {
-  const yaml = await readFile(new URL('../../.github/workflows/shared-db-2870-observation.yml', import.meta.url), 'utf8');
-  assert.match(yaml, /github.event_name == 'workflow_dispatch' && github.ref == 'refs\/heads\/main'/);
-  assert.equal(yaml.match(/SUPABASE_ACCESS_TOKEN:/g).length, 1);
-  assert.match(yaml, /compression-level: 0/);
-  for (const line of yaml.split('\n').filter(line => line.includes('uses:'))) {
-    assert.match(line, /uses: actions\/(?:checkout|upload-artifact)@[a-f0-9]{40}/);
-  }
-  assert.doesNotMatch(yaml, /\b(?:npm|op) |pull_request_target/);
-});

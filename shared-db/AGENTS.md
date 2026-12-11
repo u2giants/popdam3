@@ -59,6 +59,7 @@ Then load additional docs only when relevant:
 | App migration / consumer impact | [`docs/app-migration-notes/`](docs/app-migration-notes/) for that app | Other apps' notes |
 | Work in a subfolder with its own README | `AGENTS.md`, that folder README, and only broader docs it names | Other folder READMEs |
 | Claude Code session | `CLAUDE.md`, then `AGENTS.md` | Other docs unless the task requires them |
+| Compare models or tools (bake-off) | [`evals/bakeoffs/README.md`](evals/bakeoffs/README.md) | Unrelated plans |
 | Documentation-only cleanup | `AGENTS.md`, `README.md`, affected docs under `docs/` | Source files except to verify accuracy |
 
 Rules: this map is task-based; do not load every `.md` file. Historical

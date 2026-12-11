@@ -61,7 +61,7 @@ export function main() {
   try {
     const document = readFileSync(new URL('../docs/agents/current-workflow.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
     const activation = JSON.parse(readFileSync(new URL('../config/production-risk-policy-activation.json', import.meta.url), 'utf8'))
-    const approvalSource = readFileSync(new URL('../.github/workflows/ai-review.yml', import.meta.url), 'utf8')
+    const approvalSource = readFileSync(new URL('../.github/workflows/repo-automation.yml', import.meta.url), 'utf8')
     checkPolicy(document, expectedPolicy({ activation, approvalSource }))
     checkRouting({ agents: readFileSync(new URL('../AGENTS.md', import.meta.url), 'utf8'), coordination: readFileSync(new URL('../docs/agents/section-4-anti-collision-rules.md', import.meta.url), 'utf8') })
     console.log('Current workflow policy matrix matches implementation and cited owner rulings.')

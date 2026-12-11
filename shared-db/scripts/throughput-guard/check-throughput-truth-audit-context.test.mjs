@@ -116,7 +116,11 @@ test('context migration preserves every historical identity hash verdict and rea
   const pureDataRetirements = JSON.parse(fs.readFileSync(path.join(root, 'docs/verification/throughput-retired-identity-sites-5932.json'), 'utf8'));
   assert.equal(pureDataRetirements.schema_version, 1);
   assert.equal(pureDataRetirements.retired_by_issue, 5932);
-  assertHistoricalDispositions(historical, current, [...lineEndingRetirements.sites, ...pureDataRetirements.sites, ...leanCoreRetirements.sites, ...archive.sites, ...authorityRetirements.sites, ...historicalMgRetirements.sites, ...orchestratorRetirements.sites, ...strikeRetirements.sites, ...reconciliationRetirements.sites, ...skillDriftRetirements.sites, ...stageFRetirements.sites]);
+  // #7597: two workflow files folded into others to cut the workflow folder below 35 files.
+  const workflowFoldRetirements = JSON.parse(fs.readFileSync(path.join(root, 'docs/verification/throughput-retired-identity-sites-7597.json'), 'utf8'));
+  assert.equal(workflowFoldRetirements.schema_version, 1);
+  assert.equal(workflowFoldRetirements.retired_by_issue, 7597);
+  assertHistoricalDispositions(historical, current, [...workflowFoldRetirements.sites, ...lineEndingRetirements.sites, ...pureDataRetirements.sites, ...leanCoreRetirements.sites, ...archive.sites, ...authorityRetirements.sites, ...historicalMgRetirements.sites, ...orchestratorRetirements.sites, ...strikeRetirements.sites, ...reconciliationRetirements.sites, ...skillDriftRetirements.sites, ...stageFRetirements.sites]);
 });
 
 test('historical identity retirement refuses unexplained loss and changed verdicts', () => {
