@@ -16,7 +16,7 @@ sealed store (`core.ai_app_provider_key`, read through
 Railway env var for them. `admin-api set-config` refuses those names.
 SubQ, Straitly and Z.ai Coding are "key-only" providers in the Portal: it stores
 their keys but has no model catalog for them. Their non-secret settings
-(`STRAITLY_ROUTING`, `ZAI_CODING_CONCURRENCY`, `ZAI_CODING_ONLY`) stay in
+(`STRAITLY_ROUTING` — `"off"` since 2026-12-10, see [decision](../decisions/2026-12-10-straitly-not-used.md) — `ZAI_CODING_CONCURRENCY`, `ZAI_CODING_ONLY`) stay in
 `admin_config`. DeepSeek models run through OpenRouter; there is no DeepSeek key.
 
 Not AI provider accounts, so not in the Portal: `TEXT_EMBED_KEY` (PopDAM's own
