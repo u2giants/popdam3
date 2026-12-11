@@ -41,7 +41,7 @@ import {
   providerBatchTerminalReason,
 } from "../batch-provider.js";
 import { PreSubmissionError } from "../batch-submission-error.js";
-import { RepairNotAuthorizedError, RepairUnavailableError, safeRepairReason, structuredBatchResult } from "../batch-result-repair.js";
+import { BatchSchemaValidationError, RepairNotAuthorizedError, RepairUnavailableError, safeRepairReason, structuredBatchResult } from "../batch-result-repair.js";
 import { buildStructuredOutputPlan, getRuntimeModelCapabilities, type StructuredOutputMethod } from "../model-capabilities.js";
 import { applyMaxTokensCap, batchRepairProvider, getProviderRegistryDirective, mergeProviderWithRegistry, PROVIDER_REGISTRY_UNAVAILABLE } from "../provider-registry.js";
 import { executeStructuredOutput } from "../structured-output.js";
@@ -171,7 +171,7 @@ export function validateStyleGroupProfileData(value: Record<string, unknown>, mo
       if (!tag) errors.push("every group tag must have a non-empty tag");
       else normalized.push(tag);
       if (typeof item.category !== "string" || !GROUP_TAG_CATEGORIES.includes(item.category)) {
-        errors.push(`group tags must use a group-only category (got ${String(item.category)})`);
+        errors.push("group tags must use a group-only category");
       }
       if (typeof item.confidence !== "number" || item.confidence < 0 || item.confidence > 1) {
         errors.push("every group tag confidence must be between 0 and 1");
@@ -186,7 +186,7 @@ export function validateStyleGroupProfileData(value: Record<string, unknown>, mo
     }
     if (new Set(normalized).size !== normalized.length) errors.push("group tags must be distinct");
   }
-  if (errors.length > 0) throw new Error(`Model returned invalid ${mode} group profile: ${errors.join("; ")}`);
+  if (errors.length > 0) throw new BatchSchemaValidationError(`${mode} group profile`, errors);
   return value as unknown as StyleGroupProfileData;
 }
 

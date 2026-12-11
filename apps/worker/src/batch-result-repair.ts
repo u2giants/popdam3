@@ -22,17 +22,15 @@ export function safeRepairReason(error: unknown): string {
   return /^(OpenRouter|Gemini Batch) \d{3}/.test(message) ? "provider request failed" : message.slice(0, 200);
 }
 
-/**
- * Bounded summary of which schema rules failed, for the durable failure reason.
- * Only messages in the validators' own "Model returned invalid ...: rules"
- * form are used; anything quoted or in parentheses (which can echo model
- * output) is dropped. Any other message yields nothing.
- */
-export function failedSchemaRules(message: string | undefined): string {
-  const match = /^Model returned invalid [^:]{1,80}: (.+)$/s.exec(message ?? "");
-  if (!match) return "";
-  const body = match[1];
-  return body.replace(/\([^)]*\)/g, "").replace(/"[^"]*"|'[^']*'|`[^`]*`/g, "").replace(/\s+/g, " ").replace(/ ;/g, ";").trim().slice(0, 200);
+/** Validation rules must contain only validator-authored text. */
+export class BatchSchemaValidationError extends Error {
+  constructor(context: string, readonly rules: readonly string[]) {
+    super(`Model returned invalid ${context}: ${rules.join("; ")}`);
+  }
+}
+
+function failedSchemaRules(error: unknown): string {
+  return error instanceof BatchSchemaValidationError ? error.rules.join("; ").slice(0, 200) : "";
 }
 
 /** Final per-item failure; its message is built only from fixed categories. */
@@ -119,7 +117,7 @@ export async function structuredBatchResult<T>(options: {
       // Only this internal reason goes to the repair prompt; the durable
       // failure reason below uses fixed categories, never model text.
       repairPromptReason = error instanceof Error ? error.message : String(error);
-      const rules = failedSchemaRules(repairPromptReason);
+      const rules = failedSchemaRules(error);
       reason = rules ? `schema validation failed [${rules}]` : "schema validation failed";
     }
   } else if (wrongToolArguments) {
@@ -134,6 +132,7 @@ export async function structuredBatchResult<T>(options: {
   if (!malformed) throw new UnrepairableBatchResultError(`${reason}; the model returned no content to repair`);
   const repair = options.repair ?? sameModelRepairCompletion(options.model);
   let repaired: Awaited<ReturnType<typeof runJsonRepair<T>>>;
+  let repairedRules = "";
   try {
     repaired = await runJsonRepair({
     apiKey: options.apiKey,
@@ -146,7 +145,14 @@ export async function structuredBatchResult<T>(options: {
     repairSource: repairPromptReason,
     // Gemini has no OpenRouter routing; OpenRouter repair keeps the batch pin.
     provider: repair.completion === geminiGenerateContent ? undefined : options.provider,
-    validate: options.validate,
+    validate: (value) => {
+      try {
+        return options.validate(value);
+      } catch (error) {
+        repairedRules = failedSchemaRules(error);
+        throw error;
+      }
+    },
     maxTokens: options.maxTokens,
     isTerminalError: isRepairInfrastructureError,
   });
@@ -159,7 +165,7 @@ export async function structuredBatchResult<T>(options: {
   const attempt = repaired.attempt;
   const repairReason = typeof attempt.httpStatus === "number" ? `provider HTTP ${attempt.httpStatus}`
     : attempt.validation === "failed"
-      ? (failedSchemaRules(attempt.error) ? `repaired output failed schema validation [${failedSchemaRules(attempt.error)}]` : "repaired output failed schema validation")
+      ? (repairedRules ? `repaired output failed schema validation [${repairedRules}]` : "repaired output failed schema validation")
       : attempt.parse === "failed" ? "repaired output was not parsable JSON"
         : "provider request failed";
   throw new UnrepairableBatchResultError(reason, repairReason);
