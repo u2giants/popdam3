@@ -49,6 +49,28 @@ export interface AutoTagDeps {
   now(): number;
 }
 
+type QueueRpc = (fn: string, params: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message: string } | null }>;
+type QueueLog = (message: string, meta: Record<string, unknown>) => void;
+
+/**
+ * Queue a run through the guarded writer. A refusal is logged (u2giants/popdam3#1951):
+ * a silent `external_job_protected` refusal once stopped automatic tagging unnoticed.
+ */
+export async function queueThroughGuardedWrite(
+  opKey: string,
+  state: OpState,
+  expectedRevision: number,
+  rpc: QueueRpc = (fn, params) => db().rpc(fn, params),
+  warn: QueueLog = (message, meta) => logger.warn(message, meta),
+): Promise<boolean> {
+  const { data, error } = await rpc("update_bulk_operation", { p_op_key: opKey, p_op_state: state, p_expected_revision: expectedRevision });
+  if (error) { warn("auto-tag: queue failed", { opKey, error: error.message }); return false; }
+  const envelope = data as { ok?: boolean; reason?: string } | null;
+  if (envelope?.ok) return true;
+  warn("auto-tag: queue refused by the guarded writer", { opKey, reason: envelope?.reason ?? "no_envelope", expectedRevision });
+  return false;
+}
+
 let lastCheckAt = 0;
 export function resetAutoTagForTests(): void { lastCheckAt = 0; }
 
@@ -142,10 +164,6 @@ const defaultDeps: AutoTagDeps = {
     if (error) throw new Error(`auto-tag load: ${error.message}`);
     return (data?.value as Record<string, OpState>) ?? {};
   },
-  async queue(opKey, state, expectedRevision) {
-    const { data, error } = await db().rpc("update_bulk_operation", { p_op_key: opKey, p_op_state: state, p_expected_revision: expectedRevision });
-    if (error) { logger.warn("auto-tag: queue failed", { opKey, error: error.message }); return false; }
-    return Boolean((data as { ok?: boolean } | null)?.ok);
-  },
+  queue: (opKey, state, expectedRevision) => queueThroughGuardedWrite(opKey, state, expectedRevision),
   now: () => Date.now(),
 };
