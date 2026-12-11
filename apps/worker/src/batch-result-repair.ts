@@ -22,6 +22,19 @@ export function safeRepairReason(error: unknown): string {
   return /^(OpenRouter|Gemini Batch) \d{3}/.test(message) ? "provider request failed" : message.slice(0, 200);
 }
 
+/**
+ * Bounded summary of which schema rules failed, for the durable failure reason.
+ * Only messages in the validators' own "Model returned invalid ...: rules"
+ * form are used; anything quoted or in parentheses (which can echo model
+ * output) is dropped. Any other message yields nothing.
+ */
+export function failedSchemaRules(message: string | undefined): string {
+  const match = /^Model returned invalid [^:]{1,80}: (.+)$/s.exec(message ?? "");
+  if (!match) return "";
+  const body = match[1];
+  return body.replace(/\([^)]*\)/g, "").replace(/"[^"]*"|'[^']*'|`[^`]*`/g, "").replace(/\s+/g, " ").replace(/ ;/g, ";").trim().slice(0, 200);
+}
+
 /** Final per-item failure; its message is built only from fixed categories. */
 export class UnrepairableBatchResultError extends Error {
   constructor(reason: string, repairReason?: string) {
@@ -106,7 +119,8 @@ export async function structuredBatchResult<T>(options: {
       // Only this internal reason goes to the repair prompt; the durable
       // failure reason below uses fixed categories, never model text.
       repairPromptReason = error instanceof Error ? error.message : String(error);
-      reason = "schema validation failed";
+      const rules = failedSchemaRules(repairPromptReason);
+      reason = rules ? `schema validation failed [${rules}]` : "schema validation failed";
     }
   } else if (wrongToolArguments) {
     reason = "structured output used the wrong tool name";
@@ -144,7 +158,8 @@ export async function structuredBatchResult<T>(options: {
   if (repaired.ok) return { value: repaired.value, repaired: true };
   const attempt = repaired.attempt;
   const repairReason = typeof attempt.httpStatus === "number" ? `provider HTTP ${attempt.httpStatus}`
-    : attempt.validation === "failed" ? "repaired output failed schema validation"
+    : attempt.validation === "failed"
+      ? (failedSchemaRules(attempt.error) ? `repaired output failed schema validation [${failedSchemaRules(attempt.error)}]` : "repaired output failed schema validation")
       : attempt.parse === "failed" ? "repaired output was not parsable JSON"
         : "provider request failed";
   throw new UnrepairableBatchResultError(reason, repairReason);
