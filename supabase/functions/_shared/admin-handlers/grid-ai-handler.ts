@@ -111,7 +111,15 @@ export function parseRoute(model: string): Route {
   return { provider: "openai", model: bare, straitly: isStraitlyForcedModel(bare) };
 }
 
-async function callOpenAi(apiKey: string, model: string, system: string, user: string, schema: unknown, signal: AbortSignal, straitly = false): Promise<PlanResult> {
+async function callOpenAi(
+  apiKey: string,
+  model: string,
+  system: string,
+  user: string,
+  schema: unknown,
+  signal: AbortSignal,
+  straitly = false,
+): Promise<PlanResult> {
   const response = await fetch(`${straitly ? STRAITLY_ORIGIN : "https://api.openai.com"}/v1/responses`, {
     method: "POST",
     signal,
@@ -132,11 +140,24 @@ async function callOpenAi(apiKey: string, model: string, system: string, user: s
   }
 }
 
-async function callAnthropic(apiKey: string, model: string, system: string, user: string, schema: unknown, signal: AbortSignal, straitly = false): Promise<PlanResult> {
+async function callAnthropic(
+  apiKey: string,
+  model: string,
+  system: string,
+  user: string,
+  schema: unknown,
+  signal: AbortSignal,
+  straitly = false,
+): Promise<PlanResult> {
   const response = await fetch(`${straitly ? STRAITLY_ORIGIN : "https://api.anthropic.com"}/v1/messages`, {
     method: "POST",
     signal,
-    headers: { "x-api-key": apiKey, ...(straitly ? { Authorization: `Bearer ${apiKey}` } : {}), "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    headers: {
+      "x-api-key": apiKey,
+      ...(straitly ? { Authorization: `Bearer ${apiKey}` } : {}),
+      "anthropic-version": "2023-06-01",
+      "content-type": "application/json",
+    },
     body: JSON.stringify({
       model,
       max_tokens: 1024,
