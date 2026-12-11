@@ -752,7 +752,8 @@ async function chatCompletionUnlogged(
   callMeta: ChatCallTelemetry,
   structuredFailover?: { straitlyTimeoutMs?: number },
 ): Promise<ChatCompletionResult> {
-  if (request.model.trim().endsWith(":batch")) {
+  const forcedStraitly = isStraitlyForcedModel(request.model);
+  if (!forcedStraitly && request.model.trim().endsWith(":batch")) {
     throw new Error("Batch-only models require the durable asynchronous Batch API path");
   }
   // Some models don't support the specific-function or "required" tool_choice forms.
@@ -771,7 +772,6 @@ async function chatCompletionUnlogged(
   // OpenAI models go to api.openai.com unless the admin switch says
   // OpenRouter (see openai-route.ts). No silent fallback either way.
   // Luna and Haiku always go through Straitly (straitly-route.ts): no OpenAI-direct, no OpenRouter.
-  const forcedStraitly = isStraitlyForcedModel(request.model);
   const forceOpenAiDirect = !forcedStraitly && isOpenAiDirectModel(request.model);
   const openAiRouting = !forcedStraitly && isOpenAiModel(request.model) ? await getOpenAiRouting() : null;
   const openAiDirect = Boolean(openAiRouting && (forceOpenAiDirect || openAiRouting.route === "direct"));

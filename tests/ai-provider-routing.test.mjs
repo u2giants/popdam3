@@ -117,18 +117,23 @@ stub("@supabase/supabase-js", {
   createClient: () => ({
     schema() { return this; },
     from(table) {
-      let key;
+      let key, ids, range;
       const query = {
         eq(column, value) { if (column === "key") key = value; return query; },
+        in(column, values) { if (column === "asset_id" || column === "id") ids = values; return query; },
+        range(start, end) { range = [start, end]; return query; },
+        upsert(row) { worker.pending = row.value; return query; },
         single: async () => ({ data: worker.asset, error: null }),
-        maybeSingle: async () => ({ data: key === "AI_TASK_MODELS" ? { value: worker.models } : null, error: null }),
+        maybeSingle: async () => ({ data: key === "AI_TASK_MODELS" ? { value: worker.models } : key === worker.pendingKey ? { value: worker.pending } : null, error: null }),
         then(resolve, reject) {
-          const data = key === undefined && table === "admin_config"
+          let data = key === undefined && table === "admin_config"
             ? [{ key: "OPENAI_ROUTE", value: worker.route }] : worker.rows[table] ?? [];
+          if (range) data = data.slice(range[0], range[1] + 1);
+          if (ids) data = data.filter((row) => ids.includes(row.asset_id ?? row.id));
           return Promise.resolve({ data, error: null }).then(resolve, reject);
         },
       };
-      for (const method of ["select", "in", "or", "not", "neq", "order", "limit", "gt", "is", "insert", "update", "delete"]) {
+      for (const method of ["select", "or", "not", "neq", "order", "limit", "gt", "gte", "is", "insert", "update", "delete"]) {
         query[method] = () => query;
       }
       return query;
@@ -139,11 +144,23 @@ stub("@supabase/supabase-js", {
 stub("undici", { Agent: class {}, fetch: () => assert.fail("Unexpected undici request") });
 stub("@anthropic-ai/sdk", { default: class {
   static APIError = Error;
-  constructor({ apiKey }) {
-    this.messages = { create: async () => {
-      worker.calls.push(["anthropic", apiKey]);
-      return { id: "message", model: "test", content: [{ type: "text", text: JSON.stringify(worker.tags) }], usage: {} };
-    } };
+  constructor({ apiKey, baseURL = "https://api.anthropic.com" }) {
+    this.messages = {
+      create: async ({ model }) => {
+        worker.calls.push(baseURL === "https://api.anthropic.com" ? ["anthropic", apiKey] : [`${baseURL}/v1/messages`, apiKey, model]);
+        return { id: "message", model, stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify(worker.response ?? worker.tags) }], usage: {} };
+      },
+      batches: {
+        create: async () => {
+          worker.calls.push([`${baseURL}/v1/messages/batches`, apiKey]);
+          return { id: "fixture-batch" };
+        },
+        retrieve: async (id) => {
+          worker.calls.push([`${baseURL}/v1/messages/batches/${id}`, apiKey]);
+          return { processing_status: "in_progress" };
+        },
+      },
+    };
   }
 } });
 
@@ -182,28 +199,109 @@ for (const [index, [provider, model, route, destination]] of [
   ["anthropic", "anthropic-direct/test", "direct", "anthropic"],
   ["openai", "openai-direct/test", "openrouter", "https://api.openai.com/v1/chat/completions"],
   ["openai", "openai/test", "direct", "https://api.openai.com/v1/chat/completions"],
+  ["straitly", "openai/gpt-6-luna:batch", "direct", "https://api.straitly.ai/v1/chat/completions"],
+  ["straitly", "anthropic/claude-haiku-4.5:batch", "direct", "https://api.straitly.ai/v1/chat/completions"],
+  ["straitly", "anthropic-direct/claude-haiku-5-5:batch", "direct", "https://api.straitly.ai/v1/messages"],
 ].entries()) {
   test(`image tagging reaches ${model} with only its provider key`, async (t) => {
     t.mock.method(Date, "now", () => 1_800_000_000_000 + index * 120_000);
     setupWorker(t, provider, model, route);
     const result = await handleBulkAiTag({ status: "running", params: { asset_ids: [assetId] } }, true);
-    const expected = [destination, provider === "openai" ? "Bearer fixture-key" : "fixture-key"];
+    const expected = destination.endsWith("/v1/messages")
+      ? [destination, "fixture-key", "claude-haiku-5-5"]
+      : [destination, provider === "anthropic" ? "fixture-key" : "Bearer fixture-key"];
     assert.equal(result.tagged, 1, JSON.stringify(result));
     assert.deepEqual(worker.calls, [expected]);
   });
 }
 
-test("ERP classification reaches OpenAI directly with only an OpenAI key", async (t) => {
-  t.mock.method(Date, "now", () => 1_800_001_000_000);
-  setupWorker(t, "openai", "openai-direct/test", "openrouter");
-  worker.rows.plm_item_list = [{
-    id: "item", source_id: "SKU", source_system: "coldlion", division_code: "D",
-    style_number: "SKU", item_description: "Wall-mounted canvas",
-  }];
-  worker.rows.pim_item_picker = [{ item_id: "canonical", item_number: "SKU", source_system: "coldlion", division_code: "D" }];
-  worker.rows.assets = [{ sku: "SKU", division_code: "D" }];
-  worker.response = { category: "Wall", confidence: 0.9, rationale: "Wall-mounted canvas" };
-  const result = await handleClassifyErpCategories({ status: "running" });
-  assert.equal(result.classified, 1, JSON.stringify(result));
-  assert.deepEqual(worker.calls, [["https://api.openai.com/v1/chat/completions", "Bearer fixture-key"]]);
+for (const [index, [provider, model, host]] of [
+  ["openai", "openai-direct/test", "api.openai.com"],
+  ["straitly", "openai/gpt-6-luna", "api.straitly.ai"],
+  ["straitly", "anthropic/claude-haiku-4.5", "api.straitly.ai"],
+].entries()) {
+  test(`ERP classification reaches ${model} with only its provider key`, async (t) => {
+    t.mock.method(Date, "now", () => 1_800_001_000_000 + index * 120_000);
+    setupWorker(t, provider, model, "openrouter");
+    worker.rows.plm_item_list = [{
+      id: "item", source_id: "SKU", source_system: "coldlion", division_code: "D",
+      style_number: "SKU", item_description: "Wall-mounted canvas",
+    }];
+    worker.rows.pim_item_picker = [{ item_id: "canonical", item_number: "SKU", source_system: "coldlion", division_code: "D" }];
+    worker.rows.assets = [{ sku: "SKU", division_code: "D" }];
+    worker.response = { category: "Wall", confidence: 0.9, rationale: "Wall-mounted canvas" };
+    const result = await handleClassifyErpCategories({ status: "running" });
+    assert.equal(result.classified, 1, JSON.stringify(result));
+    assert.deepEqual(worker.calls, [[`https://${host}/v1/chat/completions`, "Bearer fixture-key"]]);
+  });
+}
+
+test("Straitly Haiku rejects truncated and empty PDF transcriptions", async (t) => {
+  const { callPdfAiVision } = await import("../packages/agent-common/src/pdf-ai-vision.ts");
+  const config = {
+    models: [], pdf_extraction: null, googleApiKey: "", anthropicApiKey: "", openRouterApiKey: "",
+    straitlyApiKey: "fixture-key", aiTaskModels: { pdf_extraction: "anthropic-direct/claude-haiku-5-5" },
+  };
+  const deps = { loadAnthropicSdk: () => null, metaDirectUnavailableMessage: "no lease" };
+  const choices = [
+    { finish_reason: "length", message: { content: "Item 123, cotton, blue" } },
+    { finish_reason: "stop", message: { content: "  " } },
+  ];
+  t.mock.method(globalThis, "fetch", async (url) => {
+    assert.equal(url, "https://api.straitly.ai/v1/chat/completions");
+    return Response.json({ choices: [choices.shift()] });
+  });
+  const page = Buffer.from("fixture");
+  await assert.rejects(callPdfAiVision(page, config, deps), /output token limit/);
+  await assert.rejects(callPdfAiVision(page, config, deps), /empty PDF transcription/);
+  assert.equal(choices.length, 0);
+});
+
+const { handleRichPdfExtract, PENDING_BATCH_KEY } = await import("../apps/worker/src/handlers/rich-pdf.ts");
+
+function setupRichPdf(t, provider, model, count) {
+  setupWorker(t, provider, model);
+  worker.models.rich_pdf_extraction = model;
+  worker.pendingKey = PENDING_BATCH_KEY;
+  worker.rows.pdf_text_samples = Array.from({ length: count }, (_, i) => ({
+    asset_id: String(i), filename: "tech pack.pdf", extracted_text: "Tech pack text",
+  }));
+  worker.rows.assets = worker.rows.pdf_text_samples.map(({ asset_id: id }) => ({ id }));
+  worker.response = { season: "FW26" };
+}
+
+test("Rich PDF bounds Straitly calls and resumes partway through a short scan window", async (t) => {
+  setupRichPdf(t, "straitly", "claude-haiku-5-5", 25);
+  worker.rows.pdf_text_samples[4].filename = "unrelated.jpg";
+  const first = await handleRichPdfExtract({ status: "running" });
+  assert.equal(first.ok, true, first.error);
+  assert.equal(first.processed, 20);
+  assert.equal(first.nextOffset, 21);
+  assert.equal(first.done, false);
+  assert.equal(worker.calls.length, 20);
+
+  const second = await handleRichPdfExtract({ status: "running", cursor: first.nextOffset });
+  assert.equal(second.ok, true, second.error);
+  assert.equal(second.processed, 4);
+  assert.equal(second.nextOffset, 25);
+  assert.equal(second.done, true);
+  assert.equal(worker.calls.length, 24);
+  assert.ok(worker.calls.every(([url, key]) => url === "https://api.straitly.ai/v1/messages" && key === "fixture-key"));
+});
+
+test("Rich PDF submits and polls on Anthropic even after switching the reader to Haiku", async (t) => {
+  setupRichPdf(t, "anthropic", "claude-sonnet-5-5", 1);
+  const submitted = await handleRichPdfExtract({ status: "running" });
+  assert.equal(submitted.ok, true, submitted.error);
+  assert.equal(submitted.submitted, 1);
+  worker.models.rich_pdf_extraction = "claude-haiku-5-5";
+  const submittedAt = Date.parse(worker.pending.submitted_at);
+  t.mock.method(Date, "now", () => submittedAt + 30_000);
+  const polled = await handleRichPdfExtract({ status: "running" });
+  assert.equal(polled.ok, true, polled.error);
+  assert.equal(polled.batch_waiting, 1);
+  assert.deepEqual(worker.calls, [
+    ["https://api.anthropic.com/v1/messages/batches", "fixture-key"],
+    ["https://api.anthropic.com/v1/messages/batches/fixture-batch", "fixture-key"],
+  ]);
 });

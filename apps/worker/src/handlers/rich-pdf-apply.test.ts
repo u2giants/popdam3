@@ -27,6 +27,10 @@ test("an overdue PDF batch checkpoints unfinished work and uses current asset de
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : input.toString());
     const body = () => JSON.parse(init?.body as string) as Record<string, unknown>;
+    if (url.pathname.includes("/messages/batches") || url.pathname === "/test-results") {
+      assert.equal(url.hostname, "api.anthropic.com");
+    }
+    if (url.pathname === "/v1/messages") assert.equal(url.hostname, "api.straitly.ai");
     switch (url.pathname) {
       case "/rest/v1/admin_config":
         if (init?.method === "POST") {
