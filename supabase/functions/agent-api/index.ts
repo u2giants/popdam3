@@ -926,6 +926,8 @@ async function handleHeartbeat(
           openai_route: (configMap.OPENAI_ROUTE as string) === "openrouter" ? "openrouter" : "direct",
           meta_api_key: sharedKeys.get("meta") || "",
           scaledown_api_key: sharedKeys.get("scaledown") || "",
+          // Every Luna/Haiku call goes through Straitly (owner decision 2026-12-11).
+          straitly_api_key: sharedKeys.get("straitly") || "",
           // Per-provider central key status: ok | missing | unseal_failed | no_secret | rpc_failed.
           key_status: central.status,
           key_errors: Object.fromEntries(

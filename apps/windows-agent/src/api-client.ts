@@ -74,6 +74,7 @@ export interface WindowsHeartbeatResponse {
       anthropic_api_key?: string;
       google_ai_api_key?: string;
       openai_api_key?: string;
+      straitly_api_key?: string;
       openrouter_api_key?: string;
       openai_route?: "direct" | "openrouter";
       meta_api_key?: string;

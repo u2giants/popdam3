@@ -15,6 +15,8 @@ export interface CentralAiKeys {
   openrouter: string;
   meta: string;
   scaledown: string;
+  /** Straitly gateway key: every Luna/Haiku call goes through api.straitly.ai. */
+  straitly?: string;
 }
 
 export interface HeartbeatAiKeys {
@@ -24,6 +26,7 @@ export interface HeartbeatAiKeys {
   openrouter_api_key?: string;
   meta_api_key?: string;
   scaledown_api_key?: string;
+  straitly_api_key?: string;
   key_status?: Record<string, string>;
   key_errors?: Record<string, string>;
 }
@@ -35,6 +38,7 @@ const FIELDS: Array<[keyof CentralAiKeys, keyof HeartbeatAiKeys]> = [
   ["openrouter", "openrouter_api_key"],
   ["meta", "meta_api_key"],
   ["scaledown", "scaledown_api_key"],
+  ["straitly", "straitly_api_key"],
 ];
 
 const lastStatus = new Map<string, string>();
@@ -48,6 +52,8 @@ export function applyCentralAiKeys(
   const status = ai.key_status && typeof ai.key_status === "object" ? ai.key_status : null;
   for (const [provider, field] of FIELDS) {
     const value = typeof ai[field] === "string" ? (ai[field] as string) : "";
+    // An older server never sends straitly_api_key: leave it unset, never log it missing.
+    if (provider === "straitly" && !(field in ai)) continue;
     if (!status) {
       if (value) next[provider] = value;
       continue;

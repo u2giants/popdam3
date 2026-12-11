@@ -8,6 +8,8 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { requirePooledModel } from "./model-pool.js";
 import { centralKeyErrorMessage, getSharedPopdamKey } from "./shared-ai-config.js";
+import { getStraitlyApiKey } from "./provider-api-key.js";
+import { isStraitlyForcedModel, STRAITLY_ORIGIN } from "./straitly-route.js";
 import type { ModelCapabilities } from "./model-capabilities.js";
 import type { ChatCompletionRequest, ChatCompletionResult, ContentPart } from "./openrouter.js";
 
@@ -23,8 +25,15 @@ export function anthropicDirectModelId(model: string): string {
   return bare;
 }
 
-export async function getAnthropicDirectApiKey(): Promise<string> {
+/** Haiku models use the central Straitly key (straitly-route.ts); other Claude models the Anthropic key. */
+export async function getAnthropicDirectApiKey(model?: string): Promise<string> {
+  if (model && isStraitlyForcedModel(model)) return getStraitlyApiKey();
   return (await getSharedPopdamKey("anthropic")) ?? "";
+}
+
+/** Messages API client: Straitly's Anthropic-compatible endpoint for Haiku, Anthropic otherwise. */
+export function anthropicClientFor(model: string, apiKey: string, options: { maxRetries?: number; timeout?: number } = {}): Anthropic {
+  return new Anthropic({ apiKey, ...options, ...(isStraitlyForcedModel(model) ? { baseURL: STRAITLY_ORIGIN } : {}) });
 }
 
 class AnthropicDirectTerminalError extends Error {}
@@ -86,8 +95,8 @@ function stripFences(text: string): string {
 /** A StructuredCompletion for `anthropic-direct/*`; refuses a model not in the Model Pool. */
 export async function anthropicDirectChatCompletion(apiKey: string, request: ChatCompletionRequest, timeoutMs = 60_000): Promise<ChatCompletionResult> {
   await requirePooledModel(request.model);
-  if (!apiKey) throw new AnthropicDirectTerminalError(centralKeyErrorMessage("anthropic", "missing"));
-  const client = new Anthropic({ apiKey, maxRetries: 2, timeout: timeoutMs });
+  if (!apiKey) throw new AnthropicDirectTerminalError(centralKeyErrorMessage(isStraitlyForcedModel(request.model) ? "straitly" : "anthropic", "missing"));
+  const client = anthropicClientFor(request.model, apiKey, { maxRetries: 2, timeout: timeoutMs });
   const message = await client.messages.create(buildAnthropicDirectParams(request));
   if (message.stop_reason === "refusal") throw new AnthropicDirectTerminalError("Anthropic model refused");
   if (message.stop_reason === "max_tokens") throw new Error("Anthropic reply cut off at max_tokens");
@@ -101,6 +110,6 @@ export async function anthropicDirectChatCompletion(apiKey: string, request: Cha
     content: text ? stripFences(text) : undefined,
     toolCalls: toolCalls.length ? toolCalls : undefined,
     usage: { prompt_tokens: input, completion_tokens: message.usage.output_tokens, total_tokens: input + message.usage.output_tokens },
-    providerInfo: { provider: "anthropic", endpoint: "direct", model: message.model, generationId: message.id },
+    providerInfo: { provider: isStraitlyForcedModel(request.model) ? "straitly" : "anthropic", endpoint: "direct", model: message.model, generationId: message.id },
   };
 }

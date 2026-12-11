@@ -54,6 +54,7 @@ export interface AiConfig {
   openAiRoute?: "direct" | "openrouter";
   metaApiKey?: string;
   scaleDownApiKey?: string;
+  straitlyApiKey?: string;
   aiTaskModels?: Record<string, string>;
   /** admin_config.AI_MODEL_POOL from agent-api; enforced before any AI call. */
   modelPool?: unknown;

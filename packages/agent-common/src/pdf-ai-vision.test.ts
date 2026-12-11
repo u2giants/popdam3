@@ -6,7 +6,7 @@ const page = Buffer.from("fixture");
 const deps = { loadAnthropicSdk: () => null, metaDirectUnavailableMessage: "no lease" };
 const base: PdfAiVisionConfig = { models: [], pdf_extraction: null, googleApiKey: "", anthropicApiKey: "",
   openRouterApiKey: "fixture-router-key", openAiApiKey: "fixture-openai-key",
-  aiTaskModels: { pdf_extraction: "openai/gpt-6-luna:exacto" } };
+  aiTaskModels: { pdf_extraction: "openai/gpt-6-sol:exacto" } };
 
 async function withFetch(reply: unknown, run: (calls: Array<{ url: string; model: string }>) => Promise<void>) {
   const original = globalThis.fetch;
@@ -22,7 +22,7 @@ const ok = { choices: [{ message: { content: " page text " } }] };
 test("direct route sends the bare OpenAI model name to api.openai.com", async () => {
   await withFetch(ok, async (calls) => {
     assert.equal(await callPdfAiVision(page, base, deps), "page text");
-    assert.deepEqual(calls, [{ url: "https://api.openai.com/v1/chat/completions", model: "gpt-6-luna" }]);
+    assert.deepEqual(calls, [{ url: "https://api.openai.com/v1/chat/completions", model: "gpt-6-sol" }]);
   });
 });
 
@@ -81,7 +81,7 @@ test("Model Pool: an unpooled PDF model is refused before any network call", asy
 
 test("Model Pool: a pooled PDF model still runs", async () => {
   await withFetch(ok, async (calls) => {
-    const pooled = { ...base, modelPool: { openrouter: ["openai/gpt-6-luna:exacto"] } };
+    const pooled = { ...base, modelPool: { openrouter: ["openai/gpt-6-sol:exacto"] } };
     assert.equal(await callPdfAiVision(page, pooled, deps), "page text");
     assert.equal(calls.length, 1);
   });
@@ -89,9 +89,9 @@ test("Model Pool: a pooled PDF model still runs", async () => {
 
 test("anthropic-direct route sends the bare Claude model name to api.anthropic.com", async () => {
   await withFetch({ content: [{ type: "text", text: " claude text " }] }, async (calls) => {
-    const cfg = { ...base, anthropicApiKey: "fixture-anthropic-key", aiTaskModels: { pdf_extraction: "anthropic-direct/claude-haiku-5-5" } };
+    const cfg = { ...base, anthropicApiKey: "fixture-anthropic-key", aiTaskModels: { pdf_extraction: "anthropic-direct/claude-sonnet-5-5" } };
     assert.equal(await callPdfAiVision(page, cfg, deps), "claude text");
-    assert.deepEqual(calls, [{ url: "https://api.anthropic.com/v1/messages", model: "claude-haiku-5-5" }]);
+    assert.deepEqual(calls, [{ url: "https://api.anthropic.com/v1/messages", model: "claude-sonnet-5-5" }]);
   });
 });
 
@@ -104,7 +104,7 @@ test("fallback runs once when the primary PDF model fails", async () => {
     return new Response(JSON.stringify({ content: [{ type: "text", text: "backup text" }] }), { status: 200 });
   }) as typeof fetch;
   try {
-    const cfg = { ...base, anthropicApiKey: "k", aiTaskModels: { pdf_extraction: "z-ai/glm-5.3-flash", pdf_extraction_fallback: "anthropic-direct/claude-haiku-5-5" } };
+    const cfg = { ...base, anthropicApiKey: "k", aiTaskModels: { pdf_extraction: "z-ai/glm-5.3-flash", pdf_extraction_fallback: "anthropic-direct/claude-sonnet-5-5" } };
     assert.equal(await callPdfAiVision(page, cfg, deps), "backup text");
     assert.equal(urls.length, 2);
   } finally { globalThis.fetch = original; }
@@ -112,7 +112,7 @@ test("fallback runs once when the primary PDF model fails", async () => {
 
 test("an unpooled fallback is refused, never substituted", async () => {
   await withFetch(ok, async () => {
-    const cfg = { ...base, aiTaskModels: { pdf_extraction: "z-ai/glm-5.3-flash", pdf_extraction_fallback: "anthropic-direct/claude-haiku-5-5" },
+    const cfg = { ...base, aiTaskModels: { pdf_extraction: "z-ai/glm-5.3-flash", pdf_extraction_fallback: "anthropic-direct/claude-sonnet-5-5" },
       modelPool: { openrouter: ["z-ai/glm-5.3-flash"] } };
     globalThis.fetch = (async () => new Response("down", { status: 503 })) as typeof fetch;
     await assert.rejects(callPdfAiVision(page, cfg, deps), /pool/i);
@@ -163,4 +163,17 @@ test("meta-direct without directPdfVision or metaApiKey fails closed before Open
     await assert.rejects(callPdfAiVision(page, cfg, deps), /no lease/);
     assert.deepEqual(calls, []);
   });
+});
+
+test("Luna and Haiku always go to Straitly with the Straitly key", async () => {
+  await withFetch(ok, async (calls) => {
+    for (const model of ["openai/gpt-6-luna:exacto", "anthropic-direct/claude-haiku-5-5"]) {
+      assert.equal(await callPdfAiVision(page, { ...base, straitlyApiKey: "fixture-straitly-key", aiTaskModels: { pdf_extraction: model } }, deps), "page text");
+    }
+    assert.deepEqual(calls, [
+      { url: "https://api.straitly.ai/v1/chat/completions", model: "gpt-6-luna" },
+      { url: "https://api.straitly.ai/v1/chat/completions", model: "claude-haiku-5-5" },
+    ]);
+  });
+  await assert.rejects(callPdfAiVision(page, { ...base, aiTaskModels: { pdf_extraction: "openai/gpt-6-luna" } }, deps), /STRAITLY_API_KEY/);
 });

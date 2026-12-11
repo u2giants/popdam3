@@ -736,7 +736,7 @@ export async function callTagAssetModel(
   if (isAnthropicDirectModel(model)) {
     await requirePooledModel(model);
     return toResult(await executeStructuredOutput({
-      apiKey: await getAnthropicDirectApiKey(), model, messages, schemaName: "tag_asset", schema: tagAssetSchemaForCharacters(characterCatalogIds),
+      apiKey: await getAnthropicDirectApiKey(model), model, messages, schemaName: "tag_asset", schema: tagAssetSchemaForCharacters(characterCatalogIds),
       capabilities: anthropicDirectCapabilities(model), timeoutMs, maxTokens, budgetMs: TAG_LADDER_BUDGET_MS,
       completion: anthropicDirectChatCompletion, otherProviderRetry: false, zaiFirst: false,
       isTerminalError: (error) => isTerminalAnthropicDirectError(error) || isRetryableTagTransportError(error),

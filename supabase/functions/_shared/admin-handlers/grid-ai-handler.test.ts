@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const fixture = vi.hoisted(() => ({
-  keys: new Map<string, string>([["anthropic", "test-anthropic"], ["openai", "test-openai"]]),
+  keys: new Map<string, string>([["anthropic", "test-anthropic"], ["openai", "test-openai"], ["straitly", "test-straitly"]]),
   primary: "anthropic-direct/claude-haiku-5-5" as string | null,
   fallback: "openai/gpt-6-luna" as string | null,
 }));
@@ -29,7 +29,7 @@ const anthropicOk = () =>
 const openAiOk = () => new Response(JSON.stringify({ output_text: JSON.stringify({ field: "status", value: "Approved", summary: "s" }) }), { status: 200 });
 
 beforeEach(() => {
-  fixture.keys = new Map([["anthropic", "test-anthropic"], ["openai", "test-openai"]]);
+  fixture.keys = new Map([["anthropic", "test-anthropic"], ["openai", "test-openai"], ["straitly", "test-straitly"]]);
   fixture.primary = "anthropic-direct/claude-haiku-5-5";
   fixture.fallback = "openai/gpt-6-luna";
   vi.unstubAllGlobals();
@@ -37,9 +37,11 @@ beforeEach(() => {
 
 describe("parseRoute", () => {
   it("routes Anthropic ids to Anthropic direct with dashed versions", () => {
-    expect(parseRoute("anthropic-direct/claude-haiku-5-5")).toEqual({ provider: "anthropic", model: "claude-haiku-5-5" });
-    expect(parseRoute("anthropic/claude-haiku-5.5")).toEqual({ provider: "anthropic", model: "claude-haiku-5-5" });
-    expect(parseRoute("openai/gpt-6-luna")).toEqual({ provider: "openai", model: "gpt-6-luna" });
+    expect(parseRoute("anthropic-direct/claude-haiku-5-5")).toEqual({ provider: "anthropic", model: "claude-haiku-5-5", straitly: true });
+    expect(parseRoute("anthropic/claude-haiku-5.5")).toEqual({ provider: "anthropic", model: "claude-haiku-5-5", straitly: true });
+    expect(parseRoute("openai/gpt-6-luna")).toEqual({ provider: "openai", model: "gpt-6-luna", straitly: true });
+    expect(parseRoute("anthropic/claude-sonnet-5-5")).toEqual({ provider: "anthropic", model: "claude-sonnet-5-5", straitly: false });
+    expect(parseRoute("openai/gpt-6-sol")).toEqual({ provider: "openai", model: "gpt-6-sol", straitly: false });
   });
 });
 
@@ -51,7 +53,7 @@ describe("handlePlanGridBulkEdit", () => {
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({ model: "claude-haiku-5-5", plan: { field: "status", value: "Approved" } });
     const [url, request] = fetchMock.mock.calls[0];
-    expect(url).toBe("https://api.anthropic.com/v1/messages");
+    expect(url).toBe("https://api.straitly.ai/v1/messages");
     expect(JSON.parse(request.body).tool_choice).toEqual({ type: "tool", name: "grid_bulk_edit" });
     expect(JSON.parse(request.body).output_config).toEqual({ effort: "low" });
   });
@@ -64,7 +66,7 @@ describe("handlePlanGridBulkEdit", () => {
     const response = await handlePlanGridBulkEdit(body);
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({ model: "gpt-6-luna" });
-    expect(fetchMock.mock.calls[1][0]).toBe("https://api.openai.com/v1/responses");
+    expect(fetchMock.mock.calls[1][0]).toBe("https://api.straitly.ai/v1/responses");
   });
 
   it("returns the last error when every route fails", async () => {
@@ -97,7 +99,7 @@ describe("handlePlanGridBulkEdit", () => {
     vi.stubGlobal("fetch", fetchMock);
     const response = await handlePlanGridBulkEdit(body);
     expect(response.status).toBe(503);
-    expect(await response.text()).toContain("CENTRAL_AI_KEY_UNAVAILABLE: anthropic");
+    expect(await response.text()).toContain("CENTRAL_AI_KEY_UNAVAILABLE: straitly");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

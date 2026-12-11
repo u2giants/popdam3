@@ -124,6 +124,7 @@ let cloudOpenAiApiKey = "";
 let cloudOpenAiRoute: "direct" | "openrouter" = "direct";
 let cloudMetaApiKey = "";
 let cloudScaleDownApiKey = "";
+let cloudStraitlyApiKey = "";
 let cloudAiModels: AiModelDef[] = [];
 let cloudAiTaskModels: Record<string, string> = {};
 let cloudModelPool: unknown = null;
@@ -356,7 +357,7 @@ async function applyCloudConfig(response: api.WindowsHeartbeatResponse) {
     const keys = applyCentralAiKeys(
       {
         anthropic: cloudAnthropicApiKey, google: cloudGoogleAiApiKey, openai: cloudOpenAiApiKey,
-        openrouter: cloudOpenRouterApiKey, meta: cloudMetaApiKey, scaledown: cloudScaleDownApiKey,
+        openrouter: cloudOpenRouterApiKey, meta: cloudMetaApiKey, scaledown: cloudScaleDownApiKey, straitly: cloudStraitlyApiKey,
       },
       ai as HeartbeatAiKeys,
       logger,
@@ -367,6 +368,7 @@ async function applyCloudConfig(response: api.WindowsHeartbeatResponse) {
     cloudOpenAiApiKey = keys.openai;
     cloudMetaApiKey = keys.meta;
     cloudScaleDownApiKey = keys.scaledown;
+    cloudStraitlyApiKey = keys.straitly ?? "";
     cloudOpenAiRoute = ai.openai_route === "openrouter" ? "openrouter" : "direct";
     if (Array.isArray(ai.models) && ai.models.length > 0) cloudAiModels = ai.models as AiModelDef[];
     if (ai.ai_task_models && typeof ai.ai_task_models === "object") cloudAiTaskModels = ai.ai_task_models as Record<string, string>;
@@ -408,7 +410,7 @@ const heartbeatCommandHandlers = createWindowsCommandHandlers({
       openAiApiKey: cloudOpenAiApiKey,
       openAiRoute: cloudOpenAiRoute,
       metaApiKey: cloudMetaApiKey,
-      scaleDownApiKey: cloudScaleDownApiKey,
+      scaleDownApiKey: cloudScaleDownApiKey, straitlyApiKey: cloudStraitlyApiKey,
       aiTaskModels: cloudAiTaskModels, modelPool: cloudModelPool,
     });
   },
@@ -425,6 +427,7 @@ const heartbeatCommandHandlers = createWindowsCommandHandlers({
       openAiRoute: cloudOpenAiRoute,
       get metaApiKey() { return cloudMetaApiKey; },
       get scaleDownApiKey() { return cloudScaleDownApiKey; },
+      get straitlyApiKey() { return cloudStraitlyApiKey; },
       aiTaskModels: cloudAiTaskModels, modelPool: cloudModelPool,
     });
   },
@@ -437,7 +440,7 @@ const heartbeatCommandHandlers = createWindowsCommandHandlers({
     openAiApiKey: cloudOpenAiApiKey,
     openAiRoute: cloudOpenAiRoute,
     metaApiKey: cloudMetaApiKey,
-    scaleDownApiKey: cloudScaleDownApiKey,
+    scaleDownApiKey: cloudScaleDownApiKey, straitlyApiKey: cloudStraitlyApiKey,
     aiTaskModels: cloudAiTaskModels, modelPool: cloudModelPool,
   }),
   triggerImmediateUpdate: (force) => (force ? triggerImmediateUpdate(agentId, true) : triggerImmediateUpdate(agentId)),

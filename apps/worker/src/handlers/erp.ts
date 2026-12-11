@@ -3,7 +3,7 @@
  *
  * Classification calls go through OpenRouter so the model is admin-selectable.
  * Model is read from admin_config.AI_TASK_MODELS.text_classification
- * (default: "anthropic/claude-3.5-haiku").
+ * (default: "anthropic/claude-haiku-4.5").
  */
 
 import { db, type DB } from "../supabase.js";
@@ -40,7 +40,7 @@ import {
 } from "./erp-subq-batch.js";
 
 const ERP_ITEM_PROMPT_VERSION = "v3";
-const DEFAULT_CLASSIFICATION_MODEL = "anthropic/claude-3.5-haiku";
+const DEFAULT_CLASSIFICATION_MODEL = "anthropic/claude-haiku-4.5";
 /**
  * Product-category sorting models, picked by the 2026-12-08 bake-off
  * (docs/decisions/2026-12-08-erp-sorting-decision-model.md): Liquid D1.3 Ultra

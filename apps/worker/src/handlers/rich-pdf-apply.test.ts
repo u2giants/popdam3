@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 const { setSharedPopdamKeysForTests } = await import("../shared-ai-config.js");
 // Provider keys come only from the central store; serve a fixture in its place.
-setSharedPopdamKeysForTests({ anthropic: "test" });
+setSharedPopdamKeysForTests({ anthropic: "test", straitly: "test-straitly" });
 const { handleRichPdfExtract, PENDING_BATCH_KEY } = await import("./rich-pdf.js");
 
 test("an overdue PDF batch checkpoints unfinished work and uses current asset details at each tick", async (t) => {
