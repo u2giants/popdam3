@@ -141,6 +141,7 @@ SANDBOX_BLOCKED = {
     "20261225152910": "#7294: production-only Item Master provider grant; the sandbox uses its own database identity.",
     "20261225171439": "#7583: refused on sandbox (run 48415812573): its self-check names dflow_prod with live schemas. Superseded by 20261225171539.",
     "20261225171639": "#7583: production reissue of the style review tables half (20261225171440 never merged); sandbox uses 20261225171539.",
+    "20261225172243": "#7633: production half of the licensor-compatible product description mapping (dflow_prod); sandbox uses 20261225172143.",
     "20261225152708": "#7272: production reissue of the Core Product Type -> HTS link half; sandbox uses 20261225152607.",
     "20261225152504": "#7272: refused on sandbox (run 46351626581): its self-check names dflow_prod with live schemas. Superseded by 20261225152607.",
     "20261225152505": "#7272: production half of the Core Product Type -> HTS link pair; sandbox uses 20261225152607.",
