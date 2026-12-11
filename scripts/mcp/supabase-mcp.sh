@@ -25,7 +25,7 @@ if command -v op >/dev/null 2>&1; then
   # A missing, empty or unexpanded token in the launching app's env made op fail
   # with "No accounts configured"; prefer the managed file when it is trusted.
   # Trust it only if it is ours and mode 600 or 400. The mode is read with GNU
-  # or BSD stat; if neither works the file is rejected (fail closed). A symlink
+  # or BSD stat (skipped on Windows, see below); if neither works the file is rejected (fail closed). A symlink
   # is checked as itself (mode 777), so it is always rejected.
   if [[ -s "$sa" && "${OP_SERVICE_ACCOUNT_TOKEN:-}" != ops_* ]]; then
     mode="$(stat -c '%a' "$sa" 2>/dev/null || stat -f '%Lp' "$sa" 2>/dev/null || true)"
@@ -33,7 +33,9 @@ if command -v op >/dev/null 2>&1; then
       echo "supabase-mcp: ignoring $sa (symlink)" >&2
     elif [[ ! -O "$sa" ]]; then
       echo "supabase-mcp: ignoring $sa (not owned by you)" >&2
-    elif [[ "$mode" != 600 && "$mode" != 400 ]]; then
+    elif [[ "$mode" != 600 && "$mode" != 400 && "$(uname -s)" != MINGW* && "$(uname -s)" != MSYS* && "$(uname -s)" != CYGWIN* ]]; then
+      # Git Bash on Windows reports every file as 644: NTFS ACLs, not POSIX
+      # modes, protect it there, so only the ownership check applies (#1636).
       echo "supabase-mcp: ignoring $sa (mode ${mode:-unknown}, need 600 or 400)" >&2
     else
       OP_SERVICE_ACCOUNT_TOKEN="$(cat "$sa")"; export OP_SERVICE_ACCOUNT_TOKEN
