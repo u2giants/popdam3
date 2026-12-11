@@ -18,10 +18,12 @@ import { requirePooledModel } from "./model-pool.js";
 import { isModelNotInPoolError } from "./model-pool-core.js";
 import { logger } from "./logger.js";
 import { classifyOpenRouterError, currentOpenRouterTask, recordOpenRouterCall, recordOpenRouterRetry } from "./openrouter-call-log.js";
-import { getOpenAiRouting, isOpenAiDirectModel, isOpenAiModel, openAiDirectModelId } from "./openai-route.js";
+import { getDirectOpenAiRouting, getOpenAiRouting, isOpenAiDirectModel, isOpenAiModel, openAiDirectModelId } from "./openai-route.js";
 import { isZaiModel, zaiCodingOnly, zaiCodingOnlyCompletion } from "./zai-coding.js";
 import { getStraitlyApiKey, straitlyRouting } from "./provider-api-key.js";
 import { isStraitlyForcedModel, straitlyModelId } from "./straitly-route.js";
+import { isCreditExhaustedError, modelFamily, runOnRoute, type RouteEndpoint } from "./ai-endpoint-route.js";
+import { anthropicMessagesCompletion } from "./anthropic-direct.js";
 import {
   applyMaxTokensCap,
   buildSafeObservationDetail,
@@ -680,7 +682,7 @@ export async function chatCompletion(
   // z.ai subscription. This is the one choke point, so no path can reach OpenRouter.
   if (isZaiModel(request.model) && await zaiCodingOnly()) return zaiCodingOnlyCompletion(request, timeoutMs);
   try {
-    const result = await chatCompletionUnlogged(apiKey, request, timeoutMs, callMeta, structuredFailover);
+    const result = await routedChatCompletion(apiKey, request, timeoutMs, callMeta, structuredFailover);
     const empty = !result.toolCalls?.length && (typeof result.content === "string" ? !result.content.trim() : !result.content);
     recordOpenRouterCall({
       task,
@@ -745,15 +747,40 @@ export async function chatCompletion(
   }
 }
 
-async function chatCompletionUnlogged(
+/**
+ * OpenAI/Anthropic models on the central route (ai-endpoint-route.ts): direct
+ * first, Straitly when the direct credit runs out. Other models are unchanged.
+ */
+async function routedChatCompletion(
   apiKey: string,
   request: ChatCompletionRequest,
   timeoutMs: number,
   callMeta: ChatCallTelemetry,
   structuredFailover?: { straitlyTimeoutMs?: number },
 ): Promise<ChatCompletionResult> {
-  const forcedStraitly = isStraitlyForcedModel(request.model);
-  if (!forcedStraitly && request.model.trim().endsWith(":batch")) {
+  const routed = isStraitlyForcedModel(request.model)
+    || (modelFamily(request.model) === "openai" && (await getDirectOpenAiRouting(request.model)) !== null);
+  if (!routed) return chatCompletionUnlogged(apiKey, request, timeoutMs, callMeta, structuredFailover);
+  return runOnRoute(request.model, async (endpoint) => {
+    if (endpoint === "direct" && modelFamily(request.model) === "anthropic") {
+      callMeta.via = "Anthropic";
+      callMeta.attemptStarted = Date.now();
+      return anthropicMessagesCompletion(request, "direct", timeoutMs);
+    }
+    return chatCompletionUnlogged(apiKey, request, timeoutMs, callMeta, structuredFailover, endpoint);
+  });
+}
+
+async function chatCompletionUnlogged(
+  apiKey: string,
+  request: ChatCompletionRequest,
+  timeoutMs: number,
+  callMeta: ChatCallTelemetry,
+  structuredFailover?: { straitlyTimeoutMs?: number },
+  endpoint?: RouteEndpoint,
+): Promise<ChatCompletionResult> {
+  const forcedStraitly = endpoint ? endpoint === "straitly" : isStraitlyForcedModel(request.model);
+  if (!isStraitlyForcedModel(request.model) && request.model.trim().endsWith(":batch")) {
     throw new Error("Batch-only models require the durable asynchronous Batch API path");
   }
   // Some models don't support the specific-function or "required" tool_choice forms.
@@ -772,8 +799,8 @@ async function chatCompletionUnlogged(
   // OpenAI models go to api.openai.com unless the admin switch says
   // OpenRouter (see openai-route.ts). No silent fallback either way.
   // Luna and Haiku always go through Straitly (straitly-route.ts): no OpenAI-direct, no OpenRouter.
-  const forceOpenAiDirect = !forcedStraitly && isOpenAiDirectModel(request.model);
-  const openAiRouting = !forcedStraitly && isOpenAiModel(request.model) ? await getOpenAiRouting() : null;
+  const forceOpenAiDirect = !forcedStraitly && (isOpenAiDirectModel(request.model) || endpoint === "direct");
+  const openAiRouting = !forcedStraitly && (isOpenAiModel(request.model) || endpoint === "direct") ? await getOpenAiRouting() : null;
   const openAiDirect = Boolean(openAiRouting && (forceOpenAiDirect || openAiRouting.route === "direct"));
   const openAiApiKey = openAiRouting?.apiKey ?? "";
   if (openAiDirect) callMeta.via = "OpenAI";
@@ -909,6 +936,9 @@ async function chatCompletionUnlogged(
     }
 
     if (response.status === 429 && !failOverImmediately) {
+      // An exhausted quota is not a rate limit: surface it so the route can fall back.
+      const body429 = await response.text().catch(() => "");
+      if (isCreditExhaustedError(body429)) throw new OpenRouterError(429, body429, collectProviderInfo(response.headers, parseJsonRecord(body429)));
       // Rate limited — wait and retry
       // retry-after may be an HTTP date (NaN) or huge; bound it to 5..60 s so
       // the worker loop neither spins nor sleeps for an hour.
