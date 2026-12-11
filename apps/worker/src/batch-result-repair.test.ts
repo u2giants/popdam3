@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { RepairNotAuthorizedError, RepairUnavailableError, sameModelRepairCompletion, structuredBatchResult, failedSchemaRules } from "./batch-result-repair.js";
+import { RepairNotAuthorizedError, RepairUnavailableError, sameModelRepairCompletion, structuredBatchResult } from "./batch-result-repair.js";
 import { chatCompletion, parseOpenRouterBatchResult, type ChatCompletionRequest } from "./openrouter.js";
 import { geminiGenerateContent } from "./gemini-batch.js";
+
+import { validateStyleGroupProfileData } from "./handlers/ai-style-group-profile.js";
 
 const schema = { type: "object", properties: { tags: { type: "array", items: { type: "string" } } }, required: ["tags"] };
 const validate = (value: Record<string, unknown>) => {
@@ -150,20 +152,22 @@ test("arguments sent through a wrong-named tool go to the same-model repair inst
   assert.match(repairPrompt, /red/);
 });
 
-test("an unrepairable result names the failed schema rules without echoing model text (#1953)", async () => {
-  await assert.rejects(structuredBatchResult({
-    apiKey: "k", model: "m:batch", result: { content: "{\"tags\":\"Licensed Hero\"}" }, toolName: "tag_asset", schema,
-    validate: () => { throw new Error("Model returned invalid batch group profile: group tags must use a group-only category (got Licensed Hero); every group tag must cite representative asset UUIDs"); },
-    repair: { model: "m", completion: async () => ({ content: "{\"tags\":\"Licensed Hero\"}" }) },
-  }), (error: unknown) => {
-    assert.match(String(error), /schema validation failed \[group tags must use a group-only category; every group tag must cite representative asset UUIDs\]; repair failed: repaired output failed schema validation \[/);
-    assert.doesNotMatch(String(error), /Licensed Hero/);
-    return true;
+for (const [scenario, category] of [
+  ["a closing parenthesis", "Character (primary) Licensed Hero"],
+  ["a category longer than the diagnostic limit", "Licensed Hero ".repeat(50)],
+]) {
+  test(`batch failure diagnostics exclude model text with ${scenario}`, async () => {
+    const content = JSON.stringify({
+      group_ai_description: "Example group",
+      group_tags: [{ tag: "hero", category, confidence: 1, evidence_asset_ids: [] }],
+    });
+    const rules = "group tags must use a group-only category; every group tag must cite representative asset UUIDs";
+    await assert.rejects(structuredBatchResult({
+      apiKey: "k", model: "m:batch", result: { content }, toolName: "profile_group", schema,
+      validate: (value) => validateStyleGroupProfileData(value, "batch"),
+      repair: { model: "m", completion: async () => ({ content }) },
+    }), {
+      message: `Unrepairable batch result: schema validation failed [${rules}]; repair failed: repaired output failed schema validation [${rules}]`,
+    });
   });
-});
-
-test("failedSchemaRules ignores free-form messages and bounds output", () => {
-  assert.equal(failedSchemaRules("bad category Licensed Hero"), "");
-  assert.equal(failedSchemaRules(undefined), "");
-  assert.ok(failedSchemaRules(`Model returned invalid x: ${"a".repeat(500)}`).length <= 200);
-});
+}
