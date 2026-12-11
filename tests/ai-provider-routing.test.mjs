@@ -166,7 +166,10 @@ stub("@anthropic-ai/sdk", { default: class {
 
 process.env.SUPABASE_URL = "http://localhost";
 process.env.SUPABASE_SERVICE_ROLE_KEY = "test";
+const teamsWebhook = "https://example.invalid/teams";
+process.env.TEAMS_ALERT_WEBHOOK_URL = teamsWebhook;
 const { setSharedPopdamKeysForTests } = await import("../apps/worker/src/shared-ai-config.ts");
+const { resetTeamsAlertsForTests } = await import("../apps/worker/src/teams-alert.ts");
 const { handleBulkAiTag } = await import("../apps/worker/src/handlers/ai-tagging.ts");
 const { handleClassifyErpCategories } = await import("../apps/worker/src/handlers/erp.ts");
 const assetId = "123e4567-e89b-42d3-a456-426614174000";
@@ -233,6 +236,31 @@ for (const [index, [provider, model, host]] of [
     const result = await handleClassifyErpCategories({ status: "running" });
     assert.equal(result.classified, 1, JSON.stringify(result));
     assert.deepEqual(worker.calls, [[`https://${host}/v1/chat/completions`, "Bearer fixture-key"]]);
+  });
+}
+
+for (const [job, run] of [
+  ["image tagging", () => handleBulkAiTag({ status: "running", params: { asset_ids: [assetId] } }, true)],
+  ["ERP classification", () => handleClassifyErpCategories({ status: "running" })],
+]) {
+  test(`${job} alerts Teams when its central key is missing`, async (t) => {
+    resetTeamsAlertsForTests();
+    t.after(resetTeamsAlertsForTests);
+    setupWorker(t, "straitly", "openai/gpt-6-luna");
+    setSharedPopdamKeysForTests({});
+    const alerts = [];
+    globalThis.fetch.mock.mockImplementation(async (url, options) => {
+      if (url === thumbnail) return new Response("preview", { headers: { "content-type": "image/png" } });
+      assert.equal(url, teamsWebhook);
+      assert.equal(options.method, "POST");
+      alerts.push(options.body);
+      return new Response(null, { status: 202 });
+    });
+
+    await run();
+
+    assert.equal(alerts.length, 1);
+    assert.match(alerts[0], /STRAITLY_API_KEY \(straitly\).*no key is saved/);
   });
 }
 

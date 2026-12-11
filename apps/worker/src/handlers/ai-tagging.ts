@@ -77,7 +77,7 @@ import {
 } from "./ai-tagging-shared.js";
 import { GROUP_SHOT_CHARACTER_ID, customerMatchForms, finishTagResult, isKnownDesigner, isManagerNotTechnicalDesigner } from "./tag-finish.js";
 import { indexBatchResults, nextBatchAction, pollBoundProviderBatch, transientPollDelayMs } from "./ai-tagging-batch-state.js";
-import { centralKeyErrorMessage, getCentralKeyStatus, getSharedPopdamFeature } from "../shared-ai-config.js";
+import { CentralAiKeyUnavailableError, getCentralKeyStatus, getSharedPopdamFeature } from "../shared-ai-config.js";
 import { isDirectGeminiBatchModel } from "../gemini-batch.js";
 
 const AI_TIMEOUT_MS = 60_000;
@@ -1104,7 +1104,8 @@ async function tagSingleAsset(assetId: string, force: boolean, parallelModel?: s
       }
       const provider = forcedStraitly ? "straitly" : directOpenAi ? "openai" : directAnthropic ? "anthropic"
         : isMetaDirectModel(model) ? "meta" : isDirectGeminiBatchModel(model) ? "google" : "openrouter";
-      return { outcome: "failed", error: centralKeyErrorMessage(provider, await getCentralKeyStatus(provider)) };
+      const error = new CentralAiKeyUnavailableError(provider, await getCentralKeyStatus(provider));
+      return { outcome: "failed", error: error.message };
     }
     const endpointsFailed = new Set<string>();
     for (let sameModelRetry = 0; sameModelRetry <= SAME_MODEL_STRUCTURED_RETRY_COUNT; sameModelRetry++) {

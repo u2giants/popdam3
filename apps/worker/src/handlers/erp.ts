@@ -11,7 +11,7 @@ import { isStraitlyForcedModel } from "../straitly-route.js";
 import { getDirectOpenAiRouting } from "../openai-route.js";
 import { getOpenRouterApiKey } from "../openrouter-key.js";
 import { logger } from "../logger.js";
-import { centralKeyErrorMessage, getCentralKeyStatus, getSharedPopdamFeature } from "../shared-ai-config.js";
+import { CentralAiKeyUnavailableError, getCentralKeyStatus, getSharedPopdamFeature } from "../shared-ai-config.js";
 import type { ChatMessage } from "../openrouter.js";
 import { getRuntimeModelCapabilities } from "../model-capabilities.js";
 import { executeStructuredOutput } from "../structured-output.js";
@@ -681,7 +681,8 @@ export async function handleClassifyErpCategories(
   if (!routeKey) {
     const provider = forcedStraitly ? "straitly" : directOpenAi ? "openai" : useSubq ? "subq"
       : directMeta ? "meta" : "openrouter";
-    return { ok: false, done: false, error: centralKeyErrorMessage(provider, await getCentralKeyStatus(provider)) };
+    const error = new CentralAiKeyUnavailableError(provider, await getCentralKeyStatus(provider));
+    return { ok: false, done: false, error: error.message };
   }
 
   // Under the old 45s edge function these were 5/80/50. The persistent worker
