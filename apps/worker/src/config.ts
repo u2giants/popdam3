@@ -62,4 +62,7 @@ export const config = {
   // Owner-selected operational destination for terminal bulk-operation failures.
   // Empty is intentional until an existing monitored destination is supplied.
   bulkOperationAlertWebhookUrl: optional("BULK_OPERATION_ALERT_WEBHOOK_URL", ""),
+
+  // Microsoft Teams Workflows webhook that receives a missing-AI-key alert (#1955 follow-up).
+  teamsAlertWebhookUrl: optional("TEAMS_ALERT_WEBHOOK_URL", ""),
 } as const;
