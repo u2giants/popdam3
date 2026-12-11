@@ -62,9 +62,10 @@ export async function getModelCapabilities(apiKey: string, modelId: string, over
   await requirePooledModel(modelId);
   const selected = modelId.trim();
   const bare = baseModelId(modelId);
-  let source: CapabilitySource = "live";
+  // Direct OpenAI callers leave the OpenRouter credential empty.
+  let source: CapabilitySource = apiKey ? "live" : "unknown";
   try {
-    if (!cache || Date.now() - cache.fetchedAt > CACHE_MS) {
+    if (apiKey && (!cache || Date.now() - cache.fetchedAt > CACHE_MS)) {
       catalogRefresh ??= (async () => {
         const response = await fetch("https://openrouter.ai/api/v1/models/user", {
           headers: { Authorization: `Bearer ${apiKey}` }, signal: AbortSignal.timeout(10_000),
@@ -88,7 +89,7 @@ export async function getModelCapabilities(apiKey: string, modelId: string, over
   // without exposing its standard-price base model. Preserve the exact ID for
   // the account-catalog lookup, then fall back to the base ID for accounts that
   // authorize the model family rather than listing each virtual variant.
-  const raw = (cache?.models.get(selected) ?? cache?.models.get(bare)) as { architecture?: { input_modalities?: string[] }; supported_parameters?: string[] } | undefined;
+  const raw = (apiKey ? cache?.models.get(selected) ?? cache?.models.get(bare) : undefined) as { architecture?: { input_modalities?: string[] }; supported_parameters?: string[] } | undefined;
   if (cache && !raw && source !== "unknown") {
     throw new Error(`Model ${selected || bare} is not available in the OpenRouter account catalog`);
   }
