@@ -1,3 +1,4 @@
+import { CentralAiKeyUnavailableError } from "./shared-ai-config.js";
 import { baseModelId, chatCompletion, isOpenRouterLimitError, isOpenRouterLimited, isStraitlyModel, isTerminalOpenRouterError, OpenRouterError, tool, type ChatCompletionRequest, type ChatCompletionResult, type ChatMessage, type OpenRouterProviderInfo } from "./openrouter.js";
 import { recordOpenRouterSchema, withOpenRouterTask } from "./openrouter-call-log.js";
 import { buildStructuredOutputPlan, type CapabilityOverride, type ModelCapabilities, type StructuredOutputMethod } from "./model-capabilities.js";
@@ -111,6 +112,7 @@ export async function executeStructuredOutput<T>(options: ExecuteStructuredOutpu
           capabilities: { ...options.capabilities, tools: false, toolChoice: false, toolChoiceModes: [], structuredOutputs: false, jsonObject: true, prefer: ["json_object"], source: "override" },
         });
       } catch (error) {
+        if (error instanceof CentralAiKeyUnavailableError) throw error;
         zaiFirstSkipUntil = Date.now() + ZAI_FIRST_FAILURE_COOLDOWN_MS;
         logger.warn("structured-output: z.ai subscription failed, falling back to OpenRouter", { model: options.model, task: options.schemaName, error: safe(error).slice(0, 300) });
       }

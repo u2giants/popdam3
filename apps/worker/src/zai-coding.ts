@@ -10,7 +10,7 @@
 import { requirePooledModel } from "./model-pool.js";
 import { logger } from "./logger.js";
 import { resolveDirectProviderApiKey } from "./provider-api-key.js";
-import { getSharedPopdamKey } from "./shared-ai-config.js";
+import { CentralAiKeyUnavailableError, getCentralKeyStatus, getSharedPopdamKey } from "./shared-ai-config.js";
 import { ZaiCodingError, type ChatCompletionRequest, type ChatCompletionResult } from "./openrouter.js";
 
 export { ZaiCodingError };
@@ -150,18 +150,19 @@ export function zaiCodingUnavailable(now = Date.now()): boolean { return now < o
 
 /**
  * Key for a z-ai/ call that should use the subscription. Waits while it is merely busy.
- * Null (use OpenRouter) when: not a GLM model, no key, disabled (cap 0), out of
- * credit / down, or still busy after maxWaitMs.
+ * Null (use OpenRouter) when: not a GLM model, disabled (cap 0), out of
+ * credit / down, or still busy after maxWaitMs. An unavailable key throws.
  */
 export async function zaiCodingAcquireKey(model: string, maxWaitMs = BUSY_WAIT_MS, sleepMs = 500): Promise<string | null> {
   if (!isZaiModel(model) || zaiCodingUnavailable()) return null;
-  const key = await getZaiCodingApiKey().catch(() => "");
-  if (!key || await effectiveCap().catch(() => 0) === 0) return null;
   const deadline = Date.now() + maxWaitMs;
   for (;;) {
-    if (zaiCodingUnavailable()) return null;
-    const ready = await zaiCodingKeyIfAvailable(model);
-    if (ready) return ready;
+    const now = Date.now();
+    const cap = await effectiveCap(now);
+    if (cap === 0 || zaiCodingUnavailable()) return null;
+    const key = await getZaiCodingApiKey();
+    if (!key) throw new CentralAiKeyUnavailableError("zai", await getCentralKeyStatus("zai"));
+    if (Date.now() >= limitedUntil && inFlight < cap) return key;
     if (Date.now() >= deadline) {
       logger.warn("zai-coding: still busy after waiting; using OpenRouter", { waited_ms: maxWaitMs });
       return null;
