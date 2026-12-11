@@ -1,6 +1,6 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { maybeQueueAutoTagging, resetAutoTagForTests, AUTO_TAG_CHECK_MS, FAILED_RETRY_MS, type AutoTagDeps } from "./auto-tag-new.js";
+import { maybeQueueAutoTagging, queueThroughGuardedWrite, resetAutoTagForTests, AUTO_TAG_CHECK_MS, FAILED_RETRY_MS, type AutoTagDeps } from "./auto-tag-new.js";
 import type { OpState } from "./types.js";
 
 function deps(over: Partial<AutoTagDeps> = {}, ops: Record<string, OpState> = {}) {
@@ -70,4 +70,17 @@ test("does not wait on an auto-resume the loop can never perform", async () => {
     "ai-tag-popsg": { status: "interrupted", interruption_reason_code: "rate_limited", cursor: "not-a-uuid", updated_at: new Date(0).toISOString(), next_auto_resume_at: new Date(t + 60_000).toISOString() },
   });
   assert.deepEqual(await maybeQueueAutoTagging(d), ["ai-tag-new", "ai-tag-popsg"]);
+});
+
+test("a re-queue refused by the guarded writer is logged, not dropped (#1951)", async () => {
+  const logs: Array<{ message: string; meta: Record<string, unknown> }> = [];
+  const warn = (message: string, meta: Record<string, unknown>) => { logs.push({ message, meta }); };
+  const refused = async () => ({ data: { ok: false, reason: "external_job_protected" }, error: null });
+  assert.equal(await queueThroughGuardedWrite("ai-tag-new", { status: "queued" } as OpState, 9, refused, warn), false);
+  assert.equal(logs.length, 1);
+  assert.match(logs[0].message, /refused/);
+  assert.equal(logs[0].meta.reason, "external_job_protected");
+  const accepted = async () => ({ data: { ok: true }, error: null });
+  assert.equal(await queueThroughGuardedWrite("ai-tag-new", { status: "queued" } as OpState, 9, accepted, warn), true);
+  assert.equal(logs.length, 1);
 });
