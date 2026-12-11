@@ -4,7 +4,19 @@ import { centralKeyError, loadCentralPopdamKeys } from "../shared-ai-config.ts";
 
 const DEFAULT_MODEL = "gpt-5.6-luna";
 const FEATURE_KEY = "grid_ai_helper";
+const ATTEMPT_TIMEOUT_MS = 15_000;
+const ANTHROPIC_EFFORT = "low";
 type Field = { key: string; label: string };
+
+function isValidPlan(plan: unknown, fields: Field[]): boolean {
+  if (!plan || typeof plan !== "object" || Array.isArray(plan)) return false;
+  const { field, value, summary } = plan as Record<string, unknown>;
+  return Object.keys(plan).length === 3
+    && Object.hasOwn(plan, "value")
+    && fields.some((allowed) => allowed.key === field)
+    && typeof summary === "string"
+    && (value === null || typeof value === "string" || typeof value === "boolean" || Number.isFinite(value));
+}
 
 function outputText(payload: Record<string, unknown>): string {
   if (typeof payload.output_text === "string") return payload.output_text;
@@ -54,22 +66,32 @@ export async function handlePlanGridBulkEdit(body: Record<string, unknown>) {
       lastError = err(centralKeyError(route.provider, central.status[route.provider]), 503);
       continue;
     }
-    const result = route.provider === "anthropic"
-      ? await callAnthropic(apiKey, route.model, system, user, schema)
-      : await callOpenAi(apiKey, route.model, system, user, schema);
+    let result: PlanResult;
+    try {
+      const signal = AbortSignal.timeout(ATTEMPT_TIMEOUT_MS);
+      result = route.provider === "anthropic"
+        ? await callAnthropic(apiKey, route.model, system, user, schema, signal)
+        : await callOpenAi(apiKey, route.model, system, user, schema, signal);
+    } catch {
+      lastError = err(`Grid helper request failed for ${route.provider}`, 502);
+      continue;
+    }
     if ("error" in result) {
       lastError = err(result.error, 502);
       continue;
     }
     const plan = result.plan;
-    if (!fields.some((field) => field.key === plan.field)) return err("AI selected a field that is not editable", 400);
-    return json({ ok: true, model: route.model, reasoning_effort: route.provider === "openai" ? "medium" : null, plan });
+    if (!isValidPlan(plan, fields)) {
+      lastError = err("AI returned an invalid edit plan", 502);
+      continue;
+    }
+    return json({ ok: true, model: route.model, reasoning_effort: route.provider === "openai" ? "medium" : ANTHROPIC_EFFORT, plan });
   }
   return lastError ?? err("No grid helper model is configured", 503);
 }
 
 type Route = { provider: "openai" | "anthropic"; model: string };
-type PlanResult = { plan: Record<string, unknown> } | { error: string };
+type PlanResult = { plan: unknown } | { error: string };
 
 /** "anthropic-direct/claude-haiku-5-5" or "anthropic/…" → Anthropic; anything else → OpenAI direct. */
 export function parseRoute(model: string): Route {
@@ -82,9 +104,10 @@ export function parseRoute(model: string): Route {
   return { provider: "openai", model: bare };
 }
 
-async function callOpenAi(apiKey: string, model: string, system: string, user: string, schema: unknown): Promise<PlanResult> {
+async function callOpenAi(apiKey: string, model: string, system: string, user: string, schema: unknown, signal: AbortSignal): Promise<PlanResult> {
   const response = await fetch("https://api.openai.com/v1/responses", {
     method: "POST",
+    signal,
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
     body: JSON.stringify({
       model,
@@ -102,13 +125,15 @@ async function callOpenAi(apiKey: string, model: string, system: string, user: s
   }
 }
 
-async function callAnthropic(apiKey: string, model: string, system: string, user: string, schema: unknown): Promise<PlanResult> {
+async function callAnthropic(apiKey: string, model: string, system: string, user: string, schema: unknown, signal: AbortSignal): Promise<PlanResult> {
   const response = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
+    signal,
     headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify({
       model,
       max_tokens: 1024,
+      output_config: { effort: ANTHROPIC_EFFORT },
       system,
       messages: [{ role: "user", content: user }],
       tools: [{ name: "grid_bulk_edit", description: "Return the single bulk edit.", input_schema: schema }],
@@ -118,6 +143,5 @@ async function callAnthropic(apiKey: string, model: string, system: string, user
   const payload = await response.json().catch(() => ({})) as { content?: Array<{ type?: string; input?: unknown }> };
   if (!response.ok) return { error: `Anthropic API error: ${response.status}` };
   const input = payload.content?.find((part) => part.type === "tool_use")?.input;
-  if (!input || typeof input !== "object" || Array.isArray(input)) return { error: "AI returned an invalid edit plan" };
-  return { plan: input as Record<string, unknown> };
+  return { plan: input };
 }
