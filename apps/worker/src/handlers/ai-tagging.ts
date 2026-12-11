@@ -18,6 +18,7 @@ import { buildStructuredOutputRequest, buildJsonRepairRequest, failedEndpoints, 
 import { handleMetaTagResponse } from "./meta-tag-response-state.js";
 import { getAnthropicDirectApiKey, isAnthropicDirectModel } from "../anthropic-direct.js";
 import { isStraitlyForcedModel } from "../straitly-route.js";
+import { getStraitlyApiKey } from "../provider-api-key.js";
 import { getDirectOpenAiRouting } from "../openai-route.js";
 import { isMetaDirectModel } from "../meta-model-api.js";
 import { isColabDirectModel, markColabConsumerActive, runColabConsumerPage } from "../colab-vision-api.js";
@@ -634,6 +635,11 @@ async function handleDurableBatchTag(
   // Settings only choose the identity of a NEW job.
   const identity = batchJobIdentity(job, models);
   const { model, batchProvider, providerPin } = identity;
+  if (isStraitlyForcedModel(model) && (job?.phase === "prepared" || (job?.phase === "submitting" && !job.provider_batch_id))) {
+    const error = "Straitly does not support batch submissions for this model";
+    if (job.lease_token && job.phase === "submitting") throw new PreSubmissionError(error, true);
+    return { ok: false, done: false, error };
+  }
   const apiKey = await getBatchProviderApiKey(batchProvider);
   if (!apiKey) {
     const missing = batchProvider === "google-gemini" ? "No Google AI API key configured" : "No OpenRouter API key configured";
@@ -1088,12 +1094,15 @@ async function tagSingleAsset(assetId: string, force: boolean, parallelModel?: s
   const attemptTag = async (model: string): Promise<AttemptResult> => {
     const directOpenAi = await getDirectOpenAiRouting(model);
     const directAnthropic = isAnthropicDirectModel(model);
-    const apiKey = directOpenAi ? "" : directAnthropic ? await getAnthropicDirectApiKey(model) : await getAiTaggingApiKey(model);
-    if (!(directOpenAi?.apiKey ?? apiKey)) {
+    const forcedStraitly = isStraitlyForcedModel(model);
+    // Chat resolves the Straitly key itself. Keep it out of OpenRouter catalog requests.
+    const apiKey = directOpenAi || forcedStraitly ? "" : directAnthropic ? await getAnthropicDirectApiKey(model) : await getAiTaggingApiKey(model);
+    const routeKey = forcedStraitly ? await getStraitlyApiKey() : directOpenAi?.apiKey ?? apiKey;
+    if (!routeKey) {
       if (isColabDirectModel(model)) {
         return { outcome: "failed", error: "No AI API key configured (set COLAB_VISION_CONFIG in Settings)" };
       }
-      const provider = directOpenAi ? "openai" : directAnthropic ? (isStraitlyForcedModel(model) ? "straitly" : "anthropic")
+      const provider = forcedStraitly ? "straitly" : directOpenAi ? "openai" : directAnthropic ? "anthropic"
         : isMetaDirectModel(model) ? "meta" : isDirectGeminiBatchModel(model) ? "google" : "openrouter";
       return { outcome: "failed", error: centralKeyErrorMessage(provider, await getCentralKeyStatus(provider)) };
     }
@@ -1293,7 +1302,7 @@ async function handleBulkAiTagPage(
       },
     });
   }
-  if (opState.external_job || (!parallel && configuredModels.primary.trim().endsWith(":batch"))) {
+  if (opState.external_job || (!parallel && configuredModels.primary.trim().endsWith(":batch") && !isStraitlyForcedModel(configuredModels.primary))) {
     return handleDurableBatchTag(opState, tagAll, client, BATCH_SIZE);
   }
 

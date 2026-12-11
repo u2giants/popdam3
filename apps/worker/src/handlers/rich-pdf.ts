@@ -295,7 +295,7 @@ export function batchCheckDue(pending: Pick<PendingRichPdfBatch, "submitted_at" 
 
 const anthropicClients = new Map<string, Anthropic>();
 /** Haiku goes through Straitly's Anthropic-compatible endpoint (straitly-route.ts); other Claude models to Anthropic. */
-function anthropic(apiKey: string, model: string = RICH_PDF_MODEL): Anthropic {
+function anthropic(apiKey: string, model: string): Anthropic {
   const cacheKey = `${isStraitlyForcedModel(model) ? "straitly" : "anthropic"}:${apiKey}`;
   let client = anthropicClients.get(cacheKey);
   if (!client) {
@@ -303,6 +303,10 @@ function anthropic(apiKey: string, model: string = RICH_PDF_MODEL): Anthropic {
     anthropicClients.set(cacheKey, client);
   }
   return client;
+}
+
+function anthropicBatchClient(apiKey: string): Anthropic {
+  return new Anthropic({ apiKey, baseURL: "https://api.anthropic.com", maxRetries: 4 });
 }
 
 async function readerKey(model: string, anthropicKey: string): Promise<string> {
@@ -437,8 +441,7 @@ async function gatherWork(offset: number, target: number): Promise<{ items: Rich
     if (error) throw new Error(error.message);
     const window = (rows ?? []) as SampleRow[];
     if (window.length === 0) { exhausted = true; break; }
-    scanned += window.length;
-    scanOffset += window.length;
+    let consumed = window.length;
 
     const eligible = window.filter((r) => r.filename && r.extracted_text && isStyleGuideSourcePdf({ filename: r.filename, file_type: "pdf" }));
     if (eligible.length > 0) {
@@ -449,16 +452,22 @@ async function gatherWork(offset: number, target: number): Promise<{ items: Rich
       if (exErr) throw new Error(exErr.message || "rich extraction hash lookup failed");
       const existingByAsset = new Map(((existing ?? []) as Array<RichPdfExtractionState & { asset_id: string }>).map((r) => [r.asset_id, r]));
       const now = Date.now();
-      for (const r of eligible) {
+      for (const [index, r] of window.entries()) {
         if (!assetById.has(r.asset_id)) continue;
         const hash = richPdfSourceKey(r.extracted_text as string);
         if (!shouldExtractRichPdf(existingByAsset.get(r.asset_id), hash, now, retryAfterHours)) { skipped++; continue; }
         const docKind = docKindFromFilename(r.filename ?? "");
         items.push({ asset_id: r.asset_id, doc_kind: docKind, hash });
         texts.set(r.asset_id, { filename: r.filename ?? "", text: r.extracted_text as string });
+        if (items.length >= target) {
+          consumed = index + 1;
+          break;
+        }
       }
     }
-    if (window.length < scanWindow) { exhausted = true; break; }
+    scanned += consumed;
+    scanOffset += consumed;
+    if (consumed === window.length && window.length < scanWindow) { exhausted = true; break; }
   }
   return { items, texts, scanned, scanOffset, exhausted, skipped };
 }
@@ -585,7 +594,7 @@ export async function handleRichPdfExtract(opState: OpState): Promise<BatchResul
       };
       if (!batchCheckDue(pending)) return waiting;
 
-      const client = anthropic(anthropicKey);
+      const client = anthropicBatchClient(anthropicKey);
       const batch = await client.messages.batches.retrieve(pending.batch_id);
       if (batch.processing_status !== "ended") {
         if (!batchOverdue(pending)) {
@@ -686,7 +695,8 @@ export async function handleRichPdfExtract(opState: OpState): Promise<BatchResul
     if (work.items.length === 0) {
       return { ok: true, done: work.exhausted, processed: 0, skipped: work.skipped, scanned: work.scanned, nextOffset: work.scanOffset };
     }
-    const batch = await anthropic(anthropicKey).messages.batches.create({
+    const client = anthropicBatchClient(anthropicKey);
+    const batch = await client.messages.batches.create({
       requests: work.items.map((item) => {
         const t = work.texts.get(item.asset_id)!;
         return { custom_id: item.asset_id, params: richPdfRequestParams(richPdfUserMessage(item.doc_kind, t.filename, t.text), activeModel) };
