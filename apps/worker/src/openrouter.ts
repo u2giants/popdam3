@@ -21,6 +21,7 @@ import { classifyOpenRouterError, currentOpenRouterTask, recordOpenRouterCall, r
 import { getOpenAiRouting, isOpenAiDirectModel, isOpenAiModel, openAiDirectModelId } from "./openai-route.js";
 import { isZaiModel, zaiCodingOnly, zaiCodingOnlyCompletion } from "./zai-coding.js";
 import { getStraitlyApiKey, straitlyRouting } from "./provider-api-key.js";
+import { isStraitlyForcedModel, straitlyModelId } from "./straitly-route.js";
 import {
   applyMaxTokensCap,
   buildSafeObservationDetail,
@@ -86,6 +87,7 @@ export function resetOpenRouterLimitForTests(): void {
  * key is an error.
  */
 export function isStraitlyModel(model: string): boolean {
+  if (isStraitlyForcedModel(model)) return true;
   const m = model.trim().toLowerCase();
   return !m.startsWith("openai/") && !m.startsWith("anthropic/");
 }
@@ -93,7 +95,7 @@ export function isStraitlyModel(model: string): boolean {
 /** OpenRouter-shaped request → Straitly request (bare model id, no OpenRouter routing fields). */
 export function toStraitlyRequest(request: ChatCompletionRequest): Record<string, unknown> {
   const { provider: _provider, meta_max_output_tokens: _meta, ...rest } = request;
-  return { ...rest, model: baseModelId(request.model) };
+  return { ...rest, model: isStraitlyForcedModel(request.model) ? straitlyModelId(request.model) : baseModelId(request.model) };
 }
 const DEFAULT_TIMEOUT_MS = 60_000;
 const MAX_BATCH_REQUESTS = 100;
@@ -768,8 +770,10 @@ async function chatCompletionUnlogged(
   //
   // OpenAI models go to api.openai.com unless the admin switch says
   // OpenRouter (see openai-route.ts). No silent fallback either way.
-  const forceOpenAiDirect = isOpenAiDirectModel(request.model);
-  const openAiRouting = isOpenAiModel(request.model) ? await getOpenAiRouting() : null;
+  // Luna and Haiku always go through Straitly (straitly-route.ts): no OpenAI-direct, no OpenRouter.
+  const forcedStraitly = isStraitlyForcedModel(request.model);
+  const forceOpenAiDirect = !forcedStraitly && isOpenAiDirectModel(request.model);
+  const openAiRouting = !forcedStraitly && isOpenAiModel(request.model) ? await getOpenAiRouting() : null;
   const openAiDirect = Boolean(openAiRouting && (forceOpenAiDirect || openAiRouting.route === "direct"));
   const openAiApiKey = openAiRouting?.apiKey ?? "";
   if (openAiDirect) callMeta.via = "OpenAI";
@@ -778,8 +782,8 @@ async function chatCompletionUnlogged(
   }
   // A structured-output reroute that lists "straitly" in provider.ignore goes to OpenRouter instead.
   const ignored = request.provider?.ignore ?? [];
-  const skipStraitly = ignored.some((host) => host.toLowerCase() === "straitly");
-  if (skipStraitly) {
+  const skipStraitly = !forcedStraitly && ignored.some((host) => host.toLowerCase() === "straitly");
+  if (skipStraitly || forcedStraitly) {
     const rest = ignored.filter((host) => host.toLowerCase() !== "straitly");
     const { ignore: _ignore, ...otherProvider } = request.provider ?? {};
     const provider = rest.length ? { ...otherProvider, ignore: rest } : otherProvider;
@@ -787,7 +791,7 @@ async function chatCompletionUnlogged(
   }
   const hardPin = isHardProviderPin(request.provider);
   const openRouterLimited = isOpenRouterLimited();
-  const straitlyMode = !skipStraitly && !hardPin && !openAiRouting && isStraitlyModel(request.model) ? await straitlyRouting() : null;
+  const straitlyMode = forcedStraitly ? { cap: undefined } : !skipStraitly && !hardPin && !openAiRouting && isStraitlyModel(request.model) ? await straitlyRouting() : null;
   // "share:N" fills Straitly up to N requests in flight; the overflow goes to OpenRouter,
   // unless OpenRouter is currently in a key/credit-limit cooldown.
   const straitlyAllowed = straitlyMode !== null && (straitlyMode.cap === undefined || straitlyInFlight < straitlyMode.cap || openRouterLimited);

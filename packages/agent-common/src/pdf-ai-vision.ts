@@ -42,6 +42,8 @@ export interface PdfAiVisionConfig {
   /** Meta direct key for non-leased `meta-direct/*` PDF transcription. */
   metaApiKey?: string;
   scaleDownApiKey?: string;
+  /** Straitly gateway key: Luna and Haiku models always go through api.straitly.ai. */
+  straitlyApiKey?: string;
   aiTaskModels?: Record<string, string>;
   /** admin_config.AI_MODEL_POOL as delivered by agent-api; null = unreadable (refuse). */
   modelPool?: unknown;
@@ -112,6 +114,38 @@ async function transcribeWithScaleDown(base64: string, apiKey: string): Promise<
  * docs/decisions/2026-12-08-pdf-extraction-model-bakeoff.md). A Model Pool
  * refusal is never failed over: an unticked model is a configuration error.
  */
+export function isStraitlyForcedModel(model: string): boolean {
+  return /(^|[/-])(luna|haiku)([-.:]|$)/i.test(model.trim());
+}
+
+export function straitlyModelId(model: string): string {
+  return model.trim().split(":")[0].replace(/^[^/]+\//, "");
+}
+
+async function transcribeWithStraitly(base64: string, model: string, apiKey: string): Promise<string> {
+  const res = await fetch("https://api.straitly.ai/v1/chat/completions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(60_000),
+    body: JSON.stringify({
+      model,
+      messages: [{
+        role: "user",
+        content: [
+          { type: "image_url", image_url: { url: `data:image/png;base64,${base64}` } },
+          { type: "text", text: PDF_EXTRACTION_PROMPT },
+        ],
+      }],
+    }),
+  });
+  if (!res.ok) throw new Error(`Straitly API ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  const data = await res.json() as { choices?: Array<{ finish_reason?: string; message?: { content?: string; refusal?: string } }> };
+  const choice = data.choices?.[0];
+  if (choice?.message?.refusal || choice?.finish_reason === "content_filter") throw new Error("Straitly refused PDF transcription");
+  if (!choice?.message || typeof choice.message.content !== "string") throw new Error("Straitly returned a malformed PDF transcription response");
+  return choice.message.content.trim();
+}
+
 async function transcribeWithAnthropic(base64: string, model: string, apiKey: string): Promise<string> {
   const resp = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
@@ -231,6 +265,15 @@ async function callSelectedPdfAiVision(
   if (aiConfig.aiTaskModels?.pdf_extraction?.trim().startsWith("scaledown/")) {
     if (!aiConfig.scaleDownApiKey) throw new Error("SCALEDOWN_API_KEY is not configured in Settings");
     return transcribeWithScaleDown(base64, aiConfig.scaleDownApiKey);
+  }
+
+  // Owner decision 2026-12-11: every Luna/Haiku model goes through Straitly.
+  const legacyId = aiConfig.pdf_extraction?.ai_vision_model_id?.trim() ?? "";
+  const legacyApiModel = aiConfig.models.find((m) => m.id === legacyId)?.apiModel ?? "";
+  const straitlyCandidate = aiConfig.aiTaskModels?.pdf_extraction?.trim() || legacyApiModel || legacyId;
+  if (isStraitlyForcedModel(straitlyCandidate)) {
+    if (!aiConfig.straitlyApiKey) throw new Error("STRAITLY_API_KEY is not configured in the POP Admin Portal");
+    return transcribeWithStraitly(base64, straitlyModelId(straitlyCandidate), aiConfig.straitlyApiKey);
   }
 
   // anthropic-direct/<model> goes straight to Anthropic (PopDAM's OpenRouter

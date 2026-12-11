@@ -13,6 +13,7 @@
 import { db } from "./supabase.js";
 import { withDependencyTimeout } from "./bounded-dependency.js";
 import { getSharedPopdamKey } from "./shared-ai-config.js";
+import { isStraitlyForcedModel } from "./straitly-route.js";
 
 export type OpenAiRoute = "direct" | "openrouter";
 export interface OpenAiRouting { route: OpenAiRoute; apiKey: string }
@@ -77,7 +78,8 @@ export async function getOpenAiRouting(): Promise<OpenAiRouting> {
 
 /** Resolve the effective direct route, including explicit direct model IDs. */
 export async function getDirectOpenAiRouting(model: string): Promise<OpenAiRouting | null> {
-  if (!isOpenAiModel(model)) return null;
+  // Luna goes through Straitly (straitly-route.ts), never OpenAI direct.
+  if (!isOpenAiModel(model) || isStraitlyForcedModel(model)) return null;
   const routing = await getOpenAiRouting();
   return isOpenAiDirectModel(model) || routing.route === "direct" ? routing : null;
 }

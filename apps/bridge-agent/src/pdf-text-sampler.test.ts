@@ -86,10 +86,10 @@ test("OpenAI selection: direct by default, OpenRouter when switched, loud failur
   try {
     const base = { models: [], pdf_extraction: null, googleApiKey: "", anthropicApiKey: "",
       openRouterApiKey: "fixture-router-key", openAiApiKey: "fixture-openai-key",
-      aiTaskModels: { pdf_extraction: "openai/gpt-6-luna" } };
+      aiTaskModels: { pdf_extraction: "openai/gpt-6-sol" } };
     await callAiVision(page, base);
     assert.equal(calls[0].url, "https://api.openai.com/v1/chat/completions");
-    assert.equal(calls[0].model, "gpt-6-luna");
+    assert.equal(calls[0].model, "gpt-6-sol");
     await callAiVision(page, { ...base, openAiRoute: "openrouter" as const });
     assert.match(calls[1].url, /openrouter\.ai/);
     await assert.rejects(callAiVision(page, { ...base, openAiApiKey: "" }), /OPENAI_API_KEY/);

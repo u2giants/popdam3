@@ -20,7 +20,7 @@ export default function RichPdfExtractCard() {
   const run = () =>
     op.start({
       confirmMessage:
-        "Run rich-PDF extraction over tech-pack / licensing-sheet PDFs? Reads with Claude Haiku 5.5 in batches; requires the Anthropic key in the POP Admin Portal (AI Settings → PopDAM → API keys).",
+        "Run rich-PDF extraction over tech-pack / licensing-sheet PDFs? Reads with Claude Haiku 5.5 through Straitly; requires the Straitly key in the POP Admin Portal (AI Settings → PopDAM → API keys).",
     });
 
   return (

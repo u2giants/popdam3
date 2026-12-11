@@ -17,6 +17,7 @@ import { buildStructuredOutputRequest, buildJsonRepairRequest, failedEndpoints, 
 
 import { handleMetaTagResponse } from "./meta-tag-response-state.js";
 import { getAnthropicDirectApiKey, isAnthropicDirectModel } from "../anthropic-direct.js";
+import { isStraitlyForcedModel } from "../straitly-route.js";
 import { getDirectOpenAiRouting } from "../openai-route.js";
 import { isMetaDirectModel } from "../meta-model-api.js";
 import { isColabDirectModel, markColabConsumerActive, runColabConsumerPage } from "../colab-vision-api.js";
@@ -1087,12 +1088,12 @@ async function tagSingleAsset(assetId: string, force: boolean, parallelModel?: s
   const attemptTag = async (model: string): Promise<AttemptResult> => {
     const directOpenAi = await getDirectOpenAiRouting(model);
     const directAnthropic = isAnthropicDirectModel(model);
-    const apiKey = directOpenAi ? "" : directAnthropic ? await getAnthropicDirectApiKey() : await getAiTaggingApiKey(model);
+    const apiKey = directOpenAi ? "" : directAnthropic ? await getAnthropicDirectApiKey(model) : await getAiTaggingApiKey(model);
     if (!(directOpenAi?.apiKey ?? apiKey)) {
       if (isColabDirectModel(model)) {
         return { outcome: "failed", error: "No AI API key configured (set COLAB_VISION_CONFIG in Settings)" };
       }
-      const provider = directOpenAi ? "openai" : directAnthropic ? "anthropic"
+      const provider = directOpenAi ? "openai" : directAnthropic ? (isStraitlyForcedModel(model) ? "straitly" : "anthropic")
         : isMetaDirectModel(model) ? "meta" : isDirectGeminiBatchModel(model) ? "google" : "openrouter";
       return { outcome: "failed", error: centralKeyErrorMessage(provider, await getCentralKeyStatus(provider)) };
     }

@@ -68,6 +68,7 @@ export interface AiConfig {
   metaApiKey?: string;
   /** ScaleDown API key — used when the selected model is a scaledown/ id */
   scaleDownApiKey?: string;
+  straitlyApiKey?: string;
   /** Per-task model overrides from AI_TASK_MODELS admin config */
   aiTaskModels?: Record<string, string>;
   /** admin_config.AI_MODEL_POOL from agent-api; enforced before any AI call. */

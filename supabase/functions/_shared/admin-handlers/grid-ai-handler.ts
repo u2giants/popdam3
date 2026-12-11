@@ -61,17 +61,18 @@ export async function handlePlanGridBulkEdit(body: Record<string, unknown>) {
 
   let lastError: Response | null = null;
   for (const route of routes) {
-    const apiKey = central.keys.get(route.provider) ?? "";
+    const keyProvider = route.straitly ? "straitly" : route.provider;
+    const apiKey = central.keys.get(keyProvider) ?? "";
     if (!apiKey) {
-      lastError = err(centralKeyError(route.provider, central.status[route.provider]), 503);
+      lastError = err(centralKeyError(keyProvider, central.status[keyProvider]), 503);
       continue;
     }
     let result: PlanResult;
     try {
       const signal = AbortSignal.timeout(ATTEMPT_TIMEOUT_MS);
       result = route.provider === "anthropic"
-        ? await callAnthropic(apiKey, route.model, system, user, schema, signal)
-        : await callOpenAi(apiKey, route.model, system, user, schema, signal);
+        ? await callAnthropic(apiKey, route.model, system, user, schema, signal, route.straitly)
+        : await callOpenAi(apiKey, route.model, system, user, schema, signal, route.straitly);
     } catch {
       lastError = err(`Grid helper request failed for ${route.provider}`, 502);
       continue;
@@ -90,7 +91,12 @@ export async function handlePlanGridBulkEdit(body: Record<string, unknown>) {
   return lastError ?? err("No grid helper model is configured", 503);
 }
 
-type Route = { provider: "openai" | "anthropic"; model: string };
+type Route = { provider: "openai" | "anthropic"; model: string; straitly: boolean };
+const STRAITLY_ORIGIN = "https://api.straitly.ai";
+/** Owner decision 2026-12-11: every Luna/Haiku call goes through Straitly. */
+export function isStraitlyForcedModel(model: string): boolean {
+  return /(^|[/-])(luna|haiku)([-.:]|$)/i.test(model.trim());
+}
 type PlanResult = { plan: unknown } | { error: string };
 
 /** "anthropic-direct/claude-haiku-5-5" or "anthropic/…" → Anthropic; anything else → OpenAI direct. */
@@ -99,13 +105,14 @@ export function parseRoute(model: string): Route {
   const prefix = trimmed.includes("/") ? trimmed.slice(0, trimmed.indexOf("/")) : "";
   const bare = trimmed.replace(/^[^/]+\//, "");
   if (prefix === "anthropic-direct" || prefix === "anthropic") {
-    return { provider: "anthropic", model: bare.replace(/\./g, "-") };
+    const anthropicModel = bare.replace(/\./g, "-");
+    return { provider: "anthropic", model: anthropicModel, straitly: isStraitlyForcedModel(anthropicModel) };
   }
-  return { provider: "openai", model: bare };
+  return { provider: "openai", model: bare, straitly: isStraitlyForcedModel(bare) };
 }
 
-async function callOpenAi(apiKey: string, model: string, system: string, user: string, schema: unknown, signal: AbortSignal): Promise<PlanResult> {
-  const response = await fetch("https://api.openai.com/v1/responses", {
+async function callOpenAi(apiKey: string, model: string, system: string, user: string, schema: unknown, signal: AbortSignal, straitly = false): Promise<PlanResult> {
+  const response = await fetch(`${straitly ? STRAITLY_ORIGIN : "https://api.openai.com"}/v1/responses`, {
     method: "POST",
     signal,
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
@@ -125,11 +132,11 @@ async function callOpenAi(apiKey: string, model: string, system: string, user: s
   }
 }
 
-async function callAnthropic(apiKey: string, model: string, system: string, user: string, schema: unknown, signal: AbortSignal): Promise<PlanResult> {
-  const response = await fetch("https://api.anthropic.com/v1/messages", {
+async function callAnthropic(apiKey: string, model: string, system: string, user: string, schema: unknown, signal: AbortSignal, straitly = false): Promise<PlanResult> {
+  const response = await fetch(`${straitly ? STRAITLY_ORIGIN : "https://api.anthropic.com"}/v1/messages`, {
     method: "POST",
     signal,
-    headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    headers: { "x-api-key": apiKey, ...(straitly ? { Authorization: `Bearer ${apiKey}` } : {}), "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify({
       model,
       max_tokens: 1024,

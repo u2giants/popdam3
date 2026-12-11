@@ -27,11 +27,11 @@ test("openai models go to api.openai.com by default", async () => {
   setOpenAiRoutingLoaderForTests(async () => ({ route: "direct", apiKey: "sk-direct" }));
   const f = capture(ok);
   try {
-    const r = await chatCompletion("or-key", { model: "openai/gpt-6-luna", messages: [{ role: "user", content: "x" }], max_tokens: 50, provider: { only: ["a"] } });
+    const r = await chatCompletion("or-key", { model: "openai/gpt-6-sol", messages: [{ role: "user", content: "x" }], max_tokens: 50, provider: { only: ["a"] } });
     assert.equal(r.content, "hi");
     assert.equal(f.calls[0].url, "https://api.openai.com/v1/chat/completions");
     assert.equal(f.calls[0].auth, "Bearer sk-direct");
-    assert.equal(f.calls[0].body.model, "gpt-6-luna");
+    assert.equal(f.calls[0].body.model, "gpt-6-sol");
     assert.equal(f.calls[0].body.max_completion_tokens, 50);
     assert.equal("max_tokens" in f.calls[0].body, false);
     assert.equal("provider" in f.calls[0].body, false);
@@ -43,10 +43,10 @@ test("switch set to openrouter keeps the OpenRouter path", async () => {
   setOpenAiRoutingLoaderForTests(async () => ({ route: "openrouter", apiKey: "sk-direct" }));
   const f = capture(ok);
   try {
-    await chatCompletion("or-key", { model: "openai/gpt-6-luna", messages: [{ role: "user", content: "x" }] });
+    await chatCompletion("or-key", { model: "openai/gpt-6-sol", messages: [{ role: "user", content: "x" }] });
     assert.equal(f.calls[0].url, "https://openrouter.ai/api/v1/chat/completions");
     assert.equal(f.calls[0].auth, "Bearer or-key");
-    assert.equal(f.calls[0].body.model, "openai/gpt-6-luna");
+    assert.equal(f.calls[0].body.model, "openai/gpt-6-sol");
     // No registry rules: the shared rule sorts the full provider list by price (popcre/shared-db#7499).
     assert.deepEqual(f.calls[0].body.provider, { sort: "price", require_parameters: true });
   } finally { f.restore(); setOpenAiRoutingLoaderForTests(null); }
@@ -68,7 +68,7 @@ test("non-openai models never consult the switch and go to Straitly", async () =
 test("anthropic models stay on OpenRouter", async () => {
   const f = capture(ok);
   try {
-    await chatCompletion("or-key", { model: "anthropic/claude-haiku-5-5", messages: [{ role: "user", content: "x" }] });
+    await chatCompletion("or-key", { model: "anthropic/claude-sonnet-5-5", messages: [{ role: "user", content: "x" }] });
     assert.equal(f.calls[0].url, "https://openrouter.ai/api/v1/chat/completions");
   } finally { f.restore(); }
 });
@@ -86,7 +86,7 @@ test("direct mode without a key fails instead of silently using OpenRouter", asy
   setOpenAiRoutingLoaderForTests(async () => ({ route: "direct", apiKey: "" }));
   const f = capture(ok);
   try {
-    await assert.rejects(chatCompletion("or-key", { model: "openai/gpt-6-luna", messages: [{ role: "user", content: "x" }] }), /OPENAI_API_KEY/);
+    await assert.rejects(chatCompletion("or-key", { model: "openai/gpt-6-sol", messages: [{ role: "user", content: "x" }] }), /OPENAI_API_KEY/);
     assert.equal(f.calls.length, 0);
   } finally { f.restore(); setOpenAiRoutingLoaderForTests(null); }
 });
@@ -101,7 +101,7 @@ test("unsupported parameter is dropped once and retried", async () => {
       : new Response(JSON.stringify(ok), { status: 200 });
   };
   try {
-    await chatCompletion("or", { model: "openai/gpt-6-luna", messages: [{ role: "user", content: "x" }], temperature: 0 });
+    await chatCompletion("or", { model: "openai/gpt-6-sol", messages: [{ role: "user", content: "x" }], temperature: 0 });
     assert.equal(bodies.length, 2);
     assert.equal("temperature" in bodies[1], false);
   } finally { globalThis.fetch = original; setOpenAiRoutingLoaderForTests(null); }
@@ -115,7 +115,7 @@ test("unsupported functional parameter fails loudly instead of being dropped", a
     return new Response(JSON.stringify({ error: { message: "Unsupported parameter: 'response_format' is not supported with this model." } }), { status: 400 });
   };
   try {
-    await assert.rejects(chatCompletion("or", { model: "openai/gpt-6-luna", messages: [{ role: "user", content: "x" }], response_format: { type: "json_object" } } as never));
+    await assert.rejects(chatCompletion("or", { model: "openai/gpt-6-sol", messages: [{ role: "user", content: "x" }], response_format: { type: "json_object" } } as never));
     assert.equal(calls, 1);
   } finally { globalThis.fetch = original; setOpenAiRoutingLoaderForTests(null); }
 });
@@ -131,7 +131,7 @@ test("a server that rejects every droppable parameter stops after a bounded numb
     return new Response(JSON.stringify({ error: { message: `Unsupported parameter: '${next}'` } }), { status: 400 });
   };
   try {
-    await assert.rejects(chatCompletion("or", { model: "openai/gpt-6-luna", messages: [{ role: "user", content: "x" }],
+    await assert.rejects(chatCompletion("or", { model: "openai/gpt-6-sol", messages: [{ role: "user", content: "x" }],
       temperature: 0, top_p: 1, presence_penalty: 0, frequency_penalty: 0, seed: 1, stop: ["x"] } as never));
     assert.equal(calls, params.length + 1);
   } finally { globalThis.fetch = original; setOpenAiRoutingLoaderForTests(null); }
@@ -178,4 +178,19 @@ test("openai-direct/ models always go directly to api.openai.com even when switc
     assert.equal(f.calls[0].auth, "Bearer sk-direct");
     assert.equal(f.calls[0].body.model, "gpt-5");
   } finally { f.restore(); setOpenAiRoutingLoaderForTests(null); }
+});
+
+test("Luna and Haiku always go to Straitly, even with OpenAI direct on and Straitly routing off", async () => {
+  setOpenAiRoutingLoaderForTests(async () => ({ route: "direct", apiKey: "sk-direct" }));
+  setStraitlyApiKeyForTests("st-key");
+  setStraitlyRoutingForTests("off");
+  const f = capture(ok);
+  try {
+    for (const model of ["openai/gpt-6-luna", "openai-direct/gpt-6-luna:exacto", "anthropic/claude-haiku-4.5"]) {
+      await chatCompletion("or-key", { model, messages: [{ role: "user", content: "x" }], provider: { ignore: ["straitly"] } });
+    }
+    assert.deepEqual(f.calls.map((c) => c.url), Array(3).fill("https://api.straitly.ai/v1/chat/completions"));
+    assert.deepEqual(f.calls.map((c) => c.body.model), ["gpt-6-luna", "gpt-6-luna", "claude-haiku-4.5"]);
+    assert.ok(f.calls.every((c) => c.auth === "Bearer st-key" && !("provider" in c.body)));
+  } finally { f.restore(); setOpenAiRoutingLoaderForTests(null); setStraitlyApiKeyForTests(null); setStraitlyRoutingForTests(null); }
 });
