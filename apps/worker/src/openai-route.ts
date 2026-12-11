@@ -75,6 +75,13 @@ export async function getOpenAiRouting(): Promise<OpenAiRouting> {
   return cached;
 }
 
+/** Resolve the effective direct route, including explicit direct model IDs. */
+export async function getDirectOpenAiRouting(model: string): Promise<OpenAiRouting | null> {
+  if (!isOpenAiModel(model)) return null;
+  const routing = await getOpenAiRouting();
+  return isOpenAiDirectModel(model) || routing.route === "direct" ? routing : null;
+}
+
 /** Test hook: inject the config source and drop the cache. */
 export function setOpenAiRoutingLoaderForTests(next: (() => Promise<OpenAiRouting>) | null): void {
   loader = next ?? loadFromAdminConfig;

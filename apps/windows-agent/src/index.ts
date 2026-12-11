@@ -412,18 +412,19 @@ const heartbeatCommandHandlers = createWindowsCommandHandlers({
       aiTaskModels: cloudAiTaskModels, modelPool: cloudModelPool,
     });
   },
+  // The backfill can outlive a heartbeat, so read keys when vision uses them.
   runPdfBackfill: () => {
     const mountRoot = cloudNasMountPath.trim() || `\\\\${cloudNasHost}\\${cloudNasShare}`;
     return runPdfBackfill(mountRoot, {
       models: cloudAiModels,
       pdf_extraction: cloudPdfExtractionConfig,
-      googleApiKey: cloudGoogleAiApiKey,
-      anthropicApiKey: cloudAnthropicApiKey,
-      openRouterApiKey: cloudOpenRouterApiKey,
-      openAiApiKey: cloudOpenAiApiKey,
+      get googleApiKey() { return cloudGoogleAiApiKey; },
+      get anthropicApiKey() { return cloudAnthropicApiKey; },
+      get openRouterApiKey() { return cloudOpenRouterApiKey; },
+      get openAiApiKey() { return cloudOpenAiApiKey; },
       openAiRoute: cloudOpenAiRoute,
-      metaApiKey: cloudMetaApiKey,
-      scaleDownApiKey: cloudScaleDownApiKey,
+      get metaApiKey() { return cloudMetaApiKey; },
+      get scaleDownApiKey() { return cloudScaleDownApiKey; },
       aiTaskModels: cloudAiTaskModels, modelPool: cloudModelPool,
     });
   },
