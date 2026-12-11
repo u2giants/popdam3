@@ -160,3 +160,28 @@ export async function parseProviderBatchResult(
     ? parseGeminiBatchResult(item as GeminiBatchResultItem)
     : parseOpenRouterBatchResult(apiKey, item as OpenRouterBatchResultItem);
 }
+
+const MAX_TERMINAL_BATCH_DETAIL = 300;
+
+/**
+ * Failure reason for a provider batch that ended failed/cancelled/expired
+ * (#1952). Adds the batch record's own error.message, bounded and with URLs
+ * stripped, so the cause is visible without reading the batch from the
+ * provider. Only the batch-level message is used, never per-request output.
+ */
+export function providerBatchTerminalReason(record: { status?: string; error?: unknown }): string {
+  const base = `Provider batch ${record.status ?? "failed"}`;
+  const error = record.error;
+  const raw = typeof error === "string"
+    ? error
+    : error && typeof error === "object" && typeof (error as { message?: unknown }).message === "string"
+      ? (error as { message: string }).message
+      : "";
+  const detail = raw
+    .replace(/\b(?:https?|gs|s3):\/\/\S+/gi, "[url]")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!detail) return base;
+  const bounded = detail.length > MAX_TERMINAL_BATCH_DETAIL ? `${detail.slice(0, MAX_TERMINAL_BATCH_DETAIL - 1)}…` : detail;
+  return `${base}: ${bounded}`;
+}
