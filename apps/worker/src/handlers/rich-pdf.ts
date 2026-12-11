@@ -227,6 +227,7 @@ export interface RichPdfItem {
 /** The batch in flight, kept in admin_config so a worker restart resumes it. */
 export interface PendingRichPdfBatch {
   batch_id: string;
+  model?: string;
   submitted_at: string;
   last_checked_at?: string;
   cursor_after: number;
@@ -561,16 +562,16 @@ export async function handleRichPdfExtract(opState: OpState): Promise<BatchResul
   try {
     const pending = await readPending();
     if (pending) {
+      const batchModel = pending.model ?? (/^claude-/i.test(activeModel) ? activeModel : RICH_PDF_MODEL);
       if (!anthropicKey && !pending.direct_fallback) {
         return { ok: false, done: false, error: centralKeyErrorMessage("anthropic", await getCentralKeyStatus("anthropic")) };
       }
       if (pending.direct_fallback) {
         const currentItems = await lookupApplyItems(pending.items.slice(0, DIRECT_RECOVERY_LIMIT));
-        const fallbackModel = /^claude-/i.test(activeModel) ? activeModel : RICH_PDF_MODEL;
         const fallbackKey = anthropicKey;
         if (!fallbackKey) return { ok: false, done: false, error: centralKeyErrorMessage("anthropic", await getCentralKeyStatus("anthropic")) };
         const { ok: processed, failed } = currentItems.size > 0
-          ? await readDirect(fallbackKey, [...currentItems.values()], groups, fallbackModel)
+          ? await readDirect(fallbackKey, [...currentItems.values()], groups, batchModel)
           : { ok: 0, failed: 0 };
         await rollUp(groups);
         const remaining = pending.items.slice(DIRECT_RECOVERY_LIMIT);
@@ -606,7 +607,6 @@ export async function handleRichPdfExtract(opState: OpState): Promise<BatchResul
       }
       const byId = await lookupApplyItems(pending.items);
       const done = new Set<string>();
-      const batchModel = /^claude-/i.test(activeModel) ? activeModel : RICH_PDF_MODEL;
       let processed = 0, failed = 0;
       if (batch.processing_status === "ended" || batch.results_url) {
         for await (const res of await client.messages.batches.results(pending.batch_id)) {
@@ -628,7 +628,7 @@ export async function handleRichPdfExtract(opState: OpState): Promise<BatchResul
       const remaining = pending.items.filter((item) => byId.has(item.asset_id) && !done.has(item.asset_id));
       if (remaining.length > 0) {
         // Save the fallback queue before yielding. Later ticks never reapply the provider's results.
-        await writePending({ ...pending, items: remaining, direct_fallback: true });
+        await writePending({ ...pending, model: batchModel, items: remaining, direct_fallback: true });
         return {
           ok: true, done: false, processed, failed, groups_rolled_up: groups.size,
           batch_id: pending.batch_id, batch_waiting: remaining.length, nextOffset: offset, yield_tick: true,
@@ -680,7 +680,7 @@ export async function handleRichPdfExtract(opState: OpState): Promise<BatchResul
         return { custom_id: item.asset_id, params: richPdfRequestParams(richPdfUserMessage(item.doc_kind, t.filename, t.text), activeModel) };
       }),
     });
-    await writePending({ batch_id: batch.id, submitted_at: new Date().toISOString(), cursor_after: work.scanOffset, items: work.items });
+    await writePending({ batch_id: batch.id, model: activeModel, submitted_at: new Date().toISOString(), cursor_after: work.scanOffset, items: work.items });
     logger.info(`rich-pdf batch ${batch.id} submitted with ${work.items.length} PDFs`);
     return { ok: true, done: false, processed: 0, submitted: work.items.length, batch_waiting: work.items.length, skipped: work.skipped, scanned: work.scanned, batch_id: batch.id, nextOffset: offset, yield_tick: true };
   } catch (err) {
