@@ -22,6 +22,16 @@ test('a queued PR waits out a live freeze and then passes', () => {
   assert.match(h.logs.at(-1), /cleared on attempt 3 after waiting 60s/)
 })
 
+test('the wait lines say waiting, never REFUSED or ::error:: (shared-db#7604)', () => {
+  const marked = { ...FROZEN, stderr: `::error::${FROZEN.stderr}` }
+  const h = harness([marked, FROZEN, OK])
+  waitOutPromotionFreeze(ARGS, { pollSeconds: 30, ...h.opts })
+  for (const line of h.logs.slice(0, 2)) {
+    assert.match(line, /^waiting: promotion freeze live .*merges are paused for a production run/)
+    assert.doesNotMatch(line, /REFUSED|::error::/)
+  }
+})
+
 test('a freeze outliving the budget still fails closed', () => {
   const h = harness(Array(10).fill(FROZEN))
   const r = waitOutPromotionFreeze(ARGS, { waitSeconds: 60, pollSeconds: 30, ...h.opts })

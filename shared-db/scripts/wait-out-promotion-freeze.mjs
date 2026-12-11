@@ -47,7 +47,9 @@ export function waitOutPromotionFreeze(args, { waitSeconds = DEFAULT_WAIT_SECOND
       log(`REFUSED: promotion freeze still live after waiting ${elapsed}s (budget ${waitSeconds}s, ${attempt} attempts); ${frozen.trim()}`)
       return { ...result, attempts: attempt, waitedSeconds: elapsed }
     }
-    log(`promotion freeze live (attempt ${attempt}, waited ${elapsed}s of ${waitSeconds}s); retrying in ${pollSeconds}s; ${frozen.trim()}`)
+    // Advisory wait, not a refusal (shared-db#7604): drop the CLI's "::error::REFUSED:" prefix.
+    const reason = frozen.trim().replace(/^(::error::)?\s*REFUSED:\s*/, '')
+    log(`waiting: promotion freeze live (attempt ${attempt}, waited ${elapsed}s of ${waitSeconds}s); retrying in ${pollSeconds}s; ${reason}`)
     wait(pollSeconds * 1000)
   }
 }
