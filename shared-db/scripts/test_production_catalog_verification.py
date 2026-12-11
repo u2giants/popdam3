@@ -1837,6 +1837,35 @@ class BehavioralSidecarTests(unittest.TestCase):
         self.assertIn("O''Reilly", sql)
         self.assertNotIn("do $$", sql.lower())
 
+    def test_role_table_grants_check_reads_effective_privilege(self):
+        # #7602: the real view hid present grants from the verifier role.
+        def change(sidecar):
+            sidecar["checks"][0].update({
+                "relation": "information_schema.role_table_grants",
+                "filters": [
+                    {"column": "grantee", "type": "text", "equals": "oracle_directory_reader"},
+                    {"column": "table_schema", "type": "text", "equals": "plm"},
+                    {"column": "table_name", "type": "text", "equals": "licensingMilestone"},
+                    {"column": "privilege_type", "type": "text", "equals": "SELECT"},
+                ],
+            })
+        temp, root, migration = self.fixture(change)
+        with temp:
+            sql = build_behavior_sql(self.load(root, migration))
+        self.assertNotIn("from information_schema.role_table_grants", sql)
+        self.assertIn("pg_catalog.has_table_privilege(r.oid, c.oid, p.privilege_type)", sql)
+        self.assertIn("table_name = 'licensingMilestone'::text", sql)
+
+    def test_role_table_grants_check_refuses_columns_it_cannot_answer(self):
+        def change(sidecar):
+            sidecar["checks"][0].update({
+                "relation": "information_schema.role_table_grants",
+                "filters": [{"column": "grantor", "type": "text", "equals": "postgres"}],
+            })
+        temp, root, migration = self.fixture(change)
+        with temp, self.assertRaisesRegex(GuardError, "role_table_grants filter column"):
+            build_behavior_sql(self.load(root, migration))
+
     def test_changed_migration_invalidates_the_sidecar_hash(self):
         temp, root, migration = self.fixture()
         with temp:

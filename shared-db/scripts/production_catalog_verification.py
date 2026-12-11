@@ -2700,6 +2700,21 @@ def _typed_sql_literal(value: object, scalar_type: str) -> str:
     raise GuardError(f"unsupported behavioral scalar type: {scalar_type!r}")
 
 
+ROLE_TABLE_GRANTS_RELATION = "information_schema.role_table_grants"
+ROLE_TABLE_GRANTS_COLUMNS = {"grantee", "table_schema", "table_name", "privilege_type"}
+# One row per (role, table, privilege) the role effectively holds.
+ROLE_TABLE_GRANTS_PRIVILEGE_SQL = (
+    "(select r.rolname::text as grantee, n.nspname::text as table_schema, "
+    "c.relname::text as table_name, p.privilege_type::text as privilege_type "
+    "from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace "
+    "cross join pg_catalog.pg_roles r "
+    "cross join unnest(array['SELECT','INSERT','UPDATE','DELETE','TRUNCATE',"
+    "'REFERENCES','TRIGGER']) as p(privilege_type) "
+    "where c.relkind in ('r','v','m','f','p') "
+    "and pg_catalog.has_table_privilege(r.oid, c.oid, p.privilege_type)) role_table_grants"
+)
+
+
 def build_behavior_sql(checks: list[dict]) -> str:
     """Build one SELECT from typed assertions. Sidecars cannot supply SQL."""
     if not checks:
@@ -2757,9 +2772,23 @@ def build_behavior_sql(checks: list[dict]) -> str:
             predicates.append(
                 f'{column} = {_typed_sql_literal(filt["equals"], filt["type"])}'
             )
+        source = relation
+        if relation == ROLE_TABLE_GRANTS_RELATION:
+            # #7602: the real view lists only grants the verifier's own role
+            # can see, so a present grant read as 0 rows. Same columns, built
+            # on has_table_privilege(), which has no visibility filter.
+            unsupported = sorted(
+                {f["column"] for f in check["filters"]} - ROLE_TABLE_GRANTS_COLUMNS
+            )
+            if unsupported:
+                raise GuardError(
+                    f"refusing role_table_grants filter column(s) {unsupported}; "
+                    f"supported: {sorted(ROLE_TABLE_GRANTS_COLUMNS)}"
+                )
+            source = ROLE_TABLE_GRANTS_PRIVILEGE_SQL
         rows.append(
             "select '" + check_id + "'::text as id, count(*)::bigint as actual_count, "
-            + str(expected) + "::bigint as expected_count from " + relation
+            + str(expected) + "::bigint as expected_count from " + source
             + " where " + " and ".join(predicates)
         )
     if not rows:
