@@ -21,10 +21,9 @@ import { isStyleGuideSourcePdf } from "./ai-tagging-shared.js";
 import { logger } from "../logger.js";
 import { centralKeyErrorMessage, getCentralKeyStatus, getSharedPopdamFeature, getSharedPopdamKey } from "../shared-ai-config.js";
 import { isMetaDirectModel, isTerminalMetaModelApiError, metaChatCompletion, metaModelId } from "../meta-model-api.js";
-import { getMetaApiKey, getStraitlyApiKey } from "../provider-api-key.js";
-import { anthropicClientFor, anthropicKeyFor } from "../anthropic-direct.js";
-import { runOnRoute, type RouteEndpoint } from "../ai-endpoint-route.js";
-import { isStraitlyForcedModel } from "../straitly-route.js";
+import { getMetaApiKey } from "../provider-api-key.js";
+import { anthropicClientFor } from "../anthropic-direct.js";
+import type { RouteEndpoint } from "../ai-endpoint-route.js";
 import type { BatchResult, OpState } from "../types.js";
 
 export const RICH_PDF_SCHEMA_VERSION = 1;
@@ -310,9 +309,6 @@ function anthropicBatchClient(apiKey: string): Anthropic {
   return new Anthropic({ apiKey, baseURL: "https://api.anthropic.com", maxRetries: 4 });
 }
 
-async function readerKey(model: string, anthropicKey: string): Promise<string> {
-  return isStraitlyForcedModel(model) ? await getStraitlyApiKey() : anthropicKey;
-}
 
 async function readPending(): Promise<PendingRichPdfBatch | null> {
   const { data, error } = await db().from("admin_config").select("value").eq("key", PENDING_BATCH_KEY).maybeSingle();
@@ -407,9 +403,9 @@ async function readDirect(apiKey: string, items: RichPdfApplyItem[], groups: Set
     if (!row?.extracted_text) outcome = { error: "PDF text no longer available" };
     else {
       try {
-        // Central route: Anthropic direct first, Straitly when the direct credit runs out.
+        // Owner rule 2026-12-11: Haiku batch work stays on the Anthropic API, never Straitly.
         const params = richPdfRequestParams(richPdfUserMessage(item.doc_kind, row.filename ?? "", row.extracted_text), model);
-        const message = await runOnRoute(model, async (endpoint) => anthropic(await anthropicKeyFor(endpoint), endpoint).messages.create(params));
+        const message = await anthropic(apiKey, "direct").messages.create(params);
         outcome = { text: messageText(message) };
       } catch (e) { outcome = { error: (e as Error).message }; }
     }
@@ -571,8 +567,8 @@ export async function handleRichPdfExtract(opState: OpState): Promise<BatchResul
       if (pending.direct_fallback) {
         const currentItems = await lookupApplyItems(pending.items.slice(0, DIRECT_RECOVERY_LIMIT));
         const fallbackModel = /^claude-/i.test(activeModel) ? activeModel : RICH_PDF_MODEL;
-        const fallbackKey = await readerKey(fallbackModel, anthropicKey);
-        if (!fallbackKey) return { ok: false, done: false, error: centralKeyErrorMessage("straitly", await getCentralKeyStatus("straitly")) };
+        const fallbackKey = anthropicKey;
+        if (!fallbackKey) return { ok: false, done: false, error: centralKeyErrorMessage("anthropic", await getCentralKeyStatus("anthropic")) };
         const { ok: processed, failed } = currentItems.size > 0
           ? await readDirect(fallbackKey, [...currentItems.values()], groups, fallbackModel)
           : { ok: 0, failed: 0 };
@@ -666,27 +662,6 @@ export async function handleRichPdfExtract(opState: OpState): Promise<BatchResul
         ok: true, done: work.exhausted, processed, failed,
         skipped: work.skipped, scanned: work.scanned, groups_rolled_up: groups.size,
         nextOffset: work.scanOffset,
-      };
-    }
-
-    if (isStraitlyForcedModel(activeModel)) {
-      // Straitly has no batch API: read a small slice directly each tick.
-      const straitlyKey = await getStraitlyApiKey();
-      if (!straitlyKey) {
-        return { ok: false, done: false, error: centralKeyErrorMessage("straitly", await getCentralKeyStatus("straitly")) };
-      }
-      const sliceRaw = Number(process.env.RICH_PDF_STRAITLY_BATCH_SIZE ?? 20);
-      const work = await gatherWork(offset, Number.isFinite(sliceRaw) && sliceRaw > 0 ? sliceRaw : 20);
-      if (work.items.length === 0) {
-        return { ok: true, done: work.exhausted, processed: 0, skipped: work.skipped, scanned: work.scanned, nextOffset: work.scanOffset };
-      }
-      const byId = await lookupApplyItems(work.items);
-      const activeItems = work.items.map((item) => byId.get(item.asset_id)).filter((item): item is RichPdfApplyItem => Boolean(item));
-      const { ok: processed, failed } = activeItems.length > 0 ? await readDirect(straitlyKey, activeItems, groups, activeModel) : { ok: 0, failed: 0 };
-      await rollUp(groups);
-      return {
-        ok: true, done: work.exhausted, processed, failed,
-        skipped: work.skipped, scanned: work.scanned, groups_rolled_up: groups.size, nextOffset: work.scanOffset,
       };
     }
 
