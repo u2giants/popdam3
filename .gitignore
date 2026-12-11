@@ -34,7 +34,7 @@ supabase/.temp/
 
 # Claude Code local settings
 .claude/settings.local.json
-.claude/settings.json
+# .claude/settings.json is tracked: it pre-approves the shared .mcp.json servers.
 oc_logs.txt
 .playwright-mcp/
 
