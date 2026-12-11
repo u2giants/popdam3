@@ -9,7 +9,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { requirePooledModel } from "./model-pool.js";
 import { centralKeyErrorMessage, getSharedPopdamKey } from "./shared-ai-config.js";
 import { getStraitlyApiKey } from "./provider-api-key.js";
-import { isStraitlyForcedModel, STRAITLY_ORIGIN } from "./straitly-route.js";
+import { isStraitlyForcedModel, straitlyModelId, STRAITLY_ORIGIN } from "./straitly-route.js";
 import type { ModelCapabilities } from "./model-capabilities.js";
 import type { ChatCompletionRequest, ChatCompletionResult, ContentPart } from "./openrouter.js";
 
@@ -71,7 +71,7 @@ export function buildAnthropicDirectParams(request: ChatCompletionRequest): Anth
   const messages: Anthropic.MessageParam[] = request.messages.filter((m) => m.role !== "system")
     .map((m) => ({ role: m.role as "user" | "assistant", content: toBlocks(m.content) }));
   const params: Anthropic.MessageCreateParamsNonStreaming = {
-    model: anthropicDirectModelId(request.model),
+    model: isStraitlyForcedModel(request.model) ? straitlyModelId(request.model) : anthropicDirectModelId(request.model),
     max_tokens: request.max_tokens ?? 4000,
     messages,
     ...(system || jsonOnly ? { system: [system, jsonOnly ? "Respond with a single JSON object only, no prose or code fences." : ""].filter(Boolean).join("\n\n") } : {}),
