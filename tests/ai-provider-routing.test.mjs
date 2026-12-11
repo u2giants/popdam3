@@ -138,7 +138,10 @@ stub("@supabase/supabase-js", {
       }
       return query;
     },
-    rpc: async () => ({ data: [], error: null }),
+    rpc: async (name, params) => {
+      if (name === "upsert_pdf_rich_extraction") worker.savedPdfs.push(params);
+      return { data: [], error: null };
+    },
   }),
 });
 stub("undici", { Agent: class {}, fetch: () => assert.fail("Unexpected undici request") });
@@ -147,18 +150,21 @@ stub("@anthropic-ai/sdk", { default: class {
   constructor({ apiKey, baseURL = "https://api.anthropic.com" }) {
     this.messages = {
       create: async ({ model }) => {
+        worker.directModel = model;
         worker.calls.push(baseURL === "https://api.anthropic.com" ? ["anthropic", apiKey] : [`${baseURL}/v1/messages`, apiKey, model]);
         return { id: "message", model, stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify(worker.response ?? worker.tags) }], usage: {} };
       },
       batches: {
-        create: async () => {
+        create: async ({ requests }) => {
+          worker.batchRequests = requests;
           worker.calls.push([`${baseURL}/v1/messages/batches`, apiKey]);
           return { id: "fixture-batch" };
         },
         retrieve: async (id) => {
           worker.calls.push([`${baseURL}/v1/messages/batches/${id}`, apiKey]);
-          return { processing_status: "in_progress" };
+          return { processing_status: worker.batchResults ? "ended" : "in_progress" };
         },
+        results: async () => worker.batchResults,
       },
     };
   }
@@ -258,11 +264,13 @@ test("Straitly Haiku rejects truncated and empty PDF transcriptions", async (t) 
 });
 
 const { handleRichPdfExtract, PENDING_BATCH_KEY } = await import("../apps/worker/src/handlers/rich-pdf.ts");
+const { setModelRoutesForTests } = await import("../apps/worker/src/ai-endpoint-route.ts");
 
 function setupRichPdf(t, provider, model, count) {
   setupWorker(t, provider, model);
   worker.models.rich_pdf_extraction = model;
   worker.pendingKey = PENDING_BATCH_KEY;
+  worker.savedPdfs = [];
   worker.rows.pdf_text_samples = Array.from({ length: count }, (_, i) => ({
     asset_id: String(i), filename: "tech pack.pdf", extracted_text: "Tech pack text",
   }));
@@ -270,23 +278,46 @@ function setupRichPdf(t, provider, model, count) {
   worker.response = { season: "FW26" };
 }
 
-test("Rich PDF bounds Straitly calls and resumes partway through a short scan window", async (t) => {
-  setupRichPdf(t, "straitly", "claude-haiku-5-5", 25);
-  worker.rows.pdf_text_samples[4].filename = "unrelated.jpg";
-  const first = await handleRichPdfExtract({ status: "running" });
-  assert.equal(first.ok, true, first.error);
-  assert.equal(first.processed, 20);
-  assert.equal(first.nextOffset, 21);
-  assert.equal(first.done, false);
-  assert.equal(worker.calls.length, 20);
+test("Rich PDF submits and recovers Haiku work on Anthropic with Straitly configured", async (t) => {
+  const haiku = "claude-haiku-5-5";
+  setupRichPdf(t, "anthropic", haiku, 2);
+  setSharedPopdamKeysForTests({ anthropic: "fixture-key", straitly: "straitly-key" });
+  setModelRoutesForTests([{ model_id: haiku, provider_endpoint: "straitly-direct" }]);
+  t.after(() => setModelRoutesForTests(null));
+  const submitted = await handleRichPdfExtract({ status: "running" });
+  assert.equal(submitted.ok, true, submitted.error);
+  assert.equal(submitted.submitted, 2);
+  assert.deepEqual(worker.batchRequests.map(({ params }) => params.model), [haiku, haiku]);
+  assert.equal(worker.pending.model, haiku);
 
-  const second = await handleRichPdfExtract({ status: "running", cursor: first.nextOffset });
-  assert.equal(second.ok, true, second.error);
-  assert.equal(second.processed, 4);
-  assert.equal(second.nextOffset, 25);
-  assert.equal(second.done, true);
-  assert.equal(worker.calls.length, 24);
-  assert.ok(worker.calls.every(([url, key]) => url === "https://api.straitly.ai/v1/messages" && key === "fixture-key"));
+  worker.models.rich_pdf_extraction = "claude-sonnet-5-5";
+  const submittedAt = Date.parse(worker.pending.submitted_at);
+  t.mock.method(Date, "now", () => submittedAt + 30_000);
+  worker.batchResults = [{
+    custom_id: "0",
+    result: {
+      type: "succeeded",
+      message: { stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify(worker.response) }] },
+    },
+  }];
+  const collected = await handleRichPdfExtract({ status: "running" });
+  assert.equal(collected.ok, true, collected.error);
+  assert.equal(collected.processed, 1);
+  assert.equal(collected.batch_waiting, 1);
+
+  const recovered = await handleRichPdfExtract({ status: "running" });
+  assert.equal(recovered.ok, true, recovered.error);
+  assert.equal(recovered.processed, 1);
+  assert.equal(recovered.batch_waiting, 0);
+  assert.equal(worker.directModel, haiku);
+  assert.deepEqual(worker.savedPdfs.map(({ p_asset_id, p_model }) => [p_asset_id, p_model]), [
+    ["0", haiku], ["1", haiku],
+  ]);
+  assert.deepEqual(worker.calls, [
+    ["https://api.anthropic.com/v1/messages/batches", "fixture-key"],
+    ["https://api.anthropic.com/v1/messages/batches/fixture-batch", "fixture-key"],
+    ["anthropic", "fixture-key"],
+  ]);
 });
 
 test("Rich PDF submits and polls on Anthropic even after switching the reader to Haiku", async (t) => {
