@@ -7,6 +7,8 @@ read-when: changing grid_ai_helper, supabase/functions/_shared/admin-handlers/gr
 
 # Decision — grid AI helper: Claude Haiku 5.5 (low) primary, GPT-6 Luna (medium, OpenAI direct) backup
 
+> **Live 2026-12-10 7:25 PM EST:** the handler now supports Anthropic direct. The Portal assignment is `anthropic-direct/claude-haiku-5-5` (forced tool call), with fallback `openai/gpt-6-luna`. The OpenAI account ran out of credit the same evening, so Haiku became the only working route.
+
 **Date:** 2026-12-10, bench run about 4:55–5:10 PM EST. Method follows
 `2026-12-08-short-description-writer-model.md`: one frozen set, the same set for every model,
 then accuracy, refusals, invalid output, errors, p50/p95 latency and cost.

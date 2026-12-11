@@ -25,54 +25,99 @@ export async function handlePlanGridBulkEdit(body: Record<string, unknown>) {
   if (!instruction || !fields.length) return err("Instruction and editable fields are required", 400);
 
   const client = serviceClient();
-  // Central-only: the OpenAI key comes ONLY from the POP Admin Portal sealed store.
+  // Central-only: provider keys come ONLY from the POP Admin Portal sealed store.
+  // Bake-off 2026-12-10 (docs/decisions/2026-12-10-grid-helper-model-bakeoff.md):
+  // Claude Haiku 5.5 is primary; the Portal assignment's fallback runs when it fails.
   const central = await loadCentralPopdamKeys(client);
-  const assigned = central.runtime?.assignments?.find((a) => a.feature_key === FEATURE_KEY)?.primary_model;
-  const MODEL = (assigned ?? "").replace(/^[^/]+\//, "").trim() || DEFAULT_MODEL;
-  const apiKey = central.keys.get("openai") ?? "";
-  if (!apiKey) return err(centralKeyError("openai", central.status.openai), 503);
+  const assignment = central.runtime?.assignments?.find((a) => a.feature_key === FEATURE_KEY);
+  const routes = [assignment?.primary_model || `openai/${DEFAULT_MODEL}`, assignment?.fallback_model]
+    .filter((m): m is string => typeof m === "string" && m.trim().length > 0)
+    .map(parseRoute);
+  const system =
+    "Convert one bulk spreadsheet edit request into exactly one allowed field and one literal replacement value. Never broaden scope, calculate values, or return more than one edit.";
+  const user = JSON.stringify({ page, instruction, allowed_fields: fields });
+  const schema = {
+    type: "object",
+    properties: {
+      field: { type: "string", enum: fields.map((field) => field.key) },
+      value: { type: ["string", "number", "boolean", "null"] },
+      summary: { type: "string" },
+    },
+    required: ["field", "value", "summary"],
+    additionalProperties: false,
+  };
 
+  let lastError: Response | null = null;
+  for (const route of routes) {
+    const apiKey = central.keys.get(route.provider) ?? "";
+    if (!apiKey) {
+      lastError = err(centralKeyError(route.provider, central.status[route.provider]), 503);
+      continue;
+    }
+    const result = route.provider === "anthropic"
+      ? await callAnthropic(apiKey, route.model, system, user, schema)
+      : await callOpenAi(apiKey, route.model, system, user, schema);
+    if ("error" in result) {
+      lastError = err(result.error, 502);
+      continue;
+    }
+    const plan = result.plan;
+    if (!fields.some((field) => field.key === plan.field)) return err("AI selected a field that is not editable", 400);
+    return json({ ok: true, model: route.model, reasoning_effort: route.provider === "openai" ? "medium" : null, plan });
+  }
+  return lastError ?? err("No grid helper model is configured", 503);
+}
+
+type Route = { provider: "openai" | "anthropic"; model: string };
+type PlanResult = { plan: Record<string, unknown> } | { error: string };
+
+/** "anthropic-direct/claude-haiku-5-5" or "anthropic/…" → Anthropic; anything else → OpenAI direct. */
+export function parseRoute(model: string): Route {
+  const trimmed = model.trim();
+  const prefix = trimmed.includes("/") ? trimmed.slice(0, trimmed.indexOf("/")) : "";
+  const bare = trimmed.replace(/^[^/]+\//, "");
+  if (prefix === "anthropic-direct" || prefix === "anthropic") {
+    return { provider: "anthropic", model: bare.replace(/\./g, "-") };
+  }
+  return { provider: "openai", model: bare };
+}
+
+async function callOpenAi(apiKey: string, model: string, system: string, user: string, schema: unknown): Promise<PlanResult> {
   const response = await fetch("https://api.openai.com/v1/responses", {
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      model: MODEL,
+      model,
       reasoning: { effort: "medium" },
-      input: [
-        {
-          role: "system",
-          content:
-            "Convert one bulk spreadsheet edit request into exactly one allowed field and one literal replacement value. Never broaden scope, calculate values, or return more than one edit.",
-        },
-        { role: "user", content: JSON.stringify({ page, instruction, allowed_fields: fields }) },
-      ],
-      text: {
-        format: {
-          type: "json_schema",
-          name: "grid_bulk_edit",
-          strict: true,
-          schema: {
-            type: "object",
-            properties: {
-              field: { type: "string", enum: fields.map((field) => field.key) },
-              value: { type: ["string", "number", "boolean", "null"] },
-              summary: { type: "string" },
-            },
-            required: ["field", "value", "summary"],
-            additionalProperties: false,
-          },
-        },
-      },
+      input: [{ role: "system", content: system }, { role: "user", content: user }],
+      text: { format: { type: "json_schema", name: "grid_bulk_edit", strict: true, schema } },
     }),
   });
-  const payload = await response.json() as Record<string, unknown>;
-  if (!response.ok) return err(`OpenAI API error: ${response.status}`, 502);
-  let plan: Record<string, unknown>;
+  const payload = await response.json().catch(() => ({})) as Record<string, unknown>;
+  if (!response.ok) return { error: `OpenAI API error: ${response.status}` };
   try {
-    plan = JSON.parse(outputText(payload));
+    return { plan: JSON.parse(outputText(payload)) };
   } catch {
-    return err("AI returned an invalid edit plan", 502);
+    return { error: "AI returned an invalid edit plan" };
   }
-  if (!fields.some((field) => field.key === plan.field)) return err("AI selected a field that is not editable", 400);
-  return json({ ok: true, model: MODEL, reasoning_effort: "medium", plan });
+}
+
+async function callAnthropic(apiKey: string, model: string, system: string, user: string, schema: unknown): Promise<PlanResult> {
+  const response = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({
+      model,
+      max_tokens: 1024,
+      system,
+      messages: [{ role: "user", content: user }],
+      tools: [{ name: "grid_bulk_edit", description: "Return the single bulk edit.", input_schema: schema }],
+      tool_choice: { type: "tool", name: "grid_bulk_edit" },
+    }),
+  });
+  const payload = await response.json().catch(() => ({})) as { content?: Array<{ type?: string; input?: unknown }> };
+  if (!response.ok) return { error: `Anthropic API error: ${response.status}` };
+  const input = payload.content?.find((part) => part.type === "tool_use")?.input;
+  if (!input || typeof input !== "object" || Array.isArray(input)) return { error: "AI returned an invalid edit plan" };
+  return { plan: input as Record<string, unknown> };
 }

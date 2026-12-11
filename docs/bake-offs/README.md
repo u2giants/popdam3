@@ -12,8 +12,8 @@ To compare like for like, reuse an earlier sample and its reference labels. Befo
 a new result with an old one, write down every input, model, or scoring rule that changed.
 
 Every bake-off in any POP repository is logged the same way by the shared `bake-off-log`
-skill (maintained in `popcre/ai-devops`). Each repository keeps its own register at
-`docs/bake-offs/README.md`.
+skill (maintained in `popcre/ai-devops`), following the 2026-12-10 owner ruling that every
+repository keeps a discoverable home for bake-off evidence. This folder is PopDAM's home.
 
 ## Register (newest first)
 
