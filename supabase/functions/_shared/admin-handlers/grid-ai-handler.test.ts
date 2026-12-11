@@ -24,7 +24,8 @@ vi.mock("../shared-ai-config.ts", () => ({
 import { handlePlanGridBulkEdit, parseRoute } from "./grid-ai-handler.ts";
 
 const body = { page: "orders", instruction: "set status to Approved", fields: [{ key: "status", label: "Status" }] };
-const anthropicOk = () => new Response(JSON.stringify({ content: [{ type: "tool_use", input: { field: "status", value: "Approved", summary: "s" } }] }), { status: 200 });
+const anthropicOk = () =>
+  new Response(JSON.stringify({ content: [{ type: "tool_use", input: { field: "status", value: "Approved", summary: "s" } }] }), { status: 200 });
 const openAiOk = () => new Response(JSON.stringify({ output_text: JSON.stringify({ field: "status", value: "Approved", summary: "s" }) }), { status: 200 });
 
 beforeEach(() => {
@@ -84,7 +85,12 @@ describe("handlePlanGridBulkEdit", () => {
   });
 
   it("rejects a field that is not editable", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ content: [{ type: "tool_use", input: { field: "secret", value: 1, summary: "s" } }] }), { status: 200 })));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ content: [{ type: "tool_use", input: { field: "secret", value: 1, summary: "s" } }] }), { status: 200 }),
+      ),
+    );
     const response = await handlePlanGridBulkEdit(body);
     expect(response.status).toBe(400);
   });
