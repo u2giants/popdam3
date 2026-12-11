@@ -1,3 +1,5 @@
+import { setModelRoutesForTests } from "./ai-endpoint-route.js";
+setModelRoutesForTests([]);
 import { setStraitlyApiKeyForTests, setStraitlyRoutingForTests } from "./provider-api-key.js";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -180,7 +182,11 @@ test("openai-direct/ models always go directly to api.openai.com even when switc
   } finally { f.restore(); setOpenAiRoutingLoaderForTests(null); }
 });
 
-test("Luna and Haiku always go to Straitly, even with OpenAI direct on and Straitly routing off", async () => {
+test("Luna and Haiku follow a central straitly-direct route, even with Straitly routing off", async () => {
+  setModelRoutesForTests([
+    { model_id: "gpt-6-luna", provider_endpoint: "straitly-direct", fallback_endpoint: null },
+    { model_id: "claude-haiku-4.5", provider_endpoint: "straitly-direct", fallback_endpoint: null },
+  ]);
   setOpenAiRoutingLoaderForTests(async () => ({ route: "direct", apiKey: "sk-direct" }));
   setStraitlyApiKeyForTests("st-key");
   setStraitlyRoutingForTests("off");
@@ -192,5 +198,29 @@ test("Luna and Haiku always go to Straitly, even with OpenAI direct on and Strai
     assert.deepEqual(f.calls.map((c) => c.url), Array(3).fill("https://api.straitly.ai/v1/chat/completions"));
     assert.deepEqual(f.calls.map((c) => c.body.model), ["gpt-6-luna", "gpt-6-luna", "claude-haiku-4.5"]);
     assert.ok(f.calls.every((c) => c.auth === "Bearer st-key" && !("provider" in c.body)));
-  } finally { f.restore(); setOpenAiRoutingLoaderForTests(null); setStraitlyApiKeyForTests(null); setStraitlyRoutingForTests(null); }
+  } finally { f.restore(); setModelRoutesForTests([]); setOpenAiRoutingLoaderForTests(null); setStraitlyApiKeyForTests(null); setStraitlyRoutingForTests(null); }
+});
+
+test("Luna goes to OpenAI direct first and to Straitly only when the OpenAI quota is exhausted (#1969)", async () => {
+  setOpenAiRoutingLoaderForTests(async () => ({ route: "direct", apiKey: "sk-direct" }));
+  setStraitlyApiKeyForTests("st-key");
+  const calls: string[] = [];
+  const original = globalThis.fetch;
+  let quotaLeft = true;
+  globalThis.fetch = async (input) => {
+    calls.push(String(input));
+    if (String(input).includes("api.openai.com") && !quotaLeft) {
+      return new Response(JSON.stringify({ error: { code: "insufficient_quota", message: "You exceeded your current quota" } }), { status: 429 });
+    }
+    return new Response(JSON.stringify(ok), { status: 200 });
+  };
+  try {
+    await chatCompletion("or-key", { model: "openai/gpt-6-luna", messages: [{ role: "user", content: "x" }] });
+    assert.deepEqual(calls, ["https://api.openai.com/v1/chat/completions"]);
+    quotaLeft = false;
+    calls.length = 0;
+    const r = await chatCompletion("or-key", { model: "openai/gpt-6-luna", messages: [{ role: "user", content: "x" }] });
+    assert.equal(r.content, "hi");
+    assert.deepEqual(calls, ["https://api.openai.com/v1/chat/completions", "https://api.straitly.ai/v1/chat/completions"]);
+  } finally { globalThis.fetch = original; setOpenAiRoutingLoaderForTests(null); setStraitlyApiKeyForTests(null); }
 });
