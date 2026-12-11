@@ -691,7 +691,7 @@ test("failed, cancelled and expired provider batches record per-item failures an
   const originalFetch = globalThis.fetch;
   try {
     for (const status of ["failed", "cancelled", "expired"]) {
-      globalThis.fetch = (async () => new Response(JSON.stringify({ id: "batch_saved", status }), {
+      globalThis.fetch = (async () => new Response(JSON.stringify({ id: "batch_saved", status, error: status === "failed" ? { message: "Failed to submit batch to provider." } : null }), {
         status: 200, headers: { "content-type": "application/json" },
       })) as typeof fetch;
       const result = await handleStyleGroupProfiles(pendingGroupJob(), deps({
@@ -705,7 +705,8 @@ test("failed, cancelled and expired provider batches record per-item failures an
       assert.equal(job.phase, "completed", "a receipt-proven completed job is the one the database lets the loop clear");
       assert.ok(job.lease_token, "the phase change is receipt-proven");
       assert.deepEqual(job.group_items.map((item) => item.status), ["failed_terminal"]);
-      assert.equal((result.failure_samples as Array<{ error: string }>)[0].error, `Provider batch ${status}`);
+      assert.equal((result.failure_samples as Array<{ error: string }>)[0].error,
+        status === "failed" ? "Provider batch failed: Failed to submit batch to provider." : `Provider batch ${status}`);
       assert.equal(result.nextOffset, GROUP_ID, "the cursor moves past the dead batch's page");
     }
   } finally {
