@@ -21,9 +21,11 @@ import { isStyleGuideSourcePdf } from "./ai-tagging-shared.js";
 import { logger } from "../logger.js";
 import { centralKeyErrorMessage, getCentralKeyStatus, getSharedPopdamFeature, getSharedPopdamKey } from "../shared-ai-config.js";
 import { isMetaDirectModel, isTerminalMetaModelApiError, metaChatCompletion, metaModelId } from "../meta-model-api.js";
-import { getMetaApiKey, getStraitlyApiKey } from "../provider-api-key.js";
-import { anthropicClientFor, anthropicKeyFor } from "../anthropic-direct.js";
-import { runOnRoute, type RouteEndpoint } from "../ai-endpoint-route.js";
+import { getMetaApiKey } from "../provider-api-key.js";
+import { anthropicClientFor, anthropicKeyFor, anthropicNativeModelId, type AnthropicEndpoint } from "../anthropic-direct.js";
+import { getModelRoute, runOnRoute, type RouteEndpoint } from "../ai-endpoint-route.js";
+import { explicitOpenRouterCompletion } from "../openrouter.js";
+import { getOpenRouterApiKey } from "../openrouter-key.js";
 import { isStraitlyForcedModel } from "../straitly-route.js";
 import type { BatchResult, OpState } from "../types.js";
 
@@ -296,7 +298,7 @@ export function batchCheckDue(pending: Pick<PendingRichPdfBatch, "submitted_at" 
 
 const anthropicClients = new Map<string, Anthropic>();
 /** Messages client for one endpoint of the central route (ai-endpoint-route.ts). */
-function anthropic(apiKey: string, endpoint: RouteEndpoint): Anthropic {
+function anthropic(apiKey: string, endpoint: AnthropicEndpoint): Anthropic {
   const cacheKey = `${endpoint}:${apiKey}`;
   let client = anthropicClients.get(cacheKey);
   if (!client) {
@@ -310,8 +312,11 @@ function anthropicBatchClient(apiKey: string): Anthropic {
   return new Anthropic({ apiKey, baseURL: "https://api.anthropic.com", maxRetries: 4 });
 }
 
-async function readerKey(model: string, anthropicKey: string): Promise<string> {
-  return isStraitlyForcedModel(model) ? await getStraitlyApiKey() : anthropicKey;
+async function readerCredentials(model: string) {
+  const { primary } = await getModelRoute(model);
+  const provider = primary === "direct" ? "anthropic" : primary;
+  const apiKey = primary === "openrouter" ? await getOpenRouterApiKey() : await anthropicKeyFor(primary);
+  return { primary, provider, apiKey } as const;
 }
 
 async function readPending(): Promise<PendingRichPdfBatch | null> {
@@ -396,7 +401,7 @@ async function rollUp(groups: Set<string>, concurrency = 6): Promise<void> {
 }
 
 /** Fallback for a batch past 30 minutes: read the unfinished items directly. */
-async function readDirect(apiKey: string, items: RichPdfApplyItem[], groups: Set<string>, model: string = RICH_PDF_MODEL): Promise<{ ok: number; failed: number }> {
+async function readDirect(credentials: { primary: RouteEndpoint; apiKey: string }, items: RichPdfApplyItem[], groups: Set<string>, model: string = RICH_PDF_MODEL): Promise<{ ok: number; failed: number }> {
   const client = db();
   const { data: rows, error } = await client.from("pdf_text_samples").select("asset_id, filename, extracted_text").in("asset_id", items.map((i) => i.asset_id));
   if (error) throw new Error(error.message);
@@ -408,9 +413,23 @@ async function readDirect(apiKey: string, items: RichPdfApplyItem[], groups: Set
     else {
       try {
         // Central route: Anthropic direct first, Straitly when the direct credit runs out.
-        const params = richPdfRequestParams(richPdfUserMessage(item.doc_kind, row.filename ?? "", row.extracted_text), model);
-        const message = await runOnRoute(model, async (endpoint) => anthropic(await anthropicKeyFor(endpoint), endpoint).messages.create(params));
-        outcome = { text: messageText(message) };
+        const user = richPdfUserMessage(item.doc_kind, row.filename ?? "", row.extracted_text);
+        const params = richPdfRequestParams(user, model);
+        const text = await runOnRoute(model, async (endpoint) => {
+          if (endpoint === "openrouter") {
+            const result = await explicitOpenRouterCompletion({
+              model: `anthropic/${model}`, max_tokens: params.max_tokens,
+              messages: [{ role: "system", content: buildRichPdfSystemPrompt() }, { role: "user", content: user }],
+            }, 60_000, endpoint === credentials.primary ? credentials.apiKey : undefined);
+            if (!result.content?.trim()) throw new Error("empty PDF reading");
+            return result.content;
+          }
+          const key = endpoint === credentials.primary ? credentials.apiKey : await anthropicKeyFor(endpoint);
+          if (!key) throw new Error(centralKeyErrorMessage(endpoint === "direct" ? "anthropic" : endpoint, "missing"));
+          const nativeModel = endpoint === "direct" ? anthropicNativeModelId(params.model) : params.model;
+          return messageText(await anthropic(key, endpoint).messages.create({ ...params, model: nativeModel }));
+        });
+        outcome = { text };
       } catch (e) { outcome = { error: (e as Error).message }; }
     }
     return saveResult(item, outcome, groups, model);
@@ -571,10 +590,10 @@ export async function handleRichPdfExtract(opState: OpState): Promise<BatchResul
       if (pending.direct_fallback) {
         const currentItems = await lookupApplyItems(pending.items.slice(0, DIRECT_RECOVERY_LIMIT));
         const fallbackModel = /^claude-/i.test(activeModel) ? activeModel : RICH_PDF_MODEL;
-        const fallbackKey = await readerKey(fallbackModel, anthropicKey);
-        if (!fallbackKey) return { ok: false, done: false, error: centralKeyErrorMessage("straitly", await getCentralKeyStatus("straitly")) };
+        const credentials = await readerCredentials(fallbackModel);
+        if (!credentials.apiKey) return { ok: false, done: false, error: centralKeyErrorMessage(credentials.provider, await getCentralKeyStatus(credentials.provider)) };
         const { ok: processed, failed } = currentItems.size > 0
-          ? await readDirect(fallbackKey, [...currentItems.values()], groups, fallbackModel)
+          ? await readDirect(credentials, [...currentItems.values()], groups, fallbackModel)
           : { ok: 0, failed: 0 };
         await rollUp(groups);
         const remaining = pending.items.slice(DIRECT_RECOVERY_LIMIT);
@@ -669,11 +688,11 @@ export async function handleRichPdfExtract(opState: OpState): Promise<BatchResul
       };
     }
 
-    if (isStraitlyForcedModel(activeModel)) {
-      // Straitly has no batch API: read a small slice directly each tick.
-      const straitlyKey = await getStraitlyApiKey();
-      if (!straitlyKey) {
-        return { ok: false, done: false, error: centralKeyErrorMessage("straitly", await getCentralKeyStatus("straitly")) };
+    const { primary } = await getModelRoute(activeModel);
+    if (isStraitlyForcedModel(activeModel) || primary !== "direct") {
+      const credentials = await readerCredentials(activeModel);
+      if (!credentials.apiKey) {
+        return { ok: false, done: false, error: centralKeyErrorMessage(credentials.provider, await getCentralKeyStatus(credentials.provider)) };
       }
       const sliceRaw = Number(process.env.RICH_PDF_STRAITLY_BATCH_SIZE ?? 20);
       const work = await gatherWork(offset, Number.isFinite(sliceRaw) && sliceRaw > 0 ? sliceRaw : 20);
@@ -682,7 +701,7 @@ export async function handleRichPdfExtract(opState: OpState): Promise<BatchResul
       }
       const byId = await lookupApplyItems(work.items);
       const activeItems = work.items.map((item) => byId.get(item.asset_id)).filter((item): item is RichPdfApplyItem => Boolean(item));
-      const { ok: processed, failed } = activeItems.length > 0 ? await readDirect(straitlyKey, activeItems, groups, activeModel) : { ok: 0, failed: 0 };
+      const { ok: processed, failed } = activeItems.length > 0 ? await readDirect(credentials, activeItems, groups, activeModel) : { ok: 0, failed: 0 };
       await rollUp(groups);
       return {
         ok: true, done: work.exhausted, processed, failed,
@@ -702,7 +721,7 @@ export async function handleRichPdfExtract(opState: OpState): Promise<BatchResul
     const batch = await client.messages.batches.create({
       requests: work.items.map((item) => {
         const t = work.texts.get(item.asset_id)!;
-        return { custom_id: item.asset_id, params: richPdfRequestParams(richPdfUserMessage(item.doc_kind, t.filename, t.text), activeModel) };
+        return { custom_id: item.asset_id, params: richPdfRequestParams(richPdfUserMessage(item.doc_kind, t.filename, t.text), anthropicNativeModelId(activeModel)) };
       }),
     });
     await writePending({ batch_id: batch.id, submitted_at: new Date().toISOString(), cursor_after: work.scanOffset, items: work.items });

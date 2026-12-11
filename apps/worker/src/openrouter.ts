@@ -13,17 +13,18 @@
  * fresh validated providers cheapest first, otherwise sort by price.
  */
 
-import { centralKeyErrorMessage, getCentralKeyStatus } from "./shared-ai-config.js";
+import { centralKeyErrorMessage, getCentralKeyStatus, getSharedPopdamKey } from "./shared-ai-config.js";
 import { requirePooledModel } from "./model-pool.js";
 import { isModelNotInPoolError } from "./model-pool-core.js";
 import { logger } from "./logger.js";
 import { classifyOpenRouterError, currentOpenRouterTask, recordOpenRouterCall, recordOpenRouterRetry } from "./openrouter-call-log.js";
-import { getDirectOpenAiRouting, getOpenAiRouting, isOpenAiDirectModel, isOpenAiModel, openAiDirectModelId } from "./openai-route.js";
+import { openAiDirectModelId } from "./openai-route.js";
 import { isZaiModel, zaiCodingOnly, zaiCodingOnlyCompletion } from "./zai-coding.js";
+import { getOpenRouterApiKey } from "./openrouter-key.js";
 import { getStraitlyApiKey, straitlyRouting } from "./provider-api-key.js";
 import { isStraitlyForcedModel, straitlyModelId } from "./straitly-route.js";
 import { isCreditExhaustedError, modelFamily, runOnRoute, type RouteEndpoint } from "./ai-endpoint-route.js";
-import { anthropicMessagesCompletion } from "./anthropic-direct.js";
+import { isAnthropicDirectModel, anthropicMessagesCompletion } from "./anthropic-direct.js";
 import {
   applyMaxTokensCap,
   buildSafeObservationDetail,
@@ -97,7 +98,7 @@ export function isStraitlyModel(model: string): boolean {
 /** OpenRouter-shaped request → Straitly request (bare model id, no OpenRouter routing fields). */
 export function toStraitlyRequest(request: ChatCompletionRequest): Record<string, unknown> {
   const { provider: _provider, meta_max_output_tokens: _meta, ...rest } = request;
-  return { ...rest, model: isStraitlyForcedModel(request.model) ? straitlyModelId(request.model) : baseModelId(request.model) };
+  return { ...rest, model: modelFamily(request.model) ? straitlyModelId(request.model) : baseModelId(request.model) };
 }
 const DEFAULT_TIMEOUT_MS = 60_000;
 const MAX_BATCH_REQUESTS = 100;
@@ -758,17 +759,29 @@ async function routedChatCompletion(
   callMeta: ChatCallTelemetry,
   structuredFailover?: { straitlyTimeoutMs?: number },
 ): Promise<ChatCompletionResult> {
-  const routed = isStraitlyForcedModel(request.model)
-    || (modelFamily(request.model) === "openai" && (await getDirectOpenAiRouting(request.model)) !== null);
-  if (!routed) return chatCompletionUnlogged(apiKey, request, timeoutMs, callMeta, structuredFailover);
+  if (!isStraitlyForcedModel(request.model) && request.model.trim().endsWith(":batch")) {
+    throw new Error("Batch-only models require the durable asynchronous Batch API path");
+  }
+  const family = modelFamily(request.model);
+  if (!family) return chatCompletionUnlogged(apiKey, request, timeoutMs, callMeta, structuredFailover);
   return runOnRoute(request.model, async (endpoint) => {
-    if (endpoint === "direct" && modelFamily(request.model) === "anthropic") {
-      callMeta.via = "Anthropic";
+    if (endpoint === "openrouter") return explicitOpenRouterCompletion(request, timeoutMs, undefined, callMeta);
+    if (family === "anthropic" && (endpoint === "direct" || isAnthropicDirectModel(request.model))) {
+      callMeta.via = endpoint === "direct" ? "Anthropic" : "Straitly";
       callMeta.attemptStarted = Date.now();
-      return anthropicMessagesCompletion(request, "direct", timeoutMs);
+      return anthropicMessagesCompletion(request, endpoint, timeoutMs);
     }
     return chatCompletionUnlogged(apiKey, request, timeoutMs, callMeta, structuredFailover, endpoint);
   });
+}
+
+export async function explicitOpenRouterCompletion(
+  request: ChatCompletionRequest, timeoutMs: number, checkedKey?: string, callMeta: ChatCallTelemetry = {},
+): Promise<ChatCompletionResult> {
+  const apiKey = checkedKey ?? await getOpenRouterApiKey();
+  if (!apiKey) throw new OpenRouterError(401, centralKeyErrorMessage("openrouter", await getCentralKeyStatus("openrouter")));
+  const model = request.model.replace(/^(openai|anthropic)-direct\//i, "$1/");
+  return chatCompletionUnlogged(apiKey, { ...request, model }, timeoutMs, callMeta, undefined, "openrouter");
 }
 
 async function chatCompletionUnlogged(
@@ -780,9 +793,6 @@ async function chatCompletionUnlogged(
   endpoint?: RouteEndpoint,
 ): Promise<ChatCompletionResult> {
   const forcedStraitly = endpoint ? endpoint === "straitly" : isStraitlyForcedModel(request.model);
-  if (!isStraitlyForcedModel(request.model) && request.model.trim().endsWith(":batch")) {
-    throw new Error("Batch-only models require the durable asynchronous Batch API path");
-  }
   // Some models don't support the specific-function or "required" tool_choice forms.
   // Fall back through the compatibility ladder when an upstream provider
   // explicitly rejects the requested tool_choice value. Providers return this
@@ -795,17 +805,11 @@ async function chatCompletionUnlogged(
 
   // OpenRouter provider choice comes only from the shared registry rule
   // (popcre/shared-db#7499), applied below; a caller hard pin is kept.
-  //
-  // OpenAI models go to api.openai.com unless the admin switch says
-  // OpenRouter (see openai-route.ts). No silent fallback either way.
-  // Luna and Haiku always go through Straitly (straitly-route.ts): no OpenAI-direct, no OpenRouter.
-  const forceOpenAiDirect = !forcedStraitly && (isOpenAiDirectModel(request.model) || endpoint === "direct");
-  const openAiRouting = !forcedStraitly && (isOpenAiModel(request.model) || endpoint === "direct") ? await getOpenAiRouting() : null;
-  const openAiDirect = Boolean(openAiRouting && (forceOpenAiDirect || openAiRouting.route === "direct"));
-  const openAiApiKey = openAiRouting?.apiKey ?? "";
+  const openAiDirect = endpoint === "direct";
+  const openAiApiKey = openAiDirect ? await getSharedPopdamKey("openai") : "";
   if (openAiDirect) callMeta.via = "OpenAI";
   if (openAiDirect && !openAiApiKey) {
-    throw new OpenRouterError(401, `${centralKeyErrorMessage("openai", "missing")} Or switch OpenAI models to OpenRouter.`);
+    throw new OpenRouterError(401, centralKeyErrorMessage("openai", await getCentralKeyStatus("openai")));
   }
   // A structured-output reroute that lists "straitly" in provider.ignore goes to OpenRouter instead.
   const ignored = request.provider?.ignore ?? [];
@@ -818,7 +822,7 @@ async function chatCompletionUnlogged(
   }
   const hardPin = isHardProviderPin(request.provider);
   const openRouterLimited = isOpenRouterLimited();
-  const straitlyMode = forcedStraitly ? { cap: undefined } : !skipStraitly && !hardPin && !openAiRouting && isStraitlyModel(request.model) ? await straitlyRouting() : null;
+  const straitlyMode = forcedStraitly ? { cap: undefined } : !endpoint && !skipStraitly && !hardPin && isStraitlyModel(request.model) ? await straitlyRouting() : null;
   // "share:N" fills Straitly up to N requests in flight; the overflow goes to OpenRouter,
   // unless OpenRouter is currently in a key/credit-limit cooldown.
   const straitlyAllowed = straitlyMode !== null && (straitlyMode.cap === undefined || straitlyInFlight < straitlyMode.cap || openRouterLimited);
@@ -965,7 +969,7 @@ async function chatCompletionUnlogged(
     const errBody = await response.text();
     const errJson = parseJsonRecord(errBody);
 
-    if (!openAiDirect && !straitly && !hardPin && !failedOverToStraitly && isOpenRouterLimitError(response.status, errBody) && isStraitlyModel(request.model)) {
+    if (!endpoint && !straitly && !hardPin && !failedOverToStraitly && isOpenRouterLimitError(response.status, errBody) && isStraitlyModel(request.model)) {
       const fallbackMode = await straitlyRouting();
       const fallbackKey = fallbackMode ? await getStraitlyApiKey() : "";
       if (fallbackMode !== null && fallbackKey) {

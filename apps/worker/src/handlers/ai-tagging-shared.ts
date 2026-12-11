@@ -20,7 +20,7 @@ import { imageContent, isContentFilterError, publicImageContent, tool, OpenRoute
 import { getRuntimeModelCapabilities } from "../model-capabilities.js";
 import { isHardProviderPin } from "../provider-registry.js";
 import { requirePooledModel } from "../model-pool.js";
-import { anthropicDirectCapabilities, anthropicDirectChatCompletion, getAnthropicDirectApiKey, isAnthropicDirectModel, isTerminalAnthropicDirectError } from "../anthropic-direct.js";
+import { anthropicDirectCapabilities, anthropicDirectChatCompletion, isAnthropicDirectModel, isTerminalAnthropicDirectError } from "../anthropic-direct.js";
 import { BatchSchemaValidationError } from "../batch-result-repair.js";
 import { executeStructuredOutput, type OutputAttempt } from "../structured-output.js";
 import {
@@ -737,7 +737,7 @@ export async function callTagAssetModel(
   if (isAnthropicDirectModel(model)) {
     await requirePooledModel(model);
     return toResult(await executeStructuredOutput({
-      apiKey: await getAnthropicDirectApiKey(model), model, messages, schemaName: "tag_asset", schema: tagAssetSchemaForCharacters(characterCatalogIds),
+      apiKey: "", model, messages, schemaName: "tag_asset", schema: tagAssetSchemaForCharacters(characterCatalogIds),
       capabilities: anthropicDirectCapabilities(model), timeoutMs, maxTokens, budgetMs: TAG_LADDER_BUDGET_MS,
       completion: anthropicDirectChatCompletion, otherProviderRetry: false, zaiFirst: false,
       isTerminalError: (error) => isTerminalAnthropicDirectError(error) || isRetryableTagTransportError(error),
