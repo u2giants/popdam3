@@ -1,0 +1,8 @@
+{
+  "enabledMcpjsonServers": [
+    "supabase",
+    "devops-mcp",
+    "synology-monitor",
+    "playwright"
+  ]
+}
