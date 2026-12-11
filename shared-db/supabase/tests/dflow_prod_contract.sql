@@ -23,7 +23,8 @@ begin
       'item_product_description', 'item_product_description_history',  -- #5026; proved by its own exact contract
       'merchGroupRepairJournal',  -- #6584; repair undo journal
       'product_type', 'product_type_mg', 'product_type_mg03_allowed', 'product_type_request', 'description_convention', 'item_description_parts', 'embellishment_phrase', 'product_type_search_log', 'mg_display_name',  -- #7041; proved by its own exact contract
-      'style_review', 'style_review_field', 'mg_parent_intent', 'style_number_claim'  -- #7583; proved below
+      'style_review', 'style_review_field', 'mg_parent_intent', 'style_number_claim',  -- #7583; proved below
+      'product_type_licensor_description'  -- #7633; proved below
     );
   -- #6998 keeps the frozen baseline recoverable in the private archive.
   -- Count the archived customer table as part of that original inventory.
@@ -52,6 +53,22 @@ begin
     raise exception 'dflow_prod style review tables do not match #7583';
   end if;
 
+  -- #7633: licensor-compatible product description mapping and nullable audit columns.
+  if to_regclass('dflow_prod.product_type_licensor_description') is null
+     or not exists (select 1 from pg_constraint
+                    where conrelid = 'dflow_prod.product_type_licensor_description'::regclass
+                      and conname = 'product_type_licensor_description_key' and contype = 'u')
+     or not exists (select 1 from pg_constraint
+                    where conrelid = 'dflow_prod.product_type_licensor_description'::regclass
+                      and conname = 'product_type_licensor_description_product_type_id_fkey' and contype = 'f')
+     or (select count(*) from information_schema.columns
+         where table_schema = 'dflow_prod'
+           and table_name in ('item_description_parts', 'style_review')
+           and column_name = 'licensor_description'
+           and is_nullable = 'YES') <> 2 then
+    raise exception 'dflow_prod licensor description mapping schema does not match #7633';
+  end if;
+
   select count(*) into v_sequences
   from pg_class c
   join pg_namespace n on n.oid = c.relnamespace
@@ -70,7 +87,8 @@ begin
                 'item_product_description', 'item_product_description_history',  -- #5026; excludes their three identity sequences the same way
                 'merchGroupRepairJournal',  -- #6584
                 'product_type', 'product_type_mg', 'product_type_mg03_allowed', 'product_type_request', 'description_convention', 'item_description_parts', 'embellishment_phrase', 'product_type_search_log', 'mg_display_name',  -- #7041
-                'style_review', 'style_review_field', 'mg_parent_intent', 'style_number_claim')  -- #7583
+                'style_review', 'style_review_field', 'mg_parent_intent', 'style_number_claim',  -- #7583
+                'product_type_licensor_description')  -- #7633
          )
     );
   if not exists (
