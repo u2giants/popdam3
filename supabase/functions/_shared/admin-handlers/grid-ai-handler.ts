@@ -38,7 +38,7 @@ export async function handlePlanGridBulkEdit(body: Record<string, unknown>) {
 
   const client = serviceClient();
   // Central-only: provider keys come ONLY from the POP Admin Portal sealed store.
-  // Bake-off 2026-12-10 (docs/decisions/2026-12-10-grid-helper-model-bakeoff.md):
+  // Bake-off 2026-12-10 (docs/bake-offs/2026-12-10-grid-helper-model-bakeoff.md):
   // Claude Haiku 5.5 is primary; the Portal assignment's fallback runs when it fails.
   const central = await loadCentralPopdamKeys(client);
   const assignment = central.runtime?.assignments?.find((a) => a.feature_key === FEATURE_KEY);

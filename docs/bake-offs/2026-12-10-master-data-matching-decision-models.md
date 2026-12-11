@@ -9,7 +9,7 @@ read-when: changing the Master Data (Styles page) match-suggestion model, or com
 
 **Date:** 2026-12-10, run 7:05–7:12 PM EST. Albert named the three models: SubQ Snap 1.3,
 ScaleDown classify, and D1.3 Ultra. Round 2 of the
-[December 10 match-ranking bake-off](../decisions/2026-12-10-master-data-match-ranking-bakeoff.md).
+[December 10 match-ranking bake-off](2026-12-10-master-data-match-ranking-bakeoff.md).
 
 ## Question
 

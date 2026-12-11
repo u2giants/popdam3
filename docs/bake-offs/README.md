@@ -20,14 +20,17 @@ repository keeps a discoverable home for bake-off evidence. This folder is PopDA
 | Date (EST) | Task | Compared | Winner / decision | Record |
 |---|---|---|---|---|
 | 2026-12-10 | Master Data matching, round 2 | Liquid D1.3 Ultra, ScaleDown classify, SubQ Snap 1.3 | **Liquid D1.3 Ultra** (96.2% right, 0 wrong); replaces Jev | [Record](2026-12-10-master-data-matching-decision-models.md) |
-| 2026-12-10 | Master Data matching, round 1 | Jev, GPT-6 Luna, Claude Haiku 5.5, GLM 5.3 Flash, DeepSeek V4.1 Flash, SubQ Savant 1.4, Muse Ember 1.1 | GPT-6 Luna recommended; superseded by round 2 | [Record](../decisions/2026-12-10-master-data-match-ranking-bakeoff.md) |
-| 2026-12-10 | Grid AI helper (Master Data and Orders bulk edit) | Claude Haiku 5.5, GPT-6 Luna, GPT-5.6 Luna, GLM 5.3 Flash, DeepSeek V4.1 Flash, SubQ Savant 1.4, Muse Ember 1.1 | Claude Haiku 5.5 best; GPT-6 Luna live until Anthropic-direct support lands | [Record](../decisions/2026-12-10-grid-helper-model-bakeoff.md) |
-| 2026-12-09 | Muse Ember 1.1, eight tasks (960 items) | Muse Ember 1.1 against each task's current model | Five tasks moved to Muse Ember 1.1; PopSG stayed on GLM 5.3 Flash | [Record](../decisions/2026-12-09-muse-ember-1-1-evaluation.md) |
-| 2026-12-08 | PDF extraction (after Indra) | 13 candidates | GLM 5.3 Flash, Claude Haiku 5.5 fallback (later moved to Muse Ember 1.1, see 12-09) | [Record](../decisions/2026-12-08-pdf-extraction-model-bakeoff.md) |
-| 2026-12-08 | ERP product-category sorting | Liquid D1.3/D1.2 Ultra, Gemini Decision 1, SubQ Snap 1.3, ScaleDown classify | **Liquid D1.3 Ultra**, SubQ Snap 1.3 as backup | [Record](../decisions/2026-12-08-erp-sorting-decision-model.md) |
-| 2026-12-08 | Short product descriptions | Seven owner-named models | SubQ Savant 1.4, DeepSeek V4.1 Flash 1017 as backup | [Record](../decisions/2026-12-08-short-description-writer-model.md) |
+| 2026-12-10 | Master Data matching, round 1 | Jev, GPT-6 Luna, Claude Haiku 5.5, GLM 5.3 Flash, DeepSeek V4.1 Flash, SubQ Savant 1.4, Muse Ember 1.1 | GPT-6 Luna recommended; superseded by round 2 | [Record](2026-12-10-master-data-match-ranking-bakeoff.md) |
+| 2026-12-10 | Grid AI helper (Master Data and Orders bulk edit) | Claude Haiku 5.5, GPT-6 Luna, GPT-5.6 Luna, GLM 5.3 Flash, DeepSeek V4.1 Flash, SubQ Savant 1.4, Muse Ember 1.1 | Claude Haiku 5.5 best; GPT-6 Luna live until Anthropic-direct support lands | [Record](2026-12-10-grid-helper-model-bakeoff.md) |
+| 2026-12-09 | Muse Ember 1.1, eight tasks (960 items) | Muse Ember 1.1 against each task's current model | Five tasks moved to Muse Ember 1.1; PopSG stayed on GLM 5.3 Flash | [Record](2026-12-09-muse-ember-1-1-evaluation.md) |
+| 2026-12-08 | PDF extraction (after Indra) | 13 candidates | GLM 5.3 Flash, Claude Haiku 5.5 fallback (later moved to Muse Ember 1.1, see 12-09) | [Record](2026-12-08-pdf-extraction-model-bakeoff.md) |
+| 2026-12-08 | ERP product-category sorting | Liquid D1.3/D1.2 Ultra, Gemini Decision 1, SubQ Snap 1.3, ScaleDown classify | **Liquid D1.3 Ultra**, SubQ Snap 1.3 as backup | [Record](2026-12-08-erp-sorting-decision-model.md) |
+| 2026-12-08 | Short product descriptions | Seven owner-named models | SubQ Savant 1.4, DeepSeek V4.1 Flash 1017 as backup | [Record](2026-12-08-short-description-writer-model.md) |
+| 2026-12-02 | ERP product-category sorting, batch mode | SubQ Savant 1.4 batch, GLM 5.3 Flash per-item | SubQ Savant 1.4; superseded 12-08 | [Record](2026-12-02-erp-sorting-subq-savant-batch.md) |
+| 2026-11-27 | Rich PDF extraction (#1488) | Claude Haiku 5.5 low and others on 250 PDFs | Claude Haiku 5.5 low | [Record](2026-11-27-rich-pdf-extraction-model.md) |
 | 2026-12 | Artwork file types (image, filename, blind judging) | Liquid D1.3 Ultra, Gemini Decision 1, GPT-6 Luna, Claude Haiku 5.5, DeepSeek, GLM | Liquid D1.3 Ultra best on images; filename classification shipped (#1922) | [Record](2026-12-artwork-file-types.md) |
-| 2026-10-27 | Image search embeddings | C-RADIOv4-H against current models | Don't switch | [Record](../verification/cradio-trial-20261027/findings.md) |
+| 2026-10-27 | Image search embeddings | C-RADIOv4-H against current models | Don't switch | [Record](2026-10-27-cradio-trial/findings.md) |
+| 2026-11-02 | Customs PO-to-HTS matching (31 lines) | Muse Spark 1.3 Contributor, Gemini 3.8 Flash, ScaleDown | Muse Spark 1.3 Contributor (cost) | [Record](2026-11-02-customs-matching-uses-muse-spark.md) |
 | 2026-07-13 to 2026-11-04 | Vision tagging (in-app Vision Bake-Off) | 27 runs over Qwen, MiniMax, Gemma, GPT Luna, Muse Spark, Gemini, GLM, ScaleDown and others | Production tagging now runs on Muse Ember 1.1 with GLM 5.3 Flash fallback | In-app runs (see below) |
 
 The search test set ([SEARCH_EVAL.md](../SEARCH_EVAL.md)) is the standing before-and-after check for search changes. It is not a model bake-off.

@@ -11,7 +11,7 @@ repo: u2giants/popdam3
 # Handoff — Issue #1897 Blocking Fixes & Remaining Muse Ember 1.1 Live Proof
 
 - **Issue:** [u2giants/popdam3#1897](https://github.com/u2giants/popdam3/issues/1897) (`review-finding`, `fixer-failed`)
-- **Decision record:** [docs/decisions/2026-12-09-muse-ember-1-1-evaluation.md](https://github.com/u2giants/popdam3/blob/main/docs/decisions/2026-12-09-muse-ember-1-1-evaluation.md)
+- **Decision record:** [docs/bake-offs/2026-12-09-muse-ember-1-1-evaluation.md](https://github.com/u2giants/popdam3/blob/main/docs/bake-offs/2026-12-09-muse-ember-1-1-evaluation.md)
 - **Sibling workstream (separate prompt / plan):** [plan_popsg_prompt_alignment.md](https://github.com/u2giants/popdam3/blob/main/plan_popsg_prompt_alignment.md)
 
 ---
@@ -123,7 +123,7 @@ Of the 10 items in [Issue #1897](https://github.com/u2giants/popdam3/issues/1897
      - `pdf_extraction` / `pdf_sample_vision` (at least 1 PDF AI vision fallback call after Indra returning `<100` chars completing cleanly via `meta-direct/muse-ember-1.1`)
    - Visually inspect `https://dam.designflow.app` Settings → AI Settings (`Rich PDF Extraction` + `Muse Ember 1.1` selected cleanly with zero console/save errors).
    - *Verified when:* real production rows / UI screenshot confirm all 5 switched Muse Ember 1.1 tasks work end-to-end.
-6. **Closeout:** Delete this handoff file (`HANDOFF.d/2026-12-10T1855Z-edge-dev-antigravity-muse-ember-rollout-and-1897.md`), update [docs/decisions/2026-12-09-muse-ember-1-1-evaluation.md](https://github.com/u2giants/popdam3/blob/main/docs/decisions/2026-12-09-muse-ember-1-1-evaluation.md) with live-proof verification, run `ai-doc-health --repo . --fix-index`, close [Issue #1897](https://github.com/u2giants/popdam3/issues/1897), and verify `gh issue view 1897` is `CLOSED`.
+6. **Closeout:** Delete this handoff file (`HANDOFF.d/2026-12-10T1855Z-edge-dev-antigravity-muse-ember-rollout-and-1897.md`), update [docs/bake-offs/2026-12-09-muse-ember-1-1-evaluation.md](https://github.com/u2giants/popdam3/blob/main/docs/bake-offs/2026-12-09-muse-ember-1-1-evaluation.md) with live-proof verification, run `ai-doc-health --repo . --fix-index`, close [Issue #1897](https://github.com/u2giants/popdam3/issues/1897), and verify `gh issue view 1897` is `CLOSED`.
 
 ---
 
