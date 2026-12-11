@@ -358,3 +358,14 @@ test("#1677: error.metadata.provider_name becomes refusedProvider, not the attri
   assert.equal(bare.provider, null);
   assert.equal(collectProviderInfo(new Headers(), { error: { code: 400 } }).refusedProvider, null);
 });
+
+test("batch builder rejects a custom_id longer than OpenRouter's 64-character cap before submission (#1940)", () => {
+  const request = { model: "z-ai/glm-5.3-flash:batch", messages: [{ role: "user" as const, content: "x" }] };
+  const assetId = "0b4c2d7e-1234-4abc-9def-0123456789ab";
+  assert.doesNotThrow(() => buildOpenRouterBatchPayload([{ customId: `a:${assetId}:tool_required`, request }]));
+  assert.doesNotThrow(() => buildOpenRouterBatchPayload([{ customId: `g:${assetId}:tool_required`, request }]));
+  assert.throws(
+    () => buildOpenRouterBatchPayload([{ customId: `popdam:${assetId}:${assetId}:json_schema:0`, request }]),
+    /custom_id must be 1-64 characters/,
+  );
+});
