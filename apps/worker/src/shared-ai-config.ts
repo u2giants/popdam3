@@ -15,6 +15,7 @@ import { config } from "./config.js";
 import { db, isDummyTestSupabase } from "./supabase.js";
 import { logger } from "./logger.js";
 import { withDependencyTimeout } from "./bounded-dependency.js";
+import { alertMissingCentralKey } from "./teams-alert.js";
 
 const APP_SLUG = "popdam";
 export const SHARED_AI_CONFIG_REFRESH_MS = 5 * 60 * 1000;
@@ -243,6 +244,7 @@ export class CentralAiKeyUnavailableError extends Error {
   constructor(public provider: string, public status: CentralKeyStatus) {
     super(centralKeyErrorMessage(provider, status));
     this.name = "CentralAiKeyUnavailableError";
+    alertMissingCentralKey(provider, status, this.message);
   }
 }
 
