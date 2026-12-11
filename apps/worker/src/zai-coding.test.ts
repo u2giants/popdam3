@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { zaiCodingTunedCapForTests, isZaiLimitError, resetZaiCodingForTests, zaiCodingKeyIfAvailable, setZaiCodingForTests, zaiCodingChatCompletion, ZaiCodingError, ZAI_CODING_URL } from "./zai-coding.js";
 import { OpenRouterError } from "./openrouter.js";
+import { setSharedPopdamKeysForTests } from "./shared-ai-config.js";
 
 test("callTagAssetModel reports droppedTags from the accepted answer, not a rejected earlier one (#1650)", async () => {
   const { callTagAssetModel } = await import("./handlers/ai-tagging-shared.js");
@@ -87,6 +88,42 @@ test("rate limit lowers the tuned cap; waiting finds a slot once cooldown ends",
   assert.equal(zaiCodingTunedCapForTests(), 4);
   assert.equal(await zaiCodingKeyIfAvailable("z-ai/glm-5.3-flash"), null);
   resetZaiCodingForTests();
+});
+
+test("a missing central Z.ai key fails tagging and structured output before any provider request", async () => {
+  const { callTagAssetModel } = await import("./handlers/ai-tagging-shared.js");
+  const { executeStructuredOutput } = await import("./structured-output.js");
+  const model = "z-ai/glm-5.3-flash";
+  const messages = [{ role: "user" as const, content: "hi" }];
+  const capabilities = { modelId: model, jsonObject: true, prefer: ["json_object"] } as never;
+  const missingKey = {
+    message: /CENTRAL_AI_KEY_UNAVAILABLE: ZAI_CODING_API_KEY .*no key is saved/,
+    status: "missing",
+  };
+  resetZaiCodingForTests();
+  setZaiCodingForTests(null, 4);
+  setSharedPopdamKeysForTests({});
+  const original = globalThis.fetch;
+  const urls: string[] = [];
+  globalThis.fetch = async (input) => {
+    urls.push(String(input));
+    throw new Error("unexpected request");
+  };
+  try {
+    await assert.rejects(callTagAssetModel("or-key", model, messages, 5000), missingKey);
+    await assert.rejects(executeStructuredOutput({
+      apiKey: "or-key", model, messages, schemaName: "answer",
+      schema: { type: "object" }, capabilities, validate: (value) => value,
+    }), missingKey);
+    assert.deepEqual(urls, []);
+
+    setZaiCodingForTests(null, 0);
+    assert.equal(await zaiCodingAcquireKey(model), null);
+  } finally {
+    globalThis.fetch = original;
+    setSharedPopdamKeysForTests(null);
+    resetZaiCodingForTests();
+  }
 });
 
 test("every structured GLM feature uses the subscription first, OpenRouter after a failure", async () => {
