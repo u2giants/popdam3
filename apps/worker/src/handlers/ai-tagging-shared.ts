@@ -1,3 +1,4 @@
+import { CentralAiKeyUnavailableError } from "../shared-ai-config.js";
 import { isMetaDirectModel, isTerminalMetaModelApiError, MetaModelApiError, metaChatCompletion } from "../meta-model-api.js";
 import {
   colabChatCompletion,
@@ -723,6 +724,7 @@ export async function callTagAssetModel(
         isTerminalError: () => true, validate: validateZaiTagData,
       }));
     } catch (error) {
+      if (error instanceof CentralAiKeyUnavailableError) throw error;
       if (Date.now() - lastZaiFallbackLog > 60_000) {
         lastZaiFallbackLog = Date.now();
         logger.warn("ai-tag: z.ai subscription failed, falling back to OpenRouter", { model, error: (error instanceof Error ? error.message : String(error)).slice(0, 300) });
