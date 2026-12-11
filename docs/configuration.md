@@ -214,6 +214,7 @@ Runs on Railway. Environment variables are set in the Railway project dashboard.
 | ~~`STRAITLY_API_KEY`~~ | Removed | Straitly (`api.straitly.ai`) serves every interactive chat model except `openai/*` and `anthropic/*` (owner decision 2026-11-24). Its key now lives only in the POP Admin Portal (see `docs/runbooks/ai-provider-key-rotation.md`). Missing key = hard error, no OpenRouter fallback. |
 | `RICH_PDF_RETRY_AFTER_HOURS` | No | Failed rich-PDF extraction cooldown in hours; default 24, with non-finite/non-positive values falling back to 24. Successful unchanged extractions stay skipped. |
 | `BULK_OPERATION_ALERT_WEBHOOK_URL` | Yes once the `bulk-operation-alert` function is deployed | Receives terminal `rebuild-style-groups` failure alerts; an unset value is logged as an undelivered alert, never treated as success. Set it to the deployed `bulk-operation-alert` function URL including its `?key=` shared secret (see below). |
+| `TEAMS_ALERT_WEBHOOK_URL` | Yes | Microsoft Teams Workflows webhook. The worker posts one card per provider and reason per hour when a POP Admin Portal AI key is missing or unreadable (`CENTRAL_AI_KEY_UNAVAILABLE`). Unset is logged as an undelivered alert. |
 
 **Critical:** the six AI provider keys — Anthropic, OpenAI, OpenRouter, Google,
 Meta and ScaleDown — are read **only** from the POP Admin Portal sealed store
