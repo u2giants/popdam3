@@ -7,8 +7,7 @@
  */
 
 import { db, type DB } from "../supabase.js";
-import { isStraitlyForcedModel } from "../straitly-route.js";
-import { getDirectOpenAiRouting } from "../openai-route.js";
+import { modelFamily } from "../ai-endpoint-route.js";
 import { getOpenRouterApiKey } from "../openrouter-key.js";
 import { logger } from "../logger.js";
 import { centralKeyErrorMessage, getCentralKeyStatus, getSharedPopdamFeature } from "../shared-ai-config.js";
@@ -25,7 +24,7 @@ import {
   canonicalItems,
   rawMgFieldsFromCanonical,
 } from "../canonical-erp-items.js";
-import { getSubqApiKey, getMetaApiKey, getStraitlyApiKey } from "../provider-api-key.js";
+import { getSubqApiKey, getMetaApiKey } from "../provider-api-key.js";
 import { isMetaDirectModel, isTerminalMetaModelApiError, metaChatCompletion } from "../meta-model-api.js";
 import type { ModelCapabilities } from "../model-capabilities.js";
 import { isSubqDirectModel, SubqError } from "../subq.js";
@@ -672,15 +671,11 @@ export async function handleClassifyErpCategories(
     isSubqDirectModel(model) ? await getSubqApiKey()
     : isMetaDirectModel(model) ? await getMetaApiKey()
     : await getOpenRouterApiKey();
-  const directOpenAi = await getDirectOpenAiRouting(classificationModel);
-  const forcedStraitly = isStraitlyForcedModel(classificationModel);
-  // The chat transport loads the Straitly key. Catalog requests receive only an OpenRouter key.
-  const apiKey = directOpenAi || forcedStraitly ? "" : await keyFor(classificationModel);
-  const routeKey = forcedStraitly ? await getStraitlyApiKey() : directOpenAi?.apiKey ?? apiKey;
+  const routed = modelFamily(classificationModel) !== null;
+  const apiKey = routed ? "" : await keyFor(classificationModel);
   const fallbackKey = fallbackModel ? await keyFor(fallbackModel) : "";
-  if (!routeKey) {
-    const provider = forcedStraitly ? "straitly" : directOpenAi ? "openai" : useSubq ? "subq"
-      : directMeta ? "meta" : "openrouter";
+  if (!routed && !apiKey) {
+    const provider = useSubq ? "subq" : directMeta ? "meta" : "openrouter";
     return { ok: false, done: false, error: centralKeyErrorMessage(provider, await getCentralKeyStatus(provider)) };
   }
 

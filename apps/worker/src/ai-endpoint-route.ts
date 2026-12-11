@@ -10,7 +10,7 @@ import { db } from "./supabase.js";
 import { withDependencyTimeout } from "./bounded-dependency.js";
 import { logger } from "./logger.js";
 
-export type RouteEndpoint = "direct" | "straitly";
+export type RouteEndpoint = "direct" | "straitly" | "openrouter";
 export interface ModelRoute { primary: RouteEndpoint; fallback: RouteEndpoint | null }
 export interface CentralRouteRow { model_id: string; provider_endpoint: string; fallback_endpoint?: string | null }
 
@@ -25,18 +25,19 @@ export function bareModelId(model: string): string {
 export function modelFamily(model: string): "openai" | "anthropic" | null {
   const m = model.trim().toLowerCase();
   if (/^(openai|openai-direct)\//.test(m) || /^(gpt-|o\d)/.test(bareModelId(m))) return "openai";
-  if (/^(anthropic|anthropic-direct)\//.test(m) || /^claude-/.test(bareModelId(m))) return "anthropic";
+  if (/^anthropic-direct\//.test(m) || /^claude-/.test(bareModelId(m))) return "anthropic";
   return null;
 }
 
 function toEndpoint(value: string | null | undefined): RouteEndpoint | null {
   const v = (value ?? "").trim().toLowerCase();
   if (v === "openai-direct" || v === "anthropic-direct") return "direct";
+  if (v === "openrouter") return "openrouter";
   if (v === "straitly-direct") return "straitly";
   return null;
 }
 
-/** Central rows → route for one model. Rows naming other endpoints (e.g. openrouter) keep the default. */
+/** Central rows → route for one model. Unrecognized endpoints keep the default. */
 export function resolveRoute(model: string, rows: CentralRouteRow[]): ModelRoute {
   const id = bareModelId(model);
   const row = rows.find((r) => bareModelId(r.model_id) === id);

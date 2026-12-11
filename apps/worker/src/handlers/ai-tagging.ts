@@ -16,10 +16,8 @@ import { buildStructuredOutputRequest, buildJsonRepairRequest, failedEndpoints, 
  */
 
 import { handleMetaTagResponse } from "./meta-tag-response-state.js";
-import { getAnthropicDirectApiKey, isAnthropicDirectModel } from "../anthropic-direct.js";
+import { modelFamily } from "../ai-endpoint-route.js";
 import { isStraitlyForcedModel } from "../straitly-route.js";
-import { getStraitlyApiKey } from "../provider-api-key.js";
-import { getDirectOpenAiRouting } from "../openai-route.js";
 import { isMetaDirectModel } from "../meta-model-api.js";
 import { isColabDirectModel, markColabConsumerActive, runColabConsumerPage } from "../colab-vision-api.js";
 import { db } from "../supabase.js";
@@ -1092,18 +1090,13 @@ async function tagSingleAsset(assetId: string, force: boolean, parallelModel?: s
   };
 
   const attemptTag = async (model: string): Promise<AttemptResult> => {
-    const directOpenAi = await getDirectOpenAiRouting(model);
-    const directAnthropic = isAnthropicDirectModel(model);
-    const forcedStraitly = isStraitlyForcedModel(model);
-    // Chat resolves the Straitly key itself. Keep it out of OpenRouter catalog requests.
-    const apiKey = directOpenAi || forcedStraitly ? "" : directAnthropic ? await getAnthropicDirectApiKey(model) : await getAiTaggingApiKey(model);
-    const routeKey = forcedStraitly ? await getStraitlyApiKey() : directOpenAi?.apiKey ?? apiKey;
-    if (!routeKey) {
+    const routed = modelFamily(model) !== null;
+    const apiKey = routed ? "" : await getAiTaggingApiKey(model);
+    if (!routed && !apiKey) {
       if (isColabDirectModel(model)) {
         return { outcome: "failed", error: "No AI API key configured (set COLAB_VISION_CONFIG in Settings)" };
       }
-      const provider = forcedStraitly ? "straitly" : directOpenAi ? "openai" : directAnthropic ? "anthropic"
-        : isMetaDirectModel(model) ? "meta" : isDirectGeminiBatchModel(model) ? "google" : "openrouter";
+      const provider = isMetaDirectModel(model) ? "meta" : isDirectGeminiBatchModel(model) ? "google" : "openrouter";
       return { outcome: "failed", error: centralKeyErrorMessage(provider, await getCentralKeyStatus(provider)) };
     }
     const endpointsFailed = new Set<string>();

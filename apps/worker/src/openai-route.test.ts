@@ -1,3 +1,4 @@
+import { setSharedPopdamKeysForTests } from "./shared-ai-config.js";
 import { setModelRoutesForTests } from "./ai-endpoint-route.js";
 setModelRoutesForTests([]);
 import { setStraitlyApiKeyForTests, setStraitlyRoutingForTests } from "./provider-api-key.js";
@@ -26,6 +27,7 @@ test("route defaults to direct; only 'openrouter' switches", () => {
 });
 
 test("openai models go to api.openai.com by default", async () => {
+  setSharedPopdamKeysForTests({ openai: "sk-direct" });
   setOpenAiRoutingLoaderForTests(async () => ({ route: "direct", apiKey: "sk-direct" }));
   const f = capture(ok);
   try {
@@ -38,11 +40,13 @@ test("openai models go to api.openai.com by default", async () => {
     assert.equal("max_tokens" in f.calls[0].body, false);
     assert.equal("provider" in f.calls[0].body, false);
     assert.equal(f.calls.length, 1);
-  } finally { f.restore(); setOpenAiRoutingLoaderForTests(null); }
+  } finally { f.restore(); setOpenAiRoutingLoaderForTests(null); setSharedPopdamKeysForTests(null); }
 });
 
-test("switch set to openrouter keeps the OpenRouter path", async () => {
-  setOpenAiRoutingLoaderForTests(async () => ({ route: "openrouter", apiKey: "sk-direct" }));
+test("a Central Admin OpenRouter route overrides the legacy switch", async () => {
+  setModelRoutesForTests([{ model_id: "gpt-6-sol", provider_endpoint: "openrouter" }]);
+  setSharedPopdamKeysForTests({ openrouter: "or-key", openai: "sk-direct" });
+  setOpenAiRoutingLoaderForTests(async () => ({ route: "direct", apiKey: "sk-direct" }));
   const f = capture(ok);
   try {
     await chatCompletion("or-key", { model: "openai/gpt-6-sol", messages: [{ role: "user", content: "x" }] });
@@ -51,7 +55,7 @@ test("switch set to openrouter keeps the OpenRouter path", async () => {
     assert.equal(f.calls[0].body.model, "openai/gpt-6-sol");
     // No registry rules: the shared rule sorts the full provider list by price (popcre/shared-db#7499).
     assert.deepEqual(f.calls[0].body.provider, { sort: "price", require_parameters: true });
-  } finally { f.restore(); setOpenAiRoutingLoaderForTests(null); }
+  } finally { f.restore(); setModelRoutesForTests([]); setOpenAiRoutingLoaderForTests(null); setSharedPopdamKeysForTests(null); }
 });
 
 test("non-openai models never consult the switch and go to Straitly", async () => {
@@ -64,15 +68,17 @@ test("non-openai models never consult the switch and go to Straitly", async () =
     assert.equal(f.calls[0].auth, "Bearer st-key");
     assert.equal(f.calls[0].body.model, "z-ai/glm-5.3-flash");
     assert.equal(f.calls[0].body.provider, undefined);
-  } finally { f.restore(); setOpenAiRoutingLoaderForTests(null); setStraitlyApiKeyForTests(null); }
+  } finally { f.restore(); setOpenAiRoutingLoaderForTests(null); setSharedPopdamKeysForTests(null); setStraitlyApiKeyForTests(null); }
 });
 
-test("anthropic models stay on OpenRouter", async () => {
+test("a Central Admin OpenRouter route applies to non-Haiku Claude models", async () => {
+  setModelRoutesForTests([{ model_id: "claude-sonnet-5-5", provider_endpoint: "openrouter" }]);
+  setSharedPopdamKeysForTests({ openrouter: "or-key" });
   const f = capture(ok);
   try {
     await chatCompletion("or-key", { model: "anthropic/claude-sonnet-5-5", messages: [{ role: "user", content: "x" }] });
     assert.equal(f.calls[0].url, "https://openrouter.ai/api/v1/chat/completions");
-  } finally { f.restore(); }
+  } finally { f.restore(); setModelRoutesForTests([]); setSharedPopdamKeysForTests(null); }
 });
 
 test("Straitly without a key fails instead of silently using OpenRouter", async () => {
@@ -85,15 +91,16 @@ test("Straitly without a key fails instead of silently using OpenRouter", async 
 });
 
 test("direct mode without a key fails instead of silently using OpenRouter", async () => {
-  setOpenAiRoutingLoaderForTests(async () => ({ route: "direct", apiKey: "" }));
+  setSharedPopdamKeysForTests({});
   const f = capture(ok);
   try {
     await assert.rejects(chatCompletion("or-key", { model: "openai/gpt-6-sol", messages: [{ role: "user", content: "x" }] }), /OPENAI_API_KEY/);
     assert.equal(f.calls.length, 0);
-  } finally { f.restore(); setOpenAiRoutingLoaderForTests(null); }
+  } finally { f.restore(); setOpenAiRoutingLoaderForTests(null); setSharedPopdamKeysForTests(null); }
 });
 
 test("unsupported parameter is dropped once and retried", async () => {
+  setSharedPopdamKeysForTests({ openai: "k" });
   setOpenAiRoutingLoaderForTests(async () => ({ route: "direct", apiKey: "k" }));
   const original = globalThis.fetch; const bodies: Record<string, unknown>[] = [];
   globalThis.fetch = async (_i, init) => {
@@ -106,10 +113,11 @@ test("unsupported parameter is dropped once and retried", async () => {
     await chatCompletion("or", { model: "openai/gpt-6-sol", messages: [{ role: "user", content: "x" }], temperature: 0 });
     assert.equal(bodies.length, 2);
     assert.equal("temperature" in bodies[1], false);
-  } finally { globalThis.fetch = original; setOpenAiRoutingLoaderForTests(null); }
+  } finally { globalThis.fetch = original; setOpenAiRoutingLoaderForTests(null); setSharedPopdamKeysForTests(null); }
 });
 
 test("unsupported functional parameter fails loudly instead of being dropped", async () => {
+  setSharedPopdamKeysForTests({ openai: "k" });
   setOpenAiRoutingLoaderForTests(async () => ({ route: "direct", apiKey: "k" }));
   const original = globalThis.fetch; let calls = 0;
   globalThis.fetch = async () => {
@@ -119,10 +127,11 @@ test("unsupported functional parameter fails loudly instead of being dropped", a
   try {
     await assert.rejects(chatCompletion("or", { model: "openai/gpt-6-sol", messages: [{ role: "user", content: "x" }], response_format: { type: "json_object" } } as never));
     assert.equal(calls, 1);
-  } finally { globalThis.fetch = original; setOpenAiRoutingLoaderForTests(null); }
+  } finally { globalThis.fetch = original; setOpenAiRoutingLoaderForTests(null); setSharedPopdamKeysForTests(null); }
 });
 
 test("a server that rejects every droppable parameter stops after a bounded number of calls", async () => {
+  setSharedPopdamKeysForTests({ openai: "k" });
   setOpenAiRoutingLoaderForTests(async () => ({ route: "direct", apiKey: "k" }));
   const original = globalThis.fetch; let calls = 0;
   const params = ["temperature", "top_p", "presence_penalty", "frequency_penalty", "seed", "stop"];
@@ -136,7 +145,7 @@ test("a server that rejects every droppable parameter stops after a bounded numb
     await assert.rejects(chatCompletion("or", { model: "openai/gpt-6-sol", messages: [{ role: "user", content: "x" }],
       temperature: 0, top_p: 1, presence_penalty: 0, frequency_penalty: 0, seed: 1, stop: ["x"] } as never));
     assert.equal(calls, params.length + 1);
-  } finally { globalThis.fetch = original; setOpenAiRoutingLoaderForTests(null); }
+  } finally { globalThis.fetch = original; setOpenAiRoutingLoaderForTests(null); setSharedPopdamKeysForTests(null); }
 });
 
 test("share:N fills Straitly up to N in flight and overflows to OpenRouter", async () => {
@@ -172,6 +181,7 @@ test("openai-direct/ models always go directly to api.openai.com even when switc
   assert.equal(isOpenAiModel("openai-direct/gpt-5"), true);
   assert.equal(openAiDirectModelId("openai-direct/gpt-5"), "gpt-5");
 
+  setSharedPopdamKeysForTests({ openai: "sk-direct" });
   setOpenAiRoutingLoaderForTests(async () => ({ route: "openrouter", apiKey: "sk-direct" }));
   const f = capture(ok);
   try {
@@ -179,7 +189,7 @@ test("openai-direct/ models always go directly to api.openai.com even when switc
     assert.equal(f.calls[0].url, "https://api.openai.com/v1/chat/completions");
     assert.equal(f.calls[0].auth, "Bearer sk-direct");
     assert.equal(f.calls[0].body.model, "gpt-5");
-  } finally { f.restore(); setOpenAiRoutingLoaderForTests(null); }
+  } finally { f.restore(); setOpenAiRoutingLoaderForTests(null); setSharedPopdamKeysForTests(null); }
 });
 
 test("Luna and Haiku follow a central straitly-direct route, even with Straitly routing off", async () => {
@@ -187,6 +197,7 @@ test("Luna and Haiku follow a central straitly-direct route, even with Straitly 
     { model_id: "gpt-6-luna", provider_endpoint: "straitly-direct", fallback_endpoint: null },
     { model_id: "claude-haiku-4.5", provider_endpoint: "straitly-direct", fallback_endpoint: null },
   ]);
+  setSharedPopdamKeysForTests({ openai: "sk-direct" });
   setOpenAiRoutingLoaderForTests(async () => ({ route: "direct", apiKey: "sk-direct" }));
   setStraitlyApiKeyForTests("st-key");
   setStraitlyRoutingForTests("off");
@@ -198,10 +209,11 @@ test("Luna and Haiku follow a central straitly-direct route, even with Straitly 
     assert.deepEqual(f.calls.map((c) => c.url), Array(3).fill("https://api.straitly.ai/v1/chat/completions"));
     assert.deepEqual(f.calls.map((c) => c.body.model), ["gpt-6-luna", "gpt-6-luna", "claude-haiku-4.5"]);
     assert.ok(f.calls.every((c) => c.auth === "Bearer st-key" && !("provider" in c.body)));
-  } finally { f.restore(); setModelRoutesForTests([]); setOpenAiRoutingLoaderForTests(null); setStraitlyApiKeyForTests(null); setStraitlyRoutingForTests(null); }
+  } finally { f.restore(); setModelRoutesForTests([]); setOpenAiRoutingLoaderForTests(null); setSharedPopdamKeysForTests(null); setStraitlyApiKeyForTests(null); setStraitlyRoutingForTests(null); }
 });
 
 test("Luna goes to OpenAI direct first and to Straitly only when the OpenAI quota is exhausted (#1969)", async () => {
+  setSharedPopdamKeysForTests({ openai: "sk-direct" });
   setOpenAiRoutingLoaderForTests(async () => ({ route: "direct", apiKey: "sk-direct" }));
   setStraitlyApiKeyForTests("st-key");
   const calls: string[] = [];
@@ -222,5 +234,5 @@ test("Luna goes to OpenAI direct first and to Straitly only when the OpenAI quot
     const r = await chatCompletion("or-key", { model: "openai/gpt-6-luna", messages: [{ role: "user", content: "x" }] });
     assert.equal(r.content, "hi");
     assert.deepEqual(calls, ["https://api.openai.com/v1/chat/completions", "https://api.straitly.ai/v1/chat/completions"]);
-  } finally { globalThis.fetch = original; setOpenAiRoutingLoaderForTests(null); setStraitlyApiKeyForTests(null); }
+  } finally { globalThis.fetch = original; setOpenAiRoutingLoaderForTests(null); setSharedPopdamKeysForTests(null); setStraitlyApiKeyForTests(null); }
 });

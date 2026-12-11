@@ -138,7 +138,7 @@ stub("@supabase/supabase-js", {
       }
       return query;
     },
-    rpc: async () => ({ data: [], error: null }),
+    rpc: async (name) => ({ data: name === "get_ai_model_routes" ? worker.routes : [], error: null }),
   }),
 });
 stub("undici", { Agent: class {}, fetch: () => assert.fail("Unexpected undici request") });
@@ -147,7 +147,7 @@ stub("@anthropic-ai/sdk", { default: class {
   constructor({ apiKey, baseURL = "https://api.anthropic.com" }) {
     this.messages = {
       create: async ({ model }) => {
-        worker.calls.push(baseURL === "https://api.anthropic.com" ? ["anthropic", apiKey] : [`${baseURL}/v1/messages`, apiKey, model]);
+        worker.calls.push(baseURL === "https://api.anthropic.com" ? ["anthropic", apiKey, model] : [`${baseURL}/v1/messages`, apiKey, model]);
         return { id: "message", model, stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify(worker.response ?? worker.tags) }], usage: {} };
       },
       batches: {
@@ -177,6 +177,8 @@ function setupWorker(t, provider, model, route = "direct") {
   t.after(() => setSharedPopdamKeysForTests(null));
   worker = {
     calls: [], route,
+    routes: provider === "straitly" || provider === "openrouter"
+      ? [{ model_id: model, provider_endpoint: provider === "straitly" ? "straitly-direct" : provider }] : [],
     models: { vision_tagging: model, text_classification: model, erp_classification_batch: model },
     asset: { id: assetId, filename: "test.png", relative_path: "test.png", file_type: "png", thumbnail_url: thumbnail, tags: [] },
     rows: {},
@@ -199,6 +201,9 @@ for (const [index, [provider, model, route, destination]] of [
   ["anthropic", "anthropic-direct/test", "direct", "anthropic"],
   ["openai", "openai-direct/test", "openrouter", "https://api.openai.com/v1/chat/completions"],
   ["openai", "openai/test", "direct", "https://api.openai.com/v1/chat/completions"],
+  ["openrouter", "openai/gpt-6-luna", "direct", "https://openrouter.ai/api/v1/chat/completions"],
+  ["straitly", "openai/gpt-test", "openrouter", "https://api.straitly.ai/v1/chat/completions"],
+  ["straitly", "anthropic/claude-sonnet-5-5", "direct", "https://api.straitly.ai/v1/chat/completions"],
   ["straitly", "openai/gpt-6-luna:batch", "direct", "https://api.straitly.ai/v1/chat/completions"],
   ["straitly", "anthropic/claude-haiku-4.5:batch", "direct", "https://api.straitly.ai/v1/chat/completions"],
   ["straitly", "anthropic-direct/claude-haiku-5-5:batch", "direct", "https://api.straitly.ai/v1/messages"],
@@ -209,7 +214,7 @@ for (const [index, [provider, model, route, destination]] of [
     const result = await handleBulkAiTag({ status: "running", params: { asset_ids: [assetId] } }, true);
     const expected = destination.endsWith("/v1/messages")
       ? [destination, "fixture-key", "claude-haiku-5-5"]
-      : [destination, provider === "anthropic" ? "fixture-key" : "Bearer fixture-key"];
+      : provider === "anthropic" ? [destination, "fixture-key", "test"] : [destination, "Bearer fixture-key"];
     assert.equal(result.tagged, 1, JSON.stringify(result));
     assert.deepEqual(worker.calls, [expected]);
   });
@@ -219,6 +224,7 @@ for (const [index, [provider, model, host]] of [
   ["openai", "openai-direct/test", "api.openai.com"],
   ["straitly", "openai/gpt-6-luna", "api.straitly.ai"],
   ["straitly", "anthropic/claude-haiku-4.5", "api.straitly.ai"],
+  ["anthropic", "anthropic/claude-haiku-4.5", "api.anthropic.com"],
 ].entries()) {
   test(`ERP classification reaches ${model} with only its provider key`, async (t) => {
     t.mock.method(Date, "now", () => 1_800_001_000_000 + index * 120_000);
@@ -232,7 +238,9 @@ for (const [index, [provider, model, host]] of [
     worker.response = { category: "Wall", confidence: 0.9, rationale: "Wall-mounted canvas" };
     const result = await handleClassifyErpCategories({ status: "running" });
     assert.equal(result.classified, 1, JSON.stringify(result));
-    assert.deepEqual(worker.calls, [[`https://${host}/v1/chat/completions`, "Bearer fixture-key"]]);
+    assert.deepEqual(worker.calls, provider === "anthropic"
+      ? [["anthropic", "fixture-key", "claude-haiku-4-5"]]
+      : [[`https://${host}/v1/chat/completions`, "Bearer fixture-key"]]);
   });
 }
 
@@ -271,6 +279,7 @@ function setupRichPdf(t, provider, model, count) {
 }
 
 test("Rich PDF bounds Straitly calls and resumes partway through a short scan window", async (t) => {
+  t.mock.method(Date, "now", () => 1_800_009_000_000);
   setupRichPdf(t, "straitly", "claude-haiku-5-5", 25);
   worker.rows.pdf_text_samples[4].filename = "unrelated.jpg";
   const first = await handleRichPdfExtract({ status: "running" });
@@ -289,19 +298,48 @@ test("Rich PDF bounds Straitly calls and resumes partway through a short scan wi
   assert.ok(worker.calls.every(([url, key]) => url === "https://api.straitly.ai/v1/messages" && key === "fixture-key"));
 });
 
+test("Rich PDF reads Haiku with only the Anthropic key", async (t) => {
+  t.mock.method(Date, "now", () => 1_800_010_000_000);
+  setupRichPdf(t, "anthropic", "claude-haiku-4.5", 1);
+  const result = await handleRichPdfExtract({ status: "running" });
+  assert.equal(result.processed, 1, JSON.stringify(result));
+  assert.deepEqual(worker.calls, [["anthropic", "fixture-key", "claude-haiku-4-5"]]);
+});
+
 test("Rich PDF submits and polls on Anthropic even after switching the reader to Haiku", async (t) => {
+  let now = 1_800_011_000_000;
+  t.mock.method(Date, "now", () => now);
   setupRichPdf(t, "anthropic", "claude-sonnet-5-5", 1);
   const submitted = await handleRichPdfExtract({ status: "running" });
   assert.equal(submitted.ok, true, submitted.error);
   assert.equal(submitted.submitted, 1);
   worker.models.rich_pdf_extraction = "claude-haiku-5-5";
   const submittedAt = Date.parse(worker.pending.submitted_at);
-  t.mock.method(Date, "now", () => submittedAt + 30_000);
+  now = submittedAt + 30_000;
   const polled = await handleRichPdfExtract({ status: "running" });
   assert.equal(polled.ok, true, polled.error);
   assert.equal(polled.batch_waiting, 1);
   assert.deepEqual(worker.calls, [
     ["https://api.anthropic.com/v1/messages/batches", "fixture-key"],
     ["https://api.anthropic.com/v1/messages/batches/fixture-batch", "fixture-key"],
+  ]);
+});
+
+test("OpenAI credit exhaustion sends a bare non-Luna model to Straitly", async (t) => {
+  t.mock.method(Date, "now", () => 1_800_012_000_000);
+  setupWorker(t, "openai", "openai-direct/gpt-test");
+  setSharedPopdamKeysForTests({ openai: "direct-key", straitly: "fallback-key" });
+  const { chatCompletion } = await import("../apps/worker/src/openrouter.ts");
+  const calls = [];
+  globalThis.fetch.mock.mockImplementation(async (url, options) => {
+    calls.push([url, new Headers(options.headers).get("authorization"), JSON.parse(options.body).model]);
+    if (calls.length === 1) return Response.json({ error: { code: "insufficient_quota" } }, { status: 429 });
+    return Response.json({ choices: [{ message: { content: "ok" } }] });
+  });
+  const result = await chatCompletion("", { model: "openai-direct/gpt-test", messages: [{ role: "user", content: "Hello" }] });
+  assert.equal(result.content, "ok");
+  assert.deepEqual(calls, [
+    ["https://api.openai.com/v1/chat/completions", "Bearer direct-key", "gpt-test"],
+    ["https://api.straitly.ai/v1/chat/completions", "Bearer fallback-key", "gpt-test"],
   ]);
 });
