@@ -1,11 +1,13 @@
 ---
 summary: "2026-12-10 bake-off of seven models for Master Data match ranking (rank-master-data-match-candidates): GPT-6 Luna (low) recommended primary, SubQ Savant 1.4 backup; Jev is accurate but suggests on only 39% of matchable values."
 kind: decision
-status: current
+status: superseded
 read-when: changing rank-master-data-match-candidates (master-data-jev-handler.ts), the Master Data review panel suggestion, or comparing models for entity matching
 ---
 
 # Decision — Master Data match ranking: GPT-6 Luna (low) primary, SubQ Savant 1.4 backup
+
+> **Superseded** by round 2 the same evening: [Liquid D1.3 Ultra replaces Jev](../bake-offs/2026-12-10-master-data-matching-decision-models.md).
 
 **Date:** 2026-12-10, bench runs about 4:30–5:20 PM EST. Method follows
 `2026-12-08-short-description-writer-model.md`: frozen cases, the same cases for every model, then

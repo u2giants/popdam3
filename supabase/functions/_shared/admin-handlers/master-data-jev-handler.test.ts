@@ -90,7 +90,7 @@ describe("handleRankMasterDataMatchCandidates", () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(
         JSON.stringify({
-          model: "typesafe/jev-1.13-20260917",
+          model: "liquid/d1.3-ultra-20261130",
           answers: {
             match: {
               type: "choice",
@@ -120,7 +120,7 @@ describe("handleRankMasterDataMatchCandidates", () => {
     expect(url).toBe("https://openrouter.ai/api/alpha/decisions");
     const body = JSON.parse(request.body);
     expect(body).toMatchObject({
-      model: "typesafe/jev-1.13",
+      model: "liquid/d1.3-ultra",
       provider: { zdr: true, data_collection: "deny" },
     });
     expect(body.questions.match.criteria).toHaveProperty("no_match");
@@ -152,7 +152,7 @@ describe("handleRankMasterDataMatchCandidates", () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(
         JSON.stringify({
-          model: "typesafe/jev-1.13-20260917",
+          model: "liquid/d1.3-ultra-20261130",
           answers: {
             match: {
               type: "choice",
@@ -186,7 +186,7 @@ describe("handleRankMasterDataMatchCandidates", () => {
 
 describe("OpenRouter Decisions live contract", () => {
   it.skipIf(!process.env.OPENROUTER_API_KEY)(
-    "accepts Jev choice questions with privacy routing",
+    "accepts Liquid D1.3 Ultra choice questions with privacy routing",
     async () => {
       const apiKey = (process.env.OPENROUTER_API_KEY ?? "")
         .replace(/[\r\n"' ]/g, "")
@@ -198,7 +198,7 @@ describe("OpenRouter Decisions live contract", () => {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          model: "typesafe/jev-1.13",
+          model: "liquid/d1.3-ultra",
           state: { field: "customer", raw_value: "Acme Incorporated" },
           questions: {
             match: {

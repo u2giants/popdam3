@@ -188,7 +188,7 @@ export const POPDAM_AI_FEATURES: readonly PopdamAiFeature[] = [
     storage: "task_models",
     mode: "single",
     taskKey: "master_data_jev",
-    legacyModelNote: "OpenRouter typesafe/jev-1.13",
+    legacyModelNote: "OpenRouter liquid/d1.3-ultra (bake-off 2026-12-10; replaced typesafe/jev-1.13)",
   },
   {
     id: "search_embeddings",
