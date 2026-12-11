@@ -19,26 +19,48 @@ if [[ -s "$token_file" ]]; then
   exec "${server[@]}"
 fi
 
+private_service_account_file() {
+  local mode windows_path
+  [[ ! -L "$1" && -f "$1" ]] || return 1
+  case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*)
+      windows_path="$(cygpath -w "$1")" || return 1
+      POPDAM_OP_TOKEN_PATH="$windows_path" pwsh -NoProfile -NonInteractive -Command '
+        $ErrorActionPreference = "Stop"
+        $file = Get-Item -LiteralPath $env:POPDAM_OP_TOKEN_PATH -Force
+        if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { exit 1 }
+        $acl = Get-Acl -LiteralPath $file.FullName
+        $sidType = [Security.Principal.SecurityIdentifier]
+        $user = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+        if ($acl.GetOwner($sidType).Value -ne $user) { exit 1 }
+        $userAllowed = $false
+        foreach ($rule in $acl.GetAccessRules($true, $true, $sidType)) {
+          if ($rule.AccessControlType -ne "Allow") { continue }
+          $sid = $rule.IdentityReference.Value
+          if ($sid -notin @($user, "S-1-5-18")) { exit 1 }
+          if ($sid -eq $user) { $userAllowed = $true }
+        }
+        if (-not $userAllowed) { exit 1 }
+      ' >/dev/null 2>&1
+      ;;
+    *)
+      [[ -O "$1" ]] || return 1
+      mode="$(stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1" 2>/dev/null)" || return 1
+      [[ "$mode" == 600 || "$mode" == 400 ]]
+      ;;
+  esac
+}
+
 if command -v op >/dev/null 2>&1; then
   # Desktop sessions have no op sign-in; use the managed service account.
   sa="$HOME/.config/ai-devops/op-service-account"
   # A missing, empty or unexpanded token in the launching app's env made op fail
   # with "No accounts configured"; prefer the managed file when it is trusted.
-  # Trust it only if it is ours and mode 600 or 400. The mode is read with GNU
-  # or BSD stat (skipped on Windows, see below); if neither works the file is rejected (fail closed). A symlink
-  # is checked as itself (mode 777), so it is always rejected.
   if [[ -s "$sa" && "${OP_SERVICE_ACCOUNT_TOKEN:-}" != ops_* ]]; then
-    mode="$(stat -c '%a' "$sa" 2>/dev/null || stat -f '%Lp' "$sa" 2>/dev/null || true)"
-    if [[ -L "$sa" ]]; then
-      echo "supabase-mcp: ignoring $sa (symlink)" >&2
-    elif [[ ! -O "$sa" ]]; then
-      echo "supabase-mcp: ignoring $sa (not owned by you)" >&2
-    elif [[ "$mode" != 600 && "$mode" != 400 && "$(uname -s)" != MINGW* && "$(uname -s)" != MSYS* && "$(uname -s)" != CYGWIN* ]]; then
-      # Git Bash on Windows reports every file as 644: NTFS ACLs, not POSIX
-      # modes, protect it there, so only the ownership check applies (#1636).
-      echo "supabase-mcp: ignoring $sa (mode ${mode:-unknown}, need 600 or 400)" >&2
-    else
+    if private_service_account_file "$sa"; then
       OP_SERVICE_ACCOUNT_TOKEN="$(cat "$sa")"; export OP_SERVICE_ACCOUNT_TOKEN
+    else
+      echo "supabase-mcp: ignoring $sa (could not verify private permissions)" >&2
     fi
   fi
   # Cache it once (owner-only file) so later starts never depend on 1Password.
