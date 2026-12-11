@@ -1680,8 +1680,8 @@ function finalizeReviewMutex(ownerSha,io){
     }catch{/* unreadable ownership keeps the original refusal */}
     notePhaseRelease('unknown')
     endPhase('release',{result:'recovery_required'})
-    if(gitError)throw new LaneError(`${error.message}; git release fallback failed (${String(gitError?.message??gitError).split('\n')[0]}); RECOVERY REQUIRED: ${MUTEX_REF} expected SHA ${ownerSha}. Use the guarded recover-author-mutex.yml procedure and do not retry blindly`)
-    throw new LaneError(`${error.message}; RECOVERY REQUIRED: ${MUTEX_REF} expected SHA ${ownerSha}. Use the guarded recover-author-mutex.yml procedure and do not retry blindly`)
+    if(gitError)throw new LaneError(`${error.message}; git release fallback failed (${String(gitError?.message??gitError).split('\n')[0]}); RECOVERY REQUIRED: ${MUTEX_REF} expected SHA ${ownerSha}. Use the guarded recover-exclusive-db-lane.yml (action: author-mutex) procedure and do not retry blindly`)
+    throw new LaneError(`${error.message}; RECOVERY REQUIRED: ${MUTEX_REF} expected SHA ${ownerSha}. Use the guarded recover-exclusive-db-lane.yml (action: author-mutex) procedure and do not retry blindly`)
   }
   finally{
     clearHeldMutex(ownerSha)
@@ -1726,7 +1726,7 @@ function acquireReviewMutex(ownerSha,io){
       // Observed foreign owner (if any) for cross-domain wait attribution.
       if(actual&&actual!==ownerSha)notePhaseForeignOwner({sha:actual,ref:MUTEX_REF})
       if(actual===ownerSha)finalizeReviewMutex(ownerSha,io)
-    }catch(cleanup){throw new LaneError(`${error.message}; ${cleanup.message}; RECOVERY REQUIRED: ${MUTEX_REF} expected SHA ${ownerSha}. Use the guarded recover-author-mutex.yml procedure`)}
+    }catch(cleanup){throw new LaneError(`${error.message}; ${cleanup.message}; RECOVERY REQUIRED: ${MUTEX_REF} expected SHA ${ownerSha}. Use the guarded recover-exclusive-db-lane.yml (action: author-mutex) procedure`)}
     finally{if(reviewWireBudget)reviewWireBudget.cleanup=previous}
     if(reviewPhaseTrace&&reviewPhaseTrace.releaseState==='not_acquired')notePhaseRelease('not_acquired')
     clearReviewSectionDeadline()
@@ -1756,7 +1756,7 @@ function acquireReviewMutex(ownerSha,io){
     const previous=reviewWireBudget?.cleanup
     if(reviewWireBudget)reviewWireBudget.cleanup=true
     try{finalizeReviewMutex(ownerSha,io)}
-    catch(cleanup){throw new LaneError(`${error.message}; ${cleanup.message}; RECOVERY REQUIRED: ${MUTEX_REF} expected SHA ${ownerSha}. Use the guarded recover-author-mutex.yml procedure`)}
+    catch(cleanup){throw new LaneError(`${error.message}; ${cleanup.message}; RECOVERY REQUIRED: ${MUTEX_REF} expected SHA ${ownerSha}. Use the guarded recover-exclusive-db-lane.yml (action: author-mutex) procedure`)}
     finally{if(reviewWireBudget)reviewWireBudget.cleanup=previous}
     throw error
   }

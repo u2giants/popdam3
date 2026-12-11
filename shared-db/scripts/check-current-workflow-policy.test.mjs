@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { checkPolicy, checkRouting, expectedPolicy } from './check-current-workflow-policy.mjs'
 
-const source = readFileSync(new URL('../.github/workflows/ai-review.yml', import.meta.url), 'utf8')
+const source = readFileSync(new URL('../.github/workflows/repo-automation.yml', import.meta.url), 'utf8')
 const document = readFileSync(new URL('../docs/agents/current-workflow.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const documentsOnly = (paths) => paths.every((path) => path.startsWith('plan_'))
 const expected = expectedPolicy({ activation: { active: true }, approvalSource: source, documentsOnly })

@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "source": ".github/workflows/sync.yml",
+  "sites": [
+    {
+      "site": ".github/workflows/sync.yml:177",
+      "semantic_key": ".github/workflows/sync.yml:7e83ca984dffa996c2720997801f4ce34ef5549676ea6bdcb5104584caed3beb:context-976aa871216ef3c9d4abe765281b9994fdc5eef996dfc7b032c427417381e86a",
+      "line_sha256": "7e83ca984dffa996c2720997801f4ce34ef5549676ea6bdcb5104584caed3beb",
+      "disposition": "excluded",
+      "reason": "This existing call site keeps its established refusal behavior and is outside this no-behavior-change implementation.",
+      "legacy_semantic_key": ".github/workflows/sync.yml:7e83ca984dffa996c2720997801f4ce34ef5549676ea6bdcb5104584caed3beb:1"
+    },
+    {
+      "site": ".github/workflows/sync.yml:322",
+      "semantic_key": ".github/workflows/sync.yml:d08e3c90a9b0faf4812afbd9987fc93665e131ffe4ecdf6cb6372bb067f20361:context-cc942855d17650fb2cafd1d363f8e08184a274888bd052159d0f0915adf9bd44",
+      "line_sha256": "d08e3c90a9b0faf4812afbd9987fc93665e131ffe4ecdf6cb6372bb067f20361",
+      "disposition": "excluded",
+      "reason": "This existing call site keeps its established refusal behavior and is outside this no-behavior-change implementation.",
+      "legacy_semantic_key": ".github/workflows/sync.yml:d08e3c90a9b0faf4812afbd9987fc93665e131ffe4ecdf6cb6372bb067f20361:1"
+    }
+  ]
+}

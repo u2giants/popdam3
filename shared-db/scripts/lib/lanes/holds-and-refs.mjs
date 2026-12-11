@@ -123,7 +123,7 @@ export function readPrAfterPush(pr, expected, io = githubIo, attempts = 12) {
 // Process-death safety net (#4255). A crash, cancelled Actions job, or timeout
 // skips every `finally`, leaving refs/db-coordination/author-acquisition held
 // and blocking unrelated work (documents-only merge authorization) until a
-// manual recover-author-mutex.yml run. Track the exact owner SHA we hold and
+// manual recover-exclusive-db-lane.yml (action: author-mutex) run. Track the exact owner SHA we hold and
 // release it best-effort over the git protocol (sync, no API quota) on process
 // exit and on the signals a cancelled runner actually sends.
 let heldMutex = null

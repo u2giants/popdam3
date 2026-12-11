@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "retired_by_issue": 7597,
+  "note": "Issue #7597: migration-ledger-drift.yml and prepack-exclusion.yml were folded into sync.yml and tools-offline-tests.yml to bring the workflow folder under 35 files. These reviewed line identities are retired here with their historical hash, verdict and reason unchanged; the live successors are the re-bound sync.yml catalogue entries.",
+  "sites": [
+    {
+      "site": ".github/workflows/migration-ledger-drift.yml:33",
+      "semantic_key": ".github/workflows/migration-ledger-drift.yml:aeecd7b3981bb1b74603e7d21a81ecf47e0d6bfc822960459334e7786deed31a:1",
+      "line_sha256": "aeecd7b3981bb1b74603e7d21a81ecf47e0d6bfc822960459334e7786deed31a",
+      "disposition": "excluded",
+      "reason": "This existing call site keeps its established refusal behavior and is outside this no-behavior-change implementation.",
+      "state": "retired"
+    },
+    {
+      "site": ".github/workflows/migration-ledger-drift.yml:155",
+      "semantic_key": ".github/workflows/migration-ledger-drift.yml:d08e3c90a9b0faf4812afbd9987fc93665e131ffe4ecdf6cb6372bb067f20361:1",
+      "line_sha256": "d08e3c90a9b0faf4812afbd9987fc93665e131ffe4ecdf6cb6372bb067f20361",
+      "disposition": "excluded",
+      "reason": "This existing call site keeps its established refusal behavior and is outside this no-behavior-change implementation.",
+      "state": "retired"
+    },
+    {
+      "site": ".github/workflows/prepack-exclusion.yml:5",
+      "semantic_key": ".github/workflows/prepack-exclusion.yml:3143ad42101bf92541fc582aaa9166c6ffba80a76070a1d100bbc6d674b58053:1",
+      "line_sha256": "3143ad42101bf92541fc582aaa9166c6ffba80a76070a1d100bbc6d674b58053",
+      "disposition": "excluded",
+      "reason": "Header comment naming the regression this workflow prevents: a known assortment head reappearing in a missing-attribution population. It describes the guarded business rule and asserts nothing about absent schema or unapplied migrations.",
+      "state": "retired"
+    }
+  ]
+}

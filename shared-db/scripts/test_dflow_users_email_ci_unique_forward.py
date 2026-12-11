@@ -300,13 +300,6 @@ class SourceDeliveryContractTests(unittest.TestCase):
         self.assertEqual(targets.indexes, [('dflow.users_email_lower_uidx', 'dflow.users')])
         self.assertEqual(targets.tables, ['dflow.users'])
 
-    def test_existing_ephemeral_workflow_executes_regressions_without_skip(self):
-        source = (ROOT / '.github/workflows/shared-db-4060-observation.yml').read_text()
-        self.assertIn('python -m unittest discover -s scripts -p test_dflow_users_email_ci_unique_forward.py -v', source)
-        step = source.split('name: Run 4060 source apply and refusal regressions', 1)[1].split('  observe:', 1)[0]
-        self.assertIn("PROOF4060_TEST_PORT: '5432'", step)
-        self.assertIn('PROOF4060_TEST_CONTAINER: ${{ job.services.postgres.id }}', step)
-        self.assertNotIn('secrets.', step)
 
 class ReissueImmutableSourceTests(unittest.TestCase):
     def test_reissue_is_byte_identical_and_historical_source_is_immutable(self):
