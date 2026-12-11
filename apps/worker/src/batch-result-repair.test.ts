@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { RepairNotAuthorizedError, RepairUnavailableError, sameModelRepairCompletion, structuredBatchResult } from "./batch-result-repair.js";
+import { RepairNotAuthorizedError, RepairUnavailableError, sameModelRepairCompletion, structuredBatchResult, failedSchemaRules } from "./batch-result-repair.js";
 import { chatCompletion, parseOpenRouterBatchResult, type ChatCompletionRequest } from "./openrouter.js";
 import { geminiGenerateContent } from "./gemini-batch.js";
 
@@ -148,4 +148,22 @@ test("arguments sent through a wrong-named tool go to the same-model repair inst
   assert.deepEqual(result.value, { tags: ["red"] });
   assert.equal(result.repaired, true);
   assert.match(repairPrompt, /red/);
+});
+
+test("an unrepairable result names the failed schema rules without echoing model text (#1953)", async () => {
+  await assert.rejects(structuredBatchResult({
+    apiKey: "k", model: "m:batch", result: { content: "{\"tags\":\"Licensed Hero\"}" }, toolName: "tag_asset", schema,
+    validate: () => { throw new Error("Model returned invalid batch group profile: group tags must use a group-only category (got Licensed Hero); every group tag must cite representative asset UUIDs"); },
+    repair: { model: "m", completion: async () => ({ content: "{\"tags\":\"Licensed Hero\"}" }) },
+  }), (error: unknown) => {
+    assert.match(String(error), /schema validation failed \[group tags must use a group-only category; every group tag must cite representative asset UUIDs\]; repair failed: repaired output failed schema validation \[/);
+    assert.doesNotMatch(String(error), /Licensed Hero/);
+    return true;
+  });
+});
+
+test("failedSchemaRules ignores free-form messages and bounds output", () => {
+  assert.equal(failedSchemaRules("bad category Licensed Hero"), "");
+  assert.equal(failedSchemaRules(undefined), "");
+  assert.ok(failedSchemaRules(`Model returned invalid x: ${"a".repeat(500)}`).length <= 200);
 });
