@@ -7,6 +7,7 @@
  */
 
 import { db, type DB } from "../supabase.js";
+import { getDirectOpenAiRouting } from "../openai-route.js";
 import { getOpenRouterApiKey } from "../openrouter-key.js";
 import { logger } from "../logger.js";
 import { centralKeyErrorMessage, getCentralKeyStatus, getSharedPopdamFeature } from "../shared-ai-config.js";
@@ -670,18 +671,13 @@ export async function handleClassifyErpCategories(
     isSubqDirectModel(model) ? await getSubqApiKey()
     : isMetaDirectModel(model) ? await getMetaApiKey()
     : await getOpenRouterApiKey();
-  const apiKey = await keyFor(classificationModel);
+  const directOpenAi = await getDirectOpenAiRouting(classificationModel);
+  const apiKey = directOpenAi ? "" : await keyFor(classificationModel);
   const fallbackKey = fallbackModel ? await keyFor(fallbackModel) : "";
-  if (!apiKey) {
-    return {
-      ok: false,
-      done: false,
-      error: useSubq
-        ? centralKeyErrorMessage("subq", await getCentralKeyStatus("subq"))
-        : directMeta
-          ? centralKeyErrorMessage("meta", await getCentralKeyStatus("meta"))
-          : centralKeyErrorMessage("openrouter", await getCentralKeyStatus("openrouter")),
-    };
+  if (!(directOpenAi?.apiKey ?? apiKey)) {
+    const provider = directOpenAi ? "openai" : useSubq ? "subq"
+      : directMeta ? "meta" : "openrouter";
+    return { ok: false, done: false, error: centralKeyErrorMessage(provider, await getCentralKeyStatus(provider)) };
   }
 
   // Under the old 45s edge function these were 5/80/50. The persistent worker
