@@ -730,3 +730,9 @@ property **by value** against `core.licensor` (name + merch-group `code`) and `c
 The Pen Path Export files are Illustrator 3 PostScript containing only unpainted outlines. Windows agent 0.17.4 draws them as a black outline on white (`pen-path-export.ts`), and all 32 now render. The rest are correctly marked permanent.
 
 **Do not change because**: removing the give-up brings back the endless loop. Do not treat `no_preview_or_render_failed` as retryable during a rescan.
+
+## 85. GLM `:batch` Has One Host and No Fallback
+
+**What**: `z-ai/glm-5.3-flash:batch` runs only through OpenRouter's paid Batch API, which routes it solely to Together. When Together fails (December 11, 2026: every batch ended `failed` with "Failed to submit batch to provider."), no other host can take it: `provider.only` naming any other host is refused with 404 "no eligible :batch endpoint", and the batch `provider` object rejects `order`/`ignore`.
+
+**Why it matters**: Batch mode is used only when a run's chosen model ends in `:batch`. Normal GLM calls use the owner's GLM Coding Plan subscription (no batch option) and fall back across OpenRouter hosts. Everyday `vision_tagging` runs on Muse Ember 1.1. Since PR #1957 the worker records the batch's own error message. Re-probe with a one-line text batch before choosing a GLM `:batch` run (#1952).
