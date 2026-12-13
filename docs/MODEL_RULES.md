@@ -35,14 +35,17 @@ This document covers two distinct things: (1) which AI models are used inside th
 ---
 
 
-## Luna and Haiku: direct first, Straitly on credit exhaustion; batches always Anthropic direct
+## Luna and Haiku routing and batch providers
 
-Owner rulings 2026-12-11/12: Luna (OpenAI) and Haiku (Anthropic) live calls go to the provider
-directly first and to `api.straitly.ai` only when direct credit runs out (`ai-endpoint-route.ts`,
-`straitly-route.ts`). **Batch work always goes through Anthropic direct (Message Batches API with the
-Anthropic key), never Straitly or OpenRouter.** Rich PDF Extraction follows this, and so do its
-direct recovery reads. The durable image-tagging batch has no Anthropic batch provider, so it
-refuses Luna/Haiku `:batch` models and they run per call.
+The worker defaults to calling OpenAI for Luna and Anthropic for Haiku, with Straitly
+as the fallback on credit exhaustion. It honors centrally configured routes, including
+Straitly-first (`ai-endpoint-route.ts`). Grid AI and the PC PDF reader send Luna and
+Haiku calls straight to Straitly, even when direct provider credit is available.
+
+Rich PDF Extraction sends Claude batches to Anthropic's Message Batches API with the
+Anthropic key. Its batch recovery reads are individual requests to Anthropic's Messages
+API. Durable image tagging supports OpenRouter and Google batches. Luna and Haiku
+run per call in image tagging, even when the model ID ends in `:batch`.
 
 ## 1. Models Used Inside PopDAM
 
