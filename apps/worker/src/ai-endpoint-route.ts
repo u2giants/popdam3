@@ -73,7 +73,7 @@ export async function getModelRoute(model: string): Promise<ModelRoute> {
   return resolveRoute(model, cached);
 }
 
-const CREDIT_PATTERNS = /insufficient_quota|no credits remaining|credit balance is too low|exceeded your current quota|billing_hard_limit/i;
+const CREDIT_PATTERNS = /insufficient_quota|no credits remaining|credit balance is too low|exceeded your current quota|billing_hard_limit_reached|billing_hard_limit|billing hard limit has been reached/i;
 
 /** True when a direct provider refused the call because its credit/quota is used up. */
 export function isCreditExhaustedError(error: unknown): boolean {

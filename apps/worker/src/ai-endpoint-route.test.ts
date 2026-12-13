@@ -25,6 +25,8 @@ test("credit exhaustion is recognised; other errors are not", () => {
   assert.ok(isCreditExhaustedError({ message: "OpenRouter 429: {\"error\":{\"code\":\"insufficient_quota\"}}" }));
   assert.ok(isCreditExhaustedError(new Error("400 Your credit balance is too low to access the Anthropic API")));
   assert.ok(isCreditExhaustedError("You exceeded your current quota"));
+  assert.ok(isCreditExhaustedError({ message: "OpenRouter 400: {\"error\":{\"code\":\"billing_hard_limit_reached\"}}" }));
+  assert.ok(isCreditExhaustedError(new Error("400 Billing hard limit has been reached")));
   assert.ok(!isCreditExhaustedError(new Error("429 rate limited")));
 });
 
