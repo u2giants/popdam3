@@ -3,7 +3,7 @@
  * (ai-endpoint-route.ts, owner ruling 2026-12-11): direct provider first, the
  * Straitly gateway (api.straitly.ai) when the direct credit runs out. Straitly speaks OpenAI chat/responses and Anthropic
  * messages, so callers keep their request shape and swap host + key.
- * Straitly has no batch API: batch callers read synchronously instead.
+ * Batches never use Straitly: they always go to Anthropic direct (owner ruling 2026-12-12).
  */
 export const STRAITLY_ORIGIN = "https://api.straitly.ai";
 
