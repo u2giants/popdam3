@@ -102,6 +102,7 @@ listed in the map.
 | Topic | Official document |
 |---|---|
 | Customers, contacts, departments, factories/vendors, and ingested domains | [`customers-contacts-and-organizations.md`](customers-contacts-and-organizations.md) |
+| Who does what (Coldlion BPO vs POP) and where operational facts are recorded | [`company-operations-and-systems-of-record.md`](company-operations-and-systems-of-record.md) |
 | Licensing Master Data authority and relationships | [`licensing-master-data.md`](licensing-master-data.md) |
 | Merchandise groups and product taxonomy | [`merchandise-and-product-taxonomy.md`](merchandise-and-product-taxonomy.md) |
 | Products, Items, SKUs, style numbers, and identifiers | [`product-items-and-identifiers.md`](product-items-and-identifiers.md) |
