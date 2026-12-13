@@ -1,9 +1,9 @@
 /**
- * Luna (OpenAI) and Haiku (Anthropic) calls follow the central route
- * (ai-endpoint-route.ts, owner ruling 2026-12-11): direct provider first, the
- * Straitly gateway (api.straitly.ai) when the direct credit runs out. Straitly speaks OpenAI chat/responses and Anthropic
- * messages, so callers keep their request shape and swap host + key.
- * Batches never use Straitly: they always go to Anthropic direct (owner ruling 2026-12-12).
+ * Worker Luna (OpenAI) and Haiku (Anthropic) calls honor the central route
+ * (ai-endpoint-route.ts), which can put Straitly first. The default uses the
+ * direct provider first and falls back to Straitly on credit exhaustion.
+ * Rich PDF Claude batches use Anthropic's Message Batches API. Recovery reads
+ * for those batches use individual Anthropic Messages requests.
  */
 export const STRAITLY_ORIGIN = "https://api.straitly.ai";
 
