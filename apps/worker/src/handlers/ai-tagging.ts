@@ -113,6 +113,28 @@ function humanizeError(raw: string): string {
 let cachedModels: { primary: string; fallback: string | null; providerPin: string | null } | null = null;
 let cacheExpiresAt = 0;
 
+// Owner ruling 2026-12-13: "gemini was never approved as an image tagging model.
+// route it to Muse Ember 1.1". Batch routes that are down upstream go there too
+// until they work again (z-ai GLM batch fails at Together, #1952).
+export const VISION_ROUTE_TARGET = "meta-direct/muse-ember-1.1";
+export const DOWN_BATCH_ROUTES: ReadonlySet<string> = new Set(["z-ai/glm-5.3-flash:batch"]);
+
+export function isUnapprovedVisionModel(model: string): boolean {
+  return /(^|\/)gemini|^google-direct\//i.test(model.trim());
+}
+
+/** Applies the image-tagging routing rules to configured models (#1952). */
+export function routeVisionModels<T extends { primary: string; fallback: string | null }>(models: T): T {
+  const primary = models.primary.trim();
+  const reroute = isUnapprovedVisionModel(primary) || DOWN_BATCH_ROUTES.has(primary);
+  const fallback = models.fallback && isUnapprovedVisionModel(models.fallback) ? null : models.fallback;
+  if (!reroute && fallback === models.fallback) return models;
+  logger.warn("ai-tag: configured image-tagging model is not allowed or its batch route is down; routing to Muse Ember 1.1", {
+    configuredPrimary: primary, configuredFallback: models.fallback,
+  });
+  return { ...models, primary: reroute ? VISION_ROUTE_TARGET : models.primary, fallback };
+}
+
 export async function getVisionModels(): Promise<{ primary: string; fallback: string | null; providerPin: string | null }> {
   if (cachedModels && Date.now() < cacheExpiresAt) return cachedModels;
   const sharedFeature = await getSharedPopdamFeature("vision_tagging").catch(() => null);
@@ -122,6 +144,7 @@ export async function getVisionModels(): Promise<{ primary: string; fallback: st
       fallback: sharedFeature.fallback_model || null,
       providerPin: sharedFeature.provider_pin || null,
     };
+    cachedModels = routeVisionModels(cachedModels);
     cacheExpiresAt = Date.now() + 60_000;
     return cachedModels;
   }
@@ -144,6 +167,7 @@ export async function getVisionModels(): Promise<{ primary: string; fallback: st
     // disabled so a flaky endpoint hard-fails instead of silently rerouting.
     providerPin: models?.vision_tagging_provider || null,
   };
+  cachedModels = routeVisionModels(cachedModels);
   cacheExpiresAt = Date.now() + 60_000; // cache 1 min
   return cachedModels;
 }
