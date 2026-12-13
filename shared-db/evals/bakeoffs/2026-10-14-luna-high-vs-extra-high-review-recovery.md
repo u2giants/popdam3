@@ -1,7 +1,7 @@
 ---
-summary: "Observed (uncontrolled) Luna High vs Luna Extra High effort comparison during the #4297 review recovery, 2026-10-14; decision: High is the default for bounded mechanical work"
-kind: bakeoff
-status: done
+summary: "Uncontrolled Luna High vs Extra High comparison during #4297 review recovery, 2026-10-14. High is the default for bounded mechanical work."
+kind: decision
+status: current
 read-when: choosing a reasoning-effort level for bounded mechanical shared-db work
 ---
 

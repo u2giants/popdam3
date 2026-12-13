@@ -11,6 +11,9 @@ Use this map to find the business topics relevant to the work. It deliberately
 does not divide ownership by application. The same rule applies wherever the
 same business object or process appears.
 
+Any application that follows work across operations, from product idea to
+customer receipt, also reads [`company-operations-and-systems-of-record.md`](company-operations-and-systems-of-record.md).
+
 ## Map by application
 
 | Application or service | Start with these topics |
@@ -28,6 +31,7 @@ same business object or process appears.
 
 | If the work touches... | Read |
 |---|---|
+| Who does an operation (Coldlion as BPO vs POP in-house), or where a product idea, customer selection, costing, packaging approval, QC report or customer receipt is recorded | [`company-operations-and-systems-of-record.md`](company-operations-and-systems-of-record.md) |
 | Customer, potential customer, active customer, contact, department, factory/vendor, Licensor as organization, or ingested email domain | [`customers-contacts-and-organizations.md`](customers-contacts-and-organizations.md) |
 | Which emails are captured into the system, whose mailboxes are ingested, or how email links to a program | [`email-capture-and-program-linkage.md`](email-capture-and-program-linkage.md) |
 | Licensor, Property, Character, Style Guide, Franchise, licensed Asset, source authority, or Active/Inactive licensing status | [`licensing-master-data.md`](licensing-master-data.md) |

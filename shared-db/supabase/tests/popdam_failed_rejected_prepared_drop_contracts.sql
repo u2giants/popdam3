@@ -56,10 +56,40 @@ declare
   v_op jsonb;
   v_res jsonb;
   v_rejected jsonb;
+  v_create jsonb := jsonb_build_object('status', 'queued', 'external_job',
+    jsonb_build_object('phase', 'prepared', 'last_definitive_rejection_at', now()));
 begin
-  -- Real sequence: claim, definitive rejection reset, worker fails the op.
   perform pg_temp.set_op(
     '{"status":"running","state_revision":0,"external_job":{"phase":"prepared"}}'::jsonb);
+
+  -- A caller cannot set the reset-owned timestamp when creating a job.
+  v_res := public.update_bulk_operation('new-job', v_create, null, 0, null, null);
+  if v_res ->> 'ok' is distinct from 'false'
+     or v_res ->> 'reason' is distinct from 'external_job_protected' then
+    raise exception 'guarded writer accepted a caller-supplied rejection timestamp: %', v_res;
+  end if;
+  begin
+    perform public.update_bulk_operation('new-job', v_create, null);
+    raise exception 'legacy writer accepted a caller-supplied rejection timestamp';
+  exception when sqlstate '55000' then
+    if sqlerrm <> 'update_bulk_operation: the rejection timestamp is read-only' then
+      raise;
+    end if;
+  end;
+  begin
+    perform public.update_bulk_operations_batch(jsonb_build_object('new-job', v_create));
+    raise exception 'batch writer accepted a caller-supplied rejection timestamp';
+  exception when sqlstate '55000' then
+    if sqlerrm <> 'update_bulk_operations_batch: the rejection timestamp is read-only' then
+      raise;
+    end if;
+  end;
+  if exists (select 1 from public.admin_config where key = 'BULK_OPERATIONS'
+             and value ? 'new-job') then
+    raise exception 'refused job was persisted';
+  end if;
+
+  -- Real sequence: claim, definitive rejection reset, worker fails the op.
   v_claim := public.update_bulk_operation(
     'ai-tag-new', '{"status":"running","external_job":{"phase":"submitting"}}'::jsonb,
     'running', 0, 'worker-A', 120);
@@ -101,6 +131,18 @@ begin
   end;
   if v_res ->> 'ok' is distinct from 'false' then
     raise exception 'drop combined with a lease claim accepted: %', v_res;
+  end if;
+
+  -- An explicitly supplied non-object is not an omission.
+  v_res := public.update_bulk_operation(
+    'ai-tag-new', '{"status":"queued","external_job":[]}'::jsonb, null, 3, null, null);
+  if v_res ->> 'ok' is distinct from 'false'
+     or v_res ->> 'reason' is distinct from 'external_job_protected' then
+    raise exception 'explicit non-object external_job was accepted: %', v_res;
+  end if;
+  select value -> 'ai-tag-new' into v_op from public.admin_config where key = 'BULK_OPERATIONS';
+  if v_op is distinct from v_rejected then
+    raise exception 'refused non-object external_job changed the stored operation';
   end if;
 
   -- The governed exit: queued write without external_job succeeds.
