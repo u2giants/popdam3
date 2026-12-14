@@ -130,6 +130,7 @@ select exists (select 1 from landing) as populated,
 
 # Versions this route refuses outright, with the reason printed on refusal.
 SANDBOX_BLOCKED = {
+    "20261225181301": "#7717: refused on sandbox (run 49374791625): one self-check block names dflow_prod with live plm. Superseded by 20261225181402.",
     "20261225171839": "#7607: its factory merge base 20261225171137 is absent from the sandbox ledger. Use sandbox companion 20261225171840.",
     "20261225171940": "#7607: production order history reads dflow_prod. Use sandbox companion 20261225171941.",
     "20261225171238": "#7555: its base 20261225171137 is not in the sandbox ledger. Superseded by sandbox catch-up 20261225171239.",
