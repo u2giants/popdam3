@@ -210,10 +210,11 @@ Measured and rejected on 2026-12-14 (§6 item 2, §7). Do not implement.
 
 ### Step 4 — Production live proof of step 1 — `lead-only`
 
-After PopDAM deploys: open the Master Data screen in the browser, check every sheet shows
-the same count as before, and that the count request returns in < 300 ms (devtools network
-panel). **Before** deploying step 1, record the real PopDAM count-request latency for each sheet
-the same way (the 3.4 s in the evidence was measured with admin SQL, not through PopDAM). Record in `docs/verification/perf-style-tracker-hts/<UTC>/production-proof.md`
+**Before** deploying step 1, open the PopDAM Master Data screen and record each sheet's
+displayed count alongside its count-request latency from the browser network panel.
+After deployment, repeat both measurements for every sheet. Each displayed count must
+match its recorded count and each count request must return in < 300 ms. Record both
+sets of measurements in `docs/verification/perf-style-tracker-hts/<UTC>/production-proof.md`
 and tick the #7709 checklist.
 
 ### Step 5 — HTS profiling on preview — `lead-only`
@@ -260,14 +261,17 @@ DesignFlow code change shipped via the `dflow-ship` route; (2) on preview, media
 for each of the 5 profiled queries before and after, with identical result lists and order;
 (3) keep the fix only if the main shape (no chapters, no embedding) gets **at least 25 %
 faster** and no profiled query gets slower by more than 10 %; otherwise revert before
-promotion; (4) after promotion, prove it on production without EXECUTE rights (the
-read-only user lacks them, measurements.md §2): (i) **mean** — snapshot
-`calls` and `total_exec_time` of the same `pg_stat_statements` entries at the start and end of a
-fixed window (at least 24 h), compute (Δ total_exec_time ÷ Δ calls), and compare with the same
-calculation over an equal window before the change; check `pg_stat_statements_info.stats_reset`
-did not change inside either window (cumulative `max_exec_time` cannot give a window maximum —
-do not use it); (ii) **tail** — compare DesignFlow's own HTS request timings (p95 and max) for the
-same query shape before and after, from its request logs. Record both in
+promotion; (4) collect production proof without EXECUTE rights (the read-only user lacks
+them, measurements.md §2). **Before release**, identify the statements for the affected HTS
+operation, capture `calls`, `total_exec_time`, and `pg_stat_statements_info.stats_reset` at both
+ends of a baseline window of at least 24 h, and verify DesignFlow's request logs identify
+query shape and duration. Save the baseline request timings before release. After release,
+collect the same measurements over an equal window. For a query rewrite, measure the old
+statements in the baseline and the replacement statements after release for the same
+operation. Compute the **mean** (Δ total_exec_time ÷ Δ calls) from matching statement entries
+within each window. Require calls in each window and an unchanged `stats_reset` within each
+window. Compare the **tail** (p95 and max) from DesignFlow's request logs for the same
+operation and query shape in both windows. Record both in
 `docs/verification/perf-style-tracker-hts/<UTC>/hts-production-proof.md`.
 
 ### 9b. Helper use
