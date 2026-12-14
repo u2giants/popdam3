@@ -69,7 +69,9 @@ records the selection.
 ## OPS-6 Costing
 
 Costing lives in RFQ, which is part of DesignFlow, POP's product lifecycle
-management (PLM) system. Calculation rules are in
+management (PLM) system. POP does not have "buyers"; **Sourcing personnel** are
+responsible for all product costs (including duty, freight, licensor royalty,
+customer dilution, etc.). Calculation rules are in
 [`rfq-pricing.md`](rfq-pricing.md), whose own status is unchanged.
 
 ## OPS-7 Licensor approval of packaging
