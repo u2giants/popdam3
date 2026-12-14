@@ -950,6 +950,12 @@ FOREIGN_TARGET_MIGRATIONS = {
         "issue": "#7583",
         "note": "Claim #7591. Sandbox reissue of 20261225171439 (dual-track style review tables: dflow.style_review, dflow.style_review_field, dflow.mg_parent_intent, dflow.style_number_claim; popcre/designflow-item-master#381 step 1.1); the sandbox route refused the original (run 48415812573). Its own self-check refuses to run where dflow_prod exists; the paired production half is 20261225171440, which the shared preview and production lanes promote normally. This is target scope, not retirement.",
     },
+    "20261225172548": {
+        "target": "designflow-nonprod",
+        "project": "DesignFlow sandbox",
+        "issue": "#7670",
+        "note": "Claim #7670. DesignFlow item file categories, sandbox half (nullable attachment_category on dflow.\"itemAttachment\"; popcre/designflow-frontend#840). Its own self-check refuses to run where dflow_prod exists; production half awaits Uma's GATEKEEPER rule 1 approval on popcre/designflow-frontend#840. Source excludes shared preview and production. This is target scope, not retirement.",
+    },
     "20261225172143": {
         "target": "designflow-nonprod",
         "project": "DesignFlow sandbox",
