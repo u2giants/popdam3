@@ -24,7 +24,8 @@ begin
       'merchGroupRepairJournal',  -- #6584; repair undo journal
       'product_type', 'product_type_mg', 'product_type_mg03_allowed', 'product_type_request', 'description_convention', 'item_description_parts', 'embellishment_phrase', 'product_type_search_log', 'mg_display_name',  -- #7041; proved by its own exact contract
       'style_review', 'style_review_field', 'mg_parent_intent', 'style_number_claim',  -- #7583; proved below
-      'product_type_licensor_description'  -- #7633; proved below
+      'product_type_licensor_description',  -- #7633; proved below
+      'coldlion_inventory_transaction'  -- #7717; proved below
     );
   -- #6998 keeps the frozen baseline recoverable in the private archive.
   -- Count the archived customer table as part of that original inventory.
@@ -38,6 +39,16 @@ begin
     raise exception 'production customer view or its recovery table is missing';
   end if;
   v_tables := v_tables + 1;
+
+  -- #7717: append-only ColdLion inventory ledger; data-sync may read and
+  -- insert, never update or delete.
+  if to_regclass('dflow_prod.coldlion_inventory_transaction') is null
+     or (to_regrole('designflow_prod_data_sync_grants') is not null and (
+       not has_table_privilege('designflow_prod_data_sync_grants', 'dflow_prod.coldlion_inventory_transaction', 'insert')
+       or has_table_privilege('designflow_prod_data_sync_grants', 'dflow_prod.coldlion_inventory_transaction', 'update')
+       or has_table_privilege('designflow_prod_data_sync_grants', 'dflow_prod.coldlion_inventory_transaction', 'delete'))) then
+    raise exception 'dflow_prod.coldlion_inventory_transaction ledger contract (#7717) does not hold';
+  end if;
 
   if v_tables <> 103 then
     raise exception 'expected 103 frozen dflow_prod baseline tables, found %', v_tables;

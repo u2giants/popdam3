@@ -950,6 +950,12 @@ FOREIGN_TARGET_MIGRATIONS = {
         "issue": "#7583",
         "note": "Claim #7591. Sandbox reissue of 20261225171439 (dual-track style review tables: dflow.style_review, dflow.style_review_field, dflow.mg_parent_intent, dflow.style_number_claim; popcre/designflow-item-master#381 step 1.1); the sandbox route refused the original (run 48415812573). Its own self-check refuses to run where dflow_prod exists; the paired production half is 20261225171440, which the shared preview and production lanes promote normally. This is target scope, not retirement.",
     },
+    "20261225181301": {
+        "target": "designflow-nonprod",
+        "project": "DesignFlow sandbox",
+        "issue": "#7717",
+        "note": "Claim #7717. ColdLion inventory-transaction ledger, sandbox half: plm.coldlion_inventory_transaction on the DesignFlow non-production project (popcre/designflow-data-syncing#274). Its own self-check refuses to run where dflow_prod exists; the paired production half is 20261225181302, which the shared preview and production lanes promote normally. This is target scope, not retirement.",
+    },
     "20261225181200": {
         "target": "designflow-nonprod",
         "project": "DesignFlow sandbox",
