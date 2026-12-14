@@ -123,16 +123,19 @@ export function isUnapprovedVisionModel(model: string): boolean {
   return /(^|\/)gemini|^google-direct\//i.test(model.trim());
 }
 
+function routeVisionModel(model: string): string {
+  return isUnapprovedVisionModel(model) || DOWN_BATCH_ROUTES.has(model.trim()) ? VISION_ROUTE_TARGET : model;
+}
+
 /** Applies the image-tagging routing rules to configured models (#1952). */
 export function routeVisionModels<T extends { primary: string; fallback: string | null }>(models: T): T {
-  const primary = models.primary.trim();
-  const reroute = isUnapprovedVisionModel(primary) || DOWN_BATCH_ROUTES.has(primary);
-  const fallback = models.fallback && isUnapprovedVisionModel(models.fallback) ? null : models.fallback;
-  if (!reroute && fallback === models.fallback) return models;
+  const primary = routeVisionModel(models.primary);
+  const fallback = models.fallback && routeVisionModel(models.fallback);
+  if (primary === models.primary && fallback === models.fallback) return models;
   logger.warn("ai-tag: configured image-tagging model is not allowed or its batch route is down; routing to Muse Ember 1.1", {
-    configuredPrimary: primary, configuredFallback: models.fallback,
+    configuredPrimary: models.primary, configuredFallback: models.fallback,
   });
-  return { ...models, primary: reroute ? VISION_ROUTE_TARGET : models.primary, fallback };
+  return { ...models, primary, fallback };
 }
 
 export async function getVisionModels(): Promise<{ primary: string; fallback: string | null; providerPin: string | null }> {
@@ -654,15 +657,18 @@ async function handleDurableBatchTag(
 ): Promise<BatchResult> {
   const models = await getVisionModels();
   const job = opState.external_job;
-  // Once a job exists, its saved provider/model/routing identity is
-  // authoritative for every later step (submit, poll, repair, apply); current
-  // Settings only choose the identity of a NEW job.
+  // Keep the saved identity for submitted work and check current routing
+  // restrictions before the first provider submission.
   const identity = batchJobIdentity(job, models);
   const { model, batchProvider, providerPin } = identity;
-  if (isStraitlyForcedModel(model) && (job?.phase === "prepared" || (job?.phase === "submitting" && !job.provider_batch_id))) {
-    const error = "Straitly does not support batch submissions for this model";
-    if (job.lease_token && job.phase === "submitting") throw new PreSubmissionError(error, true);
-    return { ok: false, done: false, error };
+  if (job && !job.provider_batch_id && (job.phase === "prepared" || job.phase === "submitting")) {
+    const error = batchProvider === "google-gemini" || routeVisionModel(model) !== model
+      ? `Prepared image-tagging batch cannot submit with saved provider/model ${batchProvider}/${model}`
+      : isStraitlyForcedModel(model) ? "Straitly does not support batch submissions for this model" : null;
+    if (error) {
+      if (job.lease_token && job.phase === "submitting") throw new PreSubmissionError(error, true);
+      return { ok: false, done: false, error };
+    }
   }
   const apiKey = await getBatchProviderApiKey(batchProvider);
   if (!apiKey) {
@@ -1085,7 +1091,7 @@ async function tagSingleAsset(assetId: string, force: boolean, parallelModel?: s
   }
 
   // Get model from admin_config (cached for 1 min)
-  // A parallel run keeps its assigned model as primary but shares the saved backup.
+  // A parallel run uses its routed assignment and shares the saved backup.
   const configuredVision = await getVisionModels();
   const selected = parallelModel
     ? { primary: parallelModel, fallback: configuredVision.fallback === parallelModel ? null : configuredVision.fallback, providerPin: null }
@@ -1184,7 +1190,7 @@ async function tagSingleAsset(assetId: string, force: boolean, parallelModel?: s
   // failure that is not an endpoint failure, never moves to the backup model.
   const failedOn = primaryResult._failedEndpoints ?? [];
   const reason = shouldUseBackupModel(rawMsg, failedOn);
-  if (fallbackModel && !fallbackModel.trim().endsWith(":batch") && reason) {
+  if (fallbackModel && fallbackModel !== primaryModel && !fallbackModel.trim().endsWith(":batch") && reason) {
     logger.info(reason === "too_few_tags" ? "ai-tag: primary model returned too few tags — trying backup model" : "ai-tag: primary model failed on two endpoints — trying backup model", { assetId, primaryModel, fallbackModel, failedEndpoints: failedOn, error: rawMsg.slice(0, 200) });
     const fallbackResult = await attemptTag(fallbackModel);
     if (fallbackResult.outcome === "tagged") return fallbackResult;
@@ -1276,7 +1282,10 @@ async function handleBulkAiTagPage(
     }
     try { parallel = parallelTagRun(setting, opState.run_id, opState.params?.asset_ids); }
     catch (error) { return { ok: false, done: false, error: String(error), error_stage: "candidate_fetch" }; }
-    if (parallel) CONCURRENCY = parallel.concurrency;
+    if (parallel) {
+      parallel.models = parallel.models.map(routeVisionModel);
+      CONCURRENCY = parallel.concurrency;
+    }
     // Validation allows untagged_only only for discovery runs. Override the caller's
     // tagAll so get_ai_tag_candidates uses "untagged" for these runs.
     if (parallel?.untagged_only) tagAll = false;

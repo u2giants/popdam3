@@ -167,7 +167,7 @@ stub("@anthropic-ai/sdk", { default: class {
 process.env.SUPABASE_URL = "http://localhost";
 process.env.SUPABASE_SERVICE_ROLE_KEY = "test";
 const { setSharedPopdamKeysForTests } = await import("../apps/worker/src/shared-ai-config.ts");
-const { handleBulkAiTag } = await import("../apps/worker/src/handlers/ai-tagging.ts");
+const { handleBulkAiTag, routeVisionModels, VISION_ROUTE_TARGET } = await import("../apps/worker/src/handlers/ai-tagging.ts");
 const { handleClassifyErpCategories } = await import("../apps/worker/src/handlers/erp.ts");
 const assetId = "123e4567-e89b-42d3-a456-426614174000";
 const thumbnail = "https://example.invalid/asset.png";
@@ -194,6 +194,49 @@ function setupWorker(t, provider, model, route = "direct") {
     return Response.json({ choices: [{ message: { content } }] });
   });
 }
+
+test("image tagging reroutes a parallel Gemini assignment to Muse", async (t) => {
+  t.mock.method(Date, "now", () => 1_799_999_760_000);
+  setupWorker(t, "meta", "qwen/qwen3-vl-32b-instruct");
+  const fetchImage = globalThis.fetch;
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    if (url === thumbnail) return fetchImage(url, options);
+    assert.equal(url, "https://api.meta.ai/v1/responses");
+    calls.push(JSON.parse(options.body).model);
+    return Response.json({ output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(worker.tags) }] }] });
+  });
+  const result = await handleBulkAiTag({ status: "running", run_id: "parallel", params: { asset_ids: [assetId] } }, true, {
+    parallelConfig: { run_id: "parallel", models: ["google/gemini-3.5-flash-lite"], concurrency: 2 },
+  });
+  assert.equal(result.tagged, 1, JSON.stringify(result));
+  assert.deepEqual(calls, ["muse-ember-1.1"]);
+});
+
+test("image tagging refuses first submission of a restricted saved batch", async (t) => {
+  t.mock.method(Date, "now", () => 1_799_999_880_000);
+  setupWorker(t, "meta", VISION_ROUTE_TARGET);
+  for (const [provider, model] of [
+    ["google-gemini", "google-direct/gemini-2.5-flash:batch"],
+    ["openrouter", "z-ai/glm-5.3-flash:batch"],
+  ]) {
+    const external_job = { provider, model, phase: "prepared" };
+    const result = await handleBulkAiTag({ status: "running", external_job }, true);
+    assert.equal(result.ok, false);
+    assert.match(result.error, /Prepared image-tagging batch cannot submit/);
+    await assert.rejects(handleBulkAiTag({
+      status: "running", external_job: { ...external_job, phase: "submitting", lease_token: "held" },
+    }, true), { name: "PreSubmissionError", permanent: true });
+  }
+  assert.deepEqual(worker.calls, []);
+});
+
+test("image tagging routes restricted backup models to Muse", () => {
+  const primary = "qwen/qwen3-vl-32b-instruct";
+  for (const fallback of ["google/gemini-3.5-flash-lite", "z-ai/glm-5.3-flash:batch"]) {
+    assert.deepEqual(routeVisionModels({ primary, fallback }), { primary, fallback: VISION_ROUTE_TARGET });
+  }
+});
 
 for (const [index, [provider, model, route, destination]] of [
   ["anthropic", "anthropic-direct/test", "direct", "anthropic"],
