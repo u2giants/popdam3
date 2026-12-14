@@ -6,7 +6,7 @@ import { canonicalJson, sha256 } from './db-flow/evidence-bundle.mjs';
 import { proposeTrain, trainRecordRef } from './db-flow/migration-train.mjs';
 import { manifestDigest } from './lib/designflow-db-release.mjs';
 import { isMutatingCall } from './lib/github-transport.mjs';
-import { sourceFacts, nonclosingSourceBinding, batchSourceIdentity, assessRelease, runObserver, releasePolicy, dispatchTitle, verifyApplyReceipt, verifyAppliedFiles, workflowRuns, artifactContainsSource, assertObserverSource, publishAppStatus, prepareReleaseReady, productionRunMatches, verifyBatchProductionFiles, batchRunCandidate, validatedTrainRefFromLog, currentLiveRecoveryCommandFrom, command as ghCommand, api as ghApi, assertOperatorApiReserve } from './designflow-db-release.mjs';
+import { sourceFacts, nonclosingSourceBinding, batchSourceIdentity, assessRelease, runObserver, releasePolicy, dispatchTitle, verifyApplyReceipt, verifyAppliedFiles, workflowRuns, workflowRunsInRange, RUN_SEARCH_CAP, artifactContainsSource, assertObserverSource, publishAppStatus, prepareReleaseReady, productionRunMatches, verifyBatchProductionFiles, batchRunCandidate, validatedTrainRefFromLog, currentLiveRecoveryCommandFrom, command as ghCommand, api as ghApi, assertOperatorApiReserve } from './designflow-db-release.mjs';
 
 const head = 'a'.repeat(40), repository = 'popcre/designflow-tracking';
 const path = 'supabase/migrations/20261022194647_synthetic.sql', content = '-- synthetic only\n';
@@ -772,4 +772,22 @@ test('read-token, explicit-token, and mutation routing are consistent across com
   // Direct runGitHubCommand artifact reads share the non-mutating classification.
   assert.equal(isMutatingCall(['api', 'repos/popcre/shared-db/actions/artifacts/1/zip']), false);
   assert.equal(isMutatingCall(['api', '-i', 'repos/popcre/shared-db/actions/artifacts/1']), false);
+});
+
+test('workflowRunsInRange splits a date range GitHub would cap at 1000 runs and still reads every run once', () => {
+  // 2500 fake runs, one per minute; any query matching more than the cap only serves its first 1000.
+  const start = Date.parse('2026-10-01T00:00:00Z');
+  const all = Array.from({ length: 2500 }, (_, i) => ({ id: i + 1, created: start + i * 60000 }));
+  const read = (url) => {
+    const q = new URLSearchParams(url.split('?')[1]);
+    const [f, t] = q.get('created').split('..').map(Date.parse);
+    const hits = all.filter(r => r.created >= f && r.created <= t).sort((x, y) => y.created - x.created);
+    const per = Number(q.get('per_page')), page = Number(q.get('page'));
+    const served = hits.slice(0, RUN_SEARCH_CAP);
+    return { total_count: hits.length, workflow_runs: served.slice((page - 1) * per, page * per) };
+  };
+  const runs = workflowRunsInRange(read, 'runs?event=workflow_dispatch', '2026-10-01T00:00:00Z', '2026-10-03T00:00:00Z');
+  assert.equal(runs.length, 2500);
+  assert.equal(new Set(runs.map(r => r.id)).size, 2500);
+  assert.throws(() => workflowRunsInRange(read, 'runs', 'nope', '2026-10-03T00:00:00Z'), /unreadable/);
 });

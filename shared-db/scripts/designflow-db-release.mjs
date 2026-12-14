@@ -148,6 +148,26 @@ export function workflowRuns(read, endpoint, limit = 50) {
   throw Error('Workflow run pagination bound reached; discovery is incomplete');
 }
 
+// GitHub lists at most 1000 runs per query while total_count keeps counting past that, so a wide
+// date range can never be read whole. Split the range in halves until each part fits (each part is
+// still read to its exact counted total by workflowRuns).
+export const RUN_SEARCH_CAP = 1000;
+export function workflowRunsInRange(read, endpoint, from, to, depth = 0) {
+  const a = Date.parse(from), b = Date.parse(to);
+  if (!Number.isFinite(a) || !Number.isFinite(b) || a > b) throw Error('Workflow run date range is unreadable');
+  const iso = ms => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
+  const ranged = `${endpoint}${endpoint.includes('?') ? '&' : '?'}created=${encodeURIComponent(`${iso(a)}..${iso(b)}`)}`;
+  const first = read(`${ranged}&per_page=1&page=1`);
+  if (!first || !Number.isSafeInteger(first.total_count)) throw Error('Workflow run count is unreadable');
+  if (first.total_count <= RUN_SEARCH_CAP) return workflowRuns(read, ranged);
+  if (b - a < 2000 || depth > 40) throw Error('Workflow run pagination bound reached; discovery is incomplete');
+  const mid = Math.floor((a + b) / 2000) * 1000;
+  const seen = new Set(), runs = [];
+  for (const row of [...workflowRunsInRange(read, endpoint, iso(mid + 1000), iso(b), depth + 1), ...workflowRunsInRange(read, endpoint, iso(a), iso(mid), depth + 1)])
+    if (!seen.has(row.id)) { seen.add(row.id); runs.push(row); }
+  return runs;
+}
+
 export function artifactContainsSource(requirement, files) {
   const manifest = JSON.parse(files.get('migration-content-manifest.json'));
   const catalog = JSON.parse(files.get('production-catalog-verification.json'));
@@ -493,8 +513,7 @@ async function productionEvidence(requirement, facts, bindings) {
   const mentioned = comments.flatMap(row => [...row.body.matchAll(/https:\/\/github\.com\/popcre\/shared-db\/actions\/runs\/([1-9][0-9]*)/g)].map(m => m[1]));
   const source = api(`repos/${CANONICAL}/pulls/${requirement.source_pr}`);
   if (!source.merged_at || source.head.sha !== facts.head_sha40) throw Error('Production discovery source changed');
-  const since = encodeURIComponent(`>=${source.merged_at}`);
-  const discovered = workflowRuns(api, `repos/${CANONICAL}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&status=success&created=${since}`);
+  const discovered = workflowRunsInRange(api, `repos/${CANONICAL}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&status=success`, source.merged_at, new Date(Date.now() + 60000).toISOString());
   const ids = [...new Set([...mentioned, ...discovered.filter(r => productionRunMatches(r.display_title, requirement) || batchRunCandidate(r.display_title, requirement)).map(r => String(r.id))])];
   if (ids.length > 50) throw Error('Production evidence candidates exceed bounded verification');
   const verified = [];
