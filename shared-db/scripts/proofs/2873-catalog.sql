@@ -246,6 +246,7 @@ WITH expected(grantee,kind,name,priv) AS (VALUES
  ('designflow_prod_item_master_grants','table','dflow_prod.productUserAssignment','UPDATE'),
  ('designflow_prod_item_master_grants','table','dflow_prod.productUserAssignment','DELETE'),
  ('designflow_prod_item_master_grants','table','dflow_prod.users','SELECT'),
+ ('designflow_prod_item_master_grants','table','dflow_prod.RolePermissions','SELECT'),('designflow_prod_item_master_grants','table','dflow_prod.UIElements','SELECT'),
  ('designflow_prod_item_master_grants','sequence','dflow_prod.AuditLog_id_seq','USAGE'),
  ('designflow_prod_item_master_grants','sequence','dflow_prod.itemHeader_item_num_id_pk _seq','USAGE'),
  ('designflow_prod_item_master_grants','sequence','dflow_prod.itemPackage_item_package_id_seq','USAGE'),
