@@ -104,6 +104,17 @@ test('step 2.7: crossed versions land in merge order; only equal versions refuse
   ]).relevant, true)
 })
 
+test('a follow-up PR touching the same migration is not a version collision', () => {
+  const file = 'supabase/migrations/20260825120002_candidate.sql'
+  const followUp = { number: 21, isDraft: false, files: [file] }
+  assert.deepEqual(assertNoVersionCollision(20, [file], [followUp]), {
+    relevant: true,
+    versions: ['20260825120002'],
+  })
+  followUp.files.push('supabase/migrations/20260825120002_twin.sql')
+  assert.throws(() => assertNoVersionCollision(20, [file], [followUp]), /migration version collision refused/)
+})
+
 test('non-migration PRs do not participate and migration merges require preview', () => {
   assert.equal(assertNoVersionCollision(20, ['README.md'], []).relevant, false)
   assert.equal(baseNeedsPreview(['README.md']), false)

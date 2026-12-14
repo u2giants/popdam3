@@ -15,7 +15,7 @@
 //      multiple, malformed, closed or wrong-base identities are refused;
 //   2. duplicate migration-version collision refusal among open non-draft
 //      migration pull requests (step 2.7): crossed versions land in merge
-//      order; the same version in two open pull requests refuses;
+//      order; distinct files with the same version refuse;
 //   3. GitHub's 3,000-file pull-request coverage ceiling, refused rather than
 //      treated as a complete file list;
 //   4. the shared-preview hold: a main commit that added migrations blocks the
@@ -123,9 +123,6 @@ export function migrationVersions(files) {
   return [...new Set((files ?? []).map((file) => /^supabase\/migrations\/(\d{14})_[^/]+\.sql$/.exec(file)?.[1]).filter(Boolean))].sort()
 }
 
-// A migration pull request may enter the queue only when no OTHER open
-// non-draft migration pull request starts at an earlier version. Drafts do not
-// hold a reservation, and the candidate never blocks itself.
 // STEP 2.7 (plan_ci-process-repair.md, #2367). This used to refuse any queued
 // migration pull request whose earliest version was not the oldest among open
 // pull requests -- an ascending-order rule. Versions are reserved early, so a
@@ -133,17 +130,19 @@ export function migrationVersions(files) {
 // escape was re-stamping migrations under new versions, which caused weeks of
 // backdated-rename churn. The bounded lanes apply by version order regardless,
 // so merge order no longer needs to mirror version order. The ONE thing that
-// must never pass is a duplicate version in two open pull requests: the ledger
-// keys on the version alone, so one of the two migrations would silently skip
-// at apply time. Crossed versions are fine; equal versions refuse.
+// must never pass is two distinct migration files with the same version: the
+// ledger keys on the version alone, so one migration would silently skip.
+// Edits to the same file can conflict in Git but cannot create a second file.
 export function assertNoVersionCollision(candidateNumber, candidateFiles, openPullRequests) {
   const candidate = migrationVersions(candidateFiles)
   if (candidate.length === 0) return { relevant: false, versions: [] }
   const mine = new Set(candidate)
+  const candidatePaths = new Set(candidateFiles)
   const collisions = []
   for (const pr of openPullRequests ?? []) {
     if (Number(pr.number) === Number(candidateNumber) || pr.isDraft) continue
-    for (const version of migrationVersions(pr.files ?? [])) {
+    const otherPaths = (pr.files ?? []).filter((file) => !candidatePaths.has(file))
+    for (const version of migrationVersions(otherPaths)) {
       if (mine.has(version)) collisions.push({ number: Number(pr.number), version })
     }
   }

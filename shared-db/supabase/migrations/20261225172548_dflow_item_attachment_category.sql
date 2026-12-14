@@ -1,5 +1,5 @@
 -- derived-from: none
--- Claim #7670: DesignFlow item file categories — SANDBOX HALF (schema `dflow`
+-- Claim #7670: DesignFlow item file categories — SANDBOX HALF (schema `plm`
 -- on the DesignFlow non-production project). Work issue
 -- popcre/designflow-frontend#840 (owner request 2026-12-14: Item Details files
 -- are categorized as Costing/Licensing Sheet, Mockup, Tech Pack, or General).
@@ -7,7 +7,7 @@
 -- GATEKEEPER rule 1 approval is on record on popcre/designflow-frontend#840.
 --
 -- Objects (this file):
---   - nullable column attachment_category text on dflow."itemAttachment"
+--   - nullable column attachment_category text on plm."itemAttachment"
 -- No constraint on the values: the category list lives in the application and
 -- designers will add more categories without a schema change. NULL = an
 -- uncategorized (general) file, which is every existing row.
@@ -16,7 +16,7 @@
 --
 -- Idempotent: ADD COLUMN IF NOT EXISTS; re-apply is a no-op.
 -- Rollback:
---   alter table dflow."itemAttachment" drop column if exists attachment_category;
+--   alter table plm."itemAttachment" drop column if exists attachment_category;
 
 set lock_timeout = '5s';
 set statement_timeout = '2min';
@@ -35,14 +35,14 @@ begin
     raise exception '#7670/20261225172548 self-check: schema dflow is missing — wrong database for the sandbox half'
       using errcode = 'feature_not_supported';
   end if;
-  if to_regclass('dflow."itemAttachment"') is null then
-    raise exception '#7670/20261225172548 self-check: prerequisite table dflow."itemAttachment" is missing'
+  if to_regclass('plm."itemAttachment"') is null then
+    raise exception '#7670/20261225172548 self-check: prerequisite table plm."itemAttachment" is missing'
       using errcode = 'feature_not_supported';
   end if;
 end $$;
 
-alter table dflow."itemAttachment"
+alter table plm."itemAttachment"
   add column if not exists attachment_category text;
 
-comment on column dflow."itemAttachment".attachment_category is
+comment on column plm."itemAttachment".attachment_category is
   'Item file category key (e.g. costing_licensing_sheet, mockup, tech_pack); NULL = general/uncategorized. Values are owned by the DesignFlow app. popcre/designflow-frontend#840.';
