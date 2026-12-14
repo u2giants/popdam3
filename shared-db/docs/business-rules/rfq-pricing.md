@@ -22,6 +22,11 @@ is not currently built.
 
 ## Deductions and cost bases
 
+**Settled, December 13, 2026 (owner statement, Albert Hazan, chat).** POP Creations
+does not have "buyers." **Sourcing personnel** are responsible for all product
+costs, including duty, freight, licensor royalty, customer dilution, and related
+costing inputs.
+
 Pricing must use the correct cost basis for the selected Incoterm and business
 line. Royalty, dilution, logistics, duty, agent cost, and margin are distinct
 inputs. A missing required licensed-product input must fail visibly; it must not
