@@ -99,8 +99,9 @@ export async function fetchSavedViews(userId: string | undefined, sourceSheet: s
 }
 
 export async function fetchCount(sourceSheet: string) {
+  // The view is one row per base row; counting the base table avoids running the view's per-row lookups.
   const { count, error } = await (supabase as any)
-    .from("style_tracker_rows_with_bridge")
+    .from("style_tracker_rows")
     .select("id", { count: "exact", head: true })
     .eq("source_sheet", sourceSheet);
   if (error) throw error;
