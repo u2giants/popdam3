@@ -45,6 +45,12 @@ POP learns of receipt "from whoever hands it off to them, could be a trucker,
 the ocean carrier, a warehouse, etc. It's then logged in Coldlion ERP." A
 Coldlion team member (JamieLynn) logs it in the Coldlion software.
 
+**Owner belief, not settled (Albert, 2026-12-13 ~8:13 PM EST):** "when coldlion
+BPO gets the POD, i think they upload it into coldlion software." Unconfirmed:
+the current Coldlion API (v1.5.1, checked 2026-12-13) exposes no proof-of-delivery
+or document attachments; its only file content is item images, and `/receiving`
+lists warehouse receiving transactions (EDI 943), not customer receipt.
+
 Where POP's delivery responsibility ends is a separate question, set by the
 shipping term in
 [`shipping-terms-and-delivery-responsibility.md`](shipping-terms-and-delivery-responsibility.md).
