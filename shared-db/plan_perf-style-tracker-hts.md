@@ -160,7 +160,9 @@ Locked (2026-12-14, Claude after two Codex reviews; do not relitigate):
 - L1. Fix only measured problems; every fix ships with before/after timing.
 - L2. The view's output (columns, types, values, row count, order) must stay identical.
 - L3. The ERP lateral is not touched; the view is not changed in this plan.
-- L4. No new indexes and no index drops in this plan.
+- L4. No index drops and no blanket index additions. At most one targeted index on an
+  `hts_rag` table, and only through the step 6 recipe (preview build-lock and ingest
+  write-cost proof, >= 25 % gain, identical results). (Codex Astra review 2026-12-14.)
 - L5. Structural changes go through shared-db migrations + preview rehearsal + automatic
   promotion; app changes go through each app's own route.
 
@@ -209,8 +211,9 @@ Measured and rejected on 2026-12-14 (§6 item 2, §7). Do not implement.
 ### Step 4 — Production live proof of step 1 — `lead-only`
 
 After PopDAM deploys: open the Master Data screen in the browser, check every sheet shows
-the same count as before (record before-numbers first), and that the count request returns
-in < 300 ms (devtools network panel). Record in `docs/verification/perf-style-tracker-hts/<UTC>/production-proof.md`
+the same count as before, and that the count request returns in < 300 ms (devtools network
+panel). **Before** deploying step 1, record the real PopDAM count-request latency for each sheet
+the same way (the 3.4 s in the evidence was measured with admin SQL, not through PopDAM). Record in `docs/verification/perf-style-tracker-hts/<UTC>/production-proof.md`
 and tick the #7709 checklist.
 
 ### Step 5 — HTS profiling on preview — `lead-only`
@@ -227,9 +230,15 @@ Reason: needs judgment about representative inputs.
    the way the outer function does (`20261101000005...:149`). Profile the main production
    shape first: **no chapters, no embedding** (`designflow-backend/helpers/hts-rag/nearest-product-retrieval.js:154`).
    For embedding cases, take a stored vector from `hts_rag` (e.g. a ruling product's
-   `phrase_embedding`), never an invented one. Then run
-   `explain (analyze, buffers)` of `hts_rag.hts_rag_search_rulings_pass` and the outer
-   function for 5 real query shapes: with and without `p_chapters`, with and without
+   `phrase_embedding`), never an invented one. **`EXPLAIN` of a function call shows only a
+   Function Scan and hides the scans inside** (these SQL functions are not inlined), so profile
+   the inside: either (a) in the preview session run `LOAD 'auto_explain'; SET
+   auto_explain.log_min_duration = 0; SET auto_explain.log_analyze = on; SET
+   auto_explain.log_nested_statements = on;` and read the nested plans from the preview
+   Postgres logs, or (b) copy each function body's SQL (from `pg_get_functiondef`) and run
+   `explain (analyze, buffers)` on it with the same inputs and the same `SET` options the
+   function pins (`proconfig`, e.g. `search_path = ''`, the trigram threshold). Profile
+   `hts_rag.hts_rag_search_rulings` and `hts_rag.hts_rag_search_rulings_pass` for 5 real query shapes: with and without `p_chapters`, with and without
    `p_query_embedding`, one broad query ("toy"), one narrow ("ceramic mug with decal").
    Take query texts from DesignFlow test fixtures or logs, not invented.
 2. Also profile `hts_rag.hts_rag_nearest_products` and the product FTS statement in
@@ -251,8 +260,15 @@ DesignFlow code change shipped via the `dflow-ship` route; (2) on preview, media
 for each of the 5 profiled queries before and after, with identical result lists and order;
 (3) keep the fix only if the main shape (no chapters, no embedding) gets **at least 25 %
 faster** and no profiled query gets slower by more than 10 %; otherwise revert before
-promotion; (4) after promotion, the same 5 queries timed read-only on production,
-recorded in `docs/verification/perf-style-tracker-hts/<UTC>/hts-production-proof.md`.
+promotion; (4) after promotion, prove it on production without EXECUTE rights (the
+read-only user lacks them, measurements.md §2): (i) **mean** — snapshot
+`calls` and `total_exec_time` of the same `pg_stat_statements` entries at the start and end of a
+fixed window (at least 24 h), compute (Δ total_exec_time ÷ Δ calls), and compare with the same
+calculation over an equal window before the change; check `pg_stat_statements_info.stats_reset`
+did not change inside either window (cumulative `max_exec_time` cannot give a window maximum —
+do not use it); (ii) **tail** — compare DesignFlow's own HTS request timings (p95 and max) for the
+same query shape before and after, from its request logs. Record both in
+`docs/verification/perf-style-tracker-hts/<UTC>/hts-production-proof.md`.
 
 ### 9b. Helper use
 
@@ -322,7 +338,8 @@ Open: whether HTS has a safe fix (step 6).
 
 1. *Could a fresh session execute this without asking?* Yes — goal §1, apps and paths §2,
    current code §5, measured causes §6, each step names files, SQL, access and a gate §9, §12.
-   Re-audited after the GLM-5.4 review (2026-12-14): its four blocking findings are resolved by
+   Re-audited after the Codex Astra review (2026-12-14: function-body profiling, production
+   proof without EXECUTE, L4 wording, PopDAM before-latency) and after the GLM-5.4 review (2026-12-14): its four blocking findings are resolved by
    dropping steps 2–3 (RFQ share measured at ~12 %), the `[]` fact (§6), the plain-SQL test
    rule (§10) and the preview access note (§12).
 2. *Does it carry the background, including what was ruled out?* Yes — §3 trigger, §7 table
