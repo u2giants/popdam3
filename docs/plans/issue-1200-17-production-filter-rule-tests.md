@@ -7,7 +7,7 @@ read-when: "implementing cleanup 17 on production filter rule tests"
 
 # 17. Production filter rule tests
 
-[Tracking issue](https://github.com/u2giants/popdam3/issues/1200) · [Handoff and all twenty plans](../../HANDOFF.d/2026-11-19T1750Z-edge-dev3-codex-cleanup-plans.md)
+[Tracking issue](https://github.com/u2giants/popdam3/issues/1200) · [Handoff and all twenty plans](https://github.com/u2giants/popdam3/issues/1200)
 
 ## STATUS
 

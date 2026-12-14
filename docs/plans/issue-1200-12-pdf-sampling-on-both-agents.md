@@ -7,7 +7,7 @@ read-when: "implementing cleanup 12 on pdf sampling on both agents"
 
 # 12. PDF sampling on both agents
 
-[Tracking issue](https://github.com/u2giants/popdam3/issues/1200) · [Handoff and all twenty plans](../../HANDOFF.d/2026-11-19T1750Z-edge-dev3-codex-cleanup-plans.md)
+[Tracking issue](https://github.com/u2giants/popdam3/issues/1200) · [Handoff and all twenty plans](https://github.com/u2giants/popdam3/issues/1200)
 
 ## STATUS
 

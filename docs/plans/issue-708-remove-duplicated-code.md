@@ -237,4 +237,4 @@ Open questions: none business-meaning. Engineering OPEN items are in §8.
 2. **Does it carry every piece of background and what was ruled out?** Yes: §6 records the cache-key bug, the lease-bound reason `meta-direct` is Windows-only, and why four agent modules are two programs rather than drift; §7 lists six rejected approaches with reasons; §8 marks locked vs open.
 3. **Is the goal clear enough to steer by?** Yes: §1 says "one implementation, no behaviour change", and gives the tie-break rule (keep the behaviour of the most-used screen and write it down) for when consolidation forces a choice.
 
-The [November 19 cleanup plan directory](../../HANDOFF.d/2026-11-19T1750Z-edge-dev3-codex-cleanup-plans.md) lists 20 separately selectable plans. Read the selected plan’s STATUS first.
+The [November 19 cleanup plan directory](https://github.com/u2giants/popdam3/issues/1200) lists 20 separately selectable plans. Read the selected plan’s STATUS first.
