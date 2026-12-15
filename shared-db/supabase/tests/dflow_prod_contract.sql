@@ -25,7 +25,8 @@ begin
       'product_type', 'product_type_mg', 'product_type_mg03_allowed', 'product_type_request', 'description_convention', 'item_description_parts', 'embellishment_phrase', 'product_type_search_log', 'mg_display_name',  -- #7041; proved by its own exact contract
       'style_review', 'style_review_field', 'mg_parent_intent', 'style_number_claim',  -- #7583; proved below
       'product_type_licensor_description',  -- #7633; proved below
-      'coldlion_inventory_transaction'  -- #7717; proved below
+      'coldlion_inventory_transaction',  -- #7717; proved below
+      'prod_order_shipment', 'prod_order_shipment_item', 'prod_order_qc_photo'  -- #7735; proved below
     );
   -- #6998 keeps the frozen baseline recoverable in the private archive.
   -- Count the archived customer table as part of that original inventory.
@@ -48,6 +49,17 @@ begin
        or has_table_privilege('designflow_prod_data_sync_grants', 'dflow_prod.coldlion_inventory_transaction', 'update')
        or has_table_privilege('designflow_prod_data_sync_grants', 'dflow_prod.coldlion_inventory_transaction', 'delete'))) then
     raise exception 'dflow_prod.coldlion_inventory_transaction ledger contract (#7717) does not hold';
+  end if;
+
+  -- #7735: China QC shipment splits and inspection photos; tracking grants hold CRUD.
+  if to_regclass('dflow_prod.prod_order_shipment') is null
+     or to_regclass('dflow_prod.prod_order_shipment_item') is null
+     or to_regclass('dflow_prod.prod_order_qc_photo') is null
+     or (to_regrole('designflow_prod_tracking_grants') is not null and (
+       not has_table_privilege('designflow_prod_tracking_grants', 'dflow_prod.prod_order_shipment', 'insert')
+       or not has_table_privilege('designflow_prod_tracking_grants', 'dflow_prod.prod_order_shipment_item', 'insert')
+       or not has_table_privilege('designflow_prod_tracking_grants', 'dflow_prod.prod_order_qc_photo', 'insert'))) then
+    raise exception 'dflow_prod China QC tables contract (#7735) does not hold';
   end if;
 
   if v_tables <> 103 then
@@ -99,7 +111,8 @@ begin
                 'merchGroupRepairJournal',  -- #6584
                 'product_type', 'product_type_mg', 'product_type_mg03_allowed', 'product_type_request', 'description_convention', 'item_description_parts', 'embellishment_phrase', 'product_type_search_log', 'mg_display_name',  -- #7041
                 'style_review', 'style_review_field', 'mg_parent_intent', 'style_number_claim',  -- #7583
-                'product_type_licensor_description')  -- #7633
+                'product_type_licensor_description',  -- #7633
+                'prod_order_shipment', 'prod_order_shipment_item', 'prod_order_qc_photo')  -- #7735
          )
     );
   if not exists (

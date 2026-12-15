@@ -7,7 +7,7 @@ read-when: checking why the style tracker or HTS performance fixes were chosen
 
 # Style tracker + HTS performance measurements — 2026-12-14
 
-Read-only measurements on production project `qsllyeztdwjgirsysgai`, taken
+Read-only measurements on the shared production project, taken
 2026-12-14 11:30 AM–1:20 PM EST by Claude (session sweet-williamson-c1486f, edge-dev4)
 with the Supabase MCP (`supabase_read_only_user`) and Grafana Cloud. `pg_stat_statements`
 counters run since 2026-11-22 00:04 EST (`extensions.pg_stat_statements_info.stats_reset`).
@@ -83,5 +83,4 @@ SELECT policy "Authenticated users read style tracker rows" is `TO authenticated
   12.6 % of total statement time (82,748 s of 655,774 s) but realtime's own WAL is
   0.005 % (see `docs/verification/database-efficiency/20261118T042200Z/wal-realtime-attribution.md`).
 - Grafana exporter scrape errors on the main project: 9.2 % of scrapes over 24 h;
-  scrapes that error average 24.0 s vs 8.1 s for good ones. Oracle project
-  (`eqccjfbyrywsqkxxpjvg`): 0 errors, 1.3 s scrapes.
+  scrapes that error average 24.0 s vs 8.1 s for good ones. Oracle project: 0 errors, 1.3 s scrapes.

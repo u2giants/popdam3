@@ -216,14 +216,15 @@ Live row counts (2026-07-15): customers **836**, vendors **539**, inventory **8,
 | `/items` | Item **header** master (carries `hasImage` Y/N) | companyCode, divisionCode, itemNo, merchGroup01–06, created/modifiedFrom/To, paging |
 | `/itemDetails` | Item **detail** (SKU level: dims, costs, UPC/EAN/GTIN, prices A–H). **PUT** to update | companyCode, divisionCode, itemNo, itemPkey |
 | `/itemImages` | Item image content (base64 + thumbnail128). **PUT** to update | itemNo *(req)*, companyCode, divisionCode |
-| `/inventory` | On-hand qty by SKU/warehouse | itemNo, warehouseSku, paging |
+| `/inventory` | On-hand qty by SKU/warehouse. Equals the per item/warehouse sum of `/inventorytransaction` except 8 pairs and warehouse ANT001 (ColdLion-side, 2026-12-14) | itemNo, warehouseSku, paging |
 | `/merchGroupHeaders` | Merch group headers — **the dictionary of what each `mgTypeCode` means, per division** | companyCode, divisionCode, mgTypeCode |
 | `/merchGroupDetails` | Merch group values (returns a **plain array**, not a paged envelope). **This is where licensors and properties live** — `mgTypeCode=05`/`06` in CW001/SP001; 22 licensors and 258 properties verified live 2026-07-23. See [`master-data-cutover-scoreboard.md`](master-data-cutover-scoreboard.md) §4. | companyCode, divisionCode, mgTypeCode, mgCode, active |
 | `/prepackDetail` | Prepack breakdowns | prepackCode *(req)*, companyCode |
 | `/salespersons` | Sales reps | companyCode, salesPersonCode, lastName |
 | `/seasons` | Season codes. **⛔ NEVER call this unfiltered — send `divisionCode` every time.** A company-wide call is a confirmed vendor defect: it returns the CW001 record in place of every other division's, so all 13 non-CW001 records (4 SP001, 1 EP001, 8 EH001) are ABSENT while the count still reads 21 of 21. Silent, nothing signals it, and there is no workaround — the data is not in the response at all. Per division: CW001 = 8, SP001 = 4, EP001 = 1, EH001 = 8. Confirmed live 2026-09-03; see [`coldlion-open-questions.md`](coldlion-open-questions.md) §5. | companyCode, **divisionCode (always send it)**, seasonCode |
 | `/pickticket` | Outbound pick transactions | createdFrom/To, transactionDate, minTransactionNo |
-| `/receiving` | Inbound receipts | createdFrom/To, transactionDate, minTransactionNo |
+| `/receiving` | Inbound receipts — **EDI 943 records only; returns nothing for EDGEHOME (verified 2026-11-18 and 2026-12-07). Do not use; receipts come from `/inventorytransaction`.** | createdFrom/To, transactionDate, minTransactionNo |
+| `/inventorytransaction` | **Inventory ledger** (added for us 2026-12): one record per stock movement line — `Receive`, `Receive-REV`, `Invoice`, `Invoice-REV`/`INV-REV`, `Transfer`, `ADJ`, `PHYSCOUNT`, `RECADJ`, `DISPOSAL`, `IMPORT`. Append-only (corrections are reversal records sharing `invTransFkey`); `inventoryQty` signed by stock direction (invoices negative); receipts carry `prodReferenceNo` (our Dxxx), `prodOrderNo`, `prodDetailFkey`, `containerNo`, `vendorCode`; invoices carry `invoiceNo`, `salesOrderNo`, `customerCode`, `poNumber`. Paged envelope, sorted by `pkey`, `size` up to 1,000. **Returns UCI rows too: filter `companyCode = EDGEHOME`.** Full history to 2019-07-02. Loaded nightly by designflow-data-syncing into `coldlion_inventory_transaction` (`plm` / `dflow_prod`). Business meaning: [`business-rules/erp-orders-and-source-meaning-part-2.md`](business-rules/erp-orders-and-source-meaning-part-2.md) *The inventory-transaction ledger*; technical reference: [designflow-data-syncing `docs/coldlion-inventory-transactions.md`](https://github.com/popcre/designflow-data-syncing/blob/develop/docs/coldlion-inventory-transactions.md) | `minPkey` (inclusive cursor — use for increments), `fromDate`/`toDate` (on `transactionDate`), `itemNo`, `page`, `size` |
 | `/proddetails` | Production order detail | companyCode *(req)*, prodOrderNo *(req)* |
 | `/prodtracking` | Production tracking | prodOrderNo, created/modifiedFrom/To |
 | `/order` | **POST** — insert a sales order | body = `OrderHeader` (with `OrderDetail[]`) |
@@ -278,6 +279,8 @@ runs 6 daily Cloud Scheduler jobs that pull Coldlion → Cloud Run service `popc
 | `syncPrepackAssociations` | prepack associations | `0 2 * * *` |
 | `getprodorderheader` | `/getProdOrderHeader` | `0 1 * * *` |
 | `getprodorderdetail` | `/getProdOrderDetail` | `30 1 * * *` |
+
+Also since 2026-12-14: Cloud Run **job** `popcre-item-header-sync-prod` (2:00 AM America/New_York) runs the one nightly ColdLion refresh — item headers, item details, seasons and the `/inventorytransaction` ledger — see [designflow-data-syncing `docs/nightly-coldlion-job.md`](https://github.com/popcre/designflow-data-syncing/blob/develop/docs/nightly-coldlion-job.md).
 
 **Implication for shared-db:** dflow already ingests customers, vendors, merch groups,
 prepacks, and production orders into its own Cloud SQL — a *different* destination from our

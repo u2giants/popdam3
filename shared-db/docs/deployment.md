@@ -72,6 +72,12 @@ and AGENTS.md / runbook chapters.
 There is no rollback of production schema via down-migration. Treat every
 migration as forward-only.
 
+**DesignFlow attachment categories (#7700, PR #7729).** Reissue
+[`20261225182100`](../supabase/migrations/20261225182100_dflow_prod_item_attachment_category_reissue.sql)
+requires **no production rollback**. Ignore the rollback comment in that file.
+Migration `20261225181101` already added `dflow_prod."itemAttachment".attachment_category`
+in production. Dropping the column would erase saved categories.
+
 ## Environment layout
 
 | Environment | Role | How addressed |
