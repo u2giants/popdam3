@@ -50,6 +50,20 @@ test('queue-ref PR identity is independently verified against live PR shape', ()
   assert.throws(() => verifyQueuePullRequest(1435, { ...row, headRefOid: 'xyz' }), /head SHA is unreadable/)
 })
 
+test('only the handoff job can resolve its own already merged queue commit', async () => {
+  const sha = 'b'.repeat(40)
+  const env = { GITHUB_REPOSITORY: REPO, GITHUB_EVENT_NAME: 'merge_group', GITHUB_JOB: 'handoff-contract',
+    GITHUB_SHA: sha, MERGE_GROUP_REF: 'gh-readonly-queue/main/pr-1435-deadbeef' }
+  const row = { number: 1435, state: 'MERGED', baseRefName: 'main', headRefOid: 'a'.repeat(40), mergeCommit: { oid: sha } }
+  const resolve = (overrides, pr = row) => contractMain(['--resolve-queue-pr'], { ...env, ...overrides }, {
+    readOrigin: () => null, read: () => pr,
+  })
+  assert.equal(await resolve({}), 0)
+  await assert.rejects(resolve({ GITHUB_JOB: 'other' }), /not open/)
+  await assert.rejects(resolve({ GITHUB_SHA: 'c'.repeat(40) }), /not open/)
+  await assert.rejects(resolve({}, { ...row, state: 'CLOSED' }), /not open/)
+})
+
 test('REST pagination is slurped and flattened without a 100-row window', () => {
   const read = (args) => {
     assert.ok(args.includes('--slurp'))

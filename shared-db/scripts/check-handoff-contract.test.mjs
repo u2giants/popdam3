@@ -14,11 +14,20 @@ import assert from "node:assert/strict";
 
 import {
   evaluate,
+  handoffBase,
   parseClosingIssues,
   parseFrontMatter,
   validateHandoff,
   VALID_STATUS,
 } from "./check-handoff-contract.mjs";
+
+test("a late handoff check uses the original queue base even after main advances", () => {
+  const env = { GITHUB_EVENT_NAME: "merge_group", HANDOFF_BASE: "origin/main" };
+  const base = "b".repeat(40);
+  assert.equal(handoffBase(env, () => JSON.stringify({ merge_group: { base_sha: base } })), base);
+  assert.throws(() => handoffBase(env, () => "{}"), /invalid merge group base/);
+  assert.equal(handoffBase({ HANDOFF_BASE: "origin/topic" }), "origin/topic");
+});
 
 const good = (issue = 925, status = "OPEN") =>
   `---\nissue: ${issue}\nstatus: ${status}\nowner: codex/wb-scrape-925\n---\n\n# A handoff\n`;

@@ -244,12 +244,20 @@ function readIssueStates(repo, numbers) {
   return states;
 }
 
+// The queue may have landed before this advisory job fetches main (#7722).
+export function handoffBase(env, read = readFileSync) {
+  if (env.GITHUB_EVENT_NAME !== "merge_group") return env.HANDOFF_BASE || "origin/main";
+  const base = JSON.parse(read(env.GITHUB_EVENT_PATH, "utf8")).merge_group?.base_sha;
+  if (!/^[0-9a-f]{40}$/i.test(base ?? "")) throw new Error("Missing or invalid merge group base SHA");
+  return base;
+}
+
 function main() {
   const repo = resolveRepositoryIdentity({ explicit: process.env.HANDOFF_REPO });
   // Issue #3280 governed review round 2: a merge_group checkout has no
   // origin/<base> ref. Resolve it -- fetching the branch when absent -- and let
   // the existing catch below refuse when it genuinely cannot be resolved.
-  const base = resolveBaseRef(process.env.HANDOFF_BASE || "origin/main", {
+  const base = resolveBaseRef(handoffBase(process.env), {
     git: gitProbe((args) => execSync(`git ${args.join(" ")}`, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })),
   });
 

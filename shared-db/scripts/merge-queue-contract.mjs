@@ -12,7 +12,8 @@
 //
 //   1. resolving the ONE pull request a `merge_group` ref names, verified
 //      against the live API (open, base `main`, head readable) — zero,
-//      multiple, malformed, closed or wrong-base identities are refused;
+//      multiple, malformed, closed or wrong-base identities are refused.
+//      Only the handoff audit can inspect an already merged queue commit;
 //   2. duplicate migration-version collision refusal among open non-draft
 //      migration pull requests (step 2.7): crossed versions land in merge
 //      order; distinct files with the same version refuse;
@@ -107,9 +108,10 @@ export function pullRequestFromQueueRef(ref) {
 
 // The ref is only a claim. The live API must agree the PR exists, is open, and
 // targets main, with a readable head SHA — anything else is refused.
-export function verifyQueuePullRequest(number, row) {
+export function verifyQueuePullRequest(number, row, handoffSha) {
   if (Number(row?.number) !== Number(number)) throw new MergeQueueError(`queue ref names PR #${number}, but GitHub returned a different pull request`)
-  if (row.state !== 'OPEN') throw new MergeQueueError(`queue ref names PR #${number}, but it is not open`)
+  const landed = row.state === 'MERGED' && /^[0-9a-f]{40}$/i.test(handoffSha ?? '') && row.mergeCommit?.oid === handoffSha
+  if (row.state !== 'OPEN' && !landed) throw new MergeQueueError(`queue ref names PR #${number}, but it is not open`)
   if (row.baseRefName !== 'main') throw new MergeQueueError(`queue ref names PR #${number}, but its base is not main`)
   if (!/^[0-9a-f]{40}$/i.test(String(row.headRefOid ?? ''))) throw new MergeQueueError(`queue ref names PR #${number}, but its head SHA is unreadable`)
   return Number(number)
@@ -210,7 +212,7 @@ export function checkQueueOrder(number, { repo, read = ghJson } = {}) {
 
 export function readQueuePullRequest(number, { repo, read = ghJson } = {}) {
   if (!repo) throw new MergeQueueError('repository identity is required for a PR read')
-  return read(['pr', 'view', String(number), '--repo', repo, '--json', 'number,state,baseRefName,headRefOid'])
+  return read(['pr', 'view', String(number), '--repo', repo, '--json', 'number,state,baseRefName,headRefOid,mergeCommit'])
 }
 
 // ---------------------------------------------------------------------------
@@ -614,7 +616,8 @@ export async function main(argv, env = process.env, deps = {}) {
   if (argv.includes('--resolve-queue-pr')) {
     const number = pullRequestFromQueueRef(env.MERGE_GROUP_REF)
     const row = readQueuePullRequest(number, { repo, read })
-    verifyQueuePullRequest(number, row)
+    const handoff = env.GITHUB_EVENT_NAME === 'merge_group' && env.GITHUB_JOB === 'handoff-contract'
+    verifyQueuePullRequest(number, row, handoff ? env.GITHUB_SHA : undefined)
     console.log(JSON.stringify({ number: row.number, baseRefName: row.baseRefName, headRefOid: row.headRefOid }))
     return 0
   }

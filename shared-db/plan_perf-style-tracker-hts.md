@@ -8,7 +8,7 @@ read-when: working on style_tracker_rows_with_bridge speed, PopDAM Master Data l
 # Implementation plan — Master Data page and HTS search speed (#7709)
 
 Issue: https://github.com/popcre/shared-db/issues/7709 ·
-Handoff: [HANDOFF.d/20261214T1818Z-edge-dev4-claude-perf-style-tracker-hts.md](HANDOFF.d/20261214T1818Z-edge-dev4-claude-perf-style-tracker-hts.md) ·
+Handoff: retired after #7709 closed (2026-12-14) ·
 Evidence: [measurements.md](docs/verification/perf-style-tracker-hts/20261214T1818Z/measurements.md)
 
 ## STATUS
@@ -51,7 +51,7 @@ Speed is never worth a changed value on screen, a permission change, or a wrong 
 ### 2. What these applications are
 
 - **shared-db** (`popcre/shared-db`, this repo): owns the structure of the shared
-  production Supabase Postgres (project ref `qsllyeztdwjgirsysgai`). Structural changes
+  production Supabase Postgres. Structural changes
   are new files in `supabase/migrations/`, rehearsed on the preview project
   (repository variable `PREVIEW_PROJECT_REF`), then promoted to production automatically
   by `shared-supabase-migrations.yml`. Never run ad-hoc SQL against production.
@@ -64,7 +64,7 @@ Speed is never worth a changed value on screen, a permission change, or a wrong 
   branch `develop`): Node API; HTS code under `helpers/hts-rag/`
   (`nearest-product-retrieval.js`). Database role `designflow_hts_alsand_worker`.
   Ship with the `dflow-ship` skill (sandbox branch → `develop` → `main`).
-- **Grafana Cloud** (`mellowgoat2296.grafana.net`, free tier) now scrapes both Supabase
+- **Grafana Cloud** (free tier) now scrapes both Supabase
   projects (main and Oracle). Useful for before/after load graphs; not required.
 
 ### 3. What triggered this work

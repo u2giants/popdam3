@@ -176,6 +176,48 @@ array. **Settled** (original bare-list finding verified live 2026-08-28; paging 
 live 2026-08-31 and re-verified 2026-09-17, envelope keys `last`, `totalElements`, `totalPages`,
 `size`, `number` observed on a live response).
 
+### The inventory-transaction ledger (`/inventorytransaction`) and on-hand stock (`/inventory`)
+
+ColdLion's `/inventorytransaction` feed is the **inventory ledger**: one record for every line that
+moved stock — a receipt, an invoice, a transfer, an adjustment, a physical-count correction, a
+disposal, the 2019 opening balances — and the reversal of any of them. ColdLion built it for us in
+December 2026 instead of fixing `/receiving`, which only carries EDI 943 records and has nothing for
+EDGEHOME. It is the source for **what arrived, when, against which production order**, and for
+**what shipped to which customer**. Loaded nightly into `coldlion_inventory_transaction` (sandbox
+`plm`, production `dflow_prod`) since 2026-12-14; technical reference:
+[`popcre/designflow-data-syncing` `docs/coldlion-inventory-transactions.md`](https://github.com/popcre/designflow-data-syncing/blob/develop/docs/coldlion-inventory-transactions.md).
+
+- **A record is never edited or deleted; a mistake is undone by a reversal record.** ColdLion,
+  2026-12-08 and 2026-12-10, relayed by Albert ("think so" on the never-deleted point). This
+  replaces their 2026-11-19 statement that a wrong receipt is deleted before month close.
+  **Settled as ColdLion's stated practice; treat a vanished record as a defect to raise with them.**
+- **A reversal points back to what it reverses** by the shared source-line key (`invTransFkey`)
+  plus the base type: `Receive-REV` reverses a `Receive`; `Invoice-REV` (and `INV-REV` on older
+  records) reverses an `Invoice`. ColdLion stated; verified live 2026-12-10. **Settled.**
+- **Quantity is signed by stock direction**: a receipt adds (+), an invoice removes (−), each
+  reversal the opposite; transfers, adjustments, counts, disposals and imports can be either.
+  ColdLion wrote that invoices are positive; the live data shows them negative, and the ledger only
+  nets to ColdLion's on-hand report that way. **Settled from verified data (2026-12-10); ColdLion's
+  wording on invoice sign is wrong.** Units *invoiced* are the negative of the invoice-type sum.
+- **Net received on a production order = receipts minus receipt reversals.** A receipt line fully
+  reversed nets to zero and means nothing arrived. **Settled.**
+- **Every receiving line carries the production order** — ColdLion's internal number and our
+  `Dxxx` number, plus the production-order line — including container receipts. Verified live.
+  **Settled.**
+- **Vendor is on receipts, customer and customer PO on invoices** (added by ColdLion 2026-12-14,
+  filled back through history). **The vendor invoice number is not available**: ColdLion says it is
+  not linked in their data. **Settled (ColdLion, 2026-12-14).**
+- **The general-ledger date is meaningless** (mostly a 1900-01-01 placeholder); ColdLion said
+  ignore it. Use the transaction date and fiscal period. **Settled.**
+- **The record id is save order, not business date order.** A movement can be entered back-dated,
+  so a period already reported can still change. Report by transaction date. Verified live.
+  **Settled.**
+- **The feed includes another ColdLion client (`UCI`)**; only `EDGEHOME` is ours. **Settled**
+  (ColdLion: each record carries its company; verified live).
+- **Ledger and on-hand disagree on a handful of item/warehouse pairs inside ColdLion itself** — 8
+  of 8,620 on 2026-12-14 (Amazon / FOB / POECA warehouses), and warehouse ANT001 is missing from
+  the on-hand report. Which side is right is **Unknown**; not yet asked of ColdLion.
+
 ### Manual intervention is normal, and it is visible in the data
 
 ColdLion is operated by people who correct orders after entry, and the ERP records the correction
