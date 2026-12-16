@@ -98,6 +98,11 @@ test('both exact matrices contain the exact prerequisite and tracking-access rel
   assert.deepEqual(rows.filter(r=>r[2]==='dflow_prod.item_detail_upc'),[['designflow_prod_item_master_grants','view','dflow_prod.item_detail_upc','SELECT']]);
   assert.deepEqual(rows.filter(r=>r[2]==='dflow_prod.prod_order_milestone_schedule').sort(),['INSERT','SELECT','UPDATE'].map(priv=>['designflow_prod_tracking_grants','table','dflow_prod.prod_order_milestone_schedule',priv]));
   assert.deepEqual(rows.filter(r=>r[2]==='dflow_prod.prod_order_milestone_schedule_id_seq'),[]);
+  for(const table of ['prod_order_shipment','prod_order_shipment_item','prod_order_qc_photo']){
+   const name='dflow_prod.'+table;
+   assert.deepEqual(rows.filter(r=>r[2]===name).sort(),['DELETE','INSERT','SELECT','UPDATE'].map(priv=>['designflow_prod_tracking_grants','table',name,priv]));
+   assert.deepEqual(rows.filter(r=>r[2]===name+'_id_seq').sort(),['SELECT','USAGE'].map(priv=>['designflow_prod_tracking_grants','sequence',name+'_id_seq',priv]));
+  }
  }
  // The observer pins function signatures; the SQL role contract resolves names.
  const normalized=rows=>rows.map(([role,kind,name,priv])=>JSON.stringify([role,kind,kind==='function'?name.replace(/\(.*$/,''):name,priv])).sort();
