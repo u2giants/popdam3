@@ -42,11 +42,13 @@ begin
   select string_agg(format('%s:%s:%s', coalesce(s.pair, d.pair), coalesce(s.rolname, d.rolname),
                            coalesce(s.privilege_type, d.privilege_type)), ', ')
   into v_bad
-  from (select * from acl where side = 'src') s
-  full join (select * from acl where side = 'dst') d
+  -- #4251 copy (20261225182402) froze the dflow_prod originals: compare reads only, and check
+  -- that the app write privileges now live on plm alone (T4).
+  from (select * from acl where side = 'src' and privilege_type = 'SELECT') s
+  full join (select * from acl where side = 'dst' and privilege_type = 'SELECT') d
     on d.pair = s.pair and d.rolname = s.rolname and d.privilege_type = s.privilege_type
   where s.pair is null or d.pair is null;
-  if v_bad is not null then raise exception 'T2 plm ACL differs from dflow_prod: %', v_bad; end if;
+  if v_bad is not null then raise exception 'T2 plm SELECT ACL differs from dflow_prod: %', v_bad; end if;
 
   select count(*) into v_n
   from unnest(v_tables) t
@@ -55,6 +57,14 @@ begin
   where a.grantee in (0, coalesce((select oid from pg_roles where rolname = 'anon'), 0),
                       coalesce((select oid from pg_roles where rolname = 'authenticated'), 0));
   if v_n <> 0 then raise exception 'T3 % PUBLIC/anon/authenticated ACL entries on plm copies', v_n; end if;
+
+  select count(*) into v_n
+  from unnest(v_tables) t
+  join pg_class c on c.oid = to_regclass(format('dflow_prod.%I', t))
+  cross join lateral aclexplode(c.relacl) a
+  join pg_roles g on g.oid = a.grantee
+  where g.rolname = any (v_roles) and a.privilege_type in ('INSERT', 'UPDATE', 'DELETE');
+  if v_n <> 0 then raise exception 'T4 % app write privileges remain on frozen dflow_prod originals', v_n; end if;
 end
 $t$;
 
