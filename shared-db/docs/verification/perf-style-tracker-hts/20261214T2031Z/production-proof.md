@@ -1,5 +1,5 @@
 ---
-summary: "Production live proof (2026-12-14) for PopDAM Master Data fetchCount base-table switch: pre-checks, deployed SHA, counts, and < 300 ms latency (#7709)."
+summary: "Production live proof (2026-12-14) for PopDAM Master Data fetchCount base-table switch: pre-checks, deployed SHA, counts, and missed 300 ms target (#7709)."
 kind: proof
 status: current
 read-when: verifying step 1 and step 4 production proof for plan_perf-style-tracker-hts.md (#7709)
@@ -73,4 +73,6 @@ Request path: `HEAD /rest/v1/style_tracker_rows?select=id&source_sheet=eq.<sheet
 
 ## 4. Verdict
 
-**PASS.** Both sheets display the exact same row counts (`13,173` for `License.Style`, `3,407` for `Generic.Style`) for both administrator and viewer roles, and median count-request latency dropped from **1,105.5 ms → 141.6 ms** (7.8× faster) on `License.Style` and **459.9 ms → 54.2 ms** (8.5× faster) on `Generic.Style`, well under the 300 ms target.
+**Step 4 remains open.** Each count request must take less than 300 ms. Three administrator requests exceeded that limit (350.5 and 1,330.9 ms for `License.Style`, 434.0 ms for `Generic.Style`).
+
+Both sheets display the exact same row counts (`13,173` for `License.Style`, `3,407` for `Generic.Style`) for both administrator and viewer roles, and median count-request latency dropped from **1,105.5 ms → 141.6 ms** (7.8× faster) on `License.Style` and **459.9 ms → 54.2 ms** (8.5× faster) on `Generic.Style`.

@@ -390,6 +390,7 @@ class GuardTests(unittest.TestCase):
                 "20261225153110",
                 "20261225160610",
                 "20261225161012",
+                "20261225182402",
                 "20261225163001",
                 "20261225153810",
                 "20261225153910",
@@ -4237,6 +4238,18 @@ class ForeignTargetScopeTest(unittest.TestCase):
     # live production ledger does, so the control reaches the classifier as
     # ordinary pending work rather than `base-absent` for an unrelated reason.
     IN_SCOPE_APPLIED = {"20260816110750", "20260909220101"}
+
+    def test_qc_company_migrations_follow_their_original_tables(self):
+        paths = local_migrations(REPO)
+        for version, base, target in (
+            ("20261225192800", "20261225182200", "designflow-nonprod"),
+            ("20261225192801", "20261225182201", "production"),
+        ):
+            self.assertEqual(classify_pending_version(version, set(), REPO, paths, target)["kind"], "base-absent")
+            self.assertEqual(classify_pending_version(version, {base}, REPO, paths, target)["kind"], "genuinely-pending")
+        for target in ("production", "preview"):
+            with self.assertRaises(GuardError):
+                parse_allowlist("20261225192800", target=target)
 
     def test_2508_exact_sandbox_chain_does_not_hide_shared_pending_work(self):
         paths = local_migrations(REPO)
