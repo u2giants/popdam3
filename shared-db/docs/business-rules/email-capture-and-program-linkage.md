@@ -60,6 +60,9 @@ exists so the interim rule is never mistaken for the settled intent.
 
 ## Whose mail is captured
 
+The rule identifies POP's intent. It does not name the person who selects
+individual mailboxes. The authority listed above confirms the rule.
+
 Capturing a salesperson's mailbox is a per-person decision, not automatic on
 hire. A mailbox is captured only when POP intends that person's customer and
 program correspondence to be part of the business record.

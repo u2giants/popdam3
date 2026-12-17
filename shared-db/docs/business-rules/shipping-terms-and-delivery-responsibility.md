@@ -183,6 +183,12 @@ from the Warehouse term above) and the cost bases in [`rfq-pricing.md`](rfq-pric
 
 ## Open question (not a rule)
 
+**Factory ship date vs promise date.** They can coincide. There is no
+universal conversion. Check the factory's production-PO term and the
+customer's sales-order term separately. For example, the DDP factory date
+already refers to handover at the US port. Do not subtract the ocean journey
+again from that handover. The tracking calculation below remains open.
+
 - **Production-tracking promise date.** `popcre/designflow-tracking`
   `plan_prod-tracking-on-time-early-warning.md` step 7 anchors the schedule on the sales
   order's start/cancel date and compares against the production order's ship date. Under these

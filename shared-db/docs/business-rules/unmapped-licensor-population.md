@@ -52,12 +52,15 @@ the ERP.
 
 **Measured 2026-09-07 against the live `/items` feed, one division at a time.**
 
-| Step | Count | Exclusion applied |
+For a new count, read the live feed again. The figures below show how many
+rows **remained** after each step on the measurement date.
+
+| Step | Rows remaining on 2026-09-07 | Which rows to keep |
 |---|---|---|
-| Licensed item population | **15,049** | `companyCode=EDGEHOME`, `divisionCode` in `CW001`, `SP001`. |
-| No Licensor evidence of any kind | **1,634** | Both `merchGroup05` (the Licensor code) **and** `royaltyCode` are blank. |
-| Not an assortment or a bookkeeping row | **214** | Remove prepack heads, prepack members, and rows whose description or item number identifies an ERP charge line. |
-| Recent, real style numbers | **23** | `createdTime` on or after 2022 (owner ruling below), and drop 7-character style numbers. |
+| Licensed item population | **15,049** | Start with `companyCode=EDGEHOME`, `divisionCode` in `CW001`, `SP001`. |
+| No Licensor evidence of any kind | **1,634** | Keep only rows where **both** `merchGroup05` (the Licensor code) **and** `royaltyCode` are blank. Either code present disqualifies the row. |
+| Not an assortment or a bookkeeping row | **214** | Exclude prepack heads, prepack members, and rows whose description or item number identifies an ERP charge line. |
+| Recent, real style numbers | **23** | Keep items created in 2022 or later (`createdTime`, owner ruling below). **Exclude every seven-character style number**, even on a recent item. |
 
 By year the 23 split **2022: 2, 2023: 6, 2024: 2, 2025: 7, 2026: 6**. That is
 **flat**. An earlier report that the problem was getting worse every year was

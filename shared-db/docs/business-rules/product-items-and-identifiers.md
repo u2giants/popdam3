@@ -75,8 +75,11 @@ that made it look like a head field is explained by the age of the snapshot, not
 by the role of the rows. `public.erp_items_current` is being retired by issue
 #2482 and must not be used for this test at all.
 
-The authoritative test is now one function, `plm.prepack_role`, and no caller
-should re-implement it:
+For **exclusion** use `plm.prepack_role` without reimplementing it. Both
+roles are excluded. For **identification**, read the corrected source table
+below. The item-detail marker identifies a head even where the function
+labels it a member. Look up the components under that head in
+`coldlion.prepack_detail`.
 
 | Source | Marks |
 |---|---|
