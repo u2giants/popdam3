@@ -1,5 +1,5 @@
 ---
-summary: Which licensor owns a property is answered from the licensor scrape extracts, never by asking Albert (2026-10-11).
+summary: Use authorized submission scrapes within their coverage and check companywide licensing source authority for exceptions.
 kind: decision
 status: current
 read-when: a question about licensor or property ownership comes up
@@ -9,11 +9,16 @@ read-when: a question about licensor or property ownership comes up
 
 **Decided by:** Albert, 2026-10-11: "All licensing questions can be answered by the licensor scrapes."
 
-**Decision:** For licensor or property ownership, look it up in the licensor scrape extracts (shared-db #640 lineage) and proceed. Do not list it as an open question for Albert.
+**Decision:** Use authorized licensor scrape extracts for the submission
+properties they cover. Apply the current companywide [source authority](https://github.com/popcre/shared-db/blob/main/docs/business-rules/licensing-master-data.md#authority)
+and [the Disney OPA branch exception](https://github.com/popcre/shared-db/blob/main/docs/business-rules/licensing-master-data.md#opa-cannot-separate-marvel-from-disney)
+when assigning licensor identity.
 
-**Why:** the scraped licensor source extracts are the authority, and asking Albert wastes his time.
+**Why:** the approved submission extracts preserve each portal's exact property
+vocabulary. Contract authority resolves Disney and Marvel studio placement where
+the shared portal branch cannot distinguish them.
 
-**Related:** companywide source authority for Licensor, Property, Character and Style Guide follows shared-db `docs/core-master-data-consolidation-aim.md`; see [Master Data style tracker is temporary](../idiosyncrasies.md#master-data-style-tracker-is-temporary-companywide-business-rules-own-source-authority).
+**Related:** [Master Data style tracker is temporary](../idiosyncrasies.md#master-data-style-tracker-is-temporary-companywide-business-rules-own-source-authority).
 
 ## Source
 
