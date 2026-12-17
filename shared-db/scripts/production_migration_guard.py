@@ -521,6 +521,8 @@ HARD_BLOCKED = {
     # 20261225182402 (PR #7753, #4251): preview refused LOCK outside a transaction (run 49701000926);
     # never applied anywhere. Reissued as 20261225192728 through the atomic lane.
     "20261225182402",
+    # #7770: DesignFlow owns these four application data edits under §0.0-B.
+    "20261225193300",
     # 20261225153110 (PR #7316, #7315): preview apply hit UNION types text and numeric (run 46499814417).
     # Never applied anywhere. Superseded by 20261225153210.
     "20261225153110",
@@ -580,6 +582,7 @@ HARD_BLOCKED = {
 # verifier imports these names from here; pending-status policy must not import
 # that application verifier back into the production guard's execution closure.
 RETIRED_VERSION_REASONS = {
+    "20261225193300": "PR #7769 (#7770): the four wall links belong to popcre/designflow-data-syncing#118 under §0.0-B. Never use migration privileges to perform the denied application write.",
     "20261225010304": "PR #6845 (third re-issue hop for api.crm_update_contact): its restores-retired-object declaration names 20261225010104, a stranded dropper the production ledger never held, so the production preflight refused the whole batch (run 44577050283) while the local F5 tree walk demands exactly that declaration — no single file satisfies both. Applied to preview only (run 44574563050). Superseded by the create-only split 20261225010406 + 20261225010407 carrying byte-identical executable SQL. Never apply this version.",
     "20261225010104": "PR #6840 (first re-issue of the contact clear-field shape): its declared derived-from bases (20261223010101, 20261225010001, 20261225010003) are retired strands no ledger outside preview holds, so the automatic production apply refused at the issue #1608 derivation gate (run 44564769286) and the lane's single derivation_override input cannot record all three missing bases. Applied to preview only (rehearsal run 44563812884); never applied to production. Superseded by the create-only split 20261225010406 + 20261225010407 (its exact executable SQL; repointed per review finding #6857). Never apply this version.",
     "20261223010101": "PR #6818 (#6820 claim, popcrm-web #39 contact clear flags): applied to preview by local db push before merge, so no dispatched preview run exists for it and the historical-recovery gate's digest proof can never pass (refused rehearsals runs 44532807597, 44533994147, 44535389768); never applied to production. Its approved 18-argument end state is live via the create-only split 20261225010406 + 20261225010407. Never apply this original.",
