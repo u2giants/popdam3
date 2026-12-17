@@ -47,6 +47,17 @@ Customer-facing contact views include Contacts linked to Active or Potential Cus
 
 Changing a Contact's Customer must clear or reselect any Department that does not belong to the newly selected Customer.
 
+## ERP vs CRM customer scope
+
+**Status:** Settled (Albert Hazan, chat, 2026-12-17)
+
+> "Coldlion is our ERP (transactional system). They will only have customers we've actually done business with (received POs from, Invoiced). CRM is a relationship system. It will have the customers from the ERP that we still do business with, as well as customers we're pitching and hope to do business with."
+
+Plain restatement:
+
+- **ColdLion (ERP, transactional system):** includes only customers POP has actually done business with (received POs from or invoiced), plus the operational ship-to and historical records detailed below. Prospects POP has not transacted with will not appear in ColdLion.
+- **CRM (relationship system):** includes ERP customers POP still does business with, plus customers POP is pitching and hopes to do business with. Having CRM customers with no ColdLion record is expected, and having historical or inactive ColdLion accounts outside the active CRM list is also expected.
+
 ## What the ColdLion customer list is and is not
 
 **Status:** Settled (Albert Hazan, 2026-08-25)
@@ -112,7 +123,7 @@ rules, and do not treat their outliers as a companywide data rule.
 
 `core.factory` is specifically for merchandise vendors that make products. Freight providers, government bodies, banks, couriers, real-estate firms, and other service providers are not Factories merely because an ERP endpoint once returned them together.
 
-The rule that ingested email domains never promote into Customer Master Data is Settled; linking a domain to an existing matching Customer is Settled by Albert Hazan on 2026-10-27. The ColdLion sections above ("What the ColdLion customer list is and is not", "Linking CRM customers to ColdLion") are Settled by Albert Hazan on 2026-08-25. Except for the settled buyer eligibility rule, the broader organization and contact model above is a consolidated proposal until Albert confirms it as the companywide model.
+The rule that ingested email domains never promote into Customer Master Data is Settled; linking a domain to an existing matching Customer is Settled by Albert Hazan on 2026-10-27. The ERP vs CRM customer scope section above ("ERP vs CRM customer scope") is Settled by Albert Hazan on 2026-12-17, and the ColdLion sections above ("What the ColdLion customer list is and is not", "Linking CRM customers to ColdLion") are Settled by Albert Hazan on 2026-08-25. Except for the settled buyer eligibility rule, the broader organization and contact model above is a consolidated proposal until Albert confirms it as the companywide model.
 
 ## Implementation and evidence
 

@@ -51,6 +51,10 @@ The sender records the carrier and tracking number against the Shipment. One tra
 
 ## Remote-inventory confirmation
 
+For remote China inventory, **either Ningbo or QC** can physically confirm
+the piece before reservation or shipment. See flow 4 under
+[Four business flows](#four-business-flows). A listing alone is insufficient.
+
 The system must keep these states distinct: shown in inventory, requested, awaiting physical confirmation, confirmed, unavailable/not found, reserved, boxed, shipped, and received. Every change retains actor, time, and notes.
 
 ## Roles
@@ -59,6 +63,9 @@ The system must keep these states distinct: shown in inventory, requested, await
 - Ningbo users confirm physical inventory, adjust factory visit plans, box, ship, receive, and record returns.
 - Vendor users see and act only on samples assigned to their Factory and may initiate only their own Flow 2 offers.
 - QC users confirm warehouse pulls and supply required physical-sample approval.
+  For the NYO request to make a factory sample (flow 3), distinguish photo
+  approval from optional QC approval. The photo requirement described in
+  that flow does not establish a requirement for every flow.
 - Customers are destinations, not ordinary users in these flows.
 
 ## Validation and failure

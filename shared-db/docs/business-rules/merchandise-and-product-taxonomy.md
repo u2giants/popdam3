@@ -45,6 +45,13 @@ Stationery category. Do not treat the two as the same thing.
 
 ## What each division produces
 
+**Category scope versus actual sales.** For questions about what each division
+sells, distinguish category coverage from sales to date. Stationery is in
+development with no sales yet (see [Product categories we produce](#product-categories-we-produce)).
+Spruce Generic covers **all eight categories** in non-licensed designs.
+The seven categories in production and the eighth in development together
+make up that range.
+
 **Settled — owner ruling by Albert Hazan, 2026-08-19.** Three divisions apply
 to this system.
 
@@ -316,7 +323,8 @@ Work issue: popcre/designflow-item-master#194. Built and running on the sandbox 
 - **Scope:** Applies to **licensed products only**. Non-licensed products continue using the Core Product Type wording directly in the Item Description.
 - **Mapping and builder rule:** Each Core Product Type maps to a licensor-compatible product description for licensed products. The designer and/or Carlos chooses the actual Core Product Type (the real internal and customs product description), and the product description builder uses the mapped licensor-compatible product description in the Item Description.
 - **Per-licensor, many-to-one mapping (Settled, 2026-12-10):** The mapping is **per licensor** — each `(Core Product Type, Licensor)` pair maps to that licensor's contract-compliant product description. Multiple Core Product Types may map to the **same** licensor-compatible product description.
-- **Governance & list maintainers (Settled, 2026-12-10):** **Carlos**, **the licensing team**, **Marcel**, and **Maria** (in addition to admins) can all view and maintain the Core Product Type → licensor-compatible product description mapping list. Confidential contract-specific product lists stay in approved private repositories and never enter this public library.
+- **Mapping list and maintainers (Settled, 2026-12-10):** **Carlos**, **the licensing team**, **Marcel**, and **Maria** (in addition to admins) can all view and maintain the Core Product Type → licensor-compatible product description mapping list. This section identifies its maintainers but gives no storage location for the mapping list.
+- **Contract-specific product lists:** Confidential contract-specific product lists stay in approved private repositories and never enter this public library. This instruction concerns the contract lists. It does not say where the description mapping is stored.
 - **Unmapped licensed types are explicitly licensed (Settled, 2026-12-11):** Most licensed Core Product Types should **not** have a mapping — that is expected and desirable because it means POP is explicitly licensed for that item under the contract and does not need to substitute a closest contract-worded product type. Mappings are **per-licensor exception overrides** added only for ambiguous products requiring contract-compliant wording. When no mapping exists for a licensed `(Core Product Type, Licensor)` pair, the product description builder uses the actual Core Product Type wording directly with **no error, no block, and no warning**, and an unmapped pair is never flagged as a defect.
 
 #### What this changes
@@ -351,3 +359,5 @@ This taxonomy governs product and merchandise meaning only. Licensing names, own
 ## Implementation and evidence
 
 The full schema history, code mappings, workbook evidence, and historical-remediation procedure remain in [`../merch-group-taxonomy-architecture.md`](../merch-group-taxonomy-architecture.md) and [`../item-description-mg-classification-process.md`](../item-description-mg-classification-process.md).
+
+Before proposing any MG code change to ColdLion (Jamielynn workbook, Carlos code request, switching a code on or off, re-coding items), load the `coldlion-mg-changes` skill. It reads the lessons log of past MG mistakes and findings (private: `popcre/designflow-data-syncing` `docs/coldlion-mg-lessons.md`) and runs a live ColdLion duplicate and already-done check on every row. The log is evidence; the rules above win.
