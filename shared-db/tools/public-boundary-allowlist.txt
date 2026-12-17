@@ -73,6 +73,8 @@ inalsubstantivefiles
 independentlycleanup
 independentnamespace
 initialcriticalquota
+# ColdLion ledger endpoint in the existing public ERP topic and its section link.
+inventorytransaction
 isauthoritativeprobe
 isolatedouterservice
 manuallyfixsharedpre
