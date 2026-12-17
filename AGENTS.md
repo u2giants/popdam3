@@ -38,6 +38,8 @@ Claude Code uses .claudeignore. Other tools follow **What to ignore** below. Do 
 
 ## Documentation map: what to read for each task
 
+Open the [knowledge map](docs/knowledge-map.md) for artwork and licensing workflow decisions.
+
 Always start with `AGENTS.md` (this file), then `HANDOFF.md` → the open files in `HANDOFF.d/` when continuing unfinished work. Business logic is companywide, organized by topic at the [companywide application and task map](https://github.com/u2giants/shared-db/blob/main/docs/business-rules/application-map.md); this repo must not keep a competing copy of a business rule.
 
 | Task / question | Read these docs |

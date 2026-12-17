@@ -12,8 +12,13 @@ Semantic-search delivery is planned in [the combined PopDAM/PopSG plan](../plan_
 > Active implementation plan: [`plan_popsg_prompt_alignment.md`](../plan_popsg_prompt_alignment.md) (vision prompt alignment & fair model re-test) and [`plan_popsg_production_readiness.md`](../plan_popsg_production_readiness.md). Read their STATUS tables before work on PopSG vision tagging, crawl fidelity, previews, PDF/source coverage, or search/filter production readiness.
 
 ## What is PopSG?
+<!-- kb-decision {"id":"popdam3.popsg-style-guide-mode","kind":"contract","scope":"style-guide-browsing","authority":"application","date":"2026-04-24","status":"settled","source":"docs/POPSG.md#what-is-popsg","terms":["Artwork and style guides","PopDAM","PopSG","creative assets","licensor","property","portal"],"bindings":["src/lib/app-mode.ts"],"includes":["PopSG is a read-only style guide library organized by licensor, property and folder","PopDAM manages licensed-product artwork"],"excludes":["Submission property identity inferred from a creative label","Licensor identity inferred from a shared portal"],"exception_to":[],"supersedes":[]} -->
 
 PopSG is the licensor-facing side of the Designflow platform. Where PopDAM is a licensed-product DAM (SKUs, ERP, render pipeline), PopSG is a read-only style guide library: licensors browse PDF/AI style guides organised by licensor → property → folder.
+
+For creative artwork, submissions, or the identity of a licensor sharing a
+portal, use the company library's [Licensing Master Data](https://github.com/popcre/shared-db/blob/main/docs/business-rules/licensing-master-data.md#authority)
+and its [portal-purpose rules](https://github.com/popcre/shared-db/blob/main/docs/business-rules/licensing-master-data.md#marvel-portal-authority).
 
 **One Docker image, two tenants, one Supabase project.** Both `dam.designflow.app` and `sg.designflow.app` run from the same container and connect to the same Supabase project (`qsllyeztdwjgirsysgai`). Mode detection in `src/lib/app-mode.ts` reads `window.location.host` and switches routes and UI — it does **not** switch Supabase clients.
 
