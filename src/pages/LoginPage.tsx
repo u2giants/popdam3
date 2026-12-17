@@ -1,5 +1,5 @@
-import { useState, useEffect } from "react";
-import { Navigate, Link, useLocation } from "react-router-dom";
+import { useState, useEffect, useRef } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { externalSupabase } from "@/lib/external-supabase";
 import { CURRENT_APP, IS_POPSG } from "@/lib/app-mode";
@@ -16,6 +16,23 @@ import { toast } from "sonner";
 const SHOW_AUTHENTIK_SSO = false;
 // Google sign-in is hidden for now (owner request 2026-10-07); flip to re-enable.
 const SHOW_GOOGLE_SSO = false;
+const RETURN_TO_KEY = "popdam:auth-return-to";
+
+function getReturnTo(value: unknown): string | null {
+  if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//")) {
+    return null;
+  }
+
+  try {
+    const url = new URL(value, window.location.origin);
+    if (url.origin !== window.location.origin || url.pathname.startsWith("//")) {
+      return null;
+    }
+    return url.pathname + url.search + url.hash;
+  } catch {
+    return null;
+  }
+}
 
 function getAuthRedirectUrl() {
   return `${window.location.origin}/`;
@@ -29,6 +46,22 @@ export default function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const location = useLocation();
+  const navigate = useNavigate();
+  const returnTo = getReturnTo(location.state?.returnTo);
+  const redirected = useRef(false);
+
+  useEffect(() => {
+    if (loading || !user || redirected.current) return;
+    redirected.current = true;
+
+    const savedReturnTo = getReturnTo(sessionStorage.getItem(RETURN_TO_KEY));
+    sessionStorage.removeItem(RETURN_TO_KEY);
+    navigate(returnTo ?? savedReturnTo ?? "/library", { replace: true });
+  }, [loading, user, returnTo, navigate]);
+
+  const rememberReturnTo = () => {
+    if (returnTo) sessionStorage.setItem(RETURN_TO_KEY, returnTo);
+  };
 
   // Detect OAuth errors returned in URL hash or query params after redirect
   useEffect(() => {
@@ -55,7 +88,7 @@ export default function LoginPage() {
     }
   }, [location]);
 
-  if (loading) {
+  if (loading || user) {
     return (
       <div className="flex h-screen items-center justify-center bg-background">
         <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
@@ -63,13 +96,10 @@ export default function LoginPage() {
     );
   }
 
-  if (user) {
-    return <Navigate to="/library" replace />;
-  }
-
   const handleAuthentikSignIn = async () => {
     setError(null);
     try {
+      rememberReturnTo();
       await redirectToAuthentik();
     } catch (e: any) {
       setError(e.message || "Sign-in failed");
@@ -78,6 +108,7 @@ export default function LoginPage() {
 
   const handleGoogleSignIn = async () => {
     setError(null);
+    rememberReturnTo();
     const { error } = await externalSupabase.auth.signInWithOAuth({
       provider: "google",
       options: { redirectTo: getAuthRedirectUrl() },
@@ -89,6 +120,7 @@ export default function LoginPage() {
 
   const handleMicrosoftSignIn = async () => {
     setError(null);
+    rememberReturnTo();
     const { error } = await externalSupabase.auth.signInWithOAuth({
       provider: "azure",
       options: {
@@ -109,6 +141,7 @@ export default function LoginPage() {
 
     try {
       if (isSignUp) {
+        rememberReturnTo();
         const { error } = await externalSupabase.auth.signUp({
           email,
           password,

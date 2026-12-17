@@ -53,7 +53,7 @@ export default function AuthCallbackPage() {
         });
         if (otpErr) throw new Error(otpErr.message);
 
-        navigate("/library", { replace: true });
+        navigate("/login", { replace: true });
       } catch (e) {
         navigate(`/login?error=${encodeURIComponent((e as Error).message)}`, { replace: true });
       }
