@@ -361,6 +361,13 @@ class GuardTests(unittest.TestCase):
                 self.assertTrue(paths[successor].is_file())
                 self.assertEqual(parse_allowlist(successor), [successor])
 
+    def test_designflow_wall_links_cannot_use_migration_privileges(self):
+        version = "20261225193300"
+        self.assertEqual(classify_pending_version(version, set(), REPO)["kind"], "retired")
+        for target in KNOWN_MIGRATION_TARGETS:
+            with self.subTest(target=target), self.assertRaises(GuardError):
+                parse_allowlist(version, target=target)
+
     def test_the_block_list_matches_the_governed_retirements(self) -> None:
         # Three kinds, deliberately together. 20260726190000/20260726200000 are the
         # already-applied Master Data pair. 20260729120000 is the third kind:
@@ -391,6 +398,7 @@ class GuardTests(unittest.TestCase):
                 "20261225160610",
                 "20261225161012",
                 "20261225182402",
+                "20261225193300",
                 "20261225163001",
                 "20261225153810",
                 "20261225153910",
