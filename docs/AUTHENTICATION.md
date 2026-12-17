@@ -132,6 +132,12 @@ Users can sign up or sign in with email + password. Sign-up requires a pending i
 
 ---
 
+## Returning to a requested page
+
+When a signed-out visitor opens a protected PopDAM or PopSG page, the app remembers the path, query string, and fragment and restores them after sign-in. Direct sign-in opens the library. Microsoft and Google still return to the app root. The destination stays in the initiating browser tab and is cleared after use.
+
+The redirect tests cover password sign-in, a Microsoft callback in a new document, and direct sign-in. A fresh browser session also verified the complete Downloads URL after password sign-in on live PopDAM. [Verification record](https://github.com/u2giants/popdam3/issues/1996)
+
 ## Session storage
 
 All paths produce a Supabase JWT. Sessions are stored in `localStorage` under the key `sb-popdam-auth-token` and auto-refreshed by the Supabase client. The `AuthProvider` in `src/hooks/useAuth.tsx` listens to `onAuthStateChange` and provides the session to the rest of the app.
