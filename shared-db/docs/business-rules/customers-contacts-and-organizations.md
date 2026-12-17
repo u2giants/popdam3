@@ -39,6 +39,8 @@ Changing a CRM workflow label does not establish that POP has done business with
 
 ## Contacts and departments
 
+**Buyer eligibility — Settled by Albert Hazan, 2026-12-17.** Who belongs in a buyer workflow? A contact qualifies only through a relationship with a company currently labeled Active Customer or Potential Customer. Evaluate each company relationship separately. A department, job title or email domain cannot establish eligibility. Exclude missing, unknown and other statuses. Apply the same rule to exports and recheck before imports. A buyer mapping must stay within the qualifying company.
+
 A Contact may participate in more than one organizational relationship. Department, role/type, and scope describe a particular Contact-to-organization relationship, not the person globally.
 
 Customer-facing contact views include Contacts linked to Active or Potential Customers. A Contact linked only to a reviewed non-customer or to no Customer belongs in triage, not in customer-contact counts.
@@ -110,7 +112,7 @@ rules, and do not treat their outliers as a companywide data rule.
 
 `core.factory` is specifically for merchandise vendors that make products. Freight providers, government bodies, banks, couriers, real-estate firms, and other service providers are not Factories merely because an ERP endpoint once returned them together.
 
-The rule that ingested email domains never promote into Customer Master Data is Settled; linking a domain to an existing matching Customer is Settled by Albert Hazan on 2026-10-27. The ColdLion sections above ("What the ColdLion customer list is and is not", "Linking CRM customers to ColdLion") are Settled by Albert Hazan on 2026-08-25. The broader organization and contact model above is a consolidated proposal until Albert confirms it as the companywide model.
+The rule that ingested email domains never promote into Customer Master Data is Settled; linking a domain to an existing matching Customer is Settled by Albert Hazan on 2026-10-27. The ColdLion sections above ("What the ColdLion customer list is and is not", "Linking CRM customers to ColdLion") are Settled by Albert Hazan on 2026-08-25. Except for the settled buyer eligibility rule, the broader organization and contact model above is a consolidated proposal until Albert confirms it as the companywide model.
 
 ## Implementation and evidence
 

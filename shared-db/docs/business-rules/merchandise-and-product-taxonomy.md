@@ -86,13 +86,12 @@ into a reported 6,350: `EH001` contributed 3,883 rows and `EP001` 451, all of
 them correctly blank. The worked example is in
 [`unmapped-licensor-population.md`](unmapped-licensor-population.md).
 
-**Conflict flagged, not resolved.** "Division scope of a Product Type" below
-records that the nineteen workbook Product Types each exist once in **all
-three** current divisions. That is a statement about which taxonomy rows exist
-in the database. This ruling is a statement about what the business actually
-produces. Existing rows in a division do not mean that division sells that
-category. Where the two disagree, this ruling governs the business meaning, and
-the stale taxonomy rows should be reviewed by the business.
+**Resolved — owner ruling by Albert Hazan, 2026-12-17.** The division table above
+decides which MG01 branches a division may use. A branch that exists in a division's
+taxonomy rows but whose category that division does not produce (for example MG01
+`J Object`, category Tabletop, under `SP001`) is **not valid**: never propose, request,
+map, or code anything under it. "Division scope of a Product Type" below only records
+which rows exist. Before using any code, check the division's categories first.
 
 ### Division identity is the letter code, never a number
 
@@ -227,6 +226,7 @@ to use the stable category code, not the display label.
 
 ### MG02 → MG03 parent-child tree — Settled, owner ruling by Albert Hazan, 2026-11-19
 
+- **Strict tree, no shared codes (owner ruling by Albert Hazan, 2026-12-17).** Every MG02 has exactly one MG01 parent and every MG03 exactly one MG02 parent, inside one division; MG06 likewise has exactly one MG05 parent. The same code text or name under two parents, or in two divisions, is two separate codes, never one "shared" code. Always name a code by its full division + parent path.
 - **MG03 is a child of one specific MG02**, which is itself a child of one MG01. A code is valid for an item only if it is listed under that item's exact MG01 > MG02. Being active in the same Division and `mgCategory` is not enough.
 - **MG03 is not always a material.** Depending on the branch, it can be a material (MDF, Glass), an embellishment (Foil, Glitter), or a finer sub-type (Vintage alarm). Call it the Product Sub-Sub-Type, not "material".
 - **When nothing under the MG02 fits, propose a new MG03 under that exact MG01 > MG02.** Don't force the nearest existing child. If the code already exists in the same Division and category, propose linking it under the MG02 rather than creating a duplicate.
@@ -240,6 +240,8 @@ to use the stable category code, not the display label.
 ### Division scope of a Product Type
 
 **Settled — verified against the live taxonomy on 2026-08-18.** The nineteen workbook Product Types each exist once in each of the three current divisions `CW001`, `EH001` and `SP001`. `Q TBD storage` exists in `CW001` only.
+
+These rows existing does **not** make them valid: a division may use only the MG01 branches whose category it produces (see "What each division produces"; owner ruling 2026-12-17).
 
 Therefore an MG01 code alone never identifies a Product Type. **Division is always required** to resolve one, and a Product Type is not guaranteed to be offered in every division.
 
