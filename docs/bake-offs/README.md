@@ -19,6 +19,7 @@ repository keeps a discoverable home for bake-off evidence. This folder is PopDA
 
 | Date (EST) | Task | Compared | Winner / decision | Record |
 |---|---|---|---|---|
+| 2026-12-17 | Licensor identity blind baseline | Codex Sol medium and Antigravity Gemini 3.1 Pro on Linux | Correct outputs 1/2 and 1/2. Primary section reads 2/2 and 1/2. Retain existing checks. | [Independent pilot evidence and repeat trials](https://github.com/popcre/ai-devops/blob/main/evals/bakeoffs/repo-knowledge/README.md) |
 | 2026-12-10 | Master Data matching, round 2 | Liquid D1.3 Ultra, ScaleDown classify, SubQ Snap 1.3 | **Liquid D1.3 Ultra** (96.2% right, 0 wrong); replaces Jev | [Record](2026-12-10-master-data-matching-decision-models.md) |
 | 2026-12-10 | Master Data matching, round 1 | Jev, GPT-6 Luna, Claude Haiku 5.5, GLM 5.3 Flash, DeepSeek V4.1 Flash, SubQ Savant 1.4, Muse Ember 1.1 | GPT-6 Luna recommended; superseded by round 2 | [Record](2026-12-10-master-data-match-ranking-bakeoff.md) |
 | 2026-12-10 | Grid AI helper (Master Data and Orders bulk edit) | Claude Haiku 5.5, GPT-6 Luna, GPT-5.6 Luna, GLM 5.3 Flash, DeepSeek V4.1 Flash, SubQ Savant 1.4, Muse Ember 1.1 | Claude Haiku 5.5 best; GPT-6 Luna live until Anthropic-direct support lands | [Record](2026-12-10-grid-helper-model-bakeoff.md) |
