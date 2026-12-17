@@ -1,8 +1,8 @@
 ---
-summary: Map from each application (DAM, CRM, PIM, DesignFlow frontend, backend, Item Master) and task to the business-rule topics it should read.
+summary: Map from each application (Oracle, PopDAM, PopCRM, PIM and DesignFlow) and task to the business-rule topics it should read.
 kind: living
 status: current
-read-when: finding which business-rule topics apply to an application or feature
+read-when: finding applicable rules for a feature, buyer export, population count, licensing identity or proof of delivery
 ---
 
 # Business-rules application and task map
@@ -14,10 +14,19 @@ same business object or process appears.
 Any application that follows work across operations, from product idea to
 customer receipt, also reads [`company-operations-and-systems-of-record.md`](company-operations-and-systems-of-record.md).
 
+For ordinary requests, start with the decision, including who qualifies, what
+is excluded, and what a record proves. The application list is a starting
+point. Match the task below even if the app is missing. Follow all relevant
+links and check authority at the specific heading. A proposed overview can
+contain settled decisions. Use live evidence for individual transactions.
+When adding a decision, index the words staff actually use here, and keep
+the decision and its authority in one topic.
+
 ## Map by application
 
 | Application or service | Start with these topics |
 |---|---|
+| Oracle / The Oracle / Company Map | [Operations and systems of record](company-operations-and-systems-of-record.md) for process ownership, handoffs and evidence, plus the topics below for the entities in the question |
 | PopDAM / Master Data / PopSG | Customers/organizations; Licensing Master Data; merchandise/product taxonomy; product/item identity; ERP and OrderList meaning; digital-asset integrity; digital-asset classification/tags; product workflow when linking assets to products, samples, or orders |
 | PopCRM | Customers, contacts, and organization identity; Licensing Master Data when opportunities or approvals reference Licensors or Properties; product-development workflow when CRM opportunities create or follow product work |
 | PopPIM / PM | Customers/organizations; Licensing Master Data; merchandise/product taxonomy; product/item identity; product-development workflow; samples/custody; RFQ pricing when acting on pricing decisions; digital assets when linking source artwork |
@@ -31,15 +40,16 @@ customer receipt, also reads [`company-operations-and-systems-of-record.md`](com
 
 | If the work touches... | Read |
 |---|---|
+| Delivery, received quantity, full order, proof of delivery, POD, invoice evidence | [Operations, OPS-3](company-operations-and-systems-of-record.md#ops-3-how-pop-learns-a-customer-received-goods) |
 | Who does an operation (Coldlion as BPO vs POP in-house), or where a product idea, customer selection, costing, packaging approval, QC report or customer receipt is recorded | [`company-operations-and-systems-of-record.md`](company-operations-and-systems-of-record.md) |
-| Customer, potential customer, active customer, contact, department, factory/vendor, Licensor as organization, or ingested email domain | [`customers-contacts-and-organizations.md`](customers-contacts-and-organizations.md) |
+| Customer, potential customer, active customer, buyer eligibility, buyer lists and department mapping (including Excel), contact, department, factory/vendor, Licensor as organization, or ingested email domain | [Customer and organization identity](customers-contacts-and-organizations.md), including [Contacts and departments](customers-contacts-and-organizations.md#contacts-and-departments) |
 | Which emails are captured into the system, whose mailboxes are ingested, or how email links to a program | [`email-capture-and-program-linkage.md`](email-capture-and-program-linkage.md) |
-| Licensor, Property, Character, Style Guide, Franchise, licensed Asset, source authority, or Active/Inactive licensing status | [`licensing-master-data.md`](licensing-master-data.md) |
+| Licensor identity (including Disney, Marvel, Lucasfilm and Star Wars), Property, Character, Style Guide, Franchise, licensed Asset, source authority, or Active/Inactive licensing status | [`licensing-master-data.md`](licensing-master-data.md) |
 | MG01-MG14, `mgCategory`, Product Type, subtype, size, Age Group, merchandise-group code, division meaning, which product categories we produce, or which categories a division (POP / Spruce Licensed / Spruce Generic) sells | [`merchandise-and-product-taxonomy.md`](merchandise-and-product-taxonomy.md) |
 | Licensor-compatible product description, contract-compliant product wording for licensed items, or Core Product Type → licensor wording mapping | [`merchandise-and-product-taxonomy.md`](merchandise-and-product-taxonomy.md) (section *Licensor-compatible product description for licensed products*) and [`licensing-master-data.md`](licensing-master-data.md) |
 | Product, Item, SKU, style number, source identifier, reusable design, controlled item description, prepack, or assortment | [`product-items-and-identifiers.md`](product-items-and-identifiers.md) |
 | Whether an Item Master entry is a real product, a fee or charge code, a raw material or component, a store fixture, or a non-inventory placeholder | [`product-items-and-identifiers.md`](product-items-and-identifiers.md), section *Non-inventory items*, and [`erp-orders-and-source-meaning.md`](erp-orders-and-source-meaning.md) for how reliable the ERP flag is |
-| Counting items with a missing Licensor or Property, "unmapped" or "unresolved" item populations, which exclusions to apply before counting, or reconciling two different answers to the same count | [`unmapped-licensor-population.md`](unmapped-licensor-population.md) |
+| Counting items by division with a missing Licensor or Property, "unmapped" or "unresolved" item populations, which exclusions to apply before counting, or reconciling two different answers to the same count | [`unmapped-licensor-population.md`](unmapped-licensor-population.md) |
 | Linking a CRM customer to its ColdLion record, or what ColdLion's customer list means | [`customers-contacts-and-organizations.md`](customers-contacts-and-organizations.md) |
 | ColdLion sales orders and their shipping terms / `warehouseCode` routing codes | [`erp-orders-and-source-meaning.md`](erp-orders-and-source-meaning.md) for the code vocabulary, and [`shipping-terms-and-delivery-responsibility.md`](shipping-terms-and-delivery-responsibility.md) for what each term means for POP |
 | Burlington HFC bulk buy sheet, assortment Item Description, master SKU for a bulk order, or a revised buy sheet | [`erp-orders-and-source-meaning.md`](erp-orders-and-source-meaning.md), section *Burlington HFC (bulk) buy sheet* |
