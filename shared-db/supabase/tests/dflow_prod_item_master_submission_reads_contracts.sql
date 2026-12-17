@@ -5,7 +5,8 @@
 -- designflow_prod_item_master_runtime) has read-only SELECT and a permissive
 -- SELECT-only RLS policy on public.sku_style_guide_links,
 -- core.property_site_path, core.property, and core.licensor, with no write
--- privileges and no grant leakage to anon or designflow_prod_backend_runtime,
+-- privileges and no grant leakage to anon or designflow_prod_backend_runtime
+-- except core.licensor, which issue #7791 grants for backend royalty lookups,
 -- and that designflow_prod_item_master_runtime can execute both submission-
 -- payload read queries without 42501 or RLS zero-row filtering.
 
@@ -60,7 +61,8 @@ begin
       raise exception 'A6 anon unexpectedly holds SELECT on %', v_tbl;
     end if;
 
-    if to_regrole('designflow_prod_backend_runtime') is not null
+    if v_tbl <> 'core.licensor'
+       and to_regrole('designflow_prod_backend_runtime') is not null
        and has_table_privilege('designflow_prod_backend_runtime', v_tbl, 'SELECT') then
       raise exception 'A7 designflow_prod_backend_runtime unexpectedly holds SELECT on %', v_tbl;
     end if;
