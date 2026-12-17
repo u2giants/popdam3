@@ -230,6 +230,17 @@ exhaustive coverage, immutable retained provenance, zero failed fetches,
 rejection of incomparable captures). It settles only what the business treats
 as withdrawal confirmation.
 
+## Licensing contract terms (royalty, FOB, CMF, term, channels)
+
+**Status: Settled. Authority: Albert Hazan, 2026-12-16 (renewal rule) and 2026-12-17 (lookup route).**
+
+- POP's current contract terms for every Licensor live only in the private `u2giants/pop_work` repository. This public library never reproduces rates, guarantees or confidential terms.
+- Numbers: [`docs/licensing/contract-terms.csv`](https://github.com/u2giants/pop_work/blob/main/docs/licensing/contract-terms.csv), one row per Licensor, contract or schedule, rate type and property scope (wholesale, FOB, direct to consumer, distributor, CMF, minimum guarantee). Read it with `gh api repos/u2giants/pop_work/contents/docs/licensing/contract-terms.csv -H "Accept: application/vnd.github.raw"`.
+- Channels, licensed products, properties and exceptions: [`docs/licensing/key-terms.md`](https://github.com/u2giants/pop_work/blob/main/docs/licensing/key-terms.md). The file register is `docs/licensing/README.md` in the same repository.
+- A renewal replaces the earlier deal from the renewal's start date. Pick the row whose dates cover the date in question, then check property scope, channel and condition. A date match alone is not enough: a renewal can drop a Property, and some rates apply only to one Property, channel or period.
+- Marvel talent likeness adds to the contract rate; see *Talent likeness and royalty* below.
+- If the files do not answer the question, report it as Unknown. Do not infer a rate from another Licensor or an older contract.
+
 ## Talent likeness and royalty
 
 Marvel charges two additional royalty percentage points when artwork contains talent likeness. Marvel is the only Licensor with this confirmed rule. The likeness flag belongs to the specific Style Guide Asset file, never to the Character or Property.

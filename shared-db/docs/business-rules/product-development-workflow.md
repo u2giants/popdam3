@@ -172,6 +172,33 @@ authoritative record of each style's BA#. DesignFlow pushes it to ColdLion;
 ColdLion's copy is downstream and must never be pulled back into DesignFlow
 as truth. A blank DesignFlow BA# must never erase a number ColdLion already has.
 
+## Starting production before licensor approval
+
+**Settled - Albert Hazan, 2026-12-17.** Albert's words: "me or sales decides,
+but licensing has to know to bring it to our attention. it should be rare if
+we're doing our job right. designflow PLM tracking functions are supposed to
+alert us in advance when it looks like there will be trouble. If we keep
+running into a problem, the system should automatically find a pattern, for
+example: every time we do a 3D product we budget (in the stages lists) 15 days
+for sampling and it takes on average 21 days. suggest us to change the stage,
+and why."
+
+- **Who decides:** only Albert or Sales may decide to start production before
+  the licensor's approval arrives. Licensing does not make that decision.
+- **Licensing's duty:** Licensing must bring each such case to Albert's or
+  Sales' attention before production starts.
+- **It should be rare.** Frequent cases mean the schedule is wrong, not that
+  the exception is normal.
+- **Where timelines live:** licensor approval timelines are budgeted in the
+  DesignFlow PLM Stages. DesignFlow tracking should warn in advance when an
+  approval looks late, and should suggest a stage change (with the reason)
+  when actual approval times keep exceeding the budget.
+
+Evidence test: an "internal approval" (a DesignFlow licensing status value, or
+the phrase in mail) given by Licensing alone does **not** prove the start was
+authorized. It qualifies only when Albert or Sales approved first. Say
+"approval", never "sign-off".
+
 ## Proposed rules awaiting confirmation
 
 The historical PM/PIM plan describes detailed POP and Spruce transitions,

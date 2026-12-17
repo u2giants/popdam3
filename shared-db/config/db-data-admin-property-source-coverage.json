@@ -195,6 +195,17 @@
       "reason": "The creative capture carries the source identity of one already matched submissions property as provenance. It does not serve a separate Property vocabulary to the matching inventory."
     },
     {
+      "family": "sabr_creative_catalog",
+      "licensor": "Steal a Brainrot",
+      "business_purpose": "Creative style-guide assets, 2027 style guide rules, and provisional character roster",
+      "disposition": "not_applicable_no_source_property_vocabulary",
+      "table_names": [
+        "sabr_asset", "sabr_capture", "sabr_character",
+        "sabr_character_evidence", "sabr_folder", "sabr_style_guide"
+      ],
+      "reason": "The creative capture indexes edgesynology1 style-guide files and 2027 Style Guide PDF rules under the single existing ColdLion property. It carries no separate submissions Property vocabulary."
+    },
+    {
       "family": "coldlion_erp_canonical",
       "licensor": "ColdLion (POP Creations operational data)",
       "business_purpose": "Canonical operational ERP data",
