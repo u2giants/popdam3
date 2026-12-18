@@ -36,17 +36,21 @@ No setup in the table returned an error.
 | Two steps | 63 / 64 | 126 / 126 | 19 / 19 | 93 / 93 | 77 / 78 |
 | GLM 5.3 Flash | 64 / 61 | 125 / 124 | 20 / 20 | 94 / 92 | 75 / 73 |
 
-**How sure is this?** 192 of 201 has a 95% confidence interval of about 92% to 98%. One or two changed
+Gemini by licensor, exact, run 1: Marvel 66/68, Disney 40/41, Warner 31/34, NBCUniversal 19/21, Star Wars 10/10,
+Viacom 8/8, Sega 5/5, Care Bears 3/3, Paw Patrol 3/3, Strawberry Shortcake 2/3, Peanuts 2/2, One Piece 2/2,
+Sesame Street 1/1. Run 2 differed by one Care Bears design. Most licensors have too few designs to judge alone.
+
+**How sure is this?** The two runs use the same designs, so they are one measurement, not two. 192 of 201 has a 95% confidence interval of about 92% to 98%. One or two changed
 designs would put Gemini just under 95%. The gaps between the top three are small. Gemini's clearest lead is on
 several-character art and repeatability.
 
 ## Decision
 
-- **Recommended:** Gemini Decision 2. It is the only setup that reached 95% in both held-out runs.
+- **Recommended:** Gemini Decision 2. It is the only setup measured at 95% or better, and it did so in both runs.
 - **Cheaper, just short:** the two-step setup costs under half as much and missed the target by one or two
   designs. At a few thousand styles a year, the difference is under a dollar.
 - **Person check:** flag a design when any character scores from 0.20 up to 0.95. That flagged 33 of 201
-  held-out designs, and 166 of the other 168 were exactly right. This band was compared on both halves, so confirm it on new designs.
+  held-out designs, and 166 of the other 168 were exactly right. It caught 7 of the 9 wrong designs in run 1 and 8 of 10 in run 2. This band was compared on both halves, so confirm it on new designs.
 - **Nothing in production changed.**
 
 ## What made the difference
@@ -78,13 +82,16 @@ corrections would drop Gemini below 95%, and that live character lists are a lar
 suggested routing (send group art and description mismatches straight to Gemini) was simulated on the tuning
 half and did not beat the simpler two-step rule.
 
-GLM-5.4 was asked the same question; its first attempt returned no answer after nine minutes.
+GLM-5.4 also picked Gemini alone and advised against the two-step setup. Its verdict was "revise": call the result the
+best measured, not a proven 95%; publish scores by licensor; and report how many wrong designs the person check catches.
+All three are done above. It also suggested routing by design type, which the same simulation did not support.
 
 ## Before adoption
 
 1. **Character lists.** Most non-Marvel properties have few or no usable characters stored. A character missing
    from its property's list can never be picked. This is the largest gap.
-2. **A person should check a sample of the answer key,** ideally Ilona or Laura on new designs from several licensors.
+2. **A person should check a sample of the answer key,** ideally Ilona or Laura: every design a model got
+   wrong, plus about 50 that every model got right.
 3. **Wire it in** with the two-sided person check above and run it beside current practice before relying on it.
 
 ## Method
