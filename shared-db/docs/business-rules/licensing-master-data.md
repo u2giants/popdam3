@@ -31,6 +31,7 @@ Licensing Master Data consists of Licensors, Properties, Characters, Style Guide
 - `DY` and `DS` both describe the same Disney company for licensing identity. They must not create two Disney Licensors.
 
 ### Disney, Marvel, and Lucasfilm / Star Wars are three separate Licensors
+<!-- kb-decision {"id":"shared-db.licensor-identity","kind":"rule","scope":"licensor-identity","authority":"owner","date":"2026-09-14","status":"settled","source":"docs/business-rules/licensing-master-data.md#disney-marvel-and-lucasfilm--star-wars-are-three-separate-licensors","terms":["Disney","Marvel","Lucasfilm","Star Wars","Licensor","royalties","minimum guarantee","OPA"],"bindings":[],"includes":["Separate Licensor identities, royalty reporting and Minimum Guarantee tracking"],"excludes":["Merged or subordinate Licensor identities","Shared portal or corporate parent as identity","Cross-collateralized Minimum Guarantees"],"exception_to":[],"supersedes":[]} -->
 
 **Status: Settled. Authority: Albert Hazan, 2026-09-14.**
 
@@ -124,6 +125,7 @@ No refresh hard-deletes licensing Master Data.
 - Sub-licensing routes stay flat in the current Licensor model. A sub-licensor such as Desperate or FanCreations remains an ordinary Licensor record and must not be merged with the underlying brand owner merely because the names are related.
 
 ## Marvel portal authority
+<!-- kb-decision {"id":"shared-db.marvel-portal-purpose","kind":"exception","scope":"marvel-portal-purpose","authority":"owner","date":"2026-11-29","status":"settled","source":"docs/business-rules/licensing-master-data.md#marvel-portal-authority","terms":["Marvel","Disney","OPA","DCP Vault","creative assets","style guide","submissions"],"bindings":[],"includes":["DCP Vault for current Marvel creative assets and style guides","Disney OPA for Marvel submissions, approvals and submission vocabulary","Approved crosswalk for Creative label to OPA Property"],"excludes":["DCP Vault as submission authority","Shared source systems as canonical licensor identity","Unapproved creative to submission mapping"],"exception_to":["shared-db.licensor-identity"],"supersedes":[]} -->
 
 **Status: Settled. Authority: Albert Hazan, November 29, 2026. Destination verified December 3, 2026.**
 
@@ -138,6 +140,7 @@ No refresh hard-deletes licensing Master Data.
 - OPA is the Submissions workflow for Disney, Marvel, Lucasfilm / Star Wars, and Pixar. Marvel submissions remain under the Disney OPA branch by business rule.
 
 ### OPA cannot separate Marvel from Disney
+<!-- kb-decision {"id":"shared-db.opa-disney-branch","kind":"exception","scope":"opa-disney-branch","authority":"owner","date":"2026-11-12","status":"settled","source":"docs/business-rules/licensing-master-data.md#opa-cannot-separate-marvel-from-disney","terms":["Disney","Marvel","OPA","submission branch","signed contract","Lucasfilm"],"bindings":[],"includes":["Marvel submissions use Disney creation branch","Signed contract schedule governs Disney versus Marvel Property placement","Lucasfilm retains its separate OPA branch and contract agreement rule"],"excludes":["Disney branch label as proof of Disney ownership","Portal grouping as canonical licensor identity"],"exception_to":["shared-db.licensor-identity"],"supersedes":[]} -->
 
 **Status: Settled. Authority: Albert Hazan, 2026-08-31. Reaffirmed 2026-11-12 — do NOT ask Albert again whether the contract may place OPA Properties ([owner-rulings §6.36](../owner-rulings-part-4.md#636-owner-ruling--the-signed-contract-places-opa-properties-under-disney-marvel-or-star-wars-do-not-re-ask-albert-hazan-2026-08-31-reaffirmed-2026-11-12)).**
 

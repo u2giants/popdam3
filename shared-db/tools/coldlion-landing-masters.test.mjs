@@ -40,6 +40,32 @@ test("merchandise detail identity includes category so live categories cannot co
   assert.equal(projected.rows[0].mg_category,"");
 });
 
+test("merchandise details are fetched once without active and preserve blank, Y, and N",async()=>{
+  const spec=MASTER_SPECS.merch_group_detail;
+  const calls=[];
+  const rows=[
+    sourceFor(spec,{companyCode:"EDGEHOME",divisionCode:"CW001",mgTypeCode:"04",mgCategory:"",mgCode:"BLANK",active:""}),
+    sourceFor(spec,{companyCode:"EDGEHOME",divisionCode:"CW001",mgTypeCode:"04",mgCategory:"",mgCode:"YES",active:"Y"}),
+    sourceFor(spec,{companyCode:"EDGEHOME",divisionCode:"CW001",mgTypeCode:"04",mgCategory:"",mgCode:"NO",active:"N"}),
+  ];
+  const fetchImpl=async(rawUrl)=>{
+    const url=new URL(rawUrl);
+    if(url.pathname==="/EhpApi/merchGroupDetails"){
+      calls.push(url.searchParams.has("active")?url.searchParams.get("active"):null);
+      return{ok:true,status:200,text:async()=>JSON.stringify(rows)};
+    }
+    const endpoint=url.pathname.replace("/EhpApi","");
+    const other=Object.values(MASTER_SPECS).find((candidate)=>candidate.endpoint===endpoint)??Object.values(ITEM_SPECS).find((candidate)=>candidate.endpoint===endpoint);
+    const itemRows=endpoint==="/items"?[sourceFor(other,{companyCode:"EDGEHOME",divisionCode:"CW001",itemNo:"I1"})]:[];
+    const body=other.paged?{content:itemRows,number:0,size:2000,numberOfElements:itemRows.length,totalElements:itemRows.length,totalPages:1,last:true}:itemRows;
+    return{ok:true,status:200,text:async()=>JSON.stringify(body)};
+  };
+  const result=await collectMasters({companyCode:"EDGEHOME",apiKey:"hidden",fetchOptions:{fetchImpl,pauseMs:0}});
+  assert.deepEqual(calls,[null]);
+  const detail=result.loads.find((load)=>load.table==="merch_group_detail");
+  assert.deepEqual(detail.rows.map((row)=>row.active),[null,"Y","N"]);
+});
+
 test("master URL emits only declared parameters supplied by its caller",()=>{
   assert.equal(masterUrl("/seasons",{companyCode:"SYNCO",divisionCode:"SD001",active:"N"}).search,"?companyCode=SYNCO&divisionCode=SD001&active=N");
 });

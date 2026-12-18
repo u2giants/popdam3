@@ -35,7 +35,10 @@ export const MASTER_SPECS = Object.freeze({
     ignored: ["createdUser","modUser"],
   },
   merch_group_detail: {
-    endpoint: "/merchGroupDetails", key: ["company_code","division_code","mg_type_code","mg_category","mg_code"], paged: false, active: true,
+    // Live proof 2026-12-17: active=Y/N silently omits 681 blank-active rows
+    // (including 522+ MG04 sizes and blank-flag MG09 rows); omitting active
+    // returns Y, N, and blank together. Owner ruling 2026-11-03: blank means active.
+    endpoint: "/merchGroupDetails", key: ["company_code","division_code","mg_type_code","mg_category","mg_code"], paged: false,
     fields: [f("companyCode","company_code"),f("divisionCode","division_code"),f("mgTypeCode","mg_type_code"),f("mgCode","mg_code"),...common,f("mgDesc","mg_desc"),f("itemNoCode","item_no_code"),f("mgCategory","mg_category","keytext"),f("mgCode2","mg_code2"),f("active","active")],
     ignored: ["createdUser","modUser"],
   },

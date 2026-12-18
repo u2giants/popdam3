@@ -10,8 +10,9 @@ read-when: modelling POP operations from product idea to customer receipt, or de
 **Status:** Settled
 
 **Authority:** owner statement, Albert Hazan, chat, 2026-12-13. It applies to
-every section below. Quotation marks show his exact words; everything else is a
-plain restatement. A detail the statement did not give is marked Unknown.
+every section below unless a section states a later dated authority. Quotation
+marks show his exact words; everything else is a plain restatement. A detail
+the statement did not give is marked Unknown.
 
 ## OPS-1 Coldlion is the ERP maker and POP's BPO provider
 
@@ -40,6 +41,7 @@ under OPS-1).
 merchandise shipments begin.
 
 ## OPS-3 How POP learns a customer received goods
+<!-- kb-decision {"id":"shared-db.invoice-delivery-evidence","kind":"rule","scope":"invoice-delivery-evidence","authority":"owner","date":"2026-12-13","status":"settled","source":"docs/business-rules/company-operations-and-systems-of-record.md#ops-3-how-pop-learns-a-customer-received-goods","terms":["invoice","POD","delivery","received quantity","full order","ColdLion"],"bindings":[],"includes":["ColdLion invoice implies proof of delivery for its billed goods by the invoice date","Handoff party supplies customer receipt evidence"],"excludes":["Partial invoice as proof of complete delivery","Exact customer receipt date inferred from invoice date","Warehouse receiving as proof of customer receipt"],"exception_to":[],"supersedes":[]} -->
 
 POP learns of receipt "from whoever hands it off to them, could be a trucker,
 the ocean carrier, a warehouse, etc. It's then logged in Coldlion ERP." A
@@ -65,6 +67,47 @@ shipping term in
 expected roughly 2-3 weeks from 2026-12-13. Until it delivers data, software
 must not infer customer receipt from a shipment or carrier estimate. An invoice
 proves proof of delivery arrived (above), not the full received quantity.
+
+### ColdLion billing ownership and billing granularity
+
+**Status: Settled.**
+**Authority:** owner statement, Albert Hazan, chat, 2026-12-18 (11:27 AM EST — ownership); JamieLynn (ColdLion), relayed by Albert Hazan, chat, 2026-12-18 (11:47 AM EST — billing granularity). Effective: 2026-12-18.
+
+**Exact business question:** "Does ColdLion bill each order line after that
+line's delivery proof, or the whole order at once?"
+
+**Owner's exact words on authority (Albert Hazan, 2026-12-18 11:27 AM EST):**
+"i asked Jamielynn your billing question as this is her/coldlion's domain
+(document that)"
+
+**Billing-owner answer (JamieLynn, ColdLion, relayed by Albert Hazan,
+2026-12-18 11:47 AM EST):** "Per line based on invoiced sales in a month."
+
+- **Settled (owner ruling, Albert Hazan, 2026-12-18 11:27 AM EST):** JamieLynn
+  (ColdLion) is the business authority and process owner for ColdLion billing
+  rules, including ColdLion billing granularity. Questions about ColdLion
+  billing behavior route to JamieLynn rather than POP internal staff or
+  inference from ERP records.
+- **Settled (JamieLynn, ColdLion, relayed by Albert Hazan, 2026-12-18 11:47 AM
+  EST):** ColdLion bills **per order line based on invoiced sales in a month**,
+  not the whole order at once. Together with OPS-3 ("Coldlion bills customers
+  only after proof of delivery arrives"), a ColdLion customer invoice aligned
+  to an order line reflects per-line billing based on invoiced sales in that
+  month after proof of delivery arrived for that billed line.
+
+#### What this changes
+
+- **Authority under OPS-1 and OPS-3:** Accounting and invoicing sit with
+  ColdLion as POP's BPO provider (OPS-1), and ColdLion bills only after proof
+  of delivery arrives (OPS-3). This ruling names **JamieLynn (ColdLion)** as
+  the specific business authority for ColdLion billing rules and settles
+  billing granularity as **per line based on invoiced sales in a month**.
+- **How applications read per-line invoices:** Applications such as The Oracle
+  may treat per-line invoice matching as aligned with settled ColdLion billing
+  granularity. OPS-3's quantity boundary still applies: an aligned invoice
+  shows proof of delivery arrived for the billed line, and the invoice quantity
+  is the billed quantity rather than proof that the full ordered quantity was
+  received.
 
 ## OPS-4 Product ideas
 
