@@ -243,4 +243,4 @@ character, and a green fill (`00B050`) marks the picks. Treat it as read-only.
   first test they agreed on 108 of 136 designs and that answer was exact on 107 and 108.
 - Narrowing depends on the style's property being right, and on the green lists being complete.
 - SubQ and Luna costs are estimates from list prices, not bills.
-- Decided 2026-12-18: nothing is adopted in production until Albert sees the next result.
+- Nothing is adopted in production. Albert has not yet answered section 0, item 2.
