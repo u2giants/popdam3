@@ -86,7 +86,8 @@ Packaging and product are separate licensing workstreams and are never
 evaluated against each other for moves. A product status is compared only with
 product statuses, and a packaging status only with packaging statuses. Moving
 from a product status to a packaging status, or the reverse, is never a
-backwards move. Within each workstream the backwards rule above applies in full.
+backwards move. The separation still holds. The backwards restriction that once
+applied within each workstream was retired on 2026-10-21.
 
 ### Verified delegated requests
 
@@ -109,13 +110,15 @@ request does not supply or replace that person’s role.
 
 This settles the requester side of the licensing-status rule: a verified
 delegate may submit for a named Sales or Design requester. It leaves the other
-conditions above unchanged, including the requirement that a Licensing Manager
-approve and apply a backwards move. The business decision does not prescribe a
+conditions above unchanged, which at the time included a Licensing Manager
+approving and applying a backwards move (retired 2026-10-21). The business decision does not prescribe a
 technical verification method.
 
 ### What this changes
 
-This is the only controlling rule for backwards licensing-status movement. It
+**Historical (retired 2026-10-21).** This described the retired restriction. It must not be applied.
+
+This was the only controlling rule for backwards licensing-status movement. It
 replaces earlier long enumerations of allowed status pairs and any reading that
 permits free jumps to an arbitrary earlier status. Applications must implement
 all five conditions; a business reason alone is not enough, and a Licensing
@@ -216,8 +219,8 @@ is historical evidence, not the official current rule.
 
 ## Unknowns to collect
 
-- The complete current POP lifecycle, including required approvals. (Rollback
-  paths for licensing status are settled above; rollback for other statuses is
+- The complete current POP lifecycle, including required approvals. (Licensing
+  status may move in any order, as settled above; rollback for other statuses is
   still open.)
 - The complete current Spruce lifecycle.
 - Which job owns each next action.

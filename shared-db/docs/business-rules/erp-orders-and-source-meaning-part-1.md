@@ -478,9 +478,9 @@ Consequences that are Settled:
   disclosed** — only the computed result. Do not re-derive an invoiced or shipped quantity here.
 - **A zero open or unshipped quantity on an invoiced line is a true zero**, not missing history:
   once a line is invoiced, open and unshipped drop to zero unless the shipment was short or partial.
-- **This test cannot currently be applied**, because the feed returns nothing for invoice number,
-  invoiced quantity, shipped quantity, shipped amount or invoice date on historical rows. Until
-  those carry values, whether a historical zero is a true zero remains **Unknown row by row**.
+- **Historical, corrected 2026-08-28:** an earlier reading said this test could not be applied because
+  historical rows carried no invoice values. That was our measurement fault. Historical zeros are
+  true zeros; see [What ColdLion computes](erp-orders-and-source-meaning-part-2.md#what-coldlion-computes-and-what-it-refuses-to-explain).
 
 ## Negative quantities are valid business data
 
@@ -528,7 +528,8 @@ and it is done by owner decision, never by an automated mapping.
 - **History begins 2019-01-01.** That is the load boundary. (Restated by Albert, 2026-08-20.)
 - **A production line reference now separates real lines from duplicates** in production history; a
   duplicated production reference number was the original cause. (2026-08-17)
-- **The history feed is capped at a seven-day window**, inclusive. ColdLion advises narrowing to a
+- **The history feed was capped at a seven-day window**, inclusive. For order history the cap was
+  gone by 2026-10-16 (see *How a new order enters the system*). ColdLion advises narrowing to a
   single day when a call is slow. There is no other hidden filter. (2026-08-17, 2026-08-26)
 - **Production stage has exactly three values:** issued, in transit, and received. All three carry
   real rows, and the stage is now returned by the feed rather than assumed from the request.

@@ -62,6 +62,11 @@ rows **remained** after each step on the measurement date.
 | Not an assortment or a bookkeeping row | **214** | Exclude prepack heads, prepack members, and rows whose description or item number identifies an ERP charge line. |
 | Recent, real style numbers | **23** | Keep items created in 2022 or later (`createdTime`, owner ruling below). **Exclude every seven-character style number**, even on a recent item. |
 
+**Unknown:** the seven-character step was part of the 2026-09-07 measurement. No
+owner ruling or reason for it is recorded. It does not identify assortments, which
+are decided by membership and never by number shape (method rule 3 below). Apply it
+to reproduce this method, and report the rows it removes separately.
+
 By year the 23 split **2022: 2, 2023: 6, 2024: 2, 2025: 7, 2026: 6**. That is
 **flat**. An earlier report that the problem was getting worse every year was
 built on the wrong field and is withdrawn.

@@ -38,6 +38,7 @@ Customer status has two separate meanings that must not be conflated:
 Changing a CRM workflow label does not establish that POP has done business with the Customer.
 
 ## Contacts and departments
+<!-- kb-decision {"id":"shared-db.buyer-eligibility","kind":"rule","scope":"buyer-eligibility","authority":"owner","date":"2026-12-17","status":"settled","source":"docs/business-rules/customers-contacts-and-organizations.md#contacts-and-departments","terms":["buyer","Excel","export","import","department mapping","contact"],"bindings":["src/features/crm/buyerEligibility.ts","src/features/crm/buyerExcel.ts"],"includes":["Company relationships currently labeled Active Customer or Potential Customer","Eligibility rechecked before import","Department belongs to the qualifying company"],"excludes":["Other, missing or unknown company status","Unlinked contacts","Legacy Buyer type, title, department or domain as proof","Cross-company department mapping"],"exception_to":[],"supersedes":[]} -->
 
 **Buyer eligibility — Settled by Albert Hazan, 2026-12-17.** Who belongs in a buyer workflow? A contact qualifies only through a relationship with a company currently labeled Active Customer or Potential Customer. Evaluate each company relationship separately. A department, job title or email domain cannot establish eligibility. Exclude missing, unknown and other statuses. Apply the same rule to exports and recheck before imports. A buyer mapping must stay within the qualifying company.
 
