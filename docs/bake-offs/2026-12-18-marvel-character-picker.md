@@ -58,7 +58,7 @@ exactly right on 107 and 108 of them. On recent styles they agreed on 68 and 67 
 
 ## Not tested
 
-- `google/gemini-decision-2`: blocked by the OpenRouter model guardrail on both keys tried. The guardrail was not changed.
+- `google/gemini-decision-2`: blocked by the OpenRouter model guardrail on both keys tried (404, `model-ignored-by-guardrail`). The `~google/gemini-decision-latest` alias fails the same way. The guardrail was not changed.
 - `google/gemma-4-31b-it:free`: every call tried returned 429, rate-limited in the provider's shared free pool.
 - `nvidia/nemotron-3.5-super-vl:free`: every call tried returned 503, "content safety screening is temporarily unavailable".
 - The guardrail also blocks the paid routes of the last two. No other model was substituted.
@@ -72,6 +72,9 @@ The free-model run was stopped after two designs each had failed eight tries, pl
   before scoring because their characters cannot be read at thumbnail size.
 - **Candidates:** 96 distinct characters, from the rows the licensing team marked green in their mapping
   workbook, with civilian and costume names merged.
+  **The list was not narrowed by property:** every design was offered all 96, with the property given only as text.
+  A Spider-Man style has 12 green rows of its own, so a narrower list is the first follow-up test
+  ([#2004](https://github.com/u2giants/popdam3/issues/2004)).
 - **Answer key:** Claude Opus 5.5 labeled the pictures and froze the key before reading any run answers, except
   for one connection-test design. **No person has checked it.** Doubtful characters were marked optional and
   count neither way. After a first scoring, designs where most models disagreed with the key were reviewed and
