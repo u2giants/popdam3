@@ -1,11 +1,14 @@
 ---
 summary: Eleven-model bake-off picking Marvel characters from artwork; GLM 5.3 Flash and Muse Ember 1.1 lead, and every decision model tested trails them.
 kind: decision
-status: current
+status: superseded
 read-when: choosing a model to identify licensed characters in artwork, or pre-filling Disney/Marvel submission characters
 ---
 
 # Marvel character picker (2026-12-18)
+
+> **Superseded** by [round 2](2026-12-18-all-licensor-character-picker.md), which covers all licensors, narrows the
+> list by property, and includes Gemini Decision 2. The cost figures below were corrected the same day.
 
 **Question:** can a model look at a new style's artwork and pick its Marvel characters from the list the
 licensing team actually submits? Albert named the candidates: five decision models, with six LLMs for comparison.
@@ -20,7 +23,7 @@ Each cell shows run 1 / run 2.
 | **GLM 5.3 Flash** | LLM | 122 / 123 | 96.5% / 96.5% | 13 / 11 | 0 / 0 | 112/136 | 0.8 / 0.9 | 2.9 / 2.5 | 0.14 |
 | **Muse Ember 1.1** | LLM | 121 / 122 | 95.8% / 96.2% | 13 / 12 | 0 / 0 | 117/136 | 1.4 / 1.3 | 7.6 / 6.1 | 0.22-0.26 |
 | DeepSeek V4.1 Flash 1214 | LLM | 110 / 110 | 85.2% / 85.8% | 23 / 16 | 3 / 4 | 110/130 | 1.8 / 1.6 | 24.9 / 19.5 | 0.29-0.32 |
-| GPT-6 Luna | LLM | 108 / 111 | 87.2% / 89.2% | 21 / 18 | 0 / 0 | 107/136 | 2.7 / 2.7 | 6.1 / 6.6 | 0.21 est. |
+| GPT-6 Luna | LLM | 108 / 111 | 87.2% / 89.2% | 21 / 18 | 0 / 0 | 107/136 | 2.7 / 2.7 | 6.1 / 6.6 | 0.15 |
 | SubQ Snap 1.3 | decision | 92 / 92 | 86.5% / 86.5% | 91 / 91 | 0 / 0 | 136/136 | 0.5 / 0.7 | 0.8 / 1.1 | 0.38 est. |
 | Liquid D1.3 Ultra | decision | 77 / 77 | 94.0% / 94.0% | 176 / 176 | 0 / 0 | 136/136 | 0.4 / 0.4 | 0.9 / 0.9 | 0.39 |
 | Drex Max v2 | decision | 75 / 75 | 90.5% / 90.5% | 174 / 174 | 0* / 0 | 136/136 | 1.4 / 1.1 | 1.8 / 1.4 | 0.72 |
@@ -98,8 +101,10 @@ The free-model run was stopped after two designs each had failed eight tries, pl
 | SubQ | `subq-snap-1.3` | SubQ `/v1/systemone` |
 | Liquid, Drex, ScaleDown | `liquid/d1.3-ultra`, `nace-ai/drex-max-v2`, `scaledown/classify-1` | OpenRouter `/api/alpha/decisions` |
 
-OpenRouter hosts were not pinned. Costs are OpenRouter's reported cost. SubQ is estimated at $0.04 per million
-input tokens, and Luna at OpenRouter's list price.
+OpenRouter hosts were not pinned. Costs are OpenRouter's reported cost. Luna is Straitly's reported cost; it was first
+logged as $0.21, a list-price estimate that was too high. SubQ is its token count at its list price, $0.04 per million
+input tokens and $0 output. SubQ's price was right, but the test made it look dear: the full instruction was repeated in
+all 96 questions, about 9,400 tokens a design against about 1,100 for GLM.
 
 ## Gap found in the candidate list
 
