@@ -19,6 +19,7 @@ repository keeps a discoverable home for bake-off evidence. This folder is PopDA
 
 | Date (EST) | Task | Compared | Winner / decision | Record |
 |---|---|---|---|---|
+| 2026-12-18 | Marvel character picker from artwork | Liquid D1.3 Ultra, SubQ Snap 1.3, Drex Max v2, ScaleDown classify, GLM 5.3 Flash, Muse Ember 1.1, DeepSeek 1214, GPT-6 Luna (Gemini Decision 2, Gemma free and Nemotron free could not run) | **GLM 5.3 Flash and Muse Ember 1.1** lead at about 90% exact; best decision model 68%. Recommended, not adopted | [Record](2026-12-18-marvel-character-picker.md) |
 | 2026-12-17 | Licensor identity blind baseline | Codex Sol medium and Antigravity Gemini 3.1 Pro on Linux | Correct outputs 1/2 and 1/2. Primary section reads 2/2 and 1/2. Retain existing checks. | [Independent pilot evidence and repeat trials](https://github.com/popcre/ai-devops/blob/main/evals/bakeoffs/repo-knowledge/README.md) |
 | 2026-12-10 | Master Data matching, round 2 | Liquid D1.3 Ultra, ScaleDown classify, SubQ Snap 1.3 | **Liquid D1.3 Ultra** (96.2% right, 0 wrong); replaces Jev | [Record](2026-12-10-master-data-matching-decision-models.md) |
 | 2026-12-10 | Master Data matching, round 1 | Jev, GPT-6 Luna, Claude Haiku 5.5, GLM 5.3 Flash, DeepSeek V4.1 Flash, SubQ Savant 1.4, Muse Ember 1.1 | GPT-6 Luna recommended; superseded by round 2 | [Record](2026-12-10-master-data-match-ranking-bakeoff.md) |
