@@ -9,6 +9,12 @@ read-when: mapping DC, Harry Potter, or Warner Bros in licensor/property tables
 
 **Decided by:** Albert Hazan, 2026-11-01
 
+Settled decision: DC and Harry Potter are properties under Warner Bros, not standalone licensors.
+
+Evidence: docs/decisions/2026-11-01-dc-harry-potter-under-warner-bros.md
+
+<!-- kb-decision {"id":"shared-db.dc-harry-potter-under-warner-bros-dc-and-harry-potter-are-properties-under-warner-bros-6-34","kind":"rule","scope":"dc-harry-potter-under-warner-bros","authority":"application","date":"2026-12-19","status":"settled","source":"docs/decisions/2026-11-01-dc-harry-potter-under-warner-bros.md#dc-and-harry-potter-are-properties-under-warner-bros-634","terms":["dc harry potter under warner bros","mapping DC, Harry Potter, or Warner Bros in licensor/property tables"],"bindings":["docs/decisions/2026-11-01-dc-harry-potter-under-warner-bros.md"],"includes":["DC and Harry Potter are properties under Warner Bros, not standalone licensors."],"excludes":["Do not override this settled decision without a newer equal-or-higher authority ruling."],"exception_to":[],"supersedes":[]} -->
+
 ## Decision
 
 DC and Harry Potter are properties belonging to licensor Warner Bros, not separate licensors.

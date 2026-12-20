@@ -9,6 +9,12 @@ read-when: evaluating whether to deactivate unused or legacy ColdLion properties
 
 **Decided by:** Albert Hazan, 2026-11-13
 
+Settled decision: Do not inactivate ColdLion Property values right now; Ilona and Laura will decide later.
+
+Evidence: docs/decisions/2026-11-13-no-coldlion-property-inactivation-now.md
+
+<!-- kb-decision {"id":"shared-db.no-coldlion-property-inactivation-now-no-coldlion-property-values-are-inactivated-now-6-39","kind":"rule","scope":"no-coldlion-property-inactivation-now","authority":"application","date":"2026-12-19","status":"settled","source":"docs/decisions/2026-11-13-no-coldlion-property-inactivation-now.md#no-coldlion-property-values-are-inactivated-now-639","terms":["no coldlion property inactivation now","evaluating whether to deactivate unused or legacy ColdLion properties"],"bindings":["docs/decisions/2026-11-13-no-coldlion-property-inactivation-now.md"],"includes":["Do not inactivate ColdLion Property values right now; Ilona and Laura will decide later."],"excludes":["Do not override this settled decision without a newer equal-or-higher authority ruling."],"exception_to":[],"supersedes":[]} -->
+
 ## Decision
 
 Keep existing ColdLion Property values active for now; Ilona and Laura will review and decide on any inactivations later (~3 months).

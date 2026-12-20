@@ -9,6 +9,12 @@ read-when: provisioning database access, roles, or credentials
 
 **Decided by:** Albert Hazan, 2026-09-23
 
+Settled decision: Do not create new direct Postgres database logins; use sanctioned service/application access paths.
+
+Evidence: docs/decisions/2026-09-23-no-new-direct-database-logins.md
+
+<!-- kb-decision {"id":"shared-db.no-new-direct-database-logins-no-new-direct-database-logins-6-21","kind":"rule","scope":"no-new-direct-database-logins","authority":"application","date":"2026-12-19","status":"settled","source":"docs/decisions/2026-09-23-no-new-direct-database-logins.md#no-new-direct-database-logins-621","terms":["no new direct database logins","provisioning database access, roles, or credentials"],"bindings":["docs/decisions/2026-09-23-no-new-direct-database-logins.md"],"includes":["Do not create new direct Postgres database logins; use sanctioned service/application access paths."],"excludes":["Do not override this settled decision without a newer equal-or-higher authority ruling."],"exception_to":[],"supersedes":[]} -->
+
 ## Decision
 
 Do not create new direct database login roles for users or ad-hoc workflows.

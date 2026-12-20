@@ -9,6 +9,12 @@ read-when: mapping or storing division identifiers across ColdLion and DesignFlo
 
 **Decided by:** Albert Hazan, 2026-08-19
 
+Settled decision: ColdLion division codes (CW001, SP001, EH001, EP001) are canonical; DesignFlow numeric division IDs do not enter Supabase.
+
+Evidence: docs/decisions/2026-08-19-coldlion-division-code-only.md
+
+<!-- kb-decision {"id":"shared-db.coldlion-division-code-only-coldlion-division-code-is-the-only-division-ep001-filtered-from-new-inge","kind":"rule","scope":"coldlion-division-code-only","authority":"application","date":"2026-12-19","status":"settled","source":"docs/decisions/2026-08-19-coldlion-division-code-only.md#coldlion-division-code-is-the-only-division-ep001-filtered-from-new-ingest-61b-617","terms":["coldlion division code only","mapping or storing division identifiers across ColdLion and DesignFlow"],"bindings":["docs/decisions/2026-08-19-coldlion-division-code-only.md"],"includes":["ColdLion division codes (CW001, SP001, EH001, EP001) are canonical; DesignFlow numeric division IDs do not enter Supabase."],"excludes":["Do not override this settled decision without a newer equal-or-higher authority ruling."],"exception_to":[],"supersedes":[]} -->
+
 ## Decision
 
 Use ColdLion division codes exclusively; DesignFlow's legacy numeric division IDs (1, 2, 7, 9) are wrong and do not come to Supabase. Historical `EP001` rows remain as-is, while `EP001` is filtered out of new ingest.
