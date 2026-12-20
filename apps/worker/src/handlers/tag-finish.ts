@@ -2,6 +2,9 @@
  * Deterministic clean-up of a model's tag result, run after the model call so
  * these rules spend no tokens. Owner rules from 2026-11-03 (issue #680).
  */
+/** Exclude retired labels and artwork descriptors from the licensor character list. */
+export const NOT_A_CHARACTER = /do not use|\b(?:dnu|discontinued|logo)\b|no character likeness|no reportable elements|\(general\)|\bno likeness\b|\bwith likeness\b|general \(no name|film elements/i;
+
 export const GROUP_SHOT_TAG = "group shot";
 /** Owner ruling Nov 3, 2026: "group shot" is itself a character. It belongs to no licensor. */
 export const GROUP_SHOT_CHARACTER_ID = "90f4dfa8-b4f9-4880-b2f7-e772f5e40ca7";
