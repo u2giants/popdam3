@@ -33,6 +33,7 @@ import { handleShortenItemDescriptions } from "./handlers/item-short-description
 import { handleRichPdfExtract } from "./handlers/rich-pdf.js";
 import { handlePopSGFileTags, processPendingPopSGTags } from "./handlers/popsg-tags.js";
 import { maybeQueueAutoTagging } from "./auto-tag-new.js";
+import { maybeSuggestCharacters } from "./handlers/character-prefill.js";
 import { handlePopSGAiTag } from "./handlers/popsg-ai-tag.js";
 import { maybeMirrorSeaDrive } from "./handlers/seadrive-mirror.js";
 import { handleEmbedSearch } from "./handlers/embed-search.js";
@@ -916,6 +917,7 @@ export async function tick(): Promise<void> {
   } catch (error) {
     logger.warn("tick: automatic new-file tagging check failed; continuing", { error: String(error) });
   }
+  maybeSuggestCharacters();
 
   // Load all operations
   const { data: configRow, error: configErr } = await withDependencyTimeout("Bulk operation acknowledgement reconciliation", client

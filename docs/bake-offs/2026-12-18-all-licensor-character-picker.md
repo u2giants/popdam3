@@ -121,6 +121,24 @@ All three are done above. It also suggested routing by design type, which the sa
 - **Free models:** Gemma 4 31B free returned 429 and Nemotron 3.5 Super VL free returned 503 on every design
   finished before the run was stopped (12 each). Neither could be scored.
 
+## Check against real submissions (2026-12-19)
+
+The saved Gemini answers were compared with the characters staff ticked on past Disney OPA submissions of the same
+designs. 86 Marvel designs had a readable form (six more were cut short and left out). No model ran again.
+
+| Compared | Exact match |
+|---|---|
+| Gemini with this record's answer key | 84 of 86 |
+| Gemini with what staff ticked | 62 of 86 (72%) |
+| This record's answer key with what staff ticked | 60 of 86 (70%) |
+
+The forms are not perfect either: some text is cut off, some forms cover several styles, and staff often tick the
+property's hero when only a fist or logo is shown. Still, 72% is clearly below 95%. **Until people have checked the
+answer key, every pre-filled character must be confirmed by a person, even when the model is sure.**
+
+Ilona and Laura were sent 141 pictures to check on 2026-12-19: the 91 designs that at least one model missed and 50
+that every model got right. The scores above will be redone from their answers.
+
 ## Evidence archive
 
 1Password `vibe_coding` document `cbhdwanbxd5oqvd7yzf5gaeqji`, "PopDAM bake-off evidence 2026-12-18 round 2

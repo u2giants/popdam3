@@ -1,5 +1,6 @@
 /**
- * Decision-model client for single-choice sorting (ERP product categories).
+ * Decision-model client: single-choice sorting (ERP product categories) and
+ * yes/no questions about a picture (character pre-fill).
  *
  * Decision models answer a structured `choice` question in one forward pass
  * with a probability for every option and no generated text. Two routes:
@@ -81,4 +82,52 @@ export async function decideChoice(opts: {
   const p = answer?.probabilities?.[choice];
   const probability = typeof p === "number" && Number.isFinite(p) ? Math.min(1, Math.max(0, p)) : 0;
   return { choice, probability };
+}
+
+/**
+ * Asks several yes/no questions about one picture and returns the probability of
+ * "yes" per question id. OpenRouter only: it is the route that takes a picture
+ * with many questions. Every question must come back with a score, or it throws.
+ */
+export async function decideYesNo(opts: {
+  model: string;
+  apiKey: string;
+  state: string;
+  imageDataUrl: string;
+  questions: Record<string, string>;
+  timeoutMs?: number;
+  fetchImpl?: typeof fetch;
+}): Promise<Record<string, number>> {
+  if (isSubqDirectModel(opts.model)) throw new DecisionError("Picture questions need an OpenRouter decision model");
+  await requirePooledModel(opts.model);
+  const directive = await getProviderRegistryDirective(opts.model, ["image"]);
+  if (!directive.loaded) throw new DecisionError(PROVIDER_REGISTRY_UNAVAILABLE, 503);
+  const ids = Object.keys(opts.questions);
+  const body: Record<string, unknown> = {
+    model: opts.model,
+    state: [{ type: "text", text: opts.state }, { type: "image_url", image_url: { url: opts.imageDataUrl } }],
+    questions: Object.fromEntries(ids.map((id, i) => [`c${i}`, { type: "noul", instructions: opts.questions[id] }])),
+  };
+  const provider = mergeProviderWithRegistry(undefined, directive);
+  if (provider) body.provider = provider;
+  let response: Response;
+  try {
+    response = await (opts.fetchImpl ?? fetch)(OPENROUTER_DECISIONS_URL, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${opts.apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(opts.timeoutMs ?? 60_000),
+    });
+  } catch (e) {
+    throw new DecisionError(`Decision call failed: ${e instanceof Error ? e.name : "network error"}`);
+  }
+  if (!response.ok) throw new DecisionError(`Decision model returned HTTP ${response.status}`, response.status);
+  const data = await response.json().catch(() => null) as
+    { answers?: Record<string, { noul?: unknown; probability?: unknown }> } | null;
+  return Object.fromEntries(ids.map((id, i) => {
+    const answer = data?.answers?.[`c${i}`];
+    const score = answer?.noul ?? answer?.probability;
+    if (typeof score !== "number" || !Number.isFinite(score)) throw new DecisionError("Decision response is missing a score");
+    return [id, Math.min(1, Math.max(0, score))];
+  }));
 }
