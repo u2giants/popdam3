@@ -194,7 +194,7 @@ because rare names ("Masked Marvel", "Superior Spider-Man") drew false maybes, a
 **Live since 2026-12-20, 2:58 PM EST.** All 92 new licensed styles were asked again; none had been confirmed by a person.
 The 15 of 16 Marvel styles that show a character now name the right main ones, checked by eye. Eight Avengers Doomsday
 styles had no characters to choose from before. Seven now do, and the eighth shows only text. Most Marvel styles
-(15 of 16) still go to a person, because Doomsday, Venom and guest characters are not on the licensing team's list.
+(14 of 16) still go to a person, because Doomsday, Venom and guest characters are not on the licensing team's list.
 
 ## Evidence archive
 
