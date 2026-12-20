@@ -9,6 +9,12 @@ read-when: handling a stale structural claim or abandoned workstream
 
 **Decided by:** Albert Hazan, 2026-11-02
 
+Settled decision: A structural claim or session idle for 10 days may be taken over by a fresh session.
+
+Evidence: docs/decisions/2026-11-02-idle-claim-takeover-10-days.md
+
+<!-- kb-decision {"id":"shared-db.idle-claim-takeover-10-days-claims-idle-for-10-days-may-be-taken-over-6-35","kind":"rule","scope":"idle-claim-takeover-10-days","authority":"application","date":"2026-12-19","status":"settled","source":"docs/decisions/2026-11-02-idle-claim-takeover-10-days.md#claims-idle-for-10-days-may-be-taken-over-635","terms":["idle claim takeover 10 days","handling a stale structural claim or abandoned workstream"],"bindings":["docs/decisions/2026-11-02-idle-claim-takeover-10-days.md"],"includes":["A structural claim or session idle for 10 days may be taken over by a fresh session."],"excludes":["Do not override this settled decision without a newer equal-or-higher authority ruling."],"exception_to":[],"supersedes":[]} -->
+
 ## Decision
 
 If a session holding a claim has been idle for 10 days, a fresh session may take it over rather than waiting indefinitely.

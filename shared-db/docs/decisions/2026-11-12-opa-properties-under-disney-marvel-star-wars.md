@@ -9,6 +9,12 @@ read-when: assigning Disney OPA properties to a parent licensor
 
 **Decided by:** Albert Hazan, 2026-08-31 (reaffirmed 2026-11-12)
 
+Settled decision: The signed contract places Disney OPA Properties under Disney, Marvel, or Star Wars; do not re-ask Albert.
+
+Evidence: docs/decisions/2026-11-12-opa-properties-under-disney-marvel-star-wars.md
+
+<!-- kb-decision {"id":"shared-db.opa-properties-under-disney-marvel-star-wars-signed-contract-places-opa-properties-under-disney-marvel-or-star","kind":"rule","scope":"opa-properties-under-disney-marvel-star-wars","authority":"application","date":"2026-12-19","status":"settled","source":"docs/decisions/2026-11-12-opa-properties-under-disney-marvel-star-wars.md#signed-contract-places-opa-properties-under-disney-marvel-or-star-wars-636","terms":["opa properties under disney marvel star wars","assigning Disney OPA properties to a parent licensor"],"bindings":["docs/decisions/2026-11-12-opa-properties-under-disney-marvel-star-wars.md"],"includes":["The signed contract places Disney OPA Properties under Disney, Marvel, or Star Wars; do not re-ask Albert."],"excludes":["Do not override this settled decision without a newer equal-or-higher authority ruling."],"exception_to":[],"supersedes":[]} -->
+
 ## Decision
 
 Disney OPA properties belong under Disney, Marvel, or Star Wars per the signed contract. Do not re-ask Albert to classify them.

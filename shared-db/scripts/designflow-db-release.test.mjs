@@ -135,6 +135,18 @@ test('open release PRs into main get their own verify-only status', async () => 
   const drift = await runObserver(d.policy, d.io);
   assert.equal(drift[1].status, 'blocked'); assert.ok(!d.effects.some(x => Array.isArray(x) && x[1] === pr && x[2] === 'success'));
 });
+test('a head whose status cannot be written stays blocked and does not stop the rest', async () => {
+  const f = fixture(); const pr = 'f'.repeat(40), status = f.io.status;
+  f.io.mainPullHeads = async () => [{ number: 7, head: pr }]; f.io.pullHead = async () => pr;
+  f.io.status = async (repo, sha, ...rest) => {
+    if (sha === head) throw Error('This SHA and context has reached the maximum number of statuses.');
+    return status(repo, sha, ...rest);
+  };
+  const result = await runObserver(f.policy, f.io);
+  assert.deepEqual(result.map(r => [r.branch, r.status]), [['develop', 'blocked'], ['main-pr', 'ready']]);
+  assert.ok(f.effects.some(x => Array.isArray(x) && x[1] === pr && x[2] === 'success'));
+  assert.ok(!f.effects.some(x => Array.isArray(x) && x[1] === head));
+});
 test('a cherry-picked main tip is verified, not failed', async () => {
   const f = fixture(); f.policy.release_branches = ['develop', 'main']; f.io.sourceAllowed = async () => false;
   const result = await runObserver(f.policy, f.io);

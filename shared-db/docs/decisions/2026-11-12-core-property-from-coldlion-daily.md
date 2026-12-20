@@ -9,6 +9,12 @@ read-when: loading, syncing, or modifying core.property
 
 **Decided by:** Albert Hazan, 2026-11-12
 
+core.property holds ColdLion's Property list populated daily from landing rather than manual edits.
+
+Evidence: docs/decisions/2026-11-12-core-property-from-coldlion-daily.md
+
+<!-- kb-decision {"id":"shared-db.core-property-daily-landing-core-property-daily-coldlion-sync","kind":"rule","scope":"core-property-daily-landing","authority":"application","date":"2026-12-19","status":"settled","source":"docs/decisions/2026-11-12-core-property-from-coldlion-daily.md#coreproperty-is-coldlions-property-list-filled-daily-from-landing-637","terms":["core.property","coldlion landing"],"bindings":["docs/decisions/2026-11-12-core-property-from-coldlion-daily.md"],"includes":["core.property holds ColdLion's Property list populated daily from landing rather than manual edits."],"excludes":["Do not bypass canonical sources or modify unrelated scopes."],"exception_to":[],"supersedes":[]} -->
+
 ## Decision
 
 `core.property` is populated daily from ColdLion through the established pipeline: ColdLion API → landing table → `core.property` used by the apps.

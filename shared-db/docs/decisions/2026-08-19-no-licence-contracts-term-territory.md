@@ -9,6 +9,12 @@ read-when: modeling licence metadata, contracts, terms, or territories
 
 **Decided by:** Albert Hazan, 2026-08-19
 
+Settled decision: Licence contracts are not a database source; licence term and territory do not belong in the database at all.
+
+Evidence: docs/decisions/2026-08-19-no-licence-contracts-term-territory.md
+
+<!-- kb-decision {"id":"shared-db.no-licence-contracts-term-territory-no-licence-contracts-term-or-territory-in-the-database-6-16","kind":"rule","scope":"no-licence-contracts-term-territory","authority":"application","date":"2026-12-19","status":"settled","source":"docs/decisions/2026-08-19-no-licence-contracts-term-territory.md#no-licence-contracts-term-or-territory-in-the-database-616","terms":["no licence contracts term territory","modeling licence metadata, contracts, terms, or territories"],"bindings":["docs/decisions/2026-08-19-no-licence-contracts-term-territory.md"],"includes":["Licence contracts are not a database source; licence term and territory do not belong in the database at all."],"excludes":["Do not override this settled decision without a newer equal-or-higher authority ruling."],"exception_to":[],"supersedes":[]} -->
+
 ## Decision
 
 Do not use licence contracts as a source for this database, and do not store licence term or territory columns/tables.

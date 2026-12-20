@@ -665,6 +665,12 @@ function promote(requirement) {
 }
 
 export async function runObserver(policy, io) {
+  // GitHub refuses a status once one commit and context has 1000. One head we
+  // cannot mark must not stop the rest; it stays blocked and nothing is authorized.
+  const markFailed = async (repository, head) => {
+    try { await io.status(repository, head, 'failure', 'Database readiness could not be proven; see central run'); }
+    catch { /* the caller records the head as blocked */ }
+  };
   const results = [];
   for (const app of policy.repositories) for (const branch of policy.release_branches ?? ['develop']) {
     let head;
@@ -684,7 +690,7 @@ export async function runObserver(policy, io) {
           : 'Required database promotion remains pending');
       results.push(result);
     } catch (error) {
-      if (head && SHA.test(head)) await io.status(app.repository, head, 'failure', 'Database readiness could not be proven; see central run');
+      if (head && SHA.test(head)) await markFailed(app.repository, head);
       results.push({ repository: app.repository, branch, head_sha: head, status: 'blocked', reason: error.message });
     }
   }
@@ -708,7 +714,7 @@ export async function runObserver(policy, io) {
             : 'Required database promotion remains pending (promote through develop first)');
         results.push({ ...result, branch: 'main-pr', pull_request: number });
       } catch (error) {
-        if (SHA.test(head ?? '')) await io.status(app.repository, head, 'failure', 'Database readiness could not be proven; see central run');
+        if (SHA.test(head ?? '')) await markFailed(app.repository, head);
         results.push({ repository: app.repository, branch: 'main-pr', pull_request: number, head_sha: head, status: 'blocked', reason: error.message });
       }
     }

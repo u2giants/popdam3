@@ -9,6 +9,12 @@ read-when: adding vendor, customer, or licensor contact fields (email, phone, ad
 
 **Decided by:** Albert Hazan, 2026-09-06
 
+Settled decision: Do not import or store contact information anywhere in the database except PopCRM email routing addresses.
+
+Evidence: docs/decisions/2026-09-06-no-contact-info-except-popcrm-routing-email.md
+
+<!-- kb-decision {"id":"shared-db.no-contact-info-except-popcrm-routing-email-no-contact-information-except-popcrm-routing-email-6-19","kind":"rule","scope":"no-contact-info-except-popcrm-routing-email","authority":"application","date":"2026-12-19","status":"settled","source":"docs/decisions/2026-09-06-no-contact-info-except-popcrm-routing-email.md#no-contact-information-except-popcrm-routing-email-619","terms":["no contact info except popcrm routing email","adding vendor, customer, or licensor contact fields (email, phone, address)"],"bindings":["docs/decisions/2026-09-06-no-contact-info-except-popcrm-routing-email.md"],"includes":["Do not import or store contact information anywhere in the database except PopCRM email routing addresses."],"excludes":["Do not override this settled decision without a newer equal-or-higher authority ruling."],"exception_to":[],"supersedes":[]} -->
+
 ## Decision
 
 Do not import contact information (addresses, phone numbers, personal emails) into any part of this system, except email addresses in PopCRM used to route emails.

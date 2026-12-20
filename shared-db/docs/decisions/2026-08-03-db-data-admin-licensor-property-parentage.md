@@ -9,6 +9,12 @@ read-when: editing or designing licensor-to-property parentage UI or ownership
 
 **Decided by:** Albert Hazan, 2026-08-03 (corrected 2026-08-07)
 
+Settled decision: DB Data Admin is the home for monitoring and establishing licensor-to-property parentage across all apps.
+
+Evidence: docs/decisions/2026-08-03-db-data-admin-licensor-property-parentage.md
+
+<!-- kb-decision {"id":"shared-db.db-data-admin-licensor-property-parentage-db-data-admin-owns-licensor-to-property-parentage-6-6-6-12","kind":"rule","scope":"db-data-admin-licensor-property-parentage","authority":"application","date":"2026-12-19","status":"settled","source":"docs/decisions/2026-08-03-db-data-admin-licensor-property-parentage.md#db-data-admin-owns-licensor-to-property-parentage-66-612","terms":["db data admin licensor property parentage","editing or designing licensor-to-property parentage UI or ownership"],"bindings":["docs/decisions/2026-08-03-db-data-admin-licensor-property-parentage.md"],"includes":["DB Data Admin is the home for monitoring and establishing licensor-to-property parentage across all apps."],"excludes":["Do not override this settled decision without a newer equal-or-higher authority ruling."],"exception_to":[],"supersedes":[]} -->
+
 ## Decision
 
 DB Data Admin (hosted in `u2giants/popdam3`) is where licensor-to-property parent-child relationships are monitored and established, not inside a single downstream app.

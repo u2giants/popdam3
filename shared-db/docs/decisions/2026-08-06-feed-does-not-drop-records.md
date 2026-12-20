@@ -9,6 +9,12 @@ read-when: designing or modifying ColdLion/ERP ingest feeds or property uniquene
 
 **Decided by:** Albert Hazan, 2026-08-06
 
+Settled decision: Ingest feeds must not silently drop records; property codes are unique only per licensor (licensor_id, code).
+
+Evidence: docs/decisions/2026-08-06-feed-does-not-drop-records.md
+
+<!-- kb-decision {"id":"shared-db.feed-does-not-drop-records-feeds-must-not-drop-records-property-codes-are-unique-per-licensor-6-10","kind":"rule","scope":"feed-does-not-drop-records","authority":"application","date":"2026-12-19","status":"settled","source":"docs/decisions/2026-08-06-feed-does-not-drop-records.md#feeds-must-not-drop-records-property-codes-are-unique-per-licensor-610","terms":["feed does not drop records","designing or modifying ColdLion/ERP ingest feeds or property uniqueness constraints"],"bindings":["docs/decisions/2026-08-06-feed-does-not-drop-records.md"],"includes":["Ingest feeds must not silently drop records; property codes are unique only per licensor (licensor_id, code)."],"excludes":["Do not override this settled decision without a newer equal-or-higher authority ruling."],"exception_to":[],"supersedes":[]} -->
+
 ## Decision
 
 Ingest feeds must not drop records when codes collide across licensors (e.g., `CC` for Coco under Disney vs. Coca-Cola under Coca-Cola). Property codes are unique only per `(licensor_id, code)`.
