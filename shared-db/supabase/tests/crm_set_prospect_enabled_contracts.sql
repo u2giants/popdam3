@@ -1,4 +1,4 @@
--- Contract tests for api.crm_set_prospect_enabled (migration 20261226014403).
+-- Contract tests for api.crm_set_prospect_enabled (migrations 20261226014403, 20261226014504).
 -- Pins the owner ruling of 2026-12-20: CRM users can switch a potential
 -- customer on or off. All fixture changes are rolled back.
 
@@ -16,6 +16,8 @@ declare
   v_other uuid;
   v_row core.customer;
   v_err text;
+  v_status app.entity_status;
+  v_on boolean;
 begin
   if not exists (select 1 from pg_proc p where p.oid = v_fn and p.prosecdef
       and 'search_path=app, core, crm, public' = any(coalesce(p.proconfig, array[]::text[]))) then
@@ -92,7 +94,37 @@ begin
   end;
   if v_err is distinct from '23514' then raise exception 'non-customer was switchable: %', coalesce(v_err, 'SUCCESS'); end if;
 
+  -- An active customer relabelled as a prospect still cannot be switched off.
+  perform api.crm_update_customer(p_customer_id => v_active_co, p_customer_status => 'POTENTIAL_CUSTOMER');
+  v_err := null;
+  begin
+    perform api.crm_set_prospect_enabled(v_active_co, false);
+  exception when others then v_err := sqlstate;
+  end;
+  if v_err is distinct from '23514' then raise exception 'relabelled active customer was switchable: %', coalesce(v_err, 'SUCCESS'); end if;
+
+  -- Archived and deleted prospects cannot be brought back or switched off.
+  foreach v_status in array array['archived', 'deleted']::app.entity_status[] loop
+    perform set_config('role', v_runner_role, true);
+    update core.customer set status = v_status where id = v_off;
+    perform set_config('role', 'authenticated', true);
+    foreach v_on in array array[true, false] loop
+      v_err := null;
+      begin
+        perform api.crm_set_prospect_enabled(v_off, v_on);
+      exception when others then v_err := sqlstate;
+      end;
+      if v_err is distinct from '23514' then
+        raise exception '% prospect was switchable: %', v_status, coalesce(v_err, 'SUCCESS');
+      end if;
+    end loop;
+  end loop;
+
   perform set_config('role', v_runner_role, true);
+  if (select status from core.customer where id = v_active_co) <> 'active'
+     or (select status from core.customer where id = v_off) <> 'deleted' then
+    raise exception 'a refused switch changed the customer';
+  end if;
 end $$;
 
 rollback;
