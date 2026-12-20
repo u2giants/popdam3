@@ -54,6 +54,8 @@ Assortment membership is the controlling test, not the shape of the style number
 
 **Settled — Albert Hazan, 2026-09-08, given in session and recorded here because it existed nowhere in the repository.** ColdLion is always authoritative over DesignFlow. Where the two disagree on any item fact, ColdLion wins; DesignFlow is a downstream copy and is never the reason to keep a value ColdLion contradicts.
 
+**Exception, typed measurements. Settled — Albert Hazan, 2026-12-19 ("Keep typed measurements").** A blank or zero in ColdLion never erases a width, depth, weight, volume, carton measurement or unit that DesignFlow already holds. A real ColdLion measurement still wins. Merchandise-group codes, including the MG04 size, have no such exception: they always come from ColdLion, blanks included (Albert Hazan, 2026-12-18).
+
 This settles how prepack codes are sourced. The 1,454 prepack codes visible today on the frozen item-master snapshot reached us through DesignFlow, which had itself taken them from ColdLion's own nightly prepack association sync — so the apparent conflict was never ColdLion missing the data, only our reading it at second hand. ColdLion's stock feed carries roughly 7,161 prepack-bearing rows, about five times more. The correct move is therefore to cut over to ColdLion and build the missing loader, not to hold the cutover to protect the stale copy. The loader is tracked at u2giants/popdam3#114; the destination column already exists and is empty.
 
 Do not write placeholder text into a prepack code field to mark rows for later. A placeholder is indistinguishable from a real code to every consumer that reads the column, and an empty column with a tracked loader is the honest state.
