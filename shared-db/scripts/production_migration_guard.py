@@ -987,6 +987,24 @@ FOREIGN_TARGET_MIGRATIONS = {
         "issue": "#7704",
         "note": "Claim #7704. Licensing-sheet art file names, sandbox half: nullable art_files_used text[] on plm.\"itemAttachment\", the live item file table on the DesignFlow non-production project (popcre/designflow-backend#845). Its own self-check refuses to run where dflow_prod exists; the paired production half is 20261225181201, which the shared preview and production lanes promote normally. This is target scope, not retirement.",
     },
+    "20261226014302": {
+        "target": "designflow-nonprod",
+        "project": "DesignFlow sandbox",
+        "issue": "#7891",
+        "note": "Claim #7891. Moves the plm.\"GridViewState\" and plm.\"GridChildrenLayoutOrder\" id counters past their highest stored ids on the DesignFlow non-production project (popcre/designflow-backend#937). Its own self-check refuses to run where dflow_prod exists; production's counters are already past their highest ids. Source excludes shared preview and production. This is target scope, not retirement.",
+    },
+    "20261226014101": {
+        "target": "designflow-nonprod",
+        "project": "DesignFlow sandbox",
+        "issue": "#7881",
+        "note": "Claim #7881. Sandbox reissue of 20261226014001 (moves the plm.\"GridLayout\" id counter plm.\"RFQLayout_id_seq\" past the highest stored id; popcre/designflow-backend#937); the sandbox route refused the original (run 50640818860). Its own self-check refuses to run where dflow_prod exists; production's counter is already past its highest id. Source excludes shared preview and production. This is target scope, not retirement.",
+    },
+    "20261226014001": {
+        "target": "designflow-nonprod",
+        "project": "DesignFlow sandbox",
+        "issue": "#7881",
+        "note": "Claim #7881. Moves the plm.\"GridLayout\" id counter plm.\"RFQLayout_id_seq\" past the highest stored id on the DesignFlow non-production project (popcre/designflow-backend#937). Its own self-check refuses to run where dflow_prod exists; production's counter is already past its highest id. Source excludes shared preview and production. This is target scope, not retirement.",
+    },
     "20261225193701": {
         "target": "designflow-nonprod",
         "project": "DesignFlow sandbox",
