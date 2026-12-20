@@ -52,11 +52,28 @@ test("a character only on the portal's list is offered once, and a person checks
     c("Iron Man ( P )", { prompt_name: "Iron Man" }), c("Captain America ( P )", { prompt_name: "Captain America" }),
     c("Hulk ( P )", { prompt_name: "Hulk" }), c("Captain Marvel ( P )", { prompt_name: "Captain Marvel" }),
   ];
-  assert.deepEqual([...askableCharacters(list).keys()].sort(), ["Captain America", "Captain America (Sam Wilson)", "Captain Marvel", "Hulk", "Iron Man", "M'Baku", "Mary Jane Watson"]);
+  assert.deepEqual([...askableCharacters(list).keys()].sort(), ["Captain America", "Captain America (Sam Wilson)", "Captain Marvel", "Hulk", "Iron Man", "M'Baku", "Mary Jane Watson", "Red Hulk"]);
   const s = buildSuggestion(list, { "Iron Man": 0.99, "M'Baku": 0.99 });
   assert.equal(s.status, "needs_review");
   assert.equal(s.review_reason, "Not on the licensing team's list: M'Baku.");
   assert.equal(buildSuggestion(list, { "Iron Man": 0.99 }).status, "suggested");
+});
+
+test("queue portal rows have a raw prompt and no portal ids", () => {
+  const name = "Watson, Mary Jane ( P )";
+  const s = buildSuggestion([portal(name, { site_property_id: null, site_character_id: null, prompt_name: name })], { "Mary Jane Watson": 0.99 });
+  assert.equal(s.status, "needs_review");
+  assert.equal(s.picks[0].siteCharacterName, name);
+});
+
+test("Marvel labels still need a character after staff and past picks take priority", () => {
+  const label = c("Label", { role: "property_label" });
+  for (const source of ["licensing_team", "past_submission"]) {
+    const s = buildSuggestion([label, c("Hulk", { source }), portal("Bruce Banner")], { Hulk: 0.01 }, "MV");
+    assert.equal(s.status, "needs_review");
+  }
+  assert.equal(buildSuggestion([label], {}, "MV").status, "needs_review");
+  assert.equal(buildSuggestion([label, c("Hero")], { Hero: 0.01 }, "DY").status, "suggested");
 });
 
 test("a guest star is flagged with the property staff usually filed it under", () => {
@@ -99,6 +116,7 @@ function deps(over: Partial<CharacterPrefillDeps> = {}): { deps: CharacterPrefil
       { sku: "B", property_id: "p", licensor_code: "DY", property_name: "P", description: "d", image_url: "bad", input_hash: "h", candidates: [c("Hero")] },
       { sku: "C", property_id: "p", licensor_code: "DY", property_name: "P", description: "d", image_url: "bad", input_hash: "h", candidates: [c("L", { role: "property_label" })] },
     ],
+    portalNames: async () => [],
     image: async (u) => { if (u === "bad") throw new Error("no picture"); return "data:"; },
     ask: async (_m, _k, _s, _i, names) => { asked.push(names); return Object.fromEntries(names.map((n) => [n, 0.99])); },
     save: async (row) => { saved.push(row); return true; },
@@ -111,6 +129,15 @@ test("one bad picture does not stop the others, and a label-only style needs no 
   assert.deepEqual(await suggestCharacters(d.deps), { saved: 2, failed: 1 });
   assert.deepEqual(d.saved.map((r) => [r.sku, r.status, r.model]).sort(), [["A", "suggested", "google/gemini-decision-2"], ["C", "suggested", null]]);
   assert.equal(d.asked.length, 1);
+});
+
+test("Marvel staff picks are supplemented with distinct portal characters", async () => {
+  const d = deps({ portalNames: async () => ["Hulk", "Red Hulk", "Alternate"] });
+  const [style] = await d.deps.queue("", 1);
+  d.deps.queue = async () => [{ ...style, candidates: [c("Hulk"), c("Alternate", { role: "alternate" })] }];
+  assert.deepEqual(await suggestCharacters(d.deps), { saved: 1, failed: 0 });
+  assert.deepEqual(d.asked, [["Hulk", "Red Hulk"]]);
+  assert.equal(d.saved[0].review_reason, "Not on the licensing team's list: Red Hulk.");
 });
 
 test("off means no queue read", async () => {

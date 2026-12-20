@@ -20,7 +20,7 @@ import { db } from "../supabase.js";
 import { logger } from "../logger.js";
 import { getOpenRouterApiKey } from "../openrouter-key.js";
 import { decideYesNo } from "../decisions.js";
-import { displayCharacterName } from "./tag-finish.js";
+import { displayCharacterName, NOT_A_CHARACTER } from "./tag-finish.js";
 
 export const CHARACTER_PREFILL_TASK_KEY = "character_prefill";
 export const DEFAULT_CHARACTER_PREFILL_MODEL = "google/gemini-decision-2";
@@ -121,11 +121,14 @@ const SAME_CHARACTER = new Map([
 const identity = (name: string) => SAME_CHARACTER.get(name.toLowerCase()) ?? name.toLowerCase();
 
 /** Scraped from the licensor's portal beside a licensing list that does not name it. */
-const isPortalOnly = (c: Candidate) => c.source === "licensor_portal" && c.role === "character" && Boolean(c.site_property_id);
+const isPortalOnly = (c: Candidate) => c.source === "licensor_portal" && c.role === "character";
+
+// The queue copies the raw portal name into prompt_name when there is no curated prompt.
+const rawPortalName = (c: Candidate) => isPortalOnly(c) && (!c.prompt_name || c.prompt_name === c.site_character_name);
 
 /** "Watson, Mary Jane ( Spider-Man )" is asked as "Mary Jane Watson". */
 export function pictureName(candidate: Candidate): string {
-  if (candidate.prompt_name) return candidate.prompt_name.trim();
+  if (candidate.prompt_name && !rawPortalName(candidate)) return candidate.prompt_name.trim();
   if (!isPortalOnly(candidate)) return displayCharacterName(candidate.site_character_name).trim();
   return candidate.site_character_name.replace(/[`\u2019\uFFFD]/g, "'")
     .replace(/\s+aka\s.*$/i, "").replace(/\s+\(\s.*$/, "").replace(/^.*\S - (?=\S)/, "").replace(/\s+(alone|with others)$/i, "")
@@ -133,7 +136,7 @@ export function pictureName(candidate: Candidate): string {
 }
 
 /** What is left of "Hulk (Venomized)", "Iron Man 2020" or "Steel Spider-Man" without the costume. */
-const COSTUME = [/\s*\([^()]*\)$/, /\s+\d{4}$/, /^.*\s(?=\S+$)/, /^\S+\s(?=\S+ \S+$)/];
+const COSTUME = [/\s*\([^()]*\)$/, /\s+\d{4}$/, /^Steel\s+/i];
 
 /**
  * Characters to ask about, one per character. A portal lists one character under
@@ -150,7 +153,7 @@ export function askableCharacters(candidates: Candidate[]): Map<string, Candidat
     const name = pictureName(candidate);
     const key = identity(name);
     if (!name || byKey.has(key)) continue;
-    if (!candidate.prompt_name && isPortalOnly(candidate) && !SAME_CHARACTER.has(name.toLowerCase()) &&
+    if (rawPortalName(candidate) && !SAME_CHARACTER.has(name.toLowerCase()) &&
       (name.includes(" & ") || COSTUME.some((part) => part.test(name) && listed.has(identity(name.replace(part, "")))))) continue;
     byKey.set(key, { ...candidate, prompt_name: name });
   }
@@ -170,7 +173,7 @@ function toPick(candidate: Candidate, score: number | null): CharacterPick {
 }
 
 /** Turns the model's scores into a suggestion; every doubt goes to a person. */
-export function buildSuggestion(candidates: Candidate[], scores: Record<string, number>): Suggestion {
+export function buildSuggestion(candidates: Candidate[], scores: Record<string, number>, licensorCode?: string): Suggestion {
   const labels = candidates.filter((c) => c.role === "property_label").map((c) => toPick(c, null));
   const askable = askableCharacters(candidates);
   const base = {
@@ -190,8 +193,8 @@ export function buildSuggestion(candidates: Candidate[], scores: Record<string, 
   const reasons: string[] = [];
   if (unsure.length) reasons.push(`Not sure about: ${unsure.join(", ")}.`);
   // A Marvel property name is only where to file; the form still needs its characters.
-  const needsCharacter = !labels.length || [...askable.values()].some(isPortalOnly);
-  if (askable.size && !chosen.length && needsCharacter) {
+  const needsCharacter = licensorCode === "MV" || (askable.size > 0 && (!labels.length || [...askable.values()].some(isPortalOnly)));
+  if (!chosen.length && needsCharacter) {
     reasons.push("No listed character was recognized.");
     picks.push(...candidates.filter((c) => c.role === "fallback").map((c) => toPick(c, null)));
   }
@@ -214,6 +217,7 @@ export interface CharacterPrefillDeps {
   settings(): Promise<{ enabled: boolean; since: string | null; model: string }>;
   apiKey(): Promise<string>;
   queue(since: string, limit: number): Promise<QueuedStyle[]>;
+  portalNames(propertyId: string): Promise<string[]>;
   image(url: string): Promise<string>;
   ask(model: string, apiKey: string, state: string, imageDataUrl: string, names: string[]): Promise<Record<string, number>>;
   save(row: Record<string, unknown>): Promise<boolean>;
@@ -230,11 +234,24 @@ export async function suggestCharacters(deps: CharacterPrefillDeps = defaultDeps
   for (let i = 0; i < styles.length; i += CONCURRENCY) {
     await Promise.all(styles.slice(i, i + CONCURRENCY).map(async (style) => {
       try {
-        const names = [...askableCharacters(style.candidates).keys()];
+        let candidates = style.candidates;
+        // The queue omits portal characters when a property has staff picks or a default label.
+        if (style.licensor_code === "MV" && candidates.length && !candidates.some(isPortalOnly)) {
+          const portal = await deps.portalNames(style.property_id);
+          // On large lists keep only the staff and past-submission choices already queued.
+          const listed = new Set(candidates.map((c) => c.site_character_name.toLowerCase()));
+          if (portal.length <= 60) candidates = candidates.concat(portal
+            .filter((name) => !listed.has(name.toLowerCase()))
+            .map((name): Candidate => ({
+              role: "character", source: "licensor_portal", prompt_name: null, licensor_site: null,
+              site_property_id: null, site_property_name: null, site_character_id: null, site_character_name: name,
+            })));
+        }
+        const names = [...askableCharacters(candidates).keys()];
         const scores = names.length
           ? await deps.ask(settings.model, apiKey, buildPrompt(style, names), await deps.image(style.image_url), names)
           : {};
-        const suggestion = buildSuggestion(style.candidates, scores);
+        const suggestion = buildSuggestion(candidates, scores, style.licensor_code);
         const saved = await deps.save({
           ...suggestion, sku: style.sku, property_id: style.property_id, image_url: style.image_url,
           input_hash: style.input_hash, model: names.length ? settings.model : null,
@@ -287,6 +304,14 @@ const defaultDeps: CharacterPrefillDeps = {
     const { data, error } = await db().rpc("character_suggestion_queue", { p_since: since, p_limit: limit });
     if (error) throw new Error(`character suggestion queue: ${error.message}`);
     return (data ?? []) as QueuedStyle[];
+  },
+  async portalNames(propertyId) {
+    const { data, error } = await db().schema("core").from("property_character_associations")
+      .select("character:character_id(name, status)").eq("property_id", propertyId).eq("is_current", true);
+    if (error) throw new Error(`character portal list: ${error.message}`);
+    const links = (data ?? []) as unknown as { character: { name: string; status: string } | null }[];
+    return links.flatMap(({ character: c }) =>
+      c?.name && !["archived", "deleted"].includes(c.status) && !NOT_A_CHARACTER.test(c.name) ? [c.name] : []);
   },
   async image(url) {
     const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });

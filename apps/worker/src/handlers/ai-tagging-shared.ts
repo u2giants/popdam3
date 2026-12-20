@@ -31,7 +31,7 @@ import {
 } from "../../../../supabase/functions/_shared/tag-asset-contract.js";
 import { ASSET_TAG_CATEGORIES, normalizeMetadataTag } from "../tagging-metadata-policy.js";
 import { canonicalItems } from "../canonical-erp-items.js";
-import { displayCharacterName } from "./tag-finish.js";
+import { displayCharacterName, NOT_A_CHARACTER } from "./tag-finish.js";
 
 const THUMBNAIL_FETCH_TIMEOUT_MS = 20_000;
 /** A file's structured-output ladder starts no new step after this long. */
@@ -311,8 +311,7 @@ export async function validateCharacterReferences(
   if (ids.some(id => !existing.has(id))) throw new CharacterReferenceValidationError();
   return ids;
 }
-/** Exclude retired labels and artwork descriptors from the licensor character list. */
-export const NOT_A_CHARACTER = /do not use|\b(?:dnu|discontinued|logo)\b|no character likeness|no reportable elements|\(general\)|\bno likeness\b|\bwith likeness\b|general \(no name|film elements/i;
+export { NOT_A_CHARACTER } from "./tag-finish.js";
 
 function normalizedCharacterName(name: string): string {
   return displayCharacterName(name).toLowerCase().replace(/^the\s+/, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
