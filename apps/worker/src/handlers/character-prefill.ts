@@ -74,12 +74,17 @@ export interface Suggestion {
   candidate_count: number;
 }
 
+/** "Gandalf As Portrayed By Ian McKellen" is the actor's likeness of Gandalf, listed beside him. */
+const ACTOR_LIKENESS = /\s+as portrayed by\s.*$/i;
+
 /** Characters to ask about, one per distinct plain name (portals repeat names). */
 export function askableCharacters(candidates: Candidate[]): Map<string, Candidate> {
   const byKey = new Map<string, Candidate>();
-  for (const candidate of candidates) {
+  // The character's own entry wins over the actor's likeness; a person can still choose the likeness.
+  const likeness = (c: Candidate) => Number(!c.prompt_name && ACTOR_LIKENESS.test(c.site_character_name));
+  for (const candidate of [...candidates].sort((a, b) => likeness(a) - likeness(b))) {
     if (candidate.role !== "character") continue;
-    const name = (candidate.prompt_name ?? displayCharacterName(candidate.site_character_name)).trim();
+    const name = (candidate.prompt_name ?? displayCharacterName(candidate.site_character_name).replace(ACTOR_LIKENESS, "")).trim();
     const key = name.toLowerCase();
     if (name && !byKey.has(key)) byKey.set(key, { ...candidate, prompt_name: name });
   }
