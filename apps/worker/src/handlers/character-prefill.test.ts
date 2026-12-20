@@ -15,14 +15,16 @@ test("a sure answer is suggested and keeps the licensor's own ids", () => {
   assert.deepEqual(s.picks.map((p) => [p.name, p.siteCharacterId, p.score]), [["Hero", "Hero ( P )", 0.97]]);
 });
 
-test("any score from 0.20 up to 0.95 goes to a person, 0.86 is still picked", () => {
-  for (const [score, status, picked] of [[0.19, "needs_review", 0], [0.2, "needs_review", 0], [0.85, "needs_review", 0], [0.86, "needs_review", 1], [0.94, "needs_review", 1], [0.95, "suggested", 1]] as const) {
+test("any score from 0.50 up to 0.95 goes to a person, 0.86 is still picked", () => {
+  for (const [score, status, picked] of [[0.49, "needs_review", 0], [0.5, "needs_review", 0], [0.85, "needs_review", 0], [0.86, "needs_review", 1], [0.94, "needs_review", 1], [0.95, "suggested", 1]] as const) {
     const s = buildSuggestion([c("Hero")], { Hero: score });
     assert.equal(s.status, status, String(score));
     assert.equal(s.picks.length, picked, String(score));
   }
-  const sure = buildSuggestion([c("Hero"), c("Other")], { Hero: 0.99, Other: 0.2 });
+  const sure = buildSuggestion([c("Hero"), c("Other")], { Hero: 0.99, Other: 0.5 });
   assert.match(sure.review_reason ?? "", /Not sure about: Other/);
+  // Owner ruling 2026-12-20: a hard-to-see extra does not flag a design by itself.
+  assert.equal(buildSuggestion([c("Hero"), c("Other")], { Hero: 0.99, Other: 0.49 }).status, "suggested");
 });
 
 test("property label is always ticked, fallback only when nobody is recognized", () => {
@@ -39,6 +41,33 @@ test("a name only seen on past submissions always goes to a person", () => {
   const s = buildSuggestion([c("Hero", { source: "past_submission" })], { Hero: 0.99 });
   assert.equal(s.status, "needs_review");
   assert.match(s.review_reason ?? "", /licensing team/);
+});
+
+const portal = (name: string, over: Partial<Candidate> = {}) => c(name, { source: "licensor_portal", ...over });
+
+test("a character only on the portal's list is offered once, and a person checks it", () => {
+  const list = [
+    portal("Captain Marvel (Venomized) ( P )"), portal("Iron Man 2020 ( P )"), portal("Stark, Tony ( P )"), portal("Red Hulk ( P )"),
+    portal("Watson, Mary Jane ( P )"), portal("Captain America (Sam Wilson) ( P )"), portal("M`Baku ( P )"),
+    c("Iron Man ( P )", { prompt_name: "Iron Man" }), c("Captain America ( P )", { prompt_name: "Captain America" }),
+    c("Hulk ( P )", { prompt_name: "Hulk" }), c("Captain Marvel ( P )", { prompt_name: "Captain Marvel" }),
+  ];
+  assert.deepEqual([...askableCharacters(list).keys()].sort(), ["Captain America", "Captain America (Sam Wilson)", "Captain Marvel", "Hulk", "Iron Man", "M'Baku", "Mary Jane Watson"]);
+  const s = buildSuggestion(list, { "Iron Man": 0.99, "M'Baku": 0.99 });
+  assert.equal(s.status, "needs_review");
+  assert.equal(s.review_reason, "Not on the licensing team's list: M'Baku.");
+  assert.equal(buildSuggestion(list, { "Iron Man": 0.99 }).status, "suggested");
+});
+
+test("a guest star is flagged with the property staff usually filed it under", () => {
+  const guest = c("Hulk ( Marvel Universe )", { prompt_name: "Hulk", source: "past_submission", site_property_name: "Marvel Universe" });
+  const s = buildSuggestion([c("Hero"), guest], { Hero: 0.99, Hulk: 0.99 });
+  assert.match(s.review_reason ?? "", /usually filed under Marvel Universe: Hulk/);
+});
+
+test("a property name alone is not enough when its characters are known", () => {
+  const s = buildSuggestion([c("Label", { role: "property_label" }), portal("Dr. Doom ( P )")], { "Dr. Doom": 0.1 });
+  assert.deepEqual([s.status, s.picks.map((p) => p.name)], ["needs_review", ["Label"]]);
 });
 
 test("a property without a list is named as a gap", () => {
