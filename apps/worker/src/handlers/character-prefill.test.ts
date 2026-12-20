@@ -50,6 +50,11 @@ test("repeated portal names are asked once; alternates and logos never", () => {
   assert.deepEqual(names, ["Joker", "Flash"]);
 });
 
+test("a character and the actor's likeness are asked once, under the character's own entry", () => {
+  const asked = askableCharacters([c("Gandalf As Portrayed By Ian McKellen"), c("Gandalf"), c("Buddy As Portrayed By Will Ferrell")]);
+  assert.deepEqual([...asked].map(([name, x]) => [name, x.site_character_name]), [["Gandalf", "Gandalf"], ["Buddy", "Buddy As Portrayed By Will Ferrell"]]);
+});
+
 function deps(over: Partial<CharacterPrefillDeps> = {}): { deps: CharacterPrefillDeps; saved: Record<string, unknown>[]; asked: string[][] } {
   const saved: Record<string, unknown>[] = []; const asked: string[][] = [];
   return { saved, asked, deps: {
