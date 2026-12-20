@@ -15,6 +15,12 @@ read-when: a gate asks the owner to accept a technical risk
 
 **Rejected:** asking Albert to accept technical risks.
 
+Settled decision: Technical risk acceptance is routed to an AI reviewer, never to Albert (2026-09-30).
+
+Evidence: docs/decisions/2026-09-30-albert-is-never-the-technical-reviewer.md
+
+<!-- kb-decision {"id":"popdam3.albert-is-never-the-technical-reviewer-albert-is-never-the-technical-reviewer","kind":"rule","scope":"albert-is-never-the-technical-reviewer","authority":"application","date":"2026-12-19","status":"settled","source":"docs/decisions/2026-09-30-albert-is-never-the-technical-reviewer.md#albert-is-never-the-technical-reviewer","terms":["albert is never the technical reviewer","a gate asks the owner to accept a technical risk"],"bindings":["docs/decisions/2026-09-30-albert-is-never-the-technical-reviewer.md"],"includes":["Technical risk acceptance is routed to an AI reviewer, never to Albert (2026-09-30)."],"excludes":["Do not override this settled decision without a newer equal-or-higher authority ruling."],"exception_to":[],"supersedes":[]} -->
+
 ## Source
 
 - private memory note feedback_albert_never_technical_reviewer (outside this repo)

@@ -17,6 +17,12 @@ read-when: tempted to wait on, request, or gate on a review before merging
 
 See also [PopDAM needs no reviewers](2026-10-14-popdam-needs-no-reviewers.md).
 
+Settled decision: AI reviews are advice only and never gate a merge or production step (owner ruling 2026-10-29).
+
+Evidence: docs/decisions/2026-10-29-reviews-advisory-only.md
+
+<!-- kb-decision {"id":"popdam3.reviews-advisory-only-reviews-are-advisory-only","kind":"rule","scope":"reviews-advisory-only","authority":"application","date":"2026-12-19","status":"settled","source":"docs/decisions/2026-10-29-reviews-advisory-only.md#reviews-are-advisory-only","terms":["reviews advisory only","tempted to wait on, request, or gate on a review before merging"],"bindings":["docs/decisions/2026-10-29-reviews-advisory-only.md"],"includes":["AI reviews are advice only and never gate a merge or production step (owner ruling 2026-10-29)."],"excludes":["Do not override this settled decision without a newer equal-or-higher authority ruling."],"exception_to":[],"supersedes":[]} -->
+
 ## Source
 
 - [plan_vector_consolidation.md section 7, rejected approaches](../../plan_vector_consolidation.md)
