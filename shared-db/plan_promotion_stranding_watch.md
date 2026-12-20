@@ -516,4 +516,4 @@ HANDOFF.d registration is retired by its own session or its successor.
 
 ---
 
-*Registered in `HANDOFF.d/20261117T124800Z-edge-dev-zcode-promotion-stranding-watch-plan.md`.*
+*Registered on [issue #6561](https://github.com/popcre/shared-db/issues/6561).*

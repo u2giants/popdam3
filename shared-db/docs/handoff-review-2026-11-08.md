@@ -42,7 +42,7 @@ Each needs a new session. Resume prompts below.
 ### #2326 — database efficiency and API security program (3 notes)
 
 - `2026-09-10T0450Z-edge-dev-claude-five-oldest-issues.md (retired 2026-11-12)`
-- `2026-10-11T1705Z-edge-dev-mimo-nine-issues-clearance.md`
+- [issue #2326](https://github.com/popcre/shared-db/issues/2326)
 - `2026-10-11T1749Z-edge-dev-mimo-batch-remaining-clearance.md (retired 2026-11-12)`
 
 **Resume prompt:**
@@ -105,7 +105,7 @@ Each needs a new session. Resume prompts below.
 
 ### #5758 — anti-bloat Phase B (1 note)
 
-- `20261108T1305Z-edge-dev3-claude-close-nested-5758-anti-bloat.md`
+- [issue #5758](https://github.com/popcre/shared-db/issues/5758)
 
 **Resume prompt:**
 > In popcre/shared-db (own worktree from origin/main), continue anti-bloat
@@ -137,7 +137,7 @@ Each needs a new session. Resume prompts below.
 
 ### #5747 — assets bloat permanent fix (1 note)
 
-- `2026-11-05T1950Z-edge-dev3-claude-assets-bloat-plan.md`
+- [issue #5747](https://github.com/popcre/shared-db/issues/5747)
 
 **Resume prompt (corrected 2026-11-08 — "no step has been executed" was stale):**
 > In popcre/shared-db (own worktree from origin/main), handle the #5747
