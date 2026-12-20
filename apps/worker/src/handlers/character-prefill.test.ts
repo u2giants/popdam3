@@ -1,0 +1,103 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { askableCharacters, buildSuggestion, maybeSuggestCharacters, suggestCharacters, type Candidate, type CharacterPrefillDeps } from "./character-prefill.js";
+import { decideYesNo } from "../decisions.js";
+import { resetProviderRegistryForTests, setProviderRegistryForTests } from "../provider-registry.js";
+
+const c = (name: string, over: Partial<Candidate> = {}): Candidate => ({
+  role: "character", prompt_name: null, source: "licensing_team", licensor_site: "disney_opa",
+  site_property_id: "1", site_property_name: "P", site_character_id: name, site_character_name: name, ...over,
+});
+
+test("a sure answer is suggested and keeps the licensor's own ids", () => {
+  const s = buildSuggestion([c("Hero ( P )", { prompt_name: "Hero" }), c("Other")], { Hero: 0.97, Other: 0.01 });
+  assert.equal(s.status, "suggested");
+  assert.deepEqual(s.picks.map((p) => [p.name, p.siteCharacterId, p.score]), [["Hero", "Hero ( P )", 0.97]]);
+});
+
+test("any score from 0.20 up to 0.95 goes to a person, 0.86 is still picked", () => {
+  for (const [score, status, picked] of [[0.19, "needs_review", 0], [0.2, "needs_review", 0], [0.85, "needs_review", 0], [0.86, "needs_review", 1], [0.94, "needs_review", 1], [0.95, "suggested", 1]] as const) {
+    const s = buildSuggestion([c("Hero")], { Hero: score });
+    assert.equal(s.status, status, String(score));
+    assert.equal(s.picks.length, picked, String(score));
+  }
+  const sure = buildSuggestion([c("Hero"), c("Other")], { Hero: 0.99, Other: 0.2 });
+  assert.match(sure.review_reason ?? "", /Not sure about: Other/);
+});
+
+test("property label is always ticked, fallback only when nobody is recognized", () => {
+  const label = c("Label", { role: "property_label" });
+  assert.deepEqual(buildSuggestion([label], {}).status, "suggested");
+  assert.deepEqual(buildSuggestion([label, c("Hero")], { Hero: 0.99 }).picks.map((p) => p.name), ["Label", "Hero"]);
+  const fallback = c("General", { role: "fallback" });
+  assert.deepEqual(buildSuggestion([fallback, c("Hero")], { Hero: 0.99 }).picks.map((p) => p.name), ["Hero"]);
+  const none = buildSuggestion([fallback, c("Hero")], { Hero: 0.01 });
+  assert.deepEqual([none.status, none.picks.map((p) => p.name)], ["needs_review", ["General"]]);
+});
+
+test("a name only seen on past submissions always goes to a person", () => {
+  const s = buildSuggestion([c("Hero", { source: "past_submission" })], { Hero: 0.99 });
+  assert.equal(s.status, "needs_review");
+  assert.match(s.review_reason ?? "", /licensing team/);
+});
+
+test("a property without a list is named as a gap", () => {
+  assert.equal(buildSuggestion([], {}).status, "no_list");
+});
+
+test("repeated portal names are asked once; alternates and logos never", () => {
+  const names = [...askableCharacters([c("Joker"), c("Joker"), c("Flash aka Barry Allen"), c("X Logo", { role: "logo" }), c("Alt", { role: "alternate" })]).keys()];
+  assert.deepEqual(names, ["Joker", "Flash"]);
+});
+
+function deps(over: Partial<CharacterPrefillDeps> = {}): { deps: CharacterPrefillDeps; saved: Record<string, unknown>[]; asked: string[][] } {
+  const saved: Record<string, unknown>[] = []; const asked: string[][] = [];
+  return { saved, asked, deps: {
+    settings: async () => ({ enabled: true, since: "2026-12-01", model: "google/gemini-decision-2" }),
+    apiKey: async () => "k",
+    queue: async () => [
+      { sku: "A", property_id: "p", licensor_code: "MV", property_name: "P", description: "d", image_url: "u", input_hash: "h", candidates: [c("Hero")] },
+      { sku: "B", property_id: "p", licensor_code: "DY", property_name: "P", description: "d", image_url: "bad", input_hash: "h", candidates: [c("Hero")] },
+      { sku: "C", property_id: "p", licensor_code: "DY", property_name: "P", description: "d", image_url: "bad", input_hash: "h", candidates: [c("L", { role: "property_label" })] },
+    ],
+    image: async (u) => { if (u === "bad") throw new Error("no picture"); return "data:"; },
+    ask: async (_m, _k, _s, _i, names) => { asked.push(names); return Object.fromEntries(names.map((n) => [n, 0.99])); },
+    save: async (row) => { saved.push(row); return true; },
+    ...over,
+  } };
+}
+
+test("one bad picture does not stop the others, and a label-only style needs no model", async () => {
+  const d = deps();
+  assert.deepEqual(await suggestCharacters(d.deps), { saved: 2, failed: 1 });
+  assert.deepEqual(d.saved.map((r) => [r.sku, r.status, r.model]).sort(), [["A", "suggested", "google/gemini-decision-2"], ["C", "suggested", null]]);
+  assert.equal(d.asked.length, 1);
+});
+
+test("off means no queue read", async () => {
+  const d = deps({ settings: async () => ({ enabled: false, since: "2026-12-01", model: "m" }), queue: async () => { throw new Error("read"); } });
+  assert.deepEqual(await suggestCharacters(d.deps), { saved: 0, failed: 0 });
+});
+
+test("background check runs once per interval", async () => {
+  let runs = 0; const run = async () => { runs++; };
+  assert.equal(maybeSuggestCharacters(run, 1e12), true);
+  await new Promise((r) => setImmediate(r));
+  assert.equal(maybeSuggestCharacters(run, 1e12 + 1000), false);
+  assert.equal(maybeSuggestCharacters(run, 1e12 + 6 * 60_000), true);
+  await new Promise((r) => setImmediate(r));
+  assert.equal(runs, 2);
+});
+
+test("decideYesNo sends the picture with one question per name and rejects a missing score", async () => {
+  setProviderRegistryForTests({});
+  try {
+    let sent: any = {};
+    const reply = (answers: unknown) => (async (_u: string, init: RequestInit) => { sent = JSON.parse(String(init.body)); return new Response(JSON.stringify({ answers })); }) as unknown as typeof fetch;
+    const base = { model: "google/gemini-decision-2", apiKey: "k", state: "s", imageDataUrl: "data:image/jpeg;base64,AA", questions: { Hero: "Hero shown?", Other: "Other shown?" } };
+    assert.deepEqual(await decideYesNo({ ...base, fetchImpl: reply({ c0: { noul: 0.9 }, c1: { probability: 0.1 } }) }), { Hero: 0.9, Other: 0.1 });
+    assert.equal(sent.state[1].image_url.url, base.imageDataUrl);
+    assert.deepEqual(sent.questions.c0, { type: "noul", instructions: "Hero shown?" });
+    await assert.rejects(decideYesNo({ ...base, fetchImpl: reply({ c0: { noul: 0.9 } }) }), /missing a score/);
+  } finally { resetProviderRegistryForTests(); }
+});
