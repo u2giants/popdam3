@@ -132,9 +132,26 @@ designs. 86 Marvel designs had a readable form (six more were cut short and left
 | Gemini with what staff ticked | 62 of 86 (72%) |
 | This record's answer key with what staff ticked | 60 of 86 (70%) |
 
-The forms are not perfect either: some text is cut off, some forms cover several styles, and staff often tick the
-property's hero when only a fist or logo is shown. Still, 72% is clearly below 95%. **Until people have checked the
-answer key, every pre-filled character must be confirmed by a person, even when the model is sure.**
+**72% is an agreement rate, not an accuracy figure.** The 24 mismatches were then checked one by one against the
+picture, each under one main cause:
+
+| Main cause | Designs |
+|---|---|
+| Model wrong: missed a character, or added one | 5 |
+| Character in the art was not on the list the model was given | 3 |
+| Form incomplete: cut off, blank, or only the main character ticked | 8 |
+| Form ticked characters that are not in the art, usually the whole team or the property's hero | 4 |
+| Saved picture does not show the art (blank plate, or too small) | 4 |
+
+- Where the form and picture can both be used, the model matched 62 of 70 (89%). Counting only the model's own
+  errors it is 62 of 67 (93%). One AI session judged the causes by eye, so neither number is proof.
+- Four of the five model errors were on designs the 0.20 to 0.95 band already sends to a person. One was silent.
+- The three list gaps were guest characters (for example Hulk on a Spider-Man cover). The model cannot flag a name it
+  was never offered, so these are silent misses.
+- The answer key was wrong on at least one of the 24 too: it also missed a guest villain. That is why people check it.
+
+**Until people have checked the answer key, every pre-filled character must be confirmed by a person, even when the
+model is sure.**
 
 Ilona and Laura were sent 141 pictures to check on 2026-12-19: the 91 designs that at least one model missed and 50
 that every model got right. The scores above will be redone from their answers.
