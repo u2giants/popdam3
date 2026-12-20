@@ -147,6 +147,10 @@ sourcing users can see factory prices."
   "designers should not see prices").
 - The Standardized Products screen does not send factory prices to designers or
   sales (Albert Hazan, December 19, 2026). Production staff still see them there.
+- Production staff outside sourcing keep their current access on Standardized
+  Products and the RFQ pricing screen, where the price column is hidden but the
+  data still reaches the browser (Albert Hazan, December 20, 2026: "No, leave
+  as is"). They do not get factory prices in change history.
 - Not yet confirmed by the owner: administrators keep access, and factory
   costs, landed cost and the chosen factory are treated the same as the price.
 
