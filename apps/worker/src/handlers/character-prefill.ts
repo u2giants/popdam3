@@ -84,7 +84,7 @@ const ACTOR_LIKENESS = /\s+as portrayed by\s.*$/i;
 const SAME_CHARACTER = new Map([
   ["spider-man (peter parker)", "spider-man", "spiderman", "spiders man", "peter parker",
     "symbiote spider-man (black costume)", "symbiote spider-man", "black costume spider-man"],
-  ["miles morales (spider-man)", "miles morales", "ultimate spider-man morales"],
+  ["miles morales (spider-man)", "miles morales", "ultimate spider-man morales", "spin", "spinn"],
   ["ghost-spider (spider-gwen)", "ghost-spider", "spider-gwen", "gwen stacy"],
   ["spider-woman", "spider woman"],
   ["iron man", "tony stark", "hulkbuster", "hulkbuster armor iron man"],

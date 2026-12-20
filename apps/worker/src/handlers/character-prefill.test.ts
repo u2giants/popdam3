@@ -45,6 +45,11 @@ test("a name only seen on past submissions always goes to a person", () => {
 
 const portal = (name: string, over: Partial<Candidate> = {}) => c(name, { source: "licensor_portal", ...over });
 
+test("Spin is Miles Morales, not a second character", () => {
+  const list = [c("Miles ( S )", { prompt_name: "Miles Morales (Spider-Man)" }), portal("Spinn ( S )")];
+  assert.deepEqual([...askableCharacters(list).keys()], ["Miles Morales (Spider-Man)"]);
+});
+
 test("a character only on the portal's list is offered once, and a person checks it", () => {
   const list = [
     portal("Captain Marvel (Venomized) ( P )"), portal("Iron Man 2020 ( P )"), portal("Stark, Tony ( P )"), portal("Red Hulk ( P )"),
