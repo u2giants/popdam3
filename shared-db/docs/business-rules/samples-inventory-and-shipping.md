@@ -49,6 +49,8 @@ Actual stops, returns, reroutes, and added destinations are recorded as new even
 
 The sender records the carrier and tracking number against the Shipment. One tracking number may cover every sample in one Box and must not create duplicate Shipment records. Carrier-reported delivery is different from employee check-in. Customers are destinations, not normal Sample Tracking users, so customer receipt must not be inferred from a nonexistent customer check-in.
 
+**A sample that is on hold or cancelled — Settled by Albert Hazan, 2026-12-20:** "no, don't refuse to ship a sample that is on hold or cancelled." DesignFlow does not block shipping a sample because its status is on hold or cancelled. What still applies is unchanged: every other shipping rule on this page, including the approvals a Flow 3 sample needs before it moves forward (photo approval and, when QC is required, QC approval; see [Four business flows](#four-business-flows)), and the sender recording the carrier and tracking number.
+
 ## Remote-inventory confirmation
 
 For remote China inventory, **either Ningbo or QC** can physically confirm

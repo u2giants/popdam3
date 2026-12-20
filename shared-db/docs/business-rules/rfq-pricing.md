@@ -141,6 +141,7 @@ sourcing users can see factory prices."
 - Sales may see an RFQ item's change history, without factory prices
   (Albert Hazan, December 18, 2026).
 - A factory still sees the quote it owns (see [Permissions](#permissions)).
+  It never sees another factory's (see [Factories never see each other](customers-contacts-and-organizations.md#factories-never-see-each-other)).
 - Two named people outside sourcing also see them: Emma Li and Yuchen Zhou
   (Albert Hazan, December 19, 2026).
 - Designers do not see them anywhere (Albert Hazan, December 19, 2026:
