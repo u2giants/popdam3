@@ -15,6 +15,12 @@ read-when: changing who claims or embeds search documents
 
 **Rejected:** pg_cron plus a worker loop on the pseudo-claim RPC; both layers claiming; launching telemetry with search; image embeddings in that plan; returning full documents from the edge function; direct dashboard SQL.
 
+Settled decision: The Railway worker is the only claimer of search-embedding leases; dam-search-ai embeds only a lease it is handed.
+
+Evidence: docs/decisions/2026-08-24-worker-is-sole-embedding-lease-claimer.md
+
+<!-- kb-decision {"id":"popdam3.worker-is-sole-embedding-lease-claimer-worker-is-the-sole-embedding-lease-claimer","kind":"rule","scope":"worker-is-sole-embedding-lease-claimer","authority":"application","date":"2026-12-19","status":"settled","source":"docs/decisions/2026-08-24-worker-is-sole-embedding-lease-claimer.md#worker-is-the-sole-embedding-lease-claimer","terms":["worker is sole embedding lease claimer","changing who claims or embeds search documents"],"bindings":["docs/decisions/2026-08-24-worker-is-sole-embedding-lease-claimer.md"],"includes":["The Railway worker is the only claimer of search-embedding leases; dam-search-ai embeds only a lease it is handed."],"excludes":["Do not override this settled decision without a newer equal-or-higher authority ruling."],"exception_to":[],"supersedes":[]} -->
+
 ## Source
 
 - [plan_hybrid_search_rollout.md section 7 and locked decisions](../../plan_hybrid_search_rollout.md)

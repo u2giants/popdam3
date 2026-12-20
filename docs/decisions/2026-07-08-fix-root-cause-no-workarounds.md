@@ -15,6 +15,12 @@ read-when: a needed tool, credential or connection is unavailable mid-task
 
 **Rejected:** best-effort substitutes presented as complete work.
 
+Settled decision: When a tool or connection is missing, fix the root cause or say so; never silently substitute a lesser check.
+
+Evidence: docs/decisions/2026-07-08-fix-root-cause-no-workarounds.md
+
+<!-- kb-decision {"id":"popdam3.fix-root-cause-no-workarounds-no-workarounds-fix-the-root-cause","kind":"rule","scope":"fix-root-cause-no-workarounds","authority":"application","date":"2026-12-19","status":"settled","source":"docs/decisions/2026-07-08-fix-root-cause-no-workarounds.md#no-workarounds-fix-the-root-cause","terms":["fix root cause no workarounds","a needed tool, credential or connection is unavailable mid-task"],"bindings":["docs/decisions/2026-07-08-fix-root-cause-no-workarounds.md"],"includes":["When a tool or connection is missing, fix the root cause or say so; never silently substitute a lesser check."],"excludes":["Do not override this settled decision without a newer equal-or-higher authority ruling."],"exception_to":[],"supersedes":[]} -->
+
 ## Source
 
 - [docs/idiosyncrasies.md, supabase MCP server env block](../idiosyncrasies.md#supabase-mcp-server-needs-its-own-explicit-env-block-unlike-the-http-type-servers)

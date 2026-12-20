@@ -15,6 +15,12 @@ read-when: changing where embeddings are computed, or its database credentials
 
 **Rejected:** a Railway CPU embedder for DAM documents; a nightly one-shot job; the original rule of keeping the Railway `sg-embed-search` operation if it hit 2,000 pages per hour (superseded).
 
+Settled decision: The GPU poller on edge-dev with its own database login is the durable embedding runner for both DAM and PopSG (D3, O1).
+
+Evidence: docs/decisions/2026-11-04-gpu-poller-is-the-durable-embedding-runner.md
+
+<!-- kb-decision {"id":"popdam3.gpu-poller-is-the-durable-embedding-runner-gpu-poller-is-the-durable-embedding-runner","kind":"rule","scope":"gpu-poller-is-the-durable-embedding-runner","authority":"application","date":"2026-12-19","status":"settled","source":"docs/decisions/2026-11-04-gpu-poller-is-the-durable-embedding-runner.md#gpu-poller-is-the-durable-embedding-runner","terms":["gpu poller is the durable embedding runner","changing where embeddings are computed, or its database credentials"],"bindings":["docs/decisions/2026-11-04-gpu-poller-is-the-durable-embedding-runner.md"],"includes":["The GPU poller on edge-dev with its own database login is the durable embedding runner for both DAM and PopSG (D3, O1)."],"excludes":["Do not override this settled decision without a newer equal-or-higher authority ruling."],"exception_to":[],"supersedes":[]} -->
+
 ## Source
 
 - [plan_vector_consolidation.md sections 7 and 8](../../plan_vector_consolidation.md)

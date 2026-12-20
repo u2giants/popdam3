@@ -20,6 +20,12 @@ the shared portal branch cannot distinguish them.
 
 **Related:** [Master Data style tracker is temporary](../idiosyncrasies.md#master-data-style-tracker-is-temporary-companywide-business-rules-own-source-authority).
 
+Settled decision: Use authorized submission scrapes within their coverage and check companywide licensing source authority for exceptions.
+
+Evidence: docs/decisions/2026-10-11-licensing-answers-from-scrapes.md
+
+<!-- kb-decision {"id":"popdam3.licensing-answers-from-scrapes-licensing-questions-are-answered-from-licensor-scrapes","kind":"rule","scope":"licensing-answers-from-scrapes","authority":"application","date":"2026-12-19","status":"settled","source":"docs/decisions/2026-10-11-licensing-answers-from-scrapes.md#licensing-questions-are-answered-from-licensor-scrapes","terms":["licensing answers from scrapes","a question about licensor or property ownership comes up"],"bindings":["docs/decisions/2026-10-11-licensing-answers-from-scrapes.md"],"includes":["Use authorized submission scrapes within their coverage and check companywide licensing source authority for exceptions."],"excludes":["Do not override this settled decision without a newer equal-or-higher authority ruling."],"exception_to":[],"supersedes":[]} -->
+
 ## Source
 
 - [docs/idiosyncrasies.md, Master Data style tracker is temporary](../idiosyncrasies.md#master-data-style-tracker-is-temporary-companywide-business-rules-own-source-authority)
