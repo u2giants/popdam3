@@ -52,7 +52,7 @@ test("a character only on the portal's list is offered once, and a person checks
     c("Iron Man ( P )", { prompt_name: "Iron Man" }), c("Captain America ( P )", { prompt_name: "Captain America" }),
     c("Hulk ( P )", { prompt_name: "Hulk" }), c("Captain Marvel ( P )", { prompt_name: "Captain Marvel" }),
   ];
-  assert.deepEqual([...askableCharacters(list).keys()].sort(), ["Captain America", "Captain America (Sam Wilson)", "Captain Marvel", "Hulk", "Iron Man", "M'Baku", "Mary Jane Watson"]);
+  assert.deepEqual([...askableCharacters(list).keys()].sort(), ["Captain America", "Captain America (Sam Wilson)", "Captain Marvel", "Hulk", "Iron Man", "M'Baku", "Mary Jane Watson", "Red Hulk"]);
   const s = buildSuggestion(list, { "Iron Man": 0.99, "M'Baku": 0.99 });
   assert.equal(s.status, "needs_review");
   assert.equal(s.review_reason, "Not on the licensing team's list: M'Baku.");
