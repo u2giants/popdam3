@@ -15,3 +15,9 @@ read-when: choosing reviewers, handling damaged PSD previews or conflict copies,
 - Branch protection `enforce_admins` stays off.
 
 **Rejected:** multi-slot review gates; regenerating previews for damaged PSDs.
+
+Settled decision: Owner rulings of 2026-10-14 on review slots, reviewer models, damaged PSD previews, conflict copies and enforce_admins.
+
+Evidence: docs/decisions/2026-10-14-popdam-review-and-cleanup-rulings.md
+
+<!-- kb-decision {"id":"popdam3.popdam-review-and-cleanup-rulings-review-and-cleanup-rulings-2026-10-14","kind":"rule","scope":"popdam-review-and-cleanup-rulings","authority":"application","date":"2026-12-19","status":"settled","source":"docs/decisions/2026-10-14-popdam-review-and-cleanup-rulings.md#review-and-cleanup-rulings-2026-10-14","terms":["popdam review and cleanup rulings","choosing reviewers, handling damaged PSD previews or conflict copies, or changing branch protection"],"bindings":["docs/decisions/2026-10-14-popdam-review-and-cleanup-rulings.md"],"includes":["Owner rulings of 2026-10-14 on review slots, reviewer models, damaged PSD previews, conflict copies and enforce_admins."],"excludes":["Do not override this settled decision without a newer equal-or-higher authority ruling."],"exception_to":[],"supersedes":[]} -->
