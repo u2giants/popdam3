@@ -66,4 +66,79 @@ if (failures.length) {
   process.exit(1);
 }
 
+// Advisory findability report (non-blocking; never changes exit status):
+// broken heading anchors and Settled topics/sections absent from application-map.md.
+const advisories = [];
+function* headings(markdown) {
+  const counts = new Map();
+  for (const match of markdown.matchAll(/^#{1,6}\s+(.+?)\s*#*$/gm)) {
+    const base = match[1]
+      .toLowerCase()
+      .replace(/`([^`]*)`/g, '$1')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/[^\w\s-]/g, '')
+      .trim()
+      .replace(/ /g, '-');
+    if (!base) continue;
+    const seen = counts.get(base) || 0;
+    counts.set(base, seen + 1);
+    yield { match, slug: seen === 0 ? base : `${base}-${seen}` };
+  }
+}
+
+const anchorCache = new Map();
+function getAnchors(filePath) {
+  if (!anchorCache.has(filePath)) {
+    anchorCache.set(filePath, new Set(Array.from(headings(fs.readFileSync(filePath, 'utf8')), h => h.slug)));
+  }
+  return anchorCache.get(filePath);
+}
+
+const appMapPath = path.join(library, 'application-map.md');
+const appMapText = fs.existsSync(appMapPath) ? fs.readFileSync(appMapPath, 'utf8') : '';
+const ignoredHeadings = new Set(['sources', 'history', 'notes', 'references', 'overview', 'open questions']);
+
+for (const name of fs.readdirSync(library).filter((n) => n.endsWith('.md'))) {
+  const file = path.join(library, name);
+  const body = fs.readFileSync(file, 'utf8');
+  for (const match of body.matchAll(/\[[^\]]+\]\(([^)]+)\)/g)) {
+    const raw = match[1];
+    if (/^(https?:|mailto:)/.test(raw) || !raw.includes('#')) continue;
+    const [target, fragment] = raw.split('#', 2);
+    if (!fragment) continue;
+    const resolved = target ? path.resolve(path.dirname(file), target) : file;
+    if (!fs.existsSync(resolved) || !resolved.endsWith('.md')) continue;
+    const anchors = getAnchors(resolved);
+    if (!anchors.has(decodeURIComponent(fragment).toLowerCase())) {
+      advisories.push(`${name}: broken heading anchor ${raw}`);
+    }
+  }
+  const isTopic = name !== 'README.md' && name !== 'application-map.md' && !name.startsWith('audit-inventory-');
+  if (isTopic) {
+    const status = body.match(/^\*\*Status:\*\* (.+)$/m)?.[1]?.trim();
+    if (status === 'Settled' && appMapText && !appMapText.includes(name)) {
+      advisories.push(`${name}: Settled topic not linked from application-map.md`);
+    } else if (appMapText) {
+      const sections = [...headings(body)].filter(h => /^##\s/.test(h.match[0]));
+      for (const [i, { match, slug }] of sections.entries()) {
+        const title = match[1].trim().toLowerCase();
+        if (ignoredHeadings.has(title) || /^(unknowns?|proposed|historical|superseded|open questions?)\b/.test(title)) continue;
+        const section = body.slice(match.index, sections[i + 1]?.match.index);
+        const ruleStatus = section.match(/^\*\*(?:Status:(?:\*\*)?\s*)?(Settled|Proposed|Historical|Unknown)\b/m)?.[1];
+        if ((ruleStatus ?? status) !== 'Settled' && !/^settled\b/.test(title)) continue;
+        if (!appMapText.toLowerCase().includes(`${name.toLowerCase()}#${slug}`)) {
+          advisories.push(`${name}#${slug}: Settled section not explicitly linked from application-map.md`);
+        }
+      }
+    }
+  }
+}
+
+if (advisories.length) {
+  console.log(`Advisory findability report (${advisories.length}, non-blocking):`);
+  for (const note of advisories) console.log(`- [advisory] ${note}`);
+} else {
+  console.log('Advisory findability report: 0 broken anchors, 0 unmapped settled topics.');
+}
+
 console.log('Business-rule library check passed.');
