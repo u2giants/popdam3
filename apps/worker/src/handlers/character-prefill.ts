@@ -135,6 +135,9 @@ export function pictureName(candidate: Candidate): string {
 /** What is left of "Hulk (Venomized)", "Iron Man 2020" or "Steel Spider-Man" without the costume. */
 const COSTUME = [/\s*\([^()]*\)$/, /\s+\d{4}$/, /^.*\s(?=\S+$)/, /^\S+\s(?=\S+ \S+$)/];
 
+/** Characters of their own whose names look like a costume of someone else. */
+const OWN_CHARACTER = new Set(["red hulk", "lady deadpool"]);
+
 /**
  * Characters to ask about, one per character. A portal lists one character under
  * several names and costumes; the licensing team's entry wins, then past forms.
@@ -150,7 +153,7 @@ export function askableCharacters(candidates: Candidate[]): Map<string, Candidat
     const name = pictureName(candidate);
     const key = identity(name);
     if (!name || byKey.has(key)) continue;
-    if (!candidate.prompt_name && isPortalOnly(candidate) && !SAME_CHARACTER.has(name.toLowerCase()) &&
+    if (!candidate.prompt_name && isPortalOnly(candidate) && !SAME_CHARACTER.has(name.toLowerCase()) && !OWN_CHARACTER.has(name.toLowerCase()) &&
       (name.includes(" & ") || COSTUME.some((part) => part.test(name) && listed.has(identity(name.replace(part, "")))))) continue;
     byKey.set(key, { ...candidate, prompt_name: name });
   }
