@@ -137,16 +137,17 @@ picture, each under one main cause:
 
 | Main cause | Designs |
 |---|---|
-| Model wrong: missed a character, or added one | 5 |
-| Character in the art was not on the list the model was given | 3 |
+| Model wrong: missed a character, or added one | 4 |
+| Character in the art was not on the list the model was given | 4 |
 | Form incomplete: cut off, blank, or only the main character ticked | 8 |
 | Form ticked characters that are not in the art, usually the whole team or the property's hero | 4 |
 | Saved picture does not show the art (blank plate, or too small) | 4 |
 
 - Where the form and picture can both be used, the model matched 62 of 70 (89%). Counting only the model's own
-  errors it is 62 of 67 (93%). One AI session judged the causes by eye, so neither number is proof.
-- Four of the five model errors were on designs the 0.20 to 0.95 band already sends to a person. One was silent.
-- The three list gaps were guest characters (for example Hulk on a Spider-Man cover). The model cannot flag a name it
+  errors it is 62 of 66 (94%). One AI session judged the causes by eye, so neither number is proof.
+- All four model errors were on designs the 0.20 to 0.95 band already sends to a person. (Corrected 2026-12-20:
+  one design first counted as a model error was a list gap.)
+- The list gaps were mostly guest characters (for example Hulk on a Spider-Man cover). The model cannot flag a name it
   was never offered, so these are silent misses.
 - The answer key was wrong on at least one of the 24 too: it also missed a guest villain. That is why people check it.
 
@@ -155,6 +156,40 @@ model is sure.**
 
 Ilona and Laura were sent 141 pictures to check on 2026-12-19: the 91 designs that at least one model missed and 50
 that every model got right. The scores above will be redone from their answers.
+
+## Re-test on wider Marvel lists (2026-12-20)
+
+**Why:** the live lists offered only the licensing team's picks, so a Spider-Man design could not name Hulk.
+
+**How it is scored now.** Only main characters count. Source, Albert Hazan (owner), 2026-12-20: "missing ancillary
+characters that are hard to see is fine. you can drop those. i think marvel mainly wants to know the main characters
+in the art when we submit." and, on a visible character that was never offered to the model, "that's a problem."
+
+**The new list:** licensing picks, then common guest stars from past forms (ticked on at least three Marvel styles),
+then the property's scraped portal characters. Costume and name variants fold into one character. A scraped list over
+60 names is cut to names staff have used. Offering every scraped name was tried first: it found fewer characters,
+because rare names ("Masked Marvel", "Superior Spider-Man") drew false maybes, and it flagged twice as many designs.
+
+| Marvel designs, Gemini Decision 2 | Live list before | Wider list |
+|---|---|---|
+| Fully right, the 70 designs with a usable form and picture | 60 | **69** |
+| Flagged for a person, same 70 | 11 | 16 |
+| Wrong with no flag, same 70 | 5 | **0** |
+| Fully right, all 136 Marvel designs | 101 | **133** |
+| Main characters found, all 136 | 328 of 425 | **422 of 425** |
+| Wrong picks, all 136 | 0 | 0 |
+| Flagged, all 136 | 38 | 58 |
+| Cost per 1,000 designs | $0.18 | $0.55 |
+
+- Two settings changed with it. The prompt now asks for the main characters, and the maybe band starts at 0.50
+  instead of 0.20. On the 266 non-Marvel designs (lists unchanged) the change gave 259 fully right instead of 255,
+  3 wrong picks instead of 6, 58 flagged instead of 59, and 1 wrong design with no flag both times.
+- Most new flags are the rule working: a character not on the licensing team's list always goes to a person.
+- **Limit:** 30 characters the old lists could not name were added to the answer key after seeing the new picks, each
+  checked against the picture by one AI session. No person has checked the key, so treat "0 wrong picks" as
+  "none found", not as proof. The Black Panther in Avengers Doomsday art is Shuri, and either name counts as right.
+- **Guest stars:** past forms usually file the whole design under Marvel Universe when a guest from another family
+  appears. The person is told so.
 
 ## Evidence archive
 
