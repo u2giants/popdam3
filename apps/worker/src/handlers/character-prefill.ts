@@ -4,10 +4,13 @@
  * (popcre/designflow-frontend#836).
  *
  * The model, prompt and cut-offs come from the 2026-12-18 bake-off
- * (docs/bake-offs/2026-12-18-all-licensor-character-picker.md): one yes/no
- * question per candidate, a character is picked at 0.86 and up, and any score
- * from 0.20 up to 0.95 sends the style to a person. Change them only with a new
- * bake-off.
+ * (docs/bake-offs/2026-12-18-all-licensor-character-picker.md) and its
+ * 2026-12-20 re-test on wider lists: one yes/no question per candidate, a
+ * character is picked at 0.86 and up, and any score from 0.50 up to 0.95 sends
+ * the style to a person. Change them only with a new bake-off.
+ *
+ * Only main characters matter (owner ruling 2026-12-20: "missing ancillary
+ * characters that are hard to see is fine").
  *
  * A suggestion is never final. public.save_character_suggestion refuses to touch
  * a style a person has confirmed. Turn on with
@@ -22,7 +25,7 @@ import { displayCharacterName } from "./tag-finish.js";
 export const CHARACTER_PREFILL_TASK_KEY = "character_prefill";
 export const DEFAULT_CHARACTER_PREFILL_MODEL = "google/gemini-decision-2";
 export const PICK_AT = 0.86;
-export const UNSURE_FROM = 0.2;
+export const UNSURE_FROM = 0.5;
 export const UNSURE_BELOW = 0.95;
 const CHECK_MS = 5 * 60 * 1000;
 const STYLES_PER_CHECK = 20;
@@ -31,7 +34,7 @@ const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
 
 const SHOWN_RULE =
   "Mark a character only when it is drawn, photographed or sculpted in the artwork: figure, face, mask, costume, silhouette or signature body part. " +
-  "A name in text, a team, a logo, an emblem or a prop alone does not count. Small, cropped and background characters do count.";
+  "A name in text, a team, a logo, an emblem or a prop alone does not count. Judge the main characters, the ones anyone would notice at a glance. A tiny, faded or hidden character in the background does not count.";
 
 export interface Candidate {
   role: "property_label" | "fallback" | "character" | "alternate" | "logo";
@@ -77,15 +80,79 @@ export interface Suggestion {
 /** "Gandalf As Portrayed By Ian McKellen" is the actor's likeness of Gandalf, listed beside him. */
 const ACTOR_LIKENESS = /\s+as portrayed by\s.*$/i;
 
-/** Characters to ask about, one per distinct plain name (portals repeat names). */
+/** One character under names no spelling rule can join. Each row is one character. */
+const SAME_CHARACTER = new Map([
+  ["spider-man (peter parker)", "spider-man", "spiderman", "spiders man", "peter parker",
+    "symbiote spider-man (black costume)", "symbiote spider-man", "black costume spider-man"],
+  ["miles morales (spider-man)", "miles morales", "ultimate spider-man morales"],
+  ["ghost-spider (spider-gwen)", "ghost-spider", "spider-gwen", "gwen stacy"],
+  ["spider-woman", "spider woman"],
+  ["iron man", "tony stark", "hulkbuster", "hulkbuster armor iron man"],
+  ["captain america", "steve rogers"],
+  ["captain america (sam wilson)", "sam wilson"],
+  ["captain marvel", "carol danvers"],
+  ["hulk", "bruce banner"],
+  ["black panther", "t'challa"],
+  ["black widow", "natasha romanoff"],
+  ["winter soldier (bucky barnes)", "winter soldier", "bucky barnes"],
+  ["ant-man", "hank pym"],
+  ["dr. strange", "doctor strange"],
+  ["dr. doom", "doctor doom", "victor von doom"],
+  ["doctor octopus", "otto octavius"],
+  ["green goblin", "norman osborn"],
+  ["daredevil", "matt murdock"],
+  ["venom", "eddie brock", "the symbiote"],
+  ["deadpool", "wade wilson", "wade wilson unmasked"],
+  ["jean grey / phoenix", "jean grey", "phoenix", "dark phoenix"],
+  ["professor x", "charles xavier"],
+  ["wolverine", "logan", "patch"],
+  ["kitty pryde", "shadowcat"],
+  ["magik", "ilyana rasputin"],
+  ["lizard", "curt conners"],
+  ["ms. marvel (kamala khan)", "ms. marvel", "kamala khan"],
+  ["spinneret (mary jane watson)", "mary jane watson"],
+  ["human torch (johnny storm)", "human torch", "johnny storm"],
+  ["invisible woman (sue storm)", "invisible woman", "sue storm"],
+  ["mister fantastic", "mr. fantastic", "reed richards"],
+  ["the thing", "thing", "ben grimm"],
+  ["scarlet spider", "ben reilly", "scarlet spider ben reilly"],
+].flatMap((names) => names.map((name) => [name, names[0]] as [string, string])));
+
+const identity = (name: string) => SAME_CHARACTER.get(name.toLowerCase()) ?? name.toLowerCase();
+
+/** Scraped from the licensor's portal beside a licensing list that does not name it. */
+const isPortalOnly = (c: Candidate) => c.source === "licensor_portal" && c.role === "character" && Boolean(c.site_property_id);
+
+/** "Watson, Mary Jane ( Spider-Man )" is asked as "Mary Jane Watson". */
+export function pictureName(candidate: Candidate): string {
+  if (candidate.prompt_name) return candidate.prompt_name.trim();
+  if (!isPortalOnly(candidate)) return displayCharacterName(candidate.site_character_name).trim();
+  return candidate.site_character_name.replace(/[`\u2019\uFFFD]/g, "'")
+    .replace(/\s+aka\s.*$/i, "").replace(/\s+\(\s.*$/, "").replace(/^.*\S - (?=\S)/, "").replace(/\s+(alone|with others)$/i, "")
+    .replace(/^([^,()]+), ([^,()]+?)( \(.*)?$/, "$2 $1$3").trim();
+}
+
+/** What is left of "Hulk (Venomized)", "Iron Man 2020" or "Steel Spider-Man" without the costume. */
+const COSTUME = [/\s*\([^()]*\)$/, /\s+\d{4}$/, /^.*\s(?=\S+$)/, /^\S+\s(?=\S+ \S+$)/];
+
+/**
+ * Characters to ask about, one per character. A portal lists one character under
+ * several names and costumes; the licensing team's entry wins, then past forms.
+ */
 export function askableCharacters(candidates: Candidate[]): Map<string, Candidate> {
   const byKey = new Map<string, Candidate>();
+  const rank = (c: Candidate) => (c.source === "licensing_team" ? 0 : c.source === "past_submission" ? 1 : 2);
   // Recognizing a character does not confirm an actor's likeness.
-  for (const candidate of candidates) {
-    if (candidate.role !== "character" || ACTOR_LIKENESS.test(candidate.site_character_name)) continue;
-    const name = (candidate.prompt_name ?? displayCharacterName(candidate.site_character_name)).trim();
-    const key = name.toLowerCase();
-    if (name && !byKey.has(key)) byKey.set(key, { ...candidate, prompt_name: name });
+  const characters = candidates.filter((c) => c.role === "character" && !ACTOR_LIKENESS.test(c.site_character_name))
+    .sort((a, b) => rank(a) - rank(b));
+  const listed = new Set(characters.map((c) => identity(pictureName(c))));
+  for (const candidate of characters) {
+    const name = pictureName(candidate);
+    const key = identity(name);
+    if (!name || byKey.has(key)) continue;
+    if (!candidate.prompt_name && isPortalOnly(candidate) && !SAME_CHARACTER.has(name.toLowerCase()) &&
+      (name.includes(" & ") || COSTUME.some((part) => part.test(name) && listed.has(identity(name.replace(part, "")))))) continue;
+    byKey.set(key, { ...candidate, prompt_name: name });
   }
   return new Map([...byKey.values()].map((c) => [c.prompt_name as string, c]));
 }
@@ -122,12 +189,20 @@ export function buildSuggestion(candidates: Candidate[], scores: Record<string, 
   const picks = [...labels, ...chosen.map(([name, c]) => toPick(c, scores[name]))];
   const reasons: string[] = [];
   if (unsure.length) reasons.push(`Not sure about: ${unsure.join(", ")}.`);
-  if (askable.size && !chosen.length && !labels.length) {
+  // A Marvel property name is only where to file; the form still needs its characters.
+  const needsCharacter = !labels.length || [...askable.values()].some(isPortalOnly);
+  if (askable.size && !chosen.length && needsCharacter) {
     reasons.push("No listed character was recognized.");
     picks.push(...candidates.filter((c) => c.role === "fallback").map((c) => toPick(c, null)));
   }
-  const unapproved = chosen.filter(([, c]) => c.source === "past_submission").map(([name]) => name);
-  if (unapproved.length) reasons.push(`Not on the licensing team's list: ${unapproved.join(", ")}.`);
+  const unapproved = chosen.filter(([, c]) => c.source === "past_submission" || isPortalOnly(c));
+  if (unapproved.length) reasons.push(`Not on the licensing team's list: ${unapproved.map(([name]) => name).join(", ")}.`);
+  const home = new Set(candidates.filter((c) => c.source !== "past_submission").map((c) => c.site_property_name));
+  const guests = unapproved.filter(([, c]) => c.site_property_name && !home.has(c.site_property_name));
+  if (home.size && guests.length) {
+    const filedUnder = [...new Set(guests.map(([, c]) => c.site_property_name))].join(" or ");
+    reasons.push(`From another property, usually filed under ${filedUnder}: ${guests.map(([name]) => name).join(", ")}.`);
+  }
   return { ...base, picks, status: reasons.length ? "needs_review" : "suggested", review_reason: reasons.join(" ") || null };
 }
 
