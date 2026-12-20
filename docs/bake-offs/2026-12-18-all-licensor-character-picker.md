@@ -191,9 +191,17 @@ because rare names ("Masked Marvel", "Superior Spider-Man") drew false maybes, a
 - **Guest stars:** past forms usually file the whole design under Marvel Universe when a guest from another family
   appears. The person is told so.
 
+**Live since 2026-12-20, 2:58 PM EST.** All 92 new licensed styles were asked again; none had been confirmed by a person.
+The 15 of 16 Marvel styles that show a character now name the right main ones, checked by eye. Eight Avengers Doomsday
+styles had no characters to choose from before. Seven now do, and the eighth shows only text. Most Marvel styles
+(15 of 16) still go to a person, because Doomsday, Venom and guest characters are not on the licensing team's list.
+
 ## Evidence archive
 
 1Password `vibe_coding` document `cbhdwanbxd5oqvd7yzf5gaeqji`, "PopDAM bake-off evidence 2026-12-18 round 2
 (all-licensor character picker, decision models)". The 70-file zip has a SHA-256 starting `0e6de87c70c3d7b1`. It
 holds the harness, sample, lists, answer key, split, frozen settings and raw results. The download and digest
 were verified. It contains no artwork files or keys. The Marvel pictures' sample file is in the round 1 archive.
+
+The wider-list re-test (raw scores, lists, scoring scripts) is in the private Dropbox folder "Character check", file
+`wider-marvel-list-retest-2026-12-20.zip`, SHA-256 starting `995d6af5f6c9253c`. It contains no artwork or keys.
