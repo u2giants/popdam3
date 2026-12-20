@@ -15,6 +15,12 @@ A Product or Item is the business object. A SKU, style number, ERP item number, 
 
 Designs and creative concepts remain business assets even when no buyer selects them. Approved but unsold concepts and unpicked designs must remain findable and reusable rather than disappearing inside an old project.
 
+## Every new DesignFlow item needs a picture — Settled, owner ruling by Albert Hazan, 2026-12-20
+
+A new DesignFlow item cannot be created without a picture, however it is created (form, PDF or sheet upload, or any other route); existing items without a picture are not affected.
+
+Asked "Must every new item have a picture?", Albert Hazan answered on 2026-12-20: "yes, every new item must have a picture." Application checks, screens and routes are implementation evidence and stay in the applications.
+
 ## Style numbers
 
 A ColdLion style number is required only when a user requests ColdLion numbering. Draft or earlier-stage Items may exist without one. When supplied, each merchandise-group component used to request the number must exist and be active.
