@@ -15,6 +15,12 @@ read-when: adding dam to the exposed schemas or calling dam.* directly from an e
 
 **Rejected:** adding `dam` to the exposed schema list; app-repo DDL or dashboard SQL.
 
+Settled decision: The dam schema is not exposed to PostgREST; edge and worker calls use public SECURITY DEFINER wrappers (D2).
+
+Evidence: docs/decisions/2026-10-25-dam-schema-reached-through-public-wrappers.md
+
+<!-- kb-decision {"id":"popdam3.dam-schema-reached-through-public-wrappers-dam-schema-is-reached-through-public-wrappers","kind":"rule","scope":"dam-schema-reached-through-public-wrappers","authority":"application","date":"2026-12-19","status":"settled","source":"docs/decisions/2026-10-25-dam-schema-reached-through-public-wrappers.md#dam-schema-is-reached-through-public-wrappers","terms":["dam schema reached through public wrappers","adding dam to the exposed schemas or calling dam.* directly from an edge function"],"bindings":["docs/decisions/2026-10-25-dam-schema-reached-through-public-wrappers.md"],"includes":["The dam schema is not exposed to PostgREST; edge and worker calls use public SECURITY DEFINER wrappers (D2)."],"excludes":["Do not override this settled decision without a newer equal-or-higher authority ruling."],"exception_to":[],"supersedes":[]} -->
+
 ## Source
 
 - [docs/idiosyncrasies.md, The dam schema is NOT exposed to PostgREST](../idiosyncrasies.md)

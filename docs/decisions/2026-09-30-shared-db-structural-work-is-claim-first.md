@@ -15,6 +15,12 @@ read-when: about to report shared-db work as blocked on a coordinator or marker
 
 **Rejected:** waiting on an orchestrator chat.
 
+Settled decision: Shared-db structural work is claim-first on the existing issue; there is no db coordinator or orchestrator to wait on.
+
+Evidence: docs/decisions/2026-09-30-shared-db-structural-work-is-claim-first.md
+
+<!-- kb-decision {"id":"popdam3.shared-db-structural-work-is-claim-first-shared-db-work-is-claim-first","kind":"rule","scope":"shared-db-structural-work-is-claim-first","authority":"application","date":"2026-12-19","status":"settled","source":"docs/decisions/2026-09-30-shared-db-structural-work-is-claim-first.md#shared-db-work-is-claim-first","terms":["shared db structural work is claim first","about to report shared-db work as blocked on a coordinator or marker"],"bindings":["docs/decisions/2026-09-30-shared-db-structural-work-is-claim-first.md"],"includes":["Shared-db structural work is claim-first on the existing issue; there is no db coordinator or orchestrator to wait on."],"excludes":["Do not override this settled decision without a newer equal-or-higher authority ruling."],"exception_to":[],"supersedes":[]} -->
+
 ## Source
 
 - private memory note feedback_shared_db_claim_first_no_coordinator (outside this repo)

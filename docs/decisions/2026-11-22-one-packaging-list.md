@@ -20,3 +20,9 @@ list through backend `/findPackagingTypes`; single-schema DesignFlow production
 uses a snapshot of the merged list until it moves to the shared database.
 
 **Rejected:** keeping a second, hard-coded DesignFlow list.
+
+Settled decision: DesignFlow and PopDAM use one packaging-type list, core.packaging_type, with DesignFlow spellings kept for merged duplicates.
+
+Evidence: docs/decisions/2026-11-22-one-packaging-list.md
+
+<!-- kb-decision {"id":"popdam3.one-packaging-list-one-packaging-list-for-designflow-and-popdam","kind":"rule","scope":"one-packaging-list","authority":"application","date":"2026-12-19","status":"settled","source":"docs/decisions/2026-11-22-one-packaging-list.md#one-packaging-list-for-designflow-and-popdam","terms":["one packaging list","changing packaging types, the PopDAM Packaging Types settings tab, or DesignFlow Item Details packaging"],"bindings":["docs/decisions/2026-11-22-one-packaging-list.md"],"includes":["DesignFlow and PopDAM use one packaging-type list, core.packaging_type, with DesignFlow spellings kept for merged duplicates."],"excludes":["Do not override this settled decision without a newer equal-or-higher authority ruling."],"exception_to":[],"supersedes":[]} -->

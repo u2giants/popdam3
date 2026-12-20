@@ -19,6 +19,12 @@ read-when: changing how PopDAM reads or writes user roles, app access or permiss
 
 **Still open in the plan:** whether per-app legacy `public.*` axes fold into the canonical model.
 
+Settled decision: DesignFlow backend is the sole writer of user roles and app access; DAM Settings is only a frontend (owner ruling 2026-10-28).
+
+Evidence: docs/decisions/2026-10-28-user-permissions-owned-by-designflow.md
+
+<!-- kb-decision {"id":"popdam3.user-permissions-owned-by-designflow-designflow-is-the-single-home-for-user-roles-and-permissions","kind":"rule","scope":"user-permissions-owned-by-designflow","authority":"application","date":"2026-12-19","status":"settled","source":"docs/decisions/2026-10-28-user-permissions-owned-by-designflow.md#designflow-is-the-single-home-for-user-roles-and-permissions","terms":["user permissions owned by designflow","changing how PopDAM reads or writes user roles, app access or permissions"],"bindings":["docs/decisions/2026-10-28-user-permissions-owned-by-designflow.md"],"includes":["DesignFlow backend is the sole writer of user roles and app access; DAM Settings is only a frontend (owner ruling 2026-10-28)."],"excludes":["Do not override this settled decision without a newer equal-or-higher authority ruling."],"exception_to":[],"supersedes":[]} -->
+
 ## Source
 
 - [plan_user_permissions_designflow_cutover.md](../../plan_user_permissions_designflow_cutover.md)

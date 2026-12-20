@@ -15,6 +15,12 @@ read-when: deciding where a background or bulk job should run
 
 **Rejected:** running bulk operations in edge functions.
 
+Settled decision: Long-running batch operations are Railway worker handlers; Supabase edge functions are request-response only.
+
+Evidence: docs/decisions/2026-07-29-batch-operations-run-in-railway-worker.md
+
+<!-- kb-decision {"id":"popdam3.batch-operations-run-in-railway-worker-batch-operations-live-in-the-railway-worker","kind":"rule","scope":"batch-operations-run-in-railway-worker","authority":"application","date":"2026-12-19","status":"settled","source":"docs/decisions/2026-07-29-batch-operations-run-in-railway-worker.md#batch-operations-live-in-the-railway-worker","terms":["batch operations run in railway worker","deciding where a background or bulk job should run"],"bindings":["docs/decisions/2026-07-29-batch-operations-run-in-railway-worker.md"],"includes":["Long-running batch operations are Railway worker handlers; Supabase edge functions are request-response only."],"excludes":["Do not override this settled decision without a newer equal-or-higher authority ruling."],"exception_to":[],"supersedes":[]} -->
+
 ## Source
 
 - [docs/idiosyncrasies.md, bulk-job-runner edge function is a deployed no-op](../idiosyncrasies.md#bulk-job-runner-edge-function-is-a-deployed-no-op)
