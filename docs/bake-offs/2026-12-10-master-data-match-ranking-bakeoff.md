@@ -154,4 +154,4 @@ names, so archive them privately per `docs/bake-offs/README.md` before publishin
 
 ## Evidence archive
 
-Frozen cases, prompts, raw responses and scoring scripts for both 2026-12-10 bake-offs (grid helper and Master Data match ranking): 1Password `vibe_coding` document `yms5ylkdjgivk7ppgldwda575q` ("PopDAM bake-off evidence 2026-12-10"), zip sha256 prefix `38c20861cef0b1c7`, 100 files; verified to open 2026-12-10.
+Frozen cases, prompts, raw responses and scoring scripts for both 2026-12-10 bake-offs (grid helper and Master Data match ranking): `Dropbox/ai/bake-offs/popdam3/2026-12-10-grid-helper-and-master-data-ranking.zip` (migrated from 1Password `vibe_coding` document `yms5ylkdjgivk7ppgldwda575q` on 2026-12-21), sha256 prefix `38c20861cef0b1c7`, 100 files; verified to open.
