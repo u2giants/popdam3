@@ -249,6 +249,24 @@ to use the stable category code, not the display label.
 
 **Where the tree lives (implementation evidence).** ColdLion's `/merchGroupDetails` feed has no parent field; each row carries only Division, type, `mgCategory` and code. DesignFlow holds the parent-child tree (MG03 → MG02 → MG01). Some code strings in DesignFlow's copy have differed from ColdLion's (on 2026-11-19, "Emb Greyboard" was `Q5` in the copy and `Q` in ColdLion), so take allowed parent-child relationships from DesignFlow's tree and take the authoritative MG code from ColdLion's live read.
 
+### A used MG value that ColdLion has on is always active — Settled, owner ruling by Albert Hazan, 2026-12-20
+<!-- kb-decision {"id":"shared-db.mg-used-values-active","kind":"rule","scope":"mg-used-values-active","authority":"owner","date":"2026-12-20","status":"settled","source":"docs/business-rules/merchandise-and-product-taxonomy.md#a-used-mg-value-that-coldlion-has-on-is-always-active--settled-owner-ruling-by-albert-hazan-2026-12-20","terms":["MG value","merchandise group","active","inactive","switch on","switch off","ColdLion","DesignFlow"],"bindings":[],"includes":["MG values active in ColdLion with at least one DesignFlow item tied to them are active in DesignFlow"],"excludes":["MG values inactive or absent in ColdLion","Switching a value off in DesignFlow to remove it"],"exception_to":[],"supersedes":[]} -->
+
+Albert's exact words, 2026-12-20 8:44 PM EST:
+
+> "document this so i never have to say it again: if a Merchgroup (MG) value exists and is turned on in coldlion, and we have items tied to it, it is always active in our system."
+
+- **On in ColdLion and used by at least one item: active in DesignFlow.** Nobody asks Albert again. The nightly copy switches it on.
+- **Off in ColdLion: off in DesignFlow,** even when items use it (owner ruling 2026-12-17).
+- **On in ColdLion but used by no item:** this rule says nothing. An unused value is not switched off for being unused (owner ruling 2026-12-17).
+- **To get rid of a value, change ColdLion, not DesignFlow.** Albert, same day, about two values with the same meaning: "we don't decide that. Coldlion is authoritative for MG values and in 99.9% of cases if we want to get rid of a value, we have to have jamielynn do it in Coldlion." The items move to the value that stays, then JamieLynn removes the other in ColdLion.
+
+**Settled by Albert, 2026-12-21 2:57 PM EST ("yes to all three"):**
+- **Inactive items count** as "items tied to it".
+- **The rule wins over an earlier switch-off after an answer from Carlos.** EH001 "Plain", "Handpaint" and "PU" under Framed > Stretched in Floating are on again. CW001 "PU" there stays off because no item uses it.
+- **A value can be on under one parent and off under another.** The switched-off place comes on too when items use it there. All 17 such values were switched on that day, even where ColdLion has a second active value with the same name. JamieLynn merges those in ColdLion; they are not hidden in DesignFlow.
+- **One exception:** EH001 Tabletop "Plain" (MG02 A1) stays off in DesignFlow while its 7 items move to other values in ColdLion. JamieLynn then switches it off there.
+
 ### Division scope of a Product Type
 
 **Settled — verified against the live taxonomy on 2026-08-18.** The nineteen workbook Product Types each exist once in each of the three current divisions `CW001`, `EH001` and `SP001`. `Q TBD storage` exists in `CW001` only.
