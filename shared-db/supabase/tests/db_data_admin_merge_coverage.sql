@@ -46,6 +46,7 @@ begin
       ('core.customer', 'dam.customer_ext(customer_id)'),
       ('core.customer', 'dam.style_group(company_id)'),
       ('core.customer', 'dam.style_guide_file(company_id)'),
+      ('core.customer', 'dflow_prod.customer_number(customer_id)'),
       ('core.customer', 'pim.customer_ext(customer_id)'),
       ('core.customer', 'pim.customer_order(company_id)'),
       ('core.customer', 'pim.design_collection(company_id)'),

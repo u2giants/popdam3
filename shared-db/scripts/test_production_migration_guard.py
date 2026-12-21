@@ -3349,6 +3349,43 @@ class LexerFalseAcceptDefects(unittest.TestCase):
             self.assertIn("public.t", message)
             self.assertIn("DROPPED (or renamed away) by 20260102000000", message)
 
+    def test_renaming_a_table_does_not_self_flag(self) -> None:
+        """A rename names the table it renames; it must not refuse itself, and
+        the old name can then be reused (for example by a view)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "supabase" / "migrations"
+            root.mkdir(parents=True)
+            (root / "20260101000000_a.sql").write_text(
+                "create table public.t (id uuid);\n", encoding="utf-8"
+            )
+            (root / "20260102000000_b.sql").write_text(
+                "alter table public.t rename to t_number;\n"
+                "alter table public.t_number add column x uuid;\n"
+                "create view public.t as select id from public.t_number;\n"
+                "grant select on public.t to anon;\n",
+                encoding="utf-8",
+            )
+            migrations = local_migrations(Path(tmp))
+            # Must not raise.
+            preflight_batch(migrations, ["20260102000000"], {"20260101000000"})
+
+    def test_the_OLD_name_after_a_rename_is_still_REFUSED(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "supabase" / "migrations"
+            root.mkdir(parents=True)
+            (root / "20260101000000_a.sql").write_text(
+                "create table public.t (id uuid);\n", encoding="utf-8"
+            )
+            (root / "20260102000000_b.sql").write_text(
+                "alter table public.t rename to t_number;\n"
+                "alter table public.t add column x uuid;\n",
+                encoding="utf-8",
+            )
+            migrations = local_migrations(Path(tmp))
+            with self.assertRaises(GuardError) as ctx:
+                preflight_batch(migrations, ["20260102000000"], {"20260101000000"})
+            self.assertIn("DROPPED (or renamed away) by 20260102000000", str(ctx.exception))
+
     def test_f5_a_drop_in_the_APPLIED_LEDGER_is_honoured_too(self) -> None:
         """The removal need not be in the batch. If production already dropped
         it, the batch still aborts."""

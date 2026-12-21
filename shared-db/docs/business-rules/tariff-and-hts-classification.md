@@ -26,6 +26,15 @@ The reasoning must compare plausible headings and apply the governing interpreta
 
 If required product facts are missing, the workflow asks a focused question. It must not present medium- or low-confidence output as a completed classification. Human correction remains visible and should improve general reasoning, not create an unexplained one-product exception.
 
+## Classification answers belong to the product
+
+**Status:** Settled (Albert Hazan, chat, 2026-12-20)
+
+> "classification answers (in so much as they describe an attribute of the product) should be associated with the product."
+
+- An answer that states a fact about the product, such as its main material or whether it hangs or stands, is kept with the product. It is not kept only with the quote or chat where it was given.
+- The rule covers only answers that describe an attribute of the product.
+
 ## Duty components
 
 Base duty, trade-remedy duty, reciprocal/country duty, and any specific dollar-per-unit duty are separate components. Store the components and the resulting total so a later reviewer can explain the number. A compound or non-percentage rate must not be forced into a percentage field.

@@ -2784,6 +2784,14 @@ fi
         code, skipped, _ = self.guard({"list.last": both, "jobs.5": self.NUDGING, "jobs.6": {"jobs": []}})
         self.assertEqual((code, skipped), (0, True))
 
+    def test_a_ghost_run_does_not_hold_the_lane(self):
+        """docs/ghost-run-escape.md: queued past 30 minutes with no job never runs,
+        so the guard ignores it (as drop_ghost_runs does); a young one still holds."""
+        ghost = [{"databaseId": 7, "status": "queued", "createdAt": "2020-01-01T00:00:00Z"}]
+        self.assertEqual(self.guard({"list.last": ghost, "jobs.7": {"jobs": []}})[:2], (0, False))
+        working = [{"databaseId": 8, "status": "queued", "createdAt": "2020-01-01T00:00:00Z"}]
+        self.assertEqual(self.guard({"list.last": working, "jobs.8": self.APPLYING})[:2], (0, True))
+
     def test_a_run_that_never_completes_skips_after_the_bounded_wait(self):
         code, skipped, out = self.guard({"list.last": self.BUSY, "jobs.5": self.NUDGING})
         self.assertEqual((code, skipped), (0, True))

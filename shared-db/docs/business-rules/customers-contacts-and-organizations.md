@@ -70,6 +70,16 @@ Plain restatement:
 - The switch applies only to Potential Customers. It never makes one an Active Customer and never changes an Active Customer or a company marked as not a customer.
 - DesignFlow uses the shared customer list, so a Potential Customer that is on can go on an RFQ (Albert Hazan, 2026-12-20: "DesignFlow should use the shared customer list, so prospects can go on RFQs").
 
+## Sister stores: combined or separate
+
+**Status:** Settled (Albert Hazan, chat, 2026-12-20)
+
+> "Homesense Canada should be separate from TJX. Shoppers World Forman Mills should be combined"
+
+- Shoppers World and Forman Mills are one customer, Forman Mills. Customer rates are kept in the shared customer list, not here.
+- HomeSense Canada is separate from TJX. It belongs to TJX Canada, which also covers Winners (his earlier customer-list decisions, `docs/coldlion-customer-dedupe-review.md`).
+- Every app, including the DesignFlow RFQ customer list, follows this.
+
 ## What the ColdLion customer list is and is not
 
 **Status:** Settled (Albert Hazan, 2026-08-25)
