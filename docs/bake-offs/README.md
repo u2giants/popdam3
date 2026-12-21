@@ -62,7 +62,7 @@ verification" were plumbing checks, not comparisons, and are left out.
 - For runs from PopDAM's Vision Bake-Off, record the run identifier. The app keeps the
   sample and every response in its bake-off tables.
 - For runs outside the app, keep the frozen sample manifest, prompt, reference labels, model
-  responses, costs, and scoring script together in authorized private storage (a 1Password
-  `vibe_coding` document). Check that the archive opens, and record its identifier and digest.
+  responses, costs, and scoring script together in `Dropbox/ai/bake-offs/popdam3/` (never
+  1Password — owner ruling 2026-12-21). Check that the archive opens, and record its Dropbox path, file count, and digest.
 - Keep licensed artwork, filenames, asset identifiers, signed links, and row-level responses in
   private records. Publish only aggregate results and methods here.

@@ -112,7 +112,6 @@ The Thing, Colossus, Iceman and Angel appear on current styles but are not marke
 
 ## Evidence archive
 
-1Password `vibe_coding` document `kcrtgzvqpc2yj24gp2nbtfg3iu`, "PopDAM bake-off evidence 2026-12-18 (Marvel
-character picker from artwork)". The 28-file zip has a SHA-256 starting `bd7c86d02022662b`. It holds the harness,
-sample, answer key, raw results from both runs and scores. The download and digest were verified. It contains no
+`Dropbox/ai/bake-offs/popdam3/popdam-marvel-character-picker-2026-12-18.zip` (migrated from 1Password `vibe_coding` document `kcrtgzvqpc2yj24gp2nbtfg3iu` on 2026-12-21). The 28-file zip has a SHA-256 starting `bd7c86d02022662b`. It holds the harness,
+sample, answer key, raw results from both runs and scores. Integrity and digest were verified. It contains no
 artwork files or keys.

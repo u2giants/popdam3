@@ -198,9 +198,8 @@ styles had no characters to choose from before. Seven now do, and the eighth sho
 
 ## Evidence archive
 
-1Password `vibe_coding` document `cbhdwanbxd5oqvd7yzf5gaeqji`, "PopDAM bake-off evidence 2026-12-18 round 2
-(all-licensor character picker, decision models)". The 70-file zip has a SHA-256 starting `0e6de87c70c3d7b1`. It
-holds the harness, sample, lists, answer key, split, frozen settings and raw results. The download and digest
+`Dropbox/ai/bake-offs/popdam3/2026-12-18-all-licensor-character-picker-r2.zip` (migrated from 1Password `vibe_coding` document `cbhdwanbxd5oqvd7yzf5gaeqji` on 2026-12-21). The 70-file zip has a SHA-256 starting `0e6de87c70c3d7b1`. It
+holds the harness, sample, lists, answer key, split, frozen settings and raw results. Integrity and digest
 were verified. It contains no artwork files or keys. The Marvel pictures' sample file is in the round 1 archive.
 
 The wider-list re-test (raw scores, lists, scoring scripts) is in the private Dropbox folder "Character check", file

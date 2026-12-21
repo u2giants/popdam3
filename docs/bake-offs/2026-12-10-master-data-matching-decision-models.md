@@ -57,8 +57,7 @@ On the Master Data (Styles) review panel, which model should suggest the master 
 
 ## Evidence archive
 
-1Password `vibe_coding` document `6xancuj37p4sod2c4zu4jelxte`, "PopDAM bake-off evidence
-2026-12-11 (Master Data matching decision models)". The 13-file zip has a SHA-256 starting
+`Dropbox/ai/bake-offs/popdam3/2026-12-11-master-data-decision-models.zip` (migrated from 1Password `vibe_coding` document `6xancuj37p4sod2c4zu4jelxte` on 2026-12-21). The 13-file zip has a SHA-256 starting
 `56998a27439b323d`. It holds the harness, the sample, raw results from both runs, and the
-scores. The download and digest were verified. The sample holds business names only: no
+scores. Integrity and digest were verified. The sample holds business names only: no
 artwork, signed links, or keys.
