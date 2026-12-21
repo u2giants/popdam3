@@ -3074,8 +3074,10 @@ def object_events(raw: str) -> list[tuple[int, str, bool]]:
             cursor += 1
     for match in RENAME_RE.finditer(text):
         schema, old, new = match.group(1), match.group(2), match.group(3)
-        events.append((match.start(), f"{schema}.{old}", False))
-        events.append((match.start() + 1, f"{schema}.{new}", True))
+        # #2809 again, for renames: the statement names the table it renames,
+        # so book the removal at the END of the statement, as for set schema.
+        events.append((match.end(), f"{schema}.{old}", False))
+        events.append((match.end() + 1, f"{schema}.{new}", True))
     for match in SET_SCHEMA_RE.finditer(text):
         schema, obj, new_schema = match.group(1), match.group(2), match.group(3)
         # #2809. The move must be booked at the END of its own statement. The

@@ -157,3 +157,8 @@ This says nothing about other Teams features, such as direct chats.
 - Each data point has at most one ColdLion list and one shared add-on list used by Oracle, PopDAM, CRM, DesignFlow and PM.
 - **Exception:** an app may keep its own list only for data that is specific to that app and would clutter the others.
 - A new feature reuses the shared list. It never starts another copy.
+
+**Confirmed, Albert Hazan, chat, 2026-12-20:** "staff should still be able to pick \"General\" and \"New Development\" as the customer on an RFQ. i guess i was wrong. some applications need their own add-on tables specific to that app for certain fields"
+
+- Some apps need their own add-on table for fields or entries that matter only to that app. Example: DesignFlow keeps **General**, **New Development** and **Spirit Christmas** as RFQ customer choices. They are DesignFlow placeholders, not companies in the shared customer list.
+- The app's add-on table holds only those app-specific entries and fields. Anything another app also uses still lives in the shared list.

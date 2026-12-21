@@ -116,5 +116,29 @@ begin
   if not exists (select 1 from public.character_suggestion_queue(now() - interval '1 day', 100) where sku = 'TEST836MVZZ02') then
     raise exception 'a changed character list did not refresh the suggestion';
   end if;
+
+  -- Marvel lists also offer the portal's characters, with every approved pick kept.
+  -- Uses real Marvel rows where the database has them; a fresh database has none to check.
+  for v_prop in
+    select k.property_id
+    from plm.property_character_pick k
+    join core.property p on p.id = k.property_id
+    join core.licensor l on l.id = p.licensor_id and l.code = 'MV'
+    where k.is_active and p.code in ('SP', 'AV')
+      and exists (select 1 from core.property_character_associations a where a.property_id = p.id and a.is_current)
+    group by k.property_id
+  loop
+    if not exists (select 1 from plm.property_character_candidates(v_prop) c where c.source = 'licensor_portal') then
+      raise exception 'a Marvel list is missing the portal characters';
+    end if;
+    if (select count(*) from plm.property_character_candidates(v_prop) c where c.source <> 'licensor_portal')
+       <> (select count(*) from plm.property_character_pick k where k.property_id = v_prop and k.is_active) then
+      raise exception 'a Marvel list lost some approved picks';
+    end if;
+    if exists (select 1 from plm.property_character_candidates(v_prop) c
+               where c.source = 'licensor_portal' and c.site_character_name ~* '\mlogo\M|do not use') then
+      raise exception 'a Marvel list offers a logo or a retired entry';
+    end if;
+  end loop;
 end
 $contract$;
