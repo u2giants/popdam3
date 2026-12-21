@@ -2780,7 +2780,8 @@ fi
         self.assertIn("wait: migration run(s) 5 finishing", out)
 
     def test_a_finishing_run_beside_an_applying_run_skips(self):
-        both = [{"databaseId": 5, "status": "in_progress"}, {"databaseId": 6, "status": "queued"}]
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        both = [{"databaseId": 5, "status": "in_progress"}, {"databaseId": 6, "status": "queued", "createdAt": now}]
         code, skipped, _ = self.guard({"list.last": both, "jobs.5": self.NUDGING, "jobs.6": {"jobs": []}})
         self.assertEqual((code, skipped), (0, True))
 

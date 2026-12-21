@@ -152,8 +152,14 @@ sourcing users can see factory prices."
   Products and the RFQ pricing screen, where the price column is hidden but the
   data still reaches the browser (Albert Hazan, December 20, 2026: "No, leave
   as is"). They do not get factory prices in change history.
-- Not yet confirmed by the owner: administrators keep access, and factory
-  costs, landed cost and the chosen factory are treated the same as the price.
+- **Factory cost, settled December 21, 2026** (Albert Hazan: "yes to all three,
+  include administrators for factory cost"). The factory cost on an order line and
+  the item page's Standard Cost go only to sourcing, Emma Li, Yuchen Zhou and
+  administrators. Designers, sales, factories and production staff outside sourcing
+  do not get them. An order line's customer PO number and division are not costs
+  and are not limited by this rule.
+- Not yet confirmed by the owner: landed cost and the chosen factory are treated
+  the same as the price.
 
 ## Detailed calculation reference
 

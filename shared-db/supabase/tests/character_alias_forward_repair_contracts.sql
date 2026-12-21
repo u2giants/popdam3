@@ -254,7 +254,9 @@ SELECT 'relation',oid::regclass::text,'security',relrowsecurity::text||'|'||coal
 FROM pg_class WHERE oid IN ('core.character'::regclass,to_regclass('core.character_alias'),'core.taxonomy_source_ref'::regclass)
 UNION ALL
 SELECT 'policy',schemaname||'.'||tablename,policyname,roles::text||'|'||cmd||'|'||coalesce(qual,'')||'|'||coalesce(with_check,'')
-FROM pg_policies WHERE schemaname='core' AND tablename IN ('character','character_alias','taxonomy_source_ref');
+FROM pg_policies WHERE schemaname='core' AND tablename IN ('character','character_alias','taxonomy_source_ref')
+-- Added later by 20261226014805 (#7926), so the replayed 20260911152203 alone cannot restore it.
+AND NOT (tablename='character_alias' AND policyname='dflow_prod_item_master_read');
 
 CREATE TEMP TABLE fresh_expected_schema AS SELECT * FROM forward_catalog_now;
 CREATE TEMP TABLE fresh_base_rows AS
