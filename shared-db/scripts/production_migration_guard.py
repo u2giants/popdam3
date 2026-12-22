@@ -518,6 +518,9 @@ HARD_BLOCKED = {
     "20261225161012",
     # #7506: held and cancelled before apply. This release cannot ingest contact data.
     "20261225163001",
+    # 20261226015508 (PR #7955, #7954): preview refused its sandbox-only derived-from base before any
+    # write (run 51019417085). Never applied anywhere. Superseded by 20261226015608.
+    "20261226015508",
     # 20261225182402 (PR #7753, #4251): preview refused LOCK outside a transaction (run 49701000926);
     # never applied anywhere. Reissued as 20261225192728 through the atomic lane.
     "20261225182402",
@@ -697,6 +700,7 @@ RETIRED_VERSION_REASONS = {
     "20261225153810": "PR #7346 (#7345 sequence ceiling catch-up): applied to preview, but its production apply failed fetching review evidence before any database write (run 46671962179) and automatic promotion parked it. Never applied to production. Superseded by 20261225153910 with identical executable SQL. Never apply this version.",
     "20261225160610": "PR #7457 (#7456 WWE talent characters): held from production by review finding #7458; never applied anywhere. Superseded by 20261225160710 (exact names, self-checks, filename index, capture-pinned branch). Never apply this version.",
     "20261225161012": "PR #7476 (#7474 WWE guide evidence), held before apply by finding #7478. Superseded by 20261225161112, which follows source parent IDs and validates exact counts transactionally. Never apply this version.",
+    "20261226015508": "PR #7955 (#7954 PopDAM PDF rollup drain): the preview guard refused it because its header named the sandbox-only base 20261201100000 (run 51019417085); never applied anywhere. Superseded by 20261226015608 with identical executable SQL and base 20261002222102. Never apply this version.",
     "20261225182402": "PR #7753 (#4251 first move group copy): preview applies refused it (column drift, then LOCK TABLE outside a transaction, run 49701000926) before any write; never applied anywhere. Superseded by 20261225192728 with identical SQL through the atomic lane. Never apply this version.",
     "20261225163001": "PR #7498 (#7496): preview run 47433015493 was cancelled before writes for finding #7506. Neither preview nor production installed this version. Reissued under 20261225163101 with protected source packets that exclude contact data. Never apply this version.",
     "20261225153110": "PR #7316 (#7315 style guide to character edges): preview apply failed with UNION types text and numeric cannot be matched (run 46499814417); never applied anywhere. Superseded by 20261225153210 with typed nulls. Never apply this version.",
