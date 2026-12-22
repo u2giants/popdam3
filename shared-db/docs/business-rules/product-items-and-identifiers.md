@@ -66,6 +66,27 @@ This settles how prepack codes are sourced. The 1,454 prepack codes visible toda
 
 Do not write placeholder text into a prepack code field to mark rows for later. A placeholder is indistinguishable from a real code to every consumer that reads the column, and an empty column with a tracked loader is the honest state.
 
+### An item ColdLion deleted is made inactive, never deleted — Settled, owner ruling by Albert Hazan, 2026-12-22
+
+Albert's exact words, 2026-12-22, about 11:49 AM EST ([his decisions that day](https://github.com/popcre/designflow-frontend/issues/939#issuecomment-7959562760)):
+
+> "our systems should be inactivating (not deleting) items that ColdLion deletes."
+
+He said this after hearing that three SKUs had been removed in ColdLion and stayed active in DesignFlow.
+
+- **Applies to** an item that was in ColdLion and is no longer there. Every POP system that keeps its own item list makes it inactive. The row, its history, files and orders stay.
+- **Does not apply to** an item that was never in ColdLion: a new item waiting for its SKU, a reference number, a DesignFlow-only library entry. Being absent from ColdLion is not proof of deletion; the item must be shown to have been there before.
+- **Only a complete ColdLion list proves absence.** A partial or failed read changes nothing.
+- **If ColdLion has the item again, ColdLion's own active flag decides again,** without anyone asking.
+- **An item with open work is still made inactive.** The open order, quote, sample or licensing step is reported, not hidden. The last two points are how the rule is applied, following "ColdLion wins" above; Albert's words do not address them.
+- **This is following ColdLion, not a POP decision about an item.** Nobody at POP switches an item off by hand; to retire an item, it is changed in ColdLion.
+
+An item that was in ColdLion and is no longer there is made inactive in every POP system that keeps an item list, and is never deleted.
+
+Evidence: docs/business-rules/product-items-and-identifiers.md
+
+<!-- kb-decision {"id":"shared-db.coldlion-deleted-items-an-item-coldlion-deleted-is-made-inactive-never-deleted","kind":"incident","scope":"coldlion-deleted-items","authority":"owner","date":"2026-12-22","status":"settled","source":"docs/business-rules/product-items-and-identifiers.md#an-item-coldlion-deleted-is-made-inactive-never-deleted--settled-owner-ruling-by-albert-hazan-2026-12-22","terms":["ColdLion","deleted item","inactive","DesignFlow","PopDAM"],"bindings":[],"includes":["An item that was in ColdLion and is no longer there is made inactive in every POP system that keeps an item list, and is never deleted."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ### Prepack head and prepack member are two different fields
 
 **Verified 2026-09-07. Head/member labelling corrected 2026-09-11 (issue #2611).**
