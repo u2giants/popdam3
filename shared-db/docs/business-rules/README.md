@@ -101,6 +101,7 @@ listed in the map.
 
 | Topic | Official document |
 |---|---|
+| Standard terms: the exact word for each set term, and the words not to use | [`standard-terms.md`](standard-terms.md) |
 | Customers, contacts, departments, factories/vendors, and ingested domains | [`customers-contacts-and-organizations.md`](customers-contacts-and-organizations.md) |
 | Who does what (Coldlion BPO vs POP) and where operational facts are recorded | [`company-operations-and-systems-of-record.md`](company-operations-and-systems-of-record.md) |
 | Licensing Master Data authority and relationships | [`licensing-master-data.md`](licensing-master-data.md) |

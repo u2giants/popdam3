@@ -16,7 +16,8 @@ customer receipt, also checks the relevant OPS links below.
 
 For ordinary requests, start with the decision, including who qualifies, what
 is excluded, and what a record proves. The application list is a starting
-point. Match the task below even if the app is missing. Follow all relevant
+point. Name things only with the [standard terms](standard-terms.md). Match
+the task below even if the app is missing. Follow all relevant
 links and check authority at the specific heading. A proposed overview can
 contain settled decisions. Use live evidence for individual transactions.
 When adding a decision, index the words staff actually use here, and keep
@@ -40,6 +41,8 @@ the decision and its authority in one topic.
 
 | If the work touches... | Read |
 |---|---|
+| Standard terms, terminology, glossary, which word to use, what a POP term means, Core Product Type and the words not to use for it | [Use only the standard term](standard-terms.md#use-only-the-standard-term) · [Products and descriptions](standard-terms.md#products-and-descriptions) · [Licensing and approvals](standard-terms.md#licensing-and-approvals) · [Orders and shipping terms](standard-terms.md#orders-and-shipping-terms) · [Samples](standard-terms.md#samples) · [RFQ and customs](standard-terms.md#rfq-and-customs) · [Core Product Type](merchandise-and-product-taxonomy.md#product-description-per-merchandise-group-combination-core-product-type) |
+| Growth chart, canvas growth chart | [Canvas growth charts are "Printed canvas art"](merchandise-and-product-taxonomy.md#canvas-growth-charts-are-printed-canvas-art--settled-owner-ruling-by-albert-hazan-2026-12-21) |
 | Dim Code and pack variants | [Dim Codes, pack variants, and possible EDI multipliers](erp-orders-and-source-meaning-part-2.md#dim-codes-pack-variants-and-possible-edi-multipliers) |
 | CRM customer link, ERP vs CRM customers | [ERP vs CRM customer scope](customers-contacts-and-organizations.md#erp-vs-crm-customer-scope) · [Linking CRM customers to ColdLion](customers-contacts-and-organizations.md#linking-crm-customers-to-coldlion) |
 | Contract royalty rate, minimum guarantee amount, CMF, sell-off or contract dates | [Licensing contract terms (royalty, FOB, CMF, term, channels)](licensing-master-data.md#licensing-contract-terms-royalty-fob-cmf-term-channels) |
@@ -142,6 +145,7 @@ the decision and its authority in one topic.
 | Division letter codes versus numbers | [Division identity is the letter code, never a number](merchandise-and-product-taxonomy.md#division-identity-is-the-letter-code-never-a-number) |
 | Choosing, adding or changing an MG code, no suitable MG03, parent and child codes, frame material, clock in canvas art, who changes codes | [MG02 → MG03 parent-child tree](merchandise-and-product-taxonomy.md#mg02--mg03-parent-child-tree--settled-owner-ruling-by-albert-hazan-2026-11-19) · [What each division produces](merchandise-and-product-taxonomy.md#what-each-division-produces) |
 | MG value on in ColdLion but off in DesignFlow, inactive MG code that items use, switch an MG value on or off, get rid of a duplicate MG value | [A used MG value that ColdLion has on is always active](merchandise-and-product-taxonomy.md#a-used-mg-value-that-coldlion-has-on-is-always-active--settled-owner-ruling-by-albert-hazan-2026-12-20) |
+| MG value in DesignFlow that ColdLion does not have, change an MG code, name or category, DesignFlow and ColdLion MG lists differ, new MG value not in ColdLion yet | [DesignFlow never contradicts ColdLion on MG values](merchandise-and-product-taxonomy.md#designflow-never-contradicts-coldlion-on-mg-values--settled-owner-ruling-by-albert-hazan-2026-12-21) |
 | Same MG code in two categories or divisions, Product Type available in a division, retired Product Type letters | [ColdLion merchandise-group detail identity](merchandise-and-product-taxonomy.md#coldlion-merchandise-group-detail-identity--settled-vendor-rule) · [Division scope of a Product Type](merchandise-and-product-taxonomy.md#division-scope-of-a-product-type) · [Historical: retired Product Type rows](merchandise-and-product-taxonomy.md#historical-retired-product-type-rows) · [Known trap: capitalisation](merchandise-and-product-taxonomy.md#known-trap-capitalisation) |
 | Reading Product Type from an old description, May 2025 item boundary | [Description classification](merchandise-and-product-taxonomy.md#description-classification) |
 | Core Product Type name, blank or wrong Core Product Type | [Product description per merchandise-group combination ("Core Product Type")](merchandise-and-product-taxonomy.md#product-description-per-merchandise-group-combination-core-product-type) |

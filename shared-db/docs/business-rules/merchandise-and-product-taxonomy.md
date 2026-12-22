@@ -9,6 +9,27 @@ read-when: working with merchandise groups, product types or division-specific t
 
 **Status:** Settled
 
+## DesignFlow never contradicts ColdLion on MG values — Settled, owner ruling by Albert Hazan, 2026-12-21
+<!-- kb-decision {"id":"shared-db.mg-values-match-coldlion","kind":"rule","scope":"mg-values-match-coldlion","authority":"owner","date":"2026-12-21","status":"settled","source":"docs/business-rules/merchandise-and-product-taxonomy.md#designflow-never-contradicts-coldlion-on-mg-values--settled-owner-ruling-by-albert-hazan-2026-12-21","terms":["MG code","MG value","merchandise group","ColdLion","DesignFlow","nightly copy","switch off"],"bindings":[],"includes":["MG codes, names, categories and active flags change in ColdLion first and then flow down to DesignFlow","MG values ColdLion does not have are switched off in DesignFlow when no item carries them"],"excludes":["Changing an MG code in DesignFlow to fix it","The parent tree, which DesignFlow owns"],"exception_to":[],"supersedes":[]} -->
+
+Albert's exact words, 2026-12-21, 4:51 PM EST:
+
+> "MG codes can't be changed in our system, they have to be changed in coldlion and then flow down to us as coldlion is the authoritative source and nothing we change in our system will flow up to coldlion."
+
+And 4:58 PM EST:
+
+> "why does anything in our system contradict anything in coldlion's system. i've said no less than 100 times that the nightly syncs should be updating our system. why is it not?"
+
+**The rule: after every nightly copy, our MG list matches ColdLion's.** Same codes, names, categories, on and off. Any difference the copy does not explain is a fault in the copy. The session that finds it fixes the copy; it does not leave the difference, correct single rows by hand, or bring it to Albert as a question.
+
+- **A value ColdLion does not have is wrong in DesignFlow,** even if someone chose it here on purpose. The nightly copy switches it off once no item carries it. It is never deleted, and it comes back in its place if ColdLion adds it.
+- **When items in ColdLion still carry such a code,** the value stays until JamieLynn corrects the items or adds the code in ColdLion.
+- **A new value waits for ColdLion.** Staff cannot choose it in DesignFlow before JamieLynn has added it, even when Carlos's sheet lists it.
+- **How far the copy goes today:** codes, names and on/off are copied at every level. Switching off a value ColdLion does not have covers MG01 to MG03.
+- **DesignFlow still decides the place:** which MG02 sits under which MG01, and which MG03 under which MG02.
+- **This replaces, for values ColdLion does not have,** the 2026-12-17 answer that an unused value is not switched off. For values ColdLion has on, that answer still stands.
+- The one exception is EH001 Tabletop "Plain" ([A used MG value that ColdLion has on is always active](#a-used-mg-value-that-coldlion-has-on-is-always-active--settled-owner-ruling-by-albert-hazan-2026-12-20)).
+
 ## Business hierarchy
 
 Product classification is a real business hierarchy:
@@ -71,7 +92,8 @@ to this system.
 Also 2026-11-29: Spruce Licensed is the inverse of POP — it "cannot contain any wall art,
 tabletop decor or clocks". The Product Types screen marks a type unavailable in a
 division whose categories exclude it. "Canvas growth chart" is not a product type: it is
-printed canvas wall art whose artwork is a growth chart (POP).
+printed canvas wall art whose artwork is a growth chart (POP). Its exact Core Product Type is
+[Printed canvas art](#canvas-growth-charts-are-printed-canvas-art--settled-owner-ruling-by-albert-hazan-2026-12-21) (2026-12-21).
 
 So licensed-versus-generic is decided by the division, and the two licensed
 divisions split the categories between them with no overlap: POP takes the
@@ -259,6 +281,7 @@ Albert's exact words, 2026-12-20 8:44 PM EST:
 - **On in ColdLion and used by at least one item: active in DesignFlow.** Nobody asks Albert again. The nightly copy switches it on.
 - **Off in ColdLion: off in DesignFlow,** even when items use it (owner ruling 2026-12-17).
 - **On in ColdLion but used by no item:** this rule says nothing. An unused value is not switched off for being unused (owner ruling 2026-12-17).
+- **Not in ColdLion at all:** off in DesignFlow ([rule](#designflow-never-contradicts-coldlion-on-mg-values--settled-owner-ruling-by-albert-hazan-2026-12-21)).
 - **To get rid of a value, change ColdLion, not DesignFlow.** Albert, same day, about two values with the same meaning: "we don't decide that. Coldlion is authoritative for MG values and in 99.9% of cases if we want to get rid of a value, we have to have jamielynn do it in Coldlion." The items move to the value that stays, then JamieLynn removes the other in ColdLion.
 
 **Settled by Albert, 2026-12-21 2:57 PM EST ("yes to all three"):**
@@ -310,7 +333,8 @@ A wrong description is worse than none.
 
 - A person may override the description on an item; a machine never overwrites a human
   correction.
-- The screen label is **"Core Product Type"** — distinct from MG01, which this topic also
+- The screen label is **"Core Product Type"**, the only term to use for it
+  ([standard terms](standard-terms.md)) — distinct from MG01, which this topic also
   calls Product Type (§ Business hierarchy). The code name is `product_description`.
 - Items created before 2025-05-01 receive their combination's *published* description
   later, under the same verification; their wording is not used to regenerate anything.
@@ -333,6 +357,19 @@ A wrong description is worse than none.
 
 The 2025-05-01 boundary above is the product-description population boundary. It is a
 different date and purpose from the May 14, 2025 item-learning boundary in this topic.
+
+### Canvas growth charts are "Printed canvas art" — Settled, owner ruling by Albert Hazan, 2026-12-21
+<!-- kb-decision {"id":"shared-db.canvas-growth-chart-core-product-type","kind":"rule","scope":"canvas-growth-chart-core-product-type","authority":"owner","date":"2026-12-21","status":"settled","source":"docs/business-rules/merchandise-and-product-taxonomy.md#canvas-growth-charts-are-printed-canvas-art--settled-owner-ruling-by-albert-hazan-2026-12-21","terms":["Core Product Type","growth chart","canvas","Printed canvas art","artwork"],"bindings":[],"includes":["Canvas growth charts have the Core Product Type Printed canvas art"],"excludes":["Growth chart as a Core Product Type for canvas","Treating Printed canvas art as incomplete because the artwork is a growth chart"],"exception_to":[],"supersedes":[]} -->
+
+Albert's exact words, about 5:16 PM EST:
+
+> "canvas growth charts are "Printed canvas art". Growth Chart only describes the artwork printed on the canvas"
+
+- "Printed canvas art" is the complete, correct Core Product Type for a canvas growth chart, even when the item's spec page says "Printed canvas growth chart".
+- "Growth chart" belongs in the description of the artwork, never in the Core Product Type.
+- The ruling covers canvas only. It does not say what a growth chart on another material is.
+
+Source record: [shared-db#7926](https://github.com/popcre/shared-db/issues/7926).
 
 ## Assembled item descriptions (designers pick parts)
 
