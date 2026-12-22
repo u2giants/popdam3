@@ -1,6 +1,6 @@
 ---
-summary: "Read-only production measurements (2026-12-14) behind plan_perf-style-tracker-hts.md: style tracker view timings, HTS search statement stats, and items needing no action."
-kind: evidence
+summary: "Read-only production measurements (2026-12-14) behind plan_perf-style-tracker-hts.md: style tracker timings, HTS search stats, no-action items."
+kind: proof
 status: current
 read-when: checking why the style tracker or HTS performance fixes were chosen
 ---

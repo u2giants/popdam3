@@ -1,7 +1,8 @@
 ---
 summary: "Register of model/tool bake-offs run in popcre/shared-db: one record per comparison, newest first"
-kind: index
+kind: living
 read-when: comparing models or tools, or recording a new bake-off
+status: current
 ---
 
 # Bake-off register

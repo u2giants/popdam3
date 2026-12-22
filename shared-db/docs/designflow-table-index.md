@@ -1,3 +1,10 @@
+---
+summary: "Every DesignFlow dflow_prod table grouped by business area, with each permanent home and the name prefix for new tables."
+kind: living
+status: current
+read-when: naming a new DesignFlow table or finding where an existing one belongs
+---
+
 # DesignFlow table index and naming standard (2026-11-05)
 
 Every DesignFlow production table (`dflow_prod`, 134 tables, read live on 2026-11-05),

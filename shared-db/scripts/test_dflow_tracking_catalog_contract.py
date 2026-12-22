@@ -95,8 +95,8 @@ create role anon; create role authenticated; create role service_role;
 
         run(["docker", "run", "--name", container, "-e", "POSTGRES_PASSWORD=localtest", "-d", "postgres:17"])
         try:
-            for _ in range(30):
-                if subprocess.run(["docker", "exec", container, "pg_isready", "-U", "postgres"], capture_output=True).returncode == 0:
+            for _ in range(60):
+                if subprocess.run(["docker", "exec", container, "pg_isready", "-h", "127.0.0.1", "-U", "postgres"], capture_output=True).returncode == 0:
                     break
                 subprocess.run(["sleep", "1"], check=True)
             else:

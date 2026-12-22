@@ -1,5 +1,5 @@
 ---
-summary: "Why public.style_guide_search_documents shows 0% HOT updates: every writer changes an indexed column by design, no-op guards already exist, and the write rate is ~0.0008 updates/row/day. The 70% HOT gate is unreachable without un-indexing search columns; no migration is warranted."
+summary: "Why style_guide_search_documents shows 0% HOT: writers change indexed columns by design and writes are rare; no migration warranted."
 kind: proof
 status: done
 read-when: deciding whether the #5758 Step 4 HOT gate on PopSG search documents needs more work

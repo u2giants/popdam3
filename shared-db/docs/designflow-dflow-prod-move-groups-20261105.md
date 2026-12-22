@@ -1,3 +1,10 @@
+---
+summary: "Which DesignFlow production dflow_prod tables can move to plm, core and app together, easiest first, from a foreign-key read of 2026-11-05."
+kind: plan
+status: current
+read-when: planning the next DesignFlow production table move group (#4248, #4251)
+---
+
 # DesignFlow production: which tables can move together (2026-11-05)
 
 Source: live read-only catalog read of production `dflow_prod` foreign keys

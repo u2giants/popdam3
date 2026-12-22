@@ -43,21 +43,54 @@ begin
     raise exception 'unexpected link rows: %', v_methods;
   end if;
 
-  insert into plm.production_order_document (production_order_id, document_type) values (v_exact, 'qc');
+  -- #7552: documents belong to the ColdLion order. Two split orders on one header
+  -- keep independent status, and the same order cannot hold a second row even
+  -- under another header.
+  insert into plm.production_order_document
+    (production_order_id, coldlion_company_code, coldlion_prod_order_no, document_type)
+  values (v_exact, 'ZZTEST', 990001, 'qc'), (v_exact, 'ZZTEST', 990005, 'qc');
+  delete from plm.production_order_document
+    where coldlion_company_code = 'ZZTEST' and coldlion_prod_order_no = 990001 and document_type = 'qc';
+  if (select string_agg(coldlion_prod_order_no::text, ',') from plm.production_order_document
+      where production_order_id = v_exact) is distinct from '990005' then
+    raise exception 'clearing one split order changed the other';
+  end if;
   begin
-    insert into plm.production_order_document (production_order_id, document_type) values (v_exact, 'qc');
+    insert into plm.production_order_document
+      (production_order_id, coldlion_company_code, coldlion_prod_order_no, document_type)
+    values (v_prefix, 'ZZTEST', 990005, 'qc');
     raise exception 'duplicate document accepted';
   exception when unique_violation then null;
   end;
   begin
-    insert into plm.production_order_document (production_order_id, document_type) values (v_exact, 'xyz');
+    insert into plm.production_order_document
+      (production_order_id, coldlion_company_code, coldlion_prod_order_no, document_type)
+    values (v_exact, 'zztest ', 990005, 'pl');
+    raise exception 'unnormalised company code accepted';
+  exception when check_violation then null;
+  end;
+  begin
+    insert into plm.production_order_document (production_order_id, document_type) values (v_exact, 'pl');
+    raise exception 'document without a ColdLion order accepted';
+  exception when not_null_violation then null;
+  end;
+  begin
+    insert into plm.production_order_document
+      (production_order_id, coldlion_company_code, coldlion_prod_order_no, document_type)
+    values (v_exact, 'ZZTEST', 990001, 'xyz');
     raise exception 'unknown document type accepted';
   exception when check_violation then null;
   end;
   begin
-    insert into plm.production_order_document (production_order_id, document_type) values (gen_random_uuid(), 'pl');
+    insert into plm.production_order_document
+      (production_order_id, coldlion_company_code, coldlion_prod_order_no, document_type)
+    values (gen_random_uuid(), 'ZZTEST', 990001, 'pl');
     raise exception 'orphan document accepted';
   exception when foreign_key_violation then null;
   end;
+  if not exists (select from pg_indexes where schemaname = 'plm' and tablename = 'production_order_document'
+      and indexname = 'production_order_document_production_order_idx') then
+    raise exception 'production_order_id index is missing';
+  end if;
 end
 $$;

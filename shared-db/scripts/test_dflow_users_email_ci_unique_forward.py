@@ -40,8 +40,8 @@ class ForwardMigrationTests(unittest.TestCase):
         if not re.fullmatch(r'[0-9a-f]{64}', cls.fixture_container):
             raise ValueError('local fixture returned invalid container ID')
         cls.addClassCleanup(lambda: subprocess.run(['docker', 'rm', '-f', cls.container], check=True, capture_output=True))
-        for _ in range(60):
-            ready = subprocess.run(['docker', 'exec', cls.container, 'pg_isready', '-U', 'postgres'], capture_output=True)
+        for _ in range(240):
+            ready = subprocess.run(['docker', 'exec', cls.container, 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres'], capture_output=True)
             if ready.returncode == 0:
                 return
             time.sleep(.25)
