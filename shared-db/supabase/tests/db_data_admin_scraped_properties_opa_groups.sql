@@ -341,6 +341,25 @@ begin
     ('lucasfilm_dcpvault', v_search || '/star-wars-dcp', 'star-wars', 'Star Wars',
      'supported_core_ownership', 'synthetic', 'synthetic', 'synthetic', repeat('c',64), now(), 1, 'approved', now(), 'contract', 'synthetic decision');
 
+  -- Rows added in this transaction are invisible to autovacuum. Refresh statistics
+  -- so the reader is planned as it would be on populated, maintained tables.
+  analyze plm.dcp_asset;
+  analyze plm.dcp_asset_crawl;
+  analyze plm.dcp_asset_property_observation;
+  analyze plm.dcp_crawl;
+  analyze plm.dcp_metadata_asset;
+  analyze plm.dcp_metadata_run;
+  analyze plm.dcp_opa_property_resolution;
+  analyze plm.dcp_opa_property_resolution_member;
+  analyze plm.dcp_property;
+  analyze plm.dcp_property_licensor_resolution;
+  analyze plm.dcp_style_guide;
+  analyze plm.lucasfilm_dcp_property;
+  analyze plm.marvel_dcp_property;
+  analyze plm.opa_property;
+  analyze plm.opa_property_scope_membership;
+  analyze plm.opa_property_studio_resolution;
+
   -- The public gateway cancels at ten seconds. Keep more than 50% headroom on
   -- every populated first-page and cursor-page call.
   perform set_config('statement_timeout', '4000', true);

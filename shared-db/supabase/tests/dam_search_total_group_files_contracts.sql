@@ -51,6 +51,12 @@ begin
     set asset_id = excluded.asset_id, style_group_id = excluded.style_group_id,
         title = excluded.title, path = excluded.path;
 
+  -- Rows added in this transaction are invisible to autovacuum, so without fresh
+  -- statistics the planner may treat these tables as empty and pick a very slow plan.
+  analyze public.style_groups;
+  analyze public.assets;
+  analyze public.dam_search_documents;
+
   select sum(asset_count) into want from public.style_groups
   where sku like 'ZQ1430G%' and substr(sku, 8)::int <= 230;
   select sum(asset_count) into want_lic from public.style_groups
