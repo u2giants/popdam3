@@ -146,7 +146,26 @@ happened or that goods passed or failed.
 ## OPS-9 Teams channels are not used
 
 Teams channels are not used at POP: "we don't out anything in Teams Channels".
-This says nothing about other Teams features, such as direct chats.
+This says nothing about other Teams features, such as direct chats. Where an AI
+may message staff is settled in OPS-10.
+
+## OPS-10 AI asks staff only in a shared group chat
+
+**Status:** Settled (Albert Hazan, chat, 2026-12-22)
+
+> "going forward, don't ask anything to carlos directly. only ask in the shared chat that we have together the 3 of us: "Carlos+Claude+Albert". I want to do this with everyone"
+
+- An AI never sends a staff member a private Teams message. It asks only in a Teams group chat that includes that person, Albert Hazan and Albert's Claude.
+- Existing groups: **Carlos+Claude+Albert** and **Licensing+Claude+Albert** (Ilona and Laura in Licensing).
+- For anyone else, use or create a group named `<Name>+Claude+Albert`.
+- **Limit:** this decides where a message goes, not whether it may be sent. The rules on when an AI may send a message still apply.
+- It covers messages from an AI. Staff may still write to each other privately.
+
+An AI asks staff only in a shared Teams group chat that includes that person, Albert Hazan and Albert's Claude, never in a private message.
+
+Evidence: docs/business-rules/company-operations-and-systems-of-record.md#OPS-10 AI asks staff only in a shared group chat
+
+<!-- kb-decision {"id":"shared-db.ai-asks-staff-in-shared-group-chat-ai-asks-staff-only-in-a-shared-group-chat","kind":"rule","scope":"ai-asks-staff-in-shared-group-chat","authority":"owner","date":"2026-12-22","status":"settled","source":"docs/business-rules/company-operations-and-systems-of-record.md#ops-10-ai-asks-staff-only-in-a-shared-group-chat","terms":["ask staff","private Teams message","shared group chat","Carlos+Claude+Albert"],"bindings":[],"includes":["Questions from an AI to any staff member go to the group named for that person plus Claude and Albert."],"excludes":["Permission to send a message","Private messages between staff members"],"exception_to":[],"supersedes":[]} -->
 
 ## At most two lists for any data point
 
