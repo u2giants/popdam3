@@ -1,13 +1,17 @@
 ---
-summary: "Shared-db stages for removing app copies of shared data: production-order read function, drop PopDAM copy tables, move PopDAM image character tags to core.character, retire public licensor/property/character lists, derived style-group names, externalCustomer from the ColdLion feed"
+summary: "COMPLETED 2026-11-24: shared-db stages that removed app copies of shared data. Historical record; do not execute its stages or launch prompt."
 kind: plan
-status: current
-read-when: "Working any child issue of the 'read shared data instead of copying it' effort (parent in u2giants/popdam3)"
+status: done
+read-when: Checking what the 2026-11 shared-data copy removal changed and why
 ---
 
 # Plan — Shared-database stages: read shared data instead of copying it
 
-Handoff: [HANDOFF.d/2026-11-23T2010Z-hetz-claude-shared-data-no-copies.md](HANDOFF.d/2026-11-23T2010Z-hetz-claude-shared-data-no-copies.md)
+> **COMPLETED — do not execute this plan (marked 2026-12-22, #6999).** Every stage below is live and every child issue and the parent u2giants/popdam3#1298 are closed.
+> The stage texts, the "locked" notes, the self-audit and the launch prompt are kept as written on 2026-11-23, and the review of #6991 showed some were wrong when written:
+> `dam.production_order_snapshot` was not an unread placeholder (the ColdLion order intake and two functions used it; `20261225091103` and the intake writer removed those uses before the drop),
+> and C2/C4 had more readers, tests and many-to-one links than listed (handled by the landed migrations listed in STATUS). Read the live catalog, not Part 2 or Part 3, for current state.
+
 Coordinator plan (dependency graph, other repos): `u2giants/popdam3` → `plan_shared_data_no_copies.md`.
 
 ## STATUS (read first)
@@ -24,7 +28,7 @@ Child issues (parent u2giants/popdam3#1298): S1 popcre/shared-db#6992 · P1 u2gi
 | N1 | Style-group licensor, property, and customer names/codes derived from linked shared records (`division_name` and `mg01..03_name` excluded — remain plain columns, see §7/§8 & N1) | ✅ live for licensor, property, and customer (2026-11-23) | #7001 merge 62175efa6; migration `20261225090802`; production drift 0 (was 254 licensor name-or-code rows vs. 155 `licensor_code`-only in migration header / 2,565 property name-or-code rows vs. 2,547 `property_name`-only in migration header), proof on #6997 |
 | D1 | DesignFlow customer views read `plm.erp_customer` | ✅ production and standalone sandbox verified 2026-11-24 | [Production proof](https://github.com/popcre/shared-db/issues/6998#issuecomment-7138765335) and [sandbox live proof](https://github.com/popcre/shared-db/issues/6998#issuecomment-7145611396) |
 
-Fresh sessions start at the lowest open stage whose prerequisite is met.
+No stage is open.
 
 ---
 

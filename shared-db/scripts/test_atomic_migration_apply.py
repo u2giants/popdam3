@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import atomic_migration_apply as atomic
@@ -526,5 +526,25 @@ class AtomicMigrationApplyTests(unittest.TestCase):
         self.assertLess(wrapper.index("create table"), wrapper.index("INSERT INTO supabase_migrations.schema_migrations"))
         self.assertLess(wrapper.index("INSERT INTO"), wrapper.index("COMMIT;"))
 
+    def test_monitor_verifiers_are_never_sent_when_logging_could_keep_them(self):
+        connection = MagicMock()
+        connection.__enter__.return_value = connection
+        connection.pgconn.encrypt_password.return_value = b"SCRAM-SHA-256$fixture"
+        cursor = connection.cursor.return_value.__enter__.return_value
+        cursor.fetchone.return_value = (False,)
+        env = {
+            "MONITOR_AI_ROUTING_PASSWORD": "fixture_only_Monitor00000000000000000000",
+            "AI_DEVOPS_PROVIDER_REPORTER_PASSWORD": "fixture_only_Toolkit11111111111111111111",
+        }
+        policy = {atomic.MONITOR_CREDENTIAL_VERSION: {
+            "initial_credential_contract": atomic.MONITOR_CREDENTIAL_CONTRACT}}
+        with patch.object(atomic, "read_policy", return_value=policy), \
+                patch.object(atomic, "credential_connection", return_value=connection), \
+                self.assertRaisesRegex(atomic.Refusal, "logging does not satisfy protected"):
+            atomic.initial_monitor_credentials_apply(
+                env, atomic.MONITOR_CREDENTIAL_VERSION, "name", "select 1;", ["select 1"])
+        statements = [call.args for call in cursor.execute.call_args_list]
+        self.assertEqual(statements[-1], (atomic.PROTECTED_PARAMETER_LOGGING_SQL,))
+        self.assertNotIn("SCRAM-SHA-256", str(statements))
 
 if __name__ == "__main__": unittest.main()

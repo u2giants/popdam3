@@ -1,5 +1,5 @@
 ---
-summary: "Issue 5758 Step 8 thirty-day after-measurement: ColdLion flapping still gone, rotation running weekly, but PopSG search-document HOT ratio is 0% (gate 70% not met)."
+summary: "#5758 30-day after-measurement: ColdLion flapping still gone, rotation runs weekly, but PopSG search-document HOT is 0% (70% gate not met)."
 kind: proof
 status: done
 read-when: checking whether the #5758 anti-bloat fixes held a month after landing

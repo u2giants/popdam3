@@ -180,8 +180,8 @@ class VmSubmissionCatalogRecoveryTests(unittest.TestCase):
         run(['docker', 'run', '--rm', '--network', 'none', '--memory', '512m', '--name', container,
             '-e', 'POSTGRES_HOST_AUTH_METHOD=trust', '-d', 'postgres:16'])
         try:
-            for _ in range(40):
-                if subprocess.run(['docker', 'exec', container, 'pg_isready', '-U', 'postgres'],
+            for _ in range(240):
+                if subprocess.run(['docker', 'exec', container, 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres'],
                         capture_output=True).returncode == 0:
                     break
                 time.sleep(.25)

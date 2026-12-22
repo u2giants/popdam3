@@ -1,3 +1,10 @@
+---
+summary: "Counter readings for PopSG search documents (#5758 Step 4): update rate far below threshold; 70% HOT gate retirement confirmed 2026-12-22."
+kind: proof
+status: done
+read-when: checking why the PopSG search-document 70% HOT gate was retired
+---
+
 # style_guide_search_documents — interim counter reading (#5758 Step 4, #5886)
 
 Read-only production reading by scheduled task `sg-search-hot-gate-decision`
@@ -38,3 +45,15 @@ Reinstate it
 only if the weekly check later reports > 0.2 updates/row/day for this table.
 Rationale stays as in
 [`../20261208T0404Z/sg-search-hot-diagnosis.md`](../20261208T0404Z/sg-search-hot-diagnosis.md).
+
+## Confirmation (2026-12-22 5:33 PM EST)
+
+The database restarted 2026-12-14 5:42 PM EST, which reset the table counters, so
+this is a new window from that restart (read-only production SELECT):
+7.99 days, `n_tup_upd` 2,797, `n_tup_hot_upd` 0, 246,482 live rows, 323 dead
+tuples, last autovacuum 2026-12-17 2:08 PM EST. Rate ≈ **0.0014
+updates/row/day**, over a full seven days and ~140× below the 0.2 threshold.
+
+**The HOT ≥ 70% gate for `public.style_guide_search_documents` is retired
+(confirmed).** Reinstate only if the weekly check reports > 0.2
+updates/row/day for this table.

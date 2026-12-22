@@ -9,6 +9,8 @@ read-when: "planning or checking DesignFlow production Cloud SQL to Supabase cut
 
 **Status:** ADOPTED by the owner on 2026-10-13. Author: Uma (plan dated 2 October 2026), reproduced below unchanged after the owner decisions.
 
+Table inventory: [move groups](designflow-dflow-prod-move-groups-20261105.md) and [table index](designflow-table-index.md).
+
 ## Owner decisions (Albert Hazan, chat 2026-10-13)
 
 - Verbatim: "yes adopt Uma's plan, keep samples together, create the issues".
@@ -21,6 +23,33 @@ read-when: "planning or checking DesignFlow production Cloud SQL to Supabase cut
 Parent: [#4248](https://github.com/popcre/shared-db/issues/4248). Children: Phase 0 pre-flight [#4249](https://github.com/popcre/shared-db/issues/4249); Phase 1 rehearsal [#4250](https://github.com/popcre/shared-db/issues/4250); Phase 2 / Step 1 host cutover [#770](https://github.com/popcre/shared-db/issues/770); Phase 3 / Step 2 multi-schema [#4251](https://github.com/popcre/shared-db/issues/4251); Phase 4 Cloud SQL retirement [#4252](https://github.com/popcre/shared-db/issues/4252); Phase 5 canonical `core.*` [#4253](https://github.com/popcre/shared-db/issues/4253). #770 is Phase 2 (Step 1, host cutover); its rehearsal and the four production runtime credentials (issued 2026-10-12) are already done.
 
 Phase 5 (added): move `customers`, `artists`, characters (`properties_and_characters`), `Factory` and `users` into canonical `core.*` tables readable by every application, with compatibility for DesignFlow during transition, after Step 2 is stable.
+
+## Per-table move groups: required guard in every copy migration (#7760)
+
+The first group (20261225192728) compared the `dflow_prod` and `plm` column sets, but its
+insert lists were fixed, so a column added to both sides would have passed and silently
+taken its default in `plm`. Every later copy migration must also run this **before any
+delete or insert**, with one row per table repeating that table's insert column list:
+
+```sql
+do $lists$
+declare v_bad text;
+begin
+  with l(t, cols) as (values
+    ('TableName', array['id','name'])
+  )
+  select string_agg(l.t, ', ') into v_bad from l
+  where array(select c collate "C" from unnest(l.cols) c order by 1)
+        is distinct from
+        array(select column_name::text collate "C" from information_schema.columns
+              where table_schema = 'plm' and table_name = l.t and is_generated = 'NEVER'
+              order by 1);
+  if v_bad is not null then
+    raise exception 'insert column list differs from the live columns: %', v_bad;
+  end if;
+end
+$lists$;
+```
 
 ---
 

@@ -1,3 +1,10 @@
+---
+summary: "Factory approval objects (issue #7070) and the app work they need: vendor screen, Indra OCR worker, renewal reminders, production role."
+kind: living
+status: current
+read-when: building or changing factory approval screens, form reading or renewal reminders
+---
+
 # Factory licensor and retailer approvals (issue #7070)
 
 Licensors: Disney (FAMA form), NBCUniversal (LMS form). Retailers: Dollar

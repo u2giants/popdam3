@@ -752,6 +752,11 @@ def initial_monitor_credentials_apply(env: dict[str, str], version: str, name: s
                 cursor.execute("SET LOCAL lock_timeout = '5s'")
                 cursor.execute("SET LOCAL statement_timeout = '30s'")
                 cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended('monitor-provider-reporting-v1',0))")
+                # Same rule as the other protected transports: the SCRAM verifiers
+                # below are bind values, so refuse logging that would keep them.
+                cursor.execute(PROTECTED_PARAMETER_LOGGING_SQL)
+                if cursor.fetchone() != (True,):
+                    raise Refusal("database logging does not satisfy protected credential transport")
                 cursor.execute(
                     "SELECT rolname, rolcanlogin, rolpassword IS NOT NULL, "
                     "rolsuper OR rolinherit OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls, "

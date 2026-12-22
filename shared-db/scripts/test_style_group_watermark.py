@@ -27,7 +27,7 @@ class WatermarkContracts(unittest.TestCase):
         cls.addClassCleanup(lambda: subprocess.run(['docker', 'rm', '-f', cls.name],
                             check=False, stdout=subprocess.DEVNULL))
         for _ in range(100):
-            if subprocess.run(['docker', 'exec', cls.name, 'psql', '-U', 'postgres', '-qAt', '-c', 'SELECT 1'],
+            if subprocess.run(['docker', 'exec', cls.name, 'psql', '-h', '127.0.0.1', '-U', 'postgres', '-qAt', '-c', 'SELECT 1'],
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0:
                 break
             time.sleep(.05)
