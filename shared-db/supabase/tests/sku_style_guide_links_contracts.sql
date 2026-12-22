@@ -136,6 +136,18 @@ begin
   if public.parse_pdf_files_used_v2('50910000-0000-0000-0000-000000000003') <> 0 then
     raise exception 'Non-source PDF was parsed';
   end if;
+  -- The current sheet has no FILES USED heading: art names stand alone, in any order.
+  update public.pdf_text_samples
+     set extracted_text = E'ASSET/STYLE GUIDE\nSTYLE#: SAMPLE\n1.2-1.5MM\n9.91mm\nASGARD-123-ABC_P_0123\nHero 2.psd\nMADE IN CHINA'
+   where asset_id = '50910000-0000-0000-0000-000000000002';
+  n := public.parse_pdf_files_used_v2('50910000-0000-0000-0000-000000000002');
+  if n <> 2 or (select count(*) from public.sku_files_used where file_name in ('ABC_P_0123', 'Hero 2.psd')) <> 2
+     or exists (select 1 from public.sku_files_used where file_name ~* 'mm$|china|sample') then
+    raise exception 'The ASSET sheet format was misread: %', n;
+  end if;
+  update public.pdf_text_samples
+     set extracted_text = E'SOURCE ART:\nLine_A.psd\n\nNot_a_file.psd\nARTWORK FILES:\nLine_B.ai\nNEXT FIELD:\nNot_a_file_either.psd'
+   where asset_id = '50910000-0000-0000-0000-000000000002';
   -- Exercise the historical backfill independently of the per-asset calls.
   delete from public.sku_files_used;
   n := public.backfill_pdf_files_used_v2();

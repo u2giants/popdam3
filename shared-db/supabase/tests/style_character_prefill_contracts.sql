@@ -117,6 +117,23 @@ begin
     raise exception 'a changed character list did not refresh the suggestion';
   end if;
 
+  -- Without a confirmed style guide a style gets exactly its property's list.
+  if exists (
+    (select * from plm.style_character_candidates('TEST836MVZZ02', v_prop, true)
+     except all select * from plm.property_character_candidates(v_prop, true))
+    union all
+    (select * from plm.property_character_candidates(v_prop, true)
+     except all select * from plm.style_character_candidates('TEST836MVZZ02', v_prop, true))
+  ) or plm.style_guide_opa_property('TEST836MVZZ02') is not null then
+    raise exception 'a style without a guide does not get its property''s list';
+  end if;
+  foreach f in array array['anon', 'authenticated'] loop
+    if has_function_privilege(f, 'plm.style_character_candidates(text, uuid, boolean)', 'execute')
+       or has_function_privilege(f, 'plm.style_guide_opa_property(text)', 'execute') then
+      raise exception 'style guide functions must stay service-only';
+    end if;
+  end loop;
+
   -- Marvel lists also offer the portal's characters, with every approved pick kept.
   -- Uses real Marvel rows where the database has them; a fresh database has none to check.
   for v_prop in

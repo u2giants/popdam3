@@ -55,6 +55,12 @@ Internal precedent search remains suggestion-only until measured comparison prov
 
 **Settled, December 13, 2026 (owner statement, Albert Hazan, chat).** POP Creations does not have "buyers." **Sourcing personnel** are responsible for all product costs — including duty, freight, licensor royalty, customer dilution, and related landed-cost inputs — and are the internal staff who review and confirm RFQ duty classifications.
 
+**Named exception, settled December 21, 2026 (owner statement, Albert Hazan, chat):** "give yuchen the ability to populate or change duty rates and to use the HTS ai classification system (and obviously to see the duty rate field)."
+
+- Yuchen Zhou, who is outside sourcing, may see, fill in and change RFQ duty rates and use HTS AI classification.
+- The exception is for Yuchen by name. Other production staff outside sourcing do not get the RFQ duty rate field.
+- Sourcing still owns duty and product-cost review.
+
 ## Festive articles (Heading 9505) require visual artwork review
 
 **Settled, December 13, 2026 (owner statement, Albert Hazan, chat).**

@@ -987,6 +987,12 @@ FOREIGN_TARGET_MIGRATIONS = {
         "issue": "#7704",
         "note": "Claim #7704. Licensing-sheet art file names, sandbox half: nullable art_files_used text[] on plm.\"itemAttachment\", the live item file table on the DesignFlow non-production project (popcre/designflow-backend#845). Its own self-check refuses to run where dflow_prod exists; the paired production half is 20261225181201, which the shared preview and production lanes promote normally. This is target scope, not retirement.",
     },
+    "20261226015307": {
+        "target": "designflow-nonprod",
+        "project": "DesignFlow sandbox",
+        "issue": "#7948",
+        "note": "Claim #7948. Points dflow.item_user_assignment and dflow.item_workflow_action at plm.\"RFQItem\" and plm.\"RFQStep\" on the DesignFlow non-production project (popcre/designflow-backend#1044). Its own self-check refuses to run where dflow_prod exists; production has no dflow copies of these tables. Source excludes shared preview and production. This is target scope, not retirement.",
+    },
     "20261226014302": {
         "target": "designflow-nonprod",
         "project": "DesignFlow sandbox",
