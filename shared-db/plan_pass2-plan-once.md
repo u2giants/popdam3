@@ -1,0 +1,243 @@
+---
+summary: "Plan to work out the contract-test replay pass-2 repairs once instead of 633 times, cutting that step from about 130 s to 54 s"
+kind: plan
+status: open
+read-when: changing database-contract-tests.yml pass 2 or check_pass2_routine_supersession.py, or speeding up the contract-test check
+---
+
+# Plan: work out the pass-2 ordering repairs once
+
+Tracking issue: [#7965](https://github.com/popcre/shared-db/issues/7965).
+Session handoff: [HANDOFF.d/20261222T1910Z-edge-dev4-claude-pass2-plan-once.md](HANDOFF.d/20261222T1910Z-edge-dev4-claude-pass2-plan-once.md).
+
+## STATUS
+
+| Step | State | Evidence |
+|---|---|---|
+| 0. Design, build and trial | ✅ done 2026-12-22 | Code: branch `claude/pass2-plan-once`, commit `af897bf89`. Trial: run [51142735492](https://github.com/popcre/shared-db/actions/runs/51142735492), harness on branch `throwaway/pass2-trial` commit `7419b0324` |
+| 1. Refresh the branch and re-prove it | ⬜ open | |
+| 2. Land it at a safe moment | ⬜ open | |
+| 3. Live proof and clean-up | ⬜ open | |
+
+**A fresh session starts at step 1.** The design is settled; do not re-derive it.
+
+## 1. The ultimate goal
+
+Every database change waits for one long safety check before it can merge, and again in the
+merge queue. When this is done, that check finishes more than a minute sooner each time and
+catches exactly the same problems. If a step conflicts with this goal, the goal wins: stop and
+flag it. In particular, never trade away a check to gain time.
+
+## 2. What this application is
+
+`popcre/shared-db` holds the structure of POP Creations' shared Supabase database, used by the
+CRM, DAM, PM/PIM and DesignFlow apps. Default branch `main`; changes go by branch, pull request
+and merge queue. Nothing is deployed by this plan: it changes a GitHub Actions workflow and one
+Python helper.
+
+The check is the job named `supabase/tests against an ephemeral database` in
+`.github/workflows/database-contract-tests.yml`. It starts an empty throwaway PostgreSQL,
+replays every migration, then runs every file in `supabase/tests/`.
+
+- **Pass 1** applies all 1,471 migrations in filename order. 633 cannot apply from empty.
+- **The baseline** then adds objects no migration creates.
+- **Pass 2** re-runs those 633 in filename order. 517 apply and 116 still fail, as expected.
+
+An old migration re-run in pass 2 can overwrite something a newer migration installed. So before
+each file the workflow asks `scripts/check_pass2_routine_supersession.py` for a query. That query
+snapshots the newer routine definitions, grants and drops, which are put back afterwards.
+
+## 3. What triggered this work
+
+Albert asked for faster, less troublesome CI on 2026-12-22. A debate with GLM rejected splitting
+the test across machines and ranked this step next, after two slow test files were fixed in
+[#7962](https://github.com/popcre/shared-db/pull/7962) (merged 2026-12-22).
+
+## 4. Scope
+
+**In:** the pass-2 helper, its call in the workflow, and its unit tests.
+
+**NOT in this plan:** splitting the job; changing pass 1; combining the ledger insert with each
+migration; the inert 4-second limit in `db_data_admin_scraped_properties_opa_groups.sql`; any
+migration, schema or data; the release guard `scripts/production_business_risk_gate.py`.
+
+## 5. Current state of the code
+
+On `main` (`df7b1f1e6`), the pass-2 loop calls the helper once per file. The change is complete on
+branch `claude/pass2-plan-once`, pushed, with no pull request:
+
+- `scripts/check_pass2_routine_supersession.py`: new `--plan-dir` option and `write_plan()`. The
+  per-file logic moved unchanged into `repair_query()`. Calling it for one file still works.
+- `.github/workflows/database-contract-tests.yml`: one call before the pass-2 loop writes
+  `$RUNNER_TEMP/pass2-plan/<migration>.query` for each file; the loop reads that file. If the call
+  fails or an answer file is missing, the job exits 2.
+- `scripts/test_check_pass2_routine_supersession.py`: class `Pass2PlanOnceTests`, three tests.
+
+## 6. Key findings and root cause
+
+1. Each call starts Python, and when the migration declares a routine (360 of 633 do) it parses
+   up to all 1,471 files again. This was most of the step.
+2. **The answer cannot change during pass 2.** Only migrations LATER than a file affect its
+   answer. Pass 2 runs in filename order, so when a file's turn comes no later pass-2 file has
+   run. The only later files proven applied are the pass-1 successes, known before pass 2 starts.
+   The old workflow comment about a "still-older pass-2 file later in this loop" describes a case
+   that cannot occur, so the change removes it.
+3. Only the question is asked early. The snapshot query itself still runs against the live
+   database immediately before each file, exactly as before.
+
+Measurements from run 51142735492, in seconds. Pass 1 is unchanged and shows runner speed.
+
+| Version | Pass 1 | Pass 2 | Pass 2 ÷ pass 1 |
+|---|---|---|---|
+| Old | 100, 85, 87 | 147, 120, 122 (average 130) | 1.40–1.47 |
+| New | 98, 65, 93 | 63, 42, 58 (average 54) | 0.62–0.65 |
+
+Allowing for runner speed, the saving is about 70 s. The trial's "old" jobs also built the unused
+plan, which adds roughly 4 s to their figures.
+
+Proof that the result is the same:
+
+- All six jobs produced identical hashes for the full schema dump (210,307 lines, grants
+  included), migration ledger, applied record and failed record, with 37 repairs each.
+- One "new" job then ran all 480 test files: 463 passed, 0 failed, the rest quarantined as usual.
+- Emptying a single answer file changed the schema hash (36 repairs), so the comparison is
+  sensitive. In run [51139693446](https://github.com/popcre/shared-db/actions/runs/51139693446),
+  removing all repairs made 18 test files fail.
+- Offline, 2,840 answers across three lists matched the original helper asked file by file with
+  the record growing. Its messages matched too.
+
+## 7. Approaches considered and REJECTED
+
+- **Split the test files across machines.** Setup is most of the job and would repeat on each.
+- **Remember parsed files between calls** (run 51139693446). Results were identical, but it saved
+  only about 20 s because 633 processes still started and loaded the cache.
+- **Run all of pass 2 inside one Python process.** It rewrites the apply, restore and record
+  logic that release evidence depends on, for little more than this change gains.
+- **Batch the ledger inserts.** `20260723112940_dam_core_taxonomy_ledger_barrier.sql` reads the
+  ledger during the replay, so each row must be present in order.
+- **Skip the repair for migrations that look harmless.** That removes a safeguard.
+
+## 8. Design decisions
+
+**Locked (2026-12-22):** answers are computed once from the pass-1 applied record; a list that is
+out of order, duplicated or already partly applied is refused; the check name, artifact name and
+record files stay exactly as they are.
+
+**Open:** the exact landing moment, using the criteria in step 2.
+
+## 9. The plan
+
+### Step 1. Refresh the branch and re-prove it — `lead-only`
+
+Lead-only because it judges whether the trial evidence still applies.
+
+- In a new worktree on `claude/pass2-plan-once`, merge `origin/main`.
+- Run `git log df7b1f1e6..origin/main -- .github/workflows/database-contract-tests.yml scripts/check_pass2_routine_supersession.py`.
+- If it lists nothing, the trial still holds. If either file changed, merge
+  `claude/pass2-plan-once` and `origin/main` into `throwaway/pass2-trial`, start it with
+  `gh workflow run database-contract-tests.yml --ref throwaway/pass2-trial`, and compare again.
+- **You'll know it worked when** `python scripts/test_check_pass2_routine_supersession.py` passes
+  (47 tests on 2026-12-22) and, if re-run, every old and new `HASH` line in the job logs agrees.
+
+### Step 2. Land it at a safe moment — `lead-only`
+
+Lead-only because bad timing can delay production promotions.
+
+**Why timing matters.** Low-risk migrations may reach production using this check's own result
+instead of a preview rehearsal. `prove_ephemeral_ci_evidence` in
+`scripts/production_business_risk_gate.py` accepts that only if the pull request's copies of both
+files in `EPHEMERAL_PRODUCER_PATHS` match `main` byte for byte. This change edits both. After it
+lands, a migration pull request with the old copies cannot use that route until it gets one new
+commit containing the new `main`. A merged pull request can no longer get one.
+
+1. List merged migration pull requests not yet in production, including
+   `gh pr list --repo popcre/shared-db --state all --label promotion-parked` and the same for
+   `promotion-held`. On 2026-12-22 #7955 (merged that day) was parked.
+2. Wait until no recently merged migration is on its way to production. Long-parked items do not
+   block: they are out of automatic attempts and need their own repair. Look again after at most
+   30 minutes. If something is stuck rather than moving, treat it as parked and continue.
+3. Open the pull request, let checks pass, repeat items 1 and 2, then queue it with
+   `gh pr merge <number> --auto`.
+4. After the merge, comment on each open migration pull request that it needs one merge from
+   `main`. On 2026-12-22 these were #7915, #7875 and #7765, plus #7754, a standby rollback that
+   must not be merged but should be refreshed so it stays usable.
+
+- **You'll know it worked when** the pull request is merged and no migration merged before it is
+  waiting on the evidence route with old copies.
+
+### Step 3. Live proof and clean-up — `helper-ok`
+
+Helper-ok because the commands and pass conditions are exact.
+
+- Read the step `Re-run the migrations that failed, now on the baseline (pass 2)` in the first
+  three real runs after the merge. Record pass 1 and pass 2 seconds on #7965.
+- Confirm the next migration promoted on the evidence route succeeds, and link its run.
+- Delete branch `throwaway/pass2-trial`, set this plan's status to done and retire the handoff.
+- **You'll know it worked when** pass 2 takes under 0.8 times pass 1 in all three runs, every
+  required check passed, and one promotion has gone through.
+- **Stop-and-ask trigger:** any failed or refused promotion, a pass 2 above that ratio, or a
+  changed count of migrations that apply in pass 2 that new migrations do not explain.
+
+There is no context cut between steps; one session can do all three.
+
+## 10. Tests required
+
+`Pass2PlanOnceTests` in `scripts/test_check_pass2_routine_supersession.py`, already written:
+
+| Input | Hostile case | Test |
+|---|---|---|
+| Pass-2 list | Out of order, duplicated | `test_out_of_order_duplicate_or_already_applied_list_is_refused` |
+| Applied record | Already contains a pass-2 file | same test, third case |
+| Pass-2 list | Names a file that is missing | `test_missing_migration_gets_no_answer_file` |
+| Applied record | Grows while pass 2 runs | `test_plan_equals_asking_per_file_as_the_record_grows` |
+
+The whole file must stay green, as must the workflow step
+`Prove pass-2 routine restoration against live PostgreSQL`.
+
+## 11. Constraints and gotchas
+
+- Never point this workflow at preview or production, and never add credentials to it.
+- Do not rename the job or the artifact `supabase-contract-test-logs`; the release guard reads both.
+- Keep both edited files in ONE pull request, so evidence is disturbed once.
+- Never push to `main` directly. AI review is advice and does not block.
+- In Git Bash on Windows, `gh run watch` is refused; check status at intervals instead.
+
+## 12. Access and environment
+
+GitHub CLI signed in as `u2giants`. Python 3 for unit tests. No database login, secret or preview
+access is needed: the only database is the throwaway one inside the GitHub runner.
+
+## 13. Definition of done, risks and open questions
+
+**Done when:** the change is merged through the queue with checks green; three real runs are
+recorded on #7965; one later promotion has succeeded; the trial branch is deleted; this plan and
+its handoff are closed.
+
+**Risks:** a promotion is refused because its copies differ from `main`. Fix an open pull request
+with one merge from `main`; use the preview rehearsal route for one already merged.
+**Rollback:** revert the single pull request. That edits both files again, so the same timing
+rules apply.
+
+**Not proven:** the promotion route has not been exercised with the new files. Step 3 does that.
+
+## Self-audit
+
+1. *Could a new session execute this without asking?* Yes: sections 2, 5 and 6 explain the
+   system, section 9 gives commands and pass conditions, and section 12 covers access.
+2. *Is all background included?* Yes: findings and measurements are in section 6, rejected
+   designs in section 7, and the timing hazard in step 2.
+3. *Is the goal clear enough to steer by?* Yes: section 1 puts equal protection above speed.
+
+## Lead launch prompt
+
+```text
+Read plan_pass2-plan-once.md in popcre/shared-db, STATUS first, then issue #7965.
+The design is settled and the code is on branch claude/pass2-plan-once. Do not redesign it.
+Do steps 1 and 2 yourself. Hand step 3 to your helper, then verify its figures yourself.
+Your helper is your own tool's smaller model — Haiku (high effort) for Claude Opus, Luna (high)
+for Sol, GLM Flash for GLM MAX, Mimo Flash for Mimo Pro. Never a full-strength model.
+Rules: https://github.com/popcre/ai-devops/blob/main/templates/system/model-tier-delegation.md
+The helper returns finished work or an evidenced blocker, makes no design decisions, merges and
+posts nothing, asks you when a stop-and-ask trigger fires, and is taken back after 30 minutes stuck.
+Before merging, check yourself that no migration is on its way to production (step 2).
+```
