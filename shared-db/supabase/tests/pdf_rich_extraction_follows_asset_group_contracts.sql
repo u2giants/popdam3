@@ -97,6 +97,14 @@ begin
     raise exception '#3911: trigger functions lost SECURITY DEFINER or pinned search_path';
   end if;
 
+  -- 2e. #7954: API sessions load safeupdate, which refuses a DELETE without WHERE.
+  -- This session does not load it, so pin the drain statement itself.
+  if (select prosrc from pg_proc
+      where oid = 'dam.rollup_moved_pdf_rich_extraction_groups()'::regprocedure)
+     !~* 'delete\s+from\s+pg_temp\.pdf_rich_extraction_moved_groups\s+where\s' then
+    raise exception '#7954: moved-groups drain has no WHERE clause';
+  end if;
+
   -- 3. group delete (SET NULL) then re-assignment to a recreated group
   delete from public.style_groups where id = g2;
   select style_group_id into v from dam.pdf_rich_extraction where asset_id = a1;
