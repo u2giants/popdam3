@@ -4459,6 +4459,19 @@ export type Database = {
         Returns: number
       }
       bulk_insert_pdf_text_samples: { Args: { p_rows: Json }; Returns: number }
+      character_suggestion_queue: {
+        Args: { p_limit?: number; p_since: string }
+        Returns: {
+          candidates: Json
+          description: string
+          image_url: string
+          input_hash: string
+          licensor_code: string
+          property_id: string
+          property_name: string
+          sku: string
+        }[]
+      }
       check_taxonomy_sync_health: {
         Args: { p_max_success_age?: string; p_options?: Json }
         Returns: Json
@@ -5782,6 +5795,7 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
+      save_character_suggestion: { Args: { p_row: Json }; Returns: boolean }
       search_assets_full_text: {
         Args: { p_limit?: number; p_query: string }
         Returns: {
