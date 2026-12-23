@@ -31,7 +31,7 @@ to Jamielynn.
 - Albert's sheet: `~/Dropbox/ai/coldlion-mg06-changes-2026-11-12.xlsx`, one tab
   "ColdLion MG06 changes", columns Style, Licensor, MG05, Current MG06 code, Current property,
   New MG06 code, New property name, Why. 584 style rows.
-- Handoff: `HANDOFF.d/2026-11-11T2210Z-edge-dev3-claude-mg06-site-path-and-merchgroup-fix.md`.
+- Handoff: [retired handoff, in history](https://github.com/popcre/shared-db/blob/f224830be6511534a0d26366729cc7c4dc8e1857/HANDOFF.d/2026-11-11T2210Z-edge-dev3-claude-mg06-site-path-and-merchgroup-fix.md).
 
 ## Value-by-value comparison
 
