@@ -46,3 +46,16 @@ test("paginated gh output joins pages", () => {
   assert.deepEqual(parsePaginated(""), []);
   assert.deepEqual(parsePaginated('[{"b":"a]b"}][]'), [{ b: "a]b" }]);
 });
+
+test("a held-back merch-group alert is delivered alone and beside property skips", () => {
+  const held = { id: "m1", source: "coldlion_core_merch_group_sync", codes: ["CW001/02/Wall/A1"], fired_at: "t3" };
+  const alone = buildPlan({ alerts: [held] });
+  assert.equal(alone.title, "ColdLion merch-group values held back by a safety limit");
+  assert.match(alone.body, /retire_limit/);
+  assert.doesNotMatch(alone.body, /unresolved_licensor/);
+  const both = buildPlan({ alerts: [held, { id: "a1", source: "coldlion_core_property_sync", codes: ["PF"], fired_at: "t1", sync_run_id: 8 }] });
+  assert.deepEqual(both.codes, ["CW001/02/Wall/A1", "PF"]);
+  assert.match(both.body, /unresolved_licensor/);
+  assert.match(both.body, /retire_limit/);
+  assert.match(ALERT_SQL, /coldlion_core_merch_group_sync/);
+});
