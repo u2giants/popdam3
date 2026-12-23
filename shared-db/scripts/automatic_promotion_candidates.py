@@ -341,7 +341,7 @@ def merged_migration_prs(repo: str) -> list[dict[str, Any]]:
 # and its dependencies' merge time), so every run that can count an attempt or
 # prove dependency evidence for the chosen PR is re-read at dispatch time.
 # Any refresh failure, or a missing/corrupt/expired cache, is a full read.
-RUN_CACHE_SCHEMA = 1
+RUN_CACHE_SCHEMA = 2  # 2: reads past the API cap (#8046)
 RUN_CACHE_TTL = timedelta(hours=6)
 RUN_CACHE_OVERLAP = timedelta(minutes=10)
 IN_FLIGHT = ("queued", "in_progress", "waiting", "requested", "pending")
@@ -356,9 +356,30 @@ def _runs_url(repo: str, extra: str = "") -> str:
     return f"repos/{repo}/actions/workflows/{WORKFLOW}/runs?event=workflow_dispatch&per_page=100{extra}"
 
 
-def _paged_runs(repo: str, extra: str) -> list[dict[str, Any]]:
-    pages = gh("--paginate", "--slurp", _runs_url(repo, extra))
-    return [run for page in pages for run in page.get("workflow_runs", [])]
+RUNS_API_CAP = 1000
+
+
+def _paged_runs(repo: str, extra: str, since: str | None = None) -> list[dict[str, Any]]:
+    """Every run matching `extra`, or with `since` every run created from then on.
+
+    GitHub returns at most RUNS_API_CAP newest rows for one filtered query and
+    gives no error (#8046). A `since` read that fills the cap is continued in
+    older windows ending at the oldest run seen, so no older run is lost."""
+    def read(query: str) -> list[dict[str, Any]]:
+        pages = gh("--paginate", "--slurp", _runs_url(repo, query))
+        return [run for page in pages for run in page.get("workflow_runs", [])]
+
+    if since is None:
+        return read(extra)
+    runs = batch = read(f"{extra}&created=>={since}")
+    while len(batch) >= RUNS_API_CAP:
+        seen = {run["id"] for run in runs}
+        batch = read(f"{extra}&created={since}..{min(run['created_at'] for run in runs)}")
+        fresh = [run for run in batch if run["id"] not in seen]
+        if len(batch) >= RUNS_API_CAP and not fresh:
+            raise ValueError("workflow run history cannot be read past the API cap")
+        runs = runs + fresh
+    return runs
 
 
 def _valid_run(run: Any) -> bool:
@@ -404,7 +425,7 @@ def refresh_runs(repo: str, base: dict[str, Any], fresh_since: str | None) -> li
         floor = fresh_since
     merged = {r["id"]: r for r in base["runs"]}
     stale_ids = [r["id"] for r in base["runs"] if r["status"] != "completed"]
-    reads = [lambda: _paged_runs(repo, f"&created=>={floor}")]
+    reads = [lambda: _paged_runs(repo, "", since=floor)]
     reads += [lambda s=s: _paged_runs(repo, f"&status={s}") for s in IN_FLIGHT]
     reads += [lambda i=i: [gh(f"repos/{repo}/actions/runs/{i}")] for i in stale_ids]
     from concurrent.futures import ThreadPoolExecutor
@@ -434,7 +455,7 @@ def workflow_runs(repo: str, fresh_since: str | None = None) -> list[dict[str, A
         except (subprocess.CalledProcessError, ValueError, TypeError, KeyError, AttributeError) as exc:
             print(f"::warning::workflow run refresh failed ({exc}); doing a full read")
     if runs is None:
-        runs = _paged_runs(repo, f"&created=>={ACTIVATED_AT[:10]}")
+        runs = _paged_runs(repo, "", since=ACTIVATED_AT[:10])
     if all(_valid_run(r) for r in runs):
         runs.sort(key=lambda r: (r["created_at"], r["id"]), reverse=True)
         _RUN_SNAPSHOT = {"read_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "runs": runs}
