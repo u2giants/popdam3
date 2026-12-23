@@ -331,7 +331,7 @@
       "licensor": "POP Creations application data",
       "business_purpose": "Curated master-data import staging",
       "disposition": "not_applicable_no_source_property_vocabulary",
-      "table_names": ["customer_import", "licensor_import", "property_import"],
+      "table_names": ["licensor_import", "property_import"],
       "reason": "Import staging for curated Master Data, governed separately from source scrapes."
     },
     {
