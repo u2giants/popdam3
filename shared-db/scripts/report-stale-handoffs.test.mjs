@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { classify, renderReport } from "./report-stale-handoffs.mjs";
+import { citingIssues, classify, renderReport, TRACKING_TITLE } from "./report-stale-handoffs.mjs";
 
 const file = (path, issue, owner = "codex/x") => ({
   path,
@@ -130,4 +130,13 @@ test("the stale heading says explicitly that nothing open cites those files", ()
     generatedAt: "t",
   });
   assert.match(body, /nothing open still cites/);
+});
+
+test("the rolling reports that list handoff files do not count as citing them", () => {
+  const openIssues = [
+    { number: 1, title: TRACKING_TITLE, body: "| `HANDOFF.d/a.md` |" },
+    { number: 2, title: "Documentation health", body: "handoff-old HANDOFF.d/a.md" },
+    { number: 3, title: "Real work", body: "context: a.md" },
+  ];
+  assert.deepEqual(citingIssues(openIssues, "HANDOFF.d/a.md"), [3]);
 });
