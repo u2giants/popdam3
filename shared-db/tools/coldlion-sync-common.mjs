@@ -511,6 +511,8 @@ export async function fetchPaged(url, apiKey, fetchImpl = fetch, { retryMs = FET
   const rows = [];
   let page = 0;
   let terminalReached = false;
+  // ColdLion's stated total; null unless every page states the same number.
+  let totalElements;
   for (;;) {
     const pagedUrl = new URL(url);
     pagedUrl.searchParams.set("page", String(page));
@@ -527,11 +529,13 @@ export async function fetchPaged(url, apiKey, fetchImpl = fetch, { retryMs = FET
       throw new Error(`${pagedUrl} did not return an array or paged content envelope`);
     }
     rows.push(...payload.content);
+    const total = Number.isInteger(payload.totalElements) ? payload.totalElements : null;
+    totalElements = totalElements === undefined || totalElements === total ? total : null;
     if (payload.content.length === 0 || payload.last === true) {
       terminalReached = true;
       break;
     }
     page += 1;
   }
-  return { rows, terminalReached, pagesFetched: page + 1 };
+  return { rows, terminalReached, pagesFetched: page + 1, totalElements: totalElements ?? null };
 }

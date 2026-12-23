@@ -110,6 +110,33 @@ test("item builder carries completeness and sanity-band assertions", () => {
   assert.match(sql, /terminalReached/);
 });
 
+test("#7835: only a list as long as ColdLion's stated total counts as complete", async () => {
+  const { isCompleteList } = await import("./sync-coldlion-items.mjs");
+  const pages = [
+    { content: [{ itemNo: "A" }], last: false, totalElements: 2 },
+    { content: [{ itemNo: "B" }], last: true, totalElements: 2 },
+  ];
+  let call = 0;
+  const sweep = await fetchPaged("http://example.test/items", "fixture-key", async () => response(pages[call++]));
+  assert.equal(sweep.totalElements, 2);
+  assert.equal(isCompleteList(sweep, 0), true);
+  assert.equal(isCompleteList(sweep, 1), false);
+  assert.equal(isCompleteList({ ...sweep, totalElements: 3 }, 0), false);
+  assert.equal(isCompleteList({ ...sweep, totalElements: null }, 0), false);
+  call = 0;
+  const changing = await fetchPaged("http://example.test/items", "fixture-key",
+    async () => response({ ...pages[call], totalElements: 2 + call++ }));
+  assert.equal(changing.totalElements, null);
+});
+
+test("#7835: the import calls the retirement step in the same transaction, switched off", () => {
+  const sql = buildItemImportSql(buildItemImportPayload([], {
+    sweepId: "00000000-0000-0000-0000-000000000001", totalElements: 5, completeList: true,
+  }));
+  assert.match(sql, /retire_coldlion_absent_items\('00000000-0000-0000-0000-000000000001'::uuid, 5, true, false\)/);
+  assert.ok(sql.indexOf("retire_coldlion_absent_items") < sql.indexOf("\ncommit;"));
+});
+
 test("durable failure SQL records failure separately and alerts after two non-promotions", () => {
   const sql = buildFailedSyncRunSql("item_taxonomy_resolver", "apply", "forced fixture failure");
   assert.match(sql, /insert into ingest\.sync_run/);
