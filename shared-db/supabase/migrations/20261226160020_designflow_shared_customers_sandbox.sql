@@ -20,12 +20,17 @@ begin;
 set local lock_timeout = '5s';
 set local statement_timeout = '2min';
 
-do $pre$
+-- Its own statement: the sandbox lane refuses one that names dflow_prod beside a live schema.
+do $target$
 begin
   if to_regnamespace('dflow_prod') is not null then
     raise exception '#4253/20261226160020 self-check: schema dflow_prod exists here; DesignFlow non-production only'
       using errcode = 'feature_not_supported';
   end if;
+end $target$;
+
+do $pre$
+begin
   if (select relkind from pg_class where oid = to_regclass('dflow.customers')) is distinct from 'r' then
     raise exception '#4253: dflow.customers is not a table';
   end if;
