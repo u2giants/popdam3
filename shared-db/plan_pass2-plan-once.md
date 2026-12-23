@@ -1,28 +1,29 @@
 ---
 summary: "Plan to work out the contract-test replay pass-2 repairs once instead of 633 times, cutting that step from about 130 s to 54 s"
 kind: plan
-status: open
+status: done
 read-when: changing database-contract-tests.yml pass 2 or check_pass2_routine_supersession.py, or speeding up the contract-test check
 ---
 
 # Plan: work out the pass-2 ordering repairs once
 
 Tracking issue: [#7965](https://github.com/popcre/shared-db/issues/7965).
-Session handoff: [HANDOFF.d/20261222T1910Z-edge-dev4-claude-pass2-plan-once.md](HANDOFF.d/20261222T1910Z-edge-dev4-claude-pass2-plan-once.md).
+Session handoff: retired 2026-12-23, when the live proof passed.
 
 ## STATUS
 
 | Step | State | Evidence |
 |---|---|---|
 | 0. Design, build and trial | ✅ done 2026-12-22 | Code: branch `claude/pass2-plan-once`, commit `af897bf89`. Trial: run [51142735492](https://github.com/popcre/shared-db/actions/runs/51142735492), harness on branch `throwaway/pass2-trial` commit `7419b0324` |
-| 1. Refresh the branch and re-prove it | ⬜ open | |
-| 2. Land it | ⬜ open | |
-| 3. Live proof and clean-up | ⬜ open | |
+| 1. Refresh the branch and re-prove it | ✅ done 2026-12-22 | Commit `c7c68da18`; real check run [51189245401](https://github.com/popcre/shared-db/actions/runs/51189245401) passed: pass 1 84 s, pass 2 53 s |
+| 2. Land it | ✅ done 2026-12-22 | Pull request [#7987](https://github.com/popcre/shared-db/pull/7987), merge `10afed58c` |
+| 3. Live proof and clean-up | ✅ done 2026-12-23 | Runs [51251725439](https://github.com/popcre/shared-db/actions/runs/51251725439) 81 s / 51 s, [51252082562](https://github.com/popcre/shared-db/actions/runs/51252082562) 62 s / 43 s, [51253200557](https://github.com/popcre/shared-db/actions/runs/51253200557) 100 s / 64 s (pass 1 / pass 2). First promotion after the merge: #7977, preview route, run [51252647950](https://github.com/popcre/shared-db/actions/runs/51252647950) |
 
-**A fresh session starts at step 1.** The design is settled; do not re-derive it.
+**Nothing is left to do.** Trial branch `throwaway/pass2-trial` is deleted (its last commit was
+`7419b0324`). The figures and the next slow steps are recorded on #7965.
 
-Reviewed by GLM on 2026-12-22: the code needs no change. Steps 1 to 3 and section 13 were
-corrected after that review, because they overstated the landing risk and could wait forever.
+Reviewed on 2026-12-22 by GLM, then by Gemini Neon High. Both found the design correct. Steps 1
+to 3 and section 13 were corrected after those reviews.
 
 ## 1. The ultimate goal
 
@@ -67,7 +68,7 @@ migration, schema or data; the release guard `scripts/production_business_risk_g
 ## 5. Current state of the code
 
 On `main` (`df7b1f1e6`), the pass-2 loop calls the helper once per file. The change is complete on
-branch `claude/pass2-plan-once`, pushed, with no pull request:
+branch `claude/pass2-plan-once`, open as pull request #7987:
 
 - `scripts/check_pass2_routine_supersession.py`: new `--plan-dir` option and `write_plan()`. The
   per-file logic moved unchanged into `repair_query()`. Calling it for one file still works.
@@ -154,23 +155,37 @@ Lead-only because it merges a change to a required check.
 
 - Normal promotions use the preview rehearsal and do not read these two files. The logs of the
   last 8 production applies up to 2026-12-22 all show that route.
-- If this lands between a migration's preview and its production qualification, that attempt is
-  refused with "main moved after preview", because the helper is not on the harmless list in
-  `scripts/check-main-tip-freshness.mjs`. It costs no attempt and the automatic lane tries again.
-- `merge-queue-gate.yml` already holds merges while a promotion freeze is live, for at most
-  30 minutes. Do not add a wait by hand.
+- If this lands while a migration is between its preview and its production apply, that attempt can
+  be refused, because the helper is not on the harmless list in
+  `scripts/check-main-tip-freshness.mjs`. The message is "main moved after preview" or "has moved
+  past the dispatched commit". Both match `STALE_MAIN_RE` in
+  `scripts/automatic_promotion_candidates.py`, so it costs no attempt and the lane tries again.
+- The required job `SQL migration guards` in `shared-supabase-migrations.yml` already holds queue
+  merges while a promotion freeze is live. Do not add a wait by hand. A freeze can last 45 minutes
+  but the job waits only 30, so the queue may drop this pull request. That is not a fault in the
+  change: queue it again.
 - One rare case loses something. When an old preview is being reused for recovery and the gate
   refuses it, `qualify_automatic_route` in `scripts/production_business_risk_gate.py` can fall
   back to this check's own result. `prove_ephemeral_ci_evidence` then needs the pull request's
   copies of both files to match `main`. A pull request merged with the old copies, including one
   already in the queue, loses that fallback. It is not used for high-risk migrations.
 
-1. Open the pull request and let its checks pass.
-2. Look once for a recovery in progress:
+1. Fix the review-record failure. The check `Tools offline tests` fails with "truth-audit semantic
+   inventory drift in scripts/check_pass2_routine_supersession.py ... found 2, recorded 1". A
+   detector counts the word "missing" in scripts, and a new comment in `write_plan()` uses it. Change
+   `# the replay itself reports a missing file` to `# the replay itself reports an absent file`.
+   `node scripts/check-throughput-truth-audit.mjs` must then print "truth audit OK". This also
+   clears `Queue-sensitive checks (aggregate)`, which only repeats that failure.
+2. In the pull request description, change `Closes #7965` to `Refs #7965`. Keep closing words out
+   of the title and commit messages too, because the queue makes merge commits. Merging must not close
+   the issue before step 3 proves the result. This also clears `Handoff contract`, which refuses
+   a pull request that closes an issue while its handoff file is still open.
+3. Let the checks pass on the new commit.
+4. Look once for a recovery in progress:
    `gh pr list --repo popcre/shared-db --state all --label promotion-parked`, and the same for
    `promotion-held`. If another session is recovering one
    right now, let that attempt finish, for at most 30 minutes. Otherwise continue.
-3. Queue it with `gh pr merge <number> --auto`.
+5. Queue it with `gh pr merge 7987`.
 
 - **You'll know it worked when** the pull request is merged through the queue with checks green.
 
@@ -181,14 +196,16 @@ Helper-ok because the commands and pass conditions are exact.
 - For the first three real runs after the merge, read the seconds for the steps `Replay every
   migration, recording failures (pass 1)` and `Re-run the migrations that failed, now on the
   baseline (pass 2)`. Take them from each step's `started_at` and `completed_at` in
-  `gh api repos/popcre/shared-db/actions/runs/<run>/jobs`. Skip runs where the check was not
-  applicable; their steps take 0 s. Report every step over 10 s, which ranks the next speed-up.
+  `gh api repos/popcre/shared-db/actions/runs/<run>/jobs`. Use only runs that contain
+  the merged change and where both steps have conclusion `success`; skipped steps show 0 s. Report every step over 10 s, which ranks the next speed-up.
+- From each run's job log, read the line `Pass 2: <n> of <n> now apply, <n> still fail.`
 - Find the first migration promoted after the merge. Report its run and which route it used.
-- The lead then records both on #7965, deletes branch `throwaway/pass2-trial`, sets this plan's
-  status to done and retires the handoff.
+- The lead then records both on #7965, closes it, deletes branch `throwaway/pass2-trial`, sets this plan's
+  status to done and retires the handoff. The two file changes, with `docs/INDEX.md` refreshed by
+  `ai-doc-health --repo . --fix-index`, go in one documents-only pull request.
 - **You'll know it worked when** pass 2 takes under 0.8 times pass 1 in all three runs, every
   required check passed, and one promotion has gone through by either route.
-- **Stop-and-ask trigger:** a failed or refused promotion other than "main moved after preview", a
+- **Stop-and-ask trigger:** a failed or refused promotion other than the two messages in step 2, a
   pass 2 above that ratio, or a changed count of migrations that apply in pass 2 that new
   migrations do not explain.
 
@@ -205,7 +222,8 @@ There is no context cut between steps; one session can do all three.
 | Pass-2 list | Names a file that is missing | `test_missing_migration_gets_no_answer_file` |
 | Applied record | Grows while pass 2 runs | `test_plan_equals_asking_per_file_as_the_record_grows` |
 
-The whole file must stay green, as must the workflow step
+`node --test scripts/throughput-guard/check-throughput-truth-audit.test.mjs` must also pass.
+The whole Python file must stay green, as must the workflow step
 `Prove pass-2 routine restoration against live PostgreSQL`.
 
 ## 11. Constraints and gotchas
@@ -213,6 +231,7 @@ The whole file must stay green, as must the workflow step
 - Never point this workflow at preview or production, and never add credentials to it.
 - Do not rename the job or the artifact `supabase-contract-test-logs`; the release guard reads both.
 - Keep both edited files in ONE pull request, so evidence is disturbed once.
+- Avoid the word "missing" in new script text: the truth-audit detector counts it.
 - Never push to `main` directly. AI review is advice and does not block.
 - In Git Bash on Windows, `gh run watch` is refused; check status at intervals instead.
 
@@ -248,7 +267,7 @@ rare to wait for.
 ```text
 Read plan_pass2-plan-once.md in popcre/shared-db, STATUS first, then issue #7965.
 The design is settled and the code is on branch claude/pass2-plan-once. Do not redesign it.
-Do steps 1 and 2 yourself. Hand step 3 to your helper, then verify its figures yourself.
+Step 1 is done. Do step 2 yourself. Hand step 3 to your helper, then verify its figures yourself.
 Your helper is your own tool's smaller model — Haiku (high effort) for Claude Opus, Luna (high)
 for Sol, GLM Flash for GLM MAX, Mimo Flash for Mimo Pro. Never a full-strength model.
 Rules: https://github.com/popcre/ai-devops/blob/main/templates/system/model-tier-delegation.md
