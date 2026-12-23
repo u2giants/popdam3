@@ -87,6 +87,26 @@ Evidence: docs/business-rules/product-items-and-identifiers.md
 
 <!-- kb-decision {"id":"shared-db.coldlion-deleted-items-an-item-coldlion-deleted-is-made-inactive-never-deleted","kind":"incident","scope":"coldlion-deleted-items","authority":"owner","date":"2026-12-22","status":"settled","source":"docs/business-rules/product-items-and-identifiers.md#an-item-coldlion-deleted-is-made-inactive-never-deleted--settled-owner-ruling-by-albert-hazan-2026-12-22","terms":["ColdLion","deleted item","inactive","DesignFlow","PopDAM"],"bindings":[],"includes":["An item that was in ColdLion and is no longer there is made inactive in every POP system that keeps an item list, and is never deleted."],"excludes":[],"exception_to":[],"supersedes":[]} -->
 
+### Tests and placeholders ColdLion deleted may be fully deleted — Settled, owner ruling by Albert Hazan, 2026-12-22
+
+This is the exception to the section above. Albert's exact words, evening of 2026-12-22 EST ([recorded with the item list](https://github.com/popcre/designflow-data-syncing/issues/371#issuecomment-7973866080)):
+
+> "tests and placeholders can be fully deleted (not just inactivated)."
+
+At 8:57 PM EST the same day, after seeing the exact list, he approved it ([recorded here](https://github.com/popcre/designflow-data-syncing/issues/371#issuecomment-7975698808)):
+
+> "18. delete the 33"
+
+- **Applies to** a test or placeholder item that ColdLion deleted.
+- **Does not apply to** any other item ColdLion deleted. It is made inactive and never deleted, as above.
+- **The 33:** Albert approved them as a list of item numbers. An item with an order, quote or sample is stopped and reported, not deleted. His words do not say whether a later list needs his approval; ask him.
+
+Exception: a test or placeholder item that ColdLion deleted may be fully deleted, not just made inactive. Every other item ColdLion deleted is still made inactive and never deleted.
+
+Evidence: docs/business-rules/product-items-and-identifiers.md
+
+<!-- kb-decision {"id":"shared-db.coldlion-deleted-test-items-tests-and-placeholders-coldlion-deleted-may-be-fully-deleted","kind":"incident","scope":"coldlion-deleted-test-items","authority":"owner","date":"2026-12-22","status":"settled","source":"docs/business-rules/product-items-and-identifiers.md#tests-and-placeholders-coldlion-deleted-may-be-fully-deleted--settled-owner-ruling-by-albert-hazan-2026-12-22","terms":["ColdLion","deleted item","test item","placeholder","delete","inactive"],"bindings":[],"includes":["Exception: a test or placeholder item that ColdLion deleted may be fully deleted, not just made inactive. Every other item ColdLion deleted is still made inactive and never deleted."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ### Prepack head and prepack member are two different fields
 
 **Verified 2026-09-07. Head/member labelling corrected 2026-09-11 (issue #2611).**
