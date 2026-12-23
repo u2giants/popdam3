@@ -1862,6 +1862,19 @@ class StrandedLabelReconciler(unittest.TestCase):
         self.assertEqual(fake.writes[0][:2], ("DELETE", f"repos/o/r/issues/9/labels/{PARKED}"))
         self.assertIn("No longer tracked by the automatic lane", fake.writes[1][2]["body"])
 
+    def test_retired_candidate_loses_its_stranded_labels(self):
+        # #6797: retired originals stay candidates (never_promote), so their
+        # parked label was never cleared after the reissue shipped.
+        fake = StrandedRepoFake(labels={9: {PARKED, m.HELD_LABEL}})
+        retired = {"number": 9, "merged_at": "2026-11-10T00:00:00Z", "versions": [],
+                   "never_promote": [ver(9)], "never_promote_reason": "hard-blocked retired original"}
+        results, _ = _reconcile(fake, [retired], discovery_ok=False)
+        self.assertEqual(results, [])
+        self.assertEqual(fake.writes, [])
+        results, _ = _reconcile(fake, [retired])
+        self.assertEqual(_outcomes(results), {(9, PARKED): "cleared", (9, m.HELD_LABEL): "cleared"})
+        self.assertEqual({r["detail"] for r in results}, {"untracked"})
+
     def test_notice_bodies_are_public_safe(self):
         parked = {**_pr(7), "exhausted": 3, "refunds": 1}
         held = {**_pr(8), "findings": [OLD_FINDING]}
