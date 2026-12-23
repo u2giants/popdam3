@@ -176,7 +176,7 @@ describe("canonical ERP handler behavior", () => {
     expect(response.status).toBe(200);
     expect(fixture.rpc).toHaveBeenNthCalledWith(1, "execute_readonly_query", {
       query_text: expect.stringMatching(
-        /FROM plm\.item\s+WHERE source_system = 'coldlion' AND item_number IS NOT NULL AND item_number <> ''\s+ORDER BY mg_category ASC NULLS LAST, item_number ASC\s+LIMIT 300/,
+        /FROM plm\.item AS item\s+WHERE source_system = 'coldlion' AND item_number IS NOT NULL AND item_number <> ''\s+AND NOT EXISTS \(SELECT 1 FROM plm\.item_not_current hidden WHERE hidden\.id = item\.id\)\s+ORDER BY mg_category ASC NULLS LAST, item_number ASC\s+LIMIT 300/,
       ),
     });
     const body = await response.json();
