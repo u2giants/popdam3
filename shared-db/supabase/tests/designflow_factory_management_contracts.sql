@@ -82,4 +82,56 @@ begin
 end;
 $test$;
 
+-- #7618: the grants and row-security policies as the DesignFlow backend really meets them.
+-- The test runner cannot SET ROLE to the real login, so use a throwaway member of the same
+-- grant role. A new plm row is saved, re-saved and read; nothing can be deleted.
+do $backend$
+declare
+  site uuid;
+  document uuid;
+begin
+  if to_regrole('designflow_prod_backend_grants') is null then
+    raise notice 'designflow_prod_backend_grants absent; backend role path skipped';
+    return;
+  end if;
+  create role factory_management_contract_backend nologin;
+  grant designflow_prod_backend_grants to factory_management_contract_backend;
+  execute format('grant factory_management_contract_backend to %I', current_user);
+  select id into strict site from core.factory where code = 'T7607S';
+
+  perform set_config('role', 'factory_management_contract_backend', true);
+
+  perform 1 from plm.designflow_factory_directory where id = site;
+  if not found then raise exception 'The backend role cannot read the factory directory'; end if;
+  perform * from plm.designflow_factory_order_history(site);
+
+  -- The sourcing save as the API issues it, twice: the second takes the update path.
+  for attempt in 1..2 loop
+    insert into plm.factory_management_profile (factory_id, local_name)
+    values (site, 'Backend save ' || attempt)
+    on conflict (factory_id) do update set local_name = excluded.local_name, updated_at = now();
+  end loop;
+  if (select local_name from plm.factory_management_profile where factory_id = site) is distinct from 'Backend save 2'
+  then raise exception 'The backend role cannot save and re-read a sourcing profile'; end if;
+
+  insert into plm.factory_compliance_document (factory_id, kind, title)
+  values (site, 'audit', 'Backend audit') returning id into document;
+  perform 1 from plm.factory_compliance_document where id = document;
+  if not found then raise exception 'The backend role cannot read back a compliance record'; end if;
+
+  begin
+    delete from plm.factory_compliance_document where id = document;
+    raise exception 'The backend role could delete a compliance record';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    delete from plm.factory_management_profile where factory_id = site;
+    raise exception 'The backend role could delete a sourcing profile';
+  exception when insufficient_privilege then null;
+  end;
+
+  perform set_config('role', 'none', true);
+end;
+$backend$;
+
 rollback;
