@@ -36,15 +36,21 @@ export const readingSql = (include = null) => `with t as (
   (greatest(c.reltuples,0)*(28+coalesce((select sum(s.avg_width) from pg_stats s where s.schemaname=n.nspname and s.tablename=c.relname),0)))::bigint as live_bytes,
   st.n_tup_ins::bigint, st.n_tup_upd::bigint, st.n_tup_hot_upd::bigint, st.n_tup_del::bigint
  from pg_class c join pg_namespace n on n.oid=c.relnamespace join pg_stat_user_tables st on st.relid=c.oid
- where c.relkind='r' and (pg_relation_size(c.oid) > ${MIN_BYTES}${include ? ` or n.nspname||'.'||c.relname = '${include}'` : ''}))
+ where c.relkind='r' and (pg_relation_size(c.oid) > ${MIN_BYTES}${include ? ` or n.nspname||'.'||c.relname = '${include}'` : ''})),
+ -- pg_stat_statements holds hundreds of MB of query text: read it once and scan it
+ -- once per purpose. A lookup per table ran past the 2-minute statement timeout.
+ q as materialized (select query, rows, calls from extensions.pg_stat_statements where rows > 0),
+ d as materialized (select lower(m[1]) as schema_name, lower(m[2]) as rel_name, q.rows,
+   left(regexp_replace(left(q.query,2000),'\\s+',' ','g'),160) as snippet
+  from q cross join lateral regexp_matches(q.query, '\\m(?:update|insert\\s+into|delete\\s+from)\\s+(?:"?(\\w+)"?\\.)?"?(\\w+)"?', 'gi') m),
+ -- writers wrapped in functions: the busiest statement naming the table at all
+ names as materialized (select '\\m(' || string_agg(distinct lower(relname), '|') || ')\\M' as pattern from t),
+ f as materialized (select m[1] as rel_name, q.calls, left(regexp_replace(left(q.query,2000),'\\s+',' ','g'),160) as snippet
+  from q cross join names cross join lateral regexp_matches(lower(q.query), names.pattern, 'g') m
+  where q.query !~* '^\\s*select\\s+.*\\mfrom\\M')
 select t.tbl, t.heap_bytes, t.index_bytes, t.est_rows, t.live_bytes, t.n_tup_ins, t.n_tup_upd, t.n_tup_hot_upd, t.n_tup_del,
- coalesce((select left(regexp_replace(q.query,'\\s+',' ','g'),160) from extensions.pg_stat_statements q
-   where q.rows > 0 and q.query ~* ('\\m(update|insert\\s+into|delete\\s+from)\\s+("?' || t.nspname || '"?\\.)?"?' || t.relname || '"?\\M')
-   order by q.rows desc limit 1),
-  -- writers wrapped in functions: the busiest statement naming the table at all
-  (select left(regexp_replace(q.query,'\\s+',' ','g'),160) from extensions.pg_stat_statements q
-   where q.rows > 0 and q.query ~* ('\\m' || t.relname || '\\M') and q.query !~* '^\\s*select\\s+.*\\mfrom\\M' 
-   order by q.calls desc limit 1)) as top_writer,
+ coalesce((select d.snippet from d where d.rel_name = lower(t.relname) and (d.schema_name is null or d.schema_name = lower(t.nspname)) order by d.rows desc limit 1),
+  (select f.snippet from f where f.rel_name = lower(t.relname) order by f.calls desc limit 1)) as top_writer,
  (select stats_reset from pg_stat_database where datname=current_database()) as stats_reset,
  now() as read_at
 from t order by t.heap_bytes desc`
