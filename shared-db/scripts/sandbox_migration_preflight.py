@@ -130,6 +130,9 @@ select exists (select 1 from landing) as populated,
 
 # Versions this route refuses outright, with the reason printed on refusal.
 SANDBOX_BLOCKED = {
+    "20261225172344": "#7998: grants to runtime roles the sandbox does not have. Superseded by sandbox half 20261226160218.",
+    "20261225172141": "#7998: grants to runtime roles the sandbox does not have. Superseded by sandbox half 20261226160218.",
+    "20261225172041": "#7998: grants to runtime roles the sandbox does not have. Superseded by sandbox half 20261226160218.",
     "20261226014001": "#7881: refused on sandbox (run 50640818860): one self-check block names dflow_prod with live plm. Superseded by 20261226014101.",
     "20261225181301": "#7717: refused on sandbox (run 49374791625): one self-check block names dflow_prod with live plm. Superseded by 20261225181402.",
     "20261225171839": "#7607: its factory merge base 20261225171137 is absent from the sandbox ledger. Use sandbox companion 20261225171840.",

@@ -1007,6 +1007,12 @@ FOREIGN_TARGET_MIGRATIONS = {
         "issue": "#7704",
         "note": "Claim #7704. Licensing-sheet art file names, sandbox half: nullable art_files_used text[] on plm.\"itemAttachment\", the live item file table on the DesignFlow non-production project (popcre/designflow-backend#845). Its own self-check refuses to run where dflow_prod exists; the paired production half is 20261225181201, which the shared preview and production lanes promote normally. This is target scope, not retirement.",
     },
+    "20261226160218": {
+        "target": "designflow-nonprod",
+        "project": "DesignFlow sandbox",
+        "issue": "#7998",
+        "note": "Claim #7998. Central AI model routes (core.ai_model_endpoint_route and its DesignFlow resolver) on the DesignFlow non-production project, where the production versions 20261225172041, 20261225172141 and 20261225172344 were never applied. Its own self-check refuses to run where dflow_prod exists; production already has these objects. This is target scope, not retirement.",
+    },
     "20261226160020": {
         "target": "designflow-nonprod",
         "project": "DesignFlow sandbox",
