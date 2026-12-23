@@ -7,7 +7,7 @@ begin;
 do $$
 declare
   v_exp uuid; v_other uuid;
-  f1 uuid; f2 uuid; f3 uuid;
+  f0 uuid; f1 uuid; f2 uuid; f3 uuid; v_recipient uuid;
   v_sites int; v_expiry date; v_current uuid;
 begin
   insert into core.factory (name, code) values ('Sites Exporter #7555', 'T7555A') returning id into v_exp;
@@ -38,11 +38,18 @@ begin
   if v_sites <> 2 or v_expiry <> (current_date + interval '1 year')::date then
     raise exception '#7555: renewal must update the existing site (sites %, expiry %)', v_sites, v_expiry;
   end if;
-  -- An older form processed late never overwrites a newer one.
-  perform core.record_factory_approval_form_ocr(f1, 'text', 'Old', 'FAC-000001', current_date + 35, null, 'indra', current_date - 330);
+  -- An older form processed late never overwrites a newer one. It must be a form still
+  -- waiting to be read: a done form is read once (#7576).
+  insert into core.factory_approval_form (factory_id, program, storage_path, uploaded_at)
+  values (v_exp, 'disney', 't7555/older.pdf', now() - interval '1 minute') returning id into f0;
+  perform core.record_factory_approval_form_ocr(f0, 'text', 'Old', 'FAC-000001', current_date + 35, null, 'indra', current_date - 330);
   if (select current_form_id from core.factory_approval_site where factory_id = v_exp and facility_number = 'FAC-000001') <> f3 then
     raise exception '#7555: an older form replaced the newer one on its site';
   end if;
+
+  -- A reminder is marked only when somebody receives it (#7560), so give it a recipient.
+  insert into app.profile (email, status) values ('t7555-recipient@fixture.invalid', 'active') returning id into v_recipient;
+  insert into app.user_role (profile_id, role_id) select v_recipient, id from app.role where slug = 'licensing';
 
   -- Reminders: FAC-000002 is not due; make both due on the same date and expect two reminders.
   update core.factory_approval_site set expires_on = current_date + 7 where factory_id = v_exp;
