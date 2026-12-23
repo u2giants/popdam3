@@ -232,6 +232,16 @@ export const defaultIo = {
   },
   openIssues: (repo) => ghPages(`repos/${repo}/issues?state=open&per_page=100`),
   openPullRequests: (repo) => JSON.parse(gh(['pr', 'list', '--repo', repo, '--state', 'open', '--limit', '200', '--json', 'number,headRefOid,statusCheckRollup'])),
+  // Open pull requests with what links them to a claim and whether they are in the merge queue.
+  claimPullRequests(repo) {
+    const [owner, name] = repo.split('/')
+    const query = 'query($owner:String!,$name:String!,$endCursor:String){repository(owner:$owner,name:$name){pullRequests(states:OPEN,first:50,after:$endCursor){pageInfo{hasNextPage endCursor} nodes{title body updatedAt isInMergeQueue files(first:100){nodes{path}}}}}}'
+    const pages = JSON.parse(gh(['api', 'graphql', '--paginate', '--slurp', '-f', `query=${query}`, '-f', `owner=${owner}`, '-f', `name=${name}`]))
+    return pages.flatMap((page) => page.data.repository.pullRequests.nodes).map((pr) => ({
+      title: pr.title, body: pr.body, updated_at: pr.updatedAt, in_merge_queue: pr.isInMergeQueue === true,
+      paths: (pr.files?.nodes ?? []).map((file) => file.path),
+    }))
+  },
   matchingRefs: (repo, prefix) => JSON.parse(gh(['api', `repos/${repo}/git/matching-refs/${prefix}`])),
   issueComments: (repo, issue) => ghPages(`repos/${repo}/issues/${issue}/comments?per_page=100`).map((c) => ({ ...c, author: c.user?.login })),
   // One GraphQL read for every owned issue's comments instead of one paginated
@@ -268,6 +278,26 @@ function checkSummary(rollup = []) {
 
 // Exit 3 from the marker resolver, or a resolved marker with no route, means no orchestrator is running.
 export const NO_ORCHESTRATOR = /marker did not resolve \(exit 3\)|claim-first session identity did not resolve \(exit 3\)|no open routable claim-first session identity/
+
+/**
+ * Latest activity on each open claim: the claim issue or its pull request (#5602). A claim's
+ * pull request is the open one carrying its migration version; a claim without a version falls
+ * back to open pull requests that name the claim. Work issues are not activity: two claims often
+ * share one.
+ */
+export function claimActivity(claims, openIssues, pullRequests = []) {
+  const byNumber = new Map(openIssues.map((issue) => [Number(issue.number), issue]))
+  return claims.flatMap((claim) => {
+    const issue = byNumber.get(Number(claim.issue))
+    const versions = [...String(issue?.body ?? '').matchAll(/^version:\s*(\d{14})\b/gm)].map((match) => match[1])
+    const names = new RegExp(`#${Number(claim.issue)}(?!\\d)`)
+    const linked = pullRequests.filter((pr) => (versions.length
+      ? (pr.paths ?? []).some((file) => versions.some((version) => file.startsWith(`supabase/migrations/${version}_`)))
+      : names.test(`${pr.title ?? ''}\n${pr.body ?? ''}`)))
+    const times = [issue?.updated_at, ...linked.map((pr) => pr.updated_at)].map((at) => Date.parse(at)).filter(Number.isFinite)
+    return times.length ? [{ issue: claim.issue, last_activity_at: new Date(Math.max(...times)).toISOString(), in_merge_queue: linked.some((pr) => pr.in_merge_queue) }] : []
+  })
+}
 
 // allowNoMarker: the no-progress alarm must still evaluate stalls with no orchestrator, so it gets
 // marker: null. Every other caller keeps refusing, and any other read failure still throws.
@@ -315,6 +345,7 @@ export function gatherLiveInput(repo, io = defaultIo, { allowNoMarker = false } 
     },
     sessionStarted: resolved?.routing?.started ?? null,
     // Kept out of `input` so the sealed snapshot digest is unchanged.
+    claimActivity: claimActivity(claims, issues, claims.length && io.claimPullRequests ? io.claimPullRequests(repo) : []),
     unentered,
     unclaimedEvents,
   }
