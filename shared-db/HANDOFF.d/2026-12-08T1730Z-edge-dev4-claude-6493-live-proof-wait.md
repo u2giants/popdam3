@@ -30,7 +30,7 @@ The run id is then posted on #6493, its checkbox ticked, and the issue closed.
 
 ## 4. Remaining steps
 1. Each week, the scheduled task (or a session) scans the new production apply runs (method in §8).
-2. On proof: post the run id on #6493, tick the box, and close the issue. Then delete this file and both 2026-11-18 handoffs (`2026-11-18T0216Z-...-promotion-throughput-three-session-closeout.md` and `2026-11-18T0322Z-...-6493-coordinator-closeout.md`) in one docs PR.
+2. On proof: post the run id on #6493, tick the box, and close the issue. Then delete this file in a docs PR. The two 2026-11-18 handoffs were retired on 2026-12-22; their open items are on #6493 and their text is in history at https://github.com/popcre/shared-db/tree/bb434f0a6aaabcf0bd8384ba2732fbc071e3b722/HANDOFF.d.
 3. If a run is REFUSED naming only a migration, its sidecar and the registry, the fix is wrong: comment on #6493 and repair it.
 
 ## 5. Traps

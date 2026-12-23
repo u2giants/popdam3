@@ -74,7 +74,7 @@ Each needs a new session. Resume prompts below.
 ### #4248 — DesignFlow Cloud SQL → Supabase migration (2 notes)
 
 - `2026-10-13T1710Z-edge-dev3-claude-770-dflow-migration-program.md`
-- `2026-10-25T2338Z-edge-dev3-claude-dflow-canonical-areas.md`
+- [`2026-10-25T2338Z-edge-dev3-claude-dflow-canonical-areas.md`](https://github.com/popcre/shared-db/blob/bb434f0a6aaabcf0bd8384ba2732fbc071e3b722/HANDOFF.d/2026-10-25T2338Z-edge-dev3-claude-dflow-canonical-areas.md) (retired, in history)
 
 **Resume prompt:**
 > In popcre/shared-db (own worktree from origin/main), continue the DesignFlow
