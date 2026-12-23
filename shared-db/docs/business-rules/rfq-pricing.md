@@ -7,8 +7,9 @@ read-when: changing RFQ price, margin or royalty calculations
 
 # RFQ pricing, margin, and royalty rules
 
-**Status:** Proposed, except where a section says Settled. The margin on a known sell
-price is Settled.
+**Status:** Proposed
+
+A section marked Settled overrides this. The margin on a known sell price is Settled.
 
 ## Business purpose
 
