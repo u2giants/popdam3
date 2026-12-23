@@ -98,7 +98,7 @@ begin
   from information_schema.columns
   where table_schema = 'api' and table_name = 'plm_item_list';
   if v_list is distinct from
-     'id:uuid,source_id:text,style_number:text,item_description:text,mg_category:text,mg01_code:text,mg02_code:text,mg03_code:text,mg04_code:text,mg05_code:text,mg06_code:text,size_code:text,licensor_code:text,property_code:text,division_code:text,prepack_code:text,prepack_codes:jsonb,dismissed:boolean,erp_updated_at:timestamp with time zone,synced_at:timestamp with time zone,source_system:text' then
+     'id:uuid,source_id:text,style_number:text,item_description:text,mg_category:text,mg01_code:text,mg02_code:text,mg03_code:text,mg04_code:text,mg05_code:text,mg06_code:text,size_code:text,licensor_code:text,property_code:text,division_code:text,prepack_code:text,prepack_codes:jsonb,dismissed:boolean,erp_updated_at:timestamp with time zone,synced_at:timestamp with time zone,source_system:text,is_current:boolean' then
     raise exception '#2482: api.plm_item_list column contract changed: %', v_list;
   end if;
 end;
