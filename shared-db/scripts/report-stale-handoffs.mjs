@@ -29,6 +29,9 @@ import { HANDOFF_DIR, parseFrontMatter } from "./check-handoff-contract.mjs";
 
 export const TRACKING_TITLE = "HANDOFF.d hygiene — files whose issue is already closed";
 const TRACKING_LABEL = "db-work";
+// Rolling reports that LIST handoff files. Listing a file is not citing it for context:
+// counted as citations, they held every listed file as "do not retire" for good (#5993).
+const LISTING_TITLES = new Set([TRACKING_TITLE, "Documentation health"]);
 
 /** Build the report body. Pure, so the wording is testable. */
 export function renderReport({ stale, cited = [], unlabelled, total, generatedAt }) {
@@ -129,6 +132,12 @@ export function classify(files, issueState, citedByOpenIssues = () => []) {
   return { stale, cited, unlabelled, total: files.length };
 }
 
+/** Open issues whose body cites the file, ignoring the rolling reports that only list it. */
+export function citingIssues(openIssues, path) {
+  const base = path.split("/").pop();
+  return openIssues.filter((i) => !LISTING_TITLES.has(i.title) && (i.body ?? "").includes(base)).map((i) => i.number);
+}
+
 // --------------------------------------------------------------------------
 
 // Issue #2342: these were shell STRINGS through execSync. They are argv arrays
@@ -169,7 +178,7 @@ function main() {
   let openIssues = [];
   try {
     openIssues = JSON.parse(
-      gh(["issue", "list", "--repo", repo, "--state", "open", "--limit", "500", "--json", "number,body"]),
+      gh(["issue", "list", "--repo", repo, "--state", "open", "--limit", "500", "--json", "number,title,body"]),
     );
   } catch {
     console.error(
@@ -177,10 +186,7 @@ function main() {
         "Check each one for citations by hand before deleting it.",
     );
   }
-  const citedByOpenIssues = (path) => {
-    const base = path.split("/").pop();
-    return openIssues.filter((i) => (i.body ?? "").includes(base)).map((i) => i.number);
-  };
+  const citedByOpenIssues = (path) => citingIssues(openIssues, path);
 
   const result = classify(files, issueState, citedByOpenIssues);
   const body = renderReport({ ...result, generatedAt: new Date().toISOString() });
