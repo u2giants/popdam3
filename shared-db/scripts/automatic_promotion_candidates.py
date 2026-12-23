@@ -2306,7 +2306,9 @@ def reconcile_stranded_marks(repo: str, candidates: list[dict[str, Any]], runs: 
                 continue
             try:
                 pr = by_number.get(number)
-                if pr is None:
+                # #6797: a PR whose every version is retired or foreign stays a
+                # candidate (#6701) but is no longer tracked for delivery.
+                if pr is None or pr.get("never_promote"):
                     if not discovery_ok:
                         continue
                     reason = "untracked"
