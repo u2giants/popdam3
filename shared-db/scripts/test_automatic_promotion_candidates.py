@@ -928,6 +928,41 @@ class KnownProductionDependencies(unittest.TestCase):
                     lambda n: [], applied=lambda r: applied, refused=lambda r: refused)
                 self.assertEqual((action, pr["number"]), ("dispatch", 5649))
 
+    def test_base_in_ledger_with_no_visible_run_releases_child(self):
+        action, pr, _ = m.decide([self.child], [], lambda n: [], live={self.BASE})
+        self.assertEqual((action, pr["number"]), ("dispatch", 5649))
+
+    def test_base_in_neither_ledger_nor_runs_still_waits(self):
+        skipped = []
+        self.assertEqual(m.decide([self.child], [], lambda n: [], live={self.OTHER},
+                                  skipped=skipped)[0], "idle")
+        self.assertEqual(skipped[0]["pending_dependencies"], {self.BASE: 5619})
+
+    def test_one_of_two_bases_in_ledger_still_waits_for_the_other(self):
+        child = {**self.child, "production_dependencies": {self.BASE: 5619, self.OTHER: 5650}}
+        skipped = []
+        self.assertEqual(m.decide([child], [], lambda n: [], live={self.BASE}, skipped=skipped)[0], "idle")
+        self.assertEqual(skipped[0]["pending_dependencies"], {self.OTHER: 5650})
+
+    def test_unreadable_or_empty_ledger_holds_the_cycle(self):
+        import io, tempfile
+        from contextlib import redirect_stdout
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as folder:
+            for body in (None, "", "not json", "[]"):
+                ledger = Path(folder) / "ledger.json"
+                if body is not None:
+                    ledger.write_text(body)
+                with self.subTest(body=body), \
+                        mock.patch.dict("os.environ", {"GITHUB_REPOSITORY": "o/r",
+                                                       "PRODUCTION_LEDGER_FILE": str(ledger)}, clear=True), \
+                        mock.patch("sys.argv", ["selector"]), \
+                        mock.patch.object(m, "gh", return_value={"sha": "a" * 40}) as gh, \
+                        redirect_stdout(io.StringIO()) as out:
+                    self.assertEqual(m.main(), 0)
+                    self.assertIn("wait: production ledger unreadable", out.getvalue())
+                    self.assertEqual(gh.call_count, 1)
+
     def test_preview_and_unproven_failures_do_not_release_child(self):
         for run in [self.run_for("preview"), self.run_for(conclusion="failure")]:
             with self.subTest(run=run):
