@@ -16,10 +16,13 @@ Session handoff: [HANDOFF.d/20261222T1910Z-edge-dev4-claude-pass2-plan-once.md](
 |---|---|---|
 | 0. Design, build and trial | ✅ done 2026-12-22 | Code: branch `claude/pass2-plan-once`, commit `af897bf89`. Trial: run [51142735492](https://github.com/popcre/shared-db/actions/runs/51142735492), harness on branch `throwaway/pass2-trial` commit `7419b0324` |
 | 1. Refresh the branch and re-prove it | ⬜ open | |
-| 2. Land it at a safe moment | ⬜ open | |
+| 2. Land it | ⬜ open | |
 | 3. Live proof and clean-up | ⬜ open | |
 
 **A fresh session starts at step 1.** The design is settled; do not re-derive it.
+
+Reviewed by GLM on 2026-12-22: the code needs no change. Steps 1 to 3 and section 13 were
+corrected after that review, because they overstated the landing risk and could wait forever.
 
 ## 1. The ultimate goal
 
@@ -123,7 +126,7 @@ Proof that the result is the same:
 out of order, duplicated or already partly applied is refused; the check name, artifact name and
 record files stay exactly as they are.
 
-**Open:** the exact landing moment, using the criteria in step 2.
+**Open:** nothing. Step 2 says when to land.
 
 ## 9. The plan
 
@@ -137,46 +140,57 @@ Lead-only because it judges whether the trial evidence still applies.
   `claude/pass2-plan-once` and `origin/main` into `throwaway/pass2-trial`, start it with
   `gh workflow run database-contract-tests.yml --ref throwaway/pass2-trial`, and compare again.
 - **You'll know it worked when** `python scripts/test_check_pass2_routine_supersession.py` passes
-  (47 tests on 2026-12-22) and, if re-run, every old and new `HASH` line in the job logs agrees.
+  (47 tests on 2026-12-22) and, if the trial was re-run, its old and new jobs report the same
+  results for the schema dump, ledger, applied record and failed record.
+- The trial's "old" jobs use a hand-kept copy of the original helper, `bench/old_check.py`. If
+  `main` changed the helper, update that copy too, or the comparison proves nothing.
+- Migrations added since the trial need no new trial. The pull request's own check replays them.
 
-### Step 2. Land it at a safe moment — `lead-only`
+### Step 2. Land it — `lead-only`
 
-Lead-only because bad timing can delay production promotions.
+Lead-only because it merges a change to a required check.
 
-**Why timing matters.** Low-risk migrations may reach production using this check's own result
-instead of a preview rehearsal. `prove_ephemeral_ci_evidence` in
-`scripts/production_business_risk_gate.py` accepts that only if the pull request's copies of both
-files in `EPHEMERAL_PRODUCER_PATHS` match `main` byte for byte. This change edits both. After it
-lands, a migration pull request with the old copies cannot use that route until it gets one new
-commit containing the new `main`. A merged pull request can no longer get one.
+**What landing can disturb.** Very little, so do not wait for a quiet moment.
 
-1. List merged migration pull requests not yet in production, including
-   `gh pr list --repo popcre/shared-db --state all --label promotion-parked` and the same for
-   `promotion-held`. On 2026-12-22 #7955 (merged that day) was parked.
-2. Wait until no recently merged migration is on its way to production. Long-parked items do not
-   block: they are out of automatic attempts and need their own repair. Look again after at most
-   30 minutes. If something is stuck rather than moving, treat it as parked and continue.
-3. Open the pull request, let checks pass, repeat items 1 and 2, then queue it with
-   `gh pr merge <number> --auto`.
-4. After the merge, comment on each open migration pull request that it needs one merge from
-   `main`. On 2026-12-22 these were #7915, #7875 and #7765, plus #7754, a standby rollback that
-   must not be merged but should be refreshed so it stays usable.
+- Normal promotions use the preview rehearsal and do not read these two files. The logs of the
+  last 8 production applies up to 2026-12-22 all show that route.
+- If this lands between a migration's preview and its production qualification, that attempt is
+  refused with "main moved after preview", because the helper is not on the harmless list in
+  `scripts/check-main-tip-freshness.mjs`. It costs no attempt and the automatic lane tries again.
+- `merge-queue-gate.yml` already holds merges while a promotion freeze is live, for at most
+  30 minutes. Do not add a wait by hand.
+- One rare case loses something. When an old preview is being reused for recovery and the gate
+  refuses it, `qualify_automatic_route` in `scripts/production_business_risk_gate.py` can fall
+  back to this check's own result. `prove_ephemeral_ci_evidence` then needs the pull request's
+  copies of both files to match `main`. A pull request merged with the old copies, including one
+  already in the queue, loses that fallback. It is not used for high-risk migrations.
 
-- **You'll know it worked when** the pull request is merged and no migration merged before it is
-  waiting on the evidence route with old copies.
+1. Open the pull request and let its checks pass.
+2. Look once for a recovery in progress:
+   `gh pr list --repo popcre/shared-db --state all --label promotion-parked`, and the same for
+   `promotion-held`. If another session is recovering one
+   right now, let that attempt finish, for at most 30 minutes. Otherwise continue.
+3. Queue it with `gh pr merge <number> --auto`.
+
+- **You'll know it worked when** the pull request is merged through the queue with checks green.
 
 ### Step 3. Live proof and clean-up — `helper-ok`
 
 Helper-ok because the commands and pass conditions are exact.
 
-- Read the step `Re-run the migrations that failed, now on the baseline (pass 2)` in the first
-  three real runs after the merge. Record pass 1 and pass 2 seconds on #7965.
-- Confirm the next migration promoted on the evidence route succeeds, and link its run.
-- Delete branch `throwaway/pass2-trial`, set this plan's status to done and retire the handoff.
+- For the first three real runs after the merge, read the seconds for the steps `Replay every
+  migration, recording failures (pass 1)` and `Re-run the migrations that failed, now on the
+  baseline (pass 2)`. Take them from each step's `started_at` and `completed_at` in
+  `gh api repos/popcre/shared-db/actions/runs/<run>/jobs`. Skip runs where the check was not
+  applicable; their steps take 0 s. Report every step over 10 s, which ranks the next speed-up.
+- Find the first migration promoted after the merge. Report its run and which route it used.
+- The lead then records both on #7965, deletes branch `throwaway/pass2-trial`, sets this plan's
+  status to done and retires the handoff.
 - **You'll know it worked when** pass 2 takes under 0.8 times pass 1 in all three runs, every
-  required check passed, and one promotion has gone through.
-- **Stop-and-ask trigger:** any failed or refused promotion, a pass 2 above that ratio, or a
-  changed count of migrations that apply in pass 2 that new migrations do not explain.
+  required check passed, and one promotion has gone through by either route.
+- **Stop-and-ask trigger:** a failed or refused promotion other than "main moved after preview", a
+  pass 2 above that ratio, or a changed count of migrations that apply in pass 2 that new
+  migrations do not explain.
 
 There is no context cut between steps; one session can do all three.
 
@@ -210,22 +224,23 @@ access is needed: the only database is the throwaway one inside the GitHub runne
 ## 13. Definition of done, risks and open questions
 
 **Done when:** the change is merged through the queue with checks green; three real runs are
-recorded on #7965; one later promotion has succeeded; the trial branch is deleted; this plan and
+recorded on #7965; one later promotion has succeeded by either route; the trial branch is deleted; this plan and
 its handoff are closed.
 
-**Risks:** a promotion is refused because its copies differ from `main`. Fix an open pull request
-with one merge from `main`; use the preview rehearsal route for one already merged.
-**Rollback:** revert the single pull request. That edits both files again, so the same timing
-rules apply.
+**Risks:** a recovery promotion loses its fallback because its copies differ from `main` (step 2).
+Merge `main` into an open pull request. For one already merged, use the documented repairs in
+`docs/agents/worktrees-and-handoffs.md`: fix forward under a new version, or retire and reissue.
+**Rollback:** revert the single pull request. The same small landing effects apply.
 
-**Not proven:** the promotion route has not been exercised with the new files. Step 3 does that.
+**Accepted, not exercised:** the recovery fallback has not been run with the new files. It is too
+rare to wait for.
 
 ## Self-audit
 
 1. *Could a new session execute this without asking?* Yes: sections 2, 5 and 6 explain the
    system, section 9 gives commands and pass conditions, and section 12 covers access.
 2. *Is all background included?* Yes: findings and measurements are in section 6, rejected
-   designs in section 7, and the timing hazard in step 2.
+   designs in section 7, and the landing effects in step 2.
 3. *Is the goal clear enough to steer by?* Yes: section 1 puts equal protection above speed.
 
 ## Lead launch prompt
@@ -239,5 +254,5 @@ for Sol, GLM Flash for GLM MAX, Mimo Flash for Mimo Pro. Never a full-strength m
 Rules: https://github.com/popcre/ai-devops/blob/main/templates/system/model-tier-delegation.md
 The helper returns finished work or an evidenced blocker, makes no design decisions, merges and
 posts nothing, asks you when a stop-and-ask trigger fires, and is taken back after 30 minutes stuck.
-Before merging, check yourself that no migration is on its way to production (step 2).
+Do not wait for a quiet moment to merge; step 2 says what landing can disturb.
 ```
