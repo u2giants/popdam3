@@ -601,6 +601,38 @@ class WorkflowRunsWindow(unittest.TestCase):
         finally:
             m.gh = real
 
+    def capped_api(self, history):
+        """GitHub's behaviour: newest rows first, never more than the cap."""
+        self.urls = []
+
+        def gh(*args):
+            query = args[-1].split("created=")[1]
+            self.urls.append(query)
+            low, _, high = query.removeprefix(">=").partition("..")
+            hits = [r for r in history if r["created_at"] >= low and (not high or r["created_at"] <= high)]
+            return [{"workflow_runs": sorted(hits, key=lambda r: r["created_at"], reverse=True)[:m.RUNS_API_CAP]}]
+        return gh
+
+    def test_reads_runs_older_than_the_api_cap(self):
+        history = [{"id": i, "created_at": f"2026-11-{i + 1:02d}T00:00:00Z"} for i in range(8)]
+        with mock.patch.object(m, "RUNS_API_CAP", 3), mock.patch.object(m, "gh", self.capped_api(history)):
+            got = m._paged_runs("o/r", "", since="2026-10-29")
+        self.assertEqual(sorted(r["id"] for r in got), list(range(8)))
+        self.assertEqual(len(got), 8)
+        self.assertEqual(self.urls[1], "2026-10-29..2026-11-06T00:00:00Z")
+
+    def test_a_read_below_the_cap_asks_once(self):
+        history = [{"id": i, "created_at": f"2026-11-{i + 1:02d}T00:00:00Z"} for i in range(2)]
+        with mock.patch.object(m, "RUNS_API_CAP", 3), mock.patch.object(m, "gh", self.capped_api(history)):
+            self.assertEqual(len(m._paged_runs("o/r", "", since="2026-10-29")), 2)
+        self.assertEqual(len(self.urls), 1)
+
+    def test_a_window_that_cannot_advance_refuses(self):
+        history = [{"id": i, "created_at": "2026-11-01T00:00:00Z"} for i in range(5)]
+        with mock.patch.object(m, "RUNS_API_CAP", 3), mock.patch.object(m, "gh", self.capped_api(history)):
+            with self.assertRaises(ValueError):
+                m._paged_runs("o/r", "", since="2026-10-29")
+
 
 class AppliedDespiteCatalogCheck(unittest.TestCase):
     def test_apply_step_success_counts_as_applied(self):
