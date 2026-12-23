@@ -1007,6 +1007,12 @@ FOREIGN_TARGET_MIGRATIONS = {
         "issue": "#7704",
         "note": "Claim #7704. Licensing-sheet art file names, sandbox half: nullable art_files_used text[] on plm.\"itemAttachment\", the live item file table on the DesignFlow non-production project (popcre/designflow-backend#845). Its own self-check refuses to run where dflow_prod exists; the paired production half is 20261225181201, which the shared preview and production lanes promote normally. This is target scope, not retirement.",
     },
+    "20261226160020": {
+        "target": "designflow-nonprod",
+        "project": "DesignFlow sandbox",
+        "issue": "#4253",
+        "note": "Claim for #4253. Sandbox half of the DesignFlow shared customer list: dflow.customers becomes a view over core.customer on the DesignFlow non-production project (popcre/designflow-data-syncing#356). Its own self-check refuses to run where dflow_prod exists; the paired production half is 20261226014705, already live. This is target scope, not retirement.",
+    },
     "20261226015307": {
         "target": "designflow-nonprod",
         "project": "DesignFlow sandbox",
