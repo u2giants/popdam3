@@ -14,8 +14,8 @@ Plan: [plan_pass2-plan-once.md](../plan_pass2-plan-once.md). Read its STATUS tab
 **Done.** The change is built, unit-tested and trialled on throwaway databases. It is pushed on
 branch `claude/pass2-plan-once` with no pull request. Evidence is in plan section 6.
 
-**Not done.** Nothing has landed. Next is plan step 1, then step 2, whose timing rule protects
-migrations already on their way to production.
+**Not done.** Nothing has landed. Next is plan step 1, then step 2. GLM reviewed the plan on
+2026-12-22; the code needed no change and the landing steps were corrected.
 
 **Do not retry.** The per-call cache and splitting the job were both rejected (plan section 7).
 
