@@ -125,6 +125,18 @@ export function isWorkflowWrite(line) {
   return SHELL_WRITE_MARKERS.test(line)
 }
 
+/** The line up to its comment: a `#` outside quotes, at the start or after a space. */
+function withoutComment(line) {
+  let quote = null
+  for (let i = 0; i < line.length; i += 1) {
+    const char = line[i]
+    if (quote) { if (char === quote) quote = null }
+    else if (char === '"' || char === "'") quote = char
+    else if (char === '#' && (i === 0 || /\s/.test(line[i - 1]))) return line.slice(0, i)
+  }
+  return line
+}
+
 /**
  * Heredoc BODIES are data, not commands.
  *
@@ -134,6 +146,10 @@ export function isWorkflowWrite(line) {
  * switch the guard off, and a guard that cries wolf on prose is a guard people
  * learn to ignore. Everything between `<<TOKEN` and a line that is only TOKEN is
  * skipped.
+ *
+ * Neither a `<<<` here-string nor a `<<TOKEN` mentioned in a comment opens one.
+ * Either used to: nothing ever closed it, so every later line was blanked and
+ * the rest of the workflow went unscanned (#6790).
  */
 export function stripHeredocBodies(text) {
   const lines = text.split(/\r?\n/)
@@ -146,7 +162,7 @@ export function stripHeredocBodies(text) {
     // The token need not end the line: `cat <<BODY > issue.md` is the common
     // shape, and anchoring at end-of-line made the scanner miss the opener and
     // then flag the prose inside the body.
-    const open = /<<-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1/.exec(line)
+    const open = /(?<!<)<<(?!<)-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1/.exec(withoutComment(line))
     if (open) token = open[2]
     return line
   }).join('\n')

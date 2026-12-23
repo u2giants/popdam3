@@ -165,6 +165,34 @@ test('a quoted heredoc token and an indented <<- closer are both honoured', () =
   assert.deepEqual(scanWorkflow('w.yml', text), [])
 })
 
+// #6790: a false heredoc opener blanks every later line, so nothing after it is scanned.
+const bareRead = '          gh api "repos/o/r/issues/2" --jq .state'
+
+test('issue 6790 `<<<` or `<<TOKEN` inside a comment does not start a heredoc', () => {
+  for (const comment of [
+    '          # the value goes in with <<<VALUE',
+    '          jq . file.json # or use <<< payload',
+    '          # write it with cat <<BODY if it grows',
+  ]) {
+    const findings = scanWorkflow('w.yml', [comment, bareRead].join('\n'))
+    assert.equal(findings.length, 1, comment)
+  }
+})
+
+test('issue 6790 a here-string in code does not start a heredoc', () => {
+  for (const code of ['          grep -q x <<<ready', '          read -r a <<< value', '          cat <<< "$x"']) {
+    const findings = scanWorkflow('w.yml', [code, bareRead].join('\n'))
+    assert.equal(findings.length, 1, code)
+  }
+})
+
+test('issue 6790 a real heredoc still hides its body when the line also has a `#` or a comment', () => {
+  for (const opener of ['          cat <<BODY # alarm text', '          echo "PR #1" && cat <<BODY', '          echo ${#list[@]} && cat <<BODY']) {
+    const findings = scanWorkflow('w.yml', [opener, '            gh api "repos/o/r/x"', '          BODY', bareRead].join('\n'))
+    assert.deepEqual(findings.map((f) => f.line), [4], opener)
+  }
+})
+
 // ---------------------------------------------------------------------------
 // Only after the checker is proven able to fail is the real tree asserted on.
 // ---------------------------------------------------------------------------
