@@ -35,16 +35,22 @@ export async function handleErpEnrichmentStats() {
     .is("mg_category", null)
     .not("mg01_code", "is", null);
 
-  const { count: needsAiRaw } = await canonicalItems(db)
-    .select("*", { count: "exact", head: true })
-    .not("is_current", "is", false)
-    .is("mg_category", null);
-
-  const { count: alreadyHandled } = await db.from("product_category_predictions")
-    .select("*", { count: "exact", head: true })
-    .in("status", ["auto_applied", "approved", "pending"]);
-
-  const needsAi = Math.max(0, (needsAiRaw ?? 0) - (alreadyHandled ?? 0));
+  // Count each current item once, even when it has multiple predictions.
+  const { data: remaining, error: countError } = await db.rpc("execute_readonly_query", {
+    query_text: `SELECT count(*) AS cnt
+      FROM plm.item AS item
+      WHERE item.source_system = 'coldlion' AND item.item_number <> ''
+        AND coalesce(item.raw ->> 'mGCategory', '') = ''
+        AND NOT EXISTS (SELECT 1 FROM plm.item_not_current hidden WHERE hidden.id = item.id)
+        AND NOT EXISTS (
+          SELECT 1 FROM public.product_category_predictions p
+          WHERE p.plm_item_id = item.id AND p.status IN ('auto_applied', 'approved', 'pending')
+        )`,
+  });
+  if (countError || !Array.isArray(remaining) || remaining[0]?.cnt == null) {
+    return err("Could not count ERP items needing classification", 500);
+  }
+  const needsAi = Number(remaining[0].cnt);
 
   const { count: skuMatched } = await canonicalItems(db)
     .select("*", { count: "exact", head: true })
