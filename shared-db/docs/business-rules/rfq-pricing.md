@@ -1,5 +1,5 @@
 ---
-summary: "Proposed RFQ pricing, margin and royalty rules: three pricing questions, deductions, cost basis by Incoterm (FOB, mDDP, POE, WHSE)."
+summary: "RFQ pricing, margin and royalty rules: margin on a known sell price (Settled), other formulas (Proposed), cost basis by Incoterm (FOB, mDDP, POE, WHSE)."
 kind: living
 status: current
 read-when: changing RFQ price, margin or royalty calculations
@@ -7,7 +7,8 @@ read-when: changing RFQ price, margin or royalty calculations
 
 # RFQ pricing, margin, and royalty rules
 
-**Status:** Proposed
+**Status:** Proposed, except where a section says Settled. The margin on a known sell
+price is Settled.
 
 ## Business purpose
 
@@ -98,6 +99,18 @@ gross sell price = cost basis ÷
 
 ### Sell price known, margin unknown
 
+**Settled, December 23, 2026 (owner statement, Albert Hazan, chat).** Asked to confirm
+the formula below with a licensed example, he answered: "that's how it works for
+licensed products FOB. if it's not licensed, no royalty is deducted from the gross sell
+price. if it's mDDP, duty is added to the factory fob price to get to our actual cost.
+if it's POE then duty and freight are added to the factory price to get our cost."
+
+- **Licensed:** deduct royalty. **Not licensed:** deduct no royalty.
+- **FOB:** add neither duty nor freight to the cost. **mDDP:** add duty.
+  **POE:** add duty and freight.
+
+He did not address WHSE or agent commission; their treatment above is unchanged.
+
 ```text
 net sell price = gross sell price ×
   (1 - royalty percentage ÷ 100 - dilution percentage ÷ 100
@@ -165,4 +178,4 @@ sourcing users can see factory prices."
 
 The [DesignFlow frontend RFQ reference](https://github.com/popcre/designflow-frontend/blob/develop/docs/rfq-math.md) records field names,
 calculation helpers, screen behavior, and historical defects. It is implementation
-evidence only. The formulas and business meaning above remain Proposed until business approval is recorded here.
+evidence only. Except for sections marked Settled, the formulas and business meaning above remain Proposed until business approval is recorded here.
