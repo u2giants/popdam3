@@ -23,6 +23,7 @@ export const maybeAutoStartErpClassify = createErpClassifyCheck({
     const { count, error: countError } = await canonicalItems(db())
       .select("id", { count: "exact", head: true })
       .or(ERP_MISSING_CATEGORY_OR)
+      .not("is_current", "is", false)
       .not("style_number", "is", null)
       .neq("style_number", "")
       .gt("synced_at", since);

@@ -318,7 +318,7 @@ export function ErpItemsBrowser() {
                               />
                             )}
                           </td>
-                          <td className="px-3 py-2 align-top text-xs font-mono whitespace-nowrap">{item.style_number ?? "—"}</td>
+                          <td className="px-3 py-2 align-top text-xs font-mono whitespace-nowrap">{item.style_number ?? "—"}{item.is_current === false && <span className="ml-1 text-muted-foreground">(retired)</span>}</td>
                           <td className="px-3 py-2 align-top text-xs whitespace-normal break-words leading-snug">
                             {item.item_description ?? <span className="text-muted-foreground/40">—</span>}
                           </td>

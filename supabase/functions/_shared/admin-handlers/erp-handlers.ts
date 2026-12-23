@@ -42,8 +42,9 @@ const ERP_PREVIEW_CANDIDATES_SQL = `SELECT
 FROM (
   SELECT item_number, description, raw, licensor_id, property_id,
          raw ->> 'mGCategory' AS mg_category
-  FROM plm.item
+  FROM plm.item AS item
   WHERE source_system = 'coldlion' AND item_number IS NOT NULL AND item_number <> ''
+    AND NOT EXISTS (SELECT 1 FROM plm.item_not_current hidden WHERE hidden.id = item.id)
   ORDER BY mg_category ASC NULLS LAST, item_number ASC
   LIMIT 300
 ) candidate
