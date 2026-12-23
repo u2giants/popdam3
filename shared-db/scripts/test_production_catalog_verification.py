@@ -1837,24 +1837,42 @@ class BehavioralSidecarTests(unittest.TestCase):
         self.assertIn("O''Reilly", sql)
         self.assertNotIn("do $$", sql.lower())
 
-    def test_role_table_grants_check_reads_effective_privilege(self):
-        # #7602: the real view hid present grants from the verifier role.
+    def role_grant_sql(self, relation, *extra):
         def change(sidecar):
             sidecar["checks"][0].update({
-                "relation": "information_schema.role_table_grants",
+                "relation": relation,
                 "filters": [
                     {"column": "grantee", "type": "text", "equals": "oracle_directory_reader"},
                     {"column": "table_schema", "type": "text", "equals": "plm"},
                     {"column": "table_name", "type": "text", "equals": "licensingMilestone"},
-                    {"column": "privilege_type", "type": "text", "equals": "SELECT"},
+                    *({"column": c, "type": "text", "equals": v} for c, v in extra),
                 ],
             })
         temp, root, migration = self.fixture(change)
         with temp:
-            sql = build_behavior_sql(self.load(root, migration))
+            return build_behavior_sql(self.load(root, migration))
+
+    def test_role_table_grants_check_reads_direct_acl_entries(self):
+        # #7602: the real view hid present grants from the verifier role.
+        # #7622: effective privilege let a PUBLIC or inherited grant stand in
+        # for the named role's own grant, and missed MAINTAIN.
+        sql = self.role_grant_sql(
+            "information_schema.role_table_grants", ("privilege_type", "SELECT"))
         self.assertNotIn("from information_schema.role_table_grants", sql)
-        self.assertIn("pg_catalog.has_table_privilege(r.oid, c.oid, p.privilege_type)", sql)
+        self.assertNotIn("has_table_privilege", sql)
+        self.assertIn(
+            "pg_catalog.aclexplode(coalesce(c.relacl, "
+            "pg_catalog.acldefault('r', c.relowner)))", sql)
+        self.assertIn("when acl.grantee = 0 then 'PUBLIC'", sql)
         self.assertIn("table_name = 'licensingMilestone'::text", sql)
+
+    def test_role_column_grants_check_reads_column_and_table_acls(self):
+        sql = self.role_grant_sql(
+            "information_schema.role_column_grants", ("column_name", "notes"))
+        self.assertNotIn("from information_schema.role_column_grants", sql)
+        self.assertIn("pg_catalog.aclexplode(a.attacl)", sql)
+        self.assertIn("pg_catalog.acldefault('r', c.relowner)", sql)
+        self.assertIn("column_name = 'notes'::text", sql)
 
     def test_role_table_grants_check_refuses_columns_it_cannot_answer(self):
         def change(sidecar):

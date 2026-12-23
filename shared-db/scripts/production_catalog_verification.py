@@ -2701,18 +2701,51 @@ def _typed_sql_literal(value: object, scalar_type: str) -> str:
 
 
 ROLE_TABLE_GRANTS_RELATION = "information_schema.role_table_grants"
-ROLE_TABLE_GRANTS_COLUMNS = {"grantee", "table_schema", "table_name", "privilege_type"}
-# One row per (role, table, privilege) the role effectively holds.
-ROLE_TABLE_GRANTS_PRIVILEGE_SQL = (
-    "(select r.rolname::text as grantee, n.nspname::text as table_schema, "
-    "c.relname::text as table_name, p.privilege_type::text as privilege_type "
-    "from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace "
-    "cross join pg_catalog.pg_roles r "
-    "cross join unnest(array['SELECT','INSERT','UPDATE','DELETE','TRUNCATE',"
-    "'REFERENCES','TRIGGER']) as p(privilege_type) "
-    "where c.relkind in ('r','v','m','f','p') "
-    "and pg_catalog.has_table_privilege(r.oid, c.oid, p.privilege_type)) role_table_grants"
+ROLE_COLUMN_GRANTS_RELATION = "information_schema.role_column_grants"
+# #7602: the two role_*_grants views list only grants whose grantor or grantee
+# is a role the verifier itself belongs to, so a present grant read as 0 rows
+# (and an expected 0 passed blindly). #7622: has_table_privilege() is not a
+# substitute -- it counts PUBLIC and inherited privilege as the named role's own
+# grant. So read the ACL entries themselves, by grantee: same columns, direct
+# grants only, no visibility filter. PUBLIC has no pg_roles row (OID 0) and is
+# named 'PUBLIC' as information_schema names it. A NULL relacl means the
+# built-in owner default, which acldefault() supplies.
+_ACL_GRANTEE_SQL = (
+    "case when acl.grantee = 0 then 'PUBLIC' else r.rolname::text end as grantee, "
+    "n.nspname::text as table_schema, c.relname::text as table_name"
 )
+_ACL_RELATIONS_SQL = (
+    "from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace"
+)
+_RELATION_ACL_SQL = (
+    "pg_catalog.aclexplode(coalesce(c.relacl, pg_catalog.acldefault('r', c.relowner)))"
+)
+ROLE_TABLE_GRANTS_ACL_SQL = (
+    "(select distinct " + _ACL_GRANTEE_SQL + ", acl.privilege_type "
+    + _ACL_RELATIONS_SQL + " cross join lateral " + _RELATION_ACL_SQL + " acl "
+    "left join pg_catalog.pg_roles r on r.oid = acl.grantee "
+    "where c.relkind in ('r','v','m','f','p')) role_table_grants"
+)
+# A column is granted either on the column itself (attacl) or through a
+# table-wide grant of a privilege that applies to columns.
+ROLE_COLUMN_GRANTS_ACL_SQL = (
+    "(select distinct " + _ACL_GRANTEE_SQL + ", a.attname::text as column_name, "
+    "acl.privilege_type "
+    + _ACL_RELATIONS_SQL + " join pg_catalog.pg_attribute a "
+    "on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped "
+    "cross join lateral (select * from pg_catalog.aclexplode(a.attacl) "
+    "union all select * from " + _RELATION_ACL_SQL + ") acl "
+    "left join pg_catalog.pg_roles r on r.oid = acl.grantee "
+    "where c.relkind in ('r','v','m','f','p') "
+    "and acl.privilege_type in ('SELECT','INSERT','UPDATE','REFERENCES')) role_column_grants"
+)
+_ROLE_TABLE_GRANTS_COLUMNS = frozenset({"grantee", "table_schema", "table_name", "privilege_type"})
+ACL_GRANT_SOURCES: dict[str, tuple[str, frozenset[str]]] = {
+    ROLE_TABLE_GRANTS_RELATION: (ROLE_TABLE_GRANTS_ACL_SQL, _ROLE_TABLE_GRANTS_COLUMNS),
+    ROLE_COLUMN_GRANTS_RELATION: (
+        ROLE_COLUMN_GRANTS_ACL_SQL, _ROLE_TABLE_GRANTS_COLUMNS | {"column_name"}
+    ),
+}
 
 
 def build_behavior_sql(checks: list[dict]) -> str:
@@ -2773,19 +2806,14 @@ def build_behavior_sql(checks: list[dict]) -> str:
                 f'{column} = {_typed_sql_literal(filt["equals"], filt["type"])}'
             )
         source = relation
-        if relation == ROLE_TABLE_GRANTS_RELATION:
-            # #7602: the real view lists only grants the verifier's own role
-            # can see, so a present grant read as 0 rows. Same columns, built
-            # on has_table_privilege(), which has no visibility filter.
-            unsupported = sorted(
-                {f["column"] for f in check["filters"]} - ROLE_TABLE_GRANTS_COLUMNS
-            )
+        if relation in ACL_GRANT_SOURCES:
+            source, supported = ACL_GRANT_SOURCES[relation]
+            unsupported = sorted({f["column"] for f in check["filters"]} - supported)
             if unsupported:
                 raise GuardError(
-                    f"refusing role_table_grants filter column(s) {unsupported}; "
-                    f"supported: {sorted(ROLE_TABLE_GRANTS_COLUMNS)}"
+                    f"refusing {relation.split('.')[1]} filter column(s) {unsupported}; "
+                    f"supported: {sorted(supported)}"
                 )
-            source = ROLE_TABLE_GRANTS_PRIVILEGE_SQL
         rows.append(
             "select '" + check_id + "'::text as id, count(*)::bigint as actual_count, "
             + str(expected) + "::bigint as expected_count from " + source
