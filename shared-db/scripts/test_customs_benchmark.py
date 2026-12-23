@@ -33,6 +33,12 @@ class PreservationTests(unittest.TestCase):
             self.assertEqual(ident,loader.inventory(source,master)[0])
             (source/'packet.pdf').write_bytes(b'changed')
             self.assertNotEqual(ident,loader.inventory(source,master)[0])
+    def test_refuses_a_report_outside_the_archive_root(self):
+        with tempfile.TemporaryDirectory() as t:
+            source,master,data=self.fixture(Path(t))
+            outside=Path(t)/'elsewhere';outside.mkdir();(outside/'intelligence.json').write_text(json.dumps(data))
+            for intel in ('../elsewhere',str(outside)):
+                with self.assertRaises(ValueError):loader.inventory(source,master,intel)
     def test_refuses_changed_master_and_symlink(self):
         with tempfile.TemporaryDirectory() as t:
             source,master,data=self.fixture(Path(t));master.write_bytes(b'changed')

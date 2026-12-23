@@ -48,7 +48,9 @@ def inventory(root, master, intel='intelligence_20261101'):
     b=master.read_bytes()
     files.append(('item_master_snapshot/'+master.name,master,sha(b),len(b)))
     manifest=[dict(relative_path=n,sha256=h,byte_count=s) for n,p,h,s in files]
-    data=json.loads((root/intel/'intelligence.json').read_text())
+    report=(root/intel/'intelligence.json').resolve()
+    if not report.is_relative_to(root):raise ValueError('The intelligence report must be inside the archive root')
+    data=json.loads(report.read_text(encoding='utf-8'))
     if data['summary']['master_sha256'] != sha(b):
         raise ValueError('The exported item-master bytes differ from the report source')
     rows=[]

@@ -48,7 +48,9 @@ function codex(input,outFile){return new Promise((res,rej)=>{
  });
  p.stdin.end(input);
 });}
+const LIMIT=400000; // a longer packet fails loudly; it is never cut short
 const files=fs.readdirSync(dir).filter(f=>f.endsWith('.txt')&&!done[f]);
-async function one(f){const t=fs.readFileSync(path.join(dir,f),'utf8').slice(0,400000);const o=path.join(work,f+'.json');
+async function one(f){const t=fs.readFileSync(path.join(dir,f),'utf8');const o=path.join(work,f+'.json');
+ if(t.length>LIMIT)return {error:`packet text is longer than ${LIMIT} characters`};
  for(let i=0;i<3;i++){try{await codex(PROMPT+'\n\n--- PACKET ---\n'+t,o);return JSON.parse(fs.readFileSync(o,'utf8'))}catch(e){if(i==2)return {error:e.message}}}}
-(async()=>{let k=0;const q=[...files];await Promise.all(Array.from({length:WORKERS},async()=>{while(q.length){const f=q.shift();done[f]=await one(f);k++;if(k%10==0){fs.writeFileSync(out,JSON.stringify(done));console.log(k)}}}));fs.writeFileSync(out,JSON.stringify(done));fs.rmSync(work,{recursive:true,force:true});console.log('done',k,'errors',Object.values(done).filter(v=>v.error).length)})();
+(async()=>{let k=0;const q=[...files];await Promise.all(Array.from({length:WORKERS},async()=>{while(q.length){const f=q.shift();done[f]=await one(f);k++;if(k%10==0){fs.writeFileSync(out,JSON.stringify(done));console.log(k)}}}));fs.writeFileSync(out,JSON.stringify(done));fs.rmSync(work,{recursive:true,force:true});const errors=Object.values(done).filter(v=>v.error).length;console.log('done',k,'errors',errors);if(errors)process.exitCode=1})();

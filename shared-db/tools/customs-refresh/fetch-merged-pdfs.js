@@ -22,14 +22,19 @@ const jwt=h+'.'+p+'.'+crypto.sign('RSA-SHA256',Buffer.from(h+'.'+p),key).toStrin
   const inbox=(await all(`/users/${U}/mailFolders?$top=100`)).find(f=>f.displayName==='Inbox');
   const ship=(await all(`/users/${U}/mailFolders/${inbox.id}/childFolders?$top=200`)).find(f=>/^shipping$/i.test(f.displayName));
   const cus=(await all(`/users/${U}/mailFolders/${ship.id}/childFolders?$top=100`)).find(f=>/^customs$/i.test(f.displayName));
-  const skip=new Set(process.argv[3]?JSON.parse(fs.readFileSync(process.argv[3])):[]);const out=process.argv[2];fs.mkdirSync(out,{recursive:true});
+  // skip.json entries may be invoice numbers or whole attachment names.
+  const skip=new Set((process.argv[3]?JSON.parse(fs.readFileSync(process.argv[3])):[]).map(s=>(String(s).match(/B\d+/)||[])[0]).filter(Boolean));const out=process.argv[2];fs.mkdirSync(out,{recursive:true});
   const msgs=await all(`/users/${U}/mailFolders/${cus.id}/messages?$top=100&$select=id,receivedDateTime&$filter=hasAttachments eq true`);
   const index=[];
   for(const m of msgs){for(const x of await all(`/users/${U}/messages/${m.id}/attachments?$select=id,name,size,contentType`)){
     const inv=(x.name.match(/INVOICE (B\d+)/)||[])[1];
     if(!/merged/i.test(x.name)||!/pdf/i.test(x.name+x.contentType)||!inv||skip.has(inv))continue;
     const r=await fetch(`https://graph.microsoft.com/v1.0/users/${U}/messages/${m.id}/attachments/${x.id}/$value`,{headers:H});
-    const file=`${inv}__${m.receivedDateTime.slice(0,10)}__${x.size}.pdf`;fs.writeFileSync(path.join(out,file),Buffer.from(await r.arrayBuffer()));
+    if(!r.ok)throw new Error(`attachment download failed: HTTP ${r.status} for ${inv}`);
+    const bytes=Buffer.from(await r.arrayBuffer());
+    if(bytes.subarray(0,5).toString('latin1')!=='%PDF-')throw new Error(`attachment for ${inv} is not a PDF`);
+    const id=crypto.createHash('sha256').update(m.id+'\n'+x.id).digest('hex').slice(0,12);
+    const file=`${inv}__${m.receivedDateTime.slice(0,10)}__${x.size}__${id}.pdf`;fs.writeFileSync(path.join(out,file),bytes,{flag:'wx'});
     index.push({file,name:x.name,invoice:inv,received:m.receivedDateTime,size:x.size});}}
   fs.writeFileSync(path.join(out,'index.json'),JSON.stringify(index,null,1));console.log('downloaded',index.length);
 })().catch(e=>{console.error('ERR',e.message);process.exit(1)});
