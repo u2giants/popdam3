@@ -86,6 +86,25 @@ begin
          (p, 'License.Style', 3, 'licensed', p || 'GONE');
   insert into plm.style_tracker_item_bridge (style_tracker_row_id, source_workbook_id, source_sheet, tracker_type, plm_item_id)
   select id, p, source_sheet, tracker_type, v_gone from public.style_tracker_rows where source_workbook_id = p and source_row_number = 1;
+  -- Saved SKU matches still pointing at hidden items: never taken up by a new
+  -- row, and an existing link (to the hidden item or to another) is kept.
+  insert into plm.style_tracker_value_resolution
+    (field_key, raw_value, normalized_value, resolution_type, target_schema, target_table, target_id, target_label)
+  select 'sku', s.sku, plm.normalize_style_tracker_value('sku', s.sku), 'canonical', 'plm', 'item', s.item, 'zz'
+  from (values (p || 'GONE', v_gone), (p || 'MOVE', v_ghost)) as s(sku, item);
+  insert into public.style_tracker_rows (source_workbook_id, source_sheet, source_row_number, tracker_type, sku)
+  values (p, 'License.Style', 4, 'licensed', p || 'GONE');
+  insert into plm.style_tracker_item_bridge (style_tracker_row_id, source_workbook_id, source_sheet, tracker_type, plm_item_id)
+  select id, p, source_sheet, tracker_type, v_live from public.style_tracker_rows where source_workbook_id = p and source_row_number = 4;
+  -- Legacy ERP records of hidden numbers: automatic (GONE) and saved (EP).
+  insert into plm.legacy_erp_item_identity (id, external_id, style_number)
+  values (gen_random_uuid(), p || 'GONE', p || 'GONE'), (gen_random_uuid(), p || 'EP', p || 'EP');
+  insert into plm.style_tracker_value_resolution
+    (field_key, raw_value, normalized_value, resolution_type, target_schema, target_table, target_id, target_label)
+  select 'sku', p || 'EP', plm.normalize_style_tracker_value('sku', p || 'EP'), 'canonical', 'public', 'erp_items_current', l.id, 'zz'
+  from plm.legacy_erp_item_identity l where l.external_id = p || 'EP';
+  insert into public.style_tracker_rows (source_workbook_id, source_sheet, source_row_number, tracker_type, sku)
+  values (p, 'License.Style', 5, 'licensed', p || 'EP');
   perform plm.refresh_style_tracker_item_bridge();
   select count(*) into v_rows
   from public.style_tracker_rows r join plm.style_tracker_item_bridge b on b.style_tracker_row_id = r.id
@@ -100,6 +119,24 @@ begin
              join plm.style_tracker_item_bridge b on b.style_tracker_row_id = r.id
              where r.source_workbook_id = p and r.source_row_number = 3 and b.plm_item_id is not null) then
     raise exception 'a new tracker row was linked to a hidden item';
+  end if;
+  if not exists (select 1 from public.style_tracker_rows r
+                 join plm.style_tracker_item_bridge b on b.style_tracker_row_id = r.id
+                 where r.source_workbook_id = p and r.source_row_number = 4 and b.plm_item_id = v_live) then
+    raise exception 'a saved match to a hidden item replaced an existing link';
+  end if;
+  if exists (select 1 from public.style_tracker_rows r
+             join plm.style_tracker_item_bridge b on b.style_tracker_row_id = r.id
+             where r.source_workbook_id = p and r.source_row_number in (3, 5)
+               and (b.plm_item_id is not null or b.erp_item_id is not null or b.match_status = 'matched')) then
+    raise exception 'a new tracker row was matched to a hidden legacy record';
+  end if;
+  -- History keeps its legacy record too.
+  if not exists (select 1 from public.style_tracker_rows r
+                 join plm.style_tracker_item_bridge b on b.style_tracker_row_id = r.id
+                 join plm.legacy_erp_item_identity l on l.id = b.erp_item_id
+                 where r.source_workbook_id = p and r.source_row_number = 1 and l.external_id = p || 'GONE') then
+    raise exception 'a row linked to a hidden item lost its legacy match';
   end if;
 end
 $contract$;
