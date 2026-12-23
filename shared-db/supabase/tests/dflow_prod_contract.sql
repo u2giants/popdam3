@@ -51,6 +51,19 @@ begin
     raise exception 'dflow_prod.coldlion_inventory_transaction ledger contract (#7717) does not hold';
   end if;
 
+  -- #7728: the ledger refuses other companies; the grants stop at SELECT, INSERT.
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = to_regclass('dflow_prod.coldlion_inventory_transaction')
+      and conname = 'coldlion_inventory_transaction_company_code_check'
+      and contype = 'c' and convalidated
+      and pg_get_constraintdef(oid) like '%company_code = ''EDGEHOME''%'
+  ) or (to_regrole('designflow_prod_data_sync_grants') is not null and (
+    not has_table_privilege('designflow_prod_data_sync_grants', 'dflow_prod.coldlion_inventory_transaction', 'select')
+    or has_table_privilege('designflow_prod_data_sync_grants', 'dflow_prod.coldlion_inventory_transaction', 'truncate'))) then
+    raise exception 'dflow_prod.coldlion_inventory_transaction company or grant contract (#7728) does not hold';
+  end if;
+
   -- #7735: China QC shipment splits and inspection photos; tracking grants hold CRUD.
   if to_regclass('dflow_prod.prod_order_shipment') is null
      or to_regclass('dflow_prod.prod_order_shipment_item') is null

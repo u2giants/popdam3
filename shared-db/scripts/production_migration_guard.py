@@ -973,6 +973,12 @@ FOREIGN_TARGET_MIGRATIONS = {
         "issue": "#7735",
         "note": "Claim #7735. DesignFlow China QC workspace, sandbox half: plm.prod_order_shipment, plm.prod_order_shipment_item, plm.prod_order_qc_photo + isolated qc role category on dflow.\"Roles\" (popcre/designflow-frontend#853). Its own self-check refuses to run where dflow_prod exists; the paired production half is 20261225182201, which the shared preview and production lanes promote normally. This is target scope, not retirement.",
     },
+    "20261226015814": {
+        "target": "designflow-nonprod",
+        "project": "DesignFlow sandbox",
+        "issue": "#7728",
+        "note": "Claim for #7728. EDGEHOME check constraint on the sandbox ColdLion inventory ledger plm.coldlion_inventory_transaction. Its own self-check refuses to run where dflow_prod exists; the paired production half is 20261226015815, which the shared preview and production lanes promote normally. This is target scope, not retirement.",
+    },
     "20261225181402": {
         "target": "designflow-nonprod",
         "project": "DesignFlow sandbox",
