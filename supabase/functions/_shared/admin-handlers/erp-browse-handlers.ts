@@ -40,11 +40,16 @@ export async function handleErpEnrichmentStats() {
     .not("is_current", "is", false)
     .is("mg_category", null);
 
-  const { count: alreadyHandled } = await db.from("product_category_predictions")
-    .select("*", { count: "exact", head: true })
-    .in("status", ["auto_applied", "approved", "pending"]);
+  // Predictions of retired items are left out, like the items themselves above.
+  const { data: handledRows, error: handledError } = await db.rpc("execute_readonly_query", {
+    query_text: `SELECT count(*)::int AS cnt FROM public.product_category_predictions p
+      WHERE p.status IN ('auto_applied', 'approved', 'pending')
+        AND NOT EXISTS (SELECT 1 FROM plm.item_not_current h WHERE h.id = p.plm_item_id)`,
+  });
+  if (handledError) return err(`Failed to count handled predictions: ${handledError.message}`, 500);
+  const alreadyHandled: number = handledRows?.[0]?.cnt ?? 0;
 
-  const needsAi = Math.max(0, (needsAiRaw ?? 0) - (alreadyHandled ?? 0));
+  const needsAi = Math.max(0, (needsAiRaw ?? 0) - alreadyHandled);
 
   const { count: skuMatched } = await canonicalItems(db)
     .select("*", { count: "exact", head: true })
