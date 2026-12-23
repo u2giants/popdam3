@@ -99,6 +99,34 @@ So licensed-versus-generic is decided by the division, and the two licensed
 divisions split the categories between them with no overlap: POP takes the
 three wall/tabletop/clock categories, Spruce Licensed takes the rest.
 
+### Countdown and perpetual calendars
+
+**Settled — owner ruling by Albert Hazan, 2026-12-22, 8:57 PM EST.** The exact words:
+
+> countdown calendars should be POP, tabletop
+> perpetual calendars should be Spruce, Desk acc (workspace)
+
+| Calendar | Division | Category | MG01 / MG02 / MG03 for the MDF block kind |
+|---|---|---|---|
+| Countdown | POP `CW001` | Tabletop | F Block / C1 Calendar / M1 MDF |
+| Perpetual | Spruce Licensed `SP001` | Workspace | T Desk acc / C1 Perpetual calendar / M2 MDF |
+
+**How to tell them apart (our reading of the ruling, not Albert's words).** Go by what the
+front shows, not by the word in the description. A countdown calendar shows the days left
+until a holiday ("days until Christmas"). A perpetual calendar shows the weekday, date and
+month. Fifteen holiday items checked on 2026-12-22 are called "perpetual calendar" in ColdLion
+but count down (`MTP46DYWP01`, `MTP46PNUT05` and thirteen `MTP78…` items); they are countdown calendars.
+
+Generic (non-licensed) calendars stay in `EH001`, which makes every category.
+
+Source record: [designflow-data-syncing#371](https://github.com/popcre/designflow-data-syncing/issues/371).
+
+Licensed countdown calendars are POP CW001, Tabletop; licensed perpetual calendars are Spruce SP001, Workspace, Desk acc.
+
+Evidence: docs/business-rules/merchandise-and-product-taxonomy.md#countdown-and-perpetual-calendars
+
+<!-- kb-decision {"id":"shared-db.calendar-division-countdown-and-perpetual-calendars","kind":"rule","scope":"calendar-division","authority":"owner","date":"2026-12-22","status":"settled","source":"docs/business-rules/merchandise-and-product-taxonomy.md#countdown-and-perpetual-calendars","terms":["countdown calendar","perpetual calendar","days until Christmas","block calendar","Desk acc","tabletop","workspace"],"bindings":[],"includes":["Licensed countdown calendars are POP CW001, Tabletop; licensed perpetual calendars are Spruce SP001, Workspace, Desk acc."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ### A non-licensed division with no Licensor is not a data gap
 
 **Settled — owner ruling by Albert Hazan, 2026-09-06:** "EH001 and EP001 have no
