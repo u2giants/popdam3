@@ -50,6 +50,31 @@ begin
     end if;
   end loop;
 
+  -- #7914: the web runtime logins only read these tables; the workers write.
+  foreach v_tbl in array array[
+    'hts_rag.hts_item_observations',
+    'hts_rag.hts_item_candidate_cache',
+    'hts_rag.hts_maintenance_jobs'
+  ] loop
+    foreach v_role in array array['designflow_hts_alsand_runtime', 'designflow_hts_prod_runtime'] loop
+      if not has_any_column_privilege(v_role, v_tbl, 'SELECT') then
+        raise exception '% cannot SELECT %', v_role, v_tbl;
+      end if;
+      if has_any_column_privilege(v_role, v_tbl, 'INSERT')
+         or has_any_column_privilege(v_role, v_tbl, 'UPDATE')
+         or has_table_privilege(v_role, v_tbl, 'DELETE, TRUNCATE') then
+        raise exception '% must be read-only on %', v_role, v_tbl;
+      end if;
+    end loop;
+    foreach v_role in array array['designflow_hts_alsand_worker', 'designflow_hts_prod_worker'] loop
+      if not (has_table_privilege(v_role, v_tbl, 'SELECT')
+              and has_table_privilege(v_role, v_tbl, 'INSERT')
+              and has_table_privilege(v_role, v_tbl, 'UPDATE')) then
+        raise exception '% lost its write access on %', v_role, v_tbl;
+      end if;
+    end loop;
+  end loop;
+
   if not exists (
     select 1 from pg_indexes
     where schemaname = 'hts_rag'
@@ -80,9 +105,9 @@ $stage3_catalog$;
 
 begin;
 -- 1. Environment-scoped RLS isolation for alsand vs production
-grant designflow_hts_alsand_runtime to postgres;
+grant designflow_hts_alsand_worker to postgres;
 grant designflow_hts_prod_runtime to postgres;
-set local role designflow_hts_alsand_runtime;
+set local role designflow_hts_alsand_worker;
 
 insert into hts_rag.hts_item_observations (
   entity_kind, entity_id, source_environment, observation_hash,
@@ -103,7 +128,7 @@ begin
   ) values (
     'rfq_item', 'contract-sku-bad', 'production', 'obs-hash-x', 'gpt-6-luna', 'stepd-v1'
   );
-  raise exception 'alsand runtime must not insert production row';
+  raise exception 'alsand worker must not insert production row';
 exception when insufficient_privilege then
   null;
 end
@@ -178,9 +203,10 @@ begin
 end
 $prod_isolated$;
 
--- 4. Maintenance clock update works for authorized worker/runtime role
+-- 4. Maintenance clock update works for the authorized worker role
 reset role;
-set local role designflow_hts_alsand_runtime;
+grant designflow_hts_alsand_worker to postgres;
+set local role designflow_hts_alsand_worker;
 update hts_rag.hts_maintenance_jobs
 set corpus_generation = corpus_generation + 1,
     chapter_generations = jsonb_set(chapter_generations, '{57}', '2'::jsonb, true),
