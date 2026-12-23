@@ -47,10 +47,23 @@ export function dedupeItems(items, { maxFolded = MAX_FOLDED_ITEMS } = {}) {
   return { items: [...byKey.values()], folded };
 }
 
+// Whether items ColdLion no longer lists are switched off (#7835). Off until the
+// existing backlog has been retired by a reviewed one-off; while off, the step
+// only records when each item was first missed.
+export const RETIRE_ABSENT_ITEMS = false;
+
+// A list proves absence only when it is exactly as long as ColdLion says it is.
+export function isCompleteList(sweep, folded) {
+  return sweep.terminalReached === true && folded === 0 && Number.isInteger(sweep.totalElements)
+    && sweep.rows.length === sweep.totalElements;
+}
+
 export function buildItemImportPayload(items, options = {}) {
   return {
     sweepId: options.sweepId ?? randomUUID(),
     terminalReached: options.terminalReached === true,
+    totalElements: Number.isInteger(options.totalElements) ? options.totalElements : null,
+    completeList: options.completeList === true,
     minimumSilverRatio: options.minimumSilverRatio ?? 0.8,
     items,
   };
@@ -115,9 +128,26 @@ export function buildItemImportSql(payload, { allowResolutionDrop = false } = {}
     "$guard$;",
     `select '${allowResolutionDrop ? "RESOLUTION GUARD BYPASSED by allow_resolution_drop" : "resolution guard enforced"}' as item_master_guard;`,
     "drop table item_master_resolved_before;",
+    ...buildRetireSql(payload),
     "commit;",
     "",
   ].join("\n");
+}
+
+// Same transaction as the import. The existence check lets this loader run before
+// the migration that creates the function has been promoted.
+function buildRetireSql(payload) {
+  if (!/^[0-9a-f-]{36}$/i.test(payload.sweepId ?? "")) return [];
+  const total = Number.isInteger(payload.totalElements) ? payload.totalElements : "null";
+  return [
+    "do $retire$",
+    "begin",
+    "  if to_regprocedure('plm.retire_coldlion_absent_items(uuid,integer,boolean,boolean)') is not null then",
+    `    raise notice 'item retirement: %', plm.retire_coldlion_absent_items('${payload.sweepId}'::uuid, ${total}, ${payload.completeList === true}, ${RETIRE_ABSENT_ITEMS});`,
+    "  end if;",
+    "end",
+    "$retire$;",
+  ];
 }
 
 const KNOWN_FLAGS = new Set(["--apply"]);
@@ -240,6 +270,7 @@ async function main() {
     const sweep = await collectItems(readColdlionApiKey());
     const { items, folded } = dedupeItems(sweep.rows);
     sweep.rows = items;
+    sweep.completeList = isCompleteList(sweep, folded);
     const payload = buildItemImportPayload(sweep.rows, sweep);
     const divisions = sweep.rows.reduce((counts, row) => {
       counts[row.divisionCode ?? "(missing)"] = (counts[row.divisionCode ?? "(missing)"] ?? 0) + 1;
@@ -251,7 +282,8 @@ async function main() {
       delta = await landNewItemDetails(readColdlionApiKey(), sweep.rows);
     }
     process.stdout.write(`${JSON.stringify({ items: sweep.rows.length, pagesFetched: sweep.pagesFetched,
-      terminalReached: sweep.terminalReached, duplicateKeysFolded: folded, divisions, apply,
+      terminalReached: sweep.terminalReached, duplicateKeysFolded: folded, totalElements: sweep.totalElements,
+      completeList: sweep.completeList, divisions, apply,
       newItemDetailDelta: { newItems: delta.newItems, detailsLanded: delta.detailsLanded,
         headersLanded: delta.headersLanded ?? null, refused: delta.refused ?? null,
         gated: delta.gated ?? null, error: delta.error ?? null, failures: delta.failures },
