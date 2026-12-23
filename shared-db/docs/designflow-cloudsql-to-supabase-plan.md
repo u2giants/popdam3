@@ -297,7 +297,7 @@ Sources in this workspace
 
 ## Value-mapping decisions (owner rulings)
 
-Status 2026-10-25: rulings below are complete except the per-factory review (waiting on Albert). Area issues #4705–#4710 are open and claimed; start at #4705. Handoff: `HANDOFF.d/2026-10-25T2338Z-edge-dev3-claude-dflow-canonical-areas.md`.
+Status 2026-10-25: rulings below are complete except the per-factory review (waiting on Albert). Area issues #4705–#4710 are open and claimed; start at #4705. Current handoff: `HANDOFF.d/2026-12-06T1955Z-edge-dev3-claude-dflow-canonical-program.md`.
 
 Detail and live match rates: `docs/verification/cloudsql-piecemeal-cutover-20261002/designflow-legacy-column-crosswalk.md`.
 
