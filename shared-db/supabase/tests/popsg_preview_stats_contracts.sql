@@ -172,6 +172,13 @@ grant select on preview_stats_volume_baseline to authenticated;
 -- Exercise a population larger than the observed active production set. The
 -- enclosing transaction rolls every fixture back, and the lower local timeout
 -- proves the function does not depend on relaxing the caller's timeout.
+-- These four triggers only fill side tables that get_sg_preview_stats() never
+-- reads, and cost most of the insert (#8073). They stay on for the category
+-- fixtures above and are switched back on before anything is measured.
+alter table public.style_guide_files disable trigger trg_queue_style_guide_deterministic_tags;
+alter table public.style_guide_files disable trigger trg_style_guide_file_preview_state;
+alter table public.style_guide_files disable trigger trg_style_guide_files_crawl_seen;
+alter table public.style_guide_files disable trigger trg_style_guide_files_queue_search_sync;
 insert into public.style_guide_files
   (id, root_label, relative_path, directory_path, filename,
    basename_no_ext, normalized_name, file_extension, is_active,
@@ -180,6 +187,10 @@ select gen_random_uuid(), 'ZZ2509-VOLUME', 'ZZ2509-VOLUME/' || g || '.pdf',
        'ZZ2509-VOLUME', g || '.pdf', g::text, g::text, 'pdf', true,
        'https://example.invalid/' || g || '.png', null
 from generate_series(1, 250000) g;
+alter table public.style_guide_files enable trigger trg_queue_style_guide_deterministic_tags;
+alter table public.style_guide_files enable trigger trg_style_guide_file_preview_state;
+alter table public.style_guide_files enable trigger trg_style_guide_files_crawl_seen;
+alter table public.style_guide_files enable trigger trg_style_guide_files_queue_search_sync;
 
 analyze public.style_guide_files;
 analyze public.style_guide_render_queue;

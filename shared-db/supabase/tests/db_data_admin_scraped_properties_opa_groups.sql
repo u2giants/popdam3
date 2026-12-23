@@ -203,6 +203,9 @@ begin
     fetch_status='success',http_status=200,raw_metadata='{"contract":true}',
     retrieved_at=now(),source_hash=repeat('e',64),normalized_hash=repeat('f',64)
   where metadata_run_id=v_dcp_run_2;
+  -- Each of the 800,000 observations below is checked against this table. Without
+  -- fresh statistics those foreign-key lookups use a poor index (#8073).
+  analyze plm.dcp_metadata_asset;
   insert into plm.dcp_asset_property_observation (
     metadata_run_id,dcp_asset_id,dcp_property_id
   )
