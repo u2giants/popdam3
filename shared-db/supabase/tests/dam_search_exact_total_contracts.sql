@@ -225,6 +225,11 @@ declare
 begin
   insert into public.style_groups (sku, folder_path)
     values ('ZQ5967', '/zq5967') returning id into g;
+  -- Per-asset triggers re-read this group for each of the 1,001 inserts below.
+  -- Without fresh statistics those reads use a poor plan (#8073).
+  analyze public.assets;
+  analyze public.style_groups;
+  analyze public.dam_search_documents;
   insert into public.assets (filename, relative_path, file_type, quick_hash,
                              modified_at, file_created_at, thumbnail_url, style_group_id)
     select 'zq5967-' || i || '.pdf', 'zq5967/' || i || '.pdf', 'pdf',
