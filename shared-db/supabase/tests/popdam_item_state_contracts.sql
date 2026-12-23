@@ -23,7 +23,7 @@ begin
     'id','source_id','style_number','item_description','mg_category',
     'mg01_code','mg02_code','mg03_code','mg04_code','mg05_code','mg06_code',
     'size_code','licensor_code','property_code','division_code','prepack_code',
-    'prepack_codes','dismissed','erp_updated_at','synced_at','source_system'
+    'prepack_codes','dismissed','erp_updated_at','synced_at','source_system','is_current'
   ]::text[] then
     raise exception '#2644: api.plm_item_list column contract changed: %', v_columns;
   end if;
@@ -227,7 +227,7 @@ begin
     raise exception '#2644: missing canonical prediction identity did not refuse';
   end if;
 
-  raise notice '#2644 PASSED: protected state, atomic dismiss/restore, 21-column view, canonical prediction identity and ERP/item retirement history preservation.';
+  raise notice '#2644 PASSED: protected state, atomic dismiss/restore, 22-column view, canonical prediction identity and ERP/item retirement history preservation.';
 end;
 $$;
 

@@ -25,7 +25,7 @@ begin
     'id','source_id','style_number','item_description','mg_category',
     'mg01_code','mg02_code','mg03_code','mg04_code','mg05_code','mg06_code',
     'size_code','licensor_code','property_code','division_code','prepack_code',
-    'prepack_codes','dismissed','erp_updated_at','synced_at','source_system'
+    'prepack_codes','dismissed','erp_updated_at','synced_at','source_system','is_current'
   ]::text[] then
     raise exception '#2466: api.plm_item_list column contract changed: %', v_columns;
   end if;
@@ -162,7 +162,7 @@ begin
     raise exception '#2466: authenticated serving-view read returned % fixture rows, expected 3', v_count;
   end if;
 
-  raise notice '#2466/#2644 PASSED: 21 columns, protected authenticated serving, legacy identity, canonical mappings, direct prepacks, source filter, null attribution and PopDAM-owned dismissal state.';
+  raise notice '#2466/#2644 PASSED: 22 columns, protected authenticated serving, legacy identity, canonical mappings, direct prepacks, source filter, null attribution and PopDAM-owned dismissal state.';
 end;
 $$;
 
