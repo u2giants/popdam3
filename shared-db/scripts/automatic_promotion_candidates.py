@@ -866,7 +866,10 @@ def classify_pr(pr: dict[str, Any], runs: list[dict[str, Any]], held: callable,
             return "held", {"findings": findings}
         return "unknown-hold", {"findings": []}
     dependencies = pr.get("production_dependencies", {})
-    proven_bases = set()
+    # The ledger read this cycle proves a base too (#6352's rule, applied to
+    # bases): the runs API returns only the newest 1,000 filtered runs, so an
+    # older base's production run is no longer visible.
+    proven_bases = dependencies.keys() & (live or set())
     for title, run in zip(titles, runs):
         if not title.startswith("DB production apply") or not (named := title_versions(title)) & dependencies.keys():
             continue
