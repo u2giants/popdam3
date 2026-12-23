@@ -22,6 +22,16 @@ Tariff classification determines landed cost and compliance exposure. The system
 
 The reasoning must compare plausible headings and apply the governing interpretation principles. A product-to-code shortcut is not a durable rule merely because it worked once.
 
+## DesignFlow and ColdLion HTS conflicts
+
+**Status:** Settled (Albert Hazan, chat, 2026-12-22)
+
+> "use our database of 220,000+ rulings to find out what you think the HTS number should be and let that be the tie breaker. or find it in our database of our customs broker's previous rulings."
+
+- When an item's HTS number differs between DesignFlow and ColdLion, neither system wins automatically. Customs rulings decide, or our customs broker's previous filings.
+- This covers conflicts between the two systems only. It does not authorize filling or changing other items' HTS numbers.
+- A chapter 99 code (such as 9903.88.15) is a surcharge, not a classification.
+
 ## Confidence and questions
 
 If required product facts are missing, the workflow asks a focused question. It must not present medium- or low-confidence output as a completed classification. Human correction remains visible and should improve general reasoning, not create an unexplained one-product exception.

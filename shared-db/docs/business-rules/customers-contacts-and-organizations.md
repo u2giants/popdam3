@@ -70,6 +70,18 @@ Plain restatement:
 - The switch applies only to Potential Customers. It never makes one an Active Customer and never changes an Active Customer or a company marked as not a customer.
 - DesignFlow uses the shared customer list, so a Potential Customer that is on can go on an RFQ (Albert Hazan, 2026-12-20: "DesignFlow should use the shared customer list, so prospects can go on RFQs").
 
+## Named customers stated by the owner
+
+**Status:** Settled (Albert Hazan, chat, 2026-12-22)
+
+> "Homegoods, Urban Outfitters, and Dollar Tree are potential customers."
+
+> "99 Cents Only is bankrupt."
+
+- Homegoods, Urban Outfitters and Dollar Tree were set as Potential Customers in the CRM the same evening.
+
+**Unknown (open question, 2026-12-22):** Albert Hazan also asked what Yankee Toy Box and UPD are, as customers that are neither active nor potential. No answer is recorded. Do not infer a status for either.
+
 ## Sister stores: combined or separate
 
 **Status:** Settled (Albert Hazan, chat, 2026-12-20)
