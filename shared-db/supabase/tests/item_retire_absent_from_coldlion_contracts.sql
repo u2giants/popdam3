@@ -68,6 +68,11 @@ begin
   assert (v ->> 'candidates')::int = 1, format('observe candidates %s', v);
   assert (select status from plm.item where item_number = 'GONE') = 'active', 'observe mode retired an item';
 
+  -- A null enable value is off.
+  v := plm.retire_coldlion_absent_items(c_run, 10, true, null);
+  assert (v ->> 'retired')::int = 0, format('null enable retired: %s', v);
+  assert (select status from plm.item where item_number = 'GONE') = 'active', 'null enable retired an item';
+
   v := plm.retire_coldlion_absent_items(c_run, 10, true, true);
   assert (v ->> 'retired')::int = 1, format('expected one retirement, got %s', v);
   select status into v_gone from plm.item where item_number = 'GONE';
