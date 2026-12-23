@@ -430,6 +430,7 @@ async function runErpApplyPage(
 
   const erpQuery = canonicalItems(client)
     .select("id, source_id, source_system, style_number, item_description, mg_category, mg01_code, mg02_code, mg03_code, size_code, licensor_code, property_code, division_code, erp_updated_at")
+    .not("is_current", "is", false)
     .not("style_number", "is", null)
     .neq("style_number", "");
   const { data: erpItems, error: erpErr } = await applyErpKeysetPage(erpQuery, afterId, batchSize);
@@ -720,6 +721,7 @@ export async function handleClassifyErpCategories(
       // is-null-only filter matches zero rows, so the AI classification path
       // silently stopped (last prediction 2026-05-29). Treat '' as missing.
       .or(ERP_MISSING_CATEGORY_OR)
+      .not("is_current", "is", false)
       .not("style_number", "is", null)
       .neq("style_number", "");
     const { data: windowRows, error: windowErr } = await applyErpKeysetPage(windowQuery, scanAfter, scanWindow);
