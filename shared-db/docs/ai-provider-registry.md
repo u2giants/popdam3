@@ -40,7 +40,7 @@ every row of the model; migration `20261225163002`), capability facts (`image_in
    (`select * from core.ai_provider_registry_effective where model_id = $1`).
    Apps that already use `core.get_app_ai_runtime_config(...)` read its
    `provider_rules` array, which includes rules for all models. Item Master
-   and Monitor load only the five rule fields listed below. Oracle uses its dedicated
+   and Monitor load only the eight rule fields listed below. Oracle uses its dedicated
    shared routing connection when its scoped role is deployed.
    If the read fails, keep the last good copy. If none exists, stop before
    sending the OpenRouter request and return a retryable error. A successfully
@@ -90,7 +90,8 @@ every row of the model; migration `20261225163002`), capability facts (`image_in
    rule's notes and evidence. Consistent passes become `validated`; a
    repeatable incompatibility becomes `block` in its affected scope;
    inconclusive results stay unlisted. Decisions are written to the registry,
-   so they reach every app using that model and scope.
+   so they reach every app using that model and scope. A run that writes rules
+   records the prices again, so a newly written row is priced in the same run.
 
 To produce the candidate list, run `node scripts/plan-ai-provider-trials.mjs
 MODEL SCOPE BASELINE INPUT_TOKENS OUTPUT_TOKENS [IMAGE_COUNT] < rules.json`
@@ -102,11 +103,12 @@ Read access: `authenticated`, `service_role`, `ai_readonly_reader`, `designflow_
 (other logins get a grant when they adopt). Nobody but `service_role` writes the tables directly.
 
 Item Master reads exactly `model_id`, `provider_slug`, `task_scope`, `status`,
-`request_tips` with `designflow_prod_item_master_runtime`. The role also
+`request_tips`, `price_prompt`, `price_completion`, `price_checked_at` with
+`designflow_prod_item_master_runtime` (the price fields serve rule 3, #7499). The role also
 executes the report function. Its login does not receive the broader app
 settings function, provider keys, notes, or observation reads. See #7294.
 
-Monitor follows Item Master's five-field routing contract. Its runtime reads
+Monitor follows Item Master's eight-field routing contract. Its runtime reads
 the rule rows directly from `core.ai_provider_registry`. The effective view's
 seven-day observation rollup is for policy evaluation. Runtime routing consumes
 the policy decisions recorded in `status` and `request_tips`.
