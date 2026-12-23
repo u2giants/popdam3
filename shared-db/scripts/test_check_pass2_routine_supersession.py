@@ -707,6 +707,72 @@ class Pass2DropSurvivesBaselineTests(unittest.TestCase):
             self.assertNotIn("to_regproc", query)
 
 
+class Pass2PlanOnceTests(unittest.TestCase):
+    """--plan-dir answers once, before pass 2, exactly as asking per file would."""
+
+    FN = "create or replace function public.{0}() returns void language sql as $$ select $$;\n"
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.temp = Path(temp.name)
+        self.root = self.temp / "migrations"
+        self.root.mkdir()
+        for name, sql in {
+            "20260101000000_a.sql": self.FN.format("f") + self.FN.format("g"),
+            "20260102000000_b.sql": self.FN.format("f"),
+            "20260103000000_c.sql": self.FN.format("g"),
+            "20260104000000_d.sql": "drop function if exists public.f();\n",
+            "20260105000000_e.sql": "select 1;\n",
+        }.items():
+            (self.root / name).write_text(sql, encoding="utf-8")
+        self.applied = ["20260103000000_c.sql", "20260104000000_d.sql"]
+        self.pass2 = ["20260101000000_a.sql", "20260102000000_b.sql", "20260105000000_e.sql"]
+
+    def run_cli(self, target, applied, *extra):
+        record = self.temp / "applied.txt"
+        record.write_text("\n".join(applied) + "\n", encoding="utf-8")
+        return subprocess.run(
+            [sys.executable, str(Path(__file__).with_name("check_pass2_routine_supersession.py")),
+             str(target), "--migrations-dir", str(self.root), "--applied-migrations", str(record), *extra],
+            capture_output=True, text=True)
+
+    def plan(self, names, applied=None):
+        listing = self.temp / "failed.txt"
+        listing.write_text("\n".join(names) + "\n", encoding="utf-8")
+        return self.run_cli(listing, self.applied if applied is None else applied,
+                            "--plan-dir", str(self.temp / "plan"))
+
+    def test_plan_equals_asking_per_file_as_the_record_grows(self):
+        result = self.plan(self.pass2)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        applied, answers = list(self.applied), []
+        for name in self.pass2:
+            single = self.run_cli(self.root / name, applied)
+            self.assertEqual(single.returncode, 0, single.stderr)
+            planned = (self.temp / "plan" / f"{name}.query").read_text(encoding="utf-8")
+            self.assertEqual(planned.strip(), single.stdout.strip(), name)
+            answers.append(planned)
+            applied.append(name)
+        self.assertIn("'public.g'", answers[0])
+        self.assertIn("drop function if exists public.f()", answers[1])
+        self.assertEqual(answers[2], "")
+
+    def test_out_of_order_duplicate_or_already_applied_list_is_refused(self):
+        for names, applied in (
+            (self.pass2[::-1], self.applied),
+            ([self.pass2[0], self.pass2[0]], self.applied),
+            (self.pass2, self.applied + self.pass2[:1]),
+        ):
+            with self.subTest(names=names):
+                self.assertEqual(self.plan(names, applied).returncode, 2)
+                self.assertFalse((self.temp / "plan").exists())
+
+    def test_missing_migration_gets_no_answer_file(self):
+        self.assertEqual(self.plan(["20260101000000_a.sql", "20260106000000_gone.sql"]).returncode, 0)
+        self.assertFalse((self.temp / "plan" / "20260106000000_gone.sql.query").exists())
+
+
 class Pass2RebuildPreflightTests(unittest.TestCase):
     """Issue #2728: the delivery preflight runs the pass-2 rebuild for any change
     that drops or replaces a routine, so a broken rebuild fails before review."""

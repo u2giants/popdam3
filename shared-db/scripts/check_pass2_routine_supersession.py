@@ -88,7 +88,15 @@ def _norm(name: str) -> str:
     return re.sub(r"\s+", "", name).replace('"', "").lower()
 
 
+# Parsed facts per migration, filled only by --plan-dir, which answers for every
+# pass-2 file in one process instead of re-parsing all migrations once per file.
+_DECLARED: dict[Path, set[str]] = {}
+_DROPS: dict[Path, list[tuple[str, str]]] = {}
+
+
 def declared_routines(path: Path) -> set[str]:
+    if path in _DECLARED:
+        return _DECLARED[path]
     text = path.read_text(encoding="utf-8")
     return {_norm(match) for match in ROUTINE.findall(text)}
 
@@ -220,6 +228,8 @@ def routine_drops(path: Path) -> list[tuple[str, str]]:
     it removes exactly the signature the later migration removed, never an
     overload it left alone.
     """
+    if path in _DROPS:
+        return _DROPS[path]
     text = _strip_literals(_strip_comments(path.read_text(encoding="utf-8")))
     found: list[tuple[str, str]] = []
     for match in _DROP_ROUTINE.finditer(text):
@@ -527,7 +537,7 @@ def main() -> int:
     if "--rebuild-check" in sys.argv[1:]:
         return rebuild_check_main(sys.argv[1:])
     parser = argparse.ArgumentParser()
-    parser.add_argument("migration", type=Path)
+    parser.add_argument("migration", type=Path, help="Pass-2 file, or with --plan-dir the pass-2 list.")
     parser.add_argument("--migrations-dir", type=Path, required=True)
     parser.add_argument(
         "--applied-migrations",
@@ -538,6 +548,11 @@ def main() -> int:
             "this replay, one per line. Required: without it a later filename "
             "would be mistaken for a later definition (issue #2537)."
         ),
+    )
+    parser.add_argument(
+        "--plan-dir",
+        type=Path,
+        help="Write one <migration>.query per listed pass-2 file here, before pass 2 starts.",
     )
     args = parser.parse_args()
 
@@ -552,14 +567,49 @@ def main() -> int:
         )
         return 2
 
-    collisions = later_collisions(args.migration, args.migrations_dir)
+    if args.plan_dir:
+        return write_plan(args.migration, args.migrations_dir, applied, args.plan_dir)
+    query = repair_query(args.migration, args.migrations_dir, applied)
+    if query:
+        print(query)
+    return 0
+
+
+def write_plan(listing: Path, migrations_dir: Path, applied: set[str], plan_dir: Path) -> int:
+    """Answer for every pass-2 file up front, from the pass-1 applied record.
+
+    Only migrations LATER than a file can affect its answer. Pass 2 runs in
+    filename order, so when a file's turn comes no later pass-2 file has run and
+    the only later files proven applied are pass-1 successes. That is what makes
+    one early answer equal to asking again each time, so a list that is out of
+    order, or already partly applied, is refused.
+    """
+    names = [line.strip() for line in listing.read_text(encoding="utf-8").splitlines() if line.strip()]
+    if names != sorted(set(names)) or applied & set(names):
+        print("PASS-2 ORDER REPAIR: refusing -- the pass-2 list must be unique, in filename "
+              "order and not yet applied.", file=sys.stderr)
+        return 2
+    for path in migrations_dir.glob("*.sql"):
+        declared, drops = declared_routines(path), routine_drops(path)
+        _DECLARED[path], _DROPS[path] = declared, drops
+    plan_dir.mkdir(parents=True)
+    for name in names:
+        migration = migrations_dir / name
+        if migration.is_file():  # the replay itself reports an absent file
+            (plan_dir / f"{name}.query").write_text(
+                repair_query(migration, migrations_dir, applied), encoding="utf-8")
+    return 0
+
+
+def repair_query(migration: Path, migrations_dir: Path, applied: set[str]) -> str:
+    collisions = later_collisions(migration, migrations_dir)
     proven, unproven = classify_collisions(collisions, applied)
-    schemas = broad_routine_revoke_schemas(args.migration)
-    privilege_routines = later_only_routines(args.migration, args.migrations_dir, schemas)
+    schemas = broad_routine_revoke_schemas(migration)
+    privilege_routines = later_only_routines(migration, migrations_dir, schemas)
 
     if unproven:
         print(
-            f"PASS-2 ORDER REPAIR: {args.migration.name} redeclares routines that "
+            f"PASS-2 ORDER REPAIR: {migration.name} redeclares routines that "
             "later migrations also declare, but NONE of those later migrations is "
             "proven to have applied in this replay. Their catalog definitions are "
             "not newer truth, so they are NOT snapshotted or restored:",
@@ -568,14 +618,14 @@ def main() -> int:
         for routine, files in sorted(unproven.items()):
             print(f"  {routine}: unproven later file(s) {', '.join(files)}", file=sys.stderr)
 
-    drops = later_drops(args.migration, args.migrations_dir, applied)
+    drops = later_drops(migration, migrations_dir, applied)
 
     if not proven and not privilege_routines and not drops:
-        return 0
+        return ""
 
     if drops:
         print(
-            f"PASS-2 ORDER REPAIR: {args.migration.name} re-creates routines that "
+            f"PASS-2 ORDER REPAIR: {migration.name} re-creates routines that "
             "later APPLIED migrations dropped. The drops are replayed after it:",
             file=sys.stderr,
         )
@@ -584,7 +634,7 @@ def main() -> int:
 
     if proven:
         print(
-            f"PASS-2 ORDER REPAIR: {args.migration.name} redeclares routines also "
+            f"PASS-2 ORDER REPAIR: {migration.name} redeclares routines also "
             "defined by later migrations that DID apply in this replay:",
             file=sys.stderr,
         )
@@ -592,7 +642,7 @@ def main() -> int:
             print(f"  {routine}: {', '.join(files)}", file=sys.stderr)
     if privilege_routines:
         print(
-            f"PASS-2 ORDER REPAIR: {args.migration.name} revokes routine privileges "
+            f"PASS-2 ORDER REPAIR: {migration.name} revokes routine privileges "
             f"across schema(s) {', '.join(sorted(schemas))}, which in this replay "
             "reaches functions created only by LATER migrations. Their EXECUTE "
             "grants are snapshotted and restored:",
@@ -601,9 +651,8 @@ def main() -> int:
         for routine in sorted(privilege_routines):
             print(f"  {routine}", file=sys.stderr)
 
-    guarded = redeclared_after_drop(args.migration, args.migrations_dir, applied) if drops else set()
-    print(snapshot_query(proven, privilege_routines, drops, guarded))
-    return 0
+    guarded = redeclared_after_drop(migration, migrations_dir, applied) if drops else set()
+    return snapshot_query(proven, privilege_routines, drops, guarded)
 
 
 if __name__ == "__main__":
