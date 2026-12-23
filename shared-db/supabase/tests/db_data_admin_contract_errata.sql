@@ -98,44 +98,37 @@ begin
   insert into core.customer (name, status)
   values ('Errata Other ' || v_suffix, 'active') returning id into v_other_customer;
 
-  insert into plm.customer_import (
-    plm_customer_id, company_id, customer_name, status, imported_at, updated_at
-  ) values
-    ('ERR-OLD-' || v_suffix, v_customer, 'Errata Latest', 'ACTIVE',
-     '2026-01-01 00:00:00+00', '2026-01-01 00:00:00+00'),
-    ('ERR-NEW-' || v_suffix, v_customer, 'Errata Latest', 'INACTIVE',
-     '2026-02-01 00:00:00+00', '2026-02-01 00:00:00+00'),
-    ('ERR-TIE-A-' || v_suffix, v_tie_customer, 'Errata Tie', 'ACTIVE',
-     '2026-03-01 00:00:00+00', '2026-03-01 00:00:00+00'),
-    ('ERR-TIE-Z-' || v_suffix, v_tie_customer, 'Errata Tie', 'INACTIVE',
-     '2026-03-01 00:00:00+00', '2026-03-01 00:00:00+00'),
-    ('ERR-NULL-' || v_suffix, v_null_customer, 'Errata Null', null,
-     '2026-04-01 00:00:00+00', '2026-04-01 00:00:00+00');
+  -- DesignFlow's status is whether it offers the customer today (#4253).
+  update core.customer set customer_status = 'ACTIVE_CUSTOMER' where id in (v_customer, v_tie_customer);
+  if app.db_data_admin_latest_plm_customer_status(v_customer) is distinct from 'ACTIVE' then
+    raise exception 'an offered customer must read ACTIVE';
+  end if;
+  update core.customer set customer_status = 'OTHER' where id = v_customer;
 
   select api.db_data_admin_customer_list(
     p_search => 'Errata Latest ' || v_suffix,
     p_include_inactive => true
   ) into v_result;
   if v_result -> 'rows' -> 0 ->> 'plm_status' <> 'INACTIVE' then
-    raise exception 'display did not use deterministic latest PLM status';
+    raise exception 'display did not use the current DesignFlow status';
   end if;
   select api.db_data_admin_customer_list(
     p_search => 'Errata Latest ' || v_suffix,
     p_app => 'plm', p_app_status => 'active', p_include_inactive => true
   ) into v_result;
   if jsonb_array_length(v_result -> 'rows') <> 0 then
-    raise exception 'older ACTIVE PLM row incorrectly matched active filter';
+    raise exception 'customer DesignFlow no longer offers matched active filter';
   end if;
   select api.db_data_admin_customer_list(
     p_search => 'Errata Latest ' || v_suffix,
     p_app => 'plm', p_app_status => 'inactive', p_include_inactive => true
   ) into v_result;
   if jsonb_array_length(v_result -> 'rows') <> 1 then
-    raise exception 'latest INACTIVE PLM row did not match inactive filter';
+    raise exception 'customer DesignFlow no longer offers did not match inactive filter';
   end if;
 
-  if app.db_data_admin_latest_plm_customer_status(v_tie_customer) <> 'INACTIVE' then
-    raise exception 'PLM status tie-breaker is not deterministic';
+  if app.db_data_admin_latest_plm_customer_status(v_tie_customer) is distinct from 'ACTIVE' then
+    raise exception 'another customer changed DesignFlow status';
   end if;
   if app.db_data_admin_latest_plm_customer_status(v_null_customer) is not null then
     raise exception 'null PLM status must remain unknown';
