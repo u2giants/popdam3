@@ -130,18 +130,36 @@ those are kept as coverage rows and cannot link to items.
 Scripts live in [`tools/customs-refresh/`](../tools/customs-refresh/). Run them in a
 private scratch folder, never in the repository; customs content stays private.
 
-1. **Find what is new.** List invoice numbers already loaded
-   (`original_record->>'source'` in `plm.customs_benchmark_observation`, read with the
-   `designflow_hts_evaluation_reader` login) into `skip.json`.
+1. **Find what is new.** With the `designflow_hts_evaluation_reader` login, save the
+   invoice numbers already loaded as a JSON list in `skip.json`. Older records keep the
+   number only in the packet reference, so read every place it can be:
+
+   ```sql
+   select json_agg(distinct m[1]) from plm.customs_benchmark_observation o,
+     lateral regexp_matches(concat_ws(' ', o.packet_reference,
+       o.original_record->>'packet', o.original_record->>'source'), 'B\d{8}', 'g') m;
+   ```
 2. **Fetch.** `node fetch-merged-pdfs.js <dir> skip.json` with env `MAILBOX` (Albert's address) and `PEM` from 1Password
    item "Azure CLI mailbox read — Albert" (read-only Graph app, certificate login).
 3. **Text.** `pdftotext -layout` each PDF into a `.txt` beside it.
-4. **Read.** `node extract-lines.js <dir> extracted.json` (env `OPENAI_API_KEY`) pulls the
-   entry number, summary date and style/HTS rows of each packet.
-5. **Build.** Export the item master (`item_num_id` of `dflow_prod."itemHeader"`) to JSON,
-   then `python -X utf8 build-dataset.py <dir> extracted.json <master.json> <root> <YYYYMMDD>`.
-   Lines whose style or code is not literally in the PDF are dropped; styles not in the
-   item master (assortment `-BC` codes, PO numbers) go to `unmatched`.
+4. **Read.** `node extract-lines.js <dir> extracted.json` (signed-in Codex CLI) pulls the
+   entry number, summary date and style/HTS rows of each packet. It exits with an error
+   when any packet fails; run it again to retry only those.
+5. **Build.** Save the item master as `master.json` in the shape
+   `{"rows":[{"style":"..."}]}`:
+
+   ```sql
+   select json_build_object('rows', json_agg(json_build_object('style', item_num_id)))
+   from dflow_prod."itemHeader";
+   ```
+
+   Then `python -X utf8 build-dataset.py <dir> extracted.json master.json <root> <YYYYMMDD>`.
+   `<root>` must be new or empty; the builder never deletes anything, and it stops unless
+   every indexed PDF has a successful extraction. Lines whose exact style or code is not in
+   the PDF are dropped. A line is an exact historical candidate only when the style and code
+   are on one text row and the entry number is in the PDF; otherwise it stays a packet-level
+   candidate. Styles not in the item master (assortment `-BC` codes, PO numbers) go to
+   `unmatched`. The extraction output and fetch index are copied into the dataset.
 6. **Load.** `load-customs-benchmark.py --root <root> --master <master.json>
    --intelligence-dir intelligence_<YYYYMMDD>`: first `--archive-only`, then `--apply`
    with `CUSTOMS_DB_DIRECT=1` (the Management API rejects the payload size). Each refresh
