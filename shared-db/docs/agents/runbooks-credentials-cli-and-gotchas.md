@@ -363,3 +363,9 @@ These bit the CRM production cutover (2026-06-21). PM/PIM will hit the same ones
   matching `.agent/work/<issue>/...` work record was absent from the merged change; it had
   to be re-delivered as `20261008005647` (PR #4074) with the record included. Check the
   work-record pair is in the PR before merging, not after.
+
+A contract test that inserts many fixture rows and then queries them must run analyze on those tables inside the same transaction. Autovacuum cannot see uncommitted rows, and an earlier rolled-back test can leave statistics saying zero rows, so the planner may pick a very slow plan. Adding analyze took one test from 83-118 s in the forced slow state to 4-5 s without changing any assertion.
+
+Evidence: supabase/tests/dam_search_total_group_files_contracts.sql
+
+<!-- kb-decision {"id":"shared-db.slow-contract-test-statistics-slow-contract-tests-analyze-fixture-tables","kind":"incident","scope":"slow-contract-test-statistics","authority":"application","date":"2026-12-23","status":"settled","source":"docs/agents/runbooks-credentials-cli-and-gotchas.md#11-hosted-supabase-gotchas-do-not-relearn-these-the-hard-way","terms":["slow contract test","analyze fixture rows","planner statistics","supabase/tests"],"bindings":[],"includes":["A contract test that inserts many fixture rows and then queries them must run analyze on those tables inside the same transaction. Autovacuum cannot see uncommitted rows, and an earlier rolled-back test can leave statistics saying zero rows, so the planner may pick a very slow plan. Adding analyze took one test from 83-118 s in the forced slow state to 4-5 s without changing any assertion."],"excludes":[],"exception_to":[],"supersedes":[]} -->
