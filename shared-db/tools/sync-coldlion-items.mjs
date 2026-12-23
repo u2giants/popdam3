@@ -47,10 +47,10 @@ export function dedupeItems(items, { maxFolded = MAX_FOLDED_ITEMS } = {}) {
   return { items: [...byKey.values()], folded };
 }
 
-// Whether items ColdLion no longer lists are switched off (#7835). Off until the
-// existing backlog has been retired by a reviewed one-off; while off, the step
-// only records when each item was first missed.
-export const RETIRE_ABSENT_ITEMS = false;
+// Items ColdLion no longer lists are made inactive (#7835), after two complete
+// reads. On since the backlog was retired and a second complete read left no
+// other active item missing (December 23, 2026).
+export const RETIRE_ABSENT_ITEMS = true;
 
 // A list proves absence only when it is exactly as long as ColdLion says it is.
 export function isCompleteList(sweep, folded) {

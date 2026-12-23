@@ -129,11 +129,11 @@ test("#7835: only a list as long as ColdLion's stated total counts as complete",
   assert.equal(changing.totalElements, null);
 });
 
-test("#7835: the import calls the retirement step in the same transaction, switched off", () => {
+test("#7835: the import calls the retirement step in the same transaction, switched on", () => {
   const sql = buildItemImportSql(buildItemImportPayload([], {
     sweepId: "00000000-0000-0000-0000-000000000001", totalElements: 5, completeList: true,
   }));
-  assert.match(sql, /retire_coldlion_absent_items\('00000000-0000-0000-0000-000000000001'::uuid, 5, true, false\)/);
+  assert.match(sql, /retire_coldlion_absent_items\('00000000-0000-0000-0000-000000000001'::uuid, 5, true, true\)/);
   assert.ok(sql.indexOf("retire_coldlion_absent_items") < sql.indexOf("\ncommit;"));
 });
 
