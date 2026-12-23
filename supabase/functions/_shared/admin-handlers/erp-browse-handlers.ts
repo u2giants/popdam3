@@ -13,10 +13,12 @@ export async function handleErpEnrichmentStats() {
   const db = serviceClient();
 
   const { count: totalErp } = await canonicalItems(db)
-    .select("*", { count: "exact", head: true });
+    .select("*", { count: "exact", head: true })
+    .not("is_current", "is", false);
 
   const { count: withMgCat } = await canonicalItems(db)
     .select("*", { count: "exact", head: true })
+    .not("is_current", "is", false)
     .not("mg_category", "is", null);
 
   const { count: pendingReview } = await db.from("product_category_predictions")
@@ -29,11 +31,13 @@ export async function handleErpEnrichmentStats() {
 
   const { count: ruleClassified } = await canonicalItems(db)
     .select("*", { count: "exact", head: true })
+    .not("is_current", "is", false)
     .is("mg_category", null)
     .not("mg01_code", "is", null);
 
   const { count: needsAiRaw } = await canonicalItems(db)
     .select("*", { count: "exact", head: true })
+    .not("is_current", "is", false)
     .is("mg_category", null);
 
   const { count: alreadyHandled } = await db.from("product_category_predictions")
@@ -44,12 +48,14 @@ export async function handleErpEnrichmentStats() {
 
   const { count: skuMatched } = await canonicalItems(db)
     .select("*", { count: "exact", head: true })
+    .not("is_current", "is", false)
     .not("style_number", "is", null);
 
   // Items where mg01_code couldn't be resolved to a schema code (single-char)
   // These stored descriptions in the code field (pre-fix) or have unmatched API values
   const { count: unresolvedMg } = await canonicalItems(db)
     .select("*", { count: "exact", head: true })
+    .not("is_current", "is", false)
     .not("mg01_code", "is", null)
     .not("mg01_code", "like", "_"); // single-char codes are length 1; descriptions are longer
 
@@ -281,7 +287,11 @@ export async function handleErpItemsBrowse(body: Record<string, unknown>) {
   const effectiveSort = SORT_MAP[sortBy] ?? "e.synced_at";
   const secondarySort = sortBy === "category_then_confidence" ? ", p.confidence ASC NULLS LAST" : "";
 
-  const conditions: string[] = [];
+  // Retired and old-division items are left out, unless their exact number is searched.
+  const exactNumber = search ? search.trim().replace(/'/g, "''").toUpperCase() : "";
+  const conditions: string[] = [
+    exactNumber ? `(e.is_current IS NOT FALSE OR upper(e.style_number) = '${exactNumber}')` : "e.is_current IS NOT FALSE",
+  ];
   if (!showDismissed) conditions.push("e.dismissed = false");
   if (maxDigitsStyle !== null && maxDigitsStyle > 0) {
     conditions.push(`(e.style_number IS NOT NULL AND length(e.style_number) <= ${maxDigitsStyle})`);
@@ -334,7 +344,7 @@ export async function handleErpItemsBrowse(body: Record<string, unknown>) {
       'mg02', e.mg02_code, 'mg02_code', e.mg02_code,
       'mg03', e.mg03_code, 'mg03_code', e.mg03_code
     )) as raw_mg_fields,
-    e.dismissed,
+    e.dismissed, e.is_current,
     p.id as prediction_id, p.predicted_category, p.confidence as prediction_confidence,
     p.rationale as prediction_rationale, p.status as prediction_status
   FROM api.plm_item_list e ${predJoin} ${whereClause}
