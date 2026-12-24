@@ -32,9 +32,45 @@ The reasoning must compare plausible headings and apply the governing interpreta
 - This covers conflicts between the two systems only. It does not authorize filling or changing other items' HTS numbers.
 - A chapter 99 code (such as 9903.88.15) is a surcharge, not a classification.
 
+### Known wrong HTS numbers stay in ColdLion
+
+**Status:** Settled (Albert Hazan, chat, 2026-12-23)
+
+> "leave the wrong numbers in coldlion"
+
+He was asked who should correct 45 wrong HTS numbers in ColdLion: 41 MDF pencil cups and 4 framed or canvas pictures that DesignFlow already had right.
+
+- DesignFlow keeps the corrected number. Nobody is asked to correct those numbers in ColdLion.
+- A difference on those items is known and accepted, so it is not reported again as a new fault.
+- **Limit:** he decided those 45 items. It does not make ColdLion's number right, and the tie-break above still decides any other conflict.
+
+The 45 known wrong HTS numbers stay in ColdLion; DesignFlow keeps the corrected numbers.
+
+Evidence: docs/business-rules/tariff-and-hts-classification.md
+
+<!-- kb-decision {"id":"shared-db.coldlion-known-wrong-hts-known-wrong-hts-numbers-stay-in-coldlion","kind":"rule","scope":"coldlion-known-wrong-hts","authority":"owner","date":"2026-12-24","status":"settled","source":"docs/business-rules/tariff-and-hts-classification.md#known-wrong-hts-numbers-stay-in-coldlion","terms":["wrong HTS number","ColdLion HTS"],"bindings":[],"includes":["The 45 items reviewed in December 2026"],"excludes":["Any other HTS conflict"],"exception_to":[],"supersedes":[]} -->
+
 ## Confidence and questions
 
 If required product facts are missing, the workflow asks a focused question. It must not present medium- or low-confidence output as a completed classification. Human correction remains visible and should improve general reasoning, not create an unexplained one-product exception.
+
+### The 90% accuracy goal covers every answer
+
+**Status:** Settled (Albert Hazan, chat, 2026-12-24)
+
+> "no. to all where it was given the opportunity to ask at most 3 clarification questions and had all its questions answered"
+
+He was asked whether the 90% HTS goal should cover only the answers the AI marks high confidence.
+
+- The goal is 90% right across all answers, not only the high-confidence ones.
+- It is measured where the AI could ask at most three clarification questions and got an answer to every one it asked.
+- **Limit:** this is how accuracy is measured. It does not say that any method has reached the goal.
+
+The 90% HTS accuracy goal covers all answers where the AI could ask at most three clarification questions and had them answered.
+
+Evidence: docs/business-rules/tariff-and-hts-classification.md
+
+<!-- kb-decision {"id":"shared-db.hts-accuracy-goal-the-90-accuracy-goal-covers-every-answer","kind":"rule","scope":"hts-accuracy-goal","authority":"owner","date":"2026-12-24","status":"settled","source":"docs/business-rules/tariff-and-hts-classification.md#the-90-accuracy-goal-covers-every-answer","terms":["HTS accuracy goal","90%","clarification questions"],"bindings":[],"includes":["All answers, whatever their confidence"],"excludes":["A goal measured only on high-confidence answers"],"exception_to":[],"supersedes":[]} -->
 
 ## Classification answers belong to the product
 
