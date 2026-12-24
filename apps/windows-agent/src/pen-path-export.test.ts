@@ -33,6 +33,13 @@ test("draws outlines with y flipped into the bounding box", () => {
   assert.match(svg, /fill="none" stroke="#000"/);
 });
 
+test("rejects a file whose only path is a single anchor", () => {
+  const moveOnly = "%!PS-Adobe-2.0\r%%BoundingBox: 0 0 10 10\r5 5 m\r";
+  assert.throws(() => penPathExportToSvg(moveOnly + "N\r"), /no paths/);
+  assert.throws(() => penPathExportToSvg(moveOnly + "n\r"), /no paths/);
+  assert.match(penPathExportToSvg(moveOnly + "N\r1 1 m\r9 9 L\rN\r"), /L9 1/);
+});
+
 test("rejects files without paths or bounding box", () => {
   assert.throws(() => penPathExportToSvg("%!PS-Adobe-2.0\r%%BoundingBox: 0 0 10 10\r0 i\r"), /no paths/);
   assert.throws(() => penPathExportToSvg("%!PS-Adobe-2.0\r10 10 m\r20 20 L\rN\r"), /no bounding box/);

@@ -58,7 +58,8 @@ export function penPathExportToSvg(text: string): string {
     }
   }
   if (d) paths.push(d.trimEnd());
-  if (paths.length === 0) throw new Error("pen_path: no paths");
+  // A move alone (single-anchor path) draws nothing: that would be a blank thumbnail.
+  if (!paths.some((p) => /[LC]/.test(p))) throw new Error("pen_path: no paths");
 
   const w = x1 - x0;
   const h = y1 - y0;

@@ -62,6 +62,12 @@ describe("artworkMatchTier (does the artwork survive elsewhere)", () => {
     expect(artworkMatchTier(old, hintTwin)).toBe("hint");
   });
 
+  it("refuses the hint when both full-content hashes are known and differ (#51)", () => {
+    const old = rec({ nas_volume: null, nas_ino: null, content_sha256: "x" });
+    const twin = rec({ id: "h3", nas_volume: null, nas_ino: null, content_sha256: "y", relative_path: "Decor/y/old-name.ai" });
+    expect(artworkMatchTier(old, twin)).toBeNull();
+  });
+
   it("quick_hash alone is not proof — the name and size must agree", () => {
     const old = rec({ nas_volume: null, nas_ino: null, content_sha256: null });
     const collision = rec({

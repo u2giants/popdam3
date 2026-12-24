@@ -7,7 +7,10 @@ vi.mock("../http.ts", () => ({
   err: (error: string, status = 400) => new Response(JSON.stringify({ ok: false, error }), { status }),
 }));
 
-function makeDb(state: { assets: Row[]; history: Row[] }) {
+/** updateFault: how an assets update fails; `keep` ids are left unchanged. */
+type State = { assets: Row[]; history: Row[]; updateFault?: { error?: string; keep: string[] } };
+
+function makeDb(state: State) {
   let seq = 0;
   const db = {
     from: (table: string) => {
@@ -16,7 +19,12 @@ function makeDb(state: { assets: Row[]; history: Row[] }) {
       let op: "select" | "insert" | "update" | "delete" = "select";
       let payload: Row | Row[] | null = null;
       let cap = Infinity;
-      const match = () => rows().filter((r) => filters.every((f) => f(r)));
+      let sortDesc: string | null = null;
+      const match = () => {
+        const hits = rows().filter((r) => filters.every((f) => f(r)));
+        const col = sortDesc;
+        return col ? hits.sort((a, b) => String(b[col] ?? "").localeCompare(String(a[col] ?? ""))) : hits;
+      };
       const api: Row = {
         select: () => api,
         insert: (insertRows: Row[]) => {
@@ -45,6 +53,14 @@ function makeDb(state: { assets: Row[]; history: Row[] }) {
           filters.push((r) => vals.includes(r[col]));
           return api;
         },
+        is: (col: string, val: unknown) => {
+          filters.push((r) => (r[col] ?? null) === val);
+          return api;
+        },
+        order: (col: string) => {
+          sortDesc = col;
+          return api;
+        },
         limit: (n: number) => {
           cap = n;
           return api;
@@ -55,11 +71,13 @@ function makeDb(state: { assets: Row[]; history: Row[] }) {
           else if (op === "insert") {
             const inserted = (payload as Row[]).map((r) => ({ ...r, id: `h${++seq}` }));
             rows().push(...inserted);
-            result = { data: inserted.map((r) => ({ id: r.id })), error: null };
+            result = { data: inserted.map((r) => ({ id: r.id, asset_id: (r as Row).asset_id })), error: null };
           } else if (op === "update") {
-            const matched = match();
+            const matched = match().filter((r) => !state.updateFault?.keep.includes(r.id as string));
             for (const r of matched) Object.assign(r, payload as Row);
-            result = { data: matched.map((r) => ({ id: r.id })), error: null };
+            result = state.updateFault?.error
+              ? { data: null, error: { message: state.updateFault.error } }
+              : { data: matched.map((r) => ({ id: r.id })), error: null };
           } else {
             const matched = new Set(match());
             const table = rows();
@@ -79,7 +97,7 @@ const harness = vi.hoisted(() => ({ db: null as unknown }));
 
 vi.mock("../service-client.ts", () => ({ serviceClient: () => harness.db }));
 
-async function run(state: { assets: Row[]; history: Row[] }, assetIds: string[]) {
+async function run(state: State, assetIds: string[]) {
   harness.db = makeDb(state);
   const { handleRestoreMissingAssets } = await import("./restore-missing-handlers.ts");
   const res = await handleRestoreMissingAssets({ asset_ids: assetIds });
@@ -93,9 +111,15 @@ const hidden = (id: string, path: string, extra: Row = {}) => ({
   file_size: 10,
   quick_hash: "h",
   is_deleted: true,
+  last_seen_at: "2026-11-01T00:00:00Z",
   ...extra,
 });
-const marker = (id: string) => ({ id: `m-${id}`, asset_id: id, new_relative_path: "retired-missing-from-nas" });
+const marker = (id: string) => ({
+  id: `m-${id}`,
+  asset_id: id,
+  new_relative_path: "retired-missing-from-nas",
+  detected_at: "2026-11-10T00:00:00Z",
+});
 
 describe("handleRestoreMissingAssets (#1198)", () => {
   it("restores a hidden record whose file has no surviving copy", async () => {
@@ -124,7 +148,7 @@ describe("handleRestoreMissingAssets (#1198)", () => {
     };
     const result = await run(state, ["a1", "a2"]);
     expect(result.restored).toBe(0);
-    expect(result.skipped).toEqual({ not_hidden: 1, no_marker: 1 });
+    expect(result.skipped).toEqual({ not_hidden: 1, latest_not_missing_marker: 1 });
   });
 
   it("restores only one record per identity within one request", async () => {
@@ -136,5 +160,40 @@ describe("handleRestoreMissingAssets (#1198)", () => {
     expect(result.restored).toBe(1);
     expect(result.skipped.duplicate_in_request).toBe(1);
     expect(state.assets.filter((a) => a.is_deleted === false)).toHaveLength(1);
+  });
+
+  it("leaves a record hidden again by something newer than the missing-file step", async () => {
+    const purge = { id: "p1", asset_id: "a1", new_relative_path: "purged", detected_at: "2026-11-12T00:00:00Z" };
+    const state = {
+      assets: [hidden("a1", "old/a.pdf"), hidden("a2", "old/b.pdf", { filename: "b.pdf", last_seen_at: "2026-11-15T00:00:00Z" })],
+      history: [marker("a1"), purge, marker("a2")],
+    };
+    const result = await run(state, ["a1", "a2"]);
+    expect(result).toMatchObject({ restored: 0, skipped: { latest_not_missing_marker: 2 } });
+  });
+
+  it("restores when the only live copy is gone from the NAS too, or holds different content", async () => {
+    const live = { filename: "a.pdf", file_size: 10, quick_hash: "h", is_deleted: false };
+    const gone = { ...live, id: "s1", relative_path: "new/a.pdf", file_missing_at: "2026-11-11T00:00:00Z" };
+    const collision = { ...live, id: "s2", relative_path: "other/a.pdf", content_sha256: "y" };
+    const state = { assets: [hidden("a1", "old/a.pdf", { content_sha256: "x" }), gone, collision], history: [marker("a1")] };
+    expect((await run(state, ["a1"])).restored).toBe(1);
+  });
+
+  it.each([
+    { name: "a timeout that committed", fault: { error: "statement timeout", keep: [] as string[] } },
+    { name: "a partial write", fault: { keep: ["a2"] } },
+    { name: "a failed write", fault: { error: "statement timeout", keep: ["a1", "a2"] } },
+  ])("keeps the ledger matching the records after $name", async ({ fault }) => {
+    const state: State = {
+      assets: [hidden("a1", "old/a.pdf"), hidden("a2", "old/b.pdf", { filename: "b.pdf", quick_hash: "k" })],
+      history: [marker("a1"), marker("a2")],
+      updateFault: fault,
+    };
+    const result = await run(state, ["a1", "a2"]);
+    const restored = ["a1", "a2"].filter((id) => !fault.keep.includes(id));
+    expect(result).toMatchObject({ restored: restored.length, partial: true });
+    const ledger = state.history.filter((h) => h.new_relative_path === "restored-no-surviving-copy").map((h) => h.asset_id);
+    expect(ledger).toEqual(restored);
   });
 });

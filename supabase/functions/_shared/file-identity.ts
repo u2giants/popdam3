@@ -60,8 +60,14 @@ function sameContent(a: FileIdentity, b: FileIdentity): boolean {
   return !!a.content_sha256 && !!b.content_sha256 && a.content_sha256 === b.content_sha256;
 }
 
+/** Both full-content hashes are known and differ: a colliding hint proves nothing (#51). */
+export function contentConflicts(a: FileIdentity, b: FileIdentity): boolean {
+  return !!a.content_sha256 && !!b.content_sha256 && a.content_sha256 !== b.content_sha256;
+}
+
 function sameHint(a: FileIdentity, b: FileIdentity): boolean {
-  return !!a.quick_hash && a.quick_hash === b.quick_hash &&
+  return !contentConflicts(a, b) &&
+    !!a.quick_hash && a.quick_hash === b.quick_hash &&
     !!a.filename && a.filename === b.filename &&
     !!a.file_size && a.file_size === b.file_size;
 }

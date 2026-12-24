@@ -19,7 +19,12 @@ import { type RetirementIdentity, staleRetirementRefusal } from "./stale-asset-r
 export const IDENTITY_COLUMNS = "id, filename, quick_hash, file_size, relative_path, is_deleted, nas_volume, nas_ino, content_sha256";
 
 /** Look up each identity separately so filenames and volume names remain literal filters. */
-export async function findArtworkCopies(db: ServiceClient, subject: RetirementIdentity, limit: number): Promise<RetirementIdentity[]> {
+export async function findArtworkCopies(
+  db: ServiceClient,
+  subject: RetirementIdentity,
+  limit: number,
+  proof?: { absentIds: readonly string[] },
+): Promise<RetirementIdentity[]> {
   const tiers: Array<Array<[string, string | number]>> = [];
   if (subject.nas_volume && subject.nas_ino != null) {
     tiers.push([["nas_volume", subject.nas_volume], ["nas_ino", subject.nas_ino]]);
@@ -35,6 +40,12 @@ export async function findArtworkCopies(db: ServiceClient, subject: RetirementId
   for (const filters of tiers) {
     let query = db.from("assets").select(IDENTITY_COLUMNS)
       .eq("is_deleted", false).neq("id", subject.id).neq("relative_path", subject.relative_path);
+    // As proof, a copy whose own file is gone counts for nothing. Filter in the
+    // query so such copies cannot crowd a real survivor out of the limit.
+    if (proof) {
+      query = query.is("file_missing_at", null);
+      if (proof.absentIds.length) query = query.not("id", "in", `(${proof.absentIds.join(",")})`);
+    }
     for (const [column, value] of filters) query = query.eq(column, value);
     const { data, error } = await query.limit(Math.max(5, limit));
     if (error) throw new Error(error.message);
@@ -47,6 +58,11 @@ export async function findArtworkCopies(db: ServiceClient, subject: RetirementId
   return [...copies.values()];
 }
 
-export async function findSurvivingCopy(db: ServiceClient, stale: RetirementIdentity): Promise<RetirementIdentity | null> {
-  return (await findArtworkCopies(db, stale, 1))[0] ?? null;
+/** `absentIds`: database ids of records whose files are confirmed gone in the same request (#1215). */
+export async function findSurvivingCopy(
+  db: ServiceClient,
+  stale: RetirementIdentity,
+  absentIds: readonly string[] = [],
+): Promise<RetirementIdentity | null> {
+  return (await findArtworkCopies(db, stale, 1, { absentIds }))[0] ?? null;
 }
