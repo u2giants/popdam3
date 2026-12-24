@@ -61,6 +61,7 @@ import { serviceClient } from "../_shared/service-client.ts";
 import { centralKeyError, loadCentralPopdamKeys } from "../_shared/shared-ai-config.ts";
 import { createHiresBackfillSelector, knownDimensions } from "../_shared/hires-backfill.ts";
 import { persistDamRenderCompletion } from "../_shared/dam-render-completion.ts";
+import { okOrThrow, rowOrThrow } from "../_shared/db-result.ts";
 import { writeWithRetry } from "../_shared/sg-render-completion.ts";
 import { optionalNumber, optionalString, requireCanonicalRelativePath, requireExactString, requireNumber, requireString } from "../_shared/validators.ts";
 import { findPagedMoveCandidate } from "../_shared/move-candidates.ts";
@@ -165,6 +166,17 @@ async function authenticateAgent(
     return err("Invalid agent key", 401);
   }
   return { agentId: data.id, agentName: data.agent_name, agentType: data.agent_type };
+}
+
+// ── Stored requests (admin_config) ──────────────────────────────────
+
+async function readRequest(db: ReturnType<typeof serviceClient>, key: string): Promise<Record<string, unknown> | null> {
+  const row = rowOrThrow(await db.from("admin_config").select("value").eq("key", key).maybeSingle(), key);
+  return (row?.value as Record<string, unknown> | null | undefined) ?? null;
+}
+
+async function saveRequest(db: ReturnType<typeof serviceClient>, key: string, value: Record<string, unknown>): Promise<void> {
+  okOrThrow(await db.from("admin_config").upsert({ key, value, updated_at: new Date().toISOString() }, { onConflict: "key" }), key);
 }
 
 // ── Route: register ─────────────────────────────────────────────────
@@ -1123,11 +1135,14 @@ async function handleIngest(
   // Guard: reject ingestion if force_stop is set
   if (agentId) {
     const db = serviceClient();
-    const { data: agentReg } = await db
-      .from("agent_registrations")
-      .select("metadata")
-      .eq("id", agentId)
-      .maybeSingle();
+    const agentReg = rowOrThrow(
+      await db
+        .from("agent_registrations")
+        .select("metadata")
+        .eq("id", agentId)
+        .maybeSingle(),
+      "the agent's status record",
+    );
 
     const meta = (agentReg?.metadata as Record<string, unknown>) || {};
     if (meta.force_stop === true || meta.scan_abort === true) {
@@ -1968,11 +1983,14 @@ async function handleQueueRender(body: Record<string, unknown>) {
   const db = serviceClient();
 
   // Guard: reject files whose path matches the centralized exclusion filter
-  const { data: asset } = await db
-    .from("assets")
-    .select("filename, relative_path, thumbnail_url")
-    .eq("id", assetId)
-    .single();
+  const asset = rowOrThrow(
+    await db
+      .from("assets")
+      .select("filename, relative_path, thumbnail_url")
+      .eq("id", assetId)
+      .maybeSingle(),
+    "the file to render",
+  );
 
   if (asset) {
     // Check full relative_path against centralized filter
@@ -1995,12 +2013,16 @@ async function handleQueueRender(body: Record<string, unknown>) {
   }
 
   // Idempotent: check for existing pending/claimed/processing job for this asset
-  const { data: existing } = await db
-    .from("render_queue")
-    .select("id, status")
-    .eq("asset_id", assetId)
-    .in("status", ["pending", "claimed", "processing"])
-    .maybeSingle();
+  const existing = rowOrThrow(
+    await db
+      .from("render_queue")
+      .select("id, status")
+      .eq("asset_id", assetId)
+      .in("status", ["pending", "claimed", "processing"])
+      .limit(1)
+      .maybeSingle(),
+    "the file's open render job",
+  );
 
   if (existing) {
     return json({ ok: true, job_id: existing.id, already_queued: true });
@@ -2069,23 +2091,30 @@ async function handleClaimRender(body: Record<string, unknown>, agentId: string)
 
   // Use raw SQL via rpc for FOR UPDATE SKIP LOCKED — not available in PostgREST
   // Select pending jobs OR expired-lease claimed jobs, atomically claim them
-  const { data: claimedJobs, error: claimErr } = await db.rpc("claim_render_jobs", {
-    p_agent_id: agentId,
-    p_batch_size: batchSize,
-    p_lease_minutes: LEASE_DURATION_MINUTES,
-    p_max_attempts: MAX_RENDER_ATTEMPTS,
-  });
+  const { data: claimedJobs } = okOrThrow(
+    await db.rpc("claim_render_jobs", {
+      p_agent_id: agentId,
+      p_batch_size: batchSize,
+      p_lease_minutes: LEASE_DURATION_MINUTES,
+      p_max_attempts: MAX_RENDER_ATTEMPTS,
+    }),
+    "the render claim",
+  );
 
-  if (claimErr || !claimedJobs || claimedJobs.length === 0) {
+  if (!claimedJobs || claimedJobs.length === 0) {
     return json({ ok: true, job: null, jobs: [] });
   }
 
-  // Fetch asset details for all claimed jobs
+  // Fetch asset details for all claimed jobs. A failure leaves them claimed until the
+  // lease expires; answering without a path makes the agent report the render as failed.
   const assetIds = claimedJobs.map((j: Record<string, unknown>) => j.asset_id);
-  const { data: assets } = await db
-    .from("assets")
-    .select("id, relative_path, file_type, filename, file_size, modified_at")
-    .in("id", assetIds);
+  const assets = rowOrThrow(
+    await db
+      .from("assets")
+      .select("id, relative_path, file_type, filename, file_size, modified_at")
+      .in("id", assetIds),
+    "the claimed files",
+  );
 
   const assetMap = new Map((assets || []).map((a: Record<string, unknown>) => [a.id, a]));
 
@@ -2114,19 +2143,32 @@ async function handleClaimRender(body: Record<string, unknown>, agentId: string)
 
 // ── Route: complete-render ──────────────────────────────────────────
 
+// When its success report gets a 5xx, the Windows agent next reports the same job as
+// failed and quotes that answer. The render itself worked, so leave the job claimed:
+// its lease expires and it is claimed again, up to the attempt limit.
+function quotesFailedCompletion(success: boolean, errorMsg: string | null | undefined): boolean {
+  return !success && /^agent-api complete-(sg-)?render returned 5\d\d\b/.test(errorMsg ?? "");
+}
+
 async function handleCompleteRender(body: Record<string, unknown>) {
   const jobId = requireString(body, "job_id");
   const success = body.success === true;
   const thumbnailUrl = optionalString(body, "thumbnail_url");
   const errorMsg = optionalString(body, "error");
 
+  if (quotesFailedCompletion(success, errorMsg)) return json({ ok: true, noop: true, reason: "will be claimed again" });
+
   const db = serviceClient();
 
-  const { data: job } = await db
-    .from("render_queue")
-    .select("asset_id, attempts")
-    .eq("id", jobId)
-    .single();
+  // The agents treat 404 as final, so only a job that does not exist may answer it.
+  const job = rowOrThrow(
+    await db
+      .from("render_queue")
+      .select("asset_id, attempts")
+      .eq("id", jobId)
+      .maybeSingle(),
+    "the render job",
+  );
 
   if (!job) return err("Job not found", 404);
 
@@ -2308,11 +2350,14 @@ async function handleSetScanRoots(
 
 async function handleGetScanRoots(agentId: string) {
   const db = serviceClient();
-  const { data: agent } = await db
-    .from("agent_registrations")
-    .select("metadata")
-    .eq("id", agentId)
-    .single();
+  const agent = rowOrThrow(
+    await db
+      .from("agent_registrations")
+      .select("metadata")
+      .eq("id", agentId)
+      .maybeSingle(),
+    "the agent's status record",
+  );
 
   if (!agent) return err("Agent not found", 404);
 
@@ -3003,15 +3048,9 @@ async function handleCompleteSiblingScan(body: Record<string, unknown>) {
 
   const configKey = `sibling_scan_request_${requestId}`;
 
-  const { data: existing } = await db
-    .from("admin_config")
-    .select("value")
-    .eq("key", configKey)
-    .maybeSingle();
+  const oldVal = await readRequest(db, configKey);
+  if (!oldVal) return err("Request not found", 404);
 
-  if (!existing) return err("Request not found", 404);
-
-  const oldVal = existing.value as Record<string, unknown>;
   const newVal = {
     ...oldVal,
     status,
@@ -3067,8 +3106,7 @@ async function handleCompleteSiblingScan(body: Record<string, unknown>) {
 
 async function handleClaimHygieneScan(_body: Record<string, unknown>, agentId: string) {
   const db = serviceClient();
-  const { data } = await db.from("admin_config").select("value").eq("key", "HYGIENE_SCAN_REQUEST").maybeSingle();
-  const req = (data?.value as Record<string, unknown>) ?? null;
+  const req = await readRequest(db, "HYGIENE_SCAN_REQUEST");
 
   if (!req || req.status !== "pending") {
     return json({ ok: true, request: null });
@@ -3165,9 +3203,8 @@ async function handleReportHygieneFindings(body: Record<string, unknown>) {
   }
 
   // Read current state to MERGE (not overwrite) — preserves claimed_at, claimed_by, etc.
-  const { data: currentData } = await db.from("admin_config")
-    .select("value").eq("key", "HYGIENE_SCAN_REQUEST").maybeSingle();
-  const currentState = (currentData?.value as Record<string, unknown>) ?? {};
+  // A failed read must stop here: an empty state would revive a cancelled scan.
+  const currentState = await readRequest(db, "HYGIENE_SCAN_REQUEST") ?? {};
 
   // Check if scan was cancelled (status changed to "cancelled")
   const isCancelled = currentState.status === "cancelled";
@@ -3182,13 +3219,13 @@ async function handleReportHygieneFindings(body: Record<string, unknown>) {
     if (progressCounters) {
       merged.progress = progressCounters;
     }
-    try {
-      await db.from("admin_config").upsert({
-        key: "HYGIENE_SCAN_REQUEST",
-        value: merged,
-        updated_at: new Date().toISOString(),
-      }, { onConflict: "key" });
-    } catch { /* best-effort */ }
+    // The findings above are saved; only the progress figures are at stake.
+    const { error: progressErr } = await db.from("admin_config").upsert({
+      key: "HYGIENE_SCAN_REQUEST",
+      value: merged,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: "key" });
+    if (progressErr) console.warn(`[report-hygiene-findings] progress not saved: ${progressErr.message}`);
   }
 
   // If done, mark scan request as completed
@@ -3201,11 +3238,7 @@ async function handleReportHygieneFindings(body: Record<string, unknown>) {
     };
     if (scanError) finalValue.error = scanError;
     if (progressCounters) finalValue.progress = progressCounters;
-    await db.from("admin_config").upsert({
-      key: "HYGIENE_SCAN_REQUEST",
-      value: finalValue,
-      updated_at: new Date().toISOString(),
-    });
+    await saveRequest(db, "HYGIENE_SCAN_REQUEST", finalValue);
   }
 
   return json({ ok: true, inserted, cancelled: isCancelled });
@@ -3216,26 +3249,23 @@ async function handleReportHygieneFindings(body: Record<string, unknown>) {
 async function handleClaimStyleGuideCrawl(_body: Record<string, unknown>, agentId: string) {
   const db = serviceClient();
 
-  const { data: reqRow } = await db
-    .from("admin_config")
-    .select("value")
-    .eq("key", "STYLE_GUIDE_CRAWL_REQUEST")
-    .maybeSingle();
+  const req = await readRequest(db, "STYLE_GUIDE_CRAWL_REQUEST");
+  if (!req) return json({ ok: true, run_id: null });
 
-  if (!reqRow?.value) return json({ ok: true, run_id: null });
-
-  const req = reqRow.value as Record<string, unknown>;
   const isPending = req.status === "pending";
   const isOrphan = req.status === "claimed" && req.claimed_by === agentId;
 
   if (!isPending && !isOrphan) return json({ ok: true, run_id: null });
 
   // Read roots
-  const { data: rootsRow } = await db
-    .from("admin_config")
-    .select("value")
-    .eq("key", "STYLE_GUIDE_SCAN_ROOTS")
-    .maybeSingle();
+  const rootsRow = rowOrThrow(
+    await db
+      .from("admin_config")
+      .select("value")
+      .eq("key", "STYLE_GUIDE_SCAN_ROOTS")
+      .maybeSingle(),
+    "the style guide folders",
+  );
 
   const roots = (rootsRow?.value as string[]) || [];
 
@@ -3246,11 +3276,7 @@ async function handleClaimStyleGuideCrawl(_body: Record<string, unknown>, agentI
   }
 
   // Claim the request
-  await db.from("admin_config").upsert({
-    key: "STYLE_GUIDE_CRAWL_REQUEST",
-    value: { ...req, status: "claimed", claimed_by: agentId, claimed_at: new Date().toISOString() },
-    updated_at: new Date().toISOString(),
-  });
+  await saveRequest(db, "STYLE_GUIDE_CRAWL_REQUEST", { ...req, status: "claimed", claimed_by: agentId, claimed_at: new Date().toISOString() });
 
   // Create crawl run
   const { data: run, error: runErr } = await db
@@ -3266,16 +3292,12 @@ async function handleClaimStyleGuideCrawl(_body: Record<string, unknown>, agentI
 
   if (runErr) return err(runErr.message, 500);
 
-  await db.from("admin_config").upsert({
-    key: "STYLE_GUIDE_CRAWL_REQUEST",
-    value: {
-      ...req,
-      status: "claimed",
-      claimed_by: agentId,
-      claimed_at: new Date().toISOString(),
-      run_id: run.id,
-    },
-    updated_at: new Date().toISOString(),
+  await saveRequest(db, "STYLE_GUIDE_CRAWL_REQUEST", {
+    ...req,
+    status: "claimed",
+    claimed_by: agentId,
+    claimed_at: new Date().toISOString(),
+    run_id: run.id,
   });
 
   console.log(`[claim-style-guide-crawl] Agent ${agentId} claimed crawl, run_id=${run.id}`);
@@ -3671,20 +3693,27 @@ async function handleClaimSgRender(_body: Record<string, unknown>, agentId: stri
 
   const row = jobs[0];
 
-  // Fetch file metadata needed by the agent
-  const { data: fileRow, error: fileErr } = await db
-    .from("style_guide_files")
-    .select("relative_path, file_extension, filename")
-    .eq("id", row.style_guide_file_id)
-    .single();
+  // Fetch file metadata needed by the agent. A failed read leaves the job claimed; it is
+  // claimed again when its lease expires.
+  const fileRow = rowOrThrow(
+    await db
+      .from("style_guide_files")
+      .select("relative_path, file_extension, filename")
+      .eq("id", row.style_guide_file_id)
+      .maybeSingle(),
+    "the claimed style guide file",
+  );
 
-  if (fileErr || !fileRow) {
+  if (!fileRow) {
     // Mark job failed so it doesn't stay claimed
-    await db.from("style_guide_render_queue").update({
-      status: "failed",
-      completed_at: new Date().toISOString(),
-      error_message: "File record not found",
-    }).eq("id", row.id);
+    okOrThrow(
+      await db.from("style_guide_render_queue").update({
+        status: "failed",
+        completed_at: new Date().toISOString(),
+        error_message: "File record not found",
+      }).eq("id", row.id),
+      "the style guide render job",
+    );
     return json({ ok: true, job: null });
   }
 
@@ -3714,13 +3743,18 @@ async function handleCompleteSgRender(body: Record<string, unknown>) {
 
   const now = new Date().toISOString();
 
-  const { data: jobRow, error: fetchErr } = await db
-    .from("style_guide_render_queue")
-    .select("id, style_guide_file_id")
-    .eq("id", jobId)
-    .single();
+  if (quotesFailedCompletion(success, errorMsg)) return json({ ok: true });
 
-  if (fetchErr || !jobRow) {
+  const jobRow = rowOrThrow(
+    await db
+      .from("style_guide_render_queue")
+      .select("id, style_guide_file_id")
+      .eq("id", jobId)
+      .maybeSingle(),
+    "the style guide render job",
+  );
+
+  if (!jobRow) {
     console.warn("[complete-sg-render] Job not found:", jobId);
     return json({ ok: true });
   }
@@ -4003,9 +4037,7 @@ async function handleClaimPdfBackfillBatch(agentId: string, agentType: string) {
   if (agentType !== "windows-render" && agentType !== "bridge") return err("PDF backfill requires a render or bridge agent", 403);
   const db = serviceClient();
 
-  const { data: bfRow } = await db.from("admin_config")
-    .select("value").eq("key", "PDF_BACKFILL").maybeSingle();
-  const bf = (bfRow?.value as Record<string, unknown>) || {};
+  const bf = await readRequest(db, "PDF_BACKFILL") ?? {};
 
   if (bf.status !== "running") {
     return json({ ok: true, assets: [], remaining: 0, total: bf.total ?? 0, status: (bf.status as string) ?? "idle" });
@@ -4079,8 +4111,7 @@ async function handleCompletePdfBackfillBatch(body: Record<string, unknown>) {
   if (results.length === 0) return json({ ok: true, remaining: 0 });
 
   if (body.mode === "indra_rescan") {
-    const { data: cfg } = await db.from("admin_config").select("value").eq("key", "PDF_BACKFILL").maybeSingle();
-    if (!isPdfRescanMode(cfg?.value as Record<string, unknown> | null)) return err("PDF rescan is not the active mode", 409);
+    if (!isPdfRescanMode(await readRequest(db, "PDF_BACKFILL"))) return err("PDF rescan is not the active mode", 409);
     return completePdfRescanBatch(db, results);
   }
 
@@ -4166,8 +4197,10 @@ async function handleCompletePdfBackfillBatch(body: Record<string, unknown>) {
   // Count remaining after the inserts above, then use that as the authoritative
   // completion signal. The initial total can become stale if files are sampled
   // outside this job while it is running.
-  const { data: countRow2 } = await db.rpc("count_pdf_backfill_remaining");
-  const remaining = (countRow2 as number) ?? 0;
+  // An unreadable count must not read as zero, which would end the run as completed.
+  const left = rowOrThrow(await db.rpc("count_pdf_backfill_remaining"), "the number of PDFs left");
+  if (left == null) return err("The number of PDFs left could not be counted.", 500);
+  const remaining = left as number;
 
   // Per-method outcome tallies (deltas for this batch) for the UI summary.
   const statsDelta: Record<string, number> = {};
@@ -4297,15 +4330,13 @@ async function handleCompleteAiSentinelScan(body: Record<string, unknown>) {
       extraction_error: null,
       thumbnail_url: null,
     }));
-    const { error } = await db.rpc("bulk_insert_pdf_text_samples", { p_rows: rows });
-    if (error) console.error("[complete-ai-sentinel-scan] bulk insert error:", error);
+    okOrThrow(await db.rpc("bulk_insert_pdf_text_samples", { p_rows: rows }), "the files found by the scan");
   }
 
   // Read current scan state
-  const { data: scanRow } = await db.from("admin_config").select("value").eq("key", "AI_SENTINEL_SCAN_REQUEST").maybeSingle();
-  if (!scanRow?.value) return json({ ok: true });
+  const scan = await readRequest(db, "AI_SENTINEL_SCAN_REQUEST");
+  if (!scan) return json({ ok: true });
 
-  const scan = scanRow.value as Record<string, unknown>;
   const totalAiForScan = (scan.total_ai as number) ?? 999_999;
   const target = (scan.target as number) || totalAiForScan;
   const batchSize = (scan.batch_size as number) ?? AI_SENTINEL_BATCH_SIZE;
@@ -4316,34 +4347,45 @@ async function handleCompleteAiSentinelScan(body: Record<string, unknown>) {
   const done = newProcessed >= totalAiForScan || results.length < batchSize;
 
   if (done) {
-    await db.from("admin_config").upsert({
-      key: "AI_SENTINEL_SCAN_REQUEST",
-      value: { ...scan, status: "completed", found: newFound, processed: newProcessed, completed_at: new Date().toISOString() },
-      updated_at: new Date().toISOString(),
+    await saveRequest(db, "AI_SENTINEL_SCAN_REQUEST", {
+      ...scan,
+      status: "completed",
+      found: newFound,
+      processed: newProcessed,
+      completed_at: new Date().toISOString(),
     });
   } else {
     // Advance: fetch next batch after last_id (keyset pagination — O(1) on PK index)
-    const { data: nextBatch } = await db
-      .from("assets")
-      .select("id, filename, relative_path")
-      .eq("file_type", "ai")
-      .eq("is_deleted", false)
-      .gt("id", lastId ?? "00000000-0000-0000-0000-000000000000")
-      .order("id", { ascending: true })
-      .limit(batchSize);
+    // A failed read stops here, so the scan is not marked completed by mistake.
+    const nextBatch = rowOrThrow(
+      await db
+        .from("assets")
+        .select("id, filename, relative_path")
+        .eq("file_type", "ai")
+        .eq("is_deleted", false)
+        .gt("id", lastId ?? "00000000-0000-0000-0000-000000000000")
+        .order("id", { ascending: true })
+        .limit(batchSize),
+      "the next files to scan",
+    );
 
     if (!nextBatch || nextBatch.length === 0) {
-      await db.from("admin_config").upsert({
-        key: "AI_SENTINEL_SCAN_REQUEST",
-        value: { ...scan, status: "completed", found: newFound, processed: newProcessed, completed_at: new Date().toISOString() },
-        updated_at: new Date().toISOString(),
+      await saveRequest(db, "AI_SENTINEL_SCAN_REQUEST", {
+        ...scan,
+        status: "completed",
+        found: newFound,
+        processed: newProcessed,
+        completed_at: new Date().toISOString(),
       });
     } else {
       const nextLastId = nextBatch[nextBatch.length - 1].id as string;
-      await db.from("admin_config").upsert({
-        key: "AI_SENTINEL_SCAN_REQUEST",
-        value: { ...scan, status: "scanning", found: newFound, processed: newProcessed, batch: nextBatch, last_id: nextLastId },
-        updated_at: new Date().toISOString(),
+      await saveRequest(db, "AI_SENTINEL_SCAN_REQUEST", {
+        ...scan,
+        status: "scanning",
+        found: newFound,
+        processed: newProcessed,
+        batch: nextBatch,
+        last_id: nextLastId,
       });
     }
   }
@@ -4364,21 +4406,23 @@ async function handleCompleteBlankThumbCleanup(body: Record<string, unknown>) {
   // Clear thumbnail_url and set thumbnail_error for blank assets
   if (blankResults.length > 0) {
     const blankIds = blankResults.map((r) => r.asset_id);
-    await db.from("assets").update({ thumbnail_url: null, thumbnail_error: "blank_render" }).in("id", blankIds);
+    okOrThrow(await db.from("assets").update({ thumbnail_url: null, thumbnail_error: "blank_render" }).in("id", blankIds), "the blank thumbnails");
 
     // Permanently ignore blank .ai files
     const blankAiFiles = blankResults.filter((r) => r.file_type === "ai");
     if (blankAiFiles.length > 0) {
       const ignoreRows = blankAiFiles.map((r) => ({ relative_path: r.relative_path, reason: "blank_render" }));
-      await db.from("scanner_ai_ignores").upsert(ignoreRows, { onConflict: "relative_path", ignoreDuplicates: true });
+      okOrThrow(
+        await db.from("scanner_ai_ignores").upsert(ignoreRows, { onConflict: "relative_path", ignoreDuplicates: true }),
+        "the files to ignore",
+      );
     }
   }
 
   // Read current state and advance
-  const { data: reqRow } = await db.from("admin_config").select("value").eq("key", "BLANK_THUMB_CLEANUP_REQUEST").maybeSingle();
-  if (!reqRow?.value) return json({ ok: true });
+  const req = await readRequest(db, "BLANK_THUMB_CLEANUP_REQUEST");
+  if (!req) return json({ ok: true });
 
-  const req = reqRow.value as Record<string, unknown>;
   const total = (req.total as number) ?? 0;
   const newProcessed = ((req.processed as number) ?? 0) + results.length;
   const newCleaned = ((req.cleaned as number) ?? 0) + blankResults.length;
@@ -4388,33 +4432,32 @@ async function handleCompleteBlankThumbCleanup(body: Record<string, unknown>) {
   const done = newProcessed >= total || results.length < BLANK_THUMB_BATCH_SIZE_AGENT;
 
   if (done) {
-    await db.from("admin_config").upsert({
-      key: "BLANK_THUMB_CLEANUP_REQUEST",
-      value: { ...req, status: "completed", processed: newProcessed, cleaned: newCleaned, completed_at: nowIso },
-      updated_at: nowIso,
-    });
+    await saveRequest(db, "BLANK_THUMB_CLEANUP_REQUEST", { ...req, status: "completed", processed: newProcessed, cleaned: newCleaned, completed_at: nowIso });
   } else {
-    const { data: nextBatch } = await db
-      .from("assets")
-      .select("id, thumbnail_url, file_type, relative_path")
-      .not("thumbnail_url", "is", null)
-      .eq("is_deleted", false)
-      .gt("id", lastId ?? "00000000-0000-0000-0000-000000000000")
-      .order("id", { ascending: true })
-      .limit(BLANK_THUMB_BATCH_SIZE_AGENT);
+    // A failed read stops here, so the cleanup is not marked completed by mistake.
+    const nextBatch = rowOrThrow(
+      await db
+        .from("assets")
+        .select("id, thumbnail_url, file_type, relative_path")
+        .not("thumbnail_url", "is", null)
+        .eq("is_deleted", false)
+        .gt("id", lastId ?? "00000000-0000-0000-0000-000000000000")
+        .order("id", { ascending: true })
+        .limit(BLANK_THUMB_BATCH_SIZE_AGENT),
+      "the next thumbnails to check",
+    );
 
     if (!nextBatch || nextBatch.length === 0) {
-      await db.from("admin_config").upsert({
-        key: "BLANK_THUMB_CLEANUP_REQUEST",
-        value: { ...req, status: "completed", processed: newProcessed, cleaned: newCleaned, completed_at: nowIso },
-        updated_at: nowIso,
-      });
+      await saveRequest(db, "BLANK_THUMB_CLEANUP_REQUEST", { ...req, status: "completed", processed: newProcessed, cleaned: newCleaned, completed_at: nowIso });
     } else {
       const nextLastId = nextBatch[nextBatch.length - 1].id as string;
-      await db.from("admin_config").upsert({
-        key: "BLANK_THUMB_CLEANUP_REQUEST",
-        value: { ...req, status: "scanning", processed: newProcessed, cleaned: newCleaned, batch: nextBatch, last_id: nextLastId },
-        updated_at: nowIso,
+      await saveRequest(db, "BLANK_THUMB_CLEANUP_REQUEST", {
+        ...req,
+        status: "scanning",
+        processed: newProcessed,
+        cleaned: newCleaned,
+        batch: nextBatch,
+        last_id: nextLastId,
       });
     }
   }
@@ -4452,8 +4495,7 @@ async function handleCompletePdfTextSample(body: Record<string, unknown>) {
   }
 
   // Read existing request to get mode and ai_sentinel state
-  const { data: existingReq } = await db.from("admin_config").select("value").eq("key", "PDF_TEXT_SAMPLE_REQUEST").maybeSingle();
-  const existingValue = (existingReq?.value as Record<string, unknown>) ?? {};
+  const existingValue = await readRequest(db, "PDF_TEXT_SAMPLE_REQUEST") ?? {};
   const mode = (existingValue.mode as string) ?? "sample";
   const nowIso = new Date().toISOString();
 
@@ -4466,65 +4508,53 @@ async function handleCompletePdfTextSample(body: Record<string, unknown>) {
     const newProcessed = prevProcessed + rows.length;
 
     // Count sentinel files found so far across all batches
-    const { count: sentinelCount } = await db
+    const counted = await db
       .from("pdf_text_samples")
       .select("*", { count: "exact", head: true })
       .like("extracted_text", "%saved without PDF Content%");
+    rowOrThrow(counted, "the number of files found");
 
-    const found = sentinelCount ?? 0;
+    const found = counted.count ?? 0;
 
     // Update AI_SENTINEL_SCAN_REQUEST progress tracker
-    const { data: scanRow } = await db.from("admin_config").select("value").eq("key", "AI_SENTINEL_SCAN_REQUEST").maybeSingle();
-    const scan = (scanRow?.value as Record<string, unknown>) ?? {};
+    const scan = await readRequest(db, "AI_SENTINEL_SCAN_REQUEST") ?? {};
 
     const done = newProcessed >= totalAi || rows.length < batchSize;
 
     if (done) {
-      await db.from("admin_config").upsert({
-        key: "PDF_TEXT_SAMPLE_REQUEST",
-        value: { status: "completed", completed_at: nowIso, count: rows.length, mode },
-        updated_at: nowIso,
-      });
-      await db.from("admin_config").upsert({
-        key: "AI_SENTINEL_SCAN_REQUEST",
-        value: { ...scan, status: "completed", found, processed: newProcessed, completed_at: nowIso },
-        updated_at: nowIso,
-      });
+      await saveRequest(db, "PDF_TEXT_SAMPLE_REQUEST", { status: "completed", completed_at: nowIso, count: rows.length, mode });
+      await saveRequest(db, "AI_SENTINEL_SCAN_REQUEST", { ...scan, status: "completed", found, processed: newProcessed, completed_at: nowIso });
     } else {
       // Advance: next batch after last_id (use same batch_size as the original request)
-      const { data: nextBatch } = await db
-        .from("assets")
-        .select("id, filename, relative_path")
-        .eq("file_type", "ai")
-        .eq("is_deleted", false)
-        .gt("id", lastId ?? "00000000-0000-0000-0000-000000000000")
-        .order("id", { ascending: true })
-        .limit(batchSize);
+      // A failed read stops here, so the scan is not marked completed by mistake.
+      const nextBatch = rowOrThrow(
+        await db
+          .from("assets")
+          .select("id, filename, relative_path")
+          .eq("file_type", "ai")
+          .eq("is_deleted", false)
+          .gt("id", lastId ?? "00000000-0000-0000-0000-000000000000")
+          .order("id", { ascending: true })
+          .limit(batchSize),
+        "the next files to scan",
+      );
 
       if (!nextBatch || nextBatch.length === 0) {
-        await db.from("admin_config").upsert({
-          key: "PDF_TEXT_SAMPLE_REQUEST",
-          value: { status: "completed", completed_at: nowIso, count: rows.length, mode },
-          updated_at: nowIso,
-        });
-        await db.from("admin_config").upsert({
-          key: "AI_SENTINEL_SCAN_REQUEST",
-          value: { ...scan, status: "completed", found, processed: newProcessed, completed_at: nowIso },
-          updated_at: nowIso,
-        });
+        await saveRequest(db, "PDF_TEXT_SAMPLE_REQUEST", { status: "completed", completed_at: nowIso, count: rows.length, mode });
+        await saveRequest(db, "AI_SENTINEL_SCAN_REQUEST", { ...scan, status: "completed", found, processed: newProcessed, completed_at: nowIso });
       } else {
         const nextLastId = nextBatch[nextBatch.length - 1].id as string;
         // Queue next batch — heartbeat dispatch will pick this up and send to bridge agent
-        await db.from("admin_config").upsert({
-          key: "PDF_TEXT_SAMPLE_REQUEST",
-          value: { ...existingValue, status: "pending", found, processed: newProcessed, last_id: nextLastId, assets: nextBatch, requested_at: nowIso },
-          updated_at: nowIso,
+        await saveRequest(db, "PDF_TEXT_SAMPLE_REQUEST", {
+          ...existingValue,
+          status: "pending",
+          found,
+          processed: newProcessed,
+          last_id: nextLastId,
+          assets: nextBatch,
+          requested_at: nowIso,
         });
-        await db.from("admin_config").upsert({
-          key: "AI_SENTINEL_SCAN_REQUEST",
-          value: { ...scan, status: "scanning", found, processed: newProcessed, total_ai: totalAi },
-          updated_at: nowIso,
-        });
+        await saveRequest(db, "AI_SENTINEL_SCAN_REQUEST", { ...scan, status: "scanning", found, processed: newProcessed, total_ai: totalAi });
       }
     }
 
@@ -4533,11 +4563,7 @@ async function handleCompletePdfTextSample(body: Record<string, unknown>) {
   }
 
   // Standard (non-sentinel) completion
-  await db.from("admin_config").upsert({
-    key: "PDF_TEXT_SAMPLE_REQUEST",
-    value: { status: "completed", completed_at: nowIso, count: rows.length, mode },
-    updated_at: nowIso,
-  });
+  await saveRequest(db, "PDF_TEXT_SAMPLE_REQUEST", { status: "completed", completed_at: nowIso, count: rows.length, mode });
 
   console.log(`[complete-pdf-text-sample] Stored ${rows.length} results`);
   return json({ ok: true });
@@ -4851,13 +4877,16 @@ async function handleReportCheckinVerification(body: Record<string, unknown>) {
     return err("outcome must be one of: verified, not_ready, mismatch, resolved", 400);
   }
 
-  const { data: checkout } = await db
-    .from("asset_checkouts")
-    .select(
-      "id, asset_id, status, verify_attempts, verify_deadline_at, verify_resolve_at, verify_last_attempt_at, verify_failed_at, redrive_count, redrive_requested",
-    )
-    .eq("id", checkoutId)
-    .maybeSingle();
+  const checkout = rowOrThrow(
+    await db
+      .from("asset_checkouts")
+      .select(
+        "id, asset_id, status, verify_attempts, verify_deadline_at, verify_resolve_at, verify_last_attempt_at, verify_failed_at, redrive_count, redrive_requested",
+      )
+      .eq("id", checkoutId)
+      .maybeSingle(),
+    "the checkout",
+  );
 
   if (!checkout) return err("Checkout not found", 404);
   // Only act on checkouts still awaiting verification. If it already moved on
@@ -4896,27 +4925,31 @@ async function handleReportCheckinVerification(body: Record<string, unknown>) {
     const finalHash = (body.final_hash as string | null) ?? null;
     const finalSize = (body.final_size as number | null) ?? null;
 
-    await db.from("asset_checkouts").update({
-      ...deadlineShift,
-      status: "complete",
-      checked_in_at: nowIso,
-      verified_at: nowIso,
-      final_hash: finalHash,
-      final_size: finalSize,
-      verify_failed_at: null,
-      verify_error: null,
-      redrive_requested: false,
-      resolution: (checkout.redrive_count ?? 0) > 0 ? "verified_late" : "verified",
-      verify_attempts: (checkout.verify_attempts ?? 0) + 1,
-    }).eq("id", checkoutId);
-
-    // Now that the file is confirmed on disk, advance the asset's canonical state.
+    // Now that the file is confirmed on disk, advance the asset's canonical state. Do it
+    // before the checkout is released: once "complete", a repeated report does nothing.
     if (finalHash || finalSize) {
       const assetUpdate: Record<string, unknown> = { updated_at: nowIso };
       if (finalHash) assetUpdate.quick_hash = finalHash;
       if (finalSize) assetUpdate.file_size = finalSize;
-      await db.from("assets").update(assetUpdate).eq("id", checkout.asset_id);
+      okOrThrow(await db.from("assets").update(assetUpdate).eq("id", checkout.asset_id), "the checked-in file");
     }
+
+    okOrThrow(
+      await db.from("asset_checkouts").update({
+        ...deadlineShift,
+        status: "complete",
+        checked_in_at: nowIso,
+        verified_at: nowIso,
+        final_hash: finalHash,
+        final_size: finalSize,
+        verify_failed_at: null,
+        verify_error: null,
+        redrive_requested: false,
+        resolution: (checkout.redrive_count ?? 0) > 0 ? "verified_late" : "verified",
+        verify_attempts: (checkout.verify_attempts ?? 0) + 1,
+      }).eq("id", checkoutId),
+      "the check-in",
+    );
 
     return json({ ok: true, checkout_id: checkoutId, status: "complete" });
   }
@@ -4940,17 +4973,20 @@ async function handleReportCheckinVerification(body: Record<string, unknown>) {
         "Check-in could not be confirmed in time; an unverified file is on the server. An admin has been notified. Your work is saved locally — please check in again.",
       missing: "Check-in could not be confirmed in time; the file never fully arrived. Your work is saved locally — please check in again.",
     };
-    await db.from("asset_checkouts").update({
-      ...deadlineShift,
-      status: "error",
-      verify_failed_at: (checkout.verify_failed_at as string | null) ?? nowIso,
-      resolution: resolutionByState[diskState] ?? "unverified_released_unknown",
-      redrive_requested: false,
-      error_message: messageByState[diskState] ??
-        "Check-in could not be confirmed and the lock was released. Your work is saved locally — please check in again.",
-      verify_error: `auto-resolved: ${diskState}`,
-      verify_attempts: (checkout.verify_attempts ?? 0) + 1,
-    }).eq("id", checkoutId);
+    okOrThrow(
+      await db.from("asset_checkouts").update({
+        ...deadlineShift,
+        status: "error",
+        verify_failed_at: (checkout.verify_failed_at as string | null) ?? nowIso,
+        resolution: resolutionByState[diskState] ?? "unverified_released_unknown",
+        redrive_requested: false,
+        error_message: messageByState[diskState] ??
+          "Check-in could not be confirmed and the lock was released. Your work is saved locally — please check in again.",
+        verify_error: `auto-resolved: ${diskState}`,
+        verify_attempts: (checkout.verify_attempts ?? 0) + 1,
+      }).eq("id", checkoutId),
+      "the released check-in",
+    );
 
     return json({ ok: true, checkout_id: checkoutId, status: "error", resolution: diskState });
   }
@@ -4979,7 +5015,7 @@ async function handleReportCheckinVerification(body: Record<string, unknown>) {
     }
   }
 
-  await db.from("asset_checkouts").update(update).eq("id", checkoutId);
+  okOrThrow(await db.from("asset_checkouts").update(update).eq("id", checkoutId), "the check-in status");
 
   return json({
     ok: true,

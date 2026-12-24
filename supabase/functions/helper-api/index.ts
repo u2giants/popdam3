@@ -16,6 +16,7 @@
  */
 
 import { requireAdmin } from "../_shared/admin-auth.ts";
+import { okOrThrow, rowOrThrow } from "../_shared/db-result.ts";
 import { corsServe, err, json } from "../_shared/http.ts";
 import { serviceClient } from "../_shared/service-client.ts";
 import { createClient } from "../_shared/supabase-js.ts";
@@ -37,16 +38,20 @@ const VERIFY_RESOLVE_MS = 2 * 60 * 60 * 1000; // T2: 2 hours
 // deployed dark and activated only once the bridge agent that does the verifying
 // is confirmed live on the Synology — otherwise check-ins would park in
 // 'verifying' with nothing to confirm them. When off, Seafile check-ins complete
-// immediately, exactly as before.
+// immediately, exactly as before. If the flag cannot be read the check-in fails and
+// the helper tries again: guessing "off" would skip the verification.
 async function isCheckinVerificationEnabled(
   db: ReturnType<typeof serviceClient>,
 ): Promise<boolean> {
-  const { data } = await db
-    .from("admin_config")
-    .select("value")
-    .eq("key", "CHECKIN_VERIFICATION_ENABLED")
-    .maybeSingle();
-  const v = data?.value as unknown;
+  const row = rowOrThrow(
+    await db
+      .from("admin_config")
+      .select("value")
+      .eq("key", "CHECKIN_VERIFICATION_ENABLED")
+      .maybeSingle(),
+    "the check-in verification setting",
+  );
+  const v = row?.value as unknown;
   return v === true || v === "true" || (typeof v === "object" && v !== null && (v as { enabled?: boolean }).enabled === true);
 }
 
@@ -98,18 +103,18 @@ async function handleRegisterDevice(req: Request): Promise<Response> {
 
   if (device_id) {
     // Update existing device
-    const { data, error } = await db
-      .from("helper_devices")
-      .update({ device_name, helper_version, last_seen_at: new Date().toISOString() })
-      .eq("id", device_id)
-      .eq("user_id", userId)
-      .select("id")
-      .single();
-    if (error || !data) {
-      // Not found — fall through to insert
-    } else {
-      return json({ ok: true, device_id: data.id });
-    }
+    const { data: known } = okOrThrow(
+      await db
+        .from("helper_devices")
+        .update({ device_name, helper_version, last_seen_at: new Date().toISOString() })
+        .eq("id", device_id)
+        .eq("user_id", userId)
+        .select("id")
+        .maybeSingle(),
+      "this computer's registration",
+    );
+    if (known) return json({ ok: true, device_id: known.id });
+    // Not found — fall through to insert
   }
 
   // Insert new device
@@ -128,19 +133,22 @@ async function handleGetConfig(_req: Request): Promise<Response> {
   const db = serviceClient();
 
   // Load config from admin_config — root_mappings derived from SCAN_ROOTS (same source the bridge agent uses)
-  const { data: rows } = await db
-    .from("admin_config")
-    .select("key, value")
-    .in("key", [
-      "SCAN_ROOTS",
-      "HELPER_SYNOLOGY_URL",
-      "HELPER_SYNOLOGY_PORT",
-      "HELPER_DAM_URL",
-      "HELPER_SEAFILE_PREFERRED",
-      "HELPER_SEAFILE_LIBRARIES",
-      "HELPER_SEAFILE_SERVER_URL",
-      "HELPER_SYNOLOGY_FALLBACK_ALLOWED",
-    ]);
+  const rows = rowOrThrow(
+    await db
+      .from("admin_config")
+      .select("key, value")
+      .in("key", [
+        "SCAN_ROOTS",
+        "HELPER_SYNOLOGY_URL",
+        "HELPER_SYNOLOGY_PORT",
+        "HELPER_DAM_URL",
+        "HELPER_SEAFILE_PREFERRED",
+        "HELPER_SEAFILE_LIBRARIES",
+        "HELPER_SEAFILE_SERVER_URL",
+        "HELPER_SYNOLOGY_FALLBACK_ALLOWED",
+      ]),
+    "the helper settings",
+  );
 
   const cfg: Record<string, unknown> = {};
   for (const row of rows ?? []) {
@@ -198,20 +206,26 @@ async function handleCreateToken(req: Request): Promise<Response> {
 
   // For checkout, verify asset exists and is not already locked
   if (action === "checkout" && asset_id) {
-    const { data: asset } = await db
-      .from("assets")
-      .select("id, filename, relative_path, quick_hash, file_size")
-      .eq("id", asset_id)
-      .eq("is_deleted", false)
-      .single();
+    const asset = rowOrThrow(
+      await db
+        .from("assets")
+        .select("id, filename, relative_path, quick_hash, file_size")
+        .eq("id", asset_id)
+        .eq("is_deleted", false)
+        .maybeSingle(),
+      "the file",
+    );
     if (!asset) return err("Asset not found or deleted");
 
-    const { data: existing } = await db
-      .from("asset_checkouts")
-      .select("id, user_id")
-      .eq("asset_id", asset_id)
-      .in("status", ["active", "checkin_queued", "uploading", "verifying"])
-      .maybeSingle();
+    const existing = rowOrThrow(
+      await db
+        .from("asset_checkouts")
+        .select("id, user_id")
+        .eq("asset_id", asset_id)
+        .in("status", ["active", "checkin_queued", "uploading", "verifying"])
+        .maybeSingle(),
+      "who has this file checked out",
+    );
 
     if (existing && existing.user_id !== userId) {
       return err("Asset is currently checked out by another user", 409);
@@ -251,15 +265,18 @@ async function handleStartCheckout(req: Request): Promise<Response> {
   const db = serviceClient();
 
   // Validate and consume token
-  const { data: tok, error: tokErr } = await db
-    .from("helper_tokens")
-    .select("*")
-    .eq("id", token)
-    .eq("user_id", userId)
-    .eq("action", "checkout")
-    .single();
+  const tok = rowOrThrow(
+    await db
+      .from("helper_tokens")
+      .select("*")
+      .eq("id", token)
+      .eq("user_id", userId)
+      .eq("action", "checkout")
+      .maybeSingle(),
+    "the checkout link",
+  );
 
-  if (tokErr || !tok) return err("Invalid or expired token", 401);
+  if (!tok) return err("Invalid or expired token", 401);
   if (tok.consumed_at) return err("Token already used", 401);
   if (new Date(tok.expires_at) < new Date()) return err("Token expired", 401);
   if (tok.asset_id && asset_id && tok.asset_id !== asset_id) {
@@ -283,20 +300,26 @@ async function handleStartCheckout(req: Request): Promise<Response> {
   if (!claimed || claimed.length === 0) return err("Token already used", 401);
 
   // Load asset
-  const { data: asset } = await db
-    .from("assets")
-    .select("id, filename, relative_path, quick_hash, file_size, is_deleted")
-    .eq("id", resolvedAssetId)
-    .single();
+  const asset = rowOrThrow(
+    await db
+      .from("assets")
+      .select("id, filename, relative_path, quick_hash, file_size, is_deleted")
+      .eq("id", resolvedAssetId)
+      .maybeSingle(),
+    "the file",
+  );
   if (!asset || asset.is_deleted) return err("Asset not found");
 
   // Check for conflicting active checkout
-  const { data: existing } = await db
-    .from("asset_checkouts")
-    .select("id, user_id")
-    .eq("asset_id", resolvedAssetId)
-    .in("status", ["active", "checkin_queued", "uploading", "verifying"])
-    .maybeSingle();
+  const existing = rowOrThrow(
+    await db
+      .from("asset_checkouts")
+      .select("id, user_id")
+      .eq("asset_id", resolvedAssetId)
+      .in("status", ["active", "checkin_queued", "uploading", "verifying"])
+      .maybeSingle(),
+    "who has this file checked out",
+  );
 
   if (existing && existing.user_id !== userId) {
     return err("Asset is checked out by another user", 409);
@@ -305,6 +328,19 @@ async function handleStartCheckout(req: Request): Promise<Response> {
     // Already checked out by this user — token already consumed above; return existing checkout
     return json({ ok: true, checkout_id: existing.id, already_open: true, asset });
   }
+
+  // Load root mappings from the same source as /config so Synology fallback and
+  // preferred-Synology checkouts do not depend on a stale HELPER_ROOT_MAPPINGS key.
+  // Read them before the checkout exists, so a failure leaves nothing checked out.
+  const cfgRow = rowOrThrow(
+    await db
+      .from("admin_config")
+      .select("value")
+      .eq("key", "SCAN_ROOTS")
+      .maybeSingle(),
+    "the scan folders",
+  );
+  const rootMappings = rootMappingsFromScanRoots(cfgRow?.value);
 
   // Create checkout record
   const { data: checkout, error: coErr } = await db
@@ -326,20 +362,13 @@ async function handleStartCheckout(req: Request): Promise<Response> {
     return err(`Failed to create checkout: ${coErr.message}`, 500);
   }
 
-  // Link the (already consumed) token to the checkout
-  await db
+  // Link the (already consumed) token to the checkout. A record only: nothing reads
+  // the link, and the file is already checked out, so a failure must not stop here.
+  const { error: linkErr } = await db
     .from("helper_tokens")
     .update({ checkout_id: checkout.id })
     .eq("id", token);
-
-  // Load root mappings from the same source as /config so Synology fallback and
-  // preferred-Synology checkouts do not depend on a stale HELPER_ROOT_MAPPINGS key.
-  const { data: cfgRow } = await db
-    .from("admin_config")
-    .select("value")
-    .eq("key", "SCAN_ROOTS")
-    .maybeSingle();
-  const rootMappings = rootMappingsFromScanRoots(cfgRow?.value);
+  if (linkErr) console.error(`[helper-api] token not linked to checkout ${checkout.id}: ${linkErr.message}`);
 
   return json({
     ok: true,
@@ -356,6 +385,19 @@ async function handleStartCheckout(req: Request): Promise<Response> {
   });
 }
 
+async function readSynologyConfig(db: ReturnType<typeof serviceClient>): Promise<Record<string, string>> {
+  const rows = rowOrThrow(
+    await db
+      .from("admin_config")
+      .select("key, value")
+      .in("key", ["HELPER_SYNOLOGY_URL", "HELPER_SYNOLOGY_PORT"]),
+    "the file server settings",
+  );
+  const cfg: Record<string, string> = {};
+  for (const r of rows ?? []) cfg[r.key] = r.value;
+  return cfg;
+}
+
 async function handlePrepareCheckin(req: Request): Promise<Response> {
   const userId = await getUserId(req);
   if (!userId) return err("Unauthorized", 401);
@@ -366,17 +408,23 @@ async function handlePrepareCheckin(req: Request): Promise<Response> {
 
   const db = serviceClient();
 
-  const { data: checkout } = await db
-    .from("asset_checkouts")
-    .select("*, assets(id, filename, relative_path, quick_hash, file_size)")
-    .eq("id", checkout_id)
-    .eq("user_id", userId)
-    .single();
+  const checkout = rowOrThrow(
+    await db
+      .from("asset_checkouts")
+      .select("*, assets(id, filename, relative_path, quick_hash, file_size)")
+      .eq("id", checkout_id)
+      .eq("user_id", userId)
+      .maybeSingle(),
+    "the checkout",
+  );
 
   if (!checkout) return err("Checkout not found or not owned by you", 404);
   if (!["active", "error"].includes(checkout.status)) {
     return err(`Checkout is in status '${checkout.status}', cannot prepare check-in`);
   }
+
+  // Read before the status changes: a queued check-in cannot be prepared again.
+  const cfg = await readSynologyConfig(db);
 
   // Mark as checkin_queued
   const { error: queueErr } = await db
@@ -384,14 +432,6 @@ async function handlePrepareCheckin(req: Request): Promise<Response> {
     .update({ status: "checkin_queued", checkin_hash: snapshot_hash ?? null, checkin_size: snapshot_size ?? null })
     .eq("id", checkout_id);
   if (queueErr) return err(queueErr.message, 500);
-
-  // Load Synology config
-  const { data: cfgRows } = await db
-    .from("admin_config")
-    .select("key, value")
-    .in("key", ["HELPER_SYNOLOGY_URL", "HELPER_SYNOLOGY_PORT"]);
-  const cfg: Record<string, string> = {};
-  for (const r of cfgRows ?? []) cfg[r.key] = r.value;
 
   const asset = (checkout as any).assets;
 
@@ -434,28 +474,29 @@ async function handleRedrive(req: Request): Promise<Response> {
 
   const db = serviceClient();
 
-  const { data: checkout } = await db
-    .from("asset_checkouts")
-    .select("id, status, assets(relative_path, filename)")
-    .eq("id", checkout_id)
-    .eq("user_id", userId)
-    .single();
+  const checkout = rowOrThrow(
+    await db
+      .from("asset_checkouts")
+      .select("id, status, assets(relative_path, filename)")
+      .eq("id", checkout_id)
+      .eq("user_id", userId)
+      .maybeSingle(),
+    "the checkout",
+  );
 
   if (!checkout) return err("Checkout not found", 404);
   if (checkout.status !== "verifying") {
     return err(`Checkout is in status '${checkout.status}', cannot re-drive`);
   }
 
-  await db.from("asset_checkouts")
-    .update({ redrive_requested: false })
-    .eq("id", checkout_id);
+  const cfg = await readSynologyConfig(db);
 
-  const { data: cfgRows } = await db
-    .from("admin_config")
-    .select("key, value")
-    .in("key", ["HELPER_SYNOLOGY_URL", "HELPER_SYNOLOGY_PORT"]);
-  const cfg: Record<string, string> = {};
-  for (const r of cfgRows ?? []) cfg[r.key] = r.value;
+  okOrThrow(
+    await db.from("asset_checkouts")
+      .update({ redrive_requested: false })
+      .eq("id", checkout_id),
+    "the repeated upload",
+  );
 
   const asset = (checkout as any).assets;
 
@@ -486,24 +527,30 @@ async function handleRedriveComplete(req: Request): Promise<Response> {
 
   const db = serviceClient();
 
-  const { data: checkout } = await db
-    .from("asset_checkouts")
-    .select("id, status, redrive_count")
-    .eq("id", checkout_id)
-    .eq("user_id", userId)
-    .single();
+  const checkout = rowOrThrow(
+    await db
+      .from("asset_checkouts")
+      .select("id, status, redrive_count")
+      .eq("id", checkout_id)
+      .eq("user_id", userId)
+      .maybeSingle(),
+    "the checkout",
+  );
 
   if (!checkout) return err("Checkout not found", 404);
   if (checkout.status !== "verifying") {
     return json({ ok: true, checkout_id, status: checkout.status, noop: true });
   }
 
-  await db.from("asset_checkouts").update({
-    redrive_count: (checkout.redrive_count ?? 0) + 1,
-    redrive_requested: false,
-    verify_failed_at: null,
-    verify_error: null,
-  }).eq("id", checkout_id);
+  okOrThrow(
+    await db.from("asset_checkouts").update({
+      redrive_count: (checkout.redrive_count ?? 0) + 1,
+      redrive_requested: false,
+      verify_failed_at: null,
+      verify_error: null,
+    }).eq("id", checkout_id),
+    "the repeated upload",
+  );
 
   return json({ ok: true, checkout_id });
 }
@@ -518,18 +565,21 @@ async function handleDiscard(req: Request): Promise<Response> {
 
   const db = serviceClient();
 
-  const { data: checkout } = await db
-    .from("asset_checkouts")
-    .select("id, status")
-    .eq("id", checkout_id)
-    .eq("user_id", userId)
-    .single();
+  const checkout = rowOrThrow(
+    await db
+      .from("asset_checkouts")
+      .select("id, status")
+      .eq("id", checkout_id)
+      .eq("user_id", userId)
+      .maybeSingle(),
+    "the checkout",
+  );
 
   if (!checkout) return err("Checkout not found", 404);
   if (checkout.status === "complete") return err("Cannot discard a completed checkout");
   if (checkout.status === "discarded") return json({ ok: true, checkout_id });
 
-  await db.from("asset_checkouts").update({ status: "discarded" }).eq("id", checkout_id);
+  okOrThrow(await db.from("asset_checkouts").update({ status: "discarded" }).eq("id", checkout_id), "the discarded checkout");
 
   return json({ ok: true, checkout_id });
 }
@@ -563,15 +613,20 @@ async function handleHeartbeat(req: Request): Promise<Response> {
       .update(update)
       .eq("id", checkout_id)
       .eq("user_id", userId);
-    await (update.status ? heartbeatQuery.in("status", ["active", "checkin_queued", "uploading", "verifying"]) : heartbeatQuery);
+    okOrThrow(
+      await (update.status ? heartbeatQuery.in("status", ["active", "checkin_queued", "uploading", "verifying"]) : heartbeatQuery),
+      "the checkout status",
+    );
   }
 
   if (device_id) {
-    await db
+    // For display only. Installed helpers skip their check-in follow-up when a heartbeat fails.
+    const { error: seenErr } = await db
       .from("helper_devices")
       .update({ last_seen_at: new Date().toISOString() })
       .eq("id", device_id)
       .eq("user_id", userId);
+    if (seenErr) console.error(`[helper-api] last-seen time not saved: ${seenErr.message}`);
   }
 
   return json({ ok: true });
@@ -628,7 +683,7 @@ async function handleAdminForceDiscard(req: Request): Promise<Response> {
 
 // ── Router ────────────────────────────────────────────────────────────────────
 
-corsServe(async (req: Request): Promise<Response> => {
+async function route(req: Request): Promise<Response> {
   const url = new URL(req.url);
   const path = url.pathname.replace(/^\/helper-api/, "");
   const method = req.method;
@@ -647,4 +702,13 @@ corsServe(async (req: Request): Promise<Response> => {
   if (method === "POST" && path === "/admin/force-discard") return handleAdminForceDiscard(req);
 
   return err("Not found", 404);
+}
+
+corsServe(async (req: Request): Promise<Response> => {
+  try {
+    return await route(req);
+  } catch (e) {
+    console.error("helper-api error:", e);
+    return err(e instanceof Error ? e.message : "Internal server error", 500);
+  }
 });
