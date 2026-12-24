@@ -21,7 +21,7 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Fix the 24 missing-value errors | ⬜ open | helper-ok | none yet |
+| 1 | Fix the 24 missing-value errors | ✅ merged | helper-ok | [#2094](https://github.com/u2giants/popdam3/pull/2094), `cf22cd81`. 27 places, not 24: `noImplicitAny: false` had hidden three. Signed-in check open |
 | 2 | Remove the 63 unused items | ⬜ open | helper-ok | none yet |
 | 3 | Turn the settings on | ⬜ open | helper-ok | none yet |
 | 4 | Remove unused files | ⬜ open | lead-only | none yet |
