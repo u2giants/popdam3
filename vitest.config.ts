@@ -38,11 +38,16 @@ export default defineConfig({
         // The bridge agent consumes this package as a built tarball; tests
         // read its source directly so no build step is needed first.
         resolve: {
-          alias: {
-            "@": path.resolve(__dirname, "./src"),
-            "@popdam/path-filters": path.resolve(__dirname, "packages/path-filters/index.ts"),
-            "@shared": path.resolve(__dirname, "apps/popdam-helper/src/shared"),
-          },
+          alias: [
+            { find: "@", replacement: path.resolve(__dirname, "./src") },
+            { find: "@popdam/path-filters", replacement: path.resolve(__dirname, "packages/path-filters/index.ts") },
+            { find: "@shared", replacement: path.resolve(__dirname, "apps/popdam-helper/src/shared") },
+            // src/common/ in each agent is a generated copy. Read the source it is
+            // copied from, so a clean checkout and watch mode never test a stale copy.
+            { find: /^\.{1,2}\/common\/([\w-]+?)(\.js)?$/, replacement: path.resolve(__dirname, "packages/agent-common/src") + "/$1" },
+            // That source has no node_modules of its own; use the copy the agent locks.
+            { find: "@aws-sdk/client-s3", replacement: path.resolve(__dirname, "apps/windows-agent/node_modules/@aws-sdk/client-s3") },
+          ],
         },
         test: {
           name: "agents",

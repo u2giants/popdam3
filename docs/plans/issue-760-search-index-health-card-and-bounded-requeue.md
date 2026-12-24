@@ -1,7 +1,7 @@
 ---
 summary: "Issue #760 plan: admin indexing-health card for three corpora and a bounded requeue button; supersedes PR #758. Read STATUS first."
 kind: plan
-status: open
+status: done
 read-when: "building the search indexing health card or changing the reset-embedding-errors admin action; resolving #760 or closing PR #758"
 ---
 
@@ -16,15 +16,15 @@ Written 2026-11-25 by Claude (plan only; nothing implemented). Facts checked on 
 
 | # | Step | State | Evidence |
 |---|------|-------|----------|
-| 1 | Re-read the live health function and the admin actions on current main | ⬜ open | |
-| 2 | Edge: `embedding-health` admin action | ⬜ open | |
-| 3 | Edge: requeue uses the bounded reset with exact arguments | ⬜ open | |
-| 4 | Strict parser for health rows | ⬜ open | |
-| 5 | Health card in Settings → AI Tagging | ⬜ open | |
-| 6 | Close PR #758 as superseded | ⬜ open | |
-| 7 | PR, merge, deploy, visual proof, close #760, update parent STATUS | ⬜ open | |
+| 1 | Re-read the live health function and the admin actions on current main | ✅ done | Live database has only `reset_dam_search_embedding_errors(text, uuid[])`; the capped version in shared-db `20261105073920` never reached production |
+| 2 | Edge: `embedding-health` admin action | ✅ done | [PR #2028](https://github.com/u2giants/popdam3/pull/2028) |
+| 3 | Edge: requeue uses the bounded reset with exact arguments | ✅ done | [PR #2028](https://github.com/u2giants/popdam3/pull/2028): at most 1,000 failed, idle, picture-bearing documents are named per click |
+| 4 | Strict parser for health rows | ✅ done | [PR #2028](https://github.com/u2giants/popdam3/pull/2028) |
+| 5 | Health card in Settings → AI Tagging | ✅ done | [PR #2028](https://github.com/u2giants/popdam3/pull/2028) |
+| 6 | Close PR #758 as superseded | ✅ done | superseded by [PR #2028](https://github.com/u2giants/popdam3/pull/2028) |
+| 7 | PR, merge, deploy, visual proof, close #760, update parent STATUS | ✅ done | [PR #2028](https://github.com/u2giants/popdam3/pull/2028) |
 
-**Where a fresh session starts:** step 1. Steps 2–5 are one PR; step 6 after that PR merges.
+**Finished December 24, 2026.** Nothing left to start here.
 
 ---
 

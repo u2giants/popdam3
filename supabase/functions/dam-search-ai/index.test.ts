@@ -9,6 +9,9 @@ const state = vi.hoisted(() => ({
   accessRpc: vi.fn(),
   formatRpc: vi.fn(),
   namesRpc: vi.fn(),
+  adminRpc: vi.fn(),
+  failedDocuments: [] as { entity_id: string }[],
+  spellingQueries: [] as string[],
   authenticate: vi.fn(),
   licensors: [] as { id: string; name: string }[],
   aliases: [] as { licensor_id: string; alias: string }[],
@@ -43,6 +46,10 @@ const tableQuery = (table: string) => {
     select: (_columns?: string, options?: { head?: boolean }) => {
       const query = {
         order: () => query,
+        is: () => query,
+        not: () => query,
+        or: () => query,
+        limit: async (n: number) => ({ data: state.failedDocuments.slice(0, n), error: null }),
         range: () => query,
         textSearch: () => query,
         ilike: () => ({
@@ -60,7 +67,7 @@ const tableQuery = (table: string) => {
           return state.configError ? { data: null, error: state.configError } : { data: table === "admin_config" ? state.config : [], error: null };
         },
         eq: () =>
-          Object.assign(Promise.resolve({ data: table === "user_roles" ? state.roles : [] }), {
+          table === "dam_search_documents" ? query : Object.assign(Promise.resolve({ data: table === "user_roles" ? state.roles : [] }), {
             maybeSingle: async () => ({ data: null, error: null }),
           }),
       };
@@ -80,9 +87,10 @@ vi.mock("../_shared/supabase-js.ts", () => ({
 }));
 vi.mock("../_shared/service-client.ts", () => ({
   serviceClient: () => ({
-    rpc: (name: string, args: unknown) => ({
-      abortSignal: (signal: AbortSignal) => (name === "get_dam_search_named_rows" ? state.namesRpc : state.formatRpc)(name, args, signal),
-    }),
+    rpc: (name: string, args: unknown) =>
+      ["get_search_embedding_health", "reset_dam_search_embedding_errors"].includes(name) ? state.adminRpc(name, args) : {
+        abortSignal: (signal: AbortSignal) => (name === "get_dam_search_named_rows" ? state.namesRpc : state.formatRpc)(name, args, signal),
+      },
     schema: () => ({ from: tableQuery }),
     from: tableQuery,
   }),
@@ -98,8 +106,9 @@ vi.mock("../_shared/search-spelling.ts", () => ({
     wordFrequency: new Map(),
     standaloneWords: new Set(),
   }),
-  checkSpelling: async (_query: string, lookup: { countDocs(word: string): Promise<number> }) => {
+  checkSpelling: async (query: string, lookup: { countDocs(word: string): Promise<number> }) => {
     state.spellingCalls += 1;
+    state.spellingQueries.push(query);
     // The real spelling step counts unknown words; a failed count costs only this search's help.
     for (const word of state.countWords) await lookup.countDocs(word).catch(() => 0);
     return { meaningful: state.meaningful, corrected: state.corrected };
@@ -145,6 +154,9 @@ describe("DAM search embedding availability", () => {
     state.meaningful = true;
     state.corrected = null;
     state.spellingCalls = 0;
+    state.spellingQueries = [];
+    state.failedDocuments = [];
+    state.adminRpc.mockReset().mockResolvedValue({ data: [], error: null });
     state.countWords = [];
     state.keyCountError = null;
     state.keyCountQueries = 0;
@@ -207,6 +219,47 @@ describe("DAM search embedding availability", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ ok: true, mode: "hybrid", skipped });
     expect(fetch).toHaveBeenCalledTimes(embedCalls);
+  });
+
+  it("PopSG spelling sees the typed words without brackets and commas (#1433)", async () => {
+    state.config.push({ key: "POPSG_SEARCH_MODE", value: "hybrid" });
+    vi.stubGlobal("fetch", embedFetch());
+    expect((await post({ action: "popsg-query-embedding", query: "frendly, forest (animal)" })).status).toBe(200);
+    expect(state.spellingQueries).toHaveLength(1);
+    expect(state.spellingQueries[0].trim().split(/\s+/)).toEqual(["frendly", "forest", "animal"]);
+  });
+
+  it("embedding-health answers only an admin, and 503 when the database fails (#760)", async () => {
+    const health = [{ corpus: "dam", pending: 0 }];
+    state.adminRpc.mockResolvedValue({ data: health, error: null });
+    expect((await post({ action: "embedding-health" })).status).toBe(403);
+    expect(state.adminRpc).not.toHaveBeenCalled();
+    state.roles = [{ role: "admin" }];
+    expect(await (await post({ action: "embedding-health" })).json()).toEqual({ ok: true, health });
+    state.adminRpc.mockResolvedValue({ data: null, error: { message: "boom" } });
+    expect((await post({ action: "embedding-health" })).status).toBe(503);
+  });
+
+  it("requeue resets at most 1,000 named documents and never sends an unbounded reset (#760)", async () => {
+    state.roles = [{ role: "admin" }];
+    expect(await (await post({ action: "reset-embedding-errors" })).json()).toEqual({ ok: true, reset: 0, limit: 1000 });
+    expect(state.adminRpc).not.toHaveBeenCalled();
+    state.failedDocuments = Array.from({ length: 1200 }, (_, i) => ({ entity_id: `doc-${i}` }));
+    state.adminRpc.mockResolvedValue({ data: 1000, error: null });
+    expect(await (await post({ action: "reset-embedding-errors", document_type: "asset" })).json()).toEqual({ ok: true, reset: 1000, limit: 1000 });
+    expect(state.adminRpc).toHaveBeenCalledExactlyOnceWith("reset_dam_search_embedding_errors", {
+      p_document_type: "asset",
+      p_entity_ids: state.failedDocuments.slice(0, 1000).map(({ entity_id }) => entity_id),
+    });
+  });
+
+  it("fails a single-variant search when the inline-anchor call fails twice (#1458)", async () => {
+    vi.stubGlobal("fetch", embedFetch());
+    state.rpc.mockResolvedValue({ data: null, error: { message: "anchor returned no score" } });
+    expect((await search("inline anchor failure")).status).toBe(503);
+    const calls = state.rpc.mock.calls.filter(([name]) => name === "search_dam_documents");
+    expect(calls).toHaveLength(2);
+    expect(calls[0][1]).toMatchObject({ p_compute_anchor: true });
   });
 
   it("retries a failed provider then returns unavailable before any keyword result", async () => {

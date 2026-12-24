@@ -36,7 +36,7 @@ export async function runStyleGuidePdfBackfill(
             needs_thumbnail: false,
           },
           resolvePath(job.relative_path),
-          { ...aiConfig, directPdfVision: (page) => api.transcribeStyleGuidePdfPage(job, page) },
+          { ...aiConfig, directPdfVision: (page, model) => api.transcribeStyleGuidePdfPage(job, page, model) },
           false,
         );
         const outcome = toStyleGuidePdfOutcome(extracted);

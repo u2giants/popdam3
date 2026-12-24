@@ -32,7 +32,7 @@ on:
       runner_labels:
         description: JSON list of runner labels (a self-hosted runner where Codex is logged in)
         type: string
-        default: '["self-hosted", "ai-devops-linux"]'
+        default: '["self-hosted", "Linux", "X64", "ai-devops-linux"]'
 
 permissions:
   contents: read
@@ -41,14 +41,19 @@ jobs:
   fix:
     # Fork PRs never invoke the trusted fixer with base-repo write tokens
     # (#606 finding 2): pull_request_target fires for fork synchronize/closed
-    # events too, so require a same-repository head before the job runs.
+    # events too, so require a same-repository head before the job runs. The
+    # name comparison also refuses a deleted head repository (null).
+    # A closed finding has no event label; its issue labels decide (#819).
     if: >-
-      (github.event_name != 'issues' || github.event.label.name == 'review-finding') &&
-      (github.event_name != 'pull_request_target' || github.event.pull_request.head.repo.fork == false)
+      (github.event_name != 'issues' ||
+        (github.event.action == 'labeled' && github.event.label.name == 'review-finding') ||
+        (github.event.action == 'closed' && contains(github.event.issue.labels.*.name, 'review-finding'))) &&
+      (github.event_name != 'pull_request_target' ||
+        github.event.pull_request.head.repo.full_name == github.repository)
     uses: popcre/ai-devops/.github/workflows/review-fixer.yml@main
     with:
-      issue: ${{ github.event.issue.number || inputs.issue }}
-      runner_labels: '["self-hosted", "Linux", "X64", "ai-devops-linux"]'
+      issue: ${{ inputs.issue || github.event.issue.number }}
+      runner_labels: ${{ inputs.runner_labels || '["self-hosted", "Linux", "X64", "ai-devops-linux"]' }}
     permissions:
       contents: read
       issues: write

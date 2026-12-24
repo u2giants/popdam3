@@ -35,3 +35,27 @@
 
 - finished: 2026-11-24T20:13:47.487Z
 - result: OK
+
+## Watch and notes (added 2026-12-24 for #1328; sources linked)
+
+The executor wrote everything above. This section records what was observed afterwards and what was not.
+
+- **Run time.** 3:12–3:13 PM EST on Tuesday 2026-11-24, not the off-hours window step 5.3 asks for. The owner asked for it then: "do those renames right now" ([record](https://github.com/u2giants/popdam3/issues/963#issuecomment-7143258071)).
+- **ShareSync idle before the run: not recorded.** The run log's precondition line does not cover it, and no other record shows it was checked. The executor checks it since #1754.
+- **Scanning.** Paused for the run (precondition above) and turned back on afterwards ([record](https://github.com/u2giants/popdam3/issues/963#issuecomment-7143258071)).
+- **Next scan, 5:11 PM EST the same day: passed.** 90 live assets, the same as before; 0 new, 0 retired; customer still Desperate Signs ([record](https://github.com/u2giants/popdam3/issues/963#issuecomment-7146647780)).
+- **Watch length: about 18.5 hours, not 24.** The owner asked on 2026-11-25: "can we do it manually now so we can move this forward?" ([results](https://github.com/u2giants/popdam3/issues/963#issuecomment-7165670305)).
+- **ShareSync: passed.** The read copy showed the new names within a minute, replayed as renames; 403 entries on both units.
+- **Hyper Backup: passed.** Backblaze 8:20–9:26 PM EST on 2026-11-24; edgesynology1 to bac 1:05 AM EST on 2026-11-25.
+- **Older copies: passed.** A renamed file still lists its version from before the rename.
+- **Synology Drive on a designer PC: not checked.** The session had no access to one.
+
+Stored customer and program, read from production on 2026-12-24 (read-only):
+
+| Folder | Customer | Program | Live assets |
+|---|---|---|---|
+| `Customer Adopted/Desperate` | Desperate Signs | SS24 | 37 |
+| `Customer Adopted/Desperate` | Desperate Signs | One Piece Metal Signs FH25 2025 | 4 |
+| `Customer Adopted/_FINISHED/Desperate` | Desperate Signs | SS23 | 49 |
+
+That is all 90 assets. No count by program was taken before the rename, so this shows the values now, not a before-and-after comparison. The program values follow the shortened folder names, as intended; the stored customer did not change.

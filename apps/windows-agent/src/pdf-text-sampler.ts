@@ -64,8 +64,6 @@ export interface AiConfig {
   /** OpenAI direct key and routing switch for openai/* models. */
   openAiApiKey?: string;
   openAiRoute?: "direct" | "openrouter";
-  /** Meta direct key for non-leased `meta-direct/*` PDF transcription. */
-  metaApiKey?: string;
   /** ScaleDown API key — used when the selected model is a scaledown/ id */
   scaleDownApiKey?: string;
   straitlyApiKey?: string;
@@ -73,8 +71,8 @@ export interface AiConfig {
   aiTaskModels?: Record<string, string>;
   /** admin_config.AI_MODEL_POOL from agent-api; enforced before any AI call. */
   modelPool?: unknown;
-  /** Server-side direct provider route, bound to the current PopSG PDF lease. */
-  directPdfVision?: (page: Buffer) => Promise<string>;
+  /** Server-side Meta route: the PopSG content lease, or PopDAM's own PDF work by default. */
+  directPdfVision?: (page: Buffer, model: string) => Promise<string>;
 }
 
 export const PDF_SIZE_LIMIT_BYTES = 100 * 1024 * 1024;
@@ -174,7 +172,7 @@ async function processSinglePdf(
 
   if (charCount >= 100) {
     // Owner rule 2026-12-09: Indra reads every PDF; only lines it adds are kept.
-    const sup = await supplementWithIndra(text, indraPython(), async (max) => renderPdfPagesForIndra(mupdfRef, buffer, max), ocrPngsWithIndra);
+    const sup = await supplementWithIndra(asset.filename, text, indraPython(), async (max) => renderPdfPagesForIndra(mupdfRef, buffer, max), ocrPngsWithIndra);
     if (sup.error) logger.warn("PDF text: Indra supplement skipped", { filename: asset.filename, error: sup.error });
     logger.info("PDF text sample: extracted via mupdf text", {
       filename: asset.filename, chars: charCount, pages: numPages,
@@ -262,12 +260,17 @@ async function processSinglePdf(
   // ── Step 4: AI vision ───────────────────────────────────────────────
   let aiText = "";
   let aiErrMsg = "";
-  if (pngBuffer) {
+  const paidAiHeld = pngBuffer ? paidAiHoldReason(indraRead) : null;
+  if (paidAiHeld) {
+    aiErrMsg = paidAiHeld;
+    logger.warn("PDF text sample: AI vision not called", { filename: asset.filename, reason: paidAiHeld });
+  } else if (pngBuffer) {
     await reportProgress(index, total, asset.filename, "ai_vision", fileResults);
     try {
-      const paidAiHeld = paidAiHoldReason(indraRead);
-      if (paidAiHeld) throw new Error(paidAiHeld);
-      aiText = await callAiVision(pngBuffer, aiConfig);
+      aiText = await callAiVision(pngBuffer, {
+        ...aiConfig,
+        directPdfVision: aiConfig.directPdfVision ?? ((page, model) => api.transcribePdfPage(asset.id, page, model)),
+      });
     } catch (aiErr) {
       aiErrMsg = (aiErr as Error).message;
       logger.warn("PDF text sample: AI vision failed", {
