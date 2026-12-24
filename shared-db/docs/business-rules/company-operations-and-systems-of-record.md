@@ -167,6 +167,22 @@ Evidence: docs/business-rules/company-operations-and-systems-of-record.md#OPS-10
 
 <!-- kb-decision {"id":"shared-db.ai-asks-staff-in-shared-group-chat-ai-asks-staff-only-in-a-shared-group-chat","kind":"rule","scope":"ai-asks-staff-in-shared-group-chat","authority":"owner","date":"2026-12-22","status":"settled","source":"docs/business-rules/company-operations-and-systems-of-record.md#ops-10-ai-asks-staff-only-in-a-shared-group-chat","terms":["ask staff","private Teams message","shared group chat","Carlos+Claude+Albert"],"bindings":[],"includes":["Questions from an AI to any staff member go to the group named for that person plus Claude and Albert."],"excludes":["Permission to send a message","Private messages between staff members"],"exception_to":[],"supersedes":[]} -->
 
+## OPS-11 Archived ClickUp tasks
+
+**Status:** Settled (Albert Hazan, chat, 2026-12-24)
+
+> "archived means done, not wrong."
+
+- An archived ClickUp task is finished work. It is not a mistake and it is not deleted. Oracle keeps it as company history and keeps learning from it.
+- Only a task deleted in ClickUp is removed from what Oracle learned.
+- **Limit:** this decides ClickUp tasks only. It says nothing about ClickUp Docs, email or Teams messages.
+
+An archived ClickUp task is finished work, not wrong or deleted: Oracle keeps it as company history, and only a task deleted in ClickUp is removed from what Oracle learned.
+
+Evidence: docs/business-rules/company-operations-and-systems-of-record.md
+
+<!-- kb-decision {"id":"shared-db.clickup-archived-tasks-archived-clickup-tasks-are-company-history","kind":"rule","scope":"clickup-archived-tasks","authority":"owner","date":"2026-12-24","status":"settled","source":"docs/business-rules/company-operations-and-systems-of-record.md#ops-11-archived-clickup-tasks","terms":["archived ClickUp task","ClickUp archive","company history","deleted task"],"bindings":[],"includes":["ClickUp tasks that are archived"],"excludes":["ClickUp tasks deleted in ClickUp","ClickUp Docs, email and Teams messages"],"exception_to":[],"supersedes":[]} -->
+
 ## At most two lists for any data point
 
 **Status:** Settled (Albert Hazan, chat, 2026-12-20)
