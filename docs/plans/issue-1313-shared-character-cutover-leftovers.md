@@ -19,7 +19,7 @@ Handoff registration: [HANDOFF.d/2026-11-25T2059Z-al8960ofc-claude-ai-tagging-ro
 | 1. Worker writes canonical links before clearing the interim copy | ✅ done | `applyBatchTagResult` upserts, then deletes stale links, then clears the interim copy; tests in `character-reference-validation.test.ts`. |
 | 2. Behaviour tests for rebuild-character-stats and the Settings card | ✅ done | `rebuildCharacterStats` in `_shared/character-stats.ts` with behaviour tests; `src/test/character-stats-card.test.tsx`. |
 | 3. Stale comments | ✅ done | The publish function is a single upsert statement, so all-or-nothing holds. |
-| 4. Interim table retirement routed to shared-db | see #1313 | **New finding, 2026-12-24:** C2 converted only the older `asset_characters` links. 73,560 of the 73,572 interim links (the full tagging run of November 2026) existed nowhere else, so the table must not be dropped before they are moved. The move is tracked on #680. |
+| 4. Interim table retirement routed to shared-db | ✅ routed: [popcre/shared-db#8187](https://github.com/popcre/shared-db/issues/8187) | **New finding, 2026-12-24:** C2 converted only the older `asset_characters` links. 73,560 of the 73,572 interim links (the full tagging run of November 2026) existed nowhere else, so the table must not be dropped before they are moved. The move is tracked on #680. |
 | 5. Land and live proof | ⬜ open | `- [ ] live proof` on #1313 |
 
 A fresh session starts at step 4: read the latest comments on #1313 and #680.

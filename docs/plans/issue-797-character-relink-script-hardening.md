@@ -16,7 +16,7 @@ Handoff registration: [HANDOFF.d/2026-11-25T2059Z-al8960ofc-claude-ai-tagging-ro
 | Step | State (2026-12-24) | Evidence |
 |---|---|---|
 | 1. Scripts refuse to run against the post-cutover schema | ✅ superseded | The scripts are deleted. |
-| 2. Decide: retire or port (criteria in §8) | ✅ **retire** | Read-only count, December 24, 2026: 53,698 pairs of an active AI tag and a character of the same name and licensor have no link. The count is not small, but it is not repairable by name: the largest names are franchises and plain words ("Art", "Red", "Avengers", "Brown", "Cars"), so a tag-name relink would mostly create wrong links. The real gap was the full run's own links left in the interim table; they are moved directly (#680). |
+| 2. Decide: retire or port (criteria in §8) | ✅ **retire** | Read-only count, December 24, 2026: 63,698 pairs of an active AI tag and a character of the same name and licensor have no link. The count is not small, but it is not repairable by name: the largest names are franchises and plain words ("Art", "Red", "Avengers", "Brown", "Cars"), so a tag-name relink would mostly create wrong links. The real gap was the full run's own links left in the interim table; they are moved directly (#680). |
 | 3a. Retire: delete the scripts, keep the lessons in docs | ✅ done | [issue-680-character-relink.md](issue-680-character-relink.md) → Retired tooling. |
 | 3b. Port | not chosen | — |
 | 4. Update the #680 relink plan STATUS | ✅ done | Same file, STATUS. |
