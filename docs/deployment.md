@@ -116,6 +116,12 @@ Common failure split:
 - `unauthorized` in Coolify deployment logs during `docker compose pull`: Coolify on the VPS cannot pull the private GHCR image. Refresh the VPS Docker login for `ghcr.io` without documenting token values.
 - Public 502 while the app container is healthy: Traefik may not see Docker services. Check `docker logs coolify-proxy` for Docker provider errors. If `/var/run/docker.sock` inside `coolify-proxy` is stale compared with the host socket, restart only `coolify-proxy` to remount the live socket.
 
+A newer web merge cancels a frontend release that is still queued or running. A cancelled release is normal: both sites then go live on a later commit that contains the earlier one. When proving a merge is live, use git merge-base --is-ancestor to check that the served commit contains yours, not that it equals yours.
+
+Evidence: .github/workflows/publish-frontend.yml
+
+<!-- kb-decision {"id":"popdam3.superseded-frontend-release-cancelled-frontend-releases","kind":"incident","scope":"superseded-frontend-release","authority":"application","date":"2026-12-24","status":"settled","source":"docs/deployment.md#frontend-deploy-verification-checklist","terms":["cancelled release","version.json","live version mismatch"],"bindings":[],"includes":["A newer web merge cancels a frontend release that is still queued or running. A cancelled release is normal: both sites then go live on a later commit that contains the earlier one. When proving a merge is live, use git merge-base --is-ancestor to check that the served commit contains yours, not that it equals yours."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ### Frontend VPS Break-Glass Deploy
 
 What changed:
