@@ -13,7 +13,7 @@ import type { OutputAttempt } from "../structured-output.js";
 import type { BatchResult, OpState } from "../types.js";
 import { isValidAutoResumeCursor } from "../operation-retry.js";
 import { parallelModel, parallelTagRun, type ParallelTagRun } from "./ai-tag-parallel.js";
-import { settledPool, isRetryableStructuredOutputError } from "./ai-tagging.js";
+import { getVisionModels, settledPool, isRetryableStructuredOutputError } from "./ai-tagging.js";
 import {
   buildImageTaggingMessages, buildImageTaggingPrompt, callTagAssetModel, fetchImageData,
   getAiTaggingApiKey, isTagProviderContentFilterRefusal, TAG_LADDER_BUDGET_MS,
@@ -325,7 +325,10 @@ export async function handlePopSGAiTag(opState: OpState, deps: PopSGAiTagDeps = 
     setting = data?.value;
   }
   let run: ParallelTagRun | null;
-  try { run = parallelTagRun(setting, opState.run_id, undefined); }
+  try {
+    const primary = opState.params?.automatic === true ? (await getVisionModels()).primary : undefined;
+    run = parallelTagRun(setting, opState.run_id, undefined, primary);
+  }
   catch (error) { return { ok: false, done: false, error: String(error), error_stage: "candidate_fetch" }; }
   if (!run?.discover) return { ok: false, done: false, error: `PopSG tagging requires ${POPSG_AI_TAG_CONFIG_KEY} with discover:true and the operation's run_id` };
   const cursor = typeof opState.cursor === "string" && isValidAutoResumeCursor("ai-tag-popsg", opState.cursor) ? opState.cursor : null;
