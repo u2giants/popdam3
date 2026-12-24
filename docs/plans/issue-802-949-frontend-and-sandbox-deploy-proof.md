@@ -26,7 +26,7 @@ Two review-finding issues on the same pair of workflows, planned together:
 | 5 Sandbox credential checks | ✅ done | `scripts/check-sandbox-target.mjs`; `scripts/frontend-publish/workflow-contracts.test.mjs` |
 | 6 Sandbox trigger paths match production | ✅ done | `scripts/frontend-publish/workflow-contracts.test.mjs` |
 | 7 Sandbox lint/script gate | ✅ done | `publish-sandbox.yml` |
-| 8 Sandbox immutable pin + live-version check | ✅ done | `publish-sandbox.yml` |
+| 8 Sandbox live-version check (no pin) | ✅ done | `publish-sandbox.yml`; the pin was tried and dropped: `COOLIFY_WRITE_TOKEN` is scoped to the production app and returned 404 (run 51638217111). The live check covers the risk without a new credential |
 | 9 "No staging" docs scoped | ✅ done | `docs/deployment.md` |
 | 10 Live proof on both sites | 🟡 after merge | — |
 
