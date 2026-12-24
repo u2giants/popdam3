@@ -3,7 +3,7 @@ import { fetch as undiciFetch, type RequestInit as UndiciRequestInit, type Respo
 import { requirePooledModel } from "./model-pool.js";
 import { accountFingerprint } from "./batch-provider.js";
 import type { ChatCompletionRequest, ChatCompletionResult, ChatMessage, OpenRouterProviderInfo } from "./openrouter.js";
-import { AmbiguousBatchSubmissionError, classifySubmissionHttpFailure, DefinitiveBatchRejectionError, PreSubmissionError } from "./batch-submission-error.js";
+import { accountRefusalReason, AmbiguousBatchSubmissionError, classifySubmissionHttpFailure, DefinitiveBatchRejectionError, PreSubmissionError } from "./batch-submission-error.js";
 import { metaDispatcher } from "./meta-connection.js";
 import { isTransientInterruption } from "./operation-retry.js";
 
@@ -293,7 +293,8 @@ export function classifyMetaSubmissionFailure(status: number, bodyText: string):
     401: "authentication_error", 402: "billing_error", 403: "permission_error", 429: "rate_limit_error",
   };
   if (terminalTypes[status] && terminalTypes[status] === error.type && typeof error.message === "string" && error.message.length > 0) {
-    return new DefinitiveBatchRejectionError("Meta", status as 401 | 402 | 403 | 429, { provider: "Meta", code: status });
+    return new DefinitiveBatchRejectionError("Meta", status as 401 | 402 | 403 | 429, { provider: "Meta", code: status },
+      accountRefusalReason(error.code, error.message));
   }
   if (status === 404 && error.type === "invalid_request_error" && error.code === "model_not_found" ||
       status === 503 && error.type === "server_error" && ["server_shutting_down", "service_overloaded", "backend_unavailable"].includes(String(error.code))) return new MetaCapacityRejectionError(status as 404 | 503);
