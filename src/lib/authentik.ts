@@ -1,3 +1,5 @@
+// Mothballed by owner ruling (December 24, 2026): Microsoft 365 is the company single sign-on.
+// Kept but not in use. See docs/AUTHENTICATION.md, Path 2.
 const AUTHORIZE_URL = "https://auth.designflow.app/application/o/authorize/";
 const TOKEN_URL = "https://auth.designflow.app/application/o/token/";
 const CLIENT_ID = "q779goioDDC4P9QzTZM9GiO7SGUraIwPlMvFPb6j";
