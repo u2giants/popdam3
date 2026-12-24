@@ -182,7 +182,7 @@ export const POPDAM_AI_FEATURES: readonly PopdamAiFeature[] = [
   {
     id: "master_data_jev",
     area: "Search & Assistants",
-    label: "Master Data JEV Matching",
+    label: "Master Data Matching",
     description: "Ranks candidate master-data matches via OpenRouter Decisions.",
     connected: false,
     storage: "task_models",
