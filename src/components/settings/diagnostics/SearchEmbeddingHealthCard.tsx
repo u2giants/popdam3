@@ -27,7 +27,9 @@ export function SearchEmbeddingHealthCard() {
       if (error) throw error;
       const rows = parseSearchEmbeddingHealth(data?.health);
       if (!rows) throw new Error("Search health returned an invalid answer");
-      return rows.filter((row) => CORPUS_LABELS[row.corpus]);
+      const known = rows.filter((row) => CORPUS_LABELS[row.corpus]);
+      if (!known.length) throw new Error("Search health returned no known library");
+      return known;
     },
     retry: 1,
     refetchInterval: 60_000,

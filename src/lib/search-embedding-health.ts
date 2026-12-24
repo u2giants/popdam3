@@ -23,7 +23,7 @@ export function parseSearchEmbeddingHealth(value: unknown): SearchEmbeddingHealt
     if (!item || typeof item !== "object") return null;
     const row = item as Record<string, unknown>;
     const { corpus, stale } = row;
-    const lastWrite = row.last_write;
+    const lastWrite = row.last_write as string | null;
     const pending = count(row.pending);
     const errored = count(row.errored);
     const minutes = row.minutes_since_last_write === null ? null : count(row.minutes_since_last_write);
