@@ -1,3 +1,4 @@
+import { setModelRoutesForTests } from "./ai-endpoint-route.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { executeStructuredOutput, isStrictCompatibleSchema } from "./structured-output.js";
@@ -18,6 +19,9 @@ test("strict schema is used only when every property is required", () => {
   assert.equal(isStrictCompatibleSchema(schema), true);
   assert.equal(isStrictCompatibleSchema({ ...schema, properties: { ...schema.properties, optional: { type: "string" } } }), false);
 });
+
+// These tests count requests; the central route read is not one of them.
+setModelRoutesForTests([]);
 
 test("executor continues after invalid schema output and succeeds with JSON object", async () => {
   const original = globalThis.fetch; const seen: { model: string }[] = [];
