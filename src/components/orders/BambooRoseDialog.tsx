@@ -63,7 +63,7 @@ export function BambooRoseDialog({ open, onClose }: Props) {
     setError(null);
     try {
       const { parsed } = hfc;
-      if (!parsed.lines.length) throw new Error("This HFC has no style lines with a quantity, so there is nothing to fill.");
+      if (!parsed.lines.some((l) => l.quantity > 0)) throw new Error("This HFC has no style lines with a quantity, so there is nothing to fill.");
       const { data: facts, error: factError } = await (supabase as any)
         .schema("api")
         .from("dam_order_list")

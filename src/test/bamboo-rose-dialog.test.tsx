@@ -32,7 +32,7 @@ async function openWithFiles() {
 describe("Bamboo Rose dialog", () => {
   beforeEach(() => {
     localStorage.clear();
-    db.lines = [{ sku: "X1", delivery_date: "2026-12-10" }];
+    db.lines = [{ sku: "X1", delivery_date: "2026-12-10", quantity: 5 }];
     db.from.mockReset().mockReturnValue(chain);
     URL.createObjectURL = vi.fn(() => "blob:sheet");
     URL.revokeObjectURL = vi.fn();
@@ -58,9 +58,9 @@ describe("Bamboo Rose dialog", () => {
     expect(JSON.parse(localStorage.getItem("popdam.bambooRose.defaults")!)).toEqual({ buyer: "A Buyer", vendorEmail: "sales@example.com" });
   });
 
-  it("does not query OrderList for a sheet with no lines", async () => {
+  it.each([[[]], [[{ sku: "X1", delivery_date: "2026-12-10", quantity: 0 }]]])("does not query OrderList when no line has a quantity", async (lines) => {
     localStorage.setItem("popdam.bambooRose.defaults", JSON.stringify({ buyer: "A Buyer", vendorEmail: "sales@example.com" }));
-    db.lines = [];
+    db.lines = lines;
     fireEvent.click(await openWithFiles());
     expect(await screen.findByText(/no style lines with a quantity/)).toBeInTheDocument();
     expect(db.from).not.toHaveBeenCalled();

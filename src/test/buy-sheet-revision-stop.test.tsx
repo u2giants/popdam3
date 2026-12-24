@@ -110,4 +110,22 @@ describe("buy sheet revision stop (owner rule 2026-11-10)", () => {
       expect.objectContaining({ p_master_skus: { "2026-12-10|1": "ABC" }, p_apply: false })));
     expect(screen.getByRole("button", { name: "Import" })).toBeDisabled();
   });
+
+  it("keeps the Master SKU box while a typed one is being corrected", async () => {
+    const line = { sku: "X1", delivery_date: "2026-12-10", quantity: 5, group: "2026-12-10|1", reason: null,
+      order_number: "D1", previous_quantity: null, item_match: "matched" };
+    const result = { applied: false, import_id: null, customer: "Burlington", unmatched_styles: [] };
+    rpc.mockResolvedValueOnce({ data: { ...result, counts: { held: 1 }, lines: [{ ...line, outcome: "held" }] }, error: null })
+      .mockResolvedValueOnce({ data: { ...result, counts: { new: 1 }, lines: [{ ...line, outcome: "new" }] }, error: null });
+    render(<BuySheetImportDialog open onClose={() => {}} onApplied={() => {}} customerOptions={[{ id: "c1", label: "Burlington" }]} />);
+    fireEvent.change(screen.getByLabelText("Buy sheet file"), { target: { files: [{ name: "s.xlsx", arrayBuffer: async () => new ArrayBuffer(1) }] } });
+    const preview = screen.getByRole("button", { name: "Preview" });
+    await waitFor(() => expect(preview).toBeEnabled());
+    fireEvent.click(preview);
+    fireEvent.change(await screen.findByLabelText("Master SKU for 2026-12-10|1"), { target: { value: "WRONG" } });
+    fireEvent.click(preview);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Import" })).toBeEnabled());
+    fireEvent.change(screen.getByLabelText("Master SKU for 2026-12-10|1"), { target: { value: "" } });
+    expect(screen.getByLabelText("Master SKU for 2026-12-10|1")).toHaveValue("");
+  });
 });
