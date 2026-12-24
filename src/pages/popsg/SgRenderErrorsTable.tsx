@@ -59,7 +59,8 @@ export function SgRenderErrorsTable({ totalErrored }: { totalErrored?: number })
 
   const retryOneMutation = useMutation({
     mutationFn: async (fileId: string) => {
-      const { error } = await supabase.rpc("retry_sg_render_errors", { p_file_ids: [fileId] });
+      // p_limit picks one of the two database versions of this function; without it the call is ambiguous.
+      const { error } = await supabase.rpc("retry_sg_render_errors", { p_file_ids: [fileId], p_limit: 1 });
       if (error) throw error;
     },
     onSuccess: () => { toast.success("File requeued for rendering"); invalidate(); },

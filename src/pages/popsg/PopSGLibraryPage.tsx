@@ -1192,7 +1192,7 @@ export default function PopSGLibraryPage() {
         )}
 
         {/* Header bar */}
-        <div className="flex items-center gap-3 border-b border-border px-4 py-2.5">
+        <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-2.5">
           <h1 className="text-sm font-semibold text-foreground shrink-0">Style Guide Library</h1>
 
           {/* Breadcrumb of active filter */}
@@ -1211,7 +1211,7 @@ export default function PopSGLibraryPage() {
             </div>
           )}
 
-          <div className="ml-auto flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 lg:ml-auto">
             <div className="flex rounded-md border border-border">
               <Button
                 variant="ghost"
