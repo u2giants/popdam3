@@ -26,9 +26,11 @@ select distinct f.id as factory_id,
   from dflow."Factory" f
   join core.factory_source_ref link
     on link.source_system in ('designflow', 'designflow_plm') and link.source_table = 'Factory' and link.source_id = f.id::text
+   and link.confidence = 'verified'
   join core.factory_source_ref code
-    on code.factory_id = link.factory_id and code.source_system = 'coldlion' and code.source_table = 'vendors';
+    on code.factory_id = link.factory_id and code.source_system = 'coldlion' and code.source_table = 'vendors'
+   and code.confidence = 'verified';
 comment on view dflow.factory_vendor_code is
-  'ColdLion vendor codes of each DesignFlow factory, from the shared factory links (#4253). Decides which production orders a factory sign-in may see: a factory missing here sees none.';
+  'ColdLion vendor codes of each DesignFlow factory, from the verified shared factory links (#4253). Decides which production orders a factory sign-in may see: a factory missing here sees none.';
 revoke all on dflow.factory_vendor_code from public, anon, authenticated, service_role;
 commit;
