@@ -2,11 +2,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { requiredAuth } from "../admin-action-access.ts";
 import { serviceClient } from "../service-client.ts";
-import {
-  handlePurgeOldAssetsPreview,
-  handleRenderQueueTabCounts,
-  handleStyleGroupHealthCounts,
-} from "./diagnostic-count-handlers.ts";
+import { handlePurgeOldAssetsPreview, handleRenderQueueTabCounts, handleStyleGroupHealthCounts } from "./diagnostic-count-handlers.ts";
 import { handlePurgeOldAssets } from "./purge-handlers.ts";
 
 vi.mock("../http.ts", () => ({
@@ -34,7 +30,10 @@ function fakeDb(answers: Record<string, Answer>, opts: { rpc?: Answer; open?: bo
     rpcCalls,
     from(table: string) {
       const c: Logged = { table, select: "", opts: "", filters: [] };
-      const add = (text: string) => { c.filters.push(text); return b; };
+      const add = (text: string) => {
+        c.filters.push(text);
+        return b;
+      };
       const b = {
         select(cols: string, o?: object) {
           c.select = cols;
@@ -53,9 +52,7 @@ function fakeDb(answers: Record<string, Answer>, opts: { rpc?: Answer; open?: bo
           const key = keyOf({ ...c, filters: [...c.filters].sort() });
           log.push({ ...c, filters: [...c.filters].sort() });
           const a = answers[key] ?? (opts.open ? { count: 0, data: [] } : { error: `unexpected query: ${key}` });
-          const res = a.error
-            ? { count: null, data: null, error: { message: a.error } }
-            : { count: a.count ?? null, data: a.data ?? [], error: null };
+          const res = a.error ? { count: null, data: null, error: { message: a.error } } : { count: a.count ?? null, data: a.data ?? [], error: null };
           return Promise.resolve(res).then(resolve, reject);
         },
       };
@@ -185,7 +182,7 @@ describe("purge-old-assets-preview", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true, count: 12 });
     expect(db.log).toHaveLength(1);
-    expect(db.log[0].filters).toEqual(['eq is_deleted false', `lt modified_at "${CUTOFF}"`].sort());
+    expect(db.log[0].filters).toEqual(["eq is_deleted false", `lt modified_at "${CUTOFF}"`].sort());
   });
 
   it("an error from the count gives 500, never 0", async () => {
