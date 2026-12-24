@@ -9,7 +9,7 @@ const env = {
   GITHUB_WORKFLOW_REF: 'popcre/shared-db/.github/workflows/apply-pgss-capacity-restart.yml@refs/heads/main',
   GITHUB_SHA: 'a'.repeat(40),
   EXPECTED_HEAD: 'a'.repeat(40),
-  WORK_ISSUE: '5609',
+  WORK_ISSUE: '8154',
   MODE: 'preview_only',
   GITHUB_RUN_ID: '100',
   GITHUB_RUN_ATTEMPT: '1',
@@ -17,20 +17,21 @@ const env = {
 
 const plan = {
   operation: 'pg-stat-statements-capacity-restart/v1',
-  work_issue: 5609,
+  work_issue: 8154,
   source_pr: 42,
   setting: 'pg_stat_statements.max',
-  desired: 40000,
+  desired: 10000,
+  extra_settings: { log_temp_files: '64MB' },
   restart_database: true,
   allowed_modes: ['preview_only', 'preview_and_production'],
-  expected_pre_effective: [5000, 40000],
+  expected_pre_effective: [5000, 10000, 40000],
   maintenance_window_tz: 'America/New_York',
 }
 
 function fixture() {
   return {
     mainSha: () => env.GITHUB_SHA,
-    getIssue: () => ({ number: 5609, state: 'open' }),
+    getIssue: () => ({ number: 8154, state: 'open' }),
     getPr: () => ({
       merged: true,
       merge_commit_sha: 'b'.repeat(40),
@@ -50,15 +51,18 @@ test('fixed restart profile qualifies only merged exact source, open issue, and 
   for (const changes of [
     { source_pr: null },
     { source_pr: 0 },
-    { desired: 50000 },
+    { desired: 40000 },
+    { desired: 5000 },
+    { extra_settings: { log_temp_files: '-1' } },
+    { extra_settings: undefined },
     { restart_database: false },
-    { work_issue: 5610 },
+    { work_issue: 5609 },
     { maintenance_window_tz: 'UTC' },
   ]) {
     assert.throws(() => qualify({ ...plan, ...changes }, env, 'preview', fixture(), git))
   }
   const closed = fixture()
-  closed.getIssue = () => ({ number: 5609, state: 'closed' })
+  closed.getIssue = () => ({ number: 8154, state: 'closed' })
   assert.throws(() => qualify(plan, env, 'preview', closed, git))
   const unmerged = fixture()
   unmerged.getPr = () => ({ merged: false })
@@ -77,7 +81,7 @@ test('stale main, source blob drift, and run substitution fail before locks', ()
   for (const changes of [
     { EXPECTED_HEAD: 'b'.repeat(40) },
     { GITHUB_REF: 'refs/heads/other' },
-    { WORK_ISSUE: '5610' },
+    { WORK_ISSUE: '5609' },
     { MODE: 'production_only' },
     { GITHUB_WORKFLOW_REF: 'other' },
     { GITHUB_EVENT_NAME: 'push' },
