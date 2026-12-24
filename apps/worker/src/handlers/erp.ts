@@ -30,6 +30,7 @@ import { isMetaDirectModel, isTerminalMetaModelApiError, metaChatCompletion } fr
 import type { ModelCapabilities } from "../model-capabilities.js";
 import { isSubqDirectModel, SubqError } from "../subq.js";
 import { decideChoice, isDecisionModel } from "../decisions.js";
+import { isModelNotInPoolError } from "../model-pool.js";
 import {
   classifyBatchWithSubq,
   ERP_BATCH_TASK_KEY,
@@ -40,7 +41,7 @@ import {
   ownerRulingCategory,
 } from "./erp-subq-batch.js";
 
-const ERP_ITEM_PROMPT_VERSION = "v3";
+const ERP_ITEM_PROMPT_VERSION = "v4";
 const DEFAULT_CLASSIFICATION_MODEL = "anthropic/claude-haiku-4.5";
 /**
  * Product-category sorting models, picked by the 2026-12-08 bake-off
@@ -51,16 +52,16 @@ const DEFAULT_CLASSIFICATION_MODEL = "anthropic/claude-haiku-4.5";
 export const DEFAULT_SORTING_MODEL = "liquid/d1.3-ultra";
 export const DEFAULT_SORTING_FALLBACK_MODEL = "subq-direct/subq-snap-1.3";
 export const ERP_BATCH_FALLBACK_TASK_KEY = "erp_classification_batch_fallback";
-const DECISION_PROMPT_VERSION = "decision-v1";
+const DECISION_PROMPT_VERSION = "decision-v2";
 export const ERP_DECISION_INSTRUCTIONS = "Sort this POP Creations home decor product into exactly one category.";
 export const ERP_DECISION_CRITERIA: Record<string, string> = {
   Wall: "Hangs on a wall: wall art, wall signs, porch leaners, letters/plaques (standing or not), embroidery kits with a hoop, canvas, wall frames, mirrors, MDF letters, MDF boxes, shadowboxes, printed glass, tall MDF signs with easel back, and functional wall items (corkboards, memo/dry-erase/chalk/letter boards, pegboards, wall shelves, hooks, key holders, wall calendars, coat racks).",
-  Tabletop: "Sits on a table: small photo frames (incl. die-cut MDF photo frames), MDF blocks, wood piggy banks, decorative objects, figurines, candle holders, vases, easels.",
+  Tabletop: "Sits on a table: small photo frames (incl. die-cut MDF photo frames), MDF blocks, wood piggy banks, ceramic planters with a photo frame, decorative objects, figurines, candle holders, vases, easels, countdown calendars (they show the days left until a holiday, even when the name says perpetual).",
   Clock: "Any type of clock.",
   Storage: "Boxes, baskets, bins, fabric cubes, organizers, chests, cabinets.",
-  Workspace: "Desk organizers, office supplies, pen holders, paperweights, desk lamps, lap desks, perpetual or countdown desk calendars.",
+  Workspace: "Desk organizers, office supplies, pen holders, paperweights, desk lamps, lap desks, perpetual calendars (they show the weekday, date and month).",
   Floor: "Doormats (coir, rubber, outdoor, shaped) and all floor mats, floor lamps, large floor sculptures, plant stands, umbrella stands.",
-  Garden: "Outdoor decor, planters (incl. paint-your-own planter kits), garden statues, wind chimes, outdoor signs, thermometers. Never doormats.",
+  Garden: "Outdoor decor, planters (incl. paint-your-own planter kits, but not ceramic planters with a photo frame), garden statues, wind chimes, outdoor signs, thermometers. Never doormats.",
   Other: "Only when no other category applies.",
 };
 const CATEGORIES = ["Wall", "Tabletop", "Clock", "Storage", "Workspace", "Floor", "Garden", "Other"];
@@ -530,13 +531,16 @@ async function runErpApplyPage(
 
 // ── ERP Classification ───────────────────────────────────────────────────────
 
-function isUnclassifiable(item: { item_description: string | null; style_number: string | null; source_id: string }): boolean {
+export function isUnclassifiable(item: { item_description: string | null; style_number: string | null; source_id: string }): boolean {
   const desc = (item.item_description || "").trim().toLowerCase();
   const style = (item.style_number || "").trim();
   // Owner 2026-12-08: an item with no description is never sorted, and a lone
   // product code (one word with digits, e.g. "MFZ93SWYD01") is not a description.
   if (!desc) return true;
-  if (!/\s/.test(desc) && /\d/.test(desc)) return true;
+  // A joined-up label with a real word in it ("8x10-Photo-Frame") is one.
+  if (/^[a-z]+[-_./]\d+$/.test(desc)) return true;
+  if (/^[a-z0-9]+(?:[-_./][a-z0-9]+)*$/.test(desc) && /\d/.test(desc)
+    && !/(?:^|[-_./])[a-z]{4,}(?=$|[-_./])/.test(desc)) return true;
   if (desc === item.source_id?.toLowerCase() || desc === style?.toLowerCase()) return true;
   if (desc.length > 0 && desc.length <= 6 && /^[a-z0-9]+$/i.test(desc)) return true;
   const junkPatterns = [
@@ -557,7 +561,7 @@ export function buildErpItemPrompt(
 - Wall (wall art, wall clocks, wall signs, letters/plaques, canvas, frames, mirrors mounted on walls)
 - Tabletop (picture frames that sit on tables, decorative objects, sculptures, figurines, candle holders, vases, desk accessories)
 - Clock (any type of clock - wall clocks, desk clocks, mantle clocks, alarm clocks)
-- Storage (boxes, baskets, bins, organizers, chests, cabinets)
+- Storage (boxes, baskets, bins, fabric cubes, organizers, chests, cabinets)
 - Workspace (desk organizers, office supplies, pen holders, paperweights, desk lamps)
 - Floor (floor lamps, large sculptures, plant stands, umbrella stands, floor decor)
 - Garden (outdoor décor, planters, garden statues, wind chimes, outdoor signs)
@@ -610,14 +614,17 @@ export type DecisionSortItem = {
 
 /**
  * Sort one item with decision models tried in order (primary, then backup)
- * and save the prediction, naming the model that answered. Returns false when
- * every model failed or the save failed.
+ * and save the prediction, naming the model that answered. Returns "failed"
+ * when every model failed or the save failed, and "stopped" when the run was
+ * stopped while a model was answering. A Model Pool refusal is thrown: it never
+ * falls through to the backup.
  */
 export async function sortItemWithDecisionModels(
   client: DB,
   item: DecisionSortItem,
   models: ReadonlyArray<readonly [string, string]>,
-): Promise<boolean> {
+  canApplyResults?: () => Promise<boolean>,
+): Promise<"saved" | "failed" | "stopped"> {
   const rawMgFields = rawMgFieldsFromCanonical(item);
   const description = (item.item_description || item.style_number || "").replace(/\s+/g, " ").trim();
   let decided: { choice: string; probability: number } | null = null;
@@ -629,10 +636,12 @@ export async function sortItemWithDecisionModels(
       usedModel = model;
       break;
     } catch (e) {
+      if (isModelNotInPoolError(e)) throw e;
       logger.warn("erp-classify: decision model failed", { model, external_id: item.source_id, error: String(e) });
     }
   }
-  if (!decided) return false;
+  if (!decided) return "failed";
+  if (canApplyResults && !await canApplyResults()) return "stopped";
   const forced = ownerRulingCategory(description);
   const overridden = forced && forced !== decided.choice ? decided.choice : undefined;
   const category = forced ?? decided.choice;
@@ -653,9 +662,9 @@ export async function sortItemWithDecisionModels(
   });
   if (insertError) {
     logger.warn("erp-classify: failed to save decision result", { external_id: item.source_id, error: insertError.message });
-    return false;
+    return "failed";
   }
-  return true;
+  return "saved";
 }
 
 export async function handleClassifyErpCategories(
@@ -668,6 +677,10 @@ export async function handleClassifyErpCategories(
   const useSubq = !useDecision && isSubqDirectModel(batchModel);
   const fallbackModel = useDecision ? await getBatchFallbackModel() : "";
   const classificationModel = useSubq || useDecision ? batchModel : await getClassificationModel();
+  if (!useSubq && !useDecision && isSubqDirectModel(classificationModel)) {
+    // The per-item path would send the SubQ key to OpenRouter.
+    return { ok: false, done: false, error: `${classificationModel} cannot sort items one at a time; choose it as the ERP batch sorting model instead` };
+  }
   const directMeta = !useSubq && !useDecision && isMetaDirectModel(classificationModel);
   const keyFor = async (model: string) =>
     isSubqDirectModel(model) ? await getSubqApiKey()
@@ -679,7 +692,7 @@ export async function handleClassifyErpCategories(
   const apiKey = directOpenAi || forcedStraitly ? "" : await keyFor(classificationModel);
   const routeKey = forcedStraitly ? await getStraitlyApiKey() : directOpenAi?.apiKey ?? apiKey;
   const fallbackKey = fallbackModel ? await keyFor(fallbackModel) : "";
-  if (!routeKey) {
+  if (!routeKey && !(fallbackKey && isDecisionModel(fallbackModel))) {
     const provider = forcedStraitly ? "straitly" : directOpenAi ? "openai" : useSubq ? "subq"
       : directMeta ? "meta" : "openrouter";
     return { ok: false, done: false, error: centralKeyErrorMessage(provider, await getCentralKeyStatus(provider)) };
@@ -761,7 +774,8 @@ export async function handleClassifyErpCategories(
 
     const terminalPredictionIds = new Set<string>(
       (existingPredictionsRes.data ?? [])
-        .filter((r) => ["auto_applied", "approved", "unclassifiable"].includes(r.status))
+        // "pending" waits for a person in the Review Queue; never sort it again.
+        .filter((r) => ["auto_applied", "approved", "unclassifiable", "pending"].includes(r.status))
         .map((r) => r.plm_item_id)
         .filter((v): v is string => !!v),
     );
@@ -867,8 +881,20 @@ export async function handleClassifyErpCategories(
     }
 
     if (useDecision) {
-      const saved = await sortItemWithDecisionModels(client, item, [[classificationModel, apiKey], [fallbackModel, fallbackKey]]);
-      if (!saved) { failed++; continue; }
+      const outcome = await sortItemWithDecisionModels(
+        client, item, [[classificationModel, apiKey], [fallbackModel, fallbackKey]], canApplyResults,
+      );
+      if (outcome === "stopped") return { ok: true, done: false };
+      if (outcome === "failed") {
+        // Keep the cursor so the automatic retry reaches this item again;
+        // items already saved in this batch are skipped then.
+        return {
+          ok: false, done: false, classified, failed: 1, skipped_unclassifiable: skippedUnclassifiable,
+          total: classified + skippedUnclassifiable + 1,
+          error: "An item could not be sorted by the primary or backup model; the run will retry it",
+          error_code: "dependency_timeout",
+        };
+      }
       classified++;
       continue;
     }
@@ -915,7 +941,7 @@ export async function handleClassifyErpCategories(
       failed++;
       const msg = e instanceof Error ? e.message : String(e);
       logger.warn("erp-classify: classification error", { external_id: item.source_id, error: msg });
-      if (directMeta && isTerminalMetaModelApiError(e)) {
+      if (isModelNotInPoolError(e) || (directMeta && isTerminalMetaModelApiError(e))) {
         return { ok: false, done: false, error: msg.slice(0, 300) };
       }
     }
