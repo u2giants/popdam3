@@ -213,7 +213,7 @@ export function BuySheetImportDialog({ open, onClose, onApplied, customerOptions
 
   // Only a held pack needs a master SKU; a typed one stays visible so it can be corrected.
   const needsMasterSku = (group: string) =>
-    Boolean(masterSkus[group]) || (preview?.lines ?? []).some((l) => l.group === group && l.outcome === "held");
+    Object.prototype.hasOwnProperty.call(masterSkus, group) || (preview?.lines ?? []).some((l) => l.group === group && l.outcome === "held");
 
   const counts = preview?.counts ?? {};
   const revisions = preview ? revisionCount(preview) : 0;
