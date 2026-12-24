@@ -239,7 +239,7 @@
           }
         }
       ],
-      "contract_manifest_sha256": "4b81ee0041eea937713771b7b3f7051d953f1ac442e694b3052af54df6a42310",
+      "contract_manifest_sha256": "c59641df521a546c7e504511c05b51018185f8f2c74903c4c4c63587bc0566c3",
       "main_protection": {
         "branch": "main",
         "baseline_sha256": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
