@@ -162,6 +162,15 @@ describe("handleRestoreMissingAssets (#1198)", () => {
     expect(state.assets.filter((a) => a.is_deleted === false)).toHaveLength(1);
   });
 
+  it("restores only one of two renamed copies with the same content", async () => {
+    const state = {
+      assets: [hidden("a1", "old/a.pdf", { content_sha256: "x" }), hidden("b1", "old/b.pdf", { filename: "b.pdf", content_sha256: "x" })],
+      history: [marker("a1"), marker("b1")],
+    };
+    const result = await run(state, ["a1", "b1"]);
+    expect(result).toMatchObject({ restored: 1, skipped: { duplicate_in_request: 1 } });
+  });
+
   it("leaves a record hidden again by something newer than the missing-file step", async () => {
     const purge = { id: "p1", asset_id: "a1", new_relative_path: "purged", detected_at: "2026-11-12T00:00:00Z" };
     const state = {

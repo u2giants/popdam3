@@ -48,7 +48,7 @@ export async function handleRestoreMissingAssets(body: Record<string, unknown>) 
   };
 
   const candidates: RetirementIdentity[] = [];
-  const seenTriples = new Set<string>();
+  const seenIdentities = new Set<string>();
   const found = new Set<string>();
   for (const row of (rows ?? []) as Array<RetirementIdentity & { last_seen_at: string }>) {
     found.add(row.id);
@@ -73,14 +73,16 @@ export async function handleRestoreMissingAssets(body: Record<string, unknown>) 
       skip("surviving_copy");
       continue;
     }
-    const triple = row.filename && row.file_size && row.quick_hash ? `${row.filename}\0${row.file_size}\0${row.quick_hash}` : null;
-    if (triple) {
-      if (seenTriples.has(triple)) {
-        skip("duplicate_in_request");
-        continue;
-      }
-      seenTriples.add(triple);
+    // A renamed copy shares only the full-content hash.
+    const keys = [
+      ...(row.content_sha256 ? [row.content_sha256] : []),
+      ...(row.filename && row.file_size && row.quick_hash ? [`${row.filename}\0${row.file_size}\0${row.quick_hash}`] : []),
+    ];
+    if (keys.some((key) => seenIdentities.has(key))) {
+      skip("duplicate_in_request");
+      continue;
     }
+    for (const key of keys) seenIdentities.add(key);
     candidates.push(row);
   }
   for (const id of ids as string[]) if (!found.has(id)) skip("not_found");
