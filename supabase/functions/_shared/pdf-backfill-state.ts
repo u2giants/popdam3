@@ -80,8 +80,9 @@ export function isActivePdfWork(
   needsBackfill: boolean,
   sampleRequest: Record<string, unknown> | null | undefined,
 ): boolean {
-  // "paused" still counts: the agent finishes the batch it already claimed.
-  const inBackfill = needsBackfill && !isPdfRescanMode(backfill) && ["running", "paused"].includes(String(backfill?.status));
+  const inBackfill = needsBackfill && backfill?.status === "running" && !isPdfRescanMode(backfill) &&
+    backfill.claimed_by_agent_id === agentId && Number(backfill.claim_expires_at_ms) > Date.now() &&
+    Object.hasOwn(backfill.claimed_files ?? {}, assetId);
   const sampleAssets = Array.isArray(sampleRequest?.assets) ? sampleRequest.assets as Array<{ id?: unknown }> : [];
   const inSample = sampleRequest?.status === "processing" && sampleRequest.claimed_by_agent_id === agentId &&
     sampleAssets.some((a) => a?.id === assetId);
