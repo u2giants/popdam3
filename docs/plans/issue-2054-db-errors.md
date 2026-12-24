@@ -21,8 +21,8 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Add the helper | ⬜ open | lead-only | none yet |
-| 2 | Fix the places that choose an outcome | ⬜ open | lead-only | none yet |
+| 1 | Add the helper | 🟨 in progress | lead-only | first pull request of step 2 |
+| 2 | Fix the places that choose an outcome | 🟨 in progress | lead-only | `helper-api` and `agent-api` first; `admin-api` follows when its turn comes |
 | 3 | Sweep the rest, one file per pull request | ⬜ open | helper-ok | none yet |
 | 4 | Keep new cases out | ⬜ open | helper-ok | none yet |
 | 5 | Prove it live | ⬜ open | lead-only | none yet |
