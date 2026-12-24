@@ -5289,10 +5289,9 @@ export type Database = {
         Args: { p_asset_id: string }
         Returns: boolean
       }
-      image_embed_enqueue_query: {
-        Args: { p_payload: string }
-        Returns: string
-      }
+      image_embed_enqueue_query:
+        | { Args: { p_payload: string }; Returns: string }
+        | { Args: { p_created_by: string; p_payload: string }; Returns: string }
       image_embed_query_status: { Args: { p_id: string }; Returns: Json }
       image_embed_stale_assets: {
         Args: { p_after_asset_id?: string; p_limit?: number }
