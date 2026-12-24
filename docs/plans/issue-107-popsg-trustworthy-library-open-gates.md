@@ -16,22 +16,22 @@ Parent plan: [plan_popsg_production_readiness.md](../../plan_popsg_production_re
 
 | Step | State | Evidence |
 |---|---|---|
-| 7a. Refresh PDF/source partition and classify the 24 row-less PDFs | ⬜ open | — |
-| 7b. Review the 311 terminal skips (223 size-limit, 88 no-text) as accepted terminal reasons | ⬜ open | — |
-| 7c. Resolve the Meta credential question and finish the PDF recovery route | ⬜ open | — |
-| 7d. Source resolution: run/verify the fuzzy resolver, review 9,226 unresolved rows | ⬜ open | — |
-| 7e. PopDAM licensing/tech-pack PDF backfill: prove actionable count is zero | ⬜ open | — |
-| 8a. Verify which Guides repair body is live; signed-in broad Guides proof | ⬜ open | — |
-| 8b. Second-slice filters (modified-date, content availability) wired in the UI | ⬜ open | — |
-| 8c. Semantic half (depends on #706) | ⬜ open | #706 plan |
-| 9a. Changed-night proof from the 8 consecutive ordinary crawls | ⬜ open | — |
-| 9b. Same-window NAS/DB comparison with explained-difference ledger | ⬜ open | — |
-| 9c. Signed-in role/filter/page journeys, desktop + mobile, both modes | ⬜ open | — |
+| 7a. Refresh PDF/source partition and classify the 24 row-less PDFs | ✅ complete | 4,446 active PDFs, each in one group; none holds text from an older version of its file. [acceptance-2026-12-24.json](../../verification/popsg-readiness/acceptance-2026-12-24.json) |
+| 7b. Review the 311 terminal skips (223 size-limit, 88 no-text) as accepted terminal reasons | ✅ complete | 225 too large and 88 with no readable text are accepted; 1 failure is an empty file. Settings names each group since PR #2067. |
+| 7c. Resolve the Meta credential question and finish the PDF recovery route | ✅ complete | Not needed: no PDF waits on the Meta route. The 22 unread PDFs were new arrivals that nothing started. PR #2067 restarts the run after each crawl; it read all 22 by itself December 24, 1:20 PM EST. |
+| 7d. Source resolution: run/verify the fuzzy resolver, review 9,226 unresolved rows | ✅ closed by later decision | The fuzzy resolver was retired October 30; `sku_style_guide_links` answers this question now ([POPSG.md](../POPSG.md), Style Guide Sources). Old unresolved rows are kept and hidden. |
+| 7e. PopDAM licensing/tech-pack PDF backfill: prove actionable count is zero | ✅ complete | 0 PopDAM PDFs left to read; new ones restart the run hourly. |
+| 8a. Verify which Guides repair body is live; signed-in broad Guides proof | ✅ totals proven; speed tracked elsewhere | Totals match direct counts for a staff account. A cold search for the broadest word takes 7 to 10 seconds; owned by the search speed work. |
+| 8b. Second-slice filters (modified-date, content availability) wired in the UI | ⏹ outside current scope | The November 4 scope on the issue keeps steps 7, 9 and 10. The database supports these filters; the page does not offer them. |
+| 8c. Semantic half (depends on #706) | ✅ complete | #706 closed November 6 |
+| 9a. Changed-night proof from the 8 consecutive ordinary crawls | ✅ complete | 35 crawls in a row completed, November 20 to December 23. [acceptance-2026-12-24.json](../../verification/popsg-readiness/acceptance-2026-12-24.json) |
+| 9b. Same-window NAS/DB comparison with explained-difference ledger | ✅ complete | 0 unexplained differences. [acceptance-2026-12-24.json](../../verification/popsg-readiness/acceptance-2026-12-24.json) |
+| 9c. Signed-in role/filter/page journeys, desktop + mobile, both modes | 🟨 waiting for a signed-in browser | Database side proven as a staff account: totals, filters and paging match. The page checks need someone signed in at sg.designflow.app. |
 | 9c2. Observation, keyword rollback, saved-data freshness | ⬜ open | — |
 | 9d. `verification/popsg-readiness/final-acceptance.md` | ⬜ open | — |
 | 10. Docs, STATUS, close #107, retire handoffs | ⬜ open | — |
 
-**Where a fresh session starts:** 7a (read-only) and 9a (read-only) in parallel; 8a next; 7c/7d and 8b are code or operations work on branches; 9b–9d after 7 and 8 land; 10 last. Each gate's evidence is a file under `verification/popsg-readiness/` (public, aggregate only) with private raw evidence under `.private/popsg-readiness/` (git-ignored, mode 0600).
+**Where a fresh session starts:** 9c. With a signed-in administrator page: check Files and Guides, search, filters, paging, preview and the Settings coverage cards on desktop and phone widths, and retry the 25 ordinary JPG, PNG and TIF previews that failed September 30 only because the file could not be opened (the files are healthy on the NAS). Then 9c2: confirm the December 24 crawl picked up the 165 files added that day. Then 9d and 10. Each gate's evidence is a file under `verification/popsg-readiness/` (public, aggregate only) with private raw evidence under `.private/popsg-readiness/` (git-ignored, mode 0600).
 
 ---
 
