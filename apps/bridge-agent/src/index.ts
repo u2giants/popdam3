@@ -365,7 +365,7 @@ const heartbeatCommandHandlers = createBridgeCommandHandlers({
   }),
   runAiSentinelScan: (assets) => runAiSentinelScan(assets, config.nasContainerMountRoot),
   runBlankThumbCleanup: (assets) => runBlankThumbCleanup(assets),
-  // The backfill can outlive a heartbeat, so read keys when vision uses them.
+  // The backfill can outlive a heartbeat, so read keys and the Model Pool when vision uses them.
   runPdfBackfill: () => runPdfBackfill(config.nasContainerMountRoot, {
     models: cloudAiModels,
     pdf_extraction: cloudPdfExtractionConfig,
@@ -376,7 +376,7 @@ const heartbeatCommandHandlers = createBridgeCommandHandlers({
     openAiRoute: cloudOpenAiRoute,
     get scaleDownApiKey() { return cloudScaleDownApiKey; },
       get straitlyApiKey() { return cloudStraitlyApiKey; },
-    aiTaskModels: cloudAiTaskModels, modelPool: cloudModelPool,
+    aiTaskModels: cloudAiTaskModels, get modelPool() { return cloudModelPool; },
   }),
   runCompatAudit,
   runCompatAuditPreview,

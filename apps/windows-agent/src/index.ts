@@ -411,7 +411,7 @@ const heartbeatCommandHandlers = createWindowsCommandHandlers({
       aiTaskModels: cloudAiTaskModels, modelPool: cloudModelPool,
     });
   },
-  // The backfill can outlive a heartbeat, so read keys when vision uses them.
+  // The backfill can outlive a heartbeat, so read keys and the Model Pool when vision uses them.
   runPdfBackfill: () => {
     const mountRoot = cloudNasMountPath.trim() || `\\\\${cloudNasHost}\\${cloudNasShare}`;
     return runPdfBackfill(mountRoot, {
@@ -424,7 +424,7 @@ const heartbeatCommandHandlers = createWindowsCommandHandlers({
       openAiRoute: cloudOpenAiRoute,
       get scaleDownApiKey() { return cloudScaleDownApiKey; },
       get straitlyApiKey() { return cloudStraitlyApiKey; },
-      aiTaskModels: cloudAiTaskModels, modelPool: cloudModelPool,
+      aiTaskModels: cloudAiTaskModels, get modelPool() { return cloudModelPool; },
     });
   },
   runStyleGuidePdfBackfill: () => runStyleGuidePdfBackfill(agentId, toSgUncPath, {
@@ -436,7 +436,7 @@ const heartbeatCommandHandlers = createWindowsCommandHandlers({
     openAiApiKey: cloudOpenAiApiKey,
     openAiRoute: cloudOpenAiRoute,
     scaleDownApiKey: cloudScaleDownApiKey, straitlyApiKey: cloudStraitlyApiKey,
-    aiTaskModels: cloudAiTaskModels, modelPool: cloudModelPool,
+    aiTaskModels: cloudAiTaskModels, get modelPool() { return cloudModelPool; },
   }),
   triggerImmediateUpdate: (force) => (force ? triggerImmediateUpdate(agentId, true) : triggerImmediateUpdate(agentId)),
   forceRestart: () => process.exit(RESTART_EXIT_CODE),
