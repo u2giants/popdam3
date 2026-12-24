@@ -111,7 +111,7 @@ test("a meta-direct selection fails closed instead of reaching OpenRouter", asyn
     const config = { models: [], pdf_extraction: null, googleApiKey: "", anthropicApiKey: "",
       openRouterApiKey: "fixture-router-key",
       aiTaskModels: { pdf_extraction: "meta-direct/some-model" } };
-    await assert.rejects(callAiVision(page, config), /Windows agent/);
+    await assert.rejects(callAiVision(page, config), /server-side route/);
     assert.equal(calls.length, 0);
   } finally {
     globalThis.fetch = originalFetch;

@@ -18,8 +18,15 @@ on:
       - "package.json"
       - "package-lock.json"
       - "vite.config.ts"
+      - "tailwind.config.ts"
+      - "postcss.config.js"
+      - "tsconfig*.json"
+      - "Dockerfile"
       - "Dockerfile.ci"
       - "nginx.conf"
+      - "scripts/check-sandbox-target.mjs"
+      - "scripts/verify-live-version.sh"
+      - "scripts/test-verify-live-version.sh"
       - "supabase/functions/dam-search-ai/**"
       - "supabase/functions/_shared/**"
       - ".github/workflows/publish-sandbox.yml"
@@ -44,14 +51,23 @@ jobs:
         with:
           node-version: '24'
           cache: 'npm'
+      - name: Capture git metadata
+        id: meta
+        run: |
+          echo "commit=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+          echo "date=$(git log -1 --format=%cI)" >> "$GITHUB_OUTPUT"
       - run: npm ci
+      # The same gate production's verify job applies, so the sandbox never
+      # rehearses code production would refuse.
+      - name: Lint
+        run: npm run lint
+      - name: Prove the live-version check (matching passes, deliberately stale fails)
+        run: bash scripts/test-verify-live-version.sh
       - name: Refuse a production target
         env:
           URL: ${{ vars.SANDBOX_SUPABASE_URL }}
-        run: |
-          if [ -z "$URL" ] || echo "$URL" | grep -q qsllyeztdwjgirsysgai; then
-            echo "SANDBOX_SUPABASE_URL is missing or points at production"; exit 1
-          fi
+          KEY: ${{ vars.SANDBOX_SUPABASE_ANON_KEY }}
+        run: node scripts/check-sandbox-target.mjs
       # Library search needs the dam-search-ai function on the SAME project the
       # sandbox pages call. deploy-supabase.yml deploys to production only, so the
       # sandbox keeps its own copy on the preview project current here (#956).
@@ -82,8 +98,10 @@ jobs:
           VITE_SUPABASE_ANON_KEY: ${{ vars.SANDBOX_SUPABASE_ANON_KEY }}
           VITE_SANDBOX_AUTO_LOGIN_EMAIL: ${{ vars.SANDBOX_AUTO_LOGIN_EMAIL }}
           VITE_SANDBOX_AUTO_LOGIN_PASSWORD: ${{ vars.SANDBOX_AUTO_LOGIN_PASSWORD }}
-          APP_COMMIT: sandbox-${{ github.sha }}
+          # vite.config.ts ignores APP_COMMIT unless APP_DATE is set too.
+          APP_COMMIT: sandbox-${{ steps.meta.outputs.commit }}
           APP_COMMIT_FULL: ${{ github.sha }}
+          APP_DATE: ${{ steps.meta.outputs.date }}
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ghcr.io
@@ -97,6 +115,35 @@ jobs:
           tags: |
             ghcr.io/u2giants/popdam-frontend:sandbox
             ghcr.io/u2giants/popdam-frontend:sandbox-${{ github.sha }}
+      - name: Pin Coolify to the immutable image tag
+        env:
+          COOLIFY_APP_UUID: ${{ secrets.COOLIFY_SANDBOX_APP_UUID }}
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_WRITE_TOKEN }}
+          COOLIFY_URL: ${{ secrets.COOLIFY_URL }}
+          IMAGE_TAG: sandbox-${{ github.sha }}
+        run: |
+          if [ -z "${COOLIFY_TOKEN}" ]; then
+            echo "Missing dedicated PopDAM image-pin credential (COOLIFY_WRITE_TOKEN)."
+            exit 1
+          fi
+          echo "Pinning Coolify to ghcr.io/u2giants/popdam-frontend:${IMAGE_TAG}..."
+          response=$(curl -s -w "\n%{http_code}" \
+            -X PATCH \
+            -H "Authorization: Bearer ${COOLIFY_TOKEN}" \
+            -H "Accept: application/json" \
+            -H "Content-Type: application/json" \
+            "${COOLIFY_URL}/api/v1/applications/${COOLIFY_APP_UUID}" \
+            -d "{\"docker_registry_image_tag\": \"${IMAGE_TAG}\"}")
+
+          http_code=$(echo "$response" | tail -1)
+          body=$(echo "$response" | head -n -1)
+          # The application response can contain runtime configuration; report status only.
+
+          if [ "$http_code" != "200" ]; then
+            echo "Coolify tag pin failed with HTTP ${http_code}"
+            echo "Deploy stays fail-closed: refusing to deploy a mutable tag."
+            exit 1
+          fi
       - name: Deploy via Coolify
         env:
           APP: ${{ secrets.COOLIFY_SANDBOX_APP_UUID }}
@@ -106,3 +153,9 @@ jobs:
           code=$(curl -s -o /dev/null -w "%{http_code}" -X POST -H "Authorization: Bearer ${COOLIFY_TOKEN}" \
             "${COOLIFY_URL}/api/v1/deploy?uuid=${APP}&force=false")
           [ "$code" = "200" ] || { echo "Coolify deploy trigger failed: HTTP $code"; exit 1; }
+      - name: Verify the sandbox serves this commit
+        run: |
+          bash scripts/verify-live-version.sh \
+            --url "https://dam-sandbox.designflow.app/version.json" \
+            --expected "${GITHUB_SHA}" \
+            --attempts 60 --interval 10

@@ -110,7 +110,7 @@ None of the three items. (All of #606's, #676's and #693's *other* findings were
 - **LOCKED:** no change in `popcre/ai-devops` from this plan.
 - **LOCKED:** the SQL script keeps `.ai` rows and adds `a.file_type` as an output column; the comment header says "PDF and .ai records".
 - **LOCKED:** `MODEL_RULES.md:53` is replaced by the current vocabulary with a one-sentence rename history.
-- **OPEN (Step 3):** keep `push: branches: ['**']` (recommended, reason §6.2) vs narrow. Criterion: narrow only if the implementer can show from `review-fixer-state.py` that every retirement path is also reached by `pull_request_target` or `delete` for closed-PR branches. If not shown, keep `'**'` and comment it.
+- **OPEN (Step 3):** keep `push: branches: ['**']` (recommended, reason §6.2) vs narrow. Criterion: narrow only if the implementer can show from `review-fixer-state.py` that every retirement path is also reached by `pull_request_target` or `delete` for closed-PR branches. If not shown, keep `'**'` and comment it. _Note 2026-12-24: the push and delete triggers were later removed on purpose (popcre/ai-devops#2402); do not restore them._
 - **OPEN:** whether to rename the script to `list-missing-pdf-and-ai.sql`. Prefer not: quirk 81, the 2026-11-03 handoff and the issue all cite the current name.
 
 ## 9. The plan

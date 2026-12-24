@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { isPdfBackfillAutoRecheckDue, isPdfBackfillComplete, isPdfRescanMode, isPdfRescanQuietHour, isPopSgPdfRestartDue } from "./pdf-backfill-state.ts";
+import {
+  isActivePdfWork,
+  isPdfBackfillAutoRecheckDue,
+  isPdfBackfillComplete,
+  isPdfRescanMode,
+  isPdfRescanQuietHour,
+  isPopSgPdfRestartDue,
+  pdfBackfillAfterRecheck,
+  pdfBackfillAgentType,
+} from "./pdf-backfill-state.ts";
 
 describe("PDF backfill completion", () => {
   it("remains running while authoritative work remains", () => {
@@ -58,5 +67,46 @@ describe("PopSG PDF restart after a crawl", () => {
     expect(isPopSgPdfRestartDue(run, { status: "claimed" })).toBe(false);
     expect(isPopSgPdfRestartDue(run, { ...crawl, status: "failed" })).toBe(false);
     expect(isPopSgPdfRestartDue(undefined, undefined)).toBe(false);
+  });
+});
+
+describe("PDF backfill auto re-check outcome", () => {
+  const now = new Date("2026-12-09T03:00:00Z");
+  const finished = { status: "completed", completed_at: "2026-12-09T01:00:00Z", stats: { pdf_text: 4 } };
+
+  it("belongs to the bridge when no capable Windows agent is online", () => {
+    expect(pdfBackfillAgentType(true)).toBe("windows-render");
+    expect(pdfBackfillAgentType(false)).toBe("bridge");
+  });
+
+  it("starts a run for new files and only notes the time when there are none", () => {
+    expect(pdfBackfillAfterRecheck(finished, 3, now)).toMatchObject({ status: "running", total: 3, remaining: 3, auto_started: true });
+    expect(pdfBackfillAfterRecheck(finished, 0, now)).toEqual({ ...finished, last_auto_check_at: now.toISOString() });
+  });
+
+  it("waits 15 minutes after a failed count instead of recounting on every heartbeat", () => {
+    const failed = pdfBackfillAfterRecheck(finished, null, now);
+    expect(failed.status).toBe("completed");
+    expect(isPdfBackfillAutoRecheckDue(failed, new Date(now.getTime() + 14 * 60_000))).toBe(false);
+    expect(isPdfBackfillAutoRecheckDue(failed, new Date(now.getTime() + 15 * 60_000))).toBe(true);
+  });
+});
+
+describe("paid transcription eligibility", () => {
+  it("covers unread files of the active backfill only", () => {
+    expect(isActivePdfWork("a", "agent", { status: "running" }, true, null)).toBe(true);
+    expect(isActivePdfWork("a", "agent", { status: "paused" }, true, null)).toBe(true);
+    expect(isActivePdfWork("a", "agent", { status: "running" }, false, null)).toBe(false);
+    expect(isActivePdfWork("a", "agent", { status: "completed" }, true, null)).toBe(false);
+    expect(isActivePdfWork("a", "agent", { status: "running", mode: "indra_rescan" }, true, null)).toBe(false);
+    expect(isActivePdfWork("a", "agent", undefined, true, undefined)).toBe(false);
+  });
+
+  it("covers a sample request only for the agent that claimed it and the files in it", () => {
+    const request = { status: "processing", claimed_by_agent_id: "agent", assets: [{ id: "a" }] };
+    expect(isActivePdfWork("a", "agent", null, false, request)).toBe(true);
+    expect(isActivePdfWork("b", "agent", null, false, request)).toBe(false);
+    expect(isActivePdfWork("a", "other", null, false, request)).toBe(false);
+    expect(isActivePdfWork("a", "agent", null, false, { ...request, status: "completed" })).toBe(false);
   });
 });

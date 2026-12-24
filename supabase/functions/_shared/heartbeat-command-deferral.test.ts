@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import { pickWindowsNasPassword } from "./windows-nas-password.ts";
 import { snapshotCommands } from "./snapshot-requests.ts";
 import { modelPoolRefusal, unpooledAssignments } from "./model-pool-core.ts";
-import { isPdfBackfillAutoRecheckDue, isPopSgPdfRestartDue } from "./pdf-backfill-state.ts";
+import { isPdfBackfillAutoRecheckDue, isPopSgPdfRestartDue, pdfBackfillAfterRecheck, pdfBackfillAgentType } from "./pdf-backfill-state.ts";
+import { pdfVisionModels } from "./pdf-vision-models.ts";
 
 // Execute the real heartbeat against an in-memory Supabase query interface.
 // No Deno server, secrets, live database, or source-pattern expectations.
@@ -66,6 +67,9 @@ async function run(body: Record<string, unknown>, agentType = "windows-render", 
         lt() {
           return query;
         },
+        is() {
+          return query;
+        },
         single() {
           return query;
         },
@@ -102,6 +106,9 @@ async function run(body: Record<string, unknown>, agentType = "windows-render", 
     "modelPoolRefusal",
     "isPdfBackfillAutoRecheckDue",
     "isPopSgPdfRestartDue",
+    "pdfVisionModels",
+    "pdfBackfillAfterRecheck",
+    "pdfBackfillAgentType",
     "Deno",
     `const LOG_TAIL_LINES=50, COUNTER_HISTORY_LIMIT=60, WINDOWS_OFFLINE_MS=300000, REQUEST_AGE_MS=300000, DEFAULT_BATCH_SIZE=20, ADAPTIVE_IDLE_SECONDS=30, ADAPTIVE_ACTIVE_SECONDS=5; ${compiled}; return handleHeartbeat;`,
   )(
@@ -118,6 +125,9 @@ async function run(body: Record<string, unknown>, agentType = "windows-render", 
     modelPoolRefusal,
     isPdfBackfillAutoRecheckDue,
     isPopSgPdfRestartDue,
+    pdfVisionModels,
+    pdfBackfillAfterRecheck,
+    pdfBackfillAgentType,
     { env: { get: () => "" } },
   );
   let response;
@@ -193,4 +203,13 @@ describe("real heartbeat command deferral", () => {
 it("prunes render retention once across consecutive heartbeats in the same warm instance", async () => {
   const { writes } = await run({}, "windows-render", {}, 3);
   expect(writes.filter((write) => write.table === "render_queue" && write.action === "delete")).toHaveLength(1);
+});
+
+it("re-checks a finished PDF backfill from the bridge when Windows cannot read, only over the run it saw", async () => {
+  const completed_at = "2026-01-01T00:00:00.000Z";
+  const { writes } = await run({}, "bridge", { PDF_BACKFILL: { status: "completed", completed_at } });
+  const recheck = writes.filter((w) => w.table === "admin_config" && w.action === "update" && w.filters.key === "PDF_BACKFILL");
+  expect(recheck).toHaveLength(1);
+  expect(recheck[0].filters["value->>completed_at"]).toBe(completed_at);
+  expect(recheck[0].payload.value.last_auto_check_at).toBeTruthy();
 });

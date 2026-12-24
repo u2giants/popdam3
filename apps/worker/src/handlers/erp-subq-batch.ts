@@ -10,8 +10,8 @@
  * minutes per call), so it runs only in this batch operation.
  *
  * Selected by admin_config.AI_TASK_MODELS.erp_classification_batch =
- * "subq-direct/subq-savant-1.4". When that key is blank the per-item
- * text_classification path runs unchanged.
+ * "subq-direct/subq-savant-1.4". When that key is blank the decision-model
+ * default runs instead (see DEFAULT_SORTING_MODEL in erp.ts).
  */
 import { db } from "../supabase.js";
 import { logger } from "../logger.js";
@@ -20,7 +20,7 @@ import { subqChat, type SubqUsage } from "../subq.js";
 export const ERP_BATCH_TASK_KEY = "erp_classification_batch";
 // Live 2026-12-02: 150 items ran past the 7-minute call limit; 80 took 3 minutes.
 export const SUBQ_BATCH_SIZE = 60;
-export const SUBQ_PROMPT_VERSION = "subq-batch-v3";
+export const SUBQ_PROMPT_VERSION = "subq-batch-v4";
 const HISTORY_PAGE = 1000;
 const HISTORY_MAX = 20_000;
 
@@ -36,13 +36,14 @@ export const ERP_OWNER_RULINGS = `- Doormats (coir, rubber, outdoor or shaped ma
 - Porch leaners are Wall; a leaner is effectively a sign (owner 2026-12-08).
 - Embroidery kits that come with a hoop are Wall; the hoop is hung as wall art (owner 2026-12-08).
 - Thermometers are Garden (owner 2026-12-08).
-- Ceramic planters with a photo frame are Tabletop (owner 2026-12-08).`;
+- Ceramic planters with a photo frame are Tabletop (owner 2026-12-08).
+- Countdown calendars are Tabletop: they show the days left until a holiday, even when the name says perpetual. Perpetual calendars are Workspace: they show the weekday, date and month (owner 2026-12-22).`;
 
 export const ERP_CATEGORY_RULES = `Categories (pick exactly one):
 - Wall: wall art, wall clocks, wall signs, letters/plaques, canvas, frames, mirrors mounted on walls
 - Tabletop: picture frames that sit on tables, decorative objects, sculptures, figurines, candle holders, vases, desk accessories
 - Clock: any type of clock
-- Storage: boxes, baskets, bins, organizers, chests, cabinets
+- Storage: boxes, baskets, bins, fabric cubes, organizers, chests, cabinets
 - Workspace: desk organizers, office supplies, pen holders, paperweights, desk lamps
 - Floor: floor lamps, large sculptures, plant stands, umbrella stands, floor decor
 - Garden: outdoor décor, planters, garden statues, wind chimes, outdoor signs
@@ -163,8 +164,10 @@ function largestFrameDimensionInches(description: string): number | undefined {
   return largest;
 }
 
-const FUNCTIONAL_WALL = /cork\s*board|memo\s*board|dry[- ]?erase|white\s*board|chalk\s*board|letter\s*board|peg\s*board|\bshel(f|ves)\b|\bhooks?\b|wall\s*calendar|framed\s*calendar|key\s*(holder|rack|hook)|mail\s*organi[sz]er|coat\s*rack/;
-const NOT_WALL_HUNG = /\beasel\b|lap\s*desk|table\s*top|tabletop|folding|perpetual|countdown|\bdesk\s*(org|caddy)/;
+// Plain shelves are wall shelves in this catalog. A single "hook" needs product
+// context, because it is also a character name and a prop in artwork titles.
+const FUNCTIONAL_WALL = /cork\s*board|memo\s*board|dry[- ]?erase|white\s*board|chalk\s*board|letter\s*board|peg\s*board|\bshel(f|ves)\b|\bhooks\b|\b(?:wall|plaque|key|coat|towel|\d+\s*(?:pc|piece)(?:\s+mdf)?)\s+hook\b|\bhook\s+(?:plaque|gift\s+set|set|rack|board)\b|wall\s*calendar|framed\s*calendar|key\s*(holder|rack|hook)|mail\s*organi[sz]er|coat\s*rack/;
+const NOT_WALL_HUNG = /\beasel\b|lap\s*desk|table\s*top|tabletop|folding|perpetual|countdown|\bdesk(?:top)?\s*(?:org|caddy|mail|shel|calendar)|\bshelf[ -]*sitters?\b|\bfree[ -]?standing\b|\bhooks?\s*(?:and|&|n)\s*loops?\b/;
 
 /** Owner ruling 2026-12-04: anything functional that hangs on a wall is Wall ("functional wall"). */
 export function isFunctionalWall(lowerDescription: string): boolean {
@@ -177,14 +180,19 @@ export function ownerRulingCategory(description: string): string | null {
   if (isFunctionalWall(s)) return "Wall";
   if (/\bdiy\b|paint[- ]your[- ]own/.test(s) && /\bplanters?\b/.test(s)) return "Garden";
   // Owner rulings 2026-12-08.
+  // Owner ruling 2026-12-22: a calendar that counts down to a holiday is Tabletop.
+  // ColdLion calls some of them "perpetual"; those all name the holiday.
+  if (/\bcalendars?\b/.test(s) && (/\bcountdown\b|\bdays\s+until\b/.test(s) || (/\bperpetual\b/.test(s) && /\bholiday\b/.test(s)))) return "Tabletop";
   if (/\bplaques?\b/.test(s) || /\bporch[ -]?leaners?\b/.test(s)) return "Wall";
-  if (/\bembroidery\b/.test(s) && /\bhoops?\b/.test(s)) return "Wall";
+  if (/\bembroidery\b/.test(s) && /\bkits?\b/.test(s) && /\bhoops?\b/.test(s)
+    && !/(?:\bwithout|\bno|\bw\/o)\s+(?:an?\s+|the\s+)?hoops?\b|\bhoops?\s+(?:is\s+)?not\s+included\b/.test(s)) return "Wall";
   if (/\bthermometers?\b/.test(s)) return "Garden";
   if (/\btall\b/.test(s) && /\bmdf\b/.test(s) && /\beasel\b/.test(s) && /\bsigns?\b/.test(s)) return "Wall";
   if (/\b(?:door[ -]?|(?:floor|coir|rubber|outdoor|shaped)[ -]+)mats?\b/.test(s) && !/\bframe/.test(s)) return "Floor";
   if (/\bmdf\b/.test(s) && /\bblocks?\b/.test(s) && !/calendar/.test(s)) return "Tabletop";
   if (/piggy\s*bank/.test(s) && /\b(wood|wooden|mdf)\b/.test(s)) return "Tabletop";
   const photoFrame = /\b(?:photo|picture)[ -]*frames?\b/.test(s);
+  if (photoFrame && /\bceramic\b/.test(s) && /\bplanters?\b/.test(s)) return "Tabletop";
   const dieCutFrame = /\bdie[ -]?cut\b/.test(s) && /\bmdf\b/.test(s) && /\bframes?\b/.test(s);
   if (photoFrame || dieCutFrame) {
     const largest = largestFrameDimensionInches(s);

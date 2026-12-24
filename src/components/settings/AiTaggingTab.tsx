@@ -11,6 +11,7 @@ import { ConflictDialog, type ConflictState } from "./diagnostics/ConflictDialog
 import { QueueManagerDialog } from "./diagnostics/QueueManagerDialog";
 import { CharacterStatsSection } from "./ApisTab";
 import { SearchIndexCard } from "./SearchIndexCard";
+import { SearchEmbeddingHealthCard } from "@/components/settings/diagnostics/SearchEmbeddingHealthCard";
 import { ImageEmbedCard } from "./ImageEmbedCard";
 import { SemanticFloorCard } from "./SemanticFloorCard";
 
@@ -105,6 +106,7 @@ export default function AiTaggingTab({
 
       <AiTaggingSection requestOp={requestOp} />
       <SearchIndexCard />
+      <SearchEmbeddingHealthCard />
       <ImageEmbedCard />
       <SemanticFloorCard />
       <Card>

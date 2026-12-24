@@ -194,7 +194,6 @@ let cloudGoogleAiApiKey = "";
 let cloudOpenRouterApiKey = "";
 let cloudOpenAiApiKey = "";
 let cloudOpenAiRoute: "direct" | "openrouter" = "direct";
-let cloudMetaApiKey = "";
 let cloudScaleDownApiKey = "";
 let cloudStraitlyApiKey = "";
 let cloudAiTaskModels: Record<string, string> = {};
@@ -361,13 +360,12 @@ const heartbeatCommandHandlers = createBridgeCommandHandlers({
     openRouterApiKey: cloudOpenRouterApiKey,
     openAiApiKey: cloudOpenAiApiKey,
     openAiRoute: cloudOpenAiRoute,
-    metaApiKey: cloudMetaApiKey,
     scaleDownApiKey: cloudScaleDownApiKey, straitlyApiKey: cloudStraitlyApiKey,
     aiTaskModels: cloudAiTaskModels, modelPool: cloudModelPool,
   }),
   runAiSentinelScan: (assets) => runAiSentinelScan(assets, config.nasContainerMountRoot),
   runBlankThumbCleanup: (assets) => runBlankThumbCleanup(assets),
-  // The backfill can outlive a heartbeat, so read keys when vision uses them.
+  // The backfill can outlive a heartbeat, so read keys and the Model Pool when vision uses them.
   runPdfBackfill: () => runPdfBackfill(config.nasContainerMountRoot, {
     models: cloudAiModels,
     pdf_extraction: cloudPdfExtractionConfig,
@@ -376,10 +374,9 @@ const heartbeatCommandHandlers = createBridgeCommandHandlers({
     get openRouterApiKey() { return cloudOpenRouterApiKey; },
     get openAiApiKey() { return cloudOpenAiApiKey; },
     openAiRoute: cloudOpenAiRoute,
-    get metaApiKey() { return cloudMetaApiKey; },
     get scaleDownApiKey() { return cloudScaleDownApiKey; },
       get straitlyApiKey() { return cloudStraitlyApiKey; },
-    aiTaskModels: cloudAiTaskModels, modelPool: cloudModelPool,
+    aiTaskModels: cloudAiTaskModels, get modelPool() { return cloudModelPool; },
   }),
   runCompatAudit,
   runCompatAuditPreview,
@@ -503,7 +500,6 @@ interface CloudConfig {
     openrouter_api_key?: string;
     openai_api_key?: string;
     openai_route?: "direct" | "openrouter";
-    meta_api_key?: string;
     scaledown_api_key?: string;
     ai_task_models?: Record<string, string>;
     models?: Array<{ id: string; provider: string; apiModel: string; capabilities: string[] }>;
@@ -744,7 +740,7 @@ function applyCloudConfig(cfg: CloudConfig) {
     const keys = applyCentralAiKeys(
       {
         anthropic: cloudAnthropicApiKey, google: cloudGoogleAiApiKey, openai: cloudOpenAiApiKey,
-        openrouter: cloudOpenRouterApiKey, meta: cloudMetaApiKey, scaledown: cloudScaleDownApiKey, straitly: cloudStraitlyApiKey,
+        openrouter: cloudOpenRouterApiKey, scaledown: cloudScaleDownApiKey, straitly: cloudStraitlyApiKey,
       },
       cfg.ai as HeartbeatAiKeys,
       logger,
@@ -753,7 +749,6 @@ function applyCloudConfig(cfg: CloudConfig) {
     cloudGoogleAiApiKey = keys.google;
     cloudOpenRouterApiKey = keys.openrouter;
     cloudOpenAiApiKey = keys.openai;
-    cloudMetaApiKey = keys.meta;
     cloudScaleDownApiKey = keys.scaledown;
     cloudStraitlyApiKey = keys.straitly ?? "";
     cloudOpenAiRoute = cfg.ai.openai_route === "openrouter" ? "openrouter" : "direct";

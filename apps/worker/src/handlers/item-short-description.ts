@@ -26,6 +26,7 @@ import { isMetaDirectModel, isTerminalMetaModelApiError, metaChatCompletion } fr
 import { getSubqApiKey } from "../provider-api-key.js";
 import { isSubqDirectModel, subqChat } from "../subq.js";
 import { parseStructuredJson } from "../structured-output.js";
+import { isModelNotInPoolError } from "../model-pool.js";
 import type { BatchResult, OpState } from "../types.js";
 
 export const SHORT_DESCRIPTION_MAX_CHARS = 40;
@@ -148,7 +149,8 @@ Reply with only JSON: {"short_description": "..."}`,
 }
 
 async function loadTaskModels(): Promise<Record<string, unknown> | null> {
-  const { data } = await db().from("admin_config").select("value").eq("key", "AI_TASK_MODELS").maybeSingle();
+  const { data, error } = await db().from("admin_config").select("value").eq("key", "AI_TASK_MODELS").maybeSingle();
+  if (error) throw new Error(`Could not read AI_TASK_MODELS: ${error.message}`);
   const value = data?.value as Record<string, unknown> | null;
   return value && typeof value === "object" && "value" in value && typeof value.value === "object" ? (value.value as Record<string, unknown>) : value;
 }
@@ -168,13 +170,21 @@ export function isStale(row: GroupRow): boolean {
 
 export async function handleShortenItemDescriptions(opState: OpState): Promise<BatchResult> {
   const client = db();
-  const { primary, fallback } = pickShortDescriptionModels(await loadTaskModels());
-  const primaryWriter = await buildWriter(primary);
+  let taskModels: Record<string, unknown> | null;
+  try { taskModels = await loadTaskModels(); }
+  catch (e) {
+    // Never guess the writer: a failed settings read would pick the wrong model.
+    return { ok: false, done: false, error: e instanceof Error ? e.message : String(e), error_code: "dependency_timeout" };
+  }
+  const { primary, fallback } = pickShortDescriptionModels(taskModels);
+  const primaryWriter = await buildWriter(primary).catch((e) => {
+    if (isModelNotInPoolError(e)) throw e;
+    return e instanceof Error ? e.message : String(e);
+  });
   const fallbackWriter = fallback === primary ? null : await buildWriter(fallback).catch((e) => String(e));
   const backup = fallbackWriter && typeof fallbackWriter !== "string" ? fallbackWriter : null;
   if (typeof primaryWriter === "string" && !backup) return { ok: false, done: false, error: primaryWriter };
   const writers = [primaryWriter, backup].filter((w): w is Writer => !!w && typeof w !== "string");
-  const directMeta = isMetaDirectModel(writers[0].model);
 
   // Cursor is the last style_groups.id examined (uuid order). 0/empty = start.
   let after = typeof opState.cursor === "string" && opState.cursor.length > 0 ? opState.cursor : null;
@@ -210,7 +220,8 @@ export async function handleShortenItemDescriptions(opState: OpState): Promise<B
   const failureSamples: Array<{ id: string; error: string }> = [];
 
   let terminalError: string | null = null;
-  for (let i = 0; i < stale.length && !terminalError; i += CONCURRENCY) {
+  let poolRefusal: string | null = null;
+  for (let i = 0; i < stale.length && !terminalError && !poolRefusal; i += CONCURRENCY) {
     await Promise.all(stale.slice(i, i + CONCURRENCY).map(async (row) => {
       const input = row.item_description as string;
       try {
@@ -220,6 +231,7 @@ export async function handleShortenItemDescriptions(opState: OpState): Promise<B
         for (const writer of writers) {
           try { short = await writer.shorten(input); model = writer.model; break; }
           catch (e) {
+            if (isModelNotInPoolError(e)) throw e;
             lastError = e;
             if (writer !== writers[writers.length - 1]) logger.warn("shorten-item-descriptions: primary failed, trying backup", { style_group_id: row.id, model: writer.model, error: (e instanceof Error ? e.message : String(e)).slice(0, 200) });
           }
@@ -244,10 +256,13 @@ export async function handleShortenItemDescriptions(opState: OpState): Promise<B
         const msg = e instanceof Error ? e.message : String(e);
         failureSamples.push({ id: row.id, error: msg.slice(0, 300) });
         logger.warn("shorten-item-descriptions: failed", { style_group_id: row.id, error: msg.slice(0, 300) });
-        if (directMeta && isTerminalMetaModelApiError(e)) terminalError = msg.slice(0, 300);
+        if (isModelNotInPoolError(e)) poolRefusal = msg.slice(0, 300);
+        else if (isTerminalMetaModelApiError(e)) terminalError = msg.slice(0, 300);
       }
     }));
   }
+
+  if (poolRefusal) return { ok: false, done: false, shortened, failed, error: poolRefusal };
 
   // The Muse contributor endpoint has provider-side outage windows (503, then 404
   // model_not_found for a valid id; popcre/ai-devops#683) that clear on their own.

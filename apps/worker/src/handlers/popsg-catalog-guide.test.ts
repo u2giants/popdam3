@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { folderScore, normName, resolvePopSGGuide, type PopSGCatalog } from "./popsg-catalog-guide.js";
+import { cachedLoader, folderScore, normName, resolvePopSGGuide, type PopSGCatalog } from "./popsg-catalog-guide.js";
 
 const ch = (id: string, name: string) => ({ id, name });
 const many = (n: number, prefix: string) => Array.from({ length: n }, (_, i) => ch(`${prefix}${i}`, `${prefix} Person ${i}`));
@@ -101,4 +101,17 @@ test("Phase 2 keeps the 400-character cap (#1505)", () => {
   cat.properties.push({ id: "P6", licensor_id: "L3", name: "Tiny Big Show", names: ["Tiny Big Show"] });
   const keepPhase1 = resolvePopSGGuide(f("Big Studio", "Tiny Big Show"), cat, over);
   assert.deepEqual(keepPhase1.characters.map(c => c.id), ["c1"]);
+});
+
+test("cachedLoader shares one read, refreshes hourly and keeps the old copy when a refresh fails (#1466, #1509)", async () => {
+  let now = 0, reads = 0, fail = false;
+  const load = cachedLoader("test", async () => { reads++; if (fail) throw new Error("down"); return reads; }, () => now);
+  assert.deepEqual(await Promise.all([load(), load(), load()]), [1, 1, 1]);
+  now = 3_600_001; fail = true;
+  assert.deepEqual(await Promise.all([load(), load()]), [1, 1]);
+  assert.equal(reads, 2);
+  fail = false;
+  assert.equal(await load(), 3);
+  const cold = cachedLoader("cold", async () => { throw new Error("down"); });
+  await assert.rejects(cold(), /down/);
 });

@@ -1,5 +1,5 @@
 ---
-summary: Issues #819 and #849 plan: make PopDAM's review-fixer caller workflow pass its inputs and closed-issue events correctly, add its contract test, and finish the missing-PDF report and tag-vocabulary doc leftovers. Read its STATUS first.
+summary: Issues #819 and #849 plan: review-fixer caller inputs, closed-issue events and fork guard, plus the missing-file report and art wording.
 kind: plan
 status: open
 read-when: implementing issue #819 or #849, editing .github/workflows/review-fixer.yml, scripts/list-missing-pdfs.sql, or the MODEL_RULES filler list
@@ -16,18 +16,20 @@ the PR that implemented the now-closed #707 plan `docs/plans/issue-707-review-fi
 
 ## STATUS
 
+**Implemented 2026-12-24.** One node:test contract file replaced the two Vitest files of §10, beside the existing publish contract test.
+
 | Step | State | Evidence |
 |---|---|---|
-| 1 Job gate admits closed review-finding issues | ⬜ open | — |
-| 2 `issue` input precedence | ⬜ open | — |
-| 3 `runner_labels` input honoured | ⬜ open | — |
-| 4 Fork guard uses `full_name` | ⬜ open | — |
-| 5 Workflow contract test | ⬜ open | — |
-| 6 Missing-PDF report shows both kinds and both error channels | ⬜ open | — |
-| 7 Quirk + index command cover `.ai` | ⬜ open | — |
-| 8 `art` filler wording in MODEL_RULES | ⬜ open | — |
-| 9 Report tests + stale plan note | ⬜ open | — |
-| 10 Live proof | ⬜ open | — |
+| 1 Job gate admits closed review-finding issues | ✅ done | `.github/workflows/review-fixer.yml` |
+| 2 `issue` input precedence | ✅ done | `.github/workflows/review-fixer.yml` |
+| 3 `runner_labels` input honoured | ✅ done | `.github/workflows/review-fixer.yml` |
+| 4 Fork guard uses `full_name` | ✅ done | `.github/workflows/review-fixer.yml` |
+| 5 Workflow contract test | ✅ done | `scripts/frontend-publish/workflow-contracts.test.mjs` (runs in `npm test`) |
+| 6 Missing-PDF report shows both kinds and both error channels | ✅ done | read-only production count 2026-12-24: 309 pdf, 60 ai |
+| 7 Quirk + index command cover `.ai` | ✅ done | `docs/KNOWN_QUIRKS.md` quirk 81 |
+| 8 `art` filler wording in MODEL_RULES | ✅ done | `docs/MODEL_RULES.md` tag contract |
+| 9 Report tests + stale plan note | ✅ done | `scripts/frontend-publish/workflow-contracts.test.mjs`; note in the issue-707 plan §6.2 |
+| 10 Live proof | 🟡 after merge | — |
 
 Fresh session starts at step 1 (planned 2026-11-25; nothing implemented). #819 finding 4 (removed
 push/delete triggers) is **resolved upstream**: the callee `popcre/ai-devops/.github/workflows/review-fixer.yml`

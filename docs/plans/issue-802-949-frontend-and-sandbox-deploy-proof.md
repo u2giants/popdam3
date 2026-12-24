@@ -1,5 +1,5 @@
 ---
-summary: Issues #802 and #949 plan: finish deploy proof for the production frontend and bring the sandbox site to the same build, pin and live-version standard, with truthful docs. Read its STATUS first.
+summary: Issues #802 and #949 plan: deploy proof for the frontend, and the sandbox at the same build, pin and live-version standard.
 kind: plan
 status: open
 read-when: implementing issue #802 or #949, or changing publish-frontend.yml, publish-sandbox.yml, nginx.conf version.json, or frontend deploy docs
@@ -15,18 +15,20 @@ Two review-finding issues on the same pair of workflows, planned together:
 
 ## STATUS
 
+**Implemented 2026-12-24** (#802 closed 2026-12-04; the sandbox half and the production script paths landed with #949).
+
 | Step | State | Evidence |
 |---|---|---|
-| 1 Security headers on `/version.json` | ⬜ open | — |
-| 2 `publish-frontend.yml` paths include its scripts | ⬜ open | — |
-| 3 Frontend deploy docs say "pinned sha tag" | ⬜ open | — |
-| 4 Sandbox build stamp | ⬜ open | — |
-| 5 Sandbox credential checks | ⬜ open | — |
-| 6 Sandbox trigger paths match production | ⬜ open | — |
-| 7 Sandbox lint/script gate | ⬜ open | — |
-| 8 Sandbox immutable pin + live-version check | ⬜ open | — |
-| 9 "No staging" docs scoped | ⬜ open | — |
-| 10 Live proof on both sites | ⬜ open | — |
+| 1 Security headers on `/version.json` | ✅ done | `nginx.conf` (#802) |
+| 2 `publish-frontend.yml` paths include its scripts | ✅ done | `publish-frontend.yml` paths |
+| 3 Frontend deploy docs say "pinned sha tag" | ✅ done | #802 |
+| 4 Sandbox build stamp | ✅ done | `publish-sandbox.yml`; `scripts/frontend-publish/workflow-contracts.test.mjs` |
+| 5 Sandbox credential checks | ✅ done | `scripts/check-sandbox-target.mjs`; `scripts/frontend-publish/workflow-contracts.test.mjs` |
+| 6 Sandbox trigger paths match production | ✅ done | `scripts/frontend-publish/workflow-contracts.test.mjs` |
+| 7 Sandbox lint/script gate | ✅ done | `publish-sandbox.yml` |
+| 8 Sandbox immutable pin + live-version check | ✅ done | `publish-sandbox.yml` |
+| 9 "No staging" docs scoped | ✅ done | `docs/deployment.md` |
+| 10 Live proof on both sites | 🟡 after merge | — |
 
 Fresh session starts at step 1 (planned 2026-11-25; nothing implemented). Stale automatic
 branch `review-fix/802` (tip `566c22cd`, PR #803 closed unmerged) exists — read it for ideas,
