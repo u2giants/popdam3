@@ -70,6 +70,28 @@ Plain restatement:
 - The switch applies only to Potential Customers. It never makes one an Active Customer and never changes an Active Customer or a company marked as not a customer.
 - DesignFlow uses the shared customer list, so a Potential Customer that is on can go on an RFQ (Albert Hazan, 2026-12-20: "DesignFlow should use the shared customer list, so prospects can go on RFQs").
 
+## Who may add and change customers and contacts in CRM
+
+**Settled by Albert Hazan, 2026-12-24 (Questions for Albert, Q70):** "Admins, sales, and sales assistants"
+
+- People with the administrator, sales or sales assistant role may add and change
+  customers and contacts in POP CRM.
+- Everyone else with CRM access, licensing included, may see them but not add or
+  change them.
+- Archiving a customer and archiving or merging contacts were not part of the
+  question. They keep their own limits.
+- Switching a Potential Customer on or off follows the section above, which names
+  the same people.
+
+## Who gets CRM access automatically
+
+**Settled by Albert Hazan, 2026-12-24 (Questions for Albert, Q69):** he chose "A":
+only popcre.com addresses get CRM automatically.
+
+- An administrator may let in anyone else by hand.
+- An invitation to another POP application, such as PopDAM, is not permission to
+  use CRM. It does not change that person's access to the other application.
+
 ## Named customers stated by the owner
 
 **Status:** Settled (Albert Hazan, chat, 2026-12-22)
