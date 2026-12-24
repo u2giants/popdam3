@@ -49,6 +49,12 @@ names your file, put the test where an existing runner looks, or add a runner.
 
 The dev server binds to `::` (all interfaces) on port 8080. No `.env.local` file is required — the default Supabase target is defined in `src/lib/app-mode.ts` and connects to the production Supabase project (`qsllyeztdwjgirsysgai`). See quirk #1 in [KNOWN_QUIRKS.md](KNOWN_QUIRKS.md).
 
+On Node 26, npm test fails 13 tests in 5 files because Node hides localStorage unless a storage file is given. These are not real failures. Set NODE_OPTIONS to --no-experimental-webstorage first. CI uses Node 24 and is not affected.
+
+Evidence: src/test/order-list-grid.test.tsx
+
+<!-- kb-decision {"id":"popdam3.node26-web-tests-web-tests-on-node-26","kind":"incident","scope":"node26-web-tests","authority":"application","date":"2026-12-24","status":"settled","source":"docs/development.md#frontend-react-web-app","terms":["Node 26","localStorage","npm test failures"],"bindings":[],"includes":["On Node 26, npm test fails 13 tests in 5 files because Node hides localStorage unless a storage file is given. These are not real failures. Set NODE_OPTIONS to --no-experimental-webstorage first. CI uses Node 24 and is not affected."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ### Running against the shared-db preview database
 
 Set **both** of these to point a local run at the preview branch instead of
