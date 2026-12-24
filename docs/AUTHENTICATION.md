@@ -213,6 +213,7 @@ repo.
 
 **One shared admin check.** Every edge-function admin decision goes through `supabase/functions/_shared/admin-auth.ts` (`requireAdmin()`), which is the only place `user_roles` is queried for authorization. Its pure, unit-tested policy half is `_shared/auth-policy.ts` (`src/test/auth-policy.test.ts`). Any new admin-gated route must call `requireAdmin()` instead of hand-rolling a role lookup.
 
+- **PopDAM access is checked too, not just sign-in.** Functions that ordinary users call and that use the service key go through `_shared/dam-gate.ts` (#2035), which runs `require_dam_access` with the user's own token.
 - `requireAdmin()` returns a plain result object, never a `Response` — the six callers do not share a failure wire contract (some `{ok:false,error}` at 403, some a bare `{error}` at 401), so each one formats its own reply.
 - The **service-role bypass is opt-in per call site** (`allowServiceRole`). `admin-api`, `erp-sync` and the three exporters pass `true` for server-to-server callers; `helper-api`'s force-discard route passes nothing and must keep rejecting the service role key.
 - The `getClaims()` fallback is likewise opt-in (`allowClaimsFallback`) and enabled for `admin-api` only.
