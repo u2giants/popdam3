@@ -10,7 +10,7 @@
 # `must-arrive.txt`. scripts/consumer_mirror.py checks the list and
 # stops before it copies anything.
 #
-# removal-limit: 0
+# removal-limit: 1750
 
 # Git's own data.
 .git
@@ -18,3 +18,13 @@
 .github
 # The top-level application workspace. Not any deeper `apps`.
 /apps/
+
+# Working notes, reviews and session handoffs. They change with almost every
+# piece of work here and concern only this repository.
+/.agent/
+/.ai/
+/HANDOFF.d/
+# Evidence of past work. Consumers that cite it link to GitHub.
+/docs/verification/
+# A Python package this repository's SQL checks install.
+/pglast-*.whl
