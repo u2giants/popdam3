@@ -30,8 +30,9 @@ npm run build
 # Lint
 npm run lint
 
-# Type check
-npx tsc --noEmit
+# Type check. Rejects unhandled missing values, unused imports and unused
+# variables; `npm run build` runs it too, so a new error stops the web release.
+npm run typecheck
 
 # Tests (Vitest)
 npm test
