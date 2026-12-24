@@ -1,6 +1,11 @@
-/** Test support, not deployed: runs the real heartbeat from agent-api/index.ts in memory. */
+/**
+ * Test support, not deployed: runs the real heartbeat from agent-api/index.ts in memory.
+ * The test file must mock ./http-server.ts, which Node cannot load.
+ */
 import { readFileSync } from "node:fs";
 import ts from "typescript";
+import { agentRecordFailure, changeAgentRecord } from "./agent-metadata.ts";
+import { err } from "./http.ts";
 import { pickWindowsNasPassword } from "./windows-nas-password.ts";
 import { snapshotCommands } from "./snapshot-requests.ts";
 import { modelPoolRefusal, unpooledAssignments } from "./model-pool-core.ts";
@@ -22,10 +27,12 @@ export interface RunOptions {
   failRead?: number;
   failWrite?: number;
   missingAgent?: boolean;
+  /** Runs right after the n-th write of the record, like another handler changing it then. */
+  afterWrite?: (n: number, record: Record<string, unknown>) => void;
 }
 
 export async function run(body: Record<string, unknown>, agentType = "windows-render", extraConfig = {}, options: RunOptions = {}) {
-  const { repeats = 1, failRead, failWrite, missingAgent } = options;
+  const { repeats = 1, failRead, failWrite, missingAgent, afterWrite } = options;
   let reads = 0, agentWrites = 0;
   const metadata: Record<string, unknown> = {
     trigger_update: true,
@@ -45,7 +52,18 @@ export async function run(body: Record<string, unknown>, agentType = "windows-re
   };
   const writes: Array<{ table: string; action: string; payload?: any; filters: Record<string, unknown> }> = [];
   const db = {
-    rpc: async () => ({ data: null, error: null }),
+    // Behaves like the shared-db function: named keys only, JSON in and out.
+    rpc: async (name: string, args?: any) => {
+      if (name !== "agent_registrations_apply_metadata") return { data: null, error: null };
+      if (++agentWrites === failWrite) return { data: null, error: { message: "database unavailable" } };
+      const payload = JSON.parse(JSON.stringify(args));
+      writes.push({ table: "agent_registrations", action: "apply", payload, filters: { id: payload.p_agent_id } });
+      for (const key of payload.p_unset) delete metadata[key];
+      Object.assign(metadata, payload.p_set);
+      const data = structuredClone(metadata);
+      afterWrite?.(agentWrites, metadata);
+      return { data, error: null };
+    },
     from(table: string) {
       let action = "select", payload: any, columns = "", keys: string[] | undefined;
       const filters: Record<string, unknown> = {};
@@ -90,9 +108,6 @@ export async function run(body: Record<string, unknown>, agentType = "windows-re
         },
         then(resolve: (value: unknown) => unknown) {
           if (action !== "select") {
-            if (table === "agent_registrations" && ++agentWrites === failWrite) {
-              return Promise.resolve({ error: { message: "database unavailable" } }).then(resolve);
-            }
             writes.push({ table, action, payload, filters });
             return Promise.resolve({ error: null }).then(resolve);
           }
@@ -101,7 +116,7 @@ export async function run(body: Record<string, unknown>, agentType = "windows-re
             if (missingAgent) return Promise.resolve({ data: null, error: null }).then(resolve);
           }
           const data = table === "agent_registrations"
-            ? (columns === "metadata" ? { metadata } : [])
+            ? (columns === "metadata" ? { metadata: structuredClone(metadata) } : [])
             : table === "admin_config"
             ? (keys ? Object.entries(config).filter(([key]) => keys!.includes(key)).map(([key, value]) => ({ key, value })) : null)
             : [];
@@ -117,6 +132,7 @@ export async function run(body: Record<string, unknown>, agentType = "windows-re
     "json",
     "err",
     "agentRecordFailure",
+    "changeAgentRecord",
     "pickWindowsNasPassword",
     "snapshotCommands",
     "getSharedPopdamRuntimeConfig",
@@ -135,8 +151,9 @@ export async function run(body: Record<string, unknown>, agentType = "windows-re
     () => db,
     (b: any, k: string) => b[k] ?? null,
     (x: any) => x,
-    (error: string, status = 400) => ({ error, status }),
-    (action: string, agentId: string, error: { message: string }) => ({ error: error.message, status: 500, action, agentId }),
+    err,
+    agentRecordFailure,
+    changeAgentRecord,
     pickWindowsNasPassword,
     snapshotCommands,
     async () => null,
@@ -153,5 +170,5 @@ export async function run(body: Record<string, unknown>, agentType = "windows-re
   );
   let response;
   for (let i = 0; i < repeats; i++) response = await invoke(body, "fixture-agent", agentType, "fixture");
-  return { response, writes };
+  return { response, writes, record: metadata };
 }
