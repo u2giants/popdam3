@@ -1,20 +1,11 @@
-import { sqlDate, sqlNumber, sqlText, sqlTimestamp, sqlUuid } from "./values.mjs";
+import { sqlNumber, sqlText, sqlTimestamp, sqlUuid, stageInsertSql } from "./values.mjs";
 
 const PG = { text: "text", keytext: "text", num: "numeric", date: "date", ts: "timestamptz" };
-const emitters = { text: sqlText, keytext: sqlText, num: sqlNumber, date: sqlDate, ts: sqlTimestamp };
-const BATCH = 300;
 
 function stageSql(name, spec, rows) {
   const columns = [...spec.fields.map((x) => [x.column, PG[x.type]]), ["source_hash","text"], ["source_raw","jsonb"], ["run_id","uuid"], ["fetched_at","timestamptz"]];
   const create = `create temp table ${name} (\n  ${columns.map(([c,t]) => `${c} ${t}`).join(",\n  ")}\n) on commit drop;`;
-  const statements = [];
-  for (let start = 0; start < rows.length; start += BATCH) {
-    const batch = rows.slice(start, start + BATCH);
-    statements.push(`insert into ${name} (${columns.map(([c]) => c).join(", ")}) values\n${batch.map((row) => `  (${[
-      ...spec.fields.map((field) => emitters[field.type](row[field.column])), sqlText(row.source_hash), `${sqlText(JSON.stringify(row.source_raw))}::jsonb`, sqlUuid(row.run_id), sqlTimestamp(row.fetched_at),
-    ].join(", ")})`).join(",\n")};`);
-  }
-  return [create, ...statements].join("\n");
+  return [create, stageInsertSql(name, columns, rows)].filter(Boolean).join("\n");
 }
 
 function currentTableSql(table, spec, rows) {
@@ -63,19 +54,15 @@ on conflict (${keys.join(", ")}) do update set
 
 function slotStageSql(rows) {
   const columns = [["company_code","text"],["division_code","text"],["item_no","text"],["item_pkey","text"],["slot_no","smallint"],["mg_code","text"],["mg_desc","text"],["run_id","uuid"],["fetched_at","timestamptz"],["source_hash","text"]];
-  const out = [`create temp table _stage_item_merch_group (${columns.map(([c,t]) => `${c} ${t}`).join(", ")}) on commit drop;`];
-  for (let start=0; start<rows.length; start+=BATCH) {
-    out.push(`insert into _stage_item_merch_group (${columns.map(([c])=>c).join(", ")}) values\n${rows.slice(start,start+BATCH).map((r)=>`  (${sqlText(r.company_code)}, ${sqlText(r.division_code)}, ${sqlText(r.item_no)}, ${sqlText(r.item_pkey)}, ${sqlNumber(r.slot_no)}, ${sqlText(r.mg_code)}, ${sqlText(r.mg_desc)}, ${sqlUuid(r.run_id)}, ${sqlTimestamp(r.fetched_at)}, ${sqlText(r.source_hash)})`).join(",\n")};`);
-  }
-  return out.join("\n");
+  const create = `create temp table _stage_item_merch_group (${columns.map(([c,t]) => `${c} ${t}`).join(", ")}) on commit drop;`;
+  return [create, stageInsertSql("_stage_item_merch_group", columns, rows)].filter(Boolean).join("\n");
 }
 
 function itemSlotSql(rows, affected) {
-  const affectedValues = affected.map((r) => `  (${sqlText(r.company_code)}, ${sqlText(r.division_code)}, ${sqlText(r.item_no)}, ${sqlText(r.item_pkey)}, ${sqlUuid(r.run_id)})`).join(",\n");
-  const affectedInsert = affected.length === 0 ? "" : `insert into _affected_item_grains values\n${affectedValues};`;
+  const columns = [["company_code","text"],["division_code","text"],["item_no","text"],["item_pkey","text"],["run_id","uuid"]];
   return `${slotStageSql(rows)}
-create temp table _affected_item_grains (company_code text, division_code text, item_no text, item_pkey text, run_id uuid) on commit drop;
-${affectedInsert}
+create temp table _affected_item_grains (${columns.map(([c,t]) => `${c} ${t}`).join(", ")}) on commit drop;
+${stageInsertSql("_affected_item_grains", columns, affected)}
 
 insert into coldlion.change_log
   (table_name,natural_key,change_kind,previous_source_hash,new_source_hash,previous_raw,new_raw,run_id)

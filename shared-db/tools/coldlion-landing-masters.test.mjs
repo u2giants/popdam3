@@ -5,6 +5,7 @@ import { fetchArrayMaster, fetchPagedMaster, masterUrl } from "./coldlion-landin
 import { ITEM_SPECS, MASTER_SPECS, knownApiFields } from "./coldlion-landing/lib/master-specs.mjs";
 import { assertKnownShape, projectCurrentRows, projectItemSlots } from "./coldlion-landing/lib/project-masters.mjs";
 import { buildMasterLoadSql } from "./coldlion-landing/lib/load-masters.mjs";
+import { stageInsertSql } from "./coldlion-landing/lib/values.mjs";
 import { assertRequestedScope, assertSameIdentitySet, collectCustomers, collectMasters, dedupeSlots, main, parseArgs, splitOrphanItemDetails } from "./coldlion-landing/sync-masters.mjs";
 import { assertExpectedTarget, masterFailureSql, redactPsqlError, runSql as landingRunSql } from "./coldlion-landing/lib/db.mjs";
 import { existsSync } from "node:fs";
@@ -448,4 +449,21 @@ test("itemDetails with no item header are withheld, named, and alerted instead o
   const sql=buildMasterLoadSql({loads:[load],itemSlots:[],affectedItemGrains:[]});
   assert.match(sql,/pg_notify\('coldlion_sync_alert', '\/itemDetails master snapshot withheld 2 row\(s\)/);
   assert.ok(sql.indexOf("pg_notify")<sql.lastIndexOf("commit;"));
+});
+
+test("staging batches share one statement whatever the row count or values (#8154)", () => {
+  const columns = [["a","text"],["n","numeric"],["raw","jsonb"],["run_id","uuid"]];
+  const run_id = "00000000-0000-4000-8000-000000000001";
+  const rows = Array.from({ length: 301 }, (_, n) => ({ a: n % 2 ? null : `O'Neil "${n}" \\ é`, n: n % 3 ? n / 4 : null, raw: { n }, run_id }));
+  const sql = stageInsertSql("_stage_x", columns, rows);
+  const literal = /'(?:[^']|'')*'/g;
+  const statements = sql.split(/;\n(?=insert)/).map((s) => s.replace(/;$/, ""));
+  assert.equal(statements.length, 2);
+  assert.equal(new Set(statements.map((s) => s.replace(literal, "$1"))).size, 1);
+  assert.ok(statements.every((s) => s.match(literal).length === 1), "one constant per batch");
+  const sent = statements.flatMap((s) => JSON.parse(s.match(literal)[0].slice(1, -1).replace(/''/g, "'")));
+  assert.deepEqual(sent, rows.map((r) => [r.a, r.n === null ? null : String(r.n), r.raw, run_id]));
+  assert.equal(stageInsertSql("_stage_x", columns, []), "");
+  assert.throws(() => stageInsertSql("_stage_x", columns, [{ ...rows[0], n: Number.NaN }]), /non-finite/);
+  assert.throws(() => stageInsertSql("_stage_x", columns, [{ ...rows[0], run_id: "x" }]), /not a UUID/);
 });

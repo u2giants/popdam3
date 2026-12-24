@@ -15,9 +15,11 @@ query side, instruction prefix, last-token pooling, L2 normalize.
 from __future__ import annotations
 
 import copy
+import hmac
 import logging
 import os
 import time
+from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
 from typing import Annotated
 
@@ -26,9 +28,22 @@ from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 from transformers import AutoModel, AutoProcessor, AutoTokenizer
 
+
+def _load_api_key(env: Mapping[str, str]) -> str:
+    key = env.get("EMBED_API_KEY", "")
+    if key.strip():
+        return key
+    if env.get("EMBED_ALLOW_NO_KEY") == "true":
+        return ""
+    raise RuntimeError(
+        "EMBED_API_KEY is missing or blank; the service will not start without it. "
+        "EMBED_ALLOW_NO_KEY=true is for local work only."
+    )
+
+
 MODEL_ID = os.environ.get("SIGLIP2_MODEL", "google/siglip2-base-patch16-naflex")
 MODEL_STAMP = MODEL_ID
-API_KEY = os.environ.get("EMBED_API_KEY", "")
+API_KEY = _load_api_key(os.environ)
 PORT = int(os.environ.get("PORT", "8090"))
 
 TEXT_MODEL_ID = "Qwen/Qwen3-Embedding-0.6B"
@@ -169,7 +184,9 @@ def embed_text(text: str) -> list[float]:
 def _check_key(x_embed_key: str | None) -> None:
     if not API_KEY:
         return
-    if x_embed_key != API_KEY:
+    if x_embed_key is None or not hmac.compare_digest(
+        x_embed_key.encode("utf-8"), API_KEY.encode("utf-8")
+    ):
         raise HTTPException(status_code=401, detail="invalid embed key")
 
 
