@@ -57,7 +57,7 @@ import {
 } from "../_shared/admin-handlers/agent-handlers.ts";
 
 import { handleCountUntaggedAssets } from "../_shared/admin-handlers/ai-tagging-handlers.ts";
-import { type CharacterUsageRow, planCharacterStats } from "../_shared/character-stats.ts";
+import { rebuildCharacterStats } from "../_shared/character-stats.ts";
 
 import {
   handleBulkPropagateGroupTags,
@@ -658,58 +658,20 @@ async function handleUpdateBulkOp(body: Record<string, unknown>) {
 
 async function handleRebuildCharacterStats(body: Record<string, unknown>) {
   const threshold = typeof body.threshold === "number" ? body.threshold : 3;
-  const db = serviceClient();
-
-  // PostgREST caps a response at 1000 rows; asset_characters holds far more.
-  // Page to exhaustion so the tally covers every link, otherwise nearly every
-  // character would be reset to zero below.
-  const PAGE = 1000;
-  const tally = new Map<string, number>();
-  for (let from = 0;; from += PAGE) {
-    const { data: counts, error } = await db
-      .from("asset_characters")
-      .select("character_id, assets!inner(is_deleted)")
-      .eq("assets.is_deleted", false)
-      .order("asset_id").order("character_id")
-      .range(from, from + PAGE - 1);
-    if (error) return err(error.message, 500);
-    for (const row of counts ?? []) {
-      const cid = row.character_id;
-      tally.set(cid, (tally.get(cid) ?? 0) + 1);
-    }
-    if (!counts || counts.length < PAGE) break;
+  let stats: { total: number; priorityCount: number };
+  try {
+    stats = await rebuildCharacterStats(serviceClient(), threshold);
+  } catch (error) {
+    return err(error instanceof Error ? error.message : String(error), 500);
   }
-
-  // Read the published usage rows, plan every change, then publish it in ONE
-  // upsert (a single statement, so all-or-nothing). A failure leaves the
-  // previous published counts and priorities intact (#1095). Counts are keyed
-  // by the shared core.character id (#1301).
-  const existing: CharacterUsageRow[] = [];
-  for (let from = 0;; from += PAGE) {
-    const { data, error } = await db
-      .schema("api").from("dam_character_usage")
-      .select("core_character_id, usage_count, is_priority")
-      .order("core_character_id")
-      .range(from, from + PAGE - 1);
-    if (error) return err(error.message, 500);
-    existing.push(...((data ?? []) as CharacterUsageRow[]));
-    if (!data || data.length < PAGE) break;
-  }
-
-  const { changed, priorityCount } = planCharacterStats(existing, tally, threshold);
-  if (changed.length > 0) {
-    // dam is not an API schema; publish through the shared-db api function.
-    const { error: upsertErr } = await db.schema("api")
-      .rpc("dam_publish_character_usage", { p_rows: changed });
-    if (upsertErr) return err(`character stats publish failed: ${upsertErr.message}`, 500);
-  }
+  const { total, priorityCount } = stats;
 
   return json({
     ok: true,
-    total_characters_with_assets: tally.size,
+    total_characters_with_assets: total,
     priority_characters: priorityCount,
     threshold,
-    message: `${priorityCount} priority characters (appearing in ${threshold}+ assets) out of ${tally.size} characters with any asset links`,
+    message: `${priorityCount} priority characters (appearing in ${threshold}+ assets) out of ${total} characters with any asset links`,
   });
 }
 
