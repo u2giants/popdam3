@@ -32,7 +32,12 @@ same stamp.
 
 The batch route omits the three text-meaning fields when Qwen is unavailable. Health omits its text-model fields if Qwen initialization fails.
 
-Auth: optional `X-Embed-Key` header matching `EMBED_API_KEY` (open if unset).
+Auth: both POST routes require an `X-Embed-Key` header matching `EMBED_API_KEY`;
+a missing or wrong key is 401. `/health` needs no key. If `EMBED_API_KEY` is
+missing or blank the service refuses to start: each worker exits with an error
+naming the setting, nothing answers, and the container turns unhealthy.
+`EMBED_ALLOW_NO_KEY=true` allows running without a key for local work only, never
+on a server.
 
 Two Uvicorn workers can serve requests in parallel. Search sends the typed
 query and its product-phrase variants together through `/embed-text-batch`
@@ -52,6 +57,7 @@ docker build -t te-test apps/text-embed
 ## Run locally (edge-dev GPU)
 
 ```powershell
+$env:EMBED_ALLOW_NO_KEY = "true"
 D:\ai\siglip2-embed\.venv\Scripts\python.exe -m uvicorn main:app --host 127.0.0.1 --port 8090
 ```
 
