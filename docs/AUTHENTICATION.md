@@ -78,6 +78,8 @@ SELECT last_value, is_called FROM auth.refresh_tokens_id_seq;
 
 The legacy "Sign in with company account" button is hidden behind `SHOW_AUTHENTIK_SSO = false` in `src/pages/LoginPage.tsx` while Microsoft/Azure is the primary company SSO path. The backend Authentik flow remains in place for compatibility and can be re-enabled by toggling that constant.
 
+The endpoint also has a server-side switch, the edge-function secret `AUTHENTIK_LOGIN_ENABLED`. Anything but exactly `true`, including unset, makes `authenticate-with-authentik` answer 403 "Authentik sign-in is turned off." before it reads the request. It has been off since December 24, 2026, when [issue 2034](https://github.com/u2giants/popdam3/issues/2034) found that nobody was using this route. Do not turn it on before that issue is closed. Showing the button without turning the switch on leaves sign-in refused.
+
 When this legacy path is re-enabled, users with a company Active Directory account log in via the "Sign in with company account" button on the login page. They are redirected to `auth.designflow.app`, authenticate with their AD credentials there, and are redirected back.
 
 ### How it works
