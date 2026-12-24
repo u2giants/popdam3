@@ -171,7 +171,8 @@ describe('Style groups mode runs one search per typed query', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Scoped filter' }));
     await waitFor(() => expect(fromSpy).toHaveBeenCalledWith('style_groups'));
-    await waitFor(() => expect(selectSpy).toHaveBeenCalledWith('asset_count'));
+    await waitFor(() => expect(countsRpc).toHaveBeenCalledWith('get_dam_style_group_asset_count', expect.objectContaining({ p_filters: expect.objectContaining({ stage: ['fixture-stage'] }) })));
+    expect(selectSpy).not.toHaveBeenCalledWith('asset_count');
     expect(search).not.toHaveBeenCalled();
     expect(fetchIds).not.toHaveBeenCalled();
     client.clear();
