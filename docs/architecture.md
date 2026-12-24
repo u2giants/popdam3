@@ -246,7 +246,7 @@ Three separate edge-function surfaces, never mixed:
 
 ### `admin-api` (`verify_jwt = false` — JWT verified inside the function)
 - Auth: user JWT + admin role check **or** the Supabase service-role key as Bearer (maps to `userId: "system"`, used by the Railway worker for server-to-server calls).
-- The `run-query` action restricts queries to `SELECT` only.
+- The `run-query` action goes through `popdam_inspector_query`: the database makes it read-only and limits it to PopDAM's own tables. Only the Database Inspector sends SQL.
 
 ### `helper-api` (`verify_jwt = true` — standard user JWT)
 - Auth: user JWT — the Helper authenticates as the logged-in user.
