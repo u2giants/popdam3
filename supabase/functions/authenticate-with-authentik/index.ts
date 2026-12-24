@@ -22,6 +22,12 @@ const AUTHENTIK_CLIENT_ID = "q779goioDDC4P9QzTZM9GiO7SGUraIwPlMvFPb6j";
 const AUTHENTIK_JWKS_URL = "https://auth.designflow.app/application/o/popdam/jwks/";
 
 corsServe(async (req) => {
+  // Off unless the AUTHENTIK_LOGIN_ENABLED secret is exactly "true" (docs/AUTHENTICATION.md).
+  // Checked before the request is read, so a switched-off endpoint does nothing else.
+  if (Deno.env.get("AUTHENTIK_LOGIN_ENABLED") !== "true") {
+    return err("Authentik sign-in is turned off.", 403);
+  }
+
   let body: { id_token?: string };
   try {
     body = await req.json();
