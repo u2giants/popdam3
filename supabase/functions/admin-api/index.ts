@@ -17,6 +17,7 @@ import { CENTRAL_MODEL_CONFIG_KEYS, centralModelConfig } from "../_shared/centra
 import { isAdminConfigSecretKey, redactAdminConfigSecret } from "../_shared/admin-config-secret.ts";
 import { CENTRAL_KEY_CONFIG_NAMES, CENTRAL_PROVIDER_KEY_NAMES, centralKeyError, loadCentralPopdamKeys } from "../_shared/shared-ai-config.ts";
 import { requiredAuth } from "../_shared/admin-action-access.ts";
+import { damAccessRefusal } from "../_shared/dam-gate.ts";
 import { findAccountIdsByEmail, revokeInvitation } from "../_shared/invite-revocation.ts";
 
 // ── Extracted handler modules ───────────────────────────────────────
@@ -132,7 +133,7 @@ import { handlePlanGridBulkEdit } from "../_shared/admin-handlers/grid-ai-handle
 import { handleRankMasterDataMatchCandidates } from "../_shared/admin-handlers/master-data-jev-handler.ts";
 import { handleAddScopedTag, handleRemoveScopedTag, handleReviewScopedTag } from "../_shared/admin-handlers/scoped-tag-review-handlers.ts";
 
-// ── Auth: JWT validation only (any authenticated user) ──────────────
+// ── Auth: JWT validation + PopDAM access ────────────────────────────
 
 // Thin adapters over the shared module in _shared/admin-auth.ts — that is the
 // single place the admin rule lives. These keep this function's historical
@@ -156,11 +157,16 @@ function authFailureResponse(
   return err("Forbidden: admin role required", 403);
 }
 
-async function authenticateUser(
+async function authenticateDamUser(
   req: Request,
 ): Promise<{ userId: string } | Response> {
   const result = await sharedAuthenticateUser(req, ADMIN_AUTH_OPTS);
   if (!result.ok) return authFailureResponse(result.reason);
+  // Trusted server-to-server callers have no user whose access could be checked.
+  if (result.via !== "service_role") {
+    const refusal = await damAccessRefusal(req);
+    if (refusal) return refusal;
+  }
   return { userId: result.userId };
 }
 
@@ -1545,8 +1551,8 @@ corsServe(async (req: Request) => {
     const action = (body.action as string) || route;
     console.log(`admin-api action: ${action}`);
 
-    // Choose auth level: some actions are open to all authenticated users.
-    const authResult = requiredAuth(action) === "user" ? await authenticateUser(req) : await authenticateAdmin(req);
+    // Choose auth level: some actions are open to every PopDAM user.
+    const authResult = requiredAuth(action) === "dam" ? await authenticateDamUser(req) : await authenticateAdmin(req);
     if (authResult instanceof Response) return authResult;
     const { userId } = authResult;
 
@@ -1675,7 +1681,7 @@ corsServe(async (req: Request) => {
         return await handleRequestDirBrowse(body, userId);
       case "get-dir-browse-result":
         return await handleGetDirBrowseResult();
-      // Restore from snapshot (popdam3#963) — admin only (not in USER_ACCESSIBLE_ACTIONS)
+      // Restore from snapshot (popdam3#963) — admin only (not in DAM_USER_ACTIONS)
       case "request-snapshot-versions":
         return await handleRequestSnapshotVersions(body, userId);
       case "get-snapshot-versions-result":

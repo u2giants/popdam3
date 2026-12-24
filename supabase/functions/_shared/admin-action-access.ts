@@ -5,7 +5,11 @@
  * edge-function runtime or a Supabase client.
  */
 
-const USER_ACCESSIBLE_ACTIONS = new Set([
+/**
+ * Open to every PopDAM user, not only administrators. PopSG screens use none of
+ * these, so each one requires PopDAM access (see dam-gate.ts, issue #2035).
+ */
+export const DAM_USER_ACTIONS: ReadonlySet<string> = new Set([
   "sync-group-tags",
   "refresh-group-metadata",
   "add-scoped-tag",
@@ -21,6 +25,7 @@ const USER_ACCESSIBLE_ACTIONS = new Set([
   "ingest-sibling-images",
 ]);
 
-export function requiredAuth(action: string): "user" | "admin" {
-  return USER_ACCESSIBLE_ACTIONS.has(action) ? "user" : "admin";
+/** An action missing from the list is administrator only. */
+export function requiredAuth(action: string): "dam" | "admin" {
+  return DAM_USER_ACTIONS.has(action) ? "dam" : "admin";
 }

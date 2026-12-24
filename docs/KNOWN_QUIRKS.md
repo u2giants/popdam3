@@ -50,7 +50,7 @@ reintroduces the failure; the app does not forward them.
 
 ---
 
-## Search needs the newer "dam" access row, not just the legacy "popdam" entry
+## Search, tagging and check-out need the newer "dam" access row, not just the legacy "popdam" entry
 
 Signing in and browsing are gated by the legacy `public.app_access` row
 (`app='popdam'`). Search (`search_assets_full_text` -> `require_dam_access()`)
@@ -60,6 +60,12 @@ every search returns 403 "DAM access is required" and the UI shows "No assets
 found". On 2026-10-07 all 25 employees were granted the row by hand
 (u2giants/popdam3#185, `docs/access-records/`). New employees do not get it
 automatically yet. Check the 403 in the API logs before debugging search code.
+
+The same check guards edge functions that use the service key, through
+`supabase/functions/_shared/dam-gate.ts` (#2035): the ordinary-user `admin-api`
+actions listed in `_shared/admin-action-access.ts`. It must be called with the
+user's own token; with the service key it always says yes. 403 means no access,
+503 means the check itself failed.
 When you test with `execute_sql`, run any write in its own call: a later
 `begin ... rollback` in the same call undoes it.
 
