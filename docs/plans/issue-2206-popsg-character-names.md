@@ -1,0 +1,203 @@
+---
+summary: "Issue 2206 plan, performance review rank 10 of 17. Let the PopSG folder tagger know all 17,000 character names, quickly. Read its STATUS first."
+kind: plan
+status: open
+read-when: Implementing issue 2206, or changing how PopSG tags come from folder and file names
+---
+
+# Plan: Let the PopSG folder tagger know all 17,000 character names, quickly (issue 2206)
+
+Issue: https://github.com/u2giants/popdam3/issues/2206
+
+Handoff: [HANDOFF.d/2026-12-24T2330Z-al8960ofc-claude-performance-plans.md](../../HANDOFF.d/2026-12-24T2330Z-al8960ofc-claude-performance-plans.md) · Review report: [audit-2026-12-24-performance.md](../audit-2026-12-24-performance.md)
+
+Impact rank: **10 of 17** in the performance review. Severity: **Medium**. The tagger knows only the first 1,000 of 17,012 character names, and loading the rest as it stands would make it about nine times slower.
+
+Written December 24, 2026 by Claude from the December 24, 2026 performance review. Plan only; nothing has been changed. Code references are to `main` at `7be17764f`. Line numbers drift, so find the named function first.
+
+## STATUS
+
+A fresh session starts at the first open row.
+
+| # | Step | State | Who | Evidence |
+|---|------|-------|-----|----------|
+| 1 | Record today's output | ⬜ open | lead-only | none yet |
+| 2 | Read every name, and look up instead of looping | ⬜ open | lead-only | none yet |
+| 3 | Compare before saving | ⬜ open | lead-only | none yet |
+| 4 | Run it and measure | ⬜ open | lead-only | none yet |
+
+- [ ] live proof
+
+## 1. The goal
+
+A style-guide file in a folder named after a character gets that character's tag, whichever of the 17,012 characters it is, and a full run is faster than today.
+
+**If a step conflicts with this goal, the goal wins — stop and flag it.**
+
+## 2. What this application is
+
+PopDAM is POP Creations' internal library of product artwork and documents; PopSG is its style-guide side and shares the code. Employees browse, search, tag, check out and check in design files; administrators manage users, imports and agents. The stack: a React/Vite web app (`src/`, https://dam.designflow.app); Supabase Deno edge functions (`supabase/functions/`) on a Postgres database shared with other POP applications (its structure is owned by `popcre/shared-db`; `shared-db/` here is a read-only copy); a Railway worker (`apps/worker/`) for long jobs; a bridge agent in a container on the office file server (`apps/bridge-agent/`), which scans the files; Windows render agents (`apps/windows-agent/`), which make pictures of them; a desktop helper (`apps/popdam-helper/`); and two Python embedding services. Repository: `u2giants/popdam3`, branch `main`.
+
+## 3. What triggered this work
+
+On December 24, 2026 the owner asked for a performance review of this repository, with a plan filed for each finding. The review read the code and compared it with ten days of production database statistics and one day of server logs, read-only. Reading the tagger for slow loops showed that it compares every name with every folder. Checking how many names it compares showed that most are never loaded.
+
+## 4. Scope
+
+**In:**
+
+- `loadTaxonomy`, `inferTaxonomyTags` and `inferPopSGTags` in `apps/worker/src/handlers/popsg-tags.ts`.
+
+**NOT in this plan:**
+
+- Picture-based AI tagging ([issue 2199](https://github.com/u2giants/popdam3/issues/2199)).
+- The character list itself, which is owned by the shared database.
+- New rules for which names count as a match, except where step 3 shows a clear false match.
+
+## 5. Current state of the code
+
+- `loadTaxonomy` (about line 500) reads `core.licensor`, `core.property`, `core.character` and two alias tables, each in one request with no paging. The API returns at most 1,000 rows for a request and reports no error.
+- `inferTaxonomyTags` (about line 386) tests every name of three or more letters against each folder name and file name.
+- `inferPopSGTags` (about line 405) builds the lookup tables again for each file (`buildPopSGTaxonomyLookups`).
+- `readAll` in `handlers/popsg-catalog-guide.ts:135` already reads a table page by page. It is the function to reuse.
+- Nothing for this plan is started: no branch, commit or deployment exists.
+
+## 6. Findings and root cause
+
+- `core.character` has 17,012 rows, so about 16,000 names are never seen. `core.property` has 856 rows and will pass 1,000 before long.
+- The last full run, in July, took 3 hours 5 minutes for 216,417 files. With all names loaded and no other change, the comparison work grows about nine times (estimate from the number of names).
+- Without an `order`, which 1,000 names are loaded is not guaranteed to be the same each time.
+
+Two separate faults meet here: a silent row limit, and a loop over all names for each folder. Fixing only the first would make runs very slow, so they are fixed together.
+
+This changes results. Files will gain character tags they should already have had. Some names are ordinary words or very short, so some new tags may be wrong; step 3 checks that before anything is saved.
+
+## 7. Approaches considered and rejected
+
+- Raising the API's row limit: it affects every application on the shared database.
+- Moving the matching into the database: the matching rules and their tests are in the worker.
+- A search library: grouping names by their first word is enough and adds nothing to maintain.
+- Loading all names and accepting slow runs: the worker runs one job at a time.
+
+## 8. Design decisions
+
+**Locked (December 24, 2026, by this review unless a source is named):**
+
+- For the names loaded today, the output stays exactly the same: tag, facet, source, confidence and evidence.
+- Lists are read completely, in a fixed order, and a failed page fails the load.
+- The lookup tables are built once per loaded list, not once per file.
+- No full run is started until the comparison in step 3 has been looked at.
+
+**Open, for the implementer to decide:**
+
+- Whether very short or ordinary-word names need a stricter rule. Decide from the step 3 sample. If the answer depends on what a name means to the business, ask the owner with examples.
+
+## 9. The plan
+
+Steps 1 and 2 are one pull request. Step 3 comes before any run that saves tags. Re-read the later steps before starting each one.
+
+### Step 1. Record today's output
+
+- **Where:** `apps/worker/src/handlers/popsg-tags.test.ts`
+- **Change:** Build about 60 made-up paths and a made-up name list covering: a name inside a longer word, several names in one folder, names that share a first word, a one-word and a five-word name, accents, codes, aliases and years. Save the present output as the expected result. Add a test in which the stand-in database returns 1,000 rows a page and holds 2,500 names.
+- **Behavior when done:** The first set passes; the paging test fails.
+- **Depends on:** nothing
+- **You'll know it worked when:** only the paging test fails on unchanged code
+- **Who:** `lead-only` — the expected results protect 216,000 files' tags
+
+### Step 2. Read every name, and look up instead of looping
+
+- **Where:** `popsg-tags.ts` (`loadTaxonomy`, `inferTaxonomyTags`, `inferPopSGTags`)
+- **Change:** Read all five lists with `readAll`, ordered by id. When the list is loaded, group names by their normalized first word and build the lookup tables once, kept with the cached list. For each folder or file name, take its words in turn and test only names starting with that word, with the same phrase test as today. Return matches in the original order.
+- **Behavior when done:** Same tags for the same names, far fewer comparisons.
+- **Depends on:** step 1
+- **You'll know it worked when:** all step 1 tests pass, and a timing test over 10,000 made-up paths and 17,000 names is faster than the old code with 1,000 names
+- **Who:** `lead-only` — it reshapes logic that decides saved tags
+
+### Step 3. Compare before saving
+
+- **Where:** a read-only script, kept outside the repository, run against production data
+- **Change:** For a random 5,000 files compute tags with the old and new code. Report how many files gain tags, which names cause the most new tags, and a sample of 50 to check by eye. Keep names out of the issue; put the sample in the private bake-off folder.
+- **Behavior when done:** The effect is known before it reaches staff.
+- **Depends on:** step 2
+- **You'll know it worked when:** counts are on this issue, no tag present before is lost, and the ten most frequent new names have been checked
+- **Who:** `lead-only` — it judges whether new tags are right
+
+### Step 4. Run it and measure
+
+- **Where:** Settings, Operations page
+- **Change:** After deployment start the full run at a quiet time with no paid job running. Record duration, files changed and tags added.
+- **Behavior when done:** Every file has its character tags, in less time than July's run.
+- **Depends on:** step 3
+- **You'll know it worked when:** the figures are on this issue and ten files are checked in PopSG
+- **Who:** `lead-only` — it changes live tags and is a live-proof judgment
+
+### Adversarial cases
+
+| Input | Hostile or odd case | Test |
+|---|---|---|
+| Name list | exactly 1,000 or 2,000 rows | step 1 paging test, extra sizes |
+| Name list | a page fails in the middle | the load fails; no tags are saved from a partial list |
+| Name | shorter than three letters, or only punctuation | step 1: ignored as today |
+| Folder name | very long, or hundreds of words | step 2 timing test includes one |
+
+## 10. Tests required
+
+- The tests in steps 1 and 2.
+- All worker tests: `npm run build --prefix apps/worker && npm test --prefix apps/worker`.
+- These must stay green: `npm run lint`, `npm run typecheck`, `npm test`, and the suites CI runs for any app touched.
+
+## 11. Constraints, standing rules and gotchas
+
+- The run saves its place with a `consensus:` cursor and a fingerprint of the rules. If the fingerprint should change with the larger list, a run in progress restarts; start step 4 with none in progress.
+- Tests must use made-up names. The repository is public.
+- Each worker deployment interrupts running jobs.
+- Use a fresh worktree, a feature branch and a pull request; never push to `main`. Required checks and the normal merge path control deployment (`AGENTS.md`, Deployment). AI review is advice only and is never waited on.
+- Declare the task class with `ai-task-gates` before editing. Load the `shared-db-change` skill before any database structure work; structure changes go through `popcre/shared-db`, never a migration in this repository and never an edit under `shared-db/`.
+- Merging deploys: `supabase/functions/**` deploys the edge functions, `apps/worker/**` the worker, `apps/windows-agent/**` a new Windows agent, and web changes publish the web app. The bridge agent ships only with a version bump and an update on the file server. Merge one step at a time so a problem has one cause.
+- Production is read-only except through the normal deployment and the live steps named above. No silent failures, no hard-coded values, no workaround that removes a working feature.
+- Only checks that stop production-data damage or secret leaks may block a merge (owner ruling, October 30, 2026). Any other new check is advisory.
+- No step may add a hold, delay or timeout longer than 30 minutes.
+- This repository is public. Issues, commits, tests and logs carry no secret values, staff names, licensed names, SKUs, private addresses or file-server paths.
+
+## 12. Access and environment
+
+- GitHub: `gh` (or `ai-gh`) is signed in as `u2giants`. Sign posts with `$AI_GH_SIGNATURE`.
+- Run from a fresh worktree of `origin/main`: `npm ci`, then `npm run lint`, `npm run typecheck`, `npm test`. The root suite also needs `npm ci --prefix apps/windows-agent`, the `packages/path-filters` build, and `npm ci` plus `npm run pretest` in `apps/bridge-agent`; copy the exact order from `.github/workflows/ci.yml`.
+- Production figures: read-only questions through the Supabase connection, project `qsllyeztdwjgirsysgai`. The statistics view `pg_stat_statements` was last reset on December 14, 2026 at 5:42 PM EST; compare per day, not totals.
+- Secrets live in the 1Password vault `vibe_coding`; look items up by title when a step needs one and never print a value.
+
+## 13. Definition of done, risks and open questions
+
+**Done when:**
+
+- [ ] All names are loaded and the count is logged.
+- [ ] No existing tag is lost, and new tags were checked before saving.
+- [ ] A full run takes less time than July's.
+- [ ] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
+- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
+- [ ] This STATUS table and any guide the change makes stale are updated.
+
+**Risks:** Wrong new tags for ordinary-word names. Step 3 is the control.
+
+**Rollback:** Revert the pull request and run again; tags from folder names are recomputed by each run.
+
+**Open questions:** How many files gain a tag. Step 3 answers it.
+
+## Lead launch prompt
+
+```text
+You are the lead session for https://github.com/u2giants/popdam3/issues/2206 (Let the PopSG folder tagger know all 17,000 character names, quickly).
+Read the whole plan first, then AGENTS.md and only what it routes for this work. Recheck section 5 against current origin/main before editing.
+Do these steps yourself: 1, 2, 3, 4. No step goes to a helper.
+Your helper is your own tool's smaller model — Haiku (high effort) for Claude Opus, Luna (high) for Sol, GLM Flash for GLM MAX, Mimo Flash for Mimo Pro. Never a full-strength model.
+Rules: https://github.com/popcre/ai-devops/blob/main/templates/system/model-tier-delegation.md
+The helper returns finished work or an evidenced blocker. It makes no design decisions, merges nothing and posts nothing. It asks you when a step's stop-and-ask trigger fires. Take a step back after 30 minutes without progress.
+You run every verification gate yourself, plus the live proof in section 13. If a step conflicts with the goal in section 1, the goal wins: stop and flag it.
+```
+
+## Self-audit
+
+1. *Could a new session with no context execute this without asking anything?* Yes. Sections 2, 3 and 5 give the background, section 9 names the place, the change and a gate for every step and says what must land first, and section 12 covers access.
+2. *Does it carry all the background, including what was ruled out?* Yes. Section 6 has the evidence and marks what was estimated or not checked, section 7 the rejected routes, section 8 what is locked, section 11 the traps.
+3. *Is the goal clear enough to steer by if a step is wrong?* Yes. Section 1 states the outcome in business terms and section 4 bounds it.
