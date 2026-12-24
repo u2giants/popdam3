@@ -1,9 +1,3 @@
-import { conflictsFor, getOperationLane } from "../../../supabase/functions/_shared/operation-policy.js";
-import { buildResultMessage, mergeProgress, qualifyRebuildRowCounts } from "./operation-progress.js";
-export { buildResultMessage, mergeProgress, qualifyRebuildRowCounts } from "./operation-progress.js";
-import { synchronizeMetaReservations, observePausedMetaResponse, MetaCapabilityRejectionError } from "./meta-model-api.js";
-import { getMetaApiKey } from "./provider-api-key.js";
-import { metaCompletedTransition, advanceMetaCapabilityRejection } from "./handlers/meta-tag-response-state.js";
 /**
  * Operation loop — polls admin_config.BULK_OPERATIONS, dispatches to handlers,
  * persists state after each batch.
@@ -18,378 +12,60 @@ import { metaCompletedTransition, advanceMetaCapabilityRejection } from "./handl
  *   - Stale lock detection: same 10-minute threshold
  */
 
-import { db } from "./supabase.js";
-import { logger } from "./logger.js";
-import type { BatchResult, OpState } from "./types.js";
-import { hasSubmissionLeaseReceipt, isGuardedEnvelope } from "./operation-lease.js";
-import { handleBulkAiTag } from "./handlers/ai-tagging.js";
-import { handleAiTagBakeoff } from "./handlers/ai-tag-bakeoff.js";
+
+import { AmbiguousBatchSubmissionError, DefinitiveBatchRejectionError, PreSubmissionError } from "./batch-submission-error.js";
 import { handleStyleGroupProfiles } from "./handlers/ai-style-group-profile.js";
-import { handleCleanupMegaGroupTags, handleRebuildStyleGroups, handleReconcileStyleGroupStats, hashCursorCheckpoint, safeRebuildWatermark } from "./handlers/style-groups.js";
-import { handleRelinkOrphanedAssets } from "./handlers/relink-orphaned.js";
-import { handleLegacyPropagationAlias, handleRefreshGroupMetadata } from "./handlers/group-metadata-refresh.js";
-import { handleApplyErpEnrichment, handleClassifyErpCategories } from "./handlers/erp.js";
-import { handleShortenItemDescriptions } from "./handlers/item-short-description.js";
-import { handleRichPdfExtract } from "./handlers/rich-pdf.js";
-import { handlePopSGFileTags, processPendingPopSGTags } from "./handlers/popsg-tags.js";
-import { maybeQueueAutoTagging } from "./auto-tag-new.js";
-import { maybeSuggestCharacters } from "./handlers/character-prefill.js";
-import { handlePopSGAiTag } from "./handlers/popsg-ai-tag.js";
-import { maybeMirrorSeaDrive } from "./handlers/seadrive-mirror.js";
+import { handleAiTagBakeoff } from "./handlers/ai-tag-bakeoff.js";
+import { handleBulkAiTag } from "./handlers/ai-tagging.js";
 import { handleEmbedSearch } from "./handlers/embed-search.js";
 import { handleEmbedSgSearch } from "./handlers/embed-sg-search.js";
+import { handleApplyErpEnrichment, handleClassifyErpCategories } from "./handlers/erp.js";
+import { handleLegacyPropagationAlias, handleRefreshGroupMetadata } from "./handlers/group-metadata-refresh.js";
 import { handleImageEmbedBackfill } from "./handlers/image-embed-backfill.js";
+import { handleShortenItemDescriptions } from "./handlers/item-short-description.js";
 import { handleReprocessMetadata } from "./handlers/metadata-reprocess.js";
-import { isDeepStrictEqual } from "node:util";
-import { withDependencyTimeout } from "./bounded-dependency.js";
-import { AmbiguousBatchSubmissionError, DefinitiveBatchRejectionError, PreSubmissionError } from "./batch-submission-error.js";
-import { alreadyBoundAcceptedAcknowledgement, createSubmissionOwnerFactory, persistAcceptedProviderAcknowledgement, type AcceptedProviderAcknowledgement, awaitsDefinitiveRejectionFailure, failOperationAfterDefinitiveRejection, failOperationAfterNotSubmitted, failClaimedOperation, failOperationWithoutResetContract, failOperationWithoutResetContractNotSubmitted, finishInterruptedReset, ResetContractUnavailableError, type RpcCall } from "./provider-submission-recovery.js";
-import { alertTerminalFailure, appendTerminalRun, type TerminalRun } from "./terminal-outcomes.js";
+import { handlePopSGAiTag } from "./handlers/popsg-ai-tag.js";
+import { handlePopSGFileTags } from "./handlers/popsg-tags.js";
+import { handleRelinkOrphanedAssets } from "./handlers/relink-orphaned.js";
+import { handleRichPdfExtract } from "./handlers/rich-pdf.js";
+import { handleCleanupMegaGroupTags, handleRebuildStyleGroups, handleReconcileStyleGroupStats, hashCursorCheckpoint } from "./handlers/style-groups.js";
+import { logger } from "./logger.js";
+import { buildResultMessage, mergeProgress, qualifyRebuildRowCounts } from "./operation-progress.js";
+import { isTransientInterruption } from "./operation-retry.js";
 import {
-  getNextAutoResumeAt,
-  isTransientInterruption,
-  isValidAutoResumeCursor,
-} from "./operation-retry.js";
+  chooseRun, loadOperations, markStaleRuns, promoteQueued, resumeInterrupted, runMaintenance, yieldParallelTagging,
+} from "./operation-schedule.js";
+import {
+  classifyError, CONFIG_KEY, guardedPersistOpState, heartbeatWhileWaiting, interruptionReason, nextAutoResumeAt,
+  normalizeBatchError, persistOpState, providerJobErrorState, rebuildCursorReceipt, recordStyleGroupTerminalOutcome,
+  watchErpClassification,
+} from "./operation-state.js";
+import {
+  acceptedBindingReceipts, boundProviderReceipt, clearCompletedJobNow, failDefinitivelyRejectedSubmission,
+  failNeverSentSubmission, forgetSubmissionState, holdReceiptAfterPreSubmissionFailure, isProtectedExternalJob,
+  leaseCoversAnotherAttempt, pendingNotSubmittedResets, preparedPayloads, preSubmissionRetries,
+  refreshBoundProviderAccount, remainingLeaseMs, rememberSubmissionReceipt, saveAcceptedAcknowledgement,
+  submissionLeaseRetryAfter, submissionLeaseTokens, submissionOwnerForRun,
+} from "./operation-submission.js";
+import { awaitsDefinitiveRejectionFailure, failClaimedOperation, finishInterruptedReset, type AcceptedProviderAcknowledgement } from "./provider-submission-recovery.js";
+import { db } from "./supabase.js";
+import type { BatchResult, OpState } from "./types.js";
 
-const CONFIG_KEY = "BULK_OPERATIONS";
-export const STALE_RUN_MINUTES = 10;
-export const STALE_RUN_MS = STALE_RUN_MINUTES * 60 * 1000;
-/**
- * While an operation only waits (a provider batch that is not yet due, or a
- * paused apply), refresh its updated_at at least this often so the stale guard
- * never mistakes a healthy wait for a dead run. Well under STALE_RUN_MS.
- */
-export const WAIT_HEARTBEAT_MS = 2 * 60 * 1000;
+export { buildResultMessage, mergeProgress, qualifyRebuildRowCounts } from "./operation-progress.js";
+export { getLane, runningTagConflict, STALE_RUN_MINUTES, STALE_RUN_MS } from "./operation-schedule.js";
+export {
+  classifyError, interruptionReason, needsWaitHeartbeat, nextAutoResumeAt, normalizeBatchError, persistOpState,
+  providerJobErrorState, rebuildCursorReceipt, WAIT_HEARTBEAT_MS,
+} from "./operation-state.js";
+export {
+  awaitsNotSubmittedReset, boundProviderReceipt, clearCompletedJobNow, failDefinitivelyRejectedSubmission,
+  failNeverSentSubmission, forgetSubmissionState, holdReceiptAfterPreSubmissionFailure, holdsAcceptedAcknowledgement,
+  holdsSubmissionReceipt, isProtectedExternalJob, leaseCoversAnotherAttempt, MAX_PRE_SUBMISSION_RETRIES,
+  PRE_SUBMISSION_RETRY_MIN_LEASE_MS, reconcileHeldAcknowledgement, refreshBoundProviderAccount, releaseReceiptAfterPost,
+  remainingLeaseMs, rememberSubmissionReceipt, saveAcceptedAcknowledgement, submissionOwnerForRun,
+} from "./operation-submission.js";
+
 const INTERRUPT_CHECK_EVERY = 10;
-const AUTO_RESUME_MAX_ATTEMPTS = 10;
-
-export function rebuildCursorReceipt(opKey: string, state: OpState, cursor: number | string | null | undefined, lastSuccessful: number | string | null | undefined) {
-  if (opKey !== "rebuild-style-groups") return {};
-  const safeWatermark = safeRebuildWatermark(state);
-  return {
-    ...safeWatermark,
-    operation_cursor_sha256: hashCursorCheckpoint("operation", opKey, "cursor", cursor ?? null),
-    operation_last_successful_cursor_sha256: hashCursorCheckpoint("operation", opKey, "last_successful_cursor", lastSuccessful ?? null),
-  };
-}
-const submissionLeaseTokens = new Map<string, string>();
-export const submissionOwnerForRun = createSubmissionOwnerFactory();
-// RAM only; a known acknowledgement may never return to the submission path.
-const acceptedAcknowledgements = new Map<string, AcceptedProviderAcknowledgement>();
-// Accepted receipts prove only this exact bound job; they cannot authorize creation.
-const acceptedBindingReceipts = new Map<string, AcceptedProviderAcknowledgement>();
-function boundGroupIdentity(value: unknown): unknown {
-  if (value === undefined) return undefined;
-  if (!Array.isArray(value) || value.some(item => !item || typeof item !== "object" || typeof item.style_group_id !== "string" || typeof item.custom_id !== "string")) return null;
-  return value.map(item => [item.style_group_id, item.custom_id, item.sku]);
-}
-export function boundProviderReceipt(opKey: string, current: OpState): string | undefined {
-  const ack = acceptedBindingReceipts.get(opKey);
-  const original = ack?.submitted;
-  const job = current.external_job;
-  const bound = original?.external_job;
-  if (!ack || !original || !job?.provider_batch_id || job.provider_batch_id !== bound?.provider_batch_id ||
-      current.run_id !== original.run_id || current.started_at !== original.started_at ||
-      (current.cursor !== original.cursor && !(job.phase === "completed" && bound.next_cursor !== undefined && current.cursor === bound.next_cursor)) ||
-      !isDeepStrictEqual(current.params, original.params) || !isDeepStrictEqual(current.meta_tag_attempt, original.meta_tag_attempt) ||
-      job.provider !== bound.provider || job.model !== bound.model || job.prepared_at !== bound.prepared_at ||
-      job.page_cursor !== bound.page_cursor || job.submission_owner !== ack.claimed.external_job?.submission_owner ||
-      job.lease_proof !== ack.claimed.external_job?.lease_proof ||
-      job.account_fingerprint !== bound.account_fingerprint || job.output_method !== bound.output_method ||
-      job.next_cursor !== bound.next_cursor || job.provider_pin !== bound.provider_pin ||
-      boundGroupIdentity(job.group_items) === null || boundGroupIdentity(bound.group_items) === null ||
-      !isDeepStrictEqual(boundGroupIdentity(job.group_items), boundGroupIdentity(bound.group_items)) ||
-      !isDeepStrictEqual(job.meta_character_catalog_ids, bound.meta_character_catalog_ids) ||
-      !isDeepStrictEqual(job.items?.map(item => [item.asset_id, item.custom_id]), bound.items?.map(item => [item.asset_id, item.custom_id]))) return undefined;
-  return ack.leaseToken;
-}
-/** Called exclusively after a successful receipt-proven guarded phase write. */
-export function refreshBoundProviderAccount(opKey: string, before: OpState, offered: OpState, saved: { ok: boolean; operation?: unknown }): boolean {
-  const ack = acceptedBindingReceipts.get(opKey);
-  const token = boundProviderReceipt(opKey, before);
-  const next = offered.external_job?.account_fingerprint;
-  const stored = saved.operation as OpState | undefined;
-  if (!ack || !token || (ack.submitted.external_job?.provider !== undefined && ack.submitted.external_job.provider !== "openrouter") || !saved.ok || offered.external_job?.lease_token !== token || typeof next !== "string" || !next || !stored) return false;
-  const check = (state: OpState) => boundProviderReceipt(opKey, { ...state, external_job: { ...state.external_job!, account_fingerprint: ack.submitted.external_job?.account_fingerprint } }) === token;
-  if (!check(offered) || !check(stored) || stored.external_job?.account_fingerprint !== next) return false;
-  ack.submitted = { ...ack.submitted, external_job: { ...ack.submitted.external_job!, account_fingerprint: next } };
-  return true;
-}
-function retainBoundAcknowledgement(ack: AcceptedProviderAcknowledgement): void {
-  acceptedBindingReceipts.set(ack.opKey, ack);
-  submissionLeaseTokens.delete(ack.opKey);
-  submissionLeaseRetryAfter.delete(ack.opKey);
-  preSubmissionRetries.delete(ack.opKey);
-  acceptedAcknowledgements.delete(ack.opKey);
-}
-export function holdsAcceptedAcknowledgement(opKey: string): boolean { return acceptedAcknowledgements.has(opKey); }
-export function reconcileHeldAcknowledgement(opKey: string, current: OpState): boolean {
-  const held = acceptedAcknowledgements.get(opKey);
-  if (held && alreadyBoundAcceptedAcknowledgement(held, current)) retainBoundAcknowledgement(held);
-  return acceptedAcknowledgements.has(opKey);
-}
-export async function saveAcceptedAcknowledgement(
-  ack: AcceptedProviderAcknowledgement,
-  rpc: RpcCall,
-  read: () => Promise<OpState | null>,
-) {
-  const held = acceptedAcknowledgements.get(ack.opKey);
-  if (held && held !== ack) return { saved: false, reason: "acknowledgement_already_held" };
-  acceptedAcknowledgements.set(ack.opKey, ack);
-  submissionLeaseTokens.delete(ack.opKey); // One-time creation authority is consumed.
-  submissionLeaseRetryAfter.delete(ack.opKey);
-  const result = await persistAcceptedProviderAcknowledgement(rpc, read, ack);
-  if (result.saved) retainBoundAcknowledgement(ack);
-  return result;
-}
-const submissionLeaseRetryAfter = new Map<string, number>();
-// Pre-POST local failures while this worker holds a live receipt (count only
-// for logging). The receipt is never discarded for these: nothing was sent, so
-// giving it up would let the lease lapse into a false ambiguous_submission.
-const preSubmissionRetries = new Map<string, number>();
-// A never-sent submission whose governed not_submitted reset has not landed yet
-// (e.g. a temporary RPC failure). The receipt is kept and the reset retried on
-// the next tick while the lease is live; it is never silently discarded.
-type PendingReset =
-  | { kind: "not_submitted"; message: string }
-  | { kind: "definitive_rejection"; rejection: DefinitiveBatchRejectionError };
-const pendingNotSubmittedResets = new Map<string, PendingReset>();
-// The provider payload built together with a new prepared job, handed to the
-// very next submission claim in memory so the normal path never rebuilds it.
-const preparedPayloads = new Map<string, { preparedAt: string; payload: unknown }>();
-
-/** After any provider POST attempt, the receipt may never drive another POST. */
-export function releaseReceiptAfterPost(opKey: string, leaseExpiresAt: string | undefined): void {
-  preSubmissionRetries.delete(opKey);
-  submissionLeaseTokens.delete(opKey);
-  const leaseEnd = leaseExpiresAt ? new Date(leaseExpiresAt).getTime() : Number.NaN;
-  submissionLeaseRetryAfter.set(opKey, Number.isFinite(leaseEnd) ? leaseEnd + 250 : Date.now() + 120_000);
-}
-
-/** Record the one-time receipt this worker was issued (never persisted). */
-export function rememberSubmissionReceipt(opKey: string, leaseToken: string): void {
-  // A same-owner renewal keeps the incumbent receipt: its retry count and any
-  // pending reset carry over, so the retry ceiling cannot be reset by renewing.
-  if (submissionLeaseTokens.get(opKey) === leaseToken) return;
-  submissionLeaseTokens.set(opKey, leaseToken);
-  // A newly minted receipt starts clean: no earlier reset or retry state applies.
-  pendingNotSubmittedResets.delete(opKey);
-  preSubmissionRetries.delete(opKey);
-}
-
-/** Drop every in-memory submission artifact for an operation that has ended. */
-export function forgetSubmissionState(opKey: string): void {
-  acceptedBindingReceipts.delete(opKey);
-  submissionLeaseTokens.delete(opKey);
-  submissionLeaseRetryAfter.delete(opKey);
-  pendingNotSubmittedResets.delete(opKey);
-  preSubmissionRetries.delete(opKey);
-  preparedPayloads.delete(opKey);
-}
-
-/** True while this worker holds an in-memory receipt for the operation. */
-export function holdsSubmissionReceipt(opKey: string): boolean {
-  return submissionLeaseTokens.has(opKey);
-}
-
-/**
- * Phases the guarded writer treats as a live provider job. Mirrors c_live_phases
- * in shared-db migration 20260824004025 (popdam_terminal_external_job_clear).
- */
-const PROTECTED_EXTERNAL_JOB_PHASES = ["prepared", "submitting", "pending", "applying"] as const;
-const EXTERNAL_JOB_AMBIGUITY_MARKERS = ["ambiguous_since", "ambiguous_reason", "ambiguous_prior_phase", "ambiguous_prior_owner"] as const;
-
-/**
- * True when the database would refuse to drop this external_job: it names a
- * provider job, is in a live phase, or carries an unresolved ambiguity verdict.
- * Clearing such a job through any writer is a permanent no-op, so the caller
- * must never attempt it.
- */
-export function isProtectedExternalJob(job: OpState["external_job"] | undefined): boolean {
-  if (!job) return false;
-  if (typeof job.provider_batch_id === "string" && job.provider_batch_id.length > 0) return true;
-  if (typeof job.phase === "string" && (PROTECTED_EXTERNAL_JOB_PHASES as readonly string[]).includes(job.phase)) return true;
-  return EXTERNAL_JOB_AMBIGUITY_MARKERS.some((marker) => (job as Record<string, unknown>)[marker] != null);
-}
-
-/**
- * Keep the receipt after a failure that provably happened before any provider
- * request. Returns true while retries remain.
- */
-export const MAX_PRE_SUBMISSION_RETRIES = 3;
-/**
- * A pre-POST retry rebuilds the payload under the CURRENT lease and then renews
- * it. Retry only while this much lease remains (a bounded rebuild plus the
- * renewal fit well inside it); otherwise take the governed not_submitted reset
- * while the receipt is still live, never let the lease lapse into a false
- * ambiguous_submission.
- */
-export const PRE_SUBMISSION_RETRY_MIN_LEASE_MS = 75_000;
-
-/** Remaining submission lease, or 0 when unknown/expired. */
-export function remainingLeaseMs(leaseExpiresAt: string | undefined, nowMs = Date.now()): number {
-  const deadline = leaseExpiresAt ? new Date(leaseExpiresAt).getTime() : Number.NaN;
-  return Number.isFinite(deadline) ? Math.max(0, deadline - nowMs) : 0;
-}
-
-/** True when the held lease can still cover one more bounded pre-POST attempt. */
-export function leaseCoversAnotherAttempt(leaseExpiresAt: string | undefined, nowMs = Date.now()): boolean {
-  return remainingLeaseMs(leaseExpiresAt, nowMs) >= PRE_SUBMISSION_RETRY_MIN_LEASE_MS;
-}
-
-/**
- * Decide what a proven pre-POST failure does. true: keep the receipt and retry
- * through the same-owner renewal. false: the failure is permanent (or has
- * repeated too often); the caller fails the operation visibly on its current
- * revision. The receipt is never silently discarded into a false ambiguity.
- */
-export function holdReceiptAfterPreSubmissionFailure(
-  opKey: string,
-  error: unknown,
-  leaseExpiresAt: string | undefined,
-  nowMs = Date.now(),
-): boolean {
-  const attempts = (preSubmissionRetries.get(opKey) ?? 0) + 1;
-  const message = normalizeBatchError(error, "Pre-submission failure without an error message").slice(0, 300);
-  const permanent = error instanceof PreSubmissionError && error.permanent;
-  if (!permanent && attempts <= MAX_PRE_SUBMISSION_RETRIES && leaseCoversAnotherAttempt(leaseExpiresAt, nowMs)) {
-    preSubmissionRetries.set(opKey, attempts);
-    logger.warn("tick: provider batch not sent; keeping the receipt and retrying after a same-owner lease renewal", { opKey, attempts, error: message });
-    return true;
-  }
-  preSubmissionRetries.delete(opKey);
-  // The receipt stays held until the governed reset lands (failNeverSentSubmission).
-  logger.error("tick: provider batch was never sent and cannot be prepared; failing the operation visibly", { opKey, attempts, error: message });
-  return false;
-}
-
-/** True while a never-sent reset for this operation still has to land. */
-export function awaitsNotSubmittedReset(opKey: string): boolean {
-  return pendingNotSubmittedResets.has(opKey);
-}
-
-/**
- * Fail a never-sent submission through the governed not_submitted reset. The
- * receipt is released only once a terminal write has landed; if the reset
- * fails transiently while the lease is still live, the receipt is kept and the
- * reset is retried on the next tick instead of letting the lease lapse into a
- * false ambiguous_submission.
- */
-export async function failNeverSentSubmission(
-  opKey: string,
-  state: OpState,
-  revision: number,
-  owner: string,
-  leaseToken: string | undefined,
-  error: unknown,
-  rpc: RpcCall = (fn, params) => db().rpc(fn, params),
-): Promise<void> {
-  const pending = pendingNotSubmittedResets.get(opKey);
-  const message = pending?.kind === "not_submitted"
-    ? pending.message
-    : `Provider batch was never sent: ${normalizeBatchError(error, "pre-submission failure").slice(0, 200)}`;
-  try {
-    await failNeverSentSubmissionOnce(opKey, state, revision, owner, leaseToken, message, rpc);
-  } catch (resetError) {
-    if (leaseToken && remainingLeaseMs(state.external_job?.lease_expires_at) > 0) {
-      pendingNotSubmittedResets.set(opKey, { kind: "not_submitted", message });
-      logger.error("tick: never-sent reset did not land; keeping the receipt to retry it", {
-        opKey, error: normalizeBatchError(resetError, "reset failed").slice(0, 200),
-      });
-    } else {
-      pendingNotSubmittedResets.delete(opKey);
-      submissionLeaseTokens.delete(opKey);
-    }
-    throw resetError;
-  }
-  pendingNotSubmittedResets.delete(opKey);
-  preSubmissionRetries.delete(opKey);
-  submissionLeaseTokens.delete(opKey);
-}
-
-/**
- * Consume the receipt after a parsed definitive provider rejection and fail the
- * operation. Like the never-sent path, the receipt is released only once a
- * terminal write lands; a transient reset failure while the lease is live keeps
- * it and retries next tick.
- */
-export async function failDefinitivelyRejectedSubmission(
-  opKey: string,
-  state: OpState,
-  revision: number,
-  owner: string,
-  leaseToken: string,
-  rejection: DefinitiveBatchRejectionError,
-  rpc: RpcCall = (fn, params) => db().rpc(fn, params),
-): Promise<OpState> {
-  let outcome: { state: OpState };
-  try {
-    try {
-      const advanced = rejection instanceof MetaCapabilityRejectionError ? await advanceMetaCapabilityRejection(rpc, { opKey, expectedRevision: revision, submissionOwner: owner, leaseToken }, state, rejection) : null;
-      if (advanced) outcome = { state: advanced };
-      else outcome = await failOperationAfterDefinitiveRejection(
-        rpc,
-        { opKey, expectedRevision: revision, submissionOwner: owner, leaseToken },
-        rejection,
-      );
-    } catch (resetError) {
-      if (!(resetError instanceof ResetContractUnavailableError)) throw resetError;
-      // Deploy-ordering gap: the governed RPC is not live yet. Fail the
-      // operation visibly under a named reason rather than sit ambiguous.
-      outcome = { state: await failOperationWithoutResetContract(rpc, opKey, state, revision, rejection) };
-    }
-  } catch (resetError) {
-    if (remainingLeaseMs(state.external_job?.lease_expires_at) > 0) {
-      pendingNotSubmittedResets.set(opKey, { kind: "definitive_rejection", rejection });
-      logger.error("tick: definitive-rejection reset did not land; keeping the receipt to retry it", {
-        opKey, error: normalizeBatchError(resetError, "reset failed").slice(0, 200),
-      });
-    } else {
-      pendingNotSubmittedResets.delete(opKey);
-      submissionLeaseTokens.delete(opKey);
-    }
-    throw resetError;
-  }
-  pendingNotSubmittedResets.delete(opKey);
-  preSubmissionRetries.delete(opKey);
-  submissionLeaseTokens.delete(opKey);
-  return outcome.state;
-}
-
-async function failNeverSentSubmissionOnce(
-  opKey: string,
-  state: OpState,
-  revision: number,
-  owner: string,
-  leaseToken: string | undefined,
-  message: string,
-  rpc: RpcCall,
-): Promise<void> {
-  // Nothing was POSTed, so the governed reset accepts this as `not_submitted`
-  // (NULL http status, fixed category) and returns the job to `prepared` on the
-  // next revision; we then fail it durably. The RPC still requires the current
-  // live unbound receipt, so a lost or expired lease falls back to a plain
-  // visible failure that carries the stored job forward unchanged.
-  if (leaseToken && state.external_job?.phase === "submitting" && !state.external_job.provider_batch_id) {
-    try {
-      const outcome = await failOperationAfterNotSubmitted(
-        rpc,
-        { opKey, expectedRevision: revision, submissionOwner: owner, leaseToken },
-        message,
-      );
-      await recordStyleGroupTerminalOutcome(opKey, outcome.state, "failed");
-      logger.error("tick: provider batch was never sent; failed the operation after a governed lease reset", { opKey });
-      return;
-    } catch (resetError) {
-      if (!(resetError instanceof ResetContractUnavailableError)) throw resetError;
-      const failed = await failOperationWithoutResetContractNotSubmitted(rpc, opKey, state, revision, message);
-      await recordStyleGroupTerminalOutcome(opKey, failed, "failed");
-      return;
-    }
-  }
-  const failed = await failClaimedOperation(rpc, opKey, state, revision, "pre_submission_failed", message);
-  await recordStyleGroupTerminalOutcome(opKey, failed, "failed");
-}
 /** Yield after this many batches so the round-robin can serve other operations.
  *  Under the old 45s edge function, 5 was the max that fit safely. The persistent
  *  worker has no timeout, so 50 keeps ops running hot while still yielding often
@@ -404,122 +80,6 @@ export function operationBatchLimit(opKey: string): number {
   // ~2.5 h and starve the whole-library run. Five pages (~15 min) take turns.
   if (opKey === "ai-tag-popsg") return POPSG_BATCHES_PER_TICK;
   return MAX_BATCHES_PER_TICK;
-}
-
-async function recordStyleGroupTerminalOutcome(
-  opKey: string,
-  state: OpState,
-  status: "succeeded" | "failed",
-): Promise<void> {
-  if (opKey !== "rebuild-style-groups" || !state.run_id || !state.started_at) return;
-  const run: TerminalRun = {
-    operation: opKey,
-    run_id: state.run_id,
-    status: status === "succeeded" ? "completed" : "failed",
-    source_status: status === "succeeded" ? "completed" : "failed",
-    stage: state.last_stage,
-    error: state.error,
-    reason_code: state.interruption_reason_code,
-    // The live schema classifies `completed` as successful only when the
-    // terminal row carries an explicit numeric zero-failure counter.
-    progress: status === "succeeded"
-      ? { ...(state.progress ?? {}), failed: Number(state.progress?.failed ?? 0) }
-      : (state.progress ?? {}),
-    started_at: state.started_at,
-    ended_at: state.updated_at ?? new Date().toISOString(),
-  };
-  await appendTerminalRun(db(), run);
-  await alertTerminalFailure(run);
-}
-
-export function runningTagConflict(opKey: string, running: Iterable<string>): boolean {
-  const normalized = opKey.startsWith("ai-tag-single-") ? "ai-tag-all" : opKey;
-  const keys = [...running];
-  return (normalized === "ai-tag-parallel" && keys.some(key => key.startsWith("ai-tag-single-"))) ||
-    conflictsFor(opKey).some(key => keys.includes(key));
-}
-
-export function getLane(opKey: string): string {
-  if (opKey.startsWith("ai-tag-single-")) return "ai-tagging";
-  // Keep the worker's existing PopSG queue and resume lane.
-  if (opKey === "sg-embed-search") return opKey;
-  return getOperationLane(opKey);
-}
-
-function detectStaleRun(op: OpState): boolean {
-  if (op.status !== "running") return false;
-  if (!op.updated_at) return false;
-  const ageMs = Date.now() - new Date(op.updated_at).getTime();
-  return ageMs > STALE_RUN_MS;
-}
-
-// ── Error classifier ─────────────────────────────────────────────────────────
-
-/** Map a raw error message to a known reason_code. */
-export function normalizeBatchError(error: unknown, fallback = "Batch failed (handler supplied no message)"): string {
-  if (typeof error === "string" && error.trim()) return error.trim();
-  if (error instanceof Error && error.message.trim()) return error.message.trim();
-  return fallback;
-}
-
-/**
- * State for a provider-batch handler error. A provider batch that finished as
- * failed/cancelled/expired (`provider_terminal`) will never produce results, so
- * the operation fails durably instead of being left resumable to re-poll the
- * same dead batch forever. Other errors stay interrupted.
- */
-export function providerJobErrorState(
-  currentState: OpState,
-  result: BatchResult,
-  resultJob: OpState["external_job"] | undefined,
-  cursor: OpState["cursor"],
-  progress: OpState["progress"],
-): OpState {
-  const terminal = result.error_code === "provider_terminal";
-  return {
-    ...currentState,
-    status: terminal ? "failed" : "interrupted",
-    cursor,
-    progress,
-    error: result.error ?? "Provider batch failed",
-    interruption_reason_code: terminal ? "provider_terminal" : interruptionReason(result),
-    ...(terminal ? { next_auto_resume_at: undefined } : {}),
-    external_job: resultJob ?? currentState.external_job,
-    updated_at: new Date().toISOString(),
-  };
-}
-
-export function classifyError(msg: string): string {
-  const m = msg.toLowerCase();
-  if (m.includes("thumbnail fetch timed out before submission")) return "dependency_timeout";
-  if (m.includes("thumbnail fetch temporarily failed before submission")) return "dependency_timeout";
-  if (m.includes("config read timed out") || m.includes("dependency timed out")) return "dependency_timeout";
-  if (m === "erp classification checkpoint unavailable") return "dependency_timeout";
-  if (m.includes("57014") || m.includes("statement timeout")) return "statement_timeout";
-  // Postgres raises lock timeouts as "canceling statement due to lock timeout"
-  // (also 57014): same transient cap class as a statement timeout (#630). Left
-  // unclassified they land as "unknown" and the op terminally "fails", which
-  // auto-resume skips.
-  if (m.includes("lock timeout")) return "statement_timeout";
-  if (m.includes("handler supplied no message")) return "missing_error_message";
-  if (m.includes("bad gateway") || m.includes("502") || m.includes("503") || m.includes("504")) return "gateway_timeout";
-  if (m.includes("too many connections") || m.includes("connection refused")) return "connection_error";
-  if (m.includes("rate limit") || m.includes("429")) return "rate_limited";
-  return "unknown";
-}
-
-export function interruptionReason(result: BatchResult): string {
-  const code = result.error_code;
-  if (code && (isTransientInterruption(code) || code === "legacy_cursor" || code === "invalid_cursor" || code === "meta_inference_deadline")) {
-    return code;
-  }
-  return classifyError(normalizeBatchError(result.error));
-}
-
-export function nextAutoResumeAt(reason: string, op: OpState): string | undefined {
-  if (!isTransientInterruption(reason)) return undefined;
-  if ((op.auto_resume_attempts ?? 0) >= AUTO_RESUME_MAX_ATTEMPTS) return undefined;
-  return getNextAutoResumeAt(Date.now(), op.auto_resume_attempts ?? 0);
 }
 
 // ── Failure kill switch ───────────────────────────────────────────────────────
@@ -683,442 +243,24 @@ export async function dispatch(opKey: string, opState: OpState, canApplyErpResul
   }
 }
 
-// ── Persist single op state ───────────────────────────────────────────────────
-
-/**
- * Persist op state. When onlyIfRunning=true, passes p_only_if_status="running"
- * so the write is a no-op if the user has stopped the op in the meantime.
- * Returns true if the state was successfully written (or if onlyIfRunning=false).
- * Returns false if the write was rejected because the op is no longer "running".
- */
-interface PersistOptions {
-  onlyIfRunning?: boolean;
-  expectedRevision?: number;
-  submissionOwner?: string;
-  leaseSeconds?: number;
-  requireLeaseReceipt?: boolean;
-}
-
-async function guardedPersistOpState(
-  opKey: string,
-  opState: OpState,
-  options: { expectedRevision: number; submissionOwner?: string; leaseSeconds?: number },
-) {
-  const params: Record<string, unknown> = {
-    p_op_key: opKey,
-    p_op_state: opState,
-    p_only_if_status: "running",
-    p_expected_revision: options.expectedRevision,
-  };
-  if (options.submissionOwner) params.p_submission_owner = options.submissionOwner;
-  if (options.leaseSeconds) params.p_lease_seconds = options.leaseSeconds;
-  const { data, error } = await db().rpc("update_bulk_operation", params);
-  if (error) throw new Error(`Protected operation save failed: ${error.message}`);
-  if (!isGuardedEnvelope(data)) throw new Error("Protected operation save returned no proof");
-  return data;
-}
-
-export async function persistOpState(
-  opKey: string,
-  opState: OpState,
-  onlyIfRunningOrOptions: boolean | PersistOptions = false,
-): Promise<boolean> {
-  const options: PersistOptions = typeof onlyIfRunningOrOptions === "boolean"
-    ? { onlyIfRunning: onlyIfRunningOrOptions }
-    : onlyIfRunningOrOptions;
-  const client = db();
-  const params: Record<string, unknown> = {
-    p_op_key: opKey,
-    p_op_state: opState,
-  };
-  if (options.onlyIfRunning) {
-    params.p_only_if_status = "running";
-  }
-  if (options.expectedRevision !== undefined) params.p_expected_revision = options.expectedRevision;
-  if (options.submissionOwner !== undefined) params.p_submission_owner = options.submissionOwner;
-  if (options.leaseSeconds !== undefined) params.p_lease_seconds = options.leaseSeconds;
-  const { data, error } = await client.rpc("update_bulk_operation", params);
-  if (error) {
-    logger.error("persist operation failed", { opKey, error: error.message });
-    return false;
-  }
-
-  const guarded = options.expectedRevision !== undefined || options.submissionOwner !== undefined;
-  if (guarded) {
-    if (!isGuardedEnvelope(data) || !data.ok) return false;
-    // A successful lease extension is not proof of ownership. Only the one caller
-    // receiving the one-time receipt may submit a provider job.
-    if (options.requireLeaseReceipt && !hasSubmissionLeaseReceipt(data)) return false;
-    return true;
-  }
-
-  if (!data) return false;
-  if (!options.onlyIfRunning) return true;
-  // Check if our write was applied: the returned state should carry the exact
-  // status we persisted — "running" for checkpoint saves, a terminal status
-  // for completion/failure writes. Comparing to the persisted status (not a
-  // hardcoded "running") is what lets an applied terminal save return true so
-  // its outcome row is recorded; a concurrent user Stop leaves a different
-  // status and still correctly reads as refused (#863).
-  const allOps = data as Record<string, OpState>;
-  return allOps[opKey]?.status === opState.status;
-}
-
-/**
- * Second half of finishing a provider job: the receipt-proven terminal clear of
- * the exact stored "completed" job, issued immediately after it was saved.
- * Returns true when the job was cleared.
- */
-export async function clearCompletedJobNow(
-  opKey: string,
-  saved: { ok: boolean; state_revision: number; operation?: unknown },
-  leaseToken: string,
-  persist: typeof guardedPersistOpState = guardedPersistOpState,
-): Promise<boolean> {
-  const stored = saved.operation as OpState | undefined;
-  const storedJob = stored?.external_job;
-  if (!stored || storedJob?.phase !== "completed" || !storedJob.provider_batch_id) return false;
-  const metaTransition = storedJob.provider === "meta-responses" ? metaCompletedTransition(stored) : {};
-  if (!metaTransition) return false;
-  const clearState: OpState = {
-    ...stored,
-    status: storedJob.operation_done_after_clear === true ? "completed" : "running",
-    ...metaTransition,
-    external_job: { ...storedJob, lease_token: leaseToken, clear_after_reconciliation: true },
-    updated_at: new Date().toISOString(),
-  };
-  try {
-    const cleared = await persist(opKey, clearState, { expectedRevision: saved.state_revision });
-    if (!cleared.ok) {
-      logger.warn("tick: immediate clear of a completed provider job was refused; the next tick retries it", { opKey, reason: cleared.reason });
-      return false;
-    }
-  } catch (error) {
-    logger.warn("tick: immediate clear of a completed provider job failed; the next tick retries it", { opKey, error: normalizeBatchError(error, "clear failed").slice(0, 200) });
-    return false;
-  }
-  submissionLeaseTokens.delete(opKey);
-  acceptedBindingReceipts.delete(opKey);
-  return true;
-}
-
-/** True when a waiting running operation needs a heartbeat to stay clear of the stale guard. */
-export function needsWaitHeartbeat(op: OpState, nowMs = Date.now()): boolean {
-  if (op.status !== "running" || !op.updated_at) return false;
-  const updated = new Date(op.updated_at).getTime();
-  return !Number.isFinite(updated) || nowMs - updated >= WAIT_HEARTBEAT_MS;
-}
-
-/**
- * Keep a waiting operation alive. A revision-guarded, non-claiming save that
- * carries the stored state (and its external_job) forward unchanged except for
- * updated_at; the database refuses it if anything moved underneath us.
- */
-async function heartbeatWhileWaiting(opKey: string, state: OpState): Promise<void> {
-  if (!needsWaitHeartbeat(state)) return;
-  try {
-    // A handler may have saved several pages since this snapshot was read.
-    // Heartbeat only the latest exact-run checkpoint, never the caller's copy.
-    const { data, error } = await withDependencyTimeout("Waiting operation checkpoint read", db().from("admin_config").select("value").eq("key", CONFIG_KEY).maybeSingle());
-    if (error) throw new Error("Waiting operation checkpoint unavailable");
-    const fresh = (data?.value as Record<string, OpState> | undefined)?.[opKey];
-    if (!fresh || fresh.run_id !== state.run_id || !needsWaitHeartbeat(fresh)) return;
-    state = fresh;
-    const { lease_token: _leaseToken, ...storedJob } = state.external_job ?? ({} as NonNullable<OpState["external_job"]>);
-    const heartbeat: OpState = {
-      ...state,
-      external_job: state.external_job ? storedJob as OpState["external_job"] : undefined,
-      updated_at: new Date().toISOString(),
-    };
-    delete (heartbeat as { transient_prepared_batch?: unknown }).transient_prepared_batch;
-    const saved = await guardedPersistOpState(opKey, heartbeat, { expectedRevision: state.state_revision ?? 0 });
-    if (!saved.ok) logger.info("tick: wait heartbeat not applied", { opKey, reason: saved.reason });
-  } catch (error) {
-    logger.warn("tick: wait heartbeat failed", { opKey, error: normalizeBatchError(error, "heartbeat failed").slice(0, 200) });
-  }
-}
-
-function watchErpClassification(state: OpState) {
-  let active = true;
-  let pending: Promise<boolean> | undefined;
-
-  const refresh = async () => {
-    if (!active) return false;
-    const { data, error } = await withDependencyTimeout("ERP classification dependency", db()
-      .from("admin_config").select("value").eq("key", CONFIG_KEY).maybeSingle());
-    if (error) throw new Error("ERP classification checkpoint unavailable");
-    const fresh = (data?.value as Record<string, OpState> | undefined)?.["erp-classify"];
-    const expectedRevision = state.state_revision ?? 0;
-    if (fresh?.status !== "running" || (fresh.state_revision ?? 0) !== expectedRevision ||
-        fresh.started_at !== state.started_at || (fresh.run_id && fresh.run_id !== state.run_id)) {
-      active = false;
-      return false;
-    }
-    if (!needsWaitHeartbeat(fresh)) return true;
-    const saved = await withDependencyTimeout("ERP classification dependency", guardedPersistOpState(
-      "erp-classify", { ...fresh, updated_at: new Date().toISOString() }, { expectedRevision },
-    )).catch(() => { throw new Error("ERP classification checkpoint unavailable"); });
-    if (!saved.ok) {
-      active = false;
-      return false;
-    }
-    state.state_revision = saved.state_revision;
-    return true;
-  };
-
-  const startCheck = () => pending = refresh().finally(() => { pending = undefined; });
-  const timer = setInterval(() => {
-    if (!pending) void startCheck().catch(() => logger.warn("erp-classify: operation heartbeat unavailable"));
-  }, WAIT_HEARTBEAT_MS);
-
-  return {
-    async check() {
-      // Wait for an in-flight heartbeat, then read again before authorizing a write.
-      await pending;
-      return startCheck();
-    },
-    async close() {
-      clearInterval(timer);
-      await pending?.catch(() => undefined);
-    },
-  };
-}
-
-// Share the retry predicate with checkpoint yielding: neither a user stop nor
-// an ineligible retry may take the tagging lane away.
-function isDueAutoResume(opKey: string, op: OpState): boolean {
-  return op.status === "interrupted" &&
-    op.interruption_reason_code !== "user_stop" &&
-    isTransientInterruption(op.interruption_reason_code) &&
-    isValidAutoResumeCursor(opKey, op.cursor) &&
-    (!op.next_auto_resume_at || new Date(op.next_auto_resume_at).getTime() <= Date.now()) &&
-    (op.auto_resume_attempts ?? 0) < AUTO_RESUME_MAX_ATTEMPTS;
-}
-
 // ── Main tick — called every POLL_INTERVAL_MS ─────────────────────────────────
 
 export async function tick(): Promise<void> {
-  const client = db();
+  await runMaintenance();
+  const loaded = await loadOperations();
+  if (!loaded) return;
+  const afterStale = await markStaleRuns(loaded);
+  const ops = await resumeInterrupted(afterStale, loaded);
+  const parallelYield = await yieldParallelTagging(ops);
+  if (parallelYield === "yielded") return;
+  const running = await promoteQueued(ops);
+  const chosen = await chooseRun(running, loaded, parallelYield === "refused");
+  if (!chosen) return;
+  await runOperation(...chosen);
+}
 
-  // Best-effort, self-throttled (weekly) — never blocks or breaks the op loop.
-  try {
-    await withDependencyTimeout("SeaDrive mirror maintenance", maybeMirrorSeaDrive());
-  } catch (error) {
-    logger.warn("tick: SeaDrive maintenance exceeded its budget; continuing to queued operations", { error: String(error) });
-  }
-  try {
-    await withDependencyTimeout("PopSG pending-tag maintenance", processPendingPopSGTags());
-  } catch (error) {
-    logger.warn("tick: PopSG maintenance exceeded its budget; continuing to queued operations", { error: String(error) });
-  }
-
-  try {
-    await withDependencyTimeout("Automatic tagging of new files", maybeQueueAutoTagging());
-  } catch (error) {
-    logger.warn("tick: automatic new-file tagging check failed; continuing", { error: String(error) });
-  }
-  maybeSuggestCharacters();
-
-  // Load all operations
-  const { data: configRow, error: configErr } = await withDependencyTimeout("Bulk operation acknowledgement reconciliation", client
-    .from("admin_config")
-    .select("value")
-    .eq("key", CONFIG_KEY)
-    .maybeSingle());
-
-  if (configErr) {
-    logger.error("tick: failed to load BULK_OPERATIONS", { error: configErr.message });
-    return;
-  }
-
-  const allOps = (configRow?.value as Record<string, OpState>) || {};
-  for (const [key, state] of Object.entries(allOps)) reconcileHeldAcknowledgement(key, state);
-  synchronizeMetaReservations(allOps);
-  await observePausedMetaResponse(allOps, await getMetaApiKey());
-  const originalOps: Record<string, OpState> = { ...allOps };
-
-  // Stale lock detection
-  const staleUpdates: Record<string, OpState> = {};
-  for (const [key, op] of Object.entries(allOps)) {
-    if (detectStaleRun(op)) {
-      logger.warn("tick: stale lock detected", { opKey: key, last_updated: op.updated_at });
-      allOps[key] = {
-        ...op,
-        status: "interrupted",
-        interruption_reason_code: "stale_run",
-        error: `No progress for ${STALE_RUN_MINUTES}+ minutes — marked as stale`,
-        next_auto_resume_at: nextAutoResumeAt("stale_run", op),
-        updated_at: new Date().toISOString(),
-      };
-      staleUpdates[key] = allOps[key];
-    }
-  }
-
-  // Persist stale lock changes
-  // Revision-guarded: a newer save (e.g. a user Stop) must not be clobbered.
-  for (const [key, op] of Object.entries(staleUpdates)) {
-    const original = originalOps[key];
-    const saved = await persistOpState(key, op, { expectedRevision: original?.state_revision ?? 0 });
-    if (!saved) {
-      logger.info("tick: stale-run save refused; state changed underneath", { opKey: key });
-      allOps[key] = original;
-    }
-  }
-
-  // Auto-resume interrupted ops (e.g. after a deploy killed the previous worker).
-  // Only resume ops that were NOT stopped by the user and have a valid cursor.
-  // Cap at AUTO_RESUME_MAX_ATTEMPTS to prevent infinite crash loops.
-  const autoResumeUpdates: Record<string, OpState> = {};
-  const autoResumeRunningKeys = new Set(
-    Object.entries(allOps).filter(([, op]) => op.status === "running").map(([key]) => key),
-  );
-  for (const [key, op] of Object.entries(allOps)) {
-    const lane = getLane(key);
-    const laneBusy = [...autoResumeRunningKeys].some((runningKey) => getLane(runningKey) === lane);
-    const crossLaneBusy = runningTagConflict(key, autoResumeRunningKeys);
-    if (
-      isDueAutoResume(key, op) &&
-      !laneBusy &&
-      !crossLaneBusy
-    ) {
-      const attempts = (op.auto_resume_attempts ?? 0) + 1;
-      logger.info("tick: auto-resuming interrupted op", {
-        opKey: key,
-        attempts,
-        reason: op.interruption_reason_code,
-        ...(key === "rebuild-style-groups" ? { run_id: op.run_id, ...rebuildCursorReceipt(key, op, op.cursor, op.last_successful_cursor) } : {}),
-      });
-      allOps[key] = {
-        ...op,
-        status: "running",
-        auto_resume_attempts: attempts,
-        last_auto_resume_at: new Date().toISOString(),
-        next_auto_resume_at: undefined,
-        updated_at: new Date().toISOString(),
-      };
-      autoResumeUpdates[key] = allOps[key];
-      autoResumeRunningKeys.add(key);
-    }
-  }
-  for (const [key, op] of Object.entries(autoResumeUpdates)) {
-    const original = originalOps[key];
-    const saved = await persistOpState(key, op, { expectedRevision: original?.state_revision ?? 0 });
-    if (!saved) {
-      logger.info("tick: auto-resume save refused; state changed underneath", { opKey: key });
-      allOps[key] = original;
-    }
-  }
-
-  // Promote queued ops into empty lanes
-  const runningEntries = Object.entries(allOps).filter(([, op]) => op.status === "running");
-  const activeLanes = new Set(runningEntries.map(([k]) => getLane(k)));
-
-  const queuedEntries = Object.entries(allOps)
-    .filter(([, op]) => op.status === "queued")
-    .sort((a, b) => {
-      const posA = a[1].queue_position ?? Number.MAX_SAFE_INTEGER;
-      const posB = b[1].queue_position ?? Number.MAX_SAFE_INTEGER;
-      if (posA !== posB) return posA - posB;
-      return new Date(a[1].updated_at || 0).getTime() - new Date(b[1].updated_at || 0).getTime();
-    });
-
-  const runningKeys = new Set(runningEntries.map(([k]) => k));
-
-  // Nightly grouping must not wait days behind a whole-library tagging run.
-  // The run steps aside at its checkpoint and resumes from its cursor after grouping.
-  const parallelRun = allOps["ai-tag-parallel"];
-  const grouping = allOps["rebuild-style-groups"];
-  const otherRunningKeys = [...runningKeys].filter(key => key !== "ai-tag-parallel");
-  // A timed-out grouping cannot auto-resume while tagging holds its conflicting
-  // lane. Yield at the same saved checkpoint used for queued grouping, but only
-  // when the original retry is due and tagging is its only admission blocker.
-  const groupingRetryReady = grouping && isDueAutoResume("rebuild-style-groups", grouping) &&
-    !otherRunningKeys.some(key => getLane(key) === getLane("rebuild-style-groups")) &&
-    !runningTagConflict("rebuild-style-groups", otherRunningKeys);
-  let parallelYieldRefused = false;
-  if (parallelRun?.status === "running" && (grouping?.status === "queued" || groupingRetryReady)) {
-    const yielded: OpState = {...parallelRun, status: "queued", queue_position: Number.MAX_SAFE_INTEGER, updated_at: new Date().toISOString()};
-    if (await persistOpState("ai-tag-parallel", yielded, {onlyIfRunning: true, expectedRevision: parallelRun.state_revision ?? 0})) {
-      logger.info("tick: parallel tagging yielded to style group rebuild");
-      return;
-    }
-    parallelYieldRefused = true;
-  }
-
-  for (const [nextOpKey, nextOp] of queuedEntries) {
-    const lane = getLane(nextOpKey);
-    if (activeLanes.has(lane)) continue;
-
-    // Cross-lane conflict check: skip if any currently-running op conflicts with this one
-    const hasConflict = runningTagConflict(nextOpKey, runningKeys);
-    if (hasConflict) continue;
-
-    logger.info("tick: promoting queued op", { opKey: nextOpKey, lane });
-    const promoted: OpState = {
-      ...nextOp,
-      status: "running",
-      started_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    };
-    const saved = await persistOpState(nextOpKey, promoted, { expectedRevision: nextOp.state_revision ?? 0 });
-    if (!saved) {
-      logger.info("tick: queue promotion refused; state changed underneath", { opKey: nextOpKey });
-      continue;
-    }
-    allOps[nextOpKey] = promoted;
-    runningEntries.push([nextOpKey, promoted]);
-    runningKeys.add(nextOpKey);
-    activeLanes.add(lane);
-  }
-
-  // Round-robin: pick least-recently-updated running op
-  runningEntries.sort((a, b) => {
-    const aTime = a[1].updated_at ? new Date(a[1].updated_at).getTime() : 0;
-    const bTime = b[1].updated_at ? new Date(b[1].updated_at).getTime() : 0;
-    return aTime - bTime;
-  });
-
-  // A refused yield can mean tagging changed after the snapshot. Keep its
-  // lane reserved until the next read and dispatch only independent work.
-  const nextRun = runningEntries.find(([key]) => !parallelYieldRefused || key !== "ai-tag-parallel");
-  if (!nextRun) return;
-  const [opKey, opState] = nextRun;
-
-  // A promotion or retry save assigned a new revision. Pick it up on the next
-  // tick before ERP classification checks that revision to authorize writes.
-  if (opKey === "erp-classify" && originalOps[opKey]?.status !== "running") return;
-
-  // Old UI bundles can create an already-running manual tag through the RPC.
-  // Queue it before any dispatch; it promotes normally after the parallel run.
-  if (opKey.startsWith("ai-tag-single-") && runningKeys.has("ai-tag-parallel")) {
-    await persistOpState(opKey, {...opState, status: "queued", updated_at: new Date().toISOString()}, {
-      onlyIfRunning: true, expectedRevision: opState.state_revision ?? 0,
-    });
-    return;
-  }
-
-  // A failed known-ID save is never re-dispatched or re-POSTed. Keep its original
-  // receipt/acknowledgement in RAM for owned reconciliation, even after three CASes.
-  if (acceptedAcknowledgements.has(opKey)) {
-    await heartbeatWhileWaiting(opKey, opState);
-    return;
-  }
-
-  // Legacy op: no cursor — it cannot be resumed safely.
-  if (opState.cursor === undefined) {
-    const failedState: OpState = {
-      ...opState,
-      run_id: opState.run_id ?? crypto.randomUUID(),
-      status: "failed",
-      interruption_reason_code: "legacy_format",
-      error: "Operation state has no cursor and cannot be resumed safely",
-      updated_at: new Date().toISOString(),
-    };
-    if (await persistOpState(opKey, failedState, { onlyIfRunning: true })) await recordStyleGroupTerminalOutcome(opKey, failedState, "failed");
-    logger.warn("tick: legacy op failed", { opKey });
-    return;
-  }
-
+/** Work on one job until it finishes, stops, waits or has used its turn. */
+async function runOperation(opKey: string, opState: OpState): Promise<void> {
   // Create a mutable copy of opState to avoid mutating the original
   let currentState = { ...opState };
   if (!currentState.run_id) {
@@ -1141,7 +283,7 @@ export async function tick(): Promise<void> {
   while (true) {
     // Periodic interrupt check (every 10 batches)
     if (batchCount > 0 && batchCount % INTERRUPT_CHECK_EVERY === 0) {
-      const { data: freshConfig, error: freshErr } = await client
+      const { data: freshConfig, error: freshErr } = await db()
         .from("admin_config")
         .select("value")
         .eq("key", CONFIG_KEY)
