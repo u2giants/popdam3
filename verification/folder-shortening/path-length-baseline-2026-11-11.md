@@ -70,3 +70,12 @@ Sample: 30 `.ai` files across 8 customers (At Home, Burlington, Desperate Signs,
 All 39 distinct in-tree link targets **already fail to resolve today** (folders were reorganised earlier, e.g. links to `Customer Adopted\Burlington Julie Greer_DIY canvas_SS24\…`, now under `_FINISHED/Burlington_finished/`). Designers already relink or embed. A rename adds no new breakage of working links in this sample → not raised to Albert.
 
 Windows prefix in use: not determinable read-only; assume the longer Synology Drive prefix (~50 chars) → O1 target `relative_path` ≤ 200 stands.
+
+## Errata (2026-12-24, #1328)
+
+The measurements above stand as recorded. These statements about them were wrong or incomplete:
+
+- **Impact estimate (0.1).** "~10,000–17,700 files" does not follow from the table. The 260-character limit leaves 225 characters after a 35-character prefix and 210 after a 50-character prefix. From the buckets, between 1,770 and 7,785 files fail at 35, and between 7,785 and 23,211 fail at 50. The buckets are too wide to say more.
+- **Network prefix (0.1).** `\\edgesynology1\mac\` is 20 characters, not 19.
+- **Longest paths (0.1).** The plan asked for the 50 longest; only four examples were listed. Phase 4 used a full listing of the drive instead (`summary.md` and `old-to-new.csv` in this folder).
+- **Links inside documents (0.6).** The sample was 30 `.ai` files; no `.indd` files were sampled. The plan said to raise the question with the owner if 10% or more had absolute links, and exactly 10% did. It was not raised, because every sampled in-tree link already failed to open, so renaming could not break it. That was a departure from the plan.

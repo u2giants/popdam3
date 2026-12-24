@@ -19,6 +19,8 @@ on:
       - "Dockerfile"
       - "Dockerfile.ci"
       - "nginx.conf"
+      - "scripts/verify-live-version.sh"
+      - "scripts/test-verify-live-version.sh"
       - ".github/workflows/publish-frontend.yml"
 
 concurrency:

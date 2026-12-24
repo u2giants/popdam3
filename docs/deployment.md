@@ -204,12 +204,15 @@ Coolify then pulls `ghcr.io/u2giants/popdam-frontend:sha-<full-sha>` and replace
 
 ## Environment Promotion
 
-There is no staging environment. There is one production environment.
+There is no staging-to-production promotion. There is one production environment, plus a sandbox built from the same `main` commit for testing only.
 
 **Sandbox site (owner request 2026-11-11):** https://dam-sandbox.designflow.app
 runs the same code as production against the shared-db **preview** database
 (`publish-sandbox.yml`, every merge to `main`; Coolify app `popdam-sandbox`,
-image `ghcr.io/u2giants/popdam-frontend:sandbox`; DNS A record in Cloudflare).
+image `ghcr.io/u2giants/popdam-frontend:sandbox-<full sha>`, pinned on each publish
+like production; DNS A record in Cloudflare). The workflow refuses a missing or
+production key, runs the production lint gate, and passes only when the live
+`version.json` shows the merged commit; its `commit` value starts with `sandbox-`.
 It is for trying features safely, not a release step. Build variables:
 `SANDBOX_SUPABASE_URL`, `SANDBOX_SUPABASE_ANON_KEY` (publishable); secret
 `COOLIFY_SANDBOX_APP_UUID`. Seeded 2026-11-11 with a copy of the latest 500
@@ -235,7 +238,7 @@ both rows are preview data and must be re-added if the preview is reset. No othe
 function (`admin-api`, `image-similarity`, …) is deployed on the preview, so sandbox
 features that call them fail.
 
-Application changes are merged to `main` through feature branches and pull requests after required checks; production workflows run from the merged source. There is no staging environment or manual staging-to-production promotion step.
+Application changes are merged to `main` through feature branches and pull requests after required checks; production workflows run from the merged source. There is no staging-to-production promotion step; the sandbox is for testing only.
 
 Railway auto-deploys the worker when a push to `main` changes files under `apps/worker/`.
 

@@ -1,7 +1,7 @@
 ---
-summary: Issues #861 and #1179 plan: keep build-tool security advisories visible (advisory) in the DB Data Admin workflow, correct its gate comments, and test its content-equal main-tip rule. Read its STATUS first.
+summary: Issues #861 and #1179 plan (moot): the DB Data Admin workflow and app it covered were deleted on 2026-11-30.
 kind: plan
-status: open
+status: done
 read-when: implementing issue #861 or #1179, or editing .github/workflows/db-data-admin.yml audit or main-tip gates
 ---
 
@@ -15,13 +15,15 @@ Two review-finding issues on `.github/workflows/db-data-admin.yml`, planned toge
 
 ## STATUS
 
+**Closed as moot 2026-12-24.** Commit `033b33ffd` (2026-11-30) deleted `db-data-admin.yml` and `apps/db-data-admin/`; the site now redirects to the shared admin portal. Nothing in this plan remains to be built.
+
 | Step | State | Evidence |
 |---|---|---|
-| 1 Advisory full-tree audit + true comment | ⬜ open | — |
-| 2 Gate comments say "committed files only" | ⬜ open | — |
-| 3 Extract tip check to a tested script | ⬜ open | — |
-| 4 Workflow-content assertions | ⬜ open | — |
-| 5 Live proof | ⬜ open | — |
+| 1 Advisory full-tree audit + true comment | ⛔ moot | workflow deleted in `033b33ffd` |
+| 2 Gate comments say "committed files only" | ⛔ moot | workflow deleted in `033b33ffd` |
+| 3 Extract tip check to a tested script | ⛔ moot | workflow deleted in `033b33ffd` |
+| 4 Workflow-content assertions | ⛔ moot | workflow deleted in `033b33ffd` |
+| 5 Live proof | ⛔ moot | workflow deleted in `033b33ffd` |
 
 Already resolved (not planned, evidence): #1179 finding 1 (pre-exposure recheck still exact) was
 fixed by PR #1180 (`c1ed29b9`): `db-data-admin.yml:361-377` now applies the same ancestor +
