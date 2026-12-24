@@ -16,7 +16,7 @@ import { setNasFileActivity } from "./handlers/saved-by-nas.js";
 import { renderQueueReason, requestRender } from "./render-queue-request.js";
 import { createErrorCollector } from "./scan-error-detail.js";
 import { retireConfirmedStaleRecords } from "./stale-record-retirement.js";
-import { runCheckChangedPreflight, reusableThumbnailId } from "./check-changed-preflight.js";
+import { isSkippedByScanCutoff, pickOldSheets, runCheckChangedPreflight, reusableThumbnailId } from "./check-changed-preflight.js";
 import { reconcileMissingFiles } from "./missing-file-reconciliation.js";
 import { config } from "./config.js";
 import { getLogTail, logger } from "./common/logger.js";
@@ -188,13 +188,14 @@ let cloudNasHostPath: string | null = null; // NAS host-side path (e.g. /volume1
 let cloudBatchSize: number | null = null;
 let cloudConcurrency: number | null = null;
 let cloudScanMinDate: string | null = null;
+/** Sheets older than cloudScanMinDate that this scan may still ingest (#2022). */
+let oldSheetsThisScan: Set<string> = new Set();
 let cloudStyleGuideRoots: string[] = [];
 let cloudAnthropicApiKey = "";
 let cloudGoogleAiApiKey = "";
 let cloudOpenRouterApiKey = "";
 let cloudOpenAiApiKey = "";
 let cloudOpenAiRoute: "direct" | "openrouter" = "direct";
-let cloudMetaApiKey = "";
 let cloudScaleDownApiKey = "";
 let cloudStraitlyApiKey = "";
 let cloudAiTaskModels: Record<string, string> = {};
@@ -361,13 +362,12 @@ const heartbeatCommandHandlers = createBridgeCommandHandlers({
     openRouterApiKey: cloudOpenRouterApiKey,
     openAiApiKey: cloudOpenAiApiKey,
     openAiRoute: cloudOpenAiRoute,
-    metaApiKey: cloudMetaApiKey,
     scaleDownApiKey: cloudScaleDownApiKey, straitlyApiKey: cloudStraitlyApiKey,
     aiTaskModels: cloudAiTaskModels, modelPool: cloudModelPool,
   }),
   runAiSentinelScan: (assets) => runAiSentinelScan(assets, config.nasContainerMountRoot),
   runBlankThumbCleanup: (assets) => runBlankThumbCleanup(assets),
-  // The backfill can outlive a heartbeat, so read keys when vision uses them.
+  // The backfill can outlive a heartbeat, so read keys and the Model Pool when vision uses them.
   runPdfBackfill: () => runPdfBackfill(config.nasContainerMountRoot, {
     models: cloudAiModels,
     pdf_extraction: cloudPdfExtractionConfig,
@@ -376,10 +376,9 @@ const heartbeatCommandHandlers = createBridgeCommandHandlers({
     get openRouterApiKey() { return cloudOpenRouterApiKey; },
     get openAiApiKey() { return cloudOpenAiApiKey; },
     openAiRoute: cloudOpenAiRoute,
-    get metaApiKey() { return cloudMetaApiKey; },
     get scaleDownApiKey() { return cloudScaleDownApiKey; },
       get straitlyApiKey() { return cloudStraitlyApiKey; },
-    aiTaskModels: cloudAiTaskModels, modelPool: cloudModelPool,
+    aiTaskModels: cloudAiTaskModels, get modelPool() { return cloudModelPool; },
   }),
   runCompatAudit,
   runCompatAuditPreview,
@@ -503,7 +502,6 @@ interface CloudConfig {
     openrouter_api_key?: string;
     openai_api_key?: string;
     openai_route?: "direct" | "openrouter";
-    meta_api_key?: string;
     scaledown_api_key?: string;
     ai_task_models?: Record<string, string>;
     models?: Array<{ id: string; provider: string; apiModel: string; capabilities: string[] }>;
@@ -744,7 +742,7 @@ function applyCloudConfig(cfg: CloudConfig) {
     const keys = applyCentralAiKeys(
       {
         anthropic: cloudAnthropicApiKey, google: cloudGoogleAiApiKey, openai: cloudOpenAiApiKey,
-        openrouter: cloudOpenRouterApiKey, meta: cloudMetaApiKey, scaledown: cloudScaleDownApiKey, straitly: cloudStraitlyApiKey,
+        openrouter: cloudOpenRouterApiKey, scaledown: cloudScaleDownApiKey, straitly: cloudStraitlyApiKey,
       },
       cfg.ai as HeartbeatAiKeys,
       logger,
@@ -753,7 +751,6 @@ function applyCloudConfig(cfg: CloudConfig) {
     cloudGoogleAiApiKey = keys.google;
     cloudOpenRouterApiKey = keys.openrouter;
     cloudOpenAiApiKey = keys.openai;
-    cloudMetaApiKey = keys.meta;
     cloudScaleDownApiKey = keys.scaledown;
     cloudStraitlyApiKey = keys.straitly ?? "";
     cloudOpenAiRoute = cfg.ai.openai_route === "openrouter" ? "openrouter" : "direct";
@@ -1168,6 +1165,10 @@ async function processScanCandidates(candidates: FileCandidate[], sessionId: str
     scanContentIdentitySeen.add(`${identity.quick_hash}\0${identity.filename}`);
   }
   existingThumbnailByPath = new Map(preflight.existing_thumbnails.map((t) => [t.relative_path, t]));
+  oldSheetsThisScan = pickOldSheets(preflight.old_sheets, aiIgnoreSet);
+  if (preflight.old_sheets.length > 0) {
+    logger.info("Old sheets of existing style groups", { waiting: preflight.old_sheets.length, this_scan: oldSheetsThisScan.size });
+  }
   const changedSet = new Set(preflight.changed);
   const needsThumbnailSet = new Set(preflight.needs_thumbnail);
   logScanMemory("preflight_complete", {
@@ -1214,8 +1215,8 @@ async function processScanCandidates(candidates: FileCandidate[], sessionId: str
 }
 
 async function processFile(file: FileCandidate) {
-  // Skip files older than the configured scan min date
-  if (cloudScanMinDate && file.modifiedAt < new Date(cloudScanMinDate)) {
+  // Skip files older than the configured scan min date, except admitted old sheets
+  if (isSkippedByScanCutoff(file, cloudScanMinDate, oldSheetsThisScan)) {
     counters.skipped_before_min_date++;
     return;
   }

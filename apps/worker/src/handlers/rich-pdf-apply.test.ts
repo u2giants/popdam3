@@ -5,6 +5,7 @@ import { test } from "node:test";
 const { setSharedPopdamKeysForTests } = await import("../shared-ai-config.js");
 // Provider keys come only from the central store; serve a fixture in its place.
 setSharedPopdamKeysForTests({ anthropic: "test", straitly: "test-straitly" });
+const { setModelPoolForTests } = await import("../model-pool.js");
 const { handleRichPdfExtract, PENDING_BATCH_KEY } = await import("./rich-pdf.js");
 
 test("an overdue PDF batch checkpoints unfinished work and uses current asset details at each tick", async (t) => {
@@ -88,6 +89,9 @@ test("an overdue PDF batch checkpoints unfinished work and uses current asset de
   });
 
   const operation = { status: "running", cursor: 3 } as const;
+  // Unticking every model must not strand results already paid for, only stop new reads.
+  setModelPoolForTests({});
+  t.after(() => setModelPoolForTests(null));
   const first = await handleRichPdfExtract(operation);
   assert.equal(first.ok, true, first.error);
   assert.equal(first.processed, 2);
@@ -97,6 +101,12 @@ test("an overdue PDF batch checkpoints unfinished work and uses current asset de
   assert.equal(reads, 0);
   const statusChecksAfterDownload = providerStatusChecks;
   assert.ok(statusChecksAfterDownload > 0);
+
+  const refused = await handleRichPdfExtract(operation);
+  assert.equal(refused.ok, false);
+  assert.match(refused.error ?? "", /Model Pool/i);
+  assert.equal(reads, 0);
+  setModelPoolForTests(null);
 
   const second = await handleRichPdfExtract(operation);
   assert.equal(second.ok, true, second.error);

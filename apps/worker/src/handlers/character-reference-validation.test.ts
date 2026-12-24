@@ -4,10 +4,10 @@ import { validateCharacterReferences, normalizeCharacterIds, CharacterCatalogDep
 import { applyBatchTagResult } from "./ai-tagging.js";
 import { buildStructuredOutputRequest, executeStructuredOutput } from "../structured-output.js";
 const character="123e4567-e89b-42d3-a456-426614174000", other="223e4567-e89b-42d3-a456-426614174001", assetId="323e4567-e89b-42d3-a456-426614174002";
-function client(known=[character],fault=false){
+function client(known=[character],fault=false,failStage?:string){
  const writes:Array<{stage:string;rows?:unknown}>=[];
  const db:{[k:string]:unknown}={rpc:async()=>{writes.push({stage:"asset_tags"});return {error:null};},from:(table:string)=>{
-  const chain={select:()=>chain,eq:()=>chain,in:()=>Promise.resolve({data:known.map(id=>({id})),error:fault?{code:"57014",message:"private suppressed"}:null}),single:async()=>({data:{id:assetId,filename:"fixture.png",file_type:"png",sku:null},error:null}),upsert:async(rows:unknown)=>{writes.push({stage:table,rows});return {error:null};},delete:()=>{const del={eq:()=>del,not:()=>del,then:(resolve:(v:unknown)=>void)=>{writes.push({stage:`${table}:delete`});return Promise.resolve({error:null}).then(resolve);}};return del;},update:(rows:unknown)=>({eq:async()=>{writes.push({stage:"asset_metadata",rows});return {error:null};}})};return chain;
+  const chain={select:()=>chain,eq:()=>chain,in:()=>Promise.resolve({data:known.map(id=>({id})),error:fault?{code:"57014",message:"private suppressed"}:null}),single:async()=>({data:{id:assetId,filename:"fixture.png",file_type:"png",sku:null},error:null}),upsert:async(rows:unknown)=>{writes.push({stage:table,rows});return {error:failStage===table?{code:"57014"}:null};},delete:()=>{const del={eq:()=>del,not:()=>del,then:(resolve:(v:unknown)=>void)=>{writes.push({stage:`${table}:delete`});return Promise.resolve({error:failStage===`${table}:delete`?{code:"57014"}:null}).then(resolve);}};return del;},update:(rows:unknown)=>({eq:async()=>{writes.push({stage:"asset_metadata",rows});return {error:null};}})};return chain;
  }};db.schema=()=>db;
  return {writes,db:db as never};
 }
@@ -72,11 +72,18 @@ test("a fabricated character ID triggers same-model output repair before a resul
  assert.equal(calls,2);assert.equal(output.attempts[0].validation,"failed");assert.deepEqual(output.value.character_ids,[character]);
 });
 
-test("a re-tag clears the asset's old character links before writing the new ones, even when none are found",async()=>{
+test("a re-tag saves the new character links before clearing the old ones, and clears them when none are found",async()=>{
  const found=client();await applyBatchTagResult(assetId,result([character]),"fixture",found.db,[character]);
- assert.deepEqual(found.writes.map(w=>w.stage).slice(1,4),["asset_characters:delete","asset_licensor_characters:delete","asset_characters"]);
+ assert.deepEqual(found.writes.map(w=>w.stage).slice(1,4),["asset_characters","asset_characters:delete","asset_licensor_characters:delete"]);
  const none=client();await applyBatchTagResult(assetId,result([]),"fixture",none.db,[character]);
  assert.ok(none.writes.some(w=>w.stage==="asset_licensor_characters:delete"));assert.ok(none.writes.some(w=>w.stage==="asset_characters:delete"));assert.ok(!none.writes.some(w=>w.stage==="asset_characters"));
+});
+
+test("a failed character link write never clears the links the asset already had (#1313)",async()=>{
+ const save=client([character],false,"asset_characters");await assert.rejects(applyBatchTagResult(assetId,result([character]),"fixture",save.db,[character]));
+ assert.ok(!save.writes.some(w=>w.stage.endsWith(":delete")));assert.ok(!save.writes.some(w=>w.stage==="asset_metadata"));
+ const stale=client([character],false,"asset_characters:delete");await assert.rejects(applyBatchTagResult(assetId,result([character]),"fixture",stale.db,[character]));
+ assert.deepEqual(stale.writes.map(w=>w.stage).slice(1),["asset_characters","asset_characters:delete"]);
 });
 
 test("a file with no licensing context is offered no characters",async()=>{

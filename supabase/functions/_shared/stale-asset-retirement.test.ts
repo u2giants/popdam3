@@ -17,6 +17,9 @@ describe("staleRetirementRefusal", () => {
   ])("refuses %s", (reason, change) => {
     expect(staleRetirementRefusal(stale, { ...survivor, ...change }, "old/a.pdf")).toBe(reason);
   });
+  it("refuses a hint match whose full contents differ", () => {
+    expect(staleRetirementRefusal({ ...stale, content_sha256: "x" }, { ...survivor, content_sha256: "y" }, "old/a.pdf")).toBe("content_mismatch");
+  });
   it("refuses 0-byte files, whose hash is constant", () => {
     expect(staleRetirementRefusal({ ...stale, file_size: 0 }, { ...survivor, file_size: 0 }, "old/a.pdf")).toBe("size_mismatch");
   });

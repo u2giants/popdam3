@@ -14,9 +14,10 @@ function constant(name) {
 }
 
 // A legacy key is a JWT whose payload names its project; a publishable key names none.
-function keyProject(key) {
+function legacyClaims(key) {
+  if (!/^eyJ[\w-]+\.[\w-]+\.[\w-]+$/.test(key)) return undefined;
   try {
-    return JSON.parse(Buffer.from(key.split('.')[1], 'base64url').toString('utf8')).ref;
+    return JSON.parse(Buffer.from(key.split('.')[1], 'base64url').toString('utf8'));
   } catch {
     return undefined;
   }
@@ -30,7 +31,11 @@ if (!project) refuse('SANDBOX_SUPABASE_URL is missing or is not a Supabase proje
 if (project === constant('PRODUCTION_SUPABASE_PROJECT_REF')) refuse('SANDBOX_SUPABASE_URL points at production');
 if (!key) refuse('SANDBOX_SUPABASE_ANON_KEY is missing');
 if (key === constant('PRODUCTION_ANON_KEY')) refuse('SANDBOX_SUPABASE_ANON_KEY is the production key');
-if (key.startsWith('eyJ') && keyProject(key) !== project) {
-  refuse('SANDBOX_SUPABASE_ANON_KEY belongs to a different project than SANDBOX_SUPABASE_URL');
+if (!/^sb_publishable_[\w-]+$/.test(key)) {
+  const claims = legacyClaims(key);
+  if (claims?.role !== 'anon') refuse('SANDBOX_SUPABASE_ANON_KEY must be a publishable or anonymous key');
+  if (claims.ref !== project) {
+    refuse('SANDBOX_SUPABASE_ANON_KEY belongs to a different project than SANDBOX_SUPABASE_URL');
+  }
 }
 console.log('Sandbox target accepted: not production.');

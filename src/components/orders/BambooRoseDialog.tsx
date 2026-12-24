@@ -10,6 +10,18 @@ import { parseBuySheetGrid, readBuySheetGrid, type BuySheetParse } from "@/lib/b
 
 type Props = { open: boolean; onClose: () => void };
 
+/** Buyer and vendor email last used in this browser. */
+const DEFAULTS_KEY = "popdam.bambooRose.defaults";
+
+function savedDefaults() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(DEFAULTS_KEY) ?? "{}");
+    return { buyer: String(saved?.buyer ?? ""), vendorEmail: String(saved?.vendorEmail ?? "") };
+  } catch {
+    return { buyer: "", vendorEmail: "" };
+  }
+}
+
 /**
  * Burlington Bamboo Rose quote sheet in three steps: the HFC buy sheet (already
  * imported into OrderList), this week's blank template from Bamboo Rose, then
@@ -18,7 +30,8 @@ type Props = { open: boolean; onClose: () => void };
 export function BambooRoseDialog({ open, onClose }: Props) {
   const [hfc, setHfc] = useState<{ name: string; parsed: BuySheetParse } | null>(null);
   const [template, setTemplate] = useState<File | null>(null);
-  const [opts, setOpts] = useState({ buyer: "ANNA BATMAN", vendorEmail: "jsafdieh@popcre.com", packSuffix: "V2" });
+  const [opts, setOpts] = useState(() => ({ ...savedDefaults(), packSuffix: "V2" }));
+  const missingDetails = !opts.buyer.trim() || !opts.vendorEmail.trim();
   const [checks, setChecks] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -45,11 +58,12 @@ export function BambooRoseDialog({ open, onClose }: Props) {
   };
 
   const download = async () => {
-    if (!hfc || !template) return;
+    if (!hfc || !template || missingDetails) return;
     setBusy(true);
     setError(null);
     try {
       const { parsed } = hfc;
+      if (!parsed.lines.some((l) => l.quantity > 0)) throw new Error("This HFC has no style lines with a quantity, so there is nothing to fill.");
       const { data: facts, error: factError } = await (supabase as any)
         .schema("api")
         .from("dam_order_list")
@@ -67,8 +81,15 @@ export function BambooRoseDialog({ open, onClose }: Props) {
       const a = document.createElement("a");
       a.href = url;
       a.download = `Bamboo Rose - ${hfc.name.replace(/\.xlsx$/i, "")}.xlsx`;
+      document.body.appendChild(a);
       a.click();
-      URL.revokeObjectURL(url);
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      try {
+        localStorage.setItem(DEFAULTS_KEY, JSON.stringify({ buyer: opts.buyer.trim(), vendorEmail: opts.vendorEmail.trim() }));
+      } catch {
+        // Remembering is a convenience; the download already worked.
+      }
       setChecks(notes);
       toast.success(`Bamboo Rose sheet downloaded: ${rows.length} rows.`);
     } catch (e: any) {
@@ -116,9 +137,10 @@ export function BambooRoseDialog({ open, onClose }: Props) {
                 <Input aria-label="Pack name ending" className="h-8 w-20" value={opts.packSuffix} onChange={(e) => setOpts({ ...opts, packSuffix: e.target.value })} />
               </label>
             </div>
-            <Button type="button" className="mt-2 w-fit" disabled={!hfc || !template || busy} onClick={() => void download()}>
+            <Button type="button" className="mt-2 w-fit" disabled={!hfc || !template || missingDetails || busy} onClick={() => void download()}>
               {busy ? "Working…" : "Download filled Bamboo Rose sheet"}
             </Button>
+            {missingDetails && <p className="text-muted-foreground">Fill in Buyer and Vendor email.</p>}
           </div>
 
           {error && <div className="rounded border border-destructive/40 bg-destructive/10 p-2 text-destructive">{error}</div>}

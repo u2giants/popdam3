@@ -1,7 +1,7 @@
 ---
 summary: Issue #681 plan: Activate stale-record retirement: update NAS bridge agent after Indra rescan. Read its STATUS first.
 kind: plan
-status: open
+status: done
 read-when: implementing or planning issue work for issue-681
 ---
 
@@ -13,6 +13,8 @@ Written 2026-11-04 by Claude (plan only; no implementation started by this plan 
 Absorbs #684 (per the issue comment of Nov 4, 3:33 PM EST). Source handoffs this plan supersedes once the work closes: `HANDOFF.d/2026-11-03T2209Z-hetz-claude-stale-retirement-activation.md` and `HANDOFF.d/2026-11-03T2210Z-hetz-claude-missing-pdf-records.md`.
 
 ## STATUS (read first)
+
+**Done 2026-12-24.** Real staff moves proved it: the bridge retired 865 stale records between Nov 4 and Dec 23, 2026, and 6 of 6 sampled moves had the old path gone and the new file present. The fixture was never scanned (its name has no PDF keyword, section 6) and has been removed. The table below is the original plan.
 
 | # | Step | State | Evidence / date |
 |---|------|-------|-----------------|

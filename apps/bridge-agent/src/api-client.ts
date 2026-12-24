@@ -28,8 +28,19 @@ export function suggestedHeartbeatDelayMs(): number {
   return transport.suggestedHeartbeatDelayMs();
 }
 
-async function callApi(action: string, payload: Record<string, unknown> = {}, timeoutMs = 30_000): Promise<Record<string, unknown>> {
-  return transport.callApi(action, payload, timeoutMs);
+async function callApi(action: string, payload: Record<string, unknown> = {}, timeoutMs = 30_000, attempts?: number): Promise<Record<string, unknown>> {
+  return transport.callApi(action, payload, timeoutMs, attempts);
+}
+
+/** Server-side Meta transcription of one PopDAM page. One attempt: every retry would be another paid call. */
+export async function transcribePdfPage(assetId: string, page: Buffer, model: string): Promise<string> {
+  const data = await callApi("transcribe-pdf-page", {
+    asset_id: assetId,
+    model,
+    image_base64: page.toString("base64"),
+  }, 60_000, 1);
+  if (typeof data.text !== "string" || !data.text.trim()) throw new Error("PDF transcription returned no readable text");
+  return data.text;
 }
 
 // ── Public API ──────────────────────────────────────────────────
@@ -117,7 +128,6 @@ export interface HeartbeatResponse {
       straitly_api_key?: string;
       openrouter_api_key?: string;
       openai_route?: "direct" | "openrouter";
-      meta_api_key?: string;
       scaledown_api_key?: string;
       key_status?: Record<string, string>;
       key_errors?: Record<string, string>;
@@ -293,6 +303,8 @@ export interface CheckChangedFile {
 
 export interface CheckChangedResult {
   changed: string[];
+  /** Files older than the scan cutoff that may still be ingested (#2022). */
+  old_sheets: string[];
   needs_thumbnail: string[];
   existing_content_identities: Array<{
     relative_path: string;
@@ -311,6 +323,7 @@ export async function checkChanged(files: CheckChangedFile[]): Promise<CheckChan
   const data = await callApi("check-changed", { files }, 120_000);
   return {
     changed: (data.changed as string[]) || [],
+    old_sheets: (data.old_sheets as string[]) || [],
     needs_thumbnail: (data.needs_thumbnail as string[]) || [],
     existing_content_identities: (data.existing_content_identities as CheckChangedResult["existing_content_identities"]) || [],
     existing_thumbnails: (data.existing_thumbnails as CheckChangedResult["existing_thumbnails"]) || [],

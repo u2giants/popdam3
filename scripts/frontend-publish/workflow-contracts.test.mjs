@@ -26,14 +26,14 @@ test('every file that publishes production also publishes the sandbox', () => {
   assert.ok(pushPaths(production).includes('scripts/verify-live-version.sh'));
 });
 
-test('the sandbox stamps, gates, pins and proves its build in order', () => {
+test('the sandbox stamps, gates, publishes and proves its build in order', () => {
   assert.match(sandbox, /APP_COMMIT: sandbox-\$\{\{ steps\.meta\.outputs\.commit \}\}/);
   assert.match(sandbox, /APP_DATE: \$\{\{ steps\.meta\.outputs\.date \}\}/);
   const order = [
     'npm run lint',
     'node scripts/check-sandbox-target.mjs',
     'npm run build',
-    'IMAGE_TAG: sandbox-${{ github.sha }}',
+    'popdam-frontend:sandbox\n',
     '- name: Deploy via Coolify',
     '--url "https://dam-sandbox.designflow.app/version.json"',
   ].map(text => sandbox.indexOf(text));
@@ -46,12 +46,15 @@ test('the sandbox never names the production Coolify app', () => {
 
 const PREVIEW_URL = 'https://previewproject.supabase.co';
 const PRODUCTION_REF = 'qsllyeztdwjgirsysgai';
-const jwt = ref => `eyJhbGciOiJub25lIn0.${Buffer.from(JSON.stringify({ ref })).toString('base64url')}.x`;
+const jwt = (ref, role = 'anon') => `eyJhbGciOiJub25lIn0.${Buffer.from(JSON.stringify({ ref, role })).toString('base64url')}.x`;
 const productionKey = read('src/lib/app-mode.ts').match(/PRODUCTION_ANON_KEY = "([^"]+)"/)[1];
 
 for (const [name, URL_, KEY, status] of [
   ['accepts a preview key for the same project', PREVIEW_URL, jwt('previewproject'), 0],
   ['accepts a preview publishable key', PREVIEW_URL, 'sb_publishable_preview', 0],
+  ['refuses a private key', PREVIEW_URL, 'sb_secret_preview', 1],
+  ['refuses a same-project service key', PREVIEW_URL, jwt('previewproject', 'service_role'), 1],
+  ['refuses an unknown key format', PREVIEW_URL, 'unknown', 1],
   ['refuses a missing address', '', jwt('previewproject'), 1],
   ['refuses the production address', `https://${PRODUCTION_REF}.supabase.co`, jwt(PRODUCTION_REF), 1],
   ['refuses a missing key', PREVIEW_URL, '', 1],

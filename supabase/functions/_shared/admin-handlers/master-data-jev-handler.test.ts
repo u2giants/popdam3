@@ -1,13 +1,25 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const fixture = vi.hoisted(() => ({ apiKey: "test-openrouter-key" }));
+const fixture = vi.hoisted(() => ({
+  apiKey: "test-openrouter-key",
+  pool: { value: { openrouter: ["liquid/d1.3-ultra"] } } as { value: unknown } | null,
+  poolError: null as { message: string } | null,
+}));
 
 vi.mock("../http.ts", () => ({
   json: (body: unknown, status = 200) => new Response(JSON.stringify(body), { status }),
   err: (error: string, status = 400) => new Response(JSON.stringify({ ok: false, error }), { status }),
 }));
 
-vi.mock("../service-client.ts", () => ({ serviceClient: () => ({}) }));
+vi.mock("../service-client.ts", () => ({
+  serviceClient: () => ({
+    from: () => ({
+      select: () => ({
+        eq: () => ({ maybeSingle: async () => ({ data: fixture.pool, error: fixture.poolError }) }),
+      }),
+    }),
+  }),
+}));
 
 // Central-only: the OpenRouter key comes from the POP Admin Portal sealed store.
 vi.mock("../shared-ai-config.ts", () => ({
@@ -29,6 +41,8 @@ const candidates = [
 
 beforeEach(() => {
   fixture.apiKey = "test-openrouter-key";
+  fixture.pool = { value: { openrouter: ["liquid/d1.3-ultra"] } };
+  fixture.poolError = null;
   vi.unstubAllGlobals();
 });
 
@@ -136,6 +150,21 @@ describe("handleRankMasterDataMatchCandidates", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["disabled", { value: { openrouter: ["liquid/d1.3-ultra-20261130"] } }, null, 403],
+    ["missing", null, null, 403],
+    ["unreadable", null, { message: "down" }, 503],
+  ])("sends nothing when the Model Pool entry is %s", async (_case, pool, poolError, status) => {
+    fixture.pool = pool;
+    fixture.poolError = poolError;
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const response = await handleRankMasterDataMatchCandidates({ field_key: "licensor", raw_value: "Disney", candidates });
+    expect(response.status).toBe(status);
+    expect(await response.text()).toContain("Model Pool");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("rejects unsupported fields before making a model call", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
@@ -217,11 +246,7 @@ describe("OpenRouter Decisions live contract", () => {
       const payload = await response.json();
 
       expect(response.status).toBe(200);
-      expect(payload.answers?.match).toMatchObject({
-        type: "choice",
-        choice: "candidate_0",
-      });
-      expect(payload.answers?.match?.confidence).toBeGreaterThanOrEqual(0);
+      expect(parseJevCandidateRanking(payload.answers?.match ?? {}, 1).choice_index).toBe(0);
     },
     20_000,
   );

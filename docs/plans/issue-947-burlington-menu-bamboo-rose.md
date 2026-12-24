@@ -22,15 +22,17 @@ Written 2026-11-25 (about 4:10 PM EST) by Claude on `al8960ofc`, plan only. Code
 
 | Step | State | Evidence |
 |---|---|---|
-| 0. Re-verify resolved findings | ⬜ open | — |
-| 1. Bamboo Rose dialog: download, empty input, wording, no personal defaults (#932 f1, f3, f7; #947 f1) | ⬜ open | — |
-| 2. Bamboo Rose writer: keep template formulas on blank values; case-safe keys (#932 f2, f4) | ⬜ open | — |
-| 3. Import dialog is Burlington-only: remove the customer choice (#947 f3) | ⬜ open | — |
-| 4. Docs: menu name, row count (#947 f2, #932 f6) | ⬜ open | — |
-| 5. Tests: menu opens both dialogs; Clear item in both modes, hermetic (#947 f4, #1034 f1) | ⬜ open | — |
-| 6. Tests: Bamboo Rose ordering and options paths (#932 f5) | ⬜ open | — |
+| 0. Re-verify resolved findings | ✅ done | see note below |
+| 1. Bamboo Rose dialog: download, empty input, wording, no personal defaults (#932 f1, f3, f7; #947 f1) | ✅ done | see note below |
+| 2. Bamboo Rose writer: keep template formulas on blank values; case-safe keys (#932 f2, f4) | ✅ done | see note below |
+| 3. Import dialog is Burlington-only: remove the customer choice (#947 f3) | ✅ done | see note below |
+| 4. Docs: menu name, row count (#947 f2, #932 f6) | ✅ done | see note below |
+| 5. Tests: menu opens both dialogs; Clear item in both modes, hermetic (#947 f4, #1034 f1) | ✅ done | see note below |
+| 6. Tests: Bamboo Rose ordering and options paths (#932 f5) | ✅ done | see note below |
 | 7. PR, CI, merge, deploy verified | ⬜ open | — |
 | 8. Live proof, close the three issues | ⬜ open | — |
+
+**2026-12-24:** steps 0–6 are done. #947 and #1034 closed earlier (PR #1798 and the menu tests in `src/pages/OrdersPage.integration.test.tsx`); steps 1, 2, 4 and 6 (#932) land in the pull request that adds this line. Steps 7–8 are recorded on #932.
 
 **Where a fresh session starts:** Step 0, then Steps 1–6 in any order.
 

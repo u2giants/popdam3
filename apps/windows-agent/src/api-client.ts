@@ -77,7 +77,6 @@ export interface WindowsHeartbeatResponse {
       straitly_api_key?: string;
       openrouter_api_key?: string;
       openai_route?: "direct" | "openrouter";
-      meta_api_key?: string;
       scaledown_api_key?: string;
       key_status?: Record<string, string>;
       key_errors?: Record<string, string>;
@@ -298,10 +297,22 @@ export async function completeStyleGuidePdfText(results: StyleGuidePdfTextResult
   await callApi("complete-style-guide-pdf-text", { results });
 }
 
-export async function transcribeStyleGuidePdfPage(job: StyleGuidePdfTextJob, page: Buffer): Promise<string> {
+/** Server-side Meta transcription of one PopDAM page. One attempt: every retry would be another paid call. */
+export async function transcribePdfPage(assetId: string, page: Buffer, model: string): Promise<string> {
+  const data = await callApi("transcribe-pdf-page", {
+    asset_id: assetId,
+    model,
+    image_base64: page.toString("base64"),
+  }, 60_000, 1);
+  if (typeof data.text !== "string" || !data.text.trim()) throw new Error("PDF transcription returned no readable text");
+  return data.text;
+}
+
+export async function transcribeStyleGuidePdfPage(job: StyleGuidePdfTextJob, page: Buffer, model: string): Promise<string> {
   const data = await callApi("transcribe-style-guide-pdf-page", {
     style_guide_file_id: job.style_guide_file_id,
     content_identity: job.content_identity,
+    model,
     image_base64: page.toString("base64"),
   }, 60_000);
   if (typeof data.text !== "string" || !data.text.trim()) throw new Error("PopSG PDF transcription returned no readable text");

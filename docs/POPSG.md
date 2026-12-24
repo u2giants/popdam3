@@ -176,6 +176,10 @@ The Windows Render Agent generates thumbnails for `style_guide_files`. The pipel
 
 **Extension allowlist** (in `queue_sg_render_jobs_by_ids` and `get_sg_preview_stats`): `pdf`, `ai`, `psd`, `jpg`, `jpeg`, `png`, `tif`, `tiff`, `svg`, `indd`, `eps`. Files with unlisted extensions get `thumbnail_error = 'unsupported_extension'` immediately on queue attempt. Note: EPS was added 2026-05-07 (migration `20260507173844`) — about 23,242 files need to be queued and rendered.
 
+### PDF text
+
+The Windows agent reads every active `.pdf` into `style_guide_pdf_text`. A finished run (`admin_config.POPSG_PDF_BACKFILL`) restarts by itself once per completed crawl (`isPopSgPdfRestartDue`, #107), so new and changed PDFs are read the same night; a paused run stays paused, and it waits while the PopDAM PDF run is active. Accepted terminal outcomes are "too large" (extraction size limit), "no readable text" (AI vision also found none) and "failed" after three attempts (for example an empty file). Settings → PDF Search Coverage counts active files only, and its tiles add up to the active total.
+
 **Known large failure categories**: see Known Quirks #23 and #34 for the full breakdown and fixes.
 
 ---

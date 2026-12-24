@@ -1,7 +1,7 @@
 ---
 summary: "Issue 797: old character relink scripts target the pre-cutover table; make them refuse to run, then retire or port them safely."
 kind: plan
-status: open
+status: done
 read-when: "running, changing or retiring scripts/relink-existing-ai-characters*.mts, scripts/apply-existing-ai-character-relinks.mts or scripts/atomic-ai-character-relink.mjs; fixing review finding 797"
 ---
 
@@ -13,16 +13,16 @@ Handoff registration: [HANDOFF.d/2026-11-25T2059Z-al8960ofc-claude-ai-tagging-ro
 
 ## STATUS
 
-| Step | State (2026-11-25) | Evidence |
+| Step | State (2026-12-24) | Evidence |
 |---|---|---|
-| 1. Scripts refuse to run against the post-cutover schema | ⬜ open | — |
-| 2. Decide: retire or port (criteria in §8) | ⬜ open | — |
-| 3a. Retire: delete the scripts, keep the tests' lessons in docs | ⬜ open (if retire) | — |
-| 3b. Port: per-asset abstain, exact receipts, resolver parity, behaviour tests | ⬜ open (if port) | — |
-| 4. Update the #680 relink plan STATUS | ⬜ open | — |
-| 5. Land | ⬜ open | — |
+| 1. Scripts refuse to run against the post-cutover schema | ✅ superseded | The scripts are deleted. |
+| 2. Decide: retire or port (criteria in §8) | ✅ **retire** | Read-only count, December 24, 2026: 63,698 pairs of an active AI tag and a character of the same name and licensor have no link. The count is not small, but it is not repairable by name: the largest names are franchises and plain words ("Art", "Red", "Avengers", "Brown", "Cars"), so a tag-name relink would mostly create wrong links. The real gap was the full run's own links left in the interim table; they are moved directly (#680). |
+| 3a. Retire: delete the scripts, keep the lessons in docs | ✅ done | [issue-680-character-relink.md](issue-680-character-relink.md) → Retired tooling. |
+| 3b. Port | not chosen | — |
+| 4. Update the #680 relink plan STATUS | ✅ done | Same file, STATUS. |
+| 5. Land | see #797 | — |
 
-A fresh session starts at step 1. Step 1 is urgent and independent of step 2.
+Nothing is left to start here.
 
 ## 1. Ultimate goal
 
