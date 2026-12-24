@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { assignStyleGroup, unassignStyleGroup } from "./style-group-assignment.ts";
+import { assignStyleGroup, isStrayFile, unassignStyleGroup } from "./style-group-assignment.ts";
 
 function fixtureDb(result: { data: Array<{ id: string }> | null; error: { message: string } | null }) {
   const select = vi.fn().mockResolvedValue(result);
@@ -41,6 +41,31 @@ describe("opt-in style-group assignment measurement", () => {
     await expect(assignStyleGroup(db, { ...base, onAssetUpdate: observed }))
       .rejects.toThrow("asset style group assignment failed");
     expect(observed).toHaveBeenCalledWith(1, 0);
+  });
+});
+
+describe("a file named for another style (#680)", () => {
+  const licensorChange = { ...base, groupFields: { sku: "sku-1", licensor_id: "other" }, existingGroup: { id: "group-1", sku: "sku-1", licensor_id: "own" } };
+
+  it("joins the group without rewriting its licensor", async () => {
+    const { db, assignment } = fixtureDb({ data: [{ id: "asset-1" }], error: null });
+    const result = await assignStyleGroup(db, { ...licensorChange, strayFile: true });
+    expect(result.metadataUpdated).toBe(false);
+    expect(assignment.update).toHaveBeenCalledTimes(1);
+    expect(assignment.update).toHaveBeenCalledWith({ style_group_id: "group-1" });
+  });
+
+  it("still lets the style's own file update the group", async () => {
+    const single = vi.fn().mockResolvedValue({ data: { id: "group-1" }, error: null });
+    const update = vi.fn().mockReturnValue({ eq: () => ({ select: () => ({ single }) }) });
+    const result = await assignStyleGroup({ from: () => ({ update }) }, { ...licensorChange, currentStyleGroupId: "group-1" });
+    expect(result.metadataUpdated).toBe(true);
+    expect(update).toHaveBeenCalledWith({ licensor_id: "other" });
+  });
+
+  it("tells another style from a longer, shorter or differently cased form of the same one", () => {
+    expect(isStrayFile("ZZ00BBBB02", "ZZ00AAAA01")).toBe(true);
+    for (const own of ["ZZ00AAAA01", "zz00aaaa01", "ZZ00AAAA01WB", "ZZ00AAAA", undefined, ""]) expect(isStrayFile(own, "ZZ00AAAA01")).toBe(false);
   });
 });
 
