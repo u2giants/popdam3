@@ -68,7 +68,7 @@ import { type FileIdentity, moveMatchTier } from "../_shared/file-identity.ts";
 import { type DerivedMetadata, deriveMetadataFromPath, getCachedConfig } from "../_shared/metadata-derivation.ts";
 import { type LicensingResolution, resolveAuthoritativeLicensing } from "../_shared/licensing-resolution.ts";
 import { markAiIgnored } from "../_shared/mark-ai-ignored.ts";
-import { agentRecordFailure } from "../_shared/agent-metadata.ts";
+import { agentRecordFailure, changeAgentRecord } from "../_shared/agent-metadata.ts";
 import { sha256Hex, toHex } from "../_shared/crypto.ts";
 import {
   isActivePdfWork,
@@ -306,6 +306,9 @@ function getConfigKeysForAgent(agentType: string): string[] {
   return HEARTBEAT_CONFIG_KEYS_BRIDGE; // bridge and unknown types
 }
 
+/** Commands an agent carries out once. The heartbeat that delivers one clears it. */
+const ONE_SHOT_COMMANDS = ["trigger_update", "force_restart", "force_apply_update", "force_stop_jobs"] as const;
+
 async function handleHeartbeat(
   body: Record<string, unknown>,
   agentId: string,
@@ -342,63 +345,51 @@ async function handleHeartbeat(
   history.push({ ts: new Date().toISOString(), ...counters });
   if (history.length > COUNTER_HISTORY_LIMIT) history.splice(0, history.length - COUNTER_HISTORY_LIMIT);
 
-  const newMetadata = {
-    ...metadata,
-    last_counters: counters || {},
-    last_error: lastError,
-    last_error_at: lastError ? new Date().toISOString() : (lastError === null ? null : metadata.last_error_at),
-    counter_history: history,
-    // Version info — works for both bridge and windows agents
-    version_info: versionInfo
-      ? {
-        image_tag: versionInfo.image_tag ?? null,
-        version: versionInfo.version ?? null,
-        build_sha: versionInfo.build_sha ?? null,
-        update_available: versionInfo.update_available ?? null,
-        latest_version: versionInfo.latest_version ?? null,
-        last_update_check: versionInfo.last_update_check ?? null,
-        updating: versionInfo.updating ?? false,
-        update_error: versionInfo.update_error ?? null,
-        last_reported_at: new Date().toISOString(),
-        // Only update deployed_at when the version actually changes
-        deployed_at: (versionInfo.version !== (metadata.version_info as Record<string, unknown>)?.version)
-          ? new Date().toISOString()
-          : ((metadata.version_info as Record<string, unknown>)?.deployed_at ?? new Date().toISOString()),
-      }
-      : metadata.version_info,
-    // Structured health payload from Windows agent preflight
-    health: health
-      ? {
-        healthy: health.healthy ?? false,
-        nas_healthy: health.nasHealthy ?? false,
-        last_preflight_error: health.lastPreflightError ?? null,
-        last_preflight_at: health.lastPreflightAt ?? null,
-      }
-      : metadata.health,
-    // Diagnostics from bridge agent (mount root, scan roots, etc.)
-    diagnostics: diagnostics
-      ? {
-        ...diagnostics,
-        last_reported_at: new Date().toISOString(),
-      }
-      : metadata.diagnostics,
-    // Recent log lines from Windows agent — stored for remote viewing
-    log_tail: logTail ?? metadata.log_tail,
-    // Indra OCR status from the Windows agent (undefined keeps the last report)
-    ocr_indra: ocrIndra && typeof ocrIndra === "object" ? ocrIndra : metadata.ocr_indra,
-    // Clear trigger_update flag once delivered (below)
-  };
-
-  // ── Update agent metadata ──
-  const { error: updateErr } = await db
-    .from("agent_registrations")
-    .update({
-      last_heartbeat: new Date().toISOString(),
-      metadata: newMetadata,
-    })
-    .eq("id", agentId);
-
-  if (updateErr) return agentRecordFailure("heartbeat", agentId, updateErr);
+  // Send only the keys the heartbeat owns. An undefined value is left out, so a section the
+  // agent did not report keeps its stored value. Agents send no last_error when all is well.
+  const nowIso = new Date().toISOString();
+  const previousVersion = metadata.version_info as Record<string, unknown> | undefined;
+  const record = await changeAgentRecord(db, "heartbeat", agentId, {
+    heartbeatAt: nowIso,
+    set: {
+      last_counters: counters,
+      last_error: lastError,
+      last_error_at: lastError ? nowIso : null,
+      counter_history: history,
+      // Version info — works for both bridge and windows agents
+      version_info: versionInfo
+        ? {
+          image_tag: versionInfo.image_tag ?? null,
+          version: versionInfo.version ?? null,
+          build_sha: versionInfo.build_sha ?? null,
+          update_available: versionInfo.update_available ?? null,
+          latest_version: versionInfo.latest_version ?? null,
+          last_update_check: versionInfo.last_update_check ?? null,
+          updating: versionInfo.updating ?? false,
+          update_error: versionInfo.update_error ?? null,
+          last_reported_at: nowIso,
+          // Only update deployed_at when the version actually changes
+          deployed_at: versionInfo.version !== previousVersion?.version ? nowIso : (previousVersion?.deployed_at ?? nowIso),
+        }
+        : undefined,
+      // Structured health payload from Windows agent preflight
+      health: health
+        ? {
+          healthy: health.healthy ?? false,
+          nas_healthy: health.nasHealthy ?? false,
+          last_preflight_error: health.lastPreflightError ?? null,
+          last_preflight_at: health.lastPreflightAt ?? null,
+        }
+        : undefined,
+      // Diagnostics from bridge agent (mount root, scan roots, etc.)
+      diagnostics: diagnostics ? { ...diagnostics, last_reported_at: nowIso } : undefined,
+      // Recent log lines from Windows agent — stored for remote viewing
+      log_tail: logTail,
+      // Indra OCR status from the Windows agent
+      ocr_indra: ocrIndra && typeof ocrIndra === "object" ? ocrIndra : undefined,
+    },
+  });
+  if (record instanceof Response) return record;
 
   // ── PARALLELIZED: Fetch config, cleanup tokens, get windows agents, and render queue count ──
   const now = new Date();
@@ -544,9 +535,9 @@ async function handleHeartbeat(
     }
   }
 
-  // ── Commands (abort/stop from agent metadata) ──
-  const scanAbort = metadata.scan_abort === true;
-  const forceStop = metadata.force_stop === true;
+  // ── Commands (abort/stop from the agent record as just saved) ──
+  const scanAbort = record.scan_abort === true;
+  const forceStop = record.force_stop === true;
 
   // ── Durable scan request from admin_config ──
   const scanRequest = configMap.SCAN_REQUEST as Record<string, unknown> | undefined;
@@ -558,14 +549,28 @@ async function handleHeartbeat(
   // (e.g. agent restarted after claiming — common after a container rebuild).
   const isOrphanedClaim = scanRequest?.status === "claimed" && scanRequest?.claimed_by === agentId;
 
-  if (
-    scanRequest &&
+  const startsScan = !!scanRequest &&
     (isPending || isOrphanedClaim) &&
     (!scanRequest.target_agent_id ||
       scanRequest.target_agent_id === agentId) &&
     !forceStop &&
-    agentType === "bridge"
-  ) {
+    agentType === "bridge";
+
+  // ── Clear the commands this response delivers, so they fire once ──
+  // Before anything else is claimed: if this fails, nothing was consumed and the next
+  // check-in delivers it all. Clear only flags seen above. One set since then stays for
+  // the next check-in, including a Stop that arrives while a scan is being started.
+  const delivered = commandDeferral ? [] : ONE_SHOT_COMMANDS.filter((command) => record[command] === true);
+  const cleared: string[] = startsScan && scanAbort ? [...delivered, "scan_abort"] : delivered;
+  if (cleared.length > 0) {
+    const result = await changeAgentRecord(db, "heartbeat", agentId, {
+      set: Object.fromEntries(cleared.map((flag) => [flag, false])),
+      unset: cleared.includes("trigger_update") ? ["update_requested_by", "update_requested_at"] : [],
+    });
+    if (result instanceof Response) return result;
+  }
+
+  if (startsScan) {
     if (isPending) {
       // Claim the pending request
       const claimedValue = {
@@ -586,19 +591,6 @@ async function handleHeartbeat(
 
     forceScan = true;
     scanSessionId = scanRequest.request_id as string;
-
-    // Clear any previous stop flags so the new scan can ingest
-    const clearedMeta = {
-      ...newMetadata,
-      force_stop: false,
-      scan_abort: false,
-    };
-    const { error: clearErr } = await db
-      .from("agent_registrations")
-      .update({ metadata: clearedMeta })
-      .eq("id", agentId);
-    // The claimed scan is delivered again at the next check-in.
-    if (clearErr) return agentRecordFailure("heartbeat", agentId, clearErr);
   }
 
   // ── Path test request ──
@@ -979,10 +971,10 @@ async function handleHeartbeat(
       ...(agentType === "bridge" ? snapshotCommands(configMap) : {}),
       check_update: checkUpdate,
       apply_update: applyUpdate,
-      trigger_update: (newMetadata as Record<string, unknown>).trigger_update === true,
-      force_restart: (newMetadata as Record<string, unknown>).force_restart === true,
-      force_apply_update: (newMetadata as Record<string, unknown>).force_apply_update === true,
-      force_stop_jobs: (newMetadata as Record<string, unknown>).force_stop_jobs === true,
+      trigger_update: record.trigger_update === true,
+      force_restart: record.force_restart === true,
+      force_apply_update: record.force_apply_update === true,
+      force_stop_jobs: record.force_stop_jobs === true,
       repair_pairing_code: (configMap.WINDOWS_REPAIR_CODE as string) || null,
       trigger_style_guide_crawl: (() => {
         // Deliver crawl command if a pending request exists and agent is a bridge
@@ -1014,29 +1006,9 @@ async function handleHeartbeat(
     },
   };
 
-  // Clear one-shot command flags BEFORE returning (so they only fire once)
-  const meta = newMetadata as Record<string, unknown>;
-  const needsClear = meta.trigger_update === true || meta.force_restart === true ||
-    meta.force_apply_update === true || meta.force_stop_jobs === true;
-
-  if (!commandDeferral && (needsClear || configMap.WINDOWS_REPAIR_CODE)) {
-    const cleanMeta: Record<string, unknown> = {
-      ...meta,
-      trigger_update: false,
-      force_restart: false,
-      force_apply_update: false,
-      force_stop_jobs: false,
-    };
-    delete cleanMeta.update_requested_by;
-    delete cleanMeta.update_requested_at;
-
-    const { error: clearErr } = await db.from("agent_registrations").update({ metadata: cleanMeta }).eq("id", agentId);
-    if (clearErr) return agentRecordFailure("heartbeat", agentId, clearErr);
-
-    // Clear WINDOWS_REPAIR_CODE from admin_config after delivery
-    if (configMap.WINDOWS_REPAIR_CODE) {
-      await db.from("admin_config").delete().eq("key", "WINDOWS_REPAIR_CODE");
-    }
+  // Clear WINDOWS_REPAIR_CODE from admin_config after delivery
+  if (!commandDeferral && configMap.WINDOWS_REPAIR_CODE) {
+    await db.from("admin_config").delete().eq("key", "WINDOWS_REPAIR_CODE");
   }
 
   return json(responsePayload);

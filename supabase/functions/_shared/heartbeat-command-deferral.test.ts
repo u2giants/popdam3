@@ -1,20 +1,22 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { run } from "./heartbeat-test-harness.ts";
+
+vi.mock("./http-server.ts", () => ({ serve: vi.fn() }));
 
 const nonce = "abcdef0123456789abcdef0123456789";
 const request = () => ({ command_deferral: { nonce, expires_at: Date.now() + 60000 }, counters: { processed: 3 } });
 describe("real heartbeat command deferral", () => {
   it("acknowledges exact nonce/expiry, keeps cloud config and heartbeat but consumes no commands", async () => {
     const body = request();
-    const { response, writes } = await run(body);
+    const { response, writes, record } = await run(body);
     expect(response.command_deferral).toEqual(body.command_deferral);
     expect(response.commands).toEqual({});
     expect(response.config.windows_agent.nas_host).toBe("fixture-nas");
     const updates = writes.filter((x) => x.table === "agent_registrations");
     expect(updates).toHaveLength(1);
-    expect(updates[0].payload.last_heartbeat).toBeTruthy();
-    for (const flag of ["trigger_update", "force_restart", "force_apply_update", "force_stop_jobs"]) expect(updates[0].payload.metadata[flag]).toBe(true);
-    expect(updates[0].payload.metadata.update_requested_by).toBe("admin");
+    expect(updates[0].payload.p_heartbeat_at).toBeTruthy();
+    for (const flag of ["trigger_update", "force_restart", "force_apply_update", "force_stop_jobs"]) expect(record[flag]).toBe(true);
+    expect(record.update_requested_by).toBe("admin");
     expect(writes.filter((x) => x.table === "admin_config")).toEqual([]);
   });
   it("restarts a finished PopSG PDF run after a later crawl, from the Windows agent only", async () => {
@@ -36,7 +38,7 @@ describe("real heartbeat command deferral", () => {
     expect(writes.filter((x) => x.action === "upsert")).toEqual([]);
   });
   it("next ordinary heartbeat delivers and clears retained one-shots and claims sample/audit", async () => {
-    const { response, writes } = await run({});
+    const { response, writes, record } = await run({});
     expect(response.command_deferral).toBeUndefined();
     expect(response.commands).toMatchObject({
       trigger_update: true,
@@ -50,6 +52,9 @@ describe("real heartbeat command deferral", () => {
     expect(writes.filter((x) => x.action === "upsert").map((x) => x.payload.key)).toEqual(["PDF_TEXT_SAMPLE_REQUEST", "COMPAT_AUDIT_REQUEST"]);
     expect(writes.some((x) => x.action === "delete" && x.filters.key === "WINDOWS_REPAIR_CODE")).toBe(true);
     expect(writes.filter((x) => x.table === "agent_registrations")).toHaveLength(2);
+    expect(record).toMatchObject({ trigger_update: false, force_restart: false, force_apply_update: false, force_stop_jobs: false });
+    expect(record).not.toHaveProperty("update_requested_by");
+    expect(record).not.toHaveProperty("update_requested_at");
   });
   it.each([null, [], {}, { nonce, expires_at: NaN }, { nonce, expires_at: Infinity }, { nonce, expires_at: "future" }, { nonce, expires_at: 0 }, {
     nonce,
