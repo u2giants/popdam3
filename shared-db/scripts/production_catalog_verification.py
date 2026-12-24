@@ -1404,6 +1404,31 @@ select (select count(*) from actor_characters)=98
 """
 
 CATALOG_CONTRACTS = {
+    "oracle_designflow_live_licensing_read_v1": r"""
+(select array_agg(attname::text order by attname::text collate "C") from pg_catalog.pg_attribute
+     where attrelid = to_regclass('dflow_prod."licensingStatus"') and attnum > 0 and not attisdropped
+       and has_column_privilege('oracle_directory_reader', attrelid, attnum, 'SELECT')) =
+    array['date', 'from', 'id', 'itemheader_id_fk', 'package', 'status']
+and not has_table_privilege('oracle_directory_reader', 'dflow_prod."licensingStatus"', 'INSERT,UPDATE,DELETE,TRUNCATE')
+and (select array_agg(attname::text order by attname::text collate "C") from pg_catalog.pg_attribute
+     where attrelid = to_regclass('dflow_prod."licensingMilestone"') and attnum > 0 and not attisdropped
+       and has_column_privilege('oracle_directory_reader', attrelid, attnum, 'SELECT')) =
+    array['id', 'itemheader_id_fk', 'milestone_date', 'stage']
+and not has_table_privilege('oracle_directory_reader', 'dflow_prod."licensingMilestone"', 'INSERT,UPDATE,DELETE,TRUNCATE')
+and (select array_agg(attname::text order by attname::text collate "C") from pg_catalog.pg_attribute
+     where attrelid = to_regclass('dflow_prod."licensingFeedbackReply"') and attnum > 0 and not attisdropped
+       and has_column_privilege('oracle_directory_reader', attrelid, attnum, 'SELECT')) =
+    array['id', 'licensing_status_id_fk']
+and not has_table_privilege('oracle_directory_reader', 'dflow_prod."licensingFeedbackReply"', 'INSERT,UPDATE,DELETE,TRUNCATE')
+and (select array_agg(attname::text order by attname::text collate "C") from pg_catalog.pg_attribute
+     where attrelid = to_regclass('dflow_prod."itemHeader"') and attnum > 0 and not attisdropped
+       and has_column_privilege('oracle_directory_reader', attrelid, attnum, 'SELECT')) =
+    array['created_time_date', 'item_descr_name', 'item_id_pk', 'item_num_id', 'lic_licensorcode', 'ref_num']
+and not has_table_privilege('oracle_directory_reader', 'dflow_prod."itemHeader"', 'INSERT,UPDATE,DELETE,TRUNCATE')
+and (select count(*) from pg_catalog.pg_policies
+     where schemaname = 'dflow_prod' and tablename in ('licensingStatus', 'licensingMilestone', 'licensingFeedbackReply', 'itemHeader')
+       and policyname = 'oracle_directory_reader_read' and cmd = 'SELECT' and qual = 'true') = 4
+""",
     "monitor_provider_reporting_signins_v1": r"""
 (select count(*) from pg_catalog.pg_roles
  where rolname in ('monitor_ai_routing_runtime', 'ai_devops_provider_reporter')
