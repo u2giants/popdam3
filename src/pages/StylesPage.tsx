@@ -1137,23 +1137,23 @@ export default function StylesPage() {
                           className="h-8 max-w-72 justify-start text-xs"
                           disabled={resolveCanonical.isPending || resolveLocal.isPending}
                           onClick={() => resolveCanonical.mutate({ item: selectedReviewItem, candidate })}
-                          title={`${candidate.jev_recommended ? "Jev's advisory first choice. " : ""}Approve ${candidate.target_label} and remove ${selectedReviewItem.rawValue} from the review list`}
+                          title={`${candidate.jev_recommended ? "Suggested match. " : ""}Approve ${candidate.target_label} and remove ${selectedReviewItem.rawValue} from the review list`}
                         >
                           {candidate.jev_recommended ? <Sparkles className="h-3.5 w-3.5 text-primary" /> : <Check className="h-3.5 w-3.5" />}
-                          {candidate.jev_recommended && <span className="sr-only">Jev suggests this choice. </span>}
+                          {candidate.jev_recommended && <span className="sr-only">Suggested match. </span>}
                           <span className="truncate">Approve: {candidate.target_label}</span>
                         </Button>
                       ))}
                       {displayedCandidates.find((candidate) => candidate.jev_recommended) && (
                         <span className="flex w-full items-center gap-1 text-xs text-primary" aria-live="polite">
                           <Sparkles className="h-3.5 w-3.5" />
-                          Jev suggests: {displayedCandidates.find((candidate) => candidate.jev_recommended)?.target_label}
+                          Suggested match: {displayedCandidates.find((candidate) => candidate.jev_recommended)?.target_label}
                         </span>
                       )}
                       {candidateQuery.isFetching && <span className="text-xs text-muted-foreground">Searching...</span>}
-                      {!candidateQuery.isFetching && jevRankingQuery.isFetching && <span className="text-xs text-muted-foreground">Jev is assessing the available choice...</span>}
-                      {!jevRankingQuery.isFetching && jevRankingQuery.data?.ranking.choice_index === null && <span className="text-xs text-muted-foreground">Jev found no clear match; review the original choices.</span>}
-                      {jevRankingQuery.isError && <span className="text-xs text-amber-700 dark:text-amber-300">Jev ranking is unavailable; original order shown.</span>}
+                      {!candidateQuery.isFetching && jevRankingQuery.isFetching && <span className="text-xs text-muted-foreground">Checking for a suggested match...</span>}
+                      {!jevRankingQuery.isFetching && jevRankingQuery.data?.ranking.choice_index === null && <span className="text-xs text-muted-foreground">No clear match to suggest; review the original choices.</span>}
+                      {jevRankingQuery.isError && <span className="text-xs text-amber-700 dark:text-amber-300">Match suggestions are unavailable; original order shown.</span>}
                       {!candidateQuery.isFetching && (candidateQuery.data ?? []).length === 0 && (
                         <div className="grid w-full min-w-0 gap-2">
                           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">

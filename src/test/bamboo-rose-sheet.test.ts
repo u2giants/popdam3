@@ -55,12 +55,48 @@ describe("Bamboo Rose sheet from the 10-20-26 HFC", () => {
     expect(checks[0]).toMatch(/Yuchen to confirm/);
   });
 
+  it("puts each pack row directly before its styles, in delivery order", () => {
+    const { rows } = build();
+    const dates = rows.map((row) => String(row["Earliest Ship / X Factory Date"]));
+    expect(dates).toEqual([...dates].sort());
+    let pack: unknown = null;
+    for (const row of rows) {
+      if (row["Complex Parent / Child"] === "PARENT") pack = row["Complex Pack Name"];
+      expect(row["Complex Pack Name"]).toBe(pack);
+    }
+    expect(rows.filter((row) => row["Complex Parent / Child"] === "PARENT")).toHaveLength(PACKS.length);
+  });
+
+  it("finds OrderList facts and ColdLion HTS whatever the letter case, and uses the other options", () => {
+    const lower = { ...parsed, lines: parsed.lines.map((l) => ({ ...l, sku: l.sku.toLowerCase() })) };
+    const sku = parsed.lines.find((l) => l.quantity > 0)!.sku;
+    const { rows, checks } = buildBambooRoseRows(lower, FACTS, {
+      buyer: "B", vendorEmail: "v@example.com", packSuffix: "", hts: { [sku]: "1234567890" },
+      vendorNumber: "42", terms: "FOB", category: "OTHER",
+    });
+    expect(rows.some((row) => String(row["Catalog Style Name/Number"]).startsWith("PACK"))).toBe(false);
+    expect(rows.find((row) => row["Catalog Style Name/Number"] === sku.toLowerCase())?.["HTS Code"]).toBe("1234567890");
+    expect(rows[0]).toMatchObject({ "Vendor #": "42", "Terms Set/Inco": "FOB", "Category Selection for Classification": "OTHER" });
+    expect(checks).toHaveLength(1);
+  });
+
+  it("lists packs with no assortment, factory or port to check", () => {
+    const { rows, checks } = buildBambooRoseRows(parsed, [], { buyer: "B", vendorEmail: "v@example.com", packSuffix: "V2" });
+    expect(String(rows[0]["Catalog Style Name/Number"])).toMatch(/^PACK/);
+    expect(checks.join(" ")).toMatch(/no assortment ID/);
+    expect(checks.join(" ")).toMatch(/no Bamboo Rose factory # known for vendor "unknown"/);
+    expect(checks.join(" ")).toMatch(/no port of origin/);
+  });
+
   it("writes into a template, keeping other sheets and later-row formulas", async () => {
     const ExcelJS = (await import("exceljs")).default;
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet("quote_excel.xml");
     ws.getRow(1).values = [...BAMBOO_ROSE_COLUMNS];
     ws.getCell("A2").value = "OLD";
+    // Carton volume is left for a person: its formula stays, an old typed width goes.
+    ws.getCell("U2").value = { formula: "Q2*R2*S2" } as any;
+    ws.getCell("Q2").value = 99;
     ws.getCell("A200").value = { formula: 'IF(AX200<>"","x","")' } as any;
     wb.addWorksheet("Sheet1").getCell("A1").value = "lookup";
     const out = await fillBambooRoseTemplate(new Uint8Array(await wb.xlsx.writeBuffer() as ArrayBuffer), build().rows);
@@ -69,6 +105,8 @@ describe("Bamboo Rose sheet from the 10-20-26 HFC", () => {
     const sheet = back.worksheets[0];
     expect(sheet.getCell("B2").value).toBeTruthy();
     expect(sheet.getCell("A2").value).toBe("BUYER");
+    expect((sheet.getCell("U2").value as any).formula).toBe("Q2*R2*S2");
+    expect(sheet.getCell("Q2").value).toBeNull();
     expect((sheet.getCell("A200").value as any).formula).toContain("AX200");
     expect(back.getWorksheet("Sheet1")?.getCell("A1").value).toBe("lookup");
   });

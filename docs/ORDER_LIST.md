@@ -162,9 +162,9 @@ the buy:
    (shared-db [#6008](https://github.com/popcre/shared-db/issues/6008)) and lists
    every line as New / Updated / Unchanged / Held, plus styles not linked to
    Item Master. Nothing is written.
-3. Packs that match no existing order take the master SKU (assortment #) JamieLynn assigns; no PO # is needed (production POs are written later, owner process 2026-11-16). Formerly they were held until the user typed their
-   OrderList order number (D-number); typing an existing number of the same
-   customer adds the lines to that order.
+3. A pack that matches no existing order shows as Held with a Master SKU box.
+   Type the master SKU (assortment #) JamieLynn assigns and press Preview again.
+   No PO # is needed (production POs are written later, owner process 2026-11-16).
 4. **Import** applies the same call with `p_apply => true` in one transaction
    and records who, when, the raw sheet (every cell, formulas as text), the
    parsed lines and the result in `dam.order_buy_sheet_import`.
@@ -187,7 +187,7 @@ delivery date. A line created or claimed earlier is found by its own
 ship date (for example the Google line on D3722) is claimed: quantity and case
 pack are set, its Google refs stay. Held instead: several candidates, a line
 whose official PO is already on it from ColdLion, a voided line, or a new pack
-without an order number. Customer PO and status are left as they are (blank /
+without a master SKU. Customer PO and status are left as they are (blank /
 the order's status until the official PO). Item links use the exact unique
 style-tracker bridge rule of the OrderList editor; others are reported.
 
@@ -249,7 +249,9 @@ is set from product wording (canvas/gel/glitter 4911914040, framed/glass/molded
 "Please check" for Yuchen. Factory numbers per OrderList vendor are in
 `BAMBOO_ROSE_FACTORY`. Carton sizes, weights, materials, inner packs and pallets
 are left blank for a person. Verified against the hand-made sheet for the
-10-20-26 buy: all 67 rows match (`src/test/bamboo-rose-sheet.test.ts`).
+10-20-26 buy: all 68 rows match (`src/test/bamboo-rose-sheet.test.ts`). A cell
+with nothing to write keeps the template's own formula. Buyer and vendor email
+are typed once and remembered in that browser.
 
 ## ColdLion pack-variant reference
 

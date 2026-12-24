@@ -36,6 +36,8 @@ Written 2026-11-25 (about 4:00 PM EST) by Claude on `al8960ofc`, plan only; no i
 | 10. PR, CI, merge, deploy verified | ⬜ open | — |
 | 11. Live proof on the sandbox site, then close the four issues | ⬜ open | — |
 
+**2026-12-24:** #905, #927 and #939 are closed (PRs #1788, #1789, #1804). The #1032 parts of steps 2, 5, 8 and 9 land in the pull request that adds this line; step 6 is a popcre/shared-db change linked from #1032. The Clear dialog already states what it removes and has its own Cancel, so no second confirmation was added.
+
 **Where a fresh session starts:** Step 0 (read-only greps, five minutes), then Steps 1–5 and 7 in any order; Step 6 is in another repository and Step 5's stale-import part waits for it.
 
 ---

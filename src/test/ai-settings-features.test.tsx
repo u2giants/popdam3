@@ -132,7 +132,7 @@ describe("AiFeaturesTab (Step 2 — AI Features)", () => {
 
     expect(within(screen.getByRole("region", { name: "Rich PDF Extraction" })).getByRole("combobox", { name: "Rich PDF Extraction" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Grid AI Helper" })).toHaveTextContent("Not switched over yet");
-    expect(screen.getByRole("region", { name: "Master Data JEV Matching" })).toHaveTextContent("Not switched over yet");
+    expect(screen.getByRole("region", { name: "Master Data Matching" })).toHaveTextContent("Not switched over yet");
   });
 
   it("restricts dropdown choices to ticked pool models and keeps ScaleDown in PDF Text Extraction only", async () => {
