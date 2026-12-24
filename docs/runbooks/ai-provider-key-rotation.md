@@ -28,7 +28,7 @@ embedding server) and the non-AI service keys (ColdLion, Spaces, Brevo, Seafile)
 |---|---|---|
 | Edge functions (`agent-api` heartbeat + PopSG PDF, `admin-api` grid helper + Jev ranking + get-config) | `supabase/functions/_shared/shared-ai-config.ts` `loadCentralPopdamKeys` | Next request |
 | Railway worker | `apps/worker/src/shared-ai-config.ts` snapshot | Within 5 minutes (`SHARED_AI_CONFIG_REFRESH_MS`), or on restart |
-| Bridge / Windows agents | heartbeat `config.ai.*_api_key` + `key_status` | Next heartbeat (~30 s) |
+| Bridge / Windows agents (all but Meta, which stays in `agent-api`) | heartbeat `config.ai.*_api_key` + `key_status` | Next heartbeat (~30 s) |
 
 A missing or undecryptable key fails loudly with
 `CENTRAL_AI_KEY_UNAVAILABLE: <NAME> (<provider>) — <reason>`; the heartbeat
