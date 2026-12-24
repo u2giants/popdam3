@@ -5,7 +5,7 @@
 //     <repo checkout> [<repo checkout> ...]
 //
 // Run this before removing EXECUTE from any function. It FAILS CLOSED:
-//   caller-found      a literal .rpc('name') call, or an /rpc/name address
+//   caller-found      a literal .rpc('name'), /rpc/name address or qualified SQL call
 //   caller-unknown    the name is only quoted somewhere, or a repository passes a
 //                     variable to .rpc(), so any function in that schema may be
 //                     called. NOT evidence of no caller: prove it with live logs.
@@ -49,7 +49,8 @@ export function rpcUses(text) {
     const schema = text.slice(0, m.index).match(/\.schema\(\s*["'`](\w+)["'`]\s*\)\s*$/);
     uses.push({ index: m.index, schema: schema ? schema[1] : ANY_SCHEMA });
   }
-  for (const m of text.matchAll(/\/rpc\/(\w+)?/g)) {
+  // A prefix followed by interpolation or concatenation is not a complete name.
+  for (const m of text.matchAll(/\/rpc\/(?:(\w+)(?=$|[?#/\s]|["'`](?!\s*\+)))?/g)) {
     uses.push(m[1] ? { index: m.index, name: m[1] } : { index: m.index, schema: ANY_SCHEMA });
   }
   return uses;
@@ -75,6 +76,13 @@ export function classifyCallers(functions, repos) {
           else if (use.schema === ANY_SCHEMA || use.schema === row.schema) {
             row.unknown.push(`${where(use.index)} (name is a variable)`);
           }
+        }
+      }
+      for (const m of text.matchAll(/(?:"(\w+)"|\b(\w+))\s*\.\s*(?:"(\w+)"|(\w+))\s*\(/g)) {
+        const schema = m[1] ?? m[2].toLowerCase();
+        const name = m[3] ?? m[4].toLowerCase();
+        for (const row of rows) {
+          if (row.schema === schema && row.name === name) row.found.push(where(m.index));
         }
       }
       for (const row of rows) {

@@ -10,10 +10,10 @@ const OVERVIEW = [
   "pipeline_stages", "recent_meetings", "recent_unrouted",
 ].map((n) => `api.crm_overview_${n}`);
 
-function classify(t, source, functions) {
+function classify(t, source, functions, file = "api.ts") {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), "rpc-callers-"));
   t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
-  fs.writeFileSync(path.join(repo, "api.ts"), source);
+  fs.writeFileSync(path.join(repo, file), source);
   return classifyCallers(functions, [repo]).map((r) => r.status);
 }
 
@@ -42,6 +42,18 @@ test("every non-literal form fails closed", (t) => {
     "db?.rpc(fn)",
     "fetch(`${url}/rest/v1/rpc/${fn}`)",
   ]) assert.deepEqual(classify(t, source, ["public.foo"]), ["caller-unknown"], source);
+});
+
+test("a partial RPC address is unknown even when its prefix matches a function", (t) => {
+  for (const source of ["fetch(`/rpc/crm_overview_${kind}`)", "fetch('/rpc/crm_overview_' + kind)"]) {
+    assert.deepEqual(classify(t, source, ["api.crm_overview_counts", "api.crm_overview_"]),
+      ["caller-unknown", "caller-unknown"]);
+  }
+});
+
+test("direct SQL calls are found by qualified name", (t) => {
+  assert.deepEqual(classify(t, 'SELECT api.foo(), "api"."bar" (1);', ["api.foo", "api.bar", "public.foo"], "query.sql"),
+    ["caller-found", "caller-found", "no-caller-found"]);
 });
 
 test("a name that is only quoted is unknown, never no caller", (t) => {
