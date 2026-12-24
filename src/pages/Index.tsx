@@ -122,8 +122,8 @@ export default function LibraryPage() {
   const { data: materialOptions } = useProductMaterials();
   const { data: damCustomerFacets } = useDamCustomerFacets();
 
-  const groups = sgData?.groups ?? [];
-  const assets = assetData?.assets ?? [];
+  const groups = useMemo(() => sgData?.groups ?? [], [sgData?.groups]);
+  const assets = useMemo(() => assetData?.assets ?? [], [assetData?.assets]);
   const isLoading = isGroupsMode ? sgLoading : assetLoading;
   const activeQueryError = isGroupsMode ? sgError : assetError;
   const activeFilterCount = countActiveFilters(filters);
