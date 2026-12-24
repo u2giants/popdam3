@@ -80,6 +80,28 @@ Bridge releases: [2197](https://github.com/u2giants/popdam3/issues/2197) step 5,
 
 Only one session at a time may edit `agent-api/index.ts` ([2197](https://github.com/u2giants/popdam3/issues/2197), [2207](https://github.com/u2giants/popdam3/issues/2207), [2210](https://github.com/u2giants/popdam3/issues/2210), and issues 2054, 2057 and 2108). The [maintainability handoff](2026-12-24T1751Z-916-alien-claude-maintainability-plans.md) and the [architecture handoff](2026-12-24T2002Z-916-alien-claude-architecture-plans.md) hold the same rule for their issues. Check their state first.
 
+### Working order for a coordinator
+
+The owner asked for one coordinator session with a separate nested session for each issue: Claude Opus 5.6, low effort. The coordinator plans turns, checks results and reports. It does not write the fixes itself.
+
+- Each nested session gets one issue, its own worktree from fresh `origin/main`, and that issue's lead launch prompt. It works from the first open row of its STATUS table to live proof.
+- Run at most five at once. Sessions in the same row below take turns, in the order shown. A turn ends when the pull request is merged and its deployment checked, not when the whole issue closes.
+
+| Row | Turn order |
+|---|---|
+| Server file `agent-api/index.ts` | [2197](https://github.com/u2giants/popdam3/issues/2197) steps 1 to 3, then [2207](https://github.com/u2giants/popdam3/issues/2207), then [2210](https://github.com/u2giants/popdam3/issues/2210) |
+| Library page `Index.tsx` | [2198](https://github.com/u2giants/popdam3/issues/2198), then [2208](https://github.com/u2giants/popdam3/issues/2208), then [2203](https://github.com/u2giants/popdam3/issues/2203) |
+| Bridge releases, one at a time | [2200](https://github.com/u2giants/popdam3/issues/2200), then [2197](https://github.com/u2giants/popdam3/issues/2197) step 5, then [2204](https://github.com/u2giants/popdam3/issues/2204) step 3, then [2212](https://github.com/u2giants/popdam3/issues/2212) |
+| Windows agent releases, one at a time | [2204](https://github.com/u2giants/popdam3/issues/2204) step 2, then [2212](https://github.com/u2giants/popdam3/issues/2212) |
+| Worker releases, one at a time, no paid job running | [2199](https://github.com/u2giants/popdam3/issues/2199), then [2206](https://github.com/u2giants/popdam3/issues/2206) |
+| Job record and job screens | [2201](https://github.com/u2giants/popdam3/issues/2201), then [2202](https://github.com/u2giants/popdam3/issues/2202) |
+| Alone | [2205](https://github.com/u2giants/popdam3/issues/2205), [2211](https://github.com/u2giants/popdam3/issues/2211), [2209](https://github.com/u2giants/popdam3/issues/2209), [2213](https://github.com/u2giants/popdam3/issues/2213) |
+
+- [2201](https://github.com/u2giants/popdam3/issues/2201) is done in `popcre/shared-db`, claim-first, with the `shared-db-change` skill.
+- Some proofs need days: one day for [2207](https://github.com/u2giants/popdam3/issues/2207), [2200](https://github.com/u2giants/popdam3/issues/2200) and [2204](https://github.com/u2giants/popdam3/issues/2204), three nights for [2209](https://github.com/u2giants/popdam3/issues/2209), a week for [2203](https://github.com/u2giants/popdam3/issues/2203), [2199](https://github.com/u2giants/popdam3/issues/2199), [2201](https://github.com/u2giants/popdam3/issues/2201) and [2210](https://github.com/u2giants/popdam3/issues/2210). That session writes the date and exact check in its issue, leaves `- [ ] live proof` open, and stops. The coordinator starts a short session on that date. Nothing else waits for it.
+- The coordinator checks each pull request, deployment and issue itself before calling a turn done, and updates the STATUS tables.
+- A nested session that makes no progress for 30 minutes is stopped and its work given to a new one.
+
 Finished when all seventeen issues are closed with live proof. Then delete this file.
 
 ## 7. Constraints and gotchas
