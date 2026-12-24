@@ -1,5 +1,5 @@
 ---
-summary: Issue #1285 plan: keep the worker's Meta connection correct on the newer Node runtime and test worker and bridge agent on the Node they ship with. Read its STATUS first.
+summary: "Issue #1285 plan: keep the worker's Meta connection correct on newer Node, and test worker and bridge agent on the Node they ship with."
 kind: plan
 status: open
 read-when: implementing issue #1285, changing the worker or bridge-agent Node version, undici, or CI Node versions

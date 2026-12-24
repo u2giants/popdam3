@@ -1,7 +1,7 @@
 ---
 summary: Issues #802 and #949 plan: deploy proof for the frontend, and the sandbox at the same build, pin and live-version standard.
 kind: plan
-status: open
+status: done
 read-when: implementing issue #802 or #949, or changing publish-frontend.yml, publish-sandbox.yml, nginx.conf version.json, or frontend deploy docs
 ---
 
@@ -26,11 +26,11 @@ Two review-finding issues on the same pair of workflows, planned together:
 | 5 Sandbox credential checks | ✅ done | `scripts/check-sandbox-target.mjs`; `scripts/frontend-publish/workflow-contracts.test.mjs` |
 | 6 Sandbox trigger paths match production | ✅ done | `scripts/frontend-publish/workflow-contracts.test.mjs` |
 | 7 Sandbox lint/script gate | ✅ done | `publish-sandbox.yml` |
-| 8 Sandbox live-version check (no pin) | ✅ done | `publish-sandbox.yml`; the pin was tried and dropped: `COOLIFY_WRITE_TOKEN` is scoped to the production app and returned 404 (run 51638217111). The live check covers the risk without a new credential |
+| 8 Sandbox live-version check | ✅ done; pin not delivered, tracked in #2070 | `publish-sandbox.yml`; the pin was tried and dropped: `COOLIFY_WRITE_TOKEN` is scoped to the production app and returned 404 (run 51638217111). The live check covers the risk without a new credential |
 | 9 "No staging" docs scoped | ✅ done | `docs/deployment.md` |
-| 10 Live proof on both sites | 🟡 after merge | — |
+| 10 Live proof on both sites | ✅ done 2026-12-24 | sandbox run 51640634646 success, live `version.json` read `sandbox-5a0974f`; production read 73e96c4e |
 
-Fresh session starts at step 1 (planned 2026-11-25; nothing implemented). Stale automatic
+Planned 2026-11-25; nothing is left to build. Stale automatic
 branch `review-fix/802` (tip `566c22cd`, PR #803 closed unmerged) exists — read it for ideas,
 do not merge it; delete it once this plan's PR merges.
 
@@ -144,7 +144,8 @@ required for merging.
   `publish-frontend.yml`'s build — the implementer finds the name in the "Build" step; if the
   production key is not available to the workflow, compare against a hard check that the key's
   JWT `ref` claim / project ref is not `qsllyeztdwjgirsysgai`).
-- OPEN: whether the sandbox pin uses `COOLIFY_WRITE_TOKEN` (production's image-pin credential)
+- ANSWERED 2026-12-24: it cannot (404, run 51638217111). No sandbox token was created, so there is no pin;
+  the open follow-up is #2070. Original question: whether the sandbox pin uses `COOLIFY_WRITE_TOKEN` (production's image-pin credential)
   — verify it can PATCH the sandbox app; if it cannot, the step fails closed and the lead
   stores a sandbox-scoped write token in 1Password `vibe_coding` + GitHub secret.
 - OPEN: break-glass runbook wording — must say: build locally, tag
@@ -181,7 +182,7 @@ required for merging.
    Gate: every entry of production's `paths:` is present in the sandbox's.
 7. **Sandbox gate** — `helper-ok`. Before the Supabase steps add `npm run lint` and
    `bash scripts/test-verify-live-version.sh`. Gate: workflow run shows both steps green.
-8. **Sandbox pin + live check** — `lead-only`. Before "Deploy via Coolify" add a pin step like
+8. **Sandbox pin + live check** — `lead-only`. (Delivered without the pin; see §8 and #2070.) Before "Deploy via Coolify" add a pin step like
    `publish-frontend.yml:117-145` with `IMAGE_TAG: sandbox-${{ github.sha }}` and app
    `COOLIFY_SANDBOX_APP_UUID`; after deploy add `bash scripts/verify-live-version.sh --url
    https://dam-sandbox.designflow.app/version.json --expected "${GITHUB_SHA}" --attempts 60 --interval 10`.

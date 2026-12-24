@@ -1,5 +1,5 @@
 ---
-summary: "One plan that fixes every open review finding on the admin Older copies list: right file, restore for deleted files, honest saved-by names, NAS and Seafile lookups that cannot stall the list."
+summary: "Plan for every open review finding on the admin Older copies list: right file, restore for deleted files, honest names, lookups that cannot stall."
 kind: plan
 status: open
 read-when: "implementing any fix to Older copies (restore from snapshot, saved-by names, Seafile/SMB/Synology Drive lookups) or closing issues 1332, 1338, 1339, 1344, 1352, 1357"

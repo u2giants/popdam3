@@ -40,6 +40,8 @@ jobs:
         uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
         with:
           version: latest
+          # Anonymous lookups of "latest" hit the rate limit on the shared runner (run 51640634646).
+          github-token: ${{ github.token }}
 
       - name: Verify production project before linking
         run: bash scripts/verify-supabase-deploy-target.sh configured

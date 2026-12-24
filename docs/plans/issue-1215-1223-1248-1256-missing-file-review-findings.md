@@ -1,5 +1,5 @@
 ---
-summary: Combined plan for review findings #1215, #1223, #1248, #1256 on the #1198 missing-file work (proven moves, restore, "no longer on the NAS" mark, inode/content identity). Read its STATUS first.
+summary: "Combined plan for review findings #1215, #1223, #1248 and #1256 on the #1198 missing-file work. Read its STATUS first."
 kind: plan
 status: done
 read-when: implementing or planning issues 1215, 1223, 1248 or 1256, or changing retire-missing-assets, restore-missing-assets, retire-stale-asset, findSurvivingCopy or the bridge content hash

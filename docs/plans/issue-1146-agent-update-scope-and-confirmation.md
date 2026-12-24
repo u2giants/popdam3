@@ -1,5 +1,5 @@
 ---
-summary: "Make the Settings update screens trustworthy: a bridge update never restarts Windows renderers from any button, the server validates and records the requested scope, and an install is confirmed only with real build evidence."
+summary: "Make the Settings update screens trustworthy: a bridge update never restarts Windows renderers, and an install is confirmed only with build evidence."
 kind: plan
 status: open
 read-when: "implementing #1146 (agent update screen findings from PR #1136)"

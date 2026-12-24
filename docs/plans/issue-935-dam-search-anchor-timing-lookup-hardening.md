@@ -1,5 +1,5 @@
 ---
-summary: "Combined plan for issues #935, #930, #1127 and #1052: dam-search-ai picture-floor anchor (no-score answers, explicit filters), honest per-step timing, a retried name lookup, text-vector cache keyed by model, and bounded scope lists. Read its STATUS first."
+summary: "Combined plan for #935, #930, #1127 and #1052: dam-search-ai anchor, per-step timing, name-lookup retry and cache keys. Read its STATUS first."
 kind: plan
 status: done
 read-when: "implementing issue #935, #930, #1127 or #1052, or changing the dam-search-ai search action's anchor, timing, name lookup or text-vector cache"

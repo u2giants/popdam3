@@ -1,7 +1,7 @@
 ---
 summary: Rich PDF extraction bake-off on 250 PDFs (#1488); Claude Haiku 5.5 at low effort chosen by owner decision 2026-11-27.
 kind: proof
-status: superseded
+status: stale
 read-when: changing the rich PDF extraction model or comparing a new candidate
 ---
 

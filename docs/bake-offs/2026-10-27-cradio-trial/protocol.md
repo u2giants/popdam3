@@ -1,3 +1,10 @@
+---
+summary: "Frozen protocol for the C-RADIOv4-H image search trial (2026-10-27, #538): sample, queries and scoring."
+kind: proof
+status: done
+read-when: checking how the C-RADIOv4-H trial sample and scores were produced
+---
+
 # Frozen trial protocol
 
 Owner: Codex chat 01a17d9d-d1c2-7680-af0f-76ba48b18bcf. Tracking: u2giants/popdam3#538. No deployment or production mutation.

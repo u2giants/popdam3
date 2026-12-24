@@ -7,7 +7,7 @@ read-when: implementing or planning issue work for issue-705
 
 # Plan: Review finding: u2giants/popdam3#703 feat(settings): show ingestion rules and add reversible extra rules (u2giants/popdam3#705)
 Issue: https://github.com/u2giants/popdam3/issues/705
-Handoff: [HANDOFF.d/2026-11-04T2145Z-hetz-claude-issue-plans.md](../../HANDOFF.d/2026-11-04T2145Z-hetz-claude-issue-plans.md)
+Handoff: [HANDOFF.d/2026-12-24T1810Z-edge-dev4-claude-autumn-carryover.md](../../HANDOFF.d/2026-12-24T1810Z-edge-dev4-claude-autumn-carryover.md)
 Written 2026-11-04 by Claude (plan only; no implementation started).
 
 ## STATUS (read first)
@@ -261,7 +261,7 @@ Done when:
 - [ ] `deploy-supabase.yml` and `publish-frontend.yml` succeeded for the merge SHA; Coolify serves it.
 - [ ] Live proof steps 8.1-8.4 performed and posted on #705 with EST times; proof rule removed.
 - [ ] `docs/configuration.md` touched only if it documents `INGESTION_RULES` shape and attribution (grep first; if absent, no doc change).
-- [ ] Handoff `HANDOFF.d/2026-11-04T2145Z-hetz-claude-issue-plans.md` STATUS updated and this plan's STATUS table marked done with artifacts (test file paths, PR number, run ids).
+- [ ] This plan's STATUS table marked done with artifacts (test file paths, PR number, run ids).
 
 Risks and rollback:
 - The `.or()` filter string could be mis-tokenised by PostgREST for odd folder names → the test with `,` and `(` catches it; rollback is reverting the single PR (no data migration).

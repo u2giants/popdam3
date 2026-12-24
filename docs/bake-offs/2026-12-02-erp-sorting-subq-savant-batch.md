@@ -1,7 +1,7 @@
 ---
 summary: Held-out test of SubQ Savant 1.4 batch sorting for ERP product categories against GLM 5.3 Flash per-item (2026-12-02).
 kind: proof
-status: superseded
+status: stale
 read-when: comparing ERP product-category sorting models
 ---
 

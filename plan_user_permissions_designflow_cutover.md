@@ -11,7 +11,7 @@ read-when: changing user, role or permission sources
 with the owner ruling verbatim). Consumer issues: u2giants/popdam3#566 (DAM
 picker — now a frontend-in-waiting), CRM admin settings (#4811 lane),
 PopPIM consumer issue TBD.
-**Handoff:** `HANDOFF.d/2026-10-28T1820Z-edge-dev-mimo-user-admin-dflow-phase1.md`
+**Handoff:** `HANDOFF.d/2026-12-24T1810Z-edge-dev4-claude-autumn-carryover.md`
 (Phase 0 complete; supersedes the 2026-10-28T15Z zcode plan handoff, retired)
 
 ## STATUS — read this first

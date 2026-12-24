@@ -7,7 +7,7 @@ read-when: implementing or planning issue work for issue-711
 
 # Plan: Review finding: u2giants/popdam3#710 fix(tagging): parallel runs fail over to the saved backup during an outage (u2giants/popdam3#711)
 Issue: https://github.com/u2giants/popdam3/issues/711
-Handoff: [HANDOFF.d/2026-11-04T2145Z-hetz-claude-issue-plans.md](../../HANDOFF.d/2026-11-04T2145Z-hetz-claude-issue-plans.md)
+Handoff: [HANDOFF.d/2026-12-24T1810Z-edge-dev4-claude-autumn-carryover.md](../../HANDOFF.d/2026-12-24T1810Z-edge-dev4-claude-autumn-carryover.md)
 Written 2026-11-04 by Claude (plan only; no implementation started).
 
 ## STATUS
@@ -216,7 +216,7 @@ Done when:
 - [ ] PR #716 closed as superseded with a signed comment.
 - [ ] Railway deployment for the merged SHA observed (read-only).
 - [ ] `- [ ] live proof` checklist item on #711 either checked with the log line or left for the next outage, named in the closing note.
-- [ ] Handoff `HANDOFF.d/2026-11-04T2145Z-hetz-claude-issue-plans.md` STATUS row for #711 updated; this file's STATUS table updated.
+- [ ] This file's STATUS table updated.
 
 Risks:
 - Over-matching `\bOpenRouter 5\d\d:` inside a long Meta-direct error is harmless (5xx is an outage anywhere).

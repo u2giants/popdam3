@@ -1,5 +1,5 @@
 ---
-summary: Rich tech-pack and licensing PDF extraction: schema, the Claude Haiku 5.5 low-effort Message Batches worker op (owner decision 2026-11-27), frontend facets and design history.
+summary: "Rich tech-pack and licensing PDF extraction: schema, the Claude Haiku 5.5 Message Batches worker op, frontend facets and design history."
 kind: living
 status: current
 read-when: changing rich PDF extraction or its facets

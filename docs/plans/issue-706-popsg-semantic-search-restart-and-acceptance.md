@@ -7,7 +7,7 @@ read-when: implementing or planning issue work for issue-706
 
 # Plan: PopSG semantic search: restart indexing and finish acceptance (u2giants/popdam3#706)
 Issue: https://github.com/u2giants/popdam3/issues/706
-Handoff: [HANDOFF.d/2026-11-04T2145Z-hetz-claude-issue-plans.md](../../HANDOFF.d/2026-11-04T2145Z-hetz-claude-issue-plans.md)
+Handoff: [HANDOFF.d/2026-12-24T1810Z-edge-dev4-claude-autumn-carryover.md](../../HANDOFF.d/2026-12-24T1810Z-edge-dev4-claude-autumn-carryover.md)
 Written 2026-11-04 by Claude (plan only; no implementation started).
 
 Parent plans (read their STATUS first, do not duplicate them): [plan_semantic_search_popdam_popsg.md](../../plan_semantic_search_popdam_popsg.md) (combined DAM+SG delivery; SG steps 5–10), [plan_hybrid_search_rollout.md](../../plan_hybrid_search_rollout.md) (DAM history and the November 1 failure contract), [plan_popsg_production_readiness.md](../../plan_popsg_production_readiness.md) (parent #107 gates). This plan is the SG-only execution of what remains for #706; it does not re-plan the database contract (shared-db #4437 stages 1–2 are live).

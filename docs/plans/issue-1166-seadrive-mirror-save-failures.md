@@ -1,5 +1,5 @@
 ---
-summary: "Make the worker's SeaDrive installer copy robust to database hiccups: no repeated big uploads after a failed save, no downgrading a good entry when settings can't be read, every save failure logged with versions, and tests that pin it."
+summary: "Make the worker's SeaDrive installer copy robust to database hiccups: no repeated uploads, no downgraded entries, every save failure logged."
 kind: plan
 status: done
 read-when: "implementing #1166 (SeaDrive mirror save-failure findings from PR #1162 / #1100)"

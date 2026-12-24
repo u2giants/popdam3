@@ -1,7 +1,7 @@
 ---
-summary: "2026-12-10 bake-off of seven models for Master Data match ranking (rank-master-data-match-candidates): GPT-6 Luna (low) recommended primary, SubQ Savant 1.4 backup; Jev is accurate but suggests on only 39% of matchable values."
+summary: "Master Data match ranking bake-off round 1 (2026-12-10): GPT-6 Luna (low) recommended, SubQ Savant 1.4 backup; superseded by round 2."
 kind: decision
-status: superseded
+status: stale
 read-when: changing rank-master-data-match-candidates (master-data-jev-handler.ts), the Master Data review panel suggestion, or comparing models for entity matching
 ---
 
