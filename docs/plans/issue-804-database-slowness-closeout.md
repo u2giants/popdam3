@@ -14,20 +14,24 @@ Predecessor handoffs this plan absorbs (retired by Step 8):
 [HANDOFF.d/2026-11-08T1346Z-hetz-zcode-706-804-search-closeout.md](https://github.com/u2giants/popdam3/blob/293e959ec27a17f9efab6c272590235e43d2dc66/HANDOFF.d/2026-11-08T1346Z-hetz-zcode-706-804-search-closeout.md),
 [HANDOFF.d/2026-11-11T2134Z-hetz-claude-close-nested-db-waste.md](https://github.com/u2giants/popdam3/blob/293e959ec27a17f9efab6c272590235e43d2dc66/HANDOFF.d/2026-11-11T2134Z-hetz-claude-close-nested-db-waste.md).
 
-## STATUS (read first — 2026-11-25 3:56 PM EST)
+## STATUS (read first — 2026-12-24 1:55 PM EST)
 
-Start at **Step 1**. Every step below is still open; the "already done" table in §5 lists the work from Nov 5–22 that must NOT be redone.
+**Blocked on [popcre/shared-db#8154](https://github.com/popcre/shared-db/issues/8154).** The database's statistics store writes about 419 MB of temporary files roughly every two minutes, which pushes the search data out of memory, so first searches read from disk. PopDAM last met the target on Nov 22, the day that store was enlarged. When #8154 is live, resume at **Step 1** with two runs at least 30 minutes apart. Evidence and figures: the "Final account" comment of Dec 24 on #804.
 
 | Step | What | State | Evidence |
 |---|---|---|---|
-| 1 | Two clean "Search test set" readings; confirm PopDAM + PopSG p95 ≤ 3 s; name the PopSG 64/65 misses | ⬜ open | last reading: run 45024815680 (Nov 22) — see §5 |
-| 2 | Conditional: PopSG guides licensor-search speed fix (only if Step 1 misses 3 s) | ⬜ open | — |
-| 3 | Re-measure cause 4: autovacuum of `public.dam_search_documents` | ⬜ open | never measured after Nov 5 |
-| 4 | Re-measure cause 3 leftovers: `assets.division_code` updates, `style_guide_files` inserts, `hts_rag.hts_rag_rulings` updates, `count(*)` monitors | ⬜ open | never measured after Nov 5 |
-| 5 | Fresh whole-database cost ranking (all apps); 24 h figures for realtime poll and prewarm job 13 | ⬜ open | last ranking Nov 11 (issue comment "Wasted-work hunt") |
-| 6 | Tagging run (#680) database effect | ⬜ open | never measured |
-| 7 | Live proof: photo indexing + uploaded-image search still work | ⬜ open | last proof Nov 5–10 |
-| 8 | Final ranked before/after account on #804 and #706; retire the two predecessor handoffs; close #804 | ⬜ open | — |
+| 1 | Two clean "Search test set" readings; confirm PopDAM + PopSG p95 ≤ 3 s | ⛔ blocked on shared-db#8154 | runs 51632713586 and 51644632268: PopDAM 3,768 / 4,256 ms, guides 3,634 / 3,672 ms, files 2,137 / 2,799 ms, 0 errors |
+| 2 | Conditional: PopSG guides licensor-search speed fix | ✅ tested, not shipped | three query rewrites gave identical output but only about 15% less time; the cost is cold reads |
+| 3 | Re-measure cause 4: autovacuum of `public.dam_search_documents` | ✅ done | #804 comment Dec 24, "Steps 3–6 readings" |
+| 4 | Re-measure cause 3 leftovers | ✅ done | same comment: all under 11 s/day |
+| 5 | Fresh whole-database cost ranking | ✅ done | same comment; fixes live in popdam3 PR #2028 and shared-db#8148 |
+| 6 | Tagging run (#680) database effect | ✅ done | same comment: no current effect |
+| 7 | Live proof: photo indexing + uploaded-image search | ✅ done | Dec 24 "Final account": 978 picture jobs, 0 failed; uploaded picture matched in 3.9 s |
+| 8 | Final account on #804 and #706; retire the predecessor handoffs; close #804 | 🔶 account posted, handoffs retired; close after Step 1 | #804 "Final account" |
+
+If Step 1 still misses after #8154: `dam.prewarm_style_group_search()` leaves out `public.dam_search_keys` (142 MB) and its path and word indexes, which first PopDAM searches read from disk. Add them through shared-db.
+
+The `wf-001` miss is an outdated answer key: all ten top results contain the word.
 
 ---
 
