@@ -75,13 +75,10 @@ import {
 } from "./ai-tagging-shared.js";
 import { GROUP_SHOT_CHARACTER_ID, customerMatchForms, finishTagResult, isKnownDesigner, isManagerNotTechnicalDesigner } from "./tag-finish.js";
 import { indexBatchResults, nextBatchAction, pollBoundProviderBatch, transientPollDelayMs } from "./ai-tagging-batch-state.js";
-import { CentralAiKeyUnavailableError, getCentralKeyStatus, getSharedPopdamFeature } from "../shared-ai-config.js";
+import { CentralAiKeyUnavailableError, getCentralKeyStatus, requireCentralModels } from "../shared-ai-config.js";
 import { isDirectGeminiBatchModel } from "../gemini-batch.js";
 
 const AI_TIMEOUT_MS = 60_000;
-// Last-resort fallback only, used if admin_config.AI_TASK_MODELS is missing.
-// Kept in sync with the live production primary (see getVisionModels()).
-const DEFAULT_VISION_MODEL = "qwen/qwen3-vl-32b-instruct";
 const SAME_MODEL_STRUCTURED_RETRY_COUNT = 1;
 /** Items applied per dispatch before their outcomes are checkpointed on the job. */
 export const APPLY_CHECKPOINT_ITEMS = 5;
@@ -106,10 +103,7 @@ function humanizeError(raw: string): string {
   return raw;
 }
 
-// ── Read model assignment from admin_config ─────────────────────────────────
-
-let cachedModels: { primary: string; fallback: string | null; providerPin: string | null } | null = null;
-let cacheExpiresAt = 0;
+// ── Read model assignment from the POP Admin Portal ─────────────────────────────────
 
 // Owner ruling 2026-12-13: "gemini was never approved as an image tagging model.
 // route it to Muse Ember 1.1". Batch routes that are down upstream go there too
@@ -137,40 +131,7 @@ export function routeVisionModels<T extends { primary: string; fallback: string 
 }
 
 export async function getVisionModels(): Promise<{ primary: string; fallback: string | null; providerPin: string | null }> {
-  if (cachedModels && Date.now() < cacheExpiresAt) return cachedModels;
-  const sharedFeature = await getSharedPopdamFeature("vision_tagging").catch(() => null);
-  if (sharedFeature?.primary_model) {
-    cachedModels = {
-      primary: sharedFeature.primary_model,
-      fallback: sharedFeature.fallback_model || null,
-      providerPin: sharedFeature.provider_pin || null,
-    };
-    cachedModels = routeVisionModels(cachedModels);
-    cacheExpiresAt = Date.now() + 60_000;
-    return cachedModels;
-  }
-  const client = db();
-  const { data, error } = await withDependencyTimeout(
-    "AI task model config read",
-    client.from("admin_config").select("value").eq("key", "AI_TASK_MODELS").maybeSingle(),
-  );
-  if (error) {
-    logger.warn("ai-tag: model config unavailable; using the last known/default model", { error: error.message });
-    // Keep the last known model instead of silently switching to the default.
-    if (cachedModels) { cacheExpiresAt = Date.now() + 60_000; return cachedModels; }
-  }
-  const models = data?.value as Record<string, string> | null;
-  cachedModels = {
-    primary: models?.vision_tagging || DEFAULT_VISION_MODEL,
-    fallback: models?.vision_tagging_fallback || null,
-    // Optional: pin routing to specific OpenRouter provider slug(s), comma-separated
-    // (e.g. "anthropic" or "anthropic,amazon-bedrock"). When set, fallbacks are
-    // disabled so a flaky endpoint hard-fails instead of silently rerouting.
-    providerPin: models?.vision_tagging_provider || null,
-  };
-  cachedModels = routeVisionModels(cachedModels);
-  cacheExpiresAt = Date.now() + 60_000; // cache 1 min
-  return cachedModels;
+  return routeVisionModels(await requireCentralModels("vision_tagging"));
 }
 
 /** Returns true if the error is specific to the model/provider (not a transient infra failure). */

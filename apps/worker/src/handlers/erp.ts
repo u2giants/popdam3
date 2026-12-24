@@ -9,7 +9,7 @@
 import { db, type DB } from "../supabase.js";
 import { getOpenRouterApiKey } from "../openrouter-key.js";
 import { logger } from "../logger.js";
-import { CentralAiKeyUnavailableError, getCentralKeyStatus, getSharedPopdamFeature } from "../shared-ai-config.js";
+import { CentralAiKeyUnavailableError, getCentralKeyStatus, requireCentralModels } from "../shared-ai-config.js";
 import { centralRouteKey, type ChatMessage } from "../openrouter.js";
 import { getRuntimeModelCapabilities } from "../model-capabilities.js";
 import { executeStructuredOutput } from "../structured-output.js";
@@ -40,16 +40,6 @@ import {
 } from "./erp-subq-batch.js";
 
 const ERP_ITEM_PROMPT_VERSION = "v4";
-const DEFAULT_CLASSIFICATION_MODEL = "anthropic/claude-haiku-4.5";
-/**
- * Product-category sorting models, picked by the 2026-12-08 bake-off
- * (docs/bake-offs/2026-12-08-erp-sorting-decision-model.md): Liquid D1.3 Ultra
- * first, SubQ Snap 1.3 (a separate provider) when it fails. Overridden by
- * AI_TASK_MODELS.erp_classification_batch / erp_classification_batch_fallback.
- */
-export const DEFAULT_SORTING_MODEL = "liquid/d1.3-ultra";
-export const DEFAULT_SORTING_FALLBACK_MODEL = "subq-direct/subq-snap-1.3";
-export const ERP_BATCH_FALLBACK_TASK_KEY = "erp_classification_batch_fallback";
 const DECISION_PROMPT_VERSION = "decision-v2";
 export const ERP_DECISION_INSTRUCTIONS = "Sort this POP Creations home decor product into exactly one category.";
 export const ERP_DECISION_CRITERIA: Record<string, string> = {
@@ -93,68 +83,6 @@ export function validateErpClassification(value: Record<string, unknown>) {
   if (typeof rationale !== "string" || !rationale.trim()) throw new Error("rationale is required");
   return { category, confidence, rationale };
 }
-let cachedClassModel: string | null = null;
-let classCacheExpires = 0;
-
-export async function getClassificationModel(): Promise<string> {
-  if (cachedClassModel && Date.now() < classCacheExpires) return cachedClassModel;
-  const sharedFeature = await getSharedPopdamFeature("text_classification").catch(() => null);
-  if (sharedFeature?.primary_model) {
-    cachedClassModel = sharedFeature.primary_model;
-    classCacheExpires = Date.now() + 60_000;
-    return cachedClassModel;
-  }
-  const client = db();
-  const { data, error } = await client
-    .from("admin_config")
-    .select("value")
-    .eq("key", "AI_TASK_MODELS")
-    .maybeSingle();
-  if (error && cachedClassModel) {
-    // Transient config read failure: keep the last known model.
-    classCacheExpires = Date.now() + 60_000;
-    return cachedClassModel;
-  }
-  const models = data?.value as Record<string, string> | null;
-  cachedClassModel = models?.text_classification || DEFAULT_CLASSIFICATION_MODEL;
-  classCacheExpires = Date.now() + 60_000;
-  return cachedClassModel;
-}
-
-let cachedBatchModel: string | null = null;
-let cachedBatchFallback = DEFAULT_SORTING_FALLBACK_MODEL;
-let batchCacheExpires = 0;
-
-/** Fallback sorting model (AI_TASK_MODELS.erp_classification_batch_fallback, default SubQ Snap 1.3). */
-export async function getBatchFallbackModel(): Promise<string> {
-  await getBatchClassificationModel();
-  return cachedBatchFallback;
-}
-
-/**
- * Batch sorting model (admin_config.AI_TASK_MODELS.erp_classification_batch).
- * Only product-category sorting reads it; the short-description writer keeps
- * using text_classification. Blank means the decision-model default.
- */
-export async function getBatchClassificationModel(): Promise<string> {
-  if (cachedBatchModel !== null && Date.now() < batchCacheExpires) return cachedBatchModel;
-  const { data, error } = await db()
-    .from("admin_config")
-    .select("value")
-    .eq("key", "AI_TASK_MODELS")
-    .maybeSingle();
-  if (error && cachedBatchModel !== null) {
-    batchCacheExpires = Date.now() + 60_000;
-    return cachedBatchModel;
-  }
-  if (error) throw new Error(`Could not read AI_TASK_MODELS: ${error.message}`);
-  const models = data?.value as Record<string, string> | null;
-  cachedBatchModel = (models?.[ERP_BATCH_TASK_KEY] ?? "").trim() || DEFAULT_SORTING_MODEL;
-  cachedBatchFallback = (models?.[ERP_BATCH_FALLBACK_TASK_KEY] ?? "").trim() || DEFAULT_SORTING_FALLBACK_MODEL;
-  batchCacheExpires = Date.now() + 60_000;
-  return cachedBatchModel;
-}
-
 // ── ERP Enrichment ───────────────────────────────────────────────────────────
 
 /** Derive a short card label from an ERP item_description.
@@ -670,11 +598,12 @@ export async function handleClassifyErpCategories(
   canApplyResults?: () => Promise<boolean>,
 ): Promise<BatchResult> {
   const client = db();
-  const batchModel = await getBatchClassificationModel();
+  // Sorting has its own assignment; only the older per-item path reads text_classification.
+  const { primary: batchModel, fallback: batchFallback } = await requireCentralModels(ERP_BATCH_TASK_KEY);
   const useDecision = isDecisionModel(batchModel);
   const useSubq = !useDecision && isSubqDirectModel(batchModel);
-  const fallbackModel = useDecision ? await getBatchFallbackModel() : "";
-  const classificationModel = useSubq || useDecision ? batchModel : await getClassificationModel();
+  const fallbackModel = useDecision ? batchFallback ?? "" : "";
+  const classificationModel = useSubq || useDecision ? batchModel : (await requireCentralModels("text_classification")).primary;
   if (!useSubq && !useDecision && isSubqDirectModel(classificationModel)) {
     // The per-item path would send the SubQ key to OpenRouter.
     return { ok: false, done: false, error: `${classificationModel} cannot sort items one at a time; choose it as the ERP batch sorting model instead` };

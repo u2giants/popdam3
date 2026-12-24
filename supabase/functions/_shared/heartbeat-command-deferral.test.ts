@@ -19,6 +19,17 @@ describe("real heartbeat command deferral", () => {
     expect(record.update_requested_by).toBe("admin");
     expect(writes.filter((x) => x.table === "admin_config")).toEqual([]);
   });
+  it("gives agents only the models the POP Admin Portal allows", async () => {
+    const assignments = [{ feature_key: "pdf_extraction", primary_model: "meta-direct/a", fallback_model: "z-ai/b" }];
+    const old = { AI_TASK_MODELS: { pdf_extraction: "old/model" }, AI_MODEL_POOL: { openrouter: ["old/model", "z-ai/b"] } };
+    const ai = async (allowed: string[]) =>
+      (await run({}, "windows-render", old, { central: { assignments, pool: [{ provider_endpoint: "openrouter", allowed_model_ids: allowed }] } })).response.config.ai;
+    const ticked = await ai(["z-ai/b"]);
+    expect(ticked.ai_task_models).toMatchObject({ pdf_extraction: "meta-direct/a", pdf_extraction_fallback: "z-ai/b" });
+    expect(ticked.model_pool).toEqual({ openrouter: ["z-ai/b"] });
+    expect((await ai([])).ai_task_models.pdf_extraction_fallback).toBe("");
+    expect((await run({}, "windows-render", old)).response.config.ai.model_pool).toBeNull();
+  });
   it("restarts a finished PopSG PDF run after a later crawl, from the Windows agent only", async () => {
     const config = {
       POPSG_PDF_BACKFILL: { status: "completed", started_at: "2026-12-10T20:03:56Z", processed: 1 },

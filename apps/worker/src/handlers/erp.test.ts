@@ -63,9 +63,10 @@ test("ERP keyset paging neither skips nor repeats rows when rows are inserted mi
 });
 
 import { buildErpApplyPayload, parseErpApplyResults, type ErpApplyPlan } from "./erp.js";
-import { setSharedPopdamKeysForTests } from "../shared-ai-config.js";
+import { setCentralModelsForTests, setSharedPopdamKeysForTests } from "../shared-ai-config.js";
 // Provider keys come only from the central store; serve fixtures in its place.
 setSharedPopdamKeysForTests({ meta: "fixture-meta-key", openrouter: "test" });
+setCentralModelsForTests({ text_classification: { primary: "meta-direct/sample-meta-model" }, erp_classification_batch: { primary: "custom/per-item" } });
 
 test("ERP apply payload keeps plan order and fields", () => {
   const plans = [
@@ -272,7 +273,6 @@ test("handleClassifyErpCategories routes meta-direct/* text_classification via M
     switch (url.pathname) {
       case "/rest/v1/admin_config": {
         const keyFilter = url.searchParams.get("key") ?? "";
-        if (keyFilter.includes("AI_TASK_MODELS")) return Response.json({ value: { text_classification: "meta-direct/sample-meta-model", erp_classification_batch: "custom/per-item" } });
         if (keyFilter.includes("META_API_KEY")) return Response.json({ value: "fixture-meta-key" });
         return Response.json(null);
       }

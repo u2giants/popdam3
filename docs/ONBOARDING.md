@@ -471,10 +471,9 @@ Uses a **configurable OpenRouter vision model** (Railway worker default:
 - Licensed/unlicensed determination
 
 Production tagging runs in the persistent Railway worker, not in the legacy
-`supabase/functions/ai-tag` edge function. The active model is read from
-`admin_config.AI_TASK_MODELS.vision_tagging` and cached for 60 seconds; an
-optional `vision_tagging_fallback` can be set there too. Change the active model
-in Settings → AI Models without redeploying. Eligible models must accept image
+`supabase/functions/ai-tag` edge function. The active model and its
+backup are chosen in the POP Admin Portal (Settings → AI Settings → Step 2) and
+take effect within 5 minutes, without redeploying. Eligible models must accept image
 input and return the same `tag_asset` contract through OpenRouter tools,
 JSON-schema structured outputs, or JSON mode. The worker validates that
 `tags`, `ai_description`, and `scene_description` exist before storing a result.

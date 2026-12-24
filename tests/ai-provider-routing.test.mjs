@@ -137,7 +137,7 @@ stub("@supabase/supabase-js", {
         range(start, end) { range = [start, end]; return query; },
         upsert(row) { worker.pending = row.value; return query; },
         single: async () => ({ data: worker.asset, error: null }),
-        maybeSingle: async () => ({ data: key === "AI_TASK_MODELS" ? { value: worker.models } : key === worker.pendingKey ? { value: worker.pending } : null, error: null }),
+        maybeSingle: async () => ({ data: key === worker.pendingKey ? { value: worker.pending } : null, error: null }),
         then(resolve, reject) {
           let data = key === undefined && table === "admin_config"
             ? [{ key: "OPENAI_ROUTE", value: worker.route }] : worker.rows[table] ?? [];
@@ -185,7 +185,7 @@ stub("@anthropic-ai/sdk", { default: class {
 
 process.env.SUPABASE_URL = "http://localhost";
 process.env.SUPABASE_SERVICE_ROLE_KEY = "test";
-const { setSharedPopdamKeysForTests } = await import("../apps/worker/src/shared-ai-config.ts");
+const { setCentralModelsForTests, setSharedPopdamKeysForTests } = await import("../apps/worker/src/shared-ai-config.ts");
 const { setModelRoutesForTests } = await import("../apps/worker/src/ai-endpoint-route.ts");
 const { handleBulkAiTag, routeVisionModels, VISION_ROUTE_TARGET } = await import("../apps/worker/src/handlers/ai-tagging.ts");
 const { handleClassifyErpCategories } = await import("../apps/worker/src/handlers/erp.ts");
@@ -194,10 +194,13 @@ const thumbnail = "https://example.invalid/asset.png";
 
 function setupWorker(t, provider, model, route = "direct") {
   setSharedPopdamKeysForTests({ [provider]: "fixture-key" });
+  // Read live: tests change worker.models between rounds, like a change in the portal.
+  setCentralModelsForTests(new Proxy({}, { get: (_, feature) => worker.models[feature] && { primary: worker.models[feature] } }));
   // OpenAI and Anthropic models go direct unless Central Admin routes them to Straitly.
   setModelRoutesForTests(provider === "straitly" ? [{ model_id: model, provider_endpoint: "straitly-direct" }] : []);
   t.after(() => {
     setSharedPopdamKeysForTests(null);
+    setCentralModelsForTests(null);
     setModelRoutesForTests(null);
   });
   worker = {

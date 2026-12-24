@@ -509,7 +509,7 @@ Moved to [KNOWN_QUIRKS-ai-tagging.md](KNOWN_QUIRKS-ai-tagging.md): vision models
 
 **File**: `apps/worker/src/openrouter.ts` (`withExactoRouting`, applied inside `chatCompletion`).
 
-**What it looks like**: The worker configures bare model slugs (e.g. `qwen/qwen3-vl-32b-instruct`) in `admin_config.AI_TASK_MODELS`, but the model string actually sent to OpenRouter has a `:exacto` suffix appended.
+**What it looks like**: The worker configures bare model slugs (e.g. `qwen/qwen3-vl-32b-instruct`) in the POP Admin Portal, but the model string actually sent to OpenRouter has a `:exacto` suffix appended.
 
 **Actually**: `chatCompletion()` rewrites every request's model through `withExactoRouting()`, which appends OpenRouter's `:exacto` routing variant. Exacto routes each call to the upstream provider endpoint with the best measured tool-calling accuracy for that model. It is a **free virtual variant** — no separate endpoint pool, no price premium.
 

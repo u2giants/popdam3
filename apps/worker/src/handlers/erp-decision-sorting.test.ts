@@ -2,7 +2,7 @@ import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { setModelPoolForTests } from "../model-pool.js";
 import { setProviderRegistryForTests } from "../provider-registry.js";
-import { setSharedPopdamKeysForTests } from "../shared-ai-config.js";
+import { setCentralModelsForTests, setSharedPopdamKeysForTests } from "../shared-ai-config.js";
 
 // Every test loads its own copy of the handler: the chosen models are cached for a minute.
 let copy = 0;
@@ -18,12 +18,13 @@ const wall = () => Response.json({ answers: { answer: { choice: "Wall", probabil
 const down = () => new Response("down", { status: 500 });
 
 function setup(t: TestContext, answer: Answer, options: {
-  keys?: Record<string, string>; pool?: unknown; models?: Record<string, string>;
+  keys?: Record<string, string>; pool?: unknown; models?: Record<string, { primary: string; fallback?: string | null }>;
 } = {}) {
   setSharedPopdamKeysForTests(options.keys ?? { openrouter: "or-key", subq: "subq-key" });
   setModelPoolForTests(options.pool ?? POOL);
   setProviderRegistryForTests({});
-  t.after(() => { setSharedPopdamKeysForTests(null); setModelPoolForTests(null); });
+  setCentralModelsForTests(options.models ?? { erp_classification_batch: { primary: LIQUID, fallback: SNAP } });
+  t.after(() => { setSharedPopdamKeysForTests(null); setModelPoolForTests(null); setCentralModelsForTests(null); });
   const providerCalls: Array<{ host: string; auth: string | null }> = [];
   const saved: Array<Record<string, unknown>> = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -34,7 +35,7 @@ function setup(t: TestContext, answer: Answer, options: {
     }
     switch (url.pathname) {
       case "/rest/v1/admin_config":
-        return Response.json((url.searchParams.get("key") ?? "").includes("AI_TASK_MODELS") ? { value: options.models ?? {} } : null);
+        return Response.json(null);
       case "/rest/v1/plm_item_list":
         return Response.json([1, 2].map((n) => ({
           id: `item-${n}`, source_id: `erp-${n}`, source_system: "coldlion", division_code: "D",
@@ -114,7 +115,7 @@ test("a primary model outside the Model Pool stops the run and never uses the ba
 
 test("a SubQ model chosen for per-item sorting is refused before its key goes anywhere", async (t) => {
   const { providerCalls } = setup(t, wall, {
-    models: { text_classification: "subq-direct/subq-savant-1.4", erp_classification_batch: "custom/per-item" },
+    models: { text_classification: { primary: "subq-direct/subq-savant-1.4" }, erp_classification_batch: { primary: "custom/per-item" } },
   });
   const { handleClassifyErpCategories } = await loadHandler();
   const result = await handleClassifyErpCategories({ status: "running" });
