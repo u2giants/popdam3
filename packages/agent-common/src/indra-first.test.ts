@@ -42,6 +42,9 @@ test("a list ending the stored text or an Indra run is closed by a blank line", 
 
   const ocr = "FILES USED:\nplant-a.ai\n\nWarning not a toy";
   assert.deepEqual(indraOnlyLines("Item 100", ocr), ["FILES USED:", "plant-a.ai", "", "Warning not a toy"]);
+  // A file name already in the stored text is dropped without ending the list.
+  const list = "FILES USED:\nfirst.ai\nplant-a.ai\nsecond.ai\n\nWarning not a toy";
+  assert.deepEqual(indraOnlyLines("Item plant-a.ai", list), ["FILES USED:", "first.ai", "second.ai", "", "Warning not a toy"]);
   assert.deepEqual(indraOnlyLines("Item 100", "Item 100\nBrand new\nItem 100"), ["Brand new"]);
 });
 
