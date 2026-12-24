@@ -7,6 +7,7 @@ import { withDependencyTimeout } from "./bounded-dependency.js";
 import { hashCursorCheckpoint, safeRebuildWatermark } from "./handlers/style-groups.js";
 import { logger } from "./logger.js";
 import { hasSubmissionLeaseReceipt, isGuardedEnvelope } from "./operation-lease.js";
+import { buildResultMessage } from "./operation-progress.js";
 import { getNextAutoResumeAt, isTransientInterruption } from "./operation-retry.js";
 import { db } from "./supabase.js";
 import { alertTerminalFailure, appendTerminalRun, type TerminalRun } from "./terminal-outcomes.js";
@@ -124,6 +125,64 @@ export function nextAutoResumeAt(reason: string, op: OpState): string | undefine
   if (!isTransientInterruption(reason)) return undefined;
   if ((op.auto_resume_attempts ?? 0) >= AUTO_RESUME_MAX_ATTEMPTS) return undefined;
   return getNextAutoResumeAt(Date.now(), op.auto_resume_attempts ?? 0);
+}
+
+// ── The state to save at each turning point ───────────────────────────────────
+
+/** One job's turn with the worker: its stored state, and its position and counts after the last batch. */
+export interface OperationRun {
+  opKey: string;
+  state: OpState;
+  cursor: number | string;
+  progress: Record<string, unknown>;
+  batches: number;
+}
+
+/** The job ended in failure. `fields` are the only other fields that change. */
+export function failedState(state: OpState, reason: string, error: string, fields: Partial<OpState> = {}): OpState {
+  return { ...state, ...fields, status: "failed", interruption_reason_code: reason, error, updated_at: new Date().toISOString() };
+}
+
+/** The job stopped but may be resumed, automatically when the reason is a passing one. */
+export function interruptedState(state: OpState, reason: string, error: string, fields: Partial<OpState> = {}): OpState {
+  return {
+    ...state,
+    ...fields,
+    status: "interrupted",
+    interruption_reason_code: reason,
+    error,
+    next_auto_resume_at: nextAutoResumeAt(reason, state),
+    updated_at: new Date().toISOString(),
+  };
+}
+
+/** A batch error: interrupted when it is a passing problem, failed otherwise. */
+export function stoppedByErrorState(state: OpState, reason: string, error: string, fields: Partial<OpState>): OpState {
+  return isTransientInterruption(reason)
+    ? interruptedState(state, reason, error, fields)
+    : failedState(state, reason, error, { ...fields, next_auto_resume_at: undefined });
+}
+
+/** The checkpoint after a good batch: any earlier error is cleared. */
+export function runningState(state: OpState, at: Pick<OperationRun, "cursor" | "progress">, result: BatchResult): OpState {
+  return {
+    ...state,
+    ...at,
+    status: "running",
+    error: undefined,
+    interruption_reason_code: undefined,
+    next_auto_resume_at: undefined,
+    retry_page_size: undefined,
+    last_stage: result.last_stage,
+    last_stage_started_at: result.last_stage_started_at,
+    last_successful_cursor: at.cursor,
+    updated_at: new Date().toISOString(),
+  };
+}
+
+/** The job is done. */
+export function completedState(opKey: string, state: OpState, at: Pick<OperationRun, "cursor" | "progress">, result: BatchResult): OpState {
+  return { ...runningState(state, at, result), status: "completed", result_message: buildResultMessage(opKey, at.progress) };
 }
 
 // ── Persist single op state ───────────────────────────────────────────────────
