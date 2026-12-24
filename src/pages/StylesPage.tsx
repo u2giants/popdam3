@@ -35,6 +35,8 @@ import { DescriptionBuilderEditor, RowNumberCell, RowNumberHeader, RfqGroupCell 
 
 LicenseManager.setLicenseKey("");
 ModuleRegistry.registerModules([AllCommunityModule, AllEnterpriseModule]);
+const DELETE_ROW_MUTATION_KEY = ["style-row-delete"];
+
 export default function StylesPage() {
   const queryClient = useQueryClient();
   const { call: callAdminApi } = useAdminApi();
@@ -91,7 +93,7 @@ export default function StylesPage() {
     queryFn: () => fetchSavedViews(user?.id, active.name),
     enabled: Boolean(user?.id),
   });
-  const savedViews = savedViewsQuery.data ?? [];
+  const savedViews = useMemo(() => savedViewsQuery.data ?? [], [savedViewsQuery.data]);
   const activeView = savedViews.find((view) => view.id === activeViewId) ?? null;
   const rows = useMemo(() => flattenMasterDataPages(rowsQuery.data?.pages ?? []), [rowsQuery.data?.pages]);
   const { fetchNextPage, hasNextPage, isFetchingNextPage } = rowsQuery;
@@ -360,7 +362,8 @@ export default function StylesPage() {
     onError: (error) => toast.error("Could not add row", { description: error.message }),
   });
 
-  const deleteRow = useMutation({
+  const { mutate: deleteRow } = useMutation({
+    mutationKey: DELETE_ROW_MUTATION_KEY,
     mutationFn: async (row: StyleRow) => {
       const { data, error } = await (supabase as any).rpc("delete_style_tracker_rows", { p_row_ids: [row.id] });
       if (error) throw error;
@@ -381,12 +384,13 @@ export default function StylesPage() {
 
   const requestDeleteRow = useCallback(
     (row: StyleRow) => {
-      if (deleteRow.isPending) return;
+      // Ask the client, not this render: the grid keeps this callback for a long time.
+      if (queryClient.isMutating({ mutationKey: DELETE_ROW_MUTATION_KEY }) > 0) return;
       const sku = String(row.sku ?? "").trim();
       if (!confirm(`Delete this Master Data row${sku ? ` (${sku})` : ""}? This cannot be undone.`)) return;
-      deleteRow.mutate(row);
+      deleteRow(row);
     },
-    [deleteRow],
+    [deleteRow, queryClient],
   );
 
   const resolveCanonical = useMutation({
@@ -833,7 +837,7 @@ export default function StylesPage() {
         },
       })),
     ],
-    [active, isAdmin, customerOptionById, customerOptionsQuery.data, descriptionOptions, designerOptionKeys, designerOptionsQuery.data, factoryOptionsQuery.data, licensorOptionsQuery.data, packagingTypeOptionKeys, packagingTypeOptionsQuery.data, sizeOptionsQuery.data, depthOptionsQuery.data, depthLabels],
+    [active, isAdmin, customerOptionById, customerOptionsQuery.data, descriptionOptions, designerOptionKeys, designerOptionsQuery.data, factoryOptionsQuery.data, licensorOptionsQuery.data, packagingTypeOptionKeys, packagingTypeOptionsQuery.data, sizeOptionsQuery.data, depthOptionsQuery.data, depthLabels, requestDeleteRow],
   );
 
   const loadStatus = masterDataLoadStatus({

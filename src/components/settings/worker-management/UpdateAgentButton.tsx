@@ -83,7 +83,7 @@ export function UpdateAgentButton() {
     } finally {
       if (mountedRef.current) setIsPending(false);
     }
-  }, [call, queryClient]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [call, queryClient]);
 
   // On mount: resume polling if an update was in flight when the user navigated away.
   useEffect(() => {
