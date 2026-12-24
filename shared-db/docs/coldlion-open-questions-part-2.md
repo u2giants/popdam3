@@ -65,14 +65,15 @@ read-when: about to ask ColdLion something or relying on a ColdLion answer in th
 >
 > **All 29 `/vendors` fields were ruled by the owner on 2026-08-19** in
 > [`coldlion-field-decisions-20260819.csv`](coldlion-field-decisions-20260819.csv):
-> **10 ingest, 19 DECLINED.** The ruling was **re-verified against the live feed on
+> **12 ingest, 17 DECLINED** (10 and 19 until 2026-12-24, when the owner asked for `email` and
+> `phoneNo`; see owner rulings §6.19). The ruling was **re-verified against the live feed on
 > 2026-09-03** — the live field-name set is **identical** to the CSV's 29 rows, so the
 > August ruling applies in full and nothing about it is stale.
 >
 > **DECLINED (ruled out — not pending, not undisposed):** `address1`, `address2`,
-> `address3`, `zipCode`, `state`, `email`, `phoneNo`, `faxNo`, `createdUser`, `modUser`,
+> `address3`, `zipCode`, `state`, `faxNo`, `createdUser`, `modUser`,
 > `udf01`–`udf04`, `udfDate01`, `udfDate02`, `payTermCode`, `glCode`, `separateCheck`.
-> Vendor **addresses, zip, state, email and phone are DECLINED**. Never describe any of
+> Vendor **addresses, zip and state are DECLINED**. Never describe any of
 > these as pending, undisposed, or an open owner decision, and never re-ask Albert for them.
 >
 > **`/seasons` is now ALSO ruled** — see the next block. Issues #2180 and #2081 were written

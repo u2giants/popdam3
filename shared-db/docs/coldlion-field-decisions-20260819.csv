@@ -513,9 +513,9 @@ vendors,address2,ignore,75.5,,,
 vendors,city,ingest,69.4,,,
 vendors,state,ignore,6.1,,,
 vendors,zipCode,ignore,60.2,,,
-vendors,phoneNo,ignore,44.9,,,
+vendors,phoneNo,ingest,44.9,,,Albert Hazan 2026-12-24: wanted for the QC pages
 vendors,faxNo,ignore,15.3,,,
-vendors,email,ignore,54.1,,,
+vendors,email,ingest,54.1,,,Albert Hazan 2026-12-24: wanted for the QC pages
 vendors,udf01,ignore,46.9,,,
 vendors,udf02,ignore,0,,,ALWAYS EMPTY in sample
 vendors,udf03,ignore,0,,,ALWAYS EMPTY in sample
