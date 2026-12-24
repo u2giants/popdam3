@@ -17,12 +17,12 @@ import { buildStructuredOutputRequest, buildJsonRepairRequest, failedEndpoints, 
 
 import { handleMetaTagResponse } from "./meta-tag-response-state.js";
 import { isStraitlyForcedModel } from "../straitly-route.js";
-import { isMetaDirectModel } from "../meta-model-api.js";
+import { createStoredMetaResponse, isMetaDirectModel } from "../meta-model-api.js";
 import { isColabDirectModel, markColabConsumerActive, runColabConsumerPage } from "../colab-vision-api.js";
 import { db } from "../supabase.js";
 import { config } from "../config.js";
 import { logger } from "../logger.js";
-import { modelsDuringMetaRefusal } from "../meta-refusal.js";
+import { metaTaggingKey, openRouterTwin, taggingRoute, withMetaRefusalNoted } from "../meta-refusal.js";
 import {
   buildProviderPin,
   centralRouteKey,
@@ -132,11 +132,11 @@ export function routeVisionModels<T extends { primary: string; fallback: string 
 }
 
 export async function getVisionModels(): Promise<{ primary: string; fallback: string | null; providerPin: string | null }> {
-  return modelsDuringMetaRefusal(await configuredVisionModels());
+  return (await taggingRoute(await assignedVisionModels())).models;
 }
 
-/** The assigned models, whether or not Meta is refusing right now. */
-export async function configuredVisionModels() {
+/** The models assigned in central admin, whether or not Meta is refusing right now. */
+export async function assignedVisionModels() {
   return routeVisionModels(await requireCentralModels("vision_tagging"));
 }
 
@@ -1160,9 +1160,13 @@ async function tagSingleAsset(assetId: string, force: boolean, parallelModel?: s
   // endpoints for this file (2026-11-27). One endpoint failing twice, or any
   // failure that is not an endpoint failure, never moves to the backup model.
   const failedOn = primaryResult._failedEndpoints ?? [];
-  const reason = shouldUseBackupModel(rawMsg, failedOn);
+  // Meta's own model through OpenRouter only stands in for a refused Meta account: whatever
+  // stops the call there moves the file to the backup (owner ruling 2026-12-24).
+  const standInFailed = !parallelModel && primaryResult._failedEndpoints !== undefined && !isProviderRulesUnavailable(rawMsg)
+    && openRouterTwin((await assignedVisionModels()).primary) === primaryModel;
+  const reason = shouldUseBackupModel(rawMsg, failedOn) ?? (standInFailed ? "stand_in_failed" : null);
   if (fallbackModel && fallbackModel !== primaryModel && !fallbackModel.trim().endsWith(":batch") && reason) {
-    logger.info(reason === "too_few_tags" ? "ai-tag: primary model returned too few tags — trying backup model" : "ai-tag: primary model failed on two endpoints — trying backup model", { assetId, primaryModel, fallbackModel, failedEndpoints: failedOn, error: rawMsg.slice(0, 200) });
+    logger.info("ai-tag: trying backup model", { reason, assetId, primaryModel, fallbackModel, failedEndpoints: failedOn, error: rawMsg.slice(0, 200) });
     const fallbackResult = await attemptTag(fallbackModel);
     if (fallbackResult.outcome === "tagged") return fallbackResult;
     // Both failed — return the primary error (more informative) with a note
@@ -1270,7 +1274,8 @@ async function handleBulkAiTagPage(
     const ids = Array.isArray(opState.params?.asset_ids) ? opState.params.asset_ids as string[] : null;
     if (requireAssetIds && !ids?.length) return { ok: false, done: true, error: "Single-asset tag operation has no asset ID" };
     return handleMetaTagResponse(opState, {
-      model, apiKey: await getAiTaggingApiKey(model), unavailable: isVisualAnalysisUnavailableError, missing: error => error instanceof AssetMissingError, validate: async (value, binding) => { const repaired = normalizeTagAssetData(value); validateTagAssetData(repaired, "structured"); await validateCharacterReferences(repaired.character_ids, binding); return repaired; },
+      model, apiKey: await metaTaggingKey(opState.external_job?.account_fingerprint),
+      create: (key, ...rest) => withMetaRefusalNoted(key, () => createStoredMetaResponse(key, ...rest)), unavailable: isVisualAnalysisUnavailableError, missing: error => error instanceof AssetMissingError, validate: async (value, binding) => { const repaired = normalizeTagAssetData(value); validateTagAssetData(repaired, "structured"); await validateCharacterReferences(repaired.character_ids, binding); return repaired; },
       apply: async (id, value, model, binding) => {
         const applied = await applyBatchTagResult(id, value, model, undefined, binding);
         if (applied.fileSourcesFailed) logger.warn("ai-tag: file_sources gap on Meta-tagged asset", { assetId: id });

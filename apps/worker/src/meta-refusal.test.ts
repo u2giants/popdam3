@@ -1,28 +1,62 @@
-import { beforeEach, test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { canRestartOnBackup, META_REFUSAL_PAUSE_MS, modelsDuringMetaRefusal, noteMetaRefusal, resetMetaRefusalForTests } from "./meta-refusal.js";
+import { accountFingerprint } from "./batch-provider.js";
+import { DefinitiveBatchRejectionError } from "./batch-submission-error.js";
+import { META_REFUSAL_PAUSE_MS, metaTaggingKey, resetMetaRefusalForTests, taggingRoute, withMetaRefusalNoted } from "./meta-refusal.js";
+import { setModelPoolForTests } from "./model-pool.js";
+import { setSharedPopdamKeysForTests } from "./shared-ai-config.js";
 
 const models = { primary: "meta-direct/muse-ember-1.1", fallback: "z-ai/glm-5.3-flash", providerPin: null };
-beforeEach(() => resetMetaRefusalForTests());
+const viaOpenRouter = { primary: "meta/muse-ember-1.1", fallback: "z-ai/glm-5.3-flash", providerPin: null };
+const refuse = (key: string, status: 400 | 401 | 402 | 403 | 429, at = 0) =>
+  assert.rejects(withMetaRefusalNoted(key, () => Promise.reject(new DefinitiveBatchRejectionError("Meta", status, {})), () => at));
 
-test("a key, billing or limit refusal moves tagging to the backup, and Meta is tried again within 30 minutes", () => {
-  assert.ok(META_REFUSAL_PAUSE_MS <= 30 * 60_000);
-  assert.equal(modelsDuringMetaRefusal(models, 0), models);
+beforeEach(() => {
+  resetMetaRefusalForTests();
+  setSharedPopdamKeysForTests({ meta: "first", "meta-backup": "second" });
+  setModelPoolForTests({ openrouter: ["meta/muse-ember-1.1", "z-ai/glm-5.3-flash"], "meta-direct": ["meta-direct/muse-ember-1.1"] });
+});
+afterEach(() => { setSharedPopdamKeysForTests(null); setModelPoolForTests(null); });
+
+test("each refusal moves one step: first key, second key, OpenRouter, backup", async () => {
+  assert.equal(await metaTaggingKey(undefined, 1), "first");
   for (const status of [401, 402, 403, 429] as const) {
     resetMetaRefusalForTests();
-    noteMetaRefusal({ provider: "Meta", status }, 0);
-    assert.deepEqual(modelsDuringMetaRefusal(models, 1), { primary: "z-ai/glm-5.3-flash", fallback: null, providerPin: null });
-    assert.equal(canRestartOnBackup(models, 1), true);
-    assert.equal(modelsDuringMetaRefusal(models, META_REFUSAL_PAUSE_MS), models);
+    await refuse("first", status);
+    assert.equal(await metaTaggingKey(undefined, 1), "second");
+    assert.deepEqual(await taggingRoute(models, 1), { models, stuck: false });
+    await refuse("second", status);
+    assert.deepEqual(await taggingRoute(models, 1), { models: viaOpenRouter, stuck: false });
   }
+  setModelPoolForTests({ openrouter: ["z-ai/glm-5.3-flash"] });
+  assert.deepEqual((await taggingRoute(models, 1)).models, { primary: "z-ai/glm-5.3-flash", fallback: null, providerPin: null });
+  assert.equal((await taggingRoute({ ...models, fallback: null }, 1)).stuck, true);
 });
 
-test("a rejected request, another provider, or no usable backup changes nothing", () => {
-  noteMetaRefusal({ provider: "Meta", status: 400 }, 0);
-  noteMetaRefusal({ provider: "OpenRouter", status: 402 }, 0);
-  assert.equal(modelsDuringMetaRefusal(models, 1), models);
-  noteMetaRefusal({ provider: "Meta", status: 402 }, 0);
-  for (const other of [{ ...models, fallback: null }, { ...models, fallback: "meta-direct/muse-spark-1.3" }, { ...models, primary: "z-ai/glm-5.3-flash" }]) {
-    assert.equal(modelsDuringMetaRefusal(other, 1), other);
-  }
+test("the first key is tried again within 30 minutes", async () => {
+  assert.ok(META_REFUSAL_PAUSE_MS <= 30 * 60_000);
+  await refuse("first", 402);
+  await refuse("second", 402, 60_000);
+  assert.deepEqual(await taggingRoute(models, META_REFUSAL_PAUSE_MS), { models, stuck: false });
+  assert.equal(await metaTaggingKey(undefined, META_REFUSAL_PAUSE_MS), "first");
+});
+
+test("without a second key, or when Meta only rejects the request, no step is invented", async () => {
+  await refuse("first", 400);
+  assert.equal(await metaTaggingKey(undefined, 1), "first");
+  setSharedPopdamKeysForTests({ meta: "first" });
+  await refuse("first", 402);
+  assert.deepEqual((await taggingRoute(models, 1)).models, viaOpenRouter);
+});
+
+test("a saved answer is fetched with the key that asked for it", async () => {
+  await refuse("first", 402);
+  assert.equal(await metaTaggingKey(accountFingerprint("first"), 1), "first");
+  assert.equal(await metaTaggingKey(accountFingerprint("second"), META_REFUSAL_PAUSE_MS), "second");
+});
+
+test("another assigned model is left alone", async () => {
+  await refuse("first", 402);
+  const other = { ...models, primary: "z-ai/glm-5.3-flash" };
+  assert.deepEqual((await taggingRoute(other, 1)).models, other);
 });
