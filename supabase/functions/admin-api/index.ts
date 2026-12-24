@@ -1315,13 +1315,19 @@ async function handleGetPdfBackfillStatus() {
 
 async function getPopSgPdfCoverage(db: ReturnType<typeof serviceClient>) {
   const statuses = ["pending", "claimed", "extracted", "failed", "skipped"] as const;
-  const [active, ...counts] = await Promise.all([
+  // Count active files only, so the statuses add up to active_pdfs.
+  const activeText = () =>
+    db.from("style_guide_pdf_text").select("style_guide_file_id, style_guide_files!inner(is_active)", { count: "exact", head: true })
+      .eq("style_guide_files.is_active", true);
+  const [active, tooLarge, ...counts] = await Promise.all([
     db.from("style_guide_files").select("id", { count: "exact", head: true })
       .eq("is_active", true).in("file_extension", ["pdf", ".pdf"]),
-    ...statuses.map((status) => db.from("style_guide_pdf_text").select("style_guide_file_id", { count: "exact", head: true }).eq("status", status)),
+    activeText().eq("status", "skipped").like("terminal_reason", "File exceeds%"),
+    ...statuses.map((status) => activeText().eq("status", status)),
   ]);
   return {
     active_pdfs: active.count ?? 0,
+    skipped_too_large: tooLarge.count ?? 0,
     statuses: Object.fromEntries(statuses.map((status, index) => [status, counts[index].count ?? 0])),
   };
 }
