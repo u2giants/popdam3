@@ -1,7 +1,7 @@
 ---
 summary: Issue #470 plan: Audit backlog — efficiency. Read its STATUS first.
 kind: plan
-status: open
+status: done
 read-when: implementing or planning issue work for issue-470
 ---
 
@@ -25,14 +25,14 @@ Production numbers come from the database's own query statistics, complete since
 | # | Step | State | Evidence |
 |---|------|-------|----------|
 | 1 | Relevance search fetches only the page | ✅ live | #838; search check before and after had identical pass counts (runs 42163459589, 42165386707) |
-| 2 | `useStyleGroupAssetCount`: one call instead of paging | ✅ this PR; live proof on #470 | `get_dam_style_group_asset_count` was already in production. Old rule and function gave the same total in all 25 filter and search cases checked, in 11–134 ms. Broad filters needed up to 12 reads. The function compares raw category names, so the caller sends only trimmed, accepted ones |
+| 2 | `useStyleGroupAssetCount`: one call instead of paging | ✅ live #2064 | `get_dam_style_group_asset_count` was already in production. Old rule and function gave the same total in all 25 filter and search cases checked, in 11–134 ms. Broad filters needed up to 12 reads. The function compares raw category names, so the caller sends only trimmed, accepted ones |
 | 3 | `get-filter-options`: one grouped count | ✅ live | #804 work calls `get_dam_asset_taxonomy_counts`: 515 calls in ten days, one each, instead of about 205 queries per uncached call |
 | 4 | Tagging prompt cache; no redundant generation lookup | ✅ live | #764 and #782 (release proof on #470, November 5) |
 | 5 | Order-list status counts in one query | ❌ dropped | Zero calls in ten days. The production function also counts the 88 voided lines the screen excludes, so adopting it would need a database change for no measurable saving |
 | 6 | Sell-through export thumbnails | ✅ live | #764, #770 |
 | 7 | Memoized cards; scanner `lstat` | cards ✅ live; scanner ❌ dropped | A full library walk covers about 436,000 entries in about 85 seconds. One `lstat` costs about 9 microseconds on the NAS, so about 4 seconds a scan. Not worth a bridge release; #766 closed |
 | 8 | Heartbeat `render_queue` prune | ✅ live | #764, #773. 11,029 prunes for 54,365 heartbeats in ten days, 0.4 ms each, about 4 seconds of database time in total. More often than hourly because the timer is per warm instance; cost is negligible |
-| 9 | Audit doc and this STATUS updated; #470 closed | ⬜ after step 2 is proved live | |
+| 9 | Audit doc and this STATUS updated; #470 closed | ✅ closed December 24, 2026 | #470 closing comment |
 
 ---
 
