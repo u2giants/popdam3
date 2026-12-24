@@ -135,6 +135,21 @@ shipping and billing detail). It never sets, promotes, or demotes the CRM
 classification, and a missing match never blocks or downgrades one. A single CRM
 customer may match more than one ColdLion customer code.
 
+## The For Customer field on an item
+
+**Status: Settled.** Authority: Albert Hazan, 2026-12-23 and 2026-12-24 (chat).
+
+Albert, 2026-12-23: "'For Customer' has to be populated from the Customer Table we get from Coldlion + the customer table in CRM and Dflow. it cannot be free text"
+
+- Staff choose For Customer on an item from the shared customer list, which combines ColdLion, CRM and DesignFlow customers. Nobody types a name.
+- It holds at most 32 characters. Albert, 2026-12-24: "255 characters is a bit egregious. make it 32." A longer name is refused when the item is saved.
+
+The item field For Customer is chosen from the shared customer list, which combines ColdLion, CRM and DesignFlow customers. It is never free text. It holds at most 32 characters.
+
+Evidence: docs/business-rules/customers-contacts-and-organizations.md#the-for-customer-field-on-an-item
+
+<!-- kb-decision {"id":"shared-db.for-customer-field-for-customer-on-an-item","kind":"incident","scope":"for-customer-field","authority":"owner","date":"2026-12-24","status":"settled","source":"docs/business-rules/customers-contacts-and-organizations.md#the-for-customer-field-on-an-item","terms":["For Customer","customer on an item","customer name length"],"bindings":[],"includes":["The item field For Customer is chosen from the shared customer list, which combines ColdLion, CRM and DesignFlow customers. It is never free text. It holds at most 32 characters."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ## Ikonick orders are an owner exception
 
 **Status: Settled.** Authority: Albert Hazan, 2026-09-29.
