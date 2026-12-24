@@ -1,5 +1,5 @@
 ---
-summary: Issue #1208 plan: make the backend string validator test prove that both import paths run the same functions, and add the missing undefined-value and named cases from cleanup 18. Read its STATUS first.
+summary: "Issue #1208 plan: prove both import paths of the backend string validators run the same functions, and add the missing cases. Read its STATUS first."
 kind: plan
 status: open
 read-when: implementing issue #1208, or editing supabase/functions/_shared/validators.ts, validators.test.ts or the admin-utils re-export

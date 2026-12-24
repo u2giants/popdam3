@@ -1,5 +1,5 @@
 ---
-summary: "Make the server's check-in completion safely repeatable: a retry of an already-saved check-in must succeed whatever the verification setting is now, without stale fields or extra writes."
+summary: "Make the server's check-in completion safely repeatable: a retry of a saved check-in must succeed, without stale fields or extra writes."
 kind: plan
 status: done
 read-when: "implementing #1116 (helper-api complete-checkin idempotent retry)"

@@ -7,7 +7,7 @@ read-when: implementing or planning issue work for issue-107
 
 # Plan: PopSG complete trustworthy searchable library — open gates 7–10 (u2giants/popdam3#107)
 Issue: https://github.com/u2giants/popdam3/issues/107
-Handoff: [HANDOFF.d/2026-11-04T2145Z-hetz-claude-issue-plans.md](../../HANDOFF.d/2026-11-04T2145Z-hetz-claude-issue-plans.md)
+Handoff: [HANDOFF.d/2026-12-24T1810Z-edge-dev4-claude-autumn-carryover.md](../../HANDOFF.d/2026-12-24T1810Z-edge-dev4-claude-autumn-carryover.md)
 Written 2026-11-04 by Claude (plan only; no implementation started).
 
 Parent plan: [plan_popsg_production_readiness.md](../../plan_popsg_production_readiness.md) — its STATUS table owns gates 1–6 (✅ complete) and the history; this plan covers only its open gates **7 (searchable PDF/source coverage), 8 (comprehensive search), 9 (full production acceptance) and 10 (land, document, retire)**. Semantic search is split out as [#706](https://github.com/u2giants/popdam3/issues/706) → [issue-706 plan](issue-706-popsg-semantic-search-restart-and-acceptance.md); gate 8 here covers only the keyword/Guides live proof and treats #706 as a dependency for the semantic half.

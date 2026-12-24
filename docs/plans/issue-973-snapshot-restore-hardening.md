@@ -1,5 +1,5 @@
 ---
-summary: Issue #973 plan: make restore-from-snapshot single-flight, validate the candidate list, flag truncated version lists, and fix the root-file folder label. Read its STATUS first.
+summary: "Issue #973 plan: single-flight snapshot restore, a validated candidate list, flagged truncated lists, right root-file label. Read its STATUS first."
 kind: plan
 status: open
 read-when: implementing or planning issue work for issue-973, or changing the admin "Older copies" restore feature

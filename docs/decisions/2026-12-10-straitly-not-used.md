@@ -1,5 +1,5 @@
 ---
-summary: "Owner ruling 2026-12-10: Straitly is not used for now (too many errors); admin_config.STRAITLY_ROUTING is \"off\", so non-OpenAI/Anthropic chat models go to OpenRouter."
+summary: "Owner ruling 2026-12-10: Straitly is not used for now (too many errors); non-OpenAI/Anthropic chat models go to OpenRouter."
 kind: decision
 status: current
 read-when: changing STRAITLY_ROUTING, Straitly routing in apps/worker/src/openrouter.ts, or considering Straitly as a provider again

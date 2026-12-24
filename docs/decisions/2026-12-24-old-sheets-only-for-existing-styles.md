@@ -1,5 +1,5 @@
 ---
-summary: "Owner ruling 2026-12-24: tech packs, licensing sheets and costing sheets older than SCAN_MIN_DATE are imported only when their style group already exists in PopDAM; other old files stay out."
+summary: "Owner ruling 2026-12-24: sheets older than SCAN_MIN_DATE are imported only when their style group already exists in PopDAM."
 kind: decision
 status: current
 read-when: changing SCAN_MIN_DATE, the scan date cutoff, or which old files the bridge agent imports

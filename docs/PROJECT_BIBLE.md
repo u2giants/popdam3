@@ -179,7 +179,7 @@ Move detection:
 - preserve tags/metadata
 - write to `asset_path_history`
 
-> ⚠️ **Known failure mode of this design (see `docs/KNOWN_QUIRKS.md` #51, characterized 2026-06-19):** `quick_hash` is a *sampled* hash, so distinct files can collide and byte-identical copied files intentionally share it. Move detection must treat `quick_hash` as a non-unique hint, not an identity key. Before relying on or modifying move detection, preserve the filename/uniqueness/0-byte guards and the bridge-side duplicate-copy bypass.
+> ⚠️ **Known failure mode of this design (see `docs/archive/quirks-fixed-history.md` #51, characterized 2026-06-19):** `quick_hash` is a *sampled* hash, so distinct files can collide and byte-identical copied files intentionally share it. Move detection must treat `quick_hash` as a non-unique hint, not an identity key. Before relying on or modifying move detection, preserve the filename/uniqueness/0-byte guards and the bridge-side duplicate-copy bypass.
 
 ---
 

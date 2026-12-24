@@ -1,5 +1,5 @@
 ---
-summary: Issues #851 and #857 plan: finish the #708 duplicated-code cleanup — one NAS-config hook, the missing behaviour-pinning tests, one stray import, one duplicate test import, and the #708 plan's stale STATUS. Read its STATUS first.
+summary: "Issues #851 and #857 plan: finish the #708 duplicated-code cleanup and its missing behaviour tests. Read its STATUS first."
 kind: plan
 status: open
 read-when: implementing issue #851 or #857, or touching the nas-config queries, pairing codes, admin-api retry helpers, the shared full-text search helpers, the shared agent logger, or the shared Spaces uploader

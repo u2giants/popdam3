@@ -1,5 +1,5 @@
 ---
-summary: "Coordinator + PopDAM plan: stop apps copying data that already lives in the shared database (production orders, characters, licensor/property lists, style-group names, ERP customers)"
+summary: "Coordinator + PopDAM plan: stop apps copying data that already lives in the shared database (orders, characters, licensors, style-group names, customers)."
 kind: plan
 status: current
 read-when: "Working on any copy of shared data in PopDAM, or coordinating the cross-repo 'no copies' effort (parent issue in u2giants/popdam3)"
@@ -7,7 +7,7 @@ read-when: "Working on any copy of shared data in PopDAM, or coordinating the cr
 
 # Plan — Read shared data instead of copying it (coordinator + PopDAM)
 
-Handoff for this plan: [HANDOFF.d/2026-11-23T2010Z-hetz-claude-shared-data-no-copies.md](HANDOFF.d/2026-11-23T2010Z-hetz-claude-shared-data-no-copies.md)
+Handoff for this plan: [HANDOFF.d/2026-12-24T1810Z-edge-dev4-claude-autumn-carryover.md](HANDOFF.d/2026-12-24T1810Z-edge-dev4-claude-autumn-carryover.md)
 
 Sibling plans (one per repository; each stands alone):
 - Shared database: `popcre/shared-db` → `plan_shared_data_no_copies_db.md`

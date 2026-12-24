@@ -7,7 +7,7 @@ read-when: implementing or planning issue work for issue-566
 
 # Plan: Admin UI: pick app roles (viewer/designer/licensing/sales) per user (u2giants/popdam3#566)
 Issue: https://github.com/u2giants/popdam3/issues/566
-Handoff: [HANDOFF.d/2026-11-04T2145Z-hetz-claude-issue-plans.md](../../HANDOFF.d/2026-11-04T2145Z-hetz-claude-issue-plans.md)
+Handoff: [HANDOFF.d/2026-12-24T1810Z-edge-dev4-claude-autumn-carryover.md](../../HANDOFF.d/2026-12-24T1810Z-edge-dev4-claude-autumn-carryover.md)
 Written 2026-11-04 by Claude (plan only; no implementation started).
 
 Parent plan (do not duplicate its STATUS): [plan_user_permissions_designflow_cutover.md](../../plan_user_permissions_designflow_cutover.md) — DesignFlow PLM becomes the single source of truth for users/roles; this picker becomes a frontend to it in its Phase 3 step 7. That plan's Phases 1-2 (DesignFlow API + UI) are ⬜ open with no update since 2026-10-28; nothing here starts them.
@@ -114,7 +114,7 @@ the picker once Albert names their roles, closing #566.
 - Picking a role replaces the current role (single-role set); "No role"
   clears it; the RPC refuses demoting the last administrator and refuses
   self-demotion (2026-10-28 proof on the issue).
-- The 2026-10-28 handoff (`HANDOFF.d/2026-10-28T1820Z-edge-dev-mimo-user-admin-dflow-phase1.md` §0)
+- The 2026-10-28 handoff (`https://github.com/u2giants/popdam3/blob/293e959ec27a17f9efab6c272590235e43d2dc66/HANDOFF.d/2026-10-28T1820Z-edge-dev-mimo-user-admin-dflow-phase1.md` §0)
   states that assigning roles to the role-less staff "is delegated already:
   roles are picked per user in the Settings UI by any administrator… Not an
   owner question." That settles WHO does it (an administrator, not DesignFlow

@@ -401,7 +401,7 @@ Agent reports progress counters throughout (heartbeat + progress endpoint)
 Scan complete → final counters reported
 ```
 
-The two-phase shape is intentional. `quick_hash` is a sampled hash, not a content-unique key; duplicate copies and some different template-derived files can share it. The bridge has live filesystem context for the full scan, so it is responsible for marking repeated `(quick_hash, filename)` identities with `skip_move_detection`. The cloud API then treats hash matching as a guarded move hint, not as a dedupe key. See `docs/KNOWN_QUIRKS.md` #51.
+The two-phase shape is intentional. `quick_hash` is a sampled hash, not a content-unique key; duplicate copies and some different template-derived files can share it. The bridge has live filesystem context for the full scan, so it is responsible for marking repeated `(quick_hash, filename)` identities with `skip_move_detection`. The cloud API then treats hash matching as a guarded move hint, not as a dedupe key. See `docs/archive/quirks-fixed-history.md` #51.
 
 ### Key scan counters
 `files_checked`, `candidates_found`, `ingested_new`, `moved_detected`, `updated_existing`, `errors`, `roots_invalid`, `roots_unreadable`, `dirs_skipped_permission`

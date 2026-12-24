@@ -1,5 +1,5 @@
 ---
-summary: "Finish the Windows 'Open Folder' launcher: a permanent automated test of the handler, a verified download of the handler file, the right site address, and documented installer behaviour."
+summary: "Finish the Windows 'Open Folder' launcher: automated handler test, verified download, right site address, documented installer behaviour."
 kind: plan
 status: done
 read-when: "implementing #1231 (Windows popdam:// folder launcher findings from PR #1230)"

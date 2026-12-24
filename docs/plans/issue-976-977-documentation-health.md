@@ -1,5 +1,5 @@
 ---
-summary: Issues #976 and #977 plan: repair quirk links left dangling by the docs overhaul and clear the weekly documentation keeper's faults, including the outdated toolkit pin that rejects decision records. Read its STATUS first.
+summary: "Issues #976 and #977 plan: repair dangling quirk links and clear the weekly documentation keeper's faults. Read its STATUS first."
 kind: plan
 status: open
 read-when: implementing issue #976 or #977, editing .github/workflows/doc-health.yml, or fixing doc-health faults
@@ -18,14 +18,14 @@ documentation upkeep from the same overhaul, so one plan.
 
 | Step | State | Evidence |
 |---|---|---|
-| 1 Bump the keeper's toolkit pin | ⬜ open | — |
-| 2 Repoint `KNOWN_QUIRKS #51` / `#75` links | ⬜ open | — |
-| 3 Fix "AGENTS.md (this file)" in agents-reference | ⬜ open | — |
-| 4 Fix `plan_shared_data_no_copies.md` header + link | ⬜ open | — |
-| 5 Successor review of the 31-day handoff | ⬜ open | — |
-| 6 Regenerate index; keeper run clean | ⬜ open | — |
+| 1 Bump the keeper's toolkit pin | ✅ done 2026-12-24 | `DOC_HEALTH_TOOLKIT_REF` 2bca3a13 |
+| 2 Repoint `KNOWN_QUIRKS #51` / `#75` links | ✅ done 2026-12-24 | guides now point at `docs/archive/quirks-fixed-history.md`; one code comment in `file-identity.ts` still says KNOWN_QUIRKS |
+| 3 Fix "AGENTS.md (this file)" in agents-reference | ✅ done | PR #1799 |
+| 4 Fix `plan_shared_data_no_copies.md` header + link | ✅ done | header valid; `docs/INDEX.md` lists it |
+| 5 Successor review of old handoffs | ✅ done 2026-12-24 | 25 files dated to 2026-11-23 retired; [carryover](../../HANDOFF.d/2026-12-24T1810Z-edge-dev4-claude-autumn-carryover.md), [lessons](../operational-lessons.md) |
+| 6 Regenerate index; keeper run clean | 🟡 local run clean 2026-12-24 | a clean keeper run on `main` closes #977 |
 
-Fresh session starts at step 1 (planned 2026-11-25). Keeper last run (issue body): Wednesday
+Nothing is left to build once step 6 closes #977. Keeper run when planned (issue body): Wednesday
 November 25, 2026 2:49 PM EST, 32 faults. A local run of the current toolkit on `787c20b8` shows only
 4 — the other 28 (`kind 'decision' is not one of …`) come from the keeper's old pinned toolkit.
 
@@ -72,7 +72,7 @@ editing `docs/archive/` content; other sessions' handoffs beyond the successor r
 - Pointer to `#75` (archive line 384, "## 75. Signed-in Requests Die at 8 Seconds …"): `docs/ORDER_LIST.md:397`.
 - `docs/agents-reference.md:26` — "- `AGENTS.md` (this file)".
 - Local `ai-doc-health --repo .` (current toolkit) faults: `plan_shared_data_no_copies.md` summary >160
-  chars and unreachable; `docs/INDEX.md` stale; `HANDOFF.d/2026-10-25T1537Z-edge-dev-mimo-ai-model-catalog-live-proof.md` 31 days old.
+  chars and unreachable; `docs/INDEX.md` stale; `https://github.com/u2giants/popdam3/blob/293e959ec27a17f9efab6c272590235e43d2dc66/HANDOFF.d/2026-10-25T1537Z-edge-dev-mimo-ai-model-catalog-live-proof.md` 31 days old.
 - `HANDOFF.d/2026-11-22T0211Z-…-scan-closeout-followups.md:189` also links #51 — another session's
   write-once handoff; do not edit.
 

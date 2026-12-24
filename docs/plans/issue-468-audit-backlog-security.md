@@ -7,7 +7,7 @@ read-when: implementing or planning issue work for issue-468
 
 # Plan: Audit backlog: security and authorization (u2giants/popdam3#468)
 Issue: https://github.com/u2giants/popdam3/issues/468
-Handoff: [HANDOFF.d/2026-11-04T2145Z-hetz-claude-issue-plans.md](../../HANDOFF.d/2026-11-04T2145Z-hetz-claude-issue-plans.md)
+Handoff: [HANDOFF.d/2026-12-24T1810Z-edge-dev4-claude-autumn-carryover.md](../../HANDOFF.d/2026-12-24T1810Z-edge-dev4-claude-autumn-carryover.md)
 Written 2026-11-04 by Claude (plan only; no implementation started).
 
 ## STATUS

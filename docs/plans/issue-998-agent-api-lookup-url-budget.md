@@ -1,5 +1,5 @@
 ---
-summary: Issue #998 plan: size agent-api IN-list lookups by the real request URL, in one tested shared helper, for check-changed and hygiene findings. Read its STATUS first.
+summary: "Issue #998 plan: size agent-api IN-list lookups by the real request URL, in one tested shared helper. Read its STATUS first."
 kind: plan
 status: open
 read-when: implementing issue #998, or editing any agent-api lookup that sends a long list of paths or ids in a PostgREST .in() filter

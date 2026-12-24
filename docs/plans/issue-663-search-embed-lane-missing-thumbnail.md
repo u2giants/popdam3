@@ -7,7 +7,7 @@ read-when: implementing or planning issue work for issue-663
 
 # Plan: Review finding: u2giants/popdam3#662 feat(image-embed-worker): durable search-document embed lane (#646 cure d) (u2giants/popdam3#663)
 Issue: https://github.com/u2giants/popdam3/issues/663
-Handoff: [HANDOFF.d/2026-11-04T2145Z-hetz-claude-issue-plans.md](../../HANDOFF.d/2026-11-04T2145Z-hetz-claude-issue-plans.md)
+Handoff: [HANDOFF.d/2026-12-24T1810Z-edge-dev4-claude-autumn-carryover.md](../../HANDOFF.d/2026-12-24T1810Z-edge-dev4-claude-autumn-carryover.md)
 Written 2026-11-04 by Claude (plan only; no implementation started).
 
 Parent plan for the whole image-similarity / GPU-poller feature: [`plan_image_similarity_upload_search.md`](../../plan_image_similarity_upload_search.md) (read its STATUS first; it is complete through Step 7 and this plan does not restate it). The search-document lane itself was issue #646 (closed) and PR #662 (merged as `2043c55d`).

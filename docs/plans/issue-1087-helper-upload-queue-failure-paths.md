@@ -1,5 +1,5 @@
 ---
-summary: "Finish the Helper's crash-safe check-in retry list: an unreadable list must never crash the Helper, blank its window or hide a stuck check-in, then prove a 1.4.16+ Helper in use."
+summary: "Finish the Helper's crash-safe check-in retry list: an unreadable list must never crash the Helper or hide a stuck check-in; prove 1.4.16+ in use."
 kind: plan
 status: open
 read-when: "implementing or proving #1087 (Helper upload queue), or the folded review findings #1128 and #1148"
@@ -105,7 +105,7 @@ Stop-and-ask: if mocking Electron requires changing production module structure.
 
 **Step 5 — Release (lead-only).** Bump `apps/popdam-helper/package.json` version and `HELPER_VERSION` together (test `src/test/helper-version.test.ts` enforces sync). Release body must say installed Helpers update at their next launch. Merge; confirm `Publish PopDAM Helper` workflow green and `latest.yml` serves the new version (`gh release view popdam-helper-latest -R u2giants/popdam3`).
 
-**Step 6 — Live proof (lead-only judgment).** Read-only query on production: `select device_name, helper_version, last_seen_at from public.helper_devices order by last_seen_at desc limit 20;` (columns written by `supabase/functions/helper-api/index.ts:101-102`). Proof = at least one Helper on the new version with a check-in that reached `complete` after its update (`asset_checkouts.checked_in_at` later than that device's update). Post on #1087 with EST times, tick `- [ ] live proof`, close #1087. If no Helper has relaunched, report `Waiting on —` the designer machines with last-seen time; never more than one "still waiting" turn — use the weekly routine named in `HANDOFF.d/2026-11-20T1352Z-hetz-claude-close-nested-priority-issues.md`.
+**Step 6 — Live proof (lead-only judgment).** Read-only query on production: `select device_name, helper_version, last_seen_at from public.helper_devices order by last_seen_at desc limit 20;` (columns written by `supabase/functions/helper-api/index.ts:101-102`). Proof = at least one Helper on the new version with a check-in that reached `complete` after its update (`asset_checkouts.checked_in_at` later than that device's update). Post on #1087 with EST times, tick `- [ ] live proof`, close #1087. If no Helper has relaunched, report `Waiting on —` the designer machines with last-seen time; never more than one "still waiting" turn — use the weekly routine named in `https://github.com/u2giants/popdam3/blob/293e959ec27a17f9efab6c272590235e43d2dc66/HANDOFF.d/2026-11-20T1352Z-hetz-claude-close-nested-priority-issues.md`.
 
 ## 10. Tests required
 

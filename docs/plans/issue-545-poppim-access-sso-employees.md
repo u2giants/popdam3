@@ -7,7 +7,7 @@ read-when: implementing or planning issue work for issue-545
 
 # Plan: PopPIM access missing for @popcre.com employees; revoked personal-login sessions blocking PopDAM search (u2giants/popdam3#545)
 Issue: https://github.com/u2giants/popdam3/issues/545
-Handoff: [HANDOFF.d/2026-11-04T2145Z-hetz-claude-issue-plans.md](../../HANDOFF.d/2026-11-04T2145Z-hetz-claude-issue-plans.md)
+Handoff: [HANDOFF.d/2026-12-24T1810Z-edge-dev4-claude-autumn-carryover.md](../../HANDOFF.d/2026-12-24T1810Z-edge-dev4-claude-autumn-carryover.md)
 Written 2026-11-04 by Claude (plan only; no implementation started).
 
 Related plan (read its STATUS first; do not duplicate it):

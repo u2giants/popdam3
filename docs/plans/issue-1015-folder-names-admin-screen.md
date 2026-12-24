@@ -1,5 +1,5 @@
 ---
-summary: Plan for #1015, #1008, #1013 — fix the Folder Names admin screen (Settings → File Health): admin-only, shows needs-attention folders, typed report, safe paging, honest wording, test coverage. Read its STATUS first.
+summary: "Plan for #1015, #1008, #1013: fix the Folder Names admin screen (admin-only, needs-attention folders, safe paging, honest wording). Read STATUS first."
 kind: plan
 status: open
 read-when: changing src/components/settings/FolderGuardTab.tsx or supabase/functions/_shared/folder-rules/guard.mjs

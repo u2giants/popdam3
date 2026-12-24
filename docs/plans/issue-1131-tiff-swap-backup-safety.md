@@ -1,5 +1,5 @@
 ---
-summary: "Make the Windows agent's TIFF compression swap fail closed: never overwrite an existing backup or _big original, report true errors with a dedicated code, and prove it through the whole job."
+summary: "Make the Windows agent's TIFF compression swap fail closed: never overwrite a backup or _big original, and report true errors."
 kind: plan
 status: open
 read-when: "implementing #1131 (Windows agent TIFF swap / rollback findings from PR #1130)"

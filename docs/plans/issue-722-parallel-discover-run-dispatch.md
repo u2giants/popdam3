@@ -7,7 +7,7 @@ read-when: implementing or planning issue work for issue-722
 
 # Plan: Review finding: u2giants/popdam3#717 Tagging: full run pages through files and steps aside for nightly grouping (#680) (u2giants/popdam3#722)
 Issue: https://github.com/u2giants/popdam3/issues/722
-Handoff: [HANDOFF.d/2026-11-04T2145Z-hetz-claude-issue-plans.md](../../HANDOFF.d/2026-11-04T2145Z-hetz-claude-issue-plans.md)
+Handoff: [HANDOFF.d/2026-12-24T1810Z-edge-dev4-claude-autumn-carryover.md](../../HANDOFF.d/2026-12-24T1810Z-edge-dev4-claude-autumn-carryover.md)
 Written 2026-11-04 by Claude (plan only; no implementation started).
 
 **Drift note (Nov 4, 2026, 5:00 PM EST):** PR #727 merged to `main` at 4:53 PM EST as `4720dd2e` (guard at `apps/worker/src/handlers/ai-tagging.ts` now skips the asset-ID check for discover runs). Treat any step that says "merge #727" as done pending worker heartbeat SHA ≥ `4720dd2e`; re-verify the remaining findings against that commit.

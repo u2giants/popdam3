@@ -44,7 +44,8 @@ Active plans (read STATUS first; do not re-derive completed steps):
 - plan_credential_rotation_20261027.md — CANCELLED by owner ruling 2026-10-27 (on-machine exposure → redact, not rotate); retained as reference for the next real rotation
 - plan_user_permissions_designflow_cutover.md — DesignFlow PLM becomes the single source of truth for users/permissions/roles; CRM/PopPIM/PopDAM settings become frontends; read STATUS first; master issue popcre/designflow-backend#250
 - plan_orderlist_sheets_full_integration.md — completed native Sheets integration; read STATUS for verified delivery and separate held source decisions; its completed session handoff is retired.
-- docs/plans/issue-<n>-*.md — one implementation plan per open GitHub issue (written 2026-11-04; index in HANDOFF.d/2026-11-04T2145Z-hetz-claude-issue-plans.md); read each plan's STATUS first, do not re-derive
+- [docs/operational-lessons.md](operational-lessons.md) — owner rulings and dead ends from the autumn 2026 work; read before bulk changes, scans, tagging runs or search changes
+- docs/plans/issue-<n>-*.md — one implementation plan per open GitHub issue (first written 2026-11-04; listed in [docs/INDEX.md](INDEX.md)); read each plan's STATUS first, do not re-derive
 
 Then load additional docs only when relevant — do **not** ingest every `.md` file:
 

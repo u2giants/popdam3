@@ -1,3 +1,10 @@
+---
+summary: "C-RADIOv4-H versus PopDAM image search trial (2026-10-27, #538): scientific findings and evidence."
+kind: proof
+status: done
+read-when: checking why C-RADIOv4-H was or was not adopted for image similarity
+---
+
 # C-RADIOv4-H versus PopDAM: findings and evidence
 
 Trial performed October 27, 2026, on edge-dev. [Tracking and remaining query-evidence requirement](https://github.com/u2giants/popdam3/issues/538).

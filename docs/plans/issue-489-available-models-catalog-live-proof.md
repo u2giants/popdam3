@@ -7,10 +7,10 @@ read-when: implementing or planning issue work for issue-489
 
 # Plan: Live proof: Available models catalog (capabilities, pricing, Google live list) (u2giants/popdam3#489)
 Issue: https://github.com/u2giants/popdam3/issues/489
-Handoff: [HANDOFF.d/2026-11-04T2145Z-hetz-claude-issue-plans.md](../../HANDOFF.d/2026-11-04T2145Z-hetz-claude-issue-plans.md)
+Handoff: [HANDOFF.d/2026-12-24T1810Z-edge-dev4-claude-autumn-carryover.md](../../HANDOFF.d/2026-12-24T1810Z-edge-dev4-claude-autumn-carryover.md)
 Written 2026-11-04 by Claude (plan only; no implementation started).
 
-Related: [plan_ai_model_interaction_reliability.md](../../plan_ai_model_interaction_reliability.md) (all 9 steps ✅ complete 2026-08-16; historical — it established the capability-driven catalog this UI consumes), [docs/MODEL_RULES.md](../MODEL_RULES.md) (§ Model picker, lines 70-72 describe the Available models catalog, Google live list and pricing fallback), predecessor handoff [HANDOFF.d/2026-10-25T1537Z-edge-dev-mimo-ai-model-catalog-live-proof.md](../../HANDOFF.d/2026-10-25T1537Z-edge-dev-mimo-ai-model-catalog-live-proof.md) (to be retired by the closing commit).
+Related: [plan_ai_model_interaction_reliability.md](../../plan_ai_model_interaction_reliability.md) (all 9 steps ✅ complete 2026-08-16; historical — it established the capability-driven catalog this UI consumes), [docs/MODEL_RULES.md](../MODEL_RULES.md) (§ Model picker, lines 70-72 describe the Available models catalog, Google live list and pricing fallback), predecessor handoff [HANDOFF.d/2026-10-25T1537Z-edge-dev-mimo-ai-model-catalog-live-proof.md](https://github.com/u2giants/popdam3/blob/293e959ec27a17f9efab6c272590235e43d2dc66/HANDOFF.d/2026-10-25T1537Z-edge-dev-mimo-ai-model-catalog-live-proof.md) (to be retired by the closing commit).
 
 ## STATUS
 
@@ -90,7 +90,7 @@ OPEN: whether to post screenshots to GitHub or only the aggregate observations �
 
 **Step 6 — Fix only on contradiction.** Likely candidates and where: Gemini row missing pricing → `findOpenRouterPricing` twins (`admin-api/index.ts:1066`) or `googleTwinCandidates`; Google rows collapsed to one → `fetchGoogleDirectModels` (`:1146`) error path (check Supabase function logs for the Google HTTP status); a non-eligible model in a dropdown → `modelMeetsTaskRequirements`/`modelAllowedForTask`. Each fix: feature branch, failing test first in the matching suite (§10), PR, CI, merge, redeploy, re-run the failed step. Gate: the step that failed now passes on the live page.
 
-**Step 7 — Close.** Post one signed comment on #489 with the numbers from steps 2–5, the header commit, run ids, and cropped screenshots; tick `live proof` on #433, #435, #437 (edit the PR body checklists) and the `- [ ] live proof` line on #489; close #489. Delete `HANDOFF.d/2026-10-25T1537Z-edge-dev-mimo-ai-model-catalog-live-proof.md` in a small docs PR (successor rule) and add a line to `docs/MODEL_RULES.md:72` "Live-verified <date> (#489)". Gate: #489 closed; three PR checklists fully ticked; handoff removed on `main`.
+**Step 7 — Close.** Post one signed comment on #489 with the numbers from steps 2–5, the header commit, run ids, and cropped screenshots; tick `live proof` on #433, #435, #437 (edit the PR body checklists) and the `- [ ] live proof` line on #489; close #489. Delete `https://github.com/u2giants/popdam3/blob/293e959ec27a17f9efab6c272590235e43d2dc66/HANDOFF.d/2026-10-25T1537Z-edge-dev-mimo-ai-model-catalog-live-proof.md` in a small docs PR (successor rule) and add a line to `docs/MODEL_RULES.md:72` "Live-verified <date> (#489)". Gate: #489 closed; three PR checklists fully ticked; handoff removed on `main`.
 
 ## 10. Tests required
 

@@ -1,5 +1,5 @@
 ---
-summary: Plan for #1236 and #1238 — finish "exact disk file names" (#1233): keep path spaces at ingest, reject blank and padded-junk names, make move matching exact at any size, show the exact name on every library screen, and repair stored trimmed names. Read its STATUS first.
+summary: "Plan for #1236 and #1238: finish exact disk file names (#1233) at ingest, in move matching, on every library screen and in stored names."
 kind: plan
 status: open
 read-when: changing how PopDAM stores or shows file names (agent-api ingest, validators, move detection, library name display)

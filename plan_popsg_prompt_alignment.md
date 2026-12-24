@@ -1,5 +1,5 @@
 ---
-summary: Plan to eliminate contradictory PopDAM vs PopSG prompt, schema, and metadata instructions in ai-tag-popsg, enforce Option B2 source-precedence filtering, benchmark frozen N=100 pre-deploy, and gate rollout on Search test set proof.
+summary: "Plan to remove contradictory PopDAM vs PopSG prompt and schema instructions in ai-tag-popsg, benchmark 100 files, and gate rollout on the search test set."
 kind: plan
 status: open
 read-when: Implementing or reviewing ai-tag-popsg prompt, schema, validation, or model-evaluation fixes.

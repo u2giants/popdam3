@@ -171,7 +171,7 @@ Branch `claude/text-embed-hardening-1043`; PR body lists the issues; merge when 
 - Branch + PR; the AI merges; reviews advisory; only data-damage/secret-leak checks may be required (owner ruling 2026-10-30) — the new test step must not be added to required checks.
 - `.github/workflows/*` are protected paths: the automatic fixer never edits them; a person-session must.
 - Never send licensed names, product codes or file ids in eval output, commits, issues or verification files (`docs/SEARCH_EVAL.md`).
-- Never run two scorecards at once or during a release (timings distort; see `HANDOFF.d/2026-11-22T0217Z-edge-dev3-codex-popdam-search-speed.md` §4). Coordinate with that open search-speed work before running step 10's eval.
+- Never run two scorecards at once or during a release (timings distort; see `https://github.com/u2giants/popdam3/blob/293e959ec27a17f9efab6c272590235e43d2dc66/HANDOFF.d/2026-11-22T0217Z-edge-dev3-codex-popdam-search-speed.md` §4). Coordinate with that open search-speed work before running step 10's eval.
 - Deploy is automatic on merge; a bad merge ships within minutes. Rollback: Coolify redeploy of the previous `:<sha>` tag.
 - No host changes by SSH; Coolify owns the app (AGENTS.md → Host changes).
 - Times in EST/EDT.

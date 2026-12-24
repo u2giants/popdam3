@@ -20,7 +20,7 @@ Written 2026-11-25 3:56 PM EST by Claude (plan only).
 | 2. Rewrite the T1 row with T1's own evidence | ⬜ open | `plan_shared_data_no_copies.md` T1 row currently cites migration `20261225091103` (that is S2) and has only 4 cells |
 | 3. Fix the "Fresh session starts at" line (#1335) | ⬜ open | Still says "only C2+C3 (together) then C4 remain" while all 12 rows are done |
 | 4. Retire PopDAM docs for dropped tables | ⬜ open | `docs/SCHEMA.md:259-275` §2.15 still documents `prod_order_sync_runs`, `prod_order_headers_raw`, `prod_order_headers_current`; generated types no longer list them (grep empty 2026-11-25) |
-| 5. Mark the plan and its handoff complete | ⬜ open | plan front-matter `status: current`; handoff `HANDOFF.d/2026-11-23T2010Z-hetz-claude-shared-data-no-copies.md` still `status: current` |
+| 5. Mark the plan and its handoff complete | ⬜ open | plan front-matter `status: current`; handoff `https://github.com/u2giants/popdam3/blob/293e959ec27a17f9efab6c272590235e43d2dc66/HANDOFF.d/2026-11-23T2010Z-hetz-claude-shared-data-no-copies.md` still `status: current` |
 | 6. Check the shared-db sibling plan S2 row | ⬜ open | `popcre/shared-db` `plan_shared_data_no_copies_db.md` — S2 row was open at review time |
 | 7. PR → merge, comment and close #1307 | ⬜ open | — |
 
@@ -99,7 +99,7 @@ Done when: `grep -n 'prod_order_headers\|prod_order_sync_runs' docs/SCHEMA.md` p
 Stop-and-ask: if the section's boundaries differ from lines 259–275.
 
 ### Step 5 — handoff (`helper-ok`)
-Set `status: complete` in `HANDOFF.d/2026-11-23T2010Z-hetz-claude-shared-data-no-copies.md` front-matter only. Done when the doc-health check passes.
+Set `status: complete` in `https://github.com/u2giants/popdam3/blob/293e959ec27a17f9efab6c272590235e43d2dc66/HANDOFF.d/2026-11-23T2010Z-hetz-claude-shared-data-no-copies.md` front-matter only. Done when the doc-health check passes.
 
 ### Step 6 — shared-db sibling (`lead-only`: other repo)
 `gh api repos/popcre/shared-db/contents/plan_shared_data_no_copies_db.md --jq .content | base64 -d | grep -n 'S2'`. If S2 is not ✅ with evidence, open a docs-only PR there (branch, PR, merge per that repo's rules, load `shared-db-change` first even for docs). Done when the row is ✅ with the PR #7018 / run 45314731038 / #6993 proof.

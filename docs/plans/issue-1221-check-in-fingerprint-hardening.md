@@ -1,5 +1,5 @@
 ---
-summary: Issue #1221 plan: stop the shared check-in fingerprint from silently hashing a file that changed mid-read, and guard the Helper's build and release filter against new shared imports. Read its STATUS first.
+summary: "Issue #1221 plan: stop the check-in fingerprint hashing a file that changed mid-read, and guard the Helper build filter. Read its STATUS first."
 kind: plan
 status: open
 read-when: implementing issue #1221, or editing packages/agent-common/src/quick-hash-v1.ts, the Helper's tsconfig.node.json include list, or publish-popdam-helper.yml paths

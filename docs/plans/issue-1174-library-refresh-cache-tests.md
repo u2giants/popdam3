@@ -1,5 +1,5 @@
 ---
-summary: "Issue #1174 plan: prove end to end that the library Refresh and Retry buttons drop the cached ranked search lists and re-read fresh results, and move the style-group cache next to the asset cache. Read its STATUS first."
+summary: "Issue #1174 plan: prove the library Refresh and Retry buttons drop cached ranked search lists and re-read fresh results. Read its STATUS first."
 kind: plan
 status: done
 read-when: "implementing issue #1174, or changing PopDAM library Refresh, Retry or the ranked-list caches in useAssets / useStyleGroups"

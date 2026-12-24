@@ -7,7 +7,7 @@ read-when: implementing or planning issue work for issue-671
 
 # Plan: Review finding: u2giants/popdam3#670 fix(pdf): reject form text in parsed sheet fields (u2giants/popdam3#671)
 Issue: https://github.com/u2giants/popdam3/issues/671
-Handoff: [HANDOFF.d/2026-11-04T2145Z-hetz-claude-issue-plans.md](../../HANDOFF.d/2026-11-04T2145Z-hetz-claude-issue-plans.md)
+Handoff: [HANDOFF.d/2026-12-24T1810Z-edge-dev4-claude-autumn-carryover.md](../../HANDOFF.d/2026-12-24T1810Z-edge-dev4-claude-autumn-carryover.md)
 Written 2026-11-04 by Claude (plan only; no implementation started).
 
 ## STATUS
@@ -40,7 +40,7 @@ Edge functions deploy through `.github/workflows/deploy-supabase.yml` on any cha
 
 ## 3. What triggered this work
 
-PR #670 ("reject form text in parsed sheet fields", head `d0f818fb`) added `accept` filters after the first designer backfill stored junk such as "BATTERY BOX" and "MOCK UP" as designer names (see `HANDOFF.d/2026-11-03T2208Z-hetz-claude-tagging-after-indra-rescan.md` §4). The advisory Muse review of #670 (ai-review run 41665957999) raised five findings; the fixer bot deferred them because the PR was already closed. Albert's Nov 4 comment on the issue (checked against `main` `522e5722`) confirms: N/A placeholder is fixed; still open are spaced asset names, the unchecked wrapped line, the unanchored `FORM_FURNITURE`, and unfiltered `product_size`.
+PR #670 ("reject form text in parsed sheet fields", head `d0f818fb`) added `accept` filters after the first designer backfill stored junk such as "BATTERY BOX" and "MOCK UP" as designer names (see `https://github.com/u2giants/popdam3/blob/293e959ec27a17f9efab6c272590235e43d2dc66/HANDOFF.d/2026-11-03T2208Z-hetz-claude-tagging-after-indra-rescan.md` §4). The advisory Muse review of #670 (ai-review run 41665957999) raised five findings; the fixer bot deferred them because the PR was already closed. Albert's Nov 4 comment on the issue (checked against `main` `522e5722`) confirms: N/A placeholder is fixed; still open are spaced asset names, the unchecked wrapped line, the unanchored `FORM_FURNITURE`, and unfiltered `product_size`.
 
 The Indra rescan this parser serves is **finished**: `admin_config.PDF_BACKFILL` read at 4:46 PM EST Nov 4 shows `status: completed`, 19,434 processed, 1,043 failed, `designers_filled: 7026`, `technical_designers_filled: 3013`, `files_used_added: 3256`. So this fix affects: (a) the requeue of the ~634 live failed files (tracked on #680, PR #718 raises the agent size limit), (b) every future sheet scan, and (c) nothing retroactively — stored `extracted_fields` were produced by the parser as it stood when each batch committed.
 

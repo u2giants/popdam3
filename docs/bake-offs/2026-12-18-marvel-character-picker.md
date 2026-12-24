@@ -1,7 +1,7 @@
 ---
 summary: Eleven-model bake-off picking Marvel characters from artwork; GLM 5.3 Flash and Muse Ember 1.1 lead, and every decision model tested trails them.
 kind: decision
-status: superseded
+status: stale
 read-when: choosing a model to identify licensed characters in artwork, or pre-filling Disney/Marvel submission characters
 ---
 

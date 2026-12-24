@@ -1,5 +1,5 @@
 ---
-summary: "2026-12-10 bake-off for the Master Data / Orders grid AI helper (grid_ai_helper): Claude Haiku 5.5 (low) is the most accurate and safest; GPT-6 Luna (medium, OpenAI direct) is the backup and now live."
+summary: "Master Data / Orders grid AI helper bake-off (2026-12-10): Claude Haiku 5.5 (low) most accurate; GPT-6 Luna (medium) is the backup and now live."
 kind: decision
 status: current
 read-when: changing grid_ai_helper, supabase/functions/_shared/admin-handlers/grid-ai-handler.ts, or GridAiHelperDialog

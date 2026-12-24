@@ -1,5 +1,5 @@
 ---
-summary: PDF AI vision (after Indra) moves from ScaleDown Summarize to GLM 5.3 Flash, with Claude Haiku 5.5 (Anthropic direct) as fallback, after a 13-candidate bake-off.
+summary: "PDF AI vision (after Indra) moves to GLM 5.3 Flash, with Claude Haiku 5.5 (Anthropic direct) as fallback, after a 13-candidate bake-off."
 kind: decision
 status: current
 read-when: changing AI_TASK_MODELS.pdf_extraction or pdf_extraction_fallback
