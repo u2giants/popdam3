@@ -39,6 +39,28 @@ export async function changeAgentRecord(
 }
 
 /**
+ * Applies the same change to every agent's record, or to every agent of one type,
+ * one agent at a time. An agent removed after the list was read is skipped. Returns
+ * the response to send on a failure, or null when every change was saved.
+ */
+export async function changeAllAgentRecords(
+  db: ServiceClient,
+  action: string,
+  change: AgentRecordChange,
+  agentType?: string,
+): Promise<Response | null> {
+  const { data: agents, error } = agentType
+    ? await db.from("agent_registrations").select("id").eq("agent_type", agentType)
+    : await db.from("agent_registrations").select("id");
+  if (error) return agentRecordFailure(action, agentType ? `all ${agentType}` : "all agents", error);
+  for (const agent of agents ?? []) {
+    const result = await changeAgentRecord(db, action, agent.id, change);
+    if (result instanceof Response && result.status !== 404) return result;
+  }
+  return null;
+}
+
+/**
  * Logs a failed read or write of the record and answers 500. Never answer 4xx for
  * a database failure: the agents treat 4xx as permanent and do not try again.
  */
