@@ -493,6 +493,28 @@ def test_service_returns_to_dam_between_sg_documents(monkeypatch):
     assert order == ["dam", "sg", "dam", "sg"]
 
 
+def test_idle_sg_lane_backs_off_and_resumes_when_work_arrives(monkeypatch):
+    p, _calls = _search_poller(monkeypatch, [])
+    now = [1000.0]
+    polls = []
+    ticks = iter([False] * 40)
+    monkeypatch.setattr(p, "connect", lambda: None)
+    monkeypatch.setattr(p, "embed_enabled", lambda: next(ticks))
+    monkeypatch.setattr(poller.Heartbeat, "start", lambda self: None)
+    monkeypatch.setattr(poller.time, "time", lambda: now[0])
+    monkeypatch.setattr(poller.time, "sleep", lambda seconds: now.__setitem__(0, now[0] + seconds))
+
+    def lane_status(claim=None, lane="dam"):
+        if lane == "sg":
+            polls.append(now[0] - 1000)
+            return "empty" if len(polls) == 1 else "claimed"
+        return "empty"
+
+    monkeypatch.setattr(p, "poll_search_lane", lane_status)
+    assert p.run_service() == 0
+    assert polls[:4] == [0, 30, 31, 32]
+
+
 # ---------------------------------------------------------------------------
 # Text-meaning lane (popdam3 #1037 Step 4)
 # ---------------------------------------------------------------------------

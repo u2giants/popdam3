@@ -538,6 +538,9 @@ function stepTimer() {
   };
 }
 
+/** Most failed documents one admin click may requeue. */
+const EMBEDDING_RESET_LIMIT = 1000;
+
 async function handleRequest(req: Request, requestSignal: AbortSignal): Promise<Response> {
   if (req.method !== "POST") return err("Method not allowed", 405);
 
@@ -579,7 +582,9 @@ async function handleRequest(req: Request, requestSignal: AbortSignal): Promise<
         query,
         async (pattern) => await serviceClient().from("style_groups").select("id").ilike("sku", pattern).limit(1),
         embedQueryText,
-        (text) => checkSpelling(text, spellingLookup),
+        // Same punctuation cleanup as the page's keyword terms (expandFallbackTerms): a word
+        // still carrying a comma or bracket counts as known and would never be corrected.
+        (text) => checkSpelling(text.replace(/[(),]/g, " "), spellingLookup),
       );
     } catch {
       return err("Search unavailable. Please try again.", 503);
@@ -640,14 +645,33 @@ async function handleRequest(req: Request, requestSignal: AbortSignal): Promise<
     return json({ ok: true, status: data });
   }
 
+  if (action === "embedding-health") {
+    if (!(await auth.isAdmin())) return err("Admin authorization required", 403);
+    const { data, error } = await serviceClient().rpc("get_search_embedding_health");
+    if (error) {
+      console.error("search embedding health failed", error.message);
+      return err("Search health unavailable", 503);
+    }
+    return json({ ok: true, health: data });
+  }
+
   if (action === "reset-embedding-errors") {
     if (!(await auth.isAdmin())) return err("Admin authorization required", 403);
-    const { data, error } = await serviceClient().rpc("reset_dam_search_embedding_errors", {
-      p_document_type: typeof body.document_type === "string" ? body.document_type : null,
-      p_entity_ids: null,
-    });
+    // The database function resets every unembedded document when given no ids, leased and
+    // picture-less ones included, so name a bounded set of failed, idle ones that can succeed (#760).
+    const documentType = typeof body.document_type === "string" ? body.document_type : null;
+    const db = serviceClient();
+    let failedDocuments = db.from("dam_search_documents").select("entity_id")
+      .is("embedding", null).not("embedding_error", "is", null).not("metadata->>thumbnail_url", "is", null)
+      .or(`embedding_lease_expires_at.is.null,embedding_lease_expires_at.lte.${new Date().toISOString()}`);
+    if (documentType) failedDocuments = failedDocuments.eq("document_type", documentType);
+    const failed = await failedDocuments.limit(EMBEDDING_RESET_LIMIT);
+    if (failed.error) throw failed.error;
+    const ids = (failed.data ?? []).map((row: { entity_id: string }) => row.entity_id);
+    if (!ids.length) return json({ ok: true, reset: 0, limit: EMBEDDING_RESET_LIMIT });
+    const { data, error } = await db.rpc("reset_dam_search_embedding_errors", { p_document_type: documentType, p_entity_ids: ids });
     if (error) throw error;
-    return json({ ok: true, reset: data });
+    return json({ ok: true, reset: data, limit: EMBEDDING_RESET_LIMIT });
   }
 
   if (action === "search") {
@@ -735,7 +759,7 @@ async function handleRequest(req: Request, requestSignal: AbortSignal): Promise<
             !settings
               ? null
               : settings.on
-              ? queryEmbedder.embedAllWithText(initialSemanticTexts)
+              ? queryEmbedder.embedAllWithText(initialSemanticTexts, settings.model)
               : queryEmbedder.embedAll(initialSemanticTexts).then((vectors) => ({ vectors, textVectors: new Map() }))
           )
           : null;
@@ -761,7 +785,7 @@ async function handleRequest(req: Request, requestSignal: AbortSignal): Promise<
           // A failed typed variant fails the search either way (D4); do not pay a second embed for it.
           if (speculative && initialSemanticTexts.some((text) => !speculative.vectors.get(text))) return speculative;
           if (speculative && semanticTexts.every((text) => initialSemanticTexts.includes(text))) return speculative;
-          if (textLeg.on) return queryEmbedder.embedAllWithText(semanticTexts);
+          if (textLeg.on) return queryEmbedder.embedAllWithText(semanticTexts, textLeg.model);
           return queryEmbedder.embedAll(semanticTexts).then((vectors) => ({ vectors, textVectors: new Map() }));
         };
         const [embedded, licensors, namedScope] = await timer.time(

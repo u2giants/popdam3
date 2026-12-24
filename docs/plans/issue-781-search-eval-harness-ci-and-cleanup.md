@@ -1,7 +1,7 @@
 ---
 summary: "Issues #781, #874, #995 plan: scorecard harness tests run in CI, finished resumes send no searches, workflow has no dead conditions. Read STATUS first."
 kind: plan
-status: open
+status: done
 read-when: "changing scripts/search-eval or .github/workflows/search-eval.yml, or wiring script tests into CI; resolving #781, #874 or #995"
 ---
 
@@ -15,13 +15,13 @@ Written 2026-11-25 by Claude (plan only; nothing implemented). Facts checked on 
 
 | # | Step | State | Evidence |
 |---|------|-------|----------|
-| 1 | Make the one platform-dependent assertion portable | ⬜ open | |
-| 2 | Skip the warm-up when nothing is left to search | ⬜ open | |
-| 3 | Run every `scripts/search-eval/*.test.mjs` in CI | ⬜ open | |
-| 4 | Remove dead `steps.guard` conditions and the one-shot label fallback | ⬜ open | |
-| 5 | PR, merge, prove CI runs the tests, close issues | ⬜ open | |
+| 1 | Make the one platform-dependent assertion portable | ✅ done | [PR #2028](https://github.com/u2giants/popdam3/pull/2028) |
+| 2 | Skip the warm-up when nothing is left to search | ✅ done | already on `main` before December 24 (#874 closed) |
+| 3 | Run every `scripts/search-eval/*.test.mjs` in CI | ✅ done | [PR #2028](https://github.com/u2giants/popdam3/pull/2028), CI step "Search scorecard harness tests" |
+| 4 | Remove dead `steps.guard` conditions and the one-shot label fallback | ✅ done | [PR #2028](https://github.com/u2giants/popdam3/pull/2028) |
+| 5 | PR, merge, prove CI runs the tests, close issues | ✅ done | [PR #2028](https://github.com/u2giants/popdam3/pull/2028) |
 
-**Where a fresh session starts:** step 1. All steps are one PR.
+**Finished December 24, 2026.** Nothing left to start here.
 
 ---
 

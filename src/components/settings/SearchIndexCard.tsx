@@ -69,7 +69,7 @@ export function SearchIndexCard() {
             {running ? <Square className="mr-2 h-3.5 w-3.5" /> : <Play className="mr-2 h-3.5 w-3.5" />}
             {running ? "Stop indexing" : op.state.status === "interrupted" ? "Resume indexing" : "Start indexing"}
           </Button>
-          {Boolean(status?.exhausted_documents) && <Button size="sm" variant="outline" onClick={resetErrors}>Requeue terminal errors</Button>}
+          {Boolean(status?.exhausted_documents) && <Button size="sm" variant="outline" onClick={resetErrors}>Requeue up to 1,000 failed documents</Button>}
         </div>
       </CardContent>
     </Card>

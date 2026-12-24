@@ -101,6 +101,24 @@ describe("createQueryEmbedder", () => {
     expect(calls.batch).toEqual([["mat", "rug"]]);
   });
 
+  it("re-embeds a cached text vector that came from another model (#1052)", async () => {
+    let model = "old";
+    const embedBatch = vi.fn(async (texts: string[]) => ({
+      status: "ok" as const,
+      vectors: texts.map(() => [1]),
+      textVectors: texts.map(() => [2]),
+      textModel: model,
+    }));
+    const embedder = createQueryEmbedder({ embedBatch, embedOne: vi.fn() });
+    await embedder.embedAllWithText(["mat"], "old");
+    await embedder.embedAllWithText(["mat"], "old");
+    expect(embedBatch).toHaveBeenCalledTimes(1);
+    model = "new";
+    expect((await embedder.embedAllWithText(["mat"], "new")).textVectors.get("mat")?.model).toBe("new");
+    await embedder.embedAllWithText(["mat"], "new");
+    expect(embedBatch).toHaveBeenCalledTimes(2);
+  });
+
   it("embedAllWithText leaves text vectors null when the service sends none", async () => {
     const embedder = createQueryEmbedder(batchTransport({ status: "ok", vectors: [vector(1)] }));
     const out = await embedder.embedAllWithText(["mat"]);

@@ -67,7 +67,8 @@ SEARCH_LANE_ERROR_COOLDOWN_S = 600      # after a lane error, pause the lane bef
 SG_SEARCH_CLAIM_BATCH = 1
 SG_SEARCH_CLAIM_BATCH_MAX = 32
 SG_SEARCH_ROUND_BUDGET_S = 20.0
-SG_SEARCH_POLL_S = 1.0                  # PopSG lane cadence; throughput is set by the GPU, not this delay
+SG_SEARCH_POLL_S = 1.0                  # PopSG lane cadence while work exists; the GPU sets throughput
+SG_SEARCH_IDLE_POLL_S = 30.0            # cadence after an empty claim (each one costs the database ~15 ms, #804)
 
 # ---------------------------------------------------------------------------
 # Text-meaning lane (dam.search_text_vectors — popdam3 #1037 Step 4).
