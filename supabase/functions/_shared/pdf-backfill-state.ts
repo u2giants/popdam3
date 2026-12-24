@@ -36,3 +36,54 @@ export function isPdfBackfillAutoRecheckDue(
   const last = Date.parse(String(config.last_auto_check_at ?? config.completed_at ?? ""));
   return !Number.isFinite(last) || now.getTime() - last >= PDF_BACKFILL_AUTO_RECHECK_MS;
 }
+
+/** The one agent type that reads the PDF backfill now: Windows when capable, otherwise the bridge. */
+export function pdfBackfillAgentType(windowsBackfillCapable: boolean): "windows-render" | "bridge" {
+  return windowsBackfillCapable ? "windows-render" : "bridge";
+}
+
+/** After a failed count, wait this long before counting again. */
+export const PDF_BACKFILL_AUTO_RETRY_MS = 15 * 60 * 1000;
+
+/** Next PDF_BACKFILL value after an auto re-check. `remaining` is null when the count failed. */
+export function pdfBackfillAfterRecheck(
+  config: Record<string, unknown>,
+  remaining: number | null,
+  now: Date,
+): Record<string, unknown> {
+  if (remaining === null) {
+    return { ...config, last_auto_check_at: new Date(now.getTime() - PDF_BACKFILL_AUTO_RECHECK_MS + PDF_BACKFILL_AUTO_RETRY_MS).toISOString() };
+  }
+  const nowIso = now.toISOString();
+  if (remaining <= 0) return { ...config, last_auto_check_at: nowIso };
+  return {
+    status: "running",
+    started_at: nowIso,
+    completed_at: null,
+    total: remaining,
+    processed: 0,
+    remaining,
+    last_batch_at: null,
+    claimed_by_agent_id: null,
+    claimed_by_agent_name: null,
+    stats: {},
+    files_used_added: 0,
+    auto_started: true,
+  };
+}
+
+/** Whether this asset's page is PDF work this agent is doing now, so it may use paid transcription. */
+export function isActivePdfWork(
+  assetId: string,
+  agentId: string,
+  backfill: Record<string, unknown> | null | undefined,
+  needsBackfill: boolean,
+  sampleRequest: Record<string, unknown> | null | undefined,
+): boolean {
+  // "paused" still counts: the agent finishes the batch it already claimed.
+  const inBackfill = needsBackfill && !isPdfRescanMode(backfill) && ["running", "paused"].includes(String(backfill?.status));
+  const sampleAssets = Array.isArray(sampleRequest?.assets) ? sampleRequest.assets as Array<{ id?: unknown }> : [];
+  const inSample = sampleRequest?.status === "processing" && sampleRequest.claimed_by_agent_id === agentId &&
+    sampleAssets.some((a) => a?.id === assetId);
+  return inBackfill || inSample;
+}

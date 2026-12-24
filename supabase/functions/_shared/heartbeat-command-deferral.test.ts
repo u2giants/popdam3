@@ -5,6 +5,7 @@ import { pickWindowsNasPassword } from "./windows-nas-password.ts";
 import { snapshotCommands } from "./snapshot-requests.ts";
 import { modelPoolRefusal, unpooledAssignments } from "./model-pool-core.ts";
 import { isPdfBackfillAutoRecheckDue } from "./pdf-backfill-state.ts";
+import { pdfVisionModels } from "./pdf-vision-models.ts";
 
 // Execute the real heartbeat against an in-memory Supabase query interface.
 // No Deno server, secrets, live database, or source-pattern expectations.
@@ -101,6 +102,7 @@ async function run(body: Record<string, unknown>, agentType = "windows-render", 
     "unpooledAssignments",
     "modelPoolRefusal",
     "isPdfBackfillAutoRecheckDue",
+    "pdfVisionModels",
     "Deno",
     `const LOG_TAIL_LINES=50, COUNTER_HISTORY_LIMIT=60, WINDOWS_OFFLINE_MS=300000, REQUEST_AGE_MS=300000, DEFAULT_BATCH_SIZE=20, ADAPTIVE_IDLE_SECONDS=30, ADAPTIVE_ACTIVE_SECONDS=5; ${compiled}; return handleHeartbeat;`,
   )(
@@ -116,6 +118,7 @@ async function run(body: Record<string, unknown>, agentType = "windows-render", 
     unpooledAssignments,
     modelPoolRefusal,
     isPdfBackfillAutoRecheckDue,
+    pdfVisionModels,
     { env: { get: () => "" } },
   );
   let response;
