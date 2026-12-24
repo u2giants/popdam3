@@ -41,6 +41,21 @@ begin
   end if;
   v_tables := v_tables + 1;
 
+  -- #4253 retired the old character and licensor lists into the private archive.
+  if to_regclass('dflow_prod.item_character_associations') is not null
+     or to_regclass('dflow_prod.property_character_associations') is not null
+     or to_regclass('dflow_prod.properties_and_characters') is not null
+     or to_regclass('dflow_prod."licenseList"') is not null
+     or to_regclass('core."licenseList"') is not null
+     or to_regclass('archive.designflow_item_character_356') is null
+     or to_regclass('archive.designflow_property_character_356') is null
+     or to_regclass('archive.designflow_properties_and_characters_356') is null
+     or to_regclass('archive.designflow_license_list_356') is null
+     or to_regclass('archive.core_license_list_356') is null then
+    raise exception 'old character and licensor lists are not retired with their recovery tables (#4253)';
+  end if;
+  v_tables := v_tables + 4;
+
   -- #7717: append-only ColdLion inventory ledger; data-sync may read and
   -- insert, never update or delete.
   if to_regclass('dflow_prod.coldlion_inventory_transaction') is null
@@ -135,6 +150,8 @@ begin
     raise exception 'production customer recovery sequence is missing';
   end if;
   v_sequences := v_sequences + 1;
+  -- #4253: item_character_associations and "licenseList" took their own sequences with them.
+  v_sequences := v_sequences + 2;
 
   if v_sequences <> 97 then
     raise exception 'expected 97 frozen dflow_prod baseline sequences, found %', v_sequences;

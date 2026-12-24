@@ -1013,6 +1013,12 @@ FOREIGN_TARGET_MIGRATIONS = {
         "issue": "#7998",
         "note": "Claim #7998. Central AI model routes (core.ai_model_endpoint_route and its DesignFlow resolver) on the DesignFlow non-production project, where the production versions 20261225172041, 20261225172141 and 20261225172344 were never applied. Its own self-check refuses to run where dflow_prod exists; production already has these objects. This is target scope, not retirement.",
     },
+    "20261226163702": {
+        "target": "designflow-nonprod",
+        "project": "DesignFlow sandbox",
+        "issue": "#4253",
+        "note": "Claim #8122 for #4253. Sandbox half of retiring DesignFlow's old character and licensor lists (popcre/designflow-data-syncing#356): archives and drops the dflow copies on the DesignFlow non-production project. Its own self-check refuses to run where dflow_prod exists; the paired production half is 20261226163701, which the shared preview and production lanes promote normally. This is target scope, not retirement.",
+    },
     "20261226160020": {
         "target": "designflow-nonprod",
         "project": "DesignFlow sandbox",
