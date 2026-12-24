@@ -79,9 +79,9 @@ const SO = 7128092;
 const COMPONENTS = ["AA0631P1P01", "AA0631P1P02", "AA063PFPF01", "AA063PFPF02"];
 
 /** Stage one observation of SO 7128092 line 1 with the given components. */
-function stage(run, components) {
+function stage(run, components, startedAt = "now") {
   return `
-insert into coldlion.sync_run (id, started_at) values ('${run}', now());
+insert into coldlion.sync_run (id, started_at) values ('${run}', '${startedAt}');
 with l as (
   insert into coldlion.intake_order_line (sales_order_no, sales_order_line_no, master_item_no, last_seen_run,
     company_code, division_code, customer_code, po_number, line_qty, warehouse_code, line_source_hash)
@@ -110,7 +110,7 @@ test("SO 7128092: renumbering, a moved line and a new mid-set component never dr
   psql(SCHEMA);
 
   // 2026-10-08: ColdLion first sent only AA063PFPF02 (handle component:1).
-  psql(stage(run(), ["AA063PFPF02"]));
+  psql(stage(run(), ["AA063PFPF02"], "2026-10-08T00:00:00Z"));
   write();
   // 2026-10-13: the OrderList consolidation moved that line onto Import PO D3691.
   psql(`insert into plm.production_order (production_order_number) values ('D3691');
@@ -118,7 +118,7 @@ update plm.production_order_line set production_order_id = (select id from plm.p
  where sku = 'AA063PFPF02';`);
   // 2026-10-26: the full set arrives; AA0631P1P01 now sorts first (mid-set
   // insertion before the existing component).
-  psql(stage(run(), COMPONENTS));
+  psql(stage(run(), COMPONENTS, "2026-10-26T00:00:00Z"));
   write();
 
   const lines = linesBySku();
