@@ -23,9 +23,9 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Claim the database objects and read the live definition | ⬜ open | lead-only | none yet |
-| 2 | Add the restricted function and harden the existing one | ⬜ open | lead-only | none yet |
-| 3 | Replace the fixed browser queries with named actions | ⬜ open | helper-ok | none yet |
+| 1 | Claim the database objects and read the live definition | ✅ done | lead-only | [popcre/shared-db#8224](https://github.com/popcre/shared-db/issues/8224) |
+| 2 | Add the restricted function and harden the existing one | 🔄 in progress: not live yet | lead-only | [popcre/shared-db#8231](https://github.com/popcre/shared-db/pull/8231) |
+| 3 | Replace the fixed browser queries with named actions | ✅ in the pull request that changed this row; live proof is step 5 | helper-ok | Old and new counts matched on production data. One count, `orphaned`, stays a constant server-side statement: the query client cannot compare two columns, and the old form ran past the time limit |
 | 4 | Point typed queries at the new function | ⬜ open | lead-only | none yet |
 | 5 | Prove it live | ⬜ open | lead-only | none yet |
 
