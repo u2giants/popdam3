@@ -1,5 +1,5 @@
 import React from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useAdminApi } from "@/hooks/useAdminApi";
 import { usePersistentOperation } from "@/hooks/usePersistentOperation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -12,8 +12,7 @@ import {
 } from "lucide-react";
 import type { RequestOpFn } from "./types";
 import { OP_NAMES, REASON_LABELS, timeAgo } from "./types";
-import { toast } from "sonner";
-import { formatDuration, formatEta, calcRate, ProgressRow } from "./progress-utils";
+import { formatDuration, calcRate, ProgressRow } from "./progress-utils";
 
 // ── Rebuild Status Detail ───────────────────────────────────────────
 
@@ -193,7 +192,6 @@ function RebuildStatusDetail({ state }: { state: { status: string; cursor?: numb
 
 export function StyleGroupsSection({ requestOp }: { requestOp: RequestOpFn }) {
   const { call } = useAdminApi();
-  const queryClient = useQueryClient();
 
   const rebuildOp = usePersistentOperation("rebuild-style-groups");
   const reconcileOp = usePersistentOperation("reconcile-style-group-stats");

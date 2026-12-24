@@ -20,15 +20,7 @@ interface PropertyRow {
   characters: { id: string; name: string }[];
 }
 
-interface LicensorRow {
-  id: string;
-  name: string;
-  external_id: string | null;
-  properties: PropertyRow[];
-}
-
 function TaxonomyApiSection() {
-  const queryClient = useQueryClient();
   const [expandedLicensor, setExpandedLicensor] = useState<string | null>(null);
   const [expandedProperty, setExpandedProperty] = useState<string | null>(null);
 

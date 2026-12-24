@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { CURRENT_APP } from "@/lib/app-mode";
 import { toast } from "sonner";
 import {
-  Download, Server, Plus, Trash2, Package,
+  Download, Server, Trash2, Package,
   Loader2, AlertTriangle, FolderPlus, FolderOpen, Monitor, Apple,
 } from "lucide-react";
 

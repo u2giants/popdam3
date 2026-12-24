@@ -7,14 +7,13 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
-import { RefreshCw, Clock, Loader2, Eye, Search, ChevronLeft, ChevronRight, List, X, Check, EyeOff } from "lucide-react";
+import { RefreshCw, Loader2, Eye, Search, ChevronLeft, ChevronRight, List, X, Check, EyeOff } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 
 // ── ERP Items Browser ────────────────────────────────────────────────
 
 const ALL_CATEGORIES = ["Wall", "Tabletop", "Clock", "Storage", "Workspace", "Floor", "Garden", "Other"] as const;
-type Category = typeof ALL_CATEGORIES[number];
 
 const CATEGORY_BADGE: Record<string, string> = {
   Wall: "bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300",

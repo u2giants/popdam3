@@ -144,6 +144,17 @@ async function fetchPopSGQueryEmbedding(query: string, signal?: AbortSignal) {
   return parsePopSGQueryEmbedding(data);
 }
 
+type PopSGV2PageArgs = [
+  filters: LibraryFilters,
+  sortField: PopSGSortField,
+  sortDirection: SortDirection,
+  page: number,
+  pageSize: PageSize,
+  signal?: AbortSignal,
+];
+
+export async function fetchPopSGV2Page(mode: "guides", ...args: PopSGV2PageArgs): Promise<{ rows: StyleGuideGroup[]; total: number }>;
+export async function fetchPopSGV2Page(mode: "files", ...args: PopSGV2PageArgs): Promise<{ rows: StyleGuideFile[]; total: number }>;
 export async function fetchPopSGV2Page(
   mode: PopSGDisplayMode,
   filters: LibraryFilters,
@@ -184,7 +195,7 @@ export async function fetchPopSGV2Page(
       offset,
       fallbackQuery,
       ...semantic,
-    })).abortSignal(signal);
+    })).abortSignal(signal ?? new AbortController().signal);
     if (error) throw error;
     const payload = parsePopSGV2Payload(data);
     if (payload.result_mode !== mode) {

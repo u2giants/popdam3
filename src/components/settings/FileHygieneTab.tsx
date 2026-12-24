@@ -214,7 +214,7 @@ export default function FileHygieneTab() {
 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
-  const handleRowClick = useCallback((id: string, e: React.MouseEvent) => {
+  const handleRowClick = useCallback((id: string, _e: React.MouseEvent) => {
     setSelectedIds(prev => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);

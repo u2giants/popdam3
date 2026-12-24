@@ -94,4 +94,16 @@ describe("DirectoryBrowserTab latest selection wins", () => {
     expect(screen.getByText("bravo-child")).toBeInTheDocument();
     expect(screen.queryByText("alpha-child")).not.toBeInTheDocument();
   });
+
+  it("keeps waiting when a notification carries no result yet", async () => {
+    render(<DirectoryBrowserTab />);
+    await waitFor(() => expect(countRequests("")).toBe(1));
+
+    act(() => {
+      realtimeHandlers.get("dir-browse-req:")!({ new: { value: null } });
+    });
+    deliver("req:", "", [entry("alpha")]);
+
+    expect(await screen.findByText("alpha")).toBeInTheDocument();
+  });
 });

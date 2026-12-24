@@ -8,6 +8,7 @@ import {
   saveIngestionRules,
 } from "../_shared/admin-handlers/ingestion-rules-handlers.ts";
 import { corsServe, err, json } from "../_shared/http.ts";
+import { changeAgentRecord, changeAllAgentRecords } from "../_shared/agent-metadata.ts";
 import { findRunningConflict } from "../_shared/operation-constants.ts";
 import { serviceClient } from "../_shared/service-client.ts";
 import { isAllowedThumbnailUrl, optionalString, requireString } from "../_shared/validators.ts";
@@ -726,49 +727,12 @@ async function handleTriggerWindowsUpdate(
 ) {
   const agentId = optionalString(body, "agent_id");
   const db = serviceClient();
+  const change = { set: { trigger_update: true, update_requested_by: userId, update_requested_at: new Date().toISOString() } };
 
-  if (agentId) {
-    const { data: agent } = await db
-      .from("agent_registrations")
-      .select("metadata")
-      .eq("id", agentId)
-      .maybeSingle();
-
-    if (!agent) return err("Agent not found", 404);
-
-    const metadata = (agent.metadata as Record<string, unknown>) || {};
-    await db
-      .from("agent_registrations")
-      .update({
-        metadata: {
-          ...metadata,
-          trigger_update: true,
-          update_requested_by: userId,
-          update_requested_at: new Date().toISOString(),
-        },
-      })
-      .eq("id", agentId);
-  } else {
-    const { data: agents } = await db
-      .from("agent_registrations")
-      .select("id, metadata")
-      .eq("agent_type", "windows-render");
-
-    for (const a of agents || []) {
-      const metadata = (a.metadata as Record<string, unknown>) || {};
-      await db
-        .from("agent_registrations")
-        .update({
-          metadata: {
-            ...metadata,
-            trigger_update: true,
-            update_requested_by: userId,
-            update_requested_at: new Date().toISOString(),
-          },
-        })
-        .eq("id", a.id);
-    }
-  }
+  const failed = agentId
+    ? await changeAgentRecord(db, "trigger-windows-update", agentId, change)
+    : await changeAllAgentRecords(db, "trigger-windows-update", change, "windows-render");
+  if (failed instanceof Response) return failed;
 
   return json({ ok: true });
 }

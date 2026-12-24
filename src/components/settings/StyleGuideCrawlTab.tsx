@@ -117,11 +117,11 @@ export default function StyleGuideCrawlTab() {
             )}
           </div>
 
-          {status === "failed" && request?.error && (
+          {status === "failed" && request?.error ? (
             <div className="text-xs text-destructive bg-destructive/10 rounded-md p-2">
               {request.error as string}
             </div>
-          )}
+          ) : null}
 
           {/* Inaccessible roots warning */}
           {(() => {
@@ -161,12 +161,12 @@ export default function StyleGuideCrawlTab() {
             </div>
           </div>
 
-          {lastRun?.roots_scanned && (
+          {lastRun?.roots_scanned ? (
             <div className="text-xs text-muted-foreground">
               <span className="font-medium">Roots scanned:</span>{" "}
               {(lastRun.roots_scanned as string[]).join(", ")}
             </div>
-          )}
+          ) : null}
 
           {/* Toggle file browser */}
           {totalActive > 0 && (
