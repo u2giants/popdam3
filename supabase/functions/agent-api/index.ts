@@ -95,7 +95,7 @@ import {
 import { parseCrawlSeenCount, parseCrawlUpsertIds } from "../_shared/sg-crawl-replies.ts";
 import { failExhaustedSgRenderJobs, persistSgRenderCompletion, SG_RENDER_MAX_ATTEMPTS } from "../_shared/sg-render-completion.ts";
 import { admitOldSheets, isBeforeScanCutoff } from "../_shared/old-sheets.ts";
-import { assignStyleGroup, STYLE_GROUP_ASSIGNMENT_COLUMNS, unassignStyleGroup } from "../_shared/style-group-assignment.ts";
+import { assignStyleGroup, isStrayFile, STYLE_GROUP_ASSIGNMENT_COLUMNS, unassignStyleGroup } from "../_shared/style-group-assignment.ts";
 import { AI_INHERITANCE_COLUMNS, inheritedAiFields, RETIRED_STALE_MARKER, revivalSeenAt, staleRetirementRefusal } from "../_shared/stale-asset-retirement.ts";
 import { findArtworkCopies, IDENTITY_COLUMNS } from "../_shared/surviving-copy.ts";
 import { storeDirBrowseReport } from "../_shared/dir-browse-report.ts";
@@ -1111,6 +1111,7 @@ async function assignToStyleGroup(
       groupFields,
       existingGroup: existing?.group,
       currentStyleGroupId: existing?.styleGroupId,
+      strayFile: isStrayFile(skuFields.sku, sku),
       onAssetUpdate: INDEXED_WRITE_MEASUREMENT
         ? (attempted, succeeded) => logIndexedWriteResult("public.assets", "style-group-assignment", attempted, succeeded)
         : undefined,
