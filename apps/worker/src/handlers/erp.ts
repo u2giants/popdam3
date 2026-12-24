@@ -538,8 +538,8 @@ export function isUnclassifiable(item: { item_description: string | null; style_
   // product code (one word with digits, e.g. "MFZ93SWYD01") is not a description.
   if (!desc) return true;
   // A joined-up label with a real word in it ("8x10-Photo-Frame") is one.
-  if (/^[a-z0-9]+(?:[-_.\/][a-z0-9]+)*$/.test(desc) && /\d/.test(desc)
-    && !/(?:^|[-_.\/])[a-z]{4,}(?=$|[-_.\/])/.test(desc)) return true;
+  if (/^[a-z0-9]+(?:[-_./][a-z0-9]+)*$/.test(desc) && /\d/.test(desc)
+    && !/(?:^|[-_./])[a-z]{4,}(?=$|[-_./])/.test(desc)) return true;
   if (desc === item.source_id?.toLowerCase() || desc === style?.toLowerCase()) return true;
   if (desc.length > 0 && desc.length <= 6 && /^[a-z0-9]+$/i.test(desc)) return true;
   const junkPatterns = [
