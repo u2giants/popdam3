@@ -5,6 +5,8 @@ import { exchangeCode } from "@/lib/authentik";
 import { externalSupabase } from "@/lib/external-supabase";
 import { CURRENT_APP } from "@/lib/app-mode";
 
+// Return page for Authentik sign-in only. Mothballed by owner ruling (December 24, 2026): Microsoft 365 is the company single sign-on.
+// Kept but not in use. See docs/AUTHENTICATION.md, Path 2.
 export default function AuthCallbackPage() {
   const navigate = useNavigate();
   const started = useRef(false);

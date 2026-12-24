@@ -28,7 +28,9 @@ A fresh session starts at the first open row.
 | 3 | Require a verified email and link by id | ✅ done | lead-only | `index.test.ts` beside the endpoint; a new person also needs a pending invitation (section 11) |
 | 4 | Link the existing Authentik accounts | ✅ nothing to do | lead-only | 0 of 53 accounts use the `authentik` provider, so no script was written |
 | 5 | Add a nonce | ✅ done | helper-ok | `src/lib/authentik.test.ts`; Authentik gets the hash, the endpoint gets the original |
-| 6 | Prove it live | ⬜ open until deployed | lead-only | Recorded on the issue. The setting is off, so the proof is the 403 |
+| 6 | Prove it live | ⬜ open | lead-only | [Deployed](https://github.com/u2giants/popdam3/issues/2034#issuecomment-8047120618) and the setting is absent in production; a live request confirming the 403 is still to be made |
+
+**Owner ruling, Albert Hazan, December 24, 2026 (after steps 1 to 5 shipped):** "authentik has been mothballed until further notice. right now everything uses M365 SSO and we're going to keep it that way for the foreseeable future." The code stays and the switch stays off. Where this plan says the route is kept available for compatibility, the ruling replaces that.
 
 ## 1. The goal
 
@@ -203,7 +205,7 @@ Not verified: whether anyone can register in Authentik or change their own email
 
 **Rollback:** Turn the setting off to close the route, or revert the pull request. Saved metadata restores step 4.
 
-**Before the route is ever turned on:** see "Before turning it on" in [docs/AUTHENTICATION.md](../AUTHENTICATION.md).
+**The route stays off** until a new ruling from Albert; see "Before turning it on" in [docs/AUTHENTICATION.md](../AUTHENTICATION.md).
 
 **Open questions:** The answers to step 1. They change urgency and the setting's value, not the design.
 
