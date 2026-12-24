@@ -319,7 +319,6 @@ export function AutoScanSettings() {
 
   const effectiveEnabled = enabled ?? currentConfig.enabled;
   const effectiveInterval = intervalHours ?? currentConfig.interval_hours;
-  const dirty = enabled !== null || intervalHours !== null;
 
   const saveMutation = useMutation({
     mutationFn: () => call("set-config", {

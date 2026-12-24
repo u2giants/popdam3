@@ -1,5 +1,3 @@
-import React from "react";
-
 export function formatDuration(ms: number): string {
   if (ms < 60_000) return `${Math.round(ms / 1000)}s`;
   if (ms < 3_600_000) {

@@ -423,7 +423,6 @@ export function AiTaggingSection({ requestOp }: { requestOp: RequestOpFn }) {
   }
 
   function runTagAndRefresh() {
-    const total = untaggedCount;
     // Start tagging from scratch. If a refresh is already queued/running from a prior
     // "Tag + Propagate" run, reset it first so we don't have a stale queued entry blocking
     // the new flow. The worker enforces OP_CONFLICTS and won't promote propagation until

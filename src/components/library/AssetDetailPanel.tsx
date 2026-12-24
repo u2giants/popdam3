@@ -5,7 +5,6 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Asset } from "@/types/assets";
 import { getAssetDisplayName, getPathDisplayModes, getUserSyncRoot, setUserSyncRoot } from "@/lib/path-utils";
 import { getOpenFolderUri, buildOpenFolderUri, getPreferredPathMode, setPreferredPathMode, type PathMode } from "@/lib/open-folder";
-import { formatFilename } from "@/lib/format-filename";
 import { buildMockupUrl, type MockupRoute } from "@/lib/mockup-tool";
 import { format } from "date-fns";
 import { toast } from "sonner";
@@ -13,7 +12,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import {
   Select,
@@ -116,21 +114,6 @@ function DlRow({ label, children }: { label: string; children: React.ReactNode }
       <dt className="text-xs shrink-0 w-24" style={{ color: "var(--pd-fg-muted)" }}>{label}</dt>
       <dd className="text-xs overflow-x-auto whitespace-nowrap scrollbar-thin" style={{ color: "var(--pd-fg)" }}>{children ?? "—"}</dd>
     </div>
-  );
-}
-
-function CopyIconButton({ value }: { value: string }) {
-  const [copied, setCopied] = useState(false);
-  const copy = async (e: React.MouseEvent) => {
-    e.stopPropagation();
-    await navigator.clipboard.writeText(value);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
-  };
-  return (
-    <Button variant="ghost" size="icon" className="h-6 w-6 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity" onClick={copy}>
-      {copied ? <Check className="h-3 w-3 text-[hsl(var(--success))]" /> : <Copy className="h-3 w-3" />}
-    </Button>
   );
 }
 
