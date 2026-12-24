@@ -212,7 +212,7 @@ export async function handleTriggerScan(
 
 // ── stop-scan ───────────────────────────────────────────────────────
 
-export async function handleStopScan(_body: Record<string, unknown>) {
+export async function handleStopScan(_body: Record<string, unknown>, userId: string) {
   const db = serviceClient();
   const now = new Date().toISOString();
 
@@ -241,6 +241,7 @@ export async function handleStopScan(_body: Record<string, unknown>) {
       updated_at: now,
     },
     updated_at: now,
+    updated_by: userId,
   });
   if (progressErr) return err(progressErr.message, 500);
 
@@ -258,8 +259,9 @@ export async function handleStopScan(_body: Record<string, unknown>) {
       const { error: reqUpdateErr } = await db
         .from("admin_config")
         .update({
-          value: { ...reqVal, status: "canceled", canceled_at: now },
+          value: { ...reqVal, status: "canceled", canceled_at: now, canceled_by: userId },
           updated_at: now,
+          updated_by: userId,
         })
         .eq("key", "SCAN_REQUEST");
       if (reqUpdateErr) return err(reqUpdateErr.message, 500);
