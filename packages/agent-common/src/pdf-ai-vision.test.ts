@@ -119,49 +119,71 @@ test("an unpooled fallback is refused, never substituted", async () => {
   });
 });
 
-test("meta-direct route uses metaApiKey when directPdfVision is absent", async () => {
-  await withFetch({
-    status: "completed",
-    output: [{ type: "message", content: [{ type: "output_text", text: " meta page text " }] }],
-  }, async (calls) => {
-    const cfg: PdfAiVisionConfig = {
-      ...base,
-      metaApiKey: "fixture-meta-key",
-      aiTaskModels: { pdf_extraction: "meta-direct/sample-meta-model" },
-      modelPool: { "meta-direct": ["meta-direct/sample-meta-model"] },
-    };
-    assert.equal(await callPdfAiVision(page, cfg, deps), "meta page text");
-    assert.deepEqual(calls, [{ url: "https://api.meta.ai/v1/responses", model: "sample-meta-model" }]);
-  });
-});
+const metaCfg: PdfAiVisionConfig = { ...base, aiTaskModels: { pdf_extraction: "meta-direct/sample", pdf_extraction_fallback: "z-ai/glm-5.3-flash" },
+  modelPool: { "meta-direct": ["meta-direct/sample"], openrouter: ["z-ai/glm-5.3-flash"] } };
 
-test("meta-direct falls back to pdf_extraction.ai_vision_model_id when pdf_extraction task key is unset", async () => {
-  await withFetch({
-    status: "completed",
-    output: [{ type: "message", content: [{ type: "output_text", text: "sample vision text" }] }],
-  }, async (calls) => {
-    const cfg: PdfAiVisionConfig = {
-      models: [],
-      pdf_extraction: { ai_vision_model_id: "meta-direct/sample-meta-model" },
-      googleApiKey: "",
-      anthropicApiKey: "",
-      metaApiKey: "fixture-meta-key",
-      aiTaskModels: {},
-      modelPool: { "meta-direct": ["meta-direct/sample-meta-model"] },
-    };
-    assert.equal(await callPdfAiVision(page, cfg, deps), "sample vision text");
-    assert.deepEqual(calls, [{ url: "https://api.meta.ai/v1/responses", model: "sample-meta-model" }]);
-  });
-});
-
-test("meta-direct without directPdfVision or metaApiKey fails closed before OpenRouter", async () => {
+test("meta-direct goes through the server route with the selected model, also from the sample setting", async () => {
+  const asked: string[] = [];
+  const directPdfVision = async (_page: Buffer, model: string) => { asked.push(model); return "server text"; };
   await withFetch(ok, async (calls) => {
-    const cfg: PdfAiVisionConfig = {
-      ...base,
-      aiTaskModels: { pdf_extraction: "meta-direct/sample-meta-model" },
-    };
-    await assert.rejects(callPdfAiVision(page, cfg, deps), /no lease/);
+    assert.equal(await callPdfAiVision(page, metaCfg, { ...deps, directPdfVision }), "server text");
+    const sampleOnly = { ...metaCfg, aiTaskModels: {}, pdf_extraction: { ai_vision_model_id: "meta-direct/sample" } };
+    assert.equal(await callPdfAiVision(page, sampleOnly, { ...deps, directPdfVision }), "server text");
+    assert.deepEqual(asked, ["meta-direct/sample", "meta-direct/sample"]);
     assert.deepEqual(calls, []);
+  });
+});
+
+test("a page the server refuses, or no server route, never reaches the fallback provider", async () => {
+  await withFetch(ok, async (calls) => {
+    await assert.rejects(callPdfAiVision(page, metaCfg, deps), /no lease/);
+    for (const status of [401, 403, 409, 503]) {
+      const directPdfVision = async () => { throw Object.assign(new Error("refused"), { status }); };
+      await assert.rejects(callPdfAiVision(page, metaCfg, { ...deps, directPdfVision }), /refused/);
+    }
+    assert.deepEqual(calls, []);
+  });
+});
+
+test("a Meta outage behind the server route still uses the fallback", async () => {
+  await withFetch(ok, async (calls) => {
+    const directPdfVision = async () => { throw Object.assign(new Error("provider failed"), { status: 502 }); };
+    assert.equal(await callPdfAiVision(page, metaCfg, { ...deps, directPdfVision }), "page text");
+    assert.deepEqual(calls.map((c) => c.model), ["z-ai/glm-5.3-flash"]);
+  });
+});
+
+test("a refused or blank primary never triggers a paid fallback", async () => {
+  await withFetch(ok, async (calls) => {
+    // The heartbeat keeps an unpooled primary's id and sends the pool beside it.
+    const unpooled = { ...metaCfg, aiTaskModels: { ...metaCfg.aiTaskModels, pdf_extraction: "qwen/unpooled" } };
+    await assert.rejects(callPdfAiVision(page, unpooled, deps), /MODEL_NOT_IN_POOL/);
+    const blank = { ...metaCfg, aiTaskModels: { ...metaCfg.aiTaskModels, pdf_extraction: "" } };
+    await assert.rejects(callPdfAiVision(page, blank, deps), /no pdf_extraction model/);
+    assert.deepEqual(calls, []);
+  });
+});
+
+test("a cut-off or empty OpenRouter reply is replaced by the fallback", async () => {
+  const original = globalThis.fetch;
+  try {
+    for (const choice of [{ finish_reason: "length", message: { content: "partial" } }, { finish_reason: "stop", message: { content: " " } }]) {
+      const models: string[] = [];
+      globalThis.fetch = (async (_url: RequestInfo | URL, init?: RequestInit) => {
+        models.push(JSON.parse(String(init?.body)).model);
+        return new Response(JSON.stringify({ choices: [models.length === 1 ? choice : ok.choices[0]] }));
+      }) as typeof fetch;
+      const cfg = { ...base, aiTaskModels: { pdf_extraction: "z-ai/glm-5.3-flash", pdf_extraction_fallback: "qwen/backup" } };
+      assert.equal(await callPdfAiVision(page, cfg, deps), "page text");
+      assert.deepEqual(models, ["z-ai/glm-5.3-flash", "qwen/backup"]);
+    }
+  } finally { globalThis.fetch = original; }
+});
+
+test("a Claude refusal with partial text is not a transcription", async () => {
+  await withFetch({ stop_reason: "refusal", content: [{ type: "text", text: "partial" }] }, async () => {
+    const cfg = { ...base, anthropicApiKey: "k", aiTaskModels: { pdf_extraction: "anthropic-direct/claude-sonnet-5-5" } };
+    await assert.rejects(callPdfAiVision(page, cfg, deps), /refused/);
   });
 });
 

@@ -1,11 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildErpItemPrompt, validateErpClassification } from "./erp.js";
+import { buildErpItemPrompt, ERP_DECISION_CRITERIA, validateErpClassification } from "./erp.js";
 import { ERP_OWNER_RULINGS } from "./erp-subq-batch.js";
 
 test("the per-item classification prompt includes the shared owner rulings", () => {
   const prompt = buildErpItemPrompt({ style_number: "S1", item_description: "MDF sign with easel back" }, {});
   assert.ok(prompt.includes(ERP_OWNER_RULINGS));
+});
+
+test("countdown calendars are described as Tabletop and perpetual calendars as Workspace", () => {
+  assert.match(ERP_DECISION_CRITERIA.Tabletop, /countdown calendars/);
+  assert.doesNotMatch(ERP_DECISION_CRITERIA.Tabletop, /perpetual calendars/);
+  assert.match(ERP_DECISION_CRITERIA.Workspace, /perpetual calendars/);
+  assert.doesNotMatch(ERP_DECISION_CRITERIA.Workspace, /countdown/);
+  assert.match(ERP_OWNER_RULINGS, /Countdown calendars are Tabletop/);
 });
 
 test("ERP classification accepts a complete valid result", () => {

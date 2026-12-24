@@ -789,6 +789,7 @@ class Poller:
         text_wait = config.TEXT_POLL_S
         last_search = 0.0
         last_sg = 0.0
+        sg_wait = config.SG_SEARCH_POLL_S
         sg_cooldown_until = 0.0
         while True:
             try:
@@ -814,11 +815,12 @@ class Poller:
                     if self.poll_search_lane() == "error":
                         self.search_cooldown_until = time.time() + config.SEARCH_LANE_ERROR_COOLDOWN_S
                 if not self.args.no_search_lane and time.time() >= sg_cooldown_until \
-                        and time.time() - last_sg >= config.SG_SEARCH_POLL_S:
+                        and time.time() - last_sg >= sg_wait:
                     last_sg = time.time()
                     status = self.poll_search_lane(self.claim_sg_docs, lane="sg")
                     if status == "error":
                         sg_cooldown_until = time.time() + config.SEARCH_LANE_ERROR_COOLDOWN_S
+                    sg_wait = config.SG_SEARCH_POLL_S if status == "claimed" else config.SG_SEARCH_IDLE_POLL_S
                 if not self.args.no_text_lane and time.time() >= self.text_cooldown_until \
                         and time.time() - last_text >= text_wait:
                     last_text = time.time()

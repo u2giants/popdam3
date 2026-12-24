@@ -40,6 +40,7 @@ async function dam(query, pass = null) {
   const t = now();
   const { timing } = await vp("/functions/v1/dam-search-ai", {
     action: "search", query, limit: 50, offset: 0, filters: {}, min_rank: 0, document_types: ["style_group"],
+    include_facets: false, // same as run.mjs and the library page
   }, true);
   const steps = { end_to_end: now() - t };
   for (const part of (timing ?? "").split(",")) {

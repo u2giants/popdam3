@@ -33,7 +33,8 @@ export interface AgentApiTransportOptions {
 }
 
 export interface AgentApiTransport {
-  callApi(action: string, payload?: Record<string, unknown>, timeoutMs?: number): Promise<Record<string, unknown>>;
+  /** `attempts` overrides maxAttempts, e.g. 1 for a paid call. HTTP errors carry a numeric `status`. */
+  callApi(action: string, payload?: Record<string, unknown>, timeoutMs?: number, attempts?: number): Promise<Record<string, unknown>>;
   /** Heartbeat delay suggestion that grows with consecutive auth failures. */
   suggestedHeartbeatDelayMs(): number;
   /** True once a 401 has been seen and no call has succeeded since. */
@@ -56,6 +57,10 @@ export function createAgentApiTransport(options: AgentApiTransportOptions): Agen
     return consecutiveAuthFailures > 0;
   }
 
+  function httpError(action: string, status: number, text: string): Error {
+    return Object.assign(new Error(`agent-api ${action} returned ${status}: ${text}`), { status });
+  }
+
   function noteAuthFailure(action: string, status: number, text: string): never {
     consecutiveAuthFailures++;
     const delayMs = suggestedHeartbeatDelayMs();
@@ -65,7 +70,7 @@ export function createAgentApiTransport(options: AgentApiTransportOptions): Agen
       // Response body is the public error message (never the key).
       error: text.slice(0, 200),
     });
-    throw new Error(`agent-api ${action} returned ${status}: ${text}`);
+    throw httpError(action, status, text);
   }
 
   function noteAuthSuccess(): void {
@@ -76,12 +81,13 @@ export function createAgentApiTransport(options: AgentApiTransportOptions): Agen
     action: string,
     payload: Record<string, unknown> = {},
     timeoutMs?: number,
+    attempts: number = maxAttempts,
   ): Promise<Record<string, unknown>> {
     const body = JSON.stringify({ action, ...payload });
     const effectiveTimeoutMs = timeoutMs === undefined ? options.defaultTimeoutMs : timeoutMs;
     let lastError: Error | null = null;
 
-    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    for (let attempt = 1; attempt <= attempts; attempt++) {
       try {
         const res = await fetch(options.getUrl(), {
           method: "POST",
@@ -101,13 +107,13 @@ export function createAgentApiTransport(options: AgentApiTransportOptions): Agen
             noteAuthFailure(action, res.status, text);
           }
           if (res.status >= 400 && res.status < 500) {
-            throw new Error(`agent-api ${action} returned ${res.status}: ${text}`);
+            throw httpError(action, res.status, text);
           }
           // Retry server errors (5xx)
-          lastError = new Error(`agent-api ${action} returned ${res.status}: ${text}`);
-          if (attempt < maxAttempts) {
+          lastError = httpError(action, res.status, text);
+          if (attempt < attempts) {
             const delay = Math.min(5000, baseDelay * Math.pow(2, attempt - 1));
-            logger.warn(`agent-api ${action} returned ${res.status}, retrying in ${delay}ms (attempt ${attempt}/${maxAttempts})`);
+            logger.warn(`agent-api ${action} returned ${res.status}, retrying in ${delay}ms (attempt ${attempt}/${attempts})`);
             await new Promise((r) => setTimeout(r, delay));
             continue;
           }
@@ -126,14 +132,14 @@ export function createAgentApiTransport(options: AgentApiTransportOptions): Agen
         if (e instanceof Error && e.message.startsWith("agent-api")) throw e;
         // Network error — retry
         lastError = e as Error;
-        if (attempt < maxAttempts) {
+        if (attempt < attempts) {
           const delay = Math.min(5000, baseDelay * Math.pow(2, attempt - 1));
-          logger.warn(`agent-api ${action} network error, retrying in ${delay}ms (attempt ${attempt}/${maxAttempts})`, { error: (e as Error).message });
+          logger.warn(`agent-api ${action} network error, retrying in ${delay}ms (attempt ${attempt}/${attempts})`, { error: (e as Error).message });
           await new Promise((r) => setTimeout(r, delay));
         }
       }
     }
-    throw lastError ?? new Error(`agent-api ${action} failed after ${maxAttempts} attempts`);
+    throw lastError ?? new Error(`agent-api ${action} failed after ${attempts} attempts`);
   }
 
   return { callApi, suggestedHeartbeatDelayMs, isAuthFailure };

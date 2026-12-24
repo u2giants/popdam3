@@ -1,7 +1,7 @@
 ---
-summary: Plan for #1328 (with folded #1354), #979 (with folded #968), #970 and #1007's STATUS finding — make the folder-shortening plan, handoffs and evidence records tell the truth, and fix the two Phase 3 code leftovers (workflow folder map merge, tag-filter test). Read its STATUS first.
+summary: Plan for #1328, #979, #970 and #1007 (done): folder-shortening records corrected and two Phase 3 code leftovers fixed.
 kind: plan
-status: open
+status: done
 read-when: correcting folder-shortening (#963) records or STATUS, or changing WORKFLOW_FOLDER_MAP handling in metadata-derivation
 ---
 
@@ -19,17 +19,19 @@ Written 2026-11-25 (3:55 PM EST) by Claude (plan only; no implementation started
 
 ## STATUS
 
+**Finished 2026-12-24.** Steps 5, 7 and 8 had already landed with #979 and #970.
+
 | # | Step | State | Evidence |
 |---|------|-------|----------|
-| 1 | Re-confirm; read the truncated finding 7 of #1328 | ⬜ open | |
-| 2 | Parent plan: STATUS paragraph, summary line, Phase 5 row, 90-day sentences | ⬜ open | |
-| 3 | `docs/deployment.md` retention; regenerate `docs/INDEX.md` | ⬜ open | |
-| 4 | Pilot run log: append the watch record (with its gaps) | ⬜ open | |
-| 5 | Errata on the live-proof and baseline records | ⬜ open | |
-| 6 | Old handoffs: mark superseded via a pointer, not edits | ⬜ open | |
-| 7 | Code: merge WORKFLOW_FOLDER_MAP over defaults | ⬜ open | |
-| 8 | Code: tag-filter test for the new folder words | ⬜ open | |
-| 9 | PR, CI, merge, comment and close issues | ⬜ open | |
+| 1 | Re-confirm; read the truncated finding 7 of #1328 | ✅ done | finding 7 of #1328 is cut off in the issue, the PR comment and the review run log; its text no longer exists |
+| 2 | Parent plan: STATUS paragraph, summary line, Phase 5 row, 90-day sentences | ✅ done | parent plan STATUS |
+| 3 | `docs/deployment.md` retention; regenerate `docs/INDEX.md` | ✅ done | `docs/deployment.md` pg_cron table says 400 days |
+| 4 | Pilot run log: append the watch record (with its gaps) | ✅ done | `verification/folder-shortening/run-pilot-desperate-6859574e.md` watch section |
+| 5 | Errata on the live-proof and baseline records | ✅ done | live proof: #979 (PR #1808); baseline: its Errata section |
+| 6 | Old handoffs: mark superseded via a pointer, not edits | ✅ done | supersession line at the top of the parent plan |
+| 7 | Code: merge WORKFLOW_FOLDER_MAP over defaults | ✅ done | #970; `metadata-derivation.ts` merges over the defaults |
+| 8 | Code: tag-filter test for the new folder words | ✅ done | #970; `tag-finish.test.ts` |
+| 9 | PR, CI, merge, comment and close issues | ✅ done | evidence on #1328 |
 
 **Where a fresh session starts:** step 1.
 

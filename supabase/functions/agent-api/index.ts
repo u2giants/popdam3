@@ -58,7 +58,7 @@ import { isExcludedRelativePath, JUNK_FILENAMES } from "../_shared/path-filters.
 import { talentLikenessFromFilename } from "../_shared/talent-likeness.ts";
 import { corsServe, err, json } from "../_shared/http.ts";
 import { serviceClient } from "../_shared/service-client.ts";
-import { centralKeyError, getSharedPopdamRuntimeConfig, loadCentralPopdamKeys } from "../_shared/shared-ai-config.ts";
+import { centralKeyError, loadCentralPopdamKeys } from "../_shared/shared-ai-config.ts";
 import { createHiresBackfillSelector, knownDimensions } from "../_shared/hires-backfill.ts";
 import { persistDamRenderCompletion } from "../_shared/dam-render-completion.ts";
 import { writeWithRetry } from "../_shared/sg-render-completion.ts";
@@ -69,7 +69,16 @@ import { type DerivedMetadata, deriveMetadataFromPath, getCachedConfig } from ".
 import { type LicensingResolution, resolveAuthoritativeLicensing } from "../_shared/licensing-resolution.ts";
 import { markAiIgnored } from "../_shared/mark-ai-ignored.ts";
 import { sha256Hex, toHex } from "../_shared/crypto.ts";
-import { isPdfBackfillAutoRecheckDue, isPdfBackfillComplete, isPdfRescanMode, isPdfRescanQuietHour } from "../_shared/pdf-backfill-state.ts";
+import {
+  isActivePdfWork,
+  isPdfBackfillAutoRecheckDue,
+  isPdfBackfillComplete,
+  isPdfRescanMode,
+  isPdfRescanQuietHour,
+  pdfBackfillAfterRecheck,
+  pdfBackfillAgentType,
+} from "../_shared/pdf-backfill-state.ts";
+import { pdfVisionModels, pdfVisionModelToRun } from "../_shared/pdf-vision-models.ts";
 import { parsePdfSheetFields } from "../_shared/pdf-sheet-fields.ts";
 import { assertPopSgPdfVisionLease, transcribePopSgPdfPage, validatePopSgPdfPage } from "../_shared/popsg-pdf-vision.ts";
 import {
@@ -458,46 +467,6 @@ async function handleHeartbeat(
     const { data: zPass, error: zPassErr } = await db.rpc("get_render_z_nas_password");
     if (zPassErr) console.error("get_render_z_nas_password failed:", zPassErr.message);
     else configMap.WINDOWS_AGENT_NAS_PASS = pickWindowsNasPassword(zPass, configMap.WINDOWS_AGENT_NAS_PASS);
-
-    // New tech packs / licensing sheets keep arriving after a backfill finishes; nothing
-    // else restarts it. Hourly, re-count and restart a finished run when new ones exist.
-    const bf = configMap.PDF_BACKFILL as Record<string, unknown> | undefined;
-    if (isPdfBackfillAutoRecheckDue(bf, new Date())) {
-      const { data: remainingCount, error: remainingErr } = await db.rpc("count_pdf_backfill_remaining");
-      if (remainingErr) {
-        console.error("PDF backfill auto re-check count failed:", remainingErr.message);
-      } else {
-        const remaining = Number(remainingCount ?? 0);
-        const nowIso = new Date().toISOString();
-        const next: Record<string, unknown> = remaining > 0
-          ? {
-            status: "running",
-            started_at: nowIso,
-            completed_at: null,
-            total: remaining,
-            processed: 0,
-            remaining,
-            last_batch_at: null,
-            claimed_by_agent_id: null,
-            claimed_by_agent_name: null,
-            stats: {},
-            files_used_added: 0,
-            auto_started: true,
-          }
-          : { ...bf, last_auto_check_at: nowIso };
-        // Only move a row that is still the finished one we read (no clobbering a manual start).
-        const { data: moved, error: moveErr } = await db.from("admin_config")
-          .update({ value: next, updated_at: nowIso })
-          .eq("key", "PDF_BACKFILL")
-          .eq("value->>status", "completed")
-          .select("key");
-        if (moveErr) console.error("PDF backfill auto re-check update failed:", moveErr.message);
-        else if (moved?.length) {
-          configMap.PDF_BACKFILL = next;
-          if (remaining > 0) console.log(`[heartbeat] PDF backfill auto-started for ${remaining} new PDFs`);
-        }
-      }
-    }
   }
 
   // Spaces
@@ -680,6 +649,35 @@ async function handleHeartbeat(
       if (versionGte(vInfo?.version as string | undefined, [0, 17, 0]) && (wMeta.ocr_indra as Record<string, unknown> | undefined)?.state === "ready") {
         windowsRescanCapable = true;
       }
+    }
+  }
+
+  // New tech packs / licensing sheets keep arriving after a backfill finishes; nothing
+  // else restarts it. Hourly, re-count and restart a finished run when new ones exist.
+  // Runs on whichever agent would do the reading, so a Windows outage does not stop it.
+  const finishedBackfill = configMap.PDF_BACKFILL as Record<string, unknown> | undefined;
+  if (
+    finishedBackfill && agentType === pdfBackfillAgentType(windowsBackfillCapable) &&
+    isPdfBackfillAutoRecheckDue(finishedBackfill, new Date())
+  ) {
+    const { data: remainingCount, error: remainingErr } = await db.rpc("count_pdf_backfill_remaining");
+    if (remainingErr) console.error("PDF backfill auto re-check count failed:", remainingErr.message);
+    const checkedAt = new Date();
+    const remaining = remainingErr ? null : Number(remainingCount ?? 0);
+    const next = pdfBackfillAfterRecheck(finishedBackfill, remaining, checkedAt);
+    // Only move the finished run we read: a newer manual Start has another completed_at.
+    let move = db.from("admin_config")
+      .update({ value: next, updated_at: checkedAt.toISOString() })
+      .eq("key", "PDF_BACKFILL")
+      .eq("value->>status", "completed");
+    move = typeof finishedBackfill.completed_at === "string"
+      ? move.eq("value->>completed_at", finishedBackfill.completed_at)
+      : move.is("value->>completed_at", null);
+    const { data: moved, error: moveErr } = await move.select("key");
+    if (moveErr) console.error("PDF backfill auto re-check update failed:", moveErr.message);
+    else if (moved?.length) {
+      configMap.PDF_BACKFILL = next;
+      if (remaining) console.log(`[heartbeat] PDF backfill auto-started for ${remaining} new PDFs`);
     }
   }
 
@@ -893,7 +891,7 @@ async function handleHeartbeat(
           }
         }
         const legacyPdfCfg = (configMap.PDF_EXTRACTION_CONFIG as Record<string, unknown>) || null;
-        const sharedPdfSampleModel = sharedTaskModels.pdf_sample_vision;
+        const pdfModels = pdfVisionModels(sharedRuntime?.assignments, configMap.AI_TASK_MODELS, legacyPdfCfg);
         // Model Pool enforcement: an unticked model is never handed to an agent.
         // It is blanked (the agent then fails loudly with "no model") and named in
         // model_pool_refusals; newer agents also check model_pool themselves.
@@ -901,11 +899,14 @@ async function handleHeartbeat(
         const deliveredTaskModels: Record<string, string> = {
           ...((configMap.AI_TASK_MODELS as Record<string, string>) || {}),
           ...sharedTaskModels,
+          pdf_extraction_fallback: pdfModels.fallback,
         };
-        const deliveredPdf = sharedPdfSampleModel ? { ...(legacyPdfCfg ?? {}), ai_vision_model_id: sharedPdfSampleModel } : legacyPdfCfg;
+        const deliveredPdf = pdfModels.sample ? { ...(legacyPdfCfg ?? {}), ai_vision_model_id: pdfModels.sample } : legacyPdfCfg;
         const modelPoolRefusals: string[] = [];
         for (const [task, model] of unpooledAssignments(deliveredTaskModels, modelPool)) {
-          deliveredTaskModels[task] = "";
+          // The PDF primary keeps its id: agents refuse it themselves from model_pool, and a
+          // blank would read as "nothing chosen" and hide the refusal.
+          if (task !== "pdf_extraction") deliveredTaskModels[task] = "";
           modelPoolRefusals.push(modelPoolRefusal(model, modelPool) ?? model);
         }
         const pdfVisionModel = typeof deliveredPdf?.ai_vision_model_id === "string" ? deliveredPdf.ai_vision_model_id.trim() : "";
@@ -918,7 +919,7 @@ async function handleHeartbeat(
           openrouter_api_key: sharedKeys.get("openrouter") || "",
           // "openrouter" sends openai/* models via OpenRouter; anything else = OpenAI direct.
           openai_route: (configMap.OPENAI_ROUTE as string) === "openrouter" ? "openrouter" : "direct",
-          meta_api_key: sharedKeys.get("meta") || "",
+          // The Meta key is never sent: agents use transcribe-pdf-page / transcribe-style-guide-pdf-page.
           scaledown_api_key: sharedKeys.get("scaledown") || "",
           // Every Luna/Haiku call goes through Straitly (owner decision 2026-12-11).
           straitly_api_key: sharedKeys.get("straitly") || "",
@@ -970,8 +971,7 @@ async function handleHeartbeat(
         // The rescan needs the Windows build that OCRs with Indra only; it never moves to the bridge.
         if (isPdfRescanMode(bf)) return agentType === "windows-render" && windowsRescanCapable;
         // Prefer the Windows agent once it's actually capable; otherwise the bridge keeps it.
-        const target = windowsBackfillCapable ? "windows-render" : "bridge";
-        return agentType === target;
+        return agentType === pdfBackfillAgentType(windowsBackfillCapable);
       })(),
       trigger_popsg_pdf_backfill: (() => {
         const sg = configMap.POPSG_PDF_BACKFILL as Record<string, unknown> | undefined;
@@ -3833,18 +3833,12 @@ async function handleTranscribeStyleGuidePdfPage(body: Record<string, unknown>, 
   const [
     { data: lease, error: leaseError },
     { data: file, error: fileError },
-    { data: models, error: modelError },
-    sharedRuntime,
-    central,
   ] = await Promise.all([
     db.from("style_guide_pdf_text").select("status,claimed_by,claim_expires_at,content_identity")
       .eq("style_guide_file_id", fileId).maybeSingle(),
     db.from("style_guide_files").select("is_active,file_extension").eq("id", fileId).maybeSingle(),
-    db.from("admin_config").select("value").eq("key", "AI_TASK_MODELS").maybeSingle(),
-    getSharedPopdamRuntimeConfig(db).catch(() => null),
-    loadCentralPopdamKeys(db),
   ]);
-  if (leaseError || fileError || modelError) return err("PopSG PDF transcription eligibility could not be verified", 503);
+  if (leaseError || fileError) return err("PopSG PDF transcription eligibility could not be verified", 503);
   if (!file?.is_active || !["pdf", ".pdf"].includes(String(file.file_extension).toLowerCase())) {
     return err("PopSG PDF transcription requires an active PDF", 409);
   }
@@ -3853,20 +3847,8 @@ async function handleTranscribeStyleGuidePdfPage(body: Record<string, unknown>, 
   } catch (error) {
     return err((error as Error).message, 409);
   }
-  const sharedPdfModel = sharedRuntime?.assignments?.find((a) => a.feature_key === "pdf_extraction")?.primary_model ?? "";
-  const model = sharedPdfModel.trim() || String((models?.value as Record<string, unknown> | null)?.pdf_extraction ?? "").trim();
-  const apiKey = central.keys.get("meta") ?? "";
-  if (!apiKey) return err(centralKeyError("meta", central.status.meta), 503);
-  const { data: poolRow, error: poolError } = await db.from("admin_config").select("value").eq("key", "AI_MODEL_POOL").maybeSingle();
-  if (poolError) return err("PopSG PDF transcription could not read the Model Pool", 503);
-  const poolRefusal = modelPoolRefusal(model, poolRow?.value ?? null);
-  if (poolRefusal) return err(`MODEL_NOT_IN_POOL: ${poolRefusal}`, 403);
-  let text: string;
-  try {
-    text = await transcribePopSgPdfPage(model, apiKey, body.image_base64 as string);
-  } catch (error) {
-    return err((error as Error).message, 502);
-  }
+  const result = await transcribeConfiguredPdfPage(db, body);
+  if (result instanceof Response) return result;
   // Completion still belongs to complete-style-guide-pdf-text. Return no
   // transcription against a claim that changed while the provider answered.
   const { data: current, error } = await db.from("style_guide_pdf_text")
@@ -3877,7 +3859,56 @@ async function handleTranscribeStyleGuidePdfPage(body: Record<string, unknown>, 
   } catch (error) {
     return err((error as Error).message, 409);
   }
-  return json({ ok: true, text });
+  return json({ ok: true, text: result.text });
+}
+
+/** Meta transcription of one page of PopDAM PDF work this agent holds. The key never leaves the server. */
+async function handleTranscribePdfPage(body: Record<string, unknown>, agentId: string) {
+  const assetId = requireString(body, "asset_id");
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(assetId)) return err("Invalid asset_id", 400);
+  try {
+    validatePopSgPdfPage(body.image_base64);
+  } catch (error) {
+    return err((error as Error).message, 400);
+  }
+  const db = serviceClient();
+  const [assetRes, sampleRes, configRes] = await Promise.all([
+    db.from("assets").select("filename,is_deleted,file_type").eq("id", assetId).maybeSingle(),
+    db.from("pdf_text_samples").select("asset_id").eq("asset_id", assetId).limit(1),
+    db.from("admin_config").select("key,value").in("key", ["PDF_BACKFILL", "PDF_TEXT_SAMPLE_REQUEST"]),
+  ]);
+  if (assetRes.error || sampleRes.error || configRes.error) return err("PDF transcription eligibility could not be verified", 503);
+  if (!assetRes.data || assetRes.data.is_deleted || assetRes.data.file_type !== "pdf") return err("PDF transcription requires an active PDF", 409);
+  const work = Object.fromEntries((configRes.data ?? []).map((r) => [r.key, r.value as Record<string, unknown>]));
+  // Same rule as claim_pdf_backfill_batch: a licensing sheet or tech pack with no stored text yet.
+  const needsBackfill = (sampleRes.data ?? []).length === 0 && isStyleGuideSourcePdfName(assetRes.data.filename);
+  if (!isActivePdfWork(assetId, agentId, work.PDF_BACKFILL, needsBackfill, work.PDF_TEXT_SAMPLE_REQUEST)) {
+    return err("PDF transcription requires PDF work this agent is doing now", 409);
+  }
+  const result = await transcribeConfiguredPdfPage(db, body);
+  return result instanceof Response ? result : json({ ok: true, text: result.text });
+}
+
+/** Runs one configured, pooled Meta model on a validated page. 502 = provider or key trouble; anything else is a refusal. */
+async function transcribeConfiguredPdfPage(db: ReturnType<typeof serviceClient>, body: Record<string, unknown>): Promise<Response | { text: string }> {
+  const [configRes, central] = await Promise.all([
+    db.from("admin_config").select("key,value").in("key", ["AI_TASK_MODELS", "PDF_EXTRACTION_CONFIG", "AI_MODEL_POOL"]),
+    loadCentralPopdamKeys(db),
+  ]);
+  if (configRes.error) return err("PDF transcription settings could not be read", 503);
+  // Before the model check: an unreadable portal also hides which models are selected.
+  const apiKey = central.keys.get("meta") ?? "";
+  if (!apiKey) return err(centralKeyError("meta", central.status.meta), 502);
+  const cfg = Object.fromEntries((configRes.data ?? []).map((r) => [r.key, r.value]));
+  const model = pdfVisionModelToRun(pdfVisionModels(central.runtime?.assignments, cfg.AI_TASK_MODELS, cfg.PDF_EXTRACTION_CONFIG), body.model);
+  if (!model) return err("PDF transcription requires a model selected in Settings", 403);
+  const poolRefusal = modelPoolRefusal(model, cfg.AI_MODEL_POOL ?? null);
+  if (poolRefusal) return err(`MODEL_NOT_IN_POOL: ${poolRefusal}`, 403);
+  try {
+    return { text: await transcribePopSgPdfPage(model, apiKey, body.image_base64 as string) };
+  } catch (error) {
+    return err((error as Error).message, 502);
+  }
 }
 
 async function handleClaimStyleGuidePdfText(agentId: string, agentType: string) {
@@ -5081,6 +5112,8 @@ corsServe(async (req: Request) => {
         return await handleClaimStyleGuidePdfText(agentId, agentType);
       case "transcribe-style-guide-pdf-page":
         return await handleTranscribeStyleGuidePdfPage(body, agentId, agentType);
+      case "transcribe-pdf-page":
+        return await handleTranscribePdfPage(body, agentId);
       case "complete-style-guide-pdf-text":
         return await handleCompleteStyleGuidePdfText(body);
       case "claim-factory-approval-forms":

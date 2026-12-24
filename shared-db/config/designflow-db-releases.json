@@ -86,7 +86,7 @@
           "source_pr": 4661
         }
       ],
-      "contract_manifest_sha256": "41308d5ea9d6c19f389f645f5069b2b3eaba1750ef9a43fa35a743a531e9c5f6",
+      "contract_manifest_sha256": "65abbab9006f737bcbb30b3dc9f0bd0b0afd3b4e1a3e32d100d4dfac70a19290",
       "main_protection": {
         "branch": "main",
         "baseline_sha256": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
@@ -154,7 +154,7 @@
           "source_pr": 4587
         }
       ],
-      "contract_manifest_sha256": "4d65392969d11e639dd152d84e303546e413236cdc73735027dbc61006ee6409",
+      "contract_manifest_sha256": "3647ec57802757106861f74ae3e627c5491257f2e621e9b56a6f1e7607d87266",
       "main_protection": {
         "branch": "main",
         "baseline_sha256": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",

@@ -1,10 +1,11 @@
 /**
- * Applies the six AI provider keys delivered in the agent heartbeat (`config.ai`).
+ * Applies the AI provider keys delivered in the agent heartbeat (`config.ai`).
  *
  * Keys come ONLY from the POP Admin Portal central store. A current server also sends
  * `key_status` (ok | missing | unseal_failed | no_secret | rpc_failed) per provider: then the
  * delivered value is applied exactly — "" clears the key — so an agent never silently keeps a
  * stale or revoked key, and each unavailable key is logged by name when its status changes.
+ * The Meta key is never delivered: agents reach Meta only through agent-api.
  * An older server (no `key_status`) keeps the legacy "only overwrite with a non-empty value" rule.
  */
 
@@ -13,7 +14,6 @@ export interface CentralAiKeys {
   google: string;
   openai: string;
   openrouter: string;
-  meta: string;
   scaledown: string;
   /** Straitly gateway key: every Luna/Haiku call goes through api.straitly.ai. */
   straitly?: string;
@@ -24,7 +24,6 @@ export interface HeartbeatAiKeys {
   google_ai_api_key?: string;
   openai_api_key?: string;
   openrouter_api_key?: string;
-  meta_api_key?: string;
   scaledown_api_key?: string;
   straitly_api_key?: string;
   key_status?: Record<string, string>;
@@ -36,7 +35,6 @@ const FIELDS: Array<[keyof CentralAiKeys, keyof HeartbeatAiKeys]> = [
   ["google", "google_ai_api_key"],
   ["openai", "openai_api_key"],
   ["openrouter", "openrouter_api_key"],
-  ["meta", "meta_api_key"],
   ["scaledown", "scaledown_api_key"],
   ["straitly", "straitly_api_key"],
 ];

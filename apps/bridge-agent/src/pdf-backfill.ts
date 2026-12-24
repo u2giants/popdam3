@@ -128,7 +128,7 @@ async function processOne(
   // Fast path: mupdf text was sufficient
   if (rawText.length >= 100) {
     // Owner rule 2026-12-09: Indra reads every PDF; only lines it adds are kept.
-    const sup = await supplementWithIndra(rawText, indraPython(), async (max) => renderPdfPagesForIndra(mupdf, buffer, max), ocrPngsWithIndra);
+    const sup = await supplementWithIndra(asset.filename, rawText, indraPython(), async (max) => renderPdfPagesForIndra(mupdf, buffer, max), ocrPngsWithIndra);
     if (sup.error) logger.warn("PDF text: Indra supplement skipped", { filename: asset.filename, error: sup.error });
     return {
       asset_id: asset.id, filename: asset.filename, relative_path: asset.relative_path,
@@ -182,7 +182,10 @@ async function processOne(
     try {
       const paidAiHeld = paidAiHoldReason(indraRead);
       if (paidAiHeld) throw new Error(paidAiHeld);
-      aiText = await callAiVision(pngBuffer, aiConfig);
+      aiText = await callAiVision(pngBuffer, {
+        ...aiConfig,
+        directPdfVision: aiConfig.directPdfVision ?? ((page, model) => api.transcribePdfPage(asset.id, page, model)),
+      });
     } catch (e) {
       aiErr = (e as Error).message;
     }
