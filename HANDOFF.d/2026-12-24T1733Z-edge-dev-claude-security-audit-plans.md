@@ -1,7 +1,7 @@
 ---
 issue: 2032
 status: OPEN
-owner: claude/vigorous-leakey-b9d680
+owner: claude/security-audit-coordinator
 ---
 
 # Security audit: eleven fix plans, none started
@@ -36,7 +36,7 @@ On December 24, 2026 Albert asked for a senior-level security audit, with a fix 
 | 10 | Low | [Limit what the thumbnail download service will fetch](https://github.com/u2giants/popdam3/issues/2041) | [plan](../docs/plans/issue-2041-thumbnail-fetch.md) |
 | 11 | Low | [Make the embedding service refuse to run without its key](https://github.com/u2giants/popdam3/issues/2042) | [plan](../docs/plans/issue-2042-embed-service-key.md) |
 
-All plans are at step 1. Code references are to `origin/main` at `1196c7b2`.
+All plans are at step 1. The report and plans merged in https://github.com/u2giants/popdam3/pull/2044. Code references are to `origin/main` at `1196c7b2`. On December 24 at about 2:07 PM EST all eleven weaknesses were rechecked on `4346aeb9` and were still present, with nobody working on them.
 
 ## 4. What did not work
 
@@ -54,20 +54,39 @@ All plans are at step 1. Code references are to `origin/main` at `1196c7b2`.
 
 ## 6. Exact next steps
 
-1. Do issue 2033 step 2 first. It is small, needs no database change, and stops permanent account loss. You'll know it worked when the revoke tests in its plan pass.
-2. Do issue 2032. You'll know it worked when a write through the query tool is refused by the database in the shared-db preview.
-3. Do issue 2038 steps 1, 2 and 4. You'll know it worked when the GitHub API shows the protections on.
-4. Do issue 2034 step 1, which decides whether that finding rises to High. You'll know it worked when the answers are on the issue.
-5. Take the rest in the order of the table. You'll know each worked when its plan's section 13 is met; close its issue then.
-6. Delete this file when all eleven issues are closed.
+Albert asked on December 24, 2026 for "a new session to act as coordinator and have individual nested subsessions fix each". The coordinator starts one nested session for each issue, in the order below, and writes no fix itself.
 
-Only one session at a time should edit `supabase/functions/admin-api/index.ts`: issues 2032, 2033, 2035 and 2041 all touch it. Issues 2036 and 2039 both touch the bridge agent, and 2036 waits for 2037 before changing the helper.
+| Start when | Issue | Why it waits |
+|---|---|---|
+| At once | 2033 | Nothing. It stops permanent account loss, so it merges first |
+| At once | 2032, steps 1 and 2 only | These are database work. Steps 3 to 5 wait for 2033 to merge |
+| At once | 2034 | Nothing. Step 1 decides whether the finding rises to High |
+| At once | 2038 | Nothing. Do step 5 when no other pull request is waiting to merge |
+| At once | 2042 | Nothing |
+| 2042 merged and 2038 step 4 merged | 2037 | Shares the embedding service and the workflow files |
+| 2032 merged | 2035 | Shares `admin-api/index.ts` |
+| 2037 merged | 2036 | The helper needs its lockfile first |
+| 2035 merged | 2041 | Shares `admin-api/index.ts` |
+| 2041 merged | 2040 | Shares the administrator sign-in check |
+| 2036 and 2037 merged | 2039 | Shares the bridge agent and the embedding service |
+
+1. Read this file and the audit report, then check that no issue has been claimed, fixed or closed since. You'll know it worked when each of the eleven has a current state.
+2. Start the five sessions marked "At once". Give each one its issue link, its plan link, the files it may edit and the condition it must wait for. You'll know it worked when each reports the plan step it is on.
+3. When a session finishes, check its merged pull request and its live proof before starting whatever was waiting for it. You'll know it worked when the plan's section 13 is met.
+4. Close an issue only after its live proof is on the issue. You'll know it worked when the issue is closed with that evidence.
+5. When all eleven are closed, mark the plans done, update the audit report to say what was fixed, and delete this file.
+
+Only one session at a time may edit `supabase/functions/admin-api/index.ts`. The order for that file is 2033, 2032, 2035, 2041, 2040.
 
 ## 7. Constraints and gotchas
 
 - Use a branch and pull request; never push to `main`. Database structure changes start in `popcre/shared-db`.
 - Post no secret values, staff names, licensed names, SKUs, NAS paths or working attack input. The repository is public.
 - Do not remove a working feature as a fix. Remote update, the database inspector and Authentik sign-in all stay.
+- Each nested session uses its own worktree and branch, and updates its own plan's STATUS table in its own pull request. Only the coordinator edits this file.
+- This repository has no automatic merging or merge queue. Wait for the checks, then squash merge.
+- Issues 2032 and 2033 both need database changes. Each claims its own objects in `popcre/shared-db`.
+- If the history scan in issue 2038 finds a real secret, replace that secret before anything else and never print it.
 - Issue 2035 must confirm every employee's access row before its gate goes live.
 
 ## 8. Access and environment
