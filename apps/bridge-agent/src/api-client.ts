@@ -303,6 +303,8 @@ export interface CheckChangedFile {
 
 export interface CheckChangedResult {
   changed: string[];
+  /** Files older than the scan cutoff that may still be ingested (#2022). */
+  old_sheets: string[];
   needs_thumbnail: string[];
   existing_content_identities: Array<{
     relative_path: string;
@@ -321,6 +323,7 @@ export async function checkChanged(files: CheckChangedFile[]): Promise<CheckChan
   const data = await callApi("check-changed", { files }, 120_000);
   return {
     changed: (data.changed as string[]) || [],
+    old_sheets: (data.old_sheets as string[]) || [],
     needs_thumbnail: (data.needs_thumbnail as string[]) || [],
     existing_content_identities: (data.existing_content_identities as CheckChangedResult["existing_content_identities"]) || [],
     existing_thumbnails: (data.existing_thumbnails as CheckChangedResult["existing_thumbnails"]) || [],

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { PreflightFailedError, reusableThumbnailId, runCheckChangedPreflight, type PreflightFile } from "./check-changed-preflight.js";
+import { isSkippedByScanCutoff, pickOldSheets, PreflightFailedError, reusableThumbnailId, runCheckChangedPreflight, type PreflightFile } from "./check-changed-preflight.js";
 
 const files = (n: number): PreflightFile[] =>
   Array.from({ length: n }, (_, i) => ({ relative_path: `Decor/f${i}.psd`, modified_at: "2026-11-01T00:00:00Z", file_size: 1 }));
-const empty = { changed: [], needs_thumbnail: [], existing_content_identities: [], existing_thumbnails: [] };
+const empty = { changed: [], old_sheets: [], needs_thumbnail: [], existing_content_identities: [], existing_thumbnails: [] };
 
 test("merges every chunk's answer", async () => {
   const sizes: number[] = [];
@@ -73,4 +73,19 @@ test("reuses the stored thumbnail name only for identical content", () => {
   assert.equal(reusableThumbnailId(existing, "changed"), null);
   assert.equal(reusableThumbnailId(undefined, "abc"), null);
   assert.equal(reusableThumbnailId({ quick_hash: "abc", thumbnail_url: "https://cdn.example/other/x.jpg" }, "abc"), null);
+});
+
+test("only admitted old sheets pass the date cutoff (#2022)", () => {
+  const old = (relativePath: string) => ({ relativePath, modifiedAt: new Date("2018-05-01T00:00:00Z") });
+  const admitted = pickOldSheets(["a tech pack.ai", "ignored tech pack.ai"], new Set(["ignored tech pack.ai"]));
+  assert.equal(isSkippedByScanCutoff(old("a tech pack.ai"), "2020-01-01", admitted), false);
+  assert.equal(isSkippedByScanCutoff(old("a art.ai"), "2020-01-01", admitted), true);
+  assert.equal(isSkippedByScanCutoff(old("ignored tech pack.ai"), "2020-01-01", admitted), true);
+  assert.equal(isSkippedByScanCutoff(old("a art.ai"), null, admitted), false);
+  assert.equal(isSkippedByScanCutoff({ relativePath: "b.ai", modifiedAt: new Date("2021-01-01") }, "2020-01-01", admitted), false);
+});
+
+test("old sheets come in small batches that ignored files cannot use up (#2022)", () => {
+  const paths = ["x", "y", "a", "b", "c"];
+  assert.deepEqual([...pickOldSheets(paths, new Set(["x", "y"]), 2)], ["a", "b"]);
 });

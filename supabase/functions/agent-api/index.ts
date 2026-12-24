@@ -93,6 +93,7 @@ import {
 } from "../_shared/sg-crawl-state.ts";
 import { parseCrawlSeenCount, parseCrawlUpsertIds } from "../_shared/sg-crawl-replies.ts";
 import { failExhaustedSgRenderJobs, persistSgRenderCompletion, SG_RENDER_MAX_ATTEMPTS } from "../_shared/sg-render-completion.ts";
+import { admitOldSheets, isBeforeScanCutoff } from "../_shared/old-sheets.ts";
 import { assignStyleGroup, STYLE_GROUP_ASSIGNMENT_COLUMNS, unassignStyleGroup } from "../_shared/style-group-assignment.ts";
 import { AI_INHERITANCE_COLUMNS, inheritedAiFields, RETIRED_STALE_MARKER, revivalSeenAt, staleRetirementRefusal } from "../_shared/stale-asset-retirement.ts";
 import { findArtworkCopies, IDENTITY_COLUMNS } from "../_shared/surviving-copy.ts";
@@ -1076,6 +1077,7 @@ async function assignToStyleGroup(
   licensing: LicensingResolution,
   db: ReturnType<typeof serviceClient>,
   existing?: { styleGroupId: string | null; group?: Record<string, unknown> | null },
+  membershipOnly = false,
 ): Promise<void> {
   try {
     const sku = extractSkuFolder(relativePath);
@@ -1093,7 +1095,8 @@ async function assignToStyleGroup(
     const folderPath = skuIdx >= 0 ? parts.slice(0, skuIdx + 1).join("/") : parts.slice(0, -1).join("/");
 
     // Keep style_groups licensing aligned with ERP-first licensing rule (#596)
-    const groupFields: Record<string, unknown> = {
+    // An old sheet joins its group without rewriting the group's current details.
+    const groupFields: Record<string, unknown> = membershipOnly ? { sku } : {
       sku,
       folder_path: folderPath,
       // Licensing is written only when ERP answered for this file; a file whose
@@ -1239,6 +1242,14 @@ async function handleIngest(
   }
 
   const db = serviceClient();
+
+  // A file from before the scan cutoff enters only as a sheet of a style group
+  // that already exists (owner ruling 2026-12-24, #2022).
+  const beforeCutoff = isBeforeScanCutoff(modifiedAt, await getCachedConfig<string>(db, "SCAN_MIN_DATE"));
+  if (beforeCutoff && (await admitOldSheets(db, [relativePath])).length === 0) {
+    return json({ ok: true, action: "skipped", reason: "before_scan_min_date" });
+  }
+
   const derived = await deriveMetadataFromPath(relativePath, db);
 
   // SKU parsing from filename
@@ -1390,7 +1401,7 @@ async function handleIngest(
 
     await assignToStyleGroup(relativePath, existingByHash.id, skuFields, reDerived, licensing, db, {
       styleGroupId: (existingByHash.style_group_id as string | null) ?? null,
-    });
+    }, beforeCutoff);
 
     return json({
       ok: true,
@@ -1496,7 +1507,7 @@ async function handleIngest(
     await assignToStyleGroup(relativePath, existingByPath.id, skuFields, derived, licensing, db, {
       styleGroupId: existingByPath.style_group_id,
       group: relatedGroup as Record<string, unknown> | null,
-    });
+    }, beforeCutoff);
 
     return json({
       ok: true,
@@ -1543,7 +1554,7 @@ async function handleIngest(
   // processing_queue inserts removed — thumbnails are handled by render_queue trigger,
   // AI tagging by the Railway worker
 
-  await assignToStyleGroup(relativePath, newAsset.id, skuFields, derived, licensing, db);
+  await assignToStyleGroup(relativePath, newAsset.id, skuFields, derived, licensing, db, undefined, beforeCutoff);
 
   // The bridge checks these paths on disk and retires the ones that are gone (#81).
   let staleCandidates: Array<{ id: string; relative_path: string }> = [];
@@ -2577,9 +2588,22 @@ async function handleCheckChanged(body: Record<string, unknown>) {
     }
   }
 
+  // Sheets from before the scan cutoff that the bridge may still process (#2022).
+  const scanMinDate = await getCachedConfig<string>(db, "SCAN_MIN_DATE");
+  const toProcess = new Set([...changed, ...needsThumbnail]);
+  const oldSheets = await admitOldSheets(
+    db,
+    files
+      .filter((f: Record<string, unknown>) =>
+        toProcess.has(f.relative_path as string) && isBeforeScanCutoff(f.modified_at as string, scanMinDate)
+      )
+      .map((f: Record<string, unknown>) => f.relative_path as string),
+  );
+
   return json({
     ok: true,
     changed,
+    old_sheets: oldSheets,
     needs_thumbnail: needsThumbnail,
     existing_content_identities: existingContentIdentities,
     existing_thumbnails: existingThumbnails,
