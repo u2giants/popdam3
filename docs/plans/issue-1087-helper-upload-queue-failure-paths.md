@@ -1,5 +1,5 @@
 ---
-summary: "Finish the Helper's crash-safe check-in retry list: an unreadable list must never crash the Helper, blank its window or hide a stuck check-in, then prove a 1.4.16+ Helper in use."
+summary: "Finish the Helper's crash-safe check-in retry list: an unreadable list must never crash the Helper or hide a stuck check-in; prove 1.4.16+ in use."
 kind: plan
 status: open
 read-when: "implementing or proving #1087 (Helper upload queue), or the folded review findings #1128 and #1148"

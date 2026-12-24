@@ -1,5 +1,5 @@
 ---
-summary: Issue #804 plan: close out the shared-database slowness behind PopSG and PopDAM — confirm search speed, settle the four never-measured leads, rank every cause, retire stale handoffs. Read its STATUS first.
+summary: "Issue #804 plan: close out the shared-database slowness behind PopSG and PopDAM: confirm speed, settle open leads, rank causes. Read its STATUS first."
 kind: plan
 status: open
 read-when: implementing, resuming or closing issue #804 (shared database slowness, PopDAM/PopSG search speed, wasted database work)

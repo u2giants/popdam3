@@ -1,5 +1,5 @@
 ---
-summary: Issue #1188 plan: make the Windows render agent's 8.3 short-name path resolver fail safe — strict short-name pattern, stat errors skip a candidate, bounded depth and per-branch isolation. Read its STATUS first.
+summary: "Issue #1188 plan: make the Windows render agent's 8.3 short-name path resolver fail safe. Read its STATUS first."
 kind: plan
 status: open
 read-when: changing apps/windows-agent/src/smb-resolve.ts or debugging render jobs on NAS names with forbidden characters

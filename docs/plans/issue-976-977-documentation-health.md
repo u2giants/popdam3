@@ -1,5 +1,5 @@
 ---
-summary: Issues #976 and #977 plan: repair quirk links left dangling by the docs overhaul and clear the weekly documentation keeper's faults, including the outdated toolkit pin that rejects decision records. Read its STATUS first.
+summary: "Issues #976 and #977 plan: repair dangling quirk links and clear the weekly documentation keeper's faults. Read its STATUS first."
 kind: plan
 status: open
 read-when: implementing issue #976 or #977, editing .github/workflows/doc-health.yml, or fixing doc-health faults

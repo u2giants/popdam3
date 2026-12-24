@@ -1,5 +1,5 @@
 ---
-summary: Issue #1176 plan: make the compat-audit preview reporter never lose a flag recorded during a write, and keep the newest thumbnail and path when the server merges flags. Read its STATUS first.
+summary: "Issue #1176 plan: the compat-audit preview reporter never loses a flag recorded during a write and keeps the newest thumbnail. Read its STATUS first."
 kind: plan
 status: open
 read-when: implementing issue #1176, or editing packages/agent-common/src/compat-preview-reporter.ts or supabase/functions/_shared/compat-audit-preview-merge.ts

@@ -1,5 +1,5 @@
 ---
-summary: Plan for #1310, #985, #1007, #1012 (and #1328 findings 4–6) — fix the folder-rename name rules and make the NAS rename tool safe for the remaining batches; must land before the next production batch. Read its STATUS first.
+summary: "Plan for #1310, #985, #1007, #1012 and #1328 findings 4-6: fix folder-rename rules and make the NAS rename tool safe. Read its STATUS first."
 kind: plan
 status: done
 read-when: changing tools/folder-rename/ or supabase/functions/_shared/folder-rules/core.mjs, or before running any Phase 5 rename batch after the Desperate Signs pilot

@@ -1,5 +1,5 @@
 ---
-summary: "Issues #795 and folded #835 plan: keep retired and archived names out of search spelling help, refresh the exact-name list, report a failed save, skip useless work on keyword-only PopSG searches, and run the evaluator tests in CI. Read its STATUS first."
+summary: "Issues #795 and #835 plan: keep retired and archived names out of search spelling help and report failed saves. Read its STATUS first."
 kind: plan
 status: open
 read-when: "implementing issue #795 or #835, or changing how dam-search-ai builds its spelling vocabulary or exact-name list"

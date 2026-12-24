@@ -1,5 +1,5 @@
 ---
-summary: "Coordinator + PopDAM plan: stop apps copying data that already lives in the shared database (production orders, characters, licensor/property lists, style-group names, ERP customers)"
+summary: "Coordinator + PopDAM plan: stop apps copying data that already lives in the shared database (orders, characters, licensors, style-group names, customers)."
 kind: plan
 status: current
 read-when: "Working on any copy of shared data in PopDAM, or coordinating the cross-repo 'no copies' effort (parent issue in u2giants/popdam3)"
