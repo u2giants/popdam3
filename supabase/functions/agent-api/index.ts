@@ -2594,9 +2594,7 @@ async function handleCheckChanged(body: Record<string, unknown>) {
   const oldSheets = await admitOldSheets(
     db,
     files
-      .filter((f: Record<string, unknown>) =>
-        toProcess.has(f.relative_path as string) && isBeforeScanCutoff(f.modified_at as string, scanMinDate)
-      )
+      .filter((f: Record<string, unknown>) => toProcess.has(f.relative_path as string) && isBeforeScanCutoff(f.modified_at as string, scanMinDate))
       .map((f: Record<string, unknown>) => f.relative_path as string),
   );
 
