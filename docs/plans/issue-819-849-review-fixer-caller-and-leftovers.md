@@ -1,7 +1,7 @@
 ---
 summary: Issues #819 and #849 plan: review-fixer caller inputs, closed-issue events and fork guard, plus the missing-file report and art wording.
 kind: plan
-status: open
+status: done
 read-when: implementing issue #819 or #849, editing .github/workflows/review-fixer.yml, scripts/list-missing-pdfs.sql, or the MODEL_RULES filler list
 ---
 
@@ -29,7 +29,7 @@ the PR that implemented the now-closed #707 plan `docs/plans/issue-707-review-fi
 | 7 Quirk + index command cover `.ai` | ✅ done | `docs/KNOWN_QUIRKS.md` quirk 81 |
 | 8 `art` filler wording in MODEL_RULES | ✅ done | `docs/MODEL_RULES.md` tag contract |
 | 9 Report tests + stale plan note | ✅ done | `scripts/frontend-publish/workflow-contracts.test.mjs`; note in the issue-707 plan §6.2 |
-| 10 Live proof | 🟡 after merge | — |
+| 10 Live proof | ✅ done 2026-12-24 | closed-event runs 51638194272 and 51638198300 succeeded; missing-file report returned 309 pdf + 60 ai |
 
 Fresh session starts at step 1 (planned 2026-11-25; nothing implemented). #819 finding 4 (removed
 push/delete triggers) is **resolved upstream**: the callee `popcre/ai-devops/.github/workflows/review-fixer.yml`

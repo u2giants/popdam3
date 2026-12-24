@@ -18,14 +18,14 @@ documentation upkeep from the same overhaul, so one plan.
 
 | Step | State | Evidence |
 |---|---|---|
-| 1 Bump the keeper's toolkit pin | ⬜ open | — |
-| 2 Repoint `KNOWN_QUIRKS #51` / `#75` links | ⬜ open | — |
-| 3 Fix "AGENTS.md (this file)" in agents-reference | ⬜ open | — |
-| 4 Fix `plan_shared_data_no_copies.md` header + link | ⬜ open | — |
-| 5 Successor review of the 31-day handoff | ⬜ open | — |
-| 6 Regenerate index; keeper run clean | ⬜ open | — |
+| 1 Bump the keeper's toolkit pin | ✅ done 2026-12-24 | `DOC_HEALTH_TOOLKIT_REF` 2bca3a13 |
+| 2 Repoint `KNOWN_QUIRKS #51` / `#75` links | ✅ done 2026-12-24 | guides now point at `docs/archive/quirks-fixed-history.md`; one code comment in `file-identity.ts` still says KNOWN_QUIRKS |
+| 3 Fix "AGENTS.md (this file)" in agents-reference | ✅ done | PR #1799 |
+| 4 Fix `plan_shared_data_no_copies.md` header + link | ✅ done | header valid; `docs/INDEX.md` lists it |
+| 5 Successor review of old handoffs | ✅ done 2026-12-24 | 25 files dated to 2026-11-23 retired; [carryover](../../HANDOFF.d/2026-12-24T1810Z-edge-dev4-claude-autumn-carryover.md), [lessons](../operational-lessons.md) |
+| 6 Regenerate index; keeper run clean | 🟡 local run clean 2026-12-24 | a clean keeper run on `main` closes #977 |
 
-Fresh session starts at step 1 (planned 2026-11-25). Keeper last run (issue body): Wednesday
+Nothing is left to build once step 6 closes #977. Keeper run when planned (issue body): Wednesday
 November 25, 2026 2:49 PM EST, 32 faults. A local run of the current toolkit on `787c20b8` shows only
 4 — the other 28 (`kind 'decision' is not one of …`) come from the keeper's old pinned toolkit.
 

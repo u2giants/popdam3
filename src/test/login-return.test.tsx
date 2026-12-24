@@ -9,6 +9,7 @@ const auth = vi.hoisted(() => ({
   user: null as { id: string } | null,
   signInWithOAuth: vi.fn().mockResolvedValue({ error: null }),
   signInWithPassword: vi.fn().mockResolvedValue({ error: null }),
+  signUp: vi.fn().mockResolvedValue({ error: null }),
 }));
 
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: auth.user, loading: false }) }));
@@ -72,4 +73,43 @@ describe("returning to a protected link after login", () => {
     render(app("/login"));
     expect(await screen.findByText("/library")).toBeInTheDocument();
   });
+
+  it("puts the destination in the email confirmation link, so a new tab restores it", async () => {
+    const original = render(app(link));
+    fireEvent.click(screen.getByRole("button", { name: "Need an account? Sign up" }));
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "member@example.com" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "test-password" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign up" }));
+    await waitFor(() => expect(auth.signUp).toHaveBeenCalledOnce());
+    const confirmation = new URL(auth.signUp.mock.calls[0][0].options.emailRedirectTo);
+    expect(confirmation.origin).toBe(window.location.origin);
+    original.unmount();
+    sessionStorage.clear();
+
+    auth.user = { id: "member" };
+    render(app(confirmation.pathname + confirmation.search));
+    expect(await screen.findByText(link)).toBeInTheDocument();
+  });
+
+  it("forgets the destination of an abandoned sign-in", async () => {
+    const abandoned = render(app(link));
+    fireEvent.click(screen.getByRole("button", { name: "Sign in with Microsoft" }));
+    await waitFor(() => expect(auth.signInWithOAuth).toHaveBeenCalledOnce());
+    abandoned.unmount();
+
+    const { rerender } = render(app("/login"));
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
+    auth.user = { id: "member" };
+    rerender(app("/login"));
+    expect(await screen.findByText("/library")).toBeInTheDocument();
+  });
+
+  it.each(["https://evil.example/files", "//evil.example/files", "/\\evil.example/files", "/login"])(
+    "opens the library instead of %s",
+    async (destination) => {
+      auth.user = { id: "member" };
+      render(app(`/login?returnTo=${encodeURIComponent(destination)}`));
+      expect(await screen.findByText("/library")).toBeInTheDocument();
+    },
+  );
 });

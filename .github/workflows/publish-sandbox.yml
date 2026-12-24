@@ -117,35 +117,8 @@ jobs:
           tags: |
             ghcr.io/u2giants/popdam-frontend:sandbox
             ghcr.io/u2giants/popdam-frontend:sandbox-${{ github.sha }}
-      - name: Pin Coolify to the immutable image tag
-        env:
-          COOLIFY_APP_UUID: ${{ secrets.COOLIFY_SANDBOX_APP_UUID }}
-          COOLIFY_TOKEN: ${{ secrets.COOLIFY_WRITE_TOKEN }}
-          COOLIFY_URL: ${{ secrets.COOLIFY_URL }}
-          IMAGE_TAG: sandbox-${{ github.sha }}
-        run: |
-          if [ -z "${COOLIFY_TOKEN}" ]; then
-            echo "Missing dedicated PopDAM image-pin credential (COOLIFY_WRITE_TOKEN)."
-            exit 1
-          fi
-          echo "Pinning Coolify to ghcr.io/u2giants/popdam-frontend:${IMAGE_TAG}..."
-          response=$(curl -s -w "\n%{http_code}" \
-            -X PATCH \
-            -H "Authorization: Bearer ${COOLIFY_TOKEN}" \
-            -H "Accept: application/json" \
-            -H "Content-Type: application/json" \
-            "${COOLIFY_URL}/api/v1/applications/${COOLIFY_APP_UUID}" \
-            -d "{\"docker_registry_image_tag\": \"${IMAGE_TAG}\"}")
-
-          http_code=$(echo "$response" | tail -1)
-          body=$(echo "$response" | head -n -1)
-          # The application response can contain runtime configuration; report status only.
-
-          if [ "$http_code" != "200" ]; then
-            echo "Coolify tag pin failed with HTTP ${http_code}"
-            echo "Deploy stays fail-closed: refusing to deploy a mutable tag."
-            exit 1
-          fi
+      # No image pin here: the pin token reaches only the production app. The
+      # live-version check below fails the run if Coolify serves another build.
       - name: Deploy via Coolify
         env:
           APP: ${{ secrets.COOLIFY_SANDBOX_APP_UUID }}

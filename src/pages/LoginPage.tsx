@@ -28,6 +28,8 @@ function getReturnTo(value: unknown): string | null {
     if (url.origin !== window.location.origin || url.pathname.startsWith("//")) {
       return null;
     }
+    // The sign-in page itself is not a destination.
+    if (url.pathname === "/" || url.pathname === "/login") return null;
     return url.pathname + url.search + url.hash;
   } catch {
     return null;
@@ -47,11 +49,18 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const location = useLocation();
   const navigate = useNavigate();
-  const returnTo = getReturnTo(location.state?.returnTo);
+  // Email confirmation links carry the destination in the URL because they open in a new tab.
+  const returnTo = getReturnTo(location.state?.returnTo)
+    ?? getReturnTo(new URLSearchParams(location.search).get("returnTo"));
   const redirected = useRef(false);
 
   useEffect(() => {
-    if (loading || !user || redirected.current) return;
+    if (loading || redirected.current) return;
+    if (!user) {
+      // Signed out on arrival: any saved destination belongs to an abandoned sign-in.
+      sessionStorage.removeItem(RETURN_TO_KEY);
+      return;
+    }
     redirected.current = true;
 
     const savedReturnTo = getReturnTo(sessionStorage.getItem(RETURN_TO_KEY));
@@ -141,11 +150,14 @@ export default function LoginPage() {
 
     try {
       if (isSignUp) {
-        rememberReturnTo();
         const { error } = await externalSupabase.auth.signUp({
           email,
           password,
-          options: { emailRedirectTo: getAuthRedirectUrl() },
+          options: {
+            emailRedirectTo: returnTo
+              ? `${window.location.origin}/login?returnTo=${encodeURIComponent(returnTo)}`
+              : getAuthRedirectUrl(),
+          },
         });
         if (error) throw error;
         toast("Check your email", {

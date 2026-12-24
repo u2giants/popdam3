@@ -1,11 +1,12 @@
 import { err, json } from "../http.ts";
+import { modelPoolRefusal } from "../model-pool-core.ts";
 import { serviceClient } from "../service-client.ts";
 import { centralKeyError, loadCentralPopdamKeys } from "../shared-ai-config.ts";
 
 const OPENROUTER_DECISIONS_URL = "https://openrouter.ai/api/alpha/decisions";
 // Bake-off 2026-12-10 (docs/bake-offs/2026-12-10-master-data-matching-decision-models.md):
 // Liquid D1.3 Ultra replaced Jev; same Decisions API and answer shape.
-const JEV_MODEL = "liquid/d1.3-ultra";
+const MATCH_MODEL = "liquid/d1.3-ultra";
 const MAX_CANDIDATES = 8;
 const MIN_SUGGESTION_CONFIDENCE = 0.7;
 const MIN_SUGGESTION_PROBABILITY = 0.6;
@@ -39,29 +40,29 @@ export function parseJevCandidateRanking(
   candidateCount: number,
 ): { choice_index: number | null; probabilities: number[]; confidence: number } {
   if (answer.type !== "choice" || typeof answer.choice !== "string") {
-    throw new Error("Jev returned an invalid match decision");
+    throw new Error("The match model returned an invalid match decision");
   }
   if (!answer.probabilities || typeof answer.probabilities !== "object" || Array.isArray(answer.probabilities)) {
-    throw new Error("Jev returned invalid match probabilities");
+    throw new Error("The match model returned invalid match probabilities");
   }
 
   const rawProbabilities = answer.probabilities as Record<string, unknown>;
   const probabilities = Array.from({ length: candidateCount }, (_, index) => {
     const probability = finiteProbability(rawProbabilities[`candidate_${index}`]);
-    if (probability === null) throw new Error("Jev omitted a candidate probability");
+    if (probability === null) throw new Error("The match model omitted a candidate probability");
     return probability;
   });
   const noMatchProbability = finiteProbability(rawProbabilities.no_match);
   const confidence = finiteProbability(answer.confidence);
   if (noMatchProbability === null || confidence === null) {
-    throw new Error("Jev returned an incomplete match decision");
+    throw new Error("The match model returned an incomplete match decision");
   }
 
   if (answer.choice === "no_match") return { choice_index: null, probabilities, confidence };
   const match = /^candidate_(\d+)$/.exec(answer.choice);
   const choiceIndex = match ? Number(match[1]) : -1;
   if (!Number.isInteger(choiceIndex) || choiceIndex < 0 || choiceIndex >= candidateCount) {
-    throw new Error("Jev selected an unknown candidate");
+    throw new Error("The match model selected an unknown candidate");
   }
   if (
     confidence < MIN_SUGGESTION_CONFIDENCE ||
@@ -87,7 +88,7 @@ export async function handleRankMasterDataMatchCandidates(body: Record<string, u
       target_label: candidate.target_label.trim().slice(0, 300),
     }));
 
-  if (!FIELD_GUIDANCE[fieldKey]) return err("This Master Data field does not support Jev ranking", 400);
+  if (!FIELD_GUIDANCE[fieldKey]) return err("This Master Data field does not support match ranking", 400);
   if (!rawValue || candidates.length < 1) return err("A raw value and at least one candidate are required", 400);
   if (candidates.some((candidate) => !candidate.target_id || !candidate.target_label)) {
     return err("Every candidate needs an id and label", 400);
@@ -98,6 +99,11 @@ export async function handleRankMasterDataMatchCandidates(body: Record<string, u
   const central = await loadCentralPopdamKeys(db);
   const apiKey = central.keys.get("openrouter") ?? "";
   if (!apiKey) return err(centralKeyError("openrouter", central.status.openrouter), 503);
+
+  const { data: poolRow, error: poolError } = await db.from("admin_config").select("value").eq("key", "AI_MODEL_POOL").maybeSingle();
+  if (poolError) return err("Match ranking could not read the Model Pool", 503);
+  const poolRefusal = modelPoolRefusal(MATCH_MODEL, poolRow?.value ?? null);
+  if (poolRefusal) return err(`MODEL_NOT_IN_POOL: ${poolRefusal}`, 403);
 
   const criteria = Object.fromEntries([
     ...candidates.map((candidate, index) => [
@@ -118,7 +124,7 @@ export async function handleRankMasterDataMatchCandidates(body: Record<string, u
         "X-Title": "PopDAM Master Data Matching",
       },
       body: JSON.stringify({
-        model: JEV_MODEL,
+        model: MATCH_MODEL,
         state: {
           field: fieldKey,
           raw_value: rawValue,
@@ -137,16 +143,16 @@ export async function handleRankMasterDataMatchCandidates(body: Record<string, u
       signal: AbortSignal.timeout(5_000),
     });
   } catch {
-    return err("Jev ranking request failed", 502);
+    return err("Match ranking request failed", 502);
   }
 
   const payload = await response.json().catch(() => null) as Record<string, unknown> | null;
-  if (!response.ok) return err(`Jev ranking API error: ${response.status}`, 502);
+  if (!response.ok) return err(`Match ranking API error: ${response.status}`, 502);
   const answers = payload?.answers as Record<string, ChoiceAnswer> | undefined;
   try {
     const ranking = parseJevCandidateRanking(answers?.match ?? {}, candidates.length);
-    return json({ ok: true, model: payload?.model ?? JEV_MODEL, ranking });
+    return json({ ok: true, model: payload?.model ?? MATCH_MODEL, ranking });
   } catch (cause) {
-    return err(cause instanceof Error ? cause.message : "Jev returned an invalid match decision", 502);
+    return err(cause instanceof Error ? cause.message : "The match model returned an invalid match decision", 502);
   }
 }
