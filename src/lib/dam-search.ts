@@ -147,9 +147,9 @@ export async function fetchHybridSearchPage({
     ...(includeFacets === undefined ? {} : { include_facets: includeFacets }),
   });
   if (error) throw error;
-  const results = Array.isArray(data?.results) ? data.results : [];
+  const results: unknown[] = Array.isArray(data?.results) ? data.results : [];
   const ids = results
-    .filter((row: unknown): row is { document_type: string; entity_id: string } => {
+    .filter((row): row is { document_type: string; entity_id: string } => {
       if (!row || typeof row !== "object") return false;
       const result = row as Record<string, unknown>;
       return result.document_type === documentType && typeof result.entity_id === "string";

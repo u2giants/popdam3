@@ -83,8 +83,8 @@ interface LibraryTopBarProps {
   onRefresh: () => void;
   scanCurrentPath?: string;
   lastScanStatus?: "completed" | "completed_with_errors" | "failed" | null;
-  lastScanTime?: string;
-  lastScanSummary?: string;
+  lastScanTime?: string | null;
+  lastScanSummary?: string | null;
   scanBlocked: boolean;
   scanBlockedReason: string | null;
   cardStyle: CardStyle;
