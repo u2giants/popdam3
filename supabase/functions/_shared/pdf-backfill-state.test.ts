@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isPdfBackfillAutoRecheckDue, isPdfBackfillComplete, isPdfRescanMode, isPdfRescanQuietHour } from "./pdf-backfill-state.ts";
+import { isPdfBackfillAutoRecheckDue, isPdfBackfillComplete, isPdfRescanMode, isPdfRescanQuietHour, isPopSgPdfRestartDue } from "./pdf-backfill-state.ts";
 
 describe("PDF backfill completion", () => {
   it("remains running while authoritative work remains", () => {
@@ -42,5 +42,21 @@ describe("PDF backfill auto re-check", () => {
     expect(isPdfBackfillAutoRecheckDue({ status: "paused" }, now)).toBe(false);
     expect(isPdfBackfillAutoRecheckDue({ status: "completed", mode: "indra_rescan" }, now)).toBe(false);
     expect(isPdfBackfillAutoRecheckDue(undefined, now)).toBe(false);
+  });
+});
+
+describe("PopSG PDF restart after a crawl", () => {
+  const run = { status: "completed", started_at: "2026-12-10T20:03:56Z", completed_at: "2026-12-10T20:04:14Z" };
+  const crawl = { status: "completed", completed_at: "2026-12-24T03:07:33Z" };
+  it("restarts a finished run once a later crawl completes", () => {
+    expect(isPopSgPdfRestartDue(run, crawl)).toBe(true);
+    expect(isPopSgPdfRestartDue({ ...run, started_at: "2026-12-24T03:08:00Z" }, crawl)).toBe(false);
+  });
+  it("never restarts a paused or running job, or after an unfinished or failed crawl", () => {
+    expect(isPopSgPdfRestartDue({ ...run, status: "paused" }, crawl)).toBe(false);
+    expect(isPopSgPdfRestartDue({ ...run, status: "running" }, crawl)).toBe(false);
+    expect(isPopSgPdfRestartDue(run, { status: "claimed" })).toBe(false);
+    expect(isPopSgPdfRestartDue(run, { ...crawl, status: "failed" })).toBe(false);
+    expect(isPopSgPdfRestartDue(undefined, undefined)).toBe(false);
   });
 });
