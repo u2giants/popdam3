@@ -142,11 +142,11 @@ jobs:
           node-version: 24
           cache: npm
 
-      - name: Every test file has a runner
-        run: node scripts/check-test-runners.mjs
-
       - name: Install dependencies
         run: npm ci
+
+      - name: Every test file has a runner
+        run: node scripts/check-test-runners.mjs
 
       - name: Node tests
         if: ${{ !cancelled() }}
