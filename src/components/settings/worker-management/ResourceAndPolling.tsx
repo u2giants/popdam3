@@ -55,6 +55,9 @@ export function ResourceGuardSettings() {
       setSchedules((guardConfig.schedules as Schedule[]) || []);
       setDirty(false);
     }
+    // guardConfig is rebuilt from data on every render, and loaded changes with
+    // data. Listing guardConfig values would discard unsaved edits.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded]);
 
   const saveMutation = useMutation({

@@ -62,7 +62,7 @@ export function useAiSettingsData() {
     staleTime: 30_000,
   });
 
-  const cfg = configData?.config ?? {};
+  const cfg = useMemo(() => configData?.config ?? {}, [configData?.config]);
 
   const configuredKeys = useMemo(() => {
     const result: Record<AiModelKeyField, boolean> = {
