@@ -1,5 +1,5 @@
 ---
-summary: "Owner ruling 2026-12-24: when Meta refuses for billing, key or limit, image tagging moves automatically through the second Meta key, OpenRouter's Muse Ember 1.1, then the backup model."
+summary: "Owner ruling: when Meta refuses, image tagging tries the second Meta key, then OpenRouter, then the backup model, automatically."
 kind: decision
 status: current
 read-when: changing which model or key tags images, when the backup model may be used, or what happens when Meta refuses
