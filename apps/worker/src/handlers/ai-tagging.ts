@@ -22,6 +22,7 @@ import { isColabDirectModel, markColabConsumerActive, runColabConsumerPage } fro
 import { db } from "../supabase.js";
 import { config } from "../config.js";
 import { logger } from "../logger.js";
+import { modelsDuringMetaRefusal } from "../meta-refusal.js";
 import {
   buildProviderPin,
   centralRouteKey,
@@ -131,6 +132,11 @@ export function routeVisionModels<T extends { primary: string; fallback: string 
 }
 
 export async function getVisionModels(): Promise<{ primary: string; fallback: string | null; providerPin: string | null }> {
+  return modelsDuringMetaRefusal(await configuredVisionModels());
+}
+
+/** The assigned models, whether or not Meta is refusing right now. */
+export async function configuredVisionModels() {
   return routeVisionModels(await requireCentralModels("vision_tagging"));
 }
 

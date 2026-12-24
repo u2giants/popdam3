@@ -10,9 +10,11 @@
 // Turn off with admin_config.AUTO_TAG_NEW_FILES = {"enabled": false}.
 import { db } from "./supabase.js";
 import { logger } from "./logger.js";
+import { canRestartOnBackup } from "./meta-refusal.js";
 import type { OpState } from "./types.js";
 import { isTransientInterruption, isValidAutoResumeCursor } from "./operation-retry.js";
 import { alertStalledTagging, stallAlertDeps } from "./tagging-stall-alert.js";
+import { configuredVisionModels } from "./handlers/ai-tagging.js";
 import { POPSG_AI_TAG_CONFIG_KEY } from "./handlers/popsg-ai-tag.js";
 
 export const AUTO_TAG_CHECK_MS = 5 * 60 * 1000;
@@ -25,7 +27,7 @@ const ACTIVE = new Set(["running", "queued"]);
  * minutes, so a broken run or a file that can never be tagged cannot spin.
  */
 export const FAILED_RETRY_MS = 30 * 60 * 1000;
-function idle(opKey: string, op: OpState | undefined, now: number): boolean {
+function idle(opKey: string, op: OpState | undefined, now: number, skipCooldown = false): boolean {
   if (!op) return true;
   if (ACTIVE.has(op.status ?? "")) return false;
   // An owner Stop holds until the owner restarts the run (a restart writes a
@@ -35,13 +37,15 @@ function idle(opKey: string, op: OpState | undefined, now: number): boolean {
   // but only when the loop really will resume it (same tests as the loop).
   if (op.status === "interrupted" && op.next_auto_resume_at && new Date(op.next_auto_resume_at).getTime() > now &&
     isTransientInterruption(op.interruption_reason_code) && isValidAutoResumeCursor(opKey, op.cursor)) return false;
-  if (op.updated_at && now - new Date(op.updated_at).getTime() < FAILED_RETRY_MS) return false;
+  if (!skipCooldown && op.updated_at && now - new Date(op.updated_at).getTime() < FAILED_RETRY_MS) return false;
   return true;
 }
 
 export interface AutoTagDeps {
   enabled(): Promise<boolean>;
   popdamPending(): Promise<boolean>;
+  /** Meta is refusing the account and a backup is assigned. */
+  backupReady(): Promise<boolean>;
   popsgPending(): Promise<boolean>;
   popsgRunId(): Promise<string | null>;
   loadOps(): Promise<Record<string, OpState>>;
@@ -111,7 +115,9 @@ export async function maybeQueueAutoTagging(deps: AutoTagDeps = defaultDeps): Pr
   const nowIso = new Date(now).toISOString();
 
   const popdam = ops[POPDAM_AUTO_OP];
-  if (idle(POPDAM_AUTO_OP, popdam, now) && await deps.popdamPending()) {
+  // A run Meta refused starts again on the backup; any other failure waits.
+  const onBackup = popdam?.status === "failed" && /^Meta refused /.test(popdam.error ?? "") && await deps.backupReady();
+  if (idle(POPDAM_AUTO_OP, popdam, now, onBackup) && await deps.popdamPending()) {
     const state = freshQueuedState(`auto-${nowIso}`, nowIso, popdam);
     if (await deps.queue(POPDAM_AUTO_OP, state, popdam?.state_revision ?? 0)) queued.push(POPDAM_AUTO_OP);
   }
@@ -141,6 +147,9 @@ const defaultDeps: AutoTagDeps = {
     const { data, error } = await db().rpc("get_ai_tag_candidates", { p_mode: "untagged", p_limit: 1 });
     if (error) throw new Error(`auto-tag PopDAM check: ${error.message}`);
     return Array.isArray(data) && data.length > 0;
+  },
+  async backupReady() {
+    return canRestartOnBackup(await configuredVisionModels());
   },
   async popsgPending() {
     // New arrivals are recent: look at files added in the last two weeks and see

@@ -7,7 +7,7 @@ function deps(over: Partial<AutoTagDeps> = {}, ops: Record<string, OpState> = {}
   const calls: Array<{ key: string; state: OpState; rev: number }> = [];
   let t = 1_000_000_000_000;
   const d: AutoTagDeps = {
-    enabled: async () => true, popdamPending: async () => true, popsgPending: async () => true,
+    enabled: async () => true, popdamPending: async () => true, backupReady: async () => false, popsgPending: async () => true,
     popsgRunId: async () => "popsg-run", loadOps: async () => ops,
     queue: async (key, state, rev) => { calls.push({ key, state, rev }); return true; },
     alertIfStalled: async () => undefined, now: () => t, ...over,
@@ -50,6 +50,19 @@ test("waits 30 minutes before restarting a run that failed", async () => {
   const old = new Date(1_000_000_000_000 - FAILED_RETRY_MS - 1).toISOString();
   const { d } = deps({}, { "ai-tag-new": { status: "failed", updated_at: recent }, "ai-tag-popsg": { status: "failed", updated_at: old } });
   assert.deepEqual(await maybeQueueAutoTagging(d), ["ai-tag-popsg"]);
+});
+
+test("a run Meta refused restarts at once on the backup; other failures still wait", async () => {
+  const updated_at = new Date(1_000_000_000_000 - 60_000).toISOString();
+  const queuedFor = async (op: OpState, ready: boolean) => {
+    resetAutoTagForTests();
+    return maybeQueueAutoTagging(deps({ popsgPending: async () => false, backupReady: async () => ready }, { "ai-tag-new": op }).d);
+  };
+  const refused: OpState = { status: "failed", error: "Meta refused the batch submission (HTTP 402, billing)", updated_at };
+  assert.deepEqual(await queuedFor(refused, true), ["ai-tag-new"]);
+  assert.deepEqual(await queuedFor(refused, false), [], "no backup assigned");
+  assert.deepEqual(await queuedFor({ status: "failed", error: "backup failed too", updated_at }, true), []);
+  assert.deepEqual(await queuedFor({ ...refused, interruption_reason_code: "user_stop" }, true), [], "Stop holds");
 });
 
 test("never undoes an owner Stop, waits on auto-resume, and cools down after a finished run", async () => {

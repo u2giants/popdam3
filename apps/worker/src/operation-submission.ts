@@ -10,6 +10,7 @@ import { AmbiguousBatchSubmissionError, DefinitiveBatchRejectionError, PreSubmis
 import { advanceMetaCapabilityRejection, metaCompletedTransition } from "./handlers/meta-tag-response-state.js";
 import { logger } from "./logger.js";
 import { MetaCapabilityRejectionError } from "./meta-model-api.js";
+import { noteMetaRefusal } from "./meta-refusal.js";
 import { dispatch } from "./operation-dispatch.js";
 import { mergeProgress } from "./operation-progress.js";
 import {
@@ -563,6 +564,7 @@ async function settleSendError(opKey: string, claimed: ClaimedSubmission, error:
     // operation durably on the next revision (exactly once: both writes are
     // revision- and receipt-guarded). The receipt is kept until that lands.
     preSubmissionRetries.delete(opKey);
+    noteMetaRefusal(error);
     const failed = await failDefinitivelyRejectedSubmission(opKey, claimedState, revision, owner, leaseToken, error);
     if (failed.status === "failed") {
       await recordStyleGroupTerminalOutcome(opKey, failed, "failed");
