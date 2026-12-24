@@ -81,7 +81,7 @@ NOT in this plan:
 - Handling revised buy sheets (owner rule 2026-11-10: a revision is stopped, not handled; build revision handling only when a real revised sheet arrives).
 - Any change to the description *wording format* (waiting on JamieLynn; `src/lib/assortment-description.ts` changes only if she asks).
 - The Burlington menu, Bamboo Rose dialog and Clear menu-item gating test — sibling plan [issue-947](issue-947-burlington-menu-bamboo-rose.md).
-- Removing the sandbox's no-login mode (owner's word only; see `HANDOFF.d/2026-11-10T2216Z-hetz-claude-burlington-buy-sheet.md` item 6).
+- Removing the sandbox's no-login mode (owner's word only; see `https://github.com/u2giants/popdam3/blob/293e959ec27a17f9efab6c272590235e43d2dc66/HANDOFF.d/2026-11-10T2216Z-hetz-claude-burlington-buy-sheet.md` item 6).
 - Other customers' buy-sheet formats.
 
 ## 5. Current state of the code
@@ -115,7 +115,7 @@ Checked against `origin/main` `787c20b8` on 2026-11-25.
 | f1 | `apply()` toasts success without checking `applied`/`revision` | **Open (defence in depth)** | `BuySheetImportDialog.tsx:161-175`. The database now raises on apply when any line is a revision (`20261203000000_…:524-526`, errcode `P0001`), so today the error path shows; but a response with `applied: false` (any other refusal) would still toast "imported" and call `onApplied()` |
 | f2 | Database guarantee not in repo | **Resolved** | Mirror has the `revision` outcome and the apply refusal: `shared-db/supabase/migrations/20261203000000_sandbox_catchup_functions_nov16.sql:425,524` |
 | f3 | Preview summary omits the revision count | **Open** | `:237-238` |
-| f4 | Stale handoff item 4 | **Resolved** | `HANDOFF.d/2026-11-10T2216Z-hetz-claude-burlington-buy-sheet.md:73` strikes item 4 as superseded by the 2026-11-10 rule |
+| f4 | Stale handoff item 4 | **Resolved** | `https://github.com/u2giants/popdam3/blob/293e959ec27a17f9efab6c272590235e43d2dc66/HANDOFF.d/2026-11-10T2216Z-hetz-claude-burlington-buy-sheet.md:73` strikes item 4 as superseded by the 2026-11-10 rule |
 | f5 | One happy-path test only | **Open** | `src/test/buy-sheet-revision-stop.test.tsx` has 2 tests; no apply-time refusal test, no 0-revision regression |
 | f6 | `isRevision` trusts only `counts.revision` | **Open** | `:178` |
 

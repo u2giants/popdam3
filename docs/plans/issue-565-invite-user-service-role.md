@@ -7,7 +7,7 @@ read-when: implementing or planning issue work for issue-565
 
 # Plan: admin-api invite-user rejects service-role callers (uuid 'system') (u2giants/popdam3#565)
 Issue: https://github.com/u2giants/popdam3/issues/565
-Handoff: [HANDOFF.d/2026-11-04T2145Z-hetz-claude-issue-plans.md](../../HANDOFF.d/2026-11-04T2145Z-hetz-claude-issue-plans.md)
+Handoff: [HANDOFF.d/2026-12-24T1810Z-edge-dev4-claude-autumn-carryover.md](../../HANDOFF.d/2026-12-24T1810Z-edge-dev4-claude-autumn-carryover.md)
 Written 2026-11-04 by Claude (plan only; no implementation started).
 
 Related: [plan_user_permissions_designflow_cutover.md](../../plan_user_permissions_designflow_cutover.md) — its Phase 1 step 4 mentions "invitation handling (currently per-app `public.invitations`)" as something the shared-db lane includes eventually, but no step of that plan has started and it does not change this edge function. This fix is independent and does not pre-empt it.

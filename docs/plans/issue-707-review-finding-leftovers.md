@@ -7,7 +7,7 @@ read-when: implementing or planning issue work for issue-707
 
 # Plan: Small leftovers from closed review findings (u2giants/popdam3#707)
 Issue: https://github.com/u2giants/popdam3/issues/707
-Handoff: [HANDOFF.d/2026-11-04T2145Z-hetz-claude-issue-plans.md](../../HANDOFF.d/2026-11-04T2145Z-hetz-claude-issue-plans.md)
+Handoff: [HANDOFF.d/2026-12-24T1810Z-edge-dev4-claude-autumn-carryover.md](../../HANDOFF.d/2026-12-24T1810Z-edge-dev4-claude-autumn-carryover.md)
 Written 2026-11-04 by Claude (plan only; no implementation started).
 
 ## STATUS
@@ -51,7 +51,7 @@ Issue #707 (2026-11-04) collected these three leftovers.
 
 **NOT in this plan:**
 - Changing the callee workflow or `review-fixer-state.py` in `popcre/ai-devops`. That repo is read here only to confirm behaviour; any change there is its own ai-devops issue (and the Entire trial rules apply to public `popcre/ai-devops` tasks).
-- Repointing or retiring any missing-PDF record (that is the operator procedure in quirk 81 and `HANDOFF.d/2026-11-03T2210Z-hetz-claude-missing-pdf-records.md`).
+- Repointing or retiring any missing-PDF record (that is the operator procedure in quirk 81 and `https://github.com/u2giants/popdam3/blob/293e959ec27a17f9efab6c272590235e43d2dc66/HANDOFF.d/2026-11-03T2210Z-hetz-claude-missing-pdf-records.md`).
 - Any change to tagging behaviour or `tag-asset-contract.js`; only the doc moves.
 - Any `shared-db` change.
 - The other #693 findings (`sheetTagValue` guard, `loadSheetFacts` validation, re-validation after `finishTagResult`, worker tests) — those were handled on #693 itself; if the implementer finds one unfixed, note it on #693, not here.

@@ -72,7 +72,7 @@ editing `docs/archive/` content; other sessions' handoffs beyond the successor r
 - Pointer to `#75` (archive line 384, "## 75. Signed-in Requests Die at 8 Seconds …"): `docs/ORDER_LIST.md:397`.
 - `docs/agents-reference.md:26` — "- `AGENTS.md` (this file)".
 - Local `ai-doc-health --repo .` (current toolkit) faults: `plan_shared_data_no_copies.md` summary >160
-  chars and unreachable; `docs/INDEX.md` stale; `HANDOFF.d/2026-10-25T1537Z-edge-dev-mimo-ai-model-catalog-live-proof.md` 31 days old.
+  chars and unreachable; `docs/INDEX.md` stale; `https://github.com/u2giants/popdam3/blob/293e959ec27a17f9efab6c272590235e43d2dc66/HANDOFF.d/2026-10-25T1537Z-edge-dev-mimo-ai-model-catalog-live-proof.md` 31 days old.
 - `HANDOFF.d/2026-11-22T0211Z-…-scan-closeout-followups.md:189` also links #51 — another session's
   write-once handoff; do not edit.
 

@@ -7,7 +7,7 @@ read-when: reviewing the completed Spaces rotation and its production proof
 
 # Plan: Replace the exposed DigitalOcean Spaces storage key (u2giants/popdam3#714)
 Issue: https://github.com/u2giants/popdam3/issues/714
-Handoff: [HANDOFF.d/2026-11-04T2145Z-hetz-claude-issue-plans.md](../../HANDOFF.d/2026-11-04T2145Z-hetz-claude-issue-plans.md)
+Handoff: [HANDOFF.d/2026-12-24T1810Z-edge-dev4-claude-autumn-carryover.md](../../HANDOFF.d/2026-12-24T1810Z-edge-dev4-claude-autumn-carryover.md)
 Originally written November 4, 2026. Production closeout verified November 19, 2026.
 
 ## STATUS

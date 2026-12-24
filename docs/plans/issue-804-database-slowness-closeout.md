@@ -11,8 +11,8 @@ Issue: https://github.com/u2giants/popdam3/issues/804
 Handoff (registers this plan): [HANDOFF.d/2026-11-25T2056Z-al8960ofc-claude-804-plan.md](../../HANDOFF.d/2026-11-25T2056Z-al8960ofc-claude-804-plan.md)
 Written 2026-11-25, 3:56 PM EST, by Claude (plan only; no fix implemented in this session).
 Predecessor handoffs this plan absorbs (retired by Step 8):
-[HANDOFF.d/2026-11-08T1346Z-hetz-zcode-706-804-search-closeout.md](../../HANDOFF.d/2026-11-08T1346Z-hetz-zcode-706-804-search-closeout.md),
-[HANDOFF.d/2026-11-11T2134Z-hetz-claude-close-nested-db-waste.md](../../HANDOFF.d/2026-11-11T2134Z-hetz-claude-close-nested-db-waste.md).
+[HANDOFF.d/2026-11-08T1346Z-hetz-zcode-706-804-search-closeout.md](https://github.com/u2giants/popdam3/blob/293e959ec27a17f9efab6c272590235e43d2dc66/HANDOFF.d/2026-11-08T1346Z-hetz-zcode-706-804-search-closeout.md),
+[HANDOFF.d/2026-11-11T2134Z-hetz-claude-close-nested-db-waste.md](https://github.com/u2giants/popdam3/blob/293e959ec27a17f9efab6c272590235e43d2dc66/HANDOFF.d/2026-11-11T2134Z-hetz-claude-close-nested-db-waste.md).
 
 ## STATUS (read first — 2026-11-25 3:56 PM EST)
 

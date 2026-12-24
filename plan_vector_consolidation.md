@@ -13,7 +13,7 @@ bird-eye view of everything we're trying to do with vector and tell me why
 we're failing"* → *"Yes, write plan"* (a single consolidation plan that fixes the
 embedding pipeline first, then PopSG).
 
-**Handoff:** [HANDOFF.d/2026-11-05T0100Z-hetz-claude-search-and-tagging-coordinator.md](HANDOFF.d/2026-11-05T0100Z-hetz-claude-search-and-tagging-coordinator.md)
+**Handoff:** [HANDOFF.d/2026-12-24T1810Z-edge-dev4-claude-autumn-carryover.md](HANDOFF.d/2026-12-24T1810Z-edge-dev4-claude-autumn-carryover.md)
 **Tracking issues:** PopDAM [#706](https://github.com/u2giants/popdam3/issues/706)
 (PopSG indexing + acceptance), [#663](https://github.com/u2giants/popdam3/issues/663)
 (excluded DAM documents), [#107](https://github.com/u2giants/popdam3/issues/107)
@@ -23,7 +23,7 @@ issue say so.
 
 ## STATUS — read before executing
 
-**November 6, 2026, 9:01 AM EST verification:** GitHub now marks #706 and #684 CLOSED. The #706 closing note still identifies claim-timeout backfill resume, latency remeasurement and test-account deletion as unverified; closure alone is not full-plan acceptance. No live behavior or provider readiness was repeated during this wrap-up. Several prior source PRs closed and #5731 merged at another head, while eight child claims and reservation 171913 remain protected. Read the [fresh coordinator verification](https://github.com/u2giants/popdam3/blob/main/HANDOFF.d/2026-11-06T1401Z-hetz-codex-coordinator-wrap-verification.md) before using the historical rows below.
+**November 6, 2026, 9:01 AM EST verification:** GitHub now marks #706 and #684 CLOSED. The #706 closing note still identifies claim-timeout backfill resume, latency remeasurement and test-account deletion as unverified; closure alone is not full-plan acceptance. No live behavior or provider readiness was repeated during this wrap-up. Several prior source PRs closed and #5731 merged at another head, while eight child claims and reservation 171913 remain protected. Read the [fresh coordinator verification](https://github.com/u2giants/popdam3/blob/293e959ec27a17f9efab6c272590235e43d2dc66/HANDOFF.d/2026-11-06T1401Z-hetz-codex-coordinator-wrap-verification.md) before using the historical rows below.
 
 | Step | State (updated Nov 5, 2026; older counts explicitly historical) | Evidence / artifact |
 |---|---|---|
@@ -41,7 +41,7 @@ issue say so.
 
 **November 17, 2026 addition:** typed PopDAM search has no meaning matching on description text; the plan for a text-meaning leg, the named-character rule and demoting picture-only matches is [docs/plans/issue-1037-typed-search-meaning-matching.md](docs/plans/issue-1037-typed-search-meaning-matching.md) (#1037, live since Nov 18–19, 2026: AFTER score 137/137, p95 2.0 s). It adds a second vector table and worker lane; this plan's worker, alarm and scorecard rules still apply to it.
 
-**Fresh session starts with provider readiness and custody**, then Step 1, after reading "Reconciliation" below and the [November 5 coordinator closeout](https://github.com/u2giants/popdam3/blob/main/HANDOFF.d/2026-11-05T1900Z-hetz-codex-coordinator-closeout.md). Re-read the downstream phase before starting each one.
+**Fresh session starts with provider readiness and custody**, then Step 1, after reading "Reconciliation" below and the [November 5 coordinator closeout](https://github.com/u2giants/popdam3/blob/293e959ec27a17f9efab6c272590235e43d2dc66/HANDOFF.d/2026-11-05T1900Z-hetz-codex-coordinator-closeout.md). Re-read the downstream phase before starting each one.
 
 **November 5 closeout correction:** T1 character/alias production gate is complete; do not repeat it. At 1:50 PM EST official services were healthy but the production project still reported UPGRADING; canonical SQL readiness had failed. No deployment or database execution is authorized from that stale checkpoint. Stages 74117/74126/142040 are installed; watchdog/reset, natural write retention, 24-hour near-zero behavior and outside-hours drill remain incomplete. Search reader #5699 and consumer #814 are deployed and byte-verified; actual unsupported-code fallback failed. #816 is reviewed/tested source only. Batched-anchor #5712 and FTS-dedup #5731 runtime acceptance and both frozen AFTER partitions (zero calls so far) remain open. See closeout for immutable source heads, forward-version order and each owner’s parking/release receipts. No full tagging/scan control changed.
 

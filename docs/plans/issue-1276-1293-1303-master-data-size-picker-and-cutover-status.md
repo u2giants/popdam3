@@ -94,7 +94,7 @@ findings are:
 #1303 (Depth STATUS, PR #1302):
 1. Step 8 "Depth storage is live" — the plan must require proof that the database PopDAM actually uses (production and the PopDAM sandbox/preview) has `public.style_tracker_rows.staged_product_depth_id`, `dam.validate_style_tracker_product_depth()` and `api.style_tracker_staged_product_depth` before consumer work starts.
 2. Size picker: Retry is admin-only; retired Sizes are dropped (`p_selected_ids` never passed); the existing test asserts retired rows are dropped; generic-sheet behaviour unverified.
-3. Two `status: current` handoffs give overlapping Size/Depth directions: `HANDOFF.d/2026-11-23T1905Z-hetz-claude-1273-master-data-cutover.md` and `HANDOFF.d/2026-11-23T2020Z-edge-dev3-codex-1273-size-depth.md`.
+3. Two `status: current` handoffs give overlapping Size/Depth directions: `HANDOFF.d/2026-11-23T1905Z-hetz-claude-1273-master-data-cutover.md` and `https://github.com/u2giants/popdam3/blob/293e959ec27a17f9efab6c272590235e43d2dc66/HANDOFF.d/2026-11-23T2020Z-edge-dev3-codex-1273-size-depth.md`.
 
 ## 4. Scope
 

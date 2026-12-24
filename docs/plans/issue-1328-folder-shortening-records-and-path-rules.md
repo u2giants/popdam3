@@ -79,7 +79,7 @@ Still present:
 - **S6** (#979 f2) `docs/deployment.md:361` "older than 90 days"; plan `:137`, `:169`, `:185` say 90 days. Truth: 400 days (`shared-db/supabase/migrations/20261111205556_dam_folder_rename_log.sql:129`).
 - **S7** (#979 f3) `verification/folder-shortening/snapshot-restore-live-proof-2026-11-11.md:3-5`: test "about 6:50 PM EST" vs production apply "~6:55 PM EST".
 - **S8** (#968) `verification/folder-shortening/path-length-baseline-2026-11-11.md:16` impact estimate "~10,000–17,700 files" contradicts its own table (max 7,785 over 220); only 4 longest paths (`:19-23`) vs 50 asked; 0.6 owner gate (10% of sampled documents had absolute links) not raised, reasoning "targets already fail" not recorded as a deviation; Phase 0 handoff `HANDOFF.d/2026-11-11T1846Z-…` says "Not started"; `\\edgesynology1\mac\` called 19 chars (it is 20).
-- **S9** (#1328 f1) old handoffs `HANDOFF.d/2026-11-13T1645Z-hetz-claude-folder-shortening-phase4-freeze.md:21` ("Nothing on the NAS renamed") and `…-close-nested-folder-shortening.md` (`status: OPEN`, pilot as future).
+- **S9** (#1328 f1) old handoffs `https://github.com/u2giants/popdam3/blob/293e959ec27a17f9efab6c272590235e43d2dc66/HANDOFF.d/2026-11-13T1645Z-hetz-claude-folder-shortening-phase4-freeze.md:21` ("Nothing on the NAS renamed") and `…-close-nested-folder-shortening.md` (`status: OPEN`, pilot as future).
 - **S10** (#970 f3) `metadata-derivation.ts:81` `workflowFolderMap = wfValue;` — an override replaces the defaults, so `in dev`/`cust adopted` vanish for any install with an override. Whether production has an override is unknown (read-only check in step 7).
 - **S11** (#970 f4) `tag-finish.test.ts:118` junk list lacks `in dev`, `cust adopted`.
 

@@ -7,10 +7,10 @@ read-when: implementing or planning issue work for issue-681
 
 # Plan: Activate stale-record retirement: update NAS bridge agent after Indra rescan (u2giants/popdam3#681)
 Issue: https://github.com/u2giants/popdam3/issues/681
-Handoff: [HANDOFF.d/2026-11-04T2145Z-hetz-claude-issue-plans.md](../../HANDOFF.d/2026-11-04T2145Z-hetz-claude-issue-plans.md)
+Handoff: [HANDOFF.d/2026-12-24T1810Z-edge-dev4-claude-autumn-carryover.md](../../HANDOFF.d/2026-12-24T1810Z-edge-dev4-claude-autumn-carryover.md)
 Written 2026-11-04 by Claude (plan only; no implementation started by this plan — but another session was mid-proof at 4:13 PM EST, see §5).
 
-Absorbs #684 (per the issue comment of Nov 4, 3:33 PM EST). Source handoffs this plan supersedes once the work closes: `HANDOFF.d/2026-11-03T2209Z-hetz-claude-stale-retirement-activation.md` and `HANDOFF.d/2026-11-03T2210Z-hetz-claude-missing-pdf-records.md`.
+Absorbs #684 (per the issue comment of Nov 4, 3:33 PM EST). Source handoffs this plan supersedes once the work closes: `https://github.com/u2giants/popdam3/blob/293e959ec27a17f9efab6c272590235e43d2dc66/HANDOFF.d/2026-11-03T2209Z-hetz-claude-stale-retirement-activation.md` and `https://github.com/u2giants/popdam3/blob/293e959ec27a17f9efab6c272590235e43d2dc66/HANDOFF.d/2026-11-03T2210Z-hetz-claude-missing-pdf-records.md`.
 
 ## STATUS (read first)
 
@@ -127,7 +127,7 @@ Gate: a short table of results on #681 and a sentence "no new stale duplicates a
 
 **Step 6 — Cleanup, close, delete handoffs.**
 6a. Remove `_ai_test_681` on the NAS (`rm -r`), handle the two live fixture rows per D4.
-6b. PR: delete `HANDOFF.d/2026-11-03T2209Z-hetz-claude-stale-retirement-activation.md` and `HANDOFF.d/2026-11-03T2210Z-hetz-claude-missing-pdf-records.md`; add the one sentence to `docs/KNOWN_QUIRKS.md` #81; update the coordinator handoff `HANDOFF.d/2026-11-05T0100Z-hetz-claude-search-and-tagging-coordinator.md` §6 tasks 2 and 3 to "done, see #681" (do not delete it; other tasks remain). `bin/ai-pr-wait` in background; merge.
+6b. PR: delete `https://github.com/u2giants/popdam3/blob/293e959ec27a17f9efab6c272590235e43d2dc66/HANDOFF.d/2026-11-03T2209Z-hetz-claude-stale-retirement-activation.md` and `https://github.com/u2giants/popdam3/blob/293e959ec27a17f9efab6c272590235e43d2dc66/HANDOFF.d/2026-11-03T2210Z-hetz-claude-missing-pdf-records.md`; add the one sentence to `docs/KNOWN_QUIRKS.md` #81; update the coordinator handoff `https://github.com/u2giants/popdam3/blob/293e959ec27a17f9efab6c272590235e43d2dc66/HANDOFF.d/2026-11-05T0100Z-hetz-claude-search-and-tagging-coordinator.md` §6 tasks 2 and 3 to "done, see #681" (do not delete it; other tasks remain). `bin/ai-pr-wait` in background; merge.
 6c. Close #681 and #684 with the evidence links. If Step 4 or 5 could not be finished, leave `- [ ] live proof` on #681 and do not close.
 Gate: both issues closed, PR merged, `ls HANDOFF.d | grep 2026-11-03T22` shows only the coordinator file.
 
