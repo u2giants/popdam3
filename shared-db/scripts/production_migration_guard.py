@@ -778,6 +778,12 @@ PREVIEW_ONLY_HISTORICAL_RESTORATIONS = {
 KNOWN_MIGRATION_TARGETS = frozenset({"production", "preview", "designflow-nonprod", "designflow-prod"})
 
 FOREIGN_TARGET_MIGRATIONS = {
+    "20261226163803": {
+        "target": "designflow-nonprod",
+        "project": "DesignFlow sandbox",
+        "issue": "#4253",
+        "note": "Sandbox half of the factory vendor code lookup for #4253 (popcre/designflow-data-syncing#356): creates view dflow.factory_vendor_code on the DesignFlow non-production project. Its own self-check refuses to run where dflow_prod exists; the paired production half is 20261226163802, which the shared preview and production lanes promote normally. This is target scope, not retirement.",
+    },
     "20261225171941": {
         "target": "designflow-nonprod",
         "project": "DesignFlow sandbox xupnyeifmpsacrqahwwm",
