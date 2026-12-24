@@ -9,8 +9,12 @@
 import { err, formatPostgrestError, json, optionalString, requireString, serviceClient } from "../admin-utils.ts";
 import { redactAdminConfigValues } from "../admin-config-secret.ts";
 import { agentRecordFailure, changeAgentRecord, changeAllAgentRecords } from "../agent-metadata.ts";
+import { okOrThrow, rowOrThrow } from "../db-result.ts";
 import { generatePairingCode } from "../pairing-code.ts";
 import { shouldFlagWindowsRenderers } from "../agent-update-scope.ts";
+
+/** Ids travel in the request address, which the server refuses above 8 KB (#998). */
+const ID_CHUNK = 100;
 
 // ── generate-agent-key ──────────────────────────────────────────────
 
@@ -41,11 +45,14 @@ export async function handleGenerateAgentKey(
 
   // Check if agent already exists — explicit select+update avoids PostgREST
   // schema-cache issues with upsert after adding a new UNIQUE constraint.
-  const { data: existing } = await db
-    .from("agent_registrations")
-    .select("id")
-    .eq("agent_name", agentName)
-    .maybeSingle();
+  const existing = rowOrThrow(
+    await db
+      .from("agent_registrations")
+      .select("id")
+      .eq("agent_name", agentName)
+      .maybeSingle(),
+    "the agent registration",
+  );
 
   let data: { id: string } | null = null;
   let error: { message: string } | null = null;
@@ -123,11 +130,14 @@ export async function handleRevokeAgent(body: Record<string, unknown>) {
   const agentId = requireString(body, "agent_id");
   const db = serviceClient();
 
-  const { data: agent } = await db
-    .from("agent_registrations")
-    .select("id")
-    .eq("id", agentId)
-    .maybeSingle();
+  const agent = rowOrThrow(
+    await db
+      .from("agent_registrations")
+      .select("id")
+      .eq("id", agentId)
+      .maybeSingle(),
+    "the agent registration",
+  );
 
   if (!agent) return err("Agent not found", 404);
 
@@ -146,11 +156,14 @@ export async function handleRemoveAgentRegistration(body: Record<string, unknown
   const agentId = requireString(body, "agent_id");
   const db = serviceClient();
 
-  const { data: agent } = await db
-    .from("agent_registrations")
-    .select("id")
-    .eq("id", agentId)
-    .maybeSingle();
+  const agent = rowOrThrow(
+    await db
+      .from("agent_registrations")
+      .select("id")
+      .eq("id", agentId)
+      .maybeSingle(),
+    "the agent registration",
+  );
 
   if (!agent) return err("Agent registration not found", 404);
 
@@ -359,10 +372,13 @@ export async function handleListRenderJobs(body: Record<string, unknown>) {
   const assetIds = [...new Set((data || []).map((r) => r.asset_id))];
   const assetMap: Record<string, { filename: string; thumbnail_url: string | null }> = {};
   if (assetIds.length > 0) {
-    const { data: assets } = await db
-      .from("assets")
-      .select("id, filename, thumbnail_url")
-      .in("id", assetIds);
+    const assets = rowOrThrow(
+      await db
+        .from("assets")
+        .select("id, filename, thumbnail_url")
+        .in("id", assetIds),
+      "the queued files",
+    );
     for (const a of assets || []) {
       assetMap[a.id] = { filename: a.filename, thumbnail_url: a.thumbnail_url };
     }
@@ -423,7 +439,7 @@ export async function handleSendTestRender() {
   }
 
   const assetId = assets[0].id;
-  await db.from("render_queue").delete().eq("asset_id", assetId).in("status", ["pending", "claimed"]);
+  okOrThrow(await db.from("render_queue").delete().eq("asset_id", assetId).in("status", ["pending", "claimed"]), "the render queue");
 
   const { data: job, error: jErr } = await db
     .from("render_queue")
@@ -445,14 +461,14 @@ export async function handleCheckRenderJob(body: Record<string, unknown>) {
     .from("render_queue")
     .select("id, status, error_message, completed_at, asset_id")
     .eq("id", jobId)
-    .single();
+    .maybeSingle();
 
   if (error) return err(error.message, 500);
   if (!data) return err("Job not found", 404);
 
   let thumbnailUrl: string | null = null;
   if (data.status === "completed") {
-    const { data: asset } = await db.from("assets").select("thumbnail_url").eq("id", data.asset_id).single();
+    const asset = rowOrThrow(await db.from("assets").select("thumbnail_url").eq("id", data.asset_id).maybeSingle(), "the rendered file");
     thumbnailUrl = asset?.thumbnail_url ?? null;
   }
 
@@ -517,14 +533,18 @@ export async function handleClearJunkRenderJobs() {
   if (!jobs || jobs.length === 0) return json({ ok: true, cleared: 0 });
 
   const assetIds = [...new Set(jobs.map((j) => j.asset_id))];
-  const { data: assets } = await db
-    .from("assets")
-    .select("id, filename, relative_path")
-    .in("id", assetIds);
-
   const assetMap: Record<string, { filename: string; relative_path: string }> = {};
-  for (const a of assets || []) {
-    assetMap[a.id] = { filename: a.filename, relative_path: a.relative_path };
+  for (let i = 0; i < assetIds.length; i += ID_CHUNK) {
+    const assets = rowOrThrow(
+      await db
+        .from("assets")
+        .select("id, filename, relative_path")
+        .in("id", assetIds.slice(i, i + ID_CHUNK)),
+      "the queued files",
+    );
+    for (const a of assets || []) {
+      assetMap[a.id] = { filename: a.filename, relative_path: a.relative_path };
+    }
   }
 
   const junkIds = jobs
@@ -539,12 +559,15 @@ export async function handleClearJunkRenderJobs() {
 
   if (junkIds.length === 0) return json({ ok: true, cleared: 0 });
 
-  const { error: updateErr } = await db
-    .from("render_queue")
-    .update({ status: "failed", error_message: "Skipped: macOS/system artifact" })
-    .in("id", junkIds);
-
-  if (updateErr) return err(updateErr.message, 500);
+  for (let i = 0; i < junkIds.length; i += ID_CHUNK) {
+    okOrThrow(
+      await db
+        .from("render_queue")
+        .update({ status: "failed", error_message: "Skipped: macOS/system artifact" })
+        .in("id", junkIds.slice(i, i + ID_CHUNK)),
+      "the render queue",
+    );
+  }
   return json({ ok: true, cleared: junkIds.length });
 }
 
@@ -581,15 +604,18 @@ export async function handleCreatePairingCode(
 
   const db = serviceClient();
 
-  const { data: existing } = await db
-    .from("agent_pairings")
-    .select("id, pairing_code, expires_at")
-    .eq("agent_type", agentType)
-    .eq("status", "pending")
-    .gt("expires_at", new Date().toISOString())
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  const existing = rowOrThrow(
+    await db
+      .from("agent_pairings")
+      .select("id, pairing_code, expires_at")
+      .eq("agent_type", agentType)
+      .eq("status", "pending")
+      .gt("expires_at", new Date().toISOString())
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    "the pairing codes",
+  );
 
   if (existing) {
     return json({ ok: true, pairing_code: existing.pairing_code, expires_at: existing.expires_at, reused: true });
@@ -632,15 +658,18 @@ export async function handleListPairingCodes() {
 export async function handleGenerateBootstrapToken(userId: string) {
   const db = serviceClient();
 
-  const { data: existing } = await db
-    .from("agent_pairings")
-    .select("pairing_code, expires_at")
-    .eq("agent_type", "windows-render")
-    .eq("status", "pending")
-    .gt("expires_at", new Date().toISOString())
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  const existing = rowOrThrow(
+    await db
+      .from("agent_pairings")
+      .select("pairing_code, expires_at")
+      .eq("agent_type", "windows-render")
+      .eq("status", "pending")
+      .gt("expires_at", new Date().toISOString())
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    "the pairing codes",
+  );
 
   if (existing) {
     return json({ ok: true, token: existing.pairing_code, expires_at: existing.expires_at });
@@ -844,11 +873,14 @@ export async function handleGenerateRepairCode(
 
   // Verify the agent exists if an ID was given
   if (agentId) {
-    const { data: agent } = await db
-      .from("agent_registrations")
-      .select("id")
-      .eq("id", agentId)
-      .maybeSingle();
+    const agent = rowOrThrow(
+      await db
+        .from("agent_registrations")
+        .select("id")
+        .eq("id", agentId)
+        .maybeSingle(),
+      "the agent registration",
+    );
     if (!agent) return err("Agent not found", 404);
   }
 
@@ -909,16 +941,17 @@ export async function handleRequeueAllNoPreview() {
     return json({ ok: true, queued: 0, skipped: 0 });
   }
 
-  // Batch in chunks of 500 to avoid query limits
-  const CHUNK = 500;
   const activeSet = new Set<string>();
-  for (let i = 0; i < allAssetIds.length; i += CHUNK) {
-    const chunk = allAssetIds.slice(i, i + CHUNK);
-    const { data: active } = await db
-      .from("render_queue")
-      .select("asset_id")
-      .in("asset_id", chunk)
-      .in("status", ["pending", "claimed"]);
+  for (let i = 0; i < allAssetIds.length; i += ID_CHUNK) {
+    const chunk = allAssetIds.slice(i, i + ID_CHUNK);
+    const active = rowOrThrow(
+      await db
+        .from("render_queue")
+        .select("asset_id")
+        .in("asset_id", chunk)
+        .in("status", ["pending", "claimed"]),
+      "the queued render jobs",
+    );
     (active ?? []).forEach((j) => activeSet.add(j.asset_id));
   }
 
@@ -928,26 +961,29 @@ export async function handleRequeueAllNoPreview() {
   }
 
   // Clear old failed jobs for these assets first
-  for (let i = 0; i < toQueue.length; i += CHUNK) {
-    const chunk = toQueue.slice(i, i + CHUNK);
-    await db.from("render_queue").delete().in("asset_id", chunk).eq("status", "failed");
+  for (let i = 0; i < toQueue.length; i += ID_CHUNK) {
+    const chunk = toQueue.slice(i, i + ID_CHUNK);
+    okOrThrow(await db.from("render_queue").delete().in("asset_id", chunk).eq("status", "failed"), "the render queue");
   }
 
   let queued = 0;
-  for (let i = 0; i < toQueue.length; i += CHUNK) {
-    const chunk = toQueue.slice(i, i + CHUNK);
+  for (let i = 0; i < toQueue.length; i += ID_CHUNK) {
+    const chunk = toQueue.slice(i, i + ID_CHUNK);
     const rows = chunk.map((id) => ({ asset_id: id, status: "pending" as const }));
-    const { data: inserted } = await db
-      .from("render_queue")
-      .upsert(rows, { onConflict: "id", ignoreDuplicates: true })
-      .select("id");
-    queued += inserted?.length ?? chunk.length;
+    const { data: inserted } = okOrThrow(
+      await db
+        .from("render_queue")
+        .upsert(rows, { onConflict: "id", ignoreDuplicates: true })
+        .select("id"),
+      "the render queue",
+    );
+    queued += inserted?.length ?? 0;
   }
 
   // Clear thumbnail_error so they show as "renderable" until re-attempted
-  for (let i = 0; i < toQueue.length; i += CHUNK) {
-    const chunk = toQueue.slice(i, i + CHUNK);
-    await db.from("assets").update({ thumbnail_error: null }).in("id", chunk);
+  for (let i = 0; i < toQueue.length; i += ID_CHUNK) {
+    const chunk = toQueue.slice(i, i + ID_CHUNK);
+    okOrThrow(await db.from("assets").update({ thumbnail_error: null }).in("id", chunk), "the files");
   }
 
   return json({ ok: true, queued, skipped: activeSet.size });
@@ -961,6 +997,7 @@ export async function handleRequeueAllNoPreview() {
 export async function handleRequeueBrokenThumbnails() {
   const db = serviceClient();
 
+  const BROKEN = "Thumbnail not found in storage%";
   const PAGE = 1000;
   const allAssetIds: string[] = [];
   let from = 0;
@@ -968,7 +1005,7 @@ export async function handleRequeueBrokenThumbnails() {
     const { data: page, error: fetchErr } = await db
       .from("assets")
       .select("id, relative_path, filename, file_type")
-      .like("thumbnail_error", "Thumbnail not found in storage%")
+      .like("thumbnail_error", BROKEN)
       .eq("is_deleted", false)
       .order("id")
       .range(from, from + PAGE - 1);
@@ -984,46 +1021,52 @@ export async function handleRequeueBrokenThumbnails() {
     return json({ ok: true, queued: 0, skipped: 0 });
   }
 
-  const CHUNK = 500;
-
-  // Clear broken thumbnail_url so the asset shows as no-preview
-  for (let i = 0; i < allAssetIds.length; i += CHUNK) {
-    const chunk = allAssetIds.slice(i, i + CHUNK);
-    await db.from("assets").update({ thumbnail_url: null, thumbnail_error: null }).in("id", chunk);
+  // Clear broken thumbnail_url so the asset shows as no-preview. thumbnail_error
+  // stays until the jobs are queued: it is how a repeat finds these files again.
+  for (let i = 0; i < allAssetIds.length; i += ID_CHUNK) {
+    const chunk = allAssetIds.slice(i, i + ID_CHUNK);
+    okOrThrow(await db.from("assets").update({ thumbnail_url: null }).in("id", chunk).like("thumbnail_error", BROKEN), "the files");
   }
 
   // Skip assets already actively queued
   const activeSet = new Set<string>();
-  for (let i = 0; i < allAssetIds.length; i += CHUNK) {
-    const chunk = allAssetIds.slice(i, i + CHUNK);
-    const { data: active } = await db
-      .from("render_queue")
-      .select("asset_id")
-      .in("asset_id", chunk)
-      .in("status", ["pending", "claimed"]);
+  for (let i = 0; i < allAssetIds.length; i += ID_CHUNK) {
+    const chunk = allAssetIds.slice(i, i + ID_CHUNK);
+    const active = rowOrThrow(
+      await db
+        .from("render_queue")
+        .select("asset_id")
+        .in("asset_id", chunk)
+        .in("status", ["pending", "claimed"]),
+      "the queued render jobs",
+    );
     (active ?? []).forEach((j) => activeSet.add(j.asset_id));
   }
 
   const toQueue = allAssetIds.filter((id) => !activeSet.has(id));
-  if (toQueue.length === 0) {
-    return json({ ok: true, queued: 0, skipped: allAssetIds.length });
-  }
-
   // Clear any old failed jobs first
-  for (let i = 0; i < toQueue.length; i += CHUNK) {
-    const chunk = toQueue.slice(i, i + CHUNK);
-    await db.from("render_queue").delete().in("asset_id", chunk).eq("status", "failed");
+  for (let i = 0; i < toQueue.length; i += ID_CHUNK) {
+    const chunk = toQueue.slice(i, i + ID_CHUNK);
+    okOrThrow(await db.from("render_queue").delete().in("asset_id", chunk).eq("status", "failed"), "the render queue");
   }
 
   let queued = 0;
-  for (let i = 0; i < toQueue.length; i += CHUNK) {
-    const chunk = toQueue.slice(i, i + CHUNK);
+  for (let i = 0; i < toQueue.length; i += ID_CHUNK) {
+    const chunk = toQueue.slice(i, i + ID_CHUNK);
     const rows = chunk.map((id) => ({ asset_id: id, status: "pending" as const }));
-    const { data: inserted } = await db
-      .from("render_queue")
-      .upsert(rows, { onConflict: "id", ignoreDuplicates: true })
-      .select("id");
-    queued += inserted?.length ?? chunk.length;
+    const { data: inserted } = okOrThrow(
+      await db
+        .from("render_queue")
+        .upsert(rows, { onConflict: "id", ignoreDuplicates: true })
+        .select("id"),
+      "the render queue",
+    );
+    queued += inserted?.length ?? 0;
+  }
+
+  for (let i = 0; i < allAssetIds.length; i += ID_CHUNK) {
+    const chunk = allAssetIds.slice(i, i + ID_CHUNK);
+    okOrThrow(await db.from("assets").update({ thumbnail_error: null }).in("id", chunk).like("thumbnail_error", BROKEN), "the files");
   }
 
   return json({ ok: true, queued, skipped: activeSet.size });
@@ -1082,11 +1125,14 @@ export async function handleTriggerCompatAuditPreview() {
 
 export async function handleGetCompatAuditPreviewResult() {
   const db = serviceClient();
-  const { data } = await db
-    .from("admin_config")
-    .select("value")
-    .eq("key", "COMPAT_AUDIT_PREVIEW_REQUEST")
-    .maybeSingle();
+  const data = rowOrThrow(
+    await db
+      .from("admin_config")
+      .select("value")
+      .eq("key", "COMPAT_AUDIT_PREVIEW_REQUEST")
+      .maybeSingle(),
+    "the audit preview",
+  );
 
   return json({ ok: true, preview: data?.value ?? null });
 }
@@ -1125,14 +1171,15 @@ export async function handleDoctor() {
     fix_payload?: Record<string, unknown>;
   }> = [];
 
+  // The doctor still shows what it can read, and names what it could not.
+  const unread: string[] = [];
+  const checked = <R extends { error: unknown }>(result: R, what: string): R => {
+    if (result.error) unread.push(what);
+    return result;
+  };
+
   // ── Gather counts ──
-  const [
-    { count: totalAssets },
-    { count: pendingAssets },
-    { count: errorAssets },
-    { count: pendingJobs },
-    { count: pendingRenders },
-  ] = await Promise.all([
+  const [total, pending, failed, jobs, renders] = await Promise.all([
     db.from("assets").select("id", { count: "exact", head: true }).eq("is_deleted", false),
     db.from("assets").select("id", { count: "exact", head: true }).eq("is_deleted", false).eq("status", "pending"),
     db.from("assets").select("id", { count: "exact", head: true }).eq("is_deleted", false).eq("status", "error"),
@@ -1141,11 +1188,11 @@ export async function handleDoctor() {
   ]);
 
   const counts = {
-    total_assets: totalAssets ?? 0,
-    pending_assets: pendingAssets ?? 0,
-    error_assets: errorAssets ?? 0,
-    pending_jobs: pendingJobs ?? 0,
-    pending_renders: pendingRenders ?? 0,
+    total_assets: checked(total, "total assets").count ?? 0,
+    pending_assets: checked(pending, "pending assets").count ?? 0,
+    error_assets: checked(failed, "error assets").count ?? 0,
+    pending_jobs: checked(jobs, "pending AI jobs").count ?? 0,
+    pending_renders: checked(renders, "pending renders").count ?? 0,
   };
 
   // ── Agents ──
@@ -1216,33 +1263,42 @@ export async function handleDoctor() {
   });
 
   // ── Scan progress ──
-  const { data: scanRow } = await db
-    .from("admin_config")
-    .select("value")
-    .eq("key", "SCAN_PROGRESS")
-    .maybeSingle();
+  const { data: scanRow } = checked(
+    await db
+      .from("admin_config")
+      .select("value")
+      .eq("key", "SCAN_PROGRESS")
+      .maybeSingle(),
+    "scan progress",
+  );
   const scanProgress = scanRow?.value
     ? (typeof scanRow.value === "object" && scanRow.value !== null && "value" in (scanRow.value as any) ? (scanRow.value as any).value : scanRow.value)
     : null;
 
   // ── Recent errors ──
-  const { data: recentErrors } = await db
-    .from("processing_queue")
-    .select("id, asset_id, job_type, error_message, completed_at")
-    .eq("status", "failed")
-    .order("completed_at", { ascending: false })
-    .limit(20);
+  const { data: recentErrors } = checked(
+    await db
+      .from("processing_queue")
+      .select("id, asset_id, job_type, error_message, completed_at")
+      .eq("status", "failed")
+      .order("completed_at", { ascending: false })
+      .limit(20),
+    "recent errors",
+  );
 
   // ── Config (non-sensitive) ──
-  const { data: configRows } = await db.from("admin_config").select("key, value, updated_at");
+  const { data: configRows } = checked(await db.from("admin_config").select("key, value, updated_at"), "configuration");
   const config = redactAdminConfigValues(configRows);
 
   // ── Additional issue checks ──
-  const { count: staleJobs } = await db
-    .from("render_queue")
-    .select("id", { count: "exact", head: true })
-    .eq("status", "claimed")
-    .lt("claimed_at", new Date(Date.now() - 30 * 60000).toISOString());
+  const { count: staleJobs } = checked(
+    await db
+      .from("render_queue")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "claimed")
+      .lt("claimed_at", new Date(Date.now() - 30 * 60000).toISOString()),
+    "stale render jobs",
+  );
 
   if (staleJobs && staleJobs > 0) {
     issues.push({
@@ -1255,10 +1311,13 @@ export async function handleDoctor() {
     });
   }
 
-  const { count: failedRenders } = await db
-    .from("render_queue")
-    .select("id", { count: "exact", head: true })
-    .eq("status", "failed");
+  const { count: failedRenders } = checked(
+    await db
+      .from("render_queue")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "failed"),
+    "failed render jobs",
+  );
 
   if (failedRenders && failedRenders > 0) {
     issues.push({
@@ -1271,12 +1330,15 @@ export async function handleDoctor() {
     });
   }
 
-  const { count: pendingThumbs } = await db
-    .from("assets")
-    .select("id", { count: "exact", head: true })
-    .eq("is_deleted", false)
-    .is("thumbnail_url", null)
-    .is("thumbnail_error", null);
+  const { count: pendingThumbs } = checked(
+    await db
+      .from("assets")
+      .select("id", { count: "exact", head: true })
+      .eq("is_deleted", false)
+      .is("thumbnail_url", null)
+      .is("thumbnail_error", null),
+    "assets awaiting thumbnails",
+  );
 
   if (pendingThumbs && pendingThumbs > 50) {
     issues.push({
@@ -1285,6 +1347,16 @@ export async function handleDoctor() {
       title: `${pendingThumbs} assets awaiting thumbnails`,
       details: "These assets have not been thumbnailed yet.",
       recommended_fix: "Ensure an agent is running and processing render jobs",
+    });
+  }
+
+  if (unread.length > 0) {
+    issues.push({
+      severity: "critical",
+      code: "DATABASE_READ_FAILED",
+      title: "Some checks could not be read",
+      details: `The database did not answer for: ${unread.join(", ")}. They show as zero or empty here.`,
+      recommended_fix: "Refresh in a minute. If it stays, check the database",
     });
   }
 

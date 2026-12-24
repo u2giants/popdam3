@@ -8,7 +8,8 @@
  *   vi.mock("./supabase-js.ts", () => ({ createClient: () => state.db.client }));
  *
  * Every filter is applied, so a wrong query gives a wrong answer. Like the real
- * client it never throws, and .single() reports a missing row as an error.
+ * client it never throws, .single() reports a missing row as an error, and an id
+ * list too long for the request address (8 KB) is refused.
  */
 
 type Row = Record<string, unknown>;
@@ -74,6 +75,8 @@ export class FailingDb {
     let head = false;
     let one: "single" | "maybeSingle" | undefined;
     let cap = Infinity;
+    let skip = 0;
+    let tooLong = false;
     const values: unknown[] = [];
     const tests: Array<(row: Row) => boolean> = [];
     const where = (test: (row: Row) => boolean, value?: unknown) => {
@@ -82,6 +85,7 @@ export class FailingDb {
       return api;
     };
     const run = () => {
+      if (tooLong) return { data: null, count: null, error: { code: "414", message: "URI too long" } };
       const rows = this.rows(table);
       if (this.failing(op, table, [...values, ...payload.flatMap((row) => Object.values(row))])) return { data: null, count: null, error: DB_ERROR };
       let hit = rows.filter((row) => tests.every((test) => test(row)));
@@ -90,10 +94,11 @@ export class FailingDb {
         rows.push(...hit);
       } else if (op === "upsert") {
         hit = payload.map((row) => {
-          const old = rows.find((r) => r[conflict] === row[conflict]);
+          const old = row[conflict] === undefined ? undefined : rows.find((r) => r[conflict] === row[conflict]);
           if (old) return Object.assign(old, row);
-          rows.push(row);
-          return row;
+          const added = { id: `${table}-${rows.length}`, ...row };
+          rows.push(added);
+          return added;
         });
       } else if (op === "update") {
         for (const row of hit) Object.assign(row, payload[0]);
@@ -103,7 +108,7 @@ export class FailingDb {
       if (op !== "select") this.writes.push({ name: table, op });
       const count = hit.length;
       if (op !== "select" && !returning) return { data: null, count, error: null };
-      const data = structuredClone(hit.slice(0, cap));
+      const data = structuredClone(hit.slice(skip, skip + cap));
       if (one && (data.length > 1 || (one === "single" && data.length === 0))) {
         return { data: null, count, error: { code: "PGRST116", message: "not one row" } };
       }
@@ -120,14 +125,18 @@ export class FailingDb {
       delete: () => (op = "delete", api),
       eq: (column: string, value: unknown) => where((row) => row[column] === value, value),
       neq: (column: string, value: unknown) => where((row) => row[column] !== value),
-      in: (column: string, list: unknown[]) => where((row) => list.includes(row[column])),
+      in: (column: string, list: unknown[]) => {
+        tooLong ||= String(list).length > 7000;
+        return where((row) => list.includes(row[column]));
+      },
       is: (column: string, value: unknown) => where((row) => (row[column] ?? null) === value),
       not: (column: string, _op: string, value: unknown) => where((row) => (row[column] ?? null) !== value),
       gt: (column: string, value: string) => where((row) => String(row[column]) > value),
       gte: (column: string, value: number) => where((row) => Number(row[column]) >= value),
       lt: (column: string, value: string) => where((row) => String(row[column] ?? "~") < value),
-      like: () => api,
+      like: (column: string, pattern: string) => where((row) => String(row[column] ?? "").startsWith(pattern.replace(/%$/, ""))),
       order: () => api,
+      range: (from: number, to: number) => (skip = from, cap = to - from + 1, api),
       limit: (n: number) => (cap = n, api),
       single: () => (one = "single", api),
       maybeSingle: () => (one = "maybeSingle", api),
