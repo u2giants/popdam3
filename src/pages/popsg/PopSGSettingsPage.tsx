@@ -21,6 +21,7 @@ import { WindowsAgentStatus, AgentRemoteControls, AgentLogTail } from "@/compone
 import { UsersSection, InvitationSection } from "@/components/settings/UsersTab";
 import { SgRenderErrorsTable } from "./SgRenderErrorsTable";
 import { SgRenderJobsTable } from "./SgRenderJobsTable";
+import { type PopSGPdfCoverage, pdfCoverageTiles } from "./pdfCoverageTiles";
 
 
 /** Browser-safe NAS config from admin-api; the password itself is never returned (#194). */
@@ -86,10 +87,7 @@ interface PopSGPdfBackfillStatus {
     started_at?: string | null;
     completed_at?: string | null;
   } | null;
-  coverage: {
-    active_pdfs: number;
-    statuses: Record<"pending" | "claimed" | "extracted" | "failed" | "skipped", number>;
-  };
+  coverage: PopSGPdfCoverage;
   updated_at: string | null;
 }
 
@@ -540,7 +538,7 @@ export default function PopSGSettingsPage() {
                   PDF Search Coverage
                 </CardTitle>
                 <CardDescription className="mt-1 text-xs">
-                  PopSG PDF text is tracked separately from PopDAM licensing and tech-pack extraction.
+                  New style-guide PDFs are read after each nightly crawl. PopDAM tech packs are counted separately.
                 </CardDescription>
               </div>
               <Button
@@ -561,14 +559,8 @@ export default function PopSGSettingsPage() {
                 <p className="text-xs text-muted-foreground">Loading…</p>
               ) : (
                 <>
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-                    {[
-                      ["Active PDFs", pdfStatus.coverage.active_pdfs],
-                      ["Extracted", pdfStatus.coverage.statuses.extracted],
-                      ["Waiting", pdfStatus.coverage.statuses.pending + pdfStatus.coverage.statuses.claimed],
-                      ["Failed", pdfStatus.coverage.statuses.failed],
-                      ["Terminal skips", pdfStatus.coverage.statuses.skipped],
-                    ].map(([label, value]) => (
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-6">
+                    {pdfCoverageTiles(pdfStatus.coverage).map(([label, value]) => (
                       <div key={String(label)} className="rounded-md border border-border bg-muted/20 p-2.5">
                         <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{label}</p>
                         <p className="mt-0.5 text-lg font-semibold tabular-nums">{Number(value).toLocaleString()}</p>
@@ -580,7 +572,7 @@ export default function PopSGSettingsPage() {
                       ? `Extraction is running · ${Number(pdfStatus.backfill.processed ?? 0).toLocaleString()} processed`
                       : pdfStatus.backfill?.status === "completed"
                         ? `Extraction completed${pdfStatus.backfill.completed_at ? ` ${formatDateTime(pdfStatus.backfill.completed_at)}` : ""}`
-                        : "Not started. It remains gated until the PopDAM PDF queue and governed terminal-outcome contract are complete."}
+                        : "Not running."}
                   </p>
                 </>
               )}

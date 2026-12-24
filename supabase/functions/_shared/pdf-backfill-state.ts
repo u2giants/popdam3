@@ -36,3 +36,11 @@ export function isPdfBackfillAutoRecheckDue(
   const last = Date.parse(String(config.last_auto_check_at ?? config.completed_at ?? ""));
   return !Number.isFinite(last) || now.getTime() - last >= PDF_BACKFILL_AUTO_RECHECK_MS;
 }
+
+/** A finished PopSG PDF run is due again once a style-guide crawl completes after it started. */
+export function isPopSgPdfRestartDue(backfill: unknown, crawl: unknown): boolean {
+  const run = backfill as Record<string, unknown> | null | undefined;
+  const latest = crawl as Record<string, unknown> | null | undefined;
+  if (run?.status !== "completed" || latest?.status !== "completed") return false;
+  return Date.parse(String(latest.completed_at)) > Date.parse(String(run.started_at));
+}
