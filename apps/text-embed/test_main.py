@@ -1,6 +1,10 @@
 """Model-backed tests run during the image build."""
 import math
 import os
+import subprocess
+import sys
+
+import pytest
 
 os.environ.setdefault("EMBED_API_KEY", "k")
 
@@ -116,3 +120,43 @@ def test_batch_accepts_item_at_limit_like_single():
 def test_batch_still_caps_item_count():
     r = client.post("/embed-text-batch", json={"texts": ["frame"] * 17}, headers=H)
     assert r.status_code == 422
+
+
+@pytest.mark.parametrize("key", [None, "", "   "])
+def test_refuses_to_start_without_a_key(key):
+    env = os.environ.copy()
+    env.pop("EMBED_ALLOW_NO_KEY", None)
+    if key is None:
+        env.pop("EMBED_API_KEY", None)
+    else:
+        env["EMBED_API_KEY"] = key
+    proc = subprocess.run(
+        [sys.executable, "-c", "import main"],
+        cwd=os.path.dirname(os.path.abspath(main.__file__)),
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert proc.returncode != 0
+    assert "EMBED_API_KEY" in proc.stderr
+    for flag in ("false", "1"):
+        with pytest.raises(RuntimeError):
+            main._load_api_key({"EMBED_API_KEY": "  ", "EMBED_ALLOW_NO_KEY": flag})
+
+
+def test_local_mode_starts_without_a_key(monkeypatch):
+    assert main._load_api_key({"EMBED_ALLOW_NO_KEY": "true"}) == ""
+    monkeypatch.setattr(main, "API_KEY", "")
+    assert client.post("/embed-text", json={"text": "frame"}).status_code == 200
+
+
+def test_rejects_a_wrong_or_non_ascii_key():
+    body = {"texts": ["frame"]}
+    wrong = client.post("/embed-text-batch", json=body, headers={"X-Embed-Key": "wrong"})
+    non_ascii = client.post(
+        "/embed-text-batch", json=body, headers={"X-Embed-Key": "clé".encode("utf-8")}
+    )
+    assert wrong.status_code == 401
+    assert non_ascii.status_code == 401
+    assert main._load_api_key({"EMBED_API_KEY": " k "}) == " k "
