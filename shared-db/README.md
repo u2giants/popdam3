@@ -125,7 +125,7 @@ Branch name: shared-db-schema-rehearsal
 Preview project ref: xjcyeuvzkhtzsheknaiu
 ```
 
-Verification notes are in [docs/verification/preview-branch-20260621.md](docs/verification/preview-branch-20260621.md).
+Verification notes are in [docs/verification/preview-branch-20260621.md](https://github.com/popcre/shared-db/blob/main/docs/verification/preview-branch-20260621.md).
 
 AI sessions migrating CRM and PM should use [docs/ai-session-instructions/shared-supabase-branch-workflow.md](docs/ai-session-instructions/shared-supabase-branch-workflow.md), then their app-specific guide.
 
