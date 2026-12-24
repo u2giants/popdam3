@@ -16,7 +16,7 @@ import { setNasFileActivity } from "./handlers/saved-by-nas.js";
 import { renderQueueReason, requestRender } from "./render-queue-request.js";
 import { createErrorCollector } from "./scan-error-detail.js";
 import { retireConfirmedStaleRecords } from "./stale-record-retirement.js";
-import { runCheckChangedPreflight, reusableThumbnailId } from "./check-changed-preflight.js";
+import { isSkippedByScanCutoff, pickOldSheets, runCheckChangedPreflight, reusableThumbnailId } from "./check-changed-preflight.js";
 import { reconcileMissingFiles } from "./missing-file-reconciliation.js";
 import { config } from "./config.js";
 import { getLogTail, logger } from "./common/logger.js";
@@ -188,6 +188,8 @@ let cloudNasHostPath: string | null = null; // NAS host-side path (e.g. /volume1
 let cloudBatchSize: number | null = null;
 let cloudConcurrency: number | null = null;
 let cloudScanMinDate: string | null = null;
+/** Sheets older than cloudScanMinDate that this scan may still ingest (#2022). */
+let oldSheetsThisScan: Set<string> = new Set();
 let cloudStyleGuideRoots: string[] = [];
 let cloudAnthropicApiKey = "";
 let cloudGoogleAiApiKey = "";
@@ -1163,6 +1165,10 @@ async function processScanCandidates(candidates: FileCandidate[], sessionId: str
     scanContentIdentitySeen.add(`${identity.quick_hash}\0${identity.filename}`);
   }
   existingThumbnailByPath = new Map(preflight.existing_thumbnails.map((t) => [t.relative_path, t]));
+  oldSheetsThisScan = pickOldSheets(preflight.old_sheets, aiIgnoreSet);
+  if (preflight.old_sheets.length > 0) {
+    logger.info("Old sheets of existing style groups", { waiting: preflight.old_sheets.length, this_scan: oldSheetsThisScan.size });
+  }
   const changedSet = new Set(preflight.changed);
   const needsThumbnailSet = new Set(preflight.needs_thumbnail);
   logScanMemory("preflight_complete", {
@@ -1209,8 +1215,8 @@ async function processScanCandidates(candidates: FileCandidate[], sessionId: str
 }
 
 async function processFile(file: FileCandidate) {
-  // Skip files older than the configured scan min date
-  if (cloudScanMinDate && file.modifiedAt < new Date(cloudScanMinDate)) {
+  // Skip files older than the configured scan min date, except admitted old sheets
+  if (isSkippedByScanCutoff(file, cloudScanMinDate, oldSheetsThisScan)) {
     counters.skipped_before_min_date++;
     return;
   }
