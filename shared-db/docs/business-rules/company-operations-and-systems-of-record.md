@@ -158,7 +158,8 @@ may message staff is settled in OPS-10.
 - An AI never sends a staff member a private Teams message. It asks only in a Teams group chat that includes that person, Albert Hazan and Albert's Claude.
 - Existing groups: **Carlos+Claude+Albert** and **Licensing+Claude+Albert** (Ilona and Laura in Licensing).
 - For anyone else, use or create a group named `<Name>+Claude+Albert`.
-- **Limit:** this decides where a message goes, not whether it may be sent. The rules on when an AI may send a message still apply.
+- **Just ask (Albert Hazan, chat, 2026-12-24):** "you no longer have to ask me permission to ask questions of employees. just ask". An AI asks an employee a question in that group without Albert's OK first.
+- **Limit:** this covers questions to POP employees, not people outside POP. A merchandise-group or ColdLion code request, or a file staff will act on, still needs its delivery check before it goes out.
 - It covers messages from an AI. Staff may still write to each other privately.
 
 An AI asks staff only in a shared Teams group chat that includes that person, Albert Hazan and Albert's Claude, never in a private message.
