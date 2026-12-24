@@ -29,10 +29,9 @@ jobs:
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SEARCH_EVAL_PUBLISHABLE_KEY }}
           SEARCH_EVAL_EMAIL: ${{ secrets.SEARCH_EVAL_EMAIL }}
           SEARCH_EVAL_PASSWORD: ${{ secrets.SEARCH_EVAL_PASSWORD }}
-          LABEL: ${{ inputs.label || 'issue-5747-after-7d' }}
+          LABEL: ${{ inputs.label }}
         run: node scripts/search-eval/run.mjs --label "$LABEL" --report report.json > /dev/null
       - name: Summarize
-        if: steps.guard.outputs.skip != 'true'
         run: |
           node -e '
             const r = JSON.parse(require("fs").readFileSync("report.json", "utf8"));
@@ -45,7 +44,6 @@ jobs:
             require("fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
           '
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: steps.guard.outputs.skip != 'true'
         with:
           name: search-eval-report
           path: report.json
