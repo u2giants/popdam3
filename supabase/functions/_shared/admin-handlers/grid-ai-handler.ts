@@ -1,9 +1,9 @@
 import { err, json } from "../http.ts";
 import { serviceClient } from "../service-client.ts";
+import { poolFromCentral } from "../central-pool.ts";
 import { modelPoolRefusal } from "../model-pool-core.ts";
 import { centralKeyError, loadCentralPopdamKeys } from "../shared-ai-config.ts";
 
-const DEFAULT_MODEL = "gpt-5.6-luna";
 const FEATURE_KEY = "grid_ai_helper";
 const ATTEMPT_TIMEOUT_MS = 15_000;
 const ANTHROPIC_EFFORT = "low";
@@ -43,11 +43,10 @@ export async function handlePlanGridBulkEdit(body: Record<string, unknown>) {
   // Claude Haiku 5.5 is primary; the Portal assignment's fallback runs when it fails.
   const central = await loadCentralPopdamKeys(client);
   const assignment = central.runtime?.assignments?.find((a) => a.feature_key === FEATURE_KEY);
-  const routes = [assignment?.primary_model || `openai/${DEFAULT_MODEL}`, assignment?.fallback_model]
+  const routes = [assignment?.primary_model, assignment?.fallback_model]
     .filter((m): m is string => typeof m === "string" && m.trim().length > 0);
   // Model Pool enforcement (docs/MODEL_RULES.md): an unticked model never runs, and a refusal never fails over.
-  const { data: poolRow, error: poolError } = await client.from("admin_config").select("value").eq("key", "AI_MODEL_POOL").maybeSingle();
-  const pool = poolError ? null : poolRow?.value ?? null;
+  const pool = poolFromCentral(central.runtime?.pool, routes);
   const system =
     "Convert one bulk spreadsheet edit request into exactly one allowed field and one literal replacement value. Never broaden scope, calculate values, or return more than one edit.";
   const user = JSON.stringify({ page, instruction, allowed_fields: fields });
@@ -94,7 +93,7 @@ export async function handlePlanGridBulkEdit(body: Record<string, unknown>) {
     }
     return json({ ok: true, model: route.model, reasoning_effort: route.provider === "openai" ? "medium" : ANTHROPIC_EFFORT, plan });
   }
-  return lastError ?? err("No grid helper model is configured", 503);
+  return lastError ?? err("No grid helper model is chosen in the POP Admin Portal (AI Settings \u2192 PopDAM \u2192 Step 2)", 503);
 }
 
 type Route = { provider: "openai" | "anthropic"; model: string; straitly: boolean };

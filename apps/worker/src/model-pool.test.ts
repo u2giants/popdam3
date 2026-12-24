@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { requirePooledModel, setModelPoolForTests, isModelNotInPoolError } from "./model-pool.js";
 import { modelPoolRefusal, unpooledAssignments } from "./model-pool-core.js";
+import { poolFromCentral } from "./central-pool.js";
 import { chatCompletion, isTerminalOpenRouterError } from "./openrouter.js";
 import { subqChat } from "./subq.js";
 import { scaleDownTagImage } from "./scaledown.js";
@@ -53,6 +54,23 @@ test("worker refuses an unpooled model before any provider request", async () =>
   }
 });
 
+test("the POP Admin Portal's rows become the enforced list", () => {
+  const rows = [
+    { provider_endpoint: "openrouter", allowed_model_ids: ["liquid/d1.3-ultra"], use_all: false },
+    { provider_endpoint: "scaledown", allowed_model_ids: ["scaledown/summarize"], use_all: false },
+    { provider_endpoint: "meta-direct", allowed_model_ids: [], use_all: true },
+  ];
+  const refusal = (id: string) => modelPoolRefusal(id, poolFromCentral(rows, [id]));
+  assert.equal(refusal("liquid/d1.3-ultra"), null);
+  assert.equal(refusal("scaledown/summarize"), null);
+  assert.equal(refusal("meta-direct/any-model"), null);
+  assert.match(refusal("google/gemini-decision-2") ?? "", /not in the Model Pool/);
+  assert.match(refusal("subq-direct/subq-snap-1.3") ?? "", /not in the Model Pool/);
+  // Unreadable or empty central settings allow nothing.
+  assert.equal(poolFromCentral([]), null);
+  assert.equal(poolFromCentral(null), null);
+});
+
 test("pool refusal is terminal: no retries", async () => {
   setModelPoolForTests({});
   try {
@@ -70,4 +88,8 @@ test("worker, edge, and agent copies of the pool rule are identical", () => {
   const canonical = read("supabase/functions/_shared/model-pool-core.ts");
   assert.equal(read("apps/worker/src/model-pool-core.ts"), canonical);
   assert.equal(read("packages/agent-common/src/model-pool-core.ts"), canonical);
+  assert.equal(
+    read("apps/worker/src/central-pool.ts").replace("model-pool-core.js", "model-pool-core.ts"),
+    read("supabase/functions/_shared/central-pool.ts"),
+  );
 });

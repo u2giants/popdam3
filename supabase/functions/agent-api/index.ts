@@ -80,6 +80,7 @@ import {
   pdfBackfillAfterRecheck,
   pdfBackfillAgentType,
 } from "../_shared/pdf-backfill-state.ts";
+import { poolFromCentral } from "../_shared/central-pool.ts";
 import { pdfVisionModels, pdfVisionModelToRun } from "../_shared/pdf-vision-models.ts";
 import { parsePdfSheetFields } from "../_shared/pdf-sheet-fields.ts";
 import { assertPopSgPdfVisionLease, transcribePopSgPdfPage, validatePopSgPdfPage } from "../_shared/popsg-pdf-vision.ts";
@@ -260,10 +261,6 @@ const HEARTBEAT_CONFIG_KEYS_BRIDGE = [
   // The six AI provider keys are NOT admin_config keys: they come only from the
   // central sealed store (core.ai_app_provider_key) — see loadCentralPopdamKeys.
   "OPENAI_ROUTE",
-  "AI_MODELS",
-  "AI_TASK_MODELS",
-  "AI_MODEL_POOL",
-  "PDF_EXTRACTION_CONFIG",
   "PDF_TEXT_SAMPLE_REQUEST",
   "PDF_BACKFILL",
   "AI_SENTINEL_SCAN_REQUEST",
@@ -290,13 +287,9 @@ const HEARTBEAT_CONFIG_KEYS_WINDOWS = [
   "PDF_BACKFILL", // windows is now the primary full-library backfill processor
   "POPSG_PDF_BACKFILL", // trigger_popsg_pdf_backfill reads this key; absent = command always false
   "STYLE_GUIDE_CRAWL_REQUEST", // a crawl finished after the last PopSG PDF run restarts it (#107)
-  "PDF_EXTRACTION_CONFIG",
   // The six AI provider keys are NOT admin_config keys: they come only from the
   // central sealed store (core.ai_app_provider_key) — see loadCentralPopdamKeys.
   "OPENAI_ROUTE",
-  "AI_TASK_MODELS",
-  "AI_MODEL_POOL",
-  "AI_MODELS",
   "COMPAT_AUDIT_REQUEST", // windows-only: OCR runs on Windows agent to avoid NAS CPU load
   "COMPAT_AUDIT_PREVIEW_REQUEST",
 ];
@@ -915,18 +908,16 @@ async function handleHeartbeat(
             sharedTaskModels.vision_tagging_provider = a.provider_pin || "";
           }
         }
-        const legacyPdfCfg = (configMap.PDF_EXTRACTION_CONFIG as Record<string, unknown>) || null;
-        const pdfModels = pdfVisionModels(sharedRuntime?.assignments, configMap.AI_TASK_MODELS, legacyPdfCfg);
+        const pdfModels = pdfVisionModels(sharedRuntime?.assignments);
         // Model Pool enforcement: an unticked model is never handed to an agent.
         // It is blanked (the agent then fails loudly with "no model") and named in
         // model_pool_refusals; newer agents also check model_pool themselves.
-        const modelPool = configMap.AI_MODEL_POOL ?? null;
         const deliveredTaskModels: Record<string, string> = {
-          ...((configMap.AI_TASK_MODELS as Record<string, string>) || {}),
           ...sharedTaskModels,
           pdf_extraction_fallback: pdfModels.fallback,
         };
-        const deliveredPdf = pdfModels.sample ? { ...(legacyPdfCfg ?? {}), ai_vision_model_id: pdfModels.sample } : legacyPdfCfg;
+        const deliveredPdf = pdfModels.sample ? { ai_vision_model_id: pdfModels.sample } : null;
+        const modelPool = poolFromCentral(sharedRuntime?.pool, [...Object.values(deliveredTaskModels), pdfModels.sample]);
         const modelPoolRefusals: string[] = [];
         for (const [task, model] of unpooledAssignments(deliveredTaskModels, modelPool)) {
           // The PDF primary keeps its id: agents refuse it themselves from model_pool, and a
@@ -934,8 +925,7 @@ async function handleHeartbeat(
           if (task !== "pdf_extraction") deliveredTaskModels[task] = "";
           modelPoolRefusals.push(modelPoolRefusal(model, modelPool) ?? model);
         }
-        const pdfVisionModel = typeof deliveredPdf?.ai_vision_model_id === "string" ? deliveredPdf.ai_vision_model_id.trim() : "";
-        const pdfRefusal = pdfVisionModel ? modelPoolRefusal(pdfVisionModel, modelPool) : null;
+        const pdfRefusal = pdfModels.sample ? modelPoolRefusal(pdfModels.sample, modelPool) : null;
         if (pdfRefusal) modelPoolRefusals.push(pdfRefusal);
         return {
           anthropic_api_key: sharedKeys.get("anthropic") || "",
@@ -953,7 +943,8 @@ async function handleHeartbeat(
           key_errors: Object.fromEntries(
             Object.entries(central.status).filter(([, st]) => st !== "ok").map(([p, st]) => [p, centralKeyError(p, st)]),
           ),
-          models: (configMap.AI_MODELS as unknown[]) || [],
+          // Retired catalog; kept empty because released agents read the field.
+          models: [],
           ai_task_models: deliveredTaskModels,
           pdf_extraction: pdfRefusal ? { ...(deliveredPdf ?? {}), ai_vision_model_id: "" } : deliveredPdf,
           model_pool: modelPool,
@@ -3891,15 +3882,11 @@ async function transcribeConfiguredPdfPage(
   body: Record<string, unknown>,
   backfill?: Record<string, unknown>,
 ): Promise<Response | { text: string }> {
-  const [configRes, central] = await Promise.all([
-    db.from("admin_config").select("key,value").in("key", ["AI_TASK_MODELS", "PDF_EXTRACTION_CONFIG", "AI_MODEL_POOL"]),
-    loadCentralPopdamKeys(db),
-  ]);
-  if (configRes.error || !Array.isArray(central.runtime?.assignments)) return err("PDF transcription settings could not be read", 503);
-  const cfg = Object.fromEntries((configRes.data ?? []).map((r) => [r.key, r.value]));
-  const model = pdfVisionModelToRun(pdfVisionModels(central.runtime?.assignments, cfg.AI_TASK_MODELS, cfg.PDF_EXTRACTION_CONFIG), body.model);
+  const central = await loadCentralPopdamKeys(db);
+  if (!Array.isArray(central.runtime?.assignments)) return err("PDF transcription settings could not be read", 503);
+  const model = pdfVisionModelToRun(pdfVisionModels(central.runtime.assignments), body.model);
   if (!model) return err("PDF transcription requires a model selected in Settings", 403);
-  const poolRefusal = modelPoolRefusal(model, cfg.AI_MODEL_POOL ?? null);
+  const poolRefusal = modelPoolRefusal(model, poolFromCentral(central.runtime.pool, [model]));
   if (poolRefusal) return err(`MODEL_NOT_IN_POOL: ${poolRefusal}`, 403);
   const apiKey = central.keys.get("meta") ?? "";
   if (!apiKey) return err(centralKeyError("meta", central.status.meta), 502);

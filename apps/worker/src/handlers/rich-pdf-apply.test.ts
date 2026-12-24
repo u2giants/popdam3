@@ -2,9 +2,10 @@ import { setModelRoutesForTests } from "../ai-endpoint-route.js";
 setModelRoutesForTests([]);
 import assert from "node:assert/strict";
 import { test } from "node:test";
-const { setSharedPopdamKeysForTests } = await import("../shared-ai-config.js");
+const { setCentralModelsForTests, setSharedPopdamKeysForTests } = await import("../shared-ai-config.js");
 // Provider keys come only from the central store; serve a fixture in its place.
 setSharedPopdamKeysForTests({ anthropic: "test", straitly: "test-straitly" });
+setCentralModelsForTests({ rich_pdf_extraction: { primary: "anthropic/claude-haiku-4-5" } });
 const { setModelPoolForTests } = await import("../model-pool.js");
 const { handleRichPdfExtract, PENDING_BATCH_KEY } = await import("./rich-pdf.js");
 

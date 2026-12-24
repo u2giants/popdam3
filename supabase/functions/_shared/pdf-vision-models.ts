@@ -16,18 +16,16 @@ const text = (value: unknown, key: string): string => {
   return typeof v === "string" ? v.trim() : "";
 };
 
-/** Portal assignments win over the older admin_config values; a cleared portal fallback stays cleared. */
+/** The POP Admin Portal is the only source; a cleared fallback stays cleared. */
 export function pdfVisionModels(
   assignments: readonly Assignment[] | null | undefined,
-  legacyTaskModels: unknown,
-  legacyPdfConfig: unknown,
 ): PdfVisionModels {
   const extraction = assignments?.find((a) => a.feature_key === "pdf_extraction");
   const sample = assignments?.find((a) => a.feature_key === "pdf_sample_vision");
   return {
-    primary: text(extraction, "primary_model") || text(legacyTaskModels, "pdf_extraction"),
-    fallback: extraction ? text(extraction, "fallback_model") : text(legacyTaskModels, "pdf_extraction_fallback"),
-    sample: text(sample, "primary_model") || text(legacyPdfConfig, "ai_vision_model_id"),
+    primary: text(extraction, "primary_model"),
+    fallback: text(extraction, "fallback_model"),
+    sample: text(sample, "primary_model"),
   };
 }
 

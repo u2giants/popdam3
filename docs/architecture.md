@@ -95,7 +95,7 @@ Located in `apps/popdam-helper/`. An Electron desktop application (built with el
 ### 4. AI Classification
 
 1. Admin triggers "Classify Now" from Settings → ERP Enrichment → uses the persistent-operation Start button → writes `erp-classify` op to `admin_config.BULK_OPERATIONS`.
-2. Railway worker's `erp-classify` handler reads `erp_items_current` records lacking `product_category`, batches them, and calls OpenRouter (model from `admin_config.AI_TASK_MODELS.text_classification`, default `anthropic/claude-3.5-haiku`, cached 60 s).
+2. Railway worker's `erp-classify` handler reads `erp_items_current` records lacking `product_category`, batches them, and calls OpenRouter (model chosen in the POP Admin Portal).
 3. AI returns category + confidence. Items with confidence ≥ 0.65 get status `auto_applied`; below threshold get `pending`.
 4. Results inserted into `product_category_predictions`.
 5. Human reviews pending predictions in ERP Items Browser or Review Queue. Approved predictions are pushed to `style_groups.product_category` and `assets.product_category` via "Apply ERP Enrichment" (`erp-enrichment` worker op).
@@ -130,7 +130,7 @@ See `docs/SEARCH_PERFORMANCE.md` for the search monitoring and embedding runbook
 | `erp_items_raw` | Immutable ERP API response snapshots |
 | `erp_sync_runs` | ERP sync run metadata and status |
 | `product_category_predictions` | AI classification proposals; statuses: `pending`, `auto_applied`, `approved`, `rejected`, `unclassifiable` |
-| `admin_config` | Key/value config and lightweight job queue. Keys include `BULK_OPERATIONS`, `SCAN_REQUEST`, `SPACES_CONFIG`, `AI_TASK_MODELS`, `OPENROUTER_API_KEY`, `BRIDGE_LATEST_BUILD` |
+| `admin_config` | Key/value config and lightweight job queue. Keys include `BULK_OPERATIONS`, `SCAN_REQUEST`, `SPACES_CONFIG`, `OPENROUTER_API_KEY`, `BRIDGE_LATEST_BUILD` |
 | `agent_registrations` | Registered agents; hashed keys, last heartbeat timestamp |
 | `agent_pairings` | One-time pairing codes (15-minute TTL) |
 | `profiles` | User profiles |
@@ -201,7 +201,7 @@ PopSG once had its own Supabase project (`eeueczxhezfhyrhdmidg`); that `supabase
 
 `admin_config` is a key/value table in Supabase that serves two distinct roles:
 
-**1. Configuration store.** Keys like `SPACES_CONFIG`, `AI_TASK_MODELS`, `OPENROUTER_API_KEY`, `POPDAM_MOUNT_PATH`, `POPSG_MOUNT_PATH`, `AGENT_API_KEY` hold runtime configuration. The bridge agent receives a full config sync payload on each heartbeat response (secrets are never included in the heartbeat — `DO_SPACES_KEY` and `DO_SPACES_SECRET` stay in the agent's local `.env`).
+**1. Configuration store.** Keys like `SPACES_CONFIG`, `OPENROUTER_API_KEY`, `POPDAM_MOUNT_PATH`, `POPSG_MOUNT_PATH`, `AGENT_API_KEY` hold runtime configuration. The bridge agent receives a full config sync payload on each heartbeat response (secrets are never included in the heartbeat — `DO_SPACES_KEY` and `DO_SPACES_SECRET` stay in the agent's local `.env`).
 
 **2. Lightweight job queue.** The key `BULK_OPERATIONS` holds a JSON object keyed by operation name, each with a status (`queued`, `running`, `interrupted`, `completed`, `failed`, `user_stop`), cursor, and progress counters. The Railway worker polls this key every 1 s. The frontend or `admin-api` writes a `queued` entry to trigger a job; the worker picks it up on the next poll, sets it to `running`, processes batches, and writes progress back after each batch. State transitions are atomic via the `update_bulk_operation` RPC with an optimistic-lock guard (`p_only_if_status`). The `SCAN_REQUEST` and `STYLE_GUIDE_CRAWL_REQUEST` keys work similarly for triggering agent operations.
 

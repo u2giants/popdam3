@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {tick, holdsAcceptedAcknowledgement, forgetSubmissionState} from './operation-loop.js';
 import type {OpState} from './types.js';
-import { setSharedPopdamKeysForTests } from "./shared-ai-config.js";
+import { setCentralModelsForTests, setSharedPopdamKeysForTests } from "./shared-ai-config.js";
 // Provider keys come only from the central store; serve fixtures in its place.
 setSharedPopdamKeysForTests({ openrouter: "test", meta: "test" });
+setCentralModelsForTests({ vision_tagging: { primary: "meta-direct/muse-spark-1.3-contributor" } });
 
 test('reattached failed batch persists terminal poll at claimed revision and clears without a new POST', async () => {
   const originalFetch = globalThis.fetch;
@@ -26,7 +27,7 @@ test('reattached failed batch persists terminal poll at claimed revision and cle
       return response({id:'existing-batch',status:'failed'});
     }
     if(u.pathname.endsWith('/admin_config')){
-      const values:Record<string,unknown>={BULK_OPERATIONS:{[key]:state},OPENROUTER_API_KEY:'test',AI_TASK_MODELS:{vision_tagging:'meta-direct/muse-spark-1.3-contributor'}};
+      const values:Record<string,unknown>={BULK_OPERATIONS:{[key]:state},OPENROUTER_API_KEY:'test'};
       const filter=u.searchParams.get('key')||'';
       const names=filter.startsWith('eq.')?[filter.slice(3)]:filter.startsWith('in.(')?filter.slice(4,-1).split(','):[];
       return response(names.filter(n=>n in values).map(n=>({key:n,value:values[n]})));

@@ -20,7 +20,7 @@ import { logger } from "../logger.js";
 import { getOpenRouterApiKey } from "../openrouter-key.js";
 import { getMetaApiKey } from "../provider-api-key.js";
 import { centralRouteKey, type ChatMessage } from "../openrouter.js";
-import { CentralAiKeyUnavailableError, getCentralKeyStatus } from "../shared-ai-config.js";
+import { CentralAiKeyUnavailableError, getCentralKeyStatus, requireCentralModels } from "../shared-ai-config.js";
 import { getRuntimeModelCapabilities, type ModelCapabilities } from "../model-capabilities.js";
 import { executeStructuredOutput } from "../structured-output.js";
 import { isMetaDirectModel, isTerminalMetaModelApiError, metaChatCompletion } from "../meta-model-api.js";
@@ -31,10 +31,7 @@ import { isModelNotInPoolError } from "../model-pool.js";
 import type { BatchResult, OpState } from "../types.js";
 
 export const SHORT_DESCRIPTION_MAX_CHARS = 40;
-/** Backup writer, and the model used when no setting is saved. */
-export const DEFAULT_SHORT_DESCRIPTION_MODEL = "deepseek/deepseek-v4.1-flash-1017";
 export const SHORT_DESCRIPTION_TASK_KEY = "item_short_description";
-export const SHORT_DESCRIPTION_FALLBACK_TASK_KEY = "item_short_description_fallback";
 const SCAN_PAGE = 500;
 const MAX_PER_TICK = 24;
 const CONCURRENCY = 6;
@@ -94,13 +91,6 @@ const META_CAPABILITIES = (model: string): ModelCapabilities => ({
 
 type Writer = { model: string; shorten: (fullDescription: string) => Promise<string> };
 
-/** Primary and backup writer models from AI_TASK_MODELS (blank → DeepSeek V4.1 Flash 1017). */
-export function pickShortDescriptionModels(models: Record<string, unknown> | null | undefined): { primary: string; fallback: string } {
-  const read = (key: string) => (typeof models?.[key] === "string" ? (models[key] as string).trim() : "");
-  const primary = read(SHORT_DESCRIPTION_TASK_KEY) || DEFAULT_SHORT_DESCRIPTION_MODEL;
-  return { primary, fallback: read(SHORT_DESCRIPTION_FALLBACK_TASK_KEY) || DEFAULT_SHORT_DESCRIPTION_MODEL };
-}
-
 export function parseShortDescriptionReply(content: string): string {
   const parsed = parseStructuredJson(content);
   if (!parsed) throw new Error("reply is not JSON");
@@ -154,13 +144,6 @@ Reply with only JSON: {"short_description": "..."}`,
   };
 }
 
-async function loadTaskModels(): Promise<Record<string, unknown> | null> {
-  const { data, error } = await db().from("admin_config").select("value").eq("key", "AI_TASK_MODELS").maybeSingle();
-  if (error) throw new Error(`Could not read AI_TASK_MODELS: ${error.message}`);
-  const value = data?.value as Record<string, unknown> | null;
-  return value && typeof value === "object" && "value" in value && typeof value.value === "object" ? (value.value as Record<string, unknown>) : value;
-}
-
 type GroupRow = {
   id: string;
   item_description: string | null;
@@ -176,18 +159,12 @@ export function isStale(row: GroupRow): boolean {
 
 export async function handleShortenItemDescriptions(opState: OpState): Promise<BatchResult> {
   const client = db();
-  let taskModels: Record<string, unknown> | null;
-  try { taskModels = await loadTaskModels(); }
-  catch (e) {
-    // Never guess the writer: a failed settings read would pick the wrong model.
-    return { ok: false, done: false, error: e instanceof Error ? e.message : String(e), error_code: "dependency_timeout" };
-  }
-  const { primary, fallback } = pickShortDescriptionModels(taskModels);
+  const { primary, fallback } = await requireCentralModels(SHORT_DESCRIPTION_TASK_KEY);
   const primaryWriter = await buildWriter(primary).catch((e) => {
     if (isModelNotInPoolError(e)) throw e;
     return e instanceof Error ? e.message : String(e);
   });
-  const fallbackWriter = fallback === primary ? null : await buildWriter(fallback).catch((e) => String(e));
+  const fallbackWriter = !fallback || fallback === primary ? null : await buildWriter(fallback).catch((e) => String(e));
   const backup = fallbackWriter && typeof fallbackWriter !== "string" ? fallbackWriter : null;
   if (typeof primaryWriter === "string" && !backup) return { ok: false, done: false, error: primaryWriter };
   const writers = [primaryWriter, backup].filter((w): w is Writer => !!w && typeof w !== "string");

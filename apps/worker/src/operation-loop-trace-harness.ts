@@ -5,7 +5,7 @@
  */
 import { createHash } from "node:crypto";
 import type { TestContext } from "node:test";
-import { setSharedPopdamKeysForTests } from "./shared-ai-config.js";
+import { setCentralModelsForTests, setSharedPopdamKeysForTests } from "./shared-ai-config.js";
 import type { OpState } from "./types.js";
 
 export const NOW = Date.parse("2026-12-01T12:00:00.000Z");
@@ -59,7 +59,12 @@ export function world(t: TestContext, ops: Record<string, OpState>): World {
   t.mock.method(console, "log", () => undefined);
   t.mock.method(console, "error", () => undefined);
   setSharedPopdamKeysForTests({ openrouter: "fixture-key", anthropic: "fixture-key" });
-  t.after(() => setSharedPopdamKeysForTests(null));
+  setCentralModelsForTests({
+    vision_tagging: { primary: BATCH_MODEL },
+    erp_classification_batch: { primary: "liquid/d1.3-ultra" },
+    rich_pdf_extraction: { primary: "anthropic/claude-haiku-4-5" },
+  });
+  t.after(() => { setSharedPopdamKeysForTests(null); setCentralModelsForTests(null); });
 
   let trace: unknown[] = [];
   let receipts = 0;
@@ -68,7 +73,7 @@ export function world(t: TestContext, ops: Record<string, OpState>): World {
     ops,
     take: () => { const seen = trace; trace = []; return seen; },
     advance: (ms) => t.mock.timers.tick(ms),
-    configs: { AUTO_TAG_NEW_FILES: { enabled: false }, AI_TASK_MODELS: { vision_tagging: BATCH_MODEL } },
+    configs: { AUTO_TAG_NEW_FILES: { enabled: false } },
     rpc: {},
     tables: {},
     provider: () => { throw new Error("unexpected provider request"); },

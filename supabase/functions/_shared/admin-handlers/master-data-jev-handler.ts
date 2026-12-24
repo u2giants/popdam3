@@ -1,4 +1,5 @@
 import { err, json } from "../http.ts";
+import { poolFromCentral } from "../central-pool.ts";
 import { modelPoolRefusal } from "../model-pool-core.ts";
 import { serviceClient } from "../service-client.ts";
 import { centralKeyError, loadCentralPopdamKeys } from "../shared-ai-config.ts";
@@ -6,7 +7,7 @@ import { centralKeyError, loadCentralPopdamKeys } from "../shared-ai-config.ts";
 const OPENROUTER_DECISIONS_URL = "https://openrouter.ai/api/alpha/decisions";
 // Bake-off 2026-12-10 (docs/bake-offs/2026-12-10-master-data-matching-decision-models.md):
 // Liquid D1.3 Ultra replaced Jev; same Decisions API and answer shape.
-const MATCH_MODEL = "liquid/d1.3-ultra";
+const FEATURE_KEY = "master_data_jev";
 const MAX_CANDIDATES = 8;
 const MIN_SUGGESTION_CONFIDENCE = 0.7;
 const MIN_SUGGESTION_PROBABILITY = 0.6;
@@ -100,9 +101,9 @@ export async function handleRankMasterDataMatchCandidates(body: Record<string, u
   const apiKey = central.keys.get("openrouter") ?? "";
   if (!apiKey) return err(centralKeyError("openrouter", central.status.openrouter), 503);
 
-  const { data: poolRow, error: poolError } = await db.from("admin_config").select("value").eq("key", "AI_MODEL_POOL").maybeSingle();
-  if (poolError) return err("Match ranking could not read the Model Pool", 503);
-  const poolRefusal = modelPoolRefusal(MATCH_MODEL, poolRow?.value ?? null);
+  const matchModel = central.runtime?.assignments?.find((a) => a.feature_key === FEATURE_KEY)?.primary_model?.trim();
+  if (!matchModel) return err("No match-ranking model is chosen in the POP Admin Portal (AI Settings \u2192 PopDAM \u2192 Step 2)", 503);
+  const poolRefusal = modelPoolRefusal(matchModel, poolFromCentral(central.runtime?.pool, [matchModel]));
   if (poolRefusal) return err(`MODEL_NOT_IN_POOL: ${poolRefusal}`, 403);
 
   const criteria = Object.fromEntries([
@@ -124,7 +125,7 @@ export async function handleRankMasterDataMatchCandidates(body: Record<string, u
         "X-Title": "PopDAM Master Data Matching",
       },
       body: JSON.stringify({
-        model: MATCH_MODEL,
+        model: matchModel,
         state: {
           field: fieldKey,
           raw_value: rawValue,
@@ -151,7 +152,7 @@ export async function handleRankMasterDataMatchCandidates(body: Record<string, u
   const answers = payload?.answers as Record<string, ChoiceAnswer> | undefined;
   try {
     const ranking = parseJevCandidateRanking(answers?.match ?? {}, candidates.length);
-    return json({ ok: true, model: payload?.model ?? MATCH_MODEL, ranking });
+    return json({ ok: true, model: payload?.model ?? matchModel, ranking });
   } catch (cause) {
     return err(cause instanceof Error ? cause.message : "The match model returned an invalid match decision", 502);
   }
