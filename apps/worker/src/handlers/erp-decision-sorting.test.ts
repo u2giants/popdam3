@@ -13,6 +13,7 @@ const SNAP = "subq-direct/subq-snap-1.3";
 const POOL = { openrouter: [LIQUID], "subq-direct": [SNAP] };
 
 type Answer = (host: string) => Response;
+const unsure = () => Response.json({ answers: { answer: { choice: "Wall", probabilities: { Wall: 0.4 } } } });
 const wall = () => Response.json({ answers: { answer: { choice: "Wall", probabilities: { Wall: 0.9 } } } });
 const down = () => new Response("down", { status: 500 });
 
@@ -47,7 +48,9 @@ function setup(t: TestContext, answer: Answer, options: {
         return Response.json([]);
       case "/rest/v1/product_category_predictions":
         if (init?.method === "POST") saved.push(JSON.parse(String(init.body)));
-        return Response.json([]);
+        return Response.json(saved.map((row) => ({
+          plm_item_id: (row.input_context as { style_number: string }).style_number.replace("SKU", "canonical"), status: row.status,
+        })));
       default:
         return Response.json(null);
     }
@@ -85,7 +88,7 @@ test("a Stop pressed while the model answers saves nothing", async (t) => {
 
 test("an item both models fail keeps the cursor and is retried, never reported as done", async (t) => {
   let calls = 0;
-  const { saved } = setup(t, () => (++calls === 1 ? wall() : down()));
+  const { saved } = setup(t, () => (++calls === 1 ? unsure() : calls <= 3 ? down() : wall()));
   const { handleClassifyErpCategories } = await loadHandler();
   const result = await handleClassifyErpCategories({ status: "running" });
   assert.equal(saved.length, 1);
@@ -94,6 +97,11 @@ test("an item both models fail keeps the cursor and is retried, never reported a
   assert.equal(result.nextOffset, undefined);
   assert.equal(result.error_code, "dependency_timeout");
   assert.equal(result.failed, 1);
+  // The retry sorts only the failed item; the first one now waits for a person.
+  const retry = await handleClassifyErpCategories({ status: "running", cursor: result.nextOffset as string | undefined });
+  assert.equal(retry.ok, true, retry.error);
+  assert.equal(retry.classified, 1);
+  assert.deepEqual(saved.map((row) => [(row.input_context as { style_number: string }).style_number, row.status]), [["SKU-1", "pending"], ["SKU-2", "auto_applied"]]);
 });
 
 test("a primary model outside the Model Pool stops the run and never uses the backup", async (t) => {
@@ -118,6 +126,6 @@ test("a SubQ model chosen for per-item sorting is refused before its key goes an
 test("product codes are not descriptions, but joined-up labels are", async () => {
   const { isUnclassifiable } = await loadHandler();
   const item = (item_description: string | null) => ({ item_description, style_number: "S", source_id: "X" });
-  for (const code of [null, "", "MFZ93SWYD01", "ABC-1234", "AB12_34"]) assert.equal(isUnclassifiable(item(code)), true, String(code));
+  for (const code of [null, "", "MFZ93SWYD01", "ABC-1234", "ABCD-1234", "AB12_34"]) assert.equal(isUnclassifiable(item(code)), true, String(code));
   for (const label of ["8x10-Photo-Frame", "Canvas_12x16", "MDF block 4x4"]) assert.equal(isUnclassifiable(item(label)), false, label);
 });

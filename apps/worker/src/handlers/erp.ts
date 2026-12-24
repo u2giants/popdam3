@@ -538,6 +538,7 @@ export function isUnclassifiable(item: { item_description: string | null; style_
   // product code (one word with digits, e.g. "MFZ93SWYD01") is not a description.
   if (!desc) return true;
   // A joined-up label with a real word in it ("8x10-Photo-Frame") is one.
+  if (/^[a-z]+[-_./]\d+$/.test(desc)) return true;
   if (/^[a-z0-9]+(?:[-_./][a-z0-9]+)*$/.test(desc) && /\d/.test(desc)
     && !/(?:^|[-_./])[a-z]{4,}(?=$|[-_./])/.test(desc)) return true;
   if (desc === item.source_id?.toLowerCase() || desc === style?.toLowerCase()) return true;
@@ -773,7 +774,8 @@ export async function handleClassifyErpCategories(
 
     const terminalPredictionIds = new Set<string>(
       (existingPredictionsRes.data ?? [])
-        .filter((r) => ["auto_applied", "approved", "unclassifiable"].includes(r.status))
+        // "pending" waits for a person in the Review Queue; never sort it again.
+        .filter((r) => ["auto_applied", "approved", "unclassifiable", "pending"].includes(r.status))
         .map((r) => r.plm_item_id)
         .filter((v): v is string => !!v),
     );

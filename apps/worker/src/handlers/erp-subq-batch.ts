@@ -180,9 +180,12 @@ export function ownerRulingCategory(description: string): string | null {
   if (isFunctionalWall(s)) return "Wall";
   if (/\bdiy\b|paint[- ]your[- ]own/.test(s) && /\bplanters?\b/.test(s)) return "Garden";
   // Owner rulings 2026-12-08.
+  // Owner ruling 2026-12-22: a calendar that counts down to a holiday is Tabletop.
+  // ColdLion calls some of them "perpetual"; those all name the holiday.
+  if (/\bcalendars?\b/.test(s) && (/\bcountdown\b|\bdays\s+until\b/.test(s) || (/\bperpetual\b/.test(s) && /\bholiday\b/.test(s)))) return "Tabletop";
   if (/\bplaques?\b/.test(s) || /\bporch[ -]?leaners?\b/.test(s)) return "Wall";
   if (/\bembroidery\b/.test(s) && /\bkits?\b/.test(s) && /\bhoops?\b/.test(s)
-    && !/(?:\bwithout|\bno|\bw\/o)\s+(?:an?\s+|the\s+)?hoops?\b/.test(s)) return "Wall";
+    && !/(?:\bwithout|\bno|\bw\/o)\s+(?:an?\s+|the\s+)?hoops?\b|\bhoops?\s+(?:is\s+)?not\s+included\b/.test(s)) return "Wall";
   if (/\bthermometers?\b/.test(s)) return "Garden";
   if (/\btall\b/.test(s) && /\bmdf\b/.test(s) && /\beasel\b/.test(s) && /\bsigns?\b/.test(s)) return "Wall";
   if (/\b(?:door[ -]?|(?:floor|coir|rubber|outdoor|shaped)[ -]+)mats?\b/.test(s) && !/\bframe/.test(s)) return "Floor";

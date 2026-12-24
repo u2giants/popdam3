@@ -188,9 +188,18 @@ test("ceramic planters with a photo frame are Tabletop at any size; other plante
   assert.equal(ownerRulingCategory("Ceramic planter 5x5"), null);
 });
 
+test("countdown calendars are Tabletop even when named perpetual; true perpetual calendars are not forced", () => {
+  for (const countdown of ["MDF block countdown calendar 4x6", "Block MDF perpetual calendar Countdown to Christmas 7.3x8", "Winter holiday block MDF perpetual calendar 4x6",
+    "Calendar days until Halloween"]) {
+    assert.equal(ownerRulingCategory(countdown), "Tabletop", countdown);
+  }
+  for (const other of ["Block MDF perpetual calendar 4x7", "Desk calendar"]) assert.equal(ownerRulingCategory(other), null, other);
+  assert.equal(ownerRulingCategory("Winter holiday wall calendar"), "Wall");
+});
+
 test("only embroidery kits that include a hoop are forced to Wall", () => {
   assert.equal(ownerRulingCategory("DIY embroidery kit with hoop 8x8"), "Wall");
-  for (const other of ["Embroidery kit without hoop", "Embroidery kit no hoop", "Embroidery hoop stand", "Embroidery kit"]) {
+  for (const other of ["Embroidery kit without hoop", "Embroidery kit no hoop", "Embroidery kit, hoop not included", "Embroidery hoop stand", "Embroidery kit"]) {
     assert.equal(ownerRulingCategory(other), null, other);
   }
 });
