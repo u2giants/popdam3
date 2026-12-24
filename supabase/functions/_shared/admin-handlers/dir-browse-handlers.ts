@@ -1,4 +1,5 @@
 import { err, json } from "../http.ts";
+import { rowOrThrow } from "../db-result.ts";
 import { serviceClient } from "../service-client.ts";
 import { optionalString } from "../validators.ts";
 
@@ -26,11 +27,14 @@ export async function handleRequestDirBrowse(body: Record<string, unknown>, user
 
 export async function handleGetDirBrowseResult() {
   const db = serviceClient();
-  const { data } = await db
-    .from("admin_config")
-    .select("value")
-    .eq("key", "DIR_BROWSE_RESULT")
-    .maybeSingle();
+  const data = rowOrThrow(
+    await db
+      .from("admin_config")
+      .select("value")
+      .eq("key", "DIR_BROWSE_RESULT")
+      .maybeSingle(),
+    "the folder list",
+  );
 
   return json({ ok: true, result: data?.value ?? null });
 }

@@ -1,4 +1,5 @@
 import { err, json } from "../http.ts";
+import { okOrThrow } from "../db-result.ts";
 import { isExcludedRelativePath } from "../path-filters.ts";
 import { serviceClient } from "../service-client.ts";
 import { optionalString, requireString } from "../validators.ts";
@@ -68,15 +69,18 @@ export async function handleReportTiffScan(body: Record<string, unknown>) {
 
   // If agent is just reporting status (claimed / error), update config
   if (scanStatus === "claimed" && sessionId) {
-    await db.from("admin_config").upsert({
-      key: "TIFF_SCAN_REQUEST",
-      value: {
-        status: "claimed",
-        request_id: sessionId,
-        claimed_at: new Date().toISOString(),
-      },
-      updated_at: new Date().toISOString(),
-    });
+    okOrThrow(
+      await db.from("admin_config").upsert({
+        key: "TIFF_SCAN_REQUEST",
+        value: {
+          status: "claimed",
+          request_id: sessionId,
+          claimed_at: new Date().toISOString(),
+        },
+        updated_at: new Date().toISOString(),
+      }),
+      "the scan request",
+    );
     return json({ ok: true, status: "claimed" });
   }
 
@@ -101,10 +105,16 @@ export async function handleReportTiffScan(body: Record<string, unknown>) {
     const { error } = await db.from("tiff_optimization_queue")
       .upsert(rows, { onConflict: "relative_path", ignoreDuplicates: false });
     if (error) {
-      console.error("report-tiff-scan upsert error:", error);
-    } else {
-      inserted += rows.length;
+      // The agent stops the scan at this answer, so the request must not stay claimed.
+      const { error: requestErr } = await db.from("admin_config").upsert({
+        key: "TIFF_SCAN_REQUEST",
+        value: { status: "error", request_id: sessionId, error: "Some files could not be saved. Start the scan again." },
+        updated_at: new Date().toISOString(),
+      }, { onConflict: "key" });
+      if (requestErr) console.error("report-tiff-scan could not mark the scan as failed:", requestErr.code);
+      okOrThrow({ error }, "the TIFF files");
     }
+    inserted += rows.length;
   }
 
   // Update progress on every batch (not just when done)
@@ -119,13 +129,13 @@ export async function handleReportTiffScan(body: Record<string, unknown>) {
     if (progressCounters) {
       progressUpdate.progress = progressCounters;
     }
-    try {
-      await db.from("admin_config").upsert({
-        key: "TIFF_SCAN_REQUEST",
-        value: progressUpdate,
-        updated_at: new Date().toISOString(),
-      }, { onConflict: "key" });
-    } catch { /* best-effort */ }
+    // Progress only; the files themselves are saved.
+    const { error } = await db.from("admin_config").upsert({
+      key: "TIFF_SCAN_REQUEST",
+      value: progressUpdate,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: "key" });
+    if (error) console.error("report-tiff-scan could not save progress:", error.code);
   }
 
   // If done, mark scan request as completed (or failed)
@@ -138,11 +148,14 @@ export async function handleReportTiffScan(body: Record<string, unknown>) {
     };
     if (scanError) finalValue.error = scanError;
     if (progressCounters) finalValue.progress = progressCounters;
-    await db.from("admin_config").upsert({
-      key: "TIFF_SCAN_REQUEST",
-      value: finalValue,
-      updated_at: new Date().toISOString(),
-    });
+    okOrThrow(
+      await db.from("admin_config").upsert({
+        key: "TIFF_SCAN_REQUEST",
+        value: finalValue,
+        updated_at: new Date().toISOString(),
+      }),
+      "the scan request",
+    );
   }
 
   return json({ ok: true, inserted });

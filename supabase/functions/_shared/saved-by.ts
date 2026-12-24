@@ -10,6 +10,8 @@
  * Pure over an injected DB client and fetch so it is unit-testable.
  */
 
+import { rowOrThrow } from "./db-result.ts";
+
 // deno-lint-ignore no-explicit-any
 type Db = any;
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
@@ -148,7 +150,7 @@ export async function lookupSavedBy(
 ): Promise<{ status: number; body: Record<string, unknown> }> {
   const assetId = body.asset_id;
   if (typeof assetId !== "string" || !/^[0-9a-f-]{36}$/i.test(assetId)) return { status: 404, body: { error: "Asset not found" } };
-  const { data: asset } = await db.from("assets").select("id, relative_path").eq("id", assetId).maybeSingle();
+  const asset = rowOrThrow(await db.from("assets").select("id, relative_path").eq("id", assetId).maybeSingle(), "the file");
   if (!asset) return { status: 404, body: { error: "Asset not found" } };
   const versions = (Array.isArray(body.versions) ? body.versions : []).slice(0, MAX_VERSIONS) as VersionIn[];
   if (!env.token) return { status: 200, body: { ok: true, configured: false, versions: [] } };
@@ -161,9 +163,15 @@ export async function lookupSavedBy(
   );
   allowed.add(asset.relative_path);
 
-  const { data: cfg } = await db.from("admin_config").select("value").eq("key", "HELPER_SEAFILE_LIBRARIES").maybeSingle();
+  const cfg = rowOrThrow(
+    await db.from("admin_config").select("value").eq("key", "HELPER_SEAFILE_LIBRARIES").maybeSingle(),
+    "the Seafile settings",
+  );
   const libs = parseLibraries(cfg?.value);
-  const { data: srv } = await db.from("admin_config").select("value").eq("key", "HELPER_SEAFILE_SERVER_URL").maybeSingle();
+  const srv = rowOrThrow(
+    await db.from("admin_config").select("value").eq("key", "HELPER_SEAFILE_SERVER_URL").maybeSingle(),
+    "the Seafile settings",
+  );
   const server = (typeof srv?.value === "string" ? srv.value : "").replace(/\/+$/, "");
   if (!server || libs.length === 0) return { status: 200, body: { ok: true, configured: false, versions: [] } };
 

@@ -9,6 +9,7 @@
  * taxonomy.
  */
 
+import { rowOrThrow } from "./db-result.ts";
 import type { ServiceClient } from "./service-client.ts";
 
 // ── Default workflow folder map ─────────────────────────────────────
@@ -51,7 +52,7 @@ export async function getCachedConfig<T>(db: ServiceClient, key: string): Promis
   if (cached && Date.now() - cached.fetchedAt < CONFIG_CACHE_TTL_MS) {
     return cached.value as T;
   }
-  const { data } = await db.from("admin_config").select("value").eq("key", key).maybeSingle();
+  const data = rowOrThrow(await db.from("admin_config").select("value").eq("key", key).maybeSingle(), "the metadata settings");
   const val = data?.value ?? null;
   configCache.set(key, { value: val, fetchedAt: Date.now() });
   return val as T | null;

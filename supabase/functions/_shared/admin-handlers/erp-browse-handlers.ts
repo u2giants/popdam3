@@ -3,6 +3,7 @@
  */
 
 import { err, json } from "../http.ts";
+import { countOrThrow } from "../db-result.ts";
 import { serviceClient } from "../service-client.ts";
 import { optionalString, requireString } from "../validators.ts";
 import { canonicalItemKeySql, canonicalItems } from "../canonical-erp-items.ts";
@@ -12,33 +13,51 @@ import { canonicalItemKeySql, canonicalItems } from "../canonical-erp-items.ts";
 export async function handleErpEnrichmentStats() {
   const db = serviceClient();
 
-  const { count: totalErp } = await canonicalItems(db)
-    .select("*", { count: "exact", head: true })
-    .not("is_current", "is", false);
+  const totalErp = countOrThrow(
+    await canonicalItems(db)
+      .select("*", { count: "exact", head: true })
+      .not("is_current", "is", false),
+    "the number of items",
+  );
 
-  const { count: withMgCat } = await canonicalItems(db)
-    .select("*", { count: "exact", head: true })
-    .not("is_current", "is", false)
-    .not("mg_category", "is", null);
+  const withMgCat = countOrThrow(
+    await canonicalItems(db)
+      .select("*", { count: "exact", head: true })
+      .not("is_current", "is", false)
+      .not("mg_category", "is", null),
+    "the number of categorized items",
+  );
 
-  const { count: pendingReview } = await db.from("product_category_predictions")
-    .select("*", { count: "exact", head: true })
-    .eq("status", "pending");
+  const pendingReview = countOrThrow(
+    await db.from("product_category_predictions")
+      .select("*", { count: "exact", head: true })
+      .eq("status", "pending"),
+    "the number of pending reviews",
+  );
 
-  const { count: aiClassified } = await db.from("product_category_predictions")
-    .select("*", { count: "exact", head: true })
-    .in("status", ["approved", "auto_applied"]);
+  const aiClassified = countOrThrow(
+    await db.from("product_category_predictions")
+      .select("*", { count: "exact", head: true })
+      .in("status", ["approved", "auto_applied"]),
+    "the number of AI classified items",
+  );
 
-  const { count: ruleClassified } = await canonicalItems(db)
-    .select("*", { count: "exact", head: true })
-    .not("is_current", "is", false)
-    .is("mg_category", null)
-    .not("mg01_code", "is", null);
+  const ruleClassified = countOrThrow(
+    await canonicalItems(db)
+      .select("*", { count: "exact", head: true })
+      .not("is_current", "is", false)
+      .is("mg_category", null)
+      .not("mg01_code", "is", null),
+    "the number of rule classified items",
+  );
 
-  const { count: needsAiRaw } = await canonicalItems(db)
-    .select("*", { count: "exact", head: true })
-    .not("is_current", "is", false)
-    .is("mg_category", null);
+  const needsAiRaw = countOrThrow(
+    await canonicalItems(db)
+      .select("*", { count: "exact", head: true })
+      .not("is_current", "is", false)
+      .is("mg_category", null),
+    "the number of unclassified items",
+  );
 
   // Predictions of retired items are left out, like the items themselves above.
   const { data: handledRows, error: handledError } = await db.rpc("execute_readonly_query", {
@@ -49,32 +68,38 @@ export async function handleErpEnrichmentStats() {
   if (handledError) return err(`Failed to count handled predictions: ${handledError.message}`, 500);
   const alreadyHandled: number = handledRows?.[0]?.cnt ?? 0;
 
-  const needsAi = Math.max(0, (needsAiRaw ?? 0) - alreadyHandled);
+  const needsAi = Math.max(0, needsAiRaw - alreadyHandled);
 
-  const { count: skuMatched } = await canonicalItems(db)
-    .select("*", { count: "exact", head: true })
-    .not("is_current", "is", false)
-    .not("style_number", "is", null);
+  const skuMatched = countOrThrow(
+    await canonicalItems(db)
+      .select("*", { count: "exact", head: true })
+      .not("is_current", "is", false)
+      .not("style_number", "is", null),
+    "the number of matched items",
+  );
 
   // Items where mg01_code couldn't be resolved to a schema code (single-char)
   // These stored descriptions in the code field (pre-fix) or have unmatched API values
-  const { count: unresolvedMg } = await canonicalItems(db)
-    .select("*", { count: "exact", head: true })
-    .not("is_current", "is", false)
-    .not("mg01_code", "is", null)
-    .not("mg01_code", "like", "_"); // single-char codes are length 1; descriptions are longer
+  const unresolvedMg = countOrThrow(
+    await canonicalItems(db)
+      .select("*", { count: "exact", head: true })
+      .not("is_current", "is", false)
+      .not("mg01_code", "is", null)
+      .not("mg01_code", "like", "_"), // single-char codes are length 1; descriptions are longer
+    "the number of unresolved codes",
+  );
 
   return json({
     ok: true,
-    total_erp_items: totalErp ?? 0,
-    with_mg_category: withMgCat ?? 0,
-    rule_classified: ruleClassified ?? 0,
-    ai_classified: aiClassified ?? 0,
+    total_erp_items: totalErp,
+    with_mg_category: withMgCat,
+    rule_classified: ruleClassified,
+    ai_classified: aiClassified,
     needs_ai: needsAi,
-    pending_review: pendingReview ?? 0,
-    sku_matched: skuMatched ?? 0,
-    unmatched_skus: (totalErp ?? 0) - (skuMatched ?? 0),
-    unresolved_mg_codes: unresolvedMg ?? 0,
+    pending_review: pendingReview,
+    sku_matched: skuMatched,
+    unmatched_skus: totalErp - skuMatched,
+    unresolved_mg_codes: unresolvedMg,
   });
 }
 
@@ -105,14 +130,14 @@ export async function handleErpReviewQueue(body: Record<string, unknown> = {}) {
   const [statusResults, lowConfRes] = await Promise.all([
     Promise.all(statuses.map((s) =>
       db.from("product_category_predictions").select("id", { count: "exact", head: true }).eq("status", s)
-        .then((r) => ({ status: s, count: r.count ?? 0 }))
+        .then((r) => ({ status: s, count: countOrThrow(r, "the number of predictions") }))
     )),
     db.from("product_category_predictions")
       .select("id", { count: "exact", head: true }).eq("status", "pending").lt("confidence", 0.5),
   ]);
   const statusCounts: Record<string, number> = {};
   for (const r of statusResults) statusCounts[r.status] = r.count;
-  statusCounts["low_confidence"] = lowConfRes.count ?? 0;
+  statusCounts["low_confidence"] = countOrThrow(lowConfRes, "the number of predictions");
 
   const predictionColumns =
     "id, external_id, plm_item_id, item_identity_status, predicted_category, confidence, rationale, classification_source, ai_model, status, created_at";

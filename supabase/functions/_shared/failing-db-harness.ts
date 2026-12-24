@@ -65,6 +65,7 @@ export class FailingDb {
       return Promise.resolve({ data: structuredClone(this.rpcs[name]?.(args) ?? null), error: null });
     },
     from: (table: string) => this.query(table),
+    schema: () => ({ from: (table: string) => this.query(table) }),
   };
 
   private query(table: string) {

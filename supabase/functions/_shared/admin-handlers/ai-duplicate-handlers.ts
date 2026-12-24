@@ -9,7 +9,9 @@
 
 import { refreshStyleGroupCounts } from "../style-group-counts-refresh.ts";
 import { err, json } from "../http.ts";
+import { okOrThrow, rowOrThrow } from "../db-result.ts";
 import { serviceClient } from "../service-client.ts";
+import { partitionStyleGroupsByOccupancy } from "../style-group-occupancy.ts";
 import { credentialsFromConfig, deleteSpacesObjects } from "../spaces-delete.ts";
 
 // ── Query: find .ai assets that have a .pdf sibling ──────────────────
@@ -68,8 +70,22 @@ export async function handleDeleteAiPdfDuplicates() {
   const assetIds = duplicates.map((d) => d.id);
   const affectedGroupIds = [...new Set(duplicates.map((d) => d.style_group_id).filter(Boolean))] as string[];
 
+  // Read before anything is deleted: a repeat no longer finds the deleted assets.
+  const configRows = rowOrThrow(
+    await db
+      .from("admin_config")
+      .select("key, value")
+      .in("key", ["DO_SPACES_KEY", "DO_SPACES_SECRET", "SPACES_CONFIG"]),
+    "the storage settings",
+  );
+
+  const configMap: Record<string, unknown> = {};
+  for (const row of configRows ?? []) configMap[row.key] = row.value;
+
+  const creds = credentialsFromConfig(configMap);
+
   // ── 2. Soft-delete assets in DB and clear thumbnail_url (batched to avoid URL length limits) ──
-  const BATCH = 500;
+  const BATCH = 100;
   for (let i = 0; i < assetIds.length; i += BATCH) {
     const chunk = assetIds.slice(i, i + BATCH);
     const { error: delErr } = await db
@@ -82,18 +98,13 @@ export async function handleDeleteAiPdfDuplicates() {
   // ── 3. Refresh style groups ──
   if (affectedGroupIds.length > 0) {
     try {
-      const { data: groupCounts } = await db
-        .from("assets")
-        .select("style_group_id")
-        .eq("is_deleted", false)
-        .in("style_group_id", affectedGroupIds);
+      // A lookup that fails or is cut short must never make a group look empty (#1078).
+      const occ = await partitionStyleGroupsByOccupancy(db, affectedGroupIds);
+      if (!occ.ok) throw new Error(occ.error);
+      const nonEmptyGroups = occ.occupied;
 
-      const groupsWithAssets = new Set((groupCounts ?? []).map((r: { style_group_id: string }) => r.style_group_id));
-      const emptyGroups = affectedGroupIds.filter((id) => !groupsWithAssets.has(id));
-      const nonEmptyGroups = affectedGroupIds.filter((id) => groupsWithAssets.has(id));
-
-      if (emptyGroups.length > 0) {
-        await db.from("style_groups").delete().in("id", emptyGroups);
+      for (let i = 0; i < occ.empty.length; i += BATCH) {
+        okOrThrow(await db.from("style_groups").delete().in("id", occ.empty.slice(i, i + BATCH)), "the empty groups");
       }
       if (nonEmptyGroups.length > 0) {
         const r = await refreshStyleGroupCounts(db, nonEmptyGroups);
@@ -113,15 +124,6 @@ export async function handleDeleteAiPdfDuplicates() {
     .map((d) => `thumbnails/${d.id}.jpg`);
 
   if (thumbnailKeys.length > 0) {
-    const { data: configRows } = await db
-      .from("admin_config")
-      .select("key, value")
-      .in("key", ["DO_SPACES_KEY", "DO_SPACES_SECRET", "SPACES_CONFIG"]);
-
-    const configMap: Record<string, unknown> = {};
-    for (const row of configRows ?? []) configMap[row.key] = row.value;
-
-    const creds = credentialsFromConfig(configMap);
     if (creds) {
       const result = await deleteSpacesObjects(thumbnailKeys, creds);
       thumbDeleted = result.deleted + result.notFound;

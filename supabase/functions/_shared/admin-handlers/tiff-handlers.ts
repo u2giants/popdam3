@@ -3,6 +3,7 @@
  */
 
 import { err, json } from "../http.ts";
+import { countOrThrow, okOrThrow } from "../db-result.ts";
 import { serviceClient } from "../service-client.ts";
 import { optionalString, requireString } from "../validators.ts";
 
@@ -88,12 +89,12 @@ export async function handleListTiffFiles(body: Record<string, unknown>) {
   ]);
 
   const summary = {
-    total: totalRes.count ?? 0,
-    uncompressed: uncompRes.count ?? 0,
-    compressed: compRes.count ?? 0,
-    processed: processedRes.count ?? 0,
-    failed: failedRes.count ?? 0,
-    pending: pendingRes.count ?? 0,
+    total: countOrThrow(totalRes, "the number of TIFF files"),
+    uncompressed: countOrThrow(uncompRes, "the number of TIFF files"),
+    compressed: countOrThrow(compRes, "the number of TIFF files"),
+    processed: countOrThrow(processedRes, "the number of TIFF files"),
+    failed: countOrThrow(failedRes, "the number of TIFF files"),
+    pending: countOrThrow(pendingRes, "the number of TIFF files"),
   };
 
   return json({ ok: true, files: data, total: count, summary });
@@ -145,6 +146,6 @@ export async function handleClearTiffScan() {
   if (error) return err(error.message, 500);
 
   // Also clear scan request
-  await db.from("admin_config").delete().eq("key", "TIFF_SCAN_REQUEST");
+  okOrThrow(await db.from("admin_config").delete().eq("key", "TIFF_SCAN_REQUEST"), "the scan request");
   return json({ ok: true });
 }
