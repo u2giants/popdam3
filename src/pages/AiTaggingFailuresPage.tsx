@@ -47,16 +47,15 @@ export default function AiTaggingFailuresPage() {
     enabled: !isAdminLoading && isAdmin,
   });
 
-  const samples = data?.samples ?? [];
   const op = data?.op ?? null;
 
   const sorted = useMemo(() => {
-    return [...samples].sort((a, b) => {
+    return [...(data?.samples ?? [])].sort((a, b) => {
       const atA = a.at ? new Date(a.at).getTime() : 0;
       const atB = b.at ? new Date(b.at).getTime() : 0;
       return atB - atA;
     });
-  }, [samples]);
+  }, [data?.samples]);
 
   return (
     <div className="container max-w-5xl py-8 space-y-4">

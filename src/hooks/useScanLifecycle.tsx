@@ -22,6 +22,7 @@ export interface ScanLifecycleState {
 export function useScanLifecycle(scanProgress: ScanProgress & { pollNow: () => void }): ScanLifecycleState {
   const queryClient = useQueryClient();
   const { call } = useAdminApi();
+  const { pollNow } = scanProgress;
 
   const [scanTriggered, setScanTriggered] = useState(false);
   const [lastScanStatus, setLastScanStatus] = useState<"completed" | "completed_with_errors" | "failed" | null>(null);
@@ -122,12 +123,12 @@ export function useScanLifecycle(scanProgress: ScanProgress & { pollNow: () => v
     try {
       await call("trigger-scan");
       setScanTriggered(true);
-      setTimeout(() => scanProgress.pollNow(), 500);
+      setTimeout(() => pollNow(), 500);
       toast("Scan triggered", { description: "The Bridge Agent will start scanning on its next poll (~30s)." });
     } catch (e) {
       toast.error("Failed to trigger scan", { description: (e as Error).message });
     }
-  }, [call, scanProgress.pollNow]);
+  }, [call, pollNow]);
 
   const handleStopScan = useCallback(async () => {
     try {
