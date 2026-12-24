@@ -211,6 +211,10 @@ export function BuySheetImportDialog({ open, onClose, onApplied, customerOptions
     }
   };
 
+  // Only a held pack needs a master SKU; a typed one stays visible so it can be corrected.
+  const needsMasterSku = (group: string) =>
+    Boolean(masterSkus[group]) || (preview?.lines ?? []).some((l) => l.group === group && l.outcome === "held");
+
   const counts = preview?.counts ?? {};
   const revisions = preview ? revisionCount(preview) : 0;
   const isRevision = revisions > 0;
@@ -283,7 +287,7 @@ export function BuySheetImportDialog({ open, onClose, onApplied, customerOptions
 
             {assortments.length > 0 && (
               <div className="space-y-1 rounded border p-2">
-                <p>For each pack: copy the description for JamieLynn, then type the master SKU (assortment #) she gives you. No PO # is needed; production POs are added later.</p>
+                <p>For each pack with a Master SKU box: copy the description for JamieLynn, then type the master SKU (assortment #) she gives you. No PO # is needed; production POs are added later.</p>
                 {itemNotice && <p role="status">{itemNotice === "loading" ? "Loading Item Master details…" : "Item Master details unavailable. Descriptions use the buy sheet only."}</p>}
                 {assortments.map((a) => (
                   <div key={a.group} className="flex items-center gap-2 text-xs">
@@ -301,7 +305,7 @@ export function BuySheetImportDialog({ open, onClose, onApplied, customerOptions
                       }}>
                       Copy
                     </Button>
-                    <Input
+                    {needsMasterSku(a.group) && <Input
                       aria-label={`Master SKU for ${a.group}`}
                       placeholder="Master SKU"
                       className="h-8 w-36"
@@ -312,7 +316,7 @@ export function BuySheetImportDialog({ open, onClose, onApplied, customerOptions
                         setMasterSkus((prev) => ({ ...prev, [a.group]: value }));
                         setPreviewDirty(true);
                       }}
-                    />
+                    />}
                   </div>
                 ))}
               </div>

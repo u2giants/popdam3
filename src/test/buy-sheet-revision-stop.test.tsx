@@ -55,6 +55,7 @@ describe("buy sheet revision stop (owner rule 2026-11-10)", () => {
     expect(screen.getByRole("button", { name: "Import" })).toBeDisabled();
     expect(eq).toHaveBeenCalledWith("sku_normalized", "x1");
     expect(await screen.findByText('Marvel Molded Shadowbox 12x15"')).toBeInTheDocument();
+    expect(screen.queryByLabelText("Master SKU for 2026-12-10|1")).toBeNull();
   });
 
   it.each([

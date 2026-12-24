@@ -1,5 +1,5 @@
 ---
-summary: "2026-12-08 bake-off of seven owner-named models for the short product description writer: SubQ Savant 1.4 is primary, DeepSeek V4.1 Flash 1017 is the backup."
+summary: "2026-12-08 bake-off of seven owner-named models for the short product description writer: since the 2026-12-09 update Muse Ember 1.1 is primary and SubQ Savant 1.4 is the backup."
 kind: decision
 status: current
 read-when: changing the short product description writer (shorten-item-descriptions), admin_config.AI_TASK_MODELS.item_short_description*, or comparing text models for short labels

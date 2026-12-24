@@ -63,8 +63,8 @@ export function ClearBuySheetDialog({ open, onClose, onCleared }: Props) {
         {busy && !preview && <p className="text-sm text-muted-foreground">Checking…</p>}
         {preview && (
           <p className="text-sm">
-            {preview.file_name}, uploaded {new Date(preview.imported_at).toLocaleString("en-US", { timeZone: "America/New_York" })} EST:{" "}
-            {preview.lines_to_delete} lines removed, {preview.lines_to_restore} lines put back as they were, {preview.orders_to_delete} orders removed.
+            {preview.file_name}, uploaded {new Date(preview.imported_at).toLocaleString("en-US", { timeZone: "America/New_York", timeZoneName: "short" })}:{" "}
+            {preview.lines_to_delete} lines removed, {preview.lines_to_restore} lines put back as they were, {preview.orders_to_delete} orders removed. This cannot be undone.
           </p>
         )}
         {error && <div className="rounded border border-destructive/40 bg-destructive/10 p-2 text-sm text-destructive">{error}</div>}
