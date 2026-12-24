@@ -35,7 +35,16 @@ npx tsc --noEmit
 
 # Tests (Vitest)
 npm test
+
+# Tests that run on plain Node
+npm run test:node
+
+# Check that every test file is run by something
+node scripts/check-test-runners.mjs
 ```
+
+A new test file must match a pattern in `scripts/test-runners.json`. If the check
+names your file, put the test where an existing runner looks, or add a runner.
 
 The dev server binds to `::` (all interfaces) on port 8080. No `.env.local` file is required — the default Supabase target is defined in `src/lib/app-mode.ts` and connects to the production Supabase project (`qsllyeztdwjgirsysgai`). See quirk #1 in [KNOWN_QUIRKS.md](KNOWN_QUIRKS.md).
 

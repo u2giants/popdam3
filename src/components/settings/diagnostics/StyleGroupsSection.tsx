@@ -201,28 +201,13 @@ export function StyleGroupsSection({ requestOp }: { requestOp: RequestOpFn }) {
   const { data: stats } = useQuery({
     queryKey: ["style-group-stats"],
     queryFn: async () => {
-      const [groupRes, ungroupedRes, anomalyRes, orphanRes, megaRes] = await Promise.all([
-        call("run-query", { sql: "SELECT COUNT(*) as count FROM style_groups" }),
-        call("run-query", { sql: "SELECT COUNT(*) as count FROM assets WHERE style_group_id IS NULL AND is_deleted = false" }),
-        call("run-query", { sql: "SELECT COUNT(*) as count FROM style_groups sg WHERE (sg.asset_count IS NULL OR sg.asset_count = 0) AND EXISTS (SELECT 1 FROM assets a WHERE a.style_group_id = sg.id AND a.is_deleted = false LIMIT 1)" }),
-        call("run-query", { 
-          sql: `SELECT COUNT(*) as count FROM assets a 
-                WHERE a.style_group_id IS NULL 
-                AND a.is_deleted = false
-                AND EXISTS (
-                  SELECT 1 FROM style_groups sg 
-                  WHERE a.relative_path LIKE sg.folder_path || '%'
-                  AND sg.folder_path IS NOT NULL
-                )` 
-        }),
-        call("run-query", { sql: "SELECT COUNT(*) as count FROM style_groups WHERE asset_count >= 50" }),
-      ]);
+      const counts = await call("style-group-health-counts");
       return {
-        groups: groupRes.rows?.[0]?.count ?? 0,
-        ungrouped: ungroupedRes.rows?.[0]?.count ?? 0,
-        anomalous: anomalyRes.rows?.[0]?.count ?? 0,
-        orphaned: orphanRes.rows?.[0]?.count ?? 0,
-        megaGroups: megaRes.rows?.[0]?.count ?? 0,
+        groups: counts.groups,
+        ungrouped: counts.ungrouped,
+        anomalous: counts.anomalous,
+        orphaned: counts.orphaned,
+        megaGroups: counts.megaGroups,
       };
     },
     staleTime: 15_000,

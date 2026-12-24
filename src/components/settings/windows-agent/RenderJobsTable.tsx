@@ -68,18 +68,11 @@ export function RenderJobsTable() {
   // Fetch counts for tab badges
   const { data: countData } = useQuery({
     queryKey: ["render-queue-tab-counts"],
-    queryFn: () => call("run-query", {
-      sql: `SELECT
-        COUNT(*) FILTER (WHERE status IN ('pending','claimed')) as pending,
-        COUNT(*) FILTER (WHERE status = 'completed' AND completed_at >= now() - interval '24 hours') as completed_24h,
-        COUNT(*) FILTER (WHERE status = 'failed' AND completed_at >= now() - interval '24 hours') as failed_24h,
-        COUNT(*) as total
-      FROM render_queue`,
-    }),
+    queryFn: () => call("render-queue-tab-counts"),
     refetchInterval: 10_000,
   });
 
-  const tabCounts = countData?.rows?.[0] as Record<string, number> | undefined;
+  const tabCounts = countData as Record<string, number> | undefined;
 
   const clearFailedMutation = useMutation({
     mutationFn: () => call("clear-failed-renders"),
