@@ -78,6 +78,8 @@ SELECT last_value, is_called FROM auth.refresh_tokens_id_seq;
 
 The legacy "Sign in with company account" button is hidden behind `SHOW_AUTHENTIK_SSO = false` in `src/pages/LoginPage.tsx` while Microsoft/Azure is the primary company SSO path. The backend Authentik flow remains in place for compatibility and can be re-enabled by toggling that constant.
 
+The endpoint also has a server-side switch, the edge-function secret `AUTHENTIK_LOGIN_ENABLED`. Anything but exactly `true`, including unset, makes `authenticate-with-authentik` answer 403 "Authentik sign-in is turned off." before it reads the request. It has been off since December 24, 2026, when [issue 2034](https://github.com/u2giants/popdam3/issues/2034) found that nobody was using this route. Do not turn it on before that issue is closed. Showing the button without turning the switch on leaves sign-in refused.
+
 When this legacy path is re-enabled, users with a company Active Directory account log in via the "Sign in with company account" button on the login page. They are redirected to `auth.designflow.app`, authenticate with their AD credentials there, and are redirected back.
 
 ### How it works
@@ -129,6 +131,18 @@ Users can sign in with a Google account via Supabase's built-in Google OAuth pro
 ## Path 4 — Email / password
 
 Users can sign up or sign in with email + password. Sign-up requires a pending invitation for that email address. Password reset is handled by Supabase's magic-link flow.
+
+---
+
+## Invitations
+
+An invitation is a row in `public.invitations`; sending one creates no login account. The account is created when the person signs up, and the invitation is used only at that moment.
+
+- **Inviting** an address that already has an account is refused with 409, because that invitation could never be used.
+- **Cancelling** (`revoke-invite`) removes the invitation. It also deletes the login account only if that account was created after the invitation, has never signed in, uses only the email method, holds no admin role and still has the invited address. Any other account is kept. The answer carries `account_removed` and `reason`.
+- If the account cannot be checked or deleted, cancelling returns an error and the invitation stays listed.
+
+The rule is in `supabase/functions/_shared/invite-revocation.ts`. Deleting a login account also removes its profile, roles and app access in the database, so do not loosen it.
 
 ---
 

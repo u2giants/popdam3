@@ -85,8 +85,8 @@ in production. Dropping the column would erase saved categories.
 - **Leaving out:** first search all nine consumers for readers, including
   scripts, image builds and documents. Then add the path to
   `scripts/consumer-mirror/exclude.txt` and set its `removal-limit` to the number
-  of files that will go. `scripts/consumer_mirror.py --dry-run SOURCE
-  DESTINATION` lists them (needs `rsync`, so run it on Linux). Set the limit back
+  of files that will go. `python3 scripts/consumer_mirror.py --dry-run
+  SOURCE DESTINATION` counts them by folder (needs `rsync`, so run it on Linux). Set the limit back
   to 0 once every consumer has taken the change.
 - **A consumer starts reading a path:** add the path to
   `scripts/consumer-mirror/must-arrive.txt`. If a line in the exclusion list
