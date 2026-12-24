@@ -26,7 +26,11 @@ export function toStyleGuidePdfOutcome(result: PdfExtractionLike): StyleGuidePdf
   if (result.extracted_text?.trim()) {
     return {
       status: "extracted",
-      extraction_method: result.extraction_method,
+      // The database keeps no reason on extracted rows, so partial text names why the
+      // read stopped (e.g. paid AI held) in its method, which holds 100 characters.
+      extraction_method: result.extraction_error
+        ? `${result.extraction_method}: ${result.extraction_error}`.slice(0, 100)
+        : result.extraction_method,
       extracted_text: result.extracted_text,
       page_count: result.page_count,
       terminal_reason: null,
