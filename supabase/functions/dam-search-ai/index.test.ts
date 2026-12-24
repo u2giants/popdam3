@@ -66,7 +66,7 @@ const tableQuery = (table: string) => {
           if (table === "admin_config") state.adminConfigReads += 1;
           return state.configError ? { data: null, error: state.configError } : { data: table === "admin_config" ? state.config : [], error: null };
         },
-        eq: () =>
+        eq: () => table === "dam_search_documents" ? query :
           Object.assign(Promise.resolve({ data: table === "user_roles" ? state.roles : [] }), {
             maybeSingle: async () => ({ data: null, error: null }),
           }),
@@ -246,9 +246,9 @@ describe("DAM search embedding availability", () => {
     expect(state.adminRpc).not.toHaveBeenCalled();
     state.failedDocuments = Array.from({ length: 1200 }, (_, i) => ({ entity_id: `doc-${i}` }));
     state.adminRpc.mockResolvedValue({ data: 1000, error: null });
-    expect(await (await post({ action: "reset-embedding-errors" })).json()).toEqual({ ok: true, reset: 1000, limit: 1000 });
+    expect(await (await post({ action: "reset-embedding-errors", document_type: "asset" })).json()).toEqual({ ok: true, reset: 1000, limit: 1000 });
     expect(state.adminRpc).toHaveBeenCalledExactlyOnceWith("reset_dam_search_embedding_errors", {
-      p_document_type: null,
+      p_document_type: "asset",
       p_entity_ids: state.failedDocuments.slice(0, 1000).map(({ entity_id }) => entity_id),
     });
   });

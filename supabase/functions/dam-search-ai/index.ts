@@ -659,15 +659,17 @@ async function handleRequest(req: Request, requestSignal: AbortSignal): Promise<
     if (!(await auth.isAdmin())) return err("Admin authorization required", 403);
     // The database function resets every unembedded document when given no ids, leased and
     // picture-less ones included, so name a bounded set of failed, idle ones that can succeed (#760).
+    const documentType = typeof body.document_type === "string" ? body.document_type : null;
     const db = serviceClient();
-    const failed = await db.from("dam_search_documents").select("entity_id")
+    let failedDocuments = db.from("dam_search_documents").select("entity_id")
       .is("embedding", null).not("embedding_error", "is", null).not("metadata->>thumbnail_url", "is", null)
-      .or(`embedding_lease_expires_at.is.null,embedding_lease_expires_at.lte.${new Date().toISOString()}`)
-      .limit(EMBEDDING_RESET_LIMIT);
+      .or(`embedding_lease_expires_at.is.null,embedding_lease_expires_at.lte.${new Date().toISOString()}`);
+    if (documentType) failedDocuments = failedDocuments.eq("document_type", documentType);
+    const failed = await failedDocuments.limit(EMBEDDING_RESET_LIMIT);
     if (failed.error) throw failed.error;
     const ids = (failed.data ?? []).map((row: { entity_id: string }) => row.entity_id);
     if (!ids.length) return json({ ok: true, reset: 0, limit: EMBEDDING_RESET_LIMIT });
-    const { data, error } = await db.rpc("reset_dam_search_embedding_errors", { p_document_type: null, p_entity_ids: ids });
+    const { data, error } = await db.rpc("reset_dam_search_embedding_errors", { p_document_type: documentType, p_entity_ids: ids });
     if (error) throw error;
     return json({ ok: true, reset: data, limit: EMBEDDING_RESET_LIMIT });
   }
