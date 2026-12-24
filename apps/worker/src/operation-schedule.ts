@@ -17,7 +17,7 @@ import { logger } from "./logger.js";
 import { observePausedMetaResponse, synchronizeMetaReservations } from "./meta-model-api.js";
 import { isTransientInterruption, isValidAutoResumeCursor } from "./operation-retry.js";
 import {
-  AUTO_RESUME_MAX_ATTEMPTS, CONFIG_KEY, heartbeatWhileWaiting, nextAutoResumeAt, persistOpState,
+  AUTO_RESUME_MAX_ATTEMPTS, CONFIG_KEY, failedState, heartbeatWhileWaiting, interruptedState, persistOpState,
   rebuildCursorReceipt, recordStyleGroupTerminalOutcome,
 } from "./operation-state.js";
 import { holdsAcceptedAcknowledgement, reconcileHeldAcknowledgement } from "./operation-submission.js";
@@ -117,14 +117,7 @@ export async function markStaleRuns(loaded: Operations): Promise<Operations> {
   for (const [key, op] of Object.entries(loaded)) {
     if (detectStaleRun(op)) {
       logger.warn("tick: stale lock detected", { opKey: key, last_updated: op.updated_at });
-      ops[key] = {
-        ...op,
-        status: "interrupted",
-        interruption_reason_code: "stale_run",
-        error: `No progress for ${STALE_RUN_MINUTES}+ minutes — marked as stale`,
-        next_auto_resume_at: nextAutoResumeAt("stale_run", op),
-        updated_at: new Date().toISOString(),
-      };
+      ops[key] = interruptedState(op, "stale_run", `No progress for ${STALE_RUN_MINUTES}+ minutes — marked as stale`);
       staleUpdates[key] = ops[key];
     }
   }
@@ -300,15 +293,10 @@ export async function chooseRun(
 
   // Legacy op: no cursor — it cannot be resumed safely.
   if (opState.cursor === undefined) {
-    const failedState: OpState = {
-      ...opState,
+    const failed = failedState(opState, "legacy_format", "Operation state has no cursor and cannot be resumed safely", {
       run_id: opState.run_id ?? crypto.randomUUID(),
-      status: "failed",
-      interruption_reason_code: "legacy_format",
-      error: "Operation state has no cursor and cannot be resumed safely",
-      updated_at: new Date().toISOString(),
-    };
-    if (await persistOpState(opKey, failedState, { onlyIfRunning: true })) await recordStyleGroupTerminalOutcome(opKey, failedState, "failed");
+    });
+    if (await persistOpState(opKey, failed, { onlyIfRunning: true })) await recordStyleGroupTerminalOutcome(opKey, failed, "failed");
     logger.warn("tick: legacy op failed", { opKey });
     return null;
   }
