@@ -510,7 +510,7 @@ export function classifyError(msg: string): string {
 
 export function interruptionReason(result: BatchResult): string {
   const code = result.error_code;
-  if (code && (isTransientInterruption(code) || code === "legacy_cursor" || code === "invalid_cursor" || code === "meta_inference_deadline")) {
+  if (code && (isTransientInterruption(code) || code === "legacy_cursor" || code === "invalid_cursor")) {
     return code;
   }
   return classifyError(normalizeBatchError(result.error));
@@ -895,6 +895,31 @@ function isDueAutoResume(opKey: string, op: OpState): boolean {
     (op.auto_resume_attempts ?? 0) < AUTO_RESUME_MAX_ATTEMPTS;
 }
 
+/**
+ * Owner ruling 2026-12-24 (#2091): a submission with an unknown outcome never holds
+ * tagging. The database drops its receipt, so a late answer cannot be applied, and
+ * sends the same page once more (a page lost twice is skipped).
+ */
+async function releaseLostSubmissions(ops: Record<string, OpState>): Promise<boolean> {
+  let released = false;
+  for (const [opKey, op] of Object.entries(ops)) {
+    if (op.external_job?.phase !== "ambiguous_submission" || op.external_job.provider_batch_id) continue;
+    const { data, error } = await db().rpc("reconcile_ambiguous_bulk_operation", {
+      p_op_key: opKey, p_expected_revision: op.state_revision ?? 0, p_reason: "submission outcome unknown",
+    });
+    const outcome = data as { ok?: boolean; reason?: string; basis?: string } | null;
+    if (error || !outcome?.ok) {
+      logger.warn("tick: lost submission was not released", { opKey, reason: error?.message ?? outcome?.reason ?? "no proof" });
+      continue;
+    }
+    forgetSubmissionState(opKey);
+    acceptedAcknowledgements.delete(opKey);
+    logger.warn("tick: released a lost submission; tagging continues", { opKey, basis: outcome.basis });
+    released = true;
+  }
+  return released;
+}
+
 // ── Main tick — called every POLL_INTERVAL_MS ─────────────────────────────────
 
 export async function tick(): Promise<void> {
@@ -933,6 +958,8 @@ export async function tick(): Promise<void> {
 
   const allOps = (configRow?.value as Record<string, OpState>) || {};
   for (const [key, state] of Object.entries(allOps)) reconcileHeldAcknowledgement(key, state);
+  // Released operations have a new revision; the next tick picks them up.
+  if (await releaseLostSubmissions(allOps)) return;
   synchronizeMetaReservations(allOps);
   await observePausedMetaResponse(allOps, await getMetaApiKey());
   const originalOps: Record<string, OpState> = { ...allOps };
@@ -1099,9 +1126,15 @@ export async function tick(): Promise<void> {
 
   // A failed known-ID save is never re-dispatched or re-POSTed. Keep its original
   // receipt/acknowledgement in RAM for owned reconciliation, even after three CASes.
-  if (acceptedAcknowledgements.has(opKey)) {
-    await heartbeatWhileWaiting(opKey, opState);
-    return;
+  // Once its lease has lapsed it can no longer be saved, so it becomes a lost submission.
+  const unsaved = acceptedAcknowledgements.get(opKey);
+  if (unsaved) {
+    if (remainingLeaseMs(unsaved.claimed.external_job?.lease_expires_at) > 0) {
+      await heartbeatWhileWaiting(opKey, opState);
+      return;
+    }
+    acceptedAcknowledgements.delete(opKey);
+    forgetSubmissionState(opKey);
   }
 
   // Legacy op: no cursor — it cannot be resumed safely.
