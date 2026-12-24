@@ -1,7 +1,7 @@
 ---
 summary: "Issues #745, #1039, #1203 plan: search plans drop superseded steps, licensed names and inconsistent acceptance counts. Read STATUS first."
 kind: plan
-status: open
+status: done
 read-when: "editing plan_vector_consolidation.md Steps 5-6, the issue-1037 typed-search plan, or stale handoff references in search plans; resolving #745, #1039 or #1203"
 ---
 
@@ -15,14 +15,14 @@ Written 2026-11-25 by Claude (plan only; nothing edited). Facts checked on `orig
 
 | # | Step | State | Evidence |
 |---|------|-------|----------|
-| 1 | Re-check every cited line on current main | ⬜ open | |
-| 2 | `plan_vector_consolidation.md` Step 5 and 6a rewritten in place | ⬜ open | |
-| 3 | Stale handoff references marked retired | ⬜ open | |
-| 4 | Licensed names replaced with neutral placeholders in the issue-1037 plan | ⬜ open | |
-| 5 | Private-evidence rule for screenshots; 9-vs-7 acceptance count reconciled | ⬜ open | |
-| 6 | Regenerate the doc index, PR, merge, close issues | ⬜ open | |
+| 1 | Re-check every cited line on current main | ✅ done | December 24, 2026 |
+| 2 | `plan_vector_consolidation.md` Step 5 and 6a rewritten in place | ✅ done | on `main` (#745 closed) |
+| 3 | Stale handoff references marked retired | ✅ done | on `main` (#1203 closed) |
+| 4 | Licensed names replaced with neutral placeholders in the issue-1037 plan | ✅ done | [PR #2028](https://github.com/u2giants/popdam3/pull/2028) |
+| 5 | Private-evidence rule for screenshots; 9-vs-7 acceptance count reconciled | ✅ done | [PR #2028](https://github.com/u2giants/popdam3/pull/2028) |
+| 6 | Regenerate the doc index, PR, merge, close issues | ✅ done | [PR #2028](https://github.com/u2giants/popdam3/pull/2028) |
 
-**Where a fresh session starts:** step 1. All steps are one documentation PR.
+**Finished December 24, 2026.** Nothing left to start here.
 
 ---
 

@@ -138,7 +138,8 @@ test("a failed checkpoint replacement preserves the prior engine and partial res
   const preserved = JSON.parse(readFileSync(checkpoint));
   assert.ok(preserved.raw["fake-case"].dam);
   assert.equal(preserved.raw["fake-case"].sg_guides, undefined);
-  assert.equal(statSync(checkpoint).mode & 0o777, 0o600);
+  // Windows does not report POSIX file modes; Linux CI keeps the real check.
+  if (process.platform !== "win32") assert.equal(statSync(checkpoint).mode & 0o777, 0o600);
   rmSync(temporary, { recursive: true });
   failReplacement = false;
   await import("./run.mjs?test=partial-recovery");
