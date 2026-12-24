@@ -141,7 +141,7 @@ server                  # untracked symlink into the Coolify deploy dir — not 
 src/integrations/supabase/types.ts
 docs/verification/      # dated evidence records (screenshots, run logs)
 verification/           # dated evidence records
-shared-db/              # vendored read-only mirror; canonical /worksp/shared-db is authoritative
+shared-db/              # vendored read-only copy of part of popcre/shared-db (rules, guides, migrations, types); see that repository for the rest
 docs/archive/           # history, not operating guidance
 ```
 

@@ -253,7 +253,7 @@ shared-db change to `public.search_dam_documents` (new optional parameters, so t
 - `supabase/functions/_shared/semantic-floor.test.ts` (extend): text floor computed from the text anchor, independent of the picture floor.
 - `scripts/search-eval/score.test.mjs`: `must_not_contain_other_character` and `must_find_all` pass/fail cases.
 - `apps/image-embed-worker/tests/`: text lane — claim/upsert round trip against a fake cursor; input over the length limit is truncated, not failed; empty input is marked as a permanent skip, not retried forever; model stamp written exactly.
-- shared-db contract tests (`shared-db/supabase/tests/` pattern): `search_dam_documents` with `requiredCharacterIds` drops a keyword match lacking the character; keeps one whose only tagged file is in the group; text vectors survive a thumbnail change; picture vectors survive a description change; anonymous and ordinary signed-in roles cannot read `dam.search_text_vectors`.
+- shared-db contract tests ([`supabase/tests`](https://github.com/popcre/shared-db/tree/main/supabase/tests) pattern): `search_dam_documents` with `requiredCharacterIds` drops a keyword match lacking the character; keeps one whose only tagged file is in the group; text vectors survive a thumbnail change; picture vectors survive a description change; anonymous and ordinary signed-in roles cannot read `dam.search_text_vectors`.
 - Must stay green: `npm test` (vitest), `deno test supabase/functions`, the image-embed-worker pytest suite, the shared-db test suite, and the 119-case scorecard.
 
 **Adversarial cases (typed query and catalog text are outside inputs)**
