@@ -1,5 +1,5 @@
 ---
-summary: Local development setup: Node 20 prerequisites, npm scripts, dev server, test and lint, Deno for edge functions.
+summary: Local development setup: Node 24 prerequisites, npm scripts, dev server, test and lint, Deno for edge functions.
 kind: living
 status: current
 read-when: setting up or running the app locally
@@ -9,7 +9,7 @@ read-when: setting up or running the app locally
 
 ## Prerequisites
 
-- **Node.js 20** (the CI runner and Dockerfile use `node:20`)
+- **Node.js 24** (CI and the root `Dockerfile` use it; the worker and bridge agent images use 26). The agents' test patterns need 21 or newer.
 - **npm** (bundled with Node)
 - **Supabase CLI** — for migration and edge function work (`brew install supabase/tap/supabase` or see [supabase.com/docs/guides/cli](https://supabase.com/docs/guides/cli))
 - **Deno** — required for edge function format/type checks. In the current Codex environment it is installed at `/root/.deno/bin/deno`; add `/root/.deno/bin` to `PATH` or call that binary directly.
