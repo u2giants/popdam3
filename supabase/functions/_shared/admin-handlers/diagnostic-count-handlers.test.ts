@@ -52,7 +52,9 @@ function fakeDb(answers: Record<string, Answer>, opts: { rpc?: Answer; open?: bo
           const key = keyOf({ ...c, filters: [...c.filters].sort() });
           log.push({ ...c, filters: [...c.filters].sort() });
           const a = answers[key] ?? (opts.open ? { count: 0, data: [] } : { error: `unexpected query: ${key}` });
-          const res = a.error !== undefined ? { count: null, data: null, error: { message: a.error } } : { count: a.count ?? null, data: a.data ?? [], error: null };
+          const res = a.error !== undefined
+            ? { count: null, data: null, error: { message: a.error } }
+            : { count: a.count ?? null, data: a.data ?? [], error: null };
           return Promise.resolve(res).then(resolve, reject);
         },
       };
