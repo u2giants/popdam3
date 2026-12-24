@@ -89,6 +89,8 @@ The risk in fixing it is a person missing the newer access row. They would lose 
 - `require_dam_access` is the one test, called with the user's token.
 - A refusal is 403 with a clear message; a failure to check is 503 and never lets the person through.
 - Search spelling stays open.
+- A picture-search job with no recorded creator (queued before creators were recorded) is hidden from everyone with the same 404, because nobody may see another person's job. Such jobs are purged daily, and the person only has to search again.
+- The refusal message tells the person to sign in with their company account or ask an administrator.
 
 **Open, for the implementer to decide:**
 

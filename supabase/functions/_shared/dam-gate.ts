@@ -34,7 +34,7 @@ export async function damAccessRefusal(req: Request): Promise<Response | null> {
   } catch (error) {
     const status = searchAccessStatus(error);
     if (status === 401) return err("Unauthorized", 401);
-    if (status === 403) return err("PopDAM access is required. Ask an administrator to give you PopDAM access.", 403);
+    if (status === 403) return err("This account has no PopDAM access. Sign in with your company account, or ask an administrator for access.", 403);
     console.error("PopDAM access check failed:", error);
     return err("Could not check PopDAM access. Please try again.", 503);
   }

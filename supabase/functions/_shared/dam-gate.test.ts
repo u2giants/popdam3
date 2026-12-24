@@ -60,7 +60,9 @@ describe("dam gate", () => {
 
   it("dam gate refuses a style-guide-only user", async () => {
     state.access = () => Promise.resolve({ data: null, error: { code: "42501", message: "DAM access is required" } });
-    await refused(await requireDamCaller(request()), 403);
+    const response = await requireDamCaller(request()) as Response;
+    expect(await response.clone().text()).toContain("Sign in with your company account, or ask an administrator");
+    await refused(response, 403);
   });
 
   it("refuses when the check does not answer yes", async () => {
