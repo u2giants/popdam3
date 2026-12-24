@@ -62,10 +62,8 @@ export function DateCutoffSettings() {
   const { data: purgePreview } = useQuery({
     queryKey: ["purge-preview", thumbVal],
     queryFn: async () => {
-      const result = await call("run-query", {
-        sql: `SELECT COUNT(*) as count FROM assets WHERE is_deleted = false AND modified_at < '${thumbVal}'`,
-      });
-      return Number(result.rows?.[0]?.count ?? 0);
+      const result = await call("purge-old-assets-preview", { cutoff_date: thumbVal });
+      return Number(result.count);
     },
     enabled: !!thumbVal,
   });
