@@ -356,3 +356,11 @@ test("expired ID-less ambiguous Meta reservations stop holding a Contributor slo
   assert.equal(metaAsyncBusy("other"), false);
   synchronizeMetaReservations({});
 });
+
+test("an account refusal keeps Meta's reason and drops anything like a key", async () => {
+  const { classifyMetaSubmissionFailure } = await import("./meta-model-api.js");
+  const body = { error: { type: "billing_error", code: "spend_limit_reached", message: "Monthly  spend limit reached for key LLM|1234567890|abcdefghijklmnop" } };
+  const { message } = classifyMetaSubmissionFailure(402, JSON.stringify(body));
+  assert.match(message, /HTTP 402, billing.*Meta said: spend_limit_reached: Monthly spend limit reached for key \[removed\]$/);
+  assert.doesNotMatch(message, /abcdefgh/);
+});

@@ -1,18 +1,19 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { maybeQueueAutoTagging, queueThroughGuardedWrite, resetAutoTagForTests, AUTO_TAG_CHECK_MS, FAILED_RETRY_MS, type AutoTagDeps } from "./auto-tag-new.js";
+import { requestTaggingRestart } from "./meta-refusal.js";
 import type { OpState } from "./types.js";
 
 function deps(over: Partial<AutoTagDeps> = {}, ops: Record<string, OpState> = {}) {
   const calls: Array<{ key: string; state: OpState; rev: number }> = [];
   let t = 1_000_000_000_000;
   const d: AutoTagDeps = {
-    enabled: async () => true, popdamPending: async () => true, popsgPending: async () => true,
+    enabled: async () => true, popdamPending: async () => true, nextStepReady: async () => true, popsgPending: async () => true,
     popsgRunId: async () => "popsg-run", loadOps: async () => ops,
     queue: async (key, state, rev) => { calls.push({ key, state, rev }); return true; },
     alertIfStalled: async () => undefined, now: () => t, ...over,
   };
-  return { d, calls, advance: (ms: number) => { t += ms; } };
+  return { d, ops, calls, advance: (ms: number) => { t += ms; } };
 }
 beforeEach(() => resetAutoTagForTests());
 
@@ -50,6 +51,34 @@ test("waits 30 minutes before restarting a run that failed", async () => {
   const old = new Date(1_000_000_000_000 - FAILED_RETRY_MS - 1).toISOString();
   const { d } = deps({}, { "ai-tag-new": { status: "failed", updated_at: recent }, "ai-tag-popsg": { status: "failed", updated_at: old } });
   assert.deepEqual(await maybeQueueAutoTagging(d), ["ai-tag-popsg"]);
+});
+
+test("runs Meta refused carry on from the same place at once; other failures still wait", async () => {
+  const updated_at = new Date(1_000_000_000_000 - 60_000).toISOString();
+  const refused: OpState = { status: "failed", error: "Meta refused the batch submission (HTTP 402, billing); fix billing", updated_at, state_revision: 4 };
+  const run = async (ops: Record<string, OpState>, over: Partial<AutoTagDeps> = {}) => {
+    resetAutoTagForTests();
+    const s = deps({ popsgPending: async () => false, ...over }, ops);
+    return { queued: await maybeQueueAutoTagging(s.d), calls: s.calls };
+  };
+  const groups = { ...refused, cursor: "place", params: { group_ids: ["g"] }, progress: { tagged: 3 } } as OpState;
+  const both = await run({ "ai-tag-new": refused, "ai-tag-groups": groups });
+  assert.deepEqual(both.queued, ["ai-tag-new", "ai-tag-groups"]);
+  assert.equal(both.calls[1].rev, 4);
+  assert.deepEqual([both.calls[1].state.cursor, both.calls[1].state.params, both.calls[1].state.progress], ["place", { group_ids: ["g"] }, { tagged: 3 }]);
+  assert.equal(both.calls[1].state.external_job, undefined);
+  assert.deepEqual((await run({ "ai-tag-groups": groups }, { nextStepReady: async () => false, popdamPending: async () => false })).queued, [], "no step left");
+  assert.deepEqual((await run({ "ai-tag-new": { ...refused, error: "Meta rejected the batch submission (HTTP 400)" } })).queued, []);
+  assert.deepEqual((await run({ "ai-tag-new": { ...refused, status: "interrupted", interruption_reason_code: "user_stop" } })).queued, [], "Stop holds");
+});
+
+test("a refused run is picked up without waiting for the next five-minute check", async () => {
+  const s = deps({ popsgPending: async () => false, popdamPending: async () => false });
+  await maybeQueueAutoTagging(s.d);
+  s.ops["ai-tag-new"] = { status: "failed", error: "Meta refused the batch submission (HTTP 402, billing)", updated_at: new Date(1_000_000_000_000).toISOString() };
+  assert.deepEqual(await maybeQueueAutoTagging(s.d), []);
+  requestTaggingRestart();
+  assert.deepEqual(await maybeQueueAutoTagging(s.d), ["ai-tag-new"]);
 });
 
 test("never undoes an owner Stop, waits on auto-resume, and cools down after a finished run", async () => {

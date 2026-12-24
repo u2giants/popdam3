@@ -13,7 +13,7 @@ import { db } from "../supabase.js";
 import { logger } from "../logger.js";
 import { getOpenRouterApiKey } from "../openrouter-key.js";
 import { getGoogleAiApiKey } from "../google-ai-key.js";
-import { getMetaApiKey } from "../provider-api-key.js";
+import { metaTaggingKey } from "../meta-refusal.js";
 import { isZaiModel, zaiCodingAcquireKey, zaiCodingBusyAwareCompletion, zaiCodingOnly, zaiCodingOnlyCompletion } from "../zai-coding.js";
 import { isDirectGeminiBatchModel } from "../gemini-batch.js";
 import { imageContent, isContentFilterError, publicImageContent, tool, OpenRouterError, type ChatCompletionRequest, type ChatMessage, type OpenRouterProviderInfo } from "../openrouter.js";
@@ -748,7 +748,7 @@ export async function callTagAssetModel(
 
   let selectedApiKey = apiKey;
   if (directMeta) {
-    selectedApiKey = await getMetaApiKey();
+    selectedApiKey = await metaTaggingKey();
     if (!selectedApiKey) throw new Error("Meta Model API key is not configured in Settings");
   } else if (directColab) {
     const colabConfig = await getColabVisionConfig();
@@ -841,5 +841,5 @@ export function getAiTaggingApiKey(model?: string): Promise<string> {
     colabModelId(model);
     return getColabVisionApiKey();
   }
-  return model && isMetaDirectModel(model) ? getMetaApiKey() : getOpenRouterApiKey();
+  return model && isMetaDirectModel(model) ? metaTaggingKey() : getOpenRouterApiKey();
 }

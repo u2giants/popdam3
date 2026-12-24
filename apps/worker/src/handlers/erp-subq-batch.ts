@@ -9,9 +9,8 @@
  * against 8 of 19 for the per-item GLM 5.3 Flash path. It is slow (about five
  * minutes per call), so it runs only in this batch operation.
  *
- * Selected by admin_config.AI_TASK_MODELS.erp_classification_batch =
- * "subq-direct/subq-savant-1.4". When that key is blank the decision-model
- * default runs instead (see DEFAULT_SORTING_MODEL in erp.ts).
+ * Used when the POP Admin Portal (AI Settings -> PopDAM) assigns a SubQ model to
+ * erp_classification_batch.
  */
 import { db } from "../supabase.js";
 import { logger } from "../logger.js";

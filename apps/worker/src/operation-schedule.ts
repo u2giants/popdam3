@@ -23,7 +23,8 @@ import {
 import {
   dropLapsedAcknowledgement, forgetLostSubmission, holdsAcceptedAcknowledgement, reconcileHeldAcknowledgement,
 } from "./operation-submission.js";
-import { getMetaApiKey } from "./provider-api-key.js";
+import { META_KEY_IDS } from "./meta-refusal.js";
+import { getSharedPopdamKey } from "./shared-ai-config.js";
 import { db } from "./supabase.js";
 import type { OpState } from "./types.js";
 
@@ -136,7 +137,7 @@ export async function loadOperations(): Promise<Operations | null> {
   for (const [key, state] of Object.entries(allOps)) reconcileHeldAcknowledgement(key, state);
   if (await releaseLostSubmissions(allOps)) return null;
   synchronizeMetaReservations(allOps);
-  await observePausedMetaResponse(allOps, await getMetaApiKey());
+  for (const id of META_KEY_IDS) await observePausedMetaResponse(allOps, await getSharedPopdamKey(id) ?? "");
   return allOps;
 }
 
