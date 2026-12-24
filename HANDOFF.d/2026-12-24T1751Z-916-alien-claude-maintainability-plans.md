@@ -18,22 +18,22 @@ PopDAM is POP Creations' internal library of product artwork and documents; PopS
 
 ## 2. What we set out to do, and why
 
-On December 24, 2026 the owner asked for a principal-engineer review of long-term maintainability, with a plan for each finding filed as a GitHub issue. The report is [docs/audit-2026-12-24-maintainability.md](../docs/audit-2026-12-24-maintainability.md).
+On December 24, 2026 the owner asked for a principal-engineer review of long-term maintainability, with a plan for each finding filed as a GitHub issue. The report is [docs/audit-2026-12-24-maintainability.md](https://github.com/u2giants/popdam3/blob/main/docs/audit-2026-12-24-maintainability.md).
 
 ## 3. Current state
 
 | # | Severity | Issue | Plan |
 |---|---|---|---|
-| 1 | High | [Stop agent status updates from erasing settings and commands](https://github.com/u2giants/popdam3/issues/2053) | [plan](../docs/plans/issue-2053-agent-status-record.md) |
-| 2 | High | [Report database failures instead of treating them as "nothing found"](https://github.com/u2giants/popdam3/issues/2054) | [plan](../docs/plans/issue-2054-db-errors.md) |
-| 3 | Medium | [Type-check the server functions before they deploy](https://github.com/u2giants/popdam3/issues/2055) | [plan](../docs/plans/issue-2055-edge-typecheck.md) |
-| 4 | Medium | [Run the tests that exist but never run](https://github.com/u2giants/popdam3/issues/2056) | [plan](../docs/plans/issue-2056-orphan-tests.md) |
-| 5 | Medium | [Split the agent and admin services by feature](https://github.com/u2giants/popdam3/issues/2057) | [plan](../docs/plans/issue-2057-agent-api-split.md) |
-| 6 | Medium | [Divide the background worker's main loop into testable parts](https://github.com/u2giants/popdam3/issues/2058) | [plan](../docs/plans/issue-2058-worker-loop.md) |
-| 7 | Medium | [Turn on the web app's safety checks and remove unused code](https://github.com/u2giants/popdam3/issues/2059) | [plan](../docs/plans/issue-2059-web-safety.md) |
-| 8 | Medium | [Break up the three largest screens](https://github.com/u2giants/popdam3/issues/2060) | [plan](../docs/plans/issue-2060-big-screens.md) |
-| 9 | Medium | [Keep one copy of each shared rule](https://github.com/u2giants/popdam3/issues/2061) | [plan](../docs/plans/issue-2061-shared-rules.md) |
-| 10 | Low | [Share the repeated logic behind the Settings job screens](https://github.com/u2giants/popdam3/issues/2062) | [plan](../docs/plans/issue-2062-settings-hooks.md) |
+| 1 | High | [Stop agent status updates from erasing settings and commands](https://github.com/u2giants/popdam3/issues/2053) | [plan](https://github.com/u2giants/popdam3/blob/main/docs/plans/issue-2053-agent-status-record.md) |
+| 2 | High | [Report database failures instead of treating them as "nothing found"](https://github.com/u2giants/popdam3/issues/2054) | [plan](https://github.com/u2giants/popdam3/blob/main/docs/plans/issue-2054-db-errors.md) |
+| 3 | Medium | [Type-check the server functions before they deploy](https://github.com/u2giants/popdam3/issues/2055) | [plan](https://github.com/u2giants/popdam3/blob/main/docs/plans/issue-2055-edge-typecheck.md) |
+| 4 | Medium | [Run the tests that exist but never run](https://github.com/u2giants/popdam3/issues/2056) | [plan](https://github.com/u2giants/popdam3/blob/main/docs/plans/issue-2056-orphan-tests.md) |
+| 5 | Medium | [Split the agent and admin services by feature](https://github.com/u2giants/popdam3/issues/2057) | [plan](https://github.com/u2giants/popdam3/blob/main/docs/plans/issue-2057-agent-api-split.md) |
+| 6 | Medium | [Divide the background worker's main loop into testable parts](https://github.com/u2giants/popdam3/issues/2058) | [plan](https://github.com/u2giants/popdam3/blob/main/docs/plans/issue-2058-worker-loop.md) |
+| 7 | Medium | [Turn on the web app's safety checks and remove unused code](https://github.com/u2giants/popdam3/issues/2059) | [plan](https://github.com/u2giants/popdam3/blob/main/docs/plans/issue-2059-web-safety.md) |
+| 8 | Medium | [Break up the three largest screens](https://github.com/u2giants/popdam3/issues/2060) | [plan](https://github.com/u2giants/popdam3/blob/main/docs/plans/issue-2060-big-screens.md) |
+| 9 | Medium | [Keep one copy of each shared rule](https://github.com/u2giants/popdam3/issues/2061) | [plan](https://github.com/u2giants/popdam3/blob/main/docs/plans/issue-2061-shared-rules.md) |
+| 10 | Low | [Share the repeated logic behind the Settings job screens](https://github.com/u2giants/popdam3/issues/2062) | [plan](https://github.com/u2giants/popdam3/blob/main/docs/plans/issue-2062-settings-hooks.md) |
 
 All plans are at step 1. Code references are to `main` at `d09e8137`.
 
@@ -52,13 +52,35 @@ All plans are at step 1. Code references are to `main` at `d09e8137`.
 
 ## 6. Exact next steps
 
-1. Do issue 2053 step 1. It is small and stops stored settings from being erased. You'll know it worked when its two named tests pass.
-2. Do issue 2054 steps 1 and 2. You'll know it worked when each listed place has a passing failed-read test.
-3. Do issues 2055 and 2056. They make the larger moves safer. You'll know they worked when both new checks run on a pull request.
-4. Take the rest in table order. Do issue 2059 before 2060. You'll know each worked when its plan's section 13 is met; close its issue then.
-5. Delete this file when all ten issues are closed.
+The owner asked on December 24, 2026 for a new session to act as coordinator and "have individual nested subsessions fix each". One nested session owns one issue from step 1 to live proof. The coordinator writes no fix itself.
 
-Only one session at a time should edit `agent-api/index.ts` or `admin-api/index.ts`. Issues 2053, 2054, 2055 and 2057 touch them, and so do the security issues 2032, 2033, 2035 and 2041. Do the security fixes first.
+Start a session as soon as the sessions it waits for have merged and proved the work named here. Run at most four at once.
+
+| Issue | May start | Why |
+|---|---|---|
+| [2053](https://github.com/u2giants/popdam3/issues/2053) | at once | server functions; stops stored settings from being erased |
+| [2056](https://github.com/u2giants/popdam3/issues/2056) | at once | tests and `ci.yml` only |
+| [2058](https://github.com/u2giants/popdam3/issues/2058) | at once | nobody else edits the worker's main loop |
+| [2059](https://github.com/u2giants/popdam3/issues/2059) | at once | small web edits in many files, so it goes before other web work |
+| [2054](https://github.com/u2giants/popdam3/issues/2054) | after 2053 | same server files |
+| [2062](https://github.com/u2giants/popdam3/issues/2062) | after 2059 | same Settings screens |
+| [2060](https://github.com/u2giants/popdam3/issues/2060) | after 2059 | same large screens |
+| [2055](https://github.com/u2giants/popdam3/issues/2055) | after 2054 steps 1 and 2 | same server files |
+| [2061](https://github.com/u2giants/popdam3/issues/2061) | after 2054 steps 1 and 2 | same agent handler file |
+| [2057](https://github.com/u2giants/popdam3/issues/2057) | after 2055 and 2061 | moves the code the others edit, so it goes last |
+
+Rules for the coordinator:
+
+1. Only one session at a time edits `supabase/functions/agent-api/index.ts`, `supabase/functions/admin-api/index.ts` or `_shared/admin-handlers/agent-handlers.ts`. Step 3 of issue 2054 (the file-by-file sweep) must not touch a file another session holds.
+2. Only one session at a time edits `.github/workflows/ci.yml`. Issues 2054, 2055, 2056 and 2061 all need it. Open pull request 1850 also changes it.
+3. The security issues 2032 to 2041 have their own plans and are not part of this job. Issues 2032, 2033, 2035 and 2041 edit the same two server files. Before each server-file session starts, check whether one is being worked on and take turns.
+4. Open pull request 842 changes `agent-api/index.ts`. Check its state before starting 2053.
+5. Merges under `supabase/functions/` deploy at once. Merge one at a time and check the agents after each.
+6. Before a worker merge, check that no long paid job is running.
+7. Close an issue only when section 13 of its plan is met, with live proof on the issue. Keep the STATUS table in the plan file and the issue the same.
+8. Keep one progress comment on issue 2053, edited in place.
+
+Finished when all ten issues are closed with live proof. Then delete this file.
 
 ## 7. Constraints and gotchas
 
