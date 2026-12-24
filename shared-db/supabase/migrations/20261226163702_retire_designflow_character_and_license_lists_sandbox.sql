@@ -21,6 +21,11 @@ begin
   end if;
 end $target$;
 
+-- Hold every write first, so no row can arrive between the copy and the drop.
+lock table dflow.item_character_associations, dflow.property_character_associations,
+           dflow.properties_and_characters, dflow."licenseList", core."licenseList"
+  in access exclusive mode;
+
 -- Stop if somebody started using a copy again.
 do $pre$
 begin

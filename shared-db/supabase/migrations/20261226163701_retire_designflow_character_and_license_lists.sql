@@ -12,6 +12,11 @@ begin;
 set local lock_timeout = '5s';
 set local statement_timeout = '2min';
 
+-- Hold every write first, so no row can arrive between the copy and the drop.
+lock table dflow_prod.item_character_associations, dflow_prod.property_character_associations,
+           dflow_prod.properties_and_characters, dflow_prod."licenseList", core."licenseList"
+  in access exclusive mode;
+
 -- Stop if somebody started using a copy again.
 do $pre$
 begin
