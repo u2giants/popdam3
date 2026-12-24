@@ -24,10 +24,10 @@ A fresh session starts at the first open row.
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
 | 1 | Claim the database objects and read the live definition | ✅ done | lead-only | [popcre/shared-db#8224](https://github.com/popcre/shared-db/issues/8224) |
-| 2 | Add the restricted function and harden the existing one | 🔄 in progress: not live yet | lead-only | [popcre/shared-db#8231](https://github.com/popcre/shared-db/pull/8231) |
-| 3 | Replace the fixed browser queries with named actions | ✅ in the pull request that changed this row; live proof is step 5 | helper-ok | Old and new counts matched on production data. One count, `orphaned`, stays a constant server-side statement: the query client cannot compare two columns, and the old form ran past the time limit |
-| 4 | Point typed queries at the new function | ⬜ open | lead-only | none yet |
-| 5 | Prove it live | ⬜ open | lead-only | none yet |
+| 2 | Add the restricted function and harden the existing one | ✅ live December 24, 2026, 5:16 PM EST | lead-only | [popcre/shared-db#8231](https://github.com/popcre/shared-db/pull/8231). 15 of 15 checks on preview, 10 of 10 reading checks in production |
+| 3 | Replace the fixed browser queries with named actions | ✅ live December 24, 2026, 4:46 PM EST | helper-ok | [#2144](https://github.com/u2giants/popdam3/pull/2144). Old and new counts matched on production data. One count, `orphaned`, stays a constant server-side statement: the query client cannot compare two columns, and the old form ran past the time limit |
+| 4 | Point typed queries at the new function | ✅ live December 24, 2026, 5:19 PM EST | lead-only | [#2156](https://github.com/u2giants/popdam3/pull/2156) |
+| 5 | Prove it live | 🔄 every action proved through the live service; the look at the screens waits for an administrator sign-in | lead-only | on [#2032](https://github.com/u2giants/popdam3/issues/2032) |
 
 ## 1. The goal
 

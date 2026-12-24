@@ -562,7 +562,9 @@ Scans assets and style_groups for property names that don't match the canonical 
 ## Utility Operations
 
 ### `run-query`
-Executes a read-only SELECT SQL query against the database. Useful for admin diagnostics. Non-SELECT statements are rejected.
+The Database Inspector's typed lookups. Runs one `SELECT` through the database function `popdam_inspector_query`. The database, not this action, enforces the limits: nothing can be changed, only the PopDAM tables granted to the role `popdam_inspector` can be read, and a query stops after 15 seconds. To make another PopDAM-owned table readable, grant it to that role in a `popcre/shared-db` migration.
+
+Fixed screens never use this; give each one a named action. Server code that needs its own SQL uses `execute_readonly_query`, which is also read-only.
 
 | Field | Type | Notes |
 |-------|------|-------|

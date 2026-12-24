@@ -114,7 +114,7 @@ describe("agent record failures", () => {
 describe("admin handlers change only their own keys", () => {
   it.each([
     ["trigger-scan", () => handleTriggerScan({}, "admin"), { scan_abort: false, force_stop: false }],
-    ["stop-scan", () => handleStopScan({}), { scan_requested: false, scan_abort: true, force_stop: true }],
+    ["stop-scan", () => handleStopScan({}, "admin"), { scan_requested: false, scan_abort: true, force_stop: true }],
     ["resume-scanning", () => handleResumeScanning(), { scan_abort: false, force_stop: false }],
     ["reset-scan-state", () => handleResetScanState(), { scan_abort: false, scan_requested: false, force_stop: false }],
     [

@@ -69,7 +69,7 @@ export function LiveScanMonitor() {
     if (scanProgress.status.startsWith("completed") || scanProgress.status === "failed") {
       setLastCompleted(scanProgress);
     }
-  }, [scanProgress.status]);
+  }, [scanProgress]);
 
   const isRunning = scanProgress.status === "running";
   const isStale = scanProgress.status === "stale";

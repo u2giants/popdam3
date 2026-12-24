@@ -74,6 +74,7 @@ import { handleBackfillSkuNames, handleReprocessAssetMetadata } from "../_shared
 import { handlePurgeExcludedSubfolderAssets, handlePurgeOldAssets } from "../_shared/admin-handlers/purge-handlers.ts";
 import { handlePurgeOldAssetsPreview, handleRenderQueueTabCounts, handleStyleGroupHealthCounts } from "../_shared/admin-handlers/diagnostic-count-handlers.ts";
 import { handleRestoreMissingAssets } from "../_shared/admin-handlers/restore-missing-handlers.ts";
+import { handleRunQuery } from "../_shared/admin-handlers/run-query-handler.ts";
 
 import {
   handleErpEnrichmentStats,
@@ -478,59 +479,6 @@ async function handleSetUserApps(body: Record<string, unknown>, _userId: string)
   }
 
   return json({ ok: true, apps });
-}
-
-// ── Route: run-query ─────────────────────────────────────────────────
-
-async function handleRunQuery(body: Record<string, unknown>) {
-  const sql = body.sql;
-  if (typeof sql !== "string" || sql.trim() === "") {
-    return err("Missing required field: sql");
-  }
-
-  const trimmed = sql.trim().replace(/;+\s*$/, "");
-  if (!/^select\s/i.test(trimmed)) {
-    return err("Only SELECT queries are allowed");
-  }
-
-  const forbidden = /\b(insert|update|delete|drop|alter|create|truncate|grant|revoke|execute)\b/i;
-  if (forbidden.test(trimmed)) {
-    return err("Query contains forbidden keywords");
-  }
-
-  const db = serviceClient();
-
-  try {
-    const { data, error: queryErr } = await db.rpc("execute_readonly_query", { query_text: trimmed });
-
-    if (queryErr) {
-      const msg = queryErr.message || "";
-      if (msg.includes("57014") || msg.includes("statement timeout")) {
-        return json({
-          ok: false,
-          error: "Query timed out. Try a simpler query or add WHERE/LIMIT clauses.",
-          code: "statement_timeout",
-        }, 408);
-      }
-      const looksHtml = /<!doctype|<html|<head>/i.test(msg);
-      if (looksHtml) {
-        return err("Query backend returned HTML (transient infrastructure error). Please retry.", 502);
-      }
-      return err(`Query failed: ${msg}`, 400);
-    }
-
-    return json({ ok: true, rows: data ?? [], count: Array.isArray(data) ? data.length : 0 });
-  } catch (e) {
-    const msg = (e as Error).message || "";
-    if (msg.includes("57014") || msg.includes("statement timeout")) {
-      return json({
-        ok: false,
-        error: "Query timed out. Try a simpler query or add WHERE/LIMIT clauses.",
-        code: "statement_timeout",
-      }, 408);
-    }
-    return err(`Query execution failed: ${msg}`, 500);
-  }
 }
 
 // ── Route: update-bulk-op (atomic single-op update via RPC) ─────────
@@ -1666,7 +1614,7 @@ corsServe(async (req: Request) => {
       case "trigger-scan":
         return await handleTriggerScan(body, userId);
       case "stop-scan":
-        return await handleStopScan(body);
+        return await handleStopScan(body, userId);
       case "resume-scanning":
         return await handleResumeScanning();
       case "reset-scan-state":

@@ -172,7 +172,7 @@ RPCs. Product facts are read from Master Data through the canonical
 | `helper-api` | Checkout/checkin workflow for the Electron desktop helper. Auth: user JWT. |
 | `erp-sync` | Fetches from the DesignFlow ERP API and upserts into `erp_items_current` / `erp_items_raw`. |
 | `ai-tag` | Legacy AI tagging; currently used mainly for PDF text extraction via Google Gemini direct. |
-| `authenticate-with-authentik` | Legacy Authentik SSO PKCE flow handler; validates via JWKS, exchanges for Supabase session. Hidden from the login page while Microsoft/Azure is primary. |
+| `authenticate-with-authentik` | Mothballed by owner ruling (December 24, 2026) and switched off: answers 403. Microsoft 365 is the company single sign-on. See [AUTHENTICATION.md](AUTHENTICATION.md). |
 | `bulk-job-runner` | No-op stub. Returns `{ ok: true, message: "replaced by railway worker" }`. The pg_cron schedule that called this was removed in migration `20260322000000`. |
 | `send-invite-email` | Sends invitation emails via Brevo transactional email. |
 | `export-sql-dump` | Chunked SQL INSERT export for table data. |
@@ -218,7 +218,7 @@ PopSG once had its own Supabase project (`eeueczxhezfhyrhdmidg`); that `supabase
 | **Railway** | Hosts the cloud worker (`apps/worker/`). Auto-deploys when a push to `main` changes files under `apps/worker/`. Worker connects to Supabase directly using a service role key. |
 | **DesignFlow ERP API** | `https://api.item.designflow.app/lib/getApiAllItems`. Source of ERP item data synced into `erp_items_current`. |
 | **Brevo** | Transactional email for invitation emails, via the `send-invite-email` edge function. |
-| **Authentik** | Legacy company SSO provider at `auth.designflow.app`. PKCE flow handled by `authenticate-with-authentik` edge function; login button hidden while Microsoft/Azure is primary. |
+| **Authentik** | Not in use. Mothballed until further notice by owner ruling (December 24, 2026); Microsoft 365 is the company single sign-on. The `authenticate-with-authentik` edge function is kept but switched off. |
 | **GitHub Container Registry (GHCR)** | Stores Docker images: `ghcr.io/u2giants/popdam-frontend` (`:latest`, `:<sha>`) and `ghcr.io/u2giants/popdam-bridge` (`:stable`, `:latest`, `:v{version}`). |
 | **Synology NAS** | On-premises file storage. Source of all design assets. Accessed only by the bridge agent running in Docker on the NAS itself; never accessed directly by the cloud. |
 
@@ -246,7 +246,7 @@ Three separate edge-function surfaces, never mixed:
 
 ### `admin-api` (`verify_jwt = false` — JWT verified inside the function)
 - Auth: user JWT + admin role check **or** the Supabase service-role key as Bearer (maps to `userId: "system"`, used by the Railway worker for server-to-server calls).
-- The `run-query` action restricts queries to `SELECT` only.
+- The `run-query` action goes through `popdam_inspector_query`: the database makes it read-only and limits it to PopDAM's own tables. Only the Database Inspector sends SQL.
 
 ### `helper-api` (`verify_jwt = true` — standard user JWT)
 - Auth: user JWT — the Helper authenticates as the logged-in user.

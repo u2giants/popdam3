@@ -286,6 +286,13 @@ Notes and traps:
   set `security_invoker = true` or revoke `anon`/PUBLIC explicitly, and verify with the
   anon key.
 
+**Before removing EXECUTE from any function, prove nobody calls it (#8152).** Run
+`node tools/find-rpc-callers.mjs --functions api.name,public.name <checkout> ...` on a fresh
+checkout of every application repository. `caller-unknown` means an application passes the
+function name as a variable, so the search cannot tell; it is never evidence of no caller.
+Those functions keep their access until production logs over a normal working period show no
+calls. Migration `20261225010205` skipped this and broke the live PopCRM Overview page.
+
 Full background, the audit queries to re-run, and what was deliberately left alone:
 [`docs/security/public-schema-execute-audit.md`](../../docs/security/public-schema-execute-audit.md)
 and [`docs/security/public-schema-anon-read-audit.md`](../../docs/security/public-schema-anon-read-audit.md).
