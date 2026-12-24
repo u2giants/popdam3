@@ -20,6 +20,7 @@
  * `restored-no-surviving-copy`; re-hiding the restore is flipping is_deleted
  * back for records whose last ledger row says that.
  */
+import { artworkMatchTier, contentConflicts } from "../file-identity.ts";
 import { err, json } from "../http.ts";
 import { serviceClient } from "../service-client.ts";
 import { RETIRED_MISSING_MARKER, type RetirementIdentity, revivalSeenAt } from "../stale-asset-retirement.ts";
@@ -48,7 +49,6 @@ export async function handleRestoreMissingAssets(body: Record<string, unknown>) 
   };
 
   const candidates: RetirementIdentity[] = [];
-  const seenIdentities = new Set<string>();
   const found = new Set<string>();
   for (const row of (rows ?? []) as Array<RetirementIdentity & { last_seen_at: string }>) {
     found.add(row.id);
@@ -73,16 +73,10 @@ export async function handleRestoreMissingAssets(body: Record<string, unknown>) 
       skip("surviving_copy");
       continue;
     }
-    // A renamed copy shares only the full-content hash.
-    const keys = [
-      ...(row.content_sha256 ? [row.content_sha256] : []),
-      ...(row.filename && row.file_size && row.quick_hash ? [`${row.filename}\0${row.file_size}\0${row.quick_hash}`] : []),
-    ];
-    if (keys.some((key) => seenIdentities.has(key))) {
+    if (candidates.some((other) => !contentConflicts(row, other) && artworkMatchTier(row, other))) {
       skip("duplicate_in_request");
       continue;
     }
-    for (const key of keys) seenIdentities.add(key);
     candidates.push(row);
   }
   for (const id of ids as string[]) if (!found.has(id)) skip("not_found");

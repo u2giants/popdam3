@@ -37,6 +37,10 @@ export async function handleRetireMissingAssets(body: Record<string, unknown>) {
     }
     wanted.set(item.asset_id, item.confirmed_absent_path);
   }
+  const scanMissing = body.scan_missing_ids ?? [];
+  if (!Array.isArray(scanMissing) || !scanMissing.every((id) => typeof id === "string")) return err("invalid scan_missing_ids");
+  // Current-batch paths are rechecked below, so a changed path can still prove a move.
+  const otherMissing = new Set<string>(scanMissing.filter((id) => !wanted.has(id)));
   const ids = [...wanted.keys()];
   const db = serviceClient();
 
@@ -94,7 +98,7 @@ export async function handleRetireMissingAssets(body: Record<string, unknown>) {
     const chunk = eligible.slice(i, i + SURVIVOR_LOOKUP_CONCURRENCY);
     const proofs = await Promise.all(chunk.map(async (row) => {
       try {
-        return await findSurvivingCopy(db, row, absentIds);
+        return await findSurvivingCopy(db, row, absentIds, otherMissing);
       } catch (e) {
         return e as Error;
       }
