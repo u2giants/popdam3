@@ -44,8 +44,8 @@ export function alertMissingCentralKey(
     return Promise.resolve("destination_unconfigured");
   }
   const card = teamsAlertCard(
-    `PopDAM: AI key missing (${provider})`,
-    `${message}\n\nAI jobs that need this key are stopping until it is saved.`,
+    `PopDAM: AI key unavailable (${provider})`,
+    `${message}\n\nAI jobs that need this key are stopping until this is fixed.`,
   );
   return fetchImpl(destination, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(card) })
     .then((r) => {

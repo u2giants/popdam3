@@ -1,3 +1,4 @@
+import { setModelRoutesForTests } from "./ai-endpoint-route.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildOpenRouterBatchPayload, chatCompletion, collectProviderInfo, getOpenRouterBatch, isContentFilterError, isOpenRouterLimited, isOpenRouterLimitError, isTerminalOpenRouterError, isToolChoiceCompatibilityError, OpenRouterError, resetOpenRouterLimitForTests, submitOpenRouterBatch } from "./openrouter.js";
@@ -142,6 +143,9 @@ test("a created batch whose ID is not a non-empty string stays on the ambiguous 
     globalThis.fetch = original;
   }
 });
+
+// These tests count requests; the central route read is not one of them.
+setModelRoutesForTests([]);
 
 test("known provider and endpoint metadata avoid a second generation lookup", async () => {
   const original = globalThis.fetch;

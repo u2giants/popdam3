@@ -11,7 +11,7 @@ test("missing-key alert posts a Teams card once per provider+status per hour", a
   assert.equal(await alertMissingCentralKey("zai", "missing", "later", f, "https://hook", 3_700_000), "delivered");
   assert.equal(bodies.length, 2);
   assert.match(bodies[0], /AdaptiveCard/);
-  assert.match(bodies[0], /AI key missing \(zai\)/);
+  assert.match(bodies[0], /AI key unavailable \(zai\)/);
   resetTeamsAlertsForTests();
 });
 

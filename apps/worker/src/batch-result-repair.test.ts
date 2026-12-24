@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { RepairNotAuthorizedError, RepairUnavailableError, sameModelRepairCompletion, structuredBatchResult } from "./batch-result-repair.js";
-import { chatCompletion, parseOpenRouterBatchResult, type ChatCompletionRequest } from "./openrouter.js";
+import { openRouterOnlyCompletion, parseOpenRouterBatchResult, type ChatCompletionRequest } from "./openrouter.js";
 import { geminiGenerateContent } from "./gemini-batch.js";
 
 import { validateStyleGroupProfileData } from "./handlers/ai-style-group-profile.js";
@@ -15,7 +15,7 @@ const validate = (value: Record<string, unknown>) => {
 test("repair uses the SAME model's synchronous endpoint, never another model", () => {
   const openRouter = sameModelRepairCompletion("google/gemini-3.7-flash:batch");
   assert.equal(openRouter.model, "google/gemini-3.7-flash");
-  assert.equal(openRouter.completion, chatCompletion);
+  assert.equal(openRouter.completion, openRouterOnlyCompletion);
   const direct = sameModelRepairCompletion("google-direct/gemini-3.8-flash:batch");
   assert.equal(direct.model, "google-direct/gemini-3.8-flash:batch");
   assert.equal(direct.completion, geminiGenerateContent);

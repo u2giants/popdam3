@@ -13,7 +13,7 @@
  * fresh validated providers cheapest first, otherwise sort by price.
  */
 
-import { centralKeyErrorMessage, getCentralKeyStatus } from "./shared-ai-config.js";
+import { centralKeyErrorMessage, CentralAiKeyUnavailableError, getCentralKeyStatus, getSharedPopdamKey, type CentralKeyStatus, type CentralProviderId } from "./shared-ai-config.js";
 import { requirePooledModel } from "./model-pool.js";
 import { isModelNotInPoolError } from "./model-pool-core.js";
 import { logger } from "./logger.js";
@@ -22,8 +22,8 @@ import { getDirectOpenAiRouting, getOpenAiRouting, isOpenAiDirectModel, isOpenAi
 import { isZaiModel, zaiCodingOnly, zaiCodingOnlyCompletion } from "./zai-coding.js";
 import { getStraitlyApiKey, straitlyRouting } from "./provider-api-key.js";
 import { isStraitlyForcedModel, straitlyModelId } from "./straitly-route.js";
-import { isCreditExhaustedError, modelFamily, runOnRoute, type RouteEndpoint } from "./ai-endpoint-route.js";
-import { anthropicMessagesCompletion } from "./anthropic-direct.js";
+import { getModelRoute, hasCentralRoute, isCreditExhaustedError, modelFamily, runOnRoute, type RouteEndpoint } from "./ai-endpoint-route.js";
+import { anthropicMessagesCompletion, isAnthropicDirectModel } from "./anthropic-direct.js";
 import {
   applyMaxTokensCap,
   buildSafeObservationDetail,
@@ -97,7 +97,7 @@ export function isStraitlyModel(model: string): boolean {
 /** OpenRouter-shaped request → Straitly request (bare model id, no OpenRouter routing fields). */
 export function toStraitlyRequest(request: ChatCompletionRequest): Record<string, unknown> {
   const { provider: _provider, meta_max_output_tokens: _meta, ...rest } = request;
-  return { ...rest, model: isStraitlyForcedModel(request.model) ? straitlyModelId(request.model) : baseModelId(request.model) };
+  return { ...rest, model: modelFamily(request.model) ? straitlyModelId(request.model) : baseModelId(request.model) };
 }
 const DEFAULT_TIMEOUT_MS = 60_000;
 const MAX_BATCH_REQUESTS = 100;
@@ -106,8 +106,8 @@ export const MAX_BATCH_CUSTOM_ID_LENGTH = 64;
 const MAX_RETRIES = 2;
 
 export class OpenRouterError extends Error {
-  constructor(public status: number, public body: string, public providerInfo?: OpenRouterProviderInfo) {
-    super(`OpenRouter ${status}: ${body.slice(0, 300)}`);
+  constructor(public status: number, public body: string, public providerInfo?: OpenRouterProviderInfo, label = "OpenRouter") {
+    super(`${label} ${status}: ${body.slice(0, 300)}`);
     this.name = "OpenRouterError";
   }
 }
@@ -405,7 +405,7 @@ export function isContentFilterError(error: unknown): boolean {
 }
 
 export function isTerminalOpenRouterError(error: unknown): boolean {
-  if (isModelNotInPoolError(error)) return true;
+  if (isModelNotInPoolError(error) || error instanceof CentralAiKeyUnavailableError) return true;
   if (!(error instanceof OpenRouterError)) return false;
   if (isContentFilterError(error)) return true;
   const body = error.body.toLowerCase();
@@ -616,8 +616,8 @@ async function parseChatCompletionResult(
       }
       const message = error instanceof Error ? error.message : String(error);
       const parseError = new Error(`Malformed tool call JSON: ${message}`);
-      (parseError as Error & { providerInfo?: OpenRouterProviderInfo }).providerInfo = providerInfo;
-      throw parseError;
+      // The endpoint worked; the model's answer was bad. Never counted as an outage.
+      throw Object.assign(parseError, { providerInfo, badAnswer: true });
     }
     return {
       id: typeof data.id === "string" ? data.id : undefined,
@@ -672,6 +672,7 @@ export async function chatCompletion(
   request: ChatCompletionRequest,
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
   structuredFailover?: { straitlyTimeoutMs?: number },
+  endpoint?: RouteEndpoint,
 ): Promise<ChatCompletionResult> {
   const started = Date.now();
   const task = currentOpenRouterTask();
@@ -682,7 +683,9 @@ export async function chatCompletion(
   // z.ai subscription. This is the one choke point, so no path can reach OpenRouter.
   if (isZaiModel(request.model) && await zaiCodingOnly()) return zaiCodingOnlyCompletion(request, timeoutMs);
   try {
-    const result = await routedChatCompletion(apiKey, request, timeoutMs, callMeta, structuredFailover);
+    const result = endpoint
+      ? await chatCompletionUnlogged(apiKey, request, timeoutMs, callMeta, structuredFailover, endpoint)
+      : await routedChatCompletion(apiKey, request, timeoutMs, callMeta, structuredFailover);
     const empty = !result.toolCalls?.length && (typeof result.content === "string" ? !result.content.trim() : !result.content);
     recordOpenRouterCall({
       task,
@@ -747,6 +750,36 @@ export async function chatCompletion(
   }
 }
 
+/** chatCompletion pinned to OpenRouter: repairs of OpenRouter batches never change provider. */
+export function openRouterOnlyCompletion(apiKey: string, request: ChatCompletionRequest, timeoutMs?: number): Promise<ChatCompletionResult> {
+  return chatCompletion(apiKey, request, timeoutMs, undefined, "openrouter");
+}
+
+/**
+ * True when a model follows the central route (ai-endpoint-route.ts). A central
+ * row wins over the older OPENAI_ROUTE switch. An `anthropic/*` model without a
+ * row, or with a hard pin, stays on OpenRouter.
+ */
+async function followsCentralRoute(model: string, provider?: ChatCompletionRequest["provider"]): Promise<boolean> {
+  if (isStraitlyForcedModel(model)) return true;
+  const family = modelFamily(model);
+  if (!family || model.trim().endsWith(":batch")) return false;
+  if (isAnthropicDirectModel(model)) return true;
+  if (family === "anthropic" && isHardProviderPin(provider)) return false;
+  return (await getDirectOpenAiRouting(model)) !== null || await hasCentralRoute(model);
+}
+
+/** The provider and key a centrally routed model calls first, or null for every other model. */
+export async function centralRouteKey(model: string, pin?: ChatCompletionRequest["provider"]): Promise<{ provider: CentralProviderId; apiKey: string } | null> {
+  if (!await followsCentralRoute(model, pin)) return null;
+  const { primary } = await getModelRoute(model);
+  const provider: CentralProviderId = primary !== "direct" ? primary : modelFamily(model) === "anthropic" ? "anthropic" : "openai";
+  const apiKey = provider === "straitly" ? await getStraitlyApiKey()
+    : provider === "openai" ? (await getOpenAiRouting()).apiKey
+    : await getSharedPopdamKey(provider);
+  return { provider, apiKey: apiKey ?? "" };
+}
+
 /**
  * OpenAI/Anthropic models on the central route (ai-endpoint-route.ts): direct
  * first, Straitly when the direct credit runs out. Other models are unchanged.
@@ -758,14 +791,20 @@ async function routedChatCompletion(
   callMeta: ChatCallTelemetry,
   structuredFailover?: { straitlyTimeoutMs?: number },
 ): Promise<ChatCompletionResult> {
-  const routed = isStraitlyForcedModel(request.model)
-    || (modelFamily(request.model) === "openai" && (await getDirectOpenAiRouting(request.model)) !== null);
-  if (!routed) return chatCompletionUnlogged(apiKey, request, timeoutMs, callMeta, structuredFailover);
+  if (!await followsCentralRoute(request.model, request.provider)) return chatCompletionUnlogged(apiKey, request, timeoutMs, callMeta, structuredFailover);
   return runOnRoute(request.model, async (endpoint) => {
-    if (endpoint === "direct" && modelFamily(request.model) === "anthropic") {
-      callMeta.via = "Anthropic";
+    callMeta.via = undefined;
+    if (endpoint === "openrouter") {
+      const key = await getSharedPopdamKey("openrouter");
+      if (!key) throw new CentralAiKeyUnavailableError("openrouter", await getCentralKeyStatus("openrouter"));
+      const model = `${modelFamily(request.model)}/${request.model.trim().replace(/^[^/]+\//, "").replace(/:batch$/, "")}`;
+      return chatCompletionUnlogged(key, { ...request, model }, timeoutMs, callMeta, structuredFailover, endpoint);
+    }
+    // Straitly serves `anthropic-direct/*` on its Messages API and other ids on chat completions.
+    if (modelFamily(request.model) === "anthropic" && (endpoint === "direct" || isAnthropicDirectModel(request.model))) {
+      callMeta.via = endpoint === "direct" ? "Anthropic" : "Straitly";
       callMeta.attemptStarted = Date.now();
-      return anthropicMessagesCompletion(request, "direct", timeoutMs);
+      return anthropicMessagesCompletion(request, endpoint, timeoutMs);
     }
     return chatCompletionUnlogged(apiKey, request, timeoutMs, callMeta, structuredFailover, endpoint);
   });
@@ -800,16 +839,16 @@ async function chatCompletionUnlogged(
   // OpenRouter (see openai-route.ts). No silent fallback either way.
   // Luna and Haiku always go through Straitly (straitly-route.ts): no OpenAI-direct, no OpenRouter.
   const forceOpenAiDirect = !forcedStraitly && (isOpenAiDirectModel(request.model) || endpoint === "direct");
-  const openAiRouting = !forcedStraitly && (isOpenAiModel(request.model) || endpoint === "direct") ? await getOpenAiRouting() : null;
+  const openAiRouting = !forcedStraitly && endpoint !== "openrouter" && (isOpenAiModel(request.model) || endpoint === "direct") ? await getOpenAiRouting() : null;
   const openAiDirect = Boolean(openAiRouting && (forceOpenAiDirect || openAiRouting.route === "direct"));
   const openAiApiKey = openAiRouting?.apiKey ?? "";
   if (openAiDirect) callMeta.via = "OpenAI";
   if (openAiDirect && !openAiApiKey) {
-    throw new OpenRouterError(401, `${centralKeyErrorMessage("openai", "missing")} Or switch OpenAI models to OpenRouter.`);
+    throw missingKeyError("openai", await getCentralKeyStatus("openai"), " Or switch OpenAI models to OpenRouter.");
   }
   // A structured-output reroute that lists "straitly" in provider.ignore goes to OpenRouter instead.
   const ignored = request.provider?.ignore ?? [];
-  const skipStraitly = !forcedStraitly && ignored.some((host) => host.toLowerCase() === "straitly");
+  const skipStraitly = endpoint === "openrouter" || (!forcedStraitly && ignored.some((host) => host.toLowerCase() === "straitly"));
   if (skipStraitly || forcedStraitly) {
     const rest = ignored.filter((host) => host.toLowerCase() !== "straitly");
     const { ignore: _ignore, ...otherProvider } = request.provider ?? {};
@@ -835,7 +874,7 @@ async function chatCompletionUnlogged(
     callMeta.via = label;
   }
   if (straitly && !straitlyKey) {
-    throw new OpenRouterError(401, centralKeyErrorMessage("straitly", await getCentralKeyStatus("straitly")));
+    throw missingKeyError("straitly", await getCentralKeyStatus("straitly"));
   }
   // Reapply mandatory rules at the transport boundary, including a
   // structured retry that changes from a direct provider to OpenRouter.
@@ -938,7 +977,7 @@ async function chatCompletionUnlogged(
     if (response.status === 429 && !failOverImmediately) {
       // An exhausted quota is not a rate limit: surface it so the route can fall back.
       const body429 = await response.text().catch(() => "");
-      if (isCreditExhaustedError(body429)) throw new OpenRouterError(429, body429, collectProviderInfo(response.headers, parseJsonRecord(body429)));
+      if (isCreditExhaustedError(body429)) throw new OpenRouterError(429, body429, collectProviderInfo(response.headers, parseJsonRecord(body429)), label);
       // Rate limited — wait and retry
       // retry-after may be an HTTP date (NaN) or huge; bound it to 5..60 s so
       // the worker loop neither spins nor sleeps for an hour.
@@ -950,7 +989,7 @@ async function chatCompletionUnlogged(
         await new Promise((r) => setTimeout(r, retryAfter * 1000));
         continue;
       }
-      throw new OpenRouterError(429, `${label} rate limited after retries`);
+      throw new OpenRouterError(429, `${label} rate limited after retries`, undefined, label);
     }
 
     if (!failOverImmediately && response.status >= 500 && attempt < MAX_RETRIES) {
@@ -1019,7 +1058,7 @@ async function chatCompletionUnlogged(
       continue;
     }
 
-    throw new OpenRouterError(response.status, errBody, collectProviderInfo(response.headers, errJson));
+    throw new OpenRouterError(response.status, errBody, collectProviderInfo(response.headers, errJson), label);
   }
 
     throw lastError ?? new Error(`${label} request failed after retries`);
@@ -1031,6 +1070,11 @@ async function chatCompletionUnlogged(
   } finally {
     if (straitlyInFlightCounted) straitlyInFlight--;
   }
+}
+
+/** A 401 naming the unavailable central key; also raises the Teams alert. */
+function missingKeyError(provider: "openai" | "straitly", status: CentralKeyStatus, hint = ""): OpenRouterError {
+  return new OpenRouterError(401, new CentralAiKeyUnavailableError(provider, status).message + hint, undefined, provider === "openai" ? "OpenAI" : "Straitly");
 }
 
 /** OpenRouter-shaped request → OpenAI's own chat completions request. */

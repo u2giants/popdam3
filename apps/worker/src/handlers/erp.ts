@@ -7,12 +7,10 @@
  */
 
 import { db, type DB } from "../supabase.js";
-import { isStraitlyForcedModel } from "../straitly-route.js";
-import { getDirectOpenAiRouting } from "../openai-route.js";
 import { getOpenRouterApiKey } from "../openrouter-key.js";
 import { logger } from "../logger.js";
-import { centralKeyErrorMessage, getCentralKeyStatus, getSharedPopdamFeature } from "../shared-ai-config.js";
-import type { ChatMessage } from "../openrouter.js";
+import { CentralAiKeyUnavailableError, getCentralKeyStatus, getSharedPopdamFeature } from "../shared-ai-config.js";
+import { centralRouteKey, type ChatMessage } from "../openrouter.js";
 import { getRuntimeModelCapabilities } from "../model-capabilities.js";
 import { executeStructuredOutput } from "../structured-output.js";
 import type { BatchResult, OpState } from "../types.js";
@@ -25,7 +23,7 @@ import {
   canonicalItems,
   rawMgFieldsFromCanonical,
 } from "../canonical-erp-items.js";
-import { getSubqApiKey, getMetaApiKey, getStraitlyApiKey } from "../provider-api-key.js";
+import { getSubqApiKey, getMetaApiKey } from "../provider-api-key.js";
 import { isMetaDirectModel, isTerminalMetaModelApiError, metaChatCompletion } from "../meta-model-api.js";
 import type { ModelCapabilities } from "../model-capabilities.js";
 import { isSubqDirectModel, SubqError } from "../subq.js";
@@ -686,16 +684,14 @@ export async function handleClassifyErpCategories(
     isSubqDirectModel(model) ? await getSubqApiKey()
     : isMetaDirectModel(model) ? await getMetaApiKey()
     : await getOpenRouterApiKey();
-  const directOpenAi = await getDirectOpenAiRouting(classificationModel);
-  const forcedStraitly = isStraitlyForcedModel(classificationModel);
-  // The chat transport loads the Straitly key. Catalog requests receive only an OpenRouter key.
-  const apiKey = directOpenAi || forcedStraitly ? "" : await keyFor(classificationModel);
-  const routeKey = forcedStraitly ? await getStraitlyApiKey() : directOpenAi?.apiKey ?? apiKey;
+  // The chat transport loads a centrally routed key. Catalog requests receive only an OpenRouter key.
+  const routed = await centralRouteKey(classificationModel);
+  const apiKey = routed ? "" : await keyFor(classificationModel);
   const fallbackKey = fallbackModel ? await keyFor(fallbackModel) : "";
-  if (!routeKey && !(fallbackKey && isDecisionModel(fallbackModel))) {
-    const provider = forcedStraitly ? "straitly" : directOpenAi ? "openai" : useSubq ? "subq"
+  if (!(routed ? routed.apiKey : apiKey) && !(fallbackKey && isDecisionModel(fallbackModel))) {
+    const provider = routed ? routed.provider : useSubq ? "subq"
       : directMeta ? "meta" : "openrouter";
-    return { ok: false, done: false, error: centralKeyErrorMessage(provider, await getCentralKeyStatus(provider)) };
+    return { ok: false, done: false, error: new CentralAiKeyUnavailableError(provider, await getCentralKeyStatus(provider)).message };
   }
 
   // Under the old 45s edge function these were 5/80/50. The persistent worker

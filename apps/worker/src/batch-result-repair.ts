@@ -1,5 +1,6 @@
-import { chatCompletion, type ChatCompletionRequest, type ChatCompletionResult } from "./openrouter.js";
+import { openRouterOnlyCompletion, type ChatCompletionRequest, type ChatCompletionResult } from "./openrouter.js";
 import { geminiGenerateContent, isDirectGeminiBatchModel } from "./gemini-batch.js";
+import { isModelNotInPoolError } from "./model-pool-core.js";
 import { parseStructuredJson, runJsonRepair } from "./structured-output.js";
 
 const MAX_MALFORMED_CHARS = 12_000;
@@ -19,7 +20,7 @@ export function safeRepairReason(error: unknown): string {
   // Remaining errors are our own write/lookup failures; provider-shaped
   // messages are reduced so no response body is ever persisted.
   const message = error instanceof Error ? error.message : String(error);
-  return /^(OpenRouter|Gemini Batch) \d{3}/.test(message) ? "provider request failed" : message.slice(0, 200);
+  return /^(OpenRouter|Straitly|OpenAI|Gemini Batch) \d{3}/.test(message) ? "provider request failed" : message.slice(0, 200);
 }
 
 /** Validation rules must contain only validator-authored text. */
@@ -43,8 +44,8 @@ export class UnrepairableBatchResultError extends Error {
 
 /** The repair key is rejected (401/402/403): stop the apply for the operator. */
 export class RepairNotAuthorizedError extends Error {
-  constructor(public status: number) {
-    super(`JSON repair was refused by the provider (HTTP ${status}); fix the provider key or billing, then resume`);
+  constructor(public status: number, reason?: string) {
+    super(reason ?? `JSON repair was refused by the provider (HTTP ${status}); fix the provider key or billing, then resume`);
     this.name = "RepairNotAuthorizedError";
   }
 }
@@ -63,6 +64,7 @@ export class RepairUnavailableError extends Error {
 
 export function isRepairInfrastructureError(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
+  if (isModelNotInPoolError(error)) return true;
   const status = (error as Error & { status?: unknown }).status;
   if (typeof status === "number") return [401, 402, 403, 408, 429].includes(status) || status >= 500;
   // (401/402/403 are split out as RepairNotAuthorizedError by the caller.)
@@ -77,7 +79,8 @@ export function sameModelRepairCompletion(model: string): {
 } {
   if (isDirectGeminiBatchModel(model)) return { model: model.trim(), completion: geminiGenerateContent };
   // OpenRouter `:batch` is a pricing variant; the base ID is the same model.
-  return { model: model.trim().replace(/:batch$/, ""), completion: chatCompletion };
+  // The repair stays on OpenRouter, where the batch ran (#1322).
+  return { model: model.trim().replace(/:batch$/, ""), completion: openRouterOnlyCompletion };
 }
 
 export interface BatchStructuredResult<T> {
@@ -157,6 +160,8 @@ export async function structuredBatchResult<T>(options: {
     isTerminalError: isRepairInfrastructureError,
   });
   } catch (error) {
+    // Only the :batch variant is ticked: keep the answer and name the setting to fix.
+    if (isModelNotInPoolError(error)) throw new RepairNotAuthorizedError(403, `JSON repair needs the standard model. ${(error as Error).message}`);
     const status = (error as { status?: number }).status;
     if (status === 401 || status === 402 || status === 403) throw new RepairNotAuthorizedError(status);
     throw new RepairUnavailableError(status, safeRepairReason(error));

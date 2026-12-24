@@ -1,10 +1,11 @@
 import { CentralAiKeyUnavailableError } from "./shared-ai-config.js";
-import { baseModelId, chatCompletion, isOpenRouterLimitError, isOpenRouterLimited, isStraitlyModel, isTerminalOpenRouterError, OpenRouterError, tool, type ChatCompletionRequest, type ChatCompletionResult, type ChatMessage, type OpenRouterProviderInfo } from "./openrouter.js";
+import { baseModelId, chatCompletion, isOpenRouterLimitError, isOpenRouterLimited, isStraitlyModel, isTerminalOpenRouterError, OpenRouterError, openRouterOnlyCompletion, tool, type ChatCompletionRequest, type ChatCompletionResult, type ChatMessage, type OpenRouterProviderInfo } from "./openrouter.js";
 import { recordOpenRouterSchema, withOpenRouterTask } from "./openrouter-call-log.js";
 import { buildStructuredOutputPlan, type CapabilityOverride, type ModelCapabilities, type StructuredOutputMethod } from "./model-capabilities.js";
 import { recordProviderAttempt } from "./provider-health.js";
 import { zaiCodingAcquireKey, zaiCodingBusyAwareCompletion } from "./zai-coding.js";
 import { logger } from "./logger.js";
+import { isModelNotInPoolError } from "./model-pool-core.js";
 import {
   applyMaxTokensCap,
   buildSafeObservationDetail,
@@ -22,7 +23,7 @@ import {
 export interface OutputAttempt { method: StructuredOutputMethod; status: "success" | "failed"; latencyMs: number; requestedForm?: string; httpStatus?: number; error?: string; parse?: "ok" | "failed"; validation?: "ok" | "failed"; usage?: unknown; providerInfo?: OpenRouterProviderInfo; /** Endpoint that served or failed this call (e.g. straitly, openrouter). */ endpoint?: string; /** True when the endpoint itself failed (outage, overload, timeout), not the answer. */ endpointFailure?: boolean; }
 /** A provider call used in place of chatCompletion; only the first three arguments are passed. */
 export type StructuredCompletion = (apiKey: string, request: ChatCompletionRequest, timeoutMs?: number) => Promise<ChatCompletionResult>;
-export interface ExecuteStructuredOutputOptions<T> { apiKey: string; model: string; messages: ChatMessage[]; schemaName: string; schema: Record<string, unknown>; validate: (value: Record<string, unknown>) => T; capabilities: ModelCapabilities; override?: CapabilityOverride; timeoutMs?: number; maxTokens?: number; provider?: ChatCompletionRequest["provider"]; completion?: StructuredCompletion; isTerminalError?: (error: unknown) => boolean; /** Stop starting new methods once this many ms have passed. */ budgetMs?: number; /** Retry a bad answer with no reported host on OpenRouter (default: only on the normal chat path). */ otherProviderRetry?: boolean; /** Send to OpenRouter first; Straitly only as the backup on an endpoint error. */ openRouterFirst?: boolean; /** Registry task scopes (e.g. ["vision_tagging", "structured_vision_tagging"] or ["text"]). */ taskScopes?: string[]; /** Optional registry request_tips override. */ requestTips?: AiProviderRequestTips; /** z-ai/ GLM on the normal chat path tries the owner's z.ai subscription first (default true). */ zaiFirst?: boolean; }
+export interface ExecuteStructuredOutputOptions<T> { apiKey: string; model: string; messages: ChatMessage[]; schemaName: string; schema: Record<string, unknown>; validate: (value: Record<string, unknown>) => T; capabilities: ModelCapabilities; override?: CapabilityOverride; timeoutMs?: number; maxTokens?: number; provider?: ChatCompletionRequest["provider"]; completion?: StructuredCompletion; isTerminalError?: (error: unknown) => boolean; /** Stop starting new methods once this many ms have passed. */ budgetMs?: number; /** Send to OpenRouter first; Straitly only as the backup on an endpoint error. */ openRouterFirst?: boolean; /** Registry task scopes (e.g. ["vision_tagging", "structured_vision_tagging"] or ["text"]). */ taskScopes?: string[]; /** Optional registry request_tips override. */ requestTips?: AiProviderRequestTips; /** z-ai/ GLM on the normal chat path tries the owner's z.ai subscription first (default true). */ zaiFirst?: boolean; }
 
 export function parseStructuredJson(content?: string): Record<string, unknown> | null {
   if (typeof content !== "string" || !content.trim()) return null;
@@ -37,6 +38,7 @@ export function parseStructuredJson(content?: string): Record<string, unknown> |
  */
 export function isEndpointFailure(error: unknown): boolean {
   if (!error || typeof error !== "object" || typeof (error as { endpoint?: unknown }).endpoint !== "string") return false;
+  if ((error as { badAnswer?: unknown }).badAnswer) return false;
   const status = (error as { status?: unknown }).status;
   if (typeof status !== "number") return true;
   return status === 408 || status === 425 || status === 429 || status >= 500;
@@ -106,13 +108,13 @@ export async function executeStructuredOutput<T>(options: ExecuteStructuredOutpu
     if (zaiKey) {
       try {
         return await executeStructuredOutput({
-          ...options, apiKey: zaiKey, completion: zaiCodingBusyAwareCompletion, zaiFirst: false, otherProviderRetry: false, openRouterFirst: false,
+          ...options, apiKey: zaiKey, completion: zaiCodingBusyAwareCompletion, zaiFirst: false, openRouterFirst: false,
           isTerminalError: () => true, taskScopes: undefined, override: undefined,
           requestTips: { ...(options.requestTips ?? {}), image_as_base64: true },
           capabilities: { ...options.capabilities, tools: false, toolChoice: false, toolChoiceModes: [], structuredOutputs: false, jsonObject: true, prefer: ["json_object"], source: "override" },
         });
       } catch (error) {
-        if (error instanceof CentralAiKeyUnavailableError) throw error;
+        if (error instanceof CentralAiKeyUnavailableError || isModelNotInPoolError(error)) throw error;
         zaiFirstSkipUntil = Date.now() + ZAI_FIRST_FAILURE_COOLDOWN_MS;
         logger.warn("structured-output: z.ai subscription failed, falling back to OpenRouter", { model: options.model, task: options.schemaName, error: safe(error).slice(0, 300) });
       }
@@ -187,6 +189,11 @@ export async function executeStructuredOutput<T>(options: ExecuteStructuredOutpu
       }
       return { value, outputMode: method, attempts, usage: result.usage, providerInfo: result.providerInfo, repairCount: 0 };
     } catch (error) {
+      // Malformed tool-call JSON is the model's answer, not a failed call.
+      if ((error as { badAnswer?: unknown })?.badAnswer) {
+        stage = "parse";
+        servedBy = (error as { providerInfo?: OpenRouterProviderInfo }).providerInfo?.provider ?? null;
+      }
       const endpoint = (error as { endpoint?: unknown })?.endpoint;
       const endpointFailure = stage === "transport" && isEndpointFailure(error);
       const latencyMs = Date.now() - started;
@@ -225,18 +232,15 @@ export async function executeStructuredOutput<T>(options: ExecuteStructuredOutpu
       if (isTerminalError(error)) throw Object.assign(error as Error, { attempts });
       repairSource = safe(error);
       if (method === "json_schema" || method === "json_object") jsonMethodFailed = true;
-      if (!hardPin && stage === "validation" && servedBy && !ignored.includes(servedBy)) {
+      // Owner ruling 2026-11-27: a bad answer is retried right away on the other
+      // provider, so unreadable JSON from Straitly moves to OpenRouter too.
+      const badAnswer = stage === "validation" || (stage === "parse" && usesOpenRouter && servedBy === "straitly");
+      if (!hardPin && badAnswer && servedBy && !ignored.includes(servedBy)) {
         ignored.push(servedBy);
         if (!retriedAfterBadAnswer.has(method)) {
           retriedAfterBadAnswer.add(method);
           plan.splice(index + 1, 0, method);
         }
-      } else if ((stage === "validation" || stage === "parse") && !servedBy && !retriedAfterBadAnswer.has(method) && (options.otherProviderRetry ?? !options.completion) && isStraitlyModel(options.model) && !ignored.includes("straitly")) {
-        // Owner ruling 2026-11-27: a bad answer is retried right away on the
-        // other provider. With no host reported, move off Straitly to OpenRouter.
-        retriedAfterBadAnswer.add(method);
-        ignored.push("straitly");
-        plan.splice(index + 1, 0, method);
       }
     }
   }
@@ -285,7 +289,7 @@ export async function runJsonRepair<T>(options: JsonRepairOptions<T>): Promise<
   | { ok: false; attempt: OutputAttempt }
 > {
   const completion = options.completion ?? chatCompletion;
-  const usesOpenRouter = completion === chatCompletion;
+  const usesOpenRouter = completion === chatCompletion || completion === openRouterOnlyCompletion;
   const isTerminalError = options.isTerminalError ?? isTerminalOpenRouterError;
   const method: StructuredOutputMethod = "json_repair"; const started = Date.now();
   let stage: "transport" | "parse" | "validation" = "transport";
@@ -334,7 +338,7 @@ export async function runJsonRepair<T>(options: JsonRepairOptions<T>): Promise<
         });
       }
     }
-    const attempt: OutputAttempt = { method, status: "failed", latencyMs, requestedForm: "response_format:json_object", httpStatus, error: safe(error), parse: stage === "parse" ? "failed" : undefined, validation: stage === "validation" ? "failed" : undefined, providerInfo: errProviderInfo, endpoint: typeof (error as { endpoint?: unknown })?.endpoint === "string" ? (error as { endpoint: string }).endpoint : undefined };
+    const attempt: OutputAttempt = { method, status: "failed", latencyMs, requestedForm: "response_format:json_object", httpStatus, error: safe(error), parse: stage === "parse" ? "failed" : undefined, validation: stage === "validation" ? "failed" : undefined, providerInfo: errProviderInfo, endpoint: typeof (error as { endpoint?: unknown })?.endpoint === "string" ? (error as { endpoint: string }).endpoint : undefined, endpointFailure: (stage === "transport" && isEndpointFailure(error)) || undefined };
     recordProviderAttempt(options.model, attempt);
     if (isTerminalError(error)) throw Object.assign(error as Error, { attempts: [attempt] });
     return { ok: false, attempt };

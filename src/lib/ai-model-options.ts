@@ -41,9 +41,11 @@ export function normalizeAiModelPool(value: unknown): AiModelPool {
   return pool;
 }
 
+/** Same rule as the enforced pool: an endpoint without a list allows nothing. {} means the pool has not loaded. */
 export function modelInPool(modelId: string, pool: AiModelPool): boolean {
+  if (Object.keys(pool).length === 0) return true;
   const endpointModels = pool[aiModelEndpoint(modelId)];
-  return !Array.isArray(endpointModels) || endpointModels.includes(modelId);
+  return Array.isArray(endpointModels) && endpointModels.includes(modelId);
 }
 
 export function includeCurrentModel<T extends { id: string }>(models: T[], current?: T): T[] {

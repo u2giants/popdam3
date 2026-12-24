@@ -236,7 +236,12 @@ export function centralKeyErrorMessage(providerId: string, status: CentralKeySta
       : status === "rpc_failed"
         ? "core.get_app_ai_runtime_config('popdam') has never loaded"
         : "no key is saved for PopDAM";
-  return `CENTRAL_AI_KEY_UNAVAILABLE: ${name} (${provider}) — ${why}. Save it in the POP Admin Portal (AI Settings → PopDAM → API keys).`;
+  const fix = status === "no_secret" || status === "unseal_failed"
+    ? "Set the worker's AI_KEY_ENCRYPTION_SECRET to the POP Admin Portal's value; if it already matches, save the key again there."
+    : status === "rpc_failed"
+      ? "Check the worker's database connection; the saved key itself may be fine."
+      : "Save it in the POP Admin Portal (AI Settings → PopDAM → API keys).";
+  return `CENTRAL_AI_KEY_UNAVAILABLE: ${name} (${provider}) — ${why}. ${fix}`;
 }
 
 /** Named error for a central provider key that is unavailable. */

@@ -402,7 +402,9 @@ export function parseMetaResponse(raw: unknown, model: string): ChatCompletionRe
 
 /** One non-idempotent create. Any lost acknowledgement remains ambiguous. */
 export async function createStoredMetaResponse(apiKey: string, request: ChatCompletionRequest, timeoutMs = DEFAULT_TIMEOUT_MS, reservationOwner = "anonymous-meta-create", beforePost?: () => void): Promise<string> {
-  await requirePooledModel(request.model);
+  // The caller already claimed a receipt; nothing was sent, so say so instead of leaving it ambiguous.
+  try { await requirePooledModel(request.model); }
+  catch (error) { throw new PreSubmissionError(error instanceof Error ? error.message : String(error), true); }
   const body = buildMetaResponsesBody(request); // Reject an invalid override before reserving any capacity.
   if (metaAsyncBusy(reservationOwner) || asyncCreating.has(reservationOwner)) throw new PreSubmissionError("Another Meta generation is still pending");
   asyncReservations.set(reservationOwner, null);
