@@ -162,6 +162,14 @@ describe("handleRestoreMissingAssets (#1198)", () => {
     expect(state.assets.filter((a) => a.is_deleted === false)).toHaveLength(1);
   });
 
+  it("restores distinct files even when their sampled identities collide", async () => {
+    const state = {
+      assets: [hidden("a1", "old/a.pdf", { content_sha256: "x" }), hidden("b1", "older/a.pdf", { content_sha256: "y" })],
+      history: [marker("a1"), marker("b1")],
+    };
+    expect(await run(state, ["a1", "b1"])).toMatchObject({ restored: 2, skipped: {} });
+  });
+
   it("restores only one of two renamed copies with the same content", async () => {
     const state = {
       assets: [hidden("a1", "old/a.pdf", { content_sha256: "x" }), hidden("b1", "old/b.pdf", { filename: "b.pdf", content_sha256: "x" })],

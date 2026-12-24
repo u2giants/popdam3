@@ -344,8 +344,9 @@ export async function listLiveAssetPaths(afterId: string | null): Promise<{
 export async function retireMissingAssets(
   assets: Array<{ asset_id: string; confirmed_absent_path: string }>,
   clearMissingFlags: string[] = [],
+  scanMissingIds: string[] = [],
 ): Promise<{ retired: number; kept: number; flagged: number; cleared: number; error?: string }> {
-  const data = await callApi("retire-missing-assets", { assets, clear_missing_flags: clearMissingFlags }, 120_000);
+  const data = await callApi("retire-missing-assets", { assets, clear_missing_flags: clearMissingFlags, scan_missing_ids: scanMissingIds }, 120_000);
   return {
     retired: Number(data.retired ?? 0),
     // Records left live because no surviving copy proved the file moved (#1198);

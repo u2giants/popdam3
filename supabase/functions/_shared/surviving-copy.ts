@@ -23,7 +23,7 @@ export async function findArtworkCopies(
   db: ServiceClient,
   subject: RetirementIdentity,
   limit: number,
-  proof?: { absentIds: readonly string[] },
+  proof?: { absentIds: readonly string[]; otherMissing?: ReadonlySet<string> },
 ): Promise<RetirementIdentity[]> {
   const tiers: Array<Array<[string, string | number]>> = [];
   if (subject.nas_volume && subject.nas_ino != null) {
@@ -47,9 +47,11 @@ export async function findArtworkCopies(
       if (proof.absentIds.length) query = query.not("id", "in", `(${proof.absentIds.join(",")})`);
     }
     for (const [column, value] of filters) query = query.eq(column, value);
-    const { data, error } = await query.limit(Math.max(5, limit));
+    // Keep scan-wide IDs out of the URL. Fetch enough candidates to look past missing copies.
+    const { data, error } = await query.limit(Math.max(5, limit + (proof?.otherMissing?.size ?? 0)));
     if (error) throw new Error(error.message);
     for (const row of (data ?? []) as RetirementIdentity[]) {
+      if (proof?.otherMissing?.has(row.id)) continue;
       if (staleRetirementRefusal(probe, row, subject.relative_path) !== null) continue;
       copies.set(row.id, row);
       if (copies.size === limit) return [...copies.values()];
@@ -63,6 +65,7 @@ export async function findSurvivingCopy(
   db: ServiceClient,
   stale: RetirementIdentity,
   absentIds: readonly string[] = [],
+  otherMissing?: ReadonlySet<string>,
 ): Promise<RetirementIdentity | null> {
-  return (await findArtworkCopies(db, stale, 1, { absentIds }))[0] ?? null;
+  return (await findArtworkCopies(db, stale, 1, { absentIds, otherMissing }))[0] ?? null;
 }

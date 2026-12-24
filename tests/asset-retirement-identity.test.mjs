@@ -25,11 +25,14 @@ test("retirement and restore find renamed copies across tiers and keep the absen
       select() { return this; },
       eq(k, v) { rows = rows.filter(row => row[k] === v); return this; },
       neq(k, v) { rows = rows.filter(row => row[k] !== v); return this; },
+      is(k, v) { rows = rows.filter(row => (row[k] ?? null) === v); return this; },
       limit(n) { return { data: rows.slice(0, n) }; },
     };
   } };
   assert.deepEqual(await findArtworkCopies(db, subject, 20), [inode, content, hint]);
   assert.equal(await findSurvivingCopy(db, { ...subject, is_deleted: true }), inode);
+  assert.equal(await findSurvivingCopy(db, subject, [], new Set(["2", "3", "4"])), null);
+  assert.equal(await findSurvivingCopy(db, subject, [], new Set(["2"])), content);
   assert.equal(staleRetirementRefusal(subject, { ...inode, content_sha256: null }, "old/a"), null);
   assert.equal(staleRetirementRefusal(subject, content, "old/a"), null);
   assert.equal(staleRetirementRefusal(subject, content, "elsewhere"), "path_changed_since_check");

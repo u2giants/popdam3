@@ -63,9 +63,10 @@ const file = (id: string, extra: Row = {}): Row => ({
   ...extra,
 });
 
-async function retire(ids: string[]) {
+async function retire(ids: string[], scanMissingIds?: string[]) {
   const { handleRetireMissingAssets } = await import("./retire-missing-handler.ts");
   const response = await handleRetireMissingAssets({
+    scan_missing_ids: scanMissingIds,
     assets: ids.map((id) => ({ asset_id: id, confirmed_absent_path: `Decor/${id}/a.pdf` })),
   });
   return await response.json() as { retired: number; kept: number; flagged: number };
@@ -93,6 +94,14 @@ describe("handleRetireMissingAssets (#1198, #1215)", () => {
   it("keeps both copies when both files are gone in one batch", async () => {
     state.assets = [file("m1"), file("m2")];
     expect(await retire(["m1", "m2"])).toMatchObject({ retired: 0, kept: 2, flagged: 2 });
+    expect(live()).toEqual(["m1", "m2"]);
+  });
+
+  it("keeps both missing records across separate batches of one scan", async () => {
+    state.assets = [file("m1"), file("m2")];
+    for (const id of ["m1", "m2"]) {
+      expect(await retire([id], ["m1", "m2"])).toMatchObject({ retired: 0, kept: 1, flagged: 1 });
+    }
     expect(live()).toEqual(["m1", "m2"]);
   });
 
