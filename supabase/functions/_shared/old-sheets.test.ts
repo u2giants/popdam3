@@ -63,7 +63,18 @@ describe("old sheets (#2022)", () => {
   it("uses the same sheet names as the tagging worker", () => {
     const sheetLabels = ["tech pack", "licensing sheet", "costing sheet"];
     for (
-      const name of ["a_tech pack.ai", "a-TechPack_1.pdf", "a_tech_pack.ai", "a licensing-sheet.pdf", "a_license sheet.ai", "costing sheet.ai", "a costing.ai", "a_ART.ai", "biotechpack.ai", "mockup.ai"]
+      const name of [
+        "a_tech pack.ai",
+        "a-TechPack_1.pdf",
+        "a_tech_pack.ai",
+        "a licensing-sheet.pdf",
+        "a_license sheet.ai",
+        "costing sheet.ai",
+        "a costing.ai",
+        "a_ART.ai",
+        "biotechpack.ai",
+        "mockup.ai",
+      ]
     ) {
       expect(isSheetFilename(name), name).toBe(labelsFromFilename(name).some((l) => sheetLabels.includes(l)));
     }
