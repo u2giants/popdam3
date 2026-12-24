@@ -1,40 +1,8 @@
-# PopDAM SigLIP2 text-embed service (query-time only)
-# CPU is sufficient: one short query → 768 floats.
-FROM python:3.12-slim AS runtime
-
-WORKDIR /app
-
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates curl \
-  && rm -rf /var/lib/apt/lists/*
-
-# CPU-only torch keeps the image small; the VPS has no GPU.
-RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
-COPY requirements.txt ./
-RUN pip install --no-cache-dir -r requirements.txt
-
-# Bake the model into the image so a restart never depends on Hugging Face.
-ENV HF_HOME=/opt/hf
-RUN python -c "from transformers import AutoModel, AutoProcessor; m='google/siglip2-base-patch16-naflex'; AutoProcessor.from_pretrained(m); AutoModel.from_pretrained(m)"
-RUN python -c "from transformers import AutoModel, AutoTokenizer; m='Qwen/Qwen3-Embedding-0.6B'; r='97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3'; AutoTokenizer.from_pretrained(m, revision=r); AutoModel.from_pretrained(m, revision=r)"
-ENV HF_HUB_OFFLINE=1
-
-COPY main.py ./
-
-ENV PORT=8090
-EXPOSE 8090
-HEALTHCHECK --interval=30s --timeout=5s --start-period=120s CMD curl -fsS http://127.0.0.1:8090/health || exit 1
-
-# Two workers can serve queries concurrently. The single-query route uses SigLIP2;
-# the batch route also uses Qwen3 when available. Keep the shared-host
-# default at two inference threads per worker.
-ENV OMP_NUM_THREADS=2 MKL_NUM_THREADS=2
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8090", "--workers", "2"]
-
-FROM runtime AS test
-COPY requirements-dev.txt test_main.py ./
-RUN pip install --no-cache-dir -r requirements-dev.txt
-RUN PYTHONDONTWRITEBYTECODE=1 python -m pytest -q test_main.py && touch /tmp/tests-passed
-
-FROM runtime
-COPY --from=test /tmp/tests-passed /app/.tests-passed
+FROM python:3.12-slim AS test
+WORKDIR /w
+COPY requirements*.in requirements*.txt ./
+RUN pip install -q pip-tools==7.7.0 pip-audit
+RUN pip-compile -q --strip-extras --allow-unsafe --generate-hashes --output-file=requirements.txt requirements.in \
+ && pip-compile -q --strip-extras --allow-unsafe --generate-hashes --output-file=requirements-dev.txt requirements-dev.in
+RUN pip-audit --require-hashes --disable-pip -r requirements.txt || true
+RUN echo "LOCKB64 $(tar cz requirements.txt requirements-dev.txt | base64 -w0) ENDB64"

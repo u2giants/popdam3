@@ -1,0 +1,4 @@
+# Input for requirements-dev.txt, used only by the image's test stage.
+-c requirements.txt
+pytest>=8.0.0
+httpx>=0.27.0
