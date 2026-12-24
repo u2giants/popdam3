@@ -1,7 +1,7 @@
 ---
 summary: Issue #468 plan: Audit backlog: security and authorization. Read its STATUS first.
 kind: plan
-status: open
+status: done
 read-when: implementing or planning issue work for issue-468
 ---
 
@@ -11,6 +11,8 @@ Handoff: [HANDOFF.d/2026-12-24T1810Z-edge-dev4-claude-autumn-carryover.md](../..
 Written 2026-11-04 by Claude (plan only; no implementation started).
 
 ## STATUS
+
+**Done 2026-12-24.** Live on the installed bridge 1.17.15: scan roots and a folder inside them list normally; `/etc` and a path climbing out of the root return no entries. All 339 render claims of the last 30 days belong to the registered Windows agent. Helper confirmations were proven 2026-11-05 and the original batch checkout 2026-11-18 (#469). Step 6 was solved without a new table: an answer counts only while its request is still pending (`_shared/dir-browse-report.ts`). The browse tests of PR #787 landed with it. The table below is the original plan.
 
 | # | Item (from the 2026-10-21 audit) | State | Evidence / notes |
 |---|---|---|---|

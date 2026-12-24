@@ -168,6 +168,16 @@ begin
     raise exception 'already_set must clear only the staged Depth.';
   end if;
 
+  -- The cell history says the Depth was copied, not removed (u2giants/popdam3#1858).
+  foreach case_name in array array['blank', 'zero', 'same'] loop
+    if (select count(*) from public.style_tracker_audit_log l
+        where l.style_tracker_row_id = (rows_by_case ->> case_name)::uuid and l.column_letter = 'DEPTH'
+          and l.old_value #>> '{}' = depth_label and l.changed_by = admin_user
+          and l.metadata -> 'copied_to_designflow' = 'true'::jsonb) <> 1 then
+      raise exception 'Case %: the transfer is missing from the Depth cell history.', case_name;
+    end if;
+  end loop;
+
   -- Conflict and unlinked: staged choice and item untouched.
   v_item := (items_by_case ->> 'conflict')::integer;
   if (select staged_product_depth_id from public.style_tracker_rows where id = (rows_by_case ->> 'conflict')::uuid) is distinct from depth_id
@@ -226,6 +236,16 @@ begin
   select * into audit from dflow_prod."AuditLog" a where a.ref_id_fk = fallback_item and a."moduleName" = 'itemHeader';
   if audit.username is distinct from 'PopDAM zz-depth-fallback-local-part' or audit.user_id_fk is not null then
     raise exception 'Email fallback audit row has the wrong editor: % / %.', audit.username, audit.user_id_fk;
+  end if;
+
+  -- A person clearing the Depth is a removal, even when DesignFlow already has that value.
+  update public.style_tracker_rows set staged_product_depth_id = depth_id where id = fallback_row;
+  update public.style_tracker_rows set staged_product_depth_id = null where id = fallback_row;
+  select count(*) into n from public.style_tracker_audit_log l
+  where l.style_tracker_row_id = fallback_row and l.column_letter = 'DEPTH' and l.new_value is null
+    and l.metadata -> 'copied_to_designflow' = 'false'::jsonb;
+  if n <> 1 then
+    raise exception 'A manual Depth clear was recorded as copied to DesignFlow.';
   end if;
 
   if not has_function_privilege('authenticated', 'public.transfer_style_tracker_staged_depth(uuid[])', 'EXECUTE')

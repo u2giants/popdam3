@@ -11,6 +11,8 @@ Owning application issue: https://github.com/u2giants/popdam3/issues/680
 
 ## STATUS
 
+**December 24, 2026: the relink scripts described below are retired and deleted (#797).** They predate the shared-character cutover of November 24, 2026. Every packet made before the cutover is void and must never be applied. What remains is moving the November full run's links from `asset_licensor_characters` to `asset_characters` and removing legacy links to another licensor's character; read the latest comments on #680. The rest of this section is history.
+
 November 5, 2026: only the first narrow repair phase is delivered. The coordinator released ten assets/thirteen associations; the native runner committed eight assets/eleven associations and abstained on two assets. Every original row and association was independently preserved. Ordinary authenticated file access proves Chucky and Michael Myers; the other three named examples and whole historical coverage remain unfinished. The full tagging run and scan must continue unchanged. Resume from the latest signed Track T2 comment on the owning issue; protected manifests, journals and recovery material are never committed.
 
 - [x] Track T1 source-backed character records and alias resolver delivered.
@@ -60,3 +62,13 @@ The immutable full packet remains held except for its independently released chi
 The first released phase ran November 5, 2026, 9:55:19–9:55:32 AM EST. Eight native COMMIT outcomes were confirmed and none were unknown. The other two assets abstained for a bounded timeout and a concurrent change. Neither was retried, forced or restored. Any future attempt requires a fresh manifest/preimages and separate exact release. Full independent preservation checks covered all ten original assets and nine groups. The ordinary viewer showed the new Chucky and Michael Myers character associations; this is two of five required named examples, not whole-task completion. The repair window remains an explicit observational confound for later search evaluation.
 
 A bounded native production READ ONLY smoke checked three existing assets/four pairs (three unknown models) against the actual PostgreSQL 17 schema: all three were ready with no abstentions. This used the unchanged TS resolver through the native adapter and preserved exact timestamp semantics, without row/table/advisory locks, inserts, search calls or model calls. The full reviewed packet was unchanged and a create-only private journal retains the evidence.
+
+## Retired tooling
+
+The scripts are in git history at `b3f1c79f`. Lessons worth keeping for any later row repair:
+
+- One short SERIALIZABLE transaction per asset, with 500 ms lock, 2.5 s statement and 3 s transaction limits.
+- Under the locks, re-read the inputs on a separate READ COMMITTED connection just before writing. This catches a row that changed after the snapshot.
+- Skip every asset named in a bulk-operation receipt, whatever the receipt's status.
+- When a COMMIT response is lost, read the row back; never retry blindly.
+- An AI tag that matches a character's name is weak evidence. Many character records are franchise names or plain words.

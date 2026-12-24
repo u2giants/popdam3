@@ -5,6 +5,7 @@ import {
   isPdfBackfillComplete,
   isPdfRescanMode,
   isPdfRescanQuietHour,
+  isPopSgPdfRestartDue,
   pdfBackfillAfterRecheck,
   pdfBackfillAgentType,
 } from "./pdf-backfill-state.ts";
@@ -53,6 +54,22 @@ describe("PDF backfill auto re-check", () => {
   });
 });
 
+describe("PopSG PDF restart after a crawl", () => {
+  const run = { status: "completed", started_at: "2026-12-10T20:03:56Z", completed_at: "2026-12-10T20:04:14Z" };
+  const crawl = { status: "completed", completed_at: "2026-12-24T03:07:33Z" };
+  it("restarts a finished run once a later crawl completes", () => {
+    expect(isPopSgPdfRestartDue(run, crawl)).toBe(true);
+    expect(isPopSgPdfRestartDue({ ...run, started_at: "2026-12-24T03:08:00Z" }, crawl)).toBe(false);
+  });
+  it("never restarts a paused or running job, or after an unfinished or failed crawl", () => {
+    expect(isPopSgPdfRestartDue({ ...run, status: "paused" }, crawl)).toBe(false);
+    expect(isPopSgPdfRestartDue({ ...run, status: "running" }, crawl)).toBe(false);
+    expect(isPopSgPdfRestartDue(run, { status: "claimed" })).toBe(false);
+    expect(isPopSgPdfRestartDue(run, { ...crawl, status: "failed" })).toBe(false);
+    expect(isPopSgPdfRestartDue(undefined, undefined)).toBe(false);
+  });
+});
+
 describe("PDF backfill auto re-check outcome", () => {
   const now = new Date("2026-12-09T03:00:00Z");
   const finished = { status: "completed", completed_at: "2026-12-09T01:00:00Z", stats: { pdf_text: 4 } };
@@ -77,11 +94,16 @@ describe("PDF backfill auto re-check outcome", () => {
 
 describe("paid transcription eligibility", () => {
   it("covers unread files of the active backfill only", () => {
-    expect(isActivePdfWork("a", "agent", { status: "running" }, true, null)).toBe(true);
-    expect(isActivePdfWork("a", "agent", { status: "paused" }, true, null)).toBe(true);
-    expect(isActivePdfWork("a", "agent", { status: "running" }, false, null)).toBe(false);
-    expect(isActivePdfWork("a", "agent", { status: "completed" }, true, null)).toBe(false);
-    expect(isActivePdfWork("a", "agent", { status: "running", mode: "indra_rescan" }, true, null)).toBe(false);
+    const claim = { status: "running", claimed_by_agent_id: "agent", claimed_files: { a: [] }, claim_expires_at_ms: Date.now() + 60_000 };
+    expect(isActivePdfWork("a", "agent", claim, true, null)).toBe(true);
+    expect(isActivePdfWork("a", "agent", { status: "running" }, true, null)).toBe(false);
+    expect(isActivePdfWork("b", "agent", claim, true, null)).toBe(false);
+    expect(isActivePdfWork("a", "other", claim, true, null)).toBe(false);
+    expect(isActivePdfWork("a", "agent", { ...claim, claim_expires_at_ms: 0 }, true, null)).toBe(false);
+    expect(isActivePdfWork("a", "agent", { ...claim, status: "paused" }, true, null)).toBe(false);
+    expect(isActivePdfWork("a", "agent", claim, false, null)).toBe(false);
+    expect(isActivePdfWork("a", "agent", { ...claim, status: "completed" }, true, null)).toBe(false);
+    expect(isActivePdfWork("a", "agent", { ...claim, mode: "indra_rescan" }, true, null)).toBe(false);
     expect(isActivePdfWork("a", "agent", undefined, true, undefined)).toBe(false);
   });
 

@@ -1,7 +1,7 @@
 ---
 summary: "Combined plan for review findings #1215, #1223, #1248 and #1256 on the #1198 missing-file work. Read its STATUS first."
 kind: plan
-status: open
+status: done
 read-when: implementing or planning issues 1215, 1223, 1248 or 1256, or changing retire-missing-assets, restore-missing-assets, retire-stale-asset, findSurvivingCopy or the bridge content hash
 ---
 
@@ -19,6 +19,8 @@ Handoff: [HANDOFF.d/2026-11-25T2057Z-al8960ofc-claude-1198-review-findings-plan.
 Written 2026-11-25, 3:57 PM EST, by Claude (plan only; no code changed). Code facts checked against `origin/main` at `787c20b8`.
 
 ## STATUS
+
+**Update 2026-12-24:** steps 1-6 and 8-11 are done (#1248 and #1256 closed 2026-12-05/06; the rest in the PR closing #1215 and #1223). Step 7: the ledger now follows the re-read outcome and the survivor check repeats before each write. Its post-write re-hide was dropped: two simultaneous requests would each see the other and hide both. Restore batches are sent one at a time instead. The table below is the original plan.
 
 | Step | What | State | Evidence |
 |---|---|---|---|

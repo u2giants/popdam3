@@ -11,6 +11,10 @@ describe("agent-api heartbeat config keys", () => {
     expect(windowsList).toContain('"POPSG_PDF_BACKFILL"');
   });
 
+  it("delivers the crawl state the PopSG PDF restart reads", () => {
+    expect(windowsList).toContain('"STYLE_GUIDE_CRAWL_REQUEST"');
+  });
+
   it("still delivers PDF_BACKFILL to the Windows render agent", () => {
     expect(windowsList).toContain('"PDF_BACKFILL"');
   });

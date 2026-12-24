@@ -420,7 +420,13 @@ export async function applyBatchTagResult(
   // A re-tag replaces the asset's character links. Every link is machine-made
   // (no UI writes asset_characters), so stale ones from older prompts or the
   // retired group propagation must not survive a new result. asset_characters
-  // holds shared core.character ids (#1301).
+  // holds shared core.character ids (#1301). The new links are saved BEFORE any
+  // old one is deleted, so a failed save never leaves the asset without links (#1313).
+  if (characterIds.length) {
+    const rows = characterIds.map((character_id) => ({ asset_id: assetId, character_id }));
+    const savedCharacters = await client.from("asset_characters").upsert(rows, { onConflict: "asset_id,character_id" });
+    if (savedCharacters.error) throw new AssetTagApplyError("character_links", savedCharacters.error.code);
+  }
   let staleLinks = client.from("asset_characters").delete().eq("asset_id", assetId);
   if (characterIds.length) staleLinks = staleLinks.not("character_id", "in", `(${characterIds.join(",")})`);
   const removedCharacters = await staleLinks;
@@ -428,11 +434,6 @@ export async function applyBatchTagResult(
   // The interim asset_licensor_characters copy is cleared, never kept beside the canonical links.
   const removedInterim = await client.from("asset_licensor_characters").delete().eq("asset_id", assetId);
   if (removedInterim.error) throw new AssetTagApplyError("character_links", removedInterim.error.code);
-  if (characterIds.length) {
-    const rows = characterIds.map((character_id) => ({ asset_id: assetId, character_id }));
-    const savedCharacters = await client.from("asset_characters").upsert(rows, { onConflict: "asset_id,character_id" });
-    if (savedCharacters.error) throw new AssetTagApplyError("character_links", savedCharacters.error.code);
-  }
   let fileSourcesFailed = false;
   if (asset && isStyleGuideSourcePdf(asset) && asset.sku && Array.isArray(tagData.files_used)) {
     const rows = tagData.files_used

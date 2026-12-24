@@ -17,6 +17,7 @@ export interface PreflightFile {
 
 export interface PreflightChunkResult {
   changed: string[];
+  old_sheets: string[];
   needs_thumbnail: string[];
   existing_content_identities: Array<{ relative_path: string; filename: string; quick_hash: string }>;
   existing_thumbnails: Array<{ relative_path: string; quick_hash: string; thumbnail_url: string }>;
@@ -51,6 +52,7 @@ export async function runCheckChangedPreflight(
   const delays = deps.retryDelaysMs ?? PREFLIGHT_RETRY_DELAYS_MS;
   const total: PreflightChunkResult = {
     changed: [],
+    old_sheets: [],
     needs_thumbnail: [],
     existing_content_identities: [],
     existing_thumbnails: [],
@@ -84,11 +86,29 @@ export async function runCheckChangedPreflight(
       );
     }
     total.changed.push(...result.changed);
+    total.old_sheets.push(...result.old_sheets);
     total.needs_thumbnail.push(...result.needs_thumbnail);
     total.existing_content_identities.push(...result.existing_content_identities);
     total.existing_thumbnails.push(...result.existing_thumbnails);
   }
   return total;
+}
+
+/** Old sheets taken per scan; the next scan continues with the rest (#2022). */
+export const OLD_SHEETS_PER_SCAN = 100;
+
+/** Permanently ignored files are left out so they cannot use up every scan's share. */
+export function pickOldSheets(admitted: string[], ignored: Set<string>, limit = OLD_SHEETS_PER_SCAN): Set<string> {
+  return new Set(admitted.filter((path) => !ignored.has(path)).slice(0, limit));
+}
+
+/** Files older than the cutoff are skipped unless they are among this scan's old sheets. */
+export function isSkippedByScanCutoff(
+  file: { relativePath: string; modifiedAt: Date },
+  scanMinDate: string | null,
+  oldSheets: Set<string>,
+): boolean {
+  return !!scanMinDate && file.modifiedAt < new Date(scanMinDate) && !oldSheets.has(file.relativePath);
 }
 
 const THUMBNAIL_NAME = /\/thumbnails\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jpg(?:\?.*)?$/i;

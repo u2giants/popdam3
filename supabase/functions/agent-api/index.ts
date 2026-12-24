@@ -75,6 +75,7 @@ import {
   isPdfBackfillComplete,
   isPdfRescanMode,
   isPdfRescanQuietHour,
+  isPopSgPdfRestartDue,
   pdfBackfillAfterRecheck,
   pdfBackfillAgentType,
 } from "../_shared/pdf-backfill-state.ts";
@@ -92,17 +93,12 @@ import {
 } from "../_shared/sg-crawl-state.ts";
 import { parseCrawlSeenCount, parseCrawlUpsertIds } from "../_shared/sg-crawl-replies.ts";
 import { failExhaustedSgRenderJobs, persistSgRenderCompletion, SG_RENDER_MAX_ATTEMPTS } from "../_shared/sg-render-completion.ts";
+import { admitOldSheets, isBeforeScanCutoff } from "../_shared/old-sheets.ts";
 import { assignStyleGroup, STYLE_GROUP_ASSIGNMENT_COLUMNS, unassignStyleGroup } from "../_shared/style-group-assignment.ts";
-import {
-  AI_INHERITANCE_COLUMNS,
-  inheritedAiFields,
-  RETIRED_MISSING_MARKER,
-  RETIRED_STALE_MARKER,
-  revivalSeenAt,
-  staleRetirementRefusal,
-} from "../_shared/stale-asset-retirement.ts";
-import { findArtworkCopies, findSurvivingCopy, IDENTITY_COLUMNS } from "../_shared/surviving-copy.ts";
-import { RETIRE_MISSING_CHUNK, retireMissingInChunks } from "../_shared/retire-missing-chunks.ts";
+import { AI_INHERITANCE_COLUMNS, inheritedAiFields, RETIRED_STALE_MARKER, revivalSeenAt, staleRetirementRefusal } from "../_shared/stale-asset-retirement.ts";
+import { findArtworkCopies, IDENTITY_COLUMNS } from "../_shared/surviving-copy.ts";
+import { storeDirBrowseReport } from "../_shared/dir-browse-report.ts";
+import { handleRetireMissingAssets } from "../_shared/retire-missing-handler.ts";
 import { mergeCompatAuditFlagged } from "../_shared/compat-audit-preview-merge.ts";
 import { appendScanHistory, buildScanHistoryEntry, isExpiredSiblingScanRow, SCAN_HISTORY_KEY, TERMINAL_SCAN_STATUSES } from "../_shared/scan-history.ts";
 import { emitIndexedWriteReceipt } from "../_shared/indexed-write-receipt.ts";
@@ -292,6 +288,7 @@ const HEARTBEAT_CONFIG_KEYS_WINDOWS = [
   "PDF_TEXT_SAMPLE_REQUEST",
   "PDF_BACKFILL", // windows is now the primary full-library backfill processor
   "POPSG_PDF_BACKFILL", // trigger_popsg_pdf_backfill reads this key; absent = command always false
+  "STYLE_GUIDE_CRAWL_REQUEST", // a crawl finished after the last PopSG PDF run restarts it (#107)
   "PDF_EXTRACTION_CONFIG",
   // The six AI provider keys are NOT admin_config keys: they come only from the
   // central sealed store (core.ai_app_provider_key) — see loadCentralPopdamKeys.
@@ -473,6 +470,28 @@ async function handleHeartbeat(
     const { data: zPass, error: zPassErr } = await db.rpc("get_render_z_nas_password");
     if (zPassErr) console.error("get_render_z_nas_password failed:", zPassErr.message);
     else configMap.WINDOWS_AGENT_NAS_PASS = pickWindowsNasPassword(zPass, configMap.WINDOWS_AGENT_NAS_PASS);
+
+    // Each finished PopSG crawl can add or change PDFs. Restart a finished extraction once
+    // per crawl; the claim call finds the new or changed ones and completes at once if none.
+    if (isPopSgPdfRestartDue(configMap.POPSG_PDF_BACKFILL, configMap.STYLE_GUIDE_CRAWL_REQUEST)) {
+      const nowIso = new Date().toISOString();
+      const next = {
+        ...(configMap.POPSG_PDF_BACKFILL as Record<string, unknown>),
+        status: "running",
+        started_at: nowIso,
+        completed_at: null,
+        processed: 0,
+        refused: 0,
+        auto_started: true,
+      };
+      const { data: moved, error: moveErr } = await db.from("admin_config")
+        .update({ value: next, updated_at: nowIso })
+        .eq("key", "POPSG_PDF_BACKFILL")
+        .eq("value->>status", "completed")
+        .select("key");
+      if (moveErr) console.error("PopSG PDF auto-restart failed:", moveErr.message);
+      else if (moved?.length) configMap.POPSG_PDF_BACKFILL = next;
+    }
   }
 
   // Spaces
@@ -1058,6 +1077,7 @@ async function assignToStyleGroup(
   licensing: LicensingResolution,
   db: ReturnType<typeof serviceClient>,
   existing?: { styleGroupId: string | null; group?: Record<string, unknown> | null },
+  membershipOnly = false,
 ): Promise<void> {
   try {
     const sku = extractSkuFolder(relativePath);
@@ -1075,7 +1095,8 @@ async function assignToStyleGroup(
     const folderPath = skuIdx >= 0 ? parts.slice(0, skuIdx + 1).join("/") : parts.slice(0, -1).join("/");
 
     // Keep style_groups licensing aligned with ERP-first licensing rule (#596)
-    const groupFields: Record<string, unknown> = {
+    // An old sheet joins its group without rewriting the group's current details.
+    const groupFields: Record<string, unknown> = membershipOnly ? { sku } : {
       sku,
       folder_path: folderPath,
       // Licensing is written only when ERP answered for this file; a file whose
@@ -1221,6 +1242,14 @@ async function handleIngest(
   }
 
   const db = serviceClient();
+
+  // A file from before the scan cutoff enters only as a sheet of a style group
+  // that already exists (owner ruling 2026-12-24, #2022).
+  const beforeCutoff = isBeforeScanCutoff(modifiedAt, await getCachedConfig<string>(db, "SCAN_MIN_DATE"));
+  if (beforeCutoff && (await admitOldSheets(db, [relativePath])).length === 0) {
+    return json({ ok: true, action: "skipped", reason: "before_scan_min_date" });
+  }
+
   const derived = await deriveMetadataFromPath(relativePath, db);
 
   // SKU parsing from filename
@@ -1372,7 +1401,7 @@ async function handleIngest(
 
     await assignToStyleGroup(relativePath, existingByHash.id, skuFields, reDerived, licensing, db, {
       styleGroupId: (existingByHash.style_group_id as string | null) ?? null,
-    });
+    }, beforeCutoff);
 
     return json({
       ok: true,
@@ -1478,7 +1507,7 @@ async function handleIngest(
     await assignToStyleGroup(relativePath, existingByPath.id, skuFields, derived, licensing, db, {
       styleGroupId: existingByPath.style_group_id,
       group: relatedGroup as Record<string, unknown> | null,
-    });
+    }, beforeCutoff);
 
     return json({
       ok: true,
@@ -1525,7 +1554,7 @@ async function handleIngest(
   // processing_queue inserts removed — thumbnails are handled by render_queue trigger,
   // AI tagging by the Railway worker
 
-  await assignToStyleGroup(relativePath, newAsset.id, skuFields, derived, licensing, db);
+  await assignToStyleGroup(relativePath, newAsset.id, skuFields, derived, licensing, db, undefined, beforeCutoff);
 
   // The bridge checks these paths on disk and retires the ones that are gone (#81).
   let staleCandidates: Array<{ id: string; relative_path: string }> = [];
@@ -1658,186 +1687,6 @@ async function handleListLiveAssetPaths(body: Record<string, unknown>) {
     ok: true,
     assets: rows,
     next_after_id: rows.length === LIVE_PATH_PAGE_SIZE ? rows[rows.length - 1].id : null,
-  });
-}
-
-// ── Route: retire-missing-assets ────────────────────────────────────
-//
-// The bridge calls this only after a complete scan, with the scan roots
-// readable, for records whose file returned ENOENT (#1117). A record is
-// hidden only when the same file is proven to live at another path: a live
-// record with the same identity (filename, size, quick_hash) whose pair
-// passes staleRetirementRefusal (#1198). A file with no surviving copy keeps
-// its record — artwork deleted from the NAS must not disappear from PopDAM
-// (owner ruling 2026-11-19). Soft delete only: a file that returns at the
-// same path revives the record on its next ingest.
-
-const RETIRE_MISSING_MAX_BATCH = 100;
-const SURVIVOR_LOOKUP_CONCURRENCY = 8;
-
-async function handleRetireMissingAssets(body: Record<string, unknown>) {
-  const items = body.assets;
-  const clearIds = Array.isArray(body.clear_missing_flags) ? (body.clear_missing_flags as unknown[]).filter((id): id is string => typeof id === "string") : [];
-  if (clearIds.length > RETIRE_MISSING_MAX_BATCH) return err(`clear_missing_flags exceeds maximum batch size of ${RETIRE_MISSING_MAX_BATCH}`);
-  // A clear-only call (the walk saw files whose "no longer on the NAS" mark is
-  // stale) carries no missing records; anything else must.
-  if ((!Array.isArray(items) || items.length === 0) && clearIds.length === 0) {
-    return err("assets must be a non-empty array (or clear_missing_flags)");
-  }
-  if (Array.isArray(items) && items.length > RETIRE_MISSING_MAX_BATCH) {
-    return err(`assets exceeds maximum batch size of ${RETIRE_MISSING_MAX_BATCH}`);
-  }
-  const wanted = new Map<string, string>();
-  for (const item of (items ?? []) as Array<Record<string, unknown>>) {
-    if (typeof item?.asset_id !== "string" || typeof item?.confirmed_absent_path !== "string") {
-      return err("each asset needs asset_id and confirmed_absent_path");
-    }
-    wanted.set(item.asset_id, item.confirmed_absent_path);
-  }
-  const ids = [...wanted.keys()];
-  const db = serviceClient();
-
-  const { data: rows, error: readError } = ids.length
-    ? await db
-      .from("assets")
-      .select(IDENTITY_COLUMNS)
-      .in("id", ids)
-    : { data: [], error: null };
-  if (readError) return err(readError.message, 500);
-
-  const { data: checkouts, error: checkoutError } = ids.length
-    ? await db
-      .from("asset_checkouts")
-      .select("asset_id")
-      .in("asset_id", ids)
-      .is("checked_in_at", null)
-    : { data: [], error: null };
-  if (checkoutError) return err(checkoutError.message, 500);
-  const checkedOut = new Set((checkouts ?? []).map((c: { asset_id: string }) => c.asset_id));
-
-  const skipped: Record<string, number> = {};
-  const skip = (reason: string) => {
-    skipped[reason] = (skipped[reason] ?? 0) + 1;
-  };
-  type MissingRow = {
-    id: string;
-    relative_path: string;
-    filename: string | null;
-    file_size: number | null;
-    quick_hash: string | null;
-    is_deleted: boolean | null;
-  };
-  const eligible: MissingRow[] = [];
-  const found = new Set<string>();
-  for (const row of (rows ?? []) as MissingRow[]) {
-    found.add(row.id);
-    if (row.is_deleted) {
-      skip("not_live");
-      continue;
-    }
-    if (row.relative_path !== wanted.get(row.id)) {
-      skip("path_changed_since_check");
-      continue;
-    }
-    if (checkedOut.has(row.id)) {
-      skip("open_checkout");
-      continue;
-    }
-    eligible.push(row);
-  }
-  for (const id of ids) if (!found.has(id)) skip("not_found");
-
-  // Proof gate (#1198): hide only records whose file survives at another live
-  // path. Everything else keeps its record, is reported as kept, and is marked
-  // "no longer on the NAS" via file_missing_at (owner ruling 2026-11-19).
-  const retireRows: Array<{ id: string; relative_path: string }> = [];
-  const keptIds: string[] = [];
-  for (let i = 0; i < eligible.length; i += SURVIVOR_LOOKUP_CONCURRENCY) {
-    const chunk = eligible.slice(i, i + SURVIVOR_LOOKUP_CONCURRENCY);
-    const proofs = await Promise.all(chunk.map(async (row) => {
-      try {
-        return await findSurvivingCopy(db, row);
-      } catch (e) {
-        return e as Error;
-      }
-    }));
-    for (let j = 0; j < chunk.length; j++) {
-      const proof = proofs[j];
-      if (proof instanceof Error) return err(proof.message, 500);
-      if (!proof) {
-        skip("no_surviving_copy");
-        keptIds.push(chunk[j].id);
-        continue;
-      }
-      retireRows.push({ id: chunk[j].id, relative_path: chunk[j].relative_path });
-    }
-  }
-
-  // "No longer on the NAS" marking: only transitions are written (the columns
-  // are trigger-heavy), so an already-marked record keeps its original stamp
-  // and a seen file's mark is cleared by the bridge's clear list below.
-  let flagged = 0;
-  let cleared = 0;
-  for (let i = 0; i < keptIds.length; i += RETIRE_MISSING_CHUNK) {
-    const { data, error } = await db
-      .from("assets")
-      .update({ file_missing_at: new Date().toISOString() })
-      .in("id", keptIds.slice(i, i + RETIRE_MISSING_CHUNK))
-      .is("file_missing_at", null)
-      .select("id");
-    if (error) return json({ ok: true, retired: 0, kept: keptIds.length, flagged, cleared, skipped, partial: true, error: error.message });
-    flagged += (data ?? []).length;
-  }
-  for (let i = 0; i < clearIds.length; i += RETIRE_MISSING_CHUNK) {
-    const { data, error } = await db
-      .from("assets")
-      .update({ file_missing_at: null })
-      .in("id", clearIds.slice(i, i + RETIRE_MISSING_CHUNK))
-      .not("file_missing_at", "is", null)
-      .select("id");
-    if (error) return json({ ok: true, retired: 0, kept: keptIds.length, flagged, cleared, skipped, partial: true, error: error.message });
-    cleared += (data ?? []).length;
-  }
-
-  const outcome = await retireMissingInChunks(retireRows, {
-    insertHistory: async (rows) => {
-      const { data, error } = await db
-        .from("asset_path_history")
-        .insert(rows.map((r) => ({ ...r, new_relative_path: RETIRED_MISSING_MARKER })))
-        .select("id");
-      return { ids: ((data ?? []) as Array<{ id: string }>).map((r) => r.id), error: error?.message };
-    },
-    softDelete: async (assetIds) => {
-      const { data, error } = await db
-        .from("assets")
-        .update({ is_deleted: true })
-        .in("id", assetIds)
-        .eq("is_deleted", false)
-        .select("id");
-      return { ids: ((data ?? []) as Array<{ id: string }>).map((r) => r.id), error: error?.message };
-    },
-    deleteHistory: async (historyIds) => {
-      if (historyIds.length === 0) return {};
-      const { error } = await db.from("asset_path_history").delete().in("id", historyIds);
-      return { error: error?.message };
-    },
-  });
-  const kept = skipped["no_surviving_copy"] ?? 0;
-  console.log(
-    `[retire-missing-assets] retired ${outcome.retired} (proven moves), kept ${kept} (no surviving copy), flagged ${flagged} missing, cleared ${cleared}, skipped ${
-      JSON.stringify(skipped)
-    }${outcome.error ? `, stopped: ${outcome.error}` : ""}`,
-  );
-  // Work done before a failure is reported, not lost: a 500 would make the
-  // bridge retry rows already retired and hide the count.
-  return json({
-    ok: true,
-    retired: outcome.retired,
-    kept,
-    flagged,
-    cleared,
-    skipped,
-    ...(outcome.error ? { partial: true, error: outcome.error } : {}),
   });
 }
 
@@ -2596,32 +2445,9 @@ async function handleReportDirBrowse(body: Record<string, unknown>) {
   const entries = body.entries;
   if (!Array.isArray(entries)) return err("Missing 'entries' array");
 
-  const db = serviceClient();
-
-  await db.from("admin_config").upsert(
-    {
-      key: "DIR_BROWSE_RESULT",
-      value: {
-        request_id: requestId,
-        path,
-        entries,
-        ...(browseError ? { error: browseError } : {}),
-        listed_at: new Date().toISOString(),
-      },
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: "key" },
-  );
-
-  await db
-    .from("admin_config")
-    .update({
-      value: { request_id: requestId, path, status: "completed" },
-      updated_at: new Date().toISOString(),
-    })
-    .eq("key", "DIR_BROWSE_REQUEST");
-
-  return json({ ok: true });
+  const { stored, error } = await storeDirBrowseReport(serviceClient(), { requestId, path, entries, error: browseError ?? null });
+  if (error) return err(error, 500);
+  return json({ ok: true, stored });
 }
 
 // ── Main router ─────────────────────────────────────────────────────
@@ -2762,9 +2588,20 @@ async function handleCheckChanged(body: Record<string, unknown>) {
     }
   }
 
+  // Sheets from before the scan cutoff that the bridge may still process (#2022).
+  const scanMinDate = await getCachedConfig<string>(db, "SCAN_MIN_DATE");
+  const toProcess = new Set([...changed, ...needsThumbnail]);
+  const oldSheets = await admitOldSheets(
+    db,
+    files
+      .filter((f: Record<string, unknown>) => toProcess.has(f.relative_path as string) && isBeforeScanCutoff(f.modified_at as string, scanMinDate))
+      .map((f: Record<string, unknown>) => f.relative_path as string),
+  );
+
   return json({
     ok: true,
     changed,
+    old_sheets: oldSheets,
     needs_thumbnail: needsThumbnail,
     existing_content_identities: existingContentIdentities,
     existing_thumbnails: existingThumbnails,
@@ -4091,28 +3928,41 @@ async function handleTranscribePdfPage(body: Record<string, unknown>, agentId: s
   const work = Object.fromEntries((configRes.data ?? []).map((r) => [r.key, r.value as Record<string, unknown>]));
   // Same rule as claim_pdf_backfill_batch: a licensing sheet or tech pack with no stored text yet.
   const needsBackfill = (sampleRes.data ?? []).length === 0 && isStyleGuideSourcePdfName(assetRes.data.filename);
-  if (!isActivePdfWork(assetId, agentId, work.PDF_BACKFILL, needsBackfill, work.PDF_TEXT_SAMPLE_REQUEST)) {
+  const sample = isActivePdfWork(assetId, agentId, null, false, work.PDF_TEXT_SAMPLE_REQUEST);
+  if (!sample && !isActivePdfWork(assetId, agentId, work.PDF_BACKFILL, needsBackfill, null)) {
     return err("PDF transcription requires PDF work this agent is doing now", 409);
   }
-  const result = await transcribeConfiguredPdfPage(db, body);
+  const result = await transcribeConfiguredPdfPage(db, body, sample ? undefined : work.PDF_BACKFILL);
   return result instanceof Response ? result : json({ ok: true, text: result.text });
 }
 
 /** Runs one configured, pooled Meta model on a validated page. 502 = provider or key trouble; anything else is a refusal. */
-async function transcribeConfiguredPdfPage(db: ReturnType<typeof serviceClient>, body: Record<string, unknown>): Promise<Response | { text: string }> {
+async function transcribeConfiguredPdfPage(
+  db: ReturnType<typeof serviceClient>,
+  body: Record<string, unknown>,
+  backfill?: Record<string, unknown>,
+): Promise<Response | { text: string }> {
   const [configRes, central] = await Promise.all([
     db.from("admin_config").select("key,value").in("key", ["AI_TASK_MODELS", "PDF_EXTRACTION_CONFIG", "AI_MODEL_POOL"]),
     loadCentralPopdamKeys(db),
   ]);
-  if (configRes.error) return err("PDF transcription settings could not be read", 503);
-  // Before the model check: an unreadable portal also hides which models are selected.
-  const apiKey = central.keys.get("meta") ?? "";
-  if (!apiKey) return err(centralKeyError("meta", central.status.meta), 502);
+  if (configRes.error || !Array.isArray(central.runtime?.assignments)) return err("PDF transcription settings could not be read", 503);
   const cfg = Object.fromEntries((configRes.data ?? []).map((r) => [r.key, r.value]));
   const model = pdfVisionModelToRun(pdfVisionModels(central.runtime?.assignments, cfg.AI_TASK_MODELS, cfg.PDF_EXTRACTION_CONFIG), body.model);
   if (!model) return err("PDF transcription requires a model selected in Settings", 403);
   const poolRefusal = modelPoolRefusal(model, cfg.AI_MODEL_POOL ?? null);
   if (poolRefusal) return err(`MODEL_NOT_IN_POOL: ${poolRefusal}`, 403);
+  const apiKey = central.keys.get("meta") ?? "";
+  if (!apiKey) return err(centralKeyError("meta", central.status.meta), 502);
+  if (backfill) {
+    // Backfill renders page zero only. Reserve each selected model once, including a distinct fallback.
+    const files = backfill.claimed_files as Record<string, string[]>;
+    const id = requireString(body, "asset_id");
+    if (files[id].includes(model)) return err("PDF transcription already requested", 409);
+    const next = { ...backfill, claimed_files: { ...files, [id]: [...files[id], model] } };
+    const refusal = await savePdfClaim(db, backfill, next);
+    if (refusal) return refusal;
+  }
   try {
     return { text: await transcribePopSgPdfPage(model, apiKey, body.image_base64 as string) };
   } catch (error) {
@@ -4205,7 +4055,16 @@ async function handleCompleteStyleGuidePdfText(body: Record<string, unknown>) {
 
 // ── Route: claim-pdf-backfill-batch ──────────────────────────────────────────
 
-async function handleClaimPdfBackfillBatch() {
+// Compare the entire snapshot so a pause, concurrent request or progress update cannot be overwritten.
+async function savePdfClaim(db: ReturnType<typeof serviceClient>, previous: Record<string, unknown>, next: Record<string, unknown>) {
+  const { data, error } = await db.from("admin_config").update({ value: next, updated_at: new Date().toISOString() })
+    .eq("key", "PDF_BACKFILL").eq("value", JSON.stringify(previous)).select("key");
+  if (error) return err("PDF claim could not be saved", 503);
+  return data?.length ? null : err("PDF claim changed", 409);
+}
+
+async function handleClaimPdfBackfillBatch(agentId: string, agentType: string) {
+  if (agentType !== "windows-render" && agentType !== "bridge") return err("PDF backfill requires a render or bridge agent", 403);
   const db = serviceClient();
 
   const { data: bfRow } = await db.from("admin_config")
@@ -4235,6 +4094,10 @@ async function handleClaimPdfBackfillBatch() {
     return json({ ok: true, assets: claimed ?? [], remaining: (left as number) ?? 0, total: bf.total ?? 0, status: "running", mode: "indra_rescan" });
   }
 
+  if (bf.claimed_by_agent_id !== agentId && Number(bf.claim_expires_at_ms) > Date.now()) {
+    return err("PDF batch already claimed", 409);
+  }
+
   // Fetch next batch of PDFs not yet in pdf_text_samples.
   // Surface RPC errors as 5xx so the agent retries (and logs a real reason) instead of
   // receiving an ok:true response with empty/garbage data — the latter previously crashed
@@ -4250,6 +4113,18 @@ async function handleClaimPdfBackfillBatch() {
   const { data: countRow, error: countErr } = await db.rpc("count_pdf_backfill_remaining");
   if (countErr) return err(`count_pdf_backfill_remaining failed: ${countErr.message}`, 500);
   const remaining = (countRow as number) ?? 0;
+
+  if (rows.length) {
+    // The RPC only selects rows. Preserve attempts for unread files returned again on retry.
+    const previous = bf.claimed_files as Record<string, string[]> | undefined;
+    const refusal = await savePdfClaim(db, bf, {
+      ...bf,
+      claimed_by_agent_id: agentId,
+      claim_expires_at_ms: Date.now() + 15 * 60_000,
+      claimed_files: Object.fromEntries(rows.map(({ id }) => [id, previous?.[id] ?? []])),
+    });
+    if (refusal) return refusal;
+  }
 
   return json({
     ok: true,
@@ -5330,7 +5205,7 @@ corsServe(async (req: Request) => {
       case "complete-factory-approval-form":
         return await handleCompleteFactoryApprovalForm(body, agentId, agentType, { serviceClient, json, err });
       case "claim-pdf-backfill-batch":
-        return await handleClaimPdfBackfillBatch();
+        return await handleClaimPdfBackfillBatch(agentId, agentType);
       case "complete-pdf-backfill-batch":
         return await handleCompletePdfBackfillBatch(body);
       case "pdf-backfill-progress":

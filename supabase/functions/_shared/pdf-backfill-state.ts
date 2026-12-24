@@ -37,6 +37,14 @@ export function isPdfBackfillAutoRecheckDue(
   return !Number.isFinite(last) || now.getTime() - last >= PDF_BACKFILL_AUTO_RECHECK_MS;
 }
 
+/** A finished PopSG PDF run is due again once a style-guide crawl completes after it started. */
+export function isPopSgPdfRestartDue(backfill: unknown, crawl: unknown): boolean {
+  const run = backfill as Record<string, unknown> | null | undefined;
+  const latest = crawl as Record<string, unknown> | null | undefined;
+  if (run?.status !== "completed" || latest?.status !== "completed") return false;
+  return Date.parse(String(latest.completed_at)) > Date.parse(String(run.started_at));
+}
+
 /** The one agent type that reads the PDF backfill now: Windows when capable, otherwise the bridge. */
 export function pdfBackfillAgentType(windowsBackfillCapable: boolean): "windows-render" | "bridge" {
   return windowsBackfillCapable ? "windows-render" : "bridge";
@@ -80,8 +88,9 @@ export function isActivePdfWork(
   needsBackfill: boolean,
   sampleRequest: Record<string, unknown> | null | undefined,
 ): boolean {
-  // "paused" still counts: the agent finishes the batch it already claimed.
-  const inBackfill = needsBackfill && !isPdfRescanMode(backfill) && ["running", "paused"].includes(String(backfill?.status));
+  const inBackfill = needsBackfill && backfill?.status === "running" && !isPdfRescanMode(backfill) &&
+    backfill.claimed_by_agent_id === agentId && Number(backfill.claim_expires_at_ms) > Date.now() &&
+    Object.hasOwn(backfill.claimed_files ?? {}, assetId);
   const sampleAssets = Array.isArray(sampleRequest?.assets) ? sampleRequest.assets as Array<{ id?: unknown }> : [];
   const inSample = sampleRequest?.status === "processing" && sampleRequest.claimed_by_agent_id === agentId &&
     sampleAssets.some((a) => a?.id === assetId);

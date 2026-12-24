@@ -13,16 +13,16 @@ Handoff registration: [HANDOFF.d/2026-11-25T2059Z-al8960ofc-claude-ai-tagging-ro
 
 ## STATUS
 
-| Step | State (2026-11-25) | Evidence |
+| Step | State (2026-12-24) | Evidence |
 |---|---|---|
 | 0. Findings already resolved by C2/C3/#1324 | ✅ verified | Read-only production check, 2026-11-25 ~3:55 PM EST: `api.dam_character_usage` view and `api.dam_publish_character_usage` function exist; the `asset_characters.character_id` foreign key targets `core.character`. The migrations are vendored in `shared-db/supabase/migrations/20261225091406_asset_characters_core_character.sql` and `20261225091609_api_dam_character_usage.sql`. |
-| 1. Worker writes canonical links before clearing the interim copy | ⬜ open | — |
-| 2. Behaviour tests for rebuild-character-stats and the Settings card | ⬜ open | — |
-| 3. Stale comments | ⬜ open | — |
-| 4. Interim table retirement routed to shared-db | ⬜ open | — |
+| 1. Worker writes canonical links before clearing the interim copy | ✅ done | `applyBatchTagResult` upserts, then deletes stale links, then clears the interim copy; tests in `character-reference-validation.test.ts`. |
+| 2. Behaviour tests for rebuild-character-stats and the Settings card | ✅ done | `rebuildCharacterStats` in `_shared/character-stats.ts` with behaviour tests; `src/test/character-stats-card.test.tsx`. |
+| 3. Stale comments | ✅ done | The publish function is a single upsert statement, so all-or-nothing holds. |
+| 4. Interim table retirement routed to shared-db | ✅ routed: [popcre/shared-db#8187](https://github.com/popcre/shared-db/issues/8187) | **New finding, 2026-12-24:** C2 converted only the older `asset_characters` links. 73,560 of the 73,572 interim links (the full tagging run of November 2026) existed nowhere else, so the table must not be dropped before they are moved. The move is tracked on #680. |
 | 5. Land and live proof | ⬜ open | `- [ ] live proof` on #1313 |
 
-A fresh session starts at step 1.
+A fresh session starts at step 4: read the latest comments on #1313 and #680.
 
 ## 1. Ultimate goal
 

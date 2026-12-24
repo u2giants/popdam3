@@ -18,11 +18,11 @@ Product codes and IDs are intentionally left out of this public repo. Every prod
 |---|---|---|
 | A. Shrek wall clock description | ✅ already correct | Read-only production query, 2026-11-25 ~4:05 PM EST: the Shrek clock group (property "SHREK FRANCHISE ASSET") has no "pooh" in `item_description`, `item_short_description` or `cover_description`, and has zero Pooh tags. Re-run query Q2 in §5 to re-derive. |
 | B. Test-set labels | ✅ already correct | In `admin_config.SEARCH_EVAL_SET_V1`, case `mng-003` ("pooh clock"): both products sit in `dam.irrelevant`, not `must_find`, and all 8 `must_find` groups have property "Winnie The Pooh". Re-run query Q1. |
-| 1. Check the Princess pencil-cup artwork | ⬜ open | — |
-| 2. Reject the wrong Pooh tags and correct the cover description | ⬜ open | — |
+| 1. Check the Princess pencil-cup artwork | ✅ done 2026-12-24 | Cover: yes, one calendar panel on the sheet really shows Pooh, so its tag and description are correct and stay (§8). The three other tagged files: no Pooh, only princesses. |
+| 2. Reject the wrong Pooh tags on the three other files | see #1193 | Through the app's tag review, never SQL. |
 | 3. Live proof | ⬜ open | `- [ ] live proof` on #1193 |
 
-A fresh session starts at step 1.
+A fresh session reads the latest comments on #1193.
 
 ## 1. Ultimate goal
 

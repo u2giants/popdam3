@@ -16,7 +16,7 @@ still open. The rulings and dead ends they held are in
 ## 1. Burlington buy sheet: prove the official-order outcome (waits on ColdLion)
 
 Expected about December 2026 to January 2027. When ColdLion shows Burlington sales orders for references
-D3722 to D3736, read each one back. Expect one of two outcomes and zero duplicates:
+D3722 to D3726, D3728 to D3730 and D3733 to D3736 (the others are not Burlington), read each one back. Expect one of two outcomes and zero duplicates:
 
 - distribution-center lines under the D-number, with the buy-sheet line voided and linked
   (`metadata.orderlist_replaced_by_distro`); or

@@ -216,7 +216,7 @@ Done when:
 - [ ] PR #716 closed as superseded with a signed comment.
 - [ ] Railway deployment for the merged SHA observed (read-only).
 - [ ] `- [ ] live proof` checklist item on #711 either checked with the log line or left for the next outage, named in the closing note.
-- [ ] Handoff `HANDOFF.d/2026-12-24T1810Z-edge-dev4-claude-autumn-carryover.md` STATUS row for #711 updated; this file's STATUS table updated.
+- [ ] This file's STATUS table updated.
 
 Risks:
 - Over-matching `\bOpenRouter 5\d\d:` inside a long Meta-direct error is harmless (5xx is an outage anywhere).
