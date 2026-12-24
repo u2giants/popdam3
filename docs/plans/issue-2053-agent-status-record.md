@@ -1,7 +1,7 @@
 ---
 summary: "Issue 2053 plan, maintainability review rank 1 of 10. Stop agent status updates from erasing settings and commands. Read its STATUS first."
 kind: plan
-status: open
+status: done
 read-when: Implementing issue 2053, or changing the code its section 5 names
 ---
 
@@ -25,9 +25,9 @@ A fresh session starts at the first open row.
 | 2 | Add the shared-database function | ✅ live | lead-only | [shared-db #8204](https://github.com/popcre/shared-db/pull/8204), confirmed in production December 24, 2026, 3:22 PM EST ([proof](https://github.com/popcre/shared-db/issues/8203)) |
 | 3 | Move the heartbeat to named keys | ✅ live | lead-only | [#2114](https://github.com/u2giants/popdam3/pull/2114), deployed December 24, 2026, 3:24 PM EST; both agents kept every stored key |
 | 4 | Move the other writers | ✅ live | helper-ok | [#2116](https://github.com/u2giants/popdam3/pull/2116), deployed December 24, 2026, 3:34 PM EST; both agents kept every stored key |
-| 5 | Prove it live | ⬜ open | lead-only | none yet |
+| 5 | Prove it live | ✅ done | lead-only | December 24, 2026, 4:27 to 4:35 PM EST: [live proof](https://github.com/u2giants/popdam3/issues/2053#issuecomment-8047008628) |
 
-- [ ] live proof
+- [x] live proof
 
 ## 1. The goal
 
@@ -192,8 +192,8 @@ Heartbeats run continuously from every agent, so the window recurs all day. The 
 - [x] No code replaces the whole agent record.
 - [x] A failed read or write is reported and changes nothing.
 - [x] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
-- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
-- [ ] This STATUS table and any guide the change makes stale are updated.
+- [x] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
+- [x] This STATUS table and any guide the change makes stale are updated.
 
 **Risks:** A wrong key list could stop a command from clearing, so an agent would restart repeatedly. The one-time delivery test and the live check cover it.
 
