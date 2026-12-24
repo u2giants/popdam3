@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import { useAdminApi } from "@/hooks/useAdminApi";
 import { usePersistentOperation } from "@/hooks/usePersistentOperation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,7 +14,6 @@ export function EnrichmentControls() {
   const { call } = useAdminApi();
   const enrichOp = usePersistentOperation("erp-enrichment");
   const classifyOp = usePersistentOperation("erp-classify");
-  const queryClient = useQueryClient();
   const [dryRunResult, setDryRunResult] = useState<any>(null);
 
   const handleDryRun = async () => {
