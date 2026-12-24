@@ -2,8 +2,7 @@
  * ERP enrichment & classification handlers — persistent worker version.
  *
  * Classification calls go through OpenRouter so the model is admin-selectable.
- * Model is read from admin_config.AI_TASK_MODELS.text_classification
- * (default: "anthropic/claude-haiku-4.5").
+ * Models are read only from the POP Admin Portal (AI Settings -> PopDAM).
  */
 
 import { db, type DB } from "../supabase.js";
