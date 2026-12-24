@@ -16,10 +16,7 @@ import { buildStructuredOutputRequest, buildJsonRepairRequest, failedEndpoints, 
  */
 
 import { handleMetaTagResponse } from "./meta-tag-response-state.js";
-import { getAnthropicDirectApiKey, isAnthropicDirectModel } from "../anthropic-direct.js";
 import { isStraitlyForcedModel } from "../straitly-route.js";
-import { getStraitlyApiKey } from "../provider-api-key.js";
-import { getDirectOpenAiRouting } from "../openai-route.js";
 import { isMetaDirectModel } from "../meta-model-api.js";
 import { isColabDirectModel, markColabConsumerActive, runColabConsumerPage } from "../colab-vision-api.js";
 import { db } from "../supabase.js";
@@ -27,6 +24,7 @@ import { config } from "../config.js";
 import { logger } from "../logger.js";
 import {
   buildProviderPin,
+  centralRouteKey,
   OpenRouterError,
   type ChatCompletionRequest,
 } from "../openrouter.js";
@@ -45,7 +43,7 @@ import {
   providerBatchTerminalReason,
 } from "../batch-provider.js";
 import { PreSubmissionError } from "../batch-submission-error.js";
-import { RepairNotAuthorizedError, RepairUnavailableError, safeRepairReason, structuredBatchResult } from "../batch-result-repair.js";
+import { BatchSchemaValidationError, RepairNotAuthorizedError, RepairUnavailableError, safeRepairReason, structuredBatchResult } from "../batch-result-repair.js";
 import { ApplyWriteError, clearRequestJob, MAX_APPLY_WRITE_ATTEMPTS } from "./ai-tagging-batch-state.js";
 import type { BatchResult, OpState } from "../types.js";
 import { AiTagCursorError, decodeAiTagCursor, encodeAiTagCursor } from "../ai-tag-cursor.js";
@@ -77,7 +75,7 @@ import {
 } from "./ai-tagging-shared.js";
 import { GROUP_SHOT_CHARACTER_ID, customerMatchForms, finishTagResult, isKnownDesigner, isManagerNotTechnicalDesigner } from "./tag-finish.js";
 import { indexBatchResults, nextBatchAction, pollBoundProviderBatch, transientPollDelayMs } from "./ai-tagging-batch-state.js";
-import { centralKeyErrorMessage, getCentralKeyStatus, getSharedPopdamFeature } from "../shared-ai-config.js";
+import { CentralAiKeyUnavailableError, getCentralKeyStatus, getSharedPopdamFeature } from "../shared-ai-config.js";
 import { isDirectGeminiBatchModel } from "../gemini-batch.js";
 
 const AI_TIMEOUT_MS = 60_000;
@@ -205,10 +203,10 @@ export function isModelSpecificError(msg: string): boolean {
  * only errors raised by the model call, never database or storage errors.
  */
 export function isModelOutageError(msg: string): boolean {
-  if (/^OpenRouter (408|425|429|5\d\d):/.test(msg)) return true;
+  if (/^(?:OpenRouter|Straitly|OpenAI) (408|425|429|5\d\d):/.test(msg)) return true;
   if (/^Colab Vision API (404|408|425|429|5\d\d):/.test(msg)) return true;
   if (/not available in the OpenRouter account catalog/.test(msg)) return true;
-  if (/^OpenRouter 40[0-4]:/.test(msg) && /not a valid model|no endpoints|model.*(not found|does not exist)/i.test(msg)) return true;
+  if (/^(?:OpenRouter|Straitly|OpenAI) 40[0-4]:/.test(msg) && /not a valid model|no endpoints|model.*(not found|does not exist)/i.test(msg)) return true;
   return /aborted|timed? ?out|fetch failed|econnreset|econnrefused|enotfound|socket hang up|network/i.test(msg);
 }
 
@@ -230,7 +228,7 @@ export function isRetryableStructuredOutputError(msg: string): boolean {
       lower.includes("tool_call") ||
       lower.includes("no parsable json") ||
       lower.includes("malformed tool call json") ||
-      lower.includes("openrouter 404") ||
+      /\b(?:openrouter|straitly|openai) 404/.test(lower) ||
       lower.includes("invalid structured tag data")
     )
   );
@@ -411,6 +409,8 @@ export async function applyBatchTagResult(
   const validatedCharacterIds = await addNamedCharacters(client, asset, await validateCharacterReferences(rawTagData.character_ids, characterCatalogIds, client), rawTagData.character_names);
   const finished = finishTagResult({ tagData: rawTagData, characterIds: validatedCharacterIds, filename: asset.filename, ...await loadFinishContext(client, asset, validatedCharacterIds) });
   const { tagData, characterIds } = finished;
+  // Cleanup can drop every tag. Never mark such a file tagged: untagged runs would skip it forever.
+  if (!(tagData.asset_tags as unknown[]).length) throw new BatchSchemaValidationError("finished tag data", ["asset_tags must contain 4-18 items"]);
   // Tags and character links are written first; the asset is marked "tagged"
   // LAST. Style-guide sources (sku_files_used) are supplementary and are
   // written before metadata but are allowed to fail without blocking the
@@ -974,6 +974,8 @@ async function handleDurableBatchTag(
       try {
         await applyBatchTagResult(item.asset_id, tagData, model);
       } catch (writeError) {
+        // Tags that cleanup emptied are the model's answer, not a database fault.
+        if (writeError instanceof BatchSchemaValidationError) throw writeError;
         throw new ApplyWriteError(writeError);
       }
       item.status = "applied";
@@ -1123,19 +1125,16 @@ async function tagSingleAsset(assetId: string, force: boolean, parallelModel?: s
   };
 
   const attemptTag = async (model: string): Promise<AttemptResult> => {
-    const directOpenAi = await getDirectOpenAiRouting(model);
-    const directAnthropic = isAnthropicDirectModel(model);
-    const forcedStraitly = isStraitlyForcedModel(model);
-    // Chat resolves the Straitly key itself. Keep it out of OpenRouter catalog requests.
-    const apiKey = directOpenAi || forcedStraitly ? "" : directAnthropic ? await getAnthropicDirectApiKey(model) : await getAiTaggingApiKey(model);
-    const routeKey = forcedStraitly ? await getStraitlyApiKey() : directOpenAi?.apiKey ?? apiKey;
-    if (!routeKey) {
+    // Chat resolves a centrally routed key itself. Keep it out of OpenRouter catalog requests.
+    const routed = await centralRouteKey(model, providerOverride);
+    const apiKey = routed ? "" : await getAiTaggingApiKey(model);
+    if (!(routed ? routed.apiKey : apiKey)) {
       if (isColabDirectModel(model)) {
         return { outcome: "failed", error: "No AI API key configured (set COLAB_VISION_CONFIG in Settings)" };
       }
-      const provider = forcedStraitly ? "straitly" : directOpenAi ? "openai" : directAnthropic ? "anthropic"
+      const provider = routed ? routed.provider
         : isMetaDirectModel(model) ? "meta" : isDirectGeminiBatchModel(model) ? "google" : "openrouter";
-      return { outcome: "failed", error: centralKeyErrorMessage(provider, await getCentralKeyStatus(provider)) };
+      return { outcome: "failed", error: new CentralAiKeyUnavailableError(provider, await getCentralKeyStatus(provider)).message };
     }
     const endpointsFailed = new Set<string>();
     for (let sameModelRetry = 0; sameModelRetry <= SAME_MODEL_STRUCTURED_RETRY_COUNT; sameModelRetry++) {
@@ -1158,7 +1157,11 @@ async function tagSingleAsset(assetId: string, force: boolean, parallelModel?: s
           const applied = await applyBatchTagResult(assetId, tagData, model, client, characterCatalogIds);
           return { outcome: "tagged", fileSourcesFailed: applied.fileSourcesFailed };
         } catch (error) {
-          return { outcome: "failed", error: describeTagApplyFailure(model, error) };
+          return {
+            outcome: "failed", error: describeTagApplyFailure(model, error),
+            // Keeps the "too few tags" reason for the backup-model decision below.
+            ...(error instanceof BatchSchemaValidationError && { _rawMsg: error.message }),
+          };
         }
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);

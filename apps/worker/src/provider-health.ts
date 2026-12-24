@@ -63,8 +63,10 @@ export function recordProviderAttempt(model: string, attempt: {
 }, now = new Date()): void {
   try {
     const upstream = attempt.providerInfo?.provider ?? null;
-    const endpoint = attempt.endpoint ?? (upstream === "straitly" ? "straitly" : upstream === "openai-direct" ? "openai" : upstream ? "openrouter" : null);
-    const provider = upstream === "straitly" ? "straitly" : upstream;
+    // Direct clients (Anthropic, Meta) report endpoint "direct"; only the rest came through OpenRouter.
+    const direct = upstream === "straitly" || upstream === "zai-coding" || attempt.providerInfo?.endpoint === "direct";
+    const endpoint = attempt.endpoint ?? (direct ? upstream : upstream === "openai-direct" ? "openai" : upstream ? "openrouter" : null);
+    const provider = upstream ?? (endpoint === "zai-coding" ? endpoint : null);
     addCount(pending, hourOf(now), healthKey(model, endpoint, provider), classifyAttempt(attempt));
     if (!timer && process.env.NODE_ENV !== "test" && !process.env.VITEST && !process.env.NODE_TEST_CONTEXT) {
       timer = setInterval(() => { void flushProviderHealth(); }, FLUSH_MS);

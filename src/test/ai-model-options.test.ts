@@ -156,17 +156,17 @@ describe("AI Model Pool", () => {
     expect(modelInPool("meta-direct/muse-spark-1.3-contributor", {})).toBe(true);
   });
 
-  it("filters only the endpoint with an explicit model selection", () => {
+  it("hides models of an endpoint the saved pool does not list", () => {
     const pool = normalizeAiModelPool({ openrouter: ["anthropic/claude-haiku-4.5"] });
     expect(modelInPool("anthropic/claude-haiku-4.5", pool)).toBe(true);
     expect(modelInPool("openai/gpt-5", pool)).toBe(false);
-    expect(modelInPool("google-direct/gemini-3.8-flash:batch", pool)).toBe(true);
+    expect(modelInPool("google-direct/gemini-3.8-flash:batch", pool)).toBe(false);
   });
 
   it("treats an explicit empty endpoint selection as hiding every model", () => {
     const pool = normalizeAiModelPool({ openrouter: [] });
     expect(modelInPool("openai/gpt-5", pool)).toBe(false);
-    expect(modelInPool("google-direct/gemini-3.8-flash:batch", pool)).toBe(true);
+    expect(modelInPool("google-direct/gemini-3.8-flash:batch", pool)).toBe(false);
   });
 
   it("normalizes duplicate and invalid model IDs and compares endpoint selections", () => {

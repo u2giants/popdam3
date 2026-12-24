@@ -19,7 +19,8 @@ import { db } from "../supabase.js";
 import { logger } from "../logger.js";
 import { getOpenRouterApiKey } from "../openrouter-key.js";
 import { getMetaApiKey } from "../provider-api-key.js";
-import type { ChatMessage } from "../openrouter.js";
+import { centralRouteKey, type ChatMessage } from "../openrouter.js";
+import { CentralAiKeyUnavailableError, getCentralKeyStatus } from "../shared-ai-config.js";
 import { getRuntimeModelCapabilities, type ModelCapabilities } from "../model-capabilities.js";
 import { executeStructuredOutput } from "../structured-output.js";
 import { isMetaDirectModel, isTerminalMetaModelApiError, metaChatCompletion } from "../meta-model-api.js";
@@ -126,8 +127,13 @@ Reply with only JSON: {"short_description": "..."}`,
     };
   }
   const directMeta = isMetaDirectModel(model);
-  const apiKey = directMeta ? await getMetaApiKey() : await getOpenRouterApiKey();
-  if (!apiKey) return `No AI API key configured in Settings (${directMeta ? "Meta" : "OpenRouter"})`;
+  // The chat transport loads a centrally routed key. Catalog requests receive only an OpenRouter key.
+  const routed = await centralRouteKey(model);
+  const apiKey = routed ? "" : directMeta ? await getMetaApiKey() : await getOpenRouterApiKey();
+  if (!(routed ? routed.apiKey : apiKey)) {
+    const provider = routed?.provider ?? (directMeta ? "meta" : "openrouter");
+    return new CentralAiKeyUnavailableError(provider, await getCentralKeyStatus(provider)).message;
+  }
   const capabilities = directMeta ? META_CAPABILITIES(model) : await getRuntimeModelCapabilities(apiKey, model);
   return {
     model,
