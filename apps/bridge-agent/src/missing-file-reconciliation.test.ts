@@ -218,7 +218,8 @@ test("a failed retirement batch keeps what was already retired (#1117)", async (
     retireBatchSize: 2,
   }, {
     listLivePaths: async () => ({ assets: live(...paths), next_after_id: null }),
-    retire: async (assets) => {
+    retire: async (assets, _clear, scanMissingIds) => {
+      assert.deepEqual(new Set(scanMissingIds), new Set(live(...paths).map((row) => row.id)));
       calls.push(assets.map((a) => a.asset_id));
       if (calls.length === 2) throw new Error("canceling statement due to statement timeout");
       return { retired: assets.length };
