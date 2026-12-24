@@ -1712,7 +1712,7 @@ corsServe(async (req: Request) => {
       case "trigger-scan":
         return await handleTriggerScan(body, userId);
       case "stop-scan":
-        return await handleStopScan(body);
+        return await handleStopScan(body, userId);
       case "resume-scanning":
         return await handleResumeScanning();
       case "reset-scan-state":
