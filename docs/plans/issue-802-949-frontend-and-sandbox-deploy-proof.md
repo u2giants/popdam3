@@ -1,7 +1,7 @@
 ---
-summary: Issues #802 and #949 plan (done): deploy proof for the frontend, and the sandbox at the same build, pin and live-version standard.
+summary: Issues #802 and #949 plan: deploy proof for the frontend, and the sandbox at the same build, pin and live-version standard.
 kind: plan
-status: done
+status: open
 read-when: implementing issue #802 or #949, or changing publish-frontend.yml, publish-sandbox.yml, nginx.conf version.json, or frontend deploy docs
 ---
 
@@ -28,7 +28,7 @@ Two review-finding issues on the same pair of workflows, planned together:
 | 7 Sandbox lint/script gate | ✅ done | `publish-sandbox.yml` |
 | 8 Sandbox immutable pin + live-version check | ✅ done | `publish-sandbox.yml` |
 | 9 "No staging" docs scoped | ✅ done | `docs/deployment.md` |
-| 10 Live proof on both sites | ✅ done | run ids on #802 and #949 |
+| 10 Live proof on both sites | 🟡 after merge | — |
 
 Fresh session starts at step 1 (planned 2026-11-25; nothing implemented). Stale automatic
 branch `review-fix/802` (tip `566c22cd`, PR #803 closed unmerged) exists — read it for ideas,
