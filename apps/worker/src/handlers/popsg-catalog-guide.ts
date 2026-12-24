@@ -4,6 +4,7 @@
 // folder matches a property of those licensors only, and that property's
 // scraped characters are the only names the model may choose.
 import { db } from "../supabase.js";
+import { logger } from "../logger.js";
 import { LICENSOR_CHARACTER_LIST_LIMIT, NOT_A_CHARACTER } from "./ai-tagging-shared.js";
 import { normalizePopSGTag } from "./popsg-tags.js";
 
@@ -143,10 +144,26 @@ async function readAll<T>(load: (from: number, to: number) => PromiseLike<{ data
 }
 
 const TTL_MS = 3_600_000;
-let cached: { at: number; catalog: PopSGCatalog } | null = null;
+/**
+ * Cache one catalog read for an hour. Files tagged at the same time share a
+ * single read, and a failed refresh keeps the previous copy (#1466, #1509).
+ */
+export function cachedLoader<T>(label: string, load: () => Promise<T>, now: () => number = Date.now): () => Promise<T> {
+  let cached: { at: number; value: T } | null = null;
+  let loading: Promise<T> | null = null;
+  return async () => {
+    if (cached && now() - cached.at < TTL_MS) return cached.value;
+    loading ??= load().then(value => { cached = { at: now(), value }; return value; }).finally(() => { loading = null; });
+    try { return await loading; }
+    catch (error) {
+      if (!cached) throw error;
+      logger.warn(`ai-tag-popsg: ${label} refresh failed; using the previous copy: ${String(error).slice(0, 200)}`);
+      return cached.value;
+    }
+  };
+}
 
-export async function loadPopSGCatalog(): Promise<PopSGCatalog> {
-  if (cached && Date.now() - cached.at < TTL_MS) return cached.catalog;
+export const loadPopSGCatalog = cachedLoader("catalog", async (): Promise<PopSGCatalog> => {
   const client = db();
   const core = () => client.schema("core");
   const map = await client.from("admin_config").select("value").eq("key", POPSG_LICENSOR_MAP_KEY).maybeSingle();
@@ -185,6 +202,5 @@ export async function loadPopSGCatalog(): Promise<PopSGCatalog> {
       names: [p.name, p.short_name, p.nickname, p.submission_property_name].filter((n): n is string => !!n?.trim()) })),
     propertyCharacters, licensorCharacters, characterById,
   };
-  cached = { at: Date.now(), catalog };
   return catalog;
-}
+});

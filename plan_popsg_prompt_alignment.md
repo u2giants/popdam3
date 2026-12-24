@@ -17,7 +17,7 @@ read-when: Implementing or reviewing ai-tag-popsg prompt, schema, validation, or
 |---|---|---|
 | Phase 1, Step 1 — Create worker-local PopSG prompt, slim 2-field schema, and validator (`apps/worker/src/handlers/popsg-tag-contract.ts`) | ⬜ open | — |
 | Phase 1, Step 2 — Thread optional `schema`, `schemaName`, and `validate` overrides across all 3 `callTagAssetModel` paths (`ai-tagging-shared.ts`) without altering PopDAM | ⬜ open | — |
-| Phase 1, Step 3 — Wire `tagPopSGFile`, source-aware `loadLicensedNames()`, and Option B2 source-precedence + allowlist filter in `popsg-ai-tag.ts` (retaining `vision-v2`) | ⬜ open | — |
+| Phase 1, Step 3 — Wire `tagPopSGFile`, source-aware `loadLicensedNames()`, and Option B2 source-precedence + allowlist filter in `popsg-ai-tag.ts` (retaining `vision-v2`) | ⬜ open | Only the plain-color exception landed early, for #1466 (`isPlainColor` in `popsg-ai-tag.ts`); the rest is open |
 | Phase 1, Step 4 — Unit tests (`popsg-ai-tag.test.ts` + all 3 provider validation paths + synthetic fixture cleanup) green | ⬜ open | — |
 | Phase 1, Step 5 — **Pre-deploy** frozen N=100 benchmark (`z-ai/glm-5.3-flash` vs `muse-ember-1.1`, blind Opus 5.5 medium + Gemini 4 Neon, measuring residual motif loss) | ⬜ open | — |
 | Phase 1, Step 6 — Branch PR → CI green → merge to `main` → Railway worker deployed SHA verified (still `vision-v2`, zero bulk re-tag) | ⬜ open | — |
