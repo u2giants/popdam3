@@ -8,6 +8,7 @@
 
 import { err, formatPostgrestError, json, optionalString, requireString, serviceClient } from "../admin-utils.ts";
 import { redactAdminConfigValues } from "../admin-config-secret.ts";
+import { agentRecordFailure } from "../agent-metadata.ts";
 import { generatePairingCode } from "../pairing-code.ts";
 import { shouldFlagWindowsRenderers } from "../agent-update-scope.ts";
 
@@ -174,20 +175,22 @@ export async function handleTriggerScan(
 
   // Auto-clear force_stop / scan_abort on all agents when user explicitly
   // triggers a scan — the user's intent is unambiguous.
-  const { data: agents } = await db
+  const { data: agents, error: agentsErr } = await db
     .from("agent_registrations")
     .select("id, metadata");
+  if (agentsErr) return agentRecordFailure("trigger-scan", "all", agentsErr);
 
   let anyCleared = false;
   for (const a of agents || []) {
     const metadata = (a.metadata as Record<string, unknown>) || {};
     if (metadata.force_stop === true || metadata.scan_abort === true) {
-      await db
+      const { error: clearErr } = await db
         .from("agent_registrations")
         .update({
           metadata: { ...metadata, scan_abort: false, force_stop: false },
         })
         .eq("id", a.id);
+      if (clearErr) return agentRecordFailure("trigger-scan", a.id, clearErr);
       anyCleared = true;
     }
   }
@@ -285,16 +288,18 @@ export async function handleStopScan(_body: Record<string, unknown>) {
 
 export async function handleResumeScanning() {
   const db = serviceClient();
-  const { data: agents } = await db
+  const { data: agents, error: agentsErr } = await db
     .from("agent_registrations")
     .select("id, metadata");
+  if (agentsErr) return agentRecordFailure("resume-scanning", "all", agentsErr);
 
   for (const a of agents || []) {
     const metadata = (a.metadata as Record<string, unknown>) || {};
-    await db
+    const { error: updateErr } = await db
       .from("agent_registrations")
       .update({ metadata: { ...metadata, scan_abort: false, force_stop: false } })
       .eq("id", a.id);
+    if (updateErr) return agentRecordFailure("resume-scanning", a.id, updateErr);
   }
 
   return json({ ok: true });
@@ -740,15 +745,16 @@ export async function handleTriggerAgentUpdate(
     return json({ ok: true, request_id: requestId, requested_at: requestedAt });
   }
 
-  const { data: windowsAgents } = await db
+  const { data: windowsAgents, error: agentsErr } = await db
     .from("agent_registrations")
     .select("id, metadata")
     .eq("agent_type", "windows-render");
+  if (agentsErr) return agentRecordFailure("trigger-agent-update", "all windows-render", agentsErr);
 
   if (windowsAgents && windowsAgents.length > 0) {
     for (const agent of windowsAgents) {
       const meta = (agent.metadata as Record<string, unknown>) || {};
-      await db
+      const { error: updateErr } = await db
         .from("agent_registrations")
         .update({
           metadata: {
@@ -759,6 +765,7 @@ export async function handleTriggerAgentUpdate(
           },
         })
         .eq("id", agent.id);
+      if (updateErr) return agentRecordFailure("trigger-agent-update", agent.id, updateErr);
     }
   }
 
@@ -873,16 +880,17 @@ export async function handleSetAgentCommand(
   }
 
   const db = serviceClient();
-  const { data: agent } = await db
+  const { data: agent, error: agentErr } = await db
     .from("agent_registrations")
     .select("metadata")
     .eq("id", agentId)
     .maybeSingle();
 
+  if (agentErr) return agentRecordFailure("set-agent-command", agentId, agentErr);
   if (!agent) return err("Agent not found", 404);
 
   const meta = (agent.metadata as Record<string, unknown>) || {};
-  await db
+  const { error: updateErr } = await db
     .from("agent_registrations")
     .update({
       metadata: {
@@ -893,6 +901,7 @@ export async function handleSetAgentCommand(
       },
     })
     .eq("id", agentId);
+  if (updateErr) return agentRecordFailure("set-agent-command", agentId, updateErr);
 
   return json({ ok: true, command, queued_at: new Date().toISOString() });
 }

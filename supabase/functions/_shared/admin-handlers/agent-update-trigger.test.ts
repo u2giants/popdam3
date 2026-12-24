@@ -34,7 +34,7 @@ describe("handleTriggerAgentUpdate", () => {
 
   it.each(["bridge", "windows-render", "all"])("applies only to the requested scope %s", async (scope) => {
     const upsert = vi.fn().mockResolvedValue({ error: null });
-    const update = vi.fn().mockReturnValue({ eq: vi.fn() });
+    const update = vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ error: null }) });
     const select = vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ data: [{ id: "renderer" }] }) });
     const from = vi.fn((table: string) => table === "admin_config" ? { upsert } : { select, update });
     vi.mocked(serviceClient).mockReturnValue({ from } as unknown as ReturnType<typeof serviceClient>);

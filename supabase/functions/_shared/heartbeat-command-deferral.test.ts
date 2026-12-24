@@ -1,140 +1,7 @@
-import { readFileSync } from "node:fs";
-import ts from "typescript";
 import { describe, expect, it } from "vitest";
-import { pickWindowsNasPassword } from "./windows-nas-password.ts";
-import { snapshotCommands } from "./snapshot-requests.ts";
-import { modelPoolRefusal, unpooledAssignments } from "./model-pool-core.ts";
-import { isPdfBackfillAutoRecheckDue, isPopSgPdfRestartDue, pdfBackfillAfterRecheck, pdfBackfillAgentType } from "./pdf-backfill-state.ts";
-import { pdfVisionModels } from "./pdf-vision-models.ts";
+import { run } from "./heartbeat-test-harness.ts";
 
-// Execute the real heartbeat against an in-memory Supabase query interface.
-// No Deno server, secrets, live database, or source-pattern expectations.
-const source = readFileSync(new URL("../agent-api/index.ts", import.meta.url), "utf8");
-const heartbeat = source.slice(source.indexOf("function acceptedCommandDeferral"), source.indexOf("// ── Style group assignment helper"));
-const moduleState = source.slice(0, source.indexOf("// ── Shared constants"));
-const compiled = ts.transpileModule(moduleState + "\n" + heartbeat, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
 const nonce = "abcdef0123456789abcdef0123456789";
-
-async function run(body: Record<string, unknown>, agentType = "windows-render", extraConfig = {}, repeats = 1) {
-  const metadata = {
-    trigger_update: true,
-    force_restart: true,
-    force_apply_update: true,
-    force_stop_jobs: true,
-    update_requested_by: "admin",
-    update_requested_at: "pending",
-  };
-  const config: Record<string, unknown> = {
-    WINDOWS_REPAIR_CODE: "fixture-code",
-    WINDOWS_AGENT_NAS_HOST: "fixture-nas",
-    PDF_TEXT_SAMPLE_REQUEST: { status: "pending", assets: ["fixture"] },
-    COMPAT_AUDIT_REQUEST: { status: "pending" },
-    ...extraConfig,
-  };
-  const writes: Array<{ table: string; action: string; payload?: any; filters: Record<string, unknown> }> = [];
-  const db = {
-    rpc: async () => ({ data: null, error: null }),
-    from(table: string) {
-      let action = "select", payload: any, columns = "", keys: string[] | undefined;
-      const filters: Record<string, unknown> = {};
-      const query: any = {
-        select(value: string) {
-          columns = value;
-          return query;
-        },
-        update(value: unknown) {
-          action = "update";
-          payload = value;
-          return query;
-        },
-        upsert(value: unknown) {
-          action = "upsert";
-          payload = value;
-          return query;
-        },
-        delete() {
-          action = "delete";
-          return query;
-        },
-        eq(key: string, value: unknown) {
-          filters[key] = value;
-          return query;
-        },
-        in(key: string, value: string[]) {
-          if (key === "key") keys = value;
-          return query;
-        },
-        lt() {
-          return query;
-        },
-        is() {
-          return query;
-        },
-        single() {
-          return query;
-        },
-        maybeSingle() {
-          return query;
-        },
-        then(resolve: (value: unknown) => unknown) {
-          if (action !== "select") {
-            writes.push({ table, action, payload, filters });
-            return Promise.resolve({ error: null }).then(resolve);
-          }
-          const data = table === "agent_registrations"
-            ? (columns === "metadata" ? { metadata } : [])
-            : table === "admin_config"
-            ? (keys ? Object.entries(config).filter(([key]) => keys!.includes(key)).map(([key, value]) => ({ key, value })) : null)
-            : [];
-          return Promise.resolve({ data, count: 0, error: null }).then(resolve);
-        },
-      };
-      return query;
-    },
-  };
-  const invoke = new Function(
-    "serviceClient",
-    "optionalString",
-    "json",
-    "err",
-    "pickWindowsNasPassword",
-    "snapshotCommands",
-    "getSharedPopdamRuntimeConfig",
-    "loadCentralPopdamKeys",
-    "centralKeyError",
-    "unpooledAssignments",
-    "modelPoolRefusal",
-    "isPdfBackfillAutoRecheckDue",
-    "isPopSgPdfRestartDue",
-    "pdfVisionModels",
-    "pdfBackfillAfterRecheck",
-    "pdfBackfillAgentType",
-    "Deno",
-    `const LOG_TAIL_LINES=50, COUNTER_HISTORY_LIMIT=60, WINDOWS_OFFLINE_MS=300000, REQUEST_AGE_MS=300000, DEFAULT_BATCH_SIZE=20, ADAPTIVE_IDLE_SECONDS=30, ADAPTIVE_ACTIVE_SECONDS=5; ${compiled}; return handleHeartbeat;`,
-  )(
-    () => db,
-    (b: any, k: string) => b[k] ?? null,
-    (x: any) => x,
-    (x: any) => x,
-    pickWindowsNasPassword,
-    snapshotCommands,
-    async () => null,
-    async () => ({ keys: new Map(), status: {}, updatedAt: {}, runtime: null }),
-    (p: string) => `missing ${p}`,
-    unpooledAssignments,
-    modelPoolRefusal,
-    isPdfBackfillAutoRecheckDue,
-    isPopSgPdfRestartDue,
-    pdfVisionModels,
-    pdfBackfillAfterRecheck,
-    pdfBackfillAgentType,
-    { env: { get: () => "" } },
-  );
-  let response;
-  for (let i = 0; i < repeats; i++) response = await invoke(body, "fixture-agent", agentType, "fixture");
-  return { response, writes };
-}
-
 const request = () => ({ command_deferral: { nonce, expires_at: Date.now() + 60000 }, counters: { processed: 3 } });
 describe("real heartbeat command deferral", () => {
   it("acknowledges exact nonce/expiry, keeps cloud config and heartbeat but consumes no commands", async () => {
@@ -201,7 +68,7 @@ describe("real heartbeat command deferral", () => {
 });
 
 it("prunes render retention once across consecutive heartbeats in the same warm instance", async () => {
-  const { writes } = await run({}, "windows-render", {}, 3);
+  const { writes } = await run({}, "windows-render", {}, { repeats: 3 });
   expect(writes.filter((write) => write.table === "render_queue" && write.action === "delete")).toHaveLength(1);
 });
 

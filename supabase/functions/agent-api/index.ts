@@ -68,6 +68,7 @@ import { type FileIdentity, moveMatchTier } from "../_shared/file-identity.ts";
 import { type DerivedMetadata, deriveMetadataFromPath, getCachedConfig } from "../_shared/metadata-derivation.ts";
 import { type LicensingResolution, resolveAuthoritativeLicensing } from "../_shared/licensing-resolution.ts";
 import { markAiIgnored } from "../_shared/mark-ai-ignored.ts";
+import { agentRecordFailure } from "../_shared/agent-metadata.ts";
 import { sha256Hex, toHex } from "../_shared/crypto.ts";
 import {
   isActivePdfWork,
@@ -323,13 +324,18 @@ async function handleHeartbeat(
   const db = serviceClient();
 
   // ── Fetch agent metadata (needed for update) ──
-  const { data: agent } = await db
+  // Stop on a failed read: writing back a record built from nothing would erase
+  // the agent's settings, history and pending commands (#2053).
+  const { data: agent, error: agentErr } = await db
     .from("agent_registrations")
     .select("metadata")
     .eq("id", agentId)
-    .single();
+    .maybeSingle();
 
-  const metadata = (agent?.metadata as Record<string, unknown>) || {};
+  if (agentErr) return agentRecordFailure("heartbeat", agentId, agentErr);
+  if (!agent) return err("Agent not found", 404);
+
+  const metadata = (agent.metadata as Record<string, unknown>) || {};
 
   // Append to counter history (keep last 60)
   const history = Array.isArray(metadata.counter_history) ? (metadata.counter_history as unknown[]) : [];
@@ -392,7 +398,7 @@ async function handleHeartbeat(
     })
     .eq("id", agentId);
 
-  if (updateErr) return err(updateErr.message, 500);
+  if (updateErr) return agentRecordFailure("heartbeat", agentId, updateErr);
 
   // ── PARALLELIZED: Fetch config, cleanup tokens, get windows agents, and render queue count ──
   const now = new Date();
@@ -587,10 +593,12 @@ async function handleHeartbeat(
       force_stop: false,
       scan_abort: false,
     };
-    await db
+    const { error: clearErr } = await db
       .from("agent_registrations")
       .update({ metadata: clearedMeta })
       .eq("id", agentId);
+    // The claimed scan is delivered again at the next check-in.
+    if (clearErr) return agentRecordFailure("heartbeat", agentId, clearErr);
   }
 
   // ── Path test request ──
@@ -1022,7 +1030,8 @@ async function handleHeartbeat(
     delete cleanMeta.update_requested_by;
     delete cleanMeta.update_requested_at;
 
-    await db.from("agent_registrations").update({ metadata: cleanMeta }).eq("id", agentId);
+    const { error: clearErr } = await db.from("agent_registrations").update({ metadata: cleanMeta }).eq("id", agentId);
+    if (clearErr) return agentRecordFailure("heartbeat", agentId, clearErr);
 
     // Clear WINDOWS_REPAIR_CODE from admin_config after delivery
     if (configMap.WINDOWS_REPAIR_CODE) {
@@ -1927,23 +1936,21 @@ async function handleScanProgress(body: Record<string, unknown>, agentId: string
     // These flags are set by handleStopScan and are only cleared by handleTriggerScan
     // for manual scans; without this cleanup, auto-scans are always aborted immediately
     // after a Stop Scan, showing as "failed" until the user manually triggers a new scan.
-    try {
-      const { data: agentRow } = await db
+    // A failure answers 500: the agent repeats the final report, and every write above
+    // is safe to repeat for the same session.
+    const { data: agentRow, error: agentErr } = await db
+      .from("agent_registrations")
+      .select("metadata")
+      .eq("id", agentId)
+      .maybeSingle();
+    if (agentErr) return agentRecordFailure("scan-progress", agentId, agentErr);
+    const meta = (agentRow?.metadata as Record<string, unknown>) || {};
+    if (meta.scan_abort === true || meta.force_stop === true) {
+      const { error: clearErr } = await db
         .from("agent_registrations")
-        .select("metadata")
-        .eq("id", agentId)
-        .maybeSingle();
-      if (agentRow) {
-        const meta = (agentRow.metadata as Record<string, unknown>) || {};
-        if (meta.scan_abort === true || meta.force_stop === true) {
-          await db
-            .from("agent_registrations")
-            .update({ metadata: { ...meta, scan_abort: false, force_stop: false } })
-            .eq("id", agentId);
-        }
-      }
-    } catch (_e) {
-      // Non-fatal: next manual scan trigger will clear the flags
+        .update({ metadata: { ...meta, scan_abort: false, force_stop: false } })
+        .eq("id", agentId);
+      if (clearErr) return agentRecordFailure("scan-progress", agentId, clearErr);
     }
   }
 
@@ -2258,13 +2265,15 @@ async function handleTriggerScan(_body: Record<string, unknown>) {
   const requestId = crypto.randomUUID();
 
   // Clear abort flags on all agents
-  const { data: agents } = await db.from("agent_registrations").select("id, metadata");
+  const { data: agents, error: agentsErr } = await db.from("agent_registrations").select("id, metadata");
+  if (agentsErr) return agentRecordFailure("trigger-scan", "all", agentsErr);
   for (const a of agents || []) {
     const meta = (a.metadata as Record<string, unknown>) || {};
     if (meta.force_stop === true || meta.scan_abort === true) {
-      await db.from("agent_registrations")
+      const { error: clearErr } = await db.from("agent_registrations")
         .update({ metadata: { ...meta, scan_abort: false, force_stop: false } })
         .eq("id", a.id);
+      if (clearErr) return agentRecordFailure("trigger-scan", a.id, clearErr);
     }
   }
 
@@ -2347,19 +2356,21 @@ async function handleSetScanRoots(
   }
 
   const db = serviceClient();
-  const { data: agent } = await db
+  const { data: agent, error: agentErr } = await db
     .from("agent_registrations")
     .select("metadata")
     .eq("id", agentId)
-    .single();
+    .maybeSingle();
 
+  if (agentErr) return agentRecordFailure("set-scan-roots", agentId, agentErr);
   if (!agent) return err("Agent not found", 404);
 
   const metadata = (agent.metadata as Record<string, unknown>) || {};
-  await db
+  const { error: updateErr } = await db
     .from("agent_registrations")
     .update({ metadata: { ...metadata, scan_roots: scanRoots } })
     .eq("id", agentId);
+  if (updateErr) return agentRecordFailure("set-scan-roots", agentId, updateErr);
 
   return json({ ok: true });
 }
