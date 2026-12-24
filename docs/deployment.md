@@ -209,8 +209,8 @@ There is no staging-to-production promotion. There is one production environment
 **Sandbox site (owner request 2026-11-11):** https://dam-sandbox.designflow.app
 runs the same code as production against the shared-db **preview** database
 (`publish-sandbox.yml`, every merge to `main`; Coolify app `popdam-sandbox`,
-image `ghcr.io/u2giants/popdam-frontend:sandbox-<full sha>`, pinned on each publish
-like production; DNS A record in Cloudflare). The workflow refuses a missing or
+image `ghcr.io/u2giants/popdam-frontend:sandbox`, not pinned because the pin token
+reaches only the production app; DNS A record in Cloudflare). The workflow refuses a missing or
 production key, runs the production lint gate, and passes only when the live
 `version.json` shows the merged commit; its `commit` value starts with `sandbox-`.
 It is for trying features safely, not a release step. Build variables:
