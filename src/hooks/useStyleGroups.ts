@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
-import { buildProductCategoryOrFilter } from "@/lib/product-category-filters";
-import { buildDamSearchFilters, fetchHybridSearchPage, getSearchMode, parseDamSearchFacets, keepAcrossFacetChange, sortByRank } from "@/lib/dam-search";
+import { buildProductCategoryOrFilter, cleanProductCategories } from "@/lib/product-category-filters";
+import { buildDamSearchFilters, expandFallbackTerms, fetchHybridSearchPage, getSearchMode, parseDamSearchFacets, keepAcrossFacetChange, sortByRank } from "@/lib/dam-search";
 import { sortByConceptThenRank } from "@/lib/search-concept-rank";
 import {
   clearStyleGroupRankedListCache,
@@ -368,33 +368,19 @@ export function useStyleGroupAssetCount(filters: AssetFilters, visibilityDate?: 
     queryKey: ["style-group-asset-count", filters, visibilityDate],
     enabled,
     queryFn: async () => {
-      const pageSize = 1000;
-      const minDate = visibilityDate ?? "2020-01-01";
-      let from = 0;
-      let total = 0;
-      const { ids: fullTextGroupIds, fallback: fallbackSearchFilter } = await resolveStyleGroupSearch(filters.search);
-
-      while (true) {
-        let query = supabase
-          .from("style_groups")
-          .select("asset_count")
-          .order("id", { ascending: true })
-          .range(from, from + pageSize - 1);
-
-        query = query.or(`latest_file_date.gte.${minDate},and(latest_file_date.is.null,asset_count.gt.0)`);
-        query = applyStyleGroupFilters(query, filters, fullTextGroupIds, fallbackSearchFilter);
-
-        const { data, error } = await query;
-        if (error) throw error;
-
-        const rows = data ?? [];
-        total += rows.reduce((sum, row) => sum + Number(row.asset_count ?? 0), 0);
-
-        if (rows.length < pageSize) break;
-        from += pageSize;
-      }
-
-      return total;
+      const { ids } = await resolveStyleGroupSearch(filters.search);
+      // `undefined` means the full-text RPC failed, so match on the ILIKE terms instead.
+      const fallbackTerms = ids === undefined ? await expandFallbackTerms(filters.search) : undefined;
+      // One summed read; the function applies the same rules as applyStyleGroupFilters (#470).
+      const { data, error } = await supabase.rpc("get_dam_style_group_asset_count", {
+        // It compares raw category names, so send only the ones the library accepts.
+        p_filters: { ...filters, productCategory: cleanProductCategories(filters.productCategory) },
+        p_min_date: visibilityDate ?? "2020-01-01",
+        p_search_ids: ids ?? undefined,
+        p_fallback_terms: fallbackTerms,
+      });
+      if (error) throw error;
+      return Number(data ?? 0);
     },
   });
 }
