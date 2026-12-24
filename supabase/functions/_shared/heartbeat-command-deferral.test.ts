@@ -23,7 +23,8 @@ describe("real heartbeat command deferral", () => {
     const assignments = [{ feature_key: "pdf_extraction", primary_model: "meta-direct/a", fallback_model: "z-ai/b" }];
     const old = { AI_TASK_MODELS: { pdf_extraction: "old/model" }, AI_MODEL_POOL: { openrouter: ["old/model", "z-ai/b"] } };
     const ai = async (allowed: string[]) =>
-      (await run({}, "windows-render", old, { central: { assignments, pool: [{ provider_endpoint: "openrouter", allowed_model_ids: allowed }] } })).response.config.ai;
+      (await run({}, "windows-render", old, { central: { assignments, pool: [{ provider_endpoint: "openrouter", allowed_model_ids: allowed }] } })).response
+        .config.ai;
     const ticked = await ai(["z-ai/b"]);
     expect(ticked.ai_task_models).toMatchObject({ pdf_extraction: "meta-direct/a", pdf_extraction_fallback: "z-ai/b" });
     expect(ticked.model_pool).toEqual({ openrouter: ["z-ai/b"] });
