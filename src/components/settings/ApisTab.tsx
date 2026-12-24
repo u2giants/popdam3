@@ -265,16 +265,19 @@ export function CharacterStatsSection() {
   const queryClient = useQueryClient();
   const [threshold, setThreshold] = useState(3);
 
-  const { data: charStats } = useQuery({
+  const { data: charStats, error: charStatsError } = useQuery({
     queryKey: ["character-stats"],
     queryFn: async () => {
-      const [{ count: total }, { count: priority }] = await Promise.all([
+      const [total, priority] = await Promise.all([
         // Counts come from the shared character list (core.character) and
         // PopDAM's usage table keyed by it (dam.character_usage, read via api.dam_character_usage), #1301.
         (supabase as any).schema("core").from("character").select("id", { count: "exact", head: true }).not("status", "in", "(archived,deleted)"),
         (supabase as any).schema("api").from("dam_character_usage").select("core_character_id", { count: "exact", head: true }).eq("is_priority", true),
       ]);
-      return { total: total ?? 0, priority: priority ?? 0 };
+      // supabase-js reports a failed read in `error`; never show it as zero (#1313).
+      const failed = total.error ?? priority.error;
+      if (failed) throw new Error(failed.message || "Character counts could not be read");
+      return { total: total.count ?? 0, priority: priority.count ?? 0 };
     },
   });
 
@@ -308,6 +311,9 @@ export function CharacterStatsSection() {
             {charStats?.total ?? "—"} total characters
           </Badge>
         </div>
+        {charStatsError && (
+          <p role="alert" className="text-xs text-destructive">Could not load character counts: {charStatsError.message}</p>
+        )}
         <div className="flex items-center gap-3">
           <Label className="text-xs whitespace-nowrap">Flag characters appearing in</Label>
           <Input

@@ -15,6 +15,8 @@ Predecessor handoffs (read for history, not for state): [2026-11-03T2208Z taggin
 
 ## STATUS (live state read 4:46 PM EST Nov 4, 2026 — re-read before acting)
 
+**December 24, 2026: the run is complete.** `ai-tag-parallel` completed on November 26, 2026 at 8:27 PM EST with nothing left to tag. Do not start or restart it. The table below is history.
+
 | # | Step | State | Evidence |
 |---|------|-------|----------|
 | P1 | Tagging rules built and live (group shot, paired labels, asset-type words, sheet facts, junk filter, named characters) | ✅ done (prior sessions) | PRs #691 #694–#697 #700 #710 #712 #721 merged; worker heartbeat `admin_config.WORKER_HEARTBEAT.sha = 4409e2d3` at 4:46 PM EST |

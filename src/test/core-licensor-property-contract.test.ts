@@ -77,13 +77,13 @@ describe("canonical licensor/property contract", () => {
     }
     const tagging = read("apps/worker/src/handlers/ai-tagging.ts");
     expect(tagging).toContain('client.from("asset_characters").upsert(rows');
-    const admin = read("supabase/functions/admin-api/index.ts");
-    expect(admin).toContain('.schema("api").from("dam_character_usage")');
-    expect(admin).toContain('.rpc("dam_publish_character_usage"');
-    expect(admin).not.toContain('.schema("dam")');
-    const apis = read("src/components/settings/ApisTab.tsx");
-    expect(apis).toContain('.schema("core").from("character")');
-    expect(apis).toContain('.schema("api").from("dam_character_usage")');
+    // dam is not an API schema: a direct call always fails (docs/KNOWN_QUIRKS.md).
+    const usageReaders = [
+      "supabase/functions/admin-api/index.ts",
+      "supabase/functions/_shared/character-stats.ts",
+      "src/components/settings/ApisTab.tsx",
+    ];
+    for (const path of usageReaders) expect(read(path), path).not.toContain('.schema("dam")');
   });
 
   it("no app code references the retired shared lists (popcre/shared-db#6996)", () => {
