@@ -181,6 +181,24 @@ rules, and do not treat their outliers as a companywide data rule.
   Hazan, 2026-12-20: "yes, store noted separately"). An older note whose author
   cannot be proven is shown to POP staff only and is never deleted for that reason.
 
+## What a factory may see and change on its own item
+
+**Settled by Albert Hazan, 2026-12-24 (chat):** he chose "A" when asked which
+POP-only details a factory may see and change on an item assigned to it.
+
+- **May not see or change:** POP's selling price, retail price, price levels A to
+  D and royalty code. He was offered an exception to keep the retail price
+  visible for tickets and packaging and did not add it.
+- **May see but not change:** the HTS number, whether the item is active, and the
+  licensing statuses.
+- **May not change:** the salesperson. Whether a factory may see that name was
+  not asked.
+- **May still change:** descriptions, dimensions, cartons, materials, pictures
+  and its own comments.
+- POP staff access does not change.
+- This covers the item itself. A factory still sees the RFQ quote it owns (see
+  [Who may see factory prices](rfq-pricing.md#who-may-see-factory-prices)).
+
 ## Source authority
 
 - The CRM's own customer classification is authoritative for whether a company

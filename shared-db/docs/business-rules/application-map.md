@@ -173,6 +173,7 @@ the decision and its authority in one topic.
 | Factory offering a sample nobody requested, New York asking a factory for a sample | [Four business flows](samples-inventory-and-shipping.md#four-business-flows) |
 | Shipping a sample that is on hold or cancelled | [Shipping](samples-inventory-and-shipping.md#shipping) |
 | What a factory may see about other factories, factories quoting the same RFQ, factory notes on RFQ cells | [Factories never see each other](customers-contacts-and-organizations.md#factories-never-see-each-other) |
+| What a factory may see or change on its own item: selling price, retail price, price levels, royalty, HTS number, active status, licensing status | [What a factory may see and change on its own item](customers-contacts-and-organizations.md#what-a-factory-may-see-and-change-on-its-own-item) |
 | For Customer on an item, which customers can be picked, customer name length limit | [The For Customer field on an item](customers-contacts-and-organizations.md#the-for-customer-field-on-an-item) |
 | Deactivated factory locked out, what the item and tracking services may read about a factory or factory contact | [Factory status and sign-in lockout](customers-contacts-and-organizations.md#factory-status-and-sign-in-lockout) |
 | Prospect on or off, reactivate a potential customer, prospects on an RFQ | [Switching a Potential Customer on or off](customers-contacts-and-organizations.md#switching-a-potential-customer-on-or-off) |
