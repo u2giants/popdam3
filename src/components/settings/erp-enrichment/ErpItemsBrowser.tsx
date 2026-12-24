@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useMemo } from "react";
 import { getMg01Desc, getMg02Desc, getMg03Desc } from "@/lib/mg-lookup";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAdminApi } from "@/hooks/useAdminApi";
@@ -64,7 +64,7 @@ export function ErpItemsBrowser() {
     }),
   });
 
-  const items: any[] = data?.items || [];
+  const items: any[] = useMemo(() => data?.items || [], [data?.items]);
   const total = data?.total ?? 0;
   const totalPages = data?.total_pages ?? 1;
 

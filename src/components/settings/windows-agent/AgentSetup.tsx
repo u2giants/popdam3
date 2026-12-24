@@ -132,6 +132,8 @@ export function WindowsAgentSetup() {
       setRenderConcurrency(getConfigVal("WINDOWS_AGENT_RENDER_CONCURRENCY") || "6");
       setInitialized(true);
     }
+    // getConfigVal only reads configData, which is listed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [configData, initialized]);
 
   const saveMutation = useMutation({
