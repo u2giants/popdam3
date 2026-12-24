@@ -20,7 +20,7 @@ Worker liveness is independent of operation length: `startHeartbeatTimer()` (`ap
 `sg-embed-search` only reports PopSG coverage (#706). PopSG picture vectors come from the edge-dev GPU poller's PopSG lane through `claim_sg_search_embedding_documents`, `upsert_sg_search_embedding` and `mark_sg_search_embedding_error`; see `apps/image-embed-worker/README.md`. It used to embed file names through the text tower, which wrote the wrong modality and could not separate real searches from nonsense.
 
 **Authoritative code locations:**
-- Orchestrator: `apps/worker/src/operation-loop.ts` (Railway)
+- Orchestrator: `apps/worker/src/operation-loop.ts` (Railway); what happens before a batch (stale runs, resume, queue, choosing the job) is in `operation-schedule.ts`, one job's batches in `operation-run.ts`, sending paid provider batches in `operation-submission.ts`, and which handler runs in `operation-dispatch.ts`
 - Operation definitions: `supabase/functions/_shared/operation-constants.ts`
 - Railway-native handlers: `apps/worker/src/handlers/` — AI tagging, style groups, relink-orphaned, ERP, tag propagation
 - Admin-api handlers (called by Railway via HTTP): `supabase/functions/_shared/admin-handlers/` — metadata reprocessing, SKU backfill, some ERP ops
@@ -141,7 +141,7 @@ The conflict map is checked in **four** places:
    "new-job-key":    ["existing-job-that-shares-table"],
    "existing-job":   [...existingConflicts, "new-job-key"],
    ```
-4. Add a handler. For Railway-native ops (no edge function involvement), add a handler file in `apps/worker/src/handlers/`, import it in `operation-loop.ts`, and wire `mergeProgress` and `buildResultMessage` cases. For ops that call through admin-api, add the handler in `supabase/functions/_shared/admin-handlers/` and register the route in `admin-api/index.ts`. Update `OP_ACTIONS` in `operation-constants.ts` for admin-api-routed ops.
+4. Add a handler. For Railway-native ops (no edge function involvement), add a handler file in `apps/worker/src/handlers/`, import it in `operation-dispatch.ts`, and wire `mergeProgress` and `buildResultMessage` cases. For ops that call through admin-api, add the handler in `supabase/functions/_shared/admin-handlers/` and register the route in `admin-api/index.ts`. Update `OP_ACTIONS` in `operation-constants.ts` for admin-api-routed ops.
 5. Update the job inventory table above.
 6. Update this doc.
 

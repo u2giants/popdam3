@@ -1,7 +1,7 @@
 /** #5609 application-owned derived-row repair. Dry-run unless --apply. */
 import { appendFileSync, closeSync, fsyncSync, mkdirSync, openSync, writeSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { resolve } from "node:path";
+import { isAbsolute, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 export class SafeRepairFailure extends Error {
@@ -158,7 +158,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   let fd, created = false, receipt;
   const backupHash = createHash("sha256");
   try {
-    if (!packet || !packet.startsWith("/")) throw new SafeRepairFailure("PRIVATE_PACKET_CONFIGURATION");
+    if (!packet || !isAbsolute(packet)) throw new SafeRepairFailure("PRIVATE_PACKET_CONFIGURATION");
     // Exclusive creation refuses an existing path/symlink; credentials never enter files.
     mkdirSync(packet, { mode: 0o700 }); created = true;
     fd = openSync(`${packet}/before-and-after.jsonl`, "wx", 0o600);

@@ -8,7 +8,7 @@
 
 import { err, formatPostgrestError, json, optionalString, requireString, serviceClient } from "../admin-utils.ts";
 import { redactAdminConfigValues } from "../admin-config-secret.ts";
-import { agentRecordFailure } from "../agent-metadata.ts";
+import { agentRecordFailure, changeAgentRecord, changeAllAgentRecords } from "../agent-metadata.ts";
 import { generatePairingCode } from "../pairing-code.ts";
 import { shouldFlagWindowsRenderers } from "../agent-update-scope.ts";
 
@@ -184,14 +184,12 @@ export async function handleTriggerScan(
   for (const a of agents || []) {
     const metadata = (a.metadata as Record<string, unknown>) || {};
     if (metadata.force_stop === true || metadata.scan_abort === true) {
-      const { error: clearErr } = await db
-        .from("agent_registrations")
-        .update({
-          metadata: { ...metadata, scan_abort: false, force_stop: false },
-        })
-        .eq("id", a.id);
-      if (clearErr) return agentRecordFailure("trigger-scan", a.id, clearErr);
-      anyCleared = true;
+      const cleared = await changeAgentRecord(db, "trigger-scan", a.id, { set: { scan_abort: false, force_stop: false } });
+      if (cleared instanceof Response) {
+        if (cleared.status !== 404) return cleared;
+      } else {
+        anyCleared = true;
+      }
     }
   }
 
@@ -218,21 +216,8 @@ export async function handleStopScan(_body: Record<string, unknown>) {
   const db = serviceClient();
   const now = new Date().toISOString();
 
-  const { data: agents, error: agentsErr } = await db
-    .from("agent_registrations")
-    .select("id, metadata");
-  if (agentsErr) return err(agentsErr.message, 500);
-
-  for (const a of agents || []) {
-    const metadata = (a.metadata as Record<string, unknown>) || {};
-    const { error: updateErr } = await db
-      .from("agent_registrations")
-      .update({
-        metadata: { ...metadata, scan_requested: false, scan_abort: true, force_stop: true },
-      })
-      .eq("id", a.id);
-    if (updateErr) return err(updateErr.message, 500);
-  }
+  const failed = await changeAllAgentRecords(db, "stop-scan", { set: { scan_requested: false, scan_abort: true, force_stop: true } });
+  if (failed) return failed;
 
   // Force progress out of stale "running" state
   const { data: progressRow, error: progressFetchErr } = await db
@@ -288,19 +273,8 @@ export async function handleStopScan(_body: Record<string, unknown>) {
 
 export async function handleResumeScanning() {
   const db = serviceClient();
-  const { data: agents, error: agentsErr } = await db
-    .from("agent_registrations")
-    .select("id, metadata");
-  if (agentsErr) return agentRecordFailure("resume-scanning", "all", agentsErr);
-
-  for (const a of agents || []) {
-    const metadata = (a.metadata as Record<string, unknown>) || {};
-    const { error: updateErr } = await db
-      .from("agent_registrations")
-      .update({ metadata: { ...metadata, scan_abort: false, force_stop: false } })
-      .eq("id", a.id);
-    if (updateErr) return agentRecordFailure("resume-scanning", a.id, updateErr);
-  }
+  const failed = await changeAllAgentRecords(db, "resume-scanning", { set: { scan_abort: false, force_stop: false } });
+  if (failed) return failed;
 
   return json({ ok: true });
 }
@@ -342,23 +316,8 @@ export async function handleResetScanState() {
     .eq("key", "SCAN_CHECKPOINT");
   if (checkpointErr) return err(checkpointErr.message, 500);
 
-  const { data: agents, error: agentsErr } = await db
-    .from("agent_registrations")
-    .select("id, metadata");
-  if (agentsErr) return err(agentsErr.message, 500);
-
-  for (const a of agents || []) {
-    const metadata = (a.metadata as Record<string, unknown>) || {};
-    if (metadata.scan_abort || metadata.scan_requested || metadata.force_stop) {
-      const { error: updateErr } = await db
-        .from("agent_registrations")
-        .update({
-          metadata: { ...metadata, scan_abort: false, scan_requested: false, force_stop: false },
-        })
-        .eq("id", a.id);
-      if (updateErr) return err(updateErr.message, 500);
-    }
-  }
+  const failed = await changeAllAgentRecords(db, "reset-scan-state", { set: { scan_abort: false, scan_requested: false, force_stop: false } });
+  if (failed) return failed;
 
   return json({ ok: true });
 }
@@ -745,29 +704,10 @@ export async function handleTriggerAgentUpdate(
     return json({ ok: true, request_id: requestId, requested_at: requestedAt });
   }
 
-  const { data: windowsAgents, error: agentsErr } = await db
-    .from("agent_registrations")
-    .select("id, metadata")
-    .eq("agent_type", "windows-render");
-  if (agentsErr) return agentRecordFailure("trigger-agent-update", "all windows-render", agentsErr);
-
-  if (windowsAgents && windowsAgents.length > 0) {
-    for (const agent of windowsAgents) {
-      const meta = (agent.metadata as Record<string, unknown>) || {};
-      const { error: updateErr } = await db
-        .from("agent_registrations")
-        .update({
-          metadata: {
-            ...meta,
-            trigger_update: true,
-            update_requested_by: actorId,
-            update_requested_at: requestedAt,
-          },
-        })
-        .eq("id", agent.id);
-      if (updateErr) return agentRecordFailure("trigger-agent-update", agent.id, updateErr);
-    }
-  }
+  const failed = await changeAllAgentRecords(db, "trigger-agent-update", {
+    set: { trigger_update: true, update_requested_by: actorId, update_requested_at: requestedAt },
+  }, "windows-render");
+  if (failed) return failed;
 
   return json({ ok: true, request_id: requestId, requested_at: requestedAt });
 }
@@ -880,28 +820,10 @@ export async function handleSetAgentCommand(
   }
 
   const db = serviceClient();
-  const { data: agent, error: agentErr } = await db
-    .from("agent_registrations")
-    .select("metadata")
-    .eq("id", agentId)
-    .maybeSingle();
-
-  if (agentErr) return agentRecordFailure("set-agent-command", agentId, agentErr);
-  if (!agent) return err("Agent not found", 404);
-
-  const meta = (agent.metadata as Record<string, unknown>) || {};
-  const { error: updateErr } = await db
-    .from("agent_registrations")
-    .update({
-      metadata: {
-        ...meta,
-        [command]: true,
-        command_requested_by: userId,
-        command_requested_at: new Date().toISOString(),
-      },
-    })
-    .eq("id", agentId);
-  if (updateErr) return agentRecordFailure("set-agent-command", agentId, updateErr);
+  const saved = await changeAgentRecord(db, "set-agent-command", agentId, {
+    set: { [command]: true, command_requested_by: userId, command_requested_at: new Date().toISOString() },
+  });
+  if (saved instanceof Response) return saved;
 
   return json({ ok: true, command, queued_at: new Date().toISOString() });
 }

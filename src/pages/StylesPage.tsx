@@ -1,7 +1,7 @@
 import { VendorStatisticsPanel } from "@/components/orders/VendorStatisticsPanel";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type InfiniteData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { CellValueChangedEvent, ColDef, ColumnState, DefaultMenuItem, GetContextMenuItemsParams, GridReadyEvent, MenuItemDef } from "ag-grid-community";
+import type { CellValueChangedEvent, ColDef, ColumnState, DefaultMenuItem, GetContextMenuItemsParams, GridReadyEvent, MenuItemDef, RowStyle } from "ag-grid-community";
 import { AllCommunityModule, ModuleRegistry } from "ag-grid-community";
 import { AllEnterpriseModule, LicenseManager } from "ag-grid-enterprise";
 import { AgGridReact } from "ag-grid-react";
@@ -94,7 +94,7 @@ export default function StylesPage() {
   const savedViews = savedViewsQuery.data ?? [];
   const activeView = savedViews.find((view) => view.id === activeViewId) ?? null;
   const rows = useMemo(() => flattenMasterDataPages(rowsQuery.data?.pages ?? []), [rowsQuery.data?.pages]);
-  const { fetchNextPage, hasNextPage, isFetchingNextPage, isFetchNextPageError } = rowsQuery;
+  const { fetchNextPage, hasNextPage, isFetchingNextPage } = rowsQuery;
 
   useEffect(() => {
     if (shouldAutoFetchMasterDataNextPage(Boolean(hasNextPage), isFetchingNextPage, rowsQuery.isError)) {
@@ -1239,7 +1239,7 @@ export default function StylesPage() {
               }
             }}
             getRowId={(params) => params.data.id}
-            getRowStyle={(params) => {
+            getRowStyle={(params): RowStyle | undefined => {
               if (normalizedGridSearch && params.data) {
                 if (params.data.id === currentMatchId) {
                   return { backgroundColor: "#fde68a", color: "#78350f", boxShadow: "inset 4px 0 #f59e0b, inset 0 0 0 2px #f59e0b" };

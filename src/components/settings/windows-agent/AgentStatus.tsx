@@ -5,9 +5,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import { Monitor, Download, RefreshCw, AlertTriangle, Trash2, X, ArrowUpCircle } from "lucide-react";
+import { Monitor, RefreshCw, AlertTriangle, Trash2, ArrowUpCircle } from "lucide-react";
 
-export function WindowsAgentStatus({ pollFast }: { pollFast?: boolean }) {
+export function WindowsAgentStatus() {
   const { call } = useAdminApi();
   const queryClient = useQueryClient();
 
@@ -182,11 +182,11 @@ export function WindowsAgentStatus({ pollFast }: { pollFast?: boolean }) {
                     {currentVersion && (
                       <div className="flex items-center gap-2 flex-wrap">
                         Version: <Badge variant="outline" className="text-[10px] h-5">{currentVersion}</Badge>
-                        {(meta?.last_updated_at || meta?.started_at) && (
+                        {meta?.last_updated_at || meta?.started_at ? (
                           <span className="text-muted-foreground">
                             deployed {new Date((meta?.last_updated_at ?? meta?.started_at) as string).toLocaleString()}
                           </span>
-                        )}
+                        ) : null}
                         {updateAvailable && latestVersion && (
                           <Badge variant="secondary" className="text-[10px] h-5 gap-1 text-[hsl(var(--warning))]">
                             <ArrowUpCircle className="h-3 w-3" />

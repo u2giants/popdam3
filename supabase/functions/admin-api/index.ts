@@ -1,4 +1,3 @@
-import { createClient } from "../_shared/supabase-js.ts";
 import { authenticateUser as sharedAuthenticateUser, requireAdmin } from "../_shared/admin-auth.ts";
 import {
   countAssetsMatchingExclusion,
@@ -8,7 +7,7 @@ import {
   saveIngestionRules,
 } from "../_shared/admin-handlers/ingestion-rules-handlers.ts";
 import { corsServe, err, json } from "../_shared/http.ts";
-import { agentRecordFailure } from "../_shared/agent-metadata.ts";
+import { changeAgentRecord, changeAllAgentRecords } from "../_shared/agent-metadata.ts";
 import { findRunningConflict } from "../_shared/operation-constants.ts";
 import { serviceClient } from "../_shared/service-client.ts";
 import { isAllowedThumbnailUrl, optionalString, requireString } from "../_shared/validators.ts";
@@ -18,6 +17,7 @@ import { unpooledAssignments } from "../_shared/model-pool-core.ts";
 import { isAdminConfigSecretKey, redactAdminConfigSecret } from "../_shared/admin-config-secret.ts";
 import { CENTRAL_KEY_CONFIG_NAMES, CENTRAL_PROVIDER_KEY_NAMES, centralKeyError, loadCentralPopdamKeys } from "../_shared/shared-ai-config.ts";
 import { requiredAuth } from "../_shared/admin-action-access.ts";
+import { findAccountIdsByEmail, revokeInvitation } from "../_shared/invite-revocation.ts";
 
 // ── Extracted handler modules ───────────────────────────────────────
 import {
@@ -381,6 +381,18 @@ async function handleInviteUser(
 
   const db = serviceClient();
 
+  // An invitation only takes effect when an account is created, so one for a
+  // person who already has an account would stay pending forever (#2033).
+  let accountIds: string[];
+  try {
+    accountIds = await findAccountIdsByEmail(db, email);
+  } catch (e) {
+    return err(`Could not check for an existing account: ${(e as Error).message}`, 500);
+  }
+  if (accountIds.length > 0) {
+    return err("This person already has an account. Change their access in the user list.", 409);
+  }
+
   const { data: existing } = await db
     .from("invitations")
     .select("id, accepted_at")
@@ -441,46 +453,7 @@ async function handleListInvites() {
 // ── Route: revoke-invite ────────────────────────────────────────────
 
 async function handleRevokeInvite(body: Record<string, unknown>) {
-  const invitationId = requireString(body, "invitation_id");
-  const db = serviceClient();
-
-  const { data: invite } = await db
-    .from("invitations")
-    .select("email, accepted_at")
-    .eq("id", invitationId)
-    .single();
-
-  if (!invite) return err("Invitation not found", 404);
-  if (invite.accepted_at) {
-    return err("Cannot revoke an already accepted invitation");
-  }
-
-  const { error } = await db
-    .from("invitations")
-    .delete()
-    .eq("id", invitationId);
-
-  if (error) return err(error.message, 500);
-
-  // Also delete the pending auth user so they can't sign in with the invite link
-  const adminClient = createClient(
-    Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-    { auth: { autoRefreshToken: false, persistSession: false } },
-  );
-  const { data: profile } = await db
-    .from("profiles")
-    .select("user_id")
-    .eq("email", invite.email)
-    .maybeSingle();
-  if (profile?.user_id) {
-    const { error: deleteErr } = await adminClient.auth.admin.deleteUser(profile.user_id);
-    if (deleteErr) {
-      console.warn("Failed to delete auth user during invite revocation (non-fatal):", deleteErr.message);
-    }
-  }
-
-  return json({ ok: true });
+  return await revokeInvitation(serviceClient(), requireString(body, "invitation_id"));
 }
 
 // ── Route: list-users ───────────────────────────────────────────────
@@ -727,53 +700,12 @@ async function handleTriggerWindowsUpdate(
 ) {
   const agentId = optionalString(body, "agent_id");
   const db = serviceClient();
+  const change = { set: { trigger_update: true, update_requested_by: userId, update_requested_at: new Date().toISOString() } };
 
-  if (agentId) {
-    const { data: agent, error: agentErr } = await db
-      .from("agent_registrations")
-      .select("metadata")
-      .eq("id", agentId)
-      .maybeSingle();
-
-    if (agentErr) return agentRecordFailure("trigger-windows-update", agentId, agentErr);
-    if (!agent) return err("Agent not found", 404);
-
-    const metadata = (agent.metadata as Record<string, unknown>) || {};
-    const { error: updateErr } = await db
-      .from("agent_registrations")
-      .update({
-        metadata: {
-          ...metadata,
-          trigger_update: true,
-          update_requested_by: userId,
-          update_requested_at: new Date().toISOString(),
-        },
-      })
-      .eq("id", agentId);
-    if (updateErr) return agentRecordFailure("trigger-windows-update", agentId, updateErr);
-  } else {
-    const { data: agents, error: agentsErr } = await db
-      .from("agent_registrations")
-      .select("id, metadata")
-      .eq("agent_type", "windows-render");
-    if (agentsErr) return agentRecordFailure("trigger-windows-update", "all windows-render", agentsErr);
-
-    for (const a of agents || []) {
-      const metadata = (a.metadata as Record<string, unknown>) || {};
-      const { error: updateErr } = await db
-        .from("agent_registrations")
-        .update({
-          metadata: {
-            ...metadata,
-            trigger_update: true,
-            update_requested_by: userId,
-            update_requested_at: new Date().toISOString(),
-          },
-        })
-        .eq("id", a.id);
-      if (updateErr) return agentRecordFailure("trigger-windows-update", a.id, updateErr);
-    }
-  }
+  const failed = agentId
+    ? await changeAgentRecord(db, "trigger-windows-update", agentId, change)
+    : await changeAllAgentRecords(db, "trigger-windows-update", change, "windows-render");
+  if (failed instanceof Response) return failed;
 
   return json({ ok: true });
 }

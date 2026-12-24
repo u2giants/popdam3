@@ -23,12 +23,20 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Count the affected invitations | ⬜ open | lead-only | none yet |
-| 2 | Make revoke check the account first | ⬜ open | lead-only | none yet |
-| 3 | Show the result on the Users screen | ⬜ open | helper-ok | none yet |
-| 4 | Refuse invitations for existing accounts | ⬜ open | helper-ok | none yet |
-| 5 | Mark invitations accepted for single sign-on | ⬜ open | lead-only | none yet |
+| 1 | Count the affected invitations | ✅ done | lead-only | December 24, 2026, production, read-only: 29 invitations, 4 pending, and none of the 4 has an account. Nothing needs correcting today |
+| 2 | Make revoke check the account first | 🟡 in the first pull request | lead-only | `supabase/functions/_shared/invite-revocation.ts` and its tests |
+| 3 | Show the result on the Users screen | 🟡 in the first pull request | helper-ok | `src/test/invitation-section.test.tsx`; screenshot comes with step 6 |
+| 4 | Refuse invitations for existing accounts | 🟡 in the first pull request | helper-ok | test `invite refuses an existing account` |
+| 5 | Mark invitations accepted for single sign-on | 🟡 pull request open, merges after the first | lead-only | popcre/shared-db#8227, pull request popcre/shared-db#8230. No rows need correcting (step 1) |
 | 6 | Prove it live | ⬜ open | lead-only | none yet |
+
+**Found while building (December 24, 2026):**
+
+- Sending an invitation creates no account, and signing up by email or Google marks the invitation accepted at once. A pending invitation with a matching account is therefore nearly always a person who joined another way. For step 6 this means a newly sent invitation has no unused account to remove.
+- No clock margin is used in the `created_at` check. The invitation is written before its account can exist, so a margin could only delete an older account.
+- Accounts made through Authentik have an `email` identity. Only `app_metadata` tells them apart, so the check reads both.
+- The account is deleted before the invitation, so a failed deletion leaves the invitation listed and can be tried again.
+- The screen has a third message, "Invitation cancelled.", for the usual case where no account exists.
 
 ## 1. The goal
 
