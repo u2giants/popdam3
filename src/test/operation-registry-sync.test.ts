@@ -18,7 +18,7 @@ import {
   OP_LANES as workerLanes,
 } from "../../apps/worker/vendor/operation-policy.js";
 
-const workerSource = readFileSync("apps/worker/src/operation-loop.ts", "utf8").replace(/\r\n/g, "\n");
+const workerSource = readFileSync("apps/worker/src/operation-dispatch.ts", "utf8").replace(/\r\n/g, "\n");
 
 describe("operation registry symmetry", () => {
   it("every conflict entry is symmetric in all three registries", () => {
