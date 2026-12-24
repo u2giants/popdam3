@@ -66,8 +66,8 @@ const tableQuery = (table: string) => {
           if (table === "admin_config") state.adminConfigReads += 1;
           return state.configError ? { data: null, error: state.configError } : { data: table === "admin_config" ? state.config : [], error: null };
         },
-        eq: () => table === "dam_search_documents" ? query :
-          Object.assign(Promise.resolve({ data: table === "user_roles" ? state.roles : [] }), {
+        eq: () =>
+          table === "dam_search_documents" ? query : Object.assign(Promise.resolve({ data: table === "user_roles" ? state.roles : [] }), {
             maybeSingle: async () => ({ data: null, error: null }),
           }),
       };
