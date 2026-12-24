@@ -143,7 +143,7 @@ npm run build
 
 ```bash
 cd apps/popdam-helper
-npm install
+npm ci               # exact versions from package-lock.json
 npm run dev          # electron-vite dev (opens Electron window)
 npm run typecheck
 npm run build        # electron-vite build

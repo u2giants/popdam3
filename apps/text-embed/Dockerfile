@@ -8,10 +8,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates curl \
   && rm -rf /var/lib/apt/lists/*
 
-# CPU-only torch keeps the image small; the VPS has no GPU.
-RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
+# Exact versions with hashes. requirements.txt names the CPU-only torch index:
+# it keeps the image small, and the VPS has no GPU.
 COPY requirements.txt ./
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --require-hashes -r requirements.txt
 
 # Bake the model into the image so a restart never depends on Hugging Face.
 ENV HF_HOME=/opt/hf
@@ -33,7 +33,7 @@ CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8090", "--workers", 
 
 FROM runtime AS test
 COPY requirements-dev.txt test_main.py ./
-RUN pip install --no-cache-dir -r requirements-dev.txt
+RUN pip install --no-cache-dir --require-hashes -r requirements-dev.txt
 RUN PYTHONDONTWRITEBYTECODE=1 python -m pytest -q test_main.py && touch /tmp/tests-passed
 
 FROM runtime
