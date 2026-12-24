@@ -136,6 +136,47 @@ export function sqlJson(value) {
   return `${sqlText(JSON.stringify(value))}::jsonb`;
 }
 
+// ---------------------------------------------------------------------------------
+// Staging inserts (shared-db #8154)
+//
+// A VALUES list makes every batch a NEW statement: pg_stat_statements kept the text of
+// each one, up to 2.4 million characters, and every read of that view then spilled
+// hundreds of MB to disk. One JSON literal per batch is one constant, so every batch of a
+// table is the same short statement.
+// ---------------------------------------------------------------------------------
+
+const STAGE_BATCH = 300;
+
+// Each row is an array in column order. Scalars travel as strings and Postgres casts them to
+// the declared column type, exactly as it cast the old literals; a jsonb column travels
+// as is. The number and UUID refusals are the emitters' own.
+function stageValue(type, value) {
+  if (type === "uuid") {
+    sqlUuid(value);
+    return String(value);
+  }
+  if (type === "jsonb") return value;
+  if (value === null || value === undefined) return null;
+  if (["numeric", "smallint", "integer", "bigint"].includes(type)) return sqlNumber(value);
+  return String(value);
+}
+
+/** INSERT rows into a staging table, `columns` being [name, Postgres type] pairs. */
+export function stageInsertSql(table, columns, rows) {
+  const names = columns.map(([column]) => column).join(", ");
+  const selected = columns.map(([, type], n) => (type === "jsonb" ? `r->${n}` : `(r->>${n})::${type}`)).join(", ");
+  const statements = [];
+  for (let start = 0; start < rows.length; start += STAGE_BATCH) {
+    const payload = rows
+      .slice(start, start + STAGE_BATCH)
+      .map((row) => columns.map(([column, type]) => stageValue(type, row[column])));
+    statements.push(
+      `insert into ${table} (${names})\nselect ${selected}\n  from jsonb_array_elements(${sqlText(JSON.stringify(payload))}::jsonb) as r;`,
+    );
+  }
+  return statements.join("\n");
+}
+
 /** Emit one VALUES row from a column->emitter spec, in the spec's column order. */
 export function sqlRow(spec, row) {
   return `(${spec.map(([, emit, key]) => emit(row[key])).join(", ")})`;
