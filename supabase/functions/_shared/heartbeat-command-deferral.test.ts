@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { pickWindowsNasPassword } from "./windows-nas-password.ts";
 import { snapshotCommands } from "./snapshot-requests.ts";
 import { modelPoolRefusal, unpooledAssignments } from "./model-pool-core.ts";
-import { isPdfBackfillAutoRecheckDue, pdfBackfillAfterRecheck, pdfBackfillAgentType } from "./pdf-backfill-state.ts";
+import { isPdfBackfillAutoRecheckDue, isPopSgPdfRestartDue, pdfBackfillAfterRecheck, pdfBackfillAgentType } from "./pdf-backfill-state.ts";
 import { pdfVisionModels } from "./pdf-vision-models.ts";
 
 // Execute the real heartbeat against an in-memory Supabase query interface.
@@ -105,6 +105,7 @@ async function run(body: Record<string, unknown>, agentType = "windows-render", 
     "unpooledAssignments",
     "modelPoolRefusal",
     "isPdfBackfillAutoRecheckDue",
+    "isPopSgPdfRestartDue",
     "pdfVisionModels",
     "pdfBackfillAfterRecheck",
     "pdfBackfillAgentType",
@@ -123,6 +124,7 @@ async function run(body: Record<string, unknown>, agentType = "windows-render", 
     unpooledAssignments,
     modelPoolRefusal,
     isPdfBackfillAutoRecheckDue,
+    isPopSgPdfRestartDue,
     pdfVisionModels,
     pdfBackfillAfterRecheck,
     pdfBackfillAgentType,
@@ -147,6 +149,17 @@ describe("real heartbeat command deferral", () => {
     for (const flag of ["trigger_update", "force_restart", "force_apply_update", "force_stop_jobs"]) expect(updates[0].payload.metadata[flag]).toBe(true);
     expect(updates[0].payload.metadata.update_requested_by).toBe("admin");
     expect(writes.filter((x) => x.table === "admin_config")).toEqual([]);
+  });
+  it("restarts a finished PopSG PDF run after a later crawl, from the Windows agent only", async () => {
+    const config = {
+      POPSG_PDF_BACKFILL: { status: "completed", started_at: "2026-12-10T20:03:56Z", processed: 1 },
+      STYLE_GUIDE_CRAWL_REQUEST: { status: "completed", completed_at: "2026-12-24T03:07:33Z" },
+    };
+    const restarts = async (agentType: string) => (await run({}, agentType, config)).writes.filter((x) => x.filters.key === "POPSG_PDF_BACKFILL");
+    const [restart] = await restarts("windows-render");
+    expect(restart.payload.value).toMatchObject({ status: "running", processed: 0, auto_started: true });
+    expect(restart.filters["value->>status"]).toBe("completed");
+    expect(await restarts("bridge")).toEqual([]);
   });
   it("does not claim stale audit preview during deferral", async () => {
     const { writes } = await run(request(), "windows-render", {

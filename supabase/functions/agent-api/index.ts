@@ -75,6 +75,7 @@ import {
   isPdfBackfillComplete,
   isPdfRescanMode,
   isPdfRescanQuietHour,
+  isPopSgPdfRestartDue,
   pdfBackfillAfterRecheck,
   pdfBackfillAgentType,
 } from "../_shared/pdf-backfill-state.ts";
@@ -292,6 +293,7 @@ const HEARTBEAT_CONFIG_KEYS_WINDOWS = [
   "PDF_TEXT_SAMPLE_REQUEST",
   "PDF_BACKFILL", // windows is now the primary full-library backfill processor
   "POPSG_PDF_BACKFILL", // trigger_popsg_pdf_backfill reads this key; absent = command always false
+  "STYLE_GUIDE_CRAWL_REQUEST", // a crawl finished after the last PopSG PDF run restarts it (#107)
   "PDF_EXTRACTION_CONFIG",
   // The six AI provider keys are NOT admin_config keys: they come only from the
   // central sealed store (core.ai_app_provider_key) — see loadCentralPopdamKeys.
@@ -473,6 +475,28 @@ async function handleHeartbeat(
     const { data: zPass, error: zPassErr } = await db.rpc("get_render_z_nas_password");
     if (zPassErr) console.error("get_render_z_nas_password failed:", zPassErr.message);
     else configMap.WINDOWS_AGENT_NAS_PASS = pickWindowsNasPassword(zPass, configMap.WINDOWS_AGENT_NAS_PASS);
+
+    // Each finished PopSG crawl can add or change PDFs. Restart a finished extraction once
+    // per crawl; the claim call finds the new or changed ones and completes at once if none.
+    if (isPopSgPdfRestartDue(configMap.POPSG_PDF_BACKFILL, configMap.STYLE_GUIDE_CRAWL_REQUEST)) {
+      const nowIso = new Date().toISOString();
+      const next = {
+        ...(configMap.POPSG_PDF_BACKFILL as Record<string, unknown>),
+        status: "running",
+        started_at: nowIso,
+        completed_at: null,
+        processed: 0,
+        refused: 0,
+        auto_started: true,
+      };
+      const { data: moved, error: moveErr } = await db.from("admin_config")
+        .update({ value: next, updated_at: nowIso })
+        .eq("key", "POPSG_PDF_BACKFILL")
+        .eq("value->>status", "completed")
+        .select("key");
+      if (moveErr) console.error("PopSG PDF auto-restart failed:", moveErr.message);
+      else if (moved?.length) configMap.POPSG_PDF_BACKFILL = next;
+    }
   }
 
   // Spaces
