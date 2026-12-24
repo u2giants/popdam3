@@ -354,8 +354,8 @@ export function AgentStatusSection() {
                   </div>
                   <div className="text-xs text-muted-foreground space-y-1 font-mono">
                     <div>Last heartbeat: {agent.last_heartbeat ? new Date(agent.last_heartbeat as string).toLocaleString() : "never"}</div>
-                    {agent.last_error && <div className="text-destructive">Last error: {agent.last_error as string}</div>}
-                    {agent.key_preview && <div>Key hash: {agent.key_preview as string}</div>}
+                    {agent.last_error ? <div className="text-destructive">Last error: {agent.last_error as string}</div> : null}
+                    {agent.key_preview ? <div>Key hash: {agent.key_preview as string}</div> : null}
                   </div>
 
                   {/* Version management section */}
@@ -364,12 +364,12 @@ export function AgentStatusSection() {
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-muted-foreground">Installed:</span>
                         <Badge variant="outline" className="text-[10px] h-5 font-mono">v{currentVersion}</Badge>
-                        {vi?.image_tag && vi.image_tag !== `v${currentVersion}` && vi.image_tag !== currentVersion && (
+                        {vi?.image_tag && vi.image_tag !== `v${currentVersion}` && vi.image_tag !== currentVersion ? (
                           <Badge variant="secondary" className="text-[10px] font-mono h-5">{vi.image_tag as string}</Badge>
-                        )}
-                        {vi?.build_sha && (
+                        ) : null}
+                        {vi?.build_sha ? (
                           <span className="text-[10px] text-muted-foreground font-mono">sha:{(vi.build_sha as string).slice(0, 7)}</span>
-                        )}
+                        ) : null}
                         {deployedAt && (
                           <span className="text-muted-foreground">
                             last seen {new Date(deployedAt).toLocaleString()}
@@ -418,9 +418,9 @@ export function AgentStatusSection() {
                     )}
                   </div>
 
-                  {agent.last_counters && (
+                  {agent.last_counters ? (
                     <ScanCounters counters={agent.last_counters as Record<string, number>} />
-                  )}
+                  ) : null}
                   {agent.status === "online" && agent.type === "bridge" && (
                     <AgentUpdateControls
                       agentId={agent.id as string}

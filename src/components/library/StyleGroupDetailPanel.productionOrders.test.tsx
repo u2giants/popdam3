@@ -7,7 +7,7 @@ import { fetchStyleProductionOrders } from "@/lib/productionOrders";
 
 const h = vi.hoisted(() => {
   const tables: Record<string, Array<Record<string, unknown>>> = {};
-  const rpcMock = vi.fn(async () => ({ data: [] as unknown[], error: null as unknown }));
+  const rpcMock = vi.fn(async () => ({ data: [] as unknown[] | null, error: null as unknown }));
   const makeChain = (rows: () => Array<Record<string, unknown>> | null): Record<string, unknown> => {
     const chain: Record<string, unknown> = {};
     for (const m of ["select", "eq", "order", "limit", "in", "or", "not", "is"]) {
