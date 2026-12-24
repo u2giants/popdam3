@@ -55,6 +55,8 @@ def main() -> None:
     executor = load("exception_executor_pg_test", ROOT / "scripts/orderlist-settled-exception-executor.py")
     fixture = load("exception_writer_fixture_pg_test", ROOT / "scripts/test-orderlist-source-disposition-writer.py")
     if DATABASE_URL:
+        if psql("select current_database();").strip() != DATABASE:
+            raise RuntimeError("isolated PostgreSQL fixture has the wrong database identity")
         psql(load("settled55_schema", ROOT / "scripts/fixtures/settled55_schema.py").schema_sql())
     initial_counts = json.loads(psql(
         "select json_build_object('database',current_database(),'headers',(select count(*) from plm.production_order),"
