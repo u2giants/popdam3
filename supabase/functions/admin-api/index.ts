@@ -72,6 +72,7 @@ import { handleApplyErpEnrichment } from "../_shared/admin-handlers/erp-handlers
 import { handleBackfillSkuNames, handleReprocessAssetMetadata } from "../_shared/admin-handlers/metadata-handlers.ts";
 
 import { handlePurgeExcludedSubfolderAssets, handlePurgeOldAssets } from "../_shared/admin-handlers/purge-handlers.ts";
+import { handlePurgeOldAssetsPreview, handleRenderQueueTabCounts, handleStyleGroupHealthCounts } from "../_shared/admin-handlers/diagnostic-count-handlers.ts";
 import { handleRestoreMissingAssets } from "../_shared/admin-handlers/restore-missing-handlers.ts";
 
 import {
@@ -1720,6 +1721,10 @@ corsServe(async (req: Request) => {
         return await handleGetFilterOptions(body);
       case "render-queue-stats":
         return await handleRenderQueueStats();
+      case "render-queue-tab-counts":
+        return await handleRenderQueueTabCounts();
+      case "style-group-health-counts":
+        return await handleStyleGroupHealthCounts();
       case "list-render-jobs":
         return await handleListRenderJobs(body);
       case "remove-agent-registration":
@@ -1821,6 +1826,8 @@ corsServe(async (req: Request) => {
       // ── Purge (from purge-handlers.ts) ──
       case "purge-old-assets":
         return await handlePurgeOldAssets(body);
+      case "purge-old-assets-preview":
+        return await handlePurgeOldAssetsPreview(body);
       case "purge-excluded-subfolder-assets":
         return await handlePurgeExcludedSubfolderAssets();
 
