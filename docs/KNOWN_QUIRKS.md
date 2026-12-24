@@ -736,3 +736,11 @@ The Pen Path Export files are Illustrator 3 PostScript containing only unpainted
 **What**: `z-ai/glm-5.3-flash:batch` runs only through OpenRouter's paid Batch API, which routes it solely to Together. When Together fails (December 11, 2026: every batch ended `failed` with "Failed to submit batch to provider."), no other host can take it: `provider.only` naming any other host is refused with 404 "no eligible :batch endpoint", and the batch `provider` object rejects `order`/`ignore`.
 
 **Why it matters**: Batch mode is used only when a run's chosen model ends in `:batch`. Normal GLM calls use the owner's GLM Coding Plan subscription (no batch option) and fall back across OpenRouter hosts. Everyday `vision_tagging` runs on Muse Ember 1.1. Since PR #1957 the worker records the batch's own error message. Re-probe with a one-line text batch before choosing a GLM `:batch` run (#1952).
+
+## 86. One Lost AI Request Used to Stop All Tagging of New Files (2026-12-24)
+
+**Looks like**: new files stay untagged for days, the worker is healthy, and its log repeats `auto-tag: queue refused by the guarded writer` with `external_job_protected`.
+
+**Actually**: from December 17 to 24, 2026 one Meta request with an unknown outcome held `ai-tag-new`. The database released it only once its file was tagged, which could not happen, or after 45 days. Lost requests are now released at once and stopped jobs after 30 minutes ([ruling](decisions/2026-12-24-lost-submission-never-stops-tagging.md)).
+
+**Do not change because**: holding a job to avoid paying twice for one file costs every file behind it.

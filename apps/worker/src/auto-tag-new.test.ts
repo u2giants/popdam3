@@ -10,7 +10,7 @@ function deps(over: Partial<AutoTagDeps> = {}, ops: Record<string, OpState> = {}
     enabled: async () => true, popdamPending: async () => true, popsgPending: async () => true,
     popsgRunId: async () => "popsg-run", loadOps: async () => ops,
     queue: async (key, state, rev) => { calls.push({ key, state, rev }); return true; },
-    now: () => t, ...over,
+    alertIfStalled: async () => undefined, now: () => t, ...over,
   };
   return { d, calls, advance: (ms: number) => { t += ms; } };
 }
@@ -83,4 +83,9 @@ test("a re-queue refused by the guarded writer is logged, not dropped (#1951)", 
   const accepted = async () => ({ data: { ok: true }, error: null });
   assert.equal(await queueThroughGuardedWrite("ai-tag-new", { status: "queued" } as OpState, 9, accepted, warn), true);
   assert.equal(logs.length, 1);
+});
+
+test("a failed stall check never stops tagging", async () => {
+  const { d } = deps({ alertIfStalled: async () => { throw new Error("mail down"); } });
+  assert.deepEqual(await maybeQueueAutoTagging(d), ["ai-tag-new", "ai-tag-popsg"]);
 });

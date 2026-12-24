@@ -288,6 +288,12 @@ test("strict orphan model validation occurs before the real GET helper releases 
   globalThis.fetch=async()=>{gets++;return new Response(JSON.stringify({id:"strict-response",status:"completed",model:"muse-spark-1.3-contributor"}));};assert.equal(await m.observePausedMetaResponse({},"orphan-fixture-key",undefined,1_400_000),true);assert.equal(gets,3);assert.equal(m.metaAsyncBusy("another"),false);
  }finally{globalThis.fetch=original;await releaseFixture("strict-response");}
 });
+test("an answer no operation refers to any more frees its slot after five minutes",async()=>{
+ const {m}=await orphanFixture("lost-owner","lost-response");const start=Date.now();
+ m.synchronizeMetaReservations({},start);assert.equal(m.metaAsyncBusy("next-owner"),true);
+ m.synchronizeMetaReservations({},start+m.ORPHAN_RESERVATION_TTL_MS-1);assert.equal(m.metaAsyncBusy("next-owner"),true);
+ m.synchronizeMetaReservations({},start+m.ORPHAN_RESERVATION_TTL_MS);assert.equal(m.metaAsyncBusy("next-owner"),false);
+});
 test("never durably bound acknowledgement and ambiguous NULL are never orphan polled",async()=>{
  const m=await import("./meta-model-api.js");const original=globalThis.fetch;let gets=0;
  try{

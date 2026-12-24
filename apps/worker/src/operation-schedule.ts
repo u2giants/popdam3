@@ -20,7 +20,9 @@ import {
   AUTO_RESUME_MAX_ATTEMPTS, CONFIG_KEY, failedState, heartbeatWhileWaiting, interruptedState, persistOpState,
   rebuildCursorReceipt, recordStyleGroupTerminalOutcome,
 } from "./operation-state.js";
-import { holdsAcceptedAcknowledgement, reconcileHeldAcknowledgement } from "./operation-submission.js";
+import {
+  dropLapsedAcknowledgement, forgetLostSubmission, holdsAcceptedAcknowledgement, reconcileHeldAcknowledgement,
+} from "./operation-submission.js";
 import { getMetaApiKey } from "./provider-api-key.js";
 import { db } from "./supabase.js";
 import type { OpState } from "./types.js";
@@ -90,7 +92,34 @@ export async function runMaintenance(): Promise<void> {
   maybeSuggestCharacters();
 }
 
-/** Load every job and match it to what this worker holds in memory. Null: the read failed, stop this round. */
+/**
+ * Owner ruling 2026-12-24 (#2091): a submission with an unknown outcome never holds
+ * tagging. The database drops its receipt, so a late answer cannot be applied, and
+ * sends the same page once more (a page lost twice is skipped).
+ */
+async function releaseLostSubmissions(ops: Operations): Promise<boolean> {
+  let released = false;
+  for (const [opKey, op] of Object.entries(ops)) {
+    if (op.external_job?.phase !== "ambiguous_submission" || op.external_job.provider_batch_id) continue;
+    const { data, error } = await db().rpc("reconcile_ambiguous_bulk_operation", {
+      p_op_key: opKey, p_expected_revision: op.state_revision ?? 0, p_reason: "submission outcome unknown",
+    });
+    const outcome = data as { ok?: boolean; reason?: string; basis?: string } | null;
+    if (error || !outcome?.ok) {
+      logger.warn("tick: lost submission was not released", { opKey, reason: error?.message ?? outcome?.reason ?? "no proof" });
+      continue;
+    }
+    forgetLostSubmission(opKey);
+    logger.warn("tick: released a lost submission; tagging continues", { opKey, basis: outcome.basis });
+    released = true;
+  }
+  return released;
+}
+
+/**
+ * Load every job and match it to what this worker holds in memory. Null stops this round:
+ * the read failed, or a lost submission was released and its job has a new revision.
+ */
 export async function loadOperations(): Promise<Operations | null> {
   const { data: configRow, error: configErr } = await withDependencyTimeout("Bulk operation acknowledgement reconciliation", db()
     .from("admin_config")
@@ -105,6 +134,7 @@ export async function loadOperations(): Promise<Operations | null> {
 
   const allOps = (configRow?.value as Operations) || {};
   for (const [key, state] of Object.entries(allOps)) reconcileHeldAcknowledgement(key, state);
+  if (await releaseLostSubmissions(allOps)) return null;
   synchronizeMetaReservations(allOps);
   await observePausedMetaResponse(allOps, await getMetaApiKey());
   return allOps;
@@ -286,6 +316,8 @@ export async function chooseRun(
 
   // A failed known-ID save is never re-dispatched or re-POSTed. Keep its original
   // receipt/acknowledgement in RAM for owned reconciliation, even after three CASes.
+  // Once its lease has lapsed it can no longer be saved, so it becomes a lost submission.
+  dropLapsedAcknowledgement(opKey);
   if (holdsAcceptedAcknowledgement(opKey)) {
     await heartbeatWhileWaiting(opKey, opState);
     return null;
