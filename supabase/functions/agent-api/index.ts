@@ -3906,28 +3906,41 @@ async function handleTranscribePdfPage(body: Record<string, unknown>, agentId: s
   const work = Object.fromEntries((configRes.data ?? []).map((r) => [r.key, r.value as Record<string, unknown>]));
   // Same rule as claim_pdf_backfill_batch: a licensing sheet or tech pack with no stored text yet.
   const needsBackfill = (sampleRes.data ?? []).length === 0 && isStyleGuideSourcePdfName(assetRes.data.filename);
-  if (!isActivePdfWork(assetId, agentId, work.PDF_BACKFILL, needsBackfill, work.PDF_TEXT_SAMPLE_REQUEST)) {
+  const sample = isActivePdfWork(assetId, agentId, null, false, work.PDF_TEXT_SAMPLE_REQUEST);
+  if (!sample && !isActivePdfWork(assetId, agentId, work.PDF_BACKFILL, needsBackfill, null)) {
     return err("PDF transcription requires PDF work this agent is doing now", 409);
   }
-  const result = await transcribeConfiguredPdfPage(db, body);
+  const result = await transcribeConfiguredPdfPage(db, body, sample ? undefined : work.PDF_BACKFILL);
   return result instanceof Response ? result : json({ ok: true, text: result.text });
 }
 
 /** Runs one configured, pooled Meta model on a validated page. 502 = provider or key trouble; anything else is a refusal. */
-async function transcribeConfiguredPdfPage(db: ReturnType<typeof serviceClient>, body: Record<string, unknown>): Promise<Response | { text: string }> {
+async function transcribeConfiguredPdfPage(
+  db: ReturnType<typeof serviceClient>,
+  body: Record<string, unknown>,
+  backfill?: Record<string, unknown>,
+): Promise<Response | { text: string }> {
   const [configRes, central] = await Promise.all([
     db.from("admin_config").select("key,value").in("key", ["AI_TASK_MODELS", "PDF_EXTRACTION_CONFIG", "AI_MODEL_POOL"]),
     loadCentralPopdamKeys(db),
   ]);
-  if (configRes.error) return err("PDF transcription settings could not be read", 503);
-  // Before the model check: an unreadable portal also hides which models are selected.
-  const apiKey = central.keys.get("meta") ?? "";
-  if (!apiKey) return err(centralKeyError("meta", central.status.meta), 502);
+  if (configRes.error || !Array.isArray(central.runtime?.assignments)) return err("PDF transcription settings could not be read", 503);
   const cfg = Object.fromEntries((configRes.data ?? []).map((r) => [r.key, r.value]));
   const model = pdfVisionModelToRun(pdfVisionModels(central.runtime?.assignments, cfg.AI_TASK_MODELS, cfg.PDF_EXTRACTION_CONFIG), body.model);
   if (!model) return err("PDF transcription requires a model selected in Settings", 403);
   const poolRefusal = modelPoolRefusal(model, cfg.AI_MODEL_POOL ?? null);
   if (poolRefusal) return err(`MODEL_NOT_IN_POOL: ${poolRefusal}`, 403);
+  const apiKey = central.keys.get("meta") ?? "";
+  if (!apiKey) return err(centralKeyError("meta", central.status.meta), 502);
+  if (backfill) {
+    // Backfill renders page zero only. Reserve each selected model once, including a distinct fallback.
+    const files = backfill.claimed_files as Record<string, string[]>;
+    const id = requireString(body, "asset_id");
+    if (files[id].includes(model)) return err("PDF transcription already requested", 409);
+    const next = { ...backfill, claimed_files: { ...files, [id]: [...files[id], model] } };
+    const refusal = await savePdfClaim(db, backfill, next);
+    if (refusal) return refusal;
+  }
   try {
     return { text: await transcribePopSgPdfPage(model, apiKey, body.image_base64 as string) };
   } catch (error) {
@@ -4020,7 +4033,16 @@ async function handleCompleteStyleGuidePdfText(body: Record<string, unknown>) {
 
 // ── Route: claim-pdf-backfill-batch ──────────────────────────────────────────
 
-async function handleClaimPdfBackfillBatch() {
+// Compare the entire snapshot so a pause, concurrent request or progress update cannot be overwritten.
+async function savePdfClaim(db: ReturnType<typeof serviceClient>, previous: Record<string, unknown>, next: Record<string, unknown>) {
+  const { data, error } = await db.from("admin_config").update({ value: next, updated_at: new Date().toISOString() })
+    .eq("key", "PDF_BACKFILL").eq("value", JSON.stringify(previous)).select("key");
+  if (error) return err("PDF claim could not be saved", 503);
+  return data?.length ? null : err("PDF claim changed", 409);
+}
+
+async function handleClaimPdfBackfillBatch(agentId: string, agentType: string) {
+  if (agentType !== "windows-render" && agentType !== "bridge") return err("PDF backfill requires a render or bridge agent", 403);
   const db = serviceClient();
 
   const { data: bfRow } = await db.from("admin_config")
@@ -4050,6 +4072,10 @@ async function handleClaimPdfBackfillBatch() {
     return json({ ok: true, assets: claimed ?? [], remaining: (left as number) ?? 0, total: bf.total ?? 0, status: "running", mode: "indra_rescan" });
   }
 
+  if (bf.claimed_by_agent_id !== agentId && Number(bf.claim_expires_at_ms) > Date.now()) {
+    return err("PDF batch already claimed", 409);
+  }
+
   // Fetch next batch of PDFs not yet in pdf_text_samples.
   // Surface RPC errors as 5xx so the agent retries (and logs a real reason) instead of
   // receiving an ok:true response with empty/garbage data — the latter previously crashed
@@ -4065,6 +4091,18 @@ async function handleClaimPdfBackfillBatch() {
   const { data: countRow, error: countErr } = await db.rpc("count_pdf_backfill_remaining");
   if (countErr) return err(`count_pdf_backfill_remaining failed: ${countErr.message}`, 500);
   const remaining = (countRow as number) ?? 0;
+
+  if (rows.length) {
+    // The RPC only selects rows. Preserve attempts for unread files returned again on retry.
+    const previous = bf.claimed_files as Record<string, string[]> | undefined;
+    const refusal = await savePdfClaim(db, bf, {
+      ...bf,
+      claimed_by_agent_id: agentId,
+      claim_expires_at_ms: Date.now() + 15 * 60_000,
+      claimed_files: Object.fromEntries(rows.map(({ id }) => [id, previous?.[id] ?? []])),
+    });
+    if (refusal) return refusal;
+  }
 
   return json({
     ok: true,
@@ -5145,7 +5183,7 @@ corsServe(async (req: Request) => {
       case "complete-factory-approval-form":
         return await handleCompleteFactoryApprovalForm(body, agentId, agentType, { serviceClient, json, err });
       case "claim-pdf-backfill-batch":
-        return await handleClaimPdfBackfillBatch();
+        return await handleClaimPdfBackfillBatch(agentId, agentType);
       case "complete-pdf-backfill-batch":
         return await handleCompletePdfBackfillBatch(body);
       case "pdf-backfill-progress":
