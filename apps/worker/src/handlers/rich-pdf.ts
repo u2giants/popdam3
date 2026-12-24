@@ -19,7 +19,7 @@ import { db } from "../supabase.js";
 import Anthropic from "@anthropic-ai/sdk";
 import { isStyleGuideSourcePdf } from "./ai-tagging-shared.js";
 import { logger } from "../logger.js";
-import { centralKeyErrorMessage, getCentralKeyStatus, getSharedPopdamFeature, getSharedPopdamKey } from "../shared-ai-config.js";
+import { CentralAiKeyUnavailableError, getCentralKeyStatus, getSharedPopdamFeature, getSharedPopdamKey } from "../shared-ai-config.js";
 import { isMetaDirectModel, isTerminalMetaModelApiError, metaChatCompletion, metaModelId } from "../meta-model-api.js";
 import { getMetaApiKey } from "../provider-api-key.js";
 import type { BatchResult, OpState } from "../types.js";
@@ -542,8 +542,6 @@ export async function handleRichPdfExtract(opState: OpState): Promise<BatchResul
     : await loadRichPdfTaskModelFallback();
   const activeModel = richPdfModelFromSetting(configuredSetting);
   const directMeta = isMetaDirectModel(activeModel);
-  // Model Pool enforcement: the model this reader actually calls must be ticked.
-  await requirePooledModel(directMeta ? activeModel : `anthropic-direct/${activeModel}`);
   // Central-only: the POP Admin Portal sealed store is the sole source of this key.
   const anthropicKey = sharedAnthropicKey ?? "";
   const offset = typeof opState.cursor === "number" ? opState.cursor : 0;
@@ -554,14 +552,14 @@ export async function handleRichPdfExtract(opState: OpState): Promise<BatchResul
     if (pending) {
       const batchModel = pending.model ?? (directMeta ? RICH_PDF_MODEL : activeModel);
       if (!anthropicKey && !pending.direct_fallback) {
-        return { ok: false, done: false, error: centralKeyErrorMessage("anthropic", await getCentralKeyStatus("anthropic")) };
+        return { ok: false, done: false, error: new CentralAiKeyUnavailableError("anthropic", await getCentralKeyStatus("anthropic")).message };
       }
       if (pending.direct_fallback) {
         const currentItems = await lookupApplyItems(pending.items.slice(0, DIRECT_RECOVERY_LIMIT));
-        // The selected model was checked above; a batch submitted under another one needs its own check.
+        // These are new paid reads, so the batch's own model must be ticked.
         await requirePooledModel(`anthropic-direct/${batchModel}`);
         const fallbackKey = anthropicKey;
-        if (!fallbackKey) return { ok: false, done: false, error: centralKeyErrorMessage("anthropic", await getCentralKeyStatus("anthropic")) };
+        if (!fallbackKey) return { ok: false, done: false, error: new CentralAiKeyUnavailableError("anthropic", await getCentralKeyStatus("anthropic")).message };
         const { ok: processed, failed } = currentItems.size > 0
           ? await readDirect(fallbackKey, [...currentItems.values()], groups, batchModel)
           : { ok: 0, failed: 0 };
@@ -630,10 +628,14 @@ export async function handleRichPdfExtract(opState: OpState): Promise<BatchResul
       return { ok: true, done: false, processed, failed, groups_rolled_up: groups.size, batch_id: pending.batch_id, nextOffset: pending.cursor_after };
     }
 
+    // Model Pool enforcement: the model a new read would call must be ticked. Checked after the
+    // pending batch, so unticking a model never strands results already paid for.
+    await requirePooledModel(directMeta ? activeModel : `anthropic-direct/${activeModel}`);
+
     if (directMeta) {
       const metaKey = await getMetaApiKey();
       if (!metaKey) {
-        return { ok: false, done: false, error: centralKeyErrorMessage("meta", await getCentralKeyStatus("meta")) };
+        return { ok: false, done: false, error: new CentralAiKeyUnavailableError("meta", await getCentralKeyStatus("meta")).message };
       }
       const metaTargetRaw = Number(process.env.RICH_PDF_META_BATCH_SIZE ?? 20);
       const metaTarget = Number.isFinite(metaTargetRaw) && metaTargetRaw > 0 ? metaTargetRaw : 20;
@@ -658,7 +660,7 @@ export async function handleRichPdfExtract(opState: OpState): Promise<BatchResul
     }
 
     if (!anthropicKey) {
-      return { ok: false, done: false, error: centralKeyErrorMessage("anthropic", await getCentralKeyStatus("anthropic")) };
+      return { ok: false, done: false, error: new CentralAiKeyUnavailableError("anthropic", await getCentralKeyStatus("anthropic")).message };
     }
     const batchTarget = Number(process.env.RICH_PDF_BATCH_SIZE ?? 1000);
     const work = await gatherWork(offset, Number.isFinite(batchTarget) && batchTarget > 0 ? batchTarget : 1000);
