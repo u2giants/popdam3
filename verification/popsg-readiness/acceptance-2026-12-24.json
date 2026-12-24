@@ -1,0 +1,117 @@
+{
+  "observed_at_est": "2026-12-24 12:37 PM to 1:02 PM EST",
+  "production_project": "qsllyeztdwjgirsysgai",
+  "nas_scan": {
+    "edgesynology1": {
+      "started": "2026-12-24T17:37:45Z",
+      "completed": "2026-12-24T17:38:06Z",
+      "exit_code": 0,
+      "eligible": 225307,
+      "inaccessible": 0
+    },
+    "edgesynology2": {
+      "started": "2026-12-24T17:37:41Z",
+      "completed": "2026-12-24T17:41:44Z",
+      "exit_code": 0,
+      "eligible": 225305,
+      "inaccessible": 0
+    }
+  },
+  "comparison_with_edgesynology1": {
+    "active_rows": 225142,
+    "in_popsg_but_not_on_nas": 0,
+    "on_nas_but_not_in_popsg": 165,
+    "explained": 165,
+    "unexplained": 0,
+    "explanation": "All 165 were written to the NAS between 12:26:35 PM and 12:27:55 PM EST on December 24, after the December 23 crawl ended. They wait for the next nightly crawl.",
+    "nas_path_set_sha256": "21ce461079e6e20ba54a342370e1f22e2e5f776e575f5e18fea717d73f3bfe6d",
+    "db_path_set_sha256": "6f5503a5edf33690a5669bc7cd36d5a8fea01fe31bc79e7b0a8795372eb4800a",
+    "missing_set_sha256": "a0ab3e85ba29eae61c8d1110cd5e89181a18097c88dd058752a34625360f6a3a",
+    "shared_files_compared": 225142,
+    "modified_time_differences": 0,
+    "size_differences": 0,
+    "empty_files_on_nas": 69,
+    "empty_file_note": "69 active files are zero bytes on the NAS. PopSG stores no size for them."
+  },
+  "crawls": {
+    "consecutive_completed": 35,
+    "from": "2026-11-20",
+    "to": "2026-12-23",
+    "scheduled_nights_guard_ok_and_nothing_stale": 34,
+    "nov_17_request_timeout_recurrences": 0
+  },
+  "previews": {
+    "active": 225142,
+    "with_preview": 222952,
+    "classified_exceptions": 2190,
+    "unexplained": 0,
+    "exceptions": {
+      "illustrator_saved_without_pdf_compatibility": 1135,
+      "real_file_the_renderers_cannot_decode_or_open": 1016,
+      "empty_file": 32,
+      "source_not_readable_at_render_time": 7
+    }
+  },
+  "popsg_pdfs": {
+    "active": 4446,
+    "extracted": 4110,
+    "too_large": 225,
+    "no_readable_text": 88,
+    "failed_empty_file": 1,
+    "not_read_yet": 22,
+    "stored_text_for_an_older_version_of_the_file": 0,
+    "not_read_yet_note": "All 22 arrived December 11 to 22, after the last run on December 10."
+  },
+  "popdam_pdf_backlog_remaining": 0,
+  "search_as_role_authenticated": {
+    "files_default": {
+      "total": 225142,
+      "ms": 26
+    },
+    "guides_default": {
+      "total": 1799,
+      "ms": 20
+    },
+    "pdf_filter": {
+      "total": 4446,
+      "direct_count": 4446
+    },
+    "has_preview_filter": {
+      "total": 222952,
+      "direct_count": 222952
+    },
+    "missing_preview_filter": {
+      "total": 2190,
+      "direct_count": 2190
+    },
+    "licensor_plus_pdf_filter": {
+      "total": 1306,
+      "direct_count": 1306
+    },
+    "four_pages_same_total": true,
+    "no_match_total": 0,
+    "broadest_word_files": {
+      "total": 95696,
+      "cold_ms": 9866,
+      "warm_ms": 2323
+    },
+    "broadest_word_guides": {
+      "total": 371,
+      "first_ms": 6975
+    }
+  },
+  "popsg_pdfs_after_pr_2067": {
+    "observed_at_est": "2026-12-24 1:22 PM EST",
+    "run_started_by": "the agent heartbeat, no manual start",
+    "started_at": "2026-12-24T18:17:11Z",
+    "completed_at": "2026-12-24T18:20:28Z",
+    "processed": 22,
+    "active": 4446,
+    "extracted": 4132,
+    "too_large": 225,
+    "no_readable_text": 88,
+    "failed_empty_file": 1,
+    "not_read_yet": 0,
+    "new_pdfs_with_searchable_text": 22
+  }
+}
