@@ -81,7 +81,7 @@ describe("snapshot restore requests (popdam3#963)", () => {
       expect(src).toContain(`case "${a}"`);
       expect(requiredAuth(a)).toBe("admin");
     }
-    expect(src).toContain('requiredAuth(action) === "user"');
+    expect(src).toContain('requiredAuth(action) === "dam"');
   });
 
   it("versions request carries server-computed candidates and is delivered to the bridge", async () => {
