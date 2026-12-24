@@ -8,6 +8,7 @@ import {
   saveIngestionRules,
 } from "../_shared/admin-handlers/ingestion-rules-handlers.ts";
 import { corsServe, err, json } from "../_shared/http.ts";
+import { agentRecordFailure } from "../_shared/agent-metadata.ts";
 import { findRunningConflict } from "../_shared/operation-constants.ts";
 import { serviceClient } from "../_shared/service-client.ts";
 import { isAllowedThumbnailUrl, optionalString, requireString } from "../_shared/validators.ts";
@@ -728,16 +729,17 @@ async function handleTriggerWindowsUpdate(
   const db = serviceClient();
 
   if (agentId) {
-    const { data: agent } = await db
+    const { data: agent, error: agentErr } = await db
       .from("agent_registrations")
       .select("metadata")
       .eq("id", agentId)
       .maybeSingle();
 
+    if (agentErr) return agentRecordFailure("trigger-windows-update", agentId, agentErr);
     if (!agent) return err("Agent not found", 404);
 
     const metadata = (agent.metadata as Record<string, unknown>) || {};
-    await db
+    const { error: updateErr } = await db
       .from("agent_registrations")
       .update({
         metadata: {
@@ -748,15 +750,17 @@ async function handleTriggerWindowsUpdate(
         },
       })
       .eq("id", agentId);
+    if (updateErr) return agentRecordFailure("trigger-windows-update", agentId, updateErr);
   } else {
-    const { data: agents } = await db
+    const { data: agents, error: agentsErr } = await db
       .from("agent_registrations")
       .select("id, metadata")
       .eq("agent_type", "windows-render");
+    if (agentsErr) return agentRecordFailure("trigger-windows-update", "all windows-render", agentsErr);
 
     for (const a of agents || []) {
       const metadata = (a.metadata as Record<string, unknown>) || {};
-      await db
+      const { error: updateErr } = await db
         .from("agent_registrations")
         .update({
           metadata: {
@@ -767,6 +771,7 @@ async function handleTriggerWindowsUpdate(
           },
         })
         .eq("id", a.id);
+      if (updateErr) return agentRecordFailure("trigger-windows-update", a.id, updateErr);
     }
   }
 
