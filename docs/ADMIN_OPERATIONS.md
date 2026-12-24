@@ -165,6 +165,9 @@ Resets all scan progress counters and state flags.
 ### `render-queue-stats`
 Returns counts of render jobs by status. No body parameters.
 
+### `render-queue-tab-counts`
+Tab badge counts for the Render Jobs table. Returns `{ pending, completed_24h, failed_24h, total }`; `pending` includes claimed jobs.
+
 ### `list-render-jobs`
 Lists render jobs with optional filtering.
 
@@ -244,6 +247,9 @@ Returns all available filter facets (licensors, properties, workflow_status valu
 ## Style Groups
 
 > **Note:** `rebuild-style-groups`, `reconcile-style-group-stats`, `cleanup-mega-group-tags`, and `relink-orphaned-assets` are **not** admin-api routes. They are bulk operations handled entirely by the Railway worker (`apps/worker/`). Start them via the Diagnostics UI which writes `status: "running"` to `admin_config.BULK_OPERATIONS`. See `docs/BULK_JOBS.md`.
+
+### `style-group-health-counts`
+Counts shown on the Style Groups panel. Returns `{ groups, ungrouped, anomalous, orphaned, megaGroups }`. `anomalous` is groups with no stored count that do have live files; `orphaned` is ungrouped files whose path starts with a group's folder path. If any count fails, the whole action returns 500 rather than a zero.
 
 ### `sync-group-tags`
 Immediately propagates tags from the primary asset to all sibling assets in a specific group. (Inline operation — not batched through bulk-job-runner.)
@@ -601,6 +607,15 @@ Sends an update trigger to one or all Windows Render Agents.
 | Field | Type | Notes |
 |-------|------|-------|
 | `agent_id` | `string` (optional) | Target specific agent; omit for all |
+
+### `purge-old-assets-preview`
+Counts exactly what `purge-old-assets` would remove for the same date. Changes nothing.
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `cutoff_date` | `string` | A real date written `YYYY-MM-DD`; anything else is refused with 400 |
+
+Returns: `{ count: number }`.
 
 ### `purge-old-assets`
 Soft-deletes assets whose `file_created_at` or `modified_at` falls before the cutoff date, and removes any style groups that become empty as a result.
