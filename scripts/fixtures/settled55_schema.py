@@ -32,11 +32,15 @@ def schema_sql() -> str:
     # Order columns, constraints and source-reference tables, up to their triggers and access rules.
     columns = contract[contract.index("alter table plm.production_order\n"):
                        contract.index("drop trigger if exists set_updated_at on plm.production_order_source_ref;")]
+    # The step that lets many orders have no legacy source pair.
+    nulls = (MIGRATIONS / "20260810060000_popdam_order_list_source_pair_nulls_distinct.sql").read_text(encoding="utf-8")
+    nulls = nulls[nulls.index("do $$\n"):nulls.index("comment on constraint")]
     return "\n".join((
         PARENTS,
         _table(domain, "plm.production_order"),
         _table(domain, "plm.production_order_line"),
         _table(domain, "dam.production_order_snapshot"),
         columns,
+        nulls,
         _table("20261009073649_popdam_orderlist_sheets_integration.sql", "dam.order_tracking_ext"),
     ))
