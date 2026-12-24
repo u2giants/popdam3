@@ -183,6 +183,24 @@ Evidence: docs/business-rules/company-operations-and-systems-of-record.md
 
 <!-- kb-decision {"id":"shared-db.clickup-archived-tasks-archived-clickup-tasks-are-company-history","kind":"rule","scope":"clickup-archived-tasks","authority":"owner","date":"2026-12-24","status":"settled","source":"docs/business-rules/company-operations-and-systems-of-record.md#ops-11-archived-clickup-tasks","terms":["archived ClickUp task","ClickUp archive","company history","deleted task"],"bindings":[],"includes":["ClickUp tasks that are archived"],"excludes":["ClickUp tasks deleted in ClickUp","ClickUp Docs, email and Teams messages"],"exception_to":[],"supersedes":[]} -->
 
+## OPS-12 The private ClickUp space in Oracle's answers
+
+**Status:** Settled (Albert Hazan, chat, 2026-12-24)
+
+> "Q51: B"
+
+Typed in the Claude chat "Oracle clear github issues" at about 1:40 PM EST; recorded on [theoracle issue 2053](https://github.com/u2giants/theoracle/issues/2053). He was asked: "May Oracle's answers to any employee use tasks from the private ClickUp space?" Choice B read: "Company-wide, like email. Answers may use the tasks and their files, but nobody gets access to the private space itself."
+
+- Oracle may use that space's tasks and their files to answer any employee.
+- Nobody is shown a task's own text, title or file. An answer says only that the fact came from ClickUp, and the date.
+- **Limit:** this decides that space's tasks and their files only. It does not decide ClickUp Docs, or a list, task or file that ClickUp refuses to give Oracle.
+
+Oracle may use the private ClickUp space's tasks and their files in answers to any employee, but nobody is shown the tasks or files themselves.
+
+Evidence: docs/business-rules/company-operations-and-systems-of-record.md
+
+<!-- kb-decision {"id":"shared-db.clickup-private-space-private-clickup-space-in-oracle-s-answers","kind":"incident","scope":"clickup-private-space","authority":"owner","date":"2026-12-24","status":"settled","source":"docs/business-rules/company-operations-and-systems-of-record.md#ops-12-the-private-clickup-space-in-oracles-answers","terms":["private ClickUp space","ClickUp tasks in answers","company-wide like email"],"bindings":[],"includes":["Tasks of the private ClickUp space and the files attached to them"],"excludes":["ClickUp Docs","Lists, tasks or files ClickUp refuses","Access to the private space itself"],"exception_to":[],"supersedes":[]} -->
+
 ## At most two lists for any data point
 
 **Status:** Settled (Albert Hazan, chat, 2026-12-20)
