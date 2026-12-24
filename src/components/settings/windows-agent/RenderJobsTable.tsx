@@ -10,7 +10,7 @@ import { useTableFilterSort, FilterableHeaderRow } from "@/components/ui/filtera
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { toast } from "sonner";
 import { formatFilename } from "@/lib/format-filename";
-import { ClipboardList, Check, Eye, RefreshCw, Trash2, RotateCcw, Image as ImageIcon } from "lucide-react";
+import { ClipboardList, Eye, RefreshCw, Trash2, RotateCcw, Image as ImageIcon } from "lucide-react";
 import { formatDuration } from "./shared";
 
 export type StatusFilter = "all" | "pending" | "completed" | "failed";
@@ -213,7 +213,6 @@ export function RenderJobsTable() {
     toggleSort,
     setFilter,
     clearFilter,
-    hasActiveFilters,
   } = useTableFilterSort(jobs, renderCols, getRenderCell, { key: "created_at", dir: "desc" });
 
   const visibleJobs = showAll ? filteredJobs : filteredJobs.slice(0, COLLAPSED_LIMIT);

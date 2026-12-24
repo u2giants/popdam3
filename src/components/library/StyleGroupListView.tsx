@@ -1,7 +1,6 @@
 import { useState } from "react";
 import type { StyleGroup } from "@/hooks/useStyleGroups";
 import { ImageOff } from "lucide-react";
-import { cn } from "@/lib/utils";
 
 interface StyleGroupListViewProps {
   groups: StyleGroup[];

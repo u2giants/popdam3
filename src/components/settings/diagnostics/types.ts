@@ -1,5 +1,4 @@
 export { OP_LANES, OP_CONFLICTS, getOperationLane as getLane } from "../../../../supabase/functions/_shared/operation-policy.js";
-import type { OperationState } from "@/hooks/usePersistentOperation";
 
 // ── Shared types for DiagnosticsTab sub-components ──
 
