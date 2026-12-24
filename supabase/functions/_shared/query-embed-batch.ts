@@ -32,7 +32,8 @@ export interface QueryEmbedder {
   embed(text: string): Promise<number[] | null>;
   embedAll(texts: string[]): Promise<Map<string, number[] | null>>;
   /** Picture AND text-meaning vectors for every text from ONE batched call (#804, #1037). */
-  embedAllWithText(texts: string[]): Promise<EmbedWithText>;
+  /** A cached text vector from a model other than `expectedModel` counts as a miss. */
+  embedAllWithText(texts: string[], expectedModel?: string | null): Promise<EmbedWithText>;
 }
 
 export interface TextVector {
@@ -125,13 +126,15 @@ export function createQueryEmbedder(transport: QueryEmbedTransport): QueryEmbedd
   };
 
   return {
-    async embedAllWithText(texts) {
+    async embedAllWithText(texts, expectedModel) {
       const vectors = new Map<string, number[] | null>();
       const textVectors = new Map<string, TextVector | null>();
       const misses: string[] = [];
       for (const text of new Set(texts)) {
         const picture = cached(text);
-        const meaning = cachedText(text);
+        const hit = cachedText(text);
+        // After an admin changes the text model, an old vector would fail every repeat (#1052).
+        const meaning = hit && expectedModel && hit.model !== expectedModel ? null : hit;
         vectors.set(text, picture);
         textVectors.set(text, meaning);
         if (!picture || !meaning) misses.push(text);

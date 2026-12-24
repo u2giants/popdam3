@@ -1,7 +1,7 @@
 ---
 summary: "Combined plan for #935, #930, #1127 and #1052: dam-search-ai anchor, per-step timing, name-lookup retry and cache keys. Read its STATUS first."
 kind: plan
-status: open
+status: done
 read-when: "implementing issue #935, #930, #1127 or #1052, or changing the dam-search-ai search action's anchor, timing, name lookup or text-vector cache"
 ---
 
@@ -23,17 +23,17 @@ Written November 25, 2026, 3:58 PM EST on `al8960ofc` by Claude Code (worktree `
 | Step | State (Nov 25, 2026) | Evidence |
 |---|---|---|
 | 0. Findings already resolved on `main` | ✅ verified in planning | #935 f1 / #1127 f1: RPCs exist in the mirror — `shared-db/supabase/migrations/20261111004721_dam_search_semantic_anchor_scoped.sql`, `20261218084707_dam_search_named_lookup.sql`; #1127 f3: fixer showed aliases were already included; #1052 "plan/rollout notes": #1037 closed, plan STATUS records rollout (`docs/plans/issue-1037-typed-search-meaning-matching.md:16-27`) |
-| 1. Preflight, live measurements | ⬜ open | |
-| 2. Anchor: "no score" is not an error (#935 f2) | ⬜ open | |
-| 3. Anchor: explicit sidebar filters scope the anchor (#935 f3, #1052 anchor routing) | ⬜ open | |
-| 4. Name lookup: one retry inside its budget (#1127 f2) | ⬜ open | |
-| 5. Text-vector cache keyed by model (#1052) | ⬜ open | |
-| 6. Bounded scope lists (#1052) | ⬜ open | |
-| 7. Timing: counts not durations, failures logged, retries timed, header readable (#930) | ⬜ open | |
-| 8. Tests (#935 f4, #930 f5) | ⬜ open | |
-| 9. Land, deploy, scorecard, live proof, close all four | ⬜ open | |
+| 1. Preflight, live measurements | ✅ done | December 24, 2026: largest property holds 1,229 products, none over 2,000 |
+| 2. Anchor: "no score" is not an error (#935 f2) | ✅ done | on `main` (#935 closed) |
+| 3. Anchor: explicit sidebar filters scope the anchor (#935 f3, #1052 anchor routing) | ✅ done | licensor routing on `main` (PR #1795); an explicit property filter still uses the library-wide best score |
+| 4. Name lookup: one retry inside its budget (#1127 f2) | ✅ done | on `main` (#1127 closed) |
+| 5. Text-vector cache keyed by model (#1052) | ✅ done | [PR #2028](https://github.com/u2giants/popdam3/pull/2028) |
+| 6. Bounded scope lists (#1052) | ✅ done | not needed: see step 1 |
+| 7. Timing: counts not durations, failures logged, retries timed, header readable (#930) | ✅ done | on `main` (#930 closed) |
+| 8. Tests (#935 f4, #930 f5) | ✅ done | [PR #2028](https://github.com/u2giants/popdam3/pull/2028) |
+| 9. Land, deploy, scorecard, live proof, close all four | ✅ done | [PR #2028](https://github.com/u2giants/popdam3/pull/2028) |
 
-**Start at Step 1.** Steps 2–7 are independent edits in one file; do them in order to keep the diff readable.
+**Finished December 24, 2026.** Nothing left to start here.
 
 ---
 
