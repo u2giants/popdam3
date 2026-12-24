@@ -312,3 +312,89 @@ export function buildResultMessage(opKey: string, progress: Record<string, unkno
       return "Operation completed";
   }
 }
+
+// ── Failure kill switch ───────────────────────────────────────────────────────
+
+// Tier 1: if the last N failures are all the same error, stop immediately.
+// Catches systematic breakage (missing column, bad API key) without waiting
+// for a large sample. Does not require failures to be consecutive — skips
+// and successes in between don't reset it.
+const KILL_SAME_ERROR_COUNT = 20;
+// ...but only when those failures are a burst: at least this share of the items
+// processed across them failed. Rare per-item failures spread over many successes never stop a run.
+const KILL_SAME_ERROR_MIN_SHARE = 0.5;
+
+// Tier 2: if the overall failure rate exceeds this threshold once a minimum
+// number of assets have been processed, stop. Catches high-rate mixed errors
+// that tier 1 misses (e.g. several different timeout messages).
+const KILL_RATE_THRESHOLD = 0.80;   // 80% failure rate
+const KILL_RATE_MIN_SAMPLE = 50;    // need at least this many processed first
+
+/**
+ * Returns a human-readable reason string if the kill switch should fire,
+ * otherwise null. Two independent tiers — either can trigger.
+ * Only considers failures that occurred on or after startedAt (current run).
+ */
+export function detectFailureKillSwitch(progress: Record<string, unknown>, startedAt?: string): string | null {
+  const allSamples = progress.failure_samples as Array<{ at?: string; error?: string; reason_category?: string; seen?: number; batch_size?: number }> | undefined;
+  const startMs = startedAt ? new Date(startedAt).getTime() : 0;
+
+  // Only consider failures from the current run (filter by started_at). Items
+  // whose image is unusable are per-item data problems, not systematic
+  // breakage: they are recorded and skipped past, never a reason to stop.
+  const runSamples = allSamples?.filter(
+    (s): s is { at?: string; error?: string; reason_category?: string; seen?: number; batch_size?: number } =>
+      Boolean(s) && typeof s === "object" && (!s.at || new Date(s.at).getTime() >= startMs),
+  );
+  const samples = runSamples?.filter((s) => s.reason_category !== "image_unusable");
+
+  const failed  = Math.max(0, ((progress.failed as number) || 0) - ((progress.image_unusable as number) || 0));
+  const tagged  = (progress.tagged  as number) || 0;
+  const skipped = (progress.skipped as number) || 0;
+  const total   = tagged + skipped + failed;
+
+  // Tier 1: last N failures share the same error (non-consecutive — just the last N in the sample list)
+  if (samples && samples.length >= KILL_SAME_ERROR_COUNT) {
+    const recent = samples.slice(-KILL_SAME_ERROR_COUNT);
+    const normalize = (e?: string) => (e ?? "").slice(0, 120).trim();
+    const first = normalize(recent[0].error);
+    // Require every sample in the 20-failure window to carry a finite `seen`
+    // count before firing Tier 1. Skipping the burst gate on legacy/hybrid
+    // windows (where pre-deploy samples lack `seen`) avoids false positives
+    // when scattered pre-deploy failures precede a single post-deploy error;
+    // Tier 2 still guards overall failure rate, and Tier 1 resumes as soon
+    // as 20 stamped failures accumulate.
+    const allStamped = recent.every((s) => typeof s.seen === "number" && Number.isFinite(s.seen));
+    if (first && allStamped && recent.every((s) => normalize(s.error) === first)) {
+      const firstSeen = recent[0].seen as number;
+      const lastSeen = recent[recent.length - 1].seen as number;
+      const firstBatchSize = recent[0].batch_size;
+      // `seen` is the running total at the end of the failure's batch, and
+      // `batch_size` is the item count of that batch. Using `firstSeen - firstBatchSize`
+      // starts the window at the exact beginning of `recent[0]`'s batch even when
+      // earlier batches had zero failures (or were truncated from the sample buffer).
+      // If `recent[0]` is a pre-`batch_size` sample with `seen` only, fall back to
+      // the highest earlier `seen` in this run (or 0).
+      let windowStart: number;
+      if (typeof firstBatchSize === "number" && Number.isFinite(firstBatchSize) && firstBatchSize >= 0) {
+        windowStart = Math.max(0, firstSeen - firstBatchSize);
+      } else {
+        const older = (runSamples ?? [])
+          .map((s) => s.seen)
+          .filter((v): v is number => typeof v === "number" && Number.isFinite(v) && v < firstSeen);
+        windowStart = older.length ? Math.max(...older) : 0;
+      }
+      const processed = Math.max(KILL_SAME_ERROR_COUNT, lastSeen - windowStart);
+      if (KILL_SAME_ERROR_COUNT / processed >= KILL_SAME_ERROR_MIN_SHARE) {
+        return `Last ${KILL_SAME_ERROR_COUNT} failures share the same error: "${first.slice(0, 200)}"`;
+      }
+    }
+  }
+
+  // Tier 2: overall failure rate too high across a meaningful sample
+  if (total >= KILL_RATE_MIN_SAMPLE && failed / total >= KILL_RATE_THRESHOLD) {
+    return `Failure rate ${Math.round((failed / total) * 100)}% (${failed} failed out of ${total} processed)`;
+  }
+
+  return null;
+}
