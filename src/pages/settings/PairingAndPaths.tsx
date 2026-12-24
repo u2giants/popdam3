@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Key, Copy, MapPin, Loader2, Users } from "lucide-react";
+import { Key, MapPin, Loader2 } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAdminApi } from "@/hooks/useAdminApi";
 import { parseInputPath, type NasConfig } from "@/lib/path-utils";

@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import { RefreshCw, AlertCircle, Clock, ChevronLeft, ChevronRight, Undo2, X, Check } from "lucide-react";
+import { RefreshCw, AlertCircle, ChevronLeft, ChevronRight, Undo2, X, Check } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 export function ReviewQueue() {
@@ -139,7 +139,6 @@ export function ReviewQueue() {
     toggleSort: reviewToggleSort,
     setFilter: reviewSetFilter,
     clearFilter: reviewClearFilter,
-    hasActiveFilters: reviewHasActiveFilters,
   } = useTableFilterSort(items, REVIEW_COLS, getReviewCell);
 
   return (

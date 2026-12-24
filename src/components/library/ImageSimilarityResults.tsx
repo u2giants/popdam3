@@ -1,7 +1,6 @@
 import { X, ImageIcon, Loader2, TriangleAlert, Clock } from "lucide-react";
 import {
   BAND_LABELS,
-  IMAGE_SIM_DEFAULTS,
   bandForScore,
   type ImageSimMatch,
 } from "@/lib/image-similarity-config";
