@@ -3174,6 +3174,7 @@ EPHEMERAL_FAILED_RECORD = "failed-migrations-pass2.txt"
 EPHEMERAL_PRODUCER_PATHS = (
     EPHEMERAL_WORKFLOW,
     "scripts/check_pass2_routine_supersession.py",
+    "scripts/contract_db_copy.py",
 )
 
 _IDENT = r'(?:"[^"]+"|[a-z_][a-z0-9_$]*)'
