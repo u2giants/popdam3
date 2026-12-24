@@ -31,7 +31,7 @@ the PR that implemented the now-closed #707 plan `docs/plans/issue-707-review-fi
 | 9 Report tests + stale plan note | ✅ done | `scripts/frontend-publish/workflow-contracts.test.mjs`; note in the issue-707 plan §6.2 |
 | 10 Live proof | ✅ done 2026-12-24 | closed-event runs 51638194272 and 51638198300 succeeded; missing-file report returned 309 pdf + 60 ai |
 
-Fresh session starts at step 1 (planned 2026-11-25; nothing implemented). #819 finding 4 (removed
+Planned 2026-11-25; nothing is left to build. #819 finding 4 (removed
 push/delete triggers) is **resolved upstream**: the callee `popcre/ai-devops/.github/workflows/review-fixer.yml`
 (main, 2026-11-25) states retirement uses `pull_request_target`, finding-closed events and the
 two-hourly schedule, and itself dropped push/delete — so no trigger is restored; step 1 makes the
