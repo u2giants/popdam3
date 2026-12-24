@@ -35,6 +35,8 @@ describe("old sheets (#2022)", () => {
       await admitOldSheets(groupsDb(["ABC12XYZ01"]), [
         `${ROOT}/ABC12XYZ01/ABC12XYZ01_ART FILE.ai`,
         `${ROOT}/ABC12XYZ01/ABC12XYZ01.psd`,
+        `${ROOT}/ABC12XYZ01/Tech Pack Mockup.jpg`,
+        `${ROOT}/ABC12XYZ01/Licensing Sheet Mockup.JPEG`,
         `${ROOT}/ABC12XYZ01/costume art.ai`,
         `${ROOT}/ABC12XYZ01/tech pack art/ABC12XYZ01_ART.ai`,
         `${ROOT}/NEW99XYZ01/NEW99XYZ01_TECH PACK.ai`,
