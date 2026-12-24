@@ -36,6 +36,7 @@ export interface ReconcileDeps {
   retire: (
     assets: Array<{ asset_id: string; confirmed_absent_path: string }>,
     clearMissingFlags?: string[],
+    scanMissingIds?: string[],
   ) => Promise<{ retired: number; kept?: number; flagged?: number; cleared?: number; error?: string }>;
   stat: (path: string) => Promise<unknown>;
   readdir: (path: string) => Promise<string[]>;
@@ -168,10 +169,12 @@ export async function reconcileMissingFiles(options: ReconcileOptions, deps: Rec
   // hit the statement timeout) stops the run but keeps the count of what was
   // already retired; the next scan picks up the rest.
   const batchSize = options.retireBatchSize ?? 25;
+  // A later batch must never supply proof of a move for an earlier one.
+  const scanMissingIds = missing.length > batchSize ? missing.map((item) => item.asset_id) : [];
   for (let i = 0; i < missing.length; i += batchSize) {
     if (deps.shouldAbort?.()) return { ...result, refused: "aborted" };
     try {
-      const { retired, kept, flagged, error } = await deps.retire(missing.slice(i, i + batchSize));
+      const { retired, kept, flagged, error } = await deps.retire(missing.slice(i, i + batchSize), [], scanMissingIds);
       result.retired += retired;
       result.kept += kept ?? 0;
       result.flagged += flagged ?? 0;
