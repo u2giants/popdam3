@@ -1,7 +1,7 @@
 version: 2
 
-# Weekly updates, grouped so that all of these together open at most ten pull
-# requests a week: five for new versions and five for security fixes (#2038).
+# Version checks run weekly. Limits count open version pull requests only.
+# Security fixes are separate, so the total can exceed ten a week (#2038).
 #
 # New major versions of npm packages and base images are not raised here; plan
 # those as their own work. Security fixes are never held back by an `ignore`
