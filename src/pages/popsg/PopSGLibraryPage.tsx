@@ -144,6 +144,17 @@ async function fetchPopSGQueryEmbedding(query: string, signal?: AbortSignal) {
   return parsePopSGQueryEmbedding(data);
 }
 
+type PopSGV2PageArgs = [
+  filters: LibraryFilters,
+  sortField: PopSGSortField,
+  sortDirection: SortDirection,
+  page: number,
+  pageSize: PageSize,
+  signal?: AbortSignal,
+];
+
+export async function fetchPopSGV2Page(mode: "guides", ...args: PopSGV2PageArgs): Promise<{ rows: StyleGuideGroup[]; total: number }>;
+export async function fetchPopSGV2Page(mode: "files", ...args: PopSGV2PageArgs): Promise<{ rows: StyleGuideFile[]; total: number }>;
 export async function fetchPopSGV2Page(
   mode: PopSGDisplayMode,
   filters: LibraryFilters,
@@ -184,7 +195,7 @@ export async function fetchPopSGV2Page(
       offset,
       fallbackQuery,
       ...semantic,
-    })).abortSignal(signal);
+    })).abortSignal(signal ?? new AbortController().signal);
     if (error) throw error;
     const payload = parsePopSGV2Payload(data);
     if (payload.result_mode !== mode) {
@@ -1192,7 +1203,7 @@ export default function PopSGLibraryPage() {
         )}
 
         {/* Header bar */}
-        <div className="flex items-center gap-3 border-b border-border px-4 py-2.5">
+        <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-2.5">
           <h1 className="text-sm font-semibold text-foreground shrink-0">Style Guide Library</h1>
 
           {/* Breadcrumb of active filter */}
@@ -1211,7 +1222,7 @@ export default function PopSGLibraryPage() {
             </div>
           )}
 
-          <div className="ml-auto flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 lg:ml-auto">
             <div className="flex rounded-md border border-border">
               <Button
                 variant="ghost"

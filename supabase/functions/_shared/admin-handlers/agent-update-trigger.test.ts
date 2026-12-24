@@ -34,10 +34,10 @@ describe("handleTriggerAgentUpdate", () => {
 
   it.each(["bridge", "windows-render", "all"])("applies only to the requested scope %s", async (scope) => {
     const upsert = vi.fn().mockResolvedValue({ error: null });
-    const update = vi.fn().mockReturnValue({ eq: vi.fn() });
+    const rpc = vi.fn().mockResolvedValue({ data: { trigger_update: true }, error: null });
     const select = vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ data: [{ id: "renderer" }] }) });
-    const from = vi.fn((table: string) => table === "admin_config" ? { upsert } : { select, update });
-    vi.mocked(serviceClient).mockReturnValue({ from } as unknown as ReturnType<typeof serviceClient>);
+    const from = vi.fn((table: string) => table === "admin_config" ? { upsert } : { select });
+    vi.mocked(serviceClient).mockReturnValue({ from, rpc } as unknown as ReturnType<typeof serviceClient>);
 
     const response = await handleTriggerAgentUpdate({ update_action: "apply", agent_type: scope }, "system");
     expect(response.status).toBe(200);
@@ -50,9 +50,14 @@ describe("handleTriggerAgentUpdate", () => {
       }));
     }
     if (scope === "bridge") {
-      expect(update).not.toHaveBeenCalled();
+      expect(rpc).not.toHaveBeenCalled();
     } else {
-      expect(update).toHaveBeenCalledWith({ metadata: expect.objectContaining({ trigger_update: true }) });
+      expect(rpc).toHaveBeenCalledWith("agent_registrations_apply_metadata", {
+        p_agent_id: "renderer",
+        p_set: { trigger_update: true, update_requested_by: null, update_requested_at: expect.any(String) },
+        p_unset: [],
+        p_heartbeat_at: null,
+      });
     }
   });
 });
