@@ -22,15 +22,17 @@ export function parseSearchEmbeddingHealth(value: unknown): SearchEmbeddingHealt
   for (const item of value) {
     if (!item || typeof item !== "object") return null;
     const row = item as Record<string, unknown>;
-    const { corpus, last_write, stale } = row;
+    const { corpus, stale } = row;
+    const lastWrite = row.last_write;
     const pending = count(row.pending);
     const errored = count(row.errored);
     const minutes = row.minutes_since_last_write === null ? null : count(row.minutes_since_last_write);
     if (typeof corpus !== "string" || !corpus.trim() || pending === null || errored === null) return null;
     if (row.minutes_since_last_write !== null && minutes === null) return null;
-    if (last_write !== null && (typeof last_write !== "string" || Number.isNaN(Date.parse(last_write)))) return null;
+    if (lastWrite !== null && typeof lastWrite !== "string") return null;
+    if (lastWrite !== null && Number.isNaN(Date.parse(lastWrite))) return null;
     if (typeof stale !== "boolean") return null;
-    rows.push({ corpus, pending, errored, last_write, minutes_since_last_write: minutes, stale });
+    rows.push({ corpus, pending, errored, last_write: lastWrite, minutes_since_last_write: minutes, stale });
   }
   return rows;
 }
