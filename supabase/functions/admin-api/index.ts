@@ -13,7 +13,7 @@ import { serviceClient } from "../_shared/service-client.ts";
 import { isAllowedThumbnailUrl, optionalString, requireString } from "../_shared/validators.ts";
 import { formatPostgrestError, withRetry } from "../_shared/admin-utils.ts";
 import { directGeminiBatchAllowedForServerConsumer, isDirectGeminiBatchModelId, upsertConfigRowsAtomically } from "../_shared/direct-batch-model.ts";
-import { unpooledAssignments } from "../_shared/model-pool-core.ts";
+import { CENTRAL_MODEL_CONFIG_KEYS, centralModelConfig } from "../_shared/central-model-config.ts";
 import { isAdminConfigSecretKey, redactAdminConfigSecret } from "../_shared/admin-config-secret.ts";
 import { CENTRAL_KEY_CONFIG_NAMES, CENTRAL_PROVIDER_KEY_NAMES, centralKeyError, loadCentralPopdamKeys } from "../_shared/shared-ai-config.ts";
 import { requiredAuth } from "../_shared/admin-action-access.ts";
@@ -217,7 +217,8 @@ async function handleGetConfig(body: Record<string, unknown>) {
 
   const config: Record<string, unknown> = {};
   for (const row of data || []) {
-    if (CENTRAL_KEY_CONFIG_NAMES.includes(row.key)) continue; // answered from the central store below
+    // Answered from the central store below, or retired.
+    if (CENTRAL_KEY_CONFIG_NAMES.includes(row.key) || CENTRAL_MODEL_CONFIG_KEYS.includes(row.key)) continue;
     const value = isAdminConfigSecretKey(row.key) ? redactAdminConfigSecret(row.value) : { value: row.value };
     config[row.key] = { ...value, updated_at: row.updated_at };
   }
@@ -226,8 +227,13 @@ async function handleGetConfig(body: Record<string, unknown>) {
   const wanted = Array.isArray(keys) && keys.length > 0
     ? CENTRAL_KEY_CONFIG_NAMES.filter((name) => (keys as string[]).includes(name))
     : [...CENTRAL_KEY_CONFIG_NAMES];
-  if (wanted.length > 0) {
+  const wantedModels = Array.isArray(keys) && keys.length > 0
+    ? CENTRAL_MODEL_CONFIG_KEYS.filter((name) => (keys as string[]).includes(name))
+    : [...CENTRAL_MODEL_CONFIG_KEYS];
+  if (wanted.length > 0 || wantedModels.length > 0) {
     const central = await loadCentralPopdamKeys(db);
+    const models: Record<string, unknown> = centralModelConfig(central.runtime);
+    for (const name of wantedModels) config[name] = { value: models[name], source: "central" };
     for (const [provider, name] of Object.entries(CENTRAL_PROVIDER_KEY_NAMES)) {
       if (!wanted.includes(name)) continue;
       const status = central.status[provider as keyof typeof central.status];
@@ -245,31 +251,6 @@ async function handleGetConfig(body: Record<string, unknown>) {
 }
 
 // ── Route: set-config ───────────────────────────────────────────────
-
-async function modelPoolSaveRefusal(
-  db: ReturnType<typeof serviceClient>,
-  entries: Record<string, unknown>,
-): Promise<string | null> {
-  const touches = ["AI_MODEL_POOL", "AI_TASK_MODELS", "PDF_EXTRACTION_CONFIG"].some((k) => entries[k] !== undefined);
-  if (!touches) return null;
-  const missing = ["AI_MODEL_POOL", "AI_TASK_MODELS", "PDF_EXTRACTION_CONFIG"].filter((k) => entries[k] === undefined);
-  const stored: Record<string, unknown> = {};
-  if (missing.length) {
-    const { data, error } = await db.from("admin_config").select("key, value").in("key", missing);
-    if (error) return `Could not verify the Model Pool: ${error.message}`;
-    for (const row of (data ?? []) as Array<{ key: string; value: unknown }>) stored[row.key] = row.value;
-  }
-  const pick = (k: string) => entries[k] !== undefined ? entries[k] : stored[k];
-  const pool = pick("AI_MODEL_POOL");
-  const taskModels = { ...((pick("AI_TASK_MODELS") as Record<string, unknown> | null) ?? {}) };
-  const pdfModel = (pick("PDF_EXTRACTION_CONFIG") as Record<string, unknown> | null)?.ai_vision_model_id;
-  if (typeof pdfModel === "string" && pdfModel.trim()) taskModels["pdf_sample_vision"] = pdfModel;
-  const bad = unpooledAssignments(taskModels, pool);
-  if (!bad.length) return null;
-  return `Model Pool refused this save: ${bad.map(([task, model]) => `${task} = ${model}`).join(", ")} ${
-    bad.length === 1 ? "is" : "are"
-  } not in the Model Pool. Tick ${bad.length === 1 ? "it" : "them"} in Step 1 · Model Pool, or pick a pooled model.`;
-}
 
 async function handleSetConfig(
   body: Record<string, unknown>,
@@ -301,39 +282,12 @@ async function handleSetConfig(
       400,
     );
   }
-  const taskModels = entries.AI_TASK_MODELS;
-  const selectsDirectGemini = taskModels && typeof taskModels === "object" && !Array.isArray(taskModels) &&
-    isDirectGeminiBatchModelId((taskModels as Record<string, unknown>).vision_tagging);
-  if (taskModels && typeof taskModels === "object" && !Array.isArray(taskModels)) {
-    for (const [taskKey, modelId] of Object.entries(taskModels as Record<string, unknown>)) {
-      if (!directGeminiBatchAllowedForServerConsumer(modelId, taskKey === "vision_tagging" ? "vision_tagging_primary" : taskKey)) {
-        return err("Batch-only models (including Direct Gemini Batch) may only be selected as the primary Image Tagging model", 400);
-      }
-    }
-  }
-  const pdfConfig = entries.PDF_EXTRACTION_CONFIG;
-  if (pdfConfig && typeof pdfConfig === "object" && !Array.isArray(pdfConfig)) {
-    const pdfModel = (pdfConfig as Record<string, unknown>).ai_vision_model_id;
-    if (!directGeminiBatchAllowedForServerConsumer(pdfModel, "pdf_extraction")) {
-      return err("Batch-only models are not supported by PDF extraction", 400);
-    }
+  const centralModels = Object.keys(entries).filter((k) => CENTRAL_MODEL_CONFIG_KEYS.includes(k));
+  if (centralModels.length > 0) {
+    return err(`${centralModels.join(", ")}: AI models are chosen only in the POP Admin Portal (AI Settings \u2192 PopDAM).`, 400);
   }
 
   const db = serviceClient();
-  // Model Pool enforcement: no saved assignment may name an unticked model,
-  // and the pool may not drop a model that is still assigned.
-  const poolRefusal = await modelPoolSaveRefusal(db, entries);
-  if (poolRefusal) return err(poolRefusal, 400);
-  // Direct Gemini Batch needs the Google key, which lives only in the central store.
-  if (selectsDirectGemini) {
-    const central = await loadCentralPopdamKeys(db);
-    if (central.status.google !== "ok") {
-      return err(
-        `Save a Google AI API key in the POP Admin Portal before selecting Direct Gemini Batch. ${centralKeyError("google", central.status.google)}`,
-        400,
-      );
-    }
-  }
   const now = new Date().toISOString();
   const upserts = Object.entries(entries).map(
     ([key, value]) => ({

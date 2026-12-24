@@ -19,7 +19,7 @@ import { db } from "../supabase.js";
 import Anthropic from "@anthropic-ai/sdk";
 import { isStyleGuideSourcePdf } from "./ai-tagging-shared.js";
 import { logger } from "../logger.js";
-import { CentralAiKeyUnavailableError, getCentralKeyStatus, getSharedPopdamFeature, getSharedPopdamKey } from "../shared-ai-config.js";
+import { CentralAiKeyUnavailableError, getCentralKeyStatus, getSharedPopdamKey, requireCentralModels } from "../shared-ai-config.js";
 import { isMetaDirectModel, isTerminalMetaModelApiError, metaChatCompletion, metaModelId } from "../meta-model-api.js";
 import { getMetaApiKey } from "../provider-api-key.js";
 import type { BatchResult, OpState } from "../types.js";
@@ -462,18 +462,6 @@ async function gatherWork(offset: number, target: number): Promise<{ items: Rich
 
 const META_DIRECT_CONCURRENCY = 4;
 
-async function loadRichPdfTaskModelFallback(): Promise<string | null> {
-  const { data, error } = await db().from("admin_config").select("value").eq("key", "AI_TASK_MODELS").maybeSingle();
-  // An unreadable setting is not a blank one: blank would run the default Claude model.
-  if (error) throw new Error(`Rich PDF Extraction model setting could not be read: ${error.message}`);
-  const value = data?.value as Record<string, unknown> | null | undefined;
-  const unwrapped = value && typeof value === "object" && "value" in value && typeof value.value === "object"
-    ? (value.value as Record<string, unknown>)
-    : value;
-  const raw = unwrapped?.rich_pdf_extraction;
-  return typeof raw === "string" && raw.trim() ? raw.trim() : null;
-}
-
 async function readMetaDirect(
   metaKey: string,
   items: RichPdfApplyItem[],
@@ -533,14 +521,11 @@ async function readMetaDirect(
  * Otherwise gather the next PDFs and submit via Anthropic batch or run directly on Meta Direct.
  */
 export async function handleRichPdfExtract(opState: OpState): Promise<BatchResult> {
-  const [sharedAnthropicKey, sharedFeature] = await Promise.all([
+  const [sharedAnthropicKey, configured] = await Promise.all([
     getSharedPopdamKey("anthropic"),
-    getSharedPopdamFeature("rich_pdf_extraction").catch(() => null),
+    requireCentralModels("rich_pdf_extraction"),
   ]);
-  const configuredSetting = sharedFeature?.primary_model?.trim()
-    ? sharedFeature.primary_model
-    : await loadRichPdfTaskModelFallback();
-  const activeModel = richPdfModelFromSetting(configuredSetting);
+  const activeModel = richPdfModelFromSetting(configured.primary);
   const directMeta = isMetaDirectModel(activeModel);
   // Central-only: the POP Admin Portal sealed store is the sole source of this key.
   const anthropicKey = sharedAnthropicKey ?? "";

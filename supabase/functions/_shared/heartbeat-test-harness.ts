@@ -10,6 +10,7 @@ import { pickWindowsNasPassword } from "./windows-nas-password.ts";
 import { snapshotCommands } from "./snapshot-requests.ts";
 import { modelPoolRefusal, unpooledAssignments } from "./model-pool-core.ts";
 import { isPdfBackfillAutoRecheckDue, isPopSgPdfRestartDue, pdfBackfillAfterRecheck, pdfBackfillAgentType } from "./pdf-backfill-state.ts";
+import { type CentralPoolRow, poolFromCentral } from "./central-pool.ts";
 import { pdfVisionModels } from "./pdf-vision-models.ts";
 
 // Execute the real heartbeat against an in-memory Supabase query interface.
@@ -27,6 +28,8 @@ export interface RunOptions {
   failRead?: number;
   failWrite?: number;
   missingAgent?: boolean;
+  /** Model choices of the POP Admin Portal. */
+  central?: { assignments: Array<Record<string, unknown>>; pool: CentralPoolRow[] };
   /** Runs right after the n-th write of the record, like another handler changing it then. */
   afterWrite?: (n: number, record: Record<string, unknown>) => void;
 }
@@ -142,6 +145,7 @@ export async function run(body: Record<string, unknown>, agentType = "windows-re
     "modelPoolRefusal",
     "isPdfBackfillAutoRecheckDue",
     "isPopSgPdfRestartDue",
+    "poolFromCentral",
     "pdfVisionModels",
     "pdfBackfillAfterRecheck",
     "pdfBackfillAgentType",
@@ -157,12 +161,13 @@ export async function run(body: Record<string, unknown>, agentType = "windows-re
     pickWindowsNasPassword,
     snapshotCommands,
     async () => null,
-    async () => ({ keys: new Map(), status: {}, updatedAt: {}, runtime: null }),
+    async () => ({ keys: new Map(), status: {}, updatedAt: {}, runtime: options.central ?? null }),
     (p: string) => `missing ${p}`,
     unpooledAssignments,
     modelPoolRefusal,
     isPdfBackfillAutoRecheckDue,
     isPopSgPdfRestartDue,
+    poolFromCentral,
     pdfVisionModels,
     pdfBackfillAfterRecheck,
     pdfBackfillAgentType,

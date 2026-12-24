@@ -1,3 +1,4 @@
+import { setCentralModelsForTests } from "./shared-ai-config.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { tick } from "./operation-loop.js";
@@ -15,11 +16,11 @@ function fixture() {
 }
 async function mockWorker(ops: Record<string,OpState>, run: (context:{ rebuildCalls:()=>number; rejectYield:()=>void })=>Promise<void>, failFirstRebuild=false) {
   const original=globalThis.fetch;
+  setCentralModelsForTests({vision_tagging:{primary:"openai/fixture"}});
   let state:unknown=null, rebuilds=0, reject=false;
   const settings:Record<string,unknown>={
     BULK_OPERATIONS:ops,
     AI_TAG_PARALLEL_RUN:{run_id:"original-full-run",models:["openai/fixture"],concurrency:8,max_cursor:0},
-    AI_TASK_MODELS:{vision_tagging:"openai/fixture"},
   };
   globalThis.fetch=async(input,init)=>{
     const u=new URL(typeof input==="string"?input:input instanceof URL?input.href:input.url);

@@ -66,7 +66,6 @@ export default function AiSettingsTab({
         <AiSettingsGeneralTab
           configLoaded={data.configLoaded}
           openAiDirect={data.openAiDirect}
-          savedModelsJson={data.savedModelsJson}
         />
       )}
 

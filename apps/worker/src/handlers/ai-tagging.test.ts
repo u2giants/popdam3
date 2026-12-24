@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { handleBulkAiTag, isRetryableStructuredOutputError, isVisualAnalysisUnavailableError, type AiTagRpcClient } from "./ai-tagging.js";
 import { mergeProgress } from "../operation-progress.js";
+import { setCentralModelsForTests } from "../shared-ai-config.js";
 import { addNamedCharacters, validateTagAssetData } from "./ai-tagging-shared.js";
+setCentralModelsForTests({ vision_tagging: { primary: "qwen/qwen3-vl-32b-instruct" } });
 
 test("new executor aggregate errors retain same-model retry behavior", () => {
   assert.equal(isRetryableStructuredOutputError("Structured output failed: json_schema: no parsable JSON"), true);
