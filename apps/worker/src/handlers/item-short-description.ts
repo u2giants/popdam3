@@ -6,11 +6,9 @@
  * (source 'coldlion') by public.refresh_sku_human_description(), which also
  * enqueues this operation whenever a short description is missing or stale.
  *
- * Models were picked by the 2026-12-08 bake-off
- * (docs/bake-offs/2026-12-08-short-description-writer-model.md):
- * admin_config.AI_TASK_MODELS.item_short_description (SubQ Savant 1.4), and
- * item_short_description_fallback (DeepSeek V4.1 Flash 1017, a separate provider)
- * for any item the primary fails. Blank settings use DEFAULT_SHORT_DESCRIPTION_MODEL.
+ * The model, and the backup for any item it fails, are read only from the
+ * POP Admin Portal (AI Settings -> PopDAM), feature item_short_description.
+ * Bake-off: docs/bake-offs/2026-12-08-short-description-writer-model.md.
  * ERP category sorting has its own settings and is not affected.
  * A short description whose source is 'manual' is human-entered and is never overwritten.
  */

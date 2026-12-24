@@ -8,11 +8,8 @@ import { buildStructuredOutputRequest, buildJsonRepairRequest, failedEndpoints, 
  * All AI calls go through OpenRouter (OpenAI-compatible API) so the model
  * is selectable from the admin panel without code changes.
  *
- * The live model is read from admin_config.AI_TASK_MODELS.vision_tagging
- * (production primary: "qwen/qwen3-vl-32b-instruct", fallback:
- * "minimax/minimax-m3"). DEFAULT_VISION_MODEL below is only a hardcoded
- * last-resort used if that config row is missing — it is NOT the configured
- * default.
+ * The model and its backup are read only from the POP Admin Portal (AI Settings -> PopDAM),
+ * feature vision_tagging. meta-refusal.ts decides who tags while Meta refuses.
  */
 
 import { handleMetaTagResponse } from "./meta-tag-response-state.js";
