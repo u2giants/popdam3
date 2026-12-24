@@ -27,7 +27,7 @@ A fresh session starts at the first open row.
 | 2 | Make revoke check the account first | 🟡 in the first pull request | lead-only | `supabase/functions/_shared/invite-revocation.ts` and its tests |
 | 3 | Show the result on the Users screen | 🟡 in the first pull request | helper-ok | `src/test/invitation-section.test.tsx`; screenshot comes with step 6 |
 | 4 | Refuse invitations for existing accounts | 🟡 in the first pull request | helper-ok | test `invite refuses an existing account` |
-| 5 | Mark invitations accepted for single sign-on | ⬜ open | lead-only | none yet |
+| 5 | Mark invitations accepted for single sign-on | 🟡 pull request open, merges after the first | lead-only | popcre/shared-db#8227, pull request popcre/shared-db#8230. No rows need correcting (step 1) |
 | 6 | Prove it live | ⬜ open | lead-only | none yet |
 
 **Found while building (December 24, 2026):**
