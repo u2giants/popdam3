@@ -1,14 +1,20 @@
 #!/usr/bin/env python3
-"""Run a synthetic write/readback/rollback against the isolated settled55_test DB."""
+"""Run a synthetic write/readback/rollback against the isolated settled55_test DB.
+
+With SETTLED55_TEST_DATABASE_URL (CI) it uses that empty local database and creates
+the tables itself. Without it, it uses the prepared local container.
+"""
 
 from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import tempfile
 from pathlib import Path
 import subprocess
 import sys
+from urllib.parse import urlsplit
 
 from psycopg import sql
 
@@ -16,6 +22,7 @@ from psycopg import sql
 ROOT = Path(__file__).resolve().parents[1]
 CONTAINER = "codex-po-no-reuse-01a12aec"
 DATABASE = "settled55_test"
+DATABASE_URL = os.environ.get("SETTLED55_TEST_DATABASE_URL")
 
 
 def load(name: str, path: Path):
@@ -29,9 +36,14 @@ def load(name: str, path: Path):
 
 
 def psql(program: str) -> str:
+    if DATABASE_URL:
+        if urlsplit(DATABASE_URL).hostname not in ("127.0.0.1", "localhost"):
+            raise RuntimeError("the PostgreSQL fixture must be a local database")
+        client = ["psql", DATABASE_URL]
+    else:
+        client = ["docker", "exec", "-i", CONTAINER, "psql", "-U", "postgres", "-d", DATABASE]
     result = subprocess.run(
-        ["docker", "exec", "-i", CONTAINER, "psql", "-U", "postgres", "-d", DATABASE,
-         "-v", "ON_ERROR_STOP=1", "-At"],
+        [*client, "-v", "ON_ERROR_STOP=1", "-At"],
         input=program, text=True, capture_output=True, check=False,
     )
     if result.returncode:
@@ -42,6 +54,8 @@ def psql(program: str) -> str:
 def main() -> None:
     executor = load("exception_executor_pg_test", ROOT / "scripts/orderlist-settled-exception-executor.py")
     fixture = load("exception_writer_fixture_pg_test", ROOT / "scripts/test-orderlist-source-disposition-writer.py")
+    if DATABASE_URL:
+        psql(load("settled55_schema", ROOT / "scripts/fixtures/settled55_schema.py").schema_sql())
     initial_counts = json.loads(psql(
         "select json_build_object('database',current_database(),'headers',(select count(*) from plm.production_order),"
         "'lines',(select count(*) from plm.production_order_line))::text;"
