@@ -19,7 +19,7 @@ import {
   getAiTaggingApiKey, isTagProviderContentFilterRefusal, TAG_LADDER_BUDGET_MS,
 } from "./ai-tagging-shared.js";
 import { normalizePopSGTag, type PopSGTagFacet } from "./popsg-tags.js";
-import { loadPopSGCatalog, loadPopSGFileScrapeCharacters, resolvePopSGGuide, type PopSGGuide } from "./popsg-catalog-guide.js";
+import { cachedLoader, loadPopSGCatalog, loadPopSGFileScrapeCharacters, resolvePopSGGuide, type PopSGGuide } from "./popsg-catalog-guide.js";
 
 export const POPSG_VISION_RULE_VERSION = "vision-v2";
 export const POPSG_AI_TAG_CONFIG_KEY = "AI_TAG_POPSG_RUN";
@@ -36,6 +36,14 @@ export type PopSGTagOutcome = { outcome: "tagged" | "failed" | "unavailable"; er
 
 const FACETS: Record<string, PopSGTagFacet> = { file_type: "asset_type", color: "color", technique: "style", scene: "theme" };
 
+// Some catalog characters are named after plain colors, so a color tag made
+// only of these words is a color, not a name (#1466).
+const COLOR_WORDS = new Set(["red", "orange", "yellow", "green", "blue", "purple", "pink", "brown", "black", "white", "gray", "grey",
+  "silver", "gold", "navy", "teal", "tan", "beige", "cream", "maroon", "turquoise", "light", "dark", "bright", "pale"]);
+function isPlainColor(category: unknown, tag: string): boolean {
+  return category === "color" && tag.split(" ").every(w => COLOR_WORDS.has(w));
+}
+
 /** True when `tag` contains `name` as whole words. */
 function containsName(tag: string, name: string): boolean {
   return tag === name || ` ${tag} `.includes(` ${name} `);
@@ -45,7 +53,7 @@ function containsName(tag: string, name: string): boolean {
  * Map the shared tag_asset result onto PopSG tag rows (#1505). Names come only
  * from the catalog: the chosen candidate characters become `character` tags,
  * and any free-text tag holding a licensed name outside this file's candidate
- * names (whole or part, e.g. "<name> logo") is dropped.
+ * names (whole or part, e.g. "<name> logo") is dropped, except plain colors.
  */
 export function popsgVisionTags(tagData: Record<string, unknown>, model: string, licensedNames: ReadonlySet<string> = new Set(),
   guide: Pick<PopSGGuide, "characters" | "allowedNames"> = { characters: [], allowedNames: new Set() }) {
@@ -64,7 +72,7 @@ export function popsgVisionTags(tagData: Record<string, unknown>, model: string,
     const display = typeof item?.tag === "string" ? item.tag.trim() : "";
     const normalized = normalizePopSGTag(display);
     if (!normalized || seen.has(normalized)) continue;
-    if (offList.some(n => containsName(normalized, n))) continue;
+    if (!isPlainColor(item.category, normalized) && offList.some(n => containsName(normalized, n))) continue;
     seen.add(normalized);
     const c = Number(item.confidence);
     rows.push({
@@ -76,12 +84,8 @@ export function popsgVisionTags(tagData: Record<string, unknown>, model: string,
   return rows;
 }
 
-const NAMES_TTL_MS = 3_600_000;
-let namesCache: { at: number; names: Set<string> } | null = null;
-
 /** Normalized licensor, property, character and character-alias names (3+ characters). */
-export async function loadLicensedNames(): Promise<Set<string>> {
-  if (namesCache && Date.now() - namesCache.at < NAMES_TTL_MS) return namesCache.names;
+export const loadLicensedNames = cachedLoader("licensed names", async (): Promise<Set<string>> => {
   const names = new Set<string>();
   const sources: Array<[string, string]> = [["licensor", "name"], ["property", "name"], ["character", "name"], ["character_alias", "alias"]];
   for (const [table, column] of sources) {
@@ -95,40 +99,8 @@ export async function loadLicensedNames(): Promise<Set<string>> {
       if ((data ?? []).length < 1000) break;
     }
   }
-  namesCache = { at: Date.now(), names };
   return names;
-}
-
-let rebuildCursor: string | null = null;
-let rebuildDone = false;
-let rebuildLimit = 100;
-
-/**
- * Drain the one-time PopSG keyword-cache rebuild (shared-db
- * popsg_rebuild_vision_tag_cache_batch), resuming where the last call stopped.
- * The API statement timeout governs each call, so the slice starts at 100
- * files, halves on a timeout (down to 5) and grows back after a success.
- * Returns documents rebuilt.
- */
-export async function refreshSearchSlice(calls = 200, budgetMs = 60_000): Promise<number> {
-  if (rebuildDone) return 0;
-  let docs = 0;
-  const started = Date.now();
-  for (let i = 0; i < calls && Date.now() - started < budgetMs; i++) {
-    const { data, error } = await db().rpc("popsg_rebuild_vision_tag_cache_batch", { p_after: rebuildCursor, p_limit: rebuildLimit });
-    if (error) {
-      if (/statement timeout/i.test(error.message) && rebuildLimit > 5) { rebuildLimit = Math.max(5, Math.floor(rebuildLimit / 2)); continue; }
-      throw new Error(`vision cache rebuild: ${error.message}`);
-    }
-    const row = (Array.isArray(data) ? data[0] : data) as { last_id?: string | null; documents_changed?: number } | null;
-    if (!row?.last_id) { rebuildDone = true; logger.info("ai-tag-popsg: vision cache rebuild finished"); break; }
-    rebuildCursor = row.last_id;
-    docs += Number(row.documents_changed ?? 0);
-    rebuildLimit = Math.min(200, rebuildLimit + 25);
-  }
-  if (docs) logger.info(`ai-tag-popsg: vision cache rebuild at ${rebuildCursor} (slice ${rebuildLimit})`);
-  return docs;
-}
+});
 
 async function saveTags(file: PopSGVisionFile, tagData: Record<string, unknown>, model: string, attempts: number, guide: PopSGGuide) {
   const client = db();
@@ -322,7 +294,6 @@ export interface PopSGAiTagDeps {
   doneStates?: (ids: string[]) => Promise<Map<string, { status: string; attempt_count: number; rule_version?: string | null; error_code?: string | null }>>;
   loadScrapeCharacters?: (ids: string[]) => Promise<Map<string, string[]>>;
   tagFile?: (file: PopSGVisionFile, model: string, attempts: number, scrapeCharacterIds?: readonly string[]) => Promise<PopSGTagOutcome>;
-  refreshSearch?: () => Promise<number>;
 }
 
 async function fetchPageDefault(afterId: string | null, limit: number): Promise<PopSGVisionFile[]> {
@@ -349,12 +320,6 @@ export async function handlePopSGAiTag(opState: OpState, deps: PopSGAiTagDeps = 
   try { run = parallelTagRun(setting, opState.run_id, undefined); }
   catch (error) { return { ok: false, done: false, error: String(error), error_stage: "candidate_fetch" }; }
   if (!run?.discover) return { ok: false, done: false, error: `PopSG tagging requires ${POPSG_AI_TAG_CONFIG_KEY} with discover:true and the operation's run_id` };
-  // Tag changes reach search only when their search records are rebuilt; the
-  // hourly job rebuilds ~3,500. Rebuild a bounded slice here so changed tags
-  // are searchable within minutes. A failure never stops tagging.
-  const synced = await (deps.refreshSearch ?? refreshSearchSlice)()
-    .catch((error) => { logger.warn(`ai-tag-popsg: search refresh failed: ${String(error).slice(0, 200)}`); return 0; });
-  if (synced) logger.info(`ai-tag-popsg: refreshed ${synced} search records`);
   const cursor = typeof opState.cursor === "string" && isValidAutoResumeCursor("ai-tag-popsg", opState.cursor) ? opState.cursor : null;
   let files: PopSGVisionFile[];
   let states: Map<string, { status: string; attempt_count: number; rule_version?: string | null; error_code?: string | null }>;
@@ -379,7 +344,8 @@ export async function handlePopSGAiTag(opState: OpState, deps: PopSGAiTagDeps = 
   };
   const todo = files.filter(f => !isDone(f.id));
   const skipped = files.length - todo.length;
-  let scrapeChars = new Map<string, string[]>();
+  // Undefined when the batch lookup is skipped, so tagPopSGFile does its own (#1532).
+  let scrapeChars: Map<string, string[]> | undefined;
   if (todo.length && (deps.loadScrapeCharacters || !deps.tagFile)) {
     try { scrapeChars = await (deps.loadScrapeCharacters ?? loadPopSGFileScrapeCharacters)(todo.map(f => f.id)); }
     catch (error) { return { ok: false, done: false, error: String(error), error_stage: "candidate_fetch" }; }
@@ -388,7 +354,7 @@ export async function handlePopSGAiTag(opState: OpState, deps: PopSGAiTagDeps = 
   const results = await settledPool(todo, run.concurrency, f => {
     const state = states.get(f.id);
     const prior = state?.rule_version && state.rule_version !== POPSG_VISION_RULE_VERSION ? 0 : state?.attempt_count ?? 0;
-    return tagFile(f, parallelModel(run, f.id), prior + 1, scrapeChars.get(f.id) ?? []);
+    return tagFile(f, parallelModel(run, f.id), prior + 1, scrapeChars && (scrapeChars.get(f.id) ?? []));
   });
   let tagged = 0, failed = 0, unavailable = 0;
   const failureSamples: Array<{ at: string; asset_id: string; filename: string; relative_path: string; error: string }> = [];

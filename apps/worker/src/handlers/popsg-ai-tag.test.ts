@@ -17,7 +17,7 @@ const op = (cursor: unknown = null, run_id = "popsg-1") => ({ status: "running",
 
 test("tags only files without a completed vision state and advances the cursor", async () => {
   const seen: string[] = [];
-  const r = await handlePopSGAiTag(op(), { config: cfg, refreshSearch: async () => 0,
+  const r = await handlePopSGAiTag(op(), { config: cfg,
     fetchPage: async () => [file(a), file(b), file(c)],
     doneStates: async () => new Map([[b, { status: "completed", attempt_count: 1 }], [c, { status: "failed", attempt_count: 2 }]]),
     tagFile: async (f, model, attempts) => { seen.push(`${f.id}:${model}:${attempts}`); return f.id === c ? { outcome: "failed", error: "missing tag" } : { outcome: "tagged" }; } });
@@ -34,7 +34,7 @@ test("only a productive pass restarts, with a valid resume cursor", async () => 
   const key = "ai-tag-popsg";
   const progress = mergeProgress(key, {}, { ok: true, done: false, tagged: 2, skipped: 1, failed: 3 });
   assert.match(buildResultMessage(key, progress), /Tagged 2.*1 skipped.*3 failed/);
-  const deps = { config: cfg, refreshSearch: async () => 0, fetchPage: async (cursor: string | null) => {
+  const deps = { config: cfg, fetchPage: async (cursor: string | null) => {
     assert.equal(cursor, c);
     return [];
   } };
@@ -47,8 +47,8 @@ test("only a productive pass restarts, with a valid resume cursor", async () => 
 });
 
 test("maps tag_asset items to PopSG facets and drops duplicates", () => {
-  const rows = popsgVisionTags({ asset_tags: [{ tag: "Batman", category: "visible_content", confidence: 0.9, evidence: ["logo"] }, { tag: "batman", category: "other" }, { tag: "Red", category: "color", confidence: 3 }] }, "m");
-  assert.deepEqual(rows.map(r => [r.normalized, r.facet, r.confidence]), [["batman", "other", 0.9], ["red", "color", 1]]);
+  const rows = popsgVisionTags({ asset_tags: [{ tag: "Example Hero", category: "visible_content", confidence: 0.9, evidence: ["logo"] }, { tag: "example hero", category: "other" }, { tag: "Red", category: "color", confidence: 3 }] }, "m");
+  assert.deepEqual(rows.map(r => [r.normalized, r.facet, r.confidence]), [["example hero", "other", 0.9], ["red", "color", 1]]);
 });
 
 test("drops licensed names outside the file's candidates, whole or partial (#1505)", () => {
@@ -61,17 +61,36 @@ test("drops licensed names outside the file's candidates, whole or partial (#150
   assert.deepEqual(rows.map(r => [r.normalized, r.facet]), [["example hero", "character"], ["example show logo", "other"], ["tree", "other"]]);
 });
 
+test("keeps plain colors that share a character's name, but not names labelled as colors (#1466)", () => {
+  const rows = popsgVisionTags({ asset_tags: [
+    { tag: "Red", category: "color" }, { tag: "Dark Red", category: "color" },
+    { tag: "Hero", category: "color" }, { tag: "Red Hero", category: "color" }, { tag: "Red Cape", category: "visible_content" },
+  ] }, "m", new Set(["red", "hero"]));
+  assert.deepEqual(rows.map(r => [r.normalized, r.facet]), [["red", "color"], ["dark red", "color"]]);
+});
+
+test("a failed file-name lookup stops the page before any file is tagged (#1532)", async () => {
+  let calls = 0;
+  const r = await handlePopSGAiTag(op(), { config: cfg, fetchPage: async () => [file(a)], doneStates: async () => new Map(),
+    loadScrapeCharacters: async () => { throw new Error("lookup down"); },
+    tagFile: async () => { calls++; return { outcome: "tagged" }; } });
+  assert.equal(r.ok, false); assert.equal(r.done, false); assert.equal(r.error_stage, "candidate_fetch");
+  assert.match(r.error ?? "", /lookup down/); assert.equal(calls, 0);
+});
+
+test("a skipped batch lookup leaves the per-file lookup to the tagger (#1532)", async () => {
+  const passed: unknown[] = [];
+  await handlePopSGAiTag(op(), { config: cfg, fetchPage: async () => [file(a)], doneStates: async () => new Map(),
+    tagFile: async (_f, _m, _a, chars) => { passed.push(chars); return { outcome: "tagged" }; } });
+  assert.deepEqual(passed, [undefined]);
+});
+
 test("files tagged by an older rule version are tagged again (#1505)", async () => {
   const seen: string[] = [];
-  await handlePopSGAiTag(op(), { config: cfg, refreshSearch: async () => 0, fetchPage: async () => [file(a), file(b)],
+  await handlePopSGAiTag(op(), { config: cfg, fetchPage: async () => [file(a), file(b)],
     doneStates: async () => new Map([[a, { status: "completed", attempt_count: 1, rule_version: "vision-v1" }], [b, { status: "completed", attempt_count: 1, rule_version: "vision-v2" }]]),
     tagFile: async (f) => { seen.push(f.id); return { outcome: "tagged" }; } });
   assert.deepEqual(seen, [a]);
-});
-
-test("search refresh failure never stops tagging", async () => {
-  const failing = await handlePopSGAiTag(op(), { config: cfg, refreshSearch: async () => { throw new Error("down"); }, fetchPage: async () => [file(a)], doneStates: async () => new Map(), tagFile: async () => ({ outcome: "tagged" }) });
-  assert.equal(failing.ok, true); assert.equal(failing.tagged, 1);
 });
 
 test("batches Phase 2 file-name character lookups for todo files (#1505)", async () => {
@@ -79,7 +98,6 @@ test("batches Phase 2 file-name character lookups for todo files (#1505)", async
   const passed = new Map<string, readonly string[]>();
   const r = await handlePopSGAiTag(op(), {
     config: cfg,
-    refreshSearch: async () => 0,
     fetchPage: async () => [file(a), file(b)],
     doneStates: async () => new Map([[b, { status: "completed", attempt_count: 1, rule_version: "vision-v2" }]]),
     loadScrapeCharacters: async (ids) => { queried = ids; return new Map([[a, ["c1", "c2"]]]); },
@@ -94,7 +112,6 @@ test("skips terminal content_filtered and image_unavailable failures on vision-v
   const seen: string[] = [];
   const r = await handlePopSGAiTag(op(), {
     config: cfg,
-    refreshSearch: async () => 0,
     fetchPage: async () => [file(a), file(b), file(c), file(d), file(refusalFile.id)],
     doneStates: async () => new Map([
       [refusalFile.id, { status: "failed", attempt_count: 3, rule_version: "vision-v2", error_code: "ai_call" }],
@@ -125,7 +142,7 @@ test("assigns files across both configured models", async () => {
   const seen = new Set<string>();
   await handlePopSGAiTag(op(), {
     config: { ...cfg, models }, fetchPage: async () => [file(a), file(b)],
-    doneStates: async () => new Map(), refreshSearch: async () => 0,
+    doneStates: async () => new Map(),
     tagFile: async (_f, model) => { seen.add(model); return { outcome: "tagged" }; },
   });
   assert.deepEqual(seen, new Set(models));
