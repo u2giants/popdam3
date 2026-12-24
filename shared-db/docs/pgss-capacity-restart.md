@@ -12,7 +12,7 @@ The store was raised from `5000` to `40000` on November 22, 2026 for the
 [issue 5609](https://github.com/popcre/shared-db/issues/5609) acceptance test, which
 passed the next day. It was never lowered, and every read of the statistics now
 writes hundreds of MB of temporary files
-([baseline](verification/database-efficiency/20261224T2008Z/statement-store-baseline.md)).
+([baseline](verification/database-efficiency/20261224T200848Z/statement-store-baseline.md)).
 This route returns it to `10000` and turns on logging of temporary files over
 `64MB`. `pg_stat_statements.max` has `context = postmaster`, so this needs a
 controlled Postgres restart through Supabase's Management API
@@ -28,9 +28,11 @@ needs a restart, so they can follow as an ordinary migration.
 - No production promotion may be running; the native `production` lock enforces it.
 - Save the `pg_stat_user_indexes` counters first. The restart can clear counters
   that the unused-index reviews compare (issue 8161).
-- To undo it, change the target back to `40000` in the plan, both scripts and
-  their tests by pull request, then run this same route in the next window. Every
-  known earlier value is already accepted as a starting point.
+- To undo it, open a pull request that changes the target back to `40000` in the
+  plan, both scripts and their tests, and sets `source_pr` to that pull request.
+  Then run this same route in the next window. Every known earlier value is
+  already accepted as a starting point. Temporary-file logging stays on unless
+  that pull request also sets `log_temp_files` to `-1`, its value before.
 
 ## Scope, modes, and safety controls
 

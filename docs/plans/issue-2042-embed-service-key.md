@@ -23,8 +23,8 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Require the key | ⬜ open | helper-ok | none yet |
-| 2 | Prove it live | ⬜ open | lead-only | none yet |
+| 1 | Require the key | ✅ done | helper-ok | December 24, 2026: 18 of 18 service tests pass; a two-worker start without a key never answered a request |
+| 2 | Prove it live | 🟡 after merge | lead-only | Key setting confirmed present and not blank on the server before merging; the live results are recorded on the issue |
 
 ## 1. The goal
 
