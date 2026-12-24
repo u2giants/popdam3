@@ -184,7 +184,7 @@ export async function fetchPopSGV2Page(
       offset,
       fallbackQuery,
       ...semantic,
-    })).abortSignal(signal);
+    })).abortSignal(signal ?? new AbortController().signal);
     if (error) throw error;
     const payload = parsePopSGV2Payload(data);
     if (payload.result_mode !== mode) {

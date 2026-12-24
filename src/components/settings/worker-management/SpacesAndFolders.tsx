@@ -225,11 +225,11 @@ export function PathTestButton({ hostPath, mountRoot, scanRoots }: { hostPath: s
         <div className="rounded-lg border border-border bg-muted/30 overflow-hidden">
           <div className="px-4 py-2.5 border-b border-border bg-muted/50">
             <p className="text-xs font-semibold text-foreground">Path Test Results</p>
-            {result!.tested_at && (
+            {result!.tested_at ? (
               <p className="text-[10px] text-muted-foreground">
                 Tested at {new Date(result!.tested_at as string).toLocaleString()}
               </p>
-            )}
+            ) : null}
           </div>
           <div className="px-4 py-3 space-y-3">
             {/* Mount root */}

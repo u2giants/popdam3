@@ -49,6 +49,7 @@ import {
   ImageDown,
   MoreHorizontal,
   ChevronDown,
+  type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatDateTime } from "@/lib/format-date";
@@ -56,7 +57,9 @@ import { useState } from "react";
 import { CURRENT_APP, IS_POPSG } from "@/lib/app-mode";
 import { useCompactChrome } from "@/hooks/use-compact-chrome";
 
-const popdamNavItems = [
+type NavItem = { label: string; icon: LucideIcon } & ({ to: string } | { href: string });
+
+const popdamNavItems: NavItem[] = [
   { to: "/", label: "Library", icon: Library },
   { to: "/files", label: "Files", icon: FolderOpen },
   { to: "/sell-through", label: "Sell-through", icon: ImageDown },
@@ -69,7 +72,7 @@ const popdamNavItems = [
   { to: "/downloads", label: "Downloads", icon: Download },
 ];
 
-const popsgNavItems = [
+const popsgNavItems: NavItem[] = [
   { to: "/library", label: "Library", icon: Library },
   { to: "/files", label: "Files", icon: FolderOpen },
   { to: "/settings", label: "Settings", icon: Settings },
