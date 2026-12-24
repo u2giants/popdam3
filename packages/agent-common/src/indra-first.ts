@@ -23,6 +23,7 @@ export function paidAiHoldReason(indraRead: boolean): string | null {
 export const INDRA_EXTRA_MARKER = "[Indra: text seen only in the page image]";
 export const INDRA_SUPPLEMENT_MAX_PAGES = 12;
 
+const FILE_EXTENSION = /\.[a-z][a-z0-9]{1,3}$/i;
 const words = (s: string): string[] => s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 
 /**
@@ -37,10 +38,13 @@ export function indraOnlyLines(storedText: string, indraText: string): string[] 
   let gap = false;
   for (const raw of indraText.split(/\r?\n/)) {
     const line = raw.trim();
-    const w = words(line);
+    // The extension is not a word: "new.ai" is new even when other .ai files are known.
+    const name = line.replace(FILE_EXTENSION, "");
+    const w = words(name);
     const fresh = w.filter((x) => !known.has(x)).length;
     if (fresh * 2 <= w.length || seen.has(line)) {
-      gap = out.length > 0;
+      // A file name the stored text already has does not end the list it sits in.
+      if (name === line) gap = out.length > 0;
       continue;
     }
     if (gap) out.push("");
