@@ -1,6 +1,8 @@
 """Model-backed tests run during the image build."""
+import base64
 import math
 import os
+import struct
 import subprocess
 import sys
 
@@ -160,3 +162,81 @@ def test_rejects_a_wrong_or_non_ascii_key():
     assert wrong.status_code == 401
     assert non_ascii.status_code == 401
     assert main._load_api_key({"EMBED_API_KEY": " k "}) == " k "
+
+
+# What the live service answered on December 24, 2026 (torch 2.16.0, transformers
+# 5.20.2), as little-endian 16-bit floats. Stored library vectors depend on these:
+# if a package update fails this test, do not refresh the values to make it pass.
+FIXED_QUERY = "framed wall art print"
+FIXED_PICTURE_VECTOR = (
+    "qx77qCejTKLWNB+k3yXhF+sndxqroYCk66UFnxEWsiKsnoCiKRHMHGqkfSU1J4Med6Fan/Ih2B0aJ94ktaW9oNwfKyMup04nwCQ6"
+    "oDCkaZUFILMUyhq4klYZXCA5oEijp6PxqOUiYaLUKBImvKMsJpEkwqWCoASKMSaqnBagbh1/p/mnkabIpcEhkJGqox+kSShkpAoh"
+    "YCQwImwjmJKCpcGds58PqIqdsSUyGjSo5plRGGGV9aXTHDYleCZvgrsmVxyMiDOgZxfUNF0jFCCfGOMkVKGwpamNlpxWIq2kPwkr"
+    "pTWk+pfVHiihVSZFpQMjpiFfJsMr9SiKIqYbAiDpJDqmNCPDFbmnQyfQm5wkkCMSKAkVw5gIo/4mN6RmpnYaRaqZolwhniGAnUaf"
+    "OqPbH1mWrSLdlEykiaIlIxGpkCQ9HDAXLigdFe0nrKm5ICKf8xwMGvskCyipppgjxp7xkkoo7xoNnJggdiOvJR2kA6UBqTacKCc8"
+    "mBAj/Z2ZH82kziY0ppCckRqPI00ZECVkHRSUJaODoAMirCSVJSUmnaZfn36iJKYaoesmUaUTm+OT1qCypl2aVCZhhRwkbQ7poBah"
+    "ViGLpQ4ljiEQn1wluiJFqhcg7KOLGU6k/SIMHDyp7yiYGTQZqqMGKB+aWCJqHgOe4KZepHSdLKnXHKogjhE/H8um254qFBKlxqUl"
+    "pRGjGBr+GZimViQNGm6a0qSsn0qeK6LdoScbYCAbnLSXFZrHJbOX95b7G7Al+yBkEp2dYCZaIroeop35HB+kJabXp7ScSyDmpOgl"
+    "+KbzH58gIyGLJ1IH16EiJcqn7h25HWOhEpXHJpWT9aB5qDGopaZ/oIQmICXTFEMh/B0YnZWm7CeYnfWbg5xKpaUiIyUUIXak9yB0"
+    "JKGRlR7kJ4sWVKb8D9qiRiCXI1olYp1vHSYJqKJmoIWgAiJvHaKkPp4eJOGkuiOeIKcllRjIpwEg+xwcqDIUpx8mlEAkNapcJjsh"
+    "Mh//CD0NfpgXldKkiiZEoNmmB6OkGtwh0J2GoDCb4aX4nAEhtiVSIYUmBpydHXKgx57ZIGssLZ6zo4UE2hRYpZKdgh+zGs0piqY3"
+    "pmUkOyWPqI4q6KS2pbalhyBVqBOhiJ0rpE2m46RLpOKj15gHoxAfpyGzHSy1p6dsnYUWnB6EIaef9SBZGgegPJ7xILKheKQAmb+e"
+    "SyNBnkAoLxfYJMuZcJ0gGsqj+SU4oAuZ1xngpIYpJQsyoHulq6GfocIifSNmmfoibaDMIu2l2hx/Dsqo455EJt8nRx+AEZucmhhx"
+    "HlsiuyI9I8wkkac9JkCfdKSWJfAqKCeoHMwg1qLVJvSeUabUk3amqaXFJXmmXCODkMShOh/Goj+lOyrFkSycEaksH+OgtKT3JOGU"
+    "Hhiap/6itaBHFMkpCqA6JR4hGhrbmhcadZOQHEsZ8iIsoSEgyqVgouEeSSjapBAlyhz7ovKfwKKZpBcgqBVtoqggw6DKIPSib6RT"
+    "qWgglaQJHNcUkx2mqK6dHJhYmmKo/Qq0F+Og1hiHJJ0l7hlgn5UkERYQJhqdpiRYpegmNZzeoKQdwKScIhikK6l1pJsdXJvQHSqk"
+    "TaYipJso+g1lpLglC6KjIzChWIB6ELIilKqyn4immB4DJnUgiadYJqOkHBqnI0AdKaJfHbU1pxfnITckCSCpKVqk8peVIzil+6Xx"
+    "pzwef6aPH3cpAigkJAegWyNSpHqZ6iMCoD8aDAz9pJq4SZXFJTmkRJ0eKEEkbKP5llSIFh2wJrqp5hytIJimqRkZJaAgZ5DIorse"
+    "LiYnnQAt0JUApcGnQKQZmnGk5KXxG+0b1CRsorAiLysDIdulPyDXn/KWMiDonCAjwSQqKMMZESU5oBwqXp1eJT8a2yIeHbGhQSWY"
+    "JFIlyiY5qFioaxuJk6ikGqFFHoYmwZ0BpiamHKA9qDUdKxmeJoaim6ERGGamQZdqKMIfSaWbJfOTbpsQoPAHupwop6epLyZUmkAo"
+    "4CVFo70oK6jSniejmiS9JRIdnCIZpyCZk6CPpKsfVaCPImmo"
+)
+FIXED_TEXT_VECTOR = (
+    "qadtIAkYeqhHqCuqNCrFKqgcP6RKJQOmzqacAqgXNysjp4UuoymKIiUm+BS2qGMsqakZJ48kmhO7KFslCCHHpDkcYyQTJuuZACWg"
+    "JEkiRRVmo8Se1bBUngCiHQz1rK0liitAq7sc/yZ4I+so9SmTp5UglijOJK0RVaKjK8apgCxlJp2dkSQtowapT6GnnL8c7xjvKJqk"
+    "3CadpK8liSBtJ7yoISgjqOEfF6eVIzorzh4+niyWEygYoxmoUQ0TpOqn0KDJITiiaJsIpLmf1pnoqN6nMJg0HNAqoaT7qeyleCyb"
+    "LLugmiVtqFmZO6CZqROfmSa2qxumd6XuJMmjYyjfoeWNiSNUKfmBPyGpKJ0imCNpIFGpBR5cIiwrziPdJ6+oqabJplsn3KJQKa6Y"
+    "rCRwJYesyKEyKEEhpB4mINAhJCoSIX0m5Z14qAmnUyjsJjihXKpXJ6GisCNWINaixZ6NphYUxZ4PJ3CjHJ9hqbKWnacPpAqreyUk"
+    "K24eoRTyqCMmA6/uJpubPprDJ2whHCnjof6keaylpRqonB9gp4IZc5MOqKseYpxoHyEnnR0ppwcglCNioKIhoqbxJTam1qfXnd+g"
+    "dqSyJLCgLCIDJ2srwh0BJz6qoCR3pP0eeCncJmitcqBgJ2CjQCctqTKpQiEGKGUim58TJY8pfSrGqE0mT6ikJ44gvZVsIzYhUqC1"
+    "oUqmjqRfoJ+gsx/kqLkm+aSgISeqnCmUlvosViJ6qzulAasSqMKiAqZ5qbifjCCuofijgRg2pWmn4CyypbsmiqjMqHAoaKQcK7gc"
+    "pyQKqQUrPaeJouOpkibuIK6obCR6nyYkUKRZKAYmACulqNiXfahIKpUosCsYKjEoKZ+wqVik5J65q2CUyqUopvEdAShro58kRazB"
+    "J04m45NbIjQqsaI3K5io3qRkJVkmDp8yoquqPpwoIvuo+5LXoy0m7yB1qrOnAh1JqeWpIqcsJjCDk6o/oFYoQYnEqhKmJ6RKp40n"
+    "uyLfLGGq9xgtpoSovyEVo0wc/qZuqG8oEqbgn2wmmpigoeEq3igrI96m4h/WJJghryTzJF4qf6wZJvAXaJkJJt4mBKzxp9YrDSe3"
+    "oj8pmSUHJdiqJycOqvuhliZdG8UpkKYoH2up6KjdGNCkOCAxJz+pbCV9qK+OsCHvIrOrNgvxJXSh8pQpqNmpqKpFme+ciyQoIhue"
+    "uS6GooOMg6AOodyhparBIvItfxP6piIncaQynI+itSWjqDajeyYfIdQltSrPongok5j8Kg2oMabpI8Io4JwKpHMoopU9qUegsJ9x"
+    "p0yp8iLTmLUeH6jXqQMfKKiKK9YpfaSNJTGrXyOKqw6qEqYNKkao96Ssq6qnKiSfGIkpkakypmYpjYxKIg4i3SksoG+ltx8jKpIo"
+    "CJ03oDysEiYZIZ8kZaoan+KgRql+JrAqN6VjKSAkFSufIxWskSqyGUaoBCQAJ4gX3igtKhim2Sg5qhmpaKyzJJqnsaycpd6sYhxI"
+    "JU+YAylXJqUghSXBJiGmgCMiKzAkRKkfJkclhCo5JV4qgibUIeypHx3Jqnum4KNdJPMmFCAIqfej1K75KD4oCZy7pI6cmB5zmWuo"
+    "SaVEoUunKJ+toB4oeKfbmsUptSpdniwZhaHHpQgl8qYxKDkpYRkQqWomPqmkKMsnp6KDJn8lv5+iq8acLivgos4kvSUbKBIkLKaz"
+    "H3MhOSRXKRaTJJZoqa6r5BUjotSiQKaCI38peis1nvUfnRLfqPKtkZ4uKG2iUip6obwnwag+nZOrn6jAoTmgr5jCITMnNJXWIXAk"
+    "E6xQqS2ofg4VqCimnpt3pmOlwqPWlbYkw5SkG22oPaI2GrCd1yf+mYgeFKsRqHUob6nMpCCk1qltJBcNDSWWqBGboCUOJQImZygM"
+    "J1MjsaBnquKiHKeUqMUa849zHOqjz6l9k5+mVSQHKoKrgZ8nLJYowaD3o52m7KVaE20YASmCpXwgDaeMn72r7qPwJUIlsarspqqj"
+    "ZitLn5mihSaLprQhdKGTo6Knmhgior6aAiQrqzkgKihMo/idICvUoNgkGCZcrNIl+yKKJIicaqkfqQomqicTpG4nmKpYpp2n5J+L"
+    "HfEp1iaOKs+i4qyuLNSqh6PTo7idC6mVJDSOpCmIoxejJyT/JZoZyKC3I+sorioqJS6kwiyMGE2pD6SuqbAogKh+qUqkzp3Hp36f"
+    "haQTnCuohKfLqqQm+qi5nZEa0paqmmygZqB6JUSppaA0JakqwiIEq9OjWKnzJeaoGJvDpsKnqpOvjWAYCpykqEQm0aykluGj8qpH"
+    "rC4nwimBpYAmp6HXqosKLKvQpJsp3ppOEkykkSSqI78odipqpPkTfSYipP6mmiZQKcOrSKSKogcrU6QQpu+hcKdOp1wOiKMrJusZ"
+    "TijkJamcmBS5g3YcFCiKnQSiqxZsHSYoGKkwlwSkEpUzpiUfFh1IJ9qkLKQvmIAccSb/rG8kxaDHqJCjiKmjpmKkPSlpoOCpbiey"
+    "njymRyKApUYf8ipYnX8nl6AELXypwyj9qLQkcaGaqr2l2ZZAonUkgCgQpgssLKRKKESjmCbxpbSaPqC9olQkTSTRKMCqfRxLKN6n"
+    "/KYmoC2j36TLpY2rFR42K2iipajNpHgfKqdVJMuhXCi2qCGsAxYQHPMgXSTkJJ0rbyhaoOGgp6ifI02ozaALpyOhWKT8qBchgyJL"
+    "IwGoHZTeJCwqPx5iKTIpNRqkpUOr6yg="
+)
+
+
+def _unpack(encoded):
+    raw = base64.b64decode(encoded)
+    vector = struct.unpack(f"<{len(raw) // 2}e", raw)
+    norm = math.sqrt(sum(x * x for x in vector))
+    return [x / norm for x in vector]
+
+
+def test_fixed_query_keeps_its_vector():
+    body = client.post("/embed-text-batch", json={"texts": [FIXED_QUERY]}, headers=H).json()
+    for name, actual, expected in (
+        ("picture", body["vectors"][0], _unpack(FIXED_PICTURE_VECTOR)),
+        ("text", body["text_vectors"][0], _unpack(FIXED_TEXT_VECTOR)),
+    ):
+        assert len(actual) == len(expected)
+        similarity = _cos(actual, expected)
+        print(f"{name} similarity {similarity:.7f}")
+        assert similarity > 0.9999, f"{name} vector moved: {similarity:.7f}"

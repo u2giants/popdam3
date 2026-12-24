@@ -23,8 +23,8 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Create the helper lockfile | ⬜ open | helper-ok | none yet |
-| 2 | Audit the locked set | ⬜ open | lead-only | none yet |
+| 1 | Create the helper lockfile | ✅ done | helper-ok | `apps/popdam-helper/package-lock.json`, made with Node 20.20.2 and npm 10.8.2; a clean copy installs and builds, and both Mac types install their own packages |
+| 2 | Audit the locked set | ✅ done | lead-only | [Results](https://github.com/u2giants/popdam3/issues/2037#issuecomment-8047607934): no minor update clears a finding; Electron 31 support ended January 14, 2025 |
 | 3 | Build with npm ci | ⬜ open | helper-ok | none yet |
 | 4 | Lock the Python packages | ⬜ open | lead-only | none yet |
 | 5 | Prove it live | ⬜ open | lead-only | none yet |
@@ -173,7 +173,7 @@ N/A: this changes which packages are built, not how outside data is read.
 
 **Rollback:** Revert the pull request, and publish the previous helper version again with a higher version number.
 
-**Open questions:** Whether Electron 31 is still supported (step 2).
+**Open questions:** None. Electron 31 is no longer supported (step 2); the major upgrade is its own follow-up.
 
 ## Lead launch prompt
 
