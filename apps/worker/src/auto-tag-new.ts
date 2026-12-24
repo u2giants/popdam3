@@ -3,8 +3,7 @@
 // Every few minutes the operation loop asks: are there PopDAM assets or PopSG
 // style-guide files that have never been picture-tagged? If so, and the
 // matching tagging run is idle, it queues that run. The runs themselves use the
-// configured vision model (z-ai GLM), which goes to the z.ai GLM Coding Plan
-// subscription first and OpenRouter only when the plan is busy.
+// vision model assigned in the POP Admin Portal.
 //
 // PopDAM uses its own `ai-tag-new` operation so a stuck historical
 // `ai-tag-untagged` record can never block automatic tagging.
@@ -13,6 +12,7 @@ import { db } from "./supabase.js";
 import { logger } from "./logger.js";
 import type { OpState } from "./types.js";
 import { isTransientInterruption, isValidAutoResumeCursor } from "./operation-retry.js";
+import { alertStalledTagging, stallAlertDeps } from "./tagging-stall-alert.js";
 import { POPSG_AI_TAG_CONFIG_KEY } from "./handlers/popsg-ai-tag.js";
 
 export const AUTO_TAG_CHECK_MS = 5 * 60 * 1000;
@@ -46,6 +46,7 @@ export interface AutoTagDeps {
   popsgRunId(): Promise<string | null>;
   loadOps(): Promise<Record<string, OpState>>;
   queue(opKey: string, state: OpState, expectedRevision: number): Promise<boolean>;
+  alertIfStalled(ops: Record<string, OpState>): Promise<unknown>;
   now(): number;
 }
 
@@ -100,6 +101,12 @@ export async function maybeQueueAutoTagging(deps: AutoTagDeps = defaultDeps): Pr
   lastCheckAt = now;
   if (!(await deps.enabled())) return [];
   const ops = await deps.loadOps();
+  // A failed check or alert never stops the tagging it watches.
+  try {
+    await deps.alertIfStalled(ops);
+  } catch (error) {
+    logger.warn("auto-tag: stalled-tagging check failed", { error: error instanceof Error ? error.message : String(error) });
+  }
   const queued: string[] = [];
   const nowIso = new Date(now).toISOString();
 
@@ -165,5 +172,6 @@ const defaultDeps: AutoTagDeps = {
     return (data?.value as Record<string, OpState>) ?? {};
   },
   queue: (opKey, state, expectedRevision) => queueThroughGuardedWrite(opKey, state, expectedRevision),
+  alertIfStalled: ops => alertStalledTagging(stallAlertDeps(opKey => ops[opKey]?.error)),
   now: () => Date.now(),
 };

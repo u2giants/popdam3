@@ -10,6 +10,8 @@ const TRANSIENT_REASONS = new Set([
   "rate_limited",
   "stale_run",
   "dependency_timeout",
+  // Written by the database when it releases a submission whose outcome is unknown.
+  "lost_submission",
 ]);
 
 export function isTransientInterruption(reason?: string): boolean {

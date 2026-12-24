@@ -78,19 +78,22 @@ SELECT last_value, is_called FROM auth.refresh_tokens_id_seq;
 
 The legacy "Sign in with company account" button is hidden behind `SHOW_AUTHENTIK_SSO = false` in `src/pages/LoginPage.tsx` while Microsoft/Azure is the primary company SSO path. The backend Authentik flow remains in place for compatibility and can be re-enabled by toggling that constant.
 
-The endpoint also has a server-side switch, the edge-function secret `AUTHENTIK_LOGIN_ENABLED`. Anything but exactly `true`, including unset, makes `authenticate-with-authentik` answer 403 "Authentik sign-in is turned off." before it reads the request. It has been off since December 24, 2026, when [issue 2034](https://github.com/u2giants/popdam3/issues/2034) found that nobody was using this route. Do not turn it on before that issue is closed. Showing the button without turning the switch on leaves sign-in refused.
+The endpoint also has a server-side switch, the edge-function secret `AUTHENTIK_LOGIN_ENABLED`. Anything but exactly `true`, including unset, makes `authenticate-with-authentik` answer 403 "Authentik sign-in is turned off." before it reads the request. It has been off since December 24, 2026, when [issue 2034](https://github.com/u2giants/popdam3/issues/2034) found that nobody was using this route. Read "Before turning it on" below first. Showing the button without turning the switch on leaves sign-in refused.
 
 When this legacy path is re-enabled, users with a company Active Directory account log in via the "Sign in with company account" button on the login page. They are redirected to `auth.designflow.app`, authenticate with their AD credentials there, and are redirected back.
 
 ### How it works
 
-1. **PKCE redirect** — the frontend generates a code verifier + challenge, stores the verifier in `sessionStorage`, and redirects the browser to Authentik's authorization endpoint.
+1. **PKCE redirect** — the frontend generates a code verifier + challenge, stores the verifier and a random nonce in `sessionStorage`, and redirects the browser to Authentik's authorization endpoint. Authentik receives only the nonce's SHA-256 hash.
 2. **Authentik login** — user authenticates at `auth.designflow.app` with AD credentials.
 3. **Code callback** — Authentik redirects to `https://dam.designflow.app/auth/callback` with an authorization code.
 4. **Token exchange** — the `AuthCallbackPage` component exchanges the code at Authentik's token endpoint directly from the browser (public OIDC client, no secret needed).
-5. **Session creation** — the `id_token` is sent to the `authenticate-with-authentik` Supabase edge function, which:
+5. **Session creation** — the `id_token` and the original nonce are sent to the `authenticate-with-authentik` Supabase edge function, which:
    - validates the token against Authentik's JWKS (`https://auth.designflow.app/application/o/popdam/jwks/`)
-   - creates the Supabase user if this is their first login (with `app_metadata.provider = 'authentik'`)
+   - refuses the token unless its nonce is the hash of the one sent, so a copied token is useless on its own
+   - requires `email_verified` to be the boolean `true` and a subject (`sub`); `upn` is never used as an email
+   - opens an existing account only if it is linked to that subject (see the linking rule)
+   - creates a linked account for a new person who has a pending invitation
    - returns a `token_hash`
 6. **Supabase session** — the frontend calls `supabase.auth.verifyOtp({ token_hash, type: 'email' })` to exchange the hash for a live session.
 
@@ -104,11 +107,25 @@ When this legacy path is re-enabled, users with a company Active Directory accou
 | `supabase/functions/authenticate-with-authentik/` | Edge function — JWKS validation, user provisioning, token_hash |
 | `supabase/migrations/20260509000000_authentik_invitation_bypass.sql` | Trigger change — bypasses invitation check for Authentik users |
 
+### The linking rule
+
+An account is linked when its `app_metadata.authentik_sub` equals the token's `sub`. An email address alone never opens or links an account, whoever it belongs to, administrators included. If the address and the subject do not point at the same account, the answer is 403, with the same text for every refusal.
+
+To link an existing account, an administrator confirms who the person is, then sets `authentik_sub` in that user's `app_metadata` through the Supabase Auth admin API. The value is the `sub` that Authentik shows for that person in the provider's Preview tab. No account was linked when this rule was added, because none used this route.
+
 ### New user provisioning
 
-The `handle_new_user` DB trigger normally blocks sign-ups that lack a pending invitation. When the edge function creates a new user it sets `app_metadata.provider = 'authentik'`, which the trigger detects and skips the invitation check for, auto-assigning the `user` role instead.
+A new person needs a pending invitation, as with Google and email/password. The edge function creates the user with `authentik_sub` and without `app_metadata.provider = 'authentik'`, because the `handle_new_user` trigger skips the invitation check when it sees that provider. Do not add the provider back: the invitation list, not Authentik, decides who may join.
 
-Existing users (anyone who already has a Supabase account) are looked up by email and linked to the same account — no duplicate is created.
+### Before turning it on
+
+Settle each point in Authentik first:
+
+1. Confirm that the PopDAM application there is limited to the staff group.
+2. Its `email` scope mapping sent `email_verified` as `false` for everyone on December 24, 2026, so every sign-in would be refused. Send the boolean `true` only for accounts whose address the company controls, such as those synced from the company directory. Never send it for everyone.
+3. Link the existing accounts that will use this route.
+
+Then set `AUTHENTIK_LOGIN_ENABLED` to `true` in the Supabase edge-function secrets and set `SHOW_AUTHENTIK_SSO` to `true`. To close the route again, remove the secret.
 
 ### Authentik provider details
 

@@ -115,7 +115,7 @@ export function classifyError(msg: string): string {
 
 export function interruptionReason(result: BatchResult): string {
   const code = result.error_code;
-  if (code && (isTransientInterruption(code) || code === "legacy_cursor" || code === "invalid_cursor" || code === "meta_inference_deadline")) {
+  if (code && (isTransientInterruption(code) || code === "legacy_cursor" || code === "invalid_cursor")) {
     return code;
   }
   return classifyError(normalizeBatchError(result.error));
