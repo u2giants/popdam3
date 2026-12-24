@@ -136,7 +136,7 @@ insert into public.admin_config (key, value, updated_at)
 values ('SANDBOX_ENABLED_TOOLS', '["clear_dam_buy_sheet_import"]'::jsonb, now());
 do $$
 declare
-  v_customer uuid; v_order uuid; v_line uuid; v_res jsonb; v_lines jsonb; v_imp uuid;
+  v_customer uuid; v_order uuid; v_line uuid; v_res jsonb; v_lines jsonb; v_imp uuid; v_older uuid;
 begin
   if not has_function_privilege('authenticated', 'public.clear_dam_buy_sheet_import(uuid,boolean)', 'execute')
      or has_function_privilege('anon', 'public.clear_dam_buy_sheet_import(uuid,boolean)', 'execute') then
@@ -181,6 +181,20 @@ begin
   if (select assortment_id from plm.production_order_line where id = v_line) is distinct from 'MA1234'
      or not exists (select 1 from jsonb_array_elements(v_res -> 'lines') r where r ->> 'master_sku' = 'MA1234') then
     raise exception 'updated line assortment / master_sku echo wrong';
+  end if;
+
+  -- Only the caller's latest upload can be cleared (u2giants/popdam3#1032).
+  insert into dam.order_buy_sheet_import (customer_id, file_sha256, raw_sheet, parsed_lines, result, imported_by, imported_at)
+  values (v_customer, repeat('f', 64), '{}', '[]', '[]', 'b5e00000-0000-4000-8000-000000000002', now() - interval '1 hour')
+  returning id into v_older;
+  begin
+    perform public.clear_dam_buy_sheet_import(v_older, true);
+    raise exception 'clear of an older upload was not refused';
+  exception when sqlstate 'P0001' then
+    if sqlerrm not like '%uploaded another buy sheet since%' then raise; end if;
+  end;
+  if not exists (select 1 from dam.order_buy_sheet_import where id = v_older) then
+    raise exception 'the refused older upload was removed';
   end if;
 
   -- Non-uploader refused.
