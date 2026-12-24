@@ -1125,7 +1125,7 @@ async function tagSingleAsset(assetId: string, force: boolean, parallelModel?: s
 
   const attemptTag = async (model: string): Promise<AttemptResult> => {
     // Chat resolves a centrally routed key itself. Keep it out of OpenRouter catalog requests.
-    const routed = await centralRouteKey(model);
+    const routed = await centralRouteKey(model, providerOverride);
     const apiKey = routed ? "" : await getAiTaggingApiKey(model);
     if (!(routed ? routed.apiKey : apiKey)) {
       if (isColabDirectModel(model)) {
@@ -1156,7 +1156,11 @@ async function tagSingleAsset(assetId: string, force: boolean, parallelModel?: s
           const applied = await applyBatchTagResult(assetId, tagData, model, client, characterCatalogIds);
           return { outcome: "tagged", fileSourcesFailed: applied.fileSourcesFailed };
         } catch (error) {
-          return { outcome: "failed", error: describeTagApplyFailure(model, error) };
+          return {
+            outcome: "failed", error: describeTagApplyFailure(model, error),
+            // Keeps the "too few tags" reason for the backup-model decision below.
+            ...(error instanceof BatchSchemaValidationError && { _rawMsg: error.message }),
+          };
         }
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);

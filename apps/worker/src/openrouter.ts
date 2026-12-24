@@ -757,19 +757,21 @@ export function openRouterOnlyCompletion(apiKey: string, request: ChatCompletion
 
 /**
  * True when a model follows the central route (ai-endpoint-route.ts). A central
- * row wins over the older OPENAI_ROUTE switch; hard pins stay on OpenRouter.
+ * row wins over the older OPENAI_ROUTE switch. An `anthropic/*` model without a
+ * row, or with a hard pin, stays on OpenRouter.
  */
 async function followsCentralRoute(model: string, provider?: ChatCompletionRequest["provider"]): Promise<boolean> {
   if (isStraitlyForcedModel(model)) return true;
   const family = modelFamily(model);
   if (!family || model.trim().endsWith(":batch")) return false;
-  if (family === "anthropic") return !isHardProviderPin(provider);
+  if (isAnthropicDirectModel(model)) return true;
+  if (family === "anthropic" && isHardProviderPin(provider)) return false;
   return (await getDirectOpenAiRouting(model)) !== null || await hasCentralRoute(model);
 }
 
 /** The provider and key a centrally routed model calls first, or null for every other model. */
-export async function centralRouteKey(model: string): Promise<{ provider: CentralProviderId; apiKey: string } | null> {
-  if (!await followsCentralRoute(model)) return null;
+export async function centralRouteKey(model: string, pin?: ChatCompletionRequest["provider"]): Promise<{ provider: CentralProviderId; apiKey: string } | null> {
+  if (!await followsCentralRoute(model, pin)) return null;
   const { primary } = await getModelRoute(model);
   const provider: CentralProviderId = primary !== "direct" ? primary : modelFamily(model) === "anthropic" ? "anthropic" : "openai";
   const apiKey = provider === "straitly" ? await getStraitlyApiKey()

@@ -423,11 +423,13 @@ export async function callStyleGroupModel(
 ): Promise<StyleGroupProfileData> {
   const directMeta = isMetaDirectModel(model);
   // The chat transport loads a centrally routed key. Catalog requests receive only an OpenRouter key.
-  const routed = await centralRouteKey(model);
+  const models = directMeta ? null : await getVisionModels();
+  const provider = directMeta ? undefined : buildProviderPin(models?.providerPin ?? null);
+  const routed = await centralRouteKey(model, provider);
   const apiKey = routed ? "" : await getAiTaggingApiKey(model);
   if (!(routed ? routed.apiKey : apiKey)) {
-    const provider = routed?.provider ?? (directMeta ? "meta" : "openrouter");
-    throw new CentralAiKeyUnavailableError(provider, await getCentralKeyStatus(provider));
+    const keyProvider = routed?.provider ?? (directMeta ? "meta" : "openrouter");
+    throw new CentralAiKeyUnavailableError(keyProvider, await getCentralKeyStatus(keyProvider));
   }
   const capabilities = directMeta ? {
     modelId: model,
@@ -441,7 +443,6 @@ export async function callStyleGroupModel(
     source: "override" as const,
     fetchedAt: new Date().toISOString(),
   } : await getRuntimeModelCapabilities(apiKey, model);
-  const models = directMeta ? null : await getVisionModels();
   const result = await executeStructuredOutput({
     apiKey,
     model,
@@ -451,7 +452,7 @@ export async function callStyleGroupModel(
     capabilities,
     timeoutMs: AI_TIMEOUT_MS,
     maxTokens: 3000,
-    provider: directMeta ? undefined : buildProviderPin(models?.providerPin ?? null),
+    provider,
     taskScopes: directMeta ? undefined : ["vision_tagging", "structured_vision_tagging"],
     completion: directMeta ? metaChatCompletion : undefined,
     isTerminalError: directMeta ? isTerminalMetaModelApiError : undefined,

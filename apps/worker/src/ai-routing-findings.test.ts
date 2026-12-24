@@ -86,9 +86,14 @@ test("#1974: a central row wins over the older OpenAI switch; without one the sw
 test("#1974: a direct route needs only the direct key; hard pins stay on OpenRouter", async () => {
   setSharedPopdamKeysForTests({ anthropic: "an" });
   assert.deepEqual(await centralRouteKey("anthropic-direct/claude-haiku-5-5"), { provider: "anthropic", apiKey: "an" });
-  assert.deepEqual(await centralRouteKey("anthropic/claude-sonnet-5.6"), { provider: "anthropic", apiKey: "an" });
+  const sonnet = "anthropic/claude-sonnet-5.6";
+  const pin = { only: ["amazon-bedrock"], allow_fallbacks: false };
+  assert.equal(await centralRouteKey(sonnet), null, "no central row: OpenRouter");
+  setModelRoutesForTests([row("claude-sonnet-5.6", "anthropic-direct")]);
+  assert.deepEqual(await centralRouteKey(sonnet), { provider: "anthropic", apiKey: "an" });
+  assert.equal(await centralRouteKey(sonnet, pin), null, "a pinned call needs the OpenRouter key");
   serve(() => content("ok"));
-  await chatCompletion("or", { model: "anthropic/claude-sonnet-5.6", messages: [], provider: { only: ["amazon-bedrock"], allow_fallbacks: false } });
+  await chatCompletion("or", { model: "anthropic/claude-sonnet-5.6", messages: [], provider: pin });
   assert.equal(calls[0].url, "https://openrouter.ai/api/v1/chat/completions");
 });
 
@@ -235,7 +240,7 @@ test("#1463: an outage during repair counts as an endpoint failure", async () =>
 });
 
 test("#1447: a file whose tags are all cleaned away is refused, and the backup may try", async () => {
-  const junk = ["professional photography", "straight view", "design asset", "artwork"].map((tag) => ({ tag, category: "color", confidence: 0.9, evidence: ["seen"] }));
+  const junk = ["legal line", "barcode", "prop 65", "pantone"].map((tag) => ({ tag, category: "color", confidence: 0.9, evidence: ["seen"] }));
   const writes: string[] = [];
   const query = (table: string): unknown => new Proxy(function () {}, {
     get: (_t, prop) => {
