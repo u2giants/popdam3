@@ -122,6 +122,7 @@ export async function maybeQueueAutoTagging(deps: AutoTagDeps = defaultDeps): Pr
     const runId = await deps.popsgRunId();
     if (runId) {
       const state = freshQueuedState(runId, nowIso, popsg);
+      state.params = { automatic: true };
       if (await deps.queue(POPSG_AUTO_OP, state, popsg?.state_revision ?? 0)) queued.push(POPSG_AUTO_OP);
     } else {
       logger.warn("auto-tag: PopSG files are waiting but AI_TAG_POPSG_RUN has no run_id");
