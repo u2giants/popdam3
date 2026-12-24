@@ -167,6 +167,7 @@ export function auditDescription(entry: AuditLogEntry) {
     const kind = metadata.resolution_type === "canonical" ? "Linked to" : "Kept in Master Data as";
     return `${kind} ${displayAuditValue(entry.new_value)}.`;
   }
+  if (entry.metadata?.copied_to_designflow) return `Copied ${displayAuditValue(entry.old_value)} to the DesignFlow item.`;
   return `${displayAuditValue(entry.old_value)} -> ${displayAuditValue(entry.new_value)}`;
 }
 

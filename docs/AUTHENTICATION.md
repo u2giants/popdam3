@@ -134,9 +134,9 @@ Users can sign up or sign in with email + password. Sign-up requires a pending i
 
 ## Returning to a requested page
 
-When a signed-out visitor opens a protected PopDAM or PopSG page, the app remembers the path, query string, and fragment and restores them after sign-in. Direct sign-in opens the library. Microsoft and Google still return to the app root. The destination stays in the initiating browser tab and is cleared after use.
+When a signed-out visitor opens a protected PopDAM or PopSG page, the app remembers the path, query string, and fragment and restores them after sign-in. Direct sign-in opens the library. Microsoft and Google still return to the app root. The destination stays in the initiating browser tab. It is cleared after use, and also when the sign-in page opens signed out, so a cancelled sign-in never decides where a later one lands. An email confirmation link carries the destination in its own address (`/login?returnTo=…`) because it opens in a new tab. Addresses outside the app are ignored.
 
-The redirect tests cover password sign-in, a Microsoft callback in a new document, and direct sign-in. A fresh browser session also verified the complete Downloads URL after password sign-in on live PopDAM. [Verification record](https://github.com/u2giants/popdam3/issues/1996)
+The redirect tests cover password sign-in, a Microsoft callback in a new document, direct sign-in, a confirmation link in a new tab, an abandoned sign-in and an outside address. A fresh browser session also verified the complete Downloads URL after password sign-in on live PopDAM. [Verification record](https://github.com/u2giants/popdam3/issues/1996)
 
 ## Session storage
 

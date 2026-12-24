@@ -60,10 +60,12 @@ export type BambooRoseOptions = {
 
 export type BambooRoseResult = { rows: BambooRoseRow[]; checks: string[] };
 
+const skuKey = (sku: string) => sku.trim().toUpperCase();
 const usDate = (iso: string) => `${iso.slice(5, 7)}/${iso.slice(8, 10)}/${iso.slice(0, 4)}`;
 
 export function buildBambooRoseRows(parse: BuySheetParse, facts: OrderListFact[], opts: BambooRoseOptions): BambooRoseResult {
-  const fact = new Map(facts.map((f) => [`${f.sku.toUpperCase()}|${f.start_ship_date}`, f]));
+  const fact = new Map(facts.map((f) => [`${skuKey(f.sku)}|${f.start_ship_date}`, f]));
+  const htsBySku = new Map(Object.entries(opts.hts ?? {}).map(([sku, hts]) => [skuKey(sku), hts]));
   const checks: string[] = [];
   const common: BambooRoseRow = {
     Buyer: opts.buyer,
@@ -88,7 +90,7 @@ export function buildBambooRoseRows(parse: BuySheetParse, facts: OrderListFact[]
 
   // An assortment shipping on more than one date gets a -MMDD suffix.
   const assortmentOf = (lines: typeof parse.lines) =>
-    lines.map((l) => fact.get(`${l.sku}|${l.delivery_date}`)?.assortment_id?.trim()).find(Boolean) ?? null;
+    lines.map((l) => fact.get(`${skuKey(l.sku)}|${l.delivery_date}`)?.assortment_id?.trim()).find(Boolean) ?? null;
   const datesPerAssortment = new Map<string, Set<string>>();
   for (const lines of groups.values()) {
     const a = assortmentOf(lines);
@@ -99,7 +101,7 @@ export function buildBambooRoseRows(parse: BuySheetParse, facts: OrderListFact[]
   const guessed: string[] = [];
   for (const lines of groups.values()) {
     const date = lines[0].delivery_date;
-    const facts = lines.map((l) => fact.get(`${l.sku}|${date}`));
+    const facts = lines.map((l) => fact.get(`${skuKey(l.sku)}|${date}`));
     let assortment = assortmentOf(lines);
     if (!assortment) {
       assortment = `PACK${lines[0].pack}-${date.slice(5, 7)}${date.slice(8, 10)}`;
@@ -136,7 +138,7 @@ export function buildBambooRoseRows(parse: BuySheetParse, facts: OrderListFact[]
     });
     for (const l of lines) {
       const description = l.description ?? "";
-      let hts = opts.hts?.[l.sku] ?? "";
+      let hts = htsBySku.get(skuKey(l.sku)) ?? "";
       if (!hts) {
         hts = guessHts(description);
         guessed.push(l.sku);
@@ -182,7 +184,7 @@ const colIndex = (ref: string) => {
  * the portal, or an earlier filled one). Edits only the first sheet's cells in
  * columns A–AT from row 2 on, straight in the file's XML, so every other sheet,
  * lookup list, dropdown and hidden formula stays exactly as Burlington sent it.
- * Past the data rows the template's own formulas are kept and old typed values cleared.
+ * Where a cell has no value to write, the template's own formula is kept and an old typed value cleared.
  */
 export async function fillBambooRoseTemplate(template: ArrayBuffer | Uint8Array, rows: BambooRoseRow[]): Promise<Uint8Array> {
   const JSZip = (await import("jszip")).default;
@@ -261,7 +263,7 @@ export async function fillBambooRoseTemplate(template: ArrayBuffer | Uint8Array,
       }
       const value = data[name];
       if (value === undefined || value === "") {
-        if (c) clear(c);
+        if (c && !c.getElementsByTagName("f").length) clear(c);
         return;
       }
       if (!c) {
