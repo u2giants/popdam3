@@ -36,7 +36,8 @@ type HeadResult = { count: number | null; error: { message: string } | null };
 // A failed or count-less query throws; it is never read as 0.
 async function headCount(query: PromiseLike<HeadResult>): Promise<number> {
   const res = await query;
-  if (res.error) throw new Error(res.error.message);
+  // A count-only request has no reply body, so a timed-out one arrives with a blank message.
+  if (res.error) throw new Error(res.error.message || "A count query failed or timed out. Try again.");
   if (typeof res.count !== "number") throw new Error("Count query returned no count");
   return res.count;
 }
