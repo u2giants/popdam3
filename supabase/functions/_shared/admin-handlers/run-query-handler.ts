@@ -17,8 +17,7 @@ function timedOut() {
   }, 408);
 }
 
-const isTimeout = (code: string | undefined, msg: string) =>
-  code === "57014" || msg.includes("57014") || msg.includes("statement timeout");
+const isTimeout = (code: string | undefined, msg: string) => code === "57014" || msg.includes("57014") || msg.includes("statement timeout");
 
 export async function handleRunQuery(body: Record<string, unknown>) {
   const sql = body.sql;
