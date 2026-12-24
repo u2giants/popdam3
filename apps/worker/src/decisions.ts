@@ -78,9 +78,9 @@ export async function decideChoice(opts: {
     { answers?: { answer?: { choice?: unknown; probabilities?: Record<string, unknown> } } } | null;
   const answer = data?.answers?.answer;
   const choice = answer?.choice;
-  if (typeof choice !== "string" || !(choice in opts.criteria)) throw new DecisionError("Decision response had no valid choice");
-  const p = answer?.probabilities?.[choice];
-  const probability = typeof p === "number" && Number.isFinite(p) ? Math.min(1, Math.max(0, p)) : 0;
+  if (typeof choice !== "string" || !Object.hasOwn(opts.criteria, choice)) throw new DecisionError("Decision response had no valid choice");
+  const probability = answer?.probabilities?.[choice];
+  if (typeof probability !== "number" || !(probability >= 0 && probability <= 1)) throw new DecisionError("Decision response had no valid probability");
   return { choice, probability };
 }
 

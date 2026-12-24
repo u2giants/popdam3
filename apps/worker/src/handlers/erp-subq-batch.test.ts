@@ -170,6 +170,40 @@ test("owner rulings are forced after Savant", () => {
   assert.equal(ownerRulingCategory("Mickey canvas wall art 12x16\""), null);
 });
 
+test("functional wall is forced for wall products and left to the model otherwise", () => {
+  for (const wall of ["2pk MDF shelf 12x6", "Silicone wall hook 4x4", "MDF plaque hook gift set", "MDF 4pc hook gift set 8.5x20", "MDF hooks set 4x4",
+    "Dry erase calendar with marker 16x20", "Die cut corkboard The Office desk with supplies", "Letter board 12x12"]) {
+    assert.equal(ownerRulingCategory(wall), "Wall", wall);
+  }
+  for (const other of ["Shelf sitter 5x4", "Shelf 6x3 tabletop", "Hook and loop fastener organizer", "Resin figurine pirate hook", "Desk mail organizer",
+    "Desktop calendar dry erase", "Freestanding letter board"]) {
+    assert.equal(ownerRulingCategory(other), null, other);
+  }
+  assert.equal(ownerRulingCategory("MDF shelf sitter photo frame"), "Tabletop");
+});
+
+test("ceramic planters with a photo frame are Tabletop at any size; other planters are not", () => {
+  assert.equal(ownerRulingCategory("Ceramic planter with photo frame"), "Tabletop");
+  assert.equal(ownerRulingCategory("Ceramic planter w picture frame 13x5"), "Tabletop");
+  assert.equal(ownerRulingCategory("Ceramic planter 5x5"), null);
+});
+
+test("countdown calendars are Tabletop even when named perpetual; true perpetual calendars are not forced", () => {
+  for (const countdown of ["MDF block countdown calendar 4x6", "Block MDF perpetual calendar Countdown to Christmas 7.3x8", "Winter holiday block MDF perpetual calendar 4x6",
+    "Calendar days until Halloween"]) {
+    assert.equal(ownerRulingCategory(countdown), "Tabletop", countdown);
+  }
+  for (const other of ["Block MDF perpetual calendar 4x7", "Desk calendar"]) assert.equal(ownerRulingCategory(other), null, other);
+  assert.equal(ownerRulingCategory("Winter holiday wall calendar"), "Wall");
+});
+
+test("only embroidery kits that include a hoop are forced to Wall", () => {
+  assert.equal(ownerRulingCategory("DIY embroidery kit with hoop 8x8"), "Wall");
+  for (const other of ["Embroidery kit without hoop", "Embroidery kit no hoop", "Embroidery kit, hoop not included", "Embroidery hoop stand", "Embroidery kit"]) {
+    assert.equal(ownerRulingCategory(other), null, other);
+  }
+});
+
 test("owner rulings recognize plural products and only the specified mats", () => {
   assert.equal(ownerRulingCategory("MDF blocks"), "Tabletop");
   assert.equal(ownerRulingCategory("Tall MDF signs with easel backs"), "Wall");

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { decideChoice, isDecisionModel } from "./decisions.js";
+import { isModelNotInPoolError, setModelPoolForTests } from "./model-pool.js";
 import { resetProviderRegistryForTests, setProviderRegistryForTests } from "./provider-registry.js";
 
 test("isDecisionModel recognises decision-only ids", () => {
@@ -34,5 +35,31 @@ test("OpenRouter decision call carries registry routing and rejects unknown choi
     assert.deepEqual(sent.provider, { sort: "price" });
   } finally {
     resetProviderRegistryForTests();
+  }
+});
+
+test("malformed decision answers are refused so the backup model is tried", async () => {
+  const ask = (answer: unknown) => decideChoice({
+    model: "subq-direct/subq-snap-1.3", apiKey: "k", state: "s", instructions: "i", criteria: { Wall: "w" },
+    fetchImpl: (async () => Response.json({ answers: { answer } })) as unknown as typeof fetch,
+  });
+  await assert.rejects(ask({ choice: "constructor", probabilities: { constructor: 0.9 } }), /no valid choice/);
+  for (const probabilities of [undefined, {}, { Wall: 1.5 }, { Wall: -0.1 }, { Wall: "0.9" }]) {
+    await assert.rejects(ask({ choice: "Wall", probabilities }), /no valid probability/);
+  }
+  assert.deepEqual(await ask({ choice: "Wall", probabilities: { Wall: 1 } }), { choice: "Wall", probability: 1 });
+});
+
+test("a decision model outside the Model Pool is refused before any request", async () => {
+  setModelPoolForTests({ openrouter: ["liquid/d1.3-ultra"] });
+  let calls = 0;
+  try {
+    await assert.rejects(decideChoice({
+      model: "subq-direct/subq-snap-1.3", apiKey: "k", state: "s", instructions: "i", criteria: { Wall: "w" },
+      fetchImpl: (async () => { calls++; return new Response(); }) as unknown as typeof fetch,
+    }), (e: unknown) => isModelNotInPoolError(e));
+    assert.equal(calls, 0);
+  } finally {
+    setModelPoolForTests(null);
   }
 });
