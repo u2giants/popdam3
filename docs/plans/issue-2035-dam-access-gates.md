@@ -27,7 +27,7 @@ A fresh session starts at the first open row.
 | 2 | Add one shared gate | ✅ done | lead-only | `_shared/dam-gate.ts` and `dam-gate.test.ts` |
 | 3 | Use the gate in helper-api | 🔄 in this change | helper-ok | ten routes gated, `GET /config` left open; `helper-api/dam-access.test.ts` |
 | 4 | Use the gate in image-similarity and check job ownership | ⬜ open | lead-only | none yet |
-| 5 | Use the gate for ordinary-user admin-api actions | 🔄 in this change | lead-only | `admin-action-access.ts`: the eleven actions moved from "signed in" to `dam`; deployed first because other work waits for this file |
+| 5 | Use the gate for ordinary-user admin-api actions | ✅ done | lead-only | Live December 24, 2026, 6:51 PM EST ([#2173](https://github.com/u2giants/popdam3/pull/2173)): the eleven actions in `admin-action-access.ts` answer 403 without PopDAM access; employee, viewer and administrator reads and tagging still work |
 | 6 | Prove it live | ⬜ open | lead-only | none yet |
 
 ## 1. The goal
