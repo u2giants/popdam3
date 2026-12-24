@@ -54,6 +54,26 @@ CPU quota using the eval harness.
 docker build -t te-test apps/text-embed
 ```
 
+## Update the packages
+
+The image installs exact versions with hashes from `requirements.txt`, and its
+test stage from `requirements-dev.txt`. Both are generated: edit the matching
+`.in` file, then regenerate them on Linux with Python 3.12, because the lock
+differs by system:
+
+```bash
+cd apps/text-embed
+docker run --rm -v "$PWD:/w" -w /w python:3.12-slim sh -c "
+  pip install -q pip-tools==7.7.0 &&
+  pip-compile -q --strip-extras --allow-unsafe --generate-hashes --output-file=requirements.txt requirements.in &&
+  pip-compile -q --strip-extras --allow-unsafe --generate-hashes --output-file=requirements-dev.txt requirements-dev.in"
+```
+
+That keeps every version already locked. Add `--upgrade-package NAME` to move
+one, or `--upgrade` to move all. `test_fixed_query_keeps_its_vector` fails if an
+update changes the search vectors; stored library vectors depend on them, so do
+not deploy such an update.
+
 ## Run locally (edge-dev GPU)
 
 ```powershell
