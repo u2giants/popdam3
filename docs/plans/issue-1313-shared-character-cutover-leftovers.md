@@ -1,7 +1,7 @@
 ---
 summary: "Issues 1313/1325: safe character-link write order, behaviour tests for character stats, interim table handed to shared-db."
 kind: plan
-status: open
+status: done
 read-when: "changing how AI tagging writes asset_characters / asset_licensor_characters, the rebuild-character-stats admin route, or the character-usage Settings card; fixing review findings 1313 or 1325"
 ---
 
@@ -20,9 +20,9 @@ Handoff registration: [HANDOFF.d/2026-11-25T2059Z-al8960ofc-claude-ai-tagging-ro
 | 2. Behaviour tests for rebuild-character-stats and the Settings card | ✅ done | `rebuildCharacterStats` in `_shared/character-stats.ts` with behaviour tests; `src/test/character-stats-card.test.tsx`. |
 | 3. Stale comments | ✅ done | The publish function is a single upsert statement, so all-or-nothing holds. |
 | 4. Interim table retirement routed to shared-db | ✅ routed: [popcre/shared-db#8187](https://github.com/popcre/shared-db/issues/8187) | **New finding, 2026-12-24:** C2 converted only the older `asset_characters` links. 73,560 of the 73,572 interim links (the full tagging run of November 2026) existed nowhere else, so the table must not be dropped before they are moved. The move is tracked on #680. |
-| 5. Land and live proof | ⬜ open | `- [ ] live proof` on #1313 |
+| 5. Land and live proof | ✅ done, 2026-12-24 | [PR #2072](https://github.com/u2giants/popdam3/pull/2072) is live; proofs (a)-(c) are recorded on [#1313](https://github.com/u2giants/popdam3/issues/1313). The interim links were moved on #680; the 9 rows left over go when shared-db#8187 drops the table. |
 
-A fresh session starts at step 4: read the latest comments on #1313 and #680.
+Nothing is left in this plan. Retiring the interim table is popcre/shared-db#8187.
 
 ## 1. Ultimate goal
 
