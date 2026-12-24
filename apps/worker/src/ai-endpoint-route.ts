@@ -10,7 +10,7 @@ import { db } from "./supabase.js";
 import { withDependencyTimeout } from "./bounded-dependency.js";
 import { logger } from "./logger.js";
 
-export type RouteEndpoint = "direct" | "straitly";
+export type RouteEndpoint = "direct" | "straitly" | "openrouter";
 export interface ModelRoute { primary: RouteEndpoint; fallback: RouteEndpoint | null }
 export interface CentralRouteRow { model_id: string; provider_endpoint: string; fallback_endpoint?: string | null }
 
@@ -33,10 +33,11 @@ function toEndpoint(value: string | null | undefined): RouteEndpoint | null {
   const v = (value ?? "").trim().toLowerCase();
   if (v === "openai-direct" || v === "anthropic-direct") return "direct";
   if (v === "straitly-direct") return "straitly";
+  if (v === "openrouter") return "openrouter";
   return null;
 }
 
-/** Central rows → route for one model. Rows naming other endpoints (e.g. openrouter) keep the default. */
+/** Central rows → route for one model. Rows naming any other endpoint keep the default. */
 export function resolveRoute(model: string, rows: CentralRouteRow[]): ModelRoute {
   const id = bareModelId(model);
   const row = rows.find((r) => bareModelId(r.model_id) === id);
@@ -59,7 +60,7 @@ const centralLoader = async (): Promise<CentralRouteRow[]> => {
 };
 let loader: () => Promise<CentralRouteRow[]> = centralLoader;
 
-export async function getModelRoute(model: string): Promise<ModelRoute> {
+async function centralRows(): Promise<CentralRouteRow[]> {
   const now = Date.now();
   if (!cached || now - cachedAt >= CACHE_TTL_MS) {
     try {
@@ -70,7 +71,17 @@ export async function getModelRoute(model: string): Promise<ModelRoute> {
     }
     cachedAt = now;
   }
-  return resolveRoute(model, cached);
+  return cached;
+}
+
+export async function getModelRoute(model: string): Promise<ModelRoute> {
+  return resolveRoute(model, await centralRows());
+}
+
+/** True when Central Admin names an endpoint this worker supports for the model. */
+export async function hasCentralRoute(model: string): Promise<boolean> {
+  const id = bareModelId(model);
+  return (await centralRows()).some((row) => bareModelId(row.model_id) === id && toEndpoint(row.provider_endpoint) !== null);
 }
 
 const CREDIT_PATTERNS = /insufficient_quota|no credits remaining|credit balance is too low|exceeded your current quota|billing_hard_limit_reached|billing_hard_limit|billing hard limit has been reached/i;
@@ -90,8 +101,10 @@ export async function runOnRoute<T>(model: string, run: (endpoint: RouteEndpoint
   try {
     return await run(route.primary);
   } catch (error) {
-    if (!route.fallback || !isCreditExhaustedError(error)) throw error;
-    logger.warn("ai-route: direct credit exhausted, retrying on fallback", { model, from: route.primary, to: route.fallback });
+    const outOfCredit = isCreditExhaustedError(error)
+      || (route.primary === "openrouter" && (error as { status?: unknown } | null)?.status === 402);
+    if (!route.fallback || !outOfCredit) throw error;
+    logger.warn("ai-route: credit exhausted, retrying on fallback", { model, from: route.primary, to: route.fallback });
     return await run(route.fallback);
   }
 }

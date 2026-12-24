@@ -19,8 +19,8 @@ import { isDirectGeminiBatchModel } from "../gemini-batch.js";
 import { imageContent, isContentFilterError, publicImageContent, tool, OpenRouterError, type ChatCompletionRequest, type ChatMessage, type OpenRouterProviderInfo } from "../openrouter.js";
 import { getRuntimeModelCapabilities } from "../model-capabilities.js";
 import { isHardProviderPin } from "../provider-registry.js";
-import { requirePooledModel } from "../model-pool.js";
-import { anthropicDirectCapabilities, anthropicDirectChatCompletion, getAnthropicDirectApiKey, isAnthropicDirectModel, isTerminalAnthropicDirectError } from "../anthropic-direct.js";
+import { isModelNotInPoolError, requirePooledModel } from "../model-pool.js";
+import { anthropicDirectCapabilities, anthropicDirectChatCompletion, isAnthropicDirectModel, isTerminalAnthropicDirectError } from "../anthropic-direct.js";
 import { BatchSchemaValidationError } from "../batch-result-repair.js";
 import { executeStructuredOutput, type OutputAttempt } from "../structured-output.js";
 import {
@@ -706,7 +706,7 @@ export async function callTagAssetModel(
     return toResult(await executeStructuredOutput({
       apiKey: "", model, messages, schemaName: "tag_asset", schema: tagAssetSchemaForCharacters(characterCatalogIds),
       capabilities: zaiCapabilities(), timeoutMs, maxTokens, budgetMs: TAG_LADDER_BUDGET_MS,
-      completion: (_k, req, t) => zaiCodingOnlyCompletion(req, t), otherProviderRetry: false,
+      completion: (_k, req, t) => zaiCodingOnlyCompletion(req, t),
       isTerminalError: () => true, validate: validateZaiTagData,
     }));
   }
@@ -721,11 +721,11 @@ export async function callTagAssetModel(
       return toResult(await executeStructuredOutput({
         apiKey: zaiKey, model, messages, schemaName: "tag_asset", schema: tagAssetSchemaForCharacters(characterCatalogIds),
         capabilities: zaiCapabilities(), timeoutMs, maxTokens, budgetMs: TAG_LADDER_BUDGET_MS,
-        completion: zaiCodingBusyAwareCompletion, otherProviderRetry: false,
+        completion: zaiCodingBusyAwareCompletion,
         isTerminalError: () => true, validate: validateZaiTagData,
       }));
     } catch (error) {
-      if (error instanceof CentralAiKeyUnavailableError) throw error;
+      if (error instanceof CentralAiKeyUnavailableError || isModelNotInPoolError(error)) throw error;
       if (Date.now() - lastZaiFallbackLog > 60_000) {
         lastZaiFallbackLog = Date.now();
         logger.warn("ai-tag: z.ai subscription failed, falling back to OpenRouter", { model, error: (error instanceof Error ? error.message : String(error)).slice(0, 300) });
@@ -737,9 +737,9 @@ export async function callTagAssetModel(
   if (isAnthropicDirectModel(model)) {
     await requirePooledModel(model);
     return toResult(await executeStructuredOutput({
-      apiKey: await getAnthropicDirectApiKey(model), model, messages, schemaName: "tag_asset", schema: tagAssetSchemaForCharacters(characterCatalogIds),
+      apiKey: "", model, messages, schemaName: "tag_asset", schema: tagAssetSchemaForCharacters(characterCatalogIds),
       capabilities: anthropicDirectCapabilities(model), timeoutMs, maxTokens, budgetMs: TAG_LADDER_BUDGET_MS,
-      completion: anthropicDirectChatCompletion, otherProviderRetry: false, zaiFirst: false,
+      completion: anthropicDirectChatCompletion, zaiFirst: false,
       isTerminalError: (error) => isTerminalAnthropicDirectError(error) || isRetryableTagTransportError(error),
       validate: validateZaiTagData,
     }));

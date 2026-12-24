@@ -246,7 +246,7 @@ test("structured transport and repair report separate parse and validation talli
     return response(message);
   });
   const options = { apiKey: "test", model: "anthropic/test-model", messages: [], schemaName: "proof", schema, validate,
-    capabilities: { ...capabilities, tools: false, structuredOutputs: true }, otherProviderRetry: false };
+    capabilities: { ...capabilities, tools: false, structuredOutputs: true } };
   const result = await executeStructuredOutput(options);
   assert.equal(result.value, "repaired");
   assert.equal(fetch.mock.callCount(), 3);

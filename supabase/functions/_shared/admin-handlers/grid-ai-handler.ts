@@ -1,5 +1,6 @@
 import { err, json } from "../http.ts";
 import { serviceClient } from "../service-client.ts";
+import { modelPoolRefusal } from "../model-pool-core.ts";
 import { centralKeyError, loadCentralPopdamKeys } from "../shared-ai-config.ts";
 
 const DEFAULT_MODEL = "gpt-5.6-luna";
@@ -43,8 +44,10 @@ export async function handlePlanGridBulkEdit(body: Record<string, unknown>) {
   const central = await loadCentralPopdamKeys(client);
   const assignment = central.runtime?.assignments?.find((a) => a.feature_key === FEATURE_KEY);
   const routes = [assignment?.primary_model || `openai/${DEFAULT_MODEL}`, assignment?.fallback_model]
-    .filter((m): m is string => typeof m === "string" && m.trim().length > 0)
-    .map(parseRoute);
+    .filter((m): m is string => typeof m === "string" && m.trim().length > 0);
+  // Model Pool enforcement (docs/MODEL_RULES.md): an unticked model never runs, and a refusal never fails over.
+  const { data: poolRow, error: poolError } = await client.from("admin_config").select("value").eq("key", "AI_MODEL_POOL").maybeSingle();
+  const pool = poolError ? null : poolRow?.value ?? null;
   const system =
     "Convert one bulk spreadsheet edit request into exactly one allowed field and one literal replacement value. Never broaden scope, calculate values, or return more than one edit.";
   const user = JSON.stringify({ page, instruction, allowed_fields: fields });
@@ -60,7 +63,10 @@ export async function handlePlanGridBulkEdit(body: Record<string, unknown>) {
   };
 
   let lastError: Response | null = null;
-  for (const route of routes) {
+  for (const model of routes) {
+    const refusal = modelPoolRefusal(model, pool);
+    if (refusal) return err(refusal, 400);
+    const route = parseRoute(model);
     const keyProvider = route.straitly ? "straitly" : route.provider;
     const apiKey = central.keys.get(keyProvider) ?? "";
     if (!apiKey) {

@@ -20,6 +20,7 @@ import { db } from "../supabase.js";
 import { logger } from "../logger.js";
 import {
   buildProviderPin,
+  centralRouteKey,
   imageContent,
   publicImageContent,
   OpenRouterError,
@@ -50,6 +51,7 @@ import {
   isTerminalMetaModelApiError,
   metaChatCompletion,
 } from "../meta-model-api.js";
+import { CentralAiKeyUnavailableError, getCentralKeyStatus } from "../shared-ai-config.js";
 import type { BatchResult, OpenRouterBatchJobState, OpState } from "../types.js";
 import {
   AUTHORITATIVE_TAG_MODEL,
@@ -419,9 +421,14 @@ export async function callStyleGroupModel(
   images: ImageData[],
   model: string,
 ): Promise<StyleGroupProfileData> {
-  const apiKey = await getAiTaggingApiKey(model);
-  if (!apiKey) throw new Error("No AI API key configured for Style Group profiling");
   const directMeta = isMetaDirectModel(model);
+  // The chat transport loads a centrally routed key. Catalog requests receive only an OpenRouter key.
+  const routed = await centralRouteKey(model);
+  const apiKey = routed ? "" : await getAiTaggingApiKey(model);
+  if (!(routed ? routed.apiKey : apiKey)) {
+    const provider = routed?.provider ?? (directMeta ? "meta" : "openrouter");
+    throw new CentralAiKeyUnavailableError(provider, await getCentralKeyStatus(provider));
+  }
   const capabilities = directMeta ? {
     modelId: model,
     imageInput: true,

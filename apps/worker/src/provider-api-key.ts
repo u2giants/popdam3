@@ -14,11 +14,12 @@ type DirectProviderKey = "STRAITLY_ROUTING" | "ZAI_CODING_CONCURRENCY" | "ZAI_CO
 type KeyRow = { found: boolean; value: string };
 const cache = new Map<DirectProviderKey, { value: string; cachedAt: number }>();
 
-function unwrap(value: unknown): string {
+export function unwrapConfigText(value: unknown): string {
   if (typeof value === "string") return value.trim();
+  if (typeof value === "number") return String(value);
   if (value && typeof value === "object") {
     const inner = (value as Record<string, unknown>).value;
-    if (typeof inner === "string") return inner.trim();
+    if (typeof inner === "string" || typeof inner === "number") return String(inner).trim();
   }
   return "";
 }
@@ -29,7 +30,7 @@ async function readKeyFromAdminConfig(key: DirectProviderKey): Promise<KeyRow> {
     db().from("admin_config").select("value").eq("key", key).maybeSingle(),
   );
   if (error) throw new Error(error.message);
-  return { found: data !== null, value: unwrap(data?.value) };
+  return { found: data !== null, value: unwrapConfigText(data?.value) };
 }
 
 export async function resolveDirectProviderApiKey(

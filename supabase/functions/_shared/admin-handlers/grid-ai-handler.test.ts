@@ -4,13 +4,18 @@ const fixture = vi.hoisted(() => ({
   keys: new Map<string, string>([["anthropic", "test-anthropic"], ["openai", "test-openai"], ["straitly", "test-straitly"]]),
   primary: "anthropic-direct/claude-haiku-5-5" as string | null,
   fallback: "openai/gpt-6-luna" as string | null,
+  pool: null as unknown,
 }));
 
 vi.mock("../http.ts", () => ({
   json: (body: unknown, status = 200) => new Response(JSON.stringify(body), { status }),
   err: (error: string, status = 400) => new Response(JSON.stringify({ ok: false, error }), { status }),
 }));
-vi.mock("../service-client.ts", () => ({ serviceClient: () => ({}) }));
+vi.mock("../service-client.ts", () => ({
+  serviceClient: () => ({
+    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { value: fixture.pool }, error: null }) }) }) }),
+  }),
+}));
 vi.mock("../shared-ai-config.ts", () => ({
   loadCentralPopdamKeys: async () => ({
     keys: fixture.keys,
@@ -32,6 +37,7 @@ beforeEach(() => {
   fixture.keys = new Map([["anthropic", "test-anthropic"], ["openai", "test-openai"], ["straitly", "test-straitly"]]);
   fixture.primary = "anthropic-direct/claude-haiku-5-5";
   fixture.fallback = "openai/gpt-6-luna";
+  fixture.pool = { "anthropic-direct": ["anthropic-direct/claude-haiku-5-5"], openrouter: ["openai/gpt-6-luna"] };
   vi.unstubAllGlobals();
 });
 
@@ -46,6 +52,16 @@ describe("parseRoute", () => {
 });
 
 describe("handlePlanGridBulkEdit", () => {
+  it.each([null, { openrouter: ["openai/gpt-6-luna"] }])("refuses a model outside the Model Pool without failing over (%j)", async (pool) => {
+    fixture.pool = pool;
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const response = await handlePlanGridBulkEdit(body);
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain("Model Pool");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("uses the Anthropic primary with a forced tool call", async () => {
     const fetchMock = vi.fn().mockResolvedValue(anthropicOk());
     vi.stubGlobal("fetch", fetchMock);

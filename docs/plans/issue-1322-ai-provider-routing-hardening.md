@@ -16,18 +16,18 @@ Handoff registration: [HANDOFF.d/2026-11-25T2059Z-al8960ofc-claude-ai-tagging-ro
 
 ## STATUS
 
-| Step | State (2026-11-25) | Evidence |
+| Step | State (2026-12-24) | Evidence |
 |---|---|---|
-| 1. Route resolver module | ⬜ open | — |
-| 2. Batch repair stays on its batch provider | ⬜ open | — |
-| 3. Key gates name the right key per route | ⬜ open | — |
-| 4. Capability source for Straitly models | ⬜ open | — |
-| 5. Errors and logs name the real provider | ⬜ open | — |
-| 6. OpenAI direct: parameter-drop allowlist and bounded retries | ⬜ open | — |
-| 7. Agent PDF OpenAI path: catalog check and tests | ⬜ open | — |
-| 8. `STRAITLY_ROUTING` switch tests and wording | ⬜ open | — |
-| 9. Rich-PDF DeepSeek endpoint/key/model pairing | ⬜ open | — |
-| 10. Docs and quirks | ⬜ open | — |
+| 1. Route resolver module | ✅ done | `centralRouteKey` and `followsCentralRoute` in `openrouter.ts` |
+| 2. Batch repair stays on its batch provider | ✅ done | `openRouterOnlyCompletion`; `ai-routing-findings.test.ts` |
+| 3. Key gates name the right key per route | ✅ done | tagging, ERP sorting, short descriptions, group profiles |
+| 4. Capability source for Straitly models | ✅ done | not needed: Straitly is off for these models ([decision](../decisions/2026-12-10-straitly-not-used.md)) |
+| 5. Errors and logs name the real provider | ✅ done | `OpenRouterError` label |
+| 6. OpenAI direct: parameter-drop allowlist and bounded retries | ✅ done | `DROPPABLE_OPENAI_PARAMS`, `maxCompatRetries`; #1316 closed 2026-12-02 |
+| 7. Agent PDF OpenAI path: catalog check and tests | ✅ done | `pdf-ai-vision.test.ts`; #1316 closed 2026-12-02 |
+| 8. `STRAITLY_ROUTING` switch tests and wording | ✅ done | `setStraitlyRoutingForTests`; #1366 closed |
+| 9. Rich-PDF DeepSeek endpoint/key/model pairing | ✅ done | #1243 closed 2026-12-06 |
+| 10. Docs and quirks | ✅ done | `docs/MODEL_RULES.md`, `docs/configuration.md` |
 | 11. Land and live proof | ⬜ open | `- [ ] live proof` stays on each issue |
 
 A fresh session starts at step 1. Steps 6–7 (OpenAI direct) and step 9 (DeepSeek) do not depend on steps 1–5 and can be done in either order.

@@ -11,7 +11,7 @@ import { requirePooledModel } from "./model-pool.js";
 import { logger } from "./logger.js";
 import { resolveDirectProviderApiKey } from "./provider-api-key.js";
 import { CentralAiKeyUnavailableError, getCentralKeyStatus, getSharedPopdamKey } from "./shared-ai-config.js";
-import { ZaiCodingError, type ChatCompletionRequest, type ChatCompletionResult } from "./openrouter.js";
+import { baseModelId, ZaiCodingError, type ChatCompletionRequest, type ChatCompletionResult } from "./openrouter.js";
 
 export { ZaiCodingError };
 export const ZAI_CODING_URL = "https://api.z.ai/api/coding/paas/v4/chat/completions";
@@ -117,7 +117,6 @@ export async function zaiCodingWaitForSlot(model: string, maxWaitMs = 10 * 60_00
  * The whole call (all slot waits and retries) is bounded by maxWaitMs, and a missing key or
  * zero concurrency fails at once instead of waiting (#1538, #1576). */
 export async function zaiCodingOnlyCompletion(request: ChatCompletionRequest, timeoutMs = 60_000, maxWaitMs = timeoutMs): Promise<ChatCompletionResult> {
-  await requirePooledModel(request.model);
   const { ensureBase64ImageMessages } = await import("./provider-registry.js");
   const endpointError = (msg: string) => Object.assign(new Error(msg), { endpoint: "zai-coding" });
   if (!await getZaiCodingApiKey().catch(() => "")) throw endpointError("z.ai subscription key is not configured (subscription-only mode)");
@@ -180,6 +179,14 @@ export async function zaiCodingBusyAwareCompletion(apiKey: string, request: Chat
   const deadline = Date.now() + maxWaitMs;
   let key = apiKey;
   for (;;) {
+    // Several waiters can be handed a key for the same free slot. The slot is taken
+    // in the same tick as this check, so only as many as fit go out (#1535).
+    if (tunedCap !== null && inFlight >= tunedCap) {
+      const next = await zaiCodingAcquireKey(request.model, Math.max(0, deadline - Date.now()));
+      if (!next) throw Object.assign(new ZaiCodingError(429, "subscription still busy"), { endpoint: "zai-coding" });
+      key = next;
+      continue;
+    }
     try { return await zaiCodingChatCompletion(key, request, timeoutMs); }
     catch (error) {
       // A request timeout means slow, not broken: ride it out like a 1302 (review #1618).
@@ -205,9 +212,11 @@ export function resetZaiCodingForTests(): void { onlyOverride = null; warnedOnly
 
 export async function zaiCodingChatCompletion(apiKey: string, request: ChatCompletionRequest, timeoutMs = 60_000): Promise<ChatCompletionResult> {
   const { provider: _p, meta_max_output_tokens: _m, model, ...rest } = request;
-  const body = { ...rest, model: model.replace(/^z-ai\//i, ""), thinking: { type: "disabled" } };
+  const body = { ...rest, model: baseModelId(model).replace(/^z-ai\//i, ""), thinking: { type: "disabled" } };
   inFlight++;
   try {
+    // The one place every subscription call passes, so an unticked model never runs.
+    await requirePooledModel(model);
     const res = await fetch(ZAI_CODING_URL, {
       method: "POST",
       headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
