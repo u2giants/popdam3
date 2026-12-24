@@ -9,7 +9,7 @@ read-when: building or changing asset tagging and classification behavior
 
 **Status:** Proposed
 
-Only the explicitly Settled product-code subsection below is settled; all other rules remain Proposed.
+Only the subsections below marked Settled are settled; all other rules remain Proposed.
 
 ## Purpose
 
@@ -65,6 +65,23 @@ in the catalog, is an item number that does not exist: it also uses keyword
 matches without picture guesses, so the search reports no matches. It never
 creates a catalog identity. Arbitrary nonsense must not be classified as a
 product code, and other unfamiliar text keeps its picture search.
+
+### A character in an example photo does not count
+
+**Status:** Settled (Albert Hazan, chat, 2026-12-24)
+
+> "No, remove them"
+
+He was asked whether a character counts if it appears only in an example photo of another product on the sheet.
+
+- A file is tagged with a character only when the product itself carries that character.
+- A character seen only in a small example photo of a different product is not tagged, and such a tag is removed.
+
+A character that appears only in an example photo of another product is not tagged on the file.
+
+Evidence: docs/business-rules/digital-asset-classification-and-tags.md
+
+<!-- kb-decision {"id":"shared-db.example-photo-character-tags-a-character-in-an-example-photo-does-not-count","kind":"rule","scope":"example-photo-character-tags","authority":"owner","date":"2026-12-24","status":"settled","source":"docs/business-rules/digital-asset-classification-and-tags.md#a-character-in-an-example-photo-does-not-count","terms":["example photo","character tag"],"bindings":[],"includes":["Characters carried by the product itself"],"excludes":["Characters seen only in an example photo of another product"],"exception_to":[],"supersedes":[]} -->
 
 ## Unknown or Proposed decisions
 
