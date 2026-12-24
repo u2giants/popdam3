@@ -9,10 +9,10 @@
  *   - loadAnthropicSdk: the bridge eagerly imports @anthropic-ai/sdk (its
  *     Docker image ships it); the Windows agent loads it lazily via require()
  *     because OTA dist updates may not include it.
- *   - directPdfVision: Windows-only lease-bound route for `meta-direct/`
- *     selections (docs/MODEL_RULES.md). When absent, a meta-direct selection
- *     fails closed with the caller's message instead of ever reaching
- *     openrouter.ai — the bridge has no lease and must never forward one.
+ *   - directPdfVision: agent-api route for `meta-direct/` selections
+ *     (docs/MODEL_RULES.md). The Meta key stays on the server, which checks that
+ *     the page belongs to work this agent may do. When absent, a meta-direct
+ *     selection fails closed instead of ever reaching openrouter.ai.
  */
 
 import { assertModelInPool, ModelNotInPoolError } from "./model-pool-core.js";
@@ -39,8 +39,6 @@ export interface PdfAiVisionConfig {
   /** OpenAI direct key; used for openai/* models unless openAiRoute is "openrouter". */
   openAiApiKey?: string;
   openAiRoute?: "direct" | "openrouter";
-  /** Meta direct key for non-leased `meta-direct/*` PDF transcription. */
-  metaApiKey?: string;
   scaleDownApiKey?: string;
   /** Straitly gateway key: Luna and Haiku models always go through api.straitly.ai. */
   straitlyApiKey?: string;
@@ -52,11 +50,14 @@ export interface PdfAiVisionConfig {
 export interface PdfAiVisionDeps {
   /** Returns the Anthropic SDK class (or its module namespace), or null when unavailable. */
   loadAnthropicSdk: () => unknown;
-  /** Windows-only: server-side content-lease route for meta-direct/ selections. */
-  directPdfVision?: (page: Buffer) => Promise<string>;
+  /** Server-side route for meta-direct/ selections; errors carry the HTTP `status`. */
+  directPdfVision?: (page: Buffer, model: string) => Promise<string>;
   /** Error thrown when a meta-direct/ selection has no lease route (fail closed). */
   metaDirectUnavailableMessage: string;
 }
+
+/** The server refused this page (no lease, not eligible). Never failed over to another provider. */
+export class PdfVisionRefusedError extends Error {}
 
 /**
  * ScaleDown's summarize model takes the page as a base64 `document` (its own
@@ -112,7 +113,7 @@ async function transcribeWithScaleDown(base64: string, apiKey: string): Promise<
  * Runs AI_TASK_MODELS.pdf_extraction; if that call fails and
  * pdf_extraction_fallback is set, runs the fallback once (bake-off 2026-12-08:
  * docs/bake-offs/2026-12-08-pdf-extraction-model-bakeoff.md). A Model Pool
- * refusal is never failed over: an unticked model is a configuration error.
+ * refusal, a blank primary, or a page the server refused is never failed over.
  */
 export function isStraitlyForcedModel(model: string): boolean {
   return /(^|[/-])(luna|haiku)([-.:]|$)/i.test(model.trim());
@@ -168,47 +169,10 @@ async function transcribeWithAnthropic(base64: string, model: string, apiKey: st
   });
   if (!resp.ok) throw new Error(`Anthropic API ${resp.status}: ${(await resp.text()).slice(0, 200)}`);
   const data = await resp.json() as { stop_reason?: string; content?: Array<{ type?: string; text?: string }> };
+  if (data.stop_reason === "refusal") throw new Error("Anthropic refused PDF transcription");
   if (data.stop_reason === "max_tokens") throw new Error("Anthropic PDF transcription hit the output token limit");
   const text = (data.content ?? []).filter((b) => b.type === "text").map((b) => b.text ?? "").join("").trim();
   if (!text) throw new Error("Anthropic returned an empty PDF transcription");
-  return text;
-}
-
-async function transcribeWithMetaDirect(base64: string, model: string, apiKey: string): Promise<string> {
-  const bareModel = model.trim();
-  if (!bareModel) throw new Error("PDF AI meta-direct model has no model name");
-  const resp = await fetch("https://api.meta.ai/v1/responses", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-    signal: AbortSignal.timeout(90_000),
-    body: JSON.stringify({
-      model: bareModel,
-      input: [{
-        role: "user",
-        content: [
-          { type: "input_image", image_url: `data:image/png;base64,${base64}` },
-          { type: "input_text", text: PDF_EXTRACTION_PROMPT },
-        ],
-      }],
-      max_output_tokens: 4096 + 16_384,
-    }),
-  });
-  if (!resp.ok) throw new Error(`Meta Model API ${resp.status}: ${(await resp.text()).slice(0, 200)}`);
-  const data = await resp.json() as {
-    status?: string;
-    output?: Array<{ type?: string; content?: Array<{ type?: string; text?: string }> }>;
-  };
-  if (data.status !== "completed" || !Array.isArray(data.output)) {
-    throw new Error("Meta Model API returned an incomplete PDF transcription response");
-  }
-  const parts = data.output.filter((entry) => entry.type === "message").flatMap((entry) => entry.content ?? []);
-  if (parts.some((part) => part.type === "refusal")) throw new Error("Meta Model API refused PDF transcription");
-  const text = parts
-    .filter((part) => part.type === "output_text" && typeof part.text === "string")
-    .map((part) => part.text ?? "")
-    .join("")
-    .trim();
-  if (!text) throw new Error("Meta Model API returned an empty PDF transcription");
   return text;
 }
 
@@ -217,11 +181,15 @@ export async function callPdfAiVision(
   aiConfig: PdfAiVisionConfig,
   deps: PdfAiVisionDeps,
 ): Promise<string> {
+  const primary = aiConfig.aiTaskModels?.pdf_extraction?.trim() || aiConfig.pdf_extraction?.ai_vision_model_id?.trim();
   const fallback = aiConfig.aiTaskModels?.pdf_extraction_fallback?.trim();
   try {
-    return await callSelectedPdfAiVision(pngBuffer, aiConfig, deps);
+    const text = await callSelectedPdfAiVision(pngBuffer, aiConfig, deps);
+    if (!text.trim()) throw new Error("PDF AI vision returned an empty transcription");
+    return text;
   } catch (err) {
-    if (!fallback || err instanceof ModelNotInPoolError) throw err;
+    // A blank primary was refused or never chosen: that is a setting to fix, not an outage.
+    if (!fallback || !primary || err instanceof ModelNotInPoolError || err instanceof PdfVisionRefusedError) throw err;
     logger.warn("PDF AI vision: primary model failed, trying fallback", {
       primary: aiConfig.aiTaskModels?.pdf_extraction, fallback, error: (err as Error).message,
     });
@@ -242,23 +210,21 @@ async function callSelectedPdfAiVision(
     const selectedModel = aiConfig.aiTaskModels?.pdf_extraction?.trim() || aiConfig.pdf_extraction?.ai_vision_model_id?.trim() || "";
     if (selectedModel) assertModelInPool(selectedModel, aiConfig.modelPool);
   }
-  // Checked before everything else: if a PopSG lease-bound direct route is
-  // provided, always use it. Otherwise non-leased DAM transcription falls back
-  // to direct Meta Responses API when metaApiKey is configured; without either,
-  // fail closed instead of posting meta-direct/ to openrouter.ai.
+  // Checked before everything else: meta-direct/ runs only through the server
+  // route, and must never be posted to openrouter.ai.
   const selectedMetaModel = aiConfig.aiTaskModels?.pdf_extraction?.trim()
     || aiConfig.pdf_extraction?.ai_vision_model_id?.trim()
     || "";
   if (selectedMetaModel.startsWith("meta-direct/")) {
-    if (deps.directPdfVision) return deps.directPdfVision(pngBuffer);
-    if (aiConfig.metaApiKey) {
-      return transcribeWithMetaDirect(
-        pngBuffer.toString("base64"),
-        selectedMetaModel.slice("meta-direct/".length),
-        aiConfig.metaApiKey,
-      );
+    if (!deps.directPdfVision) throw new PdfVisionRefusedError(deps.metaDirectUnavailableMessage);
+    try {
+      return await deps.directPdfVision(pngBuffer, selectedMetaModel);
+    } catch (err) {
+      // 4xx = refused; 503 = eligibility could not be checked. 502 and network errors are outages.
+      const status = (err as { status?: number }).status ?? 0;
+      if ((status >= 400 && status < 500) || status === 503) throw new PdfVisionRefusedError((err as Error).message);
+      throw err;
     }
-    throw new Error(deps.metaDirectUnavailableMessage);
   }
 
   const base64 = pngBuffer.toString("base64");
@@ -315,6 +281,7 @@ async function callSelectedPdfAiVision(
     const data = await res.json() as { choices?: Array<{ finish_reason?: string; message?: { content?: string; refusal?: string } }> };
     const choice = data.choices?.[0];
     if (choice?.message?.refusal || choice?.finish_reason === "content_filter") throw new Error("OpenAI refused PDF transcription");
+    if (choice?.finish_reason === "length") throw new Error("OpenAI PDF transcription hit the output token limit");
     if (!choice?.message || typeof choice.message.content !== "string") throw new Error("OpenAI returned a malformed PDF transcription response");
     return choice.message.content.trim();
   }
@@ -342,6 +309,7 @@ async function callSelectedPdfAiVision(
     const data = await res.json() as { choices?: Array<{ finish_reason?: string; message?: { content?: string; refusal?: string } }> };
     const choice = data.choices?.[0];
     if (choice?.message?.refusal || choice?.finish_reason === "content_filter") throw new Error("OpenRouter refused PDF transcription");
+    if (choice?.finish_reason === "length") throw new Error("OpenRouter PDF transcription hit the output token limit");
     if (!choice?.message || typeof choice.message.content !== "string") throw new Error("OpenRouter returned a malformed PDF transcription response");
     return choice.message.content.trim();
   }

@@ -28,8 +28,19 @@ export function suggestedHeartbeatDelayMs(): number {
   return transport.suggestedHeartbeatDelayMs();
 }
 
-async function callApi(action: string, payload: Record<string, unknown> = {}, timeoutMs = 30_000): Promise<Record<string, unknown>> {
-  return transport.callApi(action, payload, timeoutMs);
+async function callApi(action: string, payload: Record<string, unknown> = {}, timeoutMs = 30_000, attempts?: number): Promise<Record<string, unknown>> {
+  return transport.callApi(action, payload, timeoutMs, attempts);
+}
+
+/** Server-side Meta transcription of one PopDAM page. One attempt: every retry would be another paid call. */
+export async function transcribePdfPage(assetId: string, page: Buffer, model: string): Promise<string> {
+  const data = await callApi("transcribe-pdf-page", {
+    asset_id: assetId,
+    model,
+    image_base64: page.toString("base64"),
+  }, 60_000, 1);
+  if (typeof data.text !== "string" || !data.text.trim()) throw new Error("PDF transcription returned no readable text");
+  return data.text;
 }
 
 // ── Public API ──────────────────────────────────────────────────
@@ -117,7 +128,6 @@ export interface HeartbeatResponse {
       straitly_api_key?: string;
       openrouter_api_key?: string;
       openai_route?: "direct" | "openrouter";
-      meta_api_key?: string;
       scaledown_api_key?: string;
       key_status?: Record<string, string>;
       key_errors?: Record<string, string>;
