@@ -22,7 +22,7 @@ test("an acknowledged response's initial storage lag polls the same ID without c
   assert.equal(job.transient_poll_failures, undefined);
 });
 
-test("all server errors retry retrieval of the same accepted response; billing stops with pointer intact", async () => {
+test("all server errors retry retrieval of the same accepted response; a refused one costs only its file", async () => {
   const { MetaModelApiError } = await import("../meta-model-api.js");
   for (const status of [429, 500, 501, 502, 503, 504, 505]) {
     const d = deps();
@@ -35,8 +35,11 @@ test("all server errors retry retrieval of the same accepted response; billing s
   const d = deps();
   d.retrieve = async () => { throw new MetaModelApiError(402, "Stored response retrieval failed"); };
   const result = await handleMetaTagResponse(state(), d);
-  assert.equal(result.ok, false);
-  assert.equal((result.external_job as { provider_batch_id: string }).provider_batch_id, "resp_test");
+  assert.equal(result.ok, true);
+  assert.equal(result.failed, 1);
+  const job = result.external_job as { provider_batch_id: string; phase: string };
+  assert.equal(job.phase, "completed");
+  assert.equal(job.provider_batch_id, "resp_test");
 });
 function state(phase = "pending"): OpState {
   return { status: "running", cursor: 0, meta_tag_attempt: attempt, external_job: { provider: "meta-responses", meta_character_catalog_ids: [], phase: phase as "pending", model, output_method: "json_schema", provider_batch_id: "resp_test", page_cursor: 0, next_cursor: 1, lease_token: "receipt", lease_expires_at: new Date(Date.now()+120_000).toISOString(), items: [{asset_id:id,custom_id:"fixture",status:"submitted"}] } };
@@ -79,14 +82,14 @@ test("completed clear after lost receipt retains exact job and finite next attem
  const result=await handleMetaTagResponse(s,deps());assert.equal(result.meta_tag_attempt && (result.meta_tag_attempt as {method_index:number}).method_index,1);assert.equal(result.nextOffset,0);assert.equal((result.external_job as {provider_batch_id:string}).provider_batch_id,"resp_test");
 });
 
-test("unknown saved status never advances or clears the accepted ID",async()=>{
+test("unknown saved status gives up only this file",async()=>{
  const d=deps();d.retrieve=async()=>({id:"resp_test",status:"unknown"});const result=await handleMetaTagResponse(state(),d);
- assert.equal(result.ok,false);assert.equal(result.failed,undefined);assert.equal((result.external_job as {provider_batch_id:string}).provider_batch_id,"resp_test");
+ assert.equal(result.ok,true);assert.equal(result.failed,1);assert.equal((result.external_job as {phase:string}).phase,"completed");
 });
-test("known response GET5xx and429 remain GET-only transient while wrongID fails closed",async()=>{
+test("known response GET5xx and429 remain GET-only transient while a wrong ID is never applied",async()=>{
  const {MetaModelApiError}=await import("../meta-model-api.js");
  for(const status of [429,500,502,503,504]){const d=deps();d.retrieve=async()=>{throw new MetaModelApiError(status,"server");};const result=await handleMetaTagResponse(state(),d);assert.equal(result.ok,true);assert.equal(result.failed,undefined);}
- const d=deps();d.retrieve=async()=>({id:"other",status:"completed"});assert.equal((await handleMetaTagResponse(state(),d)).ok,false);
+ let writes=0;const d=deps();d.apply=async()=>{writes++;};d.retrieve=async()=>({id:"other",status:"completed"});const wrong=await handleMetaTagResponse(state(),d);assert.equal(wrong.failed,1);assert.equal(wrong.tagged,undefined);assert.equal(writes,0);
 });
 test("proven unsupported-format reset advances bounded method only after fresh CAS; failed reset cannot advance",async()=>{
  const {advanceMetaCapabilityRejection}=await import("./meta-tag-response-state.js");const {MetaCapabilityRejectionError}=await import("../meta-model-api.js");
@@ -134,11 +137,13 @@ test("actual reload classifier distinguishes empty and PGRST116 zero rows from n
  assert.equal(requireMetaAssetRow({id},null,id).id,id);
 });
 
-test("active inference bound pauses exact ID without generation or cursor advance, and explicit resume retrieves same completion",async()=>{
- const s=state();s.external_job!.submitted_at=new Date(1_000).toISOString();const d=deps();d.now=()=>1_000+30*60_000;let creates=0;d.create=async()=>{creates++;throw new Error("No new generation");};
- d.retrieve=async()=>({id:"resp_test",status:"queued"});const paused=await handleMetaTagResponse(s,d);assert.equal(paused.error_code,"meta_inference_deadline");assert.equal(paused.nextOffset,undefined);assert.equal((paused.external_job as {provider_batch_id:string}).provider_batch_id,"resp_test");assert.equal(creates,0);
- d.retrieve=deps().retrieve;const resumed=await handleMetaTagResponse({...s,status:"running"},d);assert.equal((resumed.external_job as {phase:string}).phase,"applying");assert.equal(creates,0);
- delete s.external_job!.submitted_at;d.retrieve=async()=>({id:"resp_test",status:"in_progress"});assert.equal((await handleMetaTagResponse(s,d)).error_code,"contract_error");assert.equal(creates,0);
+test("an answer that never finishes costs only its own file and the run moves to the next one",async()=>{
+ const {metaCompletedTransition,META_ANSWER_LIMIT_MS}=await import("./meta-tag-response-state.js");
+ const s=state();s.params={asset_ids:[id,"next-file"]};s.external_job!.submitted_at=new Date(1_000).toISOString();const d=deps();let creates=0,writes=0;d.create=async()=>{creates++;throw new Error("No new generation");};d.apply=async()=>{writes++;};d.retrieve=async()=>({id:"resp_test",status:"queued"});
+ d.now=()=>1_000+META_ANSWER_LIMIT_MS-1;assert.equal((await handleMetaTagResponse(s,d)).failed,undefined);
+ d.now=()=>1_000+META_ANSWER_LIMIT_MS;const gaveUp=await handleMetaTagResponse(s,d);assert.equal(gaveUp.ok,true);assert.equal(gaveUp.failed,1);
+ assert.deepEqual(metaCompletedTransition({...s,external_job:gaveUp.external_job} as OpState),{meta_tag_attempt:null,cursor:1,status:"running"});
+ assert.equal(creates,0);assert.equal(writes,0);
 });
 
 test("invalid semantic character references advance bounded correction with zero metadata writes",async()=>{
@@ -153,9 +158,9 @@ test("legacy unsubmitted unleased prepared job checkpoints exact catalog before 
  const s=state("prepared");delete s.external_job!.provider_batch_id;delete s.external_job!.meta_character_catalog_ids;delete s.external_job!.lease_token;delete s.external_job!.lease_expires_at;const d=deps();let creates=0;d.create=async()=>{creates++;throw new Error("No generation");};
  const result=await handleMetaTagResponse(s,d);assert.deepEqual((result.external_job as {meta_character_catalog_ids:string[]}).meta_character_catalog_ids,[]);assert.equal(result.state_transition,undefined);assert.equal(result.nextOffset,0);assert.equal(creates,0);
 });
-test("accepted old response without binding holds rather than guessing the original supplied catalog",async()=>{
+test("accepted old response without binding is given up rather than guessing the original supplied catalog",async()=>{
  const s=state();delete s.external_job!.meta_character_catalog_ids;const d=deps();let preparations=0;d.prepare=async()=>{preparations++;return {request:{model,messages:[]},characterCatalogIds:[]};};
- const result=await handleMetaTagResponse(s,d);assert.equal(result.error_code,"contract_error");assert.equal(preparations,0);assert.equal((result.external_job as {provider_batch_id:string}).provider_batch_id,"resp_test");
+ const result=await handleMetaTagResponse(s,d);assert.equal(result.failed,1);assert.equal(preparations,0);assert.equal((result.external_job as {phase:string}).phase,"completed");
 });
 test("restart rebuilt or cached request must match the persisted catalog before POST",async()=>{
  const s=state("submitting");delete s.external_job!.provider_batch_id;s.external_job!.meta_character_catalog_ids=[id];const d=deps();let creates=0;d.create=async()=>{creates++;return "never";};
@@ -199,7 +204,7 @@ test("second exhaustion and unrelated terminal outcomes fail once without parsin
   const result=await handleMetaTagResponse(s,d);assert.equal(result.failed,1);assert.equal((result.external_job as OpState["external_job"])?.meta_next_attempt,undefined);assert.equal(writes,0);
  }
  for(const reason of ["content_filter",undefined,"unknown"]){const d=deps();d.retrieve=async()=>({id:"resp_test",status:"incomplete",incomplete_details:{reason}});const result=await handleMetaTagResponse(state(),d);assert.equal(result.failed,1);assert.equal((result.external_job as OpState["external_job"])?.meta_next_attempt,undefined);}
- const d=deps();d.retrieve=async()=>({id:"wrong",status:"incomplete",incomplete_details:{reason:"max_output_tokens"}});assert.equal((await handleMetaTagResponse(state(),d)).ok,false);
+ const d=deps();d.retrieve=async()=>({id:"wrong",status:"incomplete",incomplete_details:{reason:"max_output_tokens"}});assert.equal((await handleMetaTagResponse(state(),d)).failed,1);
 });
 test("budget transition rejects absent accepted ID, forged marker, changed method, or dropped/raised budget",async()=>{
  const {metaCompletedTransition}=await import("./meta-tag-response-state.js");
@@ -224,7 +229,7 @@ test("malformed persisted retry budgets hold before preparation or retrieval",as
 test("an unbound pending receipt and unknown status never earn an output-limit retry",async()=>{
  const s=state();delete s.external_job!.provider_batch_id;const d=deps();let reads=0,posts=0;d.retrieve=async()=>{reads++;return {status:"incomplete",incomplete_details:{reason:"max_output_tokens"}};};d.create=async()=>{posts++;return "new";};
  assert.equal((await handleMetaTagResponse(s,d)).ok,false);assert.equal(reads,0);assert.equal(posts,0);
- const unknown=deps();unknown.retrieve=async()=>({id:"resp_test",status:"unknown",incomplete_details:{reason:"max_output_tokens"}});const result=await handleMetaTagResponse(state(),unknown);assert.equal(result.ok,false);assert.equal((result.external_job as OpState["external_job"])?.meta_next_attempt,undefined);
+ const unknown=deps();unknown.retrieve=async()=>({id:"resp_test",status:"unknown",incomplete_details:{reason:"max_output_tokens"}});const result=await handleMetaTagResponse(state(),unknown);assert.equal(result.failed,1);assert.equal((result.external_job as OpState["external_job"])?.meta_next_attempt,undefined);
 });
 test("structured corrections retain an authorized retry budget but cannot escalate it",async()=>{
  const {metaCompletedTransition}=await import("./meta-tag-response-state.js");const s=state();s.params={asset_ids:[id]};s.meta_tag_attempt={...attempt,same_model_retry:1,output_token_limit:32768};const d=deps();d.validate=()=>{throw new Error("Model returned invalid character reference");};

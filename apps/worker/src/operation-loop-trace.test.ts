@@ -206,6 +206,42 @@ test("a held acknowledgement is never dispatched again; it only heartbeats", asy
   assert.equal(holdsAcceptedAcknowledgement(TAG), false);
 });
 
+test("an acknowledgement that can no longer be saved stops holding its job", async (t) => {
+  const w = tagging(t, {});
+  const claimed = tagOp({ external_job: job("submitting", { submission_owner: "owner", lease_expires_at: iso(60_000), lease_proof: proof("held") }) });
+  await saveAcceptedAcknowledgement({
+    opKey: TAG, claimed, leaseToken: "held", owner: "owner", attempts: 0,
+    submitted: { ...claimed, external_job: job("pending", { provider_batch_id: "batch-1" }) },
+  }, async () => { throw new Error("connection lost"); }, async () => null);
+  w.ops[TAG] = claimed;
+  w.advance(60_000);
+  await round(w);
+  assert.equal(holdsAcceptedAcknowledgement(TAG), false);
+});
+
+test("a lost submission is released at once and the run carries on by itself", async (t) => {
+  const w = tagging(t, { [TAG]: tagOp({ external_job: job("ambiguous_submission") }) });
+  w.rpc.reconcile_ambiguous_bulk_operation = (params) => {
+    assert.equal(params.p_op_key, TAG);
+    assert.equal(params.p_expected_revision, 3);
+    const { external_job: _lost, ...rest } = w.ops[TAG];
+    w.ops[TAG] = { ...rest, status: "interrupted", interruption_reason_code: "lost_submission", next_auto_resume_at: iso(), auto_resume_attempts: 0, state_revision: 4 };
+    return { ok: true, basis: "lost_retry" };
+  };
+  assert.deepEqual(await round(w), ["load", "reconcile_ambiguous_bulk_operation from start"]);
+  await round(w);
+  assert.equal(w.ops[TAG].status, "running");
+  assert.equal(w.ops[TAG].external_job?.phase, "prepared", "the same page is prepared again");
+});
+
+test("a lost submission that cannot be released does not stop other work", async (t) => {
+  const w = tagging(t, { [TAG]: tagOp({ external_job: job("ambiguous_submission") }), [CLEANUP]: op({ updated_at: iso(-5_000) }) });
+  w.rpc.reconcile_ambiguous_bulk_operation = () => dbError("boom");
+  w.rpc[CLEANUP_CALL] = () => cleaned(true, null);
+  await round(w);
+  assert.equal(w.ops[CLEANUP].status, "completed");
+});
+
 test("an old job without a cursor fails and records its outcome", async (t) => {
   const error = "Operation state has no cursor and cannot be resumed safely";
   const { cursor: _none, ...legacy } = op();
@@ -510,11 +546,11 @@ test("a reset left half done by a crash is finished, never sent again", async (t
 });
 
 test("a failure on a saved provider job keeps the job and stops at the stored revision", async (t) => {
-  const w = tagging(t, { [TAG]: tagOp({ external_job: job("ambiguous_submission") }) });
+  const w = tagging(t, { [TAG]: tagOp({ external_job: job("pending") }) });
   const save = {
     save: TAG, guard: "if running, rev 3", set: {
       status: "interrupted", interruption_reason_code: "unknown", progress: noTagProgress, updated_at: iso(),
-      error: "Provider submission is ambiguous; automatic resubmission is disabled",
+      error: "Pending provider job has no batch ID",
     },
   };
   w.refuse = () => "revision_conflict";

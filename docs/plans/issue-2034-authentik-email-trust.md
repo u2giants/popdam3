@@ -23,12 +23,12 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Check the Authentik settings and recent use | ⬜ open | lead-only | none yet |
-| 2 | Add the server setting | ⬜ open | lead-only | none yet |
-| 3 | Require a verified email and link by id | ⬜ open | lead-only | none yet |
-| 4 | Link the existing Authentik accounts | ⬜ open | lead-only | none yet |
-| 5 | Add a nonce | ⬜ open | helper-ok | none yet |
-| 6 | Prove it live | ⬜ open | lead-only | none yet |
+| 1 | Check the Authentik settings and recent use | ✅ done | lead-only | [Result on the issue](https://github.com/u2giants/popdam3/issues/2034#issuecomment-8045822360): raised to High, nobody uses the route |
+| 2 | Add the server setting | ✅ done | lead-only | [u2giants/popdam3#2125](https://github.com/u2giants/popdam3/pull/2125); the setting is off |
+| 3 | Require a verified email and link by id | ✅ done | lead-only | `index.test.ts` beside the endpoint; a new person also needs a pending invitation (section 11) |
+| 4 | Link the existing Authentik accounts | ✅ nothing to do | lead-only | 0 of 53 accounts use the `authentik` provider, so no script was written |
+| 5 | Add a nonce | ✅ done | helper-ok | `src/lib/authentik.test.ts`; Authentik gets the hash, the endpoint gets the original |
+| 6 | Prove it live | ⬜ open until deployed | lead-only | Recorded on the issue. The setting is off, so the proof is the 403 |
 
 ## 1. The goal
 
@@ -202,6 +202,8 @@ Not verified: whether anyone can register in Authentik or change their own email
 **Risks:** Someone who still uses this route could be refused. Steps 1 and 4 find and link them first, and Microsoft sign-in stays available.
 
 **Rollback:** Turn the setting off to close the route, or revert the pull request. Saved metadata restores step 4.
+
+**Before the route is ever turned on:** see "Before turning it on" in [docs/AUTHENTICATION.md](../AUTHENTICATION.md).
 
 **Open questions:** The answers to step 1. They change urgency and the setting's value, not the design.
 

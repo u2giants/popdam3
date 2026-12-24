@@ -76,6 +76,16 @@ function retainBoundAcknowledgement(ack: AcceptedProviderAcknowledgement): void 
   acceptedAcknowledgements.delete(ack.opKey);
 }
 export function holdsAcceptedAcknowledgement(opKey: string): boolean { return acceptedAcknowledgements.has(opKey); }
+/** Drops an answer that could not be saved once its lease has lapsed; the job is then a lost submission. */
+export function dropLapsedAcknowledgement(opKey: string): void {
+  const held = acceptedAcknowledgements.get(opKey);
+  if (held && remainingLeaseMs(held.claimed.external_job?.lease_expires_at) <= 0) forgetLostSubmission(opKey);
+}
+/** Drop everything held in memory for a submission the database has released. */
+export function forgetLostSubmission(opKey: string): void {
+  forgetSubmissionState(opKey);
+  acceptedAcknowledgements.delete(opKey);
+}
 export function reconcileHeldAcknowledgement(opKey: string, current: OpState): boolean {
   const held = acceptedAcknowledgements.get(opKey);
   if (held && alreadyBoundAcceptedAcknowledgement(held, current)) retainBoundAcknowledgement(held);
