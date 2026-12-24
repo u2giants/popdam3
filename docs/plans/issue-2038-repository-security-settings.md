@@ -23,10 +23,10 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Record the current settings and the actions in use | ⬜ open | helper-ok | none yet |
+| 1 | Record the current settings and the actions in use | ✅ done | helper-ok | [Saved settings and action list](https://github.com/u2giants/popdam3/issues/2038#issuecomment-8045687239) |
 | 2 | Turn on the scanners | ⬜ open | lead-only | none yet |
 | 3 | Scan the full history once | ⬜ open | lead-only | none yet |
-| 4 | Pin the remaining actions | ⬜ open | helper-ok | none yet |
+| 4 | Pin the remaining actions | ✅ done | helper-ok | Four lines pinned to v4.4.0; `actions/checkout@v` finds nothing in `.github` |
 | 5 | Tighten workflow rights | ⬜ open | lead-only | none yet |
 | 6 | Cover packages and private reports | ⬜ open | helper-ok | none yet |
 
