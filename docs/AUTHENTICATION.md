@@ -151,6 +151,18 @@ Users can sign up or sign in with email + password. Sign-up requires a pending i
 
 ---
 
+## Invitations
+
+An invitation is a row in `public.invitations`; sending one creates no login account. The account is created when the person signs up, and the invitation is used only at that moment.
+
+- **Inviting** an address that already has an account is refused with 409, because that invitation could never be used.
+- **Cancelling** (`revoke-invite`) removes the invitation. It also deletes the login account only if that account was created after the invitation, has never signed in, uses only the email method, holds no admin role and still has the invited address. Any other account is kept. The answer carries `account_removed` and `reason`.
+- If the account cannot be checked or deleted, cancelling returns an error and the invitation stays listed.
+
+The rule is in `supabase/functions/_shared/invite-revocation.ts`. Deleting a login account also removes its profile, roles and app access in the database, so do not loosen it.
+
+---
+
 ## Returning to a requested page
 
 When a signed-out visitor opens a protected PopDAM or PopSG page, the app remembers the path, query string, and fragment and restores them after sign-in. Direct sign-in opens the library. Microsoft and Google still return to the app root. The destination stays in the initiating browser tab. It is cleared after use, and also when the sign-in page opens signed out, so a cancelled sign-in never decides where a later one lands. An email confirmation link carries the destination in its own address (`/login?returnTo=…`) because it opens in a new tab. Addresses outside the app are ignored.
