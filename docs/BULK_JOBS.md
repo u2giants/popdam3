@@ -20,7 +20,7 @@ Worker liveness is independent of operation length: `startHeartbeatTimer()` (`ap
 `sg-embed-search` only reports PopSG coverage (#706). PopSG picture vectors come from the edge-dev GPU poller's PopSG lane through `claim_sg_search_embedding_documents`, `upsert_sg_search_embedding` and `mark_sg_search_embedding_error`; see `apps/image-embed-worker/README.md`. It used to embed file names through the text tower, which wrote the wrong modality and could not separate real searches from nonsense.
 
 **Authoritative code locations:**
-- Orchestrator: `apps/worker/src/operation-loop.ts` (Railway)
+- Orchestrator: `apps/worker/src/operation-loop.ts` (Railway); what happens before a batch (stale runs, resume, queue, choosing the job) is in `operation-schedule.ts`
 - Operation definitions: `supabase/functions/_shared/operation-constants.ts`
 - Railway-native handlers: `apps/worker/src/handlers/` — AI tagging, style groups, relink-orphaned, ERP, tag propagation
 - Admin-api handlers (called by Railway via HTTP): `supabase/functions/_shared/admin-handlers/` — metadata reprocessing, SKU backfill, some ERP ops

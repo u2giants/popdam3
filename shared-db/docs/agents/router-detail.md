@@ -26,7 +26,7 @@ still resolve from this folder.
 | App-owned boundary schemas | `{crm, pim, dam, plm}` | `scripts/check-self-service-additive-lane.mjs` | Self-service additive lane boundary (owner ruling 2026-09-25) |
 | PostgREST exposed schemas | `public, graphql_public, api, crm, pim, core, app` | runbook §8.1 | `dam` is intentionally **not** exposed |
 | Generated TS contract | `types/database.types.ts` | generate-database-types workflow | Mirrored to consumers as `shared-db/types/database.types.ts` |
-| Consumer sync destination | `shared-db/` folder in each consumer repo | `.github/workflows/sync.yml` | Entire tree mirrored on push to `main` |
+| Consumer sync destination | `shared-db/` folder in each consumer repo | `.github/workflows/sync.yml` | Tree copied on push to `main`, minus `scripts/consumer-mirror/exclude.txt` |
 | DB Data Admin hostname | `https://data.designflow.app` | [`docs/db-data-admin-domain-ownership.md`](../db-data-admin-domain-ownership.md) | App lives in `u2giants/popdam3` `apps/db-data-admin/` |
 
 ## Container and service inventory

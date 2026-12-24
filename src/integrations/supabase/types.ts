@@ -4414,6 +4414,15 @@ export type Database = {
           total_cost_before: Json
         }[]
       }
+      agent_registrations_apply_metadata: {
+        Args: {
+          p_agent_id: string
+          p_heartbeat_at?: string
+          p_set?: Json
+          p_unset?: string[]
+        }
+        Returns: Json
+      }
       apply_erp_item_updates: { Args: { p_items: Json }; Returns: Json }
       apply_sheet_designers: {
         Args: { p_asset_id: string; p_creative: string; p_technical: string }
