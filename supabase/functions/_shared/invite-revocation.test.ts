@@ -116,8 +116,7 @@ describe("revoke-invite", () => {
     ["Authentik in the provider list", { app_metadata: { provider: "email", providers: ["email", "authentik"] } }],
     ["an unknown method", { identities: [] }],
     ["unreported methods", { identities: undefined }],
-  ])("revoke keeps a single sign-on account (%s)", (_name, change) =>
-    expectKept({ account: { ...unusedAccount, ...change } }, "other_sign_in_method"));
+  ])("revoke keeps a single sign-on account (%s)", (_name, change) => expectKept({ account: { ...unusedAccount, ...change } }, "other_sign_in_method"));
 
   it("revoke keeps an administrator", () => expectKept({ roles: ["user", "admin"] }, "administrator"));
 
