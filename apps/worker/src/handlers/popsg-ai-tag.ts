@@ -36,12 +36,14 @@ export type PopSGTagOutcome = { outcome: "tagged" | "failed" | "unavailable"; er
 
 const FACETS: Record<string, PopSGTagFacet> = { file_type: "asset_type", color: "color", technique: "style", scene: "theme" };
 
-// Some catalog characters are named after plain colors, so a color tag made
-// only of these words is a color, not a name (#1466).
+// Some catalog characters are named after a plain color. Such a name does not
+// block a color tag made only of color words, unless it is also a licensor or
+// property name (#1466).
 const COLOR_WORDS = new Set(["red", "orange", "yellow", "green", "blue", "purple", "pink", "brown", "black", "white", "gray", "grey",
-  "silver", "gold", "navy", "teal", "tan", "beige", "cream", "maroon", "turquoise", "light", "dark", "bright", "pale"]);
+  "silver", "gold", "navy", "teal", "tan", "beige", "cream", "maroon", "turquoise"]);
+const SHADE_WORDS = new Set(["light", "dark", "bright", "pale"]);
 function isPlainColor(category: unknown, tag: string): boolean {
-  return category === "color" && tag.split(" ").every(w => COLOR_WORDS.has(w));
+  return category === "color" && tag.split(" ").every(w => COLOR_WORDS.has(w) || SHADE_WORDS.has(w));
 }
 
 /** True when `tag` contains `name` as whole words. */
@@ -53,10 +55,12 @@ function containsName(tag: string, name: string): boolean {
  * Map the shared tag_asset result onto PopSG tag rows (#1505). Names come only
  * from the catalog: the chosen candidate characters become `character` tags,
  * and any free-text tag holding a licensed name outside this file's candidate
- * names (whole or part, e.g. "<name> logo") is dropped, except plain colors.
+ * names (whole or part, e.g. "<name> logo") is dropped. `brandNames` are the
+ * licensor and property names, which a color tag may never hold.
  */
 export function popsgVisionTags(tagData: Record<string, unknown>, model: string, licensedNames: ReadonlySet<string> = new Set(),
-  guide: Pick<PopSGGuide, "characters" | "allowedNames"> = { characters: [], allowedNames: new Set() }) {
+  guide: Pick<PopSGGuide, "characters" | "allowedNames"> = { characters: [], allowedNames: new Set() },
+  brandNames: ReadonlySet<string> = licensedNames) {
   const seen = new Set<string>();
   const rows: Array<{ normalized: string; display_name: string; facet: PopSGTagFacet; confidence: number; evidence: Record<string, unknown> }> = [];
   const byId = new Map(guide.characters.map(c => [c.id.toLowerCase(), c]));
@@ -72,7 +76,8 @@ export function popsgVisionTags(tagData: Record<string, unknown>, model: string,
     const display = typeof item?.tag === "string" ? item.tag.trim() : "";
     const normalized = normalizePopSGTag(display);
     if (!normalized || seen.has(normalized)) continue;
-    if (!isPlainColor(item.category, normalized) && offList.some(n => containsName(normalized, n))) continue;
+    const plainColor = isPlainColor(item.category, normalized);
+    if (offList.some(n => containsName(normalized, n) && !(plainColor && COLOR_WORDS.has(n) && !brandNames.has(n)))) continue;
     seen.add(normalized);
     const c = Number(item.confidence);
     rows.push({
@@ -84,9 +89,9 @@ export function popsgVisionTags(tagData: Record<string, unknown>, model: string,
   return rows;
 }
 
-/** Normalized licensor, property, character and character-alias names (3+ characters). */
-export const loadLicensedNames = cachedLoader("licensed names", async (): Promise<Set<string>> => {
-  const names = new Set<string>();
+/** Normalized licensor, property, character and character-alias names (3+ characters); `brands` holds the first two kinds. */
+export const loadLicensedNames = cachedLoader("licensed names", async (): Promise<{ names: Set<string>; brands: Set<string> }> => {
+  const names = new Set<string>(), brands = new Set<string>();
   const sources: Array<[string, string]> = [["licensor", "name"], ["property", "name"], ["character", "name"], ["character_alias", "alias"]];
   for (const [table, column] of sources) {
     for (let from = 0; ; from += 1000) {
@@ -94,17 +99,20 @@ export const loadLicensedNames = cachedLoader("licensed names", async (): Promis
       if (error) throw new Error(`name list ${table}: ${error.message}`);
       for (const row of (data ?? []) as unknown as Array<Record<string, unknown>>) {
         const n = typeof row[column] === "string" ? normalizePopSGTag(row[column] as string) : "";
-        if (n.length >= 3) names.add(n);
+        if (n.length < 3) continue;
+        names.add(n);
+        if (table === "licensor" || table === "property") brands.add(n);
       }
       if ((data ?? []).length < 1000) break;
     }
   }
-  return names;
+  return { names, brands };
 });
 
 async function saveTags(file: PopSGVisionFile, tagData: Record<string, unknown>, model: string, attempts: number, guide: PopSGGuide) {
   const client = db();
-  const rows = popsgVisionTags(tagData, model, await loadLicensedNames(), guide);
+  const { names: licensed, brands } = await loadLicensedNames();
+  const rows = popsgVisionTags(tagData, model, licensed, guide, brands);
   if (!rows.length) throw new Error("No usable tags");
   const names = rows.map(r => r.normalized);
   const inserted = await client.from("style_guide_tags").upsert(

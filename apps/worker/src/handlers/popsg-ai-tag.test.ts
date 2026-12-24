@@ -61,12 +61,14 @@ test("drops licensed names outside the file's candidates, whole or partial (#150
   assert.deepEqual(rows.map(r => [r.normalized, r.facet]), [["example hero", "character"], ["example show logo", "other"], ["tree", "other"]]);
 });
 
-test("keeps plain colors that share a character's name, but not names labelled as colors (#1466)", () => {
-  const rows = popsgVisionTags({ asset_tags: [
-    { tag: "Red", category: "color" }, { tag: "Dark Red", category: "color" },
-    { tag: "Hero", category: "color" }, { tag: "Red Hero", category: "color" }, { tag: "Red Cape", category: "visible_content" },
-  ] }, "m", new Set(["red", "hero"]));
-  assert.deepEqual(rows.map(r => [r.normalized, r.facet]), [["red", "color"], ["dark red", "color"]]);
+test("a color tag survives only a single-color character name (#1466)", () => {
+  const none = { characters: [], allowedNames: new Set<string>() };
+  const tags = (items: Array<[string, string]>, names: string[], brands: string[]) =>
+    popsgVisionTags({ asset_tags: items.map(([tag, category]) => ({ tag, category })) }, "m", new Set(names), none, new Set(brands)).map(r => r.normalized);
+  assert.deepEqual(tags([["Red", "color"], ["Dark Red", "color"], ["Hero", "color"], ["Red Hero", "color"], ["Red Cape", "visible_content"]], ["red", "hero"], []), ["red", "dark red"]);
+  assert.deepEqual(tags([["Red", "color"], ["Dark Red", "color"]], ["red"], ["red"]), []);
+  assert.deepEqual(tags([["Black White", "color"], ["Black", "color"]], ["black white"], []), ["black"]);
+  assert.deepEqual(tags([["Dark", "color"]], ["dark"], []), []);
 });
 
 test("a failed file-name lookup stops the page before any file is tagged (#1532)", async () => {
