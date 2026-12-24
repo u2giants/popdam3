@@ -5,9 +5,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import { Monitor, Download, RefreshCw, AlertTriangle, Trash2, X, ArrowUpCircle } from "lucide-react";
+import { Monitor, RefreshCw, AlertTriangle, Trash2, ArrowUpCircle } from "lucide-react";
 
-export function WindowsAgentStatus({ pollFast }: { pollFast?: boolean }) {
+export function WindowsAgentStatus() {
   const { call } = useAdminApi();
   const queryClient = useQueryClient();
 

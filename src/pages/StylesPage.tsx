@@ -94,7 +94,7 @@ export default function StylesPage() {
   const savedViews = savedViewsQuery.data ?? [];
   const activeView = savedViews.find((view) => view.id === activeViewId) ?? null;
   const rows = useMemo(() => flattenMasterDataPages(rowsQuery.data?.pages ?? []), [rowsQuery.data?.pages]);
-  const { fetchNextPage, hasNextPage, isFetchingNextPage, isFetchNextPageError } = rowsQuery;
+  const { fetchNextPage, hasNextPage, isFetchingNextPage } = rowsQuery;
 
   useEffect(() => {
     if (shouldAutoFetchMasterDataNextPage(Boolean(hasNextPage), isFetchingNextPage, rowsQuery.isError)) {

@@ -1,5 +1,5 @@
 import { useState, useCallback } from "react";
-import { RefreshCw, Activity, Key, Copy, Check, Trash2, Play, StopCircle, RotateCcw, Download, Loader2, CheckCircle2, AlertTriangle } from "lucide-react";
+import { RefreshCw, Activity, Copy, Check, Trash2, Play, StopCircle, RotateCcw, Download, Loader2, CheckCircle2, AlertTriangle } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAdminApi } from "@/hooks/useAdminApi";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";

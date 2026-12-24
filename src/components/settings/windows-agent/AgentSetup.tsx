@@ -6,12 +6,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import { Download, ListChecks, Check, Eye, EyeOff, Play, Timer, KeyRound, Save } from "lucide-react";
+import { Download, ListChecks, Eye, EyeOff, Play, Timer, KeyRound } from "lucide-react";
 import { CopyBtn } from "./shared";
 
 export function WindowsAgentDownload() {
   const { call } = useAdminApi();
-  const { data: buildData, isLoading } = useQuery({
+  const { data: buildData } = useQuery({
     queryKey: ["windows-latest-build"],
     queryFn: () => call("get-config", { keys: ["WINDOWS_LATEST_BUILD"] }),
   });
@@ -50,7 +50,7 @@ export function WindowsAgentDownload() {
 
 // ── Section 3: Install Token + Setup ────────────────────────────────
 
-export function WindowsAgentSetup({ onTokenGenerated }: { onTokenGenerated: () => void }) {
+export function WindowsAgentSetup() {
   const { call } = useAdminApi();
   const queryClient = useQueryClient();
 
@@ -66,7 +66,6 @@ export function WindowsAgentSetup({ onTokenGenerated }: { onTokenGenerated: () =
     onSuccess: (data) => {
       setToken(data.token);
       setExpiresAt(new Date(data.expires_at));
-      onTokenGenerated();
       toast.success("Install token generated");
     },
     onError: (e) => toast.error(e.message),

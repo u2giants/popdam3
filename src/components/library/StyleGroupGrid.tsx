@@ -2,7 +2,6 @@ import { memo, useState } from "react";
 import type { StyleGroup } from "@/hooks/useStyleGroups";
 import type { CardStyle } from "@/types/assets";
 import { ImageOff } from "lucide-react";
-import { cn } from "@/lib/utils";
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 
