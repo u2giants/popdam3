@@ -1,6 +1,9 @@
 /**
  * authenticate-with-authentik
  *
+ * Mothballed by owner ruling (December 24, 2026): Microsoft 365 is the company single sign-on.
+ * Kept but switched off: do not turn it on without a new ruling from Albert.
+ *
  * Exchanges a validated Authentik id_token for a Supabase session token_hash.
  * The rules, and how to turn this on, are in docs/AUTHENTICATION.md (Path 2).
  *

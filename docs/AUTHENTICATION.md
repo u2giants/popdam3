@@ -1,5 +1,5 @@
 ---
-summary: Supabase Auth login paths (Microsoft/Azure, Google, email/password, hidden legacy Authentik) all producing the same app JWT.
+summary: Supabase Auth login paths (Microsoft/Azure, Google, email/password, and the mothballed Authentik path). Microsoft 365 is the company single sign-on.
 kind: living
 status: current
 read-when: changing login, SSO or session handling
@@ -7,13 +7,15 @@ read-when: changing login, SSO or session handling
 
 # Authentication
 
-PopDAM uses Supabase Auth for session management. Login is available through Microsoft/Azure, Google, and email/password. A legacy Authentik path still exists in code but is hidden from the login page. All paths produce the same kind of Supabase JWT that the rest of the app uses without modification.
+**Microsoft 365 is the company single sign-on. Authentik is mothballed until further notice.** Owner ruling, Albert Hazan, December 24, 2026: "authentik has been mothballed until further notice. right now everything uses M365 SSO and we're going to keep it that way for the foreseeable future." Nobody turns Authentik back on without a new ruling from Albert. The ruling is about company single sign-on; it does not change Google or email/password sign-in.
+
+PopDAM uses Supabase Auth for session management. Login is available through Microsoft/Azure, Google, and email/password. The Authentik code is kept but switched off (Path 2). All paths produce the same kind of Supabase JWT that the rest of the app uses without modification.
 
 ---
 
 ## Path 1 — Microsoft OAuth / Azure AD
 
-**As of 2026-06-08, this is the active company SSO path for internal users.**
+**This is the company single sign-on for internal users, since 2026-06-08 and by the owner ruling above.**
 
 Users sign in with their Microsoft / Azure AD account via Supabase's built-in Azure provider. New Azure users bypass invitation rows in `handle_new_user()` and are auto-provisioned with the `user` role and `popdam` app access. Google and email/password still require invitations.
 
@@ -72,17 +74,18 @@ SELECT last_value, is_called FROM auth.refresh_tokens_id_seq;
 
 ---
 
-## Path 2 — Authentik SSO (legacy company AD accounts)
+## Path 2 — Authentik SSO (mothballed, not in use)
 
-**Added 2026-05-09. Hidden from the login page on 2026-06-08, but not removed.**
+**Mothballed until further notice by owner ruling, December 24, 2026.** Added 2026-05-09 and hidden from the login page on 2026-06-08. The code is kept but off. This section records how it was built, not a way to sign in.
 
-The legacy "Sign in with company account" button is hidden behind `SHOW_AUTHENTIK_SSO = false` in `src/pages/LoginPage.tsx` while Microsoft/Azure is the primary company SSO path. The backend Authentik flow remains in place for compatibility and can be re-enabled by toggling that constant.
+Two settings keep it off, and both stay as they are while the ruling stands:
 
-The endpoint also has a server-side switch, the edge-function secret `AUTHENTIK_LOGIN_ENABLED`. Anything but exactly `true`, including unset, makes `authenticate-with-authentik` answer 403 "Authentik sign-in is turned off." before it reads the request. It has been off since December 24, 2026, when [issue 2034](https://github.com/u2giants/popdam3/issues/2034) found that nobody was using this route. Read "Before turning it on" below first. Showing the button without turning the switch on leaves sign-in refused.
+- `SHOW_AUTHENTIK_SSO = false` in `src/pages/LoginPage.tsx`, so the login page offers no Authentik button.
+- The edge-function secret `AUTHENTIK_LOGIN_ENABLED`, which is not set. Anything but exactly `true`, including unset, makes `authenticate-with-authentik` answer 403 "Authentik sign-in is turned off." before it reads the request. It has been off since December 24, 2026, when [issue 2034](https://github.com/u2giants/popdam3/issues/2034) found that nobody was using this route.
 
-When this legacy path is re-enabled, users with a company Active Directory account log in via the "Sign in with company account" button on the login page. They are redirected to `auth.designflow.app`, authenticate with their AD credentials there, and are redirected back.
+As built, users with a company Active Directory account signed in with a "Sign in with company account" button on the login page. They were redirected to `auth.designflow.app`, authenticated with their AD credentials there, and were redirected back.
 
-### How it works
+### How it works when on
 
 1. **PKCE redirect** — the frontend generates a code verifier + challenge, stores the verifier and a random nonce in `sessionStorage`, and redirects the browser to Authentik's authorization endpoint. Authentik receives only the nonce's SHA-256 hash.
 2. **Authentik login** — user authenticates at `auth.designflow.app` with AD credentials.
@@ -103,7 +106,7 @@ When this legacy path is re-enabled, users with a company Active Directory accou
 |------|---------|
 | `src/lib/authentik.ts` | PKCE helpers — redirect, code exchange |
 | `src/pages/AuthCallbackPage.tsx` | Handles `/auth/callback`, runs steps 4–6 |
-| `src/pages/LoginPage.tsx` | Contains the hidden "Sign in with company account" button |
+| `src/pages/LoginPage.tsx` | Contains the switched-off "Sign in with company account" button |
 | `supabase/functions/authenticate-with-authentik/` | Edge function — JWKS validation, user provisioning, token_hash |
 | `supabase/migrations/20260509000000_authentik_invitation_bypass.sql` | Trigger change — bypasses invitation check for Authentik users |
 
@@ -119,13 +122,12 @@ A new person needs a pending invitation, as with Google and email/password. The 
 
 ### Before turning it on
 
-Settle each point in Authentik first:
+1. Get a new ruling from Albert that Authentik is back in use. Without it, stop here.
+2. Confirm that the PopDAM application there is limited to the staff group.
+3. Settle its `email` scope mapping, which sent `email_verified` as `false` for everyone on December 24, 2026, so every sign-in would be refused. Send the boolean `true` only for accounts whose address the company controls, such as those synced from the company directory. Never send it for everyone.
+4. Link the existing accounts that will use this route.
 
-1. Confirm that the PopDAM application there is limited to the staff group.
-2. Its `email` scope mapping sent `email_verified` as `false` for everyone on December 24, 2026, so every sign-in would be refused. Send the boolean `true` only for accounts whose address the company controls, such as those synced from the company directory. Never send it for everyone.
-3. Link the existing accounts that will use this route.
-
-Then set `AUTHENTIK_LOGIN_ENABLED` to `true` in the Supabase edge-function secrets and set `SHOW_AUTHENTIK_SSO` to `true`. To close the route again, remove the secret.
+Only then set `AUTHENTIK_LOGIN_ENABLED` to `true` in the Supabase edge-function secrets and set `SHOW_AUTHENTIK_SSO` to `true`. To close the route again, remove the secret.
 
 ### Authentik provider details
 
