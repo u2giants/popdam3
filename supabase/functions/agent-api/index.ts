@@ -1773,6 +1773,15 @@ async function handleUpdateAsset(body: Record<string, unknown>) {
 
 // ── Route: scan-progress ────────────────────────────────────────────
 
+/** As often as the fastest screen that polls the scan (Scan Diagnostics); screens call it stale after 3 minutes. */
+const SCAN_PROGRESS_SAVE_MS = 10_000;
+
+/** False for a missing, unreadable or future time, so the report is saved. */
+function savedWithin(savedAt: unknown, ms: number): boolean {
+  const age = Date.now() - Date.parse(String(savedAt));
+  return age >= 0 && age < ms;
+}
+
 async function handleScanProgress(body: Record<string, unknown>, agentId: string) {
   const sessionId = requireString(body, "session_id");
   const status = requireString(body, "status");
@@ -1794,6 +1803,13 @@ async function handleScanProgress(body: Record<string, unknown>, agentId: string
   const TERMINAL_STATUSES = TERMINAL_SCAN_STATUSES;
   if (status === "running" && TERMINAL_STATUSES.has(prev.status as string)) {
     return json({ ok: true, skipped: "terminal_status_already_set" });
+  }
+
+  // The bridge reports every 2 to 3 seconds. A scan already shown as running is saved
+  // again only when the saved report is due (shared-db#8159). A change of scan or of
+  // status, and any error, is saved at once.
+  if (status === "running" && prev.status === "running" && !reportedError && savedWithin(prev.updated_at, SCAN_PROGRESS_SAVE_MS)) {
+    return json({ ok: true, skipped: "saved_recently" });
   }
 
   const progressValue: Record<string, unknown> = {
