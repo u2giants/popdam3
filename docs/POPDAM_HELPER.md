@@ -278,6 +278,7 @@ The Helper runs on **Electron 45** (from 1.4.31), which gets security fixes unti
 - **Before Electron 46:** `credentials.ts` uses `safeStorage` methods that 46 removes. Move it to the `...Async` ones; they read what is already stored.
 - **Mac notifications:** since Electron 42, macOS refuses notifications from an unsigned app. `showNotification` in `tray.ts` then shows the same text through macOS's script tool.
 - **Package updates:** `npm audit fix` can quietly install an older `electron-updater`. Check that its version did not go down.
+- **Accepted audit exception (December 24, 2026):** `tar` 7 inside `electron-builder` 26 is rated high. It only unpacks electron-builder's own downloads on the build machine and is not in the installers. electron-builder 27 uses the fixed `tar` 8; move to it once it is released, and remove this line.
 
 ## Auto-update
 
@@ -292,6 +293,7 @@ Our installer rules are in `apps/popdam-helper/build/installer.nsh`; electron-bu
 - **If an update still cannot go in,** the old files are put back and the Helper reopens with `--update-failed`: it says so and tries again after 30 minutes. A version before 1.4.30 does not know that flag, so it is reopened without access to the update page until its next start; otherwise it would start the same update at once, forever.
 - These rules run from the **new** installer, so they already protect the step from 1.4.29.
 - **Macs do not update themselves.** The Mac files are unsigned disk images; a Mac stays on its version until someone installs the new one by hand.
+- **A Mac asks once after a new version is installed by hand:** macOS wants permission for the unsigned new version to read the key to the saved sign-in ("popdam-helper Safe Storage"). The Helper stays closed until it is answered. Choose Always Allow. Seen on GitHub's Mac; what follows the answer is not tested.
 
 ### Testing the installers without publishing
 

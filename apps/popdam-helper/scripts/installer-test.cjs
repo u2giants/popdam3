@@ -386,7 +386,8 @@ async function macReinstall([program, oldApp, newApp]) {
   if (!(await helperVersion())) {
     // Nobody can answer it here. The key stays in the keychain; only the program reading it is new.
     say("  macOS asks the user to let the new version read the saved sign-in");
-    return stopHelper();
+    spawnSync("pkill", ["-9", "-f", installed]); // it cannot close while it waits for the answer
+    return;
   }
   startHelper("popdam://open");
   say("  now on", await helperVersion());
