@@ -15,7 +15,7 @@ import type { OrderHeaderPatch, OrderLinePatch, OrderListRow } from "@/types/ord
 
 // `field` is the view column, which is what a row carries. It is translated to
 // the RPC's patch key by `patchKeyFor` when the form is submitted.
-type LineFieldSpec = { field: string; label: string; type: "text" | "date" | "number" };
+type LineFieldSpec = { field: keyof OrderListRow; label: string; type: "text" | "date" | "number" };
 
 const LINE_FIELDS: LineFieldSpec[] = [
   { field: "order_person", label: "Order Person", type: "text" },
@@ -56,7 +56,7 @@ function initialValues(row: OrderListRow | null) {
   const values: Record<string, string> = {};
   values.production_order_number = row ? String(row.production_order_number ?? "") : "";
   values.company_id = row ? String(row.company_id ?? "") : "";
-  for (const spec of LINE_FIELDS) values[spec.field] = row ? String((row as any)[spec.field] ?? "") : "";
+  for (const spec of LINE_FIELDS) values[spec.field] = row ? String(row[spec.field] ?? "") : "";
   return values;
 }
 
