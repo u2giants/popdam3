@@ -356,7 +356,8 @@ export async function getSeafileHealthAsync(config: LocalConfig): Promise<Seafil
 
 /**
  * SeaDrive presents cloud-only files as zero-byte (or sparse) placeholders that
- * fill in on access. We treat a readable, non-empty, size-stable file as local.
+ * fill in on access. A non-empty size is not proof the content has arrived, since
+ * SeaDrive reports the full size first; ensureHydrated decides readiness.
  */
 export async function getHydrationStatus(localPath: string): Promise<HydrationStatus> {
   try {
@@ -383,8 +384,25 @@ async function nudgeHydration(localPath: string): Promise<void> {
 }
 
 /**
- * Ensure a SeaDrive file is fully local. Triggers hydration and polls until the
- * size is stable across two reads. Throws if it never stabilizes in time.
+ * True only when Windows reports disk blocks covering the file's full size, i.e.
+ * the content has actually arrived. SeaDrive shows the full size before any content
+ * arrives, so size alone proves nothing. Mac is not measured and keeps the readings
+ * path. See issue 2213.
+ */
+async function isFullyOnDisk(localPath: string): Promise<boolean> {
+  if (process.platform !== "win32") return false;
+  try {
+    const st = await stat(localPath);
+    return st.size > 0 && Number.isFinite(st.blocks) && st.blocks * 512 >= st.size;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Ensure a SeaDrive file is fully local. Triggers hydration and polls until ready:
+ * at once when the file is wholly on disk (Windows), otherwise after three equal,
+ * non-empty readings in a row. Throws if it is not ready in time.
  */
 export async function ensureHydrated(
   localPath: string,
@@ -397,7 +415,9 @@ export async function ensureHydrated(
     throw new Error(`File not found in SeaDrive: ${localPath}`);
   }
 
+  if (await isFullyOnDisk(localPath)) return;
   await nudgeHydration(localPath);
+  if (await isFullyOnDisk(localPath)) return;
 
   let lastSize = -1;
   let stable = 0;
@@ -405,6 +425,7 @@ export async function ensureHydrated(
     const status = await getHydrationStatus(localPath);
     opts.onProgress?.(status);
     if (status.state === "local") {
+      if (await isFullyOnDisk(localPath)) return;
       const size = status.bytesDone ?? 0;
       if (size === lastSize) {
         stable++;
