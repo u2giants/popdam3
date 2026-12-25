@@ -19,7 +19,7 @@ export default function PdfTextSamplesTab() {
   const { call } = useAdminApi();
   const queryClient = useQueryClient();
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError } = useQuery({
     queryKey: ["pdf-text-samples"],
     queryFn: () => call("get-pdf-text-samples"),
     refetchInterval: (query) => {
@@ -36,7 +36,7 @@ export default function PdfTextSamplesTab() {
       const r = res as Record<string, unknown>;
       const label = r.mode === "full" ? "Full scan" : "Sample";
       toast.success(`${label} queued — ${r.queued} PDFs`);
-      queryClient.invalidateQueries({ queryKey: ["pdf-text-samples"] });
+      return queryClient.invalidateQueries({ queryKey: ["pdf-text-samples"] });
     },
     onError: (e) => toast.error(`Failed: ${(e as Error).message}`),
   });
@@ -55,6 +55,7 @@ export default function PdfTextSamplesTab() {
   const agentStatuses = (data?.agent_status ?? []) as AgentStatusInfo[];
   const targetAgentType = (data?.target_agent_type ?? "bridge") as string;
   const isActive = request?.status === "pending" || request?.status === "processing" || request?.status === "error";
+  const startDisabled = !data || isError || isActive || triggerMutation.isPending;
 
   const nativeText = samples.filter((s) => s.extraction_method === "pdf_text").length;
   const ocrText = samples.filter((s) => s.extraction_method === "ocr_text").length;
@@ -95,7 +96,7 @@ export default function PdfTextSamplesTab() {
                 size="sm"
                 variant="outline"
                 onClick={() => triggerMutation.mutate("sample")}
-                disabled={triggerMutation.isPending || isActive}
+                disabled={startDisabled}
               >
                 {triggerMutation.isPending && requestMode === "sample" ? (
                   <><Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" /> Running…</>
@@ -106,7 +107,7 @@ export default function PdfTextSamplesTab() {
               <Button
                 size="sm"
                 onClick={() => triggerMutation.mutate("full")}
-                disabled={triggerMutation.isPending || isActive}
+                disabled={startDisabled}
               >
                 {isActive && requestMode === "full" ? (
                   <><Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" /> Running…</>
