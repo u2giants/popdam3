@@ -1,8 +1,8 @@
 ---
-summary: Settled rule (Albert, 2026-10-02) on where POP responsibility ends per sales-order term (FOB China, POE NJ/LA, Warehouse) and PO versus sales-order terms.
+summary: Settled rules (Albert, 2026-10-02 and 2026-12-25) on where POP responsibility ends and what counts as the delivery date per sales-order term, and PO versus sales-order terms.
 kind: living
 status: current
-read-when: computing ship dates or delivery responsibility from shipping terms
+read-when: computing ship dates, delivery dates, lateness or delivery responsibility from shipping terms
 ---
 
 # Shipping terms and delivery responsibility
@@ -45,6 +45,41 @@ The rule:
 | POE L.A. | the same as POE NJ, but at the **L.A. port**. |
 | Warehouse | shipped to the **NJ seaport**, customs cleared, US duty paid, **trucked to POP's domestic warehouse**, and available for the customer to pick up **at POP's warehouse**. (Reconciled the same day: POP has a warehouse in **L.A. as well as NJ**; Warehouse runs through whichever port serves that warehouse — see below.) |
 | mDDP | see *mDDP* below (added later on 2026-10-02). |
+
+## What counts as the delivery date, by sales-order term
+
+**Status:** Settled. **Authority:** Albert Hazan (owner), typed in chat, 2026-12-25 (EST).
+He was asked which customer cancel date counts when ColdLion and the Order List disagree (Q144).
+His words, verbatim:
+
+> "It depends on the shipping terms of the order. If the order is FOB, the delivery date is the
+> handover in china. If the order is mDDP, the delivery date is the handover in china. if the
+> order is POE, the delivery date is when the container is cleared, the invoices are paid, and the
+> carriers have issued a Delivery ORder (D.O.). If the order terms are LDP/Warehouse, the delivery
+> date is when the goods are available for pickup from our domestic warehouse"
+
+| Sales-order term | The delivery date is the day... |
+|---|---|
+| FOB China | the goods are handed over in China |
+| mDDP | the goods are handed over in China |
+| POE (any US port) | all three are true: the container is cleared, the invoices are paid, **and** the carriers have issued a **Delivery Order (D.O.)** |
+| LDP / Warehouse | the goods are available for pickup from POP's domestic warehouse |
+
+- **To judge whether an order was late,** find its sales-order term first, then compare that
+  event with the customer's cancel date. Never use one event for every order.
+- **These are not the delivery date:** the day the ship sailed, for any term. For POE, the day
+  the ship arrived or customs cleared, while an invoice is unpaid or the D.O. is not issued. For
+  LDP / Warehouse, arrival at the port.
+- If the event's own date is not recorded, say that the delivery date is not known. A nearby
+  date may be shown only when it is named as what it is, for example "sailed after the cancel
+  date".
+- **LDP** and **Warehouse** are the same term here. Neither is **DDP**, where POP trucks to the
+  customer's warehouse.
+- This is the delivery date to the customer. It does not change the factory's date on the
+  production PO.
+- **Not answered:** whose invoices must be paid for POE, and which system's cancel date to use
+  when the two disagree. See
+  [Unknown](#unknown--not-yet-answered-do-not-guess).
 
 ## Second ruling: factory terms, mDDP, transit times, and customer dates
 
@@ -161,8 +196,8 @@ the point where POP's responsibility ends under that term.
 | Sales-order term | Start/cancel dates are measured at |
 |---|---|
 | FOB China | the origin port / the customer's freight forwarder's facility in China |
-| POE NJ / POE L.A. | goods available for pickup at that US port (customs cleared, duty paid) |
-| Warehouse (L.A. or NJ) | goods available for pickup at that POP warehouse |
+| POE NJ / POE L.A. | goods available for pickup at that US port: container cleared, invoices paid, and the Delivery Order (D.O.) issued (2026-12-25) |
+| LDP / Warehouse (L.A. or NJ) | goods available for pickup at that POP warehouse |
 | mDDP | the same point as FOB China (origin / the customer's forwarder) |
 
 Consistent with (not replaced by) the earlier Settled statements in
@@ -177,6 +212,11 @@ from the Warehouse term above) and the cost bases in [`rfq-pricing.md`](rfq-pric
   dates are measured, and the trucking time from port to the customer's warehouse.
 - **Deco Signs** (domestic US manufacturer): lead time and where dates are measured.
 - **Blank** warehouse values on sales orders: what they mean.
+- **Two cancel dates.** ColdLion and the Order List often show different cancel dates for one
+  order. Albert's 2026-12-25 answer settles which event is the delivery, not which of the two
+  dates is right. Proposed until answered: use ColdLion's, because the cancel date belongs to
+  the sales order, and say so in the report.
+- **POE invoices:** whose invoices must be paid before the delivery date counts.
 - Transit times from Indian ports other than Kochi (China and India are the only origins today).
 - The meaning of older or rarer ERP routing codes not in the table above (for example POE
   Savannah/Norfolk) in this frame.

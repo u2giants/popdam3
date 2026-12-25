@@ -66,13 +66,17 @@ He asked that every session "only refer to it as that. and all other terms for w
 | **DAVID samples** | Extra pieces of a customer's item made for POP's internal purposes. | "`COS`"; "contractual samples" | [Samples and production indicators](erp-orders-and-source-meaning-part-1.md#samples-and-production-indicators) |
 | **FOB China** | Sales-order term: POP's responsibility ends at the customer's freight forwarder's facility in China. | "FOB" alone when the production PO's FOB term could be meant | [Where POP's responsibility ends](shipping-terms-and-delivery-responsibility.md#where-pops-responsibility-ends-by-sales-order-term) |
 | **POE NJ** and **POE L.A.** | Sales-order terms: POP clears customs, pays duty, and has the goods ready for pickup at that US port. | "DDP" | [Where POP's responsibility ends](shipping-terms-and-delivery-responsibility.md#where-pops-responsibility-ends-by-sales-order-term) |
-| **Warehouse** | Sales-order term: as POE, plus trucking to POP's own L.A. or NJ warehouse for pickup there. | "DDP", which goes to the customer's warehouse | [Warehouse term: L.A. or NJ](shipping-terms-and-delivery-responsibility.md#warehouse-term-la-or-nj) |
+| **Warehouse** | Sales-order term: as POE, plus trucking to POP's own L.A. or NJ warehouse for pickup there. | "DDP", which goes to the customer's warehouse. "LDP" means this term: write Warehouse | [Warehouse term: L.A. or NJ](shipping-terms-and-delivery-responsibility.md#warehouse-term-la-or-nj) |
 | **DDP** | On a sales order, POP also trucks to the customer's warehouse. On a production PO, the factory pays freight, customs and duty to the US port. | "POE", "mDDP"; "DDP" without saying which order it is on | [POE vs DDP](erp-orders-and-source-meaning-part-1.md#how-a-new-order-enters-the-system-orderlist-intake) · [Production-PO terms](shipping-terms-and-delivery-responsibility.md#production-po-factory-terms) |
+| **Delivery date** (to the customer) | The day of the event that the sales-order term sets: handover in China (FOB China, mDDP); container cleared, invoices paid and D.O. issued (POE); available for pickup at POP's domestic warehouse (Warehouse). | "ship date", "sailing date", "arrival date" | [What counts as the delivery date](shipping-terms-and-delivery-responsibility.md#what-counts-as-the-delivery-date-by-sales-order-term) |
+| **Delivery Order (D.O.)** | The document the carriers issue for a POE order. The delivery is not complete without it. | "delivery receipt", "POD" | [What counts as the delivery date](shipping-terms-and-delivery-responsibility.md#what-counts-as-the-delivery-date-by-sales-order-term) |
 | **mDDP** | Sales-order term: the customer arranges and pays freight, and POP clears US customs and pays duty. | "DDP" | [mDDP](shipping-terms-and-delivery-responsibility.md#mddp-sales-order-term-rarely-if-ever-used-now) |
 
 ## Samples
 
 All are settled in [Core identities](samples-inventory-and-shipping.md#core-identities).
+**Sample Vendor** in Master Data means the factory, and Albert Hazan chooses it
+([The factory for a sample](product-development-workflow.md#the-factory-for-a-sample)).
 
 | Standard term | Meaning | Do not use |
 |---|---|---|
