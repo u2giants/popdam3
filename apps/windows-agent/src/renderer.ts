@@ -29,7 +29,7 @@
  * Poppler is NOT used for PSD (it is a PDF engine only).
  */
 
-import sharp from "sharp";
+import sharp, { type Sharp, type SharpOptions } from "sharp";
 import { execFile, execFileSync } from "node:child_process";
 import { promisify } from "node:util";
 import { mkdtemp, rm, readdir, open, copyFile } from "node:fs/promises";
@@ -69,7 +69,7 @@ export interface RenderResult {
 /**
  * Decode once: render the hi-res copy, then derive the 800px thumbnail from it.
  */
-async function encodeRenditions(img: sharp.Sharp): Promise<RenderResult> {
+async function encodeRenditions(img: Sharp): Promise<RenderResult> {
   const hires = await img
     .resize(PDF_HIRES_DIM, PDF_HIRES_DIM, { fit: "inside", withoutEnlargement: true })
     .jpeg({ quality: 90 }).toBuffer({ resolveWithObject: true });
@@ -337,7 +337,7 @@ async function renderWithSharp(
   filePath: string,
   fileType: "ai" | "psd",
 ): Promise<RenderResult> {
-  const options: sharp.SharpOptions = fileType === "ai"
+  const options: SharpOptions = fileType === "ai"
     ? { density: 150 }
     : { pages: -1 }; // -1 = composite all PSD layers
 
