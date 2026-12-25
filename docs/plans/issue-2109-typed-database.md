@@ -25,7 +25,7 @@ A fresh session starts at the first open row.
 | 2 | Switch on the website | ✅ done | helper-ok | [#2275](https://github.com/u2giants/popdam3/pull/2275), [live check](https://github.com/u2giants/popdam3/issues/2109#issuecomment-8057809343) |
 | 3 | Remove the casts in the website | ✅ done | helper-ok | [#2286](https://github.com/u2giants/popdam3/pull/2286), [#2287](https://github.com/u2giants/popdam3/pull/2287), [#2288](https://github.com/u2giants/popdam3/pull/2288), [#2309](https://github.com/u2giants/popdam3/pull/2309), [#2310](https://github.com/u2giants/popdam3/pull/2310), [#2404](https://github.com/u2giants/popdam3/pull/2404), [#2454](https://github.com/u2giants/popdam3/pull/2454); [live check of the last two parts](https://github.com/u2giants/popdam3/issues/2109#issuecomment-8068000296) |
 | 4 | Switch on the worker, in one pull request | 🟡 in progress | lead-only | 57 errors, not 125, after `core` and `api` joined the description. All are fixed in [#2476](https://github.com/u2giants/popdam3/pull/2476); the live check follows its merge |
-| 5 | Switch on the server functions | 🟡 in progress | lead-only | 90 errors, [counted per folder](https://github.com/u2giants/popdam3/issues/2109#issuecomment-8071121114). Live: `image-similarity`, `helper-api`, `dam-search-ai`. Next: `_shared/admin-handlers` |
+| 5 | Switch on the server functions | 🟡 in progress | lead-only | 90 errors, [counted per folder](https://github.com/u2giants/popdam3/issues/2109#issuecomment-8071121114). Live: `image-similarity`, `helper-api`, `dam-search-ai`, `_shared/admin-handlers`. Next: the single `_shared` files |
 | 6 | Keep it switched on | ⬜ open | helper-ok | none yet |
 | 7 | Prove it live | 🟡 in progress | lead-only | Website part of steps 1 to 3 [checked](https://github.com/u2giants/popdam3/issues/2109#issuecomment-8057809343); worker and server functions follow steps 4 and 5 |
 
@@ -148,7 +148,7 @@ Steps 1 to 3 are the website and can ship first. Each worker or server group is 
 
 - **Where:** `supabase/functions/_shared/typed-client.ts`; each folder moves to it from `service-client.ts`, which is typed last
 - **No copy of the description:** `typed-client.ts` imports the types of the website's file, and none of it is in the released code. Do not let the automatic refresh write under `supabase/functions/`: a waiting release would take that commit for newer code and skip itself.
-- **Change:** Count the errors first and put the number on this issue. Then use the same method, one function folder per pull request. Folders with no errors get no pull request of their own: typing `service-client.ts` at the end covers them. The client does not refuse an unknown column in an update when the table is one of two; give such an update an explicit type, as `scoped-tag-review-handlers.ts` does.
+- **Change:** Count the errors first and put the number on this issue. Then use the same method, one function folder per pull request. Folders with no errors get no pull request of their own: typing `service-client.ts` at the end covers them. The client does not refuse an unknown column in an update when the table is one of two; give such an update an explicit type, as `scoped-tag-review-handlers.ts` does. It also accepts a misspelled name for an optional function argument; `satisfies RpcArgs<"name">` from `_shared/db-values.ts` refuses it. Most calls do not have that yet.
 - **Behavior when done:** No behavior changes.
 - **Depends on:** step 4 and issue 2055
 - **You'll know it worked when:** `deno check` passes for each folder, and its tests pass

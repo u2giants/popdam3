@@ -1,5 +1,5 @@
 import { err, json } from "./http.ts";
-import type { ServiceClient } from "./service-client.ts";
+import type { TypedClient } from "./typed-client.ts";
 
 // Sending an invitation creates no account and records no account ID.
 // A matching email and creation time cannot prove ownership (#2135).
@@ -65,7 +65,7 @@ export function decideInvitedAccount(
 }
 
 /** Ids of the accounts with this email, whatever the letter case. Throws if the lookup fails. */
-export async function findAccountIdsByEmail(db: ServiceClient, email: string): Promise<string[]> {
+export async function findAccountIdsByEmail(db: TypedClient, email: string): Promise<string[]> {
   const wanted = normalizeEmail(email);
   const { data, error } = await db
     .from("profiles")
@@ -79,7 +79,7 @@ export async function findAccountIdsByEmail(db: ServiceClient, email: string): P
 }
 
 async function checkAccount(
-  db: ServiceClient,
+  db: TypedClient,
   invitation: { email: string; created_at: string },
 ): Promise<AccountDecision> {
   const ids = await findAccountIdsByEmail(db, invitation.email);
@@ -101,7 +101,7 @@ async function checkAccount(
 }
 
 /** Route: revoke-invite. */
-export async function revokeInvitation(db: ServiceClient, invitationId: string): Promise<Response> {
+export async function revokeInvitation(db: TypedClient, invitationId: string): Promise<Response> {
   const { data: invite, error: inviteError } = await db
     .from("invitations")
     .select("email, created_at, accepted_at")
