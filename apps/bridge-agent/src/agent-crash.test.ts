@@ -7,7 +7,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
+/** The test jobs do not build this shared package, so the agent runs from its source. */
+const PATH_FILTERS = new URL("../../../packages/path-filters/index.ts", import.meta.url).href;
 const PRELOAD = `data:text/javascript,${encodeURIComponent(`
+  import { registerHooks } from "node:module";
+  registerHooks({ resolve: (name, context, next) => name === "@popdam/path-filters"
+    ? { ...next("${PATH_FILTERS}", context), format: "module-typescript" } : next(name, context) });
   process.on("message", (message) => {
     if (message === "throw") setTimeout(() => { throw new Error("test fault"); });
     if (message === "reject") Promise.reject(new Error("test rejection"));
