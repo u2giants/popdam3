@@ -35,7 +35,7 @@ A run goes through these steps, in this order. The key in brackets is the stage 
 ### Step 1: Assign to groups (`rebuild_assets`)
 Calls the `rebuild_style_groups_batch` PostgreSQL function in batches (default 100 files). It:
 - Finds the SKU in each file's `relative_path` with `style_group_key_for_sku()`: the first folder that is purely alphanumeric, at least 7 characters long, and has at least one letter and one digit.
-- Inserts a `style_groups` row for a new SKU, or updates the existing row for that SKU (`ON CONFLICT (sku) DO UPDATE`). A value that is blank on the file never clears one on the group. A file named for another style, such as a copied mockup, joins an existing group but never supplies its licensor or codes; ingestion follows the same rule (`isStrayFile`, #680).
+- Inserts a `style_groups` row for a new SKU, or updates the existing row for that SKU (`ON CONFLICT (sku) DO UPDATE`). A value that is blank on the file never clears one on the group. Both rebuilds exclude copied mockups named for another style when choosing metadata for an existing group (shared-db #8214). For a new group, a rebuild prefers a matching file but can use a copied mockup if the batch contains only copies for that SKU. During ingestion, a copied mockup arriving first creates the group with only the folder SKU and path (`isStrayFile`, #680).
 - Sets `assets.style_group_id` where it differs, and clears it for a file whose path no longer contains a SKU.
 
 ### Step 2: Compute counts (`finalize_stats`, sub-stage `counts`)
