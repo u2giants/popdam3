@@ -16,7 +16,7 @@ import {
   Tooltip, TooltipContent, TooltipProvider, TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { ScanProgressPanel } from "./ScanProgressPanel";
-import { useAgentScanStatus, SCAN_STALE_AFTER_MS } from "./useAgentScanStatus";
+import { useAgentScanStatus } from "./useAgentScanStatus";
 
 interface HygieneFinding {
   id: string;
@@ -105,7 +105,7 @@ export default function FileHygieneTab() {
     }),
   });
 
-  const { isScanning: isAgentScanning, value: scanReqValue, markStarted, refreshStatus } =
+  const { isScanning: isAgentScanning, isStale, value: scanReqValue, markStarted, refreshStatus } =
     useAgentScanStatus("HYGIENE_SCAN_REQUEST", refetch);
 
   const summary = data?.summary || {};
@@ -234,7 +234,7 @@ export default function FileHygieneTab() {
             scanRequest={scanReqValue}
             triggerPending={scanMutation.isPending}
             label="File Hygiene"
-            staleThresholdMs={SCAN_STALE_AFTER_MS}
+            isStale={isStale}
             onStop={() => stopMutation.mutate()}
             stopPending={stopMutation.isPending}
           />

@@ -17,7 +17,7 @@ import {
   Tooltip, TooltipContent, TooltipProvider, TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { ScanProgressPanel } from "./ScanProgressPanel";
-import { useAgentScanStatus, SCAN_STALE_AFTER_MS } from "./useAgentScanStatus";
+import { useAgentScanStatus } from "./useAgentScanStatus";
 
 interface TiffFile {
   id: string;
@@ -316,7 +316,7 @@ export default function TiffHygieneTab() {
             scanRequest={scanReqValue}
             triggerPending={scanMutation.isPending}
             label="TIFF"
-            staleThresholdMs={SCAN_STALE_AFTER_MS}
+            isStale={isStale}
           />
 
           {/* Summary stats */}

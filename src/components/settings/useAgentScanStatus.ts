@@ -6,7 +6,7 @@ const REFRESH_MS = 5000;
 const STALE_RECHECK_MS = 60 * 1000;
 // Agents report by files found, not by time: a healthy TIFF scan was silent for
 // 12 min 39 s on 2026-12-24 while it crossed folders without TIFFs.
-export const SCAN_STALE_AFTER_MS = 30 * 60 * 1000;
+const SCAN_STALE_AFTER_MS = 30 * 60 * 1000;
 
 export interface AgentScanRequest {
   status?: string;
