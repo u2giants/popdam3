@@ -13,18 +13,12 @@
 
 import type { DB } from "../supabase.js";
 import { addNamedCharacters } from "./ai-tagging-shared.js";
-import { GROUP_SHOT_CHARACTER_ID, NAMED_CHARACTER_EVIDENCE, linkedCharacterIds, namedCharacterPosition } from "./tag-finish.js";
+import { DEFERRED_CHARACTER_EVIDENCE, GROUP_SHOT_CHARACTER_ID, NAMED_CHARACTER_EVIDENCE, linkedCharacterIds, namedCharacterPosition } from "./tag-finish.js";
 
-/** A full or manual rebuild has no lower bound. This covers the week since the last full run, so a failed night heals. */
-const LOOKBACK_MS = 8 * 24 * 60 * 60 * 1000;
 const PAGE = 200;
 
-type Joined = { id: string; sku: string | null; style_group_id: string; licensor_id: string | null; property_id: string | null; ai_tagged_at: string; style_group_changed_at: string };
+type Joined = { id: string; sku: string | null; style_group_id: string; licensor_id: string | null; property_id: string | null };
 type SavedName = { asset_id: string; tag: string; evidence: unknown };
-
-export function lateJoinSince(changedSince: string | null | undefined, now = Date.now()): string {
-  return changedSince ?? new Date(now - LOOKBACK_MS).toISOString();
-}
 
 function rows<T>(result: { data: unknown; error: { message: string } | null }, what: string): T[] {
   if (result.error) throw new Error(`Late-join character links: ${what} failed: ${result.error.message}`);
@@ -32,19 +26,25 @@ function rows<T>(result: { data: unknown; error: { message: string } | null }, w
 }
 
 /** Returns how many files gained links. */
-export async function linkLateJoinCharacters(client: DB, since: string): Promise<number> {
+export async function linkLateJoinCharacters(client: DB): Promise<number> {
   let linked = 0;
   let groupShotExists: boolean | undefined;
-  for (let cursor = since; ;) {
-    const page = rows<Joined>(await client.from("assets")
-      .select("id, sku, style_group_id, licensor_id, property_id, ai_tagged_at, style_group_changed_at")
+  // File edits are not proof of a join. Revisit only names deferred at tagging,
+  // even when the product gained its license without any change to the file.
+  let cursor: string | undefined;
+  const evidence = JSON.stringify([NAMED_CHARACTER_EVIDENCE, DEFERRED_CHARACTER_EVIDENCE]);
+  for (;;) {
+    const query = client.from("assets")
+      .select("id, sku, style_group_id, licensor_id, property_id, asset_tags!inner()")
       .eq("is_deleted", false).not("style_group_id", "is", null).not("ai_tagged_at", "is", null)
-      .gt("style_group_changed_at", cursor).order("style_group_changed_at", { ascending: true }).limit(PAGE), "file read");
-    const joined = page.filter(file => Date.parse(file.ai_tagged_at) < Date.parse(file.style_group_changed_at));
+      .eq("asset_tags.source", "ai").eq("asset_tags.status", "active").contains("asset_tags.evidence", evidence)
+      .order("id", { ascending: true }).limit(PAGE);
+    if (cursor) query.gt("id", cursor);
+    const joined = rows<Joined>(await query, "file read");
     if (joined.length) {
       const saved = rows<SavedName>(await client.from("asset_tags").select("asset_id, tag, evidence")
         .in("asset_id", joined.map(file => file.id)).eq("source", "ai").eq("status", "active")
-        .contains("evidence", JSON.stringify([NAMED_CHARACTER_EVIDENCE])), "saved name read");
+        .contains("evidence", evidence), "saved name read");
       for (const file of joined) {
         const names = saved.filter(row => row.asset_id === file.id && namedCharacterPosition(row.evidence) !== null)
           .sort((a, b) => namedCharacterPosition(a.evidence)! - namedCharacterPosition(b.evidence)!).map(row => row.tag);
@@ -59,7 +59,7 @@ export async function linkLateJoinCharacters(client: DB, since: string): Promise
         linked++;
       }
     }
-    if (page.length < PAGE) return linked;
-    cursor = page[page.length - 1].style_group_changed_at;
+    if (joined.length < PAGE) return linked;
+    cursor = joined[joined.length - 1].id;
   }
 }
