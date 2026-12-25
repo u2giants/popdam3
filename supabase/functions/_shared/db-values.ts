@@ -12,6 +12,8 @@ export type { Json };
  * the argument it replaces is optional; `satisfies RpcArgs<"name">` refuses it.
  */
 export type RpcArgs<N extends keyof Database["public"]["Functions"]> = Database["public"]["Functions"][N]["Args"];
+/** The same for a function in the core schema. */
+export type CoreRpcArgs<N extends keyof Database["core"]["Functions"]> = Database["core"]["Functions"][N]["Args"];
 
 /**
  * An empty function argument. Postgres accepts null for every argument, but the
