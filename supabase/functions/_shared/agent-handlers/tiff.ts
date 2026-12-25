@@ -1,9 +1,32 @@
+import type {
+  ClaimStoredScanReply,
+  ClaimTiffJobReply,
+  ClaimTiffReinspectReply,
+  CompleteTiffJobRequest,
+  CompleteTiffReinspectRequest,
+  OkReply,
+  ReportTiffScanReply,
+  ReportTiffScanRequest,
+} from "../agent-contract.ts";
 import { err, json } from "../http.ts";
 import { okOrThrow } from "../db-result.ts";
 import { isExcludedRelativePath } from "../path-filters.ts";
 import { serviceClient } from "../service-client.ts";
-import { optionalString, requireString } from "../validators.ts";
+import {
+  hasParentSegment,
+  optionalString,
+  requireCanonicalRelativePath,
+  requireCount,
+  requireExactString,
+  requireString,
+  requireTimestamp,
+} from "../validators.ts";
 
+type ScannedTiff = ReportTiffScanRequest["files"][number];
+
+/** The agent sends 100 at a time. */
+const TIFF_SCAN_MAX_FILES = 1000;
+const TIFF_JOB_MAX_BATCH = 50;
 const TIFF_REINSPECT_MIN_BATCH = 1;
 const TIFF_REINSPECT_MAX_BATCH = 200;
 const TIFF_REINSPECT_DEFAULT_BATCH = 50;
@@ -23,16 +46,16 @@ export async function handleClaimTiffScan(_body: Record<string, unknown>, agentI
 
   const req = (row?.value as Record<string, unknown> | undefined) ?? undefined;
   if (!req || req.status !== "pending") {
-    return json({ ok: true, request: null });
+    return json<ClaimStoredScanReply>({ ok: true, request: null });
   }
 
   if (req.target_agent_id && req.target_agent_id !== agentId) {
-    return json({ ok: true, request: null });
+    return json<ClaimStoredScanReply>({ ok: true, request: null });
   }
 
   const claimed = {
     ...req,
-    status: "claimed",
+    status: "claimed" as const,
     claimed_by: agentId,
     claimed_at: new Date().toISOString(),
   };
@@ -48,13 +71,37 @@ export async function handleClaimTiffScan(_body: Record<string, unknown>, agentI
 
   if (claimErr) return err(claimErr.message, 500);
 
-  return json({ ok: true, request: claimed });
+  return json<ClaimStoredScanReply>({ ok: true, request: claimed });
 }
 
 // ── Route: report-tiff-scan ─────────────────────────────────────────
 
+function checkedTiff(file: unknown): ScannedTiff {
+  if (!file || typeof file !== "object") throw new Error("Each file must be an object");
+  const f = file as Record<string, unknown>;
+  const relativePath = requireCanonicalRelativePath(f, "relative_path");
+  if (hasParentSegment(relativePath)) throw new Error("relative_path must stay inside the scanned folder");
+  return {
+    relative_path: relativePath,
+    filename: requireExactString(f, "filename"),
+    file_size: requireCount(f, "file_size"),
+    file_modified_at: requireTimestamp(f, "file_modified_at"),
+    file_created_at: f.file_created_at ? requireTimestamp(f, "file_created_at") : null,
+    compression_type: optionalString(f, "compression_type") ?? "unknown",
+  };
+}
+
+/** The agent stops the scan when its files are refused, so the request must not stay claimed. */
+async function markTiffScanFailed(db: ReturnType<typeof serviceClient>, sessionId: string | null) {
+  const { error } = await db.from("admin_config").upsert({
+    key: "TIFF_SCAN_REQUEST",
+    value: { status: "error", request_id: sessionId, error: "Some files could not be saved. Start the scan again." },
+    updated_at: new Date().toISOString(),
+  }, { onConflict: "key" });
+  if (error) console.error("report-tiff-scan could not mark the scan as failed:", error.code);
+}
+
 export async function handleReportTiffScan(body: Record<string, unknown>) {
-  const files = body.files as Array<Record<string, unknown>>;
   const sessionId = optionalString(body, "session_id");
   const done = body.done === true;
   const scanError = optionalString(body, "error");
@@ -63,7 +110,11 @@ export async function handleReportTiffScan(body: Record<string, unknown>) {
   // Accept progress counters from agent
   const progressCounters = body.progress as Record<string, unknown> | undefined;
 
-  if (!Array.isArray(files)) return err("files must be an array");
+  if (progressCounters != null && (typeof progressCounters !== "object" || Array.isArray(progressCounters))) {
+    return err("progress must be an object");
+  }
+  if (!Array.isArray(body.files)) return err("files must be an array");
+  if (body.files.length > TIFF_SCAN_MAX_FILES) return err(`files must hold at most ${TIFF_SCAN_MAX_FILES}`);
 
   const db = serviceClient();
 
@@ -81,7 +132,15 @@ export async function handleReportTiffScan(body: Record<string, unknown>) {
       }),
       "the scan request",
     );
-    return json({ ok: true, status: "claimed" });
+    return json<ReportTiffScanReply>({ ok: true, status: "claimed" });
+  }
+
+  let files: ScannedTiff[];
+  try {
+    files = body.files.map(checkedTiff);
+  } catch (e) {
+    await markTiffScanFailed(db, sessionId);
+    throw e;
   }
 
   // Upsert files in batches
@@ -90,28 +149,13 @@ export async function handleReportTiffScan(body: Record<string, unknown>) {
   for (let i = 0; i < files.length; i += CHUNK) {
     const chunk = files.slice(i, i + CHUNK);
     const rows = chunk
-      .filter((f) => !isExcludedRelativePath(f.relative_path as string))
-      .map((f) => ({
-        relative_path: f.relative_path as string,
-        filename: f.filename as string,
-        file_size: f.file_size as number,
-        file_modified_at: f.file_modified_at as string,
-        file_created_at: (f.file_created_at as string) || null,
-        compression_type: (f.compression_type as string) || "unknown",
-        status: "scanned",
-        scan_session_id: sessionId,
-      }));
+      .filter((f) => !isExcludedRelativePath(f.relative_path))
+      .map((f) => ({ ...f, status: "scanned", scan_session_id: sessionId }));
 
     const { error } = await db.from("tiff_optimization_queue")
       .upsert(rows, { onConflict: "relative_path", ignoreDuplicates: false });
     if (error) {
-      // The agent stops the scan at this answer, so the request must not stay claimed.
-      const { error: requestErr } = await db.from("admin_config").upsert({
-        key: "TIFF_SCAN_REQUEST",
-        value: { status: "error", request_id: sessionId, error: "Some files could not be saved. Start the scan again." },
-        updated_at: new Date().toISOString(),
-      }, { onConflict: "key" });
-      if (requestErr) console.error("report-tiff-scan could not mark the scan as failed:", requestErr.code);
+      await markTiffScanFailed(db, sessionId);
       okOrThrow({ error }, "the TIFF files");
     }
     inserted += rows.length;
@@ -158,14 +202,14 @@ export async function handleReportTiffScan(body: Record<string, unknown>) {
     );
   }
 
-  return json({ ok: true, inserted });
+  return json<ReportTiffScanReply>({ ok: true, inserted });
 }
 
 // ── Route: claim-tiff-job ───────────────────────────────────────────
 
 export async function handleClaimTiffJob(body: Record<string, unknown>, agentId: string) {
   const db = serviceClient();
-  const batchSize = typeof body.batch_size === "number" ? body.batch_size : 1;
+  const batchSize = typeof body.batch_size === "number" ? Math.min(Math.max(Math.trunc(body.batch_size), 1), TIFF_JOB_MAX_BATCH) : 1;
 
   const { data, error } = await db.rpc("claim_tiff_jobs", {
     p_agent_id: agentId,
@@ -173,15 +217,15 @@ export async function handleClaimTiffJob(body: Record<string, unknown>, agentId:
   });
 
   if (error) return err(error.message, 500);
-  if (!data || data.length === 0) return json({ ok: true, jobs: [] });
+  if (!data || data.length === 0) return json<ClaimTiffJobReply>({ ok: true, jobs: [] });
 
-  return json({ ok: true, jobs: data });
+  return json<ClaimTiffJobReply>({ ok: true, jobs: data });
 }
 
 export async function handleClaimTiffReinspect(body: Record<string, unknown>, agentId: string) {
   const db = serviceClient();
   const batchSize = typeof body.batch_size === "number"
-    ? Math.min(Math.max(body.batch_size, TIFF_REINSPECT_MIN_BATCH), TIFF_REINSPECT_MAX_BATCH)
+    ? Math.min(Math.max(Math.trunc(body.batch_size), TIFF_REINSPECT_MIN_BATCH), TIFF_REINSPECT_MAX_BATCH)
     : TIFF_REINSPECT_DEFAULT_BATCH;
 
   const { data: row, error: reqErr } = await db
@@ -194,7 +238,7 @@ export async function handleClaimTiffReinspect(body: Record<string, unknown>, ag
 
   const req = (row?.value as Record<string, unknown> | undefined) ?? undefined;
   if (!req || (req.status !== "pending" && req.status !== "claimed")) {
-    return json({ ok: true, jobs: [], done: true });
+    return json<ClaimTiffReinspectReply>({ ok: true, jobs: [], done: true });
   }
 
   const nowIso = new Date().toISOString();
@@ -214,7 +258,7 @@ export async function handleClaimTiffReinspect(body: Record<string, unknown>, ag
     }, { onConflict: "key" });
     if (claimErr) return err(claimErr.message, 500);
   } else if (claimedBy && claimedBy !== agentId) {
-    return json({ ok: true, jobs: [], done: false });
+    return json<ClaimTiffReinspectReply>({ ok: true, jobs: [], done: false });
   }
 
   const requestedIds = Array.isArray(req.ids) ? (req.ids.filter((v): v is string => typeof v === "string" && v.length > 0)) : [];
@@ -245,7 +289,7 @@ export async function handleClaimTiffReinspect(body: Record<string, unknown>, ag
       updated_at: nowIso,
     }, { onConflict: "key" });
     if (doneErr) return err(doneErr.message, 500);
-    return json({ ok: true, jobs: [], done: true });
+    return json<ClaimTiffReinspectReply>({ ok: true, jobs: [], done: true });
   }
 
   const newLastId = jobs[jobs.length - 1].id;
@@ -263,7 +307,7 @@ export async function handleClaimTiffReinspect(body: Record<string, unknown>, ag
   }, { onConflict: "key" });
   if (progErr) return err(progErr.message, 500);
 
-  return json({ ok: true, jobs, done: false });
+  return json<ClaimTiffReinspectReply>({ ok: true, jobs, done: false });
 }
 
 export async function handleCompleteTiffReinspect(body: Record<string, unknown>) {
@@ -271,13 +315,15 @@ export async function handleCompleteTiffReinspect(body: Record<string, unknown>)
   const success = body.success === true;
   const db = serviceClient();
 
-  const updates: Record<string, unknown> = {
+  const updates: Omit<CompleteTiffReinspectRequest, "job_id"> & Record<string, unknown> = {
     processed_at: new Date().toISOString(),
   };
 
   if (success) {
-    if (body.new_file_modified_at !== undefined) updates.new_file_modified_at = body.new_file_modified_at;
-    if (body.new_file_created_at !== undefined) updates.new_file_created_at = body.new_file_created_at;
+    if (body.new_file_modified_at != null) updates.new_file_modified_at = requireTimestamp(body, "new_file_modified_at");
+    // Null is an answer: the file has no creation date.
+    if (body.new_file_created_at === null) updates.new_file_created_at = null;
+    else if (body.new_file_created_at !== undefined) updates.new_file_created_at = requireTimestamp(body, "new_file_created_at");
     updates.error_message = null;
   } else {
     updates.error_message = optionalString(body, "error") || "Timestamp re-inspection failed";
@@ -289,7 +335,7 @@ export async function handleCompleteTiffReinspect(body: Record<string, unknown>)
     .eq("status", "completed");
 
   if (error) return err(error.message, 500);
-  return json({ ok: true });
+  return json<OkReply>({ ok: true });
 }
 
 // ── Route: complete-tiff-job ────────────────────────────────────────
@@ -300,20 +346,20 @@ export async function handleCompleteTiffJob(body: Record<string, unknown>) {
   const errorMsg = optionalString(body, "error");
   const db = serviceClient();
 
-  const updates: Record<string, unknown> = {
+  const updates: Omit<CompleteTiffJobRequest, "job_id"> & Record<string, unknown> = {
     status: success ? "completed" : "failed",
     processed_at: new Date().toISOString(),
     error_message: errorMsg || null,
   };
 
   if (success) {
-    if (body.new_file_size !== undefined) updates.new_file_size = body.new_file_size;
-    if (body.new_filename !== undefined) updates.new_filename = body.new_filename;
-    if (body.new_file_modified_at !== undefined) updates.new_file_modified_at = body.new_file_modified_at;
-    if (body.new_file_created_at !== undefined) updates.new_file_created_at = body.new_file_created_at;
-    if (body.original_backed_up !== undefined) updates.original_backed_up = body.original_backed_up;
-    if (body.original_deleted !== undefined) updates.original_deleted = body.original_deleted;
-    if (body.file_size !== undefined) updates.file_size = body.file_size; // update original size if changed
+    if (body.new_file_size != null) updates.new_file_size = requireCount(body, "new_file_size");
+    if (body.new_filename != null) updates.new_filename = requireExactString(body, "new_filename");
+    if (body.new_file_modified_at != null) updates.new_file_modified_at = requireTimestamp(body, "new_file_modified_at");
+    if (body.new_file_created_at != null) updates.new_file_created_at = requireTimestamp(body, "new_file_created_at");
+    if (body.original_backed_up != null) updates.original_backed_up = body.original_backed_up === true;
+    if (body.original_deleted != null) updates.original_deleted = body.original_deleted === true;
+    if (body.file_size != null) updates.file_size = requireCount(body, "file_size"); // update original size if changed
   }
 
   const { error } = await db.from("tiff_optimization_queue")
@@ -321,5 +367,5 @@ export async function handleCompleteTiffJob(body: Record<string, unknown>) {
     .eq("id", jobId);
 
   if (error) return err(error.message, 500);
-  return json({ ok: true });
+  return json<OkReply>({ ok: true });
 }
