@@ -106,6 +106,11 @@ jobs:
           npm ci --prefix apps/bridge-agent
           npm run pretest --prefix apps/bridge-agent
 
+      # The TIFF job tests load @popdam/path-filters/dist, which is not in git.
+      - name: Build path-filters package
+        working-directory: packages/path-filters
+        run: ../../apps/bridge-agent/node_modules/.bin/tsc
+
       - name: Test bridge-agent
         run: npm test --prefix apps/bridge-agent
 
