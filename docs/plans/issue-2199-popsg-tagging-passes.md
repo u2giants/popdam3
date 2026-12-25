@@ -24,7 +24,7 @@ A fresh session starts at the first open row.
 | 1 | Record the waste in tests | ✅ done | helper-ok | On the old code a run for 3 new files among 1,000 finished ones looked at 2,006 files. Tests marked `#2199` in `popsg-ai-tag.test.ts` and `auto-tag-new.test.ts` |
 | 2 | Limit automatic runs to new files | ✅ done | lead-only | Same tests: 3 files looked at; a damaged date is refused; a resumed run keeps its window. Live query plan: 15 ms a page on the date index |
 | 3 | Start another pass only for a reason | ✅ done | lead-only | Same tests: a clean pass and a final refusal end after one pass; a retry makes a second |
-| 4 | Prove it live | 🔄 half done | lead-only | Live December 25, 2026, 12:40 AM EST. Full pass ended 3:22 AM EST: one walk, 434 tagged, 0 failed. Open: the first short run (from December 28, 2026) and the first weekly full pass (after January 1, 2027, 3:22 AM EST); the check is in the issue comments |
+| 4 | Prove it live | 🔄 half done | lead-only | Live December 25, 2026, 12:40 AM EST. Full pass ended 3:22 AM EST: one walk, 434 tagged, 0 failed. Open: the first weekly full pass (first new file after January 1, 2027, 3:22 AM EST), then the first short run. Scheduled checks run on weekdays in January and February 2027 |
 
 - [ ] live proof
 

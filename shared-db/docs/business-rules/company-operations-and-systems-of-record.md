@@ -236,7 +236,11 @@ Typed in the Claude chat "Oracle clear github issues" at about 5:07 PM EST; the 
   - **Allowed:** forecasts, sales sheets, retailer scorecards, performance reports, royalty reports and audit reports attached to emails.
   - **Not covered:** every other attachment. It still needs the sign in the email's text described above.
   - **How Oracle applies it (AI reading, not his words; corrected 2026-12-25):** the email's subject, the file's name or the email's text may show that the file is such a report, because many of these emails name the report only in the subject or the file name. Budgets, business plans with figures, order histories and shipped-and-open-order lists are treated as forecasts or sales sheets. Product test reports, expense reports and price quotes are not treated as business reports.
-- **Limit:** this decides email attachments only, not ClickUp files or files shared in Teams. He did not decide how far back to read old attachments beyond the 30 days he was asked about.
+- **Amendment, manuals and guides (Albert Hazan, chat, Q155, 2026-12-25, about 2:07 PM EST): "Q155: A".** A was: "Yes. Allow manuals, guides and written instructions from customers, licensors, carriers and testing companies, recognized from the subject, the file name or the start of the file. Contracts stay out unless the email's text shows that they help."
+  - **Allowed:** such a manual, guide or written instruction, also when the email's text does not mention it.
+  - **Not covered:** contracts. They still need the sign in the email's text.
+- **Amendment, how far back (Albert Hazan, chat, Q151, 2026-12-25, about 2:07 PM EST): "Q151: yes".** He was asked whether Oracle may read files from emails between August 24 and November 23, 2026. His "yes" did not name one of the two yes-choices, so the smaller, recommended one is applied: one month at a time, newest first, October 24 to November 23 with a stop at $25; he then sees the true cost and what it added before the next month starts.
+- **Limit:** this decides email attachments only, not ClickUp files or files shared in Teams. How far back is decided in the next amendment.
 
 Oracle reads an email attachment only when the text of the email indicates that the attachment holds something that helps it understand the company operations or a business process. Business reports attached to emails count, as the amendment says.
 
