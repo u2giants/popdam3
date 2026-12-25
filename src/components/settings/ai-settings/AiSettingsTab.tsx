@@ -66,6 +66,7 @@ export default function AiSettingsTab({
           configLoaded={data.configLoaded}
           configFailed={!!data.configError && !data.configLoaded}
           openAiDirect={data.openAiDirect}
+          openAiRouteUpdatedAt={data.openAiRouteUpdatedAt}
         />
       )}
 

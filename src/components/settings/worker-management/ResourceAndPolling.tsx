@@ -1,8 +1,7 @@
 import { useState, useEffect } from "react";
 import { Trash2, Save, Gauge, Clock } from "lucide-react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useAdminApi } from "@/hooks/useAdminApi";
-import { useAdminConfig, type ReadyAdminConfig } from "@/hooks/useAdminConfig";
+import { useMutation } from "@tanstack/react-query";
+import { useAdminConfig, useConfigSave, type ReadyAdminConfig } from "@/hooks/useAdminConfig";
 import { ConfigNotReady } from "@/components/settings/ConfigLoadError";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -32,12 +31,10 @@ const RESOURCE_KEYS = {
 export function ResourceGuardSettings() {
   const config = useAdminConfig(RESOURCE_KEYS);
   if (config.status !== "ready") return <ConfigNotReady what="the resource limits" config={config} />;
-  return <ResourceGuardForm config={config} />;
+  return <ResourceGuardForm key={config.generation} config={config} />;
 }
 
 function ResourceGuardForm({ config }: { config: ReadyAdminConfig<typeof RESOURCE_KEYS> }) {
-  const { call } = useAdminApi();
-  const queryClient = useQueryClient();
 
   const guardConfig = (config.value("RESOURCE_GUARD") ?? {}) as Record<string, unknown>;
 
@@ -47,6 +44,7 @@ function ResourceGuardForm({ config }: { config: ReadyAdminConfig<typeof RESOURC
   const [batchSize, setBatchSize] = useState<number>((guardConfig.batch_size as number) || 100);
   const [schedules, setSchedules] = useState<Schedule[]>((guardConfig.schedules as Schedule[]) || []);
   const [dirty, setDirty] = useState(false);
+  const save = useConfigSave(config, dirty);
 
   // Sync from fetched data
   const loaded = config.revision;
@@ -65,21 +63,18 @@ function ResourceGuardForm({ config }: { config: ReadyAdminConfig<typeof RESOURC
   }, [loaded]);
 
   const saveMutation = useMutation({
-    mutationFn: () => call("set-config", {
-      entries: {
-        RESOURCE_GUARD: {
-          default_cpu_shares: cpuLimit,
-          default_memory_limit_mb: memLimit,
-          default_thumb_concurrency: concurrency,
-          batch_size: batchSize,
-          schedules,
-        }
-      }
+    mutationFn: () => save({
+      RESOURCE_GUARD: {
+        default_cpu_shares: cpuLimit,
+        default_memory_limit_mb: memLimit,
+        default_thumb_concurrency: concurrency,
+        batch_size: batchSize,
+        schedules,
+      },
     }),
     onSuccess: () => {
       toast.success("Resource Guard saved");
       setDirty(false);
-      queryClient.invalidateQueries({ queryKey: ["admin-config"] });
     },
     onError: (e) => toast.error(e.message),
   });
@@ -240,24 +235,22 @@ const POLLING_KEYS = {
 export function PollingConfig() {
   const config = useAdminConfig(POLLING_KEYS);
   if (config.status !== "ready") return <ConfigNotReady what="the polling settings" config={config} />;
-  return <PollingForm config={config} />;
+  return <PollingForm key={config.generation} config={config} />;
 }
 
 function PollingForm({ config }: { config: ReadyAdminConfig<typeof POLLING_KEYS> }) {
-  const { call } = useAdminApi();
-  const queryClient = useQueryClient();
 
   const pollingConfig = (config.value("POLLING_CONFIG") ?? { idle_seconds: 30, active_seconds: 5, batch_size: 100 }) as Record<string, number>;
 
   const [form, setForm] = useState<Record<string, number> | null>(null);
   const values = form ?? pollingConfig;
+  const save = useConfigSave(config, form !== null);
 
   const saveMutation = useMutation({
-    mutationFn: () => call("set-config", { entries: { POLLING_CONFIG: values } }),
+    mutationFn: () => save({ POLLING_CONFIG: values }),
     onSuccess: () => {
       toast.success("Polling config saved");
       setForm(null);
-      queryClient.invalidateQueries({ queryKey: ["admin-config"] });
     },
     onError: (e) => toast.error(e.message),
   });

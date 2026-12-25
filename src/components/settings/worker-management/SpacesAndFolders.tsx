@@ -1,8 +1,8 @@
 import { useState, useEffect } from "react";
 import { HardDrive, FolderPlus, Trash2, Save, ArrowRight, FlaskConical, CheckCircle2, XCircle, Loader2 } from "lucide-react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { useAdminApi } from "@/hooks/useAdminApi";
-import { useAdminConfig, type ReadyAdminConfig } from "@/hooks/useAdminConfig";
+import { useAdminConfig, useConfigSave, type ReadyAdminConfig } from "@/hooks/useAdminConfig";
 import { ConfigNotReady } from "@/components/settings/ConfigLoadError";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -23,12 +23,10 @@ const SPACES_KEYS = {
 export function SpacesConfigSettings() {
   const config = useAdminConfig(SPACES_KEYS);
   if (config.status !== "ready") return <ConfigNotReady what="the DigitalOcean Spaces settings" config={config} />;
-  return <SpacesConfigForm config={config} />;
+  return <SpacesConfigForm key={config.generation} config={config} />;
 }
 
 function SpacesConfigForm({ config }: { config: ReadyAdminConfig<typeof SPACES_KEYS> }) {
-  const { call } = useAdminApi();
-  const queryClient = useQueryClient();
 
   const currentConfig = (config.value("SPACES_CONFIG") ?? {
     bucket: "popdam", region: "nyc3", endpoint: "https://nyc3.digitaloceanspaces.com", public_base_url: "https://popdam.nyc3.digitaloceanspaces.com"
@@ -49,20 +47,20 @@ function SpacesConfigForm({ config }: { config: ReadyAdminConfig<typeof SPACES_K
   const keyValue = keyForm ?? currentKey;
   const secretValue = secretForm ?? currentSecret;
   const isDirty = form !== null || keyForm !== null || secretForm !== null;
+  const save = useConfigSave(config, isDirty);
 
   const saveMutation = useMutation({
     mutationFn: () => {
       const entries: Record<string, unknown> = { SPACES_CONFIG: values };
       if (keyForm !== null) entries.DO_SPACES_KEY = keyForm;
       if (secretForm !== null) entries.DO_SPACES_SECRET = secretForm;
-      return call("set-config", { entries });
+      return save(entries);
     },
     onSuccess: () => {
       toast.success("Spaces config saved — agent picks up on next heartbeat");
       setForm(null);
       setKeyForm(null);
       setSecretForm(null);
-      queryClient.invalidateQueries({ queryKey: ["admin-config"] });
     },
     onError: (e) => toast.error(e.message),
   });
@@ -310,12 +308,10 @@ const FOLDER_KEYS = {
 export function FolderManager() {
   const config = useAdminConfig(FOLDER_KEYS);
   if (config.status !== "ready") return <ConfigNotReady what="the volume mapping and scan folders" config={config} />;
-  return <FolderManagerForm config={config} />;
+  return <FolderManagerForm key={config.generation} config={config} />;
 }
 
 function FolderManagerForm({ config }: { config: ReadyAdminConfig<typeof FOLDER_KEYS> }) {
-  const { call } = useAdminApi();
-  const queryClient = useQueryClient();
   const [newFolder, setNewFolder] = useState("");
   const [newSubfilter, setNewSubfilter] = useState("");
 
@@ -329,37 +325,37 @@ function FolderManagerForm({ config }: { config: ReadyAdminConfig<typeof FOLDER_
   const hostPathValue = hostPathForm ?? hostPath;
   const mountRootValue = mountRootForm ?? mountRoot;
   const pathsDirty = hostPathForm !== null || mountRootForm !== null;
+  const savePaths = useConfigSave(config, pathsDirty);
+  // The lists are saved as shown, without a draft.
+  const saveList = useConfigSave(config, false);
 
   const savePathsMutation = useMutation({
     mutationFn: () => {
       const entries: Record<string, string> = {};
       if (hostPathForm !== null) entries.NAS_HOST_PATH = hostPathForm;
       if (mountRootForm !== null) entries.NAS_CONTAINER_MOUNT_ROOT = mountRootForm;
-      return call("set-config", { entries });
+      return savePaths(entries);
     },
     onSuccess: () => {
       toast.success("Volume mapping saved");
       setHostPathForm(null);
       setMountRootForm(null);
-      queryClient.invalidateQueries({ queryKey: ["admin-config"] });
     },
     onError: (e) => toast.error(e.message),
   });
 
   const saveMutation = useMutation({
-    mutationFn: (newRoots: string[]) => call("set-config", { entries: { SCAN_ROOTS: newRoots } }),
+    mutationFn: (newRoots: string[]) => saveList({ SCAN_ROOTS: newRoots }),
     onSuccess: () => {
       toast.success("Scan folders updated — agent picks up on next heartbeat");
-      queryClient.invalidateQueries({ queryKey: ["admin-config"] });
     },
     onError: (e) => toast.error(e.message),
   });
 
   const saveSubfolderMutation = useMutation({
-    mutationFn: (newSubs: string[]) => call("set-config", { entries: { SCAN_ALLOWED_SUBFOLDERS: newSubs } }),
+    mutationFn: (newSubs: string[]) => saveList({ SCAN_ALLOWED_SUBFOLDERS: newSubs }),
     onSuccess: () => {
       toast.success("Subfolder filter updated");
-      queryClient.invalidateQueries({ queryKey: ["admin-config"] });
     },
     onError: (e) => toast.error(e.message),
   });
@@ -381,7 +377,7 @@ function FolderManagerForm({ config }: { config: ReadyAdminConfig<typeof FOLDER_
 
   const addFolder = () => {
     const trimmed = newFolder.trim().replace(/^\/+/, "").replace(/\/+$/, "");
-    if (!trimmed) return;
+    if (!trimmed || saveMutation.isPending) return;
     const containerPath = toContainerPath(trimmed);
     if (roots.includes(containerPath)) {
       toast.error("This folder is already in the list");
@@ -397,7 +393,7 @@ function FolderManagerForm({ config }: { config: ReadyAdminConfig<typeof FOLDER_
 
   const addSubfilter = () => {
     const trimmed = newSubfilter.trim().toLowerCase();
-    if (!trimmed) return;
+    if (!trimmed || saveSubfolderMutation.isPending) return;
     if (allowedSubfolders.includes(trimmed)) {
       toast.error("This subfolder is already in the filter");
       return;
@@ -478,7 +474,7 @@ function FolderManagerForm({ config }: { config: ReadyAdminConfig<typeof FOLDER_
             placeholder="Decor/Projects"
             onKeyDown={(e) => e.key === "Enter" && addFolder()}
           />
-          <Button size="sm" onClick={addFolder} disabled={!newFolder.trim()} title={!newFolder.trim() ? "Enter a folder path first" : undefined}>
+          <Button size="sm" onClick={addFolder} disabled={!newFolder.trim() || saveMutation.isPending} title={!newFolder.trim() ? "Enter a folder path first" : undefined}>
             <FolderPlus className="h-3.5 w-3.5 mr-1.5" /> Add Folder
           </Button>
         </div>
@@ -495,7 +491,7 @@ function FolderManagerForm({ config }: { config: ReadyAdminConfig<typeof FOLDER_
                     <code className="text-xs font-mono text-foreground block truncate">📁 {synPath || root}</code>
                     <code className="text-[10px] font-mono text-muted-foreground block truncate">→ {root}</code>
                   </div>
-                  <Button variant="ghost" size="icon" className="h-6 w-6 text-destructive shrink-0" onClick={() => removeRoot(root)}>
+                  <Button variant="ghost" size="icon" className="h-6 w-6 text-destructive shrink-0" disabled={saveMutation.isPending} onClick={() => removeRoot(root)}>
                     <Trash2 className="h-3 w-3" />
                   </Button>
                 </div>
@@ -522,7 +518,7 @@ function FolderManagerForm({ config }: { config: ReadyAdminConfig<typeof FOLDER_
             placeholder="Character Licensed"
             onKeyDown={(e) => e.key === "Enter" && addSubfilter()}
           />
-          <Button size="sm" onClick={addSubfilter} disabled={!newSubfilter.trim()} title={!newSubfilter.trim() ? "Enter a value first" : undefined}>
+          <Button size="sm" onClick={addSubfilter} disabled={!newSubfilter.trim() || saveSubfolderMutation.isPending} title={!newSubfilter.trim() ? "Enter a value first" : undefined}>
             Add
           </Button>
         </div>
@@ -535,6 +531,7 @@ function FolderManagerForm({ config }: { config: ReadyAdminConfig<typeof FOLDER_
                 {sub}
                 <button
                   className="ml-0.5 hover:text-destructive"
+                  disabled={saveSubfolderMutation.isPending}
                   onClick={() => removeSubfilter(sub)}
                 >
                   ×
