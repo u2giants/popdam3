@@ -27,7 +27,7 @@ export default function StyleGuideCrawlTab() {
     mutationFn: () => call("trigger-style-guide-crawl"),
     onSuccess: () => {
       toast.success("Style guide crawl requested — waiting for agent to pick it up");
-      queryClient.invalidateQueries({ queryKey: ["style-guide-crawl-status"] });
+      return queryClient.invalidateQueries({ queryKey: ["style-guide-crawl-status"] });
     },
     onError: (e) => toast.error(e.message),
   });
@@ -83,7 +83,7 @@ export default function StyleGuideCrawlTab() {
             size="sm"
             className="gap-1.5"
             onClick={() => triggerMutation.mutate()}
-            disabled={isActive || triggerMutation.isPending}
+            disabled={!data || !!statusError || isActive || triggerMutation.isPending}
             title={isActive ? "Crawl is already running" : triggerMutation.isPending ? "Starting crawl…" : undefined}
           >
             {isActive ? (
