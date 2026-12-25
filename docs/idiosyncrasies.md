@@ -28,11 +28,11 @@ Use this exact shape for every new quirk:
 **Looks like:** `style_groups.asset_count` should always be up to date — just query `COUNT(*) FROM assets WHERE style_group_id = ...`.
 **Actually:** `asset_count` is a denormalized cache. It is maintained by:
 1. A statement-level trigger `trg_refresh_sg_counts_on_asset_change` (migration `20260515080654`) — fires on INSERT/DELETE of `assets` and on UPDATE when `is_deleted` or `style_group_id` changes.
-2. A pg_cron job `nightly-reconcile-sg-asset-counts` (migration `20260531142011`) running at 03:45 UTC daily — calls `refresh_style_group_counts_batch(array_agg(id))` over all groups to catch any drift the trigger missed.
+2. `queue_nightly_rebuild_style_groups()` (cron job `nightly-rebuild-style-groups`), which recounts groups after each completed nightly rebuild, and at least every 7 days. It replaced the 03:45 UTC job `nightly-reconcile-sg-asset-counts`.
 3. The `reconcile-style-group-stats` Railway worker op — on-demand full reconcile.
 **Why cached:** Computing `COUNT(*)` with a join on every library page load at the style_groups level is prohibitively slow at scale.
 **Drift can occur when:** A bulk asset delete bypasses the trigger (e.g., direct SQL via service role without triggering the transition table logic), or the trigger fires but the DB rolls back after the count update. Before the nightly cron was added (2026-05-31), pre-existing drift from before 2026-05-15 was never cleaned up — 17 style groups had stale counts including 2 with `asset_count=1` but zero actual assets.
-**Do not change because:** Use `reconcile-style-group-stats` op or the nightly cron to fix drift; computing live would reintroduce expensive page loads.
+**Do not change because:** Use `reconcile-style-group-stats` op or the recount after the nightly rebuild to fix drift; computing live would reintroduce expensive page loads.
 
 ## Style-group SKU extraction must skip category folders but accept digit-leading SKUs
 
@@ -119,9 +119,21 @@ Open follow-ups (error display, docs, credential proof): [`plans/issue-1304-prod
 
 ## `bulk-job-runner` edge function is a deployed no-op
 
-**Looks like:** A real function that runs batch jobs.
-**Actually:** Returns `{ ok: true, message: "replaced by railway worker" }`. All batch work runs in the Railway worker. The pg_cron schedule that used to call this was removed in migration `20260322000000`.
+**Looks like:** A real function that runs batch jobs, or one that is gone because it has no folder in `supabase/functions/`.
+**Actually:** Its source was removed on October 11, 2026 (#220), but the live project still has the last deployed copy, because `deploy-supabase.yml` deploys the folders that exist and deletes nothing. It returns `{ ok: true, message: "replaced by railway worker" }`. All batch work runs in the Railway worker. The pg_cron schedule that used to call it was removed in migration `20260322000000`.
 **Do not change because:** Adding logic here would conflict with the Railway worker.
+
+## Three edge functions were removed: `ai-tag`, `bulk-job-runner`, `erp-sync`
+
+None has a folder in `supabase/functions/`. Live state read from the project's function list on December 24, 2026:
+
+| Function | Source removed | Still deployed? | What does its work now |
+|---|---|---|---|
+| `ai-tag` | July 14, 2026 | No | The Railway worker (`apps/worker/src/handlers/ai-tagging.ts`) |
+| `bulk-job-runner` | October 11, 2026 | Yes, a no-op | The Railway worker |
+| `erp-sync` | September 6, 2026 | Yes, the old code; administrators only | Nothing. Items are read from ColdLion through `api.plm_item_list` |
+
+No request reached any of them in the 24 hours before that check. Do not call them or restore their source. Deleting the two live copies is a separate decision, tracked on #2110.
 
 ## PopSG file tagging (`tag-popsg-files`) runs in the Railway worker, not an edge function
 
@@ -268,9 +280,11 @@ The worker reads PDFs through Anthropic at low effort, using Claude Haiku 5.5 by
 **Actually:** the same condition `(max-height: 1300px), (max-width: 1700px)` is written **twice** — once in that TS constant (drives React branching) and once as an `@media` block in `src/index.css` that flips `--pd-header-h` between `3.5rem` and `3rem`. A TypeScript constant cannot drive a CSS media query, so the duplication is unavoidable. The page shells in `Index.tsx` and `StylesPage.tsx` size themselves with `h-[calc(100vh-var(--pd-header-h))]`.
 **Do not change because:** editing one and not the other yields a page shell 8px taller or shorter than the header, which shows up as a stray scrollbar or clipped pagination bar rather than an obvious break. Change both together. Also note the query is height-first, not the usual width breakpoint — the problem it solves is vertical space on wide-but-short screens like 1920x1200. Full detail: `docs/UI_OVERVIEW.md` → "Compact Chrome".
 
-## Style Group IDs are not stable across nights (found 2026-09-23)
+## Style Group IDs survive the nightly rebuild, but an emptied group can return with a new one (corrected 2026-12-24)
 
-The nightly `rebuild-style-groups` operation recreates every `style_groups` row with a new UUID. On 2026-09-23 all ~10,901 rows had `created_at` after 02:54 America/New_York. Any fixed list of groups (an approved pilot cohort, a bug repro, operation `params.group_ids`) must be pinned by **`sku`** and resolved to IDs just before use. A list of Style Group IDs from the previous day points at rows that no longer exist. Asset IDs are stable.
+**Looks like:** The nightly `rebuild-style-groups` run recreates every group with a new id. That was true until October 2, 2026.
+**Actually:** Since commit `67685c550`, `rebuild_style_groups_batch` updates the existing row for each SKU, so a group keeps its id while it has at least one live file. A SKU gets a new id only when its group was deleted for having no live files and a file for that SKU appears later. Renaming the SKU folder moves the files to a different group with its own id. The exact cases and the code behind them are in [STYLE_GROUPS.md](STYLE_GROUPS.md#when-a-groups-id-can-change).
+**Do this:** Details stored on a group are safe to keep. Pin a list that must last (a pilot cohort, a bug repro, `params.group_ids`) by `sku` and resolve it to ids just before use. Asset IDs are stable.
 
 ## Muse Spark 1.3 Contributor 404s need checks from the actual worker (found 2026-09-23; refined 2026-10-11)
 
