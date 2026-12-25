@@ -25,7 +25,7 @@ A fresh session starts at the first open row.
 | 2 | Turn the simple counters into a table | ✅ done | lead-only | [PR 2098](https://github.com/u2giants/popdam3/pull/2098): step 1 tests pass unedited; same result as the old code on 96,000 random inputs |
 | 3 | Record today's loop behavior | ✅ done | lead-only | [PR 2098](https://github.com/u2giants/popdam3/pull/2098): 38 tests fix the order and content of every save |
 | 4 | Move the stages before the batch loop | ✅ done | lead-only | [PR 2115](https://github.com/u2giants/popdam3/pull/2115): step 3 tests pass unedited |
-| 5 | Move the batch loop | ⬜ open | lead-only | none yet |
+| 5 | Move the batch loop | ✅ done | lead-only | [PR 2117](https://github.com/u2giants/popdam3/pull/2117): step 3 tests pass unedited; same result as the old loop on 2,400 random situations |
 | 6 | Prove it live | ⬜ open | lead-only | none yet |
 
 - [ ] live proof
