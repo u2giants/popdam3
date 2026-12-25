@@ -268,6 +268,7 @@ Three separate edge-function surfaces, never mixed:
 - No endpoint accepts arbitrary shell commands or raw command strings.
 - Agent keys: store only hashes; the raw key is shown once on creation and never returned again.
 - All edge functions use `corsServe()` from `supabase/functions/_shared/http.ts`, which validates request `Origin` against an allowlist (`dam.designflow.app`, `sg.designflow.app`, localhost on any port, and the sandbox address when one is set).
+- Every edge function answer carries an `X-Request-Id`. A function that throws answers a readable 500 with that id as the reference. Search the function logs for the id to find the lines of that request; write them with `logger` from `_shared/logger.ts`, which masks addresses, tokens and keys, never with `console`.
 - `verify_jwt = false` on `admin-api`/`agent-api` is intentional (CORS preflight carries no auth header) — verification happens inside the function body. See `docs/KNOWN_QUIRKS.md` #4.
 
 ---
