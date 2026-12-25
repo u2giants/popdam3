@@ -13183,6 +13183,7 @@ export type Database = {
           p_request_id: string
           p_result?: Json
           p_status: string
+          p_try?: number
         }
         Returns: string
       }
@@ -13850,7 +13851,12 @@ export type Database = {
         Returns: boolean
       }
       renew_agent_request: {
-        Args: { p_agent_id: string; p_progress?: Json; p_request_id: string }
+        Args: {
+          p_agent_id: string
+          p_progress?: Json
+          p_request_id: string
+          p_try?: number
+        }
         Returns: boolean
       }
       replace_asset_ai_tag_result: {
