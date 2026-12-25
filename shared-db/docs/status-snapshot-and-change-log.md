@@ -1,5 +1,5 @@
 ---
-summary: TEMPORARY temp_status_watch snapshot and change log of 256 licensor and property active/inactive statuses (2026-08-03), preview only, scheduled for deletion.
+summary: TEMPORARY temp_status_watch snapshot and change log of licensor and property statuses; live in production, kept past review because condition 3 fails.
 kind: ops
 status: open
 read-when: using or tearing down the temp_status_watch licensor status log
@@ -15,8 +15,10 @@ read-when: using or tearing down the temp_status_watch licensor status log
   artefact and share one teardown)
 - **Schema it creates:** `temp_status_watch` (everything lives inside it)
 - **Tests:** `tools/temp-status-watch.test.mjs`
-- **Status:** applied and behaviour-proven on **preview** (`rjyboqwcdzcocqgmsyel`).
-  **Not on production.** Promotion to production is an owner gate.
+- **Status:** live in **production** (read and corrected December 25, 2026; this page
+  used to say preview only). Its triggers record every status change on both tables.
+- **Review result:** two of the three deletion conditions hold, so the schema **stays**. See
+  "Review of December 25, 2026" below.
 
 ---
 
@@ -28,6 +30,8 @@ read-when: using or tearing down the temp_status_watch licensor status log
 > — Albert Hazan, 2026-08-03
 
 ## Why it exists, in plain English
+
+> Written August 3, 2026. The import described here has since been removed; see the review below.
 
 The **active / inactive / potential** setting on every licensor and property is set by
 hand, by a person, on purpose. Nothing in the database has ever kept a record of those
@@ -324,9 +328,28 @@ lives inside the schema. A test asserts that every object the migration creates 
 **REVIEW DATE: 2026-11-03.** If all three conditions are not met by then, report that to
 Albert. Do not silently extend it.
 
+### Review of December 25, 2026 (#8167)
+
+The review was overdue. The date above is not extended. Evidence, read from production:
+[#8167](https://github.com/popcre/shared-db/issues/8167#issuecomment-8067312850).
+
+| Condition | Verdict | Why |
+|---|---|---|
+| 1. The import cannot force status | True | `plm.import_master_data` was removed (#2794, `20260917102139`) and is absent from production |
+| 2. The import is retired and unused for 30 days | True | It last ran July 8, 2026, and was removed from production on September 20, 2026 |
+| 3. This is not the only record | **False** | No other table keeps the record, old value and new value of a status change |
+
+Status is now set by the daily ColdLion sync, by owner rulings 6.41 (licensors) and #6194
+(properties). `plm.licensing_write_guard_audit` logs that such a write happened, but not which
+record changed or its old and new value. This schema is still the only place that says so.
+
+**What has to become true:** a permanent table records the record, old value, new value, time and
+source of every licensor and property status change, and the history here has been copied into it.
+Or the owner decides this history is not needed now that ColdLion sets status.
+
 ---
 
-## Notes for whoever promotes this to production
+## Notes for whoever promotes this to production (historical: it is in production)
 
 - Promotion is an **owner gate**. It had not happened as of 2026-08-03.
 - The snapshot populates itself from production's live data at apply time — so **the
