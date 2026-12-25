@@ -222,9 +222,7 @@ it("a sibling picture is reported as linked only when it was saved", async () =>
     style_groups: [{ id: "group-1", sku: "S", folder_path: "folder" }],
     admin_config: [{
       key: "sibling_scan_request_1",
-      "value->>folder_path": "folder",
-      "value->>status": "completed",
-      value: { images: [{ relative_path: path, filename: "a.jpg" }] },
+      value: { folder_path: "folder", status: "completed", images: [{ relative_path: path, filename: "a.jpg" }] },
     }],
     assets: [{ id: ASSET_ID, relative_path: path }],
   });
