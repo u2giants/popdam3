@@ -22,6 +22,7 @@ const lastIndexed = (value: string | null) =>
 export function SearchEmbeddingHealthCard() {
   const health = useQuery({
     queryKey: ["search-embedding-health"],
+    meta: { showsOwnError: true },
     queryFn: async () => {
       const { data, error } = await supabase.functions.invoke("dam-search-ai", { body: { action: "embedding-health" } });
       if (error) throw error;

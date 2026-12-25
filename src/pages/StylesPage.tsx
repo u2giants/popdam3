@@ -67,6 +67,7 @@ export default function StylesPage() {
 
   const active = configs.find((config) => config.name === activeSheet) ?? configs[0];
   const rowsQuery = useInfiniteQuery({
+    meta: { showsOwnError: true },
     queryKey: ["style-rows", active.name],
     initialPageParam: 0,
     queryFn: ({ pageParam }) => fetchRowsPage(active.name, pageParam),
@@ -76,6 +77,7 @@ export default function StylesPage() {
   });
   const countQuery = useQuery({ queryKey: ["style-row-count", active.name], queryFn: () => fetchCount(active.name) });
   const cellAuditQuery = useQuery({
+    meta: { showsOwnError: true },
     queryKey: ["style-cell-audit", auditCell?.row.id, auditCell?.column.letter],
     queryFn: () => fetchCellAuditLog(auditCell),
     enabled: Boolean(auditCell),
@@ -247,6 +249,7 @@ export default function StylesPage() {
     .map((candidate) => `${candidate.target_id}:${candidate.target_label}`)
     .join("|");
   const jevRankingQuery = useQuery({
+    meta: { showsOwnError: true },
     queryKey: ["style-candidates-jev", selectedReviewItem?.key, jevCandidateKey],
     queryFn: async () => await callAdminApi("rank-master-data-match-candidates", {
       field_key: selectedReviewItem!.fieldKey,

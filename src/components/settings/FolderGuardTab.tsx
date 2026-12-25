@@ -20,6 +20,7 @@ async function loadReport() {
 
 export default function FolderGuardTab() {
   const q = useQuery({
+    meta: { showsOwnError: true },
     queryKey: ["folder-guard-report"],
     queryFn: loadReport,
     staleTime: 5 * 60_000,

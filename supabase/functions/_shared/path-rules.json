@@ -1,0 +1,41 @@
+{
+  "about": [
+    "The one place for folder and junk-file names that the programs ignore.",
+    "After a change run: node scripts/sync-shared-copies.mjs",
+    "Folder names match in any letter case. Junk file names match exactly.",
+    "seafile-ignore.txt is a canary file owned by another application. Never remove it."
+  ],
+  "folders": {
+    "everyProgram": ["__macosx", "node_modules", ".git", ".svn"],
+    "agentsOnly": [
+      "system volume information",
+      "recycler",
+      "$recycle.bin",
+      "#recycle",
+      "#snapshot",
+      "#snapshots",
+      "@eadir",
+      "@sharebin",
+      "@tmp",
+      ".synologyworkingdirectory",
+      ".spotlight-v100",
+      ".trashes",
+      ".fseventsd",
+      ".appledouble",
+      ".appledb",
+      ".temporaryitems",
+      "recovered",
+      "adobe premiere pro auto-save",
+      "_old",
+      "sample"
+    ],
+    "serverOnly": ["__old", "___old", "temp", ".temp", ".hg", ".trash", ".recycle.bin"]
+  },
+  "agentFolderPrefixes": [".", "$", "@", "#"],
+  "junkFiles": {
+    "everyProgram": [".DS_Store", "Thumbs.db", "desktop.ini", "seafile-ignore.txt"],
+    "scannerAndCleanupOnly": [".localized"]
+  },
+  "junkFilePrefixes": ["._", "~"],
+  "junkPathText": "__MACOSX"
+}

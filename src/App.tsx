@@ -1,8 +1,9 @@
 import { Suspense, lazy } from "react";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { createQueryClient } from "@/lib/query-client";
 import { AuthProvider } from "@/hooks/useAuth";
 import { ImpersonationProvider } from "@/contexts/ImpersonationContext";
 import { ImpersonationProvider as RoleImpersonationProvider } from "@/hooks/useImpersonation";
@@ -34,14 +35,7 @@ const PropertyReconciliationVisualPage = lazy(
   () => import("@/features/popsg-property-reconciliation/PropertyReconciliationVisualPage"),
 );
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      retry: 1,
-      staleTime: 5_000,
-    },
-  },
-});
+const queryClient = createQueryClient();
 
 // v2.1 – public landing page + legal routes (force deploy)
 const App = () => (

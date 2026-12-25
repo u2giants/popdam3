@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useRef, type KeyboardEvent, type MouseEvent } from "react";
 import { formatDate } from "@/lib/format-date";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { expandFallbackTerms } from "@/lib/dam-search";
 import { Input } from "@/components/ui/input";
@@ -50,10 +50,12 @@ import {
   enrichPopSGV2Guides,
   hasInlineGuideSummary,
   getPopSGV2ContinuationOffsets,
+  groupPopSGFolderRows,
   getPopSGSummaryContinuationOffsets,
   mapPopSGV2File,
   mapPopSGV2Guide,
   parsePopSGV2Payload,
+  selectPopSGWholeGuides,
   POPSG_SEARCH_RPC_LIMIT,
   POPSG_SUMMARY_PAGE_SIZE,
 } from "./popsgSearchV2";
@@ -265,6 +267,31 @@ export async function fetchPopSGV2Page(
   return { rows: results.map(mapPopSGV2File) as StyleGuideFile[], total: first.total };
 }
 
+async function fetchPopSGWholeGuides(licensor: string, property: string, signal: AbortSignal) {
+  const fetchRows = async (from: number) => {
+    let q = supabase
+      .from("style_guide_file_groups")
+      .select(
+        "root_label,directory_path,licensor_name,property_folder,style_guide_folder,style_guide_name,file_count,latest_modified_at,total_size_bytes,sample_thumbnail_url",
+        from === 0 ? { count: "exact" } : undefined,
+      );
+    if (licensor !== "all") q = q.eq("licensor_name", licensor);
+    if (property !== "all") q = q.eq("property_folder", property);
+    const { data, error, count } = await q
+      .order("group_key", { ascending: true })
+      .range(from, from + POPSG_SUMMARY_PAGE_SIZE - 1)
+      .abortSignal(signal);
+    if (error) throw error;
+    return { rows: data ?? [], total: count ?? 0 };
+  };
+  const first = await fetchRows(0);
+  const offsets: number[] = [];
+  for (let from = POPSG_SUMMARY_PAGE_SIZE; from < first.total; from += POPSG_SUMMARY_PAGE_SIZE) offsets.push(from);
+  const rest = await Promise.all(offsets.map(fetchRows));
+  const rows = [first, ...rest].flatMap((chunk) => chunk.rows);
+  if (rows.length < first.total) throw new Error("PopSG guide list came back incomplete. Please try again.");
+  return groupPopSGFolderRows(rows);
+}
 
 // ── Folder tree sidebar ──────────────────────────────────────────────
 
@@ -583,6 +610,7 @@ function GuideDetailSheet({
 }) {
   const { data: files = [], isLoading, error: filesError } = useQuery({
     queryKey: ["popsg", "guide-files", group?.group_key],
+    meta: { showsOwnError: true },
     enabled: !!group,
     queryFn: async () => {
       if (!group) return [];
@@ -902,6 +930,7 @@ export default function PopSGLibraryPage() {
   // Build folder tree using the style_guide_folders view (distinct licensor/property pairs)
   const { data: tree = [], error: treeError, refetch: refetchTree } = useQuery<TreeNode[]>({
     queryKey: ["popsg", "tree"],
+    meta: { showsOwnError: true },
     queryFn: async () => {
       // Read every page: a single capped request dropped later licensors (#1103).
       const rows = await fetchAllPopSGFolderRows<{ licensor_name: string | null; property_folder: string | null }>(
@@ -931,58 +960,35 @@ export default function PopSGLibraryPage() {
     [licensor, property, debouncedNameSearch, fileTypes, thumbStatus],
   );
 
+  const queryClient = useQueryClient();
   const { data: groupResults, isLoading: groupsLoading, refetch: refetchGroups, isFetching: groupsFetching, error: groupsError } = useQuery({
     queryKey: ["popsg", "groups", filters, sortField, sortDirection, page, pageSize],
+    meta: { showsOwnError: true },
     enabled: displayMode === "guides",
     queryFn: async ({ signal }) => {
       if (canUsePopSGV2("guides", filters.thumbStatus, sortField, sortDirection, filters.nameSearch)) {
         return fetchPopSGV2Page("guides", filters, sortField, sortDirection, page, pageSize, signal);
       }
 
-      // search_style_guide_library_v2 does not yet expose size ordering or
-      // descending name ordering. Keep those explicit user choices on the
-      // legacy view so paging remains truthful instead of silently reordering.
-      let q = supabase
-        .from("style_guide_file_groups")
-        .select(
-          "group_key,root_label,directory_path,licensor_name,property_folder,style_guide_folder,style_guide_name,file_count,latest_modified_at,total_size_bytes,sample_thumbnail_url",
-          { count: "exact" },
-        );
-
-      if (filters.licensor !== "all") q = q.eq("licensor_name", filters.licensor);
-      if (filters.property !== "all") q = q.eq("property_folder", filters.property);
-      if (filters.nameSearch) {
-        // Expand synonyms + hyphen/space variants so "spiderman" matches the
-        // stored "Spider-Man" folder/path (raw ILIKE alone cannot bridge the
-        // hyphen). See expandFallbackTerms.
-        const terms = await expandFallbackTerms(filters.nameSearch);
-        const clauses = terms.flatMap((t) => {
-          const escaped = t.replace(/[%_]/g, "\\$&");
-          return [`style_guide_name.ilike.%${escaped}%`, `directory_path.ilike.%${escaped}%`];
-        });
-        if (clauses.length > 0) q = q.or(clauses.join(","));
-      }
-      if (filters.thumbStatus === "has") q = q.not("sample_thumbnail_url", "is", null);
-      if (filters.thumbStatus === "missing") q = q.is("sample_thumbnail_url", null);
-
-      if (sortField === "modified_at") {
-        q = q.order("latest_modified_at", { ascending: sortDirection === "asc", nullsFirst: false });
-      } else if (sortField === "size") {
-        q = q.order("total_size_bytes", { ascending: sortDirection === "asc", nullsFirst: false });
-      } else {
-        q = q.order("style_guide_name", { ascending: sortDirection === "asc", nullsFirst: false });
-      }
-      q = q.order("directory_path", { ascending: true });
-      q = q.range(page * pageSize, page * pageSize + pageSize - 1);
-
-      const { data, error, count } = await q.abortSignal(signal);
-      if (error) throw error;
-      return { rows: (data ?? []) as StyleGuideGroup[], total: count ?? 0 };
+      // search_style_guide_library_v2 has no size or name-descending order and no
+      // "whole guide has no preview" filter. The summary view holds one row per
+      // folder, so group it into guides before filtering, counting and paging.
+      const guides = await queryClient.fetchQuery({
+        queryKey: ["popsg", "whole-guides", filters.licensor, filters.property],
+        queryFn: ({ signal: groupSignal }) => fetchPopSGWholeGuides(filters.licensor, filters.property, groupSignal),
+        staleTime: 60_000,
+      });
+      const selected = selectPopSGWholeGuides(guides, filters.thumbStatus, sortField, sortDirection);
+      return {
+        rows: selected.slice(page * pageSize, (page + 1) * pageSize) as StyleGuideGroup[],
+        total: selected.length,
+      };
     },
   });
 
   const { data: fileResults, isLoading: filesLoading, refetch: refetchFiles, isFetching: filesFetching, error: filesError } = useQuery({
     queryKey: ["popsg", "files", filters, sortField, sortDirection, page, pageSize],
+    meta: { showsOwnError: true },
     enabled: displayMode === "files",
     queryFn: async ({ signal }) => {
       if (canUsePopSGV2("files", filters.thumbStatus, sortField, sortDirection, filters.nameSearch)) {
