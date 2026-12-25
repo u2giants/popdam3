@@ -96,7 +96,8 @@ test("a failed save warns and still returns the result", async () => {
       warn: (m) => warnings.push(m),
     });
     assert.equal(result.recheck, true);
-    assert.equal(warnings.length, 1);
+    // Linux also warns that the blocked path could not be read; Windows reports it as absent.
+    assert.equal(warnings.filter((m) => m.startsWith("Could not save")).length, 1);
   });
 });
 
