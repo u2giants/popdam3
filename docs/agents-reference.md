@@ -335,6 +335,7 @@ Full entries live in [`docs/idiosyncrasies.md`](idiosyncrasies.md) — read the 
 | AI provider keys (Anthropic, OpenAI, OpenRouter, Google, Meta, ScaleDown) | All AI calls (worker, edge, agents via heartbeat) | ONLY the POP Admin Portal sealed store `core.ai_app_provider_key`; no admin_config row, no env var | No | Per selected model — see `docs/runbooks/ai-provider-key-rotation.md` |
 | `WORKER_POLL_INTERVAL_MS` / `AI_BATCH_CONCURRENCY` / `AI_BATCH_SIZE` | Worker tuning knobs | Railway env vars | No | Optional |
 | `WORKER_MAX_CONCURRENT_RUNS` | How many bulk jobs may have a turn at the same time (default 1); see `docs/BULK_JOBS.md`, Lane System | Railway env vars | No | Optional |
+| `WORKER_MAX_CONCURRENT_RUNS_OFF_HOURS` | How many bulk jobs may have a turn at the same time from 10 PM to 5 AM New York time (default: the day limit); see `docs/BULK_JOBS.md`, Lane System | Railway env vars | No | Optional |
 | `SUPABASE_ACCESS_TOKEN` | CI → Supabase CLI for edge-function deploys/types | GitHub secret | No | Yes |
 | `EXTERNAL_SUPABASE_PROJECT_ID` | CI → Supabase CLI target project | GitHub secret | No | Yes |
 | `GHCR_PAT` | GHCR push fallback (frontend) + bridge agent CI | GitHub secret | No | Yes |

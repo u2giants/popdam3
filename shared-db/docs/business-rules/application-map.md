@@ -56,6 +56,7 @@ the decision and its authority in one topic.
 | Buyer eligibility or department mapping | [Contacts and departments](customers-contacts-and-organizations.md#contacts-and-departments) |
 | Asset tags and source priority | [Authority order](digital-asset-classification-and-tags.md#authority-order) |
 | Whose mailboxes are captured | [Whose mail is captured](email-capture-and-program-linkage.md#whose-mail-is-captured) |
+| Whose meetings go into the CRM, Fireflies meetings, meeting notes, which colleagues' meetings are ingested | [Whose meetings go into the CRM](email-capture-and-program-linkage.md#whose-meetings-go-into-the-crm) |
 | Negative quantities | [Negative quantities are valid business data](erp-orders-and-source-meaning-part-1.md#negative-quantities-are-valid-business-data) |
 | Order history quantity fields | [Quantity fields in the order-history feed](erp-orders-and-source-meaning-part-1.md#quantity-fields-in-the-order-history-feed) |
 | What each division sells | [What each division produces](merchandise-and-product-taxonomy.md#what-each-division-produces) |

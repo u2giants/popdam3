@@ -41,7 +41,15 @@ const SETTINGS: Json = {
   RESOURCE_GUARD: { batch_size: 25, default_thumb_concurrency: 3 },
   AUTO_SCAN_CONFIG: { enabled: true, interval_hours: 4 },
   WINDOWS_RENDER_MODE: "primary",
-  WINDOWS_RENDER_POLICY: { mode: "shared", shared_percent: 50, final_fallback_on_local_failure: true },
+  WINDOWS_RENDER_POLICY: {
+    mode: "shared",
+    shared_percent: 50,
+    shared_types: ["psd", "ai", "pdf"],
+    shared_min_mb: 10,
+    require_windows_healthy: true,
+    max_pending_jobs: 20,
+    final_fallback_on_local_failure: true,
+  },
   STYLE_GUIDE_SCAN_ROOTS: ["/mnt/test/guides"],
   STYLE_GUIDE_CRAWL_REQUEST: { status: "pending", requested_at: NOW },
   NAS_FILE_ACTIVITY: { url: "https://activity.example.test", token: "synthetic" },
@@ -175,7 +183,7 @@ describe.each(INSTALLED_AGENTS)("$agent $version", ({ agent, messages }) => {
       ];
     }
     const answer = await send(action, message);
-    expect(answer, name).toMatchObject({ status: 200, body: reads });
+    expect(answer, name).toMatchObject({ status: 200, body: { ...reads, ok: true } });
   });
 });
 
