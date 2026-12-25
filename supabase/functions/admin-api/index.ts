@@ -10,6 +10,7 @@ import {
 import { corsServe, err, json } from "../_shared/http.ts";
 import { changeAgentRecord, changeAllAgentRecords } from "../_shared/agent-metadata.ts";
 import { findRunningConflict } from "../_shared/operation-constants.ts";
+import type { Json } from "../_shared/db-values.ts";
 import { serviceClient } from "../_shared/service-client.ts";
 import { countOrThrow, okOrThrow, rowOrThrow } from "../_shared/db-result.ts";
 import { cancel, current, enqueue } from "../_shared/agent-requests.ts";
@@ -340,9 +341,9 @@ async function handleInviteUser(
   // Apps the invitee should be granted access to
   const appsRaw = body.apps;
   const validApps = ["popdam", "styleguides"] as const;
-  let apps: string[] = ["popdam"];
+  let apps: Array<typeof validApps[number]> = ["popdam"];
   if (Array.isArray(appsRaw) && appsRaw.length > 0) {
-    apps = appsRaw.map(String).filter((a) => validApps.includes(a as typeof validApps[number]));
+    apps = appsRaw.map(String).filter((a): a is typeof validApps[number] => validApps.includes(a as typeof validApps[number]));
     if (apps.length === 0) {
       return err("At least one valid app must be selected (popdam, styleguides)");
     }
@@ -378,7 +379,7 @@ async function handleInviteUser(
   // invited_by is nullable, so store NULL rather than failing the insert.
   const { data, error } = await db
     .from("invitations")
-    .insert({ email, role: roleStr, invited_by: userId === "system" ? null : userId, apps })
+    .insert({ email, role: roleStr as "admin" | "user", invited_by: userId === "system" ? null : userId, apps })
     .select("id, email, role, apps, created_at")
     .single();
 
@@ -461,7 +462,7 @@ async function handleSetUserApps(body: Record<string, unknown>, _userId: string)
   const validApps = ["popdam", "styleguides"] as const;
   const apps = appsRaw
     .map(String)
-    .filter((a) => validApps.includes(a as typeof validApps[number]));
+    .filter((a): a is typeof validApps[number] => validApps.includes(a as typeof validApps[number]));
 
   const db = serviceClient();
 
@@ -472,7 +473,7 @@ async function handleSetUserApps(body: Record<string, unknown>, _userId: string)
     .select("app")
     .eq("user_id", targetUserId);
   if (readErr) return err(readErr.message, 500);
-  const held = new Set((current ?? []).map((row: { app: string }) => row.app));
+  const held = new Set((current ?? []).map((row) => row.app));
 
   const missing = apps.filter((app) => !held.has(app));
   if (missing.length > 0) {
@@ -502,7 +503,7 @@ async function readConfig(db: ReturnType<typeof serviceClient>, key: string): Pr
 }
 
 async function saveConfig(db: ReturnType<typeof serviceClient>, key: string, value: Record<string, unknown>): Promise<void> {
-  okOrThrow(await db.from("admin_config").upsert({ key, value, updated_at: new Date().toISOString() }), key);
+  okOrThrow(await db.from("admin_config").upsert({ key, value: value as NonNullable<Json>, updated_at: new Date().toISOString() }), key);
 }
 
 // ── Route: update-bulk-op (atomic single-op update via RPC) ─────────
@@ -533,9 +534,10 @@ async function handleUpdateBulkOp(body: Record<string, unknown>) {
 
   const { data, error } = await db.rpc("update_bulk_operation", {
     p_op_key: opKey,
-    p_op_state: opState,
-    p_only_if_status: onlyIfStatus,
-    p_expected_revision: expectedRevision,
+    p_op_state: opState as Json,
+    // These two may be null; the generated type only knows "left out".
+    p_only_if_status: onlyIfStatus as string,
+    p_expected_revision: expectedRevision as number,
   });
 
   if (error) return err(`update_bulk_operation failed: ${error.message}`, 500);
@@ -719,7 +721,7 @@ async function handleBrowseStyleGuideFiles(body: Record<string, unknown>) {
     "the file types",
   );
 
-  const uniqueExts = [...new Set((exts || []).map((e: { file_extension: string }) => e.file_extension))];
+  const uniqueExts = [...new Set((exts || []).map((e) => e.file_extension))];
 
   return json({
     ok: true,

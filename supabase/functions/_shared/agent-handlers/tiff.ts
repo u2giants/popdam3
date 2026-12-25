@@ -11,6 +11,7 @@ import type {
 import { err, json } from "../http.ts";
 import { okOrThrow } from "../db-result.ts";
 import { isExcludedRelativePath } from "../path-filters.ts";
+import type { Database, Json } from "../typed-client.ts";
 import { serviceClient } from "../service-client.ts";
 import {
   hasParentSegment,
@@ -21,6 +22,8 @@ import {
   requireString,
   requireTimestamp,
 } from "../validators.ts";
+
+type TiffJobUpdate = Database["public"]["Tables"]["tiff_optimization_queue"]["Update"];
 
 type ScannedTiff = ReportTiffScanRequest["files"][number];
 
@@ -176,7 +179,7 @@ export async function handleReportTiffScan(body: Record<string, unknown>) {
     // Progress only; the files themselves are saved.
     const { error } = await db.from("admin_config").upsert({
       key: "TIFF_SCAN_REQUEST",
-      value: progressUpdate,
+      value: progressUpdate as NonNullable<Json>,
       updated_at: new Date().toISOString(),
     }, { onConflict: "key" });
     if (error) console.error("report-tiff-scan could not save progress:", error.code);
@@ -195,7 +198,7 @@ export async function handleReportTiffScan(body: Record<string, unknown>) {
     okOrThrow(
       await db.from("admin_config").upsert({
         key: "TIFF_SCAN_REQUEST",
-        value: finalValue,
+        value: finalValue as NonNullable<Json>,
         updated_at: new Date().toISOString(),
       }),
       "the scan request",
@@ -315,7 +318,7 @@ export async function handleCompleteTiffReinspect(body: Record<string, unknown>)
   const success = body.success === true;
   const db = serviceClient();
 
-  const updates: Omit<CompleteTiffReinspectRequest, "job_id"> & Record<string, unknown> = {
+  const updates: Omit<CompleteTiffReinspectRequest, "job_id"> & TiffJobUpdate = {
     processed_at: new Date().toISOString(),
   };
 
@@ -346,7 +349,7 @@ export async function handleCompleteTiffJob(body: Record<string, unknown>) {
   const errorMsg = optionalString(body, "error");
   const db = serviceClient();
 
-  const updates: Omit<CompleteTiffJobRequest, "job_id"> & Record<string, unknown> = {
+  const updates: Omit<CompleteTiffJobRequest, "job_id"> & TiffJobUpdate = {
     status: success ? "completed" : "failed",
     processed_at: new Date().toISOString(),
     error_message: errorMsg || null,
