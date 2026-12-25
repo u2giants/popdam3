@@ -212,6 +212,8 @@ export function useAiSettingsData() {
   // OpenAI models go straight to OpenAI unless this is explicitly "openrouter".
   const openAiDirect = String(unwrap(cfg.OPENAI_ROUTE) ?? "").toLowerCase() !== "openrouter";
 
+  const openAiRouteUpdatedAt = (cfg.OPENAI_ROUTE as { updated_at?: string | null } | undefined)?.updated_at ?? null;
+
   const refreshCatalog = useCallback(async () => {
     const toastId = toast.loading("Downloading latest model lists…");
     try {
@@ -235,6 +237,7 @@ export function useAiSettingsData() {
     savedPdfVisionModel,
     savedModelsJson,
     openAiDirect,
+    openAiRouteUpdatedAt,
     catalogModels,
     catalogWarning: visionCatalog?.warning ?? null,
     providerErrors: visionCatalog?.providerErrors ?? {},

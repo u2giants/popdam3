@@ -29,7 +29,7 @@ describe("SemanticFloorCard", () => {
     const input = await screen.findByDisplayValue("0.35");
     fireEvent.change(input, { target: { value: "0.5" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(call).toHaveBeenCalledWith("set-config", { entries: { SEARCH_MIN_SEMANTIC_SCORE: { value: 0.5 } } }));
+    await waitFor(() => expect(call).toHaveBeenCalledWith("set-config", { entries: { SEARCH_MIN_SEMANTIC_SCORE: { value: 0.5 } }, expected_updated_at: { SEARCH_MIN_SEMANTIC_SCORE: "2026-09-30T00:00:00Z" } }));
   });
 
   it("clears the floor with a blank value and blocks out-of-range input", async () => {
@@ -41,7 +41,7 @@ describe("SemanticFloorCard", () => {
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
     fireEvent.change(input, { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(call).toHaveBeenCalledWith("set-config", { entries: { SEARCH_MIN_SEMANTIC_SCORE: { value: null } } }));
+    await waitFor(() => expect(call).toHaveBeenCalledWith("set-config", { entries: { SEARCH_MIN_SEMANTIC_SCORE: { value: null } }, expected_updated_at: { SEARCH_MIN_SEMANTIC_SCORE: null } }));
   });
 });
 

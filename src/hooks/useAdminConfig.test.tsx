@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const { call } = vi.hoisted(() => ({ call: vi.fn() }));
 vi.mock("@/hooks/useAdminApi", () => ({ useAdminApi: () => ({ call }) }));
 
-import { useAdminConfig, type AdminConfigState } from "./useAdminConfig";
+import { useAdminConfig, useConfigSave, type AdminConfigState, type ReadyAdminConfig } from "./useAdminConfig";
 
 const SPEC = { SCAN_ROOTS: "list", IMAGE_OUTPUT: "object", NAS_HOST_PATH: "string", DO_SPACES_KEY: "secret" } as const;
 
@@ -93,5 +93,74 @@ describe("useAdminConfig", () => {
     call.mockRejectedValue(new Error("down"));
     await act(() => client.refetchQueries());
     expect(ready(result.current).value("NAS_HOST_PATH")).toBe("/v");
+  });
+});
+
+describe("useConfigSave", () => {
+  const at = (time: string, value = "/v") => ({ ok: true, config: { NAS_HOST_PATH: { value, updated_at: time } } });
+  const saves = () => call.mock.calls.filter(([action]) => action === "set-config").map(([, body]) => body.expected_updated_at);
+
+  async function openForm(dirty: boolean) {
+    const loaded = load();
+    await waitFor(() => expect(loaded.result.current.status).toBe("ready"));
+    const config = () => ready(loaded.result.current);
+    const form = renderHook(
+      (props: { config: ReadyAdminConfig<typeof SPEC>; dirty: boolean }) => useConfigSave(props.config, props.dirty),
+      { initialProps: { config: config(), dirty } },
+    );
+    return { ...loaded, config, form };
+  }
+
+  beforeEach(() => { call.mockReset(); });
+
+  it("checks unsaved edits against the values they started from, not a later refresh", async () => {
+    call.mockResolvedValue(at("t1"));
+    const { client, config, form } = await openForm(false);
+    form.rerender({ config: config(), dirty: true });
+    call.mockResolvedValue(at("t2", "/changed-elsewhere"));
+    await act(() => client.refetchQueries());
+    await waitFor(() => expect(config().updatedAt("NAS_HOST_PATH")).toBe("t2"));
+    form.rerender({ config: config(), dirty: true });
+    await act(() => form.result.current({ NAS_HOST_PATH: "/mine" }));
+    expect(saves()).toEqual([{ NAS_HOST_PATH: "t1" }]);
+  });
+
+  it("follows a refresh while there are no unsaved edits, and states null for a setting never set", async () => {
+    call.mockResolvedValue(at("t1"));
+    const { client, config, form } = await openForm(false);
+    call.mockResolvedValue(at("t2"));
+    await act(() => client.refetchQueries());
+    await waitFor(() => expect(config().updatedAt("NAS_HOST_PATH")).toBe("t2"));
+    form.rerender({ config: config(), dirty: false });
+    await act(() => form.result.current({ NAS_HOST_PATH: "/mine", SCAN_ROOTS: [] }));
+    expect(saves()).toEqual([{ NAS_HOST_PATH: "t2", SCAN_ROOTS: null }]);
+  });
+
+  it("is not refused by its own earlier save while other edits are still unsaved", async () => {
+    call.mockResolvedValue(at("t1"));
+    const { config, form } = await openForm(true);
+    call.mockResolvedValue(at("t2"));
+    const beforeSave = config();
+    await act(() => form.result.current({ NAS_HOST_PATH: "/first" }));
+    // The form may redraw once before the refreshed settings reach it.
+    form.rerender({ config: beforeSave, dirty: true });
+    await waitFor(() => expect(config().updatedAt("NAS_HOST_PATH")).toBe("t2"));
+    form.rerender({ config: config(), dirty: true });
+    await act(() => form.result.current({ NAS_HOST_PATH: "/second" }));
+    expect(saves()).toEqual([{ NAS_HOST_PATH: "t1" }, { NAS_HOST_PATH: "t2" }]);
+  });
+
+  it("reloads and restarts the form on a refusal, but not on another error", async () => {
+    call.mockResolvedValue(at("t1"));
+    const { config, form } = await openForm(false);
+    const generation = config().generation;
+    call.mockRejectedValueOnce(new Error("[500] Failed to set config"));
+    await act(async () => { await expect(form.result.current({ NAS_HOST_PATH: "/x" })).rejects.toThrow("[500]"); });
+    expect(config().generation).toBe(generation);
+
+    call.mockRejectedValueOnce(new Error("[409] changed")).mockResolvedValue(at("t2", "/theirs"));
+    await act(async () => { await expect(form.result.current({ NAS_HOST_PATH: "/x" })).rejects.toThrow("Someone else changed this setting"); });
+    expect(config().generation).toBe(generation + 1);
+    expect(config().value("NAS_HOST_PATH")).toBe("/theirs");
   });
 });
