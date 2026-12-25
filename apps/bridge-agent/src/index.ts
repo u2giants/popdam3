@@ -28,7 +28,7 @@ import { createLivenessWatchdog, startEventLoopBackstop, setActivity, getActivit
 import { exec } from "node:child_process";
 import { stat, readFile, writeFile, mkdir, readdir } from "node:fs/promises";
 import { setIngestionRules, validateScanRoots, scanFiles, type FileCandidate, type ScanCallbacks } from "./scanner.js";
-import { computeContentSha256 } from "./content-sha256.js";
+import { contentHashForIngest } from "./content-sha256.js";
 import { computeQuickHash } from "./hasher.js";
 import { generateThumbnail, isAiWithoutPdfCompat, isBlankThumbnail, type PdfThumbnailResult } from "./thumbnailer.js";
 import { uploadThumbnail, uploadHires, uploadPdfPage, reinitializeS3Client } from "./uploader.js";
@@ -1210,7 +1210,7 @@ async function processScanCandidates(candidates: FileCandidate[], sessionId: str
 
   while (i < allToProcess.length) {
     const chunk = allToProcess.slice(i, i + concurrency);
-    await Promise.all(chunk.map((file) => processFile(file)));
+    await Promise.all(chunk.map((file) => processFile(file, !changedSet.has(file.relativePath))));
     i += concurrency;
 
     // Report progress — fire-and-forget, never kill the scan
@@ -1218,7 +1218,8 @@ async function processScanCandidates(candidates: FileCandidate[], sessionId: str
   }
 }
 
-async function processFile(file: FileCandidate) {
+/** `unchanged`: the server listed the file only because its picture is missing. */
+async function processFile(file: FileCandidate, unchanged: boolean) {
   // Skip files older than the configured scan min date, except admitted old sheets
   if (isSkippedByScanCutoff(file, cloudScanMinDate, oldSheetsThisScan)) {
     counters.skipped_before_min_date++;
@@ -1267,9 +1268,6 @@ async function processFile(file: FileCandidate) {
   try {
     // 1. Quick hash
     const { quick_hash, quick_hash_version } = await computeQuickHash(file.absolutePath);
-    // Full-content hash for the cross-volume move fallback (#1198 item 3).
-    // Streams the file once; only processed (changed/new) files get here.
-    const content_sha256 = await computeContentSha256(file.absolutePath);
     const contentIdentityKey = `${quick_hash}\0${file.filename}`;
     const skipMoveDetection = scanContentIdentitySeen.has(contentIdentityKey);
     scanContentIdentitySeen.add(contentIdentityKey);
@@ -1294,6 +1292,9 @@ async function processFile(file: FileCandidate) {
       windowsAgentHealthy,
       pendingRenderJobs,
     );
+
+    // Full-content hash for the cross-volume move fallback (#1198 item 3). Reads the whole file.
+    const contentHash = await contentHashForIngest(file.absolutePath, { unchanged, deferred: deferDecision.defer });
 
     // ── Step 2b: Either defer or attempt local thumbnail ──
     if (deferDecision.defer) {
@@ -1326,7 +1327,7 @@ async function processFile(file: FileCandidate) {
       quick_hash_version,
       nas_volume: file.nasVolume ?? null,
       nas_ino: file.nasIno ?? null,
-      content_sha256,
+      ...contentHash,
       thumbnail_url: thumb.thumbnailUrl,
       hires_url: thumb.hiresUrl,
       thumbnail_error: thumb.thumbnailError,
