@@ -13,6 +13,7 @@
  * Public (verify_jwt = false in config.toml — we validate the bearer token in code).
  */
 
+import { requiredEnv } from "../_shared/env.ts";
 import { corsServe, json } from "../_shared/http.ts";
 import { createClient } from "../_shared/supabase-js.ts";
 import type { Database } from "../_shared/typed-client.ts";
@@ -37,8 +38,8 @@ corsServe(async (req) => {
       // body is optional — default to styleguides
     }
 
-    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const supabaseUrl = requiredEnv("SUPABASE_URL");
+    const serviceKey = requiredEnv("SUPABASE_SERVICE_ROLE_KEY");
 
     // Validate the JWT against PopDAM's auth
     const userClient = createClient<Database>(supabaseUrl, serviceKey, {

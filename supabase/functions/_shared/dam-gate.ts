@@ -9,6 +9,7 @@
  * Answers: 401 not signed in, 403 signed in without PopDAM access, 503 when the
  * check itself fails. A failed check never lets the caller through.
  */
+import { requiredEnv } from "./env.ts";
 import { authenticateUser } from "./admin-auth.ts";
 import { extractBearerToken } from "./auth-policy.ts";
 import { err } from "./http.ts";
@@ -24,8 +25,8 @@ export async function damAccessRefusal(req: Request): Promise<Response | null> {
   if (parsed.kind !== "token") return err("Unauthorized", 401);
   try {
     const caller = createClient<Database>(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_ANON_KEY")!,
+      requiredEnv("SUPABASE_URL"),
+      requiredEnv("SUPABASE_ANON_KEY"),
       { global: { headers: { Authorization: `Bearer ${parsed.token}` } } },
     );
     await requireDamAccess({

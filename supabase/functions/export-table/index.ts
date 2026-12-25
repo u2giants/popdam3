@@ -1,3 +1,4 @@
+import { requiredEnv } from "../_shared/env.ts";
 import { exportRange } from "../_shared/export-pagination.ts";
 // Edge function to export large tables as CSV, paginated.
 // Bypasses Lovable Cloud's 1000-row CSV export limit.
@@ -38,8 +39,8 @@ const ALLOWED_TABLES = [
 
 corsServe(async (req) => {
   try {
-    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+    const serviceKey = requiredEnv("SUPABASE_SERVICE_ROLE_KEY");
+    const supabaseUrl = requiredEnv("SUPABASE_URL");
 
     const auth = await requireAdmin(req, { parseMode: "loose", allowServiceRole: true });
     if (!auth.ok) {
