@@ -21,12 +21,19 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Record today's behaviour and the waste | ⬜ open | lead-only | none yet |
-| 2 | Share one answer | ⬜ open | lead-only | none yet |
-| 3 | Move the other timers onto it | ⬜ open | helper-ok | none yet |
-| 4 | Check it in the real app | ⬜ open | lead-only | none yet |
+| 1 | Record today's behaviour and the waste | ✅ done | lead-only | [#2334](https://github.com/u2giants/popdam3/pull/2334): on the old code only the count test failed (14 requests instead of 2) |
+| 2 | Share one answer | ✅ done | lead-only | [#2334](https://github.com/u2giants/popdam3/pull/2334), live December 25, 2026, 2:37 AM EST |
+| 3 | Move the other timers onto it | ✅ done | helper-ok | [#2348](https://github.com/u2giants/popdam3/pull/2348), live December 25, 2026, 3:40 AM EST |
+| 4 | Check it in the real app | 🔄 in progress | lead-only | Idle: one request every 30 seconds. Hidden: none in 81 seconds. Start and Stop work ([picture](../verification/issue-2202/start-then-stop.png)). Still to do: the count with a job running, during the nightly rebuild on December 26, 2026, just after 1:00 AM EST |
 
-- [ ] live proof
+- [ ] live proof (only the running count is missing)
+
+Where the work differs from the plan below:
+
+- A save drops any read already on its way, instead of comparing `state_revision`: a fresh start resets that number, so the higher one is not always the newer one.
+- `useBulkOperationWaiter` keeps its own timer. Staff who are not administrators use it, and the server refuses them the shared request.
+- The two 5-second timers had already become one, in `useOperationLauncher`; that one is gone.
+- The administrator check is inside the shared hooks, so it covers every card, not only `BulkActionBar`.
 
 ## 1. The goal
 
