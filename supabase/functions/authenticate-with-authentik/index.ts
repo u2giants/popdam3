@@ -18,6 +18,7 @@
  */
 
 import { createClient } from "../_shared/supabase-js.ts";
+import type { Database } from "../_shared/typed-client.ts";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5.10.0";
 import { corsServe, err, json } from "../_shared/http.ts";
 
@@ -84,7 +85,7 @@ corsServe(async (req) => {
     return refuse();
   }
 
-  const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+  const admin = createClient<Database>(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 

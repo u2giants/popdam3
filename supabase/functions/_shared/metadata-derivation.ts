@@ -10,11 +10,13 @@
  */
 
 import { rowOrThrow } from "./db-result.ts";
-import type { TypedClient } from "./typed-client.ts";
+import type { Database, TypedClient } from "./typed-client.ts";
+
+type WorkflowStatus = Database["public"]["Enums"]["workflow_status"];
 
 // ── Default workflow folder map ─────────────────────────────────────
 
-export const DEFAULT_WORKFLOW_FOLDER_MAP: Record<string, string> = {
+export const DEFAULT_WORKFLOW_FOLDER_MAP: Record<string, WorkflowStatus> = {
   "concept approved designs": "concept_approved",
   "concept approved": "concept_approved",
   "concept_approved": "concept_approved",
@@ -33,7 +35,7 @@ export const DEFAULT_WORKFLOW_FOLDER_MAP: Record<string, string> = {
 // ── Result type ─────────────────────────────────────────────────────
 
 export interface DerivedMetadata {
-  workflow_status: string;
+  workflow_status: WorkflowStatus;
   is_licensed: boolean;
 }
 
@@ -77,7 +79,7 @@ export async function deriveMetadataFromPath(
   // Load configurable workflow folder map from admin_config (cached)
   let workflowFolderMap = DEFAULT_WORKFLOW_FOLDER_MAP;
   try {
-    const wfValue = await getCachedConfig<Record<string, string>>(db, "WORKFLOW_FOLDER_MAP");
+    const wfValue = await getCachedConfig<Record<string, WorkflowStatus>>(db, "WORKFLOW_FOLDER_MAP");
     if (wfValue && typeof wfValue === "object" && !Array.isArray(wfValue)) {
       workflowFolderMap = { ...DEFAULT_WORKFLOW_FOLDER_MAP, ...wfValue };
     }
@@ -85,7 +87,7 @@ export async function deriveMetadataFromPath(
 
   // Skip "Concept Approved Designs" as a workflow signal when under ____New Structure
   const hasNewStructure = pathParts.some((p) => p.startsWith("____New Structure"));
-  let workflow_status = "other";
+  let workflow_status: WorkflowStatus = "other";
 
   // Scan from deepest to shallowest for most-specific match
   for (let i = normalizedParts.length - 1; i >= 0; i--) {

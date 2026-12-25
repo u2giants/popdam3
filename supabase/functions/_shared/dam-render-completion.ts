@@ -6,7 +6,7 @@ export const THUMBNAIL_PERSISTENCE_FAILED = "thumbnail_persistence_failed";
 
 export interface DamRenderCompletionWriter {
   completeInFlight(fields: Record<string, unknown>): PromiseLike<DbWriteResult>;
-  readJob(): PromiseLike<{ status: string; error_message: string | null } | null>;
+  readJob(): PromiseLike<{ status: string | null; error_message: string | null } | null>;
   saveThumbnail(): PromiseLike<DbWriteResult>;
   // Must match the exact completion timestamp as well as completed status.
   failOwnCompletion(reason: string, completedAt: string): PromiseLike<DbWriteResult>;

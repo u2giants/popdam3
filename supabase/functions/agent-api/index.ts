@@ -58,6 +58,7 @@ import { isExcludedRelativePath, isJunkFile, isJunkPrefix } from "../_shared/pat
 import { talentLikenessFromFilename } from "../_shared/talent-likeness.ts";
 import { corsServe, err, json } from "../_shared/http.ts";
 import { serviceClient } from "../_shared/service-client.ts";
+import type { Database, Json } from "../_shared/typed-client.ts";
 import { centralKeyError, loadCentralPopdamKeys } from "../_shared/shared-ai-config.ts";
 import {
   contentChanged,
@@ -131,6 +132,11 @@ import {
   VERSIONS_RESULT_KEY,
 } from "../_shared/snapshot-requests.ts";
 
+// A misspelled column in a row built from these is a type error (#2109).
+type Tables = Database["public"]["Tables"];
+type AssetInsert = Tables["assets"]["Insert"];
+type AssetUpdate = Tables["assets"]["Update"];
+
 // ── Agent auth via x-agent-key ──────────────────────────────────────
 
 /** Log a 401 without ever recording keys, pairing codes, or deploy keys. */
@@ -191,7 +197,7 @@ async function readRequest(db: ReturnType<typeof serviceClient>, key: string): P
 }
 
 async function saveRequest(db: ReturnType<typeof serviceClient>, key: string, value: Record<string, unknown>): Promise<void> {
-  okOrThrow(await db.from("admin_config").upsert({ key, value, updated_at: new Date().toISOString() }, { onConflict: "key" }), key);
+  okOrThrow(await db.from("admin_config").upsert({ key, value: value as NonNullable<Json>, updated_at: new Date().toISOString() }, { onConflict: "key" }), key);
 }
 
 // ── Route: register ─────────────────────────────────────────────────
@@ -217,7 +223,7 @@ async function handleRegister(req: Request, body: Record<string, unknown>) {
   }
 
   const db = serviceClient();
-  const update: Record<string, unknown> = { last_heartbeat: new Date().toISOString() };
+  const update: Tables["agent_registrations"]["Update"] = { last_heartbeat: new Date().toISOString() };
   if (agentName !== auth.agentName) {
     const { data: clash, error: clashErr } = await db
       .from("agent_registrations")
@@ -609,7 +615,7 @@ async function handleHeartbeat(
     return !result.error;
   };
   const claim = async (key: string, value: Record<string, unknown>): Promise<boolean> =>
-    saved(key, await db.from("admin_config").upsert({ key, value, updated_at: new Date().toISOString() }));
+    saved(key, await db.from("admin_config").upsert({ key, value: value as NonNullable<Json>, updated_at: new Date().toISOString() }));
 
   if (startsScan) {
     let claimed = true;
@@ -736,7 +742,7 @@ async function handleHeartbeat(
     const next = pdfBackfillAfterRecheck(finishedBackfill, remaining, checkedAt);
     // Only move the finished run we read: a newer manual Start has another completed_at.
     let move = db.from("admin_config")
-      .update({ value: next, updated_at: checkedAt.toISOString() })
+      .update({ value: next as NonNullable<Json>, updated_at: checkedAt.toISOString() })
       .eq("key", "PDF_BACKFILL")
       .eq("value->>status", "completed");
     move = typeof finishedBackfill.completed_at === "string"
@@ -1004,8 +1010,8 @@ async function handleHeartbeat(
 function buildSkuFields(
   parsed: ParsedSku | null,
   licensing: LicensingResolution,
-): Record<string, unknown> {
-  const skuFields: Record<string, unknown> = parsed
+): AssetUpdate {
+  const skuFields: AssetUpdate = parsed
     ? {
       sku: parsed.sku,
       mg01_code: parsed.mg01_code,
@@ -1208,7 +1214,9 @@ async function handleIngest(
   const nasInoRaw = body.nas_ino;
   const nasIno = (typeof nasInoRaw === "string" || typeof nasInoRaw === "number") && /^\d{1,20}$/.test(String(nasInoRaw)) ? String(nasInoRaw) : null;
   // The API returns the stored number as a number; as text, equal numbers match and nothing is rewritten (#2207).
-  const newNasIno = (stored: unknown) => (nasIno && String(stored ?? "") !== nasIno ? { nas_ino: nasIno } : {});
+  // Sent as text so a bigint keeps every digit; the generated type only knows number.
+  const nasInoColumn = nasIno as unknown as number;
+  const newNasIno = (stored: unknown) => (nasIno && String(stored ?? "") !== nasIno ? { nas_ino: nasInoColumn } : {});
   const contentSha256 = optionalString(body, "content_sha256") || null;
   const thumbnailUrl = optionalString(body, "thumbnail_url");
   // Hi-res AI tagging rendition (popdam3#1272). Replaced with every new
@@ -1292,7 +1300,9 @@ async function handleIngest(
       nas_ino: nasIno,
       content_sha256: contentSha256,
     };
-    const tierCandidates = async (filters: Array<[string, unknown]>): Promise<Array<{ id: string; relative_path: string } & Record<string, unknown>>> => {
+    const tierCandidates = async (
+      filters: Array<["nas_volume" | "nas_ino" | "content_sha256", string]>,
+    ): Promise<Array<{ id: string; relative_path: string } & Record<string, unknown>>> => {
       let query = db.from("assets").select("*").eq("is_deleted", false).neq("relative_path", relativePath);
       for (const [column, value] of filters) query = query.eq(column, value);
       const { data, error } = await query.limit(2);
@@ -1335,7 +1345,7 @@ async function handleIngest(
     if (licensing.is_licensed != null) reDerived.is_licensed = licensing.is_licensed;
 
     // Thumbnail logic: protect existing working thumbnails from being overwritten by errors
-    const thumbMove: Record<string, unknown> = {};
+    const thumbMove: AssetUpdate = {};
     if (thumbnailUrl) {
       thumbMove.thumbnail_url = thumbnailUrl;
       thumbMove.hires_url = hiresUrl;
@@ -1350,7 +1360,7 @@ async function handleIngest(
       }
     }
 
-    const moveUpdates: Record<string, unknown> = {
+    const moveUpdates: AssetUpdate = {
       relative_path: relativePath,
       filename,
       modified_at: modifiedAt,
@@ -1402,7 +1412,7 @@ async function handleIngest(
     // Thumbnail update logic:
     // - If incoming has a thumbnailUrl, ALWAYS overwrite (successful generation)
     // - If incoming has only a thumbnailError, only set it if there's no existing working thumbnail
-    const thumbnailFields: Record<string, unknown> = {};
+    const thumbnailFields: AssetUpdate = {};
     if (thumbnailUrl) {
       // Always overwrite with a working thumbnail
       thumbnailFields.thumbnail_url = thumbnailUrl;
@@ -1443,10 +1453,10 @@ async function handleIngest(
       revivedAt = revivalSeenAt(lastHistory, existingByPath.last_seen_at, Date.now());
     }
 
-    const updateFields: Record<string, unknown> = {
+    const updateFields: AssetUpdate = {
       ...(revivedAt ? { is_deleted: false } : {}),
       filename,
-      file_type: fileType,
+      file_type: fileType as AssetInsert["file_type"],
       file_size: fileSize,
       ...(pictureOutOfDate ? PICTURE_OUT_OF_DATE : knownDimensions(width, height)),
       modified_at: modifiedAt,
@@ -1511,10 +1521,10 @@ async function handleIngest(
 
   // ── 3) New asset ──
 
-  const newAssetRow: Record<string, unknown> = {
+  const newAssetRow: AssetInsert = {
     relative_path: relativePath,
     filename,
-    file_type: fileType,
+    file_type: fileType as AssetInsert["file_type"],
     file_size: fileSize,
     width,
     height,
@@ -1527,7 +1537,7 @@ async function handleIngest(
     ...(hiresUrl ? { hires_url: hiresUrl } : {}),
     thumbnail_error: thumbnailError,
     ...(nasVolume ? { nas_volume: nasVolume } : {}),
-    ...(nasIno ? { nas_ino: nasIno } : {}),
+    ...(nasIno ? { nas_ino: nasInoColumn } : {}),
     ...("content_sha256" in body ? { content_sha256: contentSha256 } : {}),
     workflow_status: derived.workflow_status,
     is_licensed: derived.is_licensed,
@@ -1626,7 +1636,7 @@ async function handleRetireStaleAsset(body: Record<string, unknown>) {
     if (error) return err(error.message, 500);
     if (tags?.length) {
       const { error: insertError } = await db.from("asset_tags").insert(
-        tags.map((t: Record<string, unknown>) => ({ ...t, asset_id: survivorId })),
+        tags.map((t) => ({ ...t, asset_id: survivorId })),
       );
       if (insertError) return err(insertError.message, 500);
     }
@@ -1642,7 +1652,7 @@ async function handleRetireStaleAsset(body: Record<string, unknown>) {
     if (linkError) return err(linkError.message, 500);
     if (links?.length) {
       const { error: insertError } = await db.from("asset_characters").insert(
-        links.map((l: Record<string, unknown>) => ({ ...l, asset_id: survivorId })),
+        links.map((l) => ({ ...l, asset_id: survivorId })),
       );
       if (insertError) return err(insertError.message, 500);
     }
@@ -1711,11 +1721,11 @@ const ALLOWED_UPDATE_FIELDS = [
   "design_ref",
   "design_style",
   "pdf_page2_url",
-];
+] as const satisfies ReadonlyArray<keyof AssetUpdate>;
 
 async function handleUpdateAsset(body: Record<string, unknown>) {
   const assetId = requireString(body, "asset_id");
-  const updates: Record<string, unknown> = {};
+  const updates: Partial<Record<typeof ALLOWED_UPDATE_FIELDS[number], unknown>> = {};
 
   for (const field of ALLOWED_UPDATE_FIELDS) {
     if (body[field] !== undefined) {
@@ -1731,7 +1741,7 @@ async function handleUpdateAsset(body: Record<string, unknown>) {
   const saved = await writeWithRetry(() =>
     db
       .from("assets")
-      .update(updates)
+      .update(updates as AssetUpdate)
       .eq("id", assetId)
   );
 
@@ -1798,7 +1808,7 @@ async function handleScanProgress(body: Record<string, unknown>, agentId: string
 
   const { error } = await db.from("admin_config").upsert({
     key: "SCAN_PROGRESS",
-    value: progressValue,
+    value: progressValue as NonNullable<Json>,
     updated_at: new Date().toISOString(),
   });
 
@@ -1816,7 +1826,7 @@ async function handleScanProgress(body: Record<string, unknown>, agentId: string
       okOrThrow(
         await db.from("admin_config").upsert({
           key: SCAN_HISTORY_KEY,
-          value: appendScanHistory(historyRow?.value, entry),
+          value: appendScanHistory(historyRow?.value, entry) as unknown as NonNullable<Json>,
           updated_at: new Date().toISOString(),
         }, { onConflict: "key" }),
         "the scan history",
@@ -2023,7 +2033,7 @@ async function handleClaimRender(body: Record<string, unknown>, agentId: string)
 
   // Fetch asset details for all claimed jobs. A failure leaves them claimed until the
   // lease expires; answering without a path makes the agent report the render as failed.
-  const assetIds = claimedJobs.map((j: Record<string, unknown>) => j.asset_id);
+  const assetIds = claimedJobs.map((j) => j.asset_id);
   const assets = rowOrThrow(
     await db
       .from("assets")
@@ -2933,7 +2943,7 @@ async function handleCompleteSiblingScan(body: Record<string, unknown>) {
 
   const { error: updErr } = await db
     .from("admin_config")
-    .update({ value: newVal, updated_at: new Date().toISOString() })
+    .update({ value: newVal as NonNullable<Json>, updated_at: new Date().toISOString() })
     .eq("key", configKey);
 
   if (updErr) return err(updErr.message, 500);
@@ -3036,7 +3046,7 @@ async function handleReportHygieneFindings(body: Record<string, unknown>) {
         check_type: f.check_type as string,
         severity: (f.severity as string) || "warning",
         status: "open",
-        details: f.details || {},
+        details: (f.details || {}) as NonNullable<Json>,
         scan_session_id: sessionId,
         found_by_agent: (f.found_by_agent as string) || null,
       }));
@@ -3101,7 +3111,7 @@ async function handleReportHygieneFindings(body: Record<string, unknown>) {
     // The findings above are saved; only the progress figures are at stake.
     const { error: progressErr } = await db.from("admin_config").upsert({
       key: "HYGIENE_SCAN_REQUEST",
-      value: merged,
+      value: merged as NonNullable<Json>,
       updated_at: new Date().toISOString(),
     }, { onConflict: "key" });
     if (progressErr) console.warn(`[report-hygiene-findings] progress not saved: ${progressErr.message}`);
@@ -3880,10 +3890,11 @@ async function handleCompleteStyleGuidePdfText(body: Record<string, unknown>) {
       p_style_guide_file_id: fileId,
       p_content_identity: identity,
       p_status: status,
-      p_method: optionalString(result, "extraction_method"),
+      // These three may be null; the generated type only knows "left out".
+      p_method: optionalString(result, "extraction_method") as string,
       p_page_count: typeof result.page_count === "number" ? result.page_count : undefined,
-      p_text: status === "extracted" ? optionalString(result, "extracted_text") : undefined,
-      p_reason: terminalReason,
+      p_text: status === "extracted" ? optionalString(result, "extracted_text") as string : undefined,
+      p_reason: terminalReason as string,
     });
     if (error) return err(`complete_style_guide_pdf_text_v2 failed: ${error.message}`, 500);
     if (data === true) accepted++;
@@ -3905,7 +3916,7 @@ async function handleCompleteStyleGuidePdfText(body: Record<string, unknown>) {
 
 // Compare the entire snapshot so a pause, concurrent request or progress update cannot be overwritten.
 async function savePdfClaim(db: ReturnType<typeof serviceClient>, previous: Record<string, unknown>, next: Record<string, unknown>) {
-  const { data, error } = await db.from("admin_config").update({ value: next, updated_at: new Date().toISOString() })
+  const { data, error } = await db.from("admin_config").update({ value: next as NonNullable<Json>, updated_at: new Date().toISOString() })
     .eq("key", "PDF_BACKFILL").eq("value", JSON.stringify(previous)).select("key");
   if (error) return err("PDF claim could not be saved", 503);
   return data?.length ? null : err("PDF claim changed", 409);
@@ -4053,7 +4064,7 @@ async function handleCompletePdfBackfillBatch(body: Record<string, unknown>) {
       "the item numbers",
     );
 
-    const skuMap = new Map((skuRows || []).map((r: { id: string; sku: string }) => [r.id, r.sku]));
+    const skuMap = new Map((skuRows || []).map((r) => [r.id, r.sku]));
 
     const filesUsedRows: { sku: string; file_name: string; source: string }[] = [];
     for (const r of resultsWithText) {
@@ -4119,7 +4130,7 @@ async function handleCompletePdfBackfillBatch(body: Record<string, unknown>) {
   const { error: bfCfgErr } = await db.rpc("admin_config_apply_counters", {
     p_key: "PDF_BACKFILL",
     p_increments: { processed: committedCount, files_used_added: filesUsedAdded, stats: statsDelta },
-    p_set: bfSet,
+    p_set: bfSet as Json,
   });
   if (bfCfgErr) return err(`PDF_BACKFILL progress update failed: ${bfCfgErr.message}`, 500);
 
@@ -4143,7 +4154,7 @@ async function completePdfRescanBatch(db: ReturnType<typeof serviceClient>, resu
       fields: text ? parsePdfSheetFields(text, r.filename as string) : null,
     };
   });
-  const { data: committed, error: commitErr } = await db.rpc("commit_pdf_rescan_batch", { p_rows: rows });
+  const { data: committed, error: commitErr } = await db.rpc("commit_pdf_rescan_batch", { p_rows: rows as Json });
   if (commitErr) return err(`commit_pdf_rescan_batch failed: ${commitErr.message}`, 500);
   const stats = (committed ?? {}) as Record<string, number>;
 
@@ -4172,7 +4183,7 @@ async function completePdfRescanBatch(db: ReturnType<typeof serviceClient>, resu
   const { error: cfgErr } = await db.rpc("admin_config_apply_counters", {
     p_key: "PDF_BACKFILL",
     p_increments: { processed: rows.length, files_used_added: stats.files_used_added ?? 0, stats },
-    p_set: bfSet,
+    p_set: bfSet as Json,
   });
   if (cfgErr) return err(`PDF_BACKFILL progress update failed: ${cfgErr.message}`, 500);
   return json({ ok: true, remaining });
@@ -4699,7 +4710,7 @@ async function handleReportCheckinVerification(body: Record<string, unknown>) {
   let deadlineAt = checkout.verify_deadline_at as string | null;
   let resolveAt = checkout.verify_resolve_at as string | null;
   const lastAttempt = checkout.verify_last_attempt_at as string | null;
-  const deadlineShift: Record<string, unknown> = { verify_last_attempt_at: nowIso };
+  const deadlineShift: Tables["asset_checkouts"]["Update"] = { verify_last_attempt_at: nowIso };
   if (lastAttempt) {
     const gap = nowMs - new Date(lastAttempt).getTime();
     if (gap > VERIFY_FREEZE_GAP_MS) {
@@ -4721,7 +4732,7 @@ async function handleReportCheckinVerification(body: Record<string, unknown>) {
     // Now that the file is confirmed on disk, advance the asset's canonical state. Do it
     // before the checkout is released: once "complete", a repeated report does nothing.
     if (finalHash || finalSize) {
-      const assetUpdate: Record<string, unknown> = { updated_at: nowIso };
+      const assetUpdate: AssetUpdate = { updated_at: nowIso };
       if (finalHash) {
         const stored = rowOrThrow(
           await db.from("assets").select("quick_hash").eq("id", checkout.asset_id).maybeSingle(),
@@ -4801,7 +4812,7 @@ async function handleReportCheckinVerification(body: Record<string, unknown>) {
   const detail = (body.detail as string | undefined)?.slice(0, 500) ??
     (outcome === "mismatch" ? "On-disk hash did not match the uploaded file" : "File has not fully arrived on the Synology yet");
 
-  const update: Record<string, unknown> = {
+  const update: Tables["asset_checkouts"]["Update"] = {
     ...deadlineShift,
     verify_attempts: (checkout.verify_attempts ?? 0) + 1,
     verify_error: detail,
