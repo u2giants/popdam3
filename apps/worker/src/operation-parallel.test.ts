@@ -108,6 +108,9 @@ for (const [why, first, second] of [
   ...DELETES_NEW_TAGS,
   ["that would save a PDF result without its group", PDF, RELINK],
   ["that would save a PDF result without its group", RELINK, PDF],
+  ...["erp-enrichment", REPROCESS, "backfill-sku-names"].flatMap((job) => [
+    ["that writes the same group fields", "rebuild-style-groups", job], ["that writes the same group fields", job, "rebuild-style-groups"],
+  ] as const),
 ] as const) {
   for (const status of ["running", "queued", "interrupted"] as const) {
     test(`${second} (${status}), a job ${why}, is not started beside ${first}, nor called stuck`, async (t) => {
