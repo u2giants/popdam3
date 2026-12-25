@@ -24,12 +24,12 @@ A fresh session starts at the first open row.
 | 1 | Repair the backfill button | ✅ live | lead-only | #2449, 8:43 AM EST, December 25, 2026 |
 | 2 | Fail a test when a job has no handler | ✅ live | helper-ok | #2449, `operation-registry.test.ts` |
 | 3 | Build the shared table | ✅ live | lead-only | #2457, 8:57 AM EST, December 25, 2026 |
-| 4 | Use the table in the worker | 🔄 in review | lead-only | #2464 |
-| 5 | Use the same resume rule in the browser | 🔄 in review | helper-ok | #2464, `resume-positions.json` |
-| 6 | Rewrite the guide | 🔄 in review | helper-ok | #2464; the unused server action goes after the live proof |
+| 4 | Use the table in the worker | ✅ live | lead-only | #2464, 9:46 AM EST, December 25, 2026 |
+| 5 | Use the same resume rule in the browser | ✅ live | helper-ok | #2464, `resume-positions.json` |
+| 6 | Rewrite the guide | ✅ merged | helper-ok | #2464; the unused server action goes after the live proof |
 | 7 | Prove it live | ⛔ waiting for approval | lead-only | request and counts are on the issue |
 
-Added in step 2, agreed by the coordinator: five of the six jobs that never continued after an interruption now do, and "Reprocess Metadata" adds up its counts. `cleanup-mega-group-tags` keeps starting over, because it deletes tags.
+Added in step 2, agreed by the coordinator (#2466): five of the six jobs that never continued after an interruption now do, and "Reprocess Metadata" adds up its counts. `cleanup-mega-group-tags` keeps starting over, because it deletes tags.
 
 - [ ] live proof
 
