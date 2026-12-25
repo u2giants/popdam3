@@ -404,20 +404,22 @@ async function handlePrepareCheckin(req: Request): Promise<Response> {
 
   const db = typedServiceClient();
 
-  const readCheckout = async () => rowOrThrow(
-    await db
-      .from("asset_checkouts")
-      .select("*, assets(id, filename, relative_path, quick_hash, file_size)")
-      .eq("id", checkout_id)
-      .eq("user_id", userId)
-      .maybeSingle(),
-    "the checkout",
-  );
+  const readCheckout = async () =>
+    rowOrThrow(
+      await db
+        .from("asset_checkouts")
+        .select("*, assets(id, filename, relative_path, quick_hash, file_size)")
+        .eq("id", checkout_id)
+        .eq("user_id", userId)
+        .maybeSingle(),
+      "the checkout",
+    );
 
   const checkout = await readCheckout();
   if (!checkout) return err("Checkout not found or not owned by you", 404);
   // A lost reply can leave the Helper without instructions for a queued snapshot.
-  const matchesPreparation = (row: Awaited<ReturnType<typeof readCheckout>>) => row?.status === "checkin_queued" &&
+  const matchesPreparation = (row: Awaited<ReturnType<typeof readCheckout>>) =>
+    row?.status === "checkin_queued" &&
     typeof snapshot_hash === "string" && snapshot_hash.length > 0 && snapshot_hash === row.checkin_hash &&
     typeof snapshot_size === "number" && snapshot_size === row.checkin_size;
   const replay = matchesPreparation(checkout);
