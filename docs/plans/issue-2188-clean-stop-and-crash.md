@@ -21,13 +21,13 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Prove the problem in tests | ⬜ open | lead-only | none yet |
-| 2 | Stop between batches | ⬜ open | lead-only | none yet |
-| 3 | Give it time to stop | ⬜ open | lead-only | none yet |
-| 4 | Close the overlap, if step 1 shows it is real | ⬜ open | lead-only | none yet |
-| 5 | Restart after an uncaught exception | ⬜ open | lead-only | none yet |
-| 6 | Handle failures of background commands | ⬜ open | helper-ok | none yet |
-| 7 | Prove it live | ⬜ open | lead-only | none yet |
+| 1 | Prove the problem in tests | ✅ done | lead-only | [#2242](https://github.com/u2giants/popdam3/pull/2242): the old loop ran all 50 batches after a stop, and two workers did one 50-batch job twice |
+| 2 | Stop between batches | ✅ done | lead-only | [#2242](https://github.com/u2giants/popdam3/pull/2242), live December 24, 2026, 9:10 PM EST |
+| 3 | Give it time to stop | ✅ done | lead-only | [#2242](https://github.com/u2giants/popdam3/pull/2242): 600 seconds to finish and no overlap, both read back from Railway; the longest measured batch was 270 seconds |
+| 4 | Close the overlap, if step 1 shows it is real | ✅ done | lead-only | [#2242](https://github.com/u2giants/popdam3/pull/2242): it was real. Saves check the revision, and a new worker waits for the old one to leave |
+| 5 | Restart after an uncaught exception | 🟡 bridge not installed | lead-only | Worker [#2255](https://github.com/u2giants/popdam3/pull/2255) live December 25, 2026, 12:06 AM EST; Windows [#2256](https://github.com/u2giants/popdam3/pull/2256) live December 24, 10:13 PM EST; the bridge installs 1.17.22 on December 26 or later |
+| 6 | Handle failures of background commands | 🟡 bridge not installed | helper-ok | [#2241](https://github.com/u2giants/popdam3/pull/2241): Windows live December 24, 8:22 PM EST; the bridge gets it with 1.17.22 |
+| 7 | Prove it live | 🟡 in progress | lead-only | Worker handover with a job running proved December 25, 2026, 12:06 AM EST, on the issue. Left: the bridge install, and one day of watching each agent |
 
 - [ ] live proof
 
@@ -201,7 +201,7 @@ N/A for outside input: this handles signals and faults, not data. The hostile si
 
 **Done when:**
 
-- [ ] A stop during a long job ends within the drain time with the batch saved.
+- [x] A stop during a long job ends within the drain time with the batch saved.
 - [ ] An uncaught exception restarts each program; a rejection does not.
 - [ ] Every background command logs its failure by name.
 - [ ] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
