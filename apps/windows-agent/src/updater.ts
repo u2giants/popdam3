@@ -21,15 +21,14 @@ import { logger } from "./common/logger.js";
 import * as api from "./api-client";
 import {
   existsSync, renameSync, unlinkSync, mkdirSync,
-  rmSync, createWriteStream, statSync,
+  rmSync, statSync,
 } from "node:fs";
 import { writeFile, readFile, mkdir } from "node:fs/promises";
-import { pipeline } from "node:stream/promises";
-import { Readable } from "node:stream";
 import { createHash } from "node:crypto";
 import { execSync, spawn } from "node:child_process";
 import path from "node:path";
 import { assertTrustedDownloadUrl, assertTrustedFinalUrl, normalizeChecksum } from "./update-guard";
+import { downloadToFile } from "./download";
 import { releaseNeedsInstaller } from "./runtime-id";
 
 // ── Types ──────────────────────────────────────────────────────
@@ -319,15 +318,7 @@ async function applyUpdate(info: UpdateInfo, agentId: string): Promise<void> {
 
     // 1. Download dist.zip
     logger.info("Downloading update...", { url: info.download_url });
-    const res = await fetch(info.download_url);
-    if (!res.ok || !res.body) {
-      throw new Error(`Download failed: ${res.status} ${res.statusText}`);
-    }
-    if (res.url) assertTrustedFinalUrl(res.url);
-
-    const ws = createWriteStream(zipPath);
-    const nodeStream = Readable.fromWeb(res.body as import("stream/web").ReadableStream);
-    await pipeline(nodeStream, ws);
+    await downloadToFile(info.download_url, zipPath, assertTrustedFinalUrl);
 
     const zipSize = statSync(zipPath).size;
     logger.info("Download complete", { size: `${(zipSize / 1024).toFixed(0)} KB` });

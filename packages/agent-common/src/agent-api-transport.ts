@@ -7,8 +7,9 @@
  * One engine, two deployment policies (#708):
  *   - bridge agent (Docker/Synology): maxAttempts 5 with exponential backoff
  *     on 5xx and network errors, hard 30s default timeout per request.
- *   - Windows render agent: single-shot (maxAttempts 1) with an OPTIONAL
- *     timeout — call sites that pass none run with no AbortSignal at all.
+ *   - Windows render agent: single-shot (maxAttempts 1), 30s default timeout
+ *     and longer ones for named slow actions (#2187). It had no limit before,
+ *     so one silent connection held the check-in for about 5 minutes.
  *
  * The endpoint surfaces (which actions each agent calls) stay per-agent in
  * apps/<agent>/src/api-client.ts; only the transport lives here.
@@ -26,8 +27,8 @@ export interface AgentApiTransportOptions {
    * (bridge); 1 = single-shot (Windows). 4xx is never retried either way.
    */
   maxAttempts: number;
-  /** Timeout applied when a call site passes none. undefined = no AbortSignal. */
-  defaultTimeoutMs?: number;
+  /** Timeout applied when a call site passes none. */
+  defaultTimeoutMs: number;
   /** Base for the exponential retry delay (min 5s cap). Tests shrink this. */
   retryBaseDelayMs?: number;
 }
@@ -84,7 +85,7 @@ export function createAgentApiTransport(options: AgentApiTransportOptions): Agen
     attempts: number = maxAttempts,
   ): Promise<Record<string, unknown>> {
     const body = JSON.stringify({ action, ...payload });
-    const effectiveTimeoutMs = timeoutMs === undefined ? options.defaultTimeoutMs : timeoutMs;
+    const effectiveTimeoutMs = timeoutMs ?? options.defaultTimeoutMs;
     let lastError: Error | null = null;
 
     for (let attempt = 1; attempt <= attempts; attempt++) {
@@ -97,7 +98,7 @@ export function createAgentApiTransport(options: AgentApiTransportOptions): Agen
           },
           body,
           // hard timeout per request — prevents hung connections stalling the scan
-          signal: effectiveTimeoutMs === undefined ? undefined : AbortSignal.timeout(effectiveTimeoutMs),
+          signal: AbortSignal.timeout(effectiveTimeoutMs),
         });
 
         if (!res.ok) {
@@ -131,10 +132,12 @@ export function createAgentApiTransport(options: AgentApiTransportOptions): Agen
         // Re-throw already-formatted errors (4xx or data.ok === false)
         if (e instanceof Error && e.message.startsWith("agent-api")) throw e;
         // Network error — retry
-        lastError = e as Error;
+        lastError = e instanceof Error && e.name === "TimeoutError"
+          ? new Error(`agent-api ${action} did not answer within ${effectiveTimeoutMs / 1000} seconds`)
+          : e as Error;
         if (attempt < attempts) {
           const delay = Math.min(5000, baseDelay * Math.pow(2, attempt - 1));
-          logger.warn(`agent-api ${action} network error, retrying in ${delay}ms (attempt ${attempt}/${attempts})`, { error: (e as Error).message });
+          logger.warn(`agent-api ${action} network error, retrying in ${delay}ms (attempt ${attempt}/${attempts})`, { error: lastError.message });
           await new Promise((r) => setTimeout(r, delay));
         }
       }
