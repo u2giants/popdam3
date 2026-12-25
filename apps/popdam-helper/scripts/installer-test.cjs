@@ -384,10 +384,8 @@ async function macReinstall([program, oldApp, newApp]) {
   await until("the Helper starts, or macOS asks a question", 90, async () => (await helperVersion()) || asked());
   await sleep(3000);
   if (!(await helperVersion())) {
-    // Nobody can answer it here. The key stays in the keychain; only the program reading it is new.
-    say("  macOS asks the user to let the new version read the saved sign-in");
     spawnSync("pkill", ["-9", "-f", installed]); // it cannot close while it waits for the answer
-    return;
+    throw new Error("macOS password access blocked verification of sign-in, saved uploads and editing after reinstall");
   }
   startHelper("popdam://open");
   say("  now on", await helperVersion());
@@ -553,14 +551,20 @@ async function update([oldDir, newDir, nextDir, only]) {
     feedDir = newDir;
     feedHits = 0;
     const hold = await holdFile(900);
+    const from = helperLog().length;
     startHelper();
     await until("the installer runs", 120, () => running(SETUP));
     await until("the installer gives up", 180, () => !running(SETUP));
     await until("the Helper is open again", 60, helperVersion);
-    const hits = feedHits;
-    await sleep(30000);
+    if (oldV === "1.4.29") {
+      const hits = feedHits;
+      await sleep(30000);
+      assert(feedHits === hits, "it does not start the same update again");
+    } else {
+      // 1.4.30 checks immediately and delays only the installation.
+      await until("it waits before trying again", 120, () => helperLog().slice(from).includes("waiting before the next try"));
+    }
     assert((await helperVersion()) === oldV && !running(SETUP), `${oldV} is open and working`);
-    assert(feedHits === hits, "it does not start the same update again");
     hold.kill();
     // The next start of the Helper tries again and succeeds.
     await stopHelper();
