@@ -21,9 +21,9 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | List what will break | ⬜ open | lead-only | none yet |
-| 2 | Check that staff computers are new enough | ⬜ open | lead-only | none yet |
-| 3 | Upgrade and test | ⬜ open | lead-only | none yet |
+| 1 | List what will break | ✅ done | lead-only | [list on the issue](https://github.com/u2giants/popdam3/issues/2186#issuecomment-8054600617) |
+| 2 | Check that staff computers are new enough | ✅ done | lead-only | Same comment. Windows unchanged; the one registered Mac never updates by itself, and its system version is unknown |
+| 3 | Upgrade and test | 🟡 in review | lead-only | [#2330](https://github.com/u2giants/popdam3/pull/2330), Electron 45.8.2, Helper 1.4.31 |
 | 4 | Replace Node 20 in the other workflows | ⬜ open | helper-ok | none yet |
 | 5 | Notice the next one in time | ⬜ open | helper-ok | none yet |
 | 6 | Prove it live | ⬜ open | lead-only | none yet |

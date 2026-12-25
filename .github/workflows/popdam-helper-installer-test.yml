@@ -77,10 +77,17 @@ jobs:
           path: apps/popdam-helper/release/POP-DAM-Helper-Mac-x64.dmg
           retention-days: 7
       - name: Install and test
+        env: &mac-env
+          GH_TOKEN: ${{ github.token }}
         run: &mac-test |
-          hdiutil attach -nobrowse -mountpoint /tmp/helper release/POP-DAM-Helper-Mac-*"$(uname -m | sed s/x86_64/x64/)".dmg
+          arch="$(uname -m | sed s/x86_64/x64/)"
+          hdiutil attach -nobrowse -mountpoint /tmp/helper "release/POP-DAM-Helper-Mac-$arch.dmg"
           cp -R "/tmp/helper/POP DAM Helper.app" /Applications/
-          node scripts/installer-test.cjs features "/Applications/POP DAM Helper.app/Contents/MacOS/POP DAM Helper"
+          program="/Applications/POP DAM Helper.app/Contents/MacOS/POP DAM Helper"
+          node scripts/installer-test.cjs features "$program"
+          gh release download "popdam-helper-v$OLD_VERSION" --repo "$GITHUB_REPOSITORY" --dir release-old -p "*-$arch.dmg"
+          hdiutil attach -nobrowse -mountpoint /tmp/helper-old "release-old/POP-DAM-Helper-Mac-$arch.dmg"
+          node scripts/installer-test.cjs mac-reinstall "$program" "/tmp/helper-old/POP DAM Helper.app" "/tmp/helper/POP DAM Helper.app"
 
   mac-intel:
     name: Intel Mac test
@@ -99,4 +106,5 @@ jobs:
           name: mac-intel-installer
           path: apps/popdam-helper/release
       - name: Install and test
+        env: *mac-env
         run: *mac-test

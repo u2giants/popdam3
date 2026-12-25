@@ -264,6 +264,15 @@ rules. `npm run lint` at the repo root also covers `apps/popdam-helper/src`.
 
 ---
 
+## Runtime and oldest supported computers (#2186)
+
+The Helper runs on **Electron 45** (from 1.4.31), which gets security fixes until April 27, 2027; Electron supports only its three newest versions. Builds use Node 24, the version Electron 45 carries, in `publish-popdam-helper.yml`, `popdam-helper-installer-test.yml` and the `helper-typecheck` job in `ci.yml`. Keep the three the same.
+
+- **Computers:** Windows 10 or later; a Mac needs macOS 13 or later. The server record holds no system version.
+- **Before Electron 46:** `credentials.ts` uses `safeStorage` methods that 46 removes. Move it to the `...Async` ones; they read what is already stored.
+- **Mac notifications:** since Electron 42, macOS refuses notifications from an unsigned app. `showNotification` in `tray.ts` then shows the same text through macOS's script tool.
+- **Package updates:** `npm audit fix` can quietly install an older `electron-updater`. Check that its version did not go down.
+
 ## Auto-update
 
 The `publish` block in `electron-builder.yml` points to the GitHub release and `main.ts` calls `autoUpdater.checkForUpdatesAndNotify()` after app startup. The updater path uses **`electron-updater`, which only supports the NSIS (Windows) / DMG (macOS) targets** — do **not** switch the Windows target to MSI to solve install/uninstall issues, it would break auto-update.
