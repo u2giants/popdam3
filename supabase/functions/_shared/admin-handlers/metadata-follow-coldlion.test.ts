@@ -54,6 +54,12 @@ describe("files follow ColdLion", () => {
     }
   });
 
+  it("keeps the licensing when the latest submissions name another Property", async () => {
+    const { writes, result } = run([file(1, { submission_differs: true })]);
+    await result;
+    expect(writes[0].updates).toEqual({ division_code: "SP001", division_name: "Spruce Lic" });
+  });
+
   it("writes nothing when the resolved answer is what the file has", async () => {
     const { writes, result } = run([file(1, { division_code: "SP001" })], { ...coldLion, property_id: "mickey" });
     expect(await result).toMatchObject({ updated: 0 });

@@ -108,11 +108,14 @@ export async function fillMissingLicensing(body: Record<string, unknown>, db: Ty
  * corrects items later, so compare every file that has an item number with its item and
  * write what differs (popcre/shared-db#8411). A blank or doubtful ColdLion answer never
  * replaces a value, and an item listed more than once in ColdLion is left alone.
+ * The licensor's submission outranks ColdLion (owner ruling 6.50): when the latest ones
+ * all name another Property that has a code, licensing is not touched. The nightly
+ * rebuild of Style Groups in shared-db uses the same test.
  */
 export const FOLLOW_COLDLION_MODE = "follow-coldlion";
 const FOLLOW_PAGE = 500;
 const FOLLOW_COLUMNS = ["division_code", "licensor_id", "property_id"] as const;
-type FollowRow = Pick<AssetRow, "id" | "sku" | typeof FOLLOW_COLUMNS[number]> & { cl_division: string };
+type FollowRow = Pick<AssetRow, "id" | "sku" | typeof FOLLOW_COLUMNS[number]> & { cl_division: string; submission_differs: boolean };
 
 export function followColdLionSql(after: string | null): string {
   if (after !== null && !UUID_RE.test(after)) throw new Error("after_id must be a UUID");
@@ -124,14 +127,30 @@ export function followColdLionSql(after: string | null): string {
       SELECT i.style_number, min(i.division_code) AS division_code, min(i.licensor_code) AS licensor_code, min(i.property_code) AS property_code
       FROM api.plm_item_list i WHERE i.style_number = ANY (ARRAY(SELECT DISTINCT sku FROM page))
       GROUP BY i.style_number HAVING count(*) = 1
-    ), differs AS (
-      SELECT p.*, item.division_code AS cl_division FROM page p
-      JOIN item ON item.style_number = p.sku
+    ), submitted AS (
+      SELECT style_code, min(properties[1]) AS property_name FROM (
+        SELECT s.style_code, s.properties, rank() OVER (PARTITION BY s.style_code ORDER BY s.submission_year DESC) AS age
+        FROM plm.licensor_submission_pdf s
+        JOIN plm.licensor_submission_pdf_capture c ON c.id = s.capture_id AND c.status = 'complete'
+        WHERE s.style_code = ANY (ARRAY(SELECT style_number FROM item)) AND s.submission_year IS NOT NULL AND cardinality(s.properties) > 0
+      ) latest
+      WHERE age = 1 GROUP BY style_code
+      HAVING count(DISTINCT lower(properties[1])) = 1 AND max(cardinality(properties)) = 1
+    ), answer AS (
+      SELECT item.style_number, item.division_code, l.id AS licensor_id, pr.id AS property_id,
+        EXISTS (SELECT 1 FROM submitted JOIN core.property sp ON sp.licensor_id = l.id AND lower(sp.name) = lower(submitted.property_name)
+          WHERE submitted.style_code = item.style_number AND sp.code IS NOT NULL AND sp.status <> 'inactive'
+            AND lower(sp.name) <> lower(pr.name)) AS submission_differs
+      FROM item
       LEFT JOIN core.licensor l ON l.code = item.licensor_code
       LEFT JOIN core.property pr ON pr.licensor_id = l.id AND pr.code = item.property_code
-      WHERE item.division_code <> '' AND (p.division_code IS DISTINCT FROM item.division_code
-        OR (item.division_code IN ('CW001', 'SP001') AND pr.id IS NOT NULL
-          AND (p.property_id IS DISTINCT FROM pr.id OR p.licensor_id IS DISTINCT FROM l.id)))
+      WHERE item.division_code <> ''
+    ), differs AS (
+      SELECT p.*, a.division_code AS cl_division, a.submission_differs FROM page p
+      JOIN answer a ON a.style_number = p.sku
+      WHERE p.division_code IS DISTINCT FROM a.division_code
+        OR (a.division_code IN ('CW001', 'SP001') AND a.property_id IS NOT NULL AND NOT a.submission_differs
+          AND (p.property_id IS DISTINCT FROM a.property_id OR p.licensor_id IS DISTINCT FROM a.licensor_id))
     )
     SELECT (SELECT count(*) FROM page)::int AS checked, (SELECT id FROM page ORDER BY id DESC LIMIT 1) AS last_id,
       coalesce((SELECT jsonb_agg(to_jsonb(differs) ORDER BY differs.id) FROM differs), '[]'::jsonb) AS files`;
@@ -164,7 +183,7 @@ export async function followColdLion(body: Record<string, unknown>, db: TypedCli
       updates.division_name = divisionName(now.cl_division);
     }
     const answer = await deps.resolve(db, true, { sku: now.sku, division_code: now.cl_division } as ParsedSku, maps);
-    if (answer.is_licensed === true && answer.licensor_id && answer.property_id &&
+    if (!now.submission_differs && answer.is_licensed === true && answer.licensor_id && answer.property_id &&
       (answer.licensor_id !== now.licensor_id || answer.property_id !== now.property_id)) {
       updates.is_licensed = true;
       for (const column of LICENSING_COLUMNS) updates[column] = answer[column];

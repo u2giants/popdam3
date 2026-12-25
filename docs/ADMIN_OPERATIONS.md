@@ -244,8 +244,11 @@ item. The nightly Style Group rebuild then copies the licensor and property to t
 `mode: "follow-coldlion"` (with the `after_id` cursor) compares every file that has an item number with its ColdLion item,
 500 at a time, and corrects the division, licensor and property where they differ. ColdLion corrects items after their
 files were read, and intake never looks at an unchanged file again. A blank or unresolved ColdLion answer never replaces a
-value, and an item that ColdLion lists more than once is left alone. Merchandise groups and size are not touched
-(popcre/shared-db#8444). The worker runs it once a day, and once after each restart (same file, `followColdLion`).
+value, and an item that ColdLion lists more than once is left alone. When the latest submissions all name another
+Property, licensing is left alone too, because the licensor's submission outranks ColdLion (owner ruling 6.50).
+Merchandise groups and size are not touched (popcre/shared-db#8444). The worker runs it once a day, and once after each
+restart (same file, `followColdLion`), but only while the `admin_config` setting `FILES_FOLLOW_COLDLION` is `true`.
+Without the setting it is off.
 
 ### `backfill-sku-names`
 Old server action that no screen calls; it stops at 10,000 records. The "Backfill SKU Names" button runs the worker job of the same name (`docs/BULK_JOBS.md`). This action is removed once that job is proved live (#2105).
