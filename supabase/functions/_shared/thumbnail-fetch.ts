@@ -19,8 +19,7 @@ export async function fetchThumbnail(
   url: string,
   timeoutMs = THUMBNAIL_FETCH_TIMEOUT_MS,
 ): Promise<{ bytes: Uint8Array<ArrayBuffer>; contentType: string }> {
-  const timeoutError = () =>
-    new ThumbnailFetchError(`Thumbnail host did not answer within ${timeoutMs / 1000} seconds`, 504);
+  const timeoutError = () => new ThumbnailFetchError(`Thumbnail host did not answer within ${timeoutMs / 1000} seconds`, 504);
 
   let response: Response;
   try {

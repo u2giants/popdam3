@@ -1,7 +1,7 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, expect, it, vi } from "vitest";
-import { THUMBNAIL_MAX_BYTES, ThumbnailFetchError, fetchThumbnail } from "./thumbnail-fetch";
+import { fetchThumbnail, THUMBNAIL_MAX_BYTES, ThumbnailFetchError } from "./thumbnail-fetch";
 
 const JPEG_BYTES = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 6, 7, 8]);
 
