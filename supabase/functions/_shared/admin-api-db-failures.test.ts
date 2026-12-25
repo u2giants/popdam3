@@ -155,6 +155,20 @@ describe("invitations and jobs", () => {
     expect(db.writes).toEqual([]);
   });
 
+  it.each([
+    ["cleanup-mega-group-tags", "ai-tag-all"],
+    ["relink-orphaned-assets", "rich-pdf-extract"],
+    ["erp-enrichment", "backfill-sku-names"],
+  ])("%s can wait in the queue but not start while %s runs (#2515)", async (job, running) => {
+    const db = database(settings({ BULK_OPERATIONS: { [running]: { status: "running" } } }));
+    const saved: unknown[] = [];
+    db.rpcs.update_bulk_operation = (args: unknown) => (saved.push(args), {});
+    expect((await call("update-bulk-op", { op_key: job, op_state: { status: "running" } })).status).toBe(409);
+    expect(saved).toEqual([]);
+    expect((await call("update-bulk-op", { op_key: job, op_state: { status: "queued" } })).status).toBe(200);
+    expect(saved).toHaveLength(1);
+  });
+
   it("answers 404 only for a bake-off that does not exist", async () => {
     const db = database().fail("select", "ai_tag_bakeoff_runs");
     expect((await call("get-ai-tag-bakeoff-run", { run_id: "r" })).status).toBe(500);
