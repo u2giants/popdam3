@@ -6,6 +6,7 @@
   "main": "dist/index.js",
   "scripts": {
     "build": "tsc",
+    "types:refresh": "node -e \"require('node:fs').copyFileSync('../../src/integrations/supabase/types.ts','src/database.types.ts')\"",
     "test": "SUPABASE_URL=http://localhost SUPABASE_SERVICE_ROLE_KEY=test tsx --test src/*.test.ts src/**/*.test.ts",
     "start": "node dist/index.js",
     "dev": "tsx src/index.ts"

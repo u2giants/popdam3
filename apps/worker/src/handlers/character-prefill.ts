@@ -22,6 +22,7 @@ import { logger } from "../logger.js";
 import { getOpenRouterApiKey } from "../openrouter-key.js";
 import { decideYesNo } from "../decisions.js";
 import { displayCharacterName } from "./tag-finish.js";
+import { asJson } from "../db-values.js";
 
 export const CHARACTER_PREFILL_TASK_KEY = "character_prefill";
 export const PICK_AT = 0.86;
@@ -288,7 +289,7 @@ const defaultDeps: CharacterPrefillDeps = {
   async queue(since, limit) {
     const { data, error } = await db().rpc("character_suggestion_queue", { p_since: since, p_limit: limit });
     if (error) throw new Error(`character suggestion queue: ${error.message}`);
-    return (data ?? []) as QueuedStyle[];
+    return (data ?? []) as unknown as QueuedStyle[];
   },
   async image(url) {
     const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
@@ -302,7 +303,7 @@ const defaultDeps: CharacterPrefillDeps = {
   ask: (model, apiKey, state, imageDataUrl, names) =>
     decideYesNo({ model, apiKey, state, imageDataUrl, questions: Object.fromEntries(names.map((name) => [name, `${name} shown?`])) }),
   async save(row) {
-    const { data, error } = await db().rpc("save_character_suggestion", { p_row: row });
+    const { data, error } = await db().rpc("save_character_suggestion", { p_row: asJson(row) });
     if (error) throw new Error(`save character suggestion: ${error.message}`);
     return data === true;
   },

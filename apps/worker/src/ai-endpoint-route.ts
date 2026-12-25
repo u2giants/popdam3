@@ -56,7 +56,7 @@ const centralLoader = async (): Promise<CentralRouteRow[]> => {
     db().schema("core").rpc("get_ai_model_routes", { p_app_slug: "popdam" }),
   );
   if (error) throw new Error(error.message);
-  return Array.isArray(data) ? data as CentralRouteRow[] : [];
+  return Array.isArray(data) ? data as unknown as CentralRouteRow[] : [];
 };
 let loader: () => Promise<CentralRouteRow[]> = centralLoader;
 

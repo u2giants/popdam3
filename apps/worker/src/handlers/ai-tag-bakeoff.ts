@@ -23,6 +23,7 @@ import {
   callTagAssetModel,
   fetchImageData,
 } from "./ai-tagging-shared.js";
+import { asJson, storedObject, type TableInsert } from "../db-values.js";
 
 const AI_TIMEOUT_MS = 60_000;
 // Muse reasons before answering and routinely needs well over a minute.
@@ -370,7 +371,7 @@ async function normalizeModelTaxonomy(asset: BakeoffAsset, output: Record<string
   };
 }
 
-async function upsertBakeoffResult(row: Record<string, unknown>) {
+async function upsertBakeoffResult(row: TableInsert<"ai_tag_bakeoff_results">) {
   okOrThrow(
     await db().from("ai_tag_bakeoff_results").upsert(row, { onConflict: "run_id,asset_id,model_slot" }),
     "the bake-off answer",
@@ -455,11 +456,11 @@ async function runModel(runId: string, asset: BakeoffAsset, slot: Slot, modelId:
       status: "failed",
       latency_ms: Date.now() - started,
       pricing_snapshot: pricingSnapshot(),
-      raw_output: {
+      raw_output: asJson({
         _popdam_provider: providerInfo,
         _popdam_output_attempts: attempts,
         _popdam_failure_stage: "structured_output",
-      },
+      }),
       error_message: msg.slice(0, 500),
       updated_at: new Date().toISOString(),
     });
@@ -485,7 +486,7 @@ async function runModel(runId: string, asset: BakeoffAsset, slot: Slot, modelId:
     // must never downgrade a successful write.
     okOrThrow(
       await db().from("ai_tag_bakeoff_results")
-        .update({ ...paid, raw_output: { ...paid.raw_output, _popdam_pending: true }, updated_at: new Date().toISOString() })
+        .update({ ...paid, raw_output: asJson({ ...paid.raw_output, _popdam_pending: true }), updated_at: new Date().toISOString() })
         .eq("run_id", runId).eq("asset_id", asset.id).eq("model_slot", slot).eq("status", "running"),
       "the pending bake-off answer",
     );
@@ -493,7 +494,7 @@ async function runModel(runId: string, asset: BakeoffAsset, slot: Slot, modelId:
   }
 }
 
-async function finishAnswer(asset: BakeoffAsset, paid: Record<string, unknown> & { raw_output: Record<string, unknown> }) {
+async function finishAnswer(asset: BakeoffAsset, paid: Omit<TableInsert<"ai_tag_bakeoff_results">, "raw_output"> & { raw_output: Record<string, unknown> }) {
   const output = { ...paid.raw_output };
   delete output._popdam_pending;
   const tags = normalizeTags(
@@ -512,7 +513,7 @@ async function finishAnswer(asset: BakeoffAsset, paid: Record<string, unknown> &
     character_names: characterNames,
     property_id: propertyId,
     property_name: propertyName,
-    raw_output: Object.keys(debug).length ? { ...output, _popdam_debug: debug } : output,
+    raw_output: asJson(Object.keys(debug).length ? { ...output, _popdam_debug: debug } : output),
     error_message: null,
     updated_at: new Date().toISOString(),
   });
@@ -634,7 +635,8 @@ async function handleAiTagBakeoffPage(colabConsumerId: string, opState: OpState)
   for (const asset of (assets ?? []) as BakeoffAsset[]) {
     const pending = models.filter(([slot]) => !savedRows?.some(row => row.asset_id === asset.id && row.model_slot === slot));
     for (const row of savedRows ?? []) {
-      if (row.asset_id === asset.id && row.raw_output?._popdam_pending) await finishAnswer(asset, row);
+      const rawOutput = storedObject(row.raw_output);
+      if (row.asset_id === asset.id && rawOutput?._popdam_pending) await finishAnswer(asset, { ...row, raw_output: rawOutput });
     }
     evaluated += models.length - pending.length;
     if (pending.length === 0) continue;
