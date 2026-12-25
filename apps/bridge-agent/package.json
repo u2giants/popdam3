@@ -20,7 +20,7 @@
     "tesseract.js": "^5.0.0",
     "@popdam/path-filters": "file:../../packages/path-filters",
     "@supabase/supabase-js": "^2.46.0",
-    "sharp": "0.33.4",
+    "sharp": "0.35.6",
     "ws": "^8.18.0"
   },
   "devDependencies": {

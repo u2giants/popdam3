@@ -7,7 +7,7 @@
  *   2) If fails, set thumbnail_error = "no_pdf_compat" and queue for Windows Render Agent
  */
 
-import sharp from "sharp";
+import sharp, { type Sharp } from "sharp";
 import { execFile } from "node:child_process";
 
 // Disable libvips' operation cache — it accumulates native heap that V8's GC
@@ -53,7 +53,7 @@ export interface ThumbnailResult {
  * Encode the 800px thumbnail and, when the source is larger than the
  * thumbnail, a hi-res rendition from the same prepared pipeline.
  */
-async function encodeRenditions(img: sharp.Sharp, label: string): Promise<ThumbnailResult> {
+async function encodeRenditions(img: Sharp, label: string): Promise<ThumbnailResult> {
   // Decode the source once: render the hi-res copy, then derive the thumbnail
   // from it (huge PSDs must not be decoded twice inside their timeout).
   const hires = await withTimeout(
