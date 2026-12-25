@@ -1,7 +1,7 @@
 ---
 summary: "Issue 2189 plan, best-practices review rank 7 of 11. Stop server-function deploys from overlapping or skipping changes. Read its STATUS first."
 kind: plan
-status: open
+status: done
 read-when: Implementing issue 2189, or changing the code its section 5 names
 ---
 
@@ -13,7 +13,7 @@ Handoff: [HANDOFF.d/2026-12-24T2324Z-al8960ofc-claude-best-practices-plans.md](.
 
 Impact rank: **7 of 11** in the best-practices review. Severity: **Medium**. Two releases of the server functions can run at the same time, a push of several commits can be skipped, and the deploy tool changes version by itself.
 
-Written December 24, 2026 by Claude from the December 24, 2026 best-practices review. Plan only; nothing has been changed. Code references are to `main` at `4af2d58d9`. Line numbers drift, so find the named function first.
+Written December 24, 2026 by Claude from the December 24, 2026 best-practices review. Built and live since December 25, 2026. Code references are to `main` at `4af2d58d9`. Line numbers drift, so find the named function first.
 
 ## STATUS
 
@@ -21,13 +21,13 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Release one at a time | 🟨 in review | helper-ok | [#2481](https://github.com/u2giants/popdam3/pull/2481); uses `queue: max`, so no waiting run is replaced |
-| 2 | Remove the faulty check | 🟨 in review | lead-only | [#2481](https://github.com/u2giants/popdam3/pull/2481) |
-| 3 | Never release older code over newer | 🟨 in review | lead-only | [#2481](https://github.com/u2giants/popdam3/pull/2481); `scripts/check-newer-function-release.sh` |
-| 4 | Fix the tool version | 🟨 in review | helper-ok | [#2481](https://github.com/u2giants/popdam3/pull/2481); 3.8.0 in both workflows |
-| 5 | Prove it live | ⬜ open | lead-only | none yet |
+| 1 | Release one at a time | ✅ done | helper-ok | [#2481](https://github.com/u2giants/popdam3/pull/2481); every waiting run is kept (`queue: max`). Runs [51805028350](https://github.com/u2giants/popdam3/actions/runs/51805028350), [51805097383](https://github.com/u2giants/popdam3/actions/runs/51805097383) and [51805099999](https://github.com/u2giants/popdam3/actions/runs/51805099999) ran one after another |
+| 2 | Remove the faulty check | ✅ done | lead-only | [#2481](https://github.com/u2giants/popdam3/pull/2481); `tests/deploy-supabase-workflow.test.mjs` |
+| 3 | Never release older code over newer | ✅ done | lead-only | [#2481](https://github.com/u2giants/popdam3/pull/2481) and [#2490](https://github.com/u2giants/popdam3/pull/2490) (formatting commits have no release of their own); `scripts/check-newer-function-release.sh` |
+| 4 | Fix the tool version | ✅ done | helper-ok | [#2481](https://github.com/u2giants/popdam3/pull/2481); 3.8.0 printed by both workflows, sandbox run [51805028409](https://github.com/u2giants/popdam3/actions/runs/51805028409) |
+| 5 | Prove it live | ✅ done | lead-only | [51807091307](https://github.com/u2giants/popdam3/actions/runs/51807091307) (#2480) and [51811425739](https://github.com/u2giants/popdam3/actions/runs/51811425739) (#2494), December 25, 2026; proof on the issue |
 
-- [ ] live proof
+- [x] live proof
 
 ## 1. The goal
 
@@ -89,7 +89,7 @@ On December 24, 2026 the owner asked for a review of this repository against cur
 
 **Open, for the implementer to decide:**
 
-- Whether Dependabot can raise the tool version. If not, raise it by hand a few times a year.
+- Decided December 25, 2026: Dependabot cannot raise the tool version, so raise it by hand in both files a few times a year.
 
 ## 9. The plan
 
@@ -175,12 +175,12 @@ N/A: no outside data is read. The timing cases have checks: two runs together (s
 
 **Done when:**
 
-- [ ] Two releases cannot run together.
-- [ ] No push that changes a function is skipped.
-- [ ] The tool version is written in the file.
-- [ ] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
-- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
-- [ ] This STATUS table and any guide the change makes stale are updated.
+- [x] Two releases cannot run together.
+- [x] No push that changes a function is skipped.
+- [x] The tool version is written in the file.
+- [x] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
+- [x] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
+- [x] This STATUS table and any guide the change makes stale are updated.
 
 **Risks:** A stuck release would hold later ones for up to 20 minutes. The time limit ends it.
 
