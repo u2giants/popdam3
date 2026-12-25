@@ -2,13 +2,7 @@
  * Unit tests for Deno-compatible path filters
  */
 
-import {
-  isAgentExcludedRelativePath,
-  isExcludedDirectory,
-  isExcludedRelativePath,
-  isJunkPrefix,
-  JUNK_FILENAMES,
-} from "./path-filters.ts";
+import { isAgentExcludedRelativePath, isExcludedDirectory, isExcludedRelativePath, isJunkPrefix, JUNK_FILENAMES } from "./path-filters.ts";
 
 describe("JUNK_FILENAMES", () => {
   it("should contain expected junk filenames", () => {
