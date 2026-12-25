@@ -351,3 +351,17 @@ Live data as of 2026-11-01 7:35 AM EST had not caught up: `core.licensor` still 
 **Actually:** ColdLion's licensor code (MG05) and property code (MG06) can name different licensors. The item mirror then answers with the property's owner. A product already filed under the MG05 licensor keeps its licensing (reason `kept_corrected_product_licensing`). Every other product gets the mirror's answer, and so does this one once the two codes agree.
 **Why:** Either code can be the wrong one. X-Men '97 items carry Marvel with a Disney property code, where Marvel is right; a Nightmare Before Christmas item carries NBC with a Disney property code, where Disney is right. Taking the mirror's answer every time undid corrections (#2175).
 **Do not change because:** Always trusting one of the two codes files some products under the wrong licensor, and the tagger then offers that licensor's characters.
+
+## A product change does not refresh its files' search records inside the database
+
+**Looks like:** `trg_dam_search_style_groups_refresh` rebuilds only the product's own search record, although each file's record takes its licensor and property from the product. A trigger that also rebuilds the files looks like the obvious repair.
+**Actually:** The worker does it. Every 15 minutes `refreshFileSearchNames` (`apps/worker/src/handlers/coldlion-licensing.ts`) looks at products changed since its last look and rebuilds the file records whose names differ, 20 at a time.
+**Why:** One file record takes up to about 0.1 second. Renaming one large property (Spider-Man: 878 products, 9,257 files) would rebuild all of them inside one statement, about 13 minutes, and time out the rename (#2581).
+**Do not change because:** A trigger would block property renames and the nightly regrouping.
+
+## Every product is compared with ColdLion again every 3 hours
+
+**Looks like:** Licensing is set when a file is added, changed or moved, so a value corrected by hand in PopDAM should stay.
+**Actually:** The worker's `followColdlion` runs `reprocess-asset-metadata` in the mode `follow-coldlion` (`supabase/functions/_shared/admin-handlers/follow-coldlion.ts`). Where ColdLion gives both a licensor and a property and they differ, it writes the product, then the product's own files. It never blanks anything. The #2175 exception (above) still applies. It leaves alone the items on the list in the `admin_config` setting `FILES_FOLLOW_COLDLION` (`leave_alone`, item number to reason) and does not run without that list. It also holds a product whose newest submission PDFs all name one other Property, until licensing decides: an old PDF does not override ColdLion, nor prove it wrong (owner ruling 6.50). It never starts between 12:00 and 2:30 AM New York time.
+**Why:** ColdLion edits to products already filed never arrived: 578 products were behind on December 25, 2026 (#2581). The files must be written too, because the nightly regrouping copies licensing from a product's files back to the product.
+**Do not change because:** A wrong licensor or property is corrected in ColdLion, never only in PopDAM ([Authority](https://github.com/popcre/shared-db/blob/main/docs/business-rules/licensing-master-data.md#authority)). The manual `reprocess-metadata` job is not a substitute: it blanks licensing on files whose name has no style number.

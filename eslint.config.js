@@ -24,4 +24,24 @@ export default tseslint.config(
       "@typescript-eslint/no-explicit-any": "warn",
     },
   },
+  {
+    // A database client without the Database type lets a misspelled column through (#2109).
+    // A client typed or cast as `any` is already reported by no-explicit-any above.
+    files: ["**/*.{ts,tsx}"],
+    // The bridge's listener only receives change notices; it names no column.
+    ignores: ["**/*.test.{ts,tsx}", "apps/bridge-agent/src/realtime-watcher.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "warn",
+        {
+          selector: "CallExpression[callee.name='createClient']:not([typeArguments])",
+          message: "Write createClient<Database>(...), so a misspelled table or column stops the build (#2109).",
+        },
+        {
+          selector: "TSTypeReference[typeName.name='SupabaseClient']:not([typeArguments])",
+          message: "Write SupabaseClient<Database>, so a misspelled table or column stops the build (#2109).",
+        },
+      ],
+    },
+  },
 );

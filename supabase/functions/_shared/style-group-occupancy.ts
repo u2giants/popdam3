@@ -6,8 +6,9 @@
  * no group is deleted on incomplete evidence.
  */
 
-// deno-lint-ignore no-explicit-any
-type Db = any;
+import type { TypedClient } from "./typed-client.ts";
+
+type Db = TypedClient;
 
 export type OccupancyResult =
   | { ok: true; empty: string[]; occupied: string[] }

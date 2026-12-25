@@ -24,6 +24,8 @@ import type { UploadJob } from "@shared/types";
 interface StoredJob extends UploadJob {
   status: "pending" | "uploading" | "failed";
   lastAttempt: number | null;
+  // Once stored, retry only the server acknowledgement (null for a re-drive).
+  completion?: Parameters<typeof completeCheckin>[0] | null;
 }
 
 let queuePath: string;
@@ -102,8 +104,7 @@ export function initQueue(): void {
  * run died mid-upload (between marking the job "uploading" and either completing
  * the check-in or recording a failure). processQueue() only picks up "pending"
  * jobs, so without this sweep those checkouts would stay locked forever. Reset
- * them to "pending" so the upload is retried from scratch on resume — the upload
- * targets a temp filename and overwrites on retry, so re-running is safe.
+ * them to "pending" while retaining any saved completion request.
  */
 function recoverStaleJobs(): void {
   const jobs = readJobs();
@@ -179,8 +180,7 @@ export function enqueue(job: UploadJob): void {
  * Put failed job(s) back to "pending" with a fresh retry budget and start the
  * queue. With a checkoutId, only that job; otherwise every failed job.
  * Returns the checkout ids re-queued. The server checkout is already
- * checkin_queued for these, so re-running the existing job (not a new
- * prepare-checkin, which the server refuses) is the only way to retry.
+ * checkin_queued or already finished, so resume the saved job at its last step.
  */
 export function requeueFailed(checkoutId?: string): string[] {
   const jobs = readJobs();
@@ -211,10 +211,10 @@ export async function processQueue(): Promise<void> {
 
   try {
     while (true) {
-      const jobs = readJobs();
-      const job = jobs.find(
-        (j) => j.status === "pending" && j.retryCount < UPLOAD_MAX_RETRIES,
-      );
+      // Fewest attempts first, so one failing upload does not hold back the rest.
+      const job = readJobs()
+        .filter((j) => j.status === "pending" && j.retryCount < UPLOAD_MAX_RETRIES)
+        .sort((a, b) => a.retryCount - b.retryCount)[0];
       if (!job) break;
       await processJob(job);
     }
@@ -226,67 +226,28 @@ export async function processQueue(): Promise<void> {
 }
 
 async function processJob(job: StoredJob): Promise<void> {
-  const { checkoutId, snapshotPath } = job;
+  const { checkoutId } = job;
   log.info(`Processing upload job for checkout ${checkoutId}`);
 
   updateJob(checkoutId, { status: "uploading", lastAttempt: Date.now() });
 
   try {
-    if (!existsSync(snapshotPath)) {
-      throw new Error(`Snapshot file missing: ${snapshotPath}`);
+    let completion = job.completion;
+    if (completion === undefined) {
+      completion = await uploadSnapshot(job);
+      // The server may unlock the asset even if its reply never arrives.
+      // Persist before sending so a restart cannot overwrite a newer check-in.
+      updateJob(checkoutId, { completion });
     }
 
-    let synologyUser = loadToken("synology_username");
-    let uploadMethod = job.uploadMethod;
-
-    try {
-      if (job.uploadMethod === "smb_local") {
-        const config = getConfig();
-        await copySnapshotToManagedPath(
-          snapshotPath,
-          job.relativePath,
-          config.rootMappings,
-          job.tempSuffix,
-        );
-        progressCallback?.(checkoutId, 99);
-      } else {
-        await uploadViaFileStation(job, snapshotPath, checkoutId);
-      }
-    } catch (e) {
-      if (job.uploadMethod !== "smb_local") throw e;
-      log.warn(`SMB/local write failed for checkout ${checkoutId}; falling back to Synology File Station:`, (e as Error).message);
-      await uploadViaFileStation(job, snapshotPath, checkoutId);
-      uploadMethod = "synology_file_station";
-      synologyUser = loadToken("synology_username");
-    }
-
-    // Re-drive: re-upload of a stuck 'verifying' check-in. The file is already on
-    // the server's side; we just re-pushed the same snapshot. Report to
-    // /redrive-complete and let verification continue — do NOT finalize.
-    if (job.isRedrive) {
+    if (completion === null) {
       await redriveComplete(checkoutId);
       removeJob(checkoutId);
       log.info(`Re-drive upload finished for checkout ${checkoutId} — verification will retry`);
       return;
     }
 
-    const finalHash = await sha256File(snapshotPath);
-    // Quick-hash (head+tail+size) is what the Synology-side verifier checks the
-    // landed file against — cheap to verify there. Full hash above is kept as the
-    // forensic content hash recorded on the check-in.
-    const finalQuickHash = await quickHashFile(snapshotPath);
-    const finalSize = statSync(snapshotPath).size;
-
-    const result = await completeCheckin({
-      checkout_id: checkoutId,
-      final_hash: finalHash,
-      final_quick_hash: finalQuickHash,
-      final_size: finalSize,
-      upload_method: uploadMethod,
-      synology_upload_user: synologyUser,
-      source_provider: job.sourceProvider,
-      source_version: job.seafileObjId ?? null,
-    });
+    const result = await completeCheckin(completion);
 
     // Only drop the job (and its retry) once the server confirms a durable save;
     // an unconfirmed response throws into the retry path below.
@@ -323,6 +284,57 @@ async function processJob(job: StoredJob): Promise<void> {
       await sleep(UPLOAD_RETRY_DELAY_MS * retryCount);
     }
   }
+}
+
+async function uploadSnapshot(job: StoredJob): Promise<Parameters<typeof completeCheckin>[0] | null> {
+  const { checkoutId, snapshotPath } = job;
+  if (!existsSync(snapshotPath)) {
+    throw new Error(`Snapshot file missing: ${snapshotPath}`);
+  }
+
+  let synologyUser = loadToken("synology_username");
+  let uploadMethod = job.uploadMethod;
+
+  try {
+    if (job.uploadMethod === "smb_local") {
+      const config = getConfig();
+      await copySnapshotToManagedPath(
+        snapshotPath,
+        job.relativePath,
+        config.rootMappings,
+        job.tempSuffix,
+      );
+      progressCallback?.(checkoutId, 99);
+    } else {
+      await uploadViaFileStation(job, snapshotPath, checkoutId);
+    }
+  } catch (e) {
+    if (job.uploadMethod !== "smb_local") throw e;
+    log.warn(`SMB/local write failed for checkout ${checkoutId}; falling back to Synology File Station:`, (e as Error).message);
+    await uploadViaFileStation(job, snapshotPath, checkoutId);
+    uploadMethod = "synology_file_station";
+    synologyUser = loadToken("synology_username");
+  }
+
+  if (job.isRedrive) return null;
+
+  const finalHash = await sha256File(snapshotPath);
+  // Quick-hash (head+tail+size) is what the Synology-side verifier checks the
+  // landed file against — cheap to verify there. Full hash above is kept as the
+  // forensic content hash recorded on the check-in.
+  const finalQuickHash = await quickHashFile(snapshotPath);
+  const finalSize = statSync(snapshotPath).size;
+
+  return {
+    checkout_id: checkoutId,
+    final_hash: finalHash,
+    final_quick_hash: finalQuickHash,
+    final_size: finalSize,
+    upload_method: uploadMethod,
+    synology_upload_user: synologyUser,
+    source_provider: job.sourceProvider,
+    source_version: job.seafileObjId ?? null,
+  };
 }
 
 async function uploadViaFileStation(

@@ -2,6 +2,7 @@
 import importlib.util
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 SPEC = importlib.util.spec_from_file_location(
     'nightly', Path(__file__).with_name('nightly-sheet-refresh.py'))
@@ -62,6 +63,9 @@ class MasterData(unittest.TestCase):
         old['description'] = 'ColdLion words'
         ((_, want),), _ = plan([old], [row(3, 'AAA1')])
         self.assertEqual(want['description'], 'ColdLion words')
+        ((_, want),), _ = plan([old], [row(3, 'AAA1', D='Sheet words')])
+        self.assertEqual(want['description'], 'ColdLion words')
+        self.assertEqual(want['row_data']['pre_coldlion_description'], 'Sheet words')
 
     def test_lines_added_outside_the_sheet_stay_below_it(self):
         old = [row(3, 'AAA1', 'a'), row(4, 'NEW1', 'b', origin='plm_item_autoflow', D='ColdLion words'),
@@ -76,14 +80,19 @@ class MasterData(unittest.TestCase):
 
     def test_a_second_run_changes_nothing(self):
         new = [row(3, 'DUP', T='1/1/2026'), row(4, 'DUP', T='2/2/2026'),
-               row(5, None, D='x'), row(6, None, D='x')]
-        rows, _ = plan([row(3, 'DUP', 'a'), row(9, 'DUP', 'b')], new)
+               row(5, None, D='x'), row(6, None, D='y')]
+        with self.assertRaises(n.Stop):
+            plan([row(3, 'DUP', 'a'), row(9, 'DUP', 'b')], new)
+        rows, _ = plan([row(3, 'DUP', 'a', T='2/2/2026'), row(9, 'DUP', 'b', T='1/1/2026')], new)
+        self.assertEqual([o['id'] for o, _ in rows[:2]], ['b', 'a'])
         stored = [{**w, 'id': str(i), 'customer_id': None} for i, (_, w) in enumerate(rows)]
         again, removed = plan(stored, new)
         self.assertEqual(removed, [])
         self.assertTrue(all(o and all(o[f] == w[f] for f in n.style.FIELDS) for o, w in again))
 
     def test_a_shrunken_sheet_or_column_stops_the_run(self):
+        with self.assertRaises(n.Stop):
+            plan([row(3, 'AAA1', 'a', T='1/1/2026')], [row(3, 'AAA1')])
         old = [row(i + 3, f'S{i}', str(i), T='1/1/2026') for i in range(300)]
         full = [row(i + 3, f'S{i}', T='1/1/2026') for i in range(300)]
         plan(old, full[:290])  # 3% fewer is ordinary
@@ -109,12 +118,45 @@ class OrderList(unittest.TestCase):
         self.assertEqual(self.merge('2026-01-05', '2026-01-01')[0]['cancel_date'], '2026-01-05')
         self.assertEqual(self.merge(None, '2026-01-01')[0]['cancel_date'], '2026-01-01')
 
+    def test_staff_clear_stays_until_google_changes(self):
+        merged, kept = self.merge(None, '2026-01-01', '2026-01-01')
+        self.assertEqual((merged['cancel_date'], kept), (None, 1))
+        self.assertEqual(self.merge(None, '2026-01-02', '2026-01-01')[0]['cancel_date'], '2026-01-02')
+
     def test_an_empty_google_cell_erases_nothing(self):
         merged, _ = self.merge('2026-01-01', None, '2026-01-01')
         self.assertEqual((merged['cancel_date'], merged['test_report']), ('2026-01-01', 'yes'))
-        header = n.merge_order_header({'etd': '2026-01-01', 'company_id': 'c'},
-                                      {'etd': None, 'company_id': None})
-        self.assertEqual(header, {'etd': '2026-01-01', 'company_id': None})
+        old = {'etd': '2026-01-01', 'company_id': 'c', 'factory_id': 'f',
+               'metadata': {'customer_name': 'Buyer', 'vendor_id_raw': 'Vendor'}}
+        payload = {'etd': None, 'company_id': None, 'factory_id': None,
+                   'metadata': {'customer_name': None, 'vendor_id_raw': None}}
+        self.assertEqual(n.merge_order_header(old, payload), old)
+        payload['metadata'] = {'customer_name': 'Other', 'vendor_id_raw': 'New'}
+        header = n.merge_order_header(old, payload)
+        self.assertIsNone(header['company_id'])
+        self.assertIsNone(header['factory_id'])
+
+    def test_guard_all_google_columns(self):
+        line = SimpleNamespace(sheet_row=2, metadata={}, payload={})
+        source = n.orders.m.SourceRow(2, ('',) * 47 + ('filled',))
+        n.guard_orders([line], {}, {}, [source], {})
+        self.assertEqual(line.metadata[n.FILLED], ['AV'])
+        empty = n.orders.m.SourceRow(2, ('',) * 48)
+        for metadata in (line.metadata, {n.BASE: {'ship_to': 'here'}},
+                         {'raw_evidence': {'Q': 'value'}}):
+            with self.assertRaises(n.Stop):
+                n.guard_orders([line], {'id': {'metadata': metadata}}, {'s': 'id'}, [empty], {})
+
+    def test_assortment_uses_one_physical_row_and_component_description(self):
+        metadata = {'order_list_source': {'sheet_row': 2},
+                    'order_list_snapshot': {'description': 'component'}}
+        lines = {i: {'assortment_component_ordinal': i, 'metadata': metadata} for i in (1, 2)}
+        writable = [SimpleNamespace(sheet_row=2, metadata={}, payload={}) for _ in lines]
+        source = n.orders.m.SourceRow(2, ('',) * 45 + ('component', '', ''))
+        n.guard_orders(writable, lines, {'a': 1, 'b': 2}, [source], {})
+        self.assertEqual(writable[0].metadata[n.FILLED], ['AT'])
+        with self.assertRaises(n.Stop):
+            n.guard_orders(writable, lines, {'a': 1, 'b': 2}, [n.orders.m.SourceRow(2, ('',) * 48)], {})
 
     def test_google_is_remembered_even_when_it_loses(self):
         merged, _ = self.merge('2026-01-05', '2026-01-01')

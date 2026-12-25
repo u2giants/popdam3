@@ -2510,6 +2510,10 @@ export type Database = {
           updated_at: string
         }[]
       }
+      crm_delete_department: {
+        Args: { p_department_id: string }
+        Returns: undefined
+      }
       crm_email_routing_recent: {
         Args: { p_limit?: number }
         Returns: {
@@ -2702,6 +2706,14 @@ export type Database = {
           sender: string
           subject: string
         }[]
+      }
+      crm_rename_division: {
+        Args: { p_from: string; p_to: string }
+        Returns: Json
+      }
+      crm_route_sender_backlog: {
+        Args: { p_department_id: string; p_message_id: string }
+        Returns: Json
       }
       crm_set_customer_logo: {
         Args: { p_customer_id: string; p_logo_url?: string }
@@ -3073,6 +3085,10 @@ export type Database = {
         Returns: Json
       }
       import_paul_frank_catalog: { Args: { p_capture: Json }; Returns: Json }
+      import_publisher_character_roster: {
+        Args: { p_packet: Json }
+        Returns: Json
+      }
       import_sabr_catalog: { Args: { p_capture: Json }; Returns: Json }
       mg06_site_path: {
         Args: { p_licensor_site: string; p_property_id: string }
@@ -8783,39 +8799,6 @@ export type Database = {
           },
         ]
       }
-      asset_licensor_characters: {
-        Row: {
-          asset_id: string
-          character_id: string
-          model: string | null
-          source: string
-          tagged_at: string
-        }
-        ComputedFields: never
-        Insert: {
-          asset_id: string
-          character_id: string
-          model?: string | null
-          source?: string
-          tagged_at?: string
-        }
-        Update: {
-          asset_id?: string
-          character_id?: string
-          model?: string | null
-          source?: string
-          tagged_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "asset_licensor_characters_asset_id_fkey"
-            columns: ["asset_id"]
-            isOneToOne: false
-            referencedRelation: "assets"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       asset_path_history: {
         Row: {
           asset_id: string
@@ -13183,6 +13166,7 @@ export type Database = {
           p_request_id: string
           p_result?: Json
           p_status: string
+          p_try?: number
         }
         Returns: string
       }
@@ -13859,7 +13843,12 @@ export type Database = {
         Returns: boolean
       }
       renew_agent_request: {
-        Args: { p_agent_id: string; p_progress?: Json; p_request_id: string }
+        Args: {
+          p_agent_id: string
+          p_progress?: Json
+          p_request_id: string
+          p_try?: number
+        }
         Returns: boolean
       }
       replace_asset_ai_tag_result: {
