@@ -10867,6 +10867,7 @@ export type Database = {
       style_groups: {
         Row: {
           asset_count: number | null
+          chosen_cover_asset_id: string | null
           cover_description: string | null
           created_at: string | null
           customer: string | null
@@ -10925,6 +10926,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           asset_count?: number | null
+          chosen_cover_asset_id?: string | null
           cover_description?: string | null
           created_at?: string | null
           customer?: string | null
@@ -10984,6 +10986,7 @@ export type Database = {
         }
         Update: {
           asset_count?: number | null
+          chosen_cover_asset_id?: string | null
           cover_description?: string | null
           created_at?: string | null
           customer?: string | null
@@ -11042,6 +11045,13 @@ export type Database = {
             | null
         }
         Relationships: [
+          {
+            foreignKeyName: "style_groups_chosen_cover_asset_id_fkey"
+            columns: ["chosen_cover_asset_id"]
+            isOneToOne: false
+            referencedRelation: "assets"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "style_groups_primary_asset_id_fkey"
             columns: ["primary_asset_id"]
