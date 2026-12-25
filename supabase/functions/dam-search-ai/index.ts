@@ -1,7 +1,7 @@
 import { isLiveName } from "../_shared/retired-labels.ts";
 import { createClient } from "../_shared/supabase-js.ts";
 import { corsServe, err, json } from "../_shared/http.ts";
-import { serviceClient } from "../_shared/service-client.ts";
+import { asJson, asVector, type Database, orNull, typedServiceClient } from "../_shared/typed-client.ts";
 import { authenticateUser } from "../_shared/admin-auth.ts";
 import { rolesGrantAdmin } from "../_shared/auth-policy.ts";
 import { parseSemanticFloor, SEARCH_MIN_SEMANTIC_SCORE_KEY } from "../_shared/semantic-floor.ts";
@@ -88,13 +88,14 @@ const SPELLING_NAMES_KEY = "SEARCH_SPELLING_NAMES_V2";
 async function loadNames(table: "licensor" | "property" | "character", signal: AbortSignal): Promise<string[]> {
   // Pages load in parallel: ~15k characters paged one by one overran the spelling budget.
   const pageSize = 1000;
-  const { count, error: countError } = await serviceClient().schema("core").from(table).select("id", { count: "exact", head: true }).abortSignal(signal);
+  const { count, error: countError } = await typedServiceClient().schema("core").from(table).select("id", { count: "exact", head: true }).abortSignal(signal);
   if (countError) throw new Error(countError.message);
   const pages = await Promise.all(Array.from({ length: Math.ceil((count ?? 0) / pageSize) }, async (_, page) => {
     const from = page * pageSize;
-    const { data, error } = await serviceClient().schema("core").from(table).select("name,status").order("id").range(from, from + pageSize - 1).abortSignal(
-      signal,
-    );
+    const { data, error } = await typedServiceClient().schema("core").from(table).select("name,status").order("id").range(from, from + pageSize - 1)
+      .abortSignal(
+        signal,
+      );
     if (error) throw new Error(error.message);
     return (data ?? []) as Record<string, unknown>[];
   }));
@@ -109,7 +110,7 @@ async function rebuildSpellingNames(signal: AbortSignal): Promise<string[]> {
     loadNames("character", signal),
   ])).flat();
   // Search has its names either way; an unsaved copy is only slower next time.
-  const { error } = await serviceClient().from("admin_config").upsert({
+  const { error } = await typedServiceClient().from("admin_config").upsert({
     key: SPELLING_NAMES_KEY,
     value: { built_at: new Date().toISOString(), names },
     updated_at: new Date().toISOString(),
@@ -123,7 +124,7 @@ async function rebuildSpellingNames(signal: AbortSignal): Promise<string[]> {
  * spelling budget. A stale row is used as is and refreshed in the background.
  */
 async function spellingNames(signal: AbortSignal): Promise<string[]> {
-  const { data, error } = await serviceClient().from("admin_config").select("value")
+  const { data, error } = await typedServiceClient().from("admin_config").select("value")
     .eq("key", SPELLING_NAMES_KEY).abortSignal(signal).maybeSingle();
   if (error) console.error("saved spelling names not read, loading them from their tables:", error.code);
   const saved = unwrapConfigValue(data?.value) as { built_at?: string; names?: unknown } | null;
@@ -150,7 +151,7 @@ function licensorNames(): Promise<LicensorName[]> {
   if (licensorCache && licensorCache.expires > Date.now()) return licensorCache.value;
   const value = (async () => {
     // Recorded aliases ("Peanuts" for "Peanuts Worldwide") name a licensor too (#897).
-    const core = serviceClient().schema("core");
+    const core = typedServiceClient().schema("core");
     const [licensors, aliases] = await Promise.all([
       core.from("licensor").select("id,name").abortSignal(AbortSignal.timeout(LICENSOR_READ_TIMEOUT_MS)),
       core.from("licensor_alias").select("licensor_id,alias").abortSignal(AbortSignal.timeout(LICENSOR_READ_TIMEOUT_MS)),
@@ -194,7 +195,7 @@ async function loadNamedScope(texts: ReadonlyArray<string | null>, requestSignal
   try {
     // Names spelled with other spacing ("spider man" for "spiderman") come from the spelling
     // vocabulary, which checkSpelling has loaded by now; without it only exact spacing matches.
-    const { data, error } = await serviceClient().rpc("get_dam_search_named_rows", { p_keys: namedLookupKeys(phrases, knownFullNames) })
+    const { data, error } = await typedServiceClient().rpc("get_dam_search_named_rows", { p_keys: namedLookupKeys(phrases, knownFullNames) })
       .abortSignal(controller.signal);
     if (error || controller.signal.aborted || !data || typeof data !== "object") return null;
     const { characters, aliases, properties, propertyCharacters, licensorNames } = data as Record<string, unknown>;
@@ -229,7 +230,7 @@ let nameVectorCache: { expires: number; value: Promise<NameVectors | null> } | n
 function popsgNameVectors(): Promise<NameVectors | null> {
   if (nameVectorCache && nameVectorCache.expires > Date.now()) return nameVectorCache.value;
   const value = (async () => {
-    const { data, error } = await serviceClient().from("admin_config").select("value")
+    const { data, error } = await typedServiceClient().from("admin_config").select("value")
       .eq("key", "POPSG_NAME_VECTORS").maybeSingle();
     if (error || !data) return null;
     const stored = unwrapConfigValue<{ model?: unknown }>(data.value);
@@ -296,7 +297,7 @@ const spellingLookup: SpellingLookup = {
     // "estimated" is exact while the planner expects at most the API row limit (1000) and the
     // planner's figure above it; only "fewer than 3" matters, and an exact count of a common
     // word ("art": 100k documents) took 4 s and spent the whole spelling budget (#1037).
-    const { count, error } = await serviceClient()
+    const { count, error } = await typedServiceClient()
       .from("dam_search_keys")
       .select("entity_id", { count: "estimated", head: true })
       .textSearch("search_tsv", `'${word.replace(/'/g, "")}'`, { config: "simple" })
@@ -321,9 +322,9 @@ async function authenticateCaller(req: Request) {
   });
   if (!result.ok) return null;
   if (result.via === "service_role") {
-    return { userId: "system", serviceRole: true, isAdmin: () => Promise.resolve(true), client: serviceClient() };
+    return { userId: "system", serviceRole: true, isAdmin: () => Promise.resolve(true), client: typedServiceClient() };
   }
-  const client = createClient(
+  const client = createClient<Database>(
     Deno.env.get("SUPABASE_URL")!,
     Deno.env.get("SUPABASE_ANON_KEY")!,
     { global: { headers: { Authorization: req.headers.get("Authorization")! } } },
@@ -332,7 +333,7 @@ async function authenticateCaller(req: Request) {
   const userId = result.userId;
   let admin: Promise<boolean> | null = null;
   const isAdmin = () =>
-    admin ??= Promise.resolve(serviceClient().from("user_roles").select("role").eq("user_id", userId))
+    admin ??= Promise.resolve(typedServiceClient().from("user_roles").select("role").eq("user_id", userId))
       .then(({ data: roles }) => rolesGrantAdmin(roles));
   return { userId, serviceRole: false, isAdmin, client };
 }
@@ -567,7 +568,7 @@ async function handleRequest(req: Request, requestSignal: AbortSignal): Promise<
     try {
       const dam = await loadDamSearchMode(
         auth.client,
-        () => serviceClient().from("admin_config").select("value").eq("key", "SEARCH_MODE").maybeSingle(),
+        () => typedServiceClient().from("admin_config").select("value").eq("key", "SEARCH_MODE").maybeSingle(),
       );
       return json({ ok: true, modes: { dam } });
     } catch (error) {
@@ -580,7 +581,7 @@ async function handleRequest(req: Request, requestSignal: AbortSignal): Promise<
     // search_style_guide_library_v2 enforces its own access; this only reads
     // the two search switches and embeds the words the caller typed.
     if (auth.serviceRole) return err("A user session is required", 403);
-    const { data, error } = await serviceClient().from("admin_config").select("key, value")
+    const { data, error } = await typedServiceClient().from("admin_config").select("key, value")
       .in("key", ["POPSG_SEARCH_MODE", "POPSG_SEARCH_MIN_SEMANTIC_SCORE"]);
     if (error) return err("Search mode unavailable", 503);
     const stored = (key: string) => data?.find((row) => row.key === key)?.value;
@@ -591,7 +592,7 @@ async function handleRequest(req: Request, requestSignal: AbortSignal): Promise<
       semantic = await getPopSGQueryEmbedding(
         mode,
         query,
-        async (pattern) => await serviceClient().from("style_groups").select("id").ilike("sku", pattern).limit(1),
+        async (pattern) => await typedServiceClient().from("style_groups").select("id").ilike("sku", pattern).limit(1),
         embedQueryText,
         // Same punctuation cleanup as the page's keyword terms (expandFallbackTerms): a word
         // still carrying a comma or bracket counts as known and would never be corrected.
@@ -650,7 +651,7 @@ async function handleRequest(req: Request, requestSignal: AbortSignal): Promise<
 
   if (action === "embedding-status") {
     if (!(await auth.isAdmin())) return err("Admin authorization required", 403);
-    const db = serviceClient();
+    const db = typedServiceClient();
     const { data, error } = await db.rpc("get_dam_search_embedding_status");
     if (error) throw error;
     return json({ ok: true, status: data });
@@ -658,7 +659,7 @@ async function handleRequest(req: Request, requestSignal: AbortSignal): Promise<
 
   if (action === "embedding-health") {
     if (!(await auth.isAdmin())) return err("Admin authorization required", 403);
-    const { data, error } = await serviceClient().rpc("get_search_embedding_health");
+    const { data, error } = await typedServiceClient().rpc("get_search_embedding_health");
     if (error) {
       console.error("search embedding health failed", error.message);
       return err("Search health unavailable", 503);
@@ -671,7 +672,7 @@ async function handleRequest(req: Request, requestSignal: AbortSignal): Promise<
     // The database function resets every unembedded document when given no ids, leased and
     // picture-less ones included, so name a bounded set of failed, idle ones that can succeed (#760).
     const documentType = typeof body.document_type === "string" ? body.document_type : null;
-    const db = serviceClient();
+    const db = typedServiceClient();
     let failedDocuments = db.from("dam_search_documents").select("entity_id")
       .is("embedding", null).not("embedding_error", "is", null).not("metadata->>thumbnail_url", "is", null)
       .or(`embedding_lease_expires_at.is.null,embedding_lease_expires_at.lte.${new Date().toISOString()}`);
@@ -680,7 +681,7 @@ async function handleRequest(req: Request, requestSignal: AbortSignal): Promise<
     if (failed.error) throw failed.error;
     const ids = (failed.data ?? []).map((row: { entity_id: string }) => row.entity_id);
     if (!ids.length) return json({ ok: true, reset: 0, limit: EMBEDDING_RESET_LIMIT });
-    const { data, error } = await db.rpc("reset_dam_search_embedding_errors", { p_document_type: documentType, p_entity_ids: ids });
+    const { data, error } = await db.rpc("reset_dam_search_embedding_errors", { p_document_type: orNull(documentType), p_entity_ids: ids });
     if (error) throw error;
     return json({ ok: true, reset: data, limit: EMBEDDING_RESET_LIMIT });
   }
@@ -720,7 +721,7 @@ async function handleRequest(req: Request, requestSignal: AbortSignal): Promise<
         const productCodeSearch = await timer.time("product_code", () =>
           isProductCodeSearch(
             query,
-            async (pattern) => await serviceClient().from("style_groups").select("id").ilike("sku", pattern).limit(1),
+            async (pattern) => await typedServiceClient().from("style_groups").select("id").ilike("sku", pattern).limit(1),
           ));
         let unknownCatalogFormat = false;
         try {
@@ -728,7 +729,7 @@ async function handleRequest(req: Request, requestSignal: AbortSignal): Promise<
             unknownCatalogFormat = await timer.time("catalog_format", () =>
               hasCatalogCodeFormat(
                 query,
-                (format, signal) => serviceClient().rpc("dam_catalog_code_format_exists", { p_format: format }).abortSignal(signal),
+                (format, signal) => typedServiceClient().rpc("dam_catalog_code_format_exists", { p_format: format }).abortSignal(signal),
                 requestSignal,
               ));
           }
@@ -748,7 +749,7 @@ async function handleRequest(req: Request, requestSignal: AbortSignal): Promise<
         const searchConfig = codeSearch ? null : timer.time(
           "search_config",
           Promise.resolve(
-            serviceClient().from("admin_config").select("key, value")
+            typedServiceClient().from("admin_config").select("key, value")
               .in("key", [
                 SEARCH_TEXT_LEG_MODE_KEY,
                 SEARCH_TEXT_EMBEDDING_MODEL_KEY,
@@ -878,22 +879,22 @@ async function handleRequest(req: Request, requestSignal: AbortSignal): Promise<
           const invoke = () =>
             auth.client.rpc("search_dam_documents", {
               p_query: variant,
-              p_filters: withNamedScope(
+              p_filters: asJson(withNamedScope(
                 withSemanticLicensorScope(filters as Record<string, unknown>, semanticLicensorIds, variantEmbedding !== null),
                 namedScope,
                 variantEmbedding !== null,
-              ),
+              )),
               p_limit: limit,
               p_offset: offset,
-              p_document_types: documentTypes,
-              p_query_embedding: variantEmbedding,
+              p_document_types: orNull(documentTypes),
+              p_query_embedding: asVector(variantEmbedding),
               p_min_rank: minRank,
-              p_min_semantic_score: minSemanticScore,
+              p_min_semantic_score: orNull(minSemanticScore),
               p_compute_anchor: variantEmbedding !== null,
               p_include_facets: includeFacets,
               ...(variantTextEmbeddings.get(variant)
                 ? {
-                  p_query_text_embedding: variantTextEmbeddings.get(variant),
+                  p_query_text_embedding: asVector(variantTextEmbeddings.get(variant) ?? null),
                   p_min_text_score: textLeg.minScore,
                   p_text_score_margin: textLeg.margin,
                 }
@@ -913,7 +914,7 @@ async function handleRequest(req: Request, requestSignal: AbortSignal): Promise<
           const usesPictures = (variant: string) => variantEmbeddings.get(variant) != null;
           const invoke = () =>
             auth.client.rpc("search_dam_documents_multi", {
-              p_variants: queryVariants.map((variant) => ({
+              p_variants: asJson(queryVariants.map((variant) => ({
                 query: variant,
                 filters: withNamedScope(
                   withSemanticLicensorScope(filters as Record<string, unknown>, semanticLicensorIds, usesPictures(variant)),
@@ -923,12 +924,12 @@ async function handleRequest(req: Request, requestSignal: AbortSignal): Promise<
                 query_embedding: variantEmbeddings.get(variant) ?? null,
                 query_text_embedding: variantTextEmbeddings.get(variant) ?? null,
                 compute_anchor: usesPictures(variant),
-              })),
+              }))),
               p_limit: limit,
               p_offset: offset,
-              p_document_types: documentTypes,
+              p_document_types: orNull(documentTypes),
               p_min_rank: minRank,
-              p_min_semantic_score: minSemanticScore,
+              p_min_semantic_score: orNull(minSemanticScore),
               p_include_facets: includeFacets,
               ...(textLeg.on ? { p_min_text_score: textLeg.minScore, p_text_score_margin: textLeg.margin } : {}),
             });
