@@ -141,6 +141,20 @@ describe("which files are rendered", () => {
     }
   });
 
+  it("tells the bridge a picked file has a full hash only when its record has one", async () => {
+    const flag = async (overrides: Record<string, unknown>) => {
+      database(file(overrides));
+      return (await check()).existing_thumbnails.map((entry: { has_content_hash?: boolean }) => entry.has_content_hash);
+    };
+    expect(await flag({ content_sha256: "sha-1" })).toEqual([true]);
+    expect(await flag({ content_sha256: null })).toEqual([undefined]);
+    // A changed file is never flagged, so its full hash is made again.
+    database(file({ content_sha256: "sha-1" }));
+    const changed = await call("check-changed", { files: [{ relative_path: PATH, modified_at: "2026-12-20T00:00:00.000Z", file_size: 11 }] });
+    expect(changed.changed).toEqual([PATH]);
+    expect(changed.existing_thumbnails[0].has_content_hash).toBeUndefined();
+  });
+
   it("(b) refuses a file that has both pictures", async () => {
     database(file(RENDERED));
     expect((await queue()).reason).toBe("already_has_thumbnail");
