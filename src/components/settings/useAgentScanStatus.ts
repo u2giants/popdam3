@@ -3,7 +3,10 @@ import { useQuery } from "@tanstack/react-query";
 import { useAdminApi } from "@/hooks/useAdminApi";
 
 const REFRESH_MS = 5000;
-export const SCAN_STALE_AFTER_MS = 10 * 60 * 1000;
+const STALE_RECHECK_MS = 60 * 1000;
+// Agents report by files found, not by time: a healthy TIFF scan was silent for
+// 12 min 39 s on 2026-12-24 while it crossed folders without TIFFs.
+export const SCAN_STALE_AFTER_MS = 30 * 60 * 1000;
 
 export interface AgentScanRequest {
   status?: string;
@@ -79,6 +82,14 @@ export function useAgentScanStatus(
     }, REFRESH_MS);
     return () => clearInterval(timer);
   }, [isScanning, refreshResults, refreshStatus]);
+
+  // A stale scan may only be quiet. Keep looking, so the screen recovers by
+  // itself when the agent reports again.
+  useEffect(() => {
+    if (!isStale) return;
+    const timer = setInterval(() => refreshStatus({ cancelRefetch: false }), STALE_RECHECK_MS);
+    return () => clearInterval(timer);
+  }, [isStale, refreshStatus]);
 
   /** Call after the server accepted a new scan. */
   const markStarted = useCallback(() => {

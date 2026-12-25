@@ -54,10 +54,10 @@ describe("useAgentScanStatus", () => {
     expect(result.current).toMatchObject({ isScanning: false, status: "error", error: "No access" });
   });
 
-  it("stale ten minutes after a claim, while the screen stays open", async () => {
+  it("stale thirty minutes after a claim, while the screen stays open", async () => {
     answer({ status: "claimed", claimed_at: at(0) });
     const { result } = await open();
-    await wait(9.9 * 60_000);
+    await wait(29.9 * 60_000);
     expect(result.current).toMatchObject({ isScanning: true, isStale: false });
     await wait(12_000);
     expect(result.current).toMatchObject({ isScanning: false, isStale: true });
@@ -67,13 +67,22 @@ describe("useAgentScanStatus", () => {
     answer({ status: "claimed", claimed_at: at(0) });
     const { result } = await open();
     call.mockRejectedValue(new Error("offline"));
-    await wait(10 * 60_000 + 6_000);
+    await wait(30 * 60_000 + 6_000);
     expect(result.current).toMatchObject({ isScanning: false, isStale: true });
   });
 
   it("does not call a long scan stale while the agent still reports progress", async () => {
     answer({ status: "claimed", claimed_at: at(-120), updated_at: at(-1) });
     const { result } = await open();
+    expect(result.current).toMatchObject({ isScanning: true, isStale: false });
+  });
+
+  it("recovers by itself when a quiet scan reports again", async () => {
+    answer({ status: "claimed", claimed_at: at(-31) });
+    const { result } = await open();
+    expect(result.current).toMatchObject({ isScanning: false, isStale: true });
+    answer({ status: "claimed", claimed_at: at(1) });
+    await wait(61_000);
     expect(result.current).toMatchObject({ isScanning: true, isStale: false });
   });
 
