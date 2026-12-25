@@ -20,7 +20,15 @@ function api(build: unknown) {
     maybeSingle: async () => ({ data: build ? { value: build } : null, error: null }),
     upsert: async (row: { value: Record<string, unknown> }) => (saved.push(row), { error: null }),
   };
-  const handlers = new Function("serviceClient", "optionalString", "json", "err", "okOrThrow", "rowOrThrow", `${outputText}; return { handleGetLatestBuild, handleReportUpdateStatus };`)(
+  const handlers = new Function(
+    "serviceClient",
+    "optionalString",
+    "json",
+    "err",
+    "okOrThrow",
+    "rowOrThrow",
+    `${outputText}; return { handleGetLatestBuild, handleReportUpdateStatus };`,
+  )(
     () => ({ from: () => query }),
     (body: Record<string, unknown>, key: string) => body[key] ?? null,
     (value: unknown) => value,
