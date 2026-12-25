@@ -91,6 +91,20 @@ describe("check-in", () => {
     expect((await call("/checkouts/complete-checkin", upload)).body.status).toBe("verifying");
   });
 
+  it("recovers a lost preparation reply only for the same queued snapshot without another write", async () => {
+    const db = database({ status: "active", assets: { filename: "a.ai", relative_path: "x/a.ai" } });
+    const path = "/checkouts/prepare-checkin";
+    const params = { checkout_id: "co-1", snapshot_hash: "hash", snapshot_size: 9 };
+    const first = await call(path, params);
+    expect(first.status).toBe(200);
+    db.fail("update", "asset_checkouts");
+    expect(await call(path, params)).toEqual(first);
+    expect((await call(path, { ...params, snapshot_hash: "other" })).status).toBe(400);
+    expect((await call(path, { ...params, snapshot_size: 10 })).status).toBe(400);
+    db.rows("asset_checkouts")[0].status = "complete";
+    expect((await call(path, params)).status).toBe(400);
+  });
+
   it("can be prepared again after the server settings could not be read", async () => {
     const db = database({ status: "active" }).fail("select", "admin_config");
     // The settings read has no single key, so fail the whole table.
