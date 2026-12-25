@@ -16,11 +16,16 @@ type LogLevel = "info" | "warn" | "error";
 
 const MAX_TEXT = 2_000;
 const MAX_DEPTH = 5;
-const SECRET_KEY = /token|secret|password|authorization|cookie|api_?key/i;
+const SECRET_KEY = /token|secret|password|authorization|cookie|(api|agent)[_-]?key/i;
 
+/**
+ * Cut before masking, because masking a very long text is slow. The cut falls on
+ * a space, so half an address or key, which no mask recognises, is never written.
+ */
 function cleanText(text: string): string {
-  const clean = redactLogText(text);
-  return clean.length > MAX_TEXT ? `${clean.slice(0, MAX_TEXT)}...` : clean;
+  if (text.length <= MAX_TEXT) return redactLogText(text);
+  const cut = text.lastIndexOf(" ", MAX_TEXT);
+  return `${redactLogText(text.slice(0, Math.max(cut, 0)))}... <${text.length} characters>`;
 }
 
 /**

@@ -15,6 +15,7 @@
  *   BULK_OPERATION_ALERT_EMAIL_TO  — optional override of the default recipient
  */
 
+import { logger } from "../_shared/logger.ts";
 import { corsServe, json } from "../_shared/http.ts";
 import { sendBrevoEmail } from "../_shared/brevo.ts";
 import { authorizeAlertRequest, buildAlertHtml, buildAlertSubject, buildAlertText, type BulkOperationAlertPayload } from "../_shared/bulk-operation-alert.ts";
@@ -26,7 +27,7 @@ corsServe(async (req: Request) => {
 
   const auth = authorizeAlertRequest(req, Deno.env.get("BULK_OPERATION_ALERT_SECRET"));
   if (!auth.ok) {
-    console.error(`[bulk-operation-alert] refused: ${auth.error}`);
+    logger.error("Bulk operation alert refused", { reason: auth.error });
     return json({ ok: false, error: auth.error }, auth.status);
   }
 
@@ -52,10 +53,10 @@ corsServe(async (req: Request) => {
 
   if (!result.ok) {
     // Non-2xx keeps the worker's undelivered-alert logging honest.
-    console.error(`[bulk-operation-alert] send failed for run=${payload.run_id ?? "unknown"}: ${result.error}`);
+    logger.error("Bulk operation alert send failed", { run_id: payload.run_id ?? "unknown", reason: result.error });
     return json({ ok: false, error: result.error, httpStatus: result.httpStatus }, 502);
   }
 
-  console.log(`[bulk-operation-alert] delivered run=${payload.run_id ?? "unknown"} messageId=${result.messageId ?? "none"}`);
+  logger.info("Bulk operation alert delivered", { run_id: payload.run_id ?? "unknown", message_id: result.messageId ?? "none" });
   return json({ ok: true, sent: true, messageId: result.messageId ?? null, warning: result.warning ?? null });
 });

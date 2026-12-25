@@ -17,6 +17,8 @@
  * toolchain, so this file's type gate is the deploy workflow.
  */
 
+import { logger } from "./logger.ts";
+import { requiredEnv } from "./env.ts";
 import { createClient } from "./supabase-js.ts";
 import type { Database } from "./typed-client.ts";
 import { serviceClient } from "./service-client.ts";
@@ -93,7 +95,7 @@ export async function authenticateUser(
     }
     if (opts.allowVerifiedLegacyServiceRole && claimsServiceRole(token)) {
       const verifier = createClient<Database>(
-        Deno.env.get("SUPABASE_URL")!,
+        requiredEnv("SUPABASE_URL"),
         token,
         { global: { headers: { Authorization: `Bearer ${token}` } } },
       );
@@ -103,8 +105,8 @@ export async function authenticateUser(
   }
 
   const anonClient = createClient<Database>(
-    Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_ANON_KEY")!,
+    requiredEnv("SUPABASE_URL"),
+    requiredEnv("SUPABASE_ANON_KEY"),
     { global: { headers: { Authorization: `Bearer ${token}` } } },
   );
 
@@ -119,16 +121,16 @@ export async function authenticateUser(
         }
       }
       if (!sub) {
-        console.error("Auth failed — getUser:", userError);
+        logger.error("Token rejected by the user lookup", { error: userError });
         return { ok: false, status: 401, reason: "invalid_token" };
       }
     } else {
       sub = user.id;
     }
-    console.log("Authenticated userId:", sub);
+    logger.info("Authenticated user", { user_id: sub });
     return { ok: true, userId: sub, via: "jwt" };
   } catch (e) {
-    console.error("Token validation error:", e);
+    logger.error("Token validation failed", { error: e });
     return { ok: false, status: 401, reason: "invalid_token" };
   }
 }
@@ -171,14 +173,7 @@ export async function requireAdmin(
   }
 
   const isAdmin = rolesGrantAdmin(rows);
-  console.log(
-    "Role check for userId:",
-    userId,
-    "result:",
-    JSON.stringify(rows),
-    "error:",
-    roleError,
-  );
+  logger.info("Admin role checked", { user_id: userId, is_admin: isAdmin, error: roleError ?? undefined });
 
   if (!isAdmin) return { ok: false, status: 403, reason: "not_admin" };
   return auth;

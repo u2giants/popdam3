@@ -21,7 +21,7 @@ describe("sendBrevoEmail logging", () => {
     vi.stubGlobal("Deno", {
       env: { get: (name: string) => (name === "BREVO_API_KEY" ? "test-key" : undefined) },
     });
-    logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    logSpy = vi.spyOn(console, "info").mockImplementation(() => {});
     errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
   });
@@ -49,9 +49,9 @@ describe("sendBrevoEmail logging", () => {
     expect(logs).not.toContain(RECIPIENT);
     expect(logs).not.toContain("dana.recipient");
     expect(logs).not.toContain("Mickey Mouse");
-    expect(logs).toContain("to=d***@popcreations.com");
-    expect(logs).toContain(`subject_chars=${SUBJECT.length}`);
-    expect(logs).toContain("messageId=<msg-1@smtp-relay>");
+    expect(logs).toContain('"to":"d***@popcreations.com"');
+    expect(logs).toContain(`"subject_chars":${SUBJECT.length}`);
+    expect(logs).toContain('"message_id":"<msg-1@smtp-relay>"');
   });
 
   it("masks the recipient echoed in a provider error and keeps the status", async () => {
@@ -67,7 +67,8 @@ describe("sendBrevoEmail logging", () => {
     expect(result.rawBody).not.toContain(RECIPIENT);
     expect(allLogs()).not.toContain(RECIPIENT);
     expect(allLogs()).not.toContain("Mickey Mouse");
-    expect(allLogs()).toContain("[brevo] API error [400]");
+    expect(allLogs()).toContain('"msg":"Brevo API error"');
+    expect(allLogs()).toContain('"http_status":400');
   });
 
   it("does not log a full raw body when Brevo returns no messageId", async () => {
@@ -95,7 +96,7 @@ describe("sendBrevoEmail logging", () => {
     expect(result.ok).toBe(false);
     expect(result.error).not.toContain(RECIPIENT);
     expect(allLogs()).not.toContain(RECIPIENT);
-    expect(allLogs()).toContain("Network error");
+    expect(allLogs()).toContain("Brevo network error");
   });
 
   it("reports missing configuration without touching the network", async () => {

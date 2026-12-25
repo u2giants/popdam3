@@ -1,4 +1,5 @@
 import { err, json } from "./http.ts";
+import { logger } from "./logger.ts";
 import type { TypedClient } from "./typed-client.ts";
 
 // Sending an invitation creates no account and records no account ID.
@@ -115,7 +116,7 @@ export async function revokeInvitation(db: TypedClient, invitationId: string): P
   try {
     decision = await checkAccount(db, invite);
   } catch (e) {
-    console.error("revoke-invite: account check failed:", e instanceof Error ? e.message : e);
+    logger.error("Invitation revoke account check failed", { error: e });
     return err("Nothing was changed, because the account for this invitation could not be checked. Please try again.", 500);
   }
 

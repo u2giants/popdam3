@@ -5,6 +5,7 @@
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import { config } from "./config.js";
 import type { Database } from "./database.types.js";
+import { fetchRepeatingDeadlocks } from "./deadlock-retry.js";
 import type { RpcName } from "./db-values.js";
 
 export type DB = SupabaseClient<Database>;
@@ -15,6 +16,7 @@ export function db(): DB {
   if (!_client) {
     _client = createClient<Database>(config.supabaseUrl, config.supabaseServiceRoleKey, {
       auth: { persistSession: false },
+      global: { fetch: fetchRepeatingDeadlocks },
     });
   }
   return _client;
