@@ -1154,6 +1154,7 @@ type ExistingAssetRow = {
   quick_hash: string | null;
   quick_hash_version: number | null;
   content_sha256: string | null;
+  nas_ino: number | null;
   style_group_id: string | null;
   style_groups: Record<string, unknown> | Record<string, unknown>[] | null;
 };
@@ -1238,6 +1239,8 @@ async function handleIngest(
   const nasVolume = optionalString(body, "nas_volume");
   const nasInoRaw = body.nas_ino;
   const nasIno = (typeof nasInoRaw === "string" || typeof nasInoRaw === "number") && /^\d{1,20}$/.test(String(nasInoRaw)) ? String(nasInoRaw) : null;
+  // The API returns the stored number as a number; as text, equal numbers match and nothing is rewritten (#2207).
+  const newNasIno = (stored: unknown) => (nasIno && String(stored ?? "") !== nasIno ? { nas_ino: nasIno } : {});
   const contentSha256 = optionalString(body, "content_sha256") || null;
   const thumbnailUrl = optionalString(body, "thumbnail_url");
   // Hi-res AI tagging rendition (popdam3#1272). Replaced with every new
@@ -1389,7 +1392,7 @@ async function handleIngest(
       file_missing_at: null,
       // Identity only when provided, so a pre-identity bridge never clears it.
       ...(nasVolume ? { nas_volume: nasVolume } : {}),
-      ...(nasIno ? { nas_ino: nasIno } : {}),
+      ...newNasIno(existingByHash.nas_ino),
       ...("content_sha256" in body ? { content_sha256: contentSha256 } : {}),
       workflow_status: reDerived.workflow_status,
       is_licensed: reDerived.is_licensed,
@@ -1488,7 +1491,7 @@ async function handleIngest(
       file_missing_at: null,
       // Identity only when provided, so a pre-identity bridge never clears it.
       ...(nasVolume ? { nas_volume: nasVolume } : {}),
-      ...(nasIno ? { nas_ino: nasIno } : {}),
+      ...newNasIno(existingByPath.nas_ino),
       ...("content_sha256" in body ? { content_sha256: contentSha256 } : {}),
       workflow_status: derived.workflow_status,
       is_licensed: derived.is_licensed,
