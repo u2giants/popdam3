@@ -1,7 +1,7 @@
 ---
 summary: "Issue 2058 plan, maintainability review rank 6 of 10. Divide the background worker's main loop into testable parts. Read its STATUS first."
 kind: plan
-status: open
+status: done
 read-when: Implementing issue 2058, or changing the code its section 5 names
 ---
 
@@ -13,7 +13,7 @@ Handoff: [HANDOFF.d/2026-12-24T1751Z-916-alien-claude-maintainability-plans.md](
 
 Impact rank: **6 of 10** in the maintainability review. Severity: **Medium**. One 766-line function runs every paid tagging and rebuild job, so a small change can stall jobs or spend money twice.
 
-Written December 24, 2026 by Claude from the December 24, 2026 maintainability review. Plan only; nothing has been changed. Code references are to `main` at `d09e8137`. Line numbers drift, so find the named function first.
+Written December 24, 2026 by Claude from the December 24, 2026 maintainability review. The plan is finished; see STATUS. Code references are to `main` at `d09e8137`. Line numbers drift, so find the named function first.
 
 ## STATUS
 
@@ -26,9 +26,9 @@ A fresh session starts at the first open row.
 | 3 | Record today's loop behavior | ✅ done | lead-only | [PR 2098](https://github.com/u2giants/popdam3/pull/2098): 38 tests fix the order and content of every save |
 | 4 | Move the stages before the batch loop | ✅ done | lead-only | [PR 2115](https://github.com/u2giants/popdam3/pull/2115): step 3 tests pass unedited |
 | 5 | Move the batch loop | ✅ done | lead-only | [PR 2117](https://github.com/u2giants/popdam3/pull/2117): step 3 tests pass unedited; same result as the old loop on 2,400 random situations |
-| 6 | Prove it live | ⬜ open | lead-only | none yet |
+| 6 | Prove it live | ✅ done | lead-only | [Live test](https://github.com/u2giants/popdam3/issues/2058#issuecomment-8052468563): started, stopped, resumed and finished; 123 of 123 records written |
 
-- [ ] live proof
+- [x] live proof
 
 ## 1. The goal
 
@@ -191,11 +191,11 @@ N/A: the loop reads PopDAM's own saved state and its handlers' results, not outs
 
 **Done when:**
 
-- [ ] `tick()` is a short list of named stages.
-- [ ] Stored counts and saved states are unchanged for every job.
-- [ ] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
-- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
-- [ ] This STATUS table and any guide the change makes stale are updated.
+- [x] `tick()` is a short list of named stages.
+- [x] Stored counts and saved states are unchanged for every job.
+- [x] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
+- [x] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
+- [x] This STATUS table and any guide the change makes stale are updated.
 
 **Risks:** A lost in-memory receipt or a changed save order could stall or repeat paid work. Steps 1 and 3 exist to catch that.
 
