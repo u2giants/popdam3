@@ -5,10 +5,12 @@
  * other function that parses request bodies.
  */
 
+import { RequestError } from "./request-error.ts";
+
 export function requireString(obj: Record<string, unknown>, key: string): string {
   const v = obj[key];
   if (typeof v !== "string" || v.trim() === "") {
-    throw new Error(`Missing required string field: ${key}`);
+    throw new RequestError(`Missing required string field: ${key}`);
   }
   return v.trim();
 }
@@ -20,7 +22,7 @@ export function requireString(obj: Record<string, unknown>, key: string): string
 export function requireExactString(obj: Record<string, unknown>, key: string): string {
   const v = obj[key];
   if (typeof v !== "string" || v.trim() === "") {
-    throw new Error(`Missing required string field: ${key}`);
+    throw new RequestError(`Missing required string field: ${key}`);
   }
   return v;
 }
@@ -31,13 +33,13 @@ export function optionalString(
 ): string | null {
   const v = obj[key];
   if (v === undefined || v === null) return null;
-  if (typeof v !== "string") throw new Error(`Field ${key} must be a string`);
+  if (typeof v !== "string") throw new RequestError(`Field ${key} must be a string`);
   return v.trim() || null;
 }
 
 export function requireNumber(obj: Record<string, unknown>, key: string): number {
   const v = obj[key];
-  if (typeof v !== "number") throw new Error(`Field ${key} must be a number`);
+  if (typeof v !== "number") throw new RequestError(`Field ${key} must be a number`);
   return v;
 }
 
@@ -47,7 +49,7 @@ export function optionalNumber(
 ): number | null {
   const v = obj[key];
   if (v === undefined || v === null) return null;
-  if (typeof v !== "number") throw new Error(`Field ${key} must be a number`);
+  if (typeof v !== "number") throw new RequestError(`Field ${key} must be a number`);
   return v;
 }
 
@@ -55,7 +57,7 @@ export function optionalNumber(
 export function requireCount(obj: Record<string, unknown>, key: string): number {
   const v = obj[key];
   if (typeof v !== "number" || !Number.isInteger(v) || v < 0) {
-    throw new Error(`Field ${key} must be a whole number of zero or more`);
+    throw new RequestError(`Field ${key} must be a whole number of zero or more`);
   }
   return v;
 }
@@ -63,7 +65,7 @@ export function requireCount(obj: Record<string, unknown>, key: string): number 
 /** A date text the database can store. It is returned unchanged. */
 export function requireTimestamp(obj: Record<string, unknown>, key: string): string {
   const v = requireString(obj, key);
-  if (Number.isNaN(Date.parse(v))) throw new Error(`Field ${key} must be a date`);
+  if (Number.isNaN(Date.parse(v))) throw new RequestError(`Field ${key} must be a date`);
   return v;
 }
 
@@ -79,15 +81,15 @@ export function requireCanonicalRelativePath(
 ): string {
   const raw = obj[key];
   if (typeof raw !== "string" || raw.trim() === "") {
-    throw new Error(`Missing required string field: ${key}`);
+    throw new RequestError(`Missing required string field: ${key}`);
   }
   let p = raw.replace(/\\/g, "/");
   p = p.replace(/^\/+/, "").replace(/\/+$/, "");
   if (p === "") {
-    throw new Error(`${key} cannot be empty after normalization`);
+    throw new RequestError(`${key} cannot be empty after normalization`);
   }
   if (p.includes("//")) {
-    throw new Error(`${key} contains empty path segments (//)`);
+    throw new RequestError(`${key} contains empty path segments (//)`);
   }
   return p;
 }

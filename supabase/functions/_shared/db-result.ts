@@ -1,19 +1,21 @@
 /**
  * The Supabase client does not throw: it returns `{ data, error }`, and code that
  * keeps only `data` sees a failed lookup as "no row" (#2054). Pass the result
- * through one of these instead. The routers turn the thrown error into a 500,
- * which agents and the desktop helper report and repeat.
+ * through one of these instead. corsServe() turns the thrown error into a 500
+ * with this message, which agents and the desktop helper report and repeat.
  *
  * `what` names what was read or saved, for the message. Never put row contents
  * in it: the database's own message can hold some, so only its code is shown.
  */
+
+import { ReadableFault } from "./request-error.ts";
 
 interface DbFailure {
   code?: string;
 }
 
 function failure(verb: string, what: string, error: DbFailure): Error {
-  return new Error(`Could not ${verb} ${what} (${error.code ? `database error ${error.code}` : "no answer from the database"}).`);
+  return new ReadableFault(`Could not ${verb} ${what} (${error.code ? `database error ${error.code}` : "no answer from the database"}).`);
 }
 
 /**

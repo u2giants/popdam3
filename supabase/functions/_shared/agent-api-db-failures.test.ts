@@ -271,7 +271,10 @@ describe("requests and settings", () => {
   it("ingest stops when the stop flags cannot be read", async () => {
     const db = database().fail("select", "agent_registrations", "agent-1");
     const answer = await call("ingest", { relative_path: "x/a.ai", filename: "a.ai" });
-    expect(answer).toMatchObject({ status: 500, body: { error: "Could not read the agent's status record (database error 57014)." } });
+    expect(answer).toMatchObject({
+      status: 500,
+      body: { error: expect.stringMatching(/^Could not read the agent's status record \(database error 57014\)\. Reference: /) },
+    });
     expect(db.writes).toEqual([]);
   });
 

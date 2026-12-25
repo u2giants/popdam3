@@ -8,6 +8,7 @@ import type {
   ReportTiffScanReply,
   ReportTiffScanRequest,
 } from "../agent-contract.ts";
+import { RequestError } from "../request-error.ts";
 import { err, json } from "../http.ts";
 import { okOrThrow } from "../db-result.ts";
 import { isExcludedRelativePath } from "../path-filters.ts";
@@ -80,10 +81,10 @@ export async function handleClaimTiffScan(_body: Record<string, unknown>, agentI
 // ── Route: report-tiff-scan ─────────────────────────────────────────
 
 function checkedTiff(file: unknown): ScannedTiff {
-  if (!file || typeof file !== "object") throw new Error("Each file must be an object");
+  if (!file || typeof file !== "object") throw new RequestError("Each file must be an object");
   const f = file as Record<string, unknown>;
   const relativePath = requireCanonicalRelativePath(f, "relative_path");
-  if (hasParentSegment(relativePath)) throw new Error("relative_path must stay inside the scanned folder");
+  if (hasParentSegment(relativePath)) throw new RequestError("relative_path must stay inside the scanned folder");
   return {
     relative_path: relativePath,
     filename: requireExactString(f, "filename"),
