@@ -21,8 +21,8 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Write the job start hook | ⬜ open | lead-only | none yet |
-| 2 | Use it on both screens | ⬜ open | helper-ok | none yet |
+| 1 | Write the job start hook | ✅ done | lead-only | [#2271](https://github.com/u2giants/popdam3/pull/2271), live in `ddf53a39`; [live check](https://github.com/u2giants/popdam3/issues/2062#issuecomment-8053624047) |
+| 2 | Use it on both screens | ✅ done | helper-ok | same pull request and live check, which also lists the other screens that start jobs |
 | 3 | Write the scan status hook | ⬜ open | lead-only | none yet |
 | 4 | Use it on both hygiene screens | ⬜ open | helper-ok | none yet |
 | 5 | Prove it live | ⬜ open | lead-only | none yet |
