@@ -1829,36 +1829,21 @@ process.on("unhandledRejection", (reason) => {
     stack: reason instanceof Error ? reason.stack : undefined,
   });
 });
-// After an uncaught exception the program may be in any state. Docker or the tenant
-// supervisor starts it again. On Linux the log line is written before the exit.
+// After an uncaught exception the program may be in any state. Docker starts it again.
+// On Linux the log line is written before the exit.
 process.on("uncaughtException", (err) => {
   logger.error("Uncaught exception; restarting", { error: err?.message ?? String(err), stack: err?.stack });
   process.exit(1);
 });
 
-// ── Multi-tenant entry: if TENANTS env is set and we are NOT a child, run supervisor ──
-import { parseTenants, runSupervisor } from "./tenant-supervisor.js";
+// ── Entry ────────────────────────────────────────────────────────
 
 async function entry() {
-  if (!process.env.POPDAM_TENANT_CHILD) {
-    let tenants;
-    try {
-      tenants = parseTenants();
-    } catch (e) {
-      logger.error("Invalid TENANTS configuration — exiting", { error: (e as Error).message });
-      process.exit(1);
-    }
-    if (tenants && tenants.length > 0) {
-      runSupervisor(tenants);
-      return; // supervisor manages children; do not run main()
-    }
-  } else {
-    logger.info("Running as tenant child", {
-      tenant: process.env.POPDAM_TENANT_NAME,
-      configFile: process.env.POPDAM_DATA_FILE,
-    });
+  // Refuse the removed several-databases mode instead of starting as something else (#2111).
+  if (process.env.TENANTS?.trim()) {
+    logger.error("This agent no longer supports TENANTS");
+    process.exit(1);
   }
-  // Single-tenant fallback (legacy behavior)
   await main();
 }
 

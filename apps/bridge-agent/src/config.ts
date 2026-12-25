@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 // ── Load persisted agent key from data volume ──
-// Multi-tenant supervisor sets POPDAM_DATA_FILE per child; otherwise default to agent-config.json
+// POPDAM_DATA_FILE names the file; otherwise agent-config.json in POPDAM_DATA_DIR
 const AGENT_CONFIG_PATH = process.env.POPDAM_DATA_FILE
   ? process.env.POPDAM_DATA_FILE
   : join(process.env.POPDAM_DATA_DIR || "/data", "agent-config.json");
