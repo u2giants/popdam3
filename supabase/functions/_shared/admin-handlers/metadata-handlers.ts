@@ -113,6 +113,8 @@ export async function fillMissingLicensing(body: Record<string, unknown>, db: Ty
  * rebuild of Style Groups in shared-db uses the same test.
  */
 export const FOLLOW_COLDLION_MODE = "follow-coldlion";
+/** `{ on, leave_alone: { <item number>: <reason> } }`. The shared-db rebuild skips the same items. */
+const FOLLOW_SETTING = "FILES_FOLLOW_COLDLION";
 const FOLLOW_PAGE = 500;
 const FOLLOW_COLUMNS = ["division_code", "licensor_id", "property_id"] as const;
 type FollowRow = Pick<AssetRow, "id" | "sku" | typeof FOLLOW_COLUMNS[number]> & { cl_division: string; submission_differs: boolean };
@@ -161,10 +163,15 @@ export async function followColdLion(body: Record<string, unknown>, db: TypedCli
   resolve: resolveAuthoritativeLicensing,
 }): Promise<Record<string, unknown>> {
   const after = typeof body.after_id === "string" ? body.after_id : null;
+  const setting = await db.from("admin_config").select("value").eq("key", FOLLOW_SETTING).maybeSingle();
+  if (setting.error) throw new Error(`ColdLion comparison setting: ${setting.error.message}`);
+  const leaveAlone = (setting.data?.value as { leave_alone?: Record<string, string> } | null)?.leave_alone;
+  if (!leaveAlone) throw new Error(`${FOLLOW_SETTING} has no leave_alone list`);
   const { data, error } = await db.rpc("execute_readonly_query", { query_text: followColdLionSql(after) });
   if (error) throw new Error(`ColdLion comparison failed: ${error.message}`);
   const page = (data as unknown as Array<{ checked: number; last_id: string | null; files: FollowRow[] }>)?.[0];
   if (!page) throw new Error("ColdLion comparison returned nothing");
+  page.files = page.files.filter((file) => !(file.sku as string in leaveAlone));
 
   // Files of one item that hold the same values now need the same change: one write each.
   const same = new Map<string, FollowRow[]>();

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../http.ts", () => ({ json: (b: unknown) => b, err: (m: string) => ({ error: m }) }));
 vi.mock("../service-client.ts", () => ({ serviceClient: () => ({}) }));
@@ -27,11 +27,17 @@ const coldLion = {
   property_name: "M",
 };
 
+const withList = { data: { value: { leave_alone: { LEFT12ALONE: "reason" } } }, error: null };
+let setting: unknown = withList;
+beforeEach(() => {
+  setting = withList;
+});
+
 function run(files: unknown[], answer: unknown = coldLion, checked = files.length, writeError: { message: string } | null = null) {
   const writes: Array<{ updates: Record<string, unknown>; ids: string[]; guards: unknown[] }> = [];
   const db = {
     rpc: async () => ({ data: [{ checked, last_id: id(9), files }], error: null }),
-    from: () => ({
+    from: (table: string) => table === "admin_config" ? { select: () => ({ eq: () => ({ maybeSingle: async () => setting }) }) } : ({
       update: (updates: Record<string, unknown>) => {
         const write = { updates, ids: [] as string[], guards: [] as unknown[] };
         const chain = {
@@ -86,6 +92,14 @@ describe("files follow ColdLion", () => {
 
   it("fails the page on a write error, so it is retried", async () => {
     await expect(run([file(1)], coldLion, 1, { message: "timeout" }).result).rejects.toThrow("timeout");
+  });
+
+  it("leaves the items on the list alone, and refuses to run without a list", async () => {
+    const { writes, result } = run([file(1, { sku: "LEFT12ALONE" }), file(2)]);
+    expect(await result).toMatchObject({ updated: 1 });
+    expect(writes.map((write) => write.ids)).toEqual([[id(2)]]);
+    setting = { data: null, error: null };
+    await expect(run([file(1)]).result).rejects.toThrow("leave_alone");
   });
 
   it("refuses a cursor that is not a file id", () => {
