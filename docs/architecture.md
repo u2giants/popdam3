@@ -181,6 +181,7 @@ One row per folder in `supabase/functions/` (except `_shared`). `src/test/edge-f
 | `export-thumbnail-manifest` | Exports a CSV of asset thumbnail URLs. Auth: admin JWT or service role key. |
 | `helper-api` | Checkout/checkin workflow for the Electron desktop helper. Auth: user JWT. |
 | `image-similarity` | Find by picture: queues the uploaded image for the GPU service, then runs the similarity search as the signed-in user. |
+| `report-client-error` | Writes one line to the function log when the website fails on a signed-in person's screen: message, stack, page path and build, with personal details masked. Search the logs for `client_error`. Stores nothing. |
 | `send-invite-email` | Sends invitation emails via Brevo transactional email. |
 | `verify-app-access` | Checks whether a user has access to a given app (`popdam` or `styleguides`). |
 
