@@ -252,7 +252,7 @@ takes both from the files and would never correct those.
 
 The `admin_config` setting `FILES_FOLLOW_COLDLION` is `{"on": false, "leave_alone": {"<item number>": {"division": "<reason>", "licensing": "<reason>"}}}`; only the parts named for an item are held. Items on
 the list keep what they have; the Style Group rebuild in shared-db skips the same items. Without the list the mode refuses
-to run. `on` adds the division; the licensor and property always follow. The worker runs it once a day (same file, `followColdLion`), 30,000 files at a time, and never
+to run. `on` adds the division; the licensor and property always follow. The worker runs it once a day (same file, `followColdLion`), goes on within 15 minutes when it had to stop, and never
 beside another worker job, a file scan or between midnight and 5 AM New York time.
 
 ### `backfill-sku-names`
