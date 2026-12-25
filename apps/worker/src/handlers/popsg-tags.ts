@@ -12,7 +12,7 @@ import { db, type DB } from "../supabase.js";
 import { logger } from "../logger.js";
 import type { BatchResult, OpState } from "../types.js";
 import { readAll } from "./popsg-catalog-guide.js";
-import { ORDINARY_WORDS } from "./popsg-ordinary-words.js";
+import { ORDINARY_WORDS, WHOLE_NAME_PROPERTY_WORDS } from "./popsg-ordinary-words.js";
 
 export const POPSG_TAG_RULE_VERSION = "deterministic-v2";
 const BATCH_SIZE = 200;
@@ -123,6 +123,10 @@ export interface PopSGTaxonomyIndex {
 function isOrdinaryWordName(entry: TaxonomyEntry): boolean {
   return entry.facet === "character"
     && (ORDINARY_WORDS.has(entry.normalized) || Object.hasOwn(WORD_TAGS, entry.normalized));
+}
+
+function countsOnlyAsWholeName(entry: TaxonomyEntry): boolean {
+  return entry.facet === "property" && WHOLE_NAME_PROPERTY_WORDS.has(entry.normalized);
 }
 
 // Built once per loaded list. A name can only be present in a folder or file
@@ -422,7 +426,8 @@ function inferTaxonomyTags(
 ): void {
   const matches = [...new Set(normalized.split(" "))]
     .flatMap((word) => taxonomy.byFirstWord.get(word) ?? [])
-    .filter(({ entry }) => phrasePresent(normalized, entry.normalized))
+    .filter(({ entry }) => normalized === entry.normalized
+      || (phrasePresent(normalized, entry.normalized) && !countsOnlyAsWholeName(entry)))
     .sort((a, b) => a.order - b.order);
   for (const { entry } of matches) {
     addCandidate(candidates, {

@@ -2,7 +2,7 @@
 // folder or file name says nothing about a character: a month, a colour, part of
 // a title. Names of two or more words are never affected (#2206).
 export const ORDINARY_WORDS: ReadonlySet<string> = new Set(`
-abominable air alpha angel animal animals apricot april atlas babies baby balloon barrel bash
+abominable air alpha angel animal animals april atlas babies baby balloon barrel bash
 bashful bathroom beaker beast bee belt berry beta big birds blossom blue boom bounty branch bravo
 broom brown bubbles buddy bull bullet bunny buttercup cake captain caterpillar chameleon chaos
 cheese chef chief child chilly chip claws clover cotton crane cream crocodile crow crush crystal
@@ -21,3 +21,11 @@ spirit splat splinter sprinkle star steel storm stretch stripe stuffy sugar summ
 tattoo teacup thing three tiger tim tiny tramp treasure undertaker unity vector vehicles viola
 violet viper vision vulture walrus wasp wave wisp witch wizard wolf worm zero zombie
 `.trim().split(/\s+/));
+
+// Ordinary words that are also official property names or aliases. Inside a longer
+// name ("somebody and friends") they are nearly always just the word, so they count
+// only as the whole folder or file name, or as the ingested property field (#2206).
+export const WHOLE_NAME_PROPERTY_WORDS: ReadonlySet<string> = new Set([
+  "aliens", "astronaut", "blaze", "bolt", "chase", "creature", "elemental", "flash", "friends",
+  "office", "planes", "soul", "spells", "villains", "wish",
+]);
