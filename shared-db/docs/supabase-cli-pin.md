@@ -33,6 +33,25 @@ Verify the pin by **SHA-256 checksum**. Never by the version string alone.
 Both report `2.105.0`. Both are shipped inside the same official release. Neither is a corrupt
 copy of the other — they are **different builds with different behaviour**.
 
+The hashes above were read on Windows (`al8960ofc`). Each operating system and processor has its
+own build, so **a Linux program has a different hash** and must not be compared with this table.
+
+### What the workflows run (#8182, December 24, 2026)
+
+Every workflow installs the CLI, `psql` and the Python driver through one list of exact files:
+
+- `scripts/install_database_tools.py` holds the version and the SHA-256 of the Supabase release
+  archive per processor, and of the exact PostgreSQL client packages. It compares the download
+  before running anything in it, and stops on a platform that is not listed.
+- `config/database-driver-requirements.txt` holds the Python driver versions and hashes.
+
+It unpacks the whole release archive, because `supabase` starts `supabase-go` from the same folder.
+Each run prints the SHA-256 of the `supabase` program it installed.
+
+When a hosted runner moves to a new Ubuntu release, the `psql` step stops by name. Add the exact
+packages for that release from the signed PGDG archive index; do not loosen the check.
+A pull request branch that predates this change must merge `main` before its preview can run.
+
 ### Check your machine in one command
 
 ```bash
@@ -43,7 +62,7 @@ sha256sum "$(command -v supabase)"
 sha256sum "$(command -v supabase)"
 ```
 
-Expect `da4948c1…6cc6e1`. Anything else — including `9aedef98…0bd1a53` — means you are **not** on
+On Windows expect `da4948c1…6cc6e1`. Anything else — including `9aedef98…0bd1a53` — means you are **not** on
 the pinned binary, no matter what `--version` says.
 
 ---

@@ -146,13 +146,18 @@ export async function parseSku(filename: string, opts: { fileDate?: string | nul
   const remainder = base.slice(3);
 
   const m = remainder.match(/^(\d+[A-Z]?)([A-Z]{2})([A-Z]{2,4})(\d{2}\w?)$/);
-  if (!m) return null;
+  // Sizes can start with a letter (F8, RT) and codes can hold a digit (F3, 1P). An
+  // ordinary word can look the same, so this shape counts only when ColdLion has the item.
+  const byPosition = m ? null : base.match(/^[A-Z0-9]{3}([A-Z0-9]{2})([A-Z0-9]{2})([A-Z0-9]{2})(\d{2})$/);
+  const parts = m ?? byPosition;
+  if (!parts) return null;
 
-  const [, size_code, licensor_code, property_code, sku_sequence] = m;
+  const [, size_code, licensor_code, property_code, sku_sequence] = parts;
 
   // Resolve MG names. Pre-rework items use the old flat per-division lists;
   // current items scope MG02 by MG01, and MG03 by MG01+MG02.
   const era = await isLegacyItem(base, opts.fileDate);
+  if (byPosition && era.division === null) return null;
   let mg01_name: string, mg02_name: string, mg03_name: string;
   if (era.legacy) {
     const div = era.division === "EH001" || (!era.division && licensor_code === "ZZ") ? "EH001" : "CW001";

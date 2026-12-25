@@ -31,6 +31,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
+      - name: Prove the live-version check (complete passes; old commit, missing model and no answer fail)
+        run: bash scripts/test-verify-live-version.sh
+
       - name: Capture git metadata
         id: meta
         run: echo "commit=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
@@ -48,6 +51,8 @@ jobs:
           context: apps/text-embed
           file: apps/text-embed/Dockerfile
           push: true
+          build-args: |
+            GIT_SHA=${{ github.sha }}
           tags: |
             ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
             ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.meta.outputs.commit }}
@@ -63,3 +68,16 @@ jobs:
             "${COOLIFY_URL}/api/v1/deploy?uuid=${COOLIFY_APP_UUID}&force=false")
           cat /tmp/resp; echo
           [ "$code" = "200" ] || { echo "Coolify deploy trigger failed with HTTP $code"; exit 1; }
+
+      # Every 15 seconds for up to 10 minutes. Green means this commit is live with both models.
+      - name: Verify the live service runs this commit with both models
+        timeout-minutes: 12
+        env:
+          TEXT_EMBED_PUBLIC_URL: ${{ vars.TEXT_EMBED_PUBLIC_URL }}
+        run: |
+          [ -n "$TEXT_EMBED_PUBLIC_URL" ] || { echo "Repository variable TEXT_EMBED_PUBLIC_URL is not set"; exit 1; }
+          bash scripts/verify-live-version.sh \
+            --url "${TEXT_EMBED_PUBLIC_URL%/}/health" \
+            --expected "${GITHUB_SHA}" \
+            --require model --require text_model \
+            --attempts 40 --interval 15
