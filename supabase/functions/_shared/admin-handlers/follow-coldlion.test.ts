@@ -122,7 +122,7 @@ describe("followColdlionLicensing", () => {
     await expect(followColdlionLicensing({}, fakeDb(tables, { noList: true }).db, deps({ SKU1: answer }))).rejects.toThrow("leave_alone");
   });
 
-  it("keeps the Property that the newest submissions name, unless it is ColdLion's", async () => {
+  it("holds a product whose newest submissions name another Property than ColdLion", async () => {
     for (const [name, updated] of [["other", 0], ["prop", 1]] as const) {
       const { db } = fakeDb({ style_groups: [product(1, "SKU1")], assets: [] }, {
         submitted: [{ style_code: "SKU1", licensor_id: "NEW-L", property_name: name }],
@@ -153,7 +153,7 @@ describe("followColdlionLicensing", () => {
     const { db, writes } = fakeDb({ style_groups, assets });
     const first = await followColdlionLicensing({}, db, deps({ SKU1: answer, SKU101: answer }));
     expect(first).toMatchObject({ done: false, nextOffset: id(100), updated: 1, files_updated: 45 });
-    expect(writes.filter((w) => w.table === "assets").map((w) => w.ids.length)).toEqual([20, 20, 5]);
+    expect(writes.filter((w) => w.table === "assets").map((w) => w.ids.length)).toEqual([10, 10, 10, 10, 5]);
     expect(await followColdlionLicensing({ after_id: id(100) }, db, deps({ SKU101: answer }))).toMatchObject({ done: true, updated: 1 });
   });
 
