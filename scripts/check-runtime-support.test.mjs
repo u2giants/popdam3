@@ -53,7 +53,10 @@ function makeMockGithub(initialIssues = []) {
       issues: {
         create: async (args) => {
           calls.create.push(args);
-          const created = { number: nextNumber++, title: args.title, body: args.body, state: "open" };
+          const created = {
+            number: nextNumber++, title: args.title, body: args.body, state: "open",
+            user: { login: "github-actions[bot]" },
+          };
           issues.push(created);
           return { data: created };
         },
@@ -228,8 +231,11 @@ test("reconcileRuntimeSupportIssue creates, updates, closes, and skips on unreac
     runtimes: [{ product: "electron", cycle: "43", raw: "43", source: "apps/popdam-helper/package.json" }],
   });
 
-  // 1. Creates one issue when none is open.
-  const mock1 = makeMockGithub();
+  // 1. Ignore copied alerts and bot issues with only a matching title.
+  const mock1 = makeMockGithub([
+    { number: 1, user: { login: "contributor" }, title: ISSUE_TITLE, body: ISSUE_MARKER },
+    { number: 2, user: { login: "github-actions[bot]" }, title: ISSUE_TITLE, body: null },
+  ]);
   const created = await reconcileRuntimeSupportIssue({
     report: findingsReport,
     github: mock1.github,
@@ -251,6 +257,7 @@ test("reconcileRuntimeSupportIssue creates, updates, closes, and skips on unreac
     runUrl: "https://example.invalid/run/2",
   });
   assert.equal(updated.action, "updated");
+  assert.equal(mock1.calls.update[0].issue_number, created.issueNumber);
   assert.equal(mock1.calls.create.length, 1);
   assert.equal(mock1.calls.update.length, 1);
 
@@ -275,6 +282,7 @@ test("reconcileRuntimeSupportIssue creates, updates, closes, and skips on unreac
     repo: "popdam3",
   });
   assert.equal(closed.action, "closed");
+  assert.equal(mock1.calls.update.at(-1).issue_number, created.issueNumber);
   assert.equal(mock1.calls.comment.length, 1);
   assert.equal(mock1.calls.update.at(-1).state, "closed");
 });

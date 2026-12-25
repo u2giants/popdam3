@@ -344,7 +344,8 @@ export async function reconcileRuntimeSupportIssue({ report, github, owner, repo
   const existing = openIssues.find(
     (issue) =>
       !issue.pull_request &&
-      ((typeof issue.body === "string" && issue.body.includes(ISSUE_MARKER)) || issue.title === ISSUE_TITLE),
+      issue.user?.login === "github-actions[bot]" &&
+      issue.body?.startsWith(ISSUE_MARKER),
   );
 
   if (report.findings.length > 0) {
