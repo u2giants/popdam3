@@ -11,8 +11,10 @@ import test from "node:test";
 const PATH_FILTERS = new URL("../../../packages/path-filters/index.ts", import.meta.url).href;
 const PRELOAD = `data:text/javascript,${encodeURIComponent(`
   import { registerHooks } from "node:module";
-  registerHooks({ resolve: (name, context, next) => name === "@popdam/path-filters"
-    ? { ...next("${PATH_FILTERS}", context), format: "module-typescript" } : next(name, context) });
+  registerHooks({ resolve: (name, context, next) => {
+    const found = next(name === "@popdam/path-filters" ? "${PATH_FILTERS}" : name, context);
+    return found.url.startsWith("${new URL(".", PATH_FILTERS).href}") ? { ...found, format: "module-typescript" } : found;
+  } });
   process.on("message", (message) => {
     if (message === "throw") setTimeout(() => { throw new Error("test fault"); });
     if (message === "reject") Promise.reject(new Error("test rejection"));

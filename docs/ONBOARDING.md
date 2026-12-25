@@ -580,7 +580,7 @@ The `path-utils.ts` library converts `relative_path` into display formats based 
 Users can switch between modes. Preference is stored in `localStorage`.
 
 ### Path filters
-The `@popdam/path-filters` package (in `packages/path-filters/`) provides shared logic for skipping junk files and excluded directories. Used by both the Bridge Agent and agent-api to ensure consistency.
+The `@popdam/path-filters` package (in `packages/path-filters/`) provides shared logic for skipping junk files and excluded directories. The Bridge Agent and the Windows Agent use it. The server's rules are in `supabase/functions/_shared/path-filters.ts`, and all names come from `path-rules.json` in the same folder.
 
 ---
 
