@@ -2510,6 +2510,10 @@ export type Database = {
           updated_at: string
         }[]
       }
+      crm_delete_department: {
+        Args: { p_department_id: string }
+        Returns: undefined
+      }
       crm_email_routing_recent: {
         Args: { p_limit?: number }
         Returns: {
@@ -2702,6 +2706,14 @@ export type Database = {
           sender: string
           subject: string
         }[]
+      }
+      crm_rename_division: {
+        Args: { p_from: string; p_to: string }
+        Returns: Json
+      }
+      crm_route_sender_backlog: {
+        Args: { p_department_id: string; p_message_id: string }
+        Returns: Json
       }
       crm_set_customer_logo: {
         Args: { p_customer_id: string; p_logo_url?: string }
