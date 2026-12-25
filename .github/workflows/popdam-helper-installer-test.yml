@@ -22,6 +22,9 @@ env:
   # The version staff have, kept for going back. Its real self-update is tested.
   OLD_VERSION: "1.4.29"
   CSC_IDENTITY_AUTO_DISCOVERY: "false"
+  # Without this, a pull request build skips the Mac signing step a release runs.
+  # No certificate is used either way.
+  CSC_FOR_PULL_REQUEST: "true"
 
 defaults:
   run:
@@ -83,7 +86,8 @@ jobs:
           arch="$(uname -m | sed s/x86_64/x64/)"
           hdiutil attach -nobrowse -mountpoint /tmp/helper "release/POP-DAM-Helper-Mac-$arch.dmg"
           cp -R "/tmp/helper/POP DAM Helper.app" /Applications/
-          program="/Applications/POP DAM Helper.app/Contents/MacOS/POP DAM Helper"
+          app="/Applications/POP DAM Helper.app"
+          program="$app/Contents/MacOS/$(defaults read "$app/Contents/Info" CFBundleExecutable)"
           node scripts/installer-test.cjs features "$program"
           gh release download "popdam-helper-v$OLD_VERSION" --repo "$GITHUB_REPOSITORY" --dir release-old -p "*-$arch.dmg"
           hdiutil attach -nobrowse -mountpoint /tmp/helper-old "release-old/POP-DAM-Helper-Mac-$arch.dmg"
