@@ -1,7 +1,7 @@
 ---
-summary: Issue #107 plan: PopSG complete trustworthy searchable library — open gates 7–10. Read its STATUS first.
+summary: Issue #107 plan: PopSG complete trustworthy searchable library — gates 7–10, all complete December 24, 2026.
 kind: plan
-status: open
+status: done
 read-when: implementing or planning issue work for issue-107
 ---
 
@@ -26,12 +26,12 @@ Parent plan: [plan_popsg_production_readiness.md](../../plan_popsg_production_re
 | 8c. Semantic half (depends on #706) | ✅ complete | #706 closed November 6 |
 | 9a. Changed-night proof from the 8 consecutive ordinary crawls | ✅ complete | 35 crawls in a row completed, November 20 to December 23. [acceptance-2026-12-24.json](../../verification/popsg-readiness/acceptance-2026-12-24.json) |
 | 9b. Same-window NAS/DB comparison with explained-difference ledger | ✅ complete | 0 unexplained differences. [acceptance-2026-12-24.json](../../verification/popsg-readiness/acceptance-2026-12-24.json) |
-| 9c. Signed-in role/filter/page journeys, desktop + mobile, both modes | 🟨 waiting for a signed-in browser | Database side proven as a staff account: totals, filters and paging match. The page checks need someone signed in at sg.designflow.app. |
-| 9c2. Observation, keyword rollback, saved-data freshness | ⬜ open | — |
-| 9d. `verification/popsg-readiness/final-acceptance.md` | ⬜ open | — |
-| 10. Docs, STATUS, close #107, retire handoffs | ⬜ open | — |
+| 9c. Signed-in role/filter/page journeys, desktop + mobile, both modes | ✅ complete | Desktop and phone checks pass; three faults found and fixed (PRs #2082, #2304). A staff role was checked at the database only. [final-acceptance.md](../../verification/popsg-readiness/final-acceptance.md) |
+| 9c2. Observation, keyword rollback, saved-data freshness | ✅ complete | The December 24 crawl added 632 files, all 165 expected files among them; totals refreshed afterwards. [final-acceptance.md](../../verification/popsg-readiness/final-acceptance.md) |
+| 9d. `verification/popsg-readiness/final-acceptance.md` | ✅ complete | [final-acceptance.md](../../verification/popsg-readiness/final-acceptance.md) |
+| 10. Docs, STATUS, close #107, retire handoffs | ✅ complete | This change; #107 closed with it. |
 
-**Where a fresh session starts:** 9c. With a signed-in administrator page: check Files and Guides, search, filters, paging, preview and the Settings coverage cards on desktop and phone widths, and retry the 25 ordinary JPG, PNG and TIF previews that failed September 30 only because the file could not be opened (the files are healthy on the NAS). Then 9c2: confirm the December 24 crawl picked up the 165 files added that day. Then 9d and 10. Each gate's evidence is a file under `verification/popsg-readiness/` (public, aggregate only) with private raw evidence under `.private/popsg-readiness/` (git-ignored, mode 0600).
+**Where a fresh session starts:** nothing is left in this plan.
 
 ---
 

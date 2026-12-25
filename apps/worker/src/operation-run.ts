@@ -9,6 +9,7 @@ import { hashCursorCheckpoint } from "./handlers/style-groups.js";
 import { logger } from "./logger.js";
 import { dispatch } from "./operation-dispatch.js";
 import { detectFailureKillSwitch, mergeProgress } from "./operation-progress.js";
+import { anotherJobIsReady } from "./operation-schedule.js";
 import {
   classifyError, completedState, CONFIG_KEY, failedState, guardedPersistOpState, heartbeatWhileWaiting, interruptionReason,
   normalizeBatchError, rebuildCursorReceipt, recordStyleGroupTerminalOutcome, runningState, stoppedByErrorState,
@@ -18,24 +19,23 @@ import {
   heldReceipt, isProtectedExternalJob, keepPreparedPayload, saveProviderJobResult, settleUnfinishedSubmission,
   settleUnsentSubmissionError, submitPreparedBatch, takePreparedPayload, waitsForSubmissionLease,
 } from "./operation-submission.js";
+import { TURN_LENGTH_MS } from "./operation-turns.js";
 import { failClaimedOperation } from "./provider-submission-recovery.js";
 import { isStopping } from "./shutdown.js";
 import { db } from "./supabase.js";
 import type { BatchResult, OpState } from "./types.js";
 
 const INTERRUPT_CHECK_EVERY = 10;
-/** Yield after this many batches so the round-robin can serve other operations.
- *  Under the old 45s edge function, 5 was the max that fit safely. The persistent
- *  worker has no timeout, so 50 keeps ops running hot while still yielding often
- *  enough to check for user interruptions and serve other lanes. */
+/** Yield after this many batches even when no other job is ready, so the upkeep
+ *  between turns still runs. When one is ready, TURN_LENGTH_MS ends the turn first. */
 const MAX_BATCHES_PER_TICK = 50;
 export const POPSG_BATCHES_PER_TICK = 5;
 export function operationBatchLimit(opKey: string): number {
   // Yield after one persisted benchmark page (up to two assets/five models).
   // Tagging keeps its normal full turn so slow benchmarks cannot dominate it.
   if (opKey === "ai-tag-bakeoff") return 1;
-  // PopSG pages take ~3 min each; 50 would hold the single worker loop for
-  // ~2.5 h and starve the whole-library run. Five pages (~15 min) take turns.
+  // PopSG pages take ~3 min each; 50 would keep the upkeep between turns
+  // waiting for ~2.5 h even when no other job is ready.
   if (opKey === "ai-tag-popsg") return POPSG_BATCHES_PER_TICK;
   return MAX_BATCHES_PER_TICK;
 }
@@ -44,7 +44,7 @@ function startRun(opKey: string, opState: OpState): OperationRun {
   // Create a mutable copy of opState to avoid mutating the original
   const state = { ...opState };
   if (!state.run_id) state.run_id = Math.random().toString(36).slice(2);
-  return { opKey, state, cursor: state.cursor ?? 0, progress: { ...(state.progress ?? {}) }, batches: 0 };
+  return { opKey, state, cursor: state.cursor ?? 0, progress: { ...(state.progress ?? {}) }, batches: 0, startedAt: Date.now() };
 }
 
 /**
@@ -244,6 +244,24 @@ async function saveBatch(run: OperationRun, result: BatchResult): Promise<Operat
   return next;
 }
 
+/**
+ * Whether this job has had the worker long enough and another job is ready for
+ * it. Reads the jobs again, because one may have been started during this turn.
+ */
+async function turnIsOver({ opKey, batches, startedAt }: OperationRun): Promise<boolean> {
+  const turnMs = Date.now() - startedAt;
+  if (turnMs < TURN_LENGTH_MS) return false;
+  const { data, error } = await db().from("admin_config").select("value").eq("key", CONFIG_KEY).maybeSingle();
+  if (error) {
+    // Everything is saved, so ending the turn is safe; the next round reads again.
+    logger.warn("tick: turn check read failed; ending the turn", { opKey, error: error.message });
+    return true;
+  }
+  if (!anotherJobIsReady(opKey, (data?.value as Record<string, OpState>) || {})) return false;
+  logger.info("tick: turn over; another job is ready", { opKey, batches, turn_ms: turnMs });
+  return true;
+}
+
 /** After a saved batch, decide whether this job's turn ends, and complete the job when it is done. */
 async function endsTurn(run: OperationRun, result: BatchResult): Promise<boolean> {
   const { opKey, state, cursor, progress, batches } = run;
@@ -269,7 +287,7 @@ async function endsTurn(run: OperationRun, result: BatchResult): Promise<boolean
     logger.info("tick: yielding after max batches", { opKey, batches, cursor });
     return true; // State already saved above; main loop re-enters tick()
   }
-  return false;
+  return turnIsOver(run);
 }
 
 /** Run the job's next batch. Returns where the job stands, or null when its turn is over. */

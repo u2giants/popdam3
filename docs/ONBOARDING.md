@@ -7,7 +7,7 @@ read-when: onboarding a new developer or session
 
 # PopDAM — Developer Onboarding Guide
 
-> **Retired 2026-09-06.** The `erp-sync` Edge Function and its DesignFlow feed have been removed; ColdLion `plm.item` is the canonical item master. `erp_items_current` is frozen at the 2026-05-21 sync. The sections below describe historical behaviour.
+> **ERP items:** ColdLion `plm.item` is the item master, read through `api.plm_item_list`. The DesignFlow feed (`erp-sync`) was retired on September 6, 2026.
 
 
 > **Start here.** This document gives you everything you need to understand PopDAM's business, architecture, codebase, and development workflow. After reading this, you should be able to open a PR on day one.
@@ -64,7 +64,7 @@ Products are identified by a **SKU** — a structured code like `HXP8RNBHN02` wh
 The system also tracks **MG codes** (Merchandise Group hierarchy: MG01 → MG02 → MG03) which classify products into categories like "Wall Décor > Canvas > Wrapped Canvas."
 
 ### ERP integration
-Product master data comes from an external ERP system (DesignFlow API). This provides item descriptions, division codes, licensor/property assignments, and MG categorization. PopDAM syncs this data to enrich asset metadata beyond what the filesystem alone provides.
+Product master data comes from the ColdLion ERP through the shared database. This provides item descriptions, division codes, licensor/property assignments, and MG categorization. PopDAM uses this data to enrich asset metadata beyond what the filesystem alone provides.
 
 ---
 
@@ -81,7 +81,7 @@ PopDAM is a **hybrid system** split into "Brain" (cloud) and "Muscle" (on-premis
 │  │  (Lovable)   │  │ (Supabase)   │  │ - AI tagging            │ │
 │  │  React/Vite  │  │ - admin-api  │  │ - ERP enrichment        │ │
 │  │              │  │ - agent-api  │  │ - Style group rebuild   │ │
-│  │              │  │ - ai-tag     │  │ - Tag propagation       │ │
+│  │              │  │ - dam-search │  │ - Tag propagation       │ │
 │  └──────┬───────┘  └──────┬───────┘  └────────────┬────────────┘ │
 │         │                 │                        │              │
 │         └─────────┬───────┘────────────────────────┘              │
@@ -150,8 +150,9 @@ popdam3/
 │   ├── functions/                # Deno edge functions
 │   │   ├── admin-api/            # Admin routes (JWT + admin role)
 │   │   ├── agent-api/            # Agent routes (x-agent-key auth)
-│   │   ├── ai-tag/               # Single-asset AI tagging endpoint
-│   │   ├── bulk-job-runner/      # Deployed no-op stub — replaced by Railway worker
+│   │   ├── dam-search-ai/        # Library and PopSG search
+│   │   ├── helper-api/           # Desktop helper checkout/check-in
+│   │   ├── ...                   # Full list: architecture.md, Key Edge Functions
 │   │   ├── _shared/              # Shared code for all edge functions
 │   │   │   ├── admin-handlers/   # Extracted handler modules for admin-api
 │   │   │   ├── http.ts           # corsServe(), json(), err() — CORS + HTTP helpers
@@ -299,6 +300,12 @@ All admin API calls go through this hook which handles:
 - Error extraction (digs into Supabase `FunctionsHttpError` to surface real error messages)
 
 ---
+
+A form that edits admin_config loads through useAdminConfig, whose values exist only when the load succeeded, and saves through useConfigSave, which refuses to overwrite a newer change. A direct get-config query with defaults would let a failed load be saved over real settings.
+
+Evidence: src/hooks/useAdminConfig.ts
+
+<!-- kb-decision {"id":"popdam3.settings-forms-load-guard-settings-forms-load-through-useadminconfig","kind":"incident","scope":"settings-forms-load-guard","authority":"application","date":"2026-12-24","status":"settled","source":"docs/ONBOARDING.md#useadminapi-hook-frontend","terms":["settings form","failed load","useAdminConfig","useConfigSave"],"bindings":[],"includes":["A form that edits admin_config loads through useAdminConfig, whose values exist only when the load succeeded, and saves through useConfigSave, which refuses to overwrite a newer change. A direct get-config query with defaults would let a failed load be saved over real settings."],"excludes":[],"exception_to":[],"supersedes":[]} -->
 
 ## 8. Authentication & Authorization
 
@@ -448,9 +455,11 @@ Decor/Projects/Disney/Frozen/HXP8RNBHN02/Tech Pack/art.psd
 ### Style group rebuild
 A bulk operation (`rebuild-style-groups`) processes all assets in batches:
 1. Extract SKU from each asset's path
-2. Upsert into `style_groups` table (keyed on SKU)
+2. Insert or update the `style_groups` row for that SKU; an existing group keeps its id
 3. Assign `style_group_id` on each asset
-4. A follow-up reconciliation pass updates counts, primary assets, and metadata
+4. Compute counts, select covers, then remove groups left with no files
+
+See `docs/STYLE_GROUPS.md`.
 
 ### Style group metadata
 Style groups inherit metadata from their assets: licensor, property, division, MG codes, designer names, cover description. If assets in a group have conflicting designer names, `designer_conflict = true`.
@@ -469,8 +478,8 @@ Uses a **configurable OpenRouter vision model** (Railway worker default:
 - Cover description (one-sentence summary)
 - Licensed/unlicensed determination
 
-Production tagging runs in the persistent Railway worker, not in the legacy
-`supabase/functions/ai-tag` edge function. The active model and its
+Production tagging runs in the persistent Railway worker, not in an edge
+function. The active model and its
 backup are chosen in the POP Admin Portal (Settings → AI Settings → Step 2) and
 take effect within 5 minutes, without redeploying. Eligible models must accept image
 input and return the same `tag_asset` contract through OpenRouter tools,
@@ -489,30 +498,21 @@ provider/endpoint metadata so the team can spot endpoint-specific failures.
 ### PDF text extraction
 Before tagging, the bridge agent optionally extracts text from PDFs via a cascade: mupdf → OCR → AI vision fallback. Results are stored in `pdf_text_samples` and injected into the tagging prompt as additional context. Files over 100 MB are skipped automatically (logged with reason).
 
-### Tag propagation
-After tagging, a bulk operation copies AI tags from the primary tagged asset to all siblings in the same style group (excluding file-specific tags like "front view" or "packaging").
+### Group metadata refresh
+Tags are not copied between files. `refresh-group-metadata` refreshes the Style Group's own facts and its search document (`docs/STYLE_GROUPS.md`).
 
 ---
 
 ## 14. ERP Enrichment & Classification
 
 ### Data flow
-1. **Sync**: Admin triggers ERP sync → `erp-sync` edge function fetches from DesignFlow API → stores raw + normalized data
+1. **Source**: Items come from ColdLion through the shared database view `api.plm_item_list`; PopDAM runs no sync of its own
 2. **AI Classification**: For items missing `mg_category`, Claude classifies them into product categories based on item description and MG codes
 3. **Browse**: Admins review ERP items in the ERP Items Browser — sortable/filterable table with MG code display, date filtering, and dismiss support
 
 ### MG Code Architecture (important)
 
-The DesignFlow API changed format around May 2025. New items return **full text descriptions** in MG fields ("Stretched/Box", "Canvas", "Foil") instead of single-letter codes ("A", "A", "1").
-
-The `erp-sync` function normalises this using reverse lookup tables in `supabase/functions/_shared/mg-codes.ts`:
-- Single-char API values → already a code, stored as-is
-- Multi-char API values → reverse-looked up to canonical letter code via the MerchGroup CSV schema
-- Unknown descriptions → stored as `null` in the code field; raw value preserved in `raw_mg_fields`
-
-**Result**: `mg01_code`/`mg02_code`/`mg03_code` always hold single-character codes (or null). The raw API value is always in `raw_mg_fields.mg01`/`.mg02`/`.mg03` for display.
-
-The frontend (`src/lib/mg-lookup.ts`) contains the forward maps (code → description) for display. The edge function (`_shared/mg-codes.ts`) contains the reverse maps (description → code) used during sync. They must be kept in sync if the MerchGroup schema changes.
+Item MG codes come from ColdLion through `api.plm_item_list`. `src/lib/mg-lookup.ts` holds the code → description maps the screens use. The description → code step that the retired DesignFlow feed needed is history: see `docs/ERP_ENRICHMENT_PLAN.md`.
 
 ### Confidence thresholds
 - ≥ 65%: Auto-applied (`auto_applied` status)
@@ -580,7 +580,7 @@ The `path-utils.ts` library converts `relative_path` into display formats based 
 Users can switch between modes. Preference is stored in `localStorage`.
 
 ### Path filters
-The `@popdam/path-filters` package (in `packages/path-filters/`) provides shared logic for skipping junk files and excluded directories. Used by both the Bridge Agent and agent-api to ensure consistency.
+The `@popdam/path-filters` package (in `packages/path-filters/`) provides shared logic for skipping junk files and excluded directories. The Bridge Agent and the Windows Agent use it. The server's rules are in `supabase/functions/_shared/path-filters.ts`, and all names come from `path-rules.json` in the same folder.
 
 ---
 

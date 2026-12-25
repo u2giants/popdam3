@@ -1,7 +1,7 @@
 ---
-summary: PopSG library truthfulness and search readiness (#107); extraction and v2 cutover delivered, acceptance remains; read STATUS first.
+summary: PopSG library truthfulness and search readiness (#107); all steps complete December 24, 2026.
 kind: plan
-status: open
+status: done
 read-when: working PopSG production readiness (#107)
 ---
 
@@ -21,9 +21,11 @@ Handoff: `HANDOFF.d/2026-09-15T1117Z-hetz-codex-popsg-production-closeout.md` (r
 | 5. Add crawl regression protection and operator visibility | ✅ complete 2026-09-16 | Administrator-console acceptance on build `f341443`: all four Settings tabs, zero 4xx/5xx, zero console errors, healthy/reconciling/completed/failed states observed — `verification/popsg-readiness/admin-console-qa-2026-09-15.md` |
 | 6. Finish and classify preview coverage | ✅ complete; rechecked October 11, 4:09 PM EDT | Read-only Virginia aggregates: 220,218 active, 217,998 previewed, 2,220 classified render exceptions, zero unexplained. Signed-in production browsing renders previews in both modes. |
 | 7. Finish searchable PDF/source coverage | ✅ complete December 24 | 4,446 active PDFs = 4,132 read + 225 too large + 88 with no readable text + 1 empty file. New PDFs are now read after each crawl (PR #2067). [acceptance-2026-12-24.json](verification/popsg-readiness/acceptance-2026-12-24.json) |
-| 8. Build comprehensive PopSG search and filters | 🟨 native custody recovered; real matching Guides query still times out | Approved repair body exactly matches Virginia and canonical ACL/catalog proof passes, while old version 20261012005136 lacks ledger provenance. Real signed-in matching Guides search returns HTTP500/57014; Files matching/default and checked no-match cases succeed. #4212 was natively adopted/reissued as 20261018171808; source remains unpushed/unapplied and dirty custody is relinquished/protected. Proposed table-maintenance experiment is unproven and collides with active #4443/#4427. `HANDOFF.d/2026-10-18T1737Z-hetz-codex-popsg-coordinator.md` (retired; in git history); canonical #4210/#4437 remain the cards. |
-| 9. Run full production acceptance | 🟨 signed-in page checks remain | 35 crawls in a row completed since November 20. NAS and PopSG compared December 24: 0 unexplained differences. [acceptance-2026-12-24.json](verification/popsg-readiness/acceptance-2026-12-24.json) Next steps: [open-gates plan](docs/plans/issue-107-popsg-trustworthy-library-open-gates.md). |
-| 10. Land, document, and retire the workstream | ⬜ open | Merged commits, deployed SHAs, updated docs, closed #107, deleted handoff |
+| 8. Build comprehensive PopSG search and filters | ✅ complete December 24 | Signed-in Files and Guides search, filters and paging match direct counts; semantic search closed with #706. Modified-date and content filters are outside the November 4 scope. [final-acceptance.md](verification/popsg-readiness/final-acceptance.md) |
+| 9. Run full production acceptance | ✅ complete December 24 | 36 crawls in a row; NAS and PopSG match; page checks pass on desktop and phone. [final-acceptance.md](verification/popsg-readiness/final-acceptance.md) |
+| 10. Land, document, and retire the workstream | ✅ complete December 24 | #107 closed. [final-acceptance.md](verification/popsg-readiness/final-acceptance.md) |
+
+**Nothing is left to do in this plan. The notes below are history.**
 
 **Where to start (October 18, 2026, approximately 1:38 PM EDT):** read the `HANDOFF.d/2026-10-18T1737Z-hetz-codex-popsg-coordinator.md` (retired; in git history) and latest #4210/#4437/#4442 comments. Native custody is recovered; the current real failure is matching Guides search, not merely absent source. Preserve actual worker #4212 custody and active foreign #4443 table protection; no timeout increase, old migration replay, source-publication refusal bypass or duplicate paid operation. The maintenance hypothesis is not a production fix. No application implementation worker or background monitoring is running; original controlled crawl evidence stays accepted without repetition.
 

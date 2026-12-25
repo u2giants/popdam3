@@ -2,15 +2,16 @@
  * What the bridge scanner lets into the PopDAM library: the built-in rules plus
  * the admin-managed extras stored in admin_config.INGESTION_RULES.
  *
- * Canonical copy. supabase/functions/_shared/ingestion-rules.ts must stay
- * byte-identical (enforced by src/lib/ingestion-rules.test.ts) because edge
- * functions cannot import from packages/. No imports: this runs in Node, Deno
- * and the browser.
+ * The original is in supabase/functions/_shared/; the agents get a generated copy
+ * (scripts/sync-shared-copies.mjs). It runs in Node, Deno and the browser, so it
+ * imports nothing but the folder rules.
  *
  * Extras can only widen the PDF/image keyword lists or exclude more files.
  * New file extensions are not configurable: assets.file_type and the thumbnail
  * pipeline only understand the built-in types.
  */
+
+import { PATH_RULES } from "./path-rules.generated.ts";
 
 export const SUPPORTED_EXTENSIONS = [".psd", ".ai", ".pdf", ".png", ".jpg", ".jpeg"] as const;
 export const RASTER_EXTENSIONS = [".png", ".jpg", ".jpeg"] as const;
@@ -26,34 +27,9 @@ export const PDF_KEYWORDS = [
   "_compview",
 ] as const;
 export const IMAGE_KEYWORDS = ["comp-view", "compview", "mockup"] as const;
-export const EXCLUDED_FOLDER_PREFIXES = [".", "$", "@", "#"] as const;
-/** Display and tester copy of the blocklist in packages/path-filters (test-enforced). */
-export const EXCLUDED_FOLDERS = [
-  "system volume information",
-  "recycler",
-  "$recycle.bin",
-  "#recycle",
-  "#snapshot",
-  "#snapshots",
-  "@eadir",
-  "@sharebin",
-  "@tmp",
-  ".synologyworkingdirectory",
-  "__macosx",
-  ".spotlight-v100",
-  ".trashes",
-  ".fseventsd",
-  ".appledouble",
-  ".appledb",
-  ".temporaryitems",
-  "node_modules",
-  ".git",
-  ".svn",
-  "recovered",
-  "adobe premiere pro auto-save",
-  "_old",
-  "sample",
-] as const;
+export const EXCLUDED_FOLDER_PREFIXES: readonly string[] = PATH_RULES.agentFolderPrefixes;
+/** What the scanner skips, for display and for the settings tester. */
+export const EXCLUDED_FOLDERS: readonly string[] = [...PATH_RULES.folders.everyProgram, ...PATH_RULES.folders.agentsOnly];
 
 /** Folders rejected by agent-api at ingest, separate from the scanner blocklist. */
 export const INGEST_REJECTED_FOLDERS: readonly string[] = ["___old"];
@@ -192,7 +168,7 @@ export function explainIngestion(path: string, rules: IngestionRule[]): Ingestio
   }
   for (const seg of segments) {
     const lower = seg.toLowerCase();
-    if ((EXCLUDED_FOLDER_PREFIXES as readonly string[]).includes(seg[0]) || (EXCLUDED_FOLDERS as readonly string[]).includes(lower)) {
+    if (EXCLUDED_FOLDER_PREFIXES.includes(seg[0]) || EXCLUDED_FOLDERS.includes(lower)) {
       return { ingested: false, reason: `Folder "${seg}" is always skipped.` };
     }
     if (INGEST_REJECTED_FOLDERS.includes(lower)) {

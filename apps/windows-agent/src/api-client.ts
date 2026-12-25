@@ -13,6 +13,7 @@ import type { CommandDeferral } from "./maintenance-lease";
 import { config } from "./config";
 import { logger } from "./common/logger.js";
 import { createAgentApiTransport } from "./common/agent-api-transport.js";
+import { fitPdfVisionPage } from "./pdf-page-fit";
 import type { IndraStatus } from "./indra-provision";
 
 // ── Auth-failure backoff (issue #141) ───────────────────────────────
@@ -305,7 +306,7 @@ export async function transcribePdfPage(assetId: string, page: Buffer, model: st
   const data = await callApi("transcribe-pdf-page", {
     asset_id: assetId,
     model,
-    image_base64: page.toString("base64"),
+    image_base64: (await fitPdfVisionPage(page)).toString("base64"),
   }, 60_000, 1);
   if (typeof data.text !== "string" || !data.text.trim()) throw new Error("PDF transcription returned no readable text");
   return data.text;
@@ -316,7 +317,7 @@ export async function transcribeStyleGuidePdfPage(job: StyleGuidePdfTextJob, pag
     style_guide_file_id: job.style_guide_file_id,
     content_identity: job.content_identity,
     model,
-    image_base64: page.toString("base64"),
+    image_base64: (await fitPdfVisionPage(page)).toString("base64"),
   }, 60_000);
   if (typeof data.text !== "string" || !data.text.trim()) throw new Error("PopSG PDF transcription returned no readable text");
   return data.text;
