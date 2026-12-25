@@ -961,12 +961,15 @@ export default function PopSGLibraryPage() {
   );
 
   const queryClient = useQueryClient();
+  const wholeGuidesKey = canUsePopSGV2("guides", filters.thumbStatus, sortField, sortDirection, filters.nameSearch)
+    ? null
+    : ["popsg", "whole-guides", filters.licensor, filters.property];
   const { data: groupResults, isLoading: groupsLoading, refetch: refetchGroups, isFetching: groupsFetching, error: groupsError } = useQuery({
     queryKey: ["popsg", "groups", filters, sortField, sortDirection, page, pageSize],
     meta: { showsOwnError: true },
     enabled: displayMode === "guides",
     queryFn: async ({ signal }) => {
-      if (canUsePopSGV2("guides", filters.thumbStatus, sortField, sortDirection, filters.nameSearch)) {
+      if (!wholeGuidesKey) {
         return fetchPopSGV2Page("guides", filters, sortField, sortDirection, page, pageSize, signal);
       }
 
@@ -974,7 +977,7 @@ export default function PopSGLibraryPage() {
       // "whole guide has no preview" filter. The summary view holds one row per
       // folder, so group it into guides before filtering, counting and paging.
       const guides = await queryClient.fetchQuery({
-        queryKey: ["popsg", "whole-guides", filters.licensor, filters.property],
+        queryKey: wholeGuidesKey,
         queryFn: ({ signal: groupSignal }) => fetchPopSGWholeGuides(filters.licensor, filters.property, groupSignal),
         staleTime: 60_000,
       });
@@ -1057,7 +1060,14 @@ export default function PopSGLibraryPage() {
   const queryError = (displayMode === "guides" ? groupsError : filesError) || treeError;
   const isLoading = displayMode === "guides" ? groupsLoading : filesLoading;
   const isFetching = displayMode === "guides" ? groupsFetching : filesFetching;
-  const refetch = displayMode === "guides" ? refetchGroups : refetchFiles;
+  const refetch = async () => {
+    if (displayMode === "files") return refetchFiles();
+    // Manual refresh must also refresh the folder rows reused by paging and sorting.
+    if (wholeGuidesKey) {
+      await queryClient.invalidateQueries({ queryKey: wholeGuidesKey, exact: true, refetchType: "none" });
+    }
+    return refetchGroups();
+  };
 
   const toggleFileType = (ext: string) => {
     setFileTypes((prev) => prev.includes(ext) ? prev.filter((t) => t !== ext) : [...prev, ext]);
