@@ -32,3 +32,8 @@ verify_jwt = false
 # search RPC.
 [functions.image-similarity]
 verify_jwt = false
+
+# Writes website errors to the function log (#2185). Public here because the function
+# checks the sign-in and PopDAM access itself (_shared/dam-gate.ts).
+[functions.report-client-error]
+verify_jwt = false

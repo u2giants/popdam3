@@ -33,7 +33,7 @@ export interface SharedAiRuntimePayload {
  * Lenient Base64 decode matching Node's `Buffer.from(s, "base64")` used by the worker:
  * accepts URL-safe chars, stops at the first "=", skips invalid characters, tolerates missing padding.
  */
-export function decodeBase64(b64: string): Uint8Array {
+export function decodeBase64(b64: string): Uint8Array<ArrayBuffer> {
   let clean = String(b64 ?? "").replace(/-/g, "+").replace(/_/g, "/");
   const padAt = clean.indexOf("=");
   if (padAt >= 0) clean = clean.slice(0, padAt);
@@ -48,7 +48,7 @@ export function decodeBase64(b64: string): Uint8Array {
   return bytes;
 }
 
-function decodeHex(hex: string): Uint8Array {
+function decodeHex(hex: string): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(hex.length / 2);
   for (let i = 0; i < out.length; i += 1) {
     out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
@@ -57,11 +57,11 @@ function decodeHex(hex: string): Uint8Array {
 }
 
 /** Raw 32-byte AES key derivation; must match the worker's `parseEncryptionSecret`. */
-export async function deriveAesKeyBytes(secret: string): Promise<Uint8Array> {
+export async function deriveAesKeyBytes(secret: string): Promise<Uint8Array<ArrayBuffer>> {
   const trimmed = secret.trim();
   if (!trimmed) throw new Error("AI_KEY_ENCRYPTION_SECRET is empty");
 
-  let rawKeyBytes: Uint8Array;
+  let rawKeyBytes: Uint8Array<ArrayBuffer>;
   if (/^[0-9a-fA-F]{64}$/.test(trimmed)) {
     rawKeyBytes = decodeHex(trimmed);
   } else {

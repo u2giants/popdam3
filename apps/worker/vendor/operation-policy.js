@@ -1,3 +1,4 @@
+// GENERATED from supabase/functions/_shared/operation-policy.js by scripts/sync-shared-copies.mjs. Do not edit.
 // ── Parallel Lane System ────────────────────────────────────────────
 // Operations in DIFFERENT lanes can run simultaneously.
 // Operations in the SAME lane are mutually exclusive (conflict).

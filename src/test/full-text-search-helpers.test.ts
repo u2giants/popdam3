@@ -17,7 +17,7 @@ vi.mock("@/lib/dam-search", async (importOriginal) => {
 
 const spec = {
   documentType: "asset" as const,
-  rpcName: "search_assets_full_text",
+  rpcName: "search_assets_full_text" as const,
   idField: "asset_id",
   fallbackColumns: ["filename", "description"],
 };

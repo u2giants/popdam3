@@ -160,17 +160,21 @@ When you test with `execute_sql`, run any write in its own call: a later
 
 **What it looks like**: A missing npm package that should be installed.
 
-**Why**: This is a local monorepo package shared between the Bridge Agent, Windows Agent, and agent-api edge functions. It provides `shouldSkipPath()` — the canonical logic for filtering junk files (`.DS_Store`, `Thumbs.db`, `._*`) and excluded subdirectories.
+**Why**: This is a local package shared by the Bridge Agent and the Windows Agent. It decides which folders and junk files the agents skip. The server has its own small module, `supabase/functions/_shared/path-filters.ts`. Both take their names from the same data file (section 10).
+
+A change here alters the Windows agent's runtime fingerprint, so that release reaches the machine only through the installer (`docs/WINDOWS_AGENT_RUNBOOK.md`).
 
 ---
 
-## 10. Duplicate `JUNK_FILENAMES` Arrays
+## 10. Generated Copies of Shared Rules
 
-**In**: `supabase/functions/agent-api/index.ts`, `apps/bridge-agent/`, and `packages/path-filters/`
+**In**: files whose first line starts with `// GENERATED from`, in `apps/worker/vendor/`, `apps/worker/src/`, `packages/agent-common/src/`, `packages/path-filters/` and `supabase/functions/_shared/`
 
 **What it looks like**: Copy-paste code that should be deduplicated.
 
-**Why**: Known tech debt. Edge functions (Deno) can't import from Node.js packages, and the path-filters package is Node.js. The agent-api has its own copy because it needs to filter during ingest validation.
+**Why**: The programs are built separately, and some containers see only their own folder, so they cannot import one file. Every original is in `supabase/functions/_shared/`. Edit the original, then run `node scripts/sync-shared-copies.mjs`. A test compares every copy.
+
+**Folder and junk-file names** are all in `supabase/functions/_shared/path-rules.json`. It has separate sections because the programs grew apart over time, not by a decision: for example the agents scan a folder named `TEMP` and the server then refuses its files, while the agents skip `_old` and the server would accept it. `path-rules-contract.test.ts` records every such answer. Moving a name between sections adds or hides files, so it is a business choice.
 
 ---
 
@@ -247,11 +251,7 @@ copies hid a revoked key during the 2026-12-09 Anthropic rotation.
 
 ## 19. `bulk-job-runner` Edge Function Is a No-Op Stub
 
-**What it looks like**: The `supabase/functions/bulk-job-runner/index.ts` file exists and is deployed, but it does nothing.
-
-**Why**: Bulk batch processing was originally done by this edge function. It was replaced by the persistent Railway worker because the 60-second edge function timeout was too short. The stub is kept deployed so stale references return a clean 200 rather than 404.
-
-**What breaks if you add real logic here**: The Railway worker and the edge function would conflict — both would try to process the same `BULK_OPERATIONS` state simultaneously.
+The Railway worker replaced it. The source is gone but the last deployed copy is still live. Do not add logic to it. See [the removed functions](idiosyncrasies.md#three-edge-functions-were-removed-ai-tag-bulk-job-runner-erp-sync).
 
 ---
 
@@ -459,11 +459,11 @@ copies hid a revoked key during the 2026-12-09 Anthropic rotation.
 
 **Why**: Computing `COUNT(*) FROM assets WHERE style_group_id = ...` on every library page load would be prohibitively slow at scale. `asset_count` is maintained by:
 1. A statement-level trigger `trg_refresh_sg_counts_on_asset_change` (migration `20260515080654`) — fires on INSERT/DELETE of assets and on UPDATE when `is_deleted` or `style_group_id` changes.
-2. A pg_cron job `nightly-reconcile-sg-asset-counts` (migration `20260531142011`) at 03:45 UTC daily — calls `refresh_style_group_counts_batch(array_agg(id))` over all style groups to catch any drift the trigger missed.
+2. `queue_nightly_rebuild_style_groups()` (cron job `nightly-rebuild-style-groups`), which recounts groups after each completed nightly rebuild, and at least every 7 days. It replaced the 03:45 UTC job `nightly-reconcile-sg-asset-counts`.
 
 **Background:** Before the nightly cron was added (2026-05-31), 17 style groups had stale counts from pre-2026-05-15 operations. Two showed `asset_count=1` but had zero actual assets. These were bulk-corrected and the nightly job added to prevent future drift.
 
-**Do not compute live in queries:** Use `reconcile-style-group-stats` op or wait for the nightly cron to fix drift.
+**Do not compute live in queries:** Use `reconcile-style-group-stats` op or wait for the recount after the nightly rebuild to fix drift.
 
 ---
 
@@ -647,12 +647,10 @@ server-side existence. No code fix was made in the docs-only follow-up.
 must never crawl, record, process, render, open, or modify it. This is permanent — do not
 "clean up" the skip entries.
 
-It is filtered in four places, which must stay in sync:
+It is listed in two data files, and both must keep it:
 
-- `supabase/functions/_shared/path-filters.ts` → `JUNK_FILENAMES` (canonical)
-- `apps/bridge-agent/src/style-guide-crawler.ts` → `SKIP_NAMES`
-- `apps/bridge-agent/src/scanner.ts` → `JUNK_FILENAMES`
-- `supabase/functions/_shared/admin-handlers/agent-handlers.ts` → `JUNK_FILENAMES`
+- `supabase/functions/_shared/path-rules.json` → `junkFiles.everyProgram`, used by the ingest gate, the render-queue clean-up and the PopDAM scanner
+- `apps/bridge-agent/src/sg-eligibility-contract.json` → `skipNames`, used by the PopSG style guide crawler
 
 **Why it was noticed:** it sat at the root of the `styleguides` share and surfaced as a
 *licensor* in PopSG tag reconciliation. That is because

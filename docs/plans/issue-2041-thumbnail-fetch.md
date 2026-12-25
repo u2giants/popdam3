@@ -23,8 +23,8 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Check real thumbnails | ⬜ open | helper-ok | none yet |
-| 2 | Add the limits | ⬜ open | helper-ok | none yet |
+| 1 | Check real thumbnails | ✅ done | helper-ok | [341,636 files, all JPEG, largest 0.35 MB, no redirects](https://github.com/u2giants/popdam3/issues/2041#issuecomment-8054032628) |
+| 2 | Add the limits | ✅ done | helper-ok | [popdam3#2301](https://github.com/u2giants/popdam3/pull/2301), `supabase/functions/_shared/thumbnail-fetch.ts` and its tests |
 | 3 | Prove it live | ⬜ open | lead-only | none yet |
 
 ## 1. The goal

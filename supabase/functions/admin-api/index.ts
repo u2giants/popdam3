@@ -12,6 +12,7 @@ import { findRunningConflict } from "../_shared/operation-constants.ts";
 import { serviceClient } from "../_shared/service-client.ts";
 import { countOrThrow, okOrThrow, rowOrThrow } from "../_shared/db-result.ts";
 import { isAllowedThumbnailUrl, optionalString, requireString } from "../_shared/validators.ts";
+import { fetchThumbnail, ThumbnailFetchError } from "../_shared/thumbnail-fetch.ts";
 import { formatPostgrestError, withRetry } from "../_shared/admin-utils.ts";
 import { directGeminiBatchAllowedForServerConsumer, isDirectGeminiBatchModelId, upsertConfigRowsAtomically } from "../_shared/direct-batch-model.ts";
 import { CENTRAL_MODEL_CONFIG_KEYS, centralModelConfig } from "../_shared/central-model-config.ts";
@@ -187,20 +188,19 @@ async function handleFetchThumbnailByUrl(body: Record<string, unknown>): Promise
   if (!url) return err("Missing thumbnail URL", 400);
   if (!isAllowedThumbnailUrl(url)) return err("Thumbnail URL is not allowed", 400);
 
-  const upstream = await fetch(url);
-  if (!upstream.ok) {
-    return err(`Thumbnail fetch failed: HTTP ${upstream.status}`, upstream.status >= 500 ? 502 : 400);
+  let thumbnail: Awaited<ReturnType<typeof fetchThumbnail>>;
+  try {
+    thumbnail = await fetchThumbnail(url);
+  } catch (e) {
+    if (e instanceof ThumbnailFetchError) return err(e.message, e.status);
+    throw e;
   }
 
-  const contentType = upstream.headers.get("content-type") || "application/octet-stream";
-  if (!contentType.toLowerCase().startsWith("image/")) {
-    return err("Thumbnail URL did not return an image", 400);
-  }
-
-  return new Response(upstream.body, {
+  return new Response(thumbnail.bytes, {
     headers: {
-      "Content-Type": contentType,
+      "Content-Type": thumbnail.contentType,
       "Cache-Control": "public, max-age=3600",
+      "X-Content-Type-Options": "nosniff",
     },
   });
 }

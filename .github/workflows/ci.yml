@@ -29,7 +29,8 @@ jobs:
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 24
+          # The Node version the Windows agent ships with (#2184).
+          node-version-file: apps/windows-agent/.node-version
           cache: npm
 
       - name: Install dependencies
@@ -50,7 +51,7 @@ jobs:
       # built the same way publish-windows-agent.yml builds it.
       - name: Build path-filters package
         working-directory: packages/path-filters
-        run: npx -y -p typescript@5 tsc
+        run: node ../../apps/windows-agent/node_modules/typescript/bin/tsc
 
       - name: Test windows-agent
         run: npm test --prefix apps/windows-agent
@@ -170,7 +171,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           # Must match publish-popdam-helper.yml.
-          node-version: 20
+          node-version: 24
           cache: npm
           cache-dependency-path: apps/popdam-helper/package-lock.json
 

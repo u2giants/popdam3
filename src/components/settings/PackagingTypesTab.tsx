@@ -9,10 +9,11 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { supabase } from "@/integrations/supabase/client";
-import {
-  cleanPackagingTypeInput,
-  type PackagingTypeStatus,
-} from "@/lib/packaging-types";
+import type { Database } from "@/integrations/supabase/types";
+import { cleanPackagingTypeInput } from "@/lib/packaging-types";
+
+/** The stored status has more values than the Active switch sets, for example "archived". */
+type PackagingTypeStatus = Database["core"]["Tables"]["packaging_type"]["Row"]["status"];
 
 type PackagingTypeRow = {
   id: string;
@@ -28,28 +29,6 @@ type DraftRow = {
   status: PackagingTypeStatus;
 };
 
-type SupabaseError = { message: string };
-type SupabaseSingleResult = Promise<{ error: SupabaseError | null }>;
-type SupabaseFilterBuilder = {
-  eq: (column: string, value: string) => SupabaseSingleResult;
-};
-type PackagingTypeTable = {
-  select: (columns: string) => {
-    order: (column: string, options: { ascending: boolean }) => Promise<{
-      data: unknown[] | null;
-      error: SupabaseError | null;
-    }>;
-  };
-  insert: (values: Record<string, unknown>) => SupabaseSingleResult;
-  update: (values: Record<string, unknown>) => SupabaseFilterBuilder;
-  delete: () => SupabaseFilterBuilder;
-};
-type CoreSupabaseClient = {
-  schema: (schema: "core") => {
-    from: (table: "packaging_type") => PackagingTypeTable;
-  };
-};
-
 const emptyDraft: DraftRow = {
   name: "",
   code: "",
@@ -57,7 +36,7 @@ const emptyDraft: DraftRow = {
 };
 
 function packagingTypeTable() {
-  return (supabase as unknown as CoreSupabaseClient).schema("core").from("packaging_type");
+  return supabase.schema("core").from("packaging_type");
 }
 
 async function loadPackagingTypes(): Promise<PackagingTypeRow[]> {
@@ -66,7 +45,7 @@ async function loadPackagingTypes(): Promise<PackagingTypeRow[]> {
     .order("name", { ascending: true });
 
   if (error) throw error;
-  return (data ?? []) as PackagingTypeRow[];
+  return data ?? [];
 }
 
 export default function PackagingTypesTab() {

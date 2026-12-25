@@ -1,3 +1,4 @@
+// GENERATED from supabase/functions/_shared/changed-fields.js by scripts/sync-shared-copies.mjs. Do not edit.
 // Returns only the fields of `next` whose values differ from `current`.
 // Writing unchanged values to public.assets still creates a new row version
 // and, when an indexed column is listed, a non-HOT update that bloats the

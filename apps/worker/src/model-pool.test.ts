@@ -1,8 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import path from "node:path";
 import { requirePooledModel, setModelPoolForTests, isModelNotInPoolError } from "./model-pool.js";
 import { modelPoolRefusal, unpooledAssignments } from "./model-pool-core.js";
 import { poolFromCentral } from "./central-pool.js";
@@ -79,17 +76,4 @@ test("pool refusal is terminal: no retries", async () => {
   } finally {
     setModelPoolForTests(null);
   }
-});
-
-test("worker, edge, and agent copies of the pool rule are identical", () => {
-  const here = path.dirname(fileURLToPath(import.meta.url));
-  const root = path.resolve(here, "../../..");
-  const read = (p: string) => readFileSync(path.join(root, p), "utf8").replace(/\r\n/g, "\n");
-  const canonical = read("supabase/functions/_shared/model-pool-core.ts");
-  assert.equal(read("apps/worker/src/model-pool-core.ts"), canonical);
-  assert.equal(read("packages/agent-common/src/model-pool-core.ts"), canonical);
-  assert.equal(
-    read("apps/worker/src/central-pool.ts").replace("model-pool-core.js", "model-pool-core.ts"),
-    read("supabase/functions/_shared/central-pool.ts"),
-  );
 });

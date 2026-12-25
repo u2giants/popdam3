@@ -32,7 +32,7 @@ export function useStyleGroupDetail(group: StyleGroup) {
   const { data: erpItemData } = useQuery({
     queryKey: ["erp-item-data", group.sku, group.division_code],
     queryFn: async () => {
-      let query = (supabase as any)
+      let query = supabase
         .schema("api")
         .from("plm_item_list")
         .select("erp_updated_at, item_description")

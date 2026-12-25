@@ -1,11 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import type { LibraryQuery } from "@/lib/library-query";
 import type { Json } from "@/integrations/supabase/types";
 import type { Asset, AssetFilters, SortField, SortDirection, FacetCounts } from "@/types/assets";
 import { useAdminApi } from "@/hooks/useAdminApi";
 import { buildProductCategoryOrFilter } from "@/lib/product-category-filters";
 import { type DamDocumentType, invalidateSearchMode, searchAccessStatus, buildDamSearchFilters, fetchHybridSearchPage, getSearchMode, parseDamSearchFacets, keepAcrossFacetChange, sortByRank } from "@/lib/dam-search";
 import { sortByConceptThenRank } from "@/lib/search-concept-rank";
+import { DEFAULT_VISIBILITY_DATE } from "@/lib/visibility-date";
 import {
   clearFullTextSearchIdCaches,
   clearStyleGroupRankedListCache,
@@ -52,7 +54,7 @@ export function useVisibilityDate() {
         const raw = typeof data.value === "string" ? data.value : String(data.value);
         return raw;
       }
-      return "2020-01-01";
+      return DEFAULT_VISIBILITY_DATE;
     },
     staleTime: 5 * 60 * 1000,
   });
@@ -163,8 +165,8 @@ export function buildEffectiveFilterPayload(filters: AssetFilters): Record<strin
   return payload;
 }
 
-function applyFilters(
-  query: any,
+function applyFilters<Query extends LibraryQuery<Query, "assets">>(
+  query: Query,
   filters: AssetFilters,
   fullTextAssetIds?: string[] | null,
   fallbackFilter?: string | null,
@@ -261,7 +263,7 @@ function applyFilters(
  * Apply visibility logic: assets visible if modified_at >= minDate OR file_created_at >= minDate OR thumbnail_url IS NOT NULL
  * Since Supabase JS doesn't support OR across columns easily, we use an RPC-style .or() filter.
  */
-function applyVisibility(query: any, minDate: string) {
+function applyVisibility<Query extends LibraryQuery<Query, "assets">>(query: Query, minDate: string): Query {
   return query.or(
     `modified_at.gte.${minDate},file_created_at.gte.${minDate},thumbnail_url.not.is.null`
   );
@@ -314,7 +316,7 @@ async function fetchRankedFilteredAssetIds(options: {
   const { filters, minDate, searchMode, searchTerm, fullTextAssetIds, fallbackSearchFilter } = options;
   return getOrLoadRankedIds(assetRankedListCache, [searchMode, searchTerm, minDate, JSON.stringify(filters)], async () => {
     const effectiveScope = needsEffectiveScope(filters);
-    let query: any = effectiveScope
+    let query = effectiveScope
       ? supabase
           .rpc("filter_effective_assets", { p_filters: buildEffectiveFilterPayload(filters) as unknown as Json })
           .select("id")
@@ -350,7 +352,7 @@ export function useAssets(
     queryFn: async ({ signal }) => {
       const from = page * effectivePageSize;
       const to = from + effectivePageSize - 1;
-      const minDate = visibilityDate ?? "2020-01-01";
+      const minDate = visibilityDate ?? DEFAULT_VISIBILITY_DATE;
       const searchTerm = filters.search?.replace(/[(),]/g, " ").trim();
       const searchMode = searchTerm ? await getSearchMode() : "keyword";
       if (searchTerm && searchMode === "hybrid") {
@@ -399,7 +401,7 @@ export function useAssets(
         let assets: Asset[] = [];
         if (pageIds.length > 0) {
           const effectiveScope = needsEffectiveScope(filters);
-          let pageQuery: any = effectiveScope
+          let pageQuery = effectiveScope
             ? supabase.rpc(
                 "filter_effective_assets",
                 { p_filters: buildEffectiveFilterPayload(filters) as unknown as Json },
@@ -428,7 +430,7 @@ export function useAssets(
       // Group-owned facts cannot be filtered from the asset's own columns, so
       // those queries start from the governed contract instead of the table.
       const effectiveScope = needsEffectiveScope(filters);
-      let query: any = effectiveScope
+      let query = effectiveScope
         ? supabase.rpc(
             "filter_effective_assets",
             { p_filters: buildEffectiveFilterPayload(filters) as unknown as Json },
@@ -496,7 +498,7 @@ export function useAssetCount(filters: AssetFilters, visibilityDate?: string) {
         });
         return ranked.totalCount;
       }
-      const minDate = visibilityDate ?? "2020-01-01";
+      const minDate = visibilityDate ?? DEFAULT_VISIBILITY_DATE;
       const { ids: fullTextAssetIds, fallback: fallbackSearchFilter } = await resolveAssetSearch(filters.search);
 
       const query = buildAssetCountQuery(filters, minDate, fullTextAssetIds, fallbackSearchFilter);
@@ -585,8 +587,7 @@ export function useProductMaterials(enabled = true) {
   return useQuery({
     queryKey: ["dam-material-facets"],
     queryFn: async () => {
-      // Cast: get_dam_material_facets is added by migration; generated types may lag.
-      const { data, error } = await (supabase.rpc as any)("get_dam_material_facets");
+      const { data, error } = await supabase.rpc("get_dam_material_facets");
       if (error) throw error;
       return ((data ?? []) as Array<{ material: string | null }>)
         .map((r) => r.material)
@@ -601,8 +602,7 @@ export function usePathFacets(customerId?: string | null, enabled = true) {
   return useQuery({
     queryKey: ["path-facets", customerId ?? "all"],
     queryFn: async () => {
-      // Cast: get_path_facets is added by migration; generated types may lag the frontend build.
-      const { data, error } = await (supabase.rpc as any)("get_path_facets", {
+      const { data, error } = await supabase.rpc("get_path_facets", {
         p_customer_id: customerId ?? undefined,
       });
       if (error) throw error;

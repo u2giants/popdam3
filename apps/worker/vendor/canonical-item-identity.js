@@ -1,3 +1,4 @@
+// GENERATED from supabase/functions/_shared/canonical-item-identity.js by scripts/sync-shared-copies.mjs. Do not edit.
 // @ts-self-types="./canonical-item-identity.d.ts"
 export function canonicalItemKey(item) {
   return `${item.source_system}|${item.division_code ?? ""}|${item.source_id}`;

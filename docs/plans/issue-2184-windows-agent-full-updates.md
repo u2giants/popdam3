@@ -21,11 +21,11 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Give each release a runtime fingerprint | ⬜ open | lead-only | none yet |
-| 2 | Refuse a code update the machine cannot run | ⬜ open | lead-only | none yet |
-| 3 | Show it in Settings | ⬜ open | helper-ok | none yet |
-| 4 | Make the build repeatable, on a supported runtime | ⬜ open | lead-only | none yet |
-| 5 | Install it once and prove it live | ⬜ open | lead-only | none yet |
+| 1 | Give each release a runtime fingerprint | ✅ done | lead-only | #2237 (694c6fb4), live as 0.17.7.262 on December 24, 2026, 7:41 PM EST |
+| 2 | Refuse a code update the machine cannot run | ✅ done | lead-only | #2237 and #2261 (b55a473a), live December 24, 2026, 8:27 PM EST. The code installed on the live machine accepts the current release and refuses the Node 24 build |
+| 3 | Show it in Settings | 🟡 ready, not merged | helper-ok | #2246, waiting for its place in the website queue on #2053 |
+| 4 | Make the build repeatable, on a supported runtime | 🟡 built and rehearsed, not merged | lead-only | #2283 (draft). Merges last of the runtime changes, just before step 5 |
+| 5 | Install it once and prove it live | ⬜ open | lead-only | Upgrade in place rehearsed on a clean Windows runner; not run on the live machine. A real render on the new version is also still to be shown |
 
 - [ ] live proof
 

@@ -9,19 +9,48 @@ const adminCall = vi.hoisted(() => vi.fn());
 const mode = vi.hoisted(() => ({ value: 'hybrid' }));
 // When on, the four filter-list hooks run for real (#2198); otherwise stand-ins.
 const realHooks = vi.hoisted(() => ({ value: false }));
+// When on, the visibility date and the style-group count run for real (#2208); otherwise stand-ins.
+const liveDate = vi.hoisted(() => ({ value: false }));
+// Executed table requests, recorded when each one is awaited (#2208). `setting` is the late admin_config answer.
+const db = vi.hoisted(() => ({
+  requests: [] as { table: string; calls: { method: string; args: unknown[] }[] }[],
+  setting: undefined as undefined | Promise<unknown>,
+}));
 vi.mock('@/integrations/supabase/client', () => {
   const chain = (data: unknown) => {
     const response = Promise.resolve({ data, error: null, count: 0 });
     const builder: unknown = new Proxy({}, { get: (_target, key) => key === 'then' ? response.then.bind(response) : () => builder });
     return builder;
   };
-  return { supabase: { from: () => chain([]), rpc: (name: string, args: unknown) => {
+  // A style-group count depends on the date it is asked with, so the second answer is distinguishable (#2208).
+  const countFor = (calls: { args: unknown[] }[]) => JSON.stringify(calls).includes('2023-06-01') ? 25 : 10;
+  const table = (name: string) => {
+    const calls: { method: string; args: unknown[] }[] = [];
+    let executed = false;
+    const builder: unknown = new Proxy({}, { get: (_target, key) => {
+      if (key === 'then') {
+        return (resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) => {
+          if (!executed) { executed = true; db.requests.push({ table: name, calls }); }
+          const answer = name === 'admin_config'
+            ? (db.setting ?? Promise.resolve({ data: null, error: null }))
+            : Promise.resolve({ data: [], error: null, count: liveDate.value && name === 'style_groups' ? countFor(calls) : 0 });
+          return answer.then(resolve, reject);
+        };
+      }
+      return (...args: unknown[]) => { calls.push({ method: String(key), args }); return builder; };
+    } });
+    return builder;
+  };
+  return { supabase: { from: table, rpc: (name: string, args: unknown) => {
     countsRpc(name, args);
     return chain(name === 'get_filter_counts' ? { fileType: { ai: 31 }, status: {}, workflowStatus: {}, stage: {}, isLicensed: { true: 31, false: 0 } } : []);
   } } };
 });
 vi.mock('@/lib/dam-search', async (original) => ({ ...await original<typeof import('@/lib/dam-search')>(), getSearchMode: () => Promise.resolve(mode.value), fetchHybridSearchPage: search, invalidateSearchMode: vi.fn() }));
-vi.mock('@/hooks/useStyleGroups', async (original) => ({ ...await original<typeof import('@/hooks/useStyleGroups')>(), useStyleGroupCount: () => ({ data: 0 }), useUngroupedCount: () => ({ data: 0 }), useTotalAssetCount: () => ({ data: 0 }), useStyleGroupAssetCount: () => ({ data: 0 }) }));
+vi.mock('@/hooks/useStyleGroups', async (original) => {
+  const actual = await original<typeof import('@/hooks/useStyleGroups')>();
+  return { ...actual, useStyleGroupCount: (...args: Parameters<typeof actual.useStyleGroupCount>) => liveDate.value ? actual.useStyleGroupCount(...args) : { data: 0 }, useUngroupedCount: () => ({ data: 0 }), useTotalAssetCount: () => ({ data: 0 }), useStyleGroupAssetCount: () => ({ data: 0 }) };
+});
 vi.mock('@/hooks/useAdminApi', () => ({ useAdminApi: () => ({ call: adminCall }) }));
 vi.mock('@/hooks/useAssets', async (original) => {
   const actual = await original<typeof import('@/hooks/useAssets')>();
@@ -31,7 +60,7 @@ vi.mock('@/hooks/useAssets', async (original) => {
       resetCaches();
       actual.resetLibrarySearchCaches();
     },
-    useVisibilityDate: () => ({ data: '2020-01-01' }),
+    useVisibilityDate: () => liveDate.value ? actual.useVisibilityDate() : { data: '2020-01-01' },
     useFilterOptions: (...args: Parameters<typeof actual.useFilterOptions>) => realHooks.value ? actual.useFilterOptions(...args) : { licensors: [], properties: [] },
     usePathFacets: (...args: Parameters<typeof actual.usePathFacets>) => realHooks.value ? actual.usePathFacets(...args) : { data: {} },
     useProductMaterials: (...args: Parameters<typeof actual.useProductMaterials>) => realHooks.value ? actual.useProductMaterials(...args) : { data: [] },
@@ -48,7 +77,7 @@ vi.mock('@/hooks/useScanLifecycle', () => ({ useScanLifecycle: () => ({}) }));
 vi.mock('@/hooks/use-media-query', () => ({ useMediaQuery: () => false }));
 vi.mock('@/hooks/use-compact-chrome', () => ({ useCompactChrome: () => false }));
 vi.mock('@/hooks/useResizablePanel', () => ({ useResizablePanel: () => ({ width: 408, handleProps: {} }) }));
-vi.mock('@/components/library/LibraryTopBar', () => ({ default: (p: { onLibraryModeChange: (m: string) => void; onSearchChange: (s: string) => void; onRefresh: () => void; onToggleFilters: () => void }) => <><button onClick={() => p.onLibraryModeChange('groups')}>Style groups</button><button onClick={() => p.onLibraryModeChange('assets')}>All files</button><input aria-label="Search" onChange={e => p.onSearchChange(e.target.value)} /><button onClick={p.onRefresh}>Refresh</button><button onClick={p.onToggleFilters}>Filters</button></> }));
+vi.mock('@/components/library/LibraryTopBar', () => ({ default: (p: { groupCount?: number; onLibraryModeChange: (m: string) => void; onSearchChange: (s: string) => void; onRefresh: () => void; onToggleFilters: () => void }) => <><button onClick={() => p.onLibraryModeChange('groups')}>Style groups</button><button onClick={() => p.onLibraryModeChange('assets')}>All files</button><input aria-label="Search" onChange={e => p.onSearchChange(e.target.value)} /><button onClick={p.onRefresh}>Refresh</button><button onClick={p.onToggleFilters}>Filters</button><output data-testid="group-count">{p.groupCount}</output></> }));
 vi.mock('@/components/library/FilterSidebar', () => ({ default: (p: { facetCounts: unknown; filters: Record<string, unknown>; onFiltersChange: (filters: Record<string, unknown>) => void }) => <><output data-testid="facets">{JSON.stringify(p.facetCounts)}</output><button onClick={() => p.onFiltersChange({ ...p.filters, stage: ['fixture-stage'], fileType: ['ai'] })}>Scoped filter</button></> }));
 vi.mock('@/components/library/StyleGroupGrid', () => ({ default: () => null }));
 vi.mock('@/components/library/StyleGroupListView', () => ({ default: () => null }));
@@ -60,7 +89,7 @@ vi.mock('@/components/library/BulkActionBar', () => ({ default: () => null }));
 vi.mock('@/components/library/PaginationBar', () => ({ default: () => null }));
 import LibraryPage from '@/pages/Index';
 
-beforeEach(() => { mode.value='hybrid'; realHooks.value=false; countsRpc.mockReset(); adminCall.mockReset().mockResolvedValue({ licensors: [], properties: [] }); resetCaches.mockReset(); search.mockReset().mockResolvedValue({ ids: [], totalCount: 0, hasMore: false, facets: {} }); });
+beforeEach(() => { mode.value='hybrid'; realHooks.value=false; liveDate.value=false; db.requests.length=0; db.setting=undefined; countsRpc.mockReset(); adminCall.mockReset().mockResolvedValue({ licensors: [], properties: [] }); resetCaches.mockReset(); search.mockReset().mockResolvedValue({ ids: [], totalCount: 0, hasMore: false, facets: {} }); });
 it('searches only the visible mode, restores both directions and preserves refresh/cache/retry', async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   render(<QueryClientProvider client={client}><LibraryPage /></QueryClientProvider>);
@@ -248,5 +277,85 @@ it('a closed panel in All files mode makes no materials call (#2198)', async () 
   fireEvent.click(screen.getByRole('button', { name: 'All files' }));
   await settle();
   expect(askedCounts()).toEqual({ materials: 0, customers: 0, paths: 0, options: 0 });
+  client.clear();
+});
+
+// #2208: the visibility date arrives late; the cards and the count must not be asked again for the same date.
+type Recorded = { table: string; calls: { method: string; args: unknown[] }[] };
+const isHead = (request: Recorded) => request.calls.some(c => c.method === 'select' && (c.args[1] as { head?: boolean } | undefined)?.head === true);
+const requestsFor = (table: string, head: boolean) => db.requests.filter(r => r.table === table && isHead(r) === head);
+const cardAsks = () => requestsFor('style_groups', false);
+const countAsks = () => requestsFor('style_groups', true);
+const fileAsks = () => requestsFor('assets', false);
+const mentions = (request: Recorded | undefined, text: string) => JSON.stringify(request?.calls ?? []).includes(text);
+let releaseSetting: (response: unknown) => void = () => undefined;
+const renderWithLateDate = () => {
+  liveDate.value = true;
+  db.setting = new Promise((resolve) => { releaseSetting = resolve; });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  render(<QueryClientProvider client={client}><LibraryPage /></QueryClientProvider>);
+  return client;
+};
+const arriveDate = (value: string) => act(async () => { releaseSetting({ data: { value }, error: null }); });
+
+it('style groups: a late visibility date equal to the default asks cards and count once (#2208)', async () => {
+  const client = renderWithLateDate();
+  await waitFor(() => expect(cardAsks()).toHaveLength(1));
+  await waitFor(() => expect(countAsks()).toHaveLength(1));
+  await settle();
+  expect(cardAsks()).toHaveLength(1);
+  expect(countAsks()).toHaveLength(1);
+  await arriveDate('2020-01-01');
+  await settle();
+  expect(cardAsks()).toHaveLength(1);
+  expect(countAsks()).toHaveLength(1);
+  client.clear();
+});
+
+it('style groups: a late visibility date of 2023-06-01 asks again and shows that answer (#2208)', async () => {
+  const client = renderWithLateDate();
+  await waitFor(() => expect(cardAsks()).toHaveLength(1));
+  await waitFor(() => expect(countAsks()).toHaveLength(1));
+  await settle();
+  await arriveDate('2023-06-01');
+  await settle();
+  expect(cardAsks()).toHaveLength(2);
+  expect(countAsks()).toHaveLength(2);
+  expect(mentions(cardAsks()[1], '2023-06-01')).toBe(true);
+  expect(mentions(countAsks()[1], '2023-06-01')).toBe(true);
+  await waitFor(() => expect(screen.getByTestId('group-count')).toHaveTextContent('25'));
+  client.clear();
+});
+
+it('All files: a late visibility date equal to the default asks the file list once (#2208)', async () => {
+  const client = renderWithLateDate();
+  fireEvent.click(screen.getByRole('button', { name: 'All files' }));
+  await waitFor(() => expect(fileAsks()).toHaveLength(1));
+  await settle();
+  await arriveDate('2020-01-01');
+  await settle();
+  expect(fileAsks()).toHaveLength(1);
+  client.clear();
+});
+
+it('All files: a late visibility date of 2023-06-01 asks the file list again, the last with that date (#2208)', async () => {
+  const client = renderWithLateDate();
+  fireEvent.click(screen.getByRole('button', { name: 'All files' }));
+  await waitFor(() => expect(fileAsks()).toHaveLength(1));
+  await settle();
+  await arriveDate('2023-06-01');
+  await settle();
+  expect(fileAsks()).toHaveLength(2);
+  expect(mentions(fileAsks()[1], '2023-06-01')).toBe(true);
+  client.clear();
+});
+
+it('a visibility date that cannot be read shows an error, and Retry loads the Library (#2208, #2219)', async () => {
+  const client = renderWithLateDate();
+  await act(async () => { releaseSetting({ data: null, error: new Error('Setting unavailable') }); });
+  await screen.findByRole('alert');
+  db.setting = undefined;
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
   client.clear();
 });

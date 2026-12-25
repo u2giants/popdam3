@@ -206,6 +206,12 @@ SeaDrive does **not** mount a library in one fixed place. The mount root varies 
 
 ---
 
+Without SeaDrive: back up config.json, point seaDriveRoot at a local folder holding Generic Decor/ZZ-TEST-1198/ with a copy of the test file identical to the NAS copy, and check out with preferredProvider seafile. Then set preferredProvider to synology and map Decor to a second local folder with a pop-root.json marker, and check in. The NAS verifies an unchanged file in under a minute; an edited one triggers a re-upload after 30 minutes. Seafile syncing and real-share writes stay untested.
+
+Evidence: docs/plans/issue-1200-03-check-in-file-fingerprints.md
+
+<!-- kb-decision {"id":"popdam3.helper-seafile-checkin-test-testing-seafile-check-ins-without-seadrive","kind":"incident","scope":"helper-seafile-checkin-test","authority":"application","date":"2026-12-24","status":"settled","source":"docs/POPDAM_HELPER.md#seadrive-library-auto-discovery-seafileadapterts","terms":["seafile check-in test","SeaDrive stand-in","ZZ-TEST-1198","verifying","redrive"],"bindings":[],"includes":["Without SeaDrive: back up config.json, point seaDriveRoot at a local folder holding Generic Decor/ZZ-TEST-1198/ with a copy of the test file identical to the NAS copy, and check out with preferredProvider seafile. Then set preferredProvider to synology and map Decor to a second local folder with a pop-root.json marker, and check in. The NAS verifies an unchanged file in under a minute; an edited one triggers a re-upload after 30 minutes. Seafile syncing and real-share writes stay untested."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ## Edit tracking, reminders & quit guard
 
 The risk this addresses: a designer edits a checked-out file for hours and never realizes it isn't on the server (check-in is **explicit** — closing the editor does nothing on its own).
@@ -264,9 +270,40 @@ rules. `npm run lint` at the repo root also covers `apps/popdam-helper/src`.
 
 ---
 
+## Runtime and oldest supported computers (#2186)
+
+The Helper runs on **Electron 45** (from 1.4.31), which gets security fixes until April 27, 2027; Electron supports only its three newest versions. Builds use Node 24, the version Electron 45 carries, in `publish-popdam-helper.yml`, `popdam-helper-installer-test.yml` and the `helper-typecheck` job in `ci.yml`. Keep the three the same.
+
+- **Computers:** Windows 10 or later; a Mac needs macOS 13 or later. The server record holds no system version.
+- **Before Electron 46:** `credentials.ts` uses `safeStorage` methods that 46 removes. Move it to the `...Async` ones; they read what is already stored.
+- **Mac notifications:** since Electron 42, macOS refuses notifications from an unsigned app. `showNotification` in `tray.ts` then shows the same text through macOS's script tool.
+- **Package updates:** `npm audit fix` can quietly install an older `electron-updater`. Check that its version did not go down.
+- **Accepted audit exception (December 24, 2026):** `tar` 7 inside `electron-builder` 26 is rated high. It only unpacks electron-builder's own downloads on the build machine and is not in the installers. electron-builder 27 uses the fixed `tar` 8; move to it once it is released, and remove this line.
+
 ## Auto-update
 
 The `publish` block in `electron-builder.yml` points to the GitHub release and `main.ts` calls `autoUpdater.checkForUpdatesAndNotify()` after app startup. The updater path uses **`electron-updater`, which only supports the NSIS (Windows) / DMG (macOS) targets** — do **not** switch the Windows target to MSI to solve install/uninstall issues, it would break auto-update.
+
+### How a Windows update goes in, and what happens when it cannot (#2313, 1.4.30)
+
+Our installer rules are in `apps/popdam-helper/build/installer.nsh`; electron-builder includes that file by itself.
+
+- **The cause of the stopped updates.** electron-builder's own "is the app running?" check starts `%SYSTEMROOT%\System32\cmd.exe` through `nsExec`, which does not expand `%SYSTEMROOT%`. The check always errored and was read as "not running". The old version's uninstaller then had about 8 seconds, and a Helper on a busy computer needs 15 to 45 to close. The failed installer showed a message box even in silent mode, never reopened the Helper, and blocked every later update.
+- **Now.** The installer looks at the program file itself, waits up to 20 seconds, then closes every Helper process and waits up to 60 more.
+- **If an update still cannot go in,** the old files are put back and the Helper reopens with `--update-failed`: it says so and tries again after 30 minutes. A version before 1.4.30 does not know that flag, so it is reopened without access to the update page until its next start; otherwise it would start the same update at once, forever.
+- These rules run from the **new** installer, so they already protect the step from 1.4.29.
+- **Macs do not update themselves.** The Mac files are unsigned disk images; a Mac stays on its version until someone installs the new one by hand.
+- **A Mac asks once after a new version is installed by hand:** macOS wants permission for the unsigned new version to read the key to the saved sign-in ("popdam-helper Safe Storage"). The Helper stays closed until it is answered. Choose Always Allow. Seen on GitHub's Mac; what follows the answer is not tested.
+
+### Testing the installers without publishing
+
+`.github/workflows/popdam-helper-installer-test.yml` runs on every pull request that touches the Helper and publishes nothing. It installs the packaged Helper on Windows, an Apple Mac and an Intel Mac against a stand-in server and does sign-in, settings, saved credentials, upload list, a web link, check-out and check-in. On Windows it repeats the real update from the published versions staff may have, including a busy computer, two Helpers, a file in use and an update that cannot go in. It is advisory. Read its result before merging: the merge publishes to staff. After a release, start it by hand (`gh workflow run popdam-helper-installer-test.yml`): the kept versions then update themselves from the real release.
+
+### Going back to an earlier version
+
+1. Every version kept for going back has its own GitHub release, such as [popdam-helper-v1.4.29](https://github.com/u2giants/popdam3/releases/tag/popdam-helper-v1.4.29). Before replacing a version staff use, copy its files to such a release, marked as a prerelease so it never becomes the repository's "latest".
+2. **One computer:** run that release's installer over the installed Helper. Sign-in, settings and the upload list stay. The Helper updates itself again at its next start, so do step 3 as well if the new version is bad.
+3. **Everyone:** revert the change on `main` and raise the version number, for example 1.4.31 with the old code. The Helper never installs a lower version by itself, so putting the old files back on `popdam-helper-latest` only stops further computers from updating.
 
 **Code signing is permanently abandoned — installers stay unsigned forever** (user decision, 2026-06-25). The Apple Developer **Account Holder** cert hurdle (plus a separate Windows OV/EV cert) is too high to justify, so the first-launch Gatekeeper ("right-click → Open") / SmartScreen ("More info → Run anyway") warnings are the **accepted permanent UX**, not pending work. The CI signing wiring (`CSC_LINK`/`CSC_KEY_PASSWORD` + `APPLE_*`) is left dormant only so a future maintainer could revive it. For reference if it ever is (not planned):
 

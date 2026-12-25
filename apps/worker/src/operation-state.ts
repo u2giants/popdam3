@@ -136,6 +136,7 @@ export interface OperationRun {
   cursor: number | string;
   progress: Record<string, unknown>;
   batches: number;
+  startedAt: number;
 }
 
 /** The job ended in failure. `fields` are the only other fields that change. */
