@@ -99,7 +99,8 @@ export default function LibraryPage() {
   const { data: ungroupedCount } = useUngroupedCount();
   const { data: totalAssets } = useTotalAssetCount();
   const { data: assetData, isLoading: assetLoading, error: assetError } = useAssets(filters, sortField, sortDirection, page, visibilityDate, pageSize, !isGroupsMode, filtersOpen);
-  const { licensors, properties } = useFilterOptions(filters.licensorId);
+  // #2198: filter-list requests run only while the filter panel is open.
+  const { licensors, properties } = useFilterOptions(filters.licensorId, filtersOpen);
   const activeListData = isGroupsMode ? sgData : assetData;
   const searching = Boolean(filters.search.trim());
   // Hybrid summaries already contain the same full-filter, page-independent
@@ -118,9 +119,9 @@ export default function LibraryPage() {
   const facetCounts = (searching && (!activeListData || activeListError || facetsOmitted))
     || (searchFacets === undefined && independentFacetError)
     ? undefined : searchFacets ?? independentFacetCounts;
-  const { data: pathFacets } = usePathFacets(filters.customer);
-  const { data: materialOptions } = useProductMaterials();
-  const { data: damCustomerFacets } = useDamCustomerFacets();
+  const { data: pathFacets } = usePathFacets(filters.customer, filtersOpen);
+  const { data: materialOptions } = useProductMaterials(filtersOpen && !isGroupsMode);
+  const { data: damCustomerFacets } = useDamCustomerFacets(filtersOpen);
 
   const groups = useMemo(() => sgData?.groups ?? [], [sgData?.groups]);
   const assets = useMemo(() => assetData?.assets ?? [], [assetData?.assets]);

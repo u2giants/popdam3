@@ -26,6 +26,17 @@ jobs:
         with:
           node-version: "20"
 
+      # Before any npm step, because npm install may rewrite the lockfile.
+      - name: Fingerprint the runtime this release needs
+        id: runtime
+        shell: bash
+        run: |
+          mkdir -p installer
+          RUNTIME_ID=$(node scripts/windows-agent/runtime-id.mjs --write installer/runtime.json)
+          echo "runtime_id=$RUNTIME_ID" >> "$GITHUB_OUTPUT"
+          echo "node_version=$(tr -d '[:space:]' < apps/windows-agent/.node-version)" >> "$GITHUB_OUTPUT"
+          echo "Runtime id: $RUNTIME_ID"
+
       - name: Build path-filters package
         working-directory: packages/path-filters
         run: |
@@ -80,13 +91,13 @@ jobs:
       - name: Download Node.js runtime
         shell: powershell
         run: |
-          $nodeVersion = "v20.19.0"
-          $nodeUrl = "https://nodejs.org/dist/$nodeVersion/node-v20.19.0-win-x64.zip"
+          $nodeVersion = "v${{ steps.runtime.outputs.node_version }}"
+          $nodeUrl = "https://nodejs.org/dist/$nodeVersion/node-$nodeVersion-win-x64.zip"
           Write-Host "Downloading Node.js $nodeVersion..."
           Invoke-WebRequest -Uri $nodeUrl -OutFile "node-win.zip"
           Write-Host "Extracting..."
           Expand-Archive "node-win.zip" -DestinationPath "node-extracted" -Force
-          $nodePath = "node-extracted\node-v20.19.0-win-x64\node.exe"
+          $nodePath = "node-extracted\node-$nodeVersion-win-x64\node.exe"
           if (!(Test-Path $nodePath)) {
             Write-Error "node.exe not found at expected path: $nodePath"
             Get-ChildItem "node-extracted" -Recurse -Filter "node.exe" | Select-Object FullName
@@ -189,6 +200,7 @@ jobs:
           Var NasUNC
           Var PresetFile
           Var PresetLoaded
+          Var UpgradeOnly
 
           Var ConfigDialog
           Var PairingInput
@@ -223,7 +235,16 @@ jobs:
           Function .onInit
             StrCpy $ServerUrl "https://qsllyeztdwjgirsysgai.supabase.co"
             StrCpy $PresetLoaded "0"
+            StrCpy $UpgradeOnly "0"
             ${GetParameters} $0
+            ; /UPGRADE [/S]: replace Node, packages and code of an existing install.
+            ; Pairing, .env, launcher and startup mode (service or task) stay as they are.
+            ClearErrors
+            ${GetOptions} $0 "/UPGRADE" $1
+            IfErrors not_upgrade
+              StrCpy $UpgradeOnly "1"
+              Return
+            not_upgrade:
             ClearErrors
             ${GetOptions} $0 "/CONFIG=" $PresetFile
             IfErrors 0 +2
@@ -244,6 +265,8 @@ jobs:
           ; ══════════════════════════════════════════════════════
 
           Function ConfigPageCreate
+            StrCmp $UpgradeOnly "1" 0 +2
+              Abort ; skips this page
             nsDialogs::Create 1018
             Pop $ConfigDialog
 
@@ -300,6 +323,13 @@ jobs:
 
           Section "Install"
             SetShellVarContext all
+            StrCmp $UpgradeOnly "1" 0 fresh_checks
+              IfFileExists "$INSTDIR\node.exe" 0 upgrade_missing
+              IfFileExists "$APPDATA\PopDAM\agent-config.json" checks_done
+              upgrade_missing:
+                MessageBox MB_OK|MB_ICONSTOP "No paired installation found to upgrade." /SD IDOK
+                Abort
+            fresh_checks:
             ; ── Silent installs skip the config page, so validate here ──
             StrCmp $PairingCode "" 0 +3
               MessageBox MB_OK|MB_ICONSTOP "Pairing code is required (set pairing_code in popdam-agent.ini)." /SD IDOK
@@ -307,6 +337,7 @@ jobs:
             StrCmp $ServerUrl "" 0 +3
               MessageBox MB_OK|MB_ICONSTOP "Server URL is required." /SD IDOK
               Abort
+            checks_done:
             ; Validate managed task before any installation change. Do not delete
             ; a canonical boot task or lose its protected stored credential.
             InitPluginsDir
@@ -320,10 +351,16 @@ jobs:
             preflight_ok:
 
             ; ── Install program files ──
+            ; Leftover packages from an older install could be loaded instead of ours.
+            Delete "$INSTDIR\runtime.json"
+            RMDir /r "$INSTDIR\node_modules"
+            RMDir /r "$INSTDIR\dist"
+            IfFileExists "$INSTDIR\node_modules\*.*" files_failed
+            IfFileExists "$INSTDIR\dist\*.*" files_failed
+            ClearErrors
             SetOutPath "$INSTDIR"
             File "node.exe"
             File "package.json"
-            File "popdam-launcher.bat"
 
             SetOutPath "$INSTDIR\dist"
             File /r "dist\*.*"
@@ -332,6 +369,16 @@ jobs:
             File /r "node_modules\*.*"
 
             SetOutPath "$INSTDIR"
+            IfErrors 0 files_ok
+              files_failed:
+              MessageBox MB_OK|MB_ICONSTOP "Some files could not be replaced. The installation is incomplete." /SD IDOK
+              Abort
+            files_ok:
+            ; Written last: it states that the runtime and packages above are in place.
+            File "runtime.json"
+            WriteUninstaller "$INSTDIR\uninstall.exe"
+            StrCmp $UpgradeOnly "1" install_done
+            File "popdam-launcher.bat"
 
             ; ── Write .env (minimal — just for dotenv compat) ──
             FileOpen $0 "$INSTDIR\.env" w
@@ -398,9 +445,6 @@ jobs:
             CreateShortcut "$SMPROGRAMS\PopDAM\View Logs.lnk" "$APPDATA\PopDAM\logs"
             CreateShortcut "$SMPROGRAMS\PopDAM\Uninstall Windows Agent.lnk" "$INSTDIR\uninstall.exe"
 
-            ; ── Create uninstaller ──
-            WriteUninstaller "$INSTDIR\uninstall.exe"
-
             ; ── Register in Add/Remove Programs ──
             WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\PopDAMWindowsAgent" "DisplayName" "PopDAM Windows Render Agent"
             WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\PopDAMWindowsAgent" "UninstallString" '"$INSTDIR\uninstall.exe"'
@@ -411,6 +455,7 @@ jobs:
             WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\PopDAMWindowsAgent" "NoModify" 1
             WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\PopDAMWindowsAgent" "NoRepair" 1
             WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\PopDAMWindowsAgent" "EstimatedSize" 150000
+            install_done:
           SectionEnd
 
           ; ══════════════════════════════════════════════════════
@@ -440,6 +485,7 @@ jobs:
             ; Remove program files
             Delete "$INSTDIR\node.exe"
             Delete "$INSTDIR\package.json"
+            Delete "$INSTDIR\runtime.json"
             Delete "$INSTDIR\popdam-launcher.bat"
             Delete "$INSTDIR\.env"
             Delete "$INSTDIR\uninstall.exe"
@@ -480,6 +526,12 @@ jobs:
           # Include package.json in dist.zip so OTA updates get the stamped version
           Copy-Item "apps\windows-agent\package.json" -Destination "apps\windows-agent\dist\package.json"
           Compress-Archive -Path "apps\windows-agent\dist\*" -DestinationPath "installer\popdam-windows-agent-dist.zip" -Force
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path "installer\popdam-windows-agent-dist.zip"))
+          $names = $zip.Entries | ForEach-Object { $_.Name }
+          $zip.Dispose()
+          # A self-update must never claim a runtime it does not deliver (#2184).
+          if ($names -contains "runtime.json") { Write-Error "runtime.json must not be in dist.zip"; exit 1 }
           Write-Host "dist.zip created (includes package.json): $((Get-Item 'installer\popdam-windows-agent-dist.zip').Length / 1KB) KB"
 
       - name: Compute dist.zip checksum
@@ -548,6 +600,8 @@ jobs:
                 \"installer_url\": \"${INSTALLER_URL}\",
                 \"checksum_sha256\": \"${{ steps.checksum.outputs.sha256 }}\",
                 \"commit_sha\": \"${{ github.sha }}\",
+                \"runtime_id\": \"${{ steps.runtime.outputs.runtime_id }}\",
+                \"node_version\": \"${{ steps.runtime.outputs.node_version }}\",
                 \"published_at\": \"${PUBLISHED_AT}\"
               }
             }"

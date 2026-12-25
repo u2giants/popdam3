@@ -25,9 +25,9 @@ A fresh session starts at the first open row.
 |---|------|-------|-----|----------|
 | 1 | Confirm access rows and map the callers | ✅ done | lead-only | December 24, 2026: all 36 active company accounts pass, none is locked out. PopSG screens use none of the services in scope, so every action requires PopDAM access. The oldest helper in use (1.4.11) shows a refusal and does not retry it. |
 | 2 | Add one shared gate | ✅ done | lead-only | `_shared/dam-gate.ts` and `dam-gate.test.ts` |
-| 3 | Use the gate in helper-api | ⬜ open | helper-ok | none yet |
-| 4 | Use the gate in image-similarity and check job ownership | ⬜ open | lead-only | none yet |
-| 5 | Use the gate for ordinary-user admin-api actions | 🔄 in this change | lead-only | `admin-action-access.ts`: the eleven actions moved from "signed in" to `dam`; deployed first because other work waits for this file |
+| 3 | Use the gate in helper-api | 🟨 merged ([#2229](https://github.com/u2giants/popdam3/pull/2229)), live proof in step 6 | helper-ok | ten routes gated, `GET /config` left open; `helper-api/dam-access.test.ts` |
+| 4 | Use the gate in image-similarity and check job ownership | 🔄 in this change | lead-only | database change popcre/shared-db#8253 (the job records its creator); `image-similarity/dam-access.test.ts` |
+| 5 | Use the gate for ordinary-user admin-api actions | ✅ done | lead-only | Live December 24, 2026, 6:51 PM EST ([#2173](https://github.com/u2giants/popdam3/pull/2173)): the eleven actions in `admin-action-access.ts` answer 403 without PopDAM access; employee, viewer and administrator reads and tagging still work |
 | 6 | Prove it live | ⬜ open | lead-only | none yet |
 
 ## 1. The goal

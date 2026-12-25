@@ -470,6 +470,9 @@ function startHeartbeat() {
         last_update_check: updateState.lastCheckAt,
         updating: updateState.updating,
         update_error: updateState.lastError,
+        runtime_id: config.runtimeId,
+        node_version: config.nodeVersion,
+        installer_needed: updateState.installerNeeded,
       }, getLogTail(50), indraStatus, deferral), async (response) => {
       applyCloudConfig(response);
       consecutiveHeartbeatFailures = 0;

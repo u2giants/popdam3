@@ -25,6 +25,22 @@ from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeoutError
 from typing import Annotated
 
+
+def _log_memory(stage: str, path: str, fields: tuple[str, ...]) -> None:
+    """One start-up line of memory figures, to size releases on the shared server (#2190)."""
+    try:
+        with open(path, encoding="ascii") as f:
+            values = dict(line.split(":", 1) for line in f if ":" in line)
+        found = " ".join(f"{k}={int(values[k].split()[0]) // 1024}MB" for k in fields if k in values)
+    except (OSError, ValueError, IndexError):  # not Linux: figures are optional
+        found = "unavailable"
+    print(f"memory {stage} pid={os.getpid()} at={time.strftime('%H:%M:%SZ', time.gmtime())} {found}", flush=True)
+
+
+# Before the slow imports, so a release reads it while the previous container still runs.
+_log_memory("server-before-load", "/proc/meminfo", ("MemTotal", "MemAvailable", "SwapFree"))
+_load_started = time.perf_counter()
+
 import torch
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
@@ -92,6 +108,11 @@ except Exception:
     if not ALLOW_PARTIAL:
         raise
     _text_model = None
+
+
+_log_memory("server-after-load", "/proc/meminfo", ("MemTotal", "MemAvailable", "SwapFree"))
+_log_memory("copy-after-load", "/proc/self/status", ("VmRSS", "VmHWM", "RssAnon", "RssFile"))
+print(f"models loaded pid={os.getpid()} seconds={time.perf_counter() - _load_started:.1f}", flush=True)
 
 
 # One limit for every text the service accepts, single or batched (#1105).

@@ -3,6 +3,7 @@ import { formatDateTime } from "@/lib/format-date";
 import { Link } from "react-router-dom";
 import { useAdminApi } from "@/hooks/useAdminApi";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
+import { AdminCheckError } from "@/components/AdminCheckError";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -114,7 +115,7 @@ function CounterRow({ label, value, icon: Icon, variant }: {
 
 export default function ScanDiagnosticsPage() {
   const { call } = useAdminApi();
-  const { isAdmin, isLoading: isAdminLoading } = useIsAdmin();
+  const { isAdmin, isLoading: isAdminLoading, isError: isAdminError, retry: retryAdminCheck } = useIsAdmin();
 
   const { data, isLoading, refetch } = useQuery({
     queryKey: ["scan-diagnostics"],
@@ -166,7 +167,9 @@ export default function ScanDiagnosticsPage() {
         </div>
       </div>
 
-      {!isAdminLoading && !isAdmin && (
+      {isAdminError && <AdminCheckError onRetry={retryAdminCheck} />}
+
+      {!isAdminLoading && !isAdminError && !isAdmin && (
         <Card>
           <CardContent className="p-6 text-sm text-muted-foreground">Admin access required.</CardContent>
         </Card>
