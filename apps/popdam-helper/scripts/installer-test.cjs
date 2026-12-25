@@ -4,11 +4,13 @@
  *   node scripts/installer-test.cjs features <program>
  *   node scripts/installer-test.cjs update <old dir> <new dir> <next dir> [repeats|cases]
  *
+ *   node scripts/installer-test.cjs live <old dir> <dir with the published latest.yml>
  *   node scripts/installer-test.cjs mac-reinstall <program> <old .app> <new .app>
  *
  * "features" signs in, saves settings, checks a file out and in, and restarts.
  * "update" (Windows) repeats the real self-update from the published old version,
  * including the ways it has failed before (#2313).
+ * "live" (Windows) lets the old version update itself five times from the real release.
  * "mac-reinstall" puts the new version over a signed-in old one, as staff do by hand.
  *
  * The Helper runs unmodified. The PopDAM server is a stand-in on this machine, and
@@ -599,9 +601,24 @@ async function update([oldDir, newDir, nextDir, only]) {
   if (results.some((r) => r.result !== "ok")) throw new Error("Some self-update checks failed");
 }
 
+async function live([oldDir, liveDir]) {
+  for (let i = 1; i <= 5; i++) {
+    await install(oldDir);
+    if (i === 1) await setUp();
+    const start = Date.now();
+    startHelper();
+    await updated(liveDir);
+    assert(true, `${packageVersion(oldDir)} -> ${installedVersion()} from the real release, ${i} of 5, ${Math.round((Date.now() - start) / 1000)}s`);
+  }
+  await stopHelper();
+  await openWithWindow();
+  await checkSaved();
+}
+
 (async () => {
   await startDam();
   if (mode === "features") await features();
+  else if (mode === "live" && WIN) await live(args);
   else if (mode === "mac-reinstall") await macReinstall(args);
   else if (mode === "update" && WIN) await update(args);
   else throw new Error(`Unknown mode ${mode}`);

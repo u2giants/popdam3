@@ -295,7 +295,7 @@ Our installer rules are in `apps/popdam-helper/build/installer.nsh`; electron-bu
 
 ### Testing the installers without publishing
 
-`.github/workflows/popdam-helper-installer-test.yml` runs on every pull request that touches the Helper and publishes nothing. It installs the packaged Helper on Windows, an Apple Mac and an Intel Mac against a stand-in server and does sign-in, settings, saved credentials, upload list, a web link, check-out and check-in. On Windows it repeats the real update from the published versions staff may have, including a busy computer, two Helpers, a file in use and an update that cannot go in. It is advisory. Read its result before merging: the merge publishes to staff.
+`.github/workflows/popdam-helper-installer-test.yml` runs on every pull request that touches the Helper and publishes nothing. It installs the packaged Helper on Windows, an Apple Mac and an Intel Mac against a stand-in server and does sign-in, settings, saved credentials, upload list, a web link, check-out and check-in. On Windows it repeats the real update from the published versions staff may have, including a busy computer, two Helpers, a file in use and an update that cannot go in. It is advisory. Read its result before merging: the merge publishes to staff. After a release, start it by hand (`gh workflow run popdam-helper-installer-test.yml`): the kept versions then update themselves from the real release.
 
 ### Going back to an earlier version
 

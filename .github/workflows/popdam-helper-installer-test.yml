@@ -9,6 +9,7 @@ on:
       - "apps/popdam-helper/**"
       - ".github/workflows/publish-popdam-helper.yml"
       - ".github/workflows/popdam-helper-installer-test.yml"
+  # Started by hand after a release: do staff versions update from the real release?
   workflow_dispatch:
 
 permissions:
@@ -32,8 +33,33 @@ defaults:
     working-directory: apps/popdam-helper
 
 jobs:
+  live:
+    name: Published update from ${{ matrix.old }}
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        old: ["1.4.29", "1.4.30"]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+      - name: Let the published version update itself
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "popdam-helper-v${{ matrix.old }}" --repo "$GITHUB_REPOSITORY" --dir release-old -p latest.yml -p "*.exe"
+          gh release download popdam-helper-latest --repo "$GITHUB_REPOSITORY" --dir release-live -p latest.yml
+          node scripts/installer-test.cjs live release-old release-live
+
   windows:
     name: Windows self-update from ${{ matrix.old }}, ${{ matrix.part }}
+    if: github.event_name == 'pull_request'
     runs-on: windows-latest
     timeout-minutes: 45
     strategy:
@@ -66,6 +92,7 @@ jobs:
 
   mac:
     name: Mac installers, Apple Mac test
+    if: github.event_name == 'pull_request'
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
