@@ -21,8 +21,8 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | See how SeaDrive behaves | ⬜ open | lead-only | none yet |
-| 2 | Read quickly first | ⬜ open | helper-ok | none yet |
+| 1 | See how SeaDrive behaves | ✅ done (December 25, 2026) | lead-only | [Measurements](https://github.com/u2giants/popdam3/issues/2213#issuecomment-8070129694): the size is full before the download starts, so it proves nothing |
+| 2 | Check space on disk first | 🔄 built, not released | helper-ok | Version 1.4.32; tests in `seafileAdapter.hydration.vitest.ts` |
 | 3 | Check one real checkout | ⬜ open | lead-only | none yet |
 
 - [ ] live proof
@@ -62,7 +62,7 @@ On December 24, 2026 the owner asked for a performance review of this repository
 
 ## 6. Findings and root cause
 
-The delay follows directly from the code: `stable >= 2` with `intervalMs = 3000`. Only one checkout record from the last 14 days exists, so few people meet it now. It matters if checkouts grow. How SeaDrive reports the size of a file it is still downloading was not checked on a real computer.
+The delay follows directly from the code: `stable >= 2` with `intervalMs = 3000`. Only one checkout record from the last 14 days exists, so few people meet it now. It matters if checkouts grow. Step 1 has since measured how SeaDrive reports a file it is still downloading (section 8).
 
 ## 7. Approaches considered and rejected
 
@@ -71,15 +71,22 @@ The delay follows directly from the code: `stable >= 2` with `intervalMs = 3000`
 
 ## 8. Design decisions
 
-**Locked (December 24, 2026, by this review unless a source is named):**
+**Replaced on December 25, 2026.** The first design read the size quickly, every 250 ms. [Step 1](https://github.com/u2giants/popdam3/issues/2213#issuecomment-8070129694) showed that this is unsafe. On a Windows computer with SeaDrive 3.0.28:
 
-- The size must be the same in three readings, as today.
-- Early readings are quick (250 ms); after four readings the wait returns to 3 seconds.
-- The three-minute limit and the repeated nudge stay.
+- A file of 446,614,502 bytes showed its full size in all 212 readings, while its space on disk grew from nothing. Equal sizes prove nothing at any interval.
+- The first one-byte read did not return until the whole file had arrived: 73.2 seconds for 520,400,671 bytes. Space on disk reached the full size at that same reading, and never before the file was complete.
+- A copy started 6 seconds into that download waited for the rest and was identical to the source.
 
-**Open, for the implementer to decide:**
+**Locked (December 25, 2026, agreed with the coordinator of this group of plans):**
 
-- None, unless step 1 shows that SeaDrive reports a steady wrong size for a moment. Then keep 3 seconds for files that were not local at the first reading.
+- On Windows, a file with a size above zero and all of it on disk is ready at once, without a read.
+- Otherwise the first read is done as before and the disk is checked again, then at each later reading.
+- Whatever the check cannot confirm is handled as before: three equal readings 3 seconds apart, the same errors, the same limit. This covers small or compressed files, whose space on disk can be below their size, and a disk figure that cannot be read.
+- A Mac keeps the former behaviour exactly, because it was not measured.
+- The limit is not made stricter. The first read has no limit today, and a strict three minutes would fail large files that download correctly.
+- The copy step is not changed. It waits for the whole file, and that is what protects a checkout.
+
+**Open, for the implementer to decide:** none.
 
 ## 9. The plan
 
@@ -94,15 +101,15 @@ One pull request and one helper release. Re-read the later steps before starting
 - **You'll know it worked when:** both lists of times and sizes, without file names, are on this issue
 - **Who:** `lead-only` — it decides whether quick readings are safe
 
-### Step 2. Read quickly first
+### Step 2. Check space on disk first
 
-- **Where:** `ensureHydrated` in `seafileAdapter.ts`; a new `seafileAdapter.hydration.test.ts`; the version in `package.json` and `src/shared/constants.ts`
-- **Change:** Use 250 ms between the first four readings, then `intervalMs`. If step 1 showed a risk, use the quick interval only when the first reading already says local. Express the overall limit in time, three minutes, not in readings. Correct the comment.
-- **Behavior when done:** A complete file is ready in about half a second.
+- **Where:** `ensureHydrated` in `seafileAdapter.ts`; a new `seafileAdapter.hydration.vitest.ts`; the version in `package.json`, `package-lock.json` and `src/shared/constants.ts`
+- **Change:** The design in section 8. Correct the comments.
+- **Behavior when done:** On Windows, a complete file is ready at once, and a file that had to be downloaded is ready when its download ends.
 - **Depends on:** step 1
-- **You'll know it worked when:** tests with fake timers: complete file under one second; growing file waits until steady; a file that turns unavailable gives the present error; a file that never finishes stops at three minutes; an empty file is nudged again
-- **Who:** `helper-ok` — timings and cases are given
-- **Stop and ask the lead if:** step 1's result is not clearly one of the two cases
+- **You'll know it worked when:** tests with fake timers: complete file ready at once with no read; partly downloaded file not ready; file complete after the first read; small or compressed file, unreadable disk figure and Mac take the former path; empty file is nudged again; a file that disappears and a file that never finishes give the present errors
+- **Who:** `helper-ok` — the design and cases are given
+- **Stop and ask the lead if:** the code does not fit the design
 
 ### Step 3. Check one real checkout
 
@@ -117,18 +124,18 @@ One pull request and one helper release. Re-read the later steps before starting
 
 | Input | Hostile or odd case | Test |
 |---|---|---|
-| File size from SeaDrive | steady for a moment, then grows | step 1 on a real file, and the growing-file case |
+| File size from SeaDrive | full before the content has arrived | step 1 on a real file, and the partly downloaded case |
 | File | disappears while waiting | step 2: unavailable case |
 | File | zero bytes | step 2: empty-file case |
 
 ## 10. Tests required
 
-- The five cases in step 2, and the helper's existing suite.
+- The cases in step 2, and the helper's existing suite.
 - These must stay green: `npm run lint`, `npm run typecheck`, `npm test`, and the suites CI runs for any app touched.
 
 ## 11. Constraints, standing rules and gotchas
 
-- The helper's version is written in two places. Change both.
+- The helper's version is written in `package.json`, `package-lock.json` and `src/shared/constants.ts`. Change all three.
 - A wrong "ready" is worse than a slow one: the copy is what the designer edits.
 - Use a fresh worktree, a feature branch and a pull request; never push to `main`. Required checks and the normal merge path control deployment (`AGENTS.md`, Deployment). AI review is advice only and is never waited on.
 - Declare the task class with `ai-task-gates` before editing. Load the `shared-db-change` skill before any database structure work; structure changes go through `popcre/shared-db`, never a migration in this repository and never an edit under `shared-db/`.
@@ -158,7 +165,7 @@ One pull request and one helper release. Re-read the later steps before starting
 
 **Rollback:** Release a version with the former interval.
 
-**Open questions:** How SeaDrive reports size during a download.
+**Open questions:** How a Mac reports a file SeaDrive has not finished downloading.
 
 ## Lead launch prompt
 
