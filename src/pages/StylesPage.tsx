@@ -1,33 +1,28 @@
 import { VendorStatisticsPanel } from "@/components/orders/VendorStatisticsPanel";
 import { useMemo, useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { CellValueChangedEvent, DefaultMenuItem, GetContextMenuItemsParams, GridReadyEvent, MenuItemDef, RowStyle } from "ag-grid-community";
 import { AllCommunityModule, ModuleRegistry } from "ag-grid-community";
 import { AllEnterpriseModule, LicenseManager } from "ag-grid-enterprise";
 import { AgGridReact } from "ag-grid-react";
-import { ChevronDown, Clock3, Columns3, Plus, RefreshCw, Search, Table2 } from "lucide-react";
+import { ChevronDown, Columns3, Plus, RefreshCw, Search, Table2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { GridAiHelperDialog, type GridAiPlan } from "@/components/grid/GridAiHelperDialog";
 import { GridFindStepper } from "@/components/grid/GridFindStepper";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { supabase } from "@/integrations/supabase/client";
 import { useAppearance } from "@/hooks/useAppearance";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
 import { approvalHighlightForRow } from "@/lib/style-tracker-row-highlighting";
 import { MASTER_DATA_DEFAULT_PAGE_SIZE, MASTER_DATA_PAGE_SIZE_OPTIONS } from "@/lib/master-data-pagination";
 import { retryMasterDataLoad } from "@/lib/master-data-loading";
-import { refreshStyleTrackerBridgeWithRetry } from "@/lib/style-tracker-save";
-import { resolveDepthText } from "@/lib/style-tracker-depth";
 import { cn } from "@/lib/utils";
 import { type StyleRow, type AuditCell } from "./styles/types";
 import { configs, lightGridTheme, darkGridTheme } from "./styles/columns";
-import { normalized, buildUpdate, columnLabel, auditTitle, auditDescription, formatAuditTime, bulkDescriptionValue, validateDescriptionSelection, isColdLionDescription, isUserCreatedRow } from "./styles/helpers";
-import { refreshBridgeWithMeasurement, fetchCellAuditLog } from "./styles/api";
+import { columnLabel, isUserCreatedRow } from "./styles/helpers";
 import { buildStyleColumnDefs } from "./styles/columnDefs";
 import { useGridSearch } from "./styles/useGridSearch";
+import { AiBulkEdit } from "./styles/AiBulkEdit";
+import { AuditHistoryDialog } from "./styles/AuditHistoryDialog";
 import { MatchReviewPanel } from "./styles/MatchReviewPanel";
 import { SavedViewDialog } from "./styles/SavedViewDialog";
 import { SavedViewsMenu } from "./styles/SavedViewsMenu";
@@ -41,7 +36,6 @@ LicenseManager.setLicenseKey("");
 ModuleRegistry.registerModules([AllCommunityModule, AllEnterpriseModule]);
 
 export default function StylesPage() {
-  const queryClient = useQueryClient();
   const { theme } = useAppearance();
   const { isAdmin } = useIsAdmin();
   const gridRef = useRef<AgGridReact<StyleRow>>(null);
@@ -55,12 +49,6 @@ export default function StylesPage() {
   const active = configs.find((config) => config.name === activeSheet) ?? configs[0];
   const styleRows = useStyleRows(active.name);
   const { rows, rowsQuery, loadStatus } = styleRows;
-  const cellAuditQuery = useQuery({
-    meta: { showsOwnError: true },
-    queryKey: ["style-cell-audit", auditCell?.row.id, auditCell?.column.letter],
-    queryFn: () => fetchCellAuditLog(auditCell),
-    enabled: Boolean(auditCell),
-  });
   const { options, sizeOptionsQuery } = useStyleOptions();
   const { searchRef, quickFilter, setQuickFilter, normalizedGridSearch, matchPosition, searchMatchIds, searchMatchIdSet, currentMatchId, stepMatch, navigateGridSearch } =
     useGridSearch({ gridRef, gridReady, rows });
@@ -84,8 +72,6 @@ export default function StylesPage() {
     () => buildStyleColumnDefs({ columns: active.columns, isAdmin, options, onDeleteRow: requestDeleteRow }),
     [active, isAdmin, options, requestDeleteRow],
   );
-
-  const auditRows = cellAuditQuery.data ?? [];
 
   const contextMenuItems = (params: GetContextMenuItemsParams<StyleRow>): (DefaultMenuItem | MenuItemDef<StyleRow>)[] => {
     const defaultItems = params.defaultItems ?? [];
@@ -124,56 +110,6 @@ export default function StylesPage() {
     ];
   };
 
-  const applyAiBulkEdit = async (plan: GridAiPlan) => {
-    const selectedRows = gridRef.current?.api.getSelectedRows() ?? [];
-    const column = active.columns.find((item) => item.letter === plan.field);
-    if (column?.typedField === "license_status") throw new Error("License Status is calculated and cannot be edited.");
-    if (!column || !selectedRows.length) throw new Error("Select rows and an editable column first.");
-    let value = plan.value;
-    if (column.optionKind === "customer") {
-      const match = (options.customers ?? []).find((option) => normalized(option.name) === normalized(String(value ?? "")));
-      if (!match && value !== null && value !== "") throw new Error("The requested customer is not in the Customer list.");
-      value = match?.id ?? null;
-    }
-    if (column.typedField === "designer" && value && !options.designerKeys.has(normalized(String(value)))) throw new Error("The requested designer is not in the Creative Designer list.");
-    if (column.optionKind === "packagingType" && value && !options.packagingTypeKeys.has(normalized(String(value)))) throw new Error("The requested packaging type is not in the Packaging Types list.");
-    if (column.optionKind === "depth") {
-      if (!options.depths) throw new Error("Depth editing is paused until the shared Depth list loads.");
-      const resolved = resolveDepthText(String(value ?? ""), options.depths, options.depthLabels);
-      if ("error" in resolved) throw new Error(resolved.error);
-      for (let index = 0; index < selectedRows.length; index += 10) {
-        await Promise.all(selectedRows.slice(index, index + 10).map(async (row) => {
-          const { error } = await supabase.from("style_tracker_rows").update({ staged_product_depth_id: resolved.id }).eq("id", row.id);
-          if (error) throw error;
-        }));
-      }
-      if (resolved.id) await carryDepthToDesignFlow(selectedRows.map((row) => row.id));
-      await queryClient.invalidateQueries({ queryKey: ["style-rows", active.name] });
-      return;
-    }
-    const editableRows = selectedRows.filter((row) => !isColdLionDescription(row, column));
-    if (!editableRows.length) throw new Error("Description comes from ColdLion for linked lines and cannot be edited here.");
-    const editingDescription = column.typedField === "description";
-    if (editingDescription && !options.sizes) throw new Error("Description editing is paused until the shared Size list loads.");
-    const updates = editableRows.map((row) => {
-      const rowValue = editingDescription ? bulkDescriptionValue(value, options.description, row.description) : value;
-      if (editingDescription) {
-        const error = validateDescriptionSelection(rowValue, options.description, row.description);
-        if (error) throw new Error(`Row ${row.source_row_number ?? row.id}: ${error}`);
-      }
-      return { row, rowValue };
-    });
-    for (let index = 0; index < updates.length; index += 10) {
-      await Promise.all(updates.slice(index, index + 10).map(async ({ row, rowValue }) => {
-        const { error } = await supabase.from("style_tracker_rows").update(buildUpdate(row, column, rowValue)).eq("id", row.id);
-        if (error) throw error;
-      }));
-    }
-    await refreshStyleTrackerBridgeWithRetry(refreshBridgeWithMeasurement);
-    await queryClient.invalidateQueries({ queryKey: ["style-rows", active.name] });
-    await queryClient.invalidateQueries({ queryKey: ["style-cell-audit"] });
-  };
-
   return (
     <div className="flex h-[calc(100vh-var(--pd-header-h))] flex-col bg-background">
       <div className="border-b border-border bg-background px-4 py-3">
@@ -182,7 +118,7 @@ export default function StylesPage() {
             <div className="flex h-9 w-9 items-center justify-center rounded-md border border-border bg-muted">
               <Table2 className="h-4 w-4 text-primary" />
             </div>
-            {isAdmin && <GridAiHelperDialog pageName="Master Data" selectedRowCount={selectedRowCount} fields={active.columns.filter((column) => column.typedField !== "license_status").map((column) => ({ key: column.letter, label: column.header }))} onApply={applyAiBulkEdit} />}
+            {isAdmin && <AiBulkEdit gridRef={gridRef} active={active} options={options} selectedRowCount={selectedRowCount} carryDepthToDesignFlow={carryDepthToDesignFlow} />}
             <div className="min-w-0">
               <h1 className="text-lg font-semibold leading-tight text-foreground">Master Data</h1>
               <div className="flex flex-wrap items-center gap-2">
@@ -356,36 +292,7 @@ export default function StylesPage() {
           </Button>
         </div>
       </div>
-      <Dialog open={Boolean(auditCell)} onOpenChange={(open) => !open && setAuditCell(null)}>
-        <DialogContent className="max-w-xl">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-base">
-              <Clock3 className="h-4 w-4 text-primary" />
-              Audit History
-            </DialogTitle>
-            <DialogDescription>
-              {auditCell ? `${columnLabel(auditCell.row.source_sheet, auditCell.column.letter)} · Row ${auditCell.row.source_row_number ?? ""}` : "Cell change history"}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="max-h-[60vh] overflow-y-auto">
-            {cellAuditQuery.isLoading && <div className="text-sm text-muted-foreground">Loading history...</div>}
-            {cellAuditQuery.isError && <div className="text-sm text-destructive">Could not load audit history.</div>}
-            {!cellAuditQuery.isLoading && !cellAuditQuery.isError && auditRows.length === 0 && <div className="text-sm text-muted-foreground">No changes recorded for this cell yet.</div>}
-            <div className="space-y-3">
-              {auditRows.map((entry) => (
-                <div key={entry.id} className="rounded-md border border-border bg-background p-3">
-                  <div className="text-sm font-medium text-foreground">{auditTitle(entry)}</div>
-                  <div className="mt-1 text-xs text-muted-foreground">{auditDescription(entry)}</div>
-                  <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
-                    <span>{entry.changed_by_label ?? "Unknown user"}</span>
-                    <span>{formatAuditTime(entry.changed_at)}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <AuditHistoryDialog cell={auditCell} onClose={() => setAuditCell(null)} />
       <SavedViewDialog views={views} sheetLabel={active.label} />
     </div>
   );
