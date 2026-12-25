@@ -9,6 +9,7 @@ const CHARACTER_LIMIT = 3;
 
 /** Marks a tag as a character the model named, so its link can be added once the file has a licensor (#2347). */
 export const NAMED_CHARACTER_EVIDENCE = "named character";
+export const DEFERRED_CHARACTER_EVIDENCE = "awaiting character license";
 const POSITION = /^position (\d+)$/;
 
 /** Order the model named the character in, most prominent first; null for a tag saved before #2347. */
@@ -136,6 +137,7 @@ export interface FinishTagInput {
   filename: string | null | undefined;
   /** True only when the file's style is known to be licensed. */
   licensed: boolean;
+  deferCharacters?: boolean;
   sheet?: SheetTagFacts | null;
   /** True once the shared Group Shot character exists, so a link cannot fail the save. */
   groupShotCharacterExists?: boolean;
@@ -201,7 +203,11 @@ export function finishTagResult(input: FinishTagInput): { tagData: Record<string
   const add = (tag: string, category: string, evidence: string, existing?: Record<string, unknown>) => {
     if (!tags.has(tag)) tags.set(tag, existing ? { ...existing, tag } : { tag, category, confidence: 1, evidence: [evidence] });
   };
-  for (const item of (tagData.asset_tags as Array<Record<string, unknown>>) ?? []) {
+  for (const rawItem of (tagData.asset_tags as Array<Record<string, unknown>>) ?? []) {
+    // Only the worker can mark a name for a later licensing lookup.
+    const item: Record<string, unknown> = Array.isArray(rawItem.evidence) && rawItem.evidence.includes(DEFERRED_CHARACTER_EVIDENCE)
+      ? { ...rawItem, evidence: rawItem.evidence.filter(value => value !== DEFERRED_CHARACTER_EVIDENCE) }
+      : rawItem;
     let raw = normalizeTag(String(item.tag ?? ""));
     // "comic-book-cover" is a slug, not a search term; "close-up" and "spider-man" stay.
     if ((raw.match(/-/g) ?? []).length >= 2) raw = raw.replace(/-/g, " ");
@@ -238,6 +244,7 @@ export function finishTagResult(input: FinishTagInput): { tagData: Record<string
   // A character the licensor records lack (Chase, Chucky) still has to be findable in search.
   for (const [index, name] of [...new Set(namedCharacters)].entries()) {
     const evidence = [NAMED_CHARACTER_EVIDENCE, `position ${index + 1}`];
+    if (input.deferCharacters) evidence.push(DEFERRED_CHARACTER_EVIDENCE);
     const existing = tags.get(name);
     if (existing) tags.set(name, { ...existing, evidence: [...(Array.isArray(existing.evidence) ? existing.evidence : []), ...evidence] });
     else tags.set(name, { tag: name, category: "visible_content", confidence: 1, evidence });
