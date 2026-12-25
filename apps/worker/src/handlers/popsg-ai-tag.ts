@@ -314,16 +314,25 @@ export async function tagPopSGFile(
 
 export interface PopSGAiTagDeps {
   config?: unknown;
-  fetchPage?: (afterId: string | null, limit: number) => Promise<PopSGVisionFile[]>;
+  fetchPage?: (afterId: string | null, limit: number, createdSince?: string) => Promise<PopSGVisionFile[]>;
   doneStates?: (ids: string[]) => Promise<Map<string, { status: string; attempt_count: number; rule_version?: string | null; error_code?: string | null }>>;
   loadScrapeCharacters?: (ids: string[]) => Promise<Map<string, string[]>>;
   tagFile?: (file: PopSGVisionFile, model: string, attempts: number, scrapeCharacterIds?: readonly string[]) => Promise<PopSGTagOutcome>;
 }
 
-async function fetchPageDefault(afterId: string | null, limit: number): Promise<PopSGVisionFile[]> {
+/** The start of an automatic run's window (#2199), or undefined for the whole library. A damaged value is refused, never widened. */
+function createdSinceParam(value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  const at = typeof value === "string" ? new Date(value) : null;
+  if (!at || !Number.isFinite(at.getTime()) || at.toISOString() !== value) throw new Error("PopSG tagging: created_since is not a valid date");
+  return value as string;
+}
+
+async function fetchPageDefault(afterId: string | null, limit: number, createdSince?: string): Promise<PopSGVisionFile[]> {
   let q = db().from("style_guide_files").select("id, filename, relative_path, file_extension, licensor_name, property_folder, style_guide_folder, thumbnail_url")
     .eq("is_active", true).not("thumbnail_url", "is", null).order("id").limit(limit);
   if (afterId) q = q.gt("id", afterId);
+  if (createdSince) q = q.gte("created_at", createdSince);
   const { data, error } = await q;
   if (error) throw new Error(`candidate fetch: ${error.message}`);
   return (data ?? []) as PopSGVisionFile[];
@@ -349,20 +358,29 @@ export async function handlePopSGAiTag(opState: OpState, deps: PopSGAiTagDeps = 
   catch (error) { return { ok: false, done: false, error: String(error), error_stage: "candidate_fetch" }; }
   if (!run?.discover) return { ok: false, done: false, error: `PopSG tagging requires ${POPSG_AI_TAG_CONFIG_KEY} with discover:true and the operation's run_id` };
   const cursor = typeof opState.cursor === "string" && isValidAutoResumeCursor("ai-tag-popsg", opState.cursor) ? opState.cursor : null;
+  let createdSince: string | undefined;
+  try { createdSince = createdSinceParam(opState.params?.created_since); }
+  catch (error) { return { ok: false, done: false, error: String(error), error_stage: "candidate_fetch" }; }
   let files: PopSGVisionFile[];
   let states: Map<string, { status: string; attempt_count: number; rule_version?: string | null; error_code?: string | null }>;
   try {
-    files = await (deps.fetchPage ?? fetchPageDefault)(cursor, run.concurrency * PAGE_MULTIPLIER);
+    files = await (deps.fetchPage ?? fetchPageDefault)(cursor, run.concurrency * PAGE_MULTIPLIER, createdSince);
     states = files.length ? await (deps.doneStates ?? doneStatesDefault)(files.map(f => f.id)) : new Map();
   } catch (error) { return { ok: false, done: false, error: String(error), error_stage: "candidate_fetch" }; }
   if (!files.length) {
-    // The pass reached the end. Start the next pass while the last hour still
-    // tagged something, so failed files get retried; otherwise the run is done.
-    if (cursor && Number(opState.progress?.pass_last_tagged_at) > Date.now() - 3_600_000) {
+    // The pass reached the end. A full pass counts only when the rule version it
+    // was queued with is still current: a pass split by a rule change is not whole.
+    const fullPass = cursor && !createdSince && opState.params?.rule_version === POPSG_VISION_RULE_VERSION
+      ? { full_pass: { finished_at: new Date().toISOString(), rule_version: POPSG_VISION_RULE_VERSION } } : {};
+    // Start the next pass only when a failure of this one may be tried again
+    // (#2199) and the last hour still tagged something; otherwise the run is done.
+    // A run saved before the count existed has none, and gets its next pass.
+    const retryable = opState.progress?.pass_retryable_failures;
+    if (cursor && (retryable === undefined || Number(retryable) > 0) && Number(opState.progress?.pass_last_tagged_at) > Date.now() - 3_600_000) {
       logger.info("ai-tag-popsg: pass finished; starting the next pass");
-      return { ok: true, done: false, tagged: 0, skipped: 0, failed: 0, failure_samples: [], skip_samples: [], nextOffset: 0 };
+      return { ok: true, done: false, tagged: 0, skipped: 0, failed: 0, failure_samples: [], skip_samples: [], nextOffset: 0, ...fullPass };
     }
-    return { ok: true, done: true, tagged: 0, skipped: 0, failed: 0, failure_samples: [], skip_samples: [], nextOffset: cursor ?? 0 };
+    return { ok: true, done: true, tagged: 0, skipped: 0, failed: 0, failure_samples: [], skip_samples: [], nextOffset: cursor ?? 0, ...fullPass };
   }
   // A file is done only when tagged (or terminally refused) by this rule version; older picture tags are redone (#1505).
   const isDone = (id: string) => {
@@ -379,21 +397,22 @@ export async function handlePopSGAiTag(opState: OpState, deps: PopSGAiTagDeps = 
     catch (error) { return { ok: false, done: false, error: String(error), error_stage: "candidate_fetch" }; }
   }
   const tagFile: NonNullable<PopSGAiTagDeps["tagFile"]> = deps.tagFile ?? ((f, model, attempts, chars) => tagPopSGFile(f, model, attempts, chars, {}, assigned));
-  const results = await settledPool(todo, run.concurrency, f => {
-    const state = states.get(f.id);
-    const prior = state?.rule_version && state.rule_version !== POPSG_VISION_RULE_VERSION ? 0 : state?.attempt_count ?? 0;
-    return tagFile(f, parallelModel(run, f.id), prior + 1, scrapeChars && (scrapeChars.get(f.id) ?? []));
-  });
-  let tagged = 0, failed = 0, unavailable = 0, refused = 0;
+  const attemptOf = (id: string) => {
+    const state = states.get(id);
+    return (state?.rule_version && state.rule_version !== POPSG_VISION_RULE_VERSION ? 0 : state?.attempt_count ?? 0) + 1;
+  };
+  const results = await settledPool(todo, run.concurrency, f =>
+    tagFile(f, parallelModel(run, f.id), attemptOf(f.id), scrapeChars && (scrapeChars.get(f.id) ?? [])));
+  let tagged = 0, failed = 0, unavailable = 0, refused = 0, retryable = 0;
   const failureSamples: Array<{ at: string; asset_id: string; filename: string; relative_path: string; error: string }> = [];
   results.forEach((r, i) => {
     const v = r.status === "fulfilled" ? r.value : { outcome: "failed" as const, error: String(r.reason).slice(0, 300) };
     if (v.outcome === "tagged") tagged++;
     else if (v.outcome === "unavailable") unavailable++;
     else if (v.outcome === "refused") refused++;
-    else { failed++; failureSamples.push({ at: new Date().toISOString(), asset_id: todo[i].id, filename: todo[i].filename, relative_path: todo[i].relative_path, error: v.error ?? "AI call failed" }); }
+    else { failed++; if (attemptOf(todo[i].id) < MAX_ATTEMPTS) retryable++; failureSamples.push({ at: new Date().toISOString(), asset_id: todo[i].id, filename: todo[i].filename, relative_path: todo[i].relative_path, error: v.error ?? "AI call failed" }); }
   });
-  const counts = { tagged, skipped, failed, visual_analysis_unavailable: unavailable, failure_samples: failureSamples, skip_samples: [] };
+  const counts = { tagged, skipped, failed, retryable_failures: retryable, visual_analysis_unavailable: unavailable, failure_samples: failureSamples, skip_samples: [] };
   // Walking on would only be refused again. The run stops here; the next automatic check queues a new one.
   if (refused) return { ok: false, done: false, ...counts, error: `PopSG tagging stopped: every approved tagging service refuses the account. ${refused} files wait and keep their attempts`, error_stage: "model_inference" };
   return { ok: true, done: false, ...counts, nextOffset: files[files.length - 1].id };

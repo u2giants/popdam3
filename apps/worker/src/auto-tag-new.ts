@@ -15,12 +15,15 @@ import type { OpState } from "./types.js";
 import { isTransientInterruption, isValidAutoResumeCursor } from "./operation-retry.js";
 import { alertStalledTagging, stallAlertDeps } from "./tagging-stall-alert.js";
 import { assignedVisionModels } from "./handlers/ai-tagging.js";
-import { POPSG_AI_TAG_CONFIG_KEY } from "./handlers/popsg-ai-tag.js";
+import { POPSG_AI_TAG_CONFIG_KEY, POPSG_VISION_RULE_VERSION } from "./handlers/popsg-ai-tag.js";
 
 export const AUTO_TAG_CHECK_MS = 5 * 60 * 1000;
 export const POPDAM_AUTO_OP = "ai-tag-new";
 export const POPSG_AUTO_OP = "ai-tag-popsg";
+/** How far back new PopSG files are looked for, by the check and by the run it queues. */
 const POPSG_LOOKBACK_MS = 14 * 24 * 60 * 60 * 1000;
+/** An automatic PopSG run covers the whole library at most this often (#2199). */
+const POPSG_FULL_PASS_MS = 7 * 24 * 60 * 60 * 1000;
 const ACTIVE = new Set(["running", "queued"]);
 /**
  * A run that just finished (failed or completed) is not restarted for 30
@@ -41,6 +44,13 @@ function idle(opKey: string, op: OpState | undefined, now: number): boolean {
   return true;
 }
 
+/** No whole-library pass finished in the last week under the current rule version. */
+function fullPassDue(op: OpState | undefined, now: number): boolean {
+  const last = op?.progress?.full_pass as { finished_at?: string; rule_version?: string } | undefined;
+  const age = now - new Date(last?.finished_at ?? NaN).getTime();
+  return last?.rule_version !== POPSG_VISION_RULE_VERSION || !(age >= 0 && age < POPSG_FULL_PASS_MS);
+}
+
 /** A tagging run Meta just refused for its account; it can carry on with the next step. */
 function refusedByMeta(opKey: string, op: OpState, now: number): boolean {
   return /^ai-tag-(new|untagged|all|groups|single-.+)$/.test(opKey) && op.status === "failed"
@@ -53,7 +63,8 @@ export interface AutoTagDeps {
   popdamPending(): Promise<boolean>;
   /** A Meta key, OpenRouter or the backup is left to tag with. */
   nextStepReady(): Promise<boolean>;
-  popsgPending(): Promise<boolean>;
+  /** A PopSG file added since then lacks a finished picture-tag record. */
+  popsgPending(createdSince: string): Promise<boolean>;
   popsgRunId(): Promise<string | null>;
   loadOps(): Promise<Record<string, OpState>>;
   queue(opKey: string, state: OpState, expectedRevision: number): Promise<boolean>;
@@ -135,12 +146,16 @@ export async function maybeQueueAutoTagging(deps: AutoTagDeps = defaultDeps): Pr
   }
 
   const popsg = ops[POPSG_AUTO_OP];
-  if (idle(POPSG_AUTO_OP, popsg, now) && await deps.popsgPending()) {
+  const createdSince = new Date(now - POPSG_LOOKBACK_MS).toISOString();
+  if (idle(POPSG_AUTO_OP, popsg, now) && await deps.popsgPending(createdSince)) {
     // The PopSG handler only runs when its run_id matches AI_TAG_POPSG_RUN.
     const runId = await deps.popsgRunId();
     if (runId) {
       const state = freshQueuedState(runId, nowIso, popsg);
-      state.params = { automatic: true };
+      // The window is fixed here, so a resumed run keeps it. The weekly full pass
+      // has none and picks up older files that were missed.
+      state.params = { automatic: true, ...(fullPassDue(popsg, now) ? { rule_version: POPSG_VISION_RULE_VERSION } : { created_since: createdSince }) };
+      if (popsg?.progress?.full_pass) state.progress = { full_pass: popsg.progress.full_pass };
       if (await deps.queue(POPSG_AUTO_OP, state, popsg?.state_revision ?? 0)) queued.push(POPSG_AUTO_OP);
     } else {
       logger.warn("auto-tag: PopSG files are waiting but AI_TAG_POPSG_RUN has no run_id");
@@ -164,13 +179,9 @@ const defaultDeps: AutoTagDeps = {
   async nextStepReady() {
     return !(await taggingRoute(await assignedVisionModels())).stuck;
   },
-  async popsgPending() {
-    // New arrivals are recent: look at files added in the last two weeks and see
-    // whether any lacks a finished picture-tag record. (A queued run then scans
-    // the whole library, so older stragglers are picked up too.)
-    const since = new Date(Date.now() - POPSG_LOOKBACK_MS).toISOString();
+  async popsgPending(createdSince) {
     const { data: files, error } = await db().from("style_guide_files").select("id")
-      .eq("is_active", true).not("thumbnail_url", "is", null).gte("created_at", since).order("created_at", { ascending: false }).limit(1000);
+      .eq("is_active", true).not("thumbnail_url", "is", null).gte("created_at", createdSince).order("created_at", { ascending: false }).limit(1000);
     if (error) throw new Error(`auto-tag PopSG check: ${error.message}`);
     const ids = (files ?? []).map(f => f.id as string);
     for (let i = 0; i < ids.length; i += 200) {

@@ -1,12 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { handlePopSGAiTag, popsgVisionTags, recordPopSGHost, resetPopSGHostTallyForTests, tagPopSGFile, type PopSGVisionFile } from "./popsg-ai-tag.js";
+import { handlePopSGAiTag, popsgVisionTags, recordPopSGHost, resetPopSGHostTallyForTests, tagPopSGFile, type PopSGAiTagDeps, type PopSGTagOutcome, type PopSGVisionFile } from "./popsg-ai-tag.js";
 import { ColabVisionApiError, getColabVisionConfig, resetColabVisionConfigCacheForTests } from "../colab-vision-api.js";
 import { META_MUSE_CONTRIBUTOR_MODEL, MetaModelApiError } from "../meta-model-api.js";
 import { OpenRouterError } from "../openrouter.js";
 import { ZaiCodingError } from "../zai-coding.js";
 import { logger } from "../logger.js";
 import type { OpState } from "../types.js";
+import { setCentralModelsForTests } from "../shared-ai-config.js";
 
 import { buildResultMessage, mergeProgress } from "../operation-progress.js";
 
@@ -358,4 +359,116 @@ test("tagPopSGFile does not record a host failure or double-count when saveTags 
     straitly: { ok: 1, failed: 0 },
     "flush-marker": { ok: 1, failed: 0 },
   });
+});
+
+// Whole-library run (#2199 step 1): 1,000 completed files and 3 new ones, driven batch by batch like the operation loop.
+const LIB_SIZE = 1003, NEW_POS = [10, 500, 1002];
+const libId = (i: number) => `00000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`;
+const LIB = Array.from({ length: LIB_SIZE }, (_, i) => ({ file: file(libId(i)), created: NEW_POS.includes(i) ? "2026-12-20T00:00:00.000Z" : "2026-01-01T00:00:00.000Z" }));
+const NEW_IDS = NEW_POS.map(libId);
+const [X, Y, Z] = NEW_IDS;
+const CREATED_SINCE = "2026-12-10T00:00:00.000Z";
+type Done = { status: string; attempt_count: number; rule_version?: string | null; error_code?: string | null };
+async function runLibrary(params: Record<string, unknown>, outcomes = new Map<string, Array<PopSGTagOutcome["outcome"]>>()) {
+  const queue = new Map([...outcomes].map(([id, list]) => [id, [...list]]));
+  const state = new Map<string, Done>(LIB.filter(e => !NEW_IDS.includes(e.file.id)).map(e => [e.file.id, { status: "completed", attempt_count: 1, rule_version: "vision-v2" }]));
+  const calls = new Map<string, number>();
+  let looked = 0, ends = 0;
+  const deps: PopSGAiTagDeps = {
+    config: { ...cfg, concurrency: 48 },
+    fetchPage: async (afterId: string | null, limit: number, createdSince?: string) => {
+      const out = LIB.filter(e => (!afterId || e.file.id > afterId) && (!createdSince || new Date(e.created) >= new Date(createdSince))).map(e => e.file).slice(0, limit);
+      looked += out.length;
+      return out;
+    },
+    doneStates: async ids => new Map(ids.filter(id => state.has(id)).map(id => [id, state.get(id)!])),
+    tagFile: async (f, _model, attempts) => {
+      calls.set(f.id, (calls.get(f.id) ?? 0) + 1);
+      const outcome = queue.get(f.id)?.shift() ?? "tagged";
+      state.set(f.id, outcome === "tagged" ? { status: "completed", attempt_count: attempts, rule_version: "vision-v2" }
+        : { status: "failed", attempt_count: attempts, rule_version: "vision-v2", error_code: outcome === "unavailable" ? "content_filtered" : "ai_call" });
+      return outcome === "tagged" ? { outcome } : { outcome, error: "simulated" };
+    },
+  };
+  const automatic = params.automatic === true;
+  if (automatic) setCentralModelsForTests({ vision_tagging: { primary: cfg.models[0] } });
+  let progress: Record<string, unknown> = {}, cursor: number | string = 0;
+  try {
+    for (let batch = 1; ; batch++) {
+      assert.ok(batch <= 200, "the run did not finish within 200 batches");
+      const result = await handlePopSGAiTag({ status: "running", run_id: cfg.run_id, cursor, params, progress } as unknown as OpState, deps);
+      assert.ok(result.ok, result.error);
+      progress = mergeProgress("ai-tag-popsg", progress, result);
+      cursor = result.nextOffset as number | string;
+      if (result.nextOffset === 0 && !result.done) ends++;
+      if (result.done) return { looked, passes: 1 + ends, calls };
+    }
+  } finally {
+    if (automatic) setCentralModelsForTests(null);
+  }
+}
+
+test("automatic run tags only files added in the window, each once (#2199)", async () => {
+  const r = await runLibrary({ automatic: true, created_since: CREATED_SINCE });
+  assert.equal(r.looked, 3);
+  assert.equal(r.passes, 1);
+  assert.deepEqual(Object.fromEntries(r.calls), { [X]: 1, [Y]: 1, [Z]: 1 });
+});
+
+test("automatic run retries a file that failed once and tags it on the next pass (#2199)", async () => {
+  const r = await runLibrary({ automatic: true, created_since: CREATED_SINCE }, new Map([[X, ["failed"]]]));
+  assert.equal(r.passes, 2);
+  assert.deepEqual(Object.fromEntries(r.calls), { [X]: 2, [Y]: 1, [Z]: 1 });
+});
+
+test("automatic run does not retry a file the AI refused as unavailable (#2199)", async () => {
+  const r = await runLibrary({ automatic: true, created_since: CREATED_SINCE }, new Map([[Y, ["unavailable"]]]));
+  assert.equal(r.passes, 1);
+  assert.deepEqual(Object.fromEntries(r.calls), { [X]: 1, [Y]: 1, [Z]: 1 });
+});
+
+test("automatic run stops retrying a file that always fails after three attempts (#2199)", async () => {
+  const r = await runLibrary({ automatic: true, created_since: CREATED_SINCE }, new Map([[X, Array(20).fill("failed")]]));
+  assert.ok((r.calls.get(X) ?? 0) <= 3);
+  assert.deepEqual({ [Y]: r.calls.get(Y), [Z]: r.calls.get(Z) }, { [Y]: 1, [Z]: 1 });
+});
+
+test("administrator run without a window looks at the whole library (#2199)", async () => {
+  const r = await runLibrary({});
+  assert.equal(r.looked, 1003);
+  assert.equal(r.passes, 1);
+});
+
+test("a damaged window date is refused before any file is read (#2199)", async () => {
+  for (const created_since of ["yesterday", "", null, 1_700_000_000_000, "2026-12-10", "2026-02-31T00:00:00.000Z"]) {
+    let reads = 0;
+    const r = await handlePopSGAiTag({ ...op(), params: { created_since } }, { config: cfg, fetchPage: async () => { reads++; return []; } });
+    assert.equal(r.ok, false); assert.equal(reads, 0); assert.match(r.error ?? "", /created_since/);
+  }
+});
+
+test("the page query keeps the window, id order and cursor when a run resumes half-way (#2199)", async (t) => {
+  const urls: URL[] = [];
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request) => {
+    urls.push(new URL(input instanceof Request ? input.url : String(input)));
+    return new Response("[]", { status: 200, headers: { "content-type": "application/json" } });
+  });
+  await handlePopSGAiTag({ ...op(b), params: { created_since: CREATED_SINCE } }, { config: cfg });
+  await handlePopSGAiTag({ ...op(b), params: {} }, { config: cfg });
+  assert.deepEqual(urls.map(u => [u.searchParams.get("created_at"), u.searchParams.get("id"), u.searchParams.get("order")]),
+    [[`gte.${CREATED_SINCE}`, `gt.${b}`, "id.asc"], [null, `gt.${b}`, "id.asc"]]);
+});
+
+test("a full pass is recorded only for a whole-library run queued under the current rule version (#2199)", async () => {
+  const finish = async (params: Record<string, unknown>, cursor: unknown = c) =>
+    (await handlePopSGAiTag({ ...op(cursor), params }, { config: cfg, fetchPage: async () => [] })).full_pass as { finished_at: string; rule_version: string } | undefined;
+  const full = await finish({ rule_version: "vision-v2" });
+  assert.equal(full?.rule_version, "vision-v2");
+  assert.ok(Math.abs(Date.now() - Date.parse(full!.finished_at)) < 60_000);
+  assert.equal(await finish({ rule_version: "vision-v1" }), undefined, "the rule changed during the pass");
+  assert.equal(await finish({ created_since: CREATED_SINCE }), undefined);
+  assert.equal(await finish({}), undefined);
+  assert.equal(await finish({ rule_version: "vision-v2" }, 0), undefined, "nothing was read");
+  const kept = mergeProgress("ai-tag-popsg", mergeProgress("ai-tag-popsg", {}, { ok: true, done: false, nextOffset: 0, full_pass: full }), { ok: true, done: false, tagged: 1, nextOffset: a });
+  assert.deepEqual(kept.full_pass, full);
 });
