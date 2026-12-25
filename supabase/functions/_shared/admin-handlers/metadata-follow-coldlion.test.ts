@@ -1,0 +1,77 @@
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("../http.ts", () => ({ json: (b: unknown) => b, err: (m: string) => ({ error: m }) }));
+vi.mock("../service-client.ts", () => ({ serviceClient: () => ({}) }));
+vi.mock("../sku-parser.ts", () => ({ parseSku: async () => null, divisionName: (code: string) => (code === "SP001" ? "Spruce Lic" : code) }));
+vi.mock("../metadata-derivation.ts", () => ({ deriveMetadataFromPath: async () => ({}) }));
+vi.mock("../licensing-resolution.ts", () => ({ loadAuthoritativeLicensingMaps: async () => ({}), resolveAuthoritativeLicensing: async () => ({}) }));
+import { followColdLion, followColdLionSql } from "./metadata-handlers.ts";
+
+const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
+const file = (n: number, over: Record<string, unknown> = {}) => ({
+  id: id(n), sku: "ABC12DYMM01", division_code: "CW001", licensor_id: "disney", property_id: "mickey", cl_division: "SP001", ...over,
+});
+const coldLion = {
+  is_licensed: true, licensor_id: "disney", licensor_code: "DY", licensor_name: "D", property_id: "minnie", property_code: "ME", property_name: "M",
+};
+
+function run(files: unknown[], answer: unknown = coldLion, checked = files.length, writeError: { message: string } | null = null) {
+  const writes: Array<{ updates: Record<string, unknown>; ids: string[]; guards: unknown[] }> = [];
+  const db = {
+    rpc: async () => ({ data: [{ checked, last_id: id(9), files }], error: null }),
+    from: () => ({
+      update: (updates: Record<string, unknown>) => {
+        const write = { updates, ids: [] as string[], guards: [] as unknown[] };
+        const chain = {
+          in: (_: string, ids: string[]) => (write.ids = ids, chain),
+          eq: (c: string, v: unknown) => (write.guards.push([c, v]), chain),
+          is: (c: string, v: unknown) => (write.guards.push([c, v]), chain),
+          select: async () => (writes.push(write), { data: write.ids.map((i) => ({ id: i })), error: writeError }),
+        };
+        return chain;
+      },
+    }),
+  };
+  const deps = { loadMaps: vi.fn(async () => ({})), resolve: vi.fn(async () => answer) };
+  return { writes, deps, result: followColdLion({}, db as never, deps as never) };
+}
+
+describe("files follow ColdLion", () => {
+  it("corrects division, licensor and property, once for all files alike", async () => {
+    const { writes, result } = run([file(1), file(2)]);
+    expect(await result).toMatchObject({ ok: true, done: true, updated: 2, nextOffset: null });
+    expect(writes).toHaveLength(1);
+    expect(writes[0].ids).toEqual([id(1), id(2)]);
+    expect(writes[0].updates).toMatchObject({ division_code: "SP001", division_name: "Spruce Lic", property_id: "minnie", property_name: "M" });
+    expect(writes[0].guards).toEqual([["division_code", "CW001"], ["licensor_id", "disney"], ["property_id", "mickey"]]);
+  });
+
+  it("writes only the division when ColdLion has no complete licensing answer", async () => {
+    for (const answer of [{ ...coldLion, property_id: null }, { ...coldLion, is_licensed: false, licensor_id: null, property_id: null }]) {
+      const { writes, result } = run([file(1)], answer);
+      await result;
+      expect(writes[0].updates).toEqual({ division_code: "SP001", division_name: "Spruce Lic" });
+    }
+  });
+
+  it("writes nothing when the resolved answer is what the file has", async () => {
+    const { writes, result } = run([file(1, { division_code: "SP001" })], { ...coldLion, property_id: "mickey" });
+    expect(await result).toMatchObject({ updated: 0 });
+    expect(writes).toHaveLength(0);
+  });
+
+  it("continues after a full page, and does not load the catalog for a page without differences", async () => {
+    const { deps, result } = run([], coldLion, 500);
+    expect(await result).toMatchObject({ done: false, nextOffset: id(9), updated: 0 });
+    expect(deps.loadMaps).not.toHaveBeenCalled();
+  });
+
+  it("fails the page on a write error, so it is retried", async () => {
+    await expect(run([file(1)], coldLion, 1, { message: "timeout" }).result).rejects.toThrow("timeout");
+  });
+
+  it("refuses a cursor that is not a file id", () => {
+    expect(() => followColdLionSql("x' OR true --")).toThrow("UUID");
+    expect(followColdLionSql(id(1))).toContain(`id > '${id(1)}'`);
+  });
+});
