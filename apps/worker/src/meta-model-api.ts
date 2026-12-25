@@ -270,6 +270,8 @@ export function synchronizeMetaReservations(operations: Record<string, import(".
     if (nowMs - since < ORPHAN_RESERVATION_TTL_MS) next.set(owner, id);
     else { orphanedSince.delete(id); durableReservations.delete(id); terminalResponses.add(id); }
   }
+  // A submission in progress is newer than any snapshot: only its own outcome frees its place.
+  for (const owner of asyncCreating) if (asyncReservations.has(owner) && !next.get(owner)) next.set(owner, asyncReservations.get(owner) ?? null);
   asyncReservations.clear(); for (const entry of next) asyncReservations.set(...entry);
   wakeContributorWaiters();
 }

@@ -3,9 +3,8 @@
  *
  * Runs a continuous polling loop:
  *   1. Check admin_config.BULK_OPERATIONS for running/queued ops
- *   2. Dispatch to the appropriate handler
- *   3. Process batches until done or user stops
- *   4. Sleep WORKER_POLL_INTERVAL_MS, repeat
+ *   2. Start the next job when fewer than WORKER_MAX_CONCURRENT_RUNS are active
+ *   3. Sleep WORKER_POLL_INTERVAL_MS, repeat; active jobs carry on meanwhile
  *
  * On SIGTERM or SIGINT it finishes and saves the batch in progress, then exits.
  */
@@ -14,7 +13,7 @@ import { config } from "./config.js";
 import { logger } from "./logger.js";
 import { flushOpenRouterCallLog } from "./openrouter-call-log.js";
 import { flushProviderHealth } from "./provider-health.js";
-import { tick } from "./operation-loop.js";
+import { activeJobsFinished, startReadyJob } from "./operation-loop.js";
 import { maybeEmbedPendingSearchDocuments } from "./handlers/embed-search.js";
 import { maybeAutoStartErpClassify } from "./handlers/erp-auto-classify.js";
 import { withDependencyTimeout } from "./bounded-dependency.js";
@@ -54,6 +53,7 @@ async function main() {
   logger.info("worker: starting", {
     supabase_url: config.supabaseUrl,
     poll_interval_ms: config.pollIntervalMs,
+    max_concurrent_runs: config.maxConcurrentRuns,
     ai_batch_size: config.aiBatchSize,
     ai_batch_concurrency: config.aiBatchConcurrency,
   });
@@ -74,9 +74,8 @@ async function main() {
     logger.info("worker: shutdown complete");
     process.exit();
   }
-  // A bulk operation runs inline inside tick(), so the loop-top heartbeat write
-  // can stay unwritten for the whole operation and trip the 5-minute production
-  // canary (#836). Keep the heartbeat fresh on an independent timer instead. It
+  // Upkeep can hold up the loop-top heartbeat write and trip the 5-minute
+  // production canary (#836), so an independent timer keeps it fresh. It
   // keeps running while the last batch finishes, so the next worker keeps waiting.
   const heartbeatTimer = startHeartbeatTimer();
   logger.info("worker: connected to Supabase — polling loop started");
@@ -90,12 +89,14 @@ async function main() {
   while (!isStopping()) {
     try {
       await withDependencyTimeout("worker heartbeat", maybeWriteWorkerHeartbeat());
-      await tick();
+      const hadRoom = await startReadyJob(config.maxConcurrentRuns);
       if (isStopping()) break;
-      await withDependencyTimeout("search embedding maintenance", maybeEmbedPendingSearchDocuments());
-      await withDependencyTimeout("ERP auto-classify check", maybeAutoStartErpClassify());
+      if (hadRoom) {
+        await withDependencyTimeout("search embedding maintenance", maybeEmbedPendingSearchDocuments());
+        await withDependencyTimeout("ERP auto-classify check", maybeAutoStartErpClassify());
+      }
     } catch (e) {
-      logger.error("worker: unhandled error in tick", {
+      logger.error("worker: unhandled error in a scheduling pass", {
         error: e instanceof Error ? e.message : String(e),
         stack: e instanceof Error ? e.stack : undefined,
       });
@@ -103,6 +104,8 @@ async function main() {
     await sleepUnlessStopping(config.pollIntervalMs);
   }
 
+  // Each active job finishes and saves its batch, and starts no other.
+  await activeJobsFinished();
   heartbeatTimer.stop();
   await saveBeforeExit();
   logger.info("worker: shutdown complete");

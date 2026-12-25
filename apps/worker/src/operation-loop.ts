@@ -12,11 +12,12 @@
  *   - Stale lock detection: same 10-minute threshold
  */
 
+import { logger } from "./logger.js";
 import { runOperation } from "./operation-run.js";
 import {
   chooseRun, loadOperations, markStaleRuns, promoteQueued, resumeInterrupted, runMaintenance, yieldParallelTagging,
 } from "./operation-schedule.js";
-import { recordTurn } from "./operation-turns.js";
+import { activeJobs, beginTurn, endTurn } from "./operation-turns.js";
 import { isStopping } from "./shutdown.js";
 
 export { dispatch, scopeSingleAssetTag } from "./operation-dispatch.js";
@@ -35,23 +36,63 @@ export {
   remainingLeaseMs, rememberSubmissionReceipt, saveAcceptedAcknowledgement, submissionOwnerForRun,
 } from "./operation-submission.js";
 
-// ── Main tick — called every POLL_INTERVAL_MS ─────────────────────────────────
+// ── Scheduling pass ──────────────────────────────────────────────────────────
 
-export async function tick(): Promise<void> {
+const activeRuns = new Set<Promise<void>>();
+
+/**
+ * One scheduling pass: the work between turns, then at most one more job
+ * started. Returns that job's turn, or null when nothing was started. Passes
+ * must not overlap each other; they may overlap active jobs.
+ */
+async function schedulePass(): Promise<{ opKey: string; turn: Promise<void> } | null> {
   await runMaintenance();
-  if (isStopping()) return;
-  const loaded = await loadOperations();
-  if (!loaded) return;
-  const afterStale = await markStaleRuns(loaded);
-  const ops = await resumeInterrupted(afterStale, loaded);
-  const parallelYield = await yieldParallelTagging(ops);
-  if (parallelYield === "yielded") return;
-  const running = await promoteQueued(ops);
-  const chosen = await chooseRun(running, loaded, parallelYield === "refused");
-  if (!chosen) return;
-  try {
-    await runOperation(...chosen);
-  } finally {
-    recordTurn(chosen[0]);
-  }
+  if (isStopping()) return null;
+  // A job that was active at any moment since the jobs were read is left alone
+  // for this whole pass: what was read may be older than its last save, and
+  // running it from there could repeat a page that was already paid for.
+  const busy = new Set(activeJobs());
+  const loaded = await loadOperations(busy);
+  if (!loaded) return null;
+  const afterStale = await markStaleRuns(loaded, busy);
+  const ops = await resumeInterrupted(afterStale, loaded, busy);
+  const parallelYield = await yieldParallelTagging(ops, busy);
+  if (parallelYield === "yielded") return null;
+  const running = await promoteQueued(ops, busy);
+  const chosen = await chooseRun(running, loaded, parallelYield === "refused", busy);
+  if (!chosen || isStopping()) return null;
+  const [opKey, state] = chosen;
+  beginTurn(opKey);
+  const turn = runOperation(opKey, state).finally(() => endTurn(opKey));
+  return { opKey, turn };
+}
+
+/** One pass, and the whole turn of the job it starts. */
+export async function tick(): Promise<void> {
+  await (await schedulePass())?.turn;
+}
+
+/**
+ * Called every POLL_INTERVAL_MS. Starts a job when fewer than `limit` are
+ * active, without waiting for it. False: the worker is full and nothing was done.
+ */
+export async function startReadyJob(limit: number): Promise<boolean> {
+  if (activeRuns.size >= limit) return false;
+  const started = await schedulePass();
+  if (!started) return true;
+  // One job failing never stops another, or the worker.
+  const run = started.turn.catch((e) => {
+    logger.error("worker: unhandled error in a job's turn", {
+      opKey: started.opKey,
+      error: e instanceof Error ? e.message : String(e),
+      stack: e instanceof Error ? e.stack : undefined,
+    });
+  }).finally(() => { activeRuns.delete(run); });
+  activeRuns.add(run);
+  return true;
+}
+
+/** Resolves when every active job has finished and saved its batch. For shutdown: call after a stop request. */
+export async function activeJobsFinished(): Promise<void> {
+  await Promise.all(activeRuns);
 }
