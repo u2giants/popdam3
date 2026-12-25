@@ -91,6 +91,9 @@ only popcre.com addresses get CRM automatically.
 - An administrator may let in anyone else by hand.
 - An invitation to another POP application, such as PopDAM, is not permission to
   use CRM. It does not change that person's access to the other application.
+- **One approved exception (Albert Hazan, 2026-12-25, Q84, "A"):** the AI's own
+  test login, used to check changes on the live CRM, keeps its CRM access. It is
+  the only one. Any other test login outside popcre.com needs its own approval.
 
 ## Named customers stated by the owner
 
