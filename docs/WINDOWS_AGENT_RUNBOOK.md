@@ -96,6 +96,13 @@ The installer reads `popdam-agent.ini` (template: `scripts/windows-agent/popdam-
 4. Run the installer elevated with `/S /UPGRADE`. Exit code 0 means every file was replaced.
 5. Start the service or task. Check that Settings shows the new Node version and no "Installer needed" badge.
 
+Learned from the December 25, 2026 run (Node 20 to 24, about one minute of downtime):
+
+- Check for a running TIFF scan first (Settings → File Health → TIFF Compression). It can take 90 minutes, and a restart loses it.
+- The lease controller runs from the same `node.exe`. End it after `idle_receipt` and before the installer, or the file is in use.
+- Start the installer detached from an SSH session, so a dropped connection cannot cut it off.
+- Until the lease expires the agent also postpones code updates; it takes the next one at its following check.
+
 Rollback: stop the agent, put the copied folder back, start the agent.
 
 ### Option B: Manual install with scripts
