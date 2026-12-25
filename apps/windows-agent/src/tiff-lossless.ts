@@ -46,6 +46,12 @@ const UNMOVABLE_TAGS = new Map<number, string>([
 /** Private LONG tags known to hold plain values: IPTC and ImageJ counts. */
 const PLAIN_PRIVATE_LONG_TAGS = new Set([33723, 50838]);
 
+/**
+ * From here on, a LONG value may be a file position nobody told us about. In an EXIF or GPS
+ * directory the standard itself uses higher numbers, such as the picture's width and height.
+ */
+const FIRST_PRIVATE_TAG = { image: 32768, metadata: 42500 } as const;
+
 const HEADER_BYTES = 8;
 const COPY_BYTES = 4 * 1024 * 1024;
 const STRIP_TARGET_BYTES = 512 * 1024;
@@ -176,7 +182,8 @@ class TiffReader {
       if (byTag.has(tag)) throw new TiffUnsupportedError(`it repeats tag ${tag}`);
       const unmovable = UNMOVABLE_TAGS.get(tag);
       if (unmovable) throw new TiffUnsupportedError(`it holds ${unmovable}`);
-      const mayBePosition = type === IFD_TYPE || (type === LONG && tag >= 32768 && !PLAIN_PRIVATE_LONG_TAGS.has(tag));
+      const isPrivate = tag >= (isImage ? FIRST_PRIVATE_TAG.image : FIRST_PRIVATE_TAG.metadata);
+      const mayBePosition = type === IFD_TYPE || (type === LONG && isPrivate && !PLAIN_PRIVATE_LONG_TAGS.has(tag));
       if (mayBePosition && !DIRECTORY_TAGS.has(tag)) throw new TiffUnsupportedError(`it holds data PopDAM does not know (tag ${tag})`);
       const bytes = unit * n;
       const pos = bytes <= 4 ? offset + at + 8 : this.u32(raw, at + 8);
