@@ -6,6 +6,7 @@ import { useAdminApi } from "@/hooks/useAdminApi";
 import { buildProductCategoryOrFilter } from "@/lib/product-category-filters";
 import { type DamDocumentType, invalidateSearchMode, searchAccessStatus, buildDamSearchFilters, fetchHybridSearchPage, getSearchMode, parseDamSearchFacets, keepAcrossFacetChange, sortByRank } from "@/lib/dam-search";
 import { sortByConceptThenRank } from "@/lib/search-concept-rank";
+import { DEFAULT_VISIBILITY_DATE } from "@/lib/visibility-date";
 import {
   clearFullTextSearchIdCaches,
   clearStyleGroupRankedListCache,
@@ -52,7 +53,7 @@ export function useVisibilityDate() {
         const raw = typeof data.value === "string" ? data.value : String(data.value);
         return raw;
       }
-      return "2020-01-01";
+      return DEFAULT_VISIBILITY_DATE;
     },
     staleTime: 5 * 60 * 1000,
   });
@@ -349,7 +350,7 @@ export function useAssets(
     queryFn: async ({ signal }) => {
       const from = page * effectivePageSize;
       const to = from + effectivePageSize - 1;
-      const minDate = visibilityDate ?? "2020-01-01";
+      const minDate = visibilityDate ?? DEFAULT_VISIBILITY_DATE;
       const searchTerm = filters.search?.replace(/[(),]/g, " ").trim();
       const searchMode = searchTerm ? await getSearchMode() : "keyword";
       if (searchTerm && searchMode === "hybrid") {
@@ -495,7 +496,7 @@ export function useAssetCount(filters: AssetFilters, visibilityDate?: string) {
         });
         return ranked.totalCount;
       }
-      const minDate = visibilityDate ?? "2020-01-01";
+      const minDate = visibilityDate ?? DEFAULT_VISIBILITY_DATE;
       const { ids: fullTextAssetIds, fallback: fallbackSearchFilter } = await resolveAssetSearch(filters.search);
 
       const query = buildAssetCountQuery(filters, minDate, fullTextAssetIds, fallbackSearchFilter);
