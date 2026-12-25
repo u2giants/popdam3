@@ -11,9 +11,9 @@ read-when: adding or fixing a bulk operation
 
 Bulk operations are orchestrated by a **persistent Node.js worker running on Railway** (`apps/worker/`), not by the `bulk-job-runner` Supabase edge function. The edge function is a deployed no-op stub kept for backward compatibility (see quirk #19 in [docs/KNOWN_QUIRKS.md](KNOWN_QUIRKS.md)).
 
-The worker polls `admin_config.BULK_OPERATIONS` every **1 second** by default (`WORKER_POLL_INTERVAL_MS`, configurable). When it finds an operation with `status: "running"`, it claims a batch, processes it, writes progress back, and loops. It has no Supabase edge-function timeout constraint — it runs until the operation completes, the user stops it, or it errors. The pg_cron schedule that previously called the edge function every minute was removed in migration `20260322000000`.
+The worker polls `admin_config.BULK_OPERATIONS` every **1 second** by default (`WORKER_POLL_INTERVAL_MS`, configurable). When it finds an operation with `status: "running"`, it gives the job a turn (see [Lane System](#lane-system)): it processes a batch, writes progress back, and loops. It has no Supabase edge-function timeout constraint — it runs until the operation completes, the user stops it, or it errors. The pg_cron schedule that previously called the edge function every minute was removed in migration `20260322000000`.
 
-Worker liveness is independent of operation length: `startHeartbeatTimer()` (`apps/worker/src/worker-heartbeat.ts`) refreshes `WORKER_HEARTBEAT` on its own 60-second timer even while `tick()` runs a whole operation inline, because the production canary requires the row to be no older than 5 minutes (#836, PR #846). The row also names the worker process and says `stopped` once it has left, which is what a new worker waits for during a release (#2188; see "What a worker release does to a running job" in [deployment.md](deployment.md)).
+Worker liveness is independent of operation length: `startHeartbeatTimer()` (`apps/worker/src/worker-heartbeat.ts`) refreshes `WORKER_HEARTBEAT` on its own 60-second timer whatever the jobs and the upkeep between turns are doing, because the production canary requires the row to be no older than 5 minutes (#836, PR #846). The row also names the worker process and says `stopped` once it has left, which is what a new worker waits for during a release (#2188; see "What a worker release does to a running job" in [deployment.md](deployment.md)).
 
 `embed-dam-search` is the search-index operation. The Railway worker is the only component allowed to claim documents; the edge function only embeds documents carrying the worker's live lease token, and database writes also require the matching content hash. The admin card exposes coverage, start/stop/resume, and terminal-error requeue. Automatic freshness is off unless `SEARCH_AUTO_EMBED_ENABLED` is exactly `true`, and is then bounded to one 25-document batch per minute.
 
@@ -94,11 +94,13 @@ Model routing follows the owner ruling of 2026-12-01 2:46 PM EST: when the GLM s
 
 Jobs in the **same lane** are automatically serialized — the runner will not promote a queued job until the running job in that lane finishes or is stopped.
 
-Jobs in **different lanes** may be running at the same time, subject to the conflict map below. The worker works on one of them at a time, and they take turns:
+Jobs in **different lanes** may be running at the same time, subject to the conflict map below. At most `WORKER_MAX_CONCURRENT_RUNS` of them (default 1; `maxConcurrentRuns` in `config.ts`) have a turn at the same moment, and the rest take turns:
 
+- **Starting a job:** once a second, while fewer jobs than the limit are active, `startReadyJob` in `operation-loop.ts` starts one more. It never starts a job that is already active, one in the lane of an active job, or one that conflicts with an active job (`blockedByBusy` in `operation-schedule.ts`). A stopped job holds its lane until its last batch is over.
+- **Failures and shutdown:** one job failing never stops another. On shutdown every active job finishes and saves its batch (`activeJobsFinished`).
 - **Who is next:** the running job that has waited longest since its last turn; a job that has had none goes first (`longestWaitingFirst` in `operation-turns.ts`).
 - **How long a turn lasts:** at most 50 batches (`operationBatchLimit` in `operation-run.ts`: 5 for `ai-tag-popsg`, 1 for `ai-tag-bakeoff`). After 5 minutes (`TURN_LENGTH_MS`) it ends at the next saved batch if another job is ready to run (`anotherJobIsReady`). A batch is never cut short.
-- **When a job is stale:** it is `running` and has not saved for 10 minutes while it could have (`detectStaleRun` in `operation-schedule.ts`). Time spent waiting for another job's turn, or for the worker to start, does not count.
+- **When a job is stale:** it is `running` and has not saved for 10 minutes while it could have (`detectStaleRun` in `operation-schedule.ts`). Time spent waiting for another job's turn, or for the worker to start, does not count. An active job is never marked stale.
 
 ---
 

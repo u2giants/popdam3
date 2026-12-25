@@ -2,10 +2,14 @@
  * What the worker does each round before it processes any batch: optional
  * maintenance, then loading every job, marking stale runs, resuming interrupted
  * ones, letting parallel tagging step aside, promoting queued jobs and choosing
- * the one job to work on. tick() calls these in this order.
+ * the next job to work on. schedulePass() calls these in this order.
  *
  * Each stage takes the job list and returns the updated list, or says to stop
  * this round. No stage changes the list it was given.
+ *
+ * `busy` are the jobs that have a turn at the same time. Their own turn saves
+ * them, so no stage saves or starts them; they still hold their lanes and
+ * conflicts, whatever their saved status says.
  */
 import { conflictsFor, getOperationLane } from "../../../supabase/functions/_shared/operation-policy.js";
 import { maybeQueueAutoTagging } from "./auto-tag-new.js";
@@ -26,7 +30,7 @@ import {
 } from "./operation-submission.js";
 import { META_KEY_IDS } from "./meta-refusal.js";
 import { getSharedPopdamKey } from "./shared-ai-config.js";
-import { ableToSaveSince, longestWaitingFirst, recordTurn } from "./operation-turns.js";
+import { ableToSaveSince, activeJobs, longestWaitingFirst, recordTurn } from "./operation-turns.js";
 import { db } from "./supabase.js";
 import type { OpState } from "./types.js";
 
@@ -49,6 +53,14 @@ export function getLane(opKey: string): string {
   // Keep the worker's existing PopSG queue and resume lane.
   if (opKey === "sg-embed-search") return opKey;
   return getOperationLane(opKey);
+}
+
+const NONE: ReadonlySet<string> = new Set();
+
+/** Whether a job may not run beside the jobs that have a turn now. */
+function blockedByBusy(opKey: string, busy: ReadonlySet<string>): boolean {
+  return [...busy].some(key => key === opKey || getLane(key) === getLane(opKey) ||
+    runningTagConflict(opKey, [key]) || runningTagConflict(key, [opKey]));
 }
 
 /** Running, able to save, and silent for too long. Time spent waiting for another job does not count. */
@@ -82,7 +94,9 @@ export async function runMaintenance(): Promise<void> {
     logger.warn("tick: SeaDrive maintenance exceeded its budget; continuing to queued operations", { error: String(error) });
   }
   try {
-    await withDependencyTimeout("PopSG pending-tag maintenance", processPendingPopSGTags());
+    await activeJobs().has("tag-popsg-files") // it writes the same tags
+      ? undefined
+      : withDependencyTimeout("PopSG pending-tag maintenance", processPendingPopSGTags());
   } catch (error) {
     logger.warn("tick: PopSG maintenance exceeded its budget; continuing to queued operations", { error: String(error) });
   }
@@ -101,9 +115,10 @@ export async function runMaintenance(): Promise<void> {
  * tagging. The database drops its receipt, so a late answer cannot be applied, and
  * sends the same page once more (a page lost twice is skipped).
  */
-async function releaseLostSubmissions(ops: Operations): Promise<boolean> {
+async function releaseLostSubmissions(ops: Operations, busy: ReadonlySet<string>): Promise<boolean> {
   let released = false;
   for (const [opKey, op] of Object.entries(ops)) {
+    if (busy.has(opKey)) continue;
     if (op.external_job?.phase !== "ambiguous_submission" || op.external_job.provider_batch_id) continue;
     const { data, error } = await db().rpc("reconcile_ambiguous_bulk_operation", {
       p_op_key: opKey, p_expected_revision: op.state_revision ?? 0, p_reason: "submission outcome unknown",
@@ -124,7 +139,7 @@ async function releaseLostSubmissions(ops: Operations): Promise<boolean> {
  * Load every job and match it to what this worker holds in memory. Null stops this round:
  * the read failed, or a lost submission was released and its job has a new revision.
  */
-export async function loadOperations(): Promise<Operations | null> {
+export async function loadOperations(busy = NONE): Promise<Operations | null> {
   const { data: configRow, error: configErr } = await withDependencyTimeout("Bulk operation acknowledgement reconciliation", db()
     .from("admin_config")
     .select("value")
@@ -137,19 +152,19 @@ export async function loadOperations(): Promise<Operations | null> {
   }
 
   const allOps = (configRow?.value as Operations) || {};
-  for (const [key, state] of Object.entries(allOps)) reconcileHeldAcknowledgement(key, state);
-  if (await releaseLostSubmissions(allOps)) return null;
+  for (const [key, state] of Object.entries(allOps)) if (!busy.has(key)) reconcileHeldAcknowledgement(key, state);
+  if (await releaseLostSubmissions(allOps, busy)) return null;
   synchronizeMetaReservations(allOps);
   for (const id of META_KEY_IDS) await observePausedMetaResponse(allOps, await getSharedPopdamKey(id) ?? "");
   return allOps;
 }
 
 /** Mark running jobs that stopped saving as interrupted. */
-export async function markStaleRuns(loaded: Operations): Promise<Operations> {
+export async function markStaleRuns(loaded: Operations, busy = NONE): Promise<Operations> {
   const ops = { ...loaded };
   const staleUpdates: Operations = {};
   for (const [key, op] of Object.entries(loaded)) {
-    if (detectStaleRun(key, op)) {
+    if (!blockedByBusy(key, busy) && detectStaleRun(key, op)) {
       logger.warn("tick: stale lock detected", { opKey: key, last_updated: op.updated_at });
       ops[key] = interruptedState(op, "stale_run", `No progress for ${STALE_RUN_MINUTES}+ minutes — marked as stale`);
       staleUpdates[key] = ops[key];
@@ -175,7 +190,7 @@ export async function markStaleRuns(loaded: Operations): Promise<Operations> {
  * Cap at AUTO_RESUME_MAX_ATTEMPTS to prevent infinite crash loops.
  * `loaded` is the list as read from the database: its revisions guard each save.
  */
-export async function resumeInterrupted(current: Operations, loaded: Operations): Promise<Operations> {
+export async function resumeInterrupted(current: Operations, loaded: Operations, busy = NONE): Promise<Operations> {
   const ops = { ...current };
   const resumed: Operations = {};
   const runningKeys = new Set(runningOnly(current).map(([key]) => key));
@@ -185,6 +200,7 @@ export async function resumeInterrupted(current: Operations, loaded: Operations)
     const crossLaneBusy = runningTagConflict(key, runningKeys);
     if (
       isDueAutoResume(key, op) &&
+      !blockedByBusy(key, busy) &&
       !laneBusy &&
       !crossLaneBusy
     ) {
@@ -235,10 +251,10 @@ function groupingWaitsForTagging(ops: Operations): boolean {
     !runningTagConflict("rebuild-style-groups", otherRunningKeys);
 }
 
-/** Whether another job could use the worker if this one's turn ended now. */
+/** Whether another job, without a turn of its own, could use the worker if this one's turn ended now. */
 export function anotherJobIsReady(opKey: string, ops: Operations): boolean {
   if (opKey === "ai-tag-parallel" && groupingWaitsForTagging(ops)) return true;
-  return Object.entries(ops).some(([key, op]) => key !== opKey && (
+  return Object.entries(ops).some(([key, op]) => key !== opKey && !activeJobs().has(key) && (
     op.status === "running" ||
     ((op.status === "queued" || isDueAutoResume(key, op)) &&
       getLane(key) !== getLane(opKey) && !runningTagConflict(key, [opKey]))
@@ -252,7 +268,9 @@ export function anotherJobIsReady(opKey: string, ops: Operations): boolean {
  * "yielded": it stepped aside, stop this round. "refused": it was asked to but
  * the save did not apply. "not_needed": nothing is waiting for it.
  */
-export async function yieldParallelTagging(ops: Operations): Promise<"yielded" | "refused" | "not_needed"> {
+export async function yieldParallelTagging(ops: Operations, busy = NONE): Promise<"yielded" | "refused" | "not_needed"> {
+  // Its own turn ends first (anotherJobIsReady), so no answer in progress is lost.
+  if (busy.has("ai-tag-parallel")) return "not_needed";
   const parallelRun = ops["ai-tag-parallel"];
   if (!parallelRun || !groupingWaitsForTagging(ops)) return "not_needed";
   const yielded: OpState = {...parallelRun, status: "queued", queue_position: Number.MAX_SAFE_INTEGER, updated_at: new Date().toISOString()};
@@ -262,7 +280,7 @@ export async function yieldParallelTagging(ops: Operations): Promise<"yielded" |
 }
 
 /** Promote queued ops into empty lanes. Returns every running job, newly promoted ones last. */
-export async function promoteQueued(ops: Operations): Promise<OperationEntry[]> {
+export async function promoteQueued(ops: Operations, busy = NONE): Promise<OperationEntry[]> {
   const running = runningOnly(ops);
   const activeLanes = new Set(running.map(([k]) => getLane(k)));
   const runningKeys = new Set(running.map(([k]) => k));
@@ -278,7 +296,7 @@ export async function promoteQueued(ops: Operations): Promise<OperationEntry[]> 
 
   for (const [nextOpKey, nextOp] of queuedEntries) {
     const lane = getLane(nextOpKey);
-    if (activeLanes.has(lane)) continue;
+    if (activeLanes.has(lane) || blockedByBusy(nextOpKey, busy)) continue;
 
     // Cross-lane conflict check: skip if any currently-running op conflicts with this one
     const hasConflict = runningTagConflict(nextOpKey, runningKeys);
@@ -311,10 +329,11 @@ export async function chooseRun(
   running: OperationEntry[],
   loaded: Operations,
   parallelYieldRefused: boolean,
+  busy = NONE,
 ): Promise<OperationEntry | null> {
   // A refused yield can mean tagging changed after the snapshot. Keep its
   // lane reserved until the next read and dispatch only independent work.
-  const nextRun = longestWaitingFirst(running).find(([key]) => !parallelYieldRefused || key !== "ai-tag-parallel");
+  const nextRun = longestWaitingFirst(running).find(([key]) => !blockedByBusy(key, busy) && (!parallelYieldRefused || key !== "ai-tag-parallel"));
   if (!nextRun) return null;
   const [opKey, opState] = nextRun;
 
