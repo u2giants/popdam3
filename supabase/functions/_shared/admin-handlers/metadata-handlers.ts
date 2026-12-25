@@ -80,9 +80,7 @@ export async function fillMissingLicensing(body: Record<string, unknown>, db: an
     // A property must still belong to the same licensor when we write.
     let guarded = db.from("assets").update(updates).eq("id", asset.id)
       .is("is_licensed", asset.is_licensed);
-    guarded = asset.licensor_id === null
-      ? guarded.is("licensor_id", null)
-      : guarded.eq("licensor_id", asset.licensor_id);
+    guarded = asset.licensor_id === null ? guarded.is("licensor_id", null) : guarded.eq("licensor_id", asset.licensor_id);
     for (const col of LICENSING_COLUMNS) if (col !== "licensor_id" && col in updates) guarded = guarded.is(col, null);
     const { data: written, error: updateErr } = await guarded.select("id");
     // A failed row must fail the batch so the worker retries it, never skip it.
