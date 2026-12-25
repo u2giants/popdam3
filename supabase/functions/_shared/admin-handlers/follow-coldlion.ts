@@ -4,8 +4,8 @@
  *
  * The product is written first, then its own files. The files must follow: the
  * nightly regrouping copies licensing from a product's files back to the product.
- * If a file write fails, that regrouping makes the product differ again and the
- * next pass repeats both writes.
+ * Keep a pending target until all batches succeed. Regrouping may pick an
+ * already updated file, leaving the product correct but other files stale.
  *
  * Only a full ColdLion answer (licensor and property) is written. A missing or
  * partial answer never blanks a product. Corrected products (#2175) come back from
@@ -63,6 +63,9 @@ async function submittedProperties(db: TypedClient, skus: string[]): Promise<Map
   return new Map(rows.map((row) => [`${row.style_code}|${row.licensor_id}`, row.property_name]));
 }
 
+const pendingKey = (group: GroupRow) => `${FOLLOW_SETTING}_PENDING_${group.id}`;
+const target = (answer: LicensingResolution) => `${answer.licensor_id}|${answer.property_id}`;
+
 export interface FollowColdlionDeps {
   loadMaps: typeof loadAuthoritativeLicensingMaps;
   resolve: typeof resolveAuthoritativeLicensing;
@@ -83,26 +86,45 @@ export async function followColdlionLicensing(body: Record<string, unknown>, db:
   const leaveAlone = await leaveAloneList(db);
   const maps = groups.length ? await deps.loadMaps(db, groups.map((group) => group.sku)) : undefined;
 
-  const differing: Array<{ group: GroupRow; answer: LicensingResolution }> = [];
+  const pending = new Map<string, string>();
+  if (groups.length) {
+    const { data, error } = await db.from("admin_config").select("key, value").in("key", groups.map(pendingKey));
+    if (error) throw new Error(`pending files: ${error.message}`);
+    for (const row of data ?? []) {
+      const { target } = row.value as { target: string };
+      pending.set(row.key, target);
+    }
+  }
+
+  const candidates: Array<{ group: GroupRow; answer: LicensingResolution; matches: boolean }> = [];
   for (const group of groups) {
     if (group.sku in leaveAlone) continue;
     // The resolver reads only the style number and division.
     const item = { sku: group.sku, division_code: group.division_code } as ParsedSku;
     const answer = await deps.resolve(db, group.is_licensed === true, item, maps);
     if (answer.is_licensed !== true || !answer.licensor_id || !answer.property_id) continue;
-    if (group.licensor_id === answer.licensor_id && group.property_id === answer.property_id) continue;
-    differing.push({ group, answer });
+    const matches = group.licensor_id === answer.licensor_id && group.property_id === answer.property_id;
+    if (matches && (answer.reason === "kept_corrected_product_licensing" || pending.get(pendingKey(group)) !== target(answer))) continue;
+    candidates.push({ group, answer, matches });
   }
 
-  const submitted = await submittedProperties(db, differing.map(({ group }) => group.sku));
+  const submitted = await submittedProperties(db, candidates.map(({ group }) => group.sku));
   let updated = 0;
   let filesUpdated = 0;
-  for (const { group, answer } of differing) {
+  for (const { group, answer, matches } of candidates) {
     const newest = submitted.get(`${group.sku}|${answer.licensor_id}`);
     if (newest !== undefined && newest !== answer.property_name?.toLowerCase()) continue;
-    if (!await writeProduct(db, group, answer)) continue;
-    updated++;
+    const key = pendingKey(group);
+    const value = target(answer);
+    if (!matches) {
+      const { error } = await db.from("admin_config").upsert({ key, value: { target: value } });
+      if (error) throw new Error(`mark files of ${group.sku}: ${error.message}`);
+      if (!await writeProduct(db, group, answer)) continue;
+      updated++;
+    }
     filesUpdated += await writeFiles(db, group, answer);
+    const { error } = await db.from("admin_config").delete().eq("key", key).eq("value->>target", value);
+    if (error) throw new Error(`clear files of ${group.sku}: ${error.message}`);
   }
 
   const done = groups.length < PAGE;
@@ -137,15 +159,29 @@ async function writeFiles(db: TypedClient, group: GroupRow, answer: LicensingRes
   const { data, error } = await db.from("assets").select("id, sku, licensor_id, property_id")
     .eq("style_group_id", group.id).eq("is_deleted", false);
   if (error) throw new Error(`files of ${group.sku}: ${error.message}`);
-  const ids = (data ?? []).filter((file) =>
-    (file.sku ? file.sku.toUpperCase() === group.sku.toUpperCase() : file.licensor_id !== null) &&
-    (file.licensor_id !== answer.licensor_id || file.property_id !== answer.property_id)
-  ).map((file) => file.id);
-  for (let i = 0; i < ids.length; i += FILE_CHUNK) {
-    const write = () => db.from("assets").update(licensingValues(answer)).in("id", ids.slice(i, i + FILE_CHUNK));
-    // The product is already written, so the next pass would skip these files. Try once more here.
-    const writeError = (await write()).error && (await write()).error;
-    if (writeError) throw new Error(`files of ${group.sku}: ${writeError.message}`);
+  const bySku = new Map<string | null, string[]>();
+  for (const file of data ?? []) {
+    if (file.sku ? file.sku.toUpperCase() !== group.sku.toUpperCase() : file.licensor_id === null) continue;
+    if (file.licensor_id === answer.licensor_id && file.property_id === answer.property_id) continue;
+    const ids = bySku.get(file.sku) ?? [];
+    ids.push(file.id);
+    bySku.set(file.sku, ids);
   }
-  return ids.length;
+  let updated = 0;
+  for (const [sku, ids] of bySku) {
+    for (let i = 0; i < ids.length; i += FILE_CHUNK) {
+      const write = () => {
+        let query = db.from("assets").update(licensingValues(answer)).in("id", ids.slice(i, i + FILE_CHUNK))
+          .eq("style_group_id", group.id).eq("is_deleted", false);
+        query = sku === null ? query.is("sku", null) : query.eq("sku", sku);
+        if (!sku) query = query.not("licensor_id", "is", null);
+        return query.select("id");
+      };
+      let result = await write();
+      if (result.error) result = await write();
+      if (result.error) throw new Error(`files of ${group.sku}: ${result.error.message}`);
+      updated += result.data?.length ?? 0;
+    }
+  }
+  return updated;
 }
