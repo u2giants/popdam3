@@ -55,15 +55,15 @@ export function ActivityTab({ group, detailAsset }: ActivityTabProps) {
         )}
 
         {/* AI tagged */}
-        {(detailAsset as any)?.ai_tagged_at && (
+        {detailAsset?.ai_tagged_at && (
           <li className="ml-4">
             <div className="absolute -left-[9px] mt-0.5 h-4 w-4 rounded-full border-2 border-[var(--pd-border,hsl(var(--border)))] bg-[var(--pd-surface,hsl(var(--background)))] flex items-center justify-center">
               <span className="h-1.5 w-1.5 rounded-full bg-purple-400" />
             </div>
             <p className="text-[12px] font-semibold text-[var(--pd-fg,hsl(var(--foreground)))]">AI tagged</p>
             <p className="text-[11px] text-[var(--pd-fg-muted,hsl(var(--muted-foreground)))]">
-              {format(new Date((detailAsset as any).ai_tagged_at), "MMM d, yyyy 'at' HH:mm")}
-              {(detailAsset as any).ai_model ? ` · ${(detailAsset as any).ai_model.split("/").pop()}` : ""}
+              {format(new Date(detailAsset.ai_tagged_at), "MMM d, yyyy 'at' HH:mm")}
+              {detailAsset.ai_model ? ` · ${detailAsset.ai_model.split("/").pop()}` : ""}
             </p>
           </li>
         )}

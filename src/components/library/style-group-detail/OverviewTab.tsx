@@ -65,14 +65,14 @@ export function OverviewTab({
             </>
           )}
           <DlRow label="Size">{group.size_name ? `${group.size_code} — ${group.size_name}` : group.size_code}</DlRow>
-          {(group as any).designer_name && <DlRow label="Designer">{(group as any).designer_name}</DlRow>}
-          {(group as any).technical_designer_name && <DlRow label="Tech Designer">{(group as any).technical_designer_name}</DlRow>}
-          {(group as any).freelancer_name && <DlRow label="Freelancer">{(group as any).freelancer_name}</DlRow>}
+          {group.designer_name && <DlRow label="Designer">{group.designer_name}</DlRow>}
+          {group.technical_designer_name && <DlRow label="Tech Designer">{group.technical_designer_name}</DlRow>}
+          {group.freelancer_name && <DlRow label="Freelancer">{group.freelancer_name}</DlRow>}
         </dl>
       </div>
 
       {/* Designer conflict warning */}
-      {(group as any).designer_conflict && (
+      {group.designer_conflict && (
         <div className="rounded-md border border-[hsl(var(--warning)/0.5)] bg-[hsl(var(--warning)/0.08)] px-3 py-2">
           <p className="text-[11px] text-[hsl(var(--warning))] font-semibold">Designer Conflict</p>
           <p className="text-[11px] text-muted-foreground leading-relaxed mt-0.5">
@@ -169,7 +169,7 @@ export function OverviewTab({
             <dl className="space-y-0.5">
               <DlRow label="Ingested">{detailAsset.ingested_at ? format(new Date(detailAsset.ingested_at), "MMM d, yyyy HH:mm") : null}</DlRow>
               <DlRow label="Last Scanned">{detailAsset.last_seen_at ? format(new Date(detailAsset.last_seen_at), "MMM d, yyyy HH:mm") : null}</DlRow>
-              <DlRow label="AI Tagged">{(detailAsset as any).ai_tagged_at ? format(new Date((detailAsset as any).ai_tagged_at), "MMM d, yyyy HH:mm") : "Not tagged"}</DlRow>
+              <DlRow label="AI Tagged">{detailAsset.ai_tagged_at ? format(new Date(detailAsset.ai_tagged_at), "MMM d, yyyy HH:mm") : "Not tagged"}</DlRow>
             </dl>
           </div>
         </div>
