@@ -9,6 +9,6 @@ describe("pdfCoverageTiles", () => {
       statuses: { pending: 0, claimed: 0, extracted: 4110, failed: 1, skipped: 313 },
     });
     expect(rest.reduce((sum, [, count]) => sum + count, 0)).toBe(active[1]);
-    expect(Object.fromEntries(rest)).toMatchObject({ Waiting: 22, "Too large": 225, "No readable text": 88 });
+    expect(Object.fromEntries(rest)).toMatchObject({ Waiting: 22, "Too large": 225, "Other skips": 88 });
   });
 });
