@@ -48,6 +48,14 @@ A missing image-pin credential or a rejected PATCH stops deployment before the d
 | Test PopDAM Helper installers | `popdam-helper-installer-test.yml` | Pull requests touching `apps/popdam-helper/**`; also `workflow_dispatch` | Builds the same installers, publishes nothing, and tests them on Windows and both Macs. Advisory; see [POPDAM_HELPER.md](POPDAM_HELPER.md) |
 | OrderList Integration Live Proof | `orderlist-integration-live-proof.yml` | Manual `workflow_dispatch` on `main` only; requires the full deployed frontend commit SHA | Confirms the deployed source binding, verifies production types, performs read-only production acceptance as existing administrator and viewer accounts, and publishes generated-type and live-proof artifacts. It does not create accounts, change permissions, or write customer/application rows. |
 
+**What a workflow may use:** since December 25, 2026, repository settings enforce three rules.
+
+- Every action is pinned to a full commit, for example `actions/checkout@<40 characters> # v4.4.0`. A tag such as `@v4` stops the run before it starts. Shared `popcre/ai-devops` workflows stay at `@main`.
+- Only GitHub's own actions, `popcre/*`, and the outside actions on the allow-list may run. Before a workflow uses a new outside action, add it to `patterns_allowed` in the `actions/permissions/selected-actions` setting through the GitHub API.
+- A workflow without a `permissions:` block gets read-only rights, so each workflow states the rights it needs.
+
+A run that ends at once as `startup_failure` with no jobs usually breaks one of the first two rules. The list and the earlier values are in [issue 2038](https://github.com/u2giants/popdam3/issues/2038).
+
 **CI path filters:** `publish-frontend.yml` does not trigger on changes to `docs/**` or top-level `.md` files. The website is also built from some shared server rules, so a change to `operation-policy.js`, `config-utils.ts`, `folder-rules/**`, `image-similarity-config.ts`, `ingestion-rules.ts`, `mg-lookup.ts`, `path-rules.generated.ts`, `product-code.ts`, `search-access.ts` or `semantic-floor.ts` in `supabase/functions/_shared/` publishes it too. `scripts/frontend-publish/workflow-contracts.test.mjs` follows the website's imports and names any shared file missing from that list; in CI it only warns. `deploy-supabase.yml` does not trigger on frontend source changes.
 
 ### OrderList Integration Live Proof
