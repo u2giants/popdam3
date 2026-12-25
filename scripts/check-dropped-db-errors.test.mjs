@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { filesToCheck, findDroppedErrors } from "./check-dropped-db-errors.mjs";
+import { filesToCheck, findDroppedErrors, increaseForFile } from "./check-dropped-db-errors.mjs";
 
 const lines = (text) =>
   findDroppedErrors("example.ts", text).map((found) => found.line);
@@ -67,4 +67,25 @@ test("checks application code and leaves tests out", () => {
   assert.ok(files.includes("supabase/functions/agent-api/index.ts"));
   assert.ok(files.some((file) => file.startsWith("apps/worker/src/")));
   assert.ok(files.every((file) => !/\.test\.tsx?$/.test(file)));
+});
+
+test("requires a use of the error even when unpacked later", () => {
+  reported('const { data, error } = await db.rpc("read"); return data;');
+  reported('const { error: err } = await db.rpc("read"); return other.err;');
+  reported('const r = await db.rpc("read"); const { data } = r; return data;');
+  reported('const r = await db.rpc("read"); const { error } = r;');
+  accepted('const r = await db.rpc("read"); const { data } = r; if (r.error) throw r.error;');
+  accepted('const r = await db.rpc("read"); const { error: err } = r; return err;');
+  accepted('const { error } = await db.rpc("read"); return { error };');
+});
+
+test("reports only increases over each file’s stored count", () => {
+  const baseline = { "a.ts": 1, "b.ts": 2 };
+  const call = 'await db.rpc("read");';
+  const increase = (file, count) =>
+    increaseForFile(file, findDroppedErrors(file, call.repeat(count)), baseline);
+  assert.equal(increase("a.ts", 1), 0);
+  assert.equal(increase("b.ts", 1), 0);
+  assert.equal(increase("a.ts", 2), 1);
+  assert.equal(increase("new.ts", 2), 2);
 });
