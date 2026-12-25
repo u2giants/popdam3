@@ -18,6 +18,7 @@ export default function StyleGuideCrawlTab() {
   // Crawl status
   const { data, error: statusError } = useQuery({
     queryKey: ["style-guide-crawl-status"],
+    meta: { showsOwnError: true },
     queryFn: () => call("get-style-guide-crawl-status"),
     refetchInterval: 5_000,
   });

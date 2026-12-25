@@ -86,6 +86,7 @@ function PopSGTaggingCard() {
   const operation = usePersistentOperation("tag-popsg-files");
   const { data: stats, refetch, isFetching, error } = useQuery<PopSGTaggingStats>({
     queryKey: ["popsg", "tagging-stats"],
+    meta: { showsOwnError: true },
     queryFn: async () => {
       const { data, error } = await (supabase as any).rpc("get_style_guide_tagging_stats");
       if (error) throw error;
@@ -299,6 +300,7 @@ export default function PopSGSettingsPage() {
     isFetching: pdfStatusFetching,
   } = useQuery<PopSGPdfBackfillStatus>({
     queryKey: ["popsg", "pdf-backfill-status"],
+    meta: { showsOwnError: true },
     queryFn: () => callAdminApi("get-popsg-pdf-backfill-status") as Promise<PopSGPdfBackfillStatus>,
     refetchInterval: 30_000,
   });

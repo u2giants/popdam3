@@ -3162,12 +3162,16 @@ async function handleClaimHygieneScan(_body: Record<string, unknown>, agentId: s
   const db = serviceClient();
   const req = await readRequest(db, "HYGIENE_SCAN_REQUEST");
 
-  if (!req || req.status !== "pending") {
+  // Windows polls again only after its scan exits. If the final report failed,
+  // let that same agent rescan without counting the previous pass twice.
+  const retry = req?.status === "claimed" && req.claimed_by === agentId;
+  if (!req || (req.status !== "pending" && !retry)) {
     return json({ ok: true, request: null });
   }
 
   const claimed = {
     ...req,
+    ...(retry ? { findings_so_far: 0, progress: {} } : {}),
     status: "claimed",
     claimed_by: agentId,
     claimed_at: new Date().toISOString(),
@@ -4129,7 +4133,18 @@ async function handleClaimPdfBackfillBatch(agentId: string, agentType: string) {
 
   const { data: countRow, error: countErr } = await db.rpc("count_pdf_backfill_remaining");
   if (countErr) return err(`count_pdf_backfill_remaining failed: ${countErr.message}`, 500);
-  const remaining = (countRow as number) ?? 0;
+  if (countRow == null) return err("The number of PDFs left could not be counted.", 500);
+  const remaining = countRow as number;
+
+  // The last batch may have committed before its completion count failed.
+  if (!rows.length && remaining === 0) {
+    const refusal = await savePdfClaim(db, bf, {
+      ...bf, status: "completed", completed_at: new Date().toISOString(), remaining,
+      live_current_file: null, live_current_step: "completed",
+    });
+    if (refusal) return refusal;
+    return json({ ok: true, assets: [], remaining, total: bf.total ?? 0, status: "completed" });
+  }
 
   if (rows.length) {
     // The RPC only selects rows. Preserve attempts for unread files returned again on retry.

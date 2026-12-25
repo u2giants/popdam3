@@ -54,6 +54,7 @@ export function AiSentinelCleanupCard() {
   const lastClickedIndexRef = useRef<number | null>(null);
 
   const { data: status, isLoading } = useQuery({
+    meta: { showsOwnError: true },
     queryKey: ["ai-sentinel-status"],
     queryFn: () => call<{ ok: boolean; stats: AiSentinelStats; pending_files: SentinelPendingFile[]; recent_log: SentinelLogEntry[]; scan_request: AiSentinelScanRequest | null }>("get-ai-sentinel-status"),
     refetchInterval: (q) => {
