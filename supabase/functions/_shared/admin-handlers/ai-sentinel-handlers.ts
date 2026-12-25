@@ -31,7 +31,7 @@ const SENTINEL_PHRASE = "This is an Adobe® Illustrator® File that was saved wi
 export async function handleGetAiSentinelStatus() {
   const db = serviceClient();
   try {
-    const [statsRes, logRes, pendingRes, cleanedUpRes, scanReqRes] = await Promise.all([
+    const [statsRes, logRes, pendingRes, scanReqRes] = await Promise.all([
       db.rpc("get_ai_sentinel_stats"),
       db
         .from("ai_sentinel_cleanup_log")
@@ -39,31 +39,25 @@ export async function handleGetAiSentinelStatus() {
         .order("created_at", { ascending: false })
         .limit(100),
       // Fetch sentinel files with their asset thumbnails so the UI can show them for visual verification.
-      // PostgREST can't parse a SQL subquery as a list of UUID values, so we filter
-      // already-cleaned-up assets in application code (cleanedUpRes below).
+      // A logged file is still pending if hiding it failed.
       db
         .from("pdf_text_samples")
         .select("asset_id, filename, relative_path, assets!inner(thumbnail_url, is_deleted)")
         .eq("extracted_text", SENTINEL_PHRASE)
         .eq("assets.is_deleted", false)
         .limit(200),
-      db.from("ai_sentinel_cleanup_log").select("ai_asset_id"),
       db.from("admin_config").select("value").eq("key", "AI_SENTINEL_SCAN_REQUEST").maybeSingle(),
     ]);
 
     if (statsRes.error) throw new Error(`Stats RPC failed: ${statsRes.error.message}`);
 
-    const alreadyCleaned = new Set(
-      ((rowOrThrow(cleanedUpRes, "the clean-up log") ?? []) as Array<{ ai_asset_id: string }>).map((r) => r.ai_asset_id),
-    );
-
     // Flatten the join: pull thumbnail_url out of the nested assets object
-    const rawPending = ((rowOrThrow(pendingRes, "the files waiting for clean-up") ?? []) as unknown as Array<{
+    const rawPending = (rowOrThrow(pendingRes, "the files waiting for clean-up") ?? []) as unknown as Array<{
       asset_id: string;
       filename: string;
       relative_path: string;
       assets: { thumbnail_url: string | null; is_deleted?: boolean | null } | Array<{ thumbnail_url: string | null; is_deleted?: boolean | null }> | null;
-    }>).filter((r) => !alreadyCleaned.has(r.asset_id));
+    }>;
 
     // For each pending sentinel, find the best sibling tech-pack thumbnail
     // (the .ai itself has no thumbnail — we show the replacement so the user
@@ -147,9 +141,9 @@ export async function handleRunAiSentinelCleanup(body: Record<string, unknown>) 
     return json({ ok: true, processed: 0, message: "No sentinel .ai files pending cleanup" });
   }
 
-  // Filter to assets that are still alive, have no thumbnail, and not yet in the log
+  // Live files still need cleanup even if a previous attempt wrote the log.
   const assetIds = pending.map((r: { asset_id: string }) => r.asset_id);
-  const [assetsRes, alreadyDoneRes] = await Promise.all([
+  const [assetsRes, loggedRes] = await Promise.all([
     db.from("assets").select("id, filename, relative_path, thumbnail_url, style_group_id")
       .in("id", assetIds)
       .eq("is_deleted", false)
@@ -157,8 +151,8 @@ export async function handleRunAiSentinelCleanup(body: Record<string, unknown>) 
     db.from("ai_sentinel_cleanup_log").select("ai_asset_id").in("ai_asset_id", assetIds),
   ]);
 
-  const alreadyDone = new Set((rowOrThrow(alreadyDoneRes, "the clean-up log") ?? []).map((r: { ai_asset_id: string }) => r.ai_asset_id));
-  const assets = (rowOrThrow(assetsRes, "the files to clean up") ?? []).filter((a: { id: string }) => !alreadyDone.has(a.id)).slice(0, limit);
+  const logged = new Set((rowOrThrow(loggedRes, "the clean-up log") ?? []).map((r: { ai_asset_id: string }) => r.ai_asset_id));
+  const assets = (rowOrThrow(assetsRes, "the files to clean up") ?? []).slice(0, limit);
 
   if (assets.length === 0) {
     return json({ ok: true, processed: 0, message: "All found sentinel files already cleaned up" });
@@ -196,12 +190,29 @@ export async function handleRunAiSentinelCleanup(body: Record<string, unknown>) 
     // ingest them via the normal sibling scan UI. We do not auto-ingest here.
     const folderPath = asset.relative_path.replace(/\/[^/]*$/, "");
     const queued = await queueSiblingScan(db, folderPath, asset.style_group_id);
-    if (queued.status >= 500) return queued;
+    if (!queued.ok) return queued;
 
-    // 4. Soft-delete the .ai asset
+    // 4. Record once before hiding the file. A retry can reuse this record.
+    if (!logged.has(asset.id)) {
+      okOrThrow(
+        await db.from("ai_sentinel_cleanup_log").insert({
+          ai_asset_id: asset.id,
+          ai_filename: asset.filename,
+          ai_relative_path: asset.relative_path,
+          replacement_asset_id: null,
+          replacement_filename: null,
+          replacement_relative_path: null,
+          replacement_had_thumbnail: null,
+          replacement_queued_for_thumbnail: false,
+        }),
+        "the clean-up log",
+      );
+    }
+
+    // 5. Soft-delete the .ai asset
     okOrThrow(await db.from("assets").update({ is_deleted: true, thumbnail_url: null }).eq("id", asset.id), "the file");
 
-    // 5. Delete its thumbnail from DO Spaces
+    // 6. Delete its thumbnail from DO Spaces
     if (asset.thumbnail_url && creds) {
       try {
         await deleteSpacesObjects([`thumbnails/${asset.id}.jpg`], creds);
@@ -209,21 +220,6 @@ export async function handleRunAiSentinelCleanup(body: Record<string, unknown>) 
         console.warn(`ai-sentinel: thumbnail delete failed for ${asset.id}:`, (e as Error).message);
       }
     }
-
-    // 6. Log the action (no replacement recorded — user picks from sibling scan results)
-    okOrThrow(
-      await db.from("ai_sentinel_cleanup_log").insert({
-        ai_asset_id: asset.id,
-        ai_filename: asset.filename,
-        ai_relative_path: asset.relative_path,
-        replacement_asset_id: null,
-        replacement_filename: null,
-        replacement_relative_path: null,
-        replacement_had_thumbnail: null,
-        replacement_queued_for_thumbnail: false,
-      }),
-      "the clean-up log",
-    );
 
     results.push({
       ai_asset_id: asset.id,

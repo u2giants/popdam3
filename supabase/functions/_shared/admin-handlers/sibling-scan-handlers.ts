@@ -127,6 +127,8 @@ export async function queueSiblingScan(
 
       if (val.status === "failed") {
         if (!isRecent(row.updated_at)) continue;
+        // Internal cleanup needs a replacement scan before it can hide the file.
+        if (!userId) break;
         console.log(`[list-sibling-images] Returning cached failure for ${folderPath}`);
         return json({
           ok: true,
