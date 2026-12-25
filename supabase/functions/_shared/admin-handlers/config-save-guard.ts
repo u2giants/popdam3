@@ -8,8 +8,7 @@ export interface SaveRefusal {
   status: 400 | 409 | 500;
 }
 
-const isPlainObject = (value: unknown): value is Record<string, unknown> =>
-  !!value && typeof value === "object" && !Array.isArray(value);
+const isPlainObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 
 /** Equality that ignores object key order, which jsonb does not preserve. */
 function sameJson(a: unknown, b: unknown): boolean {
