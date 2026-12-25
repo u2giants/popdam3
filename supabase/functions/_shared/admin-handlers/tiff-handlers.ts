@@ -85,7 +85,12 @@ export async function handleListTiffFiles(body: Record<string, unknown>) {
     db.from("tiff_optimization_queue").select("id", { count: "exact", head: true }).neq("compression_type", "none").not("compression_type", "is", null),
     db.from("tiff_optimization_queue").select("id", { count: "exact", head: true }).eq("status", "completed"),
     db.from("tiff_optimization_queue").select("id", { count: "exact", head: true }).eq("status", "failed"),
-    db.from("tiff_optimization_queue").select("id", { count: "exact", head: true }).in("status", ["queued_test", "queued_process", "queued_delete", "processing"]),
+    db.from("tiff_optimization_queue").select("id", { count: "exact", head: true }).in("status", [
+      "queued_test",
+      "queued_process",
+      "queued_delete",
+      "processing",
+    ]),
   ]);
 
   const summary = {
