@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { agentRecordFailure, changeAgentRecord } from "./agent-metadata.ts";
+import { okOrThrow, rowOrThrow } from "./db-result.ts";
 import { err } from "./http.ts";
 import { pickWindowsNasPassword } from "./windows-nas-password.ts";
 import { snapshotCommands } from "./snapshot-requests.ts";
@@ -134,6 +135,8 @@ export async function run(body: Record<string, unknown>, agentType = "windows-re
     "optionalString",
     "json",
     "err",
+    "okOrThrow",
+    "rowOrThrow",
     "agentRecordFailure",
     "changeAgentRecord",
     "pickWindowsNasPassword",
@@ -156,6 +159,8 @@ export async function run(body: Record<string, unknown>, agentType = "windows-re
     (b: any, k: string) => b[k] ?? null,
     (x: any) => x,
     err,
+    okOrThrow,
+    rowOrThrow,
     agentRecordFailure,
     changeAgentRecord,
     pickWindowsNasPassword,

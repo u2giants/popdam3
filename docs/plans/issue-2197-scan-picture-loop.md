@@ -21,9 +21,9 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Record both faults in tests | ⬜ open | lead-only | none yet |
-| 2 | Use one rule in both places | ⬜ open | lead-only | none yet |
-| 3 | Mark the picture out of date when content changes | ⬜ open | lead-only | none yet |
+| 1 | Record both faults in tests | ✅ code done, live check in step 4 | lead-only | `_shared/agent-api-render-need.test.ts`: cases a and e failed on unchanged code, b, c, d and f passed |
+| 2 | Use one rule in both places | ✅ code done, live check in step 4 | lead-only | `needsHiresRender` is called by the selector and `handleQueueRender`; allowance 3 |
+| 3 | Mark the picture out of date when content changes | ✅ code done, live check in step 4 | lead-only | `contentChanged`, `versionedPictureUrl`; also covers an edit saved through a check-in and one that lands during a render |
 | 4 | Prove it live, then refresh the pictures already out of date | ⬜ open | lead-only | none yet |
 | 5 | Skip the full read for unchanged files | ⬜ open | lead-only | none yet |
 

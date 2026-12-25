@@ -1,14 +1,12 @@
-import { Suspense, lazy, useCallback, useEffect, useState } from "react";
+import { Suspense, lazy, useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ExternalLink, Eye, EyeOff, RotateCw, Save, RefreshCw, Settings, CheckCircle2, Clock, AlertCircle, FileX, FileText, Tags } from "lucide-react";
-import { toast } from "sonner";
+import { ExternalLink, RotateCw, RefreshCw, Settings, CheckCircle2, Clock, AlertCircle, FileX, FileText, Tags } from "lucide-react";
 import { CURRENT_APP } from "@/lib/app-mode";
 import { formatDateTime } from "@/lib/format-date";
 import { useCrawlProgress } from "@/hooks/useCrawlProgress";
@@ -17,21 +15,14 @@ import { useAgentStatus } from "@/hooks/useAgentStatus";
 import { useAdminApi } from "@/hooks/useAdminApi";
 import { usePersistentOperation } from "@/hooks/usePersistentOperation";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
+import { ConfigLoadError } from "@/components/settings/ConfigLoadError";
 import { WindowsAgentStatus, AgentRemoteControls, AgentLogTail } from "@/components/settings/WindowsAgentTab";
 import { UsersSection, InvitationSection } from "@/components/settings/UsersTab";
+import { SgNasForm, type SgNasConfigView } from "./SgNasForm";
 import { SgRenderErrorsTable } from "./SgRenderErrorsTable";
 import { SgRenderJobsTable } from "./SgRenderJobsTable";
 import { type PopSGPdfCoverage, pdfCoverageTiles } from "./pdfCoverageTiles";
 
-
-/** Browser-safe NAS config from admin-api; the password itself is never returned (#194). */
-interface SgNasConfigView {
-  host: string;
-  share: string;
-  mountPath: string;
-  user: string;
-  passwordSet: boolean;
-}
 
 // Lazy: the panel carries a large generated fixture; keep it out of the main bundle (#191).
 const PropertyReconciliationPanel = lazy(() =>
@@ -216,6 +207,26 @@ function PopSGTaggingCard() {
 
 // ── Main Page ───────────────────────────────────────────────────────
 
+/** Style guide NAS access. The form saves every field at once, so it exists only after a good load (#2183). */
+export function SgNasSettings() {
+  const { call } = useAdminApi();
+  // NAS password is write-only (#194): the server returns only whether one is set.
+  const { data, error, refetch } = useQuery({
+    queryKey: ["popsg", "sg_nas_config"],
+    meta: { showsOwnError: true },
+    queryFn: async () => {
+      const config = await call("get-sg-nas-config") as SgNasConfigView;
+      if ([config?.host, config?.share, config?.mountPath, config?.user].some((v) => typeof v !== "string")) {
+        throw new Error("The server's answer did not contain the NAS settings.");
+      }
+      return config;
+    },
+  });
+  if (data) return <SgNasForm config={data} />;
+  if (error) return <ConfigLoadError what="the style guide NAS settings" error={error} onRetry={() => { void refetch(); }} />;
+  return <p className="text-sm text-muted-foreground">Loading...</p>;
+}
+
 export default function PopSGSettingsPage() {
   const { isAdmin } = useIsAdmin();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -224,7 +235,6 @@ export default function PopSGSettingsPage() {
     setSearchParams({ tab: value }, { replace: true });
   }, [setSearchParams]);
 
-  const queryClient = useQueryClient();
   const { call: callAdminApi } = useAdminApi();
   const crawlProgress = useCrawlProgress();
   const { crawlTriggered, handleTriggerCrawl } = useCrawlLifecycle(crawlProgress, "trigger-style-guide-crawl");
@@ -254,49 +264,6 @@ export default function PopSGSettingsPage() {
       if (Array.isArray(v)) return v as string[];
       return [];
     },
-  });
-
-  // NAS password is write-only (#194): the server returns only whether one is set.
-  const { data: sgNasConfig } = useQuery({
-    queryKey: ["popsg", "sg_nas_config"],
-    queryFn: () => callAdminApi("get-sg-nas-config") as Promise<SgNasConfigView>,
-  });
-
-  const [sgNasHost, setSgNasHost] = useState("");
-  const [sgNasShare, setSgNasShare] = useState("");
-  const [sgMountPath, setSgMountPath] = useState("");
-  const [sgNasUser, setSgNasUser] = useState("");
-  const [sgNasPass, setSgNasPass] = useState("");
-  const [showSgPass, setShowSgPass] = useState(false);
-  const [sgNasConfigInitialized, setSgNasConfigInitialized] = useState(false);
-
-  useEffect(() => {
-    if (sgNasConfig !== undefined && !sgNasConfigInitialized) {
-      setSgNasHost(sgNasConfig.host ?? "");
-      setSgNasShare(sgNasConfig.share ?? "");
-      setSgMountPath(sgNasConfig.mountPath ?? "");
-      setSgNasUser(sgNasConfig.user ?? "");
-      setSgNasConfigInitialized(true);
-    }
-  }, [sgNasConfig, sgNasConfigInitialized]);
-
-  const saveMountPath = useMutation({
-    mutationFn: async () => {
-      await callAdminApi("set-sg-nas-config", {
-        host: sgNasHost,
-        share: sgNasShare,
-        mountPath: sgMountPath,
-        user: sgNasUser,
-        // Empty means "keep the stored password".
-        ...(sgNasPass ? { password: sgNasPass } : {}),
-      });
-    },
-    onSuccess: () => {
-      setSgNasPass("");
-      toast.success("Style guide NAS config saved");
-      queryClient.invalidateQueries({ queryKey: ["popsg", "sg_nas_config"] });
-    },
-    onError: (e) => toast.error((e as Error).message),
   });
 
   const { data: queueStats } = useQuery({
@@ -443,91 +410,7 @@ export default function PopSGSettingsPage() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1">
-                  <label className="text-xs font-medium text-muted-foreground">NAS Host</label>
-                  <Input
-                    placeholder="edgesynology2"
-                    value={sgNasHost}
-                    onChange={(e) => setSgNasHost(e.target.value)}
-                    className="font-mono text-xs"
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    Hostname or IP of the NAS holding style guide files (e.g. <code>edgesynology2</code>).
-                  </p>
-                </div>
-                <div className="space-y-1">
-                  <label className="text-xs font-medium text-muted-foreground">NAS Share name</label>
-                  <Input
-                    placeholder="styleguides"
-                    value={sgNasShare}
-                    onChange={(e) => setSgNasShare(e.target.value)}
-                    className="font-mono text-xs"
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    Share name on that host (e.g. <code>styleguides</code>).
-                  </p>
-                </div>
-                <div className="space-y-1">
-                  <label className="text-xs font-medium text-muted-foreground">Windows Drive Letter</label>
-                  <Input
-                    placeholder="Y:"
-                    value={sgMountPath}
-                    onChange={(e) => setSgMountPath(e.target.value)}
-                    className="font-mono text-xs"
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    Drive letter to map the share to (e.g. <code>Y:</code>). The agent maps it automatically at startup.
-                  </p>
-                </div>
-                <div className="space-y-1">
-                  <label className="text-xs font-medium text-muted-foreground">NAS Username</label>
-                  <Input
-                    placeholder="popdam"
-                    value={sgNasUser}
-                    onChange={(e) => setSgNasUser(e.target.value)}
-                    className="font-mono text-xs"
-                  />
-                </div>
-                <div className="space-y-1 sm:col-span-2">
-                  <label className="text-xs font-medium text-muted-foreground">
-                    NAS Password{" "}
-                    <span data-testid="sg-nas-pass-status">
-                      ({sgNasConfig?.passwordSet ? "set" : "not set"})
-                    </span>
-                  </label>
-                  <div className="flex gap-2">
-                    <Input
-                      type={showSgPass ? "text" : "password"}
-                      placeholder={sgNasConfig?.passwordSet ? "Leave blank to keep current password" : "password"}
-                      autoComplete="new-password"
-                      value={sgNasPass}
-                      onChange={(e) => setSgNasPass(e.target.value)}
-                      className="font-mono text-xs"
-                    />
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      type="button"
-                      onClick={() => setShowSgPass((v) => !v)}
-                      className="h-9 w-9 shrink-0"
-                    >
-                      {showSgPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                    </Button>
-                  </div>
-                </div>
-              </div>
-              <Button
-                variant="default"
-                size="sm"
-                onClick={() => saveMountPath.mutate()}
-                disabled={saveMountPath.isPending}
-                className="gap-1.5 self-start"
-              >
-                <Save className="h-3.5 w-3.5" />
-                Save
-              </Button>
-
+              <SgNasSettings />
             </CardContent>
           </Card>
 

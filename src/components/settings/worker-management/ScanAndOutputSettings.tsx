@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Trash2, Save, Gauge, Calendar as CalendarIcon, Loader2, RefreshCw } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAdminApi } from "@/hooks/useAdminApi";
-import { useAdminConfig, type ReadyAdminConfig } from "@/hooks/useAdminConfig";
+import { useAdminConfig, useConfigSave, type ReadyAdminConfig } from "@/hooks/useAdminConfig";
 import { ConfigNotReady } from "@/components/settings/ConfigLoadError";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -26,7 +26,7 @@ const DATE_KEYS = {
 export function DateCutoffSettings() {
   const config = useAdminConfig(DATE_KEYS, "DATE_CUTOFFS");
   if (config.status !== "ready") return <ConfigNotReady what="the date cutoffs" config={config} />;
-  return <DateCutoffForm config={config} />;
+  return <DateCutoffForm key={config.generation} config={config} />;
 }
 
 function DateCutoffForm({ config }: { config: ReadyAdminConfig<typeof DATE_KEYS> }) {
@@ -42,19 +42,19 @@ function DateCutoffForm({ config }: { config: ReadyAdminConfig<typeof DATE_KEYS>
   const scanVal = scanDate ?? currentScan;
   const thumbVal = thumbDate ?? currentThumb;
   const dirty = scanDate !== null || thumbDate !== null;
+  const save = useConfigSave(config, dirty);
 
   const saveMutation = useMutation({
     mutationFn: () => {
       const entries: Record<string, string> = {};
       if (scanDate !== null) entries.SCAN_MIN_DATE = scanDate;
       if (thumbDate !== null) entries.THUMBNAIL_MIN_DATE = thumbDate;
-      return call("set-config", { entries });
+      return save(entries);
     },
     onSuccess: () => {
       toast.success("Date cutoffs saved");
       setScanDate(null);
       setThumbDate(null);
-      queryClient.invalidateQueries({ queryKey: ["admin-config"] });
     },
     onError: (e) => toast.error(e.message),
   });
@@ -175,12 +175,10 @@ const IMAGE_OUTPUT_KEYS = {
 export function ImageOutputSettings() {
   const config = useAdminConfig(IMAGE_OUTPUT_KEYS);
   if (config.status !== "ready") return <ConfigNotReady what="the image output settings" config={config} />;
-  return <ImageOutputForm config={config} />;
+  return <ImageOutputForm key={config.generation} config={config} />;
 }
 
 function ImageOutputForm({ config }: { config: ReadyAdminConfig<typeof IMAGE_OUTPUT_KEYS> }) {
-  const { call } = useAdminApi();
-  const queryClient = useQueryClient();
 
   const currentConfig = (config.value("IMAGE_OUTPUT") ?? {
     thumbnail_height: 400,
@@ -191,17 +189,17 @@ function ImageOutputForm({ config }: { config: ReadyAdminConfig<typeof IMAGE_OUT
   const [form, setForm] = useState<Record<string, number> | null>(null);
   const values = form ?? currentConfig;
   const dirty = form !== null;
+  const save = useConfigSave(config, dirty);
 
   const update = (key: string, val: number) => {
     setForm({ ...values, [key]: val });
   };
 
   const saveMutation = useMutation({
-    mutationFn: () => call("set-config", { entries: { IMAGE_OUTPUT: values } }),
+    mutationFn: () => save({ IMAGE_OUTPUT: values }),
     onSuccess: () => {
       toast.success("Image output settings saved — agent picks up on next heartbeat");
       setForm(null);
-      queryClient.invalidateQueries({ queryKey: ["admin-config"] });
     },
     onError: (e) => toast.error(e.message),
   });
@@ -305,12 +303,10 @@ const AUTO_SCAN_KEYS = {
 export function AutoScanSettings() {
   const config = useAdminConfig(AUTO_SCAN_KEYS);
   if (config.status !== "ready") return <ConfigNotReady what="the auto-scan settings" config={config} />;
-  return <AutoScanForm config={config} />;
+  return <AutoScanForm key={config.generation} config={config} />;
 }
 
 function AutoScanForm({ config }: { config: ReadyAdminConfig<typeof AUTO_SCAN_KEYS> }) {
-  const { call } = useAdminApi();
-  const queryClient = useQueryClient();
 
   const currentConfig = (config.value("AUTO_SCAN_CONFIG") ?? { enabled: false, interval_hours: 6 }) as { enabled: boolean; interval_hours: number };
 
@@ -320,41 +316,32 @@ function AutoScanForm({ config }: { config: ReadyAdminConfig<typeof AUTO_SCAN_KE
   const effectiveEnabled = enabled ?? currentConfig.enabled;
   const effectiveInterval = intervalHours ?? currentConfig.interval_hours;
 
+  const save = useConfigSave(config, enabled !== null || intervalHours !== null);
+
   const saveMutation = useMutation({
-    mutationFn: () => call("set-config", {
-      entries: {
-        AUTO_SCAN_CONFIG: {
-          enabled: effectiveEnabled,
-          interval_hours: effectiveInterval,
-        },
-      },
-    }),
+    mutationFn: () => save({ AUTO_SCAN_CONFIG: { enabled: effectiveEnabled, interval_hours: effectiveInterval } }),
     onSuccess: () => {
       toast.success(effectiveEnabled ? "Auto-scan enabled" : "Auto-scan disabled");
       setEnabled(null);
       setIntervalHours(null);
-      queryClient.invalidateQueries({ queryKey: ["admin-config"] });
     },
     onError: (e) => toast.error(e.message),
   });
 
-  // Auto-save on toggle
-  const handleToggle = (checked: boolean) => {
-    setEnabled(checked);
-    // Save immediately on toggle
-    call("set-config", {
-      entries: {
-        AUTO_SCAN_CONFIG: {
-          enabled: checked,
-          interval_hours: effectiveInterval,
-        },
-      },
-    }).then(() => {
+  // The switch saves as soon as it is touched.
+  const toggleMutation = useMutation({
+    mutationFn: (checked: boolean) => save({ AUTO_SCAN_CONFIG: { enabled: checked, interval_hours: effectiveInterval } }),
+    onMutate: (checked) => setEnabled(checked),
+    onSuccess: (_result, checked) => {
       toast.success(checked ? "Auto-scan enabled — agent will scan automatically" : "Auto-scan disabled — manual scans only");
       setEnabled(null);
-      queryClient.invalidateQueries({ queryKey: ["admin-config"] });
-    }).catch((e) => toast.error((e as Error).message));
-  };
+    },
+    onError: (e) => {
+      setEnabled(null);
+      toast.error(e.message);
+    },
+  });
+  const saving = saveMutation.isPending || toggleMutation.isPending;
 
   return (
     <Card>
@@ -375,7 +362,8 @@ function AutoScanForm({ config }: { config: ReadyAdminConfig<typeof AUTO_SCAN_KE
           </div>
           <Switch
             checked={effectiveEnabled}
-            onCheckedChange={handleToggle}
+            onCheckedChange={(checked) => toggleMutation.mutate(checked)}
+            disabled={saving}
           />
         </div>
 
@@ -396,7 +384,7 @@ function AutoScanForm({ config }: { config: ReadyAdminConfig<typeof AUTO_SCAN_KE
               How often the agent re-scans all configured folders. Default: 6 hours.
             </p>
             {intervalHours !== null && (
-              <Button size="sm" onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending} title={saveMutation.isPending ? "Saving…" : undefined}>
+              <Button size="sm" onClick={() => saveMutation.mutate()} disabled={saving} title={saving ? "Saving…" : undefined}>
                 <Save className="h-3.5 w-3.5 mr-1.5" /> Save Interval
               </Button>
             )}

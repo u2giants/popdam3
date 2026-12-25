@@ -11,7 +11,7 @@ import { dispatch } from "./operation-dispatch.js";
 import { detectFailureKillSwitch, mergeProgress } from "./operation-progress.js";
 import {
   classifyError, completedState, CONFIG_KEY, failedState, guardedPersistOpState, heartbeatWhileWaiting, interruptionReason,
-  normalizeBatchError, persistOpState, rebuildCursorReceipt, recordStyleGroupTerminalOutcome, runningState, stoppedByErrorState,
+  normalizeBatchError, rebuildCursorReceipt, recordStyleGroupTerminalOutcome, runningState, stoppedByErrorState,
   watchErpClassification, type OperationRun,
 } from "./operation-state.js";
 import {
@@ -19,6 +19,7 @@ import {
   settleUnsentSubmissionError, submitPreparedBatch, takePreparedPayload, waitsForSubmissionLease,
 } from "./operation-submission.js";
 import { failClaimedOperation } from "./provider-submission-recovery.js";
+import { isStopping } from "./shutdown.js";
 import { db } from "./supabase.js";
 import type { BatchResult, OpState } from "./types.js";
 
@@ -47,13 +48,14 @@ function startRun(opKey: string, opState: OpState): OperationRun {
 }
 
 /**
- * Save the job after a batch, only while it is still running. ERP classification
- * also proves the revision, and its new revision is kept for the next save.
+ * Save the job after a batch, only while it is still running and nobody else has
+ * saved it since: if two workers ever hold the same job, the one whose save is
+ * refused drops it. The new revision is kept for the next save.
  */
 async function saveCheckpoint({ opKey, state: current }: OperationRun, state: OpState): Promise<boolean> {
-  if (opKey !== "erp-classify") return persistOpState(opKey, state, true);
   const saved = await guardedPersistOpState(opKey, state, { expectedRevision: current.state_revision ?? 0 });
   if (saved.ok) current.state_revision = saved.state_revision;
+  else logger.info("tick: save refused; the job changed underneath", { opKey, reason: saved.reason });
   return saved.ok;
 }
 
@@ -127,7 +129,7 @@ async function stopOnFailure(run: OperationRun, result: BatchResult): Promise<bo
   if (killReason) {
     logger.error("tick: failure kill switch triggered", { opKey, reason: killReason, batchCount });
     const stopped = failedState(currentState, "repeated_failure", `Auto-stopped: ${killReason}`, { cursor, progress });
-    if (await persistOpState(opKey, stopped, { onlyIfRunning: true })) await recordStyleGroupTerminalOutcome(opKey, stopped, "failed");
+    if (await saveCheckpoint(run, stopped)) await recordStyleGroupTerminalOutcome(opKey, stopped, "failed");
     return true;
   }
 
@@ -272,6 +274,10 @@ async function endsTurn(run: OperationRun, result: BatchResult): Promise<boolean
 
 /** Run the job's next batch. Returns where the job stands, or null when its turn is over. */
 async function runBatch(run: OperationRun): Promise<OperationRun | null> {
+  if (isStopping()) {
+    logger.info("tick: worker is stopping; the next worker continues this job", { opKey: run.opKey, batches: run.batches });
+    return null;
+  }
   if (await stoppedByUser(run)) return null;
   if (await settleUnfinishedSubmission(run)) return null;
 

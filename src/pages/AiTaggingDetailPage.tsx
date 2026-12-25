@@ -189,7 +189,7 @@ export default function AiTaggingDetailPage() {
                     </div>
                     <div className="font-medium">
                       {view === "tagged"
-                        ? taggedAssets?.length.toLocaleString() ?? "—"
+                        ? (taggedUnread ? "—" : taggedAssets?.length.toLocaleString() ?? "—")
                         : view === "skipped"
                           ? sortedSkipped.length.toLocaleString()
                           : sortedFailed.length.toLocaleString()
@@ -227,7 +227,7 @@ export default function AiTaggingDetailPage() {
                       className="gap-1.5 text-xs"
                     >
                       <VIcon className={`h-3.5 w-3.5 ${view === v ? "" : c.color}`} />
-                      {c.label} ({count.toLocaleString()})
+                      {c.label} ({v === "tagged" && taggedUnread ? "—" : count.toLocaleString()})
                     </Button>
                   </Link>
                 );
@@ -242,7 +242,7 @@ export default function AiTaggingDetailPage() {
               <CardContent>
                 {isLoading ? (
                   <p className="text-sm text-muted-foreground">Loading…</p>
-                ) : view === "tagged" && taggedUnread && !taggedAssets ? (
+                ) : view === "tagged" && taggedUnread ? (
                   <p className="text-sm text-destructive">Could not load the tagged files.</p>
                 ) : view === "tagged" ? (
                   <TaggedTable assets={taggedAssets ?? []} />

@@ -129,6 +129,7 @@ import {
   handleTriggerHygieneScan,
   handleUpdateHygieneFindings,
 } from "../_shared/admin-handlers/hygiene-handlers.ts";
+import { refuseStaleConfigSave } from "../_shared/admin-handlers/config-save-guard.ts";
 import { handleGetSgNasConfig, handleSetSgNasConfig } from "../_shared/admin-handlers/sg-nas-handlers.ts";
 import { handlePlanGridBulkEdit } from "../_shared/admin-handlers/grid-ai-handler.ts";
 import { handleRankMasterDataMatchCandidates } from "../_shared/admin-handlers/master-data-jev-handler.ts";
@@ -295,6 +296,9 @@ async function handleSetConfig(
   }
 
   const db = serviceClient();
+  const refusal = await refuseStaleConfigSave(db, entries, body.expected_updated_at);
+  if (refusal) return err(refusal.message, refusal.status);
+
   const now = new Date().toISOString();
   const upserts = Object.entries(entries).map(
     ([key, value]) => ({

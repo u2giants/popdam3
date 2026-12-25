@@ -40,6 +40,7 @@ import {
 import { IS_NON_PRODUCTION_DATABASE, POPDAM_SUPABASE_PROJECT_REF } from "@/lib/app-mode";
 import { refreshOrderListRows, refreshOrderListRowsInPlace } from "@/lib/order-list-grid-refresh";
 import { supabase } from "@/integrations/supabase/client";
+import { toJson } from "@/lib/database-types";
 import { buildOrderListEdit, ensureAssortmentQuantityInSavedColumnState, ensureSalesOrderDateInSavedColumnState, ensureVendorIdInSavedColumnState, ORDER_LIST_COLUMNS, orderWindowStart } from "@/lib/order-list";
 import { navigateToOrderListMatch } from "@/lib/order-list-find-navigation";
 import type { OrderListRow, OrderListSavedView } from "@/types/order-list";
@@ -324,7 +325,7 @@ export default function OrdersPage() {
     for (let index = 0; index < selectedRows.length; index += 8) {
       await Promise.all(selectedRows.slice(index, index + 8).map(async (row) => {
         const edit = buildOrderListEdit(row, plan.field, plan.value);
-        const { error } = await (supabase.rpc as any)("update_dam_order", {
+        const { error } = await supabase.rpc("update_dam_order", {
           p_order_id: edit.orderId,
           p_order_patch: edit.orderPatch,
           p_line_patches: Object.keys(edit.linePatch).length ? [{ id: edit.orderLineId, ...edit.linePatch }] : [],
@@ -364,11 +365,11 @@ export default function OrdersPage() {
       const payload = {
         user_id: user.id,
         view_name: name,
-        column_state: api.getColumnState(),
-        filter_model: api.getFilterModel(),
-        sort_model: api.getColumnState().filter((state) => state.sort),
+        column_state: toJson(api.getColumnState()),
+        filter_model: toJson(api.getFilterModel()),
+        sort_model: toJson(api.getColumnState().filter((state) => state.sort)),
       };
-      const { error } = await (supabase as any)
+      const { error } = await supabase
         .from("order_list_user_views")
         .upsert(payload, { onConflict: "user_id,view_name" });
       if (error) {
@@ -395,7 +396,7 @@ export default function OrdersPage() {
 
   const handleDeleteView = useCallback(
     async (view: OrderListSavedView) => {
-      const { error } = await (supabase as any).from("order_list_user_views").delete().eq("id", view.id);
+      const { error } = await supabase.from("order_list_user_views").delete().eq("id", view.id);
       if (error) {
         toast.error(`Could not delete the view: ${error.message}`);
         return;

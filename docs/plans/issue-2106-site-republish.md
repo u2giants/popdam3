@@ -21,9 +21,9 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Write the test first | ⬜ open | helper-ok | none yet |
-| 2 | Add the missing files | ⬜ open | helper-ok | none yet |
-| 3 | Say it where people look | ⬜ open | helper-ok | none yet |
+| 1 | Write the test first | ✅ done | helper-ok | It failed first and named 10 files; a new import of an import is also named. In CI it only warns |
+| 2 | Add the missing files | ✅ done | helper-ok | Rechecked at `88cb2c7b1`: the website uses 11 shared files, all now listed. `model-pool-core.ts` and `direct-batch-model.ts` are no longer built into it, so they are left out |
+| 3 | Say it where people look | ✅ done | helper-ok | `docs/deployment.md`, CI path filters |
 | 4 | Prove it live | ⬜ open | lead-only | none yet |
 
 - [ ] live proof

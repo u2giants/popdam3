@@ -69,9 +69,10 @@ test("a trial cap heartbeat never restores the pre-page cursor or progress", asy
     if(u.pathname.endsWith("/asset_tags"))return response([{id:ids[0]}]);
     if(u.pathname.endsWith("/rpc/update_bulk_operation")){
       const b=JSON.parse(String(init?.body));assert.equal(b.p_op_key,"ai-tag-parallel");assert.equal(b.p_only_if_status,"running");
-      const next={...b.p_op_state,state_revision:ops["ai-tag-parallel"].state_revision};ops["ai-tag-parallel"]=next;
-      if(b.p_expected_revision!==undefined)return response({ok:true,reason:"saved",operation:next,state_revision:next.state_revision});
-      pages++;return response(ops);
+      const stored=ops["ai-tag-parallel"];assert.equal(b.p_expected_revision,stored.state_revision);
+      const next={...b.p_op_state,state_revision:stored.state_revision!+1};ops["ai-tag-parallel"]=next;
+      if(next.cursor!==stored.cursor)pages++;
+      return response({ok:true,reason:"saved",operation:next,state_revision:next.state_revision,lease_receipt_issued:false});
     }
     return response([]);
   };
