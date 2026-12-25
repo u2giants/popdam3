@@ -23,10 +23,10 @@ A fresh session starts at the first open row.
 |---|------|-------|-----|----------|
 | 1 | Record the fault in tests | ✅ done | lead-only | `operation-turns.test.ts`: on the old code the 20-second and 12-minute cases failed with the waiting job at 0 batches, stopped 11 times and left interrupted |
 | 2 | Make turns fair and stop false "stale" reports | ✅ done | lead-only | `operation-turns.ts`, 5-minute turns; all worker tests pass with none edited |
-| 3 | Prove step 2 live | ⬜ open | lead-only | none yet |
-| 4 | Run jobs side by side, still set to one | ⬜ open | lead-only | none yet |
+| 3 | Prove step 2 live | ✅ done | lead-only | December 25, 2026, 1:00 to 1:53 AM EST, worker `bc919c96`: the nightly Style Group rebuild and PopSG tagging took turns (19 rebuild turns), both saved progress throughout, 0 jobs marked stale. Figures on issue 2104 |
+| 4 | Run jobs side by side, still set to one | ✅ done | lead-only | PR 2285: `WORKER_MAX_CONCURRENT_RUNS`, default 1; `operation-parallel.test.ts` |
 | 5 | Allow two at once and measure | ⬜ open | lead-only | none yet |
-| 6 | Correct the jobs guide | ⬜ open | helper-ok | none yet |
+| 6 | Correct the jobs guide | ✅ done | helper-ok | `docs/BULK_JOBS.md`, PRs 2278 and 2285; update it once more if step 5 changes the setting |
 
 - [ ] live proof
 
