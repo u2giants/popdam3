@@ -1150,6 +1150,10 @@ type ExistingAssetRow = {
   id: string;
   is_deleted: boolean | null;
   last_seen_at: string;
+  thumbnail_url: string | null;
+  quick_hash: string | null;
+  quick_hash_version: number | null;
+  content_sha256: string | null;
   style_group_id: string | null;
   style_groups: Record<string, unknown> | Record<string, unknown>[] | null;
 };
