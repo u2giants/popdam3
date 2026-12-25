@@ -13,7 +13,7 @@ import { WORKER_HEARTBEAT_KEY, WORKER_INSTANCE, type WorkerHeartbeat } from "./w
 /** Two missed one-minute heartbeats and a margin: a worker this quiet was killed. */
 export const PREVIOUS_WORKER_SILENT_MS = 150_000;
 /** Longer than Railway's drain time (.railway/railway.ts), after which the old worker is killed. */
-export const HANDOVER_LIMIT_MS = 8 * 60_000;
+export const HANDOVER_LIMIT_MS = 12 * 60_000;
 const HANDOVER_POLL_MS = 2_000;
 
 /** True while the stored heartbeat shows a different worker that may still be saving work. */

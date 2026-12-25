@@ -6,6 +6,8 @@ const state = vi.hoisted(() => ({ db: null as unknown as FailingDb, handler: nul
 vi.mock("../_shared/http-server.ts", () => ({ serve: (handler: (req: Request) => Promise<Response>) => (state.handler = handler) }));
 vi.mock("../_shared/service-client.ts", () => ({ serviceClient: () => state.db.client }));
 vi.mock("../_shared/supabase-js.ts", () => ({ createClient: () => state.db.client }));
+// The access check has its own tests (dam-access.test.ts); here the caller always passes it.
+vi.mock("../_shared/dam-gate.ts", () => ({ requireDamCaller: () => Promise.resolve({ userId: state.db.userId }) }));
 
 async function call(path: string, body?: Record<string, unknown>) {
   const response = await state.handler(
