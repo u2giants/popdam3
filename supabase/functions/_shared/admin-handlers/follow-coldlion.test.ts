@@ -6,8 +6,12 @@ const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")
 
 const setting: Row = { key: "FILES_FOLLOW_COLDLION", value: { leave_alone: { LEFT12ALONE: "reason" } } };
 
-function fakeDb(tables: Record<string, Row[]>, opts: { failTable?: string; beforeWrite?: () => void; submitted?: Row[]; noList?: boolean } = {}) {
+function fakeDb(
+  tables: Record<string, Row[]>,
+  opts: { failTable?: string; failTimes?: number; beforeWrite?: () => void; submitted?: Row[]; noList?: boolean } = {},
+) {
   const writes: { table: string; ids: unknown[] }[] = [];
+  let failuresLeft = opts.failTimes ?? Infinity;
   const from = (table: string) => {
     if (table === "admin_config") {
       return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: opts.noList ? null : setting, error: null }) }) }) };
@@ -26,7 +30,7 @@ function fakeDb(tables: Record<string, Row[]>, opts: { failTable?: string; befor
       order: () => chain,
       limit: (n: number) => (limit = n, chain),
       then: (resolve: (v: unknown) => void) => {
-        if (values && opts.failTable === table) return resolve({ data: null, error: { message: "boom" } });
+        if (values && opts.failTable === table && failuresLeft-- > 0) return resolve({ data: null, error: { message: "boom" } });
         if (values) opts.beforeWrite?.();
         const hit = tables[table].filter((r) => filters.every((f) => f(r))).slice(0, limit);
         if (values) {
@@ -155,6 +159,13 @@ describe("followColdlionLicensing", () => {
     expect(first).toMatchObject({ done: false, nextOffset: id(100), updated: 1, files_updated: 45 });
     expect(writes.filter((w) => w.table === "assets").map((w) => w.ids.length)).toEqual([10, 10, 10, 10, 5]);
     expect(await followColdlionLicensing({ after_id: id(100) }, db, deps({ SKU101: answer }))).toMatchObject({ done: true, updated: 1 });
+  });
+
+  it("tries a failed file write once more, so the files are not left behind", async () => {
+    const tables = { style_groups: [product(1, "SKU1")], assets: [file(11)] };
+    const { db } = fakeDb(tables, { failTable: "assets", failTimes: 1 });
+    expect(await followColdlionLicensing({}, db, deps({ SKU1: answer }))).toMatchObject({ updated: 1, files_updated: 1 });
+    expect(tables.assets[0].property_id).toBe("NEW-P");
   });
 
   it("reports a failed write and refuses a bad cursor", async () => {
