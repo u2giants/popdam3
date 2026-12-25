@@ -8,8 +8,8 @@
  * Base URL: https://<nas>:<port>/webapi/
  */
 
-import { statSync, writeFileSync, mkdirSync, openAsBlob } from "fs";
-import { dirname } from "path";
+import { statSync } from "fs";
+import { fetchWithLimit, uploadForm } from "./http";
 import { log } from "./logger";
 import { loadToken, storeToken, deleteToken } from "./credentials";
 
@@ -39,7 +39,7 @@ export async function login(config: SynologyConfig): Promise<string> {
     `&passwd=${encodeURIComponent(config.password)}` +
     `&session=FileStation&format=sid`;
 
-  const res = await fetch(url);
+  const res = await fetchWithLimit(url);
   const json = await res.json() as { success?: boolean; error?: { code?: unknown }; data?: { sid?: string } };
   if (!json.success) {
     throw new Error(`Synology login failed: error code ${json.error?.code}`);
@@ -59,7 +59,7 @@ export async function login(config: SynologyConfig): Promise<string> {
 export async function logout(config: SynologyConfig): Promise<void> {
   const sid = await loadToken(SID_KEY);
   if (!sid) return;
-  await fetch(
+  await fetchWithLimit(
     `${apiBase(config)}/auth.cgi?api=SYNO.API.Auth&version=1&method=logout&session=FileStation&_sid=${sid}`,
   ).catch(() => {/* best-effort */});
   await deleteToken(SID_KEY);
@@ -119,27 +119,39 @@ async function uploadChunked(
   // Synology File Station supports multipart upload via SYNO.FileStation.Upload
   const uploadUrl = `${apiBase(config)}/entry.cgi`;
 
-  const formData = new FormData();
-  formData.append("api", "SYNO.FileStation.Upload");
-  formData.append("version", "2");
-  formData.append("method", "upload");
-  formData.append("path", destFolder);
-  formData.append("create_parents", "true");
-  formData.append("overwrite", "true");
-  formData.append("_sid", sid);
-
-  const blob = await openAsBlob(localPath);
-  formData.append("file", blob, destFilename);
-
   onProgress?.({ bytesUploaded: 0, totalBytes, percent: 0 });
+  let lastPercent = 0;
 
-  const res = await fetch(uploadUrl, {
-    method: "POST",
-    body: formData,
+  const answer = await uploadForm({
+    url: uploadUrl,
     headers: { Cookie: `id=${sid}` },
+    fields: {
+      api: "SYNO.FileStation.Upload",
+      version: "2",
+      method: "upload",
+      path: destFolder,
+      create_parents: "true",
+      overwrite: "true",
+      _sid: sid,
+    },
+    filePath: localPath,
+    fileName: destFilename,
+    fileSize: totalBytes,
+    onBytesSent: (bytesUploaded) => {
+      // 100 means the file server confirmed the upload, so stop at 99 until then.
+      const percent = Math.min(99, Math.floor((bytesUploaded / totalBytes) * 100));
+      if (percent === lastPercent) return;
+      lastPercent = percent;
+      onProgress?.({ bytesUploaded, totalBytes, percent });
+    },
   });
 
-  const json = await res.json() as { success?: boolean; error?: { code?: number } };
+  let json: { success?: boolean; error?: { code?: number } };
+  try {
+    json = JSON.parse(answer.body);
+  } catch {
+    throw new Error(`Synology upload failed: unexpected answer (${answer.status})`);
+  }
   if (!json.success) {
     // Session may have expired — clear cached SID and let caller retry
     if (json.error?.code === 119 || json.error?.code === 105) {
@@ -168,7 +180,7 @@ async function renameFile(
     _sid: sid,
   });
 
-  const res = await fetch(url, {
+  const res = await fetchWithLimit(url, {
     method: "POST",
     body,
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -177,30 +189,4 @@ async function renameFile(
   if (!json.success) {
     throw new Error(`Synology rename failed: error code ${json.error?.code}`);
   }
-}
-
-// ── Download ──────────────────────────────────────────────────────────────────
-
-export async function downloadFile(
-  config: SynologyConfig,
-  shareName: string,
-  remotePath: string,
-  localDestPath: string,
-): Promise<void> {
-  const sid = await login(config);
-  const fullRemotePath = `/${shareName}/${remotePath}`.replace(/\/\//g, "/");
-
-  const url =
-    `${apiBase(config)}/entry.cgi` +
-    `?api=SYNO.FileStation.Download&version=2&method=download` +
-    `&path=${encodeURIComponent(fullRemotePath)}&mode=download&_sid=${sid}`;
-
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`Synology download failed: ${res.status}`);
-
-  mkdirSync(dirname(localDestPath), { recursive: true });
-
-  const buf = Buffer.from(await res.arrayBuffer());
-  writeFileSync(localDestPath, buf);
-  log.info(`Downloaded ${fullRemotePath} → ${localDestPath}`);
 }

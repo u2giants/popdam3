@@ -71,7 +71,7 @@ import { persistDamRenderCompletion } from "../_shared/dam-render-completion.ts"
 import { okOrThrow, rowOrThrow } from "../_shared/db-result.ts";
 import { claimFor, current, finish, heldBy, progress } from "../_shared/agent-requests.ts";
 import { writeWithRetry } from "../_shared/sg-render-completion.ts";
-import { optionalNumber, optionalString, requireCanonicalRelativePath, requireExactString, requireNumber, requireString } from "../_shared/validators.ts";
+import { optionalNumber, optionalString, requireCanonicalRelativePath, requireExactString, requireString } from "../_shared/validators.ts";
 import { findPagedMoveCandidate } from "../_shared/move-candidates.ts";
 import { type FileIdentity, moveMatchTier } from "../_shared/file-identity.ts";
 import { type DerivedMetadata, deriveMetadataFromPath, getCachedConfig } from "../_shared/metadata-derivation.ts";
@@ -92,7 +92,7 @@ import {
 import { poolFromCentral } from "../_shared/central-pool.ts";
 import { pdfVisionModels, pdfVisionModelToRun } from "../_shared/pdf-vision-models.ts";
 import { parsePdfSheetFields } from "../_shared/pdf-sheet-fields.ts";
-import { assertPopSgPdfVisionLease, transcribePopSgPdfPage, validatePopSgPdfPage } from "../_shared/popsg-pdf-vision.ts";
+import { assertPopSgPdfVisionLease, openRouterPdfModel, transcribePdfPageAlongRoute, validatePopSgPdfPage } from "../_shared/popsg-pdf-vision.ts";
 import {
   buildSgCrawlCompletionUpdate,
   buildSgIngestCompletionUpdate,
@@ -1739,71 +1739,6 @@ async function handleUpdateAsset(body: Record<string, unknown>) {
   return json({ ok: true, asset_id: assetId });
 }
 
-// ── Route: move-asset ───────────────────────────────────────────────
-
-async function handleMoveAsset(body: Record<string, unknown>) {
-  const assetId = requireString(body, "asset_id");
-  const newRelativePath = requireCanonicalRelativePath(
-    body,
-    "new_relative_path",
-  );
-  const newFilename = optionalString(body, "filename");
-
-  const db = serviceClient();
-
-  const { data: asset, error: fetchError } = await db
-    .from("assets")
-    .select("relative_path, filename, style_group_id")
-    .eq("id", assetId)
-    .single();
-
-  if (fetchError || !asset) return err("Asset not found", 404);
-
-  const derived = await deriveMetadataFromPath(newRelativePath, db);
-  const resolvedFilename = newFilename || asset.filename;
-  const parsed = await parseSku(resolvedFilename);
-  const licensing = await resolveAuthoritativeLicensing(db, derived.is_licensed, parsed);
-  if (licensing.is_licensed != null) derived.is_licensed = licensing.is_licensed;
-
-  const moveUpdates: Record<string, unknown> = {
-    relative_path: newRelativePath,
-    filename: resolvedFilename,
-    workflow_status: derived.workflow_status,
-    is_licensed: derived.is_licensed,
-    licensor_id: licensing.licensor_id,
-    property_id: licensing.property_id,
-    licensor_code: licensing.licensor_code,
-    licensor_name: licensing.licensor_name,
-    property_code: licensing.property_code,
-    property_name: licensing.property_name,
-    last_seen_at: new Date().toISOString(),
-  };
-  // Before the move: once the new path is saved, a repeat no longer sees a move.
-  okOrThrow(
-    await db.from("asset_path_history").insert({
-      asset_id: assetId,
-      old_relative_path: asset.relative_path,
-      new_relative_path: newRelativePath,
-    }),
-    "the file's earlier path",
-  );
-  const { error: updateError } = await db
-    .from("assets")
-    .update(moveUpdates)
-    .eq("id", assetId);
-
-  if (updateError) return err(updateError.message, 500);
-
-  // A move changes the path-to-SKU derivation: reconcile the style group to
-  // the new path (assign, or clear when the path yields no SKU), the same way
-  // move detection does during ingestion.
-  await assignToStyleGroup(newRelativePath, assetId, buildSkuFields(parsed, licensing), derived, licensing, db, {
-    styleGroupId: (asset.style_group_id as string | null) ?? null,
-  });
-
-  return json({ ok: true, asset_id: assetId, licensing });
-}
-
 // ── Route: scan-progress ────────────────────────────────────────────
 
 async function handleScanProgress(body: Record<string, unknown>, agentId: string) {
@@ -1934,27 +1869,6 @@ function synthesizeScanFailure(counters: Record<string, unknown> | undefined, cu
   }
 
   return "Scan failed before the agent reported a detailed cause. This usually means the bridge-agent process stopped abruptly or an older agent build omitted the error field.";
-}
-
-// ── Route: ingestion-progress ───────────────────────────────────────
-
-async function handleIngestionProgress(body: Record<string, unknown>) {
-  const processed = requireNumber(body, "processed");
-  const total = requireNumber(body, "total");
-
-  const db = serviceClient();
-  const { error } = await db.from("admin_config").upsert({
-    key: "INGESTION_PROGRESS",
-    value: {
-      processed,
-      total,
-      updated_at: new Date().toISOString(),
-    },
-    updated_at: new Date().toISOString(),
-  });
-
-  if (error) return err(error.message, 500);
-  return json({ ok: true });
 }
 
 // ── Route: queue-render ─────────────────────────────────────────────
@@ -2142,11 +2056,11 @@ async function refreshGroupCover(db: ReturnType<typeof serviceClient>, assetId: 
 
 // ── Route: complete-render ──────────────────────────────────────────
 
-// When its success report gets a 5xx, the Windows agent next reports the same job as
-// failed and quotes that answer. The render itself worked, so leave the job claimed:
+// When its success report gets a 5xx or no answer in time, the Windows agent next
+// reports the same job as failed and quotes that. The render itself worked, so leave the job claimed:
 // its lease expires and it is claimed again, up to the attempt limit.
 function quotesFailedCompletion(success: boolean, errorMsg: string | null | undefined): boolean {
-  return !success && /^agent-api complete-(sg-)?render returned 5\d\d\b/.test(errorMsg ?? "");
+  return !success && /^agent-api complete-(sg-)?render (returned 5\d\d\b|did not answer within )/.test(errorMsg ?? "");
 }
 
 async function handleCompleteRender(body: Record<string, unknown>) {
@@ -2285,73 +2199,6 @@ async function handleTriggerScan(_body: Record<string, unknown>) {
   return json({ ok: true, request_id: requestId });
 }
 
-// ── Route: claim ────────────────────────────────────────────────────
-
-async function handleClaim(body: Record<string, unknown>, agentId: string) {
-  const batchSize = optionalNumber(body, "batch_size") ?? 5;
-
-  const db = serviceClient();
-  const { data, error } = await db.rpc("claim_jobs", {
-    p_agent_id: agentId,
-    p_batch_size: batchSize,
-  });
-
-  if (error) return err(error.message, 500);
-  return json({ ok: true, jobs: data });
-}
-
-// ── Route: complete ─────────────────────────────────────────────────
-
-async function handleComplete(body: Record<string, unknown>) {
-  const jobId = requireString(body, "job_id");
-  const success = body.success === true;
-  const errorMessage = optionalString(body, "error_message");
-
-  const db = serviceClient();
-  const { error } = await db
-    .from("processing_queue")
-    .update({
-      status: success ? "completed" : "failed",
-      completed_at: new Date().toISOString(),
-      error_message: errorMessage,
-    })
-    .eq("id", jobId);
-
-  if (error) return err(error.message, 500);
-  return json({ ok: true });
-}
-
-// ── Route: reset-stale ──────────────────────────────────────────────
-
-async function handleResetStale(body: Record<string, unknown>) {
-  const timeoutMinutes = optionalNumber(body, "timeout_minutes") ?? 30;
-
-  const db = serviceClient();
-  const { data, error } = await db.rpc("reset_stale_jobs", {
-    p_timeout_minutes: timeoutMinutes,
-  });
-
-  if (error) return err(error.message, 500);
-  return json({ ok: true, reset_count: data });
-}
-
-// ── Route: set-scan-roots ───────────────────────────────────────────
-
-async function handleSetScanRoots(
-  body: Record<string, unknown>,
-  agentId: string,
-) {
-  const scanRoots = body.scan_roots;
-  if (!Array.isArray(scanRoots)) {
-    return err("scan_roots must be an array");
-  }
-
-  const saved = await changeAgentRecord(serviceClient(), "set-scan-roots", agentId, { set: { scan_roots: scanRoots } });
-  if (saved instanceof Response) return saved;
-
-  return json({ ok: true });
-}
-
 // ── Route: get-scan-roots ───────────────────────────────────────────
 
 async function handleGetScanRoots(agentId: string) {
@@ -2369,29 +2216,6 @@ async function handleGetScanRoots(agentId: string) {
 
   const metadata = (agent.metadata as Record<string, unknown>) || {};
   return json({ ok: true, scan_roots: metadata.scan_roots || [] });
-}
-
-// ── Route: get-config ───────────────────────────────────────────────
-
-async function handleGetConfig(body: Record<string, unknown>, agentType: string) {
-  const keys = body.keys;
-  const db = serviceClient();
-
-  // Agents may only read the keys their type is entitled to; an empty list
-  // must never dump the whole admin_config table (provider secrets included).
-  if (!Array.isArray(keys) || keys.length === 0) return err("keys required");
-  const allowed = new Set(getConfigKeysForAgent(agentType));
-  const requested = (keys as unknown[]).filter((k): k is string => typeof k === "string" && allowed.has(k));
-  if (requested.length === 0) return json({ ok: true, config: {} });
-
-  const { data, error } = await db.from("admin_config").select("key, value").in("key", requested);
-  if (error) return err(error.message, 500);
-
-  const config: Record<string, unknown> = {};
-  for (const row of data || []) {
-    config[row.key] = row.value;
-  }
-  return json({ ok: true, config });
 }
 
 // ── Route: report-path-test ─────────────────────────────────────────
@@ -2668,52 +2492,6 @@ async function handleCheckChanged(body: Record<string, unknown>) {
     existing_content_identities: existingContentIdentities,
     existing_thumbnails: existingThumbnails,
   });
-}
-
-// ── Route: save-checkpoint ───────────────────────────────────────────
-
-async function handleSaveCheckpoint(body: Record<string, unknown>, agentId: string) {
-  const sessionId = requireString(body, "session_id");
-  const lastCompletedDir = requireString(body, "last_completed_dir");
-
-  const db = serviceClient();
-  const { error } = await db
-    .from("admin_config")
-    .upsert({
-      key: "SCAN_CHECKPOINT",
-      value: {
-        session_id: sessionId,
-        last_completed_dir: lastCompletedDir,
-        saved_at: new Date().toISOString(),
-        agent_id: agentId,
-      },
-      updated_at: new Date().toISOString(),
-    }, { onConflict: "key" });
-
-  if (error) return err(error.message, 500);
-  return json({ ok: true });
-}
-
-// ── Route: get-checkpoint ───────────────────────────────────────────
-
-async function handleGetCheckpoint(agentId: string) {
-  const db = serviceClient();
-  const { data, error } = await db
-    .from("admin_config")
-    .select("value")
-    .eq("key", "SCAN_CHECKPOINT")
-    .maybeSingle();
-
-  if (error) return err(error.message, 500);
-  if (!data) return json({ ok: true, checkpoint: null });
-
-  const checkpoint = data.value as Record<string, unknown>;
-  // Only return checkpoint if it belongs to this agent
-  if (checkpoint.agent_id !== agentId) {
-    return json({ ok: true, checkpoint: null });
-  }
-
-  return json({ ok: true, checkpoint });
 }
 
 // ── Route: clear-checkpoint ─────────────────────────────────────────
@@ -4000,10 +3778,13 @@ async function transcribeConfiguredPdfPage(
   if (!Array.isArray(central.runtime?.assignments)) return err("PDF transcription settings could not be read", 503);
   const model = pdfVisionModelToRun(pdfVisionModels(central.runtime.assignments), body.model);
   if (!model) return err("PDF transcription requires a model selected in Settings", 403);
-  const poolRefusal = modelPoolRefusal(model, poolFromCentral(central.runtime.pool, [model]));
+  const pool = poolFromCentral(central.runtime.pool, [model]);
+  const poolRefusal = modelPoolRefusal(model, pool);
   if (poolRefusal) return err(`MODEL_NOT_IN_POOL: ${poolRefusal}`, 403);
-  const apiKey = central.keys.get("meta") ?? "";
-  if (!apiKey) return err(centralKeyError("meta", central.status.meta), 502);
+  const metaKeys = ["meta", "meta-backup"].flatMap((id) => central.keys.get(id) ?? []);
+  if (!metaKeys.length) return err(centralKeyError("meta", central.status.meta), 502);
+  // Unticking the OpenRouter copy of the model in the Model Pool removes that step.
+  const openRouter = modelPoolRefusal(openRouterPdfModel(model), pool) ? undefined : central.keys.get("openrouter");
   if (backfill) {
     // Backfill renders page zero only. Reserve each selected model once, including a distinct fallback.
     const files = backfill.claimed_files as Record<string, string[]>;
@@ -4014,7 +3795,7 @@ async function transcribeConfiguredPdfPage(
     if (refusal) return refusal;
   }
   try {
-    return { text: await transcribePopSgPdfPage(model, apiKey, body.image_base64 as string) };
+    return { text: await transcribePdfPageAlongRoute(model, { meta: metaKeys, openRouter }, body.image_base64 as string) };
   } catch (error) {
     return err((error as Error).message, 502);
   }
@@ -5031,6 +4812,11 @@ async function handleReportCheckinVerification(body: Record<string, unknown>) {
   });
 }
 
+/** No program is known to send these. If this line stays out of the logs, #2108 removes them. */
+function logUnexpectedCaller(action: string, agentId = "not signed in") {
+  console.warn(`[agent-api] unexpected caller of "${action}" from agent ${agentId}`);
+}
+
 corsServe(async (req: Request) => {
   if (req.method !== "POST") {
     return err("Method not allowed", 405);
@@ -5057,6 +4843,7 @@ corsServe(async (req: Request) => {
 
     // Bootstrap / pair don't require x-agent-key (unauthenticated pairing routes)
     if (action === "bootstrap") {
+      logUnexpectedCaller(action);
       return await handleBootstrap(body);
     }
     if (action === "pair") {
@@ -5065,6 +4852,7 @@ corsServe(async (req: Request) => {
 
     // Deploy webhook — authenticated via x-deploy-key header
     if (action === "notify-build") {
+      logUnexpectedCaller(action);
       return await handleNotifyBuild(body, req);
     }
 
@@ -5090,12 +4878,8 @@ corsServe(async (req: Request) => {
         return await handleRetireStaleAsset(body);
       case "update-asset":
         return await handleUpdateAsset(body);
-      case "move-asset":
-        return await handleMoveAsset(body);
       case "scan-progress":
         return await handleScanProgress(body, agentId);
-      case "ingestion-progress":
-        return await handleIngestionProgress(body);
       case "queue-render":
         return await handleQueueRender(body);
       case "claim-render":
@@ -5103,19 +4887,11 @@ corsServe(async (req: Request) => {
       case "complete-render":
         return await handleCompleteRender(body);
       case "trigger-scan":
+        logUnexpectedCaller(action, agentId);
         return await handleTriggerScan(body);
-      case "claim":
-        return await handleClaim(body, agentId);
-      case "complete":
-        return await handleComplete(body);
-      case "reset-stale":
-        return await handleResetStale(body);
-      case "set-scan-roots":
-        return await handleSetScanRoots(body, agentId);
       case "get-scan-roots":
+        logUnexpectedCaller(action, agentId);
         return await handleGetScanRoots(agentId);
-      case "get-config":
-        return await handleGetConfig(body, agentType);
       case "report-path-test":
         return await handleReportPathTest(body);
       case "report-dir-browse":
@@ -5134,10 +4910,6 @@ corsServe(async (req: Request) => {
         return await handleRetireMissingAssets(body);
       case "check-changed":
         return await handleCheckChanged(body);
-      case "save-checkpoint":
-        return await handleSaveCheckpoint(body, agentId);
-      case "get-checkpoint":
-        return await handleGetCheckpoint(agentId);
       case "clear-checkpoint":
         return await handleClearCheckpoint();
       // get-latest-build handled above (before auth)
@@ -5232,6 +5004,7 @@ corsServe(async (req: Request) => {
       case "report-checkin-verification":
         return await handleReportCheckinVerification(body);
       default:
+        console.warn(`[agent-api] refused unknown action ${JSON.stringify(String(action).slice(0, 64))} from agent ${agentId}`);
         return err(`Unknown action: ${action}`, 404);
     }
   } catch (e) {

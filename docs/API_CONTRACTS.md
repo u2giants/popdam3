@@ -9,7 +9,9 @@ read-when: changing a message between the server and an agent
 
 The request and reply of every agent message are described once, in `supabase/functions/_shared/agent-contract.ts`. This guide lists those messages and holds the rules that a type cannot say. `supabase/functions/_shared/agent-contract.test.ts` fails when the running server, the agents' own code, that file and the table below name different messages.
 
-The server and the agents do not use the types yet, so no test catches a wrong field (#2108, steps 3 to 5). The server checks the fields it needs with the helpers in `supabase/functions/_shared/validators.ts`. No program here uses Zod.
+When an agent version is released, add it to `supabase/functions/_shared/installed-agent-examples.ts`: what it sends and the reply fields it reads. `installed-agents.test.ts` then fails when a server change would break it.
+
+So far only the TIFF messages use the types on the server, and no agent does (#2108, steps 3 and 4). The server checks the fields it needs with the helpers in `supabase/functions/_shared/validators.ts`. No program here uses Zod.
 
 ---
 
@@ -103,16 +105,7 @@ This table is made from `agent-contract.ts`. Change that file, then run the test
 | `report-checkin-verification` | bridge | agent key | Report whether the file arrived |
 | `claim-factory-approval-forms` | windows | agent key, `windows-render` only | Take factory approval forms to read |
 | `complete-factory-approval-form` | windows | agent key, `windows-render` only | Report what a form says |
-| `save-checkpoint` | no known caller | agent key | Store how far a scan got |
-| `get-checkpoint` | no known caller | agent key | Read the agent's own checkpoint |
-| `claim` | no known caller | agent key | Take jobs from the old processing queue |
-| `complete` | no known caller | agent key | Report a job of the old processing queue |
-| `get-config` | no known caller | agent key | Read named settings |
 | `get-scan-roots` | no known caller | agent key | Read the scan folders in the agent's record |
-| `set-scan-roots` | no known caller | agent key | Store scan folders in the agent's record |
-| `ingestion-progress` | no known caller | agent key | Store intake progress |
-| `move-asset` | no known caller | agent key | Move one record to a new path |
-| `reset-stale` | no known caller | agent key | Free stuck jobs of the old processing queue |
 | `trigger-scan` | no known caller | agent key | Ask for a scan |
 <!-- agent-messages:end -->
 

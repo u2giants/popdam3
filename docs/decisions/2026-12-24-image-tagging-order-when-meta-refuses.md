@@ -1,5 +1,5 @@
 ---
-summary: "Owner ruling: when Meta refuses, image tagging tries the second Meta key, then OpenRouter, then the backup model, automatically, in PopDAM and PopSG."
+summary: "Owner ruling: when Meta refuses, every job on a Meta model tries the second Meta key, then OpenRouter, then the backup model, automatically."
 kind: decision
 status: current
 read-when: changing which model or key tags images, when the backup model may be used, or what happens when Meta refuses
@@ -31,6 +31,16 @@ When Meta refuses for a key, billing or limit reason (HTTP 401, 402, 403 or 429)
 - Attempts that the refusals of December 24, 2026 used up are given back.
 
 Choosing the key and model and noting a refusal is one shared step. Saving stays separate, because the two libraries store tags differently. A run started by an administrator keeps the models named in its own settings.
+
+## Every other job follows the same order
+
+**Date:** 2026-12-25, about 8:49 AM EST ([#2467](https://github.com/u2giants/popdam3/issues/2467)). Albert was asked (Q135) which order to use when Meta refuses the account. He said: "A, do that everywhere". A means the four steps above, with step 3 only on hosts that keep no text.
+
+- Style group profiles, Rich PDF extraction, short item descriptions, item sorting one at a time, and PDF page reading for the office agents follow it.
+- Every OpenRouter call for a `meta/` model asks for `zdr: true` and `data_collection: deny`, and never goes to Straitly.
+- The saved result names the model that answered. The office agents save only the text of a page.
+- A job without a backup in the POP Admin Portal stops after step 3 and reports it.
+- One shared step does this in the worker: `metaRoutedCompletion` in `meta-refusal.ts`. PDF pages use `transcribePdfPageAlongRoute` in `supabase/functions/_shared/popsg-pdf-vision.ts`, which has no memory between calls and so asks both keys each time.
 
 This adds to the rulings of 2026-11-26 and 2026-11-27, which allow the backup when the main model returns too few tags or fails on two different endpoints. Those still apply.
 

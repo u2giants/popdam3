@@ -20,6 +20,7 @@ import { logger } from "./logger.js";
 import { classifyOpenRouterError, currentOpenRouterTask, recordOpenRouterCall, recordOpenRouterRetry } from "./openrouter-call-log.js";
 import { getDirectOpenAiRouting, getOpenAiRouting, isOpenAiDirectModel, isOpenAiModel, openAiDirectModelId } from "./openai-route.js";
 import { isZaiModel, zaiCodingOnly, zaiCodingOnlyCompletion } from "./zai-coding.js";
+import { REASONING_TOKEN_RESERVE } from "./meta-model-api.js";
 import { getStraitlyApiKey, straitlyRouting } from "./provider-api-key.js";
 import { isStraitlyForcedModel, straitlyModelId } from "./straitly-route.js";
 import { getModelRoute, hasCentralRoute, isCreditExhaustedError, modelFamily, runOnRoute, type RouteEndpoint } from "./ai-endpoint-route.js";
@@ -91,7 +92,12 @@ export function resetOpenRouterLimitForTests(): void {
 export function isStraitlyModel(model: string): boolean {
   if (isStraitlyForcedModel(model)) return true;
   const m = model.trim().toLowerCase();
-  return !m.startsWith("openai/") && !m.startsWith("anthropic/");
+  return !m.startsWith("openai/") && !m.startsWith("anthropic/") && !isMetaOnOpenRouter(m);
+}
+
+/** Meta's own models as OpenRouter names them. Owner ruling 2026-12-25 (Q135): only on hosts that keep no text. */
+function isMetaOnOpenRouter(model: string): boolean {
+  return /^meta\//i.test(model.trim());
 }
 
 /** OpenRouter-shaped request → Straitly request (bare model id, no OpenRouter routing fields). */
@@ -156,6 +162,9 @@ export interface ChatCompletionRequest {
     ignore?: string[];
     quantizations?: string[];
     sort?: "price" | "throughput" | "latency";
+    /** Only hosts that keep no text. */
+    zdr?: boolean;
+    data_collection?: "allow" | "deny";
   };
   response_format?: {
     type: "json_object";
@@ -352,6 +361,8 @@ export interface OpenRouterProviderInfo {
   attempts?: OpenRouterAttempt[];
   routerMetadata?: unknown;
   headers?: Record<string, string>;
+  /** The model that answered, when a call moved to another route (meta-refusal.ts). */
+  routedModel?: string;
 }
 
 type RouterEndpointMetadata = Record<string, unknown>;
@@ -887,7 +898,12 @@ async function chatCompletionUnlogged(
     }
     const directive = await getProviderRegistryDirective(request.model, scopes);
     if (!directive.loaded) throw new OpenRouterError(503, PROVIDER_REGISTRY_UNAVAILABLE);
-    const mergedProvider = mergeProviderWithRegistry(request.provider, directive);
+    let mergedProvider = mergeProviderWithRegistry(request.provider, directive);
+    if (isMetaOnOpenRouter(request.model)) {
+      mergedProvider = { ...mergedProvider, zdr: true, data_collection: "deny" };
+      // The model's thinking counts against max_tokens, so leave the same room as the direct call.
+      if (request.max_tokens !== undefined) request = { ...request, max_tokens: request.max_tokens + REASONING_TOKEN_RESERVE };
+    }
     const tips = directive.requestTips;
     let nextRequest: ChatCompletionRequest = { ...request, provider: mergedProvider };
     if (tips.image_as_base64) {

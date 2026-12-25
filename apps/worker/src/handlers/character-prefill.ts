@@ -17,6 +17,7 @@
  * admin_config.CHARACTER_PREFILL = {"enabled": true, "since": "2026-12-01"}.
  */
 import { requireCentralModels } from "../shared-ai-config.js";
+import { isStopping, trackBackgroundWork } from "../shutdown.js";
 import { db } from "../supabase.js";
 import { logger } from "../logger.js";
 import { getOpenRouterApiKey } from "../openrouter-key.js";
@@ -232,6 +233,7 @@ export async function suggestCharacters(deps: CharacterPrefillDeps = defaultDeps
   const apiKey = await deps.apiKey();
   if (!apiKey) throw new Error("No OpenRouter key is configured");
   for (let i = 0; i < styles.length; i += CONCURRENCY) {
+    if (isStopping()) break;
     await Promise.all(styles.slice(i, i + CONCURRENCY).map(async (style) => {
       try {
         const names = [...askableCharacters(style.candidates).keys()];
@@ -263,7 +265,7 @@ export function maybeSuggestCharacters(run: () => Promise<unknown> = suggestChar
   if (inFlight || now - lastCheckAt < CHECK_MS) return false;
   lastCheckAt = now;
   inFlight = true;
-  void Promise.resolve().then(run)
+  void trackBackgroundWork(Promise.resolve().then(run))
     .catch((error) => logger.warn("character-prefill: check failed", { error: error instanceof Error ? error.message : String(error) }))
     .finally(() => { inFlight = false; });
   return true;
