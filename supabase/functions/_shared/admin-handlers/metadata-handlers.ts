@@ -12,12 +12,9 @@ import { loadAuthoritativeLicensingMaps, resolveAuthoritativeLicensing } from ".
 // ── Route: reprocess-asset-metadata ─────────────────────────────────
 
 /**
- * Fill-only licensing mode. Used after new licensor/property codes land in
- * master data: walks only licensed assets whose licensor_id is still NULL, by
- * id keyset (rows leaving the set cannot shift the cursor), and writes ONLY
- * licensing columns that are currently NULL. It never touches SKU/MG fields,
- * is_licensed, workflow_status, or any non-null value, and every UPDATE is
- * guarded on licensor_id still being NULL so concurrent writers win.
+ * Revisit incomplete licensing by id, including files that predate their
+ * ColdLion item. Only ColdLion can promote an unlicensed file. Preserve
+ * existing licensing details and any concurrent edits.
  */
 export const FILL_MISSING_LICENSING_MODE = "fill-missing-licensing";
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -47,8 +44,7 @@ export async function fillMissingLicensing(body: Record<string, unknown>, db: an
   let query = db.from("assets")
     .select(`id, filename, file_created_at, is_licensed, ${LICENSING_COLUMNS.join(", ")}`)
     .eq("is_deleted", false)
-    .eq("is_licensed", true)
-    .is("licensor_id", null);
+    .or("is_licensed.eq.false,licensor_id.is.null,property_id.is.null");
   if (createdAfter) query = query.gte("created_at", createdAfter);
   if (after) query = query.gt("id", after);
   const { data: assets, error } = await query.order("id").limit(batchSize);
@@ -66,22 +62,28 @@ export async function fillMissingLicensing(body: Record<string, unknown>, db: an
   let unresolvedLicensor = 0;
   let unresolvedProperty = 0;
   for (const { asset, parsed: p } of parsed) {
-    const r = await deps.resolve(db, true, p, maps);
+    const r = await deps.resolve(db, asset.is_licensed === true, p, maps);
+    if (asset.is_licensed !== true && r.is_licensed !== true) continue;
+    if (asset.licensor_id !== null && asset.licensor_id !== r.licensor_id) continue;
+    const updates: Record<string, unknown> = {};
+    if (asset.is_licensed !== true) updates.is_licensed = true;
     if (r.unresolved_licensor || !r.licensor_id) {
       unresolvedLicensor++;
-      continue;
-    }
-    if (r.unresolved_property) unresolvedProperty++;
-    const updates: Record<string, unknown> = {};
-    for (const col of LICENSING_COLUMNS) {
-      const next = (r as unknown as Record<string, unknown>)[col];
-      if (asset[col] === null && next !== null && next !== undefined) updates[col] = next;
+    } else {
+      if (r.unresolved_property) unresolvedProperty++;
+      for (const col of LICENSING_COLUMNS) {
+        const next = r[col];
+        if (asset[col] === null && next !== null && next !== undefined) updates[col] = next;
+      }
     }
     if (Object.keys(updates).length === 0) continue;
-    // Guard every written column (and licensor_id) on still being NULL, so a
-    // concurrent writer to any licensing field wins instead of being overwritten.
-    let guarded = db.from("assets").update(updates).eq("id", asset.id).is("licensor_id", null);
-    for (const col of Object.keys(updates)) if (col !== "licensor_id") guarded = guarded.is(col, null);
+    // A property must still belong to the same licensor when we write.
+    let guarded = db.from("assets").update(updates).eq("id", asset.id)
+      .is("is_licensed", asset.is_licensed);
+    guarded = asset.licensor_id === null
+      ? guarded.is("licensor_id", null)
+      : guarded.eq("licensor_id", asset.licensor_id);
+    for (const col of LICENSING_COLUMNS) if (col !== "licensor_id" && col in updates) guarded = guarded.is(col, null);
     const { data: written, error: updateErr } = await guarded.select("id");
     // A failed row must fail the batch so the worker retries it, never skip it.
     if (updateErr) throw new Error(`asset ${asset.id}: ${updateErr.message}`);
