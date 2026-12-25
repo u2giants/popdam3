@@ -86,10 +86,11 @@ describe("canonical licensor/property contract", () => {
     for (const path of usageReaders) expect(read(path), path).not.toContain('.schema("dam")');
   });
 
-  it("no app code references the retired shared lists (popcre/shared-db#6996)", () => {
+  it("no app code references the retired shared lists (popcre/shared-db#6996, #8187)", () => {
     const root = process.cwd();
     const retired = [
       /\bpublic\.(?:characters|properties|licensors|dam_character_catalog)\b/,
+      /\basset_licensor_characters\b/,
       /\bcharacter_core_map\b/,
       /\bdam_character_catalog\b/,
       /\brequiredLegacyCharacterIds\b/,

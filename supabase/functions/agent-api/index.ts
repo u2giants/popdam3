@@ -1664,14 +1664,16 @@ async function handleRetireStaleAsset(body: Record<string, unknown>) {
     }
   }
 
-  for (const table of ["asset_characters", "asset_licensor_characters"]) {
-    const { count, error } = await db.from(table).select("asset_id", { count: "exact", head: true }).eq("asset_id", survivorId);
-    if (error) return err(error.message, 500);
-    if (count) continue;
-    const { data: links, error: linkError } = await db.from(table).select("*").eq("asset_id", staleId);
+  const { count: survivorCharCount, error: survivorCharError } = await db
+    .from("asset_characters")
+    .select("asset_id", { count: "exact", head: true })
+    .eq("asset_id", survivorId);
+  if (survivorCharError) return err(survivorCharError.message, 500);
+  if (!survivorCharCount) {
+    const { data: links, error: linkError } = await db.from("asset_characters").select("*").eq("asset_id", staleId);
     if (linkError) return err(linkError.message, 500);
     if (links?.length) {
-      const { error: insertError } = await db.from(table).insert(
+      const { error: insertError } = await db.from("asset_characters").insert(
         links.map((l: Record<string, unknown>) => ({ ...l, asset_id: survivorId })),
       );
       if (insertError) return err(insertError.message, 500);
