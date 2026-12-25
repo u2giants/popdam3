@@ -1,4 +1,5 @@
 import { type IngestionRule, normalizeIngestionRules, validateIngestionRuleValue } from "../ingestion-rules.ts";
+import type { Json, TypedClient } from "../typed-client.ts";
 
 export const INGESTION_RULES_KEY = "INGESTION_RULES";
 const HISTORY_LIMIT = 50;
@@ -18,8 +19,7 @@ interface StoredValue {
   history: HistoryEntry[];
 }
 
-// deno-lint-ignore no-explicit-any
-type Db = any;
+type Db = TypedClient;
 
 function parseStored(value: unknown): StoredValue {
   const v = value && typeof value === "object" ? value as Record<string, unknown> : {};
@@ -87,7 +87,7 @@ export async function saveIngestionRules(
     }, ...current.history].slice(0, HISTORY_LIMIT),
   };
 
-  const write = { value: next, updated_at: now, updated_by: userId };
+  const write = { value: next as unknown as NonNullable<Json>, updated_at: now, updated_by: userId };
   const result = row
     ? await db.from("admin_config").update(write).eq("key", INGESTION_RULES_KEY).eq("updated_at", row.updated_at).select("key")
     : await db.from("admin_config").insert({ key: INGESTION_RULES_KEY, ...write }).select("key");
