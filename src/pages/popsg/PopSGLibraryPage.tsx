@@ -582,6 +582,7 @@ function GuideDetailSheet({
 }) {
   const { data: files = [], isLoading, error: filesError } = useQuery({
     queryKey: ["popsg", "guide-files", group?.group_key],
+    meta: { showsOwnError: true },
     enabled: !!group,
     queryFn: async () => {
       if (!group) return [];
@@ -901,6 +902,7 @@ export default function PopSGLibraryPage() {
   // Build folder tree using the style_guide_folders view (distinct licensor/property pairs)
   const { data: tree = [], error: treeError, refetch: refetchTree } = useQuery<TreeNode[]>({
     queryKey: ["popsg", "tree"],
+    meta: { showsOwnError: true },
     queryFn: async () => {
       // Read every page: a single capped request dropped later licensors (#1103).
       const rows = await fetchAllPopSGFolderRows<{ licensor_name: string | null; property_folder: string | null }>(
@@ -932,6 +934,7 @@ export default function PopSGLibraryPage() {
 
   const { data: groupResults, isLoading: groupsLoading, refetch: refetchGroups, isFetching: groupsFetching, error: groupsError } = useQuery({
     queryKey: ["popsg", "groups", filters, sortField, sortDirection, page, pageSize],
+    meta: { showsOwnError: true },
     enabled: displayMode === "guides",
     queryFn: async ({ signal }) => {
       if (canUsePopSGV2("guides", filters.thumbStatus, sortField, sortDirection, filters.nameSearch)) {
@@ -982,6 +985,7 @@ export default function PopSGLibraryPage() {
 
   const { data: fileResults, isLoading: filesLoading, refetch: refetchFiles, isFetching: filesFetching, error: filesError } = useQuery({
     queryKey: ["popsg", "files", filters, sortField, sortDirection, page, pageSize],
+    meta: { showsOwnError: true },
     enabled: displayMode === "files",
     queryFn: async ({ signal }) => {
       if (canUsePopSGV2("files", filters.thumbStatus, sortField, sortDirection, filters.nameSearch)) {

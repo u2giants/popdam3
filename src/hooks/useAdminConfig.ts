@@ -80,6 +80,7 @@ export function useAdminConfig<S extends AdminConfigSpec>(spec: S, cacheName?: s
   const keys = Object.keys(spec);
   const { data, error, refetch } = useQuery({
     queryKey: ["admin-config", ...(cacheName ? [cacheName] : keys)],
+    meta: { showsOwnError: true },
     queryFn: async () => checkResponse(await call("get-config", { keys }), spec),
   });
   const retry = useCallback(() => { void refetch(); }, [refetch]);
