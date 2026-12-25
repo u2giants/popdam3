@@ -372,6 +372,10 @@ async function handleHeartbeat(
           last_update_check: versionInfo.last_update_check ?? null,
           updating: versionInfo.updating ?? false,
           update_error: versionInfo.update_error ?? null,
+          // What the Windows agent runs on; a self-update never changes it (#2184).
+          runtime_id: versionInfo.runtime_id ?? null,
+          node_version: versionInfo.node_version ?? null,
+          installer_needed: versionInfo.installer_needed ?? null,
           last_reported_at: nowIso,
           // Only update deployed_at when the version actually changes
           deployed_at: versionInfo.version !== previousVersion?.version ? nowIso : (previousVersion?.deployed_at ?? nowIso),
@@ -2670,6 +2674,7 @@ const UPDATE_STATUS_VALUES = new Set([
   "completed",
   "failed",
   "rolled_back",
+  "installer_required",
 ]);
 
 function sanitizeUpdateStatus(
@@ -2767,6 +2772,7 @@ async function handleGetLatestBuild(
     checksum_sha256: val.checksum_sha256 || "",
     release_notes: val.release_notes || "",
     published_at: val.published_at || null,
+    runtime_id: val.runtime_id || null,
   });
 }
 

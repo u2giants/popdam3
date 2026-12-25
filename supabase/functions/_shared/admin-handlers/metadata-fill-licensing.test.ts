@@ -18,6 +18,7 @@ function fakeDb(rows: Row[], opts: { failUpdateFor?: string; raceFor?: string; r
     const chain: Record<string, unknown> = {
       eq: (c: string, v: unknown) => (filters.push((r) => r[c] === v), chain),
       is: (c: string, v: unknown) => (filters.push((r) => r[c] === v), chain),
+      gte: (c: string, v: string) => (filters.push((r) => String(r[c]) >= v), chain),
       gt: (c: string, v: string) => (filters.push((r) => String(r[c]) > v), chain),
       order: () => chain,
       limit: (n: number) => {
@@ -141,6 +142,14 @@ describe("fillMissingLicensing", () => {
   it("fails the batch when a row update fails", async () => {
     const { db } = fakeDb([asset(1)], { failUpdateFor: id(1) });
     await expect(fillMissingLicensing({}, db, deps(() => full))).rejects.toThrow(/boom/);
+  });
+
+  it("limits the fill to files added after a date", async () => {
+    const rows = [asset(1, { created_at: "2026-10-01" }), asset(2, { created_at: "2026-12-05" })];
+    const { db } = fakeDb(rows);
+    expect(await fillMissingLicensing({ created_after: "2026-12-01" }, db, deps(() => full))).toMatchObject({ total: 1, updated: 1 });
+    expect(rows[0].licensor_id).toBeNull();
+    await expect(fillMissingLicensing({ created_after: "soon" }, db, deps(() => full))).rejects.toThrow(/created_after/);
   });
 
   it("rejects a malformed cursor", async () => {

@@ -90,6 +90,59 @@ test("empty commands trigger nothing", async () => {
   assert.deepEqual(calls, []);
 });
 
+const failingBackgroundCommands: Array<{
+  command: string;
+  busy: keyof BridgeBusyFlags;
+  send: BridgeCommands;
+  fail: (ctx: BridgeCommandContext) => void;
+}> = [
+  {
+    command: "trigger_pdf_text_sample",
+    busy: "isSamplingPdfText",
+    send: { trigger_pdf_text_sample: true, pdf_text_sample_assets: [] },
+    fail: (ctx) => { ctx.runPdfTextSample = () => Promise.reject(new Error("boom")); },
+  },
+  {
+    command: "trigger_ai_sentinel_scan",
+    busy: "isAiSentinelScanning",
+    send: { trigger_ai_sentinel_scan: true, ai_sentinel_scan_assets: [{ id: "a", filename: "a.ai", relative_path: "x/a.ai" }] },
+    fail: (ctx) => { ctx.runAiSentinelScan = () => Promise.reject(new Error("boom")); },
+  },
+  {
+    command: "audit_compat_thumbnails",
+    busy: "isAuditingCompatThumbnails",
+    send: { audit_compat_thumbnails: true },
+    fail: (ctx) => { ctx.runCompatAudit = () => Promise.reject(new Error("boom")); },
+  },
+  {
+    command: "audit_compat_preview",
+    busy: "isPreviewingCompatThumbnails",
+    send: { audit_compat_preview: true },
+    fail: (ctx) => { ctx.runCompatAuditPreview = () => Promise.reject(new Error("boom")); },
+  },
+  {
+    command: "trigger_style_guide_crawl",
+    busy: "isCrawlingStyleGuides",
+    send: { trigger_style_guide_crawl: true },
+    fail: (ctx) => { ctx.crawlStyleGuides = () => Promise.reject(new Error("boom")); },
+  },
+];
+
+for (const { command, busy, send, fail } of failingBackgroundCommands) {
+  test(`${command} failure is logged with its own name and clears its busy flag`, async () => {
+    const { ctx, flags } = makeCtx();
+    fail(ctx);
+    const errors: Array<{ msg: string; meta?: Record<string, unknown> }> = [];
+    ctx.logger = { info: () => {}, error: (msg, meta) => { errors.push({ msg, meta }); } };
+    await dispatchCommands(send, createBridgeCommandHandlers(ctx));
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(errors.length, 1);
+    assert.equal(errors[0].meta?.command, command);
+    assert.equal(errors[0].meta?.error, "boom");
+    assert.equal(flags[busy], false);
+  });
+}
+
 test("entrypoint wires heartbeat commands through the dispatch table", () => {
   const src = readFileSync(new URL("../index.ts", import.meta.url), "utf-8");
   assert.match(src, /createBridgeCommandHandlers\(/);

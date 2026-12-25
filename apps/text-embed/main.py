@@ -7,7 +7,7 @@ Same model / math as the GPU image embedder (D:\\ai\\siglip2-embed):
 POST /embed-text        {"text": "..."}    -> {"ok":true,"dim":768,"model":"...","vector":[...]}
 POST /embed-text-batch  {"texts": ["..."]} -> {"ok":true,"dim":768,"model":"...","vectors":[[...],...],
                                                "text_dim":1024,"text_model":"...","text_vectors":[[...],...]}
-GET  /health                               -> {"ok":true,"model":"...","text_model":"...","device":"..."}
+GET  /health                               -> {"ok":true,"git_sha":"...","model":"...","text_model":"...",...}
 
 The batch route also returns the Qwen3 text-meaning vector per text (#1037):
 query side, instruction prefix, last-token pooling, L2 normalize.
@@ -57,6 +57,11 @@ def _load_api_key(env: Mapping[str, str]) -> str:
     )
 
 
+# Local work only: start with the picture model alone when Qwen3 cannot load (#2190).
+ALLOW_PARTIAL = os.environ.get("EMBED_ALLOW_PARTIAL") == "true"
+# Built into the image; the release check compares it with the merged commit.
+GIT_SHA = os.environ.get("GIT_SHA") or "unknown"
+
 MODEL_ID = os.environ.get("SIGLIP2_MODEL", "google/siglip2-base-patch16-naflex")
 MODEL_STAMP = MODEL_ID
 API_KEY = _load_api_key(os.environ)
@@ -96,7 +101,10 @@ try:
             input_ids=torch.tensor([_prefix_ids], device=_device), use_cache=True
         ).past_key_values
 except Exception:
-    logging.exception("Qwen initialization failed")
+    # Half a service answers some searches and fails the rest, so this copy must not start.
+    logging.exception("Text-meaning model %s failed to load", TEXT_MODEL_ID)
+    if not ALLOW_PARTIAL:
+        raise
     _text_model = None
 
 
@@ -215,6 +223,7 @@ def _check_key(x_embed_key: str | None) -> None:
 def health() -> dict:
     return {
         "ok": True,
+        "git_sha": GIT_SHA,
         "model": MODEL_STAMP,
         "device": _device,
         "dim": 768,

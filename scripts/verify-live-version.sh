@@ -6,10 +6,14 @@
 #
 # Usage:
 #   verify-live-version.sh --url https://dam.designflow.app/version.json \
-#       --expected "$GITHUB_SHA" [--mode json] [--attempts 60] [--interval 10]
+#       --expected "$GITHUB_SHA" [--mode json] [--attempts 60] [--interval 10] \
+#       [--require text_model]...
+#
+# Each --require names a JSON field that must also hold a non-empty string.
 #
 # Exit 0 when the live version matches --expected (exact, or a prefix of at
-# least 7 characters on either side). Exit 1 on mismatch or unreachable URL.
+# least 7 characters on either side) and every required field is present.
+# Exit 1 on mismatch, missing field or unreachable URL.
 set -euo pipefail
 
 url=""
@@ -17,6 +21,7 @@ expected=""
 mode="json"
 attempts=60
 interval=10
+required=()
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -24,6 +29,11 @@ while [ $# -gt 0 ]; do
     --expected) expected="${2:?--expected needs a value}"; shift 2 ;;
     --mode) mode="${2:?--mode needs a value}"; shift 2 ;;
     --attempts) attempts="${2:?--attempts needs a value}"; shift 2 ;;
+    --require)
+      [[ "${2:?--require needs a value}" =~ ^[A-Za-z0-9_]+$ ]] || { echo "bad --require name: $2" >&2; exit 2; }
+      required+=("$2")
+      shift 2
+      ;;
     --interval) interval="${2:?--interval needs a value}"; shift 2 ;;
     *)
       echo "unknown argument: $1" >&2
@@ -64,6 +74,13 @@ extract_git_sha() {
   sed -n 's/.*"git_sha"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1
 }
 
+# Print the required fields the body lacks.
+missing_fields() {
+  for field in ${required[@]+"${required[@]}"}; do
+    printf '%s' "$1" | grep -Eq "\"${field}\"[[:space:]]*:[[:space:]]*\"[^\"]+\"" || printf '%s ' "$field"
+  done
+}
+
 fetch_body() {
   # Cache-bust only real HTTP(S) URLs; file:// fixtures are read as-is.
   case "$1" in
@@ -77,17 +94,20 @@ fetch_body() {
 }
 
 live=""
+missing=""
 attempt=1
 while [ "$attempt" -le "$attempts" ]; do
   body="$(fetch_body "$url" "$attempt")"
   live="$(printf '%s' "$body" | extract_git_sha)"
-  if [ -n "$live" ] && sha_matches "$live" "$expected"; then
+  missing="$(missing_fields "$body")"
+  if [ -n "$live" ] && sha_matches "$live" "$expected" && [ -n "$missing" ]; then
+    echo "${url} serves ${expected} without: ${missing}(${attempt}/${attempts})"
+  elif [ -n "$live" ] && sha_matches "$live" "$expected"; then
     echo "live version read: ${live} (from ${url})"
     echo "expected merged commit: ${expected}"
     echo "live version matches merged commit ${expected}"
     exit 0
-  fi
-  if [ -n "$live" ]; then
+  elif [ -n "$live" ]; then
     echo "waiting for ${url} to serve ${expected}; live version read: ${live} (${attempt}/${attempts})"
   else
     echo "waiting for ${url} to expose a readable git_sha (${attempt}/${attempts})"
@@ -100,5 +120,9 @@ done
 
 echo "live version read: ${live:-<none>} (from ${url})" >&2
 echo "expected merged commit: ${expected}" >&2
+if [ -n "$live" ] && sha_matches "$live" "$expected"; then
+  echo "LIVE VERSION INCOMPLETE: ${url} serves the merged commit without: ${missing}" >&2
+  exit 1
+fi
 echo "LIVE VERSION MISMATCH: production is not serving the merged commit ${expected}" >&2
 exit 1
