@@ -67,9 +67,11 @@ export function createWindowsCommandHandlers(ctx: WindowsCommandContext): Comman
           const assets = (c.pdf_text_sample_assets as PdfSampleAsset[]) || [];
           flags.isSamplingPdfText = true;
           logger.info("PDF text sample requested via heartbeat", { count: assets.length });
-          ctx.runPdfTextSample(assets).finally(() => {
-            flags.isSamplingPdfText = false;
-          });
+          ctx.runPdfTextSample(assets)
+            .catch((e) => logger.error("PDF text sample failed", { command: "trigger_pdf_text_sample", error: (e as Error)?.message ?? String(e) }))
+            .finally(() => {
+              flags.isSamplingPdfText = false;
+            });
         }
       },
     },
@@ -182,9 +184,11 @@ export function createWindowsCommandHandlers(ctx: WindowsCommandContext): Comman
         if (c?.audit_compat_thumbnails && !flags.isRunningCompatAudit) {
           flags.isRunningCompatAudit = true;
           logger.info("Compat thumbnail audit requested via heartbeat");
-          ctx.runCompatAudit().finally(() => {
-            flags.isRunningCompatAudit = false;
-          });
+          ctx.runCompatAudit()
+            .catch((e) => logger.error("Compat thumbnail audit failed", { command: "audit_compat_thumbnails", error: (e as Error)?.message ?? String(e) }))
+            .finally(() => {
+              flags.isRunningCompatAudit = false;
+            });
         }
       },
     },
@@ -195,9 +199,11 @@ export function createWindowsCommandHandlers(ctx: WindowsCommandContext): Comman
         if (c?.audit_compat_preview && !flags.isRunningCompatAuditPreview) {
           flags.isRunningCompatAuditPreview = true;
           logger.info("Compat thumbnail preview requested via heartbeat");
-          ctx.runCompatAuditPreview().finally(() => {
-            flags.isRunningCompatAuditPreview = false;
-          });
+          ctx.runCompatAuditPreview()
+            .catch((e) => logger.error("Compat thumbnail preview failed", { command: "audit_compat_preview", error: (e as Error)?.message ?? String(e) }))
+            .finally(() => {
+              flags.isRunningCompatAuditPreview = false;
+            });
         }
       },
     },
