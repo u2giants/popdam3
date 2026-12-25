@@ -578,7 +578,7 @@ export interface PathFacet {
  * not from this RPC's legacy free-text customers list.
  */
 /** Distinct product_material values (rich-PDF facet) for the library Material filter. */
-export function useProductMaterials() {
+export function useProductMaterials(enabled = true) {
   return useQuery({
     queryKey: ["dam-material-facets"],
     queryFn: async () => {
@@ -589,11 +589,12 @@ export function useProductMaterials() {
         .map((r) => r.material)
         .filter((m): m is string => !!m);
     },
+    enabled,
     staleTime: 5 * 60 * 1000,
   });
 }
 
-export function usePathFacets(customerId?: string | null) {
+export function usePathFacets(customerId?: string | null, enabled = true) {
   return useQuery({
     queryKey: ["path-facets", customerId ?? "all"],
     queryFn: async () => {
@@ -607,16 +608,18 @@ export function usePathFacets(customerId?: string | null) {
         programs: obj.programs ?? [],
       };
     },
-    staleTime: 60_000,
+    enabled,
+    staleTime: 5 * 60 * 1000,
   });
 }
 
-export function useFilterOptions(licensorId?: string | null) {
+export function useFilterOptions(licensorId?: string | null, enabled = true) {
   const { call } = useAdminApi();
   const { data, isLoading } = useQuery({
     queryKey: ["filter-options", licensorId ?? "all"],
     queryFn: () => call("get-filter-options", licensorId ? { licensor_id: licensorId } : {}),
-    staleTime: 30_000,
+    enabled,
+    staleTime: 5 * 60 * 1000,
   });
 
   return {

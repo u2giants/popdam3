@@ -202,6 +202,32 @@ the phrase in mail) given by Licensing alone does **not** prove the start was
 authorized. It qualifies only when Albert or Sales approved first. Say
 "approval", never "sign-off".
 
+## Late samples
+
+**Settled - Albert Hazan, 2026-12-24.** Albert's words:
+
+> "late samples are someone not doing their job correctly. did the factory take too long? did the licensor take too long with their approvals? Did designers not send the design files in time? This is the type of thing we need The Oracle to be looking at and telling us where our process is falling short. This is the perfect use-case for The Oracle."
+
+- **A late sample is a process failure.** It is not a one-time allowance to
+  file under exceptions, even when the late sample is accepted.
+- **The question to answer is which step took too long:** the factory, the
+  licensor's approval, or the design files being sent.
+- **The Oracle carries this out.** It reports where the process falls short, by
+  pattern, and suggests a stage change with the reason when a stage keeps
+  running over (see
+  [Starting production before licensor approval](#starting-production-before-licensor-approval)).
+- **Unknown:** whether one-time allowances other than late samples are counted
+  as exceptions. He was offered two choices about that and picked neither.
+
+Evidence test: name a step only when dated evidence shows it. Otherwise say
+"cause not known".
+
+A late sample is a process failure, not a one-time allowance: The Oracle finds which step took too long (factory, licensor approval, or design files) and reports the pattern.
+
+Evidence: docs/business-rules/product-development-workflow.md#late-samples
+
+<!-- kb-decision {"id":"shared-db.late-samples-late-samples","kind":"incident","scope":"late-samples","authority":"owner","date":"2026-12-24","status":"settled","source":"docs/business-rules/product-development-workflow.md#late-samples","terms":["late sample","sample delay","design files sent late"],"bindings":[],"includes":["A late sample is a process failure, not a one-time allowance: The Oracle finds which step took too long (factory, licensor approval, or design files) and reports the pattern."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ## Proposed rules awaiting confirmation
 
 The historical PM/PIM plan describes detailed POP and Spruce transitions,

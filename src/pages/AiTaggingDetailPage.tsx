@@ -5,6 +5,7 @@ import type { LinkProps } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useAdminApi } from "@/hooks/useAdminApi";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
+import { AdminCheckError } from "@/components/AdminCheckError";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -52,7 +53,7 @@ const VIEW_CONFIG: Record<ViewMode, { label: string; icon: typeof CheckCircle2; 
 
 export default function AiTaggingDetailPage() {
   const { call } = useAdminApi();
-  const { isAdmin, isLoading: isAdminLoading } = useIsAdmin();
+  const { isAdmin, isLoading: isAdminLoading, isError: isAdminError, retry: retryAdminCheck } = useIsAdmin();
   const [searchParams] = useSearchParams();
 
   const opKey = searchParams.get("op") || "ai-tag-untagged";
@@ -152,7 +153,9 @@ export default function AiTaggingDetailPage() {
           </div>
         </div>
 
-        {!isAdminLoading && !isAdmin && (
+        {isAdminError && <AdminCheckError onRetry={retryAdminCheck} />}
+
+        {!isAdminLoading && !isAdminError && !isAdmin && (
           <Card>
             <CardHeader className="pb-3"><CardTitle className="text-base">Admins only</CardTitle></CardHeader>
             <CardContent className="text-sm text-muted-foreground">You don't have permission to view this.</CardContent>

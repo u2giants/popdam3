@@ -21,8 +21,8 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Record what the hook returns | ⬜ open | helper-ok | none yet |
-| 2 | Ask for the named parts only | ⬜ open | lead-only | none yet |
+| 1 | Record what the hook returns | ✅ done | helper-ok | `src/hooks/useAgentStatus.test.tsx`: 14 tests passed on the unchanged code |
+| 2 | Ask for the named parts only | ✅ done | lead-only | Read-only production check, December 24, 2026: 55,950 characters became 1,719, every part equal to the old answer, stop flags still true/false values, `counter_history->-1` accepted |
 | 3 | Check it in the real app | ⬜ open | lead-only | none yet |
 
 - [ ] live proof
