@@ -10,7 +10,8 @@ POST /embed-text-batch  {"texts": ["..."]} -> {"ok":true,"dim":768,"model":"..."
 GET  /health                               -> {"ok":true,"git_sha":"...","model":"...","text_model":"...",...}
 
 The batch route also returns the Qwen3 text-meaning vector per text (#1037):
-query side, instruction prefix, last-token pooling, L2 normalize.
+query side, instruction prefix, last-token pooling, L2 normalize. When those
+vectors are left out, text_error says why: "timeout" or "failed" (#2190).
 """
 from __future__ import annotations
 
@@ -21,6 +22,7 @@ import os
 import time
 from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeoutError
 from typing import Annotated
 
 
@@ -268,7 +270,7 @@ def embed_text_batch_route(
     vectors = _embed_texts(texts)
     if not vectors or any(len(v) != 768 for v in vectors):
         raise HTTPException(status_code=500, detail="bad dims in batch")
-    meaning = {}
+    meaning = {"text_error": "failed"}
     if text_future is not None:
         try:
             # Leave room for transport inside the search caller's four-second deadline.
@@ -276,8 +278,11 @@ def embed_text_batch_route(
             if len(text_vectors) != len(texts) or any(len(v) != TEXT_DIM for v in text_vectors):
                 raise ValueError("bad text dims in batch")
             meaning = {"text_vectors": text_vectors, "text_dim": TEXT_DIM, "text_model": TEXT_MODEL_STAMP}
-        except Exception:
+        except FutureTimeoutError:
             text_future.cancel()
+            meaning = {"text_error": "timeout"}
+            logging.error("Qwen batch too slow: gave up after %d ms", int((time.perf_counter() - started) * 1000))
+        except Exception:
             logging.exception("Qwen batch failed")
     return {
         "ok": True,

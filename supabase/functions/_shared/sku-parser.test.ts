@@ -1,0 +1,30 @@
+import { beforeEach, expect, it, vi } from "vitest";
+
+const items = vi.hoisted(() => ({ known: new Set<string>() }));
+vi.mock("./coldlion.ts", () => ({
+  ColdLionConfigError: class extends Error {},
+  getColdLionItemInfo: async (sku: string) => items.known.has(sku) ? { createdTime: "2026-12-05", divisionCode: "CW001" } : null,
+  getMgLookup: async () => ({}),
+}));
+import { parseSku } from "./sku-parser.ts";
+
+beforeEach(() => items.known.clear());
+
+it.each([
+  ["ZZ028DYF301_Mockup.png", "28", "DY", "F3"],
+  ["ZZ0F8WBNE01_ART.ai", "F8", "WB", "NE"],
+  ["ZZ0621P1P01_ART.ai", "62", "1P", "1P"],
+])("reads %s when ColdLion has the item", async (file, size, licensor, property) => {
+  const sku = file.split("_")[0];
+  items.known.add(sku);
+  expect(await parseSku(file)).toMatchObject({ sku, size_code: size, licensor_code: licensor, property_code: property, sku_sequence: "01" });
+});
+
+it("does not read an unknown code or an ordinary word as a SKU", async () => {
+  expect(await parseSku("HALLOWEEN01.png")).toBeNull();
+  expect(await parseSku("ZZ028DYF301_Mockup.png")).toBeNull();
+});
+
+it("still reads the usual shape without ColdLion", async () => {
+  expect(await parseSku("ZZ028DYMM01_ART.ai")).toMatchObject({ sku: "ZZ028DYMM01", licensor_code: "DY", property_code: "MM" });
+});
