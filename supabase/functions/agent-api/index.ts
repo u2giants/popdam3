@@ -1485,7 +1485,8 @@ async function handleIngest(
     const { last_seen_at: _seen, ...updateCandidate } = updateFields;
     const updateDiff = changedFields(existingByPath as Record<string, unknown>, updateCandidate);
     if (Object.keys(updateDiff).length > 0) {
-      let updateQuery = db.from("assets").update({ ...updateDiff, last_seen_at: updateFields.last_seen_at }).eq("id", existingByPath.id);
+      let updateQuery = db.from("assets").update({ ...updateDiff, ...(pictureOutOfDate ? PICTURE_OUT_OF_DATE : {}), last_seen_at: updateFields.last_seen_at })
+        .eq("id", existingByPath.id);
       if (revivedAt) {
         // A concurrent revival can consume the marker before a subsequent purge.
         updateQuery = updateQuery.eq("is_deleted", true).eq("relative_path", relativePath).eq("last_seen_at", existingByPath.last_seen_at);

@@ -159,7 +159,7 @@ describe("marking a picture out of date", () => {
   it("uses the full hash when the quick hash matches", async () => {
     database(file({ ...RENDERED, content_sha256: "s1" }));
     await ingest({ quick_hash: "h1", content_sha256: "s2" });
-    expect(stored()).toMatchObject({ hires_url: null, width: 0, height: 0, thumbnail_url: PICTURE });
+    expect(stored()).toMatchObject({ hires_url: null, width: null, height: null, thumbnail_url: PICTURE });
   });
 
   it.each([
@@ -215,14 +215,27 @@ describe("saving a finished render", () => {
     expect(stored().thumbnail_url).toBe(first.thumbnail_url);
   });
 
+  it("gives a file replaced by an older version a new address, and keeps it in later renders", async () => {
+    database(file(RENDERED));
+    const older = "2026-09-01T10:00:00.000Z";
+    await ingest({ modified_at: older });
+    await queue();
+    await complete(claim());
+    const address = `${PICTURE}?v=${Date.parse(older)}`;
+    expect(stored().thumbnail_url).toBe(address);
+    state.db.rows("render_queue").push({ id: "job-2", asset_id: "asset-1", status: "pending" });
+    await complete(claim());
+    expect(stored().thumbnail_url).toBe(address);
+  });
+
   it("renders again when the file was edited while a render was running", async () => {
     database(file(RENDERED), waiting());
-    const running = claim("2026-12-20T09:00:00.000Z");
+    const running = claim(new Date(Date.now() - 60_000).toISOString());
     await ingest();
     expect((await queue()).already_queued).toBe(true);
     await complete(running);
     // The old content must not be stored under the new address, where browsers would keep it.
-    expect(stored()).toMatchObject({ thumbnail_url: PICTURE, hires_url: null, width: 0 });
+    expect(stored()).toMatchObject({ thumbnail_url: PICTURE, hires_url: null, width: null });
     expect(openJobs()).toHaveLength(1);
     await complete(claim());
     expect(stored().hires_url).toBe(`${HIRES}?v=${Date.parse(EDITED)}`);

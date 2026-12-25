@@ -34,8 +34,11 @@ export function knownDimensions(width: number, height: number) {
   return width > 0 && height > 0 ? { width, height } : {};
 }
 
-/** Marks a stored picture out of date; the small one stays visible until the next render. */
-export const PICTURE_OUT_OF_DATE = { hires_url: null, width: 0, height: 0 };
+/**
+ * Marks a stored picture out of date; the small one stays visible until the next render.
+ * A null size means "content changed"; a size that was never recorded is stored as 0.
+ */
+export const PICTURE_OUT_OF_DATE = { hires_url: null, width: null, height: null };
 
 interface ContentHashes {
   quick_hash?: string | null;
@@ -53,10 +56,15 @@ export function contentChanged(stored: ContentHashes, incoming: ContentHashes): 
 /**
  * Renders reuse one storage name that browsers cache for a year, so an edited file
  * needs a new address. The suffix comes from its saved date only: the same content
- * always gets the same address, and a never-edited file keeps its plain one.
+ * always gets the same address, and a never-edited file keeps its plain one. A file
+ * replaced by a version with an older date counts as edited, now and in later renders.
  */
-export function versionedPictureUrl(url: string, asset: { modified_at?: string | null; created_at?: string | null }): string {
+export function versionedPictureUrl(
+  url: string,
+  asset: { modified_at?: string | null; created_at?: string | null; width?: number | null; thumbnail_url?: string | null },
+): string {
   const modified = Date.parse(asset.modified_at ?? "");
-  if (!(modified > Date.parse(asset.created_at ?? ""))) return url;
+  const edited = modified > Date.parse(asset.created_at ?? "") || asset.width === null || !!asset.thumbnail_url?.includes("?v=");
+  if (!edited || Number.isNaN(modified)) return url;
   return `${url}${url.includes("?") ? "&" : "?"}v=${modified}`;
 }
