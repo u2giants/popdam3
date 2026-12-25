@@ -2,6 +2,8 @@ import { useState, useEffect } from "react";
 import { HardDrive, FolderPlus, Trash2, Save, ArrowRight, FlaskConical, CheckCircle2, XCircle, Loader2 } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAdminApi } from "@/hooks/useAdminApi";
+import { useAdminConfig, type ReadyAdminConfig } from "@/hooks/useAdminConfig";
+import { ConfigNotReady } from "@/components/settings/ConfigLoadError";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -293,36 +295,29 @@ export function PathTestButton({ hostPath, mountRoot, scanRoots }: { hostPath: s
 
 // ── Folder Manager (Scan Roots) ─────────────────────────────────────
 
+const FOLDER_KEYS = {
+  SCAN_ROOTS: "list",
+  NAS_CONTAINER_MOUNT_ROOT: "string",
+  NAS_HOST_PATH: "string",
+  SCAN_ALLOWED_SUBFOLDERS: "list",
+} as const;
+
 export function FolderManager() {
+  const config = useAdminConfig(FOLDER_KEYS);
+  if (config.status !== "ready") return <ConfigNotReady what="the volume mapping and scan folders" config={config} />;
+  return <FolderManagerForm config={config} />;
+}
+
+function FolderManagerForm({ config }: { config: ReadyAdminConfig<typeof FOLDER_KEYS> }) {
   const { call } = useAdminApi();
   const queryClient = useQueryClient();
   const [newFolder, setNewFolder] = useState("");
   const [newSubfilter, setNewSubfilter] = useState("");
 
-  const { data, isLoading } = useQuery({
-    queryKey: ["admin-config", "SCAN_ROOTS", "NAS_CONTAINER_MOUNT_ROOT", "NAS_HOST_PATH", "SCAN_ALLOWED_SUBFOLDERS"],
-    queryFn: () => call("get-config", { keys: ["SCAN_ROOTS", "NAS_CONTAINER_MOUNT_ROOT", "NAS_HOST_PATH", "SCAN_ALLOWED_SUBFOLDERS"] }),
-  });
-
-  const mountRoot: string = (() => {
-    const val = data?.config?.NAS_CONTAINER_MOUNT_ROOT?.value ?? data?.config?.NAS_CONTAINER_MOUNT_ROOT;
-    return typeof val === "string" ? val : "/mnt/nas";
-  })();
-
-  const hostPath: string = (() => {
-    const val = data?.config?.NAS_HOST_PATH?.value ?? data?.config?.NAS_HOST_PATH;
-    return typeof val === "string" ? val : "";
-  })();
-
-  const roots: string[] = (() => {
-    const val = data?.config?.SCAN_ROOTS?.value ?? data?.config?.SCAN_ROOTS;
-    return Array.isArray(val) ? val : [];
-  })();
-
-  const allowedSubfolders: string[] = (() => {
-    const val = data?.config?.SCAN_ALLOWED_SUBFOLDERS?.value ?? data?.config?.SCAN_ALLOWED_SUBFOLDERS;
-    return Array.isArray(val) ? val : [];
-  })();
+  const mountRoot = config.value("NAS_CONTAINER_MOUNT_ROOT") ?? "/mnt/nas";
+  const hostPath = config.value("NAS_HOST_PATH") ?? "";
+  const roots = config.value("SCAN_ROOTS") ?? [];
+  const allowedSubfolders = config.value("SCAN_ALLOWED_SUBFOLDERS") ?? [];
 
   const [hostPathForm, setHostPathForm] = useState<string | null>(null);
   const [mountRootForm, setMountRootForm] = useState<string | null>(null);
@@ -409,8 +404,6 @@ export function FolderManager() {
   const removeSubfilter = (name: string) => {
     saveSubfolderMutation.mutate(allowedSubfolders.filter((s) => s !== name));
   };
-
-  if (isLoading) return <Card><CardContent className="py-6"><p className="text-sm text-muted-foreground">Loading...</p></CardContent></Card>;
 
   return (
     <Card>
