@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { OpState } from "../types.js";
-import { FOLLOW_PAGES, fillLateLicensing, followColdLion, followMayRun, keepFilesInLine, maybeFillLateLicensing } from "./late-licensing.js";
+import { fillLateLicensing, followColdLion, followMayRun, followWhenDue, maybeFillLateLicensing } from "./late-licensing.js";
 import { handleReprocessMetadata } from "./metadata-reprocess.js";
 
 const NOW = Date.parse("2026-12-25T00:00:00Z");
@@ -41,15 +41,30 @@ test("compares every file with ColdLion, page by page, and keeps its place when 
   assert.deepEqual(seen.map((op) => [op.params, op.cursor]), [[{ mode: "follow-coldlion" }, undefined], [{ mode: "follow-coldlion" }, "a"]]);
 });
 
-test("one turn of the comparison is bounded", async () => {
-  let page = 0;
-  const step = async () => ({ ok: true, done: false, nextOffset: `p${++page}`, checked: 500, updated: 0 });
-  assert.equal(await followColdLion(step, async () => true), false);
-  assert.equal(page, FOLLOW_PAGES);
-  assert.equal(await followColdLion(async () => ({ ok: true, done: true }), async () => true), true);
+test("a comparison that is interrupted again and again still reaches the last page", async () => {
+  const pages = 200;
+  const seen: unknown[] = [];
+  const step = async (op: OpState) => {
+    seen.push(op.cursor);
+    const n = op.cursor === undefined ? 0 : Number(String(op.cursor).slice(1));
+    return n === pages - 1 ? { ok: true, done: true, checked: 1, updated: 0 } : { ok: true, done: false, nextOffset: `p${n + 1}`, checked: 500, updated: 0 };
+  };
+  let turns = 0;
+  let left = 0;
+  const follow = () => { turns++; left = 70; return followColdLion(step, async () => left-- > 0); };
+  const start = 3e12;
+  for (let check = 0; check < 10; check++) await followWhenDue(start + check * 15 * 60_000, follow);
+  assert.equal(turns, 3, "stops asking once the end is reached");
+  assert.deepEqual(seen, [undefined, ...Array.from({ length: pages - 1 }, (_, n) => `p${n + 1}`)], "every page once, in order");
 });
 
-test("the comparison is off by default and waits for scans, jobs and the night", () => {
+test("a comparison that nothing interrupts reaches the end in one turn", async () => {
+  let n = 0;
+  assert.equal(await followColdLion(async () => ++n === 185 ? { ok: true, done: true } : { ok: true, done: false, nextOffset: `q${n}` }, async () => true), true);
+  assert.equal(n, 185);
+});
+
+test("the comparison waits for scans, jobs and the night", () => {
   const noon = new Date("2026-12-28T17:00:00Z");
   assert.equal(followMayRun({ status: "completed" }, 0, noon), true);
   assert.equal(followMayRun(undefined, 0, noon), true);
@@ -60,14 +75,14 @@ test("the comparison is off by default and waits for scans, jobs and the night",
 
 test("the comparison runs once a day, and again soon after a failure", async () => {
   const day = 24 * 60 * 60_000;
-  let fills = 0, follows = 0, fail = true;
-  const run = (now: number) => keepFilesInLine(now, async () => { fills++; }, async () => { follows++; if (fail) throw new Error("down"); return true; });
-  await assert.rejects(run(2e12), /down/);
+  let follows = 0, fail = true;
+  const run = (now: number) => followWhenDue(now, async () => { follows++; if (fail) throw new Error("down"); return true; });
+  await assert.rejects(run(4e12), /down/);
   fail = false;
-  await run(2e12 + 1);
-  await run(2e12 + day);
-  assert.deepEqual([fills, follows], [3, 2]);
-  await run(2e12 + 1 + day);
+  await run(4e12 + 1);
+  await run(4e12 + day);
+  assert.equal(follows, 2);
+  await run(4e12 + 1 + day);
   assert.equal(follows, 3);
 });
 

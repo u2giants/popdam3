@@ -6,6 +6,13 @@
  * reconciliation operation repairs any historic drift.
  */
 
+import type { Database } from "../../../src/integrations/supabase/types.ts";
+
+type Tables = Database["public"]["Tables"];
+type AssetUpdate = Tables["assets"]["Update"];
+
+// db-columns-ok: a website test loads this file, so the server client's type cannot be used here.
+// The rows and the column list are checked; the filters are not (#2109).
 type QueryStart = (...args: any[]) => any;
 /** Named, not an index signature: the client's own query class has none. */
 type Query = { select: QueryStart; update: QueryStart; upsert: QueryStart };
@@ -46,7 +53,7 @@ export const STYLE_GROUP_ASSIGNMENT_COLUMNS = [
   "mg03_name",
   "size_code",
   "size_name",
-] as const;
+] as const satisfies ReadonlyArray<keyof Tables["style_groups"]["Row"]>;
 
 /**
  * A file named for another style (a copied mockup left in this folder) carries that
@@ -106,7 +113,7 @@ export async function unassignStyleGroup(
   assetId: string,
 ): Promise<void> {
   const cleared = await db.from("assets")
-    .update({ style_group_id: null })
+    .update({ style_group_id: null } satisfies AssetUpdate)
     .eq("id", assetId)
     .not("style_group_id", "is", null);
   if (cleared.error) throw new Error(`asset style group clear failed: ${cleared.error.message}`);
@@ -161,7 +168,7 @@ export async function assignStyleGroup(
   // search document when membership has not changed.
   if (currentStyleGroupId !== groupId) {
     const assignmentQuery = db.from("assets")
-      .update({ style_group_id: groupId })
+      .update({ style_group_id: groupId } satisfies AssetUpdate)
       .eq("id", assetId)
       // `neq` alone excludes NULL in SQL, leaving newly ingested assets ungrouped.
       .or(`style_group_id.is.null,style_group_id.neq.${groupId}`);

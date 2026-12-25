@@ -11,6 +11,8 @@ import { readConfig } from "./seadrive-mirror.js";
 
 const CHECK_MS = 3 * 60 * 60 * 1000;
 const FOLLOW_MS = 24 * 60 * 60 * 1000;
+/** A comparison that had to stop goes on this soon. */
+const FOLLOW_CHECK_MS = 15 * 60 * 1000;
 const LOOKBACK_MS = 45 * 24 * 60 * 60 * 1000;
 
 type Step = (op: OpState) => Promise<BatchResult>;
@@ -35,9 +37,6 @@ export function fillLateLicensing(step: Step = handleReprocessMetadata, now = Da
   return walk("late-licensing", { mode: "fill-missing-licensing", created_after: new Date(now - LOOKBACK_MS).toISOString() }, step);
 }
 
-/** One turn compares at most this many pages of 500 files; the next check carries on. */
-export const FOLLOW_PAGES = 60;
-
 /** Never beside another job, a file scan or the nightly work (midnight to 5 AM in New York). */
 export function followMayRun(scan: { status?: string } | undefined, jobs: number, now = new Date()): boolean {
   const hour = Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }).format(now));
@@ -53,12 +52,12 @@ let followCursor: string | undefined;
 
 /**
  * ColdLion corrects items after their files were read; bring every file in line once a
- * day (popcre/shared-db#8411). Returns whether all files were compared. A turn that stops
- * early keeps its place; after a restart it begins again, and only rows that differ are written.
+ * day (popcre/shared-db#8411). Returns whether all files were compared. It gives way before every page to
+ * scans, jobs and the night, and keeps its place; after a restart it begins again, and only rows that differ are written.
  */
 export async function followColdLion(step: Step = handleReprocessMetadata, mayRun: () => Promise<boolean> = mayRunNow): Promise<boolean> {
   const result = { checked: 0, updated: 0, done: false };
-  for (let page = 0; page < FOLLOW_PAGES && !result.done && await mayRun(); page++) {
+  while (!result.done && await mayRun()) {
     const answer = await step({ status: "running", params: { mode: "follow-coldlion" }, cursor: followCursor });
     if (!answer.ok) throw new Error(answer.error ?? "follow-coldlion failed");
     result.checked += Number(answer.checked ?? 0);
@@ -73,9 +72,8 @@ export async function followColdLion(step: Step = handleReprocessMetadata, mayRu
 
 let lastFollowAt = 0;
 
-/** The late fill every three hours, followed once a day by the comparison of all files. */
-export async function keepFilesInLine(now = Date.now(), fill: () => Promise<unknown> = fillLateLicensing, follow: () => Promise<boolean> = followColdLion) {
-  await fill();
+/** One full comparison a day; until it has reached the end, every check goes on with it. */
+export async function followWhenDue(now = Date.now(), follow: () => Promise<boolean> = followColdLion) {
   if (now - lastFollowAt < FOLLOW_MS) return;
   if (await follow()) lastFollowAt = now;
 }
@@ -95,4 +93,5 @@ export function backgroundCheck(name: string, everyMs: number, check: () => Prom
   };
 }
 
-export const maybeFillLateLicensing = backgroundCheck("late-licensing", CHECK_MS, () => keepFilesInLine());
+export const maybeFillLateLicensing = backgroundCheck("late-licensing", CHECK_MS, () => fillLateLicensing());
+export const maybeFollowColdLion = backgroundCheck("follow-coldlion", FOLLOW_CHECK_MS, () => followWhenDue());
