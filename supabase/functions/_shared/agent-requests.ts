@@ -20,6 +20,12 @@ export interface AgentRequest {
   tries: number;
 }
 
+/**
+ * The request a message is about. With `tries`, a late message from an earlier try
+ * is refused; leave it out only for an agent that does not send it.
+ */
+type RequestRef = { id: string; tries?: number };
+
 /** A result is stored in one row, so an agent may not send an unlimited one. */
 export const MAX_RESULT_CHARACTERS = 2_000_000;
 
@@ -69,12 +75,17 @@ export async function claimFor(
 /** Saves progress and keeps the request with the agent. False: the agent no longer holds it. */
 export async function progress(
   db: Db,
-  requestId: string,
+  request: RequestRef,
   agent: { id: string },
   value?: Record<string, unknown>,
 ): Promise<boolean> {
   const { data } = okOrThrow(
-    await db.rpc("renew_agent_request", { p_request_id: requestId, p_agent_id: agent.id, p_progress: value ?? null }),
+    await db.rpc("renew_agent_request", {
+      p_request_id: request.id,
+      p_agent_id: agent.id,
+      p_progress: value ?? null,
+      p_try: request.tries ?? null,
+    }),
     "the progress of a request",
   );
   return data === true;
@@ -97,7 +108,7 @@ function resultProblem(result: unknown): string | null {
  */
 export async function finish(
   db: Db,
-  requestId: string,
+  request: RequestRef,
   agent: { id: string },
   outcome: { result: unknown } | { error: string },
 ): Promise<FinishOutcome> {
@@ -105,11 +116,12 @@ export async function finish(
   const error = "error" in outcome ? outcome.error : problem;
   const { data } = okOrThrow(
     await db.rpc("finish_agent_request", {
-      p_request_id: requestId,
+      p_request_id: request.id,
       p_agent_id: agent.id,
       p_status: error === null ? "done" : "failed",
       p_result: error === null && "result" in outcome ? outcome.result : null,
       p_error: error,
+      p_try: request.tries ?? null,
     }),
     "the result of a request",
   );
