@@ -679,17 +679,20 @@ export async function handleClassifyErpCategories(
     const canonicalIds = await canonicalItemIdMap(client, rows);
     const predictionItemIds = [...canonicalIds.values()];
 
-    const [assetMatchRes, groupMatchRes, existingPredictionsRes] = await Promise.all([
+    // In two halves: 200 ids would not fit in one 8 KB request address.
+    const predictionHalves = [predictionItemIds.slice(0, 100), predictionItemIds.slice(100)].filter((ids) => ids.length);
+    const [assetMatchRes, groupMatchRes, ...existingPredictionsRes] = await Promise.all([
       styleNumbers.length
         ? client.from("assets").select("sku, division_code").in("sku", styleNumbers).eq("is_deleted", false)
         : Promise.resolve({ data: [], error: null }),
       styleNumbers.length
         ? client.from("style_groups").select("sku, division_code").in("sku", styleNumbers)
         : Promise.resolve({ data: [], error: null }),
-      predictionItemIds.length
-        ? client.from("product_category_predictions").select("plm_item_id,status").in("plm_item_id", predictionItemIds)
-        : Promise.resolve({ data: [], error: null }),
+      ...predictionHalves.map((ids) => client.from("product_category_predictions").select("plm_item_id,status").in("plm_item_id", ids)),
     ]);
+    // Without these an item that is already sorted, or waits for a person, would be paid for again.
+    const matchErr = assetMatchRes.error ?? groupMatchRes.error ?? existingPredictionsRes.find((r) => r.error)?.error;
+    if (matchErr) return { ok: false, done: false, error: matchErr.message };
 
     const matchedSkuSet = new Set<string>([
       ...((assetMatchRes.data ?? []).map((r) => canonicalItemMatchKey(r.sku, r.division_code))),
@@ -697,7 +700,7 @@ export async function handleClassifyErpCategories(
     ]);
 
     const terminalPredictionIds = new Set<string>(
-      (existingPredictionsRes.data ?? [])
+      existingPredictionsRes.flatMap((r) => r.data ?? [])
         // "pending" waits for a person in the Review Queue; never sort it again.
         .filter((r) => ["auto_applied", "approved", "unclassifiable", "pending"].includes(r.status))
         .map((r) => r.plm_item_id)

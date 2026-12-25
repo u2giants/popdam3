@@ -6,7 +6,7 @@ import { expandFallbackTerms } from "@/lib/dam-search";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -35,6 +35,7 @@ import {
   Files,
   ChevronLeft,
   Download,
+  SlidersHorizontal,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useCrawlProgress } from "@/hooks/useCrawlProgress";
@@ -1048,6 +1049,8 @@ export default function PopSGLibraryPage() {
     !!nameSearch.trim() ||
     fileTypes.length > 0 ||
     thumbStatus !== "any";
+  const activeFilterCount =
+    (licensor !== "all" ? 1 : 0) + (property !== "all" ? 1 : 0) + (fileTypes.length > 0 ? 1 : 0) + (thumbStatus !== "any" ? 1 : 0);
   const hasAnyData = tree.length > 0;
   const queryError = (displayMode === "guides" ? groupsError : filesError) || treeError;
   const isLoading = displayMode === "guides" ? groupsLoading : filesLoading;
@@ -1094,6 +1097,90 @@ export default function PopSGLibraryPage() {
     setPage(0);
   };
 
+  const clearAllButton = hasFilters && (
+    <button
+      onClick={clearAllFilters}
+      className="text-[10px] text-primary hover:underline"
+    >
+      Clear all
+    </button>
+  );
+
+  // The sidebar stays mounted (hidden) while the narrow-screen sheet is open, so
+  // each copy needs its own radio group name or the browser treats them as one.
+  const renderFilters = (radioName: string) => (
+    <div className="flex-1 overflow-y-auto">
+      {displayMode === "files" && (
+        <div className="border-b border-border px-3 py-3">
+          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+            File type
+          </p>
+          <div className="grid grid-cols-2 gap-1.5">
+            {FILE_TYPE_OPTIONS.map((ext) => (
+              <label
+                key={ext}
+                className="flex items-center gap-1.5 cursor-pointer text-xs hover:text-foreground"
+              >
+                <Checkbox
+                  checked={fileTypes.includes(ext)}
+                  onCheckedChange={() => toggleFileType(ext)}
+                  className="h-3.5 w-3.5"
+                />
+                <span className="uppercase">{ext}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Thumbnail status */}
+      <div className="border-b border-border px-3 py-3">
+        <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+          {displayMode === "guides" && !!nameSearch.trim() ? "Matching file preview" : "Preview"}
+        </p>
+        <div className="space-y-1">
+          {([
+            { value: "any", label: "Any" },
+            { value: "has", label: "Has preview" },
+            { value: "missing", label: "No preview" },
+          ] as const).map((opt) => (
+            <label
+              key={opt.value}
+              className="flex items-center gap-1.5 cursor-pointer text-xs hover:text-foreground"
+            >
+              <input
+                type="radio"
+                name={radioName}
+                checked={thumbStatus === opt.value}
+                onChange={() => { setThumbStatus(opt.value); setPage(0); }}
+                className="h-3 w-3"
+              />
+              <span>{opt.label}</span>
+            </label>
+          ))}
+        </div>
+      </div>
+
+      {/* Folder tree */}
+      <div className="px-3 py-3">
+        <div className="mb-2 flex items-center justify-between">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+            Folders
+          </p>
+          <span className="text-[10px] text-muted-foreground">
+            {total.toLocaleString()} {displayMode === "guides" ? "guides" : "files"}
+          </span>
+        </div>
+        <FolderTree
+          tree={tree}
+          licensor={licensor}
+          property={property}
+          onSelect={handleTreeSelect}
+        />
+      </div>
+    </div>
+  );
+
   return (
     <div className="flex h-full min-h-0">
       {/* ── Sidebar ── */}
@@ -1103,86 +1190,9 @@ export default function PopSGLibraryPage() {
             <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
               Filters
             </span>
-            {hasFilters && (
-              <button
-                onClick={clearAllFilters}
-                className="text-[10px] text-primary hover:underline"
-              >
-                Clear all
-              </button>
-            )}
+            {clearAllButton}
           </div>
-
-          <div className="flex-1 overflow-y-auto">
-            {displayMode === "files" && (
-              <div className="border-b border-border px-3 py-3">
-                <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                  File type
-                </p>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {FILE_TYPE_OPTIONS.map((ext) => (
-                    <label
-                      key={ext}
-                      className="flex items-center gap-1.5 cursor-pointer text-xs hover:text-foreground"
-                    >
-                      <Checkbox
-                        checked={fileTypes.includes(ext)}
-                        onCheckedChange={() => toggleFileType(ext)}
-                        className="h-3.5 w-3.5"
-                      />
-                      <span className="uppercase">{ext}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Thumbnail status */}
-            <div className="border-b border-border px-3 py-3">
-              <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                {displayMode === "guides" && !!nameSearch.trim() ? "Matching file preview" : "Preview"}
-              </p>
-              <div className="space-y-1">
-                {([
-                  { value: "any", label: "Any" },
-                  { value: "has", label: "Has preview" },
-                  { value: "missing", label: "No preview" },
-                ] as const).map((opt) => (
-                  <label
-                    key={opt.value}
-                    className="flex items-center gap-1.5 cursor-pointer text-xs hover:text-foreground"
-                  >
-                    <input
-                      type="radio"
-                      name="thumb-status"
-                      checked={thumbStatus === opt.value}
-                      onChange={() => { setThumbStatus(opt.value); setPage(0); }}
-                      className="h-3 w-3"
-                    />
-                    <span>{opt.label}</span>
-                  </label>
-                ))}
-              </div>
-            </div>
-
-            {/* Folder tree */}
-            <div className="px-3 py-3">
-              <div className="mb-2 flex items-center justify-between">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                  Folders
-                </p>
-                <span className="text-[10px] text-muted-foreground">
-                  {total.toLocaleString()} {displayMode === "guides" ? "guides" : "files"}
-                </span>
-              </div>
-              <FolderTree
-                tree={tree}
-                licensor={licensor}
-                property={property}
-                onSelect={handleTreeSelect}
-              />
-            </div>
-          </div>
+          {renderFilters("thumb-status")}
         </aside>
       )}
 
@@ -1227,6 +1237,29 @@ export default function PopSGLibraryPage() {
           )}
 
           <div className="flex flex-wrap items-center gap-2 lg:ml-auto">
+            {/* Narrow screens: the sidebar is hidden, so open the same filters in a sheet */}
+            {hasAnyData && (
+              <Sheet>
+                <SheetTrigger asChild>
+                  <Button variant="outline" size="sm" className="h-8 gap-1.5 px-2.5 text-xs lg:hidden">
+                    <SlidersHorizontal className="h-3.5 w-3.5" />
+                    Filters
+                    {activeFilterCount > 0 && (
+                      <Badge className="h-4 min-w-4 justify-center px-1 text-[10px]">{activeFilterCount}</Badge>
+                    )}
+                  </Button>
+                </SheetTrigger>
+                <SheetContent side="left" className="flex w-72 max-w-[85vw] flex-col gap-0 p-0">
+                  <SheetHeader className="flex-row items-center justify-between space-y-0 border-b border-border py-3 pl-3 pr-12">
+                    <SheetTitle className="text-sm font-semibold">Filters</SheetTitle>
+                    <SheetDescription className="sr-only">Filter the style guide library</SheetDescription>
+                    {clearAllButton}
+                  </SheetHeader>
+                  {renderFilters("thumb-status-sheet")}
+                </SheetContent>
+              </Sheet>
+            )}
+
             <div className="flex rounded-md border border-border">
               <Button
                 variant="ghost"
