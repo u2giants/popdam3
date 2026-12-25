@@ -1,7 +1,8 @@
 // Refuses a settings save made from a screen that loaded before someone else's change (#2183).
 
-// deno-lint-ignore no-explicit-any
-type Db = any;
+import type { TypedClient } from "../typed-client.ts";
+
+type Db = TypedClient;
 
 export interface SaveRefusal {
   message: string;

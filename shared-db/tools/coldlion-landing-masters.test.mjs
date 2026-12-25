@@ -468,3 +468,68 @@ test("staging batches share one statement whatever the row count or values (#815
   assert.throws(() => stageInsertSql("_stage_x", columns, [{ ...rows[0], n: Number.NaN }]), /non-finite/);
   assert.throws(() => stageInsertSql("_stage_x", columns, [{ ...rows[0], run_id: "x" }]), /not a UUID/);
 });
+
+test("vendor spec projects email and phoneNo, preserves non-blank values, and keeps other fields declined (#4253)", () => {
+  const spec = MASTER_SPECS.vendor;
+  assert.deepEqual(
+    spec.fields.filter((field) => field.api === "email" || field.api === "phoneNo").map((field) => [field.api, field.column]),
+    [["email", "email"], ["phoneNo", "phone_no"]],
+  );
+  assert.equal(spec.ignored.includes("email"), false);
+  assert.equal(spec.ignored.includes("phoneNo"), false);
+  assert.equal(spec.ignored.length, 17);
+  assert.deepEqual(spec.preserveNonBlank, ["email", "phone_no"]);
+
+  const kept = sourceFor(spec, {
+    companyCode: "SYNCO",
+    vendorCode: "ZZ1",
+    email: "  zz-contact@example.invalid  ",
+    phoneNo: "  555-0100  ",
+  });
+  const blank = sourceFor(spec, {
+    companyCode: "SYNCO",
+    vendorCode: "ZZ2",
+    email: "   ",
+    phoneNo: "",
+  });
+  const nulled = sourceFor(spec, {
+    companyCode: "SYNCO",
+    vendorCode: "ZZ3",
+    email: null,
+    phoneNo: null,
+  });
+  const projected = projectCurrentRows(spec, [kept, blank, nulled], { runId: RUN, fetchedAt: NOW }).rows;
+  assert.deepEqual(
+    projected.map((row) => [row.vendor_code, row.email, row.phone_no]),
+    [
+      ["ZZ1", "zz-contact@example.invalid", "555-0100"],
+      ["ZZ2", null, null],
+      ["ZZ3", null, null],
+    ],
+  );
+
+  const missingEmail = sourceFor(spec, { companyCode: "SYNCO", vendorCode: "ZZ4" });
+  delete missingEmail.email;
+  assert.throws(() => projectCurrentRows(spec, [missingEmail], { runId: RUN, fetchedAt: NOW }), /omitted approved field.*email/);
+
+  const missingPhone = sourceFor(spec, { companyCode: "SYNCO", vendorCode: "ZZ5" });
+  delete missingPhone.phoneNo;
+  assert.throws(() => projectCurrentRows(spec, [missingPhone], { runId: RUN, fetchedAt: NOW }), /omitted approved field.*phoneNo/);
+
+  const sql = buildMasterLoadSql({
+    loads: [{
+      table: "vendor",
+      spec,
+      rows: projected,
+      run: { id: RUN, endpoint: spec.endpoint, companyCode: "SYNCO", requestParams: { fullSnapshot: true }, requestedBy: "test", startedAt: NOW, finishedAt: NOW, durationMs: 0, rowsFetched: projected.length },
+    }],
+    itemSlots: [],
+    affectedItemGrains: [],
+    includeItemSlots: false,
+  });
+  assert.match(sql, /email = coalesce\(nullif\(btrim\(excluded\.email\), ''\), coldlion\.vendor\.email\)/);
+  assert.match(sql, /phone_no = coalesce\(nullif\(btrim\(excluded\.phone_no\), ''\), coldlion\.vendor\.phone_no\)/);
+  assert.match(sql, /vendor_desc = excluded\.vendor_desc/);
+  assert.match(sql, /city = excluded\.city/);
+  assert.match(sql, /country_code = excluded\.country_code/);
+});
