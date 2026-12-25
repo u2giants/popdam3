@@ -8783,39 +8783,6 @@ export type Database = {
           },
         ]
       }
-      asset_licensor_characters: {
-        Row: {
-          asset_id: string
-          character_id: string
-          model: string | null
-          source: string
-          tagged_at: string
-        }
-        ComputedFields: never
-        Insert: {
-          asset_id: string
-          character_id: string
-          model?: string | null
-          source?: string
-          tagged_at?: string
-        }
-        Update: {
-          asset_id?: string
-          character_id?: string
-          model?: string | null
-          source?: string
-          tagged_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "asset_licensor_characters_asset_id_fkey"
-            columns: ["asset_id"]
-            isOneToOne: false
-            referencedRelation: "assets"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       asset_path_history: {
         Row: {
           asset_id: string
