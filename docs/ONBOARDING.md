@@ -20,7 +20,7 @@ read-when: onboarding a new developer or session
 2. [Business Context](#2-business-context)
 3. [Architecture Overview](#3-architecture-overview)
 4. [Repository Layout](#4-repository-layout)
-5. [The Two Supabase Projects Problem](#5-the-two-supabase-projects-problem)
+5. [Which Database the Website Uses](#5-which-database-the-website-uses)
 6. [Data Model Essentials](#6-data-model-essentials)
 7. [API Boundaries](#7-api-boundaries)
 8. [Authentication & Authorization](#8-authentication--authorization)
@@ -78,7 +78,7 @@ PopDAM is a **hybrid system** split into "Brain" (cloud) and "Muscle" (on-premis
 │                                                                  │
 │  ┌─────────────┐  ┌──────────────┐  ┌─────────────────────────┐ │
 │  │  Web App     │  │ Edge Funcs   │  │ Cloud Worker (Railway)  │ │
-│  │  (Lovable)   │  │ (Supabase)   │  │ - AI tagging            │ │
+│  │  (Coolify)   │  │ (Supabase)   │  │ - AI tagging            │ │
 │  │  React/Vite  │  │ - admin-api  │  │ - ERP enrichment        │ │
 │  │              │  │ - agent-api  │  │ - Style group rebuild   │ │
 │  │              │  │ - dam-search │  │ - Group metadata        │ │
@@ -117,13 +117,13 @@ PopDAM is a **hybrid system** split into "Brain" (cloud) and "Muscle" (on-premis
 
 - **PSD/AI files are huge** (50MB–2GB). You can't upload them to the cloud — you generate thumbnails locally and upload only the small JPEGs.
 - **The cloud never reaches into the NAS.** All agents poll outward via HTTPS. No VPN, no inbound ports, no Tailscale dependency for the app's data flow.
-- **Each component is independently deployable** — the web app ships via Lovable, edge functions via GitHub Actions, the bridge agent as a Docker image, the Windows agent as an NSIS installer, and the worker runs on Railway.
+- **Each component is independently deployable** — the web app ships as a Docker image through GitHub Actions and Coolify, edge functions via GitHub Actions, the bridge agent as a Docker image, the Windows agent as an NSIS installer, and the worker runs on Railway.
 
 ### The 5 Components
 
 | Component | Where | Language | Deployed Via |
 |-----------|-------|----------|--------------|
-| **Web App** | Lovable hosting | React/TypeScript/Vite | Lovable "Publish" button |
+| **Web App** | nginx container run by Coolify on our own server | React/TypeScript/Vite | GitHub Actions → `publish-frontend.yml` |
 | **Edge Functions** | Supabase | Deno/TypeScript | GitHub Actions → `deploy-supabase.yml` |
 | **Bridge Agent** | Synology NAS (Docker) | Node.js/TypeScript | GHCR image → `docker pull` on NAS |
 | **Windows Agent** | Office Windows PC | Node.js/TypeScript | NSIS installer → GitHub Releases |
@@ -145,7 +145,7 @@ popdam3/
 │   ├── hooks/                    # React hooks (auth, data fetching, admin API)
 │   ├── lib/                      # Utilities (path-utils, external-supabase)
 │   ├── pages/                    # Route pages
-│   └── integrations/supabase/    # Auto-generated Supabase client + types
+│   └── integrations/supabase/    # Supabase client re-export + generated types
 │
 ├── supabase/
 │   ├── functions/                # Deno edge functions
@@ -191,35 +191,32 @@ popdam3/
 
 ---
 
-## 5. The Two Supabase Projects Problem
+## 5. Which Database the Website Uses
 
-**This is the single most important architectural quirk to understand.**
+**Every build uses the production database unless you override it, and that includes `npm run dev` on your own computer.** What you save locally is saved for everyone.
 
-PopDAM is built on **Lovable** (a visual app builder). Lovable auto-provisions its own Supabase project and auto-generates `.env`, `src/integrations/supabase/client.ts`, and `src/integrations/supabase/types.ts`.
+PopDAM and PopSG share one Supabase project (`qsllyeztdwjgirsysgai`).
 
-However, PopDAM's production database is on a **separate, external Supabase project** (`qsllyeztdwjgirsysgai.supabase.co`) that was set up independently. The Lovable-managed project (`vklanxwmaeqjbwtmnygj`) exists but is essentially unused for data.
+### How it is wired
 
-### How we handle it
+1. **`src/lib/app-mode.ts`** holds the production address and publishable key. A publishable key is meant to be in browser code, so this is not a leak. The service role key is never in the website.
+2. **`src/lib/external-supabase.ts`** creates the one Supabase client from those values.
+3. **`src/integrations/supabase/client.ts`** re-exports that client as `supabase`.
+4. **`src/integrations/supabase/types.ts`** is generated from the production schema by `deploy-supabase.yml`.
 
-1. **`src/lib/external-supabase.ts`** — Hardcodes the real Supabase URL and anon key. This is intentional, not a security issue (anon keys are publishable).
+### Using the preview database
 
-2. **`src/integrations/supabase/client.ts`** — Re-exports the external client:
-   ```typescript
-   export { externalSupabase as supabase } from "@/lib/external-supabase";
-   ```
-   Lovable auto-regenerates this file, but we override it. If Lovable overwrites it back, you need to restore the re-export.
-
-3. **`src/integrations/supabase/types.ts`** — This is generated from the **external** project's schema via GitHub Actions, not from Lovable's internal project.
-
-4. **`.env`** — Auto-generated by Lovable with the internal project's values. **We ignore it.** All actual credentials are hardcoded in `external-supabase.ts` or passed via environment variables to agents/worker.
+Set `VITE_SUPABASE_URL` **and** `VITE_SUPABASE_ANON_KEY`, in the command or in a local `.env` file. With only one of them set, the website refuses to start. The steps are in `docs/development.md`. The production release sets neither; `publish-sandbox.yml` sets both.
 
 ### Rules
 
-- **Never edit `.env`** — it gets overwritten by Lovable
-- **Never edit `client.ts`** directly — it gets overwritten; restore the re-export if needed
-- **Never edit `types.ts`** — it's auto-generated from the DB schema
-- When importing Supabase, always use: `import { supabase } from "@/integrations/supabase/client"`
-- For auth specifically, `useAuth.tsx` imports directly from `external-supabase.ts` (this is intentional — see KNOWN_QUIRKS.md)
+- `.env` is not in Git (removed March 18, 2026, and ignored since). It is yours to create; nothing overwrites it. Never commit it.
+- **Never edit `types.ts`** — the next generation replaces it.
+- When importing Supabase, use: `import { supabase } from "@/integrations/supabase/client"`. The sign-in code (`useAuth.tsx`, the login pages) imports the same client from `external-supabase.ts`.
+
+### History: Lovable
+
+PopDAM was first built on Lovable, a visual app builder with its own Supabase project (`vklanxwmaeqjbwtmnygj`), and Lovable used to rewrite `.env` and `client.ts`. Its last commit here is from April 22, 2026. It no longer builds, hosts or publishes PopDAM, and no workflow in this repository rewrites those two files. Old comments that mention it are left over from that time.
 
 ---
 
@@ -591,7 +588,7 @@ The `@popdam/path-filters` package (in `packages/path-filters/`) provides shared
 
 | What | How | When |
 |------|-----|------|
-| **Frontend** | Lovable "Publish" button | Manual — click in Lovable UI |
+| **Frontend** | GitHub Actions `publish-frontend.yml` → image in GHCR → Coolify → checks the live version | Push to `main` changing website files (full list in `docs/deployment.md`), or manual dispatch |
 | **Edge Functions** | GitHub Actions `deploy-supabase.yml` | Push to `main` or manual dispatch |
 | **Database migrations** | Canonical `u2giants/shared-db` branch + PR, then `Shared Supabase Migrations` workflow | Shared-db migration work only |
 | **Bridge Agent** | GitHub Actions builds Docker → GHCR → SSH update on NAS | Push to `main` (if `apps/bridge-agent/` changed) |
@@ -648,7 +645,7 @@ See `docs/runbooks/ai-provider-key-rotation.md`.
 **Edge Functions** (Supabase secrets):
 - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_ANON_KEY`
 - `BREVO_API_KEY` — Transactional email for invitations
-- `LOVABLE_API_KEY` — For AI model access via Lovable gateway
+- `AI_KEY_ENCRYPTION_SECRET` — unseals the AI provider keys
 
 ---
 
