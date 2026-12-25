@@ -21,10 +21,10 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Check every machine | ⬜ open | lead-only | none yet |
-| 2 | Remove the dead screen | ⬜ open | helper-ok | none yet |
-| 3 | Remove the agent mode | ⬜ open | lead-only | none yet |
-| 4 | Correct the guides | ⬜ open | helper-ok | none yet |
+| 1 | Check every machine | ✅ done December 25, 2026 | lead-only | No machine uses the mode: [result](https://github.com/u2giants/popdam3/issues/2111#issuecomment-8067523728) |
+| 2 | Remove the dead screen | ✅ live December 25, 2026 | helper-ok | [#2448](https://github.com/u2giants/popdam3/pull/2448), version `bb3deb8c`, [screenshot](../verification/2026-12-25-issue-2111-agents-page.png) |
+| 3 | Remove the agent mode | 🟡 ready, waiting for a release to join | lead-only | Bridge [#2451](https://github.com/u2giants/popdam3/pull/2451) goes with bridge 1.17.23 (issue 2197); Windows [#2452](https://github.com/u2giants/popdam3/pull/2452) goes beside the next Windows release |
+| 4 | Correct the guides | 🟡 ready, merges after step 3 | helper-ok | [#2453](https://github.com/u2giants/popdam3/pull/2453) |
 | 5 | Prove it live | ⬜ open | lead-only | none yet |
 
 - [ ] live proof
@@ -180,7 +180,7 @@ N/A: this removes a start-up mode and a screen. The one input, the `TENANTS` set
 
 **Done when:**
 
-- [ ] The "PopSG Connection" screen is gone.
+- [x] The "PopSG Connection" screen is gone.
 - [ ] The agent mode is removed, or the machine that uses it is recorded and the code kept.
 - [ ] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
 - [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
