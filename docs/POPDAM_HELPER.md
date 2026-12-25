@@ -196,6 +196,7 @@ Failed uploads are persisted to `userData/upload-queue.json` and retried with ex
 
 - **Address:** `admin_config` `HELPER_SYNOLOGY_URL`, with `https://` and a name the file server's certificate covers; its short name is not covered. The name must also be reachable from the person's computer. The port is `HELPER_SYNOLOGY_PORT`, 5001 when absent.
 - **Folder:** `NAS_SHARE`, sent as `synology_share`; a file's path is counted from inside it. Before 1.4.34 the Helper took the path's first folder for the shared folder, which the file server refuses (error 408), so an older Helper's fallback fails without harm.
+- **Sign-in:** the password travels in the request body, never in the address. Until 1.4.33 it was in the address, and a failed fallback wrote it to that computer's Helper log and error message.
 
 **Missing Synology credentials fail fast.** A `/credentials? not configured/i` error is not retried 5× — it's marked failed immediately and routed through the failure callback so the user is prompted at once (main opens Settings to the credentials field; see "No silent failures").
 

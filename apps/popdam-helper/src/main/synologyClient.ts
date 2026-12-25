@@ -33,14 +33,19 @@ export async function login(config: SynologyConfig): Promise<string> {
   const cached = await loadToken(SID_KEY);
   if (cached) return cached;
 
-  const url =
-    `${apiBase(config)}/auth.cgi` +
-    `?api=SYNO.API.Auth&version=3&method=login` +
-    `&account=${encodeURIComponent(config.username)}` +
-    `&passwd=${encodeURIComponent(config.password)}` +
-    `&session=FileStation&format=sid`;
-
-  const res = await fetchWithLimit(url);
+  // The password goes in the body: an address ends up in logs and error messages.
+  const res = await fetchWithLimit(`${apiBase(config)}/auth.cgi`, {
+    method: "POST",
+    body: new URLSearchParams({
+      api: "SYNO.API.Auth",
+      version: "3",
+      method: "login",
+      account: config.username,
+      passwd: config.password,
+      session: "FileStation",
+      format: "sid",
+    }),
+  });
   const json = await res.json() as { success?: boolean; error?: { code?: unknown }; data?: { sid?: string } };
   if (!json.success) {
     throw new Error(`Synology login failed: error code ${json.error?.code}`);
