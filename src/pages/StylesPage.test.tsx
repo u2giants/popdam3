@@ -33,12 +33,13 @@ const h = vi.hoisted(() => ({
   writes: [] as Array<{ table: string; action: string; values?: unknown; id?: unknown }>,
   writeError: null as Error | null,
   rpc: vi.fn(),
-  channels: [] as Array<{ name: string; handler: (payload: unknown) => void }>,
+  channels: [] as Array<{ name: string; filter: unknown; handler: (payload: unknown) => void }>,
   removed: 0,
   adminApi: vi.fn(),
   data: {
     fetchRowsPage: vi.fn(),
     fetchStyleRow: vi.fn(),
+    fetchCount: vi.fn(async () => 2),
     fetchSavedViews: vi.fn(),
     fetchCellAuditLog: vi.fn(),
     searchCandidates: vi.fn(),
@@ -110,8 +111,8 @@ vi.mock("@/integrations/supabase/client", () => ({
     rpc: h.rpc,
     channel: (name: string) => {
       const channel = {
-        on: (_event: string, _filter: unknown, handler: (payload: unknown) => void) => {
-          h.channels.push({ name, handler });
+        on: (_event: string, filter: unknown, handler: (payload: unknown) => void) => {
+          h.channels.push({ name, filter, handler });
           return channel;
         },
         subscribe: () => channel,
@@ -126,7 +127,6 @@ vi.mock("@/integrations/supabase/client", () => ({
 vi.mock("./styles/api", async (original) => ({
   ...(await original<typeof import("./styles/api")>()),
   ...h.data,
-  fetchCount: async () => 2,
   fetchCustomerOptions: async () => [{ id: "c1", name: "Test Customer" }],
   fetchLicensorOptions: async () => ["Test Licensor"],
   fetchDesignerOptions: async () => ["Test Designer"],
@@ -242,6 +242,16 @@ describe("Master Data row changes", () => {
     expect(h.data.refreshBridgeWithMeasurement).not.toHaveBeenCalled();
   });
 
+  it("says so when a saved row cannot be re-read, and still refreshes the change history", async () => {
+    await openPage();
+    const refresh = vi.spyOn(client, "invalidateQueries");
+    h.data.fetchStyleRow.mockRejectedValue(new Error("offline"));
+    await editCell("r1", "L", "after");
+
+    await waitFor(() => errorToast("Could not refresh the changed row", "Refresh to load its latest values."));
+    await waitFor(() => expect(refresh).toHaveBeenCalledWith({ queryKey: ["style-cell-audit"] }));
+  });
+
   it("refuses a designer who is not on the list without saving", async () => {
     await openPage();
     expect(await editCell("r1", "F", "Someone Else")).toBe(false);
@@ -336,6 +346,7 @@ describe("Master Data live updates", () => {
     fireEvent.click(screen.getByRole("button", { name: "Generic" }));
     await waitFor(() => expect(h.channels).toHaveLength(2));
     expect(h.channels[1].name).toBe("style-tracker-rows:Generic.Style");
+    expect(h.channels[1].filter).toEqual({ event: "*", schema: "public", table: "style_tracker_rows" });
     expect(h.removed).toBe(1);
     page.unmount();
     expect(h.removed).toBe(2);
@@ -350,9 +361,11 @@ describe("Master Data live updates", () => {
     await act(async () => handler({ eventType: "UPDATE", new: { id: "r2", source_sheet: "License.Style" }, old: {} }));
     await waitFor(() => expect(grid().rowData[1].customer_sku).toBe("from database"));
     expect(h.data.fetchRowsPage).toHaveBeenCalledTimes(1);
+    expect(h.data.fetchCount).toHaveBeenCalledTimes(1);
 
     await act(async () => handler({ eventType: "INSERT", new: { id: "r3", source_sheet: "License.Style" }, old: {} }));
     await waitFor(() => expect(h.data.fetchRowsPage).toHaveBeenCalledTimes(2));
+    expect(h.data.fetchCount).toHaveBeenCalledTimes(2);
   });
 });
 
