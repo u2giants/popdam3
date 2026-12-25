@@ -20,7 +20,7 @@ import {
   heldReceipt, isProtectedExternalJob, keepPreparedPayload, saveProviderJobResult, settleUnfinishedSubmission,
   settleUnsentSubmissionError, submitPreparedBatch, takePreparedPayload, waitsForSubmissionLease,
 } from "./operation-submission.js";
-import { TURN_LENGTH_MS } from "./operation-turns.js";
+import { tooManyTurns, TURN_LENGTH_MS } from "./operation-turns.js";
 import { failClaimedOperation } from "./provider-submission-recovery.js";
 import { isStopping } from "./shutdown.js";
 import { callRpc, db } from "./supabase.js";
@@ -245,6 +245,10 @@ async function saveBatch(run: OperationRun, result: BatchResult): Promise<Operat
  */
 async function turnIsOver({ opKey, batches, startedAt }: OperationRun): Promise<boolean> {
   const turnMs = Date.now() - startedAt;
+  if (tooManyTurns()) {
+    logger.info("tick: turn over; fewer jobs may run together now", { opKey, batches, turn_ms: turnMs });
+    return true;
+  }
   if (turnMs < TURN_LENGTH_MS) return false;
   const { data, error } = await db().from("admin_config").select("value").eq("key", CONFIG_KEY).maybeSingle();
   if (error) {
