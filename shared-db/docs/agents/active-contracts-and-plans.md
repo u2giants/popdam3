@@ -119,8 +119,24 @@ AI sessions from breaking each other through the one database they all depend on
 > It reports both directions — merged-but-not-applied, and applied-but-not-on-`main`.
 > Exit 0 = no actionable drift (retired/held versions remain listed), 1 = actionable
 > drift, **2 = could not check, which is never "no drift"**. It also
-> runs on every push to `main`, daily, and on demand: workflow `Migration Ledger Drift`
-> ([`.github/workflows/migration-ledger-drift.yml`](https://github.com/popcre/shared-db/blob/main/.github/workflows/migration-ledger-drift.yml)).
+> runs in [`sync.yml`](https://github.com/popcre/shared-db/blob/main/.github/workflows/sync.yml):
+> production on every push to `main`, production and preview daily, either on demand. Each
+> database has its own alarm issue. On preview, a change merged less than a day ago is
+> listed as on its way; a ledger row with no file on `main` is always drift, because no
+> run rehearses an unmerged commit (#8189).
+
+> ## Alarms for scheduled and production runs (#8189)
+>
+> `scripts/run-alarms.mjs` keeps one issue per problem and closes it on recovery:
+>
+> - **Scheduled jobs:** [`config/scheduled-workflows.json`](https://github.com/popcre/shared-db/blob/main/config/scheduled-workflows.json)
+>   lists every schedule with its longest allowed gap and failures before an alarm, or an
+>   exemption with a reason. A new schedule missing from it fails a test. `repo-automation.yml`
+>   checks the list every few hours; the daily `sync.yml` run checks `repo-automation.yml`.
+>   Only a success clears an alarm: cancelled and skipped runs do not.
+> - **Production applies:** the first failed run is recorded by migration version and
+>   cleared when that version is delivered. It only reads the finished run: retries continue
+>   and no attempt is used up.
 
 > ## ⚠️ A structural migration returning to shared-db carries its live-proof probe
 >
