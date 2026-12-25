@@ -5,12 +5,12 @@
  * A job missing a part fails here. Add the part; an exception needs a reason.
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { OPERATIONS } from "../../../supabase/functions/_shared/operation-policy.js";
 import { dispatch } from "./operation-dispatch.js";
 import { mergeProgress } from "./operation-progress.js";
 import { isValidAutoResumeCursor } from "./operation-retry.js";
-import resumeExamples from "../../../src/test/fixtures/resume-positions.json" with { type: "json" };
 import type { OpState } from "./types.js";
 
 const JOBS = Object.keys(OPERATIONS);
@@ -76,7 +76,10 @@ test("every job can resume from the position it saves", () => {
 
 test("the worker and the browser agree on what can resume", () => {
   // The browser runs the same examples: src/test/persistent-operation-cursor.test.ts.
-  for (const { job, position, params, resumes, worker = resumes } of resumeExamples as ResumeExample[]) {
+  // Read when the test runs: the worker is built from its own folder alone.
+  const file = new URL("../../../src/test/fixtures/resume-positions.json", import.meta.url);
+  const examples = JSON.parse(readFileSync(file, "utf8")) as ResumeExample[];
+  for (const { job, position, params, resumes, worker = resumes } of examples) {
     assert.equal(isValidAutoResumeCursor(job, position, params), worker, `${job} from ${position}`);
   }
 });

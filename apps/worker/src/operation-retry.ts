@@ -1,4 +1,4 @@
-import { canResumeFrom, OPERATIONS } from "../vendor/operation-policy.js";
+import { canResumeFrom, OPERATIONS } from "../../../supabase/functions/_shared/operation-policy.js";
 
 const AUTO_RESUME_DELAYS_MS = [15_000, 30_000, 60_000, 120_000, 300_000] as const;
 const TRANSIENT_REASONS = new Set([
