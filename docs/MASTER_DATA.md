@@ -98,7 +98,18 @@ Verified populated counts from the 2026-08-28 production refresh:
 
 The historical 2026-08-28 replacement cleared prior imported rows, audit history,
 and manual value resolutions, then rebuilt `plm.style_tracker_item_bridge`.
-Current refreshes use `scripts/refresh-style-tracker-rows.py`, whose reviewed
+**Since December 25, 2026 the sheet is merged in every night, unattended**, by
+`scripts/nightly-sheet-refresh.py` (run by popcre/shared-db
+`.github/workflows/google-sheet-refresh.yml`, 3:40 and 6:40 AM EST; a failed or
+missing night raises an issue there). It takes the sheet's values except: a cell
+last changed by a person in PopDAM, a ColdLion description, and rows ColdLion or
+staff added, which stay below the sheet's rows. A row gone from the sheet is
+removed and its content kept in `style_tracker_audit_log` (`row_deleted`). It
+writes nothing when rows or a column's filled cells fall by more than 5%.
+**Do not run the older hand refresh below:** it undoes the ColdLion descriptions
+and drops the added rows.
+
+The older hand refresh used `scripts/refresh-style-tracker-rows.py`, whose reviewed
 [execution package](verification/google-sheet-refresh-20261008.md) preserves
 provable row identities, relevant canonical relationships, existing audit history,
 manual resolutions, and saved views while making source fields equal Google.
