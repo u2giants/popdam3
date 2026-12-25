@@ -24,12 +24,12 @@ A fresh session starts at the first open row.
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
 | 1 | Recheck the list | ✅ done | helper-ok | December 24, 2026: totals unchanged; new advisories listed under "Recheck" |
-| 2 | Upgrade sharp in the bridge and Windows agents | 🟡 in progress | lead-only | Bridge: u2giants/popdam3#2303. Windows agent waits for the installer run of #2184 |
-| 3 | Upgrade undici in the worker | 🟡 in progress | helper-ok | u2giants/popdam3#2307 |
-| 4 | Refresh ws, form-data and fast-xml-parser | ⬜ open | helper-ok | none yet |
-| 5 | Move the website to React Router 7 | 🟡 in progress | lead-only | u2giants/popdam3#2308; browser check in `docs/verification/issue-2036/` |
-| 6 | Upgrade the build and test tools | ⬜ open | helper-ok | none yet |
-| 7 | Prove it live | ⬜ open | lead-only | none yet |
+| 2 | Upgrade sharp in the bridge and Windows agents | 🟡 in progress | lead-only | Windows agent: u2giants/popdam3#2319, live since December 25, 2026, 12:32 AM EST. Bridge: u2giants/popdam3#2303 waits for its release turn on #2053 |
+| 3 | Upgrade undici in the worker | ✅ done | helper-ok | u2giants/popdam3#2307, live December 25, 2026, 12:12 AM EST; the next PopSG run tagged files through Meta |
+| 4 | Refresh ws, form-data and fast-xml-parser | 🟡 in progress | helper-ok | Worker u2giants/popdam3#2315 and Windows agent u2giants/popdam3#2320 are live. The bridge part (branch `claude/issue-2036-bridge-packages`) follows #2303 |
+| 5 | Move the website to React Router 7 | ✅ done | lead-only | u2giants/popdam3#2308, live December 25, 2026, 12:20 AM EST; checks in `docs/verification/issue-2036/` |
+| 6 | Upgrade the build and test tools | ✅ done | helper-ok | u2giants/popdam3#2323, live on the website and Windows agent 0.17.7.272 since December 25, 2026, 2:13 AM EST |
+| 7 | Prove it live | 🟡 in progress | lead-only | Website, worker and Windows agent proven; the bridge is left. See the issue |
 
 ### Recheck (December 24, 2026)
 
@@ -43,8 +43,8 @@ A fresh session starts at the first open row.
 
 ### Exceptions
 
-- `unzipper` through `exceljs`: see section 4.
-- The desktop helper (`apps/popdam-helper`): its Electron, Vite and packaging findings are proposed as a separate job and are not fixed here.
+- None is left in the website: `unzipper` (through `exceljs`) and `postcss-selector-parser` (through `@tailwindcss/typography`) take their fixed versions from `overrides` in the root `package.json`, because the packages that use them ask for older ones. The built website is byte for byte the same with and without them.
+- The desktop helper (`apps/popdam-helper`): its Electron, Vite and packaging findings are handled in their own job (u2giants/popdam3#2330), not here.
 
 ## 1. The goal
 
@@ -70,7 +70,6 @@ On December 24, 2026 the owner asked for a full security audit of this repositor
 
 - Upgrades with no security reason.
 - The desktop helper's missing lockfile, which has its own audit issue.
-- `unzipper` through `exceljs`: the flawed path is not reached here, and no fixed version was confirmed.
 - Python packages, which were not audited.
 
 ## 5. Current state of the code
