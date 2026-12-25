@@ -196,12 +196,14 @@ describe("DAM search embedding availability", () => {
     expect(log).toHaveBeenCalledWith(expect.stringContaining('"variants_count":1'));
   });
 
-  it("logs a thrown search failure and propagates the original error", async () => {
+  it("logs a thrown search failure and answers a readable 500", async () => {
     state.productCode = true;
     const failure = new Error("connection lost");
     state.rpc.mockRejectedValueOnce(failure);
     const log = vi.spyOn(console, "log");
-    await expect(search("TEST123")).rejects.toBe(failure);
+    const response = await search("TEST123");
+    expect(response.status).toBe(500);
+    expect((await response.json()).error).toMatch(/^Something went wrong\. .*Reference: /);
     expect(log).toHaveBeenCalledWith(expect.stringContaining('"event":"dam_search_timing","status":500'));
   });
 
