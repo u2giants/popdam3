@@ -20,7 +20,6 @@ import AiTaggingTab from "@/components/settings/AiTaggingTab";
 import AiTagBakeoffTab from "@/components/settings/AiTagBakeoffTab";
 import OperationsTab from "@/components/settings/OperationsTab";
 import StyleGuideCrawlTab from "@/components/settings/StyleGuideCrawlTab";
-import PopSGAgentTab from "@/components/settings/PopSGAgentTab";
 import PdfTextSamplesTab from "@/components/settings/PdfTextSamplesTab";
 import IngestionRulesTab from "@/components/settings/IngestionRulesTab";
 import PackagingTypesTab from "@/components/settings/PackagingTypesTab";
@@ -170,7 +169,6 @@ export default function SettingsPage() {
             tabs={[
               { id: "bridge", label: "Bridge Agent (NAS)" },
               { id: "windows", label: "Windows Render Agent" },
-              { id: "popsg", label: "PopSG Connection" },
               { id: "install", label: "Install Bundles" },
             ]}
             active={agentsSubTab}
@@ -186,7 +184,6 @@ export default function SettingsPage() {
             </div>
           )}
           {agentsSubTab === "windows" && <WindowsAgentTab />}
-          {agentsSubTab === "popsg" && <PopSGAgentTab />}
           {agentsSubTab === "install" && <InstallBundleTab />}
         </TabsContent>
 
