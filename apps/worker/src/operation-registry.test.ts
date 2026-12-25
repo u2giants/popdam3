@@ -5,6 +5,7 @@
  * A job missing a part fails here. Add the part; an exception needs a reason.
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { OPERATIONS } from "../../../supabase/functions/_shared/operation-policy.js";
 import { dispatch } from "./operation-dispatch.js";
@@ -26,7 +27,7 @@ const SAVED_POSITION: Record<string, number | string> = {
   count: 10, row: ROW, tagging: `ai1:2:${ROW}`, "row-or-folder": ROW, "stage-and-row": `counts:${ROW}`,
 };
 
-const NOT_LISTED = "saves a text position the resume rule does not list; reported on #2105";
+const NOT_LISTED = "the table says it does not continue by itself; reported on #2105";
 /** Jobs that stay interrupted after their first saved batch until someone starts them again. */
 const NO_RESUME_RULE: Record<string, string> = {
   "tag-popsg-files": NOT_LISTED,
@@ -36,6 +37,9 @@ const NO_RESUME_RULE: Record<string, string> = {
   "relink-orphaned-assets": NOT_LISTED,
   "reconcile-style-group-stats": NOT_LISTED,
 };
+
+/** `worker` is given only where the worker, on its own, differs from a person pressing Start. */
+type ResumeExample = { job: string; position: unknown; params?: Record<string, unknown>; resumes: boolean; worker?: boolean };
 
 /** Also fails when a listed exception no longer applies, so the lists cannot go stale. */
 function checkEvery(part: string, exceptions: Record<string, string>, has: (job: string) => boolean): void {
@@ -68,4 +72,14 @@ test("every job has a counter rule", () => {
 
 test("every job can resume from the position it saves", () => {
   checkEvery("a resume rule", NO_RESUME_RULE, job => isValidAutoResumeCursor(job, SAVED_POSITION[OPERATIONS[job].position]));
+});
+
+test("the worker and the browser agree on what can resume", () => {
+  // The browser runs the same examples: src/test/persistent-operation-cursor.test.ts.
+  // Read when the test runs: the worker is built from its own folder alone.
+  const file = new URL("../../../src/test/fixtures/resume-positions.json", import.meta.url);
+  const examples = JSON.parse(readFileSync(file, "utf8")) as ResumeExample[];
+  for (const { job, position, params, resumes, worker = resumes } of examples) {
+    assert.equal(isValidAutoResumeCursor(job, position, params), worker, `${job} from ${position}`);
+  }
 });

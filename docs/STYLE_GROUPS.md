@@ -193,7 +193,7 @@ A zombie group is a style group whose `primary_asset_id` points to an asset that
 
 The rebuild can move a file to another group, or remove its group, while tagging is reading `style_group_id`. Tagging could then use the wrong group's details for that file.
 
-These operations are listed as cross-lane conflicts in `OP_CONFLICTS` (`operation-constants.ts`). The system will refuse to promote one if the other is running, and the admin-api returns HTTP 409 if the UI tries to force it. See `docs/BULK_JOBS.md` for full conflict map details.
+These operations are listed as cross-lane conflicts in `OP_CONFLICTS` (`operation-policy.js`). The system will refuse to promote one if the other is running, and the admin-api returns HTTP 409 if the UI tries to force it. See `docs/BULK_JOBS.md` for full conflict map details.
 
 ---
 
