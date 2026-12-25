@@ -238,7 +238,10 @@ const KINDS: Record<string, Kind> = {
     },
     reports: () => [
       ["complete-style-guide-crawl", { run_id: "style_guide_crawl_runs-0", files: [], done: false }, ok],
-      ["complete-style-guide-crawl", { run_id: "style_guide_crawl_runs-0", files: [], done: true, total_files: 0, error: "stopped" }, { ok: true, state: "completed" }],
+      ["complete-style-guide-crawl", { run_id: "style_guide_crawl_runs-0", files: [], done: true, total_files: 0, error: "stopped" }, {
+        ok: true,
+        state: "completed",
+      }],
     ],
   },
   HYGIENE_SCAN: {
