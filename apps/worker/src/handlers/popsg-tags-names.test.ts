@@ -21,9 +21,9 @@ const NAMES: TaxonomyEntry[] = [
   entry("licensor", "Quillmark Studios"), entry("licensor", "Orbit"), entry("licensor", "Zed & Co"),
   entry("property", "Moon Harbor"), entry("property", "Tib"), entry("property", "Lantern Kids"),
   entry("character", "Tib"), entry("character", "Tibby"), entry("character", "Captain Tib"),
-  entry("character", "Captain Marrow"), entry("character", "Captain"), entry("character", "Marrow"),
+  entry("character", "Captain Marrow"), entry("character", "Captain Tib Vell"), entry("character", "Marrow"),
   entry("character", "The Very Small Paper King"), entry("character", "Zoë"), entry("character", "Al"),
-  entry("character", "!!!"), entry("character", "Rose"), entry("character", "Red"), entry("character", "Pattern"),
+  entry("character", "!!!"), entry("character", "Rose"), entry("character", "Vell"), entry("character", "Orrin"),
   entry("character", "R2-X9"), entry("character", "Nightcap"), entry("character", "Night-Cap"),
   entry("character", "NIGHT CAP"), entry("character", "Unit 2031"), entry("character", "Bo Bo"),
   entry("licensor", "Quillmark Studios", "QMK"), entry("licensor", "Zed & Co", "ZC"),
@@ -34,7 +34,7 @@ const FOLDERS = [
   "Quillmark Studios/Moon Harbor/Captain Tib", "QMK/Moon Harbor/Guide 2031", "Orbit/Tib/Tibby",
   "Orbit/Tib/Tib and Tibby and Captain Marrow", "Inbound/Orbit/Captain Captain Tib", "Orbit/Harbour of the Moon/Marrow",
   "Zed & Co/Lantern Kids/The Very Small Paper King", "ZC/Lantern Kids/The Very Small Paper", "Orbit/x/Zoë",
-  "Orbit/x/Zoe", "Orbit/x/Al", "Orbit/x/Rose Red Patterns", "Orbit/x/Primrose", "Orbit/x/R2-X9 Icons",
+  "Orbit/x/Zoe", "Orbit/x/Al", "Orbit/x/Rose Vell Patterns", "Orbit/x/Primrose", "Orbit/x/R2-X9 Icons",
   "Orbit/x/Nightcap", "Orbit/x/Night Cap", "Orbit/x/NightCap v2", "Orbit/x/Unit 2031 Holiday", "Orbit/x/Bo Bo Bo",
   "Orbit/x/Final/Approved/Captain", "____New/In Development/Tib", "Orbit/Moon Harbor/50 Captain Art/Tib/Red",
   "Quillmark Studios Orbit/Moon Harbor Tib/Marrow Captain", "Orbit/x/A Captain of Marrow", "", "Tib",
@@ -63,6 +63,17 @@ test("gives the tags recorded before names were looked up by first word", () => 
   FIXTURES.forEach((file, index) => {
     assert.deepEqual(inferPopSGTags(file, NAMES), recorded[index], file.relative_path);
   });
+});
+
+test("a character named like an ordinary word is not tagged from a folder or file name", () => {
+  const names = ["Star", "Holiday", "Red", "Tibby", "Star Captain"].map((name) => entry("character", name));
+  const file = { ...FIXTURES[0], relative_path: "Orbit/Holiday/Star/Tibby Red/Star Captain/Star.ai", filename: "Star.ai" };
+  const tags = inferPopSGTags(file, names);
+  assert.deepEqual(tags.filter((tag) => tag.facet === "character").map((tag) => tag.tag), ["star captain", "tibby"]);
+  assert.equal(tags.find((tag) => tag.tag === "holiday")?.facet, "occasion");
+  assert.equal(tags.find((tag) => tag.tag === "red")?.facet, "color");
+  // Licensors and properties are controlled lists and are not affected.
+  assert.ok(inferPopSGTags(file, [entry("property", "Star")]).some((tag) => tag.facet === "property"));
 });
 
 /** Answers like the live API: at most 1,000 rows, and no error when there are more. */
