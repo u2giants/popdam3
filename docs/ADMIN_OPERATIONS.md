@@ -245,12 +245,12 @@ item. The nightly Style Group rebuild then copies the licensor and property to t
 500 at a time, and corrects the division, licensor and property where they differ. ColdLion corrects items after their
 files were read, and intake never looks at an unchanged file again. A blank or unresolved ColdLion answer never replaces a
 value, and an item that ColdLion lists more than once is left alone. When the latest submissions all name another
-Property, licensing is left alone too, because the licensor's submission outranks ColdLion (owner ruling 6.50).
+Property, licensing is held until licensing decides; such a PDF does not prove ColdLion wrong (owner ruling 6.50).
 Merchandise groups and size are not touched (popcre/shared-db#8444). After the last page it
 corrects the licensor and property of Style Groups themselves where no file of their own names one, because the rebuild
 takes both from the files and would never correct those.
 
-The `admin_config` setting `FILES_FOLLOW_COLDLION` is `{"on": false, "leave_alone": {"<item number>": "<reason>"}}`. Items on
+The `admin_config` setting `FILES_FOLLOW_COLDLION` is `{"on": false, "leave_alone": {"<item number>": {"division": "<reason>", "licensing": "<reason>"}}}`; only the parts named for an item are held. Items on
 the list keep what they have; the Style Group rebuild in shared-db skips the same items. Without the list the mode refuses
 to run. `on` adds the division; the licensor and property always follow. The worker runs it once a day (same file, `followColdLion`), 30,000 files at a time, and never
 beside another worker job, a file scan or between midnight and 5 AM New York time.

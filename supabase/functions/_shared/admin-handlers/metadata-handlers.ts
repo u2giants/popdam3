@@ -109,17 +109,22 @@ export async function fillMissingLicensing(body: Record<string, unknown>, db: Ty
  * corrects items later, so compare every file that has an item number with its item and
  * write what differs (popcre/shared-db#8411). A blank or doubtful ColdLion answer never
  * replaces a value, and an item listed more than once in ColdLion is left alone.
- * The licensor's submission outranks ColdLion (owner ruling 6.50): when the latest ones
- * all name another Property that has a code, licensing is not touched. The nightly
- * rebuild of Style Groups in shared-db uses the same test.
+ * When the latest submission PDFs all name another Property that has a code, licensing is
+ * held until licensing decides: such a PDF neither overrides ColdLion nor proves it wrong
+ * (owner ruling 6.50). The nightly rebuild of Style Groups in shared-db uses the same test.
  */
 export const FOLLOW_COLDLION_MODE = "follow-coldlion";
-/** `{ on, leave_alone: { <item number>: <reason> } }`. `on` adds the division; licensing always follows. The shared-db rebuild skips the same items. */
+/**
+ * `{ on, leave_alone: { <item number>: { division?: <reason>, licensing?: <reason> } } }`: only the
+ * named part of an item is held. `on` adds the division; licensing always follows. The
+ * shared-db rebuild holds the same parts.
+ */
 const FOLLOW_SETTING = "FILES_FOLLOW_COLDLION";
 const FOLLOW_PAGE = 500;
 /** A new licensor or property also rebuilds the file's search record; 20 at once ran out of time on December 25, 2026. */
 const LICENSING_CHUNK = 10;
 const FOLLOW_COLUMNS = ["division_code", "licensor_id", "property_id"] as const;
+type LeaveAlone = Record<string, { division?: string; licensing?: string }>;
 type FollowRow = Pick<AssetRow, "id" | "sku" | typeof FOLLOW_COLUMNS[number]> & { cl_division: string; submission_differs: boolean };
 
 /**
@@ -180,7 +185,7 @@ export async function followColdLion(body: Record<string, unknown>, db: TypedCli
   const after = typeof body.after_id === "string" ? body.after_id : null;
   const setting = await db.from("admin_config").select("value").eq("key", FOLLOW_SETTING).maybeSingle();
   if (setting.error) throw new Error(`ColdLion comparison setting: ${setting.error.message}`);
-  const saved = setting.data?.value as { on?: boolean; leave_alone?: Record<string, string> } | null;
+  const saved = setting.data?.value as { on?: boolean; leave_alone?: LeaveAlone } | null;
   const leaveAlone = saved?.leave_alone;
   if (!leaveAlone) throw new Error(`${FOLLOW_SETTING} has no leave_alone list`);
 
@@ -194,7 +199,7 @@ export async function followColdLion(body: Record<string, unknown>, db: TypedCli
 async function followPage(
   table: "assets" | "style_groups",
   after: string | null,
-  leaveAlone: Record<string, string>,
+  leaveAlone: LeaveAlone,
   division: boolean,
   db: TypedClient,
   deps: Pick<FillLicensingDeps, "loadMaps" | "resolve">,
@@ -203,7 +208,6 @@ async function followPage(
   if (error) throw new Error(`ColdLion comparison failed: ${error.message}`);
   const page = (data as unknown as Array<{ checked: number; last_id: string | null; files: FollowRow[] }>)?.[0];
   if (!page) throw new Error("ColdLion comparison returned nothing");
-  page.files = page.files.filter((file) => !(file.sku as string in leaveAlone));
 
   // Files of one item that hold the same values now need the same change: one write each.
   const same = new Map<string, FollowRow[]>();
@@ -216,14 +220,15 @@ async function followPage(
   let updated = 0;
   for (const files of same.values()) {
     const now = files[0];
+    const held = leaveAlone[now.sku as string] ?? {};
     const updates: Record<string, unknown> = {};
-    if (division && now.division_code !== now.cl_division) {
+    if (division && !held.division && now.division_code !== now.cl_division) {
       updates.division_code = now.cl_division;
       updates.division_name = divisionName(now.cl_division);
     }
     const answer = await deps.resolve(db, true, { sku: now.sku, division_code: now.cl_division } as ParsedSku, maps);
     if (
-      !now.submission_differs && answer.is_licensed === true && answer.licensor_id && answer.property_id &&
+      !held.licensing && !now.submission_differs && answer.is_licensed === true && answer.licensor_id && answer.property_id &&
       (answer.licensor_id !== now.licensor_id || answer.property_id !== now.property_id)
     ) {
       updates.is_licensed = true;
