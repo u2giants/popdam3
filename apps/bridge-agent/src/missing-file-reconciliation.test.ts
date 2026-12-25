@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { reconcileMissingFiles, type ReconcileOptions } from "./missing-file-reconciliation.js";
+import { type LiveAssetPath, reconcileMissingFiles, type ReconcileOptions } from "./missing-file-reconciliation.js";
 
 const enoent = () => Object.assign(new Error("gone"), { code: "ENOENT" });
 
@@ -93,6 +93,7 @@ test("clears the missing mark when the walk sees the file again (#1198)", async 
     skippedDirs: [],
     skippedDirsTruncated: false,
     minMissingAllowance: 10,
+    recheckMarked: true,
   }, {
     listLivePaths: async () => ({
       assets: [
@@ -110,7 +111,8 @@ test("clears the missing mark when the walk sees the file again (#1198)", async 
     readdir: async () => ["x"],
   });
   // a.psd is seen again (mark cleared); b.psd is seen and unmarked (nothing to
-  // do); c.psd is missing and stays on the retire path.
+  // do); c.psd is missing and stays on the retire path
+  // of the daily recheck (#2200).
   assert.deepEqual(clears, ["id0"]);
   assert.equal(result.cleared_missing_flags, 1);
   assert.equal(result.missing, 1);
@@ -255,4 +257,100 @@ test("a partial retirement reported by the cloud stops the run with its count", 
   assert.equal(result.flagged, 2);
   assert.equal(result.retired, 1);
   assert.equal(calls, 1);
+});
+
+// ── Records already marked "no longer on the NAS" (#2200) ──
+
+const MARK = "2026-11-19T00:00:00Z";
+
+async function runMarked(world: {
+  assets: LiveAssetPath[];
+  seen?: string[];
+  options?: Partial<ReconcileOptions>;
+}) {
+  const sent: string[][] = [];
+  const scanIds: string[][] = [];
+  const cleared: string[] = [];
+  const result = await reconcileMissingFiles({
+    mountRoot: "/mnt",
+    scanRoots: ["/mnt/Decor"],
+    seenPaths: new Set(world.seen ?? []),
+    skippedDirs: [],
+    skippedDirsTruncated: false,
+    minMissingAllowance: 2000,
+    ...world.options,
+  }, {
+    listLivePaths: async () => ({ assets: world.assets, next_after_id: null }),
+    retire: async (assets, clearMissingFlags, scanMissingIds) => {
+      if (clearMissingFlags?.length) {
+        cleared.push(...clearMissingFlags);
+        return { retired: 0, cleared: clearMissingFlags.length };
+      }
+      sent.push(assets.map((a) => a.asset_id));
+      scanIds.push(scanMissingIds ?? []);
+      return { retired: 0, kept: assets.length };
+    },
+    stat: async () => { throw enoent(); },
+    readdir: async () => ["x"],
+  });
+  return { result, sent, scanIds, cleared };
+}
+
+// The marked records come first in the catalog, so order alone cannot pass these.
+const markedAndNew = (marked: number, fresh: number): LiveAssetPath[] => [
+  ...Array.from({ length: marked }, (_, i) => ({ id: `old${i}`, relative_path: `Decor/old${i}.psd`, file_missing_at: MARK })),
+  ...Array.from({ length: fresh }, (_, i) => ({ id: `new${i}`, relative_path: `Decor/new${i}.psd`, file_missing_at: null })),
+];
+
+test("a normal scan sends only the newly missing records (#2200)", async () => {
+  const { result, sent, scanIds } = await runMarked({ assets: markedAndNew(1000, 3) });
+  assert.deepEqual(sent, [["new0", "new1", "new2"]]);
+  assert.ok(scanIds[0].length <= 3);
+  assert.equal(result.refused, undefined);
+  assert.equal(result.missing, 1003);
+  assert.equal(result.marked_skipped, 1000);
+  assert.equal(result.marked_rechecked, 0);
+});
+
+test("the daily check sends every missing record but names only the new ones as scan-missing (#2200)", async () => {
+  const { result, sent, scanIds } = await runMarked({ assets: markedAndNew(1000, 3), options: { recheckMarked: true } });
+  assert.equal(new Set(sent.flat()).size, 1003);
+  assert.equal(sent.flat().length, 1003);
+  // New losses go first: a failure while rechecking old ones must not hold them back.
+  assert.deepEqual(sent[0].slice(0, 3), ["new0", "new1", "new2"]);
+  assert.ok(sent.length > 1);
+  for (const ids of scanIds) assert.deepEqual(new Set(ids), new Set(["new0", "new1", "new2"]));
+  assert.equal(result.marked_skipped, 0);
+  assert.equal(result.marked_rechecked, 1000);
+});
+
+test("the safety limit counts marked and new records together (#2200)", async () => {
+  // 6 marked + 5 new exceed a limit of 10 that neither group exceeds alone.
+  for (const recheckMarked of [false, true]) {
+    const { result, sent } = await runMarked({
+      assets: markedAndNew(6, 5),
+      options: { minMissingAllowance: 10, recheckMarked },
+    });
+    assert.equal(result.missing, 11);
+    assert.equal(result.refused, "too_many_missing");
+    assert.deepEqual(sent, []);
+  }
+});
+
+test("a marked file that is back is cleared on a normal scan (#2200)", async () => {
+  const { result, sent, cleared } = await runMarked({ assets: markedAndNew(2, 0), seen: ["Decor/old1.psd"] });
+  assert.deepEqual(cleared, ["old1"]);
+  assert.deepEqual(sent, []);
+  assert.equal(result.cleared_missing_flags, 1);
+});
+
+test("a server that does not report the mark gets every missing record (#2200)", async () => {
+  const { sent } = await runMarked({ assets: live("Decor/a.psd", "Decor/b.psd") });
+  assert.deepEqual(sent, [["id0", "id1"]]);
+});
+
+test("new losses in different batches are all named, so none can prove another's move (#2200)", async () => {
+  const { sent, scanIds } = await runMarked({ assets: markedAndNew(4, 3), options: { retireBatchSize: 2 } });
+  assert.deepEqual(sent, [["new0", "new1"], ["new2"]]);
+  for (const ids of scanIds) assert.deepEqual(new Set(ids), new Set(["new0", "new1", "new2"]));
 });

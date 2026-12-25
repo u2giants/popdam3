@@ -126,6 +126,23 @@ describe("createQueryEmbedder", () => {
     expect(out.textVectors.get("mat")).toBeNull();
   });
 
+  it("passes textMissing through embedAllWithText, taking the first chunk's over a batch of 16+", async () => {
+    let chunk = 0;
+    const embedBatch = vi.fn(async (texts: string[]) => {
+      chunk += 1;
+      return {
+        status: "ok" as const,
+        vectors: texts.map(() => vector(1)),
+        textMissing: chunk === 1 ? { reason: "timeout" as const, tookMs: 3012 } : { reason: "failed" as const, tookMs: 5 },
+      };
+    });
+    const embedder = createQueryEmbedder({ embedBatch, embedOne: vi.fn() });
+    const texts = Array.from({ length: 20 }, (_, i) => `text ${i}`);
+    const out = await embedder.embedAllWithText(texts);
+    expect(embedBatch).toHaveBeenCalledTimes(2);
+    expect(out.textMissing).toEqual({ reason: "timeout", tookMs: 3012 });
+  });
+
   it("coalesces two concurrent cold misses for the same texts into one batch call", async () => {
     const batches: string[][] = [];
     let release!: (outcome: BatchEmbedOutcome) => void;

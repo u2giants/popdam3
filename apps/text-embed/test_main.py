@@ -27,6 +27,59 @@ def test_health_reports_both_models():
     assert body["model"] == "google/siglip2-base-patch16-naflex"
     assert body["text_model"] == "Qwen/Qwen3-Embedding-0.6B@97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3"
     assert body["dim"] == 768 and body["text_dim"] == 1024
+    assert body["git_sha"] == main.GIT_SHA
+
+
+# Runs the real start-up with a text-meaning model that cannot be loaded.
+BROKEN_TEXT_MODEL = """
+import transformers
+real = transformers.AutoModel.from_pretrained
+def load(name, *args, **kwargs):
+    if name.startswith("Qwen/"):
+        raise OSError("model file is damaged")
+    return real(name, *args, **kwargs)
+transformers.AutoModel.from_pretrained = load
+import main
+print(sorted(main.health()))
+"""
+
+
+def _start_with_broken_text_model(allow_partial=None):
+    env = {k: v for k, v in os.environ.items() if k != "EMBED_ALLOW_PARTIAL"}
+    if allow_partial is not None:
+        env["EMBED_ALLOW_PARTIAL"] = allow_partial
+    return subprocess.run(
+        [sys.executable, "-c", BROKEN_TEXT_MODEL],
+        cwd=os.path.dirname(os.path.abspath(main.__file__)),
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+
+
+@pytest.mark.parametrize("allow_partial", [None, "false", "1"])
+def test_refuses_to_start_without_the_text_model(allow_partial):
+    proc = _start_with_broken_text_model(allow_partial)
+    assert proc.returncode != 0
+    assert "Text-meaning model Qwen/Qwen3-Embedding-0.6B failed to load" in proc.stderr
+    assert "model file is damaged" in proc.stderr
+
+
+def test_local_mode_starts_without_the_text_model():
+    proc = _start_with_broken_text_model("true")
+    assert proc.returncode == 0, proc.stderr
+    assert "'model'" in proc.stdout and "text_model" not in proc.stdout
+
+
+def test_logs_memory_figures(tmp_path, capsys):
+    figures = tmp_path / "meminfo"
+    figures.write_text("MemTotal:       2048 kB\nMemAvailable:   1024 kB\n", encoding="ascii")
+    main._log_memory("server", str(figures), ("MemTotal", "MemAvailable", "SwapFree"))
+    main._log_memory("copy", str(tmp_path / "absent"), ("VmRSS",))
+    out = capsys.readouterr().out.splitlines()
+    assert out[0].startswith("memory server pid=") and out[0].endswith("MemTotal=2MB MemAvailable=1MB")
+    assert out[1].endswith("unavailable")
 
 
 def test_key_required():
