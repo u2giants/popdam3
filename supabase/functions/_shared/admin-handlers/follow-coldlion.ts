@@ -10,6 +10,10 @@
  * Only a full ColdLion answer (licensor and property) is written. A missing or
  * partial answer never blanks a product. Corrected products (#2175) come back from
  * the resolver with their own values, so they never differ.
+ *
+ * Two kinds of product are left alone (popcre/shared-db#8411): items on the leave-alone
+ * list, and items whose newest submission PDFs all name one other Property. Such a PDF
+ * does not prove ColdLion wrong; the item is held until licensing decides (ruling 6.50).
  */
 import type { Database, TypedClient } from "../typed-client.ts";
 import type { ParsedSku } from "../sku-parser.ts";
@@ -18,10 +22,46 @@ import { type LicensingResolution, loadAuthoritativeLicensingMaps, resolveAuthor
 export const FOLLOW_COLDLION_MODE = "follow-coldlion";
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PAGE = 100;
-/** Each file write also rebuilds its search record; keep one statement well under 8 seconds. */
-const FILE_CHUNK = 20;
+/** `{ on, leave_alone: { <item number>: <reason> } }`. Without the list nothing is compared. */
+const FOLLOW_SETTING = "FILES_FOLLOW_COLDLION";
+/** Each file write also rebuilds its search record; 20 at once ran into the 8-second limit on December 25, 2026. */
+const FILE_CHUNK = 10;
 
 type GroupRow = Pick<Database["public"]["Tables"]["style_groups"]["Row"], "id" | "sku" | "division_code" | "is_licensed" | "licensor_id" | "property_id">;
+
+async function leaveAloneList(db: TypedClient): Promise<Record<string, string>> {
+  const { data, error } = await db.from("admin_config").select("value").eq("key", FOLLOW_SETTING).maybeSingle();
+  if (error) throw new Error(`${FOLLOW_SETTING}: ${error.message}`);
+  const list = (data?.value as { leave_alone?: Record<string, string> } | null)?.leave_alone;
+  if (!list) throw new Error(`${FOLLOW_SETTING} has no leave_alone list`);
+  return list;
+}
+
+/** Licensor and Property that an item's newest submissions agree on, where ColdLion has a code for it. */
+export function submittedPropertiesSql(skus: string[]): string {
+  return `SELECT s.style_code, p.licensor_id, lower(s.name) AS property_name
+    FROM (
+      SELECT style_code, min(properties[1]) AS name
+      FROM (
+        SELECT s.style_code, s.properties, rank() OVER (PARTITION BY s.style_code ORDER BY s.submission_year DESC) AS age
+        FROM plm.licensor_submission_pdf s
+        JOIN plm.licensor_submission_pdf_capture c ON c.id = s.capture_id AND c.status = 'complete'
+        WHERE s.style_code IN (${skus.map((sku) => `'${sku.replaceAll("'", "''")}'`).join(", ")})
+          AND s.submission_year IS NOT NULL AND cardinality(s.properties) > 0
+      ) latest
+      WHERE age = 1 GROUP BY style_code
+      HAVING count(DISTINCT lower(properties[1])) = 1 AND max(cardinality(properties)) = 1
+    ) s
+    JOIN core.property p ON lower(p.name) = lower(s.name) AND p.code IS NOT NULL AND p.status <> 'inactive'`;
+}
+
+async function submittedProperties(db: TypedClient, skus: string[]): Promise<Map<string, string>> {
+  if (skus.length === 0) return new Map();
+  const { data, error } = await db.rpc("execute_readonly_query", { query_text: submittedPropertiesSql(skus) });
+  if (error) throw new Error(`submissions: ${error.message}`);
+  const rows = (data ?? []) as unknown as Array<{ style_code: string; licensor_id: string; property_name: string }>;
+  return new Map(rows.map((row) => [`${row.style_code}|${row.licensor_id}`, row.property_name]));
+}
 
 export interface FollowColdlionDeps {
   loadMaps: typeof loadAuthoritativeLicensingMaps;
@@ -40,16 +80,26 @@ export async function followColdlionLicensing(body: Record<string, unknown>, db:
   const { data, error } = await query.order("id").limit(PAGE);
   if (error) throw new Error(error.message);
   const groups: GroupRow[] = data ?? [];
+  const leaveAlone = await leaveAloneList(db);
   const maps = groups.length ? await deps.loadMaps(db, groups.map((group) => group.sku)) : undefined;
 
-  let updated = 0;
-  let filesUpdated = 0;
+  const differing: Array<{ group: GroupRow; answer: LicensingResolution }> = [];
   for (const group of groups) {
+    if (group.sku in leaveAlone) continue;
     // The resolver reads only the style number and division.
     const item = { sku: group.sku, division_code: group.division_code } as ParsedSku;
     const answer = await deps.resolve(db, group.is_licensed === true, item, maps);
     if (answer.is_licensed !== true || !answer.licensor_id || !answer.property_id) continue;
     if (group.licensor_id === answer.licensor_id && group.property_id === answer.property_id) continue;
+    differing.push({ group, answer });
+  }
+
+  const submitted = await submittedProperties(db, differing.map(({ group }) => group.sku));
+  let updated = 0;
+  let filesUpdated = 0;
+  for (const { group, answer } of differing) {
+    const newest = submitted.get(`${group.sku}|${answer.licensor_id}`);
+    if (newest !== undefined && newest !== answer.property_name?.toLowerCase()) continue;
     if (!await writeProduct(db, group, answer)) continue;
     updated++;
     filesUpdated += await writeFiles(db, group, answer);

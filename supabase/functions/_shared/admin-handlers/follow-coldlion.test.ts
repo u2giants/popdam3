@@ -4,9 +4,14 @@ import { type FollowColdlionDeps, followColdlionLicensing } from "./follow-coldl
 type Row = Record<string, unknown>;
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
-function fakeDb(tables: Record<string, Row[]>, opts: { failTable?: string; beforeWrite?: () => void } = {}) {
+const setting: Row = { key: "FILES_FOLLOW_COLDLION", value: { leave_alone: { LEFT12ALONE: "reason" } } };
+
+function fakeDb(tables: Record<string, Row[]>, opts: { failTable?: string; beforeWrite?: () => void; submitted?: Row[]; noList?: boolean } = {}) {
   const writes: { table: string; ids: unknown[] }[] = [];
   const from = (table: string) => {
+    if (table === "admin_config") {
+      return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: opts.noList ? null : setting, error: null }) }) }) };
+    }
     const filters: ((r: Row) => boolean)[] = [];
     let values: Row | null = null;
     let limit = Infinity;
@@ -33,7 +38,7 @@ function fakeDb(tables: Record<string, Row[]>, opts: { failTable?: string; befor
     };
     return chain;
   };
-  return { db: { from } as never, writes };
+  return { db: { from, rpc: async () => ({ data: opts.submitted ?? [], error: null }) } as never, writes };
 }
 
 const answer = {
@@ -109,6 +114,23 @@ describe("followColdlionLicensing", () => {
     expect(writes).toEqual([]);
   });
 
+  it("leaves listed products alone, and refuses to run without the list", async () => {
+    const tables = { style_groups: [product(1, "LEFT12ALONE"), product(2, "SKU1")], assets: [] };
+    const { db, writes } = fakeDb(tables);
+    expect(await followColdlionLicensing({}, db, deps({ LEFT12ALONE: answer, SKU1: answer }))).toMatchObject({ updated: 1 });
+    expect(writes).toEqual([{ table: "style_groups", ids: [id(2)] }]);
+    await expect(followColdlionLicensing({}, fakeDb(tables, { noList: true }).db, deps({ SKU1: answer }))).rejects.toThrow("leave_alone");
+  });
+
+  it("holds a product whose newest submissions name another Property than ColdLion", async () => {
+    for (const [name, updated] of [["other", 0], ["prop", 1]] as const) {
+      const { db } = fakeDb({ style_groups: [product(1, "SKU1")], assets: [] }, {
+        submitted: [{ style_code: "SKU1", licensor_id: "NEW-L", property_name: name }],
+      });
+      expect(await followColdlionLicensing({}, db, deps({ SKU1: answer }))).toMatchObject({ updated });
+    }
+  });
+
   it("fills a product that has no licensing yet", async () => {
     const { db } = fakeDb({ style_groups: [product(1, "SKU1", { is_licensed: false, licensor_id: null, property_id: null })], assets: [] });
     expect(await followColdlionLicensing({}, db, deps({ SKU1: answer }))).toMatchObject({ updated: 1 });
@@ -131,7 +153,7 @@ describe("followColdlionLicensing", () => {
     const { db, writes } = fakeDb({ style_groups, assets });
     const first = await followColdlionLicensing({}, db, deps({ SKU1: answer, SKU101: answer }));
     expect(first).toMatchObject({ done: false, nextOffset: id(100), updated: 1, files_updated: 45 });
-    expect(writes.filter((w) => w.table === "assets").map((w) => w.ids.length)).toEqual([20, 20, 5]);
+    expect(writes.filter((w) => w.table === "assets").map((w) => w.ids.length)).toEqual([10, 10, 10, 10, 5]);
     expect(await followColdlionLicensing({ after_id: id(100) }, db, deps({ SKU101: answer }))).toMatchObject({ done: true, updated: 1 });
   });
 
