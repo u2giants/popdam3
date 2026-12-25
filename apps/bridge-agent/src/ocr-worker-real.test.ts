@@ -15,6 +15,4 @@ test("a real text recognition failure rejects instead of throwing outside any pr
     createWorker(langs, oem, { ...options, langPath: join(tmpdir(), "no-such-language-data"), cacheMethod: "none" })));
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(thrown, []);
-  // The worker that failed to open keeps this test file's process alive.
-  setTimeout(() => process.exit(), 500).unref();
 });
