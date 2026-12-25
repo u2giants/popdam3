@@ -336,13 +336,13 @@ export default function TiffHygieneTab() {
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <Button variant="ghost" size="sm" onClick={() => {
-                      if (confirm("Clear all TIFF scan results?")) clearMutation.mutate();
+                      if (confirm("Clear the TIFF scan results? Files that were compressed stay listed.")) clearMutation.mutate();
                     }} disabled={clearMutation.isPending} title={clearMutation.isPending ? "Clearing…" : undefined} className="text-destructive">
                       <Trash2 className="h-3.5 w-3.5 mr-1" /> Clear
                     </Button>
                   </TooltipTrigger>
                   <TooltipContent side="bottom" className="max-w-[260px] text-center">
-                    Clears discovered TIFF rows and resets these counts to 0 in this view. Does not delete any NAS files.
+                    Clears discovered TIFF rows. Files that were compressed stay listed, as the record of what was replaced. Does not delete any NAS files.
                   </TooltipContent>
                 </Tooltip>
               </TooltipProvider>
