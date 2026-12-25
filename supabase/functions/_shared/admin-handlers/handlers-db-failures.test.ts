@@ -11,7 +11,7 @@ import { handleReportTiffScan } from "../agent-handlers/tiff.ts";
 import { requireBridgeLatest } from "../bridge-version.ts";
 import { getCachedConfig } from "../metadata-derivation.ts";
 import { lookupSavedBy } from "../saved-by.ts";
-import { getResult, requestSnapshotVersions } from "../snapshot-requests.ts";
+import { getVersionsResult, requestSnapshotVersions } from "../snapshot-requests.ts";
 import { handleDeleteAiPdfDuplicates } from "./ai-duplicate-handlers.ts";
 import {
   handleGetAiSentinelStatus,
@@ -251,7 +251,7 @@ describe("shared lookups", () => {
     await expect(requestSnapshotVersions(db.client, { asset_id: ASSET_ID }, "user-1")).rejects.toThrow("Could not read the file");
     await expect(lookupSavedBy(db.client, { asset_id: ASSET_ID }, { token: null, syncEmails: [] })).rejects.toThrow("Could not read the file");
     db.recover();
-    db.fail("select", "admin_config");
-    await expect(getResult(db.client, "SNAPSHOT_VERSIONS_RESULT", { request_id: "r" })).rejects.toThrow("Could not read the request");
+    db.fail("select", "agent_requests");
+    await expect(getVersionsResult(db.client, { request_id: "r" })).rejects.toThrow("Could not read the SNAPSHOT_VERSIONS request");
   });
 });

@@ -176,6 +176,16 @@ export async function current(db: Db, kind: string): Promise<AgentRequestStatus 
   return rowOrThrow(await requests().order("created_at", { ascending: false }).limit(1).maybeSingle(), what) as AgentRequestStatus | null;
 }
 
+/** How a request ended: its result, or why it failed or was cancelled. Null while it is open or unknown. */
+export async function outcomeOf(db: Db, kind: string, id: string): Promise<{ result: Record<string, unknown> } | { error: string } | null> {
+  const request = rowOrThrow(
+    await db.from("agent_requests").select("status, result, error").eq("kind", kind).eq("id", id).maybeSingle(),
+    `the ${kind} request`,
+  ) as Pick<AgentRequestStatus, "status" | "result" | "error"> | null;
+  if (!request || request.status === "waiting" || request.status === "taken") return null;
+  return request.status === "done" ? { result: request.result ?? {} } : { error: request.error ?? "The request failed." };
+}
+
 /** Cancels an open request. False: it had already ended. */
 export async function cancel(db: Db, requestId: string, reason: string): Promise<boolean> {
   const { data } = okOrThrow(
