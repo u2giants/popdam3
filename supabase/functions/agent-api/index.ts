@@ -2497,9 +2497,10 @@ async function handleCheckChanged(body: Record<string, unknown>) {
       lookupGroups.slice(gi, gi + LOOKUP_CONCURRENCY).map((paths) =>
         db
           .from("assets")
-          .select("relative_path, filename, created_at, modified_at, file_size, quick_hash, thumbnail_url, thumbnail_error, hires_url, width, height")
+          .select(
+            "id, is_deleted, last_seen_at, relative_path, filename, created_at, modified_at, file_size, quick_hash, thumbnail_url, thumbnail_error, hires_url, width, height",
+          )
           .in("relative_path", paths)
-          .eq("is_deleted", false)
       ),
     );
     for (const { data, error } of results) {
@@ -2510,6 +2511,9 @@ async function handleCheckChanged(body: Record<string, unknown>) {
 
   // Build lookup map
   const existingMap = new Map<string, {
+    id: string;
+    is_deleted: boolean;
+    last_seen_at: string;
     created_at: string;
     modified_at: string;
     filename: string | null;
@@ -2523,6 +2527,9 @@ async function handleCheckChanged(body: Record<string, unknown>) {
   }>();
   for (const asset of existingAssets) {
     existingMap.set(asset.relative_path, {
+      id: asset.id,
+      is_deleted: asset.is_deleted === true,
+      last_seen_at: (asset.last_seen_at as string | null) ?? "",
       created_at: asset.created_at,
       modified_at: asset.modified_at,
       filename: asset.filename,
@@ -2552,6 +2559,9 @@ async function handleCheckChanged(body: Record<string, unknown>) {
   // (or whose size was never recorded) can have a larger source.
   const selectBackfill = createHiresBackfillSelector();
   const backfillCandidates: Array<{ path: string; eligible: boolean; edited: boolean }> = [];
+  // Unchanged hidden records need their latest history entry to tell whether a
+  // returning file revives them (#2405). Everything else stays untouched.
+  const unchangedHidden: Array<{ path: string; id: string; last_seen_at: string; quick_hash: string | null; thumbnail_url: string | null }> = [];
 
   for (const file of files) {
     const f = file as Record<string, unknown>;
@@ -2573,11 +2583,22 @@ async function handleCheckChanged(body: Record<string, unknown>) {
     // against stored values from the number variant. A real save moves mtime
     // by seconds, and no editor preserves size while shifting 1ms.
     const modDrift = Math.abs(incomingMod - existingMod);
-    if (modDrift > 1 || incomingSize !== (existing.file_size ?? 0)) {
+    if (Number.isNaN(modDrift) || modDrift > 1 || incomingSize !== (existing.file_size ?? 0)) {
       changed.push(rp);
       if (existing.quick_hash && existing.thumbnail_url) {
         existingThumbnails.push({ relative_path: rp, quick_hash: existing.quick_hash, thumbnail_url: existing.thumbnail_url });
       }
+      continue;
+    }
+
+    if (existing.is_deleted) {
+      unchangedHidden.push({
+        path: rp,
+        id: existing.id,
+        last_seen_at: existing.last_seen_at,
+        quick_hash: existing.quick_hash,
+        thumbnail_url: existing.thumbnail_url,
+      });
       continue;
     }
 
@@ -2608,6 +2629,54 @@ async function handleCheckChanged(body: Record<string, unknown>) {
     if (!thumbnail) continue;
     needsThumbnail.push(path);
     existingThumbnails.push(thumbnail);
+  }
+
+  if (unchangedHidden.length > 0) {
+    const latestHistoryByAsset = new Map<string, { new_relative_path: string; detected_at: string }>();
+    const HISTORY_ID_CHUNK = 100;
+    const HISTORY_PAGE_SIZE = 1000;
+    const hiddenIds = unchangedHidden.map((h) => h.id);
+    for (let i = 0; i < hiddenIds.length; i += HISTORY_ID_CHUNK) {
+      const idChunk = hiddenIds.slice(i, i + HISTORY_ID_CHUNK);
+      for (let offset = 0;; offset += HISTORY_PAGE_SIZE) {
+        const rows = rowOrThrow(
+          await db
+            .from("asset_path_history")
+            .select("asset_id, new_relative_path, detected_at")
+            .in("asset_id", idChunk)
+            .order("detected_at", { ascending: false })
+            .order("id", { ascending: false })
+            .range(offset, offset + HISTORY_PAGE_SIZE - 1),
+          "the file's retirement history",
+        ) as Array<{ asset_id: string; new_relative_path: string; detected_at: string }> | null;
+        const page = rows ?? [];
+        for (const row of page) {
+          const prev = latestHistoryByAsset.get(row.asset_id);
+          if (!prev || Date.parse(row.detected_at) > Date.parse(prev.detected_at)) {
+            latestHistoryByAsset.set(row.asset_id, {
+              new_relative_path: row.new_relative_path,
+              detected_at: row.detected_at,
+            });
+          }
+        }
+        if (page.length < HISTORY_PAGE_SIZE) break;
+      }
+    }
+
+    const now = Date.now();
+    for (const hidden of unchangedHidden) {
+      const lastHistory = latestHistoryByAsset.get(hidden.id) ?? null;
+      if (revivalSeenAt(lastHistory, hidden.last_seen_at, now)) {
+        changed.push(hidden.path);
+        if (hidden.quick_hash && hidden.thumbnail_url) {
+          existingThumbnails.push({
+            relative_path: hidden.path,
+            quick_hash: hidden.quick_hash,
+            thumbnail_url: hidden.thumbnail_url,
+          });
+        }
+      }
+    }
   }
 
   // Sheets from before the scan cutoff that the bridge may still process (#2022).
