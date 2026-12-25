@@ -11,6 +11,7 @@ import {
 } from "../colab-vision-api.js";
 import { db } from "../supabase.js";
 import { logger } from "../logger.js";
+import { rowOrThrow } from "../db-result.js";
 import { getOpenRouterApiKey } from "../openrouter-key.js";
 import { getGoogleAiApiKey } from "../google-ai-key.js";
 import { metaTaggingKey } from "../meta-refusal.js";
@@ -337,22 +338,22 @@ export async function addNamedCharacters(
     const scope = await resolveCharacterScope(client, asset, unchecked, () => undefined);
     if (scope.unlicensed) return characterIds;
     if (!scope.licensor_id && scope.property_id) {
-      const { data } = await client.schema("core").from("property").select("licensor_id").eq("id", scope.property_id).maybeSingle();
+      const data = rowOrThrow(await client.schema("core").from("property").select("licensor_id").eq("id", scope.property_id).maybeSingle(), "the property");
       scope.licensor_id = (data as { licensor_id: string | null } | null)?.licensor_id ?? null;
     }
     if (!scope.licensor_id) return characterIds;
-    const chosen = characterIds.length ? (await client.schema("core").from("character").select("id, name").in("id", characterIds)).data ?? [] : [];
+    const chosen = characterIds.length ? rowOrThrow(await client.schema("core").from("character").select("id, name").in("id", characterIds), "the characters") ?? [] : [];
     const have = new Set((chosen as Array<{ name: string }>).map(row => normalizedCharacterName(row.name)));
     const added: string[] = [];
     for (const name of wanted) {
       if (have.has(name)) continue;
       const pattern = `${name.replace(/[%_\\]/g, "").replace(/ /g, "%")}%`;
-      const { data } = await client.schema("core").from("character").select("id, name, status").eq("licensor_id", scope.licensor_id).ilike("name", pattern).order("name").limit(200);
+      const data = rowOrThrow(await client.schema("core").from("character").select("id, name, status").eq("licensor_id", scope.licensor_id).ilike("name", pattern).order("name").limit(200), "the characters");
       const match = ((data ?? []) as Array<{ id: string; name: string; status?: string | null }>)
         .filter(row => !["archived", "deleted"].includes(row.status ?? "") && !NOT_A_CHARACTER.test(row.name) && normalizedCharacterName(row.name) === name)[0];
       if (match) { added.push(match.id.toLowerCase()); have.add(name); continue; }
       // The licensor's label can differ from the everyday name; its aliases still resolve to one record.
-      const { data: aliases } = await client.schema("core").from("character_alias").select("alias, character:character_id(id, name, status)").eq("licensor_id", scope.licensor_id).ilike("alias", pattern).limit(50);
+      const aliases = rowOrThrow(await client.schema("core").from("character_alias").select("alias, character:character_id(id, name, status)").eq("licensor_id", scope.licensor_id).ilike("alias", pattern).limit(50), "the character aliases");
       // A full response may hide a conflicting match beyond the query cap.
       if ((aliases ?? []).length >= 50) continue;
       const aliasIds = new Set(((aliases ?? []) as unknown as Array<{ alias: string; character: { id: string; name: string; status?: string | null } | null }>)
@@ -367,7 +368,9 @@ export async function addNamedCharacters(
       if (!added.includes(aliasId) && !characterIds.some(id => id.toLowerCase() === aliasId)) { added.push(aliasId); have.add(name); }
     }
     return [...characterIds, ...added];
-  } catch {
+  } catch (error) {
+    // The characters the model chose stand; only the extra names are left out.
+    logger.warn("ai-tag: named characters not looked up", { error: (error as Error).message });
     return characterIds;
   }
 }
@@ -381,19 +384,25 @@ export interface TaggingPromptOptions {
   characters?: { id: string; name: string }[];
 }
 
-/** Grouped assets take licensing from their Style Group; only ungrouped assets fall back to their own columns. */
+/**
+ * Grouped assets take licensing from their Style Group; only ungrouped assets fall back to their own columns.
+ * A failed read throws the error that every tagging path retries without paying again.
+ */
 export async function resolveLicensingNames(
   client: ReturnType<typeof db>,
   asset: Pick<TaggingPromptAsset, "licensor_id" | "property_id" | "style_group_id">,
 ): Promise<{ licensorName: string | null; propertyName: string | null }> {
   if (asset.style_group_id) {
-    const { data } = await client.from("style_groups").select("licensor_name, property_name").eq("id", asset.style_group_id).maybeSingle();
+    const { data, error } = await client.from("style_groups").select("licensor_name, property_name").eq("id", asset.style_group_id).maybeSingle();
+    if (error) throw new CharacterCatalogDependencyError(error.code);
     return { licensorName: data?.licensor_name ?? null, propertyName: data?.property_name ?? null };
   }
   const [licensor, property] = await Promise.all([
     asset.licensor_id ? client.schema("core").from("licensor").select("name").eq("id", asset.licensor_id).maybeSingle() : null,
     asset.property_id ? client.schema("core").from("property").select("name").eq("id", asset.property_id).maybeSingle() : null,
   ]);
+  const failed = licensor?.error ?? property?.error;
+  if (failed) throw new CharacterCatalogDependencyError(failed.code);
   return { licensorName: licensor?.data?.name ?? null, propertyName: property?.data?.name ?? null };
 }
 
@@ -469,6 +478,11 @@ export class PromptCache {
 }
 const promptCache = new PromptCache();
 export function clearPromptCache(): void { promptCache.clear(); }
+
+/** Optional prompt context: a file is still tagged without it, and the log says what was missing. */
+function contextUnread(what: string, error: { code?: string } | null): void {
+  if (error) logger.warn("ai-tag: prompt context not read", { what, code: error.code });
+}
 
 export async function buildImageTaggingPrompt(asset: TaggingPromptAsset, options: TaggingPromptOptions = {}): Promise<string> {
   const client = options.client ?? db();
@@ -562,7 +576,8 @@ export async function buildImageTaggingPrompt(asset: TaggingPromptAsset, options
       .order("division_code", { ascending: true })
       .limit(2);
     if (asset.division_code) erpQuery = erpQuery.eq("division_code", asset.division_code);
-    const { data: erpRows } = await erpQuery;
+    const { data: erpRows, error: erpError } = await erpQuery;
+    contextUnread("ERP description", erpError);
     const erpItem = erpRows?.length === 1 ? erpRows[0] : null;
     erpDescription = erpItem?.item_description ?? null;
 
@@ -575,27 +590,33 @@ export async function buildImageTaggingPrompt(asset: TaggingPromptAsset, options
     itemDescription = humanDescription?.description ?? null;
 
     if (humanDescriptionError && asset.style_group_id) {
-      const { data: styleGroup } = await client
+      const { data: styleGroup, error: styleGroupError } = await client
         .from("style_groups")
         .select("sku, item_description")
         .eq("id", asset.style_group_id)
         .maybeSingle();
+      contextUnread("group description", styleGroupError);
       // Only this file's own product: a group holding another SKU would hand it
       // a different product's description as "authoritative" context.
       itemDescription = styleGroup?.sku === asset.sku ? styleGroup?.item_description ?? null : null;
     }
   }
 
-  const { data: pdfSample } = await client
+  const { data: pdfSample, error: pdfSampleError } = await client
     .from("pdf_text_samples")
     .select("extracted_text")
     .eq("asset_id", asset.id)
     .order("sampled_at", { ascending: false })
     .limit(1)
     .maybeSingle();
+  contextUnread("PDF text", pdfSampleError);
   const extractedPdfText = pdfSample?.extracted_text ?? null;
   const sheetFacts = await loadSheetFacts(client, asset);
-  const { licensorName, propertyName } = await resolveLicensingNames(client, asset);
+  const { licensorName, propertyName } = await resolveLicensingNames(client, asset).catch((error: { code?: string }) => {
+    if (options.requireCharacterReadSuccess) throw error;
+    contextUnread("licensing names", error);
+    return { licensorName: null, propertyName: null };
+  });
   return buildTaggingSystemPrompt({
     asset,
     licensorName,
@@ -616,17 +637,18 @@ export interface SheetFacts {
 
 /** Fields read from this file's own sheet, else from a sheet for the same SKU. A failed read just means no sheet facts. */
 export async function loadSheetFacts(client: ReturnType<typeof db>, asset: Pick<TaggingPromptAsset, "id" | "sku">): Promise<SheetFacts | null> {
-  const newest = (ids: string[]) => client.from("pdf_text_samples").select("extracted_fields").in("asset_id", ids)
-    .not("extracted_fields", "is", null).order("sampled_at", { ascending: false }).limit(1).maybeSingle();
+  const newest = async (ids: string[]) => rowOrThrow(await client.from("pdf_text_samples").select("extracted_fields").in("asset_id", ids)
+    .not("extracted_fields", "is", null).order("sampled_at", { ascending: false }).limit(1).maybeSingle(), "the sheet fields");
   try {
     const own = await newest([asset.id]);
-    if (own.data?.extracted_fields) return own.data.extracted_fields as SheetFacts;
+    if (own?.extracted_fields) return own.extracted_fields as SheetFacts;
     if (!asset.sku) return null;
-    const { data: sheets } = await client.from("assets").select("id").eq("sku", asset.sku).eq("file_type", "pdf").eq("is_deleted", false).limit(10);
+    const sheets = rowOrThrow(await client.from("assets").select("id").eq("sku", asset.sku).eq("file_type", "pdf").eq("is_deleted", false).limit(10), "the sheets of the item");
     if (!sheets?.length) return null;
     const shared = await newest(sheets.map(sheet => sheet.id));
-    return (shared.data?.extracted_fields as SheetFacts | undefined) ?? null;
-  } catch {
+    return (shared?.extracted_fields as SheetFacts | undefined) ?? null;
+  } catch (error) {
+    logger.warn("ai-tag: sheet facts not read", { error: (error as Error).message });
     return null;
   }
 }
