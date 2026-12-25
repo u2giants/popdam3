@@ -31,7 +31,8 @@ export const STABILITY_MAX_ATTEMPTS = 10;
 
 // Upload
 export const UPLOAD_MAX_RETRIES = 5;
-export const UPLOAD_RETRY_DELAY_MS = 10000;
+/** Grows with each try: five tries span 5 minutes, so a short network cut does not end a check-in (#2187). */
+export const UPLOAD_RETRY_DELAY_MS = 30_000;
 export const UPLOAD_CHUNK_SIZE = 10 * 1024 * 1024; // 10 MB
 
 // Heartbeat

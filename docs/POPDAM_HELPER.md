@@ -188,7 +188,7 @@ Both credential sets are encrypted via `safeStorage.encryptString()` (DPAPI on W
 
 ## Upload queue
 
-Failed uploads are persisted to `userData/upload-queue.json` and retried with exponential backoff (up to 5 attempts, `UPLOAD_MAX_RETRIES`). The queue is processed sequentially — one upload at a time, fewest attempts first, so one failing upload does not hold back the rest. Progress is reported to the renderer via `setProgressCallback`. See Known Quirks #30.
+Failed uploads are persisted to `userData/upload-queue.json` and retried with exponential backoff (up to 5 attempts, `UPLOAD_MAX_RETRIES`, over at least 5 minutes from 1.4.34, so a short network cut does not end a check-in). The queue is processed sequentially — one upload at a time, fewest attempts first, so one failing upload does not hold back the rest. Progress is reported to the renderer via `setProgressCallback`. See Known Quirks #30.
 
 **Time limits (#2187, 1.4.33).** Every network call goes through `http.ts`; never use a bare `fetch`. An ordinary call gives up after 30 seconds. An upload has no limit on total time: it stops when nothing moves for 2 minutes, or when the file server does not confirm within 5 minutes after the last byte. It then follows the normal retry path.
 
