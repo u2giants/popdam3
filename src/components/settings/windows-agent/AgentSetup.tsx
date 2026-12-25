@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { useAdminApi } from "@/hooks/useAdminApi";
-import { useAdminConfig, type ReadyAdminConfig } from "@/hooks/useAdminConfig";
+import { useAdminConfig, useConfigSave, type ReadyAdminConfig } from "@/hooks/useAdminConfig";
 import { ConfigLoadError } from "@/components/settings/ConfigLoadError";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -62,8 +62,9 @@ const NAS_KEYS = {
 } as const;
 
 /** Step 3 fields. They start from the loaded values, so they exist only after a successful load (#2183). */
-function NasAccessForm({ config, onSaved }: { config: ReadyAdminConfig<typeof NAS_KEYS>; onSaved: () => Promise<void> }) {
-  const { call } = useAdminApi();
+function NasAccessForm({ config, onSaved }: { config: ReadyAdminConfig<typeof NAS_KEYS>; onSaved: () => void }) {
+  // The fields are copied when the form opens, so every save is checked against that moment.
+  const save = useConfigSave(config, true);
 
   const [nasHost, setNasHost] = useState((config.value("WINDOWS_AGENT_NAS_HOST") ?? "").replace(/^\\+/, ''));
   const [nasShare, setNasShare] = useState((config.value("WINDOWS_AGENT_NAS_SHARE") ?? "").replace(/^\\+/, '').replace(/^\/+/, ''));
@@ -76,20 +77,18 @@ function NasAccessForm({ config, onSaved }: { config: ReadyAdminConfig<typeof NA
     mutationFn: () => {
       const cleanHost = nasHost.replace(/^\\+/, '');
       const cleanShare = nasShare.replace(/^\\+/, '').replace(/^\/+/, '');
-      return call("set-config", {
-        entries: {
-          WINDOWS_AGENT_NAS_HOST: cleanHost,
-          WINDOWS_AGENT_NAS_SHARE: cleanShare,
-          WINDOWS_AGENT_NAS_MOUNT_PATH: nasMountPath.trim().replace(/\\+$/, ''),
-          WINDOWS_AGENT_SG_NAS_MOUNT_PATH: sgNasMountPath.trim().replace(/\\+$/, ''),
-          WINDOWS_AGENT_NAS_USER: nasUser,
-          WINDOWS_AGENT_RENDER_CONCURRENCY: String(Math.min(32, Math.max(1, parseInt(renderConcurrency) || 6))),
-        },
+      return save({
+        WINDOWS_AGENT_NAS_HOST: cleanHost,
+        WINDOWS_AGENT_NAS_SHARE: cleanShare,
+        WINDOWS_AGENT_NAS_MOUNT_PATH: nasMountPath.trim().replace(/\\+$/, ''),
+        WINDOWS_AGENT_SG_NAS_MOUNT_PATH: sgNasMountPath.trim().replace(/\\+$/, ''),
+        WINDOWS_AGENT_NAS_USER: nasUser,
+        WINDOWS_AGENT_RENDER_CONCURRENCY: String(Math.min(32, Math.max(1, parseInt(renderConcurrency) || 6))),
       });
     },
     onSuccess: () => {
       toast.success("Windows Agent NAS config saved");
-      void onSaved();
+      onSaved();
     },
     onError: (e) => toast.error(e.message),
   });
@@ -144,7 +143,6 @@ function NasAccessForm({ config, onSaved }: { config: ReadyAdminConfig<typeof NA
 
 export function WindowsAgentSetup() {
   const { call } = useAdminApi();
-  const queryClient = useQueryClient();
 
   // ── Bootstrap Token ──
   const [token, setToken] = useState<string | null>(null);
@@ -188,11 +186,6 @@ export function WindowsAgentSetup() {
   // ── NAS Config ──
   const nasConfig = useAdminConfig(NAS_KEYS, "windows-agent-nas");
   const [nasFormKey, setNasFormKey] = useState(0);
-  // After a save, the form is remounted from the reloaded values.
-  const reloadNas = async () => {
-    await queryClient.invalidateQueries({ queryKey: ["admin-config", "windows-agent-nas"] });
-    setNasFormKey((key) => key + 1);
-  };
 
   // ── Test Job ──
   const [testStatus, setTestStatus] = useState<"idle" | "sending" | "polling" | "success" | "error">("idle");
@@ -352,7 +345,7 @@ export function WindowsAgentSetup() {
             <ConfigLoadError what="the NAS settings" error={nasConfig.error} onRetry={nasConfig.retry} />
           )}
           {nasConfig.status === "loading" && <p className="text-sm text-muted-foreground">Loading...</p>}
-          {nasConfig.status === "ready" && <NasAccessForm key={nasFormKey} config={nasConfig} onSaved={reloadNas} />}
+          {nasConfig.status === "ready" && <NasAccessForm key={`${nasConfig.generation}:${nasFormKey}`} config={nasConfig} onSaved={() => setNasFormKey((key) => key + 1)} />}
         </div>
 
         {/* Step 4: Verify */}

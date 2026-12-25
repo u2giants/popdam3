@@ -81,6 +81,7 @@ export default function AiTaggingDetailPage() {
   // Fetch recently tagged assets from DB
   const { data: taggedAssets, isLoading: taggedLoading, isError: taggedUnread, refetch: refetchTagged } = useQuery({
     queryKey: ["ai-tag-recent-tagged", opKey],
+    meta: { showsOwnError: true },
     queryFn: async () => {
       // Get the run's started_at to scope the query
       const configRes = await call("get-config", { keys: [CONFIG_KEY] });

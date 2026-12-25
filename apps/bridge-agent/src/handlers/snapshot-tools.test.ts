@@ -159,8 +159,8 @@ test("handles special characters in names", async () => {
 });
 
 test("snapshot handler does not widen scan exclusions", () => {
-  for (const f of ["../../../../packages/path-filters/index.ts", "../../../../packages/agent-common/src/ingestion-rules.ts"]) {
-    const src = readFileSync(new URL(f, import.meta.url), "utf-8");
-    assert.match(src, /#snapshot/);
+  for (const f of ["path-filters", "agent-common/src"]) {
+    const src = readFileSync(new URL(`../../../../packages/${f}/path-rules.generated.ts`, import.meta.url), "utf-8");
+    assert.match(src, /"#snapshot"/);
   }
 });

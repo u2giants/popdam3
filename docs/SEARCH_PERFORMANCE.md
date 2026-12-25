@@ -110,6 +110,23 @@ When first searches regress, measure with `step-timing.mjs --first-hit` (viewer
 tester) and compare `first` vs `repeat` per step: `search_rpc`
 growth means database cache misses; `spelling` growth means isolate churn.
 
+## Search outage email
+
+**Status, December 24, 2026: built and merged (u2giants/ansible pull request 48), not
+yet installed on the server.** Until it is, no outage email is sent.
+
+**Owner ruling, Albert, December 24, 2026 (about 10:23 PM EST), "Q90: A":** check the
+text search service every 5 minutes and send one email per outage, only after two failed
+checks in a row.
+
+- A check fails when the service does not answer or either of its two models is missing.
+- The email goes to Albert, through the mailer that already reports failed POP CRM
+  jobs. No email follows while the outage lasts, and none when search works again.
+- A refused email is tried again at the next check. An email whose outcome is unknown
+  is never sent twice.
+- The check is separate from the production canary, which opens an alert issue and sends
+  no email. It lives in `u2giants/ansible`, role `search_health_alert`; change it there.
+
 ## Useful Checks
 
 Search RPC timings:

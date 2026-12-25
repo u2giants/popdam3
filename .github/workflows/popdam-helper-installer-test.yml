@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # The version staff have, kept for going back. Its real self-update is tested.
+  # A version kept for going back, for the hand reinstall on a Mac.
   OLD_VERSION: "1.4.29"
   CSC_IDENTITY_AUTO_DISCOVERY: "false"
   # Without this, a pull request build skips the Mac signing step a release runs.
@@ -33,13 +33,17 @@ defaults:
 
 jobs:
   windows:
-    name: Windows self-update, ${{ matrix.part }}
+    name: Windows self-update from ${{ matrix.old }}, ${{ matrix.part }}
     runs-on: windows-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
+        # Versions staff may have, each kept as release popdam-helper-v<version>.
+        old: ["1.4.29", "1.4.30"]
         part: [repeats, cases]
+    env:
+      OLD_VERSION: ${{ matrix.old }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:

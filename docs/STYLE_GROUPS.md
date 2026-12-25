@@ -15,49 +15,60 @@ Style groups are the central organizational unit in PopDAM. A style group repres
 
 ## What Is a Style Group?
 
-Every asset in the library belongs to a style group. The group is identified by two keys:
+An asset belongs to a style group when its path contains a SKU folder; other assets stay ungrouped. The group has one key and one descriptive path:
 
-- **SKU** — a short alphanumeric code (e.g. `MQK8ASESC01`) extracted from the asset's filename. This is the canonical identifier used in ERP systems, licensor communication, and licensor submissions.
+- **SKU** — a short alphanumeric code (e.g. `MQK8ASESC01`) taken from a folder name in the asset's path (`style_group_key_for_sku()`), unique per group. This is the canonical identifier used in ERP systems, licensor communication, and licensor submissions.
 - **Folder Path** — the NAS relative path to the folder containing the assets (e.g. `Decor/Projects/MQK8ASESC01`).
 
-A style group is created (or updated) during the `rebuild-style-groups` bulk operation. It aggregates metadata from all its member assets so the library can be filtered, searched, and browsed by group rather than by individual file.
+A style group is created (or updated) during the `rebuild-style-groups` bulk operation. It is also created during file ingestion, when the first file for a new SKU arrives. It aggregates metadata from its member assets so the library can be filtered, searched, and browsed by group rather than by individual file.
 
 ---
 
 ## How Groups Are Built
 
-`rebuild-style-groups` is a 4-stage operation orchestrated by `bulk-job-runner`:
+The Railway worker runs `rebuild-style-groups` (`handleRebuildStyleGroups` in `apps/worker/src/handlers/style-groups.ts`). The nightly run is queued at 06:00 UTC (1:00 AM EST) by the database function `queue_nightly_rebuild_style_groups()`. On most nights it checks only files and groups that changed, plus ungrouped files; at least weekly it checks everything.
 
-### Stage 1: `clear_assets`
-Sets `style_group_id = NULL` on every asset row, in adaptive batches (default 1000, halves on timeout). This dissociates all assets from their current groups before the rebuild.
+The rebuild updates groups in place. It does not unassign every file or delete every group: each group keeps its id and the details stored only on the group. (Before commit `67685c550`, October 2, 2026, it cleared and deleted everything first.)
 
-### Stage 2: `delete_groups`
-Deletes every row from the `style_groups` table in batches of 200. After this stage the table is empty.
+A run goes through these steps, in this order. The key in brackets is the stage saved in `admin_config.REBUILD_STYLE_GROUPS_STATE`.
 
-### Stage 3: `rebuild_assets`
-Calls the `rebuild_style_groups_batch` PostgreSQL RPC function in batches (default 100 assets/batch). This function:
-- Walks each asset's `relative_path` to find the first segment that looks like a SKU folder: purely alphanumeric, length ≥ 7, contains at least one letter and one digit, and is not the last segment.
-- Groups assets by SKU.
-- Upserts a `style_groups` row for each distinct SKU (inheriting metadata from the first asset in the batch for that SKU). A file named for another style, such as a copied mockup, joins an existing group but never supplies its licensor or codes; ingestion follows the same rule (`isStrayFile`, #680).
-- Sets `assets.style_group_id` for every asset in the batch.
+### Step 1: Assign to groups (`rebuild_assets`)
+Calls the `rebuild_style_groups_batch` PostgreSQL function in batches (default 100 files). It:
+- Finds the SKU in each file's `relative_path` with `style_group_key_for_sku()`: the first folder that is purely alphanumeric, at least 7 characters long, and has at least one letter and one digit.
+- Inserts a `style_groups` row for a new SKU, or updates the existing row for that SKU (`ON CONFLICT (sku) DO UPDATE`). A value that is blank on the file never clears one on the group. A file named for another style, such as a copied mockup, joins an existing group but never supplies its licensor or codes; ingestion follows the same rule (`isStrayFile`, #680).
+- Sets `assets.style_group_id` where it differs, and clears it for a file whose path no longer contains a SKU.
 
-Assets whose path contains no matching SKU segment are left ungrouped.
+### Step 2: Compute counts (`finalize_stats`, sub-stage `counts`)
+Calls `reconcile_style_group_stats_batch` for 100 groups at a time. Updates `asset_count` and `latest_file_date`.
 
-### Stage 4: `finalize_stats`
-Drives `reconcile_style_group_stats_batch` in two sub-stages, **in batches** (100 groups/batch for counts, 25 groups/batch for primaries):
+### Step 3: Select covers (`finalize_stats`, sub-stage `primaries`)
+Calls the same function for 25 groups at a time. Chooses each group's `primary_asset_id` (see Primary Asset Selection below). A cover a user picked by hand (`set_style_group_cover`) is stored in the same column with no marker, so this step replaces it.
 
-- **`counts`** — updates `asset_count` and `latest_file_date` for each group.
-- **`primaries`** — selects the best asset in each group to be `primary_asset_id` (see Primary Asset Selection below).
+Steps 2 and 3 also run on their own as the `reconcile-style-group-stats` operation. Each call has `SET statement_timeout = '120s'`.
 
-Each call to `reconcile_style_group_stats_batch` has `SET statement_timeout = '120s'`. The stage runs as many batch ticks as needed until all groups are processed.
+### Step 4: Remove empty groups (`delete_groups`)
+Deletes only groups whose `asset_count` is 0 and that a second check of the live files (`findEmptyGroupIds`) confirms are empty.
 
-This stage is also independently runnable as the `reconcile-style-group-stats` operation, which is safe to run on a live system without doing a full rebuild.
+The stage `clear_assets` ("clear every assignment") is still in the code so that a run saved by an older version can finish. A new run never enters it: `normalizeRebuildState` starts at `rebuild_assets`.
+
+### When a group's id can change
+
+A group's id never changes while the group has at least one live file. No code or database function gives an existing group a new id. A **SKU** gets a new id only when its group is deleted and then created again:
+
+1. **The group is deleted because it has no live files.** Three places do this, and all check for live files first: step 4 above, the two purge actions in `supabase/functions/_shared/admin-handlers/purge-handlers.ts`, and the `.ai`/`.pdf` duplicate cleanup in `ai-duplicate-handlers.ts`.
+2. **A file for that SKU appears later.** Ingestion (`assignStyleGroup` in `supabase/functions/_shared/style-group-assignment.ts`) or step 1 inserts a new row, with a new id and none of the old group-only details.
+
+Renaming a SKU folder does not change an id. The files move to the group for the new name, which has its own id, and the old group is removed once it is empty. The name is matched exactly, so a change of capital letters counts as a new name.
+
+Checked on the live database on December 24, 2026: 10,893 of 11,753 groups were created before the October 2 change and still have the same id.
+
+A list of groups that must last (a pilot cohort, a bug repro, saved `params.group_ids`) should still be kept by `sku`, because an emptied group can come back with a new id.
 
 ---
 
 ## Primary Asset Selection
 
-Each style group has one designated primary asset (`primary_asset_id`). The primary asset is the one whose AI tags, metadata, and characters are propagated to all other assets in the group via `propagate-group-tags`.
+Each style group has one designated primary asset (`primary_asset_id`). It supplies the group's cover image.
 
 Primary asset selection uses `primary_sort_tier`, a computed column maintained by the `trg_compute_primary_sort_tier` database trigger. The tier is assigned automatically whenever an asset is inserted or updated:
 
@@ -80,47 +91,22 @@ Cover order (owner ruling 2026-11-10): **3-4 view first, then mockup, then COMP*
 | 13 | No thumbnail, none of the above or packaging |
 | 14 | All others (no-thumbnail packaging) |
 
-Within the same tier, the asset that was AI-tagged earliest (`ai_tagged_at ASC`) is preferred. This means a newly-tagged asset in Tier 1 won't displace a previously-established primary — ties are broken by who was tagged first.
+Within the same tier, the asset added to the library first (`created_at ASC`) is preferred. AI tagging is not required.
 
-The `finalize_stats` / `reconcile-style-group-stats` operation queries:
+The "Select covers" step and the `reconcile-style-group-stats` operation use `refresh_style_group_primaries()`, which picks, for each group:
 ```sql
 SELECT id FROM assets
 WHERE style_group_id = <group_id>
   AND is_deleted = false
-  AND ai_tagged_at IS NOT NULL
-ORDER BY primary_sort_tier ASC, ai_tagged_at ASC
+ORDER BY primary_sort_tier ASC, created_at ASC
 LIMIT 1
 ```
 
 ---
 
-## Tag Propagation
+## Tag Propagation (retired)
 
-The `propagate-group-tags` bulk operation (and its inline counterpart `propagateGroupTags()` in the `ai-tag` Edge Function) copies:
-
-- **AI tags** — all tags from `asset_tags` where `source = 'ai'`, **except** file-specific tags. File-specific tags describe the individual file (e.g. `front view`, `mockup`, `render`) and should not be applied to sibling files showing different views.
-
-  File-specific tag exclusion list:
-  ```
-  art_piece, art piece, product, product shot, product photo,
-  packaging, package, tech_pack, tech pack, technical pack,
-  photography, photo, mockup, mock up, mock-up,
-  front view, back view, side view, flat lay, flatlay,
-  render, 3d render
-  ```
-
-- **Characters** — all rows from `asset_characters` for the primary asset.
-
-- **Metadata fields** (only fills NULLs, never overwrites existing values):
-  - `licensor_id`
-  - `property_id`
-  - `is_licensed`
-  - `big_theme`
-  - `little_theme`
-  - `design_style`
-  - `cover_description`
-
-The propagation runs through the `propagate_group_tags_batch` PostgreSQL function (see `supabase/migrations/20260405000000_propagate_group_tags_batch_skip_locked.sql`). It uses `FOR UPDATE SKIP LOCKED` on the `UPDATE assets` CTE to avoid row-lock contention with concurrent `ai-tag` writes — locked rows are skipped and will be caught on the next pg_cron tick (every minute).
+Tags, characters and metadata are no longer copied from one file to the others in its group. `refresh-group-metadata` replaced it: it refreshes the group's own facts and its search document and never writes to an asset (`apps/worker/src/handlers/group-metadata-refresh.ts`). The old names `propagate-group-tags`, `bulk-propagate-group-tags` and `sync-group-tags` still work and run that refresh.
 
 ---
 
@@ -185,7 +171,7 @@ The `trg_sync_cover_description_to_style_group` trigger fires when `assets.cover
 
 A zombie group is a style group whose `primary_asset_id` points to an asset that has moved to a different group, or whose `asset_count` is stale (non-zero in the DB but zero actual members). Zombies occur when:
 
-1. A rebuild is run that clears assets but crashes before finalizing stats.
+1. A rebuild stops after moving files between groups but before computing counts.
 2. An asset is manually reassigned via SQL without updating group counts.
 3. A group's only asset is deleted but `reconcile-style-group-stats` hasn't run yet.
 
@@ -197,7 +183,7 @@ A zombie group is a style group whose `primary_asset_id` points to an asset that
 
 ## Conflict: rebuild-style-groups ↔ ai-tag-*
 
-Running `rebuild-style-groups` while `ai-tag-*` is running creates a data integrity risk: rebuild clears `style_group_id` on every asset mid-scan, causing tag propagation to apply to the wrong group or be lost entirely.
+The rebuild can move a file to another group, or remove its group, while tagging is reading `style_group_id`. Tagging could then use the wrong group's details for that file.
 
 These operations are listed as cross-lane conflicts in `OP_CONFLICTS` (`operation-constants.ts`). The system will refuse to promote one if the other is running, and the admin-api returns HTTP 409 if the UI tries to force it. See `docs/BULK_JOBS.md` for full conflict map details.
 
@@ -207,11 +193,11 @@ These operations are listed as cross-lane conflicts in `OP_CONFLICTS` (`operatio
 
 | | `reconcile-style-group-stats` | `rebuild-style-groups` |
 |---|---|---|
-| Rebuilds groups from scratch | No | Yes |
-| Recalculates asset_count | Yes | Yes (stage 4) |
-| Recalculates primary_asset_id | Yes | Yes (stage 4) |
-| Clears style_group_id on assets | No | Yes (stage 1) |
-| Deletes all style_groups rows | No | Yes (stage 2) |
+| Moves files to the group for their SKU | No | Yes (step 1) |
+| Recalculates asset_count | Yes | Yes (step 2) |
+| Recalculates primary_asset_id | Yes | Yes (step 3) |
+| Clears style_group_id on assets | No | Only where the path no longer has a SKU |
+| Deletes groups | No | Only empty ones (step 4) |
 | Safe to run on live system | Yes | Caution — see conflicts |
 | Duration | Minutes | Minutes to hours |
 | Use when | Counts are stale or primary is wrong | SKU assignments are wrong or groups are wrong |

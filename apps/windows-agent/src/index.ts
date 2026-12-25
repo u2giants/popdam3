@@ -37,6 +37,7 @@ import { runPdfBackfill } from "./pdf-backfill";
 import { runFactoryApprovalOcr } from "./factory-approval-ocr";
 import { runStyleGuidePdfBackfill } from "./style-guide-pdf-backfill";
 import { assertSafeRelativePath } from "./common/path-containment.js";
+import { PATH_RULES } from "./common/path-rules.generated.js";
 import { createCompatAuditWorker, runCompatAudit, runCompatAuditPreview } from "./compat-audit";
 import { dispatchCommands } from "./commands/dispatch";
 import { createWindowsCommandHandlers } from "./commands/heartbeat-commands";
@@ -572,7 +573,7 @@ async function processJob(job: api.RenderJob): Promise<void> {
   const filename = path.basename(job.relative_path);
 
   // Skip temp/autosave files (filename-level, not folder-level)
-  if (filename.startsWith("~") || filename.startsWith("._")) {
+  if (isJunkName(filename)) {
     logger.info("Skipping junk file", { relativePath: job.relative_path });
     await api.completeRender(job.job_id, false, undefined, "Skipped: junk/temp file");
     return;
@@ -662,7 +663,7 @@ async function processSgJob(job: api.SgRenderJob): Promise<void> {
   // should render it. The shared blocklist (e.g. "_old") is for PopDAM scanner
   // exclusions and should not override the crawler's decision.
   const filename = path.basename(job.relative_path);
-  if (filename.startsWith("~") || filename.startsWith("._")) {
+  if (isJunkName(filename)) {
     logger.info("Skipping junk SG file", { relativePath: job.relative_path });
     await api.completeSgRender(job.job_id, false, undefined, "Skipped: junk/temp file");
     return;
@@ -794,19 +795,6 @@ function startPolling() {
 }
 
 // ── Main ────────────────────────────────────────────────────────
-
-// Process-level safety nets: a fault in a background job (e.g. the PDF backfill loop) must
-// NOT take down the whole agent — heartbeat, rendering, and updates have to keep running.
-// An unhandled rejection here previously crash-looped the bridge agent (exit 1) on every
-// backfill trigger.
-process.on("unhandledRejection", (reason) => {
-  logger.error("Unhandled promise rejection (kept alive)", {
-    error: reason instanceof Error ? reason.message : String(reason),
-  });
-});
-process.on("uncaughtException", (err) => {
-  logger.error("Uncaught exception (kept alive)", { error: err.message, stack: err.stack });
-});
 
 async function main() {
   // Validate critical config before anything else
@@ -1536,6 +1524,9 @@ const MAIN_RETRY_MAX_MS = 300_000; // cap at 5 minutes
 
 // ── Multi-tenant entry: if TENANTS env is set and we are NOT a child, run supervisor ──
 import { parseTenants, runSupervisor } from "./tenant-supervisor";
+
+/** macOS resource forks and temporary files, which are never artwork. */
+const isJunkName = (filename: string) => PATH_RULES.junkFilePrefixes.some((prefix) => filename.startsWith(prefix));
 
 (async () => {
   if (!process.env.POPDAM_TENANT_CHILD) {

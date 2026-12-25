@@ -206,6 +206,12 @@ SeaDrive does **not** mount a library in one fixed place. The mount root varies 
 
 ---
 
+Without SeaDrive: back up config.json, point seaDriveRoot at a local folder holding Generic Decor/ZZ-TEST-1198/ with a copy of the test file identical to the NAS copy, and check out with preferredProvider seafile. Then set preferredProvider to synology and map Decor to a second local folder with a pop-root.json marker, and check in. The NAS verifies an unchanged file in under a minute; an edited one triggers a re-upload after 30 minutes. Seafile syncing and real-share writes stay untested.
+
+Evidence: docs/plans/issue-1200-03-check-in-file-fingerprints.md
+
+<!-- kb-decision {"id":"popdam3.helper-seafile-checkin-test-testing-seafile-check-ins-without-seadrive","kind":"incident","scope":"helper-seafile-checkin-test","authority":"application","date":"2026-12-24","status":"settled","source":"docs/POPDAM_HELPER.md#seadrive-library-auto-discovery-seafileadapterts","terms":["seafile check-in test","SeaDrive stand-in","ZZ-TEST-1198","verifying","redrive"],"bindings":[],"includes":["Without SeaDrive: back up config.json, point seaDriveRoot at a local folder holding Generic Decor/ZZ-TEST-1198/ with a copy of the test file identical to the NAS copy, and check out with preferredProvider seafile. Then set preferredProvider to synology and map Decor to a second local folder with a pop-root.json marker, and check in. The NAS verifies an unchanged file in under a minute; an edited one triggers a re-upload after 30 minutes. Seafile syncing and real-share writes stay untested."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ## Edit tracking, reminders & quit guard
 
 The risk this addresses: a designer edits a checked-out file for hours and never realizes it isn't on the server (check-in is **explicit** — closing the editor does nothing on its own).
@@ -289,7 +295,7 @@ Our installer rules are in `apps/popdam-helper/build/installer.nsh`; electron-bu
 
 ### Testing the installers without publishing
 
-`.github/workflows/popdam-helper-installer-test.yml` runs on every pull request that touches the Helper and publishes nothing. It installs the packaged Helper on Windows, an Apple Mac and an Intel Mac against a stand-in server and does sign-in, settings, saved credentials, upload list, a web link, check-out and check-in. On Windows it repeats the real update from the published `OLD_VERSION`, including a busy computer, two Helpers, a file in use and an update that cannot go in. It is advisory. Read its result before merging: the merge publishes to staff.
+`.github/workflows/popdam-helper-installer-test.yml` runs on every pull request that touches the Helper and publishes nothing. It installs the packaged Helper on Windows, an Apple Mac and an Intel Mac against a stand-in server and does sign-in, settings, saved credentials, upload list, a web link, check-out and check-in. On Windows it repeats the real update from the published versions staff may have, including a busy computer, two Helpers, a file in use and an update that cannot go in. It is advisory. Read its result before merging: the merge publishes to staff.
 
 ### Going back to an earlier version
 

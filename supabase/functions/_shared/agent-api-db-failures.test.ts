@@ -426,3 +426,81 @@ describe("other reports", () => {
     expect((await call(action, body)).status).toBe(200);
   });
 });
+
+describe("ingest file identity number (#2207)", () => {
+  // The bridge sends the inode as text; the database API returns the stored number as a number.
+  const file = {
+    relative_path: "Decor/Synthetic/Sheet A.ai",
+    filename: "Sheet A.ai",
+    file_type: "ai",
+    file_size: 10,
+    modified_at: "2026-01-01T00:00:00.000Z",
+    quick_hash: "qh-1",
+    content_sha256: "sha-1",
+    nas_volume: "vol-1",
+    nas_ino: "123456",
+  };
+  // The first ingest creates the row; then the stored number is set as the API would return it.
+  async function settled(stored: unknown) {
+    const db = database();
+    expect((await call("ingest", file)).body.action).toBe("created");
+    const row = db.rows("assets")[0];
+    // The table defaults, which the harness's insert does not fill in.
+    Object.assign(row, { is_deleted: false, file_missing_at: null });
+    row.nas_ino = stored;
+    db.writes.length = 0;
+    return db;
+  }
+  const assetUpdates = (db: FailingDb) => db.writes.filter((write) => write.name === "assets" && write.op === "update");
+
+  it("an unchanged file writes nothing when its stored number is a number", async () => {
+    const db = await settled(123456);
+    const seen = db.rows("assets")[0].last_seen_at;
+    expect((await call("ingest", file)).body.action).toBe("updated");
+    expect(assetUpdates(db)).toEqual([]);
+    expect(db.rows("assets")[0].last_seen_at).toBe(seen);
+  });
+
+  it("a different number is saved", async () => {
+    const db = await settled(999);
+    await call("ingest", file);
+    expect(db.rows("assets")[0].nas_ino).toBe("123456");
+  });
+
+  it("a missing stored number is filled", async () => {
+    const db = await settled(null);
+    await call("ingest", file);
+    expect(db.rows("assets")[0].nas_ino).toBe("123456");
+  });
+
+  it("a file sent without a number leaves the stored number alone", async () => {
+    const { nas_ino: _omitted, ...withoutNumber } = file;
+    const db = await settled(123456);
+    expect((await call("ingest", withoutNumber)).body.action).toBe("updated");
+    expect(assetUpdates(db)).toEqual([]);
+    expect(db.rows("assets")[0].nas_ino).toBe(123456);
+  });
+
+  it("a number above 2^53 reaches the database as exact digits", async () => {
+    // A stored number above 2^53 is rounded by the API on reading, so it compares as different and is written again, which is harmless.
+    const db = await settled(null);
+    await call("ingest", { ...file, nas_ino: "9007199254740993" });
+    expect(db.rows("assets")[0].nas_ino).toBe("9007199254740993");
+  });
+
+  it.each(["12ab", "-5", "1".repeat(21)])("a refused number %s leaves the stored number alone", async (value) => {
+    const db = await settled(123456);
+    expect((await call("ingest", { ...file, nas_ino: value })).body.action).toBe("updated");
+    expect(assetUpdates(db)).toEqual([]);
+    expect(db.rows("assets")[0].nas_ino).toBe(123456);
+  });
+
+  it("a file moved to a new path keeps its stored number as a number", async () => {
+    // The harness compares strictly, so the move is not found by inode; the stored value's type is what is checked.
+    const db = await settled(123456);
+    const moved = { ...file, relative_path: "Decor/Synthetic/Moved/Sheet A.ai" };
+    expect((await call("ingest", moved)).body.action).toBe("moved");
+    expect(db.rows("assets")[0].relative_path).toBe(moved.relative_path);
+    expect(typeof db.rows("assets")[0].nas_ino).toBe("number");
+  });
+});

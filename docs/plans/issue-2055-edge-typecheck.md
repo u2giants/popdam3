@@ -1,8 +1,8 @@
 ---
 summary: "Issue 2055 plan, maintainability review rank 3 of 10. Type-check the server functions before they deploy. Read its STATUS first."
 kind: plan
-status: open
-read-when: Implementing issue 2055, or changing the code its section 5 names
+status: done
+read-when: Asking why a server-function type check fails, or how issue 2055 was proved
 ---
 
 # Plan: Type-check the server functions before they deploy (issue 2055)
@@ -17,17 +17,17 @@ Written December 24, 2026 by Claude from the December 24, 2026 maintainability r
 
 ## STATUS
 
-A fresh session starts at the first open row.
+All steps are done.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Fix the shared files | ⬜ open | helper-ok | none yet |
-| 2 | Fix agent-api | ⬜ open | lead-only | none yet |
-| 3 | Add the advisory check | ⬜ open | helper-ok | none yet |
-| 4 | Run the desktop helper's check | ⬜ open | lead-only | none yet |
-| 5 | Prove it live | ⬜ open | lead-only | none yet |
+| 1 | Fix the shared files | ✅ done | helper-ok | [#2300](https://github.com/u2giants/popdam3/pull/2300), `0e6f80dc` (it contains #2267). The compiled code is identical |
+| 2 | Fix agent-api | ✅ done | lead-only | [#2300](https://github.com/u2giants/popdam3/pull/2300), `0e6f80dc`. `deno check` passes for every function; the compiled code is identical. None of the 37 errors was a live fault |
+| 3 | Add the advisory check | ✅ done | helper-ok | [#2300](https://github.com/u2giants/popdam3/pull/2300). [Passes on `main`](https://github.com/u2giants/popdam3/actions/runs/51717231921); [fails on a misspelled field](https://github.com/u2giants/popdam3/actions/runs/51717252903) |
+| 4 | Run the desktop helper's check | ✅ done | lead-only | [#2269](https://github.com/u2giants/popdam3/pull/2269): it had one error, not a live fault; `helper-typecheck` passes in CI |
+| 5 | Prove it live | ✅ done | lead-only | [Deployment](https://github.com/u2giants/popdam3/actions/runs/51717231880) of `0e6f80dc`, December 24, 2026, 10:46 PM EST. One export, one render and one check-out with check-in worked; both agents check in ([proof](https://github.com/u2giants/popdam3/issues/2055#issuecomment-8055209436)) |
 
-- [ ] live proof
+- [x] live proof
 
 ## 1. The goal
 
@@ -181,17 +181,17 @@ N/A: this plan changes types and checks, not how outside input is handled. If a 
 
 **Done when:**
 
-- [ ] `deno check` is clean for every function on `main`.
-- [ ] Both new checks run on pull requests and are advisory.
-- [ ] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
-- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
-- [ ] This STATUS table and any guide the change makes stale are updated.
+- [x] `deno check` is clean for every function on `main`.
+- [x] Both new checks run on pull requests and are advisory.
+- [x] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
+- [x] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
+- [x] This STATUS table and any guide the change makes stale are updated.
 
 **Risks:** A type fix that quietly changes a query. Reviewing column lists and conditions line by line covers it.
 
 **Rollback:** Revert the pull request. The checks can be removed without effect on the product.
 
-**Open questions:** How many errors the desktop helper has (step 4).
+**Open questions:** none. The desktop helper had one error (step 4).
 
 ## Lead launch prompt
 

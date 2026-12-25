@@ -209,6 +209,25 @@ migration touching `plm."itemAttachment"` must guard with `to_regclass('plm."ite
 and never drop it in a migration. `types/database.types.ts` retains `plm.itemAttachment`
 (and `dflow.itemAttachment`) from preview/CI type generation; do not treat that as drift.
 
+### Application logins carry their own limits (#8164)
+
+Every login an application uses has a `statement_timeout`, a `lock_timeout`, an
+`idle_in_transaction_session_timeout` and a connection limit, set on the login
+itself. `supabase/tests/runtime_login_limits_contracts.sql` lists the values and
+fails when a login is added without a time limit or a connection limit.
+
+- **A job that needs longer** says so inside its own transaction:
+  `begin; set local statement_timeout = '10min'; ...; commit;`. Never use a
+  session-level `set` through the transaction pooler: it stays on a connection
+  other work shares.
+- **Changing a value:** no limit below three times the longest repeated
+  statement or lock wait measured for that login. Change the test with it.
+- **`alter role` reaches new sessions only.** Pooled connections keep the old
+  value until they recycle, which can take days for a worker that never disconnects.
+- **`postgres` has no limit of its own.** It runs the imports, scheduled jobs and
+  migrations, under the server's default of two minutes per statement unless the
+  job sets another.
+
 ## Tests and evidence
 
 - Unit/contract tests live beside the code (`scripts/*.test.mjs`,

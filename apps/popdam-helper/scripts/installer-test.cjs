@@ -516,7 +516,8 @@ async function update([oldDir, newDir, nextDir, only]) {
   }
 
   part = "cases";
-  await scenario(`${oldV} -> ${newV}: after an older failed update left its message open`, async () => {
+  // Only installers up to 1.4.29 leave a message open.
+  if (oldV === "1.4.29") await scenario(`${oldV} -> ${newV}: after an older failed update left its message open`, async () => {
     await install(oldDir);
     const hold = await holdFile(600);
     spawn(path.join(oldDir, SETUP), ["--updated", "/S"], { detached: true, stdio: "ignore" }).unref();
