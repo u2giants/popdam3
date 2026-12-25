@@ -1210,7 +1210,7 @@ async function processScanCandidates(candidates: FileCandidate[], sessionId: str
 
   while (i < allToProcess.length) {
     const chunk = allToProcess.slice(i, i + concurrency);
-    await Promise.all(chunk.map((file) => processFile(file, !changedSet.has(file.relativePath))));
+    await Promise.all(chunk.map((file) => processFile(file)));
     i += concurrency;
 
     // Report progress — fire-and-forget, never kill the scan
@@ -1218,8 +1218,7 @@ async function processScanCandidates(candidates: FileCandidate[], sessionId: str
   }
 }
 
-/** `unchanged`: the server listed the file only because its picture is missing. */
-async function processFile(file: FileCandidate, unchanged: boolean) {
+async function processFile(file: FileCandidate) {
   // Skip files older than the configured scan min date, except admitted old sheets
   if (isSkippedByScanCutoff(file, cloudScanMinDate, oldSheetsThisScan)) {
     counters.skipped_before_min_date++;
@@ -1294,7 +1293,7 @@ async function processFile(file: FileCandidate, unchanged: boolean) {
     );
 
     // Full-content hash for the cross-volume move fallback (#1198 item 3). Reads the whole file.
-    const contentHash = await contentHashForIngest(file.absolutePath, { unchanged, deferred: deferDecision.defer });
+    const contentHash = await contentHashForIngest(file.absolutePath, quick_hash, existingThumbnailByPath.get(file.relativePath), deferDecision.defer);
 
     // ── Step 2b: Either defer or attempt local thumbnail ──
     if (deferDecision.defer) {

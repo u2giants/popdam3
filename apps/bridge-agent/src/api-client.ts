@@ -315,6 +315,8 @@ export interface CheckChangedResult {
     relative_path: string;
     quick_hash: string;
     thumbnail_url: string;
+    /** Only on unchanged files: the record already has a full-content hash. */
+    has_content_hash?: boolean;
   }>;
 }
 
