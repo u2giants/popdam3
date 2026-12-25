@@ -63,7 +63,8 @@ Within each mode, two display layouts are available:
 - **List** — compact tabular rows
 
 ### Library Top Bar (`LibraryTopBar.tsx`)
-Persistent control bar at the top of the library:
+Persistent control bar at the top of the library ("find by picture" lives in
+`useImageSimilaritySearch.ts` and `ImageSimilarityPanel.tsx`):
 - **Search box** — full-text search on filename and tags
 - **Filter toggle** — shows/hides the left filter sidebar
 - **Mode toggle** — Groups / Assets
@@ -237,7 +238,10 @@ Compact-viewport hero cap added 2026-07-29 (commit `fb0b13b`), also frontend-onl
 
 ## Style Group Detail Panel (`StyleGroupDetailPanel.tsx`)
 
-Opens on the right side when a style group is selected. Contains the following sections:
+Opens on the right side when a style group is selected. The file arranges the parts for
+the narrow and wide layouts; loading and saving live in
+`style-group-detail/useStyleGroupDetail.ts`, and each tab and section has its own file in
+that folder. Contains the following sections:
 
 ### 1. Header
 Group SKU, licensor + property name, close button. Workflow status badge.

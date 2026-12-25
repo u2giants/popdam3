@@ -16,7 +16,9 @@ shared Supabase project.
 ## Current Runtime
 
 - Route: `/styles`
-- Page: `src/pages/StylesPage.tsx`
+- Page: `src/pages/StylesPage.tsx` arranges the grid; each feature (columns, option
+  lists, find, saving, saved views, matching, bulk update, change history) has its
+  own file in `src/pages/styles/`
 - Production host: `dam.designflow.app`
 - Deployment: the normal PopDAM GHCR/Coolify frontend pipeline
 - The top bar always shows a selectable build stamp containing both the short
