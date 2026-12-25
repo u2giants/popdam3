@@ -69,6 +69,7 @@ import {
 } from "../_shared/hires-backfill.ts";
 import { persistDamRenderCompletion } from "../_shared/dam-render-completion.ts";
 import { okOrThrow, rowOrThrow } from "../_shared/db-result.ts";
+import { claimFor, current, finish, heldBy, progress } from "../_shared/agent-requests.ts";
 import { writeWithRetry } from "../_shared/sg-render-completion.ts";
 import { optionalNumber, optionalString, requireCanonicalRelativePath, requireExactString, requireNumber, requireString } from "../_shared/validators.ts";
 import { findPagedMoveCandidate } from "../_shared/move-candidates.ts";
@@ -287,7 +288,6 @@ const HEARTBEAT_CONFIG_KEYS_BRIDGE = [
   // The six AI provider keys are NOT admin_config keys: they come only from the
   // central sealed store (core.ai_app_provider_key) — see loadCentralPopdamKeys.
   "OPENAI_ROUTE",
-  "PDF_TEXT_SAMPLE_REQUEST",
   "PDF_BACKFILL",
   "AI_SENTINEL_SCAN_REQUEST",
   "BLANK_THUMB_CLEANUP_REQUEST",
@@ -309,7 +309,6 @@ const HEARTBEAT_CONFIG_KEYS_WINDOWS = [
   // and is read server-side through get_sg_nas_password() (shared-db#4168).
   "WINDOWS_AGENT_RENDER_CONCURRENCY",
   "WINDOWS_REPAIR_CODE",
-  "PDF_TEXT_SAMPLE_REQUEST",
   "PDF_BACKFILL", // windows is now the primary full-library backfill processor
   "POPSG_PDF_BACKFILL", // trigger_popsg_pdf_backfill reads this key; absent = command always false
   "STYLE_GUIDE_CRAWL_REQUEST", // a crawl finished after the last PopSG PDF run restarts it (#107)
@@ -755,47 +754,16 @@ async function handleHeartbeat(
 
   // ── PDF text sample claim/dispatch ──
   let pdfTextSampleCommand: Record<string, unknown> = {};
-  const sampleReq = configMap.PDF_TEXT_SAMPLE_REQUEST as Record<string, unknown> | undefined;
-  if (!commandDeferral && sampleReq && sampleReq.status === "pending") {
+  if (!commandDeferral) {
     const policy = (configMap.WINDOWS_RENDER_POLICY as Record<string, unknown> | null) || null;
-    const policyMode = (policy?.mode as string) || "primary";
-    const requireWindowsHealthy = policy?.require_windows_healthy === true;
-
-    let targetAgentType: string;
-    if (policyMode === "fallback_only") {
-      targetAgentType = "bridge";
-    } else if (requireWindowsHealthy && !windowsHealthy) {
-      targetAgentType = "bridge";
-    } else {
-      targetAgentType = "windows-render";
-    }
-
-    const forceTargetType = sampleReq.force_bridge === true ? "bridge" : targetAgentType;
-    if (agentType === forceTargetType) {
-      const nowIso = new Date().toISOString();
-      const assets = Array.isArray(sampleReq.assets) ? (sampleReq.assets as unknown[]) : [];
-      const claimedSampleReq: Record<string, unknown> = {
-        ...sampleReq,
-        status: "processing",
-        claimed_by_agent_id: agentId,
-        claimed_by_agent_name: agentName,
-        claimed_at: nowIso,
-        progress: {
-          processed: 0,
-          total: assets.length,
-          current_file: null,
-          current_step: "starting",
-          file_results: [],
-          updated_at: nowIso,
-        },
-      };
-
-      if (await claim("PDF_TEXT_SAMPLE_REQUEST", claimedSampleReq)) {
-        pdfTextSampleCommand = {
-          trigger_pdf_text_sample: true,
-          pdf_text_sample_assets: assets,
-        };
-      }
+    const useBridge = policy?.mode === "fallback_only" || (policy?.require_windows_healthy === true && !windowsHealthy);
+    const mayTakeAny = agentType === (useBridge ? "bridge" : "windows-render");
+    try {
+      const [sample] = await claimFor(db, { id: agentId }, ["PDF_TEXT_SAMPLE"], mayTakeAny ? [] : ["PDF_TEXT_SAMPLE"]);
+      if (sample) pdfTextSampleCommand = { trigger_pdf_text_sample: true, pdf_text_sample_assets: sample.payload.assets };
+    } catch (e) {
+      // Never throw here: one-shot commands are cleared. The request stays for the next check-in.
+      console.error("[heartbeat] PDF text sample not taken:", (e as Error).message);
     }
   }
 
@@ -4003,18 +3971,19 @@ async function handleTranscribePdfPage(body: Record<string, unknown>, agentId: s
     return err((error as Error).message, 400);
   }
   const db = serviceClient();
-  const [assetRes, sampleRes, configRes] = await Promise.all([
+  const [assetRes, sampleRes, configRes, sampleRequest] = await Promise.all([
     db.from("assets").select("filename,is_deleted,file_type").eq("id", assetId).maybeSingle(),
     db.from("pdf_text_samples").select("asset_id").eq("asset_id", assetId).limit(1),
-    db.from("admin_config").select("key,value").in("key", ["PDF_BACKFILL", "PDF_TEXT_SAMPLE_REQUEST"]),
+    db.from("admin_config").select("key,value").in("key", ["PDF_BACKFILL"]),
+    heldBy(db, { id: agentId }, "PDF_TEXT_SAMPLE"),
   ]);
   if (assetRes.error || sampleRes.error || configRes.error) return err("PDF transcription eligibility could not be verified", 503);
   if (!assetRes.data || assetRes.data.is_deleted || assetRes.data.file_type !== "pdf") return err("PDF transcription requires an active PDF", 409);
   const work = Object.fromEntries((configRes.data ?? []).map((r) => [r.key, r.value as Record<string, unknown>]));
   // Same rule as claim_pdf_backfill_batch: a licensing sheet or tech pack with no stored text yet.
   const needsBackfill = (sampleRes.data ?? []).length === 0 && isStyleGuideSourcePdfName(assetRes.data.filename);
-  const sample = isActivePdfWork(assetId, agentId, null, false, work.PDF_TEXT_SAMPLE_REQUEST);
-  if (!sample && !isActivePdfWork(assetId, agentId, work.PDF_BACKFILL, needsBackfill, null)) {
+  const sample = sampleRequest !== null && sampleValues(sampleRequest, "id").has(assetId);
+  if (!sample && !isActivePdfWork(assetId, agentId, work.PDF_BACKFILL, needsBackfill)) {
     return err("PDF transcription requires PDF work this agent is doing now", 409);
   }
   const result = await transcribeConfiguredPdfPage(db, body, sample ? undefined : work.PDF_BACKFILL);
@@ -4603,7 +4572,12 @@ async function handleCompleteBlankThumbCleanup(body: Record<string, unknown>) {
 
 // ── Route: complete-pdf-text-sample ─────────────────────────────────
 
-async function handleCompletePdfTextSample(body: Record<string, unknown>) {
+// Agents do not send the id of a sample request. A message about other files belongs to an
+// earlier request that was reset while the agent worked on it.
+const sampleValues = (request: { payload: Record<string, unknown> }, key: "id" | "filename") =>
+  new Set((request.payload.assets as Array<{ id: string; filename: string }>).map((asset) => asset[key]));
+
+async function handleCompletePdfTextSample(body: Record<string, unknown>, agentId: string) {
   const db = serviceClient();
   const results = (body.results as Record<string, unknown>[]) || [];
 
@@ -4630,76 +4604,14 @@ async function handleCompletePdfTextSample(body: Record<string, unknown>) {
     return err(`Insert failed: ${error.message}`, 500);
   }
 
-  // Read existing request to get mode and ai_sentinel state
-  const existingValue = await readRequest(db, "PDF_TEXT_SAMPLE_REQUEST") ?? {};
-  const mode = (existingValue.mode as string) ?? "sample";
-  const nowIso = new Date().toISOString();
-
-  // ── ai_sentinel mode: count found sentinels and auto-advance until target met ──
-  if (mode === "ai_sentinel") {
-    const prevProcessed = (existingValue.processed as number) ?? 0;
-    const lastId = existingValue.last_id as string | null;
-    const totalAi = (existingValue.total_ai as number) ?? 999_999;
-    const batchSize = (existingValue.batch_size as number) ?? AI_SENTINEL_BATCH_SIZE;
-    const newProcessed = prevProcessed + rows.length;
-
-    // Count sentinel files found so far across all batches
-    const counted = await db
-      .from("pdf_text_samples")
-      .select("*", { count: "exact", head: true })
-      .like("extracted_text", "%saved without PDF Content%");
-    rowOrThrow(counted, "the number of files found");
-
-    const found = counted.count ?? 0;
-
-    // Update AI_SENTINEL_SCAN_REQUEST progress tracker
-    const scan = await readRequest(db, "AI_SENTINEL_SCAN_REQUEST") ?? {};
-
-    const done = newProcessed >= totalAi || rows.length < batchSize;
-
-    if (done) {
-      await saveRequest(db, "PDF_TEXT_SAMPLE_REQUEST", { status: "completed", completed_at: nowIso, count: rows.length, mode });
-      await saveRequest(db, "AI_SENTINEL_SCAN_REQUEST", { ...scan, status: "completed", found, processed: newProcessed, completed_at: nowIso });
-    } else {
-      // Advance: next batch after last_id (use same batch_size as the original request)
-      // A failed read stops here, so the scan is not marked completed by mistake.
-      const nextBatch = rowOrThrow(
-        await db
-          .from("assets")
-          .select("id, filename, relative_path")
-          .eq("file_type", "ai")
-          .eq("is_deleted", false)
-          .gt("id", lastId ?? "00000000-0000-0000-0000-000000000000")
-          .order("id", { ascending: true })
-          .limit(batchSize),
-        "the next files to scan",
-      );
-
-      if (!nextBatch || nextBatch.length === 0) {
-        await saveRequest(db, "PDF_TEXT_SAMPLE_REQUEST", { status: "completed", completed_at: nowIso, count: rows.length, mode });
-        await saveRequest(db, "AI_SENTINEL_SCAN_REQUEST", { ...scan, status: "completed", found, processed: newProcessed, completed_at: nowIso });
-      } else {
-        const nextLastId = nextBatch[nextBatch.length - 1].id as string;
-        // Queue next batch — heartbeat dispatch will pick this up and send to bridge agent
-        await saveRequest(db, "PDF_TEXT_SAMPLE_REQUEST", {
-          ...existingValue,
-          status: "pending",
-          found,
-          processed: newProcessed,
-          last_id: nextLastId,
-          assets: nextBatch,
-          requested_at: nowIso,
-        });
-        await saveRequest(db, "AI_SENTINEL_SCAN_REQUEST", { ...scan, status: "scanning", found, processed: newProcessed, total_ai: totalAi });
-      }
+  // Results about other files are stored, but do not end the request the agent holds now.
+  const request = await heldBy(db, { id: agentId }, "PDF_TEXT_SAMPLE");
+  if (request) {
+    const asked = sampleValues(request, "id");
+    if (rows.every((row) => row.asset_id !== null && asked.has(row.asset_id))) {
+      await finish(db, request, { id: agentId }, { result: { count: rows.length } });
     }
-
-    console.log(`[complete-pdf-text-sample] ai_sentinel batch done: processed=${newProcessed}, sentinel_found=${found}, done=${done}`);
-    return json({ ok: true });
   }
-
-  // Standard (non-sentinel) completion
-  await saveRequest(db, "PDF_TEXT_SAMPLE_REQUEST", { status: "completed", completed_at: nowIso, count: rows.length, mode });
 
   console.log(`[complete-pdf-text-sample] Stored ${rows.length} results`);
   return json({ ok: true });
@@ -4708,7 +4620,6 @@ async function handleCompletePdfTextSample(body: Record<string, unknown>) {
 async function handlePdfTextSampleProgress(
   body: Record<string, unknown>,
   agentId: string,
-  agentName: string,
 ) {
   const db = serviceClient();
 
@@ -4719,43 +4630,24 @@ async function handlePdfTextSampleProgress(
   const errorMsg = optionalString(body, "error") ?? null;
   const fileResults = Array.isArray(body.file_results) ? (body.file_results as unknown[]).slice(-PDF_TEXT_SAMPLE_PROGRESS_LIMIT) : [];
 
-  const { data: reqRow, error: reqErr } = await db
-    .from("admin_config")
-    .select("value")
-    .eq("key", "PDF_TEXT_SAMPLE_REQUEST")
-    .maybeSingle();
-
-  if (reqErr) return err(reqErr.message, 500);
-  if (!reqRow?.value) return json({ ok: true, ignored: true, reason: "no_active_request" });
-
-  const existing = (reqRow.value as Record<string, unknown>) || {};
-  if (existing.status === "completed") {
-    return json({ ok: true, ignored: true, reason: "already_completed" });
+  const request = await heldBy(db, { id: agentId }, "PDF_TEXT_SAMPLE");
+  if (!request) {
+    const last = await current(db, "PDF_TEXT_SAMPLE");
+    return json({ ok: true, ignored: true, reason: last?.status === "done" ? "already_completed" : "no_active_request" });
   }
 
-  const nowIso = new Date().toISOString();
-  const updatedValue: Record<string, unknown> = {
-    ...existing,
-    status: errorMsg ? "error" : "processing",
-    claimed_by_agent_id: (existing.claimed_by_agent_id as string) || agentId,
-    claimed_by_agent_name: (existing.claimed_by_agent_name as string) || agentName,
-    progress: {
-      processed,
-      total,
-      current_file: currentFile,
-      current_step: currentStep,
-      file_results: fileResults,
-      updated_at: nowIso,
-    },
-  };
-
-  if (errorMsg) {
-    updatedValue.error = errorMsg.slice(0, 500);
-  } else {
-    delete updatedValue.error;
-  }
-
-  await saveRequest(db, "PDF_TEXT_SAMPLE_REQUEST", updatedValue);
+  const asked = sampleValues(request, "filename");
+  const own = (fileResults as Array<{ filename: string }>).every((file) => asked.has(file.filename));
+  // The agent is alive and busy, so it keeps its request even while it works on an earlier one.
+  await progress(
+    db,
+    request,
+    { id: agentId },
+    own
+      ? { processed, total, current_file: currentFile, current_step: currentStep, file_results: fileResults, updated_at: new Date().toISOString() }
+      : undefined,
+  );
+  if (own && errorMsg) await finish(db, request, { id: agentId }, { error: errorMsg.slice(0, 500) });
 
   return json({ ok: true });
 }
@@ -5296,9 +5188,9 @@ corsServe(async (req: Request) => {
       case "pdf-backfill-progress":
         return await handlePdfBackfillProgress(body);
       case "complete-pdf-text-sample":
-        return await handleCompletePdfTextSample(body);
+        return await handleCompletePdfTextSample(body, agentId);
       case "pdf-text-sample-progress":
-        return await handlePdfTextSampleProgress(body, agentId, agentName);
+        return await handlePdfTextSampleProgress(body, agentId);
       case "get-compat-audit-batch":
         return await handleGetCompatAuditBatch(body);
       case "clear-compat-thumbnails":

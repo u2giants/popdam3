@@ -95,23 +95,15 @@ describe("PDF backfill auto re-check outcome", () => {
 describe("paid transcription eligibility", () => {
   it("covers unread files of the active backfill only", () => {
     const claim = { status: "running", claimed_by_agent_id: "agent", claimed_files: { a: [] }, claim_expires_at_ms: Date.now() + 60_000 };
-    expect(isActivePdfWork("a", "agent", claim, true, null)).toBe(true);
-    expect(isActivePdfWork("a", "agent", { status: "running" }, true, null)).toBe(false);
-    expect(isActivePdfWork("b", "agent", claim, true, null)).toBe(false);
-    expect(isActivePdfWork("a", "other", claim, true, null)).toBe(false);
-    expect(isActivePdfWork("a", "agent", { ...claim, claim_expires_at_ms: 0 }, true, null)).toBe(false);
-    expect(isActivePdfWork("a", "agent", { ...claim, status: "paused" }, true, null)).toBe(false);
-    expect(isActivePdfWork("a", "agent", claim, false, null)).toBe(false);
-    expect(isActivePdfWork("a", "agent", { ...claim, status: "completed" }, true, null)).toBe(false);
-    expect(isActivePdfWork("a", "agent", { ...claim, mode: "indra_rescan" }, true, null)).toBe(false);
-    expect(isActivePdfWork("a", "agent", undefined, true, undefined)).toBe(false);
-  });
-
-  it("covers a sample request only for the agent that claimed it and the files in it", () => {
-    const request = { status: "processing", claimed_by_agent_id: "agent", assets: [{ id: "a" }] };
-    expect(isActivePdfWork("a", "agent", null, false, request)).toBe(true);
-    expect(isActivePdfWork("b", "agent", null, false, request)).toBe(false);
-    expect(isActivePdfWork("a", "other", null, false, request)).toBe(false);
-    expect(isActivePdfWork("a", "agent", null, false, { ...request, status: "completed" })).toBe(false);
+    expect(isActivePdfWork("a", "agent", claim, true)).toBe(true);
+    expect(isActivePdfWork("a", "agent", { status: "running" }, true)).toBe(false);
+    expect(isActivePdfWork("b", "agent", claim, true)).toBe(false);
+    expect(isActivePdfWork("a", "other", claim, true)).toBe(false);
+    expect(isActivePdfWork("a", "agent", { ...claim, claim_expires_at_ms: 0 }, true)).toBe(false);
+    expect(isActivePdfWork("a", "agent", { ...claim, status: "paused" }, true)).toBe(false);
+    expect(isActivePdfWork("a", "agent", claim, false)).toBe(false);
+    expect(isActivePdfWork("a", "agent", { ...claim, status: "completed" }, true)).toBe(false);
+    expect(isActivePdfWork("a", "agent", { ...claim, mode: "indra_rescan" }, true)).toBe(false);
+    expect(isActivePdfWork("a", "agent", undefined, true)).toBe(false);
   });
 });

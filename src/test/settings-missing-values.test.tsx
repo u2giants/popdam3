@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import StyleGuideCrawlTab from "@/components/settings/StyleGuideCrawlTab";
+import PdfTextSamplesTab from "@/components/settings/PdfTextSamplesTab";
 import { PdfBackfillCard } from "@/components/settings/pdf-text-samples/PdfBackfillCard";
 import { WindowsAgentStatus } from "@/components/settings/windows-agent/AgentStatus";
 import { PathTestButton } from "@/components/settings/worker-management/SpacesAndFolders";
@@ -62,6 +63,17 @@ describe("settings screens with values missing", () => {
     expect(await screen.findByText("Render agent")).toBeInTheDocument();
     expect(screen.getByText("2.0.0")).toBeInTheDocument();
     expect(screen.queryByText(/deployed/)).not.toBeInTheDocument();
+  });
+
+  it("shows why a PDF sample failed and lets a new one start", async () => {
+    responses["get-pdf-text-samples"] = {
+      request: { status: "error", mode: "sample", error: "The agent stopped", claimed_by_agent_name: null, progress: null },
+      samples: [], agent_status: [], target_agent_type: "windows-render",
+    };
+    show(<PdfTextSamplesTab />);
+    expect(await screen.findByText("The agent stopped")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Run Sample (25 PDFs)" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: /Force Reset/ })).not.toBeInTheDocument();
   });
 
   it("shows a backfill that has no batch or progress time", async () => {

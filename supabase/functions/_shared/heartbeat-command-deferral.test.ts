@@ -17,7 +17,7 @@ describe("real heartbeat command deferral", () => {
     expect(updates[0].payload.p_heartbeat_at).toBeTruthy();
     for (const flag of ["trigger_update", "force_restart", "force_apply_update", "force_stop_jobs"]) expect(record[flag]).toBe(true);
     expect(record.update_requested_by).toBe("admin");
-    expect(writes.filter((x) => x.table === "admin_config")).toEqual([]);
+    expect(writes.filter((x) => x.table === "admin_config" || x.table === "agent_requests")).toEqual([]);
   });
   it("gives agents only the models the POP Admin Portal allows", async () => {
     const assignments = [{ feature_key: "pdf_extraction", primary_model: "meta-direct/a", fallback_model: "z-ai/b" }];
@@ -61,7 +61,7 @@ describe("real heartbeat command deferral", () => {
       trigger_pdf_text_sample: true,
       audit_compat_thumbnails: true,
     });
-    expect(writes.filter((x) => x.action === "upsert").map((x) => x.payload.key)).toEqual(["PDF_TEXT_SAMPLE_REQUEST", "COMPAT_AUDIT_REQUEST"]);
+    expect(writes.filter((x) => x.action === "upsert").map((x) => x.payload.key)).toEqual(["COMPAT_AUDIT_REQUEST"]);
     expect(writes.some((x) => x.action === "delete" && x.filters.key === "WINDOWS_REPAIR_CODE")).toBe(true);
     expect(writes.filter((x) => x.table === "agent_registrations")).toHaveLength(2);
     expect(record).toMatchObject({ trigger_update: false, force_restart: false, force_apply_update: false, force_stop_jobs: false });
@@ -77,10 +77,9 @@ describe("real heartbeat command deferral", () => {
     expect(response.commands.trigger_update).toBe(true);
   });
   it("Bridge ignores a valid deferral and still claims its requested sample", async () => {
-    const { response, writes } = await run(request(), "bridge", { PDF_TEXT_SAMPLE_REQUEST: { status: "pending", force_bridge: true, assets: [] } });
+    const { response } = await run(request(), "bridge", {}, { sample: { agentType: "bridge" } });
     expect(response.command_deferral).toBeUndefined();
     expect(response.commands.trigger_pdf_text_sample).toBe(true);
-    expect(writes.some((x) => x.action === "upsert" && x.payload.key === "PDF_TEXT_SAMPLE_REQUEST")).toBe(true);
   });
 });
 

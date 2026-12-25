@@ -54,7 +54,8 @@ export default function PdfTextSamplesTab() {
   const samples = (data?.samples ?? []) as PdfSample[];
   const agentStatuses = (data?.agent_status ?? []) as AgentStatusInfo[];
   const targetAgentType = (data?.target_agent_type ?? "bridge") as string;
-  const isActive = request?.status === "pending" || request?.status === "processing" || request?.status === "error";
+  const isActive = request?.status === "pending" || request?.status === "processing";
+  const showProgress = isActive || request?.status === "error";
   const startDisabled = !data || isError || isActive || triggerMutation.isPending;
 
   const nativeText = samples.filter((s) => s.extraction_method === "pdf_text").length;
@@ -125,15 +126,15 @@ export default function PdfTextSamplesTab() {
           </p>
 
           {/* Agent status (always visible when idle) */}
-          {!isActive && agentStatuses.length > 0 && (
+          {!showProgress && agentStatuses.length > 0 && (
             <div className="mt-3">
               <p className="text-xs text-muted-foreground mb-1.5">Agent connectivity (target: {targetAgentType === "windows-render" ? "Windows" : "Bridge"})</p>
               <AgentStatusBadges agents={agentStatuses} targetType={targetAgentType} />
             </div>
           )}
 
-          {/* Live progress panel when active */}
-          {isActive && request && (
+          {/* Live progress panel when active, or why the last run failed */}
+          {showProgress && request && (
             <LiveProgressPanel
               request={request}
               agentStatuses={agentStatuses}
