@@ -12,12 +12,7 @@ import { agentRecordFailure, changeAgentRecord, changeAllAgentRecords } from "..
 import { okOrThrow, rowOrThrow } from "../db-result.ts";
 import { generatePairingCode } from "../pairing-code.ts";
 import { shouldFlagWindowsRenderers } from "../agent-update-scope.ts";
-import {
-  CLEANUP_JUNK_FILENAMES,
-  isAgentExcludedRelativePath,
-  isExcludedRelativePath,
-  isJunkFile,
-} from "../path-filters.ts";
+import { CLEANUP_JUNK_FILENAMES, isAgentExcludedRelativePath, isExcludedRelativePath, isJunkFile } from "../path-filters.ts";
 
 /** Ids travel in the request address, which the server refuses above 8 KB (#998). */
 const ID_CHUNK = 100;
