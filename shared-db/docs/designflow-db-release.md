@@ -69,7 +69,9 @@ A head already proven ready is skipped while this repository's scripts,
 configuration, workflows and migrations and the production migration ledger are
 unchanged. Blocked and waiting heads
 are always checked, and an hourly run checks everything. Waiting runs queue; they
-are no longer cancelled by the next notification.
+are no longer cancelled by the next notification. When its turn comes, a
+run steps aside if another check of the same commit started after it was requested
+and succeeded; its log names that check, which holds the summary. The hourly full recheck never steps aside.
 
 ## Automated contract sync (#6092)
 
