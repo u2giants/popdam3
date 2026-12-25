@@ -602,9 +602,19 @@ async function update([oldDir, newDir, nextDir, only]) {
 }
 
 async function live([oldDir, liveDir]) {
+  if (packageVersion(oldDir) === packageVersion(liveDir)) throw new Error("The old version is the published one: nothing to test");
+  // Keep the real release out of reach until the Helper is signed in, or it updates in the middle of that.
+  const hosts = path.join(process.env.SystemRoot, "System32", "drivers", "etc", "hosts");
+  const realHosts = fs.readFileSync(hosts);
+  fs.appendFileSync(hosts, "\r\n127.0.0.1 github.com\r\n");
+  await install(oldDir);
+  await setUp();
+  await stopHelper();
+  assert(installedVersion() === packageVersion(oldDir), `signed in on ${installedVersion()}`);
+  fs.writeFileSync(hosts, realHosts);
   for (let i = 1; i <= 5; i++) {
-    await install(oldDir);
-    if (i === 1) await setUp();
+    if (i > 1) await install(oldDir);
+    assert(installedVersion() === packageVersion(oldDir), `${installedVersion()} is installed`);
     const start = Date.now();
     startHelper();
     await updated(liveDir);
