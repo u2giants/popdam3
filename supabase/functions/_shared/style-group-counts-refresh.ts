@@ -15,6 +15,8 @@
 // advisory lock the nightly job holds, with a 5s lock_timeout, so a call blocked
 // behind it fails with a lock error, is retried here, and is then reported.
 
+import { logger } from "./logger.ts";
+
 export interface RpcClient {
   rpc(fn: string, args: Record<string, unknown>): PromiseLike<{ error: { message: string } | null }>;
 }
@@ -98,7 +100,7 @@ export function createStyleGroupCountsRefresher(opts: RefreshOptions = {}) {
     }
     for (const w of waiters) {
       const err = [...w.ids].map((id) => failed.get(id)).find(Boolean);
-      if (err) console.error(`style-group counts refresh failed for ${w.ids.size} group(s): ${err}`);
+      if (err) logger.error("Style-group counts refresh failed", { group_count: w.ids.size, error: err });
       w.resolve({ ok: !err, groups: w.ids.size, attempts, ...(err ? { error: err } : {}) });
     }
   }
