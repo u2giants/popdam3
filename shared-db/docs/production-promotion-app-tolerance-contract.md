@@ -73,7 +73,13 @@ decision.
 documents — which matters, because in this repository documents have been wrong about the database
 twice today alone.
 
-### 2.1 DesignFlow PLM — NOT exposed in production. Proven.
+### 2.1 DesignFlow PLM — EXPOSED since its move to this database
+
+> **Current, verified December 24, 2026.** DesignFlow production now runs on the shared database:
+> its production logins (`designflow_prod_*_runtime`) hold live connections and read and write
+> `dflow_prod`. A production change can break it. Its tables and rights are proved by its release
+> check ([designflow-db-release.md](designflow-db-release.md)). **The rest of this section
+> describes August 2026, when DesignFlow production was still on Cloud SQL.**
 
 `C:\repos\dflow plm\designflow-backend\config\database-connection-contract.js`, the production
 branch, lines 78-85 (VERIFIED, read directly):
@@ -936,7 +942,11 @@ illegal boundary.
 
 ## 7. What to watch after each batch, by hand
 
-**This section exists because there is no alternative.** For all three exposed applications there is
+> **Since #8184** the workflow `Application check` runs after every production apply and covers
+> every part of this section that needs no screen
+> ([post-batch-app-verification.md](post-batch-app-verification.md)).
+
+**This section exists because there was no alternative in August 2026.** For all three exposed applications there is
 **no monitoring that would catch a mid-promotion break**. The only health endpoint that exists —
 PopCRM's worker `/health` — returns a hardcoded `{ok:true}` and never touches the database. Assume
 it is green. It proves nothing.

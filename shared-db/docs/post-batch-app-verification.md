@@ -1,11 +1,53 @@
 ---
-summary: "Runnable post-batch application verification script (issue #711, ruling D7): how to run it after each production batch and what it cannot check."
+summary: "Application check after every production apply (#8184): what it proves, what it cannot see, how its issue closes; plus the older August 2026 batch mode (#711)."
 kind: ops
 status: current
-read-when: verifying DesignFlow, CRM and DAM apps after a production migration batch
+read-when: an application check failed, or you need to know whether the applications survived a production migration
 ---
 
-# Post-batch application verification — the runnable half of §7
+# Application verification after a production change
+
+## The automatic check (#8184) — current
+
+After every attempted production apply the migrations workflow asks for the workflow
+`Application check`. A failed apply asks too, because it can have applied some versions.
+
+It runs `scripts/post_batch_app_verification.py --promotion <versions>`:
+
+1. **Which versions landed.** Read from production's migration ledger. A version that is not a
+   migration of this repository is refused.
+2. **What each application asks of the database.** `scripts/app_database_use.py` reads PopPIM,
+   PopDAM and PopCRM at the commit each one reports in its own `version.json`, and proves that
+   every table and function named there exists, is exposed and can be used. What a page asks
+   for (`src/`) must be open to the signed-in employee; the server's wider rights do not count.
+   The code is read on every run, so there is no list to keep up to date.
+3. **The older list below**, for the columns, rights and links of whatever the application still
+   names.
+4. **The live applications.** Each page must show its own content. One table per application is
+   asked for through the live data service, without a login and for zero rows; "permission
+   denied" proves that the service knows the table.
+
+Two clean rounds in a row, 30 seconds apart, are a pass. The check gives up after five.
+
+A failure opens or updates one issue, `Application check failed after a production database
+change`, marked `now`. It closes only when a newer check passes everything that failed. Nothing is
+undone: fix forward, then start `Application check` again with the same versions.
+
+**What it cannot see:** a call whose name is built while the application runs (each report
+counts them), what a signed-in person sees, and the PopCRM worker journal. DesignFlow has no
+health address that reads the database. Its tables and rights are proved by its own release check,
+which reruns when production's migrations change ([designflow-db-release.md](designflow-db-release.md)).
+
+**A failure that is not a fault:** when an application stops using a listed object but the bare
+word stays in its code, add the object to `RETIRED` in `scripts/app_database_use.py`.
+
+---
+
+# Post-batch application verification — the August 2026 batch mode
+
+Everything below describes `--batch` and `--versions`, written for the nine-batch promotion. That
+promotion is finished, and several of its batch checks no longer match later, intended changes.
+Use the automatic check above.
 
 **Issue:** [#711](https://github.com/u2giants/shared-db/issues/711) — owner ruling **D7**.
 **Script:** `scripts/post_batch_app_verification.py`
