@@ -190,6 +190,12 @@ Coolify then pulls `ghcr.io/u2giants/popdam-frontend:sha-<full-sha>` and replace
 
 ---
 
+Coolify's health check is on for popdam-text-embed only (path /health, port 8090, interval 10 s, timeout 10 s, retries 10, start period 30 s), so the old container goes only after the new one is healthy. Without it Coolify removes the old one about 5 seconds after the new one starts, before the models load. Both versions run together for about 15 seconds; a new one needs up to 8.2 GB while loading. The publish run is green only when the live /health shows the merged commit and both models.
+
+Evidence: .github/workflows/publish-text-embed.yml
+
+<!-- kb-decision {"id":"popdam3.text-embed-coolify-health-check-text-search-service-releases","kind":"incident","scope":"text-embed-coolify-health-check","authority":"application","date":"2026-12-24","status":"settled","source":"docs/deployment.md#coolify","terms":["text-embed","Coolify health check","release check"],"bindings":[],"includes":["Coolify's health check is on for popdam-text-embed only (path /health, port 8090, interval 10 s, timeout 10 s, retries 10, start period 30 s), so the old container goes only after the new one is healthy. Without it Coolify removes the old one about 5 seconds after the new one starts, before the models load. Both versions run together for about 15 seconds; a new one needs up to 8.2 GB while loading. The publish run is green only when the live /health shows the merged commit and both models."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ## Supabase Deployment
 
 **Workflow:** `deploy-supabase.yml`
