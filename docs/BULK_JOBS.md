@@ -92,7 +92,11 @@ Model routing follows the owner ruling of 2026-12-01 2:46 PM EST: when the GLM s
 
 Jobs in the **same lane** are automatically serialized — the runner will not promote a queued job until the running job in that lane finishes or is stopped.
 
-Jobs in **different lanes** may run in parallel, subject to the conflict map below.
+Jobs in **different lanes** may be running at the same time, subject to the conflict map below. The worker works on one of them at a time, and they take turns:
+
+- **Who is next:** the running job that has waited longest since its last turn; a job that has had none goes first (`longestWaitingFirst` in `operation-turns.ts`).
+- **How long a turn lasts:** at most 50 batches (`operationBatchLimit` in `operation-run.ts`: 5 for `ai-tag-popsg`, 1 for `ai-tag-bakeoff`). After 5 minutes (`TURN_LENGTH_MS`) it ends at the next saved batch if another job is ready to run (`anotherJobIsReady`). A batch is never cut short.
+- **When a job is stale:** it is `running` and has not saved for 10 minutes while it could have (`detectStaleRun` in `operation-schedule.ts`). Time spent waiting for another job's turn, or for the worker to start, does not count.
 
 ---
 
@@ -126,7 +130,7 @@ Some jobs in *different* lanes write to the same database rows. Running them at 
 The conflict map is checked in **four** places:
 
 1. **UI — `requestOp` function** (`AiTaggingTab.tsx`, `OperationsTab.tsx`): Before starting any job, the UI fetches the current `BULK_OPERATIONS` state and checks both same-lane conflicts and cross-lane `OP_CONFLICTS`. If a conflict is detected (running or queued), a **ConflictDialog** is shown giving the user the option to queue the new job to run automatically after the conflicting one finishes. This prevents the race before it ever reaches the server. The frontend `OP_CONFLICTS` map lives in `src/components/settings/diagnostics/types.ts` — keep it in sync with the backend copy in `operation-constants.ts`.
-2. **Railway worker — queue promotion:** A queued job will not be promoted to `running` if a conflicting job is already running. It stays queued and is reconsidered on the next 5-second poll.
+2. **Railway worker — queue promotion:** A queued job will not be promoted to `running` if a conflicting job is already running. It stays queued and is reconsidered at the start of the next round (`promoteQueued`), one second after the current turn ends by default.
 3. **Railway worker — auto-resume:** An interrupted job will not be auto-resumed if a conflicting job is running. The cooldown timer still counts down; it will resume once the conflict clears.
 4. **`admin-api` — `update-bulk-op` route:** If anything tries to set a job to `running` or `queued` while a conflicting job is running, the API returns HTTP 409 with a message explaining which job is blocking it. This is the last line of defence if the UI check is bypassed.
 
