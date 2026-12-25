@@ -2,6 +2,7 @@
 import { handleStyleGroupProfiles } from "./handlers/ai-style-group-profile.js";
 import { handleAiTagBakeoff } from "./handlers/ai-tag-bakeoff.js";
 import { handleBulkAiTag } from "./handlers/ai-tagging.js";
+import { handleBackfillSkuNames } from "./handlers/backfill-sku-names.js";
 import { handleEmbedSearch } from "./handlers/embed-search.js";
 import { handleEmbedSgSearch } from "./handlers/embed-sg-search.js";
 import { handleApplyErpEnrichment, handleClassifyErpCategories } from "./handlers/erp.js";
@@ -85,6 +86,8 @@ export async function dispatch(opKey: string, opState: OpState, canApplyErpResul
       return handleImageEmbedBackfill(opState);
     case "reprocess-metadata":
       return handleReprocessMetadata(opState);
+    case "backfill-sku-names":
+      return handleBackfillSkuNames(opState);
     default:
       return { ok: false, done: false, error: `Unknown operation: ${opKey}` };
   }

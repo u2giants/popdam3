@@ -26,11 +26,12 @@ export function isValidAutoResumeCursor(opKey: string, cursor: unknown): boolean
   // Style Group profiling keysets by style_groups.id, so its resumable cursor is a
   // bare UUID. Without this the op cannot auto-resume after a Railway restart.
   // reprocess-metadata in fill-missing-licensing mode keysets by assets.id.
+  // backfill-sku-names keysets by assets.id as well.
   // rebuild-image-vectors keysets its stale-asset enumeration by assets.id too.
   // erp-enrichment apply mode keysets by the canonical PLM item id (#630): without
   // this entry its statement-timeout interruptions schedule an auto-resume that
   // can never fire, and the op stays interrupted indefinitely.
-  if (opKey === "ai-tag-group-profiles" || opKey === "shorten-item-descriptions" || opKey === "reprocess-metadata" || opKey === "rebuild-image-vectors" || opKey === "erp-enrichment" || opKey === "erp-classify" || opKey === "ai-tag-popsg") {
+  if (opKey === "ai-tag-group-profiles" || opKey === "shorten-item-descriptions" || opKey === "reprocess-metadata" || opKey === "backfill-sku-names" || opKey === "rebuild-image-vectors" || opKey === "erp-enrichment" || opKey === "erp-classify" || opKey === "ai-tag-popsg") {
     return typeof cursor === "string" && UUID_CURSOR_RE.test(cursor);
   }
   return false;
