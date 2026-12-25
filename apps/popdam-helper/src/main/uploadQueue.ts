@@ -211,10 +211,10 @@ export async function processQueue(): Promise<void> {
 
   try {
     while (true) {
-      const jobs = readJobs();
-      const job = jobs.find(
-        (j) => j.status === "pending" && j.retryCount < UPLOAD_MAX_RETRIES,
-      );
+      // Fewest attempts first, so one failing upload does not hold back the rest.
+      const job = readJobs()
+        .filter((j) => j.status === "pending" && j.retryCount < UPLOAD_MAX_RETRIES)
+        .sort((a, b) => a.retryCount - b.retryCount)[0];
       if (!job) break;
       await processJob(job);
     }

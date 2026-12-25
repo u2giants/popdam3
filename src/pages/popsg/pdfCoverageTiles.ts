@@ -12,6 +12,6 @@ export function pdfCoverageTiles({ active_pdfs, skipped_too_large = 0, statuses 
     ["Waiting", Math.max(0, active_pdfs - statuses.extracted - statuses.failed - statuses.skipped)],
     ["Failed", statuses.failed],
     ["Too large", skipped_too_large],
-    ["No readable text", statuses.skipped - skipped_too_large],
+    ["Other skips", statuses.skipped - skipped_too_large],
   ];
 }

@@ -73,7 +73,8 @@ apps/popdam-helper/
 │   │   ├── protocol.ts         ← popdam:// URL parsing + dispatch
 │   │   ├── checkoutManager.ts  ← In-memory checkout state + file watcher
 │   │   ├── damClient.ts        ← All helper-api calls
-│   │   ├── synologyClient.ts   ← Synology File Station API (upload/download)
+│   │   ├── synologyClient.ts   ← Synology File Station API (upload)
+│   │   ├── http.ts             ← Time limits for every network call
 │   │   ├── uploadQueue.ts      ← JSON-file upload queue with retries
 │   │   ├── fileOps.ts          ← File copy, stability check, snapshot, sidecar
 │   │   ├── rootValidator.ts    ← Validates selected workspace vs. .pop-root.json
@@ -187,7 +188,9 @@ Both credential sets are encrypted via `safeStorage.encryptString()` (DPAPI on W
 
 ## Upload queue
 
-Failed uploads are persisted to `userData/upload-queue.json` and retried with exponential backoff (up to 5 attempts, `UPLOAD_MAX_RETRIES`). The queue is processed sequentially — one upload at a time. Progress is reported to the renderer via `setProgressCallback`. See Known Quirks #30.
+Failed uploads are persisted to `userData/upload-queue.json` and retried with exponential backoff (up to 5 attempts, `UPLOAD_MAX_RETRIES`). The queue is processed sequentially — one upload at a time, fewest attempts first, so one failing upload does not hold back the rest. Progress is reported to the renderer via `setProgressCallback`. See Known Quirks #30.
+
+**Time limits (#2187, 1.4.33).** Every network call goes through `http.ts`; never use a bare `fetch`. An ordinary call gives up after 30 seconds. An upload has no limit on total time: it stops when nothing moves for 2 minutes, or when the file server does not confirm within 5 minutes after the last byte. It then follows the normal retry path.
 
 **Missing Synology credentials fail fast.** A `/credentials? not configured/i` error is not retried 5× — it's marked failed immediately and routed through the failure callback so the user is prompted at once (main opens Settings to the credentials field; see "No silent failures").
 
@@ -211,6 +214,12 @@ Without SeaDrive: back up config.json, point seaDriveRoot at a local folder hold
 Evidence: docs/plans/issue-1200-03-check-in-file-fingerprints.md
 
 <!-- kb-decision {"id":"popdam3.helper-seafile-checkin-test-testing-seafile-check-ins-without-seadrive","kind":"incident","scope":"helper-seafile-checkin-test","authority":"application","date":"2026-12-24","status":"settled","source":"docs/POPDAM_HELPER.md#seadrive-library-auto-discovery-seafileadapterts","terms":["seafile check-in test","SeaDrive stand-in","ZZ-TEST-1198","verifying","redrive"],"bindings":[],"includes":["Without SeaDrive: back up config.json, point seaDriveRoot at a local folder holding Generic Decor/ZZ-TEST-1198/ with a copy of the test file identical to the NAS copy, and check out with preferredProvider seafile. Then set preferredProvider to synology and map Decor to a second local folder with a pop-root.json marker, and check in. The NAS verifies an unchanged file in under a minute; an edited one triggers a re-upload after 30 minutes. Seafile syncing and real-share writes stay untested."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
+On Windows, SeaDrive shows a file's full size before any content has arrived, so equal size readings never prove a download finished. Space on disk (Node stat blocks times 512) reaches the size only when the download completes, and a first read or a copy waits for the whole file. ensureHydrated uses the disk check on Windows only; a Mac was not measured and keeps the readings.
+
+Evidence: apps/popdam-helper/src/main/seafileAdapter.hydration.vitest.ts
+
+<!-- kb-decision {"id":"popdam3.helper-seadrive-download-state-seadrive-download-state","kind":"incident","scope":"helper-seadrive-download-state","authority":"application","date":"2026-12-25","status":"settled","source":"docs/POPDAM_HELPER.md#seadrive-library-auto-discovery-seafileadapterts","terms":["SeaDrive placeholder size","ensureHydrated","space on disk","half-downloaded file"],"bindings":[],"includes":["On Windows, SeaDrive shows a file's full size before any content has arrived, so equal size readings never prove a download finished. Space on disk (Node stat blocks times 512) reaches the size only when the download completes, and a first read or a copy waits for the whole file. ensureHydrated uses the disk check on Windows only; a Mac was not measured and keeps the readings."],"excludes":[],"exception_to":[],"supersedes":[]} -->
 
 ## Edit tracking, reminders & quit guard
 
