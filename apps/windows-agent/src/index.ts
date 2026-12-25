@@ -795,19 +795,6 @@ function startPolling() {
 
 // ── Main ────────────────────────────────────────────────────────
 
-// Process-level safety nets: a fault in a background job (e.g. the PDF backfill loop) must
-// NOT take down the whole agent — heartbeat, rendering, and updates have to keep running.
-// An unhandled rejection here previously crash-looped the bridge agent (exit 1) on every
-// backfill trigger.
-process.on("unhandledRejection", (reason) => {
-  logger.error("Unhandled promise rejection (kept alive)", {
-    error: reason instanceof Error ? reason.message : String(reason),
-  });
-});
-process.on("uncaughtException", (err) => {
-  logger.error("Uncaught exception (kept alive)", { error: err.message, stack: err.stack });
-});
-
 async function main() {
   // Validate critical config before anything else
   if (!config.supabaseUrl) {

@@ -27,6 +27,7 @@ import * as api from "./api-client.js";
 import { uploadThumbnail, uploadPdfPage } from "./uploader.js";
 import * as mupdf from "mupdf";
 import { createWorker } from "tesseract.js";
+import { openOcrWorker } from "./common/ocr-worker.js";
 import Anthropic from "@anthropic-ai/sdk";
 import { callAiVision, type AiConfig } from "./pdf-text-sampler.js";
 import { isAiWithoutPdfCompat } from "./thumbnailer.js";
@@ -156,7 +157,7 @@ async function processOne(
     }
     if (!indra || indraFailed) {
       try {
-        const worker = await createWorker("eng");
+        const worker = await openOcrWorker(createWorker);
         const result = await worker.recognize(pngBuffer).finally(() => worker.terminate());
         ocrText = result.data.text.trim();
         ocrEngine = "tesseract";
