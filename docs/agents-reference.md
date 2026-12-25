@@ -403,6 +403,7 @@ Keep `HANDOFF.md` while any row here is open. Delete `HANDOFF.md` only after the
 
 Full entries live in [`docs/incident-log.md`](incident-log.md) — read the matching entry before changing any of this behaviour. Add new entries there, not here. Index:
 
+- 2026-12-24: TIFF compression replaced originals with converted RGB 8-bit copies, and "Test" kept no backup — now deflates the stored bytes and compares the stored files (#2318)
 - 2026-12-08: Accidental live Depth carryover onto DesignFlow item MFZ14HPHP01 during the #1273 proof — reverted within a minute, both audit rows kept
 - 2026-11-25: Bulk AI tagging auto-stopped on GLM missing-tag output from one OpenRouter host — reroute + 60 s ladder budget (#1397); failures ~10.6% → ~7.8%, not yet solved
 - 2026-11-10: OrderList showed ColdLion-replaced (voided) assortment lines on PO 62012008 — voided lines now hidden from list, counts and Find (shared-db #6022)
