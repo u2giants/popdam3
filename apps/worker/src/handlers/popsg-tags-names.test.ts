@@ -76,6 +76,17 @@ test("a character named like an ordinary word is not tagged from a folder or fil
   assert.ok(inferPopSGTags(file, [entry("property", "Star")]).some((tag) => tag.facet === "property"));
 });
 
+test("an ordinary word that is a property name counts only as the whole name or the property field", () => {
+  const names = [entry("property", "Friends: Show", "Friends"), entry("property", "Lantern Kids")];
+  const properties = (relative_path: string, property_folder: string | null = null) =>
+    [...new Set(inferPopSGTags({ ...FIXTURES[0], relative_path, property_folder, filename: "a.ai" }, names)
+      .filter((tag) => tag.facet === "property").map((tag) => tag.tag))];
+  assert.deepEqual(properties("Orbit/x/Tibby & Friends/a.ai"), []);
+  assert.deepEqual(properties("Orbit/x/Friends/a.ai"), ["friends show"]);
+  assert.deepEqual(properties("Orbit/x/y/a.ai", "Friends"), ["friends show"]);
+  assert.deepEqual(properties("Orbit/x/Lantern Kids Art/a.ai"), ["lantern kids"]);
+});
+
 /** Answers like the live API: at most 1,000 rows, and no error when there are more. */
 function standIn(characters: number, failFrom = Infinity): DB {
   const tables: Record<string, unknown[]> = {
