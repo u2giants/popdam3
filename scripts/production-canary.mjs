@@ -1,4 +1,5 @@
 import { writeFile } from "node:fs/promises";
+import { typedSearchCheck } from "./lib/typed-search-check.mjs";
 
 const EXPECTED_URL = "https://qsllyeztdwjgirsysgai.supabase.co";
 const REPORT_PATH = process.env.CANARY_REPORT_PATH || "production-canary-report.json";
@@ -44,8 +45,9 @@ if (url !== EXPECTED_URL || !key) {
   // database buffer-cache miss (search RPC cold 2-10x its warm cost) plus a
   // cold-isolate spelling load — 2.7-6.3 s measured versus 1.1-2.0 s warm. These
   // runs keep the dam-search-ai isolates and the Postgres search working set warm.
-  // NOT health checks: a slow warmup is the very cost being hidden, so they never
-  // fail the canary — only their timing is reported.
+  // Slowness never fails the canary: a slow warmup is the very cost being hidden,
+  // and only its timing is reported. But if every warmup fails (no answer or
+  // 5xx), typed search is down and the canary fails (#2190). See the check below.
   for (const query of ["frame", "canvas", "print"]) {
     const started = Date.now();
     try {
@@ -64,6 +66,8 @@ if (url !== EXPECTED_URL || !key) {
       warmups.push({ query, error: error instanceof Error ? error.message : String(error), ms: Date.now() - started });
     }
   }
+  const typedSearch = typedSearchCheck(warmups);
+  record("typed search", typedSearch.ok, typedSearch.detail);
   await request("DAM frontend", "https://dam.designflow.app/");
   await request("PopSG frontend", "https://sg.designflow.app/");
 
