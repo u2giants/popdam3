@@ -12,8 +12,8 @@
  * the resolver with their own values, so they never differ.
  *
  * Two kinds of product are left alone (popcre/shared-db#8411): items on the leave-alone
- * list, and items whose newest licensor submissions all name one other Property, because
- * a submission outranks ColdLion (owner ruling 6.50).
+ * list, and items whose newest submission PDFs all name one other Property. Such a PDF
+ * does not prove ColdLion wrong; the item is held until licensing decides (ruling 6.50).
  */
 import type { Database, TypedClient } from "../typed-client.ts";
 import type { ParsedSku } from "../sku-parser.ts";
@@ -24,8 +24,8 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const PAGE = 100;
 /** `{ on, leave_alone: { <item number>: <reason> } }`. Without the list nothing is compared. */
 const FOLLOW_SETTING = "FILES_FOLLOW_COLDLION";
-/** Each file write also rebuilds its search record; keep one statement well under 8 seconds. */
-const FILE_CHUNK = 20;
+/** Each file write also rebuilds its search record; 20 at once ran into the 8-second limit on December 25, 2026. */
+const FILE_CHUNK = 10;
 
 type GroupRow = Pick<Database["public"]["Tables"]["style_groups"]["Row"], "id" | "sku" | "division_code" | "is_licensed" | "licensor_id" | "property_id">;
 
