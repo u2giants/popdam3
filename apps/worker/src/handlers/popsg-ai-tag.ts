@@ -7,13 +7,14 @@
 import { db } from "../supabase.js";
 import { logger } from "../logger.js";
 import { ZaiCodingError } from "../openrouter.js";
-import { MetaModelApiError } from "../meta-model-api.js";
+import { isMetaDirectModel, MetaModelApiError } from "../meta-model-api.js";
 import { ColabVisionApiError } from "../colab-vision-api.js";
 import type { OutputAttempt } from "../structured-output.js";
 import type { BatchResult, OpState } from "../types.js";
 import { isValidAutoResumeCursor } from "../operation-retry.js";
 import { parallelModel, parallelTagRun, type ParallelTagRun } from "./ai-tag-parallel.js";
-import { getVisionModels, settledPool, isRetryableStructuredOutputError } from "./ai-tagging.js";
+import { callAlongTaggingRoute, TaggingRefusedError, withMetaRefusalNoted, type VisionModels } from "../meta-refusal.js";
+import { assignedVisionModels, isProviderRulesUnavailable, settledPool, isRetryableStructuredOutputError } from "./ai-tagging.js";
 import {
   buildImageTaggingMessages, buildImageTaggingPrompt, callTagAssetModel, fetchImageData,
   getAiTaggingApiKey, isTagProviderContentFilterRefusal, TAG_LADDER_BUDGET_MS,
@@ -32,7 +33,7 @@ export interface PopSGVisionFile {
   id: string; filename: string; relative_path: string; file_extension: string | null;
   licensor_name: string | null; property_folder: string | null; style_guide_folder: string | null; thumbnail_url: string;
 }
-export type PopSGTagOutcome = { outcome: "tagged" | "failed" | "unavailable"; error?: string };
+export type PopSGTagOutcome = { outcome: "tagged" | "failed" | "unavailable" | "refused"; error?: string };
 
 const FACETS: Record<string, PopSGTagFacet> = { file_type: "asset_type", color: "color", technique: "style", scene: "theme" };
 
@@ -235,6 +236,8 @@ export async function tagPopSGFile(
   attempts: number,
   scrapeCharacterIds?: readonly string[],
   deps: PopSGTagFileDeps = {},
+  /** An automatic run's assigned models: the file then follows the ruled order when Meta refuses (#2312). */
+  assigned?: VisionModels,
 ): Promise<PopSGTagOutcome> {
   const persistState = deps.writeState ?? writeState;
   let guide: PopSGGuide;
@@ -262,14 +265,27 @@ export async function tagPopSGFile(
   let lastError = "AI call failed";
   let contentFiltered = false;
   let tagResult: { tagData: Record<string, unknown> } | null = null;
+  let usedModel = model;
+  const callModel = (key: string, m: string) => {
+    usedModel = m;
+    return (deps.callModel ?? callTagAssetModel)(key, m, messages, AI_TIMEOUT_MS, 4000, undefined, guide.characters.map(c => c.id.toLowerCase()), isMetaDirectModel(m) ? key : undefined);
+  };
+  const callRouted = async (m: string) => {
+    const key = await (deps.getApiKey ?? getAiTaggingApiKey)(m);
+    return withMetaRefusalNoted(key, () => callModel(key, m));
+  };
   for (let retry = 0; retry <= 1; retry++) {
     try {
-      const result = await (deps.callModel ?? callTagAssetModel)(apiKey, model, messages, AI_TIMEOUT_MS, 4000, undefined, guide.characters.map(c => c.id.toLowerCase()));
+      const result = assigned
+        ? await callAlongTaggingRoute(assigned, callRouted, e => !isProviderRulesUnavailable(e))
+        : await callModel(apiKey, model);
       recordPopSGModelResult(result);
       tagResult = result;
       break;
     } catch (e) {
       lastError = e instanceof Error ? e.message : String(e);
+      // Nothing was sent, so nothing is saved: the file keeps its attempts and still counts as waiting.
+      if (e instanceof TaggingRefusedError) return { outcome: "refused", error: lastError };
       recordPopSGModelError(e);
       // Require a provider error so generic errors stay eligible for later passes (#1584).
       if (isTagProviderContentFilterRefusal(e)) {
@@ -282,7 +298,7 @@ export async function tagPopSGFile(
   }
   if (tagResult) {
     try {
-      await (deps.saveTags ?? saveTags)(file, tagResult.tagData, model, attempts, guide);
+      await (deps.saveTags ?? saveTags)(file, tagResult.tagData, usedModel, attempts, guide);
       return { outcome: "tagged" };
     } catch (e) {
       lastError = e instanceof Error ? e.message : String(e);
@@ -325,9 +341,10 @@ export async function handlePopSGAiTag(opState: OpState, deps: PopSGAiTagDeps = 
     setting = data?.value;
   }
   let run: ParallelTagRun | null;
+  let assigned: VisionModels | undefined;
   try {
-    const primary = opState.params?.automatic === true ? (await getVisionModels()).primary : undefined;
-    run = parallelTagRun(setting, opState.run_id, undefined, primary);
+    if (opState.params?.automatic === true) assigned = await assignedVisionModels();
+    run = parallelTagRun(setting, opState.run_id, undefined, assigned?.primary);
   }
   catch (error) { return { ok: false, done: false, error: String(error), error_stage: "candidate_fetch" }; }
   if (!run?.discover) return { ok: false, done: false, error: `PopSG tagging requires ${POPSG_AI_TAG_CONFIG_KEY} with discover:true and the operation's run_id` };
@@ -361,19 +378,23 @@ export async function handlePopSGAiTag(opState: OpState, deps: PopSGAiTagDeps = 
     try { scrapeChars = await (deps.loadScrapeCharacters ?? loadPopSGFileScrapeCharacters)(todo.map(f => f.id)); }
     catch (error) { return { ok: false, done: false, error: String(error), error_stage: "candidate_fetch" }; }
   }
-  const tagFile = deps.tagFile ?? tagPopSGFile;
+  const tagFile: NonNullable<PopSGAiTagDeps["tagFile"]> = deps.tagFile ?? ((f, model, attempts, chars) => tagPopSGFile(f, model, attempts, chars, {}, assigned));
   const results = await settledPool(todo, run.concurrency, f => {
     const state = states.get(f.id);
     const prior = state?.rule_version && state.rule_version !== POPSG_VISION_RULE_VERSION ? 0 : state?.attempt_count ?? 0;
     return tagFile(f, parallelModel(run, f.id), prior + 1, scrapeChars && (scrapeChars.get(f.id) ?? []));
   });
-  let tagged = 0, failed = 0, unavailable = 0;
+  let tagged = 0, failed = 0, unavailable = 0, refused = 0;
   const failureSamples: Array<{ at: string; asset_id: string; filename: string; relative_path: string; error: string }> = [];
   results.forEach((r, i) => {
     const v = r.status === "fulfilled" ? r.value : { outcome: "failed" as const, error: String(r.reason).slice(0, 300) };
     if (v.outcome === "tagged") tagged++;
     else if (v.outcome === "unavailable") unavailable++;
+    else if (v.outcome === "refused") refused++;
     else { failed++; failureSamples.push({ at: new Date().toISOString(), asset_id: todo[i].id, filename: todo[i].filename, relative_path: todo[i].relative_path, error: v.error ?? "AI call failed" }); }
   });
-  return { ok: true, done: false, tagged, skipped, failed, visual_analysis_unavailable: unavailable, failure_samples: failureSamples, skip_samples: [], nextOffset: files[files.length - 1].id };
+  const counts = { tagged, skipped, failed, visual_analysis_unavailable: unavailable, failure_samples: failureSamples, skip_samples: [] };
+  // Walking on would only be refused again. The run stops here; the next automatic check queues a new one.
+  if (refused) return { ok: false, done: false, ...counts, error: `PopSG tagging stopped: every approved tagging service refuses the account. ${refused} files wait and keep their attempts`, error_stage: "model_inference" };
+  return { ok: true, done: false, ...counts, nextOffset: files[files.length - 1].id };
 }

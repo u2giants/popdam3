@@ -8,7 +8,7 @@
  */
 import { accountFingerprint } from "./batch-provider.js";
 import { logger } from "./logger.js";
-import { isMetaDirectModel, metaModelId } from "./meta-model-api.js";
+import { isMetaDirectModel, MetaModelApiError, metaModelId } from "./meta-model-api.js";
 import { requirePooledModel } from "./model-pool.js";
 import { getSharedPopdamKey } from "./shared-ai-config.js";
 
@@ -35,6 +35,10 @@ export function resetMetaRefusalForTests(): void {
 
 /** True for the refusals that move tagging to the next step. */
 export function isMetaAccountRefusal(error: unknown): boolean {
+  // The immediate call (PopSG) reports a refusal this way. A refused picture is not a refused account.
+  if (error instanceof MetaModelApiError) {
+    return ACCOUNT_REFUSALS.includes(error.status) && !/content[_ -]?(filter|policy)|safety|moderation/i.test(error.body);
+  }
   const refusal = error as { provider?: unknown; status?: unknown } | null;
   return refusal?.provider === "Meta" && ACCOUNT_REFUSALS.includes(Number(refusal.status));
 }
@@ -94,6 +98,43 @@ async function pickRoute(models: VisionModels, now: number): Promise<{ models: V
     return { models: { primary: models.fallback, fallback: null, providerPin: null }, step: "backup" };
   }
   return { models, step: "stuck" };
+}
+
+/** No step is left: every service allowed to tag refuses the account. The file was sent to none of them. */
+export class TaggingRefusedError extends Error {
+  constructor() {
+    super("Every approved tagging service refuses the account");
+    this.name = "TaggingRefusedError";
+  }
+}
+
+/**
+ * Tag one file with an immediate call, moving it along the ruled order. A refused request was
+ * never processed, so the same file goes straight to the next step and is paid for once.
+ * `call` must use withMetaRefusalNoted, or the next step is the same one again.
+ */
+export async function callAlongTaggingRoute<T>(
+  assigned: VisionModels,
+  call: (model: string) => Promise<T>,
+  standInFailed: (error: unknown) => boolean,
+): Promise<T> {
+  for (let moves = 0; ; moves++) {
+    const { models, stuck } = await taggingRoute(assigned);
+    // A batch-only backup cannot answer an immediate call.
+    if (stuck || (models.primary !== assigned.primary && models.primary.trim().endsWith(":batch"))) throw new TaggingRefusedError();
+    try {
+      return await call(models.primary);
+    } catch (error) {
+      if (isMetaAccountRefusal(error)) {
+        if (moves < META_KEY_IDS.length) continue;
+        throw new TaggingRefusedError();
+      }
+      // Whatever stops the stand-in moves the file to the backup (owner ruling 2026-12-24).
+      const backup = models.fallback;
+      if (models.primary === openRouterTwin(assigned.primary) && backup && !backup.trim().endsWith(":batch") && standInFailed(error)) return call(backup);
+      throw error;
+    }
+  }
 }
 
 /** A run just ended on a refusal: look for tagging work now instead of at the next check. */
