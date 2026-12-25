@@ -26,7 +26,7 @@ A fresh session starts at the first open row.
 | 3 | Use the types on the server | 🔄 in progress | lead-only | TIFF messages: `_shared/agent-handlers/tiff.ts` returns the described replies and checks the fields it stores; tests in `agent-tiff-messages.test.ts`. Next features follow issue 2057 |
 | 4 | Use the types in the agents | ⬜ open | helper-ok | none yet |
 | 5 | Test old agents against the new server | ✅ done | lead-only | `_shared/installed-agents.test.ts` sends the messages of bridge 1.17.21 and Windows 0.17.7.275 to the real router; breaking the server in 30 ways, one at a time and `config` first, each made a named test fail |
-| 6 | Remove messages nobody sends | ⬜ open | lead-only | none yet |
+| 6 | Remove messages nobody sends | 🔄 in progress | lead-only | Nine removed after the search and [log result on this issue](https://github.com/u2giants/popdam3/issues/2108#issuecomment-8070414851). Left: decide on `get-scan-roots`, `trigger-scan`, `bootstrap` and `notify-build` from the server's log |
 | 7 | Prove it live | ⬜ open | lead-only | none yet |
 
 - [ ] live proof
@@ -156,8 +156,10 @@ Done before the rest of step 3 (December 25, 2026): nothing in these tests needs
 
 ### Step 6. Remove messages nobody sends
 
-- **Where:** the nine actions listed last in section 5
-- **Change:** For each, search all programs and scripts again and check the server's logs for 30 days of use, reading existing logs. If there is none, remove the handler and its entry. If there is any, record the caller in the file.
+- **Where:** the 13 messages without a known sender. Nine left no trace and are removed: `claim`, `complete`, `reset-stale`, `move-asset`, `get-config`, `ingestion-progress`, `set-scan-roots`, `save-checkpoint` and `get-checkpoint`
+- **Change:** For each, search all programs and scripts again and check the server's logs for use. The logs go back 7 days, not the 30 this plan first asked for, so the search of all programs counts for more. If there is none, remove the handler and its entry. If there is any, record the caller in the file.
+- **If a caller was missed:** the server logs `refused unknown action` with the name and the agent id, never the message. Going back is one revert.
+- **The other four** (`get-scan-roots`, `trigger-scan`, `bootstrap`, `notify-build`) could be checked in the source only. The server logs `unexpected caller of` when one arrives. Decide on them at the end of this issue from that log.
 - **Behavior when done:** The server has no unused doors.
 - **Depends on:** step 5
 - **You'll know it worked when:** the search and log result for each action is on this issue
