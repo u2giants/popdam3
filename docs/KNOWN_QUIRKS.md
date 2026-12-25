@@ -186,11 +186,13 @@ When you test with `execute_sql`, run any write in its own call: a later
 
 ## 12. Polling Instead of Realtime for Bulk Operations
 
-**In**: `src/hooks/usePersistentOperation.ts`
+**In**: `src/hooks/useBulkOperations.ts`, `src/hooks/usePersistentOperation.ts`
 
 **What it looks like**: Should use Supabase Realtime instead of polling.
 
 **Why**: `admin_config` is a key-value table where `BULK_OPERATIONS` is a single JSONB blob containing state for all operations. Realtime on this table would fire on every update to *any* config key. The polling approach (3s when active, 30s idle) is simpler.
+
+All cards share one request per interval (`src/hooks/useBulkOperations.ts`, #2202): 3 seconds while a card on the screen follows a running or queued job, otherwise 30, and none from a hidden tab. After a save, a read that was already on its way is dropped. Do not compare `state_revision` instead: a fresh start resets it, so a card would keep showing the old state.
 
 ---
 
