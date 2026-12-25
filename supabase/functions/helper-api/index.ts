@@ -279,19 +279,6 @@ async function handleStartCheckout(req: Request): Promise<Response> {
   const resolvedAssetId = tok.asset_id ?? asset_id;
   if (!resolvedAssetId) return err("asset_id required");
 
-  // Atomically claim the token: only one concurrent request can flip
-  // consumed_at from NULL, so the token is strictly single-use.
-  const { data: claimed, error: claimErr } = await db
-    .from("helper_tokens")
-    .update({ consumed_at: new Date().toISOString() })
-    .eq("id", token)
-    .eq("user_id", userId)
-    .eq("action", "checkout")
-    .is("consumed_at", null)
-    .select("id");
-  if (claimErr) return err(`Failed to consume token: ${claimErr.message}`, 500);
-  if (!claimed || claimed.length === 0) return err("Token already used", 401);
-
   // Load asset
   const asset = rowOrThrow(
     await db
@@ -317,15 +304,10 @@ async function handleStartCheckout(req: Request): Promise<Response> {
   if (existing && existing.user_id !== userId) {
     return err("Asset is checked out by another user", 409);
   }
-  if (existing && existing.user_id === userId) {
-    // Already checked out by this user — token already consumed above; return existing checkout
-    return json({ ok: true, checkout_id: existing.id, already_open: true, asset });
-  }
-
   // Load root mappings from the same source as /config so Synology fallback and
   // preferred-Synology checkouts do not depend on a stale HELPER_ROOT_MAPPINGS key.
-  // Read them before the checkout exists, so a failure leaves nothing checked out.
-  const cfgRow = rowOrThrow(
+  // Finish lookups before consuming the link. Reopening needs no mappings.
+  const cfgRow = existing ? null : rowOrThrow(
     await db
       .from("admin_config")
       .select("value")
@@ -334,6 +316,24 @@ async function handleStartCheckout(req: Request): Promise<Response> {
     "the scan folders",
   );
   const rootMappings = rootMappingsFromScanRoots(cfgRow?.value);
+
+  // Atomically claim the token: only one concurrent request can flip
+  // consumed_at from NULL, so the token is strictly single-use.
+  const { data: claimed, error: claimErr } = await db
+    .from("helper_tokens")
+    .update({ consumed_at: new Date().toISOString() })
+    .eq("id", token)
+    .eq("user_id", userId)
+    .eq("action", "checkout")
+    .is("consumed_at", null)
+    .select("id");
+  if (claimErr) return err(`Failed to consume token: ${claimErr.message}`, 500);
+  if (!claimed || claimed.length === 0) return err("Token already used", 401);
+
+  if (existing && existing.user_id === userId) {
+    // Already checked out by this user — token already consumed above; return existing checkout
+    return json({ ok: true, checkout_id: existing.id, already_open: true, asset });
+  }
 
   // Create checkout record
   const { data: checkout, error: coErr } = await db
