@@ -8,9 +8,12 @@
 // `consensus:<base64url>`. base64url means `A-Za-z0-9-_` with no `=` padding — keep
 // the writer and the validator on the same encoding if you touch either.
 
-import { db } from "../supabase.js";
+import { db, type DB } from "../supabase.js";
 import { logger } from "../logger.js";
 import type { BatchResult, OpState } from "../types.js";
+import { readAll } from "./popsg-catalog-guide.js";
+import { ADDED_NAMES } from "./popsg-added-names.js";
+import { ORDINARY_WORDS, WHOLE_NAME_PROPERTY_WORDS } from "./popsg-ordinary-words.js";
 import { asJson, orNull } from "../db-values.js";
 
 export const POPSG_TAG_RULE_VERSION = "deterministic-v2";
@@ -69,11 +72,20 @@ export interface TaxonomyEntry {
   // this to the canonical row so "wb" surfaces as the "warner brothers" tag.
   canonical?: string;
   facet: "licensor" | "property" | "character";
+  // For a property: the canonical tag of the licensor that owns it.
+  owner?: string;
+  // "field": only resolves licensor_name / property_folder, never found in a folder or file name.
+  // "whole": counts only as the whole folder or file name. "start": only at its start.
+  // Default: also as part of it.
+  match?: "field" | "whole" | "start";
+  // Counts only when the file's licensor is known to be `owner`.
+  ownerOnly?: boolean;
 }
 
 interface FieldMatch {
   canonical: string;
   name: string;
+  entry: TaxonomyEntry;
 }
 
 export interface PopSGTaxonomyLookups {
@@ -90,7 +102,7 @@ export function buildPopSGTaxonomyLookups(
   const licensor = new Map<string, FieldMatch>();
   const property = new Map<string, FieldMatch>();
   for (const entry of taxonomy) {
-    const record: FieldMatch = { canonical: entry.canonical ?? entry.normalized, name: entry.name };
+    const record: FieldMatch = { canonical: entry.canonical ?? entry.normalized, name: entry.name, entry };
     if (entry.facet === "licensor") licensor.set(entry.normalized, record);
     else if (entry.facet === "property") property.set(entry.normalized, record);
   }
@@ -109,8 +121,50 @@ export function resolvePopSGField(
   return normalized ? lookup.get(normalized) ?? null : null;
 }
 
+export interface PopSGTaxonomyIndex {
+  entries: readonly TaxonomyEntry[];
+  lookups: PopSGTaxonomyLookups;
+  // Every searchable name, grouped by its first word. `order` is its place in
+  // `entries`: when two names give the same tag, the earlier one wins.
+  byFirstWord: Map<string, Array<{ entry: TaxonomyEntry; order: number }>>;
+}
+
+// A character named like an ordinary word, or like a word this tagger already
+// reads as a season, colour or asset type, is not tagged from a folder or file name.
+function isOrdinaryWordName(entry: TaxonomyEntry): boolean {
+  return entry.facet === "character"
+    && (ORDINARY_WORDS.has(entry.normalized) || Object.hasOwn(WORD_TAGS, entry.normalized));
+}
+
+function countsOnlyAsWholeName(entry: TaxonomyEntry): boolean {
+  return entry.match === "whole"
+    || (entry.facet === "property" && WHOLE_NAME_PROPERTY_WORDS.has(entry.normalized));
+}
+
+// An added name counts only on its own licensor's files. An ordinary word such as
+// "Villains" is no evidence for a property of another licensor than the file's own.
+function isOtherLicensorsName(entry: TaxonomyEntry, fileLicensor: string | undefined): boolean {
+  if (entry.ownerOnly) return entry.owner !== fileLicensor;
+  return countsOnlyAsWholeName(entry) && !!entry.owner && !!fileLicensor && entry.owner !== fileLicensor;
+}
+
+// Built once per loaded list. A name can only be present in a folder or file
+// name that contains its first word, so the rest need no comparison (#2206).
+export function buildPopSGTaxonomyIndex(entries: readonly TaxonomyEntry[]): PopSGTaxonomyIndex {
+  const byFirstWord: PopSGTaxonomyIndex["byFirstWord"] = new Map();
+  entries.forEach((entry, order) => {
+    if (entry.match === "field" || isOrdinaryWordName(entry)) return;
+    if (entry.normalized.length < 3 && !entry.match) return;
+    const firstWord = entry.normalized.split(" ", 1)[0];
+    const group = byFirstWord.get(firstWord);
+    if (group) group.push({ entry, order });
+    else byFirstWord.set(firstWord, [{ entry, order }]);
+  });
+  return { entries, lookups: buildPopSGTaxonomyLookups(entries), byFirstWord };
+}
+
 interface TaxonomyCache {
-  entries: TaxonomyEntry[];
+  index: PopSGTaxonomyIndex;
   loadedAt: number;
 }
 
@@ -385,13 +439,21 @@ function inferSemanticTags(
 
 function inferTaxonomyTags(
   normalized: string,
-  taxonomy: readonly TaxonomyEntry[],
+  taxonomy: PopSGTaxonomyIndex,
+  fileLicensor: string | undefined,
   source: "path" | "filename",
   evidence: Record<string, unknown>,
   candidates: Map<string, PopSGTagCandidate>,
 ): void {
-  for (const entry of taxonomy) {
-    if (entry.normalized.length < 3 || !phrasePresent(normalized, entry.normalized)) continue;
+  const matches = [...new Set(normalized.split(" "))]
+    .flatMap((word) => taxonomy.byFirstWord.get(word) ?? [])
+    .filter(({ entry }) => normalized === entry.normalized
+      || (entry.match === "start"
+        ? normalized.startsWith(`${entry.normalized} `)
+        : phrasePresent(normalized, entry.normalized) && !countsOnlyAsWholeName(entry)))
+    .filter(({ entry }) => !isOtherLicensorsName(entry, fileLicensor))
+    .sort((a, b) => a.order - b.order);
+  for (const { entry } of matches) {
     addCandidate(candidates, {
       tag: entry.canonical ?? entry.normalized,
       display_name: entry.name,
@@ -406,12 +468,13 @@ function inferTaxonomyTags(
 
 export function inferPopSGTags(
   file: PopSGTagFile,
-  taxonomy: readonly TaxonomyEntry[] = [],
+  names: PopSGTaxonomyIndex | readonly TaxonomyEntry[] = [],
 ): PopSGTagCandidate[] {
+  const taxonomy = "byFirstWord" in names ? names : buildPopSGTaxonomyIndex(names);
   const candidates = new Map<string, PopSGTagCandidate>();
   const segments = file.relative_path.split("/").filter(Boolean);
   const directorySegments = segments.slice(0, -1);
-  const lookups = buildPopSGTaxonomyLookups(taxonomy);
+  const { lookups } = taxonomy;
 
   // Licensor and property are controlled links into the licensors/properties
   // tables. Folder *position* is unreliable (the tree layout varies), so we do
@@ -433,7 +496,7 @@ export function inferPopSGTags(
     });
   }
   const propertyMatch = resolvePopSGField(file.property_folder, lookups.property);
-  if (propertyMatch) {
+  if (propertyMatch && !isOtherLicensorsName(propertyMatch.entry, licensorMatch?.canonical)) {
     addCandidate(candidates, {
       tag: propertyMatch.canonical,
       display_name: propertyMatch.name,
@@ -480,14 +543,14 @@ export function inferPopSGTags(
       }
     }
 
-    inferTaxonomyTags(normalized, taxonomy, "path", evidence, candidates);
+    inferTaxonomyTags(normalized, taxonomy, licensorMatch?.canonical, "path", evidence, candidates);
     inferSemanticTags(normalized, "path", evidence, candidates);
   });
 
   const basename = file.filename.replace(/\.[^.]+$/, "");
   const normalizedFilename = normalizePopSGTag(stripRevisionNoise(basename));
   const filenameEvidence = { filename: file.filename, normalized_filename: normalizedFilename };
-  inferTaxonomyTags(normalizedFilename, taxonomy, "filename", filenameEvidence, candidates);
+  inferTaxonomyTags(normalizedFilename, taxonomy, licensorMatch?.canonical, "filename", filenameEvidence, candidates);
   inferSemanticTags(normalizedFilename, "filename", filenameEvidence, candidates);
 
   return [...candidates.values()].sort((a, b) =>
@@ -495,12 +558,34 @@ export function inferPopSGTags(
   );
 }
 
-async function loadTaxonomy(): Promise<TaxonomyEntry[]> {
-  if (taxonomyCache && Date.now() - taxonomyCache.loadedAt < TAXONOMY_TTL_MS) {
-    return taxonomyCache.entries;
-  }
+// Owner ruling 6.34 (popcre/shared-db docs/owner-rulings-part-4.md): the licensor
+// rows with these codes are properties of licensor WB, not licensors. The rows remain
+// only so that the codes still resolve, and they resolve to WB. In a folder or file
+// name, the row's own name is a property tag.
+const LICENSOR_CODES_UNDER_WB: ReadonlySet<string> = new Set(["DC", "HP"]);
+const WB_CODE = "WB";
 
-  const client = db();
+async function loadTaxonomy(): Promise<PopSGTaxonomyIndex> {
+  if (taxonomyCache && Date.now() - taxonomyCache.loadedAt < TAXONOMY_TTL_MS) {
+    return taxonomyCache.index;
+  }
+  const index = await readPopSGTaxonomy(db());
+  taxonomyCache = { index, loadedAt: Date.now() };
+  logger.info("popsg-tags: names loaded", {
+    names: index.entries.length,
+    characters: index.entries.filter((entry) => entry.facet === "character").length,
+  });
+  return index;
+}
+
+// The API returns at most 1,000 rows for a request and reports no error, so
+// each list is read page by page. A page that fails fails the whole read.
+export async function readPopSGTaxonomy(client: DB): Promise<PopSGTaxonomyIndex> {
+  const read = <T>(
+    table: "licensor" | "property" | "character" | "licensor_alias" | "property_alias",
+    columns: string,
+  ) =>
+    readAll<T>((from, to) => client.schema("core").from(table).select(columns).order("id").range(from, to), table);
   // Canonical taxonomy lives in the `core` schema (sourced from DesignFlow PLM /
   // ColdLion), NOT the retired legacy licensor/property lists — see the
   // core-licensor/property contract. core.licensor carries the merch-group
@@ -508,60 +593,93 @@ async function loadTaxonomy(): Promise<TaxonomyEntry[]> {
   // frequently store that code rather than the legal name, so we resolve against
   // name AND code. Characters come from the licensor-scraped `core.character`
   // list; the legacy DesignFlow character catalog is retired.
-  const [licensorsResult, propertiesResult, charactersResult, licensorAliasesResult, propertyAliasesResult] = await Promise.all([
-    client.schema("core").from("licensor").select("id, name, code"),
-    client.schema("core").from("property").select("id, name"),
-    client.schema("core").from("character").select("name"),
-    client.schema("core").from("licensor_alias").select("alias, licensor_id"),
-    client.schema("core").from("property_alias").select("alias, property_id"),
+  const [licensors, properties, characters, licensorAliases, propertyAliases] = await Promise.all([
+    read<{ id: string; name: string; code: string | null }>("licensor", "id, name, code"),
+    read<{ id: string; name: string; licensor_id: string | null }>("property", "id, name, licensor_id"),
+    read<{ name: string }>("character", "name"),
+    read<{ alias: string; licensor_id: string }>("licensor_alias", "alias, licensor_id"),
+    read<{ alias: string; property_id: string }>("property_alias", "alias, property_id"),
   ]);
 
-  for (const result of [licensorsResult, propertiesResult, charactersResult, licensorAliasesResult, propertyAliasesResult]) {
-    if (result.error) throw new Error(`PopSG taxonomy load failed: ${result.error.message}`);
-  }
-
   const entries: TaxonomyEntry[] = [];
-  const append = (rows: Array<{ name: string }> | null, facet: TaxonomyEntry["facet"]) => {
-    for (const row of rows ?? []) {
-      const normalized = normalizePopSGTag(row.name);
-      if (!normalized) continue;
-      entries.push({ name: row.name, normalized, facet });
+  const wb = licensors.find((row) => row.code === WB_CODE);
+  if (!wb) throw new Error("PopSG taxonomy load failed: licensor WB is missing");
+  // The name each licensor row stands for: its own, or WB for the two old rows.
+  const licensorNameById = new Map(licensors.map((row) =>
+    [row.id, row.code && LICENSOR_CODES_UNDER_WB.has(row.code) ? wb.name : row.name]));
+  for (const row of licensors) {
+    const normalized = normalizePopSGTag(row.name);
+    const name = licensorNameById.get(row.id) ?? row.name;
+    const canonical = normalizePopSGTag(name);
+    if (!normalized) continue;
+    if (canonical === normalized) {
+      entries.push({ name, normalized, facet: "licensor" });
+      continue;
     }
-  };
-  append(licensorsResult.data as Array<{ name: string }> | null, "licensor");
-  append(propertiesResult.data as Array<{ name: string }> | null, "property");
-  append(charactersResult.data as Array<{ name: string }> | null, "character");
+    entries.push({ name, normalized, canonical, facet: "licensor", match: "field" });
+    // Listed before the characters, so the property wins over a character of the same name.
+    entries.push({
+      name: row.name, normalized, facet: "property", owner: canonical,
+      ...(normalized.length < 3 ? { match: "whole" as const } : {}),
+    });
+  }
+  for (const row of properties) {
+    const normalized = normalizePopSGTag(row.name);
+    if (!normalized) continue;
+    const owner = normalizePopSGTag(licensorNameById.get(row.licensor_id ?? "") ?? "");
+    entries.push({ name: row.name, normalized, facet: "property", ...(owner ? { owner } : {}) });
+  }
+  for (const added of ADDED_NAMES) {
+    const licensor = licensors.find((row) => row.code === added.licensorCode);
+    if (!licensor) {
+      logger.warn("popsg-tags: licensor of an added name is missing", { code: added.licensorCode });
+      continue;
+    }
+    const canonical = normalizePopSGTag(added.name);
+    for (const spelling of [added.name, ...(added.also ?? [])]) {
+      entries.push({
+        name: added.name, normalized: normalizePopSGTag(spelling), canonical, facet: added.facet,
+        owner: normalizePopSGTag(licensor.name), ownerOnly: true, ...(added.match ? { match: added.match } : {}),
+      });
+    }
+  }
+  for (const row of characters) {
+    const normalized = normalizePopSGTag(row.name);
+    if (normalized) entries.push({ name: row.name, normalized, facet: "character" });
+  }
 
   // Licensor merch-group code -> canonical licensor name (e.g. "WB" -> Warner
   // Bros). Registered as an alias entry so folders that store the code resolve.
-  const licensors = (licensorsResult.data as Array<{ id: string; name: string; code: string | null }> | null) ?? [];
-  const properties = (propertiesResult.data as Array<{ id: string; name: string }> | null) ?? [];
   for (const row of licensors) {
-    const canonicalNormalized = normalizePopSGTag(row.name);
+    const name = licensorNameById.get(row.id) ?? row.name;
+    const canonicalNormalized = normalizePopSGTag(name);
     const codeNormalized = row.code ? normalizePopSGTag(row.code) : "";
     if (!canonicalNormalized || !codeNormalized || codeNormalized === canonicalNormalized) continue;
-    entries.push({ name: row.name, normalized: codeNormalized, canonical: canonicalNormalized, facet: "licensor" });
+    entries.push({ name, normalized: codeNormalized, canonical: canonicalNormalized, facet: "licensor" });
   }
 
-  const licensorNameById = new Map(licensors.map((row) => [row.id, row.name]));
   const propertyNameById = new Map(properties.map((row) => [row.id, row.name]));
   entries.push(...buildCanonicalAliasEntries(
-    ((licensorAliasesResult.data ?? []) as Array<{ alias: string; licensor_id: string }>).map((row) => ({
+    licensorAliases.map((row) => ({
       alias: row.alias,
       canonicalName: licensorNameById.get(row.licensor_id) ?? null,
     })),
     "licensor",
   ));
+  const ownerByProperty = new Map(entries.filter((entry) => entry.facet === "property")
+    .map((entry) => [entry.normalized, entry.owner]));
   entries.push(...buildCanonicalAliasEntries(
-    ((propertyAliasesResult.data ?? []) as Array<{ alias: string; property_id: string }>).map((row) => ({
+    propertyAliases.map((row) => ({
       alias: row.alias,
       canonicalName: propertyNameById.get(row.property_id) ?? null,
     })),
     "property",
-  ));
+  ).map((entry) => {
+    const owner = ownerByProperty.get(entry.canonical ?? entry.normalized);
+    return owner ? { ...entry, owner } : entry;
+  }));
 
-  taxonomyCache = { entries, loadedAt: Date.now() };
-  return entries;
+  return buildPopSGTaxonomyIndex(entries);
 }
 
 async function processBatch(
@@ -597,7 +715,7 @@ async function processBatch(
   let propertyUnmatched = 0;
   const failureSamples: Array<{ file_id: string; filename: string; error: string; at: string }> = [];
   const taxonomy = await loadTaxonomy();
-  const lookups = buildPopSGTaxonomyLookups(taxonomy);
+  const { lookups } = taxonomy;
 
   for (const file of files) {
     if (file.licensor_name && normalizePopSGTag(file.licensor_name)) {

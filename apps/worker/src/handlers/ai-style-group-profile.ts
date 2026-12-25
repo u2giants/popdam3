@@ -68,7 +68,8 @@ import {
 } from "../style-group-representatives.js";
 import { fetchImageData, getAiTaggingApiKey, parseJsonObject, type ImageData } from "./ai-tagging-shared.js";
 import { ApplyWriteError, clearRequestJob, MAX_APPLY_WRITE_ATTEMPTS, indexBatchResults, nextBatchAction, pollBoundProviderBatch, transientPollDelayMs } from "./ai-tagging-batch-state.js";
-import { getVisionModels, isProviderRulesUnavailable, PROVIDER_RULES_PAUSE_ERROR } from "./ai-tagging.js";
+import { callAlongTaggingRoute, TaggingRefusedError, withMetaRefusalNoted } from "../meta-refusal.js";
+import { assignedVisionModels, getVisionModels, isProviderRulesUnavailable, PROVIDER_RULES_PAUSE_ERROR } from "./ai-tagging.js";
 
 const AI_TIMEOUT_MS = 90_000;
 // Small pages keep progress flowing while Muse Contributor retries (10-minute stale guard).
@@ -443,7 +444,7 @@ export async function callStyleGroupModel(
     source: "override" as const,
     fetchedAt: new Date().toISOString(),
   } : await getRuntimeModelCapabilities(apiKey, model);
-  const result = await executeStructuredOutput({
+  const call = () => executeStructuredOutput({
     apiKey,
     model,
     messages: buildGroupProfileMessages(group, representatives, images),
@@ -458,7 +459,7 @@ export async function callStyleGroupModel(
     isTerminalError: directMeta ? isTerminalMetaModelApiError : undefined,
     validate: (value) => validateStyleGroupProfileData(value, "structured"),
   });
-  return result.value;
+  return (directMeta ? await withMetaRefusalNoted(apiKey, call) : await call()).value;
 }
 
 // ── One group ────────────────────────────────────────────────────────────────
@@ -1044,6 +1045,7 @@ export async function handleStyleGroupProfiles(
   if (opState.external_job || models.primary.trim().endsWith(":batch")) {
     return handleDurableGroupProfiles(opState, force, dependencies, batchSize);
   }
+  const assigned = dependencies.models ?? await assignedVisionModels();
 
   const fetchGroups = dependencies.fetchGroups ?? defaultFetchGroups;
   const groupIds = Array.isArray(opState.params?.group_ids) ? opState.params.group_ids as string[] : null;
@@ -1070,7 +1072,7 @@ export async function handleStyleGroupProfiles(
   const failureSamples: Array<Record<string, unknown>> = [];
   for (const group of groups) {
     try {
-      const result = await profileOneStyleGroup(group, models.primary, dependencies);
+      const result = await callAlongTaggingRoute(assigned, model => profileOneStyleGroup(group, model, dependencies), e => !isProviderRulesUnavailable(e));
       if (result.outcome === "profiled") profiled++;
       else if (result.outcome === "visual_analysis_unavailable") visualAnalysisUnavailable++;
     } catch (error) {
@@ -1080,6 +1082,8 @@ export async function handleStyleGroupProfiles(
         logger.warn("ai-style-group-profile: provider rules unavailable; pausing page for retry", { styleGroupId: group.id });
         return { ok: false, done: false, error: PROVIDER_RULES_PAUSE_ERROR, error_stage: "tag_write", last_stage_started_at: stageStartedAt };
       }
+      // Nothing was sent: the group waits and this page is tried again.
+      if (error instanceof TaggingRefusedError) return { ok: false, done: false, error: error.message, error_stage: "tag_write", last_stage_started_at: stageStartedAt };
       failed++;
       const message = error instanceof Error ? error.message : String(error);
       logger.warn("ai-style-group-profile: group failed", { styleGroupId: group.id, error: message.slice(0, 300) });
