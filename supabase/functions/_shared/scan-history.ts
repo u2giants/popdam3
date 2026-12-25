@@ -30,7 +30,7 @@ export function buildScanHistoryEntry(
   startedAt: string | null,
   finishedAt: string,
   counters: Record<string, unknown> | undefined,
-  error?: string,
+  error?: string | null,
 ): ScanHistoryEntry {
   const startMs = startedAt ? Date.parse(startedAt) : NaN;
   const endMs = Date.parse(finishedAt);

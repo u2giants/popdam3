@@ -12,9 +12,16 @@ export interface DbError {
   message: string;
 }
 
-export interface CompleteCheckinSelectChain {
-  eq(column: string, value: unknown): CompleteCheckinSelectChain;
-  maybeSingle(): PromiseLike<{ data: any; error: DbError | null }>;
+/** The checkout this route reads; must match the columns it selects. */
+export interface CompleteCheckinRead {
+  data: {
+    id: string;
+    asset_id: string;
+    status: string;
+    source_hash: string | null;
+    checkin_hash: string | null;
+  } | null;
+  error: DbError | null;
 }
 
 export interface CompleteCheckinUpdateChain {
@@ -23,7 +30,9 @@ export interface CompleteCheckinUpdateChain {
 
 export interface CompleteCheckinDb {
   from(table: string): {
-    select(columns: string): CompleteCheckinSelectChain;
+    // The real client's filter type is too deep for the compiler to compare here,
+    // so the result is typed where it is read (CompleteCheckinRead).
+    select(columns: string): any;
     update(patch: Record<string, unknown>): CompleteCheckinUpdateChain;
   };
 }
@@ -84,7 +93,7 @@ export function makeCompleteCheckin<TDb extends CompleteCheckinDb = CompleteChec
 
     const db = serviceClient();
 
-    const { data: checkout, error: loadErr } = await db
+    const { data: checkout, error: loadErr }: CompleteCheckinRead = await db
       .from("asset_checkouts")
       .select("id, asset_id, status, source_hash, checkin_hash")
       .eq("id", checkout_id)

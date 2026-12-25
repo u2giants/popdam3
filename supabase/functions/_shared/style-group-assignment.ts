@@ -6,7 +6,9 @@
  * reconciliation operation repairs any historic drift.
  */
 
-type Query = Record<string, (...args: any[]) => any>;
+type QueryStart = (...args: any[]) => any;
+/** Named, not an index signature: the client's own query class has none. */
+type Query = { select: QueryStart; update: QueryStart; upsert: QueryStart };
 
 export type StyleGroupAssignmentDb = {
   from(table: "style_groups" | "assets"): Query;
