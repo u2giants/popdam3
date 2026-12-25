@@ -1,3 +1,4 @@
+// GENERATED from supabase/functions/_shared/canonical-item-identity.d.ts by scripts/sync-shared-copies.mjs. Do not edit.
 export interface CanonicalItemIdentity {
   source_id: string;
   source_system: string;
