@@ -22,6 +22,7 @@ import { SgNasForm, type SgNasConfigView } from "./SgNasForm";
 import { SgRenderErrorsTable } from "./SgRenderErrorsTable";
 import { SgRenderJobsTable } from "./SgRenderJobsTable";
 import { type PopSGPdfCoverage, pdfCoverageTiles } from "./pdfCoverageTiles";
+import { parseTaggingStats, type PopSGTaggingStats } from "./taggingStats";
 
 
 // Lazy: the panel carries a large generated fixture; keep it out of the main bundle (#191).
@@ -32,18 +33,6 @@ const PropertyReconciliationPanel = lazy(() =>
 );
 
 // ── Helpers ─────────────────────────────────────────────────────────
-
-interface PopSGTaggingStats {
-  active_files: number;
-  pending: number;
-  running: number;
-  completed: number;
-  failed: number;
-  with_tags: number;
-  without_tags: number;
-  rule_version: string | null;
-  last_completed_at: string | null;
-}
 
 interface PopSGCrawlRun {
   id: string;
@@ -88,9 +77,9 @@ function PopSGTaggingCard() {
     queryKey: ["popsg", "tagging-stats"],
     meta: { showsOwnError: true },
     queryFn: async () => {
-      const { data, error } = await (supabase as any).rpc("get_style_guide_tagging_stats");
+      const { data, error } = await supabase.rpc("get_style_guide_tagging_stats");
       if (error) throw error;
-      return data as PopSGTaggingStats;
+      return parseTaggingStats(data);
     },
     refetchInterval: operation.isActive ? 3_000 : 30_000,
   });
