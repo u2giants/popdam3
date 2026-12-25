@@ -11,8 +11,9 @@ export const MASTER_SPECS = Object.freeze({
   },
   vendor: {
     endpoint: "/vendors", key: ["company_code", "vendor_code"], paged: true, active: true,
-    fields: [f("companyCode","company_code"),f("vendorCode","vendor_code"),...common,f("vendorDesc","vendor_desc"),f("city","city"),f("countryCode","country_code"),f("active","active"),f("femaExpDate","fema_exp_date","date"),f("nbcExpDate","nbc_exp_date","date")],
-    ignored: ["createdUser","modUser","address1","address2","address3","state","zipCode","phoneNo","faxNo","email","udf01","udf02","udf03","udf04","udfDate01","udfDate02","payTermCode","glCode","separateCheck"],
+    fields: [f("companyCode","company_code"),f("vendorCode","vendor_code"),...common,f("vendorDesc","vendor_desc"),f("city","city"),f("countryCode","country_code"),f("active","active"),f("femaExpDate","fema_exp_date","date"),f("nbcExpDate","nbc_exp_date","date"),f("email","email"),f("phoneNo","phone_no")],
+    ignored: ["createdUser","modUser","address1","address2","address3","state","zipCode","faxNo","udf01","udf02","udf03","udf04","udfDate01","udfDate02","payTermCode","glCode","separateCheck"],
+    preserveNonBlank: ["email", "phone_no"],
   },
   division: {
     endpoint: "/divisions", key: ["company_code", "division_code"], paged: true, active: true,

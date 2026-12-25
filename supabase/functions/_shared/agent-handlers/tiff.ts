@@ -25,6 +25,8 @@ import {
 } from "../validators.ts";
 
 type TiffJobUpdate = Database["public"]["Tables"]["tiff_optimization_queue"]["Update"];
+/** The reported fields that are also columns, with the agent contract's types. */
+type ReportedColumns<Request> = Pick<Request, Extract<keyof Request, keyof TiffJobUpdate>>;
 
 type ScannedTiff = ReportTiffScanRequest["files"][number];
 
@@ -319,7 +321,7 @@ export async function handleCompleteTiffReinspect(body: Record<string, unknown>)
   const success = body.success === true;
   const db = serviceClient();
 
-  const updates: Omit<CompleteTiffReinspectRequest, "job_id"> & TiffJobUpdate = {
+  const updates: ReportedColumns<CompleteTiffReinspectRequest> & TiffJobUpdate = {
     processed_at: new Date().toISOString(),
   };
 
@@ -350,7 +352,7 @@ export async function handleCompleteTiffJob(body: Record<string, unknown>) {
   const errorMsg = optionalString(body, "error");
   const db = serviceClient();
 
-  const updates: Omit<CompleteTiffJobRequest, "job_id"> & TiffJobUpdate = {
+  const updates: ReportedColumns<CompleteTiffJobRequest> & TiffJobUpdate = {
     status: success ? "completed" : "failed",
     processed_at: new Date().toISOString(),
     error_message: errorMsg || null,

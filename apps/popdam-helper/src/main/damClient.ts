@@ -6,7 +6,7 @@ import type { UploadInstructions } from "@shared/types";
 
 import { getConfig } from "./config";
 import { getValidAccessToken, refreshSession } from "./session";
-import { fetchWithLimit } from "./http";
+import { fetchWithLimit, NO_ANSWER_MESSAGE } from "./http";
 import { log } from "./logger";
 
 function headersFor(accessToken: string | null): Record<string, string> {
@@ -130,16 +130,25 @@ export async function startCheckout(params: {
   return post("/checkouts/start", params);
 }
 
+interface PreparedCheckin {
+  ok: boolean;
+  checkout_id: string;
+  upload_instructions: UploadInstructions;
+}
+
 export async function prepareCheckin(params: {
   checkout_id: string;
   snapshot_hash: string;
   snapshot_size: number;
-}): Promise<{
-  ok: boolean;
-  checkout_id: string;
-  upload_instructions: UploadInstructions;
-}> {
-  return post("/checkouts/prepare-checkin", params);
+}): Promise<PreparedCheckin> {
+  const prepare = () => post<PreparedCheckin>("/checkouts/prepare-checkin", params);
+  try {
+    return await prepare();
+  } catch (e) {
+    if (!(e instanceof Error) || e.message !== NO_ANSWER_MESSAGE) throw e;
+    // The first request may already have queued this exact snapshot.
+    return prepare();
+  }
 }
 
 export async function completeCheckin(params: {
