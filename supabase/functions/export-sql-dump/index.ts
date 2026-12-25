@@ -45,10 +45,10 @@ import {
 import { createClient } from "../_shared/supabase-js.ts";
 import { requireAdmin } from "../_shared/admin-auth.ts";
 import { corsServe } from "../_shared/http.ts";
-import { orderedTableSource, tableSource } from "../_shared/export-tables.ts";
+import { type ExportTable, orderedTableSource, tableSource } from "../_shared/export-tables.ts";
 
 // Tables in dependency order (parents first)
-const TABLES_IN_ORDER = [
+const TABLES_IN_ORDER: string[] = [
   "licensors",
   "properties",
   "characters",
@@ -70,7 +70,7 @@ const TABLES_IN_ORDER = [
   "invitations",
   "agent_registrations",
   "agent_pairings",
-];
+] satisfies ExportTable[];
 
 const DEFAULT_CHUNK = 5000;
 const POSTGREST_PAGE = 1000; // PostgREST max per request
