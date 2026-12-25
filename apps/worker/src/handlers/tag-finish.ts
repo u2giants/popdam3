@@ -11,10 +11,10 @@ const CHARACTER_LIMIT = 3;
 export const NAMED_CHARACTER_EVIDENCE = "named character";
 const POSITION = /^position (\d+)$/;
 
-/** Order the model named the character in, most prominent first; tags saved before #2347 have none and sort last. */
-export function namedCharacterPosition(evidence: unknown): number {
+/** Order the model named the character in, most prominent first; null for a tag saved before #2347. */
+export function namedCharacterPosition(evidence: unknown): number | null {
   const entry = Array.isArray(evidence) ? evidence.find(item => typeof item === "string" && POSITION.test(item)) : undefined;
-  return entry ? Number(POSITION.exec(entry)![1]) : Number.MAX_SAFE_INTEGER;
+  return entry ? Number(POSITION.exec(entry)![1]) : null;
 }
 
 /** More than three characters become the most prominent one plus Group Shot. */
