@@ -361,9 +361,6 @@ export default function AssetDetailPanel({ asset, onClose, onOpenGroup, width = 
     setTimeout(() => el.remove(), 0);
   };
 
-  // ── Version status ────────────────────────────────────────────
-  const isCurrent = (asset as any).is_current_version !== false;
-
   // ── Render ────────────────────────────────────────────────────
   return (
     <TooltipProvider>
@@ -446,20 +443,12 @@ export default function AssetDetailPanel({ asset, onClose, onOpenGroup, width = 
             {displayName}
           </p>
           <div className="mt-1.5 flex items-center gap-2 flex-wrap">
-            {/* Version pill */}
-            {isCurrent ? (
-              <span
-                className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold"
-                style={{ background: "var(--pd-success-soft)", color: "var(--pd-success, oklch(0.55 0.17 150))" }}
-              >
-                Current version
-              </span>
-            ) : (
+            {asset.workflow_status === "discontinued" && (
               <span
                 className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold"
                 style={{ background: "var(--pd-surface-3)", color: "var(--pd-fg-muted)" }}
               >
-                Superseded
+                Discontinued
               </span>
             )}
             {/* Type · size */}
