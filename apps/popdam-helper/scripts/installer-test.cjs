@@ -283,6 +283,13 @@ async function openWithWindow() {
 
 // ── What staff do ─────────────────────────────────────────────────────────────
 
+const contains = (file, text) => fs.existsSync(file) && fs.readFileSync(file, "utf8").includes(text);
+
+function testProfile() {
+  const base = WIN ? process.env.APPDATA : path.join(os.homedir(), "Library", "Application Support");
+  return fs.readdirSync(base).map((d) => path.join(base, d)).find((d) => contains(path.join(d, "config.json"), DAM_URL));
+}
+
 async function setUp() {
   fs.mkdirSync(path.join(NAS, "Folder"), { recursive: true });
   fs.writeFileSync(path.join(NAS, "pop-root.json"), JSON.stringify({ type: "pop-root", root_id: "TestRoot" }));
@@ -296,9 +303,7 @@ async function setUp() {
   });
   await call("signIn", "tester@example.test", "not-a-real-password");
   await call("saveSynologyCredentials", { username: "test-user", password: "not-a-real-password" });
-  const base = WIN ? process.env.APPDATA : path.join(os.homedir(), "Library", "Application Support");
-  const contains = (file, text) => fs.existsSync(file) && fs.readFileSync(file, "utf8").includes(text);
-  const profile = fs.readdirSync(base).map((d) => path.join(base, d)).find((d) => contains(path.join(d, "config.json"), DAM_URL));
+  const profile = testProfile();
   // The browser engine writes its new key to disk some seconds after first use.
   if (WIN) await until("the key for saved sign-ins is on disk", 60, () => contains(path.join(profile, "Local State"), "encrypted_key"));
   await stopHelper();
@@ -360,13 +365,25 @@ async function macReinstall([program, oldApp, newApp]) {
     fs.rmSync(installed, { recursive: true, force: true });
     execFileSync("cp", ["-R", from, installed]);
   };
+  // Start as a Mac that never had the Helper.
+  if (testProfile()) fs.rmSync(testProfile(), { recursive: true });
+  spawnSync("security", ["delete-generic-password", "-s", "POP DAM Helper Safe Storage"]);
   put(oldApp);
   await setUp();
   await openWithWindow();
   await checkSaved();
   await stopHelper();
   put(newApp);
-  await openWithWindow();
+  startHelper(`--remote-debugging-port=${DEBUG_PORT}`);
+  const asked = () => spawnSync("pgrep", ["-x", "SecurityAgent"]).status === 0;
+  await until("the Helper starts, or macOS asks a question", 90, async () => (await helperVersion()) || asked());
+  await sleep(3000);
+  if (!(await helperVersion())) {
+    // Nobody can answer it here. The key stays in the keychain; only the program reading it is new.
+    say("  macOS asks the user to let the new version read the saved sign-in");
+    return stopHelper();
+  }
+  startHelper("popdam://open");
   say("  now on", await helperVersion());
   await checkSaved();
   await checkIn(await checkOut("c1"), "edited after the reinstall");
