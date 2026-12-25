@@ -13,6 +13,8 @@ export const VERSIONS_RESULT_KEY = "SNAPSHOT_VERSIONS_RESULT";
 export const RESTORE_REQUEST_KEY = "SNAPSHOT_RESTORE_REQUEST";
 export const RESTORE_RESULT_KEY = "SNAPSHOT_RESTORE_RESULT";
 
+import { rowOrThrow } from "./db-result.ts";
+
 // deno-lint-ignore no-explicit-any
 type Db = any;
 type Out = { status: number; body: Record<string, unknown> };
@@ -21,7 +23,7 @@ const fail = (status: number, error: string): Out => ({ status, body: { error } 
 
 async function loadAsset(db: Db, assetId: unknown) {
   if (typeof assetId !== "string" || !/^[0-9a-f-]{36}$/i.test(assetId)) return null;
-  const { data } = await db.from("assets").select("id, relative_path, filename").eq("id", assetId).maybeSingle();
+  const data = rowOrThrow(await db.from("assets").select("id, relative_path, filename").eq("id", assetId).maybeSingle(), "the file");
   return (data as { id: string; relative_path: string; filename: string } | null) ?? null;
 }
 
@@ -34,7 +36,7 @@ async function candidates(db: Db, assetId: string): Promise<string[]> {
 }
 
 async function readKey(db: Db, key: string): Promise<Record<string, unknown> | null> {
-  const { data } = await db.from("admin_config").select("value").eq("key", key).maybeSingle();
+  const data = rowOrThrow(await db.from("admin_config").select("value").eq("key", key).maybeSingle(), "the request");
   return (data?.value as Record<string, unknown>) ?? null;
 }
 

@@ -4,6 +4,7 @@
 
 import { refreshStyleGroupCounts } from "../style-group-counts-refresh.ts";
 import { err, json } from "../http.ts";
+import { countOrThrow } from "../db-result.ts";
 import { serviceClient } from "../service-client.ts";
 import { partitionStyleGroupsByOccupancy } from "../style-group-occupancy.ts";
 
@@ -78,19 +79,22 @@ export async function handlePurgeOldAssets(body: Record<string, unknown>) {
   }
 
   // Check if there are more assets to purge
-  const { count: remaining } = await db
-    .from("assets")
-    .select("id", { count: "exact", head: true })
-    .eq("is_deleted", false)
-    .lt("modified_at", cutoffDate);
+  const remaining = countOrThrow(
+    await db
+      .from("assets")
+      .select("id", { count: "exact", head: true })
+      .eq("is_deleted", false)
+      .lt("modified_at", cutoffDate),
+    "the number of files left",
+  );
 
   return json({
     ok: true,
     assets_purged: assetIds.length,
     groups_removed: groupsRemoved,
     groups_updated: groupsUpdated,
-    done: (remaining ?? 0) === 0,
-    remaining: remaining ?? 0,
+    done: remaining === 0,
+    remaining,
   });
 }
 
@@ -176,7 +180,7 @@ export async function handlePurgeExcludedSubfolderAssets() {
     db.from("assets").select("id", { count: "exact", head: true }).eq("is_deleted", false).filter("relative_path", "~*", "(^|/)_old(/|$)"),
     db.from("assets").select("id", { count: "exact", head: true }).eq("is_deleted", false).filter("relative_path", "~*", "(^|/)sample(/|$)"),
   ]);
-  const remaining = (c1.count ?? 0) + (c2.count ?? 0);
+  const remaining = countOrThrow(c1, "the number of files left") + countOrThrow(c2, "the number of files left");
 
   return json({
     ok: true,

@@ -30,3 +30,9 @@ export function okOrThrow<R extends { error: DbFailure | null }>(result: R, what
   if (result.error) throw failure("save", what, result.error);
   return result;
 }
+
+/** The number of rows from a `{ count: "exact" }` read. */
+export function countOrThrow(result: { count: number | null; error: DbFailure | null }, what: string): number {
+  if (result.error) throw failure("read", what, result.error);
+  return result.count ?? 0;
+}

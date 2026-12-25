@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { okOrThrow, rowOrThrow } from "./db-result.ts";
+import { countOrThrow, okOrThrow, rowOrThrow } from "./db-result.ts";
 
 const failed = { data: null, error: { code: "57014", message: "Key (name)=(secret-row) is slow" } };
 
@@ -28,5 +28,17 @@ describe("okOrThrow", () => {
 
   it("throws on a write error", () => {
     expect(() => okOrThrow(failed, "the job")).toThrow(/^Could not save the job \(database error 57014\)\.$/);
+  });
+});
+
+describe("countOrThrow", () => {
+  it("returns the count", () => {
+    expect(countOrThrow({ count: 3, error: null }, "the number of jobs")).toBe(3);
+  });
+
+  it("never turns a failed count into zero", () => {
+    expect(() => countOrThrow({ count: null, error: failed.error }, "the number of jobs")).toThrow(
+      /^Could not read the number of jobs \(database error 57014\)\.$/,
+    );
   });
 });
