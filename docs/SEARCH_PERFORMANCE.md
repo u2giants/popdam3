@@ -117,8 +117,8 @@ growth means database cache misses; `spelling` growth means isolate churn.
 
 ## Search outage email
 
-**Status, December 24, 2026: built and merged (u2giants/ansible pull request 48), not
-yet installed on the server.** Until it is, no outage email is sent.
+**Status: live since December 25, 2026, 12:11 PM EST.** The mail service accepted a marked
+test email at 2:21 PM EST that day.
 
 **Owner ruling, Albert, December 24, 2026 (about 10:23 PM EST), "Q90: A":** check the
 text search service every 5 minutes and send one email per outage, only after two failed
