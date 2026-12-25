@@ -37,9 +37,13 @@ test("compares every file with ColdLion, page by page", async () => {
   const result = await followColdLion(async (op) => {
     seen.push(op);
     return seen.length === 1 ? { ok: true, done: false, nextOffset: "a", checked: 500, updated: 7 } : { ok: true, done: true, checked: 2, updated: 0 };
-  });
+  }, async () => true);
   assert.deepEqual(result, { checked: 502, updated: 7 });
   assert.deepEqual(seen.map((op) => [op.params, op.cursor]), [[{ mode: "follow-coldlion" }, undefined], [{ mode: "follow-coldlion" }, "a"]]);
+});
+
+test("the comparison does nothing until its setting is on", async () => {
+  assert.equal(await followColdLion(async () => assert.fail("must not start"), async () => false), null);
 });
 
 test("the comparison runs once a day, and again soon after a failure", async () => {
