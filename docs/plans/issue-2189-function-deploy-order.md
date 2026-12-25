@@ -21,10 +21,10 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Release one at a time | ⬜ open | helper-ok | none yet |
-| 2 | Remove the faulty check | ⬜ open | lead-only | none yet |
-| 3 | Never release older code over newer | ⬜ open | lead-only | none yet |
-| 4 | Fix the tool version | ⬜ open | helper-ok | none yet |
+| 1 | Release one at a time | 🟨 in review | helper-ok | [#2481](https://github.com/u2giants/popdam3/pull/2481); uses `queue: max`, so no waiting run is replaced |
+| 2 | Remove the faulty check | 🟨 in review | lead-only | [#2481](https://github.com/u2giants/popdam3/pull/2481) |
+| 3 | Never release older code over newer | 🟨 in review | lead-only | [#2481](https://github.com/u2giants/popdam3/pull/2481); `scripts/check-newer-function-release.sh` |
+| 4 | Fix the tool version | 🟨 in review | helper-ok | [#2481](https://github.com/u2giants/popdam3/pull/2481); 3.8.0 in both workflows |
 | 5 | Prove it live | ⬜ open | lead-only | none yet |
 
 - [ ] live proof
@@ -83,6 +83,7 @@ On December 24, 2026 the owner asked for a review of this repository against cur
 **Locked (December 24, 2026, by this review unless a source is named):**
 
 - One release at a time. A newer waiting run may replace an older waiting one, because every run releases all functions.
+  - Changed December 25, 2026 while building it: every waiting run is kept (`queue: max`). A manual types-only run or a re-run does not release all functions, so letting it replace a waiting release could lose a change (section 1 wins).
 - The tool version is fixed in the file and raised on purpose.
 - The step that commits generated types stays as it is.
 
