@@ -403,7 +403,7 @@ export function AgentStatusSection() {
                             <CheckCircle2 className="h-3.5 w-3.5" /> Up to date
                           </span>
                         )}
-                        {codeUpToDate && isWindows && runtimeState === "mismatch" && (
+                        {isWindows && runtimeState === "mismatch" && (
                           <span className="text-[hsl(var(--warning))] flex items-center gap-1 font-medium">
                             <AlertTriangle className="h-3.5 w-3.5" /> Installer needed
                           </span>
