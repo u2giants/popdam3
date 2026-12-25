@@ -93,7 +93,7 @@ export function BuySheetImportDialog({ open, onClose, onApplied, customerOptions
       try {
         for (let start = 0; start < skus.length; start += 8) {
           await Promise.all(skus.slice(start, start + 8).map(async (sku) => {
-            const { data, error } = await (supabase as any).schema("api").from("dam_order_list")
+            const { data, error } = await supabase.schema("api").from("dam_order_list")
               .select("item_description,master_data_licensor")
               .eq("sku_normalized", sku).not("item_id", "is", null)
               .order("item_description", { nullsFirst: false })
@@ -141,7 +141,7 @@ export function BuySheetImportDialog({ open, onClose, onApplied, customerOptions
 
   const call = async (apply: boolean, skus = masterSkus): Promise<ImportResult> => {
     if (!file || !parsed) throw new Error("Choose a buy sheet first.");
-    const { data, error: rpcError } = await (supabase.rpc as any)("import_dam_buy_sheet", {
+    const { data, error: rpcError } = await supabase.rpc("import_dam_buy_sheet", {
       p_customer_id: customer,
       p_file_name: file.name,
       p_file_sha256: file.sha,

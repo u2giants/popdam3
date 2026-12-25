@@ -93,14 +93,13 @@ async function fetchErrorHistory(): Promise<ErrorEntry[]> {
 export function ErrorHistoryPanel() {
   const { data: entries = [], isLoading, isError } = useQuery({
     queryKey: ["error-history"],
+    meta: { showsOwnError: true },
     queryFn: fetchErrorHistory,
     refetchInterval: 30_000,
   });
 
-  if (isLoading) return null;
-  if (entries.length === 0) {
-    return isError ? <p className="text-sm text-destructive">Could not load the error history.</p> : null;
-  }
+  if (isError) return <p className="text-sm text-destructive">Could not load the error history.</p>;
+  if (isLoading || entries.length === 0) return null;
 
   return (
     <Card>

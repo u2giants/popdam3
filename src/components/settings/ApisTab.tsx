@@ -1,8 +1,10 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Globe, RefreshCw, ChevronDown, ChevronRight, Sparkles, Save, BarChart3 } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAdminApi } from "@/hooks/useAdminApi";
+import { useAdminConfig, useConfigSave, type ReadyAdminConfig } from "@/hooks/useAdminConfig";
+import { ConfigLoadError } from "@/components/settings/ConfigLoadError";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -172,42 +174,12 @@ function TaxonomyApiSection() {
 
 const MAX_INSTRUCTIONS_LENGTH = 2000;
 
+const TAGGING_KEYS = {
+  TAGGING_INSTRUCTIONS: "string",
+} as const;
+
 export function AiTaggingInstructionsSection() {
-  const { call } = useAdminApi();
-  const [instructions, setInstructions] = useState("");
-  const [loaded, setLoaded] = useState(false);
-  const [saving, setSaving] = useState(false);
-
-  const { data: savedValue } = useQuery({
-    queryKey: ["tagging-instructions"],
-    queryFn: async () => {
-      const result = await call("get-config", { keys: ["TAGGING_INSTRUCTIONS"] });
-      const raw = result?.config?.TAGGING_INSTRUCTIONS?.value ?? result?.config?.TAGGING_INSTRUCTIONS;
-      return typeof raw === "string" ? raw : "";
-    },
-    staleTime: 5 * 60 * 1000,
-  });
-
-  useEffect(() => {
-    if (savedValue !== undefined && !loaded) {
-      setInstructions(savedValue);
-      setLoaded(true);
-    }
-  }, [savedValue, loaded]);
-
-  const isDirty = loaded && instructions !== (savedValue ?? "");
-
-  async function save() {
-    setSaving(true);
-    try {
-      await call("set-config", { entries: { TAGGING_INSTRUCTIONS: instructions } });
-      toast.success("Tagging instructions saved");
-    } catch (e: any) {
-      toast.error(e.message || "Failed to save");
-    } finally {
-      setSaving(false);
-    }
-  }
+  const config = useAdminConfig(TAGGING_KEYS);
 
   return (
     <Card>
@@ -220,33 +192,64 @@ export function AiTaggingInstructionsSection() {
         <p className="text-xs text-muted-foreground">
           These instructions are sent to the AI on every tag operation. Use them to teach the AI about your products, naming conventions, and tagging preferences.
         </p>
-        <Textarea
-          value={instructions}
-          onChange={(e) => {
-            if (e.target.value.length <= MAX_INSTRUCTIONS_LENGTH) {
-              setInstructions(e.target.value);
-            }
-          }}
-          placeholder={`Enter custom tagging instructions for your organization.\n\nExamples:\n- Files with 'BGM' in the SKU are bedroom decor items\n- 'foam wall decor' should always be tagged: foam, wall-decor, 3d\n- When you see Snoopy lying on his doghouse, tag as: snoopy-sleeping\n- Products showing a room scene should be tagged: lifestyle\n- Art files showing characters only (no background) tag as: character-only`}
-          className="min-h-[160px] text-sm font-mono bg-background"
-        />
-        <div className="flex items-center justify-between">
-          <span className="text-xs text-muted-foreground">
-            {instructions.length} / {MAX_INSTRUCTIONS_LENGTH}
-          </span>
-          <Button
-            size="sm"
-            className="gap-1.5"
-            onClick={save}
-            disabled={saving || !isDirty}
-            title={!isDirty ? "No unsaved changes" : saving ? "Saving…" : undefined}
-          >
-            <Save className="h-3.5 w-3.5" />
-            {saving ? "Saving…" : "Save Instructions"}
-          </Button>
-        </div>
+        {config.status === "failed" && (
+          <ConfigLoadError what="the tagging instructions" error={config.error} onRetry={config.retry} />
+        )}
+        {config.status === "loading" && <p className="text-sm text-muted-foreground">Loading...</p>}
+        {config.status === "ready" && <TaggingInstructionsForm key={config.generation} config={config} />}
       </CardContent>
     </Card>
+  );
+}
+
+function TaggingInstructionsForm({ config }: { config: ReadyAdminConfig<typeof TAGGING_KEYS> }) {
+  const savedValue = config.value("TAGGING_INSTRUCTIONS") ?? "";
+  const [instructions, setInstructions] = useState(savedValue);
+  const [saving, setSaving] = useState(false);
+
+  const isDirty = instructions !== savedValue;
+  const saveConfig = useConfigSave(config, isDirty);
+
+  async function save() {
+    setSaving(true);
+    try {
+      await saveConfig({ TAGGING_INSTRUCTIONS: instructions });
+      toast.success("Tagging instructions saved");
+    } catch (e: any) {
+      toast.error(e.message || "Failed to save");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <>
+      <Textarea
+        value={instructions}
+        onChange={(e) => {
+          if (e.target.value.length <= MAX_INSTRUCTIONS_LENGTH) {
+            setInstructions(e.target.value);
+          }
+        }}
+        placeholder={`Enter custom tagging instructions for your organization.\n\nExamples:\n- Files with 'BGM' in the SKU are bedroom decor items\n- 'foam wall decor' should always be tagged: foam, wall-decor, 3d\n- When you see Snoopy lying on his doghouse, tag as: snoopy-sleeping\n- Products showing a room scene should be tagged: lifestyle\n- Art files showing characters only (no background) tag as: character-only`}
+        className="min-h-[160px] text-sm font-mono bg-background"
+      />
+      <div className="flex items-center justify-between">
+        <span className="text-xs text-muted-foreground">
+          {instructions.length} / {MAX_INSTRUCTIONS_LENGTH}
+        </span>
+        <Button
+          size="sm"
+          className="gap-1.5"
+          onClick={save}
+          disabled={saving || !isDirty}
+          title={!isDirty ? "No unsaved changes" : saving ? "Saving…" : undefined}
+        >
+          <Save className="h-3.5 w-3.5" />
+          {saving ? "Saving…" : "Save Instructions"}
+        </Button>
+      </div>
+    </>
   );
 }
 
@@ -259,6 +262,7 @@ export function CharacterStatsSection() {
 
   const { data: charStats, error: charStatsError } = useQuery({
     queryKey: ["character-stats"],
+    meta: { showsOwnError: true },
     queryFn: async () => {
       const [total, priority] = await Promise.all([
         // Counts come from the shared character list (core.character) and

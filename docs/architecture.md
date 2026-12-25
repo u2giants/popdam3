@@ -34,6 +34,12 @@ PostgreSQL with extensions `pg_cron`, `pg_net`, `pg_trgm`, `pgcrypto`, `pgsodium
 
 The Deno edge functions are listed in the Key Edge Functions section. Functions that require CORS preflight have `verify_jwt = false` in `supabase/config.toml`; JWT verification is done inside the function body. Shared code lives in `supabase/functions/_shared/`.
 
+A supabase-js call never throws, it returns data and error. Wrap a call whose result chooses an outcome in rowOrThrow, okOrThrow or countOrThrow from supabase/functions/_shared/db-result.ts (the worker has its own copy), or write a comment that says why the error may be ignored. scripts/check-dropped-db-errors.mjs lists the calls that do neither. Send at most 100 ids in one filter, because a request address over 8 KB is refused.
+
+Evidence: supabase/functions/_shared/db-result.ts
+
+<!-- kb-decision {"id":"popdam3.dropped-database-errors-report-database-failures","kind":"incident","scope":"dropped-database-errors","authority":"application","date":"2026-12-24","status":"settled","source":"docs/architecture.md#supabase-db--edge-functions","terms":["supabase-js error","dropped database error","rowOrThrow","lookup failed is not found"],"bindings":[],"includes":["A supabase-js call never throws, it returns data and error. Wrap a call whose result chooses an outcome in rowOrThrow, okOrThrow or countOrThrow from supabase/functions/_shared/db-result.ts (the worker has its own copy), or write a comment that says why the error may be ignored. scripts/check-dropped-db-errors.mjs lists the calls that do neither. Send at most 100 ids in one filter, because a request address over 8 KB is refused."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ### Bridge Agent
 
 Located in `apps/bridge-agent/`. A TypeScript/Node.js process packaged as a Docker image (`ghcr.io/u2giants/popdam-bridge`, tag `:stable` for production). Runs in Docker on the Synology NAS via a reference compose file in `deploy/synology/`.

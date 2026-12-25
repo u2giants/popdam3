@@ -128,6 +128,7 @@ export default function StyleGroupDetailPanel({ group, onClose, width = 408 }: S
   const nasConfig = useNasConfig();
 
   const { data: sourceFiles, isError: sourceFilesFailed, isPending: sourceFilesPending } = useQuery({
+    meta: { showsOwnError: true },
     queryKey: ["sku-files-used", group.sku],
     enabled: !!group.sku && group.is_licensed,
     queryFn: async () => {
@@ -143,6 +144,7 @@ export default function StyleGroupDetailPanel({ group, onClose, width = 408 }: S
   });
 
   const { data: styleGuideLinks, isError: styleGuideLinksFailed, isPending: styleGuideLinksPending } = useQuery({
+    meta: { showsOwnError: true },
     queryKey: ["sku-style-guide-links", group.sku],
     enabled: !!group.sku && group.is_licensed,
     queryFn: async () => {
@@ -164,6 +166,7 @@ export default function StyleGroupDetailPanel({ group, onClose, width = 408 }: S
     isPending: productionOrdersPending,
     refetch: refetchProductionOrders,
   } = useQuery({
+    meta: { showsOwnError: true },
     queryKey: ["style-prod-orders", group.sku],
     enabled: !!group.sku,
     queryFn: () => fetchStyleProductionOrders(group.sku),
