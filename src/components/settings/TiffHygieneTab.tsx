@@ -39,6 +39,10 @@ interface TiffFile {
   processed_at: string | null;
 }
 
+/** "Test" kept the original of this file. A rescan resets the status, not the kept original. */
+const canDeleteOriginal = (f: TiffFile) =>
+  f.original_backed_up && !f.original_deleted && ["scanned", "failed", "completed"].includes(f.status);
+
 function formatBytes(bytes: number): string {
   if (bytes === 0) return "0 B";
   const k = 1024;
@@ -171,8 +175,8 @@ export default function TiffHygieneTab() {
 
   const deleteMutation = useMutation({
     mutationFn: (ids: string[]) => call("delete-tiff-originals", { ids }),
-    onSuccess: (_, ids) => {
-      toast.success(`${ids.length} original(s) queued for deletion`);
+    onSuccess: (result) => {
+      toast.success(`${result.queued} original(s) queued for deletion`);
       setSelectedIds(new Set());
       queryClient.invalidateQueries({ queryKey: ["tiff-files"] });
     },
@@ -230,9 +234,7 @@ export default function TiffHygieneTab() {
   const selectedFiles = useMemo(() =>
     files.filter((f) => selectedIds.has(f.id)), [files, selectedIds]);
 
-  const hasTestedSelected = selectedFiles.some(
-    (f) => f.status === "completed" && f.original_backed_up && !f.original_deleted
-  );
+  const hasTestedSelected = selectedFiles.some(canDeleteOriginal);
   const hasQueueableSelected = selectedFiles.some(
     (f) => f.status === "scanned" || f.status === "failed"
   );
@@ -410,7 +412,7 @@ export default function TiffHygieneTab() {
                         variant="destructive" size="sm" className="gap-1.5 text-xs h-7"
                         onClick={() => {
                           const ids = selectedFiles
-                            .filter((f) => f.status === "completed" && f.original_backed_up && !f.original_deleted)
+                            .filter(canDeleteOriginal)
                             .map((f) => f.id);
                           if (ids.length > 0 && confirm(`Delete ${ids.length} original (_big) backup(s)?`))
                             deleteMutation.mutate(ids);
@@ -421,7 +423,7 @@ export default function TiffHygieneTab() {
                       </Button>
                     </TooltipTrigger>
                     <TooltipContent side="bottom" className="max-w-[240px] text-center">
-                      Delete the *_big.tif backup files created during testing. The compressed version stays.
+                      Delete the *_big.tif backup files created during testing. Each is first compared with the compressed version, which stays.
                     </TooltipContent>
                   </Tooltip>
                 </TooltipProvider>

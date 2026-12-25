@@ -1,0 +1,83 @@
+// #2543: the queue behind Test, Process and Delete Originals, with made-up files.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, readdir, rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import sharp from "sharp";
+import type { TiffJob } from "./api-client.js";
+import type { TiffJobResult } from "./tiff-compress.js";
+import { createTiffWorker, runTiffJob } from "./tiff-jobs.js";
+
+const CREATED = "2019-01-02T03:04:05.000Z";
+const job = (mode: string, relative_path = "art/sheet.tif"): TiffJob => ({ id: mode, relative_path, file_created_at: CREATED, mode });
+
+async function inShare(run: (root: string) => Promise<void>) {
+  const root = await mkdtemp(path.join(tmpdir(), "tiff2543-"));
+  try {
+    await mkdir(path.join(root, "art"));
+    await sharp({ create: { width: 200, height: 150, channels: 3, background: "teal" } })
+      .tiff({ compression: "none" }).toFile(path.join(root, "art", "sheet.tif"));
+    await run(root);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+test("runs a test job, then removes its kept original", () => inShare(async (root) => {
+  const file = path.join(root, "art", "sheet.tif"), size = (await stat(file)).size;
+  const jobs = [job("test"), job("delete")];
+  const claims: boolean[] = [], busy: boolean[] = [];
+  const results: Array<[string, TiffJobResult]> = [];
+  const work = createTiffWorker({
+    claim: async (afterStart) => (claims.push(afterStart), jobs.shift() ?? null),
+    complete: async (done, result) => void results.push([done.mode, result]),
+  }, () => root, (b) => busy.push(b));
+  await work();
+  await work();
+
+  const now = await stat(file);
+  assert.ok(now.size < size);
+  assert.deepEqual(results, [
+    ["test", {
+      success: true, new_file_size: now.size, new_filename: "sheet.tif", new_file_modified_at: now.mtime.toISOString(),
+      new_file_created_at: CREATED, original_backed_up: true, original_deleted: false,
+    }],
+    ["delete", { success: true, original_deleted: true }],
+  ]);
+  assert.deepEqual(await readdir(path.join(root, "art")), ["sheet.tif"]);
+  assert.deepEqual(claims, [true, false, false, false], "only the first claim releases interrupted jobs");
+  assert.deepEqual(busy, [true, false, true, false]);
+}));
+
+test("a claim that fails is still the first one next time", async () => {
+  const claims: boolean[] = [];
+  let online = false;
+  const work = createTiffWorker({
+    claim: async (afterStart) => {
+      claims.push(afterStart);
+      if (!online) throw new Error("offline");
+      return null;
+    },
+    complete: async () => {},
+  }, () => "/nowhere", () => {});
+  await assert.rejects(work, /offline/);
+  online = true;
+  await work();
+  assert.deepEqual(claims, [true, true]);
+});
+
+test("refuses paths outside the share, excluded folders and unknown jobs", () => inShare(async (root) => {
+  for (const [bad, reason] of [
+    [job("process", "../sheet.tif"), /./],
+    [job("process", "art/@eaDir/sheet.tif"), /excluded/],
+    [job("shred"), /Unknown kind of job/],
+    [job("process", "art/missing.tif"), /ENOENT/],
+    [job("delete"), /^Nothing deleted/],
+  ] as const) {
+    const result = await runTiffJob(bad, root);
+    assert.equal(result.success, false, bad.relative_path);
+    assert.match(result.error ?? "", reason);
+  }
+  assert.deepEqual(await readdir(path.join(root, "art")), ["sheet.tif"]);
+}));

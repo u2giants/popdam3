@@ -5042,7 +5042,7 @@ corsServe(async (req: Request) => {
       case "report-tiff-scan":
         return await handleReportTiffScan(body);
       case "claim-tiff-job":
-        return await handleClaimTiffJob(body, agentId);
+        return await handleClaimTiffJob(body, agentId, agentType);
       case "claim-tiff-reinspect":
         return await handleClaimTiffReinspect(body, agentId);
       case "complete-tiff-job":

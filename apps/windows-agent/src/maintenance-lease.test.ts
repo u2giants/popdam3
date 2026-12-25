@@ -74,7 +74,7 @@ test('actual TIFF and hygiene loops pause claims and count HTTP before await thr
   return parsed.statements.find(node=>ts.isFunctionDeclaration(node)&&node.name?.text===name)!.getText(parsed);
  }
  const guard=functionSource('canStartAuxiliaryClaim');
- for(const name of ['startTiffScanChecker','startTiffPolling','startTiffReinspectPolling','startHygieneScanChecker']) {
+ for(const name of ['startTiffScanChecker','startTiffReinspectPolling','startHygieneScanChecker']) {
   const body=functionSource(name);
   const callbacks:Array<()=>Promise<void>>=[];let paused=true;let finish!:(value:unknown)=>void;let claims=0;
   const context:any={auxiliaryWork:0,activeJobs:0,claimAccounting:{inFlight:0},heartbeatDelivery:{inFlight:0},
