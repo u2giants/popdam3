@@ -116,11 +116,17 @@ Common failure split:
 - `unauthorized` in Coolify deployment logs during `docker compose pull`: Coolify on the VPS cannot pull the private GHCR image. Refresh the VPS Docker login for `ghcr.io` without documenting token values.
 - Public 502 while the app container is healthy: Traefik may not see Docker services. Check `docker logs coolify-proxy` for Docker provider errors. If `/var/run/docker.sock` inside `coolify-proxy` is stale compared with the host socket, restart only `coolify-proxy` to remount the live socket.
 
-A newer web merge cancels a frontend release that is still queued or running. A cancelled release is normal: both sites then go live on a later commit that contains the earlier one. When proving a merge is live, use git merge-base --is-ancestor to check that the served commit contains yours, not that it equals yours.
+Superseded by the rule below: A newer web merge cancels a frontend release that is still queued or running. A cancelled release is normal: both sites then go live on a later commit that contains the earlier one. When proving a merge is live, use git merge-base --is-ancestor to check that the served commit contains yours, not that it equals yours.
 
 Evidence: .github/workflows/publish-frontend.yml
 
-<!-- kb-decision {"id":"popdam3.superseded-frontend-release-cancelled-frontend-releases","kind":"incident","scope":"superseded-frontend-release","authority":"application","date":"2026-12-24","status":"settled","source":"docs/deployment.md#frontend-deploy-verification-checklist","terms":["cancelled release","version.json","live version mismatch"],"bindings":[],"includes":["A newer web merge cancels a frontend release that is still queued or running. A cancelled release is normal: both sites then go live on a later commit that contains the earlier one. When proving a merge is live, use git merge-base --is-ancestor to check that the served commit contains yours, not that it equals yours."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+<!-- kb-decision {"id":"popdam3.superseded-frontend-release-cancelled-frontend-releases","kind":"incident","scope":"superseded-frontend-release","authority":"application","date":"2026-12-24","status":"superseded","source":"docs/deployment.md#frontend-deploy-verification-checklist","terms":["cancelled release","version.json","live version mismatch"],"bindings":[],"includes":["A newer web merge cancels a frontend release that is still queued or running. A cancelled release is normal: both sites then go live on a later commit that contains the earlier one. When proving a merge is live, use git merge-base --is-ancestor to check that the served commit contains yours, not that it equals yours."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
+A started frontend release always finishes. Only a release still waiting behind it is cancelled, when a newer web merge takes its place, so a cancelled release is normal: both sites then go live on a later commit that contains the earlier one. When proving a merge is live, use git merge-base --is-ancestor to check that the served commit contains yours, not that it equals yours.
+
+Evidence: .github/workflows/publish-frontend.yml
+
+<!-- kb-decision {"id":"popdam3.superseded-frontend-release-started-frontend-releases-finish","kind":"incident","scope":"superseded-frontend-release","authority":"application","date":"2026-12-24","status":"settled","source":"docs/deployment.md#frontend-deploy-verification-checklist","terms":["cancelled release","version.json","live version mismatch"],"bindings":[],"includes":["A started frontend release always finishes. Only a release still waiting behind it is cancelled, when a newer web merge takes its place, so a cancelled release is normal: both sites then go live on a later commit that contains the earlier one. When proving a merge is live, use git merge-base --is-ancestor to check that the served commit contains yours, not that it equals yours."],"excludes":[],"exception_to":[],"supersedes":["popdam3.superseded-frontend-release-cancelled-frontend-releases"]} -->
 
 ### Frontend VPS Break-Glass Deploy
 
@@ -189,6 +195,12 @@ Coolify then pulls `ghcr.io/u2giants/popdam-frontend:sha-<full-sha>` and replace
 **Private GHCR pull credential:** Coolify's deployment helper uses the VPS Docker credential file (`/root/.docker/config.json`) to pull `ghcr.io/u2giants/popdam-frontend:sha-<full-sha>`. Do not store the token value in docs or commit it to the repo. If Coolify logs `error from registry: unauthorized`, refresh the VPS Docker login for `ghcr.io`, then rerun the GitHub Actions workflow so the deploy still follows the normal CI → GHCR → Coolify path.
 
 ---
+
+Coolify's health check is on for popdam-text-embed only (path /health, port 8090, interval 10 s, timeout 10 s, retries 10, start period 30 s), so the old container goes only after the new one is healthy. Without it Coolify removes the old one about 5 seconds after the new one starts, before the models load. Both versions run together for about 15 seconds; a new one needs up to 8.2 GB while loading. The publish run is green only when the live /health shows the merged commit and both models.
+
+Evidence: .github/workflows/publish-text-embed.yml
+
+<!-- kb-decision {"id":"popdam3.text-embed-coolify-health-check-text-search-service-releases","kind":"incident","scope":"text-embed-coolify-health-check","authority":"application","date":"2026-12-24","status":"settled","source":"docs/deployment.md#coolify","terms":["text-embed","Coolify health check","release check"],"bindings":[],"includes":["Coolify's health check is on for popdam-text-embed only (path /health, port 8090, interval 10 s, timeout 10 s, retries 10, start period 30 s), so the old container goes only after the new one is healthy. Without it Coolify removes the old one about 5 seconds after the new one starts, before the models load. Both versions run together for about 15 seconds; a new one needs up to 8.2 GB while loading. The publish run is green only when the live /health shows the merged commit and both models."],"excludes":[],"exception_to":[],"supersedes":[]} -->
 
 ## Supabase Deployment
 

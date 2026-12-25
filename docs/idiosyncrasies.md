@@ -330,3 +330,10 @@ Live data as of 2026-11-01 7:35 AM EST had not caught up: `core.licensor` still 
 **Actually:** The worker filters labels marked `Do Not Use`, `DNU`, or `Discontinued` before building the prompt and setting the character IDs the model can return. The same filter covers property links, co-occurrence links, and the licensor fallback list.
 **Why:** Licensors can record retirement in the label while the catalog row remains active.
 **Do not change because:** Removing the filter can offer retired labels and let AI tagging link artwork to them.
+
+## A re-scan can keep a product's licensing instead of the ERP answer
+
+**Looks like:** `resolveAuthoritativeLicensing` returns the stored product licensing, although ERP decides licensing.
+**Actually:** ColdLion's licensor code (MG05) and property code (MG06) can name different licensors. The item mirror then answers with the property's owner. A product already filed under the MG05 licensor keeps its licensing (reason `kept_corrected_product_licensing`). Every other product gets the mirror's answer, and so does this one once the two codes agree.
+**Why:** Either code can be the wrong one. X-Men '97 items carry Marvel with a Disney property code, where Marvel is right; a Nightmare Before Christmas item carries NBC with a Disney property code, where Disney is right. Taking the mirror's answer every time undid corrections (#2175).
+**Do not change because:** Always trusting one of the two codes files some products under the wrong licensor, and the tagger then offers that licensor's characters.

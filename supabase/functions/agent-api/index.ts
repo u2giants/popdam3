@@ -59,7 +59,14 @@ import { talentLikenessFromFilename } from "../_shared/talent-likeness.ts";
 import { corsServe, err, json } from "../_shared/http.ts";
 import { serviceClient } from "../_shared/service-client.ts";
 import { centralKeyError, loadCentralPopdamKeys } from "../_shared/shared-ai-config.ts";
-import { createHiresBackfillSelector, knownDimensions } from "../_shared/hires-backfill.ts";
+import {
+  contentChanged,
+  createHiresBackfillSelector,
+  knownDimensions,
+  needsHiresRender,
+  PICTURE_OUT_OF_DATE,
+  versionedPictureUrl,
+} from "../_shared/hires-backfill.ts";
 import { persistDamRenderCompletion } from "../_shared/dam-render-completion.ts";
 import { okOrThrow, rowOrThrow } from "../_shared/db-result.ts";
 import { writeWithRetry } from "../_shared/sg-render-completion.ts";
@@ -1424,6 +1431,13 @@ async function handleIngest(
         thumbnailFields.thumbnail_error = thumbnailError;
       }
     }
+    // Edited content without a new picture: let the render queue accept the file again.
+    const pictureOutOfDate = !thumbnailUrl && contentChanged(existingByPath, {
+      quick_hash: quickHash,
+      quick_hash_version: quickHashVersion,
+      content_sha256: contentSha256,
+    });
+    if (pictureOutOfDate && existingByPath.thumbnail_url) thumbnailFields.thumbnail_error = null;
 
     // A file back at the path of a record retired as stale, or retired because
     // the file had vanished from the NAS, is live again. Other soft deletes
@@ -1446,7 +1460,7 @@ async function handleIngest(
       filename,
       file_type: fileType,
       file_size: fileSize,
-      ...knownDimensions(width, height),
+      ...(pictureOutOfDate ? PICTURE_OUT_OF_DATE : knownDimensions(width, height)),
       modified_at: modifiedAt,
       file_created_at: fileCreatedAt || modifiedAt,
       quick_hash: quickHash,
@@ -1472,7 +1486,8 @@ async function handleIngest(
     const { last_seen_at: _seen, ...updateCandidate } = updateFields;
     const updateDiff = changedFields(existingByPath as Record<string, unknown>, updateCandidate);
     if (Object.keys(updateDiff).length > 0) {
-      let updateQuery = db.from("assets").update({ ...updateDiff, last_seen_at: updateFields.last_seen_at }).eq("id", existingByPath.id);
+      let updateQuery = db.from("assets").update({ ...updateDiff, ...(pictureOutOfDate ? PICTURE_OUT_OF_DATE : {}), last_seen_at: updateFields.last_seen_at })
+        .eq("id", existingByPath.id);
       if (revivedAt) {
         // A concurrent revival can consume the marker before a subsequent purge.
         updateQuery = updateQuery.eq("is_deleted", true).eq("relative_path", relativePath).eq("last_seen_at", existingByPath.last_seen_at);
@@ -1961,7 +1976,7 @@ async function handleQueueRender(body: Record<string, unknown>) {
   const asset = rowOrThrow(
     await db
       .from("assets")
-      .select("filename, relative_path, thumbnail_url")
+      .select("filename, relative_path, thumbnail_url, hires_url, width, height, quick_hash, thumbnail_error")
       .eq("id", assetId)
       .maybeSingle(),
     "the file to render",
@@ -1977,12 +1992,13 @@ async function handleQueueRender(body: Record<string, unknown>) {
     if (f.startsWith("._") || f.startsWith("~")) {
       return json({ ok: true, job_id: null, skipped: true, reason: "junk file" });
     }
-    // Skip re-queuing if asset already has a working thumbnail.
+    // Skip re-queuing if the asset already has a working thumbnail and needs no other render.
     // The Synology NAS periodically touches file mtimes (indexer/media service),
     // which causes check-changed to flag unchanged files as "changed", the bridge
     // re-defers them, and queueRender is called even though the prior completed
-    // job already produced a valid thumbnail. This guard stops that loop.
-    if (asset.thumbnail_url) {
+    // job already produced a valid thumbnail. This guard stops that loop. It must use
+    // the change check's own rule, or files picked there are refused here forever (#2197).
+    if (asset.thumbnail_url && !needsHiresRender(asset)) {
       return json({ ok: true, job_id: null, skipped: true, reason: "already_has_thumbnail" });
     }
   }
@@ -2046,12 +2062,15 @@ async function failExhaustedRenderJobs(db: ReturnType<typeof serviceClient>, now
         continue;
       }
       if (!count) continue; // completed or reclaimed meanwhile
-      const { error: assetErr } = await db
-        .from("assets")
-        .update({ thumbnail_error: "no_preview_or_render_failed" })
-        .eq("id", job.asset_id)
-        .is("thumbnail_url", null);
-      if (assetErr) console.error(`[claim-render] asset ${job.asset_id}: ${assetErr.message}`);
+      // A file with a small picture but no large one would otherwise be picked again every scan.
+      for (const missing of ["thumbnail_url", "hires_url"]) {
+        const { error: assetErr } = await db
+          .from("assets")
+          .update({ thumbnail_error: "no_preview_or_render_failed" })
+          .eq("id", job.asset_id)
+          .is(missing, null);
+        if (assetErr) console.error(`[claim-render] asset ${job.asset_id}: ${assetErr.message}`);
+      }
     }
   } catch (e) {
     console.error(`[claim-render] exhausted-job sweep threw: ${(e as Error).message}`);
@@ -2170,7 +2189,7 @@ async function handleCompleteRender(body: Record<string, unknown>) {
   const job = rowOrThrow(
     await db
       .from("render_queue")
-      .select("asset_id, attempts")
+      .select("asset_id, attempts, claimed_at")
       .eq("id", jobId)
       .maybeSingle(),
     "the render job",
@@ -2178,6 +2197,8 @@ async function handleCompleteRender(body: Record<string, unknown>) {
 
   if (!job) return err("Job not found", 404);
 
+  const hiresUrl = optionalString(body, "hires_url");
+  let superseded = false;
   const completion = await persistDamRenderCompletion({
     completeInFlight: (fields) =>
       db.from("render_queue")
@@ -2189,15 +2210,29 @@ async function handleCompleteRender(body: Record<string, unknown>) {
       if (error) throw new Error(error.message);
       return data;
     },
-    saveThumbnail: () =>
-      db.from("assets")
-        .update({
-          thumbnail_url: thumbnailUrl,
-          hires_url: optionalString(body, "hires_url") || null,
-          thumbnail_error: null,
-          ...knownDimensions(optionalNumber(body, "width") ?? 0, optionalNumber(body, "height") ?? 0),
-        }, { count: "exact" })
-        .eq("id", job.asset_id),
+    saveThumbnail: async () => {
+      // An ingest may land between the read and the write; then decide again on the new row.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const { data: asset, error } = await db.from("assets")
+          .select("thumbnail_url, hires_url, width, created_at, modified_at, last_seen_at")
+          .eq("id", job.asset_id).maybeSingle();
+        if (error || !asset) return { error, count: 0 };
+        // The file was edited after this render was claimed, so this may be the old content.
+        superseded = !asset.hires_url && !asset.width && Date.parse(asset.last_seen_at) > Date.parse(job.claimed_at ?? "");
+        const saved = await db.from("assets")
+          .update({
+            thumbnail_error: null,
+            ...(superseded ? { thumbnail_url: asset.thumbnail_url ?? thumbnailUrl } : {
+              thumbnail_url: versionedPictureUrl(thumbnailUrl!, asset),
+              hires_url: hiresUrl ? versionedPictureUrl(hiresUrl, asset) : null,
+              ...knownDimensions(optionalNumber(body, "width") ?? 0, optionalNumber(body, "height") ?? 0),
+            }),
+          }, { count: "exact" })
+          .eq("id", job.asset_id).eq("last_seen_at", asset.last_seen_at);
+        if (saved.error || saved.count) return saved;
+      }
+      return { error: null, count: 0 };
+    },
     failOwnCompletion: (reason, completedAt) =>
       db.from("render_queue")
         .update({ status: "failed", error_message: reason }, { count: "exact" })
@@ -2205,6 +2240,12 @@ async function handleCompleteRender(body: Record<string, unknown>) {
   }, { success, thumbnailUrl, errorMsg, now: new Date().toISOString() });
   if (!completion.ok) return err(completion.error, 500);
   if (completion.noop) return json({ ok: true, noop: true, reason: "job not in flight" });
+
+  if (superseded) {
+    const { error } = await db.from("render_queue").insert({ asset_id: job.asset_id, status: "pending" });
+    // 23505: a render is already waiting. Anything else heals on the next scan, which still sees no large picture.
+    if (error && error.code !== "23505") console.error(`[complete-render] requeue for ${job.asset_id}: ${error.message}`);
+  }
 
   if (success && thumbnailUrl) {
     // Re-evaluate style group primary now that this asset has a working thumbnail
@@ -2450,7 +2491,7 @@ async function handleCheckChanged(body: Record<string, unknown>) {
       lookupGroups.slice(gi, gi + LOOKUP_CONCURRENCY).map((paths) =>
         db
           .from("assets")
-          .select("relative_path, filename, modified_at, file_size, quick_hash, thumbnail_url, thumbnail_error, hires_url, width, height")
+          .select("relative_path, filename, created_at, modified_at, file_size, quick_hash, thumbnail_url, thumbnail_error, hires_url, width, height")
           .in("relative_path", paths)
           .eq("is_deleted", false)
       ),
@@ -2463,6 +2504,7 @@ async function handleCheckChanged(body: Record<string, unknown>) {
 
   // Build lookup map
   const existingMap = new Map<string, {
+    created_at: string;
     modified_at: string;
     filename: string | null;
     file_size: number | null;
@@ -2475,6 +2517,7 @@ async function handleCheckChanged(body: Record<string, unknown>) {
   }>();
   for (const asset of existingAssets) {
     existingMap.set(asset.relative_path, {
+      created_at: asset.created_at,
       modified_at: asset.modified_at,
       filename: asset.filename,
       file_size: asset.file_size,
@@ -2502,6 +2545,7 @@ async function handleCheckChanged(body: Record<string, unknown>) {
   // that predate the hi-res rendition. Only thumbnails that hit the 800px cap
   // (or whose size was never recorded) can have a larger source.
   const selectBackfill = createHiresBackfillSelector();
+  const backfillCandidates: Array<{ path: string; eligible: boolean; edited: boolean }> = [];
 
   for (const file of files) {
     const f = file as Record<string, unknown>;
@@ -2549,12 +2593,15 @@ async function handleCheckChanged(body: Record<string, unknown>) {
     ) {
       needsThumbnail.push(rp);
     } else {
-      const thumbnail = selectBackfill(existing, rp, f.hires_backfill_eligible !== false);
-      if (thumbnail) {
-        needsThumbnail.push(rp);
-        existingThumbnails.push(thumbnail);
-      }
+      backfillCandidates.push({ path: rp, eligible: f.hires_backfill_eligible !== false, edited: existing.modified_at > existing.created_at });
     }
+  }
+  // Files edited since they were added may show an old picture, so they go before the rest.
+  for (const { path, eligible } of [...backfillCandidates.filter((c) => c.edited), ...backfillCandidates.filter((c) => !c.edited)]) {
+    const thumbnail = selectBackfill(existingMap.get(path)!, path, eligible);
+    if (!thumbnail) continue;
+    needsThumbnail.push(path);
+    existingThumbnails.push(thumbnail);
   }
 
   // Sheets from before the scan cutoff that the bridge may still process (#2022).
@@ -4888,7 +4935,17 @@ async function handleReportCheckinVerification(body: Record<string, unknown>) {
     // before the checkout is released: once "complete", a repeated report does nothing.
     if (finalHash || finalSize) {
       const assetUpdate: Record<string, unknown> = { updated_at: nowIso };
-      if (finalHash) assetUpdate.quick_hash = finalHash;
+      if (finalHash) {
+        const stored = rowOrThrow(
+          await db.from("assets").select("quick_hash").eq("id", checkout.asset_id).maybeSingle(),
+          "the checked-in file",
+        );
+        // The next scan sees this hash as already stored, so the edit must be marked here.
+        if (stored?.quick_hash && stored.quick_hash !== finalHash) {
+          Object.assign(assetUpdate, PICTURE_OUT_OF_DATE, { thumbnail_error: null, last_seen_at: nowIso });
+        }
+        assetUpdate.quick_hash = finalHash;
+      }
       if (finalSize) assetUpdate.file_size = finalSize;
       okOrThrow(await db.from("assets").update(assetUpdate).eq("id", checkout.asset_id), "the checked-in file");
     }
