@@ -1,7 +1,7 @@
 ---
-summary: Issue 2038 plan, medium severity security finding. Turn on GitHub protections for this public repository. Read its STATUS first.
+summary: Issue 2038 plan, medium severity security finding, done. GitHub scanning and private reports are on, and workflows may use only allowed, pinned actions.
 kind: plan
-status: open
+status: done
 read-when: Implementing issue 2038, or changing the code its section 5 names
 ---
 
@@ -27,7 +27,7 @@ A fresh session starts at the first open row.
 | 2 | Turn on the scanners | ✅ done | lead-only | [Every setting reads back on](https://github.com/u2giants/popdam3/issues/2038#issuecomment-8046589655). Dependabot security updates have been on since December 24, 2026, checked through the API again on December 25 |
 | 3 | Scan the full history once | ✅ done | lead-only | [No exposed credential is still valid](https://github.com/u2giants/popdam3/issues/2038#issuecomment-8045963695) |
 | 4 | Pin the remaining actions | ✅ done | helper-ok | [Pull request 2121](https://github.com/u2giants/popdam3/pull/2121). Four lines pinned to v4.4.0; `actions/checkout@v` finds nothing in `.github` |
-| 5 | Tighten workflow rights | ⬜ open | lead-only | none yet |
+| 5 | Tighten workflow rights | ✅ done | lead-only | [Each setting tested, then the real workflows on `main`](https://github.com/u2giants/popdam3/issues/2038#issuecomment-8075565164). The bridge, Windows agent, helper and search embedding publishers were tested without publishing; their next release is the final proof |
 | 6 | Cover packages and private reports | ✅ done | helper-ok | GitHub accepted `.github/dependabot.yml` and `.github/SECURITY.md`. The first run covered workflow actions, npm, pip and Docker. Its first day opened 20 grouped pull requests: 12 were closed as `main` changed the same packages, and 8 are open. A few security jobs ended without a pull request because no fixed version fits yet |
 
 ## 1. The goal
@@ -180,11 +180,11 @@ N/A: this changes repository settings and workflow references, not code that rea
 
 **Done when:**
 
-- [ ] The API shows every setting in step 2 on and the default token right as `read`.
-- [ ] No real secret in history is still valid.
-- [ ] Tests in section 10 are added and CI is green on the pull request, which is committed, pushed and merged through the normal path.
-- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
-- [ ] This STATUS table and any guide the change makes stale are updated.
+- [x] The API shows every setting in step 2 on and the default token right as `read`.
+- [x] No real secret in history is still valid.
+- [x] Tests in section 10 are added and CI is green on the pull request, which is committed, pushed and merged through the normal path.
+- [x] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
+- [x] This STATUS table and any guide the change makes stale are updated.
 
 **Risks:** An action missing from the allow-list would stop a deployment. Step 5 runs each workflow at once.
 
