@@ -1,7 +1,8 @@
 /**
  * Whose turn it is with the worker. Jobs share one worker, and a waiting job
  * saves nothing, so the age of its last save does not say whether it is stuck.
- * This remembers, in this process only, when each job last had a turn.
+ * This remembers, in this process only, which jobs have a turn now and when
+ * each job last had one.
  */
 
 /** How long one job may keep the worker while another job is ready to run. Well under STALE_RUN_MS. */
@@ -10,6 +11,20 @@ export const TURN_LENGTH_MS = 5 * 60 * 1000;
 const lastTurnAt = new Map<string, number>();
 /** The last turn of any job. Before the first one, the moment this worker started. */
 let previousTurn: { opKey: string | null; at: number } = { opKey: null, at: Date.now() };
+
+const active = new Set<string>();
+/** The jobs that have a turn right now. */
+export const activeJobs = (): ReadonlySet<string> => active;
+
+export function beginTurn(opKey: string): void {
+  if (active.has(opKey)) throw new Error(`Job already has a turn: ${opKey}`);
+  active.add(opKey);
+}
+
+export function endTurn(opKey: string): void {
+  active.delete(opKey);
+  recordTurn(opKey);
+}
 
 /** The job had the worker until now. */
 export function recordTurn(opKey: string): void {
@@ -39,6 +54,7 @@ export function ableToSaveSince(opKey: string, savedAt: number): number {
 }
 
 export function resetTurnsForTests(at = 0): void {
+  active.clear();
   lastTurnAt.clear();
   previousTurn = { opKey: null, at };
 }

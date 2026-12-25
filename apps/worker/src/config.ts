@@ -45,6 +45,10 @@ export const config = {
   // 1s gives near-instant responsiveness without significant DB load.
   pollIntervalMs: optionalInt("WORKER_POLL_INTERVAL_MS", 1_000),
 
+  // How many jobs may have a turn at the same time. 1: one after another.
+  // Lanes and conflicts still decide which jobs may run together.
+  maxConcurrentRuns: Math.max(1, optionalInt("WORKER_MAX_CONCURRENT_RUNS", 1)),
+
   // Parallel AI calls per AI tagging batch.
   // With the persistent worker (no 45s timeout) we can sustain high concurrency.
   aiBatchConcurrency: optionalInt("AI_BATCH_CONCURRENCY", 50),
