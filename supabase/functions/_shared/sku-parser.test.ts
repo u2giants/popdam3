@@ -17,7 +17,16 @@ it.each([
 ])("reads %s when ColdLion has the item", async (file, size, licensor, property) => {
   const sku = file.split("_")[0];
   items.known.add(sku);
-  expect(await parseSku(file)).toMatchObject({ sku, size_code: size, licensor_code: licensor, property_code: property, sku_sequence: "01" });
+  expect(await parseSku(file)).toMatchObject({
+    sku,
+    size_code: size,
+    licensor_code: licensor,
+    property_code: property,
+    sku_sequence: "01",
+    division_code: "CW001",
+    division_name: "POP",
+    is_licensed: true,
+  });
 });
 
 it("does not read an unknown code or an ordinary word as a SKU", async () => {
