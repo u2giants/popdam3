@@ -350,6 +350,8 @@ The cloud worker (`apps/worker/`) runs on Railway as a persistent Node.js proces
 
 **No manual step required.** Railway detects a matching push, rebuilds from `apps/worker/Dockerfile`, and replaces the running container automatically.
 
+**When you may merge a worker change:** any time, if every running job continues by itself afterwards. See [the owner ruling](decisions/2026-12-25-worker-restart-while-jobs-run.md).
+
 ### What a worker release does to a running job
 
 Railway starts the new worker first, then sends the old one a stop signal. The old worker finishes and saves the batch in progress, starts no other, writes `status: "stopped"` to `admin_config.WORKER_HEARTBEAT` and exits. Railway kills it after `drainingSeconds: 600`. The job stays `running`.
