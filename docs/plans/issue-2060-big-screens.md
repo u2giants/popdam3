@@ -1,8 +1,8 @@
 ---
 summary: "Issue 2060 plan, maintainability review rank 8 of 10. Break up the three largest screens. Read its STATUS first."
 kind: plan
-status: open
-read-when: Implementing issue 2060, or changing the code its section 5 names
+status: done
+read-when: Asking why Master Data, the style-group panel or the library toolbar is divided as it is, or how issue 2060 was proved
 ---
 
 # Plan: Break up the three largest screens (issue 2060)
@@ -13,21 +13,21 @@ Handoff: [HANDOFF.d/2026-12-24T1751Z-916-alien-claude-maintainability-plans.md](
 
 Impact rank: **8 of 10** in the maintainability review. Severity: **Medium**. Master Data, the style-group panel and the library toolbar are each one very large component, so changes are slow and hard to test.
 
-Written December 24, 2026 by Claude from the December 24, 2026 maintainability review. Plan only; nothing has been changed. Code references are to `main` at `d09e8137`. Line numbers drift, so find the named function first.
+Written December 24, 2026 by Claude from the December 24, 2026 maintainability review. Written before any change; the STATUS table shows what has since shipped. Code references are to `main` at `d09e8137`. Line numbers drift, so find the named function first.
 
 ## STATUS
 
-A fresh session starts at the first open row.
+All steps are done.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Take "find by picture" out of the toolbar | ⬜ open | helper-ok | none yet |
-| 2 | Divide the style-group panel | ⬜ open | lead-only | none yet |
-| 3 | Move Master Data's plain parts | ⬜ open | lead-only | none yet |
-| 4 | Move Master Data's stateful parts | ⬜ open | lead-only | none yet |
-| 5 | Prove it live | ⬜ open | lead-only | none yet |
+| 1 | Take "find by picture" out of the toolbar | ✅ live | helper-ok | [#2270](https://github.com/u2giants/popdam3/pull/2270), `5924e218`. The seven named cases are tested |
+| 2 | Divide the style-group panel | ✅ live | lead-only | [#2290](https://github.com/u2giants/popdam3/pull/2290), `96c7be05`. 1,419 lines to 225; both existing test files pass unedited |
+| 3 | Move Master Data's plain parts | ✅ live | lead-only | [#2383](https://github.com/u2giants/popdam3/pull/2383), `23c2ac3e`. A test compares keys, order and widths with a recorded list |
+| 4 | Move Master Data's stateful parts | ✅ live | lead-only | Saving [#2417](https://github.com/u2giants/popdam3/pull/2417), saved views [#2418](https://github.com/u2giants/popdam3/pull/2418), matching [#2419](https://github.com/u2giants/popdam3/pull/2419), bulk update and history [#2420](https://github.com/u2giants/popdam3/pull/2420), `fe1c636e`. `StylesPage.tsx` is 299 lines; 33 page tests |
+| 5 | Prove it live | ✅ done | lead-only | Both sites serve `fe1c636e`; [signed-in check](https://github.com/u2giants/popdam3/issues/2060#issuecomment-8061213865) as an administrator. A normal account was not tried live |
 
-- [ ] live proof
+- [x] live proof: [signed-in check on `fe1c636e`](https://github.com/u2giants/popdam3/issues/2060#issuecomment-8061213865), December 25, 2026
 
 ## 1. The goal
 
@@ -183,11 +183,11 @@ N/A: file upload limits, permissions and server calls do not change. The too-lar
 
 **Done when:**
 
-- [ ] Each feature listed in section 5 has its own file and test.
-- [ ] Screenshots before and after match.
-- [ ] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
-- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
-- [ ] This STATUS table and any guide the change makes stale are updated.
+- [x] Each feature listed in section 5 has its own file and test. Master Data's features are tested through the whole page, in `src/pages/StylesPage.test.tsx`.
+- [x] Screenshots before and after match. They are compared in words, because the pictures show licensed art.
+- [x] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
+- [x] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
+- [x] This STATUS table and any guide the change makes stale are updated.
 
 **Risks:** A subtle change to editing or saved views in Master Data. That screen goes last, one group at a time.
 
