@@ -4,7 +4,7 @@
 
 import { err, json } from "../http.ts";
 import { okOrThrow } from "../db-result.ts";
-import { typedServiceClient as serviceClient } from "../typed-client.ts";
+import { type Database, type TypedClient, typedServiceClient as serviceClient } from "../typed-client.ts";
 import { parseSku } from "../sku-parser.ts";
 import { deriveMetadataFromPath } from "../metadata-derivation.ts";
 import { loadAuthoritativeLicensingMaps, resolveAuthoritativeLicensing } from "../licensing-resolution.ts";
@@ -18,7 +18,11 @@ import { loadAuthoritativeLicensingMaps, resolveAuthoritativeLicensing } from ".
  */
 export const FILL_MISSING_LICENSING_MODE = "fill-missing-licensing";
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const LICENSING_COLUMNS = ["licensor_id", "licensor_code", "licensor_name", "property_id", "property_code", "property_name"] as const;
+type AssetRow = Database["public"]["Tables"]["assets"]["Row"];
+const LICENSING_COLUMNS = ["licensor_id", "licensor_code", "licensor_name", "property_id", "property_code", "property_name"] as const satisfies ReadonlyArray<
+  keyof AssetRow
+>;
+type LicensingRow = Pick<AssetRow, "id" | "filename" | "file_created_at" | "is_licensed" | typeof LICENSING_COLUMNS[number]>;
 
 export interface FillLicensingDeps {
   parse: typeof parseSku;
@@ -26,8 +30,7 @@ export interface FillLicensingDeps {
   resolve: typeof resolveAuthoritativeLicensing;
 }
 
-// deno-lint-ignore no-explicit-any
-export async function fillMissingLicensing(body: Record<string, unknown>, db: any, deps: FillLicensingDeps = {
+export async function fillMissingLicensing(body: Record<string, unknown>, db: TypedClient, deps: FillLicensingDeps = {
   parse: parseSku,
   loadMaps: loadAuthoritativeLicensingMaps,
   resolve: resolveAuthoritativeLicensing,
@@ -49,7 +52,7 @@ export async function fillMissingLicensing(body: Record<string, unknown>, db: an
   if (after) query = query.gt("id", after);
   const { data: assets, error } = await query.order("id").limit(batchSize);
   if (error) throw new Error(error.message);
-  const rows = (assets ?? []) as Record<string, unknown>[];
+  const rows = (assets ?? []) as unknown as LicensingRow[];
   if (rows.length === 0) return { ok: true, done: true, updated: 0, total: 0, nextOffset: null, unresolved_licensor: 0, unresolved_property: 0 };
 
   const parsed = await Promise.all(rows.map(async (a) => ({
