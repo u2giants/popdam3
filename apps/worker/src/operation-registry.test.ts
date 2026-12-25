@@ -18,28 +18,20 @@ const ROW = "123e4567-e89b-42d3-a456-426614174000";
 
 /** Jobs that store only the last batch's own fields. */
 const NO_COUNTER_RULE: Record<string, string> = {
-  "reprocess-metadata": "stores the last page's counts, not the run's; reported on #2105",
   "sg-embed-search": "one batch that reports the queue; there is nothing to add up",
 };
 
 /** What each kind of saved position looks like. */
 const SAVED_POSITION: Record<string, number | string> = {
-  count: 10, row: ROW, tagging: `ai1:2:${ROW}`, "row-or-folder": ROW, "stage-and-row": `counts:${ROW}`,
+  count: 10, row: ROW, "row-or-count": ROW, tagging: `ai1:2:${ROW}`, "row-or-folder": ROW, "stage-and-row": `counts:${ROW}`,
 };
 
-const NOT_LISTED = "the table says it does not continue by itself; reported on #2105";
-/** Jobs that stay interrupted after their first saved batch until someone starts them again. */
+/** Jobs that start over after an interruption. */
 const NO_RESUME_RULE: Record<string, string> = {
-  "tag-popsg-files": NOT_LISTED,
-  "propagate-group-tags": NOT_LISTED,
-  "refresh-group-metadata": NOT_LISTED,
-  "cleanup-mega-group-tags": NOT_LISTED,
-  "relink-orphaned-assets": NOT_LISTED,
-  "reconcile-style-group-stats": NOT_LISTED,
+  "cleanup-mega-group-tags": "deletes tags it picks when it runs; a later resume could delete tags added in between",
 };
 
-/** `worker` is given only where the worker, on its own, differs from a person pressing Start. */
-type ResumeExample = { job: string; position: unknown; params?: Record<string, unknown>; resumes: boolean; worker?: boolean };
+type ResumeExample = { job: string; position: unknown; params?: Record<string, unknown>; resumes: boolean };
 
 /** Also fails when a listed exception no longer applies, so the lists cannot go stale. */
 function checkEvery(part: string, exceptions: Record<string, string>, has: (job: string) => boolean): void {
@@ -79,7 +71,7 @@ test("the worker and the browser agree on what can resume", () => {
   // Read when the test runs: the worker is built from its own folder alone.
   const file = new URL("../../../src/test/fixtures/resume-positions.json", import.meta.url);
   const examples = JSON.parse(readFileSync(file, "utf8")) as ResumeExample[];
-  for (const { job, position, params, resumes, worker = resumes } of examples) {
-    assert.equal(isValidAutoResumeCursor(job, position, params), worker, `${job} from ${position}`);
+  for (const { job, position, params, resumes } of examples) {
+    assert.equal(isValidAutoResumeCursor(job, position, params), resumes, `${job} from ${position}`);
   }
 });

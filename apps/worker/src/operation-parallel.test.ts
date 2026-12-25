@@ -98,9 +98,19 @@ test("with a limit of one, jobs run one after another", async (t) => {
   assert.equal(counts[EMBED], 0);
 });
 
-for (const [why, first, second] of [["in the same lane", CLEANUP, RELINK], ["that conflicts", TAG, REPROCESS]] as const) {
+const SINGLE = "ai-tag-single-11111111-1111-4111-8111-111111111111";
+const DELETES_NEW_TAGS = [TAG, "ai-tag-untagged", "ai-tag-new", "ai-tag-groups", "ai-tag-parallel", SINGLE]
+  .flatMap((tagging) => [["that would lose new tags", CLEANUP, tagging], ["that would lose new tags", tagging, CLEANUP]] as const);
+
+for (const [why, first, second] of [
+  ["in the same lane", CLEANUP, RELINK],
+  ["that conflicts", TAG, REPROCESS],
+  ...DELETES_NEW_TAGS,
+  ["that would save a PDF result without its group", PDF, RELINK],
+  ["that would save a PDF result without its group", RELINK, PDF],
+] as const) {
   for (const status of ["running", "queued", "interrupted"] as const) {
-    test(`a job (${status}) ${why} is not started beside an active one, nor called stuck`, async (t) => {
+    test(`${second} (${status}), a job ${why}, is not started beside ${first}, nor called stuck`, async (t) => {
       const { w } = setup(t, {
         [first]: op(),
         [second]: op({ status, updated_at: iso(-20 * 60_000), ...(status === "interrupted" ? { interruption_reason_code: "gateway_timeout" } : {}) }),

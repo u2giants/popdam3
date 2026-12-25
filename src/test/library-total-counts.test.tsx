@@ -66,14 +66,6 @@ vi.mock("@/hooks/use-media-query", () => ({ useMediaQuery: () => false }));
 vi.mock("@/hooks/use-window-width", () => ({ useWindowWidth: () => 1440 }));
 vi.mock("@/hooks/use-compact-chrome", () => ({ useCompactChrome: () => false }));
 vi.mock("@/hooks/useIsAdmin", () => ({ useIsAdmin: () => ({ isAdmin: false }) }));
-vi.mock("@/components/library/LibraryTopBar", () => ({
-  default: (props: { totalAssets: number; onRefresh: () => void }) => (
-    <>
-      <button onClick={props.onRefresh}>Refresh</button>
-      <span data-testid="total-assets">{props.totalAssets}</span>
-    </>
-  ),
-}));
 vi.mock("@/components/library/PaginationBar", () => ({ default: () => null }));
 vi.mock("@/components/library/StyleGroupGrid", () => ({ default: () => null }));
 vi.mock("@/components/library/StyleGroupListView", () => ({ default: () => null }));
@@ -143,7 +135,7 @@ describe("library total counts freshness and refresh (#2203)", () => {
     expect(counts).toEqual({ ungrouped: 2, total: 2 });
   });
 
-  it("Refresh sends both counts", async () => {
+  it("staff without scan access can refresh both counts from the toolbar", async () => {
     render(
       <QueryClientProvider client={client}>
         <LibraryPage />
@@ -151,6 +143,7 @@ describe("library total counts freshness and refresh (#2203)", () => {
     );
     await flush();
     expect(counts).toEqual({ ungrouped: 1, total: 1 });
+    expect(screen.queryByRole("button", { name: "Trigger scan" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     await flush();
     expect(counts).toEqual({ ungrouped: 2, total: 2 });

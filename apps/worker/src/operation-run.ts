@@ -23,8 +23,9 @@ import {
 import { TURN_LENGTH_MS } from "./operation-turns.js";
 import { failClaimedOperation } from "./provider-submission-recovery.js";
 import { isStopping } from "./shutdown.js";
-import { db } from "./supabase.js";
+import { callRpc, db } from "./supabase.js";
 import type { BatchResult, OpState } from "./types.js";
+import { storedOperations } from "./db-values.js";
 
 const INTERRUPT_CHECK_EVERY = 10;
 /** Yield after this many batches even when no other job is ready, so the upkeep
@@ -66,7 +67,7 @@ async function stoppedByUser({ opKey, batches }: OperationRun): Promise<boolean>
     logger.warn("tick: stop-check read failed; continuing", { opKey, error: freshErr.message });
     return false;
   }
-  if (((freshConfig?.value as Record<string, OpState>) || {})[opKey]?.status === "running") return false;
+  if (storedOperations(freshConfig?.value)[opKey]?.status === "running") return false;
   logger.info("tick: op stopped by user", { opKey, batches });
   return true;
 }
@@ -176,7 +177,7 @@ async function stopOnFailure(run: OperationRun, result: BatchResult): Promise<bo
       provider_batch_id: currentState.external_job?.provider_batch_id,
     });
     const failed = await failClaimedOperation(
-      (fn, params) => db().rpc(fn, params),
+      callRpc,
       opKey,
       { ...currentState, cursor, progress },
       currentState.state_revision ?? 0,
@@ -251,7 +252,7 @@ async function turnIsOver({ opKey, batches, startedAt }: OperationRun): Promise<
     logger.warn("tick: turn check read failed; ending the turn", { opKey, error: error.message });
     return true;
   }
-  if (!anotherJobIsReady(opKey, (data?.value as Record<string, OpState>) || {})) return false;
+  if (!anotherJobIsReady(opKey, storedOperations(data?.value))) return false;
   logger.info("tick: turn over; another job is ready", { opKey, batches, turn_ms: turnMs });
   return true;
 }

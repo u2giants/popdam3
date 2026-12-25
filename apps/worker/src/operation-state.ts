@@ -12,6 +12,7 @@ import { getNextAutoResumeAt, isTransientInterruption } from "./operation-retry.
 import { db } from "./supabase.js";
 import { alertTerminalFailure, appendTerminalRun, type TerminalRun } from "./terminal-outcomes.js";
 import type { BatchResult, OpState } from "./types.js";
+import { asJson, storedOperations, type RpcArgs } from "./db-values.js";
 
 export const CONFIG_KEY = "BULK_OPERATIONS";
 /**
@@ -208,15 +209,15 @@ export async function guardedPersistOpState(
   opState: OpState,
   options: { expectedRevision: number; submissionOwner?: string; leaseSeconds?: number },
 ) {
-  const params: Record<string, unknown> = {
+  const params: RpcArgs<"update_bulk_operation"> = {
     p_op_key: opKey,
-    p_op_state: opState,
+    p_op_state: asJson(opState),
     p_only_if_status: "running",
     p_expected_revision: options.expectedRevision,
   };
   if (options.submissionOwner) params.p_submission_owner = options.submissionOwner;
   if (options.leaseSeconds) params.p_lease_seconds = options.leaseSeconds;
-  const { data, error } = await db().rpc("update_bulk_operation", params);
+  const { data, error }: { data: unknown; error: { message: string } | null } = await db().rpc("update_bulk_operation", params);
   if (error) throw new Error(`Protected operation save failed: ${error.message}`);
   if (!isGuardedEnvelope(data)) throw new Error("Protected operation save returned no proof");
   return data;
@@ -231,9 +232,9 @@ export async function persistOpState(
     ? { onlyIfRunning: onlyIfRunningOrOptions }
     : onlyIfRunningOrOptions;
   const client = db();
-  const params: Record<string, unknown> = {
+  const params: RpcArgs<"update_bulk_operation"> = {
     p_op_key: opKey,
-    p_op_state: opState,
+    p_op_state: asJson(opState),
   };
   if (options.onlyIfRunning) {
     params.p_only_if_status = "running";
@@ -267,7 +268,7 @@ export async function persistOpState(
   // hardcoded "running") is what lets an applied terminal save return true so
   // its outcome row is recorded; a concurrent user Stop leaves a different
   // status and still correctly reads as refused (#863).
-  const allOps = data as Record<string, OpState>;
+  const allOps = storedOperations(data);
   return allOps[opKey]?.status === opState.status;
 }
 

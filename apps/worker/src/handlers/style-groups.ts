@@ -16,6 +16,7 @@ import { db, type DB } from "../supabase.js";
 import { logger } from "../logger.js";
 import type { BatchResult, OpState } from "../types.js";
 import { linkLateJoinCharacters } from "./late-join-characters.js";
+import { orNull } from "../db-values.js";
 
 const STATE_KEY = "REBUILD_STYLE_GROUPS_STATE";
 const DEFAULT_CLEAR_BATCH = 1000;
@@ -395,7 +396,7 @@ async function handleRebuildStyleGroupsWithClient(opState: OpState, client: DB):
       let rpcErr: unknown;
       try {
         const res = await client.rpc("clear_style_group_batch", {
-          p_last_id: state.last_asset_id ?? null,
+          p_last_id: orNull(state.last_asset_id ?? null),
           p_batch_size: batchSize,
         });
         rpcResult = res.data;
@@ -617,7 +618,7 @@ async function handleRebuildStyleGroupsWithClient(opState: OpState, client: DB):
     let rpcErr: unknown;
     try {
       const res = await client.rpc("reconcile_style_group_stats_batch", {
-        p_cursor: cursor,
+        p_cursor: orNull(cursor),
         p_batch_size: batchSize,
         p_sub: sub,
       });
@@ -729,7 +730,7 @@ export async function handleReconcileStyleGroupStats(opState: OpState): Promise<
   let rpcErr: unknown;
   try {
     const res = await client.rpc("reconcile_style_group_stats_batch", {
-      p_cursor: cursor,
+      p_cursor: orNull(cursor),
       p_batch_size: batchSize,
       p_sub: sub,
     });
@@ -805,7 +806,7 @@ export async function handleCleanupMegaGroupTags(opState: OpState): Promise<Batc
   const minGroupSize = (opState.params?.min_group_size as number) || 50;
 
   const { data: rpcResult, error: rpcErr } = await client.rpc("cleanup_mega_group_tags_batch", {
-    p_cursor: cursor,
+    p_cursor: orNull(cursor),
     p_batch_size: 5,
     p_min_group_size: minGroupSize,
   });

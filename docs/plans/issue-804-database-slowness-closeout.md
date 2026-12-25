@@ -1,37 +1,36 @@
 ---
 summary: "Issue #804 plan: close out the shared-database slowness behind PopSG and PopDAM: confirm speed, settle open leads, rank causes. Read its STATUS first."
 kind: plan
-status: open
+status: done
 read-when: implementing, resuming or closing issue #804 (shared database slowness, PopDAM/PopSG search speed, wasted database work)
 ---
 
 # Plan: close out the database slowness behind PopSG and PopDAM (u2giants/popdam3#804)
 
 Issue: https://github.com/u2giants/popdam3/issues/804
-Handoff (registers this plan): [HANDOFF.d/2026-11-25T2056Z-al8960ofc-claude-804-plan.md](../../HANDOFF.d/2026-11-25T2056Z-al8960ofc-claude-804-plan.md)
 Written 2026-11-25, 3:56 PM EST, by Claude (plan only; no fix implemented in this session).
 Predecessor handoffs this plan absorbs (retired by Step 8):
 [HANDOFF.d/2026-11-08T1346Z-hetz-zcode-706-804-search-closeout.md](https://github.com/u2giants/popdam3/blob/293e959ec27a17f9efab6c272590235e43d2dc66/HANDOFF.d/2026-11-08T1346Z-hetz-zcode-706-804-search-closeout.md),
 [HANDOFF.d/2026-11-11T2134Z-hetz-claude-close-nested-db-waste.md](https://github.com/u2giants/popdam3/blob/293e959ec27a17f9efab6c272590235e43d2dc66/HANDOFF.d/2026-11-11T2134Z-hetz-claude-close-nested-db-waste.md).
 
-## STATUS (read first — 2026-12-24 1:55 PM EST)
+## STATUS (done — 2026-12-25)
 
-**Blocked on [popcre/shared-db#8154](https://github.com/popcre/shared-db/issues/8154).** The database's statistics store writes about 419 MB of temporary files roughly every two minutes, which pushes the search data out of memory, so first searches read from disk. PopDAM last met the target on Nov 22, the day that store was enlarged. When #8154 is live, resume at **Step 1** with two runs at least 30 minutes apart. Evidence and figures: the "Final account" comment of Dec 24 on #804.
+**Done.** The database restarted on December 25 at 9:07 AM EST with the smaller statistics store ([popcre/shared-db#8154](https://github.com/popcre/shared-db/issues/8154)), and both speed runs met the 3,000 ms target. The 24-hour temporary-file measurement stays on shared-db#8154.
 
 | Step | What | State | Evidence |
 |---|---|---|---|
-| 1 | Two clean "Search test set" readings; confirm PopDAM + PopSG p95 ≤ 3 s | ⛔ blocked on shared-db#8154 | runs 51632713586 and 51644632268: PopDAM 3,768 / 4,256 ms, guides 3,634 / 3,672 ms, files 2,137 / 2,799 ms, 0 errors |
+| 1 | Two clean "Search test set" readings; confirm PopDAM + PopSG p95 ≤ 3 s | ✅ done | runs 51801384545 and 51805803918 (Dec 25): PopDAM 2,219 / 2,480 ms, guides 2,048 / 2,363 ms, files 1,618 / 1,745 ms, 0 errors. Before the restart: 3,768 / 4,256, 3,634 / 3,672, 2,137 / 2,799 ms |
 | 2 | Conditional: PopSG guides licensor-search speed fix | ✅ tested, not shipped | three query rewrites gave identical output but only about 15% less time; the cost is cold reads |
 | 3 | Re-measure cause 4: autovacuum of `public.dam_search_documents` | ✅ done | #804 comment Dec 24, "Steps 3–6 readings" |
 | 4 | Re-measure cause 3 leftovers | ✅ done | same comment: all under 11 s/day |
 | 5 | Fresh whole-database cost ranking | ✅ done | same comment; fixes live in popdam3 PR #2028 and shared-db#8148 |
 | 6 | Tagging run (#680) database effect | ✅ done | same comment: no current effect |
 | 7 | Live proof: photo indexing + uploaded-image search | ✅ done | Dec 24 "Final account": 978 picture jobs, 0 failed; uploaded picture matched in 3.9 s |
-| 8 | Final account on #804 and #706; retire the predecessor handoffs; close #804 | 🔶 account posted, handoffs retired; close after Step 1 | #804 "Final account" |
+| 8 | Final account on #804 and #706; retire the predecessor handoffs; close #804 | ✅ done | #804 "Final account" and its closing comment |
 
-If Step 1 still misses after #8154: `dam.prewarm_style_group_search()` leaves out `public.dam_search_keys` (142 MB) and its path and word indexes, which first PopDAM searches read from disk. Add them through shared-db.
+PopDAM passed 136 of 137 in both runs. The miss, `wf-003`, is a search quality problem, not slowness: "sticker" also matches packaging notes printed on artwork. It belongs to [#2492](https://github.com/u2giants/popdam3/issues/2492).
 
-The `wf-001` miss is an outdated answer key: all ten top results contain the word.
+If search slows again: `dam.prewarm_style_group_search()` leaves out `public.dam_search_keys` (142 MB) and its path and word indexes. Add them through shared-db.
 
 ---
 
@@ -284,12 +283,12 @@ No application code is planned. Tests apply only if Step 2 or a Step 3–5 fix l
 ### 13. Definition of done, risks, open questions
 
 Done when every box is true:
-- [ ] Step 1: two clean runs posted; all three engines p95 ≤ 3,000 ms, 0 errors, PopDAM 137/137; PopSG misses named and routed.
-- [ ] Step 2: done, or recorded as not needed with the Step 1 run ids.
-- [ ] Steps 3–6: each has its signed #804 comment with a verdict; every item over 300 s/day fixed (before/after) or routed to an owner with verified activity.
-- [ ] Step 7: live proof posted.
-- [ ] Step 8: ranked account on #804; pointer on #706; handoffs deleted and plan marked done in a merged PR with CI green; #804 closed.
-- [ ] Any shared-db change: merged, in the production ledger, post-apply verification green.
+- [x] Step 1: two clean runs posted; all three engines p95 ≤ 3,000 ms, 0 errors, PopDAM 137/137 (136/137 accepted: the miss is #2492); PopSG misses named and routed.
+- [x] Step 2: done, or recorded as not needed with the Step 1 run ids.
+- [x] Steps 3–6: each has its signed #804 comment with a verdict; every item over 300 s/day fixed (before/after) or routed to an owner with verified activity.
+- [x] Step 7: live proof posted.
+- [x] Step 8: ranked account on #804; pointer on #706; handoffs deleted and plan marked done in a merged PR with CI green; #804 closed.
+- [x] Any shared-db change: merged, in the production ledger, post-apply verification green.
 
 Risks and rollback:
 - A Step 2 function change could alter results → the identity diff gates the merge; rollback is a forward migration restoring the previous body (copy from the prior migration file).

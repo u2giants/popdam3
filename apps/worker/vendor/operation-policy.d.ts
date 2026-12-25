@@ -1,13 +1,13 @@
 // GENERATED from supabase/functions/_shared/operation-policy.d.ts by scripts/sync-shared-copies.mjs. Do not edit.
-export type OperationPosition = "count" | "row" | "tagging" | "row-or-folder" | "stage-and-row";
+export type OperationPosition = "count" | "row" | "row-or-count" | "tagging" | "row-or-folder" | "stage-and-row";
 export interface OperationDefinition {
   readonly name: string;
   readonly lane: string;
   readonly position: OperationPosition;
   /** The parameter that gives the job a list to work through; it then saves a number. */
   readonly listParam?: string;
-  /** Left out: the worker continues an interrupted run by itself. "by-hand": only when a person starts it. "never": it starts over. */
-  readonly resume?: "by-hand" | "never";
+  /** "never": an interrupted run starts over. Left out: it continues, by itself after a passing fault. */
+  readonly resume?: "never";
   readonly batchesPerTurn?: number;
   readonly progressResetsRetries?: boolean;
   readonly conflicts?: readonly string[];

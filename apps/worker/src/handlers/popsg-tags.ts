@@ -11,6 +11,7 @@
 import { db } from "../supabase.js";
 import { logger } from "../logger.js";
 import type { BatchResult, OpState } from "../types.js";
+import { asJson, orNull } from "../db-values.js";
 
 export const POPSG_TAG_RULE_VERSION = "deterministic-v2";
 const BATCH_SIZE = 200;
@@ -570,7 +571,7 @@ async function processBatch(
 ): Promise<BatchResult> {
   const client = db();
   const { data, error } = await client.rpc("get_style_guide_deterministic_tag_batch_v2", {
-    p_after_id: afterId,
+    p_after_id: orNull(afterId),
     p_limit: batchSize,
     p_rebuild: rebuild,
   });
@@ -613,7 +614,7 @@ async function processBatch(
         "replace_style_guide_deterministic_tags",
         {
           p_file_id: file.id,
-          p_tags: tags,
+          p_tags: asJson(tags),
           p_input_fingerprint: file.input_fingerprint,
           p_rule_version: POPSG_TAG_RULE_VERSION,
         },
@@ -664,6 +665,8 @@ export async function handlePopSGFileTags(opState: OpState): Promise<BatchResult
   if (!deterministic.ok || !deterministic.done) return deterministic;
 
   const consensus = await processConsensusBatch(null);
+  // Reported as failed, so this batch is repeated whole and counted once.
+  if (!consensus.ok) return consensus;
   return {
     ...deterministic,
     done: consensus.done,
@@ -675,7 +678,7 @@ export async function handlePopSGFileTags(opState: OpState): Promise<BatchResult
 
 async function processConsensusBatch(afterKey: string | null): Promise<BatchResult> {
   const { data, error } = await db().rpc("refresh_style_guide_folder_consensus_batch", {
-    p_after_key: afterKey,
+    p_after_key: orNull(afterKey),
     p_limit_folders: 100,
     p_rule_version: "folder-consensus-v1",
   });

@@ -4,10 +4,11 @@ import { withDependencyTimeout, CONFIG_READ_TIMEOUT_MS } from "./bounded-depende
 import { DEFINITIVE_REJECTION_STATUSES, DefinitiveBatchRejectionError } from "./batch-submission-error.js";
 import { isGuardedEnvelope, type BulkOperationWriteEnvelope } from "./operation-lease.js";
 import type { OpState } from "./types.js";
+import { asJson, orNull, type RpcArgs, type RpcName } from "./db-values.js";
 
 /** Minimal service-role RPC surface, injectable so the contract can be tested. */
 export type RpcCall = (
-  fn: string,
+  fn: RpcName,
   params: Record<string, unknown>,
 ) => PromiseLike<{ data: unknown; error: { message: string; code?: string } | null }>;
 
@@ -73,9 +74,9 @@ export async function resetSubmissionLease(
     p_submission_owner: receipt.submissionOwner,
     p_lease_token: receipt.leaseToken,
     p_reason: reason,
-    p_http_status: httpStatus,
-    p_provider_error: providerError,
-  });
+    p_http_status: orNull(httpStatus),
+    p_provider_error: orNull(providerError && asJson(providerError)),
+  } satisfies RpcArgs<"reset_bulk_operation_submission_lease">);
   if (isMissingRpcError(reset.error)) throw new ResetContractUnavailableError();
   if (reset.error) throw new Error(`Submission lease reset refused: ${reset.error.message}`);
   const envelope = reset.data as Record<string, unknown> | null;
@@ -175,10 +176,10 @@ async function persistResetFailure(
   };
   const saved = await rpc("update_bulk_operation", {
     p_op_key: opKey,
-    p_op_state: failedState,
+    p_op_state: asJson(failedState),
     p_only_if_status: "running",
     p_expected_revision: stateRevision,
-  });
+  } satisfies RpcArgs<"update_bulk_operation">);
   if (saved.error) throw new Error(`Protected operation save failed: ${saved.error.message}`);
   if (!isGuardedEnvelope(saved.data) || !(saved.data as BulkOperationWriteEnvelope).ok) {
     throw new Error(`Protected ${reasonCode} save refused: ${isGuardedEnvelope(saved.data) ? saved.data.reason : "no proof"}`);
@@ -264,10 +265,10 @@ export async function failClaimedOperation(
   delete (failedState as { transient_prepared_batch?: unknown }).transient_prepared_batch;
   const saved = await rpc("update_bulk_operation", {
     p_op_key: opKey,
-    p_op_state: failedState,
+    p_op_state: asJson(failedState),
     p_only_if_status: "running",
     p_expected_revision: revision,
-  });
+  } satisfies RpcArgs<"update_bulk_operation">);
   if (saved.error) throw new Error(`Protected operation save failed: ${saved.error.message}`);
   if (!isGuardedEnvelope(saved.data) || !(saved.data as BulkOperationWriteEnvelope).ok) {
     throw new Error(`Protected ${reasonCode} failure save refused: ${isGuardedEnvelope(saved.data) ? saved.data.reason : "no proof"}`);
@@ -366,7 +367,7 @@ export async function persistAcceptedProviderAcknowledgement(
     const offered: OpState = { ...current, status: ack.submitted.status, cursor: ack.submitted.cursor, progress: ack.submitted.progress, external_job: job, updated_at: new Date(now()).toISOString() };
     ack.attempts++;
     let result;
-    try { result = await withDependencyTimeout("Accepted acknowledgement save", rpc("update_bulk_operation", { p_op_key: ack.opKey, p_op_state: offered, p_only_if_status: "running", p_expected_revision: current.state_revision ?? 0 }), dependencyTimeoutMs); }
+    try { result = await withDependencyTimeout("Accepted acknowledgement save", rpc("update_bulk_operation", { p_op_key: ack.opKey, p_op_state: asJson(offered), p_only_if_status: "running", p_expected_revision: current.state_revision ?? 0 } satisfies RpcArgs<"update_bulk_operation">), dependencyTimeoutMs); }
     catch { return { saved: false, reason: "acknowledgement_save_unknown" }; }
     if (result.error || !isGuardedEnvelope(result.data) || !Number.isSafeInteger(result.data.state_revision) || result.data.state_revision < 0) return { saved: false, reason: "acknowledgement_save_unknown" };
     const envelope = result.data;
