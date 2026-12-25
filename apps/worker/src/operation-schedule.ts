@@ -11,6 +11,7 @@ import { conflictsFor, getOperationLane } from "../../../supabase/functions/_sha
 import { maybeQueueAutoTagging } from "./auto-tag-new.js";
 import { withDependencyTimeout } from "./bounded-dependency.js";
 import { maybeSuggestCharacters } from "./handlers/character-prefill.js";
+import { maybeFillLateLicensing } from "./handlers/late-licensing.js";
 import { processPendingPopSGTags } from "./handlers/popsg-tags.js";
 import { maybeMirrorSeaDrive } from "./handlers/seadrive-mirror.js";
 import { logger } from "./logger.js";
@@ -91,6 +92,7 @@ export async function runMaintenance(): Promise<void> {
     logger.warn("tick: automatic new-file tagging check failed; continuing", { error: String(error) });
   }
   maybeSuggestCharacters();
+  maybeFillLateLicensing();
 }
 
 /**

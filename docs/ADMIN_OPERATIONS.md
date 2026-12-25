@@ -236,6 +236,10 @@ non-deleted assets whose `licensor_id` is NULL and writes only licensing columns
 on `licensor_id` and every written column still being NULL, so concurrent writers win. Use it after new licensor/property codes land in master data. The worker runs it when
 `BULK_OPERATIONS["reprocess-metadata"].params.mode` is `"fill-missing-licensing"`.
 
+Optional `created_after` (a date) limits the fill to newer files. The worker runs that form by itself every 3 hours over
+the last 45 days (`apps/worker/src/handlers/late-licensing.ts`), because artwork often arrives before ColdLion has the
+item. The nightly Style Group rebuild then copies the licensor and property to the group.
+
 ### `backfill-sku-names`
 Fills in licensor/property code names from lookup tables for assets and style_groups. Processes 500 records per iteration, maximum 10,000 total.
 
