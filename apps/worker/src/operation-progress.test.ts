@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mergeProgress } from "./operation-progress.js";
+import { buildResultMessage, mergeProgress } from "./operation-progress.js";
 import type { BatchResult } from "./types.js";
 
 // Characterization tests: they pin what mergeProgress stores TODAY for every
@@ -699,3 +699,12 @@ for (const key of ALL_LABELS) {
     assert.deepStrictEqual(batch, batchBefore);
   });
 }
+
+test("backfill-sku-names: adds up files checked, files updated and groups updated", () => {
+  const key = "backfill-sku-names";
+  const first = merge(key, {}, { assets_checked: 500, assets_updated: 2, groups_updated: 1, nextOffset: UUID });
+  assert.deepStrictEqual(first, { assets_checked: 500, assets_updated: 2, groups_updated: 1 });
+  const total = merge(key, first, { assets_checked: 40, assets_updated: 0, groups_updated: 3 });
+  assert.deepStrictEqual(total, { assets_checked: 540, assets_updated: 2, groups_updated: 4 });
+  assert.equal(buildResultMessage(key, total), "Checked 540 files. Filled in names on 2 files and 4 style groups.");
+});

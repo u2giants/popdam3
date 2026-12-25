@@ -152,6 +152,7 @@ const PROGRESS_RULES: Record<string, Record<string, Rule>> = {
   "erp-classify": { classified: add, failed: add, skipped_unclassifiable: add, total: add },
   "cleanup-mega-group-tags": { groups_processed: add, tags_deleted: add, characters_deleted: add, metadata_cleared: add },
   "relink-orphaned-assets": { relinked: add, errors: add },
+  "backfill-sku-names": { assets_checked: add, assets_updated: add, groups_updated: add },
   "tag-popsg-files": {
     processed: add,
     tags_written: add,
@@ -317,6 +318,8 @@ export function buildResultMessage(opKey: string, progress: Record<string, unkno
       return `Cleaned ${progress.groups_processed || 0} mega-groups: ${progress.tags_deleted || 0} tags deleted, ${progress.characters_deleted || 0} characters removed, ${progress.metadata_cleared || 0} assets metadata cleared`;
     case "relink-orphaned-assets":
       return `Relinked ${progress.relinked || 0} orphaned assets${progress.errors ? `, ${progress.errors} errors` : ""}`;
+    case "backfill-sku-names":
+      return `Checked ${progress.assets_checked || 0} files. Filled in names on ${progress.assets_updated || 0} files and ${progress.groups_updated || 0} style groups.`;
     case "tag-popsg-files":
       return `Tagged ${progress.processed || 0} PopSG files with ${progress.tags_written || 0} direct relationships and ${progress.consensus_relationships || 0} folder-consensus relationships. ${progress.failed || 0} failed.`;
     case "embed-dam-search":
