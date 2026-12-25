@@ -1,0 +1,143 @@
+import { describe, expect, it } from "vitest";
+import { type FollowColdlionDeps, followColdlionLicensing } from "./follow-coldlion.ts";
+
+type Row = Record<string, unknown>;
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+
+function fakeDb(tables: Record<string, Row[]>, opts: { failTable?: string; beforeWrite?: () => void } = {}) {
+  const writes: { table: string; ids: unknown[] }[] = [];
+  const from = (table: string) => {
+    const filters: ((r: Row) => boolean)[] = [];
+    let values: Row | null = null;
+    let limit = Infinity;
+    const where = (f: (r: Row) => boolean) => (filters.push(f), chain);
+    const chain: Record<string, unknown> = {
+      select: () => chain,
+      update: (v: Row) => (values = v, chain),
+      eq: (c: string, v: unknown) => where((r) => r[c] === v),
+      is: (c: string, v: unknown) => where((r) => r[c] === v),
+      gt: (c: string, v: string) => where((r) => String(r[c]) > v),
+      in: (c: string, v: unknown[]) => where((r) => v.includes(r[c])),
+      order: () => chain,
+      limit: (n: number) => (limit = n, chain),
+      then: (resolve: (v: unknown) => void) => {
+        if (values && opts.failTable === table) return resolve({ data: null, error: { message: "boom" } });
+        if (values) opts.beforeWrite?.();
+        const hit = tables[table].filter((r) => filters.every((f) => f(r))).slice(0, limit);
+        if (values) {
+          hit.forEach((r) => Object.assign(r, values));
+          writes.push({ table, ids: hit.map((r) => r.id) });
+        }
+        resolve({ data: hit.map((r) => ({ ...r })), error: null });
+      },
+    };
+    return chain;
+  };
+  return { db: { from } as never, writes };
+}
+
+const answer = {
+  is_licensed: true,
+  licensor_id: "NEW-L",
+  licensor_code: "L",
+  licensor_name: "Lic",
+  property_id: "NEW-P",
+  property_code: "P",
+  property_name: "Prop",
+};
+const deps = (bySku: Record<string, Row>): FollowColdlionDeps => ({
+  loadMaps: (async () => ({})) as never,
+  resolve:
+    (async (_db: unknown, _l: boolean, item: { sku: string }) => bySku[item.sku] ?? { is_licensed: null, licensor_id: null, property_id: null }) as never,
+});
+const product = (n: number, sku: string, extra: Row = {}): Row => ({
+  id: id(n),
+  sku,
+  division_code: "SP001",
+  is_licensed: true,
+  licensor_id: "OLD-L",
+  property_id: "OLD-P",
+  ...extra,
+});
+const file = (n: number, extra: Row = {}): Row => ({
+  id: id(n),
+  style_group_id: id(1),
+  is_deleted: false,
+  sku: "SKU1",
+  licensor_id: "OLD-L",
+  property_id: "OLD-P",
+  ...extra,
+});
+
+describe("followColdlionLicensing", () => {
+  it("writes the product first, then only its own files", async () => {
+    const tables = {
+      style_groups: [product(1, "SKU1")],
+      assets: [
+        file(11),
+        file(12, { licensor_id: null, property_id: null }),
+        file(13, { sku: "OTHER" }),
+        file(14, { sku: null, licensor_id: null, property_id: null }),
+        file(15, { sku: null }),
+        file(16, { is_deleted: true }),
+        file(17, { licensor_id: "NEW-L", property_id: "NEW-P" }),
+      ],
+    };
+    const { db, writes } = fakeDb(tables);
+    expect(await followColdlionLicensing({}, db, deps({ SKU1: answer }))).toMatchObject({ done: true, updated: 1, files_updated: 3 });
+    expect(writes).toEqual([{ table: "style_groups", ids: [id(1)] }, { table: "assets", ids: [id(11), id(12), id(15)] }]);
+    expect(tables.style_groups[0]).toMatchObject({ property_id: "NEW-P", property_name: "Prop" });
+    expect(tables.assets[2]).toMatchObject({ licensor_id: "OLD-L" });
+  });
+
+  it("leaves a product alone when ColdLion agrees, is silent, says unlicensed or has no property", async () => {
+    const { db, writes } = fakeDb({
+      style_groups: [
+        product(1, "SAME", { licensor_id: "NEW-L", property_id: "NEW-P" }),
+        product(2, "GONE"),
+        product(3, "GENERIC"),
+        product(4, "HALF"),
+      ],
+      assets: [file(11)],
+    });
+    const out = await followColdlionLicensing(
+      {},
+      db,
+      deps({ SAME: answer, GENERIC: { is_licensed: false, licensor_id: null, property_id: null }, HALF: { ...answer, property_id: null } }),
+    );
+    expect(out).toMatchObject({ updated: 0, total: 4 });
+    expect(writes).toEqual([]);
+  });
+
+  it("fills a product that has no licensing yet", async () => {
+    const { db } = fakeDb({ style_groups: [product(1, "SKU1", { is_licensed: false, licensor_id: null, property_id: null })], assets: [] });
+    expect(await followColdlionLicensing({}, db, deps({ SKU1: answer }))).toMatchObject({ updated: 1 });
+  });
+
+  it("loses to a concurrent change and does not touch the files", async () => {
+    const tables = { style_groups: [product(1, "SKU1")], assets: [file(11)] };
+    const { db } = fakeDb(tables, {
+      beforeWrite: () => {
+        tables.style_groups[0].property_id = "SOMEONE";
+      },
+    });
+    expect(await followColdlionLicensing({}, db, deps({ SKU1: answer }))).toMatchObject({ updated: 0 });
+    expect(tables.assets[0].property_id).toBe("OLD-P");
+  });
+
+  it("pages by id and writes files in chunks", async () => {
+    const style_groups = Array.from({ length: 101 }, (_, i) => product(i + 1, `SKU${i + 1}`));
+    const assets = Array.from({ length: 45 }, (_, i) => file(1000 + i));
+    const { db, writes } = fakeDb({ style_groups, assets });
+    const first = await followColdlionLicensing({}, db, deps({ SKU1: answer, SKU101: answer }));
+    expect(first).toMatchObject({ done: false, nextOffset: id(100), updated: 1, files_updated: 45 });
+    expect(writes.filter((w) => w.table === "assets").map((w) => w.ids.length)).toEqual([20, 20, 5]);
+    expect(await followColdlionLicensing({ after_id: id(100) }, db, deps({ SKU101: answer }))).toMatchObject({ done: true, updated: 1 });
+  });
+
+  it("reports a failed write and refuses a bad cursor", async () => {
+    const { db } = fakeDb({ style_groups: [product(1, "SKU1")], assets: [file(11)] }, { failTable: "assets" });
+    await expect(followColdlionLicensing({}, db, deps({ SKU1: answer }))).rejects.toThrow(/SKU1: boom/);
+    await expect(followColdlionLicensing({ after_id: "x" }, db, deps({}))).rejects.toThrow(/UUID/);
+  });
+});

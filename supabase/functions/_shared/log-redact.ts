@@ -37,7 +37,7 @@ export function redactLogText(text: string): string {
     .replace(/(https?:\/\/[^\s?#"()]+)[?#][^\s"()]*/g, "$1")
     .replace(/: "[^"]*("|$)/g, ': "<hidden>"')
     .replace(/"[^]*"(\.\.\.)? is not valid JSON/g, '"<hidden>" is not valid JSON')
-    .replace(/=\([^)]*\)/g, "=(<hidden>)");
+    .replace(/=\([^)]*(\)|$)/g, "=(<hidden>)");
 }
 
 /**
