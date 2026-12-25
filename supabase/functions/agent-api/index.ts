@@ -4393,6 +4393,14 @@ async function handleCompletePdfTextSample(body: Record<string, unknown>, agentI
     ocr_engine: (r.ocr_engine as string) || null,
   }));
 
+  // An agent reports every file it was asked for. Any other results are late, from a request
+  // that was reset or taken over, and must not replace newer text or end the current request.
+  const request = await heldBy(db, { id: agentId }, "PDF_TEXT_SAMPLE");
+  const asked = request ? sampleValues(request, "id") : new Set<string>();
+  if (!request || new Set(rows.map((row) => row.asset_id)).size !== asked.size || !rows.every((row) => row.asset_id !== null && asked.has(row.asset_id))) {
+    return json({ ok: true, ignored: true, reason: "not_the_held_request" });
+  }
+
   // Use the bulk RPC which bypasses the per-row trigger, then calls
   // parse_pdf_files_used once per asset — avoids statement-timeout on 25 rows.
   const { error } = await db.rpc("bulk_insert_pdf_text_samples", { p_rows: rows });
@@ -4401,14 +4409,7 @@ async function handleCompletePdfTextSample(body: Record<string, unknown>, agentI
     return err(`Insert failed: ${error.message}`, 500);
   }
 
-  // Results about other files are stored, but do not end the request the agent holds now.
-  const request = await heldBy(db, { id: agentId }, "PDF_TEXT_SAMPLE");
-  if (request) {
-    const asked = sampleValues(request, "id");
-    if (rows.every((row) => row.asset_id !== null && asked.has(row.asset_id))) {
-      await finish(db, request, { id: agentId }, { result: { count: rows.length } });
-    }
-  }
+  await finish(db, request, { id: agentId }, { result: { count: rows.length } });
 
   console.log(`[complete-pdf-text-sample] Stored ${rows.length} results`);
   return json({ ok: true });
