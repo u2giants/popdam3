@@ -18,6 +18,7 @@ import { tick } from "./operation-loop.js";
 import { maybeEmbedPendingSearchDocuments } from "./handlers/embed-search.js";
 import { maybeAutoStartErpClassify } from "./handlers/erp-auto-classify.js";
 import { withDependencyTimeout } from "./bounded-dependency.js";
+import { installCrashHandlers } from "./crash.js";
 import { saveHeldAcknowledgements } from "./operation-submission.js";
 import { isStopping, requestStop, sleepUnlessStopping } from "./shutdown.js";
 import { waitForPreviousWorker } from "./worker-handover.js";
@@ -32,20 +33,22 @@ function shutdown(signal: string) {
 process.on("SIGTERM", () => shutdown("SIGTERM"));
 process.on("SIGINT", () => shutdown("SIGINT"));
 
-// Timeout wrappers (withDependencyTimeout) abandon still-running work, so a
-// late rejection or throw from that work must not kill the polling loop.
-process.on("unhandledRejection", (reason) => {
-  logger.error("worker: unhandled promise rejection (loop kept alive)", {
-    error: reason instanceof Error ? reason.message : String(reason),
-    stack: reason instanceof Error ? reason.stack : undefined,
-  });
-});
-process.on("uncaughtException", (err) => {
-  logger.error("worker: uncaught exception (loop kept alive)", {
-    error: err.message,
-    stack: err.stack,
-  });
-});
+let savedBeforeExit: Promise<void> | undefined;
+/** Runs once: after a crash the main loop may also reach its end while the crash handler saves. */
+function saveBeforeExit(): Promise<void> {
+  return (savedBeforeExit ??= saveOwnState());
+}
+
+/** Save what only this process knows, before it ends for any reason. */
+async function saveOwnState(): Promise<void> {
+  flushOpenRouterCallLog(Date.now(), true);
+  await saveHeldAcknowledgements().catch((e) => logger.error("worker: held acknowledgement save failed", { error: String(e) }));
+  await withDependencyTimeout("provider health flush", flushProviderHealth()).catch(() => undefined);
+  await withDependencyTimeout("worker stopped report", reportWorkerStopped())
+    .catch((e) => logger.warn("worker: stopped report failed; the next worker waits until this one has been silent", { error: String(e) }));
+}
+
+installCrashHandlers(saveBeforeExit);
 
 async function main() {
   logger.info("worker: starting", {
@@ -69,7 +72,7 @@ async function main() {
   await waitForPreviousWorker();
   if (isStopping()) {
     logger.info("worker: shutdown complete");
-    process.exit(0);
+    process.exit();
   }
   // A bulk operation runs inline inside tick(), so the loop-top heartbeat write
   // can stay unwritten for the whole operation and trip the 5-minute production
@@ -100,15 +103,11 @@ async function main() {
     await sleepUnlessStopping(config.pollIntervalMs);
   }
 
-  flushOpenRouterCallLog(Date.now(), true);
-  await withDependencyTimeout("provider health flush", flushProviderHealth()).catch(() => undefined);
-  await saveHeldAcknowledgements().catch((e) => logger.error("worker: held acknowledgement save failed", { error: String(e) }));
   heartbeatTimer.stop();
-  await withDependencyTimeout("worker stopped report", reportWorkerStopped())
-    .catch((e) => logger.warn("worker: stopped report failed; the next worker waits until this one has been silent", { error: String(e) }));
+  await saveBeforeExit();
   logger.info("worker: shutdown complete");
   // Abandoned work may still hold the process open past the drain time.
-  process.exit(0);
+  process.exit();
 }
 
 main().catch((e) => {
