@@ -105,7 +105,14 @@ import { parseCrawlSeenCount, parseCrawlUpsertIds } from "../_shared/sg-crawl-re
 import { failExhaustedSgRenderJobs, persistSgRenderCompletion, SG_RENDER_MAX_ATTEMPTS } from "../_shared/sg-render-completion.ts";
 import { admitOldSheets, isBeforeScanCutoff } from "../_shared/old-sheets.ts";
 import { assignStyleGroup, isStrayFile, STYLE_GROUP_ASSIGNMENT_COLUMNS, unassignStyleGroup } from "../_shared/style-group-assignment.ts";
-import { AI_INHERITANCE_COLUMNS, inheritedAiFields, RETIRED_STALE_MARKER, revivalSeenAt, staleRetirementRefusal } from "../_shared/stale-asset-retirement.ts";
+import {
+  AI_INHERITANCE_COLUMNS,
+  inheritedAiFields,
+  RETIRED_STALE_MARKER,
+  type RetirementIdentity,
+  revivalSeenAt,
+  staleRetirementRefusal,
+} from "../_shared/stale-asset-retirement.ts";
 import { findArtworkCopies, IDENTITY_COLUMNS } from "../_shared/surviving-copy.ts";
 import { storeDirBrowseReport } from "../_shared/dir-browse-report.ts";
 import { handleRetireMissingAssets } from "../_shared/retire-missing-handler.ts";
@@ -1135,6 +1142,23 @@ async function assignToStyleGroup(
 
 // ── Route: ingest ───────────────────────────────────────────────────
 
+/**
+ * The columns handleIngest reads by name from an asset already at that path. Its
+ * select joins the group columns at run time, so the client cannot work them out.
+ */
+type ExistingAssetRow = {
+  id: string;
+  is_deleted: boolean | null;
+  last_seen_at: string;
+  thumbnail_url: string | null;
+  quick_hash: string | null;
+  quick_hash_version: number | null;
+  content_sha256: string | null;
+  nas_ino: number | null;
+  style_group_id: string | null;
+  style_groups: Record<string, unknown> | Record<string, unknown>[] | null;
+};
+
 async function handleIngest(
   body: Record<string, unknown>,
   agentId?: string,
@@ -1215,6 +1239,8 @@ async function handleIngest(
   const nasVolume = optionalString(body, "nas_volume");
   const nasInoRaw = body.nas_ino;
   const nasIno = (typeof nasInoRaw === "string" || typeof nasInoRaw === "number") && /^\d{1,20}$/.test(String(nasInoRaw)) ? String(nasInoRaw) : null;
+  // The API returns the stored number as a number; as text, equal numbers match and nothing is rewritten (#2207).
+  const newNasIno = (stored: unknown) => (nasIno && String(stored ?? "") !== nasIno ? { nas_ino: nasIno } : {});
   const contentSha256 = optionalString(body, "content_sha256") || null;
   const thumbnailUrl = optionalString(body, "thumbnail_url");
   // Hi-res AI tagging rendition (popdam3#1272). Replaced with every new
@@ -1255,7 +1281,7 @@ async function handleIngest(
   // turned every re-scan into a duplicate-key insert and a 500.
   const { data: existingByPath, error: existingByPathErr } = await db
     .from("assets")
-    .select(
+    .select<string, ExistingAssetRow>(
       `*, style_groups!assets_style_group_id_fkey(${STYLE_GROUP_ASSIGNMENT_COLUMNS.join(", ")})`,
     )
     .eq("relative_path", relativePath)
@@ -1366,7 +1392,7 @@ async function handleIngest(
       file_missing_at: null,
       // Identity only when provided, so a pre-identity bridge never clears it.
       ...(nasVolume ? { nas_volume: nasVolume } : {}),
-      ...(nasIno ? { nas_ino: nasIno } : {}),
+      ...newNasIno(existingByHash.nas_ino),
       ...("content_sha256" in body ? { content_sha256: contentSha256 } : {}),
       workflow_status: reDerived.workflow_status,
       is_licensed: reDerived.is_licensed,
@@ -1465,7 +1491,7 @@ async function handleIngest(
       file_missing_at: null,
       // Identity only when provided, so a pre-identity bridge never clears it.
       ...(nasVolume ? { nas_volume: nasVolume } : {}),
-      ...(nasIno ? { nas_ino: nasIno } : {}),
+      ...newNasIno(existingByPath.nas_ino),
       ...("content_sha256" in body ? { content_sha256: contentSha256 } : {}),
       workflow_status: derived.workflow_status,
       is_licensed: derived.is_licensed,
@@ -1585,6 +1611,9 @@ async function handleIngest(
 // gone and the survivor's file exists (#81). This never moves a record, so the
 // #51 move guard is unaffected. Copies come first: a failure leaves it live.
 
+/** The identity columns by name; the copied AI fields are read by key. */
+type RetiringAssetRow = Pick<RetirementIdentity, keyof RetirementIdentity>;
+
 async function handleRetireStaleAsset(body: Record<string, unknown>) {
   const staleId = requireString(body, "asset_id");
   const survivorId = requireString(body, "surviving_asset_id");
@@ -1592,10 +1621,10 @@ async function handleRetireStaleAsset(body: Record<string, unknown>) {
   const db = serviceClient();
 
   const columns = [IDENTITY_COLUMNS, ...AI_INHERITANCE_COLUMNS].join(", ");
-  const { data: rows, error: readError } = await db.from("assets").select(columns).in("id", [staleId, survivorId]);
+  const { data: rows, error: readError } = await db.from("assets").select<string, RetiringAssetRow>(columns).in("id", [staleId, survivorId]);
   if (readError) return err(readError.message, 500);
-  const stale = rows?.find((r: { id: string }) => r.id === staleId);
-  const survivor = rows?.find((r: { id: string }) => r.id === survivorId);
+  const stale = rows?.find((r) => r.id === staleId);
+  const survivor = rows?.find((r) => r.id === survivorId);
   if (!stale || !survivor) return json({ ok: true, retired: false, reason: "not_found" });
 
   const refusal = staleRetirementRefusal(stale, survivor, absentPath);
@@ -1635,14 +1664,16 @@ async function handleRetireStaleAsset(body: Record<string, unknown>) {
     }
   }
 
-  for (const table of ["asset_characters", "asset_licensor_characters"]) {
-    const { count, error } = await db.from(table).select("asset_id", { count: "exact", head: true }).eq("asset_id", survivorId);
-    if (error) return err(error.message, 500);
-    if (count) continue;
-    const { data: links, error: linkError } = await db.from(table).select("*").eq("asset_id", staleId);
+  const { count: survivorCharCount, error: survivorCharError } = await db
+    .from("asset_characters")
+    .select("asset_id", { count: "exact", head: true })
+    .eq("asset_id", survivorId);
+  if (survivorCharError) return err(survivorCharError.message, 500);
+  if (!survivorCharCount) {
+    const { data: links, error: linkError } = await db.from("asset_characters").select("*").eq("asset_id", staleId);
     if (linkError) return err(linkError.message, 500);
     if (links?.length) {
-      const { error: insertError } = await db.from(table).insert(
+      const { error: insertError } = await db.from("asset_characters").insert(
         links.map((l: Record<string, unknown>) => ({ ...l, asset_id: survivorId })),
       );
       if (insertError) return err(insertError.message, 500);
@@ -3136,12 +3167,16 @@ async function handleClaimHygieneScan(_body: Record<string, unknown>, agentId: s
   const db = serviceClient();
   const req = await readRequest(db, "HYGIENE_SCAN_REQUEST");
 
-  if (!req || req.status !== "pending") {
+  // Windows polls again only after its scan exits. If the final report failed,
+  // let that same agent rescan without counting the previous pass twice.
+  const retry = req?.status === "claimed" && req.claimed_by === agentId;
+  if (!req || (req.status !== "pending" && !retry)) {
     return json({ ok: true, request: null });
   }
 
   const claimed = {
     ...req,
+    ...(retry ? { findings_so_far: 0, progress: {} } : {}),
     status: "claimed",
     claimed_by: agentId,
     claimed_at: new Date().toISOString(),
@@ -4103,7 +4138,22 @@ async function handleClaimPdfBackfillBatch(agentId: string, agentType: string) {
 
   const { data: countRow, error: countErr } = await db.rpc("count_pdf_backfill_remaining");
   if (countErr) return err(`count_pdf_backfill_remaining failed: ${countErr.message}`, 500);
-  const remaining = (countRow as number) ?? 0;
+  if (countRow == null) return err("The number of PDFs left could not be counted.", 500);
+  const remaining = countRow as number;
+
+  // The last batch may have committed before its completion count failed.
+  if (!rows.length && remaining === 0) {
+    const refusal = await savePdfClaim(db, bf, {
+      ...bf,
+      status: "completed",
+      completed_at: new Date().toISOString(),
+      remaining,
+      live_current_file: null,
+      live_current_step: "completed",
+    });
+    if (refusal) return refusal;
+    return json({ ok: true, assets: [], remaining, total: bf.total ?? 0, status: "completed" });
+  }
 
   if (rows.length) {
     // The RPC only selects rows. Preserve attempts for unread files returned again on retry.

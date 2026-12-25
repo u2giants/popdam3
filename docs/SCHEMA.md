@@ -137,6 +137,12 @@ Hard constraints:
 - `character_id uuid FK`
 - `UNIQUE(asset_id, character_id)`
 
+AI tagging adds no asset_characters link for a character it only names when neither the file nor its property gives a licensor: addNamedCharacters returns early, because names match only within one licensor. A picture that shows a character with no link is then expected, not a lost save.
+
+Evidence: apps/worker/src/handlers/ai-tagging-shared.ts
+
+<!-- kb-decision {"id":"popdam3.asset-characters-no-licensor-character-links-need-a-licensor","kind":"incident","scope":"asset-characters-no-licensor","authority":"application","date":"2026-12-24","status":"settled","source":"docs/SCHEMA.md#26-asset_characters-join-table","terms":["asset_characters","missing character link","no licensor"],"bindings":[],"includes":["AI tagging adds no asset_characters link for a character it only names when neither the file nor its property gives a licensor: addNamedCharacters returns early, because names match only within one licensor. A picture that shows a character with no link is then expected, not a lost save."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ### 2.7 asset_path_history
 - `id uuid PK`
 - `asset_id uuid FK`
@@ -628,7 +634,7 @@ Create a single SQL function (or view) used everywhere:
 - queue functions: `claim_jobs(...)` using `FOR UPDATE SKIP LOCKED`, `reset_stale_jobs(...)`
 - optional: `get_filter_counts(filters)` and `get_asset_count(filters)` using the same visibility logic
 - path-derived attributes (see PATH_ATTRIBUTES.md): `infer_path_attrs(path)` (IMMUTABLE) + `trg_set_path_attrs` triggers on `assets`/`style_groups`; `get_path_facets(customer)` for the customer/program filter combos
-- library search: `dam_search_documents` is the flattened search table for assets and style groups. Its stored generated `search_tsv` column is GIN-indexed; SKU/path-style substring fields use trigram indexes; optional `embedding vector(384)` supports Supabase `gte-small` semantic search. `dam_search_synonyms` stores curated business-language aliases, and `expand_dam_search_queries(query)` normalizes punctuation/spacing before `search_dam_documents(...)` ranks matches. `search_assets_full_text(query, limit)` and `search_style_groups_full_text(query, limit)` remain compatibility wrappers for the frontend.
+- library search: `dam_search_documents` is the flattened search table for assets and style groups. Its stored generated `search_tsv` column is GIN-indexed; SKU/path-style substring fields use trigram indexes; its old `embedding vector(384)` (`gte-small`) column is retired, and meaning vectors live in separate tables (see `docs/SEARCH_PERFORMANCE.md`). `dam_search_synonyms` stores curated business-language aliases, and `expand_dam_search_queries(query)` normalizes punctuation/spacing before `search_dam_documents(...)` ranks matches. `search_assets_full_text(query, limit)` and `search_style_groups_full_text(query, limit)` remain compatibility wrappers for the frontend.
 
 ---
 

@@ -77,7 +77,7 @@ export interface FullTextSearchSpec {
   /** Document type passed to the shared `fetchSearchIds` helper. */
   documentType: "asset" | "style_group";
   /** PostgREST RPC that performs the keyword full-text search. */
-  rpcName: string;
+  rpcName: "search_assets_full_text" | "search_style_groups_full_text";
   /** Row field of the RPC result holding the matched id. */
   idField: string;
   /** Columns covered by the ILIKE fallback filter. */
@@ -139,12 +139,15 @@ export function createFullTextSearchHelpers(spec: FullTextSearchSpec) {
         // Retry once on a transient failure (e.g. statement timeout under load)
         // before degrading to the ILIKE fallback, which cannot match synonyms.
         for (let attempt = 0; attempt < 2; attempt++) {
-          const { data, error } = await (supabase.rpc as any)(rpcName, {
+          const { data, error } = await supabase.rpc(rpcName, {
             p_query: term,
             p_limit: FULL_TEXT_SEARCH_LIMIT,
           });
           if (!error) {
-            return ((data ?? []) as Record<string, string>[]).map((row) => row[idField]);
+            return ((data ?? []) as Record<string, string | number>[]).flatMap((row) => {
+              const id = row[idField];
+              return typeof id === "string" ? [id] : [];
+            });
           }
           if (!shouldFallbackFromRpc(error)) throw error;
           if (attempt === 0) continue;

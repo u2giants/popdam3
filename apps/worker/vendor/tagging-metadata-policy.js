@@ -1,3 +1,4 @@
+// GENERATED from supabase/functions/_shared/tagging-metadata-policy.js by scripts/sync-shared-copies.mjs. Do not edit.
 export const ASSET_TAG_CATEGORIES = [
   "file_type",
   "view",

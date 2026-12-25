@@ -1,0 +1,74 @@
+PopDAM
+ok   deep link while signed out: /login
+ok   password sign-in returns to the deep link: /settings?tab=ai-settings#top
+     header links: / /files /reconcile /settings /downloads
+ok   click /files: /files
+ok   click /reconcile: /reconcile
+ok   click /downloads: /downloads
+ok   back: /reconcile
+ok   back: /files
+ok   forward: /reconcile
+ok   forward: /downloads
+ok   reload keeps the page: /downloads
+ok   settings: /settings
+     tabs 9
+ok   second settings tab: /settings?tab=storage
+ok   back from a tab leaves settings: /downloads
+ok   deep link while signed in: /files?folder=Art%20Files#preview
+ok   open /privacy: /privacy
+     shows: Privacy Policy
+ok   open /terms: /terms
+     shows: Terms of Service
+ok   open /downloads: /downloads
+     shows: Downloads & Agents
+ok   open /setup: /setup
+     shows: Setup Wizard
+ok   open /orders: /orders
+     shows: OrderList
+ok   open /no-such-page: /no-such-page
+     shows: 404
+ok   open /settings/ai-tagging-failures: /settings/ai-tagging-failures
+     shows: AI Tagging Failures
+ok   return address https://other-site.example/files: /library
+ok   return address //other-site.example/files: /library
+ok   return address /%5Cother-site.example/files: /library
+ok   start page while signed in: /library
+ok   signed out again: /login
+ok   Microsoft sign-in returns to the deep link: /files?folder=Art%20Files#preview
+     page errors: []
+
+PopSG
+ok   deep link while signed out: /login
+ok   password sign-in returns to the deep link: /settings?tab=ai-settings#top
+     header links: /library /files /settings
+ok   click /library: /library
+ok   click /files: /files
+ok   back: /library
+ok   forward: /files
+ok   reload keeps the page: /files
+ok   settings: /settings
+     tabs 4
+ok   second settings tab: /settings?tab=file-tags
+ok   back from a tab leaves settings: /files
+ok   deep link while signed in: /files?folder=Art%20Files#preview
+ok   open /privacy: /privacy
+     shows: Privacy Policy
+ok   open /terms: /terms
+     shows: Terms of Service
+ok   open /downloads: /downloads
+     shows: 404
+ok   open /setup: /setup
+     shows: 404
+ok   open /orders: /orders
+     shows: 404
+ok   open /no-such-page: /no-such-page
+     shows: 404
+ok   open /settings/ai-tagging-failures: /settings/ai-tagging-failures
+     shows: 404
+ok   return address https://other-site.example/files: /library
+ok   return address //other-site.example/files: /library
+ok   return address /%5Cother-site.example/files: /library
+ok   start page while signed in: /library
+ok   signed out again: /login
+ok   Microsoft sign-in returns to the deep link: /files?folder=Art%20Files#preview
+     page errors: []

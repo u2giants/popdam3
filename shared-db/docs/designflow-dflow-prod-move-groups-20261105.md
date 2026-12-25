@@ -102,3 +102,12 @@ merchGroup_pr90_bad, is archived, then dropped. tracking_grid_archive moves to `
 
 Each permanent home already holds rows (an older copy). For each group, decide whether to
 adopt the existing rows or replace them with current production rows before it moves.
+
+## Change history (`AuditLog`)
+
+- `dflow_prod."AuditLog"` is the only live change history on production. It is append-only for every
+  service login, enforced by `supabase/tests/audit_log_append_only_contracts.sql`. Keep all rows: no
+  retention period has been decided, and deleting any needs an owner decision.
+- For group I the data check is done: the older `app."AuditLog"` copy was fully contained in the live
+  log and was archived ([proof](verification/audit-log-8166/containment-and-counters.md), #8166), so the live table itself can take the `app` name when the group moves.
+- On the DesignFlow sandbox `app."AuditLog"` is the live log. Never archive it there.

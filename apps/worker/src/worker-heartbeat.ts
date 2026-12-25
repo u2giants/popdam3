@@ -30,9 +30,12 @@ async function writeHeartbeat(status: WorkerHeartbeat["status"], now: Date): Pro
   if (error) throw new Error(`Worker heartbeat failed: ${error.message}`);
 }
 
-/** Tell the next worker that this one has saved everything and takes no more jobs. */
-export function reportWorkerStopped(): Promise<void> {
-  return writeHeartbeat("stopped", new Date());
+/**
+ * Tell the next worker that this one has saved everything and takes no more jobs.
+ * A worker that never took over leaves the record alone: it is the previous worker's.
+ */
+export async function reportWorkerStopped(): Promise<void> {
+  if (lastHeartbeatAt !== 0) await writeHeartbeat("stopped", new Date());
 }
 
 export function heartbeatDue(nowMs: number, previousMs = lastHeartbeatAt): boolean {

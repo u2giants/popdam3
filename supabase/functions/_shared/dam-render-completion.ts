@@ -17,7 +17,7 @@ type Outcome = { ok: true; noop: boolean } | { ok: false; error: string };
 /** Keep the in-flight guard ahead of metadata writes, including late retries. */
 export async function persistDamRenderCompletion(
   writer: DamRenderCompletionWriter,
-  input: { success: boolean; thumbnailUrl?: string; errorMsg?: string; now: string },
+  input: { success: boolean; thumbnailUrl?: string | null; errorMsg?: string | null; now: string },
   retryOptions: RetryOptions = {},
 ): Promise<Outcome> {
   const completed = await writer.completeInFlight({

@@ -1,3 +1,4 @@
+// GENERATED from supabase/functions/_shared/tag-style-group-contract.js by scripts/sync-shared-copies.mjs. Do not edit.
 import { GROUP_TAG_CATEGORIES } from "./tagging-metadata-policy.js";
 
 export const TAG_STYLE_GROUP_REQUIRED_FIELDS = ["group_ai_description", "group_tags"];

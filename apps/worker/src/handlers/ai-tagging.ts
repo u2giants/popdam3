@@ -396,9 +396,6 @@ export async function applyBatchTagResult(
   if (characterIds.length) staleLinks = staleLinks.not("character_id", "in", `(${characterIds.join(",")})`);
   const removedCharacters = await staleLinks;
   if (removedCharacters.error) throw new AssetTagApplyError("character_links", removedCharacters.error.code);
-  // The interim asset_licensor_characters copy is cleared, never kept beside the canonical links.
-  const removedInterim = await client.from("asset_licensor_characters").delete().eq("asset_id", assetId);
-  if (removedInterim.error) throw new AssetTagApplyError("character_links", removedInterim.error.code);
   let fileSourcesFailed = false;
   if (asset && isStyleGuideSourcePdf(asset) && asset.sku && Array.isArray(tagData.files_used)) {
     const rows = tagData.files_used

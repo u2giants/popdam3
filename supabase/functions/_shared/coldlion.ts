@@ -4,7 +4,7 @@
  * coldlion.merch_group_detail and items in plm.item (source_system 'coldlion').
  */
 
-import { createClient } from "./supabase-js.ts";
+import { createClient, type SupabaseClient } from "./supabase-js.ts";
 
 const COMPANY = "EDGEHOME";
 
@@ -21,10 +21,9 @@ export class ColdLionConfigError extends Error {
   }
 }
 
-type Db = ReturnType<typeof createClient>;
-let _db: Db | null = null;
+let _db: SupabaseClient | null = null;
 
-function mirrorDb(): Db {
+function mirrorDb(): SupabaseClient {
   if (_db) return _db;
   const url = Deno.env.get("SUPABASE_URL");
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");

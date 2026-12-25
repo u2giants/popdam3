@@ -21,8 +21,8 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Record the reloads in a test | ⬜ open | helper-ok | none yet |
-| 2 | Wait for the burst to end | ⬜ open | lead-only | none yet |
+| 1 | Record the reloads in a test | ✅ done | helper-ok | `master-data-realtime.test.ts`. On the old page 20 added rows caused 20 reloads and returning to the tab caused 1; the edited-row case passed |
+| 2 | Wait for the burst to end | ✅ done | lead-only | All 12 cases pass. Added beyond the plan: a sheet reloads when reopened (only the open sheet is listened to), and a row edited during a load is fetched again when it ends; the 5-minute fresh time would otherwise have kept old data on screen |
 | 3 | Check it in the real app | ⬜ open | lead-only | none yet |
 
 - [ ] live proof

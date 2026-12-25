@@ -75,7 +75,7 @@ describe("active grouped library requests", () => {
     const client = createClient("https://example.supabase.co", "test-key", {
       global: { fetch }, auth: { persistSession: false, autoRefreshToken: false },
     });
-    rpc.mockImplementation((...args) => (client.rpc as any)(...args));
+    rpc.mockImplementation((...args) => Reflect.apply(client.rpc, client, args));
     return fetch;
   }
 
@@ -116,7 +116,7 @@ describe("active grouped library requests", () => {
     const client = createClient("https://example.supabase.co", "test-key", {
       global: { fetch }, auth: { persistSession: false, autoRefreshToken: false },
     });
-    rpc.mockImplementation((...args) => (client.rpc as any)(...args));
+    rpc.mockImplementation((...args) => Reflect.apply(client.rpc, client, args));
     const options = useAssets(filters({ tagFilter: "blue" }), "modified_at", "desc", 0) as unknown as { queryFn: (context: { signal: AbortSignal }) => Promise<any> };
     const result = options.queryFn({ signal: new AbortController().signal });
     await vi.waitFor(() => expect(methods).toEqual(["POST"]));
@@ -143,7 +143,7 @@ describe("active grouped library requests", () => {
     const client = createClient("https://example.supabase.co", "test-key", {
       global: { fetch }, auth: { persistSession: false, autoRefreshToken: false },
     });
-    rpc.mockImplementation((...args) => (client.rpc as any)(...args));
+    rpc.mockImplementation((...args) => Reflect.apply(client.rpc, client, args));
     const page = useAssets(filters({ tagFilter: "blue" }), "modified_at", "desc", 0) as unknown as { queryFn: (context: { signal: AbortSignal }) => Promise<any> };
     const facets = useFilterCounts(filters({ tagFilter: "blue" })) as unknown as { queryFn: (context: { signal: AbortSignal }) => Promise<any> };
     const [pageResult, facetResult] = await Promise.all([page.queryFn({ signal: new AbortController().signal }), facets.queryFn({ signal: new AbortController().signal })]);
@@ -173,7 +173,7 @@ describe("active grouped library requests", () => {
     const client = createClient("https://example.supabase.co", "test-key", {
       global: { fetch }, auth: { persistSession: false, autoRefreshToken: false },
     });
-    rpc.mockImplementation((...args) => (client.rpc as any)(...args));
+    rpc.mockImplementation((...args) => Reflect.apply(client.rpc, client, args));
     const options = useAssets(filters({ tagFilter: "blue" }), "modified_at", "desc", 0) as unknown as { queryFn: (context: { signal: AbortSignal }) => Promise<any> };
     await expect(options.queryFn({ signal: new AbortController().signal })).rejects.toBeTruthy();
     expect(methods).toEqual(["POST"]); // no HEAD count after the page failed
@@ -204,7 +204,7 @@ describe("narrow exact counts preserve the library scope", () => {
     const client = createClient("https://example.supabase.co", "test-key", {
       global: { fetch }, auth: { persistSession: false, autoRefreshToken: false },
     });
-    rpc.mockImplementation((...args) => (client.rpc as any)(...args));
+    rpc.mockImplementation((...args) => Reflect.apply(client.rpc, client, args));
     const result = await buildAssetCountQuery(filters({ tagFilter: "blue" }), "2020-01-01", null, null, true);
     expect(result.count).toBe(27146);
     expect(result.data).toBeNull();

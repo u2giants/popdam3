@@ -65,7 +65,7 @@ describe("library group totals", () => {
     render(<LibraryPage />);
     search("spiderman coir");
     expectTotals(15);
-    expect(state.countHook).toHaveBeenLastCalledWith(expect.objectContaining({ search: "spiderman coir" }), undefined, false);
+    expect(state.countHook).toHaveBeenLastCalledWith(expect.objectContaining({ search: "spiderman coir" }), "2020-01-01", false);
   });
 
   it("uses keyword result totals and preserves zero instead of a cached probe", () => {
@@ -81,6 +81,6 @@ describe("library group totals", () => {
   it("retains the head-count fallback and count query before nonsearch results arrive", () => {
     render(<LibraryPage />);
     expectTotals(10);
-    expect(state.countHook).toHaveBeenLastCalledWith(expect.objectContaining({ search: "" }), undefined, true);
+    expect(state.countHook).toHaveBeenLastCalledWith(expect.objectContaining({ search: "" }), "2020-01-01", true);
   });
 });
