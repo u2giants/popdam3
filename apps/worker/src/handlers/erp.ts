@@ -37,6 +37,7 @@ import {
   ERP_OWNER_RULINGS,
   ownerRulingCategory,
 } from "./erp-subq-batch.js";
+import { asJson } from "../db-values.js";
 
 const ERP_ITEM_PROMPT_VERSION = "v4";
 const DECISION_PROMPT_VERSION = "decision-v2";
@@ -410,7 +411,7 @@ async function runErpApplyPage(
     // One atomic call for the whole page (popcre/shared-db#4167): each item's
     // assets and style group are updated together, or the page fails as a unit.
     const { data: rpcData, error: rpcErr } = await client.rpc("apply_erp_item_updates", {
-      p_items: buildErpApplyPayload(plans),
+      p_items: asJson(buildErpApplyPayload(plans)),
     });
     if (rpcErr) return { ok: false, done: false, error: `apply_erp_item_updates failed: ${rpcErr.message}` };
     let results: ErpApplyRpcResult[];
