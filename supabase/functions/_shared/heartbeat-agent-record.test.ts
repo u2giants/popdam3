@@ -49,6 +49,19 @@ describe("heartbeat and the agent status record", () => {
     expect(record.scan_roots).toEqual(["/r"]);
   });
 
+  // Screens judge an agent offline from the last saved heartbeat, 2 minutes at the earliest.
+  // Saving fewer of them would report a working agent offline (shared-db#8159).
+  it("a stopped worker is still reported offline on time: every heartbeat is saved, also an unchanged one", async () => {
+    const saves = async () => {
+      const before = Date.now();
+      const { writes } = await run(windowsReport, "windows-render", {}, { stored: { ...idle } });
+      const [save] = writes.filter((w) => w.table === "agent_registrations");
+      expect(Date.parse(save.payload.p_heartbeat_at)).toBeGreaterThanOrEqual(before);
+    };
+    await saves();
+    await saves();
+  });
+
   it("heartbeat keeps sections the agent did not report", async () => {
     const stored = {
       ...idle,
