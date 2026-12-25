@@ -262,6 +262,7 @@ export function CharacterStatsSection() {
 
   const { data: charStats, error: charStatsError } = useQuery({
     queryKey: ["character-stats"],
+    meta: { showsOwnError: true },
     queryFn: async () => {
       const [total, priority] = await Promise.all([
         // Counts come from the shared character list (core.character) and

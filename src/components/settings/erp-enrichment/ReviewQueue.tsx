@@ -18,6 +18,7 @@ export function ReviewQueue() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
   const { data, isLoading, isFetching, error, refetch } = useQuery({
+    meta: { showsOwnError: true },
     queryKey: ["erp-review-queue", statusFilter, page],
     queryFn: () => call("erp-review-queue", { status: statusFilter, page, page_size: 100 }),
   });

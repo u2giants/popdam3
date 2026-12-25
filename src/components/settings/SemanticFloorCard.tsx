@@ -19,6 +19,7 @@ export function SemanticFloorCard() {
   const { call } = useAdminApi();
   const queryClient = useQueryClient();
   const config = useQuery({
+    meta: { showsOwnError: true },
     queryKey: ["admin-config", KEY],
     queryFn: () => call("get-config", { keys: [KEY] }),
   });

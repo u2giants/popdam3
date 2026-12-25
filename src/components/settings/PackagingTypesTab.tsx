@@ -76,6 +76,7 @@ export default function PackagingTypesTab() {
   const [editDraft, setEditDraft] = useState<DraftRow>(emptyDraft);
 
   const query = useQuery({
+    meta: { showsOwnError: true },
     queryKey: ["core-packaging-types"],
     queryFn: loadPackagingTypes,
   });

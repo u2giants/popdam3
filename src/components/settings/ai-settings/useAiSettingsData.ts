@@ -59,6 +59,7 @@ export function useAiSettingsData() {
     refetch: refetchConfig,
   } = useQuery({
     queryKey: ["admin-config", ...CONFIG_KEYS],
+    meta: { showsOwnError: true },
     queryFn: () => call("get-config", { keys: [...CONFIG_KEYS] }),
     staleTime: 30_000,
   });
