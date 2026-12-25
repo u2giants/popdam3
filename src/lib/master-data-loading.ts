@@ -1,3 +1,5 @@
+import type { Database } from "@/integrations/supabase/types";
+
 export const MASTER_DATA_FETCH_BATCH_SIZE = 1000;
 export const MASTER_DATA_RANGES_PER_PAGE = 4;
 // The first wave renders only this many rows (one visible grid page); later
@@ -11,7 +13,7 @@ export type MasterDataBatchRange = { offset: number; expectedRows: number };
 // Keep this projection explicit. The page needs these values for its cells,
 // editing, link/match indicators, and RFQ history; unrelated view additions
 // must not silently become part of every Master Data download.
-export const STYLE_TRACKER_ROW_SELECT = [
+export const STYLE_TRACKER_ROW_SELECT = ([
   "id",
   "source_sheet",
   "source_row_number",
@@ -48,7 +50,7 @@ export const STYLE_TRACKER_ROW_SELECT = [
   "factory_id",
   "plm_item_id",
   "rfq_groups",
-].join(",");
+] satisfies (keyof Database["public"]["Views"]["style_tracker_rows_with_bridge"]["Row"])[]).join(",");
 
 export function masterDataBatchRanges(pageOffset: number): MasterDataBatchRange[] {
   if (pageOffset === 0) {

@@ -74,9 +74,10 @@ test("a fabricated character ID triggers same-model output repair before a resul
 
 test("a re-tag saves the new character links before clearing the old ones, and clears them when none are found",async()=>{
  const found=client();await applyBatchTagResult(assetId,result([character]),"fixture",found.db,[character]);
- assert.deepEqual(found.writes.map(w=>w.stage).slice(1,4),["asset_characters","asset_characters:delete","asset_licensor_characters:delete"]);
+ assert.deepEqual(found.writes.map(w=>w.stage).slice(1,3),["asset_characters","asset_characters:delete"]);
+ assert.ok(!found.writes.some(w=>w.stage.startsWith("asset_licensor_characters")));
  const none=client();await applyBatchTagResult(assetId,result([]),"fixture",none.db,[character]);
- assert.ok(none.writes.some(w=>w.stage==="asset_licensor_characters:delete"));assert.ok(none.writes.some(w=>w.stage==="asset_characters:delete"));assert.ok(!none.writes.some(w=>w.stage==="asset_characters"));
+ assert.ok(!none.writes.some(w=>w.stage.startsWith("asset_licensor_characters")));assert.ok(none.writes.some(w=>w.stage==="asset_characters:delete"));assert.ok(!none.writes.some(w=>w.stage==="asset_characters"));
 });
 
 test("a failed character link write never clears the links the asset already had (#1313)",async()=>{

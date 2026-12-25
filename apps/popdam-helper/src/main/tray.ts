@@ -4,6 +4,7 @@
  */
 
 import { app, Tray, BrowserWindow, nativeImage, screen, Menu, shell, Notification } from "electron";
+import { execFile } from "child_process";
 import { join } from "path";
 import { is } from "@electron-toolkit/utils";
 import { getActiveCheckouts } from "./checkoutManager";
@@ -19,11 +20,23 @@ import { log } from "./logger";
 export function showNotification(title: string, body: string): void {
   try {
     if (Notification.isSupported()) {
-      new Notification({ title, body }).show();
+      const notification = new Notification({ title, body });
+      // macOS refuses this app's notifications because our installers are unsigned.
+      if (process.platform === "darwin") notification.on("failed", () => showMacBanner(title, body));
+      notification.show();
     }
   } catch (e) {
     log.warn("Could not show notification:", (e as Error).message);
   }
+}
+
+/** The same banner through macOS's own script tool, which needs no signature. */
+function showMacBanner(title: string, body: string): void {
+  const script = "on run argv\ndisplay notification (item 2 of argv) with title (item 1 of argv)\nend run";
+  execFile("/usr/bin/osascript", ["-e", script, title, body], (e) => {
+    if (e) log.warn("Could not show notification:", e.message);
+    else log.info("Notification shown through macOS:", title);
+  });
 }
 
 let tray: Tray | null = null;
@@ -108,7 +121,7 @@ function createPopup(): void {
     roundedCorners: true,
     webPreferences: {
       preload: join(__dirname, "../preload/index.js"),
-      sandbox: false,
+      sandbox: true,
       contextIsolation: true,
     },
   });

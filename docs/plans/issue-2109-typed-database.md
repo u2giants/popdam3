@@ -21,13 +21,13 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Describe the schemas the code uses | ⬜ open | lead-only | none yet |
-| 2 | Switch on the website | ⬜ open | helper-ok | none yet |
-| 3 | Remove the casts in the website | ⬜ open | helper-ok | none yet |
+| 1 | Describe the schemas the code uses | ✅ done | lead-only | [#2275](https://github.com/u2giants/popdam3/pull/2275) |
+| 2 | Switch on the website | ✅ done | helper-ok | [#2275](https://github.com/u2giants/popdam3/pull/2275), [live check](https://github.com/u2giants/popdam3/issues/2109#issuecomment-8057809343) |
+| 3 | Remove the casts in the website | 🟡 in progress | helper-ok | Client casts are gone and live: [#2286](https://github.com/u2giants/popdam3/pull/2286), [#2287](https://github.com/u2giants/popdam3/pull/2287), [#2288](https://github.com/u2giants/popdam3/pull/2288), [#2309](https://github.com/u2giants/popdam3/pull/2309), [#2310](https://github.com/u2giants/popdam3/pull/2310). Left: casts on database rows, which hid [three missing columns](https://github.com/u2giants/popdam3/issues/2109#issuecomment-8057225269); branch `claude/issue-2109-row-casts`, after [#2290](https://github.com/u2giants/popdam3/pull/2290) |
 | 4 | Switch on the worker, group by group | ⬜ open | lead-only | none yet |
 | 5 | Switch on the server functions | ⬜ open | lead-only | none yet |
 | 6 | Keep it switched on | ⬜ open | helper-ok | none yet |
-| 7 | Prove it live | ⬜ open | lead-only | none yet |
+| 7 | Prove it live | 🟡 in progress | lead-only | Website part of steps 1 to 3 [checked](https://github.com/u2giants/popdam3/issues/2109#issuecomment-8057809343); worker and server functions follow steps 4 and 5 |
 
 - [ ] live proof
 

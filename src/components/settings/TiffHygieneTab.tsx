@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useRef, useEffect } from "react";
+import { useState, useCallback, useMemo, useEffect } from "react";
 import { useTableFilterSort, FilterableHeaderRow, type ColumnDef } from "@/components/ui/filterable-table-head";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAdminApi } from "@/hooks/useAdminApi";
@@ -17,6 +17,7 @@ import {
   Tooltip, TooltipContent, TooltipProvider, TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { ScanProgressPanel } from "./ScanProgressPanel";
+import { useAgentScanStatus, SCAN_STALE_AFTER_MS } from "./useAgentScanStatus";
 
 interface TiffFile {
   id: string;
@@ -82,8 +83,6 @@ export default function TiffHygieneTab() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [lastClickedIdx, setLastClickedIdx] = useState<number | null>(null);
   const [filter, setFilter] = useState<"all" | "uncompressed" | "compressed" | "processed" | "failed">("all");
-  const [scanPending, setScanPending] = useState(false);
-  const scanPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const { data, isLoading, refetch } = useQuery({
     queryKey: ["tiff-files", filter],
@@ -140,59 +139,21 @@ export default function TiffHygieneTab() {
     clearFilter: clearTiffFilter,
   } = useTableFilterSort(rawFiles, tiffCols, getTiffCell, { key: "relative_path", dir: "asc" });
 
-  // Check TIFF_SCAN_REQUEST status to show pending state
-  const { data: scanReqData } = useQuery({
-    queryKey: ["tiff-scan-request"],
-    queryFn: () => call("get-config", { keys: ["TIFF_SCAN_REQUEST"] }),
-    refetchInterval: scanPending ? 5000 : false,
-  });
-
-  // Derive scan state from cloud config
-  const scanReqValue = (
-    scanReqData?.config?.TIFF_SCAN_REQUEST?.value ?? scanReqData?.config?.TIFF_SCAN_REQUEST
-  ) as { status?: string; error?: string; total_files?: number; claimed_at?: string } | undefined;
-  const scanReqStatus = scanReqValue?.status;
-  const scanReqError = scanReqValue?.error;
-
-  // Detect stale claimed scans (agent crashed during scan — claimed > 10 min ago)
-  const STALE_THRESHOLD_MS = 10 * 60 * 1000; // 10 minutes
-  const isStale = scanReqStatus === "claimed" && scanReqValue?.claimed_at
-    ? Date.now() - new Date(scanReqValue.claimed_at).getTime() > STALE_THRESHOLD_MS
-    : false;
-  const isAgentScanning = !isStale && (scanPending || scanReqStatus === "pending" || scanReqStatus === "claimed");
-
-  // Clear the optimistic local flag once the server reports a terminal status;
-  // otherwise isAgentScanning stays true and polling never stops.
-  useEffect(() => {
-    if (scanPending && scanReqStatus && scanReqStatus !== "pending" && scanReqStatus !== "claimed") {
-      setScanPending(false);
-    }
-  }, [scanPending, scanReqStatus]);
-
-  // Auto-poll for results while scan is pending/claimed
-  useEffect(() => {
-    if (isAgentScanning) {
-      setScanPending(true);
-      scanPollRef.current = setInterval(() => {
-        refetch();
-        queryClient.invalidateQueries({ queryKey: ["tiff-scan-request"] });
-      }, 5000);
-    } else if (scanPending) {
-      // Scan finished — stop polling and do a final refresh
-      setScanPending(false);
-      refetch();
-    }
-    return () => {
-      if (scanPollRef.current) clearInterval(scanPollRef.current);
-    };
-  }, [isAgentScanning]); // eslint-disable-line react-hooks/exhaustive-deps
+  const {
+    isScanning: isAgentScanning,
+    isStale,
+    status: scanReqStatus,
+    error: scanReqError,
+    value: scanReqValue,
+    markStarted,
+    refreshStatus,
+  } = useAgentScanStatus("TIFF_SCAN_REQUEST", refetch);
 
   const scanMutation = useMutation({
     mutationFn: () => call("trigger-tiff-scan"),
     onSuccess: () => {
       toast.success("TIFF scan triggered — Windows Agent will pick it up on next heartbeat (~30s)");
-      setScanPending(true);
-      queryClient.invalidateQueries({ queryKey: ["tiff-scan-request"] });
+      markStarted();
     },
     onError: (e) => toast.error(e.message),
   });
@@ -336,13 +297,13 @@ export default function TiffHygieneTab() {
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <Button variant="ghost" size="sm" onClick={() => {
-                      if (confirm("Clear all TIFF scan results?")) clearMutation.mutate();
+                      if (confirm("Clear the TIFF scan results? Files that were compressed stay listed.")) clearMutation.mutate();
                     }} disabled={clearMutation.isPending} title={clearMutation.isPending ? "Clearing…" : undefined} className="text-destructive">
                       <Trash2 className="h-3.5 w-3.5 mr-1" /> Clear
                     </Button>
                   </TooltipTrigger>
                   <TooltipContent side="bottom" className="max-w-[260px] text-center">
-                    Clears discovered TIFF rows and resets these counts to 0 in this view. Does not delete any NAS files.
+                    Clears discovered TIFF rows. Files that were compressed stay listed, as the record of what was replaced. Does not delete any NAS files.
                   </TooltipContent>
                 </Tooltip>
               </TooltipProvider>
@@ -352,10 +313,10 @@ export default function TiffHygieneTab() {
         <CardContent>
           {/* Scan Progress Panel */}
           <ScanProgressPanel
-            scanRequest={scanReqValue as Record<string, unknown> | undefined}
+            scanRequest={scanReqValue}
             triggerPending={scanMutation.isPending}
             label="TIFF"
-            staleThresholdMs={10 * 60 * 1000}
+            staleThresholdMs={SCAN_STALE_AFTER_MS}
           />
 
           {/* Summary stats */}
@@ -491,8 +452,7 @@ export default function TiffHygieneTab() {
                     onClick={async () => {
                       try {
                         await call("set-config", { entries: { TIFF_SCAN_REQUEST: { status: "cancelled" } } });
-                        setScanPending(false);
-                        queryClient.invalidateQueries({ queryKey: ["tiff-scan-request"] });
+                        refreshStatus();
                         toast.info("Stale scan cleared — you can retry now");
                       } catch (e) {
                         toast.error((e as Error).message);
@@ -513,8 +473,7 @@ export default function TiffHygieneTab() {
                   onClick={async () => {
                     try {
                       await call("set-config", { entries: { TIFF_SCAN_REQUEST: { status: "cancelled" } } });
-                      setScanPending(false);
-                      queryClient.invalidateQueries({ queryKey: ["tiff-scan-request"] });
+                      refreshStatus();
                       toast.info("Scan request cancelled");
                     } catch (e) {
                       toast.error((e as Error).message);

@@ -1,3 +1,4 @@
+// GENERATED from supabase/functions/_shared/model-pool-core.ts by scripts/sync-shared-copies.mjs. Do not edit.
 /**
  * Model Pool enforcement rule (admin_config.AI_MODEL_POOL).
  *

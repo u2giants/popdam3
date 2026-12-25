@@ -1,6 +1,6 @@
 {
   "name": "popdam-helper",
-  "version": "1.4.30",
+  "version": "1.4.31",
   "description": "POP DAM Helper — desktop app for local file checkout, editing, and check-in",
   "main": "out/main/main.js",
   "author": "POP Creations",
@@ -19,21 +19,21 @@
     "@electron-toolkit/preload": "^3.0.1",
     "@electron-toolkit/utils": "^3.0.0",
     "chokidar": "^3.6.0",
-    "electron-updater": "^6.3.9"
+    "electron-updater": "^6.8.11"
   },
   "devDependencies": {
     "@electron-toolkit/tsconfig": "^1.0.1",
-    "@types/node": "^20.14.0",
+    "@electron/notarize": "^2.5.0",
+    "@types/node": "^24.19.5",
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",
-    "@vitejs/plugin-react": "^4.3.1",
-    "electron": "^31.7.7",
-    "@electron/notarize": "^2.5.0",
-    "electron-builder": "^24.13.3",
-    "electron-vite": "^2.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "typescript": "^5.5.4",
-    "vite": "^5.4.6"
+    "vite": "^8.4.6"
   }
 }

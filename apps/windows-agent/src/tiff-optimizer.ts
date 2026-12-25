@@ -3,7 +3,7 @@
  *
  * Responsibilities:
  *   - Scan NAS for .tif/.tiff files and detect compression type
- *   - Compress uncompressed TIFFs with ZIP (deflate) lossless compression
+ *   - Compress uncompressed TIFFs with ZIP (deflate), without decoding colours (tiff-lossless.ts)
  *   - Bulletproof timestamp preservation (mtime + CreationTime) with strict rollback
  *
  * Timestamp Preservation Rules (per PROJECT_BIBLE §7, WORKER_LOGIC §9):
@@ -16,6 +16,7 @@
 
 import { swapInCompressed, SwapRollbackError, type RenameFn } from "./tiff-swap";
 export { swapInCompressed } from "./tiff-swap";
+import { recompressTiff, TiffUnsupportedError, verifyTiffLossless } from "./tiff-lossless";
 import sharp from "sharp";
 import path from "node:path";
 import { stat, rename, unlink, readdir, lstat, open } from "node:fs/promises";
@@ -38,6 +39,9 @@ export { setTimestampConfig, getTimestampConfig, DEFAULT_TIMESTAMP_CONFIG } from
 // Print files can carry any number of spot-colour channels. The library refuses more
 // than five unless told otherwise, which would stop their compression (#2036).
 const ANY_CHANNELS = { limitInputChannels: false } as const;
+
+// The library's cache keeps files open, and Windows cannot replace or delete an open file (#2318).
+sharp.cache(false);
 
 // ── Result types ────────────────────────────────────────────────
 
@@ -350,70 +354,47 @@ export async function compressTiff(
     creationTimeSource: captured.creationTimeSource,
   };
 
+  const leftUnchanged = (reason: string): TiffJobResult => ({
+    success: false,
+    error: `Left unchanged: ${reason}`,
+    timestamp_restore_status: "skipped",
+    mtime_restored: false,
+    creation_time_restored: false,
+  });
+
   // ── Step 2: Compress the TIFF ──
   try {
-    let compressedVia = "sharp";
+    const before = await stat(filePath);
+    // A temp file left by an interrupted run is only ever our own copy.
+    await unlink(tempPath).catch(() => {});
     try {
-      // pages: -1 loads every page so multipage TIFFs are written back whole (#1077).
-      await sharp(filePath, { ...ANY_CHANNELS, pages: -1 })
-        .tiff({ compression: "deflate", predictor: "horizontal" })
-        .toFile(tempPath);
-    } catch (sharpErr) {
-      const msg = (sharpErr as Error).message || "";
-      logger.warn("Sharp TIFF write failed, trying ImageMagick fallback", { filePath, jobId, error: msg });
-
+      await recompressTiff(filePath, tempPath);
+    } catch (e) {
+      if (!(e instanceof TiffUnsupportedError)) throw e;
       await unlink(tempPath).catch(() => {});
-
-      if (!IM_EXE) {
-        return {
-          success: false,
-          error: `Sharp failed (${msg}) and ImageMagick is not available for fallback`,
-          timestamp_restore_status: "skipped",
-          mtime_restored: false,
-          creation_time_restored: false,
-        };
-      }
-
-      try {
-        await execFileAsync(
-          IM_EXE,
-          ["convert", filePath, "-compress", "zip", tempPath],
-          { timeout: 120_000 },
-        );
-        compressedVia = "imagemagick";
-      } catch (imErr) {
-        await unlink(tempPath).catch(() => {});
-        return {
-          success: false,
-          error: `Sharp failed (${msg}); ImageMagick also failed: ${(imErr as Error).message}`,
-          timestamp_restore_status: "skipped",
-          mtime_restored: false,
-          creation_time_restored: false,
-        };
-      }
+      logger.info("TIFF left unchanged", { filePath, jobId, reason: e.message });
+      return leftUnchanged(e.message);
     }
 
-    logger.debug(`TIFF compressed via ${compressedVia}`, { filePath, jobId });
-
-    // Never swap in a result that lost pages of the original artwork (#1077).
-    const pageCheck = await verifyTiffPagesPreserved(filePath, tempPath);
-    if (!pageCheck.ok) {
+    // Never swap in a result that is not the same picture, byte for byte (#2318),
+    // and that an ordinary image library cannot open with every page (#1077).
+    let check = await verifyTiffLossless(filePath, tempPath);
+    if (check.ok) check = await verifyTiffPagesPreserved(filePath, tempPath);
+    if (!check.ok) {
       await unlink(tempPath).catch(() => {});
-      logger.error("Compressed TIFF does not preserve original pages — original kept", {
-        filePath, jobId, compressedVia, ...pageCheck,
-      });
-      return {
-        success: false,
-        error: `Compressed TIFF failed page verification (${pageCheck.reason}); original left untouched`,
-        timestamp_restore_status: "skipped",
-        mtime_restored: false,
-        creation_time_restored: false,
-      };
+      logger.error("Compressed TIFF does not match the original — original kept", { filePath, jobId, reason: check.reason });
+      return leftUnchanged(`the compressed copy did not match the original (${check.reason})`);
+    }
+
+    const now = await stat(filePath);
+    if (now.size !== before.size || now.mtimeMs !== before.mtimeMs) {
+      await unlink(tempPath).catch(() => {});
+      return leftUnchanged("someone saved the file while it was being compressed. Try again");
     }
 
     const newStat = await stat(tempPath);
     const newSize = newStat.size;
-    const origSize = (await stat(filePath)).size;
+    const origSize = now.size;
 
     // ── Step 3: File swap + timestamp restore ──
     if (mode === "test") {
@@ -435,32 +416,38 @@ export async function compressTiff(
 }
 
 /**
- * Confirm a compressed TIFF keeps every page of the original with the same
- * dimensions and pixel content (decoded raw pixels compared page by page).
+ * Second opinion on a compressed TIFF from an ordinary image library: it opens,
+ * and every page has the same description and the same statistics per stored
+ * channel. The exact comparison of the stored bytes is verifyTiffLossless; this
+ * one never converts to RGB and does not hold whole images in memory.
  */
 export async function verifyTiffPagesPreserved(
   originalPath: string,
   compressedPath: string,
 ): Promise<{ ok: boolean; reason?: string; originalPages?: number; compressedPages?: number }> {
   try {
-    const [origMeta, newMeta] = await Promise.all([
-      sharp(originalPath, ANY_CHANNELS).metadata(),
-      sharp(compressedPath, ANY_CHANNELS).metadata(),
-    ]);
-    const originalPages = origMeta.pages ?? 1;
-    const compressedPages = newMeta.pages ?? 1;
+    const read = (file: string, page = 0) => sharp(file, { ...ANY_CHANNELS, page, limitInputPixels: false });
+    const originalPages = (await read(originalPath).metadata()).pages ?? 1;
+    const compressedPages = (await read(compressedPath).metadata()).pages ?? 1;
     if (originalPages !== compressedPages) {
       return { ok: false, reason: `page count ${compressedPages} != original ${originalPages}`, originalPages, compressedPages };
     }
     for (let page = 0; page < originalPages; page++) {
-      const [a, b] = await Promise.all([
-        sharp(originalPath, { ...ANY_CHANNELS, page }).raw().toBuffer({ resolveWithObject: true }),
-        sharp(compressedPath, { ...ANY_CHANNELS, page }).raw().toBuffer({ resolveWithObject: true }),
-      ]);
-      if (a.info.width !== b.info.width || a.info.height !== b.info.height || a.info.channels !== b.info.channels) {
-        return { ok: false, reason: `page ${page + 1} dimensions/channels differ`, originalPages, compressedPages };
+      const describe = async (file: string) => {
+        const { width, height, space, channels, depth, density, hasProfile, hasAlpha, orientation, icc } =
+          await read(file, page).metadata();
+        return JSON.stringify([width, height, space, channels, depth, density, hasProfile, hasAlpha, orientation, icc?.toString("base64")]);
+      };
+      if (await describe(originalPath) !== await describe(compressedPath)) {
+        return { ok: false, reason: `page ${page + 1} dimensions, colours or resolution differ`, originalPages, compressedPages };
       }
-      if (!a.data.equals(b.data)) {
+      const channels = async (file: string) => (await read(file, page).stats()).channels;
+      const [a, b] = [await channels(originalPath), await channels(compressedPath)];
+      // Positions of the extremes vary between runs, and sums of decimal samples in the last digits.
+      const near = (x: number, y: number) => Math.abs(x - y) <= 1e-9 * Math.max(1, Math.abs(x));
+      const same = a.length === b.length && a.every((c, i) =>
+        c.min === b[i].min && c.max === b[i].max && near(c.sum, b[i].sum) && near(c.squaresSum, b[i].squaresSum));
+      if (!same) {
         return { ok: false, reason: `page ${page + 1} pixel content differs`, originalPages, compressedPages };
       }
     }
@@ -612,11 +599,28 @@ async function handleProcessMode(
     };
   }
 
-  // Timestamps verified — safe to delete backup
-  await unlink(backupPath).catch((e) => {
+  // The original may only go once the installed file is proven against it (#2318).
+  const installed = await verifyTiffLossless(backupPath, filePath);
+  if (!installed.ok) {
+    logger.error("Installed TIFF does not match the original — rolling back", { jobId, filePath, reason: installed.reason });
+    const restored = await atomicRollback(filePath, backupPath, jobId);
+    return {
+      success: false,
+      error: restored
+        ? `Left unchanged: the installed file did not match the original (${installed.reason})`
+        : `The installed file did not match the original (${installed.reason}) and it could not be put back; original is at ${backupPath}`,
+      error_code: restored ? undefined : TIMESTAMP_ERROR.ROLLBACK_FAILED,
+      timestamp_restore_status: "skipped",
+      mtime_restored: false,
+      creation_time_restored: false,
+    };
+  }
+
+  const backupDeleted = await unlink(backupPath).then(() => true, (e) => {
     logger.warn("Failed to delete backup after successful compression", {
       jobId, backupPath, error: (e as Error).message,
     });
+    return false;
   });
 
   logger.info("TIFF compression + timestamp restore verified", {
@@ -647,8 +651,8 @@ async function handleProcessMode(
     new_filename: path.basename(filePath),
     new_file_modified_at: actualMtime,
     new_file_created_at: actualCreated,
-    original_backed_up: false,
-    original_deleted: true,
+    original_backed_up: !backupDeleted,
+    original_deleted: backupDeleted,
     timestamp_restore_status: "verified",
     mtime_restored: restoreResult.mtime_restored,
     creation_time_restored: restoreResult.creation_time_restored,

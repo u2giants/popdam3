@@ -6,7 +6,7 @@ import { isLegacyErpItem } from "@/lib/canonical-erp-items";
 const read = (path: string) => readFileSync(resolve(process.cwd(), path), "utf8");
 
 const readers = [
-  "src/components/library/StyleGroupDetailPanel.tsx",
+  "src/components/library/style-group-detail/useStyleGroupDetail.ts",
   "supabase/functions/_shared/licensing-resolution.ts",
   "supabase/functions/_shared/admin-handlers/erp-handlers.ts",
   "supabase/functions/_shared/admin-handlers/erp-browse-handlers.ts",
@@ -56,7 +56,7 @@ describe("canonical ERP cutover", () => {
 
   it("does not borrow an item description when a SKU is ambiguous, with or without a division", () => {
     for (const path of [
-      "src/components/library/StyleGroupDetailPanel.tsx",
+      "src/components/library/style-group-detail/useStyleGroupDetail.ts",
       "apps/worker/src/handlers/ai-tagging-shared.ts",
     ]) {
       const source = read(path);

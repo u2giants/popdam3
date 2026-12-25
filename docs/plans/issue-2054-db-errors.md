@@ -1,8 +1,8 @@
 ---
 summary: "Issue 2054 plan, maintainability review rank 2 of 10. Report database failures instead of treating them as 'nothing found'. Read its STATUS first."
 kind: plan
-status: open
-read-when: Implementing issue 2054, or changing the code its section 5 names
+status: done
+read-when: Asking why a failed database call must be reported, or how issue 2054 was proved
 ---
 
 # Plan: Report database failures instead of treating them as "nothing found" (issue 2054)
@@ -13,7 +13,7 @@ Handoff: [HANDOFF.d/2026-12-24T1751Z-916-alien-claude-maintainability-plans.md](
 
 Impact rank: **2 of 10** in the maintainability review. Severity: **High**. A brief database problem can be reported as "job not found", "finished" or "switched off", so work is lost quietly.
 
-Written December 24, 2026 by Claude from the December 24, 2026 maintainability review. Plan only; nothing has been changed. Code references are to `main` at `d09e8137`. Line numbers drift, so find the named function first.
+Written December 24, 2026 by Claude from the December 24, 2026 maintainability review. The plan is finished; see STATUS. Code references are to `main` at `d09e8137`. Line numbers drift, so find the named function first.
 
 ## STATUS
 
@@ -23,11 +23,11 @@ A fresh session starts at the first open row.
 |---|------|-------|-----|----------|
 | 1 | Add the helper | ✅ done | lead-only | [#2177](https://github.com/u2giants/popdam3/pull/2177), live December 24, 2026, 6:04 PM EST |
 | 2 | Fix the places that choose an outcome | ✅ done | lead-only | [#2177](https://github.com/u2giants/popdam3/pull/2177), [#2178](https://github.com/u2giants/popdam3/pull/2178), [#2239](https://github.com/u2giants/popdam3/pull/2239), live December 24, 2026, 7:26 PM EST |
-| 3 | Sweep the rest, one area per pull request | 🟨 in progress | helper-ok | merged: [#2180](https://github.com/u2giants/popdam3/pull/2180), web [#2181](https://github.com/u2giants/popdam3/pull/2181), the rest of `agent-api` [#2262](https://github.com/u2giants/popdam3/pull/2262); worker [#2182](https://github.com/u2giants/popdam3/pull/2182) waits until no paid tagging job runs |
+| 3 | Sweep the rest, one area per pull request | ✅ done | helper-ok | [#2180](https://github.com/u2giants/popdam3/pull/2180), web [#2181](https://github.com/u2giants/popdam3/pull/2181), worker [#2182](https://github.com/u2giants/popdam3/pull/2182) and the rest of `agent-api` [#2262](https://github.com/u2giants/popdam3/pull/2262), live December 24, 2026, 9:13 PM EST |
 | 4 | Keep new cases out | ✅ done | helper-ok | [#2247](https://github.com/u2giants/popdam3/pull/2247): `scripts/check-dropped-db-errors.mjs`, an advisory step in CI |
-| 5 | Prove it live | ⬜ open | lead-only | none yet |
+| 5 | Prove it live | ✅ done | lead-only | [Live proof](https://github.com/u2giants/popdam3/issues/2054#issuecomment-8057009970), December 24, 2026 |
 
-- [ ] live proof
+- [x] live proof
 
 ## 1. The goal
 
@@ -193,11 +193,11 @@ Steps 1 and 2 are the first phase and deliver most of the value. Step 3 can be a
 
 **Done when:**
 
-- [ ] Every place in section 5 reports its failure.
-- [ ] The remaining count is zero, or each remaining case has a reason beside it.
-- [ ] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
-- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
-- [ ] This STATUS table and any guide the change makes stale are updated.
+- [x] Every place in section 5 reports its failure.
+- [x] The remaining count is zero, or each remaining case has a reason beside it.
+- [x] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
+- [x] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
+- [x] This STATUS table and any guide the change makes stale are updated.
 
 **Risks:** A read that fails often today without anyone knowing would become visible errors. That is the goal, but watch the logs after step 2.
 

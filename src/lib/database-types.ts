@@ -15,6 +15,6 @@ export function nullableArg<T>(value: T | null): T {
  * Pass an object to a jsonb column or argument. The client turns it into JSON as
  * it is; the compiler cannot match an interface or `unknown` values to `Json`.
  */
-export function toJson(value: object): NonNullable<Json> {
-  return value as NonNullable<Json>;
+export function toJson<T extends object>(value: T): T & NonNullable<Json> {
+  return value as T & NonNullable<Json>;
 }

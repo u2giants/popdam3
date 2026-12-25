@@ -1,7 +1,7 @@
 ---
 summary: "Issue 2208 plan, performance review rank 12 of 17. Load the Library's first page once, not twice. Read its STATUS first."
 kind: plan
-status: open
+status: done
 read-when: Implementing issue 2208, or changing the Library's visibility date
 ---
 
@@ -21,10 +21,10 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Apply the default before the queries | ⬜ open | helper-ok | none yet |
-| 2 | Check it in the real app | ⬜ open | lead-only | none yet |
+| 1 | Apply the default before the queries | ✅ done | helper-ok | December 25, 2026: [#2263](https://github.com/u2giants/popdam3/pull/2263) (`4ac89a687`). The two same-date tests fail on the old code with two requests and pass now, in both modes |
+| 2 | Check it in the real app | ✅ done | lead-only | December 25, 2026, about 12:55 AM EST, live version `4501c78f2`: one request for cards and one for the count on each of two fresh loads; one file-list request in All files. Counts are on the issue |
 
-- [ ] live proof
+- [x] live proof
 
 ## 1. The goal
 
@@ -137,10 +137,10 @@ N/A: the only input is PopDAM's own setting. The odd case, a setting that differ
 
 **Done when:**
 
-- [ ] A fresh visit sends one request for cards and one for the count.
-- [ ] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
-- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
-- [ ] This STATUS table and any guide the change makes stale are updated.
+- [x] A fresh visit sends one request for cards and one for the count.
+- [x] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
+- [x] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
+- [x] This STATUS table and any guide the change makes stale are updated.
 
 **Risks:** Very low.
 

@@ -1,9 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import type { LibraryQuery } from "@/lib/library-query";
 import type { Database } from "@/integrations/supabase/types";
 import { buildProductCategoryOrFilter, cleanProductCategories } from "@/lib/product-category-filters";
 import { buildDamSearchFilters, expandFallbackTerms, fetchHybridSearchPage, getSearchMode, parseDamSearchFacets, keepAcrossFacetChange, sortByRank } from "@/lib/dam-search";
 import { sortByConceptThenRank } from "@/lib/search-concept-rank";
+import { DEFAULT_VISIBILITY_DATE } from "@/lib/visibility-date";
 import {
   clearStyleGroupRankedListCache,
   createFullTextSearchHelpers,
@@ -47,8 +49,8 @@ export interface StyleGroup {
   technical_designer_name: string | null;
   freelancer_name: string | null;
   designer_conflict: boolean;
-  created_at: string;
-  updated_at: string;
+  created_at: string | null;
+  updated_at: string | null;
   cover_description: string | null;
   item_short_description?: string | null;
   item_description?: string | null;
@@ -83,8 +85,28 @@ const styleGroupSearch = createFullTextSearchHelpers({
 export const buildStyleGroupSearchFilter = styleGroupSearch.buildSearchFilter;
 const resolveStyleGroupSearch = styleGroupSearch.resolveSearch;
 
-function applyStyleGroupFilters(
-  query: any,
+type StyleGroupRow = Database["public"]["Tables"]["style_groups"]["Row"] & {
+  primary_asset: { thumbnail_url: string | null } | null;
+};
+
+/** Fill the columns that may be empty in the database with the values the Library shows. */
+function toStyleGroup(row: StyleGroupRow): StyleGroup {
+  const { rich_metadata } = row;
+  return {
+    ...row,
+    asset_count: row.asset_count ?? 0,
+    is_licensed: row.is_licensed ?? false,
+    designer_conflict: row.designer_conflict ?? false,
+    workflow_status: row.workflow_status ?? "other",
+    rich_metadata: typeof rich_metadata === "object" && !Array.isArray(rich_metadata) ? rich_metadata : null,
+    // Prefer live thumbnail from the joined primary asset over the cached column —
+    // eliminates stale-cache display bugs when the two drift out of sync.
+    thumbnail_url: row.primary_asset?.thumbnail_url ?? row.primary_thumbnail_url ?? null,
+  };
+}
+
+function applyStyleGroupFilters<Query extends LibraryQuery<Query, "style_groups">>(
+  query: Query,
   filters: AssetFilters,
   fullTextGroupIds?: string[] | null,
   fallbackFilter?: string | null,
@@ -157,7 +179,7 @@ async function fetchRankedFilteredStyleGroupIds(options: {
 }): Promise<string[]> {
   const { filters, minDate, searchMode, searchTerm, fullTextGroupIds, fallbackSearchFilter } = options;
   return getOrLoadRankedIds(styleGroupRankedListCache, [searchMode, searchTerm, minDate, JSON.stringify(filters)], async () => {
-    let query: any = supabase.from("style_groups").select("id");
+    let query = supabase.from("style_groups").select("id");
     // Visibility date filter — use latest_file_date (max modified_at of member files)
     query = query.or(`latest_file_date.gte.${minDate},and(latest_file_date.is.null,asset_count.gt.0)`);
     query = applyStyleGroupFilters(query, filters, fullTextGroupIds, fallbackSearchFilter);
@@ -208,12 +230,7 @@ export function useStyleGroups(
           .in("id", ranked.ids.length ? ranked.ids : [NO_MATCH_UUID]);
         if (error) throw error;
         const groups = sortByConceptThenRank(
-          sortByRank((data ?? []).map((row: any) => ({
-            ...row,
-            asset_count: row.asset_count ?? 0,
-            workflow_status: row.workflow_status ?? "other",
-            thumbnail_url: row.primary_asset?.thumbnail_url ?? row.primary_thumbnail_url ?? null,
-          })) as StyleGroup[], ranked.ids, (group) => group.id),
+          sortByRank((data ?? []).map(toStyleGroup), ranked.ids, (group) => group.id),
           searchTerm,
           (group) => [group.sku, group.item_description, group.cover_description, group.item_short_description].filter(Boolean).join(" "),
         );
@@ -230,7 +247,7 @@ export function useStyleGroups(
         };
       }
       const { ids: fullTextGroupIds, fallback: fallbackSearchFilter } = await resolveStyleGroupSearch(filters.search);
-      const minDate = visibilityDate ?? "2020-01-01";
+      const minDate = visibilityDate ?? DEFAULT_VISIBILITY_DATE;
 
       // Relevance path: the ranked, fully-filtered ID list is the pagination
       // backbone (cached), so a page change fetches full rows for exactly its
@@ -248,7 +265,7 @@ export function useStyleGroups(
         const pageIds = rankedIds.slice(from, to + 1);
         let groups: StyleGroup[] = [];
         if (pageIds.length > 0) {
-          let pageQuery: any = supabase
+          let pageQuery = supabase
             .from("style_groups")
             .select(`*, primary_asset:assets!style_groups_primary_asset_id_fkey(thumbnail_url, thumbnail_error)`);
           pageQuery = pageQuery.or(`latest_file_date.gte.${minDate},and(latest_file_date.is.null,asset_count.gt.0)`);
@@ -258,14 +275,7 @@ export function useStyleGroups(
           const { data, error } = await pageQuery;
           if (error) throw error;
           groups = sortByRank(
-            (data ?? []).map((row: any) => ({
-              ...row,
-              asset_count: row.asset_count ?? 0,
-              workflow_status: row.workflow_status ?? "other",
-              // Prefer live thumbnail from the joined primary asset over the cached column —
-              // eliminates stale-cache display bugs when the two drift out of sync.
-              thumbnail_url: (row.primary_asset as any)?.thumbnail_url ?? row.primary_thumbnail_url ?? null,
-            })) as StyleGroup[],
+            (data ?? []).map(toStyleGroup),
             pageIds,
             (group) => group.id,
           );
@@ -306,16 +316,7 @@ export function useStyleGroups(
       const { data, error, count } = await query;
       if (error) throw error;
 
-      const groups: StyleGroup[] = (data ?? []).map((row: any) => {
-        return {
-          ...row,
-          asset_count: row.asset_count ?? 0,
-          workflow_status: row.workflow_status ?? "other",
-          // Prefer live thumbnail from the joined primary asset over the cached column —
-          // eliminates stale-cache display bugs when the two drift out of sync.
-          thumbnail_url: (row.primary_asset as any)?.thumbnail_url ?? row.primary_thumbnail_url ?? null,
-        };
-      });
+      const groups = (data ?? []).map(toStyleGroup);
 
       return {
         groups,
@@ -352,7 +353,7 @@ export function useStyleGroupCount(filters: AssetFilters, visibilityDate?: strin
         .select("*", { count: "exact", head: true });
       const { ids: fullTextGroupIds, fallback: fallbackSearchFilter } = await resolveStyleGroupSearch(filters.search);
 
-      const minDate = visibilityDate ?? "2020-01-01";
+      const minDate = visibilityDate ?? DEFAULT_VISIBILITY_DATE;
       query = query.or(`latest_file_date.gte.${minDate},and(latest_file_date.is.null,asset_count.gt.0)`);
 
       query = applyStyleGroupFilters(query, filters, fullTextGroupIds, fallbackSearchFilter);
@@ -378,7 +379,7 @@ export function useStyleGroupAssetCount(filters: AssetFilters, visibilityDate?: 
       const { data, error } = await supabase.rpc("get_dam_style_group_asset_count", {
         // It compares raw category names, so send only the ones the library accepts.
         p_filters: { ...filters, productCategory: cleanProductCategories(filters.productCategory) },
-        p_min_date: visibilityDate ?? "2020-01-01",
+        p_min_date: visibilityDate ?? DEFAULT_VISIBILITY_DATE,
         p_search_ids: ids ?? undefined,
         p_fallback_terms: fallbackTerms,
       });
