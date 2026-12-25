@@ -3,7 +3,8 @@ import { beforeEach, expect, it, vi } from "vitest";
 const items = vi.hoisted(() => ({ known: new Set<string>() }));
 vi.mock("./coldlion.ts", () => ({
   ColdLionConfigError: class extends Error {},
-  getColdLionItemInfo: async (sku: string) => sku === "ZZ128DYMM01" ? Promise.reject(new Error("mirror down")) : items.known.has(sku) ? { createdTime: "2026-12-05", divisionCode: "CW001" } : null,
+  getColdLionItemInfo: async (sku: string) =>
+    sku === "ZZ128DYMM01" ? Promise.reject(new Error("mirror down")) : items.known.has(sku) ? { createdTime: "2026-12-05", divisionCode: "CW001" } : null,
   getMgLookup: async () => ({}),
 }));
 import { parseSku } from "./sku-parser.ts";
