@@ -1,3 +1,5 @@
+import { loadTool } from "./load-tool.ts";
+
 export const VENDOR_STOCK_NUMBER_HEADER = "Vendor Stock Number";
 
 export interface ParsedSellThroughCsv {
@@ -265,7 +267,7 @@ export async function generateSellThroughWorkbook(
   rows: SellThroughRowPreview[],
   fetchThumbnail: ThumbnailFetcher = defaultThumbnailFetcher,
 ): Promise<GeneratedSellThroughWorkbook> {
-  const ExcelJS = await import("exceljs");
+  const ExcelJS = await loadTool(() => import("exceljs"));
   const workbook = new ExcelJS.default.Workbook();
   workbook.creator = "PopDAM";
   workbook.created = new Date();
