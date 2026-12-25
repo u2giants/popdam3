@@ -67,11 +67,14 @@ export interface TaxonomyEntry {
   // otherwise the canonical name).
   normalized: string;
   // The normalized canonical tag to emit; defaults to `normalized`. Aliases set
-  // this to the canonical row so "wb" surfaces as the "wb brothers" tag.
+  // this to the canonical row so "wb" surfaces as the "warner brothers" tag.
   canonical?: string;
   facet: "licensor" | "property" | "character";
   // For a property: the canonical tag of the licensor that owns it.
   owner?: string;
+  // "field": only resolves licensor_name / property_folder, never found in a folder or file name.
+  // "whole": counts only as the whole folder or file name. Default: also as part of it.
+  match?: "field" | "whole";
 }
 
 interface FieldMatch {
@@ -129,7 +132,8 @@ function isOrdinaryWordName(entry: TaxonomyEntry): boolean {
 }
 
 function countsOnlyAsWholeName(entry: TaxonomyEntry): boolean {
-  return entry.facet === "property" && WHOLE_NAME_PROPERTY_WORDS.has(entry.normalized);
+  return entry.match === "whole"
+    || (entry.facet === "property" && WHOLE_NAME_PROPERTY_WORDS.has(entry.normalized));
 }
 
 // An ordinary word such as "Villains" is no evidence for a property of another
@@ -143,7 +147,8 @@ function isOtherLicensorsWord(entry: TaxonomyEntry, fileLicensor: string | undef
 export function buildPopSGTaxonomyIndex(entries: readonly TaxonomyEntry[]): PopSGTaxonomyIndex {
   const byFirstWord: PopSGTaxonomyIndex["byFirstWord"] = new Map();
   entries.forEach((entry, order) => {
-    if (entry.normalized.length < 3 || isOrdinaryWordName(entry)) return;
+    if (entry.match === "field" || isOrdinaryWordName(entry)) return;
+    if (entry.normalized.length < 3 && entry.match !== "whole") return;
     const firstWord = entry.normalized.split(" ", 1)[0];
     const group = byFirstWord.get(firstWord);
     if (group) group.push({ entry, order });
@@ -547,7 +552,8 @@ export function inferPopSGTags(
 
 // Owner ruling 6.34 (popcre/shared-db docs/owner-rulings-part-4.md): the licensor
 // rows with these codes are properties of licensor WB, not licensors. The rows remain
-// only so that the codes still resolve, and they resolve to WB.
+// only so that the codes still resolve, and they resolve to WB. In a folder or file
+// name, the row's own name is a property tag.
 const LICENSOR_CODES_UNDER_WB: ReadonlySet<string> = new Set(["DC", "HP"]);
 const WB_CODE = "WB";
 
@@ -595,9 +601,16 @@ export async function readPopSGTaxonomy(client: DB): Promise<PopSGTaxonomyIndex>
     const name = licensorNameById.get(row.id) ?? row.name;
     const canonical = normalizePopSGTag(name);
     if (!normalized) continue;
-    entries.push(canonical === normalized
-      ? { name, normalized, facet: "licensor" }
-      : { name, normalized, canonical, facet: "licensor" });
+    if (canonical === normalized) {
+      entries.push({ name, normalized, facet: "licensor" });
+      continue;
+    }
+    entries.push({ name, normalized, canonical, facet: "licensor", match: "field" });
+    // Listed before the characters, so the property wins over a character of the same name.
+    entries.push({
+      name: row.name, normalized, facet: "property", owner: canonical,
+      ...(normalized.length < 3 ? { match: "whole" as const } : {}),
+    });
   }
   for (const row of properties) {
     const normalized = normalizePopSGTag(row.name);
