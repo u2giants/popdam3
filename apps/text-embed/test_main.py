@@ -5,6 +5,7 @@ import os
 import struct
 import subprocess
 import sys
+import threading
 
 import pytest
 
@@ -94,6 +95,7 @@ def test_batch_returns_both_vectors_backward_compatible():
     for v in tv:
         assert math.isclose(math.sqrt(sum(x * x for x in v)), 1.0, abs_tol=1e-3)
     assert _cos(tv[0], tv[1]) > _cos(tv[0], tv[2])
+    assert "text_error" not in body
 
 
 def test_batch_padding_does_not_change_vectors():
@@ -130,6 +132,32 @@ def test_qwen_failure_preserves_pictures(monkeypatch):
     body = client.post("/embed-text-batch", json={"texts": ["frame"]}, headers=H).json()
     assert len(body["vectors"][0]) == 768
     assert "text_vectors" not in body
+    assert body["text_error"] == "failed"
+
+
+def test_wrong_size_text_vector_is_reported_as_failed(monkeypatch):
+    monkeypatch.setattr(main, "_embed_query_texts", lambda texts: [[0.0] * 3 for _ in texts])
+    body = client.post("/embed-text-batch", json={"texts": ["frame"]}, headers=H).json()
+    assert len(body["vectors"][0]) == 768
+    assert "text_vectors" not in body
+    assert body["text_error"] == "failed"
+
+
+def test_slow_qwen_is_reported_as_timeout(monkeypatch, caplog):
+    release = threading.Event()
+    def slow(texts):
+        release.wait(10)
+        return [[0.0] * 1024 for _ in texts]
+    monkeypatch.setattr(main, "_embed_query_texts", slow)
+    try:
+        body = client.post("/embed-text-batch", json={"texts": ["secretquery"]}, headers=H).json()
+    finally:
+        release.set()
+    assert len(body["vectors"][0]) == 768
+    assert "text_vectors" not in body
+    assert body["text_error"] == "timeout"
+    assert 2900 <= body["took_ms"] < 4000
+    assert "secretquery" not in caplog.text
 
 
 def test_single_and_batch_share_one_text_limit():
