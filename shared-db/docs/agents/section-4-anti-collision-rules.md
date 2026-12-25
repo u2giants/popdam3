@@ -99,6 +99,7 @@ summary and points here; where the two differ in wording, `AGENTS.md` wins.
    lane needs a decision, `3` unverifiable — author-capacity state could not be read and
    nothing may be concluded from the run. `3` outranks `2` within that domain: an audit
    that could not read every claim is not trusted to have seen the expiry either.
+   A title that names no single work issue is only noted, because the expiry is in the claim's body.
    Preview readiness is NOT_EVALUATED here; it remains a separate full-reconciliation
    gate for preview preparation and is never treated as passed by this audit. The same report
    runs hourly as the `Author Lane Abandonment Audit` workflow, which holds only
