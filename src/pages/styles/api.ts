@@ -1,11 +1,13 @@
 import { mergeComputedLicenseStatus } from "@/lib/master-data-workflow";
 import { supabase } from "@/integrations/supabase/client";
+import { nullableArg } from "@/lib/database-types";
 import { filterStyleTrackerCandidates } from "@/lib/style-tracker-candidates";
 import { fetchMasterDataPageRanges, STYLE_TRACKER_ROW_SELECT, nextMasterDataPageOffset, shouldFetchNextMasterDataBatch, masterDataBatchRanges, type MasterDataBatchRange } from "@/lib/master-data-loading";
 import { bridgeWriteCounts } from "@/lib/style-tracker-save";
 import { attachItemDepths, attachStagedDepths, chunkIds, type DepthOption, type DepthTransferResult, type ItemDepth, type StagedDepth } from "@/lib/style-tracker-depth";
 import { type FieldKey, type StyleRow, type ReviewItem, type LinkCandidate, type PickerOption, type AuditLogEntry, type AuditCell, type SavedView } from "./types";
 import { MANUAL_CANDIDATE_LIMIT } from "./columns";
+import { toSavedView } from "./saved-view";
 import { designerCandidateScore, compactPickerOptions } from "./helpers";
 
 export async function refreshBridgeWithMeasurement() {
@@ -28,16 +30,16 @@ export async function refreshBridgeWithMeasurement() {
 
 export async function fetchRowsPage(sourceSheet: string, pageOffset: number) {
   const fetchBatch = async ({ offset: from, expectedRows }: MasterDataBatchRange) => {
-    const { data, error } = await (supabase as any)
+    const { data, error } = await supabase
       .from("style_tracker_rows_with_bridge")
-      .select(STYLE_TRACKER_ROW_SELECT)
+      .select<string, StyleRow>(STYLE_TRACKER_ROW_SELECT)
       .eq("source_sheet", sourceSheet)
       .order("source_row_number", { ascending: false })
       .range(from, from + expectedRows - 1);
     if (error) throw error;
-    const rows = (data ?? []) as StyleRow[];
+    const rows = data ?? [];
     if (!rows.length) return rows;
-    const { data: statuses, error: statusError } = await (supabase as any).rpc("get_dam_style_tracker_license_status", { p_row_ids: rows.map((row) => row.id) });
+    const { data: statuses, error: statusError } = await supabase.rpc("get_dam_style_tracker_license_status", { p_row_ids: rows.map((row) => row.id) });
     if (statusError) throw statusError;
     const ids = rows.map((row) => row.id);
     const [staged, items] = await Promise.all([fetchStagedDepths(ids), fetchItemDepths(ids)]);
@@ -58,20 +60,20 @@ export async function fetchRowsPage(sourceSheet: string, pageOffset: number) {
 
 /** Refresh one edited row, including bridge and computed licensing fields. */
 export async function fetchStyleRow(id: string) {
-  const { data, error } = await (supabase as any).from("style_tracker_rows_with_bridge")
-    .select(STYLE_TRACKER_ROW_SELECT).eq("id", id).maybeSingle();
+  const { data, error } = await supabase.from("style_tracker_rows_with_bridge")
+    .select<string, StyleRow>(STYLE_TRACKER_ROW_SELECT).eq("id", id).maybeSingle();
   if (error) throw error;
   if (!data) return null;
-  const { data: statuses, error: statusError } = await (supabase as any)
+  const { data: statuses, error: statusError } = await supabase
     .rpc("get_dam_style_tracker_license_status", { p_row_ids: [id] });
   if (statusError) throw statusError;
   const [staged, items] = await Promise.all([fetchStagedDepths([id]), fetchItemDepths([id])]);
-  return attachItemDepths(attachStagedDepths(mergeComputedLicenseStatus([data as StyleRow], statuses ?? []), staged), items)[0] as StyleRow;
+  return attachItemDepths(attachStagedDepths(mergeComputedLicenseStatus([data], statuses ?? []), staged), items)[0] as StyleRow;
 }
 
 export async function fetchCellAuditLog(cell: AuditCell | null) {
   if (!cell) return [] as AuditLogEntry[];
-  const { data, error } = await (supabase as any)
+  const { data, error } = await supabase
     .from("style_tracker_audit_log_with_user")
     .select("*")
     .eq("style_tracker_row_id", cell.row.id)
@@ -88,19 +90,19 @@ export function activeViewStorageKey(sourceSheet: string) {
 
 export async function fetchSavedViews(userId: string | undefined, sourceSheet: string) {
   if (!userId) return [] as SavedView[];
-  const { data, error } = await (supabase as any)
+  const { data, error } = await supabase
     .from("style_tracker_user_views")
     .select("id, view_name, source_sheet, column_state, filter_model, updated_at")
     .eq("user_id", userId)
     .eq("source_sheet", sourceSheet)
     .order("view_name", { ascending: true });
   if (error) throw error;
-  return (data ?? []) as SavedView[];
+  return (data ?? []).map(toSavedView);
 }
 
 export async function fetchCount(sourceSheet: string) {
   // The view is one row per base row; counting the base table avoids running the view's per-row lookups.
-  const { count, error } = await (supabase as any)
+  const { count, error } = await supabase
     .from("style_tracker_rows")
     .select("id", { count: "exact", head: true })
     .eq("source_sheet", sourceSheet);
@@ -124,7 +126,7 @@ export async function searchCandidates(item: ReviewItem | null) {
       .sort((a, b) => b.score - a.score || a.target_label.localeCompare(b.target_label))
       .slice(0, 8);
   }
-  const fuzzy = await (supabase as any).rpc("search_style_tracker_link_candidates", {
+  const fuzzy = await supabase.rpc("search_style_tracker_link_candidates", {
     p_field_key: item.fieldKey,
     p_query: item.rawValue,
     p_limit: 8,
@@ -134,7 +136,7 @@ export async function searchCandidates(item: ReviewItem | null) {
   const fuzzyCandidates = filterStyleTrackerCandidates(item.rawValue, (fuzzy.data ?? []) as LinkCandidate[]);
   if (fuzzyCandidates.length) return fuzzyCandidates.slice(0, 8);
   if (item.fieldKey === "sku") return [];
-  const all = await (supabase as any).rpc("search_style_tracker_link_candidates", {
+  const all = await supabase.rpc("search_style_tracker_link_candidates", {
     p_field_key: item.fieldKey,
     p_query: item.rawValue,
     p_limit: 500,
@@ -150,7 +152,7 @@ export async function searchManualCandidates(item: ReviewItem | null, query: str
   if (!showAll && term.length < 2) return [] as LinkCandidate[];
 
   if (!showAll && item.fieldKey !== "designer") {
-    const { data, error } = await (supabase as any).rpc("search_style_tracker_link_candidates", {
+    const { data, error } = await supabase.rpc("search_style_tracker_link_candidates", {
       p_field_key: item.fieldKey,
       p_query: term,
       p_limit: MANUAL_CANDIDATE_LIMIT,
@@ -166,7 +168,7 @@ export async function searchManualCandidates(item: ReviewItem | null, query: str
 export async function fetchCandidateTableRows(fieldKey: FieldKey, query: string, showAll: boolean) {
   const term = query.trim();
   if (fieldKey === "sku") {
-    let q = (supabase as any)
+    let q = supabase
       .from("style_groups")
       .select("id, sku")
       .not("sku", "is", null)
@@ -187,7 +189,7 @@ export async function fetchCandidateTableRows(fieldKey: FieldKey, query: string,
       }));
   }
 
-  const tableByField: Partial<Record<FieldKey, string>> = {
+  const tableByField: Partial<Record<FieldKey, "customer" | "licensor" | "creative_designer" | "factory">> = {
     customer: "customer",
     licensor: "licensor",
     designer: "creative_designer",
@@ -196,7 +198,7 @@ export async function fetchCandidateTableRows(fieldKey: FieldKey, query: string,
   const table = tableByField[fieldKey];
   if (!table) return [] as LinkCandidate[];
 
-  let q = (supabase as any)
+  let q = supabase
     .schema("core")
     .from(table)
     .select("id, name")
@@ -208,7 +210,7 @@ export async function fetchCandidateTableRows(fieldKey: FieldKey, query: string,
 
   const { data, error } = await q;
   if (error) throw error;
-  return ((data ?? []) as { id: string; name: string | null }[])
+  return (data ?? [])
     .filter((row) => row.id && row.name)
     .map((row) => ({
       target_schema: "core",
@@ -220,7 +222,7 @@ export async function fetchCandidateTableRows(fieldKey: FieldKey, query: string,
 }
 
 export async function fetchCustomerOptions() {
-  const { data, error } = await (supabase as any)
+  const { data, error } = await supabase
     .schema("api")
     .from("dam_customer_list")
     .select("id, name, display_name")
@@ -233,7 +235,7 @@ export async function fetchCustomerOptions() {
 }
 
 export async function fetchLicensorOptions() {
-  const { data, error } = await (supabase as any)
+  const { data, error } = await supabase
     .schema("core")
     .from("licensor")
     .select("id, name")
@@ -243,7 +245,7 @@ export async function fetchLicensorOptions() {
 }
 
 export async function fetchDesignerRecords() {
-  const { data, error } = await (supabase as any)
+  const { data, error } = await supabase
     .schema("core")
     .from("creative_designer")
     .select("id, name")
@@ -264,7 +266,7 @@ export async function fetchDesignerOptions() {
  * separate additive factory_id FK tranche lands (not part of this Step 11 change).
  */
 export async function fetchFactoryOptions() {
-  const { data, error } = await (supabase as any)
+  const { data, error } = await supabase
     .schema("api")
     .from("dam_factory_list")
     .select("id, name, display_name")
@@ -281,7 +283,7 @@ export async function fetchFactoryOptions() {
 }
 
 export async function fetchPackagingTypeOptions() {
-  const { data, error } = await (supabase as any)
+  const { data, error } = await supabase
     .schema("core")
     .from("packaging_type")
     .select("id, name")
@@ -295,7 +297,7 @@ export async function fetchPackagingTypeOptions() {
 /** Staged Depth for the given Master Data rows, read in short id chunks. */
 export async function fetchStagedDepths(rowIds: string[]) {
   const chunks = await Promise.all(chunkIds(rowIds).map(async (ids) => {
-    const { data, error } = await (supabase as any)
+    const { data, error } = await supabase
       .schema("api")
       .from("style_tracker_staged_product_depth")
       .select("tracker_row_id, product_depth_id, label, selectable")
@@ -308,7 +310,7 @@ export async function fetchStagedDepths(rowIds: string[]) {
 
 /** Active shared Depths, in DesignFlow's original order (api.product_depth_list). */
 export async function fetchDepthOptions() {
-  const { data, error } = await (supabase as any).schema("api").rpc("product_depth_list", { p_selected_ids: null, p_search: null, p_limit: 1000 });
+  const { data, error } = await supabase.schema("api").rpc("product_depth_list", { p_selected_ids: nullableArg<string[]>(null), p_search: nullableArg<string>(null), p_limit: 1000 });
   if (error) throw error;
   return ((data ?? []) as { id: string; code: string | null; label: string; selectable: boolean }[])
     .map((row): DepthOption => ({ id: row.id, code: row.code, label: row.label, selectable: row.selectable }));
@@ -325,7 +327,7 @@ function isMissingFunction(error: { code?: string } | null) {
  */
 export async function fetchItemDepths(rowIds: string[]) {
   if (!rowIds.length) return [] as ItemDepth[];
-  const { data, error } = await (supabase as any).rpc("get_style_tracker_item_depth", { p_row_ids: rowIds });
+  const { data, error } = await supabase.rpc("get_style_tracker_item_depth", { p_row_ids: rowIds });
   if (error) {
     if (!isMissingFunction(error)) console.warn("[master-data] linked item Depth read failed", error.message);
     return [] as ItemDepth[];
@@ -336,7 +338,7 @@ export async function fetchItemDepths(rowIds: string[]) {
 /** Copy staged Depth onto linked DesignFlow items (shared-db transfer function). */
 export async function transferStagedDepths(rowIds: string[]) {
   if (!rowIds.length) return [] as DepthTransferResult[];
-  const { data, error } = await (supabase as any).rpc("transfer_style_tracker_staged_depth", { p_row_ids: rowIds });
+  const { data, error } = await supabase.rpc("transfer_style_tracker_staged_depth", { p_row_ids: rowIds });
   if (error) {
     if (isMissingFunction(error)) return [] as DepthTransferResult[];
     throw error;

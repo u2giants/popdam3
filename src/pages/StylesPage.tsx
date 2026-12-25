@@ -1,7 +1,7 @@
 import { VendorStatisticsPanel } from "@/components/orders/VendorStatisticsPanel";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type InfiniteData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { CellValueChangedEvent, ColDef, ColumnState, DefaultMenuItem, GetContextMenuItemsParams, GridReadyEvent, MenuItemDef, RowStyle } from "ag-grid-community";
+import type { CellValueChangedEvent, ColDef, DefaultMenuItem, GetContextMenuItemsParams, GridReadyEvent, MenuItemDef, RowStyle } from "ag-grid-community";
 import { AllCommunityModule, ModuleRegistry } from "ag-grid-community";
 import { AllEnterpriseModule, LicenseManager } from "ag-grid-enterprise";
 import { AgGridReact } from "ag-grid-react";
@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
+import { toJson } from "@/lib/database-types";
 import { useAdminApi } from "@/hooks/useAdminApi";
 import { useAppearance } from "@/hooks/useAppearance";
 import { useAuth } from "@/hooks/useAuth";
@@ -28,6 +29,7 @@ import { refreshStyleTrackerBridgeWithRetry, StyleRowSavedBridgeRefreshError } f
 import { chunkIds, depthCellText, depthDisplayLabels, depthEditorValues, depthTransferMessage, resolveDepthText, validateDepthChange } from "@/lib/style-tracker-depth";
 import { cn } from "@/lib/utils";
 import { type FieldKey, type StyleRow, type SheetColumn, type ReviewItem, type LinkCandidate, type JevRankingResponse, type DescriptionEditorOptions, type AuditCell, type SavedView } from "./styles/types";
+import { toSavedView } from "./styles/saved-view";
 import { JEV_MATCH_FIELDS, configs, lightGridTheme, darkGridTheme } from "./styles/columns";
 import { valueFor, yesNoValue, numberValue, dateValue, googleDateDisplay, displayValueFor, normalized, fieldValue, fieldLabel, hasFieldMatch, hasManualResolution, fuzzyCandidate, statusFor, buildUpdate, columnLabel, auditTitle, auditDescription, formatAuditTime, fetchPropertyOptions, fetchSizeOptions, buildLicensorPropertyOptions, bulkDescriptionValue, validateDescriptionSelection, isColdLionDescription, matchStatusExplanation, isUserCreatedRow } from "./styles/helpers";
 import { refreshBridgeWithMeasurement, fetchRowsPage, fetchStyleRow, fetchCellAuditLog, activeViewStorageKey, fetchSavedViews, fetchCount, searchCandidates, searchManualCandidates, fetchCustomerOptions, fetchLicensorOptions, fetchDesignerOptions, fetchFactoryOptions, fetchPackagingTypeOptions, fetchDepthOptions, transferStagedDepths } from "./styles/api";
@@ -318,12 +320,12 @@ export default function StylesPage() {
         const nextId = value ? String(value) : null;
         const depthError = validateDepthChange(nextId, row.staged_product_depth_id, depthOptionsQuery.data ?? []);
         if (depthError) throw new Error(depthError);
-        const { error } = await (supabase as any).from("style_tracker_rows").update({ staged_product_depth_id: nextId }).eq("id", row.id);
+        const { error } = await supabase.from("style_tracker_rows").update({ staged_product_depth_id: nextId }).eq("id", row.id);
         if (error) throw error;
         if (nextId) await carryDepthToDesignFlow([row.id]);
         return;
       }
-      const { error } = await (supabase as any).from("style_tracker_rows").update(buildUpdate(row, column, value)).eq("id", row.id);
+      const { error } = await supabase.from("style_tracker_rows").update(buildUpdate(row, column, value)).eq("id", row.id);
       if (error) throw error;
       await refreshStyleTrackerBridgeWithRetry(refreshBridgeWithMeasurement);
       // The edit may have just linked the row (SKU, Description): carry its staged Depth.
@@ -346,7 +348,7 @@ export default function StylesPage() {
 
   const addRow = useMutation({
     mutationFn: async (count: number) => {
-      const { error } = await (supabase as any).rpc("add_style_tracker_rows", {
+      const { error } = await supabase.rpc("add_style_tracker_rows", {
         p_source_sheet: active.name,
         p_tracker_type: active.trackerType,
         p_count: count,
@@ -365,7 +367,7 @@ export default function StylesPage() {
   const { mutate: deleteRow } = useMutation({
     mutationKey: DELETE_ROW_MUTATION_KEY,
     mutationFn: async (row: StyleRow) => {
-      const { data, error } = await (supabase as any).rpc("delete_style_tracker_rows", { p_row_ids: [row.id] });
+      const { data, error } = await supabase.rpc("delete_style_tracker_rows", { p_row_ids: [row.id] });
       if (error) throw error;
       return (data ?? [{ deleted_count: 0, skipped_count: 0 }])[0] as { deleted_count: number; skipped_count: number };
     },
@@ -395,7 +397,7 @@ export default function StylesPage() {
 
   const resolveCanonical = useMutation({
     mutationFn: async ({ item, candidate }: { item: ReviewItem; candidate: LinkCandidate }) => {
-      const { error } = await (supabase as any).rpc("upsert_style_tracker_value_resolution", {
+      const { error } = await supabase.rpc("upsert_style_tracker_value_resolution", {
         p_field_key: item.fieldKey,
         p_raw_value: item.rawValue,
         p_resolution_type: "canonical",
@@ -419,7 +421,7 @@ export default function StylesPage() {
 
   const resolveLocal = useMutation({
     mutationFn: async (item: ReviewItem) => {
-      const { error } = await (supabase as any).rpc("upsert_style_tracker_value_resolution", {
+      const { error } = await supabase.rpc("upsert_style_tracker_value_resolution", {
         p_field_key: item.fieldKey,
         p_raw_value: item.rawValue,
         p_resolution_type: "master_data",
@@ -488,8 +490,8 @@ export default function StylesPage() {
     const api = gridRef.current?.api;
     if (!api) throw new Error("The grid is not ready yet.");
     return {
-      column_state: api.getColumnState() as ColumnState[],
-      filter_model: api.getFilterModel() as Record<string, unknown>,
+      column_state: toJson(api.getColumnState()),
+      filter_model: toJson(api.getFilterModel()),
     };
   };
 
@@ -509,13 +511,13 @@ export default function StylesPage() {
       const trimmed = name.trim();
       if (!trimmed) throw new Error("Enter a name for this view.");
       const { column_state, filter_model } = captureViewState();
-      const { data, error } = await (supabase as any)
+      const { data, error } = await supabase
         .from("style_tracker_user_views")
         .insert({ user_id: user.id, source_sheet: active.name, view_name: trimmed, column_state, filter_model })
         .select("id, view_name, source_sheet, column_state, filter_model, updated_at")
         .single();
       if (error) throw error;
-      return data as SavedView;
+      return toSavedView(data);
     },
     onSuccess: (view) => {
       toast.success(`Saved view “${view.view_name}”`);
@@ -535,7 +537,7 @@ export default function StylesPage() {
   const updateView = useMutation({
     mutationFn: async (view: SavedView) => {
       const { column_state, filter_model } = captureViewState();
-      const { error } = await (supabase as any)
+      const { error } = await supabase
         .from("style_tracker_user_views")
         .update({ column_state, filter_model })
         .eq("id", view.id);
@@ -553,7 +555,7 @@ export default function StylesPage() {
     mutationFn: async ({ view, name }: { view: SavedView; name: string }) => {
       const trimmed = name.trim();
       if (!trimmed) throw new Error("Enter a name for this view.");
-      const { error } = await (supabase as any)
+      const { error } = await supabase
         .from("style_tracker_user_views")
         .update({ view_name: trimmed })
         .eq("id", view.id);
@@ -571,7 +573,7 @@ export default function StylesPage() {
 
   const deleteView = useMutation({
     mutationFn: async (view: SavedView) => {
-      const { error } = await (supabase as any).from("style_tracker_user_views").delete().eq("id", view.id);
+      const { error } = await supabase.from("style_tracker_user_views").delete().eq("id", view.id);
       if (error) throw error;
       return view;
     },
@@ -908,7 +910,7 @@ export default function StylesPage() {
       if ("error" in resolved) throw new Error(resolved.error);
       for (let index = 0; index < selectedRows.length; index += 10) {
         await Promise.all(selectedRows.slice(index, index + 10).map(async (row) => {
-          const { error } = await (supabase as any).from("style_tracker_rows").update({ staged_product_depth_id: resolved.id }).eq("id", row.id);
+          const { error } = await supabase.from("style_tracker_rows").update({ staged_product_depth_id: resolved.id }).eq("id", row.id);
           if (error) throw error;
         }));
       }
@@ -930,7 +932,7 @@ export default function StylesPage() {
     });
     for (let index = 0; index < updates.length; index += 10) {
       await Promise.all(updates.slice(index, index + 10).map(async ({ row, rowValue }) => {
-        const { error } = await (supabase as any).from("style_tracker_rows").update(buildUpdate(row, column, rowValue)).eq("id", row.id);
+        const { error } = await supabase.from("style_tracker_rows").update(buildUpdate(row, column, rowValue)).eq("id", row.id);
         if (error) throw error;
       }));
     }
