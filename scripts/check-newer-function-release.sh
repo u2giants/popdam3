@@ -13,8 +13,16 @@ if [[ "${GITHUB_EVENT_NAME:?}" == push ]]; then
   case "$status" in
     0) ;;
     1)
-      superseded=true
-      echo "::notice::Not released: main has newer server functions, and the run for that commit releases them."
+      # edge-functions-format.yml pushes with GITHUB_TOKEN, so its commits
+      # have no release of their own. Check beyond them for real updates.
+      formatter='github-actions[bot]@users.noreply.github.com chore: deno fmt supabase edge functions'
+      changes=$(git log --first-parent --format='%ce %s' HEAD..FETCH_HEAD -- supabase/functions/)
+      while IFS= read -r change; do
+        [[ "$change" == "$formatter" ]] && continue
+        superseded=true
+        echo "::notice::Not released: main has newer server functions, and the run for that commit releases them."
+        break
+      done <<< "$changes"
       ;;
     *) exit "$status" ;;
   esac
