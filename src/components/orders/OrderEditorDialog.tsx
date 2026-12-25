@@ -74,6 +74,12 @@ export function OrderEditorDialog({ mode, row, isSaving, onClose, onSubmit, onSe
   const isVoided = Boolean(row?.order_voided_at);
   const title = mode === "create" ? "New order" : `Edit order ${row?.production_order_number ?? ""}`;
 
+  // The list holds active and potential customers only, so an order's own customer can be missing.
+  const linkedCustomerId = row?.company_id ?? null;
+  const linkedCustomerMissing = linkedCustomerId !== null && !customerOptions.some((customer) => customer.id === linkedCustomerId);
+  // Most orders carry only the customer's name as text, with no link to the customer record.
+  const unlinkedCustomerName = linkedCustomerId === null ? row?.customer_name : null;
+
   const canSubmit = useMemo(() => {
     if (mode === "create") return values.production_order_number.trim().length > 0;
     return true;
@@ -91,7 +97,11 @@ export function OrderEditorDialog({ mode, row, isSaving, onClose, onSubmit, onSe
     const line: OrderLinePatch = {};
     try {
       if (mode === "create") order.production_order_number = coerceFieldValueStrict("production_order_number", values.production_order_number) as string | null;
-      order.company_id = coerceFieldValueStrict("company_id", values.company_id) as string | null;
+      // On an edit, send the customer only when it was changed. The database writes
+      // whatever is sent, so an unchanged save must not mention it (#2422).
+      if (mode === "create" || values.company_id !== (row?.company_id ?? "")) {
+        order.company_id = coerceFieldValueStrict("company_id", values.company_id) as string | null;
+      }
       for (const spec of LINE_FIELDS) {
         (line as any)[patchKeyFor(spec.field)] = coerceFieldValueStrict(spec.field, values[spec.field]);
       }
@@ -157,7 +167,8 @@ export function OrderEditorDialog({ mode, row, isSaving, onClose, onSubmit, onSe
                 value={values.company_id ?? ""}
                 onChange={(event) => setValues((prev) => ({ ...prev, company_id: event.target.value }))}
               >
-                <option value="">No customer</option>
+                <option value="">{unlinkedCustomerName ? `${unlinkedCustomerName} (not linked)` : "No customer"}</option>
+                {linkedCustomerMissing && <option value={linkedCustomerId}>{row?.customer_name ?? "Current customer"}</option>}
                 {customerOptions.map((customer) => <option key={customer.id} value={customer.id}>{customer.label}</option>)}
               </select>
             </label>

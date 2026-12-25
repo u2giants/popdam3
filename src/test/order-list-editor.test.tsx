@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { OrderEditorDialog } from "@/components/orders/OrderEditorDialog";
+import { ORDER_LIST_SELECT } from "@/hooks/useOrderList";
 import type { OrderListRow } from "@/types/order-list";
 
 const row = {
@@ -55,10 +56,69 @@ describe("Order editor dialog", () => {
     expect(onSubmit).toHaveBeenCalledTimes(1);
     const payload = onSubmit.mock.calls[0][0];
     expect(payload.order.production_order_number).toBeUndefined();
-    expect(payload.order.company_id).toBeNull();
+    expect(payload.order).not.toHaveProperty("company_id");
     expect(payload.line.quantity_ordered).toBe(48);
     expect(payload.line.sku).toBe("NCV3SP1");
     expect(payload.order.eta).toBeUndefined();
+  });
+
+  describe("customer link (#2422)", () => {
+    const customers = [{ id: "c-1", label: "Customer One" }, { id: "c-2", label: "Customer Two" }];
+    const linked = { ...row, company_id: "c-1", customer_name: "Customer One" } as OrderListRow;
+    // Only what the page really asks the database for.
+    const fetched = Object.fromEntries(
+      Object.entries(linked).filter(([column]) => ORDER_LIST_SELECT.split(",").includes(column)),
+    ) as OrderListRow;
+
+    function open(editedRow: OrderListRow, customerOptions = customers) {
+      const onSubmit = vi.fn();
+      render(
+        <OrderEditorDialog
+          mode="edit"
+          row={editedRow}
+          isSaving={false}
+          customerOptions={customerOptions}
+          onClose={() => undefined}
+          onSubmit={onSubmit}
+        />,
+      );
+      const select = screen.getByLabelText("Customer") as HTMLSelectElement;
+      const save = () => {
+        fireEvent.click(screen.getByRole("button", { name: /save changes/i }));
+        return onSubmit.mock.calls[0][0].order;
+      };
+      return { select, save };
+    }
+
+    it("shows the order's customer and leaves it alone on an unchanged save", () => {
+      const { select, save } = open(fetched);
+      expect(select.selectedOptions[0].text).toBe("Customer One");
+      expect(save()).toEqual({});
+    });
+
+    it("sends a customer that was changed", () => {
+      const { select, save } = open(fetched);
+      fireEvent.change(select, { target: { value: "c-2" } });
+      expect(save()).toEqual({ company_id: "c-2" });
+    });
+
+    it("clears the customer when No customer is chosen on purpose", () => {
+      const { select, save } = open(fetched);
+      fireEvent.change(select, { target: { value: "" } });
+      expect(save()).toEqual({ company_id: null });
+    });
+
+    it("names the customer of an order that has only a name", () => {
+      const { select, save } = open({ ...fetched, company_id: null });
+      expect(select.selectedOptions[0].text).toBe("Customer One (not linked)");
+      expect(save()).toEqual({});
+    });
+
+    it("still names a customer that is no longer in the list", () => {
+      const { select, save } = open(fetched, [customers[1]]);
+      expect(select.selectedOptions[0].text).toBe("Customer One");
+      expect(save()).toEqual({});
+    });
   });
 
   it("shows the saving state instead of allowing a double submit", () => {
