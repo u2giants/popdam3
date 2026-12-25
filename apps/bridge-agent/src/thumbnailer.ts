@@ -20,6 +20,7 @@ import { mkdtemp, rm, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createWorker } from "tesseract.js";
+import { openOcrWorker } from "./common/ocr-worker.js";
 import { logger } from "./common/logger.js";
 import { inspectAiPage, isAiSentinel } from "./ai-sentinel-detect.js";
 
@@ -144,7 +145,7 @@ export async function isAiWithoutPdfCompat(filePath: string): Promise<boolean> {
  * Caller is responsible for calling worker.terminate() when done.
  */
 export async function createCompatAuditWorker() {
-  return createWorker("eng");
+  return openOcrWorker(createWorker);
 }
 
 /**

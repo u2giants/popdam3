@@ -1,7 +1,7 @@
 ---
 summary: Issues #1280/#1282 plan: hi-res backfill must finish instead of re-selecting files forever. Read its STATUS first.
 kind: plan
-status: open
+status: done
 read-when: implementing #1280/#1282, or changing hi-res backfill selection in agent-api check-changed, ingest width/height, or render completion
 ---
 
@@ -12,6 +12,8 @@ Handoff: [HANDOFF.d/2026-11-25T2101Z-al8960ofc-claude-thumbnail-render-plans.md]
 Written 2026-11-25 (about 4:00 PM EST) by Claude. Plan only. Code references are to `origin/main` at `787c20b8`.
 
 ## STATUS
+
+**Replaced on December 24, 2026 by [issue-2197-scan-picture-loop.md](issue-2197-scan-picture-loop.md).** The rows below are history.
 
 | # | Step | State | Evidence / notes |
 |---|------|-------|------------------|
