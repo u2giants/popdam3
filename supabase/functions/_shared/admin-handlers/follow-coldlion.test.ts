@@ -28,10 +28,14 @@ function fakeDb(
           pending.set(key, value.target);
           return { error: null };
         },
-        delete: () => ({ eq: (_: string, key: string) => ({ eq: (_: string, value: string) => {
-          if (pending.get(key) === value) pending.delete(key);
-          return { error: null };
-        } }) }),
+        delete: () => ({
+          eq: (_: string, key: string) => ({
+            eq: (_: string, value: string) => {
+              if (pending.get(key) === value) pending.delete(key);
+              return { error: null };
+            },
+          }),
+        }),
       };
     }
     const filters: ((r: Row) => boolean)[] = [];
