@@ -31,8 +31,8 @@ export const EXCLUDED_FOLDER_PREFIXES: readonly string[] = PATH_RULES.agentFolde
 /** What the scanner skips, for display and for the settings tester. */
 export const EXCLUDED_FOLDERS: readonly string[] = [...PATH_RULES.folders.everyProgram, ...PATH_RULES.folders.agentsOnly];
 
-/** Folders rejected by agent-api at ingest, separate from the scanner blocklist. */
-export const INGEST_REJECTED_FOLDERS: readonly string[] = ["___old"];
+/** Folders agent-api rejects at ingest, beyond the scanner list above. For display and the settings tester. */
+export const INGEST_REJECTED_FOLDERS: readonly string[] = PATH_RULES.folders.serverOnly;
 
 export type IngestionRuleKind = "pdf_include" | "image_include" | "filename_exclude" | "folder_exclude";
 
