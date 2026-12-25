@@ -16,7 +16,18 @@ import { formatDuration, calcRate, ProgressRow } from "./progress-utils";
 
 // ── Rebuild Status Detail ───────────────────────────────────────────
 
-function RebuildStatusDetail({ state }: { state: { status: string; cursor?: number | string; progress?: Record<string, unknown>; error?: string; started_at?: string; updated_at?: string; interruption_reason_code?: string; auto_resume_attempts?: number; run_id?: string; last_stage?: string; last_substage?: string; result_message?: string } }) {
+// The worker's rebuild stages in the order they run (apps/worker/src/handlers/style-groups.ts).
+// "finalize_stats" is two steps: its counts sub-stage, then covers.
+const REBUILD_STEPS = ["Assign to groups", "Compute counts", "Select covers", "Remove empty groups"];
+
+function rebuildStepIndex(stage: string | undefined, substage: string | undefined): number {
+  if (stage === "delete_groups") return 3;
+  if (stage === "finalize_stats") return !substage || substage === "counts" ? 1 : 2;
+  // "rebuild_assets", no stage yet, or "clear_assets" saved by an older version.
+  return 0;
+}
+
+export function RebuildStatusDetail({ state }: { state: { status: string; cursor?: number | string; progress?: Record<string, unknown>; error?: string; started_at?: string; updated_at?: string; interruption_reason_code?: string; auto_resume_attempts?: number; run_id?: string; last_stage?: string; last_substage?: string; result_message?: string } }) {
   const statusMap: Record<string, { label: string; color: string; icon: React.ReactNode }> = {
     idle: { label: "Idle", color: "text-muted-foreground", icon: <Clock className="h-3.5 w-3.5" /> },
     running: { label: "Running…", color: "text-primary", icon: <Loader2 className="h-3.5 w-3.5 animate-spin" /> },
@@ -37,20 +48,8 @@ function RebuildStatusDetail({ state }: { state: { status: string; cursor?: numb
     ? endTime - new Date(p.stage_started_at as string).getTime()
     : overallElapsed;
 
-  const stage = (p.stage as string) || state.last_stage || "clear_assets";
+  const stepIndex = rebuildStepIndex((p.stage as string) || state.last_stage, (p.substage as string) || state.last_substage);
   const totalAssets = (p.total_assets as number) || 0;
-
-  const STAGES = [
-    { key: "clear_assets", label: "Clear assignments" },
-    { key: "delete_groups", label: "Delete old groups" },
-    { key: "rebuild_assets", label: "Assign to groups" },
-    {
-      key: "finalize_stats",
-      label: stage === "finalize_stats" && ((p.substage as string) || state.last_substage) === "primaries"
-        ? "Select covers" : "Compute counts",
-    },
-  ];
-  const stageIndex = STAGES.findIndex(st => st.key === stage);
 
   return (
     <div className="border border-border rounded-md p-3 space-y-3 mt-2">
@@ -69,16 +68,16 @@ function RebuildStatusDetail({ state }: { state: { status: string; cursor?: numb
 
       {/* Stage pipeline */}
       <div className="flex items-center gap-1 text-xs flex-wrap">
-        {STAGES.map((st, i) => (
-          <React.Fragment key={st.key}>
+        {REBUILD_STEPS.map((label, i) => (
+          <React.Fragment key={label}>
             <span className={`px-1.5 py-0.5 rounded text-xs font-medium ${
-              i < stageIndex ? "bg-muted text-muted-foreground line-through" :
-              i === stageIndex ? "bg-primary/15 text-primary border border-primary/30" :
+              i < stepIndex ? "bg-muted text-muted-foreground line-through" :
+              i === stepIndex ? "bg-primary/15 text-primary border border-primary/30" :
               "bg-muted/50 text-muted-foreground/50"
-            }`}>
-              {i + 1}. {st.label}
+            }`} aria-current={i === stepIndex ? "step" : undefined}>
+              {i + 1}. {label}
             </span>
-            {i < 3 && <span className="text-muted-foreground/40">→</span>}
+            {i < REBUILD_STEPS.length - 1 && <span className="text-muted-foreground/40">→</span>}
           </React.Fragment>
         ))}
       </div>
@@ -97,43 +96,34 @@ function RebuildStatusDetail({ state }: { state: { status: string; cursor?: numb
       </div>
 
       {/* Stage-specific progress */}
-      {stage === "clear_assets" && (() => {
-        const cleared = (p.cleared as number) || 0;
-        const rate = calcRate(cleared, stageElapsed);
-        return <ProgressRow label="Assets cleared" done={cleared} total={totalAssets || null} ratePerMin={rate} />;
-      })()}
-
-      {stage === "delete_groups" && (() => {
-        const deleted = (p.groups_deleted as number) || 0;
-        const total = (p.total_groups_before_delete as number) || null;
-        const rate = calcRate(deleted, stageElapsed);
-        return <ProgressRow label="Groups deleted" done={deleted} total={total} ratePerMin={rate} suffix="groups" />;
-      })()}
-
-      {stage === "rebuild_assets" && (() => {
+      {stepIndex === 0 && (() => {
         const processed = (p.total_processed as number) || 0;
         const rate = calcRate(processed, stageElapsed);
         return (
           <div className="space-y-2">
             <ProgressRow label="Assets assigned" done={processed} total={totalAssets || null} ratePerMin={rate} />
             <div className="flex gap-4 text-xs text-muted-foreground">
-              {(p.groups as number) > 0 && <span>Groups created: <span className="text-foreground font-medium">{(p.groups as number).toLocaleString()}</span></span>}
+              {(p.groups as number) > 0 && <span>Groups created or updated: <span className="text-foreground font-medium">{(p.groups as number).toLocaleString()}</span></span>}
               {(p.assigned as number) > 0 && <span>Assigned: <span className="text-foreground font-medium">{(p.assigned as number).toLocaleString()}</span></span>}
             </div>
           </div>
         );
       })()}
 
-      {stage === "finalize_stats" && (() => {
-      const sub = (p.substage as string) || state.last_substage || "counts";
+      {(stepIndex === 1 || stepIndex === 2) && (() => {
         const totalGroups = (p.finalize_total_groups as number) || null;
-        const isPrimaries = sub === "primaries" || sub === "counts_done";
-        const done = isPrimaries
+        const done = stepIndex === 2
           ? (p.primaries_processed as number) || 0
           : (p.counts_processed as number) || 0;
         const rate = calcRate(done, stageElapsed);
-        const label = isPrimaries ? "Cover images selected" : "Group counts computed";
+        const label = stepIndex === 2 ? "Cover images selected" : "Group counts computed";
         return <ProgressRow label={label} done={done} total={totalGroups} ratePerMin={rate} suffix="groups" />;
+      })()}
+
+      {stepIndex === 3 && (() => {
+        const deleted = (p.groups_deleted as number) || 0;
+        const rate = calcRate(deleted, stageElapsed);
+        return <ProgressRow label="Empty groups removed" done={deleted} total={null} ratePerMin={rate} suffix="groups" />;
       })()}
 
       {/* Interruption reason */}
@@ -227,10 +217,10 @@ export function StyleGroupsSection({ requestOp }: { requestOp: RequestOpFn }) {
     requestOp("rebuild-style-groups", OP_NAMES["rebuild-style-groups"],
       () => rebuildOp.start({
         confirmMessage: forceRestart
-          ? "This will WIPE all existing style groups and rebuild from scratch. Continue?"
+          ? "This will start the rebuild again from the first step. Existing groups are kept; only groups with no files left are removed. Continue?"
           : rebuildOp.isInterrupted
             ? "Resume the interrupted style-group rebuild from the last processed cursor?"
-            : "This will delete all existing style groups and rebuild them from scratch. Continue?",
+            : "This will check every file and update the style groups. Existing groups are kept; only groups with no files left are removed. Continue?",
         params: isFreshStart ? { force_restart: true } : undefined,
         forceRestart: isFreshStart,
       }),
@@ -310,7 +300,7 @@ export function StyleGroupsSection({ requestOp }: { requestOp: RequestOpFn }) {
               <TooltipContent side="bottom" className="max-w-[260px] text-center">
                 {rebuildOp.isInterrupted
                   ? "Resume the interrupted rebuild from where it stopped"
-                  : "Deletes all style groups and re-creates them from asset folder structure."}
+                  : "Puts every file in the group for its folder's SKU. Existing groups are kept; only groups with no files left are removed."}
               </TooltipContent>
             </Tooltip>
           </TooltipProvider>
@@ -325,7 +315,7 @@ export function StyleGroupsSection({ requestOp }: { requestOp: RequestOpFn }) {
                   <Trash2 className="h-3 w-3" /> Start Fresh
                 </Button>
               </TooltipTrigger>
-              <TooltipContent side="bottom" className="max-w-[260px] text-center">Wipe all progress and restart the rebuild from scratch</TooltipContent>
+              <TooltipContent side="bottom" className="max-w-[260px] text-center">Discard the saved progress and restart the rebuild from the first step. Existing groups are kept.</TooltipContent>
             </Tooltip>
           </TooltipProvider>
           <TooltipProvider>

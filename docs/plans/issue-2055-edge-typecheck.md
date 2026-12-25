@@ -21,10 +21,10 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Fix the shared files | ⬜ open | helper-ok | none yet |
-| 2 | Fix agent-api | ⬜ open | lead-only | none yet |
-| 3 | Add the advisory check | ⬜ open | helper-ok | none yet |
-| 4 | Run the desktop helper's check | ⬜ open | lead-only | none yet |
+| 1 | Fix the shared files | 🟡 pull request open | helper-ok | [#2267](https://github.com/u2giants/popdam3/pull/2267): 37 errors down to 20; the compiled code is identical |
+| 2 | Fix agent-api | 🟡 pull request open | lead-only | `deno check` passes for every function; the compiled code is identical. No error was a live fault |
+| 3 | Add the advisory check | 🟡 pull request open | helper-ok | Same pull request as step 2 |
+| 4 | Run the desktop helper's check | ✅ done | lead-only | [#2269](https://github.com/u2giants/popdam3/pull/2269): it had one error, not a live fault; `helper-typecheck` passes in CI |
 | 5 | Prove it live | ⬜ open | lead-only | none yet |
 
 - [ ] live proof
@@ -191,7 +191,7 @@ N/A: this plan changes types and checks, not how outside input is handled. If a 
 
 **Rollback:** Revert the pull request. The checks can be removed without effect on the product.
 
-**Open questions:** How many errors the desktop helper has (step 4).
+**Open questions:** none. The desktop helper had one error (step 4).
 
 ## Lead launch prompt
 
