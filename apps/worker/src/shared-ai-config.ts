@@ -131,7 +131,7 @@ async function defaultRpcLoader(): Promise<SharedAiRuntimePayload | null> {
   );
   if (error) throw new Error(error.message);
   if (!data || typeof data !== "object") return null;
-  return data as SharedAiRuntimePayload;
+  return data as unknown as SharedAiRuntimePayload;
 }
 
 let loader: SharedAiRuntimeLoader = defaultRpcLoader;
