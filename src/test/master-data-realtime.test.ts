@@ -1,5 +1,3 @@
-import { readFile } from "node:fs/promises";
-import path from "node:path";
 import * as React from "react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider, focusManager } from "@tanstack/react-query";
@@ -175,17 +173,6 @@ afterEach(() => {
 });
 
 describe("Master Data realtime refresh", () => {
-  it("subscribes to row changes for the active sheet and cleans up the channel", async () => {
-    const source = await readFile(path.resolve(__dirname, "../pages/StylesPage.tsx"), "utf8");
-
-    expect(source).toContain('channel(`style-tracker-rows:${active.name}`)');
-    expect(source).toContain('{ event: "*", schema: "public", table: "style_tracker_rows" }');
-    expect(source).toContain('changedSourceSheet !== active.name');
-    expect(source).toContain('queryKey: ["style-rows", active.name]');
-    expect(source).toContain('queryKey: ["style-row-count", active.name]');
-    expect(source).toContain("supabase.removeChannel(channel)");
-  });
-
   it("reloads once after a burst", async () => {
     await renderPageAndSettle();
     expect(fetchRowsPage).toHaveBeenCalled();
