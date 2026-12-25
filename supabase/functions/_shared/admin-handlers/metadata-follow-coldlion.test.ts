@@ -27,7 +27,7 @@ const coldLion = {
   property_name: "M",
 };
 
-const withList = { data: { value: { leave_alone: { LEFT12ALONE: "reason" } } }, error: null };
+const withList = { data: { value: { on: true, leave_alone: { LEFT12ALONE: "reason" } } }, error: null };
 let setting: unknown = withList;
 beforeEach(() => {
   setting = withList;
@@ -115,6 +115,26 @@ describe("files follow ColdLion", () => {
     const full = run([], coldLion, 500, null, groups);
     await full.result;
     expect(full.writes).toHaveLength(0);
+  });
+
+  it("follows licensing but not the division until the setting is on", async () => {
+    setting = { data: { value: { on: false, leave_alone: {} } }, error: null };
+    const { writes, result } = run([file(1)]);
+    await result;
+    expect(writes[0].updates).toMatchObject({ property_id: "minnie" });
+    expect(writes[0].updates).not.toHaveProperty("division_code");
+    expect(followColdLionSql(null)).not.toContain("p.division_code IS DISTINCT");
+    expect(followColdLionSql(null, "assets", true)).toContain("p.division_code IS DISTINCT");
+  });
+
+  it("writes new licensing ten files at a time, and a division alone in one go", async () => {
+    const many = Array.from({ length: 25 }, (_, n) => file(1, { id: id(1).slice(0, -2) + String(n + 10) }));
+    const licensing = run(many);
+    expect(await licensing.result).toMatchObject({ updated: 25 });
+    expect(licensing.writes.map((write) => write.ids.length)).toEqual([10, 10, 5]);
+    const division = run(many, { ...coldLion, property_id: null });
+    await division.result;
+    expect(division.writes.map((write) => write.ids.length)).toEqual([25]);
   });
 
   it("refuses a cursor that is not a file id", () => {

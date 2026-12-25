@@ -56,6 +56,10 @@
 //   group before its AI call and saves it afterwards, so a file linked in
 //   between keeps its result without a group.
 //
+//   rebuild-style-groups + erp-enrichment / reprocess-metadata / backfill-sku-names:
+//   the rebuild reads the files' fields and writes the group from them, so it can
+//   put an old value back over one the other job just saved.
+//
 //   erp-enrichment + reprocess-metadata / backfill-sku-names: all three write
 //   licensor/property code columns on assets and style_groups → data races.
 
@@ -185,6 +189,9 @@ export const OPERATIONS = {
       "ai-tag-bakeoff",
       "rich-pdf-extract",
       "ai-tag-group-profiles",
+      "reprocess-metadata",
+      "backfill-sku-names",
+      "erp-enrichment",
     ],
   },
   "reconcile-style-group-stats": {
@@ -206,19 +213,20 @@ export const OPERATIONS = {
       "ai-tag-bakeoff",
       "erp-enrichment",
       "ai-tag-group-profiles",
+      "rebuild-style-groups",
     ],
   },
   "backfill-sku-names": {
     name: "Backfill SKU Names",
     lane: "metadata",
     position: "row",
-    conflicts: ["erp-enrichment"],
+    conflicts: ["erp-enrichment", "rebuild-style-groups"],
   },
   "erp-enrichment": {
     name: "ERP Enrichment",
     lane: "erp",
     position: "row-or-count",
-    conflicts: ["reprocess-metadata", "backfill-sku-names"],
+    conflicts: ["reprocess-metadata", "backfill-sku-names", "rebuild-style-groups"],
   },
   "erp-classify": {
     name: "ERP Classify",

@@ -16,6 +16,13 @@ const active = new Set<string>();
 /** The jobs that have a turn right now. */
 export const activeJobs = (): ReadonlySet<string> => active;
 
+let limit = Infinity;
+/** How many jobs may have a turn from now on. It is lower by day than at night. */
+export function setTurnLimit(jobs: number): void {
+  limit = jobs;
+}
+export const tooManyTurns = (): boolean => active.size > limit;
+
 export function beginTurn(opKey: string): void {
   if (active.has(opKey)) throw new Error(`Job already has a turn: ${opKey}`);
   active.add(opKey);
@@ -55,6 +62,7 @@ export function ableToSaveSince(opKey: string, savedAt: number): number {
 
 export function resetTurnsForTests(at = 0): void {
   active.clear();
+  limit = Infinity;
   lastTurnAt.clear();
   previousTurn = { opKey: null, at };
 }

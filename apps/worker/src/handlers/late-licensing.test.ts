@@ -51,12 +51,11 @@ test("one turn of the comparison is bounded", async () => {
 
 test("the comparison is off by default and waits for scans, jobs and the night", () => {
   const noon = new Date("2026-12-28T17:00:00Z");
-  assert.equal(followMayRun({ on: true }, { status: "completed" }, 0, noon), true);
-  assert.equal(followMayRun(undefined, undefined, 0, noon), false);
-  assert.equal(followMayRun({}, undefined, 0, noon), false);
-  assert.equal(followMayRun({ on: true }, { status: "running" }, 0, noon), false);
-  assert.equal(followMayRun({ on: true }, undefined, 1, noon), false);
-  assert.equal(followMayRun({ on: true }, undefined, 0, new Date("2026-12-28T06:30:00Z")), false);
+  assert.equal(followMayRun({ status: "completed" }, 0, noon), true);
+  assert.equal(followMayRun(undefined, 0, noon), true);
+  assert.equal(followMayRun({ status: "running" }, 0, noon), false);
+  assert.equal(followMayRun(undefined, 1, noon), false);
+  assert.equal(followMayRun(undefined, 0, new Date("2026-12-28T06:30:00Z")), false);
 });
 
 test("the comparison runs once a day, and again soon after a failure", async () => {

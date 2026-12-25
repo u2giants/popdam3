@@ -114,9 +114,11 @@ export async function fillMissingLicensing(body: Record<string, unknown>, db: Ty
  * rebuild of Style Groups in shared-db uses the same test.
  */
 export const FOLLOW_COLDLION_MODE = "follow-coldlion";
-/** `{ on, leave_alone: { <item number>: <reason> } }`. The shared-db rebuild skips the same items. */
+/** `{ on, leave_alone: { <item number>: <reason> } }`. `on` adds the division; licensing always follows. The shared-db rebuild skips the same items. */
 const FOLLOW_SETTING = "FILES_FOLLOW_COLDLION";
 const FOLLOW_PAGE = 500;
+/** A new licensor or property also rebuilds the file's search record; 20 at once ran out of time on December 25, 2026. */
+const LICENSING_CHUNK = 10;
 const FOLLOW_COLUMNS = ["division_code", "licensor_id", "property_id"] as const;
 type FollowRow = Pick<AssetRow, "id" | "sku" | typeof FOLLOW_COLUMNS[number]> & { cl_division: string; submission_differs: boolean };
 
@@ -131,7 +133,7 @@ const UNLED_GROUPS = `SELECT g.id, g.sku, g.division_code, g.licensor_id, g.prop
           AND (a.licensor_id IS NOT NULL OR a.property_id IS NOT NULL)
           AND coalesce(starts_with(upper(nullif(a.sku, '')), upper(g.sku)) OR starts_with(upper(g.sku), upper(nullif(a.sku, ''))), true))`;
 
-export function followColdLionSql(after: string | null, table: "assets" | "style_groups" = "assets"): string {
+export function followColdLionSql(after: string | null, table: "assets" | "style_groups" = "assets", division = false): string {
   if (after !== null && !UUID_RE.test(after)) throw new Error("after_id must be a UUID");
   const files = `SELECT id, sku, division_code, licensor_id, property_id FROM public.assets
       WHERE is_deleted = false AND sku IS NOT NULL${after ? ` AND id > '${after}'` : ""}
@@ -163,7 +165,7 @@ export function followColdLionSql(after: string | null, table: "assets" | "style
     ), differs AS (
       SELECT p.*, a.division_code AS cl_division, a.submission_differs FROM page p
       JOIN answer a ON a.style_number = p.sku
-      WHERE ${table === "assets" ? "p.division_code IS DISTINCT FROM a.division_code" : "false"}
+      WHERE ${division ? "p.division_code IS DISTINCT FROM a.division_code" : "false"}
         OR (a.division_code IN ('CW001', 'SP001') AND a.property_id IS NOT NULL AND NOT a.submission_differs
           AND (p.property_id IS DISTINCT FROM a.property_id OR p.licensor_id IS DISTINCT FROM a.licensor_id))
     )
@@ -178,13 +180,14 @@ export async function followColdLion(body: Record<string, unknown>, db: TypedCli
   const after = typeof body.after_id === "string" ? body.after_id : null;
   const setting = await db.from("admin_config").select("value").eq("key", FOLLOW_SETTING).maybeSingle();
   if (setting.error) throw new Error(`ColdLion comparison setting: ${setting.error.message}`);
-  const leaveAlone = (setting.data?.value as { leave_alone?: Record<string, string> } | null)?.leave_alone;
+  const saved = setting.data?.value as { on?: boolean; leave_alone?: Record<string, string> } | null;
+  const leaveAlone = saved?.leave_alone;
   if (!leaveAlone) throw new Error(`${FOLLOW_SETTING} has no leave_alone list`);
 
-  const page = await followPage("assets", after, leaveAlone, db, deps);
+  const page = await followPage("assets", after, leaveAlone, saved?.on === true, db, deps);
   const done = page.checked < FOLLOW_PAGE;
   // Last, because files corrected in this run may now decide their group.
-  const groups = done ? (await followPage("style_groups", null, leaveAlone, db, deps)).updated : 0;
+  const groups = done ? (await followPage("style_groups", null, leaveAlone, false, db, deps)).updated : 0;
   return { ok: true, done, total: page.checked, updated: page.updated + groups, nextOffset: done ? null : page.last_id };
 }
 
@@ -192,10 +195,11 @@ async function followPage(
   table: "assets" | "style_groups",
   after: string | null,
   leaveAlone: Record<string, string>,
+  division: boolean,
   db: TypedClient,
   deps: Pick<FillLicensingDeps, "loadMaps" | "resolve">,
 ): Promise<{ checked: number; last_id: string | null; updated: number }> {
-  const { data, error } = await db.rpc("execute_readonly_query", { query_text: followColdLionSql(after, table) });
+  const { data, error } = await db.rpc("execute_readonly_query", { query_text: followColdLionSql(after, table, division) });
   if (error) throw new Error(`ColdLion comparison failed: ${error.message}`);
   const page = (data as unknown as Array<{ checked: number; last_id: string | null; files: FollowRow[] }>)?.[0];
   if (!page) throw new Error("ColdLion comparison returned nothing");
@@ -213,7 +217,7 @@ async function followPage(
   for (const files of same.values()) {
     const now = files[0];
     const updates: Record<string, unknown> = {};
-    if (table === "assets" && now.division_code !== now.cl_division) {
+    if (division && now.division_code !== now.cl_division) {
       updates.division_code = now.cl_division;
       updates.division_name = divisionName(now.cl_division);
     }
@@ -227,11 +231,14 @@ async function followPage(
     }
     if (Object.keys(updates).length === 0) continue;
     // Skip a file that something else changed since it was read.
-    let guarded = db.from(table as "assets").update(updates).in("id", files.map((file) => file.id));
-    for (const column of FOLLOW_COLUMNS) guarded = now[column] === null ? guarded.is(column, null) : guarded.eq(column, now[column] as string);
-    const { data: written, error: updateErr } = await guarded.select("id");
-    if (updateErr) throw new Error(`${table} of item ${now.sku}: ${updateErr.message}`);
-    updated += written?.length ?? 0;
+    const size = "property_id" in updates ? LICENSING_CHUNK : files.length;
+    for (let i = 0; i < files.length; i += size) {
+      let guarded = db.from(table as "assets").update(updates).in("id", files.slice(i, i + size).map((file) => file.id));
+      for (const column of FOLLOW_COLUMNS) guarded = now[column] === null ? guarded.is(column, null) : guarded.eq(column, now[column] as string);
+      const { data: written, error: updateErr } = await guarded.select("id");
+      if (updateErr) throw new Error(`${table} of item ${now.sku}: ${updateErr.message}`);
+      updated += written?.length ?? 0;
+    }
   }
 
   return { checked: page.checked, last_id: page.last_id, updated };
