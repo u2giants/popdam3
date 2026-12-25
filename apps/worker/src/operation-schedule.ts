@@ -26,6 +26,7 @@ import {
 } from "./operation-submission.js";
 import { META_KEY_IDS } from "./meta-refusal.js";
 import { getSharedPopdamKey } from "./shared-ai-config.js";
+import { ableToSaveSince, longestWaitingFirst, recordTurn } from "./operation-turns.js";
 import { db } from "./supabase.js";
 import type { OpState } from "./types.js";
 
@@ -50,11 +51,11 @@ export function getLane(opKey: string): string {
   return getOperationLane(opKey);
 }
 
-function detectStaleRun(op: OpState): boolean {
+/** Running, able to save, and silent for too long. Time spent waiting for another job does not count. */
+function detectStaleRun(opKey: string, op: OpState): boolean {
   if (op.status !== "running") return false;
   if (!op.updated_at) return false;
-  const ageMs = Date.now() - new Date(op.updated_at).getTime();
-  return ageMs > STALE_RUN_MS;
+  return Date.now() - ableToSaveSince(opKey, new Date(op.updated_at).getTime()) > STALE_RUN_MS;
 }
 
 // Share the retry predicate with checkpoint yielding: neither a user stop nor
@@ -148,7 +149,7 @@ export async function markStaleRuns(loaded: Operations): Promise<Operations> {
   const ops = { ...loaded };
   const staleUpdates: Operations = {};
   for (const [key, op] of Object.entries(loaded)) {
-    if (detectStaleRun(op)) {
+    if (detectStaleRun(key, op)) {
       logger.warn("tick: stale lock detected", { opKey: key, last_updated: op.updated_at });
       ops[key] = interruptedState(op, "stale_run", `No progress for ${STALE_RUN_MINUTES}+ minutes — marked as stale`);
       staleUpdates[key] = ops[key];
@@ -218,6 +219,33 @@ export async function resumeInterrupted(current: Operations, loaded: Operations)
 }
 
 /**
+ * Whether whole-library tagging should step aside for grouping. A timed-out
+ * grouping cannot auto-resume while tagging holds its conflicting lane, so it
+ * counts as waiting once its original retry is due and tagging is the only
+ * thing in its way.
+ */
+function groupingWaitsForTagging(ops: Operations): boolean {
+  if (ops["ai-tag-parallel"]?.status !== "running") return false;
+  const grouping = ops["rebuild-style-groups"];
+  if (!grouping) return false;
+  if (grouping.status === "queued") return true;
+  const otherRunningKeys = runningOnly(ops).map(([key]) => key).filter(key => key !== "ai-tag-parallel");
+  return isDueAutoResume("rebuild-style-groups", grouping) &&
+    !otherRunningKeys.some(key => getLane(key) === getLane("rebuild-style-groups")) &&
+    !runningTagConflict("rebuild-style-groups", otherRunningKeys);
+}
+
+/** Whether another job could use the worker if this one's turn ended now. */
+export function anotherJobIsReady(opKey: string, ops: Operations): boolean {
+  if (opKey === "ai-tag-parallel" && groupingWaitsForTagging(ops)) return true;
+  return Object.entries(ops).some(([key, op]) => key !== opKey && (
+    op.status === "running" ||
+    ((op.status === "queued" || isDueAutoResume(key, op)) &&
+      getLane(key) !== getLane(opKey) && !runningTagConflict(key, [opKey]))
+  ));
+}
+
+/**
  * Nightly grouping must not wait days behind a whole-library tagging run.
  * The run steps aside at its checkpoint and resumes from its cursor after grouping.
  *
@@ -226,15 +254,7 @@ export async function resumeInterrupted(current: Operations, loaded: Operations)
  */
 export async function yieldParallelTagging(ops: Operations): Promise<"yielded" | "refused" | "not_needed"> {
   const parallelRun = ops["ai-tag-parallel"];
-  const grouping = ops["rebuild-style-groups"];
-  const otherRunningKeys = runningOnly(ops).map(([key]) => key).filter(key => key !== "ai-tag-parallel");
-  // A timed-out grouping cannot auto-resume while tagging holds its conflicting
-  // lane. Yield at the same saved checkpoint used for queued grouping, but only
-  // when the original retry is due and tagging is its only admission blocker.
-  const groupingRetryReady = grouping && isDueAutoResume("rebuild-style-groups", grouping) &&
-    !otherRunningKeys.some(key => getLane(key) === getLane("rebuild-style-groups")) &&
-    !runningTagConflict("rebuild-style-groups", otherRunningKeys);
-  if (parallelRun?.status !== "running" || !(grouping?.status === "queued" || groupingRetryReady)) return "not_needed";
+  if (!parallelRun || !groupingWaitsForTagging(ops)) return "not_needed";
   const yielded: OpState = {...parallelRun, status: "queued", queue_position: Number.MAX_SAFE_INTEGER, updated_at: new Date().toISOString()};
   if (!await persistOpState("ai-tag-parallel", yielded, {onlyIfRunning: true, expectedRevision: parallelRun.state_revision ?? 0})) return "refused";
   logger.info("tick: parallel tagging yielded to style group rebuild");
@@ -284,7 +304,7 @@ export async function promoteQueued(ops: Operations): Promise<OperationEntry[]> 
 }
 
 /**
- * Round-robin: pick least-recently-updated running op. Null: nothing may be
+ * Take turns: pick the running job that has waited longest. Null: nothing may be
  * processed this round. `loaded` is the list as read from the database.
  */
 export async function chooseRun(
@@ -292,21 +312,19 @@ export async function chooseRun(
   loaded: Operations,
   parallelYieldRefused: boolean,
 ): Promise<OperationEntry | null> {
-  const oldestFirst = [...running].sort((a, b) => {
-    const aTime = a[1].updated_at ? new Date(a[1].updated_at).getTime() : 0;
-    const bTime = b[1].updated_at ? new Date(b[1].updated_at).getTime() : 0;
-    return aTime - bTime;
-  });
-
   // A refused yield can mean tagging changed after the snapshot. Keep its
   // lane reserved until the next read and dispatch only independent work.
-  const nextRun = oldestFirst.find(([key]) => !parallelYieldRefused || key !== "ai-tag-parallel");
+  const nextRun = longestWaitingFirst(running).find(([key]) => !parallelYieldRefused || key !== "ai-tag-parallel");
   if (!nextRun) return null;
   const [opKey, opState] = nextRun;
 
   // A promotion or retry save assigned a new revision. Pick it up on the next
   // tick before ERP classification checks that revision to authorize writes.
   if (opKey === "erp-classify" && loaded[opKey]?.status !== "running") return null;
+
+  // From here on this is the job's turn, even when it can only wait: otherwise
+  // it would be chosen again every round and hold up the others.
+  recordTurn(opKey);
 
   // Old UI bundles can create an already-running manual tag through the RPC.
   // Queue it before any dispatch; it promotes normally after the parallel run.
