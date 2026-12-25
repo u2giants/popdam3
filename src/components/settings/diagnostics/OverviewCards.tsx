@@ -255,7 +255,7 @@ export function RecentErrors({ errors }: { errors: ProcessingError[] }) {
 export function RenderJobStats() {
   const queryClient = useQueryClient();
 
-  const { data: stats } = useQuery({
+  const { data, isError } = useQuery({
     queryKey: ["render-job-stats"],
     queryFn: async () => {
       const minus24h = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
@@ -274,6 +274,7 @@ export function RenderJobStats() {
     },
     staleTime: Infinity,
   });
+  const stats = isError ? undefined : data;
 
   useEffect(() => {
     const channel = supabase
@@ -296,6 +297,7 @@ export function RenderJobStats() {
         </CardTitle>
       </CardHeader>
       <CardContent>
+        {isError && <p className="text-sm text-destructive">Could not load render job counts.</p>}
         <div className="flex flex-wrap gap-6 text-sm">
           <div className="flex items-center gap-2">
             <Clock className="h-4 w-4 text-[hsl(var(--info))]" />

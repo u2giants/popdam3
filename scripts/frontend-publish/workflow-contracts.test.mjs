@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
 
 const read = path => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const production = read('.github/workflows/publish-frontend.yml');
@@ -15,13 +16,52 @@ const pushPaths = workflow => {
   return [...block[1].matchAll(/- "([^"]+)"/g)].map(match => match[1]);
 };
 
+const covers = (entries, path) => entries.some(entry =>
+  entry === path || (entry.endsWith('/**') && path.startsWith(entry.slice(0, -2))));
+
+// ── Production publishing when a shared rule changes (#2106) ──
+
+// Follows the website's real imports, including imports of imports.
+const sharedFilesUsedByWebsite = async () => {
+  const root = fileURLToPath(new URL('../../', import.meta.url));
+  const { metafile } = await build({
+    absWorkingDir: root,
+    entryPoints: ['src/main.tsx'],
+    bundle: true,
+    write: false,
+    outdir: 'unused',
+    metafile: true,
+    format: 'esm',
+    logLevel: 'error',
+    alias: { '@': `${root}src` },
+    loader: Object.fromEntries(
+      ['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'ico', 'woff', 'woff2', 'ttf'].map(type => [`.${type}`, 'dataurl'])),
+  });
+  return Object.keys(metafile.inputs)
+    .filter(path => !/^(src|node_modules)\/|^<|^\(disabled\)/.test(path))
+    .sort();
+};
+
+test('every shared file the website uses publishes production', async () => {
+  try {
+    const used = await sharedFilesUsedByWebsite();
+    assert.ok(used.includes('supabase/functions/_shared/operation-policy.js'), 'The import search found no shared files');
+    const missing = used.filter(path => !covers(pushPaths(production), path));
+    assert.ok(missing.length === 0, `Add to on.push.paths in .github/workflows/publish-frontend.yml: ${missing.join(', ')}`);
+  } catch (error) {
+    // Advisory: CI warns and never blocks a merge (owner ruling, October 30, 2026).
+    if (!process.env.GITHUB_ACTIONS) throw error;
+    console.log(`\n::warning title=Website will not republish::${error.message.replace(/\s+/g, ' ')}`);
+  }
+});
+
 // ── Sandbox publishing (#949) ──
 
 test('every file that publishes production also publishes the sandbox', () => {
   const covered = pushPaths(sandbox);
   const missing = pushPaths(production).filter(path =>
     path !== '.github/workflows/publish-frontend.yml' &&
-    !covered.some(entry => entry === path || (entry.endsWith('/**') && path.startsWith(entry.slice(0, -2)))));
+    !covers(covered, path));
   assert.deepEqual(missing, []);
   assert.ok(pushPaths(production).includes('scripts/verify-live-version.sh'));
 });

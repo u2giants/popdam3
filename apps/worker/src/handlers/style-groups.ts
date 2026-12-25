@@ -322,10 +322,11 @@ async function handleRebuildStyleGroupsWithClient(opState: OpState, client: DB):
   let clearMinBatch = DEFAULT_CLEAR_MIN_BATCH;
   let rebuildBatch = DEFAULT_REBUILD_BATCH;
   try {
-    const { data: knobRows } = await client
+    const { data: knobRows, error: knobError } = await client
       .from("admin_config")
       .select("key, value")
       .in("key", ["CLEAR_ASSET_BATCH_SIZE", "CLEAR_ASSET_MIN_BATCH_SIZE", "REBUILD_ASSET_BATCH_SIZE"]);
+    if (knobError) logger.warn("rebuild-style-groups: batch sizes not read, using the defaults", { error_code: knobError.code });
 
     for (const row of knobRows ?? []) {
       const val = row?.value;
