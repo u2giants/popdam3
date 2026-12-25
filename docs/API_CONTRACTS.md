@@ -1,322 +1,161 @@
 ---
-summary: Single source of truth for agent and admin API request/response shapes; every endpoint needs Zod validation matching it.
+summary: Every message between the server and the agents, as a table tested against the code, with the rules around them.
 kind: living
 status: current
-read-when: changing an edge-function API contract
+read-when: changing a message between the server and an agent
 ---
 
-# API Contracts — Agent + Admin
+# API Contracts — Server and Agents
 
-This file is the single source of truth for request/response shapes. All endpoints must have Zod validation that matches this.
+The request and reply of every agent message are described once, in `supabase/functions/_shared/agent-contract.ts`. This guide lists those messages and holds the rules that a type cannot say. `supabase/functions/_shared/agent-contract.test.ts` fails when the running server, the agents' own code, that file and the table below name different messages.
+
+The server and the agents do not use the types yet, so no test catches a wrong field (#2108, steps 3 to 5). The server checks the fields it needs with the helpers in `supabase/functions/_shared/validators.ts`. No program here uses Zod.
 
 ---
 
-## 1) Auth Boundaries
+## 1) How a message is sent
+
+Both functions take one `POST` whose JSON body names the message: `{ "action": "heartbeat", ... }`. There are no separate addresses per message. (`agent-api` also accepts the name as the last part of the address, when the body has no `action`.)
+
+A normal answer is `{ "ok": true, ... }`. A refusal has an HTTP error status and an `error` text; an unknown agent message gets 404.
+
+## 2) Sign-in
 
 ### agent-api
 
-- `verify_jwt = false` (see quirk #4 in KNOWN_QUIRKS.md for why admin-api also uses this)
-- Auth: `x-agent-key` header (SHA-256 hashed, compared against stored hash)
-- Used only by Bridge Agent + Windows Render Agent
+- `verify_jwt = false`: agents have no user login.
+- The caller sends its key in the `x-agent-key` header. The server compares the SHA-256 hash with the stored one, and takes the agent's identity and type from that record, never from the body.
+- The table's "Sign-in" column shows the exceptions: pairing uses a one-time code, `notify-build` the `x-deploy-key` header, and `get-latest-build` is public.
+- Used only by the bridge agent and the Windows agent.
 
 ### admin-api
 
-- `verify_jwt = false` at gateway level (CORS preflight workaround — see KNOWN_QUIRKS.md #4)
-- Auth: user JWT + admin role, verified inside the function via `authenticateAdmin()`, now a thin adapter over the shared `requireAdmin()` in `supabase/functions/_shared/admin-auth.ts` (the single admin check for all six admin-gated functions — see `docs/AUTHENTICATION.md`)
-- Also accepts Supabase service role key as Bearer token for Railway worker calls (see KNOWN_QUIRKS.md #8)
+- `verify_jwt = false` at the gateway, because a browser's preflight request carries no login (KNOWN_QUIRKS.md #4).
+- The function itself checks the user's login and admin role through `requireAdmin()` in `supabase/functions/_shared/admin-auth.ts`, which every admin-only function shares (`docs/AUTHENTICATION.md`).
+- It also accepts the Supabase service role key, for the Railway worker (KNOWN_QUIRKS.md #8).
 
 ---
 
-## 2) Agent API Contracts
+## 3) Agent messages
 
-### POST /agent/register
+"No known caller" means no present code sends it. An old installed agent still might, so do not remove one before checking what arrives.
 
-Purpose: activate an agent using a pre-generated pairing code
+This table is made from `agent-contract.ts`. Change that file, then run the test above with `UPDATE_GUIDE=1`.
 
-Request:
-- `agent_name`
-- `agent_type` — `bridge` | `windows-render`
-- `agent_key` (raw) — only sent by agent, never returned
+<!-- agent-messages:start (generated, do not edit) -->
+| Message | Sent by | Sign-in | What it is for |
+|---|---|---|---|
+| `register` | both | agent key | Refresh the agent's own record at start |
+| `pair` | both | none | Exchange a one-time pairing code for a permanent key |
+| `bootstrap` | no known caller | none | Old name of `pair` |
+| `heartbeat` | both | agent key | Report health; receive settings and commands |
+| `report-update-status` | both | agent key | Report how a self-update went |
+| `get-latest-build` | windows | none | Ask for the newest agent build |
+| `notify-build` | no known caller | deploy key | Record a new agent build |
+| `check-changed` | bridge | agent key | Ask which scanned files are new, changed or need a picture |
+| `ingest` | bridge | agent key | Add, update or move one file |
+| `retire-stale-asset` | bridge | agent key | Hide a duplicate record whose file is gone |
+| `list-live-asset-paths` | bridge | agent key | Page through all live records after a scan |
+| `retire-missing-assets` | bridge | agent key | Hide records of moved files; mark or unmark missing ones |
+| `scan-progress` | bridge | agent key | Report the progress and end of a scan |
+| `clear-checkpoint` | bridge | agent key | Remove a leftover scan checkpoint |
+| `load-ai-ignore-list` | bridge | agent key | Load the `.ai` files to skip |
+| `mark-ai-ignored` | bridge | agent key | Add an `.ai` file to skip |
+| `update-asset` | windows | agent key | Store the second page picture of a PDF |
+| `queue-render` | bridge | agent key | Ask for a picture from the Windows agent |
+| `claim-render` | windows | agent key | Take the next picture job |
+| `complete-render` | windows | agent key | Report a picture job's result |
+| `claim-sg-render` | windows | agent key | Take the next style guide picture job |
+| `complete-sg-render` | windows | agent key | Report a style guide picture job's result |
+| `report-path-test` | bridge | agent key | Answer the `test_paths` command |
+| `report-dir-browse` | both | agent key | Answer the `browse_dir` command |
+| `report-snapshot-versions` | bridge | agent key | Answer the `snapshot_versions` command |
+| `report-snapshot-restore` | bridge | agent key | Answer the `snapshot_restore` command |
+| `claim-sibling-scan` | bridge | agent key | Take a request to list the pictures beside a file |
+| `complete-sibling-scan` | bridge | agent key | Answer that request |
+| `claim-tiff-scan` | windows | agent key | Take a requested TIFF scan |
+| `report-tiff-scan` | windows | agent key | Report TIFF files found, progress and the end |
+| `claim-tiff-job` | windows | agent key | Take a TIFF compression job |
+| `complete-tiff-job` | windows | agent key | Report a TIFF compression job's result |
+| `claim-tiff-reinspect` | windows | agent key | Take compressed TIFF files whose dates must be read again |
+| `complete-tiff-reinspect` | windows | agent key | Report those dates |
+| `claim-hygiene-scan` | windows | agent key | Take a requested check of `.ai` files |
+| `report-hygiene-findings` | windows | agent key | Report its findings, progress and end |
+| `claim-style-guide-crawl` | bridge | agent key | Take a requested style guide crawl |
+| `complete-style-guide-crawl` | bridge | agent key | Report crawled files and the end; repeat while asked to |
+| `claim-style-guide-pdf-text` | windows | agent key, `windows-render` only | Take style guide PDFs to read |
+| `transcribe-style-guide-pdf-page` | windows | agent key, `windows-render` only | Have the server read one style guide page (paid) |
+| `complete-style-guide-pdf-text` | windows | agent key | Report the text of style guide PDFs |
+| `claim-pdf-backfill-batch` | both | agent key | Take tech packs and licensing sheets to read |
+| `transcribe-pdf-page` | both | agent key | Have the server read one PDF page (paid) |
+| `complete-pdf-backfill-batch` | both | agent key | Report their text |
+| `pdf-backfill-progress` | both | agent key | Report which PDF is being read |
+| `complete-pdf-text-sample` | both | agent key | Report the text of a PDF sample |
+| `pdf-text-sample-progress` | both | agent key | Report the progress of a PDF sample |
+| `get-compat-audit-batch` | both | agent key | Page through `.ai` files that have a picture |
+| `clear-compat-thumbnails` | both | agent key | Remove placeholder pictures |
+| `complete-compat-audit` | both | agent key | Report the end of that audit |
+| `update-compat-audit-preview` | both | agent key | Report placeholder pictures found so far |
+| `complete-compat-audit-preview` | both | agent key | Report the end of that preview |
+| `complete-ai-sentinel-scan` | bridge | agent key | Report `.ai` files saved without PDF content |
+| `complete-blank-thumb-cleanup` | bridge | agent key | Report blank pictures |
+| `claim-checkin-verifications` | bridge | agent key | Get check-ins whose file must be confirmed on disk |
+| `report-checkin-verification` | bridge | agent key | Report whether the file arrived |
+| `claim-factory-approval-forms` | windows | agent key, `windows-render` only | Take factory approval forms to read |
+| `complete-factory-approval-form` | windows | agent key, `windows-render` only | Report what a form says |
+| `save-checkpoint` | no known caller | agent key | Store how far a scan got |
+| `get-checkpoint` | no known caller | agent key | Read the agent's own checkpoint |
+| `claim` | no known caller | agent key | Take jobs from the old processing queue |
+| `complete` | no known caller | agent key | Report a job of the old processing queue |
+| `get-config` | no known caller | agent key | Read named settings |
+| `get-scan-roots` | no known caller | agent key | Read the scan folders in the agent's record |
+| `set-scan-roots` | no known caller | agent key | Store scan folders in the agent's record |
+| `ingestion-progress` | no known caller | agent key | Store intake progress |
+| `move-asset` | no known caller | agent key | Move one record to a new path |
+| `reset-stale` | no known caller | agent key | Free stuck jobs of the old processing queue |
+| `trigger-scan` | no known caller | agent key | Ask for a scan |
+<!-- agent-messages:end -->
 
-Response:
-- `agent_id`
-- `ok`
+## 4) Rules for agent messages
 
-### POST /agent/heartbeat
+**Changing a message.** Agents update on their own schedule, so a new server always meets older agents. The server may add a field. It may not rename or remove one that an installed agent uses. An agent ignores fields it does not know.
 
-Purpose: liveness + counters + **config sync** (returns full config payload on every call)
+**`heartbeat`**
 
-Request:
-- `agent_id`
-- `counters` — `files_checked`, `ingested_new`, `moved_detected`, `updated_existing`, `errors`, `roots_invalid`, `roots_unreadable`
-- `last_error` (optional)
+- The reply carries all settings at every check-in, so a changed setting needs no agent release.
+- The reply holds secrets: the storage keys, the AI provider keys and, for a Windows agent, the file server login. Never log it.
+- `scanning.roots` replaces the agent's own `SCAN_ROOTS` when it is not empty.
+- One-time commands are cleared before they are delivered. If that cannot be saved, they are not delivered, so none is carried out twice.
+- `test_paths` and `browse_dir` are repeated until an agent reports back with the same `request_id`.
+- An agent in a short maintenance step sends `command_deferral`; the server then holds back every command.
 
-Response (Config Sync Payload):
+**`ingest`** may be repeated safely. The server treats a new path as a moved file only when all of these are true:
 
-```json
-{
-  "ok": true,
-  "config": {
-    "do_spaces": {
-      "bucket": "string",
-      "region": "string",
-      "endpoint": "string",
-      "public_base_url": "string"
-    },
-    "scanning": {
-      "roots": ["string"],
-      "batch_size": 100,
-      "adaptive_polling": {
-        "idle_seconds": 30,
-        "active_seconds": 5
-      }
-    },
-    "resource_guard": {
-      "cpu_percentage_limit": 50,
-      "memory_limit_mb": 512,
-      "concurrency": 2
-    }
-  },
-  "commands": {
-    "force_scan": false,
-    "abort_scan": false,
-    "test_paths": null,
-    "browse_dir": null,
-    "apply_update": false,
-    "force_apply_update": false
-  }
-}
-```
+- the file is not empty, `skip_move_detection` is not true, and no record exists at the new path;
+- exactly one live record elsewhere is the same file. It looks in this order: the same file identity on the same volume (`nas_volume`, `nas_ino`); the same hash of the whole file (`content_sha256`) and the same name on disk; the same `quick_hash` and the same name on disk.
 
-Notes:
-- **Secrets (`DO_SPACES_KEY`, `DO_SPACES_SECRET`, `AGENT_KEY`) are never in `admin_config` or returned by the API.** They live only in the agent's local `.env`.
-- `do_spaces` contains only non-secret fields from `SPACES_CONFIG`. The agent uses its local `.env` for S3 credentials.
-- `scanning.roots` from cloud overrides the agent's env `SCAN_ROOTS` when non-empty.
-- `commands.force_scan` and `commands.abort_scan` are consumed once and cleared server-side.
-- `commands.test_paths` — when non-null: `{ request_id: string; paths: string[] }`. Agent validates each path and calls `report-path-test` with results.
-- `commands.browse_dir` — when non-null: `{ request_id: string; path: string }`. Agent lists directory contents and calls `report-dir-browse` with results. Empty `path` lists scan roots.
-- `commands.apply_update` — when true: agent pulls latest Docker image and recreates its own container.
-- `resource_guard` values reflect the active schedule (or defaults if no schedule matches).
+Two or more matches are ambiguous, so the file gets a record of its own. `quick_hash` is a sampled hash and never proves that two files are the same. The bridge sets `skip_move_detection` when it already saw the same hash and name in this scan. A file that is not taken in gets no `asset_id`, and one in an excluded folder gets no `action` either.
 
-### POST /agent/ingest
+**`retire-stale-asset`** hides a duplicate. The agent must first confirm that the old path is gone and that its top folder and the surviving file can be read. The server checks identity and open checkouts again, copies missing AI data to the survivor and records the retirement. Both records keep their paths. `ingest` can bring the record back when its file returns; that retirement cannot then undo a later purge.
 
-Purpose: idempotent ingest/update/guarded move detection for a single file
+**`check-changed`** takes at most 500 files, so the bridge sends a full scan in parts and keeps `existing_content_identities` for the whole scan. If a part still fails after its retries, the bridge fails the scan; it never treats every file as changed (#1117, `docs/WORKER_LOGIC.md` §3.4).
 
-Request:
-- `relative_path`
-- `filename`
-- `file_type`
-- `file_size`
-- `modified_at` — filesystem timestamp
-- `file_created_at` — filesystem timestamp
-- `quick_hash` + `quick_hash_version`
-- `thumbnail_url` (optional)
-- `thumbnail_error` (optional)
-- `skip_move_detection` (optional boolean) — bridge sets this when the same `(quick_hash, filename)` has already been seen in the current scan-wide preflight/ingest phase, so duplicate copies insert/update by path instead of stealing a sibling row.
+**`list-live-asset-paths` and `retire-missing-assets`** close a scan (`docs/WORKER_LOGIC.md` §3.5). A record whose file is gone is hidden only when a surviving record proves that the file moved. The others are counted in `kept` and marked as missing (#1198).
 
-Move-detection contract:
-- `quick_hash` is a sampled hash and is not content-unique.
-- The server may treat a file as moved only when all of these are true:
-  - `file_size > 0`
-  - `skip_move_detection` is not true
-  - there is no existing non-deleted row at the incoming `relative_path`
-  - exactly one non-deleted existing row matches the same `(quick_hash, filename)` at a different path
-- If two or more same `(quick_hash, filename)` candidates exist, the move is ambiguous and must be skipped.
-- Same-hash but different-filename files are different assets, not moves.
+**`scan-progress`** must give a reason with a failed scan. When an old bridge sends none, the server writes one from the counters. A late `running` never reopens a finished scan.
 
-Response:
-- `action` — `created` | `updated` | `moved` | `noop`
-- `asset_id`
-- `ok`
-- `stale_candidates` — on `created` only. Up to 20 other live records as `{ id, relative_path }` with the same filename, sampled hash and nonzero size. The bridge verifies each candidate on disk before requesting retirement.
-
-### POST /agent/retire-stale-asset
-
-Purpose: let an authenticated agent soft-delete a stale duplicate after confirming that its path is absent and the surviving file and stale path's top-level folder are readable.
-
-Request:
-- `asset_id` — record to retire
-- `surviving_asset_id` — record with the surviving file
-- `confirmed_absent_path` — the stale record's relative path checked by the agent
-
-Response:
-- `ok` and `retired` — successful retirement returns both as `true`.
-- `reason` — when `ok` is `true` and `retired` is `false`: `not_found`, `same_record`, `not_live`, `path_changed_since_check`, `same_path`, `hash_mismatch`, `filename_mismatch`, `size_mismatch` or `open_checkout`.
-
-The server rechecks identity and open checkouts, copies missing AI data to the survivor, and records the retirement before soft-deleting. Both records keep their paths. Ingest can revive a retired record when its file returns. Once revived, that retirement cannot undo a later purge.
-
-### POST /agent/check-changed
-
-Purpose: batch change detection before local hashing/thumbnail work, and scan-wide duplicate-copy seeding.
-
-Request:
-- `files[]` with `relative_path`, `modified_at`, `file_size`
-
-Response:
-- `changed` — relative paths that are new or have different filesystem metadata
-- `needs_thumbnail` — unchanged paths whose thumbnail error should be retried
-- `existing_content_identities` — unchanged existing rows as `{ relative_path, filename, quick_hash }`; bridge agents use this to seed scan-wide duplicate detection before ingesting changed/new paths.
-
-Important:
-- The server caps each request at 500 files; bridge agents chunk full-scan preflight calls.
-- Bridge agents must preserve `existing_content_identities` across chunks for the whole scan, not per chunk.
-- `existing_thumbnails` — changed paths that already have a thumbnail, as `{ relative_path, quick_hash, thumbnail_url }`, so identical content keeps its stored thumbnail name.
-- If `check-changed` fails, the bridge retries that chunk and then fails the scan; it never processes all candidates (#1117, `docs/WORKER_LOGIC.md` §3.4).
-- `list-live-asset-paths` (`after_id`) and `retire-missing-assets` (`assets: [{ asset_id, confirmed_absent_path }]`, max 100) serve end-of-scan reconciliation (`docs/WORKER_LOGIC.md` §3.5). `retire-missing-assets` hides only records whose file is proven to live at another path (live record with the same filename, size and `quick_hash` at a different path) and answers `{ retired, kept, skipped }` — `kept` counts confirmed absences left in place because no surviving copy proved a move (#1198).
-
-### POST /agent/scan-progress
-
-Purpose: progress reporting for UI display
-
-Request:
-- `session_id`
-- `status` — `running` | `completed` | `completed_with_errors` | `failed`
-- `counters` + `current_path` (optional)
-- `error` — required for `status = "failed"` from current bridge agents. Older agents may omit it; `agent-api` must synthesize a useful counter-based fallback before writing `SCAN_PROGRESS` / `SCAN_REQUEST`. For `completed_with_errors` the bridge also sends `error` with a short summary of the per-file failures, which `agent-api` keeps in the `SCAN_HISTORY` entry (#1195).
-
-Important:
-- Failed scan records must be actionable. Do not write a terminal `failed` state that only says "unknown" or omits the cause.
-- Root validation failures should include invalid/unreadable counts and, where the agent knows them, configured roots.
-- Zero-file failures should point at likely scan filters/configuration (`SCAN_ROOTS`, `SCAN_ALLOWED_SUBFOLDERS`, `SCAN_MIN_DATE`).
-
-Response: `{ ok: true }`
-
-### POST /agent/queue-render
-
-Purpose: queue an AI render job for the Windows Render Agent
-
-Request:
-- `asset_id`
-- `reason` (e.g., `no_pdf_compat`)
-
-Response:
-- `job_id`
-- `ok`
-
-### POST /agent/claim-render
-
-Purpose: Windows agent claims the next pending render job (skip-locked)
-
-The server uses the agent identity authenticated by the `x-agent-key` header.
-
-Request:
-- `batch_size` — optional, defaults to 1
-
-Response:
-- `job` | `null`
-- `jobs` — array of claimed render jobs
-- `ok`
-
-### POST /agent/claim
-
-Purpose: claim bulk processing jobs for the identity authenticated by `x-agent-key`.
-
-Request: `{ batch_size?: number }` — defaults to 5.
-
-Response: `{ ok: true, jobs }`
-
-### POST /agent/complete-render
-
-Purpose: Windows agent reports job completion
-
-Request:
-- `job_id`
-- `success`
-- `thumbnail_url` or `error`
-
-Response: `{ ok: true }`
-
-### POST /agent/bootstrap
-
-Purpose: returns bootstrap data needed by agent on startup (roots, config, active jobs)
-
-Request:
-- `agent_id`
-
-Response: combined config + scan state + any pending commands
-
-### POST /agent/report-path-test
-
-Purpose: bridge agent reports path validation results (response to `commands.test_paths`)
-
-Request:
-- `request_id` — must match the pending `PATH_TEST_REQUEST.request_id`
-- `results` — array of `{ path, exists, readable, error? }`
-
-Response: `{ ok: true }`
-
-### POST /agent/report-dir-browse
-
-Purpose: bridge or Windows agent reports a directory listing or error (response to `commands.browse_dir`)
-
-Request:
-- `request_id` — must match the pending `DIR_BROWSE_REQUEST.request_id`
-- `path` — the requested directory
-- `entries` — array of `{ name, is_dir, size?, modified? }`, empty on failure
-- `error` — present when the agent could not list the directory
-
-Response: `{ ok: true }`
-
-### POST /agent/pairing-codes/generate
-
-Purpose: generate a one-time pairing code for a new agent (admin-initiated)
-
-Request: `{ agent_type, label }`
-
-Response: `{ code, expires_at }`
+**`claim-*` messages** hand out work to the agent that the key belongs to. An `agent_id` in the body is ignored.
 
 ---
 
-## 3) Admin API Contracts
+## 5) Admin messages
 
-### GET /admin/assets
+`admin-api` also takes one `POST` with an `action`. [ADMIN_OPERATIONS.md](ADMIN_OPERATIONS.md) describes many of them; the full list is the `switch` in `supabase/functions/admin-api/index.ts`, and no test compares the two.
 
-Must be server-side paginated and apply centralized visibility logic.
-
-Query params: `page`, `page_size`, `search`, filters
-
-Response: `{ assets[], total, page, page_size }`
-
-### PUT /admin/assets/:id
-
-Manual field edits + admin review resolution.
-
-### POST /admin/request-dir-browse
-
-Purpose: request the bridge agent to list a directory on the NAS
-
-Request: `{ path?: string }` — empty string or omitted = list scan roots
-
-Response: `{ ok: true, request_id: string }`
-
-The agent picks this up on its next heartbeat (within 30s) via `commands.browse_dir` and posts results back via `report-dir-browse`. Poll `get-dir-browse-result` until `result.request_id` matches.
-
-### POST /admin/get-dir-browse-result
-
-Purpose: retrieve the most recent directory browse result
-
-Request: none
-
-Response: `{ ok: true, result: { request_id, path, entries, listed_at, error? } | null }`
-
-### GET|PUT /admin/config
-
-Stores: `THUMBNAIL_MIN_DATE`, `SCAN_MIN_DATE`, NAS mapping, Spaces base URL, taxonomy endpoints, AI provider selection.
-
-### POST /admin/invitations
-
-Create a new invitation for a user email.
-
-### GET /admin/doctor
-
-Return diagnostics bundle: effective config, agent statuses, last counters, last errors.
-
-### POST /admin/update-bulk-op
-
-Start, stop, queue, or update a bulk operation. Returns HTTP 409 if a conflicting job is already running.
+`request-dir-browse` takes an optional `path` (empty: the scan folders) and answers `request_id`. An agent gets the request at its next check-in as `browse_dir`. Ask `get-dir-browse-result` until its `result.request_id` is yours; it answers null or the newest result.
 
 ---
 
-## 4) File Date Preservation Rule
+## 6) File Date Preservation Rule
 
 The companywide business rule is [Digital assets and file integrity](https://github.com/u2giants/shared-db/blob/main/docs/business-rules/digital-assets-and-file-integrity.md). This API reports the original filesystem values in `modified_at` and `file_created_at`; PopDAM enforcement and failure behavior are defined in `docs/PROJECT_BIBLE.md`.
