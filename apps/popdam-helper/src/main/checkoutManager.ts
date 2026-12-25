@@ -25,7 +25,7 @@ import {
   getOpenCheckouts,
   redrive as apiRedrive,
 } from "./damClient";
-import { enqueue, getQueueHealth, requeueFailed, hasJob } from "./uploadQueue";
+import { enqueue, getQueueHealth, requeueFailed, hasJob, removeJob } from "./uploadQueue";
 import { makeUploadQueueItem } from "@shared/upload-job";
 import { getConfig } from "./config";
 import { validateRoot } from "./rootValidator";
@@ -458,6 +458,12 @@ export function retryFailedUploads(): number {
 
 export async function discard(checkoutId: string): Promise<void> {
   await apiDiscard(checkoutId);
+  // A failed upload left in the list would be sent again later, over the real file.
+  try {
+    removeJob(checkoutId);
+  } catch (e) {
+    log.warn(`Could not remove the upload of discarded checkout ${checkoutId}: ${(e as Error).message}`);
+  }
   stopWatcher(checkoutId);
   active.delete(checkoutId);
   notify();

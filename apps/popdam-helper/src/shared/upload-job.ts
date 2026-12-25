@@ -13,6 +13,7 @@ export function makeUploadQueueItem(
     uploadMethod: preferredProvider === "synology" ? "smb_local" : "synology_file_station",
     synologyUrl: instructions.synology_url,
     synologyPort: instructions.synology_port,
+    synologyShare: instructions.synology_share,
     relativePath: instructions.relative_path,
     filename: instructions.filename,
     tempSuffix: instructions.temp_suffix,
