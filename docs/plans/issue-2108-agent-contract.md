@@ -13,7 +13,7 @@ Handoff: [HANDOFF.d/2026-12-24T2002Z-916-alien-claude-architecture-plans.md](../
 
 Impact rank: **5 of 8** in the architecture review. Severity: **Medium**. The guide that calls itself the only source for these messages covers about 14 of 64. Each program keeps its own hand-written version, so a change can break an agent with no warning.
 
-Written December 24, 2026 by Claude from the December 24, 2026 architecture review. Plan only; nothing has been changed. Code references are to `main` at `39dda186c`. Line numbers drift, so find the named function first.
+Written December 24, 2026 by Claude from the December 24, 2026 architecture review. Steps 1 and 2 are done; the rest is a plan. Code references are to `main` at `39dda186c`. Line numbers drift, so find the named function first.
 
 ## STATUS
 
@@ -21,8 +21,8 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | List every message as it is | ⬜ open | helper-ok | none yet |
-| 2 | Correct the guide | ⬜ open | lead-only | none yet |
+| 1 | List every message as it is | ✅ done | helper-ok | [#2465](https://github.com/u2giants/popdam3/pull/2465): `_shared/agent-contract.ts` holds all 69 messages; its test asks the real router and was seen to fail for a missing one |
+| 2 | Correct the guide | ✅ done | lead-only | [#2465](https://github.com/u2giants/popdam3/pull/2465): the table in `docs/API_CONTRACTS.md` is made from that file; the same test was seen to fail for a missing row |
 | 3 | Use the types on the server | ⬜ open | lead-only | none yet |
 | 4 | Use the types in the agents | ⬜ open | helper-ok | none yet |
 | 5 | Test old agents against the new server | ⬜ open | lead-only | none yet |
@@ -69,7 +69,7 @@ On December 24, 2026 the owner asked for an architecture review of this reposito
 - The server's check-in reply has fields the agents' types lack, for example `allowed_subfolders`, `model_pool` and `nas_file_activity`.
 - A text search found no agent that sends `claim`, `complete`, `get-config`, `get-scan-roots`, `ingestion-progress`, `move-asset`, `reset-stale`, `set-scan-roots` or `trigger-scan` to the agent service.
 - Shared agent code lives in `packages/agent-common/src` and is copied into each agent by `sync.mjs`. Server functions can only use files under `supabase/functions/`.
-- Nothing for this plan is started: no branch, commit or deployment exists.
+- This section describes the code before step 1.
 
 ## 6. Findings and root cause
 
