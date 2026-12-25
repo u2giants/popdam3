@@ -98,7 +98,14 @@ import { parseCrawlSeenCount, parseCrawlUpsertIds } from "../_shared/sg-crawl-re
 import { failExhaustedSgRenderJobs, persistSgRenderCompletion, SG_RENDER_MAX_ATTEMPTS } from "../_shared/sg-render-completion.ts";
 import { admitOldSheets, isBeforeScanCutoff } from "../_shared/old-sheets.ts";
 import { assignStyleGroup, isStrayFile, STYLE_GROUP_ASSIGNMENT_COLUMNS, unassignStyleGroup } from "../_shared/style-group-assignment.ts";
-import { AI_INHERITANCE_COLUMNS, inheritedAiFields, RETIRED_STALE_MARKER, revivalSeenAt, staleRetirementRefusal } from "../_shared/stale-asset-retirement.ts";
+import {
+  AI_INHERITANCE_COLUMNS,
+  inheritedAiFields,
+  RETIRED_STALE_MARKER,
+  type RetirementIdentity,
+  revivalSeenAt,
+  staleRetirementRefusal,
+} from "../_shared/stale-asset-retirement.ts";
 import { findArtworkCopies, IDENTITY_COLUMNS } from "../_shared/surviving-copy.ts";
 import { storeDirBrowseReport } from "../_shared/dir-browse-report.ts";
 import { handleRetireMissingAssets } from "../_shared/retire-missing-handler.ts";
@@ -1128,6 +1135,18 @@ async function assignToStyleGroup(
 
 // ── Route: ingest ───────────────────────────────────────────────────
 
+/**
+ * The columns handleIngest reads by name from an asset already at that path. Its
+ * select joins the group columns at run time, so the client cannot work them out.
+ */
+type ExistingAssetRow = {
+  id: string;
+  is_deleted: boolean | null;
+  last_seen_at: string;
+  style_group_id: string | null;
+  style_groups: Record<string, unknown> | Record<string, unknown>[] | null;
+};
+
 async function handleIngest(
   body: Record<string, unknown>,
   agentId?: string,
@@ -1254,7 +1273,7 @@ async function handleIngest(
   // turned every re-scan into a duplicate-key insert and a 500.
   const { data: existingByPath, error: existingByPathErr } = await db
     .from("assets")
-    .select(
+    .select<string, ExistingAssetRow>(
       `*, style_groups!assets_style_group_id_fkey(${STYLE_GROUP_ASSIGNMENT_COLUMNS.join(", ")})`,
     )
     .eq("relative_path", relativePath)
@@ -1576,6 +1595,9 @@ async function handleIngest(
 // gone and the survivor's file exists (#81). This never moves a record, so the
 // #51 move guard is unaffected. Copies come first: a failure leaves it live.
 
+/** The identity columns by name; the copied AI fields are read by key. */
+type RetiringAssetRow = Pick<RetirementIdentity, keyof RetirementIdentity>;
+
 async function handleRetireStaleAsset(body: Record<string, unknown>) {
   const staleId = requireString(body, "asset_id");
   const survivorId = requireString(body, "surviving_asset_id");
@@ -1583,10 +1605,10 @@ async function handleRetireStaleAsset(body: Record<string, unknown>) {
   const db = serviceClient();
 
   const columns = [IDENTITY_COLUMNS, ...AI_INHERITANCE_COLUMNS].join(", ");
-  const { data: rows, error: readError } = await db.from("assets").select(columns).in("id", [staleId, survivorId]);
+  const { data: rows, error: readError } = await db.from("assets").select<string, RetiringAssetRow>(columns).in("id", [staleId, survivorId]);
   if (readError) return err(readError.message, 500);
-  const stale = rows?.find((r: { id: string }) => r.id === staleId);
-  const survivor = rows?.find((r: { id: string }) => r.id === survivorId);
+  const stale = rows?.find((r) => r.id === staleId);
+  const survivor = rows?.find((r) => r.id === survivorId);
   if (!stale || !survivor) return json({ ok: true, retired: false, reason: "not_found" });
 
   const refusal = staleRetirementRefusal(stale, survivor, absentPath);
