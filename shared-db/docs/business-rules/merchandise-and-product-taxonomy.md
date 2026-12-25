@@ -446,6 +446,8 @@ Answer A, as he was shown it: "Yes. Each item keeps one real product type, with 
 | **Customs Core Product Type** | Customs purposes, where the internal name is not usable. Approved by Sourcing. Example: framed wall art with lithographic print. | Either **not needed** or **needed but missing**; the two must be told apart |
 | **Licensor Core Product Type** | Item Descriptions, licensor submissions and royalty reports, only where a contract needs it. Example: a Trinket Tray called "Jewelry Storage". | Normal: the internal name is used |
 
+**The "POP internal product name" is the Core Product Type, not a separate field (Settled, Albert Hazan, December 25, 2026, about 2:45 PM EST, answer to question 160):** "i guess you're right, Core Product Type is POP's internal name for it". No sixth name field is added.
+
 **When a Customs name is needed:** only where the internal name is not usable for customs.
 
 - **Not needed:** the internal name is enough for the HTS AI classification. Albert's example is "nonwoven storage cube", which he said is "(probably)" enough.

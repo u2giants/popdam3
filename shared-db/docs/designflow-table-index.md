@@ -121,6 +121,12 @@ home to build. Nothing stays in `dflow_prod`: that schema is deleted at the end.
 | item_workflow_action | plm.item_workflow_action |
 | productUserAssignment | plm.productUserAssignment |
 
+dflow_prod."itemAttachment" holds one file once per item, display name, link, company code and comment (missing values equal) for rows after id 17012, enforced by the unique index itemAttachment_one_file_once_uidx; the DesignFlow apps look for a stored file before inserting and return it if the rule refuses a repeat. RFQVendor has no unique rule, because a factory may quote an item more than once.
+
+Evidence: supabase/migrations/20261226173100_dflow_prod_attachment_once.sql
+
+<!-- kb-decision {"id":"shared-db.designflow-attachment-once-designflow-attachment-saved-once","kind":"incident","scope":"designflow-attachment-once","authority":"application","date":"2026-12-25","status":"settled","source":"docs/designflow-table-index.md#items--prefix-for-new-tables-item_","terms":["itemAttachment","RFQVendor","duplicate attachment","findOrCreate"],"bindings":[],"includes":["dflow_prod.\"itemAttachment\" holds one file once per item, display name, link, company code and comment (missing values equal) for rows after id 17012, enforced by the unique index itemAttachment_one_file_once_uidx; the DesignFlow apps look for a stored file before inserting and return it if the rule refuses a repeat. RFQVendor has no unique rule, because a factory may quote an item more than once."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ## Production orders — prefix for new tables: `po_`
 
 | Table today | Permanent home |
@@ -162,8 +168,8 @@ home to build. Nothing stays in `dflow_prod`: that schema is deleted at the end.
 | divisionCode | plm.divisionCode |
 | merchGroup | core.merchGroup |
 | merchGroupHeaders | core.merchGroupHeaders |
-| merchGroupMaster | core.merchGroupMaster |
-| merchGroupRelations | core.merchGroupRelations |
+| merchGroupMaster | unused; retired by rename to `merchGroupMaster_retired_20261224` (#8200) |
+| merchGroupRelations | unused; retired by rename to `merchGroupRelations_retired_20261224` (#8200) |
 | merchGroup_04112026 | deleted 2026-11-05 (backup in Dropbox `ai/backups/shared-db/`; #5748) |
 | merchGroup_pr90_bad | retire (old backup copy; archive then drop) |
 | product_category | core.product_category |

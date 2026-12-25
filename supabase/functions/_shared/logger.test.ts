@@ -51,12 +51,32 @@ it("writes an Error with its message and place, and a database error without its
 it("masks addresses, tokens and keys, and stays on one line", () => {
   const { raw } = capture("warn", () =>
     logger.warn("line one\nline two for alice.smith@example.com", {
-      nested: { list: ["Bearer abc.def", "eyJhbGciOi.eyJzdWIi.sig"], apiKey: "plain-value", bootstrap_token: "plain-value" },
+      nested: {
+        list: ["Bearer abc.def", "eyJhbGciOi.eyJzdWIi.sig"],
+        apiKey: "plain-value",
+        agent_key: "plain-value",
+        "x-agent-key": "plain-value",
+        bootstrap_token: "plain-value",
+      },
       url: "https://files.example/a.png?signature=plain-value",
     }));
   expect(raw).not.toContain("\n");
   expect(raw).toContain("a***@example.com");
   expect(raw).not.toMatch(/alice|abc\.def|eyJ|plain-value/);
+});
+
+it("cuts a very long text quickly, without leaving half a value", () => {
+  const started = performance.now();
+  const { line } = capture("error", () =>
+    logger.error("failed", {
+      error: new Error(`invalid input syntax for type uuid: "${"a".repeat(1_000_000)}"`),
+      address: `${"word ".repeat(398)}alice.smith@example.com and more`.padEnd(3_000, " x"),
+      solid: "k".repeat(5_000),
+    }));
+  expect(performance.now() - started).toBeLessThan(1_000);
+  expect((line.error as { message: string }).message).toMatch(/^invalid input syntax for type uuid:\.\.\. <\d+ characters>$/);
+  expect(line.address).not.toContain("alice");
+  expect(line.solid).toBe("... <5000 characters>");
 });
 
 it("writes a circular, deep or unusual object", () => {
