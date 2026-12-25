@@ -393,6 +393,63 @@ describe("scan-progress", () => {
     expect(db.config("SCAN_PROGRESS")?.skipped_dirs).toBeUndefined();
   });
 
+  describe("how often a running scan is saved (shared-db#8159)", () => {
+    const start = Date.parse("2026-01-01T00:00:00.000Z");
+    const report = (body: Record<string, unknown> = {}) => call("scan-progress", { session_id: "scan-1", status: "running", ...body });
+    const saved = () => state.db.config("SCAN_PROGRESS");
+    const at = (seconds: number) => vi.setSystemTime(start + seconds * 1000);
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      at(0);
+      database(config("SCAN_PROGRESS", { session_id: "scan-0", status: "completed" }));
+    });
+    afterEach(() => vi.useRealTimers());
+
+    it("a running report within 10 seconds of the saved one is not written", async () => {
+      await report({ counters: { files_checked: 1 } });
+      const first = saved();
+      at(9);
+      expect((await report({ counters: { files_checked: 2 } })).body).toEqual({ ok: true, skipped: "saved_recently" });
+      expect(saved()).toEqual(first);
+      at(10);
+      await report({ counters: { files_checked: 3 } });
+      expect(saved()).toMatchObject({ counters: { files_checked: 3 }, started_at: first?.started_at, updated_at: new Date(start + 10_000).toISOString() });
+    });
+
+    it("steady reports are saved every 12 seconds or less, far inside the 3-minute stale limit", async () => {
+      const times = new Set<unknown>();
+      for (let second = 0; second <= 120; second += 3) {
+        at(second);
+        await report();
+        times.add(saved()?.updated_at);
+      }
+      const saves = [...times].map((time) => Date.parse(String(time)));
+      expect(saves).toHaveLength(11);
+      saves.slice(1).forEach((time, i) => expect(time - saves[i]).toBeLessThanOrEqual(12_000));
+    });
+
+    it("a new scan, an error and the final report are saved at once", async () => {
+      await report();
+      at(1);
+      await report({ session_id: "scan-2" });
+      expect(saved()?.session_id).toBe("scan-2");
+      at(2);
+      await report({ session_id: "scan-2", error: "synthetic" });
+      expect(saved()?.error).toBe("synthetic");
+      at(3);
+      await report({ session_id: "scan-2", status: "failed", error: "stopped" });
+      expect(saved()).toMatchObject({ status: "failed", updated_at: new Date(start + 3000).toISOString() });
+    });
+
+    it("a saved time that is missing, unreadable or in the future does not hold back a report", async () => {
+      for (const updated_at of [undefined, "not a time", new Date(start + 60_000).toISOString()]) {
+        database(config("SCAN_PROGRESS", { session_id: "scan-1", status: "running", updated_at }));
+        await report();
+        expect(saved()?.updated_at).toBe(new Date(start).toISOString());
+      }
+    });
+  });
+
   it("asks for the final report again when the scan request could not be closed", async () => {
     const db = start().fail("update", "admin_config", "SCAN_REQUEST");
     expect((await call("scan-progress", { session_id: "scan-1", status: "completed" })).status).toBe(500);
