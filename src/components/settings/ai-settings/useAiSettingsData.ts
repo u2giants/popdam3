@@ -56,6 +56,7 @@ export function useAiSettingsData() {
     data: configData,
     isLoading: loadingConfig,
     error: configError,
+    refetch: refetchConfig,
   } = useQuery({
     queryKey: ["admin-config", ...CONFIG_KEYS],
     queryFn: () => call("get-config", { keys: [...CONFIG_KEYS] }),
@@ -226,6 +227,7 @@ export function useAiSettingsData() {
     configLoaded: !!configData,
     loadingConfig,
     configError,
+    retryConfig: refetchConfig,
     configuredKeys,
     savedModelPool,
     savedTaskModels,
