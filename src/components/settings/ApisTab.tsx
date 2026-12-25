@@ -22,6 +22,20 @@ interface PropertyRow {
   characters: { id: string; name: string }[];
 }
 
+/** Read every page of a list; the database returns at most 1,000 rows at a time. */
+async function fetchAllPages<Row>(
+  readPage: (from: number, to: number) => PromiseLike<{ data: Row[] | null; error: { message: string } | null }>,
+): Promise<Row[]> {
+  const PAGE = 1000;
+  const all: Row[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await readPage(from, from + PAGE - 1);
+    if (error) throw error;
+    all.push(...(data ?? []));
+    if (!data || data.length < PAGE) return all;
+  }
+}
+
 function TaxonomyApiSection() {
   const [expandedLicensor, setExpandedLicensor] = useState<string | null>(null);
   const [expandedProperty, setExpandedProperty] = useState<string | null>(null);
@@ -29,35 +43,20 @@ function TaxonomyApiSection() {
   const { data: taxonomyData, isLoading } = useQuery({
     queryKey: ["taxonomy-data"],
     queryFn: async () => {
-      async function fetchAll(schema: "core" | "public", table: string, select: string, orderCol: string) {
-        const PAGE = 1000;
-        const all: Record<string, unknown>[] = [];
-        let from = 0;
-        while (true) {
-          const client = schema === "core" ? (supabase as any).schema("core") : (supabase as any);
-          let query = client.from(table).select(select);
-          for (const col of orderCol.split(",")) query = query.order(col);
-          const { data, error } = await query.range(from, from + PAGE - 1);
-          if (error) throw error;
-          if (!data || data.length === 0) break;
-          all.push(...(data as unknown as Record<string, unknown>[]));
-          if (data.length < PAGE) break;
-          from += PAGE;
-        }
-        return all;
-      }
-
+      const core = supabase.schema("core");
       const [licensors, properties, characters] = await Promise.all([
-        fetchAll("core", "licensor", "id, name, external_id:code", "name"),
-        fetchAll("core", "property", "id, name, external_id:code, licensor_id", "name"),
-        fetchAll("core", "property_character_associations", "property_id, is_current, character:character_id(id, name, status)", "property_id,character_id"),
+        fetchAllPages((from, to) => core.from("licensor").select("id, name, external_id:code").order("name").range(from, to)),
+        fetchAllPages((from, to) => core.from("property").select("id, name, external_id:code, licensor_id").order("name").range(from, to)),
+        fetchAllPages((from, to) => core.from("property_character_associations")
+          .select("property_id, is_current, character:character_id(id, name, status)")
+          .order("property_id").order("character_id").range(from, to)),
       ]);
 
       const charsByProp = new Map<string, { id: string; name: string }[]>();
       for (const link of characters) {
-        const c = link.character as { id: string; name: string; status: string | null } | null;
+        const c = link.character;
         if (link.is_current === false || !c || ["archived", "deleted"].includes(c.status ?? "")) continue;
-        const pid = link.property_id as string;
+        const pid = link.property_id;
         const list = charsByProp.get(pid) || [];
         list.push({ id: c.id, name: c.name });
         charsByProp.set(pid, list);
@@ -67,17 +66,18 @@ function TaxonomyApiSection() {
 
       const propsByLic = new Map<string, PropertyRow[]>();
       for (const p of properties) {
-        const lid = p.licensor_id as string;
+        const lid = p.licensor_id;
+        if (!lid) continue;
         const list = propsByLic.get(lid) || [];
-        list.push({ id: p.id as string, name: p.name as string, external_id: p.external_id as string | null, characters: charsByProp.get(p.id as string) || [] });
+        list.push({ id: p.id, name: p.name, external_id: p.external_id, characters: charsByProp.get(p.id) || [] });
         propsByLic.set(lid, list);
       }
 
       return licensors.map((lic) => ({
-        id: lic.id as string,
-        name: lic.name as string,
-        external_id: lic.external_id as string | null,
-        properties: propsByLic.get(lic.id as string) || [],
+        id: lic.id,
+        name: lic.name,
+        external_id: lic.external_id,
+        properties: propsByLic.get(lic.id) || [],
       }));
     },
   });
@@ -267,8 +267,8 @@ export function CharacterStatsSection() {
       const [total, priority] = await Promise.all([
         // Counts come from the shared character list (core.character) and
         // PopDAM's usage table keyed by it (dam.character_usage, read via api.dam_character_usage), #1301.
-        (supabase as any).schema("core").from("character").select("id", { count: "exact", head: true }).not("status", "in", "(archived,deleted)"),
-        (supabase as any).schema("api").from("dam_character_usage").select("core_character_id", { count: "exact", head: true }).eq("is_priority", true),
+        supabase.schema("core").from("character").select("id", { count: "exact", head: true }).not("status", "in", "(archived,deleted)"),
+        supabase.schema("api").from("dam_character_usage").select("core_character_id", { count: "exact", head: true }).eq("is_priority", true),
       ]);
       // supabase-js reports a failed read in `error`; never show it as zero (#1313).
       const failed = total.error ?? priority.error;
