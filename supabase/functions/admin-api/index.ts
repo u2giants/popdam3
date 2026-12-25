@@ -515,14 +515,13 @@ async function handleUpdateBulkOp(body: Record<string, unknown>) {
   const expectedRevision = typeof body.expected_revision === "number" ? body.expected_revision : null;
   const db = serviceClient();
 
-  // Guard: if this call is transitioning the op to running/queued, check cross-lane conflicts.
-  // The bulk-job-runner also checks this at promotion time, but catching it here gives the
-  // user immediate feedback instead of silently deferring.
+  // Guard: a job may not start beside one it conflicts with. It may be queued: the worker
+  // starts a queued job only after the conflicting one has ended.
   const newStatus = (opState as Record<string, unknown>).status;
   if (newStatus === "running" || newStatus === "queued") {
     const allOps = (await readConfig(db, "BULK_OPERATIONS") as Record<string, { status: string }> | null) ?? {};
     const conflictingOp = findRunningConflict(opKey, allOps);
-    if (conflictingOp) {
+    if (conflictingOp && newStatus === "running") {
       return err(
         `Cannot start '${opKey}': '${conflictingOp}' is currently running and writes to the same tables. Stop it first or wait for it to complete.`,
         409,

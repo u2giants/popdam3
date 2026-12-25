@@ -9,7 +9,9 @@ read-when: changing a message between the server and an agent
 
 The request and reply of every agent message are described once, in `supabase/functions/_shared/agent-contract.ts`. This guide lists those messages and holds the rules that a type cannot say. `supabase/functions/_shared/agent-contract.test.ts` fails when the running server, the agents' own code, that file and the table below name different messages.
 
-The server and the agents do not use the types yet, so no test catches a wrong field (#2108, steps 3 to 5). The server checks the fields it needs with the helpers in `supabase/functions/_shared/validators.ts`. No program here uses Zod.
+When an agent version is released, add it to `supabase/functions/_shared/installed-agent-examples.ts`: what it sends and the reply fields it reads. `installed-agents.test.ts` then fails when a server change would break it.
+
+So far only the TIFF messages use the types on the server, and no agent does (#2108, steps 3 and 4). The server checks the fields it needs with the helpers in `supabase/functions/_shared/validators.ts`. No program here uses Zod.
 
 ---
 
