@@ -162,8 +162,8 @@ home to build. Nothing stays in `dflow_prod`: that schema is deleted at the end.
 | divisionCode | plm.divisionCode |
 | merchGroup | core.merchGroup |
 | merchGroupHeaders | core.merchGroupHeaders |
-| merchGroupMaster | core.merchGroupMaster |
-| merchGroupRelations | core.merchGroupRelations |
+| merchGroupMaster | unused; retired by rename to `merchGroupMaster_retired_20261224` (#8200) |
+| merchGroupRelations | unused; retired by rename to `merchGroupRelations_retired_20261224` (#8200) |
 | merchGroup_04112026 | deleted 2026-11-05 (backup in Dropbox `ai/backups/shared-db/`; #5748) |
 | merchGroup_pr90_bad | retire (old backup copy; archive then drop) |
 | product_category | core.product_category |
