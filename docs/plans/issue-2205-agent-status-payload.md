@@ -23,9 +23,9 @@ A fresh session starts at the first open row.
 |---|------|-------|-----|----------|
 | 1 | Record what the hook returns | ✅ done | helper-ok | `src/hooks/useAgentStatus.test.tsx`: 14 tests passed on the unchanged code |
 | 2 | Ask for the named parts only | ✅ done | lead-only | Read-only production check, December 24, 2026: 55,950 characters became 1,719, every part equal to the old answer, stop flags still true/false values, `counter_history->-1` accepted |
-| 3 | Check it in the real app | ⬜ open | lead-only | none yet |
+| 3 | Check it in the real app | ✅ done | lead-only | December 24, 2026, live version `7875809a1` (contains `fcd88ce64`): 44 header requests of 1,715 to 1,719 bytes. Stop and Resume pictures in `docs/verification/issue-2205-agent-status/` |
 
-- [ ] live proof
+- [x] live proof
 
 ## 1. The goal
 
@@ -59,7 +59,7 @@ On December 24, 2026 the owner asked for a performance review of this repository
 - The answer never goes old by itself, but is fetched again on any change to the table (live updates) and every 60 seconds. The timer is there because a stopped agent makes no changes.
 - It is mounted in `AppHeader.tsx` (about line 464) on every page for administrators, and in `Index.tsx`, `OlderCopiesSection.tsx` and `PopSGSettingsPage.tsx`. They share one answer.
 - There is no direct test.
-- Nothing for this plan is started: no branch, commit or deployment exists.
+- Merged as pull request 2235 and live since December 24, 2026 (see STATUS). The lines above describe the code before it.
 
 ## 6. Findings and root cause
 
@@ -154,10 +154,10 @@ One pull request. Re-read the later steps before starting each one.
 
 **Done when:**
 
-- [ ] The header's request is under 5 KB and every sign behaves as recorded in step 1.
-- [ ] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
-- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
-- [ ] This STATUS table and any guide the change makes stale are updated.
+- [x] The header's request is under 5 KB and every sign behaves as recorded in step 1.
+- [x] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
+- [x] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
+- [x] This STATUS table and any guide the change makes stale are updated.
 
 **Risks:** A new part of the details needed later must be added to the list by hand.
 

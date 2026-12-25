@@ -1,8 +1,14 @@
 name: Production Canary
 
 on:
+  # GitHub starts scheduled runs late, often by hours; off the quarter hours it is
+  # less busy. So the releases that can break typed search also start a check (#2190).
   schedule:
-    - cron: "*/15 * * * *"
+    - cron: "7,22,37,52 * * * *"
+  workflow_run:
+    workflows: ["Deploy Supabase Edge Functions", "Publish Text-Embed Image"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
 
 permissions:

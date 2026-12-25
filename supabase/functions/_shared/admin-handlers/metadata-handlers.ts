@@ -262,13 +262,13 @@ export async function handleBackfillSkuNames() {
       }
 
       if (Object.keys(updates).length > 0) {
-        okOrThrow(await db.from("assets").update(updates).eq("id", asset.id), "the file");
-        updated++;
-
+        // Correcting the file removes it from needsBackfill on retry.
         if (asset.style_group_id) {
           okOrThrow(await db.from("style_groups").update(updates).eq("id", asset.style_group_id), "the group");
           groupsUpdated++;
         }
+        okOrThrow(await db.from("assets").update(updates).eq("id", asset.id), "the file");
+        updated++;
       }
     }
   }

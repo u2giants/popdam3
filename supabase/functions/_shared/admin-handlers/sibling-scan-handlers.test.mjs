@@ -189,6 +189,14 @@ describe("list-sibling-images safeguards", () => {
     assert.equal(state.scans[0].value.folder_path, "arts/ungrouped");
     assert.equal(state.scans[0].value.style_group_id, null);
   });
+  it("cleanup replaces a cached failure while users still see it", async () => {
+    addScan("arts/group", [], "failed");
+    const userScan = await handleListSiblingImages({ folder_path: "arts/group", style_group_id: "g1" }, USER);
+    assert.equal((await userScan.json()).status, "failed");
+    const retry = await queueSiblingScan(makeDb(), "arts/group", "g1");
+    assert.equal((await retry.json()).status, "pending");
+    assert.equal(state.scans.length, 2);
+  });
   it("list reuses a pending scan for the same folder", async () => {
     addScan("arts/group", [], "pending", { requested_by: "another-user" });
     const value = await result(await handleListSiblingImages({ folder_path: "arts/group", style_group_id: "g1" }, USER));
