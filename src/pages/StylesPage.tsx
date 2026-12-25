@@ -1,23 +1,21 @@
 import { VendorStatisticsPanel } from "@/components/orders/VendorStatisticsPanel";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { CellValueChangedEvent, DefaultMenuItem, GetContextMenuItemsParams, GridReadyEvent, MenuItemDef, RowStyle } from "ag-grid-community";
 import { AllCommunityModule, ModuleRegistry } from "ag-grid-community";
 import { AllEnterpriseModule, LicenseManager } from "ag-grid-enterprise";
 import { AgGridReact } from "ag-grid-react";
-import { Check, ChevronDown, Clock3, Columns3, Database, Pencil, Plus, RefreshCw, RotateCcw, Save, Search, Sparkles, Star, Table2, Trash2 } from "lucide-react";
+import { Check, ChevronDown, Clock3, Columns3, Database, Plus, RefreshCw, Search, Sparkles, Table2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { GridAiHelperDialog, type GridAiPlan } from "@/components/grid/GridAiHelperDialog";
 import { GridFindStepper } from "@/components/grid/GridFindStepper";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
-import { toJson } from "@/lib/database-types";
 import { useAdminApi } from "@/hooks/useAdminApi";
 import { useAppearance } from "@/hooks/useAppearance";
-import { useAuth } from "@/hooks/useAuth";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
 import { applyStyleTrackerJevRanking } from "@/lib/style-tracker-candidates";
 import { approvalHighlightForRow } from "@/lib/style-tracker-row-highlighting";
@@ -26,13 +24,15 @@ import { retryMasterDataLoad } from "@/lib/master-data-loading";
 import { refreshStyleTrackerBridgeWithRetry } from "@/lib/style-tracker-save";
 import { resolveDepthText } from "@/lib/style-tracker-depth";
 import { cn } from "@/lib/utils";
-import { type FieldKey, type StyleRow, type ReviewItem, type LinkCandidate, type JevRankingResponse, type AuditCell, type SavedView } from "./styles/types";
-import { toSavedView } from "./styles/saved-view";
+import { type FieldKey, type StyleRow, type ReviewItem, type LinkCandidate, type JevRankingResponse, type AuditCell } from "./styles/types";
 import { JEV_MATCH_FIELDS, configs, lightGridTheme, darkGridTheme } from "./styles/columns";
 import { normalized, fieldValue, fieldLabel, hasFieldMatch, hasManualResolution, fuzzyCandidate, buildUpdate, columnLabel, auditTitle, auditDescription, formatAuditTime, bulkDescriptionValue, validateDescriptionSelection, isColdLionDescription, isUserCreatedRow } from "./styles/helpers";
-import { refreshBridgeWithMeasurement, fetchCellAuditLog, activeViewStorageKey, fetchSavedViews, searchCandidates, searchManualCandidates } from "./styles/api";
+import { refreshBridgeWithMeasurement, fetchCellAuditLog, searchCandidates, searchManualCandidates } from "./styles/api";
 import { buildStyleColumnDefs } from "./styles/columnDefs";
 import { useGridSearch } from "./styles/useGridSearch";
+import { SavedViewDialog } from "./styles/SavedViewDialog";
+import { SavedViewsMenu } from "./styles/SavedViewsMenu";
+import { useSavedViews } from "./styles/useSavedViews";
 import { useStyleOptions } from "./styles/useStyleOptions";
 import { useStyleRowChanges } from "./styles/useStyleRowChanges";
 import { useStyleRows } from "./styles/useStyleRows";
@@ -45,7 +45,6 @@ export default function StylesPage() {
   const { call: callAdminApi } = useAdminApi();
   const { theme } = useAppearance();
   const { isAdmin } = useIsAdmin();
-  const { user } = useAuth();
   const gridRef = useRef<AgGridReact<StyleRow>>(null);
   const [activeSheet, setActiveSheet] = useState<(typeof configs)[number]["name"]>("License.Style");
   const [showVendorStatistics, setShowVendorStatistics] = useState(false);
@@ -55,13 +54,8 @@ export default function StylesPage() {
   const [auditCell, setAuditCell] = useState<AuditCell | null>(null);
   const [manualCandidateSearch, setManualCandidateSearch] = useState("");
   const [showAllManualCandidates, setShowAllManualCandidates] = useState(false);
-  const [activeViewId, setActiveViewId] = useState<string | null>(null);
-  const [viewDialog, setViewDialog] = useState<{ mode: "save" | "rename"; viewId?: string } | null>(null);
-  const [viewNameInput, setViewNameInput] = useState("");
   const [gridReady, setGridReady] = useState(false);
-  const [viewsMenuOpen, setViewsMenuOpen] = useState(false);
   const [selectedRowCount, setSelectedRowCount] = useState(0);
-  const lastAppliedSheetRef = useRef<string | null>(null);
 
   const active = configs.find((config) => config.name === activeSheet) ?? configs[0];
   const styleRows = useStyleRows(active.name);
@@ -73,13 +67,6 @@ export default function StylesPage() {
     enabled: Boolean(auditCell),
   });
   const { options, sizeOptionsQuery } = useStyleOptions();
-  const savedViewsQuery = useQuery({
-    queryKey: ["style-tracker-views", user?.id, active.name],
-    queryFn: () => fetchSavedViews(user?.id, active.name),
-    enabled: Boolean(user?.id),
-  });
-  const savedViews = useMemo(() => savedViewsQuery.data ?? [], [savedViewsQuery.data]);
-  const activeView = savedViews.find((view) => view.id === activeViewId) ?? null;
   const { searchRef, quickFilter, setQuickFilter, normalizedGridSearch, matchPosition, searchMatchIds, searchMatchIdSet, currentMatchId, stepMatch, navigateGridSearch } =
     useGridSearch({ gridRef, gridReady, rows });
 
@@ -195,60 +182,7 @@ export default function StylesPage() {
     onError: (error) => toast.error("Could not save Master Data value", { description: error.message }),
   });
 
-  const applyView = useCallback((view: SavedView | null) => {
-    const api = gridRef.current?.api;
-    if (!api) return;
-    if (!view) {
-      api.resetColumnState();
-      api.setFilterModel(null);
-      return;
-    }
-    if (Array.isArray(view.column_state) && view.column_state.length) {
-      api.applyColumnState({ state: view.column_state, applyOrder: true });
-    }
-    api.setFilterModel(view.filter_model ?? null);
-  }, []);
-
-  const selectView = useCallback(
-    (view: SavedView | null) => {
-      setActiveViewId(view?.id ?? null);
-      try {
-        if (view) window.localStorage.setItem(activeViewStorageKey(active.name), view.id);
-        else window.localStorage.removeItem(activeViewStorageKey(active.name));
-      } catch {
-        // ignore storage failures (private mode, etc.)
-      }
-      applyView(view);
-    },
-    [active.name, applyView],
-  );
-
-  // Re-apply the remembered view when the grid mounts, when the sheet changes,
-  // or once that sheet's saved views finish loading.
-  useEffect(() => {
-    const api = gridRef.current?.api;
-    if (!api || !gridReady || savedViewsQuery.isFetching) return;
-    if (lastAppliedSheetRef.current === active.name) return;
-    lastAppliedSheetRef.current = active.name;
-    let storedId: string | null = null;
-    try {
-      storedId = window.localStorage.getItem(activeViewStorageKey(active.name));
-    } catch {
-      storedId = null;
-    }
-    const view = savedViews.find((item) => item.id === storedId) ?? null;
-    setActiveViewId(view?.id ?? null);
-    applyView(view);
-  }, [gridReady, active.name, savedViews, savedViewsQuery.isFetching, applyView]);
-
-  const captureViewState = () => {
-    const api = gridRef.current?.api;
-    if (!api) throw new Error("The grid is not ready yet.");
-    return {
-      column_state: toJson(api.getColumnState()),
-      filter_model: toJson(api.getFilterModel()),
-    };
-  };
+  const views = useSavedViews({ gridRef, gridReady, active });
 
   const openColumnsPanel = () => {
     const api = gridRef.current?.api;
@@ -258,115 +192,6 @@ export default function StylesPage() {
     }
     api.setSideBarVisible(true);
     api.openToolPanel("columns");
-  };
-
-  const saveView = useMutation({
-    mutationFn: async (name: string) => {
-      if (!user?.id) throw new Error("You must be signed in to save a view.");
-      const trimmed = name.trim();
-      if (!trimmed) throw new Error("Enter a name for this view.");
-      const { column_state, filter_model } = captureViewState();
-      const { data, error } = await supabase
-        .from("style_tracker_user_views")
-        .insert({ user_id: user.id, source_sheet: active.name, view_name: trimmed, column_state, filter_model })
-        .select("id, view_name, source_sheet, column_state, filter_model, updated_at")
-        .single();
-      if (error) throw error;
-      return toSavedView(data);
-    },
-    onSuccess: (view) => {
-      toast.success(`Saved view “${view.view_name}”`);
-      setActiveViewId(view.id);
-      try {
-        window.localStorage.setItem(activeViewStorageKey(active.name), view.id);
-      } catch {
-        // ignore storage failures
-      }
-      setViewDialog(null);
-      setViewNameInput("");
-      queryClient.invalidateQueries({ queryKey: ["style-tracker-views", user?.id, active.name] });
-    },
-    onError: (error) => toast.error("Could not save view", { description: error.message }),
-  });
-
-  const updateView = useMutation({
-    mutationFn: async (view: SavedView) => {
-      const { column_state, filter_model } = captureViewState();
-      const { error } = await supabase
-        .from("style_tracker_user_views")
-        .update({ column_state, filter_model })
-        .eq("id", view.id);
-      if (error) throw error;
-      return view;
-    },
-    onSuccess: (view) => {
-      toast.success(`Updated “${view.view_name}”`);
-      queryClient.invalidateQueries({ queryKey: ["style-tracker-views", user?.id, active.name] });
-    },
-    onError: (error) => toast.error("Could not update view", { description: error.message }),
-  });
-
-  const renameView = useMutation({
-    mutationFn: async ({ view, name }: { view: SavedView; name: string }) => {
-      const trimmed = name.trim();
-      if (!trimmed) throw new Error("Enter a name for this view.");
-      const { error } = await supabase
-        .from("style_tracker_user_views")
-        .update({ view_name: trimmed })
-        .eq("id", view.id);
-      if (error) throw error;
-      return trimmed;
-    },
-    onSuccess: (name) => {
-      toast.success(`Renamed view to “${name}”`);
-      setViewDialog(null);
-      setViewNameInput("");
-      queryClient.invalidateQueries({ queryKey: ["style-tracker-views", user?.id, active.name] });
-    },
-    onError: (error) => toast.error("Could not rename view", { description: error.message }),
-  });
-
-  const deleteView = useMutation({
-    mutationFn: async (view: SavedView) => {
-      const { error } = await supabase.from("style_tracker_user_views").delete().eq("id", view.id);
-      if (error) throw error;
-      return view;
-    },
-    onSuccess: (view) => {
-      toast.success(`Deleted “${view.view_name}”`);
-      if (activeViewId === view.id) {
-        setActiveViewId(null);
-        try {
-          window.localStorage.removeItem(activeViewStorageKey(active.name));
-        } catch {
-          // ignore storage failures
-        }
-      }
-      queryClient.invalidateQueries({ queryKey: ["style-tracker-views", user?.id, active.name] });
-    },
-    onError: (error) => toast.error("Could not delete view", { description: error.message }),
-  });
-
-  const openSaveViewDialog = () => {
-    setViewsMenuOpen(false);
-    setViewNameInput("");
-    setViewDialog({ mode: "save" });
-  };
-
-  const openRenameViewDialog = (view: SavedView) => {
-    setViewsMenuOpen(false);
-    setViewNameInput(view.view_name);
-    setViewDialog({ mode: "rename", viewId: view.id });
-  };
-
-  const submitViewDialog = () => {
-    if (!viewDialog) return;
-    if (viewDialog.mode === "save") {
-      saveView.mutate(viewNameInput);
-      return;
-    }
-    const target = savedViews.find((item) => item.id === viewDialog.viewId);
-    if (target) renameView.mutate({ view: target, name: viewNameInput });
   };
 
   const columnDefs = useMemo(
@@ -528,74 +353,7 @@ export default function StylesPage() {
               <Columns3 className="h-4 w-4" />
               Columns
             </Button>
-            <DropdownMenu open={viewsMenuOpen} onOpenChange={setViewsMenuOpen}>
-              <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="sm" className="max-w-56">
-                  <Star className={cn("h-4 w-4", activeView && "fill-current text-amber-500")} />
-                  <span className="truncate">{activeView ? activeView.view_name : "Views"}</span>
-                  <ChevronDown className="h-3.5 w-3.5 shrink-0" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-64">
-                <DropdownMenuLabel>Saved views</DropdownMenuLabel>
-                {savedViewsQuery.isLoading ? (
-                  <div className="px-2 py-1.5 text-xs text-muted-foreground">Loading…</div>
-                ) : savedViews.length === 0 ? (
-                  <div className="px-2 py-1.5 text-xs text-muted-foreground">No saved views yet.</div>
-                ) : (
-                  savedViews.map((view) => (
-                    <div key={view.id} className="flex items-center gap-1 pr-1">
-                      <DropdownMenuItem
-                        className="min-w-0 flex-1"
-                        onClick={() => selectView(view)}
-                      >
-                        <Check className={cn("h-3.5 w-3.5 shrink-0", view.id === activeViewId ? "opacity-100" : "opacity-0")} />
-                        <span className="min-w-0 truncate">{view.view_name}</span>
-                      </DropdownMenuItem>
-                      <button
-                        type="button"
-                        title="Rename view"
-                        onClick={(event) => {
-                          event.preventDefault();
-                          event.stopPropagation();
-                          openRenameViewDialog(view);
-                        }}
-                        className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        title="Delete view"
-                        onClick={(event) => {
-                          event.preventDefault();
-                          event.stopPropagation();
-                          deleteView.mutate(view);
-                        }}
-                        className="rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  ))
-                )}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={openSaveViewDialog} disabled={!user}>
-                  <Save className="h-3.5 w-3.5" />
-                  Save current view…
-                </DropdownMenuItem>
-                {activeView && (
-                  <DropdownMenuItem onClick={() => updateView.mutate(activeView)} disabled={updateView.isPending}>
-                    <Check className="h-3.5 w-3.5" />
-                    Update “{activeView.view_name}”
-                  </DropdownMenuItem>
-                )}
-                <DropdownMenuItem onClick={() => selectView(null)}>
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  Reset to default
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <SavedViewsMenu views={views} />
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button size="sm" disabled={addRow.isPending}>
@@ -855,58 +613,7 @@ export default function StylesPage() {
           </div>
         </DialogContent>
       </Dialog>
-      <Dialog
-        open={Boolean(viewDialog)}
-        onOpenChange={(open) => {
-          if (!open) {
-            setViewDialog(null);
-            setViewNameInput("");
-          }
-        }}
-      >
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-base">
-              {viewDialog?.mode === "rename" ? <Pencil className="h-4 w-4 text-primary" /> : <Save className="h-4 w-4 text-primary" />}
-              {viewDialog?.mode === "rename" ? "Rename view" : "Save view"}
-            </DialogTitle>
-            <DialogDescription>
-              {viewDialog?.mode === "rename"
-                ? "Give this saved view a new name."
-                : `Save the current column layout, order, sizing, and filters for ${active.label}.`}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="py-1">
-            <Input
-              autoFocus
-              value={viewNameInput}
-              onChange={(event) => setViewNameInput(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  submitViewDialog();
-                }
-              }}
-              placeholder="e.g. Concept pipeline"
-            />
-          </div>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setViewDialog(null);
-                setViewNameInput("");
-              }}
-            >
-              Cancel
-            </Button>
-            <Button size="sm" onClick={submitViewDialog} disabled={!viewNameInput.trim() || saveView.isPending || renameView.isPending}>
-              {viewDialog?.mode === "rename" ? "Rename" : "Save view"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <SavedViewDialog views={views} sheetLabel={active.label} />
     </div>
   );
 }
