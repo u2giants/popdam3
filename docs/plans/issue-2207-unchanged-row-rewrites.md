@@ -21,8 +21,8 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Compare the identity number as text | ⬜ open | helper-ok | none yet |
-| 2 | Measure | ⬜ open | lead-only | none yet |
+| 1 | Compare the identity number as text | ✅ done | helper-ok | [#2339](https://github.com/u2giants/popdam3/pull/2339), live December 24, 2026, 11:42 PM EST |
+| 2 | Measure | ⏳ started | lead-only | Starting figures on the issue; check due December 25, 2026, 11:45 PM EST |
 
 - [ ] live proof
 
