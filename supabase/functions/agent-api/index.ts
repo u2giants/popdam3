@@ -108,7 +108,7 @@ import {
 import { parseCrawlSeenCount, parseCrawlUpsertIds } from "../_shared/sg-crawl-replies.ts";
 import { failExhaustedSgRenderJobs, persistSgRenderCompletion, SG_RENDER_MAX_ATTEMPTS } from "../_shared/sg-render-completion.ts";
 import { admitOldSheets, isBeforeScanCutoff } from "../_shared/old-sheets.ts";
-import { assignStyleGroup, isStrayFile, STYLE_GROUP_ASSIGNMENT_COLUMNS, unassignStyleGroup } from "../_shared/style-group-assignment.ts";
+import { assignStyleGroup, isStrayFile, itemDetailFields, STYLE_GROUP_ASSIGNMENT_COLUMNS, unassignStyleGroup } from "../_shared/style-group-assignment.ts";
 import {
   AI_INHERITANCE_COLUMNS,
   inheritedAiFields,
@@ -1086,16 +1086,7 @@ async function assignToStyleGroup(
           property_name: skuFields.property_name ?? null,
         }
         : {}),
-      division_code: skuFields.division_code ?? null,
-      division_name: skuFields.division_name ?? null,
-      mg01_code: skuFields.mg01_code ?? null,
-      mg01_name: skuFields.mg01_name ?? null,
-      mg02_code: skuFields.mg02_code ?? null,
-      mg02_name: skuFields.mg02_name ?? null,
-      mg03_code: skuFields.mg03_code ?? null,
-      mg03_name: skuFields.mg03_name ?? null,
-      size_code: skuFields.size_code ?? null,
-      size_name: skuFields.size_name ?? null,
+      ...itemDetailFields(skuFields),
     };
 
     await assignStyleGroup(db, {

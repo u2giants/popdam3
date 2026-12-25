@@ -84,3 +84,27 @@ it("starts the next upload when one gets no answer, then retries it, and each fi
   expect([...stored]).toEqual([["b.ai", 1000], ["a.ai", 1000]]);
   expect(queue.getPendingJobs()).toEqual([]);
 });
+
+it("retries only completion when the server unlocked the asset but its reply was lost", async () => {
+  quietUploads = 0;
+  const { completeCheckin } = await import("./damClient");
+  vi.mocked(completeCheckin).mockImplementationOnce(async () => {
+    stored.set("a.ai", 999); // A newer check-in landed before the retry.
+    throw new Error("Timed out");
+  });
+  const snapshotPath = join(dir, "a.snap");
+  writeFileSync(snapshotPath, "old");
+  writeFileSync(join(dir, "upload-queue.json"), JSON.stringify([{
+    checkoutId: "a", status: "pending", retryCount: 0, snapshotPath,
+    relativePath: "Share/folder/a.ai", filename: "a.ai", tempSuffix: ".tmp",
+    uploadMethod: "synology_file_station", synologyUrl: "http://127.0.0.1",
+    synologyPort: String((server.address() as AddressInfo).port),
+  }]));
+  const queue = await import("./uploadQueue");
+  queue.initQueue();
+  await queue.processQueue();
+  expect(uploads).toEqual(["a.ai.tmp"]);
+  expect(stored.get("a.ai")).toBe(999);
+  expect(completed).toEqual(["a"]);
+  expect(queue.getPendingJobs()).toEqual([]);
+});

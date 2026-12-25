@@ -27,7 +27,12 @@ function currentTableSql(table, spec, rows) {
   const changed = ignore
     ? `t.source_hash <> s.source_hash and (prior.new_raw is null or (prior.new_raw - ${ignore}) is distinct from (s.source_raw - ${ignore}))`
     : "t.source_hash <> s.source_hash";
-  const updates = [...data.filter((c) => !keys.includes(c)).map((c) => `${c} = excluded.${c}`), "run_id = excluded.run_id", "fetched_at = excluded.fetched_at", "source_hash = excluded.source_hash", "last_seen_at = excluded.last_seen_at"].join(",\n      ");
+  const preserveNonBlank = new Set(spec.preserveNonBlank ?? []);
+  const updates = [...data.filter((c) => !keys.includes(c)).map((c) => (
+    preserveNonBlank.has(c)
+      ? `${c} = coalesce(nullif(btrim(excluded.${c}), ''), coldlion.${table}.${c})`
+      : `${c} = excluded.${c}`
+  )), "run_id = excluded.run_id", "fetched_at = excluded.fetched_at", "source_hash = excluded.source_hash", "last_seen_at = excluded.last_seen_at"].join(",\n      ");
   return `${stageSql(stage, spec, rows)}
 create temp table _counts_${table} on commit drop as
 select count(*) filter (where t.${keys[0]} is null) as inserted,
