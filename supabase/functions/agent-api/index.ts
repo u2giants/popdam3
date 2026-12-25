@@ -54,7 +54,7 @@ import {
 import { changedFields } from "../_shared/changed-fields.js";
 import { type ParsedSku, parseSku } from "../_shared/sku-parser.ts";
 import { extractSkuFolder, primaryAssetCacheFields, selectPrimaryAsset } from "../_shared/style-grouping.ts";
-import { isExcludedRelativePath, JUNK_FILENAMES } from "../_shared/path-filters.ts";
+import { isExcludedRelativePath, isJunkFile, isJunkPrefix } from "../_shared/path-filters.ts";
 import { talentLikenessFromFilename } from "../_shared/talent-likeness.ts";
 import { corsServe, err, json } from "../_shared/http.ts";
 import { serviceClient } from "../_shared/service-client.ts";
@@ -1166,13 +1166,7 @@ async function handleIngest(
   const filename = requireExactString(body, "filename");
 
   // ── Junk-file guard: skip system/temp files before any DB work ──
-  const junkCheckName = filename.trim();
-  if (
-    junkCheckName.startsWith("._") ||
-    junkCheckName.startsWith("~") ||
-    JUNK_FILENAMES.has(junkCheckName) ||
-    relativePath.includes("__MACOSX")
-  ) {
+  if (isJunkFile(filename.trim(), relativePath)) {
     return json({ ok: true, action: "skipped", reason: "junk file" });
   }
 
@@ -1973,8 +1967,7 @@ async function handleQueueRender(body: Record<string, unknown>) {
       return json({ ok: true, job_id: null, skipped: true, reason: "excluded path" });
     }
     // Also catch junk filenames (resource forks, temp files)
-    const f = asset.filename;
-    if (f.startsWith("._") || f.startsWith("~")) {
+    if (isJunkPrefix(asset.filename)) {
       return json({ ok: true, job_id: null, skipped: true, reason: "junk file" });
     }
     // Skip re-queuing if asset already has a working thumbnail.
