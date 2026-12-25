@@ -188,7 +188,7 @@ that surprises people.
 | 2 | `public.app_access.app` (enum `public.app_name`) | `popdam`, `styleguides` | Which app you may enter; checked for sister apps by `supabase/functions/verify-app-access/index.ts` |
 | 3 | `app.profile` → `app.user_role` → `app.role` (enum `app.app_role`) | `administrator`, `sales`, `licensing`, `designer`, `viewer`, `vendor` | **Every `core.*`, `api.*` and `dam.*` object.** All 40 policies there are app-schema gated, e.g. `core.customer.shared_read` = `app.has_any_role(ARRAY[...all six...])` |
 
-**Axis 3 matters to the frontend directly.** `src/pages/StylesPage.tsx`,
+**Axis 3 matters to the frontend directly.** `src/pages/styles/`,
 `src/components/settings/PackagingTypesTab.tsx` and `ApisTab.tsx` read
 `.schema("core")` / `.schema("api")` from the browser with the *user's* JWT. A
 user provisioned only in `public` therefore signs in fine, sees the app, and

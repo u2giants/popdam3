@@ -60,7 +60,7 @@ Then load additional docs only when relevant — do **not** ingest every `.md` f
 | Work on stage / customer / program (path-derived attributes) or the Stage/Customer/Program filters | `AGENTS.md`, `docs/PATH_ATTRIBUTES.md` (and `docs/PATH_UTILS.md` for canonical path format) | unrelated UI/ERP docs |
 | Work on bulk operations / the Railway worker | `AGENTS.md`, `docs/BULK_JOBS.md`, `docs/WORKER_LOGIC.md` | unrelated UI docs |
 | Work on ERP sync / MG codes / category classification | `AGENTS.md`, `docs/ERP_ENRICHMENT_PLAN.md` | deployment docs |
-| Production POs on the style panel | `src/lib/productionOrders.ts`, `src/components/library/StyleGroupDetailPanel.tsx`, `docs/idiosyncrasies.md` → Production orders are read from the shared database | `docs/ERP_ENRICHMENT_PLAN.md` (retired sync history) |
+| Production POs on the style panel | `src/lib/productionOrders.ts`, `src/components/library/style-group-detail/` (`ProductionOrdersSection.tsx`, `useStyleGroupDetail.ts`), `docs/idiosyncrasies.md` → Production orders are read from the shared database | `docs/ERP_ENRICHMENT_PLAN.md` (retired sync history) |
 | Work on OrderList / `/orders` / production orders from the legacy OrderList sheet | `AGENTS.md`, `docs/ORDER_LIST.md`; shared backend contract lives in `shared-db/plan_popdam_order_list.md` | Master Data docs unless the task touches the style tracker |
 | Work on Master Data / style tracker / Google Sheet replica | `AGENTS.md`, `docs/MASTER_DATA.md`; shared backend changes also need `shared-db/docs/app-migration-notes/master-data-style-tracker-20260624.md` | PopSG/ERP docs unless the task touches them |
 | Work on the desktop Helper / checkout-checkin / Seafile / SeaDrive | `AGENTS.md`, `docs/POPDAM_HELPER.md`, `docs/SEAFILE_INTEGRATION.md` | PopSG / ERP docs |
@@ -203,7 +203,7 @@ Files outside project-owned areas that were intentionally modified:
 | Fix style group asset_count drift | Canonical `/worksp/shared-db/supabase/migrations/`, `supabase/functions/_shared/` if function code changes | This repo's `supabase/migrations/` |
 | Fix ERP sync | `apps/worker/src/handlers/erp.ts`, `supabase/functions/_shared/mg-codes.ts`, `supabase/functions/_shared/mg-lookup.ts` | — |
 | Fix SKU-derived MG01–MG03 names | `supabase/functions/_shared/sku-parser.ts`, `_shared/mg-lookup.ts` (current, hierarchical), `_shared/mg-legacy.ts` (pre-2025-05-14 flat lists) | `src/lib/mg-lookup.ts` is only a re-export |
-| Fix production POs on the style panel | `src/lib/productionOrders.ts`, `src/components/library/StyleGroupDetailPanel.tsx`; database function `api.dam_production_orders_for_sku` in `popcre/shared-db` | This repo's `supabase/migrations/`; never reintroduce a PLM feed sync |
+| Fix production POs on the style panel | `src/lib/productionOrders.ts`, `src/components/library/style-group-detail/` (`ProductionOrdersSection.tsx`, `useStyleGroupDetail.ts`); database function `api.dam_production_orders_for_sku` in `popcre/shared-db` | This repo's `supabase/migrations/`; never reintroduce a PLM feed sync |
 | Fix bridge agent scan / ingest / move detection | `apps/bridge-agent/src/index.ts`, `apps/bridge-agent/src/scanner.ts`, `apps/bridge-agent/src/api-client.ts`, `supabase/functions/agent-api/index.ts`, `docs/WORKER_LOGIC.md`, `docs/API_CONTRACTS.md` | Do not treat `quick_hash` as unique; do not edit generated Supabase types |
 | Fix thumbnail generation | `apps/bridge-agent/src/thumbnailer.ts` | — |
 | Add PopSG page | `src/pages/popsg/`, `src/App.tsx` (route guard) | `src/components/library/` (PopDAM-only) |
