@@ -160,9 +160,11 @@ canonical item links. A pre-refresh database backup was taken before replacement
 - The controlled description sections are picker/autocomplete driven. `MG01`, `MG02`, and `MG03` use the MerchGroup schema in `src/lib/mg-lookup.ts`; MG02 is limited by MG01, and MG03 is limited by MG01 + MG02. `Licensor + Property` reads `core.property` joined to `core.licensor` and displays values as `Licensor Property`; `Size` offers selectable labels from `api.product_size_list()`, backed by ColdLion MG04. An existing legacy dimension can stay on its own row. A bulk Description edit that omits Size keeps each line’s existing Size. If the shared Size list fails to load, Description editing pauses and administrators see a retry action. `Art Description` is the only free-text section.
 - A nonblank description must have approved values for MG01, MG02, MG03, Licensor + Property, and Size before the grid accepts the edit.
 - The `Row` button opens a menu for `+1`, `+5`, `+10`, `+25`.
-- Live updates: an edited row is fetched alone. Added and deleted rows reload the
-  open sheet once, 500 ms after the last one and at most 5 seconds after the
-  first. A hidden tab reloads when it is looked at again. The sheet also reloads
+- Live updates: an edited row is fetched alone. A deleted row disappears and an
+  added row appears at once (the first five of a burst); then the open sheet
+  reloads once in the background, 500 ms after the last change and at most 5
+  seconds after the first. The window that adds or deletes reloads directly and
+  does not reload again for its own live message. A hidden tab reloads when it is looked at again. The sheet also reloads
   once after a lost live connection returns, and when someone comes back to a
   sheet that was closed, because only the open sheet is listened to. Otherwise
   returning to the browser tab within 5 minutes downloads nothing

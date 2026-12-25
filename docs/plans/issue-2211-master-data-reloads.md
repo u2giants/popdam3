@@ -23,6 +23,7 @@ A fresh session starts at the first open row.
 |---|------|-------|-----|----------|
 | 1 | Record the reloads in a test | ✅ done | helper-ok | `master-data-realtime.test.ts`. On the old page 20 added rows caused 20 reloads and returning to the tab caused 1; the edited-row case passed |
 | 2 | Wait for the burst to end | ✅ done | lead-only | PR #2302, merged 12:29 AM EST December 25, 2026. All 12 cases pass. Added beyond the plan: a sheet reloads when reopened (only the open sheet is listened to), and a row edited during a load is fetched again when it ends; the 5-minute fresh time would otherwise have kept old data on screen |
+| 2b | Show added and deleted rows at once; one reload in the window that acts | 🔄 in review | lead-only | Added December 25, 2026 after the first live check. `master-data-realtime.test.ts`, "show at once" |
 | 3 | Check it in the real app | ⬜ not finished | lead-only | First check: live version `4501c78f`, 12:56 to 1:01 AM EST December 25, 2026, one marked test row in two open pages. Watching page: added row 1 reload, edited cell 0 reloads and 1 single-row request (shown in under a second), deleted row 1 reload, returning to the tab 0 requests. The row is gone from the database. Not met: "within about two seconds" holds for edits only; for added and deleted rows the reload starts after 1 to 1.5 seconds, but the sheet download then takes 10 seconds or more. The page that adds or deletes still reloads twice. A second pull request fixes both; then this check is repeated |
 
 - [ ] live proof
