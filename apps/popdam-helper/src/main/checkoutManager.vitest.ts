@@ -6,6 +6,7 @@ const discardCheckout = vi.fn();
 const requeueFailed = vi.fn();
 const hasJob = vi.fn();
 const enqueue = vi.fn();
+const removeJob = vi.fn();
 let serverStatus = "checkin_queued";
 
 vi.mock("electron", () => ({ shell: { openPath: vi.fn(), showItemInFolder: vi.fn() } }));
@@ -25,7 +26,7 @@ vi.mock("./damClient", () => ({
       source_hash: "h", source_size: 1, assets: { id: "a", filename: "f.ai", relative_path: "x/f.ai" } }],
   }),
 }));
-vi.mock("./uploadQueue", () => ({ enqueue, getQueueHealth: () => ({ ok: true }), requeueFailed, hasJob }));
+vi.mock("./uploadQueue", () => ({ enqueue, getQueueHealth: () => ({ ok: true }), requeueFailed, hasJob, removeJob }));
 vi.mock("./config", () => ({ getConfig: () => ({ workspacePath: "C:/nowhere-ws", rootMappings: [], preferredProvider: "synology" }) }));
 vi.mock("./rootValidator", () => ({ validateRoot: vi.fn() }));
 vi.mock("./seafileAdapter", () => ({
@@ -59,6 +60,29 @@ it("releases the claimed lock if completing the checkout fails", async () => {
   expect(discardCheckout).not.toHaveBeenCalled();
   await expect(m.completeCheckout(claim)).rejects.toThrow();
   expect(discardCheckout).toHaveBeenCalledExactlyOnceWith("co2");
+});
+
+describe("discard (#2528)", () => {
+  it("drops the upload, so discarded edits are never sent later", async () => {
+    const m = await load();
+    await m.discard("co1");
+    expect(removeJob).toHaveBeenCalledExactlyOnceWith("co1");
+    expect(m.getActiveCheckouts()).toEqual([]);
+  });
+
+  it("keeps the upload when the server refuses the discard", async () => {
+    discardCheckout.mockRejectedValueOnce(new Error("no answer"));
+    const m = await load();
+    await expect(m.discard("co1")).rejects.toThrow("no answer");
+    expect(removeJob).not.toHaveBeenCalled();
+  });
+
+  it("still discards when the upload list cannot be read", async () => {
+    removeJob.mockImplementationOnce(() => { throw new Error("unreadable"); });
+    const m = await load();
+    await m.discard("co1");
+    expect(m.getActiveCheckouts()).toEqual([]);
+  });
 });
 
 describe("checkin retry of a failed upload (#1401)", () => {

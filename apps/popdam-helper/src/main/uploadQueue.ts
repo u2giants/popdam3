@@ -368,7 +368,7 @@ function updateJob(checkoutId: string, updates: Partial<StoredJob>): void {
   }
 }
 
-function removeJob(checkoutId: string): void {
+export function removeJob(checkoutId: string): void {
   const jobs = readJobs().filter((j) => j.checkoutId !== checkoutId);
   writeJobs(jobs);
 }
