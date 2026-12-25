@@ -9,6 +9,7 @@ import { type Database, type TypedClient, typedServiceClient as serviceClient } 
 import { parseSku } from "../sku-parser.ts";
 import { deriveMetadataFromPath } from "../metadata-derivation.ts";
 import { loadAuthoritativeLicensingMaps, resolveAuthoritativeLicensing } from "../licensing-resolution.ts";
+import { FOLLOW_COLDLION_MODE, followColdlionLicensing } from "./follow-coldlion.ts";
 
 // ── Route: reprocess-asset-metadata ─────────────────────────────────
 
@@ -106,6 +107,7 @@ export async function fillMissingLicensing(body: Record<string, unknown>, db: Ty
 
 export async function handleReprocessAssetMetadata(body: Record<string, unknown>) {
   if (body.mode === FILL_MISSING_LICENSING_MODE) return json(await fillMissingLicensing(body, serviceClient()));
+  if (body.mode === FOLLOW_COLDLION_MODE) return json(await followColdlionLicensing(body, serviceClient()));
   // Fail closed: an unknown mode must never fall through to the full rewrite.
   if (body.mode !== undefined && body.mode !== null) return err(`Unknown reprocess mode: ${String(body.mode)}`, 400);
   const offset = typeof body.offset === "number" ? body.offset : 0;

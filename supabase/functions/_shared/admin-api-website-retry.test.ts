@@ -10,7 +10,10 @@ import { useAdminApi } from "../../../src/hooks/useAdminApi.ts";
 
 /** What the website's client returns for an error answer of a function. */
 function answer(status: number, error: string) {
-  return { data: null, error: { message: "Edge Function returned a non-2xx status code", context: new Response(JSON.stringify({ ok: false, error }), { status }) } };
+  return {
+    data: null,
+    error: { message: "Edge Function returned a non-2xx status code", context: new Response(JSON.stringify({ ok: false, error }), { status }) },
+  };
 }
 
 beforeEach(() => {

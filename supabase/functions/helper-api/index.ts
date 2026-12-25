@@ -18,12 +18,13 @@
  * which is public by design, and the administrator-only force-discard.
  */
 
+import { logger } from "../_shared/logger.ts";
+import { setRequestAction } from "../_shared/request-context.ts";
 import { requireAdmin } from "../_shared/admin-auth.ts";
 import { requireDamCaller } from "../_shared/dam-gate.ts";
 import { okOrThrow, rowOrThrow } from "../_shared/db-result.ts";
 import { corsServe, err, json } from "../_shared/http.ts";
 import { readJsonObject } from "../_shared/request-error.ts";
-import { setRequestAction } from "../_shared/request-context.ts";
 import { type Database, type TypedClient, typedServiceClient } from "../_shared/typed-client.ts";
 import { makeCompleteCheckin } from "./complete-checkin.ts";
 
@@ -363,7 +364,7 @@ async function handleStartCheckout(req: Request): Promise<Response> {
     .from("helper_tokens")
     .update({ checkout_id: checkout.id })
     .eq("id", token);
-  if (linkErr) console.error(`[helper-api] token not linked to checkout ${checkout.id}: ${linkErr.message}`);
+  if (linkErr) logger.error("Helper token not linked to its checkout", { checkout_id: checkout.id, error: linkErr });
 
   return json({
     ok: true,
@@ -628,7 +629,7 @@ async function handleHeartbeat(req: Request): Promise<Response> {
       .update({ last_seen_at: new Date().toISOString() })
       .eq("id", device_id)
       .eq("user_id", userId);
-    if (seenErr) console.error(`[helper-api] last-seen time not saved: ${seenErr.message}`);
+    if (seenErr) logger.error("Helper device last-seen time not saved", { error: seenErr });
   }
 
   return json({ ok: true });
@@ -689,8 +690,8 @@ async function handleAdminForceDiscard(req: Request): Promise<Response> {
 async function route(req: Request): Promise<Response> {
   const url = new URL(req.url);
   const path = url.pathname.replace(/^\/helper-api/, "");
-  const method = req.method;
   setRequestAction(path);
+  const method = req.method;
 
   if (method === "POST" && path === "/register-device") return handleRegisterDevice(req);
   if (method === "GET" && path === "/config") return handleGetConfig(req);
