@@ -178,13 +178,12 @@ export const OPERATIONS = {
     name: "Reconcile Stats",
     lane: "style-groups",
     position: "stage-and-row",
-    resume: "never",
   },
   "reprocess-metadata": {
     name: "Reprocess Metadata",
     lane: "metadata",
     // A run that only fills gaps saves a row id; a full pass saves a count.
-    position: "row",
+    position: "row-or-count",
     conflicts: [
       "ai-tag-untagged",
       "ai-tag-new",
@@ -205,13 +204,13 @@ export const OPERATIONS = {
   "erp-enrichment": {
     name: "ERP Enrichment",
     lane: "erp",
-    position: "row",
+    position: "row-or-count",
     conflicts: ["reprocess-metadata", "backfill-sku-names"],
   },
   "erp-classify": {
     name: "ERP Classify",
     lane: "erp",
-    position: "row",
+    position: "row-or-count",
     // A long drain meets occasional timeouts; only attempts with no batch finished in between mean it is stuck (#706).
     progressResetsRetries: true,
   },
@@ -224,7 +223,6 @@ export const OPERATIONS = {
     name: "Propagate Group Tags (deprecated)",
     lane: "style-groups",
     position: "row",
-    resume: "never",
     conflicts: [
       "ai-tag-untagged",
       "ai-tag-new",
@@ -239,7 +237,6 @@ export const OPERATIONS = {
     name: "Refresh Group Metadata",
     lane: "style-groups",
     position: "row",
-    resume: "never",
     conflicts: [
       "ai-tag-untagged",
       "ai-tag-new",
@@ -254,13 +251,13 @@ export const OPERATIONS = {
     name: "Clean Mega-Group Tags",
     lane: "style-groups",
     position: "row",
+    // It deletes tags and picks them when it runs, so a later resume could delete tags added in between.
     resume: "never",
   },
   "relink-orphaned-assets": {
     name: "Relink Orphaned Assets",
     lane: "style-groups",
     position: "row",
-    resume: "never",
   },
   "rich-pdf-extract": {
     name: "Rich PDF Extract",
@@ -284,7 +281,6 @@ export const OPERATIONS = {
     name: "Tag PopSG Files",
     lane: "popsg-tags",
     position: "row-or-folder",
-    resume: "by-hand",
   },
   // Both tagging runs share one worker loop and one model route: PopSG waits
   // for the whole-library PopDAM run instead of halving its speed.
@@ -328,19 +324,23 @@ const ROW_ID = "[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a
 const SAVED_TEXT = {
   row: new RegExp(`^${ROW_ID}$`, "i"),
   tagging: new RegExp(`^ai1:\\d{1,15}:${ROW_ID}$`, "i"),
+  "row-or-count": new RegExp(`^${ROW_ID}$`, "i"),
   "row-or-folder": new RegExp(`^(${ROW_ID}|consensus:[A-Za-z0-9_-]+)$`, "i"),
-  "stage-and-row": new RegExp(`^(counts|primaries):(${ROW_ID}|null)$`, "i"),
+  "stage-and-row": new RegExp(`^(counts:${ROW_ID}|primaries:(${ROW_ID}|null))$`, "i"),
 };
 
 /**
  * Whether a run can continue from its saved position; otherwise it starts over.
  * A job that saves row ids saves a number only while working through a list it was given (listParam).
+ * 0 is the start; a job without a record is a single-file tagging run.
  */
 export function canResumeFrom(opKey, position, params) {
   const job = Object.hasOwn(OPERATIONS, opKey) ? OPERATIONS[opKey] : undefined;
   if (typeof position === "number") {
     if (!Number.isFinite(position) || position < 0) return false;
-    return position === 0 || !job?.listParam || (Array.isArray(params?.[job.listParam]) && params[job.listParam].length > 0);
+    if (position === 0 || !job || job.position === "count" || job.position === "row-or-count") return true;
+    const givenList = job.listParam && params?.[job.listParam];
+    return Array.isArray(givenList) && givenList.length > 0;
   }
   if (typeof position !== "string" || !job || job.resume === "never") return false;
   return SAVED_TEXT[job.position]?.test(position) ?? false;

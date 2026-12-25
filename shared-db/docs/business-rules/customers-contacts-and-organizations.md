@@ -112,6 +112,7 @@ only popcre.com addresses get CRM automatically.
 
 - Shoppers World and Forman Mills are one customer, Forman Mills. Customer rates are kept in the shared customer list, not here.
 - HomeSense Canada is separate from TJX. It belongs to TJX Canada, which also covers Winners (his earlier customer-list decisions, `docs/coldlion-customer-dedupe-review.md`).
+- Homegoods is its own customer, separate from TJX (Albert Hazan, 2026-12-25, Questions for Albert Q138: "A", which linked every PopDAM file in a Homegoods folder to Homegoods). The spellings "Homegoods" and "Home Goods" mean Homegoods. TJ Maxx and Marshalls stay under TJX.
 - Every app, including the DesignFlow RFQ customer list, follows this.
 
 ## What the ColdLion customer list is and is not

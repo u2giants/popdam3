@@ -126,15 +126,15 @@ This table is made from `agent-contract.ts`. Change that file, then run the test
 - The reply holds secrets: the storage keys, the AI provider keys and, for a Windows agent, the file server login. Never log it.
 - `scanning.roots` replaces the agent's own `SCAN_ROOTS` when it is not empty.
 - One-time commands are cleared before they are delivered. If that cannot be saved, they are not delivered, so none is carried out twice.
-- `test_paths` and `browse_dir` are repeated until an agent reports back with the same `request_id`.
+- `test_paths` and `browse_dir` are repeated until an agent reports back. A `browse_dir` answer counts only with the pending `request_id`. A path test answer is not checked, so a late one can close a newer request.
 - An agent in a short maintenance step sends `command_deferral`; the server then holds back every command.
 
 **`ingest`** may be repeated safely. The server treats a new path as a moved file only when all of these are true:
 
 - the file is not empty, `skip_move_detection` is not true, and no record exists at the new path;
-- exactly one live record elsewhere is the same file. It looks in this order: the same file identity on the same volume (`nas_volume`, `nas_ino`); the same hash of the whole file (`content_sha256`) and the same name on disk; the same `quick_hash` and the same name on disk.
+- exactly one live record elsewhere is the same file. It looks in this order: the same file identity on the same volume (`nas_volume`, `nas_ino`) with the same name or size; the same hash of the whole file (`content_sha256`) and the same name on disk; the same `quick_hash` and the same name on disk.
 
-Two or more matches are ambiguous, so the file gets a record of its own. `quick_hash` is a sampled hash and never proves that two files are the same. The bridge sets `skip_move_detection` when it already saw the same hash and name in this scan. A file that is not taken in gets no `asset_id`, and one in an excluded folder gets no `action` either.
+When a method finds two or more records, it proves nothing and the next one is tried. When none finds exactly one, the file gets a record of its own. `quick_hash` is a sampled hash and never proves that two files are the same. The bridge sets `skip_move_detection` when it already saw the same hash and name in this scan. A file that is not taken in gets no `asset_id`, and one in an excluded folder gets no `action` either.
 
 **`retire-stale-asset`** hides a duplicate. The agent must first confirm that the old path is gone and that its top folder and the surviving file can be read. The server checks identity and open checkouts again, copies missing AI data to the survivor and records the retirement. Both records keep their paths. `ingest` can bring the record back when its file returns; that retirement cannot then undo a later purge.
 

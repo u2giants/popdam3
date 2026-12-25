@@ -9,6 +9,10 @@ export interface CrawlLifecycleState {
   handleTriggerCrawl: () => Promise<void>;
 }
 
+function isActiveCrawlStatus(status: CrawlStatus): boolean {
+  return status === "queued" || status === "running";
+}
+
 export function useCrawlLifecycle(
   crawlProgress: CrawlProgress,
   action: string = "trigger-scan",
@@ -17,6 +21,8 @@ export function useCrawlLifecycle(
   const { call } = useAdminApi();
   const [crawlTriggered, setCrawlTriggered] = useState(false);
   const prevStatusRef = useRef<CrawlStatus>(crawlProgress.status);
+  const sawActiveCrawlRef = useRef<boolean>(isActiveCrawlStatus(crawlProgress.status));
+  const notifiedStartedRef = useRef<boolean>(crawlProgress.status === "running");
 
   useEffect(() => {
     const prev = prevStatusRef.current;
@@ -24,11 +30,21 @@ export function useCrawlLifecycle(
     prevStatusRef.current = curr;
     if (prev === curr) return;
 
-    if (curr === "running" && (prev === "queued" || prev === "idle")) {
-      toast("Crawl started", { description: "The Bridge Agent is scanning the NAS…" });
+    if (isActiveCrawlStatus(curr)) {
+      if (curr === "running" && (prev === "queued" || prev === "idle") && !notifiedStartedRef.current) {
+        toast("Crawl started", { description: "The Bridge Agent is scanning the NAS…" });
+      }
+      if (curr === "running") {
+        notifiedStartedRef.current = true;
+      }
+      sawActiveCrawlRef.current = true;
+      return;
     }
 
     if (curr === "completed") {
+      if (!sawActiveCrawlRef.current) return;
+      sawActiveCrawlRef.current = false;
+      notifiedStartedRef.current = false;
       setCrawlTriggered(false);
       const filesFound = crawlProgress.filesFound;
       const desc = filesFound != null
@@ -37,9 +53,13 @@ export function useCrawlLifecycle(
       toast.success("Crawl complete", { description: desc });
       queryClient.invalidateQueries({ queryKey: ["popsg", "files"] });
       queryClient.invalidateQueries({ queryKey: ["popsg", "tree"] });
+      return;
     }
 
     if (curr === "failed") {
+      if (!sawActiveCrawlRef.current) return;
+      sawActiveCrawlRef.current = false;
+      notifiedStartedRef.current = false;
       setCrawlTriggered(false);
       toast.error("Crawl failed", { description: crawlProgress.error || "Check Settings for details." });
     }
