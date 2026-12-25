@@ -53,7 +53,7 @@ import {
 } from "../_shared/agent-handlers/tiff.ts";
 import { changedFields } from "../_shared/changed-fields.js";
 import { type ParsedSku, parseSku } from "../_shared/sku-parser.ts";
-import { extractSkuFolder, primaryAssetCacheFields, selectPrimaryAsset } from "../_shared/style-grouping.ts";
+import { extractSkuFolder } from "../_shared/style-grouping.ts";
 import { isExcludedRelativePath, isJunkFile, isJunkPrefix } from "../_shared/path-filters.ts";
 import { talentLikenessFromFilename } from "../_shared/talent-likeness.ts";
 import { corsServe, err, json } from "../_shared/http.ts";
@@ -2168,26 +2168,8 @@ async function refreshGroupCover(db: ReturnType<typeof serviceClient>, assetId: 
   );
   if (!asset?.style_group_id) return;
 
-  const groupAssets = rowOrThrow(
-    await db
-      .from("assets")
-      .select("id, filename, relative_path, file_type, asset_type, created_at, thumbnail_url, thumbnail_error, primary_sort_tier")
-      .eq("style_group_id", asset.style_group_id)
-      .eq("is_deleted", false),
-    "the files of the group",
-  );
-  if (!groupAssets?.length) return;
-
-  const primaryId = selectPrimaryAsset(groupAssets);
-  const primaryAsset = groupAssets.find((ga: typeof groupAssets[number]) => ga.id === primaryId);
-  if (!primaryAsset) return;
-  okOrThrow(
-    await db
-      .from("style_groups")
-      .update(primaryAssetCacheFields(primaryAsset))
-      .eq("id", asset.style_group_id),
-    "the group's cover",
-  );
+  // The database picks: a cover a person chose, otherwise the automatic order (#2293).
+  okOrThrow(await db.rpc("refresh_style_group_primaries", { p_group_ids: [asset.style_group_id] }), "the group's cover");
 }
 
 // ── Route: complete-render ──────────────────────────────────────────

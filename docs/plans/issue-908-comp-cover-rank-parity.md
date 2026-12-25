@@ -1,7 +1,7 @@
 ---
 summary: "Issue 908: edge cover picker uses the database cover rank so COMP files rank as ruled; fix COMP ingest docs."
 kind: plan
-status: open
+status: done
 read-when: "changing how a style group's cover (primary asset) is chosen, the COMP/mockup cover rules, or selectPrimaryAsset; fixing review finding 908"
 ---
 
@@ -20,7 +20,7 @@ Handoff registration: [HANDOFF.d/2026-11-25T2059Z-al8960ofc-claude-ai-tagging-ro
 | 4. Scanner comment and configuration doc mention bare COMP | ⬜ open | — |
 | 5. Land and live proof | ⬜ open | `- [ ] live proof` on #908 |
 
-A fresh session starts at step 1.
+Closed: #1792 gave both pickers one ranking, and [#2293](https://github.com/u2giants/popdam3/issues/2293) then removed the second picker. The database now picks every cover: [Style Groups](../STYLE_GROUPS.md#primary-asset-selection).
 
 ## 1. Ultimate goal
 
