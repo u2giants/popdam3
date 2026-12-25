@@ -81,7 +81,8 @@ PopDAM is a **hybrid system** split into "Brain" (cloud) and "Muscle" (on-premis
 │  │  (Lovable)   │  │ (Supabase)   │  │ - AI tagging            │ │
 │  │  React/Vite  │  │ - admin-api  │  │ - ERP enrichment        │ │
 │  │              │  │ - agent-api  │  │ - Style group rebuild   │ │
-│  │              │  │ - dam-search │  │ - Tag propagation       │ │
+│  │              │  │ - dam-search │  │ - Group metadata        │ │
+│  │              │  │   -ai        │  │   refresh               │ │
 │  └──────┬───────┘  └──────┬───────┘  └────────────┬────────────┘ │
 │         │                 │                        │              │
 │         └─────────┬───────┘────────────────────────┘              │
@@ -531,7 +532,7 @@ For full details see `docs/ERP_ENRICHMENT_PLAN.md`.
 
 ## 15. Bulk Operations & the Worker
 
-Long-running operations (AI tagging, style group rebuild, ERP enrichment, tag propagation) are managed through a **state machine** stored in `admin_config.BULK_OPERATIONS`:
+Long-running operations (AI tagging, style group rebuild, ERP enrichment, group metadata refresh) are managed through a **state machine** stored in `admin_config.BULK_OPERATIONS`:
 
 ```json
 {
