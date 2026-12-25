@@ -450,6 +450,7 @@ Answer A, as he was shown it: "Yes. Each item keeps one real product type, with 
 
 - **Not needed:** the internal name is enough for the HTS AI classification. Albert's example is "nonwoven storage cube", which he said is "(probably)" enough.
 - **Needed:** "molded shadowbox" is "definitely not usable for customs purposes". Until Sourcing approves a Customs name, it is missing, and the internal name does not stand in for it.
+- **Needed:** "faux book" (Settled, Albert Hazan, December 25, 2026, about 11:09 AM EST): "\"mdf faux books\" is an internal Core Product Type. definitely not for customs. \"faux book\" means it's book-shaped, but it's certainly not a book. it is a storage box." This settles what the product is. It does not approve a finished Customs name; Sourcing still does that.
 
 The Licensor name uses the existing per-Licensor exceptions in [Licensor-compatible product description](#licensor-compatible-product-description-for-licensed-products--settled-owner-ruling-by-albert-hazan-2026-12-10), now also in submissions and royalty reports.
 
