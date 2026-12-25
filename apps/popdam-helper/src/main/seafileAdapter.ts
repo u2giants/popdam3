@@ -21,6 +21,7 @@ import { homedir } from "os";
 import { execFileSync } from "child_process";
 import { loadToken } from "./credentials";
 import { saveConfig } from "./config";
+import { fetchWithLimit } from "./http";
 import { log } from "./logger";
 import { joinWithinRoot } from "./pathSafety";
 import type {
@@ -470,7 +471,7 @@ export async function getSeafileObjId(
     const url =
       `${server.replace(/\/$/, "")}/api2/repos/${libraryId}/file/detail/` +
       `?p=${encodeURIComponent(p)}`;
-    const res = await fetch(url, {
+    const res = await fetchWithLimit(url, {
       headers: { Authorization: `Token ${token}`, Accept: "application/json" },
     });
     if (!res.ok) {
