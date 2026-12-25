@@ -4,7 +4,7 @@
 
 import { err, json } from "../http.ts";
 import { okOrThrow } from "../db-result.ts";
-import { serviceClient } from "../service-client.ts";
+import { typedServiceClient as serviceClient } from "../typed-client.ts";
 import { parseSku } from "../sku-parser.ts";
 import { deriveMetadataFromPath } from "../metadata-derivation.ts";
 import { loadAuthoritativeLicensingMaps, resolveAuthoritativeLicensing } from "../licensing-resolution.ts";

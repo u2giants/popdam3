@@ -1,6 +1,6 @@
 /** Resolve licensing from the ColdLion item mirror and curated taxonomy only. */
 
-import type { ServiceClient } from "./service-client.ts";
+import type { TypedClient } from "./typed-client.ts";
 import type { ParsedSku } from "./sku-parser.ts";
 import { canonicalItems } from "./canonical-erp-items.ts";
 
@@ -41,7 +41,7 @@ export interface LicensingMaps {
   propertiesByLicensorAndCode: Map<string, SourceIdentity>;
 }
 
-function itemKey(styleNumber: string, divisionCode: string | null): string {
+function itemKey(styleNumber: string | null, divisionCode: string | null): string {
   return `${divisionCode ?? ""}|${styleNumber}`;
 }
 
@@ -68,14 +68,14 @@ function uniqueByKey<T>(entries: Array<[string | null, T]>): Map<string, T> {
   return new Map(entries.filter(([key]) => key && counts.get(key) === 1) as Array<[string, T]>);
 }
 
-async function licensorByCode(db: ServiceClient, code: string, maps?: LicensingMaps): Promise<SourceIdentity | null> {
+async function licensorByCode(db: TypedClient, code: string, maps?: LicensingMaps): Promise<SourceIdentity | null> {
   if (maps) return maps.licensorsByCode.get(code) ?? null;
   const { data, error } = await db.schema("core").from("licensor").select("id, name").eq("code", code).limit(2);
   if (error) throw new Error(`Licensor code lookup failed: ${error.message}`);
   return data?.length === 1 ? { id: data[0].id, name: data[0].name } : null;
 }
 
-async function propertyByCode(db: ServiceClient, licensorId: string, code: string, maps?: LicensingMaps): Promise<SourceIdentity | null> {
+async function propertyByCode(db: TypedClient, licensorId: string, code: string, maps?: LicensingMaps): Promise<SourceIdentity | null> {
   if (maps) return maps.propertiesByLicensorAndCode.get(`${licensorId}|${code}`) ?? null;
   const { data, error } = await db.schema("core").from("property").select("id, name")
     .eq("licensor_id", licensorId).eq("code", code).limit(2);
@@ -84,7 +84,7 @@ async function propertyByCode(db: ServiceClient, licensorId: string, code: strin
 }
 
 export async function loadAuthoritativeLicensingMaps(
-  db: ServiceClient,
+  db: TypedClient,
   styleNumbers: string[],
 ): Promise<LicensingMaps> {
   const erpPromise = styleNumbers.length > 0
@@ -133,7 +133,7 @@ export async function loadAuthoritativeLicensingMaps(
 }
 
 async function licensorBySlotCode(
-  db: ServiceClient,
+  db: TypedClient,
   divisionCode: string,
   code: string,
   maps?: LicensingMaps,
@@ -158,7 +158,7 @@ async function licensorBySlotCode(
  * was corrected and keeps its licensing (#2175). Null means ERP's answer stands.
  */
 async function correctedProductLicensing(
-  db: ServiceClient,
+  db: TypedClient,
   sku: string,
   erp: ErpLicensing,
   mirrorLicensorId: string,
@@ -187,7 +187,7 @@ async function correctedProductLicensing(
 }
 
 export async function resolveAuthoritativeLicensing(
-  db: ServiceClient,
+  db: TypedClient,
   isLicensed: boolean,
   parsed: ParsedSku | null,
   maps?: LicensingMaps,
