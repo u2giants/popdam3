@@ -21,9 +21,9 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Record today's messages | ⬜ open | helper-ok | none yet |
-| 2 | Create the table and functions | ⬜ open | lead-only | none yet |
-| 3 | Add one server helper | ⬜ open | helper-ok | none yet |
+| 1 | Record today's messages | ✅ done | helper-ok | [#2462](https://github.com/u2giants/popdam3/pull/2462): `agent-requests.contract.test.ts` covers all 16 kinds on unchanged code |
+| 2 | Create the table and functions | ✅ done | lead-only | [popcre/shared-db#8407](https://github.com/popcre/shared-db/pull/8407), version `20261226165916`; every database row of "Adversarial cases" is a passing test there |
+| 3 | Add one server helper | ✅ done | helper-ok | [#2462](https://github.com/u2giants/popdam3/pull/2462): `agent-requests.ts` with tests; nothing calls it yet |
 | 4 | Move the first kind: PDF text sample | ⬜ open | lead-only | none yet |
 | 5 | Move the other kinds, one pull request each | ⬜ open | lead-only | none yet |
 | 6 | Remove the old slots | ⬜ open | lead-only | none yet |
