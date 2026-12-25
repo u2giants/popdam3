@@ -170,7 +170,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           # Must match publish-popdam-helper.yml.
-          node-version: 20
+          node-version: 24
           cache: npm
           cache-dependency-path: apps/popdam-helper/package-lock.json
 

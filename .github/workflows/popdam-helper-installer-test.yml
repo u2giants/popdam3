@@ -43,7 +43,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: "20" # Must match publish-popdam-helper.yml.
+          node-version: "24" # Must match publish-popdam-helper.yml.
       - run: npm ci
       - run: npm run build
       - name: Package this version, and a later one for it to update to
@@ -55,7 +55,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release download "popdam-helper-v$OLD_VERSION" --repo "$GITHUB_REPOSITORY" --dir release-old -p latest.yml -p "*.exe"
       - name: Test the self-update
-        run: node --experimental-websocket scripts/installer-test.cjs update release-old release release-next ${{ matrix.part }}
+        run: node scripts/installer-test.cjs update release-old release release-next ${{ matrix.part }}
 
   mac:
     name: Mac installers, Apple Mac test
@@ -67,7 +67,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: "20" # Must match publish-popdam-helper.yml.
+          node-version: "24" # Must match publish-popdam-helper.yml.
       - run: npm ci
       - run: npm run build
       - run: npx electron-builder --mac --publish never
@@ -80,7 +80,7 @@ jobs:
         run: &mac-test |
           hdiutil attach -nobrowse -mountpoint /tmp/helper release/POP-DAM-Helper-Mac-*"$(uname -m | sed s/x86_64/x64/)".dmg
           cp -R "/tmp/helper/POP DAM Helper.app" /Applications/
-          node --experimental-websocket scripts/installer-test.cjs features "/Applications/POP DAM Helper.app/Contents/MacOS/POP DAM Helper"
+          node scripts/installer-test.cjs features "/Applications/POP DAM Helper.app/Contents/MacOS/POP DAM Helper"
 
   mac-intel:
     name: Intel Mac test
@@ -93,7 +93,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: "20"
+          node-version: "24"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: mac-intel-installer

@@ -1,8 +1,8 @@
 /**
  * Tests the packaged Helper on a throwaway GitHub machine (popdam-helper-installer-test.yml).
  *
- *   node --experimental-websocket scripts/installer-test.cjs features <program>
- *   node --experimental-websocket scripts/installer-test.cjs update <old dir> <new dir> <next dir> [repeats|cases]
+ *   node scripts/installer-test.cjs features <program>
+ *   node scripts/installer-test.cjs update <old dir> <new dir> <next dir> [repeats|cases]
  *
  * "features" signs in, saves settings, checks a file out and in, and restarts.
  * "update" (Windows) repeats the real self-update from the published old version,
@@ -343,6 +343,11 @@ async function features() {
   await checkSaved();
   const co = await checkOut("a1");
   await checkIn(co, `edited on ${process.platform} ${process.arch}`);
+  // A broken link makes the Helper show a desktop notification.
+  openLink("popdam://checkout");
+  await until("the broken link is refused", 30, () => helperLog().includes("checkout link missing token"));
+  if (!WIN) await until("the notification appears", 30, () => helperLog().includes("Notification shown through macOS: Check out failed"));
+  assert(!helperLog().includes("Could not show notification"), "a broken link is refused with a notification");
   await stopHelper();
 }
 
