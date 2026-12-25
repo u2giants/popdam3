@@ -50,8 +50,6 @@ Located in `apps/bridge-agent/`. A TypeScript/Node.js process packaged as a Dock
 
 **Communication:** outbound HTTPS only. The cloud never initiates connections to the NAS. Commands are delivered via the heartbeat response payload or Supabase Realtime channel.
 
-**Multi-tenant support:** `tenant-supervisor.ts` spawns one child process per tenant when the `TENANTS` env var is set. In the standard single-tenant install this is unused.
-
 **Key env vars:** `SUPABASE_URL`, `AGENT_KEY`, `SUPABASE_ANON_KEY` (for Realtime), `NAS_CONTAINER_MOUNT_ROOT`, `SCAN_ROOTS`, `DO_SPACES_*`, `POPDAM_CONTAINER_NAME`.
 
 ### Worker
