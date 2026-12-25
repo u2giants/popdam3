@@ -2385,7 +2385,6 @@ async function handleCheckChanged(body: Record<string, unknown>) {
   // that predate the hi-res rendition. Only thumbnails that hit the 800px cap
   // (or whose size was never recorded) can have a larger source.
   const selectBackfill = createHiresBackfillSelector();
-  const backfillCandidates: Array<{ path: string; eligible: boolean; edited: boolean }> = [];
   // Unchanged hidden records need their latest history entry to tell whether a
   // returning file revives them (#2405). Everything else stays untouched.
   const unchangedHidden: Array<{ path: string; id: string; last_seen_at: string; quick_hash: string | null; thumbnail_url: string | null }> = [];
@@ -2447,15 +2446,11 @@ async function handleCheckChanged(body: Record<string, unknown>) {
     ) {
       needsThumbnail.push(rp);
     } else {
-      backfillCandidates.push({ path: rp, eligible: f.hires_backfill_eligible !== false, edited: existing.modified_at > existing.created_at });
+      const thumbnail = selectBackfill(existing, rp, f.hires_backfill_eligible !== false);
+      if (!thumbnail) continue;
+      needsThumbnail.push(rp);
+      existingThumbnails.push(thumbnail);
     }
-  }
-  // Files edited since they were added may show an old picture, so they go before the rest.
-  for (const { path, eligible } of [...backfillCandidates.filter((c) => c.edited), ...backfillCandidates.filter((c) => !c.edited)]) {
-    const thumbnail = selectBackfill(existingMap.get(path)!, path, eligible);
-    if (!thumbnail) continue;
-    needsThumbnail.push(path);
-    existingThumbnails.push(thumbnail);
   }
 
   if (unchangedHidden.length > 0) {
