@@ -49,7 +49,7 @@ Steps 2 and 3 also run on their own as the `reconcile-style-group-stats` operati
 ### Step 4: Remove empty groups (`delete_groups`)
 Deletes only groups whose `asset_count` is 0 and that a second check of the live files (`findEmptyGroupIds`) confirms are empty.
 
-Before the run ends, it adds character links to files that were tagged before they joined a licensed product (`late-join-characters.ts`, #2347). It looks up the names tagging saved (tags with the evidence `named character`) with the same rules as tagging, and makes no AI call. It skips a file that already has a link, a file whose product or licensing last changed before December 25, 2026, 9:00 AM EST, and any tag without that evidence. A failure here is logged and never fails the rebuild; the weekly full run looks back eight days.
+Before the run ends, it adds character links to files that were tagged before they joined a licensed product (`late-join-characters.ts`, #2347). It looks up the names tagging saved (tags with the evidence `named character` and `position N`) with the same rules as tagging, and makes no AI call. It skips a file that already has a link. It also skips tags saved before December 25, 2026: they have no position and often leave out the main character, so filling in those files is a separate step that needs the owner's yes. A failure here is logged and never fails the rebuild; the weekly full run looks back eight days.
 
 The stage `clear_assets` ("clear every assignment") is still in the code so that a run saved by an older version can finish. A new run never enters it: `normalizeRebuildState` starts at `rebuild_assets`.
 
