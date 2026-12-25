@@ -1,7 +1,7 @@
 ---
 summary: "Issue 2184 plan, best-practices review rank 2 of 11. Make Windows agent updates deliver the runtime and packages, not only the code. Read its STATUS first."
 kind: plan
-status: open
+status: done
 read-when: Implementing issue 2184, or changing the code its section 5 names
 ---
 
@@ -17,17 +17,17 @@ Written December 24, 2026 by Claude from the December 24, 2026 best-practices re
 
 ## STATUS
 
-A fresh session starts at the first open row.
+All steps are done.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
 | 1 | Give each release a runtime fingerprint | ✅ done | lead-only | #2237 (694c6fb4), live as 0.17.7.262 on December 24, 2026, 7:41 PM EST |
-| 2 | Refuse a code update the machine cannot run | ✅ done | lead-only | #2237 and #2261 (b55a473a), live December 24, 2026, 8:27 PM EST. The code installed on the live machine accepts the current release and refuses the Node 24 build |
-| 3 | Show it in Settings | 🟡 ready, not merged | helper-ok | #2246, waiting for its place in the website queue on #2053 |
-| 4 | Make the build repeatable, on a supported runtime | 🟡 built and rehearsed, not merged | lead-only | #2283 (draft). Merges last of the runtime changes, just before step 5 |
-| 5 | Install it once and prove it live | ⬜ open | lead-only | Upgrade in place rehearsed on a clean Windows runner; not run on the live machine. A real render on the new version is also still to be shown |
+| 2 | Refuse a code update the machine cannot run | ✅ done | lead-only | #2237 and #2261 (b55a473a). On December 24, 2026, 11:23 PM EST the live machine refused 0.17.7.268 by itself and kept working |
+| 3 | Show it in Settings | ✅ done | helper-ok | #2246 (13f1689c), checked live on desktop and phone widths |
+| 4 | Make the build repeatable, on a supported runtime | ✅ done | lead-only | #2283 (af940145), released as 0.17.7.268 |
+| 5 | Install it once and prove it live | ✅ done | lead-only | Installed December 25, 2026, 12:21 AM EST: Node 24.24.0, matching runtime, real renders, and the next code update installed itself ([proof](https://github.com/u2giants/popdam3/issues/2184#issuecomment-8057566098)) |
 
-- [ ] live proof
+- [x] live proof
 
 ## 1. The goal
 
@@ -187,13 +187,13 @@ On December 24, 2026 the owner asked for a review of this repository against cur
 
 **Done when:**
 
-- [ ] The live machine runs a supported Node version and reports it.
-- [ ] A release that needs new packages is refused with a clear message, proved by a test.
-- [ ] Build, test and shipped runtime come from one version file.
-- [ ] The runbook explains when the installer is needed.
-- [ ] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
-- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
-- [ ] This STATUS table and any guide the change makes stale are updated.
+- [x] The live machine runs a supported Node version and reports it.
+- [x] A release that needs new packages is refused with a clear message, proved by a test.
+- [x] Build, test and shipped runtime come from one version file.
+- [x] The runbook explains when the installer is needed.
+- [x] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
+- [x] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
+- [x] This STATUS table and any guide the change makes stale are updated.
 
 **Risks:** There is one Windows agent, so a bad install stops Windows thumbnails until it is put back.
 
