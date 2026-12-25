@@ -4,6 +4,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { buildProductCategoryOrFilter, cleanProductCategories } from "@/lib/product-category-filters";
 import { buildDamSearchFilters, expandFallbackTerms, fetchHybridSearchPage, getSearchMode, parseDamSearchFacets, keepAcrossFacetChange, sortByRank } from "@/lib/dam-search";
 import { sortByConceptThenRank } from "@/lib/search-concept-rank";
+import { DEFAULT_VISIBILITY_DATE } from "@/lib/visibility-date";
 import {
   clearStyleGroupRankedListCache,
   createFullTextSearchHelpers,
@@ -230,7 +231,7 @@ export function useStyleGroups(
         };
       }
       const { ids: fullTextGroupIds, fallback: fallbackSearchFilter } = await resolveStyleGroupSearch(filters.search);
-      const minDate = visibilityDate ?? "2020-01-01";
+      const minDate = visibilityDate ?? DEFAULT_VISIBILITY_DATE;
 
       // Relevance path: the ranked, fully-filtered ID list is the pagination
       // backbone (cached), so a page change fetches full rows for exactly its
@@ -352,7 +353,7 @@ export function useStyleGroupCount(filters: AssetFilters, visibilityDate?: strin
         .select("*", { count: "exact", head: true });
       const { ids: fullTextGroupIds, fallback: fallbackSearchFilter } = await resolveStyleGroupSearch(filters.search);
 
-      const minDate = visibilityDate ?? "2020-01-01";
+      const minDate = visibilityDate ?? DEFAULT_VISIBILITY_DATE;
       query = query.or(`latest_file_date.gte.${minDate},and(latest_file_date.is.null,asset_count.gt.0)`);
 
       query = applyStyleGroupFilters(query, filters, fullTextGroupIds, fallbackSearchFilter);
@@ -378,7 +379,7 @@ export function useStyleGroupAssetCount(filters: AssetFilters, visibilityDate?: 
       const { data, error } = await supabase.rpc("get_dam_style_group_asset_count", {
         // It compares raw category names, so send only the ones the library accepts.
         p_filters: { ...filters, productCategory: cleanProductCategories(filters.productCategory) },
-        p_min_date: visibilityDate ?? "2020-01-01",
+        p_min_date: visibilityDate ?? DEFAULT_VISIBILITY_DATE,
         p_search_ids: ids ?? undefined,
         p_fallback_terms: fallbackTerms,
       });
