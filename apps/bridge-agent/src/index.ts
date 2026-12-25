@@ -48,6 +48,7 @@ import { runCompatAudit, runCompatAuditPreview } from "./handlers/compat-audit.j
 import { processSiblingScanRequests } from "./handlers/sibling-scan.js";
 import { handlePathTest, handleDirBrowse } from "./handlers/path-tools.js";
 import { handleSnapshotRestore, handleSnapshotVersions } from "./handlers/snapshot-commands.js";
+import { createTiffWorker, startTiffJobs } from "./tiff-jobs.js";
 
 // ── State ───────────────────────────────────────────────────────
 
@@ -69,6 +70,7 @@ let isAuditingCompatThumbnails = false;
 let isPreviewingCompatThumbnails = false;
 let isAiSentinelScanning = false;
 let isBlankThumbCleanupRunning = false;
+let isTiffJobRunning = false;
 let scanContentIdentitySeen: Set<string> = new Set();
 let styleGroupQueue = new SkuSerialQueue();
 
@@ -427,6 +429,7 @@ const livenessWatchdog = createLivenessWatchdog({
       compat_preview: isPreviewingCompatThumbnails,
       style_guide_crawl: isCrawlingStyleGuides,
       blank_thumb_cleanup: isBlankThumbCleanupRunning,
+      tiff_job: isTiffJobRunning,
     },
     counters: { ...counters },
     last_error: lastError,
@@ -1802,6 +1805,13 @@ async function main() {
 
   // 3. Start Realtime watcher (instant scan-request delivery when SUPABASE_ANON_KEY is set)
   const cleanupRealtime = startRealtimeWatcher(config.supabaseUrl, config.supabaseAnonKey, agentId, onRealtimeScanRequest);
+
+  // 3b. TIFF compression queue: this agent writes on the main file server (#2543)
+  startTiffJobs(createTiffWorker(
+    { claim: api.claimTiffJob, complete: api.completeTiffJob },
+    () => cloudMountRoot || config.nasContainerMountRoot,
+    (busy) => { isTiffJobRunning = busy; },
+  ));
 
   // 4. Graceful shutdown — close Realtime WebSocket so the server-side subscription is
   // released immediately rather than waiting for the TCP timeout (up to ~90s on Synology).

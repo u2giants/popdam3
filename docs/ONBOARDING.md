@@ -100,7 +100,7 @@ PopDAM is a **hybrid system** split into "Brain" (cloud) and "Muscle" (on-premis
 │ (Synology     │      │ (Office PC)    │
 │  Docker)      │      │                │
 │ - scan files  │      │ - render .ai   │
-│ - thumbnail   │      │ - TIFF optim.  │
+│ - thumbnail   │      │ - TIFF scan    │
 │ - upload to   │      │ - hygiene scan │
 │   DO Spaces   │      │                │
 └───────┬───────┘      └────────┬───────┘
@@ -167,7 +167,7 @@ popdam3/
 │
 ├── apps/
 │   ├── bridge-agent/             # Synology NAS scanner + thumbnailer
-│   ├── windows-agent/            # Windows rendering + TIFF optimization
+│   ├── windows-agent/            # Windows rendering + TIFF scan
 │   ├── worker/                   # Railway-hosted background worker
 │   └── popdam-helper/            # Windows/macOS Electron app (checkout/checkin workflow)
 │

@@ -12,6 +12,7 @@
 import { config } from "./config.js";
 import { logger } from "./common/logger.js";
 import { createAgentApiTransport } from "./common/agent-api-transport.js";
+import type { TiffJobResult } from "./tiff-compress.js";
 
 // ── Auth-failure backoff (issue #141) ───────────────────────────────
 // A stale/revoked agent key is permanent until re-paired. Hammering every 30s
@@ -639,4 +640,20 @@ export interface BlankThumbCleanupResult {
 
 export async function completeBlankThumbCleanup(results: BlankThumbCleanupResult[]): Promise<void> {
   await callApi("complete-blank-thumb-cleanup", { results }, 60_000);
+}
+
+export interface TiffJob {
+  id: string;
+  relative_path: string;
+  file_created_at: string | null;
+  mode: string;
+}
+
+export async function claimTiffJob(afterStart: boolean): Promise<TiffJob | null> {
+  const data = await callApi("claim-tiff-job", { batch_size: 1, after_start: afterStart });
+  return (data.jobs as TiffJob[] | undefined)?.[0] ?? null;
+}
+
+export async function completeTiffJob(job: TiffJob, result: TiffJobResult): Promise<void> {
+  await callApi("complete-tiff-job", { job_id: job.id, mode: job.mode, ...result });
 }
