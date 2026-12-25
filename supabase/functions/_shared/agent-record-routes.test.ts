@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
+import * as requestError from "./request-error.ts";
+import * as requestContext from "./request-context.ts";
 
 // Runs the actual agent router with the real agent-metadata and scan-history code.
 // Only the database client, the key hash and the HTTP helpers are replaced.
@@ -57,9 +59,9 @@ function routerFixture() {
     runInNewContext(compile(readFileSync(new URL(file, import.meta.url), "utf8")), { exports, require, Response, console });
     return exports;
   };
-  const validators = load("./validators.ts", () => ({}));
+  const validators = load("./validators.ts", () => requestError);
   const scanHistory = load("./scan-history.ts", () => ({}));
-  const dbResult = load("./db-result.ts", () => ({}));
+  const dbResult = load("./db-result.ts", () => requestError);
   const agentMetadata = load("./agent-metadata.ts", (name: string) => {
     if (name.endsWith("/http.ts")) return http;
     throw new Error(`Unexpected dependency ${name}`);
@@ -70,6 +72,8 @@ function routerFixture() {
     if (name.endsWith("/service-client.ts")) return { serviceClient: () => client };
     if (name.endsWith("/crypto.ts")) return { sha256Hex: async (value: string) => hash(value) };
     if (name.endsWith("/validators.ts")) return validators;
+    if (name.endsWith("/request-error.ts")) return requestError;
+    if (name.endsWith("/request-context.ts")) return requestContext;
     if (name.endsWith("/scan-history.ts")) return scanHistory;
     if (name.endsWith("/db-result.ts")) return dbResult;
     if (name.endsWith("/agent-metadata.ts")) return agentMetadata;

@@ -21,6 +21,7 @@
 
 import { createClient } from "../_shared/supabase-js.ts";
 import { corsServe, err, json } from "../_shared/http.ts";
+import { readJsonObject } from "../_shared/request-error.ts";
 import { type Database, orNull, typedServiceClient } from "../_shared/typed-client.ts";
 import { requireDamCaller } from "../_shared/dam-gate.ts";
 import {
@@ -123,7 +124,7 @@ corsServe(async (req) => {
   const caller = await requireDamCaller(req);
   if (caller instanceof Response) return caller;
 
-  const body = await req.json().catch(() => ({})) as Record<string, unknown>;
+  const body = await readJsonObject(req, { allowEmpty: true }) as Record<string, unknown>;
   const action = typeof body.action === "string" ? body.action : "search";
 
   // Feature gate: hide the whole surface while IMAGE_SIM_ENABLED is false.

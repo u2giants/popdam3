@@ -22,6 +22,8 @@ import { requireAdmin } from "../_shared/admin-auth.ts";
 import { requireDamCaller } from "../_shared/dam-gate.ts";
 import { okOrThrow, rowOrThrow } from "../_shared/db-result.ts";
 import { corsServe, err, json } from "../_shared/http.ts";
+import { readJsonObject } from "../_shared/request-error.ts";
+import { setRequestAction } from "../_shared/request-context.ts";
 import { type Database, type TypedClient, typedServiceClient } from "../_shared/typed-client.ts";
 import { makeCompleteCheckin } from "./complete-checkin.ts";
 
@@ -81,7 +83,7 @@ async function handleRegisterDevice(req: Request): Promise<Response> {
   if (caller instanceof Response) return caller;
   const { userId } = caller;
 
-  const body = await req.json();
+  const body = await readJsonObject(req);
   const { device_name, device_os, helper_version, device_id } = body;
   if (!device_name || !device_os || !helper_version) {
     return err("Missing required fields: device_name, device_os, helper_version");
@@ -183,7 +185,7 @@ async function handleCreateToken(req: Request): Promise<Response> {
   if (caller instanceof Response) return caller;
   const { userId } = caller;
 
-  const body = await req.json();
+  const body = await readJsonObject(req);
   const { action, asset_id, checkout_id } = body;
 
   if (!action || !["checkout", "checkin", "open", "reveal", "discard"].includes(action)) {
@@ -251,7 +253,7 @@ async function handleStartCheckout(req: Request): Promise<Response> {
   if (caller instanceof Response) return caller;
   const { userId } = caller;
 
-  const body = await req.json();
+  const body = await readJsonObject(req);
   const { token, asset_id, device_id, helper_version, computer_id } = body;
   if (!token) return err("token required");
 
@@ -398,7 +400,7 @@ async function handlePrepareCheckin(req: Request): Promise<Response> {
   if (caller instanceof Response) return caller;
   const { userId } = caller;
 
-  const body = await req.json();
+  const body = await readJsonObject(req);
   const { checkout_id, snapshot_hash, snapshot_size } = body;
   if (!checkout_id) return err("checkout_id required");
 
@@ -465,7 +467,7 @@ async function handleRedrive(req: Request): Promise<Response> {
   if (caller instanceof Response) return caller;
   const { userId } = caller;
 
-  const body = await req.json();
+  const body = await readJsonObject(req);
   const { checkout_id } = body;
   if (!checkout_id) return err("checkout_id required");
 
@@ -519,7 +521,7 @@ async function handleRedriveComplete(req: Request): Promise<Response> {
   if (caller instanceof Response) return caller;
   const { userId } = caller;
 
-  const body = await req.json();
+  const body = await readJsonObject(req);
   const { checkout_id } = body;
   if (!checkout_id) return err("checkout_id required");
 
@@ -558,7 +560,7 @@ async function handleDiscard(req: Request): Promise<Response> {
   if (caller instanceof Response) return caller;
   const { userId } = caller;
 
-  const body = await req.json();
+  const body = await readJsonObject(req);
   const { checkout_id } = body;
   if (!checkout_id) return err("checkout_id required");
 
@@ -588,7 +590,7 @@ async function handleHeartbeat(req: Request): Promise<Response> {
   if (caller instanceof Response) return caller;
   const { userId } = caller;
 
-  const body = await req.json();
+  const body = await readJsonObject(req);
   // hydration_bytes_done / hydration_bytes_total are accepted for forward-compat
   // (Seafile hydration progress) but not persisted to dedicated columns yet.
   const { checkout_id, device_id, status } = body;
@@ -667,7 +669,7 @@ async function handleAdminForceDiscard(req: Request): Promise<Response> {
 
   const db = typedServiceClient();
 
-  const body = await req.json();
+  const body = await readJsonObject(req);
   const { checkout_id } = body;
   if (!checkout_id) return err("checkout_id required");
 
@@ -688,6 +690,7 @@ async function route(req: Request): Promise<Response> {
   const url = new URL(req.url);
   const path = url.pathname.replace(/^\/helper-api/, "");
   const method = req.method;
+  setRequestAction(path);
 
   if (method === "POST" && path === "/register-device") return handleRegisterDevice(req);
   if (method === "GET" && path === "/config") return handleGetConfig(req);
@@ -705,11 +708,4 @@ async function route(req: Request): Promise<Response> {
   return err("Not found", 404);
 }
 
-corsServe(async (req: Request): Promise<Response> => {
-  try {
-    return await route(req);
-  } catch (e) {
-    console.error("helper-api error:", e);
-    return err(e instanceof Error ? e.message : "Internal server error", 500);
-  }
-});
+corsServe(route);

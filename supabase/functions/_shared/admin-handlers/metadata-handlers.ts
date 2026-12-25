@@ -2,6 +2,7 @@
  * Extracted admin-api handlers for metadata reprocessing and SKU backfill.
  */
 
+import { RequestError } from "../request-error.ts";
 import { err, json } from "../http.ts";
 import { okOrThrow } from "../db-result.ts";
 import { type Database, type TypedClient, typedServiceClient as serviceClient } from "../typed-client.ts";
@@ -37,10 +38,10 @@ export async function fillMissingLicensing(body: Record<string, unknown>, db: Ty
 }): Promise<Record<string, unknown>> {
   const after = typeof body.after_id === "string" && UUID_RE.test(body.after_id) ? body.after_id : null;
   if (body.after_id !== undefined && body.after_id !== null && body.after_id !== 0 && !after) {
-    throw new Error("after_id must be a UUID");
+    throw new RequestError("after_id must be a UUID");
   }
   const createdAfter = typeof body.created_after === "string" ? body.created_after : null;
-  if (createdAfter && Number.isNaN(Date.parse(createdAfter))) throw new Error("created_after must be a date");
+  if (createdAfter && Number.isNaN(Date.parse(createdAfter))) throw new RequestError("created_after must be a date");
   const requested = typeof body.batch_size === "number" ? Math.floor(body.batch_size) : 200;
   const batchSize = Math.max(1, Math.min(requested, 200));
 

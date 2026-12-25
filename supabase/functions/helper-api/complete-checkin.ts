@@ -5,6 +5,7 @@
  * Node/Vitest (complete-checkin.test.ts) can import and execute it directly.
  */
 
+import { readJsonObject } from "../_shared/request-error.ts";
 import type { Database, TypedClient } from "../_shared/typed-client.ts";
 
 export const VERIFY_FLAG_MS = 30 * 60 * 1000; // T1: 30 minutes
@@ -67,7 +68,7 @@ export function makeCompleteCheckin<TDb = CompleteCheckinDb>(
     if (caller instanceof Response) return caller;
     const { userId } = caller;
 
-    const body = await req.json();
+    const body = await readJsonObject(req);
     const {
       checkout_id,
       final_hash,

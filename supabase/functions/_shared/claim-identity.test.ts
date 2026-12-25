@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
+import * as requestError from "./request-error.ts";
+import * as requestContext from "./request-context.ts";
 
 // Execute the actual edge router, authentication and claim handler. Only module
 // boundaries are replaced: no network, server listener, or real job can exist.
@@ -53,6 +55,7 @@ function routerFixture() {
   const validators = {};
   runInNewContext(compile(readFileSync(new URL("./validators.ts", import.meta.url), "utf8")), {
     exports: validators,
+    require: () => requestError,
   });
   const tiffExports = {};
   runInNewContext(compile(readFileSync(new URL("./agent-handlers/tiff.ts", import.meta.url), "utf8")), {
@@ -77,6 +80,8 @@ function routerFixture() {
       if (name.endsWith("/service-client.ts")) return { serviceClient: () => client };
       if (name.endsWith("/crypto.ts")) return { sha256Hex: async (value: string) => hash(value) };
       if (name.endsWith("/validators.ts")) return validators;
+      if (name.endsWith("/request-error.ts")) return requestError;
+      if (name.endsWith("/request-context.ts")) return requestContext;
       return new Proxy({}, {
         get(_target, property) {
           throw new Error(`Unexpected dependency ${name}:${String(property)}`);

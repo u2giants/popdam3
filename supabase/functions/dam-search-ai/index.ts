@@ -1,6 +1,7 @@
 import { isLiveName } from "../_shared/retired-labels.ts";
 import { createClient } from "../_shared/supabase-js.ts";
 import { corsServe, err, json } from "../_shared/http.ts";
+import { readJsonObject } from "../_shared/request-error.ts";
 import { asJson, asVector, type Database, orNull, typedServiceClient } from "../_shared/typed-client.ts";
 import { authenticateUser } from "../_shared/admin-auth.ts";
 import { rolesGrantAdmin } from "../_shared/auth-policy.ts";
@@ -560,7 +561,7 @@ async function handleRequest(req: Request, requestSignal: AbortSignal): Promise<
   const auth = await timer.time("auth", authenticateCaller(req));
   if (!auth) return err("Unauthorized", 401);
 
-  const body = await req.json().catch(() => ({})) as Record<string, unknown>;
+  const body = await readJsonObject(req, { allowEmpty: true }) as Record<string, unknown>;
   const action = typeof body.action === "string" ? body.action : "search";
 
   if (action === "search-modes") {

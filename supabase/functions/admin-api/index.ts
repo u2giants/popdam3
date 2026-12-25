@@ -8,6 +8,9 @@ import {
   saveIngestionRules,
 } from "../_shared/admin-handlers/ingestion-rules-handlers.ts";
 import { corsServe, err, json } from "../_shared/http.ts";
+import { logger } from "../_shared/logger.ts";
+import { readJsonObject, RequestError } from "../_shared/request-error.ts";
+import { requestContext, setRequestAction } from "../_shared/request-context.ts";
 import { changeAgentRecord, changeAllAgentRecords } from "../_shared/agent-metadata.ts";
 import { findRunningConflict } from "../_shared/operation-constants.ts";
 import type { Json } from "../_shared/db-values.ts";
@@ -1433,19 +1436,15 @@ corsServe(async (req: Request) => {
     return err("Server configuration error", 500);
   }
 
-  try {
-    // Parse body first so we can determine the action before selecting auth level
-    let body: Record<string, unknown>;
-    try {
-      body = await req.json();
-    } catch {
-      body = {};
-    }
+  // Parse body first so we can determine the action before selecting auth level
+  const body: Record<string, unknown> = await readJsonObject(req, { allowEmpty: true });
+  const url = new URL(req.url);
+  const pathSegments = url.pathname.split("/").filter(Boolean);
+  const route = pathSegments[pathSegments.length - 1] || "";
+  const action = (body.action as string) || route;
+  setRequestAction(action);
 
-    const url = new URL(req.url);
-    const pathSegments = url.pathname.split("/").filter(Boolean);
-    const route = pathSegments[pathSegments.length - 1] || "";
-    const action = (body.action as string) || route;
+  try {
     console.log(`admin-api action: ${action}`);
 
     // Choose auth level: some actions are open to every PopDAM user.
@@ -1805,8 +1804,9 @@ corsServe(async (req: Request) => {
         return err(`Unknown action: ${action}`, 404);
     }
   } catch (e) {
-    const message = formatPostgrestError(e) || "Internal server error";
-    console.error("admin-api unhandled error:", message, e);
-    return err(message, 500);
+    // Administrators see the fault itself, because they report it. Others get the plain answer.
+    if (e instanceof RequestError || requiredAuth(action) !== "admin") throw e;
+    logger.error("request failed", { status: 500, error: e });
+    return err(`${formatPostgrestError(e)} Reference: ${requestContext()?.requestId}`, 500);
   }
 });
