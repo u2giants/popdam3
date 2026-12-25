@@ -142,7 +142,7 @@ When a method finds two or more records, it proves nothing and the next one is t
 
 **`list-live-asset-paths` and `retire-missing-assets`** close a scan (`docs/WORKER_LOGIC.md` §3.5). A record whose file is gone is hidden only when a surviving record proves that the file moved. The others are counted in `kept` and marked as missing (#1198).
 
-**`scan-progress`** must give a reason with a failed scan. When an old bridge sends none, the server writes one from the counters. A late `running` never reopens a finished scan.
+**`scan-progress`** must give a reason with a failed scan. When an old bridge sends none, the server writes one from the counters. A late `running` never reopens a finished scan. A `running` report less than 10 seconds after the last saved one is answered `skipped: "saved_recently"` and not saved, unless it carries an error (shared-db#8159).
 
 **`claim-*` messages** hand out work to the agent that the key belongs to. An `agent_id` in the body is ignored.
 
