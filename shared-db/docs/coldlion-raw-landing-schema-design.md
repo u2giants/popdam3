@@ -128,6 +128,8 @@ Coldlion's own field names (snake_cased). No renaming to our vocabulary at this 
 - **Current-state (masters):** customers, vendors, merch groups, items, item details, images,
   prepacks, seasons, salespersons. Upsert on the natural key; bump `last_seen_at`; write a row
   to `coldlion.change_log` when `source_hash` changes. Latest truth, with a change trail.
+  Exception (#8158): an unchanged `item_merch_group` slot is not rewritten; its presence is its
+  item row's `last_seen_at`.
 - **Append-only (transactions, history, snapshots):** both history feeds, pickticket, receiving,
   production tracking, inventory. Never updated. Identity key plus `source_hash` prevents
   double-loading the same row; a re-pull of the same window is a no-op, not a duplicate.

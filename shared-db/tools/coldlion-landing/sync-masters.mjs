@@ -129,6 +129,8 @@ export async function collectMasters({ companyCode=COMPANY_CODE, apiKey, fetchOp
     ...projectItemSlots(source.item_header, { runId: byTable.item_header.run.id, fetchedAt: finishedAt }),
     ...projectItemSlots(source.item_detail, { runId: byTable.item_detail.run.id, fetchedAt: finishedAt, itemPkey: "source" }),
   ]);
+  // Unchanged slots are not rewritten (#8158); the run says how many it saw.
+  byTable.item_header.run.requestParams.itemMerchGroupSlots = itemSlots.length;
   const affectedItemGrains = [
     ...byTable.item_header.rows.map((r)=>({company_code:r.company_code,division_code:r.division_code,item_no:r.item_no,item_pkey:null,run_id:r.run_id})),
     ...byTable.item_detail.rows.map((r)=>({company_code:r.company_code,division_code:r.division_code,item_no:r.item_no,item_pkey:r.item_pkey,run_id:r.run_id})),

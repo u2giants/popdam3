@@ -300,6 +300,7 @@ test("collector fans seasons per division, merges active variants, and proves it
     return{ok:true,status:200,text:async()=>JSON.stringify(body)};
   };
   const result=await collectMasters({companyCode:"EDGEHOME",apiKey:"hidden",fetchOptions:{fetchImpl,pauseMs:0}});
+  assert.equal(result.loads.find((load)=>load.table==="item_header").run.requestParams.itemMerchGroupSlots,result.itemSlots.length); assert.equal(result.itemSlots.length,2);
   assert.equal(result.loads.length,9); assert.ok(calls.some((call)=>call.startsWith("/seasons?")&&call.includes("divisionCode=SD001"))); assert.equal(calls.filter((call)=>call.startsWith("/itemDetails?")).length,2);
 });
 
