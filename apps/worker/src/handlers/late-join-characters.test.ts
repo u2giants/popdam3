@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { DB } from "../supabase.js";
-import { LATE_JOIN_LINKS_START, lateJoinSince, linkLateJoinCharacters } from "./late-join-characters.js";
+import { lateJoinSince, linkLateJoinCharacters } from "./late-join-characters.js";
 import { GROUP_SHOT_CHARACTER_ID, finishTagResult } from "./tag-finish.js";
 
 const LICENSOR = "44444444-4444-4444-8444-444444444444", OTHER = "55555555-5555-4555-8555-555555555555";
@@ -34,7 +34,7 @@ function fakeDb(tables: Record<string, Row[]>) {
 }
 
 const file = (id: string, over: Row = {}): Row => ({ id, sku: null, style_group_id: "licensed", licensor_id: null, property_id: null, is_deleted: false, ai_tagged_at: "2026-12-26T01:00:00Z", style_group_changed_at: "2026-12-26T02:00:00.5Z", ...over });
-const named = (asset_id: string, tag: string, over: Row = {}): Row => ({ asset_id, tag, source: "ai", status: "active", category: "visible_content", evidence: ["named character"], ...over });
+const named = (asset_id: string, tag: string, over: Row = {}): Row => ({ asset_id, tag, source: "ai", status: "active", category: "visible_content", evidence: ["named character", "position 1"], ...over });
 const base = () => ({
   style_groups: [{ id: "licensed", sku: "X", licensor_id: LICENSOR, property_id: null, is_licensed: true }, { id: "none", sku: "Y", licensor_id: null, property_id: null, is_licensed: null }, { id: "generic", sku: "Z", licensor_id: LICENSOR, property_id: null, is_licensed: false }],
   character: [
@@ -57,14 +57,14 @@ test("a file tagged before it joined gets the links its product's licensor allow
   assert.deepEqual(r, { linked: 1, writes: [{ asset_id: "a", character_id: hero(1) }] });
 });
 
-test("no link without a licensed product, after a later tagging, or from an ordinary or rejected tag", async () => {
+test("no link without a licensed product, after a later tagging, or from an ordinary, rejected or older tag", async () => {
   const r = await run([
     file("no-licensor", { style_group_id: "none" }), file("generic", { style_group_id: "generic" }), file("no-product", { style_group_id: null }),
     file("tagged-after", { ai_tagged_at: "2026-12-26T03:00:00Z" }), file("untagged", { ai_tagged_at: null }), file("deleted", { is_deleted: true }),
-    file("old", { style_group_changed_at: "2026-12-25T23:00:00Z", ai_tagged_at: "2026-12-01T00:00:00Z" }), file("ordinary"), file("rejected"),
+    file("old", { style_group_changed_at: "2026-12-25T23:00:00Z", ai_tagged_at: "2026-12-01T00:00:00Z" }), file("ordinary"), file("rejected"), file("before-2347"),
   ], [
     ...["no-licensor", "generic", "no-product", "tagged-after", "untagged", "deleted", "old"].map(id => named(id, "hero 1")),
-    named("ordinary", "hero 1", { evidence: ["seen on the front"] }), named("rejected", "hero 1", { status: "rejected" }),
+    named("ordinary", "hero 1", { evidence: ["seen on the front"] }), named("rejected", "hero 1", { status: "rejected" }), named("before-2347", "hero 1", { evidence: ["named character"] }),
   ]);
   assert.deepEqual(r, { linked: 0, writes: [] });
 });
@@ -85,10 +85,9 @@ test("every page is read", async () => {
   assert.equal((await run(files, [named("f200", "hero 1")])).linked, 1);
 });
 
-test("the lower bound is the last rebuild, a week without one, and never before the start date", () => {
-  assert.equal(lateJoinSince("2027-01-05T06:00:00Z"), "2027-01-05T06:00:00.000Z");
+test("the lower bound is the last rebuild, or a week and a day without one", () => {
+  assert.equal(lateJoinSince("2027-01-05T06:00:00Z"), "2027-01-05T06:00:00Z");
   assert.equal(lateJoinSince(null, Date.parse("2027-01-20T06:00:00Z")), "2027-01-12T06:00:00.000Z");
-  assert.equal(Date.parse(lateJoinSince("2026-12-01T00:00:00Z")), Date.parse(LATE_JOIN_LINKS_START));
 });
 
 test("tagging marks every named character, also one the model wrote as a tag itself", () => {

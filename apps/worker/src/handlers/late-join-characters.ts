@@ -5,14 +5,16 @@
  * only as tags. Once the file is in a licensed product, those saved names are looked
  * up with the same rules as tagging. No AI call is made, and a file that already has
  * a link is never touched.
+ *
+ * Only tags that carry a position count. Older tags are marked only when the model did
+ * not also write the name as a tag itself, so they often miss the main character. A
+ * partial set would be final, because a linked file is skipped.
  */
 
 import type { DB } from "../supabase.js";
 import { addNamedCharacters } from "./ai-tagging-shared.js";
 import { GROUP_SHOT_CHARACTER_ID, NAMED_CHARACTER_EVIDENCE, linkedCharacterIds, namedCharacterPosition } from "./tag-finish.js";
 
-/** Files that joined earlier are existing data; filling them in needs the owner's yes (#2347). */
-export const LATE_JOIN_LINKS_START = "2026-12-25T14:00:00Z";
 /** A full or manual rebuild has no lower bound. This covers the week since the last full run, so a failed night heals. */
 const LOOKBACK_MS = 8 * 24 * 60 * 60 * 1000;
 const PAGE = 200;
@@ -21,8 +23,7 @@ type Joined = { id: string; sku: string | null; style_group_id: string; licensor
 type SavedName = { asset_id: string; tag: string; evidence: unknown };
 
 export function lateJoinSince(changedSince: string | null | undefined, now = Date.now()): string {
-  const since = changedSince ? Date.parse(changedSince) : now - LOOKBACK_MS;
-  return new Date(Math.max(since, Date.parse(LATE_JOIN_LINKS_START))).toISOString();
+  return changedSince ?? new Date(now - LOOKBACK_MS).toISOString();
 }
 
 function rows<T>(result: { data: unknown; error: { message: string } | null }, what: string): T[] {
@@ -45,8 +46,8 @@ export async function linkLateJoinCharacters(client: DB, since: string): Promise
         .in("asset_id", joined.map(file => file.id)).eq("source", "ai").eq("status", "active")
         .contains("evidence", JSON.stringify([NAMED_CHARACTER_EVIDENCE])), "saved name read");
       for (const file of joined) {
-        const names = saved.filter(row => row.asset_id === file.id)
-          .sort((a, b) => namedCharacterPosition(a.evidence) - namedCharacterPosition(b.evidence)).map(row => row.tag);
+        const names = saved.filter(row => row.asset_id === file.id && namedCharacterPosition(row.evidence) !== null)
+          .sort((a, b) => namedCharacterPosition(a.evidence)! - namedCharacterPosition(b.evidence)!).map(row => row.tag);
         if (!names.length) continue;
         const existing = rows(await client.from("asset_characters").select("character_id").eq("asset_id", file.id).limit(1), "link read");
         if (existing.length) continue;
