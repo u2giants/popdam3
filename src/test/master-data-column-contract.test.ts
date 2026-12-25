@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const page = ["src/pages/StylesPage.tsx", "src/pages/styles/columns.ts", "src/pages/styles/helpers.ts"]
+const page = ["src/pages/styles/columnDefs.tsx", "src/pages/styles/columns.ts", "src/pages/styles/helpers.ts"]
   .map((file) => readFileSync(`${process.cwd()}/${file}`, "utf8"))
   .join("\n");
 const importer = readFileSync(`${process.cwd()}/scripts/import-style-tracker-xlsx.py`, "utf8");
