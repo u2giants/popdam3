@@ -330,18 +330,27 @@ export async function addNamedCharacters(
   asset: Pick<TaggingPromptAsset, "licensor_id" | "property_id" | "style_group_id" | "sku">,
   characterIds: string[],
   names: unknown,
+  onMissingLicense?: () => void,
 ): Promise<string[]> {
   const wanted = [...new Set((Array.isArray(names) ? names : []).filter((name): name is string => typeof name === "string").map(normalizedCharacterName).filter(name => name.length >= 2 && name !== "group shot"))];
   if (!wanted.length) return characterIds;
   try {
     const unchecked = async <T>(query: PromiseLike<T>) => query;
-    const scope = await resolveCharacterScope(client, asset, unchecked, () => undefined);
-    if (scope.unlicensed) return characterIds;
+    const scope = await resolveCharacterScope(client, asset, unchecked, error => {
+      if (error) throw new CharacterCatalogDependencyError(error.code);
+    });
+    if (scope.unlicensed) {
+      onMissingLicense?.();
+      return characterIds;
+    }
     if (!scope.licensor_id && scope.property_id) {
       const data = rowOrThrow(await client.schema("core").from("property").select("licensor_id").eq("id", scope.property_id).maybeSingle(), "the property");
       scope.licensor_id = (data as { licensor_id: string | null } | null)?.licensor_id ?? null;
     }
-    if (!scope.licensor_id) return characterIds;
+    if (!scope.licensor_id) {
+      onMissingLicense?.();
+      return characterIds;
+    }
     const chosen = characterIds.length ? rowOrThrow(await client.schema("core").from("character").select("id, name").in("id", characterIds), "the characters") ?? [] : [];
     const have = new Set((chosen as Array<{ name: string }>).map(row => normalizedCharacterName(row.name)));
     const added: string[] = [];

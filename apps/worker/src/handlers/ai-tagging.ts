@@ -371,8 +371,16 @@ export async function applyBatchTagResult(
   const client = injectedClient ?? db();
   const { data: asset, error: assetError } = await client.from("assets").select("id, filename, file_type, sku, style_group_id, licensor_id, property_id, designer_name, technical_designer_name, status, ai_model, ai_description, cover_description, scene_description, asset_type, content_type, art_source, design_style, design_ref, freelancer_name").eq("id", assetId).single();
   if (assetError || !asset) throw new AssetTagApplyError("asset_reload", assetError?.code);
-  const validatedCharacterIds = await addNamedCharacters(client, asset, await validateCharacterReferences(rawTagData.character_ids, characterCatalogIds, client), rawTagData.character_names);
-  const finished = finishTagResult({ tagData: rawTagData, characterIds: validatedCharacterIds, filename: asset.filename, ...await loadFinishContext(client, asset, validatedCharacterIds) });
+  const selected = await validateCharacterReferences(rawTagData.character_ids, characterCatalogIds, client);
+  let missingLicense = false;
+  const validatedCharacterIds = await addNamedCharacters(client, asset, selected, rawTagData.character_names, () => {
+    missingLicense = true;
+  });
+  const finished = finishTagResult({
+    deferCharacters: missingLicense && !validatedCharacterIds.length,
+    tagData: rawTagData, characterIds: validatedCharacterIds, filename: asset.filename,
+    ...await loadFinishContext(client, asset, validatedCharacterIds),
+  });
   const { tagData, characterIds } = finished;
   // Cleanup can drop every tag. Never mark such a file tagged: untagged runs would skip it forever.
   if (!(tagData.asset_tags as unknown[]).length) throw new BatchSchemaValidationError("finished tag data", ["asset_tags must contain 4-18 items"]);
