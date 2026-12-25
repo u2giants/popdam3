@@ -7,12 +7,10 @@
  * Every function throws when the database reports an error (see db-result.ts).
  */
 import { okOrThrow, rowOrThrow } from "./db-result.ts";
+import type { Json, TypedClient } from "./typed-client.ts";
 
-interface Db {
-  rpc(name: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: { code?: string } | null }>;
-  // deno-lint-ignore no-explicit-any
-  from(table: string): any;
-}
+// An optional argument may be null; the generated types only know "left out", hence the casts to string and number.
+type Db = Pick<TypedClient, "from" | "rpc">;
 
 export interface AgentRequest {
   id: string;
@@ -44,10 +42,10 @@ export async function enqueue(
   const { data } = okOrThrow(
     await db.rpc("enqueue_agent_request", {
       p_kind: kind,
-      p_payload: payload,
-      p_target_agent_type: options.agentType ?? null,
-      p_target_agent_id: options.agentId ?? null,
-      p_requested_by: options.requestedBy ?? null,
+      p_payload: payload as Json,
+      p_target_agent_type: (options.agentType ?? null) as string,
+      p_target_agent_id: (options.agentId ?? null) as string,
+      p_requested_by: (options.requestedBy ?? null) as string,
     }),
     `the ${kind} request`,
   );
@@ -85,8 +83,8 @@ export async function progress(
     await db.rpc("renew_agent_request", {
       p_request_id: request.id,
       p_agent_id: agent.id,
-      p_progress: value ?? null,
-      p_try: request.tries ?? null,
+      p_progress: (value ?? null) as Json,
+      p_try: (request.tries ?? null) as number,
     }),
     "the progress of a request",
   );
@@ -121,9 +119,9 @@ export async function finish(
       p_request_id: request.id,
       p_agent_id: agent.id,
       p_status: error === null ? "done" : "failed",
-      p_result: error === null && "result" in outcome ? outcome.result : null,
-      p_error: error,
-      p_try: request.tries ?? null,
+      p_result: (error === null && "result" in outcome ? outcome.result : null) as Json,
+      p_error: error as string,
+      p_try: (request.tries ?? null) as number,
     }),
     "the result of a request",
   );
