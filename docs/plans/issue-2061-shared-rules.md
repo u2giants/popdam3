@@ -21,10 +21,10 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Record today's results | 🔄 in review | helper-ok | `path-rules-contract.test.ts`, in the first pull request |
-| 2 | Move the lists into one data file | 🔄 server part in review | lead-only | agents follow in their own release |
-| 3 | Generate the copies | ⬜ open | helper-ok | none yet |
-| 4 | Replace the skipping tests | ⬜ open | helper-ok | none yet |
+| 1 | Record today's results | ✅ done | helper-ok | [PR 2272](https://github.com/u2giants/popdam3/pull/2272): the contract test passed on the unchanged code first |
+| 2 | Move the lists into one data file | ✅ done | lead-only | [PR 2272](https://github.com/u2giants/popdam3/pull/2272) server; [PR 2331](https://github.com/u2giants/popdam3/pull/2331) agents and Settings |
+| 3 | Generate the copies | 🔄 worker part in review | helper-ok | [PR 2331](https://github.com/u2giants/popdam3/pull/2331) agents; [PR 2328](https://github.com/u2giants/popdam3/pull/2328) worker |
+| 4 | Replace the skipping tests | 🔄 in review | helper-ok | [PR 2328](https://github.com/u2giants/popdam3/pull/2328) |
 | 5 | Prove it live | ⬜ open | lead-only | none yet |
 
 - [ ] live proof
@@ -35,7 +35,9 @@ A fresh session starts at the first open row.
 - The contract test is in `supabase/functions/_shared/`. From `src/test/` it would pull server files into the website's type check.
 - `ingestion-rules.ts` holds one more copy of the agents' folder list, shown in Settings. It is included.
 - Since issue 2184, a change to `packages/path-filters` makes a Windows release need the installer. The agents' part is timed with that issue's installer run.
-- Order: server, worker, then agents.
+- Order: server, agents, then worker, because the worker's turn came last.
+- `central-pool.ts` had one more hand-made worker copy. It is generated too, with its import ending changed for Node.
+- No `ci.yml` step: `scripts/sync-shared-copies.test.mjs` compares every committed copy, and the advisory `node-tests` job already runs it.
 
 ## 1. The goal
 

@@ -1,3 +1,4 @@
+// GENERATED from supabase/functions/_shared/central-pool.ts by scripts/sync-shared-copies.mjs. Do not edit.
 /**
  * Turns PopDAM's rows of the POP Admin Portal Model Pool (core.ai_app_model_pool)
  * into the endpoint -> model list object that model-pool-core.ts enforces.

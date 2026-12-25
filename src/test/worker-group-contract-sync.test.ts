@@ -1,5 +1,3 @@
-import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import * as canonical from "../../supabase/functions/_shared/tag-style-group-contract.js";
 import * as workerVendor from "../../apps/worker/vendor/tag-style-group-contract.js";
@@ -8,12 +6,7 @@ import {
   GROUP_TAG_CATEGORIES,
 } from "../../supabase/functions/_shared/tagging-metadata-policy.js";
 
-const canonicalPath = "supabase/functions/_shared/tag-style-group-contract.js";
-const canonicalIsDirty = execFileSync("git", ["status", "--porcelain", "--", canonicalPath], {
-  encoding: "utf8",
-}).trim().length > 0;
-
-describe.skipIf(canonicalIsDirty)("Railway worker Style Group contract mirror", () => {
+describe("Railway worker Style Group contract mirror", () => {
   it("matches the canonical schema and prompt behavior", () => {
     expect(workerVendor.TAG_STYLE_GROUP_REQUIRED_FIELDS).toEqual(canonical.TAG_STYLE_GROUP_REQUIRED_FIELDS);
     expect(workerVendor.TAG_STYLE_GROUP_SCHEMA).toEqual(canonical.TAG_STYLE_GROUP_SCHEMA);
@@ -82,28 +75,8 @@ describe("Style Group contract scope enforcement", () => {
   });
 });
 
-/**
- * The Railway image imports the VENDOR copy of the shared tagging policy (see the
- * COPY lines in apps/worker/Dockerfile), while every test here imports the repo
- * canonical. Without this comparison, vendor rot ships to production with an
- * all-green suite — a silent failure by construction.
- */
-const policyCanonicalPath = "supabase/functions/_shared/tagging-metadata-policy.js";
-const policyIsDirty = execFileSync("git", ["status", "--porcelain", "--", policyCanonicalPath], {
-  encoding: "utf8",
-}).trim().length > 0;
-
-describe.skipIf(policyIsDirty)("Railway worker tagging-policy mirror", () => {
-  it("is byte-identical to the canonical policy", () => {
-    for (const [canonicalFile, vendorFile] of [
-      [policyCanonicalPath, "apps/worker/vendor/tagging-metadata-policy.js"],
-      ["supabase/functions/_shared/tagging-metadata-policy.d.ts", "apps/worker/vendor/tagging-metadata-policy.d.ts"],
-    ]) {
-      expect(readFileSync(vendorFile, "utf8"), `${vendorFile} has drifted from ${canonicalFile}`)
-        .toBe(readFileSync(canonicalFile, "utf8"));
-    }
-  });
-
+// That every copy matches its original is checked by scripts/sync-shared-copies.test.mjs.
+describe("Railway worker tagging-policy mirror", () => {
   it("exports the provenance the group refresh and the profile pass both depend on", async () => {
     const vendorPolicy = await import("../../apps/worker/vendor/tagging-metadata-policy.js");
     const canonicalPolicy = await import("../../supabase/functions/_shared/tagging-metadata-policy.js");
