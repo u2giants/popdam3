@@ -108,6 +108,12 @@ describe("Order editor dialog", () => {
       expect(save()).toEqual({ company_id: null });
     });
 
+    it("names the customer of an order that has only a name", () => {
+      const { select, save } = open({ ...fetched, company_id: null });
+      expect(select.selectedOptions[0].text).toBe("Customer One (not linked)");
+      expect(save()).toEqual({});
+    });
+
     it("still names a customer that is no longer in the list", () => {
       const { select, save } = open(fetched, [customers[1]]);
       expect(select.selectedOptions[0].text).toBe("Customer One");

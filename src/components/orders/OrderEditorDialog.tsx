@@ -77,6 +77,8 @@ export function OrderEditorDialog({ mode, row, isSaving, onClose, onSubmit, onSe
   // The list holds active and potential customers only, so an order's own customer can be missing.
   const linkedCustomerId = row?.company_id ?? null;
   const linkedCustomerMissing = linkedCustomerId !== null && !customerOptions.some((customer) => customer.id === linkedCustomerId);
+  // Most orders carry only the customer's name as text, with no link to the customer record.
+  const unlinkedCustomerName = linkedCustomerId === null ? row?.customer_name : null;
 
   const canSubmit = useMemo(() => {
     if (mode === "create") return values.production_order_number.trim().length > 0;
@@ -165,7 +167,7 @@ export function OrderEditorDialog({ mode, row, isSaving, onClose, onSubmit, onSe
                 value={values.company_id ?? ""}
                 onChange={(event) => setValues((prev) => ({ ...prev, company_id: event.target.value }))}
               >
-                <option value="">No customer</option>
+                <option value="">{unlinkedCustomerName ? `${unlinkedCustomerName} (not linked)` : "No customer"}</option>
                 {linkedCustomerMissing && <option value={linkedCustomerId}>{row?.customer_name ?? "Current customer"}</option>}
                 {customerOptions.map((customer) => <option key={customer.id} value={customer.id}>{customer.label}</option>)}
               </select>
