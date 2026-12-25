@@ -218,7 +218,7 @@ Evidence: .github/workflows/publish-text-embed.yml
 
 **Supabase CLI version:** It is written in `deploy-supabase.yml` and `publish-sandbox.yml`. Dependabot does not raise it; raise both together by hand a few times a year.
 
-**TypeScript type generation:** After deploying, the workflow runs `supabase gen types typescript --project-id $SUPABASE_PROJECT_ID --schema public,graphql_public,core,api` and writes the output to `src/integrations/supabase/types.ts`. If the file changed, it commits it back to `main` with message `chore: auto-generate Supabase types [skip ci]`. The website's database client uses this file, so a misspelled table or column fails `npm run typecheck`. This repository is public: add a schema only if `shared-db/` already publishes its structure.
+**TypeScript type generation:** After deploying, the workflow runs `supabase gen types typescript --project-id $SUPABASE_PROJECT_ID --schema public,graphql_public,core,api` and writes the output to `src/integrations/supabase/types.ts`. If the file changed, it commits it back to `main` with message `chore: auto-generate Supabase types [skip ci]`. The database clients of the website and the server functions use this file, so a wrong table or column fails their type check; `docs/architecture.md` says what that covers. This repository is public: add a schema only if `shared-db/` already publishes its structure.
 
 **Required GitHub secrets:** `SUPABASE_ACCESS_TOKEN`, `EXTERNAL_SUPABASE_PROJECT_ID`.
 
