@@ -79,7 +79,7 @@ export default function AiTaggingDetailPage() {
   });
 
   // Fetch recently tagged assets from DB
-  const { data: taggedAssets, isLoading: taggedLoading, refetch: refetchTagged } = useQuery({
+  const { data: taggedAssets, isLoading: taggedLoading, isError: taggedUnread, refetch: refetchTagged } = useQuery({
     queryKey: ["ai-tag-recent-tagged", opKey],
     queryFn: async () => {
       // Get the run's started_at to scope the query
@@ -90,13 +90,14 @@ export default function AiTaggingDetailPage() {
 
       if (!startedAt) return [];
 
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("assets")
         .select("id, filename, relative_path, thumbnail_url, ai_tagged_at, ai_description")
         .gte("ai_tagged_at", startedAt)
         .eq("is_deleted", false)
         .order("ai_tagged_at", { ascending: false })
         .limit(200);
+      if (error) throw error;
 
       return data || [];
     },
@@ -187,7 +188,7 @@ export default function AiTaggingDetailPage() {
                     </div>
                     <div className="font-medium">
                       {view === "tagged"
-                        ? (taggedAssets?.length ?? 0).toLocaleString()
+                        ? taggedAssets?.length.toLocaleString() ?? "—"
                         : view === "skipped"
                           ? sortedSkipped.length.toLocaleString()
                           : sortedFailed.length.toLocaleString()
@@ -240,6 +241,8 @@ export default function AiTaggingDetailPage() {
               <CardContent>
                 {isLoading ? (
                   <p className="text-sm text-muted-foreground">Loading…</p>
+                ) : view === "tagged" && taggedUnread && !taggedAssets ? (
+                  <p className="text-sm text-destructive">Could not load the tagged files.</p>
                 ) : view === "tagged" ? (
                   <TaggedTable assets={taggedAssets ?? []} />
                 ) : view === "skipped" ? (
