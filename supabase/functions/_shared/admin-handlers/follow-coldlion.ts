@@ -142,7 +142,9 @@ async function writeFiles(db: TypedClient, group: GroupRow, answer: LicensingRes
     (file.licensor_id !== answer.licensor_id || file.property_id !== answer.property_id)
   ).map((file) => file.id);
   for (let i = 0; i < ids.length; i += FILE_CHUNK) {
-    const { error: writeError } = await db.from("assets").update(licensingValues(answer)).in("id", ids.slice(i, i + FILE_CHUNK));
+    const write = () => db.from("assets").update(licensingValues(answer)).in("id", ids.slice(i, i + FILE_CHUNK));
+    // The product is already written, so the next pass would skip these files. Try once more here.
+    const writeError = (await write()).error && (await write()).error;
     if (writeError) throw new Error(`files of ${group.sku}: ${writeError.message}`);
   }
   return ids.length;
