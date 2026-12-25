@@ -54,7 +54,7 @@ export default function IngestionRulesTab() {
   const [testPath, setTestPath] = useState("");
   const [impact, setImpact] = useState<{ value: string; count: number | null } | null>(null);
 
-  const rulesQuery = useQuery({ queryKey: ["ingestion-rules"], queryFn: () => call<Stored>("get-ingestion-rules") });
+  const rulesQuery = useQuery({ meta: { showsOwnError: true }, queryKey: ["ingestion-rules"], queryFn: () => call<Stored>("get-ingestion-rules") });
   const configQuery = useQuery({
     queryKey: ["ingestion-rules-config"],
     queryFn: () => call("get-config", { keys: ["SCAN_MIN_DATE", "SCAN_ALLOWED_SUBFOLDERS"] }),

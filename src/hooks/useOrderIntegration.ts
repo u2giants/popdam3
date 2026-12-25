@@ -66,6 +66,7 @@ export function useOrderTracking({
   const queryClient = useQueryClient();
   const normalizedSearch = search.trim();
   const query = useQuery({
+    meta: { showsOwnError: true },
     queryKey: [...ORDER_INTEGRATION_QUERY_KEY, "tracking", page, normalizedSearch, onlyOpen],
     enabled: enabled && Boolean(user),
     queryFn: async (): Promise<OrderTrackingRow[]> => {
@@ -126,6 +127,7 @@ export function useSampleDepths({ page, skuSearch, customerSearch, enabled = tru
   const style = skuSearch.trim();
   const customer = customerSearch.trim();
   const query = useQuery({
+    meta: { showsOwnError: true },
     queryKey: [...ORDER_INTEGRATION_QUERY_KEY, "sample-depth", page, style, customer],
     enabled: enabled && Boolean(user),
     queryFn: async (): Promise<SampleDepth[]> => {
@@ -187,6 +189,7 @@ export function useCustomerSuffixes({ page, customerSearch, enabled = true }: Us
   const queryClient = useQueryClient();
   const customer = customerSearch.trim();
   const query = useQuery({
+    meta: { showsOwnError: true },
     queryKey: [...ORDER_INTEGRATION_QUERY_KEY, "customer-settings", page, customer],
     enabled: enabled && Boolean(user),
     queryFn: async (): Promise<CustomerSuffix[]> => {
@@ -241,6 +244,7 @@ export function useVendorStatistics({ page, vendorSearch, enabled = true }: UseV
   const { user } = useAuth();
   const search = vendorSearch.trim();
   const query = useQuery({
+    meta: { showsOwnError: true },
     queryKey: [...ORDER_INTEGRATION_QUERY_KEY, "vendor-statistics", page, search],
     enabled: enabled && Boolean(user),
     queryFn: async (): Promise<VendorStatistic[]> => {
