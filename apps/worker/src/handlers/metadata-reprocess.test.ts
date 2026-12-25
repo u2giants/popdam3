@@ -61,6 +61,17 @@ test("fill-missing-licensing mode keysets by asset id and forwards the UUID curs
   assert.equal(requestBody.after_id, null);
 });
 
+test("follow-coldlion mode reaches the admin API with its cursor", async () => {
+  let requestBody: Record<string, unknown> = {};
+  const fakeFetch = (async (_url: string | URL | Request, init?: RequestInit) => {
+    requestBody = JSON.parse(String(init?.body));
+    return new Response(JSON.stringify({ ok: true, done: true, total: 3, updated: 1 }), { status: 200 });
+  }) as typeof fetch;
+  const cursor = "00000000-0000-4000-8000-000000000001";
+  const result = await handleReprocessMetadata({ status: "running", cursor, params: { mode: "follow-coldlion" } }, fakeFetch, "k");
+  assert.deepEqual([requestBody.mode, requestBody.after_id, result.updated], ["follow-coldlion", cursor, 1]);
+});
+
 test("standard mode refuses a keyset cursor instead of restarting at offset 0", async () => {
   let called = false;
   const fakeFetch = (async () => { called = true; return new Response("{}"); }) as typeof fetch;

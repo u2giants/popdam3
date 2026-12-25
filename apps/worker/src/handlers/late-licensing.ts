@@ -8,33 +8,50 @@ import type { BatchResult, OpState } from "../types.js";
 import { handleReprocessMetadata } from "./metadata-reprocess.js";
 
 const CHECK_MS = 3 * 60 * 60 * 1000;
+const FOLLOW_MS = 24 * 60 * 60 * 1000;
 const LOOKBACK_MS = 45 * 24 * 60 * 60 * 1000;
 
-export async function fillLateLicensing(
-  step: (op: OpState) => Promise<BatchResult> = handleReprocessMetadata,
-  now = Date.now(),
-): Promise<{ checked: number; updated: number }> {
+type Step = (op: OpState) => Promise<BatchResult>;
+
+async function walk(name: string, params: Record<string, unknown>, step: Step): Promise<{ checked: number; updated: number }> {
   const result = { checked: 0, updated: 0 };
-  const params = { mode: "fill-missing-licensing", created_after: new Date(now - LOOKBACK_MS).toISOString() };
   let cursor: string | undefined;
   for (;;) {
     const page = await step({ status: "running", params, cursor });
-    if (!page.ok) throw new Error(page.error ?? "licensing fill failed");
+    if (!page.ok) throw new Error(page.error ?? `${name} failed`);
     result.checked += Number(page.checked ?? 0);
     result.updated += Number(page.updated ?? 0);
     if (page.done) break;
-    if (typeof page.nextOffset !== "string" || page.nextOffset === cursor) throw new Error("licensing fill did not advance");
+    if (typeof page.nextOffset !== "string" || page.nextOffset === cursor) throw new Error(`${name} did not advance`);
     cursor = page.nextOffset;
   }
-  logger.info("late-licensing: looked up recent files again", result);
+  logger.info(`${name}: finished`, result);
   return result;
 }
 
+export function fillLateLicensing(step: Step = handleReprocessMetadata, now = Date.now()) {
+  return walk("late-licensing", { mode: "fill-missing-licensing", created_after: new Date(now - LOOKBACK_MS).toISOString() }, step);
+}
+
+/** ColdLion corrects items after their files were read; bring every file in line once a day. */
+export function followColdLion(step: Step = handleReprocessMetadata) {
+  return walk("follow-coldlion", { mode: "follow-coldlion" }, step);
+}
+
 let lastCheckAt = 0;
+let lastFollowAt = 0;
+
+/** The late fill every three hours, followed once a day by the comparison of all files. */
+export async function keepFilesInLine(now = Date.now(), fill: () => Promise<unknown> = fillLateLicensing, follow: () => Promise<unknown> = followColdLion) {
+  await fill();
+  if (now - lastFollowAt < FOLLOW_MS) return;
+  await follow();
+  lastFollowAt = now;
+}
 let inFlight = false;
 
 /** Called every loop tick; runs in the background so other jobs never wait for it. */
-export function maybeFillLateLicensing(run: () => Promise<unknown> = () => fillLateLicensing(), now = Date.now()): boolean {
+export function maybeFillLateLicensing(run: () => Promise<unknown> = () => keepFilesInLine(), now = Date.now()): boolean {
   if (inFlight || now - lastCheckAt < CHECK_MS) return false;
   lastCheckAt = now;
   inFlight = true;

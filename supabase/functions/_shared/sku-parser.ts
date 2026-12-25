@@ -134,6 +134,10 @@ async function getMgLookupOrEmpty(mgTypeCode: string, divisionCode: string): Pro
   }
 }
 
+export function divisionName(code: string): string {
+  return code === "CW001" ? "POP" : code === "SP001" ? "Spruce Lic" : code === "EH001" ? "Spruce Gen" : code;
+}
+
 export async function parseSku(filename: string, opts: { fileDate?: string | null } = {}): Promise<ParsedSku | null> {
   const base = filename.trim().replace(/\.[^.]+$/, "")
     .split(/[\s_]/)[0].toUpperCase();
@@ -186,8 +190,7 @@ export async function parseSku(filename: string, opts: { fileDate?: string | nul
     STORAGE_MG01.has(mg01_code) || WORKSPACE_MG01.has(mg01_code) ||
     FLOOR_MG01.has(mg01_code) || GARDEN_MG01.has(mg01_code) ? "SP001" : "EH001"
   );
-  const division_name = division_code === "CW001" ? "POP" : division_code === "SP001" ? "Spruce Lic" :
-    division_code === "EH001" ? "Spruce Gen" : division_code;
+  const division_name = divisionName(division_code);
 
   const is_licensed = (division_code === "CW001" || division_code === "SP001") && licensor_code !== "ZZ";
   // Display names only, from the ColdLion mirror. A read failure must not fail the caller (scan ingest
