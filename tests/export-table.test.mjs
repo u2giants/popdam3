@@ -17,7 +17,7 @@ mock.module(shared + 'export-tables.ts', { exports: {
     },
   }),
 } });
-globalThis.Deno = { env: { get: () => '' } };
+globalThis.Deno = { env: { get: (name) => `test-${name}` } };
 await import('../supabase/functions/export-table/index.ts');
 const request = new Request('https://example.test/?table=assets&page_size=3');
 
