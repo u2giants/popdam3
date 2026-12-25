@@ -8,6 +8,8 @@ interface ErpLicensing {
   division_code: string | null;
   licensor_code: string | null;
   property_code: string | null;
+  /** ColdLion's own licensor code (MG05); licensor_code above follows the property's owner. */
+  mg05_code?: string | null;
 }
 
 interface SourceIdentity {
@@ -86,7 +88,7 @@ export async function loadAuthoritativeLicensingMaps(
   styleNumbers: string[],
 ): Promise<LicensingMaps> {
   const erpPromise = styleNumbers.length > 0
-    ? canonicalItems(db).select("style_number, division_code, licensor_code, property_code")
+    ? canonicalItems(db).select("style_number, division_code, licensor_code, property_code, mg05_code")
       .in("style_number", [...new Set(styleNumbers)])
     : Promise.resolve({ data: [], error: null });
   const [
@@ -130,6 +132,60 @@ export async function loadAuthoritativeLicensingMaps(
   };
 }
 
+async function licensorBySlotCode(
+  db: ServiceClient,
+  divisionCode: string,
+  code: string,
+  maps?: LicensingMaps,
+): Promise<SourceIdentity | null> {
+  const sourceId = coldLionSourceId(divisionCode, "05", code);
+  let licensor: SourceIdentity | null = maps?.licensorsBySourceId.get(sourceId) ?? null;
+  if (!maps) {
+    const { data, error } = await db.schema("core").from("taxonomy_source_ref")
+      .select("entity_id, source_name").eq("entity_table", "licensor").eq("source_system", "coldlion")
+      .eq("source_table", "merchGroupDetails").eq("source_id", sourceId).maybeSingle();
+    if (error) throw new Error(`Authoritative licensor lookup failed: ${error.message}`);
+    licensor = data ? { id: data.entity_id, name: data.source_name } : null;
+  }
+  // The curated source map is sparse; core.licensor carries the same ColdLion code.
+  return licensor ?? await licensorByCode(db, code, maps);
+}
+
+/**
+ * ColdLion's licensor code and property code can name different licensors, and
+ * the item mirror then answers with the property's owner. Either can be the
+ * right one, so a product already filed under the licensor code's own licensor
+ * was corrected and keeps its licensing (#2175). Null means ERP's answer stands.
+ */
+async function correctedProductLicensing(
+  db: ServiceClient,
+  sku: string,
+  erp: ErpLicensing,
+  mirrorLicensorId: string,
+  maps?: LicensingMaps,
+): Promise<LicensingResolution | null> {
+  if (!erp.mg05_code || !erp.division_code || erp.mg05_code === erp.licensor_code) return null;
+  const slotLicensor = await licensorBySlotCode(db, erp.division_code, erp.mg05_code, maps);
+  if (!slotLicensor || slotLicensor.id === mirrorLicensorId) return null;
+  const { data, error } = await db.from("style_groups")
+    .select("licensor_id, licensor_code, licensor_name, property_id, property_code, property_name")
+    .eq("sku", sku).eq("licensor_id", slotLicensor.id).limit(1).maybeSingle();
+  if (error) throw new Error(`Product licensing lookup failed: ${error.message}`);
+  if (!data) return null;
+  return {
+    is_licensed: true,
+    licensor_id: data.licensor_id,
+    licensor_code: data.licensor_code,
+    licensor_name: data.licensor_name,
+    property_id: data.property_id,
+    property_code: data.property_code,
+    property_name: data.property_name,
+    unresolved_licensor: false,
+    unresolved_property: !data.property_id,
+    reason: "kept_corrected_product_licensing",
+  };
+}
+
 export async function resolveAuthoritativeLicensing(
   db: ServiceClient,
   isLicensed: boolean,
@@ -143,7 +199,7 @@ export async function resolveAuthoritativeLicensing(
   let erp: ErpLicensing | null = maps?.erpByStyleAndDivision.get(itemKey(parsed.sku, parsed.division_code)) ?? null;
   if (!maps) {
     const { data, error } = await canonicalItems(db)
-      .select("division_code, licensor_code, property_code")
+      .select("division_code, licensor_code, property_code, mg05_code")
       .eq("style_number", parsed.sku)
       .eq("division_code", parsed.division_code)
       .limit(1)
@@ -157,7 +213,7 @@ export async function resolveAuthoritativeLicensing(
     if (maps) erp = maps.erpByStyle.get(parsed.sku) ?? null;
     else {
       const { data, error } = await canonicalItems(db)
-        .select("division_code, licensor_code, property_code")
+        .select("division_code, licensor_code, property_code, mg05_code")
         .eq("style_number", parsed.sku)
         .limit(2);
       if (error) throw new Error(`Authoritative ColdLion item lookup failed: ${error.message}`);
@@ -171,18 +227,11 @@ export async function resolveAuthoritativeLicensing(
     return { ...emptyResolution(null, false), is_licensed: false };
   }
 
-  const licensorSourceId = coldLionSourceId(erp.division_code, "05", erp.licensor_code);
-  let licensor: SourceIdentity | null = maps?.licensorsBySourceId.get(licensorSourceId) ?? null;
-  if (!maps) {
-    const { data, error } = await db.schema("core").from("taxonomy_source_ref")
-      .select("entity_id, source_name").eq("entity_table", "licensor").eq("source_system", "coldlion")
-      .eq("source_table", "merchGroupDetails").eq("source_id", licensorSourceId).maybeSingle();
-    if (error) throw new Error(`Authoritative licensor lookup failed: ${error.message}`);
-    licensor = data ? { id: data.entity_id, name: data.source_name } : null;
-  }
-  // The curated source map is sparse; core.licensor carries the same ColdLion code.
-  licensor ??= await licensorByCode(db, erp.licensor_code, maps);
+  const licensor = await licensorBySlotCode(db, erp.division_code, erp.licensor_code, maps);
   if (!licensor) return { ...emptyResolution("licensor_code_not_in_taxonomy", true), licensor_code: erp.licensor_code, is_licensed: true };
+
+  const corrected = await correctedProductLicensing(db, parsed.sku, erp, licensor.id, maps);
+  if (corrected) return corrected;
 
   if (!erp.property_code) {
     return {

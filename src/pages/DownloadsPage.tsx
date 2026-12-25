@@ -5,12 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { useState, useCallback, useEffect } from "react";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
 import { supabase } from "@/integrations/supabase/client";
-
-interface SeaDriveLatest {
-  version: string;
-  mac_url: string | null;
-  win_url: string | null;
-}
+import { parseSeaDriveLatest, type SeaDriveLatest } from "@/lib/seadrive-latest";
 
 const SEADRIVE_FALLBACK = "https://www.seafile.com/en/download/";
 
@@ -70,9 +65,7 @@ export default function DownloadsPage() {
       .eq("key", "SEADRIVE_LATEST")
       .maybeSingle()
       .then(({ data }) => {
-        if (data?.value && (data.value as SeaDriveLatest).version) {
-          setSeadrive(data.value as SeaDriveLatest);
-        }
+        setSeadrive(parseSeaDriveLatest(data?.value));
       });
   }, []);
 

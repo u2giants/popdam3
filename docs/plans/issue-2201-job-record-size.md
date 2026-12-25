@@ -21,9 +21,9 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | List what must be protected | ⬜ open | lead-only | none yet |
-| 2 | Add the removal function | ⬜ open | lead-only | none yet |
-| 3 | Run it and measure | ⬜ open | lead-only | none yet |
+| 1 | List what must be protected | ✅ done | lead-only | [counts and source lines](https://github.com/u2giants/popdam3/issues/2201#issuecomment-8050518789) |
+| 2 | Add the removal function | ✅ done | lead-only | [popcre/shared-db#8274](https://github.com/popcre/shared-db/pull/8274), live December 24, 2026 |
+| 3 | Run it and measure | 🟡 first removal done; one-day and one-week checks due December 25 and 31, 2026 | lead-only | [figures and exact checks](https://github.com/u2giants/popdam3/issues/2201#issuecomment-8053411430) |
 
 - [ ] live proof
 

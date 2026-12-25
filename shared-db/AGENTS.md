@@ -57,6 +57,7 @@ Then load additional docs only when relevant:
 | Owner rulings / what belongs in this repo | [`docs/agents/owner-rulings.md`](docs/agents/owner-rulings.md) | Long-form §4/§6 unless the task is that rule |
 | In-flight collision check before starting | [`docs/agents/in-flight-check.md`](docs/agents/in-flight-check.md) | Unrelated folder READMEs |
 | Continue unfinished work | `HANDOFF.md` (pointer) → open files in `HANDOFF.d/` newest-first by **parsed** timestamp | Docs unrelated to the handoff |
+| Production data lost or damaged, restore, backup alarm | [`docs/production-database-recovery-runbook.md`](docs/production-database-recovery-runbook.md) | Promotion history |
 | Investigate an incident / near-miss | `AGENTS.md` Critical incidents, [`docs/incidents/`](docs/incidents/), relevant `docs/verification/` folder | Every verification folder |
 | App migration / consumer impact | [`docs/app-migration-notes/`](docs/app-migration-notes/) for that app | Other apps' notes |
 | Work in a subfolder with its own README | `AGENTS.md`, that folder README, and only broader docs it names | Other folder READMEs |

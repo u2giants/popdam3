@@ -7,11 +7,12 @@
  * stale internal project ID).
  */
 import { createClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
 import { CURRENT_APP } from "./app-mode";
 
 export const AUTH_STORAGE_KEY = "sb-popdam-auth-token";
 
-export const externalSupabase = createClient(
+export const externalSupabase = createClient<Database>(
   CURRENT_APP.supabaseUrl,
   CURRENT_APP.supabaseAnonKey,
   {

@@ -23,8 +23,8 @@ A fresh session starts at the first open row.
 |---|------|-------|-----|----------|
 | 1 | Add the helper | ✅ done | lead-only | [#2177](https://github.com/u2giants/popdam3/pull/2177), live December 24, 2026, 6:04 PM EST |
 | 2 | Fix the places that choose an outcome | ✅ done | lead-only | [#2177](https://github.com/u2giants/popdam3/pull/2177), [#2178](https://github.com/u2giants/popdam3/pull/2178), [#2239](https://github.com/u2giants/popdam3/pull/2239), live December 24, 2026, 7:26 PM EST |
-| 3 | Sweep the rest, one area per pull request | 🟨 in progress | helper-ok | [#2180](https://github.com/u2giants/popdam3/pull/2180) live; web [#2181](https://github.com/u2giants/popdam3/pull/2181) and worker [#2182](https://github.com/u2giants/popdam3/pull/2182) open; the rest of `agent-api` waits for its turn |
-| 4 | Keep new cases out | 🟨 in progress | helper-ok | `scripts/check-dropped-db-errors.mjs`, advisory in CI |
+| 3 | Sweep the rest, one area per pull request | 🟨 in progress | helper-ok | merged: [#2180](https://github.com/u2giants/popdam3/pull/2180), web [#2181](https://github.com/u2giants/popdam3/pull/2181), the rest of `agent-api` [#2262](https://github.com/u2giants/popdam3/pull/2262); worker [#2182](https://github.com/u2giants/popdam3/pull/2182) waits until no paid tagging job runs |
+| 4 | Keep new cases out | ✅ done | helper-ok | [#2247](https://github.com/u2giants/popdam3/pull/2247): `scripts/check-dropped-db-errors.mjs`, an advisory step in CI |
 | 5 | Prove it live | ⬜ open | lead-only | none yet |
 
 - [ ] live proof
