@@ -36,7 +36,6 @@ export function FilesTab({
           const isViewing = asset.id === detailAsset?.id;
           const displayName = getAssetDisplayName(asset);
           const uncPath = nasConfig ? getPathDisplayModes(asset.relative_path, nasConfig, null).uncHost : null;
-          const isSuperseded = (asset as any).is_superseded ?? false;
 
           return (
             <ContextMenu key={asset.id}>
@@ -87,8 +86,8 @@ export function FilesTab({
                       ) : (
                         <span className="text-[10px] text-muted-foreground/50">no preview</span>
                       )}
-                      {isSuperseded && (
-                        <Badge variant="outline" className="text-[9px] h-4 px-1 text-muted-foreground/60">superseded</Badge>
+                      {asset.workflow_status === "discontinued" && (
+                        <Badge variant="outline" className="text-[9px] h-4 px-1 text-muted-foreground/60">Discontinued</Badge>
                       )}
                       {isCover && (
                         <Badge variant="default" className="text-[9px] h-4 px-1 gap-0.5">

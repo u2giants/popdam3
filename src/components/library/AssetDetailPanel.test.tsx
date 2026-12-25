@@ -39,6 +39,7 @@ const columns = {
   style_group_id: null,
   licensor_id: null,
   property_id: null,
+  workflow_status: "product_ideas",
 } satisfies Partial<Asset>;
 
 afterEach(cleanup);
@@ -59,6 +60,15 @@ describe("AssetDetailPanel file details", () => {
     expect(screen.getByText("Test Customer")).toBeInTheDocument();
     expect(screen.getByText("Test Program")).toBeInTheDocument();
     expect(screen.getByText("1200 × 800")).toBeInTheDocument();
+  });
+
+  it("marks only a discontinued file", () => {
+    renderPanel({ workflow_status: "discontinued" });
+    expect(screen.getByText("Discontinued")).toBeInTheDocument();
+    cleanup();
+    renderPanel();
+    expect(screen.queryByText("Discontinued")).not.toBeInTheDocument();
+    expect(screen.queryByText(/current version|superseded/i)).not.toBeInTheDocument();
   });
 
   it("leaves out a line whose value is not stored", () => {
