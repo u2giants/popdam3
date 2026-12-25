@@ -7,7 +7,7 @@
  */
 
 import { err, json } from "../http.ts";
-import { serviceClient } from "../service-client.ts";
+import { typedServiceClient as serviceClient } from "../typed-client.ts";
 
 function timedOut() {
   return json({

@@ -1,4 +1,4 @@
-import { serviceClient } from "../service-client.ts";
+import { typedServiceClient as serviceClient } from "../typed-client.ts";
 import { err, json } from "../http.ts";
 
 export async function handleBackfillPdfFilesUsed() {

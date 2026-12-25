@@ -6,7 +6,7 @@
 import { err, json } from "../http.ts";
 import { getMgLookup } from "../coldlion.ts";
 import { rowOrThrow } from "../db-result.ts";
-import { serviceClient } from "../service-client.ts";
+import { typedServiceClient as serviceClient } from "../typed-client.ts";
 
 // ── debug-coldlion-lookup ───────────────────────────────────────────
 

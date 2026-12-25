@@ -6,13 +6,16 @@
  * render queue ops, pairing codes, bootstrap tokens, agent updates.
  */
 
-import { err, formatPostgrestError, json, optionalString, requireString, serviceClient } from "../admin-utils.ts";
+import { err, formatPostgrestError, json, optionalString, requireString, serviceClient as untypedServiceClient } from "../admin-utils.ts";
+import type { Json, TypedClient } from "../typed-client.ts";
 import { redactAdminConfigValues } from "../admin-config-secret.ts";
 import { agentRecordFailure, changeAgentRecord, changeAllAgentRecords } from "../agent-metadata.ts";
 import { okOrThrow, rowOrThrow } from "../db-result.ts";
 import { generatePairingCode } from "../pairing-code.ts";
 import { shouldFlagWindowsRenderers } from "../agent-update-scope.ts";
 import { CLEANUP_JUNK_FILENAMES, isAgentExcludedRelativePath, isExcludedRelativePath, isJunkFile } from "../path-filters.ts";
+
+const serviceClient = (): TypedClient => untypedServiceClient();
 
 /** Ids travel in the request address, which the server refuses above 8 KB (#998). */
 const ID_CHUNK = 100;
@@ -242,7 +245,7 @@ export async function handleStopScan(_body: Record<string, unknown>, userId: str
     .maybeSingle();
   if (progressFetchErr) return err(progressFetchErr.message, 500);
 
-  const progressVal = (progressRow?.value as Record<string, unknown>) || {};
+  const progressVal = (progressRow?.value as { [key: string]: Json | undefined }) || {};
   const counters = typeof progressVal.counters === "object" && progressVal.counters !== null ? progressVal.counters : {};
 
   const { error: progressErr } = await db.from("admin_config").upsert({
@@ -364,8 +367,9 @@ export async function handleListRenderJobs(body: Record<string, unknown>) {
     .order("created_at", { ascending: false })
     .limit(50);
 
-  if (statusFilter && ["pending", "completed", "failed", "claimed", "processing"].includes(statusFilter)) {
-    query = query.eq("status", statusFilter);
+  const status = (["pending", "completed", "failed", "claimed", "processing"] as const).find((known) => known === statusFilter);
+  if (status) {
+    query = query.eq("status", status);
   }
 
   const { data, error } = await query;

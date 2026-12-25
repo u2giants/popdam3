@@ -9,7 +9,7 @@ import type { Database, Json } from "../../../src/integrations/supabase/types.ts
 import { serviceClient } from "./service-client.ts";
 import type { SupabaseClient } from "./supabase-js.ts";
 
-export type { Database };
+export type { Database, Json };
 export type TypedClient = SupabaseClient<Database>;
 
 export function typedServiceClient(): TypedClient {
