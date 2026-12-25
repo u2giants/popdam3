@@ -5,6 +5,7 @@ import os
 import struct
 import subprocess
 import sys
+import threading
 
 import pytest
 
@@ -27,6 +28,59 @@ def test_health_reports_both_models():
     assert body["model"] == "google/siglip2-base-patch16-naflex"
     assert body["text_model"] == "Qwen/Qwen3-Embedding-0.6B@97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3"
     assert body["dim"] == 768 and body["text_dim"] == 1024
+    assert body["git_sha"] == main.GIT_SHA
+
+
+# Runs the real start-up with a text-meaning model that cannot be loaded.
+BROKEN_TEXT_MODEL = """
+import transformers
+real = transformers.AutoModel.from_pretrained
+def load(name, *args, **kwargs):
+    if name.startswith("Qwen/"):
+        raise OSError("model file is damaged")
+    return real(name, *args, **kwargs)
+transformers.AutoModel.from_pretrained = load
+import main
+print(sorted(main.health()))
+"""
+
+
+def _start_with_broken_text_model(allow_partial=None):
+    env = {k: v for k, v in os.environ.items() if k != "EMBED_ALLOW_PARTIAL"}
+    if allow_partial is not None:
+        env["EMBED_ALLOW_PARTIAL"] = allow_partial
+    return subprocess.run(
+        [sys.executable, "-c", BROKEN_TEXT_MODEL],
+        cwd=os.path.dirname(os.path.abspath(main.__file__)),
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+
+
+@pytest.mark.parametrize("allow_partial", [None, "false", "1"])
+def test_refuses_to_start_without_the_text_model(allow_partial):
+    proc = _start_with_broken_text_model(allow_partial)
+    assert proc.returncode != 0
+    assert "Text-meaning model Qwen/Qwen3-Embedding-0.6B failed to load" in proc.stderr
+    assert "model file is damaged" in proc.stderr
+
+
+def test_local_mode_starts_without_the_text_model():
+    proc = _start_with_broken_text_model("true")
+    assert proc.returncode == 0, proc.stderr
+    assert "'model'" in proc.stdout and "text_model" not in proc.stdout
+
+
+def test_logs_memory_figures(tmp_path, capsys):
+    figures = tmp_path / "meminfo"
+    figures.write_text("MemTotal:       2048 kB\nMemAvailable:   1024 kB\n", encoding="ascii")
+    main._log_memory("server", str(figures), ("MemTotal", "MemAvailable", "SwapFree"))
+    main._log_memory("copy", str(tmp_path / "absent"), ("VmRSS",))
+    out = capsys.readouterr().out.splitlines()
+    assert out[0].startswith("memory server pid=") and out[0].endswith("MemTotal=2MB MemAvailable=1MB")
+    assert out[1].endswith("unavailable")
 
 
 def test_key_required():
@@ -51,6 +105,7 @@ def test_batch_returns_both_vectors_backward_compatible():
     for v in tv:
         assert math.isclose(math.sqrt(sum(x * x for x in v)), 1.0, abs_tol=1e-3)
     assert _cos(tv[0], tv[1]) > _cos(tv[0], tv[2])
+    assert "text_error" not in body
 
 
 def test_batch_padding_does_not_change_vectors():
@@ -87,6 +142,32 @@ def test_qwen_failure_preserves_pictures(monkeypatch):
     body = client.post("/embed-text-batch", json={"texts": ["frame"]}, headers=H).json()
     assert len(body["vectors"][0]) == 768
     assert "text_vectors" not in body
+    assert body["text_error"] == "failed"
+
+
+def test_wrong_size_text_vector_is_reported_as_failed(monkeypatch):
+    monkeypatch.setattr(main, "_embed_query_texts", lambda texts: [[0.0] * 3 for _ in texts])
+    body = client.post("/embed-text-batch", json={"texts": ["frame"]}, headers=H).json()
+    assert len(body["vectors"][0]) == 768
+    assert "text_vectors" not in body
+    assert body["text_error"] == "failed"
+
+
+def test_slow_qwen_is_reported_as_timeout(monkeypatch, caplog):
+    release = threading.Event()
+    def slow(texts):
+        release.wait(10)
+        return [[0.0] * 1024 for _ in texts]
+    monkeypatch.setattr(main, "_embed_query_texts", slow)
+    try:
+        body = client.post("/embed-text-batch", json={"texts": ["secretquery"]}, headers=H).json()
+    finally:
+        release.set()
+    assert len(body["vectors"][0]) == 768
+    assert "text_vectors" not in body
+    assert body["text_error"] == "timeout"
+    assert 2900 <= body["took_ms"] < 4000
+    assert "secretquery" not in caplog.text
 
 
 def test_single_and_batch_share_one_text_limit():

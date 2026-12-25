@@ -21,10 +21,10 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Record the repeated work in tests | ⬜ open | lead-only | none yet |
-| 2 | Use the mark the bridge already has | ⬜ open | lead-only | none yet |
-| 3 | Check marked files once a day | ⬜ open | helper-ok | none yet |
-| 4 | Prove it live | ⬜ open | lead-only | none yet |
+| 1 | Record the repeated work in tests | ✅ done | lead-only | [2244](https://github.com/u2giants/popdam3/pull/2244): on unchanged code the 14 existing tests passed and the repeated-work cases failed (1,003 records sent instead of 3) |
+| 2 | Use the mark the bridge already has | ✅ done | lead-only | [2244](https://github.com/u2giants/popdam3/pull/2244): `missing-file-reconciliation.ts`, all 20 cases pass |
+| 3 | Check marked files once a day | ✅ done | helper-ok | [2244](https://github.com/u2giants/popdam3/pull/2244): `missing-recheck-state.ts`, 11 cases pass; bridge 1.17.21 |
+| 4 | Prove it live | 🟡 dated: December 26, 2026 | lead-only | 1.17.21 (build bd2e5349) installed December 24, 2026, 7:56 PM EST and healthy. One-day figures and the test file are due December 26; the exact check is in the issue comments |
 
 - [ ] live proof
 
@@ -185,7 +185,7 @@ One pull request and one bridge release. Do it before 1.17.20 is installed on th
 
 - [ ] Scans after the first of the day send only newly missing records.
 - [ ] A new loss, a return and a later-found copy are each still handled.
-- [ ] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
+- [x] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
 - [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
 - [ ] This STATUS table and any guide the change makes stale are updated.
 
