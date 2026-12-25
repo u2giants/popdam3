@@ -122,17 +122,19 @@ export async function maybeQueueAutoTagging(deps: AutoTagDeps = defaultDeps): Pr
   if (!takeTaggingRestart() && now - lastCheckAt < AUTO_TAG_CHECK_MS) return [];
   lastCheckAt = now;
   const nowIso = new Date(now).toISOString();
-  if (!(await deps.enabled())) return [];
+  const enabled = await deps.enabled();
   const ops = await deps.loadOps();
   const queued: string[] = [];
   // The refused file was never sent, so the run continues from the same place.
-  const refused = Object.entries(ops).filter(([opKey, op]) => refusedByMeta(opKey, op, now));
+  const refused = Object.entries(ops).filter(([opKey, op]) =>
+    (enabled || opKey !== POPDAM_AUTO_OP) && refusedByMeta(opKey, op, now));
   if (refused.length && await deps.nextStepReady()) {
     for (const [opKey, op] of refused) {
       const state = { ...freshQueuedState(`next-step-${nowIso}`, nowIso, op), params: op.params ?? {}, progress: op.progress ?? {}, cursor: op.cursor ?? 0 };
       if (await deps.queue(opKey, state, op.state_revision ?? 0)) { queued.push(opKey); ops[opKey] = state; }
     }
   }
+  if (!enabled) return queued;
   // A failed check or alert never stops the tagging it watches.
   try {
     await deps.alertIfStalled(ops);

@@ -64,6 +64,9 @@ test("runs Meta refused carry on from the same place at once; other failures sti
   const groups = { ...refused, cursor: "place", params: { group_ids: ["g"] }, progress: { tagged: 3 } } as OpState;
   const both = await run({ "ai-tag-new": refused, "ai-tag-groups": groups });
   assert.deepEqual(both.queued, ["ai-tag-new", "ai-tag-groups"]);
+  const manual = await run({ "ai-tag-new": refused, "ai-tag-groups": groups }, { enabled: async () => false });
+  assert.deepEqual(manual.queued, ["ai-tag-groups"]);
+  assert.equal(manual.calls[0].state.cursor, "place");
   assert.equal(both.calls[1].rev, 4);
   assert.deepEqual([both.calls[1].state.cursor, both.calls[1].state.params, both.calls[1].state.progress], ["place", { group_ids: ["g"] }, { tagged: 3 }]);
   assert.equal(both.calls[1].state.external_job, undefined);
