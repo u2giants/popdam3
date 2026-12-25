@@ -48,6 +48,10 @@ worker or thread counts, check the Coolify container's memory limit against
 peak usage with concurrent batches, and compare search latency under its actual
 CPU quota using the eval harness.
 
+At start each worker logs the server's memory before and after loading, its own
+resident memory and the seconds it took (`memory ...`, `models loaded ...`). Read
+them through Coolify's application log.
+
 ## Tests
 
 ```bash

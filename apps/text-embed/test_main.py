@@ -29,6 +29,16 @@ def test_health_reports_both_models():
     assert body["dim"] == 768 and body["text_dim"] == 1024
 
 
+def test_logs_memory_figures(tmp_path, capsys):
+    figures = tmp_path / "meminfo"
+    figures.write_text("MemTotal:       2048 kB\nMemAvailable:   1024 kB\n", encoding="ascii")
+    main._log_memory("server", str(figures), ("MemTotal", "MemAvailable", "SwapFree"))
+    main._log_memory("copy", str(tmp_path / "absent"), ("VmRSS",))
+    out = capsys.readouterr().out.splitlines()
+    assert out[0].startswith("memory server pid=") and out[0].endswith("MemTotal=2MB MemAvailable=1MB")
+    assert out[1].endswith("unavailable")
+
+
 def test_key_required():
     r = client.post("/embed-text-batch", json={"texts": ["a"]})
     assert r.status_code == 401
