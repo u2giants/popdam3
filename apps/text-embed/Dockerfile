@@ -26,7 +26,7 @@ EXPOSE 8090
 HEALTHCHECK --interval=30s --timeout=5s --start-period=120s CMD curl -fsS http://127.0.0.1:8090/health || exit 1
 
 # Two workers can serve queries concurrently. The single-query route uses SigLIP2;
-# the batch route also uses Qwen3 when available. Keep the shared-host
+# the batch route also uses Qwen3. Keep the shared-host
 # default at two inference threads per worker.
 ENV OMP_NUM_THREADS=2 MKL_NUM_THREADS=2
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8090", "--workers", "2"]
@@ -38,3 +38,6 @@ RUN PYTHONDONTWRITEBYTECODE=1 python -m pytest -q test_main.py && touch /tmp/tes
 
 FROM runtime
 COPY --from=test /tmp/tests-passed /app/.tests-passed
+# The commit this image was built from, returned by /health for the release check.
+ARG GIT_SHA=unknown
+ENV GIT_SHA=$GIT_SHA
