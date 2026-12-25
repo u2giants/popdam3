@@ -21,7 +21,8 @@ import { centralRouteKey, type ChatMessage } from "../openrouter.js";
 import { CentralAiKeyUnavailableError, getCentralKeyStatus, requireCentralModels } from "../shared-ai-config.js";
 import { getRuntimeModelCapabilities, type ModelCapabilities } from "../model-capabilities.js";
 import { executeStructuredOutput } from "../structured-output.js";
-import { isMetaDirectModel, isTerminalMetaModelApiError, metaChatCompletion } from "../meta-model-api.js";
+import { isMetaDirectModel, isTerminalMetaModelApiError } from "../meta-model-api.js";
+import { answeringModel, isTerminalMetaRouteError, metaRoutedCompletion } from "../meta-refusal.js";
 import { getSubqApiKey } from "../provider-api-key.js";
 import { isSubqDirectModel, subqChat } from "../subq.js";
 import { parseStructuredJson } from "../structured-output.js";
@@ -87,7 +88,8 @@ const META_CAPABILITIES = (model: string): ModelCapabilities => ({
   fetchedAt: new Date().toISOString(),
 });
 
-type Writer = { model: string; shorten: (fullDescription: string) => Promise<string> };
+/** The answer names the model that wrote it. */
+type Writer = { model: string; shorten: (fullDescription: string) => Promise<{ short: string; model: string }> };
 
 export function parseShortDescriptionReply(content: string): string {
   const parsed = parseStructuredJson(content);
@@ -110,7 +112,7 @@ async function buildWriter(model: string): Promise<Writer | string> {
 Reply with only JSON: {"short_description": "..."}`,
           reasoningEffort: "low", timeoutMs: AI_TIMEOUT_MS, maxRetries: 1,
         });
-        return parseShortDescriptionReply(content);
+        return { short: parseShortDescriptionReply(content), model };
       },
     };
   }
@@ -125,20 +127,23 @@ Reply with only JSON: {"short_description": "..."}`,
   const capabilities = directMeta ? META_CAPABILITIES(model) : await getRuntimeModelCapabilities(apiKey, model);
   return {
     model,
-    shorten: async (fullDescription) => (await executeStructuredOutput({
-      apiKey,
-      model,
-      messages: buildShortDescriptionMessages(fullDescription),
-      schemaName: "short_description",
-      schema: SHORT_DESCRIPTION_SCHEMA,
-      capabilities,
-      timeoutMs: AI_TIMEOUT_MS,
-      maxTokens: directMeta ? 200 : 1000,
-      taskScopes: directMeta ? undefined : ["text"],
-      completion: directMeta ? metaChatCompletion : undefined,
-      isTerminalError: directMeta ? isTerminalMetaModelApiError : undefined,
-      validate: validateShortDescription,
-    })).value,
+    shorten: async (fullDescription) => {
+      const result = await executeStructuredOutput({
+        apiKey,
+        model,
+        messages: buildShortDescriptionMessages(fullDescription),
+        schemaName: "short_description",
+        schema: SHORT_DESCRIPTION_SCHEMA,
+        capabilities,
+        timeoutMs: AI_TIMEOUT_MS,
+        maxTokens: directMeta ? 200 : 1000,
+        taskScopes: directMeta ? undefined : ["text"],
+        completion: directMeta ? metaRoutedCompletion : undefined,
+        isTerminalError: directMeta ? isTerminalMetaRouteError : undefined,
+        validate: validateShortDescription,
+      });
+      return { short: result.value, model: answeringModel(model, result.providerInfo) };
+    },
   };
 }
 
@@ -210,7 +215,7 @@ export async function handleShortenItemDescriptions(opState: OpState): Promise<B
         let model = "";
         let lastError: unknown = null;
         for (const writer of writers) {
-          try { short = await writer.shorten(input); model = writer.model; break; }
+          try { ({ short, model } = await writer.shorten(input)); break; }
           catch (e) {
             if (isModelNotInPoolError(e)) throw e;
             lastError = e;
