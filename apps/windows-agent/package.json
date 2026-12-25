@@ -18,7 +18,7 @@
     "@popdam/path-filters": "file:../../packages/path-filters",
     "dotenv": "^16.4.5",
     "mupdf": "^1.26.0",
-    "sharp": "^0.33.0",
+    "sharp": "^0.35.6",
     "tesseract.js": "^5.0.0"
   },
   "devDependencies": {

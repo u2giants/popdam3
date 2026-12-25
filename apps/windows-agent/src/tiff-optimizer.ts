@@ -35,6 +35,10 @@ import { shouldSkipFolder, shouldSkipPath } from "@popdam/path-filters";
 
 export { setTimestampConfig, getTimestampConfig, DEFAULT_TIMESTAMP_CONFIG } from "./tiff-timestamps";
 
+// Print files can carry any number of spot-colour channels. The library refuses more
+// than five unless told otherwise, which would stop their compression (#2036).
+const ANY_CHANNELS = { limitInputChannels: false } as const;
+
 // ── Result types ────────────────────────────────────────────────
 
 export interface TiffScanResult {
@@ -211,7 +215,7 @@ export async function detectTiffCompression(filePath: string): Promise<string> {
   if (imResult) return imResult;
 
   try {
-    const meta = await sharp(filePath).metadata();
+    const meta = await sharp(filePath, ANY_CHANNELS).metadata();
     const sharpResult = normalizeCompression(meta.compression);
     if (sharpResult !== "unknown") return sharpResult;
   } catch (e) {
@@ -351,7 +355,7 @@ export async function compressTiff(
     let compressedVia = "sharp";
     try {
       // pages: -1 loads every page so multipage TIFFs are written back whole (#1077).
-      await sharp(filePath, { pages: -1 })
+      await sharp(filePath, { ...ANY_CHANNELS, pages: -1 })
         .tiff({ compression: "deflate", predictor: "horizontal" })
         .toFile(tempPath);
     } catch (sharpErr) {
@@ -440,8 +444,8 @@ export async function verifyTiffPagesPreserved(
 ): Promise<{ ok: boolean; reason?: string; originalPages?: number; compressedPages?: number }> {
   try {
     const [origMeta, newMeta] = await Promise.all([
-      sharp(originalPath).metadata(),
-      sharp(compressedPath).metadata(),
+      sharp(originalPath, ANY_CHANNELS).metadata(),
+      sharp(compressedPath, ANY_CHANNELS).metadata(),
     ]);
     const originalPages = origMeta.pages ?? 1;
     const compressedPages = newMeta.pages ?? 1;
@@ -450,8 +454,8 @@ export async function verifyTiffPagesPreserved(
     }
     for (let page = 0; page < originalPages; page++) {
       const [a, b] = await Promise.all([
-        sharp(originalPath, { page }).raw().toBuffer({ resolveWithObject: true }),
-        sharp(compressedPath, { page }).raw().toBuffer({ resolveWithObject: true }),
+        sharp(originalPath, { ...ANY_CHANNELS, page }).raw().toBuffer({ resolveWithObject: true }),
+        sharp(compressedPath, { ...ANY_CHANNELS, page }).raw().toBuffer({ resolveWithObject: true }),
       ]);
       if (a.info.width !== b.info.width || a.info.height !== b.info.height || a.info.channels !== b.info.channels) {
         return { ok: false, reason: `page ${page + 1} dimensions/channels differ`, originalPages, compressedPages };

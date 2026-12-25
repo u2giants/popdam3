@@ -173,3 +173,24 @@ test("process job reports a failed install and restores the original artwork", a
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+// #2036: print files with spot colours have more than the library's default of five channels.
+test("TIFF with eight colour channels is still compressed and keeps them all", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "tiff2036-"));
+  try {
+    const file = path.join(dir, "spot.tif");
+    const [width, height] = [64, 64];
+    const plane = { raw: { width, height, channels: 1 as const } };
+    const extra = Array.from({ length: 5 }, (_, i) => Buffer.alloc(width * height, 40 * (i + 1)));
+    await sharp(Buffer.alloc(width * height * 3, 120), { raw: { width, height, channels: 3 } })
+      .joinChannel(extra, plane).tiff({ compression: "none" }).toFile(file);
+
+    const res = await compressTiff(file, "process", new Date("2024-01-02T03:04:05Z"), null, "t2036");
+    assert.equal(res.success, true, res.error);
+    const { data, info } = await sharp(file, { limitInputChannels: false }).raw().toBuffer({ resolveWithObject: true });
+    assert.equal(info.channels, 8);
+    assert.deepEqual([...data.subarray(3, 8)], [40, 80, 120, 160, 200]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
