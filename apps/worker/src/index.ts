@@ -3,12 +3,13 @@
  *
  * Runs a continuous polling loop:
  *   1. Check admin_config.BULK_OPERATIONS for running/queued ops
- *   2. Start the next job when fewer than WORKER_MAX_CONCURRENT_RUNS are active
+ *   2. Start the next job when fewer than the limit are active (concurrent-run-limit.ts)
  *   3. Sleep WORKER_POLL_INTERVAL_MS, repeat; active jobs carry on meanwhile
  *
  * On SIGTERM or SIGINT it finishes and saves the batch in progress, then exits.
  */
 
+import { concurrentRunLimit } from "./concurrent-run-limit.js";
 import { config } from "./config.js";
 import { logger } from "./logger.js";
 import { flushOpenRouterCallLog } from "./openrouter-call-log.js";
@@ -54,6 +55,7 @@ async function main() {
     supabase_url: config.supabaseUrl,
     poll_interval_ms: config.pollIntervalMs,
     max_concurrent_runs: config.maxConcurrentRuns,
+    max_concurrent_runs_off_hours: config.maxConcurrentRunsOffHours,
     ai_batch_size: config.aiBatchSize,
     ai_batch_concurrency: config.aiBatchConcurrency,
   });
@@ -89,7 +91,7 @@ async function main() {
   while (!isStopping()) {
     try {
       await withDependencyTimeout("worker heartbeat", maybeWriteWorkerHeartbeat());
-      const hadRoom = await startReadyJob(config.maxConcurrentRuns);
+      const hadRoom = await startReadyJob(concurrentRunLimit(config));
       if (isStopping()) break;
       if (hadRoom) {
         await withDependencyTimeout("search embedding maintenance", maybeEmbedPendingSearchDocuments());
