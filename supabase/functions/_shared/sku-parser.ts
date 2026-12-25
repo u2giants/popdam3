@@ -157,7 +157,7 @@ export async function parseSku(filename: string, opts: { fileDate?: string | nul
   // Resolve MG names. Pre-rework items use the old flat per-division lists;
   // current items scope MG02 by MG01, and MG03 by MG01+MG02.
   const era = await isLegacyItem(base, opts.fileDate);
-  if (byPosition && era.division === null) return null;
+  if (byPosition && !era.division) return null;
   let mg01_name: string, mg02_name: string, mg03_name: string;
   if (era.legacy) {
     const div = era.division === "EH001" || (!era.division && licensor_code === "ZZ") ? "EH001" : "CW001";
@@ -180,20 +180,14 @@ export async function parseSku(filename: string, opts: { fileDate?: string | nul
   else if (FLOOR_MG01.has(mg01_code)) size_name = SIZE_FLOOR[size_code] ?? size_code;
   else if (GARDEN_MG01.has(mg01_code)) size_name = SIZE_GARDEN[size_code] ?? size_code;
 
-  // Determine the division before any MG lookup. ColdLion codes are scoped by
-  // (division, mgTypeCode), never globally.
-  let division_code = "EH001";
-  let division_name = "Spruce Gen";
-  if (WALL_MG01.has(mg01_code) || TABLETOP_MG01.has(mg01_code) || CLOCK_MG01.has(mg01_code)) {
-    division_code = "CW001";
-    division_name = "POP";
-  } else if (
+  // ColdLion scopes MG lookups by division. Infer it only for unknown items.
+  const division_code = era.division || (
+    WALL_MG01.has(mg01_code) || TABLETOP_MG01.has(mg01_code) || CLOCK_MG01.has(mg01_code) ? "CW001" :
     STORAGE_MG01.has(mg01_code) || WORKSPACE_MG01.has(mg01_code) ||
-    FLOOR_MG01.has(mg01_code) || GARDEN_MG01.has(mg01_code)
-  ) {
-    division_code = "SP001";
-    division_name = "Spruce Lic";
-  }
+    FLOOR_MG01.has(mg01_code) || GARDEN_MG01.has(mg01_code) ? "SP001" : "EH001"
+  );
+  const division_name = division_code === "CW001" ? "POP" : division_code === "SP001" ? "Spruce Lic" :
+    division_code === "EH001" ? "Spruce Gen" : division_code;
 
   const is_licensed = (division_code === "CW001" || division_code === "SP001") && licensor_code !== "ZZ";
   // Display names only, from the ColdLion mirror. A read failure must not fail the caller (scan ingest
