@@ -12,6 +12,7 @@ import { db, type DB } from "../supabase.js";
 import { logger } from "../logger.js";
 import type { BatchResult, OpState } from "../types.js";
 import { readAll } from "./popsg-catalog-guide.js";
+import { ORDINARY_WORDS } from "./popsg-ordinary-words.js";
 
 export const POPSG_TAG_RULE_VERSION = "deterministic-v2";
 const BATCH_SIZE = 200;
@@ -117,12 +118,19 @@ export interface PopSGTaxonomyIndex {
   byFirstWord: Map<string, Array<{ entry: TaxonomyEntry; order: number }>>;
 }
 
+// A character named like an ordinary word, or like a word this tagger already
+// reads as a season, colour or asset type, is not tagged from a folder or file name.
+function isOrdinaryWordName(entry: TaxonomyEntry): boolean {
+  return entry.facet === "character"
+    && (ORDINARY_WORDS.has(entry.normalized) || Object.hasOwn(WORD_TAGS, entry.normalized));
+}
+
 // Built once per loaded list. A name can only be present in a folder or file
 // name that contains its first word, so the rest need no comparison (#2206).
 export function buildPopSGTaxonomyIndex(entries: readonly TaxonomyEntry[]): PopSGTaxonomyIndex {
   const byFirstWord: PopSGTaxonomyIndex["byFirstWord"] = new Map();
   entries.forEach((entry, order) => {
-    if (entry.normalized.length < 3) return;
+    if (entry.normalized.length < 3 || isOrdinaryWordName(entry)) return;
     const firstWord = entry.normalized.split(" ", 1)[0];
     const group = byFirstWord.get(firstWord);
     if (group) group.push({ entry, order });
