@@ -33,8 +33,14 @@ function shutdown(signal: string) {
 process.on("SIGTERM", () => shutdown("SIGTERM"));
 process.on("SIGINT", () => shutdown("SIGINT"));
 
+let savedBeforeExit: Promise<void> | undefined;
+/** Runs once: after a crash the main loop may also reach its end while the crash handler saves. */
+function saveBeforeExit(): Promise<void> {
+  return (savedBeforeExit ??= saveOwnState());
+}
+
 /** Save what only this process knows, before it ends for any reason. */
-async function saveBeforeExit(): Promise<void> {
+async function saveOwnState(): Promise<void> {
   flushOpenRouterCallLog(Date.now(), true);
   await saveHeldAcknowledgements().catch((e) => logger.error("worker: held acknowledgement save failed", { error: String(e) }));
   await withDependencyTimeout("provider health flush", flushProviderHealth()).catch(() => undefined);
