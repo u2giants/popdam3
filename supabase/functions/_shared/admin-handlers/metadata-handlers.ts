@@ -6,6 +6,7 @@ import { err, json } from "../http.ts";
 import { okOrThrow } from "../db-result.ts";
 import { type Database, type TypedClient, typedServiceClient as serviceClient } from "../typed-client.ts";
 import { divisionName, type ParsedSku, parseSku } from "../sku-parser.ts";
+import { keepKnownDivision } from "../style-group-assignment.ts";
 import { deriveMetadataFromPath } from "../metadata-derivation.ts";
 import { loadAuthoritativeLicensingMaps, resolveAuthoritativeLicensing } from "../licensing-resolution.ts";
 
@@ -303,6 +304,7 @@ export async function handleReprocessAssetMetadata(body: Record<string, unknown>
         division_code: parsed.division_code,
         division_name: parsed.division_name,
       };
+      keepKnownDivision(skuFields, asset);
       for (const [k, v] of Object.entries(skuFields)) {
         const current = (asset as Record<string, unknown>)[k];
         if (current !== v) {

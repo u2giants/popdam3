@@ -41,3 +41,7 @@ it("still reads the usual shape without ColdLion", async () => {
 it("guesses no division when the ColdLion look-up fails", async () => {
   await expect(parseSku("ZZ128DYMM01_Mockup.png")).rejects.toThrow("mirror down");
 });
+
+it("leaves the division blank when ColdLion does not have the item", async () => {
+  expect(await parseSku("SFQ57DYMM01_Mockup.png")).toMatchObject({ sku: "SFQ57DYMM01", division_code: null, division_name: null });
+});

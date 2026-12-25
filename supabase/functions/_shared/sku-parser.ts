@@ -103,7 +103,8 @@ export interface ParsedSku {
   property_code: string; property_name: string | null;
   sku_sequence: string;
   product_category: string;
-  division_code: string; division_name: string;
+  /** Null when ColdLion does not have the item: a division is never guessed (popcre/shared-db#8411). */
+  division_code: string | null; division_name: string | null;
   is_licensed: boolean;
 }
 
@@ -180,21 +181,18 @@ export async function parseSku(filename: string, opts: { fileDate?: string | nul
   else if (FLOOR_MG01.has(mg01_code)) size_name = SIZE_FLOOR[size_code] ?? size_code;
   else if (GARDEN_MG01.has(mg01_code)) size_name = SIZE_GARDEN[size_code] ?? size_code;
 
-  // ColdLion scopes MG lookups by division. Infer it only for unknown items.
-  const division_code = era.division || (
-    WALL_MG01.has(mg01_code) || TABLETOP_MG01.has(mg01_code) || CLOCK_MG01.has(mg01_code) ? "CW001" :
-    STORAGE_MG01.has(mg01_code) || WORKSPACE_MG01.has(mg01_code) ||
-    FLOOR_MG01.has(mg01_code) || GARDEN_MG01.has(mg01_code) ? "SP001" : "EH001"
-  );
-  const division_name = divisionName(division_code);
+  const division_code = era.division || null;
+  const division_name = division_code && divisionName(division_code);
 
   const is_licensed = (division_code === "CW001" || division_code === "SP001") && licensor_code !== "ZZ";
   // Display names only, from the ColdLion mirror. A read failure must not fail the caller (scan ingest
   // calls this per file); authoritative licensing comes from the item mirror.
-  const [mg05, mg06] = await Promise.all([
-    getMgLookupOrEmpty("05", division_code),
-    getMgLookupOrEmpty("06", division_code),
-  ]);
+  const [mg05, mg06] = division_code
+    ? await Promise.all([
+      getMgLookupOrEmpty("05", division_code),
+      getMgLookupOrEmpty("06", division_code),
+    ])
+    : [{}, {}] as Record<string, string>[];
   // Return null when ColdLion has no mapping. Folder names are never used as a
   // licensing fallback.
   const licensor_name = mg05[licensor_code] ?? null;

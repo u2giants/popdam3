@@ -63,14 +63,23 @@ export function isStrayFile(fileSku: unknown, groupSku: string): boolean {
 /**
  * The item details a file supplies to its group. A file whose name has no item
  * number (a room picture, an old artwork) knows none of them and must not blank
- * the group's (#2512).
+ * the group's (#2512). Nor does a file whose item ColdLion does not have: its
+ * division is unknown (popcre/shared-db#8411).
  */
 export function itemDetailFields(skuFields: Record<string, unknown>): Record<string, unknown> {
   if (!skuFields.sku) return {};
   return Object.fromEntries(
     ["division", "mg01", "mg02", "mg03", "size"].flatMap((kind) => [`${kind}_code`, `${kind}_name`])
+      .filter((column) => skuFields.division_code || !column.startsWith("division"))
       .map((column) => [column, skuFields[column] ?? null]),
   );
+}
+
+/** A file read again keeps its division when ColdLion no longer answers for the same item. */
+export function keepKnownDivision(skuFields: Record<string, unknown>, existing: Record<string, unknown> | null): void {
+  if (skuFields.division_code || !skuFields.sku || existing?.sku !== skuFields.sku) return;
+  delete skuFields.division_code;
+  delete skuFields.division_name;
 }
 
 function sameValue(left: unknown, right: unknown): boolean {
