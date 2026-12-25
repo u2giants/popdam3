@@ -17,6 +17,7 @@
 
 import { assertModelInPool, ModelNotInPoolError } from "./model-pool-core.js";
 import { logger } from "./logger.js";
+import { fitVisionPage } from "./pdf-page-image.js";
 
 export const PDF_EXTRACTION_PROMPT = "Transcribe only text that is visually legible. Preserve reading order where possible. Do not infer, complete, correct, or invent unclear text. Omit unreadable text. Return only the transcription.";
 
@@ -218,7 +219,7 @@ async function callSelectedPdfAiVision(
   if (selectedMetaModel.startsWith("meta-direct/")) {
     if (!deps.directPdfVision) throw new PdfVisionRefusedError(deps.metaDirectUnavailableMessage);
     try {
-      return await deps.directPdfVision(pngBuffer, selectedMetaModel);
+      return await deps.directPdfVision(await fitVisionPage(pngBuffer), selectedMetaModel);
     } catch (err) {
       // 4xx = refused; 503 = eligibility could not be checked. 502 and network errors are outages.
       const status = (err as { status?: number }).status ?? 0;
