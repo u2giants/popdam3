@@ -111,13 +111,16 @@ describe("Windows agent runtime state", () => {
       expect(screen.queryByText("Installer needed")).not.toBeInTheDocument();
     });
 
-    it("shows Installer needed instead of Up to date when the runtime differs", async () => {
+    it.each([
+      { version: "2.1.0", build_sha: "abc1234", installer_needed: true },
+      { version: "2.0.0", build_sha: "def5678", installer_needed: false },
+    ])("shows Installer needed for a runtime mismatch on v$version", async (info) => {
       setRelease(RELEASE_ID);
       responses["get-latest-agent-build"] = build;
       responses["list-agents"] = {
         agents: [{
           id: "w1", name: "Render agent", type: "windows-render", status: "online",
-          version_info: { version: "2.1.0", build_sha: "abc1234", runtime_id: OTHER_ID, installer_needed: true },
+          version_info: { ...info, runtime_id: OTHER_ID },
         }],
       };
       show(<AgentStatusSection />);
