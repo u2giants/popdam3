@@ -1,24 +1,42 @@
+import { type ReactNode } from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";
+import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { call, toastError } = vi.hoisted(() => ({ call: vi.fn(), toastError: vi.fn() }));
+const { call, toastError, role } = vi.hoisted(() => ({
+  call: vi.fn(), toastError: vi.fn(), role: { isAdmin: true, isLoading: false },
+}));
+vi.mock("@/hooks/useIsAdmin", () => ({ useIsAdmin: () => role }));
 vi.mock("@/hooks/useAdminApi", () => ({ useAdminApi: () => ({ call }) }));
 vi.mock("sonner", () => ({ toast: { error: toastError } }));
 
+import { createQueryClient } from "@/lib/query-client";
 import { CHECK_FAILED_MESSAGE, useOperationLauncher } from "./useOperationLauncher";
 
 const jobs = (ops: Record<string, unknown>) => ({ config: { BULK_OPERATIONS: { value: ops } } });
 
+let client: QueryClient;
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <QueryClientProvider client={client}>{children}</QueryClientProvider>
+);
+const reads = () => call.mock.calls.filter(([action]) => action === "get-config").length;
+/** Answers reach the hook through zero-delay timers, so let those run too. */
+const wait = (ms: number) => act(async () => {
+  await vi.advanceTimersByTimeAsync(ms);
+  await vi.advanceTimersByTimeAsync(1);
+});
+
 async function request(opKey: string) {
   const start = vi.fn();
   const queue = vi.fn();
-  const { result } = renderHook(() => useOperationLauncher());
+  const { result } = renderHook(() => useOperationLauncher(), { wrapper });
   await act(async () => { await result.current.requestOp(opKey, "New job", start, queue); });
   return { result, start, queue };
 }
 
 describe("useOperationLauncher", () => {
   beforeEach(() => {
+    client = createQueryClient();
     call.mockReset();
     toastError.mockReset();
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -93,29 +111,62 @@ describe("useOperationLauncher", () => {
       "rebuild-style-groups": { status: "queued", queue_position: 10 },
       "embed-dam-search": { status: "queued", queue_position: 20 },
     }));
-    const { result } = renderHook(() => useOperationLauncher());
+    const { result } = renderHook(() => useOperationLauncher(), { wrapper });
     await waitFor(() => expect(result.current.queuedItems.map(([key]) => key))
       .toEqual(["rebuild-style-groups", "embed-dam-search", "erp-classify"]));
   });
 
-  it("refreshes the queue every five seconds, keeps it when a refresh fails, and stops when closed", async () => {
+  it("follows the queue every three seconds while a job is queued, keeps the list when a read fails, and slows to 30 seconds when none is queued", async () => {
     vi.useFakeTimers();
     call.mockResolvedValueOnce(jobs({ "erp-classify": { status: "queued" } }));
-    const { result, unmount } = renderHook(() => useOperationLauncher());
-    await act(() => vi.advanceTimersByTimeAsync(0));
+    const { result, unmount } = renderHook(() => useOperationLauncher(), { wrapper });
+    await wait(0);
     expect(result.current.queuedItems).toHaveLength(1);
 
     call.mockRejectedValueOnce(new Error("offline"));
-    await act(() => vi.advanceTimersByTimeAsync(5000));
+    await wait(3000);
     expect(result.current.queuedItems).toHaveLength(1);
 
     call.mockResolvedValueOnce(jobs({}));
-    await act(() => vi.advanceTimersByTimeAsync(5000));
+    await wait(3000);
     expect(result.current.queuedItems).toHaveLength(0);
-    expect(call).toHaveBeenCalledTimes(3);
+    expect(reads()).toBe(3);
+
+    await wait(29_000);
+    expect(reads()).toBe(3);
+    await wait(1000);
+    expect(reads()).toBe(4);
 
     unmount();
-    await vi.advanceTimersByTimeAsync(20000);
-    expect(call).toHaveBeenCalledTimes(3);
+    await wait(120_000);
+    expect(reads()).toBe(4);
+  });
+
+  it("reads again before starting, even when the shared answer is only a second old", async () => {
+    vi.useFakeTimers();
+    call.mockResolvedValue(jobs({}));
+    const { result } = renderHook(() => useOperationLauncher(), { wrapper });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    const before = reads();
+
+    const start = vi.fn();
+    await act(async () => { await result.current.requestOp("ai-tag-all", "New job", start, vi.fn()); });
+    expect(reads()).toBe(before + 1);
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not start when the newer read shows a job running in the lane", async () => {
+    vi.useFakeTimers();
+    call.mockResolvedValue(jobs({}));
+    const { result } = renderHook(() => useOperationLauncher(), { wrapper });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+
+    call.mockResolvedValue(jobs({ "ai-tag-untagged": { status: "running" } }));
+    const start = vi.fn();
+    await act(async () => { await result.current.requestOp("ai-tag-all", "New job", start, vi.fn()); });
+    expect(start).not.toHaveBeenCalled();
+    expect(result.current.conflictState?.activeOpKey).toBe("ai-tag-untagged");
   });
 });

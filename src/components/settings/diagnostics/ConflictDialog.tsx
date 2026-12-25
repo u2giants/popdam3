@@ -1,8 +1,9 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { bulkOperationsQuery, useSaveBulkOperation } from "@/hooks/useBulkOperations";
 import { useAdminApi } from "@/hooks/useAdminApi";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import type { OperationState } from "@/hooks/usePersistentOperation";
 
 export interface ConflictState {
   isOpen: boolean;
@@ -21,6 +22,8 @@ interface ConflictDialogProps {
 
 export function ConflictDialog({ state, onClose }: ConflictDialogProps) {
   const { call } = useAdminApi();
+  const queryClient = useQueryClient();
+  const save = useSaveBulkOperation();
 
   return (
     <Dialog open={state?.isOpen ?? false} onOpenChange={(o) => !o && onClose()}>
@@ -37,21 +40,17 @@ export function ConflictDialog({ state, onClose }: ConflictDialogProps) {
             onClick={async () => {
               if (!state) return;
               try {
-                const res = await call("get-config", { keys: ["BULK_OPERATIONS"] });
-                const ops = (res?.config?.BULK_OPERATIONS?.value ?? res?.config?.BULK_OPERATIONS) as Record<string, OperationState>;
-                if (ops[state.activeOpKey]) {
-                  ops[state.activeOpKey] = {
-                    ...ops[state.activeOpKey],
+                // A fresh read, never the shared answer as it stands: this pauses a running job.
+                const ops = await queryClient.fetchQuery({ ...bulkOperationsQuery(call), staleTime: 0 });
+                const active = ops[state.activeOpKey];
+                if (active) {
+                  await save(state.activeOpKey, {
+                    ...active,
                     status: "interrupted",
                     interruption_reason_code: "user_stop",
                     error: `Paused to run ${state.newOpName}`,
                     updated_at: new Date().toISOString(),
-                  };
-                  await call("update-bulk-op", {
-                    op_key: state.activeOpKey,
-                    op_state: ops[state.activeOpKey],
-                    expected_revision: ops[state.activeOpKey].state_revision,
-                  });
+                  }, active.state_revision);
                 }
               } catch {
                 toast.error("Could not pause the active operation");
