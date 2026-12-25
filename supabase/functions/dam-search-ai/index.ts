@@ -1,4 +1,6 @@
 import { requiredEnv } from "../_shared/env.ts";
+import { logger } from "../_shared/logger.ts";
+import { setRequestAction } from "../_shared/request-context.ts";
 import { isLiveName } from "../_shared/retired-labels.ts";
 import { createClient } from "../_shared/supabase-js.ts";
 import { corsServe, err, json } from "../_shared/http.ts";
@@ -116,7 +118,7 @@ async function rebuildSpellingNames(signal: AbortSignal): Promise<string[]> {
     value: { built_at: new Date().toISOString(), names },
     updated_at: new Date().toISOString(),
   });
-  if (error) console.error("spelling names not saved:", error.code);
+  if (error) logger.error("Spelling names not saved", { error });
   return names;
 }
 
@@ -127,12 +129,12 @@ async function rebuildSpellingNames(signal: AbortSignal): Promise<string[]> {
 async function spellingNames(signal: AbortSignal): Promise<string[]> {
   const { data, error } = await typedServiceClient().from("admin_config").select("value")
     .eq("key", SPELLING_NAMES_KEY).abortSignal(signal).maybeSingle();
-  if (error) console.error("saved spelling names not read, loading them from their tables:", error.code);
+  if (error) logger.error("Saved spelling names not read; loading them from their tables", { error });
   const saved = unwrapConfigValue(data?.value) as { built_at?: string; names?: unknown } | null;
   if (!Array.isArray(saved?.names)) return await rebuildSpellingNames(signal);
   if (!saved.built_at || Date.now() - Date.parse(saved.built_at) > VOCABULARY_TTL_MS) {
     const refresh = rebuildSpellingNames(AbortSignal.timeout(30_000)).catch((error) => {
-      console.error("spelling name refresh failed", error instanceof Error ? error.message : error);
+      logger.error("Spelling name refresh failed", { error });
     });
     (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime?.waitUntil(refresh);
   }
@@ -163,13 +165,13 @@ function licensorNames(): Promise<LicensorName[]> {
         typeof row[idKey] === "string" && typeof row[nameKey] === "string" ? [{ id: row[idKey] as string, name: row[nameKey] as string }] : []
       );
     // A failed alias read keeps the canonical names: scoping by name still works.
-    if (aliases.error) console.error("licensor alias read failed; scoping by canonical names only", aliases.error.message);
+    if (aliases.error) logger.error("Licensor alias read failed; scoping by canonical names only", { error: aliases.error });
     const names = [...rows(licensors.data, "id", "name"), ...(aliases.error ? [] : rows(aliases.data, "licensor_id", "alias"))];
     // Never keep an empty answer for the hour: the next search reads again.
     if (names.length === 0) licensorCache = null;
     return names;
   })().catch((error) => {
-    console.error("licensor names read failed; searching without licensor scope", error instanceof Error ? error.message : error);
+    logger.error("Licensor names read failed; searching without licensor scope", { error });
     licensorCache = null;
     return [];
   });
@@ -356,7 +358,7 @@ export function textLegSettings(
   result: { data?: { key: string; value: unknown }[] | null; error?: unknown },
 ): { on: boolean; model: string | null; minScore: number; margin: number } | null {
   if (result.error) {
-    console.error("SEARCH_TEXT_LEG_MODE read failed; failing closed");
+    logger.error("SEARCH_TEXT_LEG_MODE read failed; failing closed", { error: result.error });
     return null;
   }
   const rows = Array.isArray(result.data) ? result.data : [];
@@ -367,7 +369,7 @@ export function textLegSettings(
   const on = read(SEARCH_TEXT_LEG_MODE_KEY)?.toLowerCase() === "on";
   const model = read(SEARCH_TEXT_EMBEDDING_MODEL_KEY) || null;
   if (on && !model) {
-    console.error("SEARCH_TEXT_LEG_MODE is on but SEARCH_TEXT_EMBEDDING_MODEL is unset");
+    logger.error("SEARCH_TEXT_LEG_MODE is on but SEARCH_TEXT_EMBEDDING_MODEL is unset");
     return null;
   }
   const unit = (key: string, fallback: number) => {
@@ -384,7 +386,7 @@ const newQueryEmbedder = () =>
       const attempt = async (): Promise<BatchEmbedOutcome> => {
         const base = Deno.env.get("TEXT_EMBED_URL");
         if (!base) {
-          console.error("TEXT_EMBED_URL is not configured; semantic leg skipped");
+          logger.error("Text embed URL is not configured; semantic leg skipped");
           return { status: "failed" };
         }
         const key = Deno.env.get("TEXT_EMBED_KEY") ?? "";
@@ -400,7 +402,7 @@ const newQueryEmbedder = () =>
           });
           if (res.status === 404 || res.status === 405) return { status: "absent" };
           if (!res.ok) {
-            console.error(`text-embed batch failed: HTTP ${res.status}`);
+            logger.error("Text embed batch failed", { http_status: res.status });
             return { status: "failed" };
           }
           const payload = await res.json() as {
@@ -417,14 +419,12 @@ const newQueryEmbedder = () =>
             !payload.ok || !Array.isArray(payload.vectors) || payload.vectors.length !== texts.length ||
             payload.vectors.some((v) => !Array.isArray(v) || v.length !== SIGLIP2_DIM)
           ) {
-            console.error(
-              `text-embed batch returned bad vectors count=${payload.vectors?.length ?? 0} texts=${texts.length}`,
-            );
+            logger.error("Text embed batch returned bad vectors", { count: payload.vectors?.length ?? 0, text_count: texts.length });
             return { status: "failed" };
           }
           if (payload.model && payload.model !== SIGLIP2_MODEL) {
             queryEmbedder = newQueryEmbedder();
-            console.error(`text-embed model mismatch: ${payload.model}`);
+            logger.error("Text embed model mismatch", { model: payload.model });
             return { status: "failed" };
           }
           // popdam3#1037 Step 6: text-meaning vectors ride the same call. A malformed set is
@@ -433,7 +433,7 @@ const newQueryEmbedder = () =>
             payload.text_vectors.every((v) => Array.isArray(v) && v.length === TEXT_MEANING_DIM) &&
             typeof payload.text_model === "string" && payload.text_model.length > 0;
           if (payload.text_vectors !== undefined && !textOk) {
-            console.error(`text-embed batch returned bad text vectors count=${payload.text_vectors?.length ?? 0}`);
+            logger.error("Text embed batch returned bad text vectors", { count: payload.text_vectors?.length ?? 0 });
           }
           // Why the text vectors are absent: only the service's known values are logged; anything else is "unknown".
           const textMissing: TextMissing | null = textOk ? null : {
@@ -447,7 +447,7 @@ const newQueryEmbedder = () =>
             ...(textMissing ? { textMissing } : {}),
           };
         } catch (e) {
-          console.error("text-embed batch call failed", e instanceof Error ? e.message : e);
+          logger.error("Text embed batch call failed", { error: e });
           return { status: "failed" };
         }
       };
@@ -459,7 +459,7 @@ const newQueryEmbedder = () =>
       const attempt = async (): Promise<number[] | null> => {
         const base = Deno.env.get("TEXT_EMBED_URL");
         if (!base) {
-          console.error("TEXT_EMBED_URL is not configured; semantic leg skipped");
+          logger.error("Text embed URL is not configured; semantic leg skipped");
           return null;
         }
         const key = Deno.env.get("TEXT_EMBED_KEY") ?? "";
@@ -474,7 +474,7 @@ const newQueryEmbedder = () =>
             signal: AbortSignal.timeout(4000),
           });
           if (!res.ok) {
-            console.error(`text-embed failed: HTTP ${res.status}`);
+            logger.error("Text embed failed", { http_status: res.status });
             return null;
           }
           const payload = await res.json() as {
@@ -484,17 +484,17 @@ const newQueryEmbedder = () =>
             vector?: number[];
           };
           if (!payload.ok || !Array.isArray(payload.vector) || payload.vector.length !== SIGLIP2_DIM) {
-            console.error(`text-embed returned bad vector dim=${payload.vector?.length ?? 0}`);
+            logger.error("Text embed returned bad vector", { dim: payload.vector?.length ?? 0 });
             return null;
           }
           if (payload.model && payload.model !== SIGLIP2_MODEL) {
             queryEmbedder = newQueryEmbedder();
-            console.error(`text-embed model mismatch: ${payload.model}`);
+            logger.error("Text embed model mismatch", { model: payload.model });
             return null;
           }
           return payload.vector;
         } catch (e) {
-          console.error("text-embed call failed", e instanceof Error ? e.message : e);
+          logger.error("Text embed call failed", { error: e });
           return null;
         }
       };
@@ -517,7 +517,7 @@ function stepTimer() {
   let variantsCount: number | undefined;
   function log(status: number) {
     steps.total = performance.now() - started;
-    console.log(JSON.stringify({ event: "dam_search_timing", status, steps, variants_count: variantsCount }));
+    logger.info("search timing", { event: "dam_search_timing", status, steps, variants_count: variantsCount });
   }
   return {
     setVariantsCount(count: number) {
@@ -563,6 +563,7 @@ async function handleRequest(req: Request, requestSignal: AbortSignal): Promise<
 
   const body = await req.json().catch(() => ({})) as Record<string, unknown>;
   const action = typeof body.action === "string" ? body.action : "search";
+  setRequestAction(action);
 
   if (action === "search-modes") {
     if (auth.serviceRole) return err("A user session is required", 403);
@@ -662,7 +663,7 @@ async function handleRequest(req: Request, requestSignal: AbortSignal): Promise<
     if (!(await auth.isAdmin())) return err("Admin authorization required", 403);
     const { data, error } = await typedServiceClient().rpc("get_search_embedding_health");
     if (error) {
-      console.error("search embedding health failed", error.message);
+      logger.error("Search embedding health failed", { error });
       return err("Search health unavailable", 503);
     }
     return json({ ok: true, health: data });
@@ -815,7 +816,7 @@ async function handleRequest(req: Request, requestSignal: AbortSignal): Promise<
         // Owner D1 (#1037): a search that names a character shows only products that contain it,
         // from every leg; one that names a property scopes picture-only matches to it.
         if (!namedScope) {
-          console.error("DAM named search scope unavailable");
+          logger.error("DAM named search scope unavailable");
           return err("Search unavailable", 503);
         }
         const embeddings = embedded?.vectors ?? null;
@@ -853,15 +854,14 @@ async function handleRequest(req: Request, requestSignal: AbortSignal): Promise<
             const meaning = embedded?.textVectors.get(variant) ?? null;
             if (!meaning) {
               const missing = embedded?.textMissing;
-              console.error(
-                `text-meaning vector missing for a required variant; failing the search (reason=${missing?.reason ?? "unknown"}, took_ms=${
-                  missing?.tookMs ?? "unknown"
-                })`,
-              );
+              logger.error("Text-meaning vector missing for a required variant; failing the search", {
+                reason: missing?.reason ?? "unknown",
+                took_ms: missing?.tookMs ?? "unknown",
+              });
               return err("Search unavailable", 503);
             }
             if (meaning.model !== textLeg.model) {
-              console.error(`text-meaning model mismatch: service ${meaning.model} vs stored ${textLeg.model}`);
+              logger.error("Text-meaning model mismatch", { service_model: meaning.model, stored_model: textLeg.model });
               return err("Search unavailable", 503);
             }
             variantTextEmbeddings.set(variant, meaning.vector);
@@ -903,7 +903,7 @@ async function handleRequest(req: Request, requestSignal: AbortSignal): Promise<
             });
           let { data, error } = await timer.time("search_rpc", invoke);
           if (error) {
-            console.error(`search_dam_documents variant "${variant}" failed; retrying once`, error.message);
+            logger.error("search_dam_documents variant failed; retrying once", { error });
             ({ data, error } = await timer.time("search_rpc_retry", invoke));
           }
           return { data, error };
@@ -936,7 +936,7 @@ async function handleRequest(req: Request, requestSignal: AbortSignal): Promise<
             });
           let { data, error } = await timer.time("search_rpc", invoke);
           if (error) {
-            console.error("search_dam_documents_multi failed; retrying once", error.message);
+            logger.error("search_dam_documents_multi failed; retrying once", { error });
             ({ data, error } = await timer.time("search_rpc_retry", invoke));
           }
           return { data, error };

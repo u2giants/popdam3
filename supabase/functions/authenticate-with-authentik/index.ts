@@ -17,6 +17,7 @@
  *   6. Frontend calls supabase.auth.verifyOtp({ token_hash, type: 'email' })
  */
 
+import { logger } from "../_shared/logger.ts";
 import { requiredEnv } from "../_shared/env.ts";
 import { createClient } from "../_shared/supabase-js.ts";
 import type { Database } from "../_shared/typed-client.ts";
@@ -96,7 +97,7 @@ corsServe(async (req) => {
   for (let page = 1;; page++) {
     const { data, error } = await admin.auth.admin.listUsers({ page, perPage: USERS_PER_PAGE });
     if (error) {
-      console.error("authentik: account lookup failed", error.message);
+      logger.error("Authentik account lookup failed", { error });
       return err("Failed to look up the account", 500);
     }
     for (const user of data.users) {
@@ -123,7 +124,7 @@ corsServe(async (req) => {
       },
     });
     if (error || !data.user) {
-      console.error("authentik: account not created", error?.message);
+      logger.error("Authentik account not created", { error: error ?? undefined });
       return refuse();
     }
     accountId = data.user.id;
@@ -138,7 +139,7 @@ corsServe(async (req) => {
     return err(`Failed to generate session: ${linkErr?.message ?? "no token"}`, 500);
   }
   if (linkData.user?.id !== accountId) {
-    console.error("authentik: session was generated for a different account");
+    logger.error("Authentik session belongs to a different account");
     return refuse();
   }
 

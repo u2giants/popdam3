@@ -3,6 +3,7 @@
  * Decrypts AES-256-GCM keys sealed by `u2giants/central_admin` using Web Crypto.
  */
 
+import { logger } from "./logger.ts";
 import type { TypedClient } from "./typed-client.ts";
 import type { CentralPoolRow } from "./central-pool.ts";
 
@@ -179,7 +180,7 @@ export async function loadCentralPopdamKeys(db: TypedClient): Promise<CentralKey
     if (error) throw new Error(error.message);
     runtime = data && typeof data === "object" ? data as SharedAiRuntimePayload : null;
   } catch (e) {
-    console.error("shared-ai-config: get_app_ai_runtime_config('popdam') failed", e instanceof Error ? e.message : String(e));
+    logger.error("Could not read the central PopDAM AI config", { error: e });
     for (const p of CENTRAL_PROVIDER_IDS) status[p] = "rpc_failed";
     return { keys, status, updatedAt, runtime: null };
   }
@@ -200,11 +201,11 @@ export async function loadCentralPopdamKeys(db: TypedClient): Promise<CentralKey
       }
     } catch (e) {
       if (provider in status) status[provider as CentralProviderId] = "unseal_failed";
-      console.error(`shared-ai-config: failed to unseal central ${provider} key`, e instanceof Error ? e.message : String(e));
+      logger.error("Could not unseal a central PopDAM AI key", { provider, error: e });
     }
   }
   for (const p of CENTRAL_PROVIDER_IDS) {
-    if (status[p] !== "ok") console.error(centralKeyError(p, status[p]));
+    if (status[p] !== "ok") logger.error("Central PopDAM AI key unavailable", { provider: p, status: status[p] });
   }
   return { keys, status, updatedAt, runtime };
 }
