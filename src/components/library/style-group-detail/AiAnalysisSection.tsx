@@ -16,12 +16,12 @@ export function AiAnalysisSection({ detailAsset, aiTagging, handleAiTag }: AiAna
       <SectionLabel>
         <span
           className="flex items-center gap-1.5"
-          title={(detailAsset as any).ai_model ? `Model: ${(detailAsset as any).ai_model}${(detailAsset as any).ai_tagged_at ? ` · Tagged ${format(new Date((detailAsset as any).ai_tagged_at), "MMM d, yyyy HH:mm")}` : ""}` : undefined}
+          title={detailAsset.ai_model ? `Model: ${detailAsset.ai_model}${detailAsset.ai_tagged_at ? ` · Tagged ${format(new Date(detailAsset.ai_tagged_at), "MMM d, yyyy HH:mm")}` : ""}` : undefined}
         >
           <Sparkles className="h-3 w-3" /> AI Analysis · This file
-          {(detailAsset as any).ai_model && (
-            <span className="normal-case font-normal tracking-normal text-[10px] truncate max-w-[120px]" title={(detailAsset as any).ai_model}>
-              {(detailAsset as any).ai_model.split("/").pop()}
+          {detailAsset.ai_model && (
+            <span className="normal-case font-normal tracking-normal text-[10px] truncate max-w-[120px]" title={detailAsset.ai_model}>
+              {detailAsset.ai_model.split("/").pop()}
             </span>
           )}
         </span>
