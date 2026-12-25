@@ -32,6 +32,7 @@ The session closed four issues about character links: https://github.com/u2giant
 - The rule is recorded in https://github.com/u2giants/popdam3/blob/main/docs/SCHEMA.md, section 2.6 (added by the same pull request as this file).
 - **Not started:** finding out whether such files get their links once they join a product. Nothing is half-done.
 - Nine rows remain in the interim table on purpose. They go when https://github.com/popcre/shared-db/issues/8187 drops the table.
+- **Not started, no owner:** https://github.com/popcre/shared-db/issues/8187 (ready: retire the interim table) and https://github.com/popcre/shared-db/issues/8188 (two licensors have no character records, so their files cannot get links). Each issue holds its full brief. Load the `shared-db-change` skill first.
 
 ## 4. What did not work
 
