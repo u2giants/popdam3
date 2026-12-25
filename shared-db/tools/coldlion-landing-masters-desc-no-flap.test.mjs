@@ -48,6 +48,8 @@ test("loader logs slot history on code change only and never blanks a known labe
   const sql = buildMasterLoadSql({ loads: [], itemSlots: [], affectedItemGrains: [] });
   assert.match(sql, /where t\.company_code is null or t\.mg_code is distinct from s\.mg_code;/);
   assert.match(sql, /mg_desc=coalesce\(excluded\.mg_desc, coldlion\.item_merch_group\.mg_desc\)/);
+  // #8158: the same null-safe comparison decides whether the row is written at all.
+  assert.match(sql, /is distinct from \(excluded\.mg_code, coalesce\(excluded\.mg_desc, coldlion\.item_merch_group\.mg_desc\), excluded\.source_hash\);/);
 });
 
 test("header change predicate ignores the hash-policy change and description-only differences", () => {
