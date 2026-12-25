@@ -18,8 +18,14 @@ it.each([
   const sku = file.split("_")[0];
   items.known.add(sku);
   expect(await parseSku(file)).toMatchObject({
-    sku, size_code: size, licensor_code: licensor, property_code: property, sku_sequence: "01",
-    division_code: "CW001", division_name: "POP", is_licensed: true,
+    sku,
+    size_code: size,
+    licensor_code: licensor,
+    property_code: property,
+    sku_sequence: "01",
+    division_code: "CW001",
+    division_name: "POP",
+    is_licensed: true,
   });
 });
 

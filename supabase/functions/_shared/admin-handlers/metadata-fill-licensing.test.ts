@@ -133,9 +133,13 @@ describe("fillMissingLicensing", () => {
   it("promotes only confirmed files and fills a later property on a second pass", async () => {
     const rows = [asset(1, { is_licensed: false }), asset(2, { is_licensed: false })];
     const { db } = fakeDb(rows);
-    const first = await fillMissingLicensing({}, db, deps((file) => file === "F1.tif"
-      ? { ...full, property_id: null, property_name: null, unresolved_property: true }
-      : { is_licensed: false, licensor_id: null }));
+    const first = await fillMissingLicensing(
+      {},
+      db,
+      deps((file) =>
+        file === "F1.tif" ? { ...full, property_id: null, property_name: null, unresolved_property: true } : { is_licensed: false, licensor_id: null }
+      ),
+    );
     expect(first).toMatchObject({ updated: 1, unresolved_property: 1 });
     expect(rows[0]).toMatchObject({ is_licensed: true, licensor_id: "L", property_id: null });
     expect(rows[1].is_licensed).toBe(false);
