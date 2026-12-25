@@ -1,7 +1,7 @@
 ---
 summary: "Issue 2110 plan, architecture review rank 7 of 8. Correct the guides and one screen that describe parts that no longer exist. Read its STATUS first."
 kind: plan
-status: open
+status: done
 read-when: Implementing issue 2110, or changing the code its section 5 names
 ---
 
@@ -21,14 +21,14 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Correct the Style Group guides | ⬜ open | lead-only | none yet |
-| 2 | Correct the list of server functions | ⬜ open | helper-ok | none yet |
-| 3 | Sweep the other guides | ⬜ open | helper-ok | none yet |
-| 4 | Correct the screen | ⬜ open | helper-ok | none yet |
-| 5 | Add one small check | ⬜ open | helper-ok | none yet |
-| 6 | Prove it live | ⬜ open | lead-only | none yet |
+| 1 | Correct the Style Group guides | ✅ done | lead-only | December 24, 2026: [#2281](https://github.com/u2giants/popdam3/pull/2281) (`c1a4f65d8`) |
+| 2 | Correct the list of server functions | ✅ done | helper-ok | December 24, 2026: [#2281](https://github.com/u2giants/popdam3/pull/2281) (`c1a4f65d8`). `ai-tag` is not deployed; `bulk-job-runner` and `erp-sync` still are, and removing them is a separate decision |
+| 3 | Sweep the other guides | ✅ done | helper-ok | December 24, 2026: [#2281](https://github.com/u2giants/popdam3/pull/2281) (`c1a4f65d8`); its text lists each mention that stays and why. Two review notes corrected in the pull request that carries this row |
+| 4 | Correct the screen | ✅ done | helper-ok | December 24, 2026: [#2282](https://github.com/u2giants/popdam3/pull/2282) (`d76325639`), live at 11:33 PM EST |
+| 5 | Add one small check | ✅ done | helper-ok | December 24, 2026: `src/test/edge-function-guide.test.ts` in [#2281](https://github.com/u2giants/popdam3/pull/2281) (`c1a4f65d8`); it fails when the guide names a function that has no folder |
+| 6 | Prove it live | ✅ done | lead-only | December 25, 2026, 1:00 to 1:53 AM EST, live version `4501c78f2`: the nightly rebuild moved through all four steps in order, matching the worker's log. Screenshots in [docs/verification/issue-2110-rebuild-steps](../verification/issue-2110-rebuild-steps/), times on the issue |
 
-- [ ] live proof
+- [x] live proof
 
 ## 1. The goal
 
@@ -195,11 +195,11 @@ N/A: guides and labels only.
 
 **Done when:**
 
-- [ ] Every statement listed in section 5 is corrected or shown to be right.
-- [ ] The rebuild's steps appear in their real order.
-- [ ] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
-- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
-- [ ] This STATUS table and any guide the change makes stale are updated.
+- [x] Every statement listed in section 5 is corrected or shown to be right.
+- [x] The rebuild's steps appear in their real order.
+- [x] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
+- [x] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
+- [x] This STATUS table and any guide the change makes stale are updated.
 
 **Risks:** Low. A wrong correction would mislead as the old text did, so each one names its source.
 
