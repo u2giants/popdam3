@@ -1,10 +1,12 @@
-/** Issue 2188: runs the real worker program against a stand-in database and stops it. */
+/** Issue 2188: runs the real worker program against a stand-in database, then stops or breaks it. */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
+import { createHash } from "node:crypto";
+import type { OpState } from "./types.js";
 
 /** Loaded before the worker: no request leaves this computer, and the test can trigger events inside it. */
 const PRELOAD = `data:text/javascript,${encodeURIComponent(`
@@ -13,6 +15,12 @@ const PRELOAD = `data:text/javascript,${encodeURIComponent(`
     ? realFetch(input, init) : Promise.reject(new Error("blocked by the test"));
   process.on("message", (message) => {
     if (message === "stop") process.emit("SIGTERM", "SIGTERM");
+    if (message === "throw") setTimeout(() => { throw new Error("test fault"); });
+    if (message.recording) import(message.module).then((submission) => {
+      submission.saveAcceptedAcknowledgement(message.recording, () => new Promise(() => {}), async () => null);
+      setTimeout(() => { throw new Error("test fault"); });
+    });
+    if (message === "reject") Promise.reject(new Error("test rejection"));
   });
   process.channel?.unref();
 `)}`;
@@ -20,7 +28,7 @@ const PRELOAD = `data:text/javascript,${encodeURIComponent(`
 type Beat = { status: string; instance?: string; updated_at: string };
 
 async function startWorker(t: TestContext, initial: Beat | null = null) {
-  const state = { beat: initial, beats: [] as string[] };
+  const state = { beat: initial, beats: [] as string[], saves: [] as Array<{ p_op_key: string; p_op_state: OpState; p_expected_revision: number }> };
   const server = createServer((request, response) => {
     let body = "";
     request.on("data", (chunk) => { body += chunk; });
@@ -33,6 +41,13 @@ async function startWorker(t: TestContext, initial: Beat | null = null) {
       }
       const asked = heartbeat && request.method === "GET" && url.searchParams.get("key") === "eq.WORKER_HEARTBEAT";
       response.writeHead(200, { "Content-Type": "application/json" });
+      if (url.pathname.endsWith("/rpc/update_bulk_operation")) {
+        const save = JSON.parse(body);
+        state.saves.push(save);
+        const operation = { ...save.p_op_state, state_revision: save.p_expected_revision + 1 };
+        response.end(JSON.stringify({ ok: true, reason: "saved", operation, state_revision: operation.state_revision, lease_receipt_issued: false, provider_batch_id: operation.external_job.provider_batch_id }));
+        return;
+      }
       response.end(JSON.stringify(asked && state.beat ? [{ value: state.beat }] : []));
     });
   });
@@ -85,4 +100,51 @@ test("a new worker stopped while it waits leaves the previous worker's record al
   worker.child.send("stop");
   assert.equal(await worker.exited, 0);
   assert.deepEqual(worker.state.beats, []);
+});
+
+test("an uncaught exception is logged and the worker exits for a restart", async (t) => {
+  const worker = await startWorker(t);
+  await worker.until(() => worker.state.beats.includes("running"), "first heartbeat");
+  worker.child.send("throw");
+  assert.equal(await worker.exited, 1);
+  assert.match(worker.output(), /uncaught exception; restarting","error":"test fault"/);
+  assert.equal(worker.state.beats.at(-1), "stopped", "the restarted worker need not wait");
+});
+
+test("a crash while waiting leaves the previous worker's record alone", async (t) => {
+  const worker = await startWorker(t, { status: "running", instance: "previous", updated_at: new Date().toISOString() });
+  await worker.logged("waiting for the previous worker");
+  worker.child.send("throw");
+  assert.equal(await worker.exited, 1);
+  assert.deepEqual(worker.state.beats, []);
+});
+
+test("a rejected promise is logged and the worker keeps running", async (t) => {
+  const worker = await startWorker(t);
+  await worker.logged("polling loop started");
+  worker.child.send("reject");
+  await worker.logged("test rejection");
+  worker.child.send("stop");
+  assert.equal(await worker.exited, 0, "it was still running and stopped normally");
+});
+
+test("a crash while an accepted paid batch is being recorded still records it, once", async (t) => {
+  const worker = await startWorker(t);
+  await worker.logged("polling loop started");
+  const leaseToken = "test-receipt";
+  const job = {
+    provider: "meta-responses", phase: "submitting", model: "model", submission_owner: "owner",
+    lease_proof: createHash("md5").update(leaseToken).digest("hex"),
+    lease_claimed_at: new Date().toISOString(), lease_expires_at: new Date(Date.now() + 60_000).toISOString(),
+    items: [{ custom_id: "one", asset_id: "one", status: "prepared" }],
+  };
+  const claimed = { status: "running", run_id: "run", cursor: 4, started_at: "start", state_revision: 10, params: {}, progress: {}, external_job: job };
+  const submitted = { ...claimed, external_job: { ...job, phase: "pending", provider_batch_id: "accepted-id" } };
+  worker.child.send({
+    module: new URL("./operation-submission.ts", import.meta.url).href,
+    recording: { opKey: "paid-job", owner: "owner", leaseToken, claimed, submitted, attempts: 0 },
+  });
+  assert.equal(await worker.exited, 1);
+  assert.deepEqual(worker.state.saves.map((save) => [save.p_op_key, save.p_op_state.external_job?.provider_batch_id]), [["paid-job", "accepted-id"]]);
+  assert.match(worker.output(), /held provider acknowledgement at exit","opKey":"paid-job","saved":true/);
 });
