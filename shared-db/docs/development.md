@@ -168,6 +168,14 @@ wholly inside `{crm, pim, dam, plm}` (and documents), you may use
 `scripts/check-self-service-additive-lane.mjs`. Anything else stays on the
 conservative path.
 
+### A rule added `NOT VALID` needs its second step (issue #8165)
+
+`NOT VALID` avoids a long lock, but existing rows are not checked. Within 14 days: count the rows that
+break the rule on production and preview, repair them with the originals saved in `archive`, then add
+a migration with `alter table ... validate constraint ...`. It does not block reads or writes, and does
+nothing where the rule is already verified. `supabase/tests/no_unvalidated_constraints_contracts.sql`
+warns about older ones. A test that replays an old migration may need the same `validate` line.
+
 ### Migrations touching `dflow.*`: production intentionally has no `dflow` (issue #6325)
 
 `dflow` is the **non-production** DesignFlow app schema (ephemeral CI replay,
