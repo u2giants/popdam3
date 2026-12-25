@@ -33,14 +33,17 @@ beforeEach(() => {
   setting = withList;
 });
 
-function run(files: unknown[], answer: unknown = coldLion, checked = files.length, writeError: { message: string } | null = null) {
-  const writes: Array<{ updates: Record<string, unknown>; ids: string[]; guards: unknown[] }> = [];
+function run(files: unknown[], answer: unknown = coldLion, checked = files.length, writeError: { message: string } | null = null, groups: unknown[] = []) {
+  const writes: Array<{ table: string; updates: Record<string, unknown>; ids: string[]; guards: unknown[] }> = [];
   const db = {
-    rpc: async () => ({ data: [{ checked, last_id: id(9), files }], error: null }),
+    rpc: async (_: string, { query_text }: { query_text: string }) => ({
+      data: [query_text.includes("public.style_groups g") ? { checked: groups.length, last_id: null, files: groups } : { checked, last_id: id(9), files }],
+      error: null,
+    }),
     from: (table: string) =>
       table === "admin_config" ? { select: () => ({ eq: () => ({ maybeSingle: async () => setting }) }) } : ({
         update: (updates: Record<string, unknown>) => {
-          const write = { updates, ids: [] as string[], guards: [] as unknown[] };
+          const write = { table, updates, ids: [] as string[], guards: [] as unknown[] };
           const chain = {
             in: (_: string, ids: string[]) => (write.ids = ids, chain),
             eq: (c: string, v: unknown) => (write.guards.push([c, v]), chain),
@@ -101,6 +104,17 @@ describe("files follow ColdLion", () => {
     expect(writes.map((write) => write.ids)).toEqual([[id(2)]]);
     setting = { data: null, error: null };
     await expect(run([file(1)]).result).rejects.toThrow("leave_alone");
+  });
+
+  it("corrects a group that no file of its own decides, after the last page and without its division", async () => {
+    const groups = [file(5, { division_code: null }), file(6, { sku: "LEFT12ALONE" })];
+    const { writes, result } = run([], coldLion, 3, null, groups);
+    expect(await result).toMatchObject({ done: true, updated: 1 });
+    expect(writes).toMatchObject([{ table: "style_groups", ids: [id(5)], updates: { property_id: "minnie", is_licensed: true } }]);
+    expect(writes[0].updates).not.toHaveProperty("division_code");
+    const full = run([], coldLion, 500, null, groups);
+    await full.result;
+    expect(full.writes).toHaveLength(0);
   });
 
   it("refuses a cursor that is not a file id", () => {

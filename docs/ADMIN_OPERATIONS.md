@@ -246,7 +246,9 @@ item. The nightly Style Group rebuild then copies the licensor and property to t
 files were read, and intake never looks at an unchanged file again. A blank or unresolved ColdLion answer never replaces a
 value, and an item that ColdLion lists more than once is left alone. When the latest submissions all name another
 Property, licensing is left alone too, because the licensor's submission outranks ColdLion (owner ruling 6.50).
-Merchandise groups and size are not touched (popcre/shared-db#8444).
+Merchandise groups and size are not touched (popcre/shared-db#8444). After the last page it
+corrects the licensor and property of Style Groups themselves where no file of their own names one, because the rebuild
+takes both from the files and would never correct those.
 
 The `admin_config` setting `FILES_FOLLOW_COLDLION` is `{"on": false, "leave_alone": {"<item number>": "<reason>"}}`. Items on
 the list keep what they have; the Style Group rebuild in shared-db skips the same items. Without the list the mode refuses
