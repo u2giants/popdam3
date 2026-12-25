@@ -338,9 +338,9 @@ The cloud worker (`apps/worker/`) runs on Railway as a persistent Node.js proces
 
 ### What a worker release does to a running job
 
-Railway starts the new worker first, then sends the old one a stop signal. The old worker finishes and saves the batch in progress, starts no other, writes `status: "stopped"` to `admin_config.WORKER_HEARTBEAT` and exits. Railway kills it after `drainingSeconds: 300`. The job stays `running`.
+Railway starts the new worker first, then sends the old one a stop signal. The old worker finishes and saves the batch in progress, starts no other, writes `status: "stopped"` to `admin_config.WORKER_HEARTBEAT` and exits. Railway kills it after `drainingSeconds: 600`. The job stays `running`.
 
-The new worker takes no job until the old one reports that it stopped, or has not written a heartbeat for 150 seconds (it was killed). It gives up waiting after 8 minutes and starts anyway, with an error in the log. If two workers ever hold the same job, the database accepts only the first save of each revision and the other worker drops the job. Keep `HANDOVER_LIMIT_MS` (`apps/worker/src/worker-handover.ts`) longer than the drain time; `tests/railway-config.test.mjs` checks it.
+The new worker takes no job until the old one reports that it stopped, or has not written a heartbeat for 150 seconds (it was killed). It gives up waiting after 12 minutes and starts anyway, with an error in the log. If two workers ever hold the same job, the database accepts only the first save of each revision and the other worker drops the job. Keep `HANDOVER_LIMIT_MS` (`apps/worker/src/worker-handover.ts`) longer than the drain time; `tests/railway-config.test.mjs` checks it.
 
 Log lines, in order: old "shutdown signal received", new "waiting for the previous worker to finish its batch", old "shutdown complete", new "previous worker has left".
 
