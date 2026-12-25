@@ -214,7 +214,7 @@ Evidence: .github/workflows/publish-text-embed.yml
 
 **Edge functions:** When `supabase/functions/**` files change, the workflow deploys all subdirectories under `supabase/functions/` except `_shared`, using `supabase functions deploy <name> --no-verify-jwt`. The loop records failures and exits non-zero after attempting all deploys, so a broken function no longer produces a green workflow.
 
-**Release order (#2189):** Releases run one at a time and every waiting run is kept. Every push that the path filter accepts releases all functions. A push run ends green with a notice, and releases nothing, when `main` already has newer functions, because the run for that commit releases them; if that newer run failed, re-run it, not the older one. Manual runs skip this check, so a rollback is a manual run on the older branch or tag.
+**Release order (#2189):** Releases run one at a time and every waiting run is kept. Every push that the path filter accepts releases all functions. A push run ends green with a notice, and releases nothing, when `main` already has newer functions, because the run for that commit releases them; if that newer run failed, re-run it, not the older one. Automatic formatting commits do not count as newer, because they start no release of their own (#2490). Manual runs skip this check, so a rollback is a manual run on the older branch or tag.
 
 **Supabase CLI version:** It is written in `deploy-supabase.yml` and `publish-sandbox.yml`. Dependabot does not raise it; raise both together by hand a few times a year.
 
