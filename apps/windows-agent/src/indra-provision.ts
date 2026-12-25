@@ -334,11 +334,8 @@ function errorMessage(error: unknown): string {
 /**
  * Cross-process lock around provisioning.
  *
- * The tenant supervisor spawns one agent child per TENANTS entry and every
- * child provisions into the same C:\ProgramData\PopDAM\indra. A lock file
- * (rather than supervisor-owned provisioning) is used because it also covers
- * a restart overlapping a still-running provision and a stray second instance,
- * and because the supervisor must not grow an Indra dependency.
+ * It covers a restart that overlaps a still-running provision, and a stray second
+ * instance: both provision into the same C:\ProgramData\PopDAM\indra.
  */
 export const LOCK_HEARTBEAT_MS = 30_000;
 export const LOCK_STALE_MS = 2 * 60_000; // stale if no heartbeat for 2 min
