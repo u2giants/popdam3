@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useAdminApi } from "./useAdminApi";
+import { useIsAdmin } from "./useIsAdmin";
 import {
   bulkOperationsQuery, isBusy, POLL_IDLE_MS, pollInterval, useSaveBulkOperation, type BulkOperations,
 } from "./useBulkOperations";
@@ -82,6 +83,7 @@ export function isResumableOperationCursor(operationKey: string, cursor: unknown
 }
 
 export function usePersistentOperation(operationKey: string) {
+  const { isAdmin, isLoading: isAdminLoading } = useIsAdmin();
   const { call } = useAdminApi();
   const queryClient = useQueryClient();
   const saveOperation = useSaveBulkOperation();
@@ -89,11 +91,12 @@ export function usePersistentOperation(operationKey: string) {
   const select = useCallback((ops: BulkOperations) => ops[operationKey] ?? IDLE, [operationKey]);
   const query = useQuery({
     ...bulkOperationsQuery(call),
+    enabled: isAdmin, // the server refuses everyone else
     select,
     refetchInterval: ({ state: { data } }) => pollInterval(isBusy(data?.[operationKey])),
   });
-  const state = query.data ?? IDLE;
-  const isHydrating = !query.isFetched;
+  const state = (isAdmin && query.data) || IDLE;
+  const isHydrating = isAdminLoading || (isAdmin && !query.isFetched);
   // Reading the time of the last answer redraws a running card on every answer,
   // which keeps its elapsed time moving. Other cards redraw only when they change.
   if (state.status === "running") void query.dataUpdatedAt;

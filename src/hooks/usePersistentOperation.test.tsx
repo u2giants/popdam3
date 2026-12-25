@@ -3,7 +3,10 @@ import { act, renderHook } from "@testing-library/react";
 import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { call, toastError } = vi.hoisted(() => ({ call: vi.fn(), toastError: vi.fn() }));
+const { call, toastError, role } = vi.hoisted(() => ({
+  call: vi.fn(), toastError: vi.fn(), role: { isAdmin: true, isLoading: false },
+}));
+vi.mock("@/hooks/useIsAdmin", () => ({ useIsAdmin: () => role }));
 vi.mock("@/hooks/useAdminApi", () => ({ useAdminApi: () => ({ call }) }));
 vi.mock("sonner", () => ({ toast: { error: toastError } }));
 
@@ -50,6 +53,7 @@ function draw(keys: string[]) {
 beforeEach(() => {
   vi.useFakeTimers();
   server = {};
+  Object.assign(role, { isAdmin: true, isLoading: false });
   client = createQueryClient();
   toastError.mockReset();
   call.mockReset();
@@ -66,6 +70,25 @@ describe("how often seven cards ask", () => {
     draw(CARD_KEYS);
     await wait(59_000);
     expect(reads()).toBe(2); // at 0 and 30 seconds
+  });
+});
+
+describe("a card shown to someone who is not an administrator", () => {
+  it("sends no request in two minutes and is not hydrating", async () => {
+    role.isAdmin = false;
+    server = { "ai-tag-all": { status: "running" } };
+    const { result } = draw(["ai-tag-all"]);
+    await wait(120_000);
+    expect(reads()).toBe(0);
+    expect(result.current[0]).toMatchObject({ isHydrating: false, isActive: false, state: { status: "idle" } });
+  });
+
+  it("does not call the state known until the role is", async () => {
+    Object.assign(role, { isAdmin: false, isLoading: true });
+    const { result } = draw(["ai-tag-all"]);
+    await wait(0);
+    expect(result.current[0].isHydrating).toBe(true);
+    expect(reads()).toBe(0);
   });
 });
 
