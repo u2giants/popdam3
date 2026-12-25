@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { authenticateUser as sharedAuthenticateUser, requireAdmin } from "../_shared/admin-auth.ts";
 import {
   countAssetsMatchingExclusion,
@@ -1124,22 +1125,31 @@ async function handleGetPdfBackfillStatus() {
 }
 
 async function getPopSgPdfCoverage(db: ReturnType<typeof serviceClient>) {
-  const statuses = ["pending", "claimed", "extracted", "failed", "skipped"] as const;
-  // Count active files only, so the statuses add up to active_pdfs.
-  const activeText = () =>
-    db.from("style_guide_pdf_text").select("style_guide_file_id, style_guide_files!inner(is_active)", { count: "exact", head: true })
-      .eq("style_guide_files.is_active", true);
-  const [active, tooLarge, ...counts] = await Promise.all([
-    db.from("style_guide_files").select("id", { count: "exact", head: true })
-      .eq("is_active", true).in("file_extension", ["pdf", ".pdf"]),
-    activeText().eq("status", "skipped").like("terminal_reason", "File exceeds%"),
-    ...statuses.map((status) => activeText().eq("status", status)),
-  ]);
-  return {
-    active_pdfs: countOrThrow(active, "the number of style guide PDFs"),
-    skipped_too_large: countOrThrow(tooLarge, "the number of PDFs too large to read"),
-    statuses: Object.fromEntries(statuses.map((status, index) => [status, countOrThrow(counts[index], `the number of ${status} PDFs`)])),
-  };
+  const statuses = { pending: 0, claimed: 0, extracted: 0, failed: 0, skipped: 0 };
+  let active_pdfs = 0;
+  let skipped_too_large = 0;
+  const pageSize = 1000;
+  while (true) {
+    const result = await db.from("style_guide_files")
+      .select("relative_path, size_bytes::text, modified_at::text, style_guide_pdf_text(content_identity, status, terminal_reason)")
+      .eq("is_active", true).in("file_extension", ["pdf", ".pdf"])
+      .order("id").range(active_pdfs, active_pdfs + pageSize - 1);
+    const files = rowOrThrow(result, "style guide PDFs") ?? [];
+    active_pdfs += files.length;
+    for (const file of files) {
+      const relation = file.style_guide_pdf_text;
+      const text = Array.isArray(relation) ? relation[0] : relation;
+      if (!text) continue;
+      // Match claim_style_guide_pdf_text, including PostgreSQL's timestamp spelling.
+      const identity = createHash("md5")
+        .update([file.relative_path, file.size_bytes, file.modified_at].join("|")).digest("hex");
+      if (text.content_identity !== identity) continue; // Replacement is waiting.
+      statuses[text.status as keyof typeof statuses]++;
+      if (text.status === "skipped" && text.terminal_reason?.startsWith("File exceeds")) skipped_too_large++;
+    }
+    if (files.length < pageSize) break;
+  }
+  return { active_pdfs, skipped_too_large, statuses };
 }
 
 async function handleTriggerPopSgPdfBackfill() {
