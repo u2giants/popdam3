@@ -26,11 +26,29 @@ export function SpacesConfigSettings() {
   return <SpacesConfigForm key={config.generation} config={config} />;
 }
 
+const DEFAULT_SPACES_CONFIG: Record<string, string> = {
+  bucket_name: "popdam",
+  region: "nyc3",
+  endpoint: "https://nyc3.digitaloceanspaces.com",
+  public_base_url: "https://popdam.nyc3.digitaloceanspaces.com",
+};
+
+function normalizeSpacesConfig(raw: Record<string, unknown> | undefined): Record<string, string> {
+  if (!raw) return DEFAULT_SPACES_CONFIG;
+  const { bucket, bucket_name, ...rest } = raw;
+  const resolvedBucket =
+    (typeof bucket_name === "string" && bucket_name) ||
+    (typeof bucket === "string" && bucket) ||
+    "";
+  return {
+    ...(rest as Record<string, string>),
+    bucket_name: resolvedBucket,
+  };
+}
+
 function SpacesConfigForm({ config }: { config: ReadyAdminConfig<typeof SPACES_KEYS> }) {
 
-  const currentConfig = (config.value("SPACES_CONFIG") ?? {
-    bucket: "popdam", region: "nyc3", endpoint: "https://nyc3.digitaloceanspaces.com", public_base_url: "https://popdam.nyc3.digitaloceanspaces.com"
-  }) as Record<string, string>;
+  const currentConfig = normalizeSpacesConfig(config.value("SPACES_CONFIG"));
 
   const currentKey = config.value("DO_SPACES_KEY") ?? "";
   const currentSecret = config.value("DO_SPACES_SECRET") ?? "";
@@ -97,8 +115,8 @@ function SpacesConfigForm({ config }: { config: ReadyAdminConfig<typeof SPACES_K
             {currentSecretConfigured && <Button type="button" variant="ghost" size="sm" className="h-6 px-2 text-[10px]" onClick={() => setSecretForm((current) => current === "" ? null : "")}>{secretForm === "" ? "Keep saved key" : "Clear saved key when saving"}</Button>}
           </div>
           <div className="space-y-1.5">
-            <Label className="text-xs">Bucket</Label>
-            <Input className="font-mono text-xs" value={values.bucket || ""} onChange={(e) => update("bucket", e.target.value)} placeholder="popdam" />
+            <Label htmlFor="spaces-bucket" className="text-xs">Bucket</Label>
+            <Input id="spaces-bucket" className="font-mono text-xs" value={values.bucket_name || ""} onChange={(e) => update("bucket_name", e.target.value)} placeholder="popdam" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Region</Label>
