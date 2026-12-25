@@ -310,3 +310,14 @@ test("interruption then resumed handler success logs the same safe checkpoint an
   assert.doesNotMatch(JSON.stringify([...firstReceipts, ...resumedReceipts]), /sentinel-asset-uuid|sentinel-next-asset-uuid/);
   assert.equal(hashCursorCheckpoint("stage", "rebuild_assets", "last_rebuild_asset_id", previousCursor), failure.cursor_sha256);
 });
+
+test("a failure while adding late-join character links never fails the rebuild", async () => {
+  const fake = fakeRebuildClient({ state: savedRebuildState("cursor", "delete_groups"), rpc: async () => ({ data: null }) });
+  const original = fake.client.from.bind(fake.client);
+  let reads = 0;
+  (fake.client as any).from = (table: string) => { if (table === "assets") { reads++; throw new Error("link read refused"); } return original(table as never); };
+  const { result } = await captureLogs(() => handleRebuildStyleGroups(scheduledRun, fake.client));
+  assert.equal(reads, 1);
+  assert.equal(result.ok, true);
+  assert.equal(result.done, true);
+});

@@ -137,7 +137,7 @@ Hard constraints:
 - `character_id uuid FK`
 - `UNIQUE(asset_id, character_id)`
 
-AI tagging adds no asset_characters link for a character it only names when neither the file nor its property gives a licensor: addNamedCharacters returns early, because names match only within one licensor. A picture that shows a character with no link is then expected, not a lost save.
+AI tagging adds no asset_characters link for a character it only names when neither the file nor its property gives a licensor: addNamedCharacters returns early, because names match only within one licensor. A picture that shows a character with no link is then expected, not a lost save. The nightly rebuild adds the link once the file is in a licensed product (docs/STYLE_GROUPS.md, step 4).
 
 Evidence: apps/worker/src/handlers/ai-tagging-shared.ts
 

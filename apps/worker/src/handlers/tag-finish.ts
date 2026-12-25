@@ -7,6 +7,22 @@ export const GROUP_SHOT_TAG = "group shot";
 export const GROUP_SHOT_CHARACTER_ID = "90f4dfa8-b4f9-4880-b2f7-e772f5e40ca7";
 const CHARACTER_LIMIT = 3;
 
+/** Marks a tag as a character the model named, so its link can be added once the file has a licensor (#2347). */
+export const NAMED_CHARACTER_EVIDENCE = "named character";
+const POSITION = /^position (\d+)$/;
+
+/** Order the model named the character in, most prominent first; tags saved before #2347 have none and sort last. */
+export function namedCharacterPosition(evidence: unknown): number {
+  const entry = Array.isArray(evidence) ? evidence.find(item => typeof item === "string" && POSITION.test(item)) : undefined;
+  return entry ? Number(POSITION.exec(entry)![1]) : Number.MAX_SAFE_INTEGER;
+}
+
+/** More than three characters become the most prominent one plus Group Shot. */
+export function linkedCharacterIds(characterIds: string[], groupShotCharacterExists: boolean): string[] {
+  if (characterIds.length <= CHARACTER_LIMIT) return characterIds;
+  return groupShotCharacterExists ? [characterIds[0], GROUP_SHOT_CHARACTER_ID] : [characterIds[0]];
+}
+
 /** Albert's asset-type words. Older or near-miss model wording maps onto them; null drops the label. */
 const LABEL_RENAMES: Record<string, string | null> = {
   "professional photography": "product photography",
@@ -220,7 +236,12 @@ export function finishTagResult(input: FinishTagInput): { tagData: Record<string
   }
   for (const name of names) add(normalizeTag(name), "visible_content", "selected character");
   // A character the licensor records lack (Chase, Chucky) still has to be findable in search.
-  for (const name of namedCharacters) add(name, "visible_content", "named character");
+  for (const [index, name] of [...new Set(namedCharacters)].entries()) {
+    const evidence = [NAMED_CHARACTER_EVIDENCE, `position ${index + 1}`];
+    const existing = tags.get(name);
+    if (existing) tags.set(name, { ...existing, evidence: [...(Array.isArray(existing.evidence) ? existing.evidence : []), ...evidence] });
+    else tags.set(name, { tag: name, category: "visible_content", confidence: 1, evidence });
+  }
   // "Group shot" means more than three characters, whatever the model wrote.
   if (!groupShot) tags.delete(GROUP_SHOT_TAG);
   if (groupShot) add(GROUP_SHOT_TAG, "visible_content", "more than three characters");
@@ -237,7 +258,7 @@ export function finishTagResult(input: FinishTagInput): { tagData: Record<string
   if (missing.length) description = `${description.replace(/[.\s]+$/, "")}, featuring ${joinNames(missing)}.`;
   if (groupShot && !mentions(description, GROUP_SHOT_TAG)) description = `${description.replace(/[.\s]+$/, "")}, ${GROUP_SHOT_TAG}.`;
 
-  const linkedIds = groupShot && input.groupShotCharacterExists ? [...characterIds, GROUP_SHOT_CHARACTER_ID] : characterIds;
+  const linkedIds = linkedCharacterIds(input.characterIds, !!input.groupShotCharacterExists);
   return { tagData: { ...tagData, ...(primaryKind && { content_type: primaryKind }), asset_tags: [...tags.values()], ai_description: description, character_ids: linkedIds }, characterIds: linkedIds };
 }
 
