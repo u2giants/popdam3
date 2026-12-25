@@ -58,9 +58,8 @@ function slotStageSql(rows) {
   return [create, stageInsertSql("_stage_item_merch_group", columns, rows)].filter(Boolean).join("\n");
 }
 
-// #8158: an unchanged slot is not rewritten, so its run_id and dates say when it last CHANGED.
-// Whether a slot is still in ColdLion is read from its item row's last_seen_at (migration
-// 20261226165404), which currentTableSql moves on every run. Never judge presence here.
+// Migration 20261226165404 marks the column after switching both readers to
+// parent dates. Without that marker, refresh every slot for the old readers.
 function itemSlotSql(rows, affected) {
   const columns = [["company_code","text"],["division_code","text"],["item_no","text"],["item_pkey","text"],["run_id","uuid"]];
   return `${slotStageSql(rows)}
@@ -100,7 +99,12 @@ from _stage_item_merch_group
 on conflict on constraint item_merch_group_slot_identity do update set
   mg_code=excluded.mg_code, mg_desc=coalesce(excluded.mg_desc, coldlion.item_merch_group.mg_desc), run_id=excluded.run_id,
   fetched_at=excluded.fetched_at, source_hash=excluded.source_hash, last_seen_at=excluded.last_seen_at
- where (coldlion.item_merch_group.mg_code, coldlion.item_merch_group.mg_desc, coldlion.item_merch_group.source_hash)
+ where not exists (
+   select 1 from pg_catalog.pg_attribute a
+    where a.attrelid = 'coldlion.item_merch_group'::regclass and a.attname = 'last_seen_at'
+      and pg_catalog.col_description(a.attrelid, a.attnum) like 'Not proof of presence (#8158):%'
+ )
+ or (coldlion.item_merch_group.mg_code, coldlion.item_merch_group.mg_desc, coldlion.item_merch_group.source_hash)
    is distinct from (excluded.mg_code, coalesce(excluded.mg_desc, coldlion.item_merch_group.mg_desc), excluded.source_hash);`;
 }
 

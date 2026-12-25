@@ -88,6 +88,35 @@ describe("complete-render", () => {
     await call("complete-render", { job_id: "job-1", success: false, error: "render timed out" });
     expect(db.rows("render_queue")[0]).toMatchObject({ status: "failed", error_message: "render timed out" });
   });
+
+  it("does not mark healthy artwork failed after exhausted render attempts", async () => {
+    const healthyDb = database({
+      render_queue: [{ ...job, attempts: 5 }],
+      assets: [{
+        id: "asset-1",
+        thumbnail_url: "https://example.test/t.jpg",
+        hires_url: "https://example.test/h.jpg",
+        thumbnail_error: null,
+        style_group_id: null,
+      }],
+    }, "windows-render");
+    expect((await call("complete-render", { job_id: "job-1", success: false, error: "test render failed" })).status).toBe(200);
+    expect(healthyDb.rows("render_queue")[0]).toMatchObject({ status: "failed" });
+    expect(healthyDb.rows("assets")[0].thumbnail_error).toBeNull();
+
+    const missingDb = database({
+      render_queue: [{ ...job, attempts: 5 }],
+      assets: [{
+        id: "asset-1",
+        thumbnail_url: null,
+        hires_url: null,
+        thumbnail_error: null,
+        style_group_id: null,
+      }],
+    }, "windows-render");
+    expect((await call("complete-render", { job_id: "job-1", success: false, error: "render failed" })).status).toBe(200);
+    expect(missingDb.rows("assets")[0].thumbnail_error).toBe("no_preview_or_render_failed");
+  });
 });
 
 describe("complete-sg-render", () => {

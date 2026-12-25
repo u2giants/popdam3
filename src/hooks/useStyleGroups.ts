@@ -401,7 +401,7 @@ export function useUngroupedCount() {
       if (error) throw error;
       return count ?? 0;
     },
-    staleTime: 30_000,
+    staleTime: 5 * 60 * 1000,
   });
 }
 
@@ -416,6 +416,6 @@ export function useTotalAssetCount() {
       if (error) throw error;
       return count ?? 0;
     },
-    staleTime: 30_000,
+    staleTime: 5 * 60 * 1000,
   });
 }

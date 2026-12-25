@@ -1,4 +1,4 @@
-import { canResumeFrom, OPERATIONS } from "../../../supabase/functions/_shared/operation-policy.js";
+import { canResumeFrom } from "../../../supabase/functions/_shared/operation-policy.js";
 
 const AUTO_RESUME_DELAYS_MS = [15_000, 30_000, 60_000, 120_000, 300_000] as const;
 const TRANSIENT_REASONS = new Set([
@@ -16,11 +16,8 @@ export function isTransientInterruption(reason?: string): boolean {
   return reason !== undefined && TRANSIENT_REASONS.has(reason);
 }
 
-/** Whether the worker continues an interrupted run by itself; the browser uses the same canResumeFrom. */
-export function isValidAutoResumeCursor(opKey: string, cursor: unknown, params?: Record<string, unknown>): boolean {
-  if (typeof cursor === "string" && OPERATIONS[opKey]?.resume) return false;
-  return canResumeFrom(opKey, cursor, params);
-}
+/** Whether the worker continues an interrupted run by itself; the browser uses the same rule. */
+export const isValidAutoResumeCursor = canResumeFrom;
 
 export function getAutoResumeDelayMs(attempts: number, random = Math.random): number {
   const base = AUTO_RESUME_DELAYS_MS[Math.min(Math.max(attempts, 0), AUTO_RESUME_DELAYS_MS.length - 1)];

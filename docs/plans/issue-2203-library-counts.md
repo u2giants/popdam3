@@ -21,8 +21,8 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Lengthen the fresh time and fix Refresh | ⬜ open | helper-ok | none yet |
-| 2 | Compare a week later | ⬜ open | lead-only | none yet |
+| 1 | Lengthen the fresh time and fix Refresh | ✅ done | helper-ok | PR #2470 (`b3476b2d`), live on `b3476b2d`, first live check on #2203 (December 25, 2026, 10:05 AM EST) |
+| 2 | Compare a week later | ⏳ waiting | lead-only | starting figures on #2203; 7-day check due January 1, 2027, 10:05 AM EST |
 
 - [ ] live proof
 
@@ -138,9 +138,9 @@ N/A: no outside input is read.
 
 **Done when:**
 
-- [ ] Refocusing within five minutes sends no count.
-- [ ] Refresh updates both totals.
-- [ ] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
+- [x] Refocusing within five minutes sends no count.
+- [x] Refresh updates both totals.
+- [x] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
 - [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
 - [ ] This STATUS table and any guide the change makes stale are updated.
 
