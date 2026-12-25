@@ -10,6 +10,7 @@ import { isColabDirectModel, markColabConsumerActive, runColabConsumerPage } fro
  */
 
 import { db } from "../supabase.js";
+import { okOrThrow, rowOrThrow } from "../db-result.js";
 import { getOpenRouterApiKey } from "../openrouter-key.js";
 import { logger } from "../logger.js";
 import { OpenRouterError, type OpenRouterProviderInfo } from "../openrouter.js";
@@ -228,35 +229,31 @@ async function resolveNames(characterIds: string[], propertyId: string | null): 
   const [charsRes, propRes] = await Promise.all([
     characterIds.length > 0
       ? client.schema("core").from("character").select("id, name").in("id", characterIds)
-      : Promise.resolve({ data: [] as Array<{ id: string; name: string }> }),
+      : Promise.resolve({ data: [] as Array<{ id: string; name: string }>, error: null }),
     propertyId
       ? client.schema("core").from("property").select("name").eq("id", propertyId).maybeSingle()
-      : Promise.resolve({ data: null as { name: string } | null }),
+      : Promise.resolve({ data: null as { name: string } | null, error: null }),
   ]);
   return {
-    characterNames: (charsRes.data ?? []).map((c: { name: string }) => c.name),
-    propertyName: propRes.data?.name ?? null,
+    characterNames: (rowOrThrow(charsRes, "the character names") ?? []).map((c: { name: string }) => c.name),
+    propertyName: rowOrThrow(propRes, "the property name")?.name ?? null,
   };
 }
 
 async function loadProperty(propertyId: string | null): Promise<{ id: string; name: string; licensor_id: string | null } | null> {
   if (!propertyId) return null;
-  const { data } = await db()
-    .schema("core")
-    .from("property")
-    .select("id, name, licensor_id")
-    .eq("id", propertyId)
-    .maybeSingle();
-  return data ?? null;
+  return rowOrThrow(
+    await db().schema("core").from("property").select("id, name, licensor_id").eq("id", propertyId).maybeSingle(),
+    "the property",
+  );
 }
 
 async function loadCharactersByIds(characterIds: string[]): Promise<CharacterRow[]> {
   if (characterIds.length === 0) return [];
-  const { data } = await db()
-    .schema("core")
-    .from("character")
-    .select(CORE_CHARACTER_SELECT)
-    .in("id", characterIds);
+  const data = rowOrThrow(
+    await db().schema("core").from("character").select(CORE_CHARACTER_SELECT).in("id", characterIds),
+    "the characters",
+  );
   return ((data ?? []) as unknown as CoreCharacterRecord[]).filter(usableCharacter).map(toCharacterRow);
 }
 
@@ -279,7 +276,9 @@ async function resolveCharacterNameCandidates(names: string[], preferredProperty
     if (licensorId) byName = byName.eq("licensor_id", licensorId);
     let byAlias = client.schema("core").from("character_alias").select(`alias, character:character_id(${CORE_CHARACTER_SELECT})`).ilike("alias", trimmed);
     if (licensorId) byAlias = byAlias.eq("licensor_id", licensorId);
-    const [{ data: named }, { data: aliased }] = await Promise.all([byName.limit(25), byAlias.limit(25)]);
+    const [namedRes, aliasedRes] = await Promise.all([byName.limit(25), byAlias.limit(25)]);
+    const named = rowOrThrow(namedRes, "the characters");
+    const aliased = rowOrThrow(aliasedRes, "the character aliases");
 
     const found = new Map<string, CoreCharacterRecord>();
     for (const row of (named ?? []) as unknown as CoreCharacterRecord[]) {
@@ -388,14 +387,17 @@ async function upsertBakeoffResult(row: Record<string, unknown>) {
  * Spaces, so raster assets fall back to the 800px `assets.thumbnail_url`.
  */
 async function resolveBakeoffImageUrl(asset: BakeoffAsset): Promise<{ url: string; rendition: string } | null> {
-  const { data: sample } = await db()
-    .from("pdf_text_samples")
-    .select("thumbnail_url")
-    .eq("asset_id", asset.id)
-    .not("thumbnail_url", "is", null)
-    .order("sampled_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  const sample = rowOrThrow(
+    await db()
+      .from("pdf_text_samples")
+      .select("thumbnail_url")
+      .eq("asset_id", asset.id)
+      .not("thumbnail_url", "is", null)
+      .order("sampled_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    "the page picture",
+  );
   const hires = typeof sample?.thumbnail_url === "string" ? sample.thumbnail_url.trim() : "";
   if (hires) return { url: hires, rendition: "pdf_hires_1500" };
   if (asset.thumbnail_url) return { url: asset.thumbnail_url, rendition: "thumbnail_800" };
@@ -576,18 +578,24 @@ async function handleAiTagBakeoffPage(colabConsumerId: string, opState: OpState)
   await markStaleRunningResults(runId);
 
   if (cursor === 0) {
-    await client.from("ai_tag_bakeoff_runs").update({ status: "running", updated_at: new Date().toISOString() }).eq("id", runId);
+    okOrThrow(
+      await client.from("ai_tag_bakeoff_runs").update({ status: "running", updated_at: new Date().toISOString() }).eq("id", runId),
+      "the bake-off run",
+    );
   }
 
   const bakeoffUsesColab = activeRunModels.some(isColabDirectModel);
   if (bakeoffUsesColab) markColabConsumerActive(colabConsumerId);
 
   if (batchIds.length === 0) {
-    await client.from("ai_tag_bakeoff_runs").update({
-      status: "completed",
-      completed_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    }).eq("id", runId);
+    okOrThrow(
+      await client.from("ai_tag_bakeoff_runs").update({
+        status: "completed",
+        completed_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      }).eq("id", runId),
+      "the bake-off run",
+    );
     return { ok: true, done: true, total_count: assetIds.length * activeRunModels.length, evaluated: 0, failed: 0, nextOffset: cursor };
   }
 
@@ -614,12 +622,15 @@ async function handleAiTagBakeoffPage(colabConsumerId: string, opState: OpState)
 
   // A re-queued run only fills in answers that have not succeeded yet, so a
   // retry never re-pays for (or overwrites) a model's existing answer.
-  const { data: doneRows } = await client
-    .from("ai_tag_bakeoff_results")
-    .select("asset_id, model_slot")
-    .eq("run_id", runId)
-    .eq("status", "succeeded")
-    .in("asset_id", batchIds);
+  const doneRows = rowOrThrow(
+    await client
+      .from("ai_tag_bakeoff_results")
+      .select("asset_id, model_slot")
+      .eq("run_id", runId)
+      .eq("status", "succeeded")
+      .in("asset_id", batchIds),
+    "the answers this run already has",
+  );
   const succeeded = new Set((doneRows ?? []).map((r: { asset_id: string; model_slot: string }) => `${r.asset_id}:${r.model_slot}`));
 
   for (const asset of (assets ?? []) as BakeoffAsset[]) {
@@ -652,11 +663,14 @@ async function handleAiTagBakeoffPage(colabConsumerId: string, opState: OpState)
   const nextOffset = cursor + batchIds.length;
   const done = nextOffset >= assetIds.length;
   if (done) {
-    await client.from("ai_tag_bakeoff_runs").update({
-      status: failed > 0 && evaluated === 0 ? "failed" : "completed",
-      completed_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    }).eq("id", runId);
+    okOrThrow(
+      await client.from("ai_tag_bakeoff_runs").update({
+        status: failed > 0 && evaluated === 0 ? "failed" : "completed",
+        completed_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      }).eq("id", runId),
+      "the bake-off run",
+    );
   }
 
   return {

@@ -19,6 +19,7 @@ const down = () => new Response("down", { status: 500 });
 
 function setup(t: TestContext, answer: Answer, options: {
   keys?: Record<string, string>; pool?: unknown; models?: Record<string, { primary: string; fallback?: string | null }>;
+  failing?: string;
 } = {}) {
   setSharedPopdamKeysForTests(options.keys ?? { openrouter: "or-key", subq: "subq-key" });
   setModelPoolForTests(options.pool ?? POOL);
@@ -33,6 +34,7 @@ function setup(t: TestContext, answer: Answer, options: {
       providerCalls.push({ host: url.hostname, auth: new Headers(init?.headers).get("Authorization") });
       return answer(url.hostname);
     }
+    if (options.failing && url.pathname === `/rest/v1/${options.failing}`) return Response.json({ message: "boom" }, { status: 400 });
     switch (url.pathname) {
       case "/rest/v1/admin_config":
         return Response.json(null);
@@ -130,3 +132,16 @@ test("product codes are not descriptions, but joined-up labels are", async () =>
   for (const code of [null, "", "MFZ93SWYD01", "ABC-1234", "ABCD-1234", "AB12_34"]) assert.equal(isUnclassifiable(item(code)), true, String(code));
   for (const label of ["8x10-Photo-Frame", "Canvas_12x16", "MDF block 4x4"]) assert.equal(isUnclassifiable(item(label)), false, label);
 });
+
+for (const failing of ["assets", "style_groups", "product_category_predictions"]) {
+  test(`nothing is sorted or paid for when ${failing} cannot be read`, async (t) => {
+    const { providerCalls, saved } = setup(t, wall, { failing });
+    const { handleClassifyErpCategories } = await loadHandler();
+    const result = await handleClassifyErpCategories({ status: "running" });
+    assert.equal(result.ok, false);
+    assert.equal(result.done, false);
+    assert.match(String(result.error), /boom/);
+    assert.equal(providerCalls.length, 0);
+    assert.equal(saved.length, 0);
+  });
+}
