@@ -51,6 +51,7 @@ Read the summary; open a document only when it matches your task.
 | [docs/decisions/2026-12-24-models-only-in-central-admin.md](decisions/2026-12-24-models-only-in-central-admin.md) | current | Owner ruling 2026-12-24: allowed models, model choices and backups are set only in POP central admin; PopDAM keeps no second list. | changing which AI model PopDAM uses, allows or falls back to, or where that choice is stored |
 | [docs/decisions/2026-12-24-old-sheets-only-for-existing-styles.md](decisions/2026-12-24-old-sheets-only-for-existing-styles.md) | current | Owner ruling 2026-12-24: sheets older than SCAN_MIN_DATE are imported only when their style group already exists in PopDAM. | changing SCAN_MIN_DATE, the scan date cutoff, or which old files the bridge agent imports |
 | [docs/decisions/2026-12-25-a-chosen-cover-stays.md](decisions/2026-12-25-a-chosen-cover-stays.md) | current | Owner ruling 2026-12-25: a cover a person picks with "Set as cover" stays until that file is deleted or leaves the style. | changing how a style group's cover is picked, or what "Set as cover" does |
+| [docs/decisions/2026-12-25-worker-restart-while-jobs-run.md](decisions/2026-12-25-worker-restart-while-jobs-run.md) | current | Owner ruling 2026-12-25: restart the background worker any time, if every running job continues from its saved position right after. | merging a worker change, restarting the worker, or deciding whether to wait for a running job |
 
 ## living
 
