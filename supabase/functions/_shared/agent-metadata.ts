@@ -5,8 +5,9 @@
  * undoes whatever another handler changed in between.
  */
 
+import type { Json, RpcArgs } from "./db-values.ts";
 import { err } from "./http.ts";
-import type { ServiceClient } from "./service-client.ts";
+import type { TypedClient } from "./typed-client.ts";
 
 export interface AgentRecordChange {
   /** Top-level keys to replace. An undefined value leaves the stored key alone; null is stored. */
@@ -23,17 +24,20 @@ export interface AgentRecordChange {
  * agent does not exist (404).
  */
 export async function changeAgentRecord(
-  db: ServiceClient,
+  db: TypedClient,
   action: string,
   agentId: string,
   change: AgentRecordChange,
 ): Promise<Record<string, unknown> | Response> {
-  const { data, error } = await db.rpc("agent_registrations_apply_metadata", {
-    p_agent_id: agentId,
-    p_set: change.set ?? {},
-    p_unset: change.unset ?? [],
-    p_heartbeat_at: change.heartbeatAt ?? null,
-  });
+  const { data, error } = await db.rpc(
+    "agent_registrations_apply_metadata",
+    {
+      p_agent_id: agentId,
+      p_set: (change.set ?? {}) as Json,
+      p_unset: change.unset ?? [],
+      p_heartbeat_at: (change.heartbeatAt ?? null) as string,
+    } satisfies RpcArgs<"agent_registrations_apply_metadata">,
+  );
   if (error) return agentRecordFailure(action, agentId, error);
   return data ? data as Record<string, unknown> : err("Agent not found", 404);
 }
@@ -44,7 +48,7 @@ export async function changeAgentRecord(
  * the response to send on a failure, or null when every change was saved.
  */
 export async function changeAllAgentRecords(
-  db: ServiceClient,
+  db: TypedClient,
   action: string,
   change: AgentRecordChange,
   agentType?: string,

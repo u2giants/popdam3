@@ -10,7 +10,7 @@
  */
 
 import { rowOrThrow } from "./db-result.ts";
-import type { ServiceClient } from "./service-client.ts";
+import type { TypedClient } from "./typed-client.ts";
 
 // ── Default workflow folder map ─────────────────────────────────────
 
@@ -47,7 +47,7 @@ interface CachedConfig<T> {
 const CONFIG_CACHE_TTL_MS = 60_000;
 const configCache = new Map<string, CachedConfig<unknown>>();
 
-export async function getCachedConfig<T>(db: ServiceClient, key: string): Promise<T | null> {
+export async function getCachedConfig<T>(db: TypedClient, key: string): Promise<T | null> {
   const cached = configCache.get(key);
   if (cached && Date.now() - cached.fetchedAt < CONFIG_CACHE_TTL_MS) {
     return cached.value as T;
@@ -62,7 +62,7 @@ export async function getCachedConfig<T>(db: ServiceClient, key: string): Promis
 
 export async function deriveMetadataFromPath(
   relativePath: string,
-  db: ServiceClient,
+  db: TypedClient,
 ): Promise<DerivedMetadata> {
   const pathParts = relativePath.split("/");
   const normalizedParts = pathParts.map((p) => p.trim().toLowerCase());
