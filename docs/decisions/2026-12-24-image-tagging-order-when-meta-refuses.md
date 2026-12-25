@@ -1,5 +1,5 @@
 ---
-summary: "Owner ruling: when Meta refuses, image tagging tries the second Meta key, then OpenRouter, then the backup model, automatically."
+summary: "Owner ruling: when Meta refuses, image tagging tries the second Meta key, then OpenRouter, then the backup model, automatically, in PopDAM and PopSG."
 kind: decision
 status: current
 read-when: changing which model or key tags images, when the backup model may be used, or what happens when Meta refuses
@@ -22,8 +22,18 @@ When Meta refuses for a key, billing or limit reason (HTTP 401, 402, 403 or 429)
 - In step 3, a file whose OpenRouter call fails goes to the backup.
 - An owner Stop still holds.
 
+## PopSG follows the same order
+
+**Date:** 2026-12-24, about 10:23 PM EST ([#2312](https://github.com/u2giants/popdam3/issues/2312)). Albert was asked (Q110) whether PopSG style-guide tagging should follow this order too. He said: "Q110: A. But should we make the tagging module function one module that they both share? or does tagging do different things in each portion of the app?" A means:
+
+- PopSG uses the same four steps for its automatic runs. The refused file itself moves to the next step at once.
+- A refusal uses none of a file's three attempts. When every step refuses, the run stops and the files wait for the next automatic check.
+- Attempts that the refusals of December 24, 2026 used up are given back.
+
+Choosing the key and model and noting a refusal is one shared step. Saving stays separate, because the two libraries store tags differently. A run started by an administrator keeps the models named in its own settings.
+
 This adds to the rulings of 2026-11-26 and 2026-11-27, which allow the backup when the main model returns too few tags or fails on two different endpoints. Those still apply.
 
 Everything is set in the POP Admin Portal (AI Settings → PopDAM), as [ruled the same day](2026-12-24-models-only-in-central-admin.md): the two keys ("Meta Muse (Direct)" and "Meta Muse (second key)"), the model and backup (Image Tagging), and the approved list. Unticking `meta/muse-ember-1.1` there removes step 3.
 
-Code: `apps/worker/src/meta-refusal.ts`; restarts are in `apps/worker/src/auto-tag-new.ts`.
+Code: `apps/worker/src/meta-refusal.ts` (shared by both taggers); PopDAM's restarts are in `apps/worker/src/auto-tag-new.ts`.
