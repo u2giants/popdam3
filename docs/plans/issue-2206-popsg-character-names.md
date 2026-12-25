@@ -130,12 +130,13 @@ Steps 1 and 2 are one pull request. Step 3 comes before any run that saves tags.
 - **Where:** `public.popsg_file_official_properties` (shared database) and `apps/worker/src/handlers/popsg-official-property.ts`
 - **Rule:** Same file name, same licensor's folder, and an approved creative-to-submission decision in force. If several records share the name, only a Property that all of them have counts. Inferred links give nothing. The one creative-site entry that covers all Mickey art is left out, because ruling 6.44 divides it into three Properties.
 - **Setting:** `admin_config` key `POPSG_OFFICIAL_PROPERTY` = `{ mode: off|add|replace, files: all|listed, listed: { "<Property>": ["<file id>"] } }`. No setting means off. Either answer to question 154 is a value of this setting, not new code.
-- **The question 140 files:** `listed` holds the 5,445 files and the Property tag each has today. A listed file keeps that tag only while neither its folder nor its record gives it a Property. That is 1,100 files.
+- **The listed files:** `listed` holds 7,492 files and the Property tag each has today: the 5,445 question 140 files, and 2,047 whose folder carries a short form of an official name or the name of a known group. A listed file keeps that tag only while neither its folder nor its record gives it a Property. That is 3,147 files.
+- **Removals that stand:** 1,925 files end without the Property they have today, because the word is ordinary or names a character or a general group. If question 154 is answered "question 140 files only", about 3,800 more would, and those are reviewed first.
 - **Failure:** A failed or cut-off lookup, or a setting that is not valid, fails the batch. No file is saved as if it had no record.
 - **Speed:** Recent runs saved one file at a time at 57 to 83 ms each, so a full run would take 3.5 to 5 hours with or without the lookup. The tagger now saves four files at once, all taking their tags in the same order. The lookup took 14.7 seconds for 5,000 files, about 11 minutes for all.
 - **Known limit:** About five files share a file name with another film's art. A rule that also asks for a word in common with the path would remove about 20,000 names, almost all right, to catch them, so it was left out.
 - **Not included:** Characters from the same records, now https://github.com/u2giants/popdam3/issues/2537.
-- **You'll know it worked when:** the tests pass, and after step 4 no question 140 file is left without a Property
+- **You'll know it worked when:** the tests pass, and after step 4 no listed file is left without a Property
 
 ### Step 4. Run it and measure
 
