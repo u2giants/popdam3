@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { OpState } from "../types.js";
 import {
-  catchUpFileSearchNames, followColdlion, refreshFileSearchNames, type FileSearchNames, type ProductNames, type SearchNameStore,
+  catchUpFileSearchNames, followColdlion, maybeFollowColdlion, refreshFileSearchNames, type FileSearchNames, type ProductNames, type SearchNameStore,
 } from "./coldlion-licensing.js";
 import { handleReprocessMetadata } from "./metadata-reprocess.js";
 
@@ -75,4 +75,14 @@ test("a failed look is repeated from the same time, a complete one moves forward
   await catchUpFileSearchNames(store, now);
   await catchUpFileSearchNames(store, now + 900_000);
   assert.deepEqual(asked, ["2026-12-18T12:00:00.000Z", "2026-12-18T12:00:00.000Z", "2026-12-25T11:50:00.000Z"]);
+});
+
+test("does not start between 12:00 and 2:30 AM in New York, and starts right after", async () => {
+  let runs = 0;
+  const run = async () => { runs++; };
+  assert.equal(maybeFollowColdlion(run, Date.parse("2026-12-26T05:00:00Z")), false);
+  assert.equal(maybeFollowColdlion(run, Date.parse("2026-12-26T07:29:00Z")), false);
+  assert.equal(maybeFollowColdlion(run, Date.parse("2026-12-26T07:30:00Z")), true);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(runs, 1);
 });
