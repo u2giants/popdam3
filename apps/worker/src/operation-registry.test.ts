@@ -72,6 +72,6 @@ test("the worker and the browser agree on what can resume", () => {
   const file = new URL("../../../src/test/fixtures/resume-positions.json", import.meta.url);
   const examples = JSON.parse(readFileSync(file, "utf8")) as ResumeExample[];
   for (const { job, position, params, resumes } of examples) {
-    assert.equal(isValidAutoResumeCursor(job, position, params), worker, `${job} from ${position}`);
+    assert.equal(isValidAutoResumeCursor(job, position, params), resumes, `${job} from ${position}`);
   }
 });
