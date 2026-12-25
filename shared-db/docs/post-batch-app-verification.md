@@ -24,7 +24,8 @@ It runs `scripts/post_batch_app_verification.py --promotion <versions>`:
 3. **The older list below**, for the columns, rights and links of whatever the application still
    names.
 4. **The live applications.** Each page must show its own content. One table per application is
-   asked for through the live data service, without a login and for zero rows; "permission
+   asked for through the live data service, with the address and public key that application's
+   own page carries, without a login and for zero rows; "permission
    denied" proves that the service knows the table.
 
 Two clean rounds in a row, 30 seconds apart, are a pass. The check gives up after five.
