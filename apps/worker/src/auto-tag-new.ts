@@ -39,7 +39,7 @@ function idle(opKey: string, op: OpState | undefined, now: number): boolean {
   // An interrupted run keeps its cursor; leave it to the loop's auto-resume,
   // but only when the loop really will resume it (same tests as the loop).
   if (op.status === "interrupted" && op.next_auto_resume_at && new Date(op.next_auto_resume_at).getTime() > now &&
-    isTransientInterruption(op.interruption_reason_code) && isValidAutoResumeCursor(opKey, op.cursor)) return false;
+    isTransientInterruption(op.interruption_reason_code) && isValidAutoResumeCursor(opKey, op.cursor, op.params)) return false;
   if (op.updated_at && now - new Date(op.updated_at).getTime() < FAILED_RETRY_MS) return false;
   return true;
 }

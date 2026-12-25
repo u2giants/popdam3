@@ -176,6 +176,16 @@ a migration with `alter table ... validate constraint ...`. It does not block re
 nothing where the rule is already verified. `supabase/tests/no_unvalidated_constraints_contracts.sql`
 warns about older ones. A test that replays an old migration may need the same `validate` line.
 
+### Do not add an index the table already has (issue #8162)
+
+Before writing `create index`, list the
+table's indexes. An exact copy, or an index whose columns are the first columns of a wider one,
+costs work on every write. `supabase/tests/no_exact_duplicate_indexes_contracts.sql` reports exact
+copies as a warning in the database contract run; it never blocks a merge. A narrower index is
+worth keeping only when it is measurably faster for a real query: compare both before dropping or
+adding one. If a migration drops a copy that an older migration created, add it to the list in the
+"Look for exact-duplicate indexes" step, because the test rebuild creates the old copy again.
+
 ### Migrations touching `dflow.*`: production intentionally has no `dflow` (issue #6325)
 
 `dflow` is the **non-production** DesignFlow app schema (ephemeral CI replay,

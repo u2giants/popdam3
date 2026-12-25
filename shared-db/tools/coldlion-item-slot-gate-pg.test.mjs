@@ -63,11 +63,15 @@ test.before(() => {
   psql(`create database ${DB}`, "postgres");
   psql(SCHEMA);
   load(1, BASE);
+  // Before the reader migration, even unchanged slots must stay fresh.
+  load(2, BASE);
+  assert.equal(psql("select count(*) from coldlion.item_merch_group where last_seen_at = '" + day(2) + "'"), "4");
+  psql("comment on column coldlion.item_merch_group.last_seen_at is 'Not proof of presence (#8158): parent dates'");
 });
 
 test("identical snapshot writes no merch group rows", { skip }, () => {
   const before = state(), log = logged();
-  load(2, BASE);
+  load(3, BASE);
   assert.deepEqual(written(before, state()), []);
   assert.equal(logged(), log);
 });

@@ -50,7 +50,7 @@ export function runningTagConflict(opKey: string, running: Iterable<string>): bo
 
 export function getLane(opKey: string): string {
   if (opKey.startsWith("ai-tag-single-")) return "ai-tagging";
-  // Keep the worker's existing PopSG queue and resume lane.
+  // The table puts it beside embed-dam-search; the worker runs it in its own lane so neither waits for the other.
   if (opKey === "sg-embed-search") return opKey;
   return getOperationLane(opKey);
 }
@@ -76,7 +76,7 @@ function isDueAutoResume(opKey: string, op: OpState): boolean {
   return op.status === "interrupted" &&
     op.interruption_reason_code !== "user_stop" &&
     isTransientInterruption(op.interruption_reason_code) &&
-    isValidAutoResumeCursor(opKey, op.cursor) &&
+    isValidAutoResumeCursor(opKey, op.cursor, op.params) &&
     (!op.next_auto_resume_at || new Date(op.next_auto_resume_at).getTime() <= Date.now()) &&
     (op.auto_resume_attempts ?? 0) < AUTO_RESUME_MAX_ATTEMPTS;
 }
@@ -252,6 +252,7 @@ function groupingWaitsForTagging(ops: Operations): boolean {
 
 /** Whether another job, without a turn of its own, could use the worker if this one's turn ended now. */
 export function anotherJobIsReady(opKey: string, ops: Operations): boolean {
+  // The nightly grouping takes its turn between two tagging batches.
   if (opKey === "ai-tag-parallel" && groupingWaitsForTagging(ops)) return true;
   return Object.entries(ops).some(([key, op]) => key !== opKey && !activeJobs().has(key) && (
     op.status === "running" ||

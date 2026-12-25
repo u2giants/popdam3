@@ -25,23 +25,35 @@ env:
 permissions:
   contents: read
 
+# One release at a time (#2189). `queue: max` keeps every waiting run: a manual
+# types-only run or a re-run must never push a waiting release out of the queue.
+concurrency:
+  group: deploy-supabase
+  cancel-in-progress: false
+  queue: max
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: write
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          fetch-depth: 2
+
+      - name: Stop if main has newer functions
+        id: newer
+        run: bash scripts/check-newer-function-release.sh
 
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
         with:
-          version: latest
-          # Anonymous lookups of "latest" hit the rate limit on the shared runner (run 51640634646).
-          github-token: ${{ github.token }}
+          # Raise by hand, together with publish-sandbox.yml (#2189).
+          version: 3.8.0
+
+      - name: Print the Supabase CLI version
+        run: supabase --version
 
       - name: Verify production project before linking
         run: bash scripts/verify-supabase-deploy-target.sh configured
@@ -53,18 +65,9 @@ jobs:
         run: bash scripts/verify-supabase-deploy-target.sh linked
 
       # ── Edge Functions ──────────────────────────────────────
-      - name: Check for function changes
-        id: function_changes
-        run: |
-          if git diff --name-only HEAD~1 HEAD | grep -q '^supabase/functions/'; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Deploy all edge functions
         if: |
-          (github.event_name == 'push' && steps.function_changes.outputs.changed == 'true') ||
+          (github.event_name == 'push' && steps.newer.outputs.superseded == 'false') ||
           (github.event_name == 'workflow_dispatch' && inputs.deploy_functions)
         run: |
           set -euo pipefail
@@ -92,7 +95,7 @@ jobs:
       # ── Type Generation ─────────────────────────────────────
       - name: Generate TypeScript types
         if: |
-          (github.event_name == 'push' && steps.function_changes.outputs.changed == 'true') ||
+          (github.event_name == 'push' && steps.newer.outputs.superseded == 'false') ||
           (github.event_name == 'workflow_dispatch' && inputs.generate_types)
         run: |
           bash scripts/verify-supabase-deploy-target.sh linked
@@ -103,7 +106,7 @@ jobs:
 
       - name: Commit updated types
         if: |
-          (github.event_name == 'push' && steps.function_changes.outputs.changed == 'true') ||
+          (github.event_name == 'push' && steps.newer.outputs.superseded == 'false') ||
           (github.event_name == 'workflow_dispatch' && inputs.generate_types)
         run: |
           git config user.name "github-actions[bot]"

@@ -56,6 +56,7 @@ export const OPERATIONS = {
     name: "AI Tag Untagged",
     lane: "ai-tagging",
     position: "tagging",
+    listParam: "asset_ids",
     conflicts: [
       "ai-tag-parallel",
       "rebuild-style-groups",
@@ -69,6 +70,7 @@ export const OPERATIONS = {
     name: "Auto-tag New Files",
     lane: "ai-tagging",
     position: "tagging",
+    listParam: "asset_ids",
     conflicts: [
       "ai-tag-parallel",
       "rebuild-style-groups",
@@ -82,6 +84,7 @@ export const OPERATIONS = {
     name: "Re-tag Everything",
     lane: "ai-tagging",
     position: "tagging",
+    listParam: "asset_ids",
     conflicts: [
       "ai-tag-parallel",
       "rebuild-style-groups",
@@ -96,6 +99,7 @@ export const OPERATIONS = {
     name: "AI Tag Groups",
     lane: "ai-tagging",
     position: "tagging",
+    listParam: "asset_ids",
     conflicts: [
       "ai-tag-parallel",
       "rebuild-style-groups",
@@ -109,6 +113,7 @@ export const OPERATIONS = {
     name: "Parallel File Tagging",
     lane: "ai-parallel",
     position: "tagging",
+    listParam: "asset_ids",
     conflicts: [
       "ai-tag-popsg",
       "ai-tag-untagged",
@@ -126,6 +131,7 @@ export const OPERATIONS = {
     name: "Profile Style Groups",
     lane: "ai-tagging",
     position: "row",
+    listParam: "group_ids",
     conflicts: [
       "rebuild-style-groups",
       "reprocess-metadata",
@@ -172,6 +178,7 @@ export const OPERATIONS = {
     name: "Reconcile Stats",
     lane: "style-groups",
     position: "stage-and-row",
+    resume: "never",
   },
   "reprocess-metadata": {
     name: "Reprocess Metadata",
@@ -217,6 +224,7 @@ export const OPERATIONS = {
     name: "Propagate Group Tags (deprecated)",
     lane: "style-groups",
     position: "row",
+    resume: "never",
     conflicts: [
       "ai-tag-untagged",
       "ai-tag-new",
@@ -231,6 +239,7 @@ export const OPERATIONS = {
     name: "Refresh Group Metadata",
     lane: "style-groups",
     position: "row",
+    resume: "never",
     conflicts: [
       "ai-tag-untagged",
       "ai-tag-new",
@@ -245,11 +254,13 @@ export const OPERATIONS = {
     name: "Clean Mega-Group Tags",
     lane: "style-groups",
     position: "row",
+    resume: "never",
   },
   "relink-orphaned-assets": {
     name: "Relink Orphaned Assets",
     lane: "style-groups",
     position: "row",
+    resume: "never",
   },
   "rich-pdf-extract": {
     name: "Rich PDF Extract",
@@ -273,6 +284,7 @@ export const OPERATIONS = {
     name: "Tag PopSG Files",
     lane: "popsg-tags",
     position: "row-or-folder",
+    resume: "by-hand",
   },
   // Both tagging runs share one worker loop and one model route: PopSG waits
   // for the whole-library PopDAM run instead of halving its speed.
@@ -310,4 +322,26 @@ export function getOperationLane(opKey) {
 /** Returns the ops that `opKey` cannot run alongside (empty array if none). */
 export function conflictsFor(opKey) {
   return OP_CONFLICTS[opKey.startsWith("ai-tag-single-") ? "ai-tag-all" : opKey] ?? [];
+}
+
+const ROW_ID = "[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}";
+const SAVED_TEXT = {
+  row: new RegExp(`^${ROW_ID}$`, "i"),
+  tagging: new RegExp(`^ai1:\\d{1,15}:${ROW_ID}$`, "i"),
+  "row-or-folder": new RegExp(`^(${ROW_ID}|consensus:[A-Za-z0-9_-]+)$`, "i"),
+  "stage-and-row": new RegExp(`^(counts|primaries):(${ROW_ID}|null)$`, "i"),
+};
+
+/**
+ * Whether a run can continue from its saved position; otherwise it starts over.
+ * A job that saves row ids saves a number only while working through a list it was given (listParam).
+ */
+export function canResumeFrom(opKey, position, params) {
+  const job = Object.hasOwn(OPERATIONS, opKey) ? OPERATIONS[opKey] : undefined;
+  if (typeof position === "number") {
+    if (!Number.isFinite(position) || position < 0) return false;
+    return position === 0 || !job?.listParam || (Array.isArray(params?.[job.listParam]) && params[job.listParam].length > 0);
+  }
+  if (typeof position !== "string" || !job || job.resume === "never") return false;
+  return SAVED_TEXT[job.position]?.test(position) ?? false;
 }
