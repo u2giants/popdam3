@@ -120,12 +120,24 @@ const FOLLOW_PAGE = 500;
 const FOLLOW_COLUMNS = ["division_code", "licensor_id", "property_id"] as const;
 type FollowRow = Pick<AssetRow, "id" | "sku" | typeof FOLLOW_COLUMNS[number]> & { cl_division: string; submission_differs: boolean };
 
-export function followColdLionSql(after: string | null): string {
+/**
+ * Groups with files, none of whose own files names a Licensor or Property. The rebuild
+ * takes both from the files, so it neither corrects such a group nor undoes a correction.
+ * "Own" is the rebuild's test: a file named for another item does not count.
+ */
+const UNLED_GROUPS = `SELECT g.id, g.sku, g.division_code, g.licensor_id, g.property_id FROM public.style_groups g
+      WHERE EXISTS (SELECT 1 FROM public.assets a WHERE a.style_group_id = g.id AND a.is_deleted = false)
+        AND NOT EXISTS (SELECT 1 FROM public.assets a WHERE a.style_group_id = g.id AND a.is_deleted = false
+          AND (a.licensor_id IS NOT NULL OR a.property_id IS NOT NULL)
+          AND coalesce(starts_with(upper(nullif(a.sku, '')), upper(g.sku)) OR starts_with(upper(g.sku), upper(nullif(a.sku, ''))), true))`;
+
+export function followColdLionSql(after: string | null, table: "assets" | "style_groups" = "assets"): string {
   if (after !== null && !UUID_RE.test(after)) throw new Error("after_id must be a UUID");
-  return `WITH page AS MATERIALIZED (
-      SELECT id, sku, division_code, licensor_id, property_id FROM public.assets
+  const files = `SELECT id, sku, division_code, licensor_id, property_id FROM public.assets
       WHERE is_deleted = false AND sku IS NOT NULL${after ? ` AND id > '${after}'` : ""}
-      ORDER BY id LIMIT ${FOLLOW_PAGE}
+      ORDER BY id LIMIT ${FOLLOW_PAGE}`;
+  return `WITH page AS MATERIALIZED (
+      ${table === "assets" ? files : UNLED_GROUPS}
     ), item AS MATERIALIZED (
       SELECT i.style_number, min(i.division_code) AS division_code, min(i.licensor_code) AS licensor_code, min(i.property_code) AS property_code
       FROM api.plm_item_list i WHERE i.style_number = ANY (ARRAY(SELECT DISTINCT sku FROM page))
@@ -151,7 +163,7 @@ export function followColdLionSql(after: string | null): string {
     ), differs AS (
       SELECT p.*, a.division_code AS cl_division, a.submission_differs FROM page p
       JOIN answer a ON a.style_number = p.sku
-      WHERE p.division_code IS DISTINCT FROM a.division_code
+      WHERE ${table === "assets" ? "p.division_code IS DISTINCT FROM a.division_code" : "false"}
         OR (a.division_code IN ('CW001', 'SP001') AND a.property_id IS NOT NULL AND NOT a.submission_differs
           AND (p.property_id IS DISTINCT FROM a.property_id OR p.licensor_id IS DISTINCT FROM a.licensor_id))
     )
@@ -168,7 +180,22 @@ export async function followColdLion(body: Record<string, unknown>, db: TypedCli
   if (setting.error) throw new Error(`ColdLion comparison setting: ${setting.error.message}`);
   const leaveAlone = (setting.data?.value as { leave_alone?: Record<string, string> } | null)?.leave_alone;
   if (!leaveAlone) throw new Error(`${FOLLOW_SETTING} has no leave_alone list`);
-  const { data, error } = await db.rpc("execute_readonly_query", { query_text: followColdLionSql(after) });
+
+  const page = await followPage("assets", after, leaveAlone, db, deps);
+  const done = page.checked < FOLLOW_PAGE;
+  // Last, because files corrected in this run may now decide their group.
+  const groups = done ? (await followPage("style_groups", null, leaveAlone, db, deps)).updated : 0;
+  return { ok: true, done, total: page.checked, updated: page.updated + groups, nextOffset: done ? null : page.last_id };
+}
+
+async function followPage(
+  table: "assets" | "style_groups",
+  after: string | null,
+  leaveAlone: Record<string, string>,
+  db: TypedClient,
+  deps: Pick<FillLicensingDeps, "loadMaps" | "resolve">,
+): Promise<{ checked: number; last_id: string | null; updated: number }> {
+  const { data, error } = await db.rpc("execute_readonly_query", { query_text: followColdLionSql(after, table) });
   if (error) throw new Error(`ColdLion comparison failed: ${error.message}`);
   const page = (data as unknown as Array<{ checked: number; last_id: string | null; files: FollowRow[] }>)?.[0];
   if (!page) throw new Error("ColdLion comparison returned nothing");
@@ -186,7 +213,7 @@ export async function followColdLion(body: Record<string, unknown>, db: TypedCli
   for (const files of same.values()) {
     const now = files[0];
     const updates: Record<string, unknown> = {};
-    if (now.division_code !== now.cl_division) {
+    if (table === "assets" && now.division_code !== now.cl_division) {
       updates.division_code = now.cl_division;
       updates.division_name = divisionName(now.cl_division);
     }
@@ -200,15 +227,14 @@ export async function followColdLion(body: Record<string, unknown>, db: TypedCli
     }
     if (Object.keys(updates).length === 0) continue;
     // Skip a file that something else changed since it was read.
-    let guarded = db.from("assets").update(updates).in("id", files.map((file) => file.id));
+    let guarded = db.from(table as "assets").update(updates).in("id", files.map((file) => file.id));
     for (const column of FOLLOW_COLUMNS) guarded = now[column] === null ? guarded.is(column, null) : guarded.eq(column, now[column] as string);
     const { data: written, error: updateErr } = await guarded.select("id");
-    if (updateErr) throw new Error(`files of item ${now.sku}: ${updateErr.message}`);
+    if (updateErr) throw new Error(`${table} of item ${now.sku}: ${updateErr.message}`);
     updated += written?.length ?? 0;
   }
 
-  const done = page.checked < FOLLOW_PAGE;
-  return { ok: true, done, total: page.checked, updated, nextOffset: done ? null : page.last_id };
+  return { checked: page.checked, last_id: page.last_id, updated };
 }
 
 export async function handleReprocessAssetMetadata(body: Record<string, unknown>) {
