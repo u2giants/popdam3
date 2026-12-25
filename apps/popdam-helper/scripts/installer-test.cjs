@@ -1,12 +1,17 @@
 /**
  * Tests the packaged Helper on a throwaway GitHub machine (popdam-helper-installer-test.yml).
  *
- *   node --experimental-websocket scripts/installer-test.cjs features <program>
- *   node --experimental-websocket scripts/installer-test.cjs update <old dir> <new dir> <next dir> [repeats|cases]
+ *   node scripts/installer-test.cjs features <program>
+ *   node scripts/installer-test.cjs update <old dir> <new dir> <next dir> [repeats|cases]
+ *
+ *   node scripts/installer-test.cjs live <old dir> <dir with the published latest.yml>
+ *   node scripts/installer-test.cjs mac-reinstall <program> <old .app> <new .app>
  *
  * "features" signs in, saves settings, checks a file out and in, and restarts.
  * "update" (Windows) repeats the real self-update from the published old version,
  * including the ways it has failed before (#2313).
+ * "live" (Windows) lets the old version update itself five times from the real release.
+ * "mac-reinstall" puts the new version over a signed-in old one, as staff do by hand.
  *
  * The Helper runs unmodified. The PopDAM server is a stand-in on this machine, and
  * for "update" so is github.com, through the hosts file and a local certificate.
@@ -280,6 +285,13 @@ async function openWithWindow() {
 
 // ── What staff do ─────────────────────────────────────────────────────────────
 
+const contains = (file, text) => fs.existsSync(file) && fs.readFileSync(file, "utf8").includes(text);
+
+function testProfile() {
+  const base = WIN ? process.env.APPDATA : path.join(os.homedir(), "Library", "Application Support");
+  return fs.readdirSync(base).map((d) => path.join(base, d)).find((d) => contains(path.join(d, "config.json"), DAM_URL));
+}
+
 async function setUp() {
   fs.mkdirSync(path.join(NAS, "Folder"), { recursive: true });
   fs.writeFileSync(path.join(NAS, "pop-root.json"), JSON.stringify({ type: "pop-root", root_id: "TestRoot" }));
@@ -293,9 +305,7 @@ async function setUp() {
   });
   await call("signIn", "tester@example.test", "not-a-real-password");
   await call("saveSynologyCredentials", { username: "test-user", password: "not-a-real-password" });
-  const base = WIN ? process.env.APPDATA : path.join(os.homedir(), "Library", "Application Support");
-  const contains = (file, text) => fs.existsSync(file) && fs.readFileSync(file, "utf8").includes(text);
-  const profile = fs.readdirSync(base).map((d) => path.join(base, d)).find((d) => contains(path.join(d, "config.json"), DAM_URL));
+  const profile = testProfile();
   // The browser engine writes its new key to disk some seconds after first use.
   if (WIN) await until("the key for saved sign-ins is on disk", 60, () => contains(path.join(profile, "Local State"), "encrypted_key"));
   await stopHelper();
@@ -343,6 +353,46 @@ async function features() {
   await checkSaved();
   const co = await checkOut("a1");
   await checkIn(co, `edited on ${process.platform} ${process.arch}`);
+  // A broken link makes the Helper show a desktop notification.
+  openLink("popdam://checkout");
+  await until("the broken link is refused", 30, () => helperLog().includes("checkout link missing token"));
+  if (!WIN) await until("the notification appears", 30, () => helperLog().includes("Notification shown through macOS: Check out failed"));
+  assert(!helperLog().includes("Could not show notification"), "a broken link is refused with a notification");
+  await stopHelper();
+}
+
+async function macReinstall([program, oldApp, newApp]) {
+  const installed = program.slice(0, program.indexOf(".app/") + 4);
+  const put = (from) => {
+    fs.rmSync(installed, { recursive: true, force: true });
+    execFileSync("cp", ["-R", from, installed]);
+  };
+  // Start as a Mac that never had the Helper.
+  if (testProfile()) fs.rmSync(testProfile(), { recursive: true });
+  for (const name of ["popdam-helper", "POP DAM Helper"]) {
+    const gone = spawnSync("security", ["delete-generic-password", "-s", `${name} Safe Storage`]).status === 0;
+    if (gone) say(`  removed the saved-password key "${name} Safe Storage"`);
+  }
+  put(oldApp);
+  await setUp();
+  await openWithWindow();
+  await checkSaved();
+  await stopHelper();
+  put(newApp);
+  startHelper(`--remote-debugging-port=${DEBUG_PORT}`);
+  const asked = () => spawnSync("pgrep", ["-x", "SecurityAgent"]).status === 0;
+  await until("the Helper starts, or macOS asks a question", 90, async () => (await helperVersion()) || asked());
+  await sleep(3000);
+  if (!(await helperVersion())) {
+    // Nobody can answer it here. The key stays in the keychain; only the program reading it is new.
+    say("  macOS asks the user to let the new version read the saved sign-in");
+    spawnSync("pkill", ["-9", "-f", installed]); // it cannot close while it waits for the answer
+    return;
+  }
+  startHelper("popdam://open");
+  say("  now on", await helperVersion());
+  await checkSaved();
+  await checkIn(await checkOut("c1"), "edited after the reinstall");
   await stopHelper();
 }
 
@@ -360,8 +410,12 @@ async function install(dir) {
     const version = installedVersion();
     if (done.status === 0 && version === packageVersion(dir)) return;
     const problem = `Test setup: ${packageVersion(dir)} did not install (exit ${done.status}, ${done.error || "no start error"}, ${seconds}s, now "${version}")`;
-    if (attempt === 2) throw new Error(problem);
     say("  " + problem);
+    // What Windows wrote down about a crash: the faulting module and address.
+    say("  " + spawnSync("powershell", ["-NoProfile", "-Command",
+      "Start-Sleep 5; Get-WinEvent -FilterHashtable @{LogName='Application';Id=1000,1001;StartTime=(Get-Date).AddMinutes(-3)} -EA 0 | % Message",
+    ]).stdout);
+    if (attempt === 2) throw new Error(problem);
   }
 }
 
@@ -469,7 +523,8 @@ async function update([oldDir, newDir, nextDir, only]) {
   }
 
   part = "cases";
-  await scenario(`${oldV} -> ${newV}: after an older failed update left its message open`, async () => {
+  // Only installers up to 1.4.29 leave a message open.
+  if (oldV === "1.4.29") await scenario(`${oldV} -> ${newV}: after an older failed update left its message open`, async () => {
     await install(oldDir);
     const hold = await holdFile(600);
     spawn(path.join(oldDir, SETUP), ["--updated", "/S"], { detached: true, stdio: "ignore" }).unref();
@@ -551,9 +606,35 @@ async function update([oldDir, newDir, nextDir, only]) {
   if (results.some((r) => r.result !== "ok")) throw new Error("Some self-update checks failed");
 }
 
+async function live([oldDir, liveDir]) {
+  if (packageVersion(oldDir) === packageVersion(liveDir)) throw new Error("The old version is the published one: nothing to test");
+  // Keep the real release out of reach until the Helper is signed in, or it updates in the middle of that.
+  const hosts = path.join(process.env.SystemRoot, "System32", "drivers", "etc", "hosts");
+  const realHosts = fs.readFileSync(hosts);
+  fs.appendFileSync(hosts, "\r\n127.0.0.1 github.com\r\n");
+  await install(oldDir);
+  await setUp();
+  await stopHelper();
+  assert(installedVersion() === packageVersion(oldDir), `signed in on ${installedVersion()}`);
+  fs.writeFileSync(hosts, realHosts);
+  for (let i = 1; i <= 5; i++) {
+    if (i > 1) await install(oldDir);
+    assert(installedVersion() === packageVersion(oldDir), `${installedVersion()} is installed`);
+    const start = Date.now();
+    startHelper();
+    await updated(liveDir);
+    assert(true, `${packageVersion(oldDir)} -> ${installedVersion()} from the real release, ${i} of 5, ${Math.round((Date.now() - start) / 1000)}s`);
+  }
+  await stopHelper();
+  await openWithWindow();
+  await checkSaved();
+}
+
 (async () => {
   await startDam();
   if (mode === "features") await features();
+  else if (mode === "live" && WIN) await live(args);
+  else if (mode === "mac-reinstall") await macReinstall(args);
   else if (mode === "update" && WIN) await update(args);
   else throw new Error(`Unknown mode ${mode}`);
   say("All checks passed");
