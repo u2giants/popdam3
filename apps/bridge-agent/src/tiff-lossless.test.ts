@@ -2,12 +2,12 @@
 // All files are made up here; each case runs through the real job in process mode.
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm, stat, rename, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, stat, readdir, readFile, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import sharp from "sharp";
-import { compressTiff, verifyTiffPagesPreserved } from "./tiff-optimizer";
-import { verifyTiffLossless } from "./tiff-lossless";
+import { compressTiff, copyContent, deleteKeptOriginal, verifyTiffPagesPreserved } from "./tiff-compress.js";
+import { verifyTiffLossless } from "./tiff-lossless.js";
 
 const BYTE = 1, ASCII = 2, SHORT = 3, LONG = 4, RATIONAL = 5, UNDEFINED = 7;
 type Tag = [tag: number, type: number, value: number[] | Buffer];
@@ -120,8 +120,7 @@ async function inTempDir(run: (dir: string) => Promise<void>) {
   const dir = await mkdtemp(path.join(tmpdir(), "tiff2318-"));
   try { await run(dir); } finally { await rm(dir, { recursive: true, force: true }); }
 }
-const process = (file: string, renameFn?: (from: string, to: string) => Promise<void>) =>
-  compressTiff(file, "process", new Date("2024-01-02T03:04:05Z"), null, "t2318", renameFn);
+const process = (file: string) => compressTiff(file, "process");
 
 const layers = Buffer.concat([Buffer.from("Adobe Photoshop Document Data Block\0"), Buffer.alloc(3001, 5)]);
 const photoshop: Tag[] = [
@@ -277,7 +276,7 @@ describe("lossless TIFF compression (#2318)", { concurrency: 6 }, () => {
         const file = path.join(dir, "art.tif");
         const original = Buffer.from(await bytes());
         await writeFile(file, original);
-        const result = await compressTiff(file, mode, new Date("2024-01-02T03:04:05Z"), null, "t2318");
+        const result = await compressTiff(file, mode);
         assert.equal(result.success, false);
         assert.match(result.error ?? "", /^Left unchanged: /);
         assert.match(result.error ?? "", reason);
@@ -287,31 +286,137 @@ describe("lossless TIFF compression (#2318)", { concurrency: 6 }, () => {
     }
   }
 
-  test("a damaged installed file is found and the original is put back", () => inTempDir(async (dir) => {
-    const file = path.join(dir, "art.tif"), original = tiff([{ spp: 4, bits: 16, photo: 5 }]);
-    await writeFile(file, original);
-    const result = await process(file, async (from, to) => {
-      await rename(from, to);
-      if (!from.endsWith("_popdam_temp.tif")) return;
-      const installed = await readFile(to);
-      installed[40] ^= 0xff; // inside the first strip
-      await writeFile(to, installed);
-    });
-    assert.equal(result.success, false);
-    assert.match(result.error ?? "", /installed file did not match the original/);
-    assert.ok((await readFile(file)).equals(original));
-    assert.deepEqual(await readdir(dir), ["art.tif"]);
-  }));
-
-  test("test mode keeps the original next to an identical compressed copy", () => inTempDir(async (dir) => {
+  // #2543: the artwork on the main file server is rewritten in place.
+  const MODIFIED = new Date("2020-03-04T05:06:07.890Z");
+  const artwork = async (dir: string) => {
     const file = path.join(dir, "art.tif"), original = tiff([{ spp: 4, bits: 16, photo: 5, tags: photoshop }]);
     await writeFile(file, original);
-    const result = await compressTiff(file, "test", new Date("2024-01-02T03:04:05Z"), null, "t2318");
-    assert.equal(result.success, true, result.error);
-    assert.equal(result.original_backed_up, true);
-    const backup = path.join(dir, "art_big.tif");
-    assert.ok((await readFile(backup)).equals(original));
-    assert.deepEqual(await verifyTiffLossless(backup, file), { ok: true });
-    assert.equal((await verifyTiffPagesPreserved(backup, file)).ok, true);
+    await utimes(file, MODIFIED, MODIFIED);
+    return { file, original, kept: path.join(dir, "art_big.tif"), before: await stat(file) };
+  };
+  /** Runs `after` once the compressed content is in the artwork. */
+  const afterInstall = (after: (file: string) => Promise<void>): typeof copyContent => async (from, to, flags) => {
+    await copyContent(from, to, flags);
+    if (from.endsWith(".popdam_new.tmp")) await after(to);
+  };
+  const damage = async (file: string) => {
+    const bytes = await readFile(file);
+    bytes[40] ^= 0xff; // inside the first strip
+    await writeFile(file, bytes);
+  };
+
+  for (const mode of ["process", "test"] as const) {
+    test(`the artwork stays the same file with the same dates (${mode})`, () => inTempDir(async (dir) => {
+      const { file, original, kept, before } = await artwork(dir);
+      const result = await compressTiff(file, mode);
+      assert.equal(result.success, true, result.error);
+      const now = await stat(file);
+      assert.ok(now.size < before.size);
+      assert.equal(result.new_file_size, now.size);
+      assert.deepEqual([now.ino, now.birthtimeMs, now.mode], [before.ino, before.birthtimeMs, before.mode]);
+      assert.equal(now.mtime.toISOString(), MODIFIED.toISOString());
+      assert.equal(result.new_file_modified_at, MODIFIED.toISOString());
+      assert.deepEqual([result.original_backed_up, result.original_deleted], mode === "test" ? [true, false] : [false, true]);
+      assert.deepEqual((await readdir(dir)).sort(), mode === "test" ? ["art.tif", "art_big.tif"] : ["art.tif"]);
+      if (mode === "process") return;
+      assert.ok((await readFile(kept)).equals(original));
+      assert.equal((await stat(kept)).mtime.toISOString(), MODIFIED.toISOString());
+      assert.deepEqual(await verifyTiffLossless(kept, file), { ok: true });
+      assert.equal((await verifyTiffPagesPreserved(kept, file)).ok, true);
+    }));
+
+    test(`a damaged installed file is found and the original is put back (${mode})`, () => inTempDir(async (dir) => {
+      const { file, original } = await artwork(dir);
+      const result = await compressTiff(file, mode, afterInstall(damage));
+      assert.equal(result.success, false);
+      assert.match(result.error ?? "", /^Left unchanged: the installed file did not match the original/);
+      assert.ok((await readFile(file)).equals(original));
+      assert.equal((await stat(file)).mtime.toISOString(), MODIFIED.toISOString());
+      assert.deepEqual(await readdir(dir), ["art.tif"]);
+    }));
+
+    test(`a write that stops halfway is undone (${mode})`, () => inTempDir(async (dir) => {
+      const { file, original } = await artwork(dir);
+      const result = await compressTiff(file, mode, afterInstall(async (to) => {
+        await writeFile(to, "half");
+        throw new Error("disk full");
+      }));
+      assert.match(result.error ?? "", /^Left unchanged: the compressed file could not be installed \(disk full\)/);
+      assert.ok((await readFile(file)).equals(original));
+      assert.deepEqual(await readdir(dir), ["art.tif"]);
+    }));
+
+    test(`nothing is touched when the original cannot be copied exactly (${mode})`, () => inTempDir(async (dir) => {
+      const { file, original } = await artwork(dir);
+      const result = await compressTiff(file, mode, async (from, to, flags) => {
+        await copyContent(from, to, flags);
+        assert.equal(flags, "wx", "the artwork is never written");
+        await damage(to);
+      });
+      assert.match(result.error ?? "", /^Left unchanged: the original could not be copied first/);
+      assert.ok((await readFile(file)).equals(original));
+      assert.deepEqual(await readdir(dir), ["art.tif"]);
+    }));
+
+    test(`a file that someone saves during the job is kept (${mode})`, () => inTempDir(async (dir) => {
+      const { file } = await artwork(dir), saved = tiff([{ spp: 3 }]);
+      const result = await compressTiff(file, mode, async (from, to, flags) => {
+        await copyContent(from, to, flags);
+        await writeFile(file, saved);
+      });
+      assert.match(result.error ?? "", /^Left unchanged: someone saved the file/);
+      assert.ok((await readFile(file)).equals(saved));
+      assert.deepEqual(await readdir(dir), ["art.tif"]);
+    }));
+  }
+
+  test("when the original cannot be put back, it stays beside the file and the job says where", () => inTempDir(async (dir) => {
+    const { file, original } = await artwork(dir);
+    const result = await compressTiff(file, "process", async (from, to, flags) => {
+      if (from.endsWith(".popdam_original.tmp")) throw new Error("disk gone");
+      await copyContent(from, to, flags);
+      if (from.endsWith(".popdam_new.tmp")) await damage(to);
+    });
+    assert.equal(result.success, false);
+    assert.match(result.error ?? "", /could not be put back \(disk gone\)\. The original is in art\.tif\.popdam_original\.tmp/);
+    assert.ok((await readFile(`${file}.popdam_original.tmp`)).equals(original));
   }));
+
+  test("a kept original is never overwritten", () => inTempDir(async (dir) => {
+    const { file, original, kept } = await artwork(dir), leftover = `${file}.popdam_original.tmp`;
+    await writeFile(kept, "another file");
+    await writeFile(leftover, "left by a stopped run");
+    assert.match((await compressTiff(file, "test")).error ?? "", /^Left unchanged: there is already a file named art_big\.tif/);
+    assert.match((await compressTiff(file, "process")).error ?? "", /^Left unchanged: an earlier run was stopped halfway/);
+    assert.ok((await readFile(file)).equals(original));
+    assert.equal(await readFile(kept, "utf8"), "another file");
+    assert.equal(await readFile(leftover, "utf8"), "left by a stopped run");
+  }));
+
+  test("Delete Originals removes the kept original of a matching file", () => inTempDir(async (dir) => {
+    const { file } = await artwork(dir);
+    assert.equal((await compressTiff(file, "test")).success, true);
+    const compressed = await readFile(file);
+    assert.deepEqual(await deleteKeptOriginal(file), { success: true, original_deleted: true });
+    assert.ok((await readFile(file)).equals(compressed));
+    assert.deepEqual(await readdir(dir), ["art.tif"]);
+    assert.match((await deleteKeptOriginal(file)).error ?? "", /^Nothing deleted: /);
+  }));
+
+  const changes: Record<string, (file: string) => Promise<void>> = {
+    "one damaged byte": damage,
+    "newer artwork": (file) => writeFile(file, tiff([{ spp: 4 }])),
+    "a cut-off file": async (file) => writeFile(file, (await readFile(file)).subarray(0, 200)),
+  };
+  for (const [kind, change] of Object.entries(changes)) {
+    test(`Delete Originals keeps the original when the compressed file has ${kind}`, () => inTempDir(async (dir) => {
+      const { file, original, kept } = await artwork(dir);
+      assert.equal((await compressTiff(file, "test")).success, true);
+      await change(file);
+      const result = await deleteKeptOriginal(file);
+      assert.equal(result.success, false);
+      assert.match(result.error ?? "", /^Original kept: /);
+      assert.ok((await readFile(kept)).equals(original));
+    }));
+  }
 });

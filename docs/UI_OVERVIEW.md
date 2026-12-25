@@ -436,7 +436,7 @@ Configures DigitalOcean Spaces connection (bucket, region, endpoint, public base
 ### Tab: TIFF Optimization
 - **TIFF file list:** Table of all files in `tiff_optimization_queue` with size, compression type, and status. Filter by status and compression type.
 - **Queue controls:** Select files and queue for test-mode or process-mode compression.
-- **Delete originals:** After successful compression, queue original files for deletion.
+- **Delete originals:** Removes the `_big` originals that Test kept, each only after a comparison with its compressed file. A refusal shows under the file name.
 - **Scan controls:** Trigger TIFF scan, clear scan data, refresh file dates.
 
 ### Tab: Operations

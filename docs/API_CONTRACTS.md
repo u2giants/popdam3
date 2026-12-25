@@ -77,8 +77,8 @@ This table is made from `agent-contract.ts`. Change that file, then run the test
 | `complete-sibling-scan` | bridge | agent key | Answer that request |
 | `claim-tiff-scan` | windows | agent key | Take a requested TIFF scan |
 | `report-tiff-scan` | windows | agent key | Report TIFF files found, progress and the end |
-| `claim-tiff-job` | windows | agent key | Take a TIFF compression job |
-| `complete-tiff-job` | windows | agent key | Report a TIFF compression job's result |
+| `claim-tiff-job` | bridge | agent key | Take a job to compress a TIFF or remove its kept original |
+| `complete-tiff-job` | bridge | agent key | Report that job's result |
 | `claim-tiff-reinspect` | windows | agent key | Take compressed TIFF files whose dates must be read again |
 | `complete-tiff-reinspect` | windows | agent key | Report those dates |
 | `claim-hygiene-scan` | windows | agent key | Take a requested check of `.ai` files |

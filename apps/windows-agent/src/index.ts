@@ -23,7 +23,7 @@ import { type CompatWorker, type PdfRenderResult, renderFile, renderNativeImage 
 import { reinitializeS3Client, uploadHires, uploadPdfPage, uploadSgThumbnail, uploadThumbnail } from "./uploader";
 import { type HealthStatus, runPreflight } from "./preflight";
 import { getUpdateState, initUpdater, postRestartHealthCheck, RESTART_EXIT_CODE, triggerImmediateUpdate } from "./updater";
-import { compressTiff, deleteOriginalBackup, scanTiffFiles, setTimestampConfig, type TiffScanResult } from "./tiff-optimizer";
+import { scanTiffFiles, type TiffScanResult } from "./tiff-optimizer";
 import { inspectAiFile } from "./ai-raster-inspector";
 import { captureTimestamps } from "./tiff-timestamps";
 import { createNasMountGuard, ensureNasMapped } from "./nas-mapper";
@@ -960,19 +960,16 @@ async function main() {
     agentId,
   });
 
-  // 9. Start TIFF job polling
-  startTiffPolling();
-
-  // 10. Check for TIFF scan requests periodically
+  // 9. Check for TIFF scan requests periodically
   startTiffScanChecker();
 
-  // 11. Start date re-inspection polling for already-processed TIFFs
+  // 10. Start date re-inspection polling for already-processed TIFFs
   startTiffReinspectPolling();
 
-  // 12. Start temp janitor (cleanup stale render artifacts)
+  // 11. Start temp janitor (cleanup stale render artifacts)
   startJanitor();
 
-  // 13. Start hygiene scan checker (AI raster inspection)
+  // 12. Start hygiene scan checker (AI raster inspection)
   startHygieneScanChecker();
 
   logger.info("Windows Render Agent ready", {
@@ -1105,118 +1102,7 @@ function startTiffScanChecker() {
   setTimeout(loop, TIFF_SCAN_CHECK_MS);
 }
 
-// ── TIFF Job Polling ────────────────────────────────────────────
-
-function startTiffPolling() {
-  const TIFF_POLL_MS = 5_000;
-
-  const loop = async () => {
-    if (!canStartAuxiliaryClaim(tiffScanRunning)) {
-      setTimeout(loop, TIFF_POLL_MS);
-      return;
-    }
-
-    auxiliaryWork++; // Before claim HTTP; held through all returned work/completion.
-    try {
-      const resp = await api.callApi("claim-tiff-job", {
-        agent_id: agentId,
-        batch_size: 1,
-      });
-
-      const jobs = resp?.jobs as Array<Record<string, unknown>>;
-      if (jobs && jobs.length > 0) {
-        for (const job of jobs) {
-          const jobId = job.id as string;
-          const relativePath = job.relative_path as string;
-          const mode = job.mode as "test" | "process";
-          const fileModifiedAt = new Date(job.file_modified_at as string);
-          const fileCreatedAt = job.file_created_at ? new Date(job.file_created_at as string) : null;
-
-          logger.info("Processing TIFF job", { jobId, relativePath, mode });
-
-          // Centralized path exclusion check
-          if (shouldSkipPath(relativePath, logger.warn)) {
-            logger.info("Skipping excluded TIFF path", { jobId, relativePath });
-            await api.callApi("complete-tiff-job", {
-              job_id: jobId,
-              success: false,
-              error: "Skipped: excluded by path filter",
-            });
-            continue;
-          }
-
-          let filePath: string;
-          try {
-            filePath = toUncPath(relativePath);
-          } catch (e) {
-            logger.warn("Rejected unsafe TIFF path", { jobId, relativePath });
-            await api.callApi("complete-tiff-job", {
-              job_id: jobId,
-              success: false,
-              error: (e as Error).message.slice(0, 500),
-            });
-            continue;
-          }
-
-          try {
-            const result = await compressTiff(filePath, mode, fileModifiedAt, fileCreatedAt, jobId);
-
-            await api.callApi("complete-tiff-job", {
-              job_id: jobId,
-              success: result.success,
-              error: result.error,
-              error_code: result.error_code,
-              new_file_size: result.new_file_size,
-              new_filename: result.new_filename,
-              new_file_modified_at: result.new_file_modified_at,
-              new_file_created_at: result.new_file_created_at,
-              original_backed_up: result.original_backed_up,
-              original_deleted: result.original_deleted,
-              timestamp_restore_status: result.timestamp_restore_status,
-              creation_time_restored: result.creation_time_restored,
-              mtime_restored: result.mtime_restored,
-              verification_details: result.verification_details,
-            });
-
-            if (result.success) {
-              logger.info("TIFF job completed", {
-                jobId,
-                mode,
-                newSize: result.new_file_size,
-                timestamp_restore_status: result.timestamp_restore_status,
-                mtime_restored: result.mtime_restored,
-                creation_time_restored: result.creation_time_restored,
-              });
-            } else {
-              logger.warn("TIFF job failed", {
-                jobId,
-                error: result.error,
-                error_code: result.error_code,
-                timestamp_restore_status: result.timestamp_restore_status,
-              });
-            }
-          } catch (e) {
-            logger.error("TIFF job error", { jobId, error: (e as Error).message });
-            await api.callApi("complete-tiff-job", {
-              job_id: jobId,
-              success: false,
-              error: (e as Error).message,
-            }).catch(() => {});
-          }
-        }
-      }
-    } catch (e) {
-      if (!(e as Error).message?.includes("Unknown action")) {
-        logger.debug("TIFF poll error", { error: (e as Error).message });
-      }
-    } finally { auxiliaryWork--; }
-
-    setTimeout(loop, TIFF_POLL_MS);
-  };
-
-  setTimeout(loop, TIFF_POLL_MS);
-  logger.info("TIFF job polling started (5s interval)");
-}
+// ── TIFF date re-inspection ─────────────────────────────────────
 
 function startTiffReinspectPolling() {
   const REINSPECT_POLL_MS = 7_000;

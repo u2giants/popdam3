@@ -389,7 +389,7 @@ Marks ERP items as dismissed (excluded from enrichment pipeline).
 ## TIFF Pipeline
 
 ### `trigger-tiff-scan`
-Signals the Bridge Agent to scan for TIFF files and populate `tiff_optimization_queue`.
+Signals the Windows Agent to scan for TIFF files and populate `tiff_optimization_queue`.
 
 ### `list-tiff-files`
 Returns TIFF files from the optimization queue with summary counts.
@@ -407,20 +407,20 @@ Queues scanned TIFF files for processing by the Bridge Agent.
 | Field | Type | Notes |
 |-------|------|-------|
 | `ids` | `string[]` | UUIDs from tiff_optimization_queue |
-| `mode` | `string` | `test` (dry run, no changes) or `process` (compress + replace) |
+| `mode` | `string` | `test` (compress, keep the original as `_big`) or `process` (compress, keep no original) |
 
 ### `delete-tiff-originals`
-Marks processed TIFF files for original deletion by the Bridge Agent.
+Queues the removal of kept originals (`_big`) by the Bridge Agent, which first compares each with its compressed file. Files that a job is working on are skipped. Returns the number queued.
 
 | Field | Type | Notes |
 |-------|------|-------|
 | `ids` | `string[]` | UUIDs from tiff_optimization_queue |
 
 ### `clear-tiff-scan`
-Deletes all rows from `tiff_optimization_queue`. Resets the entire TIFF scan state.
+Clears the scan. Rows of compressed files and of a running job stay, as the record of what was replaced.
 
 ### `refresh-tiff-dates`
-Re-reads filesystem timestamps for the specified TIFF files from the Bridge Agent.
+Has the Windows Agent read the dates of the specified TIFF files again.
 
 | Field | Type | Notes |
 |-------|------|-------|

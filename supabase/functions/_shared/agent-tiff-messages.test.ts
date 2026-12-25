@@ -34,7 +34,7 @@ beforeEach(() => {
     agent_registrations: [{
       id: "agent-1",
       agent_name: "Synthetic",
-      agent_type: "windows-render",
+      agent_type: "bridge",
       agent_key_hash: createHash("sha256").update(KEY).digest("hex"),
       metadata: {},
     }],
@@ -89,6 +89,45 @@ describe("report-tiff-scan", () => {
   });
 });
 
+describe("claim-tiff-job", () => {
+  const queue = (...rows: Record<string, unknown>[]) => (state.db.tables.tiff_optimization_queue = rows);
+  const row = (id: string) => state.db.rows("tiff_optimization_queue").find((r) => r.id === id);
+
+  it("hands out compression first, then a queued delete, and says which it is", async () => {
+    const compress = [{ id: "job-1", relative_path: "art/a.tif", mode: "process" }];
+    queue({ id: "job-2", relative_path: "art/b.tif", status: "queued_delete", mode: "test" }, { id: "job-3", status: "completed" });
+    state.db.rpcs.claim_tiff_jobs = () => compress.splice(0);
+    expect((await send("claim-tiff-job", {})).body.jobs).toEqual([expect.objectContaining({ id: "job-1", mode: "process" })]);
+    expect(row("job-2")).toMatchObject({ status: "queued_delete" });
+    expect((await send("claim-tiff-job", {})).body.jobs).toEqual([expect.objectContaining({ id: "job-2", relative_path: "art/b.tif", mode: "delete" })]);
+    expect(row("job-2")).toMatchObject({ status: "processing", claimed_by: "agent-1" });
+    expect(await send("claim-tiff-job", {})).toEqual({ status: 200, body: { ok: true, jobs: [] } });
+  });
+
+  it("gives the Windows agent nothing and changes nothing", async () => {
+    state.db.rows("agent_registrations")[0].agent_type = "windows-render";
+    queue({ id: "job-2", status: "queued_delete" }, { id: "job-4", status: "processing", claimed_by: "agent-1" });
+    expect(await send("claim-tiff-job", { after_start: true })).toEqual({ status: 200, body: { ok: true, jobs: [] } });
+    expect(state.db.writes.filter((w) => w.name !== "agent_registrations")).toEqual([]);
+  });
+
+  it("releases only this agent's interrupted jobs, only after a start", async () => {
+    queue({ id: "mine", status: "processing", claimed_by: "agent-1" }, { id: "other", status: "processing", claimed_by: "agent-2" });
+    await send("claim-tiff-job", {});
+    expect(row("mine")).toMatchObject({ status: "processing" });
+    await send("claim-tiff-job", { after_start: true });
+    expect(row("mine")).toMatchObject({ status: "failed", error_message: expect.stringMatching(/restarted/) });
+    expect(row("other")).toMatchObject({ status: "processing" });
+  });
+
+  it.each([["select"], ["update"]] as const)("reports a failed %s", async (op) => {
+    queue({ id: "job-2", status: "queued_delete" });
+    state.db.fail(op, "tiff_optimization_queue");
+    expect((await send("claim-tiff-job", {})).status).toBe(500);
+    expect(row("job-2")).toMatchObject({ status: "queued_delete" });
+  });
+});
+
 describe("complete-tiff-job", () => {
   const job = () => state.db.rows("tiff_optimization_queue")[0];
 
@@ -105,6 +144,14 @@ describe("complete-tiff-job", () => {
     expect(answer).toEqual({ status: 200, body: { ok: true } });
     expect(job()).toMatchObject({ status: "completed", error_message: null, ...result });
     expect(job()).not.toHaveProperty("mtime_restored");
+  });
+
+  it("ends a delete as completed, with the reason when the original was kept", async () => {
+    await send("complete-tiff-job", { job_id: "job-1", mode: "delete", success: false, error: "Original kept: it differs" });
+    expect(job()).toMatchObject({ status: "completed", error_message: "Original kept: it differs" });
+    expect(job()).not.toHaveProperty("original_deleted");
+    await send("complete-tiff-job", { job_id: "job-1", mode: "delete", success: true, original_deleted: true });
+    expect(job()).toMatchObject({ status: "completed", error_message: null, original_deleted: true });
   });
 
   it("stores a failed job that carries only an error", async () => {

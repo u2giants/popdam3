@@ -402,11 +402,18 @@ Real samples are not in the repo; to test against them set `FAMA_SAMPLE_TXT` /
 0.17.0.225 (both samples → `done`, values copied into `core.factory_approval`).
 Open hardening plan (retry vs fail, bounded download, parser fallbacks): [issues #1341/#1346 plan](plans/issue-1341-1346-factory-approval-form-reader.md) — read its STATUS first.
 
-## 12. TIFF compression (Settings → TIFF Hygiene)
+## 12. TIFF compression (Settings → File Health → TIFF Compression)
 
-`src/tiff-lossless.ts` deflates the stored image bytes of an uncompressed TIFF and copies everything else as it is. It never decodes colours, so colour space, bit depth, colour profile, spot and alpha channels, Photoshop layers, resolution and metadata stay the same. Do not go back to an image library or ImageMagick for the rewrite: both drop some of that (#2318).
+**Who does what (#2543).** The Windows agent finds the TIFF files and reads their dates, on the second file server. The Bridge Agent compresses them and removes kept originals, on the main file server. The sync then brings the smaller file to the second server. Never compress on the second server: nothing flows back, so the main server keeps the large file. A file changed there also gets a second copy with "Conflict" in its name once the main server's copy changes.
+
+`apps/bridge-agent/src/tiff-lossless.ts` deflates the stored image bytes of an uncompressed TIFF and copies everything else as it is. It never decodes colours, so colour space, bit depth, colour profile, spot and alpha channels, Photoshop layers, resolution and metadata stay the same. Do not go back to an image library or ImageMagick for the rewrite: both drop some of that (#2318).
 
 - **Left unchanged:** a file that cannot be carried over in full is not touched. The job shows as Failed with "Left unchanged:" and the reason, for example an already compressed file, BigTIFF, camera raw data, a content signature or data outside the TIFF structure.
-- **Checks before the original goes:** the stored bytes and tags of both files are compared (`verifyTiffLossless`), then the image library opens both and must see the same pages, colours and values. After the swap, the installed file is compared with the kept original again. Only then is the `.popdam_backup` file deleted. Any difference puts the original back.
-- **Record of replaced files:** Clear keeps the rows of compressed files (`new_file_size` is set) and of a running job. Before the fix it erased them, so older runs have no record.
-- **Files changed before the fix:** output of the old code can be recognised by a resolution of exactly 13316915/524288 (25.4 dpi) next to deflate compression with predictor 2.
+- **Order of work** (`tiff-compress.ts`): write the compressed version to a working file and compare its stored bytes and tags with the original (`verifyTiffLossless`); an image library must also open it and see the same pages. Copy the original beside the file and compare the copy. Rewrite the artwork in place and compare it with that copy. Only then does "Process" remove the copy; "Test" keeps it as `_big`. Any difference puts the original back. A file that someone saves meanwhile is kept.
+- **Dates:** the artwork is rewritten in place, so its creation date, owner and access rights never change, and its modified date is put back. The server cannot read a creation date itself. A `_big` file has the original's modified date and a new creation date.
+- **Do not use Node's `copyFile` on artwork:** it also sets the access mode, which can remove a Synology file's permission list.
+- **Working files end in `.tmp`**, which the sync skips. After an interruption `<name>.popdam_original.tmp` can stay beside the artwork. The next run then refuses the file and says so: compare the two before removing either.
+- **Delete Originals** compares the compressed file with its `_big` file again, and removes `_big` only when nothing is missing. Otherwise the original stays and the reason shows under the file name.
+- **Interrupted jobs:** the first request after an agent start marks that agent's unfinished jobs as Failed, so they can be run again.
+- **Record of replaced files:** Clear keeps the rows of compressed files (`new_file_size` is set) and of a running job. Before #2318 it erased them, so older runs have no record.
+- **Files changed before #2318:** output of the old code can be recognised by a resolution of exactly 13316915/524288 (25.4 dpi) next to deflate compression with predictor 2.

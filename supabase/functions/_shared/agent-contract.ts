@@ -664,6 +664,8 @@ export interface ClaimTiffRequest {
   agent_id?: string;
   /** Missing: 1 for jobs (kept between 1 and 50), 50 for re-inspection (1 to 200). */
   batch_size?: number;
+  /** Jobs only: the first claim after a start. Jobs this agent left unfinished are then marked as failed. */
+  after_start?: boolean;
 }
 export interface ClaimTiffJobReply extends OkReply {
   jobs: Array<{
@@ -673,12 +675,14 @@ export interface ClaimTiffJobReply extends OkReply {
     file_size: number;
     file_modified_at: string;
     file_created_at: string | null;
-    /** "test" or "process". */
+    /** "test", "process", or "delete" for the original that a test kept. */
     mode: string;
   }>;
 }
 export interface CompleteTiffJobRequest {
   job_id: string;
+  /** As claimed. A failed "delete" leaves the file completed, with the reason. */
+  mode?: string;
   success?: boolean;
   error?: string | null;
   /** Stored on success, when present. */
@@ -690,12 +694,6 @@ export interface CompleteTiffJobRequest {
   original_deleted?: boolean;
   /** Not sent by the agent. */
   file_size?: number;
-  /** Sent, not read, from here on. */
-  error_code?: string;
-  timestamp_restore_status?: string;
-  creation_time_restored?: boolean;
-  mtime_restored?: boolean;
-  verification_details?: unknown;
 }
 export interface ClaimTiffReinspectReply extends OkReply {
   jobs: AssetRef[];
@@ -1131,8 +1129,8 @@ export const AGENT_MESSAGES: Record<AgentAction, AgentMessageInfo> = {
   "complete-sibling-scan": { sentBy: "bridge", signIn: "agent key", purpose: "Answer that request" },
   "claim-tiff-scan": { sentBy: "windows", signIn: "agent key", purpose: "Take a requested TIFF scan" },
   "report-tiff-scan": { sentBy: "windows", signIn: "agent key", purpose: "Report TIFF files found, progress and the end" },
-  "claim-tiff-job": { sentBy: "windows", signIn: "agent key", purpose: "Take a TIFF compression job" },
-  "complete-tiff-job": { sentBy: "windows", signIn: "agent key", purpose: "Report a TIFF compression job's result" },
+  "claim-tiff-job": { sentBy: "bridge", signIn: "agent key", purpose: "Take a job to compress a TIFF or remove its kept original" },
+  "complete-tiff-job": { sentBy: "bridge", signIn: "agent key", purpose: "Report that job's result" },
   "claim-tiff-reinspect": { sentBy: "windows", signIn: "agent key", purpose: "Take compressed TIFF files whose dates must be read again" },
   "complete-tiff-reinspect": { sentBy: "windows", signIn: "agent key", purpose: "Report those dates" },
   "claim-hygiene-scan": { sentBy: "windows", signIn: "agent key", purpose: "Take a requested check of `.ai` files" },
