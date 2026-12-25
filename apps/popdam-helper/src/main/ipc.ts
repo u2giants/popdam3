@@ -7,6 +7,7 @@ import { ipcMain, dialog, app } from "electron";
 import { join } from "path";
 import { getConfig, saveConfig } from "./config";
 import { refreshSessionWithStatus } from "./session";
+import { fetchWithLimit } from "./http";
 import { clearSession, storeSession, storeToken, loadToken, loadSession } from "./credentials";
 import {
   getActiveCheckouts,
@@ -177,7 +178,7 @@ export function registerIpcHandlers(): void {
     if (!base) return { ok: false, error: "Set your DAM URL in Settings first" };
     const anonKey = supabaseAnonKey || "";
     try {
-      const res = await fetch(`${base}/auth/v1/token?grant_type=password`, {
+      const res = await fetchWithLimit(`${base}/auth/v1/token?grant_type=password`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
