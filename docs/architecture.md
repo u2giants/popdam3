@@ -87,7 +87,7 @@ Located in `apps/popdam-helper/`. An Electron desktop application (built with el
 ### 2. ERP Items
 
 1. ColdLion is the item master. PopDAM reads items from the shared database view `api.plm_item_list` (`apps/worker/src/canonical-erp-items.ts`, `supabase/functions/_shared/canonical-erp-items.ts`). It does not fetch them itself; the old `erp-sync` function was retired on September 6, 2026.
-2. The Railway worker's `erp-enrichment` handler (`apps/worker/src/handlers/erp.ts`) matches items to `style_groups` and `assets` by SKU and writes the ERP metadata. Guard: it uses `mg_category` to set `product_category` only when `erp_updated_at >= 2025-05-10` (older items fall through to AI classification).
+2. The Railway worker's `erp-enrichment` handler (`apps/worker/src/handlers/erp.ts`) matches items to `style_groups` and `assets` by SKU and writes the ERP metadata. Guard: it uses `mg_category` to set `product_category` only when `erp_updated_at >= 2025-05-10` (earlier codes were unreliable). AI classification (`erp-classify`) picks up only items that have no category (`ERP_MISSING_CATEGORY_OR` in the same file).
 
 ### 3. Sibling Scan
 
