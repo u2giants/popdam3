@@ -46,7 +46,6 @@ export const SETTINGS_SEARCH_ITEMS: { label: string; desc: string; tab: string; 
   { label: "Path Tester", desc: "Test and validate NAS paths", tab: "storage", subTab: "paths" },
   { label: "Bridge Agent (NAS)", desc: "Status, pairing codes, throughput, live scan monitor", tab: "agents", subTab: "bridge" },
   { label: "Windows Render Agent", desc: "Status, remote controls, agent logs", tab: "agents", subTab: "windows" },
-  { label: "PopSG Connection", desc: "Connect PopSG style guide agent", tab: "agents", subTab: "popsg" },
   { label: "Install Bundles", desc: "Download Bridge and Windows agent installers", tab: "agents", subTab: "install" },
   { label: "AI Settings — General", desc: "OpenAI direct routing, tagging instructions, and agent model catalog", tab: "ai-settings", subTab: "general" },
   { label: "Step 1 · Model Pool", desc: "Provider API keys and which models each provider may supply", tab: "ai-settings", subTab: "model-pool" },
