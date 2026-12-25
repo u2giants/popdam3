@@ -71,7 +71,9 @@ unchanged. Blocked and waiting heads
 are always checked, and an hourly run checks everything. Waiting runs queue; they
 are no longer cancelled by the next notification. When its turn comes, a
 run steps aside if another check of the same commit started after it was requested
-and succeeded; its log names that check, which holds the summary. The hourly full recheck never steps aside.
+and succeeded, or if a later request is still waiting in line and will answer it.
+Its log names that run, which holds the summary. The newest request always checks,
+so does one after 20 finished runs without a real check, and the hourly full recheck never steps aside.
 
 ## Automated contract sync (#6092)
 
