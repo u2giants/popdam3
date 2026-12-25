@@ -113,13 +113,9 @@ export interface ParsedSku {
  * the ColdLion mirror does not know.
  */
 async function isLegacyItem(sku: string, fileDate?: string | null): Promise<{ legacy: boolean; division: string | null }> {
-  let info = null;
-  try {
-    info = await getColdLionItemInfo(sku);
-  } catch (e) {
-    if (e instanceof ColdLionConfigError) throw e;
-    console.warn(`ColdLion item mirror lookup failed for ${sku}:`, e);
-  }
+  // A failed look-up fails the file, which is then read again. Treating it as "not in
+  // ColdLion" saved a division guessed from the first letter (popcre/shared-db#8411).
+  const info = await getColdLionItemInfo(sku);
   if (info) return { legacy: info.createdTime.slice(0, 10) < MG_REWORK_CUTOFF, division: info.divisionCode };
   return { legacy: !!fileDate && fileDate.slice(0, 10) < MG_REWORK_CUTOFF, division: null };
 }
