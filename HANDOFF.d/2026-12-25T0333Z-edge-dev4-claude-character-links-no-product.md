@@ -1,7 +1,7 @@
 ---
 issue: 2175
 status: OPEN
-owner: next session (written by Claude chat 46dbff94, "Character links and catalog data")
+owner: Claude chat 29e3d9b7, "Investigate the 2,539 suspect character names" (has item 4 since December 24, 2026, 10:47 PM EST)
 ---
 
 # Character links missing on files tagged before they belong to a product
@@ -30,7 +30,7 @@ The session closed four issues about character links: https://github.com/u2giant
 - All four issues are closed. Code is merged and live: https://github.com/u2giants/popdam3/pull/2072. Plan closed in https://github.com/u2giants/popdam3/pull/2226.
 - The check, December 24, 2026, about 6:42 PM EST: 25 files, 0 rows in the interim table. 12 had a licensor; every one of those showing a character had its link. 13 were in no product and had no licensor; 6 of those show a character and have no link.
 - The rule is recorded in https://github.com/u2giants/popdam3/blob/main/docs/SCHEMA.md, section 2.6 (added by the same pull request as this file).
-- **Not started:** finding out whether such files get their links once they join a product. Nothing is half-done.
+- **Taken by chat 29e3d9b7, December 24, 2026, 10:47 PM EST; read its result on #2175 before doing section 6:** finding out whether such files get their links once they join a product. Nothing is half-done.
 - Nine rows remain in the interim table on purpose. They go when https://github.com/popcre/shared-db/issues/8187 drops the table.
 - **Not started, no owner:** https://github.com/popcre/shared-db/issues/8187 (ready: retire the interim table) and https://github.com/popcre/shared-db/issues/8188 (two licensors have no character records, so their files cannot get links). Each issue holds its full brief. Load the `shared-db-change` skill first.
 
