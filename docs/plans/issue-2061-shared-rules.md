@@ -23,9 +23,9 @@ A fresh session starts at the first open row.
 |---|------|-------|-----|----------|
 | 1 | Record today's results | ✅ done | helper-ok | [PR 2272](https://github.com/u2giants/popdam3/pull/2272): the contract test passed on the unchanged code first |
 | 2 | Move the lists into one data file | ✅ done | lead-only | [PR 2272](https://github.com/u2giants/popdam3/pull/2272) server; [PR 2331](https://github.com/u2giants/popdam3/pull/2331) agents and Settings |
-| 3 | Generate the copies | 🔄 worker part in review | helper-ok | [PR 2331](https://github.com/u2giants/popdam3/pull/2331) agents; [PR 2328](https://github.com/u2giants/popdam3/pull/2328) worker |
-| 4 | Replace the skipping tests | 🔄 in review | helper-ok | [PR 2328](https://github.com/u2giants/popdam3/pull/2328) |
-| 5 | Prove it live | ⬜ open | lead-only | none yet |
+| 3 | Generate the copies | ✅ done | helper-ok | [PR 2331](https://github.com/u2giants/popdam3/pull/2331) agents; [PR 2328](https://github.com/u2giants/popdam3/pull/2328) worker |
+| 4 | Replace the skipping tests | ✅ done | helper-ok | [PR 2328](https://github.com/u2giants/popdam3/pull/2328) |
+| 5 | Prove it live | 🔄 server and worker live | lead-only | ["Before" scan](https://github.com/u2giants/popdam3/issues/2061#issuecomment-8055767732); the "after" scan follows the next bridge install, December 26, 2026 after 9:00 AM EST |
 
 - [ ] live proof
 
@@ -204,8 +204,8 @@ Which folders *should* be ignored is a business choice. This plan does not make 
 
 **Done when:**
 
-- [ ] Each rule has one original, and every copy is generated and compared.
-- [ ] The differences between programs are listed in the data file.
+- [x] Each rule has one original, and every copy is generated and compared.
+- [x] The differences between programs are listed in the data file.
 - [ ] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
 - [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
 - [ ] This STATUS table and any guide the change makes stale are updated.
