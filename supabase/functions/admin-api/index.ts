@@ -11,6 +11,7 @@ import { changeAgentRecord, changeAllAgentRecords } from "../_shared/agent-metad
 import { findRunningConflict } from "../_shared/operation-constants.ts";
 import { serviceClient } from "../_shared/service-client.ts";
 import { countOrThrow, okOrThrow, rowOrThrow } from "../_shared/db-result.ts";
+import { cancel, current, enqueue } from "../_shared/agent-requests.ts";
 import { isAllowedThumbnailUrl, optionalString, requireString } from "../_shared/validators.ts";
 import { fetchThumbnail, ThumbnailFetchError } from "../_shared/thumbnail-fetch.ts";
 import { formatPostgrestError, withRetry } from "../_shared/admin-utils.ts";
@@ -1197,11 +1198,9 @@ async function handleTriggerPdfTextSample(body: Record<string, unknown>) {
     if (error) return err(error.message, 500);
     if (!assets || assets.length === 0) return err("None of the specified asset IDs were found", 404);
 
-    await saveConfig(db, "PDF_TEXT_SAMPLE_REQUEST", {
-      status: "pending",
+    await enqueue(db, "PDF_TEXT_SAMPLE", {
       mode: "targeted",
       assets: assets.map((a) => ({ id: a.id, relative_path: a.relative_path, filename: a.filename })),
-      requested_at: new Date().toISOString(),
     });
 
     return json({ ok: true, queued: assets.length, mode: "targeted" });
@@ -1234,11 +1233,9 @@ async function handleTriggerPdfTextSample(body: Record<string, unknown>) {
     selected = shuffled.slice(0, 25);
   }
 
-  await saveConfig(db, "PDF_TEXT_SAMPLE_REQUEST", {
-    status: "pending",
+  await enqueue(db, "PDF_TEXT_SAMPLE", {
     mode,
     assets: selected.map((a) => ({ id: a.id, relative_path: a.relative_path, filename: a.filename })),
-    requested_at: new Date().toISOString(),
   });
 
   return json({ ok: true, queued: selected.length, mode });
@@ -1249,13 +1246,9 @@ async function handleTriggerPdfTextSample(body: Record<string, unknown>) {
 async function handleGetPdfTextSamples() {
   const db = serviceClient();
 
-  // Parallel: get request status, samples, and agent heartbeats. All are needed: without
-  // the agents a waiting request would be closed below as if none were registered.
-  const [configResult, samplesResult, agentsResult, policyResult] = await Promise.all([
-    db.from("admin_config")
-      .select("value, updated_at")
-      .eq("key", "PDF_TEXT_SAMPLE_REQUEST")
-      .maybeSingle(),
+  // Parallel: get request status, samples, and agent heartbeats.
+  const [sampleRequest, samplesResult, agentsResult, policyResult] = await Promise.all([
+    current(db, "PDF_TEXT_SAMPLE"),
     db.from("pdf_text_samples")
       .select("id,asset_id,filename,relative_path,extraction_method,extracted_text,page_count,char_count,extraction_error,sampled_at")
       .order("sampled_at", { ascending: false })
@@ -1268,7 +1261,6 @@ async function handleGetPdfTextSamples() {
       .maybeSingle(),
   ]);
 
-  const requestRow = rowOrThrow(configResult, "PDF_TEXT_SAMPLE_REQUEST");
   let samples = (rowOrThrow(samplesResult, "the PDF samples") ?? []) as Array<Record<string, unknown>>;
   const agents = rowOrThrow(agentsResult, "the agents") ?? [];
   const policyRow = rowOrThrow(policyResult, "WINDOWS_RENDER_POLICY");
@@ -1312,94 +1304,21 @@ async function handleGetPdfTextSamples() {
 
   const targetOnline = targetAgentType === "bridge" ? bridgeOnline : windowsOnline;
 
-  // ── Auto-timeout stuck requests ──
-  let request = requestRow?.value as Record<string, unknown> | null;
-
-  if (request) {
-    const status = request.status as string;
-    const PENDING_TIMEOUT_MS = 3 * 60 * 1000; // 3 min
-    const PROCESSING_TIMEOUT_MS = 5 * 60 * 1000; // 5 min
-
-    if (status === "pending") {
-      const requestedAt = request.requested_at as string | undefined;
-      const elapsed = requestedAt ? now - new Date(requestedAt).getTime() : Infinity;
-
-      if (elapsed > PENDING_TIMEOUT_MS) {
-        // Build a specific reason
-        const reasons: string[] = [];
-        if (agents.length === 0) {
-          reasons.push("No agents registered at all.");
-        } else {
-          const targetAgents = agentStatus.filter((a) => a.type === targetAgentType);
-          if (targetAgents.length === 0) {
-            reasons.push(`No ${targetAgentType} agents registered. Policy mode: "${policyMode}".`);
-          } else {
-            for (const a of targetAgents) {
-              if (!a.online) {
-                const ago = a.last_heartbeat_seconds_ago !== null
-                  ? `last heartbeat ${Math.round(a.last_heartbeat_seconds_ago / 60)}m ago`
-                  : "never heartbeated";
-                reasons.push(`${a.name} (${a.type}) is OFFLINE — ${ago}.`);
-              }
-            }
-            if (reasons.length === 0) {
-              reasons.push(`${targetAgentType} agent is online but did not claim the request within 3 minutes. Check agent logs.`);
-            }
-          }
-        }
-
-        const errorMsg = `Auto-timeout: No agent claimed this request after 3 minutes. ${reasons.join(" ")}`;
-        const timedOut = {
-          ...request,
-          status: "error",
-          error: errorMsg,
-          timed_out_at: new Date().toISOString(),
-        };
-        await saveConfig(db, "PDF_TEXT_SAMPLE_REQUEST", timedOut);
-        request = timedOut;
-      }
-    } else if (status === "processing") {
-      const progress = request.progress as Record<string, unknown> | undefined;
-      const lastProgressUpdate = progress?.updated_at as string | undefined;
-      const claimedAt = request.claimed_at as string | undefined;
-      const lastActivity = lastProgressUpdate || claimedAt;
-      const elapsed = lastActivity ? now - new Date(lastActivity).getTime() : Infinity;
-
-      if (elapsed > PROCESSING_TIMEOUT_MS) {
-        const claimedBy = request.claimed_by_agent_name as string || "unknown agent";
-        const processed = (progress?.processed as number) ?? 0;
-        const total = (progress?.total as number) ?? 0;
-        const currentFile = progress?.current_file as string || null;
-        const currentStep = progress?.current_step as string || null;
-
-        let detail = `Agent "${claimedBy}" stopped reporting progress after ${Math.round(elapsed / 60000)}m.`;
-        detail += ` Processed ${processed}/${total} PDFs.`;
-        if (currentFile) detail += ` Last file: "${currentFile}".`;
-        if (currentStep) detail += ` Last step: "${currentStep}".`;
-
-        // Check if claiming agent is still online
-        const claimingAgentId = request.claimed_by_agent_id as string | undefined;
-        const claimingAgent = agentStatus.find((a) => a.id === claimingAgentId);
-        if (claimingAgent && !claimingAgent.online) {
-          detail += ` Agent "${claimingAgent.name}" is now OFFLINE (last heartbeat ${
-            claimingAgent.last_heartbeat_seconds_ago !== null ? Math.round(claimingAgent.last_heartbeat_seconds_ago / 60) + "m ago" : "never"
-          }).`;
-        } else if (!claimingAgent) {
-          detail += ` Claiming agent (ID: ${claimingAgentId?.slice(0, 8)}…) not found in registrations.`;
-        }
-
-        const errorMsg = `Auto-timeout: ${detail}`;
-        const timedOut = {
-          ...request,
-          status: "error",
-          error: errorMsg,
-          timed_out_at: new Date().toISOString(),
-        };
-        await saveConfig(db, "PDF_TEXT_SAMPLE_REQUEST", timedOut);
-        request = timedOut;
-      }
+  // A request waits until an agent takes it, so nothing is closed here. A reset one is not shown.
+  const request = sampleRequest && sampleRequest.status !== "cancelled"
+    ? {
+      status: { waiting: "pending", taken: "processing", done: "completed", failed: "error" }[sampleRequest.status],
+      mode: sampleRequest.payload.mode,
+      requested_at: sampleRequest.created_at,
+      claimed_by_agent_id: sampleRequest.taken_by,
+      claimed_by_agent_name: agentStatus.find((a) => a.id === sampleRequest.taken_by)?.name ?? null,
+      claimed_at: sampleRequest.taken_at,
+      progress: sampleRequest.progress,
+      error: sampleRequest.error,
+      completed_at: sampleRequest.finished_at,
+      count: sampleRequest.result?.count ?? null,
     }
-  }
+    : null;
 
   // Enrich samples with thumbnail_url from assets, plus sibling replacement thumbnail
   // for sentinel .ai files (their own thumbnail renders the Adobe boilerplate warning,
@@ -1864,7 +1783,8 @@ corsServe(async (req: Request) => {
         return await handleGetPdfTextSamples();
       case "reset-pdf-text-sample": {
         const db = serviceClient();
-        okOrThrow(await db.from("admin_config").delete().eq("key", "PDF_TEXT_SAMPLE_REQUEST"), "PDF_TEXT_SAMPLE_REQUEST");
+        const request = await current(db, "PDF_TEXT_SAMPLE");
+        if (request) await cancel(db, request.id, "Reset by an administrator.");
         return json({ ok: true });
       }
 

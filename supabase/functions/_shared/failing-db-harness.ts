@@ -11,6 +11,7 @@
  * client it never throws, .single() reports a missing row as an error, and an id
  * list too long for the request address (8 KB) is refused.
  */
+import { agentRequestRpcs } from "./agent-requests-memory.ts";
 
 type Row = Record<string, unknown>;
 type Op = "select" | "insert" | "update" | "upsert" | "delete" | "rpc";
@@ -32,7 +33,7 @@ const DB_ERROR = { code: "57014", message: "canceling statement: row contents (s
 
 export class FailingDb {
   readonly tables: Record<string, Row[]>;
-  readonly rpcs: Record<string, (args: Row) => unknown> = {};
+  readonly rpcs: Record<string, (args: Row) => unknown> = agentRequestRpcs((table) => this.rows(table));
   /** Every write and rpc that reached the database without failing. */
   readonly writes: Array<{ name: string; op: Op }> = [];
   private readonly failures: Failure[] = [];
@@ -86,6 +87,7 @@ export class FailingDb {
     let tooLong = false;
     const values: unknown[] = [];
     const tests: Array<(row: Row) => boolean> = [];
+    const sorts: Array<(a: Row, b: Row) => number> = [];
     const where = (test: (row: Row) => boolean, value?: unknown) => {
       tests.push(test);
       if (value !== undefined) values.push(value);
@@ -113,6 +115,7 @@ export class FailingDb {
         this.tables[table] = rows.filter((row) => !hit.includes(row));
       }
       if (op !== "select") this.writes.push({ name: table, op });
+      if (sorts.length) hit = [...hit].sort((a, b) => sorts.reduce((result, sort) => result || sort(a, b), 0));
       const count = hit.length;
       if (op !== "select" && !returning) return { data: null, count, error: null };
       const data = structuredClone(hit.slice(skip, skip + cap));
@@ -142,7 +145,11 @@ export class FailingDb {
       gte: (column: string, value: number) => where((row) => Number(row[column]) >= value),
       lt: (column: string, value: string) => where((row) => String(row[column] ?? "~") < value),
       like: (column: string, pattern: string) => where((row) => String(row[column] ?? "").startsWith(pattern.replace(/%$/, ""))),
-      order: () => api,
+      order: (column: string, options?: { ascending?: boolean }) => {
+        const sign = options?.ascending === false ? -1 : 1;
+        sorts.push((a, b) => a[column] === b[column] ? 0 : (a[column] as string) < (b[column] as string) ? -sign : sign);
+        return api;
+      },
       range: (from: number, to: number) => (skip = from, cap = to - from + 1, api),
       limit: (n: number) => (cap = n, api),
       single: () => (one = "single", api),

@@ -227,13 +227,6 @@ describe("batch jobs", () => {
     expect(db.config("AI_SENTINEL_SCAN_REQUEST")).toEqual(sentinel);
   });
 
-  it("the same scan through the PDF sampler is not completed by a failed read", async () => {
-    const sample = { status: "processing", mode: "ai_sentinel", batch_size: 1, total_ai: 5, last_id: "a" };
-    const db = database({ ...config("PDF_TEXT_SAMPLE_REQUEST", sample), assets }).fail("select", "assets");
-    expect((await call("complete-pdf-text-sample", scanned)).status).toBe(500);
-    expect(db.config("PDF_TEXT_SAMPLE_REQUEST")).toEqual(sample);
-  });
-
   it("thumbnail cleanup is not completed by a failed read", async () => {
     const cleanup = { status: "claimed", total: 60, processed: 0, cleaned: 0, last_id: "a" };
     const results = Array.from({ length: 25 }, (_, i) => ({ asset_id: `old-${i}`, file_type: "ai", relative_path: `x/${i}.ai`, is_blank: false }));
@@ -344,7 +337,6 @@ describe("heartbeat", () => {
       ["BLANK_THUMB_CLEANUP_REQUEST", "bridge", { status: "scanning", batch: [{ id: "a" }] }, "upsert", "trigger_blank_thumb_cleanup"],
       ["COMPAT_AUDIT_REQUEST", "windows-render", { status: "pending" }, "upsert", "audit_compat_thumbnails"],
       ["COMPAT_AUDIT_PREVIEW_REQUEST", "windows-render", { status: "pending" }, "upsert", "audit_compat_preview"],
-      ["PDF_TEXT_SAMPLE_REQUEST", "windows-render", { status: "pending", assets: [{ id: "a" }] }, "upsert", "trigger_pdf_text_sample"],
       ["AGENT_UPDATE_REQUEST", "bridge", { action: "check", requested_at: new Date().toISOString() }, "delete", "check_update"],
     ] as const,
   )("delivers %s at the next check-in when its claim could not be saved", async (key, agentType, value, op, command) => {

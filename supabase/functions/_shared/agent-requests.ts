@@ -10,6 +10,8 @@ import { okOrThrow, rowOrThrow } from "./db-result.ts";
 
 interface Db {
   rpc(name: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: { code?: string } | null }>;
+  // deno-lint-ignore no-explicit-any
+  from(table: string): any;
 }
 
 export interface AgentRequest {
@@ -127,6 +129,53 @@ export async function finish(
   );
   if (data !== "finished" && data !== "already") return { state: "refused", reason: "The agent no longer holds this request." };
   return problem ? { state: "refused", reason: problem } : { state: data };
+}
+
+/**
+ * The request of this kind the agent works on now, or null. For an agent that does
+ * not send the request's id; it holds at most one of a kind.
+ */
+export async function heldBy(db: Db, agent: { id: string }, kind: string): Promise<AgentRequest | null> {
+  return rowOrThrow(
+    await db.from("agent_requests").select("id, kind, payload, tries")
+      .eq("kind", kind).eq("status", "taken").eq("taken_by", agent.id)
+      .order("taken_at", { ascending: false }).limit(1).maybeSingle(),
+    `the ${kind} request of the agent`,
+  ) as AgentRequest | null;
+}
+
+export interface AgentRequestStatus {
+  id: string;
+  /** "waiting" also covers a request whose agent stopped: it is offered again. */
+  status: "waiting" | "taken" | "done" | "failed" | "cancelled";
+  payload: Record<string, unknown>;
+  taken_by: string | null;
+  taken_at: string | null;
+  progress: Record<string, unknown> | null;
+  result: Record<string, unknown> | null;
+  error: string | null;
+  created_at: string;
+  finished_at: string | null;
+}
+
+/** The request of this kind to show on a screen: in work, else the next one waiting, else the last one that ended. */
+export async function current(db: Db, kind: string): Promise<AgentRequestStatus | null> {
+  const requests = () =>
+    db.from("agent_requests")
+      .select("id, status, payload, lease_ends_at, taken_by, taken_at, progress, result, error, created_at, finished_at")
+      .eq("kind", kind);
+  const what = `the ${kind} request`;
+  // By name, "taken" comes before "waiting".
+  const open = rowOrThrow(
+    await requests().in("status", ["taken", "waiting"]).order("status").order("created_at").limit(1).maybeSingle(),
+    what,
+  ) as (AgentRequestStatus & { lease_ends_at: string }) | null;
+  if (open) {
+    const { lease_ends_at, ...request } = open;
+    const stopped = open.status === "taken" && new Date(lease_ends_at).getTime() <= Date.now();
+    return stopped ? { ...request, status: "waiting", taken_by: null, taken_at: null } : request;
+  }
+  return rowOrThrow(await requests().order("created_at", { ascending: false }).limit(1).maybeSingle(), what) as AgentRequestStatus | null;
 }
 
 /** Cancels an open request. False: it had already ended. */

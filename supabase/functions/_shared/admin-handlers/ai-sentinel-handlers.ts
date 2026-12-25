@@ -13,6 +13,7 @@
 
 import { err, json } from "../http.ts";
 import { countOrThrow, okOrThrow, rowOrThrow } from "../db-result.ts";
+import { current } from "../agent-requests.ts";
 import { serviceClient } from "../service-client.ts";
 import { credentialsFromConfig, deleteSpacesObjects } from "../spaces-delete.ts";
 import { requireBridgeLatest } from "../bridge-version.ts";
@@ -249,12 +250,8 @@ export async function handleTriggerAiSentinelScan(body: Record<string, unknown>)
   if (versionErr) return versionErr;
 
   // Block if an active PDF sample (non-sentinel) is already running
-  const existing = rowOrThrow(
-    await db.from("admin_config").select("value").eq("key", "PDF_TEXT_SAMPLE_REQUEST").maybeSingle(),
-    "the PDF text sample",
-  );
-  const existingReq = existing?.value as Record<string, unknown> | null;
-  if (existingReq && (existingReq.status === "pending" || existingReq.status === "processing")) {
+  const sample = await current(db, "PDF_TEXT_SAMPLE");
+  if (sample?.status === "waiting" || sample?.status === "taken") {
     return err("A PDF text sample is already in progress. Wait for it to finish first.", 409);
   }
 
