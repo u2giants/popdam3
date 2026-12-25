@@ -23,7 +23,8 @@ import {
   rawMgFieldsFromCanonical,
 } from "../canonical-erp-items.js";
 import { getSubqApiKey, getMetaApiKey } from "../provider-api-key.js";
-import { isMetaDirectModel, isTerminalMetaModelApiError, metaChatCompletion } from "../meta-model-api.js";
+import { isMetaDirectModel } from "../meta-model-api.js";
+import { answeringModel, isTerminalMetaRouteError, metaRoutedCompletion } from "../meta-refusal.js";
 import type { ModelCapabilities } from "../model-capabilities.js";
 import { isSubqDirectModel, SubqError } from "../subq.js";
 import { decideChoice, isDecisionModel } from "../decisions.js";
@@ -842,8 +843,8 @@ export async function handleClassifyErpCategories(
         apiKey, model: classificationModel, messages, maxTokens: 1024,
         schemaName: "classify_product", schema: ERP_CLASSIFICATION_SCHEMA, capabilities,
         taskScopes: directMeta ? undefined : ["text"],
-        completion: directMeta ? metaChatCompletion : undefined,
-        isTerminalError: directMeta ? isTerminalMetaModelApiError : undefined,
+        completion: directMeta ? metaRoutedCompletion : undefined,
+        isTerminalError: directMeta ? isTerminalMetaRouteError : undefined,
         validate: validateErpClassification,
       });
       const parsed = aiResult.value;
@@ -857,7 +858,7 @@ export async function handleClassifyErpCategories(
         confidence: parsed.confidence,
         rationale: parsed.rationale,
         classification_source: "ai",
-        ai_model: classificationModel,
+        ai_model: answeringModel(classificationModel, aiResult.providerInfo),
         ai_prompt_version: ERP_ITEM_PROMPT_VERSION,
         status,
         input_context: { style_number: item.style_number, item_description: item.item_description, raw_mg_fields: rawMgFields },
@@ -869,7 +870,7 @@ export async function handleClassifyErpCategories(
       failed++;
       const msg = e instanceof Error ? e.message : String(e);
       logger.warn("erp-classify: classification error", { external_id: item.source_id, error: msg });
-      if (isModelNotInPoolError(e) || (directMeta && isTerminalMetaModelApiError(e))) {
+      if (isModelNotInPoolError(e) || (directMeta && isTerminalMetaRouteError(e))) {
         return { ok: false, done: false, error: msg.slice(0, 300) };
       }
     }

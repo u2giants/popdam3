@@ -91,7 +91,7 @@ import {
 import { poolFromCentral } from "../_shared/central-pool.ts";
 import { pdfVisionModels, pdfVisionModelToRun } from "../_shared/pdf-vision-models.ts";
 import { parsePdfSheetFields } from "../_shared/pdf-sheet-fields.ts";
-import { assertPopSgPdfVisionLease, transcribePopSgPdfPage, validatePopSgPdfPage } from "../_shared/popsg-pdf-vision.ts";
+import { assertPopSgPdfVisionLease, openRouterPdfModel, transcribePdfPageAlongRoute, validatePopSgPdfPage } from "../_shared/popsg-pdf-vision.ts";
 import {
   buildSgCrawlCompletionUpdate,
   buildSgIngestCompletionUpdate,
@@ -4031,10 +4031,13 @@ async function transcribeConfiguredPdfPage(
   if (!Array.isArray(central.runtime?.assignments)) return err("PDF transcription settings could not be read", 503);
   const model = pdfVisionModelToRun(pdfVisionModels(central.runtime.assignments), body.model);
   if (!model) return err("PDF transcription requires a model selected in Settings", 403);
-  const poolRefusal = modelPoolRefusal(model, poolFromCentral(central.runtime.pool, [model]));
+  const pool = poolFromCentral(central.runtime.pool, [model]);
+  const poolRefusal = modelPoolRefusal(model, pool);
   if (poolRefusal) return err(`MODEL_NOT_IN_POOL: ${poolRefusal}`, 403);
-  const apiKey = central.keys.get("meta") ?? "";
-  if (!apiKey) return err(centralKeyError("meta", central.status.meta), 502);
+  const metaKeys = ["meta", "meta-backup"].flatMap((id) => central.keys.get(id) ?? []);
+  if (!metaKeys.length) return err(centralKeyError("meta", central.status.meta), 502);
+  // Unticking the OpenRouter copy of the model in the Model Pool removes that step.
+  const openRouter = modelPoolRefusal(openRouterPdfModel(model), pool) ? undefined : central.keys.get("openrouter");
   if (backfill) {
     // Backfill renders page zero only. Reserve each selected model once, including a distinct fallback.
     const files = backfill.claimed_files as Record<string, string[]>;
@@ -4045,7 +4048,7 @@ async function transcribeConfiguredPdfPage(
     if (refusal) return refusal;
   }
   try {
-    return { text: await transcribePopSgPdfPage(model, apiKey, body.image_base64 as string) };
+    return { text: await transcribePdfPageAlongRoute(model, { meta: metaKeys, openRouter }, body.image_base64 as string) };
   } catch (error) {
     return err((error as Error).message, 502);
   }
