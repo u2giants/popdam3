@@ -103,6 +103,25 @@ export function flattenMasterDataPages<T extends { id: string }>(pages: Array<{ 
   }));
 }
 
+/** Put one new row in its place (highest row number first); a row already there stays as it is. */
+export function insertMasterDataRow<T extends { id: string; source_row_number: number | null }, P extends { rows: T[]; hasNextPage: boolean }>(pages: P[], row: T): P[] {
+  if (pages.some((page) => page.rows.some((item) => item.id === row.id))) return pages;
+  const number = row.source_row_number ?? 0;
+  const isBelow = (item: T) => (item.source_row_number ?? 0) < number;
+  let pageIndex = pages.findIndex((page) => page.rows.some(isBelow));
+  if (pageIndex < 0) {
+    // Below every loaded row: it arrives with the pages still to come, if any.
+    if (!pages.length || pages[pages.length - 1].hasNextPage) return pages;
+    pageIndex = pages.length - 1;
+  }
+  return pages.map((page, index) => {
+    if (index !== pageIndex) return page;
+    const found = page.rows.findIndex(isBelow);
+    const at = found < 0 ? page.rows.length : found;
+    return { ...page, rows: [...page.rows.slice(0, at), row, ...page.rows.slice(at)] };
+  });
+}
+
 export function shouldFetchNextMasterDataBatch(batchLength: number, expectedRows: number = MASTER_DATA_FETCH_BATCH_SIZE) {
   return batchLength === expectedRows;
 }
