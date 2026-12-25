@@ -41,11 +41,13 @@ export function useVisibilityDate() {
   return useQuery({
     queryKey: ["visibility-date"],
     queryFn: async () => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("admin_config")
         .select("value")
         .eq("key", "THUMBNAIL_MIN_DATE")
         .maybeSingle();
+      // Not cached as the default date: the next look reads it again.
+      if (error) throw error;
       if (data?.value) {
         const raw = typeof data.value === "string" ? data.value : String(data.value);
         return raw;
