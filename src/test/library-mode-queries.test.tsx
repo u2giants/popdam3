@@ -1,11 +1,14 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 const search = vi.hoisted(() => vi.fn());
 const countsRpc = vi.hoisted(() => vi.fn());
 const resetCaches = vi.hoisted(() => vi.fn());
+const adminCall = vi.hoisted(() => vi.fn());
 const mode = vi.hoisted(() => ({ value: 'hybrid' }));
+// When on, the four filter-list hooks run for real (#2198); otherwise stand-ins.
+const realHooks = vi.hoisted(() => ({ value: false }));
 vi.mock('@/integrations/supabase/client', () => {
   const chain = (data: unknown) => {
     const response = Promise.resolve({ data, error: null, count: 0 });
@@ -19,6 +22,7 @@ vi.mock('@/integrations/supabase/client', () => {
 });
 vi.mock('@/lib/dam-search', async (original) => ({ ...await original<typeof import('@/lib/dam-search')>(), getSearchMode: () => Promise.resolve(mode.value), fetchHybridSearchPage: search, invalidateSearchMode: vi.fn() }));
 vi.mock('@/hooks/useStyleGroups', async (original) => ({ ...await original<typeof import('@/hooks/useStyleGroups')>(), useStyleGroupCount: () => ({ data: 0 }), useUngroupedCount: () => ({ data: 0 }), useTotalAssetCount: () => ({ data: 0 }), useStyleGroupAssetCount: () => ({ data: 0 }) }));
+vi.mock('@/hooks/useAdminApi', () => ({ useAdminApi: () => ({ call: adminCall }) }));
 vi.mock('@/hooks/useAssets', async (original) => {
   const actual = await original<typeof import('@/hooks/useAssets')>();
   return {
@@ -28,12 +32,15 @@ vi.mock('@/hooks/useAssets', async (original) => {
       actual.resetLibrarySearchCaches();
     },
     useVisibilityDate: () => ({ data: '2020-01-01' }),
-    useFilterOptions: () => ({ licensors: [], properties: [] }),
-    usePathFacets: () => ({ data: {} }),
-    useProductMaterials: () => ({ data: [] }),
+    useFilterOptions: (...args: Parameters<typeof actual.useFilterOptions>) => realHooks.value ? actual.useFilterOptions(...args) : { licensors: [], properties: [] },
+    usePathFacets: (...args: Parameters<typeof actual.usePathFacets>) => realHooks.value ? actual.usePathFacets(...args) : { data: {} },
+    useProductMaterials: (...args: Parameters<typeof actual.useProductMaterials>) => realHooks.value ? actual.useProductMaterials(...args) : { data: [] },
   };
 });
-vi.mock('@/hooks/useDamCustomers', () => ({ useDamCustomerFacets: () => ({ data: [] }) }));
+vi.mock('@/hooks/useDamCustomers', async (original) => {
+  const actual = await original<typeof import('@/hooks/useDamCustomers')>();
+  return { ...actual, useDamCustomerFacets: (...args: Parameters<typeof actual.useDamCustomerFacets>) => realHooks.value ? actual.useDamCustomerFacets(...args) : { data: [] } };
+});
 vi.mock('@/hooks/useIsAdmin', () => ({ useIsAdmin: () => ({ isAdmin: false }) }));
 vi.mock('@/hooks/useAgentStatus', () => ({ useAgentStatus: () => ({}) }));
 vi.mock('@/hooks/useScanProgress', () => ({ useScanProgress: () => ({}) }));
@@ -53,7 +60,7 @@ vi.mock('@/components/library/BulkActionBar', () => ({ default: () => null }));
 vi.mock('@/components/library/PaginationBar', () => ({ default: () => null }));
 import LibraryPage from '@/pages/Index';
 
-beforeEach(() => { mode.value='hybrid'; countsRpc.mockReset(); resetCaches.mockReset(); search.mockReset().mockResolvedValue({ ids: [], totalCount: 0, hasMore: false, facets: {} }); });
+beforeEach(() => { mode.value='hybrid'; realHooks.value=false; countsRpc.mockReset(); adminCall.mockReset().mockResolvedValue({ licensors: [], properties: [] }); resetCaches.mockReset(); search.mockReset().mockResolvedValue({ ids: [], totalCount: 0, hasMore: false, facets: {} }); });
 it('searches only the visible mode, restores both directions and preserves refresh/cache/retry', async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   render(<QueryClientProvider client={client}><LibraryPage /></QueryClientProvider>);
@@ -164,5 +171,82 @@ it('Refresh and Retry clear the ranked search caches before re-reading', async (
   expect(resetCaches).toHaveBeenCalledTimes(1);
   expect(resetCaches.mock.invocationCallOrder[0]).toBeLessThan(search.mock.invocationCallOrder[0]);
   await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+  client.clear();
+});
+
+// #2198: the four filter-list questions are asked only while the filter panel is open.
+const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
+const askedCounts = () => ({
+  materials: countsRpc.mock.calls.filter(([name]) => name === 'get_dam_material_facets').length,
+  customers: countsRpc.mock.calls.filter(([name]) => name === 'get_dam_customer_facets').length,
+  paths: countsRpc.mock.calls.filter(([name]) => name === 'get_path_facets').length,
+  options: adminCall.mock.calls.filter(([action]) => action === 'get-filter-options').length,
+});
+const renderLibraryWithRealHooks = () => {
+  realHooks.value = true;
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  render(<QueryClientProvider client={client}><LibraryPage /></QueryClientProvider>);
+  return client;
+};
+const toggleFilters = () => fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
+
+it('asks none of the four filter questions while the panel is closed (#2198)', async () => {
+  const client = renderLibraryWithRealHooks();
+  await settle();
+  expect(askedCounts()).toEqual({ materials: 0, customers: 0, paths: 0, options: 0 });
+  client.clear();
+});
+
+it('asks the four questions once on opening in style-groups mode, and not materials (#2198)', async () => {
+  const client = renderLibraryWithRealHooks();
+  await settle();
+  toggleFilters();
+  await settle();
+  expect(askedCounts()).toEqual({ materials: 0, customers: 1, paths: 1, options: 1 });
+  client.clear();
+});
+
+it('asks for materials once when All files is chosen with the panel open, others unchanged (#2198)', async () => {
+  const client = renderLibraryWithRealHooks();
+  toggleFilters();
+  await settle();
+  fireEvent.click(screen.getByRole('button', { name: 'All files' }));
+  await settle();
+  expect(askedCounts()).toEqual({ materials: 1, customers: 1, paths: 1, options: 1 });
+  client.clear();
+});
+
+it('does not ask again on close and reopen within five minutes (#2198)', async () => {
+  const client = renderLibraryWithRealHooks();
+  fireEvent.click(screen.getByRole('button', { name: 'All files' }));
+  toggleFilters();
+  await settle();
+  toggleFilters();
+  await settle();
+  toggleFilters();
+  await settle();
+  expect(askedCounts()).toEqual({ materials: 1, customers: 1, paths: 1, options: 1 });
+  client.clear();
+});
+
+it('mode switches while the panel is closed ask nothing new (#2198)', async () => {
+  const client = renderLibraryWithRealHooks();
+  toggleFilters();
+  await settle();
+  toggleFilters();
+  await settle();
+  fireEvent.click(screen.getByRole('button', { name: 'Style groups' }));
+  await settle();
+  fireEvent.click(screen.getByRole('button', { name: 'All files' }));
+  await settle();
+  expect(askedCounts()).toEqual({ materials: 0, customers: 1, paths: 1, options: 1 });
+  client.clear();
+});
+
+it('a closed panel in All files mode makes no materials call (#2198)', async () => {
+  const client = renderLibraryWithRealHooks();
+  fireEvent.click(screen.getByRole('button', { name: 'All files' }));
+  await settle();
+  expect(askedCounts()).toEqual({ materials: 0, customers: 0, paths: 0, options: 0 });
   client.clear();
 });
