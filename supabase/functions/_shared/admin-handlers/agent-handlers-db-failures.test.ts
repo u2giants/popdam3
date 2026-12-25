@@ -23,7 +23,11 @@ const BROKEN = "Thumbnail not found in storage (404)";
 const file = (n: number, fields: Record<string, unknown> = {}) => ({
   // Real ids are 36 characters, which is what makes a long list pass the address limit.
   id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
+  filename: `art-${n}.ai`,
+  relative_path: `Decor/art-${n}.ai`,
+  file_type: "ai",
   is_deleted: false,
+  file_missing_at: null,
   thumbnail_url: null,
   thumbnail_error: "no_pdf_compat",
   ...fields,
@@ -104,6 +108,75 @@ describe("requeueing files", () => {
   it("does not send a test render when the old job could not be removed", async () => {
     const db = database({ assets: [file(1)] }).fail("delete", "render_queue");
     await expect(handleSendTestRender()).rejects.toThrow("Could not save the render queue");
+    expect(db.writes).toEqual([]);
+  });
+
+  it("skips excluded, junk, missing, and unsupported no_pdf_compat files for a test render", async () => {
+    const eligible = file(7, { relative_path: "Decor/Projects/eligible.ai", filename: "eligible.ai" });
+    const db = database({
+      assets: [
+        file(1, { relative_path: "Decor/_old/old.ai", filename: "old.ai" }),
+        file(2, { relative_path: "Decor/@eaDir/meta.ai", filename: "meta.ai" }),
+        file(3, { relative_path: "Decor/TEMP/tmp.ai", filename: "tmp.ai" }),
+        file(4, { relative_path: "Decor/._junk.ai", filename: "._junk.ai" }),
+        file(5, { relative_path: "Decor/missing.ai", filename: "missing.ai", file_missing_at: "2026-12-20T00:00:00Z" }),
+        file(6, { relative_path: "Decor/photo.jpg", filename: "photo.jpg", file_type: "jpg" }),
+        eligible,
+      ],
+    });
+    const body = await (await handleSendTestRender()).json();
+    expect(body).toMatchObject({ ok: true, asset_id: eligible.id });
+    expect(db.rows("render_queue")).toMatchObject([{ asset_id: eligible.id, status: "pending" }]);
+  });
+
+  it("paginates past more than 200 excluded no_pdf_compat files", async () => {
+    const excluded = Array.from({ length: 205 }, (_, n) => file(n, { relative_path: `Decor/_old/art-${n}.ai` }));
+    const eligible = file(999, { relative_path: "Decor/Projects/valid.pdf", filename: "valid.pdf", file_type: "pdf" });
+    const db = database({ assets: [...excluded, eligible] });
+    const body = await (await handleSendTestRender()).json();
+    expect(body).toMatchObject({ ok: true, asset_id: eligible.id });
+    expect(db.rows("render_queue")).toMatchObject([{ asset_id: eligible.id, status: "pending" }]);
+  });
+
+  it("falls back to a rendered asset under 25 MB when no eligible no_pdf_compat file exists", async () => {
+    const oversize = file(2, {
+      relative_path: "Decor/Projects/huge.psd",
+      filename: "huge.psd",
+      file_type: "psd",
+      file_size: 40 * 1024 * 1024,
+      thumbnail_url: "https://example.test/huge.jpg",
+      hires_url: "https://example.test/huge-hi.jpg",
+      thumbnail_error: null,
+    });
+    const rightSized = file(3, {
+      relative_path: "Decor/Projects/small.ai",
+      filename: "small.ai",
+      file_type: "ai",
+      file_size: 2 * 1024 * 1024,
+      thumbnail_url: "https://example.test/small.jpg",
+      hires_url: "https://example.test/small-hi.jpg",
+      thumbnail_error: null,
+    });
+    database({
+      assets: [
+        file(1, { relative_path: "Decor/_old/old.ai", filename: "old.ai" }),
+        oversize,
+        rightSized,
+      ],
+    });
+    const body = await (await handleSendTestRender()).json();
+    expect(body).toMatchObject({ ok: true, asset_id: rightSized.id });
+  });
+
+  it("returns 400 and writes no job when every asset is excluded or missing", async () => {
+    const db = database({
+      assets: [
+        file(1, { relative_path: "Decor/_old/old.ai" }),
+        file(2, { relative_path: "Decor/missing.ai", file_missing_at: "2026-12-20T00:00:00Z" }),
+      ],
+    });
+    const res = await handleSendTestRender();
+    expect(res.status).toBe(400);
     expect(db.writes).toEqual([]);
   });
 
