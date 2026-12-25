@@ -1,7 +1,5 @@
 export const PACKAGING_TYPE_EDITOR_EMAIL = "apinilla@popcre.com";
 
-export type PackagingTypeStatus = "active" | "inactive";
-
 export function canManagePackagingTypes(email: string | null | undefined, isAdmin: boolean): boolean {
   return isAdmin || email?.trim().toLowerCase() === PACKAGING_TYPE_EDITOR_EMAIL;
 }

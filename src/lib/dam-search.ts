@@ -233,7 +233,7 @@ export function expandFallbackTerms(rawTerm: string, options: { spelling?: boole
       };
       add(term.toLowerCase());
       try {
-        const { data, error } = await (supabase.rpc as any)("expand_dam_search_queries", {
+        const { data, error } = await supabase.rpc("expand_dam_search_queries", {
           p_query: term,
         });
         if (error) throw error;
