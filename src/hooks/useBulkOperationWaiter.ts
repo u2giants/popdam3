@@ -39,12 +39,14 @@ export async function waitForBulkOperation(
   while (Date.now() - start < maxWaitMs) {
     await sleep(pollMs, signal);
     if (signal.aborted) return { status: "aborted" };
-    const { data: configRow } = await supabase
+    const { data: configRow, error } = await supabase
       .from("admin_config")
       .select("value")
       .eq("key", "BULK_OPERATIONS")
       .maybeSingle();
     if (signal.aborted) return { status: "aborted" };
+    // Unknown is not completed: ask again until the deadline.
+    if (error) continue;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const ops = configRow?.value as Record<string, any> | undefined;
     const op = ops?.[opKey];
