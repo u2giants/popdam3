@@ -17,6 +17,7 @@ console.log("[config] POPDAM_PAIRING_CODE loaded:", !!process.env.POPDAM_PAIRING
 
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { readInstalledRuntimeId } from "./runtime-id";
 
 // ── Persistent config paths ──
 // Multi-tenant supervisor sets POPDAM_DATA_FILE per child; otherwise default.
@@ -144,6 +145,10 @@ export const config = {
       return typeof pkg.build_sha === "string" && /^[a-f0-9]{40}$/.test(pkg.build_sha) ? pkg.build_sha : null;
     } catch { return null; }
   })(),
+
+  // What the installer put on this machine; self-updates never change it (#2184).
+  runtimeId: readInstalledRuntimeId(),
+  nodeVersion: process.versions.node,
 
   // Derived
   get agentApiUrl() {
