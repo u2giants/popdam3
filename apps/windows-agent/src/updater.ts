@@ -12,7 +12,8 @@ import { maintenancePausesClaims, maintenanceBlocksConsumedUpdate } from "./main
  * Constraints:
  *   - Never updates while rendering (waits for idle)
  *   - Does not require admin interaction
- *   - Only replaces dist/ (compiled JS) — node.exe + node_modules stay
+ *   - Only replaces dist/ (compiled JS) — node.exe + node_modules stay, so a release
+ *     that needs a different runtime is refused until the installer runs (#2184)
  */
 
 import { config } from "./config";
@@ -29,6 +30,7 @@ import { createHash } from "node:crypto";
 import { execSync, spawn } from "node:child_process";
 import path from "node:path";
 import { assertTrustedDownloadUrl, assertTrustedFinalUrl, normalizeChecksum } from "./update-guard";
+import { releaseNeedsInstaller } from "./runtime-id";
 
 // ── Types ──────────────────────────────────────────────────────
 
@@ -38,6 +40,7 @@ export interface UpdateInfo {
   checksum_sha256: string;
   release_notes?: string;
   published_at?: string;
+  runtime_id?: string | null;
 }
 
 export interface UpdateState {
@@ -46,6 +49,8 @@ export interface UpdateState {
   lastCheckAt: string | null;
   updating: boolean;
   lastError: string | null;
+  /** The published release needs a runtime or packages only the installer can deliver. */
+  installerNeeded: boolean;
 }
 
 // ── Module state ────────────────────────────────────────────
@@ -60,7 +65,11 @@ const state: UpdateState = {
   lastCheckAt: null,
   updating: false,
   lastError: null,
+  installerNeeded: false,
 };
+
+/** Release already reported as needing the installer, so each is reported once. */
+let installerReportedFor: string | null = null;
 
 let activeJobsRef: () => number = () => 0;
 let checkTimer: ReturnType<typeof setInterval> | null = null;
@@ -215,6 +224,7 @@ async function performUpdateCheck(agentId: string, forceApply: boolean, bypassId
     const newer = isNewer(info.latest_version, currentVersion);
 
     state.updateAvailable = newer;
+    state.installerNeeded = releaseNeedsInstaller(info.runtime_id, config.runtimeId);
 
     if (!newer && !forceApply) {
       logger.info("Already on latest version", {
@@ -229,6 +239,11 @@ async function performUpdateCheck(agentId: string, forceApply: boolean, bypassId
         current: currentVersion,
         latest: info.latest_version,
       });
+    }
+
+    if (state.installerNeeded) {
+      await refuseUntilInstalled(info, agentId);
+      return;
     }
 
     if (forceApply) {
@@ -259,6 +274,31 @@ async function performUpdateCheck(agentId: string, forceApply: boolean, bypassId
     const msg = (e as Error).message;
     state.lastError = msg;
     logger.error("Update check failed", { error: msg });
+  }
+}
+
+/** Keep running the current code: the new code may need packages that are not here. */
+async function refuseUntilInstalled(info: UpdateInfo, agentId: string): Promise<void> {
+  if (installerReportedFor === info.latest_version) return;
+  const message = "This update needs the installer";
+  logger.warn(message, {
+    current: config.version,
+    latest: info.latest_version,
+    installedRuntime: config.runtimeId,
+    requiredRuntime: info.runtime_id,
+  });
+  installerReportedFor = info.latest_version;
+  try {
+    await api.reportUpdateStatus({
+      agent_id: agentId,
+      status: "installer_required",
+      old_version: config.version,
+      new_version: info.latest_version,
+      error: message,
+    });
+  } catch (e) {
+    installerReportedFor = null; // not delivered: report again at the next check
+    logger.warn("Could not report that the installer is needed", { error: (e as Error).message });
   }
 }
 
