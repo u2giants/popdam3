@@ -150,7 +150,8 @@ export default function IngestionRulesTab() {
           <BuiltIn title="Folders always skipped">
             <p className="mb-1">The scanner skips names starting with {EXCLUDED_FOLDER_PREFIXES.join(" ")} and the folders listed below.</p>
             <Chips items={EXCLUDED_FOLDERS} />
-            <p className="mt-1">The server rejects files in {INGEST_REJECTED_FOLDERS.join(", ")} folders.</p>
+            <p className="mt-2 mb-1">The server also rejects files in these folders:</p>
+            <Chips items={INGEST_REJECTED_FOLDERS} />
           </BuiltIn>
           <BuiltIn title="Other files always skipped">
             Shortcuts (symbolic links), and every other file type. Adding a new file type needs a software change, because previews and the library must support it first.
