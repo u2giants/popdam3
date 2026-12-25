@@ -9,6 +9,7 @@ on:
       - "apps/popdam-helper/**"
       - ".github/workflows/publish-popdam-helper.yml"
       - ".github/workflows/popdam-helper-installer-test.yml"
+  # Started by hand after a release: do staff versions update from the real release?
   workflow_dispatch:
 
 permissions:
@@ -19,7 +20,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # The version staff have, kept for going back. Its real self-update is tested.
+  # A version kept for going back, for the hand reinstall on a Mac.
   OLD_VERSION: "1.4.29"
   CSC_IDENTITY_AUTO_DISCOVERY: "false"
   # Without this, a pull request build skips the Mac signing step a release runs.
@@ -32,21 +33,50 @@ defaults:
     working-directory: apps/popdam-helper
 
 jobs:
-  windows:
-    name: Windows self-update, ${{ matrix.part }}
+  live:
+    name: Published update from ${{ matrix.old }}
+    if: github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        part: [repeats, cases]
+        old: ["1.4.29", "1.4.30"]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: "20" # Must match publish-popdam-helper.yml.
+          node-version: "24"
+      - name: Let the published version update itself
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "popdam-helper-v${{ matrix.old }}" --repo "$GITHUB_REPOSITORY" --dir release-old -p latest.yml -p "*.exe"
+          gh release download popdam-helper-latest --repo "$GITHUB_REPOSITORY" --dir release-live -p latest.yml
+          node scripts/installer-test.cjs live release-old release-live
+
+  windows:
+    name: Windows self-update from ${{ matrix.old }}, ${{ matrix.part }}
+    if: github.event_name == 'pull_request'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # Versions staff may have, each kept as release popdam-helper-v<version>.
+        old: ["1.4.29", "1.4.30"]
+        part: [repeats, cases]
+    env:
+      OLD_VERSION: ${{ matrix.old }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24" # Must match publish-popdam-helper.yml.
       - run: npm ci
       - run: npm run build
       - name: Package this version, and a later one for it to update to
@@ -58,10 +88,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release download "popdam-helper-v$OLD_VERSION" --repo "$GITHUB_REPOSITORY" --dir release-old -p latest.yml -p "*.exe"
       - name: Test the self-update
-        run: node --experimental-websocket scripts/installer-test.cjs update release-old release release-next ${{ matrix.part }}
+        run: node scripts/installer-test.cjs update release-old release release-next ${{ matrix.part }}
 
   mac:
     name: Mac installers, Apple Mac test
+    if: github.event_name == 'pull_request'
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
@@ -70,7 +101,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: "20" # Must match publish-popdam-helper.yml.
+          node-version: "24" # Must match publish-popdam-helper.yml.
       - run: npm ci
       - run: npm run build
       - run: npx electron-builder --mac --publish never
@@ -80,12 +111,18 @@ jobs:
           path: apps/popdam-helper/release/POP-DAM-Helper-Mac-x64.dmg
           retention-days: 7
       - name: Install and test
+        env: &mac-env
+          GH_TOKEN: ${{ github.token }}
         run: &mac-test |
-          hdiutil attach -nobrowse -mountpoint /tmp/helper release/POP-DAM-Helper-Mac-*"$(uname -m | sed s/x86_64/x64/)".dmg
+          arch="$(uname -m | sed s/x86_64/x64/)"
+          hdiutil attach -nobrowse -mountpoint /tmp/helper "release/POP-DAM-Helper-Mac-$arch.dmg"
           cp -R "/tmp/helper/POP DAM Helper.app" /Applications/
           app="/Applications/POP DAM Helper.app"
           program="$app/Contents/MacOS/$(defaults read "$app/Contents/Info" CFBundleExecutable)"
-          node --experimental-websocket scripts/installer-test.cjs features "$program"
+          node scripts/installer-test.cjs features "$program"
+          gh release download "popdam-helper-v$OLD_VERSION" --repo "$GITHUB_REPOSITORY" --dir release-old -p "*-$arch.dmg"
+          hdiutil attach -nobrowse -mountpoint /tmp/helper-old "release-old/POP-DAM-Helper-Mac-$arch.dmg"
+          node scripts/installer-test.cjs mac-reinstall "$program" "/tmp/helper-old/POP DAM Helper.app" "/tmp/helper/POP DAM Helper.app"
 
   mac-intel:
     name: Intel Mac test
@@ -98,10 +135,11 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: "20"
+          node-version: "24"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: mac-intel-installer
           path: apps/popdam-helper/release
       - name: Install and test
+        env: *mac-env
         run: *mac-test
