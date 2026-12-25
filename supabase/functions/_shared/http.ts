@@ -62,7 +62,8 @@ export const corsHeaders: Record<string, string> = {
   "Access-Control-Expose-Headers": CORS_EXPOSE_HEADERS,
 };
 
-export function json(data: unknown, status = 200): Response {
+/** Name the reply type, `json<SomeReply>(...)`, to have its shape checked. */
+export function json<Reply = unknown>(data: Reply, status = 200): Response {
   return new Response(JSON.stringify(data), {
     status,
     headers: { ...corsHeaders, "Content-Type": "application/json" },
