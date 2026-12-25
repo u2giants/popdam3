@@ -3,6 +3,14 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { List } from "lucide-react";
+import type { Json } from "@/integrations/supabase/types";
+
+/** One text value from a saved JSON object, or null when it is not there. */
+function savedText(saved: Json, key: string): string | null {
+  if (!saved || typeof saved !== "object" || Array.isArray(saved)) return null;
+  const value = saved[key];
+  return typeof value === "string" ? value : null;
+}
 
 export function ClassificationLiveLog({ active }: { active: boolean }) {
   const [entries, setEntries] = useState<Array<{
@@ -37,17 +45,17 @@ export function ClassificationLiveLog({ active }: { active: boolean }) {
       if (cancelled || !data) return;
       setEntries(prev => {
         // Only update if data actually changed (prevent scroll resets)
-        const newIds = data.map((r: any) => r.id).join(",");
+        const newIds = data.map((r) => r.id).join(",");
         const oldIds = prev.map(r => r.id).join(",");
         if (newIds === oldIds) return prev;
-        return data.map((r: any) => ({
+        return data.map((r) => ({
           id: r.id,
           external_id: r.external_id,
           predicted_category: r.predicted_category,
           confidence: r.confidence,
           status: r.status,
-          style_number: r.input_context?.style_number ?? null,
-          description: r.input_context?.item_description ?? null,
+          style_number: savedText(r.input_context, "style_number"),
+          description: savedText(r.input_context, "item_description"),
           created_at: r.created_at,
         }));
       });
@@ -150,10 +158,10 @@ export function EnrichmentApplyLiveLog({ active, startedAt }: { active: boolean;
       if (error) console.warn("live log not read:", error.code);
       if (cancelled || !data) return;
       setEntries(prev => {
-        const newIds = data.map((r: any) => r.id).join(",");
+        const newIds = data.map((r) => r.id).join(",");
         const oldIds = prev.map(r => r.id).join(",");
         if (newIds === oldIds) return prev;
-        return data as EnrichmentLogEntry[];
+        return data;
       });
     };
 
