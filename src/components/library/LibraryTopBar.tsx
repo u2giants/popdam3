@@ -731,10 +731,21 @@ export default function LibraryTopBar({
         onClick={onRefresh}
         aria-label="Refresh"
         title="Refresh library"
-        className="inline-flex shrink-0 items-center justify-center rounded-md border border-[var(--pd-border)] text-[var(--pd-fg)]"
-        style={{ width: H, height: H }}
+        style={{
+          display: "inline-flex",
+          alignItems: "center",
+          justifyContent: "center",
+          width: `${H}px`,
+          height: `${H}px`,
+          borderRadius: "6px",
+          border: "1px solid var(--pd-border)",
+          background: "transparent",
+          color: "var(--pd-fg)",
+          cursor: "pointer",
+          flexShrink: 0,
+        }}
       >
-        <RefreshCw size={14} />
+        <RefreshCw style={{ width: 14, height: 14 }} />
       </button>
 
       {canManageScan && (
