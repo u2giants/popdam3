@@ -13,6 +13,7 @@ export function useAssetCheckout(assetId: string | null | undefined) {
     isError: checkoutError,
   } = useQuery({
     queryKey: ["asset-checkout", assetId],
+    meta: { showsOwnError: true },
     enabled: !!assetId,
     queryFn: async () => {
       // NOTE: asset_checkouts.user_id references auth.users, not public.profiles,

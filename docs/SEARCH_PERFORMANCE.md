@@ -95,7 +95,9 @@ the cause.
 
 Mitigations in place:
 
-- The production canary (`scripts/production-canary.mjs`, every 15 minutes) runs
+- The production canary (`scripts/production-canary.mjs`) is scheduled every 15
+  minutes, though GitHub often starts it hours late, and also starts after each
+  server-function or text-embed release. It runs
   a search keepalive ("frame", "canvas", "print") that keeps the edge isolates
   and the Postgres search working set warm. Slow runs never fail the canary — a
   slow warm-up is the very cost being hidden. If all three searches fail (HTTP 5xx

@@ -29,6 +29,7 @@ import { inspectAiPage } from "./ai-sentinel-detect.js";
 
 import * as mupdf from "mupdf";
 import { createWorker } from "tesseract.js";
+import { openOcrWorker } from "./common/ocr-worker.js";
 import Anthropic from "@anthropic-ai/sdk";
 import { indraPython, ocrPngWithIndra, ocrPngsWithIndra } from "./common/indra-ocr.js";
 import { paidAiHoldReason, renderPdfPagesForIndra, supplementWithIndra } from "./common/indra-first.js";
@@ -252,7 +253,7 @@ async function processSinglePdf(
     }
     if (!indra || indraFailed) {
       try {
-        const worker = await createWorker("eng");
+        const worker = await openOcrWorker(createWorker);
         const ocrResult = await worker.recognize(pngBuffer).finally(() => worker.terminate());
         ocrText = ocrResult.data.text.trim();
         ocrEngine = "tesseract";

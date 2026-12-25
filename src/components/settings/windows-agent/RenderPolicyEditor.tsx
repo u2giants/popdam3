@@ -1,7 +1,6 @@
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useAdminApi } from "@/hooks/useAdminApi";
-import { useAdminConfig, type ReadyAdminConfig } from "@/hooks/useAdminConfig";
+import { useMutation } from "@tanstack/react-query";
+import { useAdminConfig, useConfigSave, type ReadyAdminConfig } from "@/hooks/useAdminConfig";
 import { ConfigNotReady } from "@/components/settings/ConfigLoadError";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -41,12 +40,10 @@ const POLICY_KEYS = {
 export function RenderPolicyEditor() {
   const config = useAdminConfig(POLICY_KEYS);
   if (config.status !== "ready") return <ConfigNotReady what="the render policy" config={config} />;
-  return <RenderPolicyForm config={config} />;
+  return <RenderPolicyForm key={config.generation} config={config} />;
 }
 
 function RenderPolicyForm({ config }: { config: ReadyAdminConfig<typeof POLICY_KEYS> }) {
-  const { call } = useAdminApi();
-  const queryClient = useQueryClient();
 
   const savedPolicy: RenderPolicy = (() => {
     const entry = config.value("WINDOWS_RENDER_POLICY") as RenderPolicy | undefined;
@@ -56,15 +53,15 @@ function RenderPolicyForm({ config }: { config: ReadyAdminConfig<typeof POLICY_K
   const [form, setForm] = useState<RenderPolicy | null>(null);
   const policy = form ?? savedPolicy;
   const isDirty = form !== null;
+  const save = useConfigSave(config, isDirty);
 
   const update = (patch: Partial<RenderPolicy>) => setForm({ ...policy, ...patch });
 
   const saveMutation = useMutation({
-    mutationFn: () => call("set-config", { entries: { WINDOWS_RENDER_POLICY: policy } }),
+    mutationFn: () => save({ WINDOWS_RENDER_POLICY: policy }),
     onSuccess: () => {
       toast.success("Render policy saved — takes effect on next heartbeat");
       setForm(null);
-      queryClient.invalidateQueries({ queryKey: ["admin-config"] });
     },
     onError: (e) => toast.error(e.message),
   });

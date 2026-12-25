@@ -1,0 +1,59 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { COPIES, findProblems, renderCopy, rulesModule } from "./sync-shared-copies.mjs";
+
+const copy = { from: "original.js", to: "copy.js" };
+const original = "export const a = 1;\n";
+const good = { "original.js": original, "copy.js": renderCopy(copy, original) };
+const problems = (files) => findProblems([copy], (path) => files[path] ?? null);
+
+test("a matching copy passes, whatever its line endings", () => {
+  assert.deepEqual(problems(good), []);
+  assert.deepEqual(problems({ ...good, "copy.js": good["copy.js"].replaceAll("\n", "\r\n") }), []);
+});
+
+test("a copy changed by one character fails", () => {
+  assert.deepEqual(problems({ ...good, "copy.js": good["copy.js"].replace("1", "2") }), ["copy.js: differs from original.js"]);
+});
+
+test("a missing copy fails", () => {
+  assert.deepEqual(problems({ "original.js": original }), ["copy.js: the copy is missing"]);
+});
+
+test("a missing original fails", () => {
+  assert.deepEqual(problems({ "copy.js": good["copy.js"] }), ["original.js: the original is missing"]);
+});
+
+test("every copy says that it is generated", () => {
+  for (const { to } of COPIES) {
+    const text = readFileSync(new URL(`../${to}`, import.meta.url), "utf8");
+    assert.match(text, /^\/\/ GENERATED from \S+ by scripts\/sync-shared-copies\.mjs\. Do not edit\.\r?\n/, to);
+  }
+});
+
+const rulesText = readFileSync(new URL("../supabase/functions/_shared/path-rules.json", import.meta.url), "utf8");
+
+test("path rules refuse an empty section", () => {
+  assert.ok(rulesModule(rulesText));
+  const { about: _about, folders, junkFiles, ...rest } = JSON.parse(rulesText);
+  const sections = [
+    ...Object.keys(folders).map((key) => ["folders", key]),
+    ...Object.keys(junkFiles).map((key) => ["junkFiles", key]),
+    ...Object.keys(rest).map((key) => [key]),
+  ];
+  assert.equal(sections.length, 8);
+  for (const path of sections) {
+    for (const broken of [undefined, [], [""], ""]) {
+      const rules = JSON.parse(rulesText);
+      (path.length === 2 ? rules[path[0]] : rules)[path.at(-1)] = broken;
+      assert.throws(() => rulesModule(JSON.stringify(rules)), /missing or empty/, `${path.join(".")}: ${JSON.stringify(broken)}`);
+    }
+  }
+});
+
+test("a folder name in capitals is refused, because it would never match", () => {
+  const rules = JSON.parse(rulesText);
+  rules.folders.serverOnly.push("Synthetic");
+  assert.throws(() => rulesModule(JSON.stringify(rules)), /must be lower case/);
+});

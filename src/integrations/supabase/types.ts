@@ -13545,6 +13545,10 @@ export type Database = {
         }
         Returns: string
       }
+      purge_finished_single_tag_operations: {
+        Args: { p_min_age?: string }
+        Returns: number
+      }
       queue_nightly_rebuild_style_groups: {
         Args: Record<PropertyKey, never>
         Returns: undefined
