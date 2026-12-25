@@ -692,7 +692,7 @@ record is named in the tag's evidence.
 
 ## 78. Re-running a PDF text sample on a missing file erases its stored text
 
-**What it looks like**: A targeted `PDF_TEXT_SAMPLE_REQUEST` re-run turns a good `pdf_text_samples` row into `extraction_method = 'failed'`, `extracted_text = null`, `extraction_error = 'ENOENT…'`.
+**What it looks like**: A targeted `PDF_TEXT_SAMPLE` re-run turns a good `pdf_text_samples` row into `extraction_method = 'failed'`, `extracted_text = null`, `extraction_error = 'ENOENT…'`.
 **Why**: The result upsert replaces the whole row. If the file has moved on disk since the asset was indexed, the failure overwrites the earlier text.
 **What to do**: Back up the rows (asset_id, extracted_text, char_count, extraction_method, sampled_at) before any bulk re-run, and restore failed rows from the backup afterwards. Done this way in #410 (Indra OCR re-run, 2026-10-14): 3 of 899 files were missing and kept their old text.
 

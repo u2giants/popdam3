@@ -446,10 +446,13 @@ Answer A, as he was shown it: "Yes. Each item keeps one real product type, with 
 | **Customs Core Product Type** | Customs purposes, where the internal name is not usable. Approved by Sourcing. Example: framed wall art with lithographic print. | Either **not needed** or **needed but missing**; the two must be told apart |
 | **Licensor Core Product Type** | Item Descriptions, licensor submissions and royalty reports, only where a contract needs it. Example: a Trinket Tray called "Jewelry Storage". | Normal: the internal name is used |
 
+**The "POP internal product name" is the Core Product Type, not a separate field (Settled, Albert Hazan, December 25, 2026, about 2:45 PM EST, answer to question 160):** "i guess you're right, Core Product Type is POP's internal name for it". No sixth name field is added.
+
 **When a Customs name is needed:** only where the internal name is not usable for customs.
 
 - **Not needed:** the internal name is enough for the HTS AI classification. Albert's example is "nonwoven storage cube", which he said is "(probably)" enough.
 - **Needed:** "molded shadowbox" is "definitely not usable for customs purposes". Until Sourcing approves a Customs name, it is missing, and the internal name does not stand in for it.
+- **Needed:** "faux book" (Settled, Albert Hazan, December 25, 2026, about 11:09 AM EST): "\"mdf faux books\" is an internal Core Product Type. definitely not for customs. \"faux book\" means it's book-shaped, but it's certainly not a book. it is a storage box." This settles what the product is. It does not approve a finished Customs name; Sourcing still does that.
 
 The Licensor name uses the existing per-Licensor exceptions in [Licensor-compatible product description](#licensor-compatible-product-description-for-licensed-products--settled-owner-ruling-by-albert-hazan-2026-12-10), now also in submissions and royalty reports.
 

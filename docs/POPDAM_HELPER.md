@@ -73,7 +73,8 @@ apps/popdam-helper/
 │   │   ├── protocol.ts         ← popdam:// URL parsing + dispatch
 │   │   ├── checkoutManager.ts  ← In-memory checkout state + file watcher
 │   │   ├── damClient.ts        ← All helper-api calls
-│   │   ├── synologyClient.ts   ← Synology File Station API (upload/download)
+│   │   ├── synologyClient.ts   ← Synology File Station API (upload)
+│   │   ├── http.ts             ← Time limits for every network call
 │   │   ├── uploadQueue.ts      ← JSON-file upload queue with retries
 │   │   ├── fileOps.ts          ← File copy, stability check, snapshot, sidecar
 │   │   ├── rootValidator.ts    ← Validates selected workspace vs. .pop-root.json
@@ -187,7 +188,9 @@ Both credential sets are encrypted via `safeStorage.encryptString()` (DPAPI on W
 
 ## Upload queue
 
-Failed uploads are persisted to `userData/upload-queue.json` and retried with exponential backoff (up to 5 attempts, `UPLOAD_MAX_RETRIES`). The queue is processed sequentially — one upload at a time. Progress is reported to the renderer via `setProgressCallback`. See Known Quirks #30.
+Failed uploads are persisted to `userData/upload-queue.json` and retried with exponential backoff (up to 5 attempts, `UPLOAD_MAX_RETRIES`). The queue is processed sequentially — one upload at a time, fewest attempts first, so one failing upload does not hold back the rest. Progress is reported to the renderer via `setProgressCallback`. See Known Quirks #30.
+
+**Time limits (#2187, 1.4.33).** Every network call goes through `http.ts`; never use a bare `fetch`. An ordinary call gives up after 30 seconds. An upload has no limit on total time: it stops when nothing moves for 2 minutes, or when the file server does not confirm within 5 minutes after the last byte. It then follows the normal retry path.
 
 **Missing Synology credentials fail fast.** A `/credentials? not configured/i` error is not retried 5× — it's marked failed immediately and routed through the failure callback so the user is prompted at once (main opens Settings to the credentials field; see "No silent failures").
 
@@ -298,7 +301,8 @@ Our installer rules are in `apps/popdam-helper/build/installer.nsh`; electron-bu
 - **The cause of the stopped updates.** electron-builder's own "is the app running?" check starts `%SYSTEMROOT%\System32\cmd.exe` through `nsExec`, which does not expand `%SYSTEMROOT%`. The check always errored and was read as "not running". The old version's uninstaller then had about 8 seconds, and a Helper on a busy computer needs 15 to 45 to close. The failed installer showed a message box even in silent mode, never reopened the Helper, and blocked every later update.
 - **Now.** The installer looks at the program file itself, waits up to 20 seconds, then closes every Helper process and waits up to 60 more.
 - **If an update still cannot go in,** the old files are put back and the Helper reopens with `--update-failed`: it says so and tries again after 30 minutes. A version before 1.4.30 does not know that flag, so it is reopened without access to the update page until its next start; otherwise it would start the same update at once, forever.
-- These rules run from the **new** installer, so they already protect the step from 1.4.29. They cannot help if the installer itself crashes: on new Windows test machines the first install sometimes did, cause unknown ([issue 2370](https://github.com/u2giants/popdam3/issues/2370)).
+- These rules run from the **new** installer, so they already protect the step from 1.4.29.
+- **Installers up to 1.4.30 can crash on a computer without a Helper** (exit code 3221225477, nothing installed, about 1 try in 4). electron-builder 24 read past the end of the text that names the programs folder. Updates skip that step, because the folder is already on record: none of 105 test updates with those installers crashed. electron-builder 26 fixed it, so 1.4.31 and later are safe ([issue 2370](https://github.com/u2giants/popdam3/issues/2370)).
 - **Macs do not update themselves.** The Mac files are unsigned disk images; a Mac stays on its version until someone installs the new one by hand.
 - **A Mac asks once after a new version is installed by hand:** macOS wants permission for the unsigned new version to read the key to the saved sign-in ("popdam-helper Safe Storage"). The Helper stays closed until it is answered. Choose Always Allow. Seen on GitHub's Mac; what follows the answer is not tested.
 
@@ -315,7 +319,7 @@ Evidence: apps/popdam-helper/build/installer.nsh
 ### Going back to an earlier version
 
 1. Every version kept for going back has its own GitHub release, such as [popdam-helper-v1.4.29](https://github.com/u2giants/popdam3/releases/tag/popdam-helper-v1.4.29). Before replacing a version staff use, copy its files to such a release, marked as a prerelease so it never becomes the repository's "latest".
-2. **One computer:** run that release's installer over the installed Helper. Sign-in, settings and the upload list stay. The Helper updates itself again at its next start, so do step 3 as well if the new version is bad.
+2. **One computer:** run that release's installer over the installed Helper, without uninstalling first: 1.4.30 and older can crash on a computer without one. Sign-in, settings and the upload list stay. The Helper updates itself again at its next start, so do step 3 as well if the new version is bad.
 3. **Everyone:** revert the change on `main` and raise the version number, for example 1.4.32 with the old code. The Helper never installs a lower version by itself, so putting the old files back on `popdam-helper-latest` only stops further computers from updating.
 
 **Code signing is permanently abandoned — installers stay unsigned forever** (user decision, 2026-06-25). The Apple Developer **Account Holder** cert hurdle (plus a separate Windows OV/EV cert) is too high to justify, so the first-launch Gatekeeper ("right-click → Open") / SmartScreen ("More info → Run anyway") warnings are the **accepted permanent UX**, not pending work. The CI signing wiring (`CSC_LINK`/`CSC_KEY_PASSWORD` + `APPLE_*`) is left dormant only so a future maintainer could revive it. For reference if it ever is (not planned):

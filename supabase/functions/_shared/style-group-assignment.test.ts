@@ -108,13 +108,5 @@ describe("stale style-group clearing (issue #990)", () => {
     expect(source).toMatch(
       /assignToStyleGroup\(relativePath, existingByHash\.id, skuFields, reDerived, licensing, db, \{\s*styleGroupId: \(existingByHash\.style_group_id as string \| null\) \?\? null/,
     );
-
-    // The explicit move-asset route reconciles the group to the new path too.
-    const moveRoute = source.slice(
-      source.indexOf("async function handleMoveAsset("),
-      source.indexOf("// ── Route: scan-progress"),
-    );
-    expect(moveRoute).toContain('select("relative_path, filename, style_group_id")');
-    expect(moveRoute).toMatch(/assignToStyleGroup\(newRelativePath, assetId, buildSkuFields\(parsed, licensing\)/);
   });
 });

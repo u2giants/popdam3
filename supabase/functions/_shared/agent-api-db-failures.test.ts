@@ -83,6 +83,14 @@ describe("complete-render", () => {
     expect(db.rows("render_queue")[0].status).toBe("claimed");
   });
 
+  it("leaves the job claimed when the agent got no answer to its success report (#2187)", async () => {
+    const db = database(tables(), "windows-render");
+    const error = "agent-api complete-render did not answer within 30 seconds";
+    const second = await call("complete-render", { job_id: "job-1", success: false, error });
+    expect(second).toMatchObject({ status: 200, body: { ok: true, noop: true } });
+    expect(db.rows("render_queue")[0].status).toBe("claimed");
+  });
+
   it("still records a render that really failed", async () => {
     const db = database(tables(), "windows-render");
     await call("complete-render", { job_id: "job-1", success: false, error: "render timed out" });
@@ -130,6 +138,13 @@ describe("complete-sg-render", () => {
     expect(first.status).toBe(500);
     db.recover();
     await call("complete-sg-render", { job_id: "job-1", success: false, error: `agent-api complete-sg-render returned 500: ${JSON.stringify(first.body)}` });
+    expect(db.rows("style_guide_render_queue")[0].status).toBe("claimed");
+  });
+
+  it("leaves the job claimed when the agent got no answer to its success report (#2187)", async () => {
+    const db = database({ style_guide_render_queue: [{ ...job }], style_guide_files: [{ id: "file-1" }] }, "windows-render");
+    const error = "agent-api complete-sg-render did not answer within 30 seconds";
+    expect((await call("complete-sg-render", { job_id: "job-1", success: false, error })).status).toBe(200);
     expect(db.rows("style_guide_render_queue")[0].status).toBe("claimed");
   });
 
@@ -225,13 +240,6 @@ describe("batch jobs", () => {
     const db = database({ ...config("AI_SENTINEL_SCAN_REQUEST", sentinel), assets }).fail("rpc", "bulk_insert_pdf_text_samples");
     expect((await call("complete-ai-sentinel-scan", scanned)).status).toBe(500);
     expect(db.config("AI_SENTINEL_SCAN_REQUEST")).toEqual(sentinel);
-  });
-
-  it("the same scan through the PDF sampler is not completed by a failed read", async () => {
-    const sample = { status: "processing", mode: "ai_sentinel", batch_size: 1, total_ai: 5, last_id: "a" };
-    const db = database({ ...config("PDF_TEXT_SAMPLE_REQUEST", sample), assets }).fail("select", "assets");
-    expect((await call("complete-pdf-text-sample", scanned)).status).toBe(500);
-    expect(db.config("PDF_TEXT_SAMPLE_REQUEST")).toEqual(sample);
   });
 
   it("thumbnail cleanup is not completed by a failed read", async () => {
@@ -344,7 +352,6 @@ describe("heartbeat", () => {
       ["BLANK_THUMB_CLEANUP_REQUEST", "bridge", { status: "scanning", batch: [{ id: "a" }] }, "upsert", "trigger_blank_thumb_cleanup"],
       ["COMPAT_AUDIT_REQUEST", "windows-render", { status: "pending" }, "upsert", "audit_compat_thumbnails"],
       ["COMPAT_AUDIT_PREVIEW_REQUEST", "windows-render", { status: "pending" }, "upsert", "audit_compat_preview"],
-      ["PDF_TEXT_SAMPLE_REQUEST", "windows-render", { status: "pending", assets: [{ id: "a" }] }, "upsert", "trigger_pdf_text_sample"],
       ["AGENT_UPDATE_REQUEST", "bridge", { action: "check", requested_at: new Date().toISOString() }, "delete", "check_update"],
     ] as const,
   )("delivers %s at the next check-in when its claim could not be saved", async (key, agentType, value, op, command) => {
@@ -376,6 +383,63 @@ describe("scan-progress", () => {
     await call("scan-progress", { session_id: "scan-2", status: "running" });
     expect(db.config("SCAN_PROGRESS")?.started_at).not.toBe(progress.started_at);
     expect(db.config("SCAN_PROGRESS")?.skipped_dirs).toBeUndefined();
+  });
+
+  describe("how often a running scan is saved (shared-db#8159)", () => {
+    const start = Date.parse("2026-01-01T00:00:00.000Z");
+    const report = (body: Record<string, unknown> = {}) => call("scan-progress", { session_id: "scan-1", status: "running", ...body });
+    const saved = () => state.db.config("SCAN_PROGRESS");
+    const at = (seconds: number) => vi.setSystemTime(start + seconds * 1000);
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      at(0);
+      database(config("SCAN_PROGRESS", { session_id: "scan-0", status: "completed" }));
+    });
+    afterEach(() => vi.useRealTimers());
+
+    it("a running report within 10 seconds of the saved one is not written", async () => {
+      await report({ counters: { files_checked: 1 } });
+      const first = saved();
+      at(9);
+      expect((await report({ counters: { files_checked: 2 } })).body).toEqual({ ok: true, skipped: "saved_recently" });
+      expect(saved()).toEqual(first);
+      at(10);
+      await report({ counters: { files_checked: 3 } });
+      expect(saved()).toMatchObject({ counters: { files_checked: 3 }, started_at: first?.started_at, updated_at: new Date(start + 10_000).toISOString() });
+    });
+
+    it("steady reports are saved every 12 seconds or less, far inside the 3-minute stale limit", async () => {
+      const times = new Set<unknown>();
+      for (let second = 0; second <= 120; second += 3) {
+        at(second);
+        await report();
+        times.add(saved()?.updated_at);
+      }
+      const saves = [...times].map((time) => Date.parse(String(time)));
+      expect(saves).toHaveLength(11);
+      saves.slice(1).forEach((time, i) => expect(time - saves[i]).toBeLessThanOrEqual(12_000));
+    });
+
+    it("a new scan, an error and the final report are saved at once", async () => {
+      await report();
+      at(1);
+      await report({ session_id: "scan-2" });
+      expect(saved()?.session_id).toBe("scan-2");
+      at(2);
+      await report({ session_id: "scan-2", error: "synthetic" });
+      expect(saved()?.error).toBe("synthetic");
+      at(3);
+      await report({ session_id: "scan-2", status: "failed", error: "stopped" });
+      expect(saved()).toMatchObject({ status: "failed", updated_at: new Date(start + 3000).toISOString() });
+    });
+
+    it("a saved time that is missing, unreadable or in the future does not hold back a report", async () => {
+      for (const updated_at of [undefined, "not a time", new Date(start + 60_000).toISOString()]) {
+        database(config("SCAN_PROGRESS", { session_id: "scan-1", status: "running", updated_at }));
+        await report();
+        expect(saved()?.updated_at).toBe(new Date(start).toISOString());
+      }
+    });
   });
 
   it("asks for the final report again when the scan request could not be closed", async () => {
@@ -426,13 +490,6 @@ describe("the group cover after a render", () => {
 });
 
 describe("other reports", () => {
-  it("move-asset keeps the old path until the move is recorded", async () => {
-    const db = database({ assets: [{ id: "asset-1", relative_path: "x/a.ai", filename: "a.ai", is_deleted: false, style_group_id: null }] })
-      .fail("insert", "asset_path_history");
-    expect((await call("move-asset", { asset_id: "asset-1", new_relative_path: "y/a.ai" })).status).toBe(500);
-    expect(db.rows("assets")[0].relative_path).toBe("x/a.ai");
-  });
-
   it("pair answers 500, not a wrong code, when the code cannot be checked", async () => {
     database().fail("select", "agent_pairings");
     expect((await call("pair", { pairing_code: "synthetic-code" })).status).toBe(500);

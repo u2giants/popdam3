@@ -114,10 +114,22 @@ describe("agent-contract.ts", () => {
   });
 
   it.each([["bridge-agent", "bridge"], ["windows-agent", "windows"]])("names %s as sender of exactly what it sends", (app, sender) => {
-    // The bridge has a function for these two that nothing calls.
+    // The bridge has a function for these two that nothing calls; the server no longer knows them.
     const unused = ["get-checkpoint", "save-checkpoint"];
     const expected = messages.filter(([, m]) => m.sentBy === sender || m.sentBy === "both").map(([action]) => action as string);
     expect(sentByAgent(app).filter((action) => !unused.includes(action))).toEqual(expected.sort());
+  });
+
+  it("logs who sends a message no program should send, and never what was in it", async () => {
+    const warn = vi.mocked(console.warn);
+    for (const action of ["get-config", "bootstrap", "notify-build", "trigger-scan", "get-scan-roots"]) {
+      warn.mockClear();
+      await send(action);
+      const lines = warn.mock.calls.map(([line]) => String(line)).filter((line) => line.includes(action));
+      const signedIn = !["bootstrap", "notify-build"].includes(action);
+      expect(lines, action).toContainEqual(expect.stringMatching(signedIn ? /from agent agent-1$/ : /from agent not signed in$/));
+      expect(lines.join(), action).not.toContain("Synthetic");
+    }
   });
 
   it("matches the table in docs/API_CONTRACTS.md", () => {

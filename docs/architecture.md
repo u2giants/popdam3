@@ -36,6 +36,13 @@ PostgreSQL with extensions `pg_cron`, `pg_net`, `pg_trgm`, `pgcrypto`, `pgsodium
 
 The Deno edge functions are listed in the Key Edge Functions section. Functions that require CORS preflight have `verify_jwt = false` in `supabase/config.toml`; JWT verification is done inside the function body. Shared code lives in `supabase/functions/_shared/`.
 
+**Database names are checked against the real database (#2109).** The website, the worker and the server functions all create their client with the generated `Database` type: `src/lib/external-supabase.ts`, `apps/worker/src/supabase.ts` and `supabase/functions/_shared/service-client.ts`. A function that takes a client as a parameter uses `TypedClient` (`_shared/typed-client.ts`) or `DB` (worker), never `any`. Give a row that is built in steps its table's type, for example `Database["public"]["Tables"]["assets"]["Update"]`.
+
+- **The type check refuses** a wrong table, a wrong column in `select` or `update`, and a wrong name or missing required argument of a database function. It stops the website and worker builds. For the server functions it runs as the advisory `deno-check`: a red check does not stop the merge or the release, so read it before you merge.
+- **`node scripts/check-db-columns.mjs` compares the names the client's own types let through:** columns in filters, `order`, `or`, `onConflict` and `insert`, optional arguments of database functions, and calls on an untyped client. CI runs it as an advisory step of `lint-test-build`, which only shows its result in the log.
+- **Nothing checks** a name put together while the program runs (such as `` `${field}_name` `` or a row typed `Record<string, unknown>`), names inside a `Json` value, SQL text, and a file marked `db-columns-ok:` (today only the filters of `_shared/style-group-assignment.ts`). Test those by hand after a rename.
+- The website and the server functions are compared with `types.ts`, which every `deploy-supabase.yml` run writes. The worker uses its own copy, `apps/worker/src/database.types.ts`, which `npm run types:refresh` in `apps/worker` updates. `ci.yml` compares the worker with the newest description and shows when that is needed.
+
 A supabase-js call never throws, it returns data and error. Wrap a call whose result chooses an outcome in rowOrThrow, okOrThrow or countOrThrow from supabase/functions/_shared/db-result.ts (the worker has its own copy), or write a comment that says why the error may be ignored. scripts/check-dropped-db-errors.mjs lists the calls that do neither. Send at most 100 ids in one filter, because a request address over 8 KB is refused.
 
 Evidence: supabase/functions/_shared/db-result.ts
