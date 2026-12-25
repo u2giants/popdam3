@@ -8105,80 +8105,6 @@ export type Database = {
   }
   public: {
     Tables: {
-      _bak_functional_wall_20261204: {
-        Row: {
-          k: string | null
-          row: Json | null
-        }
-        ComputedFields: never
-        Insert: {
-          k?: string | null
-          row?: Json | null
-        }
-        Update: {
-          k?: string | null
-          row?: Json | null
-        }
-        Relationships: []
-      }
-      _bak_subq_fix_20261203: {
-        Row: {
-          ai_model: string | null
-          ai_prompt_version: string | null
-          classification_source: string | null
-          confidence: number | null
-          created_at: string | null
-          erp_item_id: string | null
-          external_id: string | null
-          id: string | null
-          input_context: Json | null
-          item_identity_status: string | null
-          plm_item_id: string | null
-          predicted_category: string | null
-          rationale: string | null
-          reviewed_at: string | null
-          reviewed_by: string | null
-          status: string | null
-        }
-        ComputedFields: never
-        Insert: {
-          ai_model?: string | null
-          ai_prompt_version?: string | null
-          classification_source?: string | null
-          confidence?: number | null
-          created_at?: string | null
-          erp_item_id?: string | null
-          external_id?: string | null
-          id?: string | null
-          input_context?: Json | null
-          item_identity_status?: string | null
-          plm_item_id?: string | null
-          predicted_category?: string | null
-          rationale?: string | null
-          reviewed_at?: string | null
-          reviewed_by?: string | null
-          status?: string | null
-        }
-        Update: {
-          ai_model?: string | null
-          ai_prompt_version?: string | null
-          classification_source?: string | null
-          confidence?: number | null
-          created_at?: string | null
-          erp_item_id?: string | null
-          external_id?: string | null
-          id?: string | null
-          input_context?: Json | null
-          item_identity_status?: string | null
-          plm_item_id?: string | null
-          predicted_category?: string | null
-          rationale?: string | null
-          reviewed_at?: string | null
-          reviewed_by?: string | null
-          status?: string | null
-        }
-        Relationships: []
-      }
       admin_config: {
         Row: {
           key: string
@@ -8282,6 +8208,109 @@ export type Database = {
           metadata?: NonNullable<Json>
         }
         Relationships: []
+      }
+      agent_request_kinds: {
+        Row: {
+          agent_types: string[]
+          kind: string
+          lease_seconds: number
+          max_tries: number
+          single_open: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          agent_types: string[]
+          kind: string
+          lease_seconds?: number
+          max_tries?: number
+          single_open?: boolean
+        }
+        Update: {
+          agent_types?: string[]
+          kind?: string
+          lease_seconds?: number
+          max_tries?: number
+          single_open?: boolean
+        }
+        Relationships: []
+      }
+      agent_requests: {
+        Row: {
+          created_at: string
+          error: string | null
+          finished_at: string | null
+          id: string
+          kind: string
+          lease_ends_at: string | null
+          lease_seconds: number
+          max_tries: number
+          payload: NonNullable<Json>
+          progress: Json | null
+          requested_by: string | null
+          result: Json | null
+          single_open: boolean
+          status: string
+          taken_at: string | null
+          taken_by: string | null
+          target_agent_id: string | null
+          target_agent_type: string | null
+          tries: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          error?: string | null
+          finished_at?: string | null
+          id?: string
+          kind: string
+          lease_ends_at?: string | null
+          lease_seconds: number
+          max_tries: number
+          payload?: NonNullable<Json>
+          progress?: Json | null
+          requested_by?: string | null
+          result?: Json | null
+          single_open: boolean
+          status?: string
+          taken_at?: string | null
+          taken_by?: string | null
+          target_agent_id?: string | null
+          target_agent_type?: string | null
+          tries?: number
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          error?: string | null
+          finished_at?: string | null
+          id?: string
+          kind?: string
+          lease_ends_at?: string | null
+          lease_seconds?: number
+          max_tries?: number
+          payload?: NonNullable<Json>
+          progress?: Json | null
+          requested_by?: string | null
+          result?: Json | null
+          single_open?: boolean
+          status?: string
+          taken_at?: string | null
+          taken_by?: string | null
+          target_agent_id?: string | null
+          target_agent_type?: string | null
+          tries?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_requests_kind_fkey"
+            columns: ["kind"]
+            isOneToOne: false
+            referencedRelation: "agent_request_kinds"
+            referencedColumns: ["kind"]
+          },
+        ]
       }
       ai_sentinel_cleanup_log: {
         Row: {
@@ -10941,6 +10970,7 @@ export type Database = {
       style_groups: {
         Row: {
           asset_count: number | null
+          chosen_cover_asset_id: string | null
           cover_description: string | null
           created_at: string | null
           customer: string | null
@@ -10999,6 +11029,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           asset_count?: number | null
+          chosen_cover_asset_id?: string | null
           cover_description?: string | null
           created_at?: string | null
           customer?: string | null
@@ -11058,6 +11089,7 @@ export type Database = {
         }
         Update: {
           asset_count?: number | null
+          chosen_cover_asset_id?: string | null
           cover_description?: string | null
           created_at?: string | null
           customer?: string | null
@@ -11116,6 +11148,13 @@ export type Database = {
             | null
         }
         Relationships: [
+          {
+            foreignKeyName: "style_groups_chosen_cover_asset_id_fkey"
+            columns: ["chosen_cover_asset_id"]
+            isOneToOne: false
+            referencedRelation: "assets"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "style_groups_primary_asset_id_fkey"
             columns: ["primary_asset_id"]
@@ -12534,6 +12573,10 @@ export type Database = {
         Returns: number
       }
       bulk_insert_pdf_text_samples: { Args: { p_rows: Json }; Returns: number }
+      cancel_agent_request: {
+        Args: { p_reason?: string; p_request_id: string }
+        Returns: boolean
+      }
       character_suggestion_queue: {
         Args: { p_limit?: number; p_since: string }
         Returns: {
@@ -12550,6 +12593,20 @@ export type Database = {
       check_taxonomy_sync_health: {
         Args: { p_max_success_age?: string; p_options?: Json }
         Returns: Json
+      }
+      claim_agent_requests: {
+        Args: {
+          p_agent_id: string
+          p_kinds: string[]
+          p_only_if_named?: string[]
+        }
+        Returns: {
+          kind: string
+          lease_ends_at: string
+          payload: Json
+          request_id: string
+          tries: number
+        }[]
       }
       claim_dam_search_embedding_documents: {
         Args: {
@@ -12905,6 +12962,19 @@ export type Database = {
           skipped_count: number
         }[]
       }
+      enqueue_agent_request: {
+        Args: {
+          p_kind: string
+          p_payload?: Json
+          p_requested_by?: string
+          p_target_agent_id?: string
+          p_target_agent_type?: string
+        }
+        Returns: {
+          created: boolean
+          request_id: string
+        }[]
+      }
       execute_readonly_query: { Args: { query_text: string }; Returns: Json }
       expand_dam_search_queries: {
         Args: { p_query: string }
@@ -13105,6 +13175,16 @@ export type Database = {
           order_line_id: string
           row_index: number
         }[]
+      }
+      finish_agent_request: {
+        Args: {
+          p_agent_id: string
+          p_error?: string
+          p_request_id: string
+          p_result?: Json
+          p_status: string
+        }
+        Returns: string
       }
       finish_sku_style_guide_catchup: {
         Args: Record<PropertyKey, never>
@@ -13767,6 +13847,10 @@ export type Database = {
       relink_dam_order_lines_bulk: { Args: { p_limit?: number }; Returns: Json }
       remove_style_guide_manual_tag: {
         Args: { p_file_id: string; p_tag_id: string }
+        Returns: boolean
+      }
+      renew_agent_request: {
+        Args: { p_agent_id: string; p_progress?: Json; p_request_id: string }
         Returns: boolean
       }
       replace_asset_ai_tag_result: {

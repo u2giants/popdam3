@@ -8,6 +8,7 @@ import { createStoredMetaResponse, retrieveStoredMetaResponse, parseMetaResponse
 import { PreSubmissionError } from "../batch-submission-error.js";
 import { nextBatchAction, clearRequestJob, transientPollDelayMs } from "./ai-tagging-batch-state.js";
 import { parseStructuredJson } from "../structured-output.js";
+import { asJson, type RpcArgs } from "../db-values.js";
 
 export const META_TAG_METHODS = ["json_schema", "json_object", "tool_auto", "json_repair"] as const;
 export interface MetaTagAttempt { asset_id: string; method_index: number; same_model_retry: number; repair_error?: string; output_token_limit?: 32768; }
@@ -272,7 +273,7 @@ export async function advanceMetaCapabilityRejection(
   const prepared = reset.operation.external_job!;
   const { last_definitive_rejection_at: _at, last_definitive_rejection_reason: _reason, last_definitive_rejection_status: _status, ...cleanJob } = prepared;
   const nextState: OpState = { ...reset.operation, meta_tag_attempt: next, external_job: { ...cleanJob, output_method: META_TAG_METHODS[next.method_index] === "json_repair" ? "json_object" : META_TAG_METHODS[next.method_index] as "json_schema" | "json_object" | "tool_auto" }, updated_at: new Date().toISOString() };
-  const saved = await rpc("update_bulk_operation", { p_op_key: receipt.opKey, p_op_state: nextState, p_only_if_status: "running", p_expected_revision: reset.stateRevision });
+  const saved = await rpc("update_bulk_operation", { p_op_key: receipt.opKey, p_op_state: asJson(nextState), p_only_if_status: "running", p_expected_revision: reset.stateRevision } satisfies RpcArgs<"update_bulk_operation">);
   const envelope = saved.data as { ok?: boolean; state_revision?: number } | null;
   if (saved.error || envelope?.ok !== true || typeof envelope.state_revision !== "number") throw new Error("Meta rejected-capability transition refused; no new submission is authorized");
   return nextState;

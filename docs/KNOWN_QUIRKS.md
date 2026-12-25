@@ -184,7 +184,7 @@ A change here alters the Windows agent's runtime fingerprint, so that release re
 
 **What it looks like**: Lazy typing that defeats TypeScript's purpose.
 
-**Why**: Admin-api uses action-based routing where each action has different payload shapes. The `useAdminApi` hook is a generic caller. Zod validation on the edge function side provides runtime type safety.
+**Why**: Admin-api uses action-based routing where each action has different payload shapes. The `useAdminApi` hook is a generic caller. The server checks fields with `_shared/validators.ts`.
 
 ---
 

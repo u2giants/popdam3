@@ -53,7 +53,7 @@ import {
 } from "../_shared/agent-handlers/tiff.ts";
 import { changedFields } from "../_shared/changed-fields.js";
 import { type ParsedSku, parseSku } from "../_shared/sku-parser.ts";
-import { extractSkuFolder, primaryAssetCacheFields, selectPrimaryAsset } from "../_shared/style-grouping.ts";
+import { extractSkuFolder } from "../_shared/style-grouping.ts";
 import { isExcludedRelativePath, isJunkFile, isJunkPrefix } from "../_shared/path-filters.ts";
 import { talentLikenessFromFilename } from "../_shared/talent-likeness.ts";
 import { corsServe, err, json } from "../_shared/http.ts";
@@ -2168,26 +2168,8 @@ async function refreshGroupCover(db: ReturnType<typeof serviceClient>, assetId: 
   );
   if (!asset?.style_group_id) return;
 
-  const groupAssets = rowOrThrow(
-    await db
-      .from("assets")
-      .select("id, filename, relative_path, file_type, asset_type, created_at, thumbnail_url, thumbnail_error, primary_sort_tier")
-      .eq("style_group_id", asset.style_group_id)
-      .eq("is_deleted", false),
-    "the files of the group",
-  );
-  if (!groupAssets?.length) return;
-
-  const primaryId = selectPrimaryAsset(groupAssets);
-  const primaryAsset = groupAssets.find((ga: typeof groupAssets[number]) => ga.id === primaryId);
-  if (!primaryAsset) return;
-  okOrThrow(
-    await db
-      .from("style_groups")
-      .update(primaryAssetCacheFields(primaryAsset))
-      .eq("id", asset.style_group_id),
-    "the group's cover",
-  );
+  // The database picks: a cover a person chose, otherwise the automatic order (#2293).
+  okOrThrow(await db.rpc("refresh_style_group_primaries", { p_group_ids: [asset.style_group_id] }), "the group's cover");
 }
 
 // ── Route: complete-render ──────────────────────────────────────────
@@ -2293,12 +2275,15 @@ async function handleCompleteRender(body: Record<string, unknown>) {
       exhausted = (count ?? 0) >= FAILED_RENDER_JOBS_BEFORE_GIVING_UP;
     }
     if (exhausted) {
-      // Exhausted all attempts — mark asset with permanent thumbnail failure
-      const { error: giveUpErr } = await db
-        .from("assets")
-        .update({ thumbnail_error: "no_preview_or_render_failed" })
-        .eq("id", job.asset_id);
-      if (giveUpErr) console.error(`[complete-render] giving up on ${job.asset_id} was not saved:`, giveUpErr.code);
+      // Exhausted all attempts — mark asset with permanent thumbnail failure only when a picture is still missing.
+      for (const missing of ["thumbnail_url", "hires_url"]) {
+        const { error: giveUpErr } = await db
+          .from("assets")
+          .update({ thumbnail_error: "no_preview_or_render_failed" })
+          .eq("id", job.asset_id)
+          .is(missing, null);
+        if (giveUpErr) console.error(`[complete-render] giving up on ${job.asset_id} was not saved:`, giveUpErr.code);
+      }
     }
   }
 
@@ -2515,9 +2500,10 @@ async function handleCheckChanged(body: Record<string, unknown>) {
       lookupGroups.slice(gi, gi + LOOKUP_CONCURRENCY).map((paths) =>
         db
           .from("assets")
-          .select("relative_path, filename, created_at, modified_at, file_size, quick_hash, thumbnail_url, thumbnail_error, hires_url, width, height")
+          .select(
+            "id, is_deleted, last_seen_at, relative_path, filename, created_at, modified_at, file_size, quick_hash, thumbnail_url, thumbnail_error, hires_url, width, height",
+          )
           .in("relative_path", paths)
-          .eq("is_deleted", false)
       ),
     );
     for (const { data, error } of results) {
@@ -2528,6 +2514,9 @@ async function handleCheckChanged(body: Record<string, unknown>) {
 
   // Build lookup map
   const existingMap = new Map<string, {
+    id: string;
+    is_deleted: boolean;
+    last_seen_at: string;
     created_at: string;
     modified_at: string;
     filename: string | null;
@@ -2541,6 +2530,9 @@ async function handleCheckChanged(body: Record<string, unknown>) {
   }>();
   for (const asset of existingAssets) {
     existingMap.set(asset.relative_path, {
+      id: asset.id,
+      is_deleted: asset.is_deleted === true,
+      last_seen_at: (asset.last_seen_at as string | null) ?? "",
       created_at: asset.created_at,
       modified_at: asset.modified_at,
       filename: asset.filename,
@@ -2570,6 +2562,9 @@ async function handleCheckChanged(body: Record<string, unknown>) {
   // (or whose size was never recorded) can have a larger source.
   const selectBackfill = createHiresBackfillSelector();
   const backfillCandidates: Array<{ path: string; eligible: boolean; edited: boolean }> = [];
+  // Unchanged hidden records need their latest history entry to tell whether a
+  // returning file revives them (#2405). Everything else stays untouched.
+  const unchangedHidden: Array<{ path: string; id: string; last_seen_at: string; quick_hash: string | null; thumbnail_url: string | null }> = [];
 
   for (const file of files) {
     const f = file as Record<string, unknown>;
@@ -2591,11 +2586,22 @@ async function handleCheckChanged(body: Record<string, unknown>) {
     // against stored values from the number variant. A real save moves mtime
     // by seconds, and no editor preserves size while shifting 1ms.
     const modDrift = Math.abs(incomingMod - existingMod);
-    if (modDrift > 1 || incomingSize !== (existing.file_size ?? 0)) {
+    if (Number.isNaN(modDrift) || modDrift > 1 || incomingSize !== (existing.file_size ?? 0)) {
       changed.push(rp);
       if (existing.quick_hash && existing.thumbnail_url) {
         existingThumbnails.push({ relative_path: rp, quick_hash: existing.quick_hash, thumbnail_url: existing.thumbnail_url });
       }
+      continue;
+    }
+
+    if (existing.is_deleted) {
+      unchangedHidden.push({
+        path: rp,
+        id: existing.id,
+        last_seen_at: existing.last_seen_at,
+        quick_hash: existing.quick_hash,
+        thumbnail_url: existing.thumbnail_url,
+      });
       continue;
     }
 
@@ -2626,6 +2632,54 @@ async function handleCheckChanged(body: Record<string, unknown>) {
     if (!thumbnail) continue;
     needsThumbnail.push(path);
     existingThumbnails.push(thumbnail);
+  }
+
+  if (unchangedHidden.length > 0) {
+    const latestHistoryByAsset = new Map<string, { new_relative_path: string; detected_at: string }>();
+    const HISTORY_ID_CHUNK = 100;
+    const HISTORY_PAGE_SIZE = 1000;
+    const hiddenIds = unchangedHidden.map((h) => h.id);
+    for (let i = 0; i < hiddenIds.length; i += HISTORY_ID_CHUNK) {
+      const idChunk = hiddenIds.slice(i, i + HISTORY_ID_CHUNK);
+      for (let offset = 0;; offset += HISTORY_PAGE_SIZE) {
+        const rows = rowOrThrow(
+          await db
+            .from("asset_path_history")
+            .select("asset_id, new_relative_path, detected_at")
+            .in("asset_id", idChunk)
+            .order("detected_at", { ascending: false })
+            .order("id", { ascending: false })
+            .range(offset, offset + HISTORY_PAGE_SIZE - 1),
+          "the file's retirement history",
+        ) as Array<{ asset_id: string; new_relative_path: string; detected_at: string }> | null;
+        const page = rows ?? [];
+        for (const row of page) {
+          const prev = latestHistoryByAsset.get(row.asset_id);
+          if (!prev || Date.parse(row.detected_at) > Date.parse(prev.detected_at)) {
+            latestHistoryByAsset.set(row.asset_id, {
+              new_relative_path: row.new_relative_path,
+              detected_at: row.detected_at,
+            });
+          }
+        }
+        if (page.length < HISTORY_PAGE_SIZE) break;
+      }
+    }
+
+    const now = Date.now();
+    for (const hidden of unchangedHidden) {
+      const lastHistory = latestHistoryByAsset.get(hidden.id) ?? null;
+      if (revivalSeenAt(lastHistory, hidden.last_seen_at, now)) {
+        changed.push(hidden.path);
+        if (hidden.quick_hash && hidden.thumbnail_url) {
+          existingThumbnails.push({
+            relative_path: hidden.path,
+            quick_hash: hidden.quick_hash,
+            thumbnail_url: hidden.thumbnail_url,
+          });
+        }
+      }
+    }
   }
 
   // Sheets from before the scan cutoff that the bridge may still process (#2022).

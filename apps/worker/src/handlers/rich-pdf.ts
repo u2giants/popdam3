@@ -23,6 +23,7 @@ import { CentralAiKeyUnavailableError, getCentralKeyStatus, getSharedPopdamKey, 
 import { isMetaDirectModel, isTerminalMetaModelApiError, metaChatCompletion, metaModelId } from "../meta-model-api.js";
 import { getMetaApiKey } from "../provider-api-key.js";
 import type { BatchResult, OpState } from "../types.js";
+import { asJson, orNull } from "../db-values.js";
 
 export const RICH_PDF_SCHEMA_VERSION = 1;
 export const RICH_PDF_PROMPT_VERSION = "rich-pdf-v2";
@@ -352,15 +353,15 @@ async function saveResult(item: RichPdfApplyItem, outcome: { text: string } | { 
   } else parseError = outcome.error;
   const { error } = await client.rpc("upsert_pdf_rich_extraction", {
     p_asset_id: item.asset_id,
-    p_style_group_id: item.style_group_id,
-    p_sku: item.sku,
+    p_style_group_id: orNull(item.style_group_id),
+    p_sku: orNull(item.sku),
     p_doc_kind: item.doc_kind,
-    p_data: parseError ? {} : data,
+    p_data: parseError ? {} : asJson(data),
     p_source_text_sha256: item.hash,
     p_model: model,
     p_prompt_version: RICH_PDF_PROMPT_VERSION,
     p_schema_version: RICH_PDF_SCHEMA_VERSION,
-    p_parse_error: parseError ? parseError.slice(0, 500) : null,
+    p_parse_error: orNull(parseError ? parseError.slice(0, 500) : null),
   });
   if (error) throw new Error(`upsert_pdf_rich_extraction failed for ${item.asset_id}: ${error.message}`);
   if (!parseError && item.style_group_id) groups.add(item.style_group_id);

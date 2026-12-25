@@ -46,38 +46,3 @@ export function extractSkuFolder(relativePath: string): string | null {
   }
   return null;
 }
-
-/** Use the database cover rank computed by compute_primary_sort_tier. */
-export function selectPrimaryAsset(
-  assets: Array<{ id: string; primary_sort_tier: number | null; created_at: string }>,
-): string | null {
-  let best: (typeof assets)[number] | undefined;
-  for (const asset of assets) {
-    const tier = asset.primary_sort_tier ?? Infinity;
-    const bestTier = best?.primary_sort_tier ?? Infinity;
-    if (
-      !best || tier < bestTier || (tier === bestTier && (
-        asset.created_at < best.created_at ||
-        (asset.created_at === best.created_at && asset.id < best.id)
-      ))
-    ) {
-      best = asset;
-    }
-  }
-  return best?.id ?? null;
-}
-
-/** Keep the chosen primary identity and its derived thumbnail cache together. */
-export function primaryAssetCacheFields(asset: {
-  id: string;
-  asset_type?: string | null;
-  thumbnail_url?: string | null;
-  thumbnail_error?: string | null;
-}) {
-  return {
-    primary_asset_id: asset.id,
-    primary_asset_type: asset.asset_type ?? null,
-    primary_thumbnail_url: asset.thumbnail_url ?? null,
-    primary_thumbnail_error: asset.thumbnail_error ?? null,
-  };
-}

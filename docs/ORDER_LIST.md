@@ -44,7 +44,15 @@ PopSG never exposes this page: both the route and the nav item are behind
 
 ## Current Google source refresh
 
-Use `scripts/refresh-google-orderlist-rows.py` and the source-bound dry-run,
+**Since December 25, 2026 this runs every night, unattended**, through
+`scripts/nightly-sheet-refresh.py` (popcre/shared-db
+`.github/workflows/google-sheet-refresh.yml`, 3:40 and 6:40 AM EST). An empty
+Google cell erases nothing. Where staff can edit a line field in PopDAM, Google
+wins only when Google's own value changed since the last night
+(`metadata.google_last_seen`). Lines shared with ColdLion are left alone, a line
+whose style or order changed in place is held, and nothing is ever deleted.
+
+The older hand refresh: use `scripts/refresh-google-orderlist-rows.py` and the source-bound dry-run,
 independent-review, recovery, identity/fidelity, and live-proof procedure in
 [`verification/orderlist-refresh-20261008.md`](verification/orderlist-refresh-20261008.md).
 The historical first-import CLI's production replacement refusal remains intact.

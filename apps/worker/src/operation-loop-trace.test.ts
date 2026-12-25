@@ -80,7 +80,7 @@ test("a refused stale save keeps the original state, which then runs", async (t)
 const interrupted = (extra: Partial<OpState> = {}) => op({ status: "interrupted", interruption_reason_code: "gateway_timeout", next_auto_resume_at: iso(-1), ...extra });
 
 test("a due interruption resumes at its revision and runs in the same round", async (t) => {
-  const w = world(t, { [CLEANUP]: interrupted({ cursor: 4, auto_resume_attempts: 9 }) });
+  const w = world(t, { [CLEANUP]: interrupted({ cursor: 0, auto_resume_attempts: 9 }) });
   w.rpc[CLEANUP_CALL] = () => dbError("boom");
   assert.deepEqual(await round(w), ["load", {
     save: CLEANUP, guard: "rev 3", set: {
@@ -88,7 +88,7 @@ test("a due interruption resumes at its revision and runs in the same round", as
     },
   }, `${CLEANUP_CALL} from start`, {
     save: CLEANUP, guard: "if running, rev 4", set: {
-      status: "failed", interruption_reason_code: "unknown", error: "boom", last_successful_cursor: 4, progress: cleanupProgress(0),
+      status: "failed", interruption_reason_code: "unknown", error: "boom", last_successful_cursor: 0, progress: cleanupProgress(0),
     },
   }]);
 });

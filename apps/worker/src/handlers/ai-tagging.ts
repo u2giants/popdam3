@@ -75,6 +75,7 @@ import { GROUP_SHOT_CHARACTER_ID, customerMatchForms, finishTagResult, isKnownDe
 import { indexBatchResults, nextBatchAction, pollBoundProviderBatch, transientPollDelayMs } from "./ai-tagging-batch-state.js";
 import { CentralAiKeyUnavailableError, getCentralKeyStatus, requireCentralModels } from "../shared-ai-config.js";
 import { isDirectGeminiBatchModel } from "../gemini-batch.js";
+import { asJson, type RpcArgs, type RpcName, type TableUpdate } from "../db-values.js";
 
 const AI_TIMEOUT_MS = 60_000;
 const SAME_MODEL_STRUCTURED_RETRY_COUNT = 1;
@@ -388,7 +389,7 @@ export async function applyBatchTagResult(
   // LAST. Style-guide sources (sku_files_used) are supplementary and are
   // written before metadata but are allowed to fail without blocking the
   // metadata save — see file_sources note below.
-  try { await writeAssetAiTags(client, assetId, model, tagData); }
+  try { await writeAssetAiTags({ rpc: (name, params) => client.rpc(name, params as never) }, assetId, model, tagData); }
   catch (error) { throw new AssetTagApplyError("asset_tags", (error as { code?: string }).code); }
   // A re-tag replaces the asset's character links. Every link is machine-made
   // (no UI writes asset_characters), so stale ones from older prompts or the
@@ -406,9 +407,10 @@ export async function applyBatchTagResult(
   if (removedCharacters.error) throw new AssetTagApplyError("character_links", removedCharacters.error.code);
   let fileSourcesFailed = false;
   if (asset && isStyleGuideSourcePdf(asset) && asset.sku && Array.isArray(tagData.files_used)) {
+    const sku = asset.sku;
     const rows = tagData.files_used
       .filter((name) => typeof name === "string" && name.trim())
-      .map((name) => ({ sku: asset.sku, file_name: String(name).trim(), source: "ai_tag" }));
+      .map((name) => ({ sku, file_name: String(name).trim(), source: "ai_tag" }));
     if (rows.length) {
       // Best-effort with one retry: trg_fn_resolve_sku_file_used scans
       // style_guide_files with a non-indexable normalize and can hit 57014.
@@ -427,7 +429,7 @@ export async function applyBatchTagResult(
       }
     }
   }
-  const updates: Record<string, unknown> = { status: "tagged", ai_tagged_at: new Date().toISOString(), ai_model: model };
+  const updates: Partial<Record<keyof TableUpdate<"assets">, unknown>> = { status: "tagged", ai_tagged_at: new Date().toISOString(), ai_model: model };
   // The PDF rescan owns designers from sheet headings. The model may only fill a blank, with a known person.
   const knownDesigners = await knownDesignerFirstNames(client);
   for (const [key, current] of [["designer_name", asset.designer_name], ["technical_designer_name", asset.technical_designer_name]] as const) {
@@ -435,7 +437,7 @@ export async function applyBatchTagResult(
     if (key === "technical_designer_name" && isManagerNotTechnicalDesigner(name)) continue;
     if (!current && isKnownDesigner(name, knownDesigners)) updates[key] = name;
   }
-  for (const key of ["ai_description", "cover_description", "scene_description", "asset_type", "content_type", "art_source", "design_style", "design_ref", "freelancer_name"]) {
+  for (const key of ["ai_description", "cover_description", "scene_description", "asset_type", "content_type", "art_source", "design_style", "design_ref", "freelancer_name"] as const) {
     if (tagData[key]) updates[key] = tagData[key];
     // AI-only text: an empty result must not leave an older run's value behind.
     else if (AI_ONLY_TEXT_FIELDS.has(key)) updates[key] = null;
@@ -444,7 +446,7 @@ export async function applyBatchTagResult(
   // when it changed, so unchanged indexed columns stay out of the UPDATE and
   // the write can be HOT (popcre/shared-db#5747).
   const { ai_tagged_at, ...resultFields } = updates;
-  const { error } = await client.from("assets").update({ ...changedFields(asset as Record<string, unknown>, resultFields), ai_tagged_at }).eq("id", assetId);
+  const { error } = await client.from("assets").update({ ...changedFields(asset as Record<string, unknown>, resultFields), ai_tagged_at } as TableUpdate<"assets">).eq("id", assetId);
   if (error) throw new AssetTagApplyError("asset_metadata", error.code);
   return { fileSourcesFailed };
 }
@@ -461,7 +463,7 @@ export function assetTagsForRpc(tagData: Record<string, unknown>) {
 }
 
 export async function writeAssetAiTags(
-  client: { rpc: (name: string, params: Record<string, unknown>) => PromiseLike<{ error: null | { message: string } }> },
+  client: { rpc: (name: RpcName, params: Record<string, unknown>) => PromiseLike<{ error: null | { message: string } }> },
   assetId: string,
   model: string,
   tagData: Record<string, unknown>,
@@ -470,8 +472,8 @@ export async function writeAssetAiTags(
     p_asset_id: assetId,
     p_source: "ai",
     p_model: model,
-    p_tags: assetTagsForRpc(tagData),
-  }));
+    p_tags: asJson(assetTagsForRpc(tagData)),
+  } satisfies RpcArgs<"replace_asset_ai_tag_result">));
   if (result.error) throw Object.assign(new Error(`Atomic AI tag write failed: ${result.error.message}`), { code: (result.error as { code?: string }).code });
 }
 

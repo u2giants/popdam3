@@ -23,7 +23,7 @@ import {
   failOperationWithoutResetContractNotSubmitted, finishInterruptedReset, persistAcceptedProviderAcknowledgement,
   ResetContractUnavailableError, type AcceptedProviderAcknowledgement, type RpcCall,
 } from "./provider-submission-recovery.js";
-import { db } from "./supabase.js";
+import { callRpc, db } from "./supabase.js";
 import type { BatchResult, OpState } from "./types.js";
 
 const submissionLeaseTokens = new Map<string, string>();
@@ -114,7 +114,7 @@ async function readOperation(opKey: string): Promise<OpState | null> {
 /** Last chance before this process ends: a provider accepted this paid work and only this process knows its ID. */
 export async function saveHeldAcknowledgements(): Promise<void> {
   for (const [opKey, ack] of [...acceptedAcknowledgements]) {
-    const { saved, reason } = await saveAcceptedAcknowledgement(ack, (fn, params) => db().rpc(fn, params), () => readOperation(opKey));
+    const { saved, reason } = await saveAcceptedAcknowledgement(ack, callRpc, () => readOperation(opKey));
     logger[saved ? "info" : "error"]("worker: held provider acknowledgement at exit", { opKey, saved, reason });
   }
 }
@@ -258,7 +258,7 @@ export async function failNeverSentSubmission(
   owner: string,
   leaseToken: string | undefined,
   error: unknown,
-  rpc: RpcCall = (fn, params) => db().rpc(fn, params),
+  rpc: RpcCall = callRpc,
 ): Promise<void> {
   const pending = pendingNotSubmittedResets.get(opKey);
   const message = pending?.kind === "not_submitted"
@@ -296,7 +296,7 @@ export async function failDefinitivelyRejectedSubmission(
   owner: string,
   leaseToken: string,
   rejection: DefinitiveBatchRejectionError,
-  rpc: RpcCall = (fn, params) => db().rpc(fn, params),
+  rpc: RpcCall = callRpc,
 ): Promise<OpState> {
   let outcome: { state: OpState };
   try {
@@ -450,7 +450,7 @@ export async function settleUnfinishedSubmission(run: OperationRun): Promise<boo
     // reason the database recorded, instead of resubmitting a payload that is
     // known to be rejected or a batch we already gave up preparing.
     const outcome = await finishInterruptedReset(
-      (fn, params) => db().rpc(fn, params),
+      callRpc,
       opKey,
       { ...currentState, cursor, progress },
       currentState.state_revision ?? 0,
@@ -624,7 +624,7 @@ async function saveAcceptedSubmission(run: OperationRun, claimed: ClaimedSubmiss
     leaseToken: claimed.leaseToken, owner: claimed.owner, attempts: 0,
   };
   const savedAcknowledgement = await saveAcceptedAcknowledgement(acknowledgement,
-    (fn, params) => db().rpc(fn, params),
+    callRpc,
     () => readOperation(opKey));
   if (!savedAcknowledgement.saved) {
     logger.error("tick: accepted provider acknowledgement remains held in memory; no new submission is authorized", { attempts: acknowledgement.attempts, reason: savedAcknowledgement.reason });

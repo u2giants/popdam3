@@ -93,13 +93,14 @@ There must be **two separate APIs** (or edge functions):
 - `verify_jwt = false`
 - Auth: `x-agent-key`
 - Only agent routes
-- Zod validation required for every request/response
+- Every message is described in `supabase/functions/_shared/agent-contract.ts`; a test compares its list with the server, the agents and `docs/API_CONTRACTS.md`
+- The server checks the fields it needs with the helpers in `supabase/functions/_shared/validators.ts`
 
 ### admin-api
-- `verify_jwt = true`
+- `verify_jwt = false` at the gateway; the function itself checks the login (`docs/KNOWN_QUIRKS.md` #4)
 - Auth: user JWT + admin role
 - Only admin routes (config, invites, doctor)
-- Zod validation required for every request/response
+- The server checks the fields it needs with the same helpers
 
 Hard rule: **Never mix admin routes with agent routes in one function.**
 

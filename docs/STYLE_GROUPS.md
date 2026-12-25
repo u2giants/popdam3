@@ -72,7 +72,11 @@ A list of groups that must last (a pilot cohort, a bug repro, saved `params.grou
 
 Each style group has one designated primary asset (`primary_asset_id`). It supplies the group's cover image.
 
-Primary asset selection uses `primary_sort_tier`, a computed column maintained by the `trg_compute_primary_sort_tier` database trigger. The tier is assigned automatically whenever an asset is inserted or updated:
+**A cover a person chose comes first** ([owner ruling 2026-12-25](decisions/2026-12-25-a-chosen-cover-stays.md)). "Set as cover" calls `set_style_group_cover`, which stores the file in `style_groups.chosen_cover_asset_id`. That file stays the cover while it is in the group and not deleted. After that, or when nobody chose, the automatic order below decides.
+
+Every automatic path uses one database function, `refresh_style_group_primaries`: the nightly rebuild, Reconcile Stats, a finished render and a deleted file. Never pick a cover in application code.
+
+The automatic order uses `primary_sort_tier`, a computed column maintained by the `trg_compute_primary_sort_tier` database trigger. The tier is assigned automatically whenever an asset is inserted or updated:
 
 Cover order (owner ruling 2026-11-10): **3-4 view first, then mockup, then COMP**, then art, tech pack, generic artwork, packaging. "Has thumbnail" means a thumbnail exists without a thumbnail error. Matching is on the lowercase filename.
 
@@ -93,14 +97,15 @@ Cover order (owner ruling 2026-11-10): **3-4 view first, then mockup, then COMP*
 | 13 | No thumbnail, none of the above or packaging |
 | 14 | All others (no-thumbnail packaging) |
 
-Within the same tier, the asset added to the library first (`created_at ASC`) is preferred. AI tagging is not required.
+Within the same tier, the file added to PopDAM first (`created_at ASC`) is preferred.
 
-The "Select covers" step and the `reconcile-style-group-stats` operation use `refresh_style_group_primaries()`, which picks, for each group:
+For each group, `refresh_style_group_primaries` picks:
 ```sql
 SELECT id FROM assets
 WHERE style_group_id = <group_id>
   AND is_deleted = false
-ORDER BY primary_sort_tier ASC, created_at ASC
+ORDER BY (id IS NOT DISTINCT FROM <chosen_cover_asset_id>) DESC,
+         primary_sort_tier ASC, created_at ASC
 LIMIT 1
 ```
 
@@ -143,6 +148,7 @@ The `trg_sync_cover_description_to_style_group` trigger fires when `assets.cover
 | `sku` | `text UNIQUE NOT NULL` | Product SKU code |
 | `folder_path` | `text NOT NULL` | NAS relative folder path |
 | `primary_asset_id` | `uuid FK NULL` | References `assets(id)`, SET NULL on delete |
+| `chosen_cover_asset_id` | `uuid FK NULL` | File a person chose with "Set as cover"; references `assets(id)`, SET NULL on delete |
 | `asset_count` | `int DEFAULT 0` | Count of non-deleted member assets |
 | `latest_file_date` | `timestamptz NULL` | Most recent `modified_at` among members |
 | `workflow_status` | `workflow_status DEFAULT 'other'` | Mirrors primary asset's status |
@@ -187,7 +193,7 @@ A zombie group is a style group whose `primary_asset_id` points to an asset that
 
 The rebuild can move a file to another group, or remove its group, while tagging is reading `style_group_id`. Tagging could then use the wrong group's details for that file.
 
-These operations are listed as cross-lane conflicts in `OP_CONFLICTS` (`operation-constants.ts`). The system will refuse to promote one if the other is running, and the admin-api returns HTTP 409 if the UI tries to force it. See `docs/BULK_JOBS.md` for full conflict map details.
+These operations are listed as cross-lane conflicts in `OP_CONFLICTS` (`operation-policy.js`). The system will refuse to promote one if the other is running, and the admin-api returns HTTP 409 if the UI tries to force it. See `docs/BULK_JOBS.md` for full conflict map details.
 
 ---
 
