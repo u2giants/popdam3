@@ -14,6 +14,7 @@ on:
       - "supabase/functions/_shared/image-similarity-config.ts"
       - "supabase/functions/_shared/ingestion-rules.ts"
       - "supabase/functions/_shared/mg-lookup.ts"
+      - "supabase/functions/_shared/path-rules.generated.ts"
       - "supabase/functions/_shared/product-code.ts"
       - "supabase/functions/_shared/search-access.ts"
       - "supabase/functions/_shared/semantic-floor.ts"

@@ -201,6 +201,19 @@ function popsgPassMark(prev: Fields, batch: BatchResult): Fields {
   return { pass_last_tagged_at: batch.nextOffset === 0 ? 0 : Number(batch.tagged) > 0 ? Date.now() : prev.pass_last_tagged_at ?? 0 };
 }
 
+/**
+ * Failures of this PopSG pass that may be tried again, and the last pass over the
+ * whole library (#2199). Each is stored only once a batch has reported it.
+ */
+function popsgPassReport(prev: Fields, batch: BatchResult): Fields {
+  const fullPass = batch.full_pass ?? prev.full_pass;
+  const counted = batch.retryable_failures !== undefined || prev.pass_retryable_failures !== undefined;
+  return {
+    ...(counted ? { pass_retryable_failures: batch.nextOffset === 0 ? 0 : num(prev.pass_retryable_failures) + num(batch.retryable_failures) } : {}),
+    ...(fullPass ? { full_pass: fullPass } : {}),
+  };
+}
+
 /** Rows checked and changed by a rebuild, or "unknown" as soon as any part of the sum is not exact. */
 function exactRebuildCounts(prev: Fields, batch: BatchResult): Fields {
   if (!batch.ok || batch.stage !== "rebuild_assets") {
@@ -252,7 +265,7 @@ export function mergeProgress(opKey: string, prev: Record<string, unknown>, batc
     case "ai-tag-parallel":
       return { ...parallelCatchUp(prev, batch), ...applyRules(TAGGING, prev, batch) };
     case "ai-tag-popsg":
-      return { ...popsgPassMark(prev, batch), ...applyRules(TAGGING, prev, batch) };
+      return { ...popsgPassMark(prev, batch), ...applyRules(TAGGING, prev, batch), ...popsgPassReport(prev, batch) };
     case "rebuild-style-groups":
       return mergeRebuildProgress(prev, batch);
     case "propagate-group-tags":

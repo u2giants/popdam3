@@ -60,6 +60,22 @@ and AGENTS.md / runbook chapters.
   green does not prove production green.
 - Live proof is a checklist item on the same issue.
 
+### Large and busy tables (#8186)
+
+- **A change never waits long for a busy table.** After 5 seconds of waiting it gives
+  way, PostgreSQL rolls the whole migration back, and it is retried up to five times
+  within about four minutes. A migration may state a larger `lock_timeout`, with its
+  reason in a comment; the ordinary route caps it at 60 seconds.
+- The ordinary route is `scripts/lock_guarded_push.py`, which watches
+  `supabase db push` from a second connection. A session setting cannot do this: the
+  CLI runs `RESET ALL` before each migration, and the session pooler ignores
+  connection options (tested 2026-12-24). The atomic route sets the limit itself.
+- It never replays work that may be partly committed; it stops and says so.
+- **The apply reads table sizes first and stops if it cannot.** Building an ordinary
+  index, rewriting a column or checking a constraint on a table of 128 MB or 200,000
+  rows needs `set local statement_timeout` (30 minutes at most) or an online form.
+  `scripts/check-sql.sh` warns about this while the change is being written.
+
 ## Rollback
 
 | Failure | Recovery |
