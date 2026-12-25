@@ -15,7 +15,7 @@ import { config } from "./config.js";
 import { inodeKey, volumeKeyOf } from "./nas-file-identity.js";
 import { logger } from "./common/logger.js";
 import type { Counters } from "./api-client.js";
-import { shouldSkipFolder, shouldSkipPath, resetSkipWarnings } from "@popdam/path-filters";
+import { isJunkFile, shouldSkipFolder, shouldSkipPath, resetSkipWarnings } from "@popdam/path-filters";
 
 import {
   isFilenameExcludedByRules, isFolderExcludedByRules, matchesImageRules, matchesPdfRules,
@@ -207,16 +207,7 @@ async function* scanDirectory(
 
     const ext = extname(entry.name).toLowerCase();
     if (!SUPPORTED_EXTENSIONS.has(ext)) {
-      const name = entry.name;
-      const JUNK_FILENAMES = new Set([".DS_Store", ".localized", "Thumbs.db", "desktop.ini",
-        // PERMANENT — DO NOT REMOVE: canary file owned by another application.
-        "seafile-ignore.txt"]);
-      if (
-        name.startsWith("._") ||
-        name.startsWith("~") ||
-        JUNK_FILENAMES.has(name) ||
-        dirPath.includes("__MACOSX")
-      ) {
+      if (isJunkFile(entry.name, dirPath)) {
         counters.rejected_junk_file++;
       } else {
         counters.rejected_wrong_type++;

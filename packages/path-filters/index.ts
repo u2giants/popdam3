@@ -1,12 +1,12 @@
 /**
- * Centralized NAS/filesystem path exclusion logic.
- * Single source of truth — all agents and edge functions must import from here.
+ * Which folders and files the agents skip.
  *
- * See docs/PATH_UTILS.md and PROJECT_BIBLE.md §8 for context.
+ * The names live in supabase/functions/_shared/path-rules.json, which also lists
+ * what the server refuses and where the two differ. This file only applies them.
  *
  * Rules:
- *   Rule A — skip any folder whose name starts with: . (dot), $, @, or #
- *   Rule B — skip any folder whose name exactly matches the BLOCKLIST (case-insensitive)
+ *   Rule A — skip any folder whose name starts with one of the prefixes
+ *   Rule B — skip any folder whose name exactly matches the blocklist (case-insensitive)
  *
  * Both rules are applied at every depth level, not just the root.
  * All matching is case-insensitive to handle Windows, macOS, and Synology inconsistencies.
@@ -15,38 +15,11 @@
  * @module path-filters
  */
 
-// ── Blocklist (case-insensitive exact match) ────────────────────────
+import { PATH_RULES } from "./path-rules.generated";
 
-const BLOCKLIST = new Set([
-  "system volume information",
-  "recycler",
-  "$recycle.bin",
-  "#recycle",
-  "#snapshot",
-  "#snapshots",
-  "@eadir",
-  "@sharebin",
-  "@tmp",
-  ".synologyworkingdirectory",
-  "__macosx",
-  ".spotlight-v100",
-  ".trashes",
-  ".fseventsd",
-  ".appledouble",
-  ".appledb",
-  ".temporaryitems",
-  "node_modules",
-  ".git",
-  ".svn",
-  "recovered",
-  "adobe premiere pro auto-save",
-  "_old",
-  "sample",
-]);
-
-// ── Prefix characters that trigger automatic skip (Rule A) ──────────
-
-const SKIP_PREFIXES = [".", "$", "@", "#"];
+const BLOCKLIST = new Set<string>([...PATH_RULES.folders.everyProgram, ...PATH_RULES.folders.agentsOnly]);
+const SKIP_PREFIXES: readonly string[] = PATH_RULES.agentFolderPrefixes;
+const JUNK_FILENAMES = new Set<string>([...PATH_RULES.junkFiles.everyProgram, ...PATH_RULES.junkFiles.scannerAndCleanupOnly]);
 
 // ── Per-session dedup for warning logs ──────────────────────────────
 
@@ -76,6 +49,16 @@ export function shouldSkipFolder(folderName: string): boolean {
   if (BLOCKLIST.has(folderName.toLowerCase())) return true;
 
   return false;
+}
+
+/**
+ * Returns true for system and temporary files, by the file's own name or by the
+ * macOS archive marker in its folder. Junk names match exactly, letter case included.
+ */
+export function isJunkFile(filename: string, dirPath: string): boolean {
+  return PATH_RULES.junkFilePrefixes.some((prefix) => filename.startsWith(prefix)) ||
+    JUNK_FILENAMES.has(filename) ||
+    dirPath.includes(PATH_RULES.junkPathText);
 }
 
 /**
