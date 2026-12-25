@@ -427,6 +427,7 @@ Configures DigitalOcean Spaces connection (bucket, region, endpoint, public base
 ### Tab: File Hygiene
 - **Hygiene findings list:** Table of open findings by check type (`ai_embedded_raster`, `tiff_uncompressed`, `psd_oversized_layer`), with severity and file path. Actions: dismiss, mark resolved.
 - **Scan controls:** Select check types and trigger hygiene scan, stop active scan.
+- **Scan status:** File Hygiene and TIFF Hygiene share `useAgentScanStatus`. A claimed scan with no sign of life from the agent for 30 minutes is stale: a new scan can start, and the screen asks only once a minute, so it recovers by itself if the agent reports again. Agents report by files found, so a healthy scan can be silent for more than 10 minutes. The later of `claimed_at` and `updated_at` decides, because File Hygiene progress renews only `updated_at`.
 
 ### Tab: TIFF Optimization
 - **TIFF file list:** Table of all files in `tiff_optimization_queue` with size, compression type, and status. Filter by status and compression type.
@@ -493,13 +494,13 @@ The `workflow_status` enum controls the production lifecycle stage of an asset/g
 
 ## Bulk Job Conflict Detection (UI Layer)
 
-Every settings tab that can start a bulk job uses a `requestOp` function before calling any start/queue action. This function is the UI-level first line of defence against concurrent conflicting operations.
+The AI Tagging and Maintenance tabs start bulk jobs through one hook, `useOperationLauncher` (`src/components/settings/diagnostics/useOperationLauncher.ts`). Its `requestOp` function runs before any start/queue action and is the UI-level first line of defence against concurrent conflicting operations. The single-job cards (search index, image vectors, rich PDF, ERP enrichment, bake-off, PopSG) and the Library's tag action start their job without this check and rely on the server and worker checks below.
 
 ### How `requestOp` works
 
-1. Fetches the current `BULK_OPERATIONS` state from `admin_config`.
+1. Fetches the current `BULK_OPERATIONS` state from `admin_config`. If that fails, or the answer holds no settings, **nothing starts** and the user sees "Could not check for running jobs. Nothing was started. Please try again."
 2. Checks for **same-lane conflicts**: another op in the same lane (`OP_LANES`) that is `running` or `queued`.
-3. Checks for **cross-lane conflicts**: any op listed in `OP_CONFLICTS` for the requested op that is `running` or `queued`. The frontend `OP_CONFLICTS` map is in `src/components/settings/diagnostics/types.ts` — it mirrors the backend copy in `supabase/functions/_shared/operation-constants.ts`.
+3. Checks for **cross-lane conflicts**: any op listed in `OP_CONFLICTS` for the requested op that is `running` or `queued`. The map has one copy, `supabase/functions/_shared/operation-policy.js`; the web app reads it through `src/components/settings/diagnostics/types.ts`.
 4. If a conflict is found: shows a **ConflictDialog** explaining which op is blocking, and offering to **Queue** the new op to start automatically once the conflict clears.
 5. If no conflict: calls `startFn()` immediately.
 
@@ -511,8 +512,7 @@ Operation buttons are disabled when `anyActive = isActive || isQueued` (for each
 
 | Location | What it checks | What it does when blocked |
 |----------|---------------|--------------------------|
-| `AiTaggingTab.tsx` → `requestOp` | Same-lane + cross-lane (running or queued) | Shows ConflictDialog with Queue option |
-| `OperationsTab.tsx` → `requestOp` | Same-lane + cross-lane (running or queued) | Shows ConflictDialog with Queue option |
+| `useOperationLauncher` → `requestOp` (AI Tagging and Maintenance tabs) | Same-lane + cross-lane (running or queued) | Shows ConflictDialog with Queue option |
 | Railway worker queue promotion (`operation-schedule.ts`) | Cross-lane (running only) | Defers — retries on the next poll |
 | Railway worker auto-resume (`operation-schedule.ts`) | Cross-lane (running only) | Defers — retries on the next poll |
 | `admin-api` `update-bulk-op` | Cross-lane (running only) | Returns HTTP 409 |

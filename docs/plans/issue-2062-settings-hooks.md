@@ -1,8 +1,8 @@
 ---
 summary: "Issue 2062 plan, maintainability review rank 10 of 10. Share the repeated logic behind the Settings job screens. Read its STATUS first."
 kind: plan
-status: open
-read-when: Implementing issue 2062, or changing the code its section 5 names
+status: done
+read-when: Asking why the Settings job screens share two hooks, or how issue 2062 was proved
 ---
 
 # Plan: Share the repeated logic behind the Settings job screens (issue 2062)
@@ -13,7 +13,7 @@ Handoff: [HANDOFF.d/2026-12-24T1751Z-916-alien-claude-maintainability-plans.md](
 
 Impact rank: **10 of 10** in the maintainability review. Severity: **Low**. Two screens hold the same 70 lines, and both start a job when the check for a conflicting job fails.
 
-Written December 24, 2026 by Claude from the December 24, 2026 maintainability review. Plan only; nothing has been changed. Code references are to `main` at `d09e8137`. Line numbers drift, so find the named function first.
+Written December 24, 2026 by Claude from the December 24, 2026 maintainability review. Finished December 25, 2026; section 5 describes the code before the work. Code references are to `main` at `d09e8137`. Line numbers drift, so find the named function first.
 
 ## STATUS
 
@@ -21,13 +21,13 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Write the job start hook | ⬜ open | lead-only | none yet |
-| 2 | Use it on both screens | ⬜ open | helper-ok | none yet |
-| 3 | Write the scan status hook | ⬜ open | lead-only | none yet |
-| 4 | Use it on both hygiene screens | ⬜ open | helper-ok | none yet |
-| 5 | Prove it live | ⬜ open | lead-only | none yet |
+| 1 | Write the job start hook | ✅ done | lead-only | [#2271](https://github.com/u2giants/popdam3/pull/2271), live in `ddf53a39`; [live check](https://github.com/u2giants/popdam3/issues/2062#issuecomment-8053624047) |
+| 2 | Use it on both screens | ✅ done | helper-ok | same pull request and live check, which also lists the other screens that start jobs |
+| 3 | Write the scan status hook | ✅ done | lead-only | [#2306](https://github.com/u2giants/popdam3/pull/2306), live in `40b4ac52`; [live check](https://github.com/u2giants/popdam3/issues/2062#issuecomment-8058390082) |
+| 4 | Use it on both hygiene screens | ✅ done | helper-ok | #2306, and [#2403](https://github.com/u2giants/popdam3/pull/2403) so the scan panel follows the same rule |
+| 5 | Prove it live | ✅ done | lead-only | [Final live check](https://github.com/u2giants/popdam3/issues/2062#issuecomment-8060054307) on `e232f447`, December 25, 2026, 2:47 AM EST; it names what stays unproved |
 
-- [ ] live proof
+- [x] live proof
 
 ## 1. The goal
 
@@ -151,13 +151,14 @@ N/A: these screens show and start PopDAM's own jobs and take no outside input. A
 ## 10. Tests required
 
 - `useOperationLauncher`: `starts when nothing conflicts`, `asks when the same lane is busy`, `asks when a conflicting lane is queued`, `does not start when the check fails`, `sorts queued jobs by position`.
-- `useAgentScanStatus`: `scanning while pending or claimed`, `stale ten minutes after a claim`, `refreshes once when the scan ends`, `stops asking after the screen closes`, `clears the local mark when the server reports an end`.
+- `useAgentScanStatus`: `scanning while pending or claimed`, `stale thirty minutes after a claim`, `recovers by itself when a quiet scan reports again`, `refreshes once when the scan ends`, `stops asking after the screen closes`, `clears the local mark when the server reports an end`.
 - These must stay green: `npm run lint`, `npm run typecheck`, `npm test`, and the suites CI runs for any app touched.
 
 ## 11. Constraints, standing rules and gotchas
 
 - The setting can arrive as `{ value: ... }` or as the plain value. Keep both forms.
 - A scan's local "started" mark must clear when the server reports an end, or the screen asks forever. Comments in both files explain this.
+- **Changed while building:** a scan is stale after 30 minutes without a report, not 10, and the later of `claimed_at` and `updated_at` counts. Agents report by files found; a healthy live scan was silent for 12 min 39 s on December 24, 2026.
 - `isStale` depends on the clock. It must update while the screen is open, not only when data changes.
 - `src/test/operation-registry-sync.test.ts` compares the list of jobs in the web app and the worker.
 - Load the `modern-web-guidance` skill before editing screens.
@@ -179,17 +180,17 @@ N/A: these screens show and start PopDAM's own jobs and take no outside input. A
 
 **Done when:**
 
-- [ ] Each piece of logic exists once and has tests.
-- [ ] A failed check never starts a job.
-- [ ] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
-- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
-- [ ] This STATUS table and any guide the change makes stale are updated.
+- [x] Each piece of logic exists once and has tests.
+- [x] A failed check never starts a job.
+- [x] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
+- [x] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
+- [x] This STATUS table and any guide the change makes stale are updated.
 
 **Risks:** A user who relied on starting a job during a server problem now sees a message instead. That is intended.
 
 **Rollback:** Revert the pull request. No stored data changes.
 
-**Open questions:** Which other screens start jobs (step 2).
+**Open questions:** none. The live check of step 2 lists the other screens that start jobs.
 
 ## Lead launch prompt
 
