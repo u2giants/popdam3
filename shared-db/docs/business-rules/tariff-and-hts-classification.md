@@ -20,6 +20,8 @@ Tariff classification determines landed cost and compliance exposure. The system
 3. Product identity, primary function, material, use context, construction, and installed-versus-portable distinctions support classification reasoning.
 4. AI and internal precedent retrieval are decision support, not legal authority.
 
+A short internal product name is not customs wording: "glass shadowbox" is an internal name. See [Short internal names are not customs names](merchandise-and-product-taxonomy.md#short-internal-names-are-not-customs-names--settled-owner-ruling-by-albert-hazan-2026-12-25) (Settled, 2026-12-25).
+
 The reasoning must compare plausible headings and apply the governing interpretation principles. A product-to-code shortcut is not a durable rule merely because it worked once.
 
 ## DesignFlow and ColdLion HTS conflicts
