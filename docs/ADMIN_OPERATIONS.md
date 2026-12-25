@@ -35,7 +35,8 @@ Saves one or more admin config values.
 
 | Field | Type | Notes |
 |-------|------|-------|
-| `updates` | `Record<string, unknown>` | Key/value pairs to set |
+| `entries` | `Record<string, unknown>` | Key/value pairs to set |
+| `expected_updated_at` | `Record<string, string \| null>` | Optional. For each key, the `updated_at` that `get-config` returned, or `null` if it was not set. If any differs now, nothing is saved and the answer is 409. Without this field the save is not checked. |
 
 Returns: `{ ok: true }`.
 
@@ -235,6 +236,10 @@ Returns: `{ updated, total, offset }`.
 non-deleted assets whose `licensor_id` is NULL and writes only licensing columns that are currently NULL; each UPDATE is guarded
 on `licensor_id` and every written column still being NULL, so concurrent writers win. Use it after new licensor/property codes land in master data. The worker runs it when
 `BULK_OPERATIONS["reprocess-metadata"].params.mode` is `"fill-missing-licensing"`.
+
+Optional `created_after` (a date) limits the fill to newer files. The worker runs that form by itself every 3 hours over
+the last 45 days (`apps/worker/src/handlers/late-licensing.ts`), because artwork often arrives before ColdLion has the
+item. The nightly Style Group rebuild then copies the licensor and property to the group.
 
 ### `backfill-sku-names`
 Fills in licensor/property code names from lookup tables for assets and style_groups. Processes 500 records per iteration, maximum 10,000 total.
