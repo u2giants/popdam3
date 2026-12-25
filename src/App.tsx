@@ -1,4 +1,4 @@
-import { Suspense, lazy } from "react";
+import { Suspense } from "react";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -9,29 +9,32 @@ import { ImpersonationProvider } from "@/contexts/ImpersonationContext";
 import { ImpersonationProvider as RoleImpersonationProvider } from "@/hooks/useImpersonation";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import AppLayout from "@/components/AppLayout";
+import { AppErrorBoundary } from "@/components/AppErrorBoundary";
+import { PageSpinner } from "@/components/PageSpinner";
+import { lazyPage } from "@/lib/lazy-page";
 import LoginPage from "./pages/LoginPage";
 import { IS_POPSG } from "@/lib/app-mode";
-const Index = lazy(() => import("./pages/Index"));
-const PrivacyPolicyPage = lazy(() => import("./pages/PrivacyPolicyPage"));
-const TermsOfServicePage = lazy(() => import("./pages/TermsOfServicePage"));
-const SettingsPage = lazy(() => import("./pages/SettingsPage"));
-const DownloadsPage = lazy(() => import("./pages/DownloadsPage"));
-const SetupPage = lazy(() => import("./pages/SetupPage"));
-const ReconcilePage = lazy(() => import("./pages/ReconcilePage"));
-const AiTaggingFailuresPage = lazy(() => import("./pages/AiTaggingFailuresPage"));
-const AiTaggingDetailPage = lazy(() => import("./pages/AiTaggingDetailPage"));
-const ScanDiagnosticsPage = lazy(() => import("./pages/ScanDiagnosticsPage"));
-const ForgotPasswordPage = lazy(() => import("./pages/ForgotPasswordPage"));
-const ResetPasswordPage = lazy(() => import("./pages/ResetPasswordPage"));
-const AuthCallbackPage = lazy(() => import("./pages/AuthCallbackPage"));
-const NotFound = lazy(() => import("./pages/NotFound"));
-const PopSGLibraryPage = lazy(() => import("./pages/popsg/PopSGLibraryPage"));
-const PopSGSettingsPage = lazy(() => import("./pages/popsg/PopSGSettingsPage"));
-const FileBrowserPage = lazy(() => import("./pages/FileBrowserPage"));
-const StylesPage = lazy(() => import("./pages/StylesPage"));
-const OrdersPage = lazy(() => import("./pages/OrdersPage"));
-const SellThroughExportPage = lazy(() => import("./pages/SellThroughExportPage"));
-const PropertyReconciliationVisualPage = lazy(
+const Index = lazyPage(() => import("./pages/Index"));
+const PrivacyPolicyPage = lazyPage(() => import("./pages/PrivacyPolicyPage"));
+const TermsOfServicePage = lazyPage(() => import("./pages/TermsOfServicePage"));
+const SettingsPage = lazyPage(() => import("./pages/SettingsPage"));
+const DownloadsPage = lazyPage(() => import("./pages/DownloadsPage"));
+const SetupPage = lazyPage(() => import("./pages/SetupPage"));
+const ReconcilePage = lazyPage(() => import("./pages/ReconcilePage"));
+const AiTaggingFailuresPage = lazyPage(() => import("./pages/AiTaggingFailuresPage"));
+const AiTaggingDetailPage = lazyPage(() => import("./pages/AiTaggingDetailPage"));
+const ScanDiagnosticsPage = lazyPage(() => import("./pages/ScanDiagnosticsPage"));
+const ForgotPasswordPage = lazyPage(() => import("./pages/ForgotPasswordPage"));
+const ResetPasswordPage = lazyPage(() => import("./pages/ResetPasswordPage"));
+const AuthCallbackPage = lazyPage(() => import("./pages/AuthCallbackPage"));
+const NotFound = lazyPage(() => import("./pages/NotFound"));
+const PopSGLibraryPage = lazyPage(() => import("./pages/popsg/PopSGLibraryPage"));
+const PopSGSettingsPage = lazyPage(() => import("./pages/popsg/PopSGSettingsPage"));
+const FileBrowserPage = lazyPage(() => import("./pages/FileBrowserPage"));
+const StylesPage = lazyPage(() => import("./pages/StylesPage"));
+const OrdersPage = lazyPage(() => import("./pages/OrdersPage"));
+const SellThroughExportPage = lazyPage(() => import("./pages/SellThroughExportPage"));
+const PropertyReconciliationVisualPage = lazyPage(
   () => import("@/features/popsg-property-reconciliation/PropertyReconciliationVisualPage"),
 );
 
@@ -39,6 +42,7 @@ const queryClient = createQueryClient();
 
 // v2.1 – public landing page + legal routes (force deploy)
 const App = () => (
+  <AppErrorBoundary area="app">
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
       <Sonner />
@@ -48,7 +52,7 @@ const App = () => (
           {/* Role-level "view as member" used by the header and useIsAdmin.
               Without this provider those hooks read a no-op default context. */}
           <RoleImpersonationProvider>
-            <Suspense fallback={null}>
+            <Suspense fallback={<PageSpinner className="h-screen" delayMs={200} />}>
             <Routes>
               <Route path="/" element={<LoginPage />} />
               <Route path="/login" element={<LoginPage />} />
@@ -87,6 +91,7 @@ const App = () => (
       </BrowserRouter>
     </TooltipProvider>
   </QueryClientProvider>
+  </AppErrorBoundary>
 );
 
 export default App;

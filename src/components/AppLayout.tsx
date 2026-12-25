@@ -1,9 +1,13 @@
-import { Outlet } from "react-router-dom";
+import { Suspense } from "react";
+import { Outlet, useLocation } from "react-router-dom";
+import { AppErrorBoundary } from "@/components/AppErrorBoundary";
 import AppHeader from "@/components/AppHeader";
+import { PageSpinner } from "@/components/PageSpinner";
 import { useImpersonation } from "@/contexts/ImpersonationContext";
 
 export default function AppLayout() {
   const { impersonating, stopImpersonation } = useImpersonation();
+  const location = useLocation();
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
@@ -24,7 +28,13 @@ export default function AppLayout() {
         </div>
       )}
       <main className="flex-1">
-        <Outlet />
+        <AppErrorBoundary area="page" resetKey={location.key}>
+          {/* The router keeps the old page on screen while the next one loads,
+              unless the next one has a Suspense of its own: hence the key. */}
+          <Suspense key={location.pathname} fallback={<PageSpinner className="min-h-[60vh]" delayMs={200} />}>
+            <Outlet />
+          </Suspense>
+        </AppErrorBoundary>
       </main>
     </div>
   );

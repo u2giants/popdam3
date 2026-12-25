@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAdminApi } from "@/hooks/useAdminApi";
 import { parseInputPath, type NasConfig } from "@/lib/path-utils";
 import { getUserSyncRoot, setUserSyncRoot } from "@/lib/path-utils";
+import { setPreferredPathMode, type PathMode } from "@/lib/open-folder";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -158,7 +159,7 @@ export function PathTesterSection() {
   const [inputPath, setInputPath] = useState("");
   const [result, setResult] = useState<ReturnType<typeof parseInputPath> | null>(null);
   const [syncRoot, setSyncRoot] = useState(getUserSyncRoot() || "");
-  const [pathMode, setPathMode] = useState<import("@/lib/open-folder").PathMode>(() => {
+  const [pathMode, setPathMode] = useState<PathMode>(() => {
     try {
       const v = localStorage.getItem("popdam_open_folder_mode");
       if (v === "unc_host" || v === "unc_ip" || v === "synology_drive") return v;
@@ -220,9 +221,9 @@ export function PathTesterSection() {
           <select
             value={pathMode}
             onChange={(e) => {
-              const v = e.target.value as import("@/lib/open-folder").PathMode;
+              const v = e.target.value as PathMode;
               setPathMode(v);
-              import("@/lib/open-folder").then(m => m.setPreferredPathMode(v));
+              setPreferredPathMode(v);
               toast.success("Open Folder path mode saved");
             }}
             className="bg-secondary text-secondary-foreground rounded-md px-2 py-1.5 text-xs border border-border font-mono"

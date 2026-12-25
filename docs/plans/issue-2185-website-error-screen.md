@@ -89,6 +89,12 @@ On December 24, 2026 the owner asked for a review of this repository against cur
 - An error in one page leaves the header and menu working.
 - Reports carry no page contents, names, search text or tokens.
 
+**Decided while building (December 24, 2026):**
+
+- The PopSG reconciliation panel and the chart in the agent settings are parts of a page, not pages. They show a message and never reload by themselves, because the page may hold unsaved work. Step 2 named the PopSG panel for the automatic reload; the locked rule above wins.
+- `<StrictMode>` stays off: it could not be tried against live data.
+- `UsersTab.tsx` is unchanged: the file it asks for is always part of the main bundle. `PairingAndPaths.tsx` now imports its file normally.
+
 **Open, for the implementer to decide:**
 
 - Whether to switch on `<StrictMode>` in development. Try it; keep it only if the site behaves.

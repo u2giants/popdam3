@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback } from "react";
+import { Suspense, useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -9,12 +9,14 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ExternalLink, RotateCw, RefreshCw, Settings, CheckCircle2, Clock, AlertCircle, FileX, FileText, Tags } from "lucide-react";
 import { CURRENT_APP } from "@/lib/app-mode";
 import { formatDateTime } from "@/lib/format-date";
+import { lazyPart } from "@/lib/lazy-page";
 import { useCrawlProgress } from "@/hooks/useCrawlProgress";
 import { useCrawlLifecycle } from "@/hooks/useCrawlLifecycle";
 import { useAgentStatus } from "@/hooks/useAgentStatus";
 import { useAdminApi } from "@/hooks/useAdminApi";
 import { usePersistentOperation } from "@/hooks/usePersistentOperation";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
+import { AppErrorBoundary } from "@/components/AppErrorBoundary";
 import { ConfigLoadError } from "@/components/settings/ConfigLoadError";
 import { WindowsAgentStatus, AgentRemoteControls, AgentLogTail } from "@/components/settings/WindowsAgentTab";
 import { UsersSection, InvitationSection } from "@/components/settings/UsersTab";
@@ -26,7 +28,7 @@ import { parseTaggingStats, type PopSGTaggingStats } from "./taggingStats";
 
 
 // Lazy: the panel carries a large generated fixture; keep it out of the main bundle (#191).
-const PropertyReconciliationPanel = lazy(() =>
+const PropertyReconciliationPanel = lazyPart(() =>
   import("@/features/popsg-property-reconciliation/PropertyReconciliationPanel").then((m) => ({
     default: m.PropertyReconciliationPanel,
   })),
@@ -660,9 +662,11 @@ export default function PopSGSettingsPage() {
         {/* ── File Tags tab ── */}
         <TabsContent value="file-tags" className="space-y-5">
           <PopSGTaggingCard />
-          <Suspense fallback={<div className="text-sm text-muted-foreground">Loading property reconciliation…</div>}>
-            <PropertyReconciliationPanel role={isAdmin ? "administrator" : "viewer"} />
-          </Suspense>
+          <AppErrorBoundary area="part">
+            <Suspense fallback={<div className="text-sm text-muted-foreground">Loading property reconciliation…</div>}>
+              <PropertyReconciliationPanel role={isAdmin ? "administrator" : "viewer"} />
+            </Suspense>
+          </AppErrorBoundary>
         </TabsContent>
 
         {/* ── Render Agent tab ── */}

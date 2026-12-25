@@ -1,9 +1,11 @@
-import { useMemo, Suspense, lazy } from "react";
+import { useMemo, Suspense } from "react";
 import { BarChart3 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
+import { AppErrorBoundary } from "@/components/AppErrorBoundary";
+import { lazyPart } from "@/lib/lazy-page";
 import { useAdminApi } from "@/hooks/useAdminApi";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-const ThroughputChart = lazy(() => import("@/components/settings/ThroughputChart"));
+const ThroughputChart = lazyPart(() => import("@/components/settings/ThroughputChart"));
 
 export interface HistoryPoint {
   ts: string;
@@ -69,9 +71,11 @@ export function AgentThroughputChart() {
       </CardHeader>
       <CardContent>
         <div className="h-[220px] w-full">
-          <Suspense fallback={null}>
-            <ThroughputChart chartData={chartData} />
-          </Suspense>
+          <AppErrorBoundary area="part">
+            <Suspense fallback={null}>
+              <ThroughputChart chartData={chartData} />
+            </Suspense>
+          </AppErrorBoundary>
         </div>
         <div className="flex items-center justify-center gap-4 mt-2 text-xs text-muted-foreground">
           <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-primary" /> Ingested</span>
