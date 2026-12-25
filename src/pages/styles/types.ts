@@ -1,9 +1,13 @@
+import type { Database } from "@/integrations/supabase/types";
 import type { ColumnState } from "ag-grid-community";
 import { type CustomCellEditorProps } from "ag-grid-react";
 import { type StyleTrackerFieldKey, type StyleTrackerJevRanking, type StyleTrackerLinkCandidate } from "@/lib/style-tracker-candidates";
 
 export type FieldKey = StyleTrackerFieldKey;
 export type RowData = Record<string, unknown>;
+
+/** Columns that can be saved on a Master Data row. */
+export type StyleRowUpdate = Database["public"]["Tables"]["style_tracker_rows"]["Update"];
 
 export type StyleRow = {
   id: string;
@@ -59,7 +63,8 @@ export type SheetColumn = {
   width?: number;
   pinned?: "left";
   hide?: boolean;
-  typedField?: keyof StyleRow;
+  /** A column that exists on both the row read by the grid and the saved table. */
+  typedField?: keyof StyleRow & keyof StyleRowUpdate;
   legacyKey?: string;
   linkKind?: FieldKey;
   optionKind?: "customer" | "licensor" | "designer" | "factory" | "packagingType" | "depth";
