@@ -24,7 +24,7 @@ A fresh session starts at the first open row.
 | 1 | Record today's output | ✅ done | lead-only | 60 made-up paths recorded from the unchanged tagger; the paging tests failed on it |
 | 2 | Read every name, and look up instead of looping | ✅ merged and live | lead-only | same tags on 5,000 real files with today's names; seven times faster with every name loaded; [pull request 2469](https://github.com/u2giants/popdam3/pull/2469), live December 25, 2026, 12:03 PM EST |
 | 3 | Compare before saving | ✅ done | lead-only | figures on the issue; ordinary-word names settled by question 139 ([rule](https://github.com/popcre/shared-db/pull/8426)); question 140 led to step 3a |
-| 3a | Add the official Property from the licensor's own file record | 🔄 built, neither pull request merged | lead-only | lookup: [shared-db pull request 8472](https://github.com/popcre/shared-db/pull/8472); tagger: `popsg-official-property.ts`; all 225,774 files run locally for each possible answer to question 154 |
+| 3a | Add the official Property from the licensor's own file record | 🔄 built, first lookup merged, correction and tagger not | lead-only | lookup: shared-db pull requests [8472](https://github.com/popcre/shared-db/pull/8472) (merged) and its correction [8514](https://github.com/popcre/shared-db/pull/8514); tagger: `popsg-official-property.ts`; all 225,774 files run locally for each possible answer to question 154 |
 | 4 | Run it and measure | ⬜ open; waits for step 3a and question 154 | lead-only | none yet |
 
 - [ ] live proof
@@ -128,9 +128,10 @@ Steps 1 and 2 are one pull request. Step 3 comes before any run that saves tags.
 
 - **Why:** The owner's answer to question 140: use the style-guide assets' file names, which belong to a style guide, which belongs to a Property.
 - **Where:** `public.popsg_file_official_properties` (shared database) and `apps/worker/src/handlers/popsg-official-property.ts`
-- **Rule:** Same file name, same licensor's folder, and an approved creative-to-submission decision in force. If several records share the name, only a Property that all of them have counts. Inferred links give nothing. The one creative-site entry that covers all Mickey art is left out, because ruling 6.44 divides it into three Properties.
+- **Rule:** Same file name, same licensor's folder, and an approved creative-to-submission decision in force. If several records share the name, only a Property that all of them have counts; a record without any Property means no name. Inferred links give nothing. The one creative-site entry that covers all Mickey art is left out, because ruling 6.44 divides it into three Properties.
 - **Setting:** `admin_config` key `POPSG_OFFICIAL_PROPERTY` = `{ mode: off|add|replace, files: all|listed, listed: { "<Property>": ["<file id>"] } }`. No setting means off. Either answer to question 154 is a value of this setting, not new code.
 - **The listed files:** `listed` holds 7,492 files and the Property tag each has today: the 5,445 question 140 files, and 2,047 whose folder carries a short form of an official name or the name of a known group. A listed file keeps that tag only while neither its folder nor its record gives it a Property. That is 3,147 files.
+- **Counts, all 225,774 files:** 138,997 get an official Property. 32,701 of them would otherwise have none. With `replace`, 35,851 lose a folder Property. (Pull request 8514 took 421 names away: another record of the same file name has no Property.)
 - **Removals that stand:** 1,925 files end without the Property they have today, because the word is ordinary or names a character or a general group. If question 154 is answered "question 140 files only", about 3,800 more would, and those are reviewed first.
 - **Failure:** A failed or cut-off lookup, or a setting that is not valid, fails the batch. No file is saved as if it had no record.
 - **Speed:** Recent runs saved one file at a time at 57 to 83 ms each, so a full run would take 3.5 to 5 hours with or without the lookup. The tagger now saves four files at once, all taking their tags in the same order. The lookup took 14.7 seconds for 5,000 files, about 11 minutes for all.
