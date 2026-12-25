@@ -182,6 +182,7 @@ export function useStyleGroups(
   const facetKey = filters.search?.trim() ? includeFacets : null;
 
   return useQuery({
+    meta: { showsOwnError: true },
     enabled,
     retry: filters.search ? false : undefined,
     queryKey: ["style-groups", filters, sortField, sortDirection, page, effectivePageSize, visibilityDate, facetKey],
@@ -331,6 +332,7 @@ export function useStyleGroups(
 
 export function useStyleGroupCount(filters: AssetFilters, visibilityDate?: string, enabled = true) {
   return useQuery({
+    meta: { showsOwnError: true },
     retry: filters.search ? false : undefined,
     queryKey: ["style-group-count", filters, visibilityDate],
     enabled,
@@ -364,6 +366,7 @@ export function useStyleGroupCount(filters: AssetFilters, visibilityDate?: strin
 
 export function useStyleGroupAssetCount(filters: AssetFilters, visibilityDate?: string, enabled = true) {
   return useQuery({
+    meta: { showsOwnError: true },
     retry: filters.search ? false : undefined,
     queryKey: ["style-group-asset-count", filters, visibilityDate],
     enabled,

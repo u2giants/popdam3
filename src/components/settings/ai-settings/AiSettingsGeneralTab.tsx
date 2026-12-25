@@ -12,21 +12,30 @@ import { AiTaggingInstructionsSection } from "../ApisTab";
  */
 export function AiSettingsGeneralTab({
   configLoaded,
+  configFailed,
   openAiDirect,
+  openAiRouteUpdatedAt,
 }: {
   configLoaded: boolean;
+  /** The saved settings could not be loaded: the routing switch is not shown at all. */
+  configFailed: boolean;
   openAiDirect: boolean;
+  /** When the route was last saved, or null if never: a save is refused if this has changed (#2183). */
+  openAiRouteUpdatedAt: string | null;
 }) {
   const { call } = useAdminApi();
   const queryClient = useQueryClient();
 
   const saveOpenAiRoute = useMutation({
-    mutationFn: (direct: boolean) => call("set-config", { entries: { OPENAI_ROUTE: direct ? "direct" : "openrouter" } }),
+    mutationFn: (direct: boolean) => call("set-config", {
+      entries: { OPENAI_ROUTE: direct ? "direct" : "openrouter" },
+      expected_updated_at: { OPENAI_ROUTE: openAiRouteUpdatedAt },
+    }),
     onSuccess: (_data, direct) => {
       toast.success(direct ? "OpenAI models now go directly to OpenAI" : "OpenAI models now go through OpenRouter");
-      queryClient.invalidateQueries({ queryKey: ["admin-config"] });
     },
     onError: (e: Error) => toast.error(e.message),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["admin-config"] }),
   });
 
   return (
@@ -52,12 +61,14 @@ export function AiSettingsGeneralTab({
                 On: every OpenAI model uses the OpenAI API key saved in Step 1 · Model Pool. Off: OpenAI models go through OpenRouter. Other models are not affected.
               </p>
             </div>
-            <Switch
-              checked={openAiDirect}
-              disabled={saveOpenAiRoute.isPending || !configLoaded}
-              aria-label="Send OpenAI models directly to OpenAI"
-              onCheckedChange={(direct) => saveOpenAiRoute.mutate(direct)}
-            />
+            {!configFailed && (
+              <Switch
+                checked={openAiDirect}
+                disabled={saveOpenAiRoute.isPending || !configLoaded}
+                aria-label="Send OpenAI models directly to OpenAI"
+                onCheckedChange={(direct) => saveOpenAiRoute.mutate(direct)}
+              />
+            )}
           </div>
         </CardContent>
       </Card>

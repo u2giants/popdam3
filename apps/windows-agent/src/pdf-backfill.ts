@@ -23,6 +23,7 @@ import { readFile, stat } from "node:fs/promises";
 import { readFileWithinLimit } from "./common/bounded-read.js";
 import { resolveUnderRoot } from "./common/path-containment.js";
 import { logger } from "./common/logger.js";
+import { openOcrWorker } from "./common/ocr-worker.js";
 import * as api from "./api-client";
 import { uploadPdfPage, uploadThumbnail } from "./uploader";
 import { type AiConfig, callAiVision } from "./pdf-text-sampler";
@@ -190,7 +191,7 @@ export async function processOne(
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const tesseractLib: any = await dynamicImport("tesseract.js").catch(() => null);
         if (!tesseractLib) throw new Error("tesseract.js not installed");
-        const worker = await tesseractLib.createWorker("eng");
+        const worker = await openOcrWorker<any>(tesseractLib.createWorker);
         const result = await worker.recognize(pngBuffer).finally(() => worker.terminate());
         ocrText = (result.data.text as string).trim();
         ocrEngine = "tesseract";

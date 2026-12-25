@@ -343,6 +343,7 @@ export function useAssets(
   return useQuery({
     retry: filters.search ? false : undefined,
     queryKey: ["assets", filters, sortField, sortDirection, page, visibilityDate, effectivePageSize, facetKey],
+    meta: { showsOwnError: true },
     // Opening the Filter Sidebar refetches the same search with facets: keep its cards.
     placeholderData: keepAcrossFacetChange(["assets", filters, sortField, sortDirection, page, visibilityDate, effectivePageSize, facetKey]),
     enabled,

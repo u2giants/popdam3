@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useAdminApi } from "@/hooks/useAdminApi";
+import { useMutation } from "@tanstack/react-query";
+import { useAdminConfig, useConfigSave, type ReadyAdminConfig } from "@/hooks/useAdminConfig";
+import { ConfigNotReady } from "@/components/settings/ConfigLoadError";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,39 +33,38 @@ export const DEFAULT_POLICY: RenderPolicy = {
   final_fallback_on_local_failure: true,
 };
 
-export function RenderPolicyEditor() {
-  const { call } = useAdminApi();
-  const queryClient = useQueryClient();
+const POLICY_KEYS = {
+  WINDOWS_RENDER_POLICY: "object",
+} as const;
 
-  const { data: configData, isLoading } = useQuery({
-    queryKey: ["admin-config", "WINDOWS_RENDER_POLICY"],
-    queryFn: () => call("get-config", { keys: ["WINDOWS_RENDER_POLICY"] }),
-  });
+export function RenderPolicyEditor() {
+  const config = useAdminConfig(POLICY_KEYS);
+  if (config.status !== "ready") return <ConfigNotReady what="the render policy" config={config} />;
+  return <RenderPolicyForm key={config.generation} config={config} />;
+}
+
+function RenderPolicyForm({ config }: { config: ReadyAdminConfig<typeof POLICY_KEYS> }) {
 
   const savedPolicy: RenderPolicy = (() => {
-    const entry = (
-      configData?.config?.WINDOWS_RENDER_POLICY?.value ?? configData?.config?.WINDOWS_RENDER_POLICY
-    ) as RenderPolicy | null;
-    return entry && typeof entry === "object" ? { ...DEFAULT_POLICY, ...entry } : DEFAULT_POLICY;
+    const entry = config.value("WINDOWS_RENDER_POLICY") as RenderPolicy | undefined;
+    return entry ? { ...DEFAULT_POLICY, ...entry } : DEFAULT_POLICY;
   })();
 
   const [form, setForm] = useState<RenderPolicy | null>(null);
   const policy = form ?? savedPolicy;
   const isDirty = form !== null;
+  const save = useConfigSave(config, isDirty);
 
   const update = (patch: Partial<RenderPolicy>) => setForm({ ...policy, ...patch });
 
   const saveMutation = useMutation({
-    mutationFn: () => call("set-config", { entries: { WINDOWS_RENDER_POLICY: policy } }),
+    mutationFn: () => save({ WINDOWS_RENDER_POLICY: policy }),
     onSuccess: () => {
       toast.success("Render policy saved — takes effect on next heartbeat");
       setForm(null);
-      queryClient.invalidateQueries({ queryKey: ["admin-config"] });
     },
     onError: (e) => toast.error(e.message),
   });
-
-  if (isLoading) return <Card><CardContent className="py-6"><p className="text-sm text-muted-foreground">Loading...</p></CardContent></Card>;
 
   return (
     <Card>
