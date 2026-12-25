@@ -18,6 +18,7 @@ import { createErrorCollector } from "./scan-error-detail.js";
 import { retireConfirmedStaleRecords } from "./stale-record-retirement.js";
 import { isSkippedByScanCutoff, pickOldSheets, runCheckChangedPreflight, reusableThumbnailId } from "./check-changed-preflight.js";
 import { reconcileMissingFiles } from "./missing-file-reconciliation.js";
+import { recheckStatePath, runWithDailyRecheck } from "./missing-recheck-state.js";
 import { config } from "./config.js";
 import { getLogTail, logger } from "./common/logger.js";
 import { applyCentralAiKeys, type HeartbeatAiKeys } from "./common/central-ai-keys.js";
@@ -1095,24 +1096,27 @@ async function clearScanCheckpointWithRetry(context: string): Promise<boolean> {
  * Reconciles records whose file is gone from the NAS (#1117). Runs only after
  * a complete scan; any doubt leaves the catalog untouched. A record is hidden
  * only when the cloud proves the same file lives at another path; confirmed
- * absences with no surviving copy keep their record (#1198).
+ * absences with no surviving copy keep their record (#1198). The first complete
+ * scan each New York day also rechecks records already marked missing; that
+ * day is saved in the agent config's sibling `.missing-recheck.json` file.
  */
 async function reconcileCatalogWithDisk(candidates: FileCandidate[], scanRoots: string[]) {
   setActivity("scan:reconcile");
   try {
-    const result = await reconcileMissingFiles({
+    const result = await runWithDailyRecheck(recheckStatePath(config.agentConfigPath), (recheckMarked) => reconcileMissingFiles({
       mountRoot: (cloudMountRoot || config.nasContainerMountRoot).replace(/\/+$/, ""),
       scanRoots,
       seenPaths: new Set(candidates.map((f) => f.relativePath)),
       skippedDirs,
       skippedDirsTruncated: skippedDirs.length >= MAX_SKIPPED_DIRS,
+      recheckMarked,
     }, {
       listLivePaths: api.listLiveAssetPaths,
       retire: api.retireMissingAssets,
       stat,
       readdir,
       shouldAbort: () => abortRequested,
-    });
+    }), { warn: (m, d) => logger.warn(m, d) });
     counters.retired_missing = result.retired;
     counters.flagged_missing = result.flagged;
     if (result.refused) {

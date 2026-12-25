@@ -46,7 +46,7 @@ export interface DamCustomerFacet extends DamCustomer {
  * actually have DAM assets/style groups, with counts and canonical labels.
  * Sourced from the get_dam_customer_facets RPC.
  */
-export function useDamCustomerFacets() {
+export function useDamCustomerFacets(enabled = true) {
   return useQuery({
     queryKey: ["dam-customer-facets"],
     queryFn: async (): Promise<DamCustomerFacet[]> => {
@@ -56,6 +56,7 @@ export function useDamCustomerFacets() {
         .map((c) => ({ id: c.id, label: c.name, count: c.count }))
         .filter((c) => c.id && c.label);
     },
-    staleTime: 60_000,
+    enabled,
+    staleTime: 5 * 60 * 1000,
   });
 }

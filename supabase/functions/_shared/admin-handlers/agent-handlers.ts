@@ -228,6 +228,7 @@ export async function handleTriggerScan(
 export async function handleStopScan(_body: Record<string, unknown>, userId: string) {
   const db = serviceClient();
   const now = new Date().toISOString();
+  const actorId = userId === "system" ? null : userId;
 
   const failed = await changeAllAgentRecords(db, "stop-scan", { set: { scan_requested: false, scan_abort: true, force_stop: true } });
   if (failed) return failed;
@@ -254,7 +255,7 @@ export async function handleStopScan(_body: Record<string, unknown>, userId: str
       updated_at: now,
     },
     updated_at: now,
-    updated_by: userId,
+    updated_by: actorId,
   });
   if (progressErr) return err(progressErr.message, 500);
 
@@ -274,7 +275,7 @@ export async function handleStopScan(_body: Record<string, unknown>, userId: str
         .update({
           value: { ...reqVal, status: "canceled", canceled_at: now, canceled_by: userId },
           updated_at: now,
-          updated_by: userId,
+          updated_by: actorId,
         })
         .eq("key", "SCAN_REQUEST");
       if (reqUpdateErr) return err(reqUpdateErr.message, 500);

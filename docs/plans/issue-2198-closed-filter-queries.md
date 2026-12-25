@@ -21,8 +21,8 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Record the wasted requests in a test | ⬜ open | helper-ok | none yet |
-| 2 | Ask only when the panel is open | ⬜ open | helper-ok | none yet |
+| 1 | Record the wasted requests in a test | ✅ done | helper-ok | New tests in `src/test/library-mode-queries.test.tsx` failed on the old code: all four asked while the panel was closed |
+| 2 | Ask only when the panel is open | ✅ done | helper-ok | Same tests pass: none while closed, one each on opening, none on reopening |
 | 3 | Check it in the real app | ⬜ open | lead-only | none yet |
 
 - [ ] live proof
