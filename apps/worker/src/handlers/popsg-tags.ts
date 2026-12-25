@@ -12,6 +12,7 @@ import { db, type DB } from "../supabase.js";
 import { logger } from "../logger.js";
 import type { BatchResult, OpState } from "../types.js";
 import { readAll } from "./popsg-catalog-guide.js";
+import { ADDED_NAMES } from "./popsg-added-names.js";
 import { ORDINARY_WORDS, WHOLE_NAME_PROPERTY_WORDS } from "./popsg-ordinary-words.js";
 
 export const POPSG_TAG_RULE_VERSION = "deterministic-v2";
@@ -73,8 +74,11 @@ export interface TaxonomyEntry {
   // For a property: the canonical tag of the licensor that owns it.
   owner?: string;
   // "field": only resolves licensor_name / property_folder, never found in a folder or file name.
-  // "whole": counts only as the whole folder or file name. Default: also as part of it.
-  match?: "field" | "whole";
+  // "whole": counts only as the whole folder or file name. "start": only at its start.
+  // Default: also as part of it.
+  match?: "field" | "whole" | "start";
+  // Counts only when the file's licensor is known to be `owner`.
+  ownerOnly?: boolean;
 }
 
 interface FieldMatch {
@@ -136,9 +140,10 @@ function countsOnlyAsWholeName(entry: TaxonomyEntry): boolean {
     || (entry.facet === "property" && WHOLE_NAME_PROPERTY_WORDS.has(entry.normalized));
 }
 
-// An ordinary word such as "Villains" is no evidence for a property of another
-// licensor than the file's own.
-function isOtherLicensorsWord(entry: TaxonomyEntry, fileLicensor: string | undefined): boolean {
+// An added name counts only on its own licensor's files. An ordinary word such as
+// "Villains" is no evidence for a property of another licensor than the file's own.
+function isOtherLicensorsName(entry: TaxonomyEntry, fileLicensor: string | undefined): boolean {
+  if (entry.ownerOnly) return entry.owner !== fileLicensor;
   return countsOnlyAsWholeName(entry) && !!entry.owner && !!fileLicensor && entry.owner !== fileLicensor;
 }
 
@@ -148,7 +153,7 @@ export function buildPopSGTaxonomyIndex(entries: readonly TaxonomyEntry[]): PopS
   const byFirstWord: PopSGTaxonomyIndex["byFirstWord"] = new Map();
   entries.forEach((entry, order) => {
     if (entry.match === "field" || isOrdinaryWordName(entry)) return;
-    if (entry.normalized.length < 3 && entry.match !== "whole") return;
+    if (entry.normalized.length < 3 && !entry.match) return;
     const firstWord = entry.normalized.split(" ", 1)[0];
     const group = byFirstWord.get(firstWord);
     if (group) group.push({ entry, order });
@@ -442,8 +447,10 @@ function inferTaxonomyTags(
   const matches = [...new Set(normalized.split(" "))]
     .flatMap((word) => taxonomy.byFirstWord.get(word) ?? [])
     .filter(({ entry }) => normalized === entry.normalized
-      || (phrasePresent(normalized, entry.normalized) && !countsOnlyAsWholeName(entry)))
-    .filter(({ entry }) => !isOtherLicensorsWord(entry, fileLicensor))
+      || (entry.match === "start"
+        ? normalized.startsWith(`${entry.normalized} `)
+        : phrasePresent(normalized, entry.normalized) && !countsOnlyAsWholeName(entry)))
+    .filter(({ entry }) => !isOtherLicensorsName(entry, fileLicensor))
     .sort((a, b) => a.order - b.order);
   for (const { entry } of matches) {
     addCandidate(candidates, {
@@ -488,7 +495,7 @@ export function inferPopSGTags(
     });
   }
   const propertyMatch = resolvePopSGField(file.property_folder, lookups.property);
-  if (propertyMatch && !isOtherLicensorsWord(propertyMatch.entry, licensorMatch?.canonical)) {
+  if (propertyMatch && !isOtherLicensorsName(propertyMatch.entry, licensorMatch?.canonical)) {
     addCandidate(candidates, {
       tag: propertyMatch.canonical,
       display_name: propertyMatch.name,
@@ -617,6 +624,20 @@ export async function readPopSGTaxonomy(client: DB): Promise<PopSGTaxonomyIndex>
     if (!normalized) continue;
     const owner = normalizePopSGTag(licensorNameById.get(row.licensor_id ?? "") ?? "");
     entries.push({ name: row.name, normalized, facet: "property", ...(owner ? { owner } : {}) });
+  }
+  for (const added of ADDED_NAMES) {
+    const licensor = licensors.find((row) => row.code === added.licensorCode);
+    if (!licensor) {
+      logger.warn("popsg-tags: licensor of an added name is missing", { code: added.licensorCode });
+      continue;
+    }
+    const canonical = normalizePopSGTag(added.name);
+    for (const spelling of [added.name, ...(added.also ?? [])]) {
+      entries.push({
+        name: added.name, normalized: normalizePopSGTag(spelling), canonical, facet: added.facet,
+        owner: normalizePopSGTag(licensor.name), ownerOnly: true, ...(added.match ? { match: added.match } : {}),
+      });
+    }
   }
   for (const row of characters) {
     const normalized = normalizePopSGTag(row.name);

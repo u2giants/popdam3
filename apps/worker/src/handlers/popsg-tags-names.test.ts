@@ -93,6 +93,7 @@ function standIn(characters: number, failFrom = Infinity, extra: string[] = [], 
     licensor: [
       { id: "l1", name: "Quillmark Studios", code: "QMK" }, { id: "l2", name: "Lanternworks", code: "WB" },
       { id: "l3", name: "OLD WIZARD ROW", code: "HP" }, { id: "l4", name: heroRow, code: "DC" }, { id: "l5", name: "Nebula Agency", code: "NA" },
+      { id: "l6", name: "Beagle Works", code: "PN" }, { id: "l7", name: "Number Games", code: "SB" },
     ],
     property: [{ id: "p1", name: "Moon Harbor", licensor_id: "l1" }, { id: "p2", name: "Villains", licensor_id: "l1" }],
     character: [...Array.from({ length: characters }, (_, i) => ({ id: String(i), name: `Person ${i}` })),
@@ -120,8 +121,8 @@ function standIn(characters: number, failFrom = Infinity, extra: string[] = [], 
 for (const count of [999, 1000, 2000, 2500]) {
   test(`reads all ${count} character names`, async () => {
     const { entries } = await tagger.readPopSGTaxonomy(standIn(count));
-    assert.equal(entries.filter((item) => item.facet === "character").length, count);
-    assert.deepEqual(entries.slice(-3).map((item) => item.normalized), ["na", "quill", "harbour"]);
+    assert.equal(entries.filter((item) => item.facet === "character" && !item.ownerOnly).length, count);
+    assert.deepEqual(entries.slice(-3).map((item) => item.normalized), ["sb", "quill", "harbour"]);
   });
 }
 
@@ -144,6 +145,26 @@ test("the two old licensor rows are properties of licensor WB, never licensors",
   // Other licensors, inactive ones included, keep their own name.
   assert.deepEqual(names("Nebula Agency/x/y/a.ai", "Nebula Agency"), ["licensor: nebula agency"]);
   assert.deepEqual(names("QMK/x/y/a.ai", "QMK"), ["licensor: quillmark studios"]);
+});
+
+test("an added name gives its tag on its own licensor's files only", async () => {
+  // Owner's answer to Q140, December 25, 2026: see popsg-added-names.ts.
+  const index = await tagger.readPopSGTaxonomy(standIn(1, Infinity, ["Peanuts", "67"]));
+  const names = (relative_path: string, licensor_name: string | null) => {
+    const filename = relative_path.split("/").pop() ?? "";
+    return [...new Set(inferPopSGTags({ ...FIXTURES[0], relative_path, licensor_name, property_folder: null, filename }, index)
+      .filter((tag) => ["property", "character"].includes(tag.facet)).map((tag) => `${tag.facet}: ${tag.tag}`))];
+  };
+  assert.deepEqual(names("PN/x/Peanuts Core/a.ai", "PN"), ["property: peanuts"]);
+  assert.deepEqual(names("WB/x/Tom & Jerry Guide/a.ai", "WB"), ["property: tom jerry"]);
+  assert.deepEqual(names("WB/x/Baby Tom and Jerry/a.ai", "WB"), ["property: tom jerry"]);
+  // Another licensor's file, or a file whose licensor is not known, does not get it.
+  assert.deepEqual(names("QMK/x/Tom & Jerry Guide/a.ai", "QMK"), []);
+  assert.deepEqual(names("Unknown/x/Tom & Jerry Guide/a.ai", null), []);
+  // A number name counts only at the start of the name.
+  assert.deepEqual(names("SB/x/y/67 - Street Art.png", "SB"), ["character: 67"]);
+  assert.deepEqual(names("SB/x/y/Festive 67 - Street Art.png", "SB"), []);
+  assert.deepEqual(names("QMK/x/y/67 - Street Art.png", "QMK"), []);
 });
 
 test("a two-letter old row counts only as the whole name, and not on another licensor's file", async () => {
