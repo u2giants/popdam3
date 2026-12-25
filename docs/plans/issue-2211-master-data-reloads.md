@@ -1,7 +1,7 @@
 ---
 summary: "Issue 2211 plan, performance review rank 15 of 17. Reload Master Data once after a burst of new rows, not once per row. Read its STATUS first."
 kind: plan
-status: open
+status: done
 read-when: Implementing issue 2211, or changing how Master Data stays up to date
 ---
 
@@ -23,10 +23,10 @@ A fresh session starts at the first open row.
 |---|------|-------|-----|----------|
 | 1 | Record the reloads in a test | ✅ done | helper-ok | `master-data-realtime.test.ts`. On the old page 20 added rows caused 20 reloads and returning to the tab caused 1; the edited-row case passed |
 | 2 | Wait for the burst to end | ✅ done | lead-only | PR #2302, merged 12:29 AM EST December 25, 2026. All 12 cases pass. Added beyond the plan: a sheet reloads when reopened (only the open sheet is listened to), and a row edited during a load is fetched again when it ends; the 5-minute fresh time would otherwise have kept old data on screen |
-| 2b | Show added and deleted rows at once; one reload in the window that acts | 🔄 in review | lead-only | Added December 25, 2026 after the first live check. `master-data-realtime.test.ts`, "show at once" |
-| 3 | Check it in the real app | ⬜ not finished | lead-only | First check: live version `4501c78f`, 12:56 to 1:01 AM EST December 25, 2026, one marked test row in two open pages. Watching page: added row 1 reload, edited cell 0 reloads and 1 single-row request (shown in under a second), deleted row 1 reload, returning to the tab 0 requests. The row is gone from the database. Not met: "within about two seconds" holds for edits only; for added and deleted rows the reload starts after 1 to 1.5 seconds, but the sheet download then takes 10 seconds or more. The page that adds or deletes still reloads twice. A second pull request fixes both; then this check is repeated |
+| 2b | Show added and deleted rows at once; one reload in the window that acts | ✅ done | lead-only | PR #2401, merged 2:41 AM EST December 25, 2026. 13 more cases in `master-data-realtime.test.ts`; 8 of them fail on the page before it |
+| 3 | Check it in the real app | ✅ done | lead-only | Second check, December 25, 2026, 2:45 to 2:47 AM EST, live version `529ca7a1` (PR #2401), one marked test row in two open pages. Added row shown after 0.5 seconds in the acting page and 0.6 in the watching one; deleted row gone after 0.2 and 1.0 seconds; one sheet reload in each page each time. The row is gone from the database. The first check, on `4501c78f`, had found 10 seconds or more and two reloads in the acting page |
 
-- [ ] live proof
+- [x] live proof
 
 ## 1. The goal
 
@@ -152,9 +152,9 @@ N/A for outside input. The odd cases are tested in step 2: a change message with
 **Done when:**
 
 - [x] A burst causes one reload, returning to the tab causes none, and changes still appear in other windows.
-- [ ] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
-- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
-- [ ] This STATUS table and any guide the change makes stale are updated.
+- [x] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
+- [x] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
+- [x] This STATUS table and any guide the change makes stale are updated.
 
 **Risks:** Another person's new row appears up to five seconds later in a long burst.
 
