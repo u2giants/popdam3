@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Trash2, Save, Gauge, Calendar as CalendarIcon, Loader2, RefreshCw } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAdminApi } from "@/hooks/useAdminApi";
+import { useAdminConfig, type ReadyAdminConfig } from "@/hooks/useAdminConfig";
+import { ConfigNotReady } from "@/components/settings/ConfigLoadError";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,23 +18,23 @@ import { ResourceGuardSettings, PollingConfig } from "./ResourceAndPolling";
 
 const MAX_BATCH_LOOPS = 10_000;
 
+const DATE_KEYS = {
+  SCAN_MIN_DATE: "string",
+  THUMBNAIL_MIN_DATE: "string",
+} as const;
+
 export function DateCutoffSettings() {
+  const config = useAdminConfig(DATE_KEYS, "DATE_CUTOFFS");
+  if (config.status !== "ready") return <ConfigNotReady what="the date cutoffs" config={config} />;
+  return <DateCutoffForm config={config} />;
+}
+
+function DateCutoffForm({ config }: { config: ReadyAdminConfig<typeof DATE_KEYS> }) {
   const { call } = useAdminApi();
   const queryClient = useQueryClient();
 
-  const { data, isLoading } = useQuery({
-    queryKey: ["admin-config", "DATE_CUTOFFS"],
-    queryFn: () => call("get-config", { keys: ["SCAN_MIN_DATE", "THUMBNAIL_MIN_DATE"] }),
-  });
-
-  const currentScan = (() => {
-    const val = data?.config?.SCAN_MIN_DATE?.value ?? data?.config?.SCAN_MIN_DATE;
-    return typeof val === "string" ? val : "2010-01-01";
-  })();
-  const currentThumb = (() => {
-    const val = data?.config?.THUMBNAIL_MIN_DATE?.value ?? data?.config?.THUMBNAIL_MIN_DATE;
-    return typeof val === "string" ? val : "2020-01-01";
-  })();
+  const currentScan = config.value("SCAN_MIN_DATE") ?? "2010-01-01";
+  const currentThumb = config.value("THUMBNAIL_MIN_DATE") ?? "2020-01-01";
 
   const [scanDate, setScanDate] = useState<string | null>(null);
   const [thumbDate, setThumbDate] = useState<string | null>(null);
@@ -105,8 +107,6 @@ export function DateCutoffSettings() {
     }
   }
 
-  if (isLoading) return <Card><CardContent className="py-6"><p className="text-sm text-muted-foreground">Loading...</p></CardContent></Card>;
-
   return (
     <Card>
       <CardHeader className="pb-3">
@@ -168,23 +168,25 @@ export function DateCutoffSettings() {
 
 // ── Image Output Settings ───────────────────────────────────────────
 
+const IMAGE_OUTPUT_KEYS = {
+  IMAGE_OUTPUT: "object",
+} as const;
+
 export function ImageOutputSettings() {
+  const config = useAdminConfig(IMAGE_OUTPUT_KEYS);
+  if (config.status !== "ready") return <ConfigNotReady what="the image output settings" config={config} />;
+  return <ImageOutputForm config={config} />;
+}
+
+function ImageOutputForm({ config }: { config: ReadyAdminConfig<typeof IMAGE_OUTPUT_KEYS> }) {
   const { call } = useAdminApi();
   const queryClient = useQueryClient();
 
-  const { data, isLoading } = useQuery({
-    queryKey: ["admin-config", "IMAGE_OUTPUT"],
-    queryFn: () => call("get-config", { keys: ["IMAGE_OUTPUT"] }),
-  });
-
-  const currentConfig = (() => {
-    const val = data?.config?.IMAGE_OUTPUT?.value ?? data?.config?.IMAGE_OUTPUT;
-    return (val && typeof val === "object" ? val : {
-      thumbnail_height: 400,
-      preview_height: 1200,
-      jpeg_quality: 85,
-    }) as Record<string, number>;
-  })();
+  const currentConfig = (config.value("IMAGE_OUTPUT") ?? {
+    thumbnail_height: 400,
+    preview_height: 1200,
+    jpeg_quality: 85,
+  }) as Record<string, number>;
 
   const [form, setForm] = useState<Record<string, number> | null>(null);
   const values = form ?? currentConfig;
@@ -203,8 +205,6 @@ export function ImageOutputSettings() {
     },
     onError: (e) => toast.error(e.message),
   });
-
-  if (isLoading) return <Card><CardContent className="py-6"><p className="text-sm text-muted-foreground">Loading...</p></CardContent></Card>;
 
   return (
     <Card>
@@ -298,19 +298,21 @@ export function ImageOutputTab() {
 
 // ── Auto-Scan Toggle ────────────────────────────────────────────────
 
+const AUTO_SCAN_KEYS = {
+  AUTO_SCAN_CONFIG: "object",
+} as const;
+
 export function AutoScanSettings() {
+  const config = useAdminConfig(AUTO_SCAN_KEYS);
+  if (config.status !== "ready") return <ConfigNotReady what="the auto-scan settings" config={config} />;
+  return <AutoScanForm config={config} />;
+}
+
+function AutoScanForm({ config }: { config: ReadyAdminConfig<typeof AUTO_SCAN_KEYS> }) {
   const { call } = useAdminApi();
   const queryClient = useQueryClient();
 
-  const { data, isLoading } = useQuery({
-    queryKey: ["admin-config", "AUTO_SCAN_CONFIG"],
-    queryFn: () => call("get-config", { keys: ["AUTO_SCAN_CONFIG"] }),
-  });
-
-  const currentConfig = (() => {
-    const val = data?.config?.AUTO_SCAN_CONFIG?.value ?? data?.config?.AUTO_SCAN_CONFIG;
-    return (val && typeof val === "object" ? val : { enabled: false, interval_hours: 6 }) as { enabled: boolean; interval_hours: number };
-  })();
+  const currentConfig = (config.value("AUTO_SCAN_CONFIG") ?? { enabled: false, interval_hours: 6 }) as { enabled: boolean; interval_hours: number };
 
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [intervalHours, setIntervalHours] = useState<number | null>(null);
@@ -353,8 +355,6 @@ export function AutoScanSettings() {
       queryClient.invalidateQueries({ queryKey: ["admin-config"] });
     }).catch((e) => toast.error((e as Error).message));
   };
-
-  if (isLoading) return <Card><CardContent className="py-6"><p className="text-sm text-muted-foreground">Loading...</p></CardContent></Card>;
 
   return (
     <Card>
