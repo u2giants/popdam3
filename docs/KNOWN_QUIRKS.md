@@ -74,25 +74,25 @@ When you test with `execute_sql`, run any write in its own call: a later
 
 ## 1. Hardcoded Supabase URL and Anon Key
 
-**File**: `src/lib/external-supabase.ts`
+**File**: `src/lib/app-mode.ts`
 
 **What it looks like**: Security anti-pattern — credentials hardcoded in source code.
 
-**Why**: PopDAM is built on Lovable, which auto-provisions its own Supabase project and auto-generates `.env` with that project's credentials. But our production database is on a *different* Supabase project. The `.env` file gets overwritten by Lovable on every deploy, so we can't rely on it. The anon key is a **publishable** key (equivalent to a Firebase web API key) — it's designed to be in client-side code. The service role key is never hardcoded.
+**Why**: The key is a **publishable** key, designed for client-side code. The service role key is never hardcoded. Every build defaults to production; `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` together point a build at the preview database.
 
-**What breaks if you "fix" it**: All data queries, auth, and edge function calls would go to the wrong (empty) Lovable-managed project.
+**What breaks if you "fix" it**: The production release sets neither variable, so without the built-in values the website has no database.
 
 ---
 
-## 2. `client.ts` Re-Export Trick
+## 2. `client.ts` Re-Export
 
 **File**: `src/integrations/supabase/client.ts`
 
 **What it looks like**: A file that should create a Supabase client instead just re-exports from somewhere else.
 
-**Why**: Lovable auto-generates this file and overwrites it. By making it a one-line re-export of our external client, we ensure that every file importing from the "standard" path (`@/integrations/supabase/client`) gets the correct production client. When Lovable overwrites it, we restore the re-export.
+**Why**: It keeps one client for the whole website, created in `src/lib/external-supabase.ts`, behind the path most files import. It dates from Lovable, which used to rewrite this file; nothing does now.
 
-**What breaks if you "fix" it**: Same as #1 — queries go to the wrong project.
+**What breaks if you "fix" it**: The website would have two clients managing one sign-in.
 
 ---
 
@@ -102,7 +102,7 @@ When you test with `execute_sql`, run any write in its own call: a later
 
 **What it looks like**: Inconsistent — other files import from `@/integrations/supabase/client`, but auth imports directly.
 
-**Why**: The auth provider is the most critical piece. If the `client.ts` re-export is temporarily broken (Lovable overwrote it), auth would silently connect to the wrong project. By importing directly, auth always works even during the window between a Lovable overwrite and our fix.
+**Why**: Left over from when Lovable could rewrite `client.ts`. Both paths give the same client, so it is harmless.
 
 ---
 
@@ -202,9 +202,9 @@ A change here alters the Windows agent's runtime fingerprint, so that release re
 
 **File**: `supabase/config.toml`
 
-**What it looks like**: Config pointing to wrong project.
+**What it looks like**: Config pointing to the wrong project, if you compare it with old Lovable-era notes.
 
-**Why**: The `project_id` in config.toml matches the **external** production project (`qsllyeztdwjgirsysgai`), not the Lovable-managed one. This is correct — the GitHub Actions deploy workflow uses this to target the right project.
+**Why**: It is the production project (`qsllyeztdwjgirsysgai`), and that is correct.
 
 ---
 

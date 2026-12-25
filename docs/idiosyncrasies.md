@@ -203,13 +203,13 @@ When the op is finished or has no next key, the worker writes `null`, never a ba
 ## `src/integrations/supabase/client.ts` is a one-line re-export
 
 **Looks like:** Should create a Supabase client.
-**Actually:** Re-exports from `external-supabase.ts` so that Lovable overwrites don't break production. See `docs/KNOWN_QUIRKS.md` #2.
+**Actually:** Re-exports the one client created in `external-supabase.ts`. See `docs/KNOWN_QUIRKS.md` #2.
 
 ## Supabase credentials hardcoded in `src/lib/app-mode.ts`
 
 **Looks like:** Security anti-pattern.
-**Actually:** The anon key is a publishable key (like a Firebase web API key); the service role key is never hardcoded. Lovable overwrites `.env` on every deploy, so env vars can't be trusted. See `docs/KNOWN_QUIRKS.md` #1.
-**Do not change because:** Moving these to env vars would make all queries silently route to the empty Lovable-provisioned project.
+**Actually:** The anon key is a publishable key (like a Firebase web API key); the service role key is never hardcoded. They are the default for every build; `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` together override them for preview. See `docs/KNOWN_QUIRKS.md` #1.
+**Do not change because:** The production release sets neither variable, so without the built-in values the website has no database.
 
 ## Helper storage provider is per-machine/region, not a global flag
 
