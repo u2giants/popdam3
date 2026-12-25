@@ -60,13 +60,16 @@ On December 24, 2026 the owner asked for a review of this repository against cur
 
 ## 5. Current state of the code
 
-- `apps/popdam-helper/package.json`: `electron ^31.7.7`, `electron-builder ^24.13.3`, `electron-updater ^6.3.9`, `electron-vite ^2.3.0`, `vite ^5.4.6`, `@types/node ^20.14.0`. Version 1.4.29, repeated in `src/shared/constants.ts` as `HELPER_VERSION`.
-- `.github/workflows/publish-popdam-helper.yml` uses Node 20 (lines 29 and 105).
-- Node 20 is also in `observe-style-group-drift.yml` (27, 42), `orderlist-integration-live-proof.yml` (43) and `shared-db-live-proof.yml` (32).
-- Sign-ins are stored with Electron's `safeStorage` (`src/main/credentials.ts`).
-- The window is set up well: `contextIsolation: true`, a content security policy, and a small typed bridge in `src/preload/index.ts`. One setting is weak: `sandbox: false` (`src/main/tray.ts:111`).
+**✅ UPDATED December 25, 2026 — do not redo steps 1–5:**
+
+- `apps/popdam-helper/package.json`: `electron ^45.8.2`, `electron-builder ^26.18.0`, `electron-updater ^6.8.11`, `electron-vite ^6.0.0`, `vite ^8.4.6`, `@types/node ^24.19.5`. Version `1.4.31`, matching `HELPER_VERSION` in `src/shared/constants.ts`. (Historical pre-fix baseline on December 24, 2026: `electron ^31.7.7`, `electron-builder ^24.13.3`, `electron-updater ^6.3.9`, `electron-vite ^2.3.0`, `vite ^5.4.6`, `@types/node ^20.14.0`, version `1.4.29`.) Updated by [#2330](https://github.com/u2giants/popdam3/pull/2330) after the self-update fix in [#2324](https://github.com/u2giants/popdam3/pull/2324).
+- `apps/popdam-helper/src/main/tray.ts`: `sandbox: true` and macOS unsigned-notification fallback through `osascript` (updated by [#2330](https://github.com/u2giants/popdam3/pull/2330); previously `sandbox: false`).
+- `.github/workflows/publish-popdam-helper.yml`, `.github/workflows/popdam-helper-installer-test.yml`, and the `helper-typecheck` job in `.github/workflows/ci.yml`: Node 24 (updated by [#2330](https://github.com/u2giants/popdam3/pull/2330); previously Node 20).
+- `.github/workflows/observe-style-group-drift.yml`, `.github/workflows/orderlist-integration-live-proof.yml`, and `.github/workflows/shared-db-live-proof.yml`: Node 24 (updated by [#2479](https://github.com/u2giants/popdam3/pull/2479); `orderlist-integration-live-proof.yml` runner pinned to `ubuntu-24.04` in [#2489](https://github.com/u2giants/popdam3/pull/2489)). Zero Node 20 workflows remain; the Windows agent also moved to Node `24.24.0` in [#2184](https://github.com/u2giants/popdam3/issues/2184).
+- Weekly advisory runtime support check added at `scripts/check-runtime-support.mjs`, `scripts/check-runtime-support.test.mjs`, and `.github/workflows/check-runtime-support.yml` ([#2488](https://github.com/u2giants/popdam3/pull/2488); live run [51806901451](https://github.com/u2giants/popdam3/actions/runs/51806901451) passed on Node `v24.24.0`).
+- Sign-ins are stored with Electron's `safeStorage` (`src/main/credentials.ts`). Direct methods work in Electron 45 and must move to `...Async` before Electron 46.
 - Waiting uploads are kept on disk by `queueStore.ts`.
-- Nothing for this plan is started.
+- Only remaining open item: step 6 real-Mac verification, snoozed until January 15, 2027 by owner decision (December 24, 2026).
 
 ## 6. Findings and root cause
 

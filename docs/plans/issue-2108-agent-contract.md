@@ -13,7 +13,7 @@ Handoff: [HANDOFF.d/2026-12-24T2002Z-916-alien-claude-architecture-plans.md](../
 
 Impact rank: **5 of 8** in the architecture review. Severity: **Medium**. The guide that calls itself the only source for these messages covers about 14 of 64. Each program keeps its own hand-written version, so a change can break an agent with no warning.
 
-Written December 24, 2026 by Claude from the December 24, 2026 architecture review. Steps 1 and 2 are done; the rest is a plan. Code references are to `main` at `39dda186c`. Line numbers drift, so find the named function first.
+Written December 24, 2026 by Claude from the December 24, 2026 architecture review. The STATUS table says what is done. Code references are to `main` at `39dda186c`. Line numbers drift, so find the named function first.
 
 ## STATUS
 
@@ -25,8 +25,8 @@ A fresh session starts at the first open row.
 | 2 | Correct the guide | ✅ done | lead-only | [#2465](https://github.com/u2giants/popdam3/pull/2465): the table in `docs/API_CONTRACTS.md` is made from that file; the same test was seen to fail for a missing row |
 | 3 | Use the types on the server | 🔄 in progress | lead-only | TIFF messages: `_shared/agent-handlers/tiff.ts` returns the described replies and checks the fields it stores; tests in `agent-tiff-messages.test.ts`. Next features follow issue 2057 |
 | 4 | Use the types in the agents | ⬜ open | helper-ok | none yet |
-| 5 | Test old agents against the new server | ⬜ open | lead-only | none yet |
-| 6 | Remove messages nobody sends | ⬜ open | lead-only | none yet |
+| 5 | Test old agents against the new server | ✅ done | lead-only | `_shared/installed-agents.test.ts` sends the messages of bridge 1.17.21 and Windows 0.17.7.275 to the real router; breaking the server in 30 ways, one at a time and `config` first, each made a named test fail |
+| 6 | Remove messages nobody sends | 🔄 in progress | lead-only | Nine removed after the search and [log result on this issue](https://github.com/u2giants/popdam3/issues/2108#issuecomment-8070414851). Left: decide on `get-scan-roots`, `trigger-scan`, `bootstrap` and `notify-build` from the server's log |
 | 7 | Prove it live | ⬜ open | lead-only | none yet |
 
 - [ ] live proof
@@ -145,17 +145,21 @@ Start after issue 2057, or take turns with it on `agent-api/index.ts`. Steps 1 a
 
 ### Step 5. Test old agents against the new server
 
-- **Where:** new `supabase/functions/_shared/agent-contract.test.ts` and saved examples beside it
+Done before the rest of step 3 (December 25, 2026): nothing in these tests needs the new types, and they protect the installed agents while issue 2057 moves the handlers.
+
+- **Where:** `supabase/functions/_shared/installed-agents.test.ts`, with the saved examples in `installed-agent-examples.ts`. Add each released agent version there. Commands that wait for an agent are covered by `agent-requests.contract.test.ts`
 - **Change:** For check-in, thumbnail claim and completion, file intake, crawl and update messages, save one example as sent by the oldest agent version still installed and one by the current version. Check that the server accepts both and that the reply still has every field that version reads.
 - **Behavior when done:** Removing a field an installed agent needs fails a named test.
-- **Depends on:** step 3
+- **Depends on:** step 1
 - **You'll know it worked when:** the tests pass, and removing `config` from the check-in reply makes one fail
 - **Who:** `lead-only` — it needs judgment about which versions are still in use
 
 ### Step 6. Remove messages nobody sends
 
-- **Where:** the nine actions listed last in section 5
-- **Change:** For each, search all programs and scripts again and check the server's logs for 30 days of use, reading existing logs. If there is none, remove the handler and its entry. If there is any, record the caller in the file.
+- **Where:** the 13 messages without a known sender. Nine left no trace and are removed: `claim`, `complete`, `reset-stale`, `move-asset`, `get-config`, `ingestion-progress`, `set-scan-roots`, `save-checkpoint` and `get-checkpoint`
+- **Change:** For each, search all programs and scripts again and check the server's logs for use. The logs go back 7 days, not the 30 this plan first asked for, so the search of all programs counts for more. If there is none, remove the handler and its entry. If there is any, record the caller in the file.
+- **If a caller was missed:** the server logs `refused unknown action` with the name and the agent id, never the message. Going back is one revert.
+- **The other four** (`get-scan-roots`, `trigger-scan`, `bootstrap`, `notify-build`) could be checked in the source only. The server logs `unexpected caller of` when one arrives. Decide on them at the end of this issue from that log.
 - **Behavior when done:** The server has no unused doors.
 - **Depends on:** step 5
 - **You'll know it worked when:** the search and log result for each action is on this issue
@@ -227,7 +231,7 @@ Agents call in from outside the server, so their messages are treated as untrust
 
 **Rollback:** Revert the server pull request; it deploys at once. Agents keep their previous version until a new release is published.
 
-**Open questions:** Which agent versions are still installed. Read them from the agent status page at step 5.
+**Open questions:** none. On December 25, 2026 the installed agents were bridge 1.17.21 and Windows 0.17.7.275.
 
 ## Lead launch prompt
 

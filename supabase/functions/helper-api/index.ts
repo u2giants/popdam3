@@ -22,7 +22,7 @@ import { requireAdmin } from "../_shared/admin-auth.ts";
 import { requireDamCaller } from "../_shared/dam-gate.ts";
 import { okOrThrow, rowOrThrow } from "../_shared/db-result.ts";
 import { corsServe, err, json } from "../_shared/http.ts";
-import { serviceClient } from "../_shared/service-client.ts";
+import { type Database, type TypedClient, typedServiceClient } from "../_shared/typed-client.ts";
 import { makeCompleteCheckin } from "./complete-checkin.ts";
 
 // Stuck-check-in lifecycle timing (Seafile only). Both deadlines are measured
@@ -44,7 +44,7 @@ const VERIFY_RESOLVE_MS = 2 * 60 * 60 * 1000; // T2: 2 hours
 // immediately, exactly as before. If the flag cannot be read the check-in fails and
 // the helper tries again: guessing "off" would skip the verification.
 async function isCheckinVerificationEnabled(
-  db: ReturnType<typeof serviceClient>,
+  db: TypedClient,
 ): Promise<boolean> {
   const row = rowOrThrow(
     await db
@@ -90,7 +90,7 @@ async function handleRegisterDevice(req: Request): Promise<Response> {
     return err("device_os must be 'windows' or 'macos'");
   }
 
-  const db = serviceClient();
+  const db = typedServiceClient();
 
   if (device_id) {
     // Update existing device
@@ -121,7 +121,7 @@ async function handleRegisterDevice(req: Request): Promise<Response> {
 async function handleGetConfig(_req: Request): Promise<Response> {
   // No user auth required — root mappings are the same for all users and not sensitive.
   // The Supabase anon key (enforced by the edge function invocation layer) is sufficient.
-  const db = serviceClient();
+  const db = typedServiceClient();
 
   // Load config from admin_config — root_mappings derived from SCAN_ROOTS (same source the bridge agent uses)
   const rows = rowOrThrow(
@@ -194,7 +194,7 @@ async function handleCreateToken(req: Request): Promise<Response> {
     return err("checkout_id or asset_id required");
   }
 
-  const db = serviceClient();
+  const db = typedServiceClient();
 
   // For checkout, verify asset exists and is not already locked
   if (action === "checkout" && asset_id) {
@@ -255,7 +255,7 @@ async function handleStartCheckout(req: Request): Promise<Response> {
   const { token, asset_id, device_id, helper_version, computer_id } = body;
   if (!token) return err("token required");
 
-  const db = serviceClient();
+  const db = typedServiceClient();
 
   // Validate and consume token
   const tok = rowOrThrow(
@@ -378,7 +378,9 @@ async function handleStartCheckout(req: Request): Promise<Response> {
   });
 }
 
-async function readSynologyConfig(db: ReturnType<typeof serviceClient>): Promise<Record<string, string>> {
+type StoredSetting = Database["public"]["Tables"]["admin_config"]["Row"]["value"];
+
+async function readSynologyConfig(db: TypedClient): Promise<Record<string, StoredSetting>> {
   const rows = rowOrThrow(
     await db
       .from("admin_config")
@@ -386,7 +388,7 @@ async function readSynologyConfig(db: ReturnType<typeof serviceClient>): Promise
       .in("key", ["HELPER_SYNOLOGY_URL", "HELPER_SYNOLOGY_PORT"]),
     "the file server settings",
   );
-  const cfg: Record<string, string> = {};
+  const cfg: Record<string, StoredSetting> = {};
   for (const r of rows ?? []) cfg[r.key] = r.value;
   return cfg;
 }
@@ -400,7 +402,7 @@ async function handlePrepareCheckin(req: Request): Promise<Response> {
   const { checkout_id, snapshot_hash, snapshot_size } = body;
   if (!checkout_id) return err("checkout_id required");
 
-  const db = serviceClient();
+  const db = typedServiceClient();
 
   const checkout = rowOrThrow(
     await db
@@ -445,7 +447,7 @@ async function handlePrepareCheckin(req: Request): Promise<Response> {
 
 const handleCompleteCheckin = makeCompleteCheckin({
   requireDamCaller,
-  serviceClient,
+  serviceClient: typedServiceClient,
   isCheckinVerificationEnabled,
   json,
   err,
@@ -467,7 +469,7 @@ async function handleRedrive(req: Request): Promise<Response> {
   const { checkout_id } = body;
   if (!checkout_id) return err("checkout_id required");
 
-  const db = serviceClient();
+  const db = typedServiceClient();
 
   const checkout = rowOrThrow(
     await db
@@ -521,7 +523,7 @@ async function handleRedriveComplete(req: Request): Promise<Response> {
   const { checkout_id } = body;
   if (!checkout_id) return err("checkout_id required");
 
-  const db = serviceClient();
+  const db = typedServiceClient();
 
   const checkout = rowOrThrow(
     await db
@@ -560,7 +562,7 @@ async function handleDiscard(req: Request): Promise<Response> {
   const { checkout_id } = body;
   if (!checkout_id) return err("checkout_id required");
 
-  const db = serviceClient();
+  const db = typedServiceClient();
 
   const checkout = rowOrThrow(
     await db
@@ -591,7 +593,7 @@ async function handleHeartbeat(req: Request): Promise<Response> {
   // (Seafile hydration progress) but not persisted to dedicated columns yet.
   const { checkout_id, device_id, status } = body;
 
-  const db = serviceClient();
+  const db = typedServiceClient();
 
   if (checkout_id) {
     const now = new Date().toISOString();
@@ -635,7 +637,7 @@ async function handleGetOpenCheckouts(req: Request): Promise<Response> {
   if (caller instanceof Response) return caller;
   const { userId } = caller;
 
-  const db = serviceClient();
+  const db = typedServiceClient();
 
   const { data, error } = await db
     .from("asset_checkouts")
@@ -663,7 +665,7 @@ async function handleAdminForceDiscard(req: Request): Promise<Response> {
     return auth.reason === "not_admin" ? err("Admin only", 403) : err("Unauthorized", 401);
   }
 
-  const db = serviceClient();
+  const db = typedServiceClient();
 
   const body = await req.json();
   const { checkout_id } = body;

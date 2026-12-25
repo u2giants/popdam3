@@ -445,15 +445,6 @@ export interface ScanProgressReply extends OkReply {
   skipped?: "terminal_status_already_set";
 }
 
-export interface SaveCheckpointRequest {
-  session_id: string;
-  last_completed_dir: string;
-}
-export interface GetCheckpointReply extends OkReply {
-  /** Null when there is none, or it is another agent's. */
-  checkpoint: { session_id: string; last_completed_dir: string; saved_at: string; agent_id: string } | null;
-}
-
 export interface LoadAiIgnoreListReply extends OkReply {
   ignores: Array<{ relative_path: string; reason: string; snoozed_until: string | null }>;
 }
@@ -490,16 +481,6 @@ export interface UpdateAssetRequest {
 }
 export interface AssetIdReply extends OkReply {
   asset_id: string;
-}
-
-export interface MoveAssetRequest {
-  asset_id: string;
-  new_relative_path: string;
-  /** Missing: the name stays. */
-  filename?: string | null;
-}
-export interface MoveAssetReply extends AssetIdReply {
-  licensing: LicensingReply;
 }
 
 // ── Pictures (render jobs) ──────────────────────────────────────────
@@ -1030,41 +1011,8 @@ export interface CompleteFactoryApprovalFormRequest {
 
 // ── Messages no agent sends ─────────────────────────────────────────
 
-export interface ClaimRequest {
-  /** Missing counts as 5. */
-  batch_size?: number | null;
-}
-export interface ClaimReply extends OkReply {
-  jobs: Array<Record<string, unknown>>;
-}
-export interface CompleteRequest {
-  job_id: string;
-  success?: boolean;
-  error_message?: string | null;
-}
-export interface GetConfigRequest {
-  /** Setting names. Those this agent type may not read are left out. */
-  keys: string[];
-}
-export interface GetConfigReply extends OkReply {
-  config: Record<string, unknown>;
-}
-export interface SetScanRootsRequest {
-  scan_roots: unknown[];
-}
 export interface GetScanRootsReply extends OkReply {
   scan_roots: unknown[];
-}
-export interface IngestionProgressRequest {
-  processed: number;
-  total: number;
-}
-export interface ResetStaleRequest {
-  /** Missing counts as 30. */
-  timeout_minutes?: number | null;
-}
-export interface ResetStaleReply extends OkReply {
-  reset_count: number;
 }
 export interface TriggerScanReply extends OkReply {
   request_id: string;
@@ -1135,16 +1083,7 @@ export interface AgentMessages {
   "report-checkin-verification": { request: ReportCheckinVerificationRequest; reply: ReportCheckinVerificationReply };
   "claim-factory-approval-forms": { request: ClaimFactoryApprovalFormsRequest; reply: ClaimFactoryApprovalFormsReply };
   "complete-factory-approval-form": { request: CompleteFactoryApprovalFormRequest; reply: OkReply };
-  "save-checkpoint": { request: SaveCheckpointRequest; reply: OkReply };
-  "get-checkpoint": { request: NoFields; reply: GetCheckpointReply };
-  "claim": { request: ClaimRequest; reply: ClaimReply };
-  "complete": { request: CompleteRequest; reply: OkReply };
-  "get-config": { request: GetConfigRequest; reply: GetConfigReply };
   "get-scan-roots": { request: NoFields; reply: GetScanRootsReply };
-  "set-scan-roots": { request: SetScanRootsRequest; reply: OkReply };
-  "ingestion-progress": { request: IngestionProgressRequest; reply: OkReply };
-  "move-asset": { request: MoveAssetRequest; reply: MoveAssetReply };
-  "reset-stale": { request: ResetStaleRequest; reply: ResetStaleReply };
   "trigger-scan": { request: NoFields; reply: TriggerScanReply };
 }
 
@@ -1240,15 +1179,6 @@ export const AGENT_MESSAGES: Record<AgentAction, AgentMessageInfo> = {
     onlyFor: "windows-render",
     purpose: "Report what a form says",
   },
-  "save-checkpoint": { sentBy: "none", signIn: "agent key", purpose: "Store how far a scan got" },
-  "get-checkpoint": { sentBy: "none", signIn: "agent key", purpose: "Read the agent's own checkpoint" },
-  "claim": { sentBy: "none", signIn: "agent key", purpose: "Take jobs from the old processing queue" },
-  "complete": { sentBy: "none", signIn: "agent key", purpose: "Report a job of the old processing queue" },
-  "get-config": { sentBy: "none", signIn: "agent key", purpose: "Read named settings" },
   "get-scan-roots": { sentBy: "none", signIn: "agent key", purpose: "Read the scan folders in the agent's record" },
-  "set-scan-roots": { sentBy: "none", signIn: "agent key", purpose: "Store scan folders in the agent's record" },
-  "ingestion-progress": { sentBy: "none", signIn: "agent key", purpose: "Store intake progress" },
-  "move-asset": { sentBy: "none", signIn: "agent key", purpose: "Move one record to a new path" },
-  "reset-stale": { sentBy: "none", signIn: "agent key", purpose: "Free stuck jobs of the old processing queue" },
   "trigger-scan": { sentBy: "none", signIn: "agent key", purpose: "Ask for a scan" },
 };

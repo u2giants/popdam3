@@ -9,6 +9,7 @@
 
 import { getConfig } from "./config";
 import { CredentialStoreError, clearSession, loadSession, storeSession } from "./credentials";
+import { fetchWithLimit } from "./http";
 import { log } from "./logger";
 
 /** Refresh when the access token has less than this long left. */
@@ -83,7 +84,7 @@ async function doRefresh(): Promise<RefreshResult> {
   const base = (supabaseUrl || damUrl).replace(/\/$/, "");
   let res: Response;
   try {
-    res = await fetch(`${base}/auth/v1/token?grant_type=refresh_token`, {
+    res = await fetchWithLimit(`${base}/auth/v1/token?grant_type=refresh_token`, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: supabaseAnonKey || "" },
       body: JSON.stringify({ refresh_token: session.refreshToken }),
