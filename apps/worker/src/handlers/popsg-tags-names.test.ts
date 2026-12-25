@@ -90,8 +90,11 @@ test("an ordinary word that is a property name counts only as the whole name or 
 /** Answers like the live API: at most 1,000 rows, and no error when there are more. */
 function standIn(characters: number, failFrom = Infinity): DB {
   const tables: Record<string, unknown[]> = {
-    licensor: [{ id: "l1", name: "Quillmark Studios", code: "QMK" }],
-    property: [{ id: "p1", name: "Moon Harbor" }],
+    licensor: [
+      { id: "l1", name: "Quillmark Studios", code: "QMK" }, { id: "l2", name: "Lanternworks", code: "WB" },
+      { id: "l3", name: "OLD WIZARD ROW", code: "HP" }, { id: "l4", name: "OLD HERO ROW", code: "DC" }, { id: "l5", name: "Nebula Agency", code: "NA" },
+    ],
+    property: [{ id: "p1", name: "Moon Harbor", licensor_id: "l1" }, { id: "p2", name: "Villains", licensor_id: "l1" }],
     character: Array.from({ length: characters }, (_, i) => ({ id: String(i), name: `Person ${i}` })),
     licensor_alias: [{ id: "a1", alias: "Quill", licensor_id: "l1" }],
     property_alias: [{ id: "a2", alias: "Harbour", property_id: "p1" }],
@@ -117,9 +120,34 @@ for (const count of [999, 1000, 2000, 2500]) {
   test(`reads all ${count} character names`, async () => {
     const { entries } = await tagger.readPopSGTaxonomy(standIn(count));
     assert.equal(entries.filter((item) => item.facet === "character").length, count);
-    assert.deepEqual(entries.slice(-3).map((item) => item.normalized), ["qmk", "quill", "harbour"]);
+    assert.deepEqual(entries.slice(-3).map((item) => item.normalized), ["na", "quill", "harbour"]);
   });
 }
+
+test("the two old licensor rows are never tagged; their names and codes mean licensor WB", async () => {
+  // Owner ruling 6.34, popcre/shared-db docs/owner-rulings-part-4.md.
+  const index = await tagger.readPopSGTaxonomy(standIn(1));
+  const licensors = (relative_path: string, licensor_name: string | null) =>
+    [...new Set(inferPopSGTags({ ...FIXTURES[0], relative_path, licensor_name, property_folder: null, filename: "a.ai" }, index)
+      .filter((tag) => tag.facet === "licensor").map((tag) => tag.tag))];
+  for (const name of ["HP", "DC", "Old Wizard Row", "Old Hero Row"]) assert.deepEqual(licensors(`${name}/x/y/a.ai`, name), ["lanternworks"], name);
+  assert.deepEqual(licensors("WB/Old Wizard Row/Old Wizard Row Icons/a.ai", "WB"), ["lanternworks"]);
+  // Other licensors, inactive ones included, keep their own name.
+  assert.deepEqual(licensors("Nebula Agency/x/y/a.ai", "Nebula Agency"), ["nebula agency"]);
+  assert.deepEqual(licensors("QMK/x/y/a.ai", "QMK"), ["quillmark studios"]);
+});
+
+test("an ordinary-word property is refused on another licensor's file", async () => {
+  const index = await tagger.readPopSGTaxonomy(standIn(1));
+  const villains = (licensor_name: string, property_folder: string | null = null) =>
+    inferPopSGTags({ ...FIXTURES[0], relative_path: `${licensor_name}/x/Villains/a.ai`, licensor_name, property_folder, filename: "a.ai" }, index)
+      .some((tag) => tag.facet === "property" && tag.tag === "villains");
+  assert.equal(villains("QMK"), true);
+  assert.equal(villains("QMK", "Villains"), true);
+  assert.equal(villains("Unknown Folder"), true);
+  assert.equal(villains("WB"), false);
+  assert.equal(villains("WB", "Villains"), false);
+});
 
 test("a page that fails fails the whole read", async () => {
   await assert.rejects(tagger.readPopSGTaxonomy(standIn(2500, 1000)), /page failed/);
