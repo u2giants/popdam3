@@ -163,8 +163,9 @@ backoff with jitter (about 15 s, 30 s, 1 min, 2 min, then 5 min), gives up after
 cross-lane conflict is active. User stops, invalid/legacy cursors, permissions,
 missing RPCs, and schema/contract errors never auto-resume.
 
-A job marked `resume` in the job table does not continue by itself: `"by-hand"`
-continues when a person starts it, `"never"` starts over.
+A job marked `resume: "never"` in the job table starts over instead.
+`cleanup-mega-group-tags` is one: it deletes tags it picks when it runs, so a
+later resume could delete tags added in between.
 
 For AI candidate-fetch statement timeouts, the first retry keeps the configured
 page size; subsequent retries reduce `50 -> 25 -> 10`. A successful page clears
