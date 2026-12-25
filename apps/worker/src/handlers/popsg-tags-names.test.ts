@@ -88,14 +88,15 @@ test("an ordinary word that is a property name counts only as the whole name or 
 });
 
 /** Answers like the live API: at most 1,000 rows, and no error when there are more. */
-function standIn(characters: number, failFrom = Infinity): DB {
+function standIn(characters: number, failFrom = Infinity, extra: string[] = [], heroRow = "OLD HERO ROW"): DB {
   const tables: Record<string, unknown[]> = {
     licensor: [
       { id: "l1", name: "Quillmark Studios", code: "QMK" }, { id: "l2", name: "Lanternworks", code: "WB" },
-      { id: "l3", name: "OLD WIZARD ROW", code: "HP" }, { id: "l4", name: "OLD HERO ROW", code: "DC" }, { id: "l5", name: "Nebula Agency", code: "NA" },
+      { id: "l3", name: "OLD WIZARD ROW", code: "HP" }, { id: "l4", name: heroRow, code: "DC" }, { id: "l5", name: "Nebula Agency", code: "NA" },
     ],
     property: [{ id: "p1", name: "Moon Harbor", licensor_id: "l1" }, { id: "p2", name: "Villains", licensor_id: "l1" }],
-    character: Array.from({ length: characters }, (_, i) => ({ id: String(i), name: `Person ${i}` })),
+    character: [...Array.from({ length: characters }, (_, i) => ({ id: String(i), name: `Person ${i}` })),
+      ...extra.map((name, i) => ({ id: `x${i}`, name }))],
     licensor_alias: [{ id: "a1", alias: "Quill", licensor_id: "l1" }],
     property_alias: [{ id: "a2", alias: "Harbour", property_id: "p1" }],
   };
@@ -124,17 +125,36 @@ for (const count of [999, 1000, 2000, 2500]) {
   });
 }
 
-test("the two old licensor rows are never tagged; their names and codes mean licensor WB", async () => {
+test("the two old licensor rows are properties of licensor WB, never licensors", async () => {
   // Owner ruling 6.34, popcre/shared-db docs/owner-rulings-part-4.md.
-  const index = await tagger.readPopSGTaxonomy(standIn(1));
-  const licensors = (relative_path: string, licensor_name: string | null) =>
-    [...new Set(inferPopSGTags({ ...FIXTURES[0], relative_path, licensor_name, property_folder: null, filename: "a.ai" }, index)
-      .filter((tag) => tag.facet === "licensor").map((tag) => tag.tag))];
-  for (const name of ["HP", "DC", "Old Wizard Row", "Old Hero Row"]) assert.deepEqual(licensors(`${name}/x/y/a.ai`, name), ["lanternworks"], name);
-  assert.deepEqual(licensors("WB/Old Wizard Row/Old Wizard Row Icons/a.ai", "WB"), ["lanternworks"]);
+  const index = await tagger.readPopSGTaxonomy(standIn(2, Infinity, ["Old Wizard Row", "Old Hero Row", "Person Hermit"]));
+  const names = (relative_path: string, licensor_name: string | null, property_folder: string | null = null, filename = "a.ai") =>
+    [...new Set(inferPopSGTags({ ...FIXTURES[0], relative_path, licensor_name, property_folder, filename }, index)
+      .filter((tag) => ["licensor", "property", "character"].includes(tag.facet)).map((tag) => `${tag.facet}: ${tag.tag}`))].sort();
+  // The folder or file name gives the property, and no character or licensor of its own.
+  assert.deepEqual(names("Unknown/Old Wizard Row/x/a.ai", null), ["property: old wizard row"]);
+  assert.deepEqual(names("Unknown/x/Old Wizard Row Icons/a.ai", null), ["property: old wizard row"]);
+  assert.deepEqual(names("Unknown/x/y/Old Wizard Row 01.ai", null, null, "Old Wizard Row 01.ai"), ["property: old wizard row"]);
+  assert.deepEqual(names("WB/Old Wizard Row/x/a.ai", "WB", "Old Wizard Row"), ["licensor: lanternworks", "property: old wizard row"]);
+  // A folder that names another character still gives that character.
+  assert.deepEqual(names("WB/Old Wizard Row/Person Hermit/a.ai", "WB"),
+    ["character: person hermit", "licensor: lanternworks", "property: old wizard row"]);
+  // In licensor_name, the names and codes mean licensor WB.
+  for (const name of ["HP", "DC", "Old Wizard Row"]) assert.deepEqual(names("Unknown/x/y/a.ai", name), ["licensor: lanternworks"], name);
   // Other licensors, inactive ones included, keep their own name.
-  assert.deepEqual(licensors("Nebula Agency/x/y/a.ai", "Nebula Agency"), ["nebula agency"]);
-  assert.deepEqual(licensors("QMK/x/y/a.ai", "QMK"), ["quillmark studios"]);
+  assert.deepEqual(names("Nebula Agency/x/y/a.ai", "Nebula Agency"), ["licensor: nebula agency"]);
+  assert.deepEqual(names("QMK/x/y/a.ai", "QMK"), ["licensor: quillmark studios"]);
+});
+
+test("a two-letter old row counts only as the whole name, and not on another licensor's file", async () => {
+  const index = await tagger.readPopSGTaxonomy(standIn(1, Infinity, ["Zq"], "ZQ"));
+  const isProperty = (relative_path: string, licensor_name: string, property_folder: string | null = null) =>
+    inferPopSGTags({ ...FIXTURES[0], relative_path, licensor_name, property_folder, filename: "a.ai" }, index)
+      .some((tag) => tag.facet === "property" && tag.tag === "zq");
+  assert.equal(isProperty("WB/ZQ/x/a.ai", "WB", "ZQ"), true);
+  assert.equal(isProperty("WB/x/y/ZQ/a.ai", "WB"), true);
+  assert.equal(isProperty("WB/x/ZQ Gallery Art/a.ai", "WB"), false);
+  assert.equal(isProperty("QMK/ZQ/x/a.ai", "QMK", "ZQ"), false);
 });
 
 test("an ordinary-word property is refused on another licensor's file", async () => {
