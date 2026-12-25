@@ -211,7 +211,7 @@ The legacy `sku_files_used.style_guide_file_id` remains stored for historical us
 **Scoping rule (migration `20260610070731`, 2026-06-10):** only a **PDF whose filename contains `licensing sheet` / `license sheet` / `tech pack` / `techpack`** may produce `sku_files_used` rows — enforced by `is_style_guide_source_pdf(file_type, filename)`. This gates **all three** write paths:
 1. `parse_pdf_files_used()` (the `pdf_text_samples` AFTER-INSERT trigger + the `backfill_pdf_files_used()` admin RPC)
 2. the JS parser in `agent-api/complete-pdf-backfill-batch`
-3. the `ai-tag` vision `files_used` upsert
+3. the Railway worker's AI tagging `files_used` upsert (`apps/worker/src/handlers/ai-tagging.ts`)
 
 The same migration scoped `claim_pdf_backfill_batch()` / `count_pdf_backfill_remaining()` to those PDFs only (was all `.pdf` + `.ai`). `.ai` files carry the same data but are far harder to extract, so they were intentionally dropped from this path.
 

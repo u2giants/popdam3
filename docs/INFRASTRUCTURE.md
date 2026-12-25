@@ -62,7 +62,7 @@ model processes all variants together. Results are cached per isolate (#804).
 
 ## Railway Worker
 
-All batch AI operations are handled by a persistent Node.js worker running on Railway, **not** by Supabase edge functions. The edge functions (`ai-tag`, `bulk-job-runner`) are legacy stubs or supporting roles.
+All batch AI operations are handled by a persistent Node.js worker running on Railway, **not** by Supabase edge functions.
 
 **Repo path:** `apps/worker/`
 
@@ -75,7 +75,7 @@ Verified November 5, 2026: the filter release deployed normally; a subsequent le
 **Operations handled by the Railway worker:**
 - AI image tagging (`ai-tag-untagged`, `ai-tag-all`, `ai-tag-groups`)
 - Style group rebuild, reconcile, cleanup-mega-group-tags, relink-orphaned-assets
-- Tag propagation (`propagate-group-tags`)
+- Group metadata refresh (`refresh-group-metadata`; the old key `propagate-group-tags` runs the same refresh)
 - ERP enrichment and ERP AI classification
 - Metadata reprocessing and SKU backfill (worker calls admin-api per batch)
 
@@ -148,7 +148,7 @@ select cron.schedule(
 );
 ```
 
-The `bulk-job-runner` edge function itself is still deployed as a no-op stub (returns `{ ok: true }`). Do not add logic to it — it would conflict with the Railway worker.
+The function's source is gone; the live copy is a no-op. See [idiosyncrasies.md](idiosyncrasies.md#three-edge-functions-were-removed-ai-tag-bulk-job-runner-erp-sync).
 
 ### Vault Secret Setup
 
@@ -162,7 +162,7 @@ The service role key is stored in Supabase Vault for use by any pg_cron jobs tha
 
 ## Edge Functions
 
-There are 11 Edge Functions. All are deployed to Supabase Edge Runtime (Deno).
+All run on Supabase Edge Runtime (Deno). The complete list is in [architecture.md](architecture.md#key-edge-functions); this section details some of them.
 
 ---
 
@@ -205,7 +205,7 @@ There are 11 Edge Functions. All are deployed to Supabase Edge Runtime (Deno).
 **Handler modules** (in `supabase/functions/_shared/admin-handlers/`):
 - `agent-handlers.ts` — agent management, scan control, render queue, clear-failed-sg-renders
 - `ai-tagging-handlers.ts` — count-untagged-assets (bulk tagging ops moved to Railway worker)
-- `tag-propagation-handlers.ts` — bulk-propagate-group-tags, count-groups-for-propagation
+- `tag-propagation-handlers.ts` — group metadata refresh, including the old `bulk-propagate-group-tags` and `sync-group-tags` names
 - `erp-handlers.ts` — apply-erp-enrichment
 - `erp-browse-handlers.ts` — erp-enrichment-stats, erp-review-queue, erp-review-action, erp-items-browse
 - `metadata-handlers.ts` — reprocess-asset-metadata, backfill-sku-names
@@ -240,37 +240,11 @@ See `docs/ADMIN_OPERATIONS.md` for the complete route reference.
 
 ---
 
-### 3. `ai-tag`
+### 3 to 5. Removed: `ai-tag`, `bulk-job-runner`, `erp-sync`
 
-**Status: Legacy / PDF extraction only.**
+See [idiosyncrasies.md](idiosyncrasies.md#three-edge-functions-were-removed-ai-tag-bulk-job-runner-erp-sync) for dates and live state.
 
-This edge function originally handled AI tagging but that work was moved to the Railway worker (`apps/worker/`). The `ai-tag` function now serves as a helper called by the Windows agent for PDF text extraction (via `Deno.env.get("GOOGLE_AI_API_KEY")`). It calls Google's Gemini API directly — it does **not** use OpenRouter.
-
-**Do not add batch AI tagging logic here.** All batch operations belong in the Railway worker.
-
----
-
-### 4. `bulk-job-runner`
-
-**Status: No-op stub.** Returns `{ ok: true, message: "replaced by railway worker" }`.
-
-The pg_cron schedule that called this function every minute was removed via migration `20260322000000_disable-bulk-job-runner-cron`. All batch processing is now handled by the persistent Railway worker (`apps/worker/`), which has no 60-second timeout constraint and runs continuously.
-
-The stub is kept deployed so any stale references to this function URL return a clean 200 rather than a 404.
-
----
-
-### 5. `erp-sync` — REMOVED 2026-09-06
-
-The DesignFlow ERP item feed was retired by owner ruling: ColdLion (`plm.item`) is the
-canonical item master. The function fetched `https://api.designflow.app/api/item_master/lib/getApiAllItems`
-and upserted `erp_items_raw` / `erp_items_current`; its last successful run was 2026-05-21
-and the 2026-07-26 attempt failed with a 403. The function, its admin-api actions
-(`trigger-erp-sync`, `erp-sync-runs`) and its settings UI have been deleted.
-
-`erp_items_current` and `erp_items_raw` still exist as frozen tables in the shared
-database and are still read by the enrichment pipelines. Dropping them is a shared-db
-decision, tracked there.
+`erp-sync` was retired by owner ruling: ColdLion (`plm.item`) is the canonical item master. Its last successful run was May 21, 2026. `erp_items_current` and `erp_items_raw` still exist as frozen tables in the shared database. Dropping them is a shared-db decision, tracked there.
 
 ---
 
@@ -381,12 +355,12 @@ Eight triggers maintain derived data automatically:
 ## Key PostgreSQL Functions
 
 ### `propagate_group_tags_batch(p_cursor uuid, p_batch_size int)`
-Propagates AI tags, characters, and metadata from the primary asset to all sibling assets in a batch of style groups. Uses `FOR UPDATE SKIP LOCKED` on the assets UPDATE CTE to avoid lock contention with concurrent AI tagging.
+No longer called by PopDAM (tag copying is retired). It copied AI tags, characters, and metadata from the primary asset to all sibling assets in a batch of style groups. Uses `FOR UPDATE SKIP LOCKED` on the assets UPDATE CTE to avoid lock contention with concurrent AI tagging.
 
 See migration `20260405213154_propagate_group_tags_batch_skip_locked.sql` and `docs/BULK_JOBS.md`.
 
-### `assign_assets_to_style_groups()`
-Called during `rebuild-style-groups` Stage 3. Extracts the SKU from each asset's filename, creates style_groups rows, and sets `assets.style_group_id`.
+### `rebuild_style_groups_batch(p_last_asset_id, p_batch_size, p_changed_since)`
+The "Assign to groups" step of `rebuild-style-groups`. Finds the SKU in each asset's path, inserts or updates the `style_groups` row for it, and sets `assets.style_group_id`. See [STYLE_GROUPS.md](STYLE_GROUPS.md).
 
 ### `update_bulk_operation(p_key, p_state, p_only_if_status)`
 Atomic JSON merge for `admin_config` `BULK_OPERATIONS` state. Supports an optimistic `p_only_if_status` guard to prevent a stale write from overwriting a user stop.

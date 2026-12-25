@@ -82,9 +82,13 @@ describe("requeueing files", () => {
   });
 
   it("finds the broken thumbnails again after a failure half way", async () => {
-    const db = database({ assets: [file(1, { thumbnail_url: "https://example.test/gone.jpg", thumbnail_error: BROKEN })] })
+    const asset = file(1, { thumbnail_url: "https://example.test/gone.jpg", thumbnail_error: BROKEN });
+    const db = database({ assets: [asset], render_queue: [{ id: "old", asset_id: asset.id, status: "failed" }] })
       .fail("upsert", "render_queue");
     await expect(handleRequeueBrokenThumbnails()).rejects.toThrow("Could not save the render queue");
+    // Clearing only the URL would trigger an automatic render in the database.
+    expect(db.rows("assets")[0]).toEqual(asset);
+    expect(db.rows("render_queue")).toHaveLength(0);
     db.recover();
     expect(await (await handleRequeueBrokenThumbnails()).json()).toEqual({ ok: true, queued: 1, skipped: 0 });
     expect(db.rows("assets")[0]).toMatchObject({ thumbnail_url: null, thumbnail_error: null });

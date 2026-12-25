@@ -83,6 +83,29 @@ Evidence: docs/business-rules/digital-asset-classification-and-tags.md
 
 <!-- kb-decision {"id":"shared-db.example-photo-character-tags-a-character-in-an-example-photo-does-not-count","kind":"rule","scope":"example-photo-character-tags","authority":"owner","date":"2026-12-24","status":"settled","source":"docs/business-rules/digital-asset-classification-and-tags.md#a-character-in-an-example-photo-does-not-count","terms":["example photo","character tag"],"bindings":[],"includes":["Characters carried by the product itself"],"excludes":["Characters seen only in an example photo of another product"],"exception_to":[],"supersedes":[]} -->
 
+### A person's label wins over the computer's
+
+**Status:** Settled (Albert Hazan, chat, 2026-12-24)
+
+> "Q26: A"
+
+He was asked, as question 26, whether the person's label should win when a person and the computer label the same
+picture differently in PopDAM. Choice A was: "The person's label always wins, and the computer may never change it.
+When the computer sees something different, it shows a suggestion that a person can accept."
+
+- The person's label stays. A new computer run, however confident, never changes or removes it.
+- The computer may show its different answer as a suggestion. It takes effect only when a person accepts it.
+- A label that only the computer set may still be replaced by a newer computer run.
+
+He first asked for a check of 50 pictures where the two disagreed. The person was right in 31, the computer in 9, both
+were acceptable in 8 and neither in 2. The computer mostly helped when staff left out a character that is clearly shown.
+
+When a person and the computer label the same picture differently in PopDAM, the person's label stays; the computer may only show a suggestion that a person can accept.
+
+Evidence: docs/business-rules/digital-asset-classification-and-tags.md#a-persons-label-wins-over-the-computers
+
+<!-- kb-decision {"id":"shared-db.picture-label-precedence-a-person-s-label-wins-over-the-computer-s","kind":"rule","scope":"picture-label-precedence","authority":"owner","date":"2026-12-24","status":"settled","source":"docs/business-rules/digital-asset-classification-and-tags.md#a-persons-label-wins-over-the-computers","terms":["person label","computer label","picture label","manual tag","AI tag"],"bindings":[],"includes":["Any label a person set on a picture in PopDAM"],"excludes":["Labels that only the computer set, which a newer computer run may replace"],"exception_to":[],"supersedes":[]} -->
+
 ## Unknown or Proposed decisions
 
 Who may create new manual vocabulary, which non-taxonomy facets are official, propagation thresholds, year treatment, and the threshold for AI enrichment remain Proposed until approved. Application plans may test options but must not present them as Settled.

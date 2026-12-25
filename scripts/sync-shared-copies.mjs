@@ -42,8 +42,16 @@ export function rulesModule(text) {
   return `// deno-fmt-ignore-file\nexport const PATH_RULES = ${JSON.stringify(rules, null, 2)} as const;\n`;
 }
 
+/** Node programs import "./x.js" where Deno imports "./x.ts". */
+const nodeImports = (text) => text.replace(/(from "\.\/[^"]+)\.ts"/g, '$1.js"');
+
 export const COPIES = [
-  { from: `${SHARED}/path-rules.json`, to: `${SHARED}/path-rules.generated.ts`, render: rulesModule },
+  ...[SHARED, "packages/agent-common/src", "packages/path-filters"].map((folder) => ({
+    from: `${SHARED}/path-rules.json`,
+    to: `${folder}/path-rules.generated.ts`,
+    render: rulesModule,
+  })),
+  { from: `${SHARED}/ingestion-rules.ts`, to: "packages/agent-common/src/ingestion-rules.ts", render: nodeImports },
 ];
 
 const unix = (text) => text.replace(/\r\n/g, "\n");

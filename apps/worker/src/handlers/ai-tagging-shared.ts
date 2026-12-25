@@ -693,6 +693,8 @@ export async function callTagAssetModel(
   maxTokens = 4000,
   provider?: ChatCompletionRequest["provider"],
   characterCatalogIds?: string[],
+  /** The Meta key to use, for a caller that notes a refusal against it; `apiKey` may belong to another provider. */
+  metaApiKey?: string,
 ): Promise<TagAssetCompletionResult> {
   const directColab = model.trim().startsWith(COLAB_DIRECT_PREFIX);
   if (directColab) colabModelId(model);
@@ -770,7 +772,7 @@ export async function callTagAssetModel(
 
   let selectedApiKey = apiKey;
   if (directMeta) {
-    selectedApiKey = await metaTaggingKey();
+    selectedApiKey = metaApiKey ?? await metaTaggingKey();
     if (!selectedApiKey) throw new Error("Meta Model API key is not configured in Settings");
   } else if (directColab) {
     const colabConfig = await getColabVisionConfig();

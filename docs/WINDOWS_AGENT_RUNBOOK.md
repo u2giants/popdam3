@@ -86,6 +86,18 @@ If the uninstall reports "LOCKED" items, it means the agent is still running:
 
 The installer reads `popdam-agent.ini` (template: `scripts/windows-agent/popdam-agent.ini.example`) placed next to `popdam-windows-agent-setup.exe`, or from `/CONFIG=<path>`. Keys under `[agent]`: `server_url`, `pairing_code`, `drive_letter`, `nas_unc`. With the file present the GUI opens pre-filled; add `/S` for a fully silent install. A preset file always rewrites `%ProgramData%\PopDAM\agent-config.json` (forces re-pairing). Create the pairing code as in §9 "Pairing code without the UI", write it only into the .ini, and delete the .ini after install. The server URL field defaults to `https://qsllyeztdwjgirsysgai.supabase.co`.
 
+### Option D: Upgrade in place (when PopDAM says "Installer needed")
+
+`popdam-windows-agent-setup.exe /S /UPGRADE` replaces Node, the packages and the code. It keeps the pairing, `.env`, the launcher and the start-up mode (service or task), and needs no preset file. **On the service machine use only this option.** Options A and C delete the service, rewrite `.env` (losing tool paths such as `POPPLER_PATH`) and replace the service launcher.
+
+1. Take a maintenance lease (section 11) and wait for `idle_receipt`, so no render is cut off.
+2. Stop the service or task. The installer refuses to run while the agent is running.
+3. Copy the install folder to a dated folder next to it. This is the rollback.
+4. Run the installer elevated with `/S /UPGRADE`. Exit code 0 means every file was replaced.
+5. Start the service or task. Check that Settings shows the new Node version and no "Installer needed" badge.
+
+Rollback: stop the agent, put the copied folder back, start the agent.
+
 ### Option B: Manual install with scripts
 
 1. Run the deep-clean uninstall first
@@ -213,6 +225,19 @@ This script stops the agent task, deletes all stale PopDAM/ImageMagick temp arti
 
 The agent's self-updater (`apps/windows-agent/src/updater.ts`) checks on startup + every 10 min, compares its version to `admin_config.WINDOWS_LATEST_BUILD.version` (component-wise), downloads `download_url`, **verifies `checksum_sha256`**, hot-swaps `dist/`, and restarts. If that pointer is stale, the agent never updates even though publishes "succeed".
 
+### What updates by itself, and what needs the installer (#2184)
+
+| Change | How it arrives |
+|---|---|
+| Agent code (`apps/windows-agent/src`, `packages/agent-common`) | By itself, within about 10 minutes |
+| Node version (`apps/windows-agent/.node-version`) | Installer (section 3, Option D) |
+| Runtime packages in `apps/windows-agent/package-lock.json` | Installer |
+| Shared folder rules (`packages/path-filters`) | Installer |
+| Development-only packages | Nothing to deliver |
+| Launcher, service or task scripts | By hand; no release delivers them to an existing install |
+
+Each release carries a `runtime_id`, a fingerprint of the three installer rows, computed by `scripts/windows-agent/runtime-id.mjs`. The installer records it in `runtime.json` next to `node.exe`. When a release needs a different one, the agent keeps its current version, reports `installer_required` once and Settings shows "Installer needed". A machine without that file reports `unknown` and accepts only releases with the baseline fingerprint in `apps/windows-agent/src/runtime-id.ts`. Never copy or edit `runtime.json` by hand: it states what the installer put there. When you write `WINDOWS_LATEST_BUILD` by hand (below), include the release's `runtime_id` and `node_version`.
+
 **2026-07-03 incident:** the pointer was frozen at `0.16.1.147` since the **2026-06-20 Virginia cutover**. `publish-windows-agent.yml` had notified the cloud via the `notify-build` edge function using `DEPLOY_WEBHOOK_KEY`, which wasn't set in the new project — and the step was `continue-on-error: true`, so it 401'd silently. Fixed by writing the pointer via **PostgREST + `EXTERNAL_SUPABASE_SERVICE_ROLE_KEY`** (same as `publish-bridge-agent.yml`) with `curl -sf` and no `continue-on-error`. Do **not** revive the `notify-build`/`DEPLOY_WEBHOOK_KEY` path — it is still unset in prod.
 
 **Manually unblock a stuck agent** (upsert against prod `qsllyeztdwjgirsysgai`, not the decommissioned Ohio project):
@@ -222,6 +247,7 @@ insert into admin_config (key, value, updated_at) values ('WINDOWS_LATEST_BUILD'
   'download_url','https://github.com/u2giants/popdam3/releases/download/windows-agent-latest/popdam-windows-agent-dist.zip',
   'installer_url','https://github.com/u2giants/popdam3/releases/download/windows-agent-latest/popdam-windows-agent-setup.exe',
   'checksum_sha256','<sha256 of that exact zip>',  -- REQUIRED to match, or the update aborts
+  'runtime_id','<runtime id from the publish run>', 'node_version','<Node version>',
   'commit_sha','<git sha>', 'published_at', now()::text), now())
 on conflict (key) do update set value=excluded.value, updated_at=now();
 ```

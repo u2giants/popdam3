@@ -24,9 +24,9 @@ jobs:
 
       - uses: actions/setup-node@cdca7365b2dadb8aad0a33bc7601856ffabcc48e # v4.3.0
         with:
-          node-version: "20"
+          # The one version that is tested, built with and shipped (#2184).
+          node-version-file: apps/windows-agent/.node-version
 
-      # Before any npm step, because npm install may rewrite the lockfile.
       - name: Fingerprint the runtime this release needs
         id: runtime
         shell: bash
@@ -37,16 +37,14 @@ jobs:
           echo "node_version=$(tr -d '[:space:]' < apps/windows-agent/.node-version)" >> "$GITHUB_OUTPUT"
           echo "Runtime id: $RUNTIME_ID"
 
-      - name: Build path-filters package
-        working-directory: packages/path-filters
-        run: |
-          npm install --save-dev typescript@5
-          npx tsc
-          echo "path-filters built successfully"
-
       - name: Install dependencies
         working-directory: apps/windows-agent
-        run: npm install
+        run: npm ci
+
+      - name: Build path-filters package
+        working-directory: packages/path-filters
+        # The agent's locked TypeScript, so two builds of one commit match.
+        run: node ../../apps/windows-agent/node_modules/typescript/bin/tsc
 
       - name: Build TypeScript
         working-directory: apps/windows-agent
@@ -95,7 +93,17 @@ jobs:
           $nodeUrl = "https://nodejs.org/dist/$nodeVersion/node-$nodeVersion-win-x64.zip"
           Write-Host "Downloading Node.js $nodeVersion..."
           Invoke-WebRequest -Uri $nodeUrl -OutFile "node-win.zip"
-          Write-Host "Extracting..."
+          $zipName = "node-$nodeVersion-win-x64.zip"
+          $sums = (Invoke-WebRequest -UseBasicParsing "https://nodejs.org/dist/$nodeVersion/SHASUMS256.txt").Content
+          if ($sums -is [byte[]]) { $sums = [Text.Encoding]::UTF8.GetString($sums) }
+          $line = $sums -split "`n" | Where-Object { $_.Trim().EndsWith("  $zipName") }
+          $expected = ("$line" -split '\s+')[0]
+          $actual = (Get-FileHash "node-win.zip" -Algorithm SHA256).Hash
+          if ($expected -notmatch '^[0-9a-f]{64}$' -or $actual -ne $expected) {
+            Write-Error "Node.js download does not match its published checksum (expected '$expected', got '$actual')"
+            exit 1
+          }
+          Write-Host "Checksum verified. Extracting..."
           Expand-Archive "node-win.zip" -DestinationPath "node-extracted" -Force
           $nodePath = "node-extracted\node-$nodeVersion-win-x64\node.exe"
           if (!(Test-Path $nodePath)) {
@@ -104,6 +112,9 @@ jobs:
             exit 1
           }
           Copy-Item $nodePath -Destination "installer\node.exe"
+          $shipped = & "installer\node.exe" --version
+          Write-Host "Installer's node.exe reports $shipped"
+          if ($shipped -ne $nodeVersion) { Write-Error "Expected $nodeVersion"; exit 1 }
           Write-Host "node.exe copied to installer/"
 
       - name: Copy dist and node_modules to installer
