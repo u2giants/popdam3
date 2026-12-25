@@ -27,7 +27,7 @@ const coldLion = {
   property_name: "M",
 };
 
-const withList = { data: { value: { on: true, leave_alone: { LEFT12ALONE: "reason" } } }, error: null };
+const withList = { data: { value: { on: true, leave_alone: { LEFT12ALONE: { division: "reason", licensing: "reason" } } } }, error: null };
 let setting: unknown = withList;
 beforeEach(() => {
   setting = withList;
@@ -135,6 +135,19 @@ describe("files follow ColdLion", () => {
     const division = run(many, { ...coldLion, property_id: null });
     await division.result;
     expect(division.writes.map((write) => write.ids.length)).toEqual([25]);
+  });
+
+  it("holds only the listed part of an item", async () => {
+    setting = { data: { value: { on: true, leave_alone: { [file(1).sku as string]: { division: "reason" } } } }, error: null };
+    const byDivision = run([file(1)]);
+    await byDivision.result;
+    expect(byDivision.writes[0].updates).toMatchObject({ property_id: "minnie" });
+    expect(byDivision.writes[0].updates).not.toHaveProperty("division_code");
+    setting = { data: { value: { on: true, leave_alone: { [file(1).sku as string]: { licensing: "reason" } } } }, error: null };
+    const byLicensing = run([file(1)]);
+    await byLicensing.result;
+    expect(byLicensing.writes[0].updates).toHaveProperty("division_code");
+    expect(byLicensing.writes[0].updates).not.toHaveProperty("property_id");
   });
 
   it("refuses a cursor that is not a file id", () => {
