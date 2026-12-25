@@ -273,10 +273,10 @@ export function normalizeRebuildState(state: RebuildState | null): RebuildState 
 const LIVE_MEMBER_PAGE = 1000;
 
 export async function findEmptyGroupIds(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  client: { from: (t: string) => any },
+  untyped: { from: (t: string) => unknown },
   ids: string[],
 ): Promise<{ emptyIds: string[]; error?: unknown }> {
+  const client = untyped as Pick<DB, "from">;
   if (ids.length === 0) return { emptyIds: [] };
   const live = new Set<string>();
   let lastAssetId: string | null = null;

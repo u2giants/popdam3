@@ -9,16 +9,16 @@ export async function handleReprocessMetadata(
   edgeKey = config.supabaseSecretKey || config.supabaseServiceRoleKey,
 ): Promise<BatchResult> {
   const mode = op.params?.mode;
-  const fillMode = mode === "fill-missing-licensing" || mode === "follow-coldlion";
-  if (mode !== undefined && mode !== null && !fillMode) {
+  const keysetMode = mode === "fill-missing-licensing" || mode === "follow-coldlion";
+  if (mode !== undefined && mode !== null && !keysetMode) {
     return { ok: false, done: false, error: `Metadata reprocess failed: unknown mode ${String(mode)}` };
   }
-  if (!fillMode && typeof op.cursor === "string") {
-    // A UUID cursor belongs to fill mode; never silently restart a full pass at 0.
+  if (!keysetMode && typeof op.cursor === "string") {
+    // A UUID cursor belongs to a keyset mode; never silently restart a full pass at 0.
     return { ok: false, done: false, error: "Metadata reprocess failed: keyset cursor without a keyset mode" };
   }
   const offset = typeof op.cursor === "number" ? op.cursor : 0;
-  const payload: Record<string, unknown> = fillMode
+  const payload: Record<string, unknown> = keysetMode
     ? { action: "reprocess-asset-metadata", mode, after_id: typeof op.cursor === "string" ? op.cursor : null, batch_size: 25,
       ...(typeof op.params?.created_after === "string" ? { created_after: op.params.created_after } : {}) }
     : { action: "reprocess-asset-metadata", offset, batch_size: 25 };
@@ -55,6 +55,7 @@ export async function handleReprocessMetadata(
     nextOffset: typeof data.nextOffset === "number" || typeof data.nextOffset === "string" ? data.nextOffset : null,
     checked: Number(data.total ?? 0),
     updated: Number(data.updated ?? 0),
+    ...(data.files_updated !== undefined ? { files_updated: Number(data.files_updated) } : {}),
     unresolved_licensor: Number(data.unresolved_licensor ?? 0),
     unresolved_property: Number(data.unresolved_property ?? 0),
     total_count: Number(data.grand_total ?? 0),

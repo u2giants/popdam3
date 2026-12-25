@@ -22,6 +22,29 @@ read-when: using or tearing down the temp_status_watch licensor status log
 
 ---
 
+## The permanent history (popcre/shared-db#8412)
+
+`plm.licensing_status_history` (migration `20261226180100`) replaces this schema. Triggers on
+`core.licensor` and `core.property` write one row for every status change: the record, old value,
+new value, time and source. The August 2026 snapshot and every change logged here were copied in,
+with the counts asserted. The removal of `temp_status_watch` follows in its own migration.
+
+- **How long rows are kept:** permanently. There is no purge, and rows cannot be edited or deleted.
+- **Who can read it:** no application role. `ai_readonly_reader` reads everything except sign-in
+  ids, statements and caller-supplied text.
+- **It never stops a save.** If a row cannot be written, the save succeeds and the database log
+  gets a warning. This query finds a record whose last recorded status is not its real one, and
+  should return nothing:
+
+```sql
+select r.kind, r.id, r.status as status_now, h.new_status as last_recorded
+from (select 'licensor' as kind, id, status::text from core.licensor
+      union all select 'property', id, status::text from core.property) r
+left join lateral (select new_status from plm.licensing_status_history h
+                   where h.entity_id = r.id order by h.id desc limit 1) h on true
+where h.new_status is distinct from r.status;
+```
+
 ## What Albert asked for
 
 > "do the snapshot of all 256 statuses and keep a running record of changes in a table.
