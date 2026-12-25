@@ -6,15 +6,14 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { OP_LANES } from "../../../supabase/functions/_shared/operation-policy.js";
+import { OPERATIONS } from "../../../supabase/functions/_shared/operation-policy.js";
 import { dispatch } from "./operation-dispatch.js";
 import { mergeProgress } from "./operation-progress.js";
 import { isValidAutoResumeCursor } from "./operation-retry.js";
 import type { OpState } from "./types.js";
 
-const JOBS = Object.keys(OP_LANES);
+const JOBS = Object.keys(OPERATIONS);
 const ROW = "123e4567-e89b-42d3-a456-426614174000";
-const TAGGING = `ai1:2:${ROW}`;
 
 /** Jobs that store only the last batch's own fields. */
 const NO_COUNTER_RULE: Record<string, string> = {
@@ -22,14 +21,9 @@ const NO_COUNTER_RULE: Record<string, string> = {
   "sg-embed-search": "one batch that reports the queue; there is nothing to add up",
 };
 
-/** The position each job saves after a batch. */
+/** What each kind of saved position looks like. */
 const SAVED_POSITION: Record<string, number | string> = {
-  "ai-tag-untagged": TAGGING, "ai-tag-new": TAGGING, "ai-tag-all": TAGGING, "ai-tag-groups": TAGGING, "ai-tag-parallel": TAGGING,
-  "ai-tag-group-profiles": ROW, "shorten-item-descriptions": ROW, "reprocess-metadata": ROW, "backfill-sku-names": ROW,
-  "erp-enrichment": ROW, "erp-classify": ROW, "ai-tag-popsg": ROW, "rebuild-image-vectors": ROW,
-  "tag-popsg-files": ROW, "propagate-group-tags": ROW, "refresh-group-metadata": ROW, "cleanup-mega-group-tags": ROW,
-  "relink-orphaned-assets": ROW, "reconcile-style-group-stats": `counts:${ROW}`,
-  "ai-tag-bakeoff": 10, "rebuild-style-groups": 10, "rich-pdf-extract": 10, "embed-dam-search": 10, "sg-embed-search": 10,
+  count: 10, row: ROW, tagging: `ai1:2:${ROW}`, "row-or-folder": ROW, "stage-and-row": `counts:${ROW}`,
 };
 
 const NOT_LISTED = "saves a text position the resume rule does not list; reported on #2105";
@@ -62,11 +56,8 @@ test("every job has a handler", async (t) => {
   assert.deepEqual(JOBS.filter((_, i) => unknown[i]), []);
 });
 
-test("every job has a display name", async () => {
-  const constants = "../../../supabase/functions/_shared/operation-constants.js";
-  const { OP_NAMES } = await import(constants) as { OP_NAMES: Record<string, string> };
-  checkEvery("a display name", {}, job => Boolean(OP_NAMES[job]?.trim()));
-  assert.deepEqual(Object.keys(OP_NAMES).filter(job => !JOBS.includes(job)), []);
+test("every job has a display name", () => {
+  checkEvery("a display name", {}, job => Boolean(OPERATIONS[job].name?.trim()));
 });
 
 test("every job has a counter rule", () => {
@@ -76,6 +67,5 @@ test("every job has a counter rule", () => {
 });
 
 test("every job can resume from the position it saves", () => {
-  assert.deepEqual(Object.keys(SAVED_POSITION).sort(), [...JOBS].sort(), "add the new job's saved position");
-  checkEvery("a resume rule", NO_RESUME_RULE, job => isValidAutoResumeCursor(job, SAVED_POSITION[job]));
+  checkEvery("a resume rule", NO_RESUME_RULE, job => isValidAutoResumeCursor(job, SAVED_POSITION[OPERATIONS[job].position]));
 });
