@@ -448,6 +448,22 @@ Answer A, as he was shown it: "Yes. Each item keeps one real product type, with 
 
 **The "POP internal product name" is the Core Product Type, not a separate field (Settled, Albert Hazan, December 25, 2026, about 2:45 PM EST, answer to question 160):** "i guess you're right, Core Product Type is POP's internal name for it". No sixth name field is added.
 
+#### The Core Product Type includes the embellishment — Settled, owner ruling by Albert Hazan, 2026-12-25
+
+Albert's words, about 3:42 PM EST, answering question 159:
+
+> "we need to change the strategy and this needs to be documented. since we're separating customs product type from core product type, we need to include embellishment in the (pop internal) Core Product Type. so for example "Framed Flush Mount MDF W High Gloss One Piece Group Image Map Background 6x36"" (BRG631P1P01)"" needs to be "Flush mount framed MDF wall art Hi Gloss", not "Flush mount framed MDF wall art". The Customs Product Type would be "framed MDF wall art" - because those are the details that are relevant for customs purposes."
+
+| Name | His example for item BRG631P1P01 |
+|---|---|
+| Core Product Type (internal) | Flush mount framed MDF wall art Hi Gloss |
+| Customs Core Product Type | framed MDF wall art |
+
+- The embellishment is part of the internal Core Product Type name. This replaces the 2026-11-27 line that kept finishes and embellishments out of it.
+- The Customs name keeps only the details that matter for customs. In his example both the embellishment and "flush mount" drop out.
+- His example shows the wording he wants. It does not change who approves: Sourcing approves Customs names, and the named approvers approve Core Product Types.
+- **Not settled yet:** how the approved types without an embellishment are changed; how the separate embellishment choice in the Item Description builder works now, so that the embellishment is not printed twice; and whether every embellished type needs a Customs name. A separate session works on these.
+
 **When a Customs name is needed:** only where the internal name is not usable for customs.
 
 - **Not needed:** the internal name is enough for the HTS AI classification. Albert's example is "nonwoven storage cube", which he said is "(probably)" enough.
@@ -498,7 +514,7 @@ Work issue: popcre/designflow-item-master#194. Built and running on the sandbox 
 **Settled later (Albert, 2026-11-25 to 2026-11-27):**
 - Every item-creation path uses the builder, including the PDF item-sheet upload (2026-11-26); the signed-sheet exemption was withdrawn.
 - In a description the product type is one unbroken span and the artwork is one unbroken span; a type is never pieced together from two places (2026-11-25).
-- Core product types serve two purposes: internal grouping and reporting, and customs (HTS) lookup. Finishes and embellishments stay out of the type name (2026-11-27).
+- Core product types serve two purposes: internal grouping and reporting, and customs (HTS) lookup. ~~Finishes and embellishments stay out of the type name (2026-11-27).~~ Replaced on 2026-12-25: [the Core Product Type includes the embellishment](#the-core-product-type-includes-the-embellishment--settled-owner-ruling-by-albert-hazan-2026-12-25).
 - No core product type exists without a material. When the description leaves it out, the item's tech pack is read; if that does not state it either, the item is held, never given a material-less type (2026-11-27).
 
 **Settled (Albert, 2026-11-09 to 2026-11-12):**
