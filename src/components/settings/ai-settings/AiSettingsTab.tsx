@@ -2,6 +2,7 @@ import { ExternalLink, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SubTabBar } from "@/pages/settings/SettingsNav";
 import { PopAdminEmbed } from "@/components/settings/PopAdminEmbed";
+import { ConfigLoadError } from "@/components/settings/ConfigLoadError";
 import { AiSettingsGeneralTab } from "./AiSettingsGeneralTab";
 import { useAiSettingsData } from "./useAiSettingsData";
 
@@ -56,16 +57,16 @@ export default function AiSettingsTab({
         onChange={(id) => onSubTabChange(id as AiSettingsSubTab)}
       />
 
-      {data.configError ? (
-        <p className="text-xs text-destructive">
-          Could not load AI configuration: {(data.configError as Error).message}
-        </p>
+      {data.configError && !data.configLoaded ? (
+        <ConfigLoadError what="the AI settings" error={data.configError as Error} onRetry={data.retryConfig} />
       ) : null}
 
       {activeSubTab === "general" && (
         <AiSettingsGeneralTab
           configLoaded={data.configLoaded}
+          configFailed={!!data.configError && !data.configLoaded}
           openAiDirect={data.openAiDirect}
+          openAiRouteUpdatedAt={data.openAiRouteUpdatedAt}
         />
       )}
 

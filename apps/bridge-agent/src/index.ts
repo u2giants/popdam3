@@ -1815,21 +1815,26 @@ async function main() {
   process.on("SIGTERM", () => { shutdown("SIGTERM").catch(() => process.exit(0)); });
   process.on("SIGINT",  () => { shutdown("SIGINT").catch(() => process.exit(0)); });
 
-  // Safety nets: a fault in a background job (e.g. the PDF backfill loop) must NOT take down
-  // the whole agent — scanning + heartbeat have to keep running. An unhandled rejection here
-  // previously crash-looped this agent (exit 1) on every backfill trigger.
-  process.on("unhandledRejection", (reason) => {
-    logger.error("Unhandled promise rejection (kept alive)", {
-      error: reason instanceof Error ? reason.message : String(reason),
-    });
-  });
-  process.on("uncaughtException", (err) => {
-    logger.error("Uncaught exception (kept alive)", { error: err.message, stack: err.stack });
-  });
-
   // 5. Ready
   logger.info("Agent ready");
 }
+
+// ── Global error handlers ────────────────────────────────────────
+
+// A rejected promise is one failed background job: it must not take down scanning and
+// the heartbeat. Exiting on these crash-looped this agent in June 2026.
+process.on("unhandledRejection", (reason) => {
+  logger.error("Unhandled promise rejection (kept alive)", {
+    error: reason instanceof Error ? reason.message : String(reason),
+    stack: reason instanceof Error ? reason.stack : undefined,
+  });
+});
+// After an uncaught exception the program may be in any state. Docker or the tenant
+// supervisor starts it again. On Linux the log line is written before the exit.
+process.on("uncaughtException", (err) => {
+  logger.error("Uncaught exception; restarting", { error: err?.message ?? String(err), stack: err?.stack });
+  process.exit(1);
+});
 
 // ── Multi-tenant entry: if TENANTS env is set and we are NOT a child, run supervisor ──
 import { parseTenants, runSupervisor } from "./tenant-supervisor.js";

@@ -1,7 +1,7 @@
 ---
 summary: Issue 2034 plan, medium severity security finding. Verify identity properly in the Authentik sign-in endpoint. Read its STATUS first.
 kind: plan
-status: open
+status: done
 read-when: Implementing issue 2034, or changing the code its section 5 names
 ---
 
@@ -28,7 +28,7 @@ A fresh session starts at the first open row.
 | 3 | Require a verified email and link by id | ✅ done | lead-only | `index.test.ts` beside the endpoint; a new person also needs a pending invitation (section 11) |
 | 4 | Link the existing Authentik accounts | ✅ nothing to do | lead-only | 0 of 53 accounts use the `authentik` provider, so no script was written |
 | 5 | Add a nonce | ✅ done | helper-ok | `src/lib/authentik.test.ts`; Authentik gets the hash, the endpoint gets the original |
-| 6 | Prove it live | ⬜ open | lead-only | [Deployed](https://github.com/u2giants/popdam3/issues/2034#issuecomment-8047120618) and the setting is absent in production; a live request confirming the 403 is still to be made |
+| 6 | Prove it live | ✅ done | lead-only | [Live 403](https://github.com/u2giants/popdam3/issues/2034#issuecomment-8052163837) on December 24, 2026 at 8:28 PM EST: "Authentik sign-in is turned off." A full Authentik sign-in was not tested, because the route is off |
 
 **Owner ruling, Albert Hazan, December 24, 2026 (after steps 1 to 5 shipped):** "authentik has been mothballed until further notice. right now everything uses M365 SSO and we're going to keep it that way for the foreseeable future." The code stays and the switch stays off. Where this plan says the route is kept available for compatibility, the ruling replaces that.
 
@@ -195,11 +195,11 @@ Not verified: whether anyone can register in Authentik or change their own email
 
 **Done when:**
 
-- [ ] No sign-in token can be created for an account that is not linked to the token's subject.
-- [ ] `docs/AUTHENTICATION.md` describes the setting and the linking rule.
-- [ ] Tests in section 10 are added and CI is green on the pull request, which is committed, pushed and merged through the normal path.
-- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
-- [ ] This STATUS table and any guide the change makes stale are updated.
+- [x] No sign-in token can be created for an account that is not linked to the token's subject.
+- [x] `docs/AUTHENTICATION.md` describes the setting and the linking rule.
+- [x] Tests in section 10 are added and CI is green on the pull request, which is committed, pushed and merged through the normal path.
+- [x] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
+- [x] This STATUS table and any guide the change makes stale are updated.
 
 **Risks:** Someone who still uses this route could be refused. Steps 1 and 4 find and link them first, and Microsoft sign-in stays available.
 

@@ -7,7 +7,7 @@
  *   3. Process batches until done or user stops
  *   4. Sleep WORKER_POLL_INTERVAL_MS, repeat
  *
- * Handles graceful shutdown on SIGTERM/SIGINT.
+ * On SIGTERM or SIGINT it finishes and saves the batch in progress, then exits.
  */
 
 import { config } from "./config.js";
@@ -18,17 +18,15 @@ import { tick } from "./operation-loop.js";
 import { maybeEmbedPendingSearchDocuments } from "./handlers/embed-search.js";
 import { maybeAutoStartErpClassify } from "./handlers/erp-auto-classify.js";
 import { withDependencyTimeout } from "./bounded-dependency.js";
-import { maybeWriteWorkerHeartbeat, startHeartbeatTimer } from "./worker-heartbeat.js";
+import { saveHeldAcknowledgements } from "./operation-submission.js";
+import { isStopping, requestStop, sleepUnlessStopping } from "./shutdown.js";
+import { waitForPreviousWorker } from "./worker-handover.js";
+import { maybeWriteWorkerHeartbeat, reportWorkerStopped, startHeartbeatTimer } from "./worker-heartbeat.js";
 import { refreshSharedAiConfig, SHARED_AI_CONFIG_REFRESH_MS } from "./shared-ai-config.js";
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-let running = true;
 
 function shutdown(signal: string) {
   logger.info("worker: shutdown signal received", { signal });
-  running = false;
-  heartbeatTimer.stop();
+  requestStop();
 }
 
 process.on("SIGTERM", () => shutdown("SIGTERM"));
@@ -49,11 +47,6 @@ process.on("uncaughtException", (err) => {
   });
 });
 
-// A bulk operation runs inline inside tick(), so the loop-top heartbeat write
-// can stay unwritten for the whole operation and trip the 5-minute production
-// canary (#836). Keep the heartbeat fresh on an independent timer instead.
-const heartbeatTimer = startHeartbeatTimer();
-
 async function main() {
   logger.info("worker: starting", {
     supabase_url: config.supabaseUrl,
@@ -72,6 +65,17 @@ async function main() {
     logger.error("worker: Supabase connection failed", { error: pingErr.message });
     process.exit(1);
   }
+  // Until the previous worker has left, the heartbeat record is its record.
+  await waitForPreviousWorker();
+  if (isStopping()) {
+    logger.info("worker: shutdown complete");
+    process.exit(0);
+  }
+  // A bulk operation runs inline inside tick(), so the loop-top heartbeat write
+  // can stay unwritten for the whole operation and trip the 5-minute production
+  // canary (#836). Keep the heartbeat fresh on an independent timer instead. It
+  // keeps running while the last batch finishes, so the next worker keeps waiting.
+  const heartbeatTimer = startHeartbeatTimer();
   logger.info("worker: connected to Supabase — polling loop started");
   await withDependencyTimeout("worker shared AI config warmup", refreshSharedAiConfig()).catch(() => null);
   const sharedAiRefreshTimer = setInterval(() => {
@@ -80,10 +84,11 @@ async function main() {
   sharedAiRefreshTimer.unref();
   await withDependencyTimeout("worker heartbeat", maybeWriteWorkerHeartbeat());
 
-  while (running) {
+  while (!isStopping()) {
     try {
       await withDependencyTimeout("worker heartbeat", maybeWriteWorkerHeartbeat());
       await tick();
+      if (isStopping()) break;
       await withDependencyTimeout("search embedding maintenance", maybeEmbedPendingSearchDocuments());
       await withDependencyTimeout("ERP auto-classify check", maybeAutoStartErpClassify());
     } catch (e) {
@@ -92,12 +97,18 @@ async function main() {
         stack: e instanceof Error ? e.stack : undefined,
       });
     }
-    await sleep(config.pollIntervalMs);
+    await sleepUnlessStopping(config.pollIntervalMs);
   }
 
   flushOpenRouterCallLog(Date.now(), true);
   await withDependencyTimeout("provider health flush", flushProviderHealth()).catch(() => undefined);
+  await saveHeldAcknowledgements().catch((e) => logger.error("worker: held acknowledgement save failed", { error: String(e) }));
+  heartbeatTimer.stop();
+  await withDependencyTimeout("worker stopped report", reportWorkerStopped())
+    .catch((e) => logger.warn("worker: stopped report failed; the next worker waits until this one has been silent", { error: String(e) }));
   logger.info("worker: shutdown complete");
+  // Abandoned work may still hold the process open past the drain time.
+  process.exit(0);
 }
 
 main().catch((e) => {

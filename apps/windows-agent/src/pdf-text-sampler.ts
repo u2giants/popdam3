@@ -24,6 +24,7 @@
 import { readFile, stat } from "node:fs/promises";
 import { resolveUnderRoot } from "./common/path-containment.js";
 import { logger } from "./common/logger.js";
+import { openOcrWorker } from "./common/ocr-worker.js";
 import * as api from "./api-client";
 import { uploadPdfPage } from "./uploader";
 import { indraPython, ocrPngWithIndra, ocrPngsWithIndra } from "./common/indra-ocr.js";
@@ -235,7 +236,7 @@ async function processSinglePdf(
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const tesseractLib: any = await dynamicImport("tesseract.js").catch(() => null);
         if (!tesseractLib) throw new Error("tesseract.js not installed");
-        const worker = await tesseractLib.createWorker("eng");
+        const worker = await openOcrWorker<any>(tesseractLib.createWorker);
         const ocrResult = await worker.recognize(pngBuffer).finally(() => worker.terminate());
         ocrText = (ocrResult.data.text as string).trim();
         ocrEngine = "tesseract";

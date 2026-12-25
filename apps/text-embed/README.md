@@ -30,7 +30,9 @@ same stamp.
 | `POST /embed-text` | `{text}` (1–8000 characters) | `{ok, dim, model, vector[768], took_ms}` |
 | `POST /embed-text-batch` | `{texts: [up to 16, each 1–8000 characters]}` | `{ok, dim, model, vectors[768][], text_dim, text_model, text_vectors[1024][], took_ms}` |
 
-The batch route omits the three text-meaning fields when Qwen fails or is too slow.
+The batch route omits the three text-meaning fields when Qwen fails or takes more
+than about 3 seconds, and adds `text_error`: `failed` or `timeout`. `dam-search-ai`
+logs that reason with the time taken.
 
 A running service always has both models (#2190). If Qwen cannot load, that worker
 logs `Text-meaning model ... failed to load` and exits; Uvicorn starts it again.

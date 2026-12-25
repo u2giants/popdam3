@@ -146,7 +146,7 @@ describe("sentinel clean-up", () => {
     }],
   });
 
-  it.each([["upsert", "scanner_ai_ignores"], ["insert", "admin_config"], ["update", "assets"]] as const)(
+  it.each([["upsert", "scanner_ai_ignores"], ["insert", "admin_config"], ["insert", "ai_sentinel_cleanup_log"], ["update", "assets"]] as const)(
     "finishes on a repeat after a failed %s on %s",
     async (op, table) => {
       const db = database(tables()).fail(op, table);

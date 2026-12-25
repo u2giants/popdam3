@@ -21,12 +21,12 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Refuse to start half-working | ⬜ open | lead-only | none yet |
-| 2 | Say why the meaning numbers are missing | ⬜ open | helper-ok | none yet |
-| 3 | Check a release before calling it done | ⬜ open | lead-only | none yet |
-| 4 | Raise an alarm when search is down | ⬜ open | helper-ok | none yet |
-| 5 | Find out why some searches fail | ⬜ open | lead-only | none yet |
-| 6 | Prove it live | ⬜ open | lead-only | none yet |
+| 1 | Refuse to start half-working | ✅ done | lead-only | 2230 (182f8708), live December 24, 2026 |
+| 2 | Say why the meaning numbers are missing | ✅ done | helper-ok | 2234 (c7256ada) and 2233 (366969a4), live December 24, 2026 |
+| 3 | Check a release before calling it done | ✅ done | lead-only | 2230; release runs 51697901888 and 51702685797 checked the live commit |
+| 4 | Raise an alarm when search is down | ✅ done | helper-ok | 2231 (ffab6307) and 2245 (1aa0325e); scheduled run 51704259493 and release-started run 51711425918 passed. The failing case is proven by tests |
+| 5 | Find out why some searches fail | ⬜ open: count the logged reasons on December 31, 2026, by 7:50 PM EST | lead-only | early finding: timeouts, inferred from timing. Logs are kept 7 days; the query is on the issue |
+| 6 | Prove it live | ✅ done | lead-only | live proof comment on the issue, December 24, 2026 |
 
 - [ ] live proof
 
@@ -194,13 +194,13 @@ On December 24, 2026 the owner asked for a review of this repository against cur
 
 **Done when:**
 
-- [ ] The service cannot run with one model in production.
-- [ ] A release is checked against the live commit.
-- [ ] The live check notices when typed search is down.
+- [x] The service cannot run with one model in production.
+- [x] A release is checked against the live commit.
+- [x] The live check notices when typed search is down.
 - [ ] The reason for today's failed searches is recorded.
-- [ ] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
-- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
-- [ ] This STATUS table and any guide the change makes stale are updated.
+- [x] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
+- [x] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
+- [x] This STATUS table and any guide the change makes stale are updated.
 
 **Risks:** If Qwen3 cannot load, picture-word search stops too. With meaning switched on, those searches already fail today.
 
