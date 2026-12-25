@@ -7,6 +7,7 @@ const { call } = vi.hoisted(() => ({ call: vi.fn() }));
 vi.mock("@/hooks/useAdminApi", () => ({ useAdminApi: () => ({ call }) }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
+import { toast } from "sonner";
 import { FolderManager, SpacesConfigSettings } from "@/components/settings/worker-management/SpacesAndFolders";
 import { AutoScanSettings, DateCutoffSettings, ImageOutputSettings } from "@/components/settings/worker-management/ScanAndOutputSettings";
 import { PollingConfig, ResourceGuardSettings } from "@/components/settings/worker-management/ResourceAndPolling";
@@ -27,6 +28,8 @@ interface SettingsScreen {
   stored: Record<string, unknown>;
   /** Performs one ordinary save. */
   save: () => void;
+  /** True when the Save button shows even without unsaved edits. */
+  alwaysOffersSave?: boolean;
   /** Exactly what that save must send. */
   sent: Record<string, unknown>;
 }
@@ -151,6 +154,7 @@ const SCREENS: SettingsScreen[] = [
     ui: <WindowsAgentSetup />,
     what: "the NAS settings",
     buttons: [/Save NAS Settings/],
+    alwaysOffersSave: true,
     present: [/Generate Install Token/, /Send Test Job/],
     stored: {
       WINDOWS_AGENT_NAS_HOST: "\\\\nas.example.test",
@@ -176,6 +180,7 @@ const SCREENS: SettingsScreen[] = [
     name: "AiTaggingInstructionsSection",
     ui: <AiTaggingInstructionsSection />,
     what: "the tagging instructions",
+    alwaysOffersSave: true,
     buttons: [/Save Instructions/],
     stored: { TAGGING_INSTRUCTIONS: "Stored note: SKU hints" },
     save: () => {
@@ -191,21 +196,27 @@ function show(ui: ReactElement) {
   return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
 }
 
+const LOADED = "2026-12-24T10:00:00+00:00";
 const answer = (stored: Record<string, unknown>) => ({
   ok: true,
   config: Object.fromEntries(
-    Object.entries(stored).map(([key, value]) => [key, { value, updated_at: "2026-12-24T10:00:00+00:00" }]),
+    Object.entries(stored).map(([key, value]) => [key, { value, updated_at: LOADED }]),
   ),
 });
+/** Save buttons that appear only while there are unsaved edits. */
+const draftButtons = (buttons: RegExp[]) => buttons.filter((name) => name.source.startsWith("Save"));
 const saves = () => call.mock.calls.filter(([action]) => action === "set-config");
 
 beforeAll(() => {
   // The slider and switch controls measure themselves; jsdom has no ResizeObserver.
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
 });
-beforeEach(() => { call.mockReset(); });
+beforeEach(() => {
+  call.mockReset();
+  vi.mocked(toast.error).mockClear();
+});
 
-describe.each(SCREENS)("$name", ({ ui, what, buttons, present, stored, save, sent }) => {
+describe.each(SCREENS)("$name", ({ ui, what, buttons, present, stored, save, sent, alwaysOffersSave }) => {
   it("offers no way to save after a failed load, and recovers on Retry", async () => {
     let failing = true;
     call.mockImplementation(async (action: string) => {
@@ -239,7 +250,28 @@ describe.each(SCREENS)("$name", ({ ui, what, buttons, present, stored, save, sen
     await waitFor(() => expect(screen.queryByText("Loading...")).not.toBeInTheDocument());
     save();
     await waitFor(() => expect(saves()).toHaveLength(1));
-    expect(saves()[0][1]).toEqual({ entries: sent });
+    expect(saves()[0][1]).toEqual({
+      entries: sent,
+      expected_updated_at: Object.fromEntries(Object.keys(sent).map((key) => [key, LOADED])),
+    });
+  });
+
+  it("shows the current values and sends nothing more when someone else saved first", async () => {
+    call.mockImplementation(async (action: string) => {
+      if (action === "get-config") return answer(stored);
+      if (action === "set-config") throw new Error("[409] Someone changed this setting");
+      return { ok: true };
+    });
+    show(ui);
+    await waitFor(() => expect(screen.queryByText("Loading...")).not.toBeInTheDocument());
+    const loads = () => call.mock.calls.filter(([action, body]) => action === "get-config" && body.keys.includes(Object.keys(sent)[0])).length;
+    const before = loads();
+    save();
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringContaining("Someone else changed this setting")));
+    expect(loads()).toBe(before + 1);
+    expect(saves()).toHaveLength(1);
+    // The form restarted from the stored values: only forms that always offer Save still do.
+    if (!alwaysOffersSave) for (const name of draftButtons(buttons)) expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
   });
 });
 
