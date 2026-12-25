@@ -505,7 +505,7 @@ Every settings tab that can start a bulk job uses a `requestOp` function before 
 
 ### `isQueued` in disabled checks
 
-Operation buttons are disabled when `anyActive = isActive || isQueued` (for each relevant op). `isActive` = `status === "running"`, `isQueued` = `status === "queued"`. Both must be checked because after clicking a button, the job enters `"queued"` status for up to 60 seconds before pg_cron promotes it to `"running"`. Without the `isQueued` check there is a window where a second button can be clicked, launching two conflicting jobs simultaneously.
+Operation buttons are disabled when `anyActive = isActive || isQueued` (for each relevant op). `isActive` = `status === "running"`, `isQueued` = `status === "queued"`. Both must be checked because after clicking a button, the job can stay in `"queued"` status until the Railway worker promotes it to `"running"`. Without the `isQueued` check there is a window where a second button can be clicked, launching two conflicting jobs simultaneously.
 
 ### Where conflict detection lives
 
@@ -513,8 +513,8 @@ Operation buttons are disabled when `anyActive = isActive || isQueued` (for each
 |----------|---------------|--------------------------|
 | `AiTaggingTab.tsx` → `requestOp` | Same-lane + cross-lane (running or queued) | Shows ConflictDialog with Queue option |
 | `OperationsTab.tsx` → `requestOp` | Same-lane + cross-lane (running or queued) | Shows ConflictDialog with Queue option |
-| `bulk-job-runner` queue promotion | Cross-lane (running only) | Defers — retries next pg_cron tick |
-| `bulk-job-runner` auto-resume | Cross-lane (running only) | Defers — retries next pg_cron tick |
+| Railway worker queue promotion (`operation-schedule.ts`) | Cross-lane (running only) | Defers — retries on the next poll |
+| Railway worker auto-resume (`operation-schedule.ts`) | Cross-lane (running only) | Defers — retries on the next poll |
 | `admin-api` `update-bulk-op` | Cross-lane (running only) | Returns HTTP 409 |
 
 See `docs/BULK_JOBS.md` for the full conflict map and enforcement details.

@@ -32,7 +32,7 @@ Located in `src/`. Built with Vite 5, React 18, Tailwind CSS, Shadcn/UI, and Tan
 
 PostgreSQL with extensions `pg_cron`, `pg_net`, `pg_trgm`, `pgcrypto`, `pgsodium`/Vault. Schema changes are managed in canonical `u2giants/shared-db` via timestamped migration files under `shared-db/supabase/migrations/` and the shared-db preview-first workflow. This repo deploys Supabase edge functions only; it must not run `supabase db push`.
 
-Twelve deployed Deno edge functions (see Key Edge Functions section). Functions that require CORS preflight have `verify_jwt = false` in `supabase/config.toml`; JWT verification is done inside the function body. Shared code lives in `supabase/functions/_shared/`.
+The Deno edge functions are listed in the Key Edge Functions section. Functions that require CORS preflight have `verify_jwt = false` in `supabase/config.toml`; JWT verification is done inside the function body. Shared code lives in `supabase/functions/_shared/`.
 
 A supabase-js call never throws, it returns data and error. Wrap a call whose result chooses an outcome in rowOrThrow, okOrThrow or countOrThrow from supabase/functions/_shared/db-result.ts (the worker has its own copy), or write a comment that says why the error may be ignored. scripts/check-dropped-db-errors.mjs lists the calls that do neither. Send at most 100 ids in one filter, because a request address over 8 KB is refused.
 
@@ -82,13 +82,10 @@ Located in `apps/popdam-helper/`. An Electron desktop application (built with el
 6. The `trg_compute_primary_sort_tier` trigger assigns a cover tier on every insert/update. The `trg_sync_primary_on_thumbnail` trigger (fires on INSERT and UPDATE) updates `style_groups.primary_asset_id` when a thumbnail is set.
 7. Bridge agent calls `POST /agent/scan-progress` throughout and reports completion.
 
-### 2. ERP Sync
+### 2. ERP Items
 
-1. `erp-sync` edge function is triggered from Settings → ERP Enrichment (full or incremental sync).
-2. Fetches from `https://api.item.designflow.app/lib/getApiAllItems` (incremental: watermark from `ERP_LAST_SYNC_DATE`; full: all items).
-3. Normalizes field values through `supabase/functions/_shared/mg-codes.ts` (reverse-lookup: API description → single-char MG code). Unknown descriptions are stored as `null` code + raw value in `raw_mg_fields` jsonb.
-4. Upserts rows into `erp_items_current` (one row per `external_id`), snapshots to `erp_items_raw`, records run metadata in `erp_sync_runs`.
-5. The Railway worker's `erp-enrichment` handler runs separately: reads `erp_items_current` in batches of 100, matches style numbers to `style_groups`/`assets`, writes ERP metadata. Guard: only uses `mg_category` to set `product_category` when `erp_updated_at >= 2025-05-10` (pre-cutoff items fall through to AI classification).
+1. ColdLion is the item master. PopDAM reads items from the shared database view `api.plm_item_list` (`apps/worker/src/canonical-erp-items.ts`, `supabase/functions/_shared/canonical-erp-items.ts`). It does not fetch them itself; the old `erp-sync` function was retired on September 6, 2026.
+2. The Railway worker's `erp-enrichment` handler (`apps/worker/src/handlers/erp.ts`) matches items to `style_groups` and `assets` by SKU and writes the ERP metadata. Guard: it uses `mg_category` to set `product_category` only when `erp_updated_at >= 2025-05-10` (older items fall through to AI classification).
 
 ### 3. Sibling Scan
 
@@ -101,7 +98,7 @@ Located in `apps/popdam-helper/`. An Electron desktop application (built with el
 ### 4. AI Classification
 
 1. Admin triggers "Classify Now" from Settings → ERP Enrichment → uses the persistent-operation Start button → writes `erp-classify` op to `admin_config.BULK_OPERATIONS`.
-2. Railway worker's `erp-classify` handler reads `erp_items_current` records lacking `product_category`, batches them, and calls OpenRouter (model chosen in the POP Admin Portal).
+2. Railway worker's `erp-classify` handler reads `api.plm_item_list` items that need a category, batches them, and calls OpenRouter (model chosen in the POP Admin Portal).
 3. AI returns category + confidence. Items with confidence ≥ 0.65 get status `auto_applied`; below threshold get `pending`.
 4. Results inserted into `product_category_predictions`.
 5. Human reviews pending predictions in ERP Items Browser or Review Queue. Approved predictions are pushed to `style_groups.product_category` and `assets.product_category` via "Apply ERP Enrichment" (`erp-enrichment` worker op).
@@ -117,7 +114,7 @@ The PopDAM library search uses indexed database RPCs before applying the normal 
 
 The current search foundation adds `dam_search_documents`, a flattened document table with a stored generated `tsvector`, trigram indexes for SKU/path-style substring fields, `pg_stat_statements`/`index_advisor` support, and optional pgvector embeddings. `search_assets_full_text` and `search_style_groups_full_text` remain compatibility wrappers over the new document search RPC. The frontend caps the RPC handoff at 500 IDs and still uses that capped indexed result set for broad matches. If the RPC times out or is missing during a deploy ordering mismatch, it falls back to the older metadata substring search. This preserves SKU-prefix behavior such as `3fz` matching `3FZ93DYEC01`, while making narrower tech-pack/licensor-sheet text queries searchable through the extracted PDF text index.
 
-Search documents now include active asset tags, active Style Group tags, and canonical character names through shared-db migration `20260825082910`; candidate/rejected tags are excluded. Embeddings use exclusive expiring database leases: the Railway worker claims, the edge runtime generates a 384-dimension `gte-small` vector only for the supplied lease, and the database accepts the result only when lease token and content hash still match. `SEARCH_MODE=keyword` remains the safe default until the authorization-safe filtered ranked contract and production rollout gates are complete.
+Search documents now include active asset tags, active Style Group tags, and canonical character names through shared-db migration `20260825082910`; candidate/rejected tags are excluded. Meaning-based search uses two kinds of vector: SigLIP2 picture vectors (768 numbers), the one settled picture model for PopDAM and PopSG ([decision](decisions/2026-10-23-one-embedding-mechanism-siglip2.md)), and Qwen3 text-meaning vectors (1024 numbers, #1037). `apps/text-embed` turns the typed words into both, and `dam-search-ai` runs the search. The older 384-number `gte-small` text vectors are retired.
 
 See `docs/SEARCH_PERFORMANCE.md` for the search monitoring and embedding runbook.
 
@@ -132,9 +129,8 @@ See `docs/SEARCH_PERFORMANCE.md` for the search monitoring and embedding runbook
 | `asset_tags` | Normalized tag rows; `source` is `'manual'` or `'ai'` |
 | `asset_characters` | Character associations for assets |
 | `asset_path_history` | Records path changes for move detection |
-| `erp_items_current` | Latest normalized ERP row per `external_id`; `mg01_code`–`mg06_code`, `raw_mg_fields` jsonb |
-| `erp_items_raw` | Immutable ERP API response snapshots |
-| `erp_sync_runs` | ERP sync run metadata and status |
+| `api.plm_item_list` | View of the ColdLion item master; the source for ERP enrichment and classification |
+| `erp_items_current`, `erp_items_raw`, `erp_sync_runs` | Frozen tables from the retired DesignFlow item feed (last sync May 21, 2026) |
 | `product_category_predictions` | AI classification proposals; statuses: `pending`, `auto_applied`, `approved`, `rejected`, `unclassifiable` |
 | `admin_config` | Key/value config and lightweight job queue. Keys include `BULK_OPERATIONS`, `SCAN_REQUEST`, `SPACES_CONFIG`, `OPENROUTER_API_KEY`, `BRIDGE_LATEST_BUILD` |
 | `agent_registrations` | Registered agents; hashed keys, last heartbeat timestamp |
@@ -171,19 +167,21 @@ RPCs. Product facts are read from Master Data through the canonical
 
 ## Key Edge Functions
 
+One row per folder in `supabase/functions/` (except `_shared`). `src/test/edge-function-guide.test.ts` compares the two. Removed functions are described in [idiosyncrasies.md](idiosyncrasies.md#three-edge-functions-were-removed-ai-tag-bulk-job-runner-erp-sync).
+
 | Function | Purpose |
 |----------|---------|
-| `admin-api` | Admin control plane (~1,300 lines). Routes for scan management, render queue, agent management, ERP enrichment, tag propagation, PDF backfill, diagnostics, TIFF pipeline, sibling scan, user/invitation management. Auth: user JWT + admin role, or service role key as Bearer. |
-| `agent-api` | Bridge and Windows agent communication (~4,100 lines). Routes include `heartbeat`, `ingest`, `check-changed`, `scan-progress`, checkpoint routes, render queue routes, TIFF/hygiene/sibling-scan routes, PDF backfill/text-sample routes, style-guide crawl, and check-in verification. Auth: `x-agent-key` header. |
-| `helper-api` | Checkout/checkin workflow for the Electron desktop helper. Auth: user JWT. |
-| `erp-sync` | Fetches from the DesignFlow ERP API and upserts into `erp_items_current` / `erp_items_raw`. |
-| `ai-tag` | Legacy AI tagging; currently used mainly for PDF text extraction via Google Gemini direct. |
+| `admin-api` | Admin control plane. Routes for scan management, render queue, agent management, ERP enrichment, group metadata refresh, PDF backfill, diagnostics, TIFF pipeline, sibling scan, user/invitation management. Auth: user JWT + admin role, or service role key as Bearer. |
+| `agent-api` | Bridge and Windows agent communication. Routes include `heartbeat`, `ingest`, `check-changed`, `scan-progress`, checkpoint routes, render queue routes, TIFF/hygiene/sibling-scan routes, PDF backfill/text-sample routes, style-guide crawl, and check-in verification. Auth: `x-agent-key` header. |
 | `authenticate-with-authentik` | Mothballed by owner ruling (December 24, 2026) and switched off: answers 403. Microsoft 365 is the company single sign-on. See [AUTHENTICATION.md](AUTHENTICATION.md). |
-| `bulk-job-runner` | No-op stub. Returns `{ ok: true, message: "replaced by railway worker" }`. The pg_cron schedule that called this was removed in migration `20260322000000`. |
+| `bulk-operation-alert` | Receives a bulk operation's final failure from the Railway worker and emails it through Brevo. Auth: shared secret. |
+| `dam-search-ai` | Library and PopSG search: turns typed words into vectors through `apps/text-embed` and runs the combined word and meaning search. |
+| `export-sql-dump` | Chunked SQL INSERT export of PopDAM table data for backups. |
+| `export-table` | Exports large tables as CSV, in pages. Auth: admin JWT or service role key. |
+| `export-thumbnail-manifest` | Exports a CSV of asset thumbnail URLs. Auth: admin JWT or service role key. |
+| `helper-api` | Checkout/checkin workflow for the Electron desktop helper. Auth: user JWT. |
+| `image-similarity` | Find by picture: queues the uploaded image for the GPU service, then runs the similarity search as the signed-in user. |
 | `send-invite-email` | Sends invitation emails via Brevo transactional email. |
-| `export-sql-dump` | Chunked SQL INSERT export for table data. |
-| `export-table` | CSV/JSON table data export. |
-| `export-thumbnail-manifest` | Exports a CSV of asset thumbnail URLs. |
 | `verify-app-access` | Checks whether a user has access to a given app (`popdam` or `styleguides`). |
 
 ---
@@ -222,7 +220,6 @@ PopSG once had its own Supabase project (`eeueczxhezfhyrhdmidg`); that `supabase
 | **OpenRouter / Anthropic** | AI inference. OpenRouter (`OPENROUTER_API_KEY`) is the preferred provider; `ANTHROPIC_API_KEY` and `GOOGLE_AI_API_KEY` are fallbacks. Used by the Railway worker for ERP category classification, production Image Tagging, and Vision Bake-Off. The bridge agent's PDF text extraction uses a vision model via OpenRouter as a last-resort fallback after MuPDF + OCR. |
 | **Coolify** | Container orchestration on VPS `178.156.180.212`. Owns the `popdam-frontend` container lifecycle, runtime env vars, domain bindings, health checks, and restart policy. CI triggers deploys via the Coolify REST API (`POST /api/v1/deploy?uuid=qxj8a0j3tpa9lq4q5rs6pezy`). |
 | **Railway** | Hosts the cloud worker (`apps/worker/`). Auto-deploys when a push to `main` changes files under `apps/worker/`. Worker connects to Supabase directly using a service role key. |
-| **DesignFlow ERP API** | `https://api.item.designflow.app/lib/getApiAllItems`. Source of ERP item data synced into `erp_items_current`. |
 | **Brevo** | Transactional email for invitation emails, via the `send-invite-email` edge function. |
 | **Authentik** | Not in use. Mothballed until further notice by owner ruling (December 24, 2026); Microsoft 365 is the company single sign-on. The `authenticate-with-authentik` edge function is kept but switched off. |
 | **GitHub Container Registry (GHCR)** | Stores Docker images: `ghcr.io/u2giants/popdam-frontend` (`:latest`, `:<sha>`) and `ghcr.io/u2giants/popdam-bridge` (`:stable`, `:latest`, `:v{version}`). |

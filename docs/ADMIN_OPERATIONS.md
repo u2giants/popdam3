@@ -257,7 +257,7 @@ Returns all available filter facets (licensors, properties, workflow_status valu
 Counts shown on the Style Groups panel. Returns `{ groups, ungrouped, anomalous, orphaned, megaGroups }`. `anomalous` is groups with no stored count that do have live files; `orphaned` is ungrouped files whose path starts with a group's folder path. If any count fails, the whole action returns 500 rather than a zero.
 
 ### `sync-group-tags`
-Immediately propagates tags from the primary asset to all sibling assets in a specific group. (Inline operation — not batched through bulk-job-runner.)
+Old name kept for existing buttons. Refreshes one group's own facts and its search document; it no longer copies tags between files. Runs in the request, not in the worker.
 
 | Field | Type | Notes |
 |-------|------|-------|
@@ -578,7 +578,7 @@ Fixed screens never use this; give each one a named action. Server code that nee
 Returns: `{ rows: object[], count: number }`.
 
 ### `update-bulk-op`
-Updates the state of a bulk operation in `admin_config.BULK_OPERATIONS`. Used by both the UI and `bulk-job-runner` to start, stop, and track operations.
+Updates the state of a bulk operation in `admin_config.BULK_OPERATIONS`. Used by the UI to start and stop operations; the Railway worker writes progress to the same record.
 
 | Field | Type | Notes |
 |-------|------|-------|

@@ -228,7 +228,7 @@ Files outside project-owned areas that were intentionally modified:
 | GHCR frontend image | `ghcr.io/u2giants/popdam-frontend` | `.github/workflows/publish-frontend.yml` | Published by the frontend workflow as `:latest`, `:sha-<full-sha>`, `:sha-<short-sha>`, and `:<short-sha>`; user-scoped package uses `GHCR_PAT` when package Actions access blocks `GITHUB_TOKEN` |
 | GHCR bridge agent image | `ghcr.io/u2giants/popdam-bridge` (`:stable`) | `.github/workflows/publish-bridge-agent.yml` | `:stable` is used by NAS compose + self-update |
 | pg_cron job | `nightly-sg-crawl` | migration files | PopSG crawl |
-| pg_cron job | `nightly-reconcile-sg-asset-counts` | migration files | Repairs cached style-group counts |
+| pg_cron job | `nightly-rebuild-style-groups` | migration files | Queues the nightly rebuild (06:00 UTC), then recounts files per group |
 | pg_cron job | `purge-render-queue-old-rows` / `purge-sg-render-queue-old-rows` | migration files | Queue retention |
 | pg_cron job | `purge-asset-path-history-old-rows` | migration files | Path-history retention |
 | Key DB tables/views | `assets`, `style_groups`, `api.plm_item_list`, `style_guide_files`, `admin_config`, `product_category_predictions` | `docs/SCHEMA.md`, migrations | Core PopDAM/PopSG data model |
@@ -288,7 +288,7 @@ Full entries live in [`docs/idiosyncrasies.md`](idiosyncrasies.md) — read the 
 - `asset_count` on `style_groups` is a cached field, not computed on read
 - Style-group SKU extraction must skip category folders but accept digit-leading SKUs
 - `.ai` "no PDF compatibility" ≠ empty — these files STILL contain real artwork (corrected 2026-07-03)
-- Style Group IDs change every night (`rebuild-style-groups`) — pin cohorts by SKU (2026-09-23)
+- Style Group IDs survive the nightly rebuild, but an emptied group can return with a new one — pin lasting lists by SKU (corrected 2026-12-24)
 - Muse Spark 1.3 Contributor reports its capacity limit as 404 `model_not_found` — cap and retry, never switch models (2026-09-23)
 - Compat-thumbnail audit = the real fix for `.ai` thumbnails (perceptual-hash, not OCR)
 - Windows agent self-update was silently frozen (WINDOWS_LATEST_BUILD, fixed 2026-07-03)
@@ -301,6 +301,7 @@ Full entries live in [`docs/idiosyncrasies.md`](idiosyncrasies.md) — read the 
 - Sibling file scans need a 10-minute lease/expiry
 - `app/` symlink at repo root
 - `bulk-job-runner` edge function is a deployed no-op; its source was removed (#220)
+- Three edge functions were removed: `ai-tag`, `bulk-job-runner`, `erp-sync` (two still have a live copy)
 - PopSG file tagging (`tag-popsg-files`) runs in the Railway worker, not an edge function
 - `verify_jwt = false` on `admin-api` in `supabase/config.toml`
 - Style group rebuild `finalize_stats` calls `reconcile_style_group_stats_batch` in a loop
