@@ -1,20 +1,23 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { OCR_REOPEN_DELAY_MS, openOcrWorker } from "./ocr-worker.js";
+import { Worker } from "node:worker_threads";
+import { openOcrWorker } from "./ocr-worker.ts";
 
-test("a worker that never opens becomes a rejection, and is not reopened at once", async () => {
-  let now = 1_000;
-  let opened = 0;
-  const failing = (_langs: string, _oem: undefined, options: { errorHandler: (error: unknown) => void }) => {
-    opened++;
-    options.errorHandler("language data missing");
+test("failed startup stops its thread and the next file can open immediately", async (t) => {
+  let exited = false;
+  const failed = openOcrWorker((_langs, _oem, options) => {
+    const worker = new Worker("setInterval(() => {}, 1000)", { eval: true });
+    t.after(() => worker.terminate());
+    worker.once("online", () => options.errorHandler("language data missing"));
+    worker.once("exit", () => { exited = true; });
     return new Promise<string>(() => {});
-  };
-  await assert.rejects(openOcrWorker(failing, () => now), /language data missing/);
-  await assert.rejects(openOcrWorker(failing, () => now), /language data missing/);
-  assert.equal(opened, 1);
-  now += OCR_REOPEN_DELAY_MS;
-  assert.equal(await openOcrWorker(async () => "worker", () => now), "worker");
+  });
+  const next = new Worker("setInterval(() => {}, 1000)", { eval: true });
+  t.after(() => next.terminate());
+  await assert.rejects(failed, /language data missing/);
+  assert.equal(exited, true);
+  assert.notEqual(next.threadId, -1);
+  assert.equal(await openOcrWorker(async () => "worker"), "worker");
 });
 
 test("an error after the worker opened goes to the failed call only", async () => {
@@ -22,7 +25,7 @@ test("an error after the worker opened goes to the failed call only", async () =
   const worker = await openOcrWorker(async (_langs, _oem, options) => {
     report = options.errorHandler;
     return "worker";
-  }, () => Number.MAX_SAFE_INTEGER);
+  });
   assert.doesNotThrow(() => report("unreadable image"));
   assert.equal(worker, "worker");
 });
