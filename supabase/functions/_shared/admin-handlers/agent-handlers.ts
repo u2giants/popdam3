@@ -984,7 +984,7 @@ export async function handleRequeueAllNoPreview() {
 // ── requeue-broken-thumbnails ───────────────────────────────────────────────
 // Targets assets where thumbnail_url exists but is inaccessible (403/404 from
 // storage), identified by thumbnail_error = 'Thumbnail not found in storage…'.
-// Clears thumbnail_url so these appear as no-preview, then queues for re-render.
+// Queues for re-render before clearing the broken thumbnail and its error.
 
 export async function handleRequeueBrokenThumbnails() {
   const db = serviceClient();
@@ -1011,13 +1011,6 @@ export async function handleRequeueBrokenThumbnails() {
 
   if (allAssetIds.length === 0) {
     return json({ ok: true, queued: 0, skipped: 0 });
-  }
-
-  // Clear broken thumbnail_url so the asset shows as no-preview. thumbnail_error
-  // stays until the jobs are queued: it is how a repeat finds these files again.
-  for (let i = 0; i < allAssetIds.length; i += ID_CHUNK) {
-    const chunk = allAssetIds.slice(i, i + ID_CHUNK);
-    okOrThrow(await db.from("assets").update({ thumbnail_url: null }).in("id", chunk).like("thumbnail_error", BROKEN), "the files");
   }
 
   // Skip assets already actively queued
@@ -1056,9 +1049,11 @@ export async function handleRequeueBrokenThumbnails() {
     queued += inserted?.length ?? 0;
   }
 
+  // Clearing the URL alone would auto-queue a render while the error remains.
+  // Keep both fields intact until queueing succeeds so a retry can find the file.
   for (let i = 0; i < allAssetIds.length; i += ID_CHUNK) {
     const chunk = allAssetIds.slice(i, i + ID_CHUNK);
-    okOrThrow(await db.from("assets").update({ thumbnail_error: null }).in("id", chunk).like("thumbnail_error", BROKEN), "the files");
+    okOrThrow(await db.from("assets").update({ thumbnail_url: null, thumbnail_error: null }).in("id", chunk).like("thumbnail_error", BROKEN), "the files");
   }
 
   return json({ ok: true, queued, skipped: activeSet.size });
