@@ -11,8 +11,8 @@ interface ScanProgressPanelProps {
   triggerPending: boolean;
   /** Human-readable label, e.g. "File Hygiene" or "TIFF" */
   label: string;
-  /** Override stale threshold (ms). Default 10 min. */
-  staleThresholdMs?: number;
+  /** Whether the agent has gone silent; from useAgentScanStatus, which owns the rule */
+  isStale: boolean;
   /** Called when user clicks Stop */
   onStop?: () => void;
   /** Whether stop is in progress */
@@ -38,8 +38,7 @@ function truncatePath(p: string | undefined): string {
 }
 
 export function ScanProgressPanel({
-  scanRequest, triggerPending, label,
-  staleThresholdMs = 10 * 60 * 1000,
+  scanRequest, triggerPending, label, isStale,
   onStop, stopPending,
 }: ScanProgressPanelProps) {
   const [now, setNow] = useState(Date.now());
@@ -83,9 +82,8 @@ export function ScanProgressPanel({
     : now;
   const elapsed = startTime > 0 ? endTime - startTime : 0;
 
-  // Stale detection
-  const lastUpdate = updatedAt ? new Date(updatedAt).getTime() : 0;
-  const isStale = isActive && lastUpdate > 0 && (now - lastUpdate) > staleThresholdMs;
+  // An agent that stopped before its first report leaves only claimed_at.
+  const lastUpdate = updatedAt ? new Date(updatedAt).getTime() : startTime;
 
   // Waiting for agent (pending but not yet claimed)
   const isWaiting = status === "pending" || triggerPending;
