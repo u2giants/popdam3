@@ -22,6 +22,12 @@ interface Failure {
   where?: unknown;
 }
 
+/** A column, or one key of a JSON column named like "value->>status". */
+function cell(row: Row, column: string): unknown {
+  const [name, key] = column.split("->>");
+  return key === undefined ? row[name] : (row[name] as Row | null | undefined)?.[key];
+}
+
 const DB_ERROR = { code: "57014", message: "canceling statement: row contents (secret-row)", details: null, hint: null };
 
 export class FailingDb {
@@ -124,11 +130,11 @@ export class FailingDb {
       ),
       update: (value: Row) => (op = "update", payload = [structuredClone(value)], api),
       delete: () => (op = "delete", api),
-      eq: (column: string, value: unknown) => where((row) => row[column] === value, value),
+      eq: (column: string, value: unknown) => where((row) => cell(row, column) === value, value),
       neq: (column: string, value: unknown) => where((row) => row[column] !== value),
       in: (column: string, list: unknown[]) => {
         tooLong ||= String(list).length > 7000;
-        return where((row) => list.includes(row[column]));
+        return where((row) => list.includes(cell(row, column)));
       },
       is: (column: string, value: unknown) => where((row) => (row[column] ?? null) === value),
       not: (column: string, _op: string, value: unknown) => where((row) => (row[column] ?? null) !== value),
