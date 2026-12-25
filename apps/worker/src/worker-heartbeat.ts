@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { db } from "./supabase.js";
 import { logger } from "./logger.js";
 import { withDependencyTimeout } from "./bounded-dependency.js";
@@ -5,23 +6,42 @@ import { withDependencyTimeout } from "./bounded-dependency.js";
 const HEARTBEAT_INTERVAL_MS = 60_000;
 let lastHeartbeatAt = 0;
 
+export const WORKER_HEARTBEAT_KEY = "WORKER_HEARTBEAT";
+/** This process. A restart or a release is a new instance. */
+export const WORKER_INSTANCE = randomUUID();
+
+export interface WorkerHeartbeat {
+  status: "running" | "stopped";
+  sha: string | null;
+  /** Absent in heartbeats written before December 2026. */
+  instance?: string;
+  updated_at: string;
+}
+
+async function writeHeartbeat(status: WorkerHeartbeat["status"], now: Date): Promise<void> {
+  const updatedAt = now.toISOString();
+  const value: WorkerHeartbeat = {
+    status,
+    sha: process.env.RAILWAY_GIT_COMMIT_SHA || process.env.GIT_COMMIT_SHA || null,
+    instance: WORKER_INSTANCE,
+    updated_at: updatedAt,
+  };
+  const { error } = await db().from("admin_config").upsert({ key: WORKER_HEARTBEAT_KEY, value, updated_at: updatedAt });
+  if (error) throw new Error(`Worker heartbeat failed: ${error.message}`);
+}
+
+/** Tell the next worker that this one has saved everything and takes no more jobs. */
+export function reportWorkerStopped(): Promise<void> {
+  return writeHeartbeat("stopped", new Date());
+}
+
 export function heartbeatDue(nowMs: number, previousMs = lastHeartbeatAt): boolean {
   return previousMs === 0 || nowMs - previousMs >= HEARTBEAT_INTERVAL_MS;
 }
 
 export async function maybeWriteWorkerHeartbeat(now = new Date()): Promise<void> {
   if (!heartbeatDue(now.getTime())) return;
-  const updatedAt = now.toISOString();
-  const { error } = await db().from("admin_config").upsert({
-    key: "WORKER_HEARTBEAT",
-    value: {
-      status: "running",
-      sha: process.env.RAILWAY_GIT_COMMIT_SHA || process.env.GIT_COMMIT_SHA || null,
-      updated_at: updatedAt,
-    },
-    updated_at: updatedAt,
-  });
-  if (error) throw new Error(`Worker heartbeat failed: ${error.message}`);
+  await writeHeartbeat("running", now);
   lastHeartbeatAt = now.getTime();
 }
 
@@ -36,11 +56,11 @@ export interface WorkerHeartbeatTimer {
  * (#836). This timer refreshes it even while a tick never returns.
  */
 export function startHeartbeatTimer(
-  writeHeartbeat: () => Promise<void> = maybeWriteWorkerHeartbeat,
+  write: () => Promise<void> = maybeWriteWorkerHeartbeat,
   intervalMs = HEARTBEAT_INTERVAL_MS,
 ): WorkerHeartbeatTimer {
   const timer = setInterval(() => {
-    void withDependencyTimeout("worker heartbeat", writeHeartbeat())
+    void withDependencyTimeout("worker heartbeat", write())
       .catch((error) => logger.warn("worker: interval heartbeat failed", { error: String(error) }));
   }, intervalMs);
   timer.unref?.();

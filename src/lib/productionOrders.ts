@@ -46,7 +46,7 @@ export function toStyleProductionOrders(rows: ApiRow[]): StyleProductionOrder[] 
  * PopDAM reads them there instead of keeping a copy.
  */
 export async function fetchStyleProductionOrders(sku: string): Promise<StyleProductionOrder[]> {
-  const { data, error } = await (supabase as any)
+  const { data, error } = await supabase
     .schema("api")
     .rpc("dam_production_orders_for_sku", { p_sku: sku });
   if (error) throw error;

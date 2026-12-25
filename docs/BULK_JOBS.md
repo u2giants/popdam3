@@ -13,7 +13,7 @@ Bulk operations are orchestrated by a **persistent Node.js worker running on Rai
 
 The worker polls `admin_config.BULK_OPERATIONS` every **1 second** by default (`WORKER_POLL_INTERVAL_MS`, configurable). When it finds an operation with `status: "running"`, it claims a batch, processes it, writes progress back, and loops. It has no Supabase edge-function timeout constraint — it runs until the operation completes, the user stops it, or it errors. The pg_cron schedule that previously called the edge function every minute was removed in migration `20260322000000`.
 
-Worker liveness is independent of operation length: `startHeartbeatTimer()` (`apps/worker/src/worker-heartbeat.ts`) refreshes `WORKER_HEARTBEAT` on its own 60-second timer even while `tick()` runs a whole operation inline, because the production canary requires the row to be no older than 5 minutes (#836, PR #846).
+Worker liveness is independent of operation length: `startHeartbeatTimer()` (`apps/worker/src/worker-heartbeat.ts`) refreshes `WORKER_HEARTBEAT` on its own 60-second timer even while `tick()` runs a whole operation inline, because the production canary requires the row to be no older than 5 minutes (#836, PR #846). The row also names the worker process and says `stopped` once it has left, which is what a new worker waits for during a release (#2188; see "What a worker release does to a running job" in [deployment.md](deployment.md)).
 
 `embed-dam-search` is the search-index operation. The Railway worker is the only component allowed to claim documents; the edge function only embeds documents carrying the worker's live lease token, and database writes also require the matching content hash. The admin card exposes coverage, start/stop/resume, and terminal-error requeue. Automatic freshness is off unless `SEARCH_AUTO_EMBED_ENABLED` is exactly `true`, and is then bounded to one 25-document batch per minute.
 
@@ -205,6 +205,15 @@ When Stop arrives while a batch is running, that batch finishes its writes but i
 Evidence: apps/worker/src/operation-run.ts
 
 <!-- kb-decision {"id":"popdam3.bulk-job-stop-counts-counts-after-stop","kind":"incident","scope":"bulk-job-stop-counts","authority":"application","date":"2026-12-24","status":"settled","source":"docs/BULK_JOBS.md#state-storage","terms":["Stop","resume","progress count","records written"],"bindings":[],"includes":["When Stop arrives while a batch is running, that batch finishes its writes but its result is not saved, so the job count can be lower than the records written by up to one batch. Resume starts from the last saved position; shorten-item-descriptions skips the items already written."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
+Finished one-picture jobs (`ai-tag-single-<asset id>`) are removed from this record
+once a day, 14 days after their last update, by the shared database function
+`purge_finished_single_tag_operations` (popcre/shared-db #8269). It keeps any entry
+that is not completed, failed or interrupted, holds an `external_job`, a submission
+lease, an ambiguous, reconciled or lost-submission mark or an unfinished attempt, or
+has no readable date. Do not remove entries from the browser or with a plain update.
+A new field that points at paid provider work must be added to that function's
+protected list first.
 
 ### Rebuild outcome history and alerts
 
