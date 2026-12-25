@@ -122,6 +122,10 @@ Some jobs in *different* lanes write to the same database rows. Running them at 
 | `reprocess-metadata` ↔ `erp-enrichment` | Both write overlapping asset metadata columns. **Data integrity risk.** |
 | `backfill-sku-names` ↔ `erp-enrichment` | Both write Licensor and Property columns on `assets` and `style_groups`. **Data integrity risk.** |
 | `rich-pdf-extract` ↔ `rebuild-style-groups` | Rebuild reassigns `style_group_id`, which the rich-PDF rollup keys on to write `style_groups.rich_metadata` and project asset facets. **Data integrity risk.** (`rich-pdf-extract` needs its model's provider key in the POP Admin Portal — it fails fast with a named `CENTRAL_AI_KEY_UNAVAILABLE` error otherwise.) |
+| `cleanup-mega-group-tags` ↔ `ai-tag-*` that write files (not the bake-off or `ai-tag-group-profiles`, which write no file tags) | Tagging saves the tags first and `ai_tagged_at` last. The cleanup deletes AI tags of files with no `ai_tagged_at`, and tags more than 5 minutes newer than it. In between those two saves it deletes the new, paid tags, and "AI Tag Untagged" skips the file afterwards (#2506). **Data loss.** |
+| `relink-orphaned-assets` ↔ `rich-pdf-extract` | The PDF job reads the file's group before its AI call and saves it with the result. A file linked in between keeps its result without a group, so the group never shows it. **Data loss.** |
+
+**Checked and left without a conflict (#2104, December 25, 2026):** every other pair of lanes, in the code and the live database functions and triggers. They write different columns or rows, or the last save wins exactly as when they run one after another, or the next nightly rebuild corrects the group (`rebuild-style-groups` beside `erp-enrichment`, `backfill-sku-names` or `reprocess-metadata`). Some lock the same file and group rows in opposite order (`erp-enrichment` beside the rebuild; `rich-pdf-extract` beside tagging), so a deadlock is possible; the database had counted none by that date.
 
 ### Incident history: ai-tag-* ↔ propagate-group-tags
 
