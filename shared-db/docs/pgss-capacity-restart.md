@@ -50,8 +50,9 @@ needs a restart, so they can follow as an ordinary migration.
 - Maintenance window guard: the `production` target fails closed outside the
   owner-authorized New York disruptive window (**Friday 6:00 PM through Sunday
   5:00 AM `America/New_York`**). Preview rehearsal may run at any time. The owner
-  approved one exception on December 24, 2026: December 25, 2:30 to 3:00 AM
-  New York. It is a fixed date and expires by itself.
+  ordered the restart "now" on December 25, 2026, 8:43 AM New York: one exception,
+  December 25, 9:00 AM to 12:00 PM New York. It is a fixed date and expires by
+  itself. (The earlier 2:30 to 3:00 AM exception passed unused.)
 - Native locking: uses existing `preview-maintenance` and `production` exclusive
   refs via `scripts/pgss-restart-exclusive.mjs` without introducing a new lock lane.
 - Point-of-use target identity: before any `PUT`, `preview` verifies that its
