@@ -291,9 +291,15 @@ Our installer rules are in `apps/popdam-helper/build/installer.nsh`; electron-bu
 - **The cause of the stopped updates.** electron-builder's own "is the app running?" check starts `%SYSTEMROOT%\System32\cmd.exe` through `nsExec`, which does not expand `%SYSTEMROOT%`. The check always errored and was read as "not running". The old version's uninstaller then had about 8 seconds, and a Helper on a busy computer needs 15 to 45 to close. The failed installer showed a message box even in silent mode, never reopened the Helper, and blocked every later update.
 - **Now.** The installer looks at the program file itself, waits up to 20 seconds, then closes every Helper process and waits up to 60 more.
 - **If an update still cannot go in,** the old files are put back and the Helper reopens with `--update-failed`: it says so and tries again after 30 minutes. A version before 1.4.30 does not know that flag, so it is reopened without access to the update page until its next start; otherwise it would start the same update at once, forever.
-- These rules run from the **new** installer, so they already protect the step from 1.4.29.
+- These rules run from the **new** installer, so they already protect the step from 1.4.29. They cannot help if the installer itself crashes: on new Windows test machines the first install sometimes did, cause unknown ([issue 2370](https://github.com/u2giants/popdam3/issues/2370)).
 - **Macs do not update themselves.** The Mac files are unsigned disk images; a Mac stays on its version until someone installs the new one by hand.
 - **A Mac asks once after a new version is installed by hand:** macOS wants permission for the unsigned new version to read the key to the saved sign-in ("popdam-helper Safe Storage"). The Helper stays closed until it is answered. Choose Always Allow. Seen on GitHub's Mac; what follows the answer is not tested.
+
+electron-builder's own running-app check for the Windows installer always errored and was read as not running, so an update could stop halfway and leave the Helper closed; the Helper's own installer rules in build/installer.nsh now close it and reopen the old version if the update cannot go in.
+
+Evidence: apps/popdam-helper/build/installer.nsh
+
+<!-- kb-decision {"id":"popdam3.helper-self-update-helper-self-update-failures","kind":"incident","scope":"helper-self-update","authority":"application","date":"2026-12-25","status":"settled","source":"docs/POPDAM_HELPER.md#how-a-windows-update-goes-in-and-what-happens-when-it-cannot-2313-1430","terms":["helper self-update","update stops halfway","helper stays closed","nsExec SYSTEMROOT"],"bindings":[],"includes":["electron-builder's own running-app check for the Windows installer always errored and was read as not running, so an update could stop halfway and leave the Helper closed; the Helper's own installer rules in build/installer.nsh now close it and reopen the old version if the update cannot go in."],"excludes":[],"exception_to":[],"supersedes":[]} -->
 
 ### Testing the installers without publishing
 
@@ -303,7 +309,7 @@ Our installer rules are in `apps/popdam-helper/build/installer.nsh`; electron-bu
 
 1. Every version kept for going back has its own GitHub release, such as [popdam-helper-v1.4.29](https://github.com/u2giants/popdam3/releases/tag/popdam-helper-v1.4.29). Before replacing a version staff use, copy its files to such a release, marked as a prerelease so it never becomes the repository's "latest".
 2. **One computer:** run that release's installer over the installed Helper. Sign-in, settings and the upload list stay. The Helper updates itself again at its next start, so do step 3 as well if the new version is bad.
-3. **Everyone:** revert the change on `main` and raise the version number, for example 1.4.31 with the old code. The Helper never installs a lower version by itself, so putting the old files back on `popdam-helper-latest` only stops further computers from updating.
+3. **Everyone:** revert the change on `main` and raise the version number, for example 1.4.32 with the old code. The Helper never installs a lower version by itself, so putting the old files back on `popdam-helper-latest` only stops further computers from updating.
 
 **Code signing is permanently abandoned — installers stay unsigned forever** (user decision, 2026-06-25). The Apple Developer **Account Holder** cert hurdle (plus a separate Windows OV/EV cert) is too high to justify, so the first-launch Gatekeeper ("right-click → Open") / SmartScreen ("More info → Run anyway") warnings are the **accepted permanent UX**, not pending work. The CI signing wiring (`CSC_LINK`/`CSC_KEY_PASSWORD` + `APPLE_*`) is left dormant only so a future maintainer could revive it. For reference if it ever is (not planned):
 
