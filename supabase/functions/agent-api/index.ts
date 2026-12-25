@@ -106,7 +106,14 @@ import {
 import { parseCrawlSeenCount, parseCrawlUpsertIds } from "../_shared/sg-crawl-replies.ts";
 import { failExhaustedSgRenderJobs, persistSgRenderCompletion, SG_RENDER_MAX_ATTEMPTS } from "../_shared/sg-render-completion.ts";
 import { admitOldSheets, isBeforeScanCutoff } from "../_shared/old-sheets.ts";
-import { assignStyleGroup, isStrayFile, itemDetailFields, STYLE_GROUP_ASSIGNMENT_COLUMNS, unassignStyleGroup } from "../_shared/style-group-assignment.ts";
+import {
+  assignStyleGroup,
+  isStrayFile,
+  itemDetailFields,
+  keepKnownDivision,
+  STYLE_GROUP_ASSIGNMENT_COLUMNS,
+  unassignStyleGroup,
+} from "../_shared/style-group-assignment.ts";
 import {
   AI_INHERITANCE_COLUMNS,
   inheritedAiFields,
@@ -1329,6 +1336,9 @@ async function handleIngest(
       });
     }
   }
+
+  // ColdLion may no longer have an item whose division it gave us earlier.
+  keepKnownDivision(skuFields, existingByHash ?? existingByPath);
 
   if (existingByHash) {
     const oldPath = existingByHash.relative_path;

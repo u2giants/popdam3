@@ -197,7 +197,7 @@ export async function resolveAuthoritativeLicensing(
   if (!parsed) return isLicensed ? emptyResolution("licensed_asset_has_no_parseable_sku", true) : emptyResolution(null, false);
 
   let erp: ErpLicensing | null = maps?.erpByStyleAndDivision.get(itemKey(parsed.sku, parsed.division_code)) ?? null;
-  if (!maps) {
+  if (!maps && parsed.division_code) {
     const { data, error } = await canonicalItems(db)
       .select("division_code, licensor_code, property_code, mg05_code")
       .eq("style_number", parsed.sku)
@@ -207,7 +207,7 @@ export async function resolveAuthoritativeLicensing(
     if (error) throw new Error(`Authoritative ColdLion item lookup failed: ${error.message}`);
     erp = data;
   }
-  // The filename parser guesses the division; when that guess misses, a style
+  // Without a division, or when it does not match, a style
   // number that exists in only one ERP division is still an exact match.
   if (!erp) {
     if (maps) erp = maps.erpByStyle.get(parsed.sku) ?? null;

@@ -163,7 +163,7 @@ describe("canonical licensor/property contract", () => {
     expect(coldlion).not.toContain("return {};");
     // Config errors must propagate out of the non-fatal lookup fallbacks.
     expect(parser).toContain("if (e instanceof ColdLionConfigError) throw e;");
-    expect(parser.match(/instanceof ColdLionConfigError/g)?.length).toBe(2);
+    expect(parser.match(/instanceof ColdLionConfigError/g)?.length).toBe(parser.match(/catch \(/g)?.length);
     expect(handlers).toContain("getMgLookup");
   });
 
