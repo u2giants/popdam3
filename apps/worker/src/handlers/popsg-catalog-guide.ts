@@ -132,7 +132,7 @@ export async function loadPopSGFileScrapeCharacters(
   return out;
 }
 
-async function readAll<T>(load: (from: number, to: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>, label: string): Promise<T[]> {
+export async function readAll<T>(load: (from: number, to: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>, label: string): Promise<T[]> {
   const out: T[] = [];
   for (let from = 0; ; from += 1000) {
     const { data, error } = await load(from, from + 999);

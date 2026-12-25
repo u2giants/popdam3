@@ -1,6 +1,7 @@
 /**
- * Who tags when Meta refuses the account (key, billing or limit). Owner ruling 2026-12-24:
- * first Meta key, second Meta key, the same model through OpenRouter, then the backup model.
+ * Who does the work when Meta refuses the account (key, billing or limit). Owner rulings
+ * 2026-12-24 (tagging) and 2026-12-25 (every job): first Meta key, second Meta key, the same
+ * model through OpenRouter on hosts that keep no text, then the backup model.
  * See docs/decisions/2026-12-24-image-tagging-order-when-meta-refuses.md.
  *
  * Keys, models and the approved list all come from POP's central admin. Refusals are kept in
@@ -8,8 +9,10 @@
  */
 import { accountFingerprint } from "./batch-provider.js";
 import { logger } from "./logger.js";
-import { isMetaDirectModel, MetaModelApiError, metaModelId } from "./meta-model-api.js";
+import { isMetaDirectModel, isTerminalMetaModelApiError, metaChatCompletion, MetaModelApiError, metaModelId } from "./meta-model-api.js";
 import { requirePooledModel } from "./model-pool.js";
+import { chatCompletion, isTerminalOpenRouterError, type ChatCompletionRequest, type ChatCompletionResult, type OpenRouterProviderInfo } from "./openrouter.js";
+import { getOpenRouterApiKey } from "./openrouter-key.js";
 import { getSharedPopdamKey } from "./shared-ai-config.js";
 
 export interface VisionModels { primary: string; fallback: string | null; providerPin: string | null }
@@ -135,6 +138,42 @@ export async function callAlongTaggingRoute<T>(
       throw error;
     }
   }
+}
+
+/**
+ * One immediate call to a Meta model, moved along the ruled order up to OpenRouter. The backup
+ * is the caller's. The key argument is ignored: this picks the key itself.
+ */
+export async function metaRoutedCompletion(_apiKey: string, request: ChatCompletionRequest, timeoutMs?: number): Promise<ChatCompletionResult> {
+  let refusal: unknown;
+  for (const id of META_KEY_IDS) {
+    if (isRefused(id, Date.now())) continue;
+    const key = await getSharedPopdamKey(id);
+    if (!key) continue;
+    try {
+      return await withMetaRefusalNoted(key, () => metaChatCompletion(key, request, timeoutMs));
+    } catch (error) {
+      if (!isMetaAccountRefusal(error)) throw error;
+      refusal = error;
+    }
+  }
+  const twin = openRouterTwin(request.model);
+  if (!twin || !await requirePooledModel(twin).then(() => true, () => false)) {
+    throw refusal ?? new MetaModelApiError(402, "Meta refuses every key, and the same model is not approved for OpenRouter");
+  }
+  if (refusal) logger.warn("meta: account refused, using the same model through OpenRouter", { model: twin });
+  const result = await chatCompletion(await getOpenRouterApiKey(), { ...request, model: twin }, timeoutMs);
+  return { ...result, providerInfo: result.providerInfo && { ...result.providerInfo, routedModel: twin } };
+}
+
+/** The model to record for an answer of metaRoutedCompletion: the one that really answered. */
+export function answeringModel(assigned: string, providerInfo?: OpenRouterProviderInfo): string {
+  return providerInfo?.routedModel ?? assigned;
+}
+
+/** Errors of metaRoutedCompletion that another attempt on the same route cannot fix. */
+export function isTerminalMetaRouteError(error: unknown): boolean {
+  return isTerminalMetaModelApiError(error) || isTerminalOpenRouterError(error);
 }
 
 /** A run just ended on a refusal: look for tagging work now instead of at the next check. */

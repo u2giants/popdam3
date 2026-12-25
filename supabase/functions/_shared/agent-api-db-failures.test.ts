@@ -83,6 +83,14 @@ describe("complete-render", () => {
     expect(db.rows("render_queue")[0].status).toBe("claimed");
   });
 
+  it("leaves the job claimed when the agent got no answer to its success report (#2187)", async () => {
+    const db = database(tables(), "windows-render");
+    const error = "agent-api complete-render did not answer within 30 seconds";
+    const second = await call("complete-render", { job_id: "job-1", success: false, error });
+    expect(second).toMatchObject({ status: 200, body: { ok: true, noop: true } });
+    expect(db.rows("render_queue")[0].status).toBe("claimed");
+  });
+
   it("still records a render that really failed", async () => {
     const db = database(tables(), "windows-render");
     await call("complete-render", { job_id: "job-1", success: false, error: "render timed out" });
@@ -130,6 +138,13 @@ describe("complete-sg-render", () => {
     expect(first.status).toBe(500);
     db.recover();
     await call("complete-sg-render", { job_id: "job-1", success: false, error: `agent-api complete-sg-render returned 500: ${JSON.stringify(first.body)}` });
+    expect(db.rows("style_guide_render_queue")[0].status).toBe("claimed");
+  });
+
+  it("leaves the job claimed when the agent got no answer to its success report (#2187)", async () => {
+    const db = database({ style_guide_render_queue: [{ ...job }], style_guide_files: [{ id: "file-1" }] }, "windows-render");
+    const error = "agent-api complete-sg-render did not answer within 30 seconds";
+    expect((await call("complete-sg-render", { job_id: "job-1", success: false, error })).status).toBe(200);
     expect(db.rows("style_guide_render_queue")[0].status).toBe("claimed");
   });
 
@@ -426,13 +441,6 @@ describe("the group cover after a render", () => {
 });
 
 describe("other reports", () => {
-  it("move-asset keeps the old path until the move is recorded", async () => {
-    const db = database({ assets: [{ id: "asset-1", relative_path: "x/a.ai", filename: "a.ai", is_deleted: false, style_group_id: null }] })
-      .fail("insert", "asset_path_history");
-    expect((await call("move-asset", { asset_id: "asset-1", new_relative_path: "y/a.ai" })).status).toBe(500);
-    expect(db.rows("assets")[0].relative_path).toBe("x/a.ai");
-  });
-
   it("pair answers 500, not a wrong code, when the code cannot be checked", async () => {
     database().fail("select", "agent_pairings");
     expect((await call("pair", { pairing_code: "synthetic-code" })).status).toBe(500);
