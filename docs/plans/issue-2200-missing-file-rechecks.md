@@ -21,9 +21,9 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Record the repeated work in tests | ⬜ open | lead-only | none yet |
-| 2 | Use the mark the bridge already has | ⬜ open | lead-only | none yet |
-| 3 | Check marked files once a day | ⬜ open | helper-ok | none yet |
+| 1 | Record the repeated work in tests | ✅ done | lead-only | On unchanged code the 14 existing tests passed and the new repeated-work cases failed (1,003 records sent instead of 3) |
+| 2 | Use the mark the bridge already has | ✅ done | lead-only | `missing-file-reconciliation.ts`; all 20 cases pass |
+| 3 | Check marked files once a day | ✅ done | helper-ok | `missing-recheck-state.ts`, 11 cases pass; bridge 1.17.21 |
 | 4 | Prove it live | ⬜ open | lead-only | none yet |
 
 - [ ] live proof
