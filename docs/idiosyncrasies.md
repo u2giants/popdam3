@@ -141,11 +141,11 @@ No request reached any of them in the 24 hours before that check. Do not call th
 alongside the other PopSG API routes.
 **Actually:** The whole op is `apps/worker/src/handlers/popsg-tags.ts`. That file owns
 both phases and writes the resume cursor. `supabase/functions/` only holds the
-registry entry in `_shared/operation-constants.ts`. This is the general rule, not a
+registry entry in `_shared/operation-policy.js`. This is the general rule, not a
 special case: **long-running batch/bulk operations are worker handlers; edge functions
 are request-response only** (see the `bulk-job-runner` quirk above).
-**Cursor detail:** two shapes, both accepted by `isResumableOperationCursor` in
-`src/hooks/usePersistentOperation.ts`. Phase 1 (deterministic) uses a bare UUID.
+**Cursor detail:** two shapes, both accepted by `canResumeFrom` in
+`_shared/operation-policy.js`. Phase 1 (deterministic) uses a bare UUID.
 Phase 2 (folder consensus) uses `consensus:<base64url>` — `base64url`, so the
 alphabet is `A-Za-z0-9-_` with **no `=` padding**. Do not "fix" the validation regex
 to allow `=`/`+`/`/`; that would be matching an encoding the writer never produces.

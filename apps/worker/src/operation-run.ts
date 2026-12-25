@@ -5,6 +5,7 @@
  * A save that returns false means someone pressed Stop. Nothing may be saved
  * after it.
  */
+import { OPERATIONS } from "../../../supabase/functions/_shared/operation-policy.js";
 import { hashCursorCheckpoint } from "./handlers/style-groups.js";
 import { logger } from "./logger.js";
 import { dispatch } from "./operation-dispatch.js";
@@ -29,15 +30,8 @@ const INTERRUPT_CHECK_EVERY = 10;
 /** Yield after this many batches even when no other job is ready, so the upkeep
  *  between turns still runs. When one is ready, TURN_LENGTH_MS ends the turn first. */
 const MAX_BATCHES_PER_TICK = 50;
-export const POPSG_BATCHES_PER_TICK = 5;
 export function operationBatchLimit(opKey: string): number {
-  // Yield after one persisted benchmark page (up to two assets/five models).
-  // Tagging keeps its normal full turn so slow benchmarks cannot dominate it.
-  if (opKey === "ai-tag-bakeoff") return 1;
-  // PopSG pages take ~3 min each; 50 would keep the upkeep between turns
-  // waiting for ~2.5 h even when no other job is ready.
-  if (opKey === "ai-tag-popsg") return POPSG_BATCHES_PER_TICK;
-  return MAX_BATCHES_PER_TICK;
+  return OPERATIONS[opKey]?.batchesPerTurn ?? MAX_BATCHES_PER_TICK;
 }
 
 function startRun(opKey: string, opState: OpState): OperationRun {
@@ -87,6 +81,7 @@ async function dispatchBatch(run: OperationRun): Promise<BatchResult | null> {
     }
     const receipt = heldReceipt(run);
     const reusablePayload = takePreparedPayload(run);
+    // Only this job must prove it still owns its run before each write.
     const erpRun = opKey === "erp-classify" ? watchErpClassification(state) : undefined;
     try {
       const result = await dispatch(opKey, {
@@ -209,9 +204,7 @@ async function saveBatch(run: OperationRun, result: BatchResult): Promise<Operat
     retry_page_size: undefined,
     last_stage: result.last_stage,
     last_stage_started_at: result.last_stage_started_at,
-    // A long drain meets occasional timeouts; only attempts with no batch
-    // finished in between mean it is stuck (#706).
-    ...(opKey === "sg-embed-search" || opKey === "erp-classify" ? { auto_resume_attempts: 0 } : {}),
+    ...(OPERATIONS[opKey]?.progressResetsRetries ? { auto_resume_attempts: 0 } : {}),
   };
 
   // Advance cursor
@@ -231,6 +224,7 @@ async function saveBatch(run: OperationRun, result: BatchResult): Promise<Operat
   }
 
   const autoResumeAttempts = before.auto_resume_attempts ?? 0;
+  // The nightly rebuild leaves receipts, so its resumed batches can be proved from the log.
   if (opKey === "rebuild-style-groups" && autoResumeAttempts > 0) {
     logger.info("tick: resumed rebuild batch persisted", {
       opKey,
