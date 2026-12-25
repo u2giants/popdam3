@@ -13,7 +13,6 @@ export default function OperationsTab() {
     conflictState,
     setConflictState,
     queuedItems,
-    setQueuedItems,
     showQueue,
     setShowQueue,
   } = useOperationLauncher();
@@ -52,7 +51,6 @@ export default function OperationsTab() {
         open={showQueue}
         onOpenChange={setShowQueue}
         queuedItems={queuedItems}
-        onQueueChange={setQueuedItems}
       />
     </div>
   );

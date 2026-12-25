@@ -1,4 +1,4 @@
-import { useAdminApi } from "@/hooks/useAdminApi";
+import { useSaveBulkOperation } from "@/hooks/useBulkOperations";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
@@ -10,32 +10,29 @@ interface QueueManagerDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   queuedItems: [string, OperationState][];
-  onQueueChange: (items: [string, OperationState][]) => void;
 }
 
-export function QueueManagerDialog({ open, onOpenChange, queuedItems, onQueueChange }: QueueManagerDialogProps) {
-  const { call } = useAdminApi();
+export function QueueManagerDialog({ open, onOpenChange, queuedItems }: QueueManagerDialogProps) {
+  const save = useSaveBulkOperation();
 
   const handleReorderQueue = async (index: number, direction: -1 | 1) => {
     if (index + direction < 0 || index + direction >= queuedItems.length) return;
-    const items = [...queuedItems];
-    const tempPos = items[index][1].queue_position;
-    items[index][1].queue_position = items[index + direction][1].queue_position;
-    items[index + direction][1].queue_position = tempPos;
+    const [keyA, opA] = queuedItems[index];
+    const [keyB, opB] = queuedItems[index + direction];
+    // New objects: the list is the shared answer and must not be changed in place.
+    const movedA: OperationState = { ...opA, queue_position: opB.queue_position };
+    const movedB: OperationState = { ...opB, queue_position: opA.queue_position };
 
     try {
-      for (const [key, op] of [items[index], items[index + direction]]) {
-        await call("update-bulk-op", { op_key: key, op_state: op, expected_revision: op.state_revision });
-      }
-      onQueueChange(items.sort((a, b) => (a[1].queue_position || 0) - (b[1].queue_position || 0)));
+      await save(keyA, movedA, movedA.state_revision);
+      await save(keyB, movedB, movedB.state_revision);
     } catch { toast.error("Failed to reorder queue"); }
   };
 
   const handleRemoveFromQueue = async (opKey: string) => {
     try {
       const existing = queuedItems.find(([key]) => key === opKey)?.[1];
-      await call("update-bulk-op", { op_key: opKey, op_state: { status: "idle" }, expected_revision: existing?.state_revision });
-      onQueueChange(queuedItems.filter(([k]) => k !== opKey));
+      await save(opKey, { status: "idle" }, existing?.state_revision);
     } catch { toast.error("Failed to remove queued operation"); }
   };
 
