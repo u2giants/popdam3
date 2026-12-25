@@ -179,7 +179,7 @@ The Windows Render Agent generates thumbnails for `style_guide_files`. The pipel
 
 ### PDF text
 
-The Windows agent reads every active `.pdf` into `style_guide_pdf_text`. A finished run (`admin_config.POPSG_PDF_BACKFILL`) restarts by itself once per completed crawl (`isPopSgPdfRestartDue`, #107), so new and changed PDFs are read the same night; a paused run stays paused, and it waits while the PopDAM PDF run is active. Accepted terminal outcomes are "too large" (extraction size limit), "no readable text" (AI vision also found none) and "failed" after three attempts (for example an empty file). Settings → PDF Search Coverage counts active files only, and its tiles add up to the active total.
+The Windows agent reads every active `.pdf` into `style_guide_pdf_text`. A finished run (`admin_config.POPSG_PDF_BACKFILL`) restarts by itself once per completed crawl (`isPopSgPdfRestartDue`, #107), so new and changed PDFs are read the same night; a paused run stays paused, and it waits while the PopDAM PDF run is active. Accepted terminal outcomes are "too large" (extraction size limit), "no readable text" (AI vision also found none) and "failed" after three attempts (for example an empty file). A page image over the server's 6 MB limit is shrunk by the agent before AI reading (`packages/agent-common/src/pdf-page-image.ts`, #2346). Settings → PDF Search Coverage counts active files only, and its tiles add up to the active total.
 
 **Known large failure categories**: see Known Quirks #23 and #34 for the full breakdown and fixes.
 
