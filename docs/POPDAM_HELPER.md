@@ -73,7 +73,8 @@ apps/popdam-helper/
 │   │   ├── protocol.ts         ← popdam:// URL parsing + dispatch
 │   │   ├── checkoutManager.ts  ← In-memory checkout state + file watcher
 │   │   ├── damClient.ts        ← All helper-api calls
-│   │   ├── synologyClient.ts   ← Synology File Station API (upload/download)
+│   │   ├── synologyClient.ts   ← Synology File Station API (upload)
+│   │   ├── http.ts             ← Time limits for every network call
 │   │   ├── uploadQueue.ts      ← JSON-file upload queue with retries
 │   │   ├── fileOps.ts          ← File copy, stability check, snapshot, sidecar
 │   │   ├── rootValidator.ts    ← Validates selected workspace vs. .pop-root.json
@@ -187,7 +188,9 @@ Both credential sets are encrypted via `safeStorage.encryptString()` (DPAPI on W
 
 ## Upload queue
 
-Failed uploads are persisted to `userData/upload-queue.json` and retried with exponential backoff (up to 5 attempts, `UPLOAD_MAX_RETRIES`). The queue is processed sequentially — one upload at a time. Progress is reported to the renderer via `setProgressCallback`. See Known Quirks #30.
+Failed uploads are persisted to `userData/upload-queue.json` and retried with exponential backoff (up to 5 attempts, `UPLOAD_MAX_RETRIES`). The queue is processed sequentially — one upload at a time, fewest attempts first, so one failing upload does not hold back the rest. Progress is reported to the renderer via `setProgressCallback`. See Known Quirks #30.
+
+**Time limits (#2187, 1.4.33).** Every network call goes through `http.ts`; never use a bare `fetch`. An ordinary call gives up after 30 seconds. An upload has no limit on total time: it stops when nothing moves for 2 minutes, or when the file server does not confirm within 5 minutes after the last byte. It then follows the normal retry path.
 
 **Missing Synology credentials fail fast.** A `/credentials? not configured/i` error is not retried 5× — it's marked failed immediately and routed through the failure callback so the user is prompted at once (main opens Settings to the credentials field; see "No silent failures").
 
