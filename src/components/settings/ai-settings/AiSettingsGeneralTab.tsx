@@ -12,9 +12,12 @@ import { AiTaggingInstructionsSection } from "../ApisTab";
  */
 export function AiSettingsGeneralTab({
   configLoaded,
+  configFailed,
   openAiDirect,
 }: {
   configLoaded: boolean;
+  /** The saved settings could not be loaded: the routing switch is not shown at all. */
+  configFailed: boolean;
   openAiDirect: boolean;
 }) {
   const { call } = useAdminApi();
@@ -52,12 +55,14 @@ export function AiSettingsGeneralTab({
                 On: every OpenAI model uses the OpenAI API key saved in Step 1 · Model Pool. Off: OpenAI models go through OpenRouter. Other models are not affected.
               </p>
             </div>
-            <Switch
-              checked={openAiDirect}
-              disabled={saveOpenAiRoute.isPending || !configLoaded}
-              aria-label="Send OpenAI models directly to OpenAI"
-              onCheckedChange={(direct) => saveOpenAiRoute.mutate(direct)}
-            />
+            {!configFailed && (
+              <Switch
+                checked={openAiDirect}
+                disabled={saveOpenAiRoute.isPending || !configLoaded}
+                aria-label="Send OpenAI models directly to OpenAI"
+                onCheckedChange={(direct) => saveOpenAiRoute.mutate(direct)}
+              />
+            )}
           </div>
         </CardContent>
       </Card>
