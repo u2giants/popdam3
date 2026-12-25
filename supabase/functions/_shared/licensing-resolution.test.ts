@@ -72,8 +72,13 @@ describe("resolveAuthoritativeLicensing", () => {
       return { from, schema: () => ({ from }) } as never;
     };
     const marvelProduct = {
-      sku: "SKU1", licensor_id: "marvel", licensor_code: "MV", licensor_name: "MARVEL",
-      property_id: "xmen", property_code: "XM", property_name: "X-Men Classic",
+      sku: "SKU1",
+      licensor_id: "marvel",
+      licensor_code: "MV",
+      licensor_name: "MARVEL",
+      property_id: "xmen",
+      property_code: "XM",
+      property_name: "X-Men Classic",
     };
     const kept = { is_licensed: true, licensor_id: "marvel", property_id: "xmen", property_name: "X-Men Classic", unresolved_property: false };
 
@@ -104,7 +109,10 @@ describe("resolveAuthoritativeLicensing", () => {
 
     it("lets ERP overwrite the product once its two codes agree", async () => {
       const r = await resolveAuthoritativeLicensing(
-        fakeDb({ style_groups: [marvelProduct] }), true, parsed("SKU1"), conflictMaps({ mg05_code: "DY" }),
+        fakeDb({ style_groups: [marvelProduct] }),
+        true,
+        parsed("SKU1"),
+        conflictMaps({ mg05_code: "DY" }),
       );
       expect(r).toMatchObject({ licensor_id: "disney", property_id: "dplus" });
     });
