@@ -1,7 +1,7 @@
 ---
 summary: "Issue 2106 plan, architecture review rank 3 of 8. Republish the website when a rule it shares with the server changes. Read its STATUS first."
 kind: plan
-status: open
+status: done
 read-when: Implementing issue 2106, or changing the code its section 5 names
 ---
 
@@ -21,12 +21,12 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Write the test first | ✅ done | helper-ok | It failed first and named 10 files; a new import of an import is also named. In CI it only warns |
-| 2 | Add the missing files | ✅ done | helper-ok | Rechecked at `88cb2c7b1`: the website uses 11 shared files, all now listed. `model-pool-core.ts` and `direct-batch-model.ts` are no longer built into it, so they are left out |
-| 3 | Say it where people look | ✅ done | helper-ok | `docs/deployment.md`, CI path filters |
-| 4 | Prove it live | ⬜ open | lead-only | none yet |
+| 1 | Write the test first | ✅ done | helper-ok | #2273. It failed first and named 10 files. In CI it only warns; it named a real new import on #2331 |
+| 2 | Add the missing files | ✅ done | helper-ok | #2273. `model-pool-core.ts` and `direct-batch-model.ts` are no longer built into the website, so they are left out. `path-rules.generated.ts`, new since #2331, is added with this update |
+| 3 | Say it where people look | ✅ done | helper-ok | #2273. `docs/deployment.md`, CI path filters |
+| 4 | Prove it live | ✅ done | lead-only | #2298 changed only `semantic-floor.ts` and started [website release 51726862368](https://github.com/u2giants/popdam3/actions/runs/51726862368) and [function deployment 51726862212](https://github.com/u2giants/popdam3/actions/runs/51726862212). Both succeeded; the live site served `72c1193d`, the merged commit, at 12:23 AM EST on December 25, 2026 |
 
-- [ ] live proof
+- [x] live proof
 
 ## 1. The goal
 
@@ -167,11 +167,11 @@ N/A: the only inputs are this repository's own files.
 
 **Done when:**
 
-- [ ] Every shared file the website uses is in the publishing list.
-- [ ] A new shared import that is not in the list is reported by a test.
-- [ ] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
-- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
-- [ ] This STATUS table and any guide the change makes stale are updated.
+- [x] Every shared file the website uses is in the publishing list.
+- [x] A new shared import that is not in the list is reported by a test.
+- [x] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
+- [x] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
+- [x] This STATUS table and any guide the change makes stale are updated.
 
 **Risks:** A few more website releases. About six in 12 weeks would have been added.
 
