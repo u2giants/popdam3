@@ -131,7 +131,7 @@ export function ActionsSection({ onRefresh, requestOp }: { onRefresh: () => void
 
   function runBackfill() {
     requestOp("backfill-sku-names", OP_NAMES["backfill-sku-names"],
-      () => backfillOp.start({ confirmMessage: "Re-resolve licensor/property names from ColdLion API. Continue?" }),
+      () => backfillOp.start({ confirmMessage: "Fill in licensor/property names where only the code is stored. Continue?" }),
       () => backfillOp.queue({ params: {} }),
     );
   }
@@ -215,7 +215,7 @@ export function ActionsSection({ onRefresh, requestOp }: { onRefresh: () => void
                   {backfillActive ? "Backfilling…" : backfillOp.isInterrupted ? "Backfill (interrupted)" : "Backfill SKU Names"}
                 </Button>
               </TooltipTrigger>
-              <TooltipContent side="bottom" className="max-w-[260px] text-center">Resolves human-readable licensor/property names from the ColdLion API where only codes exist</TooltipContent>
+              <TooltipContent side="bottom" className="max-w-[260px] text-center">Fills in licensor/property names on files and style groups where only the code is stored. Names already filled in are never changed.</TooltipContent>
             </Tooltip>
           </TooltipProvider>
           <TooltipProvider>
@@ -361,7 +361,7 @@ export function ActionsSection({ onRefresh, requestOp }: { onRefresh: () => void
               <div className="flex items-center justify-between text-xs">
                 <span className="text-muted-foreground font-medium">
                   {backfillActive
-                    ? "Backfilling SKU names… (scans up to 10,000 assets)"
+                    ? "Backfilling SKU names…"
                     : bp.status === "completed" ? "✓ Backfill complete"
                     : "✗ Backfill failed"}
                 </span>
@@ -371,11 +371,6 @@ export function ActionsSection({ onRefresh, requestOp }: { onRefresh: () => void
                   </span>
                 )}
               </div>
-              {backfillActive && (
-                <p className="text-xs text-muted-foreground">
-                  This operation runs as a single pass — results will appear when complete.
-                </p>
-              )}
               {(assetsChecked > 0 || assetsUpdated > 0) && (
                 <div className="flex gap-4 text-xs text-muted-foreground">
                   {assetsChecked > 0 && (

@@ -1,0 +1,175 @@
+{
+  "about": "Job names, lanes and conflicts as they were before #2105 joined them in one table. Change an entry only when a job is meant to change.",
+  "names": {
+    "reprocess-metadata": "Reprocess Metadata",
+    "backfill-sku-names": "Backfill SKU Names",
+    "rebuild-style-groups": "Rebuild Style Groups",
+    "ai-tag-untagged": "AI Tag Untagged",
+    "ai-tag-new": "Auto-tag New Files",
+    "ai-tag-all": "Re-tag Everything",
+    "ai-tag-groups": "AI Tag Groups",
+    "ai-tag-parallel": "Parallel File Tagging",
+    "ai-tag-group-profiles": "Profile Style Groups",
+    "ai-tag-bakeoff": "AI Tag Bake-Off",
+    "reconcile-style-group-stats": "Reconcile Stats",
+    "erp-enrichment": "ERP Enrichment",
+    "erp-classify": "ERP Classify",
+    "shorten-item-descriptions": "Shorten Item Descriptions",
+    "propagate-group-tags": "Propagate Group Tags (deprecated)",
+    "refresh-group-metadata": "Refresh Group Metadata",
+    "cleanup-mega-group-tags": "Clean Mega-Group Tags",
+    "relink-orphaned-assets": "Relink Orphaned Assets",
+    "rich-pdf-extract": "Rich PDF Extract",
+    "embed-dam-search": "Embed DAM Search",
+    "sg-embed-search": "Embed PopSG Search",
+    "tag-popsg-files": "Tag PopSG Files",
+    "ai-tag-popsg": "AI-Tag PopSG Files",
+    "rebuild-image-vectors": "Rebuild Image Vectors"
+  },
+  "lanes": {
+    "ai-tag-untagged": "ai-tagging",
+    "ai-tag-new": "ai-tagging",
+    "ai-tag-all": "ai-tagging",
+    "ai-tag-groups": "ai-tagging",
+    "ai-tag-parallel": "ai-parallel",
+    "ai-tag-group-profiles": "ai-tagging",
+    "ai-tag-bakeoff": "ai-tagging",
+    "rebuild-style-groups": "style-groups",
+    "reconcile-style-group-stats": "style-groups",
+    "reprocess-metadata": "metadata",
+    "backfill-sku-names": "metadata",
+    "erp-enrichment": "erp",
+    "erp-classify": "erp",
+    "shorten-item-descriptions": "item-descriptions",
+    "propagate-group-tags": "style-groups",
+    "refresh-group-metadata": "style-groups",
+    "cleanup-mega-group-tags": "style-groups",
+    "relink-orphaned-assets": "style-groups",
+    "rich-pdf-extract": "rich-pdf",
+    "embed-dam-search": "search-index",
+    "sg-embed-search": "search-index",
+    "tag-popsg-files": "popsg-tags",
+    "ai-tag-popsg": "popsg-ai-tagging",
+    "rebuild-image-vectors": "embed"
+  },
+  "conflicts": {
+    "ai-tag-untagged": [
+      "ai-tag-parallel",
+      "rebuild-style-groups",
+      "reprocess-metadata",
+      "propagate-group-tags",
+      "ai-tag-group-profiles",
+      "refresh-group-metadata"
+    ],
+    "ai-tag-new": [
+      "ai-tag-parallel",
+      "rebuild-style-groups",
+      "reprocess-metadata",
+      "propagate-group-tags",
+      "ai-tag-group-profiles",
+      "refresh-group-metadata"
+    ],
+    "ai-tag-all": [
+      "ai-tag-parallel",
+      "rebuild-style-groups",
+      "reprocess-metadata",
+      "propagate-group-tags",
+      "ai-tag-group-profiles",
+      "refresh-group-metadata",
+      "rebuild-image-vectors"
+    ],
+    "ai-tag-groups": [
+      "ai-tag-parallel",
+      "rebuild-style-groups",
+      "reprocess-metadata",
+      "propagate-group-tags",
+      "ai-tag-group-profiles",
+      "refresh-group-metadata"
+    ],
+    "ai-tag-parallel": [
+      "ai-tag-popsg",
+      "ai-tag-untagged",
+      "ai-tag-new",
+      "ai-tag-all",
+      "ai-tag-groups",
+      "rebuild-style-groups",
+      "reprocess-metadata",
+      "propagate-group-tags",
+      "ai-tag-group-profiles",
+      "refresh-group-metadata"
+    ],
+    "ai-tag-group-profiles": [
+      "rebuild-style-groups",
+      "reprocess-metadata",
+      "propagate-group-tags",
+      "ai-tag-untagged",
+      "ai-tag-new",
+      "ai-tag-all",
+      "ai-tag-groups",
+      "ai-tag-parallel",
+      "ai-tag-bakeoff",
+      "refresh-group-metadata"
+    ],
+    "ai-tag-bakeoff": [
+      "rebuild-style-groups",
+      "reprocess-metadata",
+      "propagate-group-tags",
+      "ai-tag-group-profiles",
+      "refresh-group-metadata"
+    ],
+    "propagate-group-tags": [
+      "ai-tag-untagged",
+      "ai-tag-new",
+      "ai-tag-all",
+      "ai-tag-groups",
+      "ai-tag-parallel",
+      "ai-tag-bakeoff",
+      "ai-tag-group-profiles"
+    ],
+    "refresh-group-metadata": [
+      "ai-tag-untagged",
+      "ai-tag-new",
+      "ai-tag-all",
+      "ai-tag-groups",
+      "ai-tag-parallel",
+      "ai-tag-bakeoff",
+      "ai-tag-group-profiles"
+    ],
+    "rebuild-style-groups": [
+      "ai-tag-untagged",
+      "ai-tag-new",
+      "ai-tag-all",
+      "ai-tag-groups",
+      "ai-tag-parallel",
+      "ai-tag-bakeoff",
+      "rich-pdf-extract",
+      "ai-tag-group-profiles"
+    ],
+    "rich-pdf-extract": [
+      "rebuild-style-groups"
+    ],
+    "ai-tag-popsg": [
+      "ai-tag-parallel"
+    ],
+    "reprocess-metadata": [
+      "ai-tag-untagged",
+      "ai-tag-new",
+      "ai-tag-all",
+      "ai-tag-groups",
+      "ai-tag-parallel",
+      "ai-tag-bakeoff",
+      "erp-enrichment",
+      "ai-tag-group-profiles"
+    ],
+    "backfill-sku-names": [
+      "erp-enrichment"
+    ],
+    "erp-enrichment": [
+      "reprocess-metadata",
+      "backfill-sku-names"
+    ],
+    "rebuild-image-vectors": [
+      "ai-tag-all"
+    ]
+  }
+}
