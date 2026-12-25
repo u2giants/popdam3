@@ -21,9 +21,9 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Record today's output | ⬜ open | lead-only | none yet |
-| 2 | Read every name, and look up instead of looping | ⬜ open | lead-only | none yet |
-| 3 | Compare before saving | ⬜ open | lead-only | none yet |
+| 1 | Record today's output | ✅ done | lead-only | 60 made-up paths recorded from the unchanged tagger; the paging tests failed on it |
+| 2 | Read every name, and look up instead of looping | 🔄 built, not merged | lead-only | same tags on 5,000 real files with today's names; seven times faster with every name loaded |
+| 3 | Compare before saving | 🔄 compared, owner's answer needed | lead-only | figures on the issue; ordinary-word names are question 139 on the owner's question page |
 | 4 | Run it and measure | ⬜ open | lead-only | none yet |
 
 - [ ] live proof
