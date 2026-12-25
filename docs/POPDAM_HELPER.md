@@ -206,6 +206,12 @@ SeaDrive does **not** mount a library in one fixed place. The mount root varies 
 
 ---
 
+Without SeaDrive: back up config.json, point seaDriveRoot at a local folder holding Generic Decor/ZZ-TEST-1198/ with a copy of the test file identical to the NAS copy, and check out with preferredProvider seafile. Then set preferredProvider to synology and map Decor to a second local folder with a pop-root.json marker, and check in. The NAS verifies an unchanged file in under a minute; an edited one triggers a re-upload after 30 minutes. Seafile syncing and real-share writes stay untested.
+
+Evidence: docs/plans/issue-1200-03-check-in-file-fingerprints.md
+
+<!-- kb-decision {"id":"popdam3.helper-seafile-checkin-test-testing-seafile-check-ins-without-seadrive","kind":"incident","scope":"helper-seafile-checkin-test","authority":"application","date":"2026-12-24","status":"settled","source":"docs/POPDAM_HELPER.md#seadrive-library-auto-discovery-seafileadapterts","terms":["seafile check-in test","SeaDrive stand-in","ZZ-TEST-1198","verifying","redrive"],"bindings":[],"includes":["Without SeaDrive: back up config.json, point seaDriveRoot at a local folder holding Generic Decor/ZZ-TEST-1198/ with a copy of the test file identical to the NAS copy, and check out with preferredProvider seafile. Then set preferredProvider to synology and map Decor to a second local folder with a pop-root.json marker, and check in. The NAS verifies an unchanged file in under a minute; an edited one triggers a re-upload after 30 minutes. Seafile syncing and real-share writes stay untested."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ## Edit tracking, reminders & quit guard
 
 The risk this addresses: a designer edits a checked-out file for hours and never realizes it isn't on the server (check-in is **explicit** — closing the editor does nothing on its own).
