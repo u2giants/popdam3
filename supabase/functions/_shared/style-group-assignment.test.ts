@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { assignStyleGroup, isStrayFile, unassignStyleGroup } from "./style-group-assignment.ts";
+import { assignStyleGroup, isStrayFile, itemDetailFields, unassignStyleGroup } from "./style-group-assignment.ts";
 
 function fixtureDb(result: { data: Array<{ id: string }> | null; error: { message: string } | null }) {
   const select = vi.fn().mockResolvedValue(result);
@@ -16,6 +16,25 @@ function fixtureDb(result: { data: Array<{ id: string }> | null; error: { messag
 }
 
 const base = { assetId: "asset-1", sku: "sku-1", groupFields: { sku: "sku-1" }, existingGroup: { id: "group-1", sku: "sku-1" }, currentStyleGroupId: null };
+
+describe("item details a file supplies to its group (#2512)", () => {
+  it("supplies nothing when the file name has no item number", () => {
+    expect(itemDetailFields({ licensor_id: null })).toEqual({});
+  });
+
+  it("supplies every detail, blanks included, when it has one", () => {
+    const fields = itemDetailFields({ sku: "ABC12DYMM01", division_code: "SP001", division_name: "Spruce Lic", mg01_code: "A" });
+    expect(Object.keys(fields)).toHaveLength(10);
+    expect(fields).toMatchObject({ division_code: "SP001", division_name: "Spruce Lic", mg01_code: "A", size_code: null });
+    expect(fields).not.toHaveProperty("sku");
+  });
+
+  it("is what file intake uses", () => {
+    const source = readFileSync(new URL("../agent-api/index.ts", import.meta.url), "utf8");
+    expect(source).toContain("...itemDetailFields(skuFields)");
+    expect(source).not.toMatch(/division_code: skuFields\.division_code/);
+  });
+});
 
 describe("opt-in style-group assignment measurement", () => {
   it("returns the exact affected row count only when requested", async () => {
