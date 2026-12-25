@@ -280,7 +280,7 @@ There are **two separate edge functions** for different auth models. They must n
 - **Auth**: `x-agent-key` header → SHA-256 hashed → looked up in `agent_registrations`
 - **`verify_jwt = false`** in config.toml (agents don't have user JWTs)
 - **Callers**: Bridge Agent, Windows Agent
-- **Key routes**: `heartbeat`, `ingest`, `check-changed`, `scan-progress`, `save-checkpoint`, `get-checkpoint`, `clear-checkpoint`, `queue-render`, `claim-render`, `complete-render`, `claim-style-guide-crawl`, `complete-style-guide-crawl`, `claim-checkin-verifications`, `report-checkin-verification`
+- **Key routes**: `heartbeat`, `ingest`, `check-changed`, `scan-progress`, `clear-checkpoint`, `queue-render`, `claim-render`, `complete-render`, `claim-style-guide-crawl`, `complete-style-guide-crawl`, `claim-checkin-verifications`, `report-checkin-verification`
 - The heartbeat response doubles as a **config sync channel** — agents receive scan roots, feature flags, and command signals via heartbeat responses
 - Config keys are **filtered by agent type**: bridge agents receive AI API keys and scan config; Windows agents receive NAS credentials and render settings. Neither agent type receives the other's secrets.
 

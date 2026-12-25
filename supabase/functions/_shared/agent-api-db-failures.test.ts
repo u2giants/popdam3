@@ -441,13 +441,6 @@ describe("the group cover after a render", () => {
 });
 
 describe("other reports", () => {
-  it("move-asset keeps the old path until the move is recorded", async () => {
-    const db = database({ assets: [{ id: "asset-1", relative_path: "x/a.ai", filename: "a.ai", is_deleted: false, style_group_id: null }] })
-      .fail("insert", "asset_path_history");
-    expect((await call("move-asset", { asset_id: "asset-1", new_relative_path: "y/a.ai" })).status).toBe(500);
-    expect(db.rows("assets")[0].relative_path).toBe("x/a.ai");
-  });
-
   it("pair answers 500, not a wrong code, when the code cannot be checked", async () => {
     database().fail("select", "agent_pairings");
     expect((await call("pair", { pairing_code: "synthetic-code" })).status).toBe(500);

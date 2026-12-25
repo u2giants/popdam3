@@ -105,16 +105,7 @@ This table is made from `agent-contract.ts`. Change that file, then run the test
 | `report-checkin-verification` | bridge | agent key | Report whether the file arrived |
 | `claim-factory-approval-forms` | windows | agent key, `windows-render` only | Take factory approval forms to read |
 | `complete-factory-approval-form` | windows | agent key, `windows-render` only | Report what a form says |
-| `save-checkpoint` | no known caller | agent key | Store how far a scan got |
-| `get-checkpoint` | no known caller | agent key | Read the agent's own checkpoint |
-| `claim` | no known caller | agent key | Take jobs from the old processing queue |
-| `complete` | no known caller | agent key | Report a job of the old processing queue |
-| `get-config` | no known caller | agent key | Read named settings |
 | `get-scan-roots` | no known caller | agent key | Read the scan folders in the agent's record |
-| `set-scan-roots` | no known caller | agent key | Store scan folders in the agent's record |
-| `ingestion-progress` | no known caller | agent key | Store intake progress |
-| `move-asset` | no known caller | agent key | Move one record to a new path |
-| `reset-stale` | no known caller | agent key | Free stuck jobs of the old processing queue |
 | `trigger-scan` | no known caller | agent key | Ask for a scan |
 <!-- agent-messages:end -->
 

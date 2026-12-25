@@ -111,22 +111,6 @@ const applyMetadata = (agentId: string, set: Record<string, unknown>) => ({
 });
 
 describe("agent router changes only the keys each route owns", () => {
-  it("set-scan-roots rejects a non-list without writing", async () => {
-    const fixture = routerFixture();
-    const response = await fixture.request({ action: "set-scan-roots", scan_roots: "D:/scans" });
-    expect(response.status).toBe(400);
-    expect(fixture.rpcCalls).toEqual([]);
-    expect(fixture.writes).toEqual([]);
-  });
-
-  it("set-scan-roots writes only scan_roots", async () => {
-    const fixture = routerFixture();
-    const response = await fixture.request({ action: "set-scan-roots", scan_roots: ["D:/scans"] });
-    expect(response.status).toBe(200);
-    expect(fixture.rpcCalls).toEqual([applyMetadata(fixture.agentId, { scan_roots: ["D:/scans"] })]);
-    expect(fixture.writes).toEqual([]);
-  });
-
   it("a terminal scan-progress clears only the two stop flags", async () => {
     const fixture = routerFixture();
     const response = await fixture.request({
