@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { getDefaultResultOrder, setDefaultResultOrder } from "node:dns";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
+import { createServer as createHttpsServer } from "node:https";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import { fetch as undiciFetch } from "undici";
 import { createMetaDispatcher } from "./meta-connection.js";
@@ -72,5 +77,32 @@ test("Meta dispatcher works with undici fetch over IPv6-first lookup", async () 
     setDefaultResultOrder(originalOrder);
     await dispatcher.close();
     await Promise.all([close(ipv6), close(ipv4)]);
+  }
+});
+
+test("meta dispatcher rejects an invalid certificate", async () => {
+  // Made for this run only, so no key is kept in the repository.
+  const dir = mkdtempSync(join(tmpdir(), "meta-cert-"));
+  const [keyFile, certFile] = [join(dir, "key.pem"), join(dir, "cert.pem")];
+  execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+    "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost", "-keyout", keyFile, "-out", certFile],
+  { stdio: "ignore", env: { ...process.env, MSYS_NO_PATHCONV: "1", MSYS2_ARG_CONV_EXCL: "*" } });
+  let requests = 0;
+  const server = createHttpsServer(
+    { key: readFileSync(keyFile), cert: readFileSync(certFile) },
+    (_request, response) => { requests++; response.end("reached"); },
+  );
+  const dispatcher = createMetaDispatcher();
+  try {
+    const port = await listen(server, "::1");
+    await assert.rejects(
+      undiciFetch(`https://localhost:${port}`, { dispatcher, signal: AbortSignal.timeout(5000) }),
+      (error: Error) => (error.cause as { code?: string }).code === "DEPTH_ZERO_SELF_SIGNED_CERT",
+    );
+    assert.equal(requests, 0);
+  } finally {
+    await dispatcher.close();
+    await close(server);
+    rmSync(dir, { recursive: true, force: true });
   }
 });
