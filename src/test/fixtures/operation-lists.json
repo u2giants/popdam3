@@ -59,7 +59,8 @@
       "reprocess-metadata",
       "propagate-group-tags",
       "ai-tag-group-profiles",
-      "refresh-group-metadata"
+      "refresh-group-metadata",
+      "cleanup-mega-group-tags"
     ],
     "ai-tag-new": [
       "ai-tag-parallel",
@@ -67,7 +68,8 @@
       "reprocess-metadata",
       "propagate-group-tags",
       "ai-tag-group-profiles",
-      "refresh-group-metadata"
+      "refresh-group-metadata",
+      "cleanup-mega-group-tags"
     ],
     "ai-tag-all": [
       "ai-tag-parallel",
@@ -76,6 +78,7 @@
       "propagate-group-tags",
       "ai-tag-group-profiles",
       "refresh-group-metadata",
+      "cleanup-mega-group-tags",
       "rebuild-image-vectors"
     ],
     "ai-tag-groups": [
@@ -84,7 +87,8 @@
       "reprocess-metadata",
       "propagate-group-tags",
       "ai-tag-group-profiles",
-      "refresh-group-metadata"
+      "refresh-group-metadata",
+      "cleanup-mega-group-tags"
     ],
     "ai-tag-parallel": [
       "ai-tag-popsg",
@@ -96,7 +100,8 @@
       "reprocess-metadata",
       "propagate-group-tags",
       "ai-tag-group-profiles",
-      "refresh-group-metadata"
+      "refresh-group-metadata",
+      "cleanup-mega-group-tags"
     ],
     "ai-tag-group-profiles": [
       "rebuild-style-groups",
@@ -146,7 +151,8 @@
       "ai-tag-group-profiles"
     ],
     "rich-pdf-extract": [
-      "rebuild-style-groups"
+      "rebuild-style-groups",
+      "relink-orphaned-assets"
     ],
     "ai-tag-popsg": [
       "ai-tag-parallel"
@@ -170,6 +176,16 @@
     ],
     "rebuild-image-vectors": [
       "ai-tag-all"
+    ],
+    "cleanup-mega-group-tags": [
+      "ai-tag-untagged",
+      "ai-tag-new",
+      "ai-tag-all",
+      "ai-tag-groups",
+      "ai-tag-parallel"
+    ],
+    "relink-orphaned-assets": [
+      "rich-pdf-extract"
     ]
   }
 }
