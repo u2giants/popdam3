@@ -192,6 +192,7 @@ export function completedState(opKey: string, state: OpState, at: Pick<Operation
  * so the write is a no-op if the user has stopped the op in the meantime.
  * Returns true if the state was successfully written (or if onlyIfRunning=false).
  * Returns false if the write was rejected because the op is no longer "running".
+ * With an expected revision, an applied write also puts the new revision on opState.
  */
 interface PersistOptions {
   onlyIfRunning?: boolean;
@@ -251,6 +252,9 @@ export async function persistOpState(
     // A successful lease extension is not proof of ownership. Only the one caller
     // receiving the one-time receipt may submit a provider job.
     if (options.requireLeaseReceipt && !hasSubmissionLeaseReceipt(data)) return false;
+    // A job that was just resumed or promoted runs in this same round, so its
+    // next save must name the revision this one created.
+    opState.state_revision = data.state_revision;
     return true;
   }
 

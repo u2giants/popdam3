@@ -303,6 +303,7 @@ export default function AiTagBakeoffTab() {
     error: modelsError,
     refetch: refetchModels,
   } = useQuery<{ models: VisionModel[]; warning: string | null }>({
+    meta: { showsOwnError: true },
     queryKey: bakeoffModelQueryKey,
     enabled: !!openRouterConfig,
     queryFn: async () => {

@@ -38,3 +38,12 @@ test('the pin script only reads the PATCH response inside captured assignments',
     }
   }
 });
+
+test('a started release finishes, and a hung job cannot hold later ones', () => {
+  const text = workflow.replace(/\r\n/g, '\n');
+  assert.match(text, /^concurrency:\n  group: publish-frontend\n(?:  #.*\n)*  cancel-in-progress: false$/m);
+  const jobs = text.split(/^jobs:\n/m)[1];
+  const limits = [...jobs.matchAll(/^    timeout-minutes: (\d+)/gm)].map(match => Number(match[1]));
+  assert.equal(limits.length, jobs.match(/^    runs-on:/gm).length);
+  assert.ok(limits.every(minutes => minutes <= 30));
+});

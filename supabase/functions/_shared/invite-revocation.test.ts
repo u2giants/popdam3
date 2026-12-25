@@ -26,10 +26,11 @@ type Failure = { message: string } | null;
 /** A database and auth service holding one invitation and, optionally, its account. */
 function fixture(options: {
   invite?: typeof invitation;
+  acceptBeforeDelete?: boolean;
   account?: Record<string, unknown> | null;
   profiles?: Array<{ user_id: string; email: string }>;
   roles?: string[];
-  failing?: Partial<Record<"invitations" | "profiles" | "user_roles" | "getUser" | "deleteUser" | "deleteInvite", string>>;
+  failing?: Partial<Record<"invitations" | "profiles" | "user_roles" | "getUser" | "deleteInvite", string>>;
 } = {}) {
   const failing = options.failing ?? {};
   const failure = (key: keyof typeof failing): Failure => (failing[key] ? { message: failing[key]! } : null);
@@ -47,6 +48,7 @@ function fixture(options: {
     let single = false;
     const run = () => {
       if (table === "invitations" && deleting) {
+        if (options.acceptBeforeDelete) state.invitations[0].accepted_at = "2026-06-01T13:00:00Z";
         if (failing.deleteInvite) return { data: null, error: failure("deleteInvite") };
         const hit = state.invitations.filter((row) => filters.every((f) => f(row)));
         state.invitations = state.invitations.filter((row) => !hit.includes(row));
@@ -78,7 +80,6 @@ function fixture(options: {
     return query;
   };
   const deleteUser = vi.fn(async (_id: string) => {
-    if (failing.deleteUser) return { data: null, error: failure("deleteUser") };
     state.accountExists = false;
     return { data: {}, error: null };
   });
@@ -135,14 +136,15 @@ describe("revoke-invite", () => {
 
   it("revoke cancels an invitation that has no account", () => expectKept({ account: null }, "no_account"));
 
-  it("revoke removes an unused invited account", async () => {
-    const { db, state, deleteUser } = fixture({ profiles: [{ user_id: USER_ID, email: "Person@Example.com" }] });
-    expect(await revoke(db)).toEqual({
-      status: 200,
-      body: { ok: true, account_removed: true, reason: "unused_invited_account" },
-    });
-    expect(deleteUser).toHaveBeenCalledExactlyOnceWith(USER_ID);
-    expect(state).toMatchObject({ invitations: [], accountExists: false });
+  it("keeps a newer unused email account with no proven link to the invitation", () =>
+    expectKept({ profiles: [{ user_id: USER_ID, email: "Person@Example.com" }] }, "unverified_account"));
+
+  it("keeps the account and accepted invitation when acceptance wins during cancellation", async () => {
+    const { db, state, deleteUser } = fixture({ acceptBeforeDelete: true });
+    expect((await revoke(db)).status).toBe(409);
+    expect(deleteUser).not.toHaveBeenCalled();
+    expect(state.accountExists).toBe(true);
+    expect(state.invitations).toEqual([{ ...invitation, accepted_at: "2026-06-01T13:00:00Z" }]);
   });
 
   it.each(["profiles", "user_roles", "getUser"] as const)(
@@ -156,16 +158,6 @@ describe("revoke-invite", () => {
       expect(state.invitations).toHaveLength(1);
     },
   );
-
-  it("revoke reports a failed account deletion", async () => {
-    const { db, state } = fixture({ failing: { deleteUser: "service unavailable" } });
-    const { status, body } = await revoke(db);
-    expect(status).toBe(500);
-    expect(body).toMatchObject({ ok: false, error: expect.stringContaining("could not be removed") });
-    // Still listed, so the administrator can try again.
-    expect(state).toMatchObject({ accountExists: true });
-    expect(state.invitations).toHaveLength(1);
-  });
 
   it("revoke reports a failed invitation deletion", async () => {
     const { db } = fixture({ account: null, failing: { deleteInvite: "service unavailable" } });

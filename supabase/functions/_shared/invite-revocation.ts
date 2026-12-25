@@ -1,15 +1,8 @@
 import { err, json } from "./http.ts";
 import type { ServiceClient } from "./service-client.ts";
 
-/**
- * Cancelling an invitation (issue #2033).
- *
- * "Pending" does not mean "never joined": a person can be invited and then get
- * their account another way. So revoking deletes a login account only when it
- * was created by the invitation and never used. Deletion cannot be undone and
- * cascades to roles and access, so every doubt keeps the account.
- */
-
+// Sending an invitation creates no account and records no account ID.
+// A matching email and creation time cannot prove ownership (#2135).
 export type KeptReason =
   | "no_account"
   | "several_accounts"
@@ -17,11 +10,10 @@ export type KeptReason =
   | "older_than_invitation"
   | "already_used"
   | "other_sign_in_method"
-  | "administrator";
+  | "administrator"
+  | "unverified_account";
 
-export type AccountDecision =
-  | { remove: true; reason: "unused_invited_account" }
-  | { remove: false; reason: KeptReason };
+export type AccountDecision = { remove: false; reason: KeptReason };
 
 /** The fields of a Supabase auth user this decision reads. */
 export interface InvitedAccount {
@@ -34,7 +26,7 @@ export interface InvitedAccount {
 
 export const normalizeEmail = (email: string | null | undefined) => (email ?? "").trim().toLowerCase();
 
-/** Decide whether the account behind a pending invitation may be deleted. */
+/** Explain why the matching account is being kept. */
 export function decideInvitedAccount(
   invitation: { email: string; created_at: string },
   account: InvitedAccount,
@@ -69,7 +61,7 @@ export function decideInvitedAccount(
 
   if (roles.includes("admin")) return keep("administrator");
 
-  return { remove: true, reason: "unused_invited_account" };
+  return keep("unverified_account");
 }
 
 /** Ids of the accounts with this email, whatever the letter case. Throws if the lookup fails. */
@@ -89,10 +81,10 @@ export async function findAccountIdsByEmail(db: ServiceClient, email: string): P
 async function checkAccount(
   db: ServiceClient,
   invitation: { email: string; created_at: string },
-): Promise<{ userId?: string; decision: AccountDecision }> {
+): Promise<AccountDecision> {
   const ids = await findAccountIdsByEmail(db, invitation.email);
-  if (ids.length === 0) return { decision: { remove: false, reason: "no_account" } };
-  if (ids.length > 1) return { decision: { remove: false, reason: "several_accounts" } };
+  if (ids.length === 0) return { remove: false, reason: "no_account" };
+  if (ids.length > 1) return { remove: false, reason: "several_accounts" };
 
   const userId = ids[0];
   const { data: roles, error: rolesError } = await db.from("user_roles").select("role").eq("user_id", userId);
@@ -101,14 +93,11 @@ async function checkAccount(
   const { data: account, error: accountError } = await db.auth.admin.getUserById(userId);
   if (accountError || !account?.user) throw new Error(accountError?.message ?? "account not returned");
 
-  return {
-    userId,
-    decision: decideInvitedAccount(
-      invitation,
-      account.user as InvitedAccount,
-      (roles ?? []).map((row: { role: string }) => row.role),
-    ),
-  };
+  return decideInvitedAccount(
+    invitation,
+    account.user as InvitedAccount,
+    (roles ?? []).map((row: { role: string }) => row.role),
+  );
 }
 
 /** Route: revoke-invite. */
@@ -122,23 +111,12 @@ export async function revokeInvitation(db: ServiceClient, invitationId: string):
   if (!invite) return err("Invitation not found", 404);
   if (invite.accepted_at) return err("Cannot revoke an already accepted invitation");
 
-  let checked: Awaited<ReturnType<typeof checkAccount>>;
+  let decision: AccountDecision;
   try {
-    checked = await checkAccount(db, invite);
+    decision = await checkAccount(db, invite);
   } catch (e) {
     console.error("revoke-invite: account check failed:", e instanceof Error ? e.message : e);
     return err("Nothing was changed, because the account for this invitation could not be checked. Please try again.", 500);
-  }
-  const { userId, decision } = checked;
-
-  // The account goes first: if this fails the invitation is still listed, so
-  // the administrator can see that it is unfinished and try again.
-  if (decision.remove && userId) {
-    const { error } = await db.auth.admin.deleteUser(userId);
-    if (error) {
-      console.error("revoke-invite: account deletion failed:", error.message);
-      return err("The invitation was not cancelled, because its unused account could not be removed. Please try again.", 500);
-    }
   }
 
   const { data: removed, error: deleteError } = await db

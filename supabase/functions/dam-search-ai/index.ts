@@ -108,11 +108,13 @@ async function rebuildSpellingNames(signal: AbortSignal): Promise<string[]> {
     loadNames("property", signal),
     loadNames("character", signal),
   ])).flat();
-  await serviceClient().from("admin_config").upsert({
+  // Search has its names either way; an unsaved copy is only slower next time.
+  const { error } = await serviceClient().from("admin_config").upsert({
     key: SPELLING_NAMES_KEY,
     value: { built_at: new Date().toISOString(), names },
     updated_at: new Date().toISOString(),
   });
+  if (error) console.error("spelling names not saved:", error.code);
   return names;
 }
 
@@ -121,8 +123,9 @@ async function rebuildSpellingNames(signal: AbortSignal): Promise<string[]> {
  * spelling budget. A stale row is used as is and refreshed in the background.
  */
 async function spellingNames(signal: AbortSignal): Promise<string[]> {
-  const { data } = await serviceClient().from("admin_config").select("value")
+  const { data, error } = await serviceClient().from("admin_config").select("value")
     .eq("key", SPELLING_NAMES_KEY).abortSignal(signal).maybeSingle();
+  if (error) console.error("saved spelling names not read, loading them from their tables:", error.code);
   const saved = unwrapConfigValue(data?.value) as { built_at?: string; names?: unknown } | null;
   if (!Array.isArray(saved?.names)) return await rebuildSpellingNames(signal);
   if (!saved.built_at || Date.now() - Date.parse(saved.built_at) > VOCABULARY_TTL_MS) {

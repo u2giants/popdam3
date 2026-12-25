@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import PopSGLibraryPage from "./PopSGLibraryPage";
 
 const { useQuery } = vi.hoisted(() => ({ useQuery: vi.fn() }));
-vi.mock("@tanstack/react-query", () => ({ useQuery }));
+vi.mock("@tanstack/react-query", () => ({ useQuery, useQueryClient: () => ({}) }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 vi.mock("@/hooks/useCrawlProgress", () => ({ useCrawlProgress: () => ({ status: "idle" }) }));
 vi.mock("@/hooks/useCrawlLifecycle", () => ({ useCrawlLifecycle: () => ({}) }));

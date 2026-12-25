@@ -1,7 +1,7 @@
 ---
 summary: Issue 2032 plan, high severity security finding. Make the admin "read-only" database query actually read-only. Read its STATUS first.
 kind: plan
-status: open
+status: done
 read-when: Implementing issue 2032, or changing the code its section 5 names
 ---
 
@@ -15,11 +15,11 @@ Audit report: [docs/audit-2026-12-24-security.md](../audit-2026-12-24-security.m
 
 Severity: **High**. It needs an administrator session, but one stolen or misused admin session could change or delete data across every POP application that shares the database.
 
-Written December 24, 2026 by Claude from the December 24 security audit. Plan only; nothing has been changed. Code references are to `origin/main` at `1196c7b2`. Line numbers drift, so find the named function first.
+Written December 24, 2026 by Claude from the December 24 security audit. The work is done; see STATUS. Code references are to `origin/main` at `1196c7b2`. Line numbers drift, so find the named function first.
 
 ## STATUS
 
-A fresh session starts at the first open row.
+All steps are done and live. Do not redo them.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
@@ -27,7 +27,7 @@ A fresh session starts at the first open row.
 | 2 | Add the restricted function and harden the existing one | ✅ live December 24, 2026, 5:16 PM EST | lead-only | [popcre/shared-db#8231](https://github.com/popcre/shared-db/pull/8231). 15 of 15 checks on preview, 10 of 10 reading checks in production |
 | 3 | Replace the fixed browser queries with named actions | ✅ live December 24, 2026, 4:46 PM EST | helper-ok | [#2144](https://github.com/u2giants/popdam3/pull/2144). Old and new counts matched on production data. One count, `orphaned`, stays a constant server-side statement: the query client cannot compare two columns, and the old form ran past the time limit |
 | 4 | Point typed queries at the new function | ✅ live December 24, 2026, 5:19 PM EST | lead-only | [#2156](https://github.com/u2giants/popdam3/pull/2156) |
-| 5 | Prove it live | 🔄 every action proved through the live service; the look at the screens waits for an administrator sign-in | lead-only | on [#2032](https://github.com/u2giants/popdam3/issues/2032) |
+| 5 | Prove it live | ✅ done December 24, 2026, 8:38 PM EST | lead-only | [service proof](https://github.com/u2giants/popdam3/issues/2032#issuecomment-8048078141), [screen proof](https://github.com/u2giants/popdam3/issues/2032#issuecomment-8052376870). Follow-up error message: [#2169](https://github.com/u2giants/popdam3/pull/2169) |
 
 ## 1. The goal
 
@@ -185,11 +185,11 @@ The root cause is relying on inspecting text instead of having the database refu
 
 **Done when:**
 
-- [ ] No write is possible through either function, shown by the preview tests.
-- [ ] No screen sends SQL except the Database Inspector.
-- [ ] Tests in section 10 are added and CI is green on the pull request, which is committed, pushed and merged through the normal path.
-- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
-- [ ] This STATUS table and any guide the change makes stale are updated.
+- [x] No write is possible through either function, shown by the preview tests.
+- [x] No screen sends SQL except the Database Inspector.
+- [x] Tests in section 10 are added and CI is green on the pull request, which is committed, pushed and merged through the normal path.
+- [x] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
+- [x] This STATUS table and any guide the change makes stale are updated.
 
 **Risks:** An internal caller may rely on a write or a missing grant. Step 1 lists callers and step 2 tests them in preview.
 

@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { toast } from "sonner";
 import { isInstallConfirmed, isStatusForRequest } from "@/lib/agent-update-confirmation";
+import { windowsRuntimeState } from "@/lib/windows-agent-runtime";
 
 export function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
@@ -197,6 +198,11 @@ export function AgentStatusSection() {
     queryFn: () => call("get-latest-agent-build", { agent_type: "windows-render" }),
     staleTime: 60_000,
   });
+  const { data: windowsReleaseData } = useQuery({
+    queryKey: ["windows-latest-build"],
+    queryFn: () => call("get-config", { keys: ["WINDOWS_LATEST_BUILD"] }),
+  });
+  const windowsReleaseVal = (windowsReleaseData?.config?.WINDOWS_LATEST_BUILD?.value ?? windowsReleaseData?.config?.WINDOWS_LATEST_BUILD) as Record<string, unknown> | undefined;
 
   const revokeMutation = useMutation({
     mutationFn: (agentId: string) => call("revoke-agent", { agent_id: agentId }),
@@ -330,6 +336,10 @@ export function AgentStatusSection() {
               // Truly up to date = running the published build (sha-based when we
               // have shas; otherwise fall back to the version-string comparison).
               const upToDate = haveShas ? buildMatches : (!!currentVersion && !updateAvailable);
+              // Windows render agents also need the runtime (Node + packages) to match the release.
+              const isWindows = (agent.type as string) === "windows-render";
+              const runtimeState = windowsRuntimeState(vi, windowsReleaseVal?.runtime_id);
+              const codeUpToDate = upToDate && !buildDrift;
 
               return (
                 <div key={agent.id as string} className="border border-border rounded-md p-3 space-y-2">
@@ -388,10 +398,18 @@ export function AgentStatusSection() {
                             published {new Date(latestPublishedAt).toLocaleString()}
                           </span>
                         )}
-                        {upToDate && !buildDrift && (
+                        {codeUpToDate && (!isWindows || runtimeState === "match") && (
                           <span className="text-[hsl(var(--success))] flex items-center gap-1 font-medium">
                             <CheckCircle2 className="h-3.5 w-3.5" /> Up to date
                           </span>
+                        )}
+                        {codeUpToDate && isWindows && runtimeState === "mismatch" && (
+                          <span className="text-[hsl(var(--warning))] flex items-center gap-1 font-medium">
+                            <AlertTriangle className="h-3.5 w-3.5" /> Installer needed
+                          </span>
+                        )}
+                        {codeUpToDate && isWindows && runtimeState === "unknown" && (
+                          <span className="text-muted-foreground">Code up to date, runtime not verified</span>
                         )}
                       </div>
                     )}

@@ -363,6 +363,60 @@ function guideIdentityKey(row: {
   ].join("\u001f");
 }
 
+/** Merges one-row-per-folder summary rows into one row per style guide. */
+export function groupPopSGFolderRows(
+  rows: (PopSGGuideSummaryRow & { latest_modified_at: string | null; sample_thumbnail_url: string | null })[],
+): PopSGV2GuideViewRow[] {
+  const guides = new Map<string, PopSGV2GuideViewRow>();
+  const thumbDates = new Map<string, string>();
+  for (const row of rows) {
+    if (!row.style_guide_name) continue;
+    const key = guideIdentityKey(row);
+    let guide = guides.get(key);
+    if (!guide) {
+      guide = {
+        ...mapPopSGV2Guide({ ...row, guide_key: key }),
+        file_count: 0,
+        total_size_bytes: 0,
+        member_directory_paths: [],
+      };
+      guides.set(key, guide);
+    }
+    guide.file_count += row.file_count ?? 0;
+    guide.total_size_bytes = (guide.total_size_bytes ?? 0) + (row.total_size_bytes ?? 0);
+    const modified = row.latest_modified_at ?? "";
+    if (modified > (guide.latest_modified_at ?? "")) guide.latest_modified_at = modified;
+    if (row.sample_thumbnail_url && modified >= (thumbDates.get(key) ?? "")) {
+      guide.sample_thumbnail_url = row.sample_thumbnail_url;
+      thumbDates.set(key, modified);
+    }
+    if (row.directory_path) guide.member_directory_paths.push(row.directory_path);
+  }
+  return [...guides.values()].map((guide) => {
+    const paths = Array.from(new Set(guide.member_directory_paths));
+    return { ...guide, member_directory_paths: paths, directory_path: paths.length === 1 ? paths[0] : guide.directory_path };
+  });
+}
+
+/** Whole-guide preview filter and sort; undated guides stay last in both directions. */
+export function selectPopSGWholeGuides(
+  guides: PopSGV2GuideViewRow[],
+  preview: PopSGPreviewFilter,
+  field: PopSGSearchSortField,
+  direction: PopSGSearchSortDirection,
+): PopSGV2GuideViewRow[] {
+  const sign = direction === "asc" ? 1 : -1;
+  const compare = (a: PopSGV2GuideViewRow, b: PopSGV2GuideViewRow) => {
+    if (field === "size") return sign * ((a.total_size_bytes ?? 0) - (b.total_size_bytes ?? 0));
+    if (field === "name") return sign * a.style_guide_name.localeCompare(b.style_guide_name);
+    if (!a.latest_modified_at || !b.latest_modified_at) return Number(!a.latest_modified_at) - Number(!b.latest_modified_at);
+    return sign * a.latest_modified_at.localeCompare(b.latest_modified_at);
+  };
+  return guides
+    .filter((guide) => preview === "any" || (preview === "has") === !!guide.sample_thumbnail_url)
+    .sort((a, b) => compare(a, b) || a.group_key.localeCompare(b.group_key));
+}
+
 export function enrichPopSGV2Guides(
   guides: PopSGV2GuideViewRow[],
   summaries: PopSGGuideSummaryRow[],

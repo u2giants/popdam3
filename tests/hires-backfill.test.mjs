@@ -17,18 +17,18 @@ test("only eligible files use slots and each selection returns the stored thumbn
   ]) {
     assert.equal(select({ ...asset, ...overrides }, "skip", true), null);
   }
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 3; i++) {
     const path = String(i);
     assert.deepEqual(select(i === 0 ? { ...asset, height: 0 } : asset, path, true), {
       relative_path: path, quick_hash: asset.quick_hash, thumbnail_url: asset.thumbnail_url,
     });
   }
-  assert.equal(select(asset, "eleventh", true), null);
+  assert.equal(select(asset, "fourth", true), null);
   const next = createHiresBackfillSelector();
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 3; i++) {
     assert.equal(next({ ...asset, hires_url: asset.thumbnail_url }, String(i), true), null);
   }
-  assert.equal(next(asset, "eleventh", true).relative_path, "eleventh");
+  assert.equal(next(asset, "fourth", true).relative_path, "fourth");
 });
 
 test("only complete positive dimensions replace the stored pair", () => {
