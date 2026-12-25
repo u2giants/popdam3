@@ -26,11 +26,16 @@ same stamp.
 
 | Endpoint | Body | Response |
 |---|---|---|
-| `GET /health` | — | `{ok, model, device, dim, text_model, text_dim}` |
+| `GET /health` | — | `{ok, git_sha, model, device, dim, text_model, text_dim}` |
 | `POST /embed-text` | `{text}` (1–8000 characters) | `{ok, dim, model, vector[768], took_ms}` |
 | `POST /embed-text-batch` | `{texts: [up to 16, each 1–8000 characters]}` | `{ok, dim, model, vectors[768][], text_dim, text_model, text_vectors[1024][], took_ms}` |
 
-The batch route omits the three text-meaning fields when Qwen is unavailable. Health omits its text-model fields if Qwen initialization fails.
+The batch route omits the three text-meaning fields when Qwen fails or is too slow.
+
+A running service always has both models (#2190). If Qwen cannot load, that worker
+logs `Text-meaning model ... failed to load` and exits; Uvicorn starts it again.
+`EMBED_ALLOW_PARTIAL=true` lets it start with pictures only, for local work only,
+never on a server; `/health` then omits the text-model fields.
 
 Auth: both POST routes require an `X-Embed-Key` header matching `EMBED_API_KEY`;
 a missing or wrong key is 401. `/health` needs no key. If `EMBED_API_KEY` is
@@ -83,10 +88,15 @@ D:\ai\siglip2-embed\.venv\Scripts\python.exe -m uvicorn main:app --host 127.0.0.
 
 ## Deploy
 
+`publish-text-embed.yml` builds the merged commit into the image (`GIT_SHA`), asks
+Coolify to deploy, then reads the live `/health` for up to 10 minutes. The run is
+green only when the live service reports that commit and both models. The address
+comes from the repository variable `TEXT_EMBED_PUBLIC_URL`.
+
 Docker image is CPU-capable. Point Supabase function secrets at it:
 
 - `TEXT_EMBED_URL` — `https://text-embed.designflow.app` (Coolify on the Hetz VPS, image built by `publish-text-embed.yml`)
 - `TEXT_EMBED_KEY` — shared secret
 
-`dam-search-ai` calls this for every typed query. If it is down, search degrades
-to keyword-only (never mixes gte-small with SigLIP2 documents).
+`dam-search-ai` calls this for every typed query except product codes. If it is
+down, those searches answer 503 "Search unavailable", never fewer results (D4).
