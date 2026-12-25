@@ -4210,33 +4210,9 @@ BEGIN
 END;
 $function$;
 
-CREATE OR REPLACE FUNCTION public.trg_set_asset_path_attrs()
- RETURNS trigger
- LANGUAGE plpgsql
-AS $function$
-DECLARE j jsonb;
-BEGIN
-  j := public.infer_path_attrs(NEW.relative_path);
-  NEW.stage    := j ->> 'stage';
-  NEW.customer := j ->> 'customer';
-  NEW.program  := j ->> 'program';
-  RETURN NEW;
-END;
-$function$;
+-- public.trg_set_asset_path_attrs() is omitted: 20261226165502_dam_path_customer_link.sql owns it.
 
-CREATE OR REPLACE FUNCTION public.trg_set_sg_path_attrs()
- RETURNS trigger
- LANGUAGE plpgsql
-AS $function$
-DECLARE j jsonb;
-BEGIN
-  j := public.infer_path_attrs(NEW.folder_path);
-  NEW.stage    := j ->> 'stage';
-  NEW.customer := j ->> 'customer';
-  NEW.program  := j ->> 'program';
-  RETURN NEW;
-END;
-$function$;
+-- public.trg_set_sg_path_attrs() is omitted: 20261226165502_dam_path_customer_link.sql owns it.
 
 CREATE OR REPLACE FUNCTION public.update_asset_checkouts_updated_at()
  RETURNS trigger
@@ -6059,33 +6035,9 @@ BEGIN
 END;
 $function$;
 
-CREATE OR REPLACE FUNCTION public.trg_set_asset_path_attrs()
- RETURNS trigger
- LANGUAGE plpgsql
-AS $function$
-DECLARE j jsonb;
-BEGIN
-  j := public.infer_path_attrs(NEW.relative_path);
-  NEW.stage    := j ->> 'stage';
-  NEW.customer := j ->> 'customer';
-  NEW.program  := j ->> 'program';
-  RETURN NEW;
-END;
-$function$;
+-- public.trg_set_asset_path_attrs() is omitted: 20261226165502_dam_path_customer_link.sql owns it.
 
-CREATE OR REPLACE FUNCTION public.trg_set_sg_path_attrs()
- RETURNS trigger
- LANGUAGE plpgsql
-AS $function$
-DECLARE j jsonb;
-BEGIN
-  j := public.infer_path_attrs(NEW.folder_path);
-  NEW.stage    := j ->> 'stage';
-  NEW.customer := j ->> 'customer';
-  NEW.program  := j ->> 'program';
-  RETURN NEW;
-END;
-$function$;
+-- public.trg_set_sg_path_attrs() is omitted: 20261226165502_dam_path_customer_link.sql owns it.
 
 CREATE OR REPLACE FUNCTION public.update_asset_checkouts_updated_at()
  RETURNS trigger
