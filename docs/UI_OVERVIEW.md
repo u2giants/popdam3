@@ -427,7 +427,7 @@ Configures DigitalOcean Spaces connection (bucket, region, endpoint, public base
 ### Tab: File Hygiene
 - **Hygiene findings list:** Table of open findings by check type (`ai_embedded_raster`, `tiff_uncompressed`, `psd_oversized_layer`), with severity and file path. Actions: dismiss, mark resolved.
 - **Scan controls:** Select check types and trigger hygiene scan, stop active scan.
-- **Scan status:** File Hygiene and TIFF Hygiene share `useAgentScanStatus`. A claimed scan with no sign of life from the agent for 10 minutes is stale: the screen stops asking and a new scan can start. The later of `claimed_at` and `updated_at` decides, because File Hygiene progress renews only `updated_at`.
+- **Scan status:** File Hygiene and TIFF Hygiene share `useAgentScanStatus`. A claimed scan with no sign of life from the agent for 30 minutes is stale: a new scan can start, and the screen asks only once a minute, so it recovers by itself if the agent reports again. Agents report by files found, so a healthy scan can be silent for more than 10 minutes. The later of `claimed_at` and `updated_at` decides, because File Hygiene progress renews only `updated_at`.
 
 ### Tab: TIFF Optimization
 - **TIFF file list:** Table of all files in `tiff_optimization_queue` with size, compression type, and status. Filter by status and compression type.

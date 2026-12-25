@@ -151,13 +151,14 @@ N/A: these screens show and start PopDAM's own jobs and take no outside input. A
 ## 10. Tests required
 
 - `useOperationLauncher`: `starts when nothing conflicts`, `asks when the same lane is busy`, `asks when a conflicting lane is queued`, `does not start when the check fails`, `sorts queued jobs by position`.
-- `useAgentScanStatus`: `scanning while pending or claimed`, `stale ten minutes after a claim`, `refreshes once when the scan ends`, `stops asking after the screen closes`, `clears the local mark when the server reports an end`.
+- `useAgentScanStatus`: `scanning while pending or claimed`, `stale thirty minutes after a claim`, `recovers by itself when a quiet scan reports again`, `refreshes once when the scan ends`, `stops asking after the screen closes`, `clears the local mark when the server reports an end`.
 - These must stay green: `npm run lint`, `npm run typecheck`, `npm test`, and the suites CI runs for any app touched.
 
 ## 11. Constraints, standing rules and gotchas
 
 - The setting can arrive as `{ value: ... }` or as the plain value. Keep both forms.
 - A scan's local "started" mark must clear when the server reports an end, or the screen asks forever. Comments in both files explain this.
+- **Changed while building:** a scan is stale after 30 minutes without a report, not 10, and the later of `claimed_at` and `updated_at` counts. Agents report by files found; a healthy live scan was silent for 12 min 39 s on December 24, 2026.
 - `isStale` depends on the clock. It must update while the screen is open, not only when data changes.
 - `src/test/operation-registry-sync.test.ts` compares the list of jobs in the web app and the worker.
 - Load the `modern-web-guidance` skill before editing screens.
