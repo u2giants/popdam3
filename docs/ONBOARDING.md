@@ -300,6 +300,12 @@ All admin API calls go through this hook which handles:
 
 ---
 
+A form that edits admin_config loads through useAdminConfig, whose values exist only when the load succeeded, and saves through useConfigSave, which refuses to overwrite a newer change. A direct get-config query with defaults would let a failed load be saved over real settings.
+
+Evidence: src/hooks/useAdminConfig.ts
+
+<!-- kb-decision {"id":"popdam3.settings-forms-load-guard-settings-forms-load-through-useadminconfig","kind":"incident","scope":"settings-forms-load-guard","authority":"application","date":"2026-12-24","status":"settled","source":"docs/ONBOARDING.md#useadminapi-hook-frontend","terms":["settings form","failed load","useAdminConfig","useConfigSave"],"bindings":[],"includes":["A form that edits admin_config loads through useAdminConfig, whose values exist only when the load succeeded, and saves through useConfigSave, which refuses to overwrite a newer change. A direct get-config query with defaults would let a failed load be saved over real settings."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ## 8. Authentication & Authorization
 
 There are three ways to log in. All paths produce a standard Supabase JWT — the rest of the app doesn't care which path was used.
