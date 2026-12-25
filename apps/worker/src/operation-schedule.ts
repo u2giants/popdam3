@@ -12,6 +12,7 @@
  * conflicts, whatever their saved status says.
  */
 import { conflictsFor, getOperationLane } from "../../../supabase/functions/_shared/operation-policy.js";
+import { isStopping, trackBackgroundWork } from "./shutdown.js";
 import { maybeQueueAutoTagging } from "./auto-tag-new.js";
 import { withDependencyTimeout } from "./bounded-dependency.js";
 import { maybeSuggestCharacters } from "./handlers/character-prefill.js";
@@ -96,16 +97,21 @@ export async function runMaintenance(): Promise<void> {
   }
   try {
     // That job writes the same tags.
-    if (!activeJobs().has("tag-popsg-files")) await withDependencyTimeout("PopSG pending-tag maintenance", processPendingPopSGTags());
+    if (isStopping()) return;
+    if (!activeJobs().has("tag-popsg-files")) {
+      await withDependencyTimeout("PopSG pending-tag maintenance", trackBackgroundWork(processPendingPopSGTags()));
+    }
   } catch (error) {
     logger.warn("tick: PopSG maintenance exceeded its budget; continuing to queued operations", { error: String(error) });
   }
 
   try {
-    await withDependencyTimeout("Automatic tagging of new files", maybeQueueAutoTagging());
+    if (isStopping()) return;
+    await withDependencyTimeout("Automatic tagging of new files", trackBackgroundWork(maybeQueueAutoTagging()));
   } catch (error) {
     logger.warn("tick: automatic new-file tagging check failed; continuing", { error: String(error) });
   }
+  if (isStopping()) return;
   maybeSuggestCharacters();
   maybeFillLateLicensing();
 }

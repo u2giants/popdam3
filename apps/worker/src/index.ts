@@ -19,7 +19,7 @@ import { maybeAutoStartErpClassify } from "./handlers/erp-auto-classify.js";
 import { withDependencyTimeout } from "./bounded-dependency.js";
 import { installCrashHandlers } from "./crash.js";
 import { saveHeldAcknowledgements } from "./operation-submission.js";
-import { isStopping, requestStop, sleepUnlessStopping } from "./shutdown.js";
+import { backgroundWorkFinished, isStopping, requestStop, sleepUnlessStopping } from "./shutdown.js";
 import { waitForPreviousWorker } from "./worker-handover.js";
 import { maybeWriteWorkerHeartbeat, reportWorkerStopped, startHeartbeatTimer } from "./worker-heartbeat.js";
 import { refreshSharedAiConfig, SHARED_AI_CONFIG_REFRESH_MS } from "./shared-ai-config.js";
@@ -106,6 +106,7 @@ async function main() {
 
   // Each active job finishes and saves its batch, and starts no other.
   await activeJobsFinished();
+  await backgroundWorkFinished();
   heartbeatTimer.stop();
   await saveBeforeExit();
   logger.info("worker: shutdown complete");
