@@ -14,6 +14,7 @@ function orderListTable() {
 
 export function useColdLionTriage() {
   return useQuery({
+    meta: { showsOwnError: true },
     queryKey: COLDLION_TRIAGE_QUERY_KEY,
     queryFn: async () => {
       const { data, error } = await orderListTable()
@@ -73,6 +74,7 @@ export function useResolveColdLionTriage() {
 /** Load the complete, current line before opening the existing order editor. */
 export function useColdLionTriageEditRow(lineId: string | null) {
   return useQuery({
+    meta: { showsOwnError: true },
     queryKey: ["coldlion-triage-edit", lineId],
     enabled: Boolean(lineId),
     staleTime: 0,
