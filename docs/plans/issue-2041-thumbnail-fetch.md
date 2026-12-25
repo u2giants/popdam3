@@ -1,7 +1,7 @@
 ---
-summary: Issue 2041 plan, low severity security finding. Limit what the thumbnail download service will fetch. Read its STATUS first.
+summary: Issue 2041 plan, low severity security finding, done. The thumbnail download service refuses redirects, other file types, and anything over 15 seconds or 20 MB.
 kind: plan
-status: open
+status: done
 read-when: Implementing issue 2041, or changing the code its section 5 names
 ---
 
@@ -25,7 +25,7 @@ A fresh session starts at the first open row.
 |---|------|-------|-----|----------|
 | 1 | Check real thumbnails | ✅ done | helper-ok | [341,636 files, all JPEG, largest 0.35 MB, no redirects](https://github.com/u2giants/popdam3/issues/2041#issuecomment-8054032628) |
 | 2 | Add the limits | ✅ done | helper-ok | [popdam3#2301](https://github.com/u2giants/popdam3/pull/2301), `supabase/functions/_shared/thumbnail-fetch.ts` and its tests |
-| 3 | Prove it live | ⬜ open | lead-only | none yet |
+| 3 | Prove it live | ✅ done | lead-only | [12 of 12 pictures, identical to storage](https://github.com/u2giants/popdam3/issues/2041#issuecomment-8073421700) |
 
 ## 1. The goal
 
@@ -148,10 +148,10 @@ The first address is checked well. After that, redirects are followed without ch
 
 **Done when:**
 
-- [ ] The service returns only the four picture types, within the limits, from the three hosts.
-- [ ] Tests in section 10 are added and CI is green on the pull request, which is committed, pushed and merged through the normal path.
-- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
-- [ ] This STATUS table and any guide the change makes stale are updated.
+- [x] The service returns only the four picture types, within the limits, from the three hosts.
+- [x] Tests in section 10 are added and CI is green on the pull request, which is committed, pushed and merged through the normal path.
+- [x] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
+- [x] This STATUS table and any guide the change makes stale are updated.
 
 **Risks:** A legitimate picture could exceed a limit; step 1 measures first.
 
