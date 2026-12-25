@@ -15,7 +15,7 @@ const silentServer = () =>
   );
 
 /** Sends headers, then nothing. */
-const stallsAfterHeaders = () =>
+const stallsAfterHeaders = (status: number) => () =>
   vi.fn((_url: string, init?: RequestInit) =>
     Promise.resolve(
       new Response(
@@ -24,7 +24,7 @@ const stallsAfterHeaders = () =>
             init?.signal?.addEventListener("abort", () => controller.error(init.signal!.reason));
           },
         }),
-        { status: 201 },
+        { status },
       ),
     )
   );
@@ -46,7 +46,7 @@ afterEach(() => {
 });
 
 describe("calls to a server that goes quiet", () => {
-  it.each([["never answers", silentServer], ["stops after the headers", stallsAfterHeaders]])(
+  it.each([["never answers", silentServer], ["stops halfway through an error", stallsAfterHeaders(500)]])(
     "email: asks once and says so when Brevo %s",
     async (_name, server) => {
       const request = server();
@@ -57,6 +57,13 @@ describe("calls to a server that goes quiet", () => {
       expect(limits).toEqual([15_000]);
     },
   );
+
+  it("email: an accepted email counts as sent, even if the rest of the answer never comes", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubGlobal("fetch", stallsAfterHeaders(201)());
+    const result = await sendBrevoEmail({ to: "a@example.com", subject: "s", htmlContent: "h" });
+    expect(result).toMatchObject({ ok: true, httpStatus: 201 });
+  });
 
   it("storage delete: reports the file as failed, never as deleted or missing", async () => {
     vi.stubGlobal("fetch", silentServer());

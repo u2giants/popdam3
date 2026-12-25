@@ -69,7 +69,8 @@ export async function sendBrevoEmail(params: SendEmailParams): Promise<BrevoResu
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(BREVO_TIMEOUT_MS),
     });
-    rawText = await res.text();
+    // A 2xx status means the email is accepted, even if the rest of the answer never comes.
+    rawText = await (res.ok ? res.text().catch(() => "") : res.text());
   } catch (fetchErr) {
     if (fetchErr instanceof Error && fetchErr.name === "TimeoutError") {
       const error = `Brevo did not answer within ${BREVO_TIMEOUT_MS / 1000} seconds. The email may still arrive.`;
