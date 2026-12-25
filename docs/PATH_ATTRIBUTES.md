@@ -90,15 +90,17 @@ Caveats:
 - Recompute relies on **move-detection by content hash**. If the file's content also changed (new `quick_hash`) at the same time as the move, it's treated as a new insert (still correct attributes via the INSERT trigger), and the old row lingers until reconciled/deleted.
 - **Group attributes are last-writer-wins.** `style_groups` is keyed by SKU; `folder_path` is overwritten by whichever member file was ingested most recently. If a SKU's files straddle stages mid-transition, the group shows wherever the last-ingested file landed — not a majority.
 
+**Customer link.** `customer_id` points at the shared customer record and is what the Library Customer filter reads. Until popcre/shared-db#8331 reaches production, these triggers set only the `customer` text, so a new or moved row gets no link. That change makes both triggers also resolve the folder name with `public.dam_resolve_customer`. Links were filled once in July 2026; the nightly rebuild, which recreated every group until October 2, 2026, erased the group links, and they were filled again on December 24, 2026 (#2299). Names the owner ruled are not customers stay unlinked. A customer or alias added later does not link rows that already exist: fill those again.
+
 The existing ~100k rows were backfilled once via batched `UPDATE`s after the DDL (see [project memory on backfill batching]; large single-statement backfills on `assets` time out and can crash the compute).
 
 ---
 
 ## 4. Filters, search, and facets
 
-- **Filters:** `src/types/assets.ts` (`STAGE_OPTIONS`, `AssetFilters.stage/customer/program`); applied in `src/hooks/useAssets.ts` and `src/hooks/useStyleGroups.ts` (`.in("stage", …)`, `.eq("customer", …)`, `.eq("program", …)`).
+- **Filters:** `src/types/assets.ts` (`STAGE_OPTIONS`, `AssetFilters.stage/customer/program`); applied in `src/hooks/useAssets.ts` and `src/hooks/useStyleGroups.ts` (`.in("stage", …)`, `.eq("customer_id", …)`, `.eq("program", …)`).
 - **Search:** the library search `.or()` matches `filename`, `program`, and `customer` (PostgREST reserved chars `(),` are stripped from the term first), so `Ross Wall 2026` returns its files and groups.
-- **Filter combos (customer/program dropdowns):** `get_path_facets(p_customer text DEFAULT NULL) RETURNS jsonb` — returns distinct `customers` and `programs` with group-level counts; programs are scoped to the selected customer. Consumed by `usePathFacets()` in `useAssets.ts`. SECURITY DEFINER, STABLE, granted to `anon, authenticated`.
+- **Filter combos (customer/program dropdowns):** customers come from `get_dam_customer_facets()` (shared customers linked from at least one group **or file**, so it can look healthy while groups have no links); programs come from `get_path_facets(p_customer_id uuid DEFAULT NULL)`, scoped by `style_groups.customer_id`. Consumed by `useDamCustomerFacets()` in `useDamCustomers.ts` and `usePathFacets()` in `useAssets.ts`.
 - **Facet counts:** `get_filter_counts(jsonb)` (migration `20260608110908`) parses `stage`/`customer`/`program`, applies them to every facet subquery, and emits a `stage` facet for the checkbox group.
 
 ---
