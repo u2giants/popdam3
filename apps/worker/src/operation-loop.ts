@@ -16,6 +16,7 @@ import { runOperation } from "./operation-run.js";
 import {
   chooseRun, loadOperations, markStaleRuns, promoteQueued, resumeInterrupted, runMaintenance, yieldParallelTagging,
 } from "./operation-schedule.js";
+import { isStopping } from "./shutdown.js";
 
 export { dispatch, scopeSingleAssetTag } from "./operation-dispatch.js";
 export { buildResultMessage, detectFailureKillSwitch, mergeProgress, qualifyRebuildRowCounts } from "./operation-progress.js";
@@ -37,6 +38,7 @@ export {
 
 export async function tick(): Promise<void> {
   await runMaintenance();
+  if (isStopping()) return;
   const loaded = await loadOperations();
   if (!loaded) return;
   const afterStale = await markStaleRuns(loaded);
