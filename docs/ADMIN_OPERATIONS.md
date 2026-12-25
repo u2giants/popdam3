@@ -36,7 +36,7 @@ Saves one or more admin config values.
 | Field | Type | Notes |
 |-------|------|-------|
 | `entries` | `Record<string, unknown>` | Key/value pairs to set |
-| `expected_updated_at` | `Record<string, string \| null>` | Optional. For each key, the `updated_at` that `get-config` returned, or `null` if it was not set. If any differs now, nothing is saved and the answer is 409. Without this field the save is not checked. |
+| `expected_updated_at` | `Record<string, string \| null>` | Optional. For each key, the `updated_at` that `get-config` returned, or `null` if it was not set. If any differs now, nothing is saved and the answer is 409, unless that setting already holds exactly the value being sent (the web app resends a save whose answer was lost). Without this field the save is not checked. |
 
 Returns: `{ ok: true }`.
 

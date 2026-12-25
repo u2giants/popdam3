@@ -1,7 +1,7 @@
 ---
 summary: "Issue 2183 plan, best-practices review rank 1 of 11. Stop Settings from overwriting saved values when they fail to load. Read its STATUS first."
 kind: plan
-status: open
+status: done
 read-when: Implementing issue 2183, or changing the code its section 5 names
 ---
 
@@ -21,14 +21,14 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Write one shared way to load settings | ⬜ open | lead-only | none yet |
-| 2 | Use it on every screen that can overwrite | ⬜ open | helper-ok | none yet |
-| 3 | Refuse to save over someone else's change | ⬜ open | lead-only | none yet |
-| 4 | Stop treating a failed administrator check as "no" | ⬜ open | lead-only | none yet |
-| 5 | Give every other screen a default notice | ⬜ open | helper-ok | none yet |
-| 6 | Prove it live | ⬜ open | lead-only | none yet |
+| 1 | Write one shared way to load settings | ✅ done | lead-only | [#2249](https://github.com/u2giants/popdam3/pull/2249): `useAdminConfig` returns loading, failed or ready; values exist only when ready. `useAdminConfig.test.tsx` |
+| 2 | Use it on every screen that can overwrite | ✅ done | helper-ok | [#2249](https://github.com/u2giants/popdam3/pull/2249), [#2279](https://github.com/u2giants/popdam3/pull/2279): every section 5 screen, plus the PopSG style-guide NAS form, which this plan had missed. `settings-load-failure.test.tsx`, `SgNasForm.test.tsx` |
+| 3 | Refuse to save over someone else's change | ✅ done | lead-only | [#2260](https://github.com/u2giants/popdam3/pull/2260) (service), [#2276](https://github.com/u2giants/popdam3/pull/2276) (website): `config-save-guard.test.ts` and the form tests |
+| 4 | Stop treating a failed administrator check as "no" | ✅ done | lead-only | [#2243](https://github.com/u2giants/popdam3/pull/2243): `useIsAdmin.test.tsx` |
+| 5 | Give every other screen a default notice | ✅ done | helper-ok | [#2277](https://github.com/u2giants/popdam3/pull/2277): one shared notice instead of one per query, so an outage does not stack them. `query-client.test.tsx` |
+| 6 | Prove it live | ✅ done | lead-only | [Live proof](https://github.com/u2giants/popdam3/issues/2183#issuecomment-8055462690), December 24, 2026, 11:05 PM EST |
 
-- [ ] live proof
+- [x] live proof
 
 ## 1. The goal
 
@@ -217,18 +217,18 @@ No error text was on screen in any of the three.
 
 **Done when:**
 
-- [ ] Every screen in section 5 refuses to save after a failed load, proved by a test per component.
-- [ ] A stale tab gets a clear refusal.
-- [ ] A failed administrator check is reported and retried.
-- [ ] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
-- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
-- [ ] This STATUS table and any guide the change makes stale are updated.
+- [x] Every screen in section 5 refuses to save after a failed load, proved by a test per component.
+- [x] A stale tab gets a clear refusal.
+- [x] A failed administrator check is reported and retried.
+- [x] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
+- [x] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
+- [x] This STATUS table and any guide the change makes stale are updated.
 
 **Risks:** A guard that is too strict could stop a real save. The second test case per component protects against that.
 
 **Rollback:** Revert the pull request for that step. Steps are independent, except that steps 2 and 3 need step 1.
 
-**Open questions:** Which screens call the five saves in `ai-model-config-save.ts` before loading. Step 2 answers it.
+**Open questions:** None. No screen calls the five saves in `ai-model-config-save.ts`, so none needs a guard.
 
 ## Lead launch prompt
 
