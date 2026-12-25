@@ -3,6 +3,7 @@
  */
 
 import { err, json } from "../http.ts";
+import { okOrThrow } from "../db-result.ts";
 import { serviceClient } from "../service-client.ts";
 import { parseSku } from "../sku-parser.ts";
 import { deriveMetadataFromPath } from "../metadata-derivation.ts";
@@ -111,6 +112,7 @@ export async function handleReprocessAssetMetadata(body: Record<string, unknown>
   let grandTotal: number | null = null;
   if (offset === 0) {
     try {
+      // db-error-ok: the total is only shown as progress, and null means unknown.
       const { count } = await db
         .from("assets")
         .select("id", { count: "exact", head: true })
@@ -257,11 +259,11 @@ export async function handleBackfillSkuNames() {
       }
 
       if (Object.keys(updates).length > 0) {
-        await db.from("assets").update(updates).eq("id", asset.id);
+        okOrThrow(await db.from("assets").update(updates).eq("id", asset.id), "the file");
         updated++;
 
         if (asset.style_group_id) {
-          await db.from("style_groups").update(updates).eq("id", asset.style_group_id);
+          okOrThrow(await db.from("style_groups").update(updates).eq("id", asset.style_group_id), "the group");
           groupsUpdated++;
         }
       }

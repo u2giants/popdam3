@@ -21,10 +21,10 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Add the helper | 🟨 in progress | lead-only | first pull request of step 2 |
-| 2 | Fix the places that choose an outcome | 🟨 in progress | lead-only | `helper-api` and `agent-api` first; `admin-api` follows when its turn comes |
-| 3 | Sweep the rest, one file per pull request | ⬜ open | helper-ok | none yet |
-| 4 | Keep new cases out | ⬜ open | helper-ok | none yet |
+| 1 | Add the helper | ✅ done | lead-only | [#2177](https://github.com/u2giants/popdam3/pull/2177), live December 24, 2026, 6:04 PM EST |
+| 2 | Fix the places that choose an outcome | ✅ done | lead-only | [#2177](https://github.com/u2giants/popdam3/pull/2177), [#2178](https://github.com/u2giants/popdam3/pull/2178), [#2239](https://github.com/u2giants/popdam3/pull/2239), live December 24, 2026, 7:26 PM EST |
+| 3 | Sweep the rest, one area per pull request | 🟨 in progress | helper-ok | [#2180](https://github.com/u2giants/popdam3/pull/2180) live; web [#2181](https://github.com/u2giants/popdam3/pull/2181) and worker [#2182](https://github.com/u2giants/popdam3/pull/2182) open; the rest of `agent-api` waits for its turn |
+| 4 | Keep new cases out | 🟨 in progress | helper-ok | `scripts/check-dropped-db-errors.mjs`, advisory in CI |
 | 5 | Prove it live | ⬜ open | lead-only | none yet |
 
 - [ ] live proof
@@ -121,7 +121,7 @@ Steps 1 and 2 are the first phase and deliver most of the value. Step 3 can be a
 - **You'll know it worked when:** one failing-read test for each listed place passes
 - **Who:** `lead-only` — each one decides a production outcome
 
-### Step 3. Sweep the rest, one file per pull request
+### Step 3. Sweep the rest, one area per pull request
 
 - **Where:** the other files in the count list, largest first
 - **Change:** Find reads that drop `error`. Use the helper, or in web code throw so the existing query error shows. If ignoring it is right, add the comment. Do not change what happens on success.

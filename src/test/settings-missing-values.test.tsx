@@ -80,6 +80,13 @@ describe("settings screens with values missing", () => {
     expect(screen.queryByText("Roots scanned:")).not.toBeInTheDocument();
   });
 
+  it("says so when the crawl status cannot be read, instead of never crawled", async () => {
+    call.mockRejectedValueOnce(new Error("no answer"));
+    show(<StyleGuideCrawlTab />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the crawl status: no answer");
+    for (const wrong of ["Never", "Idle", "0"]) expect(screen.queryByText(wrong)).not.toBeInTheDocument();
+  });
+
   it("shows path test results that carry no test time", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {

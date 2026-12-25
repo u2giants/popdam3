@@ -5,6 +5,7 @@
 
 import { err, json } from "../http.ts";
 import { getMgLookup } from "../coldlion.ts";
+import { rowOrThrow } from "../db-result.ts";
 import { serviceClient } from "../service-client.ts";
 
 // ── debug-coldlion-lookup ───────────────────────────────────────────
@@ -97,11 +98,14 @@ export async function handleRepairInvalidPropertyNames() {
   }
 
   // Also repair style_groups
-  const { data: invalidGroups } = await db
-    .from("style_groups")
-    .select("id, property_code, property_name")
-    .or(`property_name.eq.CREATURE,property_name.eq.CR`)
-    .limit(1000);
+  const invalidGroups = rowOrThrow(
+    await db
+      .from("style_groups")
+      .select("id, property_code, property_name")
+      .or(`property_name.eq.CREATURE,property_name.eq.CR`)
+      .limit(1000),
+    "the groups to repair",
+  );
 
   let groupsRepaired = 0;
   if (invalidGroups && invalidGroups.length > 0) {

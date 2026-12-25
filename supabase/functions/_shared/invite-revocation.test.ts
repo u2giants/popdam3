@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("./http-server.ts", () => ({ serve: vi.fn() }));
 vi.spyOn(console, "error").mockImplementation(() => {});
 
+import { rowOrThrow } from "./db-result.ts";
 import { err, json } from "./http.ts";
 import { decideInvitedAccount, findAccountIdsByEmail, revokeInvitation } from "./invite-revocation.ts";
 
@@ -201,6 +202,7 @@ describe("invite-user", () => {
       body: { email },
       serviceClient: () => db,
       findAccountIdsByEmail,
+      rowOrThrow,
       err,
       json,
       requireString: (body: Record<string, string>, key: string) => body[key],
