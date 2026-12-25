@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Diagnostic script for the PopDAM Windows Render Agent.
 
