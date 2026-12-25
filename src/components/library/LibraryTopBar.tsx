@@ -5,6 +5,7 @@ import {
   List,
   SlidersHorizontal,
   RefreshCw,
+  ScanLine,
   Layers,
   File,
   X,
@@ -182,6 +183,7 @@ export default function LibraryTopBar({
   scanPending,
   onSync,
   onStopScan,
+  onRefresh,
   scanBlocked,
   scanBlockedReason,
   cardStyle,
@@ -724,6 +726,17 @@ export default function LibraryTopBar({
         )}
       </div>
 
+      <button
+        type="button"
+        onClick={onRefresh}
+        aria-label="Refresh"
+        title="Refresh library"
+        className="inline-flex shrink-0 items-center justify-center rounded-md border border-[var(--pd-border)] text-[var(--pd-fg)]"
+        style={{ width: H, height: H }}
+      >
+        <RefreshCw size={14} />
+      </button>
+
       {canManageScan && (
         <TooltipProvider delayDuration={0}>
           <Tooltip>
@@ -732,6 +745,7 @@ export default function LibraryTopBar({
                 <button
                   type="button"
                   onClick={onSync}
+                  aria-label={syncTitle}
                   disabled={syncDisabled}
                   style={{
                     display: "inline-flex",
@@ -749,9 +763,9 @@ export default function LibraryTopBar({
                     pointerEvents: syncDisabled ? "none" : "auto",
                   }}
                 >
-                  <RefreshCw
+                  <ScanLine
                     style={{ width: 14, height: 14 }}
-                    className={cn(scanRunning && !scanStale && "animate-spin")}
+                    className={cn(scanRunning && !scanStale && "animate-pulse")}
                   />
                 </button>
               </span>
