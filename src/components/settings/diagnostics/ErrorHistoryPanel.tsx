@@ -93,6 +93,7 @@ async function fetchErrorHistory(): Promise<ErrorEntry[]> {
 export function ErrorHistoryPanel() {
   const { data: entries = [], isLoading, isError } = useQuery({
     queryKey: ["error-history"],
+    meta: { showsOwnError: true },
     queryFn: fetchErrorHistory,
     refetchInterval: 30_000,
   });
