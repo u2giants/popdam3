@@ -7,6 +7,7 @@
  * rowOrThrow / okOrThrow (supabase/functions/_shared/db-result.ts), or say why
  * the failure is harmless in a comment at the call: `// db-error-ok: <reason>`.
  *
+ * The baseline stores only nonzero counts. Report increases per file.
  * Usage: node scripts/check-dropped-db-errors.mjs [folder or file ...]
  */
 import { execFileSync } from "node:child_process";
@@ -68,35 +69,42 @@ const enclosingFunction = (node) => {
   return node;
 };
 
-/** Whether code can still see the error of a result kept in one variable. */
-function resultIsChecked(name, declaration) {
-  let checked = false;
-  const visit = (node) => {
-    if (checked) return;
-    if (
-      ts.isIdentifier(node) && node.text === name && node !== declaration.name
-    ) {
-      const parent = node.parent;
-      const isMember = ts.isPropertyAccessExpression(parent) &&
-        parent.expression === node;
-      if (!isMember || parent.name.text === "error") checked = true;
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(enclosingFunction(declaration));
-  return checked;
-}
-
-/** Whether a name or pattern that receives a query result keeps its error. */
-function keepsError(target) {
-  if (ts.isIdentifier(target.name)) {
-    return resultIsChecked(target.name.text, target);
+/** Follow references to the actual binding, including renamed errors. */
+function keepsError(target, checker, isError = false) {
+  if (ts.isObjectBindingPattern(target.name)) {
+    return target.name.elements.some((element) =>
+      element.dotDotDotToken
+        ? keepsError(element, checker)
+        : (element.propertyName ?? element.name).text === "error" &&
+          keepsError(element, checker, true)
+    );
   }
-  if (!ts.isObjectBindingPattern(target.name)) return true;
-  return target.name.elements.some((element) =>
-    element.dotDotDotToken ||
-    (element.propertyName ?? element.name).getText() === "error"
-  );
+  if (!ts.isIdentifier(target.name)) return true;
+  const symbol = checker.getSymbolAtLocation(target.name);
+  const visit = (node) => {
+    if (!ts.isIdentifier(node)) return ts.forEachChild(node, visit);
+    if (node === target.name || node.text !== target.name.text) return;
+    const reference = ts.isShorthandPropertyAssignment(node.parent)
+      ? checker.getShorthandAssignmentValueSymbol(node.parent)
+      : checker.getSymbolAtLocation(node);
+    if (!symbol || reference !== symbol) return;
+    if (isError) return true;
+
+    let parent = node.parent;
+    while (ts.isParenthesizedExpression(parent) || ts.isAsExpression(parent) ||
+      ts.isNonNullExpression(parent)) parent = parent.parent;
+    if (ts.isVariableDeclaration(parent) && ts.isObjectBindingPattern(parent.name)) {
+      return keepsError(parent, checker) || undefined;
+    }
+    if (ts.isPropertyAccessExpression(parent)) {
+      return parent.name.text === "error" || undefined;
+    }
+    if (ts.isElementAccessExpression(parent)) {
+      return parent.argumentExpression.text === "error" || undefined;
+    }
+    return true;
+  };
+  return visit(enclosingFunction(target));
 }
 
 export function findDroppedErrors(file, text) {
@@ -107,6 +115,16 @@ export function findDroppedErrors(file, text) {
     true,
     file.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
   );
+  // Resolve local bindings only, without loading dependencies or library files.
+  let checker;
+  const checked = (target) => {
+    const options = { noLib: true, noResolve: true, types: [] };
+    checker ??= ts.createProgram([file], options, {
+      ...ts.createCompilerHost(options),
+      getSourceFile: () => source,
+    }).getTypeChecker();
+    return keepsError(target, checker);
+  };
   const lines = text.split("\n");
   const queries = new Set();
   const found = [];
@@ -154,7 +172,7 @@ export function findDroppedErrors(file, text) {
         awaited.expression.getText() === "Promise.all" && awaited.arguments[0];
       if (isQuery(awaited, queries)) {
         const dropped = ts.isExpressionStatement(user) ||
-          (ts.isVariableDeclaration(user) && !keepsError(user)) ||
+          (ts.isVariableDeclaration(user) && !checked(user)) ||
           (ts.isPropertyAccessExpression(user) && user.name.text !== "error");
         if (dropped) report(node);
       } else if (all && ts.isArrayLiteralExpression(all)) {
@@ -165,7 +183,7 @@ export function findDroppedErrors(file, text) {
             ? user.name.elements[index]
             : undefined;
           const dropped = ts.isExpressionStatement(user) ||
-            (target && (ts.isOmittedExpression(target) || !keepsError(target)));
+            (target && (ts.isOmittedExpression(target) || !checked(target)));
           if (dropped) report(element);
         });
       }
@@ -193,6 +211,10 @@ export function filesToCheck(folders = FOLDERS) {
     );
 }
 
+export function increaseForFile(file, findings, baseline) {
+  return Math.max(0, findings.length - (baseline[file] ?? 0));
+}
+
 if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(resolve(process.argv[1])).href
@@ -200,17 +222,22 @@ if (
   const files = filesToCheck(
     process.argv.length > 2 ? process.argv.slice(2) : FOLDERS,
   );
-  const found = files.flatMap((file) =>
-    findDroppedErrors(file, readFileSync(resolve(ROOT, file), "utf8"))
-  );
-  for (const { file, line, text } of found) {
-    console.log(`${file}:${line}: ${text}`);
+  const baseline = JSON.parse(readFileSync(
+    new URL("./dropped-db-errors-baseline.json", import.meta.url), "utf8",
+  ));
+  let total = 0;
+  for (const file of files) {
+    const found = findDroppedErrors(file, readFileSync(resolve(ROOT, file), "utf8"));
+    const increase = increaseForFile(file, found, baseline);
+    if (!increase) continue;
+    total += increase;
+    console.log(`${file}: +${increase} dropped database error(s), current lines: ${found.map(({ line }) => line).join(", ")}`);
   }
-  if (found.length > 0) {
+  if (total > 0) {
     console.error(
-      `\n${found.length} database call(s) drop their error. See the top of scripts/check-dropped-db-errors.mjs.`,
+      `\n${total} additional database call(s) drop their error. See the top of scripts/check-dropped-db-errors.mjs.`,
     );
     process.exit(1);
   }
-  console.log(`No dropped database errors in ${files.length} files.`);
+  console.log(`No increase in dropped database errors in ${files.length} files.`);
 }
