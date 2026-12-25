@@ -21,12 +21,12 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Refuse to start half-working | ⬜ open | lead-only | none yet |
-| 2 | Say why the meaning numbers are missing | ⬜ open | helper-ok | none yet |
-| 3 | Check a release before calling it done | ⬜ open | lead-only | none yet |
-| 4 | Raise an alarm when search is down | ⬜ open | helper-ok | none yet |
-| 5 | Find out why some searches fail | ⬜ open | lead-only | none yet |
-| 6 | Prove it live | ⬜ open | lead-only | none yet |
+| 1 | Refuse to start half-working | ✅ done | lead-only | 2230 (182f8708), live December 24, 2026 |
+| 2 | Say why the meaning numbers are missing | ✅ done | helper-ok | 2234 (c7256ada) and 2233 (366969a4), live December 24, 2026 |
+| 3 | Check a release before calling it done | ✅ done | lead-only | 2230; release runs 51697901888 and 51702685797 checked the live commit |
+| 4 | Raise an alarm when search is down | 🔄 merged, waiting for a scheduled run | helper-ok | 2231 (ffab6307); 2245 adds a run after each search release |
+| 5 | Find out why some searches fail | ⬜ open: count the logged reasons from January 1, 2027 | lead-only | early finding on the issue: timeouts, inferred from timing |
+| 6 | Prove it live | 🔄 releases and searches proven | lead-only | evidence on the issue; a green live check is still to come |
 
 - [ ] live proof
 

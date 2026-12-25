@@ -21,9 +21,9 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Record the wasted requests in a test | ✅ done | helper-ok | New tests in `src/test/library-mode-queries.test.tsx` failed on the old code: all four asked while the panel was closed |
-| 2 | Ask only when the panel is open | ✅ done | helper-ok | Same tests pass: none while closed, one each on opening, none on reopening |
-| 3 | Check it in the real app | ⬜ open | lead-only | none yet |
+| 1 | Record the wasted requests in a test | ✅ done | helper-ok | New tests failed on the old code: all four asked while the panel was closed ([PR 2238](https://github.com/u2giants/popdam3/pull/2238)) |
+| 2 | Ask only when the panel is open | ✅ done | helper-ok | Same tests pass; merged as `7875809a1` ([PR 2238](https://github.com/u2giants/popdam3/pull/2238)) |
+| 3 | Check it in the real app | 🟨 live check passed; call-count comparison due December 31, 2026, 7:32 PM EST | lead-only | [Live results, starting counts and exact check](https://github.com/u2giants/popdam3/issues/2198#issuecomment-8050959420) |
 
 - [ ] live proof
 

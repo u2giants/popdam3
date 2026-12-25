@@ -3,7 +3,7 @@ import { Globe, RefreshCw, ChevronDown, ChevronRight, Sparkles, Save, BarChart3 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAdminApi } from "@/hooks/useAdminApi";
-import { useAdminConfig, type ReadyAdminConfig } from "@/hooks/useAdminConfig";
+import { useAdminConfig, useConfigSave, type ReadyAdminConfig } from "@/hooks/useAdminConfig";
 import { ConfigLoadError } from "@/components/settings/ConfigLoadError";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -196,26 +196,24 @@ export function AiTaggingInstructionsSection() {
           <ConfigLoadError what="the tagging instructions" error={config.error} onRetry={config.retry} />
         )}
         {config.status === "loading" && <p className="text-sm text-muted-foreground">Loading...</p>}
-        {config.status === "ready" && <TaggingInstructionsForm config={config} />}
+        {config.status === "ready" && <TaggingInstructionsForm key={config.generation} config={config} />}
       </CardContent>
     </Card>
   );
 }
 
 function TaggingInstructionsForm({ config }: { config: ReadyAdminConfig<typeof TAGGING_KEYS> }) {
-  const { call } = useAdminApi();
-  const queryClient = useQueryClient();
   const savedValue = config.value("TAGGING_INSTRUCTIONS") ?? "";
   const [instructions, setInstructions] = useState(savedValue);
   const [saving, setSaving] = useState(false);
 
   const isDirty = instructions !== savedValue;
+  const saveConfig = useConfigSave(config, isDirty);
 
   async function save() {
     setSaving(true);
     try {
-      await call("set-config", { entries: { TAGGING_INSTRUCTIONS: instructions } });
-      queryClient.invalidateQueries({ queryKey: ["admin-config", "TAGGING_INSTRUCTIONS"] });
+      await saveConfig({ TAGGING_INSTRUCTIONS: instructions });
       toast.success("Tagging instructions saved");
     } catch (e: any) {
       toast.error(e.message || "Failed to save");

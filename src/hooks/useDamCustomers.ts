@@ -23,7 +23,7 @@ export function useDamCustomers() {
   return useQuery({
     queryKey: ["dam-customers"],
     queryFn: async (): Promise<DamCustomer[]> => {
-      const { data, error } = await (supabase as any)
+      const { data, error } = await supabase
         .schema("api")
         .from("dam_customer_list")
         .select("id, name, display_name");
@@ -50,7 +50,7 @@ export function useDamCustomerFacets(enabled = true) {
   return useQuery({
     queryKey: ["dam-customer-facets"],
     queryFn: async (): Promise<DamCustomerFacet[]> => {
-      const { data, error } = await (supabase.rpc as any)("get_dam_customer_facets");
+      const { data, error } = await supabase.rpc("get_dam_customer_facets");
       if (error) throw error;
       return ((data ?? []) as { id: string; name: string; count: number }[])
         .map((c) => ({ id: c.id, label: c.name, count: c.count }))

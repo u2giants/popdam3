@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { supabase } from "@/integrations/supabase/client";
+import type { OrderListViewColumn } from "@/lib/database-types";
 import {
   ORDER_LIST_COLUMNS,
   buildOrderListFilters,
@@ -22,15 +23,18 @@ import type {
 export const ORDER_LIST_SUMMARY_QUERY_KEY = ["order-list-summary"] as const;
 
 function orderListTable() {
-  return (supabase as any).schema("api").from("dam_order_list");
+  return supabase.schema("api").from("dam_order_list");
 }
+
+/** Row fields filled from a separate lookup, so not columns of `api.dam_order_list`. */
+type LookupField = "vendor_code" | "sales_order_date" | "assortment_sku_quantity" | "assortment_quantity_source";
 
 /**
  * Columns the grid actually reads. The full view is about 2.2 KB per row, so
  * selecting only these keeps each block small.
  */
 export const ORDER_LIST_SELECT = Array.from(
-  new Set<string>([
+  new Set<OrderListViewColumn>([
     "order_line_id",
     "order_id",
     "item_id",
@@ -52,7 +56,7 @@ export const ORDER_LIST_SELECT = Array.from(
     // ColdLion's value where it disagrees with the merged Google line (#4931).
     "coldlion_quantity_ordered",
     "coldlion_import_po",
-    ...ORDER_LIST_COLUMNS.filter((column) => !column.virtual).map((column) => column.field as string),
+    ...ORDER_LIST_COLUMNS.filter((column) => !column.virtual).map((column) => column.field as Exclude<keyof OrderListRow, LookupField>),
   ]),
 ).join(",");
 
@@ -142,7 +146,7 @@ export function mergeOrderListSalesOrderDates(
 async function attachOrderListSalesOrderDates(rows: OrderListRow[]): Promise<OrderListRow[]> {
   if (rows.length === 0) return rows;
   if (rows.length > 1500) throw new Error("Sales Order date lookup exceeded its 1,500-line bound.");
-  const { data, error } = await (supabase as any).rpc("get_dam_order_sales_order_dates", {
+  const { data, error } = await supabase.rpc("get_dam_order_sales_order_dates", {
     p_line_ids: rows.map((row) => row.order_line_id),
   });
   if (error) throw error;
@@ -182,7 +186,7 @@ async function attachOrderListAssortmentQuantities(rows: OrderListRow[]): Promis
   const assortmentRows = rows.filter((row) => typeof row.assortment_id === "string" && row.assortment_id.trim() !== "");
   if (assortmentRows.length === 0) return rows.map((row) => ({ ...row, assortment_sku_quantity: null, assortment_quantity_source: null }));
   if (assortmentRows.length > 1500) throw new Error("Assortment quantity lookup exceeded its 1,500-line bound.");
-  const { data, error } = await (supabase as any).rpc("get_dam_order_assortment_quantities", {
+  const { data, error } = await supabase.rpc("get_dam_order_assortment_quantities", {
     p_line_ids: assortmentRows.map((row) => row.order_line_id),
   });
   if (error) throw error;
@@ -208,7 +212,7 @@ export function mergeOrderListVendorIds(rows: OrderListRow[], results: unknown):
 async function attachOrderListVendorIds(rows: OrderListRow[]): Promise<OrderListRow[]> {
   if (rows.length === 0) return rows;
   if (rows.length > 1500) throw new Error("Vendor ID lookup exceeded its 1,500-line bound.");
-  const { data, error } = await (supabase as any).rpc("get_dam_order_vendor_ids", {
+  const { data, error } = await supabase.rpc("get_dam_order_vendor_ids", {
     p_line_ids: rows.map((row) => row.order_line_id),
   });
   if (error) throw error;
@@ -255,9 +259,18 @@ function isMissingOrderListFindRpc(error: { code?: string; message?: string } | 
   return error?.code === "42883" || error?.code === "PGRST202";
 }
 
+/** The query steps that filter and sort `api.dam_order_list`; column names come from ORDER_LIST_COLUMNS. */
+type OrderListQuery<T> = {
+  is(column: string, value: null): T;
+  not(column: string, operator: string, value: unknown): T;
+  filter(column: string, operator: string, value: unknown): T;
+  or(filters: string): T;
+  order(column: string, options: { ascending: boolean; nullsFirst: boolean }): T;
+};
+
 /** Applies filters, search and sort identically to the row and count queries. */
-function applyOrderListShape<T>(query: T, request: OrderListBlockRequest, withSort: boolean): T {
-  let q = query as any;
+function applyOrderListShape<T extends OrderListQuery<T>>(query: T, request: OrderListBlockRequest, withSort: boolean): T {
+  let q = query;
 
   for (const filter of orderListFilters(request.filterModel as Record<string, any> | null)) {
     if (filter.operator === "is") q = q.is(filter.column, null);
@@ -280,7 +293,7 @@ function applyOrderListShape<T>(query: T, request: OrderListBlockRequest, withSo
     }
   }
 
-  return q as T;
+  return q;
 }
 
 /**
@@ -318,9 +331,9 @@ async function fetchOrderListRowsById(ids: string[]): Promise<OrderListRow[]> {
   if (ids.length === 0) return [];
   const chunks: string[][] = [];
   for (let i = 0; i < ids.length; i += ORDER_LIST_ID_CHUNK) chunks.push(ids.slice(i, i + ORDER_LIST_ID_CHUNK));
-  const results = await Promise.all(chunks.map((chunk) => orderListTable().select(ORDER_LIST_SELECT).in("order_line_id", chunk).is("line_voided_at", null)));
+  const results = await Promise.all(chunks.map((chunk) => orderListTable().select<string, OrderListRow>(ORDER_LIST_SELECT).in("order_line_id", chunk).is("line_voided_at", null)));
   const byId = new Map<string, OrderListRow>();
-  for (const { data, error } of results as Array<{ data: OrderListRow[] | null; error: unknown }>) {
+  for (const { data, error } of results) {
     if (error) throw error;
     for (const row of data ?? []) byId.set(row.order_line_id, row);
   }
@@ -406,13 +419,13 @@ async function findOrderListRowWithLegacyScan(
   if (!request.search?.trim()) return null;
 
   const matchQuery = applyOrderListShape(
-    orderListTable().select(ORDER_LIST_SELECT),
+    orderListTable().select<string, OrderListRow>(ORDER_LIST_SELECT),
     { ...request, startRow: 0, endRow: 1 },
     true,
   );
   const { data: matches, error: matchError } = await matchQuery.range(occurrence - 1, occurrence - 1);
   if (matchError) throw matchError;
-  const rowId = ((matches?.[0] ?? null) as OrderListRow | null)?.order_line_id;
+  const rowId = matches?.[0]?.order_line_id;
   if (!rowId) return null;
 
   const baseRequest = { ...request, search: "", startRow: 0, endRow: 1 };
@@ -432,7 +445,7 @@ async function findOrderListRowWithLegacyScan(
       return { from: range.from, rows: data ?? [] };
     }));
     for (const page of pages) {
-      const offset = page.rows.findIndex((candidate: { order_line_id?: string }) => candidate.order_line_id === rowId);
+      const offset = page.rows.findIndex((candidate) => candidate.order_line_id === rowId);
       if (offset >= 0) return { rowId, index: page.from + offset, matchCount };
     }
   }
@@ -448,7 +461,7 @@ export async function findOrderListRow(request: OrderListFindRequest): Promise<{
   const payload = buildOrderListFindPayload(request);
   if (!payload.p_search) return null;
 
-  const { data, error } = await (supabase.rpc as any)("find_dam_order_list_row", payload);
+  const { data, error } = await supabase.rpc("find_dam_order_list_row", payload);
   if (error) {
     if (!isMissingOrderListFindRpc(error)) throw error;
     console.warn("OrderList Find RPC is unavailable during deployment; using the temporary bounded fallback.", { code: error.code });
@@ -468,10 +481,12 @@ export type OrderListStatusCounts = {
   unmatched: number;
 };
 
-async function countWhere(apply: (query: any) => any): Promise<number> {
-  const { count, error } = await apply(
-    orderListTable().select("order_line_id", { count: "exact", head: true }).is("line_voided_at", null),
-  );
+function liveLineCount() {
+  return orderListTable().select("order_line_id", { count: "exact", head: true }).is("line_voided_at", null);
+}
+
+async function countWhere(apply: (query: ReturnType<typeof liveLineCount>) => ReturnType<typeof liveLineCount>): Promise<number> {
+  const { count, error } = await apply(liveLineCount());
   if (error) throw error;
   return count ?? 0;
 }
@@ -506,23 +521,23 @@ export function useOrderListStatusCounts(enabled = true) {
 export async function fetchLinkCandidates(sku: string | null): Promise<OrderListLinkCandidate[]> {
   const normalized = normalizeOrderSku(sku);
   if (!normalized) return [];
-  const { data, error } = await (supabase as any)
+  const { data, error } = await supabase
     .from("style_tracker_rows_with_bridge")
     .select("id, plm_item_id, sku, tracker_type, description, license_status, licensor, default_vendor")
     // Escape LIKE wildcards so a SKU containing % or _ matches literally.
     .ilike("sku", normalized.replace(/[%_\\]/g, (character) => `\\${character}`))
     .limit(50);
   if (error) throw error;
-  return ((data ?? []) as any[]).map((row) => ({
+  return (data ?? []).flatMap((row) => row.id === null ? [] : [{
     style_tracker_row_id: row.id,
     plm_item_id: row.plm_item_id ?? null,
     sku: row.sku ?? null,
-    tracker_type: row.tracker_type ?? null,
+    tracker_type: row.tracker_type === "licensed" || row.tracker_type === "generic" ? row.tracker_type : null,
     description: row.description ?? null,
     license_status: row.license_status ?? null,
     licensor: row.licensor ?? null,
     default_vendor: row.default_vendor ?? null,
-  }));
+  }]);
 }
 
 export function useOrderListLinkCandidates(row: OrderListRow | null) {
@@ -539,7 +554,7 @@ export function useOrderListLinkCandidates(row: OrderListRow | null) {
 
 async function fetchSavedViews(userId: string | undefined): Promise<OrderListSavedView[]> {
   if (!userId) return [];
-  const { data, error } = await (supabase as any)
+  const { data, error } = await supabase
     .from("order_list_user_views")
     .select("id, view_name, column_state, filter_model, sort_model, updated_at")
     .eq("user_id", userId)
@@ -585,7 +600,7 @@ function useOrderListMutation<TVariables>(
 export function useUpdateOrder(onRowsChanged?: () => void) {
   return useOrderListMutation<OrderUpdatePayload>(
     async (payload) => {
-      const { error } = await (supabase.rpc as any)("update_dam_order", payload);
+      const { error } = await supabase.rpc("update_dam_order", payload);
       if (error) throw error;
     },
     "Order saved",
@@ -596,7 +611,7 @@ export function useUpdateOrder(onRowsChanged?: () => void) {
 export function useCreateOrder(onRowsChanged?: () => void) {
   return useOrderListMutation<OrderCreatePayload>(
     async (payload) => {
-      const { error } = await (supabase.rpc as any)("create_dam_order", payload);
+      const { error } = await supabase.rpc("create_dam_order", payload);
       if (error) throw error;
     },
     "Order created",
@@ -609,7 +624,7 @@ export type RelinkPayload = { p_line_id: string; p_item_id: string; p_match_stat
 export function useRelinkOrderLine(onRowsChanged?: () => void) {
   return useOrderListMutation<RelinkPayload>(
     async (payload) => {
-      const { error } = await (supabase.rpc as any)("link_dam_order_line", {
+      const { error } = await supabase.rpc("link_dam_order_line", {
         p_match_status: "manual",
         ...payload,
       });

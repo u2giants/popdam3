@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { nullableArg } from "@/lib/database-types";
 import { useAuth } from "@/hooks/useAuth";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
 import {
@@ -72,10 +73,10 @@ export function useOrderTracking({
     queryFn: async (): Promise<OrderTrackingRow[]> => {
       authRequired(user?.id);
       const boundedSearch = assertSearchLength(search);
-      const { data, error } = await (supabase.rpc as any)("get_dam_order_tracking", {
+      const { data, error } = await supabase.rpc("get_dam_order_tracking", {
         p_offset: page * ORDER_TRACKING_PAGE_SIZE,
         p_limit: ORDER_TRACKING_PAGE_SIZE,
-        p_search: boundedSearch || null,
+        p_search: nullableArg(boundedSearch || null),
         p_only_open: onlyOpen,
       });
       if (error) throw error;
@@ -91,7 +92,7 @@ export function useOrderTracking({
       if (!isAdmin) throw new Error("Administrator access is required to edit PO tracking");
       const p_patch = buildTrackingPatch(original, changed);
       if (Object.keys(p_patch).length === 0) return;
-      const { error } = await (supabase.rpc as any)("update_dam_order_tracking", {
+      const { error } = await supabase.rpc("update_dam_order_tracking", {
         p_order_id: orderId,
         p_patch,
       });
@@ -134,7 +135,7 @@ export function useSampleDepths({ page, skuSearch, customerSearch, enabled = tru
       authRequired(user?.id);
       const boundedStyle = assertSearchLength(skuSearch);
       const boundedCustomer = assertSearchLength(customerSearch);
-      let request = (supabase as any)
+      let request = supabase
         .schema("api")
         .from("dam_order_sample_depth")
         .select("sku_normalized,customer_normalized,depth_inches,depth_raw,source_workbook_id,source_row_number,updated_at,updated_by")
@@ -160,10 +161,10 @@ export function useSampleDepths({ page, skuSearch, customerSearch, enabled = tru
       const p_sku = normalizeRequiredKey(sku, "Style number");
       const p_customer = normalizeRequiredKey(customerName, "Customer");
       const p_depth_inches = normalizeSampleDepth(depth);
-      const { error } = await (supabase.rpc as any)("upsert_dam_order_sample_depth", {
+      const { error } = await supabase.rpc("upsert_dam_order_sample_depth", {
         p_sku,
         p_customer,
-        p_depth_inches,
+        p_depth_inches: nullableArg(p_depth_inches),
       });
       if (error) throw error;
     },
@@ -195,7 +196,7 @@ export function useCustomerSuffixes({ page, customerSearch, enabled = true }: Us
     queryFn: async (): Promise<CustomerSuffix[]> => {
       authRequired(user?.id);
       const boundedCustomer = assertSearchLength(customerSearch);
-      let request = (supabase as any)
+      let request = supabase
         .schema("api")
         .from("dam_order_customer_settings")
         .select("customer_normalized,suffix,updated_at,updated_by")
@@ -218,7 +219,7 @@ export function useCustomerSuffixes({ page, customerSearch, enabled = true }: Us
       if (!isAdmin) throw new Error("Administrator access is required to edit customer settings");
       const p_customer = normalizeRequiredKey(customerName, "Customer");
       const p_suffix = normalizeCustomerSuffix(suffix);
-      const { error } = await (supabase.rpc as any)("upsert_dam_order_customer_settings", {
+      const { error } = await supabase.rpc("upsert_dam_order_customer_settings", {
         p_customer,
         p_suffix,
       });
@@ -250,7 +251,7 @@ export function useVendorStatistics({ page, vendorSearch, enabled = true }: UseV
     queryFn: async (): Promise<VendorStatistic[]> => {
       authRequired(user?.id);
       const boundedSearch = assertSearchLength(vendorSearch);
-      let request = (supabase as any)
+      let request = supabase
         .schema("api")
         .from("dam_order_vendor_statistics")
         .select("factory_id,vendor_name,order_count,closed_orders,open_orders,last_sent_po_date,activity_status")

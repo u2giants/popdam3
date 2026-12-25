@@ -30,12 +30,14 @@ export function SemanticFloorCard() {
   useEffect(() => setDraft(current === null ? "" : String(current)), [current]);
 
   const save = useMutation({
-    mutationFn: (value: number | null) => call("set-config", { entries: { [KEY]: { value } } }),
-    onSuccess: () => {
-      toast.success("Semantic floor saved");
-      queryClient.invalidateQueries({ queryKey: ["admin-config", KEY] });
-    },
+    mutationFn: (value: number | null) => call("set-config", {
+      entries: { [KEY]: { value } },
+      // Refused if someone changed the floor after it was loaded (#2183).
+      expected_updated_at: { [KEY]: config.data?.config?.[KEY]?.updated_at ?? null },
+    }),
+    onSuccess: () => toast.success("Semantic floor saved"),
     onError: (e: Error) => toast.error(`Could not save semantic floor: ${e.message}`),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["admin-config", KEY] }),
   });
 
   const trimmed = draft.trim();

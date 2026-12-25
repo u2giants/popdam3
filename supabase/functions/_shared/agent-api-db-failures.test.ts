@@ -286,3 +286,143 @@ describe("report-checkin-verification", () => {
     expect((await call("report-checkin-verification", { ...verified, outcome: "resolved" })).status).toBe(500);
   });
 });
+
+describe("heartbeat", () => {
+  const settings = (...requests: Array<[string, unknown]>) => ({
+    admin_config: [{ key: "SCAN_ROOTS", value: ["/scan"] }, ...requests.map(([key, value]) => ({ key, value }))],
+  });
+  const start = (tables: Record<string, Record<string, unknown>[]>, agentType = "bridge") => {
+    const db = database(tables, agentType);
+    db.rpcs.agent_registrations_apply_metadata = (args) => Object.assign(db.rows("agent_registrations")[0].metadata as object, args.p_set);
+    return db;
+  };
+  const beat = () => call("heartbeat", { counters: {} });
+
+  it("never sends blank settings, and consumes no command, when the settings cannot be read", async () => {
+    const db = start(settings());
+    (db.rows("agent_registrations")[0].metadata as Record<string, unknown>).force_restart = true;
+    db.fail("select", "admin_config");
+    expect((await beat()).status).toBe(500);
+    expect((db.rows("agent_registrations")[0].metadata as Record<string, unknown>).force_restart).toBe(true);
+    db.recover();
+    expect((await beat()).status).toBe(200);
+  });
+
+  it.each(
+    [
+      ["SCAN_REQUEST", "bridge", { status: "pending", request_id: "scan-1" }, "update", "force_scan"],
+      ["AI_SENTINEL_SCAN_REQUEST", "bridge", { status: "scanning", batch: [{ id: "a" }] }, "upsert", "trigger_ai_sentinel_scan"],
+      ["BLANK_THUMB_CLEANUP_REQUEST", "bridge", { status: "scanning", batch: [{ id: "a" }] }, "upsert", "trigger_blank_thumb_cleanup"],
+      ["COMPAT_AUDIT_REQUEST", "windows-render", { status: "pending" }, "upsert", "audit_compat_thumbnails"],
+      ["COMPAT_AUDIT_PREVIEW_REQUEST", "windows-render", { status: "pending" }, "upsert", "audit_compat_preview"],
+      ["PDF_TEXT_SAMPLE_REQUEST", "windows-render", { status: "pending", assets: [{ id: "a" }] }, "upsert", "trigger_pdf_text_sample"],
+      ["AGENT_UPDATE_REQUEST", "bridge", { action: "check", requested_at: new Date().toISOString() }, "delete", "check_update"],
+    ] as const,
+  )("delivers %s at the next check-in when its claim could not be saved", async (key, agentType, value, op, command) => {
+    const db = start(settings([key, value]), agentType).fail(op, "admin_config", key).fail("upsert", "admin_config", key);
+    const failed = await beat();
+    expect(failed.status).toBe(200);
+    expect(JSON.stringify(failed.body)).not.toContain(`"${command}":true`);
+    expect(db.config(key)).toEqual(value);
+    db.recover();
+    expect(JSON.stringify((await beat()).body)).toContain(`"${command}":true`);
+  });
+});
+
+describe("scan-progress", () => {
+  const progress = { session_id: "scan-1", status: "completed", started_at: "2026-01-01T00:00:00.000Z", skipped_dirs: ["a"] };
+
+  it("a late running report does not reopen a finished scan when the status cannot be read", async () => {
+    const db = database(config("SCAN_PROGRESS", progress)).fail("select", "admin_config", "SCAN_PROGRESS");
+    expect((await call("scan-progress", { session_id: "scan-1", status: "running" })).status).toBe(500);
+    expect(db.config("SCAN_PROGRESS")).toEqual(progress);
+    db.recover();
+    expect((await call("scan-progress", { session_id: "scan-1", status: "running" })).body.skipped).toBe("terminal_status_already_set");
+  });
+
+  it("keeps the start time and skipped folders of the same scan only", async () => {
+    const db = database(config("SCAN_PROGRESS", { ...progress, status: "running" }));
+    await call("scan-progress", { session_id: "scan-1", status: "running" });
+    expect(db.config("SCAN_PROGRESS")).toMatchObject({ started_at: progress.started_at, skipped_dirs: ["a"] });
+    await call("scan-progress", { session_id: "scan-2", status: "running" });
+    expect(db.config("SCAN_PROGRESS")?.started_at).not.toBe(progress.started_at);
+    expect(db.config("SCAN_PROGRESS")?.skipped_dirs).toBeUndefined();
+  });
+
+  it("asks for the final report again when the scan request could not be closed", async () => {
+    const db = start().fail("update", "admin_config", "SCAN_REQUEST");
+    expect((await call("scan-progress", { session_id: "scan-1", status: "completed" })).status).toBe(500);
+    db.recover();
+    expect((await call("scan-progress", { session_id: "scan-1", status: "completed" })).status).toBe(200);
+    expect(db.config("SCAN_REQUEST")?.status).toBe("completed");
+  });
+
+  it("does not replace the scan history when it could not be read", async () => {
+    const db = start().fail("select", "admin_config", "SCAN_HISTORY");
+    db.rows("admin_config").push({ key: "SCAN_HISTORY", value: [{ session_id: "older" }] });
+    expect((await call("scan-progress", { session_id: "scan-1", status: "completed" })).status).toBe(200);
+    expect(db.config("SCAN_HISTORY")).toEqual([{ session_id: "older" }]);
+  });
+
+  function start() {
+    const db = database(config("SCAN_REQUEST", { status: "claimed", request_id: "scan-1" }));
+    db.rpcs.agent_registrations_apply_metadata = () => ({});
+    return db;
+  }
+});
+
+describe("the group cover after a render", () => {
+  const done = { job_id: "job-1", success: true, thumbnail_url: "https://example.test/t.jpg" };
+  const tables = () => ({
+    render_queue: [{ id: "job-1", asset_id: "asset-1", attempts: 1, status: "claimed" }],
+    assets: [{ id: "asset-1", filename: "a.ai", relative_path: "x/a.ai", file_type: "ai", is_deleted: false, thumbnail_url: null, style_group_id: "group-1" }],
+    style_groups: [{ id: "group-1", primary_asset_id: null }],
+  });
+
+  it("shows the selected file with its picture", async () => {
+    const db = database(tables(), "windows-render");
+    expect((await call("complete-render", done)).status).toBe(200);
+    expect(db.rows("style_groups")[0]).toMatchObject({ primary_asset_id: "asset-1", primary_thumbnail_url: done.thumbnail_url, primary_thumbnail_error: null });
+  });
+
+  it("does not turn a saved render into a failed one", async () => {
+    const db = database(tables(), "windows-render").fail("update", "style_groups");
+    expect((await call("complete-render", done)).status).toBe(200);
+    expect(db.rows("render_queue")[0].status).toBe("completed");
+    expect(db.rows("assets")[0].thumbnail_url).toBe(done.thumbnail_url);
+  });
+});
+
+describe("other reports", () => {
+  it("move-asset keeps the old path until the move is recorded", async () => {
+    const db = database({ assets: [{ id: "asset-1", relative_path: "x/a.ai", filename: "a.ai", is_deleted: false, style_group_id: null }] })
+      .fail("insert", "asset_path_history");
+    expect((await call("move-asset", { asset_id: "asset-1", new_relative_path: "y/a.ai" })).status).toBe(500);
+    expect(db.rows("assets")[0].relative_path).toBe("x/a.ai");
+  });
+
+  it("pair answers 500, not a wrong code, when the code cannot be checked", async () => {
+    database().fail("select", "agent_pairings");
+    expect((await call("pair", { pairing_code: "synthetic-code" })).status).toBe(500);
+  });
+
+  it.each(
+    [
+      ["get-latest-build", {}, "select", "WINDOWS_LATEST_BUILD"],
+      ["complete-compat-audit", {}, "upsert", "COMPAT_AUDIT_REQUEST"],
+      ["update-compat-audit-preview", {}, "select", "COMPAT_AUDIT_PREVIEW_REQUEST"],
+      ["complete-compat-audit-preview", {}, "upsert", "COMPAT_AUDIT_PREVIEW_REQUEST"],
+      ["clear-checkpoint", {}, "delete", "SCAN_CHECKPOINT"],
+      ["report-path-test", { request_id: "r", results: { ok: true } }, "upsert", "PATH_TEST_RESULT"],
+      ["claim-style-guide-pdf-text", {}, "select", "PDF_BACKFILL"],
+    ] as const,
+  )("%s reports a database failure", async (action, body, op, key) => {
+    const db = database(
+      { admin_config: ["COMPAT_AUDIT_REQUEST", "COMPAT_AUDIT_PREVIEW_REQUEST"].map((name) => ({ key: name, value: { status: "processing" } })) },
+      "windows-render",
+    ).fail(op, "admin_config", key);
+    expect((await call(action, body)).status).toBe(500);
+    db.recover();
+    expect((await call(action, body)).status).toBe(200);
+  });
+});
