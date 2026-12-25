@@ -410,8 +410,12 @@ async function install(dir) {
     const version = installedVersion();
     if (done.status === 0 && version === packageVersion(dir)) return;
     const problem = `Test setup: ${packageVersion(dir)} did not install (exit ${done.status}, ${done.error || "no start error"}, ${seconds}s, now "${version}")`;
-    if (attempt === 2) throw new Error(problem);
     say("  " + problem);
+    // What Windows wrote down about a crash: the faulting module and address.
+    say("  " + spawnSync("powershell", ["-NoProfile", "-Command",
+      "Start-Sleep 5; Get-WinEvent -FilterHashtable @{LogName='Application';Id=1000,1001;StartTime=(Get-Date).AddMinutes(-3)} -EA 0 | % Message",
+    ]).stdout);
+    if (attempt === 2) throw new Error(problem);
   }
 }
 
