@@ -15,6 +15,7 @@ import { createHash } from "node:crypto";
 import { db, type DB } from "../supabase.js";
 import { logger } from "../logger.js";
 import type { BatchResult, OpState } from "../types.js";
+import { lateJoinSince, linkLateJoinCharacters } from "./late-join-characters.js";
 
 const STATE_KEY = "REBUILD_STYLE_GROUPS_STATE";
 const DEFAULT_CLEAR_BATCH = 1000;
@@ -502,6 +503,13 @@ async function handleRebuildStyleGroupsWithClient(opState: OpState, client: DB):
 
     const reachedEnd = ids.length < GROUP_DELETE_BATCH;
     if (reachedEnd) {
+      // Extra links must never fail the rebuild; the weekly full run looks back over a missed night.
+      try {
+        const filesLinked = await linkLateJoinCharacters(client, lateJoinSince(state.watermark?.changed_since));
+        logger.info("rebuild-style-groups: late-join character links", { files_linked: filesLinked });
+      } catch (error) {
+        logger.warn("rebuild-style-groups: late-join character links skipped", { error: formatError(error) });
+      }
       await clearState(client);
       logCheckpoint("checkpoint_cleared", opState, state);
       return {

@@ -142,7 +142,8 @@ test("a character sharing a designer's first name keeps its tag", () => {
     licensed: true,
     designerFirstNames: new Set(["peter", "amy", "james"]),
   });
-  assert.deepEqual(r.tagData.asset_tags, modelTags);
+  const [peter, amy, james] = modelTags;
+  assert.deepEqual(r.tagData.asset_tags, [peter, { ...amy, evidence: [...(amy.evidence as string[]), "named character", "position 1"] }, james]);
 });
 
 test("model tags and sheet packaging both reject names from the designer list", () => {
