@@ -22,7 +22,7 @@ A fresh session starts at the first open row.
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
 | 1 | See how SeaDrive behaves | ✅ done (December 25, 2026) | lead-only | [Measurements](https://github.com/u2giants/popdam3/issues/2213#issuecomment-8070129694): the size is full before the download starts, so it proves nothing |
-| 2 | Check space on disk first | ✅ released on Windows (December 25, 2026) | helper-ok | Helper 1.4.32, [PR 2507](https://github.com/u2giants/popdam3/pull/2507); [release proof](https://github.com/u2giants/popdam3/issues/2213#issuecomment-8071967388). Replaced the same day by 1.4.33 (#2187), which contains it. Mac: the file to look for is 1.4.33, from [run 51821559095](https://github.com/u2giants/popdam3/actions/runs/51821559095); GitHub had no free Mac computer for 1.4.32. Mac behaviour is unchanged |
+| 2 | Check space on disk first | ✅ released (December 25, 2026) | helper-ok | Helper 1.4.32, [PR 2507](https://github.com/u2giants/popdam3/pull/2507); [release proof](https://github.com/u2giants/popdam3/issues/2213#issuecomment-8071967388). Replaced the same day by 1.4.33 (#2187), which contains it. Out for [Windows and Mac](https://github.com/u2giants/popdam3/issues/2213#issuecomment-8072698418); Mac behaviour is unchanged |
 | 3 | Check one real checkout | ⬜ open | lead-only | none yet |
 
 - [ ] live proof
