@@ -5,6 +5,7 @@ import type { LinkProps } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useAdminApi } from "@/hooks/useAdminApi";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
+import { AdminCheckError } from "@/components/AdminCheckError";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -29,7 +30,7 @@ type FailureSample = {
 
 export default function AiTaggingFailuresPage() {
   const { call } = useAdminApi();
-  const { isAdmin, isLoading: isAdminLoading } = useIsAdmin();
+  const { isAdmin, isLoading: isAdminLoading, isError: isAdminError, retry: retryAdminCheck } = useIsAdmin();
   const [searchParams] = useSearchParams();
 
   const opKey = searchParams.get("op") || "ai-tag-untagged";
@@ -81,7 +82,9 @@ export default function AiTaggingFailuresPage() {
         </div>
       </div>
 
-      {!isAdminLoading && !isAdmin && (
+      {isAdminError && <AdminCheckError onRetry={retryAdminCheck} />}
+
+      {!isAdminLoading && !isAdminError && !isAdmin && (
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="text-base">Admins only</CardTitle>
