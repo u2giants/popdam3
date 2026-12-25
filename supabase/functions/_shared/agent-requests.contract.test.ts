@@ -81,6 +81,29 @@ const pdfAsset = { id: ASSET, relative_path: "art/sheet.pdf", filename: "sheet.p
 const aiAsset = { id: ASSET, relative_path: "art/one.ai", filename: "one.ai" };
 const live = (row: Json) => ({ ...row, is_deleted: false });
 const ok = { ok: true };
+const snapshotVersions = {
+  ok: true,
+  versions: [{
+    source_path: "art/one.ai",
+    size: 7,
+    mtime: NOW,
+    first_snapshot: "GMT-05-2026.05.01-01.00.00",
+    last_snapshot: "GMT-05-2026.05.01-01.00.00",
+    first_taken_at: "2026-05-01T06:00:00.000Z",
+    last_taken_at: "2026-05-01T06:00:00.000Z",
+    snapshot_count: 1,
+  }],
+  truncated: false,
+};
+const hygieneProgress = (checked: number) => ({
+  files_checked: checked,
+  dirs_scanned: 1,
+  findings_count: 0,
+  current_file: "art/one.ai",
+  elapsed_ms: 5,
+  errors: 0,
+  skipped: 0,
+});
 const counters = { files_checked: 1, errors: 0 };
 const sampleReports: Kind["reports"] = () => [
   ["pdf-text-sample-progress", { processed: 0, total: 1, current_file: "sheet.pdf", current_step: "reading", file_results: [] }, ok],
@@ -93,10 +116,17 @@ const sampleReports: Kind["reports"] = () => [
       extracted_text: "words",
       page_count: 1,
       char_count: 5,
+      extraction_error: null,
     }],
   }, ok],
   // Agents report progress without waiting, so a late report can follow the result.
-  ["pdf-text-sample-progress", { processed: 1, total: 1, file_results: [] }, { ok: true, ignored: true, reason: "already_completed" }],
+  ["pdf-text-sample-progress", {
+    processed: 1,
+    total: 1,
+    current_file: null,
+    current_step: "done",
+    file_results: [{ filename: "sheet.pdf", status: "success", method: "pdf_text", chars: 5 }],
+  }, { ok: true, ignored: true, reason: "already_completed" }],
 ];
 const sample = { trigger_pdf_text_sample: true, pdf_text_sample_assets: [pdfAsset] };
 const samplePdf = { assets: [live({ ...pdfAsset, file_type: "pdf" })] };
@@ -118,7 +148,12 @@ const KINDS: Record<string, Kind> = {
     ask: ["request-path-test"],
     settings: { NAS_CONTAINER_MOUNT_ROOT: "/mnt/test", SCAN_ROOTS: ["/mnt/test/art"] },
     commands: (id) => ({ test_paths: { request_id: id, container_mount_root: "/mnt/test", scan_roots: ["/mnt/test/art"] } }),
-    reports: (id) => [["report-path-test", { request_id: id, results: { mount_root_exists: true } }, ok]],
+    reports: (
+      id,
+    ) => [["report-path-test", {
+      request_id: id,
+      results: { mount_root_valid: true, scan_root_results: [{ path: "/mnt/test/art", valid: true, file_count: 3 }] },
+    }, ok]],
   },
   DIR_BROWSE: {
     agent: "bridge",
@@ -136,9 +171,9 @@ const KINDS: Record<string, Kind> = {
     tables: { assets: [live(aiAsset)] },
     commands: (id) => ({ snapshot_versions: { request_id: id, candidates: ["art/one.ai"] } }),
     reports: (id) => [
-      ["report-snapshot-versions", { request_id: "an-older-request", versions: [] }, { ok: true, ignored: true }],
-      ["report-snapshot-versions", { request_id: id, versions: [] }, ok],
-      ["report-snapshot-versions", { request_id: id, versions: [] }, { ok: true, ignored: true }],
+      ["report-snapshot-versions", { request_id: "an-older-request", ...snapshotVersions }, { ok: true, ignored: true }],
+      ["report-snapshot-versions", { request_id: id, ...snapshotVersions }, ok],
+      ["report-snapshot-versions", { request_id: id, ...snapshotVersions }, { ok: true, ignored: true }],
     ],
   },
   SNAPSHOT_RESTORE: {
@@ -148,13 +183,19 @@ const KINDS: Record<string, Kind> = {
     commands: (id) => ({
       snapshot_restore: { request_id: id, snapshot: "GMT-05-2026.05.01-01.00.00", source_path: "art/one.ai", destination_dir: "art" },
     }),
-    reports: (id) => [["report-snapshot-restore", { request_id: id, restored: true }, ok]],
+    reports: (id) => [["report-snapshot-restore", { request_id: id, ok: true, restored_relative_path: "art/one_restored.ai", size: 7 }, ok]],
   },
   "AGENT_UPDATE check": {
     agent: "bridge",
     ask: ["trigger-agent-update", { update_action: "check", agent_type: "bridge" }],
     commands: () => ({ check_update: true }),
-    reports: () => [["report-update-status", { update_available: false, checked_tag: "stable", checked_at: NOW }, ok]],
+    reports: () => [["report-update-status", {
+      current_digest: "sha256:a",
+      latest_digest: "sha256:a",
+      update_available: false,
+      checked_tag: "stable",
+      checked_at: NOW,
+    }, ok]],
   },
   "AGENT_UPDATE apply": {
     agent: "bridge",
@@ -264,8 +305,8 @@ const KINDS: Record<string, Kind> = {
       none: { ok: true, request: null },
     },
     reports: (id) => [
-      ["report-hygiene-findings", { findings: [], session_id: id, done: false, progress: { checked: 5 } }, { ok: true, inserted: 0, cancelled: false }],
-      ["report-hygiene-findings", { findings: [], session_id: id, done: true, progress: { checked: 9 } }, { ok: true, inserted: 0, cancelled: false }],
+      ["report-hygiene-findings", { findings: [], session_id: id, done: false, progress: hygieneProgress(5) }, { ok: true, inserted: 0, cancelled: false }],
+      ["report-hygiene-findings", { findings: [], session_id: id, done: true, progress: hygieneProgress(9) }, { ok: true, inserted: 0, cancelled: false }],
     ],
   },
   TIFF_SCAN: {
@@ -282,12 +323,12 @@ const KINDS: Record<string, Kind> = {
     reports: (id) => [
       ["report-tiff-scan", { files: [], session_id: id, done: false, status: "claimed" }, { ok: true, status: "claimed" }],
       ["report-tiff-scan", {
-        files: [{ relative_path: "art/a.tif", filename: "a.tif", file_size: 1, file_modified_at: NOW }],
+        files: [{ relative_path: "art/a.tif", filename: "a.tif", file_size: 1, file_modified_at: NOW, file_created_at: null, compression_type: "none" }],
         session_id: id,
         done: false,
-        progress: { files_found: 1 },
+        progress: { dirs_scanned: 2, files_found: 1, current_dir: "art", elapsed_ms: 5 },
       }, { ok: true, inserted: 1 }],
-      ["report-tiff-scan", { files: [], session_id: id, done: true, progress: { files_found: 1 } }, { ok: true, inserted: 0 }],
+      ["report-tiff-scan", { files: [], session_id: id, done: true, progress: { dirs_scanned: 2, files_found: 1, elapsed_ms: 5 } }, { ok: true, inserted: 0 }],
     ],
   },
   TIFF_REINSPECT: {
@@ -400,7 +441,7 @@ it("a cancelled hygiene scan tells the agent to stop", async () => {
   await adminCall("trigger-hygiene-scan");
   const { request } = await agentCall("claim-hygiene-scan");
   await adminCall("stop-hygiene-scan");
-  const report = { findings: [], session_id: (request as Json).request_id, progress: { checked: 5 } };
+  const report = { findings: [], session_id: (request as Json).request_id, progress: hygieneProgress(5) };
   const stopped = { ok: true, inserted: 0, cancelled: true };
   expect(await agentCall("report-hygiene-findings", { ...report, done: false })).toEqual(stopped);
   expect(await agentCall("report-hygiene-findings", { ...report, done: true, error: "Scan cancelled by user" })).toEqual(stopped);
