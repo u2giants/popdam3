@@ -11,7 +11,7 @@
 import { app, BrowserWindow, dialog } from "electron";
 import { electronApp, optimizer } from "@electron-toolkit/utils";
 import { autoUpdater } from "electron-updater";
-import { createAutoInstaller } from "./autoInstall";
+import { createAutoInstaller, UPDATE_FAILED_ARG, UPDATE_RETRY_MS } from "./autoInstall";
 import { createTray, updateTrayIcon, showWindow, showNotification } from "./tray";
 import { registerIpcHandlers } from "./ipc";
 import { registerProtocol } from "./protocol";
@@ -239,11 +239,20 @@ app.whenReady().then(async () => {
     provider: "generic",
     url: "https://github.com/u2giants/popdam3/releases/download/popdam-helper-latest/",
   });
+  const lastUpdateFailed = process.argv.includes(UPDATE_FAILED_ARG);
+  if (lastUpdateFailed) {
+    log.error(`The last update did not install; still on v${HELPER_VERSION}`);
+    showNotification(
+      "Update not installed",
+      "POP DAM Helper could not install its update. It still works as before and will try again in 30 minutes.",
+    );
+  }
   // Install downloaded updates without waiting for a tray Quit (#1423).
   const installer = createAutoInstaller({
     getCheckouts: getActiveCheckouts,
     install: () => autoUpdater.quitAndInstall(true, true),
     log: (m) => log.info(m),
+    retryDelayMs: lastUpdateFailed ? UPDATE_RETRY_MS : undefined,
   });
   autoInstaller = installer;
   autoUpdater.on("update-downloaded", (info) => {

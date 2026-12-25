@@ -1,0 +1,102 @@
+name: Test PopDAM Helper installers
+
+# Builds the installers the way publish-popdam-helper.yml does, but publishes
+# nothing, and tests them on real machines before a merge sends them to staff.
+# Advisory: it can never block a merge.
+on:
+  pull_request:
+    paths:
+      - "apps/popdam-helper/**"
+      - ".github/workflows/publish-popdam-helper.yml"
+      - ".github/workflows/popdam-helper-installer-test.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: helper-installer-test-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The version staff have, kept for going back. Its real self-update is tested.
+  OLD_VERSION: "1.4.29"
+  CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+defaults:
+  run:
+    shell: bash
+    working-directory: apps/popdam-helper
+
+jobs:
+  windows:
+    name: Windows self-update, ${{ matrix.part }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [repeats, cases]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "20" # Must match publish-popdam-helper.yml.
+      - run: npm ci
+      - run: npm run build
+      - name: Package this version, and a later one for it to update to
+        run: |
+          npx electron-builder --win --x64 --publish never
+          npx electron-builder --win --x64 --publish never -c.extraMetadata.version=9.9.9 -c.directories.output=release-next
+      - name: Download the published version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "popdam-helper-v$OLD_VERSION" --repo "$GITHUB_REPOSITORY" --dir release-old -p latest.yml -p "*.exe"
+      - name: Test the self-update
+        run: node --experimental-websocket scripts/installer-test.cjs update release-old release release-next ${{ matrix.part }}
+
+  mac:
+    name: Mac installers, Apple Mac test
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "20" # Must match publish-popdam-helper.yml.
+      - run: npm ci
+      - run: npm run build
+      - run: npx electron-builder --mac --publish never
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: mac-intel-installer
+          path: apps/popdam-helper/release/POP-DAM-Helper-Mac-x64.dmg
+          retention-days: 7
+      - name: Install and test
+        run: &mac-test |
+          hdiutil attach -nobrowse -mountpoint /tmp/helper release/POP-DAM-Helper-Mac-*"$(uname -m | sed s/x86_64/x64/)".dmg
+          cp -R "/tmp/helper/POP DAM Helper.app" /Applications/
+          node --experimental-websocket scripts/installer-test.cjs features "/Applications/POP DAM Helper.app/Contents/MacOS/POP DAM Helper"
+
+  mac-intel:
+    name: Intel Mac test
+    needs: mac
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "20"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: mac-intel-installer
+          path: apps/popdam-helper/release
+      - name: Install and test
+        run: *mac-test
