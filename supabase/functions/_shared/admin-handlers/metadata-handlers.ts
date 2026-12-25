@@ -183,8 +183,10 @@ export async function followColdLion(body: Record<string, unknown>, db: TypedCli
       updates.division_name = divisionName(now.cl_division);
     }
     const answer = await deps.resolve(db, true, { sku: now.sku, division_code: now.cl_division } as ParsedSku, maps);
-    if (!now.submission_differs && answer.is_licensed === true && answer.licensor_id && answer.property_id &&
-      (answer.licensor_id !== now.licensor_id || answer.property_id !== now.property_id)) {
+    if (
+      !now.submission_differs && answer.is_licensed === true && answer.licensor_id && answer.property_id &&
+      (answer.licensor_id !== now.licensor_id || answer.property_id !== now.property_id)
+    ) {
       updates.is_licensed = true;
       for (const column of LICENSING_COLUMNS) updates[column] = answer[column];
     }
