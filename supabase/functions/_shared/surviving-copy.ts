@@ -13,14 +13,14 @@
  * Used by agent-api's retire-missing-assets (hide only with proof) and
  * admin-api's restore-missing-assets (restore only without proof).
  */
-import type { ServiceClient } from "./service-client.ts";
+import type { TypedClient } from "./typed-client.ts";
 import { type RetirementIdentity, staleRetirementRefusal } from "./stale-asset-retirement.ts";
 
 export const IDENTITY_COLUMNS = "id, filename, quick_hash, file_size, relative_path, is_deleted, nas_volume, nas_ino, content_sha256";
 
 /** Look up each identity separately so filenames and volume names remain literal filters. */
 export async function findArtworkCopies(
-  db: ServiceClient,
+  db: TypedClient,
   subject: RetirementIdentity,
   limit: number,
   proof?: { absentIds: readonly string[]; otherMissing?: ReadonlySet<string> },
@@ -62,7 +62,7 @@ export async function findArtworkCopies(
 
 /** `absentIds`: database ids of records whose files are confirmed gone in the same request (#1215). */
 export async function findSurvivingCopy(
-  db: ServiceClient,
+  db: TypedClient,
   stale: RetirementIdentity,
   absentIds: readonly string[] = [],
   otherMissing?: ReadonlySet<string>,

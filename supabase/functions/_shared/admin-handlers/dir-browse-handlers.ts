@@ -1,6 +1,6 @@
 import { err, json } from "../http.ts";
 import { rowOrThrow } from "../db-result.ts";
-import { serviceClient } from "../service-client.ts";
+import { typedServiceClient as serviceClient } from "../typed-client.ts";
 import { optionalString } from "../validators.ts";
 
 export async function handleRequestDirBrowse(body: Record<string, unknown>, userId: string) {

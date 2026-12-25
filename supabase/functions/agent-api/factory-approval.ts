@@ -1,22 +1,26 @@
 import type { err, json } from "../_shared/http.ts";
-import type { serviceClient } from "../_shared/service-client.ts";
+import { type CoreRpcArgs, orNull } from "../_shared/db-values.ts";
+import type { TypedClient } from "../_shared/typed-client.ts";
 import { classifySignError, isSupportedProgram, isWindowsAgent, sanitizeCompletion } from "../_shared/factory-approval-payload.ts";
 
 // ── Route: claim/complete factory approval form OCR (shared-db#7070) ─────────
 // Disney FAMA and NBCU LMS PDFs uploaded in DesignFlow; the Windows agent reads them with Indra.
 
-type RouteDeps = { serviceClient: typeof serviceClient; json: typeof json; err: typeof err };
+type RouteDeps = { serviceClient: () => TypedClient; json: typeof json; err: typeof err };
 
-async function recordFactoryFormFailure(db: ReturnType<typeof serviceClient>, formId: string, error: string) {
-  const { error: rpcErr } = await db.schema("core").rpc("record_factory_approval_form_ocr", {
-    p_form_id: formId,
-    p_ocr_text: null,
-    p_name: null,
-    p_number: null,
-    p_expires_on: null,
-    p_error: error.slice(0, 500),
-    p_engine: "indra",
-  });
+async function recordFactoryFormFailure(db: TypedClient, formId: string, error: string) {
+  const { error: rpcErr } = await db.schema("core").rpc(
+    "record_factory_approval_form_ocr",
+    {
+      p_form_id: formId,
+      p_ocr_text: orNull<string>(null),
+      p_name: orNull<string>(null),
+      p_number: orNull<string>(null),
+      p_expires_on: orNull<string>(null),
+      p_error: error.slice(0, 500),
+      p_engine: "indra",
+    } satisfies CoreRpcArgs<"record_factory_approval_form_ocr">,
+  );
   if (rpcErr) console.error(`[agent-api] factory form ${formId} failure not recorded: ${rpcErr.message}`);
 }
 
@@ -31,8 +35,7 @@ export async function handleClaimFactoryApprovalForms(
   const limit = Math.min(Math.max(Number(body.limit ?? 10) || 10, 1), 10);
   const { data, error } = await db.schema("core").rpc("claim_factory_approval_form_ocr", { p_limit: limit });
   if (error) return err(`claim_factory_approval_form_ocr failed: ${error.message}`, 500);
-  const rows =
-    (data as Array<{ id: string; program: string; storage_bucket: string; storage_path: string; file_name: string | null; ocr_attempts: number | null }>) ?? [];
+  const rows = data ?? [];
   const forms = [];
   for (const r of rows) {
     const attempts = Number(r.ocr_attempts) || 1;
@@ -79,18 +82,21 @@ export async function handleCompleteFactoryApprovalForm(
   const db = serviceClient();
   const c = sanitizeCompletion(body);
   if (!c.formId) return err("form_id required", 400);
-  const { error } = await db.schema("core").rpc("record_factory_approval_form_ocr", {
-    p_form_id: c.formId,
-    p_ocr_text: c.ocrText,
-    p_name: c.name,
-    p_number: c.number,
-    p_expires_on: c.expiresOn,
-    p_error: c.error,
-    p_engine: "indra",
-    p_issued_on: c.issuedOn,
-    p_form_reference: c.formReference,
-    p_aliases: c.aliases,
-  });
+  const { error } = await db.schema("core").rpc(
+    "record_factory_approval_form_ocr",
+    {
+      p_form_id: c.formId,
+      p_ocr_text: orNull(c.ocrText),
+      p_name: orNull(c.name),
+      p_number: orNull(c.number),
+      p_expires_on: orNull(c.expiresOn),
+      p_error: orNull(c.error),
+      p_engine: "indra",
+      p_issued_on: orNull(c.issuedOn),
+      p_form_reference: orNull(c.formReference),
+      p_aliases: orNull(c.aliases),
+    } satisfies CoreRpcArgs<"record_factory_approval_form_ocr">,
+  );
   if (error) return err(`record_factory_approval_form_ocr failed: ${error.message}`, 500);
   console.log(`[agent-api] complete-factory-approval-form agent=${agentId} form=${c.formId} ${c.error ? "failed" : "done"}`);
   return json({ ok: true });

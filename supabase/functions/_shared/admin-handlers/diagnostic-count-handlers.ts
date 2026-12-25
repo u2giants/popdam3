@@ -5,7 +5,7 @@
  */
 
 import { err, json } from "../http.ts";
-import { serviceClient } from "../service-client.ts";
+import { typedServiceClient as serviceClient } from "../typed-client.ts";
 
 const COUNT = { count: "exact", head: true } as const;
 const DAY_MS = 24 * 60 * 60 * 1000;

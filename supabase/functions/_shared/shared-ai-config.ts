@@ -3,7 +3,7 @@
  * Decrypts AES-256-GCM keys sealed by `u2giants/central_admin` using Web Crypto.
  */
 
-import type { SupabaseClient } from "./supabase-js.ts";
+import type { TypedClient } from "./typed-client.ts";
 import type { CentralPoolRow } from "./central-pool.ts";
 
 const APP_SLUG = "popdam";
@@ -119,7 +119,7 @@ export async function unsealSharedApiKey(sealed: SharedAiSealedKey, secret: stri
 }
 
 export async function getSharedPopdamRuntimeConfig(
-  db: SupabaseClient,
+  db: TypedClient,
 ): Promise<SharedAiRuntimePayload | null> {
   const { data, error } = await db.schema("core").rpc("get_app_ai_runtime_config", { p_app_slug: APP_SLUG });
   if (error || !data || typeof data !== "object") return null;
@@ -169,7 +169,7 @@ export function centralKeyError(providerId: string, status: CentralKeyStatus | u
 }
 
 /** Loads and unseals every central PopDAM provider key, logging each failure by name. Never throws. */
-export async function loadCentralPopdamKeys(db: SupabaseClient): Promise<CentralKeyLoad> {
+export async function loadCentralPopdamKeys(db: TypedClient): Promise<CentralKeyLoad> {
   const status = Object.fromEntries(CENTRAL_PROVIDER_IDS.map((p) => [p, "missing"])) as Record<CentralProviderId, CentralKeyStatus>;
   const keys = new Map<string, string>();
   const updatedAt: Record<string, string | null> = {};
@@ -210,14 +210,14 @@ export async function loadCentralPopdamKeys(db: SupabaseClient): Promise<Central
 }
 
 /** Central-only key lookup; returns null (after logging the named reason) when unavailable. */
-export async function getSharedPopdamKey(db: SupabaseClient, providerId: string): Promise<string | null> {
+export async function getSharedPopdamKey(db: TypedClient, providerId: string): Promise<string | null> {
   const provider = providerId.trim().toLowerCase();
   const loaded = await loadCentralPopdamKeys(db);
   return loaded.keys.get(provider) ?? null;
 }
 
 /** Central-only key lookup that throws a named CENTRAL_AI_KEY_UNAVAILABLE error. */
-export async function requireSharedPopdamKey(db: SupabaseClient, providerId: string): Promise<string> {
+export async function requireSharedPopdamKey(db: TypedClient, providerId: string): Promise<string> {
   const provider = providerId.trim().toLowerCase();
   const loaded = await loadCentralPopdamKeys(db);
   const key = loaded.keys.get(provider);

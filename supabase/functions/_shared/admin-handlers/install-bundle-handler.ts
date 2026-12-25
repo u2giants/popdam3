@@ -3,7 +3,7 @@
  */
 
 import { corsHeaders, err, json } from "../http.ts";
-import { serviceClient } from "../service-client.ts";
+import { typedServiceClient as serviceClient } from "../typed-client.ts";
 import { optionalString, requireString } from "../validators.ts";
 import { generatePairingCode } from "../pairing-code.ts";
 

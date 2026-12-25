@@ -1,7 +1,7 @@
 import { err, json } from "../http.ts";
 import { poolFromCentral } from "../central-pool.ts";
 import { modelPoolRefusal } from "../model-pool-core.ts";
-import { serviceClient } from "../service-client.ts";
+import { typedServiceClient as serviceClient } from "../typed-client.ts";
 import { centralKeyError, loadCentralPopdamKeys } from "../shared-ai-config.ts";
 
 const OPENROUTER_DECISIONS_URL = "https://openrouter.ai/api/alpha/decisions";

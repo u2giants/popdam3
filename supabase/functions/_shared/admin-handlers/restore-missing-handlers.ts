@@ -22,7 +22,7 @@
  */
 import { artworkMatchTier, contentConflicts } from "../file-identity.ts";
 import { err, json } from "../http.ts";
-import { serviceClient } from "../service-client.ts";
+import { typedServiceClient as serviceClient } from "../typed-client.ts";
 import { RETIRED_MISSING_MARKER, type RetirementIdentity, revivalSeenAt } from "../stale-asset-retirement.ts";
 import { findSurvivingCopy, IDENTITY_COLUMNS } from "../surviving-copy.ts";
 
