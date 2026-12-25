@@ -97,7 +97,7 @@ Jobs in the **same lane** are automatically serialized — the runner will not p
 Jobs in **different lanes** may be running at the same time, subject to the conflict map below. A limit says how many of them have a turn at the same moment (`concurrentRunLimit` in `concurrent-run-limit.ts`); the rest take turns. The [owner ruling](decisions/2026-12-25-how-many-jobs-run-together.md) allows up to 4, and up to 20 from 10 PM to 5 AM New York time:
 
 - **By day:** `WORKER_MAX_CONCURRENT_RUNS`, default 1.
-- **From 10 PM to 5 AM New York time:** `WORKER_MAX_CONCURRENT_RUNS_OFF_HOURS`, default the day limit. When the night ends, active jobs finish their turn and none starts until fewer than the day limit are active.
+- **From 10 PM to 5 AM New York time:** `WORKER_MAX_CONCURRENT_RUNS_OFF_HOURS`, default the day limit. When the night ends, each job too many stops after its next saved batch (`tooManyTurns` in `operation-turns.ts`) and goes on when there is room.
 
 Lanes and conflicts keep the real number lower: there are 12 lanes in the worker, and some exclude each other.
 
