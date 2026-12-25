@@ -453,11 +453,21 @@ Answer A, as he was shown it: "Yes. Each item keeps one real product type, with 
 
 The Licensor name uses the existing per-Licensor exceptions in [Licensor-compatible product description](#licensor-compatible-product-description-for-licensed-products--settled-owner-ruling-by-albert-hazan-2026-12-10), now also in submissions and royalty reports.
 
-**Before building:** Albert sees a short plan first. It covers the short names the app now gives new items automatically.
+**Building it, who decides, and one shared list (Settled, Albert Hazan, December 25, 2026, about 10:24 AM EST, answer to question 142):**
 
-**Unknown:** who or what decides whether an internal name is usable for customs. Sourcing approves Customs names, but the ruling does not say who decides that one is needed.
+> "Q142: A. and there should be a way to map it to an existing Customs Product Type. And during HTS classification, if there is trouble classifying or the HTS system as questions to ask, the user gets to choose a customs product type or create a new one."
 
-**Proposed, advice from Claude and Codex, not an owner ruling:** a Customs name states only verified facts about the item, such as material and printing method, and is never chosen to reach a duty rate. One standard Customs name per Core Product Type is used only when it is true of every item of that type.
+Answer A, as he was shown it: "Yes, build it. Sourcing decides when a Customs name is needed and approves it. This also approves the live database changes in this plan, including clearing the automatic short names. Each is first rehearsed on the sandbox and checked by a second AI."
+
+- **Who decides:** Sourcing decides, once per Core Product Type, whether a Customs name is needed, and approves the name.
+- **One list, reused:** Customs names form a list. Several Core Product Types can map to the same Customs Product Type.
+- **Checked facts only:** every fact in a Customs name comes from the tech pack or signed spec sheet, the factory in writing, or POP staff who examined the real sample. AI may suggest, never approve.
+- **During HTS classification:** when the system has trouble or has questions, the user can choose a Customs Product Type from the list or create a new one there.
+- **Automatic short names stop** for new items and quote lines. Those already stored are no longer used and are cleared. Names typed by staff stay.
+
+**Assumption, not Albert's words:** a Customs Product Type created during a classification awaits Sourcing's approval, and no other item can use it until then. These rules do not say whether it may count for that one classification meanwhile, so that result is shown as provisional.
+
+**Proposed, advice from Claude and Codex, not an owner ruling:** a Customs name is never chosen to reach a duty rate, and one Customs name serves a whole Core Product Type only when it is true of every item of that type.
 
 Source record: [designflow-item-master#564](https://github.com/popcre/designflow-item-master/issues/564).
 
