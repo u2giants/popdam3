@@ -20,7 +20,7 @@ export type StyleGroupAssignment = {
   groupFields: Record<string, unknown>;
   existingGroup?: Record<string, unknown> | null;
   currentStyleGroupId?: string | null;
-  /** The file is named for another style: it joins an existing group without rewriting it. */
+  /** The file is named for another style: it supplies no group metadata. */
   strayFile?: boolean;
   onAssetUpdate?: (attempted: number, succeeded: number | null) => void;
 };
@@ -109,8 +109,9 @@ export async function assignStyleGroup(
   if (!group) {
     // DO NOTHING on a concurrent creator. A second lookup obtains its id without
     // rewriting the same row and firing unnecessary search-document updates.
+    const fields = strayFile ? { sku, folder_path: groupFields.folder_path } : groupFields;
     const inserted = await db.from("style_groups")
-      .upsert(groupFields, { onConflict: "sku", ignoreDuplicates: true })
+      .upsert(fields, { onConflict: "sku", ignoreDuplicates: true })
       .select("id")
       .maybeSingle();
     if (inserted.error) throw new Error(`style group create failed: ${inserted.error.message}`);
