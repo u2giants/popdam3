@@ -18,6 +18,11 @@ function fakeDb(rows: Row[], opts: { failUpdateFor?: string; raceFor?: string; r
     const chain: Record<string, unknown> = {
       eq: (c: string, v: unknown) => (filters.push((r) => r[c] === v), chain),
       is: (c: string, v: unknown) => (filters.push((r) => r[c] === v), chain),
+      or: (filter: string) => {
+        expect(filter).toBe("is_licensed.eq.false,licensor_id.is.null,property_id.is.null");
+        filters.push((r) => r.is_licensed === false || r.licensor_id === null || r.property_id === null);
+        return chain;
+      },
       gte: (c: string, v: string) => (filters.push((r) => String(r[c]) >= v), chain),
       gt: (c: string, v: string) => (filters.push((r) => String(r[c]) > v), chain),
       order: () => chain,
@@ -37,8 +42,9 @@ function fakeDb(rows: Row[], opts: { failUpdateFor?: string; raceFor?: string; r
     let target = "";
     const guards: [string, unknown][] = [];
     const chain: Record<string, unknown> = {
-      eq: (_c: string, v: string) => {
-        target = v;
+      eq: (c: string, v: string) => {
+        if (c === "id") target = v;
+        else guards.push([c, v]);
         return chain;
       },
       is: (c: string, v: unknown) => {
@@ -84,6 +90,7 @@ const deps = (resolveBy: (filename: string) => Row): FillLicensingDeps => ({
   resolve: (async (_db: unknown, _l: boolean, p: { sku: string }) => resolveBy(p.sku)) as unknown as FillLicensingDeps["resolve"],
 });
 const full = {
+  is_licensed: true,
   licensor_id: "L",
   licensor_code: "LC",
   licensor_name: "Lic",
@@ -112,15 +119,39 @@ describe("fillMissingLicensing", () => {
     expect(updates).toHaveLength(0);
   });
 
-  it("keysets by id after the cursor and ignores rows that already have a licensor", async () => {
-    const rows = [asset(1), asset(2), asset(3, { licensor_id: "X" }), asset(4), asset(5, { is_licensed: false })];
+  it("keysets by id after the cursor and skips complete rows and conflicting licensors", async () => {
+    const rows = [asset(1), asset(2), asset(3, { licensor_id: "X" }), asset(4), asset(5, { licensor_id: "L", property_id: "P" })];
     const { db } = fakeDb(rows);
     const first = await fillMissingLicensing({ batch_size: 1 }, db, deps(() => full));
     expect(first).toMatchObject({ done: false, nextOffset: id(1) });
     const second = await fillMissingLicensing({ batch_size: 5, after_id: id(1) }, db, deps(() => full));
-    expect(second).toMatchObject({ done: true, total: 2, updated: 2 });
+    expect(second).toMatchObject({ done: true, total: 3, updated: 2 });
     expect(rows[2].licensor_id).toBe("X");
-    expect(rows[4].licensor_id).toBeNull();
+    expect(rows[2].property_id).toBeNull();
+  });
+
+  it("promotes only confirmed files and fills a later property on a second pass", async () => {
+    const rows = [asset(1, { is_licensed: false }), asset(2, { is_licensed: false })];
+    const { db } = fakeDb(rows);
+    const first = await fillMissingLicensing(
+      {},
+      db,
+      deps((file) =>
+        file === "F1.tif" ? { ...full, property_id: null, property_name: null, unresolved_property: true } : { is_licensed: false, licensor_id: null }
+      ),
+    );
+    expect(first).toMatchObject({ updated: 1, unresolved_property: 1 });
+    expect(rows[0]).toMatchObject({ is_licensed: true, licensor_id: "L", property_id: null });
+    expect(rows[1].is_licensed).toBe(false);
+    await fillMissingLicensing({}, db, deps(() => full));
+    expect(rows[0]).toMatchObject({ licensor_id: "L", property_id: "P", property_name: "Prop" });
+  });
+
+  it("records confirmed licensing even while the licensor is missing from the taxonomy", async () => {
+    const rows = [asset(1, { is_licensed: false })];
+    const { db } = fakeDb(rows);
+    await fillMissingLicensing({}, db, deps(() => ({ is_licensed: true, unresolved_licensor: true, licensor_id: null })));
+    expect(rows[0]).toMatchObject({ is_licensed: true, licensor_id: null });
   });
 
   it("loses to a concurrent writer instead of overwriting it", async () => {
