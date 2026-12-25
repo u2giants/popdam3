@@ -27,7 +27,7 @@ A fresh session starts at the first open row.
 | 2 | Audit the locked set | ✅ done | lead-only | [Results](https://github.com/u2giants/popdam3/issues/2037#issuecomment-8047607934): no minor update clears a finding; Electron 31 support ended January 14, 2025 |
 | 3 | Build with npm ci | ✅ done | helper-ok | [Both installers built from the lock without publishing](https://github.com/u2giants/popdam3/issues/2037#issuecomment-8048382488); every package inside them matches it |
 | 4 | Lock the Python packages | ✅ done | lead-only | `requirements.txt`, made by `pip-compile` from `requirements.in`; 48 packages equal to the running image. The image builds and `test_fixed_query_keeps_its_vector` passes |
-| 5 | Prove it live | ⬜ open | lead-only | after the merge; results go on the issue |
+| 5 | Prove it live | 🔄 partly done | lead-only | [Proof](https://github.com/u2giants/popdam3/issues/2037#issuecomment-8052756527): search, the Windows update to 1.4.29, and a check-out and check-in with a local test folder. **Waiting:** a staff check-in to the file server from 1.4.29. **Not provable now:** check-out and check-in on a real Mac, because no Mac is available |
 
 ## 1. The goal
 
@@ -164,10 +164,10 @@ N/A: this changes which packages are built, not how outside data is read.
 
 **Done when:**
 
-- [ ] Building the same commit twice gives the same package versions for both apps.
-- [ ] Tests in section 10 are added and CI is green on the pull request, which is committed, pushed and merged through the normal path.
-- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
-- [ ] This STATUS table and any guide the change makes stale are updated.
+- [x] Building the same commit twice gives the same package versions for both apps.
+- [x] Tests in section 10 are added and CI is green on the pull request, which is committed, pushed and merged through the normal path.
+- [x] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue. Step 5 lists what is still waiting.
+- [x] This STATUS table and any guide the change makes stale are updated.
 
 **Risks:** The first locked versions may differ from the last published build. Steps 1 and 5 catch that.
 
