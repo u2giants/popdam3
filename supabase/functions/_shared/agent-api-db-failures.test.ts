@@ -83,6 +83,14 @@ describe("complete-render", () => {
     expect(db.rows("render_queue")[0].status).toBe("claimed");
   });
 
+  it("leaves the job claimed when the agent got no answer to its success report (#2187)", async () => {
+    const db = database(tables(), "windows-render");
+    const error = "agent-api complete-render did not answer within 30 seconds";
+    const second = await call("complete-render", { job_id: "job-1", success: false, error });
+    expect(second).toMatchObject({ status: 200, body: { ok: true, noop: true } });
+    expect(db.rows("render_queue")[0].status).toBe("claimed");
+  });
+
   it("still records a render that really failed", async () => {
     const db = database(tables(), "windows-render");
     await call("complete-render", { job_id: "job-1", success: false, error: "render timed out" });
@@ -130,6 +138,13 @@ describe("complete-sg-render", () => {
     expect(first.status).toBe(500);
     db.recover();
     await call("complete-sg-render", { job_id: "job-1", success: false, error: `agent-api complete-sg-render returned 500: ${JSON.stringify(first.body)}` });
+    expect(db.rows("style_guide_render_queue")[0].status).toBe("claimed");
+  });
+
+  it("leaves the job claimed when the agent got no answer to its success report (#2187)", async () => {
+    const db = database({ style_guide_render_queue: [{ ...job }], style_guide_files: [{ id: "file-1" }] }, "windows-render");
+    const error = "agent-api complete-sg-render did not answer within 30 seconds";
+    expect((await call("complete-sg-render", { job_id: "job-1", success: false, error })).status).toBe(200);
     expect(db.rows("style_guide_render_queue")[0].status).toBe("claimed");
   });
 
