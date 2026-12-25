@@ -351,6 +351,22 @@ describe("Master Data added and deleted rows show at once", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: label }));
   };
 
+  it("replaces a slow first load once when rows change before it finishes", async () => {
+    loadMs = 2_000;
+    await renderPageAndSettle();
+    expect(loads()).toBe(1);
+    loadMs = 0;
+    unstore("row-9");
+    sendDeleted("row-9");
+    store(numbered("row-7", 7));
+    sendAdded("row-7");
+    await advance(600);
+    expect(shown()).toEqual(["row-7", "row-5"]);
+    await advance(2_000);
+    expect(loads()).toBe(2);
+    expect(shown()).toEqual(["row-7", "row-5"]);
+  });
+
   it("takes an own deleted row out at once and loads the sheet once", async () => {
     await open();
     deleteHere("row-9");
