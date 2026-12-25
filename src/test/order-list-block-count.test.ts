@@ -234,7 +234,7 @@ describe("OrderList block loading", () => {
     salesOrderDateBehaviour = async (args) => ({
       data: args.p_line_ids.map((order_line_id: string) => ({ order_line_id, sales_order_date: "2026-10-09" })), error: null,
     });
-    assortmentQuantityBehaviour = async (args) => ({ data: [
+    assortmentQuantityBehaviour = async () => ({ data: [
       { order_line_id: "line-a", assortment_sku_quantity: 12, quantity_source: "current_recipe" },
     ], error: null });
 

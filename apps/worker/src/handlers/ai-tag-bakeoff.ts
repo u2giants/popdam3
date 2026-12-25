@@ -10,6 +10,7 @@ import { isColabDirectModel, markColabConsumerActive, runColabConsumerPage } fro
  */
 
 import { db } from "../supabase.js";
+import { okOrThrow, rowOrThrow } from "../db-result.js";
 import { getOpenRouterApiKey } from "../openrouter-key.js";
 import { logger } from "../logger.js";
 import { OpenRouterError, type OpenRouterProviderInfo } from "../openrouter.js";
@@ -228,35 +229,31 @@ async function resolveNames(characterIds: string[], propertyId: string | null): 
   const [charsRes, propRes] = await Promise.all([
     characterIds.length > 0
       ? client.schema("core").from("character").select("id, name").in("id", characterIds)
-      : Promise.resolve({ data: [] as Array<{ id: string; name: string }> }),
+      : Promise.resolve({ data: [] as Array<{ id: string; name: string }>, error: null }),
     propertyId
       ? client.schema("core").from("property").select("name").eq("id", propertyId).maybeSingle()
-      : Promise.resolve({ data: null as { name: string } | null }),
+      : Promise.resolve({ data: null as { name: string } | null, error: null }),
   ]);
   return {
-    characterNames: (charsRes.data ?? []).map((c: { name: string }) => c.name),
-    propertyName: propRes.data?.name ?? null,
+    characterNames: (rowOrThrow(charsRes, "the character names") ?? []).map((c: { name: string }) => c.name),
+    propertyName: rowOrThrow(propRes, "the property name")?.name ?? null,
   };
 }
 
 async function loadProperty(propertyId: string | null): Promise<{ id: string; name: string; licensor_id: string | null } | null> {
   if (!propertyId) return null;
-  const { data } = await db()
-    .schema("core")
-    .from("property")
-    .select("id, name, licensor_id")
-    .eq("id", propertyId)
-    .maybeSingle();
-  return data ?? null;
+  return rowOrThrow(
+    await db().schema("core").from("property").select("id, name, licensor_id").eq("id", propertyId).maybeSingle(),
+    "the property",
+  );
 }
 
 async function loadCharactersByIds(characterIds: string[]): Promise<CharacterRow[]> {
   if (characterIds.length === 0) return [];
-  const { data } = await db()
-    .schema("core")
-    .from("character")
-    .select(CORE_CHARACTER_SELECT)
-    .in("id", characterIds);
+  const data = rowOrThrow(
+    await db().schema("core").from("character").select(CORE_CHARACTER_SELECT).in("id", characterIds),
+    "the characters",
+  );
   return ((data ?? []) as unknown as CoreCharacterRecord[]).filter(usableCharacter).map(toCharacterRow);
 }
 
@@ -279,7 +276,9 @@ async function resolveCharacterNameCandidates(names: string[], preferredProperty
     if (licensorId) byName = byName.eq("licensor_id", licensorId);
     let byAlias = client.schema("core").from("character_alias").select(`alias, character:character_id(${CORE_CHARACTER_SELECT})`).ilike("alias", trimmed);
     if (licensorId) byAlias = byAlias.eq("licensor_id", licensorId);
-    const [{ data: named }, { data: aliased }] = await Promise.all([byName.limit(25), byAlias.limit(25)]);
+    const [namedRes, aliasedRes] = await Promise.all([byName.limit(25), byAlias.limit(25)]);
+    const named = rowOrThrow(namedRes, "the characters");
+    const aliased = rowOrThrow(aliasedRes, "the character aliases");
 
     const found = new Map<string, CoreCharacterRecord>();
     for (const row of (named ?? []) as unknown as CoreCharacterRecord[]) {
@@ -372,10 +371,10 @@ async function normalizeModelTaxonomy(asset: BakeoffAsset, output: Record<string
 }
 
 async function upsertBakeoffResult(row: Record<string, unknown>) {
-  const { error } = await db()
-    .from("ai_tag_bakeoff_results")
-    .upsert(row, { onConflict: "run_id,asset_id,model_slot" });
-  if (error) throw new Error(error.message);
+  okOrThrow(
+    await db().from("ai_tag_bakeoff_results").upsert(row, { onConflict: "run_id,asset_id,model_slot" }),
+    "the bake-off answer",
+  );
 }
 
 /**
@@ -388,14 +387,17 @@ async function upsertBakeoffResult(row: Record<string, unknown>) {
  * Spaces, so raster assets fall back to the 800px `assets.thumbnail_url`.
  */
 async function resolveBakeoffImageUrl(asset: BakeoffAsset): Promise<{ url: string; rendition: string } | null> {
-  const { data: sample } = await db()
-    .from("pdf_text_samples")
-    .select("thumbnail_url")
-    .eq("asset_id", asset.id)
-    .not("thumbnail_url", "is", null)
-    .order("sampled_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  const sample = rowOrThrow(
+    await db()
+      .from("pdf_text_samples")
+      .select("thumbnail_url")
+      .eq("asset_id", asset.id)
+      .not("thumbnail_url", "is", null)
+      .order("sampled_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    "the page picture",
+  );
   const hires = typeof sample?.thumbnail_url === "string" ? sample.thumbnail_url.trim() : "";
   if (hires) return { url: hires, rendition: "pdf_hires_1500" };
   if (asset.thumbnail_url) return { url: asset.thumbnail_url, rendition: "thumbnail_800" };
@@ -429,8 +431,9 @@ async function runModel(runId: string, asset: BakeoffAsset, slot: Slot, modelId:
     completion_per_token: pricing.completion,
   } : null;
   const started = Date.now();
+  let answer;
   try {
-    const { tagData: output, usage, outputMode, providerInfo, retryCount, attempts, droppedTags } = isScaleDownModel(modelId)
+    answer = isScaleDownModel(modelId)
       ? { ...(await scaleDownTagImage(modelId, prompt, image, AI_TIMEOUT_MS)), outputMode: "scaledown_summary_json", providerInfo: undefined, retryCount: 0, attempts: [], droppedTags: undefined }
       : await callTagAssetModel(
         apiKey,
@@ -439,59 +442,6 @@ async function runModel(runId: string, asset: BakeoffAsset, slot: Slot, modelId:
         isMetaDirectModel(modelId) ? META_TIMEOUT_MS : AI_TIMEOUT_MS,
         4000,
       );
-
-    const tags = normalizeTags(
-      Array.isArray(output.asset_tags)
-        ? output.asset_tags.map((item) => item && typeof item === "object" ? (item as Record<string, unknown>).tag : null)
-        : [],
-    );
-    const { characterIds, propertyId, debug } = await normalizeModelTaxonomy(asset, output, tags);
-    const { characterNames, propertyName } = await resolveNames(characterIds, propertyId);
-    if (directAnthropic) pricing = anthropicPricing(modelId, usage?.prompt_tokens);
-    const costUsd = computeCostUsd(usage, pricing);
-    const rawOutput = Object.keys(debug).length > 0
-      ? { ...output, _popdam_debug: debug, _popdam_output_mode: outputMode, _popdam_output_attempts: attempts, _popdam_provider: providerInfo, _popdam_retry_count: retryCount, _popdam_image_rendition: rendition, ...(droppedTags?.length ? { _popdam_dropped_tags: droppedTags } : {}) }
-      : { ...output, _popdam_output_mode: outputMode, _popdam_output_attempts: attempts, _popdam_provider: providerInfo, _popdam_retry_count: retryCount, _popdam_image_rendition: rendition, ...(droppedTags?.length ? { _popdam_dropped_tags: droppedTags } : {}) };
-
-    try {
-      await upsertBakeoffResult({
-      run_id: runId,
-      asset_id: asset.id,
-      model_slot: slot,
-      model_id: modelId,
-      status: "succeeded",
-      tags,
-      ai_description: typeof output.ai_description === "string" ? output.ai_description : null,
-      character_ids: characterIds,
-      character_names: characterNames,
-      property_id: propertyId,
-      property_name: propertyName,
-      raw_output: rawOutput,
-      latency_ms: Date.now() - started,
-      prompt_tokens: usage?.prompt_tokens ?? null,
-      completion_tokens: usage?.completion_tokens ?? null,
-      total_tokens: usage?.total_tokens ?? null,
-      cost_usd: costUsd,
-      pricing_snapshot: pricingSnapshot(),
-      error_message: null,
-      updated_at: new Date().toISOString(),
-      });
-    } catch (writeError) {
-      const writeMsg = writeError instanceof Error ? writeError.message : String(writeError);
-      await upsertBakeoffResult({
-        run_id: runId,
-        asset_id: asset.id,
-        model_slot: slot,
-        model_id: modelId,
-        status: "failed",
-        latency_ms: Date.now() - started,
-        pricing_snapshot: pricingSnapshot(),
-        error_message: `Result write failed: ${writeMsg}`.slice(0, 500),
-        updated_at: new Date().toISOString(),
-      });
-      return { ok: false, error: `Result write failed: ${writeMsg}` };
-    }
-    return { ok: true };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     const providerInfo = providerInfoFromError(e);
@@ -513,8 +463,60 @@ async function runModel(runId: string, asset: BakeoffAsset, slot: Slot, modelId:
       error_message: msg.slice(0, 500),
       updated_at: new Date().toISOString(),
     });
-    return { ok: false, error: msg };
+    return { ok: false as const, error: msg };
   }
+
+  const { tagData: output, usage, outputMode, providerInfo, retryCount, attempts, droppedTags } = answer;
+  if (directAnthropic) pricing = anthropicPricing(modelId, usage?.prompt_tokens);
+  const paid = {
+    run_id: runId, asset_id: asset.id, model_slot: slot, model_id: modelId,
+    raw_output: { ...output, _popdam_output_mode: outputMode, _popdam_output_attempts: attempts, _popdam_provider: providerInfo, _popdam_retry_count: retryCount, _popdam_image_rendition: rendition, ...(droppedTags?.length ? { _popdam_dropped_tags: droppedTags } : {}) },
+    latency_ms: Date.now() - started,
+    prompt_tokens: usage?.prompt_tokens ?? null,
+    completion_tokens: usage?.completion_tokens ?? null,
+    total_tokens: usage?.total_tokens ?? null,
+    cost_usd: computeCostUsd(usage, pricing),
+    pricing_snapshot: pricingSnapshot(),
+  };
+  try {
+    return await finishAnswer(asset, paid);
+  } catch (error) {
+    // Preserve the paid response for the next tick. A lost acknowledgement
+    // must never downgrade a successful write.
+    okOrThrow(
+      await db().from("ai_tag_bakeoff_results")
+        .update({ ...paid, raw_output: { ...paid.raw_output, _popdam_pending: true }, updated_at: new Date().toISOString() })
+        .eq("run_id", runId).eq("asset_id", asset.id).eq("model_slot", slot).eq("status", "running"),
+      "the pending bake-off answer",
+    );
+    throw error;
+  }
+}
+
+async function finishAnswer(asset: BakeoffAsset, paid: Record<string, unknown> & { raw_output: Record<string, unknown> }) {
+  const output = { ...paid.raw_output };
+  delete output._popdam_pending;
+  const tags = normalizeTags(
+    Array.isArray(output.asset_tags)
+      ? output.asset_tags.map((item) => item && typeof item === "object" ? (item as Record<string, unknown>).tag : null)
+      : [],
+  );
+  const { characterIds, propertyId, debug } = await normalizeModelTaxonomy(asset, output, tags);
+  const { characterNames, propertyName } = await resolveNames(characterIds, propertyId);
+  await upsertBakeoffResult({
+    ...paid,
+    status: "succeeded",
+    tags,
+    ai_description: typeof output.ai_description === "string" ? output.ai_description : null,
+    character_ids: characterIds,
+    character_names: characterNames,
+    property_id: propertyId,
+    property_name: propertyName,
+    raw_output: Object.keys(debug).length ? { ...output, _popdam_debug: debug } : output,
+    error_message: null,
+    updated_at: new Date().toISOString(),
+  });
+  return { ok: true as const };
 }
 
 async function markStaleRunningResults(runId: string) {
@@ -576,18 +578,24 @@ async function handleAiTagBakeoffPage(colabConsumerId: string, opState: OpState)
   await markStaleRunningResults(runId);
 
   if (cursor === 0) {
-    await client.from("ai_tag_bakeoff_runs").update({ status: "running", updated_at: new Date().toISOString() }).eq("id", runId);
+    okOrThrow(
+      await client.from("ai_tag_bakeoff_runs").update({ status: "running", updated_at: new Date().toISOString() }).eq("id", runId),
+      "the bake-off run",
+    );
   }
 
   const bakeoffUsesColab = activeRunModels.some(isColabDirectModel);
   if (bakeoffUsesColab) markColabConsumerActive(colabConsumerId);
 
   if (batchIds.length === 0) {
-    await client.from("ai_tag_bakeoff_runs").update({
-      status: "completed",
-      completed_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    }).eq("id", runId);
+    okOrThrow(
+      await client.from("ai_tag_bakeoff_runs").update({
+        status: "completed",
+        completed_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      }).eq("id", runId),
+      "the bake-off run",
+    );
     return { ok: true, done: true, total_count: assetIds.length * activeRunModels.length, evaluated: 0, failed: 0, nextOffset: cursor };
   }
 
@@ -614,16 +622,20 @@ async function handleAiTagBakeoffPage(colabConsumerId: string, opState: OpState)
 
   // A re-queued run only fills in answers that have not succeeded yet, so a
   // retry never re-pays for (or overwrites) a model's existing answer.
-  const { data: doneRows } = await client
-    .from("ai_tag_bakeoff_results")
-    .select("asset_id, model_slot")
-    .eq("run_id", runId)
-    .eq("status", "succeeded")
-    .in("asset_id", batchIds);
-  const succeeded = new Set((doneRows ?? []).map((r: { asset_id: string; model_slot: string }) => `${r.asset_id}:${r.model_slot}`));
-
+  const savedRows = rowOrThrow(
+    await client
+      .from("ai_tag_bakeoff_results")
+      .select("run_id, asset_id, model_slot, model_id, raw_output, latency_ms, prompt_tokens, completion_tokens, total_tokens, cost_usd, pricing_snapshot")
+      .eq("run_id", runId)
+      .or("status.eq.succeeded,raw_output->>_popdam_pending.eq.true")
+      .in("asset_id", batchIds),
+    "the answers this run already has",
+  );
   for (const asset of (assets ?? []) as BakeoffAsset[]) {
-    const pending = models.filter(([slot]) => !succeeded.has(`${asset.id}:${slot}`));
+    const pending = models.filter(([slot]) => !savedRows?.some(row => row.asset_id === asset.id && row.model_slot === slot));
+    for (const row of savedRows ?? []) {
+      if (row.asset_id === asset.id && row.raw_output?._popdam_pending) await finishAnswer(asset, row);
+    }
     evaluated += models.length - pending.length;
     if (pending.length === 0) continue;
     const source = await resolveBakeoffImageUrl(asset);
@@ -632,31 +644,36 @@ async function handleAiTagBakeoffPage(colabConsumerId: string, opState: OpState)
       failureSamples.push({ at: new Date().toISOString(), asset_id: asset.id, filename: asset.filename ?? "", relative_path: asset.relative_path ?? "", error: "No image URL" });
       continue;
     }
+    let prompt, image;
     try {
-      const [prompt, image] = await Promise.all([buildImageTaggingPrompt(asset), fetchImageData(source.url)]);
-      for (const [slot, modelId] of pending) {
-        const result = await runModel(runId, asset, slot, modelId, prompt, image, source.rendition, apiKey, prices);
-        if (result.ok) evaluated++;
-        else {
-          failed++;
-          failureSamples.push({ at: new Date().toISOString(), asset_id: asset.id, filename: asset.filename ?? "", relative_path: asset.relative_path ?? "", error: result.error?.slice(0, 500) ?? "AI call failed" });
-        }
-      }
+      [prompt, image] = await Promise.all([buildImageTaggingPrompt(asset), fetchImageData(source.url)]);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       failed += pending.length;
       failureSamples.push({ at: new Date().toISOString(), asset_id: asset.id, filename: asset.filename ?? "", relative_path: asset.relative_path ?? "", error: msg.slice(0, 500) });
+      continue;
+    }
+    for (const [slot, modelId] of pending) {
+      const result = await runModel(runId, asset, slot, modelId, prompt, image, source.rendition, apiKey, prices);
+      if (result.ok) evaluated++;
+      else {
+        failed++;
+        failureSamples.push({ at: new Date().toISOString(), asset_id: asset.id, filename: asset.filename ?? "", relative_path: asset.relative_path ?? "", error: result.error?.slice(0, 500) ?? "AI call failed" });
+      }
     }
   }
 
   const nextOffset = cursor + batchIds.length;
   const done = nextOffset >= assetIds.length;
   if (done) {
-    await client.from("ai_tag_bakeoff_runs").update({
-      status: failed > 0 && evaluated === 0 ? "failed" : "completed",
-      completed_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    }).eq("id", runId);
+    okOrThrow(
+      await client.from("ai_tag_bakeoff_runs").update({
+        status: failed > 0 && evaluated === 0 ? "failed" : "completed",
+        completed_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      }).eq("id", runId),
+      "the bake-off run",
+    );
   }
 
   return {

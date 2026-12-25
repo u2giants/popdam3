@@ -94,7 +94,6 @@ export function parseInputPath(
     if (trimmed.startsWith("\\\\")) {
       const parts = trimmed.replace(/\\\\/g, "").split("\\").filter(Boolean);
       if (parts.length < 2) return { valid: false, relativePath: null, error: "Invalid UNC path" };
-      const hostOrIp = parts[0];
       const share = parts[1];
       if (share.toLowerCase() !== shareLower) {
         return { valid: false, relativePath: null, error: `PATH_OUT_OF_SCOPE: path is not inside configured NAS share '${config.NAS_SHARE}'` };

@@ -5,9 +5,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import { Monitor, Download, RefreshCw, AlertTriangle, Trash2, X, ArrowUpCircle } from "lucide-react";
+import { Monitor, RefreshCw, AlertTriangle, Trash2, ArrowUpCircle } from "lucide-react";
+import { windowsRuntimeState } from "@/lib/windows-agent-runtime";
 
-export function WindowsAgentStatus({ pollFast }: { pollFast?: boolean }) {
+export function WindowsAgentStatus() {
   const { call } = useAdminApi();
   const queryClient = useQueryClient();
 
@@ -16,6 +17,13 @@ export function WindowsAgentStatus({ pollFast }: { pollFast?: boolean }) {
     queryFn: () => call("list-agents"),
     refetchInterval: 10_000,
   });
+
+  const { data: buildData } = useQuery({
+    queryKey: ["windows-latest-build"],
+    queryFn: () => call("get-config", { keys: ["WINDOWS_LATEST_BUILD"] }),
+  });
+  const releaseVal = (buildData?.config?.WINDOWS_LATEST_BUILD?.value ?? buildData?.config?.WINDOWS_LATEST_BUILD) as Record<string, unknown> | undefined;
+  const releaseRuntimeId = releaseVal?.runtime_id;
 
   // "Last updated X seconds ago" live counter
   const [secondsAgo, setSecondsAgo] = useState(0);
@@ -111,6 +119,8 @@ export function WindowsAgentStatus({ pollFast }: { pollFast?: boolean }) {
               const lastUpdateCheck = versionInfo?.last_update_check as string | null;
               const isUpdating = versionInfo?.updating === true;
               const updateError = versionInfo?.update_error as string | null;
+              const runtimeState = windowsRuntimeState(versionInfo, releaseRuntimeId);
+              const nodeVersion = typeof versionInfo?.node_version === "string" ? versionInfo.node_version : null;
 
               // Indra OCR engine status (agent self-check / self-provision)
               const ocr = meta?.ocr_indra as { state?: string; detail?: string | null } | undefined;
@@ -146,7 +156,7 @@ export function WindowsAgentStatus({ pollFast }: { pollFast?: boolean }) {
                       </Badge>
                     )}
                     <div className="ml-auto flex items-center gap-1">
-                      {isOn && updateAvailable && !isUpdating && (
+                      {isOn && updateAvailable && !isUpdating && runtimeState !== "mismatch" && (
                         <Button
                           variant="outline"
                           size="sm"
@@ -180,26 +190,45 @@ export function WindowsAgentStatus({ pollFast }: { pollFast?: boolean }) {
                     <div>Last heartbeat: {agent.last_heartbeat ? new Date(agent.last_heartbeat as string).toLocaleString() : "never"}</div>
                     <div>Pending render jobs: <span className="text-foreground font-semibold">{pendingRenders}</span></div>
                     {currentVersion && (
-                      <div className="flex items-center gap-2 flex-wrap">
-                        Version: <Badge variant="outline" className="text-[10px] h-5">{currentVersion}</Badge>
-                        {(meta?.last_updated_at || meta?.started_at) && (
-                          <span className="text-muted-foreground">
-                            deployed {new Date((meta?.last_updated_at ?? meta?.started_at) as string).toLocaleString()}
-                          </span>
+                      <>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          Version: <Badge variant="outline" className="text-[10px] h-5">{currentVersion}</Badge>
+                          {nodeVersion ? (
+                            <Badge variant="outline" className="text-[10px] h-5">Node {nodeVersion}</Badge>
+                          ) : null}
+                          {runtimeState === "mismatch" && (
+                            <Badge variant="destructive" className="text-[10px] h-5 gap-1">
+                              <AlertTriangle className="h-3 w-3" />
+                              Installer needed
+                            </Badge>
+                          )}
+                          {runtimeState === "unknown" && (
+                            <span className="text-muted-foreground">Runtime not verified</span>
+                          )}
+                          {meta?.last_updated_at || meta?.started_at ? (
+                            <span className="text-muted-foreground">
+                              deployed {new Date((meta?.last_updated_at ?? meta?.started_at) as string).toLocaleString()}
+                            </span>
+                          ) : null}
+                          {updateAvailable && latestVersion && (
+                            <Badge variant="secondary" className="text-[10px] h-5 gap-1 text-[hsl(var(--warning))]">
+                              <ArrowUpCircle className="h-3 w-3" />
+                              {latestVersion} available
+                            </Badge>
+                          )}
+                          {isUpdating && (
+                            <Badge variant="secondary" className="text-[10px] h-5 gap-1 animate-pulse">
+                              <RefreshCw className="h-3 w-3 animate-spin" />
+                              Updating...
+                            </Badge>
+                          )}
+                        </div>
+                        {runtimeState === "mismatch" && (
+                          <div className="text-[hsl(var(--warning))]">
+                            This update needs the installer. The agent keeps running its current version until then.
+                          </div>
                         )}
-                        {updateAvailable && latestVersion && (
-                          <Badge variant="secondary" className="text-[10px] h-5 gap-1 text-[hsl(var(--warning))]">
-                            <ArrowUpCircle className="h-3 w-3" />
-                            {latestVersion} available
-                          </Badge>
-                        )}
-                        {isUpdating && (
-                          <Badge variant="secondary" className="text-[10px] h-5 gap-1 animate-pulse">
-                            <RefreshCw className="h-3 w-3 animate-spin" />
-                            Updating...
-                          </Badge>
-                        )}
-                      </div>
+                      </>
                     )}
                     {lastUpdateCheck && (
                       <div>Last update check: {new Date(lastUpdateCheck).toLocaleString()}</div>

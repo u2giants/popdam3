@@ -142,11 +142,10 @@ export default function FileHygieneTab() {
     }
   }, [isAgentScanning]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const rawFindings: HygieneFinding[] = data?.findings || [];
   const summary = data?.summary || {};
 
   const findings = useMemo(() => {
-    const sorted = [...rawFindings];
+    const sorted: HygieneFinding[] = [...(data?.findings || [])];
     sorted.sort((a, b) => {
       let cmp = 0;
       switch (sortField) {
@@ -164,7 +163,7 @@ export default function FileHygieneTab() {
       return sortDir === "asc" ? cmp : -cmp;
     });
     return sorted;
-  }, [rawFindings, sortField, sortDir]);
+  }, [data?.findings, sortField, sortDir]);
 
   const toggleSort = useCallback((field: typeof sortField) => {
     if (sortField === field) {
@@ -214,7 +213,7 @@ export default function FileHygieneTab() {
 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
-  const handleRowClick = useCallback((id: string, e: React.MouseEvent) => {
+  const handleRowClick = useCallback((id: string, _e: React.MouseEvent) => {
     setSelectedIds(prev => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);

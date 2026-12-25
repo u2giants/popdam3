@@ -1,5 +1,5 @@
 import { useState, useCallback } from "react";
-import { RefreshCw, Activity, Key, Copy, Check, Trash2, Play, StopCircle, RotateCcw, Download, Loader2, CheckCircle2, AlertTriangle } from "lucide-react";
+import { RefreshCw, Activity, Copy, Check, Trash2, Play, StopCircle, RotateCcw, Download, Loader2, CheckCircle2, AlertTriangle } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAdminApi } from "@/hooks/useAdminApi";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { toast } from "sonner";
 import { isInstallConfirmed, isStatusForRequest } from "@/lib/agent-update-confirmation";
+import { windowsRuntimeState } from "@/lib/windows-agent-runtime";
 
 export function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
@@ -197,6 +198,11 @@ export function AgentStatusSection() {
     queryFn: () => call("get-latest-agent-build", { agent_type: "windows-render" }),
     staleTime: 60_000,
   });
+  const { data: windowsReleaseData } = useQuery({
+    queryKey: ["windows-latest-build"],
+    queryFn: () => call("get-config", { keys: ["WINDOWS_LATEST_BUILD"] }),
+  });
+  const windowsReleaseVal = (windowsReleaseData?.config?.WINDOWS_LATEST_BUILD?.value ?? windowsReleaseData?.config?.WINDOWS_LATEST_BUILD) as Record<string, unknown> | undefined;
 
   const revokeMutation = useMutation({
     mutationFn: (agentId: string) => call("revoke-agent", { agent_id: agentId }),
@@ -330,6 +336,10 @@ export function AgentStatusSection() {
               // Truly up to date = running the published build (sha-based when we
               // have shas; otherwise fall back to the version-string comparison).
               const upToDate = haveShas ? buildMatches : (!!currentVersion && !updateAvailable);
+              // Windows render agents also need the runtime (Node + packages) to match the release.
+              const isWindows = (agent.type as string) === "windows-render";
+              const runtimeState = windowsRuntimeState(vi, windowsReleaseVal?.runtime_id);
+              const codeUpToDate = upToDate && !buildDrift;
 
               return (
                 <div key={agent.id as string} className="border border-border rounded-md p-3 space-y-2">
@@ -354,8 +364,8 @@ export function AgentStatusSection() {
                   </div>
                   <div className="text-xs text-muted-foreground space-y-1 font-mono">
                     <div>Last heartbeat: {agent.last_heartbeat ? new Date(agent.last_heartbeat as string).toLocaleString() : "never"}</div>
-                    {agent.last_error && <div className="text-destructive">Last error: {agent.last_error as string}</div>}
-                    {agent.key_preview && <div>Key hash: {agent.key_preview as string}</div>}
+                    {agent.last_error ? <div className="text-destructive">Last error: {agent.last_error as string}</div> : null}
+                    {agent.key_preview ? <div>Key hash: {agent.key_preview as string}</div> : null}
                   </div>
 
                   {/* Version management section */}
@@ -364,12 +374,12 @@ export function AgentStatusSection() {
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-muted-foreground">Installed:</span>
                         <Badge variant="outline" className="text-[10px] h-5 font-mono">v{currentVersion}</Badge>
-                        {vi?.image_tag && vi.image_tag !== `v${currentVersion}` && vi.image_tag !== currentVersion && (
+                        {vi?.image_tag && vi.image_tag !== `v${currentVersion}` && vi.image_tag !== currentVersion ? (
                           <Badge variant="secondary" className="text-[10px] font-mono h-5">{vi.image_tag as string}</Badge>
-                        )}
-                        {vi?.build_sha && (
+                        ) : null}
+                        {vi?.build_sha ? (
                           <span className="text-[10px] text-muted-foreground font-mono">sha:{(vi.build_sha as string).slice(0, 7)}</span>
-                        )}
+                        ) : null}
                         {deployedAt && (
                           <span className="text-muted-foreground">
                             last seen {new Date(deployedAt).toLocaleString()}
@@ -388,10 +398,18 @@ export function AgentStatusSection() {
                             published {new Date(latestPublishedAt).toLocaleString()}
                           </span>
                         )}
-                        {upToDate && !buildDrift && (
+                        {codeUpToDate && (!isWindows || runtimeState === "match") && (
                           <span className="text-[hsl(var(--success))] flex items-center gap-1 font-medium">
                             <CheckCircle2 className="h-3.5 w-3.5" /> Up to date
                           </span>
+                        )}
+                        {codeUpToDate && isWindows && runtimeState === "mismatch" && (
+                          <span className="text-[hsl(var(--warning))] flex items-center gap-1 font-medium">
+                            <AlertTriangle className="h-3.5 w-3.5" /> Installer needed
+                          </span>
+                        )}
+                        {codeUpToDate && isWindows && runtimeState === "unknown" && (
+                          <span className="text-muted-foreground">Code up to date, runtime not verified</span>
                         )}
                       </div>
                     )}
@@ -418,9 +436,9 @@ export function AgentStatusSection() {
                     )}
                   </div>
 
-                  {agent.last_counters && (
+                  {agent.last_counters ? (
                     <ScanCounters counters={agent.last_counters as Record<string, number>} />
-                  )}
+                  ) : null}
                   {agent.status === "online" && agent.type === "bridge" && (
                     <AgentUpdateControls
                       agentId={agent.id as string}

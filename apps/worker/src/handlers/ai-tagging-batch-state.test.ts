@@ -29,8 +29,8 @@ test("expired wait becomes a poll while a future wait remains idle", () => {
   assert.equal(nextBatchAction({ phase: "pending", provider_batch_id: "batch-1", lease_token: "receipt", next_poll_at: "2999-01-01T00:00:00Z" }, Date.now()).type, "wait");
 });
 
-test("ambiguous submission never resubmits", () => {
-  assert.equal(nextBatchAction({ phase: "ambiguous_submission" }).type, "blocked");
+test("a lost submission waits for its release instead of stopping the run", () => {
+  assert.equal(nextBatchAction({ phase: "ambiguous_submission" }).type, "wait");
 });
 
 test("submitting without an in-memory receipt reclaims only through the guarded database lease", () => {

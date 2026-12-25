@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const fixture = vi.hoisted(() => ({
   apiKey: "test-openrouter-key",
-  pool: { value: { openrouter: ["liquid/d1.3-ultra"] } } as { value: unknown } | null,
-  poolError: null as { message: string } | null,
+  model: "liquid/d1.3-ultra" as string | null,
+  pool: ["liquid/d1.3-ultra"] as string[] | null,
 }));
 
 vi.mock("../http.ts", () => ({
@@ -12,13 +12,7 @@ vi.mock("../http.ts", () => ({
 }));
 
 vi.mock("../service-client.ts", () => ({
-  serviceClient: () => ({
-    from: () => ({
-      select: () => ({
-        eq: () => ({ maybeSingle: async () => ({ data: fixture.pool, error: fixture.poolError }) }),
-      }),
-    }),
-  }),
+  serviceClient: () => ({}),
 }));
 
 // Central-only: the OpenRouter key comes from the POP Admin Portal sealed store.
@@ -27,7 +21,10 @@ vi.mock("../shared-ai-config.ts", () => ({
     keys: new Map(fixture.apiKey ? [["openrouter", fixture.apiKey]] : []),
     status: { openrouter: fixture.apiKey ? "ok" : "missing" },
     updatedAt: {},
-    runtime: null,
+    runtime: {
+      assignments: [{ feature_key: "master_data_jev", primary_model: fixture.model, fallback_model: null }],
+      pool: fixture.pool ? [{ provider_endpoint: "openrouter", allowed_model_ids: fixture.pool }] : [],
+    },
   }),
   centralKeyError: (provider: string, status: string) => `CENTRAL_AI_KEY_UNAVAILABLE: ${provider} ${status}`,
 }));
@@ -41,8 +38,8 @@ const candidates = [
 
 beforeEach(() => {
   fixture.apiKey = "test-openrouter-key";
-  fixture.pool = { value: { openrouter: ["liquid/d1.3-ultra"] } };
-  fixture.poolError = null;
+  fixture.model = "liquid/d1.3-ultra";
+  fixture.pool = ["liquid/d1.3-ultra"];
   vi.unstubAllGlobals();
 });
 
@@ -151,17 +148,17 @@ describe("handleRankMasterDataMatchCandidates", () => {
   });
 
   it.each([
-    ["disabled", { value: { openrouter: ["liquid/d1.3-ultra-20261130"] } }, null, 403],
-    ["missing", null, null, 403],
-    ["unreadable", null, { message: "down" }, 503],
-  ])("sends nothing when the Model Pool entry is %s", async (_case, pool, poolError, status) => {
+    ["disabled in the pool", "liquid/d1.3-ultra", ["liquid/d1.3-ultra-20261130"], 403, "Model Pool"],
+    ["checked against a missing pool", "liquid/d1.3-ultra", null, 403, "Model Pool"],
+    ["not chosen in the portal", null, ["liquid/d1.3-ultra"], 503, "POP Admin Portal"],
+  ])("sends nothing when the model is %s", async (_case, model, pool, status, message) => {
+    fixture.model = model;
     fixture.pool = pool;
-    fixture.poolError = poolError;
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     const response = await handleRankMasterDataMatchCandidates({ field_key: "licensor", raw_value: "Disney", candidates });
     expect(response.status).toBe(status);
-    expect(await response.text()).toContain("Model Pool");
+    expect(await response.text()).toContain(message);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

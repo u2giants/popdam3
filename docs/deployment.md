@@ -38,7 +38,7 @@ A missing image-pin credential or a rejected PATCH stops deployment before the d
 | Name | File | Trigger | What it does |
 |------|------|---------|-------------|
 | CI | `ci.yml` | Push or PR to `main` | Lint, test, and build the frontend with Bun. No deployment. |
-| Publish Frontend Image | `publish-frontend.yml` | Push to `main` touching `src/**`, `public/**`, `index.html`, `package.json`, `package-lock.json`, `vite.config.ts`, `tailwind.config.ts`, `postcss.config.js`, `tsconfig*.json`, `Dockerfile`, `Dockerfile.ci`, `nginx.conf`, or the workflow file; also `workflow_dispatch` | `npm ci` → `vite build` → GHCR login via `GHCR_PAT` or `GITHUB_TOKEN` → `docker/build-push-action` with `Dockerfile.ci` → push to GHCR (`:latest`, `:sha-<full-sha>`, `:sha-<short-sha>`, `:<short-sha>`) → pin full-SHA tag in Coolify → POST deploy → verify live commit |
+| Publish Frontend Image | `publish-frontend.yml` | Push to `main` touching `src/**`, `public/**`, `index.html`, `package.json`, `package-lock.json`, `vite.config.ts`, `tailwind.config.ts`, `postcss.config.js`, `tsconfig*.json`, `Dockerfile`, `Dockerfile.ci`, `nginx.conf`, the shared rules the website uses (see CI path filters below), or the workflow file; also `workflow_dispatch` | `npm ci` → `vite build` → GHCR login via `GHCR_PAT` or `GITHUB_TOKEN` → `docker/build-push-action` with `Dockerfile.ci` → push to GHCR (`:latest`, `:sha-<full-sha>`, `:sha-<short-sha>`, `:<short-sha>`) → pin full-SHA tag in Coolify → POST deploy → verify live commit |
 | Deploy Supabase Edge Functions | `deploy-supabase.yml` | Push to `main` touching `supabase/functions/**` or the workflow file; also `workflow_dispatch` | Deploy all edge functions except `_shared` and fail the job if any deploy fails → generate TypeScript types → commit types back to `main` with `[skip ci]` |
 | Edge Functions Format | `edge-functions-format.yml` | Push or PR to `main` touching `supabase/functions/**/*.ts`; also `workflow_dispatch` | Runs `deno fmt` on `supabase/functions/` and commits any formatting changes back |
 | Publish Bridge Agent | `publish-bridge-agent.yml` | Push to `main` touching `apps/bridge-agent/**` or `packages/path-filters/**`; also tags matching `bridge-v*` | Builds and pushes Docker image `ghcr.io/u2giants/popdam-bridge` to GHCR with tags `:latest`, `:stable`, `:v{version}`, `:<sha>`; upserts `BRIDGE_LATEST_BUILD` in `admin_config` via Supabase PostgREST |
@@ -46,7 +46,7 @@ A missing image-pin credential or a rejected PATCH stops deployment before the d
 | Publish PopDAM Helper | `publish-popdam-helper.yml` | Push to `main` touching `apps/popdam-helper/**`; also `workflow_dispatch` | Builds Electron app for Windows (x64 NSIS installer) and macOS (arm64 + x64 DMG) in parallel, publishes all artifacts to GitHub Release `popdam-helper-latest` |
 | OrderList Integration Live Proof | `orderlist-integration-live-proof.yml` | Manual `workflow_dispatch` on `main` only; requires the full deployed frontend commit SHA | Confirms the deployed source binding, verifies production types, performs read-only production acceptance as existing administrator and viewer accounts, and publishes generated-type and live-proof artifacts. It does not create accounts, change permissions, or write customer/application rows. |
 
-**CI path filters:** `publish-frontend.yml` does not trigger on changes to `docs/**` or top-level `.md` files. `deploy-supabase.yml` does not trigger on frontend source changes.
+**CI path filters:** `publish-frontend.yml` does not trigger on changes to `docs/**` or top-level `.md` files. The website is also built from some shared server rules, so a change to `operation-policy.js`, `config-utils.ts`, `folder-rules/**`, `image-similarity-config.ts`, `ingestion-rules.ts`, `mg-lookup.ts`, `product-code.ts`, `search-access.ts` or `semantic-floor.ts` in `supabase/functions/_shared/` publishes it too. `scripts/frontend-publish/workflow-contracts.test.mjs` follows the website's imports and names any shared file missing from that list; in CI it only warns. `deploy-supabase.yml` does not trigger on frontend source changes.
 
 ### OrderList Integration Live Proof
 
@@ -116,6 +116,18 @@ Common failure split:
 - `unauthorized` in Coolify deployment logs during `docker compose pull`: Coolify on the VPS cannot pull the private GHCR image. Refresh the VPS Docker login for `ghcr.io` without documenting token values.
 - Public 502 while the app container is healthy: Traefik may not see Docker services. Check `docker logs coolify-proxy` for Docker provider errors. If `/var/run/docker.sock` inside `coolify-proxy` is stale compared with the host socket, restart only `coolify-proxy` to remount the live socket.
 
+Superseded by the rule below: A newer web merge cancels a frontend release that is still queued or running. A cancelled release is normal: both sites then go live on a later commit that contains the earlier one. When proving a merge is live, use git merge-base --is-ancestor to check that the served commit contains yours, not that it equals yours.
+
+Evidence: .github/workflows/publish-frontend.yml
+
+<!-- kb-decision {"id":"popdam3.superseded-frontend-release-cancelled-frontend-releases","kind":"incident","scope":"superseded-frontend-release","authority":"application","date":"2026-12-24","status":"superseded","source":"docs/deployment.md#frontend-deploy-verification-checklist","terms":["cancelled release","version.json","live version mismatch"],"bindings":[],"includes":["A newer web merge cancels a frontend release that is still queued or running. A cancelled release is normal: both sites then go live on a later commit that contains the earlier one. When proving a merge is live, use git merge-base --is-ancestor to check that the served commit contains yours, not that it equals yours."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
+A started frontend release always finishes. Only a release still waiting behind it is cancelled, when a newer web merge takes its place, so a cancelled release is normal: both sites then go live on a later commit that contains the earlier one. When proving a merge is live, use git merge-base --is-ancestor to check that the served commit contains yours, not that it equals yours.
+
+Evidence: .github/workflows/publish-frontend.yml
+
+<!-- kb-decision {"id":"popdam3.superseded-frontend-release-started-frontend-releases-finish","kind":"incident","scope":"superseded-frontend-release","authority":"application","date":"2026-12-24","status":"settled","source":"docs/deployment.md#frontend-deploy-verification-checklist","terms":["cancelled release","version.json","live version mismatch"],"bindings":[],"includes":["A started frontend release always finishes. Only a release still waiting behind it is cancelled, when a newer web merge takes its place, so a cancelled release is normal: both sites then go live on a later commit that contains the earlier one. When proving a merge is live, use git merge-base --is-ancestor to check that the served commit contains yours, not that it equals yours."],"excludes":[],"exception_to":[],"supersedes":["popdam3.superseded-frontend-release-cancelled-frontend-releases"]} -->
+
 ### Frontend VPS Break-Glass Deploy
 
 What changed:
@@ -184,6 +196,12 @@ Coolify then pulls `ghcr.io/u2giants/popdam-frontend:sha-<full-sha>` and replace
 
 ---
 
+Coolify's health check is on for popdam-text-embed only (path /health, port 8090, interval 10 s, timeout 10 s, retries 10, start period 30 s), so the old container goes only after the new one is healthy. Without it Coolify removes the old one about 5 seconds after the new one starts, before the models load. Both versions run together for about 15 seconds; a new one needs up to 8.2 GB while loading. The publish run is green only when the live /health shows the merged commit and both models.
+
+Evidence: .github/workflows/publish-text-embed.yml
+
+<!-- kb-decision {"id":"popdam3.text-embed-coolify-health-check-text-search-service-releases","kind":"incident","scope":"text-embed-coolify-health-check","authority":"application","date":"2026-12-24","status":"settled","source":"docs/deployment.md#coolify","terms":["text-embed","Coolify health check","release check"],"bindings":[],"includes":["Coolify's health check is on for popdam-text-embed only (path /health, port 8090, interval 10 s, timeout 10 s, retries 10, start period 30 s), so the old container goes only after the new one is healthy. Without it Coolify removes the old one about 5 seconds after the new one starts, before the models load. Both versions run together for about 15 seconds; a new one needs up to 8.2 GB while loading. The publish run is green only when the live /health shows the merged commit and both models."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ## Supabase Deployment
 
 **Workflow:** `deploy-supabase.yml`
@@ -194,7 +212,7 @@ Coolify then pulls `ghcr.io/u2giants/popdam-frontend:sha-<full-sha>` and replace
 
 **Edge functions:** When `supabase/functions/**` files change, the workflow deploys all subdirectories under `supabase/functions/` except `_shared`, using `supabase functions deploy <name> --no-verify-jwt`. The loop records failures and exits non-zero after attempting all deploys, so a broken function no longer produces a green workflow.
 
-**TypeScript type generation:** After deploying, the workflow runs `supabase gen types typescript --project-id $SUPABASE_PROJECT_ID` and writes the output to `src/integrations/supabase/types.ts`. If the file changed, it commits it back to `main` with message `chore: auto-generate Supabase types [skip ci]`.
+**TypeScript type generation:** After deploying, the workflow runs `supabase gen types typescript --project-id $SUPABASE_PROJECT_ID --schema public,graphql_public,core,api` and writes the output to `src/integrations/supabase/types.ts`. If the file changed, it commits it back to `main` with message `chore: auto-generate Supabase types [skip ci]`. The website's database client uses this file, so a misspelled table or column fails `npm run typecheck`. This repository is public: add a schema only if `shared-db/` already publishes its structure.
 
 **Required GitHub secrets:** `SUPABASE_ACCESS_TOKEN`, `EXTERNAL_SUPABASE_PROJECT_ID`.
 
@@ -330,11 +348,19 @@ The cloud worker (`apps/worker/`) runs on Railway as a persistent Node.js proces
 
 **No manual step required.** Railway detects a matching push, rebuilds from `apps/worker/Dockerfile`, and replaces the running container automatically.
 
+### What a worker release does to a running job
+
+Railway starts the new worker first, then sends the old one a stop signal. The old worker finishes and saves the batch in progress, starts no other, writes `status: "stopped"` to `admin_config.WORKER_HEARTBEAT` and exits. Railway kills it after `drainingSeconds: 600`. The job stays `running`.
+
+The new worker takes no job until the old one reports that it stopped, or has not written a heartbeat for 150 seconds (it was killed). It gives up waiting after 12 minutes and starts anyway, with an error in the log. If two workers ever hold the same job, the database accepts only the first save of each revision and the other worker drops the job. Keep `HANDOVER_LIMIT_MS` (`apps/worker/src/worker-handover.ts`) longer than the drain time; `tests/railway-config.test.mjs` checks it.
+
+Log lines, in order: old "shutdown signal received", new "waiting for the previous worker to finish its batch", old "shutdown complete", new "previous worker has left".
+
 ### Applying Railway configuration
 
 The session shipping a configuration change applies it from the merged `main` commit. From the repository root, use an authenticated Railway CLI linked to the production project, environment and worker identified above. Inspect the proposed changes before confirming `railway config apply`. Stop if the preview is unavailable, changes another resource, or proposes any service-variable changes or deletions.
 
-After applying, read back the worker's source branch, root, builder, Dockerfile, watch pattern, IPv6 setting, restart policy and replica placement. Record the commit, redacted preview, apply result and readback on the tracking issue. Verify polling and compare deployments as described above. To roll back configuration, revert the change by PR, then preview, apply and verify the reverted configuration from merged `main`.
+After applying, read back the worker's source branch, root, builder, Dockerfile, watch pattern, IPv6 setting, restart policy, drain and overlap times and replica placement. Record the commit, redacted preview, apply result and readback on the tracking issue. Verify polling and compare deployments as described above. To roll back configuration, revert the change by PR, then preview, apply and verify the reverted configuration from merged `main`.
 
 **Runtime env vars** are set in the Railway dashboard: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` and `AI_KEY_ENCRYPTION_SECRET`. No AI provider key is set on Railway or in `admin_config`: every one comes from the POP Admin Portal (see `docs/runbooks/ai-provider-key-rotation.md`).
 

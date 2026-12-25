@@ -4,9 +4,10 @@ import { handleBulkAiTag } from "./ai-tagging.js";
 import type { OpenRouterBatchJobState } from "../types.js";
 import { accountFingerprint } from "../batch-provider.js";
 import { resetProviderRegistryForTests, setProviderRegistryLoaderForTests } from "../provider-registry.js";
-import { setSharedPopdamKeysForTests } from "../shared-ai-config.js";
+import { setCentralModelsForTests, setSharedPopdamKeysForTests } from "../shared-ai-config.js";
 // Provider keys come only from the central store; serve fixtures in its place.
 setSharedPopdamKeysForTests({ openrouter: "current-key" });
+setCentralModelsForTests({ vision_tagging: { primary: "test/vision-model:batch" } });
 
 test("saved artwork batch polls its original provider job", async () => {
   const prior = accountFingerprint("prior-key");
@@ -36,7 +37,7 @@ test("saved artwork batch polls its original provider job", async () => {
       const url = String(input);
       const method = init?.method ?? "GET";
       if (url.includes("/rest/v1/admin_config") && method === "GET") {
-        const value = url.includes("AI_TASK_MODELS") ? { vision_tagging: "test/vision-model:batch" } : url.includes("OPENROUTER_API_KEY") ? "current-key" : null;
+        const value = url.includes("OPENROUTER_API_KEY") ? "current-key" : null;
         if (value === null) return Response.json([]);
         return Response.json(new Headers(init?.headers).get("accept")?.includes("pgrst.object") ? { value } : [{ value }]);
       }

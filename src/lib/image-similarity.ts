@@ -9,7 +9,6 @@ import { supabase } from "@/integrations/supabase/client";
 import {
   IMAGE_SIM_ENABLED_KEY,
   parseFlag,
-  type ImageSimMatch,
   type ImageSimResponse,
 } from "./image-similarity-config";
 

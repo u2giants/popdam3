@@ -1,16 +1,18 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { readFile, mkdtemp, writeFile, rm } from "node:fs/promises";
 import { registerHooks } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
-import { applyCentralAiKeys } from "../packages/agent-common/src/central-ai-keys.ts";
+import typescript from "typescript";
 
 // Load the real handlers without installing agent native modules or SDKs.
 const fixtures = globalThis.providerRoutingFixtures = {};
 const modules = new Map();
+const projectRoot = new URL("../", import.meta.url).href;
 function stub(specifier, exports) {
   const binding = Object.keys(fixtures).length;
   fixtures[binding] = exports;
@@ -37,7 +39,18 @@ registerHooks({
     }
     return nextResolve(specifier, context);
   },
+  // Node only strips types, and it rejects TypeScript that needs compiling (the
+  // worker's constructor parameter properties). Compile project files here, as
+  // ES modules, so the result is the same with or without another loader.
+  load(url, context, nextLoad) {
+    if (!url.startsWith(projectRoot) || url.includes("/node_modules/") || !url.endsWith(".ts")) return nextLoad(url, context);
+    const { outputText } = typescript.transpileModule(readFileSync(fileURLToPath(url), "utf8"), {
+      compilerOptions: { module: typescript.ModuleKind.ESNext, target: typescript.ScriptTarget.ESNext },
+    });
+    return { format: "module", source: outputText, shortCircuit: true };
+  },
 });
+const { applyCentralAiKeys } = await import("../packages/agent-common/src/central-ai-keys.ts");
 
 const logger = { info() {}, warn() {}, error() {} };
 const page = {
@@ -124,7 +137,7 @@ stub("@supabase/supabase-js", {
         range(start, end) { range = [start, end]; return query; },
         upsert(row) { worker.pending = row.value; return query; },
         single: async () => ({ data: worker.asset, error: null }),
-        maybeSingle: async () => ({ data: key === "AI_TASK_MODELS" ? { value: worker.models } : key === worker.pendingKey ? { value: worker.pending } : null, error: null }),
+        maybeSingle: async () => ({ data: key === worker.pendingKey ? { value: worker.pending } : null, error: null }),
         then(resolve, reject) {
           let data = key === undefined && table === "admin_config"
             ? [{ key: "OPENAI_ROUTE", value: worker.route }] : worker.rows[table] ?? [];
@@ -172,7 +185,8 @@ stub("@anthropic-ai/sdk", { default: class {
 
 process.env.SUPABASE_URL = "http://localhost";
 process.env.SUPABASE_SERVICE_ROLE_KEY = "test";
-const { setSharedPopdamKeysForTests } = await import("../apps/worker/src/shared-ai-config.ts");
+const { setCentralModelsForTests, setSharedPopdamKeysForTests } = await import("../apps/worker/src/shared-ai-config.ts");
+const { setModelRoutesForTests } = await import("../apps/worker/src/ai-endpoint-route.ts");
 const { handleBulkAiTag, routeVisionModels, VISION_ROUTE_TARGET } = await import("../apps/worker/src/handlers/ai-tagging.ts");
 const { handleClassifyErpCategories } = await import("../apps/worker/src/handlers/erp.ts");
 const assetId = "123e4567-e89b-42d3-a456-426614174000";
@@ -180,7 +194,15 @@ const thumbnail = "https://example.invalid/asset.png";
 
 function setupWorker(t, provider, model, route = "direct") {
   setSharedPopdamKeysForTests({ [provider]: "fixture-key" });
-  t.after(() => setSharedPopdamKeysForTests(null));
+  // Read live: tests change worker.models between rounds, like a change in the portal.
+  setCentralModelsForTests(new Proxy({}, { get: (_, feature) => worker.models[feature] && { primary: worker.models[feature] } }));
+  // OpenAI and Anthropic models go direct unless Central Admin routes them to Straitly.
+  setModelRoutesForTests(provider === "straitly" ? [{ model_id: model, provider_endpoint: "straitly-direct" }] : []);
+  t.after(() => {
+    setSharedPopdamKeysForTests(null);
+    setCentralModelsForTests(null);
+    setModelRoutesForTests(null);
+  });
   worker = {
     calls: [], route,
     models: { vision_tagging: model, text_classification: model, erp_classification_batch: model },
@@ -307,7 +329,6 @@ test("Straitly Haiku rejects truncated and empty PDF transcriptions", async (t) 
 });
 
 const { handleRichPdfExtract, PENDING_BATCH_KEY } = await import("../apps/worker/src/handlers/rich-pdf.ts");
-const { setModelRoutesForTests } = await import("../apps/worker/src/ai-endpoint-route.ts");
 
 function setupRichPdf(t, provider, model, count) {
   setupWorker(t, provider, model);
@@ -326,7 +347,6 @@ test("Rich PDF submits and recovers Haiku work on Anthropic with Straitly config
   setupRichPdf(t, "anthropic", haiku, 2);
   setSharedPopdamKeysForTests({ anthropic: "fixture-key", straitly: "straitly-key" });
   setModelRoutesForTests([{ model_id: haiku, provider_endpoint: "straitly-direct" }]);
-  t.after(() => setModelRoutesForTests(null));
   const submitted = await handleRichPdfExtract({ status: "running" });
   assert.equal(submitted.ok, true, submitted.error);
   assert.equal(submitted.submitted, 2);

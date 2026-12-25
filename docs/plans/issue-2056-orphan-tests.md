@@ -1,8 +1,8 @@
 ---
 summary: "Issue 2056 plan, maintainability review rank 4 of 10. Run the tests that exist but never run. Read its STATUS first."
 kind: plan
-status: open
-read-when: Implementing issue 2056, or changing the code its section 5 names
+status: done
+read-when: Asking why a test file must have a runner, or how issue 2056 was proved
 ---
 
 # Plan: Run the tests that exist but never run (issue 2056)
@@ -17,18 +17,18 @@ Written December 24, 2026 by Claude from the December 24, 2026 maintainability r
 
 ## STATUS
 
-A fresh session starts at the first open row.
+All steps are done.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Add the "every test has a runner" check | ⬜ open | lead-only | none yet |
-| 2 | Run the Node tests | ⬜ open | helper-ok | none yet |
-| 3 | Fix the two known Node failures | ⬜ open | lead-only | none yet |
-| 4 | Run the Python script tests | ⬜ open | lead-only | none yet |
-| 5 | Run the embedding-service tests | ⬜ open | helper-ok | none yet |
-| 6 | Replace the hand-kept lists | ⬜ open | helper-ok | none yet |
+| 1 | Add the "every test has a runner" check | ✅ done | lead-only | [#2100](https://github.com/u2giants/popdam3/pull/2100); 425 test files, 15 runners, no exceptions; [CI on main](https://github.com/u2giants/popdam3/actions/runs/51666126256) |
+| 2 | Run the Node tests | ✅ done | helper-ok | [#2100](https://github.com/u2giants/popdam3/pull/2100); 151 tests in 23 files, none skipped; [CI on main](https://github.com/u2giants/popdam3/actions/runs/51666126256) |
+| 3 | Fix the two known Node failures | ✅ done | lead-only | [#2100](https://github.com/u2giants/popdam3/pull/2100) and [#2099](https://github.com/u2giants/popdam3/pull/2099); routing 17 of 17, thumbnail cache 19 of 19, on Windows and Linux |
+| 4 | Run the Python script tests | ✅ done | lead-only | [#2100](https://github.com/u2giants/popdam3/pull/2100); 15 files, 249 tests, none skipped; [CI on main](https://github.com/u2giants/popdam3/actions/runs/51666126256) |
+| 5 | Run the embedding-service tests | ✅ done | helper-ok | [#2100](https://github.com/u2giants/popdam3/pull/2100); image service 56 of 56, text service 13 of 13; [embedding tests on main](https://github.com/u2giants/popdam3/actions/runs/51666126238) |
+| 6 | Replace the hand-kept lists | ✅ done | helper-ok | [#2102](https://github.com/u2giants/popdam3/pull/2102); same files and counts before and after |
 
-- [ ] live proof
+- [x] live proof: [CI on main](https://github.com/u2giants/popdam3/actions/runs/51666126256) and [embedding tests on main](https://github.com/u2giants/popdam3/actions/runs/51666126238), December 24, 2026
 
 ## 1. The goal
 
@@ -70,7 +70,13 @@ On December 24, 2026 the owner asked for a principal-engineer review of this rep
 - Three Node tests need flags: `exact-ingest-names`, `export-table` and `sibling-scan-handlers` pass with `--experimental-test-module-mocks` and the `tsx` loader.
 - `apps/bridge-agent/package.json` and `apps/windows-agent/package.json` list test files by hand. All present files are listed, but a new one would be skipped without a word.
 - `.github/workflows/publish-text-embed.yml` builds and deploys the text service without running its tests.
-- Nothing for this plan is started: no branch, commit or deployment exists.
+
+**Corrected during the work (the points above are the review's, kept as written):**
+
+- Sixteen of the 19 Node files remained. `native-character-resolver-client`, `relink-existing-ai-characters-safety` and `atomic-ai-character-relink.pg17` were retired in #2072. `observe-style-group-drift` ran only in its own scheduled workflow, so it was added.
+- `ai-provider-routing` hid more than a loading problem. Five cases described the routing used before direct calls came first, and one was a real defect: the worker sent PopDAM's own `:batch` marker to the provider. #2099 fixed it.
+- The text service's tests already ran inside its image build when it was published, so its publish workflow did not change. They now run on pull requests too.
+- `test:node` does not need the `tsx` loader.
 
 ## 6. Findings and root cause
 
@@ -191,17 +197,17 @@ N/A: this plan runs existing tests and handles no outside input in the product.
 
 **Done when:**
 
-- [ ] `check-test-runners` passes with no unexplained exceptions.
-- [ ] Each former orphan shows a pass count in CI.
-- [ ] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
-- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
-- [ ] This STATUS table and any guide the change makes stale are updated.
+- [x] `check-test-runners` passes with no unexplained exceptions.
+- [x] Each former orphan shows a pass count in CI.
+- [x] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
+- [x] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
+- [x] This STATUS table and any guide the change makes stale are updated.
 
 **Risks:** Tests that were never run may fail for old reasons and cause noise. The jobs are advisory, and each failure is recorded here.
 
 **Rollback:** Remove the new jobs. No product code depends on them.
 
-**Open questions:** Whether the missing launcher explains the 3 errors in the settled-exception test, and the state of the tests the review could not run.
+**Open questions, answered:** The missing launcher did cause the 3 errors; those tests now use a stand-in. Every test the review could not run now runs and passes.
 
 ## Lead launch prompt
 

@@ -19,7 +19,7 @@
 // named on the sync_run and alerted — never silently skipped, never fatal. A
 // response that is not a bare JSON array is malformed and fails loudly.
 
-import { bigint, num, sourceHash, sqlNumber, sqlText, sqlTimestamp, sqlUuid, text } from "./values.mjs";
+import { bigint, num, sourceHash, sqlNumber, sqlText, sqlTimestamp, sqlUuid, stageInsertSql, text } from "./values.mjs";
 import { assertKnownShape } from "./project-masters.mjs";
 
 const f = (api, column, type = "text") => ({ api, column, type });
@@ -246,10 +246,7 @@ export function parseCoverageRow(row) {
 // source_hash touches nothing and writes no change_log row.
 // ---------------------------------------------------------------------------------
 
-const BATCH = 300;
-
 const PG = { text: "text", int: "integer", num: "numeric", ts: "timestamptz" };
-const emitters = { text: sqlText, int: sqlNumber, num: sqlNumber, ts: sqlTimestamp };
 
 function stagePrepackSql(rows) {
   const columns = [
@@ -259,28 +256,15 @@ function stagePrepackSql(rows) {
     ["run_id", "uuid"],
     ["fetched_at", "timestamptz"],
   ];
-  const statements = [
-    `create temp table _stage_prepack (\n  ${columns.map(([c, t]) => `${c} ${t}`).join(",\n  ")}\n) on commit drop;`,
-  ];
-  for (let start = 0; start < rows.length; start += BATCH) {
-    const batch = rows.slice(start, start + BATCH);
-    statements.push(`insert into _stage_prepack (${columns.map(([c]) => c).join(", ")}) values\n${batch
-      .map((row) => `  (${[
-        ...PREPACK_DETAIL_SPEC.fields.map((field) => emitters[field.type](row[field.column])),
-        sqlText(row.source_hash),
-        `${sqlText(JSON.stringify(row.source_raw))}::jsonb`,
-        sqlUuid(row.run_id),
-        sqlTimestamp(row.fetched_at),
-      ].join(", ")})`)
-      .join(",\n")};`);
-  }
-  return statements.join("\n");
+  const create = `create temp table _stage_prepack (\n  ${columns.map(([c, t]) => `${c} ${t}`).join(",\n  ")}\n) on commit drop;`;
+  return [create, stageInsertSql("_stage_prepack", columns, rows)].filter(Boolean).join("\n");
 }
 
 function fetchedCodesSql(fetchedCodes, companyCode) {
-  const values = fetchedCodes.map((code) => `  (${sqlText(companyCode)}, ${sqlText(code)})`).join(",\n");
+  const columns = [["company_code", "text"], ["prepack_code", "text"]];
+  const rows = fetchedCodes.map((code) => ({ company_code: companyCode, prepack_code: code }));
   return `create temp table _fetched_prepacks (company_code text, prepack_code text) on commit drop;
-${values ? `insert into _fetched_prepacks values\n${values};` : ""}`;
+${stageInsertSql("_fetched_prepacks", columns, rows)}`;
 }
 
 function runStartSql(run) {

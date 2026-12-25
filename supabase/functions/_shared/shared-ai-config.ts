@@ -4,6 +4,7 @@
  */
 
 import type { SupabaseClient } from "./supabase-js.ts";
+import type { CentralPoolRow } from "./central-pool.ts";
 
 const APP_SLUG = "popdam";
 
@@ -24,6 +25,7 @@ export interface SharedAiSealedKey {
 
 export interface SharedAiRuntimePayload {
   assignments?: SharedAiFeatureAssignment[];
+  pool?: CentralPoolRow[];
   keys?: SharedAiSealedKey[];
 }
 

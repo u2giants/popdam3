@@ -32,7 +32,7 @@ for crossover relationships. This file is the short design picture.
                      migrations · contracts · rules
                               |
                               v
-                     sync.yml mirrors tree into
+                     sync.yml copies part of it into
                      each consumer's shared-db/ folder
 ```
 

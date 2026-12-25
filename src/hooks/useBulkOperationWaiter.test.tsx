@@ -36,6 +36,15 @@ describe("waitForBulkOperation", () => {
     await expect(p).resolves.toEqual({ status: "completed" });
   });
 
+  it("asks again when the read fails, instead of reporting completed", async () => {
+    maybeSingle
+      .mockResolvedValueOnce({ data: null, error: { code: "57014" } })
+      .mockResolvedValueOnce(opsRow({ k: { status: "failed", error: "boom" } }));
+    const p = waitForBulkOperation("k", new AbortController().signal);
+    await vi.advanceTimersByTimeAsync(4_000);
+    await expect(p).resolves.toEqual({ status: "failed", error: "boom" });
+  });
+
   it("reports failed and interrupted with the op error", async () => {
     maybeSingle.mockResolvedValue(opsRow({ k: { status: "interrupted", error: "boom" } }));
     const p = waitForBulkOperation("k", new AbortController().signal);

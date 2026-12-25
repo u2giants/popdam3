@@ -22,7 +22,7 @@ import {
   VOCABULARY_BUDGET_MS,
 } from "../_shared/search-spelling.ts";
 import { mergeSearchPages, type SearchHit, type SearchPage } from "../_shared/dam-search-merge.ts";
-import { type BatchEmbedOutcome, createQueryEmbedder, type EmbedWithText } from "../_shared/query-embed-batch.ts";
+import { type BatchEmbedOutcome, createQueryEmbedder, type EmbedWithText, type TextMissing } from "../_shared/query-embed-batch.ts";
 import { type LicensorName, namedLicensorIds, withSemanticLicensorScope } from "../_shared/named-licensors.ts";
 import { buildNameIndex, namedCharacterScope, namedLookupKeys, type NamedScope, namedSearchPhrases, withNamedScope } from "../_shared/named-characters.ts";
 
@@ -108,11 +108,13 @@ async function rebuildSpellingNames(signal: AbortSignal): Promise<string[]> {
     loadNames("property", signal),
     loadNames("character", signal),
   ])).flat();
-  await serviceClient().from("admin_config").upsert({
+  // Search has its names either way; an unsaved copy is only slower next time.
+  const { error } = await serviceClient().from("admin_config").upsert({
     key: SPELLING_NAMES_KEY,
     value: { built_at: new Date().toISOString(), names },
     updated_at: new Date().toISOString(),
   });
+  if (error) console.error("spelling names not saved:", error.code);
   return names;
 }
 
@@ -121,8 +123,9 @@ async function rebuildSpellingNames(signal: AbortSignal): Promise<string[]> {
  * spelling budget. A stale row is used as is and refreshed in the background.
  */
 async function spellingNames(signal: AbortSignal): Promise<string[]> {
-  const { data } = await serviceClient().from("admin_config").select("value")
+  const { data, error } = await serviceClient().from("admin_config").select("value")
     .eq("key", SPELLING_NAMES_KEY).abortSignal(signal).maybeSingle();
+  if (error) console.error("saved spelling names not read, loading them from their tables:", error.code);
   const saved = unwrapConfigValue(data?.value) as { built_at?: string; names?: unknown } | null;
   if (!Array.isArray(saved?.names)) return await rebuildSpellingNames(signal);
   if (!saved.built_at || Date.now() - Date.parse(saved.built_at) > VOCABULARY_TTL_MS) {
@@ -405,6 +408,8 @@ const newQueryEmbedder = () =>
             vectors?: number[][];
             text_model?: string;
             text_vectors?: number[][];
+            text_error?: unknown;
+            took_ms?: unknown;
           };
           if (
             !payload.ok || !Array.isArray(payload.vectors) || payload.vectors.length !== texts.length ||
@@ -428,10 +433,16 @@ const newQueryEmbedder = () =>
           if (payload.text_vectors !== undefined && !textOk) {
             console.error(`text-embed batch returned bad text vectors count=${payload.text_vectors?.length ?? 0}`);
           }
+          // Why the text vectors are absent: only the service's known values are logged; anything else is "unknown".
+          const textMissing: TextMissing | null = textOk ? null : {
+            reason: payload.text_error === "timeout" ? "timeout" : payload.text_error === "failed" ? "failed" : "unknown",
+            tookMs: typeof payload.took_ms === "number" && Number.isFinite(payload.took_ms) ? payload.took_ms : null,
+          };
           return {
             status: "ok",
             vectors: payload.vectors,
             ...(textOk ? { textVectors: payload.text_vectors, textModel: payload.text_model } : {}),
+            ...(textMissing ? { textMissing } : {}),
           };
         } catch (e) {
           console.error("text-embed batch call failed", e instanceof Error ? e.message : e);
@@ -839,7 +850,12 @@ async function handleRequest(req: Request, requestSignal: AbortSignal): Promise<
             }
             const meaning = embedded?.textVectors.get(variant) ?? null;
             if (!meaning) {
-              console.error(`text-meaning vector missing for a required variant; failing the search`);
+              const missing = embedded?.textMissing;
+              console.error(
+                `text-meaning vector missing for a required variant; failing the search (reason=${missing?.reason ?? "unknown"}, took_ms=${
+                  missing?.tookMs ?? "unknown"
+                })`,
+              );
               return err("Search unavailable", 503);
             }
             if (meaning.model !== textLeg.model) {

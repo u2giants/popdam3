@@ -85,7 +85,7 @@ export default function DirectoryBrowserTab() {
       };
 
       const finish = (r: BrowseResult | null) => {
-        if (settled || r?.request_id !== request_id) return;
+        if (settled || !r || r.request_id !== request_id) return;
         if (r.error) {
           fail(r.error);
           return;

@@ -320,3 +320,50 @@ test("every bounded panel's RETURNS TABLE lists exactly its rendered columns", (
     assert.deepEqual(got, expected, `${fn} returns exactly the rendered columns`);
   }
 });
+
+// FINAL ACCESS STATE (#8152) — the tests above read one migration, so they
+// stayed green when a later one revoked access. This replays every migration.
+const EXECUTE_ROLES = ["public", "anon", "authenticated"];
+
+function finalOverviewGrants(files) {
+  const held = new Map(ALL_FUNCTIONS.map((fn) => [fn, new Set()]));
+  for (const file of files) {
+    const text = fs
+      .readFileSync(path.join(migrationsDir, file), "utf8")
+      .replace(/--[^\n]*/g, "")
+      .toLowerCase();
+    // A formatted target ("function %s") is a loop over names quoted elsewhere
+    // in the file, as in 20261225010205, so every quoted name counts as hit.
+    const re =
+      /\b(grant|revoke)\s+(?:all(?:\s+privileges)?|execute)\s+on\s+(all\s+functions\s+in\s+schema\s+[^;']*?|function\s+[^;']*?)\s+(?:to|from)\s+([a-z_,\s]+)/g;
+    for (const [, verb, target, roleList] of text.matchAll(re)) {
+      const roles = roleList.split(/[,\s]+/).filter((r) => EXECUTE_ROLES.includes(r));
+      for (const fn of ALL_FUNCTIONS) {
+        const hit = target.startsWith("all")
+          ? /\bapi\b/.test(target)
+          : target.includes("%")
+            ? text.includes(`'${fn}'`)
+            : new RegExp(`${fn.replace(".", "\\.")}\\s*\\(`).test(target);
+        if (!hit) continue;
+        for (const role of roles) held.get(fn)[verb === "grant" ? "add" : "delete"](role);
+      }
+    }
+  }
+  return held;
+}
+
+const allMigrations = () =>
+  fs.readdirSync(migrationsDir).filter((f) => /^\d{14}.*\.sql$/.test(f)).sort();
+
+test("final migration state grants all seven overview functions to authenticated", () => {
+  const held = finalOverviewGrants(allMigrations());
+  for (const fn of ALL_FUNCTIONS) assert.ok(held.get(fn).has("authenticated"), `${fn} lost authenticated EXECUTE`);
+  // The replay must notice the revoke that broke the page.
+  const broken = finalOverviewGrants(allMigrations().filter((f) => f.slice(0, 14) <= "20261225010205"));
+  for (const fn of ALL_FUNCTIONS) assert.ok(!broken.get(fn).has("authenticated"), `${fn}: revoke not detected`);
+});
+
+test("overview functions stay closed to anon", () => {
+  const held = finalOverviewGrants(allMigrations());
+  for (const fn of ALL_FUNCTIONS) assert.deepEqual([...held.get(fn)], ["authenticated"], fn);
+});

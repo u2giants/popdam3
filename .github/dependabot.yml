@@ -1,10 +1,107 @@
 version: 2
+
+# Version checks run weekly. Limits count open version pull requests only.
+# Security fixes are separate, so the total can exceed ten a week (#2038).
+#
+# New major versions of npm packages and base images are not raised here; plan
+# those as their own work. Security fixes are never held back by an `ignore`
+# that names `update-types`, or by a limit of 0.
 updates:
   # Keeps the SHA-pinned workflow actions (#242) current; version comments are updated too.
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    open-pull-requests-limit: 1
     groups:
       github-actions:
+        patterns: ["*"]
+      github-actions-security:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  # Goes live when merged: the web app and the Railway worker.
+  - package-ecosystem: npm
+    directories:
+      - /
+      - /apps/worker
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 1
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      npm-deployed:
+        patterns: ["*"]
+      npm-deployed-security:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  # Reaches users only through a release: the bridge agent, Windows agent and Helper.
+  # packages/* have no outside dependencies, so they are not listed.
+  - package-ecosystem: npm
+    directories:
+      - /apps/bridge-agent
+      - /apps/windows-agent
+      - /apps/popdam-helper
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 1
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      npm-released:
+        patterns: ["*"]
+      npm-released-security:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  # transformers is held to one minor version so that search queries keep
+  # matching the stored embeddings.
+  - package-ecosystem: pip
+    directory: /apps/text-embed
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 1
+    ignore:
+      - dependency-name: transformers
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+    groups:
+      text-embed:
+        patterns: ["*"]
+      text-embed-security:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  # Pinned to the environment that embedded the library, so only security fixes
+  # are raised (limit 0). A torch change also needs a re-embed: read the header
+  # of requirements.txt before merging one.
+  - package-ecosystem: pip
+    directory: /apps/image-embed-worker
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    groups:
+      image-embed-security:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  # Base images. A new Node tag for the worker or bridge agent must be matched
+  # by the agents-on-shipped-node job in ci.yml.
+  - package-ecosystem: docker
+    directories:
+      - /
+      - /apps/bridge-agent
+      - /apps/worker
+      - /apps/text-embed
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 1
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      base-images:
         patterns: ["*"]

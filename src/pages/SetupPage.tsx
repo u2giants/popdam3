@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Wand2, Copy, Check, ChevronRight, ChevronLeft, Wifi, WifiOff, Loader2 } from "lucide-react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useAdminApi } from "@/hooks/useAdminApi";
@@ -115,7 +115,7 @@ export default function SetupPage() {
   // Pre-fill supabase URL from env
   const supabaseUrl = CURRENT_APP.supabaseUrl;
 
-  const { data: configData } = useQuery({
+  useQuery({
     queryKey: ["admin-config"],
     queryFn: () => call("get-config"),
   });

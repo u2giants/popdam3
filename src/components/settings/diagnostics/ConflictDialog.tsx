@@ -3,7 +3,6 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import type { OperationState } from "@/hooks/usePersistentOperation";
-import { OP_NAMES } from "./types";
 
 export interface ConflictState {
   isOpen: boolean;

@@ -1,8 +1,8 @@
 > ⚠️ **Auto-synced — do not hand-edit the copies.**
 >
-> [`popcre/shared-db`](https://github.com/popcre/shared-db) (formerly `u2giants/shared-db`; moved 2026-09-18, old links redirect) is the **single source of truth**. Its entire contents are mirrored into the **`shared-db/` folder** of every consumer repo (CRM, DAM, PM/PIM, DesignFlow PLM) on each push to `main`.
+> [`popcre/shared-db`](https://github.com/popcre/shared-db) (formerly `u2giants/shared-db`; moved 2026-09-18, old links redirect) is the **single source of truth**. The parts an app uses (rules, guides, migrations, types) are copied into the **`shared-db/` folder** of every consumer repo (CRM, DAM, PM/PIM, DesignFlow PLM) on each push to `main`.
 >
-> **Reading this inside a consumer repo's `shared-db/` folder?** It's a read-only copy — edits here are overwritten on the next sync. Change the canonical repo instead.
+> **Reading this inside a consumer repo's `shared-db/` folder?** It's a read-only, **partial** copy: a file named here that is not in the folder is in [`popcre/shared-db`](https://github.com/popcre/shared-db). Edits here are overwritten on the next sync. Change the canonical repo instead.
 
 ---
 
@@ -57,6 +57,7 @@ Then load additional docs only when relevant:
 | Owner rulings / what belongs in this repo | [`docs/agents/owner-rulings.md`](docs/agents/owner-rulings.md) | Long-form §4/§6 unless the task is that rule |
 | In-flight collision check before starting | [`docs/agents/in-flight-check.md`](docs/agents/in-flight-check.md) | Unrelated folder READMEs |
 | Continue unfinished work | `HANDOFF.md` (pointer) → open files in `HANDOFF.d/` newest-first by **parsed** timestamp | Docs unrelated to the handoff |
+| Production data lost or damaged, restore, backup alarm | [`docs/production-database-recovery-runbook.md`](docs/production-database-recovery-runbook.md) | Promotion history |
 | Investigate an incident / near-miss | `AGENTS.md` Critical incidents, [`docs/incidents/`](docs/incidents/), relevant `docs/verification/` folder | Every verification folder |
 | App migration / consumer impact | [`docs/app-migration-notes/`](docs/app-migration-notes/) for that app | Other apps' notes |
 | Work in a subfolder with its own README | `AGENTS.md`, that folder README, and only broader docs it names | Other folder READMEs |
@@ -198,7 +199,7 @@ There is no application deploy from this repo. What "shipping" means here:
    `--admin` or `--squash`: the queue refuses them ("Changes must be made
    through the merge queue"). This supersedes the older prose-merge teaching
    `gh pr merge --squash --admin` (see [`docs/agents/merge-protocol.md`](docs/agents/merge-protocol.md) §5).
-2. **`sync.yml` mirrors the entire tree** into each consumer repo's `shared-db/` folder on push to `main`.
+2. **`sync.yml` copies this tree** into each consumer repo's `shared-db/` folder on push to `main`, minus `scripts/consumer-mirror/exclude.txt`. A new top-level file or folder is sent unless you list it there.
 3. **Database shape** is applied via the Supabase migration lane: preview rehearsal first, then the bounded production apply workflow (`shared-supabase-migrations.yml` / production apply evidence), never by hand-editing production.
 4. **Rollback** of schema is a new forward migration; rollback of a bad `main` commit is revert + merge. There is no SSH deploy path and no container tag.
 

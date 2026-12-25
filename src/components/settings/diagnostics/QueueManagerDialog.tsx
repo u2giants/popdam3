@@ -1,4 +1,3 @@
-import { useState, useEffect } from "react";
 import { useAdminApi } from "@/hooks/useAdminApi";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -53,7 +52,7 @@ export function QueueManagerDialog({ open, onOpenChange, queuedItems, onQueueCha
           {queuedItems.length === 0 ? (
             <p className="text-sm text-muted-foreground text-center py-4">The queue is empty.</p>
           ) : (
-            queuedItems.map(([key, op], index) => (
+            queuedItems.map(([key], index) => (
               <div key={key} className="flex items-center justify-between border border-border rounded-md p-3">
                 <div>
                   <span className="font-medium text-sm">{OP_NAMES[key] || key}</span>

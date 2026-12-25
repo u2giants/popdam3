@@ -152,6 +152,13 @@ export function UsersSection() {
   );
 }
 
+/** What cancelling an invitation did to the account, in the administrator's words. */
+function revokeMessage(result: { account_removed?: boolean; reason?: string }) {
+  if (result.account_removed) return "Invitation and unused account removed.";
+  if (result.reason === "no_account") return "Invitation cancelled.";
+  return "Invitation cancelled. The existing account was kept.";
+}
+
 export function InvitationSection({ defaultApp }: { defaultApp: "popdam" | "styleguides" }) {
   const { call } = useAdminApi();
   const queryClient = useQueryClient();
@@ -178,11 +185,13 @@ export function InvitationSection({ defaultApp }: { defaultApp: "popdam" | "styl
 
   const revokeMutation = useMutation({
     mutationFn: (id: string) => call("revoke-invite", { invitation_id: id }),
-    onSuccess: () => {
-      toast.success("Invitation revoked");
-      queryClient.invalidateQueries({ queryKey: ["admin-invites"] });
+    onSuccess: (result) => {
+      toast.success(revokeMessage(result));
+      if (result.account_removed) queryClient.invalidateQueries({ queryKey: ["admin-users"] });
     },
     onError: (e) => toast.error(e.message),
+    // Also after an error: the list then shows whether the invitation is still there.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["admin-invites"] }),
   });
 
   const handleResend = async (invitationId: string, invEmail: string) => {

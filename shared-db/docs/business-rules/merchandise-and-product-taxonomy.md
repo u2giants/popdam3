@@ -211,6 +211,24 @@ applicable division/category branch.
 
 MG10 means Demographic, also called Age Group, in the three current divisions. It is a flat attribute, not a level in the Product Type hierarchy. This library does not yet define the approved Age Group vocabulary; that vocabulary is **Unknown** until confirmed.
 
+## Which older items get missing merchandise codes
+
+**Status:** Settled (Albert Hazan, chat, 2026-12-23)
+
+> "yes"
+
+He was asked: "May we stop trying to fill in merchandise codes on all the older items, and do only the ones still in use?" The recommended choice read: "Yes, do only the 130 or so in use. The rest get codes when they are stocked or ordered again."
+
+- An older active item without a valid MG01, MG02 and MG03 combination gets codes when it is in use: invoiced in 2026, in stock, or on a 2026 order.
+- Other older items wait until they are stocked or ordered again. A missing code on one of them is accepted, not a fault.
+- The codes are still entered in ColdLion, never in DesignFlow.
+
+Older items without valid merchandise codes get them only when in use; the rest wait until stocked or ordered again.
+
+Evidence: docs/business-rules/merchandise-and-product-taxonomy.md
+
+<!-- kb-decision {"id":"shared-db.older-items-missing-mg-codes-which-older-items-get-missing-merchandise-codes","kind":"rule","scope":"older-items-missing-mg-codes","authority":"owner","date":"2026-12-24","status":"settled","source":"docs/business-rules/merchandise-and-product-taxonomy.md#which-older-items-get-missing-merchandise-codes","terms":["older items","missing merchandise codes"],"bindings":[],"includes":["Items invoiced in 2026, in stock or on a 2026 order"],"excludes":["Older items that are not in use"],"exception_to":[],"supersedes":[]} -->
+
 ## `mgCategory`
 
 `mgCategory` is a hidden broad grouping of real MG01 Product Types. It is not another MG hierarchy level and does not replace MG01.

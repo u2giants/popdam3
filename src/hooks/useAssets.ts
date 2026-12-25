@@ -41,11 +41,13 @@ export function useVisibilityDate() {
   return useQuery({
     queryKey: ["visibility-date"],
     queryFn: async () => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("admin_config")
         .select("value")
         .eq("key", "THUMBNAIL_MIN_DATE")
         .maybeSingle();
+      // Not cached as the default date: the next look reads it again.
+      if (error) throw error;
       if (data?.value) {
         const raw = typeof data.value === "string" ? data.value : String(data.value);
         return raw;
@@ -341,6 +343,7 @@ export function useAssets(
   return useQuery({
     retry: filters.search ? false : undefined,
     queryKey: ["assets", filters, sortField, sortDirection, page, visibilityDate, effectivePageSize, facetKey],
+    meta: { showsOwnError: true },
     // Opening the Filter Sidebar refetches the same search with facets: keep its cards.
     placeholderData: keepAcrossFacetChange(["assets", filters, sortField, sortDirection, page, visibilityDate, effectivePageSize, facetKey]),
     enabled,
@@ -578,7 +581,7 @@ export interface PathFacet {
  * not from this RPC's legacy free-text customers list.
  */
 /** Distinct product_material values (rich-PDF facet) for the library Material filter. */
-export function useProductMaterials() {
+export function useProductMaterials(enabled = true) {
   return useQuery({
     queryKey: ["dam-material-facets"],
     queryFn: async () => {
@@ -589,11 +592,12 @@ export function useProductMaterials() {
         .map((r) => r.material)
         .filter((m): m is string => !!m);
     },
+    enabled,
     staleTime: 5 * 60 * 1000,
   });
 }
 
-export function usePathFacets(customerId?: string | null) {
+export function usePathFacets(customerId?: string | null, enabled = true) {
   return useQuery({
     queryKey: ["path-facets", customerId ?? "all"],
     queryFn: async () => {
@@ -607,16 +611,18 @@ export function usePathFacets(customerId?: string | null) {
         programs: obj.programs ?? [],
       };
     },
-    staleTime: 60_000,
+    enabled,
+    staleTime: 5 * 60 * 1000,
   });
 }
 
-export function useFilterOptions(licensorId?: string | null) {
+export function useFilterOptions(licensorId?: string | null, enabled = true) {
   const { call } = useAdminApi();
   const { data, isLoading } = useQuery({
     queryKey: ["filter-options", licensorId ?? "all"],
     queryFn: () => call("get-filter-options", licensorId ? { licensor_id: licensorId } : {}),
-    staleTime: 30_000,
+    enabled,
+    staleTime: 5 * 60 * 1000,
   });
 
   return {

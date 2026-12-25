@@ -16,7 +16,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { toast } from "sonner";
 import { useEffectiveAssetTags } from "@/hooks/useEffectiveAssetTags";
 import { ScopedTagSections } from "@/components/library/ScopedTagSections";
-import { X, Copy, Check, Star, Loader2, ChevronLeft, ChevronRight, Sparkles, Clock, HardDrive, Tag, FileText, FolderOpen, Download, ClipboardList, Share2, Layers, Box } from "lucide-react";
+import { X, Copy, Star, Loader2, ChevronLeft, ChevronRight, Sparkles, Clock, HardDrive, Tag, FileText, FolderOpen, Download, ClipboardList, Share2, Layers, Box } from "lucide-react";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
 import CheckoutBar from "@/components/library/CheckoutBar";
 import OlderCopiesSection from "@/components/library/OlderCopiesSection";
@@ -128,6 +128,7 @@ export default function StyleGroupDetailPanel({ group, onClose, width = 408 }: S
   const nasConfig = useNasConfig();
 
   const { data: sourceFiles, isError: sourceFilesFailed, isPending: sourceFilesPending } = useQuery({
+    meta: { showsOwnError: true },
     queryKey: ["sku-files-used", group.sku],
     enabled: !!group.sku && group.is_licensed,
     queryFn: async () => {
@@ -143,6 +144,7 @@ export default function StyleGroupDetailPanel({ group, onClose, width = 408 }: S
   });
 
   const { data: styleGuideLinks, isError: styleGuideLinksFailed, isPending: styleGuideLinksPending } = useQuery({
+    meta: { showsOwnError: true },
     queryKey: ["sku-style-guide-links", group.sku],
     enabled: !!group.sku && group.is_licensed,
     queryFn: async () => {
@@ -164,6 +166,7 @@ export default function StyleGroupDetailPanel({ group, onClose, width = 408 }: S
     isPending: productionOrdersPending,
     refetch: refetchProductionOrders,
   } = useQuery({
+    meta: { showsOwnError: true },
     queryKey: ["style-prod-orders", group.sku],
     enabled: !!group.sku,
     queryFn: () => fetchStyleProductionOrders(group.sku),

@@ -240,13 +240,14 @@ app.whenReady().then(async () => {
     url: "https://github.com/u2giants/popdam3/releases/download/popdam-helper-latest/",
   });
   // Install downloaded updates without waiting for a tray Quit (#1423).
-  autoInstaller = createAutoInstaller({
+  const installer = createAutoInstaller({
     getCheckouts: getActiveCheckouts,
     install: () => autoUpdater.quitAndInstall(true, true),
     log: (m) => log.info(m),
   });
+  autoInstaller = installer;
   autoUpdater.on("update-downloaded", (info) => {
-    autoInstaller.onUpdateDownloaded(info.version);
+    installer.onUpdateDownloaded(info.version);
   });
   const checkForUpdates = () =>
     autoUpdater.checkForUpdatesAndNotify().catch((e: unknown) => {

@@ -138,6 +138,7 @@ describe("AI Model Pool", () => {
     expect(aiModelEndpoint("meta-direct/muse-spark-1.3-contributor")).toBe("meta-direct");
     expect(aiModelEndpoint("scaledown/summarize")).toBe("scaledown-direct");
     expect(aiModelEndpoint("scaledown/classify")).toBe("scaledown-direct");
+    expect(aiModelEndpoint("subq-direct/subq-snap-1.3")).toBe("subq-direct");
     expect(aiModelEndpoint("anthropic/claude-haiku-4.5")).toBe("openrouter");
   });
 

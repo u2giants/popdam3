@@ -2,7 +2,7 @@ import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { setModelPoolForTests } from "../model-pool.js";
 import { setProviderRegistryForTests } from "../provider-registry.js";
-import { setSharedPopdamKeysForTests } from "../shared-ai-config.js";
+import { setCentralModelsForTests, setSharedPopdamKeysForTests } from "../shared-ai-config.js";
 
 // Every test loads its own copy of the handler: the chosen models are cached for a minute.
 let copy = 0;
@@ -18,12 +18,14 @@ const wall = () => Response.json({ answers: { answer: { choice: "Wall", probabil
 const down = () => new Response("down", { status: 500 });
 
 function setup(t: TestContext, answer: Answer, options: {
-  keys?: Record<string, string>; pool?: unknown; models?: Record<string, string>;
+  keys?: Record<string, string>; pool?: unknown; models?: Record<string, { primary: string; fallback?: string | null }>;
+  failing?: string;
 } = {}) {
   setSharedPopdamKeysForTests(options.keys ?? { openrouter: "or-key", subq: "subq-key" });
   setModelPoolForTests(options.pool ?? POOL);
   setProviderRegistryForTests({});
-  t.after(() => { setSharedPopdamKeysForTests(null); setModelPoolForTests(null); });
+  setCentralModelsForTests(options.models ?? { erp_classification_batch: { primary: LIQUID, fallback: SNAP } });
+  t.after(() => { setSharedPopdamKeysForTests(null); setModelPoolForTests(null); setCentralModelsForTests(null); });
   const providerCalls: Array<{ host: string; auth: string | null }> = [];
   const saved: Array<Record<string, unknown>> = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -32,9 +34,10 @@ function setup(t: TestContext, answer: Answer, options: {
       providerCalls.push({ host: url.hostname, auth: new Headers(init?.headers).get("Authorization") });
       return answer(url.hostname);
     }
+    if (options.failing && url.pathname === `/rest/v1/${options.failing}`) return Response.json({ message: "boom" }, { status: 400 });
     switch (url.pathname) {
       case "/rest/v1/admin_config":
-        return Response.json((url.searchParams.get("key") ?? "").includes("AI_TASK_MODELS") ? { value: options.models ?? {} } : null);
+        return Response.json(null);
       case "/rest/v1/plm_item_list":
         return Response.json([1, 2].map((n) => ({
           id: `item-${n}`, source_id: `erp-${n}`, source_system: "coldlion", division_code: "D",
@@ -114,7 +117,7 @@ test("a primary model outside the Model Pool stops the run and never uses the ba
 
 test("a SubQ model chosen for per-item sorting is refused before its key goes anywhere", async (t) => {
   const { providerCalls } = setup(t, wall, {
-    models: { text_classification: "subq-direct/subq-savant-1.4", erp_classification_batch: "custom/per-item" },
+    models: { text_classification: { primary: "subq-direct/subq-savant-1.4" }, erp_classification_batch: { primary: "custom/per-item" } },
   });
   const { handleClassifyErpCategories } = await loadHandler();
   const result = await handleClassifyErpCategories({ status: "running" });
@@ -129,3 +132,16 @@ test("product codes are not descriptions, but joined-up labels are", async () =>
   for (const code of [null, "", "MFZ93SWYD01", "ABC-1234", "ABCD-1234", "AB12_34"]) assert.equal(isUnclassifiable(item(code)), true, String(code));
   for (const label of ["8x10-Photo-Frame", "Canvas_12x16", "MDF block 4x4"]) assert.equal(isUnclassifiable(item(label)), false, label);
 });
+
+for (const failing of ["assets", "style_groups", "product_category_predictions"]) {
+  test(`nothing is sorted or paid for when ${failing} cannot be read`, async (t) => {
+    const { providerCalls, saved } = setup(t, wall, { failing });
+    const { handleClassifyErpCategories } = await loadHandler();
+    const result = await handleClassifyErpCategories({ status: "running" });
+    assert.equal(result.ok, false);
+    assert.equal(result.done, false);
+    assert.match(String(result.error), /boom/);
+    assert.equal(providerCalls.length, 0);
+    assert.equal(saved.length, 0);
+  });
+}

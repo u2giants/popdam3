@@ -4,6 +4,7 @@
 
 import { refreshStyleGroupCounts } from "../style-group-counts-refresh.ts";
 import { err, json } from "../http.ts";
+import { okOrThrow, rowOrThrow } from "../db-result.ts";
 import { serviceClient } from "../service-client.ts";
 import { hasParentSegment, isAllowedThumbnailUrl, requireString } from "../validators.ts";
 
@@ -26,16 +27,19 @@ async function markStaleScanFailed(
   key: string,
   value: Record<string, unknown>,
 ) {
-  await db.from("admin_config").update({
-    value: {
-      ...value,
-      status: "failed",
-      processed_at: new Date().toISOString(),
-      images: [],
-      error_message: "Bridge Agent did not finish this folder scan within 10 minutes. Please try again.",
-    },
-    updated_at: new Date().toISOString(),
-  }).eq("key", key);
+  okOrThrow(
+    await db.from("admin_config").update({
+      value: {
+        ...value,
+        status: "failed",
+        processed_at: new Date().toISOString(),
+        images: [],
+        error_message: "Bridge Agent did not finish this folder scan within 10 minutes. Please try again.",
+      },
+      updated_at: new Date().toISOString(),
+    }).eq("key", key),
+    "the folder scan request",
+  );
 }
 
 // ── list-sibling-images ─────────────────────────────────────────────
@@ -123,6 +127,8 @@ export async function queueSiblingScan(
 
       if (val.status === "failed") {
         if (!isRecent(row.updated_at)) continue;
+        // Internal cleanup needs a replacement scan before it can hide the file.
+        if (!userId) break;
         console.log(`[list-sibling-images] Returning cached failure for ${folderPath}`);
         return json({
           ok: true,
@@ -215,12 +221,15 @@ export async function handleGetSiblingScanByFolder(body: Record<string, unknown>
   const folderPath = rawPath.trim().replace(/\\/g, "/").replace(/^\/+/, "").replace(/\/+$/, "");
   const db = serviceClient();
 
-  const { data: rows } = await db
-    .from("admin_config")
-    .select("key, value, updated_at")
-    .like("key", "sibling_scan_request_%")
-    .order("updated_at", { ascending: false })
-    .limit(50);
+  const rows = rowOrThrow(
+    await db
+      .from("admin_config")
+      .select("key, value, updated_at")
+      .like("key", "sibling_scan_request_%")
+      .order("updated_at", { ascending: false })
+      .limit(50),
+    "the folder scan requests",
+  );
 
   if (rows) {
     for (const row of rows) {
@@ -346,14 +355,23 @@ export async function handleIngestSiblingImages(body: Record<string, unknown>, u
     }
 
     // Check if asset already exists at this path
-    const { data: existing } = await db
+    const { data: existing, error: existingErr } = await db
       .from("assets")
       .select("id")
       .eq("relative_path", relativePath)
       .maybeSingle();
 
+    if (existingErr) {
+      results.push({ filename, action: "error", error: existingErr.message });
+      continue;
+    }
+
     if (existing) {
-      await db.from("assets").update({ style_group_id: styleGroupId }).eq("id", existing.id);
+      const { error: linkErr } = await db.from("assets").update({ style_group_id: styleGroupId }).eq("id", existing.id);
+      if (linkErr) {
+        results.push({ filename, action: "error", error: linkErr.message });
+        continue;
+      }
       results.push({ filename, action: "linked", asset_id: existing.id });
       continue;
     }

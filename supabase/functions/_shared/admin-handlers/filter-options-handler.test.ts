@@ -17,6 +17,7 @@ vi.mock("../admin-utils.ts", () => ({
   formatPostgrestError: (error: unknown) => String(error),
   serviceClient: () => makeDb(),
 }));
+vi.mock("../http-server.ts", () => ({ serve: vi.fn() }));
 vi.mock("../admin-config-secret.ts", () => ({ redactAdminConfigValues: (v: unknown) => v }));
 
 function makeDb() {

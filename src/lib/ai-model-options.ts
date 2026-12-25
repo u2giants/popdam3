@@ -5,6 +5,7 @@ export const AI_MODEL_ENDPOINTS = [
   "google-direct",
   "meta-direct",
   "scaledown-direct",
+  "subq-direct",
 ] as const;
 export const SCALEDOWN_SUMMARIZE_MODEL = {
   id: "scaledown/summarize",
@@ -20,6 +21,7 @@ export function aiModelEndpoint(modelId: string): AiModelEndpoint {
   if (modelId.startsWith("google-direct/")) return "google-direct";
   if (modelId.startsWith("meta-direct/")) return "meta-direct";
   if (modelId.startsWith("scaledown/")) return "scaledown-direct";
+  if (modelId.startsWith("subq-direct/")) return "subq-direct";
   return "openrouter";
 }
 

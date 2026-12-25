@@ -1,12 +1,10 @@
 import { useState, useMemo, useRef, useEffect } from "react";
 import { X, Search, ChevronDown, SlidersHorizontal } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { AssetFilters, FacetCounts, FileStatusFilter } from "@/types/assets";
 import { CONTENT_TYPE_LABELS, CONTENT_TYPE_OPTIONS } from "@/lib/asset-content-types";
 import { STAGE_OPTIONS } from "@/types/assets";
 import { Constants } from "@/integrations/supabase/types";
-import { cn } from "@/lib/utils";
 import { formatCount } from "@/lib/format-count";
 import { SIDEBAR_DEFAULT_WIDTH } from "@/lib/filter-sidebar-width";
 
@@ -854,10 +852,7 @@ export default function FilterSidebar({
           </div>
           {/* Per-value counts */}
           <div style={{ display: "flex", gap: 6 }}>
-            {[
-              { label: "Yes", key: "true" as const },
-              { label: "No", key: "false" as const },
-            ].map(({ label, key }) => {
+            {(["true", "false"] as const).map((key) => {
               const c = facetCounts?.isLicensed?.[key];
               return (
                 <span

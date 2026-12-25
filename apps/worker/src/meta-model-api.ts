@@ -3,7 +3,7 @@ import { fetch as undiciFetch, type RequestInit as UndiciRequestInit, type Respo
 import { requirePooledModel } from "./model-pool.js";
 import { accountFingerprint } from "./batch-provider.js";
 import type { ChatCompletionRequest, ChatCompletionResult, ChatMessage, OpenRouterProviderInfo } from "./openrouter.js";
-import { AmbiguousBatchSubmissionError, classifySubmissionHttpFailure, DefinitiveBatchRejectionError, PreSubmissionError } from "./batch-submission-error.js";
+import { accountRefusalReason, AmbiguousBatchSubmissionError, classifySubmissionHttpFailure, DefinitiveBatchRejectionError, PreSubmissionError } from "./batch-submission-error.js";
 import { metaDispatcher } from "./meta-connection.js";
 import { isTransientInterruption } from "./operation-retry.js";
 
@@ -147,13 +147,15 @@ function logMetaSupersessionDecision(decision: "accepted" | "refused", replaceme
 }
 // An ID-less submission that Meta never acknowledged cannot still be generating
 // once this window has passed (synchronous requests time out in minutes), so it
-// stops occupying a Contributor slot. The interrupted operation itself stays
-// paused and is never resubmitted automatically.
+// stops occupying a Contributor slot.
 export const IDLESS_RESERVATION_TTL_MS = 30 * 60 * 1000;
 function idlessReservationExpired(job: { ambiguous_since?: unknown; lease_expires_at?: unknown }, nowMs: number): boolean {
   const since = Date.parse(String(job.ambiguous_since ?? job.lease_expires_at ?? ""));
   return Number.isFinite(since) && nowMs - since >= IDLESS_RESERVATION_TTL_MS;
 }
+// An acknowledged answer that no operation refers to any more keeps its slot only this long.
+export const ORPHAN_RESERVATION_TTL_MS = 5 * 60 * 1000;
+const orphanedSince = new Map<string, number>();
 export function synchronizeMetaReservations(operations: Record<string, import("./types.js").OpState>, nowMs = Date.now()): void {
   // An admin may explicitly start a replacement run while an earlier Meta
   // submission remains ambiguous. Keep that override narrow and durable: it
@@ -257,13 +259,22 @@ export function synchronizeMetaReservations(operations: Record<string, import(".
   // its marker stops matching. This prevents a different Meta operation from
   // taking the slot during the replacement's initial preparation step.
   for (const owner of replacementOwners) if (!next.has(owner)) next.set(owner, null);
-  // An acknowledged but unbound response is retained conservatively until
-  // its exact terminal state is observed; a stale snapshot cannot release it.
-  for (const [owner, id] of asyncReservations) if (id && !terminalResponses.has(id) && (!next.has(owner) || next.get(owner) === null) && !supersededOwners.has(owner)) next.set(owner, id);
+  // An acknowledged but unbound response is retained until its terminal state is
+  // observed or its time runs out; a stale snapshot alone cannot release it.
+  const referenced = new Set(next.values());
+  for (const id of orphanedSince.keys()) if (referenced.has(id) || terminalResponses.has(id)) orphanedSince.delete(id);
+  for (const [owner, id] of asyncReservations) {
+    if (!id || terminalResponses.has(id) || next.get(owner) || supersededOwners.has(owner)) continue;
+    const since = orphanedSince.get(id) ?? nowMs;
+    orphanedSince.set(id, since);
+    if (nowMs - since < ORPHAN_RESERVATION_TTL_MS) next.set(owner, id);
+    else { orphanedSince.delete(id); durableReservations.delete(id); terminalResponses.add(id); }
+  }
   asyncReservations.clear(); for (const entry of next) asyncReservations.set(...entry);
   wakeContributorWaiters();
 }
-function releaseTerminalMetaResponse(id: string) {
+/** The answer is finished or given up: free its slot and never look at it again. */
+export function releaseMetaResponse(id: string) {
   terminalResponses.add(id);
   durableReservations.delete(id);
   for (const [owner, saved] of asyncReservations) if (saved === id) asyncReservations.delete(owner);
@@ -282,7 +293,8 @@ export function classifyMetaSubmissionFailure(status: number, bodyText: string):
     401: "authentication_error", 402: "billing_error", 403: "permission_error", 429: "rate_limit_error",
   };
   if (terminalTypes[status] && terminalTypes[status] === error.type && typeof error.message === "string" && error.message.length > 0) {
-    return new DefinitiveBatchRejectionError("Meta", status as 401 | 402 | 403 | 429, { provider: "Meta", code: status });
+    return new DefinitiveBatchRejectionError("Meta", status as 401 | 402 | 403 | 429, { provider: "Meta", code: status },
+      accountRefusalReason(error.code, error.message));
   }
   if (status === 404 && error.type === "invalid_request_error" && error.code === "model_not_found" ||
       status === 503 && error.type === "server_error" && ["server_shutting_down", "service_overloaded", "backend_unavailable"].includes(String(error.code))) return new MetaCapacityRejectionError(status as 404 | 503);
@@ -476,7 +488,7 @@ export async function retrieveStoredMetaResponse(apiKey: string, id: string, tim
   if (body.id !== id) throw new Error("Meta returned a different response ID");
   if (expectedModel !== undefined && body.model !== metaModelId(expectedModel)) throw new Error("Meta returned a different or missing response model");
   if (expectedModel !== undefined && !sameDurableBinding(id, binding, fingerprint!, expectedModel)) throw new Error("Meta durable response binding changed during retrieval");
-  if (["completed", "failed", "cancelled", "incomplete"].includes(String(body.status))) releaseTerminalMetaResponse(id);
+  if (["completed", "failed", "cancelled", "incomplete"].includes(String(body.status))) releaseMetaResponse(id);
   return body;
 }
 
@@ -523,7 +535,7 @@ export async function observePausedMetaResponse(
       // The default retrieval may already have released this exact terminal ID.
       if (current ? !sameDurableBinding(id, candidate.durable, fingerprint, candidate.model) : !terminalResponses.has(id)) return false;
     }
-    releaseTerminalMetaResponse(id); // Deletes only this ID, never an owner's replacement ID.
+    releaseMetaResponse(id); // Deletes only this ID, never an owner's replacement ID.
     return true;
   } catch { /* Refused, unknown or mismatched retrieval cannot release capacity. */ }
   return false;

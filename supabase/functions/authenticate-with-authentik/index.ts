@@ -1,14 +1,18 @@
 /**
  * authenticate-with-authentik
  *
+ * Mothballed by owner ruling (December 24, 2026): Microsoft 365 is the company single sign-on.
+ * Kept but switched off: do not turn it on without a new ruling from Albert.
+ *
  * Exchanges a validated Authentik id_token for a Supabase session token_hash.
+ * The rules, and how to turn this on, are in docs/AUTHENTICATION.md (Path 2).
  *
  * Flow:
  *   1. Frontend completes PKCE code exchange with Authentik (public client, browser-side)
- *   2. Frontend POSTs { id_token } to this function
- *   3. This function validates the id_token via Authentik's JWKS
- *   4. Gets or creates the Supabase user (new users bypass the invitation trigger
- *      because app_metadata.provider is set to 'authentik')
+ *   2. Frontend POSTs { id_token, nonce } to this function
+ *   3. This function validates the id_token via Authentik's JWKS and matches the nonce
+ *   4. Opens the account already linked to the token's subject, or creates a linked
+ *      account for an invited person. An email address alone never opens an account.
  *   5. Generates a magic-link OTP and returns { token_hash }
  *   6. Frontend calls supabase.auth.verifyOtp({ token_hash, type: 'email' })
  */
@@ -21,15 +25,34 @@ const AUTHENTIK_ISSUER = "https://auth.designflow.app/application/o/popdam/";
 const AUTHENTIK_CLIENT_ID = "q779goioDDC4P9QzTZM9GiO7SGUraIwPlMvFPb6j";
 const AUTHENTIK_JWKS_URL = "https://auth.designflow.app/application/o/popdam/jwks/";
 
+const USERS_PER_PAGE = 1000;
+
+// One answer for every refusal, so it does not tell a caller which addresses have accounts.
+const refuse = () => err("Authentik sign-in is not available for this account. Use your normal sign-in, or ask an administrator.", 403);
+
+const normalizeEmail = (value: unknown) => (typeof value === "string" ? value.trim().toLowerCase() : "");
+
+async function sha256Base64url(input: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
+  return btoa(String.fromCharCode(...new Uint8Array(digest))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
+}
+
 corsServe(async (req) => {
-  let body: { id_token?: string };
+  // Off unless the AUTHENTIK_LOGIN_ENABLED secret is exactly "true" (docs/AUTHENTICATION.md).
+  // Checked before the request is read, so a switched-off endpoint does nothing else.
+  if (Deno.env.get("AUTHENTIK_LOGIN_ENABLED") !== "true") {
+    return err("Authentik sign-in is turned off.", 403);
+  }
+
+  let body: { id_token?: unknown; nonce?: unknown } | null;
   try {
     body = await req.json();
   } catch {
     return err("Invalid JSON body");
   }
 
-  const { id_token } = body;
+  const id_token = body?.id_token;
+  const nonce = body?.nonce;
   if (!id_token || typeof id_token !== "string") {
     return err("id_token is required");
   }
@@ -47,40 +70,61 @@ corsServe(async (req) => {
     return err(`Invalid id_token: ${(e as Error).message}`, 401);
   }
 
-  const email = (claims.email ?? claims.upn) as string | undefined;
+  // The token carries only the nonce's hash, so holding a copied token is not enough.
+  if (!nonce || typeof nonce !== "string" || claims.nonce !== await sha256Base64url(nonce)) {
+    return err("This sign-in was not started in this browser. Please try again.", 401);
+  }
+
+  const email = normalizeEmail(claims.email);
   if (!email) {
     return err("id_token does not contain an email claim", 400);
   }
+  const subject = claims.sub;
+  if (claims.email_verified !== true || typeof subject !== "string" || !subject) {
+    return refuse();
+  }
 
-  const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-
-  const admin = createClient(supabaseUrl, serviceRoleKey, {
+  const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 
-  // Check if user already exists
-  const searchResp = await fetch(
-    `${supabaseUrl}/auth/v1/admin/users?email=${encodeURIComponent(email)}&page=1&per_page=1`,
-    { headers: { Authorization: `Bearer ${serviceRoleKey}`, apikey: serviceRoleKey } },
-  );
-  const { users } = await searchResp.json();
-  const userExists = Array.isArray(users) && users.length > 0;
+  // The admin API has no exact email filter, so compare every account here.
+  let emailAccountId: string | undefined;
+  let subjectAccountId: string | undefined;
+  for (let page = 1;; page++) {
+    const { data, error } = await admin.auth.admin.listUsers({ page, perPage: USERS_PER_PAGE });
+    if (error) {
+      console.error("authentik: account lookup failed", error.message);
+      return err("Failed to look up the account", 500);
+    }
+    for (const user of data.users) {
+      if (normalizeEmail(user.email) === email) emailAccountId = user.id;
+      if (user.app_metadata?.authentik_sub === subject) subjectAccountId = user.id;
+    }
+    if (data.users.length < USERS_PER_PAGE) break;
+  }
+  // The address and the permanent Authentik id must point at the same account, or at none.
+  if (emailAccountId !== subjectAccountId) {
+    return refuse();
+  }
 
-  if (!userExists) {
-    // Create user — app_metadata.provider='authentik' makes the invitation
-    // trigger skip the invitation check (see migration 20260509_authentik_bypass)
-    const { error: createErr } = await admin.auth.admin.createUser({
+  let accountId = subjectAccountId;
+  if (!accountId) {
+    // No app_metadata.provider here: the sign-up trigger then requires a pending invitation,
+    // because the invitation list, not Authentik, decides who may join.
+    const { data, error } = await admin.auth.admin.createUser({
       email,
       email_confirm: true,
-      app_metadata: { provider: "authentik" },
+      app_metadata: { authentik_sub: subject },
       user_metadata: {
         full_name: (claims.name ?? claims.given_name ?? email) as string,
       },
     });
-    if (createErr) {
-      return err(`Failed to create user: ${createErr.message}`, 500);
+    if (error || !data.user) {
+      console.error("authentik: account not created", error?.message);
+      return refuse();
     }
+    accountId = data.user.id;
   }
 
   // Generate a magic-link OTP — does not send email, just produces a token_hash
@@ -90,6 +134,10 @@ corsServe(async (req) => {
   });
   if (linkErr || !linkData?.properties?.hashed_token) {
     return err(`Failed to generate session: ${linkErr?.message ?? "no token"}`, 500);
+  }
+  if (linkData.user?.id !== accountId) {
+    console.error("authentik: session was generated for a different account");
+    return refuse();
   }
 
   return json({ token_hash: linkData.properties.hashed_token });

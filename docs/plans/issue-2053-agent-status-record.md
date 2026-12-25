@@ -1,7 +1,7 @@
 ---
 summary: "Issue 2053 plan, maintainability review rank 1 of 10. Stop agent status updates from erasing settings and commands. Read its STATUS first."
 kind: plan
-status: open
+status: done
 read-when: Implementing issue 2053, or changing the code its section 5 names
 ---
 
@@ -13,7 +13,7 @@ Handoff: [HANDOFF.d/2026-12-24T1751Z-916-alien-claude-maintainability-plans.md](
 
 Impact rank: **1 of 10** in the maintainability review. Severity: **High**. One failed read during a routine check-in can wipe an agent's stored settings, and two updates close together can lose a command.
 
-Written December 24, 2026 by Claude from the December 24, 2026 maintainability review. Plan only; nothing has been changed. Code references are to `main` at `d09e8137`. Line numbers drift, so find the named function first.
+Written December 24, 2026 by Claude from the December 24, 2026 maintainability review. Written before any change; the STATUS table shows what has since shipped. Code references are to `main` at `d09e8137`. Line numbers drift, so find the named function first.
 
 ## STATUS
 
@@ -21,13 +21,13 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Stop on a failed read or write | ⬜ open | lead-only | none yet |
-| 2 | Add the shared-database function | ⬜ open | lead-only | none yet |
-| 3 | Move the heartbeat to named keys | ⬜ open | lead-only | none yet |
-| 4 | Move the other writers | ⬜ open | helper-ok | none yet |
-| 5 | Prove it live | ⬜ open | lead-only | none yet |
+| 1 | Stop on a failed read or write | ✅ live | lead-only | [#2096](https://github.com/u2giants/popdam3/pull/2096), deployed December 24, 2026, 3:05 PM EST |
+| 2 | Add the shared-database function | ✅ live | lead-only | [shared-db #8204](https://github.com/popcre/shared-db/pull/8204), confirmed in production December 24, 2026, 3:22 PM EST ([proof](https://github.com/popcre/shared-db/issues/8203)) |
+| 3 | Move the heartbeat to named keys | ✅ live | lead-only | [#2114](https://github.com/u2giants/popdam3/pull/2114), deployed December 24, 2026, 3:24 PM EST; both agents kept every stored key |
+| 4 | Move the other writers | ✅ live | helper-ok | [#2116](https://github.com/u2giants/popdam3/pull/2116), deployed December 24, 2026, 3:34 PM EST; both agents kept every stored key |
+| 5 | Prove it live | ✅ done | lead-only | December 24, 2026, 4:27 to 4:35 PM EST: [live proof](https://github.com/u2giants/popdam3/issues/2053#issuecomment-8047008628) |
 
-- [ ] live proof
+- [x] live proof
 
 ## 1. The goal
 
@@ -189,11 +189,11 @@ Heartbeats run continuously from every agent, so the window recurs all day. The 
 
 **Done when:**
 
-- [ ] No code replaces the whole agent record.
-- [ ] A failed read or write is reported and changes nothing.
-- [ ] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
-- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
-- [ ] This STATUS table and any guide the change makes stale are updated.
+- [x] No code replaces the whole agent record.
+- [x] A failed read or write is reported and changes nothing.
+- [x] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
+- [x] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
+- [x] This STATUS table and any guide the change makes stale are updated.
 
 **Risks:** A wrong key list could stop a command from clearing, so an agent would restart repeatedly. The one-time delivery test and the live check cover it.
 

@@ -12,6 +12,7 @@
  * keep functioning; both return a deprecation notice.
  */
 
+import { rowOrThrow } from "../db-result.ts";
 import { serviceClient } from "../service-client.ts";
 import { err, json } from "../http.ts";
 import { AUTHORITATIVE_TAG_MODEL, AUTHORITATIVE_TAG_SOURCE, authoritativeTagsAreCurrent, deriveAuthoritativeGroupTags } from "../tagging-metadata-policy.js";
@@ -51,11 +52,14 @@ async function refreshOneGroup(
   group: GroupRow,
 ): Promise<"refreshed" | "unchanged"> {
   const desired = desiredTags(group);
-  const { data: stored } = await db
-    .from("style_group_tags")
-    .select("tag, category, status")
-    .eq("style_group_id", group.id)
-    .eq("source", AUTHORITATIVE_TAG_SOURCE);
+  const stored = rowOrThrow(
+    await db
+      .from("style_group_tags")
+      .select("tag, category, status")
+      .eq("style_group_id", group.id)
+      .eq("source", AUTHORITATIVE_TAG_SOURCE),
+    "the group's tags",
+  );
 
   const current = authoritativeTagsAreCurrent(
     desired as Array<{ tag: string; category: string }>,

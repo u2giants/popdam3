@@ -3,16 +3,18 @@
 // Every few minutes the operation loop asks: are there PopDAM assets or PopSG
 // style-guide files that have never been picture-tagged? If so, and the
 // matching tagging run is idle, it queues that run. The runs themselves use the
-// configured vision model (z-ai GLM), which goes to the z.ai GLM Coding Plan
-// subscription first and OpenRouter only when the plan is busy.
+// vision model assigned in the POP Admin Portal.
 //
 // PopDAM uses its own `ai-tag-new` operation so a stuck historical
 // `ai-tag-untagged` record can never block automatic tagging.
 // Turn off with admin_config.AUTO_TAG_NEW_FILES = {"enabled": false}.
 import { db } from "./supabase.js";
 import { logger } from "./logger.js";
+import { taggingRoute, takeTaggingRestart } from "./meta-refusal.js";
 import type { OpState } from "./types.js";
 import { isTransientInterruption, isValidAutoResumeCursor } from "./operation-retry.js";
+import { alertStalledTagging, stallAlertDeps } from "./tagging-stall-alert.js";
+import { assignedVisionModels } from "./handlers/ai-tagging.js";
 import { POPSG_AI_TAG_CONFIG_KEY } from "./handlers/popsg-ai-tag.js";
 
 export const AUTO_TAG_CHECK_MS = 5 * 60 * 1000;
@@ -39,13 +41,23 @@ function idle(opKey: string, op: OpState | undefined, now: number): boolean {
   return true;
 }
 
+/** A tagging run Meta just refused for its account; it can carry on with the next step. */
+function refusedByMeta(opKey: string, op: OpState, now: number): boolean {
+  return /^ai-tag-(new|untagged|all|groups|single-.+)$/.test(opKey) && op.status === "failed"
+    && /^Meta refused the batch submission \(HTTP (401|402|403|429),/.test(op.error ?? "")
+    && Boolean(op.updated_at) && now - new Date(op.updated_at!).getTime() < FAILED_RETRY_MS;
+}
+
 export interface AutoTagDeps {
   enabled(): Promise<boolean>;
   popdamPending(): Promise<boolean>;
+  /** A Meta key, OpenRouter or the backup is left to tag with. */
+  nextStepReady(): Promise<boolean>;
   popsgPending(): Promise<boolean>;
   popsgRunId(): Promise<string | null>;
   loadOps(): Promise<Record<string, OpState>>;
   queue(opKey: string, state: OpState, expectedRevision: number): Promise<boolean>;
+  alertIfStalled(ops: Record<string, OpState>): Promise<unknown>;
   now(): number;
 }
 
@@ -96,13 +108,26 @@ export function freshQueuedState(runId: string, nowIso: string, previous?: OpSta
 /** Returns the operation keys it queued (for tests and logs). */
 export async function maybeQueueAutoTagging(deps: AutoTagDeps = defaultDeps): Promise<string[]> {
   const now = deps.now();
-  if (now - lastCheckAt < AUTO_TAG_CHECK_MS) return [];
+  if (!takeTaggingRestart() && now - lastCheckAt < AUTO_TAG_CHECK_MS) return [];
   lastCheckAt = now;
+  const nowIso = new Date(now).toISOString();
   if (!(await deps.enabled())) return [];
   const ops = await deps.loadOps();
   const queued: string[] = [];
-  const nowIso = new Date(now).toISOString();
-
+  // The refused file was never sent, so the run continues from the same place.
+  const refused = Object.entries(ops).filter(([opKey, op]) => refusedByMeta(opKey, op, now));
+  if (refused.length && await deps.nextStepReady()) {
+    for (const [opKey, op] of refused) {
+      const state = { ...freshQueuedState(`next-step-${nowIso}`, nowIso, op), params: op.params ?? {}, progress: op.progress ?? {}, cursor: op.cursor ?? 0 };
+      if (await deps.queue(opKey, state, op.state_revision ?? 0)) { queued.push(opKey); ops[opKey] = state; }
+    }
+  }
+  // A failed check or alert never stops the tagging it watches.
+  try {
+    await deps.alertIfStalled(ops);
+  } catch (error) {
+    logger.warn("auto-tag: stalled-tagging check failed", { error: error instanceof Error ? error.message : String(error) });
+  }
   const popdam = ops[POPDAM_AUTO_OP];
   if (idle(POPDAM_AUTO_OP, popdam, now) && await deps.popdamPending()) {
     const state = freshQueuedState(`auto-${nowIso}`, nowIso, popdam);
@@ -115,6 +140,7 @@ export async function maybeQueueAutoTagging(deps: AutoTagDeps = defaultDeps): Pr
     const runId = await deps.popsgRunId();
     if (runId) {
       const state = freshQueuedState(runId, nowIso, popsg);
+      state.params = { automatic: true };
       if (await deps.queue(POPSG_AUTO_OP, state, popsg?.state_revision ?? 0)) queued.push(POPSG_AUTO_OP);
     } else {
       logger.warn("auto-tag: PopSG files are waiting but AI_TAG_POPSG_RUN has no run_id");
@@ -134,6 +160,9 @@ const defaultDeps: AutoTagDeps = {
     const { data, error } = await db().rpc("get_ai_tag_candidates", { p_mode: "untagged", p_limit: 1 });
     if (error) throw new Error(`auto-tag PopDAM check: ${error.message}`);
     return Array.isArray(data) && data.length > 0;
+  },
+  async nextStepReady() {
+    return !(await taggingRoute(await assignedVisionModels())).stuck;
   },
   async popsgPending() {
     // New arrivals are recent: look at files added in the last two weeks and see
@@ -165,5 +194,6 @@ const defaultDeps: AutoTagDeps = {
     return (data?.value as Record<string, OpState>) ?? {};
   },
   queue: (opKey, state, expectedRevision) => queueThroughGuardedWrite(opKey, state, expectedRevision),
+  alertIfStalled: ops => alertStalledTagging(stallAlertDeps(opKey => ops[opKey]?.error)),
   now: () => Date.now(),
 };

@@ -1,4 +1,4 @@
-import { useEffect, useCallback } from "react";
+import { useEffect, useCallback, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { ScanCounters } from "./useAgentStatus";
@@ -150,5 +150,6 @@ export function useScanProgress(): ScanProgress & { pollNow: () => void } {
     queryClient.invalidateQueries({ queryKey: ["scan-progress"] });
   }, [queryClient]);
 
-  return { ...(data ?? DEFAULT_PROGRESS), pollNow };
+  // Same object until the progress changes, so effects can depend on it.
+  return useMemo(() => ({ ...(data ?? DEFAULT_PROGRESS), pollNow }), [data, pollNow]);
 }

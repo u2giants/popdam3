@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createApi, reconcile, MAX_CANDIDATES, executeRepair, SafeRepairFailure } from "./reconcile-primary-thumbnail-cache.mjs";
@@ -101,13 +102,14 @@ test("CLI persists a private failure receipt when the initial read throws before
   writeFileSync(preload, 'globalThis.fetch = async () => ({ok:false,status:500,json:async()=>({code:"57014",message:"fixture-private-data"})});');
   const packet = join(dir, "packet"); let stdout;
   try {
-    execFileSync(process.execPath, ["--import", preload, "scripts/reconcile-primary-thumbnail-cache.mjs", "--apply"], { env: { ...process.env, SUPABASE_URL: `https://${"a".repeat(20)}.supabase.co`, SUPABASE_EXPECTED_PROJECT_REF: "a".repeat(20), SUPABASE_SERVICE_ROLE_KEY: "fixture-only", PRIMARY_CACHE_REPAIR_PACKET: packet }, encoding: "utf8" });
+    execFileSync(process.execPath, ["--import", pathToFileURL(preload).href, "scripts/reconcile-primary-thumbnail-cache.mjs", "--apply"], { env: { ...process.env, SUPABASE_URL: `https://${"a".repeat(20)}.supabase.co`, SUPABASE_EXPECTED_PROJECT_REF: "a".repeat(20), SUPABASE_SERVICE_ROLE_KEY: "fixture-only", PRIMARY_CACHE_REPAIR_PACKET: packet }, encoding: "utf8" });
     assert.fail("failed scan must exit nonzero");
   } catch (error) { assert.equal(error.status, 1); stdout = error.stdout; }
   const receipt = JSON.parse(readFileSync(join(packet, "receipt.json"), "utf8"));
   assert.equal(receipt.phase, "initial_scan"); assert.equal(receipt.attempted_patches, 0); assert.equal(receipt.confirmed_patches, 0); assert.equal(receipt.failure.provider_code, "57014");
   assert.equal(readFileSync(join(packet, "before-and-after.jsonl"), "utf8"), "");
-  assert.equal(statSync(packet).mode & 0o777, 0o700); assert.equal(statSync(join(packet, "receipt.json")).mode & 0o777, 0o600);
+  // Windows has no owner-only file modes to read back.
+  if (process.platform !== "win32") { assert.equal(statSync(packet).mode & 0o777, 0o700); assert.equal(statSync(join(packet, "receipt.json")).mode & 0o777, 0o600); }
   assert.ok(!stdout.includes("fixture-private-data")); assert.ok(!stdout.includes("fixture-only"));
 });
 test("read UUID scalar is raw eq value, never a quoted UUID cast", async () => {

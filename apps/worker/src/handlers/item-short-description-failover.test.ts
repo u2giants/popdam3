@@ -1,7 +1,7 @@
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { setModelPoolForTests } from "../model-pool.js";
-import { setSharedPopdamKeysForTests } from "../shared-ai-config.js";
+import { setCentralModelsForTests, setSharedPopdamKeysForTests } from "../shared-ai-config.js";
 import { handleShortenItemDescriptions } from "./item-short-description.js";
 
 const META = "meta-direct/sample-meta-model";
@@ -16,20 +16,18 @@ const subqReply = (label: string) => new Response(
 );
 
 function setup(t: TestContext, options: {
-  primary: string; fallback: string; meta: () => Response; subq: () => Response; keys?: Record<string, string>; settings?: () => Response; pool?: unknown;
+  primary?: string; fallback: string | null; meta: () => Response; subq: () => Response; keys?: Record<string, string>; pool?: unknown;
 }) {
   setSharedPopdamKeysForTests(options.keys ?? { meta: "meta-key", subq: "subq-key" });
   setModelPoolForTests(options.pool ?? { "meta-direct": [META], "subq-direct": [SUBQ] });
-  t.after(() => { setSharedPopdamKeysForTests(null); setModelPoolForTests(null); });
+  setCentralModelsForTests(options.primary ? { item_short_description: { primary: options.primary, fallback: options.fallback } } : {});
+  t.after(() => { setSharedPopdamKeysForTests(null); setModelPoolForTests(null); setCentralModelsForTests(null); });
   const calls: string[] = [];
   const saved: Array<Record<string, unknown>> = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : input.toString());
     if (url.hostname === "api.meta.ai") { calls.push("meta"); return options.meta(); }
     if (url.hostname === "api.subq.ai") { calls.push("subq"); return options.subq(); }
-    if (url.pathname === "/rest/v1/admin_config") {
-      return options.settings?.() ?? Response.json({ value: { item_short_description: options.primary, item_short_description_fallback: options.fallback } });
-    }
     if (url.pathname === "/rest/v1/style_groups") {
       if (init?.method === "PATCH") { saved.push(JSON.parse(String(init.body))); return new Response(null, { status: 204 }); }
       return Response.json([{ id: "g1", item_description: "Printed MDF wall plaque 14x14", item_short_description_source: null, item_short_description_input: null }]);
@@ -75,14 +73,17 @@ test("a primary model outside the Model Pool stops the run and never uses the ba
   assert.deepEqual(saved, []);
 });
 
-test("an unreadable settings row writes nothing and is retried", async (t) => {
-  const { calls, saved } = setup(t, {
-    primary: META, fallback: SUBQ, meta: () => metaReply("Wall Plaque"), subq: () => subqReply("Backup Plaque"),
-    settings: () => Response.json({ message: "statement timeout" }, { status: 400 }),
-  });
-  const result = await handleShortenItemDescriptions({ status: "running" });
-  assert.equal(result.ok, false);
-  assert.equal(result.error_code, "dependency_timeout");
+test("no model chosen in the portal writes nothing and names where to choose one", async (t) => {
+  const { calls, saved } = setup(t, { fallback: SUBQ, meta: () => metaReply("Wall Plaque"), subq: () => subqReply("Backup Plaque") });
+  await assert.rejects(handleShortenItemDescriptions({ status: "running" }), /CENTRAL_MODEL_NOT_SET.*POP Admin Portal/);
   assert.deepEqual(calls, []);
+  assert.deepEqual(saved, []);
+});
+
+test("a backup cleared in the portal stays cleared", async (t) => {
+  const { calls, saved } = setup(t, { primary: META, fallback: null, meta: () => metaReply("x".repeat(60)), subq: () => subqReply("Backup Plaque") });
+  const result = await handleShortenItemDescriptions({ status: "running" });
+  assert.notEqual(result.shortened, 1);
+  assert.ok(!calls.includes("subq"));
   assert.deepEqual(saved, []);
 });

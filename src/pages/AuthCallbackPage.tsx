@@ -5,6 +5,8 @@ import { exchangeCode } from "@/lib/authentik";
 import { externalSupabase } from "@/lib/external-supabase";
 import { CURRENT_APP } from "@/lib/app-mode";
 
+// Return page for Authentik sign-in only. Mothballed by owner ruling (December 24, 2026): Microsoft 365 is the company single sign-on.
+// Kept but not in use. See docs/AUTHENTICATION.md, Path 2.
 export default function AuthCallbackPage() {
   const navigate = useNavigate();
   const started = useRef(false);
@@ -28,7 +30,7 @@ export default function AuthCallbackPage() {
     (async () => {
       try {
         // Exchange PKCE code → id_token (public client, no secret needed)
-        const idToken = await exchangeCode(code, state);
+        const { idToken, nonce } = await exchangeCode(code, state);
 
         // Validate id_token and get a Supabase session token_hash from the edge function
         const supabaseUrl = CURRENT_APP.supabaseUrl;
@@ -36,7 +38,7 @@ export default function AuthCallbackPage() {
         const fnResp = await fetch(`${supabaseUrl}/functions/v1/authenticate-with-authentik`, {
           method: "POST",
           headers: { "Content-Type": "application/json", apikey: anonKey },
-          body: JSON.stringify({ id_token: idToken }),
+          body: JSON.stringify({ id_token: idToken, nonce }),
         });
 
         if (!fnResp.ok) {

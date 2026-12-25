@@ -1,0 +1,126 @@
+{
+  "runners": [
+    {
+      "name": "web and edge functions",
+      "workflow": ".github/workflows/ci.yml",
+      "run": "npm run test\n",
+      "source": "vitest.config.ts",
+      "patterns": ["src/**/*.{test,spec}.{ts,tsx}", "supabase/functions/**/*.{test,spec}.ts", "apps/**/src/**/*.vitest.ts"]
+    },
+    {
+      "name": "web pretest",
+      "workflow": ".github/workflows/ci.yml",
+      "run": "npm run test\n",
+      "source": "package.json",
+      "patterns": [
+        "scripts/frontend-publish/publish-frontend-contract.test.mjs",
+        "scripts/frontend-publish/workflow-contracts.test.mjs"
+      ]
+    },
+    {
+      "name": "node tests",
+      "workflow": ".github/workflows/ci.yml",
+      "run": "npm run test:node",
+      "source": "package.json",
+      "patterns": [
+        "tests/*.test.mjs",
+        "scripts/*.test.mjs",
+        "scripts/lib/*.test.mjs",
+        "scripts/tests/*.test.mjs",
+        "scripts/test-*.mjs",
+        "supabase/functions/_shared/**/*.test.mjs"
+      ]
+    },
+    {
+      "name": "search scorecard",
+      "workflow": ".github/workflows/ci.yml",
+      "run": "node --test scripts/search-eval/*.test.mjs",
+      "source": ".github/workflows/ci.yml",
+      "patterns": ["scripts/search-eval/*.test.mjs"]
+    },
+    {
+      "name": "folder rename",
+      "workflow": ".github/workflows/ci.yml",
+      "run": "node --test tools/folder-rename/*.test.mjs",
+      "source": ".github/workflows/ci.yml",
+      "patterns": ["tools/folder-rename/*.test.mjs"]
+    },
+    {
+      "name": "licensed file names",
+      "workflow": ".github/workflows/ci.yml",
+      "run": "verification/no-licensed-filenames.test.mjs",
+      "source": ".github/workflows/ci.yml",
+      "patterns": ["verification/no-licensed-filenames.test.mjs"]
+    },
+    {
+      "name": "shared database bypass",
+      "workflow": ".github/workflows/forbid-shared-db-bypass.yml",
+      "run": "node --test verification/forbid-shared-db-bypass.test.mjs",
+      "source": ".github/workflows/forbid-shared-db-bypass.yml",
+      "patterns": ["verification/forbid-shared-db-bypass.test.mjs"]
+    },
+    {
+      "name": "worker",
+      "workflow": ".github/workflows/ci.yml",
+      "run": "npm run test --prefix apps/worker",
+      "source": "apps/worker/package.json",
+      "cwd": "apps/worker",
+      "shellGlob": true,
+      "patterns": ["src/*.test.ts", "src/**/*.test.ts"]
+    },
+    {
+      "name": "bridge agent",
+      "workflow": ".github/workflows/ci.yml",
+      "run": "npm test --prefix apps/bridge-agent",
+      "source": "apps/bridge-agent/package.json",
+      "cwd": "apps/bridge-agent",
+      "patterns": ["src/**/*.test.ts", "../../packages/agent-common/src/!(factory-approval-parse).test.ts"]
+    },
+    {
+      "name": "windows agent",
+      "workflow": ".github/workflows/ci.yml",
+      "run": "npm test --prefix apps/windows-agent",
+      "source": "apps/windows-agent/package.json",
+      "cwd": "apps/windows-agent",
+      "patterns": ["src/**/*.test.ts", "../../packages/agent-common/src/*.test.ts", "../../scripts/windows-agent/tests/*.test.mjs"]
+    },
+    {
+      "name": "python scripts",
+      "workflow": ".github/workflows/ci.yml",
+      "run": "python scripts/run-python-script-tests.py",
+      "source": "scripts/run-python-script-tests.py",
+      "patterns": ["scripts/test-*.py", "scripts/colab/test_*.py"]
+    },
+    {
+      "name": "image embedding",
+      "workflow": ".github/workflows/embedding-tests.yml",
+      "run": "python -m pytest -v tests/test_*.py",
+      "source": ".github/workflows/embedding-tests.yml",
+      "cwd": "apps/image-embed-worker",
+      "patterns": ["tests/test_*.py"]
+    },
+    {
+      "name": "text embedding",
+      "workflow": ".github/workflows/embedding-tests.yml",
+      "run": "docker build --progress=plain --target test apps/text-embed",
+      "source": "apps/text-embed/Dockerfile",
+      "cwd": "apps/text-embed",
+      "patterns": ["test_main.py"]
+    },
+    {
+      "name": "task gates",
+      "workflow": ".github/workflows/task-gates.yml",
+      "run": "bash scripts/test-task-gates.sh",
+      "source": ".github/workflows/task-gates.yml",
+      "patterns": ["scripts/test-task-gates.sh", "scripts/test-supabase-deploy-target.sh"]
+    },
+    {
+      "name": "live version check",
+      "workflow": ".github/workflows/publish-frontend.yml",
+      "run": "bash scripts/test-verify-live-version.sh",
+      "source": ".github/workflows/publish-frontend.yml",
+      "patterns": ["scripts/test-verify-live-version.sh"]
+    }
+  ],
+  "exceptions": []
+}

@@ -1,7 +1,7 @@
 ---
 summary: Issue 2033 plan, high severity security finding. Stop "revoke invitation" from deleting a working account. Read its STATUS first.
 kind: plan
-status: open
+status: done
 read-when: Implementing issue 2033, or changing the code its section 5 names
 ---
 
@@ -23,12 +23,20 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Count the affected invitations | ⬜ open | lead-only | none yet |
-| 2 | Make revoke check the account first | ⬜ open | lead-only | none yet |
-| 3 | Show the result on the Users screen | ⬜ open | helper-ok | none yet |
-| 4 | Refuse invitations for existing accounts | ⬜ open | helper-ok | none yet |
-| 5 | Mark invitations accepted for single sign-on | ⬜ open | lead-only | none yet |
-| 6 | Prove it live | ⬜ open | lead-only | none yet |
+| 1 | Count the affected invitations | ✅ done | lead-only | December 24, 2026, production, read-only: 29 invitations, 4 pending, and none of the 4 has an account. Nothing needs correcting today |
+| 2 | Make revoke check the account first | ✅ done | lead-only | [#2124](https://github.com/u2giants/popdam3/pull/2124), live December 24, 2026; `supabase/functions/_shared/invite-revocation.ts` and its tests |
+| 3 | Show the result on the Users screen | ✅ done, screenshot not taken | helper-ok | [#2124](https://github.com/u2giants/popdam3/pull/2124), `src/test/invitation-section.test.tsx`. No signed-in administrator browser was available for a screenshot |
+| 4 | Refuse invitations for existing accounts | ✅ done | helper-ok | [#2124](https://github.com/u2giants/popdam3/pull/2124), test `invite refuses an existing account`; refusal also seen live |
+| 5 | Mark invitations accepted for single sign-on | ✅ done | lead-only | popcre/shared-db#8227, [popcre/shared-db#8230](https://github.com/popcre/shared-db/pull/8230), in production 5:02 PM EST on December 24, 2026. No rows needed correcting |
+| 6 | Prove it live | ✅ done | lead-only | December 24, 2026: refusal and cancelled test invitation, recorded on issue 2033 |
+
+**Found while building (December 24, 2026):**
+
+- Sending an invitation creates no account, and signing up by email or Google marks the invitation accepted at once. A pending invitation with a matching account is therefore nearly always a person who joined another way. Step 6 was corrected to match.
+- No clock margin is used in the `created_at` check. The invitation is written before its account can exist, so a margin could only delete an older account.
+- Accounts made through Authentik have an `email` identity. Only `app_metadata` tells them apart, so the check reads both.
+- The account is deleted before the invitation, so a failed deletion leaves the invitation listed and can be tried again.
+- The screen has a third message, "Invitation cancelled.", for the usual case where no account exists.
 
 ## 1. The goal
 
@@ -146,7 +154,7 @@ The original purpose is sound: an invited person's unused account should not rem
 ### Step 6. Prove it live
 
 - **Where:** https://dam.designflow.app Settings, Users
-- **Change:** Create one disposable invitation to a company test mailbox and revoke it; its unused account is gone. Do not test with an employee account; the automated tests cover that case.
+- **Change (corrected December 24, 2026):** An invitation creates no account, and signing up accepts it at once, so a new invitation never has an unused account to remove. Instead: invite an address that already has an account and see it refused; then send one disposable invitation to a company test mailbox, revoke it, and see that no account total changed and no invitation is left. Removing an unused account is proven by the automated tests only. Do not test with an employee account.
 - **Behavior when done:** The normal case works, with no risk to staff.
 - **Depends on:** steps 2 to 5 deployed
 - **You'll know it worked when:** the result is recorded on this issue without the address
@@ -192,11 +200,11 @@ The original purpose is sound: an invited person's unused account should not rem
 
 **Done when:**
 
-- [ ] No path from revoke can delete an account that has been used.
-- [ ] Invitations for people who joined no longer show as pending.
-- [ ] Tests in section 10 are added and CI is green on the pull request, which is committed, pushed and merged through the normal path.
-- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
-- [ ] This STATUS table and any guide the change makes stale are updated.
+- [x] No path from revoke can delete an account that has been used.
+- [x] Invitations for people who joined no longer show as pending.
+- [x] Tests in section 10 are added and CI is green on the pull request, which is committed, pushed and merged through the normal path.
+- [x] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
+- [x] This STATUS table and any guide the change makes stale are updated.
 
 **Risks:** An unused account could be kept when it should go. That is the safer error, and the screen says so.
 

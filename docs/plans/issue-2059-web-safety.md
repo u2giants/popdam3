@@ -1,8 +1,8 @@
 ---
 summary: "Issue 2059 plan, maintainability review rank 7 of 10. Turn on the web app's safety checks and remove unused code. Read its STATUS first."
 kind: plan
-status: open
-read-when: Implementing issue 2059, or changing the code its section 5 names
+status: done
+read-when: Asking why the web type check is strict or a web file was removed, or how issue 2059 was proved
 ---
 
 # Plan: Turn on the web app's safety checks and remove unused code (issue 2059)
@@ -17,18 +17,18 @@ Written December 24, 2026 by Claude from the December 24, 2026 maintainability r
 
 ## STATUS
 
-A fresh session starts at the first open row.
+All steps are done.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Fix the 24 missing-value errors | ⬜ open | helper-ok | none yet |
-| 2 | Remove the 63 unused items | ⬜ open | helper-ok | none yet |
-| 3 | Turn the settings on | ⬜ open | helper-ok | none yet |
-| 4 | Remove unused files | ⬜ open | lead-only | none yet |
-| 5 | Review the 13 effect warnings | ⬜ open | lead-only | none yet |
-| 6 | Prove it live | ⬜ open | lead-only | none yet |
+| 1 | Fix the 24 missing-value errors | ✅ done | helper-ok | [#2094](https://github.com/u2giants/popdam3/pull/2094), `cf22cd81`. 27 places, not 24: `noImplicitAny: false` had hidden three. Live and seen signed in |
+| 2 | Remove the 63 unused items | ✅ done | helper-ok | [#2095](https://github.com/u2giants/popdam3/pull/2095), `8b09d54f`. Live and seen signed in |
+| 3 | Turn the settings on | ✅ done | helper-ok | [#2120](https://github.com/u2giants/popdam3/pull/2120), `fa7de6de`. A throwaway unused import makes the type check fail. Live and seen signed in |
+| 4 | Remove unused files | ✅ done | lead-only | Server file: [#2101](https://github.com/u2giants/popdam3/pull/2101), `b15309aa`, live, agents calling normally. Web files: [#2122](https://github.com/u2giants/popdam3/pull/2122), `648a562f`, live and seen signed in |
+| 5 | Review the 13 effect warnings | ✅ done | lead-only | [#2123](https://github.com/u2giants/popdam3/pull/2123), `e8ec5cc0`. 0 effect warnings left. Two real faults fixed: the scan monitor could show the older of two finished scans, and Master Data's delete check could read an old state. Live and seen signed in |
+| 6 | Prove it live | ✅ done | lead-only | Both sites serve `e8ec5cc0`; [signed-in check](https://github.com/u2giants/popdam3/issues/2059#issuecomment-8047641263) |
 
-- [ ] live proof
+- [x] live proof: [signed-in check on `e8ec5cc0`](https://github.com/u2giants/popdam3/issues/2059#issuecomment-8047641263), December 24, 2026
 
 ## 1. The goal
 
@@ -189,17 +189,17 @@ N/A: no outside input is handled differently. Missing values come from PopDAM's 
 
 **Done when:**
 
-- [ ] The three settings are on in `tsconfig.app.json`.
-- [ ] Every file listed as unused is gone or has a written reason to stay.
-- [ ] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
-- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
-- [ ] This STATUS table and any guide the change makes stale are updated.
+- [x] The three settings are on in `tsconfig.app.json`.
+- [x] Every file listed as unused is gone or has a written reason to stay.
+- [x] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
+- [x] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
+- [x] This STATUS table and any guide the change makes stale are updated.
 
 **Risks:** A removed "unused" call that did have an effect. Reviewing each removed call and the live check cover it.
 
 **Rollback:** Revert the pull request. Settings and deletions are separate, so each can be reverted alone.
 
-**Open questions:** Whether the shared admin portal has fully replaced the files used only by tests (step 4).
+**Open questions:** none. The POP Admin Portal has its own copy of the AI features screen and the provider catalog, so the files used only by tests were removed (step 4).
 
 ## Lead launch prompt
 

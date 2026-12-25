@@ -34,6 +34,12 @@ PostgreSQL with extensions `pg_cron`, `pg_net`, `pg_trgm`, `pgcrypto`, `pgsodium
 
 Twelve deployed Deno edge functions (see Key Edge Functions section). Functions that require CORS preflight have `verify_jwt = false` in `supabase/config.toml`; JWT verification is done inside the function body. Shared code lives in `supabase/functions/_shared/`.
 
+A supabase-js call never throws, it returns data and error. Wrap a call whose result chooses an outcome in rowOrThrow, okOrThrow or countOrThrow from supabase/functions/_shared/db-result.ts (the worker has its own copy), or write a comment that says why the error may be ignored. scripts/check-dropped-db-errors.mjs lists the calls that do neither. Send at most 100 ids in one filter, because a request address over 8 KB is refused.
+
+Evidence: supabase/functions/_shared/db-result.ts
+
+<!-- kb-decision {"id":"popdam3.dropped-database-errors-report-database-failures","kind":"incident","scope":"dropped-database-errors","authority":"application","date":"2026-12-24","status":"settled","source":"docs/architecture.md#supabase-db--edge-functions","terms":["supabase-js error","dropped database error","rowOrThrow","lookup failed is not found"],"bindings":[],"includes":["A supabase-js call never throws, it returns data and error. Wrap a call whose result chooses an outcome in rowOrThrow, okOrThrow or countOrThrow from supabase/functions/_shared/db-result.ts (the worker has its own copy), or write a comment that says why the error may be ignored. scripts/check-dropped-db-errors.mjs lists the calls that do neither. Send at most 100 ids in one filter, because a request address over 8 KB is refused."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ### Bridge Agent
 
 Located in `apps/bridge-agent/`. A TypeScript/Node.js process packaged as a Docker image (`ghcr.io/u2giants/popdam-bridge`, tag `:stable` for production). Runs in Docker on the Synology NAS via a reference compose file in `deploy/synology/`.
@@ -95,7 +101,7 @@ Located in `apps/popdam-helper/`. An Electron desktop application (built with el
 ### 4. AI Classification
 
 1. Admin triggers "Classify Now" from Settings → ERP Enrichment → uses the persistent-operation Start button → writes `erp-classify` op to `admin_config.BULK_OPERATIONS`.
-2. Railway worker's `erp-classify` handler reads `erp_items_current` records lacking `product_category`, batches them, and calls OpenRouter (model from `admin_config.AI_TASK_MODELS.text_classification`, default `anthropic/claude-3.5-haiku`, cached 60 s).
+2. Railway worker's `erp-classify` handler reads `erp_items_current` records lacking `product_category`, batches them, and calls OpenRouter (model chosen in the POP Admin Portal).
 3. AI returns category + confidence. Items with confidence ≥ 0.65 get status `auto_applied`; below threshold get `pending`.
 4. Results inserted into `product_category_predictions`.
 5. Human reviews pending predictions in ERP Items Browser or Review Queue. Approved predictions are pushed to `style_groups.product_category` and `assets.product_category` via "Apply ERP Enrichment" (`erp-enrichment` worker op).
@@ -130,7 +136,7 @@ See `docs/SEARCH_PERFORMANCE.md` for the search monitoring and embedding runbook
 | `erp_items_raw` | Immutable ERP API response snapshots |
 | `erp_sync_runs` | ERP sync run metadata and status |
 | `product_category_predictions` | AI classification proposals; statuses: `pending`, `auto_applied`, `approved`, `rejected`, `unclassifiable` |
-| `admin_config` | Key/value config and lightweight job queue. Keys include `BULK_OPERATIONS`, `SCAN_REQUEST`, `SPACES_CONFIG`, `AI_TASK_MODELS`, `OPENROUTER_API_KEY`, `BRIDGE_LATEST_BUILD` |
+| `admin_config` | Key/value config and lightweight job queue. Keys include `BULK_OPERATIONS`, `SCAN_REQUEST`, `SPACES_CONFIG`, `OPENROUTER_API_KEY`, `BRIDGE_LATEST_BUILD` |
 | `agent_registrations` | Registered agents; hashed keys, last heartbeat timestamp |
 | `agent_pairings` | One-time pairing codes (15-minute TTL) |
 | `profiles` | User profiles |
@@ -172,7 +178,7 @@ RPCs. Product facts are read from Master Data through the canonical
 | `helper-api` | Checkout/checkin workflow for the Electron desktop helper. Auth: user JWT. |
 | `erp-sync` | Fetches from the DesignFlow ERP API and upserts into `erp_items_current` / `erp_items_raw`. |
 | `ai-tag` | Legacy AI tagging; currently used mainly for PDF text extraction via Google Gemini direct. |
-| `authenticate-with-authentik` | Legacy Authentik SSO PKCE flow handler; validates via JWKS, exchanges for Supabase session. Hidden from the login page while Microsoft/Azure is primary. |
+| `authenticate-with-authentik` | Mothballed by owner ruling (December 24, 2026) and switched off: answers 403. Microsoft 365 is the company single sign-on. See [AUTHENTICATION.md](AUTHENTICATION.md). |
 | `bulk-job-runner` | No-op stub. Returns `{ ok: true, message: "replaced by railway worker" }`. The pg_cron schedule that called this was removed in migration `20260322000000`. |
 | `send-invite-email` | Sends invitation emails via Brevo transactional email. |
 | `export-sql-dump` | Chunked SQL INSERT export for table data. |
@@ -201,7 +207,7 @@ PopSG once had its own Supabase project (`eeueczxhezfhyrhdmidg`); that `supabase
 
 `admin_config` is a key/value table in Supabase that serves two distinct roles:
 
-**1. Configuration store.** Keys like `SPACES_CONFIG`, `AI_TASK_MODELS`, `OPENROUTER_API_KEY`, `POPDAM_MOUNT_PATH`, `POPSG_MOUNT_PATH`, `AGENT_API_KEY` hold runtime configuration. The bridge agent receives a full config sync payload on each heartbeat response (secrets are never included in the heartbeat — `DO_SPACES_KEY` and `DO_SPACES_SECRET` stay in the agent's local `.env`).
+**1. Configuration store.** Keys like `SPACES_CONFIG`, `OPENROUTER_API_KEY`, `POPDAM_MOUNT_PATH`, `POPSG_MOUNT_PATH`, `AGENT_API_KEY` hold runtime configuration. The bridge agent receives a full config sync payload on each heartbeat response (secrets are never included in the heartbeat — `DO_SPACES_KEY` and `DO_SPACES_SECRET` stay in the agent's local `.env`).
 
 **2. Lightweight job queue.** The key `BULK_OPERATIONS` holds a JSON object keyed by operation name, each with a status (`queued`, `running`, `interrupted`, `completed`, `failed`, `user_stop`), cursor, and progress counters. The Railway worker polls this key every 1 s. The frontend or `admin-api` writes a `queued` entry to trigger a job; the worker picks it up on the next poll, sets it to `running`, processes batches, and writes progress back after each batch. State transitions are atomic via the `update_bulk_operation` RPC with an optimistic-lock guard (`p_only_if_status`). The `SCAN_REQUEST` and `STYLE_GUIDE_CRAWL_REQUEST` keys work similarly for triggering agent operations.
 
@@ -218,7 +224,7 @@ PopSG once had its own Supabase project (`eeueczxhezfhyrhdmidg`); that `supabase
 | **Railway** | Hosts the cloud worker (`apps/worker/`). Auto-deploys when a push to `main` changes files under `apps/worker/`. Worker connects to Supabase directly using a service role key. |
 | **DesignFlow ERP API** | `https://api.item.designflow.app/lib/getApiAllItems`. Source of ERP item data synced into `erp_items_current`. |
 | **Brevo** | Transactional email for invitation emails, via the `send-invite-email` edge function. |
-| **Authentik** | Legacy company SSO provider at `auth.designflow.app`. PKCE flow handled by `authenticate-with-authentik` edge function; login button hidden while Microsoft/Azure is primary. |
+| **Authentik** | Not in use. Mothballed until further notice by owner ruling (December 24, 2026); Microsoft 365 is the company single sign-on. The `authenticate-with-authentik` edge function is kept but switched off. |
 | **GitHub Container Registry (GHCR)** | Stores Docker images: `ghcr.io/u2giants/popdam-frontend` (`:latest`, `:<sha>`) and `ghcr.io/u2giants/popdam-bridge` (`:stable`, `:latest`, `:v{version}`). |
 | **Synology NAS** | On-premises file storage. Source of all design assets. Accessed only by the bridge agent running in Docker on the NAS itself; never accessed directly by the cloud. |
 
@@ -246,7 +252,7 @@ Three separate edge-function surfaces, never mixed:
 
 ### `admin-api` (`verify_jwt = false` — JWT verified inside the function)
 - Auth: user JWT + admin role check **or** the Supabase service-role key as Bearer (maps to `userId: "system"`, used by the Railway worker for server-to-server calls).
-- The `run-query` action restricts queries to `SELECT` only.
+- The `run-query` action goes through `popdam_inspector_query`: the database makes it read-only and limits it to PopDAM's own tables. Only the Database Inspector sends SQL.
 
 ### `helper-api` (`verify_jwt = true` — standard user JWT)
 - Auth: user JWT — the Helper authenticates as the logged-in user.

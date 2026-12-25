@@ -203,7 +203,7 @@ function GroupProfileProgress({ op }: { op: ReturnType<typeof usePersistentOpera
         {unavailable > 0 && <> · {unavailable.toLocaleString()} without usable images</>}
         {failed > 0 && <> · {failed.toLocaleString()} failed</>}
         {pct !== null && <> · {pct}%</>}
-        {rate > 0 && op.isActive && <> · {Math.round(rate).toLocaleString()}/min</>}
+        {rate !== null && rate > 0 && op.isActive && <> · {Math.round(rate).toLocaleString()}/min</>}
       </div>
       {s.error && <p className="text-xs text-destructive">{s.error}</p>}
       {s.result_message && !op.isActive && <p className="text-xs text-muted-foreground">{s.result_message}</p>}
@@ -423,7 +423,6 @@ export function AiTaggingSection({ requestOp }: { requestOp: RequestOpFn }) {
   }
 
   function runTagAndRefresh() {
-    const total = untaggedCount;
     // Start tagging from scratch. If a refresh is already queued/running from a prior
     // "Tag + Propagate" run, reset it first so we don't have a stale queued entry blocking
     // the new flow. The worker enforces OP_CONFLICTS and won't promote propagation until

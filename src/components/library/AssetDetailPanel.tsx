@@ -5,7 +5,6 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Asset } from "@/types/assets";
 import { getAssetDisplayName, getPathDisplayModes, getUserSyncRoot, setUserSyncRoot } from "@/lib/path-utils";
 import { getOpenFolderUri, buildOpenFolderUri, getPreferredPathMode, setPreferredPathMode, type PathMode } from "@/lib/open-folder";
-import { formatFilename } from "@/lib/format-filename";
 import { buildMockupUrl, type MockupRoute } from "@/lib/mockup-tool";
 import { format } from "date-fns";
 import { toast } from "sonner";
@@ -13,7 +12,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import {
   Select,
@@ -116,21 +114,6 @@ function DlRow({ label, children }: { label: string; children: React.ReactNode }
       <dt className="text-xs shrink-0 w-24" style={{ color: "var(--pd-fg-muted)" }}>{label}</dt>
       <dd className="text-xs overflow-x-auto whitespace-nowrap scrollbar-thin" style={{ color: "var(--pd-fg)" }}>{children ?? "—"}</dd>
     </div>
-  );
-}
-
-function CopyIconButton({ value }: { value: string }) {
-  const [copied, setCopied] = useState(false);
-  const copy = async (e: React.MouseEvent) => {
-    e.stopPropagation();
-    await navigator.clipboard.writeText(value);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
-  };
-  return (
-    <Button variant="ghost" size="icon" className="h-6 w-6 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity" onClick={copy}>
-      {copied ? <Check className="h-3 w-3 text-[hsl(var(--success))]" /> : <Copy className="h-3 w-3" />}
-    </Button>
   );
 }
 
@@ -238,7 +221,8 @@ export default function AssetDetailPanel({ asset, onClose, onOpenGroup, width = 
     queryKey: ["licensor-name", asset.licensor_id],
     queryFn: async () => {
       if (!asset.licensor_id) return null;
-      const { data } = await (supabase as any).schema("core").from("licensor").select("name").eq("id", asset.licensor_id).single();
+      const { data, error } = await (supabase as any).schema("core").from("licensor").select("name").eq("id", asset.licensor_id).maybeSingle();
+      if (error) throw error;
       return data?.name ?? null;
     },
     enabled: !!asset.licensor_id,
@@ -248,7 +232,8 @@ export default function AssetDetailPanel({ asset, onClose, onOpenGroup, width = 
     queryKey: ["property-name", asset.property_id],
     queryFn: async () => {
       if (!asset.property_id) return null;
-      const { data } = await (supabase as any).schema("core").from("property").select("name").eq("id", asset.property_id).single();
+      const { data, error } = await (supabase as any).schema("core").from("property").select("name").eq("id", asset.property_id).maybeSingle();
+      if (error) throw error;
       return data?.name ?? null;
     },
     enabled: !!asset.property_id,
@@ -260,11 +245,12 @@ export default function AssetDetailPanel({ asset, onClose, onOpenGroup, width = 
     queryKey: ["style-group-brief", styleGroupId],
     queryFn: async () => {
       if (!styleGroupId) return null;
-      const { data } = await (supabase as any)
+      const { data, error } = await (supabase as any)
         .from("style_groups")
         .select("id, sku, licensor_id, property_id, item_description")
         .eq("id", styleGroupId)
-        .single();
+        .maybeSingle();
+      if (error) throw error;
       return data ?? null;
     },
     enabled: !!styleGroupId,
@@ -274,7 +260,8 @@ export default function AssetDetailPanel({ asset, onClose, onOpenGroup, width = 
     queryKey: ["licensor-name", styleGroup?.licensor_id],
     queryFn: async () => {
       if (!styleGroup?.licensor_id) return null;
-      const { data } = await (supabase as any).schema("core").from("licensor").select("name").eq("id", styleGroup.licensor_id).single();
+      const { data, error } = await (supabase as any).schema("core").from("licensor").select("name").eq("id", styleGroup.licensor_id).maybeSingle();
+      if (error) throw error;
       return data?.name ?? null;
     },
     enabled: !!styleGroup?.licensor_id,
@@ -284,7 +271,8 @@ export default function AssetDetailPanel({ asset, onClose, onOpenGroup, width = 
     queryKey: ["property-name", styleGroup?.property_id],
     queryFn: async () => {
       if (!styleGroup?.property_id) return null;
-      const { data } = await (supabase as any).schema("core").from("property").select("name").eq("id", styleGroup.property_id).single();
+      const { data, error } = await (supabase as any).schema("core").from("property").select("name").eq("id", styleGroup.property_id).maybeSingle();
+      if (error) throw error;
       return data?.name ?? null;
     },
     enabled: !!styleGroup?.property_id,

@@ -49,6 +49,9 @@ async function fetchErrorHistory(): Promise<ErrorEntry[]> {
       .limit(20),
   ]);
 
+  const failed = pq.error ?? rq.error ?? cr.error;
+  if (failed) throw failed;
+
   const entries: ErrorEntry[] = [];
 
   for (const row of pq.data ?? []) {
@@ -88,14 +91,15 @@ async function fetchErrorHistory(): Promise<ErrorEntry[]> {
 }
 
 export function ErrorHistoryPanel() {
-  const { data: entries = [], isLoading } = useQuery({
+  const { data: entries = [], isLoading, isError } = useQuery({
     queryKey: ["error-history"],
+    meta: { showsOwnError: true },
     queryFn: fetchErrorHistory,
     refetchInterval: 30_000,
   });
 
-  if (isLoading) return null;
-  if (entries.length === 0) return null;
+  if (isError) return <p className="text-sm text-destructive">Could not load the error history.</p>;
+  if (isLoading || entries.length === 0) return null;
 
   return (
     <Card>

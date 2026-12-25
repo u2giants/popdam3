@@ -95,10 +95,13 @@ the cause.
 
 Mitigations in place:
 
-- The production canary (`scripts/production-canary.mjs`, every 15 minutes) runs
+- The production canary (`scripts/production-canary.mjs`) is scheduled every 15
+  minutes, though GitHub often starts it hours late, and also starts after each
+  server-function or text-embed release. It runs
   a search keepalive ("frame", "canvas", "print") that keeps the edge isolates
-  and the Postgres search working set warm. Keepalive runs are informational and
-  never fail the canary — a slow warm-up is the very cost being hidden.
+  and the Postgres search working set warm. Slow runs never fail the canary — a
+  slow warm-up is the very cost being hidden. If all three searches fail (HTTP 5xx
+  or no answer), the canary fails and opens the alert issue (#2190).
 - `dam-search-ai` starts the spelling-vocabulary load as soon as a search
   arrives, so it overlaps the catalog checks and embed instead of serializing
   inside that search's spelling step.

@@ -29,9 +29,8 @@ export type BatchNextAction =
   | { type: "blocked"; reason: string };
 
 export function nextBatchAction(job: OpenRouterBatchJobState, nowMs = Date.now()): BatchNextAction {
-  if (job.phase === "ambiguous_submission") {
-    return { type: "blocked", reason: "Provider submission is ambiguous; automatic resubmission is disabled" };
-  }
+  // The loop releases a lost submission on its next tick (releaseLostSubmissions).
+  if (job.phase === "ambiguous_submission") return { type: "wait" };
   if (job.phase === "prepared") return { type: "claim" };
   if (job.phase === "submitting") {
     if (job.provider_batch_id) return { type: "poll", batchId: job.provider_batch_id };

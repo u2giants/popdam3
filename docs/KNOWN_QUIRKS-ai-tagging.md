@@ -116,7 +116,7 @@ single `_popdam_provider` blob ever contains a `routerMetadata.attempts` array.
 param), `apps/worker/src/handlers/ai-tagging.ts` (config read),
 `src/components/settings/ApisTab.tsx` (admin field).
 
-**What it is**: Optional `admin_config.AI_TASK_MODELS.vision_tagging_provider` —
+**What it is**: The provider pin for Image Tagging in the POP Admin Portal —
 one or more comma-separated OpenRouter provider slugs (e.g. `anthropic` or
 `anthropic,amazon-bedrock`). When set, the production Image Tagging worker sends
 `provider: { only: [...slugs], allow_fallbacks: false }` on every OpenRouter

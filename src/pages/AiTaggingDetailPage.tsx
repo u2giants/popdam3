@@ -5,11 +5,11 @@ import type { LinkProps } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useAdminApi } from "@/hooks/useAdminApi";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
+import { AdminCheckError } from "@/components/AdminCheckError";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
 import { TruncatedCell } from "@/components/ui/truncated-cell";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -53,7 +53,7 @@ const VIEW_CONFIG: Record<ViewMode, { label: string; icon: typeof CheckCircle2; 
 
 export default function AiTaggingDetailPage() {
   const { call } = useAdminApi();
-  const { isAdmin, isLoading: isAdminLoading } = useIsAdmin();
+  const { isAdmin, isLoading: isAdminLoading, isError: isAdminError, retry: retryAdminCheck } = useIsAdmin();
   const [searchParams] = useSearchParams();
 
   const opKey = searchParams.get("op") || "ai-tag-untagged";
@@ -79,8 +79,9 @@ export default function AiTaggingDetailPage() {
   });
 
   // Fetch recently tagged assets from DB
-  const { data: taggedAssets, isLoading: taggedLoading, refetch: refetchTagged } = useQuery({
+  const { data: taggedAssets, isLoading: taggedLoading, isError: taggedUnread, refetch: refetchTagged } = useQuery({
     queryKey: ["ai-tag-recent-tagged", opKey],
+    meta: { showsOwnError: true },
     queryFn: async () => {
       // Get the run's started_at to scope the query
       const configRes = await call("get-config", { keys: [CONFIG_KEY] });
@@ -90,13 +91,14 @@ export default function AiTaggingDetailPage() {
 
       if (!startedAt) return [];
 
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("assets")
         .select("id, filename, relative_path, thumbnail_url, ai_tagged_at, ai_description")
         .gte("ai_tagged_at", startedAt)
         .eq("is_deleted", false)
         .order("ai_tagged_at", { ascending: false })
         .limit(200);
+      if (error) throw error;
 
       return data || [];
     },
@@ -153,7 +155,9 @@ export default function AiTaggingDetailPage() {
           </div>
         </div>
 
-        {!isAdminLoading && !isAdmin && (
+        {isAdminError && <AdminCheckError onRetry={retryAdminCheck} />}
+
+        {!isAdminLoading && !isAdminError && !isAdmin && (
           <Card>
             <CardHeader className="pb-3"><CardTitle className="text-base">Admins only</CardTitle></CardHeader>
             <CardContent className="text-sm text-muted-foreground">You don't have permission to view this.</CardContent>
@@ -185,7 +189,7 @@ export default function AiTaggingDetailPage() {
                     </div>
                     <div className="font-medium">
                       {view === "tagged"
-                        ? (taggedAssets?.length ?? 0).toLocaleString()
+                        ? (taggedUnread ? "—" : taggedAssets?.length.toLocaleString() ?? "—")
                         : view === "skipped"
                           ? sortedSkipped.length.toLocaleString()
                           : sortedFailed.length.toLocaleString()
@@ -223,7 +227,7 @@ export default function AiTaggingDetailPage() {
                       className="gap-1.5 text-xs"
                     >
                       <VIcon className={`h-3.5 w-3.5 ${view === v ? "" : c.color}`} />
-                      {c.label} ({count.toLocaleString()})
+                      {c.label} ({v === "tagged" && taggedUnread ? "—" : count.toLocaleString()})
                     </Button>
                   </Link>
                 );
@@ -238,6 +242,8 @@ export default function AiTaggingDetailPage() {
               <CardContent>
                 {isLoading ? (
                   <p className="text-sm text-muted-foreground">Loading…</p>
+                ) : view === "tagged" && taggedUnread ? (
+                  <p className="text-sm text-destructive">Could not load the tagged files.</p>
                 ) : view === "tagged" ? (
                   <TaggedTable assets={taggedAssets ?? []} />
                 ) : view === "skipped" ? (

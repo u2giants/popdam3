@@ -60,6 +60,8 @@ test("real tick does not record a terminal failure after a concurrent Stop refus
     if (url.pathname.endsWith("/rpc/get_style_guide_deterministic_tag_batch_v2")) return Response.json([]);
     // The automatic new-file tagging check is read-only too.
     if (url.pathname.endsWith("/rpc/get_ai_tag_candidates")) return Response.json([]);
+    // The background licensing look-up for early files is unrelated to this operation.
+    if (url.pathname.endsWith("/admin-api") && String(init?.body).includes("fill-missing-licensing")) return Response.json({ ok: true, done: true });
     if ((init?.method ?? "GET") !== "GET") terminalCalls.push(url.pathname);
     return Response.json([]);
   };
@@ -98,7 +100,8 @@ test("batch-error terminal failure save cannot replace a concurrent user Stop", 
       assert.equal(params.p_only_if_status, "running");
       failureWrites++;
       observed = stopped;
-      return Response.json({ [key]: stopped });
+      assert.equal(params.p_expected_revision, 0);
+      return Response.json({ ok: false, reason: "status_conflict", operation: stopped, state_revision: 0, lease_receipt_issued: false });
     }
     // The independent deterministic style-guide lane performs this read-only RPC.
     if (url.pathname.endsWith("/rpc/get_style_guide_deterministic_tag_batch_v2")) return Response.json([]);

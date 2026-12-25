@@ -13,6 +13,8 @@ import { AlertCircle, Loader2, Shield } from "lucide-react";
 import { redirectToAuthentik } from "@/lib/authentik";
 import { toast } from "sonner";
 
+// Mothballed by owner ruling (December 24, 2026): Microsoft 365 is the company single sign-on.
+// Stays off until a new ruling from Albert. See docs/AUTHENTICATION.md, Path 2.
 const SHOW_AUTHENTIK_SSO = false;
 // Google sign-in is hidden for now (owner request 2026-10-07); flip to re-enable.
 const SHOW_GOOGLE_SSO = false;
@@ -195,7 +197,7 @@ export default function LoginPage() {
           <CardContent className="space-y-4">
             {SHOW_AUTHENTIK_SSO && (
               <>
-                {/* Authentik SSO (legacy company AD path; hidden while Microsoft is primary) */}
+                {/* Authentik SSO: mothballed, see SHOW_AUTHENTIK_SSO above */}
                 <Button
                   variant="default"
                   className="w-full"

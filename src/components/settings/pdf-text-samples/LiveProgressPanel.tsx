@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Progress } from "@/components/ui/progress";
-import { Loader2, XCircle, Monitor, Server, Check } from "lucide-react";
+import { Loader2, XCircle, Monitor, Server } from "lucide-react";
 import { AgentStatusBadges, AgentStatusInfo, MethodBadge, ProgressInfo, stepLabel } from "./shared";
 
 export function LiveProgressPanel({ request, agentStatuses, targetAgentType }: {

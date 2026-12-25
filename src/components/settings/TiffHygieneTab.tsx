@@ -11,7 +11,7 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
 import {
-  Search, RefreshCw, Trash2, TestTube, Play, Loader2, FileImage, CheckCircle2, XCircle, Clock, X,
+  Search, RefreshCw, Trash2, TestTube, Play, Loader2, FileImage, CheckCircle2, XCircle, X,
 } from "lucide-react";
 import {
   Tooltip, TooltipContent, TooltipProvider, TooltipTrigger,
@@ -138,7 +138,6 @@ export default function TiffHygieneTab() {
     toggleSort,
     setFilter: setTiffFilter,
     clearFilter: clearTiffFilter,
-    hasActiveFilters: tiffHasActiveFilters,
   } = useTableFilterSort(rawFiles, tiffCols, getTiffCell, { key: "relative_path", dir: "asc" });
 
   // Check TIFF_SCAN_REQUEST status to show pending state

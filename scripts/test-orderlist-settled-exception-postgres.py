@@ -1,14 +1,20 @@
 #!/usr/bin/env python3
-"""Run a synthetic write/readback/rollback against the isolated settled55_test DB."""
+"""Run a synthetic write/readback/rollback against the isolated settled55_test DB.
+
+With SETTLED55_TEST_DATABASE_URL (CI) it uses that empty local database and creates
+the tables itself. Without it, it uses the prepared local container.
+"""
 
 from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import tempfile
 from pathlib import Path
 import subprocess
 import sys
+from urllib.parse import urlsplit
 
 from psycopg import sql
 
@@ -16,6 +22,7 @@ from psycopg import sql
 ROOT = Path(__file__).resolve().parents[1]
 CONTAINER = "codex-po-no-reuse-01a12aec"
 DATABASE = "settled55_test"
+DATABASE_URL = os.environ.get("SETTLED55_TEST_DATABASE_URL")
 
 
 def load(name: str, path: Path):
@@ -29,9 +36,14 @@ def load(name: str, path: Path):
 
 
 def psql(program: str) -> str:
+    if DATABASE_URL:
+        if urlsplit(DATABASE_URL).hostname not in ("127.0.0.1", "localhost"):
+            raise RuntimeError("the PostgreSQL fixture must be a local database")
+        client = ["psql", DATABASE_URL]
+    else:
+        client = ["docker", "exec", "-i", CONTAINER, "psql", "-U", "postgres", "-d", DATABASE]
     result = subprocess.run(
-        ["docker", "exec", "-i", CONTAINER, "psql", "-U", "postgres", "-d", DATABASE,
-         "-v", "ON_ERROR_STOP=1", "-At"],
+        [*client, "-v", "ON_ERROR_STOP=1", "-At"],
         input=program, text=True, capture_output=True, check=False,
     )
     if result.returncode:
@@ -42,6 +54,10 @@ def psql(program: str) -> str:
 def main() -> None:
     executor = load("exception_executor_pg_test", ROOT / "scripts/orderlist-settled-exception-executor.py")
     fixture = load("exception_writer_fixture_pg_test", ROOT / "scripts/test-orderlist-source-disposition-writer.py")
+    if DATABASE_URL:
+        if psql("select current_database();").strip() != DATABASE:
+            raise RuntimeError("isolated PostgreSQL fixture has the wrong database identity")
+        psql(load("settled55_schema", ROOT / "scripts/fixtures/settled55_schema.py").schema_sql())
     initial_counts = json.loads(psql(
         "select json_build_object('database',current_database(),'headers',(select count(*) from plm.production_order),"
         "'lines',(select count(*) from plm.production_order_line))::text;"
@@ -54,7 +70,9 @@ def main() -> None:
     scoped = executor.PREFLIGHT.prepare_exception_scope(
         document, plan_sha256=executor.sha256_bytes(raw_plan), expected_source_hashes=source_hashes,
     )
+    # The importer always fills the columns that the tables require.
     for order in scoped["orders"]:
+        order["payload"]["close_tracking"] = False
         order["metadata"].update(
             customer_name="Synthetic customer", order_vendor_name="Synthetic vendor",
             ordering_company="Synthetic company",
@@ -62,6 +80,7 @@ def main() -> None:
     for line in scoped["lines"]:
         line["payload"].update(
             quantity_ordered="600.0", order_depth_inches="4.50", case_pack="12", cases_reported="50",
+            contractual_sample_reorder=False, master_data_match_status="not_applicable",
         )
         line["metadata"]["raw_evidence"] = {"numeric_text": "0007", "quantity_text": "600.0"}
 
@@ -88,7 +107,8 @@ def main() -> None:
         "schema": "orderlist-exception-source-preimages-v1", "target": executor.TARGET,
         "orders": [
             {"id": seed_header_ids[row["source_id"]], "production_order_number": row["payload"]["production_order_number"],
-             "status": row["payload"].get("status"), "created_at": timestamp, "updated_at": timestamp}
+             "status": row["payload"].get("status"), "close_tracking": False,
+             "created_at": timestamp, "updated_at": timestamp}
             for row in scoped["orders"][:36]
         ],
         "order_refs": [
@@ -102,7 +122,7 @@ def main() -> None:
             {"id": executor.deterministic_uuid("production_order_line", row["source_id"]),
              "production_order_id": seed_header_ids[row["order_source_id"]], "sku": row["payload"].get("sku"),
              "quantity_ordered": row["payload"].get("quantity_ordered"), "item_id": None, "status": None,
-             "master_data_match_status": None, "metadata": row["metadata"], "line_number": "0007",
+             "master_data_match_status": "not_applicable", "metadata": row["metadata"], "line_number": "0007",
              "created_at": timestamp, "updated_at": timestamp}
             for row in seed_lines
         ],

@@ -10,7 +10,7 @@ import { useTableFilterSort, FilterableHeaderRow } from "@/components/ui/filtera
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { toast } from "sonner";
 import { formatFilename } from "@/lib/format-filename";
-import { ClipboardList, Check, Eye, RefreshCw, Trash2, RotateCcw, Image as ImageIcon } from "lucide-react";
+import { ClipboardList, Eye, RefreshCw, Trash2, RotateCcw, Image as ImageIcon } from "lucide-react";
 import { formatDuration } from "./shared";
 
 export type StatusFilter = "all" | "pending" | "completed" | "failed";
@@ -68,18 +68,11 @@ export function RenderJobsTable() {
   // Fetch counts for tab badges
   const { data: countData } = useQuery({
     queryKey: ["render-queue-tab-counts"],
-    queryFn: () => call("run-query", {
-      sql: `SELECT
-        COUNT(*) FILTER (WHERE status IN ('pending','claimed')) as pending,
-        COUNT(*) FILTER (WHERE status = 'completed' AND completed_at >= now() - interval '24 hours') as completed_24h,
-        COUNT(*) FILTER (WHERE status = 'failed' AND completed_at >= now() - interval '24 hours') as failed_24h,
-        COUNT(*) as total
-      FROM render_queue`,
-    }),
+    queryFn: () => call("render-queue-tab-counts"),
     refetchInterval: 10_000,
   });
 
-  const tabCounts = countData?.rows?.[0] as Record<string, number> | undefined;
+  const tabCounts = countData as Record<string, number> | undefined;
 
   const clearFailedMutation = useMutation({
     mutationFn: () => call("clear-failed-renders"),
@@ -213,7 +206,6 @@ export function RenderJobsTable() {
     toggleSort,
     setFilter,
     clearFilter,
-    hasActiveFilters,
   } = useTableFilterSort(jobs, renderCols, getRenderCell, { key: "created_at", dir: "desc" });
 
   const visibleJobs = showAll ? filteredJobs : filteredJobs.slice(0, COLLAPSED_LIMIT);

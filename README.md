@@ -88,7 +88,7 @@ Use its PopDAM/PopSG row or task map to load only the relevant rules.
 | [docs/POPSG.md](docs/POPSG.md) | PopSG mode — schema, crawl flow, render pipeline |
 | [docs/POPDAM_HELPER.md](docs/POPDAM_HELPER.md) | Desktop Helper (checkout/check-in) architecture |
 | [docs/SEAFILE_INTEGRATION.md](docs/SEAFILE_INTEGRATION.md) | Seafile/SeaDrive transport for WFH designers |
-| [docs/AUTHENTICATION.md](docs/AUTHENTICATION.md) | Microsoft/Azure SSO, Google OAuth, email/password, legacy Authentik |
+| [docs/AUTHENTICATION.md](docs/AUTHENTICATION.md) | Microsoft/Azure SSO, Google OAuth, email/password; Authentik is mothballed |
 | [docs/WORKER_LOGIC.md](docs/WORKER_LOGIC.md) | Bridge agent behavior contracts |
 | [docs/deployment.md](docs/deployment.md) | Full deploy pipeline (frontend, Supabase, Railway, agents, Helper), pg_cron jobs, rollback, SSH policy |
 | [docs/development.md](docs/development.md) | Local dev setup, running, testing |

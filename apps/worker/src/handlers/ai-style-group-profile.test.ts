@@ -555,7 +555,7 @@ test("a transient image-preparation failure occurs before any submission claim",
   );
 });
 
-test("an ambiguous durable submission fails closed and never resubmits", async () => {
+test("a lost submission waits for its release and sends nothing itself", async () => {
   {
     const ambiguous: OpState = {
       status: "running",
@@ -567,8 +567,9 @@ test("an ambiguous durable submission fails closed and never resubmits", async (
       apiKey: "test-key",
       models: { primary: "test/vision-model:batch", fallback: null, providerPin: null },
     }));
-    assert.equal(result.ok, false);
-    assert.equal(result.error_code, "contract_error");
+    assert.equal(result.ok, true);
+    assert.equal(result.done, false);
+    assert.equal(result.state_transition, "yield_without_save");
   }
 });
 

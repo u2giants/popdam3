@@ -3,12 +3,12 @@ import crypto from "node:crypto";
 import { describe, it, beforeEach } from "node:test";
 import {
   getCentralKeyStatus,
-  getSharedPopdamFeature,
   getSharedPopdamKey,
   requireSharedPopdamKey,
   getSharedPopdamPool,
   parseEncryptionSecret,
   refreshSharedAiConfig,
+  requireCentralModels,
   setSharedAiConfigTestHooks,
   unsealApiKey,
 } from "./shared-ai-config.js";
@@ -104,9 +104,9 @@ describe("shared-ai-config", () => {
     });
 
     assert.equal(await getSharedPopdamKey("openrouter"), "sk-or-v1-live-openrouter");
-    const feat = await getSharedPopdamFeature("vision_tagging");
-    assert.equal(feat?.primary_model, "qwen/qwen3-vl-32b-instruct");
-    assert.equal(feat?.fallback_model, "openai/gpt-6-luna");
+    const feat = await requireCentralModels("vision_tagging");
+    assert.equal(feat.primary, "qwen/qwen3-vl-32b-instruct");
+    assert.equal(feat.fallback, "openai/gpt-6-luna");
     assert.equal((await getSharedPopdamPool()).length, 1);
     assert.equal(calls, 1);
 
@@ -114,7 +114,7 @@ describe("shared-ai-config", () => {
     await refreshSharedAiConfig();
     assert.equal(calls, 2);
     assert.equal(await getSharedPopdamKey("openrouter"), "sk-or-v1-live-openrouter");
-    assert.equal((await getSharedPopdamFeature("vision_tagging"))?.provider_pin, "alibaba");
+    assert.equal((await requireCentralModels("vision_tagging")).providerPin, "alibaba");
   });
 
   it("handles missing encryption secret gracefully without throwing", async () => {
@@ -139,7 +139,8 @@ describe("shared-ai-config", () => {
     });
 
     assert.equal(await getSharedPopdamKey("openrouter"), null);
-    assert.equal((await getSharedPopdamFeature("text_classification"))?.primary_model, "anthropic/claude-haiku-4.5");
+    assert.equal((await requireCentralModels("text_classification")).primary, "anthropic/claude-haiku-4.5");
+    await assert.rejects(requireCentralModels("item_short_description"), /CENTRAL_MODEL_NOT_SET/);
   });
 
   it("backs off after a cold-start failure instead of retrying on every lookup", async () => {
@@ -153,7 +154,8 @@ describe("shared-ai-config", () => {
     });
     assert.equal(await getSharedPopdamKey("openai"), null);
     assert.equal(await getSharedPopdamKey("openai"), null);
-    assert.equal(await getSharedPopdamFeature("vision_tagging"), null);
+    // Unreadable is retried; it never falls back to another model.
+    await assert.rejects(requireCentralModels("vision_tagging"), /dependency timed out/);
     assert.equal(calls, 1);
   });
 });

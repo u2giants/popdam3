@@ -18,6 +18,8 @@ export type StyleGroupAssignment = {
   groupFields: Record<string, unknown>;
   existingGroup?: Record<string, unknown> | null;
   currentStyleGroupId?: string | null;
+  /** The file is named for another style: it joins an existing group without rewriting it. */
+  strayFile?: boolean;
   onAssetUpdate?: (attempted: number, succeeded: number | null) => void;
 };
 
@@ -43,6 +45,18 @@ export const STYLE_GROUP_ASSIGNMENT_COLUMNS = [
   "size_code",
   "size_name",
 ] as const;
+
+/**
+ * A file named for another style (a copied mockup left in this folder) carries that
+ * other product's licensor and codes (#680). A longer or shorter form of the same
+ * number (ABC123 / ABC123WB) is still this style.
+ */
+export function isStrayFile(fileSku: unknown, groupSku: string): boolean {
+  if (typeof fileSku !== "string" || !fileSku) return false;
+  const file = fileSku.toUpperCase();
+  const group = groupSku.toUpperCase();
+  return !file.startsWith(group) && !group.startsWith(file);
+}
 
 function sameValue(left: unknown, right: unknown): boolean {
   return (left ?? null) === (right ?? null);
@@ -76,7 +90,7 @@ export async function unassignStyleGroup(
 
 export async function assignStyleGroup(
   db: StyleGroupAssignmentDb,
-  { assetId, sku, groupFields, existingGroup, currentStyleGroupId, onAssetUpdate }: StyleGroupAssignment,
+  { assetId, sku, groupFields, existingGroup, currentStyleGroupId, strayFile, onAssetUpdate }: StyleGroupAssignment,
 ): Promise<{ groupId: string; created: boolean; metadataUpdated: boolean }> {
   let group = existingGroup;
   if (group === undefined) {
@@ -108,7 +122,7 @@ export async function assignStyleGroup(
       }
       group = concurrent.data as Record<string, unknown>;
     }
-  } else {
+  } else if (!strayFile) {
     const changed = changedStyleGroupFields(group, groupFields);
     if (Object.keys(changed).length > 0) {
       const updated = await db.from("style_groups").update(changed).eq("id", group.id).select("id").single();

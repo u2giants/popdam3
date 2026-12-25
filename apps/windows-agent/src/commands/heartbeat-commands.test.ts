@@ -86,6 +86,47 @@ test("missing or empty commands trigger nothing", async () => {
   assert.deepEqual(calls, []);
 });
 
+const failingBackgroundCommands: Array<{
+  command: string;
+  busy: keyof WindowsBusyFlags;
+  send: WindowsCommands;
+  fail: (ctx: WindowsCommandContext) => void;
+}> = [
+  {
+    command: "trigger_pdf_text_sample",
+    busy: "isSamplingPdfText",
+    send: { trigger_pdf_text_sample: true, pdf_text_sample_assets: [] },
+    fail: (ctx) => { ctx.runPdfTextSample = () => Promise.reject(new Error("boom")); },
+  },
+  {
+    command: "audit_compat_thumbnails",
+    busy: "isRunningCompatAudit",
+    send: { audit_compat_thumbnails: true },
+    fail: (ctx) => { ctx.runCompatAudit = () => Promise.reject(new Error("boom")); },
+  },
+  {
+    command: "audit_compat_preview",
+    busy: "isRunningCompatAuditPreview",
+    send: { audit_compat_preview: true },
+    fail: (ctx) => { ctx.runCompatAuditPreview = () => Promise.reject(new Error("boom")); },
+  },
+];
+
+for (const { command, busy, send, fail } of failingBackgroundCommands) {
+  test(`${command} failure is logged with its own name and clears its busy flag`, async () => {
+    const { ctx, flags } = makeCtx();
+    fail(ctx);
+    const errors: Array<{ msg: string; meta?: Record<string, unknown> }> = [];
+    ctx.logger = { info: () => {}, error: (msg, meta) => { errors.push({ msg, meta }); } };
+    await dispatchCommands(send, createWindowsCommandHandlers(ctx));
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(errors.length, 1);
+    assert.equal(errors[0].meta?.command, command);
+    assert.equal(errors[0].meta?.error, "boom");
+    assert.equal(flags[busy], false);
+  });
+}
+
 test("entrypoint wires heartbeat commands through the dispatch table", () => {
   const src = readFileSync(path.join(__dirname, "..", "index.ts"), "utf-8");
   assert.match(src, /createWindowsCommandHandlers\(/);

@@ -158,8 +158,11 @@ may message staff is settled in OPS-10.
 - An AI never sends a staff member a private Teams message. It asks only in a Teams group chat that includes that person, Albert Hazan and Albert's Claude.
 - Existing groups: **Carlos+Claude+Albert** and **Licensing+Claude+Albert** (Ilona and Laura in Licensing).
 - For anyone else, use or create a group named `<Name>+Claude+Albert`.
-- **Limit:** this decides where a message goes, not whether it may be sent. The rules on when an AI may send a message still apply.
+- **Just ask (Albert Hazan, chat, 2026-12-24):** "you no longer have to ask me permission to ask questions of employees. just ask". An AI asks an employee a question in that group without Albert's OK first.
+- **Limit:** this covers questions to POP employees, not people outside POP. A merchandise-group or ColdLion code request, or a file staff will act on, still needs its delivery check before it goes out.
 - It covers messages from an AI. Staff may still write to each other privately.
+- **Exception, Oracle only (Albert Hazan, chat, 2026-12-24, about 5:07 PM EST):** "ORacle (not the other repos) may ask people questions directly in a one-on-one chat." He was asked whether Oracle's interview bot may ask staff one to one in Teams, or whether this rule covers it too. The bot may. Every other repository and AI chat still uses the shared group.
+- The exception does not switch the bot on. The question told him that staff are asked only after Oracle's accuracy work is complete (his December 13, 2026 ruling), whatever he chose.
 
 An AI asks staff only in a shared Teams group chat that includes that person, Albert Hazan and Albert's Claude, never in a private message.
 
@@ -182,6 +185,60 @@ An archived ClickUp task is finished work, not wrong or deleted: Oracle keeps it
 Evidence: docs/business-rules/company-operations-and-systems-of-record.md
 
 <!-- kb-decision {"id":"shared-db.clickup-archived-tasks-archived-clickup-tasks-are-company-history","kind":"rule","scope":"clickup-archived-tasks","authority":"owner","date":"2026-12-24","status":"settled","source":"docs/business-rules/company-operations-and-systems-of-record.md#ops-11-archived-clickup-tasks","terms":["archived ClickUp task","ClickUp archive","company history","deleted task"],"bindings":[],"includes":["ClickUp tasks that are archived"],"excludes":["ClickUp tasks deleted in ClickUp","ClickUp Docs, email and Teams messages"],"exception_to":[],"supersedes":[]} -->
+
+## OPS-12 The private ClickUp space in Oracle's answers
+
+**Status:** Settled (Albert Hazan, chat, 2026-12-24)
+
+> "Q51: B"
+
+Typed in the Claude chat "Oracle clear github issues" at about 1:40 PM EST; recorded on [theoracle issue 2053](https://github.com/u2giants/theoracle/issues/2053). He was asked: "May Oracle's answers to any employee use tasks from the private ClickUp space?" Choice B read: "Company-wide, like email. Answers may use the tasks and their files, but nobody gets access to the private space itself."
+
+- Oracle may use that space's tasks and their files to answer any employee.
+- Nobody is shown a task's own text, title or file. An answer says only that the fact came from ClickUp, and the date.
+- **Limit:** this decides that space's tasks and their files only. It does not decide ClickUp Docs, or a list, task or file that ClickUp refuses to give Oracle.
+
+Oracle may use the private ClickUp space's tasks and their files in answers to any employee, but nobody is shown the tasks or files themselves.
+
+Evidence: docs/business-rules/company-operations-and-systems-of-record.md
+
+<!-- kb-decision {"id":"shared-db.clickup-private-space-private-clickup-space-in-oracle-s-answers","kind":"incident","scope":"clickup-private-space","authority":"owner","date":"2026-12-24","status":"settled","source":"docs/business-rules/company-operations-and-systems-of-record.md#ops-12-the-private-clickup-space-in-oracles-answers","terms":["private ClickUp space","ClickUp tasks in answers","company-wide like email"],"bindings":[],"includes":["Tasks of the private ClickUp space and the files attached to them"],"excludes":["ClickUp Docs","Lists, tasks or files ClickUp refuses","Access to the private space itself"],"exception_to":[],"supersedes":[]} -->
+
+## OPS-13 Teams files and chat messages in Oracle's answers
+
+**Status:** Settled (Albert Hazan, chat, 2026-12-24)
+
+> "Q65: A"
+
+Typed in the Claude chat "Oracle clear github issues" at about 5:07 PM EST; the work is on [theoracle issue 2080](https://github.com/u2giants/theoracle/issues/2080). He was asked: "May Oracle use a file that was shared only in a Teams chat to answer any employee, and may employees read that file's text?" Choice A read: "Like email. Oracle may use Teams files and Teams chat messages in answers to anyone, but nobody can read their text or see the file names."
+
+- Oracle may use Teams files and Teams chat messages to answer any employee.
+- Nobody is shown their text or the file names in Oracle.
+- **Limit:** this decides Teams files and Teams chat messages only. It does not decide Teams meetings or their transcripts.
+
+Oracle may use Teams files and Teams chat messages in answers to any employee, but nobody is shown their text or the file names.
+
+Evidence: docs/business-rules/company-operations-and-systems-of-record.md
+
+<!-- kb-decision {"id":"shared-db.teams-files-in-answers-ops-13-teams-files-and-chat-messages-in-oracle-s-answers","kind":"rule","scope":"teams-files-in-answers","authority":"owner","date":"2026-12-24","status":"settled","source":"docs/business-rules/company-operations-and-systems-of-record.md#ops-13-teams-files-and-chat-messages-in-oracles-answers","terms":["Teams file","Teams chat messages","file shared in Teams"],"bindings":[],"includes":["Oracle may use Teams files and Teams chat messages in answers to any employee, but nobody is shown their text or the file names."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
+## OPS-14 Which email attachments Oracle may read
+
+**Status:** Settled (Albert Hazan, chat, 2026-12-24)
+
+> "oracle can only read email attachments if the body/text of the email indicates that the attachment contains something that will help The Brain understand something about the company's operations or business process."
+
+Typed in the Claude chat "Oracle clear github issues" at about 5:07 PM EST; the work is on [theoracle issue 2047](https://github.com/u2giants/theoracle/issues/2047). He was asked whether Oracle may spend about $90 to $160 to read the email attachments it missed in the last 30 days. He chose none of the offered options and gave this condition instead.
+
+- **Read it:** the email's own text indicates that the attachment holds something that helps Oracle understand the company's operations or a business process.
+- **Do not read it:** the email's text gives no such sign.
+- **Limit:** this decides email attachments only, not ClickUp files or files shared in Teams. He did not decide how far back to read old attachments beyond the 30 days he was asked about.
+
+Oracle reads an email attachment only when the text of the email indicates that the attachment holds something that helps it understand the company operations or a business process.
+
+Evidence: docs/business-rules/company-operations-and-systems-of-record.md
+
+<!-- kb-decision {"id":"shared-db.email-attachments-oracle-reads-ops-14-which-email-attachments-oracle-may-read","kind":"rule","scope":"email-attachments-oracle-reads","authority":"owner","date":"2026-12-24","status":"settled","source":"docs/business-rules/company-operations-and-systems-of-record.md#ops-14-which-email-attachments-oracle-may-read","terms":["email attachment","read attachments","attachment filter"],"bindings":[],"includes":["Oracle reads an email attachment only when the text of the email indicates that the attachment holds something that helps it understand the company operations or a business process."],"excludes":[],"exception_to":[],"supersedes":[]} -->
 
 ## At most two lists for any data point
 

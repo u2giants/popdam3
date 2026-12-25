@@ -195,6 +195,7 @@ Hard constraints:
 - `agent_key_hash text UNIQUE NOT NULL`
 - `last_heartbeat timestamptz`
 - `metadata jsonb NOT NULL DEFAULT '{}'`
+  - Shared by many writers, so no code may read, change and write back the whole record. Edge functions change it only through `changeAgentRecord` or `changeAllAgentRecords` (`supabase/functions/_shared/agent-metadata.ts`), which call `public.agent_registrations_apply_metadata` (shared-db migration `20261226164307`): it locks the row and changes only the named keys. The test `no writer replaces the whole agent record` enforces this (issue 2053).
 
 ### 2.12 profiles / user_roles / invitations
 Invitation-only access model:

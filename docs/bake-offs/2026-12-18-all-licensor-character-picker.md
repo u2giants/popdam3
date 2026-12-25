@@ -1,5 +1,5 @@
 ---
-summary: Round two of the character picker, across all licensors with lists narrowed by property; Gemini Decision 2 reaches 95% exact on held-out designs.
+summary: Round two of the character picker, all licensors; Gemini Decision 2 is best, about 92% exact once the licensing team corrected the answer key.
 kind: decision
 status: current
 read-when: choosing a model to identify licensed characters in artwork, or pre-filling Characters on new licensed styles
@@ -13,6 +13,10 @@ is to pre-fill Characters on new licensed styles, with a person checking uncerta
 
 This replaces the [Marvel-only first round](2026-12-18-marvel-character-picker.md).
 Issue: [#2004](https://github.com/u2giants/popdam3/issues/2004).
+
+> **Corrected 2026-12-24.** The licensing team checked the answer key. Gemini Decision 2 is still the best, but it
+> scores about 92%, not 95%. No setup reaches the 95% goal. The figures from here to "Method" use the old,
+> unchecked key; see [Check by the licensing team](#check-by-the-licensing-team-2026-12-24).
 
 ## Result on held-out designs
 
@@ -46,7 +50,7 @@ several-character art and repeatability.
 
 ## Decision
 
-- **Recommended:** Gemini Decision 2. It is the only setup measured at 95% or better, and it did so in both runs.
+- **Recommended:** Gemini Decision 2. It scored best in both runs. (Its 95% did not survive the 2026-12-24 key check.)
 - **Cheaper, just short:** the two-step setup costs under half as much and missed the target by one or two
   designs. At a few thousand styles a year, the difference is under a dollar.
 - **Person check:** flag a design when any character scores from 0.20 up to 0.95. That flagged 33 of 201
@@ -106,8 +110,8 @@ All three are done above. It also suggested routing by design type, which the sa
 - **Candidate lists (test only):** non-Marvel lists were written by Claude for this test. Marvel lists are the
   licensing team's green rows plus each property's obvious cast. Green rows alone left out 64 of 400 shown
   characters. With the additions, 5 of 971 characters across the sample fall outside their list and count as misses.
-- **Answer key:** labeled by Claude Opus 5.5 from the pictures before any model in this round ran. **No person has
-  checked it.** It was not changed after results were seen, even where several models agreed against it.
+- **Answer key:** labeled by Claude Opus 5.5 from the pictures before any model in this round ran. No person
+  had checked it then; the licensing team corrected it on 2026-12-24. It was not changed after results were seen, even where several models agreed against it.
   Doubtful characters count neither way.
 - **Input:** the PopDAM thumbnail, property and item description. Descriptions often name the character.
 - **Routes:** `google/gemini-decision-2`, `liquid/d1.3-ultra` and `nace-ai/drex-max-v2` on OpenRouter
@@ -196,7 +200,41 @@ The 15 of 16 Marvel styles that show a character now name the right main ones, c
 styles had no characters to choose from before. Seven now do, and the eighth shows only text. Most Marvel styles
 (14 of 16) still go to a person, because Doomsday, Venom and guest characters are not on the licensing team's list.
 
+## Check by the licensing team (2026-12-24)
+
+Ilona and Laura answered all 141 pictures. They agreed with the answer key on 126 and corrected 15. The saved model
+answers were scored again with their corrections. No model ran again.
+
+| Held-out 201 designs, exact, run 1 / run 2 | Old key | Licensing team's key |
+|---|---:|---:|
+| **Gemini Decision 2** | 192 / 191 | **185 / 184** (92.0% / 91.5%) |
+| Two steps: Liquid, then Gemini if unsure | 189 / 190 | 183 / 184 |
+| GLM 5.3 Flash | 190 / 186 | 184 / 181 |
+| Muse Ember 1.1 | 186 / 184 | 180 / 179 |
+| Liquid D1.3 Ultra alone | 171 | 167 |
+| SubQ Snap 1.3 alone | 158 | 153 |
+
+The rescoring script reproduces the published old-key figures for Gemini, the two steps and Liquid. It differs for GLM
+(published 189 / 185), Muse (186 / 183) and SubQ (164), because it folds name variants differently.
+
+- **The live setup** (wider Marvel lists, maybe band from 0.50) gets 376 of all 402 designs right (93.5%): 120 of 136
+  Marvel and 256 of 266 others. It finds 973 of 995 characters, adds 23 wrong ones, and flags 95 designs. **Nine wrong
+  designs carried no flag.** This includes the tuning half, so it is not a clean held-out figure.
+- On the 141 checked designs alone it gets 119 right (84%). Those were picked because models missed them, so 84%
+  is not the everyday rate.
+- Every model had agreed with the old key on 60 of the checked designs. The team corrected 3 of them, so agreement
+  between models is not proof.
+- Most corrections were guest characters the key had missed. Some were rulings on a body part or prop shown alone.
+- **Limit:** 261 designs have still not been checked by a person. If they hold errors like those 3 in 60, the true
+  score is lower.
+
+**Decision:** keep Gemini Decision 2. Every suggestion stays confirmed by a person until accuracy reaches 95%.
+
 ## Evidence archive
+
+The licensing team's answers and the rescoring script are in
+`Dropbox/ai/bake-offs/popdam3/2026-12-24-character-picker-staff-rescore.zip`, SHA-256 starting `3597d670d05b9f55`.
+
 
 `Dropbox/ai/bake-offs/popdam3/2026-12-18-all-licensor-character-picker-r2.zip` (migrated from 1Password `vibe_coding` document `cbhdwanbxd5oqvd7yzf5gaeqji` on 2026-12-21). The 70-file zip has a SHA-256 starting `0e6de87c70c3d7b1`. It
 holds the harness, sample, lists, answer key, split, frozen settings and raw results. Integrity and digest

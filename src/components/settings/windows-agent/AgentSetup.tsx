@@ -1,17 +1,19 @@
 import { useState, useEffect, useRef } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { useAdminApi } from "@/hooks/useAdminApi";
+import { useAdminConfig, useConfigSave, type ReadyAdminConfig } from "@/hooks/useAdminConfig";
+import { ConfigLoadError } from "@/components/settings/ConfigLoadError";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import { Download, ListChecks, Check, Eye, EyeOff, Play, Timer, KeyRound, Save } from "lucide-react";
+import { Download, ListChecks, Eye, EyeOff, Play, Timer, KeyRound } from "lucide-react";
 import { CopyBtn } from "./shared";
 
 export function WindowsAgentDownload() {
   const { call } = useAdminApi();
-  const { data: buildData, isLoading } = useQuery({
+  const { data: buildData } = useQuery({
     queryKey: ["windows-latest-build"],
     queryFn: () => call("get-config", { keys: ["WINDOWS_LATEST_BUILD"] }),
   });
@@ -50,9 +52,97 @@ export function WindowsAgentDownload() {
 
 // ── Section 3: Install Token + Setup ────────────────────────────────
 
-export function WindowsAgentSetup({ onTokenGenerated }: { onTokenGenerated: () => void }) {
+const NAS_KEYS = {
+  WINDOWS_AGENT_NAS_HOST: "string",
+  WINDOWS_AGENT_NAS_SHARE: "string",
+  WINDOWS_AGENT_NAS_MOUNT_PATH: "string",
+  WINDOWS_AGENT_SG_NAS_MOUNT_PATH: "string",
+  WINDOWS_AGENT_NAS_USER: "string",
+  WINDOWS_AGENT_RENDER_CONCURRENCY: "string",
+} as const;
+
+/** Step 3 fields. They start from the loaded values, so they exist only after a successful load (#2183). */
+function NasAccessForm({ config, onSaved }: { config: ReadyAdminConfig<typeof NAS_KEYS>; onSaved: () => void }) {
+  // The fields are copied when the form opens, so every save is checked against that moment.
+  const save = useConfigSave(config, true);
+
+  const [nasHost, setNasHost] = useState((config.value("WINDOWS_AGENT_NAS_HOST") ?? "").replace(/^\\+/, ''));
+  const [nasShare, setNasShare] = useState((config.value("WINDOWS_AGENT_NAS_SHARE") ?? "").replace(/^\\+/, '').replace(/^\/+/, ''));
+  const [nasMountPath, setNasMountPath] = useState(config.value("WINDOWS_AGENT_NAS_MOUNT_PATH") ?? "");
+  const [sgNasMountPath, setSgNasMountPath] = useState(config.value("WINDOWS_AGENT_SG_NAS_MOUNT_PATH") ?? "");
+  const [nasUser, setNasUser] = useState(config.value("WINDOWS_AGENT_NAS_USER") ?? "");
+  const [renderConcurrency, setRenderConcurrency] = useState(config.value("WINDOWS_AGENT_RENDER_CONCURRENCY") || "6");
+
+  const saveMutation = useMutation({
+    mutationFn: () => {
+      const cleanHost = nasHost.replace(/^\\+/, '');
+      const cleanShare = nasShare.replace(/^\\+/, '').replace(/^\/+/, '');
+      return save({
+        WINDOWS_AGENT_NAS_HOST: cleanHost,
+        WINDOWS_AGENT_NAS_SHARE: cleanShare,
+        WINDOWS_AGENT_NAS_MOUNT_PATH: nasMountPath.trim().replace(/\\+$/, ''),
+        WINDOWS_AGENT_SG_NAS_MOUNT_PATH: sgNasMountPath.trim().replace(/\\+$/, ''),
+        WINDOWS_AGENT_NAS_USER: nasUser,
+        WINDOWS_AGENT_RENDER_CONCURRENCY: String(Math.min(32, Math.max(1, parseInt(renderConcurrency) || 6))),
+      });
+    },
+    onSuccess: () => {
+      toast.success("Windows Agent NAS config saved");
+      onSaved();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  return (
+    <>
+          <div className="space-y-1">
+            <label className="text-xs text-muted-foreground font-medium">NAS Host</label>
+            <Input placeholder="\\192.0.2.100" value={nasHost} onChange={(e) => setNasHost(e.target.value)} className="font-mono text-xs" />
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs text-muted-foreground font-medium">NAS Share</label>
+            <Input placeholder="\mac\Decor" value={nasShare} onChange={(e) => setNasShare(e.target.value)} className="font-mono text-xs" />
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs text-muted-foreground font-medium">NAS Mount Path <span className="text-muted-foreground/60">(optional)</span></label>
+            <Input placeholder="Z:\mac\Decor" value={nasMountPath} onChange={(e) => setNasMountPath(e.target.value)} className="font-mono text-xs" />
+            <p className="text-xs text-muted-foreground">If the NAS share is mapped to a drive letter (e.g. Z:), set it here. Sharp and Ghostscript cannot read UNC paths — a mapped drive is required for reliable rendering.</p>
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs text-muted-foreground font-medium">Style Guide NAS Mount Path <span className="text-muted-foreground/60">(optional)</span></label>
+            <Input placeholder="Y:\styleguides" value={sgNasMountPath} onChange={(e) => setSgNasMountPath(e.target.value)} className="font-mono text-xs" />
+            <p className="text-xs text-muted-foreground">Windows mount path for the style guide files (PopSG). Used to render PopSG thumbnails. If the style guide share is the same as the main NAS, leave blank — it falls back to NAS Mount Path.</p>
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs text-muted-foreground font-medium">Render Concurrency</label>
+            <Input
+              type="number"
+              min={1}
+              max={32}
+              placeholder="6"
+              value={renderConcurrency}
+              onChange={(e) => setRenderConcurrency(e.target.value)}
+              className="font-mono text-xs max-w-[120px]"
+            />
+            <p className="text-xs text-muted-foreground">Number of parallel render jobs (1–32). Default: 6.</p>
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs text-muted-foreground font-medium">NAS Username</label>
+            <Input placeholder="admin" value={nasUser} onChange={(e) => setNasUser(e.target.value)} className="font-mono text-xs" />
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs text-muted-foreground font-medium">NAS Password</label>
+            <p className="text-xs text-muted-foreground">Managed in the server Vault. Not editable here.</p>
+          </div>
+          <Button size="sm" onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending} title={saveMutation.isPending ? "Saving…" : undefined}>
+            Save NAS Settings
+          </Button>
+    </>
+  );
+}
+
+export function WindowsAgentSetup() {
   const { call } = useAdminApi();
-  const queryClient = useQueryClient();
 
   // ── Bootstrap Token ──
   const [token, setToken] = useState<string | null>(null);
@@ -66,7 +156,6 @@ export function WindowsAgentSetup({ onTokenGenerated }: { onTokenGenerated: () =
     onSuccess: (data) => {
       setToken(data.token);
       setExpiresAt(new Date(data.expires_at));
-      onTokenGenerated();
       toast.success("Install token generated");
     },
     onError: (e) => toast.error(e.message),
@@ -95,68 +184,8 @@ export function WindowsAgentSetup({ onTokenGenerated }: { onTokenGenerated: () =
   const seconds = timeLeft % 60;
 
   // ── NAS Config ──
-  const { data: configData } = useQuery({
-    queryKey: ["admin-config", "windows-agent-nas"],
-    queryFn: () => call("get-config", {
-      keys: [
-        "WINDOWS_AGENT_NAS_HOST",
-        "WINDOWS_AGENT_NAS_SHARE",
-        "WINDOWS_AGENT_NAS_MOUNT_PATH",
-        "WINDOWS_AGENT_SG_NAS_MOUNT_PATH",
-        "WINDOWS_AGENT_NAS_USER",
-        "WINDOWS_AGENT_RENDER_CONCURRENCY",
-      ],
-    }),
-  });
-
-  const getConfigVal = (key: string): string => {
-    const entry = configData?.config?.[key] as { value?: unknown } | string | undefined;
-    const val = typeof entry === "object" && entry !== null && "value" in entry ? entry.value : entry;
-    return typeof val === "string" ? val : "";
-  };
-
-  const [nasHost, setNasHost] = useState("");
-  const [nasShare, setNasShare] = useState("");
-  const [nasMountPath, setNasMountPath] = useState("");
-  const [sgNasMountPath, setSgNasMountPath] = useState("");
-  const [nasUser, setNasUser] = useState("");
-  const [renderConcurrency, setRenderConcurrency] = useState("6");
-  const [initialized, setInitialized] = useState(false);
-
-  useEffect(() => {
-    if (configData && !initialized) {
-      setNasHost(getConfigVal("WINDOWS_AGENT_NAS_HOST").replace(/^\\+/, ''));
-      setNasShare(getConfigVal("WINDOWS_AGENT_NAS_SHARE").replace(/^\\+/, '').replace(/^\/+/, ''));
-      setNasMountPath(getConfigVal("WINDOWS_AGENT_NAS_MOUNT_PATH"));
-      setSgNasMountPath(getConfigVal("WINDOWS_AGENT_SG_NAS_MOUNT_PATH"));
-      setNasUser(getConfigVal("WINDOWS_AGENT_NAS_USER"));
-      setRenderConcurrency(getConfigVal("WINDOWS_AGENT_RENDER_CONCURRENCY") || "6");
-      setInitialized(true);
-    }
-  }, [configData, initialized]);
-
-  const saveMutation = useMutation({
-    mutationFn: () => {
-      const cleanHost = nasHost.replace(/^\\+/, '');
-      const cleanShare = nasShare.replace(/^\\+/, '').replace(/^\/+/, '');
-      return call("set-config", {
-        entries: {
-          WINDOWS_AGENT_NAS_HOST: cleanHost,
-          WINDOWS_AGENT_NAS_SHARE: cleanShare,
-          WINDOWS_AGENT_NAS_MOUNT_PATH: nasMountPath.trim().replace(/\\+$/, ''),
-          WINDOWS_AGENT_SG_NAS_MOUNT_PATH: sgNasMountPath.trim().replace(/\\+$/, ''),
-          WINDOWS_AGENT_NAS_USER: nasUser,
-          WINDOWS_AGENT_RENDER_CONCURRENCY: String(Math.min(32, Math.max(1, parseInt(renderConcurrency) || 6))),
-        },
-      });
-    },
-    onSuccess: () => {
-      toast.success("Windows Agent NAS config saved");
-      queryClient.invalidateQueries({ queryKey: ["admin-config", "windows-agent-nas"] });
-      setInitialized(false);
-    },
-    onError: (e) => toast.error(e.message),
-  });
+  const nasConfig = useAdminConfig(NAS_KEYS, "windows-agent-nas");
+  const [nasFormKey, setNasFormKey] = useState(0);
 
   // ── Test Job ──
   const [testStatus, setTestStatus] = useState<"idle" | "sending" | "polling" | "success" | "error">("idle");
@@ -312,48 +341,11 @@ export function WindowsAgentSetup({ onTokenGenerated }: { onTokenGenerated: () =
             Configure the NAS network share that the Windows agent uses to access design files. These settings are delivered to the agent automatically.
           </p>
 
-          <div className="space-y-1">
-            <label className="text-xs text-muted-foreground font-medium">NAS Host</label>
-            <Input placeholder="\\192.0.2.100" value={nasHost} onChange={(e) => setNasHost(e.target.value)} className="font-mono text-xs" />
-          </div>
-          <div className="space-y-1">
-            <label className="text-xs text-muted-foreground font-medium">NAS Share</label>
-            <Input placeholder="\mac\Decor" value={nasShare} onChange={(e) => setNasShare(e.target.value)} className="font-mono text-xs" />
-          </div>
-          <div className="space-y-1">
-            <label className="text-xs text-muted-foreground font-medium">NAS Mount Path <span className="text-muted-foreground/60">(optional)</span></label>
-            <Input placeholder="Z:\mac\Decor" value={nasMountPath} onChange={(e) => setNasMountPath(e.target.value)} className="font-mono text-xs" />
-            <p className="text-xs text-muted-foreground">If the NAS share is mapped to a drive letter (e.g. Z:), set it here. Sharp and Ghostscript cannot read UNC paths — a mapped drive is required for reliable rendering.</p>
-          </div>
-          <div className="space-y-1">
-            <label className="text-xs text-muted-foreground font-medium">Style Guide NAS Mount Path <span className="text-muted-foreground/60">(optional)</span></label>
-            <Input placeholder="Y:\styleguides" value={sgNasMountPath} onChange={(e) => setSgNasMountPath(e.target.value)} className="font-mono text-xs" />
-            <p className="text-xs text-muted-foreground">Windows mount path for the style guide files (PopSG). Used to render PopSG thumbnails. If the style guide share is the same as the main NAS, leave blank — it falls back to NAS Mount Path.</p>
-          </div>
-          <div className="space-y-1">
-            <label className="text-xs text-muted-foreground font-medium">Render Concurrency</label>
-            <Input
-              type="number"
-              min={1}
-              max={32}
-              placeholder="6"
-              value={renderConcurrency}
-              onChange={(e) => setRenderConcurrency(e.target.value)}
-              className="font-mono text-xs max-w-[120px]"
-            />
-            <p className="text-xs text-muted-foreground">Number of parallel render jobs (1–32). Default: 6.</p>
-          </div>
-          <div className="space-y-1">
-            <label className="text-xs text-muted-foreground font-medium">NAS Username</label>
-            <Input placeholder="admin" value={nasUser} onChange={(e) => setNasUser(e.target.value)} className="font-mono text-xs" />
-          </div>
-          <div className="space-y-1">
-            <label className="text-xs text-muted-foreground font-medium">NAS Password</label>
-            <p className="text-xs text-muted-foreground">Managed in the server Vault. Not editable here.</p>
-          </div>
-          <Button size="sm" onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending} title={saveMutation.isPending ? "Saving…" : undefined}>
-            Save NAS Settings
-          </Button>
+          {nasConfig.status === "failed" && (
+            <ConfigLoadError what="the NAS settings" error={nasConfig.error} onRetry={nasConfig.retry} />
+          )}
+          {nasConfig.status === "loading" && <p className="text-sm text-muted-foreground">Loading...</p>}
+          {nasConfig.status === "ready" && <NasAccessForm key={`${nasConfig.generation}:${nasFormKey}`} config={nasConfig} onSaved={() => setNasFormKey((key) => key + 1)} />}
         </div>
 
         {/* Step 4: Verify */}

@@ -56,13 +56,15 @@ export function useAiSettingsData() {
     data: configData,
     isLoading: loadingConfig,
     error: configError,
+    refetch: refetchConfig,
   } = useQuery({
     queryKey: ["admin-config", ...CONFIG_KEYS],
+    meta: { showsOwnError: true },
     queryFn: () => call("get-config", { keys: [...CONFIG_KEYS] }),
     staleTime: 30_000,
   });
 
-  const cfg = configData?.config ?? {};
+  const cfg = useMemo(() => configData?.config ?? {}, [configData?.config]);
 
   const configuredKeys = useMemo(() => {
     const result: Record<AiModelKeyField, boolean> = {
@@ -211,6 +213,8 @@ export function useAiSettingsData() {
   // OpenAI models go straight to OpenAI unless this is explicitly "openrouter".
   const openAiDirect = String(unwrap(cfg.OPENAI_ROUTE) ?? "").toLowerCase() !== "openrouter";
 
+  const openAiRouteUpdatedAt = (cfg.OPENAI_ROUTE as { updated_at?: string | null } | undefined)?.updated_at ?? null;
+
   const refreshCatalog = useCallback(async () => {
     const toastId = toast.loading("Downloading latest model lists…");
     try {
@@ -226,6 +230,7 @@ export function useAiSettingsData() {
     configLoaded: !!configData,
     loadingConfig,
     configError,
+    retryConfig: refetchConfig,
     configuredKeys,
     savedModelPool,
     savedTaskModels,
@@ -233,6 +238,7 @@ export function useAiSettingsData() {
     savedPdfVisionModel,
     savedModelsJson,
     openAiDirect,
+    openAiRouteUpdatedAt,
     catalogModels,
     catalogWarning: visionCatalog?.warning ?? null,
     providerErrors: visionCatalog?.providerErrors ?? {},

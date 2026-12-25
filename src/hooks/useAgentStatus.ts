@@ -96,10 +96,32 @@ const DEFAULT_STATUS: AgentStatusInfo = {
   scanBlockedReason: "Loading agent status...",
 };
 
+// Name only the parts this hook reads: the whole `metadata` value carries each
+// agent's log and counter history (about 60 KB). A new field must be added here.
+// Use `->` (JSON), not `->>` (text): the stop flags must stay real booleans.
+const AGENT_STATUS_COLUMNS =
+  "id, agent_name, agent_type, last_heartbeat, " +
+  "last_error:metadata->last_error, last_counters:metadata->last_counters, " +
+  "force_stop:metadata->force_stop, scan_abort:metadata->scan_abort, " +
+  "last_history:metadata->counter_history->-1";
+
+interface AgentStatusRow {
+  id: string;
+  agent_name: string;
+  agent_type: string;
+  last_heartbeat: string | null;
+  last_error: unknown;
+  last_counters: unknown;
+  force_stop: unknown;
+  scan_abort: unknown;
+  last_history: unknown;
+}
+
 async function fetchAgentStatus(): Promise<AgentStatusInfo> {
   const { data, error } = await supabase
     .from("agent_registrations")
-    .select("id, agent_name, agent_type, last_heartbeat, metadata");
+    .select(AGENT_STATUS_COLUMNS)
+    .returns<AgentStatusRow[]>();
 
   if (error || !data) {
     return {
@@ -109,9 +131,7 @@ async function fetchAgentStatus(): Promise<AgentStatusInfo> {
   }
 
   const agents: AgentRecord[] = data.map((a) => {
-    const meta = (a.metadata ?? {}) as Record<string, unknown>;
-    const counterHistory = Array.isArray(meta.counter_history) ? meta.counter_history : [];
-    const lastEntry = counterHistory.length > 0 ? counterHistory[counterHistory.length - 1] : null;
+    const lastEntry = a.last_history as Record<string, unknown> | null;
 
     return {
       id: a.id,
@@ -119,12 +139,10 @@ async function fetchAgentStatus(): Promise<AgentStatusInfo> {
       agent_type: a.agent_type,
       last_heartbeat: a.last_heartbeat,
       isOnline: isOnline(a.last_heartbeat),
-      lastError: (meta.last_error as string) || null,
-      lastCounters: parseCounters(meta.last_counters) ?? parseCounters(lastEntry),
-      lastActivityAt: lastEntry && typeof (lastEntry as Record<string, unknown>).ts === "string"
-        ? (lastEntry as Record<string, unknown>).ts as string
-        : null,
-      forceStop: meta.force_stop === true || meta.scan_abort === true,
+      lastError: (a.last_error as string) || null,
+      lastCounters: parseCounters(a.last_counters) ?? parseCounters(lastEntry),
+      lastActivityAt: typeof lastEntry?.ts === "string" ? lastEntry.ts : null,
+      forceStop: a.force_stop === true || a.scan_abort === true,
     };
   });
 

@@ -114,15 +114,7 @@ Saving a provider key in Settings is sufficient for the worker; Railway fallback
 
 ### AI Model Configuration
 
-The worker reads `admin_config.AI_TASK_MODELS` for the model to use per task:
-
-```json
-{
-  "vision_tagging": "qwen/qwen3-vl-32b-instruct",
-  "text_classification": "anthropic/claude-3.5-haiku",
-  "pdf_extraction": "google/gemini-2.0-flash-001"
-}
-```
+Models are chosen only in the POP Admin Portal. See [Model rules](MODEL_RULES.md#where-models-are-chosen).
 
 These are OpenRouter model IDs, except `google-direct/<model>:batch`, which uses the direct Google Gemini Batch API (primary Image Tagging only). If the row is missing, the Railway worker falls back to `DEFAULT_VISION_MODEL = "qwen/qwen3-vl-32b-instruct"` for production Image Tagging. Configure via Settings → AI Models in the admin UI — the dropdowns are populated live from your OpenRouter account's guardrailed `/api/v1/models/user` list. Unavailable placeholder aliases with negative pricing are filtered out. Image Tagging and Vision Bake-Off use the same requirement: image input plus tool calling, OpenRouter `response_format` JSON-schema structured outputs, or JSON mode (`response_format: { "type": "json_object" }`) with app-side required-field validation.
 

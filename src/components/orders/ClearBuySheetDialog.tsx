@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
+import { nullableArg } from "@/lib/database-types";
 
 type Props = { open: boolean; onClose: () => void; onCleared: () => void };
 type ClearPreview = {
@@ -18,8 +19,8 @@ export function ClearBuySheetDialog({ open, onClose, onCleared }: Props) {
   const [busy, setBusy] = useState(false);
 
   const call = async (apply: boolean, importId?: string) => {
-    const { data, error: rpcError } = await (supabase.rpc as any)("clear_dam_buy_sheet_import", {
-      p_import_id: importId ?? null,
+    const { data, error: rpcError } = await supabase.rpc("clear_dam_buy_sheet_import", {
+      p_import_id: nullableArg(importId ?? null),
       p_apply: apply,
     });
     if (rpcError) throw rpcError;

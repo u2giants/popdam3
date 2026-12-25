@@ -26,6 +26,12 @@ test("anthropic-direct request maps system, base64 image and named tool", () => 
   assert.ok(!isAnthropicDirectModel("anthropic/claude-sonnet-5-5"));
 });
 
+test("the batch marker is not part of the model name sent to either endpoint", () => {
+  const request = { model: "anthropic-direct/claude-haiku-5-5:batch", messages: [{ role: "user" as const, content: "x" }] };
+  assert.equal(buildAnthropicDirectParams(request).model, "claude-haiku-5-5");
+  assert.equal(buildAnthropicDirectParams(request, "straitly").model, "claude-haiku-5-5");
+});
+
 test("json-only request tells Claude to answer with JSON", () => {
   const params = buildAnthropicDirectParams({ model: "anthropic-direct/claude-sonnet-5-5", messages: [{ role: "user", content: "x" }], response_format: { type: "json_object" } });
   assert.match(String(params.system), /single JSON object/);

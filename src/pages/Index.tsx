@@ -3,11 +3,11 @@ import SearchAccessNotice from "@/components/library/SearchAccessNotice";
 import { preloadSearchMode, searchAccessStatus } from "@/lib/dam-search";
 import { useState, useCallback, useMemo, useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useStyleGroups, useStyleGroupAssetCount, useStyleGroupCount, useUngroupedCount, useTotalAssetCount, type StyleGroup } from "@/hooks/useStyleGroups";
+import { useStyleGroups, useStyleGroupAssetCount, useStyleGroupCount, useUngroupedCount, useTotalAssetCount } from "@/hooks/useStyleGroups";
 import { isDamAccessDenied, resetLibrarySearchCaches, useAssets, useFilterOptions, useFilterCounts, useVisibilityDate, usePathFacets, useProductMaterials } from "@/hooks/useAssets";
 import { useDamCustomerFacets } from "@/hooks/useDamCustomers";
 import { defaultFilters, countActiveFilters, hasActiveFilters, type AssetFilters, type SortField, type SortDirection, type ViewMode, type LibraryMode } from "@/types/assets";
-import type { Asset, CardStyle } from "@/types/assets";
+import type { CardStyle } from "@/types/assets";
 import LibraryTopBar from "@/components/library/LibraryTopBar";
 import FilterSidebar from "@/components/library/FilterSidebar";
 import { SIDEBAR_DEFAULT_WIDTH } from "@/lib/filter-sidebar-width";
@@ -93,13 +93,15 @@ export default function LibraryPage() {
 
   // ── Data queries ────────────────────────────────────────────────
   const isGroupsMode = libraryMode === "groups";
-  const { data: visibilityDate } = useVisibilityDate();
-  const { data: sgData, isLoading: sgLoading, error: sgError } = useStyleGroups(filters, sortField, sortDirection, page, pageSize, visibilityDate, isGroupsMode, filtersOpen);
-  const { data: totalGroupCount, error: groupCountError } = useStyleGroupCount(filters, visibilityDate, !filters.search?.trim());
+  const { data: visibilityDate, isPending: datePending, error: dateError } = useVisibilityDate();
+  const dateReady = !datePending && !dateError;
+  const { data: sgData, isLoading: sgLoading, error: sgError } = useStyleGroups(filters, sortField, sortDirection, page, pageSize, visibilityDate, dateReady && isGroupsMode, filtersOpen);
+  const { data: totalGroupCount, error: groupCountError } = useStyleGroupCount(filters, visibilityDate, dateReady && !filters.search?.trim());
   const { data: ungroupedCount } = useUngroupedCount();
   const { data: totalAssets } = useTotalAssetCount();
-  const { data: assetData, isLoading: assetLoading, error: assetError } = useAssets(filters, sortField, sortDirection, page, visibilityDate, pageSize, !isGroupsMode, filtersOpen);
-  const { licensors, properties } = useFilterOptions(filters.licensorId);
+  const { data: assetData, isLoading: assetLoading, error: assetError } = useAssets(filters, sortField, sortDirection, page, visibilityDate, pageSize, dateReady && !isGroupsMode, filtersOpen);
+  // #2198: filter-list requests run only while the filter panel is open.
+  const { licensors, properties } = useFilterOptions(filters.licensorId, filtersOpen);
   const activeListData = isGroupsMode ? sgData : assetData;
   const searching = Boolean(filters.search.trim());
   // Hybrid summaries already contain the same full-filter, page-independent
@@ -118,14 +120,14 @@ export default function LibraryPage() {
   const facetCounts = (searching && (!activeListData || activeListError || facetsOmitted))
     || (searchFacets === undefined && independentFacetError)
     ? undefined : searchFacets ?? independentFacetCounts;
-  const { data: pathFacets } = usePathFacets(filters.customer);
-  const { data: materialOptions } = useProductMaterials();
-  const { data: damCustomerFacets } = useDamCustomerFacets();
+  const { data: pathFacets } = usePathFacets(filters.customer, filtersOpen);
+  const { data: materialOptions } = useProductMaterials(filtersOpen && !isGroupsMode);
+  const { data: damCustomerFacets } = useDamCustomerFacets(filtersOpen);
 
-  const groups = sgData?.groups ?? [];
-  const assets = assetData?.assets ?? [];
-  const isLoading = isGroupsMode ? sgLoading : assetLoading;
-  const activeQueryError = isGroupsMode ? sgError : assetError;
+  const groups = useMemo(() => sgData?.groups ?? [], [sgData?.groups]);
+  const assets = useMemo(() => assetData?.assets ?? [], [assetData?.assets]);
+  const isLoading = datePending || (isGroupsMode ? sgLoading : assetLoading);
+  const activeQueryError = dateError ?? activeListError;
   const activeFilterCount = countActiveFilters(filters);
   const hasLibraryFilters = hasActiveFilters(filters);
   const groupCount = sgData?.totalCount ?? totalGroupCount ?? 0;
@@ -183,6 +185,7 @@ export default function LibraryPage() {
 
   const handleRefresh = useCallback(() => {
     resetLibrarySearchCaches();
+    queryClient.invalidateQueries({ queryKey: ["visibility-date"] });
     queryClient.invalidateQueries({ queryKey: ["style-groups"] });
     queryClient.invalidateQueries({ queryKey: ["style-group-count"] });
     queryClient.invalidateQueries({ queryKey: ["style-group-asset-count"] });
@@ -196,7 +199,7 @@ export default function LibraryPage() {
     visibilityDate,
     // #1430: a hybrid search reports the exact whole-group file total itself; only
     // browsing and keyword search (no totalGroupFiles) still need this count.
-    isGroupsMode && hasLibraryFilters && (!searching || (sgData !== undefined && typeof sgData.totalGroupFiles !== "number")),
+    dateReady && isGroupsMode && hasLibraryFilters && (!searching || (sgData !== undefined && typeof sgData.totalGroupFiles !== "number")),
   );
   const reportedGroupFiles = searching && typeof sgData?.totalGroupFiles === "number" ? sgData.totalGroupFiles : undefined;
   // Keep the last reported total while the next search loads, so the header never flashes "0 files".

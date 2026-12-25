@@ -50,7 +50,7 @@ read-when: changing rich PDF extraction or its facets
 > a one-time cleanup of existing rows) so the Material facet doesn't split on casing.
 > **Pass 2 remaining:** ~19k eligible PDFs have no `pdf_text_samples.extracted_text` yet
 > — on-prem text extraction must run first, then re-run `rich-pdf-extract` (idempotent
-> via `source_text_sha256`). Model config: `admin_config.AI_TASK_MODELS.rich_pdf_extraction`
+> via `source_text_sha256`). Model config: POP Admin Portal feature `rich_pdf_extraction`
 > (the worker reads Claude models only; see `richPdfModelFromSetting`).
 
 This note records the 2026-07-09 discovery spike for scraping tech-pack and licensing-sheet PDFs into structured style data.
@@ -234,7 +234,7 @@ Enforced with a strict `json_schema` at the model layer.
   must order messages stable-prefix-first** (instructions+schema, then the
   variable PDF text last) to maximize cache hits. Key: the existing `deepseek`
   field in 1Password `ai-provider-api-keys` (confirmed present) — no new secret.
-  Store the model id in `admin_config.AI_TASK_MODELS.rich_pdf_extraction`.
+  Choose the model in the POP Admin Portal (feature `rich_pdf_extraction`).
 
 ### Worker + backfill
 - New bulk op `rich-pdf-extract` (operation-loop), resumable via keyset cursor

@@ -156,9 +156,11 @@ export function createBridgeCommandHandlers(ctx: BridgeCommandContext): CommandH
           const assets = (c.pdf_text_sample_assets as PdfSampleAsset[]) || [];
           flags.isSamplingPdfText = true;
           logger.info("PDF text sample requested via heartbeat", { count: assets.length });
-          ctx.runPdfTextSample(assets).finally(() => {
-            flags.isSamplingPdfText = false;
-          });
+          ctx.runPdfTextSample(assets)
+            .catch((e) => logger.error("PDF text sample failed", { command: "trigger_pdf_text_sample", error: (e as Error)?.message ?? String(e) }))
+            .finally(() => {
+              flags.isSamplingPdfText = false;
+            });
         }
       },
     },
@@ -172,6 +174,7 @@ export function createBridgeCommandHandlers(ctx: BridgeCommandContext): CommandH
             flags.isAiSentinelScanning = true;
             logger.info("AI sentinel scan batch requested via heartbeat", { count: assets.length });
             ctx.runAiSentinelScan(assets)
+              .catch((e) => logger.error("AI sentinel scan failed", { command: "trigger_ai_sentinel_scan", error: (e as Error)?.message ?? String(e) }))
               .finally(() => { flags.isAiSentinelScanning = false; });
           }
         }
@@ -215,9 +218,11 @@ export function createBridgeCommandHandlers(ctx: BridgeCommandContext): CommandH
         if (c.audit_compat_thumbnails && !flags.isAuditingCompatThumbnails) {
           flags.isAuditingCompatThumbnails = true;
           logger.info("Compat thumbnail audit requested via heartbeat");
-          ctx.runCompatAudit().finally(() => {
-            flags.isAuditingCompatThumbnails = false;
-          });
+          ctx.runCompatAudit()
+            .catch((e) => logger.error("Compat thumbnail audit failed", { command: "audit_compat_thumbnails", error: (e as Error)?.message ?? String(e) }))
+            .finally(() => {
+              flags.isAuditingCompatThumbnails = false;
+            });
         }
       },
     },
@@ -228,9 +233,11 @@ export function createBridgeCommandHandlers(ctx: BridgeCommandContext): CommandH
         if (c.audit_compat_preview && !flags.isPreviewingCompatThumbnails && !flags.isAuditingCompatThumbnails) {
           flags.isPreviewingCompatThumbnails = true;
           logger.info("Compat thumbnail preview requested via heartbeat");
-          ctx.runCompatAuditPreview().finally(() => {
-            flags.isPreviewingCompatThumbnails = false;
-          });
+          ctx.runCompatAuditPreview()
+            .catch((e) => logger.error("Compat thumbnail preview failed", { command: "audit_compat_preview", error: (e as Error)?.message ?? String(e) }))
+            .finally(() => {
+              flags.isPreviewingCompatThumbnails = false;
+            });
         }
       },
     },
@@ -243,9 +250,11 @@ export function createBridgeCommandHandlers(ctx: BridgeCommandContext): CommandH
           const styleGuideRoots = ctx.getStyleGuideRoots();
           const roots = styleGuideRoots.length > 0 ? styleGuideRoots : [];
           logger.info("Style guide crawl requested via heartbeat", { roots });
-          ctx.crawlStyleGuides(roots).finally(() => {
-            flags.isCrawlingStyleGuides = false;
-          });
+          ctx.crawlStyleGuides(roots)
+            .catch((e) => logger.error("Style guide crawl failed", { command: "trigger_style_guide_crawl", error: (e as Error)?.message ?? String(e) }))
+            .finally(() => {
+              flags.isCrawlingStyleGuides = false;
+            });
         }
       },
     },

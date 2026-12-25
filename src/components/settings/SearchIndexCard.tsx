@@ -19,6 +19,7 @@ interface Coverage {
 export function SearchIndexCard() {
   const op = usePersistentOperation("embed-dam-search");
   const coverage = useQuery({
+    meta: { showsOwnError: true },
     queryKey: ["dam-search-embedding-status"],
     queryFn: async () => {
       const { data, error } = await supabase.functions.invoke("dam-search-ai", { body: { action: "embedding-status" } });

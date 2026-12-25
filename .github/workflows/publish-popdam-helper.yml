@@ -49,7 +49,7 @@ jobs:
           restore-keys: electron-bin-win-
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
       - name: Build TypeScript + Vite
         run: npm run build
@@ -114,7 +114,7 @@ jobs:
           restore-keys: electron-mac-
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
       - name: Build TypeScript + Vite
         run: npm run build

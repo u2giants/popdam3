@@ -2,12 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { handleBulkAiTag, IMAGE_UNUSABLE_CATEGORY, type AiTagRpcClient } from "./ai-tagging.js";
 import type { OpState } from "../types.js";
-import { setSharedPopdamKeysForTests } from "../shared-ai-config.js";
+import { setCentralModelsForTests, setSharedPopdamKeysForTests } from "../shared-ai-config.js";
 // Provider keys come only from the central store; serve fixtures in its place.
 setSharedPopdamKeysForTests({ openrouter: "test-openrouter-key" });
 
-// Own file on purpose: getVisionModels() caches Settings per process, and these
-// tests need the durable (":batch") model from the stubbed admin_config.
+// These tests need a durable (":batch") model.
 const BATCH_MODEL = "test/vision-model:batch";
 const USABLE = "123e4567-e89b-42d3-a456-426614174000";
 const NO_THUMB = "223e4567-e89b-42d3-a456-426614174001";
@@ -33,6 +32,7 @@ function json(body: unknown): Response {
 
 function installFetch(posts: string[], settingsPin: () => string | null) {
   const original = globalThis.fetch;
+  setCentralModelsForTests({ vision_tagging: { primary: BATCH_MODEL, get providerPin() { return settingsPin(); } } });
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const method = (init?.method ?? "GET").toUpperCase();
@@ -40,9 +40,6 @@ function installFetch(posts: string[], settingsPin: () => string | null) {
     const accept = new Headers(init?.headers).get("accept") ?? "";
     const one = (row: unknown) => json(accept.includes("pgrst.object") ? row : (row ? [row] : []));
     if (url.includes("/rest/v1/admin_config")) {
-      if (url.includes("AI_TASK_MODELS")) {
-        return one({ value: { vision_tagging: BATCH_MODEL, vision_tagging_provider: settingsPin() } });
-      }
       if (url.includes("OPENROUTER_API_KEY")) return one({ value: "test-openrouter-key" });
       return one(null);
     }

@@ -34,7 +34,7 @@ function renderSetup() {
   return render(
     <StrictMode>
       <QueryClientProvider client={client}>
-        <WindowsAgentSetup onTokenGenerated={vi.fn()} />
+        <WindowsAgentSetup />
       </QueryClientProvider>
     </StrictMode>,
   );

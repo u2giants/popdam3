@@ -3,6 +3,8 @@ import test from "node:test";
 import { parallelTagRun, parallelModel, parallelTrialOrder } from "./ai-tag-parallel.js";
 import { handleBulkAiTag, settledPool } from "./ai-tagging.js";
 import { retryStatementTimeout } from "./ai-tagging.js";
+import { setCentralModelsForTests } from "../shared-ai-config.js";
+setCentralModelsForTests({ vision_tagging: { primary: "qwen/qwen3-vl-32b-instruct" } });
 const id = "123e4567-e89b-42d3-a456-426614174000";
 const setting = { run_id: "run", models: ["openai/gpt-6-luna", "qwen/qwen3.8-flash", "google/gemini-2.5-flash"], concurrency: 6 };
 test("parallel distribution is opt-in and limited to its exact explicit-ID run", () => {

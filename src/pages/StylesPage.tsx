@@ -1,7 +1,7 @@
 import { VendorStatisticsPanel } from "@/components/orders/VendorStatisticsPanel";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type InfiniteData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { CellValueChangedEvent, ColDef, ColumnState, DefaultMenuItem, GetContextMenuItemsParams, GridReadyEvent, MenuItemDef } from "ag-grid-community";
+import type { CellValueChangedEvent, ColDef, ColumnState, DefaultMenuItem, GetContextMenuItemsParams, GridReadyEvent, MenuItemDef, RowStyle } from "ag-grid-community";
 import { AllCommunityModule, ModuleRegistry } from "ag-grid-community";
 import { AllEnterpriseModule, LicenseManager } from "ag-grid-enterprise";
 import { AgGridReact } from "ag-grid-react";
@@ -35,6 +35,8 @@ import { DescriptionBuilderEditor, RowNumberCell, RowNumberHeader, RfqGroupCell 
 
 LicenseManager.setLicenseKey("");
 ModuleRegistry.registerModules([AllCommunityModule, AllEnterpriseModule]);
+const DELETE_ROW_MUTATION_KEY = ["style-row-delete"];
+
 export default function StylesPage() {
   const queryClient = useQueryClient();
   const { call: callAdminApi } = useAdminApi();
@@ -65,6 +67,7 @@ export default function StylesPage() {
 
   const active = configs.find((config) => config.name === activeSheet) ?? configs[0];
   const rowsQuery = useInfiniteQuery({
+    meta: { showsOwnError: true },
     queryKey: ["style-rows", active.name],
     initialPageParam: 0,
     queryFn: ({ pageParam }) => fetchRowsPage(active.name, pageParam),
@@ -74,6 +77,7 @@ export default function StylesPage() {
   });
   const countQuery = useQuery({ queryKey: ["style-row-count", active.name], queryFn: () => fetchCount(active.name) });
   const cellAuditQuery = useQuery({
+    meta: { showsOwnError: true },
     queryKey: ["style-cell-audit", auditCell?.row.id, auditCell?.column.letter],
     queryFn: () => fetchCellAuditLog(auditCell),
     enabled: Boolean(auditCell),
@@ -91,10 +95,10 @@ export default function StylesPage() {
     queryFn: () => fetchSavedViews(user?.id, active.name),
     enabled: Boolean(user?.id),
   });
-  const savedViews = savedViewsQuery.data ?? [];
+  const savedViews = useMemo(() => savedViewsQuery.data ?? [], [savedViewsQuery.data]);
   const activeView = savedViews.find((view) => view.id === activeViewId) ?? null;
   const rows = useMemo(() => flattenMasterDataPages(rowsQuery.data?.pages ?? []), [rowsQuery.data?.pages]);
-  const { fetchNextPage, hasNextPage, isFetchingNextPage, isFetchNextPageError } = rowsQuery;
+  const { fetchNextPage, hasNextPage, isFetchingNextPage } = rowsQuery;
 
   useEffect(() => {
     if (shouldAutoFetchMasterDataNextPage(Boolean(hasNextPage), isFetchingNextPage, rowsQuery.isError)) {
@@ -245,6 +249,7 @@ export default function StylesPage() {
     .map((candidate) => `${candidate.target_id}:${candidate.target_label}`)
     .join("|");
   const jevRankingQuery = useQuery({
+    meta: { showsOwnError: true },
     queryKey: ["style-candidates-jev", selectedReviewItem?.key, jevCandidateKey],
     queryFn: async () => await callAdminApi("rank-master-data-match-candidates", {
       field_key: selectedReviewItem!.fieldKey,
@@ -360,7 +365,8 @@ export default function StylesPage() {
     onError: (error) => toast.error("Could not add row", { description: error.message }),
   });
 
-  const deleteRow = useMutation({
+  const { mutate: deleteRow } = useMutation({
+    mutationKey: DELETE_ROW_MUTATION_KEY,
     mutationFn: async (row: StyleRow) => {
       const { data, error } = await (supabase as any).rpc("delete_style_tracker_rows", { p_row_ids: [row.id] });
       if (error) throw error;
@@ -381,12 +387,13 @@ export default function StylesPage() {
 
   const requestDeleteRow = useCallback(
     (row: StyleRow) => {
-      if (deleteRow.isPending) return;
+      // Ask the client, not this render: the grid keeps this callback for a long time.
+      if (queryClient.isMutating({ mutationKey: DELETE_ROW_MUTATION_KEY }) > 0) return;
       const sku = String(row.sku ?? "").trim();
       if (!confirm(`Delete this Master Data row${sku ? ` (${sku})` : ""}? This cannot be undone.`)) return;
-      deleteRow.mutate(row);
+      deleteRow(row);
     },
-    [deleteRow],
+    [deleteRow, queryClient],
   );
 
   const resolveCanonical = useMutation({
@@ -833,7 +840,7 @@ export default function StylesPage() {
         },
       })),
     ],
-    [active, isAdmin, customerOptionById, customerOptionsQuery.data, descriptionOptions, designerOptionKeys, designerOptionsQuery.data, factoryOptionsQuery.data, licensorOptionsQuery.data, packagingTypeOptionKeys, packagingTypeOptionsQuery.data, sizeOptionsQuery.data, depthOptionsQuery.data, depthLabels],
+    [active, isAdmin, customerOptionById, customerOptionsQuery.data, descriptionOptions, designerOptionKeys, designerOptionsQuery.data, factoryOptionsQuery.data, licensorOptionsQuery.data, packagingTypeOptionKeys, packagingTypeOptionsQuery.data, sizeOptionsQuery.data, depthOptionsQuery.data, depthLabels, requestDeleteRow],
   );
 
   const loadStatus = masterDataLoadStatus({
@@ -1239,7 +1246,7 @@ export default function StylesPage() {
               }
             }}
             getRowId={(params) => params.data.id}
-            getRowStyle={(params) => {
+            getRowStyle={(params): RowStyle | undefined => {
               if (normalizedGridSearch && params.data) {
                 if (params.data.id === currentMatchId) {
                   return { backgroundColor: "#fde68a", color: "#78350f", boxShadow: "inset 4px 0 #f59e0b, inset 0 0 0 2px #f59e0b" };
