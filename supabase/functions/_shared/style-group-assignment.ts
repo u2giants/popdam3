@@ -60,6 +60,19 @@ export function isStrayFile(fileSku: unknown, groupSku: string): boolean {
   return !file.startsWith(group) && !group.startsWith(file);
 }
 
+/**
+ * The item details a file supplies to its group. A file whose name has no item
+ * number (a room picture, an old artwork) knows none of them and must not blank
+ * the group's (#2512).
+ */
+export function itemDetailFields(skuFields: Record<string, unknown>): Record<string, unknown> {
+  if (!skuFields.sku) return {};
+  return Object.fromEntries(
+    ["division", "mg01", "mg02", "mg03", "size"].flatMap((kind) => [`${kind}_code`, `${kind}_name`])
+      .map((column) => [column, skuFields[column] ?? null]),
+  );
+}
+
 function sameValue(left: unknown, right: unknown): boolean {
   return (left ?? null) === (right ?? null);
 }
