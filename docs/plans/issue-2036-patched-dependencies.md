@@ -23,13 +23,28 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Recheck the list | ⬜ open | helper-ok | none yet |
-| 2 | Upgrade sharp in the bridge and Windows agents | ⬜ open | lead-only | none yet |
-| 3 | Upgrade undici in the worker | ⬜ open | helper-ok | none yet |
+| 1 | Recheck the list | ✅ done | helper-ok | December 24, 2026: totals unchanged; new advisories listed under "Recheck" |
+| 2 | Upgrade sharp in the bridge and Windows agents | 🟡 in progress | lead-only | Bridge: u2giants/popdam3#2303. Windows agent waits for the installer run of #2184 |
+| 3 | Upgrade undici in the worker | 🟡 in progress | helper-ok | u2giants/popdam3#2307 |
 | 4 | Refresh ws, form-data and fast-xml-parser | ⬜ open | helper-ok | none yet |
-| 5 | Move the website to React Router 7 | ⬜ open | lead-only | none yet |
+| 5 | Move the website to React Router 7 | 🟡 in progress | lead-only | u2giants/popdam3#2308; browser check in `docs/verification/issue-2036/` |
 | 6 | Upgrade the build and test tools | ⬜ open | helper-ok | none yet |
 | 7 | Prove it live | ⬜ open | lead-only | none yet |
+
+### Recheck (December 24, 2026)
+
+`npm audit` on `origin/main` at `7c228726` gives the same totals as section 5. What section 5 does not say:
+
+- The website already runs Vite 7, so Vite needs only a patch there.
+- New high advisories: `source-map-js` (GHSA-68fv-2mgg-jv7q, Windows agent) and `parse5` (GHSA-wp8c-jm64-5g84, website). Both are reached only through build and test tools.
+- `sharp` 0.35 refuses pictures with more than five colour channels unless `limitInputChannels` says otherwise. The Windows agent compresses TIFFs with spot colours, so that code must set it.
+- The bridge image is built with `npm install` and no lockfile. The versions in `package.json` decide what it contains, not the lockfile.
+- Release turns are agreed on #2053. Each application gets its own pull requests, because each is released separately.
+
+### Exceptions
+
+- `unzipper` through `exceljs`: see section 4.
+- The desktop helper (`apps/popdam-helper`): its Electron, Vite and packaging findings are proposed as a separate job and are not fixed here.
 
 ## 1. The goal
 
