@@ -115,10 +115,9 @@ Format check (run by CI on every push touching functions):
 deno fmt --check supabase/functions/
 ```
 
-Type check all deployed edge function entrypoints:
+Type check every edge function (run by an advisory CI check on every pull request touching functions; it must report nothing):
 ```bash
-/root/.deno/bin/deno check --config supabase/functions/deno.json \
-  supabase/functions/*/index.ts
+cd supabase/functions && deno check --frozen */index.ts
 ```
 
 Shared code lives in `supabase/functions/_shared/`. Both `admin-api` and `agent-api` are monolithic routers (all routes in one function) — see quirk #5 in [KNOWN_QUIRKS.md](KNOWN_QUIRKS.md).
