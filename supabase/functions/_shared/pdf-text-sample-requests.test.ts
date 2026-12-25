@@ -172,11 +172,48 @@ describe("a reset", () => {
     await agent("windows-render", "pdf-text-sample-progress", report(A, { error: "late" }));
     await complete("windows-render", A);
     expect(await screen()).toMatchObject({ status: "processing", progress: null });
-    expect(state.db.writes.filter((write) => write.name === "bulk_insert_pdf_text_samples")).toHaveLength(1);
+    expect(state.db.writes.filter((write) => write.name === "bulk_insert_pdf_text_samples")).toHaveLength(0);
     // The busy agent passed over B, so B is offered again.
     later(10);
     expect(await sampleFor("windows-render")).toEqual(command(B));
   });
+});
+
+it("late results for only some of the new request's files do not end it", async () => {
+  await ask(A);
+  await sampleFor("windows-render");
+  await admin("reset-pdf-text-sample");
+  later(1);
+  await admin("trigger-pdf-text-sample", { asset_ids: [A, B] });
+  await sampleFor("windows-render");
+  await complete("windows-render", A);
+  expect((await screen()).status).toBe("processing");
+  await agent("windows-render", "complete-pdf-text-sample", { results: [result(A), result(B)] });
+  expect(await screen()).toMatchObject({ status: "completed", count: 2 });
+});
+
+it("late results from an agent that lost the request are not stored", async () => {
+  await ask(A);
+  await sampleFor("windows-render");
+  later(10);
+  state.db.rows("admin_config").push({ key: "WINDOWS_RENDER_POLICY", value: { mode: "fallback_only" } });
+  expect(await sampleFor("bridge")).toEqual(command(A));
+  await complete("windows-render", A);
+  const stored = () => state.db.writes.filter((write) => write.name === "bulk_insert_pdf_text_samples").length;
+  expect([stored(), (await screen()).status]).toEqual([0, "processing"]);
+  await complete("bridge", A);
+  expect([stored(), (await screen()).status]).toEqual([1, "completed"]);
+});
+
+it("a reset of a request that just ended leaves the next one alone", async () => {
+  await ask(A);
+  later(1);
+  await ask(B);
+  await sampleFor("windows-render");
+  const { id } = await screen();
+  await complete("windows-render", A);
+  expect((await admin("reset-pdf-text-sample", { request_id: id })).status).toBe(200);
+  expect(await sampleFor("windows-render")).toEqual(command(B));
 });
 
 describe("the choice between the agents", () => {

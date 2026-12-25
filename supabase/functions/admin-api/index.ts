@@ -1316,6 +1316,7 @@ async function handleGetPdfTextSamples() {
   // A request waits until an agent takes it, so nothing is closed here. A reset one is not shown.
   const request = sampleRequest && sampleRequest.status !== "cancelled"
     ? {
+      id: sampleRequest.id,
       status: { waiting: "pending", taken: "processing", done: "completed", failed: "error" }[sampleRequest.status],
       mode: sampleRequest.payload.mode,
       requested_at: sampleRequest.created_at,
@@ -1792,8 +1793,9 @@ corsServe(async (req: Request) => {
         return await handleGetPdfTextSamples();
       case "reset-pdf-text-sample": {
         const db = serviceClient();
-        const request = await current(db, "PDF_TEXT_SAMPLE");
-        if (request) await cancel(db, request.id, "Reset by an administrator.");
+        // The request the screen shows, which may have ended since. Older open tabs do not name it.
+        const id = optionalString(body, "request_id") ?? (await current(db, "PDF_TEXT_SAMPLE"))?.id;
+        if (id) await cancel(db, id, "Reset by an administrator.");
         return json({ ok: true });
       }
 

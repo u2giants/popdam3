@@ -42,7 +42,7 @@ export default function PdfTextSamplesTab() {
   });
 
   const resetMutation = useMutation({
-    mutationFn: () => call("reset-pdf-text-sample"),
+    mutationFn: () => call("reset-pdf-text-sample", { request_id: request?.id }),
     onSuccess: () => {
       toast.success("PDF sample request reset");
       queryClient.invalidateQueries({ queryKey: ["pdf-text-samples"] });
