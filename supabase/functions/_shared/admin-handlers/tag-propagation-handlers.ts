@@ -13,7 +13,7 @@
  */
 
 import { rowOrThrow } from "../db-result.ts";
-import { serviceClient } from "../service-client.ts";
+import { asJson, orNull, typedServiceClient as serviceClient } from "../typed-client.ts";
 import { err, json } from "../http.ts";
 import { AUTHORITATIVE_TAG_MODEL, AUTHORITATIVE_TAG_SOURCE, authoritativeTagsAreCurrent, deriveAuthoritativeGroupTags } from "../tagging-metadata-policy.js";
 
@@ -82,8 +82,8 @@ async function refreshOneGroup(
     p_model: AUTHORITATIVE_TAG_MODEL,
     // The group's own summary is passed straight back; a refresh never invents,
     // rewrites, or blanks it.
-    p_description: group.group_ai_description,
-    p_tags: desired,
+    p_description: orNull(group.group_ai_description),
+    p_tags: asJson(desired),
     p_evidence_asset_ids: group.group_ai_evidence_asset_ids ?? [],
   });
   if (error) throw new Error(error.message);

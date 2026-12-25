@@ -1,6 +1,6 @@
 /** Admin-only "Older copies" actions (u2giants/popdam3#963). Logic: ../snapshot-requests.ts. */
 import { json } from "../http.ts";
-import { serviceClient } from "../service-client.ts";
+import { typedServiceClient as serviceClient } from "../typed-client.ts";
 import { getResult, requestSnapshotRestore, requestSnapshotVersions, RESTORE_RESULT_KEY, VERSIONS_RESULT_KEY } from "../snapshot-requests.ts";
 
 import { lookupSavedBy } from "../saved-by.ts";

@@ -10,7 +10,7 @@
 import { refreshStyleGroupCounts } from "../style-group-counts-refresh.ts";
 import { err, json } from "../http.ts";
 import { okOrThrow, rowOrThrow } from "../db-result.ts";
-import { serviceClient } from "../service-client.ts";
+import { typedServiceClient as serviceClient } from "../typed-client.ts";
 import { partitionStyleGroupsByOccupancy } from "../style-group-occupancy.ts";
 import { credentialsFromConfig, deleteSpacesObjects } from "../spaces-delete.ts";
 
