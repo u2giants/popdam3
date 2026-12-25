@@ -1097,7 +1097,11 @@ async function tagSingleAsset(assetId: string, force: boolean, parallelModel?: s
       }
       const provider = routed ? routed.provider
         : isMetaDirectModel(model) ? "meta" : isDirectGeminiBatchModel(model) ? "google" : "openrouter";
-      return { outcome: "failed", error: new CentralAiKeyUnavailableError(provider, await getCentralKeyStatus(provider)).message };
+      return {
+        outcome: "failed", error: new CentralAiKeyUnavailableError(provider, await getCentralKeyStatus(provider)).message,
+        // The stand-in failed before reaching any endpoint. Its backup may use another key.
+        ...(provider === "openrouter" && { _failedEndpoints: [] }),
+      };
     }
     const endpointsFailed = new Set<string>();
     for (let sameModelRetry = 0; sameModelRetry <= SAME_MODEL_STRUCTURED_RETRY_COUNT; sameModelRetry++) {
