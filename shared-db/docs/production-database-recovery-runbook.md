@@ -41,6 +41,10 @@ The backup holds the database only. These are **not** in it: 14 edge functions
 (source: `popcre/popdam3`, `supabase/functions`), stored files (5 objects), sign-in
 settings, API keys and project settings.
 
+Each production apply saves `production-restore-point.json` with its evidence: the
+time just before the change, the last applied migration, the newest restorable time
+and the gap in minutes. It is backup age, not a guaranteed restore point.
+
 ## Before any restore
 
 1. Write the exact time of the damage in EST on a new issue, with object names

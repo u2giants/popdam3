@@ -6,7 +6,7 @@ describe("Master Data Sample ETA column", () => {
     const path = await import("node:path");
     const source = (
       await Promise.all(
-        ["../pages/StylesPage.tsx", "../pages/styles/columns.ts"].map((file) => fs.readFile(path.resolve(__dirname, file), "utf8")),
+        ["../pages/styles/columnDefs.tsx", "../pages/styles/columns.ts"].map((file) => fs.readFile(path.resolve(__dirname, file), "utf8")),
       )
     ).join("\n");
 

@@ -31,18 +31,18 @@ Canonical production login/link flow:
 
 ```bash
 SUPABASE_ACCESS_TOKEN="$(op read 'op://vibe_coding/Supabase CLI Personal Access Token/SUPABASE_ACCESS_TOKEN')"
-supabase login --token "$SUPABASE_ACCESS_TOKEN"
+export SUPABASE_ACCESS_TOKEN && supabase login
 supabase projects list
 
-PROD_DB_PASSWORD="$(op read 'op://vibe_coding/Supabase DB Password - shared POP database/password')"
-supabase link --project-ref qsllyeztdwjgirsysgai --password "$PROD_DB_PASSWORD"
+SUPABASE_DB_PASSWORD="$(op read 'op://vibe_coding/Supabase DB Password - shared POP database/password')"
+export SUPABASE_DB_PASSWORD && supabase link --project-ref qsllyeztdwjgirsysgai
 supabase db push --dry-run
 ```
 
 Important gotchas from the 2026-07-08 PopDAM style-group repair:
 
 - Setting `SUPABASE_ACCESS_TOKEN=...` for one command may still leave the
-  installed CLI unauthorized. Run `supabase login --token ...` and verify with
+  installed CLI unauthorized. Run `supabase login` with it exported and verify with
   `supabase projects list` before deciding the PAT is bad.
 - A DB password that works through `supabase link --password` can look rejected
   if a child process reads an unexported shell variable. Export or pass the

@@ -118,3 +118,41 @@ test("a failed stall check never stops tagging", async () => {
   const { d } = deps({ alertIfStalled: async () => { throw new Error("mail down"); } });
   assert.deepEqual(await maybeQueueAutoTagging(d), ["ai-tag-new", "ai-tag-popsg"]);
 });
+
+// PopSG automatic runs ask only for files added in the last 14 days, and keep the last finished full pass (#2199).
+const DAY_MS = 24 * 60 * 60 * 1000;
+const popsgQueuedState = async (ops: Record<string, OpState>) => {
+  const { d, calls } = deps({}, ops);
+  await maybeQueueAutoTagging(d);
+  const state = calls.find(c => c.key === "ai-tag-popsg")?.state;
+  assert.ok(state, "the PopSG run was queued");
+  return state;
+};
+
+test("automatic PopSG run asks for the last 14 days and keeps the finished full pass (#2199)", async () => {
+  const now = 1_000_000_000_000;
+  const full_pass = { finished_at: new Date(now - DAY_MS).toISOString(), rule_version: "vision-v2" };
+  const state = await popsgQueuedState({ "ai-tag-popsg": { status: "completed", updated_at: new Date(0).toISOString(), progress: { full_pass } } });
+  assert.equal(state.params?.created_since, new Date(now - 14 * DAY_MS).toISOString());
+  assert.equal(state.params?.automatic, true);
+  assert.deepEqual(state.progress?.full_pass, full_pass);
+});
+
+test("automatic PopSG run has no window when the last full pass finished 8 days ago (#2199)", async () => {
+  const now = 1_000_000_000_000;
+  const full_pass = { finished_at: new Date(now - 8 * DAY_MS).toISOString(), rule_version: "vision-v2" };
+  const state = await popsgQueuedState({ "ai-tag-popsg": { status: "completed", updated_at: new Date(0).toISOString(), progress: { full_pass } } });
+  assert.equal(state.params?.created_since, undefined);
+});
+
+test("automatic PopSG run has no window when no full pass has ever finished (#2199)", async () => {
+  const state = await popsgQueuedState({ "ai-tag-popsg": { status: "completed", updated_at: new Date(0).toISOString() } });
+  assert.equal(state.params?.created_since, undefined);
+});
+
+test("automatic PopSG run has no window when the last full pass used an older rule version (#2199)", async () => {
+  const now = 1_000_000_000_000;
+  const full_pass = { finished_at: new Date(now - DAY_MS).toISOString(), rule_version: "vision-v1" };
+  const state = await popsgQueuedState({ "ai-tag-popsg": { status: "completed", updated_at: new Date(0).toISOString(), progress: { full_pass } } });
+  assert.equal(state.params?.created_since, undefined);
+});

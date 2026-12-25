@@ -188,6 +188,23 @@ describe("report-tiff-scan", () => {
   });
 });
 
+it("clearing a TIFF scan keeps the record of replaced files, also after a rescan (#2318)", async () => {
+  const row = (name: string, more: Record<string, unknown>) => ({ id: name, relative_path: `folder/${name}`, filename: name, new_file_size: null, ...more });
+  const db = database({
+    tiff_optimization_queue: [
+      row("scanned.tif", { status: "scanned" }),
+      row("left-alone.tif", { status: "failed", processed_at: "2026-12-24" }),
+      row("queued.tif", { status: "queued_process" }),
+      row("running.tif", { status: "processing" }),
+      row("replaced.tif", { status: "completed", new_file_size: 10, original_deleted: true }),
+    ],
+  });
+  await handleReportTiffScan({ session_id: "scan-2", files: [{ relative_path: "folder/replaced.tif", filename: "replaced.tif" }] });
+  expect((await handleClearTiffScan()).status).toBe(200);
+  expect(db.rows("tiff_optimization_queue").map((r) => r.filename)).toEqual(["running.tif", "replaced.tif"]);
+  expect(db.rows("tiff_optimization_queue")[1]).toMatchObject({ new_file_size: 10, original_deleted: true });
+});
+
 it("a purge is not done when the files left could not be counted", async () => {
   const db = database({ assets: [{ id: ASSET_ID, modified_at: "2000-01-01", is_deleted: false, style_group_id: null }] });
   const update = db.client.from;
