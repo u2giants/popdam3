@@ -9,10 +9,22 @@ import { followColdLion, followColdLionSql } from "./metadata-handlers.ts";
 
 const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
 const file = (n: number, over: Record<string, unknown> = {}) => ({
-  id: id(n), sku: "ABC12DYMM01", division_code: "CW001", licensor_id: "disney", property_id: "mickey", cl_division: "SP001", ...over,
+  id: id(n),
+  sku: "ABC12DYMM01",
+  division_code: "CW001",
+  licensor_id: "disney",
+  property_id: "mickey",
+  cl_division: "SP001",
+  ...over,
 });
 const coldLion = {
-  is_licensed: true, licensor_id: "disney", licensor_code: "DY", licensor_name: "D", property_id: "minnie", property_code: "ME", property_name: "M",
+  is_licensed: true,
+  licensor_id: "disney",
+  licensor_code: "DY",
+  licensor_name: "D",
+  property_id: "minnie",
+  property_code: "ME",
+  property_name: "M",
 };
 
 function run(files: unknown[], answer: unknown = coldLion, checked = files.length, writeError: { message: string } | null = null) {
