@@ -48,6 +48,14 @@
 //   reprocess-metadata + ai-tag-*: both write licensor_id, property_id,
 //   is_licensed, workflow_status on assets → last-writer-wins data races.
 //
+//   cleanup-mega-group-tags + ai-tag-*: tagging saves the tags first and
+//   ai_tagged_at last; in between, the cleanup takes the new tags for old
+//   copies and deletes them, and the file still ends up marked as tagged.
+//
+//   relink-orphaned-assets + rich-pdf-extract: the PDF job reads the file's
+//   group before its AI call and saves it afterwards, so a file linked in
+//   between keeps its result without a group.
+//
 //   erp-enrichment + reprocess-metadata / backfill-sku-names: all three write
 //   licensor/property code columns on assets and style_groups → data races.
 
@@ -64,6 +72,7 @@ export const OPERATIONS = {
       "propagate-group-tags",
       "ai-tag-group-profiles",
       "refresh-group-metadata",
+      "cleanup-mega-group-tags",
     ],
   },
   "ai-tag-new": {
@@ -78,6 +87,7 @@ export const OPERATIONS = {
       "propagate-group-tags",
       "ai-tag-group-profiles",
       "refresh-group-metadata",
+      "cleanup-mega-group-tags",
     ],
   },
   "ai-tag-all": {
@@ -92,6 +102,7 @@ export const OPERATIONS = {
       "propagate-group-tags",
       "ai-tag-group-profiles",
       "refresh-group-metadata",
+      "cleanup-mega-group-tags",
       "rebuild-image-vectors",
     ],
   },
@@ -107,6 +118,7 @@ export const OPERATIONS = {
       "propagate-group-tags",
       "ai-tag-group-profiles",
       "refresh-group-metadata",
+      "cleanup-mega-group-tags",
     ],
   },
   "ai-tag-parallel": {
@@ -125,6 +137,7 @@ export const OPERATIONS = {
       "propagate-group-tags",
       "ai-tag-group-profiles",
       "refresh-group-metadata",
+      "cleanup-mega-group-tags",
     ],
   },
   "ai-tag-group-profiles": {
@@ -253,17 +266,25 @@ export const OPERATIONS = {
     position: "row",
     // It deletes tags and picks them when it runs, so a later resume could delete tags added in between.
     resume: "never",
+    conflicts: [
+      "ai-tag-untagged",
+      "ai-tag-new",
+      "ai-tag-all",
+      "ai-tag-groups",
+      "ai-tag-parallel",
+    ],
   },
   "relink-orphaned-assets": {
     name: "Relink Orphaned Assets",
     lane: "style-groups",
     position: "row",
+    conflicts: ["rich-pdf-extract"],
   },
   "rich-pdf-extract": {
     name: "Rich PDF Extract",
     lane: "rich-pdf",
     position: "count",
-    conflicts: ["rebuild-style-groups"],
+    conflicts: ["rebuild-style-groups", "relink-orphaned-assets"],
   },
   "embed-dam-search": {
     name: "Embed DAM Search",
