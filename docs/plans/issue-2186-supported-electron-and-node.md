@@ -24,9 +24,9 @@ A fresh session starts at the first open row.
 | 1 | List what will break | ✅ done | lead-only | [list on the issue](https://github.com/u2giants/popdam3/issues/2186#issuecomment-8054600617) |
 | 2 | Check that staff computers are new enough | ✅ done | lead-only | Same comment. Windows unchanged; the one registered Mac never updates by itself, and its system version is unknown |
 | 3 | Upgrade and test | ✅ done | lead-only | [#2330](https://github.com/u2giants/popdam3/pull/2330), Electron 45.8.2, Helper 1.4.31, merged December 25, 2026 |
-| 4 | Replace Node 20 in the other workflows | ⬜ open | helper-ok | none yet |
-| 5 | Notice the next one in time | ⬜ open | helper-ok | none yet |
-| 6 | Prove it live | 🟡 Windows done | lead-only | Windows: installed 1.4.29 and 1.4.30 updated from the real release ([run](https://github.com/u2giants/popdam3/actions/runs/51732085278)). A real Mac: not before January 15, 2027 (owner decision, December 24, 2026) |
+| 4 | Replace Node 20 in the other workflows | ✅ done | helper-ok | [#2479](https://github.com/u2giants/popdam3/pull/2479) moved all three remaining workflows to Node 24 (`0f278b7ca`); zero Node 20 entries left in `.github/workflows/`; live runs on `main` recorded in the issue comments |
+| 5 | Notice the next one in time | ✅ done | helper-ok | `scripts/check-runtime-support.mjs`, `scripts/check-runtime-support.test.mjs` and `.github/workflows/check-runtime-support.yml` (weekly Monday check against `endoflife.date`, advisory); PR and live run recorded in the issue comments |
+| 6 | Prove it live | 🟡 Windows done | lead-only | Windows: installed 1.4.29 and 1.4.30 updated from the real release ([run](https://github.com/u2giants/popdam3/actions/runs/51732085278)); `popdam-helper-latest` serves 1.4.31 for Windows and both Mac DMGs. A real Mac: not before January 15, 2027 (owner decision, December 24, 2026) |
 
 - [ ] live proof
 
@@ -203,13 +203,13 @@ Source: endoflife.date, read December 24, 2026.
 
 **Done when:**
 
-- [ ] The released helper runs on a supported Electron version.
-- [ ] Sign-in, check-out, check-in and waiting uploads survive the update on Windows and Mac.
-- [ ] No workflow except the Windows agent's (issue 2184) uses Node 20.
-- [ ] The weekly check runs.
-- [ ] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
-- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
-- [ ] This STATUS table and any guide the change makes stale are updated.
+- [x] The released helper runs on a supported Electron version.
+- [ ] Sign-in, check-out, check-in and waiting uploads survive the update on Windows and Mac. (Windows done; real Mac snoozed until January 15, 2027.)
+- [x] No workflow except the Windows agent's (issue 2184) uses Node 20. (The Windows agent also moved to Node 24, so none use Node 20.)
+- [x] The weekly check runs. (Advised in `.github/workflows/check-runtime-support.yml`; live run recorded on the issue.)
+- [x] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
+- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue. (Pending real-Mac proof after January 15, 2027.)
+- [x] This STATUS table and any guide the change makes stale are updated.
 
 **Risks:** Staff could be signed out or an upload could stick. Step 6 tests both before the general release.
 
