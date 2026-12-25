@@ -30,7 +30,7 @@ export function readRepositoryRuntime() {
   const runtimeId = computeRuntimeId({
     nodeVersion,
     lock: JSON.parse(read("apps/windows-agent/package-lock.json")),
-    sources: ["index.ts", "package.json"].map((file) => read(`packages/path-filters/${file}`)),
+    sources: ["index.ts", "path-rules.generated.ts", "package.json"].map((file) => read(`packages/path-filters/${file}`)),
   });
   return { runtime_id: runtimeId, node_version: nodeVersion };
 }

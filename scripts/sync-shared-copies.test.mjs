@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { COPIES, findProblems, renderCopy, rulesModule } from "./sync-shared-copies.mjs";
 
 const copy = { from: "original.js", to: "copy.js" };
@@ -25,14 +25,14 @@ test("a missing original fails", () => {
   assert.deepEqual(problems({ "copy.js": good["copy.js"] }), ["original.js: the original is missing"]);
 });
 
-test("every copy says that it is generated", () => {
-  for (const { to } of COPIES) {
-    const text = readFileSync(new URL(`../${to}`, import.meta.url), "utf8");
-    assert.match(text, /^\/\/ GENERATED from \S+ by scripts\/sync-shared-copies\.mjs\. Do not edit\.\r?\n/, to);
-  }
+const inRepo = (path) => new URL(`../${path}`, import.meta.url);
+
+test("every committed copy matches its original", () => {
+  const read = (path) => (existsSync(inRepo(path)) ? readFileSync(inRepo(path), "utf8") : null);
+  assert.deepEqual(findProblems(COPIES, read), [], "Edit the original, then run: node scripts/sync-shared-copies.mjs");
 });
 
-const rulesText = readFileSync(new URL("../supabase/functions/_shared/path-rules.json", import.meta.url), "utf8");
+const rulesText = readFileSync(inRepo("supabase/functions/_shared/path-rules.json"), "utf8");
 
 test("path rules refuse an empty section", () => {
   assert.ok(rulesModule(rulesText));

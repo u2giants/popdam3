@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { shouldSkipFolder } from "../../packages/path-filters/index";
 import {
   EXCLUDED_FOLDERS, explainIngestion, IngestionRule, matchesImageRules, normalizeIngestionRules, takesAnyPdfInFolder, validateIngestionRuleValue,
 } from "./ingestion-rules";
@@ -7,15 +7,8 @@ import {
 const rule = (kind: IngestionRule["kind"], value: string, enabled = true): IngestionRule => ({ id: value, kind, value, enabled });
 
 describe("ingestion rules", () => {
-  it("keeps the edge copy identical to the agent copy", () => {
-    expect(readFileSync("supabase/functions/_shared/ingestion-rules.ts", "utf8").replace(/\r\n/g, "\n"))
-      .toBe(readFileSync("packages/agent-common/src/ingestion-rules.ts", "utf8").replace(/\r\n/g, "\n"));
-  });
-
-  it("keeps the displayed folder list identical to the path filter", () => {
-    const src = readFileSync("packages/path-filters/index.ts", "utf8").replace(/\r\n/g, "\n");
-    const block = src.match(/const BLOCKLIST = new Set\(\[([\s\S]*?)\]\)/)![1];
-    expect([...block.matchAll(/"([^"]+)"/g)].map((m) => m[1])).toEqual([...EXCLUDED_FOLDERS]);
+  it("shows only folders that the scanner really skips", () => {
+    for (const folder of EXCLUDED_FOLDERS) expect(shouldSkipFolder(folder), folder).toBe(true);
   });
 
   it("applies the built-in rules", () => {

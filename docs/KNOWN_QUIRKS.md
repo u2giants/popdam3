@@ -160,17 +160,21 @@ When you test with `execute_sql`, run any write in its own call: a later
 
 **What it looks like**: A missing npm package that should be installed.
 
-**Why**: This is a local monorepo package shared between the Bridge Agent, Windows Agent, and agent-api edge functions. It provides `shouldSkipPath()` — the canonical logic for filtering junk files (`.DS_Store`, `Thumbs.db`, `._*`) and excluded subdirectories.
+**Why**: This is a local package shared by the Bridge Agent and the Windows Agent. It decides which folders and junk files the agents skip. The server has its own small module, `supabase/functions/_shared/path-filters.ts`. Both take their names from the same data file (section 10).
+
+A change here alters the Windows agent's runtime fingerprint, so that release reaches the machine only through the installer (`docs/WINDOWS_AGENT_RUNBOOK.md`).
 
 ---
 
-## 10. Duplicate `JUNK_FILENAMES` Arrays
+## 10. Generated Copies of Shared Rules
 
-**In**: `supabase/functions/agent-api/index.ts`, `apps/bridge-agent/`, and `packages/path-filters/`
+**In**: files whose first line starts with `// GENERATED from`, in `packages/agent-common/src/`, `packages/path-filters/` and `supabase/functions/_shared/`
 
 **What it looks like**: Copy-paste code that should be deduplicated.
 
-**Why**: Known tech debt. Edge functions (Deno) can't import from Node.js packages, and the path-filters package is Node.js. The agent-api has its own copy because it needs to filter during ingest validation.
+**Why**: The programs are built separately, and some containers see only their own folder, so they cannot import one file. Every original is in `supabase/functions/_shared/`. Edit the original, then run `node scripts/sync-shared-copies.mjs`. A test compares every copy.
+
+**Folder and junk-file names** are all in `supabase/functions/_shared/path-rules.json`. It has separate sections because the programs grew apart over time, not by a decision: for example the agents scan a folder named `TEMP` and the server then refuses its files, while the agents skip `_old` and the server would accept it. `path-rules-contract.test.ts` records every such answer. Moving a name between sections adds or hides files, so it is a business choice.
 
 ---
 
@@ -647,12 +651,10 @@ server-side existence. No code fix was made in the docs-only follow-up.
 must never crawl, record, process, render, open, or modify it. This is permanent — do not
 "clean up" the skip entries.
 
-It is filtered in four places, which must stay in sync:
+It is listed in two data files, and both must keep it:
 
-- `supabase/functions/_shared/path-filters.ts` → `JUNK_FILENAMES` (canonical)
-- `apps/bridge-agent/src/style-guide-crawler.ts` → `SKIP_NAMES`
-- `apps/bridge-agent/src/scanner.ts` → `JUNK_FILENAMES`
-- `supabase/functions/_shared/admin-handlers/agent-handlers.ts` → `JUNK_FILENAMES`
+- `supabase/functions/_shared/path-rules.json` → `junkFiles.everyProgram`, used by the ingest gate, the render-queue clean-up and the PopDAM scanner
+- `apps/bridge-agent/src/sg-eligibility-contract.json` → `skipNames`, used by the PopSG style guide crawler
 
 **Why it was noticed:** it sat at the root of the `styleguides` share and surfaced as a
 *licensor* in PopSG tag reconciliation. That is because
