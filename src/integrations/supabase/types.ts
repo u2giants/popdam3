@@ -3085,6 +3085,10 @@ export type Database = {
         Returns: Json
       }
       import_paul_frank_catalog: { Args: { p_capture: Json }; Returns: Json }
+      import_publisher_character_roster: {
+        Args: { p_packet: Json }
+        Returns: Json
+      }
       import_sabr_catalog: { Args: { p_capture: Json }; Returns: Json }
       mg06_site_path: {
         Args: { p_licensor_site: string; p_property_id: string }
