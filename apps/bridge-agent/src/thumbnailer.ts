@@ -168,7 +168,7 @@ export async function isCompatAlertThumbnail(
   worker: Awaited<ReturnType<typeof createWorker>>,
 ): Promise<boolean> {
   try {
-    const resp = await fetch(thumbnailUrl);
+    const resp = await fetch(thumbnailUrl, { signal: AbortSignal.timeout(30_000) });
     if (!resp.ok) return false;
     const imgBuffer = Buffer.from(await resp.arrayBuffer());
 
