@@ -1,5 +1,5 @@
 import { err, json } from "../http.ts";
-import { serviceClient } from "../service-client.ts";
+import { typedServiceClient as serviceClient } from "../typed-client.ts";
 import { poolFromCentral } from "../central-pool.ts";
 import { modelPoolRefusal } from "../model-pool-core.ts";
 import { centralKeyError, loadCentralPopdamKeys } from "../shared-ai-config.ts";
