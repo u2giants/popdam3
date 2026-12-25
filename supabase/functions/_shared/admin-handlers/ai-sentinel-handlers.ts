@@ -143,7 +143,7 @@ export async function handleRunAiSentinelCleanup(body: Record<string, unknown>) 
   }
 
   // Live files still need cleanup even if a previous attempt wrote the log.
-  const assetIds = pending.map((r: { asset_id: string }) => r.asset_id);
+  const assetIds = pending.map((r) => r.asset_id as string);
   const [assetsRes, loggedRes] = await Promise.all([
     db.from("assets").select("id, filename, relative_path, thumbnail_url, style_group_id")
       .in("id", assetIds)
