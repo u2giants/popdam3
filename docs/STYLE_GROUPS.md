@@ -72,7 +72,7 @@ A list of groups that must last (a pilot cohort, a bug repro, saved `params.grou
 
 Each style group has one designated primary asset (`primary_asset_id`). It supplies the group's cover image.
 
-**A cover a person chose comes first** ([#2293](https://github.com/u2giants/popdam3/issues/2293)). "Set as cover" calls `set_style_group_cover`, which stores the file in `style_groups.chosen_cover_asset_id`. That file stays the cover while it is in the group and not deleted. After that, or when nobody chose, the automatic order below decides.
+**A cover a person chose comes first** ([owner ruling 2026-12-25](decisions/2026-12-25-a-chosen-cover-stays.md)). "Set as cover" calls `set_style_group_cover`, which stores the file in `style_groups.chosen_cover_asset_id`. That file stays the cover while it is in the group and not deleted. After that, or when nobody chose, the automatic order below decides.
 
 Every automatic path uses one database function, `refresh_style_group_primaries`: the nightly rebuild, Reconcile Stats, a finished render and a deleted file. Never pick a cover in application code.
 
