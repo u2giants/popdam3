@@ -342,7 +342,8 @@ async function loadFinishContext(client: ReturnType<typeof db>, asset: { id: str
   }
   let licensed = !!asset.licensor_id;
   if (asset.style_group_id) {
-    const { data } = await client.from("style_groups").select("is_licensed").eq("id", asset.style_group_id).maybeSingle();
+    const { data, error } = await client.from("style_groups").select("is_licensed").eq("id", asset.style_group_id).maybeSingle();
+    if (error) throw new CharacterCatalogDependencyError(error.code);
     if (typeof data?.is_licensed === "boolean") licensed = data.is_licensed;
   }
   const [sheet, customers, designerFirstNames] = await Promise.all([loadSheetFacts(client, asset), customerNames(client), knownDesignerFirstNames(client)]);
@@ -1051,7 +1052,8 @@ async function tagSingleAsset(assetId: string, force: boolean, parallelModel?: s
     logger.warn("ai-tag: thumbnail fetch error", { assetId, error: msg });
     if (msg.includes("Thumbnail fetch HTTP 403") || msg.includes("Thumbnail fetch HTTP 404")) {
       const status = msg.match(/HTTP (\d+)/)?.[1] ?? "unknown";
-      await client.from("assets").update({ thumbnail_error: `Thumbnail not found in storage (HTTP ${status})` }).eq("id", assetId);
+      const { error: markError } = await client.from("assets").update({ thumbnail_error: `Thumbnail not found in storage (HTTP ${status})` }).eq("id", assetId);
+      if (markError) logger.warn("ai-tag: missing thumbnail not marked", { assetId, code: markError.code });
       return { outcome: "visual_analysis_unavailable", error: `Thumbnail unavailable (HTTP ${status})` };
     }
     return { outcome: "failed", error: `Thumbnail fetch error: ${msg.slice(0, 200)}` };

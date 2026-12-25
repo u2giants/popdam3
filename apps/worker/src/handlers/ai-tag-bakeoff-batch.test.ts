@@ -140,3 +140,32 @@ test("a direct-only bake-off stores the Anthropic list-price estimate without an
   assert.equal(snapshot.completion_per_token, 0.0000005);
   assert.equal(Number(Number(saved.cost_usd).toFixed(8)), 0.0002);
 });
+
+for (const [name, table, method] of [
+  ["the answers it already has cannot be read", "ai_tag_bakeoff_results", "GET"],
+  ["the run cannot be marked running", "ai_tag_bakeoff_runs", "PATCH"],
+  ["the page picture cannot be read", "pdf_text_samples", "GET"],
+] as const) {
+  test(`a bake-off pays no model when ${name}`, async (t) => {
+    setSharedPopdamKeysForTests({ openrouter: "test-key" });
+    t.after(() => setSharedPopdamKeysForTests(null));
+    const modelCalls: string[] = [];
+    t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes(`/rest/v1/${table}`) && (init?.method ?? "GET") === method) {
+        return Response.json({ code: "57014", message: "row contents (secret-row)" }, { status: 500 });
+      }
+      if (url.includes("/ai_tag_bakeoff_runs") && init?.method !== "PATCH") {
+        return Response.json({ id: "run-1", model_a: "qwen/qwen3-vl-32b-instruct", asset_ids: ["a1"] });
+      }
+      if (url.includes("/rest/v1/assets")) return Response.json([{ id: "a1", filename: "f.png", relative_path: "x/f.png", thumbnail_url: "https://example.test/t.png" }]);
+      if (url.includes("chat/completions")) modelCalls.push(url);
+      return Response.json([]);
+    });
+    await assert.rejects(
+      handleAiTagBakeoff({ status: "running", cursor: 0, params: { run_id: "run-1" } } as unknown as OpState),
+      /^Error: Could not (read|save) .* \(database error 57014\)\.$/,
+    );
+    assert.deepEqual(modelCalls, []);
+  });
+}
