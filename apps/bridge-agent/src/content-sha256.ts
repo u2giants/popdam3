@@ -13,3 +13,16 @@ export async function computeContentSha256(filePath: string): Promise<string | n
   }
   return hash.digest("hex");
 }
+
+/**
+ * The full-content hash field for an ingest message. An unchanged file that Windows
+ * will render is not read here (#2197): leaving the field out keeps the stored hash.
+ */
+export async function contentHashForIngest(
+  filePath: string,
+  file: { unchanged: boolean; deferred: boolean },
+  compute = computeContentSha256,
+): Promise<{ content_sha256?: string | null }> {
+  if (file.unchanged && file.deferred) return {};
+  return { content_sha256: await compute(filePath) };
+}
