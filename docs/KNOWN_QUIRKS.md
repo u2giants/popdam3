@@ -63,7 +63,8 @@ automatically yet. Check the 403 in the API logs before debugging search code.
 
 The same check guards edge functions that use the service key, through
 `supabase/functions/_shared/dam-gate.ts` (#2035): the ordinary-user `admin-api`
-actions listed in `_shared/admin-action-access.ts`. It must be called with the
+actions listed in `_shared/admin-action-access.ts`, and every `helper-api`
+route except `GET /config` and the administrator-only force-discard. It must be called with the
 user's own token; with the service key it always says yes. 403 means no access,
 503 means the check itself failed.
 When you test with `execute_sql`, run any write in its own call: a later
