@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useEffect } from "react";
+import { useState, useCallback, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAdminApi } from "@/hooks/useAdminApi";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -16,6 +16,7 @@ import {
   Tooltip, TooltipContent, TooltipProvider, TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { ScanProgressPanel } from "./ScanProgressPanel";
+import { useAgentScanStatus, SCAN_STALE_AFTER_MS } from "./useAgentScanStatus";
 
 interface HygieneFinding {
   id: string;
@@ -92,7 +93,6 @@ export default function FileHygieneTab() {
   const queryClient = useQueryClient();
   const [filter, setFilter] = useState<"all" | "open" | "dismissed" | "resolved">("open");
   const [checkTypeFilter, setCheckTypeFilter] = useState<string>("all");
-  const [scanPending, setScanPending] = useState(false);
   const [sortField, setSortField] = useState<"relative_path" | "found_at" | "severity">("found_at");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
 
@@ -105,42 +105,8 @@ export default function FileHygieneTab() {
     }),
   });
 
-  // Poll for scan completion
-  const { data: scanReqData } = useQuery({
-    queryKey: ["hygiene-scan-request"],
-    queryFn: () => call("get-config", { keys: ["HYGIENE_SCAN_REQUEST"] }),
-    refetchInterval: scanPending ? 5000 : false,
-  });
-
-  const scanReqValue = (
-    scanReqData?.config?.HYGIENE_SCAN_REQUEST?.value ?? scanReqData?.config?.HYGIENE_SCAN_REQUEST
-  ) as { status?: string } | undefined;
-
-  const isAgentScanning = scanPending || scanReqValue?.status === "pending" || scanReqValue?.status === "claimed";
-
-  // scanPending is a local optimistic flag set when the user clicks Scan. Once
-  // the server reports a terminal status, clear it; otherwise the derived
-  // isAgentScanning can never become false and the tab polls forever.
-  const serverStatus = scanReqValue?.status;
-  useEffect(() => {
-    if (scanPending && serverStatus && serverStatus !== "pending" && serverStatus !== "claimed") {
-      setScanPending(false);
-    }
-  }, [scanPending, serverStatus]);
-
-  useEffect(() => {
-    if (isAgentScanning) {
-      setScanPending(true);
-      const interval = setInterval(() => {
-        refetch();
-        queryClient.invalidateQueries({ queryKey: ["hygiene-scan-request"] });
-      }, 5000);
-      return () => clearInterval(interval);
-    } else if (scanPending) {
-      setScanPending(false);
-      refetch();
-    }
-  }, [isAgentScanning]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { isScanning: isAgentScanning, value: scanReqValue, markStarted, refreshStatus } =
+    useAgentScanStatus("HYGIENE_SCAN_REQUEST", refetch);
 
   const summary = data?.summary || {};
 
@@ -178,8 +144,7 @@ export default function FileHygieneTab() {
     mutationFn: () => call("trigger-hygiene-scan", { check_types: ["ai_embedded_raster"] }),
     onSuccess: () => {
       toast.success("Hygiene scan triggered — Windows Agent will pick it up on next heartbeat (~30s)");
-      setScanPending(true);
-      queryClient.invalidateQueries({ queryKey: ["hygiene-scan-request"] });
+      markStarted();
     },
     onError: (e) => toast.error(e.message),
   });
@@ -188,7 +153,7 @@ export default function FileHygieneTab() {
     mutationFn: () => call("stop-hygiene-scan", {}),
     onSuccess: () => {
       toast.success("Stop signal sent — scan will halt on the next progress report");
-      queryClient.invalidateQueries({ queryKey: ["hygiene-scan-request"] });
+      refreshStatus();
     },
     onError: (e) => toast.error(e.message),
   });
@@ -266,10 +231,10 @@ export default function FileHygieneTab() {
         <CardContent>
           {/* Scan Progress Panel */}
           <ScanProgressPanel
-            scanRequest={scanReqValue as Record<string, unknown> | undefined}
+            scanRequest={scanReqValue}
             triggerPending={scanMutation.isPending}
             label="File Hygiene"
-            staleThresholdMs={10 * 60 * 1000}
+            staleThresholdMs={SCAN_STALE_AFTER_MS}
             onStop={() => stopMutation.mutate()}
             stopPending={stopMutation.isPending}
           />
