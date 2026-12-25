@@ -367,7 +367,10 @@ async function macReinstall([program, oldApp, newApp]) {
   };
   // Start as a Mac that never had the Helper.
   if (testProfile()) fs.rmSync(testProfile(), { recursive: true });
-  spawnSync("security", ["delete-generic-password", "-s", "POP DAM Helper Safe Storage"]);
+  for (const name of ["popdam-helper", "POP DAM Helper"]) {
+    const gone = spawnSync("security", ["delete-generic-password", "-s", `${name} Safe Storage`]).status === 0;
+    if (gone) say(`  removed the saved-password key "${name} Safe Storage"`);
+  }
   put(oldApp);
   await setUp();
   await openWithWindow();
