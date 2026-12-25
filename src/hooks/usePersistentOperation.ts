@@ -1,5 +1,10 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useCallback } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { useAdminApi } from "./useAdminApi";
+import {
+  bulkOperationsQuery, isBusy, POLL_IDLE_MS, pollInterval, useSaveBulkOperation, type BulkOperations,
+} from "./useBulkOperations";
 
 /**
  * Server-side persistent operation hook.
@@ -7,6 +12,7 @@ import { useAdminApi } from "./useAdminApi";
  * Operations are processed by the Railway worker (apps/worker), which polls
  * admin_config.BULK_OPERATIONS every 5 seconds. The UI just writes "running"
  * state and polls for progress — no client-side batch loops required.
+ * All cards share one read of the job record (useBulkOperations.ts).
  */
 
 export interface OperationProgress {
@@ -43,9 +49,9 @@ export interface OperationState {
   };
 }
 
-const CONFIG_KEY = "BULK_OPERATIONS"; // used for polling reads only
-const POLL_ACTIVE_MS = 3_000;
-const POLL_IDLE_MS = 30_000;
+export const STATUS_CHECK_FAILED_MESSAGE = "Could not check this job's status. Nothing was changed. Please try again.";
+
+const IDLE: OperationState = { status: "idle" };
 const AI_CURSOR_RE = /^ai1:\d+:[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const UUID_CURSOR_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const POPSG_CONSENSUS_CURSOR_RE = /^consensus:[A-Za-z0-9_-]+$/;
@@ -77,73 +83,40 @@ export function isResumableOperationCursor(operationKey: string, cursor: unknown
 
 export function usePersistentOperation(operationKey: string) {
   const { call } = useAdminApi();
-  const [state, setState] = useState<OperationState>({ status: "idle" });
-  const [isHydrating, setIsHydrating] = useState(true);
-  const consecutiveFailures = useRef(0);
-  const CONSECUTIVE_FAILURE_WARN_THRESHOLD = 3;
+  const queryClient = useQueryClient();
+  const saveOperation = useSaveBulkOperation();
 
-  // ── Poll for state updates ──────────────────────────────────────
-  useEffect(() => {
-    let mounted = true;
-    let timerId: ReturnType<typeof setTimeout>;
-    let currentStatus = "idle";
-    let firstPoll = true;
+  const select = useCallback((ops: BulkOperations) => ops[operationKey] ?? IDLE, [operationKey]);
+  const query = useQuery({
+    ...bulkOperationsQuery(call),
+    select,
+    refetchInterval: ({ state: { data } }) => pollInterval(isBusy(data?.[operationKey])),
+  });
+  const state = query.data ?? IDLE;
+  const isHydrating = !query.isFetched;
+  // Reading the time of the last answer redraws a running card on every answer,
+  // which keeps its elapsed time moving. Other cards redraw only when they change.
+  if (state.status === "running") void query.dataUpdatedAt;
 
-    const poll = async () => {
-      try {
-        const data = await call("get-config", { keys: [CONFIG_KEY] });
-        if (!mounted) return;
-        const ops = (
-          data?.config?.[CONFIG_KEY]?.value ?? data?.config?.[CONFIG_KEY]
-        ) as Record<string, OperationState> | undefined;
-        const saved = ops?.[operationKey];
-        if (saved) {
-          setState(saved);
-          currentStatus = saved.status;
-        } else {
-          setState({ status: "idle" });
-          currentStatus = "idle";
-        }
-        consecutiveFailures.current = 0;
-      } catch (e) {
-        consecutiveFailures.current += 1;
-        if (consecutiveFailures.current >= CONSECUTIVE_FAILURE_WARN_THRESHOLD) {
-          console.error(
-            `usePersistentOperation[${operationKey}]: ${consecutiveFailures.current} consecutive poll failures`,
-            e,
-          );
-        }
-      }
-
-      if (firstPoll) {
-        firstPoll = false;
-        if (mounted) setIsHydrating(false);
-      }
-
-      if (!mounted) return;
-      timerId = setTimeout(
-        poll,
-        currentStatus === "running" || currentStatus === "queued" ? POLL_ACTIVE_MS : POLL_IDLE_MS,
-      );
-    };
-
-    poll();
-    return () => {
-      mounted = false;
-      clearTimeout(timerId);
-    };
-  }, [operationKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  /**
+   * The state a button acts on. A tab that was hidden may hold an old one, and
+   * acting on it could start paid work twice, so an old answer is read again first.
+   */
+  const readCurrent = useCallback(async () => {
+    try {
+      const ops = await queryClient.fetchQuery({ ...bulkOperationsQuery(call), staleTime: POLL_IDLE_MS });
+      return select(ops);
+    } catch (e) {
+      toast.error(STATUS_CHECK_FAILED_MESSAGE);
+      throw e;
+    }
+  }, [call, queryClient, select]);
 
   // ── Atomic persist via update-bulk-op RPC ────────────────────────
   const persistState = useCallback(
-    async (opState: OperationState) => {
-      await call("update-bulk-op", {
-        op_key: operationKey,
-        op_state: opState,
-        expected_revision: opState.external_job ? opState.state_revision : undefined,
-      });
-    },
-    [call, operationKey],
+    (opState: OperationState) =>
+      saveOperation(operationKey, opState, opState.external_job ? opState.state_revision : undefined),
+    [saveOperation, operationKey],
   );
 
   // ── Start a server-side operation ───────────────────────────────
@@ -154,6 +127,7 @@ export function usePersistentOperation(operationKey: string) {
       initialProgress?: OperationProgress;
       forceRestart?: boolean;
     }) => {
+      const state = await readCurrent();
       // Allow force restart even when running
       if (state.status === "running" && !options?.forceRestart) return;
       if (options?.confirmMessage && !confirm(options.confirmMessage)) return;
@@ -180,9 +154,8 @@ export function usePersistentOperation(operationKey: string) {
         external_job: shouldResume ? state.external_job : undefined,
       };
       await persistState(running);
-      setState(running);
     },
-    [state, persistState, operationKey],
+    [readCurrent, persistState, operationKey],
   );
 
   // ── Add to Queue ────────────────────────────────────────────────
@@ -192,6 +165,7 @@ export function usePersistentOperation(operationKey: string) {
       initialProgress?: OperationProgress;
       forceRestart?: boolean;
     }) => {
+      const state = await readCurrent();
       const shouldResume =
         options?.forceRestart !== true &&
         (state.status === "interrupted" || state.status === "failed") &&
@@ -213,29 +187,25 @@ export function usePersistentOperation(operationKey: string) {
         external_job: shouldResume ? state.external_job : undefined,
       };
       await persistState(queued);
-      setState(queued);
     },
-    [state, persistState, operationKey],
+    [readCurrent, persistState, operationKey],
   );
 
   // ── Stop (mark as interrupted by user) ─────────────────────────
   const stop = useCallback(async () => {
     const interrupted: OperationState = {
-      ...state,
+      ...(await readCurrent()),
       status: "interrupted",
       interruption_reason_code: "user_stop",
       error: "Stopped by user",
       updated_at: new Date().toISOString(),
     };
     await persistState(interrupted);
-    setState(interrupted);
-  }, [state, persistState]);
+  }, [readCurrent, persistState]);
 
   // ── Reset to idle ───────────────────────────────────────────────
   const reset = useCallback(async () => {
-    const idle: OperationState = { status: "idle" };
-    await persistState(idle);
-    setState(idle);
+    await persistState(IDLE);
   }, [persistState]);
 
   const isActive = state.status === "running";
