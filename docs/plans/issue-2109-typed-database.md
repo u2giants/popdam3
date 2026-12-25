@@ -1,7 +1,7 @@
 ---
 summary: "Issue 2109 plan, architecture review rank 6 of 8. Check database calls against the real database. Read its STATUS first."
 kind: plan
-status: open
+status: done
 read-when: Implementing issue 2109, or changing the code its section 5 names
 ---
 
@@ -24,12 +24,12 @@ A fresh session starts at the first open row.
 | 1 | Describe the schemas the code uses | ✅ done | lead-only | [#2275](https://github.com/u2giants/popdam3/pull/2275) |
 | 2 | Switch on the website | ✅ done | helper-ok | [#2275](https://github.com/u2giants/popdam3/pull/2275), [live check](https://github.com/u2giants/popdam3/issues/2109#issuecomment-8057809343) |
 | 3 | Remove the casts in the website | ✅ done | helper-ok | [#2286](https://github.com/u2giants/popdam3/pull/2286), [#2287](https://github.com/u2giants/popdam3/pull/2287), [#2288](https://github.com/u2giants/popdam3/pull/2288), [#2309](https://github.com/u2giants/popdam3/pull/2309), [#2310](https://github.com/u2giants/popdam3/pull/2310), [#2404](https://github.com/u2giants/popdam3/pull/2404), [#2454](https://github.com/u2giants/popdam3/pull/2454); [live check of the last two parts](https://github.com/u2giants/popdam3/issues/2109#issuecomment-8068000296) |
-| 4 | Switch on the worker, in one pull request | 🟡 in progress | lead-only | 57 errors, not 125, after `core` and `api` joined the description. All are fixed in [#2476](https://github.com/u2giants/popdam3/pull/2476), live. Open: the first job that starts by itself on it |
-| 5 | Switch on the server functions | ✅ done | lead-only | 90 errors, [counted per folder](https://github.com/u2giants/popdam3/issues/2109#issuecomment-8071121114), none a real fault. All functions are typed and live since [#2561](https://github.com/u2giants/popdam3/pull/2561), December 25, 2026, 2:05 PM EST |
-| 6 | Keep it switched on | ✅ done | helper-ok | `eslint.config.js` warns about a database client without a type; `any` was already reported. A deliberate example gives the warnings, and no existing file does |
-| 7 | Prove it live | 🟡 in progress | lead-only | Website part of steps 1 to 3 [checked](https://github.com/u2giants/popdam3/issues/2109#issuecomment-8057809343); worker and server functions follow steps 4 and 5 |
+| 4 | Switch on the worker, in one pull request | ✅ done | lead-only | 57 errors, not 125, after `core` and `api` joined the description. Fixed in [#2476](https://github.com/u2giants/popdam3/pull/2476), the last line in [#2563](https://github.com/u2giants/popdam3/pull/2563). A job at 2:05 PM EST on December 25, 2026 read 11,660 rows and saved 13 on this code |
+| 5 | Switch on the server functions | ✅ done | lead-only | 90 errors, [counted per folder](https://github.com/u2giants/popdam3/issues/2109#issuecomment-8071121114), none a real fault. [#2561](https://github.com/u2giants/popdam3/pull/2561), then [#2569](https://github.com/u2giants/popdam3/pull/2569) for nine shared files that still took an unchecked client (one keeps unchecked filters, see `docs/architecture.md`). Live since December 25, 2026, 3:51 PM EST |
+| 6 | Keep it switched on | ✅ done | helper-ok | [#2565](https://github.com/u2giants/popdam3/pull/2565): a lint warning for a client without a type. [#2569](https://github.com/u2giants/popdam3/pull/2569): `scripts/check-db-columns.mjs` for the names the client's own types accept, such as a column in a filter. Both are advisory |
+| 7 | Prove it live | ✅ done | lead-only | [Final proof](https://github.com/u2giants/popdam3/issues/2109#issuecomment-8076192973): a misspelled column in each program, the running versions, and three screens |
 
-- [ ] live proof
+- [x] live proof
 
 ## 1. The goal
 
@@ -208,17 +208,17 @@ N/A: this changes how code is checked, not what it accepts. The one outside valu
 
 **Done when:**
 
-- [ ] Every database client in the website, worker and server functions uses the generated description.
-- [ ] A misspelled column fails the type check.
-- [ ] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
-- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
-- [ ] This STATUS table and any guide the change makes stale are updated.
+- [x] Every database client in the website, worker and server functions uses the generated description.
+- [x] A misspelled column fails the type check. (In a filter: the column check, because the client accepts it.)
+- [x] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
+- [x] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
+- [x] This STATUS table and any guide the change makes stale are updated.
 
 **Risks:** Low. A fix made only to please the compiler could change behavior, so tests are not edited in the same pull request.
 
 **Rollback:** Revert the pull request for that program.
 
-**Open questions:** How many errors the server functions have. Step 5 counts them first.
+**Open questions:** None. The server functions had 90 errors. `docs/architecture.md` says what the check does not cover.
 
 ## Lead launch prompt
 
