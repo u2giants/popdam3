@@ -49,6 +49,11 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "24"
+      - &old-installer
+        name: Keep the old installer from crashing on a computer without a Helper
+        # Installers up to 1.4.30 can crash while they work out the install folder
+        # (#2370). With the folder on record, as on staff computers, they skip that.
+        run: MSYS_NO_PATHCONV=1 reg add 'HKCU\Software\2f4f4e0b-3e51-5805-888b-d6e60c754985' /v InstallLocation /d "$LOCALAPPDATA\Programs\popdam-helper" /f
       - name: Let the published version update itself
         env:
           GH_TOKEN: ${{ github.token }}
@@ -87,6 +92,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release download "popdam-helper-v$OLD_VERSION" --repo "$GITHUB_REPOSITORY" --dir release-old -p latest.yml -p "*.exe"
+      - *old-installer
       - name: Test the self-update
         run: node scripts/installer-test.cjs update release-old release release-next ${{ matrix.part }}
 
