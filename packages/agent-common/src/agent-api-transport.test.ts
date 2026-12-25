@@ -27,12 +27,12 @@ function withMockedFetch(
 const json = (body: Record<string, unknown>, status = 200) =>
   new Response(JSON.stringify(body), { status });
 
-test("single-shot policy (Windows) does not retry 5xx and passes no signal when no timeout is given", async () => {
+test("single-shot policy (Windows) does not retry 5xx", async () => {
   const transport = createAgentApiTransport({
     getUrl: () => "https://fixture-agent-api",
     getKey: () => "fixture-key",
     maxAttempts: 1,
-    defaultTimeoutMs: undefined,
+    defaultTimeoutMs: 30_000,
   });
 
   await withMockedFetch(
@@ -40,27 +40,35 @@ test("single-shot policy (Windows) does not retry 5xx and passes no signal when 
     async (calls) => {
       await assert.rejects(transport.callApi("claim-render"), /returned 500/);
       assert.equal(calls.length, 1);
-      assert.equal(calls[0].init?.signal, undefined);
     },
   );
 });
 
-test("single-shot policy applies an AbortSignal only when the call site passes a timeout", async () => {
-  const transport = createAgentApiTransport({
-    getUrl: () => "https://fixture-agent-api",
-    getKey: () => "fixture-key",
-    maxAttempts: 1,
-    defaultTimeoutMs: undefined,
-  });
+test("a server that goes quiet is given up on, and the error says so in plain words", async () => {
+  const waitForAbort = (signal: AbortSignal | null | undefined, fail: (reason: unknown) => void) =>
+    signal?.addEventListener("abort", () => fail(signal.reason));
+  const neverAnswers = (_url: string, init?: RequestInit) =>
+    new Promise<Response>((_resolve, reject) => waitForAbort(init?.signal, reject));
+  const stopsAfterHeaders = (_url: string, init?: RequestInit) =>
+    new Response(new ReadableStream({ start: (c) => waitForAbort(init?.signal, (reason) => c.error(reason)) }));
 
-  await withMockedFetch(
-    () => json({ ok: true, job: null }),
-    async (calls) => {
-      await transport.callApi("claim-render", {}, 5_000);
-      assert.equal(calls.length, 1);
-      assert.ok(calls[0].init?.signal instanceof AbortSignal);
-    },
-  );
+  for (const server of [neverAnswers, stopsAfterHeaders]) {
+    for (const maxAttempts of [1, 2]) {
+      const transport = createAgentApiTransport({
+        getUrl: () => "https://fixture-agent-api",
+        getKey: () => "fixture-key",
+        maxAttempts,
+        defaultTimeoutMs: 20,
+        retryBaseDelayMs: 1,
+      });
+      await withMockedFetch(server, async (calls) => {
+        await assert.rejects(transport.callApi("heartbeat"), /agent-api heartbeat did not answer within 0\.02 seconds/);
+        assert.equal(calls.length, maxAttempts);
+        // A call site's own limit wins over the default.
+        await assert.rejects(transport.callApi("claim", {}, 10, 1), /within 0\.01 seconds/);
+      });
+    }
+  }
 });
 
 test("retry policy (bridge) retries 5xx with backoff until success", async () => {
@@ -155,6 +163,7 @@ test("network errors retry on the retry policy and propagate on the single-shot 
     getUrl: () => "https://fixture-agent-api",
     getKey: () => "fixture-key",
     maxAttempts: 1,
+    defaultTimeoutMs: 30_000,
   });
   await withMockedFetch(
     () => {

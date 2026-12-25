@@ -5,15 +5,36 @@ import type { CommandDeferral } from "./maintenance-lease";
  *
  * Transport (fetch + auth-failure backoff) lives in
  * packages/agent-common/src/agent-api-transport.ts. The Windows policy is
- * single-shot with an OPTIONAL timeout (no AbortSignal unless the call site
- * passes one); the bridge agent uses the same engine with 5 retries and a 30s
- * default timeout (#708). The endpoint functions below are Windows-specific.
+ * single-shot with a 30s limit, longer for the actions in SLOW_ACTION_LIMITS_MS
+ * (#2187); the bridge agent uses the same engine with 5 attempts (#708).
+ * The endpoint functions below are Windows-specific.
  */
 
 import { config } from "./config";
 import { logger } from "./common/logger.js";
 import { createAgentApiTransport } from "./common/agent-api-transport.js";
 import type { IndraStatus } from "./indra-provision";
+
+// ── Time limits (#2187) ─────────────────────────────────────────────
+// The slowest successful call measured over a day took 19s. These actions do
+// more work, or cost more to lose, than the default allows for.
+const DEFAULT_LIMIT_MS = 30_000;
+const SLOW_ACTION_LIMITS_MS: Record<string, number> = {
+  // Paid. The server gives up on the provider at 55s; never send it twice.
+  "transcribe-pdf-page": 60_000,
+  "transcribe-style-guide-pdf-page": 60_000,
+  // The TIFF queue has no lease: a claim whose answer is lost stays claimed.
+  "claim-tiff-job": 60_000,
+  "complete-tiff-job": 60_000,
+  "claim-pdf-backfill-batch": 60_000,
+  "claim-style-guide-pdf-text": 60_000,
+  "complete-style-guide-pdf-text": 60_000,
+  "complete-pdf-text-sample": 60_000,
+  "complete-factory-approval-form": 60_000,
+  "report-tiff-scan": 60_000,
+  "report-hygiene-findings": 60_000,
+  "complete-pdf-backfill-batch": 120_000,
+};
 
 // ── Auth-failure backoff (issue #141) ───────────────────────────────
 // A stale/revoked agent key is permanent until re-paired. Restarting or
@@ -22,7 +43,7 @@ const transport = createAgentApiTransport({
   getUrl: () => config.agentApiUrl,
   getKey: () => config.agentKey,
   maxAttempts: 1,
-  defaultTimeoutMs: undefined,
+  defaultTimeoutMs: DEFAULT_LIMIT_MS,
 });
 
 export function suggestedHeartbeatDelayMs(): number {
@@ -33,7 +54,9 @@ export function isAuthFailure(): boolean {
   return transport.isAuthFailure();
 }
 
-export const callApi = transport.callApi;
+export function callApi(action: string, payload: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
+  return transport.callApi(action, payload, SLOW_ACTION_LIMITS_MS[action]);
+}
 
 // ── Public API ───────────────────────────────────────────────
 
@@ -306,7 +329,7 @@ export async function transcribePdfPage(assetId: string, page: Buffer, model: st
     asset_id: assetId,
     model,
     image_base64: page.toString("base64"),
-  }, 60_000, 1);
+  });
   if (typeof data.text !== "string" || !data.text.trim()) throw new Error("PDF transcription returned no readable text");
   return data.text;
 }
@@ -317,7 +340,7 @@ export async function transcribeStyleGuidePdfPage(job: StyleGuidePdfTextJob, pag
     content_identity: job.content_identity,
     model,
     image_base64: page.toString("base64"),
-  }, 60_000);
+  });
   if (typeof data.text !== "string" || !data.text.trim()) throw new Error("PopSG PDF transcription returned no readable text");
   return data.text;
 }
@@ -369,6 +392,7 @@ export async function pair(
         pairing_code: pairingCode,
         agent_name: agentName,
       }),
+      signal: AbortSignal.timeout(DEFAULT_LIMIT_MS),
     });
   } catch (fetchErr) {
     const msg = (fetchErr as Error).message;
