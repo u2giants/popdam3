@@ -7,6 +7,8 @@
  * of item; public.resolve_coldlion_triage applies each decision.
  */
 
+import type { OrderListViewColumn } from "@/lib/database-types";
+
 export type TriageRow = {
   order_line_id: string;
   order_id: string;
@@ -40,7 +42,7 @@ export type TriageAction =
   | "link_google_line"
   | "keep_separate";
 
-export const TRIAGE_SELECT = [
+export const TRIAGE_SELECT = ([
   "order_line_id",
   "order_id",
   "production_order_number",
@@ -55,7 +57,7 @@ export const TRIAGE_SELECT = [
   "coldlion_source_id",
   "google_source_id",
   "line_voided_at",
-].join(",");
+] satisfies OrderListViewColumn[]).join(",");
 
 export const TRIAGE_KIND_LABEL: Record<TriageKind, string> = {
   quantity: "Quantity mismatch",
