@@ -89,6 +89,17 @@ describe("session refresh (#1396)", () => {
   });
 });
 
+it("retries the identical preparation once when its reply times out", async () => {
+  stored = { accessToken: jwt(3600), refreshToken: "r1" };
+  const { NO_ANSWER_MESSAGE } = await import("./http");
+  const { prepareCheckin } = await import("./damClient");
+  const params = { checkout_id: "co-1", snapshot_hash: "hash", snapshot_size: 9 };
+  const reply = { ok: true, checkout_id: "co-1", upload_instructions: { filename: "a.ai" } };
+  fetchMock.mockRejectedValueOnce(new Error(NO_ANSWER_MESSAGE)).mockResolvedValueOnce(json(200, reply));
+  expect(await prepareCheckin(params)).toEqual(reply);
+  expect(fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body))).toEqual([params, params]);
+});
+
 describe("damClient 401 retry (#1396)", () => {
   it("refreshes once and retries the call after a 401", async () => {
     stored = { accessToken: jwt(3600), refreshToken: "r1" };

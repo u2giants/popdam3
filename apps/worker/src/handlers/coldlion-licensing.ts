@@ -122,5 +122,13 @@ export async function catchUpFileSearchNames(store: SearchNameStore = liveStore,
   return result;
 }
 
-export const maybeFollowColdlion = backgroundCheck("coldlion-licensing", FOLLOW_MS, () => followColdlion());
+const followCheck = backgroundCheck("coldlion-licensing", FOLLOW_MS, () => followColdlion());
+
+/** Never starts between 12:00 and 2:30 AM in New York, the time of the nightly rebuild and its measurements. */
+export function maybeFollowColdlion(run?: () => Promise<unknown>, now = Date.now()): boolean {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "numeric", hourCycle: "h23" }).formatToParts(now);
+  const part = (type: string) => Number(parts.find((p) => p.type === type)?.value);
+  return part("hour") * 60 + part("minute") >= 150 && followCheck(run, now);
+}
+
 export const maybeRefreshFileSearchNames = backgroundCheck("file-search-names", SEARCH_MS, () => catchUpFileSearchNames());

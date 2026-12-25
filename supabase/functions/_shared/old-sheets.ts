@@ -5,6 +5,7 @@
  * neither does anything that would need a new style group.
  */
 import { extractSkuFolder } from "./style-grouping.ts";
+import type { TypedClient } from "./typed-client.ts";
 
 /** Same sheet names as FILENAME_LABELS in apps/worker/src/handlers/tag-finish.ts (test-enforced). */
 const SHEET_NAME = /(?:^|[^a-z0-9])(?:tech[ _-]?pack|licens\w*[ _-]?sheet|costing[ _-]?sheet)(?:[^a-z0-9]|$)/;
@@ -19,8 +20,7 @@ export function isBeforeScanCutoff(modifiedAt: string, scanMinDate: string | nul
   return new Date(modifiedAt).getTime() < new Date(scanMinDate).getTime();
 }
 
-// deno-lint-ignore no-explicit-any
-type StyleGroupLookup = { from(table: "style_groups"): any };
+type StyleGroupLookup = Pick<TypedClient, "from">;
 
 /** Keeps a list of SKUs well inside the request URL limit. */
 const SKUS_PER_LOOKUP = 200;
