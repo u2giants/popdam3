@@ -21,13 +21,21 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Record today's results | ⬜ open | helper-ok | none yet |
-| 2 | Move the lists into one data file | ⬜ open | lead-only | none yet |
+| 1 | Record today's results | 🔄 in review | helper-ok | `path-rules-contract.test.ts`, in the first pull request |
+| 2 | Move the lists into one data file | 🔄 server part in review | lead-only | agents follow in their own release |
 | 3 | Generate the copies | ⬜ open | helper-ok | none yet |
 | 4 | Replace the skipping tests | ⬜ open | helper-ok | none yet |
 | 5 | Prove it live | ⬜ open | lead-only | none yet |
 
 - [ ] live proof
+
+**Changes to the plan, December 24, 2026:**
+
+- The data file is `supabase/functions/_shared/path-rules.json`, so every original sits in one folder. Each program gets a generated `.ts` copy, which avoids JSON imports and packaging.
+- The contract test is in `supabase/functions/_shared/`. From `src/test/` it would pull server files into the website's type check.
+- `ingestion-rules.ts` holds one more copy of the agents' folder list, shown in Settings. It is included.
+- Since issue 2184, a change to `packages/path-filters` makes a Windows release need the installer. The agents' part is timed with that issue's installer run.
+- Order: server, worker, then agents.
 
 ## 1. The goal
 

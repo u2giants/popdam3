@@ -12,6 +12,7 @@ import { agentRecordFailure, changeAgentRecord, changeAllAgentRecords } from "..
 import { okOrThrow, rowOrThrow } from "../db-result.ts";
 import { generatePairingCode } from "../pairing-code.ts";
 import { shouldFlagWindowsRenderers } from "../agent-update-scope.ts";
+import { CLEANUP_JUNK_FILENAMES, isJunkFile } from "../path-filters.ts";
 
 /** Ids travel in the request address, which the server refuses above 8 KB (#998). */
 const ID_CHUNK = 100;
@@ -516,14 +517,6 @@ export async function handleClearCompletedJobs() {
 
 export async function handleClearJunkRenderJobs() {
   const db = serviceClient();
-  const JUNK_FILENAMES = new Set([
-    ".DS_Store",
-    ".localized",
-    "Thumbs.db",
-    "desktop.ini",
-    // PERMANENT — DO NOT REMOVE: canary file owned by another application.
-    "seafile-ignore.txt",
-  ]);
 
   const { data: jobs, error: fetchErr } = await db
     .from("render_queue")
@@ -552,9 +545,7 @@ export async function handleClearJunkRenderJobs() {
     .filter((job) => {
       const info = assetMap[job.asset_id];
       if (!info) return false;
-      const fn = info.filename;
-      const rp = info.relative_path;
-      return fn.startsWith("._") || fn.startsWith("~") || JUNK_FILENAMES.has(fn) || rp.includes("__MACOSX");
+      return isJunkFile(info.filename, info.relative_path, CLEANUP_JUNK_FILENAMES);
     })
     .map((job) => job.id);
 
