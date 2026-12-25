@@ -4,10 +4,19 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+    # The _shared files are rules built into the website; workflow-contracts.test.mjs names any that is missing.
     paths:
       - "src/**"
       - "supabase/functions/_shared/operation-policy.js"
       - "supabase/functions/_shared/operation-policy.d.ts"
+      - "supabase/functions/_shared/config-utils.ts"
+      - "supabase/functions/_shared/folder-rules/**"
+      - "supabase/functions/_shared/image-similarity-config.ts"
+      - "supabase/functions/_shared/ingestion-rules.ts"
+      - "supabase/functions/_shared/mg-lookup.ts"
+      - "supabase/functions/_shared/product-code.ts"
+      - "supabase/functions/_shared/search-access.ts"
+      - "supabase/functions/_shared/semantic-floor.ts"
       - "public/**"
       - "index.html"
       - "package.json"
