@@ -29,7 +29,7 @@ export interface CompleteCheckinDb {
 }
 
 export interface CompleteCheckinDeps<TDb extends CompleteCheckinDb = CompleteCheckinDb> {
-  getUserId: (req: Request) => Promise<string | null>;
+  requireDamCaller: (req: Request) => Promise<{ userId: string } | Response>;
   serviceClient: () => TDb;
   isCheckinVerificationEnabled: (db: TDb) => Promise<boolean>;
   now?: () => number;
@@ -54,7 +54,7 @@ export function makeCompleteCheckin<TDb extends CompleteCheckinDb = CompleteChec
   deps: CompleteCheckinDeps<TDb>,
 ): (req: Request) => Promise<Response> {
   const {
-    getUserId,
+    requireDamCaller,
     serviceClient,
     isCheckinVerificationEnabled,
     now = () => Date.now(),
@@ -65,8 +65,9 @@ export function makeCompleteCheckin<TDb extends CompleteCheckinDb = CompleteChec
   } = deps;
 
   return async function handleCompleteCheckin(req: Request): Promise<Response> {
-    const userId = await getUserId(req);
-    if (!userId) return err("Unauthorized", 401);
+    const caller = await requireDamCaller(req);
+    if (caller instanceof Response) return caller;
+    const { userId } = caller;
 
     const body = await req.json();
     const {

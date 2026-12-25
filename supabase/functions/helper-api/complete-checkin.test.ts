@@ -47,7 +47,7 @@ function makeDb(opts: Opts) {
 async function run(opts: Opts, body: Row) {
   const { db, tables, writes } = makeDb(opts);
   const handler = makeCompleteCheckin({
-    getUserId: async () => "u1",
+    requireDamCaller: async () => ({ userId: "u1" }),
     serviceClient: () => db,
     isCheckinVerificationEnabled: async () => opts.verification ?? false,
     now: () => opts.nowMs ?? 1_700_000_000_000,

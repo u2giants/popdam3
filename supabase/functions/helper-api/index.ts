@@ -13,13 +13,16 @@
  *   POST  /checkouts/discard        Helper or web — abandon a checkout
  *   POST  /checkouts/heartbeat      Helper — keep checkout alive, report status
  *   GET   /checkouts/open           Helper on startup — list user's active checkouts
+ *
+ * Every route needs PopDAM access (_shared/dam-gate.ts), except GET /config,
+ * which is public by design, and the administrator-only force-discard.
  */
 
 import { requireAdmin } from "../_shared/admin-auth.ts";
+import { requireDamCaller } from "../_shared/dam-gate.ts";
 import { okOrThrow, rowOrThrow } from "../_shared/db-result.ts";
 import { corsServe, err, json } from "../_shared/http.ts";
 import { serviceClient } from "../_shared/service-client.ts";
-import { createClient } from "../_shared/supabase-js.ts";
 import { makeCompleteCheckin } from "./complete-checkin.ts";
 
 // Stuck-check-in lifecycle timing (Seafile only). Both deadlines are measured
@@ -65,19 +68,6 @@ function rootMappingsFromScanRoots(scanRoots: unknown): Array<{ root_id: string;
 
 // ── Auth helpers ──────────────────────────────────────────────────────────────
 
-async function getUserId(req: Request): Promise<string | null> {
-  const auth = req.headers.get("Authorization");
-  if (!auth?.startsWith("Bearer ")) return null;
-  const token = auth.slice(7);
-  const client = createClient(
-    Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_ANON_KEY")!,
-  );
-  const { data: { user }, error } = await client.auth.getUser(token);
-  if (error || !user) return null;
-  return user.id;
-}
-
 function randomHex(bytes = 16): string {
   const arr = new Uint8Array(bytes);
   crypto.getRandomValues(arr);
@@ -87,8 +77,9 @@ function randomHex(bytes = 16): string {
 // ── Route handlers ────────────────────────────────────────────────────────────
 
 async function handleRegisterDevice(req: Request): Promise<Response> {
-  const userId = await getUserId(req);
-  if (!userId) return err("Unauthorized", 401);
+  const caller = await requireDamCaller(req);
+  if (caller instanceof Response) return caller;
+  const { userId } = caller;
 
   const body = await req.json();
   const { device_name, device_os, helper_version, device_id } = body;
@@ -188,8 +179,9 @@ async function handleGetConfig(_req: Request): Promise<Response> {
 }
 
 async function handleCreateToken(req: Request): Promise<Response> {
-  const userId = await getUserId(req);
-  if (!userId) return err("Unauthorized", 401);
+  const caller = await requireDamCaller(req);
+  if (caller instanceof Response) return caller;
+  const { userId } = caller;
 
   const body = await req.json();
   const { action, asset_id, checkout_id } = body;
@@ -255,8 +247,9 @@ async function handleCreateToken(req: Request): Promise<Response> {
 }
 
 async function handleStartCheckout(req: Request): Promise<Response> {
-  const userId = await getUserId(req);
-  if (!userId) return err("Unauthorized", 401);
+  const caller = await requireDamCaller(req);
+  if (caller instanceof Response) return caller;
+  const { userId } = caller;
 
   const body = await req.json();
   const { token, asset_id, device_id, helper_version, computer_id } = body;
@@ -399,8 +392,9 @@ async function readSynologyConfig(db: ReturnType<typeof serviceClient>): Promise
 }
 
 async function handlePrepareCheckin(req: Request): Promise<Response> {
-  const userId = await getUserId(req);
-  if (!userId) return err("Unauthorized", 401);
+  const caller = await requireDamCaller(req);
+  if (caller instanceof Response) return caller;
+  const { userId } = caller;
 
   const body = await req.json();
   const { checkout_id, snapshot_hash, snapshot_size } = body;
@@ -450,7 +444,7 @@ async function handlePrepareCheckin(req: Request): Promise<Response> {
 }
 
 const handleCompleteCheckin = makeCompleteCheckin({
-  getUserId,
+  requireDamCaller,
   serviceClient,
   isCheckinVerificationEnabled,
   json,
@@ -465,8 +459,9 @@ const handleCompleteCheckin = makeCompleteCheckin({
 // double-driven. Deadlines are intentionally NOT reset — re-drive gives the file
 // a fresh chance to land without extending the overall resolve ceiling.
 async function handleRedrive(req: Request): Promise<Response> {
-  const userId = await getUserId(req);
-  if (!userId) return err("Unauthorized", 401);
+  const caller = await requireDamCaller(req);
+  if (caller instanceof Response) return caller;
+  const { userId } = caller;
 
   const body = await req.json();
   const { checkout_id } = body;
@@ -518,8 +513,9 @@ async function handleRedrive(req: Request): Promise<Response> {
 // flagged state so verification gets a clean shot at the freshly-pushed file.
 // Deadlines are left as-is.
 async function handleRedriveComplete(req: Request): Promise<Response> {
-  const userId = await getUserId(req);
-  if (!userId) return err("Unauthorized", 401);
+  const caller = await requireDamCaller(req);
+  if (caller instanceof Response) return caller;
+  const { userId } = caller;
 
   const body = await req.json();
   const { checkout_id } = body;
@@ -556,8 +552,9 @@ async function handleRedriveComplete(req: Request): Promise<Response> {
 }
 
 async function handleDiscard(req: Request): Promise<Response> {
-  const userId = await getUserId(req);
-  if (!userId) return err("Unauthorized", 401);
+  const caller = await requireDamCaller(req);
+  if (caller instanceof Response) return caller;
+  const { userId } = caller;
 
   const body = await req.json();
   const { checkout_id } = body;
@@ -585,8 +582,9 @@ async function handleDiscard(req: Request): Promise<Response> {
 }
 
 async function handleHeartbeat(req: Request): Promise<Response> {
-  const userId = await getUserId(req);
-  if (!userId) return err("Unauthorized", 401);
+  const caller = await requireDamCaller(req);
+  if (caller instanceof Response) return caller;
+  const { userId } = caller;
 
   const body = await req.json();
   // hydration_bytes_done / hydration_bytes_total are accepted for forward-compat
@@ -633,8 +631,9 @@ async function handleHeartbeat(req: Request): Promise<Response> {
 }
 
 async function handleGetOpenCheckouts(req: Request): Promise<Response> {
-  const userId = await getUserId(req);
-  if (!userId) return err("Unauthorized", 401);
+  const caller = await requireDamCaller(req);
+  if (caller instanceof Response) return caller;
+  const { userId } = caller;
 
   const db = serviceClient();
 
