@@ -145,6 +145,7 @@ describe("requeueing files", () => {
       file_type: "psd",
       file_size: 40 * 1024 * 1024,
       thumbnail_url: "https://example.test/huge.jpg",
+      hires_url: "https://example.test/huge-hi.jpg",
       thumbnail_error: null,
     });
     const rightSized = file(3, {
@@ -153,6 +154,7 @@ describe("requeueing files", () => {
       file_type: "ai",
       file_size: 2 * 1024 * 1024,
       thumbnail_url: "https://example.test/small.jpg",
+      hires_url: "https://example.test/small-hi.jpg",
       thumbnail_error: null,
     });
     database({

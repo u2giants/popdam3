@@ -484,6 +484,7 @@ export async function handleSendTestRender() {
         .is("file_missing_at", null)
         .is("thumbnail_error", null)
         .not("thumbnail_url", "is", null)
+        .not("hires_url", "is", null)
         .in("file_type", [...TEST_RENDER_TYPES])
         .order("last_seen_at", { ascending: false })
         .range(from, to);
