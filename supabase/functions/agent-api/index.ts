@@ -2506,7 +2506,7 @@ async function handleCheckChanged(body: Record<string, unknown>) {
       lookupGroups.slice(gi, gi + LOOKUP_CONCURRENCY).map((paths) =>
         db
           .from("assets")
-          .select("relative_path, filename, modified_at, file_size, quick_hash, thumbnail_url, thumbnail_error, hires_url, width, height")
+          .select("relative_path, filename, created_at, modified_at, file_size, quick_hash, thumbnail_url, thumbnail_error, hires_url, width, height")
           .in("relative_path", paths)
           .eq("is_deleted", false)
       ),
@@ -2519,6 +2519,7 @@ async function handleCheckChanged(body: Record<string, unknown>) {
 
   // Build lookup map
   const existingMap = new Map<string, {
+    created_at: string;
     modified_at: string;
     filename: string | null;
     file_size: number | null;
@@ -2531,6 +2532,7 @@ async function handleCheckChanged(body: Record<string, unknown>) {
   }>();
   for (const asset of existingAssets) {
     existingMap.set(asset.relative_path, {
+      created_at: asset.created_at,
       modified_at: asset.modified_at,
       filename: asset.filename,
       file_size: asset.file_size,
@@ -2558,6 +2560,7 @@ async function handleCheckChanged(body: Record<string, unknown>) {
   // that predate the hi-res rendition. Only thumbnails that hit the 800px cap
   // (or whose size was never recorded) can have a larger source.
   const selectBackfill = createHiresBackfillSelector();
+  const backfillCandidates: Array<{ path: string; eligible: boolean; edited: boolean }> = [];
 
   for (const file of files) {
     const f = file as Record<string, unknown>;
@@ -2605,12 +2608,15 @@ async function handleCheckChanged(body: Record<string, unknown>) {
     ) {
       needsThumbnail.push(rp);
     } else {
-      const thumbnail = selectBackfill(existing, rp, f.hires_backfill_eligible !== false);
-      if (thumbnail) {
-        needsThumbnail.push(rp);
-        existingThumbnails.push(thumbnail);
-      }
+      backfillCandidates.push({ path: rp, eligible: f.hires_backfill_eligible !== false, edited: existing.modified_at > existing.created_at });
     }
+  }
+  // Files edited since they were added may show an old picture, so they go before the rest.
+  for (const { path, eligible } of [...backfillCandidates.filter((c) => c.edited), ...backfillCandidates.filter((c) => !c.edited)]) {
+    const thumbnail = selectBackfill(existingMap.get(path)!, path, eligible);
+    if (!thumbnail) continue;
+    needsThumbnail.push(path);
+    existingThumbnails.push(thumbnail);
   }
 
   // Sheets from before the scan cutoff that the bridge may still process (#2022).

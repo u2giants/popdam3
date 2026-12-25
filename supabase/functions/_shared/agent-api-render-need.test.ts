@@ -113,6 +113,14 @@ describe("which files are rendered", () => {
     expect(openJobs()).toHaveLength(1);
   });
 
+  it("picks files edited since they were added before the rest, within the allowance", async () => {
+    const paths = ["1", "2", "3", "4", "5"].map((n) => `x/${n}.ai`);
+    const db = database();
+    db.rows("assets").push(...paths.map((path, i) => file({ id: path, relative_path: path, modified_at: i === 4 ? EDITED : SAVED })));
+    const files = paths.map((path, i) => ({ relative_path: path, modified_at: i === 4 ? EDITED : SAVED, file_size: 10 }));
+    expect((await call("check-changed", { files })).needs_thumbnail).toEqual(["x/5.ai", "x/1.ai", "x/2.ai"]);
+  });
+
   it("(b) refuses a file that has both pictures", async () => {
     database(file(RENDERED));
     expect((await queue()).reason).toBe("already_has_thumbnail");
