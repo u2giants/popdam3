@@ -302,18 +302,17 @@ All admin API calls go through this hook which handles:
 
 ## 8. Authentication & Authorization
 
-There are four ways to log in. All paths produce a standard Supabase JWT — the rest of the app doesn't care which path was used.
+There are three ways to log in. All paths produce a standard Supabase JWT — the rest of the app doesn't care which path was used.
 
 | Path | Who uses it | Requires invitation? |
 |------|-------------|----------------------|
 | **Microsoft/Azure SSO** | Internal employees | No — Azure users are auto-provisioned |
 | **Google OAuth** | External collaborators | Yes |
 | **Email + password** | Anyone with an invite | Yes |
-| **Authentik SSO** (legacy, hidden) | Existing/backend compatibility | No — retained but hidden from login |
 
 Full details and the exact flow for each path are in `docs/AUTHENTICATION.md`.
 
-### Microsoft/Azure SSO — primary path
+### Microsoft/Azure SSO — the company single sign-on
 
 Employees use the "Continue with Microsoft" button. Supabase's built-in Azure provider creates the Supabase session. No invitation is needed for new Azure users.
 
@@ -325,9 +324,9 @@ Employees use the "Continue with Microsoft" button. Supabase's built-in Azure pr
 
 **New user provisioning:** When an Azure user logs in for the first time, `handle_new_user` detects `app_metadata.provider = 'azure'` and auto-assigns the `user` role without requiring an invitation (migration `20260608100936_allow_azure_company_sso_signup`).
 
-### Authentik SSO — legacy hidden path
+### Authentik SSO — mothballed
 
-Authentik was added on 2026-05-09 as the original company AD path. The backend flow remains in place, but the "Sign in with company account" button is hidden behind `SHOW_AUTHENTIK_SSO = false` in `src/pages/LoginPage.tsx` while Microsoft/Azure is primary.
+Authentik was the original company sign-in, added on 2026-05-09. The owner mothballed it until further notice on December 24, 2026; Microsoft 365 is the company single sign-on. The code is kept but off, and nobody turns it on without a new ruling from Albert. See `docs/AUTHENTICATION.md`, Path 2.
 
 ### Invitation-only paths
 
@@ -471,10 +470,9 @@ Uses a **configurable OpenRouter vision model** (Railway worker default:
 - Licensed/unlicensed determination
 
 Production tagging runs in the persistent Railway worker, not in the legacy
-`supabase/functions/ai-tag` edge function. The active model is read from
-`admin_config.AI_TASK_MODELS.vision_tagging` and cached for 60 seconds; an
-optional `vision_tagging_fallback` can be set there too. Change the active model
-in Settings → AI Models without redeploying. Eligible models must accept image
+`supabase/functions/ai-tag` edge function. The active model and its
+backup are chosen in the POP Admin Portal (Settings → AI Settings → Step 2) and
+take effect within 5 minutes, without redeploying. Eligible models must accept image
 input and return the same `tag_asset` contract through OpenRouter tools,
 JSON-schema structured outputs, or JSON mode. The worker validates that
 `tags`, `ai_description`, and `scene_description` exist before storing a result.

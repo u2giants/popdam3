@@ -1,5 +1,4 @@
 import { iconSetMaterial, themeQuartz } from "ag-grid-community";
-import { Star } from "lucide-react";
 import { type FieldKey, type SheetColumn } from "./types";
 
 export const MANUAL_CANDIDATE_LIMIT = 100;

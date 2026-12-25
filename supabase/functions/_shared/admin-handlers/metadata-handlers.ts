@@ -3,6 +3,7 @@
  */
 
 import { err, json } from "../http.ts";
+import { okOrThrow } from "../db-result.ts";
 import { serviceClient } from "../service-client.ts";
 import { parseSku } from "../sku-parser.ts";
 import { deriveMetadataFromPath } from "../metadata-derivation.ts";
@@ -38,6 +39,8 @@ export async function fillMissingLicensing(body: Record<string, unknown>, db: an
   if (body.after_id !== undefined && body.after_id !== null && body.after_id !== 0 && !after) {
     throw new Error("after_id must be a UUID");
   }
+  const createdAfter = typeof body.created_after === "string" ? body.created_after : null;
+  if (createdAfter && Number.isNaN(Date.parse(createdAfter))) throw new Error("created_after must be a date");
   const requested = typeof body.batch_size === "number" ? Math.floor(body.batch_size) : 200;
   const batchSize = Math.max(1, Math.min(requested, 200));
 
@@ -46,6 +49,7 @@ export async function fillMissingLicensing(body: Record<string, unknown>, db: an
     .eq("is_deleted", false)
     .eq("is_licensed", true)
     .is("licensor_id", null);
+  if (createdAfter) query = query.gte("created_at", createdAfter);
   if (after) query = query.gt("id", after);
   const { data: assets, error } = await query.order("id").limit(batchSize);
   if (error) throw new Error(error.message);
@@ -111,6 +115,7 @@ export async function handleReprocessAssetMetadata(body: Record<string, unknown>
   let grandTotal: number | null = null;
   if (offset === 0) {
     try {
+      // db-error-ok: the total is only shown as progress, and null means unknown.
       const { count } = await db
         .from("assets")
         .select("id", { count: "exact", head: true })
@@ -257,13 +262,13 @@ export async function handleBackfillSkuNames() {
       }
 
       if (Object.keys(updates).length > 0) {
-        await db.from("assets").update(updates).eq("id", asset.id);
-        updated++;
-
+        // Correcting the file removes it from needsBackfill on retry.
         if (asset.style_group_id) {
-          await db.from("style_groups").update(updates).eq("id", asset.style_group_id);
+          okOrThrow(await db.from("style_groups").update(updates).eq("id", asset.style_group_id), "the group");
           groupsUpdated++;
         }
+        okOrThrow(await db.from("assets").update(updates).eq("id", asset.id), "the file");
+        updated++;
       }
     }
   }

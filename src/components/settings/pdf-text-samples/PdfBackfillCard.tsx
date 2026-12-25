@@ -192,8 +192,8 @@ export function PdfBackfillCard() {
             {(status === "completed" || status === "error") && (
               <span>Finished: <span className="text-foreground">{formatDateTime(bf.completed_at ?? bf.last_batch_at)}</span></span>
             )}
-            {bf.last_batch_at && <span>Last batch: <span className="text-foreground">{formatDateTime(bf.last_batch_at)}</span></span>}
-            {bf.live_updated_at && <span>Last progress: <span className="text-foreground">{formatDateTime(bf.live_updated_at)}</span></span>}
+            {bf.last_batch_at ? <span>Last batch: <span className="text-foreground">{formatDateTime(bf.last_batch_at)}</span></span> : null}
+            {bf.live_updated_at ? <span>Last progress: <span className="text-foreground">{formatDateTime(bf.live_updated_at)}</span></span> : null}
             {agent?.last_heartbeat && <span>Agent heartbeat: <span className="text-foreground">{formatDateTime(agent.last_heartbeat)}</span></span>}
           </div>
         )}

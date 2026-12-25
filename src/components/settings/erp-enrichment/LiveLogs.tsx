@@ -24,7 +24,7 @@ export function ClassificationLiveLog({ active }: { active: boolean }) {
     const poll = async () => {
       // Only fetch meaningful recent classifications (not unclassifiable junk)
       const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("product_category_predictions")
         .select("id, external_id, predicted_category, confidence, status, created_at, input_context")
         .neq("status", "unclassifiable")
@@ -32,6 +32,8 @@ export function ClassificationLiveLog({ active }: { active: boolean }) {
         .order("created_at", { ascending: false })
         .limit(200);
 
+      // The rows already shown stay; the next poll tries again.
+      if (error) console.warn("live log not read:", error.code);
       if (cancelled || !data) return;
       setEntries(prev => {
         // Only update if data actually changed (prevent scroll resets)
@@ -137,13 +139,15 @@ export function EnrichmentApplyLiveLog({ active, startedAt }: { active: boolean;
     let cancelled = false;
 
     const poll = async () => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("erp_enrichment_log")
         .select("id, target_type, target_id, field_name, old_value, new_value, source, confidence, run_id, applied_at")
         .gte("applied_at", startedAt)
         .order("applied_at", { ascending: false })
         .limit(500);
 
+      // The rows already shown stay; the next poll tries again.
+      if (error) console.warn("live log not read:", error.code);
       if (cancelled || !data) return;
       setEntries(prev => {
         const newIds = data.map((r: any) => r.id).join(",");

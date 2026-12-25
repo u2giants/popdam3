@@ -116,6 +116,9 @@ export interface WindowsVersionInfo {
   last_update_check: string | null;
   updating: boolean;
   update_error: string | null;
+  runtime_id: string;
+  node_version: string;
+  installer_needed: boolean;
 }
 
 export async function heartbeat(
@@ -443,6 +446,7 @@ export interface LatestBuildInfo {
   checksum_sha256: string;
   release_notes?: string;
   published_at?: string;
+  runtime_id?: string | null;
 }
 
 export async function getLatestBuild(): Promise<LatestBuildInfo> {
@@ -452,7 +456,7 @@ export async function getLatestBuild(): Promise<LatestBuildInfo> {
 
 export interface UpdateStatusPayload {
   agent_id: string;
-  status: "restarting" | "completed" | "failed" | "rolled_back";
+  status: "restarting" | "completed" | "failed" | "rolled_back" | "installer_required";
   old_version: string;
   new_version: string;
   error?: string;

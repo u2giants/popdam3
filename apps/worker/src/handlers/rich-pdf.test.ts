@@ -14,9 +14,10 @@ import {
   richPdfRequestParams,
   RICH_PDF_MODEL,
 } from "./rich-pdf.js";
-import { setSharedPopdamKeysForTests } from "../shared-ai-config.js";
+import { setCentralModelsForTests, setSharedPopdamKeysForTests } from "../shared-ai-config.js";
 // Provider keys come only from the central store; serve fixtures in its place.
 setSharedPopdamKeysForTests({ meta: "fixture-meta-key", anthropic: "test" });
+setCentralModelsForTests({ rich_pdf_extraction: { primary: "meta-direct/sample-meta-model" } });
 
 test("system prompt is stable and carries the schema + json instruction", () => {
   const a = buildRichPdfSystemPrompt();
@@ -188,7 +189,6 @@ test("handleRichPdfExtract routes meta-direct/* through Meta Responses API", asy
       case "/rest/v1/admin_config": {
         const keyFilter = url.searchParams.get("key") ?? "";
         if (keyFilter.includes("RICH_PDF_PENDING_BATCH")) return Response.json(null);
-        if (keyFilter.includes("AI_TASK_MODELS")) return Response.json({ value: { rich_pdf_extraction: "meta-direct/sample-meta-model" } });
         if (keyFilter.includes("META_API_KEY")) return Response.json({ value: "fixture-meta-key" });
         return Response.json(null);
       }

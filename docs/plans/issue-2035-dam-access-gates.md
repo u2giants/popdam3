@@ -1,7 +1,7 @@
 ---
 summary: Issue 2035 plan, medium severity security finding. Check PopDAM access, not just sign-in, on file and tag services. Read its STATUS first.
 kind: plan
-status: open
+status: done
 read-when: Implementing issue 2035, or changing the code its section 5 names
 ---
 
@@ -23,12 +23,12 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Confirm access rows and map the callers | ⬜ open | lead-only | none yet |
-| 2 | Add one shared gate | ⬜ open | lead-only | none yet |
-| 3 | Use the gate in helper-api | ⬜ open | helper-ok | none yet |
-| 4 | Use the gate in image-similarity and check job ownership | ⬜ open | lead-only | none yet |
-| 5 | Use the gate for ordinary-user admin-api actions | ⬜ open | lead-only | none yet |
-| 6 | Prove it live | ⬜ open | lead-only | none yet |
+| 1 | Confirm access rows and map the callers | ✅ done | lead-only | December 24, 2026: all 36 active company accounts pass, none is locked out. PopSG screens use none of the services in scope, so every action requires PopDAM access. The oldest helper in use (1.4.11) shows a refusal and does not retry it. |
+| 2 | Add one shared gate | ✅ done | lead-only | `_shared/dam-gate.ts` and `dam-gate.test.ts` |
+| 3 | Use the gate in helper-api | ✅ done | helper-ok | Live December 24, 2026, 7:05 PM EST ([#2229](https://github.com/u2giants/popdam3/pull/2229)): ten routes gated, `GET /config` left open; `helper-api/dam-access.test.ts` |
+| 4 | Use the gate in image-similarity and check job ownership | ✅ done | lead-only | Live December 24, 2026, 7:31 PM EST ([#2232](https://github.com/u2giants/popdam3/pull/2232)): database change popcre/shared-db#8253 (the job records its creator); `image-similarity/dam-access.test.ts` |
+| 5 | Use the gate for ordinary-user admin-api actions | ✅ done | lead-only | Live December 24, 2026, 6:51 PM EST ([#2173](https://github.com/u2giants/popdam3/pull/2173)): the eleven actions in `admin-action-access.ts` answer 403 without PopDAM access; employee, viewer and administrator reads and tagging still work |
+| 6 | Prove it live | ✅ done | lead-only | [Live proof](https://github.com/u2giants/popdam3/issues/2035#issuecomment-8050958960), December 24, 2026, 7:33 PM EST |
 
 ## 1. The goal
 
@@ -89,10 +89,12 @@ The risk in fixing it is a person missing the newer access row. They would lose 
 - `require_dam_access` is the one test, called with the user's token.
 - A refusal is 403 with a clear message; a failure to check is 503 and never lets the person through.
 - Search spelling stays open.
+- A picture-search job with no recorded creator (queued before creators were recorded) is hidden from everyone with the same 404, because nobody may see another person's job. Such jobs are purged daily, and the person only has to search again.
+- The refusal message tells the person to sign in with their company account or ask an administrator.
 
 **Open, for the implementer to decide:**
 
-- Whether any listed action is used by PopSG screens. If so, that action accepts either PopDAM or style-guide access; step 1 records which.
+- Whether any listed action is used by PopSG screens. **Answered December 24, 2026: none is.** All eleven actions require PopDAM access, so no "signed in only" level remains.
 
 ## 9. The plan
 
@@ -190,11 +192,11 @@ The risk in fixing it is a person missing the newer access row. They would lose 
 
 **Done when:**
 
-- [ ] No service in scope answers a signed-in account that lacks access.
-- [ ] The open point about ordinary-user actions in issue 468 is answered with a link here.
-- [ ] Tests in section 10 are added and CI is green on the pull request, which is committed, pushed and merged through the normal path.
-- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
-- [ ] This STATUS table and any guide the change makes stale are updated.
+- [x] No service in scope answers a signed-in account that lacks access.
+- [x] The open point about ordinary-user actions in issue 468 is answered with a link here.
+- [x] Tests in section 10 are added and CI is green on the pull request, which is committed, pushed and merged through the normal path.
+- [x] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
+- [x] This STATUS table and any guide the change makes stale are updated.
 
 **Risks:** An employee without the newer row would lose check-out. Step 1 prevents this and step 6 proves it.
 

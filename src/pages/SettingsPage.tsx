@@ -1,8 +1,9 @@
 import { useState, useEffect, useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Settings as SettingsIcon, Users } from "lucide-react";
+import { Settings as SettingsIcon } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
+import { AdminCheckError } from "@/components/AdminCheckError";
 import { formatDateTime } from "@/lib/format-date";
 import { canManagePackagingTypes } from "@/lib/packaging-types";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -44,7 +45,7 @@ function parseAiSettingsSubTab(value: string | null): AiSettingsSubTab {
 
 export default function SettingsPage() {
   const { user, loading: authLoading } = useAuth();
-  const { isAdmin, isRealAdmin, isLoading: isAdminLoading } = useIsAdmin();
+  const { isAdmin, isRealAdmin, isLoading: isAdminLoading, isError: isAdminError, retry: retryAdminCheck } = useIsAdmin();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = searchParams.get("tab") || "general";
   const canManagePackagingTypeSettings = canManagePackagingTypes(user?.email, isRealAdmin);
@@ -95,10 +96,10 @@ export default function SettingsPage() {
   }, [handleTabChange, setSearchParams]);
 
   useEffect(() => {
-    if (activeTab === "reference-data" && !canManagePackagingTypeSettings && !authLoading && !isAdminLoading) {
+    if (activeTab === "reference-data" && !canManagePackagingTypeSettings && !authLoading && !isAdminLoading && !isAdminError) {
       handleTabChange("general");
     }
-  }, [activeTab, authLoading, canManagePackagingTypeSettings, handleTabChange, isAdminLoading]);
+  }, [activeTab, authLoading, canManagePackagingTypeSettings, handleTabChange, isAdminError, isAdminLoading]);
 
   const settingsContainerClass = activeTab === "processing" && processingSubTab === "ai-bakeoff"
     ? "w-full max-w-none px-4 sm:px-6 lg:px-8 py-8 space-y-6"
@@ -118,6 +119,8 @@ export default function SettingsPage() {
           </span>
         </div>
       </div>
+
+      {isAdminError && <AdminCheckError onRetry={retryAdminCheck} />}
 
       <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-4">
         <TabsList className="flex-wrap h-auto gap-1">

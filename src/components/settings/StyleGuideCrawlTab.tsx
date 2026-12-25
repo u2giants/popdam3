@@ -16,8 +16,9 @@ export default function StyleGuideCrawlTab() {
   const queryClient = useQueryClient();
 
   // Crawl status
-  const { data } = useQuery({
+  const { data, error: statusError } = useQuery({
     queryKey: ["style-guide-crawl-status"],
+    meta: { showsOwnError: true },
     queryFn: () => call("get-style-guide-crawl-status"),
     refetchInterval: 5_000,
   });
@@ -101,7 +102,9 @@ export default function StyleGuideCrawlTab() {
           {/* Status */}
           <div className="flex items-center gap-2 text-sm">
             <span className="text-muted-foreground">Status:</span>
-            {!status || status === "completed" ? (
+            {!data ? (
+              <span>—</span>
+            ) : !status || status === "completed" ? (
               <Badge variant="outline" className="gap-1 text-[hsl(var(--success))]">
                 <CheckCircle2 className="h-3 w-3" /> Idle
               </Badge>
@@ -117,11 +120,13 @@ export default function StyleGuideCrawlTab() {
             )}
           </div>
 
-          {status === "failed" && request?.error && (
+          {statusError && <p role="alert" className="text-xs text-destructive">Could not load the crawl status: {statusError.message}</p>}
+
+          {status === "failed" && request?.error ? (
             <div className="text-xs text-destructive bg-destructive/10 rounded-md p-2">
               {request.error as string}
             </div>
-          )}
+          ) : null}
 
           {/* Inaccessible roots warning */}
           {(() => {
@@ -141,7 +146,7 @@ export default function StyleGuideCrawlTab() {
           {/* Results */}
           <div className="grid grid-cols-3 gap-3">
             <div className="bg-muted/50 rounded-md p-3 text-center">
-              <div className="text-2xl font-bold text-foreground">{totalActive.toLocaleString()}</div>
+              <div className="text-2xl font-bold text-foreground">{data ? totalActive.toLocaleString() : "—"}</div>
               <div className="text-[10px] text-muted-foreground uppercase tracking-wider">Active Files</div>
             </div>
             <div className="bg-muted/50 rounded-md p-3 text-center">
@@ -155,18 +160,18 @@ export default function StyleGuideCrawlTab() {
                 <Clock className="h-3 w-3" />
                 {lastRun?.completed_at
                   ? formatDateTime(lastRun.completed_at as string)
-                  : "Never"}
+                  : data ? "Never" : "—"}
               </div>
               <div className="text-[10px] text-muted-foreground uppercase tracking-wider">Last Completed</div>
             </div>
           </div>
 
-          {lastRun?.roots_scanned && (
+          {lastRun?.roots_scanned ? (
             <div className="text-xs text-muted-foreground">
               <span className="font-medium">Roots scanned:</span>{" "}
               {(lastRun.roots_scanned as string[]).join(", ")}
             </div>
-          )}
+          ) : null}
 
           {/* Toggle file browser */}
           {totalActive > 0 && (

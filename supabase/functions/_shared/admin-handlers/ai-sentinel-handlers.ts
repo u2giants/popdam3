@@ -12,6 +12,7 @@
  */
 
 import { err, json } from "../http.ts";
+import { countOrThrow, okOrThrow, rowOrThrow } from "../db-result.ts";
 import { serviceClient } from "../service-client.ts";
 import { credentialsFromConfig, deleteSpacesObjects } from "../spaces-delete.ts";
 import { requireBridgeLatest } from "../bridge-version.ts";
@@ -30,7 +31,7 @@ const SENTINEL_PHRASE = "This is an Adobe® Illustrator® File that was saved wi
 export async function handleGetAiSentinelStatus() {
   const db = serviceClient();
   try {
-    const [statsRes, logRes, pendingRes, cleanedUpRes, scanReqRes] = await Promise.all([
+    const [statsRes, logRes, pendingRes, scanReqRes] = await Promise.all([
       db.rpc("get_ai_sentinel_stats"),
       db
         .from("ai_sentinel_cleanup_log")
@@ -38,31 +39,25 @@ export async function handleGetAiSentinelStatus() {
         .order("created_at", { ascending: false })
         .limit(100),
       // Fetch sentinel files with their asset thumbnails so the UI can show them for visual verification.
-      // PostgREST can't parse a SQL subquery as a list of UUID values, so we filter
-      // already-cleaned-up assets in application code (cleanedUpRes below).
+      // A logged file is still pending if hiding it failed.
       db
         .from("pdf_text_samples")
         .select("asset_id, filename, relative_path, assets!inner(thumbnail_url, is_deleted)")
         .eq("extracted_text", SENTINEL_PHRASE)
         .eq("assets.is_deleted", false)
         .limit(200),
-      db.from("ai_sentinel_cleanup_log").select("ai_asset_id"),
       db.from("admin_config").select("value").eq("key", "AI_SENTINEL_SCAN_REQUEST").maybeSingle(),
     ]);
 
     if (statsRes.error) throw new Error(`Stats RPC failed: ${statsRes.error.message}`);
 
-    const alreadyCleaned = new Set(
-      ((cleanedUpRes.data ?? []) as Array<{ ai_asset_id: string }>).map((r) => r.ai_asset_id),
-    );
-
     // Flatten the join: pull thumbnail_url out of the nested assets object
-    const rawPending = ((pendingRes.data ?? []) as unknown as Array<{
+    const rawPending = (rowOrThrow(pendingRes, "the files waiting for clean-up") ?? []) as unknown as Array<{
       asset_id: string;
       filename: string;
       relative_path: string;
       assets: { thumbnail_url: string | null; is_deleted?: boolean | null } | Array<{ thumbnail_url: string | null; is_deleted?: boolean | null }> | null;
-    }>).filter((r) => !alreadyCleaned.has(r.asset_id));
+    }>;
 
     // For each pending sentinel, find the best sibling tech-pack thumbnail
     // (the .ai itself has no thumbnail — we show the replacement so the user
@@ -74,7 +69,7 @@ export async function handleGetAiSentinelStatus() {
       // Query each directory individually — .or() with multi-word paths breaks
       // the PostgREST parser because spaces in values are not quoted.
       await Promise.all(dirPrefixes.map(async (dir) => {
-        const { data: siblings } = await db
+        const { data: siblings, error } = await db
           .from("assets")
           .select("filename, thumbnail_url")
           .in("file_type", ["pdf", "png", "jpg"])
@@ -82,6 +77,8 @@ export async function handleGetAiSentinelStatus() {
           .not("thumbnail_url", "is", null)
           .like("relative_path", `${dir}/%`)
           .limit(20);
+        // One missing picture must not hide the whole list.
+        if (error) console.warn("ai-sentinel: replacement picture lookup failed:", error.code);
         const rows = (siblings ?? []) as Array<{ filename: string; thumbnail_url: string }>;
         const techPack = rows.find((r) => /tech.?pack/i.test(r.filename));
         const best = techPack ?? rows[0] ?? null;
@@ -103,13 +100,13 @@ export async function handleGetAiSentinelStatus() {
       };
     });
 
-    const scanRequest = (scanReqRes.data?.value as Record<string, unknown>) ?? null;
+    const scanRequest = (rowOrThrow(scanReqRes, "the scan request")?.value as Record<string, unknown>) ?? null;
 
     return json({
       ok: true,
       stats: statsRes.data,
       pending_files: pendingFiles,
-      recent_log: logRes.data ?? [],
+      recent_log: rowOrThrow(logRes, "the clean-up log") ?? [],
       scan_request: scanRequest,
     });
   } catch (e) {
@@ -144,9 +141,9 @@ export async function handleRunAiSentinelCleanup(body: Record<string, unknown>) 
     return json({ ok: true, processed: 0, message: "No sentinel .ai files pending cleanup" });
   }
 
-  // Filter to assets that are still alive, have no thumbnail, and not yet in the log
+  // Live files still need cleanup even if a previous attempt wrote the log.
   const assetIds = pending.map((r: { asset_id: string }) => r.asset_id);
-  const [assetsRes, alreadyDoneRes] = await Promise.all([
+  const [assetsRes, loggedRes] = await Promise.all([
     db.from("assets").select("id, filename, relative_path, thumbnail_url, style_group_id")
       .in("id", assetIds)
       .eq("is_deleted", false)
@@ -154,18 +151,21 @@ export async function handleRunAiSentinelCleanup(body: Record<string, unknown>) 
     db.from("ai_sentinel_cleanup_log").select("ai_asset_id").in("ai_asset_id", assetIds),
   ]);
 
-  const alreadyDone = new Set((alreadyDoneRes.data ?? []).map((r: { ai_asset_id: string }) => r.ai_asset_id));
-  const assets = (assetsRes.data ?? []).filter((a: { id: string }) => !alreadyDone.has(a.id)).slice(0, limit);
+  const logged = new Set((rowOrThrow(loggedRes, "the clean-up log") ?? []).map((r: { ai_asset_id: string }) => r.ai_asset_id));
+  const assets = (rowOrThrow(assetsRes, "the files to clean up") ?? []).slice(0, limit);
 
   if (assets.length === 0) {
     return json({ ok: true, processed: 0, message: "All found sentinel files already cleaned up" });
   }
 
   // Load DO Spaces credentials once
-  const { data: configRows } = await db
-    .from("admin_config")
-    .select("key, value")
-    .in("key", ["DO_SPACES_KEY", "DO_SPACES_SECRET", "SPACES_CONFIG"]);
+  const configRows = rowOrThrow(
+    await db
+      .from("admin_config")
+      .select("key, value")
+      .in("key", ["DO_SPACES_KEY", "DO_SPACES_SECRET", "SPACES_CONFIG"]),
+    "the storage settings",
+  );
 
   const configMap: Record<string, unknown> = {};
   for (const row of configRows ?? []) configMap[row.key] = row.value;
@@ -180,13 +180,39 @@ export async function handleRunAiSentinelCleanup(body: Record<string, unknown>) 
   }> = [];
 
   for (const asset of assets as Array<{ id: string; filename: string; relative_path: string; thumbnail_url: string | null; style_group_id: string | null }>) {
-    // 2. Soft-delete the .ai asset
-    await db.from("assets").update({ is_deleted: true, thumbnail_url: null }).eq("id", asset.id);
-
-    // 3. Add to scanner permanent ignore list — bridge will never re-ingest this path
+    // 2. Add to scanner permanent ignore list — bridge will never re-ingest this path.
+    // This and the sibling scan come before the soft-delete: a hidden asset is not
+    // picked up again, so a failure after that step would never be repaired.
     await markAiIgnored(db, asset.relative_path, "no_pdf_compat");
 
-    // 4. Delete its thumbnail from DO Spaces
+    // 3. Queue a sibling image scan for this folder using the standard list-sibling-images
+    // flow. The bridge will find any JPG/PNG/PDF on disk; the user can then choose to
+    // ingest them via the normal sibling scan UI. We do not auto-ingest here.
+    const folderPath = asset.relative_path.replace(/\/[^/]*$/, "");
+    const queued = await queueSiblingScan(db, folderPath, asset.style_group_id);
+    if (!queued.ok) return queued;
+
+    // 4. Record once before hiding the file. A retry can reuse this record.
+    if (!logged.has(asset.id)) {
+      okOrThrow(
+        await db.from("ai_sentinel_cleanup_log").insert({
+          ai_asset_id: asset.id,
+          ai_filename: asset.filename,
+          ai_relative_path: asset.relative_path,
+          replacement_asset_id: null,
+          replacement_filename: null,
+          replacement_relative_path: null,
+          replacement_had_thumbnail: null,
+          replacement_queued_for_thumbnail: false,
+        }),
+        "the clean-up log",
+      );
+    }
+
+    // 5. Soft-delete the .ai asset
+    okOrThrow(await db.from("assets").update({ is_deleted: true, thumbnail_url: null }).eq("id", asset.id), "the file");
+
+    // 6. Delete its thumbnail from DO Spaces
     if (asset.thumbnail_url && creds) {
       try {
         await deleteSpacesObjects([`thumbnails/${asset.id}.jpg`], creds);
@@ -194,24 +220,6 @@ export async function handleRunAiSentinelCleanup(body: Record<string, unknown>) 
         console.warn(`ai-sentinel: thumbnail delete failed for ${asset.id}:`, (e as Error).message);
       }
     }
-
-    // 5. Queue a sibling image scan for this folder using the standard list-sibling-images
-    // flow. The bridge will find any JPG/PNG/PDF on disk; the user can then choose to
-    // ingest them via the normal sibling scan UI. We do not auto-ingest here.
-    const folderPath = asset.relative_path.replace(/\/[^/]*$/, "");
-    await queueSiblingScan(db, folderPath, asset.style_group_id);
-
-    // 6. Log the action (no replacement recorded — user picks from sibling scan results)
-    await db.from("ai_sentinel_cleanup_log").insert({
-      ai_asset_id: asset.id,
-      ai_filename: asset.filename,
-      ai_relative_path: asset.relative_path,
-      replacement_asset_id: null,
-      replacement_filename: null,
-      replacement_relative_path: null,
-      replacement_had_thumbnail: null,
-      replacement_queued_for_thumbnail: false,
-    });
 
     results.push({
       ai_asset_id: asset.id,
@@ -241,19 +249,25 @@ export async function handleTriggerAiSentinelScan(body: Record<string, unknown>)
   if (versionErr) return versionErr;
 
   // Block if an active PDF sample (non-sentinel) is already running
-  const { data: existing } = await db.from("admin_config").select("value").eq("key", "PDF_TEXT_SAMPLE_REQUEST").maybeSingle();
+  const existing = rowOrThrow(
+    await db.from("admin_config").select("value").eq("key", "PDF_TEXT_SAMPLE_REQUEST").maybeSingle(),
+    "the PDF text sample",
+  );
   const existingReq = existing?.value as Record<string, unknown> | null;
   if (existingReq && (existingReq.status === "pending" || existingReq.status === "processing")) {
     return err("A PDF text sample is already in progress. Wait for it to finish first.", 409);
   }
 
-  const { count: totalAi } = await db
-    .from("assets")
-    .select("*", { count: "exact", head: true })
-    .eq("file_type", "ai")
-    .eq("is_deleted", false);
+  const totalAi = countOrThrow(
+    await db
+      .from("assets")
+      .select("*", { count: "exact", head: true })
+      .eq("file_type", "ai")
+      .eq("is_deleted", false),
+    "the number of .ai files",
+  );
 
-  const target = Number(body.target) || (totalAi ?? 999_999);
+  const target = Number(body.target) || (totalAi || 999_999);
 
   const { data: firstBatch, error } = await db
     .from("assets")
@@ -272,21 +286,24 @@ export async function handleTriggerAiSentinelScan(body: Record<string, unknown>)
   // Use the dedicated fast-path: heartbeat reads batch + dispatches trigger_ai_sentinel_scan
   // to the bridge which runs a 64KB header check (runAiSentinelScan) per asset.
   // complete-ai-sentinel-scan advances the batch until target is met or all assets processed.
-  await db.from("admin_config").upsert({
-    key: "AI_SENTINEL_SCAN_REQUEST",
-    value: {
-      status: "scanning",
-      target,
-      batch_size: AI_SENTINEL_BATCH_SIZE,
-      found: 0,
-      processed: 0,
-      total_ai: totalAi ?? 0,
-      batch: firstBatch,
-      last_id: lastId,
-      started_at: nowIso,
-    },
-    updated_at: nowIso,
-  });
+  okOrThrow(
+    await db.from("admin_config").upsert({
+      key: "AI_SENTINEL_SCAN_REQUEST",
+      value: {
+        status: "scanning",
+        target,
+        batch_size: AI_SENTINEL_BATCH_SIZE,
+        found: 0,
+        processed: 0,
+        total_ai: totalAi,
+        batch: firstBatch,
+        last_id: lastId,
+        started_at: nowIso,
+      },
+      updated_at: nowIso,
+    }),
+    "the scan request",
+  );
 
   return json({ ok: true, total_ai: totalAi, batch_size: AI_SENTINEL_BATCH_SIZE, target });
 }
@@ -298,44 +315,56 @@ const BLANK_THUMB_BATCH_SIZE = 25;
 export async function handleTriggerBlankThumbCleanup() {
   const db = serviceClient();
 
-  const { count: total } = await db
-    .from("assets")
-    .select("*", { count: "exact", head: true })
-    .not("thumbnail_url", "is", null)
-    .eq("is_deleted", false);
+  const total = countOrThrow(
+    await db
+      .from("assets")
+      .select("*", { count: "exact", head: true })
+      .not("thumbnail_url", "is", null)
+      .eq("is_deleted", false),
+    "the number of thumbnails",
+  );
 
-  const { data: firstBatch } = await db
-    .from("assets")
-    .select("id, thumbnail_url, file_type, relative_path")
-    .not("thumbnail_url", "is", null)
-    .eq("is_deleted", false)
-    .order("id", { ascending: true })
-    .limit(BLANK_THUMB_BATCH_SIZE);
+  const firstBatch = rowOrThrow(
+    await db
+      .from("assets")
+      .select("id, thumbnail_url, file_type, relative_path")
+      .not("thumbnail_url", "is", null)
+      .eq("is_deleted", false)
+      .order("id", { ascending: true })
+      .limit(BLANK_THUMB_BATCH_SIZE),
+    "the files with thumbnails",
+  );
 
   if (!firstBatch || firstBatch.length === 0) return err("No assets with thumbnails found", 404);
 
   const lastId = firstBatch[firstBatch.length - 1].id as string;
   const nowIso = new Date().toISOString();
 
-  await db.from("admin_config").upsert({
-    key: "BLANK_THUMB_CLEANUP_REQUEST",
-    value: {
-      status: "scanning",
-      total: total ?? 0,
-      processed: 0,
-      cleaned: 0,
-      batch: firstBatch,
-      last_id: lastId,
-      started_at: nowIso,
-    },
-    updated_at: nowIso,
-  });
+  okOrThrow(
+    await db.from("admin_config").upsert({
+      key: "BLANK_THUMB_CLEANUP_REQUEST",
+      value: {
+        status: "scanning",
+        total,
+        processed: 0,
+        cleaned: 0,
+        batch: firstBatch,
+        last_id: lastId,
+        started_at: nowIso,
+      },
+      updated_at: nowIso,
+    }),
+    "the clean-up request",
+  );
 
-  return json({ ok: true, total: total ?? 0, batch_size: BLANK_THUMB_BATCH_SIZE });
+  return json({ ok: true, total, batch_size: BLANK_THUMB_BATCH_SIZE });
 }
 
 export async function handleGetBlankThumbCleanupStatus() {
   const db = serviceClient();
-  const { data } = await db.from("admin_config").select("value").eq("key", "BLANK_THUMB_CLEANUP_REQUEST").maybeSingle();
+  const data = rowOrThrow(
+    await db.from("admin_config").select("value").eq("key", "BLANK_THUMB_CLEANUP_REQUEST").maybeSingle(),
+    "the clean-up request",
+  );
   return json({ ok: true, cleanup: data?.value ?? null });
 }

@@ -6,6 +6,7 @@
  * Railway worker (apps/worker/src/handlers/erp.ts) via persistent operations.
  */
 
+import { countOrThrow, rowOrThrow } from "../db-result.ts";
 import { serviceClient } from "../service-client.ts";
 import { err, json } from "../http.ts";
 import { canonicalItemIdMap, canonicalItemKey, canonicalItemMatchKey } from "../canonical-erp-items.ts";
@@ -79,11 +80,14 @@ export async function handleApplyErpEnrichment(body: Record<string, unknown>) {
 
   const candidates = candidateRows as ErpPreviewCandidate[];
   const candidateSkus = candidates.map((c) => c.style_number).filter(Boolean);
-  const { data: matchedAssets } = await db
-    .from("assets")
-    .select("sku, division_code")
-    .in("sku", candidateSkus.length > 0 ? candidateSkus : ["__none__"])
-    .eq("is_deleted", false);
+  const matchedAssets = rowOrThrow(
+    await db
+      .from("assets")
+      .select("sku, division_code")
+      .in("sku", candidateSkus.length > 0 ? candidateSkus : ["__none__"])
+      .eq("is_deleted", false),
+    "the matching files",
+  );
   const matchedSkuSet = new Set((matchedAssets ?? []).map((a) => canonicalItemMatchKey(a.sku, a.division_code)));
   const matchedItems = candidates.filter((c) => c.style_number && matchedSkuSet.has(canonicalItemMatchKey(c.style_number, c.division_code)));
   let canonicalIds: Map<string, string>;
@@ -120,8 +124,8 @@ export async function handleApplyErpEnrichment(body: Record<string, unknown>) {
       byDivision(db.from("style_groups").select("*", { count: "exact", head: true }).in("sku", divisionSkus), division),
     ])
   ));
-  const assetCountRes = { count: divisionCounts.reduce((sum, [a]) => sum + (a.count ?? 0), 0) };
-  const groupCountRes = { count: divisionCounts.reduce((sum, [, g]) => sum + (g.count ?? 0), 0) };
+  const assetCountRes = { count: divisionCounts.reduce((sum, [a]) => sum + countOrThrow(a, "the number of files"), 0) };
+  const groupCountRes = { count: divisionCounts.reduce((sum, [, g]) => sum + countOrThrow(g, "the number of groups"), 0) };
 
   const sampleSkus = skus.slice(0, 25);
   const [assetSampleRes, groupSampleRes] = await Promise.all([
@@ -130,13 +134,13 @@ export async function handleApplyErpEnrichment(body: Record<string, unknown>) {
   ]);
 
   const assetCountBySku = new Map<string, number>();
-  for (const a of assetSampleRes.data ?? []) {
+  for (const a of rowOrThrow(assetSampleRes, "the sample files") ?? []) {
     if (!a.sku) continue;
     const key = canonicalItemMatchKey(a.sku, a.division_code);
     assetCountBySku.set(key, (assetCountBySku.get(key) ?? 0) + 1);
   }
   const groupCountBySku = new Map<string, number>();
-  for (const g of groupSampleRes.data ?? []) {
+  for (const g of rowOrThrow(groupSampleRes, "the sample groups") ?? []) {
     if (!g.sku) continue;
     const key = canonicalItemMatchKey(g.sku, g.division_code);
     groupCountBySku.set(key, (groupCountBySku.get(key) ?? 0) + 1);
@@ -153,13 +157,16 @@ export async function handleApplyErpEnrichment(body: Record<string, unknown>) {
     let predictionStatus: string | null = null;
 
     if (!erpItem.mg_category) {
-      const { data: predictionRow } = await db
-        .from("product_category_predictions")
-        .select("predicted_category, confidence, classification_source, status")
-        .eq("plm_item_id", canonicalIds.get(canonicalItemKey({ ...erpItem, source_system: "coldlion" })) ?? "00000000-0000-0000-0000-000000000000")
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
+      const predictionRow = rowOrThrow(
+        await db
+          .from("product_category_predictions")
+          .select("predicted_category, confidence, classification_source, status")
+          .eq("plm_item_id", canonicalIds.get(canonicalItemKey({ ...erpItem, source_system: "coldlion" })) ?? "00000000-0000-0000-0000-000000000000")
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+        "the category prediction",
+      );
       if (predictionRow) {
         predictedCategory = predictionRow.predicted_category;
         predictionStatus = predictionRow.status;

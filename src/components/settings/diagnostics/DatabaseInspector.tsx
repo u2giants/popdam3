@@ -76,7 +76,7 @@ export function DatabaseInspector() {
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
-        <p className="text-xs text-muted-foreground">Read-only. SELECT queries only.</p>
+        <p className="text-xs text-muted-foreground">Read-only. SELECT queries on PopDAM's own tables only.</p>
 
         <div className="flex flex-wrap gap-1.5">
           {QUICK_QUERIES.map((q) => (

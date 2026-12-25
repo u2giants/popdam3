@@ -17,7 +17,10 @@ Railway env var for them. `admin-api set-config` refuses those names.
 SubQ, Straitly and Z.ai Coding are "key-only" providers in the Portal: it stores
 their keys but has no model catalog for them. Their non-secret settings
 (`STRAITLY_ROUTING` — `"off"` since 2026-12-10, see [decision](../decisions/2026-12-10-straitly-not-used.md) — `ZAI_CODING_CONCURRENCY`, `ZAI_CODING_ONLY`) stay in
-`admin_config`. DeepSeek models run through OpenRouter; there is no DeepSeek key.
+`admin_config`. Image tagging has a second Meta key, "Meta Muse (second key)"
+(`meta-backup`), used when Meta refuses the first
+([ruling](../decisions/2026-12-24-image-tagging-order-when-meta-refuses.md)); since
+2026-12-24 it is a copy of DesignFlow's Meta key, so rotate both together. DeepSeek models run through OpenRouter; there is no DeepSeek key.
 
 Not AI provider accounts, so not in the Portal: `TEXT_EMBED_KEY` (PopDAM's own
 embedding server) and the non-AI service keys (ColdLion, Spaces, Brevo, Seafile).

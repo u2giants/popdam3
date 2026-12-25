@@ -32,3 +32,9 @@ test('silent preflight and managed uninstall stop before destructive operations'
  assert.match(ps,/XmlConvert\]::ToTimeSpan/);
  assert.match(ps,/TimeSpan\]::FromMinutes\(1\)/);
 });
+
+test('the script the installer runs with Windows PowerShell 5.1 is marked as UTF-8',()=>{
+ // Without the mark, 5.1 misreads its box characters, cannot parse it, and every install stops (#2184).
+ assert.equal(ps.charCodeAt(0),0xFEFF);
+ assert.match(workflow,/powershell -NoProfile[^\n]*setup-task\.ps1/);
+});

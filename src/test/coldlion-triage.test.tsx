@@ -8,7 +8,6 @@ import { buildTriageItems, describeColdLionSource, rankLinkCandidates, type Tria
 const rpc = vi.fn();
 const fetchEditRow = vi.fn<(row: TriageRow) => Promise<{ data: TriageRow | null; error: Error | null }>>();
 let listRows: TriageRow[] = [];
-let candidateRows: TriageRow[] = [];
 
 function builder(result: () => TriageRow[]) {
   const chain: any = {
@@ -67,7 +66,6 @@ describe("To reconcile page", () => {
       data: { ...row, order_person: "Preserved person", assortment_id: "AS1" },
       error: null,
     }));
-    candidateRows = [];
   });
 
   const renderPage = async () => {

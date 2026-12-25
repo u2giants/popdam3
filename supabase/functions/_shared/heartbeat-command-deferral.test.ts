@@ -1,154 +1,35 @@
-import { readFileSync } from "node:fs";
-import ts from "typescript";
-import { describe, expect, it } from "vitest";
-import { pickWindowsNasPassword } from "./windows-nas-password.ts";
-import { snapshotCommands } from "./snapshot-requests.ts";
-import { modelPoolRefusal, unpooledAssignments } from "./model-pool-core.ts";
-import { isPdfBackfillAutoRecheckDue, isPopSgPdfRestartDue, pdfBackfillAfterRecheck, pdfBackfillAgentType } from "./pdf-backfill-state.ts";
-import { pdfVisionModels } from "./pdf-vision-models.ts";
+import { describe, expect, it, vi } from "vitest";
+import { run } from "./heartbeat-test-harness.ts";
 
-// Execute the real heartbeat against an in-memory Supabase query interface.
-// No Deno server, secrets, live database, or source-pattern expectations.
-const source = readFileSync(new URL("../agent-api/index.ts", import.meta.url), "utf8");
-const heartbeat = source.slice(source.indexOf("function acceptedCommandDeferral"), source.indexOf("// ── Style group assignment helper"));
-const moduleState = source.slice(0, source.indexOf("// ── Shared constants"));
-const compiled = ts.transpileModule(moduleState + "\n" + heartbeat, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+vi.mock("./http-server.ts", () => ({ serve: vi.fn() }));
+
 const nonce = "abcdef0123456789abcdef0123456789";
-
-async function run(body: Record<string, unknown>, agentType = "windows-render", extraConfig = {}, repeats = 1) {
-  const metadata = {
-    trigger_update: true,
-    force_restart: true,
-    force_apply_update: true,
-    force_stop_jobs: true,
-    update_requested_by: "admin",
-    update_requested_at: "pending",
-  };
-  const config: Record<string, unknown> = {
-    WINDOWS_REPAIR_CODE: "fixture-code",
-    WINDOWS_AGENT_NAS_HOST: "fixture-nas",
-    PDF_TEXT_SAMPLE_REQUEST: { status: "pending", assets: ["fixture"] },
-    COMPAT_AUDIT_REQUEST: { status: "pending" },
-    ...extraConfig,
-  };
-  const writes: Array<{ table: string; action: string; payload?: any; filters: Record<string, unknown> }> = [];
-  const db = {
-    rpc: async () => ({ data: null, error: null }),
-    from(table: string) {
-      let action = "select", payload: any, columns = "", keys: string[] | undefined;
-      const filters: Record<string, unknown> = {};
-      const query: any = {
-        select(value: string) {
-          columns = value;
-          return query;
-        },
-        update(value: unknown) {
-          action = "update";
-          payload = value;
-          return query;
-        },
-        upsert(value: unknown) {
-          action = "upsert";
-          payload = value;
-          return query;
-        },
-        delete() {
-          action = "delete";
-          return query;
-        },
-        eq(key: string, value: unknown) {
-          filters[key] = value;
-          return query;
-        },
-        in(key: string, value: string[]) {
-          if (key === "key") keys = value;
-          return query;
-        },
-        lt() {
-          return query;
-        },
-        is() {
-          return query;
-        },
-        single() {
-          return query;
-        },
-        maybeSingle() {
-          return query;
-        },
-        then(resolve: (value: unknown) => unknown) {
-          if (action !== "select") {
-            writes.push({ table, action, payload, filters });
-            return Promise.resolve({ error: null }).then(resolve);
-          }
-          const data = table === "agent_registrations"
-            ? (columns === "metadata" ? { metadata } : [])
-            : table === "admin_config"
-            ? (keys ? Object.entries(config).filter(([key]) => keys!.includes(key)).map(([key, value]) => ({ key, value })) : null)
-            : [];
-          return Promise.resolve({ data, count: 0, error: null }).then(resolve);
-        },
-      };
-      return query;
-    },
-  };
-  const invoke = new Function(
-    "serviceClient",
-    "optionalString",
-    "json",
-    "err",
-    "pickWindowsNasPassword",
-    "snapshotCommands",
-    "getSharedPopdamRuntimeConfig",
-    "loadCentralPopdamKeys",
-    "centralKeyError",
-    "unpooledAssignments",
-    "modelPoolRefusal",
-    "isPdfBackfillAutoRecheckDue",
-    "isPopSgPdfRestartDue",
-    "pdfVisionModels",
-    "pdfBackfillAfterRecheck",
-    "pdfBackfillAgentType",
-    "Deno",
-    `const LOG_TAIL_LINES=50, COUNTER_HISTORY_LIMIT=60, WINDOWS_OFFLINE_MS=300000, REQUEST_AGE_MS=300000, DEFAULT_BATCH_SIZE=20, ADAPTIVE_IDLE_SECONDS=30, ADAPTIVE_ACTIVE_SECONDS=5; ${compiled}; return handleHeartbeat;`,
-  )(
-    () => db,
-    (b: any, k: string) => b[k] ?? null,
-    (x: any) => x,
-    (x: any) => x,
-    pickWindowsNasPassword,
-    snapshotCommands,
-    async () => null,
-    async () => ({ keys: new Map(), status: {}, updatedAt: {}, runtime: null }),
-    (p: string) => `missing ${p}`,
-    unpooledAssignments,
-    modelPoolRefusal,
-    isPdfBackfillAutoRecheckDue,
-    isPopSgPdfRestartDue,
-    pdfVisionModels,
-    pdfBackfillAfterRecheck,
-    pdfBackfillAgentType,
-    { env: { get: () => "" } },
-  );
-  let response;
-  for (let i = 0; i < repeats; i++) response = await invoke(body, "fixture-agent", agentType, "fixture");
-  return { response, writes };
-}
-
 const request = () => ({ command_deferral: { nonce, expires_at: Date.now() + 60000 }, counters: { processed: 3 } });
 describe("real heartbeat command deferral", () => {
   it("acknowledges exact nonce/expiry, keeps cloud config and heartbeat but consumes no commands", async () => {
     const body = request();
-    const { response, writes } = await run(body);
+    const { response, writes, record } = await run(body);
     expect(response.command_deferral).toEqual(body.command_deferral);
     expect(response.commands).toEqual({});
     expect(response.config.windows_agent.nas_host).toBe("fixture-nas");
     const updates = writes.filter((x) => x.table === "agent_registrations");
     expect(updates).toHaveLength(1);
-    expect(updates[0].payload.last_heartbeat).toBeTruthy();
-    for (const flag of ["trigger_update", "force_restart", "force_apply_update", "force_stop_jobs"]) expect(updates[0].payload.metadata[flag]).toBe(true);
-    expect(updates[0].payload.metadata.update_requested_by).toBe("admin");
+    expect(updates[0].payload.p_heartbeat_at).toBeTruthy();
+    for (const flag of ["trigger_update", "force_restart", "force_apply_update", "force_stop_jobs"]) expect(record[flag]).toBe(true);
+    expect(record.update_requested_by).toBe("admin");
     expect(writes.filter((x) => x.table === "admin_config")).toEqual([]);
+  });
+  it("gives agents only the models the POP Admin Portal allows", async () => {
+    const assignments = [{ feature_key: "pdf_extraction", primary_model: "meta-direct/a", fallback_model: "z-ai/b" }];
+    const old = { AI_TASK_MODELS: { pdf_extraction: "old/model" }, AI_MODEL_POOL: { openrouter: ["old/model", "z-ai/b"] } };
+    const ai = async (allowed: string[]) =>
+      (await run({}, "windows-render", old, { central: { assignments, pool: [{ provider_endpoint: "openrouter", allowed_model_ids: allowed }] } })).response
+        .config.ai;
+    const ticked = await ai(["z-ai/b"]);
+    expect(ticked.ai_task_models).toMatchObject({ pdf_extraction: "meta-direct/a", pdf_extraction_fallback: "z-ai/b" });
+    expect(ticked.model_pool).toEqual({ openrouter: ["z-ai/b"] });
+    expect((await ai([])).ai_task_models.pdf_extraction_fallback).toBe("");
+    expect((await run({}, "windows-render", old)).response.config.ai.model_pool).toBeNull();
   });
   it("restarts a finished PopSG PDF run after a later crawl, from the Windows agent only", async () => {
     const config = {
@@ -169,7 +50,7 @@ describe("real heartbeat command deferral", () => {
     expect(writes.filter((x) => x.action === "upsert")).toEqual([]);
   });
   it("next ordinary heartbeat delivers and clears retained one-shots and claims sample/audit", async () => {
-    const { response, writes } = await run({});
+    const { response, writes, record } = await run({});
     expect(response.command_deferral).toBeUndefined();
     expect(response.commands).toMatchObject({
       trigger_update: true,
@@ -183,6 +64,9 @@ describe("real heartbeat command deferral", () => {
     expect(writes.filter((x) => x.action === "upsert").map((x) => x.payload.key)).toEqual(["PDF_TEXT_SAMPLE_REQUEST", "COMPAT_AUDIT_REQUEST"]);
     expect(writes.some((x) => x.action === "delete" && x.filters.key === "WINDOWS_REPAIR_CODE")).toBe(true);
     expect(writes.filter((x) => x.table === "agent_registrations")).toHaveLength(2);
+    expect(record).toMatchObject({ trigger_update: false, force_restart: false, force_apply_update: false, force_stop_jobs: false });
+    expect(record).not.toHaveProperty("update_requested_by");
+    expect(record).not.toHaveProperty("update_requested_at");
   });
   it.each([null, [], {}, { nonce, expires_at: NaN }, { nonce, expires_at: Infinity }, { nonce, expires_at: "future" }, { nonce, expires_at: 0 }, {
     nonce,
@@ -201,7 +85,7 @@ describe("real heartbeat command deferral", () => {
 });
 
 it("prunes render retention once across consecutive heartbeats in the same warm instance", async () => {
-  const { writes } = await run({}, "windows-render", {}, 3);
+  const { writes } = await run({}, "windows-render", {}, { repeats: 3 });
   expect(writes.filter((write) => write.table === "render_queue" && write.action === "delete")).toHaveLength(1);
 });
 

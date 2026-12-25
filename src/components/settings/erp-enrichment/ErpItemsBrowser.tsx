@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useMemo } from "react";
 import { getMg01Desc, getMg02Desc, getMg03Desc } from "@/lib/mg-lookup";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAdminApi } from "@/hooks/useAdminApi";
@@ -7,14 +7,13 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
-import { RefreshCw, Clock, Loader2, Eye, Search, ChevronLeft, ChevronRight, List, X, Check, EyeOff } from "lucide-react";
+import { RefreshCw, Loader2, Eye, Search, ChevronLeft, ChevronRight, List, X, Check, EyeOff } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 
 // ── ERP Items Browser ────────────────────────────────────────────────
 
 const ALL_CATEGORIES = ["Wall", "Tabletop", "Clock", "Storage", "Workspace", "Floor", "Garden", "Other"] as const;
-type Category = typeof ALL_CATEGORIES[number];
 
 const CATEGORY_BADGE: Record<string, string> = {
   Wall: "bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300",
@@ -65,7 +64,7 @@ export function ErpItemsBrowser() {
     }),
   });
 
-  const items: any[] = data?.items || [];
+  const items: any[] = useMemo(() => data?.items || [], [data?.items]);
   const total = data?.total ?? 0;
   const totalPages = data?.total_pages ?? 1;
 

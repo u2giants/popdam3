@@ -23,7 +23,8 @@ export function isAnthropicDirectModel(model: string): boolean {
 }
 
 export function anthropicDirectModelId(model: string): string {
-  const bare = model.trim().slice(ANTHROPIC_DIRECT_PREFIX.length).trim();
+  // ":batch" is PopDAM's marker for a batch job; Anthropic and Straitly do not know it.
+  const bare = model.trim().slice(ANTHROPIC_DIRECT_PREFIX.length).replace(/:batch$/, "").trim();
   if (!bare) throw new Error(`Anthropic direct model "${model}" is missing a model name`);
   return bare;
 }

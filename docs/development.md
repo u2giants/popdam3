@@ -1,5 +1,5 @@
 ---
-summary: Local development setup: Node 20 prerequisites, npm scripts, dev server, test and lint, Deno for edge functions.
+summary: Local development setup: Node 24 prerequisites, npm scripts, dev server, test and lint, Deno for edge functions.
 kind: living
 status: current
 read-when: setting up or running the app locally
@@ -9,7 +9,7 @@ read-when: setting up or running the app locally
 
 ## Prerequisites
 
-- **Node.js 20** (the CI runner and Dockerfile use `node:20`)
+- **Node.js 24** (CI and the root `Dockerfile` use it; the worker and bridge agent images use 26). The agents' test patterns need 21 or newer.
 - **npm** (bundled with Node)
 - **Supabase CLI** — for migration and edge function work (`brew install supabase/tap/supabase` or see [supabase.com/docs/guides/cli](https://supabase.com/docs/guides/cli))
 - **Deno** — required for edge function format/type checks. In the current Codex environment it is installed at `/root/.deno/bin/deno`; add `/root/.deno/bin` to `PATH` or call that binary directly.
@@ -30,14 +30,30 @@ npm run build
 # Lint
 npm run lint
 
-# Type check
-npx tsc --noEmit
+# Type check. Rejects unhandled missing values, unused imports and unused
+# variables; `npm run build` runs it too, so a new error stops the web release.
+npm run typecheck
 
 # Tests (Vitest)
 npm test
+
+# Tests that run on plain Node
+npm run test:node
+
+# Check that every test file is run by something
+node scripts/check-test-runners.mjs
 ```
 
+A new test file must match a pattern in `scripts/test-runners.json`. If the check
+names your file, put the test where an existing runner looks, or add a runner.
+
 The dev server binds to `::` (all interfaces) on port 8080. No `.env.local` file is required — the default Supabase target is defined in `src/lib/app-mode.ts` and connects to the production Supabase project (`qsllyeztdwjgirsysgai`). See quirk #1 in [KNOWN_QUIRKS.md](KNOWN_QUIRKS.md).
+
+On Node 26, npm test fails 13 tests in 5 files because Node hides localStorage unless a storage file is given. These are not real failures. Set NODE_OPTIONS to --no-experimental-webstorage first. CI uses Node 24 and is not affected.
+
+Evidence: src/test/order-list-grid.test.tsx
+
+<!-- kb-decision {"id":"popdam3.node26-web-tests-web-tests-on-node-26","kind":"incident","scope":"node26-web-tests","authority":"application","date":"2026-12-24","status":"settled","source":"docs/development.md#frontend-react-web-app","terms":["Node 26","localStorage","npm test failures"],"bindings":[],"includes":["On Node 26, npm test fails 13 tests in 5 files because Node hides localStorage unless a storage file is given. These are not real failures. Set NODE_OPTIONS to --no-experimental-webstorage first. CI uses Node 24 and is not affected."],"excludes":[],"exception_to":[],"supersedes":[]} -->
 
 ### Running against the shared-db preview database
 
@@ -127,7 +143,7 @@ npm run build
 
 ```bash
 cd apps/popdam-helper
-npm install
+npm ci               # exact versions from package-lock.json
 npm run dev          # electron-vite dev (opens Electron window)
 npm run typecheck
 npm run build        # electron-vite build

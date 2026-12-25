@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import type { StyleGroup } from "@/hooks/useStyleGroups";
 import { Button } from "@/components/ui/button";
-import { Select } from "@/components/ui/select";
 import { toast } from "sonner";
 import { ImageOff, Check, Loader2, FolderSearch } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -21,7 +20,6 @@ export function FindAlternativeImages({ group, onIngested }: { group: StyleGroup
   const [siblings, setSiblings] = useState<SiblingImage[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [polling, setPolling] = useState(false);
-  const [requestId, setRequestId] = useState<string | null>(null);
   const [initialLoaded, setInitialLoaded] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [ingesting, setIngesting] = useState(false);
@@ -47,7 +45,6 @@ export function FindAlternativeImages({ group, onIngested }: { group: StyleGroup
     if (pollTimerRef.current) clearInterval(pollTimerRef.current);
     pollCountRef.current = 0;
     setPolling(true);
-    setRequestId(reqId);
 
     pollTimerRef.current = setInterval(async () => {
       pollCountRef.current++;

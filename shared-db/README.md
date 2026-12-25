@@ -1,6 +1,6 @@
 > ⚠️ **Auto-synced — do not hand-edit the copies.**
 >
-> [`popcre/shared-db`](https://github.com/popcre/shared-db) is the **single source of truth**. Its entire contents are automatically mirrored into the **`shared-db/` folder** of every active consumer repo (CRM, DAM, PM/PIM, and the `popcre/designflow-*` repos) on each push to `main`, via [`.github/workflows/sync.yml`](https://github.com/popcre/shared-db/blob/main/.github/workflows/sync.yml).
+> [`popcre/shared-db`](https://github.com/popcre/shared-db) is the **single source of truth**. The parts an app uses are automatically copied into the **`shared-db/` folder** of every active consumer repo (CRM, DAM, PM/PIM, and the `popcre/designflow-*` repos) on each push to `main`, via [`.github/workflows/sync.yml`](https://github.com/popcre/shared-db/blob/main/.github/workflows/sync.yml).
 >
 > **Reading this inside a consumer repo's `shared-db/` folder?** These files are a read-only copy — any edits here are **overwritten on the next sync**. Make changes in the canonical repo instead.
 >
@@ -125,7 +125,7 @@ Branch name: shared-db-schema-rehearsal
 Preview project ref: xjcyeuvzkhtzsheknaiu
 ```
 
-Verification notes are in [docs/verification/preview-branch-20260621.md](docs/verification/preview-branch-20260621.md).
+Verification notes are in [docs/verification/preview-branch-20260621.md](https://github.com/popcre/shared-db/blob/main/docs/verification/preview-branch-20260621.md).
 
 AI sessions migrating CRM and PM should use [docs/ai-session-instructions/shared-supabase-branch-workflow.md](docs/ai-session-instructions/shared-supabase-branch-workflow.md), then their app-specific guide.
 

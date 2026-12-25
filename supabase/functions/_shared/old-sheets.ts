@@ -10,6 +10,7 @@ import { extractSkuFolder } from "./style-grouping.ts";
 const SHEET_NAME = /(?:^|[^a-z0-9])(?:tech[ _-]?pack|licens\w*[ _-]?sheet|costing[ _-]?sheet)(?:[^a-z0-9]|$)/;
 
 export function isSheetFilename(filename: string): boolean {
+  if (/\.jpe?g$/i.test(filename)) return false;
   return SHEET_NAME.test(filename.toLowerCase().replace(/\.[a-z0-9]+$/, ""));
 }
 

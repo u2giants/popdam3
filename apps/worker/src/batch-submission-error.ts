@@ -1,7 +1,7 @@
 /** The provider may have accepted a non-idempotent POST, but no durable ID was obtained. */
 export class AmbiguousBatchSubmissionError extends Error {
   constructor(provider: string, public status?: number) {
-    super(`${provider} batch submission outcome is ambiguous${typeof status === "number" ? ` (HTTP ${status})` : ""}; automatic resubmission is disabled`);
+    super(`${provider} batch submission outcome is ambiguous${typeof status === "number" ? ` (HTTP ${status})` : ""}`);
     this.name = "AmbiguousBatchSubmissionError";
   }
 }
@@ -43,10 +43,18 @@ export class DefinitiveBatchRejectionError extends Error {
     public provider: string,
     public status: DefinitiveRejectionStatus,
     public providerError: Record<string, string | number>,
+    /** The provider's own reason for an account refusal, already sanitized. */
+    reason = "",
   ) {
-    super(definitiveRejectionMessage(provider, status));
+    super(definitiveRejectionMessage(provider, status) + (reason ? `. ${provider} said: ${reason}` : ""));
     this.name = "DefinitiveBatchRejectionError";
   }
+}
+
+/** One short line of a provider's account-refusal text, with anything that looks like a key or ID removed. */
+export function accountRefusalReason(...parts: unknown[]): string {
+  return parts.filter((part): part is string => typeof part === "string" && part.trim() !== "")
+    .join(": ").replace(/\s+/g, " ").replace(/[A-Za-z0-9_|.*-]{20,}/g, "[removed]").trim().slice(0, 240);
 }
 
 /**

@@ -465,7 +465,7 @@ See `docs/BULK_JOBS.md` for full operation documentation.
 
 ### Tab: Diagnostics
 - **Doctor panel:** Full system health check. Shows effective config, agent status, last error summary.
-- **Database inspector:** Run read-only SQL queries via `run-query` action.
+- **Database inspector:** Run read-only SQL queries on PopDAM's own tables via the `run-query` action. A table outside that list is refused with a message.
 - **Character stats:** Rebuild character usage statistics.
 - **ColdLion debug:** Test ColdLion merchandise group code lookups.
 - **Path test:** Request the Bridge Agent to validate configured NAS path mappings.

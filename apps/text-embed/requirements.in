@@ -1,0 +1,9 @@
+# Input for requirements.txt, the exact versions and hashes the image installs.
+# After an edit, regenerate both locks: README.md, "Update the packages".
+--extra-index-url https://download.pytorch.org/whl/cpu
+
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+transformers>=5.20.0,<5.21
+torch>=2.6.0
+pillow>=10.0.0

@@ -573,7 +573,19 @@ class SettledExceptionExecutorTests(unittest.TestCase):
         with self.assertRaisesRegex(executor.PREFLIGHT.PreflightError, "Virginia target"):
             executor.PREFLIGHT.validate_database_identity(altered)
 
+    def use_stand_in_launcher(self):
+        """The managed launcher exists only on staff AI computers; pin a harmless file in its place."""
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        launcher = Path(directory.name) / "ai-task-gates"
+        launcher.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        launcher.chmod(0o755)
+        patcher = mock.patch.object(executor, "MANAGED_TASK_GATE_PATH", launcher)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_task_gate_uses_managed_absolute_path_when_path_is_hijacked(self):
+        self.use_stand_in_launcher()
         report_digest = "a" * 64
         managed = executor.validated_task_gate_identity()
         binding = {
@@ -600,6 +612,7 @@ class SettledExceptionExecutorTests(unittest.TestCase):
             self.assertNotEqual(command[0], str(hijack))
 
     def test_task_gate_hash_mismatch_blocks_before_execution(self):
+        self.use_stand_in_launcher()
         with tempfile.TemporaryDirectory() as temp_dir:
             report = Path(temp_dir) / "review.txt"
             report.write_text("synthetic report", encoding="utf-8")
@@ -633,6 +646,7 @@ class SettledExceptionExecutorTests(unittest.TestCase):
                 executor._safe_read_review_report(link)
 
     def test_review_approval_bundle_pins_launcher_path_and_hash(self):
+        self.use_stand_in_launcher()
         with tempfile.TemporaryDirectory() as temp_dir:
             report = Path(temp_dir) / "review.txt"
             report.write_text("synthetic reviewer report", encoding="utf-8")

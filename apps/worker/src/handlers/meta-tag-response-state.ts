@@ -4,7 +4,7 @@ import { logger } from "../logger.js";
 import type { BatchResult, OpState, OpenRouterBatchJobState } from "../types.js";
 import type { ChatCompletionRequest } from "../openrouter.js";
 import { accountFingerprint, assertProviderSubmissionLeaseBudget } from "../batch-provider.js";
-import { createStoredMetaResponse, retrieveStoredMetaResponse, parseMetaResponse, isTerminalMetaModelApiError, metaModelId, metaAsyncBusy, MetaCapacityRejectionError, MODEL_NOT_FOUND_RETRY_DELAYS_MS, META_MUSE_CONTRIBUTOR_MODEL } from "../meta-model-api.js";
+import { createStoredMetaResponse, retrieveStoredMetaResponse, parseMetaResponse, isTerminalMetaModelApiError, metaModelId, metaAsyncBusy, releaseMetaResponse, MetaCapacityRejectionError, MODEL_NOT_FOUND_RETRY_DELAYS_MS, META_MUSE_CONTRIBUTOR_MODEL } from "../meta-model-api.js";
 import { PreSubmissionError } from "../batch-submission-error.js";
 import { nextBatchAction, clearRequestJob, transientPollDelayMs } from "./ai-tagging-batch-state.js";
 import { parseStructuredJson } from "../structured-output.js";
@@ -20,6 +20,8 @@ function matchingRequestBudget(prepared: PreparedMetaTagRequest, attempt: MetaTa
 export interface MetaTagCandidate { asset_id: string; next_cursor: number | string; done: boolean; }
 export interface PreparedMetaTagRequest { request: ChatCompletionRequest; characterCatalogIds: string[]; }
 export const MAX_META_CHARACTER_CATALOG_IDS = 4096;
+/** An answer normally takes seconds. Past this the file is given up for this run (#2091). */
+export const META_ANSWER_LIMIT_MS = 10 * 60_000;
 function validCatalogBinding(value: unknown): value is string[] {
   try { return Array.isArray(value) && value.length <= MAX_META_CHARACTER_CATALOG_IDS && normalizeCharacterIds(value).length === value.length && value.every(id => typeof id === "string" && id === id.toLowerCase()); } catch { return false; }
 }
@@ -82,7 +84,17 @@ export async function handleMetaTagResponse(state: OpState, deps: MetaTagDepende
   if (job.provider !== "meta-responses" || job.model !== deps.model || !attempt || job.items?.length !== 1 || job.items[0].asset_id !== attempt.asset_id || job.output_method !== (META_TAG_METHODS[attempt.method_index] === "json_repair" ? "json_object" : META_TAG_METHODS[attempt.method_index])) {
     return { ok: false, done: false, error: "Saved Meta response scope/model/attempt mismatch", error_code: "contract_error" };
   }
+  // An accepted answer that cannot be used costs only its own file: count the file as
+  // failed, forget the answer and go on. The file stays untagged, so a later run retries it.
+  const giveUp = (error: string): BatchResult => {
+    releaseMetaResponse(job.provider_batch_id!);
+    logger.warn("meta-tag: gave up on an accepted answer; continuing with the next file", { error });
+    return { ok: true, done: false, nextOffset: cursor, failed: 1, failure_samples: [{ at: iso, asset_id: attempt.asset_id, error }],
+      external_job: { ...job, meta_next_attempt: undefined, meta_asset_terminal: true, phase: "completed", next_poll_at: undefined }, last_stage: "state_persist" };
+  };
+  const answerPending = !!job.provider_batch_id && job.phase !== "completed";
   if (!validCatalogBinding(job.meta_character_catalog_ids)) {
+    if (answerPending) return giveUp("Accepted Meta answer lost its character catalog");
     if (job.meta_character_catalog_ids === undefined && job.phase === "prepared" && !job.provider_batch_id && !job.lease_token && !job.submission_owner && !job.lease_proof && !job.lease_expires_at && !job.lease_claimed_at) {
       let prepared: PreparedMetaTagRequest | null;
       try { prepared = await deps.prepare(attempt.asset_id, META_TAG_METHODS[attempt.method_index], attempt.repair_error, attempt.output_token_limit); }
@@ -96,7 +108,7 @@ export async function handleMetaTagResponse(state: OpState, deps: MetaTagDepende
     }
     return { ok: false, done: false, error: "Accepted or claimed Meta response lacks its supplied character catalog binding", error_code: "contract_error", external_job: job };
   }
-  if (job.account_fingerprint && job.account_fingerprint !== accountFingerprint(deps.apiKey)) return { ok: false, done: false, error: "Meta account changed during saved response", error_code: "credential_changed" };
+  if (job.account_fingerprint && job.account_fingerprint !== accountFingerprint(deps.apiKey)) return answerPending ? giveUp("Meta account changed before the answer arrived") : { ok: false, done: false, error: "Meta account changed during saved response", error_code: "credential_changed" };
   if (job.phase === "submitting" && !job.provider_batch_id && job.meta_capacity_required_revision !== undefined) {
     if (job.next_poll_at && Date.parse(job.next_poll_at) > now) return { ok: true, done: false, nextOffset: cursor, state_transition: "yield_without_save" };
     if ((state.state_revision ?? 0) <= Number(job.meta_capacity_required_revision)) return { ok: true, done: false, nextOffset: cursor, state_transition: "claim_submission" };
@@ -142,7 +154,7 @@ export async function handleMetaTagResponse(state: OpState, deps: MetaTagDepende
   try { response = await (deps.retrieve ?? retrieveStoredMetaResponse)(deps.apiKey, action.batchId, 60_000); }
   catch (error) {
     const status = Number((error as { status?: number }).status);
-    if (isTerminalMetaModelApiError(error) && status !== 429 && status < 500) return { ok: false, done: false, error: "Stored Meta response retrieval refused", error_code: "provider_error", external_job: job };
+    if (isTerminalMetaModelApiError(error) && status !== 429 && status < 500) return giveUp("Meta refused to return the answer");
     // Meta can acknowledge the response before its stored result is visible.
     // Keep polling the accepted ID; this is not a new generation or failure.
     const submittedAt = Date.parse(job.submitted_at ?? "");
@@ -150,20 +162,21 @@ export async function handleMetaTagResponse(state: OpState, deps: MetaTagDepende
       return { ok: true, done: false, nextOffset: cursor, external_job: { ...job, next_poll_at: new Date(now + 10_000).toISOString() }, last_stage: "model_inference" };
     }
     const failures = (job.transient_poll_failures ?? 0) + 1;
+    if (now - submittedAt >= META_ANSWER_LIMIT_MS || failures > 20) return giveUp("Meta answer could not be read in time");
     return { ok: true, done: false, nextOffset: cursor, external_job: { ...job, transient_poll_failures: failures, next_poll_at: new Date(now + transientPollDelayMs(failures - 1)).toISOString() }, last_stage: "model_inference" };
   }
-  if (response.id !== action.batchId) return { ok: false, done: false, error: "Retrieved Meta response ID mismatch", error_code: "contract_error" };
-  if (response.model !== undefined && response.model !== metaModelId(deps.model)) return { ok: false, done: false, error: "Retrieved Meta response model mismatch", error_code: "contract_error" };
+  if (response.id !== action.batchId) return giveUp("Retrieved Meta response ID mismatch");
+  if (response.model !== undefined && response.model !== metaModelId(deps.model)) return giveUp("Retrieved Meta response model mismatch");
   if (response.status === "queued" || response.status === "in_progress") {
     const submittedMs = Date.parse(job.submitted_at ?? "");
-    if (!Number.isFinite(submittedMs) || submittedMs > now) return { ok: false, done: false, error: "Stored Meta response has invalid submission time", error_code: "contract_error", external_job: job };
-    if (now - submittedMs >= 30 * 60_000) return { ok: false, done: false, error: "Meta response remains active after the 30-minute observation bound; accepted ID retained for owned reconciliation", error_code: "meta_inference_deadline", external_job: job, last_stage: "model_inference" };
+    if (!Number.isFinite(submittedMs) || submittedMs > now) return giveUp("Stored Meta response has invalid submission time");
+    if (now - submittedMs >= META_ANSWER_LIMIT_MS) return giveUp("Meta did not answer in time");
     return { ok: true, done: false, nextOffset: cursor,
       external_job: { ...job, next_poll_at: new Date(now + 10_000).toISOString(), transient_poll_failures: undefined }, last_stage: "model_inference" };
   }
   const completed = (changes: Partial<OpenRouterBatchJobState>, counts: Record<string, unknown> = {}): BatchResult => ({ ok: true, done: false, nextOffset: cursor,
     external_job: { ...job, ...changes, meta_asset_terminal: !changes.meta_next_attempt, phase: "completed", next_poll_at: undefined }, ...counts, last_stage: "state_persist" });
-  if (!["completed", "failed", "incomplete", "cancelled"].includes(String(response.status))) return { ok: false, done: false, error: "Stored Meta response has unknown status", error_code: "contract_error", external_job: job };
+  if (!["completed", "failed", "incomplete", "cancelled"].includes(String(response.status))) return giveUp("Stored Meta response has unknown status");
   if (deps.model === META_MUSE_CONTRIBUTOR_MODEL && response.status === "incomplete" && (response.incomplete_details as { reason?: unknown } | undefined)?.reason === "max_output_tokens") {
     if (attempt.same_model_retry === 0 && attempt.output_token_limit === undefined) {
       return completed({ meta_output_token_exhausted: true, meta_next_attempt: { ...attempt, same_model_retry: 1, output_token_limit: 32768,

@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import { RefreshCw, AlertCircle, Clock, ChevronLeft, ChevronRight, Undo2, X, Check } from "lucide-react";
+import { RefreshCw, AlertCircle, ChevronLeft, ChevronRight, Undo2, X, Check } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 export function ReviewQueue() {
@@ -18,6 +18,7 @@ export function ReviewQueue() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
   const { data, isLoading, isFetching, error, refetch } = useQuery({
+    meta: { showsOwnError: true },
     queryKey: ["erp-review-queue", statusFilter, page],
     queryFn: () => call("erp-review-queue", { status: statusFilter, page, page_size: 100 }),
   });
@@ -139,7 +140,6 @@ export function ReviewQueue() {
     toggleSort: reviewToggleSort,
     setFilter: reviewSetFilter,
     clearFilter: reviewClearFilter,
-    hasActiveFilters: reviewHasActiveFilters,
   } = useTableFilterSort(items, REVIEW_COLS, getReviewCell);
 
   return (

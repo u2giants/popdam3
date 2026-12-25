@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { buildResultMessage, classifyError, getLane, interruptionReason, runningTagConflict, isProtectedExternalJob, mergeProgress, nextAutoResumeAt, normalizeBatchError, qualifyRebuildRowCounts, rebuildCursorReceipt, scopeSingleAssetTag, tick, WAIT_HEARTBEAT_MS } from "./operation-loop.js";
 import { hashCursorCheckpoint } from "./handlers/style-groups.js";
 import type { OpState } from "./types.js";
-import { setSharedPopdamKeysForTests } from "./shared-ai-config.js";
+import { setCentralModelsForTests, setSharedPopdamKeysForTests } from "./shared-ai-config.js";
 
 test("DAM and PopSG remain independently schedulable in either worker order", () => {
   for (const [next, running] of [
@@ -383,11 +383,6 @@ test("finishing an interrupted reset clears every in-memory submission artifact 
   assert.equal(awaitsNotSubmittedReset("op-finish-2"), false);
 });
 
-test("the tick clears in-memory submission state when it finishes an interrupted reset", () => {
-  const source = readFileSync(new URL("./operation-loop.ts", import.meta.url), "utf8");
-  assert.match(source, /finishInterruptedReset\([\s\S]{0,400}forgetSubmissionState\(opKey\)/);
-});
-
 test("a temporarily failing definitive-rejection reset keeps the receipt and lands on retry", async () => {
   const { failDefinitivelyRejectedSubmission, rememberSubmissionReceipt, holdsSubmissionReceipt, awaitsNotSubmittedReset } = await import("./operation-loop.js");
   const { DefinitiveBatchRejectionError } = await import("./batch-submission-error.js");
@@ -461,13 +456,10 @@ test("a completed provider job is cleared immediately while the receipt is still
   assert.equal(writes.length, 1);
 });
 
-test("receipt-less clear after a crash matches the vendored #3543 contract and treats a repeat clear as done", () => {
+test("the vendored #3543 contract accepts a receipt-less clear after a crash and names a repeat clear", () => {
   const migration = readFileSync(new URL("../../../shared-db/supabase/migrations/20260930193549_popdam_expired_lease_terminal_external_job_clear.sql", import.meta.url), "utf8");
   assert.match(migration, /no receipt was presented and the submission lease has not expired/);
   assert.match(migration, /v_reason := 'already_cleared'/);
-  const source = readFileSync(new URL("./operation-loop.ts", import.meta.url), "utf8");
-  assert.match(source, /resultJob\?\.lease_token \|\| resultJob\?\.clear_after_reconciliation/);
-  assert.match(source, /saved\.reason === "already_cleared" && resultJob\.clear_after_reconciliation/);
 });
 
 
@@ -712,14 +704,6 @@ test("rich PDF progress drops the yield flag and clears the waiting count after 
   assert.equal(applied.batch_waiting, 0);
 });
 
-test("the worker persists successful batch progress before yielding to other operations", () => {
-  const source = readFileSync(new URL("./operation-loop.ts", import.meta.url), "utf8");
-  const persisted = source.indexOf("const stillRunning = await saveCheckpoint");
-  const yielded = source.indexOf("if (result.yield_tick)");
-  assert.ok(persisted >= 0 && yielded > persisted);
-  assert.match(source.slice(persisted, yielded), /progress,\s*status: "running"/);
-});
-
 test("explicit SubQ failure reasons schedule retry without relying on message text", () => {
   for (const error_code of ["rate_limited", "gateway_timeout", "connection_error", "dependency_timeout"]) {
     const reason = interruptionReason({ ok: false, done: false, error: "SubQ request failed", error_code });
@@ -751,10 +735,10 @@ test("ERP classification resumes a saved batch, heartbeats, and discards results
   };
   const configs: Record<string, unknown> = {
     AUTO_TAG_NEW_FILES: { enabled: false },
-    AI_TASK_MODELS: { erp_classification_batch: "subq-direct/subq-savant-1.4" },
   };
   setSharedPopdamKeysForTests({ subq: "fake-subq-key" });
-  t.after(() => setSharedPopdamKeysForTests(null));
+  setCentralModelsForTests({ erp_classification_batch: { primary: "subq-direct/subq-savant-1.4" } });
+  t.after(() => { setSharedPopdamKeysForTests(null); setCentralModelsForTests(null); });
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input));
     if (url.hostname === "api.subq.ai") {

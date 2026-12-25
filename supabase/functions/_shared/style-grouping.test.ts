@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { primaryAssetCacheFields, selectPrimaryAsset } from "./style-grouping.ts";
 
@@ -24,12 +23,6 @@ const cover = {
 };
 
 describe("render completion primary thumbnail cache", () => {
-  it("writes the complete selected-primary cache in the actual completion route", () => {
-    const source = readFileSync(new URL("../agent-api/index.ts", import.meta.url), "utf8");
-    const route = source.slice(source.indexOf("async function handleCompleteRender("), source.indexOf("// ── Route: trigger-scan"));
-    expect(route).toContain('if (!primaryAsset) return err("Selected primary asset not found", 500)');
-    expect(route).toMatch(/\.from\("style_groups"\)\s*\.update\(primaryAssetCacheFields\(primaryAsset\)\)/);
-  });
   it("switches identity and both cached fields to the selected primary, not the rendered asset", () => {
     const assets = [rendered, cover];
     const primaryId = selectPrimaryAsset(assets);

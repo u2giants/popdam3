@@ -18,6 +18,7 @@ import { createErrorCollector } from "./scan-error-detail.js";
 import { retireConfirmedStaleRecords } from "./stale-record-retirement.js";
 import { isSkippedByScanCutoff, pickOldSheets, runCheckChangedPreflight, reusableThumbnailId } from "./check-changed-preflight.js";
 import { reconcileMissingFiles } from "./missing-file-reconciliation.js";
+import { recheckStatePath, runWithDailyRecheck } from "./missing-recheck-state.js";
 import { config } from "./config.js";
 import { getLogTail, logger } from "./common/logger.js";
 import { applyCentralAiKeys, type HeartbeatAiKeys } from "./common/central-ai-keys.js";
@@ -1095,24 +1096,27 @@ async function clearScanCheckpointWithRetry(context: string): Promise<boolean> {
  * Reconciles records whose file is gone from the NAS (#1117). Runs only after
  * a complete scan; any doubt leaves the catalog untouched. A record is hidden
  * only when the cloud proves the same file lives at another path; confirmed
- * absences with no surviving copy keep their record (#1198).
+ * absences with no surviving copy keep their record (#1198). The first complete
+ * scan each New York day also rechecks records already marked missing; that
+ * day is saved in the agent config's sibling `.missing-recheck.json` file.
  */
 async function reconcileCatalogWithDisk(candidates: FileCandidate[], scanRoots: string[]) {
   setActivity("scan:reconcile");
   try {
-    const result = await reconcileMissingFiles({
+    const result = await runWithDailyRecheck(recheckStatePath(config.agentConfigPath), (recheckMarked) => reconcileMissingFiles({
       mountRoot: (cloudMountRoot || config.nasContainerMountRoot).replace(/\/+$/, ""),
       scanRoots,
       seenPaths: new Set(candidates.map((f) => f.relativePath)),
       skippedDirs,
       skippedDirsTruncated: skippedDirs.length >= MAX_SKIPPED_DIRS,
+      recheckMarked,
     }, {
       listLivePaths: api.listLiveAssetPaths,
       retire: api.retireMissingAssets,
       stat,
       readdir,
       shouldAbort: () => abortRequested,
-    });
+    }), { warn: (m, d) => logger.warn(m, d) });
     counters.retired_missing = result.retired;
     counters.flagged_missing = result.flagged;
     if (result.refused) {
@@ -1811,21 +1815,26 @@ async function main() {
   process.on("SIGTERM", () => { shutdown("SIGTERM").catch(() => process.exit(0)); });
   process.on("SIGINT",  () => { shutdown("SIGINT").catch(() => process.exit(0)); });
 
-  // Safety nets: a fault in a background job (e.g. the PDF backfill loop) must NOT take down
-  // the whole agent — scanning + heartbeat have to keep running. An unhandled rejection here
-  // previously crash-looped this agent (exit 1) on every backfill trigger.
-  process.on("unhandledRejection", (reason) => {
-    logger.error("Unhandled promise rejection (kept alive)", {
-      error: reason instanceof Error ? reason.message : String(reason),
-    });
-  });
-  process.on("uncaughtException", (err) => {
-    logger.error("Uncaught exception (kept alive)", { error: err.message, stack: err.stack });
-  });
-
   // 5. Ready
   logger.info("Agent ready");
 }
+
+// ── Global error handlers ────────────────────────────────────────
+
+// A rejected promise is one failed background job: it must not take down scanning and
+// the heartbeat. Exiting on these crash-looped this agent in June 2026.
+process.on("unhandledRejection", (reason) => {
+  logger.error("Unhandled promise rejection (kept alive)", {
+    error: reason instanceof Error ? reason.message : String(reason),
+    stack: reason instanceof Error ? reason.stack : undefined,
+  });
+});
+// After an uncaught exception the program may be in any state. Docker or the tenant
+// supervisor starts it again. On Linux the log line is written before the exit.
+process.on("uncaughtException", (err) => {
+  logger.error("Uncaught exception; restarting", { error: err?.message ?? String(err), stack: err?.stack });
+  process.exit(1);
+});
 
 // ── Multi-tenant entry: if TENANTS env is set and we are NOT a child, run supervisor ──
 import { parseTenants, runSupervisor } from "./tenant-supervisor.js";

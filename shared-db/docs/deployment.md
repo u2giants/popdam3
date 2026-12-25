@@ -15,9 +15,11 @@ and a mirrored tree** to every consumer.
 1. **Merge to `main`** through the branch + PR + guarded merge lane
    ([`docs/agents/merge-protocol.md`](agents/merge-protocol.md)).
 2. **Tree sync** — on each push to `main`, `.github/workflows/sync.yml` copies
-   the entire repository into the `shared-db/` folder of every consumer repo
-   (CRM, DAM, PM/PIM, `popcre/designflow-*`). That copy is read-only; edits in
+   this repository into the `shared-db/` folder of every consumer repo (CRM,
+   DAM, PM/PIM, `popcre/designflow-*`), minus the paths in
+   `scripts/consumer-mirror/exclude.txt`. That copy is read-only; edits in
    consumers are overwritten on the next sync.
+   [Change what consumers receive](#change-what-consumers-receive) has the steps.
 3. **Schema apply** — migrations are applied to preview first, then to
    production through the bounded production apply workflow
    (`shared-supabase-migrations.yml`, production apply evidence, promotion
@@ -77,6 +79,23 @@ migration as forward-only.
 requires **no production rollback**. Ignore the rollback comment in that file.
 Migration `20261225181101` already added `dflow_prod."itemAttachment".attachment_category`
 in production. Dropping the column would erase saved categories.
+
+## Change what consumers receive
+
+- **Leaving out:** first search all nine consumers for readers, including
+  scripts, image builds and documents. Then add the path to
+  `scripts/consumer-mirror/exclude.txt` and set its `removal-limit` to the number
+  of files that will go. `python3 scripts/consumer_mirror.py --dry-run
+  SOURCE DESTINATION` counts them by folder (needs `rsync`, so run it on Linux). Set the limit back
+  to 0 once every consumer has taken the change.
+- **A consumer starts reading a path:** add the path to
+  `scripts/consumer-mirror/must-arrive.txt`. If a line in the exclusion list
+  covers it, add a `+ ` line above that one.
+- **What stops a copy, with nothing changed:** a list that is absent or empty, a
+  must-arrive path that would not be sent in full, or more removals than the
+  limit. The failed `sync` job says which.
+- **New top-level names** are sent by default and named in the job summary.
+- **Undo:** revert the list. The next copy puts every file back.
 
 ## Environment layout
 

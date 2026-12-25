@@ -16,6 +16,7 @@
  * a style a person has confirmed. Turn on with
  * admin_config.CHARACTER_PREFILL = {"enabled": true, "since": "2026-12-01"}.
  */
+import { requireCentralModels } from "../shared-ai-config.js";
 import { db } from "../supabase.js";
 import { logger } from "../logger.js";
 import { getOpenRouterApiKey } from "../openrouter-key.js";
@@ -23,7 +24,6 @@ import { decideYesNo } from "../decisions.js";
 import { displayCharacterName } from "./tag-finish.js";
 
 export const CHARACTER_PREFILL_TASK_KEY = "character_prefill";
-export const DEFAULT_CHARACTER_PREFILL_MODEL = "google/gemini-decision-2";
 export const PICK_AT = 0.86;
 export const UNSURE_FROM = 0.5;
 export const UNSURE_BELOW = 0.95;
@@ -277,12 +277,11 @@ async function adminConfig(key: string): Promise<Record<string, unknown>> {
 
 const defaultDeps: CharacterPrefillDeps = {
   async settings() {
-    const [config, models] = await Promise.all([adminConfig("CHARACTER_PREFILL"), adminConfig("AI_TASK_MODELS")]);
-    const model = models[CHARACTER_PREFILL_TASK_KEY];
+    const [config, models] = await Promise.all([adminConfig("CHARACTER_PREFILL"), requireCentralModels(CHARACTER_PREFILL_TASK_KEY)]);
     return {
       enabled: config.enabled === true,
       since: typeof config.since === "string" ? config.since : null,
-      model: typeof model === "string" && model.trim() ? model.trim() : DEFAULT_CHARACTER_PREFILL_MODEL,
+      model: models.primary,
     };
   },
   apiKey: getOpenRouterApiKey,

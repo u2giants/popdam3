@@ -3,6 +3,7 @@
  */
 
 import { err, json } from "../http.ts";
+import { countOrThrow, okOrThrow, rowOrThrow } from "../db-result.ts";
 import { serviceClient } from "../service-client.ts";
 
 // ── list-hygiene-findings ───────────────────────────────────────────
@@ -27,12 +28,10 @@ export async function handleListHygieneFindings(body: Record<string, unknown>) {
     db.from("hygiene_findings").select("id", { count: "exact", head: true }).eq("status", "dismissed"),
     db.from("hygiene_findings").select("id", { count: "exact", head: true }).eq("status", "resolved"),
   ]);
-  const summaryData = {
-    open: openRes.count ?? 0,
-    dismissed: dismissedRes.count ?? 0,
-    resolved: resolvedRes.count ?? 0,
-    total: (openRes.count ?? 0) + (dismissedRes.count ?? 0) + (resolvedRes.count ?? 0),
-  };
+  const open = countOrThrow(openRes, "the number of findings");
+  const dismissed = countOrThrow(dismissedRes, "the number of findings");
+  const resolved = countOrThrow(resolvedRes, "the number of findings");
+  const summaryData = { open, dismissed, resolved, total: open + dismissed + resolved };
 
   return json({ ok: true, findings: data || [], summary: summaryData || {} });
 }
@@ -65,17 +64,20 @@ export async function handleTriggerHygieneScan(body: Record<string, unknown>, us
   const checkTypes = (body.check_types as string[]) || ["ai_embedded_raster"];
   const db = serviceClient();
 
-  await db.from("admin_config").upsert({
-    key: "HYGIENE_SCAN_REQUEST",
-    value: {
-      status: "pending",
-      check_types: checkTypes,
-      requested_by: userId,
-      requested_at: new Date().toISOString(),
-      request_id: crypto.randomUUID(),
-    },
-    updated_at: new Date().toISOString(),
-  }, { onConflict: "key" });
+  okOrThrow(
+    await db.from("admin_config").upsert({
+      key: "HYGIENE_SCAN_REQUEST",
+      value: {
+        status: "pending",
+        check_types: checkTypes,
+        requested_by: userId,
+        requested_at: new Date().toISOString(),
+        request_id: crypto.randomUUID(),
+      },
+      updated_at: new Date().toISOString(),
+    }, { onConflict: "key" }),
+    "the hygiene scan request",
+  );
 
   return json({ ok: true });
 }
@@ -85,24 +87,30 @@ export async function handleTriggerHygieneScan(body: Record<string, unknown>, us
 export async function handleStopHygieneScan(userId: string) {
   const db = serviceClient();
 
-  const { data } = await db.from("admin_config")
-    .select("value").eq("key", "HYGIENE_SCAN_REQUEST").maybeSingle();
+  const data = rowOrThrow(
+    await db.from("admin_config")
+      .select("value").eq("key", "HYGIENE_SCAN_REQUEST").maybeSingle(),
+    "the hygiene scan request",
+  );
   const current = (data?.value as Record<string, unknown>) ?? {};
 
   if (current.status !== "pending" && current.status !== "claimed") {
     return json({ ok: true, message: "No active scan to stop" });
   }
 
-  await db.from("admin_config").upsert({
-    key: "HYGIENE_SCAN_REQUEST",
-    value: {
-      ...current,
-      status: "cancelled",
-      cancelled_by: userId,
-      cancelled_at: new Date().toISOString(),
-    },
-    updated_at: new Date().toISOString(),
-  }, { onConflict: "key" });
+  okOrThrow(
+    await db.from("admin_config").upsert({
+      key: "HYGIENE_SCAN_REQUEST",
+      value: {
+        ...current,
+        status: "cancelled",
+        cancelled_by: userId,
+        cancelled_at: new Date().toISOString(),
+      },
+      updated_at: new Date().toISOString(),
+    }, { onConflict: "key" }),
+    "the hygiene scan request",
+  );
 
   return json({ ok: true, message: "Scan cancellation requested" });
 }

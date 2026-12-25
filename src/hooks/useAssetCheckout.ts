@@ -13,6 +13,7 @@ export function useAssetCheckout(assetId: string | null | undefined) {
     isError: checkoutError,
   } = useQuery({
     queryKey: ["asset-checkout", assetId],
+    meta: { showsOwnError: true },
     enabled: !!assetId,
     queryFn: async () => {
       // NOTE: asset_checkouts.user_id references auth.users, not public.profiles,
@@ -30,12 +31,13 @@ export function useAssetCheckout(assetId: string | null | undefined) {
 
       let profiles: { full_name: string | null; email: string | null } | null = null;
       if (data.user_id) {
-        const { data: profile } = await supabase
+        const { data: profile, error: profileError } = await supabase
           .from("profiles")
           .select("full_name, email")
           .eq("user_id", data.user_id)
           .maybeSingle();
         // Profile is display-only; ownership is decided by user_id.
+        if (profileError) console.warn("name of the checkout's owner not read:", profileError.code);
         profiles = profile ?? null;
       }
       return { ...data, profiles };

@@ -23,12 +23,12 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Record the current settings and the actions in use | ⬜ open | helper-ok | none yet |
-| 2 | Turn on the scanners | ⬜ open | lead-only | none yet |
-| 3 | Scan the full history once | ⬜ open | lead-only | none yet |
-| 4 | Pin the remaining actions | ⬜ open | helper-ok | none yet |
+| 1 | Record the current settings and the actions in use | ✅ done | helper-ok | [Saved settings and action list](https://github.com/u2giants/popdam3/issues/2038#issuecomment-8045687239) |
+| 2 | Turn on the scanners | 🟨 in progress | lead-only | Secret scanning, push protection, Dependabot alerts and private reporting are on. Enable Dependabot security updates separately in repository settings and verify activation through the GitHub API. |
+| 3 | Scan the full history once | ✅ done | lead-only | [No exposed credential is still valid](https://github.com/u2giants/popdam3/issues/2038#issuecomment-8045963695) |
+| 4 | Pin the remaining actions | ✅ done | helper-ok | [Pull request 2121](https://github.com/u2giants/popdam3/pull/2121). Four lines pinned to v4.4.0; `actions/checkout@v` finds nothing in `.github` |
 | 5 | Tighten workflow rights | ⬜ open | lead-only | none yet |
-| 6 | Cover packages and private reports | ⬜ open | helper-ok | none yet |
+| 6 | Cover packages and private reports | 🟨 flagged for lead | helper-ok | `.github/dependabot.yml` and `.github/SECURITY.md` are in place. Limits count only open version updates. Including security fixes, weekly pull requests can exceed ten. |
 
 ## 1. The goal
 

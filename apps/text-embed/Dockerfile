@@ -8,10 +8,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates curl \
   && rm -rf /var/lib/apt/lists/*
 
-# CPU-only torch keeps the image small; the VPS has no GPU.
-RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
+# Exact versions with hashes. requirements.txt names the CPU-only torch index:
+# it keeps the image small, and the VPS has no GPU.
 COPY requirements.txt ./
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --require-hashes -r requirements.txt
 
 # Bake the model into the image so a restart never depends on Hugging Face.
 ENV HF_HOME=/opt/hf
@@ -26,15 +26,18 @@ EXPOSE 8090
 HEALTHCHECK --interval=30s --timeout=5s --start-period=120s CMD curl -fsS http://127.0.0.1:8090/health || exit 1
 
 # Two workers can serve queries concurrently. The single-query route uses SigLIP2;
-# the batch route also uses Qwen3 when available. Keep the shared-host
+# the batch route also uses Qwen3. Keep the shared-host
 # default at two inference threads per worker.
 ENV OMP_NUM_THREADS=2 MKL_NUM_THREADS=2
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8090", "--workers", "2"]
 
 FROM runtime AS test
 COPY requirements-dev.txt test_main.py ./
-RUN pip install --no-cache-dir -r requirements-dev.txt
+RUN pip install --no-cache-dir --require-hashes -r requirements-dev.txt
 RUN PYTHONDONTWRITEBYTECODE=1 python -m pytest -q test_main.py && touch /tmp/tests-passed
 
 FROM runtime
 COPY --from=test /tmp/tests-passed /app/.tests-passed
+# The commit this image was built from, returned by /health for the release check.
+ARG GIT_SHA=unknown
+ENV GIT_SHA=$GIT_SHA

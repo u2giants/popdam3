@@ -116,3 +116,98 @@ jobs:
 
       - name: Test worker
         run: npm test --prefix apps/worker
+
+  # Advisory, like every check here (owner ruling, October 30, 2026). Issue #2056:
+  # these tests existed for months and nothing ran them.
+  node-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: fixture-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Every test file has a runner
+        run: node scripts/check-test-runners.mjs
+
+      # Advisory (#2054): shows new cases in the log and never fails the job.
+      - name: Dropped database errors
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: node scripts/check-dropped-db-errors.mjs
+
+      - name: Node tests
+        if: ${{ !cancelled() }}
+        env:
+          POP_MEASURE_TEST_DATABASE_URL: postgresql://postgres:fixture-only@127.0.0.1:5432/postgres
+        run: npm run test:node
+
+  # Advisory (#2055): its build does not check types, so nothing else would.
+  helper-typecheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          # Must match publish-popdam-helper.yml.
+          node-version: 20
+          cache: npm
+          cache-dependency-path: apps/popdam-helper/package-lock.json
+
+      # Only the types are needed, so the Electron download is skipped.
+      - name: Install helper dependencies
+        run: npm ci --ignore-scripts --prefix apps/popdam-helper
+
+      - name: Typecheck helper
+        run: npm run typecheck --prefix apps/popdam-helper
+
+  python-script-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: settled55_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.13"
+
+      - name: Install test packages
+        run: python -m pip install openpyxl==3.1.5 "psycopg[binary]==3.3.6"
+
+      - name: Python script tests
+        env:
+          SETTLED55_TEST_DATABASE_URL: postgresql://postgres:fixture-only@127.0.0.1:5432/settled55_test
+        run: python scripts/run-python-script-tests.py

@@ -35,7 +35,8 @@ Saves one or more admin config values.
 
 | Field | Type | Notes |
 |-------|------|-------|
-| `updates` | `Record<string, unknown>` | Key/value pairs to set |
+| `entries` | `Record<string, unknown>` | Key/value pairs to set |
+| `expected_updated_at` | `Record<string, string \| null>` | Optional. For each key, the `updated_at` that `get-config` returned, or `null` if it was not set. If any differs now, nothing is saved and the answer is 409. Without this field the save is not checked. |
 
 Returns: `{ ok: true }`.
 
@@ -165,6 +166,9 @@ Resets all scan progress counters and state flags.
 ### `render-queue-stats`
 Returns counts of render jobs by status. No body parameters.
 
+### `render-queue-tab-counts`
+Tab badge counts for the Render Jobs table. Returns `{ pending, completed_24h, failed_24h, total }`; `pending` includes claimed jobs.
+
 ### `list-render-jobs`
 Lists render jobs with optional filtering.
 
@@ -233,6 +237,10 @@ non-deleted assets whose `licensor_id` is NULL and writes only licensing columns
 on `licensor_id` and every written column still being NULL, so concurrent writers win. Use it after new licensor/property codes land in master data. The worker runs it when
 `BULK_OPERATIONS["reprocess-metadata"].params.mode` is `"fill-missing-licensing"`.
 
+Optional `created_after` (a date) limits the fill to newer files. The worker runs that form by itself every 3 hours over
+the last 45 days (`apps/worker/src/handlers/late-licensing.ts`), because artwork often arrives before ColdLion has the
+item. The nightly Style Group rebuild then copies the licensor and property to the group.
+
 ### `backfill-sku-names`
 Fills in licensor/property code names from lookup tables for assets and style_groups. Processes 500 records per iteration, maximum 10,000 total.
 
@@ -244,6 +252,9 @@ Returns all available filter facets (licensors, properties, workflow_status valu
 ## Style Groups
 
 > **Note:** `rebuild-style-groups`, `reconcile-style-group-stats`, `cleanup-mega-group-tags`, and `relink-orphaned-assets` are **not** admin-api routes. They are bulk operations handled entirely by the Railway worker (`apps/worker/`). Start them via the Diagnostics UI which writes `status: "running"` to `admin_config.BULK_OPERATIONS`. See `docs/BULK_JOBS.md`.
+
+### `style-group-health-counts`
+Counts shown on the Style Groups panel. Returns `{ groups, ungrouped, anomalous, orphaned, megaGroups }`. `anomalous` is groups with no stored count that do have live files; `orphaned` is ungrouped files whose path starts with a group's folder path. If any count fails, the whole action returns 500 rather than a zero.
 
 ### `sync-group-tags`
 Immediately propagates tags from the primary asset to all sibling assets in a specific group. (Inline operation — not batched through bulk-job-runner.)
@@ -556,7 +567,9 @@ Scans assets and style_groups for property names that don't match the canonical 
 ## Utility Operations
 
 ### `run-query`
-Executes a read-only SELECT SQL query against the database. Useful for admin diagnostics. Non-SELECT statements are rejected.
+The Database Inspector's typed lookups. Runs one `SELECT` through the database function `popdam_inspector_query`. The database, not this action, enforces the limits: nothing can be changed, only the PopDAM tables granted to the role `popdam_inspector` can be read, and a query stops after 15 seconds. To make another PopDAM-owned table readable, grant it to that role in a `popcre/shared-db` migration.
+
+Fixed screens never use this; give each one a named action. Server code that needs its own SQL uses `execute_readonly_query`, which is also read-only.
 
 | Field | Type | Notes |
 |-------|------|-------|
@@ -601,6 +614,15 @@ Sends an update trigger to one or all Windows Render Agents.
 | Field | Type | Notes |
 |-------|------|-------|
 | `agent_id` | `string` (optional) | Target specific agent; omit for all |
+
+### `purge-old-assets-preview`
+Counts exactly what `purge-old-assets` would remove for the same date. Changes nothing.
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `cutoff_date` | `string` | A real date written `YYYY-MM-DD`; anything else is refused with 400 |
+
+Returns: `{ count: number }`.
 
 ### `purge-old-assets`
 Soft-deletes assets whose `file_created_at` or `modified_at` falls before the cutoff date, and removes any style groups that become empty as a result.

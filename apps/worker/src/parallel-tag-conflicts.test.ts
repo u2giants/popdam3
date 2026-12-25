@@ -1,6 +1,8 @@
+import { setCentralModelsForTests } from "./shared-ai-config.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { runningTagConflict, tick, operationBatchLimit } from "./operation-loop.js";
+setCentralModelsForTests({ vision_tagging: { primary: "qwen/qwen3-vl-32b-instruct" } });
 test("parallel tag conflict covers manual single retags in both directions", () => {
   assert.equal(runningTagConflict("ai-tag-parallel", ["ai-tag-single-123e4567-e89b-42d3-a456-426614174000"]), true);
   assert.equal(runningTagConflict("ai-tag-single-123e4567-e89b-42d3-a456-426614174000", ["ai-tag-parallel"]), true);
@@ -59,7 +61,7 @@ test("a trial cap heartbeat never restores the pre-page cursor or progress", asy
     if(u.hostname==="www.seafile.com")return new Response("");
     if(u.hostname!=="localhost"){providerCalls++;return response({});}
     if(u.pathname.endsWith("/admin_config")){
-      const all:Record<string,unknown>={BULK_OPERATIONS:ops,AI_TAG_PARALLEL_RUN:{run_id:"parallel-checkpoint",models,concurrency:6,max_cursor:6},AI_TASK_MODELS:{vision_tagging:models[0]}};
+      const all:Record<string,unknown>={BULK_OPERATIONS:ops,AI_TAG_PARALLEL_RUN:{run_id:"parallel-checkpoint",models,concurrency:6,max_cursor:6}};
       const f=u.searchParams.get("key")??"";const keys=f.startsWith("eq.")?[f.slice(3)]:f.slice(4,-1).split(",");
       return response(keys.filter(k=>k in all).map(k=>({key:k,value:all[k]})));
     }
@@ -67,9 +69,10 @@ test("a trial cap heartbeat never restores the pre-page cursor or progress", asy
     if(u.pathname.endsWith("/asset_tags"))return response([{id:ids[0]}]);
     if(u.pathname.endsWith("/rpc/update_bulk_operation")){
       const b=JSON.parse(String(init?.body));assert.equal(b.p_op_key,"ai-tag-parallel");assert.equal(b.p_only_if_status,"running");
-      const next={...b.p_op_state,state_revision:ops["ai-tag-parallel"].state_revision};ops["ai-tag-parallel"]=next;
-      if(b.p_expected_revision!==undefined)return response({ok:true,reason:"saved",operation:next,state_revision:next.state_revision});
-      pages++;return response(ops);
+      const stored=ops["ai-tag-parallel"];assert.equal(b.p_expected_revision,stored.state_revision);
+      const next={...b.p_op_state,state_revision:stored.state_revision!+1};ops["ai-tag-parallel"]=next;
+      if(next.cursor!==stored.cursor)pages++;
+      return response({ok:true,reason:"saved",operation:next,state_revision:next.state_revision,lease_receipt_issued:false});
     }
     return response([]);
   };

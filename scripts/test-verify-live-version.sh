@@ -18,6 +18,10 @@ printf '{"git_sha":"%s","commit":"%s","date":"2026-01-01T00:00:00Z"}\n' \
   "$LIVE_SHA" "$SHORT_LIVE" >"$FIXTURE_DIR/version.json"
 printf '{"commit":"%s"}\n' "$SHORT_LIVE" >"$FIXTURE_DIR/no-git-sha.json"
 
+printf '{"ok":true,"git_sha":"%s","model":"m","text_model":"t"}\n' "$LIVE_SHA" >"$FIXTURE_DIR/health.json"
+printf '{"ok":true,"git_sha":"%s","model":"m"}\n' "$LIVE_SHA" >"$FIXTURE_DIR/health-partial.json"
+printf '<html><body>Bad gateway</body></html>\n' >"$FIXTURE_DIR/error.html"
+
 # file:// URL that works with both msys and native curl.
 to_file_url() {
   p="$1"
@@ -80,6 +84,21 @@ check "missing git_sha fails" 1 "LIVE VERSION MISMATCH" \
 # 6. An unreachable URL fails instead of passing quietly.
 check "unreachable url fails" 1 "LIVE VERSION MISMATCH" \
   bash verify-live-version.sh --url "$(to_file_url "$FIXTURE_DIR/absent.json")" --expected "$LIVE_SHA" --attempts 1
+
+# 7. The search service's /health must also name both models (#2190).
+HEALTH="$(to_file_url "$FIXTURE_DIR/health.json")"
+PARTIAL="$(to_file_url "$FIXTURE_DIR/health-partial.json")"
+BOTH=(--require model --require text_model --attempts 1)
+check "complete service passes" 0 "live version matches merged commit ${LIVE_SHA}" \
+  bash verify-live-version.sh --url "$HEALTH" --expected "$LIVE_SHA" "${BOTH[@]}"
+check "missing model fails" 1 "LIVE VERSION INCOMPLETE" \
+  bash verify-live-version.sh --url "$PARTIAL" --expected "$LIVE_SHA" "${BOTH[@]}"
+check "old commit with both models fails" 1 "LIVE VERSION MISMATCH" \
+  bash verify-live-version.sh --url "$HEALTH" --expected "$STALE_SHA" "${BOTH[@]}"
+check "error page fails" 1 "LIVE VERSION MISMATCH" \
+  bash verify-live-version.sh --url "$(to_file_url "$FIXTURE_DIR/error.html")" --expected "$LIVE_SHA" "${BOTH[@]}"
+check "no answer fails" 1 "LIVE VERSION MISMATCH" \
+  bash verify-live-version.sh --url "$(to_file_url "$FIXTURE_DIR/absent.json")" --expected "$LIVE_SHA" "${BOTH[@]}"
 
 if [ "$failures" -gt 0 ]; then
   echo "FAILED: ${failures} live-version check(s) did not behave as required" >&2

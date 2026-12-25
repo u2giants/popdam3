@@ -50,7 +50,7 @@ reintroduces the failure; the app does not forward them.
 
 ---
 
-## Search needs the newer "dam" access row, not just the legacy "popdam" entry
+## Search, tagging and check-out need the newer "dam" access row, not just the legacy "popdam" entry
 
 Signing in and browsing are gated by the legacy `public.app_access` row
 (`app='popdam'`). Search (`search_assets_full_text` -> `require_dam_access()`)
@@ -60,6 +60,15 @@ every search returns 403 "DAM access is required" and the UI shows "No assets
 found". On 2026-10-07 all 25 employees were granted the row by hand
 (u2giants/popdam3#185, `docs/access-records/`). New employees do not get it
 automatically yet. Check the 403 in the API logs before debugging search code.
+
+The same check guards edge functions that use the service key, through
+`supabase/functions/_shared/dam-gate.ts` (#2035): the ordinary-user `admin-api`
+actions listed in `_shared/admin-action-access.ts`, every `helper-api`
+route except `GET /config` and the administrator-only force-discard, and
+`image-similarity`, where a picture-search job is also visible only to the
+person who started it. It must be called with the
+user's own token; with the service key it always says yes. 403 means no access,
+503 means the check itself failed.
 When you test with `execute_sql`, run any write in its own call: a later
 `begin ... rollback` in the same call undoes it.
 
@@ -509,7 +518,7 @@ Moved to [KNOWN_QUIRKS-ai-tagging.md](KNOWN_QUIRKS-ai-tagging.md): vision models
 
 **File**: `apps/worker/src/openrouter.ts` (`withExactoRouting`, applied inside `chatCompletion`).
 
-**What it looks like**: The worker configures bare model slugs (e.g. `qwen/qwen3-vl-32b-instruct`) in `admin_config.AI_TASK_MODELS`, but the model string actually sent to OpenRouter has a `:exacto` suffix appended.
+**What it looks like**: The worker configures bare model slugs (e.g. `qwen/qwen3-vl-32b-instruct`) in the POP Admin Portal, but the model string actually sent to OpenRouter has a `:exacto` suffix appended.
 
 **Actually**: `chatCompletion()` rewrites every request's model through `withExactoRouting()`, which appends OpenRouter's `:exacto` routing variant. Exacto routes each call to the upstream provider endpoint with the best measured tool-calling accuracy for that model. It is a **free virtual variant** — no separate endpoint pool, no price premium.
 
@@ -736,3 +745,11 @@ The Pen Path Export files are Illustrator 3 PostScript containing only unpainted
 **What**: `z-ai/glm-5.3-flash:batch` runs only through OpenRouter's paid Batch API, which routes it solely to Together. When Together fails (December 11, 2026: every batch ended `failed` with "Failed to submit batch to provider."), no other host can take it: `provider.only` naming any other host is refused with 404 "no eligible :batch endpoint", and the batch `provider` object rejects `order`/`ignore`.
 
 **Why it matters**: Batch mode is used only when a run's chosen model ends in `:batch`. Normal GLM calls use the owner's GLM Coding Plan subscription (no batch option) and fall back across OpenRouter hosts. Everyday `vision_tagging` runs on Muse Ember 1.1. Since PR #1957 the worker records the batch's own error message. Re-probe with a one-line text batch before choosing a GLM `:batch` run (#1952).
+
+## 86. One Lost AI Request Used to Stop All Tagging of New Files (2026-12-24)
+
+**Looks like**: new files stay untagged for days, the worker is healthy, and its log repeats `auto-tag: queue refused by the guarded writer` with `external_job_protected`.
+
+**Actually**: from December 17 to 24, 2026 one Meta request with an unknown outcome held `ai-tag-new`. The database released it only once its file was tagged, which could not happen, or after 45 days. Lost requests are now released at once and stopped jobs after 30 minutes ([ruling](decisions/2026-12-24-lost-submission-never-stops-tagging.md)).
+
+**Do not change because**: holding a job to avoid paying twice for one file costs every file behind it.

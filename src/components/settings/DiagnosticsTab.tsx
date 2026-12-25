@@ -18,6 +18,7 @@ export default function DiagnosticsTab() {
   const [lastRefreshed, setLastRefreshed] = useState<Date | null>(null);
 
   const { data, isLoading, refetch } = useQuery({
+    meta: { showsOwnError: true },
     queryKey: ["admin-doctor"],
     queryFn: async () => {
       const result = await call("doctor");

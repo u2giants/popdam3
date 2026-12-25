@@ -1,4 +1,3 @@
-import { createClient } from "../_shared/supabase-js.ts";
 import { authenticateUser as sharedAuthenticateUser, requireAdmin } from "../_shared/admin-auth.ts";
 import {
   countAssetsMatchingExclusion,
@@ -8,15 +7,19 @@ import {
   saveIngestionRules,
 } from "../_shared/admin-handlers/ingestion-rules-handlers.ts";
 import { corsServe, err, json } from "../_shared/http.ts";
+import { changeAgentRecord, changeAllAgentRecords } from "../_shared/agent-metadata.ts";
 import { findRunningConflict } from "../_shared/operation-constants.ts";
 import { serviceClient } from "../_shared/service-client.ts";
+import { countOrThrow, okOrThrow, rowOrThrow } from "../_shared/db-result.ts";
 import { isAllowedThumbnailUrl, optionalString, requireString } from "../_shared/validators.ts";
 import { formatPostgrestError, withRetry } from "../_shared/admin-utils.ts";
 import { directGeminiBatchAllowedForServerConsumer, isDirectGeminiBatchModelId, upsertConfigRowsAtomically } from "../_shared/direct-batch-model.ts";
-import { unpooledAssignments } from "../_shared/model-pool-core.ts";
+import { CENTRAL_MODEL_CONFIG_KEYS, centralModelConfig } from "../_shared/central-model-config.ts";
 import { isAdminConfigSecretKey, redactAdminConfigSecret } from "../_shared/admin-config-secret.ts";
 import { CENTRAL_KEY_CONFIG_NAMES, CENTRAL_PROVIDER_KEY_NAMES, centralKeyError, loadCentralPopdamKeys } from "../_shared/shared-ai-config.ts";
 import { requiredAuth } from "../_shared/admin-action-access.ts";
+import { damAccessRefusal } from "../_shared/dam-gate.ts";
+import { findAccountIdsByEmail, revokeInvitation } from "../_shared/invite-revocation.ts";
 
 // ── Extracted handler modules ───────────────────────────────────────
 import {
@@ -71,7 +74,9 @@ import { handleApplyErpEnrichment } from "../_shared/admin-handlers/erp-handlers
 import { handleBackfillSkuNames, handleReprocessAssetMetadata } from "../_shared/admin-handlers/metadata-handlers.ts";
 
 import { handlePurgeExcludedSubfolderAssets, handlePurgeOldAssets } from "../_shared/admin-handlers/purge-handlers.ts";
+import { handlePurgeOldAssetsPreview, handleRenderQueueTabCounts, handleStyleGroupHealthCounts } from "../_shared/admin-handlers/diagnostic-count-handlers.ts";
 import { handleRestoreMissingAssets } from "../_shared/admin-handlers/restore-missing-handlers.ts";
+import { handleRunQuery } from "../_shared/admin-handlers/run-query-handler.ts";
 
 import {
   handleErpEnrichmentStats,
@@ -124,12 +129,13 @@ import {
   handleTriggerHygieneScan,
   handleUpdateHygieneFindings,
 } from "../_shared/admin-handlers/hygiene-handlers.ts";
+import { refuseStaleConfigSave } from "../_shared/admin-handlers/config-save-guard.ts";
 import { handleGetSgNasConfig, handleSetSgNasConfig } from "../_shared/admin-handlers/sg-nas-handlers.ts";
 import { handlePlanGridBulkEdit } from "../_shared/admin-handlers/grid-ai-handler.ts";
 import { handleRankMasterDataMatchCandidates } from "../_shared/admin-handlers/master-data-jev-handler.ts";
 import { handleAddScopedTag, handleRemoveScopedTag, handleReviewScopedTag } from "../_shared/admin-handlers/scoped-tag-review-handlers.ts";
 
-// ── Auth: JWT validation only (any authenticated user) ──────────────
+// ── Auth: JWT validation + PopDAM access ────────────────────────────
 
 // Thin adapters over the shared module in _shared/admin-auth.ts — that is the
 // single place the admin rule lives. These keep this function's historical
@@ -153,11 +159,16 @@ function authFailureResponse(
   return err("Forbidden: admin role required", 403);
 }
 
-async function authenticateUser(
+async function authenticateDamUser(
   req: Request,
 ): Promise<{ userId: string } | Response> {
   const result = await sharedAuthenticateUser(req, ADMIN_AUTH_OPTS);
   if (!result.ok) return authFailureResponse(result.reason);
+  // Trusted server-to-server callers have no user whose access could be checked.
+  if (result.via !== "service_role") {
+    const refusal = await damAccessRefusal(req);
+    if (refusal) return refusal;
+  }
   return { userId: result.userId };
 }
 
@@ -214,7 +225,8 @@ async function handleGetConfig(body: Record<string, unknown>) {
 
   const config: Record<string, unknown> = {};
   for (const row of data || []) {
-    if (CENTRAL_KEY_CONFIG_NAMES.includes(row.key)) continue; // answered from the central store below
+    // Answered from the central store below, or retired.
+    if (CENTRAL_KEY_CONFIG_NAMES.includes(row.key) || CENTRAL_MODEL_CONFIG_KEYS.includes(row.key)) continue;
     const value = isAdminConfigSecretKey(row.key) ? redactAdminConfigSecret(row.value) : { value: row.value };
     config[row.key] = { ...value, updated_at: row.updated_at };
   }
@@ -223,8 +235,13 @@ async function handleGetConfig(body: Record<string, unknown>) {
   const wanted = Array.isArray(keys) && keys.length > 0
     ? CENTRAL_KEY_CONFIG_NAMES.filter((name) => (keys as string[]).includes(name))
     : [...CENTRAL_KEY_CONFIG_NAMES];
-  if (wanted.length > 0) {
+  const wantedModels = Array.isArray(keys) && keys.length > 0
+    ? CENTRAL_MODEL_CONFIG_KEYS.filter((name) => (keys as string[]).includes(name))
+    : [...CENTRAL_MODEL_CONFIG_KEYS];
+  if (wanted.length > 0 || wantedModels.length > 0) {
     const central = await loadCentralPopdamKeys(db);
+    const models: Record<string, unknown> = centralModelConfig(central.runtime);
+    for (const name of wantedModels) config[name] = { value: models[name], source: "central" };
     for (const [provider, name] of Object.entries(CENTRAL_PROVIDER_KEY_NAMES)) {
       if (!wanted.includes(name)) continue;
       const status = central.status[provider as keyof typeof central.status];
@@ -242,31 +259,6 @@ async function handleGetConfig(body: Record<string, unknown>) {
 }
 
 // ── Route: set-config ───────────────────────────────────────────────
-
-async function modelPoolSaveRefusal(
-  db: ReturnType<typeof serviceClient>,
-  entries: Record<string, unknown>,
-): Promise<string | null> {
-  const touches = ["AI_MODEL_POOL", "AI_TASK_MODELS", "PDF_EXTRACTION_CONFIG"].some((k) => entries[k] !== undefined);
-  if (!touches) return null;
-  const missing = ["AI_MODEL_POOL", "AI_TASK_MODELS", "PDF_EXTRACTION_CONFIG"].filter((k) => entries[k] === undefined);
-  const stored: Record<string, unknown> = {};
-  if (missing.length) {
-    const { data, error } = await db.from("admin_config").select("key, value").in("key", missing);
-    if (error) return `Could not verify the Model Pool: ${error.message}`;
-    for (const row of (data ?? []) as Array<{ key: string; value: unknown }>) stored[row.key] = row.value;
-  }
-  const pick = (k: string) => entries[k] !== undefined ? entries[k] : stored[k];
-  const pool = pick("AI_MODEL_POOL");
-  const taskModels = { ...((pick("AI_TASK_MODELS") as Record<string, unknown> | null) ?? {}) };
-  const pdfModel = (pick("PDF_EXTRACTION_CONFIG") as Record<string, unknown> | null)?.ai_vision_model_id;
-  if (typeof pdfModel === "string" && pdfModel.trim()) taskModels["pdf_sample_vision"] = pdfModel;
-  const bad = unpooledAssignments(taskModels, pool);
-  if (!bad.length) return null;
-  return `Model Pool refused this save: ${bad.map(([task, model]) => `${task} = ${model}`).join(", ")} ${
-    bad.length === 1 ? "is" : "are"
-  } not in the Model Pool. Tick ${bad.length === 1 ? "it" : "them"} in Step 1 · Model Pool, or pick a pooled model.`;
-}
 
 async function handleSetConfig(
   body: Record<string, unknown>,
@@ -298,39 +290,15 @@ async function handleSetConfig(
       400,
     );
   }
-  const taskModels = entries.AI_TASK_MODELS;
-  const selectsDirectGemini = taskModels && typeof taskModels === "object" && !Array.isArray(taskModels) &&
-    isDirectGeminiBatchModelId((taskModels as Record<string, unknown>).vision_tagging);
-  if (taskModels && typeof taskModels === "object" && !Array.isArray(taskModels)) {
-    for (const [taskKey, modelId] of Object.entries(taskModels as Record<string, unknown>)) {
-      if (!directGeminiBatchAllowedForServerConsumer(modelId, taskKey === "vision_tagging" ? "vision_tagging_primary" : taskKey)) {
-        return err("Batch-only models (including Direct Gemini Batch) may only be selected as the primary Image Tagging model", 400);
-      }
-    }
-  }
-  const pdfConfig = entries.PDF_EXTRACTION_CONFIG;
-  if (pdfConfig && typeof pdfConfig === "object" && !Array.isArray(pdfConfig)) {
-    const pdfModel = (pdfConfig as Record<string, unknown>).ai_vision_model_id;
-    if (!directGeminiBatchAllowedForServerConsumer(pdfModel, "pdf_extraction")) {
-      return err("Batch-only models are not supported by PDF extraction", 400);
-    }
+  const centralModels = Object.keys(entries).filter((k) => CENTRAL_MODEL_CONFIG_KEYS.includes(k));
+  if (centralModels.length > 0) {
+    return err(`${centralModels.join(", ")}: AI models are chosen only in the POP Admin Portal (AI Settings \u2192 PopDAM).`, 400);
   }
 
   const db = serviceClient();
-  // Model Pool enforcement: no saved assignment may name an unticked model,
-  // and the pool may not drop a model that is still assigned.
-  const poolRefusal = await modelPoolSaveRefusal(db, entries);
-  if (poolRefusal) return err(poolRefusal, 400);
-  // Direct Gemini Batch needs the Google key, which lives only in the central store.
-  if (selectsDirectGemini) {
-    const central = await loadCentralPopdamKeys(db);
-    if (central.status.google !== "ok") {
-      return err(
-        `Save a Google AI API key in the POP Admin Portal before selecting Direct Gemini Batch. ${centralKeyError("google", central.status.google)}`,
-        400,
-      );
-    }
-  }
+  const refusal = await refuseStaleConfigSave(db, entries, body.expected_updated_at);
+  if (refusal) return err(refusal.message, refusal.status);
+
   const now = new Date().toISOString();
   const upserts = Object.entries(entries).map(
     ([key, value]) => ({
@@ -380,11 +348,22 @@ async function handleInviteUser(
 
   const db = serviceClient();
 
-  const { data: existing } = await db
-    .from("invitations")
-    .select("id, accepted_at")
-    .eq("email", email)
-    .maybeSingle();
+  // An invitation only takes effect when an account is created, so one for a
+  // person who already has an account would stay pending forever (#2033).
+  let accountIds: string[];
+  try {
+    accountIds = await findAccountIdsByEmail(db, email);
+  } catch (e) {
+    return err(`Could not check for an existing account: ${(e as Error).message}`, 500);
+  }
+  if (accountIds.length > 0) {
+    return err("This person already has an account. Change their access in the user list.", 409);
+  }
+
+  const existing = rowOrThrow(
+    await db.from("invitations").select("id, accepted_at").eq("email", email).maybeSingle(),
+    "the earlier invitations",
+  );
 
   if (existing) {
     if (existing.accepted_at) {
@@ -417,8 +396,9 @@ async function handleInviteUser(
 
   if (!emailResult.ok) {
     // Roll back the invitation row so the admin can retry
-    await db.from("invitations").delete().eq("id", data.id);
-    return err(`Failed to send invitation email: ${emailResult.error}`, 500);
+    const { error: undoError } = await db.from("invitations").delete().eq("id", data.id);
+    const kept = undoError ? " The invitation is still listed as pending: revoke it before trying again." : "";
+    return err(`Failed to send invitation email: ${emailResult.error}${kept}`, 500);
   }
 
   return json({ ok: true, invitation: data });
@@ -440,46 +420,7 @@ async function handleListInvites() {
 // ── Route: revoke-invite ────────────────────────────────────────────
 
 async function handleRevokeInvite(body: Record<string, unknown>) {
-  const invitationId = requireString(body, "invitation_id");
-  const db = serviceClient();
-
-  const { data: invite } = await db
-    .from("invitations")
-    .select("email, accepted_at")
-    .eq("id", invitationId)
-    .single();
-
-  if (!invite) return err("Invitation not found", 404);
-  if (invite.accepted_at) {
-    return err("Cannot revoke an already accepted invitation");
-  }
-
-  const { error } = await db
-    .from("invitations")
-    .delete()
-    .eq("id", invitationId);
-
-  if (error) return err(error.message, 500);
-
-  // Also delete the pending auth user so they can't sign in with the invite link
-  const adminClient = createClient(
-    Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-    { auth: { autoRefreshToken: false, persistSession: false } },
-  );
-  const { data: profile } = await db
-    .from("profiles")
-    .select("user_id")
-    .eq("email", invite.email)
-    .maybeSingle();
-  if (profile?.user_id) {
-    const { error: deleteErr } = await adminClient.auth.admin.deleteUser(profile.user_id);
-    if (deleteErr) {
-      console.warn("Failed to delete auth user during invite revocation (non-fatal):", deleteErr.message);
-    }
-  }
-
-  return json({ ok: true });
+  return await revokeInvitation(serviceClient(), requireString(body, "invitation_id"));
 }
 
 // ── Route: list-users ───────────────────────────────────────────────
@@ -551,57 +492,15 @@ async function handleSetUserApps(body: Record<string, unknown>, _userId: string)
   return json({ ok: true, apps });
 }
 
-// ── Route: run-query ─────────────────────────────────────────────────
+// ── Stored settings (admin_config) ──────────────────────────────────
 
-async function handleRunQuery(body: Record<string, unknown>) {
-  const sql = body.sql;
-  if (typeof sql !== "string" || sql.trim() === "") {
-    return err("Missing required field: sql");
-  }
+async function readConfig(db: ReturnType<typeof serviceClient>, key: string): Promise<Record<string, unknown> | null> {
+  const row = rowOrThrow(await db.from("admin_config").select("value").eq("key", key).maybeSingle(), key);
+  return (row?.value as Record<string, unknown> | null | undefined) ?? null;
+}
 
-  const trimmed = sql.trim().replace(/;+\s*$/, "");
-  if (!/^select\s/i.test(trimmed)) {
-    return err("Only SELECT queries are allowed");
-  }
-
-  const forbidden = /\b(insert|update|delete|drop|alter|create|truncate|grant|revoke|execute)\b/i;
-  if (forbidden.test(trimmed)) {
-    return err("Query contains forbidden keywords");
-  }
-
-  const db = serviceClient();
-
-  try {
-    const { data, error: queryErr } = await db.rpc("execute_readonly_query", { query_text: trimmed });
-
-    if (queryErr) {
-      const msg = queryErr.message || "";
-      if (msg.includes("57014") || msg.includes("statement timeout")) {
-        return json({
-          ok: false,
-          error: "Query timed out. Try a simpler query or add WHERE/LIMIT clauses.",
-          code: "statement_timeout",
-        }, 408);
-      }
-      const looksHtml = /<!doctype|<html|<head>/i.test(msg);
-      if (looksHtml) {
-        return err("Query backend returned HTML (transient infrastructure error). Please retry.", 502);
-      }
-      return err(`Query failed: ${msg}`, 400);
-    }
-
-    return json({ ok: true, rows: data ?? [], count: Array.isArray(data) ? data.length : 0 });
-  } catch (e) {
-    const msg = (e as Error).message || "";
-    if (msg.includes("57014") || msg.includes("statement timeout")) {
-      return json({
-        ok: false,
-        error: "Query timed out. Try a simpler query or add WHERE/LIMIT clauses.",
-        code: "statement_timeout",
-      }, 408);
-    }
-    return err(`Query execution failed: ${msg}`, 500);
-  }
+async function saveConfig(db: ReturnType<typeof serviceClient>, key: string, value: Record<string, unknown>): Promise<void> {
+  okOrThrow(await db.from("admin_config").upsert({ key, value, updated_at: new Date().toISOString() }), key);
 }
 
 // ── Route: update-bulk-op (atomic single-op update via RPC) ─────────
@@ -621,12 +520,7 @@ async function handleUpdateBulkOp(body: Record<string, unknown>) {
   // user immediate feedback instead of silently deferring.
   const newStatus = (opState as Record<string, unknown>).status;
   if (newStatus === "running" || newStatus === "queued") {
-    const { data: configRow } = await db
-      .from("admin_config")
-      .select("value")
-      .eq("key", "BULK_OPERATIONS")
-      .maybeSingle();
-    const allOps = (configRow?.value as Record<string, { status: string }>) || {};
+    const allOps = (await readConfig(db, "BULK_OPERATIONS") as Record<string, { status: string }> | null) ?? {};
     const conflictingOp = findRunningConflict(opKey, allOps);
     if (conflictingOp) {
       return err(
@@ -683,13 +577,9 @@ async function handleGetLatestAgentBuild(body: Record<string, unknown>) {
 
   const configKey = agentType === "bridge" ? "BRIDGE_LATEST_BUILD" : "WINDOWS_LATEST_BUILD";
 
-  const { data: row } = await db
-    .from("admin_config")
-    .select("value")
-    .eq("key", configKey)
-    .maybeSingle();
+  const val = await readConfig(db, configKey);
 
-  if (!row?.value) {
+  if (!val) {
     const repoBase = "https://github.com/u2giants/popdam3/releases";
     return json({
       ok: true,
@@ -704,7 +594,6 @@ async function handleGetLatestAgentBuild(body: Record<string, unknown>) {
     });
   }
 
-  const val = row.value as Record<string, unknown>;
   return json({
     ok: true,
     latest_version: val.version || "0.0.0",
@@ -726,49 +615,12 @@ async function handleTriggerWindowsUpdate(
 ) {
   const agentId = optionalString(body, "agent_id");
   const db = serviceClient();
+  const change = { set: { trigger_update: true, update_requested_by: userId, update_requested_at: new Date().toISOString() } };
 
-  if (agentId) {
-    const { data: agent } = await db
-      .from("agent_registrations")
-      .select("metadata")
-      .eq("id", agentId)
-      .maybeSingle();
-
-    if (!agent) return err("Agent not found", 404);
-
-    const metadata = (agent.metadata as Record<string, unknown>) || {};
-    await db
-      .from("agent_registrations")
-      .update({
-        metadata: {
-          ...metadata,
-          trigger_update: true,
-          update_requested_by: userId,
-          update_requested_at: new Date().toISOString(),
-        },
-      })
-      .eq("id", agentId);
-  } else {
-    const { data: agents } = await db
-      .from("agent_registrations")
-      .select("id, metadata")
-      .eq("agent_type", "windows-render");
-
-    for (const a of agents || []) {
-      const metadata = (a.metadata as Record<string, unknown>) || {};
-      await db
-        .from("agent_registrations")
-        .update({
-          metadata: {
-            ...metadata,
-            trigger_update: true,
-            update_requested_by: userId,
-            update_requested_at: new Date().toISOString(),
-          },
-        })
-        .eq("id", a.id);
-    }
-  }
+  const failed = agentId
+    ? await changeAgentRecord(db, "trigger-windows-update", agentId, change)
+    : await changeAllAgentRecords(db, "trigger-windows-update", change, "windows-render");
+  if (failed instanceof Response) return failed;
 
   return json({ ok: true });
 }
@@ -778,12 +630,15 @@ async function handleTriggerWindowsUpdate(
 async function handleTriggerStyleGuideCrawl(userId: string) {
   const db = serviceClient();
   const requestId = crypto.randomUUID();
-  await db.from("admin_config").upsert({
-    key: "STYLE_GUIDE_CRAWL_REQUEST",
-    value: { request_id: requestId, status: "pending", requested_at: new Date().toISOString(), requested_by: userId },
-    updated_at: new Date().toISOString(),
-    updated_by: userId,
-  });
+  okOrThrow(
+    await db.from("admin_config").upsert({
+      key: "STYLE_GUIDE_CRAWL_REQUEST",
+      value: { request_id: requestId, status: "pending", requested_at: new Date().toISOString(), requested_by: userId },
+      updated_at: new Date().toISOString(),
+      updated_by: userId,
+    }),
+    "STYLE_GUIDE_CRAWL_REQUEST",
+  );
   return json({ ok: true, request_id: requestId });
 }
 
@@ -792,17 +647,19 @@ async function handleTriggerStyleGuideCrawl(userId: string) {
 async function handleGetStyleGuideCrawlStatus() {
   const db = serviceClient();
 
-  const { data: reqRow } = await db.from("admin_config").select("value").eq("key", "STYLE_GUIDE_CRAWL_REQUEST").maybeSingle();
-  const request = (reqRow?.value as Record<string, unknown>) || null;
+  const request = await readConfig(db, "STYLE_GUIDE_CRAWL_REQUEST");
 
-  const { data: recentRuns } = await db.from("style_guide_crawl_runs")
-    .select("*").order("created_at", { ascending: false }).limit(5);
-  const lastRun = recentRuns?.[0] ?? null;
+  const recentRuns = rowOrThrow(
+    await db.from("style_guide_crawl_runs").select("*").order("created_at", { ascending: false }).limit(5),
+    "the crawls",
+  ) ?? [];
 
-  const { count: totalActive } = await db.from("style_guide_files")
-    .select("*", { count: "exact", head: true }).eq("is_active", true);
+  const totalActive = countOrThrow(
+    await db.from("style_guide_files").select("*", { count: "exact", head: true }).eq("is_active", true),
+    "the number of style guide files",
+  );
 
-  return json({ ok: true, request, last_run: lastRun, recent_runs: recentRuns ?? [], total_active_files: totalActive ?? 0 });
+  return json({ ok: true, request, last_run: recentRuns[0] ?? null, recent_runs: recentRuns, total_active_files: totalActive });
 }
 
 // ── Route: browse-style-guide-files ─────────────────────────────────
@@ -839,21 +696,27 @@ async function handleBrowseStyleGuideFiles(body: Record<string, unknown>) {
   if (qErr) throw qErr;
 
   // Get distinct style guide folders for filter dropdown
-  const { data: folders } = await db.from("style_guide_files")
-    .select("style_guide_folder")
-    .eq("is_active", true)
-    .order("style_guide_folder")
-    .limit(500);
+  const folders = rowOrThrow(
+    await db.from("style_guide_files")
+      .select("style_guide_folder")
+      .eq("is_active", true)
+      .order("style_guide_folder")
+      .limit(500),
+    "the style guide folders",
+  );
 
   const uniqueFolders = [...new Set((folders || []).map((f: { style_guide_folder: string | null }) => f.style_guide_folder).filter(Boolean))];
 
   // Get distinct extensions
-  const { data: exts } = await db.from("style_guide_files")
-    .select("file_extension")
-    .eq("is_active", true)
-    .not("file_extension", "is", null)
-    .order("file_extension")
-    .limit(100);
+  const exts = rowOrThrow(
+    await db.from("style_guide_files")
+      .select("file_extension")
+      .eq("is_active", true)
+      .not("file_extension", "is", null)
+      .order("file_extension")
+      .limit(100),
+    "the file types",
+  );
 
   const uniqueExts = [...new Set((exts || []).map((e: { file_extension: string }) => e.file_extension))];
 
@@ -1084,15 +947,14 @@ async function handleGetAiTagBakeoffRun(body: Record<string, unknown>) {
   if (!runId) return err("run_id is required", 400);
   const db = serviceClient();
 
-  const { data: run, error: runErr } = await db
-    .from("ai_tag_bakeoff_runs")
-    .select("*")
-    .eq("id", runId)
-    .single();
-  if (runErr || !run) return err(`Bake-off run not found: ${runErr?.message ?? "no data"}`, 404);
+  const run = rowOrThrow(
+    await db.from("ai_tag_bakeoff_runs").select("*").eq("id", runId).maybeSingle(),
+    "the bake-off run",
+  );
+  if (!run) return err("Bake-off run not found", 404);
 
   const staleCutoff = new Date(Date.now() - 10 * 60 * 1000).toISOString();
-  await db
+  const { error: staleErr } = await db
     .from("ai_tag_bakeoff_results")
     .update({
       status: "failed",
@@ -1102,6 +964,8 @@ async function handleGetAiTagBakeoffRun(body: Record<string, unknown>) {
     .eq("run_id", runId)
     .eq("status", "running")
     .lt("updated_at", staleCutoff);
+  // The run can still be shown; the next view tries again.
+  if (staleErr) console.error("stale bake-off results not closed:", staleErr.code);
 
   const assetIds = ((run as { asset_ids?: string[] }).asset_ids ?? []) as string[];
   const [{ data: assets, error: assetsErr }, { data: results, error: resultsErr }, { data: reviews, error: reviewsErr }] = await Promise.all([
@@ -1164,28 +1028,26 @@ async function handleTriggerPdfBackfill() {
   // Accurate remaining count over licensing-sheet / tech-pack PDFs (matches claim_pdf_backfill_batch).
   // count_pdf_backfill_remaining() is the same NOT-EXISTS predicate the agent claims against,
   // so the progress bar total stays consistent with the work actually done.
-  const { data: remainingCount } = await db.rpc("count_pdf_backfill_remaining");
-  const remaining = (remainingCount as number) ?? 0;
+  // An unreadable count must not read as zero, which would record the run as completed.
+  const left = rowOrThrow(await db.rpc("count_pdf_backfill_remaining"), "the number of PDFs left");
+  if (left == null) return err("The number of PDFs left could not be counted.", 500);
+  const remaining = left as number;
   const nowIso = new Date().toISOString();
   const initialStatus = remaining > 0 ? "running" : "completed";
 
-  await db.from("admin_config").upsert({
-    key: "PDF_BACKFILL",
-    value: {
-      status: initialStatus,
-      started_at: nowIso,
-      completed_at: remaining > 0 ? null : nowIso,
-      total: remaining,
-      processed: 0,
-      remaining,
-      last_batch_at: null,
-      claimed_by_agent_id: null,
-      claimed_by_agent_name: null,
-      // Outcome tallies accumulated by complete-pdf-backfill-batch (reset on each run).
-      stats: {},
-      files_used_added: 0,
-    },
-    updated_at: nowIso,
+  await saveConfig(db, "PDF_BACKFILL", {
+    status: initialStatus,
+    started_at: nowIso,
+    completed_at: remaining > 0 ? null : nowIso,
+    total: remaining,
+    processed: 0,
+    remaining,
+    last_batch_at: null,
+    claimed_by_agent_id: null,
+    claimed_by_agent_name: null,
+    // Outcome tallies accumulated by complete-pdf-backfill-batch (reset on each run).
+    stats: {},
+    files_used_added: 0,
   });
 
   return json({ ok: true, total: remaining });
@@ -1193,36 +1055,23 @@ async function handleTriggerPdfBackfill() {
 
 async function handlePausePdfBackfill() {
   const db = serviceClient();
-  const { data: row } = await db.from("admin_config")
-    .select("value").eq("key", "PDF_BACKFILL").maybeSingle();
-  const bf = (row?.value as Record<string, unknown>) || {};
-  await db.from("admin_config").upsert({
-    key: "PDF_BACKFILL",
-    value: { ...bf, status: "paused" },
-    updated_at: new Date().toISOString(),
-  });
+  const backfill = await readConfig(db, "PDF_BACKFILL");
+  await saveConfig(db, "PDF_BACKFILL", { ...backfill, status: "paused" });
   return json({ ok: true });
 }
 
 async function handleResumePdfBackfill() {
   const db = serviceClient();
-  const { data: row } = await db.from("admin_config")
-    .select("value").eq("key", "PDF_BACKFILL").maybeSingle();
-  const bf = (row?.value as Record<string, unknown>) || {};
-  await db.from("admin_config").upsert({
-    key: "PDF_BACKFILL",
-    value: { ...bf, status: "running", resumed_at: new Date().toISOString() },
-    updated_at: new Date().toISOString(),
-  });
+  const backfill = await readConfig(db, "PDF_BACKFILL");
+  await saveConfig(db, "PDF_BACKFILL", { ...backfill, status: "running", resumed_at: new Date().toISOString() });
   return json({ ok: true });
 }
 
 async function handleGetPdfBackfillStatus() {
   const db = serviceClient();
-  const { data: modeRow } = await db.from("admin_config")
-    .select("value").eq("key", "PDF_BACKFILL").maybeSingle();
-  const countRpc = (modeRow?.value as Record<string, unknown> | null)?.mode === "indra_rescan" ? "count_pdf_rescan_remaining" : "count_pdf_backfill_remaining";
-  const [{ data: row }, { data: agents }, { data: remainingCount }] = await Promise.all([
+  const mode = (await readConfig(db, "PDF_BACKFILL"))?.mode;
+  const countRpc = mode === "indra_rescan" ? "count_pdf_rescan_remaining" : "count_pdf_backfill_remaining";
+  const [rowResult, agentsResult, remainingResult] = await Promise.all([
     db.from("admin_config")
       .select("value, updated_at").eq("key", "PDF_BACKFILL").maybeSingle(),
     // Health of the agent that runs the backfill (windows-render after the offload).
@@ -1232,6 +1081,10 @@ async function handleGetPdfBackfillStatus() {
       .order("last_heartbeat", { ascending: false }),
     db.rpc(countRpc),
   ]);
+  const row = rowOrThrow(rowResult, "PDF_BACKFILL");
+  const agents = rowOrThrow(agentsResult, "the Windows agents");
+  // The screen leaves out a number that is not known.
+  if (remainingResult.error) console.error(`${countRpc} failed:`, remainingResult.error.code);
 
   const OFFLINE_THRESHOLD_MS = 5 * 60 * 1000; // 5 min
   const now = Date.now();
@@ -1248,7 +1101,7 @@ async function handleGetPdfBackfillStatus() {
     : null;
 
   let backfill = (row?.value as Record<string, unknown> | null) ?? null;
-  const remaining = (remainingCount as number) ?? null;
+  const remaining = remainingResult.error ? null : (remainingResult.data as number) ?? null;
 
   // If an agent drained the queue but exited before the final status write (or the original
   // total was stale), normalize it here so the UI shows a terminal result instead of a
@@ -1263,11 +1116,7 @@ async function handleGetPdfBackfillStatus() {
       live_current_file: null,
       live_current_step: "completed",
     };
-    await db.from("admin_config").upsert({
-      key: "PDF_BACKFILL",
-      value: backfill,
-      updated_at: nowIso,
-    });
+    await saveConfig(db, "PDF_BACKFILL", backfill);
   } else if (backfill && remaining != null && backfill.remaining !== remaining) {
     backfill = { ...backfill, remaining };
   }
@@ -1288,56 +1137,46 @@ async function getPopSgPdfCoverage(db: ReturnType<typeof serviceClient>) {
     ...statuses.map((status) => activeText().eq("status", status)),
   ]);
   return {
-    active_pdfs: active.count ?? 0,
-    skipped_too_large: tooLarge.count ?? 0,
-    statuses: Object.fromEntries(statuses.map((status, index) => [status, counts[index].count ?? 0])),
+    active_pdfs: countOrThrow(active, "the number of style guide PDFs"),
+    skipped_too_large: countOrThrow(tooLarge, "the number of PDFs too large to read"),
+    statuses: Object.fromEntries(statuses.map((status, index) => [status, countOrThrow(counts[index], `the number of ${status} PDFs`)])),
   };
 }
 
 async function handleTriggerPopSgPdfBackfill() {
   const db = serviceClient();
-  const { data: damRow } = await db.from("admin_config")
-    .select("value").eq("key", "PDF_BACKFILL").maybeSingle();
-  const dam = (damRow?.value as Record<string, unknown>) || {};
-  if (dam.status === "running") return err("Finish or pause the PopDAM PDF backfill first", 409);
+  const dam = await readConfig(db, "PDF_BACKFILL");
+  if (dam?.status === "running") return err("Finish or pause the PopDAM PDF backfill first", 409);
 
   const coverage = await getPopSgPdfCoverage(db);
   const now = new Date().toISOString();
-  await db.from("admin_config").upsert({
-    key: "POPSG_PDF_BACKFILL",
-    value: {
-      status: "running",
-      started_at: now,
-      completed_at: null,
-      processed: 0,
-      refused: 0,
-      total: coverage.active_pdfs,
-      initial_statuses: coverage.statuses,
-    },
-    updated_at: now,
+  await saveConfig(db, "POPSG_PDF_BACKFILL", {
+    status: "running",
+    started_at: now,
+    completed_at: null,
+    processed: 0,
+    refused: 0,
+    total: coverage.active_pdfs,
+    initial_statuses: coverage.statuses,
   });
   return json({ ok: true, coverage });
 }
 
 async function handlePausePopSgPdfBackfill() {
   const db = serviceClient();
-  const { data } = await db.from("admin_config")
-    .select("value").eq("key", "POPSG_PDF_BACKFILL").maybeSingle();
-  await db.from("admin_config").upsert({
-    key: "POPSG_PDF_BACKFILL",
-    value: { ...((data?.value as Record<string, unknown>) || {}), status: "paused" },
-    updated_at: new Date().toISOString(),
-  });
+  const backfill = await readConfig(db, "POPSG_PDF_BACKFILL");
+  await saveConfig(db, "POPSG_PDF_BACKFILL", { ...backfill, status: "paused" });
   return json({ ok: true });
 }
 
 async function handleGetPopSgPdfBackfillStatus() {
   const db = serviceClient();
-  const [{ data }, coverage] = await Promise.all([
+  const [result, coverage] = await Promise.all([
     db.from("admin_config").select("value,updated_at").eq("key", "POPSG_PDF_BACKFILL").maybeSingle(),
     getPopSgPdfCoverage(db),
   ]);
-  return json({ ok: true, backfill: data?.value ?? null, coverage, updated_at: data?.updated_at ?? null });
+  const row = rowOrThrow(result, "POPSG_PDF_BACKFILL");
+  return json({ ok: true, backfill: row?.value ?? null, coverage, updated_at: row?.updated_at ?? null });
 }
 
 // ── Route: trigger-pdf-text-sample ──────────────────────────────────
@@ -1358,15 +1197,11 @@ async function handleTriggerPdfTextSample(body: Record<string, unknown>) {
     if (error) return err(error.message, 500);
     if (!assets || assets.length === 0) return err("None of the specified asset IDs were found", 404);
 
-    await db.from("admin_config").upsert({
-      key: "PDF_TEXT_SAMPLE_REQUEST",
-      value: {
-        status: "pending",
-        mode: "targeted",
-        assets: assets.map((a) => ({ id: a.id, relative_path: a.relative_path, filename: a.filename })),
-        requested_at: new Date().toISOString(),
-      },
-      updated_at: new Date().toISOString(),
+    await saveConfig(db, "PDF_TEXT_SAMPLE_REQUEST", {
+      status: "pending",
+      mode: "targeted",
+      assets: assets.map((a) => ({ id: a.id, relative_path: a.relative_path, filename: a.filename })),
+      requested_at: new Date().toISOString(),
     });
 
     return json({ ok: true, queued: assets.length, mode: "targeted" });
@@ -1399,15 +1234,11 @@ async function handleTriggerPdfTextSample(body: Record<string, unknown>) {
     selected = shuffled.slice(0, 25);
   }
 
-  await db.from("admin_config").upsert({
-    key: "PDF_TEXT_SAMPLE_REQUEST",
-    value: {
-      status: "pending",
-      mode,
-      assets: selected.map((a) => ({ id: a.id, relative_path: a.relative_path, filename: a.filename })),
-      requested_at: new Date().toISOString(),
-    },
-    updated_at: new Date().toISOString(),
+  await saveConfig(db, "PDF_TEXT_SAMPLE_REQUEST", {
+    status: "pending",
+    mode,
+    assets: selected.map((a) => ({ id: a.id, relative_path: a.relative_path, filename: a.filename })),
+    requested_at: new Date().toISOString(),
   });
 
   return json({ ok: true, queued: selected.length, mode });
@@ -1418,27 +1249,17 @@ async function handleTriggerPdfTextSample(body: Record<string, unknown>) {
 async function handleGetPdfTextSamples() {
   const db = serviceClient();
 
-  // Parallel: get request status, samples, and agent heartbeats
-  const settled = await Promise.allSettled([
+  // Parallel: get request status, samples, and agent heartbeats. All are needed: without
+  // the agents a waiting request would be closed below as if none were registered.
+  const [configResult, samplesResult, agentsResult, policyResult] = await Promise.all([
     db.from("admin_config")
       .select("value, updated_at")
       .eq("key", "PDF_TEXT_SAMPLE_REQUEST")
       .maybeSingle(),
-    (async () => {
-      try {
-        const { data, error } = await db
-          .from("pdf_text_samples")
-          .select("id,asset_id,filename,relative_path,extraction_method,extracted_text,page_count,char_count,extraction_error,sampled_at")
-          .order("sampled_at", { ascending: false })
-          .limit(5000);
-        if (!error) return data ?? [];
-        console.warn("pdf_text_samples query failed (table may not exist):", error.message);
-        return [];
-      } catch (e) {
-        console.warn("pdf_text_samples query exception:", e);
-        return [];
-      }
-    })(),
+    db.from("pdf_text_samples")
+      .select("id,asset_id,filename,relative_path,extraction_method,extracted_text,page_count,char_count,extraction_error,sampled_at")
+      .order("sampled_at", { ascending: false })
+      .limit(5000),
     db.from("agent_registrations")
       .select("id, agent_name, agent_type, last_heartbeat, metadata"),
     db.from("admin_config")
@@ -1447,16 +1268,10 @@ async function handleGetPdfTextSamples() {
       .maybeSingle(),
   ]);
 
-  const configResult = settled[0].status === "fulfilled" ? settled[0].value : { data: null };
-  const samplesResult = settled[1].status === "fulfilled" ? settled[1].value : [];
-  const agentsResult = settled[2].status === "fulfilled" ? settled[2].value : { data: [] };
-  const policyResult = settled[3].status === "fulfilled" ? settled[3].value : { data: null };
-  if (settled[0].status === "rejected") console.error("get-pdf-text-samples config query failed:", settled[0].reason);
-  if (settled[2].status === "rejected") console.error("get-pdf-text-samples agents query failed:", settled[2].reason);
-  if (settled[3].status === "rejected") console.error("get-pdf-text-samples policy query failed:", settled[3].reason);
-
-  let samples = samplesResult as Array<Record<string, unknown>>;
-  const agents = agentsResult.data ?? [];
+  const requestRow = rowOrThrow(configResult, "PDF_TEXT_SAMPLE_REQUEST");
+  let samples = (rowOrThrow(samplesResult, "the PDF samples") ?? []) as Array<Record<string, unknown>>;
+  const agents = rowOrThrow(agentsResult, "the agents") ?? [];
+  const policyRow = rowOrThrow(policyResult, "WINDOWS_RENDER_POLICY");
   const now = Date.now();
   const OFFLINE_THRESHOLD_MS = 5 * 60 * 1000; // 5 min
 
@@ -1481,7 +1296,7 @@ async function handleGetPdfTextSamples() {
   });
 
   // Determine which agent type should handle PDF samples
-  const policy = (policyResult.data?.value as Record<string, unknown> | null) || null;
+  const policy = (policyRow?.value as Record<string, unknown> | null) || null;
   const policyMode = (policy?.mode as string) || "primary";
   const bridgeOnline = agentStatus.some((a) => a.type === "bridge" && a.online);
   const windowsOnline = agentStatus.some((a) => a.type === "windows-render" && a.online);
@@ -1498,7 +1313,7 @@ async function handleGetPdfTextSamples() {
   const targetOnline = targetAgentType === "bridge" ? bridgeOnline : windowsOnline;
 
   // ── Auto-timeout stuck requests ──
-  let request = configResult.data?.value as Record<string, unknown> | null;
+  let request = requestRow?.value as Record<string, unknown> | null;
 
   if (request) {
     const status = request.status as string;
@@ -1540,11 +1355,7 @@ async function handleGetPdfTextSamples() {
           error: errorMsg,
           timed_out_at: new Date().toISOString(),
         };
-        await db.from("admin_config").upsert({
-          key: "PDF_TEXT_SAMPLE_REQUEST",
-          value: timedOut,
-          updated_at: new Date().toISOString(),
-        });
+        await saveConfig(db, "PDF_TEXT_SAMPLE_REQUEST", timedOut);
         request = timedOut;
       }
     } else if (status === "processing") {
@@ -1584,11 +1395,7 @@ async function handleGetPdfTextSamples() {
           error: errorMsg,
           timed_out_at: new Date().toISOString(),
         };
-        await db.from("admin_config").upsert({
-          key: "PDF_TEXT_SAMPLE_REQUEST",
-          value: timedOut,
-          updated_at: new Date().toISOString(),
-        });
+        await saveConfig(db, "PDF_TEXT_SAMPLE_REQUEST", timedOut);
         request = timedOut;
       }
     }
@@ -1600,13 +1407,16 @@ async function handleGetPdfTextSamples() {
   const assetIds = samples.map((s) => s.asset_id as string).filter(Boolean);
   if (assetIds.length > 0) {
     try {
-      const { data: assetRows } = await db
-        .from("assets")
-        .select("id, thumbnail_url, relative_path, file_type")
-        .in("id", assetIds)
-        .limit(5000);
+      // In groups: the ids travel in the request address, which may not pass 8 KB.
+      const groups = Array.from({ length: Math.ceil(assetIds.length / 100) }, (_, i) => assetIds.slice(i * 100, (i + 1) * 100));
+      const assetRows = (await Promise.all(groups.map(async (ids) =>
+        rowOrThrow(
+          await db.from("assets").select("id, thumbnail_url, relative_path, file_type").in("id", ids),
+          "the sampled files",
+        ) ?? []
+      ))).flat();
 
-      const assetMap = new Map((assetRows ?? []).map((a) => [
+      const assetMap = new Map(assetRows.map((a) => [
         a.id as string,
         { thumbnail_url: a.thumbnail_url as string | null, relative_path: a.relative_path as string, file_type: a.file_type as string },
       ]));
@@ -1629,7 +1439,7 @@ async function handleGetPdfTextSamples() {
         // Query each directory individually — .or() with multi-word paths breaks
         // the PostgREST parser because spaces in values are not quoted.
         await Promise.all(sentinelDirs.map(async (dir) => {
-          const { data: rows } = await db
+          const { data: rows, error } = await db
             .from("assets")
             .select("filename, thumbnail_url")
             .in("file_type", ["pdf", "png", "jpg"])
@@ -1637,6 +1447,8 @@ async function handleGetPdfTextSamples() {
             .not("thumbnail_url", "is", null)
             .like("relative_path", `${dir}/%`)
             .limit(20);
+          // One unread folder only costs its own replacement picture.
+          if (error) console.warn("replacement picture lookup failed:", error.code);
           const siblings = (rows ?? []) as Array<{ filename: string; thumbnail_url: string }>;
           const techPack = siblings.find((r) => /tech.?pack/i.test(r.filename));
           const best = techPack ?? siblings[0] ?? null;
@@ -1705,8 +1517,8 @@ corsServe(async (req: Request) => {
     const action = (body.action as string) || route;
     console.log(`admin-api action: ${action}`);
 
-    // Choose auth level: some actions are open to all authenticated users.
-    const authResult = requiredAuth(action) === "user" ? await authenticateUser(req) : await authenticateAdmin(req);
+    // Choose auth level: some actions are open to every PopDAM user.
+    const authResult = requiredAuth(action) === "dam" ? await authenticateDamUser(req) : await authenticateAdmin(req);
     if (authResult instanceof Response) return authResult;
     const { userId } = authResult;
 
@@ -1774,7 +1586,7 @@ corsServe(async (req: Request) => {
       case "trigger-scan":
         return await handleTriggerScan(body, userId);
       case "stop-scan":
-        return await handleStopScan(body);
+        return await handleStopScan(body, userId);
       case "resume-scanning":
         return await handleResumeScanning();
       case "reset-scan-state":
@@ -1783,6 +1595,10 @@ corsServe(async (req: Request) => {
         return await handleGetFilterOptions(body);
       case "render-queue-stats":
         return await handleRenderQueueStats();
+      case "render-queue-tab-counts":
+        return await handleRenderQueueTabCounts();
+      case "style-group-health-counts":
+        return await handleStyleGroupHealthCounts();
       case "list-render-jobs":
         return await handleListRenderJobs(body);
       case "remove-agent-registration":
@@ -1831,7 +1647,7 @@ corsServe(async (req: Request) => {
         return await handleRequestDirBrowse(body, userId);
       case "get-dir-browse-result":
         return await handleGetDirBrowseResult();
-      // Restore from snapshot (popdam3#963) — admin only (not in USER_ACCESSIBLE_ACTIONS)
+      // Restore from snapshot (popdam3#963) — admin only (not in DAM_USER_ACTIONS)
       case "request-snapshot-versions":
         return await handleRequestSnapshotVersions(body, userId);
       case "get-snapshot-versions-result":
@@ -1884,6 +1700,8 @@ corsServe(async (req: Request) => {
       // ── Purge (from purge-handlers.ts) ──
       case "purge-old-assets":
         return await handlePurgeOldAssets(body);
+      case "purge-old-assets-preview":
+        return await handlePurgeOldAssetsPreview(body);
       case "purge-excluded-subfolder-assets":
         return await handlePurgeExcludedSubfolderAssets();
 
@@ -2015,19 +1833,21 @@ corsServe(async (req: Request) => {
           .select("relative_path")
           .in("id", assetIds);
         if (assetsErr) return err(assetsErr.message, 500);
-        // Remove from sentinel list
-        await db.from("pdf_text_samples").delete().in("asset_id", assetIds);
-        // Add to scanner ignore list with expiry (upsert — may already exist from a prior snooze)
+        // Snooze first: once the samples are gone, the list no longer offers these files.
         if (assets && assets.length > 0) {
-          await db.from("scanner_ai_ignores").upsert(
-            (assets as Array<{ relative_path: string }>).map((a) => ({
-              relative_path: a.relative_path,
-              reason: "snooze",
-              snoozed_until: snoozeUntil,
-            })),
-            { onConflict: "relative_path" },
+          okOrThrow(
+            await db.from("scanner_ai_ignores").upsert(
+              (assets as Array<{ relative_path: string }>).map((a) => ({
+                relative_path: a.relative_path,
+                reason: "snooze",
+                snoozed_until: snoozeUntil,
+              })),
+              { onConflict: "relative_path" },
+            ),
+            "the snooze",
           );
         }
+        okOrThrow(await db.from("pdf_text_samples").delete().in("asset_id", assetIds), "the sentinel list");
         return json({ ok: true, snoozed: assetIds.length, until: snoozeUntil });
       }
       case "trigger-ai-sentinel-scan":
@@ -2044,7 +1864,7 @@ corsServe(async (req: Request) => {
         return await handleGetPdfTextSamples();
       case "reset-pdf-text-sample": {
         const db = serviceClient();
-        await db.from("admin_config").delete().eq("key", "PDF_TEXT_SAMPLE_REQUEST");
+        okOrThrow(await db.from("admin_config").delete().eq("key", "PDF_TEXT_SAMPLE_REQUEST"), "PDF_TEXT_SAMPLE_REQUEST");
         return json({ ok: true });
       }
 

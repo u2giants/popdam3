@@ -4,7 +4,6 @@ import { useAdminApi } from "@/hooks/useAdminApi";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Select } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Progress } from "@/components/ui/progress";
 import { Loader2, CheckCircle2, AlertTriangle, ChevronDown, ChevronUp, ScanLine, ImageIcon, Trash2, Check, X, Clock } from "lucide-react";
@@ -55,6 +54,7 @@ export function AiSentinelCleanupCard() {
   const lastClickedIndexRef = useRef<number | null>(null);
 
   const { data: status, isLoading } = useQuery({
+    meta: { showsOwnError: true },
     queryKey: ["ai-sentinel-status"],
     queryFn: () => call<{ ok: boolean; stats: AiSentinelStats; pending_files: SentinelPendingFile[]; recent_log: SentinelLogEntry[]; scan_request: AiSentinelScanRequest | null }>("get-ai-sentinel-status"),
     refetchInterval: (q) => {

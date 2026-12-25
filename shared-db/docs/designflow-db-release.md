@@ -56,6 +56,21 @@ Database changes must update the canonical migration, this policy and
 the consuming application's manifest together. Agent/app workflow guidance must
 retain that requirement; automatic promotion does not capture ad-hoc sandbox SQL.
 
+## Reading a run (#8183)
+
+- **Green:** every application has a published answer. An application can still be
+  blocked; the run summary lists each one with its reason, and an open issue
+  titled `DesignFlow release blocked: <application>` carries it. That issue is
+  marked `now` after 30 minutes and closes by itself when the application is ready.
+- **Red:** the checker could not do its job (a read, a status write or a listing
+  failed, or its code broke). `CHECKER FAULT` lines name the application and error.
+
+A head already proven ready is skipped while this repository's scripts,
+configuration, workflows and migrations and the production migration ledger are
+unchanged. Blocked and waiting heads
+are always checked, and an hourly run checks everything. Waiting runs queue; they
+are no longer cancelled by the next notification.
+
 ## Automated contract sync (#6092)
 
 When an application's contract digest on `develop` differs from the reviewed
@@ -78,14 +93,17 @@ runs whenever the readiness observer runs, including when the observer refuses
    enqueues it on the repository merge queue, which merges it when its checks
    are green. Nothing unproven is ever merged.
 6. If either refuses: opens a labeled, routed issue (`db-work`,
-   `non-orchestrator`, `db-work-scope` route block) describing the refusal.
+   `db-work-scope` route block) describing the refusal.
    A verification failure that is not a proven mismatch (production catalog
    unreachable, manifest fetch failure) is routed under a distinct
    `Contract sync could not verify` title so it is never reported as a wrong
    contract.
 
-The sync is idempotent: it skips apps that already have an open contract-update
-PR or issue, and resumes an open PR when its checks turn green. This replaces
+The sync is idempotent: it resumes an open contract-update PR that holds the
+current contract, and replaces one that holds an older contract after the same
+checks a new one gets. A PR with commits the sync did not make is left alone and
+routed as an issue. An open issue is retried every run and closed when its
+contract passes. This replaces
 the manual process that previously left contract-sync issues unrouted for hours
 (incident 2026-11-11, issues #6069, #6073).
 

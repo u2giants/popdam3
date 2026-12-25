@@ -1,7 +1,7 @@
 ---
 summary: Issue 2042 plan, low severity security finding. Make the embedding service refuse to run without its key. Read its STATUS first.
 kind: plan
-status: open
+status: done
 read-when: Implementing issue 2042, or changing the code its section 5 names
 ---
 
@@ -23,8 +23,8 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Require the key | ⬜ open | helper-ok | none yet |
-| 2 | Prove it live | ⬜ open | lead-only | none yet |
+| 1 | Require the key | ✅ done | helper-ok | December 24, 2026: 18 of 18 service tests pass; a two-worker start without a key never answered a request |
+| 2 | Prove it live | ✅ done | lead-only | December 24, 2026: merged as `c89bb533`, running version matches, `/health` 200, no key 401, live search works: [proof](https://github.com/u2giants/popdam3/issues/2042#issuecomment-8047291566) |
 
 ## 1. The goal
 
@@ -136,10 +136,10 @@ An empty setting means "no protection" instead of "not configured". If the setti
 
 **Done when:**
 
-- [ ] The service cannot start in production without a key.
-- [ ] Tests in section 10 are added and CI is green on the pull request, which is committed, pushed and merged through the normal path.
-- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
-- [ ] This STATUS table and any guide the change makes stale are updated.
+- [x] The service cannot start in production without a key.
+- [x] Tests in section 10 are added and CI is green on the pull request, which is committed, pushed and merged through the normal path.
+- [x] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
+- [x] This STATUS table and any guide the change makes stale are updated.
 
 **Risks:** If the setting were missing on the server, the new version would not start. Step 2 checks it before deploying.
 

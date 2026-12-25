@@ -4,10 +4,19 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+    # The _shared files are rules built into the website; workflow-contracts.test.mjs names any that is missing.
     paths:
       - "src/**"
       - "supabase/functions/_shared/operation-policy.js"
       - "supabase/functions/_shared/operation-policy.d.ts"
+      - "supabase/functions/_shared/config-utils.ts"
+      - "supabase/functions/_shared/folder-rules/**"
+      - "supabase/functions/_shared/image-similarity-config.ts"
+      - "supabase/functions/_shared/ingestion-rules.ts"
+      - "supabase/functions/_shared/mg-lookup.ts"
+      - "supabase/functions/_shared/product-code.ts"
+      - "supabase/functions/_shared/search-access.ts"
+      - "supabase/functions/_shared/semantic-floor.ts"
       - "public/**"
       - "index.html"
       - "package.json"
@@ -25,7 +34,8 @@ on:
 
 concurrency:
   group: publish-frontend
-  cancel-in-progress: true
+  # Let a started release finish; when each merge cancelled it, frequent merges meant nothing went live.
+  cancel-in-progress: false
 
 env:
   REGISTRY: ghcr.io
@@ -38,6 +48,7 @@ jobs:
   # ── Verification gate (§11): deploy must not run unless lint passes ──
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 15 # a hung job would hold every later release
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -59,6 +70,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     needs: verify
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write

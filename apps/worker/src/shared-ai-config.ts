@@ -287,10 +287,40 @@ export function setSharedPopdamKeysForTests(keys: Record<string, string> | null)
   keyOverridesForTests = keys ? new Map(Object.entries(keys).map(([k, v]) => [k.toLowerCase(), v])) : null;
 }
 
-/** Looks up a feature assignment for PopDAM, or null if absent. */
-export async function getSharedPopdamFeature(featureKey: string): Promise<SharedAiFeatureAssignment | null> {
-  const snap = await getSharedAiConfig();
-  return snap?.assignments.get(featureKey.trim()) ?? null;
+/** The models the POP Admin Portal assigns to one PopDAM job. */
+export interface CentralFeatureModels {
+  primary: string;
+  /** Null when the portal has no backup: the job then runs without one. */
+  fallback: string | null;
+  providerPin: string | null;
+}
+
+let modelOverridesForTests: Record<string, { primary: string; fallback?: string | null; providerPin?: string | null }> | null = null;
+
+/** Test hook: serve these assignments instead of the central ones (null restores them). */
+export function setCentralModelsForTests(models: typeof modelOverridesForTests): void {
+  modelOverridesForTests = models;
+}
+
+/**
+ * The only source of which model runs a job and which one backs it up (owner ruling 2026-12-24).
+ * PopDAM has no local setting and no built-in default: a blank assignment stops the job with a
+ * message that says where to set it, and an unreadable one is retried as a dependency timeout.
+ */
+export async function requireCentralModels(featureKey: string): Promise<CentralFeatureModels> {
+  let feature: { primary?: string | null; fallback?: string | null; providerPin?: string | null } | undefined;
+  if (modelOverridesForTests) feature = modelOverridesForTests[featureKey];
+  else {
+    const snap = await getSharedAiConfig();
+    if (!snap) throw new Error("POP Admin Portal AI settings dependency timed out; the model choice could not be read");
+    const row = snap.assignments.get(featureKey);
+    feature = row && { primary: row.primary_model, fallback: row.fallback_model, providerPin: row.provider_pin };
+  }
+  const primary = feature?.primary?.trim();
+  if (!primary) {
+    throw new Error(`CENTRAL_MODEL_NOT_SET: no model is chosen for "${featureKey}". Choose one in the POP Admin Portal (AI Settings \u2192 PopDAM \u2192 Step 2 \u00b7 AI Features).`);
+  }
+  return { primary, fallback: feature?.fallback?.trim() || null, providerPin: feature?.providerPin?.trim() || null };
 }
 
 /** Returns PopDAM's Step 1 Model Pool entries, or empty array if unavailable. */

@@ -7,28 +7,66 @@ Same model / math as the GPU image embedder (D:\\ai\\siglip2-embed):
 POST /embed-text        {"text": "..."}    -> {"ok":true,"dim":768,"model":"...","vector":[...]}
 POST /embed-text-batch  {"texts": ["..."]} -> {"ok":true,"dim":768,"model":"...","vectors":[[...],...],
                                                "text_dim":1024,"text_model":"...","text_vectors":[[...],...]}
-GET  /health                               -> {"ok":true,"model":"...","text_model":"...","device":"..."}
+GET  /health                               -> {"ok":true,"git_sha":"...","model":"...","text_model":"...",...}
 
 The batch route also returns the Qwen3 text-meaning vector per text (#1037):
-query side, instruction prefix, last-token pooling, L2 normalize.
+query side, instruction prefix, last-token pooling, L2 normalize. When those
+vectors are left out, text_error says why: "timeout" or "failed" (#2190).
 """
 from __future__ import annotations
 
 import copy
+import hmac
 import logging
 import os
 import time
+from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeoutError
 from typing import Annotated
+
+
+def _log_memory(stage: str, path: str, fields: tuple[str, ...]) -> None:
+    """One start-up line of memory figures, to size releases on the shared server (#2190)."""
+    try:
+        with open(path, encoding="ascii") as f:
+            values = dict(line.split(":", 1) for line in f if ":" in line)
+        found = " ".join(f"{k}={int(values[k].split()[0]) // 1024}MB" for k in fields if k in values)
+    except (OSError, ValueError, IndexError):  # not Linux: figures are optional
+        found = "unavailable"
+    print(f"memory {stage} pid={os.getpid()} at={time.strftime('%H:%M:%SZ', time.gmtime())} {found}", flush=True)
+
+
+# Before the slow imports, so a release reads it while the previous container still runs.
+_log_memory("server-before-load", "/proc/meminfo", ("MemTotal", "MemAvailable", "SwapFree"))
+_load_started = time.perf_counter()
 
 import torch
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 from transformers import AutoModel, AutoProcessor, AutoTokenizer
 
+
+def _load_api_key(env: Mapping[str, str]) -> str:
+    key = env.get("EMBED_API_KEY", "")
+    if key.strip():
+        return key
+    if env.get("EMBED_ALLOW_NO_KEY") == "true":
+        return ""
+    raise RuntimeError(
+        "EMBED_API_KEY is missing or blank; the service will not start without it. "
+        "EMBED_ALLOW_NO_KEY=true is for local work only."
+    )
+
+
+# Local work only: start with the picture model alone when Qwen3 cannot load (#2190).
+ALLOW_PARTIAL = os.environ.get("EMBED_ALLOW_PARTIAL") == "true"
+# Built into the image; the release check compares it with the merged commit.
+GIT_SHA = os.environ.get("GIT_SHA") or "unknown"
+
 MODEL_ID = os.environ.get("SIGLIP2_MODEL", "google/siglip2-base-patch16-naflex")
 MODEL_STAMP = MODEL_ID
-API_KEY = os.environ.get("EMBED_API_KEY", "")
+API_KEY = _load_api_key(os.environ)
 PORT = int(os.environ.get("PORT", "8090"))
 
 TEXT_MODEL_ID = "Qwen/Qwen3-Embedding-0.6B"
@@ -65,8 +103,16 @@ try:
             input_ids=torch.tensor([_prefix_ids], device=_device), use_cache=True
         ).past_key_values
 except Exception:
-    logging.exception("Qwen initialization failed")
+    # Half a service answers some searches and fails the rest, so this copy must not start.
+    logging.exception("Text-meaning model %s failed to load", TEXT_MODEL_ID)
+    if not ALLOW_PARTIAL:
+        raise
     _text_model = None
+
+
+_log_memory("server-after-load", "/proc/meminfo", ("MemTotal", "MemAvailable", "SwapFree"))
+_log_memory("copy-after-load", "/proc/self/status", ("VmRSS", "VmHWM", "RssAnon", "RssFile"))
+print(f"models loaded pid={os.getpid()} seconds={time.perf_counter() - _load_started:.1f}", flush=True)
 
 
 # One limit for every text the service accepts, single or batched (#1105).
@@ -169,7 +215,9 @@ def embed_text(text: str) -> list[float]:
 def _check_key(x_embed_key: str | None) -> None:
     if not API_KEY:
         return
-    if x_embed_key != API_KEY:
+    if x_embed_key is None or not hmac.compare_digest(
+        x_embed_key.encode("utf-8"), API_KEY.encode("utf-8")
+    ):
         raise HTTPException(status_code=401, detail="invalid embed key")
 
 
@@ -177,6 +225,7 @@ def _check_key(x_embed_key: str | None) -> None:
 def health() -> dict:
     return {
         "ok": True,
+        "git_sha": GIT_SHA,
         "model": MODEL_STAMP,
         "device": _device,
         "dim": 768,
@@ -221,7 +270,7 @@ def embed_text_batch_route(
     vectors = _embed_texts(texts)
     if not vectors or any(len(v) != 768 for v in vectors):
         raise HTTPException(status_code=500, detail="bad dims in batch")
-    meaning = {}
+    meaning = {"text_error": "failed"}
     if text_future is not None:
         try:
             # Leave room for transport inside the search caller's four-second deadline.
@@ -229,8 +278,11 @@ def embed_text_batch_route(
             if len(text_vectors) != len(texts) or any(len(v) != TEXT_DIM for v in text_vectors):
                 raise ValueError("bad text dims in batch")
             meaning = {"text_vectors": text_vectors, "text_dim": TEXT_DIM, "text_model": TEXT_MODEL_STAMP}
-        except Exception:
+        except FutureTimeoutError:
             text_future.cancel()
+            meaning = {"text_error": "timeout"}
+            logging.error("Qwen batch too slow: gave up after %d ms", int((time.perf_counter() - started) * 1000))
+        except Exception:
             logging.exception("Qwen batch failed")
     return {
         "ok": True,

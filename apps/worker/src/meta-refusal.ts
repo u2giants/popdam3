@@ -1,0 +1,105 @@
+/**
+ * Who tags when Meta refuses the account (key, billing or limit). Owner ruling 2026-12-24:
+ * first Meta key, second Meta key, the same model through OpenRouter, then the backup model.
+ * See docs/decisions/2026-12-24-image-tagging-order-when-meta-refuses.md.
+ *
+ * Keys, models and the approved list all come from POP's central admin. Refusals are kept in
+ * memory only: a restart just tries the first key sooner.
+ */
+import { accountFingerprint } from "./batch-provider.js";
+import { logger } from "./logger.js";
+import { isMetaDirectModel, metaModelId } from "./meta-model-api.js";
+import { requirePooledModel } from "./model-pool.js";
+import { getSharedPopdamKey } from "./shared-ai-config.js";
+
+export interface VisionModels { primary: string; fallback: string | null; providerPin: string | null }
+type MetaKeyId = (typeof META_KEY_IDS)[number];
+
+/** Central admin's names for PopDAM's two Meta keys, in the order they are tried. */
+export const META_KEY_IDS = ["meta", "meta-backup"] as const;
+/** A refused key is tried again after this long, so tagging returns to it by itself. */
+export const META_REFUSAL_PAUSE_MS = 30 * 60 * 1000;
+const ACCOUNT_REFUSALS: readonly number[] = [401, 402, 403, 429];
+
+const refusedUntil = new Map<MetaKeyId, number>();
+let restartWanted = false;
+let lastStep = "";
+
+const isRefused = (id: MetaKeyId, now: number) => now < (refusedUntil.get(id) ?? 0);
+
+export function resetMetaRefusalForTests(): void {
+  refusedUntil.clear();
+  restartWanted = false;
+  lastStep = "";
+}
+
+/** True for the refusals that move tagging to the next step. */
+export function isMetaAccountRefusal(error: unknown): boolean {
+  const refusal = error as { provider?: unknown; status?: unknown } | null;
+  return refusal?.provider === "Meta" && ACCOUNT_REFUSALS.includes(Number(refusal.status));
+}
+
+/** Run one Meta submission; remember the key when Meta refuses its account. */
+export async function withMetaRefusalNoted<T>(apiKey: string, submit: () => Promise<T>, now = Date.now): Promise<T> {
+  try {
+    return await submit();
+  } catch (error) {
+    if (isMetaAccountRefusal(error)) {
+      for (const id of META_KEY_IDS) if (await getSharedPopdamKey(id) === apiKey) refusedUntil.set(id, now() + META_REFUSAL_PAUSE_MS);
+    }
+    throw error;
+  }
+}
+
+/** The key that owns a saved Meta answer, or the key a new request should use. */
+export async function metaTaggingKey(fingerprint?: unknown, now = Date.now()): Promise<string> {
+  const first = await getSharedPopdamKey(META_KEY_IDS[0]) ?? "";
+  if (typeof fingerprint === "string" && fingerprint) {
+    for (const id of META_KEY_IDS) {
+      const key = await getSharedPopdamKey(id);
+      if (key && accountFingerprint(key) === fingerprint) return key;
+    }
+    return first;
+  }
+  if (!isRefused(META_KEY_IDS[0], now)) return first;
+  const second = isRefused(META_KEY_IDS[1], now) ? null : await getSharedPopdamKey(META_KEY_IDS[1]);
+  return second || first;
+}
+
+/** Meta's model as OpenRouter names it: meta-direct/x -> meta/x. */
+export function openRouterTwin(model: string): string | null {
+  return isMetaDirectModel(model) ? `meta/${metaModelId(model)}` : null;
+}
+
+/** The models to tag with right now; `stuck` when every step before is refused and none is left. */
+export async function taggingRoute(models: VisionModels, now = Date.now()): Promise<{ models: VisionModels; stuck: boolean }> {
+  const route = await pickRoute(models, now);
+  if (route.step !== lastStep) {
+    if (lastStep || route.step !== META_KEY_IDS[0]) logger.warn("ai-tag: tagging now uses", { step: route.step, model: route.models.primary });
+    lastStep = route.step;
+  }
+  return { models: route.models, stuck: route.step === "stuck" };
+}
+
+async function pickRoute(models: VisionModels, now: number): Promise<{ models: VisionModels; step: string }> {
+  if (!isMetaDirectModel(models.primary)) return { models, step: "assigned" };
+  if (!isRefused("meta", now)) return { models, step: "meta" };
+  if (!isRefused("meta-backup", now) && await getSharedPopdamKey("meta-backup")) return { models, step: "meta-backup" };
+  const twin = openRouterTwin(models.primary)!;
+  // Taking it off the approved list in central admin removes this step.
+  if (await requirePooledModel(twin).then(() => true, () => false)) {
+    return { models: { primary: twin, fallback: models.fallback, providerPin: null }, step: "openrouter" };
+  }
+  if (models.fallback && !isMetaDirectModel(models.fallback)) {
+    return { models: { primary: models.fallback, fallback: null, providerPin: null }, step: "backup" };
+  }
+  return { models, step: "stuck" };
+}
+
+/** A run just ended on a refusal: look for tagging work now instead of at the next check. */
+export function requestTaggingRestart(): void { restartWanted = true; }
+export function takeTaggingRestart(): boolean {
+  const wanted = restartWanted;
+  restartWanted = false;
+  return wanted;
+}

@@ -12,16 +12,17 @@ vi.mock("../http.ts", () => ({
   err: (error: string, status = 400) => new Response(JSON.stringify({ ok: false, error }), { status }),
 }));
 vi.mock("../service-client.ts", () => ({
-  serviceClient: () => ({
-    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { value: fixture.pool }, error: null }) }) }) }),
-  }),
+  serviceClient: () => ({}),
 }));
 vi.mock("../shared-ai-config.ts", () => ({
   loadCentralPopdamKeys: async () => ({
     keys: fixture.keys,
     status: { anthropic: fixture.keys.has("anthropic") ? "ok" : "missing", openai: fixture.keys.has("openai") ? "ok" : "missing" },
     updatedAt: {},
-    runtime: { assignments: [{ feature_key: "grid_ai_helper", primary_model: fixture.primary, fallback_model: fixture.fallback }] },
+    runtime: {
+      assignments: [{ feature_key: "grid_ai_helper", primary_model: fixture.primary, fallback_model: fixture.fallback }],
+      pool: Object.entries(fixture.pool ?? {}).map(([provider_endpoint, allowed_model_ids]) => ({ provider_endpoint, allowed_model_ids })),
+    },
   }),
   centralKeyError: (provider: string, status: string) => `CENTRAL_AI_KEY_UNAVAILABLE: ${provider} ${status}`,
 }));

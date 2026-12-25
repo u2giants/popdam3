@@ -8,8 +8,10 @@
  *                                            then run the same search leg
  *
  * Contract highlights:
- *   - verify_jwt=false + authenticateUser (strict); a user session is required
- *     (the search RPC is caller-scoped via auth.client — Muse 7).
+ *   - verify_jwt=false + the shared PopDAM access gate (_shared/dam-gate.ts,
+ *     #2035); a user session is required (the search RPC is caller-scoped — Muse 7).
+ *   - a query job is visible only to the person who started it; anyone else gets
+ *     the same 404 as for a job that does not exist.
  *   - NEVER call dam.* over PostgREST (quirk #64): enqueue/status/search go
  *     through public.* SECURITY DEFINER wrappers only.
  *   - unavailable iff public.image_embed_status().workers_fresh is false (H-1).
@@ -20,7 +22,7 @@
 import { createClient } from "../_shared/supabase-js.ts";
 import { corsServe, err, json } from "../_shared/http.ts";
 import { serviceClient } from "../_shared/service-client.ts";
-import { authenticateUser } from "../_shared/admin-auth.ts";
+import { requireDamCaller } from "../_shared/dam-gate.ts";
 import {
   IMAGE_SIM_ENABLED_KEY,
   IMAGE_SIM_MAX_WAIT_MS,
@@ -39,6 +41,7 @@ interface QueryStatusRow {
   dino: string | null;
   siglip: string | null;
   embedding_model: string | null;
+  created_by: string | null;
 }
 
 async function readConfigRows() {
@@ -117,11 +120,8 @@ function bodyWith(
 }
 
 corsServe(async (req) => {
-  const auth = await authenticateUser(req, { parseMode: "strict" });
-  if (!auth.ok) return err("Unauthorized", 401);
-  if (auth.via === "service_role") {
-    return err("A user session is required", 403);
-  }
+  const caller = await requireDamCaller(req);
+  if (caller instanceof Response) return caller;
 
   const body = await req.json().catch(() => ({})) as Record<string, unknown>;
   const action = typeof body.action === "string" ? body.action : "search";
@@ -136,7 +136,7 @@ corsServe(async (req) => {
     const jobId = typeof body.query_job_id === "string" ? body.query_job_id : "";
     if (!jobId) return err("Missing query_job_id", 400);
     const row = await fetchQueryStatus(jobId);
-    if (!row) return err("Unknown query_job_id", 404);
+    if (!row || row.created_by !== caller.userId) return err("Unknown query_job_id", 404);
     if (row.status === "done" && row.dino && row.siglip) {
       const tunables = resolveTunables(configRows);
       const { matches, truncated } = await runSearch(req, row.dino, row.siglip, tunables);
@@ -190,7 +190,7 @@ corsServe(async (req) => {
   const hex = "\\x" + Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
   const { data: jobId, error: enqueueError } = await serviceClient().rpc(
     "image_embed_enqueue_query",
-    { p_payload: hex },
+    { p_payload: hex, p_created_by: caller.userId },
   );
   if (enqueueError) throw enqueueError;
   if (typeof jobId !== "string") return err("Enqueue failed", 500);

@@ -7,6 +7,7 @@
  *   if (versionErr) return versionErr;
  */
 
+import { rowOrThrow } from "./db-result.ts";
 import { err } from "./http.ts";
 import { serviceClient } from "./service-client.ts";
 import type { SupabaseClient } from "./supabase-js.ts";
@@ -28,7 +29,7 @@ export async function requireBridgeLatest(db?: SupabaseClient): Promise<Response
       .maybeSingle(),
   ]);
 
-  const agent = agentRes.data?.[0];
+  const agent = rowOrThrow(agentRes, "the bridge agent")?.[0];
   if (!agent) {
     return err("No bridge agent is registered. Connect one before running this operation.", 409);
   }
@@ -41,7 +42,7 @@ export async function requireBridgeLatest(db?: SupabaseClient): Promise<Response
     return err("Bridge agent version is unknown — wait for its next heartbeat and retry.", 409);
   }
 
-  const latestVersion = (buildRes.data?.value as Record<string, unknown>)?.version as string | null;
+  const latestVersion = (rowOrThrow(buildRes, "the latest bridge version")?.value as Record<string, unknown>)?.version as string | null;
 
   if (latestVersion && running !== latestVersion) {
     return err(
