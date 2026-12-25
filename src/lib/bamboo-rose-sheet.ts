@@ -9,7 +9,7 @@
  * ColdLion, factory # when the vendor is unknown) are listed in `checks`.
  */
 import type { BuySheetParse } from "@/lib/buy-sheet-import";
-import { loadTool } from "@/lib/lazy-page";
+import { loadTool } from "./load-tool.ts";
 
 export const BAMBOO_ROSE_COLUMNS = [
   "Buyer", "Catalog Style Name/Number", "Description", "Catalog Color", "Pack Method", "Complex Pack Name",

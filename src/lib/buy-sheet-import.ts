@@ -13,7 +13,7 @@
  * The database function (public.import_dam_buy_sheet) decides matching.
  */
 
-import { loadTool } from "@/lib/lazy-page";
+import { loadTool } from "./load-tool.ts";
 
 export type BuySheetCell = string | number | null | { formula: string };
 export type BuySheetGrid = BuySheetCell[][]; // [row][col], 0-based

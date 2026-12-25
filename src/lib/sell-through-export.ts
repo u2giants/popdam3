@@ -1,4 +1,4 @@
-import { loadTool } from "@/lib/lazy-page";
+import { loadTool } from "./load-tool.ts";
 
 export const VENDOR_STOCK_NUMBER_HEADER = "Vendor Stock Number";
 
