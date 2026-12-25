@@ -90,8 +90,9 @@ The hub row carries the ERP legal name, which reads badly in a picker. Set `disp
 short brand label for: Hobby Lobby · Hot Topic · Goldenlink · Kohl's · At Home.
 (Ross, Ollies, BoxLunch, Walmart, 4SGM, Desperate Enterprises already have display_name.)
 
-Note: HomeGoods, Marshalls, TJ Maxx are already merged into one **TJX** hub customer
-(aliases), so any HomeGoods/TJMaxx free text resolves to TJX and displays as "TJX".
+Note: Marshalls and TJ Maxx are merged into one **TJX** hub customer (aliases).
+HomeGoods was too until 2026-11-11 and is now its own customer; see
+[Sister stores](business-rules/customers-contacts-and-organizations.md#sister-stores-combined-or-separate).
 
 ## Downstream once reconciled
 1. shared-db migration: add `customer_id` FK to `public.style_groups` +
