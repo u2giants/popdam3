@@ -139,8 +139,8 @@ test("queue promotion follows position then age, skips busy lanes and conflicts,
   const w = world(t, {
     [CLEANUP]: op({ updated_at: iso(-9_000) }), // running: holds the style-groups lane and runs first
     "relink-orphaned-assets": op({ status: "queued", queue_position: 1 }), // same lane as the running one
-    [TAG]: op({ status: "queued", queue_position: 2 }),
-    "reprocess-metadata": op({ status: "queued", queue_position: 3 }), // conflicts with ai-tag-all
+    "backfill-sku-names": op({ status: "queued", queue_position: 2 }),
+    "erp-enrichment": op({ status: "queued", queue_position: 3 }), // conflicts with backfill-sku-names
     "op-newer": op({ status: "queued", updated_at: iso(-2_000) }),
     "op-older": op({ status: "queued", updated_at: iso(-3_000) }),
     "op-refused": op({ status: "queued", queue_position: 0 }),
@@ -149,10 +149,10 @@ test("queue promotion follows position then age, skips busy lanes and conflicts,
   w.rpc[CLEANUP_CALL] = () => cleaned(true, null);
   const trace = await round(w);
   assert.deepEqual(trace.slice(0, 6).map((entry) => (entry as { save?: string }).save ?? entry),
-    ["load", "op-refused", TAG, "op-older", "op-newer", `${CLEANUP_CALL} from start`]);
-  assert.deepEqual(trace[2], { save: TAG, guard: "rev 3", set: { status: "running", started_at: iso(), updated_at: iso() } });
+    ["load", "op-refused", "backfill-sku-names", "op-older", "op-newer", `${CLEANUP_CALL} from start`]);
+  assert.deepEqual(trace[2], { save: "backfill-sku-names", guard: "rev 3", set: { status: "running", started_at: iso(), updated_at: iso() } });
   assert.deepEqual(Object.entries(w.ops).filter(([, state]) => state.status === "queued").map(([key]) => key),
-    ["relink-orphaned-assets", "reprocess-metadata", "op-refused"]);
+    ["relink-orphaned-assets", "erp-enrichment", "op-refused"]);
 });
 
 test("the least recently updated running operation is chosen", async (t) => {
