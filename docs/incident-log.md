@@ -9,6 +9,18 @@ read-when: debugging a familiar symptom before re-investigating
 
 Moved verbatim from `AGENTS.md` on 2026-09-18 to keep the router under its size cap. Add new entries here, then add a one-line title to the index in `AGENTS.md` → Critical incidents.
 
+## 2026-12-24: TIFF compression replaced originals with converted copies (#2318)
+
+What happened: the Windows agent compressed a TIFF by decoding it with the image library and saving it again. CMYK became RGB, 16-bit became 8-bit, and the colour profile, resolution, Photoshop layers and metadata were dropped. The job reported success and deleted the backup. "Test" did the same: `claim_tiff_jobs` labelled every job `process`, so no backup was kept.
+
+Root cause: the check compared both files after converting them to RGB, so it could not see the loss. The database function read the job's status after overwriting it.
+
+Impact: files compressed in March 2026 carry the old code's signature. The count and what can be recovered are on [#2318](https://github.com/u2giants/popdam3/issues/2318).
+
+Fix: the agent deflates the stored bytes without decoding them, and leaves a file alone when it cannot carry everything over. See [the runbook](WINDOWS_AGENT_RUNBOOK.md), section 12.
+
+Rule added to prevent recurrence: a check that lets the agent delete an original must compare the stored files, never decoded or converted copies, and must have a test that feeds it a damaged file.
+
 ## 2026-12-08: Accidental live Depth carryover onto DesignFlow item MFZ14HPHP01 (reverted)
 
 What happened: during the live #1273 Depth proof at 12:39 AM EST, the Master Data grid refreshed and scrolled under the cursor. Depth `1in` was saved on the neighbouring row MFZ14HPHP01. The carryover wrote `1in` onto DesignFlow item 5170, which previously had `0`, with AuditLog row 694540.
