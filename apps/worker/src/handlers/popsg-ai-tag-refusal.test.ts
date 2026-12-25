@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { MetaModelApiError } from "../meta-model-api.js";
-import { isMetaAccountRefusal, metaTaggingKey, resetMetaRefusalForTests } from "../meta-refusal.js";
+import { isMetaAccountRefusal, META_REFUSAL_PAUSE_MS, metaTaggingKey, resetMetaRefusalForTests } from "../meta-refusal.js";
 import { setModelPoolForTests } from "../model-pool.js";
 import { isTransientInterruption } from "../operation-retry.js";
 import { classifyError } from "../operation-state.js";
@@ -112,4 +112,16 @@ test("a run stops, without counting failures or moving on, when every service re
   });
   assert.deepEqual([r.ok, r.done, r.tagged, r.failed, r.nextOffset], [false, false, 0, 0, undefined]);
   assert.equal(isTransientInterruption(classifyError(r.error!)), false, "the automatic check queues a new run; it is not resumed within seconds");
+});
+
+test("when the pause ends in the middle of a run and the first key is refused again, no file loses an attempt", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_800_000_000_000 });
+  const firstRefused = (step: string) => step === FIRST ? billing() : null;
+  assert.deepEqual((await tag(firstRefused)).asked, [FIRST, SECOND]);
+  t.mock.timers.tick(META_REFUSAL_PAUSE_MS - 1);
+  assert.deepEqual((await tag(firstRefused)).asked, [SECOND]);
+  t.mock.timers.tick(1);
+  const lapsed = await tag(firstRefused);
+  assert.deepEqual([lapsed.outcome, lapsed.asked, lapsed.saved, lapsed.writes], ["tagged", [FIRST, SECOND], [META], []]);
+  assert.deepEqual((await tag(firstRefused)).asked, [SECOND], "PopSG's own refusal started a new pause");
 });
