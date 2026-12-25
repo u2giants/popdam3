@@ -18,7 +18,8 @@ export async function handleReprocessMetadata(
   }
   const offset = typeof op.cursor === "number" ? op.cursor : 0;
   const payload: Record<string, unknown> = fillMode
-    ? { action: "reprocess-asset-metadata", mode: "fill-missing-licensing", after_id: typeof op.cursor === "string" ? op.cursor : null, batch_size: 25 }
+    ? { action: "reprocess-asset-metadata", mode: "fill-missing-licensing", after_id: typeof op.cursor === "string" ? op.cursor : null, batch_size: 25,
+      ...(typeof op.params?.created_after === "string" ? { created_after: op.params.created_after } : {}) }
     : { action: "reprocess-asset-metadata", offset, batch_size: 25 };
   const response = await fetchImpl(`${config.supabaseUrl}/functions/v1/admin-api`, {
     method: "POST",
