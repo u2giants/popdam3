@@ -21,12 +21,14 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Record the waste in tests | ⬜ open | helper-ok | none yet |
-| 2 | Limit automatic runs to new files | ⬜ open | lead-only | none yet |
-| 3 | Start another pass only for a reason | ⬜ open | lead-only | none yet |
-| 4 | Prove it live | ⬜ open | lead-only | none yet |
+| 1 | Record the waste in tests | ✅ done | helper-ok | On the old code a run for 3 new files among 1,000 finished ones looked at 2,006 files. Tests marked `#2199` in `popsg-ai-tag.test.ts` and `auto-tag-new.test.ts` |
+| 2 | Limit automatic runs to new files | ✅ done | lead-only | Same tests: 3 files looked at; a damaged date is refused; a resumed run keeps its window. Live query plan: 15 ms a page on the date index |
+| 3 | Start another pass only for a reason | ✅ done | lead-only | Same tests: a clean pass and a final refusal end after one pass; a retry makes a second |
+| 4 | Prove it live | ⬜ open | lead-only | Release and run figures go on the issue |
 
 - [ ] live proof
+
+As built: the last full pass is kept in the job's `progress.full_pass` with its rule version. None is recorded before the release, so the first automatic run after it is a full one, and the short runs follow. A full pass starts with an automatic run, so it needs at least one new file waiting. A run started by an administrator is not recorded as a full pass.
 
 ## 1. The goal
 
