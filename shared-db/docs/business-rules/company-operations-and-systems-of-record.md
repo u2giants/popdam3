@@ -235,7 +235,7 @@ Typed in the Claude chat "Oracle clear github issues" at about 5:07 PM EST; the 
 - **Amendment, business reports (Albert Hazan, Questions for Albert page, Q111, 2026-12-24, about 10:03 PM EST): "A: Read them all."** He was asked whether Oracle may read forecasts, retailer scorecards and performance reports that are attached to emails.
   - **Allowed:** forecasts, sales sheets, retailer scorecards, performance reports, royalty reports and audit reports attached to emails.
   - **Not covered:** every other attachment. It still needs the sign in the email's text described above.
-  - **How Oracle applies it (AI reading, not his words):** the email's text must show that the file is such a report. Product test reports, expense reports and price quotes are not treated as business reports.
+  - **How Oracle applies it (AI reading, not his words; corrected 2026-12-25):** the email's subject, the file's name or the email's text may show that the file is such a report, because many of these emails name the report only in the subject or the file name. Budgets, business plans with figures, order histories and shipped-and-open-order lists are treated as forecasts or sales sheets. Product test reports, expense reports and price quotes are not treated as business reports.
 - **Limit:** this decides email attachments only, not ClickUp files or files shared in Teams. He did not decide how far back to read old attachments beyond the 30 days he was asked about.
 
 Oracle reads an email attachment only when the text of the email indicates that the attachment holds something that helps it understand the company operations or a business process. Business reports attached to emails count, as the amendment says.

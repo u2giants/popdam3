@@ -1,7 +1,7 @@
 ---
 summary: "Issue 2185 plan, best-practices review rank 3 of 11. Show a message instead of a blank page when the website fails. Read its STATUS first."
 kind: plan
-status: open
+status: done
 read-when: Implementing issue 2185, or changing the code its section 5 names
 ---
 
@@ -21,14 +21,14 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Add the error screens | ⬜ open | lead-only | none yet |
-| 2 | Handle a missing page file | ⬜ open | lead-only | none yet |
-| 3 | Say something when an in-page file fails | ⬜ open | helper-ok | none yet |
-| 4 | Show that a page is loading | ⬜ open | helper-ok | none yet |
-| 5 | Tell us when it happens | ⬜ open | lead-only | none yet |
-| 6 | Prove it live | ⬜ open | lead-only | none yet |
+| 1 | Add the error screens | ✅ done | lead-only | [#2343](https://github.com/u2giants/popdam3/pull/2343), live December 25, 2026, about 2:02 AM EST; [live check](https://github.com/u2giants/popdam3/issues/2185#issuecomment-8069311580), both sites, desktop and phone |
+| 2 | Handle a missing page file | ✅ done | lead-only | [#2343](https://github.com/u2giants/popdam3/pull/2343), live December 25, 2026, about 2:02 AM EST; [old-tab proof](https://github.com/u2giants/popdam3/issues/2185#issuecomment-8069438978): one reload, right page, both sites |
+| 3 | Say something when an in-page file fails | ✅ done | helper-ok | [#2343](https://github.com/u2giants/popdam3/pull/2343), live December 25, 2026, about 2:02 AM EST; one test per in-page import |
+| 4 | Show that a page is loading | ✅ done | helper-ok | [#2343](https://github.com/u2giants/popdam3/pull/2343), live December 25, 2026, about 2:02 AM EST; test, and checked in a browser at desktop and phone width |
+| 5 | Tell us when it happens | ✅ done | lead-only | [#2335](https://github.com/u2giants/popdam3/pull/2335), live December 25, 2026, 12:17 AM EST; [log proof](https://github.com/u2giants/popdam3/issues/2185#issuecomment-8057303377) |
+| 6 | Prove it live | ✅ done | lead-only | [Server](https://github.com/u2giants/popdam3/issues/2185#issuecomment-8057303377), [screens and reports](https://github.com/u2giants/popdam3/issues/2185#issuecomment-8069311580), [old tab](https://github.com/u2giants/popdam3/issues/2185#issuecomment-8069438978) |
 
-- [ ] live proof
+- [x] live proof
 
 ## 1. The goal
 
@@ -94,10 +94,6 @@ On December 24, 2026 the owner asked for a review of this repository against cur
 - The PopSG reconciliation panel and the chart in the agent settings are parts of a page, not pages. They show a message and never reload by themselves, because the page may hold unsaved work. Step 2 named the PopSG panel for the automatic reload; the locked rule above wins.
 - `<StrictMode>` stays off: it could not be tried against live data.
 - `UsersTab.tsx` is unchanged: the file it asks for is always part of the main bundle. `PairingAndPaths.tsx` now imports its file normally.
-
-**Open, for the implementer to decide:**
-
-- Whether to switch on `<StrictMode>` in development. Try it; keep it only if the site behaves.
 
 ## 9. The plan
 
@@ -198,12 +194,12 @@ On December 24, 2026 the owner asked for a review of this repository against cur
 
 **Done when:**
 
-- [ ] An error in one page leaves the menu usable.
-- [ ] An old tab recovers by itself once, and never loops.
-- [ ] Website errors appear in the logs without personal details.
-- [ ] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
-- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
-- [ ] This STATUS table and any guide the change makes stale are updated.
+- [x] An error in one page leaves the menu usable.
+- [x] An old tab recovers by itself once, and never loops.
+- [x] Website errors appear in the logs without personal details.
+- [x] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
+- [x] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
+- [x] This STATUS table and any guide the change makes stale are updated.
 
 **Risks:** A wrong reload rule could loop. The stored marker and its tests exist for that reason.
 

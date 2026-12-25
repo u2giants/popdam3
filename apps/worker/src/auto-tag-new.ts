@@ -8,7 +8,7 @@
 // PopDAM uses its own `ai-tag-new` operation so a stuck historical
 // `ai-tag-untagged` record can never block automatic tagging.
 // Turn off with admin_config.AUTO_TAG_NEW_FILES = {"enabled": false}.
-import { db } from "./supabase.js";
+import { callRpc, db } from "./supabase.js";
 import { logger } from "./logger.js";
 import { taggingRoute, takeTaggingRestart } from "./meta-refusal.js";
 import type { OpState } from "./types.js";
@@ -16,6 +16,7 @@ import { isTransientInterruption, isValidAutoResumeCursor } from "./operation-re
 import { alertStalledTagging, stallAlertDeps } from "./tagging-stall-alert.js";
 import { assignedVisionModels } from "./handlers/ai-tagging.js";
 import { POPSG_AI_TAG_CONFIG_KEY, POPSG_VISION_RULE_VERSION } from "./handlers/popsg-ai-tag.js";
+import { asJson, storedOperations, type RpcArgs, type RpcName } from "./db-values.js";
 
 export const AUTO_TAG_CHECK_MS = 5 * 60 * 1000;
 export const POPDAM_AUTO_OP = "ai-tag-new";
@@ -39,7 +40,7 @@ function idle(opKey: string, op: OpState | undefined, now: number): boolean {
   // An interrupted run keeps its cursor; leave it to the loop's auto-resume,
   // but only when the loop really will resume it (same tests as the loop).
   if (op.status === "interrupted" && op.next_auto_resume_at && new Date(op.next_auto_resume_at).getTime() > now &&
-    isTransientInterruption(op.interruption_reason_code) && isValidAutoResumeCursor(opKey, op.cursor)) return false;
+    isTransientInterruption(op.interruption_reason_code) && isValidAutoResumeCursor(opKey, op.cursor, op.params)) return false;
   if (op.updated_at && now - new Date(op.updated_at).getTime() < FAILED_RETRY_MS) return false;
   return true;
 }
@@ -72,7 +73,7 @@ export interface AutoTagDeps {
   now(): number;
 }
 
-type QueueRpc = (fn: string, params: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message: string } | null }>;
+type QueueRpc = (fn: RpcName, params: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message: string } | null }>;
 type QueueLog = (message: string, meta: Record<string, unknown>) => void;
 
 /**
@@ -83,10 +84,10 @@ export async function queueThroughGuardedWrite(
   opKey: string,
   state: OpState,
   expectedRevision: number,
-  rpc: QueueRpc = (fn, params) => db().rpc(fn, params),
+  rpc: QueueRpc = callRpc,
   warn: QueueLog = (message, meta) => logger.warn(message, meta),
 ): Promise<boolean> {
-  const { data, error } = await rpc("update_bulk_operation", { p_op_key: opKey, p_op_state: state, p_expected_revision: expectedRevision });
+  const { data, error } = await rpc("update_bulk_operation", { p_op_key: opKey, p_op_state: asJson(state), p_expected_revision: expectedRevision } satisfies RpcArgs<"update_bulk_operation">);
   if (error) { warn("auto-tag: queue failed", { opKey, error: error.message }); return false; }
   const envelope = data as { ok?: boolean; reason?: string } | null;
   if (envelope?.ok) return true;
@@ -204,7 +205,7 @@ const defaultDeps: AutoTagDeps = {
   async loadOps() {
     const { data, error } = await db().from("admin_config").select("value").eq("key", "BULK_OPERATIONS").maybeSingle();
     if (error) throw new Error(`auto-tag load: ${error.message}`);
-    return (data?.value as Record<string, OpState>) ?? {};
+    return storedOperations(data?.value);
   },
   queue: (opKey, state, expectedRevision) => queueThroughGuardedWrite(opKey, state, expectedRevision),
   alertIfStalled: ops => alertStalledTagging(stallAlertDeps(opKey => ops[opKey]?.error)),

@@ -31,6 +31,36 @@ export function scopeSingleAssetTag(opKey: string, opState: OpState): OpState | 
   };
 }
 
+type Handler = (opState: OpState, canApplyErpResults?: () => Promise<boolean>) => Promise<BatchResult>;
+
+/** One handler per job in OPERATIONS (operation-policy.js); operation-registry.test.ts fails when one is missing. */
+const HANDLERS: Record<string, Handler> = {
+  "ai-tag-untagged": (op) => handleBulkAiTag(op, false),
+  "ai-tag-new": (op) => handleBulkAiTag(op, false),
+  "ai-tag-all": (op) => handleBulkAiTag(op, true),
+  "ai-tag-groups": (op) => handleBulkAiTag(op, true),
+  "ai-tag-parallel": (op) => handleBulkAiTag(op, true, {}, true, true),
+  "ai-tag-bakeoff": (op) => handleAiTagBakeoff(op),
+  "ai-tag-group-profiles": (op) => handleStyleGroupProfiles(op),
+  "rebuild-style-groups": async (op) => qualifyRebuildRowCounts(await handleRebuildStyleGroups(op), op),
+  "reconcile-style-group-stats": (op) => handleReconcileStyleGroupStats(op),
+  "propagate-group-tags": (op) => handleLegacyPropagationAlias(op),
+  "refresh-group-metadata": (op) => handleRefreshGroupMetadata(op),
+  "cleanup-mega-group-tags": (op) => handleCleanupMegaGroupTags(op),
+  "relink-orphaned-assets": (op) => handleRelinkOrphanedAssets(op),
+  "erp-enrichment": (op) => handleApplyErpEnrichment(op),
+  "erp-classify": (op, canApplyErpResults) => handleClassifyErpCategories(op, canApplyErpResults),
+  "shorten-item-descriptions": (op) => handleShortenItemDescriptions(op),
+  "rich-pdf-extract": (op) => handleRichPdfExtract(op),
+  "tag-popsg-files": (op) => handlePopSGFileTags(op),
+  "ai-tag-popsg": (op) => handlePopSGAiTag(op),
+  "embed-dam-search": (op) => handleEmbedSearch(op),
+  "sg-embed-search": (op) => handleEmbedSgSearch(op),
+  "rebuild-image-vectors": (op) => handleImageEmbedBackfill(op),
+  "reprocess-metadata": (op) => handleReprocessMetadata(op),
+  "backfill-sku-names": (op) => handleBackfillSkuNames(op),
+};
+
 export async function dispatch(opKey: string, opState: OpState, canApplyErpResults?: () => Promise<boolean>): Promise<BatchResult> {
   // Handle dynamic single-asset tagging keys (ai-tag-single-{uuid})
   if (opKey.startsWith("ai-tag-single-")) {
@@ -40,55 +70,6 @@ export async function dispatch(opKey: string, opState: OpState, canApplyErpResul
     }
     return handleBulkAiTag(scopedState, true, {}, true);
   }
-
-  switch (opKey) {
-    case "ai-tag-untagged":
-    case "ai-tag-new":
-      return handleBulkAiTag(opState, false);
-    case "ai-tag-all":
-    case "ai-tag-groups":
-      return handleBulkAiTag(opState, true);
-    case "ai-tag-parallel":
-      return handleBulkAiTag(opState, true, {}, true, true);
-    case "ai-tag-bakeoff":
-      return handleAiTagBakeoff(opState);
-    case "ai-tag-group-profiles":
-      return handleStyleGroupProfiles(opState);
-    case "rebuild-style-groups":
-      return qualifyRebuildRowCounts(await handleRebuildStyleGroups(opState), opState);
-    case "reconcile-style-group-stats":
-      return handleReconcileStyleGroupStats(opState);
-    case "propagate-group-tags":
-      return handleLegacyPropagationAlias(opState);
-    case "refresh-group-metadata":
-      return handleRefreshGroupMetadata(opState);
-    case "cleanup-mega-group-tags":
-      return handleCleanupMegaGroupTags(opState);
-    case "relink-orphaned-assets":
-      return handleRelinkOrphanedAssets(opState);
-    case "erp-enrichment":
-      return handleApplyErpEnrichment(opState);
-    case "erp-classify":
-      return handleClassifyErpCategories(opState, canApplyErpResults);
-    case "shorten-item-descriptions":
-      return handleShortenItemDescriptions(opState);
-    case "rich-pdf-extract":
-      return handleRichPdfExtract(opState);
-    case "tag-popsg-files":
-      return handlePopSGFileTags(opState);
-    case "ai-tag-popsg":
-      return handlePopSGAiTag(opState);
-    case "embed-dam-search":
-      return handleEmbedSearch(opState);
-    case "sg-embed-search":
-      return handleEmbedSgSearch(opState);
-    case "rebuild-image-vectors":
-      return handleImageEmbedBackfill(opState);
-    case "reprocess-metadata":
-      return handleReprocessMetadata(opState);
-    case "backfill-sku-names":
-      return handleBackfillSkuNames(opState);
-    default:
-      return { ok: false, done: false, error: `Unknown operation: ${opKey}` };
-  }
+  if (!Object.hasOwn(HANDLERS, opKey)) return { ok: false, done: false, error: `Unknown operation: ${opKey}` };
+  return HANDLERS[opKey](opState, canApplyErpResults);
 }

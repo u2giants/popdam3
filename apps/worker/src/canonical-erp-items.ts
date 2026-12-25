@@ -16,8 +16,8 @@ export function canonicalItems(client: DB) {
   return client.schema("api").from("plm_item_list");
 }
 
-export async function canonicalItemIdMap(client: DB, items: CanonicalItemIdentity[]): Promise<Map<string, string>> {
-  const sourceIds = [...new Set(items.map((item) => item.source_id).filter(Boolean))];
+export async function canonicalItemIdMap(client: DB, items: Array<{ source_id: string | null }>): Promise<Map<string, string>> {
+  const sourceIds = [...new Set(items.map((item) => item.source_id).filter((id): id is string => !!id))];
   if (sourceIds.length === 0) return new Map();
   // plm is not an exposed Data API schema; api.pim_item_picker is the shared
   // contract carrying the true plm.item UUID (shared-db #2753).
@@ -26,12 +26,14 @@ export async function canonicalItemIdMap(client: DB, items: CanonicalItemIdentit
     .eq("source_system", "coldlion")
     .in("item_number", sourceIds);
   if (error) throw new Error(`Failed to resolve canonical item IDs: ${error.message}`);
-  return uniqueCanonicalItemIds((data ?? []).map((row) => ({
+  // The database describes every column of a view as possibly empty. A row
+  // without an ID or number identifies no item.
+  return uniqueCanonicalItemIds((data ?? []).flatMap((row) => row.item_id && row.source_system && row.item_number ? [{
     id: row.item_id,
     source_system: row.source_system,
     item_number: row.item_number,
     raw: { divisionCode: row.division_code },
-  })));
+  }] : []));
 }
 
 /**

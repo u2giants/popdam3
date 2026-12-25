@@ -39,7 +39,7 @@ A missing image-pin credential or a rejected PATCH stops deployment before the d
 |------|------|---------|-------------|
 | CI | `ci.yml` | Push or PR to `main` | Lint, test, and build the frontend with Bun. No deployment. |
 | Publish Frontend Image | `publish-frontend.yml` | Push to `main` touching `src/**`, `public/**`, `index.html`, `package.json`, `package-lock.json`, `vite.config.ts`, `tailwind.config.ts`, `postcss.config.js`, `tsconfig*.json`, `Dockerfile`, `Dockerfile.ci`, `nginx.conf`, the shared rules the website uses (see CI path filters below), or the workflow file; also `workflow_dispatch` | `npm ci` → `vite build` → GHCR login via `GHCR_PAT` or `GITHUB_TOKEN` → `docker/build-push-action` with `Dockerfile.ci` → push to GHCR (`:latest`, `:sha-<full-sha>`, `:sha-<short-sha>`, `:<short-sha>`) → pin full-SHA tag in Coolify → POST deploy → verify live commit |
-| Deploy Supabase Edge Functions | `deploy-supabase.yml` | Push to `main` touching `supabase/functions/**` or the workflow file; also `workflow_dispatch` | Deploy all edge functions except `_shared` and fail the job if any deploy fails → generate TypeScript types → commit types back to `main` with `[skip ci]` |
+| Deploy Supabase Edge Functions | `deploy-supabase.yml` | Push to `main` touching `supabase/functions/**` or the workflow file; also `workflow_dispatch` | Wait for any running release → end green if `main` already has newer functions → deploy all edge functions except `_shared` and fail the job if any deploy fails → generate TypeScript types → commit types back to `main` with `[skip ci]` |
 | Edge Functions Format | `edge-functions-format.yml` | Push or PR to `main` touching `supabase/functions/**/*.ts`; also `workflow_dispatch` | Runs `deno fmt` on `supabase/functions/` and commits any formatting changes back |
 | Edge Functions Typecheck | `edge-functions-typecheck.yml` | Push or PR to `main` touching `supabase/functions/**`; also `workflow_dispatch` | Runs `deno check` on every edge function. Advisory: it never blocks a merge, and the deployment does not wait for it |
 | Publish Bridge Agent | `publish-bridge-agent.yml` | Push to `main` touching `apps/bridge-agent/**` or `packages/path-filters/**`; also tags matching `bridge-v*` | Builds and pushes Docker image `ghcr.io/u2giants/popdam-bridge` to GHCR with tags `:latest`, `:stable`, `:v{version}`, `:<sha>`; upserts `BRIDGE_LATEST_BUILD` in `admin_config` via Supabase PostgREST |
@@ -214,6 +214,10 @@ Evidence: .github/workflows/publish-text-embed.yml
 
 **Edge functions:** When `supabase/functions/**` files change, the workflow deploys all subdirectories under `supabase/functions/` except `_shared`, using `supabase functions deploy <name> --no-verify-jwt`. The loop records failures and exits non-zero after attempting all deploys, so a broken function no longer produces a green workflow.
 
+**Release order (#2189):** Releases run one at a time and every waiting run is kept. Every push that the path filter accepts releases all functions. A push run ends green with a notice, and releases nothing, when `main` already has newer functions, because the run for that commit releases them; if that newer run failed, re-run it, not the older one. Manual runs skip this check, so a rollback is a manual run on the older branch or tag.
+
+**Supabase CLI version:** It is written in `deploy-supabase.yml` and `publish-sandbox.yml`. Dependabot does not raise it; raise both together by hand a few times a year.
+
 **TypeScript type generation:** After deploying, the workflow runs `supabase gen types typescript --project-id $SUPABASE_PROJECT_ID --schema public,graphql_public,core,api` and writes the output to `src/integrations/supabase/types.ts`. If the file changed, it commits it back to `main` with message `chore: auto-generate Supabase types [skip ci]`. The website's database client uses this file, so a misspelled table or column fails `npm run typecheck`. This repository is public: add a schema only if `shared-db/` already publishes its structure.
 
 **Required GitHub secrets:** `SUPABASE_ACCESS_TOKEN`, `EXTERNAL_SUPABASE_PROJECT_ID`.
@@ -349,6 +353,8 @@ The cloud worker (`apps/worker/`) runs on Railway as a persistent Node.js proces
 **Deploy trigger:** Railway watches `/apps/worker/**` on `main`. A push that changes only `src/` leaves the worker running.
 
 **No manual step required.** Railway detects a matching push, rebuilds from `apps/worker/Dockerfile`, and replaces the running container automatically.
+
+**When you may merge a worker change:** any time, if every running job continues by itself afterwards. See [the owner ruling](decisions/2026-12-25-worker-restart-while-jobs-run.md).
 
 ### What a worker release does to a running job
 

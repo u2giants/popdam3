@@ -106,6 +106,45 @@ Evidence: docs/business-rules/digital-asset-classification-and-tags.md#a-persons
 
 <!-- kb-decision {"id":"shared-db.picture-label-precedence-a-person-s-label-wins-over-the-computer-s","kind":"rule","scope":"picture-label-precedence","authority":"owner","date":"2026-12-24","status":"settled","source":"docs/business-rules/digital-asset-classification-and-tags.md#a-persons-label-wins-over-the-computers","terms":["person label","computer label","picture label","manual tag","AI tag"],"bindings":[],"includes":["Any label a person set on a picture in PopDAM"],"excludes":["Labels that only the computer set, which a newer computer run may replace"],"exception_to":[],"supersedes":[]} -->
 
+### A character named like an ordinary word is not tagged from a folder name
+
+**Status:** Settled (Albert Hazan, chat, 2026-12-25)
+
+> "Q139: A"
+
+Question 139 asked whether, in PopSG, a character whose name is an ordinary word should be tagged from folder and file
+names. Choice A was: "No, never from a folder or file name alone."
+
+- Examples of such names are Star, May, Island and Holiday. In a folder or file name they usually mean something else.
+- A few real characters with such a name, such as Flash, Angel and Beast, are then not tagged this way.
+- The picture AI or a person may still tag them.
+- Names of two or more words are not part of this rule.
+
+In PopSG, a character whose name is an ordinary word is never tagged from a folder or file name alone; the picture AI or a person may still tag it.
+
+Evidence: docs/business-rules/digital-asset-classification-and-tags.md
+
+<!-- kb-decision {"id":"shared-db.popsg-ordinary-word-character-names-a-character-named-like-an-ordinary-word-is-not-tagged-from-a-folder-name","kind":"rule","scope":"popsg-ordinary-word-character-names","authority":"owner","date":"2026-12-25","status":"settled","source":"docs/business-rules/digital-asset-classification-and-tags.md#a-character-named-like-an-ordinary-word-is-not-tagged-from-a-folder-name","terms":["ordinary word character name","PopSG character tag"],"bindings":[],"includes":["Characters whose whole name is one ordinary word, such as Star, May, Island or Holiday, found in a folder or file name"],"excludes":["Names of two or more words","Tags from the picture AI or a person"],"exception_to":[],"supersedes":[]} -->
+
+### Harry Potter, Peanuts and Tom and Jerry are Properties
+
+**Status:** Settled (Albert Hazan, chat, 2026-12-25)
+
+> "Harry Potter is a property and a character, Peanuts is a property, Tom & Jerry is a property."
+
+This was part of the answer to question 140. The rest of that question, about other names that are missing from the
+official Property list, is still open.
+
+- Harry Potter is a Property and also a Character. It is not a Licensor: see
+  [ruling 6.34](../owner-rulings-part-4.md#634-owner-ruling--dc-and-harry-potter-are-properties-under-warner-bros-albert-hazan-2026-11-01).
+- Peanuts and Tom & Jerry are Properties.
+
+Harry Potter, Peanuts and Tom & Jerry are Properties, and Harry Potter is a Character too.
+
+Evidence: docs/business-rules/digital-asset-classification-and-tags.md
+
+<!-- kb-decision {"id":"shared-db.popsg-property-and-character-names-harry-potter-peanuts-and-tom-and-jerry-are-properties","kind":"rule","scope":"popsg-property-and-character-names","authority":"owner","date":"2026-12-25","status":"settled","source":"docs/business-rules/digital-asset-classification-and-tags.md#harry-potter-peanuts-and-tom-and-jerry-are-properties","terms":["Harry Potter","Peanuts","Tom & Jerry"],"bindings":[],"includes":["Harry Potter as a Property and as a Character","Peanuts and Tom & Jerry as Properties"],"excludes":["Other names missing from the official Property list, which are not decided"],"exception_to":[],"supersedes":[]} -->
+
 ## Unknown or Proposed decisions
 
 Who may create new manual vocabulary, which non-taxonomy facets are official, propagation thresholds, year treatment, and the threshold for AI enrichment remain Proposed until approved. Application plans may test options but must not present them as Settled.

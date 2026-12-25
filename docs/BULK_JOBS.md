@@ -21,9 +21,9 @@ Worker liveness is independent of operation length: `startHeartbeatTimer()` (`ap
 
 **Authoritative code locations:**
 - Orchestrator: `apps/worker/src/operation-loop.ts` (Railway); what happens before a batch (stale runs, resume, queue, choosing the job) is in `operation-schedule.ts`, one job's batches in `operation-run.ts`, sending paid provider batches in `operation-submission.ts`, and which handler runs in `operation-dispatch.ts`
-- Operation definitions: `supabase/functions/_shared/operation-constants.ts`
-- Railway-native handlers: `apps/worker/src/handlers/` — AI tagging, style groups, relink-orphaned, ERP, tag propagation
-- Admin-api handlers (called by Railway via HTTP): `supabase/functions/_shared/admin-handlers/` — metadata reprocessing, SKU backfill, some ERP ops
+- Job definitions: `OPERATIONS` in `supabase/functions/_shared/operation-policy.js`
+- Railway-native handlers: `apps/worker/src/handlers/` — AI tagging, style groups, relink-orphaned, ERP, tag propagation, SKU name backfill
+- Admin-api handlers (called by Railway via HTTP): `supabase/functions/_shared/admin-handlers/` — metadata reprocessing, some ERP ops
 
 ---
 
@@ -48,7 +48,7 @@ Image-tagging prompts cache only successful static instruction and character-cat
 | `cleanup-mega-group-tags` | style-groups | asset_tags, asset_characters, assets | manual |
 | `relink-orphaned-assets` | style-groups | assets (style_group_id) | manual |
 | `reprocess-metadata` | metadata | assets (licensor_id, property_id, is_licensed (ERP first, folder fallback), workflow_status, SKU fields) | manual |
-| `backfill-sku-names` | metadata | assets, style_groups (licensor/property codes) | manual |
+| `backfill-sku-names` | metadata | assets, style_groups (Licensor and Property names that still equal their code) | manual |
 | `erp-enrichment` | erp | assets, style_groups (ERP codes) | manual |
 | `erp-classify` | erp | product_category_predictions | manual |
 | `rich-pdf-extract` | rich-pdf | dam.pdf_rich_extraction, style_groups.rich_metadata, assets.product_material/product_dimensions | manual (Settings → PDF Text → Rich PDF Extraction) |
@@ -106,7 +106,7 @@ Jobs in **different lanes** may be running at the same time, subject to the conf
 
 ## Cross-Lane Conflict Map — READ THIS BEFORE ADDING JOBS
 
-**Location:** `OP_CONFLICTS` in `supabase/functions/_shared/operation-constants.ts`
+**Location:** `conflicts` of each job in `OPERATIONS`, `supabase/functions/_shared/operation-policy.js`; `OP_CONFLICTS` is built from it
 
 Some jobs in *different* lanes write to the same database rows. Running them at the same time causes row-lock contention, which can trigger PostgreSQL `statement timeout` errors (error code 57014) and interrupt both jobs.
 
@@ -120,7 +120,7 @@ Some jobs in *different* lanes write to the same database rows. Running them at 
 | `ai-tag-*` / `ai-tag-bakeoff` ↔ `rebuild-style-groups` | Rebuild can move a file to another group, clear `style_group_id` where the path no longer has a SKU, and remove empty groups (steps: `docs/STYLE_GROUPS.md`). AI tagging reads `style_group_id` to scope tag propagation; bake-off samples/evaluates thumbnail-backed assets and should not run while style-group assignment is being rewritten. **Data integrity/evaluation risk.** |
 | `ai-tag-*` / `ai-tag-bakeoff` ↔ `reprocess-metadata` | Production tagging and metadata reprocessing both write overlapping asset fields; bake-off evaluates the same metadata/prompt context and should not be mixed with a metadata rewrite. **Data integrity/evaluation risk.** |
 | `reprocess-metadata` ↔ `erp-enrichment` | Both write overlapping asset metadata columns. **Data integrity risk.** |
-| `backfill-sku-names` ↔ `erp-enrichment` | Both write licensor/property code columns on `assets` and `style_groups`. **Data integrity risk.** |
+| `backfill-sku-names` ↔ `erp-enrichment` | Both write Licensor and Property columns on `assets` and `style_groups`. **Data integrity risk.** |
 | `rich-pdf-extract` ↔ `rebuild-style-groups` | Rebuild reassigns `style_group_id`, which the rich-PDF rollup keys on to write `style_groups.rich_metadata` and project asset facets. **Data integrity risk.** (`rich-pdf-extract` needs its model's provider key in the POP Admin Portal — it fails fast with a named `CENTRAL_AI_KEY_UNAVAILABLE` error otherwise.) |
 
 ### Incident history: ai-tag-* ↔ propagate-group-tags
@@ -140,18 +140,17 @@ The conflict map is checked in **four** places:
 
 ### How to add a new job
 
-1. Add the new job's key and lane to `OP_LANES` in **both**:
-   - `supabase/functions/_shared/operation-constants.ts` (backend)
-   - `src/components/settings/diagnostics/types.ts` (frontend)
-2. Identify every table the new job writes to. Check the table against the "Tables written" column above.
-3. If any existing job writes the same table, add symmetric entries to `OP_CONFLICTS` in **both** files:
-   ```typescript
-   "new-job-key":    ["existing-job-that-shares-table"],
-   "existing-job":   [...existingConflicts, "new-job-key"],
-   ```
-4. Add a handler. For Railway-native ops (no edge function involvement), add a handler file in `apps/worker/src/handlers/`, import it in `operation-dispatch.ts`, and wire `mergeProgress` and `buildResultMessage` cases. For ops that call through admin-api, add the handler in `supabase/functions/_shared/admin-handlers/` and register the route in `admin-api/index.ts`. Update `OP_ACTIONS` in `operation-constants.ts` for admin-api-routed ops.
-5. Update the job inventory table above.
-6. Update this doc.
+`apps/worker/src/operation-registry.test.ts` checks every job in the table for each part below and names the one that lacks it. An exception goes in its short lists, with the reason.
+
+1. **One record** in `OPERATIONS`, `supabase/functions/_shared/operation-policy.js`: the key, its display name, its lane, and what position it saves. The fields are described in `operation-policy.d.ts`. The website, the server functions and the worker all read this record.
+2. **Conflicts.** List every table the job writes and compare with "Tables written" above. If a job in another lane writes the same table, add each job to the other's `conflicts`. `src/test/operation-registry-sync.test.ts` compares names, lanes and conflicts with a saved copy, `src/test/fixtures/operation-lists.json`; change that copy in the same commit.
+3. **One handler** in `apps/worker/src/handlers/`, and its line in the `HANDLERS` table of `operation-dispatch.ts`. Without it the worker answers "Unknown operation".
+4. **One counter rule** in `mergeProgress` (`operation-progress.ts`), and the closing message in `buildResultMessage`. Without the rule the screen shows only the last batch's counts.
+5. **Resuming.** `canResumeFrom` in `operation-policy.js` decides from the record's `position`, for the worker and the browser. Add an example to `src/test/fixtures/resume-positions.json`; both sides test that list.
+6. Run `node scripts/sync-shared-copies.mjs`, which writes the worker's copy of the table. CI fails if the copy is old.
+7. Add the job to the inventory table above.
+
+A pull request that changes the table publishes the website, the server functions and the worker together.
 
 ---
 
@@ -163,6 +162,10 @@ backoff with jitter (about 15 s, 30 s, 1 min, 2 min, then 5 min), gives up after
 10 attempts, and does not promote a retry while its lane or a configured
 cross-lane conflict is active. User stops, invalid/legacy cursors, permissions,
 missing RPCs, and schema/contract errors never auto-resume.
+
+A job marked `resume: "never"` in the job table starts over instead.
+`cleanup-mega-group-tags` is one: it deletes tags it picks when it runs, so a
+later resume could delete tags added in between.
 
 For AI candidate-fetch statement timeouts, the first retry keeps the configured
 page size; subsequent retries reduce `50 -> 25 -> 10`. A successful page clears

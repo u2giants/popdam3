@@ -88,6 +88,35 @@ describe("complete-render", () => {
     await call("complete-render", { job_id: "job-1", success: false, error: "render timed out" });
     expect(db.rows("render_queue")[0]).toMatchObject({ status: "failed", error_message: "render timed out" });
   });
+
+  it("does not mark healthy artwork failed after exhausted render attempts", async () => {
+    const healthyDb = database({
+      render_queue: [{ ...job, attempts: 5 }],
+      assets: [{
+        id: "asset-1",
+        thumbnail_url: "https://example.test/t.jpg",
+        hires_url: "https://example.test/h.jpg",
+        thumbnail_error: null,
+        style_group_id: null,
+      }],
+    }, "windows-render");
+    expect((await call("complete-render", { job_id: "job-1", success: false, error: "test render failed" })).status).toBe(200);
+    expect(healthyDb.rows("render_queue")[0]).toMatchObject({ status: "failed" });
+    expect(healthyDb.rows("assets")[0].thumbnail_error).toBeNull();
+
+    const missingDb = database({
+      render_queue: [{ ...job, attempts: 5 }],
+      assets: [{
+        id: "asset-1",
+        thumbnail_url: null,
+        hires_url: null,
+        thumbnail_error: null,
+        style_group_id: null,
+      }],
+    }, "windows-render");
+    expect((await call("complete-render", { job_id: "job-1", success: false, error: "render failed" })).status).toBe(200);
+    expect(missingDb.rows("assets")[0].thumbnail_error).toBe("no_preview_or_render_failed");
+  });
 });
 
 describe("complete-sg-render", () => {
@@ -379,14 +408,17 @@ describe("the group cover after a render", () => {
     style_groups: [{ id: "group-1", primary_asset_id: null }],
   });
 
-  it("shows the selected file with its picture", async () => {
+  it("lets the database pick, so a cover a person chose is kept (#2293)", async () => {
     const db = database(tables(), "windows-render");
+    const picked = vi.fn();
+    db.rpcs.refresh_style_group_primaries = picked;
     expect((await call("complete-render", done)).status).toBe(200);
-    expect(db.rows("style_groups")[0]).toMatchObject({ primary_asset_id: "asset-1", primary_thumbnail_url: done.thumbnail_url, primary_thumbnail_error: null });
+    expect(picked).toHaveBeenCalledExactlyOnceWith({ p_group_ids: ["group-1"] });
+    expect(db.writes.filter((write) => write.name === "style_groups")).toEqual([]);
   });
 
   it("does not turn a saved render into a failed one", async () => {
-    const db = database(tables(), "windows-render").fail("update", "style_groups");
+    const db = database(tables(), "windows-render").fail("rpc", "refresh_style_group_primaries");
     expect((await call("complete-render", done)).status).toBe(200);
     expect(db.rows("render_queue")[0].status).toBe("completed");
     expect(db.rows("assets")[0].thumbnail_url).toBe(done.thumbnail_url);

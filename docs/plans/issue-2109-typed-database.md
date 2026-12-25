@@ -24,7 +24,7 @@ A fresh session starts at the first open row.
 | 1 | Describe the schemas the code uses | ✅ done | lead-only | [#2275](https://github.com/u2giants/popdam3/pull/2275) |
 | 2 | Switch on the website | ✅ done | helper-ok | [#2275](https://github.com/u2giants/popdam3/pull/2275), [live check](https://github.com/u2giants/popdam3/issues/2109#issuecomment-8057809343) |
 | 3 | Remove the casts in the website | ✅ done | helper-ok | [#2286](https://github.com/u2giants/popdam3/pull/2286), [#2287](https://github.com/u2giants/popdam3/pull/2287), [#2288](https://github.com/u2giants/popdam3/pull/2288), [#2309](https://github.com/u2giants/popdam3/pull/2309), [#2310](https://github.com/u2giants/popdam3/pull/2310), [#2404](https://github.com/u2giants/popdam3/pull/2404), [#2454](https://github.com/u2giants/popdam3/pull/2454); [live check of the last two parts](https://github.com/u2giants/popdam3/issues/2109#issuecomment-8068000296) |
-| 4 | Switch on the worker, group by group | ⬜ open | lead-only | none yet |
+| 4 | Switch on the worker, in one pull request | 🟡 in progress | lead-only | 57 errors, not 125, after `core` and `api` joined the description. All are fixed in [#2476](https://github.com/u2giants/popdam3/pull/2476); the live check follows its merge |
 | 5 | Switch on the server functions | ⬜ open | lead-only | none yet |
 | 6 | Keep it switched on | ⬜ open | helper-ok | none yet |
 | 7 | Prove it live | 🟡 in progress | lead-only | Website part of steps 1 to 3 [checked](https://github.com/u2giants/popdam3/issues/2109#issuecomment-8057809343); worker and server functions follow steps 4 and 5 |
@@ -91,7 +91,7 @@ No wrong column name was found in the website trial. The worker's 125 errors wer
 **Locked (December 24, 2026, by this review unless a source is named):**
 
 - The order is website, worker, server functions.
-- The description is generated, never edited by hand. Where a program needs its own copy, the same step writes the same bytes.
+- The description is generated, never edited by hand. Where a program needs its own copy, the same step writes the same bytes. The worker is the exception (step 4).
 - No error is silenced with `any` or `@ts-ignore`. A stored value of open shape is checked by a small function that returns a known shape or nothing.
 - The `dam` schema stays reached through its public wrappers (`docs/decisions/2026-10-25-dam-schema-reached-through-public-wrappers.md`).
 - New checks are advisory (owner ruling, October 30, 2026).
@@ -99,7 +99,7 @@ No wrong column name was found in the website trial. The worker's 125 errors wer
 **Open, for the implementer to decide:**
 
 - Which schemas to add. Suggested: `public`, `core` and `api`. This repository is public, so add a schema only if its structure is already published in the `shared-db/` copy here. For anything else, write a small type for just the columns used.
-- Where the worker and server copies live. Suggested: `apps/worker/vendor/` and `supabase/functions/_shared/`, compared by the check issue 2061 adds.
+- Where the server copy lives. Suggested: `supabase/functions/_shared/`. The worker copy is `apps/worker/src/database.types.ts` (step 4).
 
 ## 9. The plan
 
@@ -137,7 +137,8 @@ Steps 1 to 3 are the website and can ship first. Each worker or server group is 
 ### Step 4. Switch on the worker, group by group
 
 - **Where:** `apps/worker/src/supabase.ts`; the files in section 5
-- **Change:** Add a second, typed client function beside `db()`. Move one handler file at a time to it, smallest first, then make it the only one. Type the calls to `core` and `api`.
+- **Change:** Type `db()` itself, in one pull request. Every worker merge restarts the worker, and 57 errors fit in one review.
+- **The worker's copy:** `apps/worker/src/database.types.ts` is a copy of the website's file. The automatic refresh does not write it, because any change in `apps/worker/` can restart the worker, and the refresh runs several times a day. Instead, `ci.yml` checks the worker against the newest description. When that step fails, run `npm run types:refresh` in `apps/worker` and fix what the build reports.
 - **Behavior when done:** No behavior changes.
 - **Depends on:** step 1; after issue 2058 for `operation-loop.ts`
 - **You'll know it worked when:** the worker build passes and its tests pass without being edited

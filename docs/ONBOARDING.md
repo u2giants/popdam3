@@ -159,7 +159,7 @@ popdam3/
 │   │   │   ├── http.ts           # corsServe(), json(), err() — CORS + HTTP helpers
 │   │   │   ├── service-client.ts # Creates Supabase client with service role key
 │   │   │   ├── sku-parser.ts     # SKU → metadata extraction
-│   │   │   ├── style-grouping.ts # SKU folder detection + primary asset selection
+│   │   │   ├── style-grouping.ts # SKU folder detection
 │   │   │   └── ...
 │   │   └── deno.json             # Deno import map
 │   ├── migrations/               # SQL migration files (READ-ONLY — never edit)
