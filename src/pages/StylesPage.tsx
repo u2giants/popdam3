@@ -1,6 +1,6 @@
 import { VendorStatisticsPanel } from "@/components/orders/VendorStatisticsPanel";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { type InfiniteData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { CellValueChangedEvent, DefaultMenuItem, GetContextMenuItemsParams, GridReadyEvent, MenuItemDef, RowStyle } from "ag-grid-community";
 import { AllCommunityModule, ModuleRegistry } from "ag-grid-community";
 import { AllEnterpriseModule, LicenseManager } from "ag-grid-enterprise";
@@ -22,32 +22,23 @@ import { useIsAdmin } from "@/hooks/useIsAdmin";
 import { applyStyleTrackerJevRanking } from "@/lib/style-tracker-candidates";
 import { approvalHighlightForRow } from "@/lib/style-tracker-row-highlighting";
 import { MASTER_DATA_DEFAULT_PAGE_SIZE, MASTER_DATA_PAGE_SIZE_OPTIONS } from "@/lib/master-data-pagination";
-import { flattenMasterDataPages, insertMasterDataRow, masterDataLoadStatus, masterDataLoadRetry, masterDataLoadRetryDelay, retryMasterDataLoad, shouldAutoFetchMasterDataNextPage } from "@/lib/master-data-loading";
-import { refreshStyleTrackerBridgeWithRetry, StyleRowSavedBridgeRefreshError } from "@/lib/style-tracker-save";
-import { chunkIds, depthTransferMessage, resolveDepthText, validateDepthChange } from "@/lib/style-tracker-depth";
+import { retryMasterDataLoad } from "@/lib/master-data-loading";
+import { refreshStyleTrackerBridgeWithRetry } from "@/lib/style-tracker-save";
+import { resolveDepthText } from "@/lib/style-tracker-depth";
 import { cn } from "@/lib/utils";
-import { type FieldKey, type StyleRow, type SheetColumn, type ReviewItem, type LinkCandidate, type JevRankingResponse, type AuditCell, type SavedView } from "./styles/types";
+import { type FieldKey, type StyleRow, type ReviewItem, type LinkCandidate, type JevRankingResponse, type AuditCell, type SavedView } from "./styles/types";
 import { toSavedView } from "./styles/saved-view";
 import { JEV_MATCH_FIELDS, configs, lightGridTheme, darkGridTheme } from "./styles/columns";
 import { normalized, fieldValue, fieldLabel, hasFieldMatch, hasManualResolution, fuzzyCandidate, buildUpdate, columnLabel, auditTitle, auditDescription, formatAuditTime, bulkDescriptionValue, validateDescriptionSelection, isColdLionDescription, isUserCreatedRow } from "./styles/helpers";
-import { refreshBridgeWithMeasurement, fetchRowsPage, fetchStyleRow, fetchCellAuditLog, activeViewStorageKey, fetchSavedViews, fetchCount, searchCandidates, searchManualCandidates, transferStagedDepths } from "./styles/api";
+import { refreshBridgeWithMeasurement, fetchCellAuditLog, activeViewStorageKey, fetchSavedViews, searchCandidates, searchManualCandidates } from "./styles/api";
 import { buildStyleColumnDefs } from "./styles/columnDefs";
 import { useGridSearch } from "./styles/useGridSearch";
 import { useStyleOptions } from "./styles/useStyleOptions";
+import { useStyleRowChanges } from "./styles/useStyleRowChanges";
+import { useStyleRows } from "./styles/useStyleRows";
 
 LicenseManager.setLicenseKey("");
 ModuleRegistry.registerModules([AllCommunityModule, AllEnterpriseModule]);
-const DELETE_ROW_MUTATION_KEY = ["style-row-delete"];
-// Live updates report every change, so an open sheet stays fresh between them.
-const SHEET_FRESH_MS = 5 * 60_000;
-// Added and deleted rows arrive in bursts: reload once the burst goes quiet, or
-// after the maximum wait when it does not.
-const RELOAD_QUIET_MS = 500;
-const RELOAD_MAX_WAIT_MS = 5_000;
-// The first changes of a burst show at once, ahead of the reload. An added row
-// costs about four small requests, so a larger burst waits for the one reload.
-const INSTANT_ROW_LIMIT = 5;
-type RowsPage = Awaited<ReturnType<typeof fetchRowsPage>>;
 
 export default function StylesPage() {
   const queryClient = useQueryClient();
@@ -73,17 +64,8 @@ export default function StylesPage() {
   const lastAppliedSheetRef = useRef<string | null>(null);
 
   const active = configs.find((config) => config.name === activeSheet) ?? configs[0];
-  const rowsQuery = useInfiniteQuery({
-    meta: { showsOwnError: true },
-    queryKey: ["style-rows", active.name],
-    initialPageParam: 0,
-    queryFn: ({ pageParam }) => fetchRowsPage(active.name, pageParam),
-    staleTime: SHEET_FRESH_MS,
-    getNextPageParam: (lastPage) => lastPage.hasNextPage ? lastPage.nextOffset : undefined,
-    retry: (failureCount) => masterDataLoadRetry(failureCount),
-    retryDelay: (attempt) => masterDataLoadRetryDelay(attempt),
-  });
-  const countQuery = useQuery({ queryKey: ["style-row-count", active.name], queryFn: () => fetchCount(active.name) });
+  const styleRows = useStyleRows(active.name);
+  const { rows, rowsQuery, loadStatus } = styleRows;
   const cellAuditQuery = useQuery({
     meta: { showsOwnError: true },
     queryKey: ["style-cell-audit", auditCell?.row.id, auditCell?.column.letter],
@@ -98,149 +80,10 @@ export default function StylesPage() {
   });
   const savedViews = useMemo(() => savedViewsQuery.data ?? [], [savedViewsQuery.data]);
   const activeView = savedViews.find((view) => view.id === activeViewId) ?? null;
-  // Deleted rows stay hidden even when a load that began earlier still returns them.
-  const deletedRowIdsRef = useRef(new Set<string>());
-  const rows = useMemo(
-    () => flattenMasterDataPages(rowsQuery.data?.pages ?? []).filter((row) => !deletedRowIdsRef.current.has(row.id)),
-    [rowsQuery.data?.pages],
-  );
-  const { fetchNextPage, hasNextPage, isFetchingNextPage } = rowsQuery;
-
-  useEffect(() => {
-    if (shouldAutoFetchMasterDataNextPage(Boolean(hasNextPage), isFetchingNextPage, rowsQuery.isError)) {
-      void fetchNextPage();
-    }
-  }, [fetchNextPage, hasNextPage, isFetchingNextPage, rowsQuery.isError]);
-
   const { searchRef, quickFilter, setQuickFilter, normalizedGridSearch, matchPosition, searchMatchIds, searchMatchIdSet, currentMatchId, stepMatch, navigateGridSearch } =
     useGridSearch({ gridRef, gridReady, rows });
 
-  // A sheet load still running replaces rows edited meanwhile with the older
-  // copies it already read, so those rows are fetched again when it ends.
-  const editedDuringLoadRef = useRef(new Map<string, string>());
-  const patchPages = useCallback((sheet: string, patch: (pages: RowsPage[]) => RowsPage[]) => {
-    queryClient.setQueryData<InfiniteData<RowsPage>>(["style-rows", sheet], (current) =>
-      current && { ...current, pages: patch(current.pages) });
-  }, [queryClient]);
-  const refreshEditedRow = useCallback(async (id: string, sheet: string) => {
-    const updated = await fetchStyleRow(id);
-    if (queryClient.isFetching({ queryKey: ["style-rows", sheet] }) > 0) editedDuringLoadRef.current.set(id, sheet);
-    if (updated) patchPages(sheet, (pages) => pages.map((page) => ({ ...page, rows: page.rows.map((row) => row.id === id ? updated : row) })));
-  }, [patchPages, queryClient]);
-
-  // Show an added or deleted row at once. The sheet reload that always follows
-  // settles the rest, also when the added row cannot be fetched here.
-  const showAddedRow = useCallback((id: string, sheet: string) => {
-    deletedRowIdsRef.current.delete(id);
-    void fetchStyleRow(id).then((added) => {
-      if (added && !deletedRowIdsRef.current.has(id)) patchPages(sheet, (pages) => insertMasterDataRow(pages, added));
-    }).catch(() => undefined);
-  }, [patchPages]);
-  const hideDeletedRow = useCallback((id: string, sheet: string) => {
-    deletedRowIdsRef.current.add(id);
-    patchPages(sheet, (pages) => pages.map((page) => ({ ...page, rows: page.rows.filter((row) => row.id !== id) })));
-  }, [patchPages]);
-
-  // This window reloads directly after its own add or delete. That load already
-  // holds every change reported before it, and its own change reported after it.
-  const ownChangesRef = useRef(new Set<string>());
-  const dropWaitingReloadRef = useRef<() => void>(() => undefined);
-  const reloadAfterOwnChange = useCallback((eventType: "INSERT" | "DELETE", ids: string[]) => {
-    for (const id of ids) ownChangesRef.current.add(`${eventType}:${id}`);
-    dropWaitingReloadRef.current();
-    void queryClient.invalidateQueries({ queryKey: ["style-rows"] });
-    void queryClient.invalidateQueries({ queryKey: ["style-cell-audit"] });
-    void queryClient.invalidateQueries({ queryKey: ["style-row-count"] });
-  }, [queryClient]);
-
-  const refreshChangedRow = useCallback((id: string, sheet: string) => {
-    void refreshEditedRow(id, sheet).catch(() => {
-      toast.error("Could not refresh the changed row", { description: "Refresh to load its latest values." });
-    });
-  }, [refreshEditedRow]);
-
-  useEffect(() => {
-    if (rowsQuery.isFetching) return;
-    const edited = [...editedDuringLoadRef.current];
-    editedDuringLoadRef.current.clear();
-    for (const [id, sheet] of edited) refreshChangedRow(id, sheet);
-  }, [rowsQuery.isFetching, refreshChangedRow]);
-
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let waitingSince: number | null = null;
-    let missedChanges = false;
-    let instantRows = 0;
-
-    const dropWaitingReload = () => {
-      clearTimeout(timer);
-      waitingSince = null;
-      instantRows = 0;
-    };
-    dropWaitingReloadRef.current = dropWaitingReload;
-    const reloadSheet = () => {
-      clearTimeout(timer);
-      // A hidden tab keeps the reload waiting until someone looks at it.
-      if (document.visibilityState === "hidden") return;
-      dropWaitingReload();
-      void queryClient.invalidateQueries({ queryKey: ["style-rows", active.name] });
-      void queryClient.invalidateQueries({ queryKey: ["style-row-count", active.name] });
-    };
-    const scheduleReload = () => {
-      const now = Date.now();
-      waitingSince ??= now;
-      clearTimeout(timer);
-      timer = setTimeout(reloadSheet, Math.max(0, Math.min(RELOAD_QUIET_MS, waitingSince + RELOAD_MAX_WAIT_MS - now)));
-    };
-    const reloadIfWaiting = () => {
-      if (waitingSince !== null) reloadSheet();
-    };
-    document.addEventListener("visibilitychange", reloadIfWaiting);
-
-    // Rows kept from an earlier visit missed every change since: only the open
-    // sheet is listened to.
-    if (queryClient.getQueryData(["style-rows", active.name])) scheduleReload();
-
-    const channel = supabase
-      .channel(`style-tracker-rows:${active.name}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "style_tracker_rows" },
-        (payload) => {
-          const changedSourceSheet = (payload.new as { source_sheet?: unknown } | null)?.source_sheet
-            ?? (payload.old as { source_sheet?: unknown } | null)?.source_sheet;
-          if (typeof changedSourceSheet === "string" && changedSourceSheet !== active.name) return;
-
-          void queryClient.invalidateQueries({ queryKey: ["style-cell-audit"] });
-          const changedId = (payload.new as { id?: string } | null)?.id ?? (payload.old as { id?: string } | null)?.id;
-          if (payload.eventType === "UPDATE" && changedId) {
-            refreshChangedRow(changedId, active.name);
-            return;
-          }
-          if (ownChangesRef.current.has(`${payload.eventType}:${changedId}`)) return;
-          instantRows += 1;
-          if (changedId && instantRows <= INSTANT_ROW_LIMIT) {
-            if (payload.eventType === "DELETE") hideDeletedRow(changedId, active.name);
-            else showAddedRow(changedId, active.name);
-          }
-          scheduleReload();
-        },
-      )
-      .subscribe((status) => {
-        if (status !== "SUBSCRIBED") {
-          missedChanges = true;
-        } else if (missedChanges) {
-          missedChanges = false;
-          scheduleReload();
-        }
-      });
-
-    return () => {
-      clearTimeout(timer);
-      document.removeEventListener("visibilitychange", reloadIfWaiting);
-      void supabase.removeChannel(channel);
-    };
-  }, [active.name, hideDeletedRow, queryClient, refreshChangedRow, showAddedRow]);
+  const { updateCell, addRow, requestDeleteRow, carryDepthToDesignFlow } = useStyleRowChanges({ active, options, styleRows });
 
   const reviewItems = useMemo(() => {
     const items = new Map<string, ReviewItem>();
@@ -306,116 +149,6 @@ export default function StylesPage() {
     setResolvedReviewKeys((current) => new Set(current).add(item.key));
     setSelectedReviewKey(null);
   };
-
-  /**
-   * Carry staged Depth onto linked DesignFlow items (#1273). The database decides:
-   * unlinked rows keep their staged choice, a different item Depth is a conflict.
-   * A transfer failure never undoes the Master Data save.
-   */
-  const carryDepthToDesignFlow = useCallback(async (rowIds: string[]) => {
-    try {
-      const results = (await Promise.all(chunkIds(rowIds, 500).map((ids) => transferStagedDepths(ids)))).flat();
-      for (const result of results) {
-        const message = depthTransferMessage(result);
-        if (message?.level === "success") toast.success(message.text);
-        else if (message) toast.warning(message.text);
-      }
-    } catch (error) {
-      toast.warning("Depth saved in Master Data; copying it to DesignFlow failed", { description: (error as Error).message });
-    }
-  }, []);
-
-  const updateCell = useMutation({
-    mutationFn: async ({ row, column, value }: { row: StyleRow; column: SheetColumn; value: unknown }) => {
-      if (column.typedField === "designer") {
-        const nextValue = String(value ?? "").trim();
-        if (nextValue && !options.designerKeys.has(normalized(nextValue))) {
-          throw new Error("Choose a designer from the creative designer list.");
-        }
-      }
-      if (column.optionKind === "packagingType") {
-        const nextValue = String(value ?? "").trim();
-        if (nextValue && !options.packagingTypeKeys.has(normalized(nextValue))) {
-          throw new Error("Choose a packaging type from the shared Packaging Types list.");
-        }
-      }
-      if (column.optionKind === "depth") {
-        const nextId = value ? String(value) : null;
-        const depthError = validateDepthChange(nextId, row.staged_product_depth_id, options.depths ?? []);
-        if (depthError) throw new Error(depthError);
-        const { error } = await supabase.from("style_tracker_rows").update({ staged_product_depth_id: nextId }).eq("id", row.id);
-        if (error) throw error;
-        if (nextId) await carryDepthToDesignFlow([row.id]);
-        return;
-      }
-      const { error } = await supabase.from("style_tracker_rows").update(buildUpdate(row, column, value)).eq("id", row.id);
-      if (error) throw error;
-      await refreshStyleTrackerBridgeWithRetry(refreshBridgeWithMeasurement);
-      // The edit may have just linked the row (SKU, Description): carry its staged Depth.
-      if (row.staged_product_depth_id) await carryDepthToDesignFlow([row.id]);
-    },
-    onSettled: async (_data, _error, { row }) => {
-      await refreshEditedRow(row.id, row.source_sheet).catch(() => {
-        toast.error("Could not refresh the changed row", { description: "Refresh to load its latest values." });
-      });
-      void queryClient.invalidateQueries({ queryKey: ["style-cell-audit"] });
-    },
-    onError: (error) => {
-      if (error instanceof StyleRowSavedBridgeRefreshError) {
-        toast.warning("Style row saved; linked item data is still refreshing", { description: error.message });
-        return;
-      }
-      toast.error("Could not save style row", { description: error.message });
-    },
-  });
-
-  const addRow = useMutation({
-    mutationFn: async (count: number) => {
-      const { data, error } = await supabase.rpc("add_style_tracker_rows", {
-        p_source_sheet: active.name,
-        p_tracker_type: active.trackerType,
-        p_count: count,
-      });
-      if (error) throw error;
-      return data ?? [];
-    },
-    onSuccess: (added, count) => {
-      toast.success(count === 1 ? "Row added" : `${count} rows added`);
-      reloadAfterOwnChange("INSERT", added.map((row) => row.id));
-      if (added.length <= INSTANT_ROW_LIMIT) for (const row of added) showAddedRow(row.id, row.source_sheet);
-    },
-    onError: (error) => toast.error("Could not add row", { description: error.message }),
-  });
-
-  const { mutate: deleteRow } = useMutation({
-    mutationKey: DELETE_ROW_MUTATION_KEY,
-    mutationFn: async (row: StyleRow) => {
-      const { data, error } = await supabase.rpc("delete_style_tracker_rows", { p_row_ids: [row.id] });
-      if (error) throw error;
-      return (data ?? [{ deleted_count: 0, skipped_count: 0 }])[0] as { deleted_count: number; skipped_count: number };
-    },
-    onSuccess: (result, row) => {
-      if (result.skipped_count > 0) {
-        toast.warning("Row was not deleted", { description: "Only rows created here in Master Data can be deleted." });
-        return;
-      }
-      toast.success("Row deleted");
-      hideDeletedRow(row.id, row.source_sheet);
-      reloadAfterOwnChange("DELETE", [row.id]);
-    },
-    onError: (error) => toast.error("Could not delete row", { description: error.message }),
-  });
-
-  const requestDeleteRow = useCallback(
-    (row: StyleRow) => {
-      // Ask the client, not this render: the grid keeps this callback for a long time.
-      if (queryClient.isMutating({ mutationKey: DELETE_ROW_MUTATION_KEY }) > 0) return;
-      const sku = String(row.sku ?? "").trim();
-      if (!confirm(`Delete this Master Data row${sku ? ` (${sku})` : ""}? This cannot be undone.`)) return;
-      deleteRow(row);
-    },
-    [deleteRow, queryClient],
-  );
 
   const resolveCanonical = useMutation({
     mutationFn: async ({ item, candidate }: { item: ReviewItem; candidate: LinkCandidate }) => {
@@ -641,16 +374,6 @@ export default function StylesPage() {
     [active, isAdmin, options, requestDeleteRow],
   );
 
-  const loadStatus = masterDataLoadStatus({
-    loadedRows: rows.length,
-    knownTotal: countQuery.data,
-    initialLoading: rowsQuery.isLoading,
-    initialError: rowsQuery.isError && rows.length === 0 && !rowsQuery.isFetchNextPageError,
-    hasNextPage: Boolean(rowsQuery.hasNextPage),
-    fetchingNextPage: rowsQuery.isFetchingNextPage,
-    nextPageError: rowsQuery.isFetchNextPageError,
-    refetchError: rowsQuery.isRefetchError,
-  });
   const auditRows = cellAuditQuery.data ?? [];
 
   const contextMenuItems = (params: GetContextMenuItemsParams<StyleRow>): (DefaultMenuItem | MenuItemDef<StyleRow>)[] => {
@@ -762,7 +485,7 @@ export default function StylesPage() {
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => void retryMasterDataLoad(rowsQuery.isFetchNextPageError, fetchNextPage, rowsQuery.refetch)}
+                    onClick={() => void retryMasterDataLoad(rowsQuery.isFetchNextPageError, rowsQuery.fetchNextPage, rowsQuery.refetch)}
                     disabled={loadStatus.retryDisabled || rowsQuery.isFetching}
                   >
                     {rowsQuery.isFetching ? "Retrying…" : "Retry loading"}
@@ -794,7 +517,7 @@ export default function StylesPage() {
             <GridFindStepper
               position={normalizedGridSearch ? matchPosition : null}
               total={normalizedGridSearch ? searchMatchIds.length : null}
-              loading={Boolean(hasNextPage || isFetchingNextPage)}
+              loading={Boolean(rowsQuery.hasNextPage || rowsQuery.isFetchingNextPage)}
               onPrev={() => stepMatch(-1)}
               onNext={() => stepMatch(1)}
             />
