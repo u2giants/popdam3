@@ -37,18 +37,19 @@ function run(files: unknown[], answer: unknown = coldLion, checked = files.lengt
   const writes: Array<{ updates: Record<string, unknown>; ids: string[]; guards: unknown[] }> = [];
   const db = {
     rpc: async () => ({ data: [{ checked, last_id: id(9), files }], error: null }),
-    from: (table: string) => table === "admin_config" ? { select: () => ({ eq: () => ({ maybeSingle: async () => setting }) }) } : ({
-      update: (updates: Record<string, unknown>) => {
-        const write = { updates, ids: [] as string[], guards: [] as unknown[] };
-        const chain = {
-          in: (_: string, ids: string[]) => (write.ids = ids, chain),
-          eq: (c: string, v: unknown) => (write.guards.push([c, v]), chain),
-          is: (c: string, v: unknown) => (write.guards.push([c, v]), chain),
-          select: async () => (writes.push(write), { data: write.ids.map((i) => ({ id: i })), error: writeError }),
-        };
-        return chain;
-      },
-    }),
+    from: (table: string) =>
+      table === "admin_config" ? { select: () => ({ eq: () => ({ maybeSingle: async () => setting }) }) } : ({
+        update: (updates: Record<string, unknown>) => {
+          const write = { updates, ids: [] as string[], guards: [] as unknown[] };
+          const chain = {
+            in: (_: string, ids: string[]) => (write.ids = ids, chain),
+            eq: (c: string, v: unknown) => (write.guards.push([c, v]), chain),
+            is: (c: string, v: unknown) => (write.guards.push([c, v]), chain),
+            select: async () => (writes.push(write), { data: write.ids.map((i) => ({ id: i })), error: writeError }),
+          };
+          return chain;
+        },
+      }),
   };
   const deps = { loadMaps: vi.fn(async () => ({})), resolve: vi.fn(async () => answer) };
   return { writes, deps, result: followColdLion({}, db as never, deps as never) };
