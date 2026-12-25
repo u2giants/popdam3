@@ -94,7 +94,14 @@ Model routing follows the owner ruling of 2026-12-01 2:46 PM EST: when the GLM s
 
 Jobs in the **same lane** are automatically serialized — the runner will not promote a queued job until the running job in that lane finishes or is stopped.
 
-Jobs in **different lanes** may be running at the same time, subject to the conflict map below. At most `WORKER_MAX_CONCURRENT_RUNS` of them (default 1; `maxConcurrentRuns` in `config.ts`) have a turn at the same moment, and the rest take turns:
+Jobs in **different lanes** may be running at the same time, subject to the conflict map below. A limit says how many of them have a turn at the same moment (`concurrentRunLimit` in `concurrent-run-limit.ts`); the rest take turns. The [owner ruling](decisions/2026-12-25-how-many-jobs-run-together.md) allows up to 4, and up to 20 from 10 PM to 5 AM New York time:
+
+- **By day:** `WORKER_MAX_CONCURRENT_RUNS`, default 1.
+- **From 10 PM to 5 AM New York time:** `WORKER_MAX_CONCURRENT_RUNS_OFF_HOURS`, default the day limit. When the night ends, each job too many stops after its next saved batch (`tooManyTurns` in `operation-turns.ts`) and goes on when there is room.
+
+Lanes and conflicts keep the real number lower: there are 12 lanes in the worker, and some exclude each other.
+
+How turns work:
 
 - **Starting a job:** once a second, while fewer jobs than the limit are active, `startReadyJob` in `operation-loop.ts` starts one more. It never starts a job that is already active, one in the lane of an active job, or one that conflicts with an active job (`blockedByBusy` in `operation-schedule.ts`). A stopped job holds its lane until its last batch is over.
 - **Failures and shutdown:** one job failing never stops another. On shutdown every active job finishes and saves its batch (`activeJobsFinished`).
@@ -123,9 +130,10 @@ Some jobs in *different* lanes write to the same database rows. Running them at 
 | `backfill-sku-names` ↔ `erp-enrichment` | Both write Licensor and Property columns on `assets` and `style_groups`. **Data integrity risk.** |
 | `rich-pdf-extract` ↔ `rebuild-style-groups` | Rebuild reassigns `style_group_id`, which the rich-PDF rollup keys on to write `style_groups.rich_metadata` and project asset facets. **Data integrity risk.** (`rich-pdf-extract` needs its model's provider key in the POP Admin Portal — it fails fast with a named `CENTRAL_AI_KEY_UNAVAILABLE` error otherwise.) |
 | `cleanup-mega-group-tags` ↔ `ai-tag-*` that write files (not the bake-off or `ai-tag-group-profiles`, which write no file tags) | Tagging saves the tags first and `ai_tagged_at` last. The cleanup deletes AI tags of files with no `ai_tagged_at`, and tags more than 5 minutes newer than it. In between those two saves it deletes the new, paid tags, and "AI Tag Untagged" skips the file afterwards (#2506). **Data loss.** |
+| `rebuild-style-groups` ↔ `erp-enrichment`, `reprocess-metadata`, `backfill-sku-names` | The rebuild reads the files' fields and writes the group from them, so it can put an old value back over one the other job just saved, until the next nightly rebuild. **Data integrity risk.** The nightly rebuild waits until the other job has ended. |
 | `relink-orphaned-assets` ↔ `rich-pdf-extract` | The PDF job reads the file's group before its AI call and saves it with the result. A file linked in between keeps its result without a group, so the group never shows it. **Data loss.** |
 
-**Checked and left without a conflict (#2104, December 25, 2026):** every other pair of lanes, in the code and the live database functions and triggers. They write different columns or rows, or the last save wins exactly as when they run one after another, or the next nightly rebuild corrects the group (`rebuild-style-groups` beside `erp-enrichment`, `backfill-sku-names` or `reprocess-metadata`). Some lock the same file and group rows in opposite order (`erp-enrichment` beside the rebuild; `rich-pdf-extract` beside tagging), so a deadlock is possible; the database had counted none by that date.
+**Checked and left without a conflict (#2104, December 25, 2026):** every other pair of lanes, in the code and the live database functions and triggers. They write different columns or rows, or the last save wins exactly as when they run one after another. Some lock the same file and group rows in opposite order (`rich-pdf-extract` beside tagging). If Postgres then cancels one request as a deadlock, it undoes all of it, and the worker sends the same request again (`deadlock-retry.ts`).
 
 ### Incident history: ai-tag-* ↔ propagate-group-tags
 
