@@ -21,7 +21,7 @@ function fetchWithMetaDispatcher(url: string, options: UndiciRequestInit): Promi
 const META_RESPONSES_URL = "https://api.meta.ai/v1/responses";
 // Muse always reasons before answering; reasoning tokens count against
 // max_output_tokens, so reserve room on top of the caller's answer budget.
-const REASONING_TOKEN_RESERVE = 16_384;
+export const REASONING_TOKEN_RESERVE = 16_384;
 const DEFAULT_TIMEOUT_MS = 60_000;
 
 export const META_DIRECT_PREFIX = "meta-direct/";

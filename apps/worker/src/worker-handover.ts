@@ -18,7 +18,8 @@ const HANDOVER_POLL_MS = 2_000;
 
 /** True while the stored heartbeat shows a different worker that may still be saving work. */
 export function previousWorkerActive(beat: WorkerHeartbeat | null, nowMs: number, self = WORKER_INSTANCE): boolean {
-  if (!beat?.instance || beat.instance === self || beat.status === "stopped") return false;
+  // Older releases have no instance ID and must age out like any other worker.
+  if (!beat || beat.instance === self || beat.status === "stopped") return false;
   const at = Date.parse(beat.updated_at);
   return Number.isFinite(at) && nowMs - at < PREVIOUS_WORKER_SILENT_MS;
 }
