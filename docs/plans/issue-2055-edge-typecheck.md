@@ -25,7 +25,7 @@ All steps are done.
 | 2 | Fix agent-api | ✅ done | lead-only | [#2300](https://github.com/u2giants/popdam3/pull/2300), `0e6f80dc`. `deno check` passes for every function; the compiled code is identical. None of the 37 errors was a live fault |
 | 3 | Add the advisory check | ✅ done | helper-ok | [#2300](https://github.com/u2giants/popdam3/pull/2300). [Passes on `main`](https://github.com/u2giants/popdam3/actions/runs/51717231921); [fails on a misspelled field](https://github.com/u2giants/popdam3/actions/runs/51717252903) |
 | 4 | Run the desktop helper's check | ✅ done | lead-only | [#2269](https://github.com/u2giants/popdam3/pull/2269): it had one error, not a live fault; `helper-typecheck` passes in CI |
-| 5 | Prove it live | ✅ done | lead-only | [Deployment](https://github.com/u2giants/popdam3/actions/runs/51717231880) of `0e6f80dc`, December 24, 2026, 10:46 PM EST. One export, one render and one check-out with check-in worked; both agents check in |
+| 5 | Prove it live | ✅ done | lead-only | [Deployment](https://github.com/u2giants/popdam3/actions/runs/51717231880) of `0e6f80dc`, December 24, 2026, 10:46 PM EST. One export, one render and one check-out with check-in worked; both agents check in ([proof](https://github.com/u2giants/popdam3/issues/2055#issuecomment-8055209436)) |
 
 - [x] live proof
 
