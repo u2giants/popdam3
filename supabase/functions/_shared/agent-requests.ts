@@ -1,0 +1,127 @@
+/**
+ * Requests to the agents (#2107): the only server file that touches the
+ * agent_requests table. Each request keeps its own row. An agent takes it for at
+ * most 10 minutes at a time, and a request it never finishes is offered again.
+ * The kinds and their rules are rows of agent_request_kinds, in popcre/shared-db.
+ *
+ * Every function throws when the database reports an error (see db-result.ts).
+ */
+import { okOrThrow, rowOrThrow } from "./db-result.ts";
+
+interface Db {
+  rpc(name: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: { code?: string } | null }>;
+}
+
+export interface AgentRequest {
+  id: string;
+  kind: string;
+  payload: Record<string, unknown>;
+  /** 1 the first time the request is handed out. */
+  tries: number;
+}
+
+/** A result is stored in one row, so an agent may not send an unlimited one. */
+export const MAX_RESULT_CHARACTERS = 2_000_000;
+
+/**
+ * Adds a request. `created` is false for a kind that allows one open request at a
+ * time and already has one: `id` is then the open request, which is unchanged.
+ */
+export async function enqueue(
+  db: Db,
+  kind: string,
+  payload: Record<string, unknown>,
+  options: { agentType?: string; agentId?: string; requestedBy?: string } = {},
+): Promise<{ id: string; created: boolean }> {
+  const { data } = okOrThrow(
+    await db.rpc("enqueue_agent_request", {
+      p_kind: kind,
+      p_payload: payload,
+      p_target_agent_type: options.agentType ?? null,
+      p_target_agent_id: options.agentId ?? null,
+      p_requested_by: options.requestedBy ?? null,
+    }),
+    `the ${kind} request`,
+  );
+  const [row] = (data ?? []) as Array<{ request_id: string; created: boolean }>;
+  if (!row) throw new Error(`Could not save the ${kind} request (no answer from the database).`);
+  return { id: row.request_id, created: row.created };
+}
+
+/**
+ * Takes the oldest waiting request of each kind for this agent. Kinds its type may
+ * not take are skipped. `onlyIfNamed` lists kinds it may take only when the request
+ * names its agent type.
+ */
+export async function claimFor(
+  db: Db,
+  agent: { id: string },
+  kinds: string[],
+  onlyIfNamed: string[] = [],
+): Promise<AgentRequest[]> {
+  const rows = rowOrThrow(
+    await db.rpc("claim_agent_requests", { p_agent_id: agent.id, p_kinds: kinds, p_only_if_named: onlyIfNamed }),
+    "the requests waiting for the agent",
+  ) as Array<{ request_id: string; kind: string; payload: Record<string, unknown>; tries: number }> | null;
+  return (rows ?? []).map(({ request_id, kind, payload, tries }) => ({ id: request_id, kind, payload, tries }));
+}
+
+/** Saves progress and keeps the request with the agent. False: the agent no longer holds it. */
+export async function progress(
+  db: Db,
+  requestId: string,
+  agent: { id: string },
+  value?: Record<string, unknown>,
+): Promise<boolean> {
+  const { data } = okOrThrow(
+    await db.rpc("renew_agent_request", { p_request_id: requestId, p_agent_id: agent.id, p_progress: value ?? null }),
+    "the progress of a request",
+  );
+  return data === true;
+}
+
+export type FinishOutcome =
+  | { state: "finished" | "already" }
+  /** The agent does not hold the request, or its result cannot be stored. */
+  | { state: "refused"; reason: string };
+
+function resultProblem(result: unknown): string | null {
+  if (typeof result !== "object" || result === null || Array.isArray(result)) return "The agent's result is not an object.";
+  if (JSON.stringify(result).length > MAX_RESULT_CHARACTERS) return "The agent's result is too large.";
+  return null;
+}
+
+/**
+ * Ends a request with the agent's result, or with an error. A result that cannot be
+ * stored ends the request as failed with the reason, so it is not run again.
+ */
+export async function finish(
+  db: Db,
+  requestId: string,
+  agent: { id: string },
+  outcome: { result: unknown } | { error: string },
+): Promise<FinishOutcome> {
+  const problem = "result" in outcome ? resultProblem(outcome.result) : null;
+  const error = "error" in outcome ? outcome.error : problem;
+  const { data } = okOrThrow(
+    await db.rpc("finish_agent_request", {
+      p_request_id: requestId,
+      p_agent_id: agent.id,
+      p_status: error === null ? "done" : "failed",
+      p_result: error === null && "result" in outcome ? outcome.result : null,
+      p_error: error,
+    }),
+    "the result of a request",
+  );
+  if (data !== "finished" && data !== "already") return { state: "refused", reason: "The agent no longer holds this request." };
+  return problem ? { state: "refused", reason: problem } : { state: data };
+}
+
+/** Cancels an open request. False: it had already ended. */
+export async function cancel(db: Db, requestId: string, reason: string): Promise<boolean> {
+  const { data } = okOrThrow(
+    await db.rpc("cancel_agent_request", { p_request_id: requestId, p_reason: reason }),
+    "the cancelled request",
+  );
+  return data === true;
+}
