@@ -2275,12 +2275,15 @@ async function handleCompleteRender(body: Record<string, unknown>) {
       exhausted = (count ?? 0) >= FAILED_RENDER_JOBS_BEFORE_GIVING_UP;
     }
     if (exhausted) {
-      // Exhausted all attempts — mark asset with permanent thumbnail failure
-      const { error: giveUpErr } = await db
-        .from("assets")
-        .update({ thumbnail_error: "no_preview_or_render_failed" })
-        .eq("id", job.asset_id);
-      if (giveUpErr) console.error(`[complete-render] giving up on ${job.asset_id} was not saved:`, giveUpErr.code);
+      // Exhausted all attempts — mark asset with permanent thumbnail failure only when a picture is still missing.
+      for (const missing of ["thumbnail_url", "hires_url"]) {
+        const { error: giveUpErr } = await db
+          .from("assets")
+          .update({ thumbnail_error: "no_preview_or_render_failed" })
+          .eq("id", job.asset_id)
+          .is(missing, null);
+        if (giveUpErr) console.error(`[complete-render] giving up on ${job.asset_id} was not saved:`, giveUpErr.code);
+      }
     }
   }
 
