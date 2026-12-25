@@ -240,7 +240,7 @@ export default function AssetDetailPanel({ asset, onClose, onOpenGroup, width = 
   });
 
   // ── Style group data (for "Belongs to" card) ─────────────────
-  const styleGroupId = (asset as any).style_group_id as string | null | undefined;
+  const styleGroupId = asset.style_group_id;
   const { data: styleGroup } = useQuery({
     queryKey: ["style-group-brief", styleGroupId],
     queryFn: async () => {
@@ -587,9 +587,6 @@ export default function AssetDetailPanel({ asset, onClose, onOpenGroup, width = 
                   {asset.width && asset.height && (
                     <DlRow label="Dimensions">{asset.width} × {asset.height}</DlRow>
                   )}
-                  {(asset as any).resolution && (
-                    <DlRow label="Resolution">{(asset as any).resolution} dpi</DlRow>
-                  )}
                   <DlRow label="Workflow">
                     <Select
                       value={asset.workflow_status ?? "other"}
@@ -607,9 +604,9 @@ export default function AssetDetailPanel({ asset, onClose, onOpenGroup, width = 
                       </SelectContent>
                     </Select>
                   </DlRow>
-                  {(asset as any).stage && <DlRow label="Stage">{(asset as any).stage}</DlRow>}
-                  {(asset as any).customer && <DlRow label="Customer">{(asset as any).customer}</DlRow>}
-                  {(asset as any).program && <DlRow label="Program">{(asset as any).program}</DlRow>}
+                  {asset.stage && <DlRow label="Stage">{asset.stage}</DlRow>}
+                  {asset.customer && <DlRow label="Customer">{asset.customer}</DlRow>}
+                  {asset.program && <DlRow label="Program">{asset.program}</DlRow>}
                   {licensorName && <DlRow label="Licensor">{licensorName}</DlRow>}
                   {propertyName && <DlRow label="Property">{propertyName}</DlRow>}
                   <DlRow label="Modified">{format(new Date(asset.modified_at), "MMM d, yyyy")}</DlRow>

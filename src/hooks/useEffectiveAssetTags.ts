@@ -130,7 +130,7 @@ export function useEffectiveAssetTags(assetId: string | null | undefined) {
     queryFn: async (): Promise<EffectiveAssetMetadata> => {
       const { data, error } = await supabase.rpc("get_effective_asset_metadata", { p_asset_id: assetId as string });
       if (error) throw error;
-      return groupEffectiveRows((data ?? []) as unknown as RawRow[]);
+      return groupEffectiveRows(data ?? []);
     },
   });
 }

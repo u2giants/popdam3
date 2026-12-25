@@ -7,6 +7,7 @@ import { useAdminApi } from "@/hooks/useAdminApi";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
 import { AdminCheckError } from "@/components/AdminCheckError";
 import { supabase } from "@/integrations/supabase/client";
+import type { Asset } from "@/types/assets";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -279,7 +280,9 @@ function AssetThumb({ url, alt, onClick }: { url?: string | null; alt?: string; 
   );
 }
 
-function TaggedTable({ assets }: { assets: any[] }) {
+type TaggedAsset = Pick<Asset, "id" | "filename" | "relative_path" | "thumbnail_url" | "ai_tagged_at" | "ai_description">;
+
+function TaggedTable({ assets }: { assets: TaggedAsset[] }) {
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
 
   if (assets.length === 0) {

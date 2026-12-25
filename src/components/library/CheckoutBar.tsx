@@ -43,7 +43,7 @@ export default function CheckoutBar({ assetId }: CheckoutBarProps) {
   }
 
   if (checkout) {
-    const profile = (checkout as any).profiles;
+    const profile = checkout.profiles;
     const checkedOutByMe = !!currentUser && !!checkout.user_id && checkout.user_id === currentUser.id;
     const checkerName = profile?.full_name ?? profile?.email ?? "another user";
     const since = new Date(checkout.checked_out_at).toLocaleTimeString([], {
