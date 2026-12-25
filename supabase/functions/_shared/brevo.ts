@@ -10,6 +10,9 @@
 
 import { describeSubject, maskEmail, maskEmailsInText, summarizeProviderBody } from "./log-redact.ts";
 
+/** One attempt only: a slow provider may still send, so a second try could send twice (#2187). */
+const BREVO_TIMEOUT_MS = 15_000;
+
 interface SendEmailParams {
   to: string;
   subject: string;
@@ -54,6 +57,7 @@ export async function sendBrevoEmail(params: SendEmailParams): Promise<BrevoResu
   console.log(`[brevo] Sending email to=${maskEmail(params.to)} from=${sender.email} ${describeSubject(params.subject)}`);
 
   let res: Response;
+  let rawText: string;
   try {
     res = await fetch("https://api.brevo.com/v3/smtp/email", {
       method: "POST",
@@ -63,14 +67,20 @@ export async function sendBrevoEmail(params: SendEmailParams): Promise<BrevoResu
         Accept: "application/json",
       },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(BREVO_TIMEOUT_MS),
     });
+    rawText = await res.text();
   } catch (fetchErr) {
+    if (fetchErr instanceof Error && fetchErr.name === "TimeoutError") {
+      const error = `Brevo did not answer within ${BREVO_TIMEOUT_MS / 1000} seconds. The email may still arrive.`;
+      console.error(`[brevo] ${error}`);
+      return { ok: false, error };
+    }
     const msg = maskEmailsInText(fetchErr instanceof Error ? fetchErr.message : String(fetchErr));
     console.error(`[brevo] Network error: ${msg}`);
     return { ok: false, error: `Network error calling Brevo: ${msg}` };
   }
 
-  const rawText = await res.text();
   const bodySummary = summarizeProviderBody(rawText);
 
   if (!res.ok) {
