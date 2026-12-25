@@ -12,12 +12,14 @@ import { db, type DB } from "../supabase.js";
 import { logger } from "../logger.js";
 import type { BatchResult, OpState } from "../types.js";
 import { readAll } from "./popsg-catalog-guide.js";
+import { applyOfficialProperties, readOfficialProperties, readOfficialPropertySetting } from "./popsg-official-property.js";
 import { ADDED_NAMES } from "./popsg-added-names.js";
 import { ORDINARY_WORDS, WHOLE_NAME_PROPERTY_WORDS } from "./popsg-ordinary-words.js";
 import { asJson, orNull } from "../db-values.js";
 
 export const POPSG_TAG_RULE_VERSION = "deterministic-v2";
 const BATCH_SIZE = 200;
+const SAVES_AT_ONCE = 4;
 const TAXONOMY_TTL_MS = 10 * 60 * 1000;
 
 export type PopSGTagFacet =
@@ -682,6 +684,23 @@ export async function readPopSGTaxonomy(client: DB): Promise<PopSGTaxonomyIndex>
   return buildPopSGTaxonomyIndex(entries);
 }
 
+// Two files saved at the same moment lock the tag names they share. Every file
+// must take them in the same order, or two saves can wait for each other.
+export function inSaveOrder(tags: readonly PopSGTagCandidate[]): PopSGTagCandidate[] {
+  return [...tags].sort((a, b) => (a.tag < b.tag ? -1 : a.tag > b.tag ? 1 : 0));
+}
+
+export async function forEachAtOnce<T>(
+  items: readonly T[],
+  limit: number,
+  run: (item: T) => Promise<void>,
+): Promise<void> {
+  const waiting = items.values();
+  await Promise.all(Array.from({ length: limit }, async () => {
+    for (const item of waiting) await run(item);
+  }));
+}
+
 async function processBatch(
   afterId: string | null,
   rebuild: boolean,
@@ -716,8 +735,10 @@ async function processBatch(
   const failureSamples: Array<{ file_id: string; filename: string; error: string; at: string }> = [];
   const taxonomy = await loadTaxonomy();
   const { lookups } = taxonomy;
+  const officialSetting = await readOfficialPropertySetting(client);
+  const official = await readOfficialProperties(files.map((file) => file.id), officialSetting, client);
 
-  for (const file of files) {
+  await forEachAtOnce(files, SAVES_AT_ONCE, async (file) => {
     if (file.licensor_name && normalizePopSGTag(file.licensor_name)) {
       licensorPresent += 1;
       if (!resolvePopSGField(file.licensor_name, lookups.licensor)) licensorUnmatched += 1;
@@ -727,7 +748,9 @@ async function processBatch(
       if (!resolvePopSGField(file.property_folder, lookups.property)) propertyUnmatched += 1;
     }
     try {
-      const tags = inferPopSGTags(file, taxonomy);
+      const tags = inSaveOrder(applyOfficialProperties(
+        file.id, inferPopSGTags(file, taxonomy), official.get(file.id) ?? [], officialSetting,
+      ));
       const { data: written, error: writeError } = await client.rpc(
         "replace_style_guide_deterministic_tags",
         {
@@ -749,7 +772,7 @@ async function processBatch(
         at: new Date().toISOString(),
       });
     }
-  }
+  });
 
   const lastId = files[files.length - 1].id;
   return {

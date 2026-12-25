@@ -682,6 +682,12 @@ Therefore PopSG tagging (`apps/worker/src/handlers/popsg-tags.ts`) must resolve 
 property **by value** against `core.licensor` (name + merch-group `code`) and `core.property`
 — never by folder position — and only emits those facets on an exact match or curated alias.
 
+A Property can also come from the licensor's own record of the file with the same name
+(`popsg-official-property.ts`, `public.popsg_file_official_properties`). The `admin_config`
+setting `POPSG_OFFICIAL_PROPERTY` turns it on and says whether it is added to the folder's
+Property or replaces it. The saver stores any source it does not know as `path`, so the
+record is named in the tag's evidence.
+
 ---
 
 ## 78. Re-running a PDF text sample on a missing file erases its stored text
