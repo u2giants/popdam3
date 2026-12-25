@@ -21,7 +21,7 @@
 
 import { createClient } from "../_shared/supabase-js.ts";
 import { corsServe, err, json } from "../_shared/http.ts";
-import { serviceClient } from "../_shared/service-client.ts";
+import { type Database, orNull, typedServiceClient } from "../_shared/typed-client.ts";
 import { requireDamCaller } from "../_shared/dam-gate.ts";
 import {
   IMAGE_SIM_ENABLED_KEY,
@@ -45,7 +45,7 @@ interface QueryStatusRow {
 }
 
 async function readConfigRows() {
-  const { data, error } = await serviceClient()
+  const { data, error } = await typedServiceClient()
     .from("admin_config")
     .select("key, value")
     .in("key", [
@@ -71,19 +71,19 @@ function configFlag(rows: Array<{ key: string; value: unknown }>, key: string): 
 }
 
 async function fetchQueryStatus(jobId: string): Promise<QueryStatusRow | null> {
-  const { data, error } = await serviceClient().rpc("image_embed_query_status", { p_id: jobId });
+  const { data, error } = await typedServiceClient().rpc("image_embed_query_status", { p_id: jobId });
   if (error) throw error;
-  return (data as QueryStatusRow) ?? null;
+  return (data as unknown as QueryStatusRow | null) ?? null;
 }
 
 async function fleetFresh(): Promise<boolean> {
-  const { data, error } = await serviceClient().rpc("image_embed_status");
+  const { data, error } = await typedServiceClient().rpc("image_embed_status");
   if (error) throw error;
   return Boolean((data as { workers_fresh?: boolean } | null)?.workers_fresh);
 }
 
 function callerClient(req: Request) {
-  return createClient(
+  return createClient<Database>(
     Deno.env.get("SUPABASE_URL")!,
     Deno.env.get("SUPABASE_ANON_KEY")!,
     { global: { headers: { Authorization: req.headers.get("Authorization")! } } },
@@ -104,7 +104,7 @@ async function runSearch(
     p_floor: tunables.floor,
     p_top_k: tunables.topK,
     p_limit: tunables.limit,
-    p_model_stamps: tunables.modelStamps.length ? tunables.modelStamps : null,
+    p_model_stamps: orNull(tunables.modelStamps.length ? tunables.modelStamps : null),
   });
   if (error) throw error;
   const matches = (data ?? []) as ImageSimMatch[];
@@ -188,7 +188,7 @@ corsServe(async (req) => {
   // Enqueue the query job with the payload as a Postgres hex literal — the
   // encoding proven live against PostgREST (bytea round-trip, plan Step 1-7).
   const hex = "\\x" + Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-  const { data: jobId, error: enqueueError } = await serviceClient().rpc(
+  const { data: jobId, error: enqueueError } = await typedServiceClient().rpc(
     "image_embed_enqueue_query",
     { p_payload: hex, p_created_by: caller.userId },
   );
