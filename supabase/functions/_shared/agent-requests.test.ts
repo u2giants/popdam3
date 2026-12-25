@@ -35,6 +35,7 @@ describe("enqueue", () => {
   });
 
   it("never reports success without an answer", async () => {
+    answer("enqueue_agent_request", null);
     await expect(enqueue(db.client, "TIFF_SCAN", {})).rejects.toThrow("Could not save the TIFF_SCAN request");
   });
 });
