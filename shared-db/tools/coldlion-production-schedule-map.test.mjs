@@ -77,3 +77,8 @@ test("every dispatch job exists as a workflow choice option and a step", () => {
 test("the write lanes are the snapshot and the promotion", () => {
   assert.deepEqual([...COLDLION_PRODUCTION_WRITE_JOBS], ["coldlion", "promote"]);
 });
+
+test("the retired lane has no live schedule (#8191)", () => {
+  assert.doesNotMatch(workflow, /^ {2}schedule:/m);
+  assert.doesNotMatch(workflow, /^\s*- cron:/m);
+});

@@ -45,13 +45,32 @@ export function rulesModule(text) {
 /** Node programs import "./x.js" where Deno imports "./x.ts". */
 const nodeImports = (text) => text.replace(/(from "\.\/[^"]+)\.ts"/g, '$1.js"');
 
+/** The worker's image is built from apps/worker only; its Dockerfile copies these by name. */
+const WORKER_VENDOR = [
+  "canonical-item-identity",
+  "changed-fields",
+  "operation-policy",
+  "tag-asset-contract",
+  "tag-style-group-contract",
+  "tagging-metadata-policy",
+];
+
 export const COPIES = [
   ...[SHARED, "packages/agent-common/src", "packages/path-filters"].map((folder) => ({
     from: `${SHARED}/path-rules.json`,
     to: `${folder}/path-rules.generated.ts`,
     render: rulesModule,
   })),
-  { from: `${SHARED}/ingestion-rules.ts`, to: "packages/agent-common/src/ingestion-rules.ts", render: nodeImports },
+  ...WORKER_VENDOR.flatMap((name) => ["js", "d.ts"].map((ext) => ({
+    from: `${SHARED}/${name}.${ext}`,
+    to: `apps/worker/vendor/${name}.${ext}`,
+  }))),
+  ...[
+    ["model-pool-core.ts", "apps/worker/src"],
+    ["central-pool.ts", "apps/worker/src"],
+    ["model-pool-core.ts", "packages/agent-common/src"],
+    ["ingestion-rules.ts", "packages/agent-common/src"],
+  ].map(([name, folder]) => ({ from: `${SHARED}/${name}`, to: `${folder}/${name}`, render: nodeImports })),
 ];
 
 const unix = (text) => text.replace(/\r\n/g, "\n");

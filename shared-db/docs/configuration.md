@@ -11,6 +11,22 @@ Names and locations only. **Never commit secret values.** Canonical secrets
 live in 1Password vault `vibe_coding` (fetch serially; see
 [`docs/agents/runbooks-credentials-cli-and-gotchas.md`](agents/runbooks-credentials-cli-and-gotchas.md)).
 
+## Which jobs may hold a production login (#8181)
+
+- The GitHub environments `production` and `preview` accept only `main`. They have
+  no reviewer and no timer, and must never get one: a prompt there once asked
+  Albert to approve practice runs (#646). `designflow-sandbox` accepts protected
+  branches only.
+- Every job that uses the Supabase token or a production password or address
+  declares one of them. `scripts/check-production-logins.mjs` refuses a workflow
+  that does not, that passes a secret as a command argument, or that places a
+  typed input inside a script.
+- A job that checks out a requested commit first refuses one that is not on `main`.
+- Pull requests hold no database login. The check for edited applied migrations
+  reads the ledgers with main's code in `applied-migration-edit.yml` and records a
+  verdict on the exact commit, which `SQL migration guards` requires. If the
+  verdict is missing, run that workflow with the pull request number.
+
 ## Environment variables
 
 | Variable | Purpose | Required | Where it is set |

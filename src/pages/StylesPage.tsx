@@ -1,7 +1,7 @@
 import { VendorStatisticsPanel } from "@/components/orders/VendorStatisticsPanel";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type InfiniteData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { CellValueChangedEvent, ColDef, ColumnState, DefaultMenuItem, GetContextMenuItemsParams, GridReadyEvent, MenuItemDef, RowStyle } from "ag-grid-community";
+import type { CellValueChangedEvent, DefaultMenuItem, GetContextMenuItemsParams, GridReadyEvent, MenuItemDef, RowStyle } from "ag-grid-community";
 import { AllCommunityModule, ModuleRegistry } from "ag-grid-community";
 import { AllEnterpriseModule, LicenseManager } from "ag-grid-enterprise";
 import { AgGridReact } from "ag-grid-react";
@@ -14,28 +14,36 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
+import { toJson } from "@/lib/database-types";
 import { useAdminApi } from "@/hooks/useAdminApi";
 import { useAppearance } from "@/hooks/useAppearance";
 import { useAuth } from "@/hooks/useAuth";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
 import { applyStyleTrackerJevRanking } from "@/lib/style-tracker-candidates";
 import { approvalHighlightForRow } from "@/lib/style-tracker-row-highlighting";
-import { navigateToStyleTrackerMatch } from "@/lib/style-tracker-find-navigation";
 import { MASTER_DATA_DEFAULT_PAGE_SIZE, MASTER_DATA_PAGE_SIZE_OPTIONS } from "@/lib/master-data-pagination";
 import { flattenMasterDataPages, masterDataLoadStatus, masterDataLoadRetry, masterDataLoadRetryDelay, retryMasterDataLoad, shouldAutoFetchMasterDataNextPage } from "@/lib/master-data-loading";
-import { getMg01Options, getMg02Options, getMg03Options } from "@/lib/mg-lookup";
 import { refreshStyleTrackerBridgeWithRetry, StyleRowSavedBridgeRefreshError } from "@/lib/style-tracker-save";
-import { chunkIds, depthCellText, depthDisplayLabels, depthEditorValues, depthTransferMessage, resolveDepthText, validateDepthChange } from "@/lib/style-tracker-depth";
+import { chunkIds, depthTransferMessage, resolveDepthText, validateDepthChange } from "@/lib/style-tracker-depth";
 import { cn } from "@/lib/utils";
-import { type FieldKey, type StyleRow, type SheetColumn, type ReviewItem, type LinkCandidate, type JevRankingResponse, type DescriptionEditorOptions, type AuditCell, type SavedView } from "./styles/types";
+import { type FieldKey, type StyleRow, type SheetColumn, type ReviewItem, type LinkCandidate, type JevRankingResponse, type AuditCell, type SavedView } from "./styles/types";
+import { toSavedView } from "./styles/saved-view";
 import { JEV_MATCH_FIELDS, configs, lightGridTheme, darkGridTheme } from "./styles/columns";
-import { valueFor, yesNoValue, numberValue, dateValue, googleDateDisplay, displayValueFor, normalized, fieldValue, fieldLabel, hasFieldMatch, hasManualResolution, fuzzyCandidate, statusFor, buildUpdate, columnLabel, auditTitle, auditDescription, formatAuditTime, fetchPropertyOptions, fetchSizeOptions, buildLicensorPropertyOptions, bulkDescriptionValue, validateDescriptionSelection, isColdLionDescription, matchStatusExplanation, isUserCreatedRow } from "./styles/helpers";
-import { refreshBridgeWithMeasurement, fetchRowsPage, fetchStyleRow, fetchCellAuditLog, activeViewStorageKey, fetchSavedViews, fetchCount, searchCandidates, searchManualCandidates, fetchCustomerOptions, fetchLicensorOptions, fetchDesignerOptions, fetchFactoryOptions, fetchPackagingTypeOptions, fetchDepthOptions, transferStagedDepths } from "./styles/api";
-import { DescriptionBuilderEditor, RowNumberCell, RowNumberHeader, RfqGroupCell } from "./styles/cells";
+import { normalized, fieldValue, fieldLabel, hasFieldMatch, hasManualResolution, fuzzyCandidate, buildUpdate, columnLabel, auditTitle, auditDescription, formatAuditTime, bulkDescriptionValue, validateDescriptionSelection, isColdLionDescription, isUserCreatedRow } from "./styles/helpers";
+import { refreshBridgeWithMeasurement, fetchRowsPage, fetchStyleRow, fetchCellAuditLog, activeViewStorageKey, fetchSavedViews, fetchCount, searchCandidates, searchManualCandidates, transferStagedDepths } from "./styles/api";
+import { buildStyleColumnDefs } from "./styles/columnDefs";
+import { useGridSearch } from "./styles/useGridSearch";
+import { useStyleOptions } from "./styles/useStyleOptions";
 
 LicenseManager.setLicenseKey("");
 ModuleRegistry.registerModules([AllCommunityModule, AllEnterpriseModule]);
 const DELETE_ROW_MUTATION_KEY = ["style-row-delete"];
+// Live updates report every change, so an open sheet stays fresh between them.
+const SHEET_FRESH_MS = 5 * 60_000;
+// Added and deleted rows arrive in bursts: reload once the burst goes quiet, or
+// after the maximum wait when it does not.
+const RELOAD_QUIET_MS = 500;
+const RELOAD_MAX_WAIT_MS = 5_000;
 
 export default function StylesPage() {
   const queryClient = useQueryClient();
@@ -44,13 +52,8 @@ export default function StylesPage() {
   const { isAdmin } = useIsAdmin();
   const { user } = useAuth();
   const gridRef = useRef<AgGridReact<StyleRow>>(null);
-  const searchRef = useRef<HTMLInputElement>(null);
   const [activeSheet, setActiveSheet] = useState<(typeof configs)[number]["name"]>("License.Style");
   const [showVendorStatistics, setShowVendorStatistics] = useState(false);
-  const [quickFilter, setQuickFilter] = useState("");
-  const normalizedGridSearch = quickFilter.trim().toLocaleLowerCase();
-  // Google-Sheets-style Find state: 1-based position within the loaded matches.
-  const [matchPosition, setMatchPosition] = useState(1);
   const [showAllPageRows, setShowAllPageRows] = useState(false);
   const [selectedReviewKey, setSelectedReviewKey] = useState<string | null>(null);
   const [resolvedReviewKeys, setResolvedReviewKeys] = useState<Set<string>>(() => new Set());
@@ -71,6 +74,7 @@ export default function StylesPage() {
     queryKey: ["style-rows", active.name],
     initialPageParam: 0,
     queryFn: ({ pageParam }) => fetchRowsPage(active.name, pageParam),
+    staleTime: SHEET_FRESH_MS,
     getNextPageParam: (lastPage) => lastPage.hasNextPage ? lastPage.nextOffset : undefined,
     retry: (failureCount) => masterDataLoadRetry(failureCount),
     retryDelay: (attempt) => masterDataLoadRetryDelay(attempt),
@@ -82,14 +86,7 @@ export default function StylesPage() {
     queryFn: () => fetchCellAuditLog(auditCell),
     enabled: Boolean(auditCell),
   });
-  const customerOptionsQuery = useQuery({ queryKey: ["style-tracker-customer-options"], queryFn: fetchCustomerOptions });
-  const licensorOptionsQuery = useQuery({ queryKey: ["style-tracker-licensor-options"], queryFn: fetchLicensorOptions });
-  const propertyOptionsQuery = useQuery({ queryKey: ["style-tracker-property-options"], queryFn: fetchPropertyOptions });
-  const sizeOptionsQuery = useQuery({ queryKey: ["style-tracker-size-options"], queryFn: fetchSizeOptions });
-  const designerOptionsQuery = useQuery({ queryKey: ["style-tracker-designer-options"], queryFn: fetchDesignerOptions });
-  const factoryOptionsQuery = useQuery({ queryKey: ["style-tracker-factory-options"], queryFn: fetchFactoryOptions });
-  const packagingTypeOptionsQuery = useQuery({ queryKey: ["style-tracker-packaging-type-options"], queryFn: fetchPackagingTypeOptions });
-  const depthOptionsQuery = useQuery({ queryKey: ["style-tracker-depth-options"], queryFn: fetchDepthOptions });
+  const { options, sizeOptionsQuery } = useStyleOptions();
   const savedViewsQuery = useQuery({
     queryKey: ["style-tracker-views", user?.id, active.name],
     queryFn: () => fetchSavedViews(user?.id, active.name),
@@ -106,60 +103,15 @@ export default function StylesPage() {
     }
   }, [fetchNextPage, hasNextPage, isFetchingNextPage, rowsQuery.isError]);
 
-  useEffect(() => {
-    const focusGridSearch = (event: globalThis.KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
-        event.preventDefault();
-        searchRef.current?.focus();
-        searchRef.current?.select();
-      }
-    };
-    window.addEventListener("keydown", focusGridSearch);
-    return () => window.removeEventListener("keydown", focusGridSearch);
-  }, []);
+  const { searchRef, quickFilter, setQuickFilter, normalizedGridSearch, matchPosition, searchMatchIds, searchMatchIdSet, currentMatchId, stepMatch, navigateGridSearch } =
+    useGridSearch({ gridRef, gridReady, rows });
 
-  // Every loaded match, in grid order: the Find counter counts these and the
-  // arrows step through them. Pages keep loading in the background, so the
-  // total grows toward the whole sheet until hasNextPage clears.
-  const searchMatchIds = useMemo(
-    () => (normalizedGridSearch
-      ? rows.flatMap((row) => (JSON.stringify(row).toLocaleLowerCase().includes(normalizedGridSearch) ? [row.id] : []))
-      : []),
-    [rows, normalizedGridSearch],
-  );
-  const searchMatchIdSet = useMemo(() => new Set(searchMatchIds), [searchMatchIds]);
-  const currentMatchId = searchMatchIds[matchPosition - 1] ?? null;
-
-  // A new term restarts at the first match; refreshed rows keep the position
-  // only while it still exists.
-  useEffect(() => {
-    setMatchPosition(1);
-  }, [normalizedGridSearch]);
-  useEffect(() => {
-    setMatchPosition((position) => Math.min(position, Math.max(searchMatchIds.length, 1)));
-  }, [searchMatchIds.length]);
-
-  const navigateGridSearch = useCallback(() => {
-    const api = gridRef.current?.api;
-    if (!api || !gridReady || !currentMatchId) return;
-    navigateToStyleTrackerMatch(api, rows, normalizedGridSearch, matchPosition);
-  }, [gridReady, currentMatchId, rows, normalizedGridSearch, matchPosition]);
-
-  /** Step to the previous/next match, wrapping around like Google Sheets. */
-  const stepMatch = useCallback((delta: 1 | -1) => {
-    setMatchPosition((position) => {
-      const total = searchMatchIds.length;
-      if (total < 2) return Math.max(position, 1);
-      return (((position - 1 + delta) % total) + total) % total + 1;
-    });
-  }, [searchMatchIds.length]);
-
-  useEffect(() => {
-    navigateGridSearch();
-  }, [navigateGridSearch]);
-
+  // A sheet load still running replaces rows edited meanwhile with the older
+  // copies it already read, so those rows are fetched again when it ends.
+  const editedDuringLoadRef = useRef(new Map<string, string>());
   const refreshEditedRow = useCallback(async (id: string, sheet: string) => {
     const updated = await fetchStyleRow(id);
+    if (queryClient.isFetching({ queryKey: ["style-rows", sheet] }) > 0) editedDuringLoadRef.current.set(id, sheet);
     queryClient.setQueryData<InfiniteData<Awaited<ReturnType<typeof fetchRowsPage>>>>(["style-rows", sheet], (current) => {
       if (!current || !updated) return current;
       return { ...current, pages: current.pages.map((page) => ({ ...page,
@@ -168,7 +120,47 @@ export default function StylesPage() {
     });
   }, [queryClient]);
 
+  const refreshChangedRow = useCallback((id: string, sheet: string) => {
+    void refreshEditedRow(id, sheet).catch(() => {
+      toast.error("Could not refresh the changed row", { description: "Refresh to load its latest values." });
+    });
+  }, [refreshEditedRow]);
+
   useEffect(() => {
+    if (rowsQuery.isFetching) return;
+    const edited = [...editedDuringLoadRef.current];
+    editedDuringLoadRef.current.clear();
+    for (const [id, sheet] of edited) refreshChangedRow(id, sheet);
+  }, [rowsQuery.isFetching, refreshChangedRow]);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let waitingSince: number | null = null;
+    let missedChanges = false;
+
+    const reloadSheet = () => {
+      clearTimeout(timer);
+      // A hidden tab keeps the reload waiting until someone looks at it.
+      if (document.visibilityState === "hidden") return;
+      waitingSince = null;
+      void queryClient.invalidateQueries({ queryKey: ["style-rows", active.name] });
+      void queryClient.invalidateQueries({ queryKey: ["style-row-count", active.name] });
+    };
+    const scheduleReload = () => {
+      const now = Date.now();
+      waitingSince ??= now;
+      clearTimeout(timer);
+      timer = setTimeout(reloadSheet, Math.max(0, Math.min(RELOAD_QUIET_MS, waitingSince + RELOAD_MAX_WAIT_MS - now)));
+    };
+    const reloadIfWaiting = () => {
+      if (waitingSince !== null) reloadSheet();
+    };
+    document.addEventListener("visibilitychange", reloadIfWaiting);
+
+    // Rows kept from an earlier visit missed every change since: only the open
+    // sheet is listened to.
+    if (queryClient.getQueryData(["style-rows", active.name])) scheduleReload();
+
     const channel = supabase
       .channel(`style-tracker-rows:${active.name}`)
       .on(
@@ -180,45 +172,26 @@ export default function StylesPage() {
           if (typeof changedSourceSheet === "string" && changedSourceSheet !== active.name) return;
 
           const changedId = (payload.new as { id?: string })?.id;
-          if (payload.eventType === "UPDATE" && changedId) {
-            void refreshEditedRow(changedId, active.name).catch(() => {
-              toast.error("Could not refresh the changed row", { description: "Refresh to load its latest values." });
-            });
-          } else {
-            void queryClient.invalidateQueries({ queryKey: ["style-rows", active.name] });
-          }
+          if (payload.eventType === "UPDATE" && changedId) refreshChangedRow(changedId, active.name);
+          else scheduleReload();
           void queryClient.invalidateQueries({ queryKey: ["style-cell-audit"] });
-          if (payload.eventType !== "UPDATE") {
-            void queryClient.invalidateQueries({ queryKey: ["style-row-count", active.name] });
-          }
         },
       )
-      .subscribe();
+      .subscribe((status) => {
+        if (status !== "SUBSCRIBED") {
+          missedChanges = true;
+        } else if (missedChanges) {
+          missedChanges = false;
+          scheduleReload();
+        }
+      });
 
     return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", reloadIfWaiting);
       void supabase.removeChannel(channel);
     };
-  }, [active.name, queryClient, refreshEditedRow]);
-
-  const customerOptionById = useMemo(() => new Map((customerOptionsQuery.data ?? []).map((option) => [option.id, option.name])), [customerOptionsQuery.data]);
-  const designerOptionKeys = useMemo(() => new Set((designerOptionsQuery.data ?? []).map((name) => normalized(name))), [designerOptionsQuery.data]);
-  const depthLabels = useMemo(() => depthDisplayLabels(depthOptionsQuery.data ?? []), [depthOptionsQuery.data]);
-  const packagingTypeOptionKeys = useMemo(() => new Set((packagingTypeOptionsQuery.data ?? []).map((name) => normalized(name))), [packagingTypeOptionsQuery.data]);
-  const descriptionOptions = useMemo<DescriptionEditorOptions>(() => {
-    const mg01Options = getMg01Options();
-    const mg01CodeByName = new Map(mg01Options.map((option) => [option.name, option.code]));
-    return {
-      mg01: mg01Options.map((option) => option.name),
-      mg02: (mg01) => getMg02Options(mg01CodeByName.get(mg01)).map((option) => option.name),
-      mg03: (mg01, mg02) => {
-        const mg01Code = mg01CodeByName.get(mg01);
-        const mg02Code = getMg02Options(mg01Code).find((option) => option.name === mg02)?.code;
-        return getMg03Options(mg01Code, mg02Code).map((option) => option.name);
-      },
-      licensorProperty: buildLicensorPropertyOptions(propertyOptionsQuery.data ?? []),
-      size: sizeOptionsQuery.data ?? [],
-    };
-  }, [propertyOptionsQuery.data, sizeOptionsQuery.data]);
+  }, [active.name, queryClient, refreshChangedRow]);
 
   const reviewItems = useMemo(() => {
     const items = new Map<string, ReviewItem>();
@@ -227,7 +200,7 @@ export default function StylesPage() {
         if (hasManualResolution(row, field)) continue;
         const rawValue = fieldValue(row, field);
         if (!rawValue) continue;
-        if (field === "designer" && designerOptionKeys.has(normalized(String(rawValue)))) continue;
+        if (field === "designer" && options.designerKeys.has(normalized(String(rawValue)))) continue;
         if (hasFieldMatch(row, field) && !fuzzyCandidate(row, field)) continue;
         const key = `${field}:${normalized(rawValue)}`;
         if (resolvedReviewKeys.has(key)) continue;
@@ -237,7 +210,7 @@ export default function StylesPage() {
       }
     }
     return [...items.values()].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
-  }, [designerOptionKeys, rows, resolvedReviewKeys]);
+  }, [options.designerKeys, rows, resolvedReviewKeys]);
 
   const selectedReviewItem = reviewItems.find((item) => item.key === selectedReviewKey) ?? reviewItems[0] ?? null;
   const candidateQuery = useQuery({
@@ -307,26 +280,26 @@ export default function StylesPage() {
     mutationFn: async ({ row, column, value }: { row: StyleRow; column: SheetColumn; value: unknown }) => {
       if (column.typedField === "designer") {
         const nextValue = String(value ?? "").trim();
-        if (nextValue && !designerOptionKeys.has(normalized(nextValue))) {
+        if (nextValue && !options.designerKeys.has(normalized(nextValue))) {
           throw new Error("Choose a designer from the creative designer list.");
         }
       }
       if (column.optionKind === "packagingType") {
         const nextValue = String(value ?? "").trim();
-        if (nextValue && !packagingTypeOptionKeys.has(normalized(nextValue))) {
+        if (nextValue && !options.packagingTypeKeys.has(normalized(nextValue))) {
           throw new Error("Choose a packaging type from the shared Packaging Types list.");
         }
       }
       if (column.optionKind === "depth") {
         const nextId = value ? String(value) : null;
-        const depthError = validateDepthChange(nextId, row.staged_product_depth_id, depthOptionsQuery.data ?? []);
+        const depthError = validateDepthChange(nextId, row.staged_product_depth_id, options.depths ?? []);
         if (depthError) throw new Error(depthError);
-        const { error } = await (supabase as any).from("style_tracker_rows").update({ staged_product_depth_id: nextId }).eq("id", row.id);
+        const { error } = await supabase.from("style_tracker_rows").update({ staged_product_depth_id: nextId }).eq("id", row.id);
         if (error) throw error;
         if (nextId) await carryDepthToDesignFlow([row.id]);
         return;
       }
-      const { error } = await (supabase as any).from("style_tracker_rows").update(buildUpdate(row, column, value)).eq("id", row.id);
+      const { error } = await supabase.from("style_tracker_rows").update(buildUpdate(row, column, value)).eq("id", row.id);
       if (error) throw error;
       await refreshStyleTrackerBridgeWithRetry(refreshBridgeWithMeasurement);
       // The edit may have just linked the row (SKU, Description): carry its staged Depth.
@@ -349,7 +322,7 @@ export default function StylesPage() {
 
   const addRow = useMutation({
     mutationFn: async (count: number) => {
-      const { error } = await (supabase as any).rpc("add_style_tracker_rows", {
+      const { error } = await supabase.rpc("add_style_tracker_rows", {
         p_source_sheet: active.name,
         p_tracker_type: active.trackerType,
         p_count: count,
@@ -368,7 +341,7 @@ export default function StylesPage() {
   const { mutate: deleteRow } = useMutation({
     mutationKey: DELETE_ROW_MUTATION_KEY,
     mutationFn: async (row: StyleRow) => {
-      const { data, error } = await (supabase as any).rpc("delete_style_tracker_rows", { p_row_ids: [row.id] });
+      const { data, error } = await supabase.rpc("delete_style_tracker_rows", { p_row_ids: [row.id] });
       if (error) throw error;
       return (data ?? [{ deleted_count: 0, skipped_count: 0 }])[0] as { deleted_count: number; skipped_count: number };
     },
@@ -398,7 +371,7 @@ export default function StylesPage() {
 
   const resolveCanonical = useMutation({
     mutationFn: async ({ item, candidate }: { item: ReviewItem; candidate: LinkCandidate }) => {
-      const { error } = await (supabase as any).rpc("upsert_style_tracker_value_resolution", {
+      const { error } = await supabase.rpc("upsert_style_tracker_value_resolution", {
         p_field_key: item.fieldKey,
         p_raw_value: item.rawValue,
         p_resolution_type: "canonical",
@@ -422,7 +395,7 @@ export default function StylesPage() {
 
   const resolveLocal = useMutation({
     mutationFn: async (item: ReviewItem) => {
-      const { error } = await (supabase as any).rpc("upsert_style_tracker_value_resolution", {
+      const { error } = await supabase.rpc("upsert_style_tracker_value_resolution", {
         p_field_key: item.fieldKey,
         p_raw_value: item.rawValue,
         p_resolution_type: "master_data",
@@ -491,8 +464,8 @@ export default function StylesPage() {
     const api = gridRef.current?.api;
     if (!api) throw new Error("The grid is not ready yet.");
     return {
-      column_state: api.getColumnState() as ColumnState[],
-      filter_model: api.getFilterModel() as Record<string, unknown>,
+      column_state: toJson(api.getColumnState()),
+      filter_model: toJson(api.getFilterModel()),
     };
   };
 
@@ -512,13 +485,13 @@ export default function StylesPage() {
       const trimmed = name.trim();
       if (!trimmed) throw new Error("Enter a name for this view.");
       const { column_state, filter_model } = captureViewState();
-      const { data, error } = await (supabase as any)
+      const { data, error } = await supabase
         .from("style_tracker_user_views")
         .insert({ user_id: user.id, source_sheet: active.name, view_name: trimmed, column_state, filter_model })
         .select("id, view_name, source_sheet, column_state, filter_model, updated_at")
         .single();
       if (error) throw error;
-      return data as SavedView;
+      return toSavedView(data);
     },
     onSuccess: (view) => {
       toast.success(`Saved view “${view.view_name}”`);
@@ -538,7 +511,7 @@ export default function StylesPage() {
   const updateView = useMutation({
     mutationFn: async (view: SavedView) => {
       const { column_state, filter_model } = captureViewState();
-      const { error } = await (supabase as any)
+      const { error } = await supabase
         .from("style_tracker_user_views")
         .update({ column_state, filter_model })
         .eq("id", view.id);
@@ -556,7 +529,7 @@ export default function StylesPage() {
     mutationFn: async ({ view, name }: { view: SavedView; name: string }) => {
       const trimmed = name.trim();
       if (!trimmed) throw new Error("Enter a name for this view.");
-      const { error } = await (supabase as any)
+      const { error } = await supabase
         .from("style_tracker_user_views")
         .update({ view_name: trimmed })
         .eq("id", view.id);
@@ -574,7 +547,7 @@ export default function StylesPage() {
 
   const deleteView = useMutation({
     mutationFn: async (view: SavedView) => {
-      const { error } = await (supabase as any).from("style_tracker_user_views").delete().eq("id", view.id);
+      const { error } = await supabase.from("style_tracker_user_views").delete().eq("id", view.id);
       if (error) throw error;
       return view;
     },
@@ -615,232 +588,9 @@ export default function StylesPage() {
     if (target) renameView.mutate({ view: target, name: viewNameInput });
   };
 
-  const columnDefs = useMemo<ColDef<StyleRow>[]>(
-    () => [
-      {
-        field: "source_row_number",
-        headerName: "#",
-        width: 96,
-        pinned: "left",
-        editable: false,
-        filter: "agNumberColumnFilter",
-        suppressFillHandle: true,
-        cellRenderer: RowNumberCell,
-        cellRendererParams: { canDeleteRow: isAdmin, onDeleteRow: requestDeleteRow },
-        headerComponent: RowNumberHeader,
-      },
-      {
-        colId: "match",
-        headerName: "Match",
-        width: 112,
-        pinned: "left",
-        editable: false,
-        filter: true,
-        suppressFillHandle: true,
-        valueGetter: (params) => params.data?.match_status ?? "unmatched",
-        cellRenderer: (params: { data?: StyleRow }) => (
-          <span
-            title={matchStatusExplanation(params.data) ?? undefined}
-            className={cn(
-              "inline-flex max-w-full items-center rounded px-1.5 py-0.5 text-[10px] font-medium",
-              params.data?.match_status === "matched" && "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
-              params.data?.match_status === "partial" && "bg-amber-500/15 text-amber-700 dark:text-amber-300",
-              params.data?.match_status === "needs_review" && "bg-destructive/15 text-destructive",
-              (!params.data?.match_status || params.data.match_status === "unmatched") && "bg-muted text-muted-foreground",
-            )}
-          >
-            {params.data?.match_status === "matched" ? "Linked" : params.data?.match_status === "partial" ? "Partial" : params.data?.match_status === "needs_review" ? "Review" : "Unlinked"}
-          </span>
-        ),
-      },
-      {
-        colId: "rfq_group",
-        headerName: "RFQ Group",
-        width: 220,
-        editable: false,
-        filter: true,
-        sortable: true,
-        suppressFillHandle: true,
-        valueGetter: (params) => params.data?.rfq_groups?.[0]?.name ?? null,
-        filterValueGetter: (params) => params.data?.rfq_groups?.map((group) => group.name).join(" | ") ?? "",
-        cellRenderer: RfqGroupCell,
-      },
-      ...active.columns.map((column): ColDef<StyleRow> => ({
-        colId: column.letter,
-        headerName: column.header,
-        headerTooltip: column.headerTooltip ?? `${column.letter}: ${column.header}`,
-        width: column.width ?? 140,
-        pinned: column.pinned,
-        hide: column.hide,
-        editable: (params) => isAdmin &&
-          column.typedField !== "license_status" &&
-          (column.typedField !== "description" || Boolean(sizeOptionsQuery.data)) &&
-          (column.optionKind !== "depth" || Boolean(depthOptionsQuery.data)) &&
-          !isColdLionDescription(params.data, column),
-        cellEditor:
-          column.date
-            ? "agDateStringCellEditor"
-            : column.number
-            ? "agNumberCellEditor"
-            : column.yesNo
-            ? "agRichSelectCellEditor"
-            : column.typedField === "description"
-            ? DescriptionBuilderEditor
-            : column.optionKind || column.typedField === "customer" || column.typedField === "licensor" || column.typedField === "designer"
-              ? "agRichSelectCellEditor"
-              : undefined,
-        // Depth choices depend on the row (its own retired value stays listed), so
-        // the editor is chosen per row; cellEditorParams cannot be a function.
-        cellEditorSelector: column.optionKind === "depth"
-          ? (params) => ({
-              component: "agRichSelectCellEditor",
-              params: {
-                values: depthEditorValues(depthOptionsQuery.data ?? [], params.data?.staged_product_depth_id),
-                allowTyping: true,
-                filterList: true,
-                highlightMatch: true,
-                searchType: "matchAny",
-                formatValue: (depthId: string) => depthLabels.get(depthId) ?? params.data?.staged_product_depth_label ?? depthId,
-              },
-            })
-          : undefined,
-        cellEditorPopup: column.typedField === "description" ? true : undefined,
-        cellEditorPopupPosition: column.typedField === "description" ? "under" : undefined,
-        cellEditorParams:
-          column.optionKind === "depth"
-            ? undefined
-            : column.typedField === "description"
-            ? { options: descriptionOptions }
-            : column.yesNo
-            ? { values: ["Yes", "No"] }
-            : column.optionKind || column.typedField === "customer" || column.typedField === "licensor" || column.typedField === "designer"
-            ? {
-                values:
-                  (column.optionKind ?? column.typedField) === "customer"
-                    ? (customerOptionsQuery.data ?? []).map((option) => option.id)
-                    : (column.optionKind ?? column.typedField) === "licensor"
-                      ? licensorOptionsQuery.data ?? []
-                      : (column.optionKind ?? column.typedField) === "factory"
-                        ? factoryOptionsQuery.data ?? []
-                        : (column.optionKind ?? column.typedField) === "packagingType"
-                          ? packagingTypeOptionsQuery.data ?? []
-                        : designerOptionsQuery.data ?? [],
-                allowTyping: (column.optionKind ?? column.typedField) !== "designer",
-                filterList: true,
-                highlightMatch: true,
-                searchType: "matchAny",
-                formatValue: column.optionKind === "customer" ? (customerId: string) => customerOptionById.get(customerId) ?? customerId : undefined,
-              }
-            : undefined,
-        filter: column.date ? "agDateColumnFilter" : true,
-        cellDataType: column.date ? "dateString" : column.number ? "number" : undefined,
-        valueFormatter: column.date
-          ? (params) => googleDateDisplay(params.value)
-          : column.optionKind === "depth"
-            ? (params) => depthCellText(params.data, depthLabels)
-            : undefined,
-        sortable: true,
-        resizable: true,
-        valueGetter: (params) =>
-          column.date
-            ? dateValue(valueFor(params.data, column))
-            : column.yesNo
-            ? yesNoValue(valueFor(params.data, column))
-            : column.number
-            ? numberValue(valueFor(params.data, column))
-            : column.optionKind === "depth"
-            ? params.data?.staged_product_depth_id ?? null
-            : column.optionKind === "customer"
-            ? params.data?.customer_id ?? null
-            : column.optionKind === "designer"
-              ? displayValueFor(params.data, column)
-              : valueFor(params.data, column),
-        filterValueGetter: column.optionKind === "depth"
-          ? (params) => depthCellText(params.data, depthLabels)
-          : column.optionKind === "customer" || column.optionKind === "designer" ? (params) => displayValueFor(params.data, column) : undefined,
-        cellRenderer: column.linkKind
-          ? (params: { data?: StyleRow }) => {
-              const status = statusFor(params.data, column);
-              return (
-                <div className="flex h-full min-w-0 items-center gap-1.5">
-                  <span className="min-w-0 truncate">{String(displayValueFor(params.data, column) ?? "")}</span>
-                  {status && (
-                    <span
-                      className={cn(
-                        "h-1.5 w-1.5 shrink-0 rounded-full",
-                        status === "matched" && "bg-emerald-500",
-                        status === "needs_review" && "bg-destructive",
-                        status === "unmatched" && "bg-muted-foreground/35",
-                      )}
-                    />
-                  )}
-                </div>
-              );
-            }
-          : undefined,
-        valueSetter: (params) => {
-          if (!params.data || !isAdmin || column.typedField === "license_status") return false;
-          if (column.optionKind === "depth") {
-            const options = depthOptionsQuery.data ?? [];
-            const raw = params.newValue == null ? "" : String(params.newValue).trim();
-            let nextId: string | null = raw || null;
-            if (raw && !options.some((option) => option.id === raw) && raw !== params.data.staged_product_depth_id) {
-              const resolved = resolveDepthText(raw, options, depthLabels);
-              if ("error" in resolved) {
-                toast.error("Depth not saved", { description: resolved.error });
-                return false;
-              }
-              nextId = resolved.id;
-            }
-            const depthError = validateDepthChange(nextId, params.data.staged_product_depth_id, options);
-            if (depthError) {
-              toast.error("Depth not saved", { description: depthError });
-              return false;
-            }
-            if (nextId === (params.data.staged_product_depth_id ?? null)) return false;
-            const option = options.find((item) => item.id === nextId);
-            params.data.staged_product_depth_id = nextId;
-            params.data.staged_product_depth_label = option?.label ?? null;
-            params.data.staged_product_depth_selectable = option ? option.selectable : null;
-            return true;
-          }
-          if (column.typedField === "description") {
-            const validationError = validateDescriptionSelection(params.newValue, descriptionOptions, params.oldValue);
-            if (validationError) {
-              toast.error("Description is incomplete", { description: validationError });
-              return false;
-            }
-          }
-          if (column.typedField === "designer") {
-            const oldValue = String(params.oldValue ?? "").trim();
-            const newValue = String(params.newValue ?? "").trim();
-            if (newValue && normalized(newValue) !== normalized(oldValue) && !designerOptionKeys.has(normalized(newValue))) {
-              toast.error("Choose a designer from the creative designer list");
-              return false;
-            }
-          }
-          if (column.optionKind === "packagingType") {
-            const oldValue = String(params.oldValue ?? "").trim();
-            const newValue = String(params.newValue ?? "").trim();
-            if (newValue && normalized(newValue) !== normalized(oldValue) && !packagingTypeOptionKeys.has(normalized(newValue))) {
-              toast.error("Choose a packaging type from the shared Packaging Types list");
-              return false;
-            }
-          }
-          const payload = buildUpdate(params.data, column, params.newValue);
-          params.data.row_data = payload.row_data;
-          if (column.optionKind === "customer") {
-            params.data.customer_id = payload.customer_id ?? null;
-            params.data.customer = null;
-            params.data.canonical_customer_name = payload.customer_id ? customerOptionById.get(payload.customer_id) ?? null : null;
-          }
-          if (column.typedField) (params.data[column.typedField] as unknown) = payload[column.typedField];
-          if (column.optionKind === "designer") params.data.canonical_designer_name = payload.designer ?? null;
-          return true;
-        },
-      })),
-    ],
-    [active, isAdmin, customerOptionById, customerOptionsQuery.data, descriptionOptions, designerOptionKeys, designerOptionsQuery.data, factoryOptionsQuery.data, licensorOptionsQuery.data, packagingTypeOptionKeys, packagingTypeOptionsQuery.data, sizeOptionsQuery.data, depthOptionsQuery.data, depthLabels, requestDeleteRow],
+  const columnDefs = useMemo(
+    () => buildStyleColumnDefs({ columns: active.columns, isAdmin, options, onDeleteRow: requestDeleteRow }),
+    [active, isAdmin, options, requestDeleteRow],
   );
 
   const loadStatus = masterDataLoadStatus({
@@ -899,19 +649,19 @@ export default function StylesPage() {
     if (!column || !selectedRows.length) throw new Error("Select rows and an editable column first.");
     let value = plan.value;
     if (column.optionKind === "customer") {
-      const match = (customerOptionsQuery.data ?? []).find((option) => normalized(option.name) === normalized(String(value ?? "")));
+      const match = (options.customers ?? []).find((option) => normalized(option.name) === normalized(String(value ?? "")));
       if (!match && value !== null && value !== "") throw new Error("The requested customer is not in the Customer list.");
       value = match?.id ?? null;
     }
-    if (column.typedField === "designer" && value && !designerOptionKeys.has(normalized(String(value)))) throw new Error("The requested designer is not in the Creative Designer list.");
-    if (column.optionKind === "packagingType" && value && !packagingTypeOptionKeys.has(normalized(String(value)))) throw new Error("The requested packaging type is not in the Packaging Types list.");
+    if (column.typedField === "designer" && value && !options.designerKeys.has(normalized(String(value)))) throw new Error("The requested designer is not in the Creative Designer list.");
+    if (column.optionKind === "packagingType" && value && !options.packagingTypeKeys.has(normalized(String(value)))) throw new Error("The requested packaging type is not in the Packaging Types list.");
     if (column.optionKind === "depth") {
-      if (!depthOptionsQuery.data) throw new Error("Depth editing is paused until the shared Depth list loads.");
-      const resolved = resolveDepthText(String(value ?? ""), depthOptionsQuery.data, depthLabels);
+      if (!options.depths) throw new Error("Depth editing is paused until the shared Depth list loads.");
+      const resolved = resolveDepthText(String(value ?? ""), options.depths, options.depthLabels);
       if ("error" in resolved) throw new Error(resolved.error);
       for (let index = 0; index < selectedRows.length; index += 10) {
         await Promise.all(selectedRows.slice(index, index + 10).map(async (row) => {
-          const { error } = await (supabase as any).from("style_tracker_rows").update({ staged_product_depth_id: resolved.id }).eq("id", row.id);
+          const { error } = await supabase.from("style_tracker_rows").update({ staged_product_depth_id: resolved.id }).eq("id", row.id);
           if (error) throw error;
         }));
       }
@@ -922,18 +672,18 @@ export default function StylesPage() {
     const editableRows = selectedRows.filter((row) => !isColdLionDescription(row, column));
     if (!editableRows.length) throw new Error("Description comes from ColdLion for linked lines and cannot be edited here.");
     const editingDescription = column.typedField === "description";
-    if (editingDescription && !sizeOptionsQuery.data) throw new Error("Description editing is paused until the shared Size list loads.");
+    if (editingDescription && !options.sizes) throw new Error("Description editing is paused until the shared Size list loads.");
     const updates = editableRows.map((row) => {
-      const rowValue = editingDescription ? bulkDescriptionValue(value, descriptionOptions, row.description) : value;
+      const rowValue = editingDescription ? bulkDescriptionValue(value, options.description, row.description) : value;
       if (editingDescription) {
-        const error = validateDescriptionSelection(rowValue, descriptionOptions, row.description);
+        const error = validateDescriptionSelection(rowValue, options.description, row.description);
         if (error) throw new Error(`Row ${row.source_row_number ?? row.id}: ${error}`);
       }
       return { row, rowValue };
     });
     for (let index = 0; index < updates.length; index += 10) {
       await Promise.all(updates.slice(index, index + 10).map(async ({ row, rowValue }) => {
-        const { error } = await (supabase as any).from("style_tracker_rows").update(buildUpdate(row, column, rowValue)).eq("id", row.id);
+        const { error } = await supabase.from("style_tracker_rows").update(buildUpdate(row, column, rowValue)).eq("id", row.id);
         if (error) throw error;
       }));
     }

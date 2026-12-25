@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { COPIES, findProblems, renderCopy, rulesModule } from "./sync-shared-copies.mjs";
 
 const copy = { from: "original.js", to: "copy.js" };
@@ -30,6 +30,11 @@ const inRepo = (path) => new URL(`../${path}`, import.meta.url);
 test("every committed copy matches its original", () => {
   const read = (path) => (existsSync(inRepo(path)) ? readFileSync(inRepo(path), "utf8") : null);
   assert.deepEqual(findProblems(COPIES, read), [], "Edit the original, then run: node scripts/sync-shared-copies.mjs");
+});
+
+test("every file in the worker's vendor folder is a generated copy", () => {
+  const listed = COPIES.filter(({ to }) => to.startsWith("apps/worker/vendor/")).map(({ to }) => to.split("/").at(-1));
+  assert.deepEqual(readdirSync(inRepo("apps/worker/vendor")).sort(), listed.sort());
 });
 
 const rulesText = readFileSync(inRepo("supabase/functions/_shared/path-rules.json"), "utf8");

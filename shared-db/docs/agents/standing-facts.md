@@ -211,11 +211,8 @@ have already happened in this repo, more than once.
     #2102; lightweight status path #2715).** A pull request whose changed files are **all** prose
     documents, including standalone `plan_*.md` files, uses the lightweight documentation
     route without full engineering CI or reviewer waits (owner ruling 2026-09-20).
-    It receives the required
-    `Migration guarded merge authorization` status from
-    `.github/workflows/documents-only-merge-authorization.yml` without dispatching the database
-    guarded-merge workflow or consuming a slot from the small external **database reviewer pool**
-    that exists for migrations.
+    No separate merge status exists: the three required checks report success by themselves.
+    The workflow that published one was removed under #8191, because nothing read it.
     PR #2034 — a two-file documentation change — spent two reviewer draws, two dead-reviewer
     replacements and three full review runs, and PR #2070 repeated the shape. That capacity belongs
     to migrations.
@@ -233,26 +230,8 @@ have already happened in this repo, more than once.
 
     Enforced, not documented: `scripts/lib/documents-only-change.mjs` is the single deterministic
     classifier, listing the rulebook exclusions explicitly and failing closed whenever the
-    changed-file list is empty, unreadable or absent. The required-status adapter
-    `scripts/check-documents-only-merge-authorization.mjs` also permits narrow
-    declarative routing pointers in AGENTS, task-router, and skill files. It inspects the actual
-    changed hunks and accepts only link-only list/table rows whose labels literally name the local
-    Markdown target; free-form or behavior-changing instructions stay on the guarded code path. An
-    ordinary mixed/code pull request gets a separate, green `Not applicable` diagnostic (and a green
-    job) that directs it to guarded code checks without competing for the required context (#2838:
-    a routine red trained everyone to ignore this check). Red on that diagnostic now means a genuine
-    refusal: a moved head, a production freeze, or an unreadable comparison. If the same commit already carries this workflow's lightweight success, or
-    if its base is retargeted, the command explicitly revokes that required status before guarded
-    checks re-authorize the new comparison. Thus an unreadable,
-    over-ceiling, retargeted, or non-prose comparison cannot strand an absent or stale-green result. The
-    lightweight workflow is restricted to `main`, independently proves the protected base repository
-    and branch before checkout, checks out only that trusted base, classifies the complete pull-request
-    file list, then reclassifies an immutable
-    exact base-to-head comparison (refusing GitHub's file ceiling) and rechecks the live PR
-    while holding only the global coordination mutex and proving the production ref absent before
-    it writes success. This repository-maintenance command never claims an author or reviewer lane,
-    never acquires preview, merge, or production, and emits no structural lifecycle event. Unknown or
-    non-document changes receive no status from that path. `scripts/check-exact-head-approval.mjs`
+    changed-file list is empty, unreadable or absent.
+    `scripts/check-exact-head-approval.mjs`
     — the gate the guarded merge waits on — uses the classifier to skip the reviewer requirement, and
     `--assign-reviewer` (retired by #5409) in `scripts/manage-migration-coordination.mjs` refuses to draw for such a
     pull request. `scripts/lib/documents-only-change.test.mjs` fails if the classifier exempts a

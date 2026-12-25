@@ -96,6 +96,13 @@ The installer reads `popdam-agent.ini` (template: `scripts/windows-agent/popdam-
 4. Run the installer elevated with `/S /UPGRADE`. Exit code 0 means every file was replaced.
 5. Start the service or task. Check that Settings shows the new Node version and no "Installer needed" badge.
 
+Learned from the December 25, 2026 run (Node 20 to 24, about one minute of downtime):
+
+- Check for a running TIFF scan first (Settings → File Health → TIFF Compression). It can take 90 minutes, and a restart loses it.
+- The lease controller runs from the same `node.exe`. End it after `idle_receipt` and before the installer, or the file is in use.
+- Start the installer detached from an SSH session, so a dropped connection cannot cut it off.
+- Until the lease expires the agent also postpones code updates; it takes the next one at its following check.
+
 Rollback: stop the agent, put the copied folder back, start the agent.
 
 ### Option B: Manual install with scripts
@@ -394,3 +401,12 @@ Real samples are not in the repo; to test against them set `FAMA_SAMPLE_TXT` /
 `LMS_SAMPLE_TXT` to extracted text files. Live-verified 2026-11-24 11:44 PM EST on agent
 0.17.0.225 (both samples → `done`, values copied into `core.factory_approval`).
 Open hardening plan (retry vs fail, bounded download, parser fallbacks): [issues #1341/#1346 plan](plans/issue-1341-1346-factory-approval-form-reader.md) — read its STATUS first.
+
+## 12. TIFF compression (Settings → TIFF Hygiene)
+
+`src/tiff-lossless.ts` deflates the stored image bytes of an uncompressed TIFF and copies everything else as it is. It never decodes colours, so colour space, bit depth, colour profile, spot and alpha channels, Photoshop layers, resolution and metadata stay the same. Do not go back to an image library or ImageMagick for the rewrite: both drop some of that (#2318).
+
+- **Left unchanged:** a file that cannot be carried over in full is not touched. The job shows as Failed with "Left unchanged:" and the reason, for example an already compressed file, BigTIFF, camera raw data, a content signature or data outside the TIFF structure.
+- **Checks before the original goes:** the stored bytes and tags of both files are compared (`verifyTiffLossless`), then the image library opens both and must see the same pages, colours and values. After the swap, the installed file is compared with the kept original again. Only then is the `.popdam_backup` file deleted. Any difference puts the original back.
+- **Record of replaced files:** Clear keeps the rows of compressed files (`new_file_size` is set) and of a running job. Before the fix it erased them, so older runs have no record.
+- **Files changed before the fix:** output of the old code can be recognised by a resolution of exactly 13316915/524288 (25.4 dpi) next to deflate compression with predictor 2.

@@ -168,7 +168,7 @@ A change here alters the Windows agent's runtime fingerprint, so that release re
 
 ## 10. Generated Copies of Shared Rules
 
-**In**: files whose first line starts with `// GENERATED from`, in `packages/agent-common/src/`, `packages/path-filters/` and `supabase/functions/_shared/`
+**In**: files whose first line starts with `// GENERATED from`, in `apps/worker/vendor/`, `apps/worker/src/`, `packages/agent-common/src/`, `packages/path-filters/` and `supabase/functions/_shared/`
 
 **What it looks like**: Copy-paste code that should be deduplicated.
 

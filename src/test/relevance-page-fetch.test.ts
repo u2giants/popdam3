@@ -72,8 +72,8 @@ function installClient(routes: {
   const client = createClient("https://example.supabase.co", "test-key", {
     global: { fetch: fetchMock }, auth: { persistSession: false, autoRefreshToken: false },
   });
-  mocks.rpc.mockImplementation((...args: unknown[]) => (client.rpc as any)(...args));
-  mocks.from.mockImplementation((...args: unknown[]) => (client.from as any)(...args));
+  mocks.rpc.mockImplementation((...args: unknown[]) => Reflect.apply(client.rpc, client, args));
+  mocks.from.mockImplementation((...args: unknown[]) => Reflect.apply(client.from, client, args));
   return { requests };
 }
 

@@ -1,7 +1,8 @@
 import { workflowCellValue, normalizeWorkflowEditValue } from "@/lib/master-data-workflow";
 import { supabase } from "@/integrations/supabase/client";
+import { toJson } from "@/lib/database-types";
 import { normalizeStyleTrackerValue } from "@/lib/style-tracker-candidates";
-import { type FieldKey, type RowData, type StyleRow, type SheetColumn, type PickerOption, type DescriptionParts, type DescriptionEditorOptions, type AuditLogEntry } from "./types";
+import { type FieldKey, type RowData, type StyleRow, type StyleRowUpdate, type SheetColumn, type PickerOption, type DescriptionParts, type DescriptionEditorOptions, type AuditLogEntry } from "./types";
 import { APPROVED_LICENSOR_PROPERTY_OPTIONS, SIZE_AT_END_RE, configs } from "./columns";
 
 export function valueFor(row: StyleRow | undefined, column: SheetColumn) {
@@ -114,18 +115,18 @@ export function isUserCreatedRow(row: Pick<StyleRow, "row_data"> | undefined) {
   return row?.row_data?.origin === "user_added";
 }
 
-export function buildUpdate(row: StyleRow, column: SheetColumn, value: unknown): Partial<StyleRow> & { row_data: RowData } {
+export function buildUpdate(row: StyleRow, column: SheetColumn, value: unknown): StyleRowUpdate & { row_data: RowData } {
   if (column.typedField === "license_status") throw new Error("License Status is calculated from the current workflow and cannot be edited.");
   const nextValue = normalizeWorkflowEditValue(value, column);
   if (column.optionKind === "customer") {
     const rowData = { ...(row.row_data ?? {}) };
     delete rowData[column.letter];
     if (column.legacyKey) delete rowData[column.legacyKey];
-    return { row_data: rowData, customer_id: nextValue == null ? null : String(nextValue), customer: null };
+    return { row_data: toJson(rowData), customer_id: nextValue == null ? null : String(nextValue), customer: null };
   }
   const rowData = { ...(row.row_data ?? {}), [column.letter]: nextValue };
   if (column.legacyKey) rowData[column.legacyKey] = nextValue;
-  const payload: Partial<StyleRow> & { row_data: RowData } = { row_data: rowData };
+  const payload: StyleRowUpdate & { row_data: RowData } = { row_data: toJson(rowData) };
   if (column.typedField) (payload[column.typedField] as unknown) = nextValue;
   return payload;
 }
@@ -241,7 +242,7 @@ export function compactStringOptions(values: Iterable<string | null | undefined>
 }
 
 export async function fetchPropertyOptions() {
-  const { data, error } = await (supabase as any)
+  const { data, error } = await supabase
     .schema("core")
     .from("property")
     .select("id, name, licensor:licensor_id(name)")
@@ -259,7 +260,7 @@ export async function fetchPropertyOptions() {
 }
 
 export async function fetchSizeOptions() {
-  const { data, error } = await (supabase as any)
+  const { data, error } = await supabase
     .schema("api")
     .rpc("product_size_list");
   if (error) throw error;
