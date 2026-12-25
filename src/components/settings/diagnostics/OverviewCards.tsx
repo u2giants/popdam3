@@ -264,6 +264,8 @@ export function RenderJobStats() {
         supabase.from("render_queue").select("id", { count: "exact", head: true }).eq("status", "completed").gte("completed_at", minus24h),
         supabase.from("render_queue").select("id", { count: "exact", head: true }).eq("status", "failed").gte("completed_at", minus24h),
       ]);
+      const failed = pendingRes.error ?? completed24hRes.error ?? failed24hRes.error;
+      if (failed) throw failed;
       return {
         pending: pendingRes.count ?? 0,
         completed24h: completed24hRes.count ?? 0,
@@ -298,17 +300,17 @@ export function RenderJobStats() {
           <div className="flex items-center gap-2">
             <Clock className="h-4 w-4 text-[hsl(var(--info))]" />
             <span className="text-muted-foreground">Pending:</span>
-            <span className="font-semibold text-foreground">{(stats?.pending ?? 0).toLocaleString()}</span>
+            <span className="font-semibold text-foreground">{stats?.pending.toLocaleString() ?? "—"}</span>
           </div>
           <div className="flex items-center gap-2">
             <CheckCircle2 className="h-4 w-4 text-[hsl(var(--success))]" />
             <span className="text-muted-foreground">Completed (24h):</span>
-            <span className="font-semibold text-foreground">{(stats?.completed24h ?? 0).toLocaleString()}</span>
+            <span className="font-semibold text-foreground">{stats?.completed24h.toLocaleString() ?? "—"}</span>
           </div>
           <div className="flex items-center gap-2">
             <XCircle className={`h-4 w-4 ${(stats?.failed24h ?? 0) > 0 ? "text-destructive" : "text-muted-foreground"}`} />
             <span className="text-muted-foreground">Failed (24h):</span>
-            <span className={`font-semibold ${(stats?.failed24h ?? 0) > 0 ? "text-destructive" : "text-foreground"}`}>{(stats?.failed24h ?? 0).toLocaleString()}</span>
+            <span className={`font-semibold ${(stats?.failed24h ?? 0) > 0 ? "text-destructive" : "text-foreground"}`}>{stats?.failed24h.toLocaleString() ?? "—"}</span>
           </div>
         </div>
       </CardContent>

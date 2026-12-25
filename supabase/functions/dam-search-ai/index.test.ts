@@ -756,7 +756,7 @@ describe("DAM search embedding availability", () => {
 
   describe("text-meaning leg (#1037 Step 6)", () => {
     const MODEL = "Qwen/Qwen3-Embedding-0.6B@test";
-    const textFetch = (textModel: string | null, textDim = 1024) =>
+    const textFetch = (textModel: string | null, textDim = 1024, extra: Record<string, unknown> = {}) =>
       vi.fn(async (input: URL | RequestInfo, init?: RequestInit) => {
         if (new URL(String(input)).pathname === "/embed-text-batch") {
           const texts = JSON.parse(String(init?.body ?? "{}")).texts as string[];
@@ -764,6 +764,7 @@ describe("DAM search embedding availability", () => {
             ok: true,
             vectors: texts.map(() => Array(768).fill(0)),
             ...(textModel ? { text_model: textModel, text_dim: textDim, text_vectors: texts.map(() => Array(textDim).fill(0.1)) } : {}),
+            ...extra,
           });
         }
         return Response.json({ ok: true, vector: Array(768).fill(0) });
@@ -772,6 +773,8 @@ describe("DAM search embedding availability", () => {
     const mode = (value: string) => {
       state.config.push({ key: "SEARCH_TEXT_LEG_MODE", value }, { key: "SEARCH_TEXT_EMBEDDING_MODEL", value: MODEL });
     };
+    const MISSING_LINE = "text-meaning vector missing for a required variant; failing the search";
+    afterEach(() => vi.restoreAllMocks());
 
     it("mode off sends no text vector", async () => {
       mode("off");
@@ -804,6 +807,47 @@ describe("DAM search embedding availability", () => {
       vi.stubGlobal("fetch", textFetch(null));
       expect((await search("textleg missing phrase")).status).toBe(503);
       expect(searchCalls()).toHaveLength(0);
+    });
+
+    it("mode on logs a service timeout as the missing-vector reason, not the search text", async () => {
+      mode("on");
+      vi.stubGlobal("fetch", textFetch(null, 1024, { text_error: "timeout", took_ms: 3012 }));
+      const error = vi.spyOn(console, "error");
+      expect((await search("textleg timeout phrase")).status).toBe(503);
+      expect(searchCalls()).toHaveLength(0);
+      expect(error).toHaveBeenCalledWith(`${MISSING_LINE} (reason=timeout, took_ms=3012)`);
+      expect(JSON.stringify(error.mock.calls)).not.toContain("textleg timeout phrase");
+    });
+
+    it("mode on logs a service failure as the failed reason", async () => {
+      mode("on");
+      vi.stubGlobal("fetch", textFetch(null, 1024, { text_error: "failed", took_ms: 41 }));
+      const error = vi.spyOn(console, "error");
+      expect((await search("textleg failed phrase")).status).toBe(503);
+      expect(searchCalls()).toHaveLength(0);
+      expect(error).toHaveBeenCalledWith(`${MISSING_LINE} (reason=failed, took_ms=41)`);
+      expect(JSON.stringify(error.mock.calls)).not.toContain("textleg failed phrase");
+    });
+
+    it("mode on with no text_error field logs reason=unknown for an older service", async () => {
+      mode("on");
+      vi.stubGlobal("fetch", textFetch(null));
+      const error = vi.spyOn(console, "error");
+      expect((await search("textleg untagged phrase")).status).toBe(503);
+      expect(searchCalls()).toHaveLength(0);
+      expect(error).toHaveBeenCalledWith(`${MISSING_LINE} (reason=unknown, took_ms=unknown)`);
+      expect(JSON.stringify(error.mock.calls)).not.toContain("textleg untagged phrase");
+    });
+
+    it("mode on with an unrecognised text_error logs reason=unknown and never the raw value", async () => {
+      mode("on");
+      vi.stubGlobal("fetch", textFetch(null, 1024, { text_error: "<script>", took_ms: 7 }));
+      const error = vi.spyOn(console, "error");
+      expect((await search("textleg unknown phrase")).status).toBe(503);
+      expect(searchCalls()).toHaveLength(0);
+      expect(error).toHaveBeenCalledWith(`${MISSING_LINE} (reason=unknown, took_ms=7)`);
+      expect(JSON.stringify(error.mock.calls)).not.toContain("<script>");
+      expect(JSON.stringify(error.mock.calls)).not.toContain("textleg unknown phrase");
     });
 
     it("mode on with a wrong-size text vector returns 503", async () => {

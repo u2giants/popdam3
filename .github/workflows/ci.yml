@@ -148,6 +148,12 @@ jobs:
       - name: Every test file has a runner
         run: node scripts/check-test-runners.mjs
 
+      # Advisory (#2054): shows new cases in the log and never fails the job.
+      - name: Dropped database errors
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: node scripts/check-dropped-db-errors.mjs
+
       - name: Node tests
         if: ${{ !cancelled() }}
         env:

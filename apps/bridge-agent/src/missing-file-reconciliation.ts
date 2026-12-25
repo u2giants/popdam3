@@ -21,6 +21,10 @@
  *  - the missing share stays under a ceiling, so a half-mounted volume cannot
  *    empty the catalog.
  * Retirement is a soft delete; a file that returns revives its record.
+ *
+ * A record already marked "no longer on the NAS" was sent before and had no
+ * surviving copy. It is sent again only when the caller asks for the daily
+ * recheck (#2200); newly missing records are sent on every scan.
  */
 import { resolveUnderRoot } from "./common/path-containment.js";
 
@@ -57,6 +61,8 @@ export interface ReconcileOptions {
   minMissingAllowance?: number;
   retireBatchSize?: number;
   statConcurrency?: number;
+  /** Also send records already marked missing, in case a copy has turned up since (#2200). */
+  recheckMarked?: boolean;
 }
 
 export interface ReconcileResult {
@@ -68,6 +74,9 @@ export interface ReconcileResult {
   flagged: number;
   /** "No longer on the NAS" marks cleared because the walk saw the file again. */
   cleared_missing_flags: number;
+  /** Missing records already marked by an earlier scan: left for the daily recheck, or sent in it (#2200). */
+  marked_skipped: number;
+  marked_rechecked: number;
   refused?: "skipped_dirs" | "root_unreadable" | "too_many_missing" | "aborted" | "retire_failed";
   /** With refused="retire_failed": why the cloud stopped accepting retirements. */
   retire_error?: string;
@@ -88,7 +97,7 @@ async function rootsReadable(roots: string[], readdir: ReconcileDeps["readdir"])
 }
 
 export async function reconcileMissingFiles(options: ReconcileOptions, deps: ReconcileDeps): Promise<ReconcileResult> {
-  const result: ReconcileResult = { live_under_roots: 0, missing: 0, retired: 0, kept: 0, flagged: 0, cleared_missing_flags: 0 };
+  const result: ReconcileResult = { live_under_roots: 0, missing: 0, retired: 0, kept: 0, flagged: 0, cleared_missing_flags: 0, marked_skipped: 0, marked_rechecked: 0 };
   if (options.skippedDirsTruncated) return { ...result, refused: "skipped_dirs" };
   const skipped = options.skippedDirs.map((d) => d.replace(/^\/+|\/+$/g, "")).filter(Boolean);
 
@@ -101,7 +110,8 @@ export async function reconcileMissingFiles(options: ReconcileOptions, deps: Rec
   for (const p of options.seenPaths) seenFolded.add(fold(p));
 
   const concurrency = options.statConcurrency ?? 8;
-  const missing: Array<{ asset_id: string; confirmed_absent_path: string }> = [];
+  const newlyMissing: Array<{ asset_id: string; confirmed_absent_path: string }> = [];
+  const markedMissing: Array<{ asset_id: string; confirmed_absent_path: string }> = [];
   // Records marked "no longer on the NAS" whose file the walk saw again —
   // the mark is cleared on this pass (#1198). An unchanged return never
   // reaches ingest, so this is the only place that can clear it.
@@ -110,7 +120,7 @@ export async function reconcileMissingFiles(options: ReconcileOptions, deps: Rec
   do {
     if (deps.shouldAbort?.()) return { ...result, refused: "aborted" };
     const page = await deps.listLivePaths(afterId);
-    const toCheck: Array<{ id: string; relative_path: string; fullPath: string }> = [];
+    const toCheck: Array<LiveAssetPath & { fullPath: string }> = [];
     for (const asset of page.assets) {
       if (!asset.relative_path) continue;
       let fullPath: string;
@@ -134,7 +144,7 @@ export async function reconcileMissingFiles(options: ReconcileOptions, deps: Rec
           await deps.stat(asset.fullPath);
         } catch (e) {
           if ((e as NodeJS.ErrnoException).code === "ENOENT") {
-            missing.push({ asset_id: asset.id, confirmed_absent_path: asset.relative_path });
+            (asset.file_missing_at ? markedMissing : newlyMissing).push({ asset_id: asset.id, confirmed_absent_path: asset.relative_path });
           }
         }
       }));
@@ -155,26 +165,33 @@ export async function reconcileMissingFiles(options: ReconcileOptions, deps: Rec
     }
   }
 
-  result.missing = missing.length;
-  if (missing.length === 0) return result;
+  // The ceiling below counts marked and new records together.
+  result.missing = newlyMissing.length + markedMissing.length;
+  if (result.missing === 0) return result;
 
   const ceiling = Math.max(
     options.minMissingAllowance ?? 200,
     Math.floor(result.live_under_roots * (options.maxMissingFraction ?? 0.2)),
   );
-  if (missing.length > ceiling) return { ...result, refused: "too_many_missing" };
+  if (result.missing > ceiling) return { ...result, refused: "too_many_missing" };
   if (!await rootsReadable(roots, deps.readdir)) return { ...result, refused: "root_unreadable" };
+
+  // New losses go first, so a failure while rechecking old ones cannot hold them back.
+  const toSend = options.recheckMarked ? [...newlyMissing, ...markedMissing] : newlyMissing;
+  if (!options.recheckMarked) result.marked_skipped = markedMissing.length;
 
   // A failed batch (the soft delete fires heavy search-index triggers and can
   // hit the statement timeout) stops the run but keeps the count of what was
   // already retired; the next scan picks up the rest.
   const batchSize = options.retireBatchSize ?? 25;
-  // A later batch must never supply proof of a move for an earlier one.
-  const scanMissingIds = missing.length > batchSize ? missing.map((item) => item.asset_id) : [];
-  for (let i = 0; i < missing.length; i += batchSize) {
+  // A later batch must never supply proof of a move for an earlier one. Marked
+  // records need no naming: the cloud never accepts a marked record as proof.
+  const scanMissingIds = toSend.length > batchSize ? newlyMissing.map((item) => item.asset_id) : [];
+  for (let i = 0; i < toSend.length; i += batchSize) {
     if (deps.shouldAbort?.()) return { ...result, refused: "aborted" };
     try {
-      const { retired, kept, flagged, error } = await deps.retire(missing.slice(i, i + batchSize), [], scanMissingIds);
+      const { retired, kept, flagged, error } = await deps.retire(toSend.slice(i, i + batchSize), [], scanMissingIds);
+      result.marked_rechecked += Math.max(0, Math.min(i + batchSize, toSend.length) - Math.max(i, newlyMissing.length));
       result.retired += retired;
       result.kept += kept ?? 0;
       result.flagged += flagged ?? 0;
