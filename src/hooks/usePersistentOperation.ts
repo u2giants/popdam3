@@ -6,6 +6,7 @@ import { useIsAdmin } from "./useIsAdmin";
 import {
   bulkOperationsQuery, isBusy, POLL_IDLE_MS, pollInterval, useSaveBulkOperation, type BulkOperations,
 } from "./useBulkOperations";
+import { canResumeFrom } from "../../supabase/functions/_shared/operation-policy.js";
 
 /**
  * Server-side persistent operation hook.
@@ -53,34 +54,6 @@ export interface OperationState {
 export const STATUS_CHECK_FAILED_MESSAGE = "Could not check this job's status. Nothing was changed. Please try again.";
 
 const IDLE: OperationState = { status: "idle" };
-const AI_CURSOR_RE = /^ai1:\d+:[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const UUID_CURSOR_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const POPSG_CONSENSUS_CURSOR_RE = /^consensus:[A-Za-z0-9_-]+$/;
-
-export function isResumableOperationCursor(operationKey: string, cursor: unknown): boolean {
-  const isAiTagOperation = operationKey === "ai-tag-untagged" || operationKey === "ai-tag-all" || operationKey === "ai-tag-groups";
-  // Cursor 0 is the start of a run (e.g. stopped during its first provider
-  // batch, whose saved job must be resumed, not dropped); any other number is a
-  // legacy offset.
-  if (isAiTagOperation) return cursor === 0 || (typeof cursor === "string" && AI_CURSOR_RE.test(cursor));
-  // Style Group profiling keysets by style_groups.id — a bare UUID cursor.
-  if (operationKey === "ai-tag-group-profiles") {
-    return cursor === 0 || (typeof cursor === "string" && UUID_CURSOR_RE.test(cursor));
-  }
-  // Fill-missing-licensing reprocessing keysets by assets.id; resume keeps its params.
-  if (operationKey === "reprocess-metadata" && typeof cursor === "string") return UUID_CURSOR_RE.test(cursor);
-  // Image-embed backfill keysets its stale-asset enumeration by assets.id.
-  if (operationKey === "rebuild-image-vectors" && typeof cursor === "string") return UUID_CURSOR_RE.test(cursor);
-  // ERP enrichment and classification both use item UUID keyset checkpoints.
-  if ((operationKey === "erp-enrichment" || operationKey === "erp-classify") && typeof cursor === "string") {
-    return UUID_CURSOR_RE.test(cursor);
-  }
-  if (operationKey === "tag-popsg-files") {
-    return typeof cursor === "string"
-      && (UUID_CURSOR_RE.test(cursor) || POPSG_CONSENSUS_CURSOR_RE.test(cursor));
-  }
-  return typeof cursor === "number" && Number.isFinite(cursor) && cursor >= 0;
-}
 
 export function usePersistentOperation(operationKey: string) {
   const { isAdmin, isLoading: isAdminLoading } = useIsAdmin();
@@ -138,7 +111,7 @@ export function usePersistentOperation(operationKey: string) {
       const shouldResume =
         options?.forceRestart !== true &&
         (state.status === "interrupted" || state.status === "failed") &&
-        isResumableOperationCursor(operationKey, state.cursor);
+        canResumeFrom(operationKey, state.cursor, state.params);
 
       const now = new Date().toISOString();
       const running: OperationState = {
@@ -172,7 +145,7 @@ export function usePersistentOperation(operationKey: string) {
       const shouldResume =
         options?.forceRestart !== true &&
         (state.status === "interrupted" || state.status === "failed") &&
-        isResumableOperationCursor(operationKey, state.cursor);
+        canResumeFrom(operationKey, state.cursor, state.params);
 
       const now = new Date().toISOString();
       const queued: OperationState = {
