@@ -106,6 +106,18 @@ export async function saveAcceptedAcknowledgement(
   if (result.saved) retainBoundAcknowledgement(ack);
   return result;
 }
+async function readOperation(opKey: string): Promise<OpState | null> {
+  const { data, error } = await db().from("admin_config").select("value").eq("key", CONFIG_KEY).maybeSingle();
+  if (error) throw new Error("Accepted acknowledgement read failed");
+  return (data?.value as Record<string, OpState> | undefined)?.[opKey] ?? null;
+}
+/** Last chance before this process ends: a provider accepted this paid work and only this process knows its ID. */
+export async function saveHeldAcknowledgements(): Promise<void> {
+  for (const [opKey, ack] of [...acceptedAcknowledgements]) {
+    const { saved, reason } = await saveAcceptedAcknowledgement(ack, (fn, params) => db().rpc(fn, params), () => readOperation(opKey));
+    logger[saved ? "info" : "error"]("worker: held provider acknowledgement at exit", { opKey, saved, reason });
+  }
+}
 const submissionLeaseRetryAfter = new Map<string, number>();
 // Pre-POST local failures while this worker holds a live receipt (count only
 // for logging). The receipt is never discarded for these: nothing was sent, so
@@ -613,11 +625,7 @@ async function saveAcceptedSubmission(run: OperationRun, claimed: ClaimedSubmiss
   };
   const savedAcknowledgement = await saveAcceptedAcknowledgement(acknowledgement,
     (fn, params) => db().rpc(fn, params),
-    async () => {
-      const { data, error } = await db().from("admin_config").select("value").eq("key", CONFIG_KEY).maybeSingle();
-      if (error) throw new Error("Accepted acknowledgement read failed");
-      return (data?.value as Record<string, OpState> | undefined)?.[opKey] ?? null;
-    });
+    () => readOperation(opKey));
   if (!savedAcknowledgement.saved) {
     logger.error("tick: accepted provider acknowledgement remains held in memory; no new submission is authorized", { attempts: acknowledgement.attempts, reason: savedAcknowledgement.reason });
     return;

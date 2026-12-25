@@ -87,8 +87,8 @@ test("a due interruption resumes at its revision and runs in the same round", as
       status: "running", auto_resume_attempts: 10, last_auto_resume_at: iso(), updated_at: iso(), dropped: ["next_auto_resume_at"],
     },
   }, `${CLEANUP_CALL} from start`, {
-    save: CLEANUP, guard: "if running", set: {
-      status: "failed", interruption_reason_code: "unknown", error: "boom", last_successful_cursor: 4, state_revision: 3, progress: cleanupProgress(0),
+    save: CLEANUP, guard: "if running, rev 4", set: {
+      status: "failed", interruption_reason_code: "unknown", error: "boom", last_successful_cursor: 4, progress: cleanupProgress(0),
     },
   }]);
 });
@@ -128,8 +128,8 @@ test("a refused yield leaves tagging alone and still promotes and runs unrelated
   }, {
     save: "op-queued", guard: "rev 3", set: { status: "running", started_at: iso(), updated_at: iso() },
   }, {
-    save: "op-queued", guard: "if running", set: {
-      status: "failed", interruption_reason_code: "unknown", error: "Unknown operation: op-queued", last_successful_cursor: 0, state_revision: 3,
+    save: "op-queued", guard: "if running, rev 4", set: {
+      status: "failed", interruption_reason_code: "unknown", error: "Unknown operation: op-queued", last_successful_cursor: 0,
       progress: { ok: false, done: false, error: "Unknown operation: op-queued" },
     },
   }]);
@@ -263,17 +263,17 @@ test("batches save after each page and completion is a separate last save", asyn
   const pages = [cleaned(false, "a"), cleaned(false, null), cleaned(true, null)];
   w.rpc[CLEANUP_CALL] = () => pages.shift();
   assert.deepEqual(await round(w), ["load", `${CLEANUP_CALL} from start`, {
-    save: CLEANUP, guard: "if running", set: {
+    save: CLEANUP, guard: "if running, rev 3", set: {
       cursor: "a", last_successful_cursor: "a", progress: cleanupProgress(1), updated_at: iso(),
       dropped: ["error", "interruption_reason_code", "retry_page_size", "last_stage"],
     },
   }, `${CLEANUP_CALL} from a`, {
-    save: CLEANUP, guard: "if running", set: { progress: cleanupProgress(2), state_revision: 3 },
+    save: CLEANUP, guard: "if running, rev 4", set: { progress: cleanupProgress(2) },
   }, `${CLEANUP_CALL} from a`, {
-    save: CLEANUP, guard: "if running", set: { progress: cleanupProgress(3), state_revision: 3 },
+    save: CLEANUP, guard: "if running, rev 5", set: { progress: cleanupProgress(3) },
   }, {
-    save: CLEANUP, guard: "if running", set: {
-      status: "completed", state_revision: 3,
+    save: CLEANUP, guard: "if running, rev 6", set: {
+      status: "completed",
       result_message: "Cleaned 3 mega-groups: 0 tags deleted, 0 characters removed, 0 assets metadata cleared",
     },
   }]);
@@ -285,7 +285,7 @@ test("a numeric cursor with no next page advances by one, and a missing run id i
   w.rpc[CLEANUP_CALL] = () => cleaned(true, null);
   const trace = await round(w);
   assert.deepEqual(trace[2], {
-    save: CLEANUP, guard: "if running", set: { run_id: "i", cursor: 7, last_successful_cursor: 7, progress: cleanupProgress(1), updated_at: iso() },
+    save: CLEANUP, guard: "if running, rev 3", set: { run_id: "i", cursor: 7, last_successful_cursor: 7, progress: cleanupProgress(1), updated_at: iso() },
   });
   assert.equal(w.ops[CLEANUP].status, "completed");
 });
@@ -315,8 +315,9 @@ test("a stop seen at the tenth-batch check ends the turn; a failed check does no
   w.rpc[CLEANUP_CALL] = () => cleaned(false, null);
   w.afterSave = (key) => { if (++saves === 10) w.ops[key].status = "interrupted"; };
   const trace = await round(w);
-  // The tenth save already reads back as stopped, so the turn ends right there.
-  assert.equal(trace.length, 21);
+  // The tenth save was applied before the stop; the check that follows it ends the turn.
+  assert.equal(trace.length, 22);
+  assert.equal(trace.at(-1), "load");
   assert.equal(w.ops[CLEANUP].status, "interrupted");
 });
 
@@ -333,7 +334,7 @@ test("a failed batch is interrupted with a retry time when temporary and failed 
   const w = world(t, { [CLEANUP]: op({ cursor: "a", auto_resume_attempts: 2, retry_page_size: 5 }) });
   w.rpc[CLEANUP_CALL] = () => dbError("canceling statement due to statement timeout");
   const expected = (status: string, reason: string, error: string) => ({
-    save: CLEANUP, guard: "if running", set: {
+    save: CLEANUP, guard: "if running, rev 3", set: {
       status, interruption_reason_code: reason, error, last_successful_cursor: "a", progress: cleanupProgress(0), updated_at: iso(),
     } as Record<string, unknown>,
   });
@@ -371,7 +372,7 @@ test("a failed rebuild saves first and then records its outcome", async (t) => {
 test("the automatic stop fails the run before the ordinary failure path", async (t) => {
   const w = world(t, { "op-unknown": op({ progress: { failed: 45, tagged: 5 } }) });
   assert.deepEqual(await round(w), ["load", {
-    save: "op-unknown", guard: "if running", set: {
+    save: "op-unknown", guard: "if running, rev 3", set: {
       status: "failed", interruption_reason_code: "repeated_failure",
       error: "Auto-stopped: Failure rate 90% (45 failed out of 50 processed)", updated_at: iso(),
       progress: { failed: 45, tagged: 5, ok: false, done: false, error: "Unknown operation: op-unknown" },
@@ -383,7 +384,7 @@ test("a handler that throws is interrupted when temporary and failed otherwise, 
   const w = tagging(t, { [TAG]: tagOp({ progress: { tagged: 4 } }) });
   w.tables.assets = () => dbError("statement timeout");
   assert.deepEqual(await round(w), ["load", {
-    save: TAG, guard: "if running", set: {
+    save: TAG, guard: "if running, rev 3", set: {
       status: "interrupted", interruption_reason_code: "statement_timeout", error: "Asset reload failed before submission: statement timeout",
       last_successful_cursor: 0, next_auto_resume_at: iso(15_000), updated_at: iso(),
     },
@@ -391,7 +392,7 @@ test("a handler that throws is interrupted when temporary and failed otherwise, 
   w.ops[TAG] = tagOp({ progress: { tagged: 4 } });
   w.tables.assets = () => dbError("boom");
   assert.deepEqual(await round(w), ["load", {
-    save: TAG, guard: "if running", set: {
+    save: TAG, guard: "if running, rev 3", set: {
       status: "failed", interruption_reason_code: "unknown", error: "Asset reload failed before submission: boom", last_successful_cursor: 0, updated_at: iso(),
     },
   }]);
@@ -401,7 +402,7 @@ test("waiting on outside work ends the turn after one saved batch", async (t) =>
   const w = world(t, { "rich-pdf-extract": op({ cursor: 5 }) });
   w.configs.RICH_PDF_PENDING_BATCH = { batch_id: "pdf-1", submitted_at: iso(-1_000), last_checked_at: iso(-1_000), cursor_after: 6, items: [{ asset_id: ASSET }] };
   assert.deepEqual(await round(w), ["load", {
-    save: "rich-pdf-extract", guard: "if running", set: {
+    save: "rich-pdf-extract", guard: "if running, rev 3", set: {
       progress: { ok: true, done: false, processed: 0, batch_id: "pdf-1", batch_waiting: 1, nextOffset: 5 }, last_successful_cursor: 5, updated_at: iso(),
     },
   }]);
@@ -415,7 +416,7 @@ test("a paid batch is prepared, claimed, sent once, saved, polled and cleared in
   const w = tagging(t, { [TAG]: tagOp() });
   w.provider = (method) => method === "POST" ? { body: { id: "batch-1", status: "validating" } } : { body: { id: "batch-1", status: "failed" } };
   assert.deepEqual(await round(w), ["load", {
-    save: TAG, guard: "if running", set: {
+    save: TAG, guard: "if running, rev 3", set: {
       progress: noTagProgress, last_stage: "state_persist", last_successful_cursor: 0, updated_at: iso(),
       external_job: {
         version: 1, provider: "openrouter", phase: "prepared", model: BATCH_MODEL, provider_pin: null, output_method: "json_schema",
