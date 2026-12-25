@@ -1,12 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { useAdminApi } from "@/hooks/useAdminApi";
-import { isResumableOperationCursor, usePersistentOperation } from "@/hooks/usePersistentOperation";
+import { usePersistentOperation } from "@/hooks/usePersistentOperation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Sparkles, RefreshCw, Loader2, XCircle, Share2, Layers } from "lucide-react";
 import type { RequestOpFn } from "./types";
+import { canResumeFrom } from "../../../../supabase/functions/_shared/operation-policy.js";
 import { OP_NAMES, operationReasonLabel, timeAgo } from "./types";
 import { formatDuration, formatEta, calcRate } from "./progress-utils";
 import type { OperationState } from "@/hooks/usePersistentOperation";
@@ -31,8 +32,8 @@ export function TaggingProgress({ opKey, op }: { opKey: string; op: ReturnType<t
   const rate = calcRate(done, elapsedMs);
 
   const label = OP_NAMES[opKey] || opKey;
-  const canResume = (s.status === "failed" || s.status === "interrupted") && isResumableOperationCursor(opKey, s.cursor);
-  const hasLegacyOffset = (s.status === "failed" || s.status === "interrupted") && typeof s.cursor === "number" && s.cursor > 0;
+  const canResume = (s.status === "failed" || s.status === "interrupted") && canResumeFrom(opKey, s.cursor, s.params);
+  const hasLegacyOffset = !canResume && (s.status === "failed" || s.status === "interrupted") && typeof s.cursor === "number" && s.cursor > 0;
 
   return (
     <div className="space-y-2 rounded-md border border-border/50 p-3">
@@ -166,7 +167,7 @@ function GroupProfileProgress({ op }: { op: ReturnType<typeof usePersistentOpera
   const elapsedMs = s.started_at ? endTime - new Date(s.started_at).getTime() : 0;
   const rate = calcRate(done, elapsedMs);
   const canResume = (s.status === "failed" || s.status === "interrupted")
-    && isResumableOperationCursor("ai-tag-group-profiles", s.cursor);
+    && canResumeFrom("ai-tag-group-profiles", s.cursor, s.params);
 
   return (
     <div className="space-y-2 rounded-md border border-border/50 p-3">

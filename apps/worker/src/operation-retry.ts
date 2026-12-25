@@ -1,6 +1,4 @@
-import { isAiTagCursor } from "./ai-tag-cursor.js";
-
-const UUID_CURSOR_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+import { canResumeFrom, OPERATIONS } from "../../../supabase/functions/_shared/operation-policy.js";
 
 const AUTO_RESUME_DELAYS_MS = [15_000, 30_000, 60_000, 120_000, 300_000] as const;
 const TRANSIENT_REASONS = new Set([
@@ -18,23 +16,10 @@ export function isTransientInterruption(reason?: string): boolean {
   return reason !== undefined && TRANSIENT_REASONS.has(reason);
 }
 
-export function isValidAutoResumeCursor(opKey: string, cursor: unknown): boolean {
-  if (typeof cursor === "number") return Number.isFinite(cursor) && cursor >= 0;
-  if (opKey === "ai-tag-untagged" || opKey === "ai-tag-new" || opKey === "ai-tag-all" || opKey === "ai-tag-groups" || opKey === "ai-tag-parallel") {
-    return isAiTagCursor(cursor);
-  }
-  // Style Group profiling keysets by style_groups.id, so its resumable cursor is a
-  // bare UUID. Without this the op cannot auto-resume after a Railway restart.
-  // reprocess-metadata in fill-missing-licensing mode keysets by assets.id.
-  // backfill-sku-names keysets by assets.id as well.
-  // rebuild-image-vectors keysets its stale-asset enumeration by assets.id too.
-  // erp-enrichment apply mode keysets by the canonical PLM item id (#630): without
-  // this entry its statement-timeout interruptions schedule an auto-resume that
-  // can never fire, and the op stays interrupted indefinitely.
-  if (opKey === "ai-tag-group-profiles" || opKey === "shorten-item-descriptions" || opKey === "reprocess-metadata" || opKey === "backfill-sku-names" || opKey === "rebuild-image-vectors" || opKey === "erp-enrichment" || opKey === "erp-classify" || opKey === "ai-tag-popsg") {
-    return typeof cursor === "string" && UUID_CURSOR_RE.test(cursor);
-  }
-  return false;
+/** Whether the worker continues an interrupted run by itself; the browser uses the same canResumeFrom. */
+export function isValidAutoResumeCursor(opKey: string, cursor: unknown, params?: Record<string, unknown>): boolean {
+  if (typeof cursor === "string" && OPERATIONS[opKey]?.resume) return false;
+  return canResumeFrom(opKey, cursor, params);
 }
 
 export function getAutoResumeDelayMs(attempts: number, random = Math.random): number {

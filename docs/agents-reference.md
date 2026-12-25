@@ -196,7 +196,7 @@ Files outside project-owned areas that were intentionally modified:
 
 | Task | Files to touch | Files NOT to touch |
 |------|---------------|-------------------|
-| Add/fix admin UI bulk operation | `src/components/settings/diagnostics/`, `apps/worker/src/handlers/`, `apps/worker/src/operation-dispatch.ts`, `supabase/functions/_shared/operation-constants.ts` | — |
+| Add/fix admin UI bulk operation | `src/components/settings/diagnostics/`, `apps/worker/src/handlers/`, `apps/worker/src/operation-dispatch.ts`, `supabase/functions/_shared/operation-policy.js` (steps: `docs/BULK_JOBS.md`) | — |
 | Add/fix edge function route | `supabase/functions/admin-api/index.ts` or `agent-api/index.ts`, `supabase/functions/_shared/admin-handlers/` | `src/integrations/supabase/types.ts` (auto-generated) |
 | DB schema change | Canonical `/worksp/shared-db/supabase/migrations/` via shared-db branch + PR | This repo's `supabase/migrations/`; any existing migration file |
 | Fix style group rebuild | `apps/worker/src/handlers/style-groups.ts`, DB functions in canonical `/worksp/shared-db/supabase/migrations/` | this repo's `supabase/migrations/` |

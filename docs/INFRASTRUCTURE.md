@@ -77,7 +77,8 @@ Verified November 5, 2026: the filter release deployed normally; a subsequent le
 - Style group rebuild, reconcile, cleanup-mega-group-tags, relink-orphaned-assets
 - Group metadata refresh (`refresh-group-metadata`; the old key `propagate-group-tags` runs the same refresh)
 - ERP enrichment and ERP AI classification
-- Metadata reprocessing and SKU backfill (worker calls admin-api per batch)
+- Metadata reprocessing (worker calls admin-api per batch)
+- SKU name backfill (`backfill-sku-names`)
 
 **How it works:** The worker polls `admin_config.BULK_OPERATIONS`, picks up an
 operation with `status: "running"`, executes one bounded step, and writes progress

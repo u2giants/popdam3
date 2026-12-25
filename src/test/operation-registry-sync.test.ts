@@ -77,7 +77,7 @@ describe("ai-tag-group-profiles registration", () => {
     expect(BACKEND_NAMES[KEY]).toBe("Profile Style Groups");
     expect(UI_NAMES[KEY]).toBe("Profile Style Groups");
     expect(workerLanes[KEY]).toBe("ai-tagging");
-    expect(workerSource).toContain('case "ai-tag-group-profiles":\n      return handleStyleGroupProfiles(opState);');
+    expect(workerSource).toContain('"ai-tag-group-profiles": (op) => handleStyleGroupProfiles(op),');
   });
 
   it("does not change the meaning of the existing ai-tag-groups operation", () => {
