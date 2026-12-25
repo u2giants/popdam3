@@ -70,7 +70,7 @@ import {
 } from "../_shared/hires-backfill.ts";
 import { persistDamRenderCompletion } from "../_shared/dam-render-completion.ts";
 import { okOrThrow, rowOrThrow } from "../_shared/db-result.ts";
-import { claimFor, current, finish, heldBy, progress } from "../_shared/agent-requests.ts";
+import { type AgentRequest, claimFor, current, finish, heldBy, progress } from "../_shared/agent-requests.ts";
 import { writeWithRetry } from "../_shared/sg-render-completion.ts";
 import { optionalNumber, optionalString, requireCanonicalRelativePath, requireExactString, requireString } from "../_shared/validators.ts";
 import { findPagedMoveCandidate } from "../_shared/move-candidates.ts";
@@ -123,14 +123,7 @@ import { appendScanHistory, buildScanHistoryEntry, isExpiredSiblingScanRow, SCAN
 import { emitIndexedWriteReceipt } from "../_shared/indexed-write-receipt.ts";
 import { pickWindowsNasPassword } from "../_shared/windows-nas-password.ts";
 import { handleClaimFactoryApprovalForms, handleCompleteFactoryApprovalForm } from "./factory-approval.ts";
-import {
-  reportResult,
-  RESTORE_REQUEST_KEY,
-  RESTORE_RESULT_KEY,
-  snapshotCommands,
-  VERSIONS_REQUEST_KEY,
-  VERSIONS_RESULT_KEY,
-} from "../_shared/snapshot-requests.ts";
+import { reportResult, reportVersions, RESTORE_REQUEST_KEY, RESTORE_RESULT_KEY, snapshotCommands, VERSIONS_KIND } from "../_shared/snapshot-requests.ts";
 
 // A misspelled column in a row built from these is a type error (#2109).
 type Tables = Database["public"]["Tables"];
@@ -283,7 +276,6 @@ const HEARTBEAT_CONFIG_KEYS_BRIDGE = [
   "NAS_HOST_PATH",
   "PATH_TEST_REQUEST",
   "DIR_BROWSE_REQUEST",
-  "SNAPSHOT_VERSIONS_REQUEST",
   "SNAPSHOT_RESTORE_REQUEST",
   "SCAN_REQUEST",
   "SCAN_ALLOWED_SUBFOLDERS",
@@ -758,18 +750,21 @@ async function handleHeartbeat(
 
   const pendingRenderJobs = renderQueueResult.count ?? 0;
 
-  // ── PDF text sample claim/dispatch ──
+  // ── Requests from the list (agent-requests.ts) ──
   let pdfTextSampleCommand: Record<string, unknown> = {};
+  let snapshotVersions: AgentRequest | undefined;
   if (!commandDeferral) {
     const policy = (configMap.WINDOWS_RENDER_POLICY as Record<string, unknown> | null) || null;
     const useBridge = policy?.mode === "fallback_only" || (policy?.require_windows_healthy === true && !windowsHealthy);
     const mayTakeAny = agentType === (useBridge ? "bridge" : "windows-render");
     try {
-      const [sample] = await claimFor(db, { id: agentId }, ["PDF_TEXT_SAMPLE"], mayTakeAny ? [] : ["PDF_TEXT_SAMPLE"]);
+      const taken = await claimFor(db, { id: agentId }, ["PDF_TEXT_SAMPLE", VERSIONS_KIND], mayTakeAny ? [] : ["PDF_TEXT_SAMPLE"]);
+      snapshotVersions = taken.find((request) => request.kind === VERSIONS_KIND);
+      const sample = taken.find((request) => request.kind === "PDF_TEXT_SAMPLE");
       if (sample) pdfTextSampleCommand = { trigger_pdf_text_sample: true, pdf_text_sample_assets: sample.payload.assets };
     } catch (e) {
-      // Never throw here: one-shot commands are cleared. The request stays for the next check-in.
-      console.error("[heartbeat] PDF text sample not taken:", (e as Error).message);
+      // Never throw here: one-shot commands are cleared. The requests stay for the next check-in.
+      console.error("[heartbeat] requests not taken:", (e as Error).message);
     }
   }
 
@@ -964,7 +959,7 @@ async function handleHeartbeat(
       abort_scan: scanAbort || forceStop,
       test_paths: testPaths,
       browse_dir: browseDir,
-      ...(agentType === "bridge" ? snapshotCommands(configMap) : {}),
+      ...(agentType === "bridge" ? snapshotCommands(configMap, snapshotVersions) : {}),
       check_update: checkUpdate,
       apply_update: applyUpdate,
       trigger_update: record.trigger_update === true,
@@ -4925,7 +4920,7 @@ corsServe(async (req: Request) => {
       case "report-dir-browse":
         return await handleReportDirBrowse(body);
       case "report-snapshot-versions": {
-        const r = await reportResult(serviceClient(), VERSIONS_REQUEST_KEY, VERSIONS_RESULT_KEY, body);
+        const r = await reportVersions(serviceClient(), agentId, body);
         return json(r.body, r.status);
       }
       case "report-snapshot-restore": {

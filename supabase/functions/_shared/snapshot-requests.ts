@@ -1,18 +1,19 @@
 /**
- * Restore-from-snapshot request/response over admin_config (u2giants/popdam3#963).
+ * Older copies of a file in the NAS snapshots: list them, and restore one (u2giants/popdam3#963).
  *
- * Same single-slot pattern as DIR_BROWSE_REQUEST, but every result is bound to
- * its request_id, the candidate paths and the restore destination are computed
- * on the server from the asset row, and the browser never supplies a folder.
+ * A search is an agent request (agent-requests.ts, #2107). A restore still uses one slot
+ * in admin_config, like DIR_BROWSE_REQUEST. Every result is bound to its
+ * request_id, the candidate paths and the restore destination are computed on the
+ * server from the asset row, and the browser never supplies a folder.
  * Pure over an injected client so it is unit-testable.
  */
 
 export const SNAPSHOT_NAME_RE = /^GMT[+-]\d{2}-\d{4}\.\d{2}\.\d{2}-\d{2}\.\d{2}\.\d{2}$/;
-export const VERSIONS_REQUEST_KEY = "SNAPSHOT_VERSIONS_REQUEST";
-export const VERSIONS_RESULT_KEY = "SNAPSHOT_VERSIONS_RESULT";
+export const VERSIONS_KIND = "SNAPSHOT_VERSIONS";
 export const RESTORE_REQUEST_KEY = "SNAPSHOT_RESTORE_REQUEST";
 export const RESTORE_RESULT_KEY = "SNAPSHOT_RESTORE_RESULT";
 
+import { type AgentRequest, enqueue, finish, outcomeOf } from "./agent-requests.ts";
 import { rowOrThrow } from "./db-result.ts";
 import type { Database, Json, TypedClient } from "./typed-client.ts";
 
@@ -58,18 +59,11 @@ async function busy(db: Db, key: string): Promise<boolean> {
 export async function requestSnapshotVersions(db: Db, body: Record<string, unknown>, userId: string): Promise<Out> {
   const asset = await loadAsset(db, body.asset_id);
   if (!asset) return fail(404, "Asset not found");
-  if (await busy(db, VERSIONS_REQUEST_KEY)) return fail(409, "Another older-copies search is running; try again in a minute");
   const list = await candidates(db, asset.id);
-  const requestId = crypto.randomUUID();
-  await writeKey(db, VERSIONS_REQUEST_KEY, {
-    request_id: requestId,
-    asset_id: asset.id,
-    candidates: list,
-    status: "pending",
-    requested_by: userId,
-    requested_at: new Date().toISOString(),
-  }, userId);
-  return ok({ request_id: requestId, candidates: list });
+  // "system" is the server itself, not a person's id.
+  const requestedBy = userId === "system" ? undefined : userId;
+  const { id } = await enqueue(db, VERSIONS_KIND, { asset_id: asset.id, candidates: list }, { requestedBy });
+  return ok({ request_id: id, candidates: list });
 }
 
 export async function requestSnapshotRestore(db: Db, body: Record<string, unknown>, userId: string): Promise<Out> {
@@ -107,6 +101,23 @@ export async function getResult(db: Db, resultKey: string, body: Record<string, 
   return ok({ result: result && result.request_id === requestId ? result : null });
 }
 
+export async function getVersionsResult(db: Db, body: Record<string, unknown>): Promise<Out> {
+  const requestId = body.request_id;
+  if (typeof requestId !== "string" || !requestId) return fail(400, "Missing request_id");
+  const outcome = await outcomeOf(db, VERSIONS_KIND, requestId);
+  if (!outcome) return ok({ result: null });
+  // The agent's own answer says ok or not; a request that ended without one is a failed search.
+  return ok({ result: { request_id: requestId, ...("result" in outcome ? outcome.result : { ok: false, error: outcome.error }) } });
+}
+
+/** Agent side: the answer counts only from the agent that holds the request. */
+export async function reportVersions(db: Db, agentId: string, body: Record<string, unknown>): Promise<Out> {
+  const { action: _action, request_id: id, ...result } = body;
+  if (typeof id !== "string" || !id) return fail(400, "Missing request_id");
+  const { state } = await finish(db, { id }, { id: agentId }, { result });
+  return ok(state === "finished" ? {} : { ignored: true });
+}
+
 /** Agent side: store the result and close the request only when request_id matches. */
 export async function reportResult(
   db: Db,
@@ -126,17 +137,11 @@ export async function reportResult(
   return ok({});
 }
 
-/** Heartbeat delivery: pending requests for the bridge. */
-export function snapshotCommands(configMap: Record<string, unknown>) {
-  const v = configMap[VERSIONS_REQUEST_KEY] as Record<string, unknown> | undefined;
+/** Heartbeat delivery to the bridge: the search it just took, and a pending restore. */
+export function snapshotCommands(configMap: Record<string, unknown>, versions?: AgentRequest) {
   const r = configMap[RESTORE_REQUEST_KEY] as Record<string, unknown> | undefined;
   return {
-    snapshot_versions: v?.status === "pending"
-      ? {
-        request_id: String(v.request_id),
-        candidates: Array.isArray(v.candidates) ? v.candidates.filter((p): p is string => typeof p === "string") : [],
-      }
-      : null,
+    snapshot_versions: versions ? { request_id: versions.id, candidates: versions.payload.candidates as string[] } : null,
     snapshot_restore: r?.status === "pending"
       ? {
         request_id: String(r.request_id),
