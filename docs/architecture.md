@@ -19,7 +19,7 @@ PopDAM3 is a hybrid cloud/on-premises Digital Asset Manager for licensed consume
 
 Located in `src/`. Built with Vite 5, React 18, Tailwind CSS, Shadcn/UI, and TanStack Query 5. Served from an `nginx:1.27-alpine` container (GHCR image `ghcr.io/u2giants/popdam-frontend`) managed by Coolify (app UUID `qxj8a0j3tpa9lq4q5rs6pezy`) on VPS `178.156.180.212`. Traefik terminates TLS and routes both production hostnames to the same container.
 
-**Dual-mode design:** `src/lib/app-mode.ts` runs mode detection once at module load. Priority order: (1) `?mode=popsg` or `?mode=popdam` query param, persisted to `sessionStorage`; (2) existing `sessionStorage` value; (3) hostname (`sg.*` or `popsg.*` prefix → PopSG; everything else → PopDAM). Exports `APP_MODE`, `IS_POPSG`, `IS_POPDAM`, and `CURRENT_APP`. The Supabase URL and anon key (`qsllyeztdwjgirsysgai`) are hardcoded in this file — the Lovable platform overwrites `.env` on every deploy, so environment variables cannot be used. PopSG-specific pages live in `src/pages/popsg/`; the router in `src/App.tsx` guards them with `IS_POPSG`. PopDAM-only tables (`assets`, `style_groups`, `erp_items_current`) are never queried in PopSG mode.
+**Dual-mode design:** `src/lib/app-mode.ts` runs mode detection once at module load. Priority order: (1) `?mode=popsg` or `?mode=popdam` query param, persisted to `sessionStorage`; (2) existing `sessionStorage` value; (3) hostname (`sg.*` or `popsg.*` prefix → PopSG; everything else → PopDAM). Exports `APP_MODE`, `IS_POPSG`, `IS_POPDAM`, and `CURRENT_APP`. The Supabase URL and anon key (`qsllyeztdwjgirsysgai`) are the default in this file; `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`, set together, point a build at the preview database instead. PopSG-specific pages live in `src/pages/popsg/`; the router in `src/App.tsx` guards them with `IS_POPSG`. PopDAM-only tables (`assets`, `style_groups`, `erp_items_current`) are never queried in PopSG mode.
 
 **When something fails:** `src/components/AppErrorBoundary.tsx` shows a message in place of a failed page and keeps the menu; a second one around the whole app catches the rest. Load a page with `lazyPage` (`src/lib/lazy-page.ts`): when a release has removed its file, the tab reloads once and never more than once per release. Load a panel inside a page with `lazyPart`, and a library with `loadTool` (`src/lib/load-tool.ts`): these only show a message, because the page may hold unsaved work. Never use plain `lazy`. `src/lib/report-error.ts` sends errors to the `report-client-error` function, at most 5 per page load.
 
@@ -267,7 +267,7 @@ Three separate edge-function surfaces, never mixed:
 
 - No endpoint accepts arbitrary shell commands or raw command strings.
 - Agent keys: store only hashes; the raw key is shown once on creation and never returned again.
-- All edge functions use `corsServe()` from `supabase/functions/_shared/http.ts`, which validates request `Origin` against an allowlist (`*.designflow.app`, `*.lovable.app`, localhost).
+- All edge functions use `corsServe()` from `supabase/functions/_shared/http.ts`, which validates request `Origin` against an allowlist (`dam.designflow.app`, `sg.designflow.app`, localhost on any port, and the sandbox address when one is set).
 - `verify_jwt = false` on `admin-api`/`agent-api` is intentional (CORS preflight carries no auth header) — verification happens inside the function body. See `docs/KNOWN_QUIRKS.md` #4.
 
 ---
