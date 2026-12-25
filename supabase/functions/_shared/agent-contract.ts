@@ -660,7 +660,7 @@ export interface ClaimStoredScanReply extends OkReply {
 }
 
 export interface ReportTiffScanRequest {
-  /** May be empty. */
+  /** May be empty; at most 1000. One bad file refuses the message and ends the scan. */
   files: Array<{
     relative_path: string;
     filename: string;
@@ -681,7 +681,7 @@ export type ReportTiffScanReply = OkReply & ({ status: "claimed" } | { inserted:
 export interface ClaimTiffRequest {
   /** Sent, not read. */
   agent_id?: string;
-  /** Missing: 1 for jobs, 50 for re-inspection (kept between 1 and 200). */
+  /** Missing: 1 for jobs (kept between 1 and 50), 50 for re-inspection (1 to 200). */
   batch_size?: number;
 }
 export interface ClaimTiffJobReply extends OkReply {

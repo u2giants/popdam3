@@ -438,16 +438,18 @@ interface TestRenderCandidate {
 function isEligibleTestRenderAsset(asset: TestRenderCandidate): boolean {
   const relPath = asset.relative_path?.trim() ?? "";
   if (!relPath) return false;
-  if (isAgentExcludedRelativePath(relPath) || isExcludedRelativePath(relPath)) return false;
-  const segments = relPath.replace(/\\/g, "/").split("/").filter(Boolean);
+  const normalizedPath = relPath.replace(/\\/g, "/");
+  if (isAgentExcludedRelativePath(normalizedPath) || isExcludedRelativePath(normalizedPath)) return false;
+  const segments = normalizedPath.split("/").filter(Boolean);
   const filename = asset.filename?.trim() || segments[segments.length - 1] || "";
   if (!filename) return false;
-  return !isJunkFile(filename, relPath, CLEANUP_JUNK_FILENAMES);
+  return !isJunkFile(filename, normalizedPath, CLEANUP_JUNK_FILENAMES);
 }
 
 export async function handleSendTestRender() {
   const db = serviceClient();
   let assetId: string | null = null;
+  let oversizeBackupId: string | null = null;
 
   for (let page = 0; page < TEST_RENDER_MAX_PAGES; page++) {
     const from = page * TEST_RENDER_PAGE_SIZE;
@@ -455,54 +457,30 @@ export async function handleSendTestRender() {
     const { data: assets, error: aErr } = await db
       .from("assets")
       .select("id, relative_path, filename, file_size")
-      .eq("thumbnail_error", "no_pdf_compat")
       .eq("is_deleted", false)
       .is("file_missing_at", null)
-      .is("thumbnail_url", null)
+      .is("thumbnail_error", null)
+      .not("thumbnail_url", "is", null)
+      .not("hires_url", "is", null)
       .in("file_type", [...TEST_RENDER_TYPES])
-      .order("created_at", { ascending: false })
+      .order("last_seen_at", { ascending: false })
+      .order("id", { ascending: false })
       .range(from, to);
 
     if (aErr) return err(aErr.message, 500);
-    const match = (assets as TestRenderCandidate[] | null)?.find(isEligibleTestRenderAsset);
-    if (match) {
-      assetId = match.id;
-      break;
+    for (const candidate of (assets as TestRenderCandidate[] | null) ?? []) {
+      if (!isEligibleTestRenderAsset(candidate)) continue;
+      if ((candidate.file_size ?? 0) <= TEST_RENDER_MAX_FALLBACK_BYTES) {
+        assetId = candidate.id;
+        break;
+      }
+      if (!oversizeBackupId) oversizeBackupId = candidate.id;
     }
+    if (assetId) break;
     if (!assets || assets.length < TEST_RENDER_PAGE_SIZE) break;
   }
 
-  if (!assetId) {
-    let oversizeBackupId: string | null = null;
-    for (let page = 0; page < TEST_RENDER_MAX_PAGES; page++) {
-      const from = page * TEST_RENDER_PAGE_SIZE;
-      const to = from + TEST_RENDER_PAGE_SIZE - 1;
-      const { data: fallbackAssets, error: fbErr } = await db
-        .from("assets")
-        .select("id, relative_path, filename, file_size")
-        .eq("is_deleted", false)
-        .is("file_missing_at", null)
-        .is("thumbnail_error", null)
-        .not("thumbnail_url", "is", null)
-        .not("hires_url", "is", null)
-        .in("file_type", [...TEST_RENDER_TYPES])
-        .order("last_seen_at", { ascending: false })
-        .range(from, to);
-
-      if (fbErr) return err(fbErr.message, 500);
-      for (const candidate of (fallbackAssets as TestRenderCandidate[] | null) ?? []) {
-        if (!isEligibleTestRenderAsset(candidate)) continue;
-        if ((candidate.file_size ?? 0) <= TEST_RENDER_MAX_FALLBACK_BYTES) {
-          assetId = candidate.id;
-          break;
-        }
-        if (!oversizeBackupId) oversizeBackupId = candidate.id;
-      }
-      if (assetId) break;
-      if (!fallbackAssets || fallbackAssets.length < TEST_RENDER_PAGE_SIZE) break;
-    }
-    if (!assetId) assetId = oversizeBackupId;
-  }
+  if (!assetId) assetId = oversizeBackupId;
 
   if (!assetId) {
     return err("No eligible renderable assets found to test with");

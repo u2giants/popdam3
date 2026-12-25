@@ -33,6 +33,7 @@ import { getSharedPopdamKey } from "./shared-ai-config.js";
 import { ableToSaveSince, activeJobs, longestWaitingFirst, recordTurn } from "./operation-turns.js";
 import { db } from "./supabase.js";
 import type { OpState } from "./types.js";
+import { storedOperations } from "./db-values.js";
 
 /** Every job by its key, in the order the database returned them. */
 export type Operations = Record<string, OpState>;
@@ -150,7 +151,7 @@ export async function loadOperations(busy = NONE): Promise<Operations | null> {
     return null;
   }
 
-  const allOps = (configRow?.value as Operations) || {};
+  const allOps = storedOperations(configRow?.value);
   for (const [key, state] of Object.entries(allOps)) if (!busy.has(key)) reconcileHeldAcknowledgement(key, state);
   if (await releaseLostSubmissions(allOps, busy)) return null;
   synchronizeMetaReservations(allOps);

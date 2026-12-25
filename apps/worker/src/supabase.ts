@@ -4,18 +4,29 @@
 
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import { config } from "./config.js";
+import type { Database } from "./database.types.js";
+import type { RpcName } from "./db-values.js";
 
-export type DB = SupabaseClient;
+export type DB = SupabaseClient<Database>;
 
 let _client: DB | null = null;
 
 export function db(): DB {
   if (!_client) {
-    _client = createClient(config.supabaseUrl, config.supabaseServiceRoleKey, {
+    _client = createClient<Database>(config.supabaseUrl, config.supabaseServiceRoleKey, {
       auth: { persistSession: false },
     });
   }
   return _client;
+}
+
+/**
+ * For code that receives the database call as a parameter, so that a test can
+ * replace it. The name is checked here. The caller checks the arguments with
+ * `satisfies RpcArgs<...>`.
+ */
+export function callRpc(fn: RpcName, params: Record<string, unknown>) {
+  return db().rpc(fn, params as never);
 }
 
 export function isDummyTestSupabase(): boolean {

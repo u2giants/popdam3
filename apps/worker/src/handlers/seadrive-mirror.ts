@@ -17,6 +17,7 @@ import type { ReadableStream as WebReadableStream } from "node:stream/web";
 import { S3Client, PutObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { db } from "../supabase.js";
 import { logger } from "../logger.js";
+import { asJson } from "../db-values.js";
 
 const STORE_KEY = "SEADRIVE_LATEST";
 const DOWNLOAD_PAGE = "https://www.seafile.com/en/download/";
@@ -283,7 +284,7 @@ function defaultS3(cfg: SpacesCfg): SpacesClient {
 
 export async function runMirrorWith(overrides: Partial<RunMirrorDeps> = {}): Promise<void> {
   const readCfg = overrides.readConfig ?? readConfig;
-  const upsert = overrides.upsertLatest ?? ((row) => db().from("admin_config").upsert(row, { onConflict: "key" }));
+  const upsert = overrides.upsertLatest ?? ((row) => db().from("admin_config").upsert({ ...row, value: asJson(row.value) }, { onConflict: "key" }));
   const fetchPage = overrides.fetchPage ?? fetch;
   const createS3 = overrides.createS3 ?? defaultS3;
   const mirrorOneImpl = overrides.mirrorOneFn ?? mirrorOne;

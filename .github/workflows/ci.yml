@@ -118,6 +118,15 @@ jobs:
       - name: Test worker
         run: npm test --prefix apps/worker
 
+      # The worker ships with its own copy of the database description, so that
+      # the automatic refresh does not restart it (#2109). This step checks the
+      # worker against the newest description. If it fails, run
+      # `npm run types:refresh` in apps/worker and fix what the build reports.
+      - name: Check the worker against the newest database description
+        run: |
+          npm run types:refresh --prefix apps/worker
+          npm run build --prefix apps/worker
+
   # Advisory, like every check here (owner ruling, October 30, 2026). Issue #2056:
   # these tests existed for months and nothing ran them.
   node-tests:

@@ -21,6 +21,7 @@ import {
 } from "./ai-tagging-shared.js";
 import { normalizePopSGTag, type PopSGTagFacet } from "./popsg-tags.js";
 import { cachedLoader, loadPopSGCatalog, loadPopSGFileScrapeCharacters, resolvePopSGGuide, type PopSGGuide } from "./popsg-catalog-guide.js";
+import { asJson } from "../db-values.js";
 
 export const POPSG_VISION_RULE_VERSION = "vision-v2";
 export const POPSG_AI_TAG_CONFIG_KEY = "AI_TAG_POPSG_RUN";
@@ -93,7 +94,7 @@ export function popsgVisionTags(tagData: Record<string, unknown>, model: string,
 /** Normalized licensor, property, character and character-alias names (3+ characters); `brands` holds the first two kinds. */
 export const loadLicensedNames = cachedLoader("licensed names", async (): Promise<{ names: Set<string>; brands: Set<string> }> => {
   const names = new Set<string>(), brands = new Set<string>();
-  const sources: Array<[string, string]> = [["licensor", "name"], ["property", "name"], ["character", "name"], ["character_alias", "alias"]];
+  const sources = [["licensor", "name"], ["property", "name"], ["character", "name"], ["character_alias", "alias"]] as const;
   for (const [table, column] of sources) {
     for (let from = 0; ; from += 1000) {
       const { data, error } = await db().schema("core").from(table).select(column).order(column).range(from, from + 999);
@@ -125,8 +126,8 @@ async function saveTags(file: PopSGVisionFile, tagData: Record<string, unknown>,
   const ids = new Map((found.data ?? []).map(t => [t.normalized_tag as string, t.id as string]));
   if (names.some(name => !ids.get(name))) throw new Error("Incomplete tag lookup");
   const links = rows.map(r => ({
-    style_guide_file_id: file.id, tag_id: ids.get(r.normalized), source: "vision_ai", facet: r.facet,
-    confidence: r.confidence, status: "accepted", evidence: r.evidence, inherited: false, rule_version: POPSG_VISION_RULE_VERSION,
+    style_guide_file_id: file.id, tag_id: ids.get(r.normalized)!, source: "vision_ai", facet: r.facet,
+    confidence: r.confidence, status: "accepted", evidence: asJson(r.evidence), inherited: false, rule_version: POPSG_VISION_RULE_VERSION,
   }));
   const saved = await client.from("style_guide_file_tags").upsert(links, { onConflict: "style_guide_file_id,tag_id,source,rule_version" });
   if (saved.error) throw new Error(`file tag insert: ${saved.error.message}`);
