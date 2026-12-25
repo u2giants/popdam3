@@ -172,8 +172,10 @@ describe("sentinel clean-up", () => {
   });
 });
 
+const TIFF_FACTS = { file_size: 1, file_modified_at: "2026-01-02T03:04:05.678Z" };
+
 describe("report-tiff-scan", () => {
-  const report = { session_id: "scan-1", done: true, files: [{ relative_path: "folder/a.tif", filename: "a.tif" }] };
+  const report = { session_id: "scan-1", done: true, files: [{ relative_path: "folder/a.tif", filename: "a.tif", ...TIFF_FACTS }] };
 
   it("ends the scan as failed when files could not be saved", async () => {
     const db = database().fail("upsert", "tiff_optimization_queue");
@@ -199,7 +201,7 @@ it("clearing a TIFF scan keeps the record of replaced files, also after a rescan
       row("replaced.tif", { status: "completed", new_file_size: 10, original_deleted: true }),
     ],
   });
-  await handleReportTiffScan({ session_id: "scan-2", files: [{ relative_path: "folder/replaced.tif", filename: "replaced.tif" }] });
+  await handleReportTiffScan({ session_id: "scan-2", files: [{ relative_path: "folder/replaced.tif", filename: "replaced.tif", ...TIFF_FACTS }] });
   expect((await handleClearTiffScan()).status).toBe(200);
   expect(db.rows("tiff_optimization_queue").map((r) => r.filename)).toEqual(["running.tif", "replaced.tif"]);
   expect(db.rows("tiff_optimization_queue")[1]).toMatchObject({ new_file_size: 10, original_deleted: true });
