@@ -251,11 +251,7 @@ copies hid a revoked key during the 2026-12-09 Anthropic rotation.
 
 ## 19. `bulk-job-runner` Edge Function Is a No-Op Stub
 
-**What it looks like**: The `supabase/functions/bulk-job-runner/index.ts` file exists and is deployed, but it does nothing.
-
-**Why**: Bulk batch processing was originally done by this edge function. It was replaced by the persistent Railway worker because the 60-second edge function timeout was too short. The stub is kept deployed so stale references return a clean 200 rather than 404.
-
-**What breaks if you add real logic here**: The Railway worker and the edge function would conflict — both would try to process the same `BULK_OPERATIONS` state simultaneously.
+The Railway worker replaced it. The source is gone but the last deployed copy is still live. Do not add logic to it. See [the removed functions](idiosyncrasies.md#three-edge-functions-were-removed-ai-tag-bulk-job-runner-erp-sync).
 
 ---
 
@@ -463,11 +459,11 @@ copies hid a revoked key during the 2026-12-09 Anthropic rotation.
 
 **Why**: Computing `COUNT(*) FROM assets WHERE style_group_id = ...` on every library page load would be prohibitively slow at scale. `asset_count` is maintained by:
 1. A statement-level trigger `trg_refresh_sg_counts_on_asset_change` (migration `20260515080654`) — fires on INSERT/DELETE of assets and on UPDATE when `is_deleted` or `style_group_id` changes.
-2. A pg_cron job `nightly-reconcile-sg-asset-counts` (migration `20260531142011`) at 03:45 UTC daily — calls `refresh_style_group_counts_batch(array_agg(id))` over all style groups to catch any drift the trigger missed.
+2. `queue_nightly_rebuild_style_groups()` (cron job `nightly-rebuild-style-groups`), which recounts groups after each completed nightly rebuild, and at least every 7 days. It replaced the 03:45 UTC job `nightly-reconcile-sg-asset-counts`.
 
 **Background:** Before the nightly cron was added (2026-05-31), 17 style groups had stale counts from pre-2026-05-15 operations. Two showed `asset_count=1` but had zero actual assets. These were bulk-corrected and the nightly job added to prevent future drift.
 
-**Do not compute live in queries:** Use `reconcile-style-group-stats` op or wait for the nightly cron to fix drift.
+**Do not compute live in queries:** Use `reconcile-style-group-stats` op or wait for the recount after the nightly rebuild to fix drift.
 
 ---
 
