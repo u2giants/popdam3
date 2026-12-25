@@ -16,6 +16,7 @@ import { runOperation } from "./operation-run.js";
 import {
   chooseRun, loadOperations, markStaleRuns, promoteQueued, resumeInterrupted, runMaintenance, yieldParallelTagging,
 } from "./operation-schedule.js";
+import { recordTurn } from "./operation-turns.js";
 import { isStopping } from "./shutdown.js";
 
 export { dispatch, scopeSingleAssetTag } from "./operation-dispatch.js";
@@ -48,5 +49,9 @@ export async function tick(): Promise<void> {
   const running = await promoteQueued(ops);
   const chosen = await chooseRun(running, loaded, parallelYield === "refused");
   if (!chosen) return;
-  await runOperation(...chosen);
+  try {
+    await runOperation(...chosen);
+  } finally {
+    recordTurn(chosen[0]);
+  }
 }
