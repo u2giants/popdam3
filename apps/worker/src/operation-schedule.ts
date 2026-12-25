@@ -94,9 +94,8 @@ export async function runMaintenance(): Promise<void> {
     logger.warn("tick: SeaDrive maintenance exceeded its budget; continuing to queued operations", { error: String(error) });
   }
   try {
-    await activeJobs().has("tag-popsg-files") // it writes the same tags
-      ? undefined
-      : withDependencyTimeout("PopSG pending-tag maintenance", processPendingPopSGTags());
+    // That job writes the same tags.
+    if (!activeJobs().has("tag-popsg-files")) await withDependencyTimeout("PopSG pending-tag maintenance", processPendingPopSGTags());
   } catch (error) {
     logger.warn("tick: PopSG maintenance exceeded its budget; continuing to queued operations", { error: String(error) });
   }
