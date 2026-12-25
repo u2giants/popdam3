@@ -153,6 +153,8 @@ const KINDS: Record<string, Page[]> = {
   "RGB in many strips": [{ rowsPerStrip: 3 }],
   "two pages, 16-bit": [{ bits: 16 }, { bits: 16 }],
   "pages of different size and colour": [{ spp: 4, photo: 5 }, { w: 33, h: 21, bits: 16 }],
+  // Photoshop writes the picture size into the EXIF block of nearly every file.
+  "Photoshop EXIF block": [{ spp: 4, photo: 5, tags: photoshop, exif: [[36864, UNDEFINED, Buffer.from("0221")], [40961, SHORT, [0xffff]], [40962, LONG, [W]], [40963, LONG, [H]]] }],
   "embedded smaller copy and EXIF": [{ sub: { w: 24, h: 20 }, exif: [[36864, UNDEFINED, Buffer.from("0232")], [37510, UNDEFINED, Buffer.alloc(40, 9)]] }],
 };
 
@@ -254,7 +256,8 @@ describe("lossless TIFF compression (#2318)", { concurrency: 6 }, () => {
     "already compressed": { bytes: () => sharp(tiff([{}])).tiff({ compression: "lzw" }).toBuffer(), reason: /already compressed/ },
     "extra data after the picture": { bytes: () => tiff([{}], { trailing: Buffer.from("something else") }), reason: /extra data/ },
     "unknown data that may point into the file": { bytes: () => tiff([{ tags: [[50000, LONG, [123456]]] }]), reason: /does not know \(tag 50000\)/ },
-    "camera maker data": { bytes: () => tiff([{ exif: [[37500, UNDEFINED, Buffer.alloc(64, 3)]] }]), reason: /camera maker data/ },
+    "unknown data in the EXIF block": { bytes: () => tiff([{ exif: [[50000, LONG, [123456]]] }]), reason: /does not know \(tag 50000\)/ },
+  "camera maker data": { bytes: () => tiff([{ exif: [[37500, UNDEFINED, Buffer.alloc(64, 3)]] }]), reason: /camera maker data/ },
     "content signature": { bytes: () => tiff([{ tags: [[52545, UNDEFINED, Buffer.alloc(64, 3)]] }]), reason: /content signature/ },
     "old-style JPEG tags": { bytes: () => tiff([{ tags: [[513, LONG, [8]], [514, LONG, [20]]] }]), reason: /old-style JPEG/ },
     "image index that does not add up": { bytes: () => {
