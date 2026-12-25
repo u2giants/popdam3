@@ -9,6 +9,7 @@
  * ColdLion, factory # when the vendor is unknown) are listed in `checks`.
  */
 import type { BuySheetParse } from "@/lib/buy-sheet-import";
+import { loadTool } from "@/lib/lazy-page";
 
 export const BAMBOO_ROSE_COLUMNS = [
   "Buyer", "Catalog Style Name/Number", "Description", "Catalog Color", "Pack Method", "Complex Pack Name",
@@ -187,7 +188,7 @@ const colIndex = (ref: string) => {
  * Where a cell has no value to write, the template's own formula is kept and an old typed value cleared.
  */
 export async function fillBambooRoseTemplate(template: ArrayBuffer | Uint8Array, rows: BambooRoseRow[]): Promise<Uint8Array> {
-  const JSZip = (await import("jszip")).default;
+  const JSZip = (await loadTool(() => import("jszip"))).default;
   const zip = await JSZip.loadAsync(template);
   const read = async (path: string) => {
     const f = zip.file(path);

@@ -13,6 +13,8 @@
  * The database function (public.import_dam_buy_sheet) decides matching.
  */
 
+import { loadTool } from "@/lib/lazy-page";
+
 export type BuySheetCell = string | number | null | { formula: string };
 export type BuySheetGrid = BuySheetCell[][]; // [row][col], 0-based
 
@@ -238,7 +240,7 @@ export function parseBuySheetGrid(grid: BuySheetGrid, reference: Date = new Date
 
 /** Reads the first worksheet of an .xlsx into a cell grid (formulas without results kept as formulas). */
 export async function readBuySheetGrid(data: ArrayBuffer | Uint8Array): Promise<{ sheetName: string; grid: BuySheetGrid }> {
-  const ExcelJS = await import("exceljs");
+  const ExcelJS = await loadTool(() => import("exceljs"));
   const workbook = new ExcelJS.default.Workbook();
   await workbook.xlsx.load((data instanceof Uint8Array ? data : new Uint8Array(data)) as any);
   const sheet = workbook.worksheets[0];
