@@ -8,9 +8,10 @@
 // `consensus:<base64url>`. base64url means `A-Za-z0-9-_` with no `=` padding — keep
 // the writer and the validator on the same encoding if you touch either.
 
-import { db } from "../supabase.js";
+import { db, type DB } from "../supabase.js";
 import { logger } from "../logger.js";
 import type { BatchResult, OpState } from "../types.js";
+import { readAll } from "./popsg-catalog-guide.js";
 
 export const POPSG_TAG_RULE_VERSION = "deterministic-v2";
 const BATCH_SIZE = 200;
@@ -108,8 +109,30 @@ export function resolvePopSGField(
   return normalized ? lookup.get(normalized) ?? null : null;
 }
 
+export interface PopSGTaxonomyIndex {
+  entries: readonly TaxonomyEntry[];
+  lookups: PopSGTaxonomyLookups;
+  // Every searchable name, grouped by its first word. `order` is its place in
+  // `entries`: when two names give the same tag, the earlier one wins.
+  byFirstWord: Map<string, Array<{ entry: TaxonomyEntry; order: number }>>;
+}
+
+// Built once per loaded list. A name can only be present in a folder or file
+// name that contains its first word, so the rest need no comparison (#2206).
+export function buildPopSGTaxonomyIndex(entries: readonly TaxonomyEntry[]): PopSGTaxonomyIndex {
+  const byFirstWord: PopSGTaxonomyIndex["byFirstWord"] = new Map();
+  entries.forEach((entry, order) => {
+    if (entry.normalized.length < 3) return;
+    const firstWord = entry.normalized.split(" ", 1)[0];
+    const group = byFirstWord.get(firstWord);
+    if (group) group.push({ entry, order });
+    else byFirstWord.set(firstWord, [{ entry, order }]);
+  });
+  return { entries, lookups: buildPopSGTaxonomyLookups(entries), byFirstWord };
+}
+
 interface TaxonomyCache {
-  entries: TaxonomyEntry[];
+  index: PopSGTaxonomyIndex;
   loadedAt: number;
 }
 
@@ -384,13 +407,16 @@ function inferSemanticTags(
 
 function inferTaxonomyTags(
   normalized: string,
-  taxonomy: readonly TaxonomyEntry[],
+  taxonomy: PopSGTaxonomyIndex,
   source: "path" | "filename",
   evidence: Record<string, unknown>,
   candidates: Map<string, PopSGTagCandidate>,
 ): void {
-  for (const entry of taxonomy) {
-    if (entry.normalized.length < 3 || !phrasePresent(normalized, entry.normalized)) continue;
+  const matches = [...new Set(normalized.split(" "))]
+    .flatMap((word) => taxonomy.byFirstWord.get(word) ?? [])
+    .filter(({ entry }) => phrasePresent(normalized, entry.normalized))
+    .sort((a, b) => a.order - b.order);
+  for (const { entry } of matches) {
     addCandidate(candidates, {
       tag: entry.canonical ?? entry.normalized,
       display_name: entry.name,
@@ -405,12 +431,13 @@ function inferTaxonomyTags(
 
 export function inferPopSGTags(
   file: PopSGTagFile,
-  taxonomy: readonly TaxonomyEntry[] = [],
+  names: PopSGTaxonomyIndex | readonly TaxonomyEntry[] = [],
 ): PopSGTagCandidate[] {
+  const taxonomy = "byFirstWord" in names ? names : buildPopSGTaxonomyIndex(names);
   const candidates = new Map<string, PopSGTagCandidate>();
   const segments = file.relative_path.split("/").filter(Boolean);
   const directorySegments = segments.slice(0, -1);
-  const lookups = buildPopSGTaxonomyLookups(taxonomy);
+  const { lookups } = taxonomy;
 
   // Licensor and property are controlled links into the licensors/properties
   // tables. Folder *position* is unreliable (the tree layout varies), so we do
@@ -494,12 +521,24 @@ export function inferPopSGTags(
   );
 }
 
-async function loadTaxonomy(): Promise<TaxonomyEntry[]> {
+async function loadTaxonomy(): Promise<PopSGTaxonomyIndex> {
   if (taxonomyCache && Date.now() - taxonomyCache.loadedAt < TAXONOMY_TTL_MS) {
-    return taxonomyCache.entries;
+    return taxonomyCache.index;
   }
+  const index = await readPopSGTaxonomy(db());
+  taxonomyCache = { index, loadedAt: Date.now() };
+  logger.info("popsg-tags: names loaded", {
+    names: index.entries.length,
+    characters: index.entries.filter((entry) => entry.facet === "character").length,
+  });
+  return index;
+}
 
-  const client = db();
+// The API returns at most 1,000 rows for a request and reports no error, so
+// each list is read page by page. A page that fails fails the whole read.
+export async function readPopSGTaxonomy(client: DB): Promise<PopSGTaxonomyIndex> {
+  const read = <T>(table: string, columns: string) =>
+    readAll<T>((from, to) => client.schema("core").from(table).select(columns).order("id").range(from, to), table);
   // Canonical taxonomy lives in the `core` schema (sourced from DesignFlow PLM /
   // ColdLion), NOT the retired legacy licensor/property lists — see the
   // core-licensor/property contract. core.licensor carries the merch-group
@@ -507,34 +546,28 @@ async function loadTaxonomy(): Promise<TaxonomyEntry[]> {
   // frequently store that code rather than the legal name, so we resolve against
   // name AND code. Characters come from the licensor-scraped `core.character`
   // list; the legacy DesignFlow character catalog is retired.
-  const [licensorsResult, propertiesResult, charactersResult, licensorAliasesResult, propertyAliasesResult] = await Promise.all([
-    client.schema("core").from("licensor").select("id, name, code"),
-    client.schema("core").from("property").select("id, name"),
-    client.schema("core").from("character").select("name"),
-    client.schema("core").from("licensor_alias").select("alias, licensor_id"),
-    client.schema("core").from("property_alias").select("alias, property_id"),
+  const [licensors, properties, characters, licensorAliases, propertyAliases] = await Promise.all([
+    read<{ id: string; name: string; code: string | null }>("licensor", "id, name, code"),
+    read<{ id: string; name: string }>("property", "id, name"),
+    read<{ name: string }>("character", "name"),
+    read<{ alias: string; licensor_id: string }>("licensor_alias", "alias, licensor_id"),
+    read<{ alias: string; property_id: string }>("property_alias", "alias, property_id"),
   ]);
 
-  for (const result of [licensorsResult, propertiesResult, charactersResult, licensorAliasesResult, propertyAliasesResult]) {
-    if (result.error) throw new Error(`PopSG taxonomy load failed: ${result.error.message}`);
-  }
-
   const entries: TaxonomyEntry[] = [];
-  const append = (rows: Array<{ name: string }> | null, facet: TaxonomyEntry["facet"]) => {
-    for (const row of rows ?? []) {
+  const append = (rows: ReadonlyArray<{ name: string }>, facet: TaxonomyEntry["facet"]) => {
+    for (const row of rows) {
       const normalized = normalizePopSGTag(row.name);
       if (!normalized) continue;
       entries.push({ name: row.name, normalized, facet });
     }
   };
-  append(licensorsResult.data as Array<{ name: string }> | null, "licensor");
-  append(propertiesResult.data as Array<{ name: string }> | null, "property");
-  append(charactersResult.data as Array<{ name: string }> | null, "character");
+  append(licensors, "licensor");
+  append(properties, "property");
+  append(characters, "character");
 
   // Licensor merch-group code -> canonical licensor name (e.g. "WB" -> Warner
   // Bros). Registered as an alias entry so folders that store the code resolve.
-  const licensors = (licensorsResult.data as Array<{ id: string; name: string; code: string | null }> | null) ?? [];
-  const properties = (propertiesResult.data as Array<{ id: string; name: string }> | null) ?? [];
   for (const row of licensors) {
     const canonicalNormalized = normalizePopSGTag(row.name);
     const codeNormalized = row.code ? normalizePopSGTag(row.code) : "";
@@ -545,22 +578,21 @@ async function loadTaxonomy(): Promise<TaxonomyEntry[]> {
   const licensorNameById = new Map(licensors.map((row) => [row.id, row.name]));
   const propertyNameById = new Map(properties.map((row) => [row.id, row.name]));
   entries.push(...buildCanonicalAliasEntries(
-    ((licensorAliasesResult.data ?? []) as Array<{ alias: string; licensor_id: string }>).map((row) => ({
+    licensorAliases.map((row) => ({
       alias: row.alias,
       canonicalName: licensorNameById.get(row.licensor_id) ?? null,
     })),
     "licensor",
   ));
   entries.push(...buildCanonicalAliasEntries(
-    ((propertyAliasesResult.data ?? []) as Array<{ alias: string; property_id: string }>).map((row) => ({
+    propertyAliases.map((row) => ({
       alias: row.alias,
       canonicalName: propertyNameById.get(row.property_id) ?? null,
     })),
     "property",
   ));
 
-  taxonomyCache = { entries, loadedAt: Date.now() };
-  return entries;
+  return buildPopSGTaxonomyIndex(entries);
 }
 
 async function processBatch(
@@ -596,7 +628,7 @@ async function processBatch(
   let propertyUnmatched = 0;
   const failureSamples: Array<{ file_id: string; filename: string; error: string; at: string }> = [];
   const taxonomy = await loadTaxonomy();
-  const lookups = buildPopSGTaxonomyLookups(taxonomy);
+  const { lookups } = taxonomy;
 
   for (const file of files) {
     if (file.licensor_name && normalizePopSGTag(file.licensor_name)) {

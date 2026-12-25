@@ -1,0 +1,115 @@
+// Issue 2206: every name is read, and looking names up gives the same tags as
+// testing each one did. All names and paths are made up.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { createClient } from "@supabase/supabase-js";
+import type { DB } from "../supabase.js";
+import * as tagger from "./popsg-tags.js";
+import type { PopSGTagFile, TaxonomyEntry } from "./popsg-tags.js";
+
+const { inferPopSGTags, normalizePopSGTag } = tagger;
+
+function entry(facet: TaxonomyEntry["facet"], name: string, alias?: string): TaxonomyEntry {
+  const normalized = normalizePopSGTag(name);
+  return alias
+    ? { name, normalized: normalizePopSGTag(alias), canonical: normalized, facet }
+    : { name, normalized, facet };
+}
+
+const NAMES: TaxonomyEntry[] = [
+  entry("licensor", "Quillmark Studios"), entry("licensor", "Orbit"), entry("licensor", "Zed & Co"),
+  entry("property", "Moon Harbor"), entry("property", "Tib"), entry("property", "Lantern Kids"),
+  entry("character", "Tib"), entry("character", "Tibby"), entry("character", "Captain Tib"),
+  entry("character", "Captain Marrow"), entry("character", "Captain"), entry("character", "Marrow"),
+  entry("character", "The Very Small Paper King"), entry("character", "Zoë"), entry("character", "Al"),
+  entry("character", "!!!"), entry("character", "Rose"), entry("character", "Red"), entry("character", "Pattern"),
+  entry("character", "R2-X9"), entry("character", "Nightcap"), entry("character", "Night-Cap"),
+  entry("character", "NIGHT CAP"), entry("character", "Unit 2031"), entry("character", "Bo Bo"),
+  entry("licensor", "Quillmark Studios", "QMK"), entry("licensor", "Zed & Co", "ZC"),
+  entry("property", "Moon Harbor", "Harbour of the Moon"),
+];
+
+const FOLDERS = [
+  "Quillmark Studios/Moon Harbor/Captain Tib", "QMK/Moon Harbor/Guide 2031", "Orbit/Tib/Tibby",
+  "Orbit/Tib/Tib and Tibby and Captain Marrow", "Inbound/Orbit/Captain Captain Tib", "Orbit/Harbour of the Moon/Marrow",
+  "Zed & Co/Lantern Kids/The Very Small Paper King", "ZC/Lantern Kids/The Very Small Paper", "Orbit/x/Zoë",
+  "Orbit/x/Zoe", "Orbit/x/Al", "Orbit/x/Rose Red Patterns", "Orbit/x/Primrose", "Orbit/x/R2-X9 Icons",
+  "Orbit/x/Nightcap", "Orbit/x/Night Cap", "Orbit/x/NightCap v2", "Orbit/x/Unit 2031 Holiday", "Orbit/x/Bo Bo Bo",
+  "Orbit/x/Final/Approved/Captain", "____New/In Development/Tib", "Orbit/Moon Harbor/50 Captain Art/Tib/Red",
+  "Quillmark Studios Orbit/Moon Harbor Tib/Marrow Captain", "Orbit/x/A Captain of Marrow", "", "Tib",
+  `Orbit/x/${"Lantern Kids and ".repeat(20)}Captain Marrow`, "Orbit/x/Captain_Tib-Allover Print",
+  "Orbit/x/07-04-31 Rose", "Orbit/x/design_Tibby obj0b01d6368146fa37",
+];
+const FILES = ["CaptainTib_Rose_v2.ai", "998123_QMK-tibby 2031.psd"];
+
+const FIXTURES: PopSGTagFile[] = FOLDERS.flatMap((directory) => FILES.map((filename) => {
+  const parts = directory.split("/");
+  return {
+    id: "00000000-0000-4000-8000-000000000001", root_label: "styleguides", directory_path: directory,
+    relative_path: directory ? `${directory}/${filename}` : filename, filename, file_extension: null,
+    licensor_name: parts[0] || null, property_folder: parts[1] ?? null, style_guide_folder: parts[2] ?? null,
+    input_fingerprint: "fixture",
+  };
+}));
+
+const RECORDED = new URL("./fixtures/popsg-tags-recorded.json", import.meta.url);
+
+test("gives the tags recorded before names were looked up by first word", () => {
+  // Recorded from the tagger at 8c6ff1a05, which tested every name in turn.
+  const recorded = JSON.parse(readFileSync(RECORDED, "utf8")) as unknown[];
+  assert.equal(recorded.length, 60);
+  assert.equal(FIXTURES.length, 60);
+  FIXTURES.forEach((file, index) => {
+    assert.deepEqual(inferPopSGTags(file, NAMES), recorded[index], file.relative_path);
+  });
+});
+
+/** Answers like the live API: at most 1,000 rows, and no error when there are more. */
+function standIn(characters: number, failFrom = Infinity): DB {
+  const tables: Record<string, unknown[]> = {
+    licensor: [{ id: "l1", name: "Quillmark Studios", code: "QMK" }],
+    property: [{ id: "p1", name: "Moon Harbor" }],
+    character: Array.from({ length: characters }, (_, i) => ({ id: String(i), name: `Person ${i}` })),
+    licensor_alias: [{ id: "a1", alias: "Quill", licensor_id: "l1" }],
+    property_alias: [{ id: "a2", alias: "Harbour", property_id: "p1" }],
+  };
+  const answer = async (input: unknown): Promise<Response> => {
+    const url = new URL(String(input));
+    const table = url.pathname.split("/").pop() ?? "";
+    assert.equal(url.searchParams.get("order"), "id.asc", `${table} is read in a fixed order`);
+    const from = Number(url.searchParams.get("offset") ?? 0);
+    const limit = Math.min(Number(url.searchParams.get("limit") ?? 1000), 1000);
+    if (table === "character" && from >= failFrom) {
+      return Response.json({ message: "page failed" }, { status: 400 });
+    }
+    return Response.json(tables[table].slice(from, from + limit));
+  };
+  return createClient("http://localhost", "test", {
+    auth: { persistSession: false },
+    global: { fetch: answer as typeof fetch },
+  });
+}
+
+for (const count of [999, 1000, 2000, 2500]) {
+  test(`reads all ${count} character names`, async () => {
+    const { entries } = await tagger.readPopSGTaxonomy(standIn(count));
+    assert.equal(entries.filter((item) => item.facet === "character").length, count);
+    assert.deepEqual(entries.slice(-3).map((item) => item.normalized), ["qmk", "quill", "harbour"]);
+  });
+}
+
+test("a page that fails fails the whole read", async () => {
+  await assert.rejects(tagger.readPopSGTaxonomy(standIn(2500, 1000)), /page failed/);
+});
+
+test("a folder is compared only with names that start with one of its words", () => {
+  const names = Array.from({ length: 17_000 }, (_, i) => entry("character", `Person${i % 9000} Number${i}`));
+  const index = tagger.buildPopSGTaxonomyIndex(names);
+  assert.equal(Math.max(...[...index.byFirstWord.values()].map((group) => group.length)), 2);
+  const tagsFor = (folder: string) =>
+    inferPopSGTags({ ...FIXTURES[0], relative_path: `Orbit/x/${folder}/a.ai` }, index)
+      .filter((tag) => tag.facet === "character" && tag.source === "path").map((tag) => tag.tag);
+  assert.deepEqual(tagsFor("Person7999 Number16999"), ["person7999 number16999"]);
+  assert.deepEqual(tagsFor("Person7999 Number1"), []);
+});
