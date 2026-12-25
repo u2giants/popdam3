@@ -5,6 +5,7 @@ import { exportRange } from "../_shared/export-pagination.ts";
 // Auth: requires admin JWT or service-role key
 
 import { createClient } from "../_shared/supabase-js.ts";
+import type { Database } from "../_shared/typed-client.ts";
 
 import { requireAdmin } from "../_shared/admin-auth.ts";
 import { corsServe } from "../_shared/http.ts";
@@ -65,7 +66,7 @@ corsServe(async (req) => {
       });
     }
 
-    const db = createClient(supabaseUrl, serviceKey);
+    const db = createClient<Database>(supabaseUrl, serviceKey);
 
     const { count: totalCount, error: countErr } = await tableSource(db, table).select("*", { count: "exact", head: true });
     // A failed count must not be exported as "0 rows" or a page of the wrong size (#1097)

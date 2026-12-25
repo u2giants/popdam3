@@ -43,6 +43,7 @@ import {
  */
 
 import { createClient } from "../_shared/supabase-js.ts";
+import type { Database } from "../_shared/typed-client.ts";
 import { requireAdmin } from "../_shared/admin-auth.ts";
 import { corsServe } from "../_shared/http.ts";
 import { type ExportTable, orderedTableSource, tableSource } from "../_shared/export-tables.ts";
@@ -104,7 +105,7 @@ corsServe(async (req) => {
     const action = url.searchParams.get("action");
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const db = createClient(supabaseUrl, serviceKey);
+    const db = createClient<Database>(supabaseUrl, serviceKey);
 
     // ── MANIFEST ──────────────────────────────────────────────────
     if (action === "manifest") {
