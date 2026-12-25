@@ -127,6 +127,8 @@ the decision and its authority in one topic.
 | Ikonick orders or awkward Ikonick rows | [Ikonick orders are an owner exception](customers-contacts-and-organizations.md#ikonick-orders-are-an-owner-exception) |
 | Searching artwork by item code or style number, picture guesses | [Product-code searches](digital-asset-classification-and-tags.md#product-code-searches) |
 | Character seen only in an example photo of another product, wrong character tag | [A character in an example photo does not count](digital-asset-classification-and-tags.md#a-character-in-an-example-photo-does-not-count) |
+| PopSG character named like an ordinary word, Star, May, Holiday, wrong character tag from a folder name | [A character named like an ordinary word is not tagged from a folder name](digital-asset-classification-and-tags.md#a-character-named-like-an-ordinary-word-is-not-tagged-from-a-folder-name) |
+| Is Harry Potter, Peanuts or Tom & Jerry a Property, Character or Licensor | [Harry Potter, Peanuts and Tom and Jerry are Properties](digital-asset-classification-and-tags.md#harry-potter-peanuts-and-tom-and-jerry-are-properties) |
 | Superseded or current version of a design file, updated file, v2 or (1) in a file name, discontinued label in PopDAM | [Superseded design files](digital-assets-and-file-integrity.md#superseded-design-files) |
 | Old tech packs and licensing sheets, files before 2020 in PopDAM | [Tech packs and licensing sheets made before 2020](digital-assets-and-file-integrity.md#tech-packs-and-licensing-sheets-made-before-2020) |
 | Older items with no merchandise codes, which old items to code | [Which older items get missing merchandise codes](merchandise-and-product-taxonomy.md#which-older-items-get-missing-merchandise-codes) |
