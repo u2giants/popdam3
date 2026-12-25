@@ -1,3 +1,2 @@
-// All queries now go through the external Supabase client.
-// The Lovable-managed .env values are intentionally ignored.
+// The path most files import. The website's one client is created in external-supabase.ts.
 export { externalSupabase as supabase } from "@/lib/external-supabase";

@@ -3,8 +3,8 @@
  * Both PopDAM and PopSG use the same Supabase project (PopDAM). PopSG is a workspace
  * within that project, not a separate Supabase instance.
  *
- * The Lovable-managed .env file is intentionally ignored (it always contains the
- * stale internal project ID).
+ * The address and key come from app-mode.ts: production, unless a build sets both
+ * VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.
  */
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";

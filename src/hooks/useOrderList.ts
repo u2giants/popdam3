@@ -39,6 +39,9 @@ export const ORDER_LIST_SELECT = Array.from(
     "order_id",
     "item_id",
     "sku_normalized",
+    // Not a grid column, but the edit window needs the order's customer link: it
+    // showed "No customer" and cleared the link on every save without it (#2422).
+    "company_id",
     "source_style_type",
     "master_data_match_status",
     "item_link_missing",
