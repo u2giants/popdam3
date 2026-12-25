@@ -1,5 +1,5 @@
 ---
-summary: Round two of the character picker, across all licensors with lists narrowed by property; Gemini Decision 2 is best at about 92% exact on held-out designs once the licensing team corrected the answer key.
+summary: Round two of the character picker, all licensors; Gemini Decision 2 is best, about 92% exact once the licensing team corrected the answer key.
 kind: decision
 status: current
 read-when: choosing a model to identify licensed characters in artwork, or pre-filling Characters on new licensed styles
