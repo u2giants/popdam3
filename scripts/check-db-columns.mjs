@@ -80,6 +80,7 @@ export function findWrongColumns(program, root = ROOT) {
   for (const source of program.getSourceFiles()) {
     if (NOT_CHECKED.test(source.fileName) || REASON.test(source.text)) continue;
     const file = relative(root, source.fileName).replaceAll("\\", "/");
+    const reportedChains = new Set();
 
     const checkCall = (call) => {
       const method = call.expression.name.text;
@@ -95,6 +96,23 @@ export function findWrongColumns(program, root = ROOT) {
         }
       };
 
+      const checkClientOnly = method === "select" || method === "delete";
+      if (!checkClientOnly) {
+        if (!first) return;
+        if (!FILTERS.has(method) && !WRITES[method] && !["or", "match", "rpc"].includes(method)) return;
+      }
+
+      const receiver = checker.getTypeAtLocation(call.expression.expression);
+      if (receiver.flags & ts.TypeFlags.Any) {
+        // Visit the outer call first and report each query chain only once.
+        if (!reportedChains.has(call.getStart()) &&
+            (method === "rpc" || /\.from\s*\(/.test(call.expression.expression.getText()))) {
+          reportedChains.add(call.getStart());
+          report("the database client has no type");
+        }
+        return;
+      }
+      if (checkClientOnly) return;
       if (method === "rpc") {
         const wanted = second ? (texts(first) ?? []).flatMap(functionArguments) : [];
         if (!wanted.length) return;
@@ -103,13 +121,6 @@ export function findWrongColumns(program, root = ROOT) {
           given.flatMap((type) => type.getProperties().map(({ name }) => name)),
           (name) => wanted.some((args) => has(args, name)),
         );
-        return;
-      }
-      if (!FILTERS.has(method) && !WRITES[method] && method !== "or" && method !== "match") return;
-
-      const receiver = checker.getTypeAtLocation(call.expression.expression);
-      if (receiver.flags & ts.TypeFlags.Any) {
-        if (/\.from\(/.test(call.expression.expression.getText())) report("the database client has no type");
         return;
       }
       const builders = parts(receiver).filter((part) =>
@@ -133,7 +144,13 @@ export function findWrongColumns(program, root = ROOT) {
       }
 
       let names = texts(first) ?? [];
-      if (method === "or") names = names.flatMap((text) => [...text.matchAll(OR_COLUMN)].map((match) => match[1]));
+      if (method === "or") {
+        if (!names.length && ts.isTemplateExpression(first)) {
+          // A placeholder cannot form part of a column name or join two fragments.
+          names = [[first.head.text, ...first.templateSpans.map((span) => span.literal.text)].join("?")];
+        }
+        names = names.flatMap((text) => [...text.matchAll(OR_COLUMN)].map((match) => match[1]));
+      }
       if (method === "match") {
         names = checker.getPropertiesOfType(checker.getTypeAtLocation(first)).map(({ name }) => name);
       }
@@ -150,7 +167,7 @@ export function findWrongColumns(program, root = ROOT) {
     };
 
     const visit = (node) => {
-      if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.arguments.length) {
+      if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
         checkCall(node);
       }
       ts.forEachChild(node, visit);
