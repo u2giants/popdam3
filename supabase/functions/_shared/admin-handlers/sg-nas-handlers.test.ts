@@ -95,9 +95,13 @@ describe("PopSG NAS config is write-only for the password (#194)", () => {
   });
 
   it("the PopSG settings page never reads the password key from admin_config", () => {
-    const src = readFileSync(new URL("../../../../src/pages/popsg/PopSGSettingsPage.tsx", import.meta.url), "utf8");
-    expect(src).not.toContain(SG_NAS_PASSWORD_KEY);
-    expect(src).toContain("get-sg-nas-config");
+    const page = readFileSync(new URL("../../../../src/pages/popsg/PopSGSettingsPage.tsx", import.meta.url), "utf8");
+    // The page's NAS form lives in its own file (#2183).
+    const form = readFileSync(new URL("../../../../src/pages/popsg/SgNasSettings.tsx", import.meta.url), "utf8");
+    expect(page).not.toContain(SG_NAS_PASSWORD_KEY);
+    expect(form).not.toContain(SG_NAS_PASSWORD_KEY);
+    expect(page).toContain("<SgNasSettings");
+    expect(form).toContain("get-sg-nas-config");
   });
 
   it("admin-api routes the write-only endpoints", () => {
