@@ -200,6 +200,12 @@ submit only when the returned envelope includes `lease_receipt_issued = true`
 and a non-empty receipt. A restart reloads the saved provider batch ID and checks
 that same job; it never treats a generic `ok` response as permission to submit.
 
+When Stop arrives while a batch is running, that batch finishes its writes but its result is not saved, so the job count can be lower than the records written by up to one batch. Resume starts from the last saved position; shorten-item-descriptions skips the items already written.
+
+Evidence: apps/worker/src/operation-run.ts
+
+<!-- kb-decision {"id":"popdam3.bulk-job-stop-counts-counts-after-stop","kind":"incident","scope":"bulk-job-stop-counts","authority":"application","date":"2026-12-24","status":"settled","source":"docs/BULK_JOBS.md#state-storage","terms":["Stop","resume","progress count","records written"],"bindings":[],"includes":["When Stop arrives while a batch is running, that batch finishes its writes but its result is not saved, so the job count can be lower than the records written by up to one batch. Resume starts from the last saved position; shorten-item-descriptions skips the items already written."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 Finished one-picture jobs (`ai-tag-single-<asset id>`) are removed from this record
 once a day, 14 days after their last update, by the shared database function
 `purge_finished_single_tag_operations` (popcre/shared-db #8269). It keeps any entry
