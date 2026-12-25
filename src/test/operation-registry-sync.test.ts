@@ -16,9 +16,24 @@ import {
 import {
   OP_CONFLICTS as workerConflicts,
   OP_LANES as workerLanes,
+  OP_NAMES as workerNames,
 } from "../../apps/worker/vendor/operation-policy.js";
 
+import savedLists from "./fixtures/operation-lists.json";
+
 const workerSource = readFileSync("apps/worker/src/operation-dispatch.ts", "utf8").replace(/\r\n/g, "\n");
+
+describe("the one job table (#2105)", () => {
+  it("builds exactly the names, lanes and conflicts used before it", () => {
+    for (const lists of [
+      { names: BACKEND_NAMES, lanes: BACKEND_LANES, conflicts: BACKEND_CONFLICTS },
+      { names: UI_NAMES, lanes: UI_LANES, conflicts: UI_CONFLICTS },
+      { names: workerNames, lanes: workerLanes, conflicts: workerConflicts },
+    ]) {
+      expect(lists).toEqual({ names: savedLists.names, lanes: savedLists.lanes, conflicts: savedLists.conflicts });
+    }
+  });
+});
 
 describe("operation registry symmetry", () => {
   it("every conflict entry is symmetric in all three registries", () => {
