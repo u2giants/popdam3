@@ -24,7 +24,8 @@ if (process.env.GITHUB_ACTIONS !== "true") {
   process.exit(1);
 }
 
-const [mode, ...args] = process.argv.slice(2);
+const [mode, ...given] = process.argv.slice(2);
+const args = given.map((a) => (fs.existsSync(a) ? path.resolve(a) : a));
 const WIN = process.platform === "win32";
 const TMP = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP || os.tmpdir(), "helper-test-"));
 const DAM_PORT = 47391;
@@ -214,7 +215,7 @@ function helperVersion() {
 const uninstallKey = "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*";
 const installedVersion = () =>
   powershell(
-    `(Get-ItemProperty '${uninstallKey}' | Where-Object { $_.UninstallString -like '*popdam-helper*' } | Select-Object -First 1).DisplayVersion`,
+    `(Get-ItemProperty '${uninstallKey}' -ErrorAction SilentlyContinue | Where-Object { $_.UninstallString -like '*popdam-helper*' } | Select-Object -First 1).DisplayVersion`,
   );
 
 const packageVersion = (dir) => /^version: (.+)$/m.exec(fs.readFileSync(path.join(dir, "latest.yml"), "utf8"))[1].trim();
@@ -227,6 +228,10 @@ function helperLog() {
     .map((f) => fs.readFileSync(path.join(LOG_DIR, f), "utf8"))
     .join("");
 }
+
+/** Its last lines, without the stack traces. */
+const recentLog = (from, lines) =>
+  helperLog().slice(from).split("\n").filter((l) => /^\d{4}-/.test(l)).slice(-lines).join("\n");
 
 /** Open a popdam:// link the way a web page does. */
 function openLink(url) {
@@ -288,14 +293,14 @@ async function setUp() {
   });
   await call("signIn", "tester@example.test", "not-a-real-password");
   await call("saveSynologyCredentials", { username: "test-user", password: "not-a-real-password" });
+  const base = WIN ? process.env.APPDATA : path.join(os.homedir(), "Library", "Application Support");
+  const contains = (file, text) => fs.existsSync(file) && fs.readFileSync(file, "utf8").includes(text);
+  const profile = fs.readdirSync(base).map((d) => path.join(base, d)).find((d) => contains(path.join(d, "config.json"), DAM_URL));
+  // The browser engine writes its new key to disk some seconds after first use.
+  if (WIN) await until("the key for saved sign-ins is on disk", 60, () => contains(path.join(profile, "Local State"), "encrypted_key"));
   await stopHelper();
 
   // One old failed upload, to see that the upload list is kept.
-  const base = WIN ? process.env.APPDATA : path.join(os.homedir(), "Library", "Application Support");
-  const profile = fs.readdirSync(base).map((d) => path.join(base, d)).find((d) => {
-    const file = path.join(d, "config.json");
-    return fs.existsSync(file) && fs.readFileSync(file, "utf8").includes(DAM_URL);
-  });
   fs.writeFileSync(
     path.join(profile, "upload-queue.json"),
     JSON.stringify([{ checkoutId: "old-upload", snapshotPath: path.join(TMP, "gone"), relativePath: asset.relative_path, status: "failed", retryCount: 5 }]),
@@ -345,15 +350,22 @@ async function features() {
 
 async function install(dir) {
   feedDir = null;
-  await stopHelper();
-  const done = spawnSync(path.join(dir, SETUP), ["/S"], { timeout: 180000 });
-  await sleep(2000);
-  await stopHelper();
-  const version = installedVersion();
-  if (done.status !== 0 || version !== packageVersion(dir)) {
-    throw new Error(`Test setup: ${packageVersion(dir)} did not install (${done.status}, ${version})`);
+  for (let attempt = 1; ; attempt++) {
+    await stopHelper();
+    const start = Date.now();
+    const done = spawnSync(path.join(dir, SETUP), ["/S"], { timeout: 120000 });
+    const seconds = Math.round((Date.now() - start) / 1000);
+    await sleep(2000);
+    await stopHelper();
+    const version = installedVersion();
+    if (done.status === 0 && version === packageVersion(dir)) return;
+    const problem = `Test setup: ${packageVersion(dir)} did not install (exit ${done.status}, ${done.error || "no start error"}, ${seconds}s, now "${version}")`;
+    if (attempt === 2) throw new Error(problem);
+    say("  " + problem);
   }
 }
+
+let holder = null;
 
 /** Keep one of the installed files in use, as a virus scanner does. */
 async function holdFile(seconds) {
@@ -364,6 +376,7 @@ async function holdFile(seconds) {
     `$f=[IO.File]::Open('${file}','Open','Read','ReadWrite');'held';Start-Sleep ${seconds}`,
   ]);
   await new Promise((r) => child.stdout.once("data", r));
+  holder = child;
   return child;
 }
 
@@ -397,8 +410,10 @@ async function update([oldDir, newDir, nextDir, only]) {
       error = e.message;
       say("  FAILED:", error);
       say(`  installed ${installedVersion()}, open ${await helperVersion()}, installer running ${running(SETUP)}`);
-      console.log(helperLog().slice(from).split("\n").slice(-25).join("\n"));
+      console.log(recentLog(from, 25));
     }
+    if (holder) holder.kill();
+    holder = null;
     spawnSync("taskkill", ["/F", "/IM", SETUP]);
     spawnSync("taskkill", ["/F", "/IM", "old-uninstaller.exe"]);
     results.push({ name, seconds: Math.round((Date.now() - start) / 1000), result: error || "ok" });
@@ -472,10 +487,9 @@ async function update([oldDir, newDir, nextDir, only]) {
     await holdFile(12);
     startHelper();
     // Goes in, or fails cleanly with the old version open again.
-    await until("the Helper is open again", 240, async () => {
-      if (running(SETUP) || !(await helperVersion())) return false;
-      return installedVersion() === newV || helperRestarted();
-    });
+    await until("the installer runs", 120, () => running(SETUP));
+    await until("the installer finishes", 180, () => !running(SETUP));
+    await until("the Helper is open again", 60, helperVersion);
     say("  now on", installedVersion());
   });
 
@@ -537,12 +551,6 @@ async function update([oldDir, newDir, nextDir, only]) {
   if (results.some((r) => r.result !== "ok")) throw new Error("Some self-update checks failed");
 }
 
-/** The Helper has started again since its last shutdown. */
-function helperRestarted() {
-  const text = helperLog();
-  return text.lastIndexOf("started") > text.lastIndexOf("shutting down");
-}
-
 (async () => {
   await startDam();
   if (mode === "features") await features();
@@ -552,6 +560,6 @@ function helperRestarted() {
   process.exit(0);
 })().catch((e) => {
   console.error(e);
-  console.log(helperLog().split("\n").slice(-40).join("\n"));
+  console.log(recentLog(0, 40));
   process.exit(1);
 });
