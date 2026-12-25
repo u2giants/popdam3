@@ -24,6 +24,23 @@ export function maskEmailsInText(text: string): string {
 }
 
 /**
+ * Mask what an error text can carry: email addresses, sign-in tokens and keys,
+ * the query part of an address, and the value a database or JSON error repeats
+ * (`invalid input syntax for type uuid: "..."`). Names of tables and columns
+ * stay, because they show where the fault is.
+ */
+export function redactLogText(text: string): string {
+  return maskEmailsInText(text)
+    .replace(/\beyJ[\w-]+(\.[\w-]+)*/g, "<token>")
+    .replace(/\b(Bearer|Basic)\s+[\w.~+/=-]+/gi, "$1 <token>")
+    .replace(/\b(sb_secret_|sb_publishable_|sk-|xkeysib-|gh[pousr]_|github_pat_)[\w-]+/g, "<key>")
+    .replace(/(https?:\/\/[^\s?#"()]+)[?#][^\s"()]*/g, "$1")
+    .replace(/: "[^"]*("|$)/g, ': "<hidden>"')
+    .replace(/"[^]*"(\.\.\.)? is not valid JSON/g, '"<hidden>" is not valid JSON')
+    .replace(/=\([^)]*(\)|$)/g, "=(<hidden>)");
+}
+
+/**
  * Describe a subject line without writing it: only its length is logged, which
  * still tells a reader whether the subject was empty or unexpectedly long.
  */
