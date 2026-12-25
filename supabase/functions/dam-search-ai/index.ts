@@ -849,7 +849,9 @@ async function handleRequest(req: Request, requestSignal: AbortSignal): Promise<
             if (!meaning) {
               const missing = embedded?.textMissing;
               console.error(
-                `text-meaning vector missing for a required variant; failing the search (reason=${missing?.reason ?? "unknown"}, took_ms=${missing?.tookMs ?? "unknown"})`,
+                `text-meaning vector missing for a required variant; failing the search (reason=${missing?.reason ?? "unknown"}, took_ms=${
+                  missing?.tookMs ?? "unknown"
+                })`,
               );
               return err("Search unavailable", 503);
             }
