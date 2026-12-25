@@ -164,6 +164,8 @@ export interface UploadInstructions {
   method: string;
   synology_url: string | null;
   synology_port: string;
+  /** The shared folder that relative_path is in. Servers before #2528 do not send it. */
+  synology_share?: string | null;
   relative_path: string;
   filename: string;
   temp_suffix: string;
@@ -175,6 +177,7 @@ export interface UploadJob {
   uploadMethod: "synology_file_station" | "webdav" | "smb_local";
   synologyUrl: string | null;
   synologyPort: string;
+  synologyShare?: string | null;
   relativePath: string;
   filename: string;
   tempSuffix: string;
