@@ -10,6 +10,9 @@
  * latency draw. Embeddings are deterministic, so a bounded per-isolate cache
  * also serves repeated searches and the eval harness's warm-up pass for free.
  */
+/** Why a batch answered without text-meaning vectors (the service's `text_error`, plus its `took_ms`). */
+export type TextMissing = { reason: "timeout" | "failed" | "unknown"; tookMs: number | null };
+
 export type BatchEmbedOutcome =
   | {
     status: "ok";
@@ -17,6 +20,7 @@ export type BatchEmbedOutcome =
     /** popdam3#1037 Step 6: text-meaning (Qwen3) vectors from the same call, when the service sends them. */
     textVectors?: (number[] | null)[];
     textModel?: string | null;
+    textMissing?: TextMissing;
   }
   | { status: "absent" }
   | { status: "failed" };
@@ -44,6 +48,7 @@ export interface TextVector {
 export interface EmbedWithText {
   vectors: Map<string, number[] | null>;
   textVectors: Map<string, TextVector | null>;
+  textMissing?: TextMissing;
 }
 
 const MAX_BATCH_SIZE = 16;
@@ -79,16 +84,18 @@ export function createQueryEmbedder(transport: QueryEmbedTransport): QueryEmbedd
     const vectors: number[][] = [];
     const textVectors: (number[] | null)[] = [];
     let textModel: string | null = null;
+    let textMissing: TextMissing | undefined;
     for (let start = 0; start < texts.length; start += MAX_BATCH_SIZE) {
       const chunk = texts.slice(start, start + MAX_BATCH_SIZE);
       const outcome = await transport.embedBatch(chunk);
       if (outcome.status !== "ok") return outcome;
       if (textModel && outcome.textModel && textModel !== outcome.textModel) return { status: "failed" };
       textModel = outcome.textModel ?? textModel;
+      textMissing ??= outcome.textMissing;
       vectors.push(...outcome.vectors);
       textVectors.push(...chunk.map((_, index) => outcome.textVectors?.[index] ?? null));
     }
-    return { status: "ok", vectors, textVectors, textModel };
+    return { status: "ok", vectors, textVectors, textModel, ...(textMissing ? { textMissing } : {}) };
   };
   const embedBatch = async (texts: string[]): Promise<BatchEmbedOutcome> => {
     const sorted = [...new Set(texts)].sort();
@@ -158,7 +165,7 @@ export function createQueryEmbedder(transport: QueryEmbedTransport): QueryEmbedd
         textVectors.set(text, meaning);
         rememberText(text, meaning);
       });
-      return { vectors, textVectors };
+      return { vectors, textVectors, ...(outcome.textMissing ? { textMissing: outcome.textMissing } : {}) };
     },
 
     async embed(text) {
