@@ -59,6 +59,7 @@ function routerFixture() {
   };
   const validators = load("./validators.ts", () => ({}));
   const scanHistory = load("./scan-history.ts", () => ({}));
+  const dbResult = load("./db-result.ts", () => ({}));
   const agentMetadata = load("./agent-metadata.ts", (name: string) => {
     if (name.endsWith("/http.ts")) return http;
     throw new Error(`Unexpected dependency ${name}`);
@@ -70,6 +71,7 @@ function routerFixture() {
     if (name.endsWith("/crypto.ts")) return { sha256Hex: async (value: string) => hash(value) };
     if (name.endsWith("/validators.ts")) return validators;
     if (name.endsWith("/scan-history.ts")) return scanHistory;
+    if (name.endsWith("/db-result.ts")) return dbResult;
     if (name.endsWith("/agent-metadata.ts")) return agentMetadata;
     return new Proxy({}, {
       get(_target, property) {
