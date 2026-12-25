@@ -385,7 +385,7 @@ async function readSynologyConfig(db: TypedClient): Promise<Record<string, Store
     await db
       .from("admin_config")
       .select("key, value")
-      .in("key", ["HELPER_SYNOLOGY_URL", "HELPER_SYNOLOGY_PORT"]),
+      .in("key", ["HELPER_SYNOLOGY_URL", "HELPER_SYNOLOGY_PORT", "NAS_SHARE"]),
     "the file server settings",
   );
   const cfg: Record<string, StoredSetting> = {};
@@ -438,6 +438,8 @@ async function handlePrepareCheckin(req: Request): Promise<Response> {
       method: "synology_file_station",
       synology_url: cfg["HELPER_SYNOLOGY_URL"] ?? null,
       synology_port: cfg["HELPER_SYNOLOGY_PORT"] ?? "5001",
+      // relative_path is counted from inside this shared folder (#2528).
+      synology_share: cfg["NAS_SHARE"] ?? null,
       relative_path: asset.relative_path,
       filename: asset.filename,
       temp_suffix: `.__pop_uploading_${checkout_id.slice(0, 8)}.tmp`,
@@ -504,6 +506,8 @@ async function handleRedrive(req: Request): Promise<Response> {
       method: "synology_file_station",
       synology_url: cfg["HELPER_SYNOLOGY_URL"] ?? null,
       synology_port: cfg["HELPER_SYNOLOGY_PORT"] ?? "5001",
+      // relative_path is counted from inside this shared folder (#2528).
+      synology_share: cfg["NAS_SHARE"] ?? null,
       relative_path: asset.relative_path,
       filename: asset.filename,
       temp_suffix: `.__pop_uploading_${checkout_id.slice(0, 8)}.tmp`,
