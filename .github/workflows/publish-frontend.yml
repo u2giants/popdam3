@@ -25,7 +25,8 @@ on:
 
 concurrency:
   group: publish-frontend
-  cancel-in-progress: true
+  # Let a started release finish; when each merge cancelled it, frequent merges meant nothing went live.
+  cancel-in-progress: false
 
 env:
   REGISTRY: ghcr.io
@@ -38,6 +39,7 @@ jobs:
   # ── Verification gate (§11): deploy must not run unless lint passes ──
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 15 # a hung job would hold every later release
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -59,6 +61,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     needs: verify
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
