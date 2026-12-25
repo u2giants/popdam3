@@ -1,7 +1,9 @@
 import { useState, useEffect } from "react";
 import { HardDrive, FolderPlus, Trash2, Save, ArrowRight, FlaskConical, CheckCircle2, XCircle, Loader2 } from "lucide-react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAdminApi } from "@/hooks/useAdminApi";
+import { useAdminConfig, type ReadyAdminConfig } from "@/hooks/useAdminConfig";
+import { ConfigNotReady } from "@/components/settings/ConfigLoadError";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,23 +14,30 @@ import { toast } from "sonner";
 
 // ── DigitalOcean Spaces ──────────────────────────────────────────────
 
+const SPACES_KEYS = {
+  SPACES_CONFIG: "object",
+  DO_SPACES_KEY: "secret",
+  DO_SPACES_SECRET: "secret",
+} as const;
+
 export function SpacesConfigSettings() {
+  const config = useAdminConfig(SPACES_KEYS);
+  if (config.status !== "ready") return <ConfigNotReady what="the DigitalOcean Spaces settings" config={config} />;
+  return <SpacesConfigForm config={config} />;
+}
+
+function SpacesConfigForm({ config }: { config: ReadyAdminConfig<typeof SPACES_KEYS> }) {
   const { call } = useAdminApi();
   const queryClient = useQueryClient();
 
-  const { data, isLoading } = useQuery({
-    queryKey: ["admin-config", "SPACES_CONFIG", "DO_SPACES_KEY", "DO_SPACES_SECRET"],
-    queryFn: () => call("get-config", { keys: ["SPACES_CONFIG", "DO_SPACES_KEY", "DO_SPACES_SECRET"] }),
-  });
-
-  const currentConfig = (data?.config?.SPACES_CONFIG?.value ?? data?.config?.SPACES_CONFIG ?? {
+  const currentConfig = (config.value("SPACES_CONFIG") ?? {
     bucket: "popdam", region: "nyc3", endpoint: "https://nyc3.digitaloceanspaces.com", public_base_url: "https://popdam.nyc3.digitaloceanspaces.com"
   }) as Record<string, string>;
 
-  const currentKey = (data?.config?.DO_SPACES_KEY?.value ?? data?.config?.DO_SPACES_KEY ?? "") as string;
-  const currentSecret = (data?.config?.DO_SPACES_SECRET?.value ?? data?.config?.DO_SPACES_SECRET ?? "") as string;
-  const currentKeyConfigured = data?.config?.DO_SPACES_KEY?.configured === true;
-  const currentSecretConfigured = data?.config?.DO_SPACES_SECRET?.configured === true;
+  const currentKey = config.value("DO_SPACES_KEY") ?? "";
+  const currentSecret = config.value("DO_SPACES_SECRET") ?? "";
+  const currentKeyConfigured = config.configured("DO_SPACES_KEY");
+  const currentSecretConfigured = config.configured("DO_SPACES_SECRET");
 
   const [form, setForm] = useState<Record<string, string> | null>(null);
   const [keyForm, setKeyForm] = useState<string | null>(null);
@@ -61,8 +70,6 @@ export function SpacesConfigSettings() {
   const update = (key: string, val: string) => {
     setForm({ ...values, [key]: val });
   };
-
-  if (isLoading) return <Card><CardContent className="py-6"><p className="text-sm text-muted-foreground">Loading...</p></CardContent></Card>;
 
   return (
     <Card>
@@ -293,36 +300,29 @@ export function PathTestButton({ hostPath, mountRoot, scanRoots }: { hostPath: s
 
 // ── Folder Manager (Scan Roots) ─────────────────────────────────────
 
+const FOLDER_KEYS = {
+  SCAN_ROOTS: "list",
+  NAS_CONTAINER_MOUNT_ROOT: "string",
+  NAS_HOST_PATH: "string",
+  SCAN_ALLOWED_SUBFOLDERS: "list",
+} as const;
+
 export function FolderManager() {
+  const config = useAdminConfig(FOLDER_KEYS);
+  if (config.status !== "ready") return <ConfigNotReady what="the volume mapping and scan folders" config={config} />;
+  return <FolderManagerForm config={config} />;
+}
+
+function FolderManagerForm({ config }: { config: ReadyAdminConfig<typeof FOLDER_KEYS> }) {
   const { call } = useAdminApi();
   const queryClient = useQueryClient();
   const [newFolder, setNewFolder] = useState("");
   const [newSubfilter, setNewSubfilter] = useState("");
 
-  const { data, isLoading } = useQuery({
-    queryKey: ["admin-config", "SCAN_ROOTS", "NAS_CONTAINER_MOUNT_ROOT", "NAS_HOST_PATH", "SCAN_ALLOWED_SUBFOLDERS"],
-    queryFn: () => call("get-config", { keys: ["SCAN_ROOTS", "NAS_CONTAINER_MOUNT_ROOT", "NAS_HOST_PATH", "SCAN_ALLOWED_SUBFOLDERS"] }),
-  });
-
-  const mountRoot: string = (() => {
-    const val = data?.config?.NAS_CONTAINER_MOUNT_ROOT?.value ?? data?.config?.NAS_CONTAINER_MOUNT_ROOT;
-    return typeof val === "string" ? val : "/mnt/nas";
-  })();
-
-  const hostPath: string = (() => {
-    const val = data?.config?.NAS_HOST_PATH?.value ?? data?.config?.NAS_HOST_PATH;
-    return typeof val === "string" ? val : "";
-  })();
-
-  const roots: string[] = (() => {
-    const val = data?.config?.SCAN_ROOTS?.value ?? data?.config?.SCAN_ROOTS;
-    return Array.isArray(val) ? val : [];
-  })();
-
-  const allowedSubfolders: string[] = (() => {
-    const val = data?.config?.SCAN_ALLOWED_SUBFOLDERS?.value ?? data?.config?.SCAN_ALLOWED_SUBFOLDERS;
-    return Array.isArray(val) ? val : [];
-  })();
+  const mountRoot = config.value("NAS_CONTAINER_MOUNT_ROOT") ?? "/mnt/nas";
+  const hostPath = config.value("NAS_HOST_PATH") ?? "";
+  const roots = config.value("SCAN_ROOTS") ?? [];
+  const allowedSubfolders = config.value("SCAN_ALLOWED_SUBFOLDERS") ?? [];
 
   const [hostPathForm, setHostPathForm] = useState<string | null>(null);
   const [mountRootForm, setMountRootForm] = useState<string | null>(null);
@@ -409,8 +409,6 @@ export function FolderManager() {
   const removeSubfilter = (name: string) => {
     saveSubfolderMutation.mutate(allowedSubfolders.filter((s) => s !== name));
   };
-
-  if (isLoading) return <Card><CardContent className="py-6"><p className="text-sm text-muted-foreground">Loading...</p></CardContent></Card>;
 
   return (
     <Card>

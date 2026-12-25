@@ -1,10 +1,9 @@
 // Types for the PopDAM OrderList page.
 //
-// `api.dam_order_list` lives in the `api` schema, which is not covered by the
-// generated `src/integrations/supabase/types.ts` (that file only carries the
-// `public` schema). These types describe the view contract by hand; the same
-// pattern is used by `useDamCustomers` for other `api.*` views. Keep them in
-// step with shared-db migration `20260810010000_popdam_order_list_contract.sql`.
+// `api.dam_order_list` is described by the generated
+// `src/integrations/supabase/types.ts`, but there every view column may be null.
+// These types record which ones never are. The column lists sent to the database
+// are checked against the generated file (`OrderListViewColumn`).
 
 export type OrderListMatchStatus =
   | "matched"
