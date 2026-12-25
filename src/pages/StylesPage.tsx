@@ -36,6 +36,12 @@ import { DescriptionBuilderEditor, RowNumberCell, RowNumberHeader, RfqGroupCell 
 LicenseManager.setLicenseKey("");
 ModuleRegistry.registerModules([AllCommunityModule, AllEnterpriseModule]);
 const DELETE_ROW_MUTATION_KEY = ["style-row-delete"];
+// Live updates report every change, so an open sheet stays fresh between them.
+const SHEET_FRESH_MS = 5 * 60_000;
+// Added and deleted rows arrive in bursts: reload once the burst goes quiet, or
+// after the maximum wait when it does not.
+const RELOAD_QUIET_MS = 500;
+const RELOAD_MAX_WAIT_MS = 5_000;
 
 export default function StylesPage() {
   const queryClient = useQueryClient();
@@ -71,6 +77,7 @@ export default function StylesPage() {
     queryKey: ["style-rows", active.name],
     initialPageParam: 0,
     queryFn: ({ pageParam }) => fetchRowsPage(active.name, pageParam),
+    staleTime: SHEET_FRESH_MS,
     getNextPageParam: (lastPage) => lastPage.hasNextPage ? lastPage.nextOffset : undefined,
     retry: (failureCount) => masterDataLoadRetry(failureCount),
     retryDelay: (attempt) => masterDataLoadRetryDelay(attempt),
@@ -158,8 +165,12 @@ export default function StylesPage() {
     navigateGridSearch();
   }, [navigateGridSearch]);
 
+  // A sheet load still running replaces rows edited meanwhile with the older
+  // copies it already read, so those rows are fetched again when it ends.
+  const editedDuringLoadRef = useRef(new Map<string, string>());
   const refreshEditedRow = useCallback(async (id: string, sheet: string) => {
     const updated = await fetchStyleRow(id);
+    if (queryClient.isFetching({ queryKey: ["style-rows", sheet] }) > 0) editedDuringLoadRef.current.set(id, sheet);
     queryClient.setQueryData<InfiniteData<Awaited<ReturnType<typeof fetchRowsPage>>>>(["style-rows", sheet], (current) => {
       if (!current || !updated) return current;
       return { ...current, pages: current.pages.map((page) => ({ ...page,
@@ -168,7 +179,47 @@ export default function StylesPage() {
     });
   }, [queryClient]);
 
+  const refreshChangedRow = useCallback((id: string, sheet: string) => {
+    void refreshEditedRow(id, sheet).catch(() => {
+      toast.error("Could not refresh the changed row", { description: "Refresh to load its latest values." });
+    });
+  }, [refreshEditedRow]);
+
   useEffect(() => {
+    if (rowsQuery.isFetching) return;
+    const edited = [...editedDuringLoadRef.current];
+    editedDuringLoadRef.current.clear();
+    for (const [id, sheet] of edited) refreshChangedRow(id, sheet);
+  }, [rowsQuery.isFetching, refreshChangedRow]);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let waitingSince: number | null = null;
+    let missedChanges = false;
+
+    const reloadSheet = () => {
+      clearTimeout(timer);
+      // A hidden tab keeps the reload waiting until someone looks at it.
+      if (document.visibilityState === "hidden") return;
+      waitingSince = null;
+      void queryClient.invalidateQueries({ queryKey: ["style-rows", active.name] });
+      void queryClient.invalidateQueries({ queryKey: ["style-row-count", active.name] });
+    };
+    const scheduleReload = () => {
+      const now = Date.now();
+      waitingSince ??= now;
+      clearTimeout(timer);
+      timer = setTimeout(reloadSheet, Math.max(0, Math.min(RELOAD_QUIET_MS, waitingSince + RELOAD_MAX_WAIT_MS - now)));
+    };
+    const reloadIfWaiting = () => {
+      if (waitingSince !== null) reloadSheet();
+    };
+    document.addEventListener("visibilitychange", reloadIfWaiting);
+
+    // Rows kept from an earlier visit missed every change since: only the open
+    // sheet is listened to.
+    if (queryClient.getQueryData(["style-rows", active.name])) scheduleReload();
+
     const channel = supabase
       .channel(`style-tracker-rows:${active.name}`)
       .on(
@@ -180,25 +231,26 @@ export default function StylesPage() {
           if (typeof changedSourceSheet === "string" && changedSourceSheet !== active.name) return;
 
           const changedId = (payload.new as { id?: string })?.id;
-          if (payload.eventType === "UPDATE" && changedId) {
-            void refreshEditedRow(changedId, active.name).catch(() => {
-              toast.error("Could not refresh the changed row", { description: "Refresh to load its latest values." });
-            });
-          } else {
-            void queryClient.invalidateQueries({ queryKey: ["style-rows", active.name] });
-          }
+          if (payload.eventType === "UPDATE" && changedId) refreshChangedRow(changedId, active.name);
+          else scheduleReload();
           void queryClient.invalidateQueries({ queryKey: ["style-cell-audit"] });
-          if (payload.eventType !== "UPDATE") {
-            void queryClient.invalidateQueries({ queryKey: ["style-row-count", active.name] });
-          }
         },
       )
-      .subscribe();
+      .subscribe((status) => {
+        if (status !== "SUBSCRIBED") {
+          missedChanges = true;
+        } else if (missedChanges) {
+          missedChanges = false;
+          scheduleReload();
+        }
+      });
 
     return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", reloadIfWaiting);
       void supabase.removeChannel(channel);
     };
-  }, [active.name, queryClient, refreshEditedRow]);
+  }, [active.name, queryClient, refreshChangedRow]);
 
   const customerOptionById = useMemo(() => new Map((customerOptionsQuery.data ?? []).map((option) => [option.id, option.name])), [customerOptionsQuery.data]);
   const designerOptionKeys = useMemo(() => new Set((designerOptionsQuery.data ?? []).map((name) => normalized(name))), [designerOptionsQuery.data]);
