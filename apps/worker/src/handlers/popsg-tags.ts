@@ -664,6 +664,8 @@ export async function handlePopSGFileTags(opState: OpState): Promise<BatchResult
   if (!deterministic.ok || !deterministic.done) return deterministic;
 
   const consensus = await processConsensusBatch(null);
+  // Reported as failed, so this batch is repeated whole and counted once.
+  if (!consensus.ok) return consensus;
   return {
     ...deterministic,
     done: consensus.done,
