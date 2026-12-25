@@ -200,6 +200,15 @@ submit only when the returned envelope includes `lease_receipt_issued = true`
 and a non-empty receipt. A restart reloads the saved provider batch ID and checks
 that same job; it never treats a generic `ok` response as permission to submit.
 
+Finished one-picture jobs (`ai-tag-single-<asset id>`) are removed from this record
+once a day, 14 days after their last update, by the shared database function
+`purge_finished_single_tag_operations` (popcre/shared-db #8269). It keeps any entry
+that is not completed, failed or interrupted, holds an `external_job`, a submission
+lease, an ambiguous, reconciled or lost-submission mark or an unfinished attempt, or
+has no readable date. Do not remove entries from the browser or with a plain update.
+A new field that points at paid provider work must be added to that function's
+protected list first.
+
 ### Rebuild outcome history and alerts
 
 The separate `Observe Style Group Drift` GitHub Actions workflow calls the existing
