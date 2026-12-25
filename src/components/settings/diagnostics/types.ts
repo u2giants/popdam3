@@ -1,4 +1,4 @@
-export { OP_LANES, OP_CONFLICTS, getOperationLane as getLane } from "../../../../supabase/functions/_shared/operation-policy.js";
+export { OP_LANES, OP_CONFLICTS, OP_NAMES, getOperationLane as getLane } from "../../../../supabase/functions/_shared/operation-policy.js";
 
 // ── Shared types for DiagnosticsTab sub-components ──
 
@@ -54,37 +54,6 @@ export type RequestOpFn = (
   startFn: () => void,
   queueFn: () => void,
 ) => void;
-
-// ── Shared operation constants (single source of truth) ─────────────
-// These mirror the backend definitions in supabase/functions/_shared/operation-constants.ts
-// Keep these in sync when adding new operations.
-
-export const OP_NAMES: Record<string, string> = {
-  "reprocess-metadata": "Reprocess Metadata",
-  "backfill-sku-names": "Backfill SKU Names",
-  "rebuild-style-groups": "Rebuild Style Groups",
-  "ai-tag-untagged": "AI Tag Untagged",
-  "ai-tag-new": "Auto-tag New Files",
-  "ai-tag-all": "Re-tag Everything",
-  "ai-tag-groups": "AI Tag Groups",
-  "ai-tag-parallel": "Parallel File Tagging",
-  "ai-tag-group-profiles": "Profile Style Groups",
-  "ai-tag-bakeoff": "AI Tag Bake-Off",
-  "reconcile-style-group-stats": "Reconcile Stats",
-  "erp-enrichment": "ERP Enrichment",
-  "erp-classify": "ERP Classify",
-  "shorten-item-descriptions": "Shorten Item Descriptions",
-  "propagate-group-tags": "Propagate Group Tags (deprecated)",
-  "refresh-group-metadata": "Refresh Group Metadata",
-  "cleanup-mega-group-tags": "Clean Mega-Group Tags",
-  "relink-orphaned-assets": "Relink Orphaned Assets",
-  "rich-pdf-extract": "Rich PDF Extract",
-  "tag-popsg-files": "Tag PopSG Files",
-  "ai-tag-popsg": "AI-Tag PopSG Files",
-  "embed-dam-search": "Embed DAM Search",
-  "sg-embed-search": "Embed PopSG Search",
-  "rebuild-image-vectors": "Rebuild Image Vectors",
-};
 
 export const REASON_LABELS: Record<string, string> = {
   gateway_timeout: "Gateway timeout (502/503/504)",
