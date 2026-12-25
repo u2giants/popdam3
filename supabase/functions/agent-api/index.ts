@@ -4113,8 +4113,12 @@ async function handleClaimPdfBackfillBatch(agentId: string, agentType: string) {
   // The last batch may have committed before its completion count failed.
   if (!rows.length && remaining === 0) {
     const refusal = await savePdfClaim(db, bf, {
-      ...bf, status: "completed", completed_at: new Date().toISOString(), remaining,
-      live_current_file: null, live_current_step: "completed",
+      ...bf,
+      status: "completed",
+      completed_at: new Date().toISOString(),
+      remaining,
+      live_current_file: null,
+      live_current_step: "completed",
     });
     if (refusal) return refusal;
     return json({ ok: true, assets: [], remaining, total: bf.total ?? 0, status: "completed" });
