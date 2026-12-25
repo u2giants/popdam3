@@ -336,11 +336,19 @@ The cloud worker (`apps/worker/`) runs on Railway as a persistent Node.js proces
 
 **No manual step required.** Railway detects a matching push, rebuilds from `apps/worker/Dockerfile`, and replaces the running container automatically.
 
+### What a worker release does to a running job
+
+Railway starts the new worker first, then sends the old one a stop signal. The old worker finishes and saves the batch in progress, starts no other, writes `status: "stopped"` to `admin_config.WORKER_HEARTBEAT` and exits. Railway kills it after `drainingSeconds: 300`. The job stays `running`.
+
+The new worker takes no job until the old one reports that it stopped, or has not written a heartbeat for 150 seconds (it was killed). It gives up waiting after 8 minutes and starts anyway, with an error in the log. If two workers ever hold the same job, the database accepts only the first save of each revision and the other worker drops the job. Keep `HANDOVER_LIMIT_MS` (`apps/worker/src/worker-handover.ts`) longer than the drain time; `tests/railway-config.test.mjs` checks it.
+
+Log lines, in order: old "shutdown signal received", new "waiting for the previous worker to finish its batch", old "shutdown complete", new "previous worker has left".
+
 ### Applying Railway configuration
 
 The session shipping a configuration change applies it from the merged `main` commit. From the repository root, use an authenticated Railway CLI linked to the production project, environment and worker identified above. Inspect the proposed changes before confirming `railway config apply`. Stop if the preview is unavailable, changes another resource, or proposes any service-variable changes or deletions.
 
-After applying, read back the worker's source branch, root, builder, Dockerfile, watch pattern, IPv6 setting, restart policy and replica placement. Record the commit, redacted preview, apply result and readback on the tracking issue. Verify polling and compare deployments as described above. To roll back configuration, revert the change by PR, then preview, apply and verify the reverted configuration from merged `main`.
+After applying, read back the worker's source branch, root, builder, Dockerfile, watch pattern, IPv6 setting, restart policy, drain and overlap times and replica placement. Record the commit, redacted preview, apply result and readback on the tracking issue. Verify polling and compare deployments as described above. To roll back configuration, revert the change by PR, then preview, apply and verify the reverted configuration from merged `main`.
 
 **Runtime env vars** are set in the Railway dashboard: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` and `AI_KEY_ENCRYPTION_SECRET`. No AI provider key is set on Railway or in `admin_config`: every one comes from the POP Admin Portal (see `docs/runbooks/ai-provider-key-rotation.md`).
 
