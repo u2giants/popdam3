@@ -21,7 +21,7 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Apply the default before the queries | ⬜ open | helper-ok | none yet |
+| 1 | Apply the default before the queries | ✅ done | helper-ok | December 24, 2026: the pull request that carries this row. Four tests in `library-mode-queries.test.tsx`; the two same-date cases fail on the old code with two requests and pass now, in both modes |
 | 2 | Check it in the real app | ⬜ open | lead-only | none yet |
 
 - [ ] live proof
