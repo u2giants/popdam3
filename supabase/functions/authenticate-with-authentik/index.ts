@@ -17,6 +17,7 @@
  *   6. Frontend calls supabase.auth.verifyOtp({ token_hash, type: 'email' })
  */
 
+import { requiredEnv } from "../_shared/env.ts";
 import { createClient } from "../_shared/supabase-js.ts";
 import type { Database } from "../_shared/typed-client.ts";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5.10.0";
@@ -85,7 +86,7 @@ corsServe(async (req) => {
     return refuse();
   }
 
-  const admin = createClient<Database>(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+  const admin = createClient<Database>(requiredEnv("SUPABASE_URL"), requiredEnv("SUPABASE_SERVICE_ROLE_KEY"), {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 

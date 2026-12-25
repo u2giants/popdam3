@@ -1,3 +1,4 @@
+import { requiredEnv } from "../_shared/env.ts";
 import { isLiveName } from "../_shared/retired-labels.ts";
 import { createClient } from "../_shared/supabase-js.ts";
 import { corsServe, err, json } from "../_shared/http.ts";
@@ -325,8 +326,8 @@ async function authenticateCaller(req: Request) {
     return { userId: "system", serviceRole: true, isAdmin: () => Promise.resolve(true), client: typedServiceClient() };
   }
   const client = createClient<Database>(
-    Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_ANON_KEY")!,
+    requiredEnv("SUPABASE_URL"),
+    requiredEnv("SUPABASE_ANON_KEY"),
     { global: { headers: { Authorization: req.headers.get("Authorization")! } } },
   );
   // user_roles is read only by admin actions; search never waits on it (#1430).

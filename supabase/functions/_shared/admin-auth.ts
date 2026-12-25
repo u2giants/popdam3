@@ -17,6 +17,7 @@
  * toolchain, so this file's type gate is the deploy workflow.
  */
 
+import { requiredEnv } from "./env.ts";
 import { createClient } from "./supabase-js.ts";
 import type { Database } from "./typed-client.ts";
 import { serviceClient } from "./service-client.ts";
@@ -93,7 +94,7 @@ export async function authenticateUser(
     }
     if (opts.allowVerifiedLegacyServiceRole && claimsServiceRole(token)) {
       const verifier = createClient<Database>(
-        Deno.env.get("SUPABASE_URL")!,
+        requiredEnv("SUPABASE_URL"),
         token,
         { global: { headers: { Authorization: `Bearer ${token}` } } },
       );
@@ -103,8 +104,8 @@ export async function authenticateUser(
   }
 
   const anonClient = createClient<Database>(
-    Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_ANON_KEY")!,
+    requiredEnv("SUPABASE_URL"),
+    requiredEnv("SUPABASE_ANON_KEY"),
     { global: { headers: { Authorization: `Bearer ${token}` } } },
   );
 

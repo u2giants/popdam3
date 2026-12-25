@@ -1,3 +1,4 @@
+import { requiredEnv } from "../_shared/env.ts";
 import {
   afterCursorFilter,
   clampChunkSize,
@@ -103,8 +104,8 @@ corsServe(async (req) => {
 
     const url = new URL(req.url);
     const action = url.searchParams.get("action");
-    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+    const serviceKey = requiredEnv("SUPABASE_SERVICE_ROLE_KEY");
+    const supabaseUrl = requiredEnv("SUPABASE_URL");
     const db = createClient<Database>(supabaseUrl, serviceKey);
 
     // ── MANIFEST ──────────────────────────────────────────────────
