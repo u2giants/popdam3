@@ -2316,7 +2316,7 @@ async function handleCheckChanged(body: Record<string, unknown>) {
         db
           .from("assets")
           .select(
-            "id, is_deleted, last_seen_at, relative_path, filename, created_at, modified_at, file_size, quick_hash, thumbnail_url, thumbnail_error, hires_url, width, height",
+            "id, is_deleted, last_seen_at, relative_path, filename, created_at, modified_at, file_size, quick_hash, content_sha256, thumbnail_url, thumbnail_error, hires_url, width, height",
           )
           .in("relative_path", paths)
       ),
@@ -2337,6 +2337,7 @@ async function handleCheckChanged(body: Record<string, unknown>) {
     filename: string | null;
     file_size: number | null;
     quick_hash: string | null;
+    content_sha256: string | null;
     thumbnail_url: string | null;
     thumbnail_error: string | null;
     hires_url: string | null;
@@ -2353,6 +2354,7 @@ async function handleCheckChanged(body: Record<string, unknown>) {
       filename: asset.filename,
       file_size: asset.file_size,
       quick_hash: asset.quick_hash,
+      content_sha256: asset.content_sha256,
       thumbnail_url: asset.thumbnail_url,
       thumbnail_error: asset.thumbnail_error,
       hires_url: asset.hires_url,
@@ -2370,7 +2372,7 @@ async function handleCheckChanged(body: Record<string, unknown>) {
   const existingContentIdentities: Array<{ relative_path: string; filename: string; quick_hash: string }> = [];
   // Changed-on-disk files that already have a thumbnail: when the content hash
   // turns out equal the bridge reuses the stored name instead of orphaning it.
-  const existingThumbnails: Array<{ relative_path: string; quick_hash: string; thumbnail_url: string }> = [];
+  const existingThumbnails: Array<{ relative_path: string; quick_hash: string; thumbnail_url: string; has_content_hash?: true }> = [];
   const PERMANENT_THUMB_ERRORS = ["no_preview_or_render_failed"];
   // Hi-res backfill (popdam3#1272): re-render a few unchanged assets per batch
   // that predate the hi-res rendition. Only thumbnails that hit the 800px cap
@@ -2440,7 +2442,8 @@ async function handleCheckChanged(body: Record<string, unknown>) {
       const thumbnail = selectBackfill(existing, rp, f.hires_backfill_eligible !== false);
       if (!thumbnail) continue;
       needsThumbnail.push(rp);
-      existingThumbnails.push(thumbnail);
+      // The bridge reads an unchanged file in full only when its record has no full hash (#2197).
+      existingThumbnails.push(existing.content_sha256 ? { ...thumbnail, has_content_hash: true } : thumbnail);
     }
   }
 

@@ -68,6 +68,7 @@ export async function pair(
       pairing_code: pairingCode,
       agent_name: agentName,
     }),
+    signal: AbortSignal.timeout(30_000),
   });
 
   const data = await res.json();
@@ -315,6 +316,8 @@ export interface CheckChangedResult {
     relative_path: string;
     quick_hash: string;
     thumbnail_url: string;
+    /** Only on unchanged files: the record already has a full-content hash. */
+    has_content_hash?: boolean;
   }>;
 }
 
