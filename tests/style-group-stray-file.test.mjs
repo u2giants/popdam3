@@ -27,7 +27,7 @@ test("a copied mockup arriving first creates only the folder's identity and join
   ]);
 });
 
-test("both rebuild definitions exclude stray representatives for existing groups but retain membership", () => {
+test("the rebuild leaves stray files out of the details of an existing group but keeps them in it", () => {
   const migrations = new URL("../shared-db/supabase/migrations/", import.meta.url);
   const definitions = new Map();
   for (const file of readdirSync(migrations).sort()) {
@@ -37,9 +37,12 @@ test("both rebuild definitions exclude stray representatives for existing groups
       definitions.set(args.split(",").length, body);
     }
   }
-  for (const arity of [2, 3]) {
-    const body = definitions.get(arity);
-    assert.match(body, /WHERE NOT ga\.is_stray\s+OR NOT EXISTS \(SELECT 1 FROM public\.style_groups sg WHERE sg\.sku = ga\.sku\)\s+ORDER BY sku, is_stray, id/i);
-    assert.match(body, /batch_groups AS \([^)]+JOIN grouped_assets ga ON ga\.sku = sg\.sku/i);
-  }
+  // Since popcre/shared-db#8417 the two-argument version calls the other, so one rule serves both.
+  assert.match(definitions.get(2), /FROM public\.rebuild_style_groups_batch\(p_last_asset_id, p_batch_size, NULL(?:::timestamptz)?\)/i);
+  const body = definitions.get(3);
+  assert.match(
+    body,
+    /WHERE NOT gf\.is_stray\s+OR \(NOT EXISTS \(SELECT 1 FROM public\.style_groups sg WHERE sg\.sku = gf\.sku\)\s+AND NOT EXISTS \(SELECT 1 FROM group_files own WHERE own\.sku = gf\.sku AND NOT own\.is_stray\)\)/i,
+  );
+  assert.match(body, /batch_groups AS \([^)]+JOIN grouped_assets ga ON ga\.sku = sg\.sku/i);
 });
