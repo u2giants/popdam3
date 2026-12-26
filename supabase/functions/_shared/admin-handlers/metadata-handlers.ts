@@ -238,7 +238,8 @@ async function followPage(
     // Skip a file that something else changed since it was read.
     const size = "property_id" in updates ? LICENSING_CHUNK : files.length;
     for (let i = 0; i < files.length; i += size) {
-      let guarded = db.from(table as "assets").update(updates).in("id", files.slice(i, i + size).map((file) => file.id));
+      let guarded = db.from(table as "assets").update(updates).in("id", files.slice(i, i + size).map((file) => file.id))
+        .eq("sku", now.sku as string);
       for (const column of FOLLOW_COLUMNS) guarded = now[column] === null ? guarded.is(column, null) : guarded.eq(column, now[column] as string);
       const { data: written, error: updateErr } = await guarded.select("id");
       if (updateErr) throw new Error(`${table} of item ${now.sku}: ${updateErr.message}`);

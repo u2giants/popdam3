@@ -14,6 +14,7 @@
  */
 
 import { corsServe, json } from "../_shared/http.ts";
+import { getUserAppAccess } from "../_shared/shared-app-access.ts";
 import { createClient } from "../_shared/supabase-js.ts";
 import type { Database } from "../_shared/typed-client.ts";
 
@@ -53,21 +54,14 @@ corsServe(async (req) => {
     const userId = userData.user.id;
     const email = userData.user.email ?? null;
 
-    // Look up all app_access rows for this user
-    const admin = createClient<Database>(supabaseUrl, serviceKey, {
-      auth: { autoRefreshToken: false, persistSession: false },
-    });
-    const { data: rows, error: accessErr } = await admin
-      .from("app_access")
-      .select("app")
-      .eq("user_id", userId);
-
-    if (accessErr) {
-      return json({ ok: false, error: accessErr.message }, 500);
+    // Look up active shared app access for this user (popdam -> dam, styleguides -> sg)
+    const access = await getUserAppAccess(userId);
+    if (!access.ok) {
+      return json({ ok: false, error: access.error }, 500);
     }
 
-    const apps = (rows ?? []).map((r: { app: string }) => r.app);
-    const hasAccess = apps.includes(app);
+    const apps = access.apps;
+    const hasAccess = apps.includes(app as "popdam" | "styleguides");
 
     if (!hasAccess) {
       return json(

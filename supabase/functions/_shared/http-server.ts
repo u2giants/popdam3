@@ -1,1 +1,2 @@
-export { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+/** The runtime's own server. Kept behind this name because many tests replace it. */
+export const serve = (handler: (req: Request) => Response | Promise<Response>) => Deno.serve(handler);

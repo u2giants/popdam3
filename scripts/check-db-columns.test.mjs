@@ -63,8 +63,33 @@ test("accepts every form that exists", () => {
   );
 });
 
+test("checks fixed or columns around interpolated values but skips dynamic names", () => {
+  assert.deepEqual(check([
+    'db.from("style_groups").select("id").or(`latest_file_date.gte.${text},and(latest_file_date.is.null,asset_count.gt.0)`);',
+    'db.from("style_groups").select("id").or(`latest_file_dat.gte.${text},and(latest_file_date.is.null,asset_coun.gt.0)`);',
+    'db.from("assets").select().or(`${text}_name.eq.${text},id.eq.1`);',
+  ]), [
+    '2: or: "latest_file_dat" does not exist',
+    '2: or: "asset_coun" does not exist',
+  ]);
+});
+
 test("reports a client without a type, unless the file says why", () => {
-  const statement = ['loose.from("assets").select("id").eq("id", 1);'];
-  assert.deepEqual(check(statement), ["1: eq: the database client has no type"]);
+  const statement = [
+    'loose.from("assets").select("id").eq("id", 1);',
+    'loose.from("assets").select("id");',
+    'loose.from("assets").select();',
+    'loose.from("assets").delete();',
+    'loose.rpc("update_bulk_operation");',
+    'loose.rpc("update_bulk_operation", { p_op_key: "a" });',
+  ];
+  assert.deepEqual(check(statement), [
+    "1: eq: the database client has no type",
+    "2: select: the database client has no type",
+    "3: select: the database client has no type",
+    "4: delete: the database client has no type",
+    "5: rpc: the database client has no type",
+    "6: rpc: the database client has no type",
+  ]);
   assert.deepEqual(check(statement, { head: "/* db-columns-ok: an example */ " }), []);
 });
