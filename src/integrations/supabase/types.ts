@@ -8563,39 +8563,6 @@ export type Database = {
         }
         Relationships: []
       }
-      app_access: {
-        Row: {
-          app: Database["public"]["Enums"]["app_name"]
-          granted_at: string
-          granted_by: string | null
-          id: string
-          user_id: string
-        }
-        ComputedFields: never
-        Insert: {
-          app: Database["public"]["Enums"]["app_name"]
-          granted_at?: string
-          granted_by?: string | null
-          id?: string
-          user_id: string
-        }
-        Update: {
-          app?: Database["public"]["Enums"]["app_name"]
-          granted_at?: string
-          granted_by?: string | null
-          id?: string
-          user_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "app_access_user_id_fkey"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["user_id"]
-          },
-        ]
-      }
       asset_characters: {
         Row: {
           asset_id: string
