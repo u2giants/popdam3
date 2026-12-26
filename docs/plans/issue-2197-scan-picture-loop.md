@@ -153,11 +153,12 @@ Steps 1 to 3 may be one or two pull requests; steps 1 and 2 alone stop the loop.
 
 ### Step 5. Skip the full read for unchanged files
 
-- **Where:** `processFile` in `apps/bridge-agent/src/index.ts` (about lines 1262-1300); the version in `apps/bridge-agent/package.json`
-- **Change:** When a file is here only for a missing picture (listed in `needs_thumbnail`, not in `changed`) and the policy defers it to Windows, ask for the render without `computeContentSha256`, and leave `content_sha256` out of the ingest message. The server already treats an absent field as "leave as stored". New and changed files keep both hashes.
-- **Behavior when done:** The bridge no longer reads whole files that Windows is about to read anyway.
-- **Depends on:** step 4
-- **You'll know it worked when:** a new bridge test shows no full-hash call for an unchanged file and one for a changed file; after release, scan time falls
+- **Where:** `contentHashForIngest` (`apps/bridge-agent/src/content-sha256.ts`), called by `processFile`; `handleCheckChanged` in `agent-api/index.ts`; the version in `apps/bridge-agent/package.json`
+- **Change:** The change check marks a file it picks only for a missing picture with `has_content_hash` in `existing_thumbnails`, when its record already has a full hash. The bridge skips `computeContentSha256` and leaves `content_sha256` out of the ingest message only when it gets that mark, the quick hash still matches the record and Windows does the render. The server treats an absent field as "leave as stored". Every other file is read as before.
+- **Corrected December 25, 2026:** the first version skipped every unchanged file. 91,688 of 167,282 live files had no full hash, and being read for a picture is the only thing that fills it (issue 1198). They would have stayed without the proof used for a file moved to another volume.
+- **Behavior when done:** The bridge no longer reads whole files only to compute a hash the record already has.
+- **Depends on:** step 4. The server part and the bridge part can go live in either order.
+- **You'll know it worked when:** bridge tests show no full read for an unchanged file with a stored full hash, and one read for a file without one, a changed file and an unmarked file; after release, the number of live files without a full hash keeps falling and scan time falls
 - **Who:** `lead-only` — a missed hash on a changed file weakens the proof used for moved files (issue 1198)
 
 ### Adversarial cases
