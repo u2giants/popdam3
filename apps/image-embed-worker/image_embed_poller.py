@@ -44,6 +44,7 @@ import threading
 import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 
 import numpy as np
 import torch
@@ -64,6 +65,61 @@ CROP_MAX_AREA_LOSS = config.CROP_MAX_AREA_LOSS
 
 class PermanentReject(Exception):
     """Upload payload that must fail the query job permanently (no retry)."""
+
+
+def use_normal_priority() -> None:
+    """Run at normal Windows priority, whatever started the process (#2600).
+
+    Task Scheduler starts tasks below normal by default. When other programs
+    keep the cores busy, a below-normal process gets almost no time: picture
+    preparation measured about 200 times slower, against 2 times at normal.
+    """
+    if sys.platform != "win32":
+        return
+    import ctypes
+    from ctypes import wintypes
+    names = {0x40: "idle", 0x4000: "below_normal", 0x20: "normal", 0x8000: "above_normal", 0x80: "high"}
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.GetCurrentProcess.restype = wintypes.HANDLE
+    k32.GetPriorityClass.argtypes = [wintypes.HANDLE]
+    k32.SetPriorityClass.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    k32.SetProcessInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+    me = k32.GetCurrentProcess()
+    before = k32.GetPriorityClass(me)
+    cpu_ok = bool(k32.SetPriorityClass(me, 0x20))  # NORMAL_PRIORITY_CLASS
+    normal_memory = wintypes.ULONG(5)  # MEMORY_PRIORITY_NORMAL; information class 0 = ProcessMemoryPriority
+    memory_ok = bool(k32.SetProcessInformation(me, 0, ctypes.byref(normal_memory), ctypes.sizeof(normal_memory)))
+    now = k32.GetPriorityClass(me)
+    log(event="process_priority", before=names.get(before, before), now=names.get(now, now),
+        cpu_ok=cpu_ok, memory_ok=memory_ok)
+
+
+class StageClock:
+    """Seconds one batch spent per stage, for the batch log line (#2600)."""
+
+    def __init__(self):
+        self.seconds = {}
+        self.started = time.monotonic()
+        self.cpu_started = time.process_time()
+
+    @contextmanager
+    def stage(self, name):
+        t = time.monotonic()
+        try:
+            yield
+        finally:
+            self.seconds[name] = self.seconds.get(name, 0.0) + time.monotonic() - t
+
+    def work_seconds(self) -> float:
+        """Elapsed seconds without the time spent answering picture searches."""
+        return time.monotonic() - self.started - self.seconds.get("query", 0.0)
+
+    def report(self) -> dict:
+        # total far above cpu, with the time in prepare or model: the process
+        # was kept waiting by other programs on the computer.
+        return {**{k: round(v, 2) for k, v in self.seconds.items()},
+                "total": round(time.monotonic() - self.started, 2),
+                "cpu": round(time.process_time() - self.cpu_started, 2)}
 
 
 def load_models():
@@ -288,7 +344,8 @@ class Poller:
         self.done = self.failed = 0
         self.search_done = self.search_failed = self.search_stale = 0
         self.search_cooldown_until = 0.0
-        self.sg_batch = config.SG_SEARCH_CLAIM_BATCH
+        self.lane_batch = {}  # lane -> next claim size; a lane not listed claims its maximum
+        self.clock = StageClock()
         self.text_done = self.text_failed = self.text_stale = 0
         self.text_cooldown_until = 0.0
         self.text_embedder = TextEmbedder(getattr(args, "text_model_path", None))
@@ -420,9 +477,22 @@ class Poller:
     def index_claim_size(self) -> int:
         """Batch size capped by the remaining --limit budget, so a bounded run
         never claims (and processes) more jobs than it was allowed (#1098)."""
+        size = self.claim_size("index", self.args.batch)
         if not self.args.limit:
-            return self.args.batch
-        return max(0, min(self.args.batch, self.args.limit - (self.done + self.failed)))
+            return size
+        return max(0, min(size, self.args.limit - (self.done + self.failed)))
+
+    # -- fair lane shares -------------------------------------------------------
+    def claim_size(self, lane: str, most: int) -> int:
+        return min(self.lane_batch.get(lane, most), most)
+
+    def tune_batch(self, lane: str, claimed: int, most: int) -> None:
+        """Size the lane's next claim to fit LANE_ROUND_BUDGET_S at this round's
+        pace. Every lane follows the same rule, so a slow period shortens all
+        rounds alike and none falls below LANE_BATCH_MIN (#2600)."""
+        per_item = max(self.clock.work_seconds(), 1e-3) / max(claimed, 1)
+        fit = int(config.LANE_ROUND_BUDGET_S / per_item)
+        self.lane_batch[lane] = min(max(fit, config.LANE_BATCH_MIN), most)
 
     def claim_index_jobs(self):
         size = self.index_claim_size()
@@ -448,10 +518,25 @@ class Poller:
                 return {r[0]: (r[1], r[2]) for r in cur.fetchall()}
         return self._run(_q)
 
+    def poll_index_lane(self) -> bool:
+        """One index-lane cycle; True when it had work."""
+        self.clock = StageClock()
+        with self.clock.stage("claim"):
+            jobs = self.claim_index_jobs()
+        if not jobs:
+            return False
+        self.process_index_batch(jobs)
+        self.tune_batch("index", len(jobs), self.args.batch)
+        rate = self.done / max(time.time() - self.t0, 1e-6)
+        log(event="index_batch", claimed=len(jobs), done=self.done, failed=self.failed,
+            rate=round(rate, 2), seconds=self.clock.report())
+        return True
+
     def process_index_batch(self, jobs) -> None:
         ids = [j[0] for j in jobs]
         asset_ids = [j[1] for j in jobs]
-        thumbs = self.lookup_thumbnails(asset_ids)
+        with self.clock.stage("claim"):
+            thumbs = self.lookup_thumbnails(asset_ids)
 
         futures = {}
         for jid, aid in jobs:
@@ -468,9 +553,11 @@ class Poller:
         results = []
         for jid, (aid, url, fut) in list(futures.items()):
             try:
-                data = fut.result()
-                img = Image.open(io.BytesIO(data))
-                img.load()
+                with self.clock.stage("download"):
+                    data = fut.result()
+                with self.clock.stage("prepare"):
+                    img = Image.open(io.BytesIO(data))
+                    img.load()
                 results.append((jid, aid, url, img))
             except Exception as exc:
                 self._run(lambda c, j=jid, e=exc: c.cursor().execute(
@@ -483,7 +570,8 @@ class Poller:
             processed = []
             for jid, aid, url, img in results:
                 try:
-                    cimg, cropped = border_crop(img)
+                    with self.clock.stage("prepare"):
+                        cimg, cropped = border_crop(img)
                     processed.append((jid, aid, url, cimg, cropped))
                 except Exception as exc:
                     self._run(lambda c, j=jid, e=exc: c.cursor().execute(
@@ -492,7 +580,8 @@ class Poller:
                     self.conn.commit()
                     self.failed += 1
             if processed:
-                dino, sig = embed_both([p[3] for p in processed], self.models)
+                with self.clock.stage("model"):
+                    dino, sig = embed_both([p[3] for p in processed], self.models)
                 for idx, (jid, aid, url, _img, cropped) in enumerate(processed):
                     dv, sv = dino[idx], sig[idx]
                     if not (np.isfinite(dv).all() and np.isfinite(sv).all()):
@@ -502,9 +591,10 @@ class Poller:
                         self.conn.commit()
                         self.failed += 1
                         continue
-                    self._run(lambda c, j=jid, d=dv, s=sv, cr=cropped, u=url:
-                              complete_job(c, j, d, s, self.args.stamp, cr, u))
-                    self.conn.commit()
+                    with self.clock.stage("save"):
+                        self._run(lambda c, j=jid, d=dv, s=sv, cr=cropped, u=url:
+                                  complete_job(c, j, d, s, self.args.stamp, cr, u))
+                        self.conn.commit()
                     self.done += 1
 
     # -- search-document lane (public.dam_search_documents, popdam3 #646) --------
@@ -520,7 +610,7 @@ class Poller:
                     "select document_type, entity_id, search_text, thumbnail_url,"
                     " content_sha256, lease_token, lease_expires_at, attempt"
                     " from public.claim_dam_search_embedding_documents(%s, %s, %s)",
-                    (self.args.search_batch, self.args.worker_id, self.args.search_lease_seconds),
+                    (self.claim_size("dam", self.args.search_batch), self.args.worker_id, self.args.search_lease_seconds),
                 )
                 return cur.fetchall()
         return self._run(_q)
@@ -534,15 +624,10 @@ class Poller:
                     "select null::text, style_guide_file_id, search_text, thumbnail_url,"
                     " content_sha256, lease_token, lease_expires_at, attempt"
                     " from public.claim_sg_search_embedding_documents(%s, %s, %s)",
-                    (self.sg_batch, self.args.worker_id, self.args.search_lease_seconds),
+                    (self.claim_size("sg", config.SG_SEARCH_CLAIM_BATCH), self.args.worker_id, self.args.search_lease_seconds),
                 )
                 return cur.fetchall()
         return self._run(_q)
-
-    def tune_sg_batch(self, elapsed: float, claimed: int) -> None:
-        per_doc = max(elapsed, 1e-3) / max(claimed, 1)
-        fit = int(config.SG_SEARCH_ROUND_BUDGET_S / per_doc)
-        self.sg_batch = max(config.SG_SEARCH_CLAIM_BATCH, min(fit, config.SG_SEARCH_CLAIM_BATCH_MAX))
 
     def serve_query_lane_between_saves(self) -> None:
         # Uploaded-image searches must not wait out a whole background batch.
@@ -602,8 +687,7 @@ class Poller:
         except Exception as exc:
             log(event="search_mark_error_failed", entity=str(entity_id), error=str(exc)[:160])
 
-    def process_search_batch(self, rows) -> float:
-        """Process claimed rows and return seconds spent serving picture queries."""
+    def process_search_batch(self, rows) -> None:
         # rows: (document_type, entity_id, search_text, thumbnail_url,
         #        content_sha256, lease_token, lease_expires_at, attempt)
         for row in rows:
@@ -617,28 +701,30 @@ class Poller:
         decoded = []
         for row, fut in to_download:
             try:
-                data = fut.result()
-                img = Image.open(io.BytesIO(data))
-                img.load()
-                decoded.append((row, img.convert("RGB")))
+                with self.clock.stage("download"):
+                    data = fut.result()
+                with self.clock.stage("prepare"):
+                    img = Image.open(io.BytesIO(data))
+                    img.load()
+                    decoded.append((row, img.convert("RGB")))
             except Exception as exc:
                 self.search_failed += 1
                 self.search_mark_error(
                     row, f"download/decode: {type(exc).__name__}: {str(exc)[:200]}", "transient")
 
         if not decoded:
-            return 0.0
+            return
         # No border-crop here: the existing corpus in dam_search_documents was
         # embedded uncropped, and mixed treatment would skew similarity.
         try:
-            vectors = embed_siglip_only([img for _row, img in decoded], self.models)
+            with self.clock.stage("model"):
+                vectors = embed_siglip_only([img for _row, img in decoded], self.models)
         except Exception as exc:
             for row, _img in decoded:
                 self.search_failed += 1
                 self.search_mark_error(row, f"embed batch: {type(exc).__name__}: {str(exc)[:200]}", "transient")
-            return 0.0
+            return
 
-        query_seconds = 0.0
         for idx, (row, _img) in enumerate(decoded):
             vec = vectors[idx]
             if not (np.isfinite(vec).all() and len(vec) == config.DIM):
@@ -646,34 +732,36 @@ class Poller:
                 self.search_mark_error(row, f"bad vector dim {len(vec)}", "permanent")
                 continue
             try:
-                if self.search_upsert(row, vec):
+                with self.clock.stage("save"):
+                    saved = self.search_upsert(row, vec)
+                if saved:
                     self.search_done += 1
                 else:
                     self.search_stale += 1  # lease lost or content hash changed: skip
             except Exception as exc:
                 self.search_failed += 1
                 self.search_mark_error(row, f"upsert: {type(exc).__name__}: {str(exc)[:200]}", "transient")
-            query_started = time.monotonic()
-            self.serve_query_lane_between_saves()
-            query_seconds += time.monotonic() - query_started
-        return query_seconds
+            with self.clock.stage("query"):
+                self.serve_query_lane_between_saves()
 
     def poll_search_lane(self, claim=None, lane="dam") -> str:
         """One search-lane cycle. Returns 'claimed', 'empty', or 'error'
         (claim-level failure, e.g. grants not yet applied -> cooldown)."""
-        started = time.monotonic()
+        self.clock = StageClock()
         try:
-            rows = (claim or self.claim_search_docs)()
+            with self.clock.stage("claim"):
+                rows = (claim or self.claim_search_docs)()
         except Exception as exc:
             log(event="search_lane_error", lane=lane, error=f"{type(exc).__name__}: {str(exc)[:200]}")
             return "error"
         if rows:
-            query_seconds = self.process_search_batch(rows)
-            if lane == "sg":
-                self.tune_sg_batch(time.monotonic() - started - query_seconds, len(rows))
+            self.process_search_batch(rows)
+            self.tune_batch(lane, len(rows),
+                            config.SG_SEARCH_CLAIM_BATCH if lane == "sg" else self.args.search_batch)
             rate = self.search_done / max(time.time() - self.t0, 1e-6)
             log(event="search_batch", lane=lane, claimed=len(rows), done=self.search_done,
-                failed=self.search_failed, stale=self.search_stale, rate=round(rate, 2))
+                failed=self.search_failed, stale=self.search_stale, rate=round(rate, 2),
+                seconds=self.clock.report())
             return "claimed"
         return "empty"
 
@@ -687,7 +775,7 @@ class Poller:
                     "select document_type, entity_id, input_text, input_sha256, model,"
                     " lease_token, lease_expires_at, attempt"
                     " from public.claim_dam_search_text_embedding_documents(%s, %s, %s)",
-                    (self.args.text_batch, self.args.worker_id, self.args.text_lease_seconds),
+                    (self.claim_size("text", self.args.text_batch), self.args.worker_id, self.args.text_lease_seconds),
                 )
                 return cur.fetchall()
         return self._run(_q)
@@ -729,7 +817,8 @@ class Poller:
             ready.append((row, text))
         if not ready:
             return
-        vectors = self.text_embedder.embed([t for _r, t in ready])
+        with self.clock.stage("model"):
+            vectors = self.text_embedder.embed([t for _r, t in ready])
         for idx, (row, _t) in enumerate(ready):
             vec = vectors[idx]
             if len(vec) != config.TEXT_DIM or not np.isfinite(vec).all():
@@ -737,7 +826,9 @@ class Poller:
                 self.text_mark_error(row, f"bad text vector dim {len(vec)}", "permanent")
                 continue
             try:
-                if self.text_upsert(row, vec):
+                with self.clock.stage("save"):
+                    saved = self.text_upsert(row, vec)
+                if saved:
                     self.text_done += 1
                 else:
                     self.text_stale += 1  # lease lost or input changed: re-queued by the DB
@@ -748,12 +839,15 @@ class Poller:
                     raise
                 self.text_failed += 1
                 self.text_mark_error(row, f"upsert: {type(exc).__name__}: {str(exc)[:200]}", "transient")
-            self.serve_query_lane_between_saves()
+            with self.clock.stage("query"):
+                self.serve_query_lane_between_saves()
 
     def poll_text_lane(self) -> str:
         """One text-lane cycle: 'claimed', 'empty' or 'error' (caller cools down)."""
+        self.clock = StageClock()
         try:
-            rows = self.claim_text_docs()
+            with self.clock.stage("claim"):
+                rows = self.claim_text_docs()
         except Exception as exc:
             log(event="text_lane_error", error=f"{type(exc).__name__}: {str(exc)[:200]}")
             return "error"
@@ -768,8 +862,10 @@ class Poller:
         except Exception as exc:
             log(event="text_lane_error", error=f"{type(exc).__name__}: {str(exc)[:200]}")
             return "error"
+        self.tune_batch("text", len(rows), self.args.text_batch)
         log(event="text_batch", claimed=len(rows), done=self.text_done, failed=self.text_failed,
-            stale=self.text_stale, docs_per_s=round(len(rows) / max(time.time() - t, 1e-6), 2))
+            stale=self.text_stale, docs_per_s=round(len(rows) / max(time.time() - t, 1e-6), 2),
+            seconds=self.clock.report())
         return "claimed"
 
     # -- main loops ---------------------------------------------------------------
@@ -798,15 +894,9 @@ class Poller:
                         self.process_query_job(job)
                     if time.time() - last_index >= config.INDEX_POLL_S:
                         last_index = time.time()
-                        jobs = self.claim_index_jobs()
-                        if jobs:
-                            self.process_index_batch(jobs)
-                            rate = self.done / max(time.time() - self.t0, 1e-6)
-                            log(event="index_batch", done=self.done, failed=self.failed,
-                                rate=round(rate, 2))
-                            if self.index_limit_reached():
-                                log(event="limit_reached", done=self.done, failed=self.failed)
-                                raise StopIteration
+                        if self.poll_index_lane() and self.index_limit_reached():
+                            log(event="limit_reached", done=self.done, failed=self.failed)
+                            raise StopIteration
                 else:
                     self.enabled_cache = (False, 0.0)  # force re-check next tick
                 if not self.args.no_search_lane and time.time() >= self.search_cooldown_until \
@@ -893,8 +983,7 @@ class Poller:
                     if status == "empty":
                         time.sleep(config.TEXT_POLL_S)
             while not self.index_limit_reached():
-                jobs = self.claim_index_jobs()
-                if not jobs:
+                if not self.poll_index_lane():
                     idle += 1
                     if idle >= self.args.idle_exit_polls:
                         log(event="drain_complete", done=self.done, failed=self.failed,
@@ -904,9 +993,6 @@ class Poller:
                     time.sleep(config.INDEX_POLL_S)
                     continue
                 idle = 0
-                self.process_index_batch(jobs)
-                rate = self.done / max(time.time() - self.t0, 1e-6)
-                log(event="index_batch", done=self.done, failed=self.failed, rate=round(rate, 2))
                 if self.index_limit_reached():
                     log(event="limit_reached", done=self.done, failed=self.failed)
                     break
@@ -960,6 +1046,8 @@ def main() -> int:
         args.stamp = Path(args.stamp_file).read_text(encoding="utf-8").strip()
     if args.stamp:
         args.stamp = args.stamp.strip()
+
+    use_normal_priority()
 
     if args.text_only:
         if not args.dsn:
