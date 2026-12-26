@@ -1,7 +1,7 @@
 ---
 summary: Issue 2036 plan, medium severity security finding. Upgrade packages with published security flaws. Read its STATUS first.
 kind: plan
-status: open
+status: done
 read-when: Implementing issue 2036, or changing the code its section 5 names
 ---
 
@@ -24,12 +24,12 @@ A fresh session starts at the first open row.
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
 | 1 | Recheck the list | ✅ done | helper-ok | December 24, 2026: totals unchanged; new advisories listed under "Recheck" |
-| 2 | Upgrade sharp in the bridge and Windows agents | 🟡 in progress | lead-only | Windows agent: u2giants/popdam3#2319, live since December 25, 2026, 12:32 AM EST. Bridge: u2giants/popdam3#2303 waits for its release turn on #2053 |
+| 2 | Upgrade sharp in the bridge and Windows agents | ✅ done | lead-only | Windows agent: u2giants/popdam3#2319, live since December 25, 2026, 12:32 AM EST. Bridge: u2giants/popdam3#2303, live as 1.17.24 since December 26, 2026, 6:22 PM EST |
 | 3 | Upgrade undici in the worker | ✅ done | helper-ok | u2giants/popdam3#2307, live December 25, 2026, 12:12 AM EST; the next PopSG run tagged files through Meta |
-| 4 | Refresh ws, form-data and fast-xml-parser | 🟡 in progress | helper-ok | Worker u2giants/popdam3#2315 and Windows agent u2giants/popdam3#2320 are live. Bridge: u2giants/popdam3#2560, without the picture library, so that #2303 has a release of its own |
+| 4 | Refresh ws, form-data and fast-xml-parser | ✅ done | helper-ok | Worker u2giants/popdam3#2315 and Windows agent u2giants/popdam3#2320 are live. Bridge: the commits of u2giants/popdam3#2560 shipped in u2giants/popdam3#2321, live as 1.17.23 since December 26, 2026, 12:46 PM EST |
 | 5 | Move the website to React Router 7 | ✅ done | lead-only | u2giants/popdam3#2308, live December 25, 2026, 12:20 AM EST; checks in `docs/verification/issue-2036/`. Return to the right page after sign-in: covered by the walk with made-up sign-in answers, not seen with a real sign-in |
 | 6 | Upgrade the build and test tools | ✅ done | helper-ok | u2giants/popdam3#2323, live on the website and Windows agent 0.17.7.272 since December 25, 2026, 2:13 AM EST |
-| 7 | Prove it live | 🟡 in progress | lead-only | Website, worker and Windows agent proven; the bridge is left. See the issue |
+| 7 | Prove it live | ✅ done | lead-only | All four programs run the merged versions and `npm audit` reports nothing for them. [Proof on the issue](https://github.com/u2giants/popdam3/issues/2036#issuecomment-8059477131) |
 
 ### Recheck (December 24, 2026)
 
@@ -40,6 +40,11 @@ A fresh session starts at the first open row.
 - `sharp` 0.35 refuses pictures with more than five colour channels unless `limitInputChannels` says otherwise. The Windows agent compresses TIFFs with spot colours, so that code must set it.
 - The bridge image is built with `npm install` and no lockfile. The versions in `package.json` decide what it contains, not the lockfile.
 - Release turns are agreed on #2053. Each application gets its own pull requests, because each is released separately.
+
+### What the bridge comparison showed (December 26, 2026)
+
+- The bridge made the same five pictures with 0.33.4 and with 0.35.6, through "Find Sibling Files". The CMYK JPEG and both PDFs are byte for byte the same. The two PNGs have the same size and no visible difference: 0.35.6 rounds a shrunken PNG less than one brightness step darker.
+- The Windows agent makes all library thumbnails today. The bridge uses the picture library for sibling files, the PDF text step and as its own fallback.
 
 ### Exceptions
 
@@ -220,10 +225,10 @@ Whether each flaw can be triggered here was judged from where the package is use
 
 **Done when:**
 
-- [ ] `npm audit` shows no high or critical flaw in shipped packages, and any exception is written here with its reason.
-- [ ] Tests in section 10 are added and CI is green on the pull request, which is committed, pushed and merged through the normal path.
-- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
-- [ ] This STATUS table and any guide the change makes stale are updated.
+- [x] `npm audit` shows no high or critical flaw in shipped packages, and any exception is written here with its reason.
+- [x] Tests in section 10 are added and CI is green on the pull request, which is committed, pushed and merged through the normal path.
+- [x] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
+- [x] This STATUS table and any guide the change makes stale are updated.
 
 **Risks:** The `sharp` upgrade may change colours or fonts slightly, and the router upgrade may change navigation. Both have a manual comparison.
 
