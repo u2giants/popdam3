@@ -2,7 +2,12 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { FailingDb } from "./failing-db-harness.ts";
 
 // The actions written in admin-api/index.ts itself, with a database that can fail (#2054).
-const state = vi.hoisted(() => ({ db: null as unknown as FailingDb, handler: null as unknown as (request: Request) => Promise<Response>, emailOk: true, signInFault: "" }));
+const state = vi.hoisted(() => ({
+  db: null as unknown as FailingDb,
+  handler: null as unknown as (request: Request) => Promise<Response>,
+  emailOk: true,
+  signInFault: "",
+}));
 vi.mock("./http-server.ts", () => ({ serve: (handler: typeof state.handler) => (state.handler = handler) }));
 vi.mock("./service-client.ts", () => ({ serviceClient: () => state.db.client }));
 vi.mock("./supabase-js.ts", () => ({ createClient: () => state.db.client }));
