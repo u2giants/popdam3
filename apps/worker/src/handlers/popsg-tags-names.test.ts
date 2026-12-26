@@ -1,5 +1,5 @@
 // Issue 2206: every name is read, and looking names up gives the same tags as
-// testing each one did. All names and paths are made up.
+// testing each one did. The comparison fixtures use made-up names and paths.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -92,7 +92,7 @@ function standIn(characters: number, failFrom = Infinity, extra: string[] = [], 
   const tables: Record<string, unknown[]> = {
     licensor: [
       { id: "l1", name: "Quillmark Studios", code: "QMK" }, { id: "l2", name: "Lanternworks", code: "WB" },
-      { id: "l3", name: "OLD WIZARD ROW", code: "HP" }, { id: "l4", name: heroRow, code: "DC" }, { id: "l5", name: "Nebula Agency", code: "NA" },
+      { id: "l3", name: "HARRY POTTER", code: "HP" }, { id: "l4", name: heroRow, code: "DC" }, { id: "l5", name: "Nebula Agency", code: "NA" },
       { id: "l6", name: "Beagle Works", code: "PN" }, { id: "l7", name: "Number Games", code: "SB" },
     ],
     property: [{ id: "p1", name: "Moon Harbor", licensor_id: "l1" }, { id: "p2", name: "Villains", licensor_id: "l1" }],
@@ -128,20 +128,22 @@ for (const count of [999, 1000, 2000, 2500]) {
 
 test("the two old licensor rows are properties of licensor WB, never licensors", async () => {
   // Owner ruling 6.34, popcre/shared-db docs/owner-rulings-part-4.md.
-  const index = await tagger.readPopSGTaxonomy(standIn(2, Infinity, ["Old Wizard Row", "Old Hero Row", "Person Hermit"]));
+  const index = await tagger.readPopSGTaxonomy(standIn(2, Infinity, ["Harry Potter", "Old Hero Row", "Person Hermit"]));
   const names = (relative_path: string, licensor_name: string | null, property_folder: string | null = null, filename = "a.ai") =>
     [...new Set(inferPopSGTags({ ...FIXTURES[0], relative_path, licensor_name, property_folder, filename }, index)
       .filter((tag) => ["licensor", "property", "character"].includes(tag.facet)).map((tag) => `${tag.facet}: ${tag.tag}`))].sort();
-  // The folder or file name gives the property, and no character or licensor of its own.
-  assert.deepEqual(names("Unknown/Old Wizard Row/x/a.ai", null), ["property: old wizard row"]);
-  assert.deepEqual(names("Unknown/x/Old Wizard Row Icons/a.ai", null), ["property: old wizard row"]);
-  assert.deepEqual(names("Unknown/x/y/Old Wizard Row 01.ai", null, null, "Old Wizard Row 01.ai"), ["property: old wizard row"]);
-  assert.deepEqual(names("WB/Old Wizard Row/x/a.ai", "WB", "Old Wizard Row"), ["licensor: lanternworks", "property: old wizard row"]);
+  // Q140 (2026-12-25): both facets must survive saving under distinct keys.
+  const both = ["character: harry potter character", "property: harry potter"];
+  assert.deepEqual(names("Unknown/Old Hero Row/x/a.ai", null), ["property: old hero row"]);
+  assert.deepEqual(names("Unknown/Harry Potter/x/a.ai", null), both);
+  assert.deepEqual(names("Unknown/x/Harry Potter Icons/a.ai", null), both);
+  assert.deepEqual(names("Unknown/x/y/Harry Potter 01.ai", null, null, "Harry Potter 01.ai"), both);
+  assert.deepEqual(names("WB/Harry Potter/x/a.ai", "WB", "Harry Potter"), [both[0], "licensor: lanternworks", both[1]]);
   // A folder that names another character still gives that character.
-  assert.deepEqual(names("WB/Old Wizard Row/Person Hermit/a.ai", "WB"),
-    ["character: person hermit", "licensor: lanternworks", "property: old wizard row"]);
+  assert.deepEqual(names("WB/Harry Potter/Person Hermit/a.ai", "WB"),
+    [both[0], "character: person hermit", "licensor: lanternworks", both[1]]);
   // In licensor_name, the names and codes mean licensor WB.
-  for (const name of ["HP", "DC", "Old Wizard Row"]) assert.deepEqual(names("Unknown/x/y/a.ai", name), ["licensor: lanternworks"], name);
+  for (const name of ["HP", "DC", "Harry Potter"]) assert.deepEqual(names("Unknown/x/y/a.ai", name), ["licensor: lanternworks"], name);
   // Other licensors, inactive ones included, keep their own name.
   assert.deepEqual(names("Nebula Agency/x/y/a.ai", "Nebula Agency"), ["licensor: nebula agency"]);
   assert.deepEqual(names("QMK/x/y/a.ai", "QMK"), ["licensor: quillmark studios"]);
@@ -149,7 +151,7 @@ test("the two old licensor rows are properties of licensor WB, never licensors",
 
 test("an added name gives its tag on its own licensor's files only", async () => {
   // Owner's answer to Q140, December 25, 2026: see popsg-added-names.ts.
-  const index = await tagger.readPopSGTaxonomy(standIn(1, Infinity, ["Peanuts", "67"]));
+  const index = await tagger.readPopSGTaxonomy(standIn(1, Infinity, ["Peanuts", "Tom & Jerry", "Tom and Jerry", "67"]));
   const names = (relative_path: string, licensor_name: string | null) => {
     const filename = relative_path.split("/").pop() ?? "";
     return [...new Set(inferPopSGTags({ ...FIXTURES[0], relative_path, licensor_name, property_folder: null, filename }, index)
@@ -159,6 +161,8 @@ test("an added name gives its tag on its own licensor's files only", async () =>
   assert.deepEqual(names("WB/x/Tom & Jerry Guide/a.ai", "WB"), ["property: tom jerry"]);
   assert.deepEqual(names("WB/x/Baby Tom and Jerry/a.ai", "WB"), ["property: tom jerry"]);
   // Another licensor's file, or a file whose licensor is not known, does not get it.
+  assert.deepEqual(names("QMK/x/Peanuts Core/a.ai", "QMK"), []);
+  assert.deepEqual(names("Unknown/x/y/Peanuts.ai", null), []);
   assert.deepEqual(names("QMK/x/Tom & Jerry Guide/a.ai", "QMK"), []);
   assert.deepEqual(names("Unknown/x/Tom & Jerry Guide/a.ai", null), []);
   // A number name counts only at the start of the name.

@@ -619,7 +619,7 @@ export async function readPopSGTaxonomy(client: DB): Promise<PopSGTaxonomyIndex>
       continue;
     }
     entries.push({ name, normalized, canonical, facet: "licensor", match: "field" });
-    // Listed before the characters, so the property wins over a character of the same name.
+    // The old row supplies the Property even when the official Property list lacks it.
     entries.push({
       name: row.name, normalized, facet: "property", owner: canonical,
       ...(normalized.length < 3 ? { match: "whole" as const } : {}),
@@ -645,9 +645,17 @@ export async function readPopSGTaxonomy(client: DB): Promise<PopSGTaxonomyIndex>
       });
     }
   }
+  // Q140 (2026-12-25): Peanuts and Tom & Jerry are Properties only.
+  // Harry Potter is both. Saved tags are unique by normalized name, so give
+  // the Character its own key while keeping the catalog display name.
+  const propertyOnly = new Set(["peanuts", "tom jerry", "tom and jerry"]);
   for (const row of characters) {
     const normalized = normalizePopSGTag(row.name);
-    if (normalized) entries.push({ name: row.name, normalized, facet: "character" });
+    if (!normalized || propertyOnly.has(normalized)) continue;
+    entries.push({
+      name: row.name, normalized, facet: "character",
+      ...(normalized === "harry potter" ? { canonical: "harry potter character" } : {}),
+    });
   }
 
   // Licensor merch-group code -> canonical licensor name (e.g. "WB" -> Warner
