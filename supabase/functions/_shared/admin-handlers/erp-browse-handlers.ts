@@ -4,7 +4,7 @@
 
 import { err, json } from "../http.ts";
 import { countOrThrow } from "../db-result.ts";
-import { serviceClient } from "../service-client.ts";
+import { type Database, typedServiceClient as serviceClient } from "../typed-client.ts";
 import { optionalString, requireString } from "../validators.ts";
 import { canonicalItemKeySql, canonicalItems } from "../canonical-erp-items.ts";
 
@@ -66,7 +66,7 @@ export async function handleErpEnrichmentStats() {
         AND NOT EXISTS (SELECT 1 FROM plm.item_not_current h WHERE h.id = p.plm_item_id)`,
   });
   if (handledError) return err(`Failed to count handled predictions: ${handledError.message}`, 500);
-  const alreadyHandled: number = handledRows?.[0]?.cnt ?? 0;
+  const alreadyHandled: number = (handledRows as Array<{ cnt: number }> | null)?.[0]?.cnt ?? 0;
 
   const needsAi = Math.max(0, needsAiRaw - alreadyHandled);
 
@@ -156,11 +156,13 @@ export async function handleErpReviewQueue(body: Record<string, unknown> = {}) {
     })
     : await query;
   if (error) return err(error.message, 500);
+  // The sample query selects the same columns as the ordinary one.
+  const predictions = (data || []) as PredictionRow[];
 
   // Enrich with item descriptions
   // The plm schema is not exposed through the REST API, so read canonical
   // items through the read-only SQL RPC (same path as erp-items-browse).
-  const itemIds = [...new Set((data || []).map((d: any) => d.plm_item_id).filter(isUuid))];
+  const itemIds = [...new Set(predictions.map((d) => d.plm_item_id).filter(isUuid))];
   const { data: erpItems, error: itemError } = itemIds.length
     ? await db.rpc("execute_readonly_query", {
       query_text: `SELECT id, description, item_number FROM plm.item WHERE id IN (${itemIds.map((id) => `'${id}'`).join(", ")})`,
@@ -177,10 +179,10 @@ export async function handleErpReviewQueue(body: Record<string, unknown> = {}) {
     descMap[item.id] = value;
   }
 
-  const items = (data || []).map((d: any) => ({
+  const items = predictions.map((d) => ({
     ...d,
-    description: descMap[d.plm_item_id]?.description || null,
-    style_number: descMap[d.plm_item_id]?.style_number || skuFromExternalId(d.external_id),
+    description: descMap[d.plm_item_id ?? ""]?.description || null,
+    style_number: descMap[d.plm_item_id ?? ""]?.style_number || skuFromExternalId(d.external_id),
   }));
 
   return json({
@@ -193,6 +195,21 @@ export async function handleErpReviewQueue(body: Record<string, unknown> = {}) {
     status_counts: statusCounts,
   });
 }
+
+type PredictionRow = Pick<
+  Database["public"]["Tables"]["product_category_predictions"]["Row"],
+  | "id"
+  | "external_id"
+  | "plm_item_id"
+  | "item_identity_status"
+  | "predicted_category"
+  | "confidence"
+  | "rationale"
+  | "classification_source"
+  | "ai_model"
+  | "status"
+  | "created_at"
+>;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function isUuid(value: unknown): value is string {
@@ -389,7 +406,7 @@ export async function handleErpItemsBrowse(body: Record<string, unknown>) {
   if (countRes.error) console.error("ERP browse count failed:", countRes.error.message);
   if (dataRes.error) return err(`ERP browse query failed: ${dataRes.error.message}`, 500);
 
-  const total = Array.isArray(countRes.data) ? (countRes.data[0]?.cnt ?? 0) : 0;
+  const total = Array.isArray(countRes.data) ? ((countRes.data as Array<{ cnt: number }>)[0]?.cnt ?? 0) : 0;
 
   return json({
     ok: true,
