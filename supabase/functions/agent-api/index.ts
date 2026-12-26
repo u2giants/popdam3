@@ -93,7 +93,13 @@ import {
 import { poolFromCentral } from "../_shared/central-pool.ts";
 import { pdfVisionModels, pdfVisionModelToRun } from "../_shared/pdf-vision-models.ts";
 import { parsePdfSheetFields } from "../_shared/pdf-sheet-fields.ts";
-import { assertPopSgPdfVisionLease, openRouterPdfModel, transcribePdfPageAlongRoute, validatePopSgPdfPage } from "../_shared/popsg-pdf-vision.ts";
+import {
+  assertPopSgPdfVisionLease,
+  openRouterPdfModel,
+  PdfPageRefusedError,
+  transcribePdfPageAlongRoute,
+  validatePopSgPdfPage,
+} from "../_shared/popsg-pdf-vision.ts";
 import {
   buildSgCrawlCompletionUpdate,
   buildSgIngestCompletionUpdate,
@@ -3790,7 +3796,7 @@ async function transcribeConfiguredPdfPage(
   if (!Array.isArray(central.runtime?.assignments)) return err("PDF transcription settings could not be read", 503);
   const model = pdfVisionModelToRun(pdfVisionModels(central.runtime.assignments), body.model);
   if (!model) return err("PDF transcription requires a model selected in Settings", 403);
-  const pool = poolFromCentral(central.runtime.pool, [model]);
+  const pool = poolFromCentral(central.runtime.pool, [model, openRouterPdfModel(model)]);
   const poolRefusal = modelPoolRefusal(model, pool);
   if (poolRefusal) return err(`MODEL_NOT_IN_POOL: ${poolRefusal}`, 403);
   const metaKeys = ["meta", "meta-backup"].flatMap((id) => central.keys.get(id) ?? []);
@@ -3809,7 +3815,7 @@ async function transcribeConfiguredPdfPage(
   try {
     return { text: await transcribePdfPageAlongRoute(model, { meta: metaKeys, openRouter }, body.image_base64 as string) };
   } catch (error) {
-    return err((error as Error).message, 502);
+    return err((error as Error).message, error instanceof PdfPageRefusedError ? 403 : 502);
   }
 }
 
