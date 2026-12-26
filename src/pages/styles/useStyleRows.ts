@@ -70,6 +70,13 @@ export function useStyleRows(sheet: string) {
     patchPages(sheet, (pages) => pages.map((page) => ({ ...page, rows: page.rows.filter((row) => row.id !== id) })));
   }, [patchPages]);
 
+  const reloadRows = useCallback((queryKey: string[]) => {
+    // Invalidation reuses an unfinished first load when there are no cached
+    // pages yet. Cancel it first so the replacement sees the latest changes.
+    void queryClient.cancelQueries({ queryKey, type: "active", predicate: (query) => query.state.data === undefined });
+    void queryClient.invalidateQueries({ queryKey });
+  }, [queryClient]);
+
   // This window reloads directly after its own add or delete. That load already
   // holds every change reported before it, and its own change reported after it.
   const ownChangesRef = useRef(new Set<string>());
@@ -77,10 +84,10 @@ export function useStyleRows(sheet: string) {
   const reloadAfterOwnChange = useCallback((eventType: "INSERT" | "DELETE", ids: string[]) => {
     for (const id of ids) ownChangesRef.current.add(`${eventType}:${id}`);
     dropWaitingReloadRef.current();
-    void queryClient.invalidateQueries({ queryKey: ["style-rows"] });
+    reloadRows(["style-rows"]);
     void queryClient.invalidateQueries({ queryKey: ["style-cell-audit"] });
     void queryClient.invalidateQueries({ queryKey: ["style-row-count"] });
-  }, [queryClient]);
+  }, [queryClient, reloadRows]);
 
   const refreshChangedRow = useCallback((id: string, sheet: string) => {
     void refreshEditedRow(id, sheet).catch(() => {
@@ -112,7 +119,7 @@ export function useStyleRows(sheet: string) {
       // A hidden tab keeps the reload waiting until someone looks at it.
       if (document.visibilityState === "hidden") return;
       dropWaitingReload();
-      void queryClient.invalidateQueries({ queryKey: ["style-rows", sheet] });
+      reloadRows(["style-rows", sheet]);
       void queryClient.invalidateQueries({ queryKey: ["style-row-count", sheet] });
     };
     const scheduleReload = () => {
@@ -169,7 +176,7 @@ export function useStyleRows(sheet: string) {
       document.removeEventListener("visibilitychange", reloadIfWaiting);
       void supabase.removeChannel(channel);
     };
-  }, [sheet, hideDeletedRow, queryClient, refreshChangedRow, showAddedRow]);
+  }, [sheet, hideDeletedRow, queryClient, refreshChangedRow, reloadRows, showAddedRow]);
 
   const loadStatus = masterDataLoadStatus({
     loadedRows: rows.length,

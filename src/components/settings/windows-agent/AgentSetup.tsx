@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAdminApi } from "@/hooks/useAdminApi";
 import { useAdminConfig, useConfigSave, type ReadyAdminConfig } from "@/hooks/useAdminConfig";
 import { ConfigLoadError } from "@/components/settings/ConfigLoadError";
@@ -52,6 +52,7 @@ export function WindowsAgentDownload() {
 
 // ── Section 3: Install Token + Setup ────────────────────────────────
 
+const NAS_CACHE_NAME = "windows-agent-nas";
 const NAS_KEYS = {
   WINDOWS_AGENT_NAS_HOST: "string",
   WINDOWS_AGENT_NAS_SHARE: "string",
@@ -184,8 +185,15 @@ export function WindowsAgentSetup() {
   const seconds = timeLeft % 60;
 
   // ── NAS Config ──
-  const nasConfig = useAdminConfig(NAS_KEYS, "windows-agent-nas");
+  const queryClient = useQueryClient();
+  const nasConfig = useAdminConfig(NAS_KEYS, NAS_CACHE_NAME);
   const [nasFormKey, setNasFormKey] = useState(0);
+  const resetAfterReload = () => {
+    // A failed refresh leaves the pre-save values in the cache. Keep the submitted fields.
+    if (queryClient.getQueryState(["admin-config", NAS_CACHE_NAME])?.status === "success") {
+      setNasFormKey((key) => key + 1);
+    }
+  };
 
   // ── Test Job ──
   const [testStatus, setTestStatus] = useState<"idle" | "sending" | "polling" | "success" | "error">("idle");
@@ -345,7 +353,7 @@ export function WindowsAgentSetup() {
             <ConfigLoadError what="the NAS settings" error={nasConfig.error} onRetry={nasConfig.retry} />
           )}
           {nasConfig.status === "loading" && <p className="text-sm text-muted-foreground">Loading...</p>}
-          {nasConfig.status === "ready" && <NasAccessForm key={`${nasConfig.generation}:${nasFormKey}`} config={nasConfig} onSaved={() => setNasFormKey((key) => key + 1)} />}
+          {nasConfig.status === "ready" && <NasAccessForm key={`${nasConfig.generation}:${nasFormKey}`} config={nasConfig} onSaved={resetAfterReload} />}
         </div>
 
         {/* Step 4: Verify */}
