@@ -1,4 +1,5 @@
-import { lazy, type ComponentType } from "react";
+import { createElement, lazy, useLayoutEffect, type ComponentType, type ReactElement } from "react";
+import { PageSpinner } from "@/components/PageSpinner";
 
 /** A page or panel whose file could not be loaded. Only a reload can bring it back: `lazy` remembers the failure. */
 export class PageLoadError extends Error {
@@ -54,17 +55,24 @@ function claimReload(commit: string): boolean {
  * throw, and the nearest AppErrorBoundary shows a message.
  */
 export function lazyPage<T extends AnyComponent>(importer: Importer<T>) {
-  return lazy(async () => {
+  return lazy<T | (() => ReactElement)>(async () => {
+    const requested = window.location.href;
     try {
       return await importer();
     } catch (error) {
       const released = await releasedCommit();
-      if (released && released !== __APP_COMMIT__ && claimReload(released)) {
-        window.location.reload();
-        // Keep the loading state until the browser replaces this document.
-        return new Promise<never>(() => {});
-      }
-      throw new PageLoadError(error);
+      if (!released || released === __APP_COMMIT__) throw new PageLoadError(error);
+
+      // A lazy import keeps running after navigation. Only the mounted page
+      // may spend this release's reload attempt.
+      const ReloadPage = () => {
+        useLayoutEffect(() => {
+          if (window.location.href !== requested || !claimReload(released)) throw new PageLoadError(error);
+          window.location.reload();
+        }, []);
+        return createElement(PageSpinner, { className: "min-h-[60vh]" });
+      };
+      return { default: ReloadPage };
     }
   });
 }

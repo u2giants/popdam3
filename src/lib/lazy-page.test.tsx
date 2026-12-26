@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { Suspense } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppErrorBoundary } from "@/components/AppErrorBoundary";
@@ -54,14 +54,29 @@ describe("lazyPage", () => {
     open();
     await waitFor(() => expect(reload).toHaveBeenCalledOnce());
     expect(version).toHaveBeenCalledWith("/version.json", expect.objectContaining({ cache: "no-store" }));
-    expect(screen.getByText("loading")).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Loading" })).toBeInTheDocument();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("does not reload or consume the attempt after leaving the page", async () => {
+    let finish!: (response: Response) => void;
+    version.mockReturnValueOnce(new Promise<Response>((resolve) => { finish = resolve; }));
+    const page = open();
+    await waitFor(() => expect(version).toHaveBeenCalledOnce());
+    page.unmount();
+    await act(async () => { finish(Response.json({ commit: "bbbbbbb2" })); });
+    expect(reload).not.toHaveBeenCalled();
+    expect(sessionStorage.length).toBe(0);
+    released("bbbbbbb2");
+    open();
+    await waitFor(() => expect(reload).toHaveBeenCalledOnce());
   });
 
   it("never loops: a second failure for the same release shows the message", async () => {
     released("bbbbbbb2");
-    open().unmount();
+    const first = open();
     await waitFor(() => expect(reload).toHaveBeenCalledOnce());
+    first.unmount();
     for (let load = 0; load < 10; load++) {
       const { unmount } = open();
       await expectMessage();

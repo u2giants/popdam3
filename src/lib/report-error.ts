@@ -5,25 +5,36 @@ const MAX_TEXT = 2_000;
 
 const reported = new Set<string>();
 
-function describe(error: unknown): { message: string; stack: string } {
-  if (error instanceof Error) return { message: `${error.name}: ${error.message}`, stack: error.stack ?? "" };
-  // Database errors are plain objects. Take only the message: the rest can hold row contents.
-  const message = (error as { message?: unknown } | null | undefined)?.message;
-  return { message: typeof message === "string" ? message : "A value that is not an error was thrown", stack: "" };
+// Only fixed labels and bundle locations may leave the browser. Error names,
+// messages, frame names and even the first stack line can contain user input.
+const errorTypes = new Set(["Error", "TypeError", "RangeError", "ReferenceError", "SyntaxError", "URIError", "PageLoadError"]);
+const routes = new Set([
+  "/", "/login", "/forgot-password", "/reset-password", "/auth/callback", "/privacy", "/terms",
+  "/__visual/property-reconciliation", "/library", "/files", "/sell-through", "/orders", "/reconcile",
+  "/styles", "/settings", "/settings/ai-tagging-failures", "/settings/ai-tagging-detail",
+  "/settings/scan-diagnostics", "/downloads", "/setup",
+]);
+
+function bundleFrames(stack: string): string {
+  return stack.split("\n").flatMap((line) => {
+    if (!/^\s*at\s/.test(line) && !line.includes("@")) return [];
+    const start = line.indexOf(window.location.origin + "/assets/");
+    if (start < 0) return [];
+    const frame = line.slice(start + window.location.origin.length).match(/^\/assets\/[\w.-]+-([\w-]{8})\.js:(\d{1,7}):(\d{1,7})\)?$/);
+    return frame ? [`bundle ${frame[1]}:${frame[2]}:${frame[3]}`] : [];
+  }).join("\n").slice(0, MAX_TEXT);
 }
 
-/**
- * Sends a website error to the server's log (#2185): the message, the stack, the
- * page path without its query, and the build. The server masks personal data.
- * A failed report is ignored on purpose: reporting must never cause an error.
- */
+/** A failed report is ignored on purpose: reporting must never cause an error. */
 export async function reportError(error: unknown): Promise<void> {
   try {
-    const { message, stack } = describe(error);
+    const raw = (error as { message?: unknown } | null)?.message;
+    const message = typeof raw === "string" ? raw : "";
+    const type = error instanceof Error && errorTypes.has(error.name) ? error.name : "Error";
     // A harmless browser notice that grids trigger while resizing.
     if (message.includes("ResizeObserver loop")) return;
     const path = window.location.pathname;
-    const key = `${path} ${message}`;
+    const key = `${path} ${type} ${message}`;
     if (reported.size >= MAX_REPORTS_PER_PAGE_LOAD || reported.has(key)) return;
     reported.add(key);
     // The server accepts signed-in people only.
@@ -31,9 +42,9 @@ export async function reportError(error: unknown): Promise<void> {
     if (!data.session) return;
     await externalSupabase.functions.invoke("report-client-error", {
       body: {
-        message: message.slice(0, MAX_TEXT),
-        stack: stack.slice(0, MAX_TEXT),
-        path: path.slice(0, 200),
+        message: type,
+        stack: error instanceof Error ? bundleFrames(error.stack ?? "") : "",
+        path: routes.has(path) ? path : "/unknown",
         commit: __APP_COMMIT__,
       },
     });
