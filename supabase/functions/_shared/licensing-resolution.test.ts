@@ -80,10 +80,12 @@ describe("resolveAuthoritativeLicensing", () => {
       property_code: "XM",
       property_name: "X-Men Classic",
     };
+    const marvelProperty = { id: "xmen", licensor_id: "marvel", code: "XM", name: "X-Men Classic" };
     const kept = { is_licensed: true, licensor_id: "marvel", property_id: "xmen", property_name: "X-Men Classic", unresolved_property: false };
 
     it("keeps a product corrected to the licensor code's licensor", async () => {
-      const r = await resolveAuthoritativeLicensing(fakeDb({ style_groups: [marvelProduct] }), true, parsed("SKU1"), conflictMaps());
+      const db = fakeDb({ style_groups: [marvelProduct], property: [marvelProperty] });
+      const r = await resolveAuthoritativeLicensing(db, true, parsed("SKU1"), conflictMaps());
       expect(r).toMatchObject(kept);
     });
 
@@ -92,7 +94,7 @@ describe("resolveAuthoritativeLicensing", () => {
         style_groups: [marvelProduct],
         plm_item_list: [{ style_number: "SKU1", ...erp }],
         licensor: [{ id: "marvel", code: "MV", name: "MARVEL" }, { id: "disney", code: "DY", name: "DISNEY" }],
-        property: [{ id: "dplus", licensor_id: "disney", code: "DYP", name: "Disney Plus" }],
+        property: [marvelProperty, { id: "dplus", licensor_id: "disney", code: "DYP", name: "Disney Plus" }],
       });
       expect(await resolveAuthoritativeLicensing(db, true, parsed("SKU1"))).toMatchObject(kept);
     });

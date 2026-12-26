@@ -101,7 +101,10 @@ export function useAdminConfig<S extends AdminConfigSpec>(spec: S, cacheName?: s
     } catch (e) {
       if (!(e instanceof Error) || !e.message.startsWith("[409]")) throw e;
       // Show the current values, then restart the form so it cannot send its old ones again.
-      await refetch();
+      const reload = await refetch();
+      if (!reload.isSuccess) {
+        throw new Error("Someone else changed this setting. Nothing was saved. Could not reload the current values. Your edits are still here. Try saving again.");
+      }
       setGeneration((n) => n + 1);
       throw new Error("Someone else changed this setting after you opened it. Nothing was saved. The current values are now shown: check them and save again.");
     }

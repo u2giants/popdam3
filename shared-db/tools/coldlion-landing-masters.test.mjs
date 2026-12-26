@@ -6,7 +6,7 @@ import { ITEM_SPECS, MASTER_SPECS, knownApiFields } from "./coldlion-landing/lib
 import { assertKnownShape, projectCurrentRows, projectItemSlots } from "./coldlion-landing/lib/project-masters.mjs";
 import { buildMasterLoadSql } from "./coldlion-landing/lib/load-masters.mjs";
 import { stageInsertSql } from "./coldlion-landing/lib/values.mjs";
-import { assertRequestedScope, assertSameIdentitySet, collectCustomers, collectMasters, dedupeSlots, main, parseArgs, splitOrphanItemDetails } from "./coldlion-landing/sync-masters.mjs";
+import { assertRequestedScope, assertSameIdentitySet, collectCustomers, collectMasters, collectVendors, dedupeSlots, main, parseArgs, splitOrphanItemDetails } from "./coldlion-landing/sync-masters.mjs";
 import { assertExpectedTarget, masterFailureSql, redactPsqlError, runSql as landingRunSql } from "./coldlion-landing/lib/db.mjs";
 import { existsSync } from "node:fs";
 
@@ -532,4 +532,49 @@ test("vendor spec projects email and phoneNo, preserves non-blank values, and ke
   assert.match(sql, /vendor_desc = excluded\.vendor_desc/);
   assert.match(sql, /city = excluded\.city/);
   assert.match(sql, /country_code = excluded\.country_code/);
+});
+
+test("vendors-only refresh parses cleanly, lands vendors with email/phone, and refuses combined flags (#4253)", async () => {
+  assert.deepEqual(parseArgs(["--vendors-only"]), { company: "EDGEHOME", dryRun: false, vendorsOnly: true });
+  assert.deepEqual(parseArgs(["--customers-only"]), { company: "EDGEHOME", dryRun: false, customersOnly: true });
+  assert.throws(() => parseArgs(["--customers-only", "--vendors-only"]), /cannot be combined/);
+
+  const calls = [];
+  const spec = MASTER_SPECS.vendor;
+  const fetchImpl = async (rawUrl) => {
+    const url = new URL(rawUrl);
+    assert.equal(url.pathname, "/EhpApi/vendors");
+    const active = url.searchParams.get("active");
+    calls.push(active);
+    const rows = active === "Y"
+      ? [sourceFor(spec, { companyCode: "EDGEHOME", vendorCode: "ZZV1", active: "Y", email: "zz@example.invalid", phoneNo: "555-0199" })]
+      : [];
+    return { ok: true, status: 200, text: async () => JSON.stringify({
+      content: rows, number: 0, size: 2000, numberOfElements: rows.length,
+      totalElements: rows.length, totalPages: 1, last: true,
+    }) };
+  };
+  const result = await collectVendors({ apiKey: "hidden", fetchOptions: { fetchImpl, pauseMs: 0 } });
+  assert.deepEqual(calls, ["Y", "N"]);
+  assert.deepEqual(result.loads.map((load) => load.table), ["vendor"]);
+  assert.deepEqual([result.loads[0].rows[0].email, result.loads[0].rows[0].phone_no], ["zz@example.invalid", "555-0199"]);
+  const sql = buildMasterLoadSql(result);
+  assert.match(sql, /insert into coldlion\.vendor/);
+  assert.doesNotMatch(sql, /item_merch_group|insert into coldlion\.customer/);
+
+  const dispatched = [];
+  await main(["--vendors-only", "--dry-run"], {
+    proveTarget: () => ({ database: "synthetic", host: "local" }),
+    readApiKey: () => "hidden",
+    collectVendors: async () => { dispatched.push("vendors"); return result; },
+    collectCustomers: async () => { dispatched.push("customers"); throw new Error("unexpected"); },
+    collectMasters: async () => { dispatched.push("masters"); throw new Error("unexpected"); },
+  });
+  assert.deepEqual(dispatched, ["vendors"]);
+
+  const yaml = readFileSync(".github/workflows/coldlion-landing-sync-sandbox.yml", "utf8");
+  assert.match(yaml, /sync-masters\.mjs/);
+  assert.match(yaml, /--customers-only/);
+  assert.match(yaml, /--vendors-only/);
+  assert.match(yaml, /coldlion-landing-masters\.test\.mjs/);
 });

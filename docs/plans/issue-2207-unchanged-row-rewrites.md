@@ -1,7 +1,7 @@
 ---
 summary: "Issue 2207 plan, performance review rank 11 of 17. Stop rewriting unchanged file records because a number is compared with text. Read its STATUS first."
 kind: plan
-status: open
+status: done
 read-when: Implementing issue 2207, or changing how file identity numbers are saved
 ---
 
@@ -22,9 +22,9 @@ A fresh session starts at the first open row.
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
 | 1 | Compare the identity number as text | ✅ done | helper-ok | [#2339](https://github.com/u2giants/popdam3/pull/2339), live December 24, 2026, 11:42 PM EST |
-| 2 | Measure | ⏳ started | lead-only | Starting figures on the issue; check due December 25, 2026, 11:45 PM EST |
+| 2 | Measure | ✅ done | lead-only | [0 such updates in one day and ten scans](https://github.com/u2giants/popdam3/issues/2207#issuecomment-8084965844), December 25, 2026, 11:52 PM EST |
 
-- [ ] live proof
+- [x] live proof
 
 ## 1. The goal
 
@@ -143,10 +143,10 @@ One small pull request. Agree the turn on `agent-api/index.ts` with [issue 2197]
 
 **Done when:**
 
-- [ ] Unchanged files cause no update, shown by the statistics.
-- [ ] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
-- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
-- [ ] This STATUS table and any guide the change makes stale are updated.
+- [x] Unchanged files cause no update, shown by the statistics.
+- [x] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
+- [x] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
+- [x] This STATUS table and any guide the change makes stale are updated.
 
 **Risks:** Very low. A wrong comparison would leave an old identity number, which the tests cover.
 

@@ -65,7 +65,7 @@ describe("files follow ColdLion", () => {
     expect(writes).toHaveLength(1);
     expect(writes[0].ids).toEqual([id(1), id(2)]);
     expect(writes[0].updates).toMatchObject({ division_code: "SP001", division_name: "Spruce Lic", property_id: "minnie", property_name: "M" });
-    expect(writes[0].guards).toEqual([["division_code", "CW001"], ["licensor_id", "disney"], ["property_id", "mickey"]]);
+    expect(writes[0].guards).toEqual([["sku", "ABC12DYMM01"], ["division_code", "CW001"], ["licensor_id", "disney"], ["property_id", "mickey"]]);
   });
 
   it("writes only the division when ColdLion has no complete licensing answer", async () => {

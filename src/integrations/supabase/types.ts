@@ -13517,6 +13517,15 @@ export type Database = {
       parse_pdf_files_used: { Args: { p_asset_id: string }; Returns: number }
       parse_pdf_files_used_v2: { Args: { p_asset_id: string }; Returns: number }
       popdam_inspector_query: { Args: { query_text: string }; Returns: Json }
+      popsg_file_official_properties: {
+        Args: { p_file_ids: string[] }
+        Returns: {
+          property_name: string
+          resolution_id: string
+          source_system: string
+          style_guide_file_id: string
+        }[]
+      }
       popsg_file_scrape_characters: {
         Args: { p_file_ids: string[] }
         Returns: {
