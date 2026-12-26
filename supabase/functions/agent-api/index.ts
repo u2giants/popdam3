@@ -93,7 +93,13 @@ import {
 import { poolFromCentral } from "../_shared/central-pool.ts";
 import { pdfVisionModels, pdfVisionModelToRun } from "../_shared/pdf-vision-models.ts";
 import { parsePdfSheetFields } from "../_shared/pdf-sheet-fields.ts";
-import { assertPopSgPdfVisionLease, openRouterPdfModel, PdfPageRefusedError, transcribePdfPageAlongRoute, validatePopSgPdfPage } from "../_shared/popsg-pdf-vision.ts";
+import {
+  assertPopSgPdfVisionLease,
+  openRouterPdfModel,
+  PdfPageRefusedError,
+  transcribePdfPageAlongRoute,
+  validatePopSgPdfPage,
+} from "../_shared/popsg-pdf-vision.ts";
 import {
   buildSgCrawlCompletionUpdate,
   buildSgIngestCompletionUpdate,
