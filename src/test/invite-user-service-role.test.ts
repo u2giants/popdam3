@@ -18,12 +18,17 @@ it("invite-user stores NULL invited_by for the service-role sentinel, uuid for J
   expect(fn).not.toContain("invited_by: userId,");
 });
 
-it("set-user-apps stores NULL granted_by for the service-role sentinel, uuid for JWT callers", () => {
+it("set-user-apps delegates to shared-app-access and stores NULL granted_by_profile_id for the service-role sentinel", () => {
   const index = read("supabase/functions/admin-api/index.ts");
   const fnStart = index.indexOf("async function handleSetUserApps");
   const fnEnd = index.indexOf("async function", fnStart + 10);
   const fn = index.slice(fnStart, fnEnd);
-  // The service-role sentinel must never reach the uuid column directly.
-  expect(fn).toContain("granted_by: _userId === \"system\" ? null : _userId");
-  expect(fn).not.toContain("granted_by: _userId }");
+  expect(fn).toContain("setUserAppsByAuthUserId(targetUserId, apps, _userId)");
+  expect(fn).not.toContain('.from("app_access")');
+
+  const helper = read("supabase/functions/_shared/shared-app-access.ts");
+  // The service-role sentinel must never be looked up as a profile auth_user_id or stored in granted_by_profile_id.
+  expect(helper).toContain('if (actorUserId !== "system")');
+  expect(helper).toContain("granted_by_profile_id: grantedByProfileId,");
+  expect(helper).not.toContain("granted_by: _userId");
 });
