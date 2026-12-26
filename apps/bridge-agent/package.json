@@ -14,19 +14,19 @@
     "dev": "tsx src/index.ts"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.600.0",
-    "@anthropic-ai/sdk": "^0.30.0",
-    "mupdf": "^1.26.0",
+    "@aws-sdk/client-s3": "^3.1195.0",
+    "@anthropic-ai/sdk": "^0.137.0",
+    "mupdf": "^1.28.6",
     "tesseract.js": "^5.0.0",
     "@popdam/path-filters": "file:../../packages/path-filters",
-    "@supabase/supabase-js": "^2.46.0",
-    "sharp": "0.33.4",
-    "ws": "^8.18.0"
+    "@supabase/supabase-js": "^2.121.0",
+    "sharp": "0.35.6",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
-    "@types/node": "^20.14.0",
-    "@types/ws": "^8.5.0",
-    "tsx": "^4.15.0",
+    "@types/node": "^20.19.43",
+    "@types/ws": "^8.18.2",
+    "tsx": "^4.23.16",
     "typescript": "^5.5.0"
   }
 }
