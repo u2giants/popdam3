@@ -462,7 +462,8 @@ Albert's words, about 3:42 PM EST, answering question 159:
 - The embellishment is part of the internal Core Product Type name. This replaces the 2026-11-27 line that kept finishes and embellishments out of it.
 - The Customs name keeps only the details that matter for customs. In his example both the embellishment and "flush mount" drop out.
 - His example shows the wording he wants. It does not change who approves: Sourcing approves Customs names, and the named approvers approve Core Product Types.
-- **Not settled yet:** how the approved types without an embellishment are changed; how the separate embellishment choice in the Item Description builder works now, so that the embellishment is not printed twice; and whether every embellished type needs a Customs name. A separate session works on these.
+- **Not settled yet:** how existing approved plain types without an embellishment are adjusted, and whether every embellished type needs a Customs Core Product Type. A separate session works on these.
+- **Which embellishments split a Core Product Type — Settled, owner ruling by Albert Hazan, 2026-12-26 (6:28 PM EST, answer to Q6):** `"option A."` Only standard coded Product Sub-Sub-Type (MG03) embellishments split into their own Core Product Type (each mapping to one exact MG01 › MG02 › MG03 path). Secondary or rare un-coded finishes do not create separate Core Product Types; they go in the Description Builder's optional extra embellishment / free-form detail field.
 
 **When a Customs name is needed:** only where the internal name is not usable for customs.
 
@@ -515,6 +516,7 @@ Work issue: popcre/designflow-item-master#194. Built and running on the sandbox 
 - **Second free-form detail field in the Description Builder:** in addition to the free-form artwork field, the Description Builder includes a second optional free-form field placed directly after the embellishment dropdown to capture a second embellishment or rare product detail that does not need a dropdown value. Albert's exact words:
   > "i think we need a 2nd free-form field (in addition to the one for describing the artwork) right after embellishment dropdown in order to capture a detail that may not be in the dropdowns (a 2nd embellishment or some other rare detail that doesn't need a dropdown value)"
 - This supersedes the 2026-11-26 pick-list-only restriction that cleared typed free text from the extra embellishment slot.
+- **Dynamic character budget for free-form fields (Settled, owner ruling by Albert Hazan, 2026-12-26, 6:28 PM EST):** `"the free-form fields have to be limited with the full description character limit in mind. if a designer chooses a primary embellishment then they have less rooom for the free-form one."` Both free-form fields (extra detail and artwork description) share the remaining space inside the 100-character Item Description limit and shrink dynamically as the Core Product Type (including any primary embellishment), optional embellishment dropdown, Licensor/Property, and Size consume characters.
 
 **Settled later (Albert, 2026-11-25 to 2026-11-27):**
 - Every item-creation path uses the builder, including the PDF item-sheet upload (2026-11-26); the signed-sheet exemption was withdrawn.
