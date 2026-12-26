@@ -1444,14 +1444,15 @@ corsServe(async (req: Request) => {
   const action = (body.action as string) || route;
   setRequestAction(action);
 
+  console.log(`admin-api action: ${action}`);
+
+  // Choose auth level: some actions are open to every PopDAM user.
+  // Outside the try: a fault here comes before we know the caller is an administrator.
+  const authResult = requiredAuth(action) === "dam" ? await authenticateDamUser(req) : await authenticateAdmin(req);
+  if (authResult instanceof Response) return authResult;
+  const { userId } = authResult;
+
   try {
-    console.log(`admin-api action: ${action}`);
-
-    // Choose auth level: some actions are open to every PopDAM user.
-    const authResult = requiredAuth(action) === "dam" ? await authenticateDamUser(req) : await authenticateAdmin(req);
-    if (authResult instanceof Response) return authResult;
-    const { userId } = authResult;
-
     switch (action) {
       case "plan-grid-bulk-edit":
         return await handlePlanGridBulkEdit(body);

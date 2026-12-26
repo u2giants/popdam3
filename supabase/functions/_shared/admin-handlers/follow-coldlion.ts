@@ -16,6 +16,7 @@
  * does not prove ColdLion wrong; the item is held until licensing decides (ruling 6.50).
  */
 import type { Database, TypedClient } from "../typed-client.ts";
+import { RequestError } from "../request-error.ts";
 import type { ParsedSku } from "../sku-parser.ts";
 import { type LicensingResolution, loadAuthoritativeLicensingMaps, resolveAuthoritativeLicensing } from "../licensing-resolution.ts";
 
@@ -76,7 +77,7 @@ export async function followColdlionLicensing(body: Record<string, unknown>, db:
   resolve: resolveAuthoritativeLicensing,
 }): Promise<Record<string, unknown>> {
   const after = typeof body.after_id === "string" && UUID_RE.test(body.after_id) ? body.after_id : null;
-  if (body.after_id !== undefined && body.after_id !== null && !after) throw new Error("after_id must be a UUID");
+  if (body.after_id !== undefined && body.after_id !== null && !after) throw new RequestError("after_id must be a UUID");
 
   let query = db.from("style_groups").select("id, sku, division_code, is_licensed, licensor_id, property_id");
   if (after) query = query.gt("id", after);

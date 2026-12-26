@@ -12,7 +12,7 @@ corsServe(async (req: Request) => {
   }
 
   const { email } = await readJsonObject(req);
-  if (!email) {
+  if (typeof email !== "string" || !email) {
     return json({ ok: false, error: "email is required" }, 400);
   }
 
