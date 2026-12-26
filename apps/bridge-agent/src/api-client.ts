@@ -68,6 +68,7 @@ export async function pair(
       pairing_code: pairingCode,
       agent_name: agentName,
     }),
+    signal: AbortSignal.timeout(30_000),
   });
 
   const data = await res.json();
