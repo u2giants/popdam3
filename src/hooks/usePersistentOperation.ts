@@ -55,6 +55,11 @@ export const STATUS_CHECK_FAILED_MESSAGE = "Could not check this job's status. N
 
 const IDLE: OperationState = { status: "idle" };
 
+function canResume(key: string, state: OperationState) {
+  return (state.status === "interrupted" || state.status === "failed") &&
+    canResumeFrom(key, state.cursor, state.params);
+}
+
 export function usePersistentOperation(operationKey: string) {
   const { isAdmin, isLoading: isAdminLoading } = useIsAdmin();
   const { call } = useAdminApi();
@@ -78,9 +83,9 @@ export function usePersistentOperation(operationKey: string) {
    * The state a button acts on. A tab that was hidden may hold an old one, and
    * acting on it could start paid work twice, so an old answer is read again first.
    */
-  const readCurrent = useCallback(async () => {
+  const readCurrent = useCallback(async (staleTime = POLL_IDLE_MS) => {
     try {
-      const ops = await queryClient.fetchQuery({ ...bulkOperationsQuery(call), staleTime: POLL_IDLE_MS });
+      const ops = await queryClient.fetchQuery({ ...bulkOperationsQuery(call), staleTime });
       return select(ops);
     } catch (e) {
       toast.error(STATUS_CHECK_FAILED_MESSAGE);
@@ -95,6 +100,16 @@ export function usePersistentOperation(operationKey: string) {
     [saveOperation, operationKey],
   );
 
+  const readForStart = useCallback(async (forceRestart = false) => {
+    if (!isAdmin) return;
+    const resuming = !forceRestart && canResume(operationKey, state);
+    const current = await readCurrent(resuming ? 0 : POLL_IDLE_MS);
+    const shouldResume = !forceRestart && canResume(operationKey, current);
+    // A stale Resume must never become a fresh start or target a different run.
+    if (resuming && (!shouldResume || current.run_id !== state.run_id)) return;
+    return { state: current, shouldResume };
+  }, [isAdmin, operationKey, state, readCurrent]);
+
   // ── Start a server-side operation ───────────────────────────────
   const start = useCallback(
     async (options?: {
@@ -103,15 +118,12 @@ export function usePersistentOperation(operationKey: string) {
       initialProgress?: OperationProgress;
       forceRestart?: boolean;
     }) => {
-      const state = await readCurrent();
+      const job = await readForStart(options?.forceRestart);
+      if (!job) return;
+      const { state, shouldResume } = job;
       // Allow force restart even when running
       if (state.status === "running" && !options?.forceRestart) return;
       if (options?.confirmMessage && !confirm(options.confirmMessage)) return;
-
-      const shouldResume =
-        options?.forceRestart !== true &&
-        (state.status === "interrupted" || state.status === "failed") &&
-        canResumeFrom(operationKey, state.cursor, state.params);
 
       const now = new Date().toISOString();
       const running: OperationState = {
@@ -131,7 +143,7 @@ export function usePersistentOperation(operationKey: string) {
       };
       await persistState(running);
     },
-    [readCurrent, persistState, operationKey],
+    [readForStart, persistState],
   );
 
   // ── Add to Queue ────────────────────────────────────────────────
@@ -141,12 +153,9 @@ export function usePersistentOperation(operationKey: string) {
       initialProgress?: OperationProgress;
       forceRestart?: boolean;
     }) => {
-      const state = await readCurrent();
-      const shouldResume =
-        options?.forceRestart !== true &&
-        (state.status === "interrupted" || state.status === "failed") &&
-        canResumeFrom(operationKey, state.cursor, state.params);
-
+      const job = await readForStart(options?.forceRestart);
+      if (!job) return;
+      const { state, shouldResume } = job;
       const now = new Date().toISOString();
       const queued: OperationState = {
         status: "queued",
@@ -164,30 +173,33 @@ export function usePersistentOperation(operationKey: string) {
       };
       await persistState(queued);
     },
-    [readCurrent, persistState, operationKey],
+    [readForStart, persistState],
   );
 
   // ── Stop (mark as interrupted by user) ─────────────────────────
   const stop = useCallback(async () => {
+    if (!isAdmin) return;
+    const current = await readCurrent(0);
+    if (current.status !== "running" || current.run_id !== state.run_id) return;
     const interrupted: OperationState = {
-      ...(await readCurrent()),
+      ...current,
       status: "interrupted",
       interruption_reason_code: "user_stop",
       error: "Stopped by user",
       updated_at: new Date().toISOString(),
     };
     await persistState(interrupted);
-  }, [readCurrent, persistState]);
+  }, [isAdmin, state.run_id, readCurrent, persistState]);
 
   // ── Reset to idle ───────────────────────────────────────────────
   const reset = useCallback(async () => {
-    await persistState(IDLE);
-  }, [persistState]);
+    if (isAdmin) await persistState(IDLE);
+  }, [isAdmin, persistState]);
 
   const isActive = state.status === "running";
   const isQueued = state.status === "queued";
   const isInterrupted = state.status === "interrupted";
   const isCompletedWithRepair = state.status === "completed_with_repair";
 
-  return { state, start, queue, stop, reset, isActive, isQueued, isInterrupted, isCompletedWithRepair, isHydrating };
+  return { state, isAdmin, start, queue, stop, reset, isActive, isQueued, isInterrupted, isCompletedWithRepair, isHydrating };
 }
