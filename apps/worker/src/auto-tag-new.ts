@@ -150,21 +150,22 @@ export async function maybeQueueAutoTagging(deps: AutoTagDeps = defaultDeps): Pr
 
   const popsg = ops[POPSG_AUTO_OP];
   const createdSince = new Date(now - POPSG_LOOKBACK_MS).toISOString();
-  if (idle(POPSG_AUTO_OP, popsg, now) && await deps.popsgPending(createdSince)) {
+  const fullPass = fullPassDue(popsg, now);
+  if (idle(POPSG_AUTO_OP, popsg, now) && (fullPass || await deps.popsgPending(createdSince))) {
     // The PopSG handler only runs when its run_id matches AI_TAG_POPSG_RUN.
     const runId = await deps.popsgRunId();
     if (runId) {
       const state = freshQueuedState(runId, nowIso, popsg);
       // The window is fixed here, so a resumed run keeps it. The weekly full pass
       // has none and picks up older files that were missed.
-      state.params = { automatic: true, ...(fullPassDue(popsg, now) ? { rule_version: POPSG_VISION_RULE_VERSION } : { created_since: createdSince }) };
+      state.params = { automatic: true, ...(fullPass ? { rule_version: POPSG_VISION_RULE_VERSION } : { created_since: createdSince }) };
       if (popsg?.progress?.full_pass) state.progress = { full_pass: popsg.progress.full_pass };
       if (await deps.queue(POPSG_AUTO_OP, state, popsg?.state_revision ?? 0)) queued.push(POPSG_AUTO_OP);
     } else {
-      logger.warn("auto-tag: PopSG files are waiting but AI_TAG_POPSG_RUN has no run_id");
+      logger.warn("auto-tag: PopSG tagging is due but AI_TAG_POPSG_RUN has no run_id");
     }
   }
-  if (queued.length) logger.info("auto-tag: queued tagging for newly arrived files", { ops: queued });
+  if (queued.length) logger.info("auto-tag: queued automatic tagging", { ops: queued });
   return queued;
 }
 
