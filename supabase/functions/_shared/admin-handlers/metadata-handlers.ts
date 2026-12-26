@@ -5,10 +5,10 @@
 import { err, json } from "../http.ts";
 import { okOrThrow } from "../db-result.ts";
 import { type Database, type TypedClient, typedServiceClient as serviceClient } from "../typed-client.ts";
-import { parseSku } from "../sku-parser.ts";
+import { divisionName, type ParsedSku, parseSku } from "../sku-parser.ts";
+import { keepKnownDivision } from "../style-group-assignment.ts";
 import { deriveMetadataFromPath } from "../metadata-derivation.ts";
 import { loadAuthoritativeLicensingMaps, resolveAuthoritativeLicensing } from "../licensing-resolution.ts";
-import { FOLLOW_COLDLION_MODE, followColdlionLicensing } from "./follow-coldlion.ts";
 
 // ── Route: reprocess-asset-metadata ─────────────────────────────────
 
@@ -104,9 +104,156 @@ export async function fillMissingLicensing(body: Record<string, unknown>, db: Ty
   };
 }
 
+/**
+ * Files keep the division and licensing they were given when they were read. ColdLion
+ * corrects items later, so compare every file that has an item number with its item and
+ * write what differs (popcre/shared-db#8411). A blank or doubtful ColdLion answer never
+ * replaces a value, and an item listed more than once in ColdLion is left alone. An item
+ * that is not current (plm.item_not_current, popcre/shared-db#7835) counts as not listed.
+ * When the latest submission PDFs all name another Property that has a code, licensing is
+ * held until licensing decides: such a PDF neither overrides ColdLion nor proves it wrong
+ * (owner ruling 6.50). The nightly rebuild of Style Groups in shared-db uses the same test.
+ */
+export const FOLLOW_COLDLION_MODE = "follow-coldlion";
+/**
+ * `{ on, leave_alone: { <item number>: { division?: <reason>, licensing?: <reason> } } }`: only the
+ * named part of an item is held. `on` adds the division; licensing always follows. The
+ * shared-db rebuild holds the same parts.
+ */
+const FOLLOW_SETTING = "FILES_FOLLOW_COLDLION";
+const FOLLOW_PAGE = 500;
+/** A new licensor or property also rebuilds the file's search record; 20 at once ran out of time on December 25, 2026. */
+const LICENSING_CHUNK = 10;
+const FOLLOW_COLUMNS = ["division_code", "licensor_id", "property_id"] as const;
+type LeaveAlone = Record<string, { division?: string; licensing?: string }>;
+type FollowRow = Pick<AssetRow, "id" | "sku" | typeof FOLLOW_COLUMNS[number]> & { cl_division: string; submission_differs: boolean };
+
+/**
+ * Groups with files, none of whose own files names a Licensor or Property. The rebuild
+ * takes both from the files, so it neither corrects such a group nor undoes a correction.
+ * "Own" is the rebuild's test: a file named for another item does not count.
+ */
+const UNLED_GROUPS = `SELECT g.id, g.sku, g.division_code, g.licensor_id, g.property_id FROM public.style_groups g
+      WHERE EXISTS (SELECT 1 FROM public.assets a WHERE a.style_group_id = g.id AND a.is_deleted = false)
+        AND NOT EXISTS (SELECT 1 FROM public.assets a WHERE a.style_group_id = g.id AND a.is_deleted = false
+          AND (a.licensor_id IS NOT NULL OR a.property_id IS NOT NULL)
+          AND coalesce(starts_with(upper(nullif(a.sku, '')), upper(g.sku)) OR starts_with(upper(g.sku), upper(nullif(a.sku, ''))), true))`;
+
+export function followColdLionSql(after: string | null, table: "assets" | "style_groups" = "assets", division = false): string {
+  if (after !== null && !UUID_RE.test(after)) throw new Error("after_id must be a UUID");
+  const files = `SELECT id, sku, division_code, licensor_id, property_id FROM public.assets
+      WHERE is_deleted = false AND sku IS NOT NULL${after ? ` AND id > '${after}'` : ""}
+      ORDER BY id LIMIT ${FOLLOW_PAGE}`;
+  return `WITH page AS MATERIALIZED (
+      ${table === "assets" ? files : UNLED_GROUPS}
+    ), item AS MATERIALIZED (
+      SELECT i.style_number, min(i.division_code) AS division_code, min(i.licensor_code) AS licensor_code, min(i.property_code) AS property_code
+      FROM api.plm_item_list i WHERE i.style_number = ANY (ARRAY(SELECT DISTINCT sku FROM page)) AND i.is_current IS NOT FALSE
+      GROUP BY i.style_number HAVING count(*) = 1
+    ), submitted AS (
+      SELECT style_code, min(properties[1]) AS property_name FROM (
+        SELECT s.style_code, s.properties, rank() OVER (PARTITION BY s.style_code ORDER BY s.submission_year DESC) AS age
+        FROM plm.licensor_submission_pdf s
+        JOIN plm.licensor_submission_pdf_capture c ON c.id = s.capture_id AND c.status = 'complete'
+        WHERE s.style_code = ANY (ARRAY(SELECT style_number FROM item)) AND s.submission_year IS NOT NULL AND cardinality(s.properties) > 0
+      ) latest
+      WHERE age = 1 GROUP BY style_code
+      HAVING count(DISTINCT lower(properties[1])) = 1 AND max(cardinality(properties)) = 1
+    ), answer AS (
+      SELECT item.style_number, item.division_code, l.id AS licensor_id, pr.id AS property_id,
+        EXISTS (SELECT 1 FROM submitted JOIN core.property sp ON sp.licensor_id = l.id AND lower(sp.name) = lower(submitted.property_name)
+          WHERE submitted.style_code = item.style_number AND sp.code IS NOT NULL AND sp.status <> 'inactive'
+            AND lower(sp.name) <> lower(pr.name)) AS submission_differs
+      FROM item
+      LEFT JOIN core.licensor l ON l.code = item.licensor_code
+      LEFT JOIN core.property pr ON pr.licensor_id = l.id AND pr.code = item.property_code
+      WHERE item.division_code <> ''
+    ), differs AS (
+      SELECT p.*, a.division_code AS cl_division, a.submission_differs FROM page p
+      JOIN answer a ON a.style_number = p.sku
+      WHERE ${division ? "p.division_code IS DISTINCT FROM a.division_code" : "false"}
+        OR (a.division_code IN ('CW001', 'SP001') AND a.property_id IS NOT NULL AND NOT a.submission_differs
+          AND (p.property_id IS DISTINCT FROM a.property_id OR p.licensor_id IS DISTINCT FROM a.licensor_id))
+    )
+    SELECT (SELECT count(*) FROM page)::int AS checked, (SELECT id FROM page ORDER BY id DESC LIMIT 1) AS last_id,
+      coalesce((SELECT jsonb_agg(to_jsonb(differs) ORDER BY differs.id) FROM differs), '[]'::jsonb) AS files`;
+}
+
+export async function followColdLion(body: Record<string, unknown>, db: TypedClient, deps: Pick<FillLicensingDeps, "loadMaps" | "resolve"> = {
+  loadMaps: loadAuthoritativeLicensingMaps,
+  resolve: resolveAuthoritativeLicensing,
+}): Promise<Record<string, unknown>> {
+  const after = typeof body.after_id === "string" ? body.after_id : null;
+  const setting = await db.from("admin_config").select("value").eq("key", FOLLOW_SETTING).maybeSingle();
+  if (setting.error) throw new Error(`ColdLion comparison setting: ${setting.error.message}`);
+  const saved = setting.data?.value as { on?: boolean; leave_alone?: LeaveAlone } | null;
+  const leaveAlone = saved?.leave_alone;
+  if (!leaveAlone) throw new Error(`${FOLLOW_SETTING} has no leave_alone list`);
+
+  const page = await followPage("assets", after, leaveAlone, saved?.on === true, db, deps);
+  const done = page.checked < FOLLOW_PAGE;
+  // Last, because files corrected in this run may now decide their group.
+  const groups = done ? (await followPage("style_groups", null, leaveAlone, false, db, deps)).updated : 0;
+  return { ok: true, done, total: page.checked, updated: page.updated + groups, nextOffset: done ? null : page.last_id };
+}
+
+async function followPage(
+  table: "assets" | "style_groups",
+  after: string | null,
+  leaveAlone: LeaveAlone,
+  division: boolean,
+  db: TypedClient,
+  deps: Pick<FillLicensingDeps, "loadMaps" | "resolve">,
+): Promise<{ checked: number; last_id: string | null; updated: number }> {
+  const { data, error } = await db.rpc("execute_readonly_query", { query_text: followColdLionSql(after, table, division) });
+  if (error) throw new Error(`ColdLion comparison failed: ${error.message}`);
+  const page = (data as unknown as Array<{ checked: number; last_id: string | null; files: FollowRow[] }>)?.[0];
+  if (!page) throw new Error("ColdLion comparison returned nothing");
+
+  // Files of one item that hold the same values now need the same change: one write each.
+  const same = new Map<string, FollowRow[]>();
+  for (const file of page.files) {
+    const key = [file.sku, ...FOLLOW_COLUMNS.map((column) => file[column])].join("|");
+    same.set(key, [...(same.get(key) ?? []), file]);
+  }
+  const maps = same.size > 0 ? await deps.loadMaps(db, [...new Set(page.files.map((file) => file.sku as string))]) : undefined;
+
+  let updated = 0;
+  for (const files of same.values()) {
+    const now = files[0];
+    const held = leaveAlone[now.sku as string] ?? {};
+    const updates: Record<string, unknown> = {};
+    if (division && !held.division && now.division_code !== now.cl_division) {
+      updates.division_code = now.cl_division;
+      updates.division_name = divisionName(now.cl_division);
+    }
+    const answer = await deps.resolve(db, true, { sku: now.sku, division_code: now.cl_division } as ParsedSku, maps);
+    if (
+      !held.licensing && !now.submission_differs && answer.is_licensed === true && answer.licensor_id && answer.property_id &&
+      (answer.licensor_id !== now.licensor_id || answer.property_id !== now.property_id)
+    ) {
+      updates.is_licensed = true;
+      for (const column of LICENSING_COLUMNS) updates[column] = answer[column];
+    }
+    if (Object.keys(updates).length === 0) continue;
+    // Skip a file that something else changed since it was read.
+    const size = "property_id" in updates ? LICENSING_CHUNK : files.length;
+    for (let i = 0; i < files.length; i += size) {
+      let guarded = db.from(table as "assets").update(updates).in("id", files.slice(i, i + size).map((file) => file.id))
+        .eq("sku", now.sku as string);
+      for (const column of FOLLOW_COLUMNS) guarded = now[column] === null ? guarded.is(column, null) : guarded.eq(column, now[column] as string);
+      const { data: written, error: updateErr } = await guarded.select("id");
+      if (updateErr) throw new Error(`${table} of item ${now.sku}: ${updateErr.message}`);
+      updated += written?.length ?? 0;
+    }
+  }
+
+  return { checked: page.checked, last_id: page.last_id, updated };
+}
+
 export async function handleReprocessAssetMetadata(body: Record<string, unknown>) {
   if (body.mode === FILL_MISSING_LICENSING_MODE) return json(await fillMissingLicensing(body, serviceClient()));
-  if (body.mode === FOLLOW_COLDLION_MODE) return json(await followColdlionLicensing(body, serviceClient()));
+  if (body.mode === FOLLOW_COLDLION_MODE) return json(await followColdLion(body, serviceClient()));
   // Fail closed: an unknown mode must never fall through to the full rewrite.
   if (body.mode !== undefined && body.mode !== null) return err(`Unknown reprocess mode: ${String(body.mode)}`, 400);
   const offset = typeof body.offset === "number" ? body.offset : 0;
@@ -197,6 +344,7 @@ export async function handleReprocessAssetMetadata(body: Record<string, unknown>
         division_code: parsed.division_code,
         division_name: parsed.division_name,
       };
+      keepKnownDivision(skuFields, asset);
       for (const [k, v] of Object.entries(skuFields)) {
         const current = (asset as Record<string, unknown>)[k];
         if (current !== v) {

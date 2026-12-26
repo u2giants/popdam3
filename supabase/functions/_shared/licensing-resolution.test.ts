@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type LicensingMaps, resolveAuthoritativeLicensing } from "./licensing-resolution.ts";
+import { type LicensingMaps, loadAuthoritativeLicensingMaps, resolveAuthoritativeLicensing } from "./licensing-resolution.ts";
 
 const parsed = (sku: string) => ({ sku, division_code: "CW001" }) as never;
 const maps = (erp: { licensor_code: string | null; property_code: string | null }): LicensingMaps => ({
@@ -123,5 +123,39 @@ describe("resolveAuthoritativeLicensing", () => {
       await expect(resolveAuthoritativeLicensing(fakeDb({}, { message: "down" }), true, parsed("SKU1"), conflictMaps()))
         .rejects.toThrow("Product licensing lookup failed: down");
     });
+  });
+});
+
+describe("ColdLion items that are not current", () => {
+  const row = (division_code: string, is_current: boolean) => ({
+    style_number: "SKU1",
+    division_code,
+    licensor_code: "MV",
+    property_code: "SP",
+    mg05_code: null,
+    is_current,
+  });
+  const load = (items: unknown[]) => {
+    const from = (table: string) => {
+      const query = {
+        select: () => query,
+        eq: () => query,
+        in: () => query,
+        then: (done: (result: unknown) => unknown) => Promise.resolve({ data: table === "plm_item_list" ? items : [], error: null }).then(done),
+      };
+      return query;
+    };
+    return loadAuthoritativeLicensingMaps({ schema: () => ({ from }) } as never, ["SKU1"]);
+  };
+
+  it("gives the current row when the item is listed twice", async () => {
+    const maps = await load([row("CW001", false), row("SP001", true)]);
+    expect([...maps.erpByStyleAndDivision.keys()]).toEqual(["SP001|SKU1"]);
+    expect(maps.erpByStyle.get("SKU1")).toMatchObject({ division_code: "SP001" });
+  });
+
+  it("keeps the only row there is, so a re-scan does not blank the file", async () => {
+    const maps = await load([row("CW001", false)]);
+    expect(maps.erpByStyle.get("SKU1")).toMatchObject({ division_code: "CW001" });
   });
 });

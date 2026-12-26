@@ -157,13 +157,13 @@ describe("canonical licensor/property contract", () => {
       expect(src).not.toMatch(/coldlion\.com|EhpApi|COLDLION_API_KEY|fetch\(/);
     }
     expect(coldlion).toContain("coldlion.merch_group_detail");
-    expect(coldlion).toContain("FROM plm.item WHERE source_system = 'coldlion'");
+    expect(coldlion).toMatch(/FROM plm\.item i [\s\S]*WHERE i\.source_system = 'coldlion'/);
     expect(coldlion).toContain("class ColdLionConfigError");
     expect(coldlion).toContain("SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is not set");
     expect(coldlion).not.toContain("return {};");
     // Config errors must propagate out of the non-fatal lookup fallbacks.
     expect(parser).toContain("if (e instanceof ColdLionConfigError) throw e;");
-    expect(parser.match(/instanceof ColdLionConfigError/g)?.length).toBe(2);
+    expect(parser.match(/instanceof ColdLionConfigError/g)?.length).toBe(parser.match(/catch \(/g)?.length);
     expect(handlers).toContain("getMgLookup");
   });
 

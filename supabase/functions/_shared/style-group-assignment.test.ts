@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { assignStyleGroup, isStrayFile, itemDetailFields, unassignStyleGroup } from "./style-group-assignment.ts";
+import { assignStyleGroup, isStrayFile, itemDetailFields, keepKnownDivision, unassignStyleGroup } from "./style-group-assignment.ts";
 
 function fixtureDb(result: { data: Array<{ id: string }> | null; error: { message: string } | null }) {
   const select = vi.fn().mockResolvedValue(result);
@@ -127,5 +127,28 @@ describe("stale style-group clearing (issue #990)", () => {
     expect(source).toMatch(
       /assignToStyleGroup\(relativePath, existingByHash\.id, skuFields, reDerived, licensing, db, \{\s*styleGroupId: \(existingByHash\.style_group_id as string \| null\) \?\? null/,
     );
+  });
+});
+
+describe("an item that ColdLion does not have (popcre/shared-db#8411)", () => {
+  const unknown = () => ({ sku: "ABC12DYMM01", division_code: null, division_name: null, mg01_code: "A" });
+
+  it("does not blank its group's division", () => {
+    const fields = itemDetailFields(unknown());
+    expect(fields).not.toHaveProperty("division_code");
+    expect(fields).not.toHaveProperty("division_name");
+    expect(fields).toMatchObject({ mg01_code: "A", size_code: null });
+  });
+
+  it("keeps the division a file already has, but not that of another item", () => {
+    const same = unknown();
+    keepKnownDivision(same, { sku: "ABC12DYMM01", division_code: "SP001" });
+    expect(same).not.toHaveProperty("division_code");
+    const renamed = unknown();
+    keepKnownDivision(renamed, { sku: "XYZ34DYMM01", division_code: "SP001" });
+    expect(renamed.division_code).toBeNull();
+    const added = unknown();
+    keepKnownDivision(added, null);
+    expect(added.division_code).toBeNull();
   });
 });
