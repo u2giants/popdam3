@@ -8,8 +8,9 @@ export const OFFICIAL_PROPERTY_SETTING = "POPSG_OFFICIAL_PROPERTY";
 export interface OfficialPropertySetting {
   // add: beside the folder's Property. replace: instead of it. off: not looked up.
   mode: "off" | "add" | "replace";
-  // listed: only the files named in `listed` are looked up.
+  // listed: look up all listed files unless lookupIds selects a subset.
   files: "all" | "listed";
+  lookupIds?: ReadonlySet<string>;
   // File id -> the Property tag that file keeps while nothing else gives it one.
   listed: ReadonlyMap<string, string>;
 }
@@ -25,7 +26,7 @@ export interface OfficialProperty {
 // Anything else is an error, so that a typing mistake cannot strip tags quietly.
 export function parseOfficialPropertySetting(value: unknown): OfficialPropertySetting {
   if (value === null || value === undefined) return { mode: "off", files: "all", listed: new Map() };
-  const { mode, files, listed = {} } = value as Record<string, unknown>;
+  const { mode, files, listed = {}, lookupIds } = value as Record<string, unknown>;
   if ((mode !== "off" && mode !== "add" && mode !== "replace") || (files !== "all" && files !== "listed")
     || typeof listed !== "object" || listed === null) {
     throw new Error(`${OFFICIAL_PROPERTY_SETTING} is not valid`);
@@ -35,7 +36,11 @@ export function parseOfficialPropertySetting(value: unknown): OfficialPropertySe
     if (!normalizePopSGTag(name) || !Array.isArray(ids)) throw new Error(`${OFFICIAL_PROPERTY_SETTING} is not valid`);
     for (const id of ids) byFile.set(String(id), name);
   }
-  return { mode, files, listed: byFile };
+  if (lookupIds === undefined) return { mode, files, listed: byFile };
+  if (!Array.isArray(lookupIds) || lookupIds.some((id) => !byFile.has(id))) {
+    throw new Error(`${OFFICIAL_PROPERTY_SETTING} is not valid`);
+  }
+  return { mode, files, listed: byFile, lookupIds: new Set(lookupIds) };
 }
 
 export async function readOfficialPropertySetting(client: DB = db()): Promise<OfficialPropertySetting> {
@@ -54,7 +59,8 @@ export async function readOfficialProperties(
 ): Promise<Map<string, OfficialProperty[]>> {
   const out = new Map<string, OfficialProperty[]>();
   if (setting.mode === "off") return out;
-  const ids = setting.files === "all" ? [...fileIds] : fileIds.filter((id) => setting.listed.has(id));
+  const eligible = setting.lookupIds ?? setting.listed;
+  const ids = setting.files === "all" ? [...fileIds] : fileIds.filter((id) => eligible.has(id));
   if (ids.length === 0) return out;
   const { data, error } = await client.rpc("popsg_file_official_properties", { p_file_ids: ids });
   if (error) throw new Error(`popsg_file_official_properties: ${error.message}`);
@@ -91,9 +97,8 @@ export function applyOfficialProperties(
   }));
   const foundTags = new Set(found.map((tag) => tag.tag));
   const replacing = setting.mode === "replace" && found.length > 0;
-  const out = tags.filter((tag) => foundTags.has(tag.tag)
-    ? tag.source !== "path"
-    : !(replacing && tag.facet === "property"));
+  const out = tags.filter((tag) =>
+    !(replacing && tag.facet === "property") && !(tag.source === "path" && foundTags.has(tag.tag)));
   out.push(...found);
 
   const listedName = setting.listed.get(fileId);
