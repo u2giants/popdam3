@@ -21,7 +21,7 @@ import { isStyleGuideSourcePdf } from "./ai-tagging-shared.js";
 import { logger } from "../logger.js";
 import { CentralAiKeyUnavailableError, getCentralKeyStatus, getSharedPopdamKey, requireCentralModels } from "../shared-ai-config.js";
 import { isMetaDirectModel, metaModelId } from "../meta-model-api.js";
-import { answeringModel, isTerminalMetaRouteError, metaRoutedCompletion } from "../meta-refusal.js";
+import { answeringModel, isTerminalMetaRouteError, metaRouteNeedsBackup, metaRoutedCompletion } from "../meta-refusal.js";
 import { getMetaApiKey } from "../provider-api-key.js";
 import type { BatchResult, OpState } from "../types.js";
 import { asJson, orNull } from "../db-values.js";
@@ -469,6 +469,8 @@ async function readMetaDirect(
   texts: Map<string, { filename: string; text: string }>,
   groups: Set<string>,
   model: string,
+  backup: string | null,
+  anthropicKey: string,
 ): Promise<{ ok: number; failed: number; terminalError?: string }> {
   let ok = 0;
   let failed = 0;
@@ -483,16 +485,26 @@ async function readMetaDirect(
       let outcome: { text: string } | { error: string };
       let usedModel = model;
       try {
-        const res = await metaRoutedCompletion("", {
-          model,
+        const user = richPdfUserMessage(item.doc_kind, textEntry.filename, textEntry.text);
+        const readMeta = (selected: string) => metaRoutedCompletion("", {
+          model: selected,
           messages: [
             { role: "system", content: buildRichPdfSystemPrompt() },
-            { role: "user", content: richPdfUserMessage(item.doc_kind, textEntry.filename, textEntry.text) },
+            { role: "user", content: user },
           ],
           response_format: { type: "json_object" },
           max_tokens: 8000,
         }, 120_000);
-        usedModel = answeringModel(model, res.providerInfo);
+        const res = await readMeta(model).catch(async (error) => {
+          if (!backup || backup === model || !metaRouteNeedsBackup(error)) throw error;
+          usedModel = richPdfModelFromSetting(backup);
+          if (isMetaDirectModel(usedModel)) return readMeta(usedModel);
+          await requirePooledModel(`anthropic-direct/${usedModel}`);
+          if (!anthropicKey) throw new CentralAiKeyUnavailableError("anthropic", await getCentralKeyStatus("anthropic"));
+          const message = await anthropicBatchClient(anthropicKey).messages.create(richPdfRequestParams(user, usedModel));
+          return { content: messageText(message), providerInfo: undefined };
+        });
+        usedModel = answeringModel(usedModel, res.providerInfo);
         const content = res.content;
         if (!content?.trim()) throw new Error("Meta Model API returned an empty reply");
         outcome = { text: content };
@@ -634,7 +646,7 @@ export async function handleRichPdfExtract(opState: OpState): Promise<BatchResul
       const byId = await lookupApplyItems(work.items);
       const activeItems = work.items.map((item) => byId.get(item.asset_id)).filter((item): item is RichPdfApplyItem => Boolean(item));
       const { ok: processed, failed, terminalError } = activeItems.length > 0
-        ? await readMetaDirect(activeItems, work.texts, groups, activeModel)
+        ? await readMetaDirect(activeItems, work.texts, groups, activeModel, configured.fallback, anthropicKey)
         : { ok: 0, failed: 0 };
       await rollUp(groups);
       if (terminalError) {
