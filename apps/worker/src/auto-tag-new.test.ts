@@ -34,7 +34,9 @@ test("leaves running or queued runs alone", async () => {
 });
 
 test("does nothing when nothing is waiting, when switched off, or between checks", async () => {
-  const idle = deps({ popdamPending: async () => false, popsgPending: async () => false });
+  const idle = deps({ popdamPending: async () => false, popsgPending: async () => false }, {
+    "ai-tag-popsg": { status: "completed", progress: { full_pass: { finished_at: new Date(1_000_000_000_000 - DAY_MS).toISOString(), rule_version: "vision-v2" } } },
+  });
   assert.deepEqual(await maybeQueueAutoTagging(idle.d), []);
   resetAutoTagForTests();
   assert.deepEqual(await maybeQueueAutoTagging(deps({ enabled: async () => false }).d), []);
@@ -58,7 +60,7 @@ test("runs Meta refused carry on from the same place at once; other failures sti
   const refused: OpState = { status: "failed", error: "Meta refused the batch submission (HTTP 402, billing); fix billing", updated_at, state_revision: 4 };
   const run = async (ops: Record<string, OpState>, over: Partial<AutoTagDeps> = {}) => {
     resetAutoTagForTests();
-    const s = deps({ popsgPending: async () => false, ...over }, ops);
+    const s = deps({ ...over }, { "ai-tag-popsg": { status: "running" }, ...ops });
     return { queued: await maybeQueueAutoTagging(s.d), calls: s.calls };
   };
   const groups = { ...refused, cursor: "place", params: { group_ids: ["g"] }, progress: { tagged: 3 } } as OpState;
@@ -76,7 +78,7 @@ test("runs Meta refused carry on from the same place at once; other failures sti
 });
 
 test("a refused run is picked up without waiting for the next five-minute check", async () => {
-  const s = deps({ popsgPending: async () => false, popdamPending: async () => false });
+  const s = deps({ popdamPending: async () => false }, { "ai-tag-popsg": { status: "running" } });
   await maybeQueueAutoTagging(s.d);
   s.ops["ai-tag-new"] = { status: "failed", error: "Meta refused the batch submission (HTTP 402, billing)", updated_at: new Date(1_000_000_000_000).toISOString() };
   assert.deepEqual(await maybeQueueAutoTagging(s.d), []);
@@ -158,4 +160,15 @@ test("automatic PopSG run has no window when the last full pass used an older ru
   const full_pass = { finished_at: new Date(now - DAY_MS).toISOString(), rule_version: "vision-v1" };
   const state = await popsgQueuedState({ "ai-tag-popsg": { status: "completed", updated_at: new Date(0).toISOString(), progress: { full_pass } } });
   assert.equal(state.params?.created_since, undefined);
+});
+
+test("a quiet library gets a full PopSG pass at seven days (#2386)", async () => {
+  const full_pass = { finished_at: new Date(1_000_000_000_000 - 7 * DAY_MS + AUTO_TAG_CHECK_MS).toISOString(), rule_version: "vision-v2" };
+  const { d, calls, advance } = deps({ popdamPending: async () => false, popsgPending: async () => false }, {
+    "ai-tag-popsg": { status: "completed", progress: { full_pass } },
+  });
+  assert.deepEqual(await maybeQueueAutoTagging(d), []);
+  advance(AUTO_TAG_CHECK_MS);
+  assert.deepEqual(await maybeQueueAutoTagging(d), ["ai-tag-popsg"]);
+  assert.deepEqual(calls[0].state.params, { automatic: true, rule_version: "vision-v2" });
 });

@@ -173,15 +173,16 @@ incomplete. **Settled**, verified live.
 
 ### Not every endpoint answers in the same shape
 
-**Superseded 2026-08-31; re-verified live 2026-09-17.** The order-history endpoint *did* return
-a bare list with no count and no working paging until 2026-08-31 — a shape that once produced a
-false finding which nearly went back to ColdLion as a defect report. Both history endpoints now
-return the standard paged envelope and genuinely honour `page`/`size`, subject to an
+**Settled (paging change verified live 2026-08-31, re-verified 2026-09-17).** Both history
+endpoints return the standard paged envelope and genuinely honour `page`/`size`, subject to an
 undocumented **page-size cap of 200 rows**: always loop until `last` is true, and never infer
-completeness from a single large request. `/merchGroupDetails` still returns a plain JSON
-array. **Settled** (original bare-list finding verified live 2026-08-28; paging change verified
-live 2026-08-31 and re-verified 2026-09-17, envelope keys `last`, `totalElements`, `totalPages`,
-`size`, `number` observed on a live response).
+completeness from a single large request. The envelope keys `last`, `totalElements`,
+`totalPages`, `size`, `number` were observed on a live response. `/merchGroupDetails` still
+returns a plain JSON array.
+
+The earlier finding is superseded since 2026-08-31: until then the order-history endpoint *did*
+return a bare list with no count and no working paging (verified live 2026-08-28) — a shape that
+once produced a false finding which nearly went back to ColdLion as a defect report.
 
 ### The inventory-transaction ledger (`/inventorytransaction`) and on-hand stock (`/inventory`)
 

@@ -1,7 +1,7 @@
-import type { SupabaseClient } from "./supabase-js.ts";
+import type { TypedClient } from "./typed-client.ts";
 
 export async function markAiIgnored(
-  db: SupabaseClient,
+  db: TypedClient,
   relativePath: string,
   reason: "no_pdf_compat" | "pdf_sibling" | "blank_render",
 ): Promise<void> {

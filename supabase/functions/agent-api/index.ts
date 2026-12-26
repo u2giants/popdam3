@@ -58,6 +58,7 @@ import { isExcludedRelativePath, isJunkFile, isJunkPrefix } from "../_shared/pat
 import { talentLikenessFromFilename } from "../_shared/talent-likeness.ts";
 import { corsServe, err, json } from "../_shared/http.ts";
 import { serviceClient } from "../_shared/service-client.ts";
+import type { Database, Json } from "../_shared/typed-client.ts";
 import { centralKeyError, loadCentralPopdamKeys } from "../_shared/shared-ai-config.ts";
 import {
   contentChanged,
@@ -69,6 +70,7 @@ import {
 } from "../_shared/hires-backfill.ts";
 import { persistDamRenderCompletion } from "../_shared/dam-render-completion.ts";
 import { okOrThrow, rowOrThrow } from "../_shared/db-result.ts";
+import { claimFor, current, finish, heldBy, progress } from "../_shared/agent-requests.ts";
 import { writeWithRetry } from "../_shared/sg-render-completion.ts";
 import { optionalNumber, optionalString, requireCanonicalRelativePath, requireExactString, requireString } from "../_shared/validators.ts";
 import { findPagedMoveCandidate } from "../_shared/move-candidates.ts";
@@ -91,7 +93,13 @@ import {
 import { poolFromCentral } from "../_shared/central-pool.ts";
 import { pdfVisionModels, pdfVisionModelToRun } from "../_shared/pdf-vision-models.ts";
 import { parsePdfSheetFields } from "../_shared/pdf-sheet-fields.ts";
-import { assertPopSgPdfVisionLease, openRouterPdfModel, transcribePdfPageAlongRoute, validatePopSgPdfPage } from "../_shared/popsg-pdf-vision.ts";
+import {
+  assertPopSgPdfVisionLease,
+  openRouterPdfModel,
+  PdfPageRefusedError,
+  transcribePdfPageAlongRoute,
+  validatePopSgPdfPage,
+} from "../_shared/popsg-pdf-vision.ts";
 import {
   buildSgCrawlCompletionUpdate,
   buildSgIngestCompletionUpdate,
@@ -104,7 +112,7 @@ import {
 import { parseCrawlSeenCount, parseCrawlUpsertIds } from "../_shared/sg-crawl-replies.ts";
 import { failExhaustedSgRenderJobs, persistSgRenderCompletion, SG_RENDER_MAX_ATTEMPTS } from "../_shared/sg-render-completion.ts";
 import { admitOldSheets, isBeforeScanCutoff } from "../_shared/old-sheets.ts";
-import { assignStyleGroup, isStrayFile, STYLE_GROUP_ASSIGNMENT_COLUMNS, unassignStyleGroup } from "../_shared/style-group-assignment.ts";
+import { assignStyleGroup, isStrayFile, itemDetailFields, STYLE_GROUP_ASSIGNMENT_COLUMNS, unassignStyleGroup } from "../_shared/style-group-assignment.ts";
 import {
   AI_INHERITANCE_COLUMNS,
   inheritedAiFields,
@@ -129,6 +137,11 @@ import {
   VERSIONS_REQUEST_KEY,
   VERSIONS_RESULT_KEY,
 } from "../_shared/snapshot-requests.ts";
+
+// A misspelled column in a row built from these is a type error (#2109).
+type Tables = Database["public"]["Tables"];
+type AssetInsert = Tables["assets"]["Insert"];
+type AssetUpdate = Tables["assets"]["Update"];
 
 // ── Agent auth via x-agent-key ──────────────────────────────────────
 
@@ -190,7 +203,7 @@ async function readRequest(db: ReturnType<typeof serviceClient>, key: string): P
 }
 
 async function saveRequest(db: ReturnType<typeof serviceClient>, key: string, value: Record<string, unknown>): Promise<void> {
-  okOrThrow(await db.from("admin_config").upsert({ key, value, updated_at: new Date().toISOString() }, { onConflict: "key" }), key);
+  okOrThrow(await db.from("admin_config").upsert({ key, value: value as NonNullable<Json>, updated_at: new Date().toISOString() }, { onConflict: "key" }), key);
 }
 
 // ── Route: register ─────────────────────────────────────────────────
@@ -216,7 +229,7 @@ async function handleRegister(req: Request, body: Record<string, unknown>) {
   }
 
   const db = serviceClient();
-  const update: Record<string, unknown> = { last_heartbeat: new Date().toISOString() };
+  const update: Tables["agent_registrations"]["Update"] = { last_heartbeat: new Date().toISOString() };
   if (agentName !== auth.agentName) {
     const { data: clash, error: clashErr } = await db
       .from("agent_registrations")
@@ -287,7 +300,6 @@ const HEARTBEAT_CONFIG_KEYS_BRIDGE = [
   // The six AI provider keys are NOT admin_config keys: they come only from the
   // central sealed store (core.ai_app_provider_key) — see loadCentralPopdamKeys.
   "OPENAI_ROUTE",
-  "PDF_TEXT_SAMPLE_REQUEST",
   "PDF_BACKFILL",
   "AI_SENTINEL_SCAN_REQUEST",
   "BLANK_THUMB_CLEANUP_REQUEST",
@@ -309,7 +321,6 @@ const HEARTBEAT_CONFIG_KEYS_WINDOWS = [
   // and is read server-side through get_sg_nas_password() (shared-db#4168).
   "WINDOWS_AGENT_RENDER_CONCURRENCY",
   "WINDOWS_REPAIR_CODE",
-  "PDF_TEXT_SAMPLE_REQUEST",
   "PDF_BACKFILL", // windows is now the primary full-library backfill processor
   "POPSG_PDF_BACKFILL", // trigger_popsg_pdf_backfill reads this key; absent = command always false
   "STYLE_GUIDE_CRAWL_REQUEST", // a crawl finished after the last PopSG PDF run restarts it (#107)
@@ -610,7 +621,7 @@ async function handleHeartbeat(
     return !result.error;
   };
   const claim = async (key: string, value: Record<string, unknown>): Promise<boolean> =>
-    saved(key, await db.from("admin_config").upsert({ key, value, updated_at: new Date().toISOString() }));
+    saved(key, await db.from("admin_config").upsert({ key, value: value as NonNullable<Json>, updated_at: new Date().toISOString() }));
 
   if (startsScan) {
     let claimed = true;
@@ -737,7 +748,7 @@ async function handleHeartbeat(
     const next = pdfBackfillAfterRecheck(finishedBackfill, remaining, checkedAt);
     // Only move the finished run we read: a newer manual Start has another completed_at.
     let move = db.from("admin_config")
-      .update({ value: next, updated_at: checkedAt.toISOString() })
+      .update({ value: next as NonNullable<Json>, updated_at: checkedAt.toISOString() })
       .eq("key", "PDF_BACKFILL")
       .eq("value->>status", "completed");
     move = typeof finishedBackfill.completed_at === "string"
@@ -755,47 +766,16 @@ async function handleHeartbeat(
 
   // ── PDF text sample claim/dispatch ──
   let pdfTextSampleCommand: Record<string, unknown> = {};
-  const sampleReq = configMap.PDF_TEXT_SAMPLE_REQUEST as Record<string, unknown> | undefined;
-  if (!commandDeferral && sampleReq && sampleReq.status === "pending") {
+  if (!commandDeferral) {
     const policy = (configMap.WINDOWS_RENDER_POLICY as Record<string, unknown> | null) || null;
-    const policyMode = (policy?.mode as string) || "primary";
-    const requireWindowsHealthy = policy?.require_windows_healthy === true;
-
-    let targetAgentType: string;
-    if (policyMode === "fallback_only") {
-      targetAgentType = "bridge";
-    } else if (requireWindowsHealthy && !windowsHealthy) {
-      targetAgentType = "bridge";
-    } else {
-      targetAgentType = "windows-render";
-    }
-
-    const forceTargetType = sampleReq.force_bridge === true ? "bridge" : targetAgentType;
-    if (agentType === forceTargetType) {
-      const nowIso = new Date().toISOString();
-      const assets = Array.isArray(sampleReq.assets) ? (sampleReq.assets as unknown[]) : [];
-      const claimedSampleReq: Record<string, unknown> = {
-        ...sampleReq,
-        status: "processing",
-        claimed_by_agent_id: agentId,
-        claimed_by_agent_name: agentName,
-        claimed_at: nowIso,
-        progress: {
-          processed: 0,
-          total: assets.length,
-          current_file: null,
-          current_step: "starting",
-          file_results: [],
-          updated_at: nowIso,
-        },
-      };
-
-      if (await claim("PDF_TEXT_SAMPLE_REQUEST", claimedSampleReq)) {
-        pdfTextSampleCommand = {
-          trigger_pdf_text_sample: true,
-          pdf_text_sample_assets: assets,
-        };
-      }
+    const useBridge = policy?.mode === "fallback_only" || (policy?.require_windows_healthy === true && !windowsHealthy);
+    const mayTakeAny = agentType === (useBridge ? "bridge" : "windows-render");
+    try {
+      const [sample] = await claimFor(db, { id: agentId }, ["PDF_TEXT_SAMPLE"], mayTakeAny ? [] : ["PDF_TEXT_SAMPLE"]);
+      if (sample) pdfTextSampleCommand = { trigger_pdf_text_sample: true, pdf_text_sample_assets: sample.payload.assets };
+    } catch (e) {
+      // Never throw here: one-shot commands are cleared. The request stays for the next check-in.
+      console.error("[heartbeat] PDF text sample not taken:", (e as Error).message);
     }
   }
 
@@ -1036,8 +1016,8 @@ async function handleHeartbeat(
 function buildSkuFields(
   parsed: ParsedSku | null,
   licensing: LicensingResolution,
-): Record<string, unknown> {
-  const skuFields: Record<string, unknown> = parsed
+): AssetUpdate {
+  const skuFields: AssetUpdate = parsed
     ? {
       sku: parsed.sku,
       mg01_code: parsed.mg01_code,
@@ -1110,16 +1090,7 @@ async function assignToStyleGroup(
           property_name: skuFields.property_name ?? null,
         }
         : {}),
-      division_code: skuFields.division_code ?? null,
-      division_name: skuFields.division_name ?? null,
-      mg01_code: skuFields.mg01_code ?? null,
-      mg01_name: skuFields.mg01_name ?? null,
-      mg02_code: skuFields.mg02_code ?? null,
-      mg02_name: skuFields.mg02_name ?? null,
-      mg03_code: skuFields.mg03_code ?? null,
-      mg03_name: skuFields.mg03_name ?? null,
-      size_code: skuFields.size_code ?? null,
-      size_name: skuFields.size_name ?? null,
+      ...itemDetailFields(skuFields),
     };
 
     await assignStyleGroup(db, {
@@ -1240,7 +1211,9 @@ async function handleIngest(
   const nasInoRaw = body.nas_ino;
   const nasIno = (typeof nasInoRaw === "string" || typeof nasInoRaw === "number") && /^\d{1,20}$/.test(String(nasInoRaw)) ? String(nasInoRaw) : null;
   // The API returns the stored number as a number; as text, equal numbers match and nothing is rewritten (#2207).
-  const newNasIno = (stored: unknown) => (nasIno && String(stored ?? "") !== nasIno ? { nas_ino: nasIno } : {});
+  // Sent as text so a bigint keeps every digit; the generated type only knows number.
+  const nasInoColumn = nasIno as unknown as number;
+  const newNasIno = (stored: unknown) => (nasIno && String(stored ?? "") !== nasIno ? { nas_ino: nasInoColumn } : {});
   const contentSha256 = optionalString(body, "content_sha256") || null;
   const thumbnailUrl = optionalString(body, "thumbnail_url");
   // Hi-res AI tagging rendition (popdam3#1272). Replaced with every new
@@ -1324,7 +1297,9 @@ async function handleIngest(
       nas_ino: nasIno,
       content_sha256: contentSha256,
     };
-    const tierCandidates = async (filters: Array<[string, unknown]>): Promise<Array<{ id: string; relative_path: string } & Record<string, unknown>>> => {
+    const tierCandidates = async (
+      filters: Array<["nas_volume" | "nas_ino" | "content_sha256", string]>,
+    ): Promise<Array<{ id: string; relative_path: string } & Record<string, unknown>>> => {
       let query = db.from("assets").select("*").eq("is_deleted", false).neq("relative_path", relativePath);
       for (const [column, value] of filters) query = query.eq(column, value);
       const { data, error } = await query.limit(2);
@@ -1367,7 +1342,7 @@ async function handleIngest(
     if (licensing.is_licensed != null) reDerived.is_licensed = licensing.is_licensed;
 
     // Thumbnail logic: protect existing working thumbnails from being overwritten by errors
-    const thumbMove: Record<string, unknown> = {};
+    const thumbMove: AssetUpdate = {};
     if (thumbnailUrl) {
       thumbMove.thumbnail_url = thumbnailUrl;
       thumbMove.hires_url = hiresUrl;
@@ -1382,7 +1357,7 @@ async function handleIngest(
       }
     }
 
-    const moveUpdates: Record<string, unknown> = {
+    const moveUpdates: AssetUpdate = {
       relative_path: relativePath,
       filename,
       modified_at: modifiedAt,
@@ -1434,7 +1409,7 @@ async function handleIngest(
     // Thumbnail update logic:
     // - If incoming has a thumbnailUrl, ALWAYS overwrite (successful generation)
     // - If incoming has only a thumbnailError, only set it if there's no existing working thumbnail
-    const thumbnailFields: Record<string, unknown> = {};
+    const thumbnailFields: AssetUpdate = {};
     if (thumbnailUrl) {
       // Always overwrite with a working thumbnail
       thumbnailFields.thumbnail_url = thumbnailUrl;
@@ -1475,10 +1450,10 @@ async function handleIngest(
       revivedAt = revivalSeenAt(lastHistory, existingByPath.last_seen_at, Date.now());
     }
 
-    const updateFields: Record<string, unknown> = {
+    const updateFields: AssetUpdate = {
       ...(revivedAt ? { is_deleted: false } : {}),
       filename,
-      file_type: fileType,
+      file_type: fileType as AssetInsert["file_type"],
       file_size: fileSize,
       ...(pictureOutOfDate ? PICTURE_OUT_OF_DATE : knownDimensions(width, height)),
       modified_at: modifiedAt,
@@ -1543,10 +1518,10 @@ async function handleIngest(
 
   // ── 3) New asset ──
 
-  const newAssetRow: Record<string, unknown> = {
+  const newAssetRow: AssetInsert = {
     relative_path: relativePath,
     filename,
-    file_type: fileType,
+    file_type: fileType as AssetInsert["file_type"],
     file_size: fileSize,
     width,
     height,
@@ -1559,7 +1534,7 @@ async function handleIngest(
     ...(hiresUrl ? { hires_url: hiresUrl } : {}),
     thumbnail_error: thumbnailError,
     ...(nasVolume ? { nas_volume: nasVolume } : {}),
-    ...(nasIno ? { nas_ino: nasIno } : {}),
+    ...(nasIno ? { nas_ino: nasInoColumn } : {}),
     ...("content_sha256" in body ? { content_sha256: contentSha256 } : {}),
     workflow_status: derived.workflow_status,
     is_licensed: derived.is_licensed,
@@ -1658,7 +1633,7 @@ async function handleRetireStaleAsset(body: Record<string, unknown>) {
     if (error) return err(error.message, 500);
     if (tags?.length) {
       const { error: insertError } = await db.from("asset_tags").insert(
-        tags.map((t: Record<string, unknown>) => ({ ...t, asset_id: survivorId })),
+        tags.map((t) => ({ ...t, asset_id: survivorId })),
       );
       if (insertError) return err(insertError.message, 500);
     }
@@ -1674,7 +1649,7 @@ async function handleRetireStaleAsset(body: Record<string, unknown>) {
     if (linkError) return err(linkError.message, 500);
     if (links?.length) {
       const { error: insertError } = await db.from("asset_characters").insert(
-        links.map((l: Record<string, unknown>) => ({ ...l, asset_id: survivorId })),
+        links.map((l) => ({ ...l, asset_id: survivorId })),
       );
       if (insertError) return err(insertError.message, 500);
     }
@@ -1743,11 +1718,11 @@ const ALLOWED_UPDATE_FIELDS = [
   "design_ref",
   "design_style",
   "pdf_page2_url",
-];
+] as const satisfies ReadonlyArray<keyof AssetUpdate>;
 
 async function handleUpdateAsset(body: Record<string, unknown>) {
   const assetId = requireString(body, "asset_id");
-  const updates: Record<string, unknown> = {};
+  const updates: Partial<Record<typeof ALLOWED_UPDATE_FIELDS[number], unknown>> = {};
 
   for (const field of ALLOWED_UPDATE_FIELDS) {
     if (body[field] !== undefined) {
@@ -1763,7 +1738,7 @@ async function handleUpdateAsset(body: Record<string, unknown>) {
   const saved = await writeWithRetry(() =>
     db
       .from("assets")
-      .update(updates)
+      .update(updates as AssetUpdate)
       .eq("id", assetId)
   );
 
@@ -1830,7 +1805,7 @@ async function handleScanProgress(body: Record<string, unknown>, agentId: string
 
   const { error } = await db.from("admin_config").upsert({
     key: "SCAN_PROGRESS",
-    value: progressValue,
+    value: progressValue as NonNullable<Json>,
     updated_at: new Date().toISOString(),
   });
 
@@ -1848,7 +1823,7 @@ async function handleScanProgress(body: Record<string, unknown>, agentId: string
       okOrThrow(
         await db.from("admin_config").upsert({
           key: SCAN_HISTORY_KEY,
-          value: appendScanHistory(historyRow?.value, entry),
+          value: appendScanHistory(historyRow?.value, entry) as unknown as NonNullable<Json>,
           updated_at: new Date().toISOString(),
         }, { onConflict: "key" }),
         "the scan history",
@@ -2055,7 +2030,7 @@ async function handleClaimRender(body: Record<string, unknown>, agentId: string)
 
   // Fetch asset details for all claimed jobs. A failure leaves them claimed until the
   // lease expires; answering without a path makes the agent report the render as failed.
-  const assetIds = claimedJobs.map((j: Record<string, unknown>) => j.asset_id);
+  const assetIds = claimedJobs.map((j) => j.asset_id);
   const assets = rowOrThrow(
     await db
       .from("assets")
@@ -2401,7 +2376,6 @@ async function handleCheckChanged(body: Record<string, unknown>) {
   // that predate the hi-res rendition. Only thumbnails that hit the 800px cap
   // (or whose size was never recorded) can have a larger source.
   const selectBackfill = createHiresBackfillSelector();
-  const backfillCandidates: Array<{ path: string; eligible: boolean; edited: boolean }> = [];
   // Unchanged hidden records need their latest history entry to tell whether a
   // returning file revives them (#2405). Everything else stays untouched.
   const unchangedHidden: Array<{ path: string; id: string; last_seen_at: string; quick_hash: string | null; thumbnail_url: string | null }> = [];
@@ -2463,15 +2437,11 @@ async function handleCheckChanged(body: Record<string, unknown>) {
     ) {
       needsThumbnail.push(rp);
     } else {
-      backfillCandidates.push({ path: rp, eligible: f.hires_backfill_eligible !== false, edited: existing.modified_at > existing.created_at });
+      const thumbnail = selectBackfill(existing, rp, f.hires_backfill_eligible !== false);
+      if (!thumbnail) continue;
+      needsThumbnail.push(rp);
+      existingThumbnails.push(thumbnail);
     }
-  }
-  // Files edited since they were added may show an old picture, so they go before the rest.
-  for (const { path, eligible } of [...backfillCandidates.filter((c) => c.edited), ...backfillCandidates.filter((c) => !c.edited)]) {
-    const thumbnail = selectBackfill(existingMap.get(path)!, path, eligible);
-    if (!thumbnail) continue;
-    needsThumbnail.push(path);
-    existingThumbnails.push(thumbnail);
   }
 
   if (unchangedHidden.length > 0) {
@@ -2965,7 +2935,7 @@ async function handleCompleteSiblingScan(body: Record<string, unknown>) {
 
   const { error: updErr } = await db
     .from("admin_config")
-    .update({ value: newVal, updated_at: new Date().toISOString() })
+    .update({ value: newVal as NonNullable<Json>, updated_at: new Date().toISOString() })
     .eq("key", configKey);
 
   if (updErr) return err(updErr.message, 500);
@@ -3068,7 +3038,7 @@ async function handleReportHygieneFindings(body: Record<string, unknown>) {
         check_type: f.check_type as string,
         severity: (f.severity as string) || "warning",
         status: "open",
-        details: f.details || {},
+        details: (f.details || {}) as NonNullable<Json>,
         scan_session_id: sessionId,
         found_by_agent: (f.found_by_agent as string) || null,
       }));
@@ -3133,7 +3103,7 @@ async function handleReportHygieneFindings(body: Record<string, unknown>) {
     // The findings above are saved; only the progress figures are at stake.
     const { error: progressErr } = await db.from("admin_config").upsert({
       key: "HYGIENE_SCAN_REQUEST",
-      value: merged,
+      value: merged as NonNullable<Json>,
       updated_at: new Date().toISOString(),
     }, { onConflict: "key" });
     if (progressErr) console.warn(`[report-hygiene-findings] progress not saved: ${progressErr.message}`);
@@ -3797,18 +3767,19 @@ async function handleTranscribePdfPage(body: Record<string, unknown>, agentId: s
     return err((error as Error).message, 400);
   }
   const db = serviceClient();
-  const [assetRes, sampleRes, configRes] = await Promise.all([
+  const [assetRes, sampleRes, configRes, sampleRequest] = await Promise.all([
     db.from("assets").select("filename,is_deleted,file_type").eq("id", assetId).maybeSingle(),
     db.from("pdf_text_samples").select("asset_id").eq("asset_id", assetId).limit(1),
-    db.from("admin_config").select("key,value").in("key", ["PDF_BACKFILL", "PDF_TEXT_SAMPLE_REQUEST"]),
+    db.from("admin_config").select("key,value").in("key", ["PDF_BACKFILL"]),
+    heldBy(db, { id: agentId }, "PDF_TEXT_SAMPLE"),
   ]);
   if (assetRes.error || sampleRes.error || configRes.error) return err("PDF transcription eligibility could not be verified", 503);
   if (!assetRes.data || assetRes.data.is_deleted || assetRes.data.file_type !== "pdf") return err("PDF transcription requires an active PDF", 409);
   const work = Object.fromEntries((configRes.data ?? []).map((r) => [r.key, r.value as Record<string, unknown>]));
   // Same rule as claim_pdf_backfill_batch: a licensing sheet or tech pack with no stored text yet.
   const needsBackfill = (sampleRes.data ?? []).length === 0 && isStyleGuideSourcePdfName(assetRes.data.filename);
-  const sample = isActivePdfWork(assetId, agentId, null, false, work.PDF_TEXT_SAMPLE_REQUEST);
-  if (!sample && !isActivePdfWork(assetId, agentId, work.PDF_BACKFILL, needsBackfill, null)) {
+  const sample = sampleRequest !== null && sampleValues(sampleRequest, "id").has(assetId);
+  if (!sample && !isActivePdfWork(assetId, agentId, work.PDF_BACKFILL, needsBackfill)) {
     return err("PDF transcription requires PDF work this agent is doing now", 409);
   }
   const result = await transcribeConfiguredPdfPage(db, body, sample ? undefined : work.PDF_BACKFILL);
@@ -3825,7 +3796,7 @@ async function transcribeConfiguredPdfPage(
   if (!Array.isArray(central.runtime?.assignments)) return err("PDF transcription settings could not be read", 503);
   const model = pdfVisionModelToRun(pdfVisionModels(central.runtime.assignments), body.model);
   if (!model) return err("PDF transcription requires a model selected in Settings", 403);
-  const pool = poolFromCentral(central.runtime.pool, [model]);
+  const pool = poolFromCentral(central.runtime.pool, [model, openRouterPdfModel(model)]);
   const poolRefusal = modelPoolRefusal(model, pool);
   if (poolRefusal) return err(`MODEL_NOT_IN_POOL: ${poolRefusal}`, 403);
   const metaKeys = ["meta", "meta-backup"].flatMap((id) => central.keys.get(id) ?? []);
@@ -3844,7 +3815,7 @@ async function transcribeConfiguredPdfPage(
   try {
     return { text: await transcribePdfPageAlongRoute(model, { meta: metaKeys, openRouter }, body.image_base64 as string) };
   } catch (error) {
-    return err((error as Error).message, 502);
+    return err((error as Error).message, error instanceof PdfPageRefusedError ? 403 : 502);
   }
 }
 
@@ -3911,10 +3882,11 @@ async function handleCompleteStyleGuidePdfText(body: Record<string, unknown>) {
       p_style_guide_file_id: fileId,
       p_content_identity: identity,
       p_status: status,
-      p_method: optionalString(result, "extraction_method"),
+      // These three may be null; the generated type only knows "left out".
+      p_method: optionalString(result, "extraction_method") as string,
       p_page_count: typeof result.page_count === "number" ? result.page_count : undefined,
-      p_text: status === "extracted" ? optionalString(result, "extracted_text") : undefined,
-      p_reason: terminalReason,
+      p_text: status === "extracted" ? optionalString(result, "extracted_text") as string : undefined,
+      p_reason: terminalReason as string,
     });
     if (error) return err(`complete_style_guide_pdf_text_v2 failed: ${error.message}`, 500);
     if (data === true) accepted++;
@@ -3936,7 +3908,7 @@ async function handleCompleteStyleGuidePdfText(body: Record<string, unknown>) {
 
 // Compare the entire snapshot so a pause, concurrent request or progress update cannot be overwritten.
 async function savePdfClaim(db: ReturnType<typeof serviceClient>, previous: Record<string, unknown>, next: Record<string, unknown>) {
-  const { data, error } = await db.from("admin_config").update({ value: next, updated_at: new Date().toISOString() })
+  const { data, error } = await db.from("admin_config").update({ value: next as NonNullable<Json>, updated_at: new Date().toISOString() })
     .eq("key", "PDF_BACKFILL").eq("value", JSON.stringify(previous)).select("key");
   if (error) return err("PDF claim could not be saved", 503);
   return data?.length ? null : err("PDF claim changed", 409);
@@ -4084,7 +4056,7 @@ async function handleCompletePdfBackfillBatch(body: Record<string, unknown>) {
       "the item numbers",
     );
 
-    const skuMap = new Map((skuRows || []).map((r: { id: string; sku: string }) => [r.id, r.sku]));
+    const skuMap = new Map((skuRows || []).map((r) => [r.id, r.sku]));
 
     const filesUsedRows: { sku: string; file_name: string; source: string }[] = [];
     for (const r of resultsWithText) {
@@ -4150,7 +4122,7 @@ async function handleCompletePdfBackfillBatch(body: Record<string, unknown>) {
   const { error: bfCfgErr } = await db.rpc("admin_config_apply_counters", {
     p_key: "PDF_BACKFILL",
     p_increments: { processed: committedCount, files_used_added: filesUsedAdded, stats: statsDelta },
-    p_set: bfSet,
+    p_set: bfSet as Json,
   });
   if (bfCfgErr) return err(`PDF_BACKFILL progress update failed: ${bfCfgErr.message}`, 500);
 
@@ -4174,7 +4146,7 @@ async function completePdfRescanBatch(db: ReturnType<typeof serviceClient>, resu
       fields: text ? parsePdfSheetFields(text, r.filename as string) : null,
     };
   });
-  const { data: committed, error: commitErr } = await db.rpc("commit_pdf_rescan_batch", { p_rows: rows });
+  const { data: committed, error: commitErr } = await db.rpc("commit_pdf_rescan_batch", { p_rows: rows as Json });
   if (commitErr) return err(`commit_pdf_rescan_batch failed: ${commitErr.message}`, 500);
   const stats = (committed ?? {}) as Record<string, number>;
 
@@ -4203,7 +4175,7 @@ async function completePdfRescanBatch(db: ReturnType<typeof serviceClient>, resu
   const { error: cfgErr } = await db.rpc("admin_config_apply_counters", {
     p_key: "PDF_BACKFILL",
     p_increments: { processed: rows.length, files_used_added: stats.files_used_added ?? 0, stats },
-    p_set: bfSet,
+    p_set: bfSet as Json,
   });
   if (cfgErr) return err(`PDF_BACKFILL progress update failed: ${cfgErr.message}`, 500);
   return json({ ok: true, remaining });
@@ -4400,7 +4372,12 @@ async function handleCompleteBlankThumbCleanup(body: Record<string, unknown>) {
 
 // ── Route: complete-pdf-text-sample ─────────────────────────────────
 
-async function handleCompletePdfTextSample(body: Record<string, unknown>) {
+// Agents do not send the id of a sample request. A message about other files belongs to an
+// earlier request that was reset while the agent worked on it.
+const sampleValues = (request: { payload: Record<string, unknown> }, key: "id" | "filename") =>
+  new Set((request.payload.assets as Array<{ id: string; filename: string }>).map((asset) => asset[key]));
+
+async function handleCompletePdfTextSample(body: Record<string, unknown>, agentId: string) {
   const db = serviceClient();
   const results = (body.results as Record<string, unknown>[]) || [];
 
@@ -4419,6 +4396,14 @@ async function handleCompletePdfTextSample(body: Record<string, unknown>) {
     ocr_engine: (r.ocr_engine as string) || null,
   }));
 
+  // An agent reports every file it was asked for. Any other results are late, from a request
+  // that was reset or taken over, and must not replace newer text or end the current request.
+  const request = await heldBy(db, { id: agentId }, "PDF_TEXT_SAMPLE");
+  const asked = request ? sampleValues(request, "id") : new Set<string>();
+  if (!request || new Set(rows.map((row) => row.asset_id)).size !== asked.size || !rows.every((row) => row.asset_id !== null && asked.has(row.asset_id))) {
+    return json({ ok: true, ignored: true, reason: "not_the_held_request" });
+  }
+
   // Use the bulk RPC which bypasses the per-row trigger, then calls
   // parse_pdf_files_used once per asset — avoids statement-timeout on 25 rows.
   const { error } = await db.rpc("bulk_insert_pdf_text_samples", { p_rows: rows });
@@ -4427,76 +4412,7 @@ async function handleCompletePdfTextSample(body: Record<string, unknown>) {
     return err(`Insert failed: ${error.message}`, 500);
   }
 
-  // Read existing request to get mode and ai_sentinel state
-  const existingValue = await readRequest(db, "PDF_TEXT_SAMPLE_REQUEST") ?? {};
-  const mode = (existingValue.mode as string) ?? "sample";
-  const nowIso = new Date().toISOString();
-
-  // ── ai_sentinel mode: count found sentinels and auto-advance until target met ──
-  if (mode === "ai_sentinel") {
-    const prevProcessed = (existingValue.processed as number) ?? 0;
-    const lastId = existingValue.last_id as string | null;
-    const totalAi = (existingValue.total_ai as number) ?? 999_999;
-    const batchSize = (existingValue.batch_size as number) ?? AI_SENTINEL_BATCH_SIZE;
-    const newProcessed = prevProcessed + rows.length;
-
-    // Count sentinel files found so far across all batches
-    const counted = await db
-      .from("pdf_text_samples")
-      .select("*", { count: "exact", head: true })
-      .like("extracted_text", "%saved without PDF Content%");
-    rowOrThrow(counted, "the number of files found");
-
-    const found = counted.count ?? 0;
-
-    // Update AI_SENTINEL_SCAN_REQUEST progress tracker
-    const scan = await readRequest(db, "AI_SENTINEL_SCAN_REQUEST") ?? {};
-
-    const done = newProcessed >= totalAi || rows.length < batchSize;
-
-    if (done) {
-      await saveRequest(db, "PDF_TEXT_SAMPLE_REQUEST", { status: "completed", completed_at: nowIso, count: rows.length, mode });
-      await saveRequest(db, "AI_SENTINEL_SCAN_REQUEST", { ...scan, status: "completed", found, processed: newProcessed, completed_at: nowIso });
-    } else {
-      // Advance: next batch after last_id (use same batch_size as the original request)
-      // A failed read stops here, so the scan is not marked completed by mistake.
-      const nextBatch = rowOrThrow(
-        await db
-          .from("assets")
-          .select("id, filename, relative_path")
-          .eq("file_type", "ai")
-          .eq("is_deleted", false)
-          .gt("id", lastId ?? "00000000-0000-0000-0000-000000000000")
-          .order("id", { ascending: true })
-          .limit(batchSize),
-        "the next files to scan",
-      );
-
-      if (!nextBatch || nextBatch.length === 0) {
-        await saveRequest(db, "PDF_TEXT_SAMPLE_REQUEST", { status: "completed", completed_at: nowIso, count: rows.length, mode });
-        await saveRequest(db, "AI_SENTINEL_SCAN_REQUEST", { ...scan, status: "completed", found, processed: newProcessed, completed_at: nowIso });
-      } else {
-        const nextLastId = nextBatch[nextBatch.length - 1].id as string;
-        // Queue next batch — heartbeat dispatch will pick this up and send to bridge agent
-        await saveRequest(db, "PDF_TEXT_SAMPLE_REQUEST", {
-          ...existingValue,
-          status: "pending",
-          found,
-          processed: newProcessed,
-          last_id: nextLastId,
-          assets: nextBatch,
-          requested_at: nowIso,
-        });
-        await saveRequest(db, "AI_SENTINEL_SCAN_REQUEST", { ...scan, status: "scanning", found, processed: newProcessed, total_ai: totalAi });
-      }
-    }
-
-    console.log(`[complete-pdf-text-sample] ai_sentinel batch done: processed=${newProcessed}, sentinel_found=${found}, done=${done}`);
-    return json({ ok: true });
-  }
-
-  // Standard (non-sentinel) completion
-  await saveRequest(db, "PDF_TEXT_SAMPLE_REQUEST", { status: "completed", completed_at: nowIso, count: rows.length, mode });
+  await finish(db, request, { id: agentId }, { result: { count: rows.length } });
 
   console.log(`[complete-pdf-text-sample] Stored ${rows.length} results`);
   return json({ ok: true });
@@ -4505,7 +4421,6 @@ async function handleCompletePdfTextSample(body: Record<string, unknown>) {
 async function handlePdfTextSampleProgress(
   body: Record<string, unknown>,
   agentId: string,
-  agentName: string,
 ) {
   const db = serviceClient();
 
@@ -4516,43 +4431,24 @@ async function handlePdfTextSampleProgress(
   const errorMsg = optionalString(body, "error") ?? null;
   const fileResults = Array.isArray(body.file_results) ? (body.file_results as unknown[]).slice(-PDF_TEXT_SAMPLE_PROGRESS_LIMIT) : [];
 
-  const { data: reqRow, error: reqErr } = await db
-    .from("admin_config")
-    .select("value")
-    .eq("key", "PDF_TEXT_SAMPLE_REQUEST")
-    .maybeSingle();
-
-  if (reqErr) return err(reqErr.message, 500);
-  if (!reqRow?.value) return json({ ok: true, ignored: true, reason: "no_active_request" });
-
-  const existing = (reqRow.value as Record<string, unknown>) || {};
-  if (existing.status === "completed") {
-    return json({ ok: true, ignored: true, reason: "already_completed" });
+  const request = await heldBy(db, { id: agentId }, "PDF_TEXT_SAMPLE");
+  if (!request) {
+    const last = await current(db, "PDF_TEXT_SAMPLE");
+    return json({ ok: true, ignored: true, reason: last?.status === "done" ? "already_completed" : "no_active_request" });
   }
 
-  const nowIso = new Date().toISOString();
-  const updatedValue: Record<string, unknown> = {
-    ...existing,
-    status: errorMsg ? "error" : "processing",
-    claimed_by_agent_id: (existing.claimed_by_agent_id as string) || agentId,
-    claimed_by_agent_name: (existing.claimed_by_agent_name as string) || agentName,
-    progress: {
-      processed,
-      total,
-      current_file: currentFile,
-      current_step: currentStep,
-      file_results: fileResults,
-      updated_at: nowIso,
-    },
-  };
-
-  if (errorMsg) {
-    updatedValue.error = errorMsg.slice(0, 500);
-  } else {
-    delete updatedValue.error;
-  }
-
-  await saveRequest(db, "PDF_TEXT_SAMPLE_REQUEST", updatedValue);
+  const asked = sampleValues(request, "filename");
+  const own = (fileResults as Array<{ filename: string }>).every((file) => asked.has(file.filename));
+  // The agent is alive and busy, so it keeps its request even while it works on an earlier one.
+  await progress(
+    db,
+    request,
+    { id: agentId },
+    own
+      ? { processed, total, current_file: currentFile, current_step: currentStep, file_results: fileResults, updated_at: new Date().toISOString() }
+      : undefined,
+  );
+  if (own && errorMsg) await finish(db, request, { id: agentId }, { error: errorMsg.slice(0, 500) });
 
   return json({ ok: true });
 }
@@ -4806,7 +4702,7 @@ async function handleReportCheckinVerification(body: Record<string, unknown>) {
   let deadlineAt = checkout.verify_deadline_at as string | null;
   let resolveAt = checkout.verify_resolve_at as string | null;
   const lastAttempt = checkout.verify_last_attempt_at as string | null;
-  const deadlineShift: Record<string, unknown> = { verify_last_attempt_at: nowIso };
+  const deadlineShift: Tables["asset_checkouts"]["Update"] = { verify_last_attempt_at: nowIso };
   if (lastAttempt) {
     const gap = nowMs - new Date(lastAttempt).getTime();
     if (gap > VERIFY_FREEZE_GAP_MS) {
@@ -4828,7 +4724,7 @@ async function handleReportCheckinVerification(body: Record<string, unknown>) {
     // Now that the file is confirmed on disk, advance the asset's canonical state. Do it
     // before the checkout is released: once "complete", a repeated report does nothing.
     if (finalHash || finalSize) {
-      const assetUpdate: Record<string, unknown> = { updated_at: nowIso };
+      const assetUpdate: AssetUpdate = { updated_at: nowIso };
       if (finalHash) {
         const stored = rowOrThrow(
           await db.from("assets").select("quick_hash").eq("id", checkout.asset_id).maybeSingle(),
@@ -4908,7 +4804,7 @@ async function handleReportCheckinVerification(body: Record<string, unknown>) {
   const detail = (body.detail as string | undefined)?.slice(0, 500) ??
     (outcome === "mismatch" ? "On-disk hash did not match the uploaded file" : "File has not fully arrived on the Synology yet");
 
-  const update: Record<string, unknown> = {
+  const update: Tables["asset_checkouts"]["Update"] = {
     ...deadlineShift,
     verify_attempts: (checkout.verify_attempts ?? 0) + 1,
     verify_error: detail,
@@ -5084,9 +4980,9 @@ corsServe(async (req: Request) => {
       case "pdf-backfill-progress":
         return await handlePdfBackfillProgress(body);
       case "complete-pdf-text-sample":
-        return await handleCompletePdfTextSample(body);
+        return await handleCompletePdfTextSample(body, agentId);
       case "pdf-text-sample-progress":
-        return await handlePdfTextSampleProgress(body, agentId, agentName);
+        return await handlePdfTextSampleProgress(body, agentId);
       case "get-compat-audit-batch":
         return await handleGetCompatAuditBatch(body);
       case "clear-compat-thumbnails":
