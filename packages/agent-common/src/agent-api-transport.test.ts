@@ -44,7 +44,11 @@ test("single-shot policy (Windows) does not retry 5xx", async () => {
   );
 });
 
-test("a server that goes quiet is given up on, and the error says so in plain words", async () => {
+test("a server that goes quiet is given up on, and the error says so in plain words", async (t) => {
+  // AbortSignal.timeout alone won't keep Node alive like a real socket would.
+  const keepAlive = setTimeout(() => {}, 5_000);
+  t.after(() => clearTimeout(keepAlive));
+
   const waitForAbort = (signal: AbortSignal | null | undefined, fail: (reason: unknown) => void) =>
     signal?.addEventListener("abort", () => fail(signal.reason));
   const neverAnswers = (_url: string, init?: RequestInit) =>
