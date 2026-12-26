@@ -115,8 +115,7 @@ class StageClock:
         return time.monotonic() - self.started - self.seconds.get("query", 0.0)
 
     def report(self) -> dict:
-        # total far above cpu, with the time in prepare or model: the process
-        # was kept waiting by other programs on the computer.
+        # Long prepare with little cpu: other programs kept the process waiting.
         return {**{k: round(v, 2) for k, v in self.seconds.items()},
                 "total": round(time.monotonic() - self.started, 2),
                 "cpu": round(time.process_time() - self.cpu_started, 2)}
