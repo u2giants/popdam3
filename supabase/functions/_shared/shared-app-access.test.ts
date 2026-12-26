@@ -138,13 +138,7 @@ vi.mock("./supabase-js.ts", () => ({
   }),
 }));
 
-import {
-  getUserAppAccess,
-  listActiveAppsByAuthUserId,
-  mapLegacyAppsToShared,
-  mapSharedAppsToLegacy,
-  setUserAppsByAuthUserId,
-} from "./shared-app-access.ts";
+import { getUserAppAccess, listActiveAppsByAuthUserId, mapLegacyAppsToShared, mapSharedAppsToLegacy, setUserAppsByAuthUserId } from "./shared-app-access.ts";
 
 beforeAll(() => {
   vi.stubGlobal("Deno", { env: { get: () => "synthetic" } });
