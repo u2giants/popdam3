@@ -21,7 +21,7 @@ import { centralRouteKey, type ChatMessage } from "../openrouter.js";
 import { CentralAiKeyUnavailableError, getCentralKeyStatus, requireCentralModels } from "../shared-ai-config.js";
 import { getRuntimeModelCapabilities, type ModelCapabilities } from "../model-capabilities.js";
 import { executeStructuredOutput } from "../structured-output.js";
-import { isMetaDirectModel, isTerminalMetaModelApiError } from "../meta-model-api.js";
+import { isMetaDirectModel } from "../meta-model-api.js";
 import { answeringModel, isTerminalMetaRouteError, metaRoutedCompletion } from "../meta-refusal.js";
 import { getSubqApiKey } from "../provider-api-key.js";
 import { isSubqDirectModel, subqChat } from "../subq.js";
@@ -243,7 +243,7 @@ export async function handleShortenItemDescriptions(opState: OpState): Promise<B
         failureSamples.push({ id: row.id, error: msg.slice(0, 300) });
         logger.warn("shorten-item-descriptions: failed", { style_group_id: row.id, error: msg.slice(0, 300) });
         if (isModelNotInPoolError(e)) poolRefusal = msg.slice(0, 300);
-        else if (isTerminalMetaModelApiError(e)) terminalError = msg.slice(0, 300);
+        else if (isTerminalMetaRouteError(e)) terminalError = msg.slice(0, 300);
       }
     }));
   }
@@ -257,7 +257,7 @@ export async function handleShortenItemDescriptions(opState: OpState): Promise<B
   if (terminalError) {
     return {
       ok: false, done: false, shortened, failed,
-      error: `503 provider unavailable — Muse contributor outage, will auto-resume: ${terminalError}`,
+      error: `503 provider unavailable — will auto-resume: ${terminalError}`,
     };
   }
 
