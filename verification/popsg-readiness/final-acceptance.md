@@ -1,6 +1,6 @@
 # PopSG final acceptance (#107)
 
-**Accepted December 24, 2026, 10:50 PM EST.** The last check was that night's ordinary crawl, below.
+**Acceptance pending (#2397).** Evidence through December 24, 2026, 10:50 PM EST. Gates 2, 3, 6 and 8 remain open.
 
 Counts and results only; no licensed names or paths. Times are EST. Raw evidence is private.
 Aggregate detail: [acceptance-2026-12-24.json](acceptance-2026-12-24.json).
@@ -9,7 +9,8 @@ Aggregate detail: [acceptance-2026-12-24.json](acceptance-2026-12-24.json).
 
 - Page checks: desktop on build `2bcab834`; phone on the build containing merge `a1b2e355` (PR 2082); guide counts and the checks after the crawl on `7bd2de15` (PR 2304).
 - Windows agent `0.17.7.264` (`80c7b03a`); bridge `1.17.21` (`bd2e5349`).
-- Production database project: `qsllyeztdwjgirsysgai`.
+- Production database project: https://qsllyeztdwjgirsysgai.supabase.co.
+- Missing for the test window: Edge deployment run ID and function versions, and the Railway worker commit SHA. Verify each against the deployed revision before sign-off.
 
 ## Signed-in page checks, December 24, 2026
 
@@ -28,7 +29,7 @@ An administrator was signed in. Desktop was 1440x900 and phone 390x844.
 | Settings cards: 4,446 PDFs = 4,132 read + 225 too large + 88 no readable text + 1 failed (empty file) + 0 waiting | pass | pass |
 
 The only failed request was the signed-in person's missing Microsoft profile photo (404).
-A staff-role account was checked at the database, not in the page.
+A staff-role account was checked only at the database. The phrase result above does not establish a match on text extracted from a known active PDF.
 
 Found and fixed in PR 2082:
 
@@ -49,6 +50,8 @@ Now: 222,977 with a preview, 2,165 classified exceptions, 0 unexplained.
 
 - PopSG against edgesynology1, the NAS it reads: 0 missing from the NAS, 165 not yet in PopSG, all written that day after the last crawl.
 - edgesynology2 has 2 fewer files than edgesynology1. Both exist on edgesynology1 and in PopSG; they have not been copied to that one folder on edgesynology2. Same-size copies are in two other folders there.
+
+The [comparison summary](acceptance-2026-12-24.json) hashes three path sets. None is the SHA-256 of the private ledger recording each difference, timestamps, reason and disposition. Record a private ledger reference and its SHA-256 here, keeping licensed names and paths private.
 
 ## Changed nights
 
@@ -83,10 +86,10 @@ The two frontend images before `2bcab834` (`617f9a9d`, `73e96c4e`) can still be 
 | Gate (plan section 9.11) | Evidence |
 |---|---|
 | 1. Three ordinary crawls in a row finish unattended | 36 in a row, November 20 to December 24 |
-| 2. NAS and PopSG compared in one window, nothing unexplained | [acceptance-2026-12-24.json](acceptance-2026-12-24.json) |
-| 3. The guard blocks mass removal | [crawl-guard-baseline-2026-09-03.json](crawl-guard-baseline-2026-09-03.json) and [plan step 5](../../plan_popsg_production_readiness.md); guard ok and 0 files deactivated December 24 |
+| 2. NAS and PopSG compared in one window, nothing unexplained | Open. The comparison explains all 165 differences. The ledger reference and hash are missing. |
+| 3. The guard blocks mass removal | Open. The [baseline](crawl-guard-baseline-2026-09-03.json) recommends thresholds. December 24 was a normal crawl. Attach a preview test showing a large nonzero drop triggers `attention_required` with zero rows deactivated. |
 | 4. Every active file has a preview, a queued job or a classified reason | 0 unexplained |
 | 5. No PDF waiting; unresolved sources explained | 0 waiting; the old source matcher was retired October 30 ([POPSG.md](../../docs/POPSG.md)) |
-| 6. Signed-in page checks | tables above |
+| 6. Signed-in page checks | Open. Record the staff browser journey in Files and Guides on desktop and phone, including separate filename, path, tag and known active PDF text searches. Keep queries private. |
 | 7. Desktop and phone layouts, no unexpected errors | page checks; only the missing profile photo failed to load |
-| 8. Site answers and the live build matches a merged commit | `/library`, `/files` and `/settings` return 200; the header shows `7bd2de1`, the merge of PR 2304 |
+| 8. Site answers and the live build matches a merged commit | Open pending Edge and worker verification. `/library`, `/files` and `/settings` return 200; the header shows `7bd2de1`, the merge of PR 2304 |
