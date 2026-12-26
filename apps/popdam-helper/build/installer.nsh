@@ -91,11 +91,11 @@
   ${endIf}
 !macroend
 
-# Runs after the old version's uninstaller; $R0 is its exit code. On a failure it
-# has already put the old files back.
+# A launch error leaves the old files untouched. A nonzero exit means the
+# uninstaller ran and put the old files back.
 !macro customUnInstallCheck
-  ${ifNot} ${Errors}
-  ${andIf} $R0 != 0
+  ${if} ${Errors}
+  ${orIf} $R0 != 0
     ${if} ${Silent}
       ${if} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
         # Older Helpers would start the same update again at once, forever. Keep
@@ -107,13 +107,11 @@
           StrCpy $R2 ` --host-resolver-rules="MAP github.com ~NOTFOUND"`
         ${endIf}
         Exec `"$INSTDIR\${APP_EXECUTABLE_FILENAME}" --update-failed$R2`
-        SetErrorLevel 2
-        Quit
       ${endIf}
     ${else}
       MessageBox MB_OK|MB_ICONEXCLAMATION "$(uninstallFailed): $R0"
-      SetErrorLevel 2
-      Quit
     ${endIf}
+    SetErrorLevel 2
+    Quit
   ${endIf}
 !macroend
