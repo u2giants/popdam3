@@ -24,6 +24,7 @@ import { CENTRAL_KEY_CONFIG_NAMES, CENTRAL_PROVIDER_KEY_NAMES, centralKeyError, 
 import { requiredAuth } from "../_shared/admin-action-access.ts";
 import { damAccessRefusal } from "../_shared/dam-gate.ts";
 import { findAccountIdsByEmail, revokeInvitation } from "../_shared/invite-revocation.ts";
+import { listActiveAppsByAuthUserId, setUserAppsByAuthUserId } from "../_shared/shared-app-access.ts";
 
 // ── Extracted handler modules ───────────────────────────────────────
 import {
@@ -432,10 +433,13 @@ async function handleListUsers() {
   const db = serviceClient();
   const { data, error } = await db
     .from("profiles")
-    .select("user_id, email, full_name, created_at, user_roles(role), app_access(app)")
+    .select("user_id, email, full_name, created_at, user_roles(role)")
     .order("created_at", { ascending: false });
 
   if (error) return err(error.message, 500);
+
+  const access = await listActiveAppsByAuthUserId();
+  if (!access.ok) return err(access.error, 500);
 
   return json({
     ok: true,
@@ -446,7 +450,7 @@ async function handleListUsers() {
       created_at: u.created_at,
       isAdmin: Array.isArray(u.user_roles) &&
         (u.user_roles as { role: string }[]).some((r) => r.role === "admin"),
-      apps: Array.isArray(u.app_access) ? (u.app_access as { app: string }[]).map((a) => a.app) : [],
+      apps: access.appsByAuthUserId.get(u.user_id) ?? [],
     })),
   });
 }
@@ -464,32 +468,9 @@ async function handleSetUserApps(body: Record<string, unknown>, _userId: string)
     .map(String)
     .filter((a): a is typeof validApps[number] => validApps.includes(a as typeof validApps[number]));
 
-  const db = serviceClient();
-
-  // Replace the user's app_access rows with exactly the requested set
-  // Grant first, then revoke, so a failed write can never leave the user with no access.
-  const { data: current, error: readErr } = await db
-    .from("app_access")
-    .select("app")
-    .eq("user_id", targetUserId);
-  if (readErr) return err(readErr.message, 500);
-  const held = new Set((current ?? []).map((row) => row.app));
-
-  const missing = apps.filter((app) => !held.has(app));
-  if (missing.length > 0) {
-    const rows = missing.map((app) => ({ user_id: targetUserId, app, granted_by: _userId === "system" ? null : _userId }));
-    const { error: insErr } = await db.from("app_access").insert(rows);
-    if (insErr) return err(insErr.message, 500);
-  }
-
-  const extra = [...held].filter((app) => !apps.includes(app as typeof validApps[number]));
-  if (extra.length > 0) {
-    const { error: delErr } = await db
-      .from("app_access")
-      .delete()
-      .eq("user_id", targetUserId)
-      .in("app", extra);
-    if (delErr) return err(delErr.message, 500);
+  const result = await setUserAppsByAuthUserId(targetUserId, apps, _userId);
+  if (!result.ok) {
+    return err(result.error, result.status);
   }
 
   return json({ ok: true, apps });
