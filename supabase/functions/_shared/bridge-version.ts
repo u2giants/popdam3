@@ -10,9 +10,9 @@
 import { rowOrThrow } from "./db-result.ts";
 import { err } from "./http.ts";
 import { serviceClient } from "./service-client.ts";
-import type { SupabaseClient } from "./supabase-js.ts";
+import type { TypedClient } from "./typed-client.ts";
 
-export async function requireBridgeLatest(db?: SupabaseClient): Promise<Response | null> {
+export async function requireBridgeLatest(db?: TypedClient): Promise<Response | null> {
   const client = db ?? serviceClient();
 
   const [agentRes, buildRes] = await Promise.all([

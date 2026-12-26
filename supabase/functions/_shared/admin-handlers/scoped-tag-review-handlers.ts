@@ -16,7 +16,7 @@
  * provenance shown in the UI is auditable.
  */
 
-import { serviceClient } from "../service-client.ts";
+import { asJson, type Database, typedServiceClient as serviceClient } from "../typed-client.ts";
 import { err, json } from "../http.ts";
 import { AUTHORITATIVE_TAG_SOURCE, normalizeMetadataTag } from "../tagging-metadata-policy.js";
 
@@ -43,10 +43,15 @@ function concurrentChange() {
 
 type Scope = "asset" | "style_group";
 
-const ASSET_TABLE = "asset_tags";
-const GROUP_TABLE = "style_group_tags";
-const ASSET_KEY = "asset_id";
-const GROUP_KEY = "style_group_id";
+const ASSET_TABLE = "asset_tags" as const;
+const GROUP_TABLE = "style_group_tags" as const;
+type Tables = Database["public"]["Tables"];
+const ASSET_KEY = "asset_id" satisfies keyof Tables["asset_tags"]["Row"];
+const GROUP_KEY = "style_group_id" satisfies keyof Tables["style_group_tags"]["Row"];
+/** The client does not refuse an unknown column in an update of either table; this type does. */
+type TagChange = Tables["asset_tags"]["Update"] & Tables["style_group_tags"]["Update"];
+/** The two tables name this column differently, so the client cannot check it; the lines above do. */
+type EntityColumn = "id";
 
 function readScope(body: Record<string, unknown>): Scope | null {
   const scope = typeof body.scope === "string" ? body.scope : "asset";
@@ -85,33 +90,37 @@ export async function handleAddScopedTag(body: Record<string, unknown>, userId: 
   const { data: existing, error: existingError } = await db
     .from(table)
     .select("id, source")
-    .eq(key, entityId)
+    .eq(key as EntityColumn, entityId)
     .eq("tag", tag)
     .maybeSingle();
   // Fail closed: a transient read error must not silently skip the guard below.
   if (existingError) return err(existingError.message, 500);
-  if ((existing as { source?: string } | null)?.source === AUTHORITATIVE_TAG_SOURCE) {
+  if (existing?.source === AUTHORITATIVE_TAG_SOURCE) {
     return err(
       "This fact already comes from Master Data. Change it in Master Data rather than adding it by hand.",
       409,
     );
   }
 
+  const fact = {
+    tag,
+    category,
+    source: "manual",
+    status: "active",
+    created_by: userId,
+    // A person owns this fact now, so it carries no model attribution.
+    model: null,
+    // A manual add explicitly clears any earlier rejection of the same text.
+    rejected_at: null,
+    rejected_by: null,
+  };
+  const row: Tables["asset_tags"]["Insert"] | Tables["style_group_tags"]["Insert"] = scope === "asset"
+    ? { asset_id: entityId, ...fact }
+    : { style_group_id: entityId, ...fact };
   const { data, error } = await db
     .from(table)
-    .upsert({
-      [key]: entityId,
-      tag,
-      category,
-      source: "manual",
-      status: "active",
-      created_by: userId,
-      // A person owns this fact now, so it carries no model attribution.
-      model: null,
-      // A manual add explicitly clears any earlier rejection of the same text.
-      rejected_at: null,
-      rejected_by: null,
-    } as never, { onConflict: `${key},tag` })
+    // The client wants a row that fits both tables; the type of `row` checks each one.
+    .upsert(row as never, { onConflict: `${key},tag` })
     .select("id, tag, status, source");
   if (error) return err(error.message, 500);
   if (!data || data.length === 0) return concurrentChange();
@@ -140,13 +149,13 @@ export async function handleRemoveScopedTag(body: Record<string, unknown>, userI
   const { data: existing, error: readError } = await db
     .from(table)
     .select("id, source, status, created_by")
-    .eq(key, entityId)
+    .eq(key as EntityColumn, entityId)
     .eq("tag", tag)
     .maybeSingle();
   if (readError) return err(readError.message, 500);
   if (!existing) return err("Tag not found", 404);
 
-  const row = existing as { id: string; source: string; status: string; created_by: string | null };
+  const row = existing;
 
   if (row.source === AUTHORITATIVE_TAG_SOURCE) {
     return err(
@@ -162,9 +171,10 @@ export async function handleRemoveScopedTag(body: Record<string, unknown>, userI
     return json({ ok: true, scope, tag, outcome: "manual_removed" });
   }
 
+  const change: TagChange = { status: "rejected", rejected_at: new Date().toISOString(), rejected_by: userId };
   const { data, error } = await db
     .from(table)
-    .update({ status: "rejected", rejected_at: new Date().toISOString(), rejected_by: userId } as never)
+    .update(change)
     .eq("id", row.id)
     .select("id");
   if (error) return err(error.message, 500);
@@ -197,12 +207,12 @@ export async function handleReviewScopedTag(body: Record<string, unknown>, userI
   const { data: existing, error: readError } = await db
     .from(table)
     .select("id, source, status, evidence")
-    .eq(key, entityId)
+    .eq(key as EntityColumn, entityId)
     .eq("tag", tag)
     .maybeSingle();
   if (readError) return err(readError.message, 500);
   if (!existing) return err("Tag not found", 404);
-  const row = existing as { id: string; source: string; status: string; evidence: unknown };
+  const row = existing;
 
   if (row.source === "manual") return err("A manual fact is already confirmed and needs no review", 409);
   if (row.source === AUTHORITATIVE_TAG_SOURCE) {
@@ -219,15 +229,16 @@ export async function handleReviewScopedTag(body: Record<string, unknown>, userI
     review: { reviewed_by: userId, reviewed_at: new Date().toISOString(), decision },
     prior: row.evidence ?? null,
   };
+  const change: TagChange = {
+    status,
+    // Approving or restoring clears the tombstone; demoting never sets one.
+    rejected_at: null,
+    rejected_by: null,
+    evidence: asJson(evidence),
+  };
   const { data, error } = await db
     .from(table)
-    .update({
-      status,
-      // Approving or restoring clears the tombstone; demoting never sets one.
-      rejected_at: null,
-      rejected_by: null,
-      evidence,
-    } as never)
+    .update(change)
     .eq("id", row.id)
     .select("id, status");
   if (error) return err(error.message, 500);

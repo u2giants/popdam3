@@ -31,6 +31,11 @@ Completed speedup plan: [Issue #1430 — PopDAM and PopSG semantic search speed 
   (folding the style-group picture-floor anchor into the same exact vector
   scan). Multi-variant product expansions run in one DB call via
   `search_dam_documents_multi(...)`.
+- Words found only in a spec sheet's packaging, assembly or legal notes rank below
+  every word match in the product's own text (`#2492`). The product words live in
+  `dam.search_group_product_words`, kept current by a trigger. Note-only matches are
+  still returned and counted. See
+  [shared-db #8434](https://github.com/popcre/shared-db/pull/8434).
 - In PopDAM Groups mode, `useStyleGroups` reads `total_group_files` directly
   from the single `dam-search-ai` response (no duplicate `useStyleGroupAssetCount`
   search and no 200-group truncation). `getSearchMode()` preloads, `user_roles`
@@ -112,8 +117,8 @@ growth means database cache misses; `spelling` growth means isolate churn.
 
 ## Search outage email
 
-**Status, December 24, 2026: built and merged (u2giants/ansible pull request 48), not
-yet installed on the server.** Until it is, no outage email is sent.
+**Status: live since December 25, 2026, 12:11 PM EST.** The mail service accepted a marked
+test email at 2:21 PM EST that day.
 
 **Owner ruling, Albert, December 24, 2026 (about 10:23 PM EST), "Q90: A":** check the
 text search service every 5 minutes and send one email per outage, only after two failed
