@@ -15,7 +15,7 @@ import type { OpState } from "./types.js";
 import { isTransientInterruption, isValidAutoResumeCursor } from "./operation-retry.js";
 import { alertStalledTagging, stallAlertDeps } from "./tagging-stall-alert.js";
 import { assignedVisionModels } from "./handlers/ai-tagging.js";
-import { POPSG_AI_TAG_CONFIG_KEY, POPSG_VISION_RULE_VERSION } from "./handlers/popsg-ai-tag.js";
+import { loadPopSGVisionStates, popSGVisionDone, POPSG_AI_TAG_CONFIG_KEY, POPSG_VISION_RULE_VERSION } from "./handlers/popsg-ai-tag.js";
 import { asJson, storedOperations, type RpcArgs, type RpcName } from "./db-values.js";
 
 export const AUTO_TAG_CHECK_MS = 5 * 60 * 1000;
@@ -190,10 +190,8 @@ const defaultDeps: AutoTagDeps = {
     const ids = (files ?? []).map(f => f.id as string);
     for (let i = 0; i < ids.length; i += 200) {
       const slice = ids.slice(i, i + 200);
-      const { data: states, error: stateError } = await db().from("style_guide_tagging_state").select("style_guide_file_id")
-        .eq("pipeline", "vision").in("status", ["completed", "failed"]).in("style_guide_file_id", slice);
-      if (stateError) throw new Error(`auto-tag PopSG state check: ${stateError.message}`);
-      if ((states ?? []).length < slice.length) return true;
+      const states = await loadPopSGVisionStates(slice);
+      if (slice.some(id => !popSGVisionDone(states.get(id)))) return true;
     }
     return false;
   },
