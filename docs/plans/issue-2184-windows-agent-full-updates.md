@@ -140,7 +140,7 @@ On December 24, 2026 the owner asked for a review of this repository against cur
 ### Step 5. Install it once and prove it live
 
 - **Where:** the Windows agent machine; `docs/WINDOWS_AGENT_RUNBOOK.md`
-- **Change:** Follow the runbook's unattended install (Option C). Copy the current install folder first so it can be put back. Confirm one thumbnail of each main file type, one PDF text reading, and the drive connection. Then write in the runbook which changes update by themselves and which need the installer.
+- **Change:** Follow the runbook's in-place upgrade (Option D). Copy the current install folder first so it can be put back. Confirm one thumbnail of each main file type, one PDF text reading, and the drive connection. Then write in the runbook which changes update by themselves and which need the installer.
 - **Behavior when done:** The machine reports the new Node version and matching ids.
 - **Depends on:** steps 1 to 4 merged; pair with the Windows step of issue 2036 so the installer runs once for both
 - **You'll know it worked when:** Settings shows the new Node version with no badge, and the results are on this issue
