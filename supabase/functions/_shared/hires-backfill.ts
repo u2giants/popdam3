@@ -8,6 +8,24 @@ interface RenderNeedAsset {
 }
 
 const HIRES_BACKFILL_PER_REQUEST = 3;
+/** Edited files may show an old picture, so they have their own, larger allowance (#2197). */
+const EDITED_PER_REQUEST = 10;
+
+interface EditedAsset {
+  modified_at?: string | null;
+  created_at?: string | null;
+  width?: number | null;
+  thumbnail_url?: string | null;
+}
+
+/**
+ * Was the file saved again after it was added? The change check and the picture address
+ * both ask here. A file replaced by a version with an older date (width is null until its
+ * next render, then the address has a version) counts as edited too.
+ */
+function isEdited(asset: EditedAsset): boolean {
+  return Date.parse(asset.modified_at ?? "") > Date.parse(asset.created_at ?? "") || asset.width === null || !!asset.thumbnail_url?.includes("?v=");
+}
 
 /**
  * Does a file that already has a picture still need a render? The change check and
@@ -19,13 +37,15 @@ export function needsHiresRender(asset: RenderNeedAsset): boolean {
   return !(asset.width && asset.height && Math.max(asset.width, asset.height) < 800);
 }
 
-// Each change-check request has its own allowance. Return the stored thumbnail
+// Each change-check request has its own allowances, one for edited files and one for
+// the rest; neither uses up the other. Return the stored thumbnail
 // identity with each selection so rendering can reuse its object name.
 export function createHiresBackfillSelector() {
-  let remaining = HIRES_BACKFILL_PER_REQUEST;
-  return (asset: RenderNeedAsset, path: string, eligible: boolean) => {
-    if (!eligible || !remaining || !needsHiresRender(asset)) return null;
-    remaining--;
+  const remaining = { edited: EDITED_PER_REQUEST, ordinary: HIRES_BACKFILL_PER_REQUEST };
+  return (asset: RenderNeedAsset & EditedAsset, path: string, eligible: boolean) => {
+    const kind = isEdited(asset) ? "edited" : "ordinary";
+    if (!eligible || !remaining[kind] || !needsHiresRender(asset)) return null;
+    remaining[kind]--;
     return { relative_path: path, quick_hash: asset.quick_hash!, thumbnail_url: asset.thumbnail_url! };
   };
 }
@@ -56,15 +76,13 @@ export function contentChanged(stored: ContentHashes, incoming: ContentHashes): 
 /**
  * Renders reuse one storage name that browsers cache for a year, so an edited file
  * needs a new address. The suffix comes from its saved date only: the same content
- * always gets the same address, and a never-edited file keeps its plain one. A file
- * replaced by a version with an older date counts as edited, now and in later renders.
+ * always gets the same address, and a never-edited file keeps its plain one.
  */
 export function versionedPictureUrl(
   url: string,
-  asset: { modified_at?: string | null; created_at?: string | null; width?: number | null; thumbnail_url?: string | null },
+  asset: EditedAsset,
 ): string {
   const modified = Date.parse(asset.modified_at ?? "");
-  const edited = modified > Date.parse(asset.created_at ?? "") || asset.width === null || !!asset.thumbnail_url?.includes("?v=");
-  if (!edited || Number.isNaN(modified)) return url;
+  if (!isEdited(asset) || Number.isNaN(modified)) return url;
   return `${url}${url.includes("?") ? "&" : "?"}v=${modified}`;
 }
