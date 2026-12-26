@@ -24,7 +24,7 @@ import {
 } from "../canonical-erp-items.js";
 import { getSubqApiKey, getMetaApiKey } from "../provider-api-key.js";
 import { isMetaDirectModel } from "../meta-model-api.js";
-import { answeringModel, isTerminalMetaRouteError, metaRoutedCompletion } from "../meta-refusal.js";
+import { answeringModel, isTerminalMetaRouteError, metaRouteNeedsBackup, metaRoutedCompletion } from "../meta-refusal.js";
 import type { ModelCapabilities } from "../model-capabilities.js";
 import { isSubqDirectModel, SubqError } from "../subq.js";
 import { decideChoice, isDecisionModel } from "../decisions.js";
@@ -604,7 +604,9 @@ export async function handleClassifyErpCategories(
   const useDecision = isDecisionModel(batchModel);
   const useSubq = !useDecision && isSubqDirectModel(batchModel);
   const fallbackModel = useDecision ? batchFallback ?? "" : "";
-  const classificationModel = useSubq || useDecision ? batchModel : (await requireCentralModels("text_classification")).primary;
+  const perItem = useSubq || useDecision ? null : await requireCentralModels("text_classification");
+  const classificationModel = perItem?.primary ?? batchModel;
+  const backup = perItem?.fallback !== classificationModel ? perItem?.fallback : null;
   if (!useSubq && !useDecision && isSubqDirectModel(classificationModel)) {
     // The per-item path would send the SubQ key to OpenRouter.
     return { ok: false, done: false, error: `${classificationModel} cannot sort items one at a time; choose it as the ERP batch sorting model instead` };
@@ -836,17 +838,35 @@ export async function handleClassifyErpCategories(
         { role: "user", content: prompt },
       ];
 
-      const capabilities = directMeta
-        ? META_CAPABILITIES(classificationModel)
-        : await getRuntimeModelCapabilities(apiKey, classificationModel);
-      const aiResult = await executeStructuredOutput({
-        apiKey, model: classificationModel, messages, maxTokens: 1024,
-        schemaName: "classify_product", schema: ERP_CLASSIFICATION_SCHEMA, capabilities,
-        taskScopes: directMeta ? undefined : ["text"],
-        completion: directMeta ? metaRoutedCompletion : undefined,
-        isTerminalError: directMeta ? isTerminalMetaRouteError : undefined,
-        validate: validateErpClassification,
-      });
+      const classify = async (model: string, key: string) => {
+        const meta = isMetaDirectModel(model);
+        return executeStructuredOutput({
+          apiKey: key, model, messages, maxTokens: 1024,
+          schemaName: "classify_product", schema: ERP_CLASSIFICATION_SCHEMA,
+          capabilities: meta ? META_CAPABILITIES(model) : await getRuntimeModelCapabilities(key, model),
+          taskScopes: meta ? undefined : ["text"],
+          completion: meta ? metaRoutedCompletion : undefined,
+          isTerminalError: meta ? isTerminalMetaRouteError : undefined,
+          validate: validateErpClassification,
+        });
+      };
+      let usedModel = classificationModel;
+      let aiResult;
+      try {
+        aiResult = await classify(classificationModel, apiKey);
+      } catch (error) {
+        if (!directMeta || !backup || !metaRouteNeedsBackup(error)) throw error;
+        if (isDecisionModel(backup)) {
+          const outcome = await sortItemWithDecisionModels(client, item, [[backup, await keyFor(backup)]], canApplyResults);
+          if (outcome === "stopped") return { ok: true, done: false };
+          if (outcome === "failed") throw error;
+          classified++;
+          continue;
+        }
+        if (isSubqDirectModel(backup)) return { ok: false, done: false, error: `${backup} cannot sort items one at a time` };
+        usedModel = backup;
+        aiResult = await classify(backup, await centralRouteKey(backup) ? "" : await keyFor(backup));
+      }
       const parsed = aiResult.value;
 
       const status = parsed.confidence >= 0.65 ? "auto_applied" : "pending";
@@ -858,7 +878,7 @@ export async function handleClassifyErpCategories(
         confidence: parsed.confidence,
         rationale: parsed.rationale,
         classification_source: "ai",
-        ai_model: answeringModel(classificationModel, aiResult.providerInfo),
+        ai_model: answeringModel(usedModel, aiResult.providerInfo),
         ai_prompt_version: ERP_ITEM_PROMPT_VERSION,
         status,
         input_context: { style_number: item.style_number, item_description: item.item_description, raw_mg_fields: rawMgFields },

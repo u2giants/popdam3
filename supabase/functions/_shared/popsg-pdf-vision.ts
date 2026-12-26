@@ -41,6 +41,14 @@ interface PageDependencies {
   now?: () => number;
 }
 
+export class PdfPageRefusedError extends Error {}
+
+function checkPagePolicy(text: string, status: number): void {
+  if (/content[_ -]?(filter|policy)|safety|moderation/i.test(text)) {
+    throw new PdfPageRefusedError(`PDF transcription provider refused the page (HTTP ${status})`);
+  }
+}
+
 /** A provider answered with an error status. */
 export class PdfProviderHttpError extends Error {
   constructor(readonly status: number, readonly accountRefused = false) {
@@ -97,12 +105,12 @@ async function transcribeWithOpenRouter(model: string, apiKey: string, image: st
     }),
   });
   if (!response.ok) {
-    await response.body?.cancel();
+    checkPagePolicy(await response.text(), response.status);
     throw new PdfProviderHttpError(response.status);
   }
   const result = await response.json() as { choices?: Array<{ finish_reason?: string; message?: { content?: unknown; refusal?: string | null } }> };
   const choice = result.choices?.[0];
-  if (choice?.message?.refusal || choice?.finish_reason === "content_filter") throw new Error("PDF transcription provider refused the page");
+  if (choice?.message?.refusal || choice?.finish_reason === "content_filter") throw new PdfPageRefusedError("PDF transcription provider refused the page");
   if (choice?.finish_reason === "length") throw new Error("PDF transcription provider returned an incomplete response");
   const text = typeof choice?.message?.content === "string" ? choice.message.content.trim() : "";
   if (!text) throw new Error("PDF transcription provider returned no readable text");
@@ -150,23 +158,26 @@ export async function transcribePopSgPdfPage(
     // Contributor capacity may appear as model_not_found/503. Retry the same
     // model and identical page, never expose its raw error.
     const text = await response.text();
+    checkPagePolicy(text, response.status);
     const capacity = response.status === 503 || (response.status === 404 && /model_not_found|model not found/i.test(text));
     const delay = delays[attempt];
     if (!capacity || delay === undefined || now() + delay >= deadline) {
-      const accountRefused = [401, 402, 403, 429].includes(response.status) && !/content[_ -]?(filter|policy)|safety|moderation/i.test(text);
+      const accountRefused = [401, 402, 403, 429].includes(response.status);
       throw new PdfProviderHttpError(response.status, accountRefused);
     }
     await sleep(delay);
   }
   const result = await response.json() as {
     status?: string;
+    incomplete_details?: { reason?: string };
     output?: Array<{ type?: string; content?: Array<{ type?: string; text?: string }> }>;
   };
+  if (result.incomplete_details?.reason === "content_filter") throw new PdfPageRefusedError("PDF transcription provider refused the page");
   if (result.status !== "completed" || !Array.isArray(result.output)) {
     throw new Error("PDF transcription provider returned an incomplete response");
   }
   const parts = result.output.filter((entry) => entry.type === "message").flatMap((entry) => entry.content ?? []);
-  if (parts.some((part) => part.type === "refusal")) throw new Error("PDF transcription provider refused the page");
+  if (parts.some((part) => part.type === "refusal")) throw new PdfPageRefusedError("PDF transcription provider refused the page");
   const text = parts.filter((part) => part.type === "output_text" && typeof part.text === "string").map((part) => part.text).join("").trim();
   if (!text) throw new Error("PDF transcription provider returned no readable text");
   return text;
