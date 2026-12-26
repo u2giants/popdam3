@@ -133,6 +133,8 @@ export async function isCompatAlertBuffer(
   }
 }
 
+const THUMBNAIL_TIMEOUT_MS = 30_000;
+
 /**
  * Checks whether a stored thumbnail URL is the Illustrator compatibility-alert
  * warning page rather than real artwork, via perceptual hash.
@@ -143,7 +145,7 @@ export async function isCompatAlertThumbnail(
   _worker?: unknown,
 ): Promise<boolean> {
   try {
-    const resp = await fetch(thumbnailUrl);
+    const resp = await fetch(thumbnailUrl, { signal: AbortSignal.timeout(THUMBNAIL_TIMEOUT_MS) });
     if (!resp.ok) return false;
     const imgBuffer = Buffer.from(await resp.arrayBuffer());
     return await isCompatAlertBufferInternal(imgBuffer);
