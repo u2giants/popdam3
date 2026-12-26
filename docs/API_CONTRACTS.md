@@ -141,6 +141,12 @@ When a method finds two or more records, it proves nothing and the next one is t
 
 ---
 
+check-changed loads hidden records (is_deleted true) alongside live ones. An unchanged hidden file (matching file_size and at most 1 ms mtime drift) whose latest asset_path_history entry does not trigger revival via revivalSeenAt is left off changed, needs_thumbnail, existing_content_identities, existing_thumbnails, and old_sheets. Changed hidden files and unconsumed revivable retirements (retired-missing-from-nas or retired-stale-duplicate) are still sent (#2405).
+
+Evidence: supabase/functions/_shared/agent-api-check-changed-hidden.test.ts
+
+<!-- kb-decision {"id":"popdam3.check-changed-hidden-files-unchanged-non-revivable-hidden-files-skipped-by-check-changed","kind":"incident","scope":"check-changed-hidden-files","authority":"application","date":"2026-12-25","status":"settled","source":"docs/API_CONTRACTS.md#4-rules-for-agent-messages","terms":["check-changed","hidden files","is_deleted","revivalSeenAt","isRevivableRetirement"],"bindings":[],"includes":["check-changed loads hidden records (is_deleted true) alongside live ones. An unchanged hidden file (matching file_size and at most 1 ms mtime drift) whose latest asset_path_history entry does not trigger revival via revivalSeenAt is left off changed, needs_thumbnail, existing_content_identities, existing_thumbnails, and old_sheets. Changed hidden files and unconsumed revivable retirements (retired-missing-from-nas or retired-stale-duplicate) are still sent (#2405)."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ## 5) Admin messages
 
 `admin-api` also takes one `POST` with an `action`. [ADMIN_OPERATIONS.md](ADMIN_OPERATIONS.md) describes many of them; the full list is the `switch` in `supabase/functions/admin-api/index.ts`, and no test compares the two.

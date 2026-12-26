@@ -99,7 +99,8 @@ Gotchas added 2026-07-16 (each cost real time; all verified):
 Preview branch credentials live in 1Password item
 `Supabase Preview Branch Credentials - shared POP database (shared-db-schema-rehearsal)`.
 Use the same pattern: authenticate the CLI with the Supabase PAT, then link to
-preview project `rjyboqwcdzcocqgmsyel` with that branch's database password
+the current preview project (its ref changes when preview is rebuilt; read it with
+`ai-private-config value supabase_shared_preview_ref`, never from a guide) with that branch's database password
 before running preview dry-runs or pushes.
 
 **That title cannot be used in an `op://` reference** (verified 2026-07-29): the
@@ -109,7 +110,7 @@ the password lives in the `DB_PASSWORD` field:
 
 ```bash
 PREVIEW_DB_PASSWORD="$(op read 'op://vibe_coding/qbvfk7umc3n75ejekd65zwd4ty/DB_PASSWORD')"
-supabase link --project-ref rjyboqwcdzcocqgmsyel --password "$PREVIEW_DB_PASSWORD"
+supabase link --project-ref "$(ai-private-config value supabase_shared_preview_ref)" --password "$PREVIEW_DB_PASSWORD"
 ```
 
 Item IDs can be re-keyed by 1Password, so if that ID 404s, re-resolve it with

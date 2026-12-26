@@ -202,7 +202,7 @@ PopDAM and PopSG share one Supabase project (`qsllyeztdwjgirsysgai`).
 1. **`src/lib/app-mode.ts`** holds the production address and publishable key. A publishable key is meant to be in browser code, so this is not a leak. The service role key is never in the website.
 2. **`src/lib/external-supabase.ts`** creates the one Supabase client from those values.
 3. **`src/integrations/supabase/client.ts`** re-exports that client as `supabase`.
-4. **`src/integrations/supabase/types.ts`** is generated from the production schema by `deploy-supabase.yml`.
+4. **`src/integrations/supabase/types.ts`** is generated from the production schema by `deploy-supabase.yml`. The type check compares every database call with it; `docs/architecture.md` says what it cannot see.
 
 ### Using the preview database
 

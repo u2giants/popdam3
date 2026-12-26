@@ -11,13 +11,13 @@ import type { Stats } from "node:fs";
 import { createReadStream } from "node:fs";
 import { chown, open, stat, unlink, utimes } from "node:fs/promises";
 import path from "node:path";
-import sharp from "sharp";
+import sharp, { type SharpOptions } from "sharp";
 import { computeContentSha256 } from "./content-sha256.js";
 import { recompressTiff, TiffUnsupportedError, verifyTiffLossless } from "./tiff-lossless.js";
 
 // Print files can carry any number of spot-colour channels. Newer versions of the
 // library refuse more than five unless told otherwise (#2036).
-const ANY_CHANNELS = { limitInputChannels: false } as sharp.SharpOptions;
+const ANY_CHANNELS = { limitInputChannels: false } as SharpOptions;
 
 // The library's cache knows files by name, and these files change under the same name.
 sharp.cache(false);

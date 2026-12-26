@@ -85,17 +85,13 @@ def match_key(row):
 
 
 def match_rows(old_rows, new_rows):
-    """New index -> old row. Repeated lines pair in sheet order."""
+    """Keep proven identities and refuse ambiguous duplicate groups."""
     matches = style.identity_matches(old_rows, new_rows)
     taken = {row['id'] for row in matches.values()}
-    left = defaultdict(list)
-    for row in sorted(old_rows, key=lambda r: (origin(r) != SYNCED, r['source_row_number'])):
-        if row['id'] not in taken:
-            left[match_key(row)].append(row)
-    for index, row in sorted(enumerate(new_rows), key=lambda x: x[1]['source_row_number']):
-        candidates = left.get(match_key(row))
-        if index not in matches and candidates:
-            matches[index] = candidates.pop(0)
+    unmatched = {match_key(row) for row in old_rows if row['id'] not in taken}
+    for index, row in enumerate(new_rows):
+        if index not in matches and match_key(row) in unmatched:
+            raise Stop('Ambiguous duplicate Master Data rows; nothing was written')
     return matches
 
 
@@ -126,11 +122,11 @@ def merge_style_row(old, new, columns, edited=()):
             data.pop(key)  # cleared in the sheet
     keep = set(edited)
     description = next(k for k, v in legacy.items() if v == 'description')
-    filled_for_us = old['description'] and not new['description'] and not before.get('description')
+    filled_for_us = old['description'] and not before.get('description')
     if ('pre_coldlion_description' in before or filled_for_us
             or (not from_sheet and old['description'])):
         keep.add(description)  # ColdLion's description is the one we use
-        if 'pre_coldlion_description' in before and new['description']:
+        if new['description']:
             data['pre_coldlion_description'] = new['description']
     if not from_sheet:
         for field in columns['typed']:
@@ -178,17 +174,19 @@ def plan_master(old_rows, new_rows, audit, layout):
             position = last[row['source_sheet']] + 1
         last[row['source_sheet']] = position
         rows.append((row, {**{f: row[f] for f in style.FIELDS}, 'source_row_number': position}))
+    def filled(rows):
+        return Counter(k for row in rows for k, value in (row['row_data'] or {}).items()
+                       if LETTER.fullmatch(k) and value not in (None, ''))
+
     for tab in layout:
         sheet_before = [r for r in old_rows if r['source_sheet'] == tab and origin(r) == SYNCED]
         sheet_after = [r for r in new_rows if r['source_sheet'] == tab]
         guard_fall(f'{tab} rows', len(sheet_before), len(sheet_after))
         guard_fall(f'{tab} kept rows', len(sheet_before),
                    len(sheet_before) - sum(r['source_sheet'] == tab for r in removed))
-        for letter, name in layout[tab]['legacy'].items():
-            before = sum(bool((r['row_data'] or {}).get(letter)) for r in sheet_before)
-            if before >= 200:
-                guard_fall(f'{tab} column {name}', before,
-                           sum(bool(r['row_data'].get(letter)) for r in sheet_after))
+        after = filled(sheet_after)
+        for letter, before in filled(sheet_before).items():
+            guard_fall(f'{tab} column {letter}', before, after[letter])
     return rows, removed
 
 
@@ -306,8 +304,9 @@ def merge_order_line(old, payload, google):
             continue
         if value is None:
             result[field] = held(old, field)
-        elif field in APP_FIELDS and old.get(field) is not None and (
-                base is None or same_value(value, base.get(field))):
+        elif field in APP_FIELDS and (
+                (base is None and old.get(field) is not None)
+                or (base is not None and field in base and same_value(google.get(field), base[field]))):
             result[field] = held(old, field)
             kept += 1
     # The raw text of a date travels with its date.
@@ -318,21 +317,84 @@ def merge_order_line(old, payload, google):
 
 
 def merge_order_header(old, payload):
+    if not old:
+        return payload
     result = dict(payload)
+    metadata = dict(payload.get('metadata') or {})
+    prior = old.get('metadata') or {}
+    for link, keys in (('company_id', ('customer_name',)),
+                       ('factory_id', ('vendor_id_raw', 'order_vendor_name'))):
+        if link in payload and not any(orders.normalized(metadata.get(k)) for k in keys):
+            result[link] = old.get(link)
+            for key in keys:
+                if key in prior:
+                    metadata[key] = prior[key]
+    if 'metadata' in payload:
+        result['metadata'] = metadata
     for field, value in payload.items():
-        if value is None and old and field not in ('company_id', 'factory_id', 'metadata'):
+        if value is None and field not in ('company_id', 'factory_id', 'metadata'):
             result[field] = old.get(field)
     return result
 
 
-def guard_orders(writable, lines, line_refs):
+FILLED = 'google_filled_columns'
+
+
+def previous_columns(line, header):
+    """Recover available source evidence for rows predating the full column baseline."""
+    metadata = line.get('metadata') or {}
+    if FILLED in metadata:
+        return metadata[FILLED]
+    snapshot = metadata.get('order_list_snapshot') or {}
+    fields = {
+        'A': 'status', 'D': 'seal_container_date',
+        'E': 'sent_po_date', 'AA': 'vendor_delivery_date', 'AC': 'booking_state',
+        'AD': 'etd', 'AE': 'eta', 'AH': 'warehouse_date', 'AI': 'container_booking_group',
+        'AJ': 'mbl', 'AK': 'close_tracking',
+    }
+    cells = {letter: header.get(key) for letter, key in fields.items()}
+    info = header.get('metadata') or {}
+    cells.update(C=info.get('order_vendor_name'), H=info.get('vendor_id_raw'),
+                 I=info.get('ordering_company'), L=info.get('customer_name'),
+                 M=line.get('customer_suffix'), AM=snapshot.get('licensor_or_generic_raw'),
+                 T=snapshot.get('license_status'), W=line.get('cases_reported'),
+                 AB=line.get('cargo_forecast_raw'), AF=line.get('test_report'),
+                 AG=line.get('professional_photos'), AN=metadata.get('contractual_sample_reorder_raw'),
+                 U=snapshot.get('quantity_raw', snapshot.get('assortment_parent_quantity_raw')))
+    if line.get('assortment_component_ordinal') is not None:
+        cells.update(AR=snapshot.get('sku'), AT=snapshot.get('description'))
+    else:
+        cells.update(P=snapshot.get('sku'), S=snapshot.get('description'), AR=snapshot.get('sub_sku_raw'))
+    cells.update(metadata.get('raw_evidence') or {})
+    return [letter for letter, value in cells.items() if value is not False and orders.normalized(value)]
+
+
+def guard_orders(writable, lines, line_refs, rows, headers):
     guard_fall('OrderList lines', len(line_refs), len(writable))
-    known = [x for x in writable if line_refs.get(x.source_id) in lines]
-    for field in ('customer_po_number', 'cancel_date', 'start_ship_date', 'quantity_ordered'):
-        seen = [(((lines[line_refs[x.source_id]].get('metadata') or {}).get(BASE)), x) for x in known]
+    # Count physical rows once, even when an assortment makes several lines.
+    prior = {}
+    counted_headers = set()
+    for line_id in line_refs.values():
+        line = lines.get(line_id, {})
+        metadata = line.get('metadata') or {}
+        number = (metadata.get('order_list_source') or {}).get('sheet_row', line_id)
+        header_id = line.get('production_order_id')
+        header = {} if header_id in counted_headers else headers.get(header_id, {})
+        prior.setdefault(number, set()).update(previous_columns(line, header))
+        counted_headers.add(header_id)
+    current = {row.sheet_row: [orders.m.column_letter(i) for i, v in enumerate(row.values)
+                               if orders.normalized(v)] for row in rows}
+    after = Counter(letter for columns in current.values() for letter in columns)
+    for letter, count in Counter(letter for columns in prior.values() for letter in columns).items():
+        guard_fall(f'OrderList column {letter}', count, after[letter])
+    # Earlier refreshes only recorded the editable fields.
+    bases = [(lines.get(i, {}).get('metadata') or {}).get(BASE) for i in line_refs.values()]
+    for field in APP_FIELDS:
         guard_fall(f'OrderList {field}',
-                   sum(b.get(field) is not None for b, _ in seen if b),
-                   sum(x.payload.get(field) is not None for b, x in seen if b))
+                   sum(b.get(field) is not None for b in bases if b),
+                   sum(x.payload.get(field) is not None for x in writable))
+    for line in writable:
+        line.metadata[FILLED] = current[line.sheet_row]
 
 
 def read_orders(source):
@@ -360,7 +422,7 @@ def plan_orders(rows, before, catalog):
     plan = m.build_plan(rows, catalog)
     o.resolve_case_only_header_conflicts(plan, rows)
     writable, planned = list(plan.writable_lines()), list(plan.writable_orders())
-    guard_orders(writable, lines, line_refs)
+    guard_orders(writable, lines, line_refs, rows, headers)
     cold_exact = {o.overlap_key(lines[i]) for i in cold}
     cold_style = {(o.normalized(lines[i].get('customer_po_number')), o.normalized(lines[i].get('sku')))
                   for i in cold}
