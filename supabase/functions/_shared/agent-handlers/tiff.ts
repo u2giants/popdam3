@@ -244,9 +244,9 @@ export async function handleClaimTiffJob(body: Record<string, unknown>, agentId:
     .update({ status: "processing", mode: "delete", claimed_by: agentId, claimed_at: new Date().toISOString() })
     .eq("id", next.data.id)
     .eq("status", "queued_delete")
-    .select("id, relative_path, filename, file_size, file_modified_at, file_created_at, mode");
+    .select("id, relative_path, filename, file_size, file_modified_at, file_created_at");
   if (claimed.error) return err(claimed.error.message, 500);
-  return json<ClaimTiffJobReply>({ ok: true, jobs: claimed.data ?? [] });
+  return json<ClaimTiffJobReply>({ ok: true, jobs: claimed.data.map((job) => ({ ...job, mode: "delete" })) });
 }
 
 export async function handleClaimTiffReinspect(body: Record<string, unknown>, agentId: string) {
