@@ -16,15 +16,17 @@ const MAX_TEXT = 2_000;
 
 /**
  * Removes what an error text can carry from a page: email addresses, tokens,
- * the query part of an address, and double-quoted text, which is where database
+ * the query part of an address, and quoted text, which is where database
  * and JSON errors repeat what a person typed or the data that was read.
  */
 function clean(value: unknown): string {
   if (typeof value !== "string") return "";
   const masked = maskEmailsInText(value)
     .replace(/\beyJ[\w-]+(\.[\w-]+)*/g, "<token>")
-    .replace(/(https?:\/\/[^\s?#"()]+)[?#][^\s"():]*/g, "$1")
-    .replace(/"[^"]*("|$)/g, '"<hidden>"');
+    .replace(/"[^"]*("|$)/g, '"<hidden>"')
+    .replace(/(?<!\w)'(?:\\[\s\S]|[^'\\])*('|\\?$)/g, "'<hidden>'")
+    // Keep stack line and column numbers after an absolute or relative URL.
+    .replace(/(^|[\s("'=])([^\s?#"'()]+)[?#][^\s"']*?(?=:\d+:\d+(?:\s|\)|$)|[\s"')]|$)/g, "$1$2");
   return masked.slice(0, MAX_TEXT);
 }
 
