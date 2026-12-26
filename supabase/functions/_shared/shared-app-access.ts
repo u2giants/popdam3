@@ -78,12 +78,36 @@ type AppSchemaDatabase = {
         Update: never;
         Relationships: [];
       };
+      activity: {
+        Row: {
+          id: string;
+        };
+        Insert: {
+          target_schema: string;
+          target_table: string;
+          target_id: string;
+          action: string;
+          summary: string;
+          payload: Record<string, unknown>;
+          actor_profile_id: string | null;
+          source_system: string;
+        };
+        Update: never;
+        Relationships: [];
+      };
     };
     Views: {
       [_ in never]: never;
     };
     Functions: {
-      [_ in never]: never;
+      admin_set_user_app_access: {
+        Args: {
+          p_profile_id: string;
+          p_app: SharedAppName;
+          p_grant: boolean;
+        };
+        Returns: unknown;
+      };
     };
     Enums: {
       app_name: SharedAppName;
@@ -102,6 +126,30 @@ export function appSchemaClient() {
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     { auth: { autoRefreshToken: false, persistSession: false } },
   );
+}
+
+export function callerAppSchemaClient(bearerToken: string) {
+  return createClient<AppSchemaDatabase>(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_ANON_KEY")!,
+    {
+      auth: { autoRefreshToken: false, persistSession: false },
+      global: { headers: { Authorization: `Bearer ${bearerToken}` } },
+    },
+  );
+}
+
+function mapAdminRpcError(error: { code?: string; message: string }): { ok: false; status: 403 | 404 | 409 | 500; error: string } {
+  if (error.code === "42501" || /active administrator role required/i.test(error.message)) {
+    return { ok: false, status: 403, error: error.message };
+  }
+  if (error.code === "P0002") {
+    return { ok: false, status: 404, error: error.message };
+  }
+  if (error.code === "23514") {
+    return { ok: false, status: 409, error: error.message };
+  }
+  return { ok: false, status: 500, error: error.message };
 }
 
 export function mapSharedAppsToLegacy(sharedApps: readonly string[], isAdministrator = false): LegacyAppName[] {
@@ -232,7 +280,12 @@ export async function setUserAppsByAuthUserId(
   targetUserId: string,
   desiredLegacyApps: readonly LegacyAppName[],
   actorUserId: string,
-): Promise<{ ok: true } | { ok: false; status: 404 | 500; error: string }> {
+  actorBearerToken?: string,
+): Promise<{ ok: true } | { ok: false; status: 401 | 403 | 404 | 409 | 500; error: string }> {
+  if (actorUserId !== "system" && !actorBearerToken) {
+    return { ok: false, status: 401, error: "Unauthorized" };
+  }
+
   const client = appSchemaClient();
 
   const { data: targetProfile, error: targetErr } = await client
@@ -245,18 +298,6 @@ export async function setUserAppsByAuthUserId(
 
   if (targetErr) return { ok: false, status: 500, error: targetErr.message };
   if (!targetProfile) return { ok: false, status: 404, error: "User profile not found" };
-
-  let grantedByProfileId: string | null = null;
-  if (actorUserId !== "system") {
-    const { data: actorProfile, error: actorErr } = await client
-      .schema("app")
-      .from("profile")
-      .select("id")
-      .eq("auth_user_id", actorUserId)
-      .maybeSingle();
-    if (actorErr) return { ok: false, status: 500, error: actorErr.message };
-    grantedByProfileId = actorProfile?.id ?? null;
-  }
 
   const { data: currentRows, error: readErr } = await client
     .schema("app")
@@ -271,17 +312,44 @@ export async function setUserAppsByAuthUserId(
     (currentRows ?? []).filter((row) => row.revoked_at === null).map((row) => row.app),
   );
   const desiredShared = mapLegacyAppsToShared(desiredLegacyApps);
-  const nowIso = new Date().toISOString();
-
-  // Grant or unrevoke first, then soft-revoke removed apps, so a failed write
-  // can never leave the user without access.
   const toGrant = desiredShared.filter((app) => !activeHeld.has(app));
+  const toRevoke = [...activeHeld].filter((app) => !desiredShared.includes(app as SharedAppName)) as SharedAppName[];
+
+  // JWT callers MUST go through app.admin_set_user_app_access so active shared
+  // administrator checks, the advisory lock, and app.activity audit logging always run.
+  if (actorUserId !== "system") {
+    const caller = callerAppSchemaClient(actorBearerToken!);
+    const ops: Array<{ app: SharedAppName; grant: boolean }> = [
+      ...toGrant.map((app) => ({ app, grant: true })),
+      ...toRevoke.map((app) => ({ app, grant: false })),
+    ];
+    // On a no-op, still invoke the RPC once to enforce the active shared administrator check;
+    // the RPC skips writing an audit row when nothing changes (20261225160103).
+    if (ops.length === 0) {
+      ops.push({ app: "dam", grant: activeHeld.has("dam") });
+    }
+    for (const op of ops) {
+      const { error: rpcErr } = await caller
+        .schema("app")
+        .rpc("admin_set_user_app_access", {
+          p_profile_id: targetProfile.id,
+          p_app: op.app,
+          p_grant: op.grant,
+        });
+      if (rpcErr) return mapAdminRpcError(rpcErr);
+    }
+    return { ok: true };
+  }
+
+  // Verified service_role caller ("system"): grant or unrevoke first, then soft-revoke
+  // removed apps, and record an app.activity audit row for each change.
+  const nowIso = new Date().toISOString();
   if (toGrant.length > 0) {
     const rows = toGrant.map((app) => ({
       profile_id: targetProfile.id,
       app,
       granted_at: nowIso,
-      granted_by_profile_id: grantedByProfileId,
+      granted_by_profile_id: null,
       revoked_at: null,
     }));
     const { error: upsertErr } = await client
@@ -289,9 +357,25 @@ export async function setUserAppsByAuthUserId(
       .from("app_access")
       .upsert(rows, { onConflict: "profile_id,app" });
     if (upsertErr) return { ok: false, status: 500, error: upsertErr.message };
+
+    for (const app of toGrant) {
+      const { error: auditErr } = await client
+        .schema("app")
+        .from("activity")
+        .insert({
+          target_schema: "app",
+          target_table: "app_access",
+          target_id: targetProfile.id,
+          action: "admin_grant_app_access",
+          summary: `Granted ${app} app access`,
+          payload: { profile_id: targetProfile.id, app, grant: true },
+          actor_profile_id: null,
+          source_system: "popdam_admin_api",
+        });
+      if (auditErr) return { ok: false, status: 500, error: auditErr.message };
+    }
   }
 
-  const toRevoke = [...activeHeld].filter((app) => !desiredShared.includes(app as SharedAppName));
   if (toRevoke.length > 0) {
     const { error: revokeErr } = await client
       .schema("app")
@@ -301,6 +385,23 @@ export async function setUserAppsByAuthUserId(
       .in("app", toRevoke)
       .is("revoked_at", null);
     if (revokeErr) return { ok: false, status: 500, error: revokeErr.message };
+
+    for (const app of toRevoke) {
+      const { error: auditErr } = await client
+        .schema("app")
+        .from("activity")
+        .insert({
+          target_schema: "app",
+          target_table: "app_access",
+          target_id: targetProfile.id,
+          action: "admin_revoke_app_access",
+          summary: `Revoked ${app} app access`,
+          payload: { profile_id: targetProfile.id, app, grant: false },
+          actor_profile_id: null,
+          source_system: "popdam_admin_api",
+        });
+      if (auditErr) return { ok: false, status: 500, error: auditErr.message };
+    }
   }
 
   return { ok: true };

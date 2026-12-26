@@ -23,12 +23,13 @@ it("set-user-apps delegates to shared-app-access and stores NULL granted_by_prof
   const fnStart = index.indexOf("async function handleSetUserApps");
   const fnEnd = index.indexOf("async function", fnStart + 10);
   const fn = index.slice(fnStart, fnEnd);
-  expect(fn).toContain("setUserAppsByAuthUserId(targetUserId, apps, _userId)");
+  expect(fn).toContain("setUserAppsByAuthUserId(targetUserId, apps, _userId, actorBearerToken)");
   expect(fn).not.toContain('.from("app_access")');
 
   const helper = read("supabase/functions/_shared/shared-app-access.ts");
-  // The service-role sentinel must never be looked up as a profile auth_user_id or stored in granted_by_profile_id.
+  // JWT callers go through app.admin_set_user_app_access; the service-role sentinel stores null.
   expect(helper).toContain('if (actorUserId !== "system")');
-  expect(helper).toContain("granted_by_profile_id: grantedByProfileId,");
+  expect(helper).toContain('rpc("admin_set_user_app_access"');
+  expect(helper).toContain("granted_by_profile_id: null,");
   expect(helper).not.toContain("granted_by: _userId");
 });

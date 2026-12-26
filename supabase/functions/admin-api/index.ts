@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { authenticateUser as sharedAuthenticateUser, requireAdmin } from "../_shared/admin-auth.ts";
+import { extractBearerToken } from "../_shared/auth-policy.ts";
 import {
   countAssetsMatchingExclusion,
   getIngestionRules,
@@ -457,7 +458,7 @@ async function handleListUsers() {
 
 // ── Route: set-user-apps ────────────────────────────────────────────
 
-async function handleSetUserApps(body: Record<string, unknown>, _userId: string) {
+async function handleSetUserApps(req: Request, body: Record<string, unknown>, _userId: string) {
   const targetUserId = requireString(body, "user_id");
   const appsRaw = body.apps;
   if (!Array.isArray(appsRaw)) {
@@ -468,7 +469,9 @@ async function handleSetUserApps(body: Record<string, unknown>, _userId: string)
     .map(String)
     .filter((a): a is typeof validApps[number] => validApps.includes(a as typeof validApps[number]));
 
-  const result = await setUserAppsByAuthUserId(targetUserId, apps, _userId);
+  const parsed = extractBearerToken(req.headers.get("Authorization") ?? req.headers.get("authorization"), "strict");
+  const actorBearerToken = parsed.kind === "token" ? parsed.token : undefined;
+  const result = await setUserAppsByAuthUserId(targetUserId, apps, _userId, actorBearerToken);
   if (!result.ok) {
     return err(result.error, result.status);
   }
@@ -1484,7 +1487,7 @@ corsServe(async (req: Request) => {
       case "list-users":
         return await handleListUsers();
       case "set-user-apps":
-        return await handleSetUserApps(body, userId);
+        return await handleSetUserApps(req, body, userId);
 
       // ── Agents (from agent-handlers.ts) ──
       case "generate-agent-key":

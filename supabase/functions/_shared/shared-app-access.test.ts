@@ -3,12 +3,13 @@ import { join } from "node:path";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 interface RecordedOp {
-  op: "select" | "upsert" | "update";
+  op: "select" | "upsert" | "update" | "insert" | "rpc";
   schema: string;
   table: string;
   payload?: unknown;
   options?: unknown;
   filters: Record<string, unknown>;
+  bearer?: string;
 }
 
 const state = vi.hoisted(() => ({
@@ -16,16 +17,18 @@ const state = vi.hoisted(() => ({
   appAccess: [] as Record<string, unknown>[],
   userRoles: [] as Record<string, unknown>[],
   roles: [] as Record<string, unknown>[],
+  activity: [] as Record<string, unknown>[],
   ops: [] as RecordedOp[],
-  failOn: null as null | { table: string; op: string; message: string },
+  failOn: null as null | { table: string; op: string; message: string; code?: string },
+  rpcError: null as null | { code?: string; message: string },
 }));
 
-function makeQuery(schema: string, table: string) {
+function makeQuery(schema: string, table: string, bearer?: string) {
   const filters: Record<string, unknown> = {};
   const notNullCols: string[] = [];
   const inFilters: Record<string, unknown[]> = {};
   const neqFilters: Record<string, unknown> = {};
-  let mode: "select" | "upsert" | "update" = "select";
+  let mode: "select" | "upsert" | "update" | "insert" = "select";
   let payload: unknown;
   let options: unknown;
 
@@ -34,6 +37,7 @@ function makeQuery(schema: string, table: string) {
     if (table === "app_access") return state.appAccess;
     if (table === "user_role") return state.userRoles;
     if (table === "role") return state.roles;
+    if (table === "activity") return state.activity;
     return [];
   };
 
@@ -54,12 +58,17 @@ function makeQuery(schema: string, table: string) {
   };
 
   const execute = () => {
-    state.ops.push({ op: mode, schema, table, payload, options, filters: { ...filters } });
+    state.ops.push({ op: mode, schema, table, payload, options, filters: { ...filters }, bearer });
     if (state.failOn && state.failOn.table === table && state.failOn.op === mode) {
-      return Promise.resolve({ data: null, error: { message: state.failOn.message } });
+      return Promise.resolve({ data: null, error: { code: state.failOn.code, message: state.failOn.message } });
     }
     if (mode === "select") {
       return Promise.resolve({ data: getRows().filter(matchRow), error: null });
+    }
+    if (mode === "insert") {
+      const incoming = payload as Record<string, unknown>;
+      getRows().push({ ...incoming });
+      return Promise.resolve({ data: incoming, error: null });
     }
     if (mode === "upsert") {
       const incoming = payload as Record<string, unknown>[];
@@ -85,8 +94,13 @@ function makeQuery(schema: string, table: string) {
 
   const chain = {
     select: () => {
-      if (mode !== "upsert" && mode !== "update") mode = "select";
+      if (mode !== "upsert" && mode !== "update" && mode !== "insert") mode = "select";
       return chain;
+    },
+    insert: (val: unknown) => {
+      mode = "insert";
+      payload = val;
+      return execute();
     },
     upsert: (vals: unknown, opts?: unknown) => {
       mode = "upsert";
@@ -131,11 +145,21 @@ function makeQuery(schema: string, table: string) {
 }
 
 vi.mock("./supabase-js.ts", () => ({
-  createClient: () => ({
-    schema: (schema: string) => ({
-      from: (table: string) => makeQuery(schema, table),
-    }),
-  }),
+  createClient: (_url: string, _key: string, opts?: { global?: { headers?: { Authorization?: string } } }) => {
+    const bearer = opts?.global?.headers?.Authorization;
+    return {
+      schema: (schema: string) => ({
+        from: (table: string) => makeQuery(schema, table, bearer),
+        rpc: (name: string, args: Record<string, unknown>) => {
+          state.ops.push({ op: "rpc", schema, table: name, payload: args, filters: {}, bearer });
+          if (state.rpcError) {
+            return Promise.resolve({ data: null, error: state.rpcError });
+          }
+          return Promise.resolve({ data: { ok: true }, error: null });
+        },
+      }),
+    };
+  },
 }));
 
 import { getUserAppAccess, listActiveAppsByAuthUserId, mapLegacyAppsToShared, mapSharedAppsToLegacy, setUserAppsByAuthUserId } from "./shared-app-access.ts";
@@ -164,8 +188,10 @@ beforeEach(() => {
   ];
   state.roles = [{ id: "r-admin", slug: "administrator" }, { id: "r-viewer", slug: "viewer" }];
   state.userRoles = [{ profile_id: "p-admin", role_id: "r-admin", revoked_at: null }];
+  state.activity = [];
   state.ops = [];
   state.failOn = null;
+  state.rpcError = null;
 });
 
 describe("shared-app-access mapping", () => {
@@ -201,7 +227,52 @@ describe("listActiveAppsByAuthUserId", () => {
 });
 
 describe("setUserAppsByAuthUserId", () => {
-  it("grants/unrevokes first, then soft-revokes removed apps, and maps system actor to null", async () => {
+  it("routes JWT callers through app.admin_set_user_app_access grant-first then revoke", async () => {
+    const res = await setUserAppsByAuthUserId("u-dam", ["styleguides"], "u-actor", "jwt-token");
+    expect(res).toEqual({ ok: true });
+
+    const directWrites = state.ops.filter((op) => op.table === "app_access" && op.op !== "select");
+    expect(directWrites).toHaveLength(0);
+
+    const rpcs = state.ops.filter((op) => op.op === "rpc");
+    expect(rpcs).toEqual([
+      expect.objectContaining({
+        schema: "app",
+        table: "admin_set_user_app_access",
+        bearer: "Bearer jwt-token",
+        payload: { p_profile_id: "p-dam", p_app: "sg", p_grant: true },
+      }),
+      expect.objectContaining({
+        schema: "app",
+        table: "admin_set_user_app_access",
+        bearer: "Bearer jwt-token",
+        payload: { p_profile_id: "p-dam", p_app: "dam", p_grant: false },
+      }),
+    ]);
+  });
+
+  it("denies legacy-only admins on both mutating and no-op calls with 403 and zero writes", async () => {
+    state.rpcError = { code: "42501", message: "admin: active administrator role required" };
+
+    const mutating = await setUserAppsByAuthUserId("u-dam", ["styleguides"], "u-actor", "legacy-jwt");
+    expect(mutating).toEqual({ ok: false, status: 403, error: "admin: active administrator role required" });
+
+    const noop = await setUserAppsByAuthUserId("u-dam", ["popdam"], "u-actor", "legacy-jwt");
+    expect(noop).toEqual({ ok: false, status: 403, error: "admin: active administrator role required" });
+
+    expect(state.ops.filter((op) => op.table === "app_access" && op.op !== "select")).toHaveLength(0);
+    expect(state.ops.filter((op) => op.op === "rpc")).toHaveLength(2);
+  });
+
+  it("requires a bearer token for JWT callers", async () => {
+    expect(await setUserAppsByAuthUserId("u-dam", ["styleguides"], "u-actor")).toEqual({
+      ok: false,
+      status: 401,
+      error: "Unauthorized",
+    });
+  });
+
+  it("for system callers grants/unrevokes first, soft-revokes removed apps, stores null actor, and logs app.activity", async () => {
     const res = await setUserAppsByAuthUserId("u-dam", ["styleguides"], "system");
     expect(res).toEqual({ ok: true });
 
@@ -216,10 +287,31 @@ describe("setUserAppsByAuthUserId", () => {
     const sgRow = state.appAccess.find((r) => r.profile_id === "p-dam" && r.app === "sg");
     expect(damRow?.revoked_at).toBeTruthy();
     expect(sgRow?.revoked_at).toBeNull();
+
+    expect(state.activity).toEqual([
+      expect.objectContaining({
+        target_schema: "app",
+        target_table: "app_access",
+        target_id: "p-dam",
+        action: "admin_grant_app_access",
+        actor_profile_id: null,
+        source_system: "popdam_admin_api",
+        payload: { profile_id: "p-dam", app: "sg", grant: true },
+      }),
+      expect.objectContaining({
+        target_schema: "app",
+        target_table: "app_access",
+        target_id: "p-dam",
+        action: "admin_revoke_app_access",
+        actor_profile_id: null,
+        source_system: "popdam_admin_api",
+        payload: { profile_id: "p-dam", app: "dam", grant: false },
+      }),
+    ]);
   });
 
   it("returns 404 when no app.profile exists for the target auth user", async () => {
-    expect(await setUserAppsByAuthUserId("u-missing", ["popdam"], "u-actor")).toEqual({
+    expect(await setUserAppsByAuthUserId("u-missing", ["popdam"], "system")).toEqual({
       ok: false,
       status: 404,
       error: "User profile not found",
@@ -228,12 +320,13 @@ describe("setUserAppsByAuthUserId", () => {
 
   it("stops before revoking if granting fails", async () => {
     state.failOn = { table: "app_access", op: "upsert", message: "boom" };
-    expect(await setUserAppsByAuthUserId("u-dam", ["styleguides"], "u-actor")).toEqual({
+    expect(await setUserAppsByAuthUserId("u-dam", ["styleguides"], "system")).toEqual({
       ok: false,
       status: 500,
       error: "boom",
     });
     expect(state.appAccess.find((r) => r.profile_id === "p-dam" && r.app === "dam")?.revoked_at).toBeNull();
+    expect(state.activity).toHaveLength(0);
   });
 });
 
