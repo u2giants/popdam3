@@ -150,6 +150,12 @@ describe("files follow ColdLion", () => {
     expect(byLicensing.writes[0].updates).not.toHaveProperty("property_id");
   });
 
+  it.each(["assets", "style_groups"] as const)("leaves out ColdLion items that are not current, for %s", (table) => {
+    // Before the one-row test: a current and a not-current row give the current answer, and a
+    // not-current row alone gives none, so nothing is written.
+    expect(followColdLionSql(null, table)).toMatch(/AND i\.is_current IS NOT FALSE\s+GROUP BY i\.style_number HAVING count\(\*\) = 1/);
+  });
+
   it("refuses a cursor that is not a file id", () => {
     expect(() => followColdLionSql("x' OR true --")).toThrow("UUID");
     expect(followColdLionSql(id(1))).toContain(`id > '${id(1)}'`);

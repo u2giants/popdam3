@@ -108,7 +108,8 @@ export async function fillMissingLicensing(body: Record<string, unknown>, db: Ty
  * Files keep the division and licensing they were given when they were read. ColdLion
  * corrects items later, so compare every file that has an item number with its item and
  * write what differs (popcre/shared-db#8411). A blank or doubtful ColdLion answer never
- * replaces a value, and an item listed more than once in ColdLion is left alone.
+ * replaces a value, and an item listed more than once in ColdLion is left alone. An item
+ * that is not current (plm.item_not_current, popcre/shared-db#7835) counts as not listed.
  * When the latest submission PDFs all name another Property that has a code, licensing is
  * held until licensing decides: such a PDF neither overrides ColdLion nor proves it wrong
  * (owner ruling 6.50). The nightly rebuild of Style Groups in shared-db uses the same test.
@@ -147,7 +148,7 @@ export function followColdLionSql(after: string | null, table: "assets" | "style
       ${table === "assets" ? files : UNLED_GROUPS}
     ), item AS MATERIALIZED (
       SELECT i.style_number, min(i.division_code) AS division_code, min(i.licensor_code) AS licensor_code, min(i.property_code) AS property_code
-      FROM api.plm_item_list i WHERE i.style_number = ANY (ARRAY(SELECT DISTINCT sku FROM page))
+      FROM api.plm_item_list i WHERE i.style_number = ANY (ARRAY(SELECT DISTINCT sku FROM page)) AND i.is_current IS NOT FALSE
       GROUP BY i.style_number HAVING count(*) = 1
     ), submitted AS (
       SELECT style_code, min(properties[1]) AS property_name FROM (

@@ -91,16 +91,18 @@ export type ColdLionItemInfo = { createdTime: string; divisionCode: string };
 const itemCache = new Map<string, ColdLionItemInfo | null>();
 
 /**
- * Creation date and division of one ColdLion item, or null when the mirror has
- * no such item. Throws on read failure so callers never mistake it for "new".
+ * First creation date and division of one ColdLion item, or null when the mirror has
+ * no such item. Only a current item gives a division (popcre/shared-db#7835).
+ * Throws on read failure so callers never mistake it for "new".
  */
 export async function getColdLionItemInfo(itemNo: string): Promise<ColdLionItemInfo | null> {
   const key = itemNo.toUpperCase();
   if (itemCache.has(key)) return itemCache.get(key)!;
   const rows = await readMirror<{ created_time: string | null; division_code: string | null }>(
-    `SELECT raw ->> 'createdTime' AS created_time, raw ->> 'divisionCode' AS division_code
-      FROM plm.item WHERE source_system = 'coldlion' AND upper(trim(item_number)) = '${safeCode(key, "item number")}'
-      ORDER BY raw ->> 'createdTime' LIMIT 1`,
+    `SELECT min(i.raw ->> 'createdTime') AS created_time,
+        (array_agg(i.raw ->> 'divisionCode' ORDER BY i.raw ->> 'createdTime') FILTER (WHERE nc.id IS NULL))[1] AS division_code
+      FROM plm.item i LEFT JOIN plm.item_not_current nc ON nc.id = i.id
+      WHERE i.source_system = 'coldlion' AND upper(trim(i.item_number)) = '${safeCode(key, "item number")}'`,
   );
   const hit = rows[0];
   const info = hit?.created_time ? { createdTime: String(hit.created_time), divisionCode: String(hit.division_code ?? "") } : null;
