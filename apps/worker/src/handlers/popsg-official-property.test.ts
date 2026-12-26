@@ -45,6 +45,14 @@ test("add keeps the folder's Property, replace takes its place, and both keep ot
   assert.ok(replace.some((tag) => tag.tag === "winter"));
 });
 
+test("replace leaves no matching filename Property for folder consensus", () => {
+  const tags = [folder("castle", "property", "filename")];
+  const official = [row("a", "Castle")];
+  assert.deepEqual(properties(applyOfficialProperties("a", tags, official, setting("replace"))), ["path:castle"]);
+  assert.deepEqual(properties(applyOfficialProperties("a", tags, official, setting("add"))),
+    ["filename:castle", "path:castle"]);
+});
+
 test("a file without an official Property keeps its folder Property in every mode", () => {
   for (const mode of ["off", "add", "replace"]) {
     assert.deepEqual(properties(applyOfficialProperties("a", [folder("castle")], [], setting(mode))), ["path:castle"]);
@@ -85,6 +93,19 @@ test("one call reads the batch: all files, or only the listed ones", async () =>
   await readOfficialProperties(["a", "b"], setting("replace", "listed", { Old: ["b"] }), client);
   await readOfficialProperties(["a"], setting("add", "listed", { Old: ["b"] }), client);
   assert.deepEqual(calls, [["a", "b"], ["b"]]);
+});
+
+test("listed lookup can cover only question 140 files while all listed files keep fallback protection", async () => {
+  const calls: unknown[] = [];
+  const client = rpcClient({ data: [], error: null }, calls);
+  const config = { mode: "replace", files: "listed", listed: { Old: ["a", "b"] } };
+  const s = parseOfficialPropertySetting({ ...config, lookupIds: ["a"] });
+  await readOfficialProperties(["a", "b", "c"], s, client);
+  await readOfficialProperties(["b"], s, client);
+  assert.deepEqual(calls, [["a"]]);
+  assert.deepEqual(properties(applyOfficialProperties("b", [], [], s)), ["path:old"]);
+  assert.deepEqual(properties(applyOfficialProperties("b", [folder("castle")], [], s)), ["path:castle"]);
+  assert.throws(() => parseOfficialPropertySetting({ ...config, lookupIds: ["c"] }), /not valid/);
 });
 
 test("a failed or cut-off lookup, or a wrong setting, fails the batch", async () => {
