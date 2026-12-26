@@ -511,6 +511,11 @@ Work issue: popcre/designflow-item-master#194. Built and running on the sandbox 
 - Clarifies the 2026-11-09..12 and 2026-11-27 assembled-description rules below: the actual Core Product Type continues to govern internal grouping/reporting, MG01–MG03 resolution, and U.S. Customs (HTS) classification, while on **licensed products** the Item Description's product-type slot uses the mapped contract-compliant licensor-compatible wording when an exception override exists, and otherwise uses the actual Core Product Type wording directly.
 - Connects this taxonomy to [`licensing-master-data.md`](licensing-master-data.md) (licensor contract compliance) and [`tariff-and-hts-classification.md`](tariff-and-hts-classification.md) (HTS classification continues reading the actual Core Product Type, never the licensor-facing wording).
 
+**Settled — owner ruling by Albert Hazan, 2026-12-26 (6:00 PM EST):**
+- **Second free-form detail field in the Description Builder:** in addition to the free-form artwork field, the Description Builder includes a second optional free-form field placed directly after the embellishment dropdown to capture a second embellishment or rare product detail that does not need a dropdown value. Albert's exact words:
+  > "i think we need a 2nd free-form field (in addition to the one for describing the artwork) right after embellishment dropdown in order to capture a detail that may not be in the dropdowns (a 2nd embellishment or some other rare detail that doesn't need a dropdown value)"
+- This supersedes the 2026-11-26 pick-list-only restriction that cleared typed free text from the extra embellishment slot.
+
 **Settled later (Albert, 2026-11-25 to 2026-11-27):**
 - Every item-creation path uses the builder, including the PDF item-sheet upload (2026-11-26); the signed-sheet exemption was withdrawn.
 - In a description the product type is one unbroken span and the artwork is one unbroken span; a type is never pieced together from two places (2026-11-25).
