@@ -6,6 +6,7 @@
  */
 
 import { err, json } from "./http.ts";
+import { logger } from "./logger.ts";
 import { serviceClient } from "./service-client.ts";
 export type { ServiceClient } from "./service-client.ts";
 
@@ -47,10 +48,7 @@ export async function withRetry<T>(
       return await fn();
     } catch (e) {
       if (!isTransientError(e) || attempt === maxAttempts) throw e;
-      const msg = ((e as Error)?.message || "").toLowerCase();
-      console.warn(
-        `withRetry [${label || "?"}] transient error (attempt ${attempt}/${maxAttempts}): ${msg.slice(0, 120)}`,
-      );
+      logger.warn("Retrying after a transient error", { label: label || "unknown", attempt, max_attempts: maxAttempts, error: e });
       await new Promise((r) => setTimeout(r, delayMs * attempt));
     }
   }

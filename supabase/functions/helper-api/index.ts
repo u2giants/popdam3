@@ -18,10 +18,13 @@
  * which is public by design, and the administrator-only force-discard.
  */
 
+import { logger } from "../_shared/logger.ts";
+import { setRequestAction } from "../_shared/request-context.ts";
 import { requireAdmin } from "../_shared/admin-auth.ts";
 import { requireDamCaller } from "../_shared/dam-gate.ts";
 import { okOrThrow, rowOrThrow } from "../_shared/db-result.ts";
 import { corsServe, err, json } from "../_shared/http.ts";
+import { readJsonObject } from "../_shared/request-error.ts";
 import { type Database, type TypedClient, typedServiceClient } from "../_shared/typed-client.ts";
 import { makeCompleteCheckin } from "./complete-checkin.ts";
 
@@ -81,7 +84,7 @@ async function handleRegisterDevice(req: Request): Promise<Response> {
   if (caller instanceof Response) return caller;
   const { userId } = caller;
 
-  const body = await req.json();
+  const body = await readJsonObject(req);
   const { device_name, device_os, helper_version, device_id } = body;
   if (!device_name || !device_os || !helper_version) {
     return err("Missing required fields: device_name, device_os, helper_version");
@@ -183,7 +186,7 @@ async function handleCreateToken(req: Request): Promise<Response> {
   if (caller instanceof Response) return caller;
   const { userId } = caller;
 
-  const body = await req.json();
+  const body = await readJsonObject(req);
   const { action, asset_id, checkout_id } = body;
 
   if (!action || !["checkout", "checkin", "open", "reveal", "discard"].includes(action)) {
@@ -251,7 +254,7 @@ async function handleStartCheckout(req: Request): Promise<Response> {
   if (caller instanceof Response) return caller;
   const { userId } = caller;
 
-  const body = await req.json();
+  const body = await readJsonObject(req);
   const { token, asset_id, device_id, helper_version, computer_id } = body;
   if (!token) return err("token required");
 
@@ -361,7 +364,7 @@ async function handleStartCheckout(req: Request): Promise<Response> {
     .from("helper_tokens")
     .update({ checkout_id: checkout.id })
     .eq("id", token);
-  if (linkErr) console.error(`[helper-api] token not linked to checkout ${checkout.id}: ${linkErr.message}`);
+  if (linkErr) logger.error("Helper token not linked to its checkout", { checkout_id: checkout.id, error: linkErr });
 
   return json({
     ok: true,
@@ -398,7 +401,7 @@ async function handlePrepareCheckin(req: Request): Promise<Response> {
   if (caller instanceof Response) return caller;
   const { userId } = caller;
 
-  const body = await req.json();
+  const body = await readJsonObject(req);
   const { checkout_id, snapshot_hash, snapshot_size } = body;
   if (!checkout_id) return err("checkout_id required");
 
@@ -478,7 +481,7 @@ async function handleRedrive(req: Request): Promise<Response> {
   if (caller instanceof Response) return caller;
   const { userId } = caller;
 
-  const body = await req.json();
+  const body = await readJsonObject(req);
   const { checkout_id } = body;
   if (!checkout_id) return err("checkout_id required");
 
@@ -532,7 +535,7 @@ async function handleRedriveComplete(req: Request): Promise<Response> {
   if (caller instanceof Response) return caller;
   const { userId } = caller;
 
-  const body = await req.json();
+  const body = await readJsonObject(req);
   const { checkout_id } = body;
   if (!checkout_id) return err("checkout_id required");
 
@@ -571,7 +574,7 @@ async function handleDiscard(req: Request): Promise<Response> {
   if (caller instanceof Response) return caller;
   const { userId } = caller;
 
-  const body = await req.json();
+  const body = await readJsonObject(req);
   const { checkout_id } = body;
   if (!checkout_id) return err("checkout_id required");
 
@@ -601,7 +604,7 @@ async function handleHeartbeat(req: Request): Promise<Response> {
   if (caller instanceof Response) return caller;
   const { userId } = caller;
 
-  const body = await req.json();
+  const body = await readJsonObject(req);
   // hydration_bytes_done / hydration_bytes_total are accepted for forward-compat
   // (Seafile hydration progress) but not persisted to dedicated columns yet.
   const { checkout_id, device_id, status } = body;
@@ -639,7 +642,7 @@ async function handleHeartbeat(req: Request): Promise<Response> {
       .update({ last_seen_at: new Date().toISOString() })
       .eq("id", device_id)
       .eq("user_id", userId);
-    if (seenErr) console.error(`[helper-api] last-seen time not saved: ${seenErr.message}`);
+    if (seenErr) logger.error("Helper device last-seen time not saved", { error: seenErr });
   }
 
   return json({ ok: true });
@@ -680,7 +683,7 @@ async function handleAdminForceDiscard(req: Request): Promise<Response> {
 
   const db = typedServiceClient();
 
-  const body = await req.json();
+  const body = await readJsonObject(req);
   const { checkout_id } = body;
   if (!checkout_id) return err("checkout_id required");
 
@@ -700,6 +703,7 @@ async function handleAdminForceDiscard(req: Request): Promise<Response> {
 async function route(req: Request): Promise<Response> {
   const url = new URL(req.url);
   const path = url.pathname.replace(/^\/helper-api/, "");
+  setRequestAction(path);
   const method = req.method;
 
   if (method === "POST" && path === "/register-device") return handleRegisterDevice(req);
@@ -718,11 +722,4 @@ async function route(req: Request): Promise<Response> {
   return err("Not found", 404);
 }
 
-corsServe(async (req: Request): Promise<Response> => {
-  try {
-    return await route(req);
-  } catch (e) {
-    console.error("helper-api error:", e);
-    return err(e instanceof Error ? e.message : "Internal server error", 500);
-  }
-});
+corsServe(route);
