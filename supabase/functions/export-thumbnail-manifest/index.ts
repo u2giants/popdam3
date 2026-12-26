@@ -26,32 +26,28 @@ async function authorizeAdmin(req: Request): Promise<boolean> {
 const COLUMNS = "id,relative_path,filename,quick_hash,thumbnail_url";
 
 corsServe(async (req) => {
-  try {
-    if (!(await authorizeAdmin(req))) {
-      return err("Unauthorized", 401);
-    }
-
-    const db = serviceClient();
-
-    const fetchPage: FetchManifestPage = async (afterId, limit) => {
-      let q = db
-        .from("assets")
-        .select(COLUMNS)
-        .not("thumbnail_url", "is", null)
-        .eq("is_deleted", false);
-      if (afterId !== null) q = q.gt("id", afterId);
-      const { data, error } = await q.order("id").limit(limit);
-      if (error) throw new Error(error.message);
-      return (data ?? []) as unknown as ManifestRow[];
-    };
-
-    return new Response(streamThumbnailManifest(fetchPage), {
-      headers: {
-        "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": `attachment; filename="thumbnail_manifest.csv"`,
-      },
-    });
-  } catch (e) {
-    return err(String(e), 500);
+  if (!(await authorizeAdmin(req))) {
+    return err("Unauthorized", 401);
   }
+
+  const db = serviceClient();
+
+  const fetchPage: FetchManifestPage = async (afterId, limit) => {
+    let q = db
+      .from("assets")
+      .select(COLUMNS)
+      .not("thumbnail_url", "is", null)
+      .eq("is_deleted", false);
+    if (afterId !== null) q = q.gt("id", afterId);
+    const { data, error } = await q.order("id").limit(limit);
+    if (error) throw new Error(error.message);
+    return (data ?? []) as unknown as ManifestRow[];
+  };
+
+  return new Response(streamThumbnailManifest(fetchPage), {
+    headers: {
+      "Content-Type": "text/csv; charset=utf-8",
+      "Content-Disposition": `attachment; filename="thumbnail_manifest.csv"`,
+    },
+  });
 });

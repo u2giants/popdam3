@@ -1,4 +1,5 @@
 import { ColdLionConfigError, getColdLionItemInfo, getMgLookup } from "./coldlion.ts";
+import { logger } from "./logger.ts";
 import { getMg02Desc, getMg03Desc } from "./mg-lookup.ts";
 import { getLegacyMgDesc, MG_REWORK_CUTOFF } from "./mg-legacy.ts";
 
@@ -118,7 +119,7 @@ async function isLegacyItem(sku: string, fileDate?: string | null): Promise<{ le
     info = await getColdLionItemInfo(sku);
   } catch (e) {
     if (e instanceof ColdLionConfigError) throw e;
-    console.warn(`ColdLion item mirror lookup failed for ${sku}:`, e);
+    logger.warn("ColdLion item mirror lookup failed", { error: e });
   }
   if (info) return { legacy: info.createdTime.slice(0, 10) < MG_REWORK_CUTOFF, division: info.divisionCode };
   return { legacy: !!fileDate && fileDate.slice(0, 10) < MG_REWORK_CUTOFF, division: null };
@@ -129,7 +130,7 @@ async function getMgLookupOrEmpty(mgTypeCode: string, divisionCode: string): Pro
     return await getMgLookup(mgTypeCode, divisionCode);
   } catch (e) {
     if (e instanceof ColdLionConfigError) throw e;
-    console.warn(`ColdLion MG mirror lookup unavailable for ${mgTypeCode}/${divisionCode}; names left unresolved:`, e instanceof Error ? e.message : e);
+    logger.warn("ColdLion MG mirror lookup unavailable; names left unresolved", { mg_type_code: mgTypeCode, division_code: divisionCode, error: e });
     return {};
   }
 }
