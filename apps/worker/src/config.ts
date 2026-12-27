@@ -1,6 +1,7 @@
 /**
  * Worker configuration — loaded from environment variables.
  */
+import { createEnvironmentReader } from "./env.js";
 
 function required(key: string): string {
   const v = process.env[key];
@@ -14,12 +15,28 @@ function optional(key: string, fallback: string): string {
   return (process.env[key] || "").trim() || fallback;
 }
 
-function optionalInt(key: string, fallback: number): number {
-  const raw = process.env[key];
-  if (!raw) return fallback;
-  const n = parseInt(raw, 10);
-  return isNaN(n) ? fallback : n;
+export function readWorkerSettings(env: NodeJS.ProcessEnv = process.env) {
+  const { intSetting, problems } = createEnvironmentReader(env);
+  const dayLimit = intSetting("WORKER_MAX_CONCURRENT_RUNS", 1, { min: 1, max: 4 });
+  const retryHours = Number(env.RICH_PDF_RETRY_AFTER_HOURS ?? 24);
+  const settings = {
+    pollIntervalMs: intSetting("WORKER_POLL_INTERVAL_MS", 1_000, { min: 1, max: 300_000 }),
+    maxConcurrentRuns: dayLimit,
+    // From 10 PM to 5 AM New York time. An unset limit follows the day limit.
+    maxConcurrentRunsOffHours: intSetting("WORKER_MAX_CONCURRENT_RUNS_OFF_HOURS", dayLimit, { min: 1, max: 20 }),
+    aiBatchConcurrency: intSetting("AI_BATCH_CONCURRENCY", 50, { min: 1, max: 200 }),
+    aiBatchSize: intSetting("AI_BATCH_SIZE", 50, { min: 1, max: 1_000 }),
+    richPdfRetryAfterHours: Number.isFinite(retryHours) && retryHours > 0 ? retryHours : 24,
+    richPdfMetaBatchSize: intSetting("RICH_PDF_META_BATCH_SIZE", 20, { min: 1, max: 1_000 }),
+    richPdfBatchSize: intSetting("RICH_PDF_BATCH_SIZE", 1_000, { min: 1, max: 10_000 }),
+    metaContributorConcurrency: intSetting("META_CONTRIBUTOR_CONCURRENCY", 2, { min: 1, max: 32 }),
+    zaiCodingConcurrency: intSetting("ZAI_CODING_CONCURRENCY", 6, { min: 0, max: 32 }),
+  };
+  return { settings, problems };
 }
+
+const { settings, problems } = readWorkerSettings();
+export const startupSettingProblems = problems;
 
 export const config = {
   supabaseUrl: required("SUPABASE_URL"),
@@ -41,22 +58,9 @@ export const config = {
   // SubQ, Straitly and Z.ai Coding keys come only from the POP Admin Portal
   // central store (see provider-api-key.ts); DeepSeek models run via OpenRouter.
 
-  // How often to poll Supabase for pending operations (ms).
-  // 1s gives near-instant responsiveness without significant DB load.
-  pollIntervalMs: optionalInt("WORKER_POLL_INTERVAL_MS", 1_000),
-
-  // How many jobs may have a turn at the same time. 1: one after another.
-  // Lanes and conflicts still decide which jobs may run together.
-  maxConcurrentRuns: Math.max(1, optionalInt("WORKER_MAX_CONCURRENT_RUNS", 1)),
-  // The same from 10 PM to 5 AM New York time (concurrent-run-limit.ts). Not set: the limit above.
-  maxConcurrentRunsOffHours: Math.max(1, optionalInt("WORKER_MAX_CONCURRENT_RUNS_OFF_HOURS", optionalInt("WORKER_MAX_CONCURRENT_RUNS", 1))),
-
-  // Parallel AI calls per AI tagging batch.
-  // With the persistent worker (no 45s timeout) we can sustain high concurrency.
-  aiBatchConcurrency: optionalInt("AI_BATCH_CONCURRENCY", 50),
-
-  // Assets fetched per AI tagging batch
-  aiBatchSize: optionalInt("AI_BATCH_SIZE", 50),
+  ...settings,
+  // This retired flag is checked on demand for the warning only.
+  get zaiCodingOnly() { return process.env.ZAI_CODING_ONLY ?? ""; },
 
   // apps/text-embed (SigLIP2 text tower) endpoint and shared secret. The
   // database-managed values (admin_config.TEXT_EMBED_URL / _KEY) are
