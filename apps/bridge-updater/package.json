@@ -1,0 +1,12 @@
+{
+  "name": "popdam-bridge-updater",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Updates the PopDAM bridge container on request. The only PopDAM program on the NAS with the Docker socket; it never opens a design file.",
+  "type": "module",
+  "scripts": {
+    "typecheck": "node ../bridge-agent/node_modules/typescript/bin/tsc -p .",
+    "test": "node --test \"src/*.test.ts\"",
+    "start": "node src/index.ts"
+  }
+}

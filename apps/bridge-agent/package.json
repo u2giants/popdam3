@@ -1,6 +1,6 @@
 {
   "name": "popdam-bridge-agent",
-  "version": "1.17.24",
+  "version": "1.17.25",
   "description": "PopDAM Bridge Agent — NAS scanner, thumbnail generator, and cloud sync worker",
   "type": "module",
   "main": "dist/index.js",

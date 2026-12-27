@@ -1,6 +1,6 @@
 /** Issue 2188: what the real Windows agent program does after an uncaught exception and after a rejected promise. */
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -46,4 +46,24 @@ test("a rejected promise is survived; an uncaught exception is logged and restar
   assert.equal(await exited, 77);
   await closed;
   assert.equal(output.split("\n").filter((line) => line.includes('"error":"test fault"')).length, 1, "one handler, one log line");
+});
+
+/** Issue 2111: the several-databases mode is gone. The test above covers a normal start. */
+test("an agent with TENANTS set says so and stops", { timeout: 60_000 }, (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "popdam-tenants-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const run = spawnSync(process.execPath, ["--import", "tsx", "--import", PRELOAD, join(__dirname, "index.ts")], {
+    cwd: join(__dirname, ".."),
+    encoding: "utf8",
+    timeout: 50_000,
+    env: {
+      PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, TEMP: folder, TMP: folder, TMPDIR: folder,
+      POPDAM_DATA_FILE: join(folder, "agent-config.json"), ProgramData: folder, POPDAM_SERVER_URL: "", SUPABASE_URL: "",
+      TENANTS: '[{"name":"one","server_url":"http://127.0.0.1:1"}]',
+    },
+  });
+  const output = run.stdout + run.stderr;
+  assert.equal(run.status, 1, output);
+  assert.match(output, /This agent no longer supports TENANTS/);
+  assert.ok(!output.includes("main() failed"), "it does not start as something else");
 });
