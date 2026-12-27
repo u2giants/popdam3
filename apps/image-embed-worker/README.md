@@ -170,6 +170,13 @@ another environment there slows the running worker.
    opens an alert issue when the heartbeat goes stale
    (`public.image_embed_status().workers_fresh`).
 
+   **Loading a new version (#2600).** `Stop-ScheduledTask` does not end the
+   running Python processes, and a normal `Stop-Process` is refused: ending them
+   needs an administrator window. Until they end they hold `service.log` open,
+   so the task cannot start the new version beside them. Match the process by ID
+   and start time, end it, then start the task. Confirm that `service.log` shows
+   `process_priority` with `"now": "normal"`, then `service_start`.
+
    `run_service.cmd` (create alongside the script):
 
    ```bat
