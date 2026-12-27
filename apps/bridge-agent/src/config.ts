@@ -6,6 +6,7 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { createEnvironmentReader } from "./common/env.js";
 
 // ── Load persisted agent key from data volume ──
 // POPDAM_DATA_FILE names the file; otherwise agent-config.json in POPDAM_DATA_DIR
@@ -38,12 +39,24 @@ function optional(key: string, fallback: string): string {
   return (process.env[key] || "").trim() || fallback;
 }
 
-function optionalInt(key: string, fallback: number): number {
-  const raw = process.env[key];
-  if (!raw) return fallback;
-  const n = parseInt(raw, 10);
-  return isNaN(n) ? fallback : n;
+export function readBridgeSettings(env: NodeJS.ProcessEnv = process.env) {
+  const { intSetting, problems } = createEnvironmentReader(env);
+  const rawMinutes = env.HEARTBEAT_WATCHDOG_MINUTES?.trim();
+  const minutes = rawMinutes ? Number(rawMinutes) : 10;
+  const validMinutes = Number.isFinite(minutes) && minutes >= 10;
+  if (!validMinutes) problems.push("HEARTBEAT_WATCHDOG_MINUTES must be a finite number of at least 10 minutes; using its default");
+  return {
+    settings: {
+      thumbConcurrency: intSetting("THUMB_CONCURRENCY", 0, { min: 0, max: 32 }),
+      ingestBatchSize: intSetting("INGEST_BATCH_SIZE", 0, { min: 0, max: 2000 }),
+      heartbeatWatchdogMinutes: validMinutes ? minutes : 10,
+    },
+    problems,
+  };
 }
+
+const { settings, problems } = readBridgeSettings();
+export const startupSettingProblems = problems;
 
 const LEGACY_OHIO_SUPABASE_URL = "https://ryltkzzernhwnojzouyb.supabase.co";
 const VIRGINIA_SUPABASE_URL = "https://qsllyeztdwjgirsysgai.supabase.co";
@@ -86,8 +99,15 @@ export const config = {
     .filter(Boolean),
 
   // Performance
-  thumbConcurrency: optionalInt("THUMB_CONCURRENCY", 0),
-  ingestBatchSize: optionalInt("INGEST_BATCH_SIZE", 0),
+  thumbConcurrency: settings.thumbConcurrency,
+  ingestBatchSize: settings.ingestBatchSize,
+  heartbeatWatchdogMinutes: settings.heartbeatWatchdogMinutes,
+  buildShaFallback: process.env.POPDAM_BUILD_SHA || "unknown",
+  imageTagFallback: process.env.POPDAM_IMAGE_TAG || "unknown",
+  nasFileActivityFallback: {
+    url: optional("NAS_FILE_ACTIVITY_URL", ""),
+    token: optional("NAS_FILE_ACTIVITY_TOKEN", ""),
+  },
 
   // Folder shared with the updater container; empty when the Compose file has none (#2039)
   updaterDir: optional("POPDAM_UPDATER_DIR", ""),
