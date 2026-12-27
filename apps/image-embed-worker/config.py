@@ -37,6 +37,11 @@ INDEX_POLL_S = 5.0     # index lane claim cadence
 INDEX_LEASE_S = 300    # index job lease
 INDEX_CLAIM_BATCH = 32  # index jobs claimed per cycle (DB clamps to 64)
 INFERENCE_BATCH = 8    # images per model forward when draining index claims
+# Fair lane shares (#2600): the *_CLAIM_BATCH values are the most a lane claims.
+# Each lane's next claim is sized from its last pace to fit this budget, never
+# below the minimum, so a slow period shortens every lane's round alike.
+LANE_ROUND_BUDGET_S = 20.0
+LANE_BATCH_MIN = 8
 ENABLE_RECHECK_S = 5.0  # how often to re-read dam.image_embed_enabled()
 
 # ---------------------------------------------------------------------------
@@ -62,11 +67,7 @@ SEARCH_CLAIM_BATCH = 64                 # docs claimed per cycle (DB clamps to 1
 SEARCH_INFERENCE_BATCH = 32             # images per SigLIP2 forward
 SEARCH_DOC_MODEL_STAMP = "google/siglip2-base-patch16-naflex"
 SEARCH_LANE_ERROR_COOLDOWN_S = 600      # after a lane error, pause the lane before retrying
-# Size each SG claim to fit this round budget, from the last round's seconds per
-# document, so slow writes shrink it and DAM still gets its turn between rounds.
-SG_SEARCH_CLAIM_BATCH = 1
-SG_SEARCH_CLAIM_BATCH_MAX = 32
-SG_SEARCH_ROUND_BUDGET_S = 20.0
+SG_SEARCH_CLAIM_BATCH = 32              # PopSG docs claimed per cycle
 SG_SEARCH_POLL_S = 1.0                  # PopSG lane cadence while work exists; the GPU sets throughput
 SG_SEARCH_IDLE_POLL_S = 30.0            # cadence after an empty claim (each one costs the database ~15 ms, #804)
 

@@ -65,6 +65,18 @@ describe("report-client-error", () => {
     expect((await state.handler(new Request("https://example.invalid/"))).status).toBe(405);
   });
 
+  it("removes queries and fragments from relative addresses", async () => {
+    await send(JSON.stringify({ message: "failed at /library#private", path: "/library?q=private", stack: "at (/app.js?q=a:b:10:5)" }));
+    expect(logged().path).toBe("/library");
+    expect(logged().message).toBe("failed at /library");
+    expect(logged().stack).toBe("at (/app.js:10:5)");
+  });
+
+  it("masks single-quoted details without treating contractions as quotes", async () => {
+    await send(JSON.stringify({ message: "can't parse 'private value' or 'unfinished" }));
+    expect(logged().message).toBe("can't parse '<hidden>' or '<hidden>'");
+  });
+
   it("masks addresses, tokens, queries and quoted text, and cuts long text", async () => {
     await send(JSON.stringify({
       message: 'no user jane.doe@example.com for "blue dragon" and eyJhbGciOi.eyJzdWIi.sig-1 "unclosed secret',

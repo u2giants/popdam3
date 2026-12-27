@@ -23,12 +23,12 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Write down today's update behaviour | ⬜ open | lead-only | none yet |
-| 2 | Build the updater | ⬜ open | lead-only | none yet |
-| 3 | Switch the bridge to the updater | ⬜ open | lead-only | none yet |
-| 4 | Lower the bridge's rights | ⬜ open | lead-only | none yet |
-| 5 | Run the embedding service as an ordinary user | ⬜ open | helper-ok | none yet |
-| 6 | Check build downloads | ⬜ open | helper-ok | none yet |
+| 1 | Write down today's update behaviour | ✅ done | lead-only | 8 tests of the unchanged code, now in `self-update.test.ts`; [PR 2638](https://github.com/u2giants/popdam3/pull/2638) |
+| 2 | Build the updater | 🟨 built and proved with real Docker, not merged | lead-only | [PR 2642](https://github.com/u2giants/popdam3/pull/2642); [real-Docker run](https://github.com/u2giants/popdam3/actions/runs/52031295378) |
+| 3 | Switch the bridge to the updater | 🟨 built, not installed | lead-only | 1.17.26 in [PR 2638](https://github.com/u2giants/popdam3/pull/2638), then 1.17.27 without a Docker client; folder markers also had a Docker fallback, which 1.17.27 removes |
+| 4 | Lower the bridge's rights | 🟨 built, not checked on the NAS share | lead-only | Stays root, because staff files have mixed owners; keeps only CHOWN, DAC_OVERRIDE, FOWNER and FSETID. Same owner and rights in the [real-Docker run](https://github.com/u2giants/popdam3/actions/runs/52031295378) |
+| 5 | Run the embedding service as an ordinary user | 🟨 built, not deployed | helper-ok | [PR 2644](https://github.com/u2giants/popdam3/pull/2644); [trial build](https://github.com/u2giants/popdam3/actions/runs/52031418513) |
+| 6 | Check build downloads | 🟨 built, not merged | helper-ok | Docker client and Compose come from images pinned by digest, not from downloads; [PR 2642](https://github.com/u2giants/popdam3/pull/2642) |
 | 7 | Prove it live | ⬜ open | lead-only | none yet |
 
 ## 1. The goal

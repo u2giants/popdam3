@@ -361,6 +361,16 @@ These bit the CRM production cutover (2026-06-21). PM/PIM will hit the same ones
   ... to authenticated` alongside its policy; see
   `20260715220500_grant_crm_write_dml_to_authenticated.sql` and
   `docs/app-migration-notes/popcrm-web-20260716.md`.
+- **Add a policy only where row security is on (issue #8171).** Postgres ignores a policy
+  while `relrowsecurity` is off; the grant alone gives the access. The `dflow_prod` tables
+  have row security off by design, because their services sign in with their own logins. So
+  a read for Oracle or any other login there is only `grant select (<columns>)`: never add
+  a policy, and never switch row security on to make one work. Check first:
+  `select relrowsecurity from pg_class where oid = '<schema>."<table>"'::regclass;`. If it
+  is on, the login needs both the grant and a policy. Do not copy the policy from the older
+  Oracle read migrations (`20261225172445`, `20261225172447`, `20261225193804`,
+  `20261226163600`, `20261226165710`); `20261226233948` removed those. The advisory step
+  "Look for access rules with no effect" in the database contract tests warns about a new one.
 - **Admin-only read RPCs cannot be live-proven with the read-only role (#3947, #4081,
   2026-10-08).** `api.db_data_admin_*` list functions refuse the read-only inspection role.
   The working proof method: one production transaction, `set local role authenticated` with

@@ -32,9 +32,23 @@ describe("bridge deployment safety", () => {
     expect(entrypoint).toContain("No Compose file found; self-update stopped without replacing the running container");
   });
 
-  it("keeps the Compose definition visible to the fail-safe updater", () => {
-    const compose = read("deploy/synology/docker-compose.yml");
-    expect(compose).toContain("POPDAM_COMPOSE_PATH: /app/compose/docker-compose.yml");
-    expect(compose).toContain("/volume1/docker/popdam:/app/compose:ro");
+  it("bridge image has no docker client or socket mount", () => {
+    const [bridge, updater] = read("deploy/synology/docker-compose.yml").split(/^ {2}bridge-updater:$/m);
+    expect(bridge).not.toMatch(/docker\.sock|privileged:|SYS_ADMIN/);
+    expect(bridge).toContain("POPDAM_UPDATER_DIR: /updater");
+    expect(bridge).toContain("cap_drop: [ALL]");
+    expect(updater).toContain("/var/run/docker.sock:/var/run/docker.sock");
+    expect(updater).toContain("/volume1/docker/popdam:/project:ro");
+    // The updater sees neither the designs nor the network, and each side can only read the other one.
+    expect(updater).not.toMatch(/\/volume1\/(mac|styleguides)/);
+    expect(updater).toContain("network_mode: none");
+    expect(bridge).toContain("update-status:/updater/status:ro");
+    expect(updater).toContain("update-request:/request:ro");
+  });
+
+  it("names every image of the updater by its content", () => {
+    const images = read("apps/bridge-updater/Dockerfile").match(/^FROM .*$/gm) ?? [];
+    expect(images).toHaveLength(3);
+    for (const image of images) expect(image).toMatch(/@sha256:[0-9a-f]{64}( AS |$)/);
   });
 });
