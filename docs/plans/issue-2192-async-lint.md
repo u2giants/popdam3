@@ -79,6 +79,7 @@ On December 24, 2026 the owner asked for a review of this repository against cur
 - `useAuth.tsx`: if that first call failed, the loading spinner could stay. This is from reading and was not reproduced.
 - The trial covered non-test files. The website's first count may include a few copied files, so count again in step 2.
 - The December 27, 2026 baseline from the five advisory rules was 84 website, 4 worker, 3 bridge agent and 30 Windows agent warnings. The fixture confirmed a forgotten promise is reported and a regular query invalidation is allowed.
+- The website follow-up reduced the count from 84 to 69 warnings, with zero errors. It preserves query failure details, handles subscription cleanup errors, and replaces the deprecated agent-status query method. The remaining website warnings are advisory.
 
 ## 7. Approaches considered and rejected
 
