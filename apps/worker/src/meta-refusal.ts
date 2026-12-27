@@ -145,7 +145,7 @@ export async function callAlongTaggingRoute<T>(
  * is the caller's. The key argument is ignored: this picks the key itself.
  */
 export async function metaRoutedCompletion(_apiKey: string, request: ChatCompletionRequest, timeoutMs?: number): Promise<ChatCompletionResult> {
-  let refusal: unknown;
+  let refusal: Error | undefined;
   for (const id of META_KEY_IDS) {
     if (isRefused(id, Date.now())) continue;
     const key = await getSharedPopdamKey(id);
@@ -154,7 +154,9 @@ export async function metaRoutedCompletion(_apiKey: string, request: ChatComplet
       return await withMetaRefusalNoted(key, () => metaChatCompletion(key, request, timeoutMs));
     } catch (error) {
       if (!isMetaAccountRefusal(error)) throw error;
-      refusal = error;
+      refusal = error instanceof Error
+        ? error
+        : Object.assign(new Error("Meta account refused", { cause: error }), error);
     }
   }
   const twin = openRouterTwin(request.model);

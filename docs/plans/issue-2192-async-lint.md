@@ -22,8 +22,8 @@ A fresh session starts at the first open row.
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
 | 1 | Fix the slips people can see | ✅ live | helper-ok | [#2684](https://github.com/u2giants/popdam3/pull/2684), [live proof](https://github.com/u2giants/popdam3/issues/2192#issuecomment-8126235297). |
-| 2 | Turn on the rules | 🟨 verified locally | lead-only | Basic lint took 15.1 s. The separate advisory pass took 26.6 s including its fixture. It reported 121 warnings and zero errors. |
-| 3 | Clear the findings that matter | ⬜ open | lead-only | none yet |
+| 2 | Turn on the rules | ✅ active in CI | lead-only | [#2695](https://github.com/u2giants/popdam3/pull/2695) passed [CI](https://github.com/u2giants/popdam3/actions/runs/52146047677) with 121 warnings and zero errors. Basic lint took 15.1 s locally. The separate pass took 26.6 s including the fixture. |
+| 3 | Clear the findings that matter | 🟨 in progress | lead-only | Worker changes report zero warnings and pass 1,373 worker tests locally. |
 | 4 | Prove it live | 🟨 behavior verified | lead-only | PopDAM and PopSG served the merged revision. Copy refusal and success and the installer test passed. Screenshot attachment is blocked. |
 
 - [ ] live proof
