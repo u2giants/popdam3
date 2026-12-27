@@ -6,6 +6,7 @@
  */
 
 import { logger } from "./common/logger.js";
+import { config } from "./config";
 import { ensureNasMapped } from "./nas-mapper";
 
 // ── Types ───────────────────────────────────────────────────────
@@ -43,7 +44,7 @@ export async function runPreflight(opts: {
 
   // Optional tool availability info (not required for health)
   const { existsSync } = await import("node:fs");
-  const inkscapePath = process.env.INKSCAPE_PATH || "C:\\Program Files\\Inkscape\\bin\\inkscape.exe";
+  const inkscapePath = config.inkscapePath || "C:\\Program Files\\Inkscape\\bin\\inkscape.exe";
   const inkscapeAvailable = existsSync(inkscapePath);
   if (inkscapeAvailable) {
     logger.info("  ✓ Inkscape available for AI fallback rendering");

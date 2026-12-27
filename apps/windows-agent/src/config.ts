@@ -18,6 +18,7 @@ console.log("[config] POPDAM_PAIRING_CODE loaded:", !!process.env.POPDAM_PAIRING
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { readInstalledRuntimeId } from "./runtime-id";
+import { createEnvironmentReader } from "./common/env.js";
 
 // ── Persistent config paths ──
 // POPDAM_DATA_FILE names the file; otherwise the default below.
@@ -79,12 +80,19 @@ function optional(key: string, fallback: string): string {
   return (process.env[key] || "").trim() || fallback;
 }
 
-function optionalInt(key: string, fallback: number): number {
-  const raw = process.env[key];
-  if (!raw) return fallback;
-  const n = parseInt(raw, 10);
-  return isNaN(n) ? fallback : n;
+export function readWindowsSettings(env: NodeJS.ProcessEnv = process.env) {
+  const { intSetting, problems } = createEnvironmentReader(env);
+  return {
+    settings: {
+      renderConcurrency: intSetting("RENDER_CONCURRENCY", 6, { min: 1, max: 32 }),
+      pollIntervalMs: intSetting("POLL_INTERVAL_MS", 3_000, { min: 1, max: 300_000 }),
+    },
+    problems,
+  };
 }
+
+const { settings, problems } = readWindowsSettings();
+export const startupSettingProblems = problems;
 
 const LEGACY_OHIO_SUPABASE_URL = "https://ryltkzzernhwnojzouyb.supabase.co";
 const VIRGINIA_SUPABASE_URL = "https://qsllyeztdwjgirsysgai.supabase.co";
@@ -120,8 +128,16 @@ export const config = {
   nasMountPath: optional("NAS_MOUNT_PATH", ""),
 
   // Concurrency + Polling
-  renderConcurrency: optionalInt("RENDER_CONCURRENCY", 6),
-  pollIntervalMs: optionalInt("POLL_INTERVAL_MS", 3_000),
+  renderConcurrency: settings.renderConcurrency,
+  pollIntervalMs: settings.pollIntervalMs,
+
+  // Read tool overrides when each caller needs them, preserving its own fallback rules.
+  get illustratorPath() { return process.env.ILLUSTRATOR_PATH; },
+  get ghostscriptPath() { return process.env.GS_PATH; },
+  get imagemagickPath() { return process.env.IM_PATH; },
+  get inkscapePath() { return process.env.INKSCAPE_PATH; },
+  get popplerPath() { return process.env.POPPLER_PATH; },
+  get psdToolsPython() { return process.env.PSD_TOOLS_PYTHON; },
 
   // Persistent config paths
   agentConfigPath: AGENT_CONFIG_PATH,

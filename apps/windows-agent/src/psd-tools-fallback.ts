@@ -9,6 +9,7 @@
  * installed. Without it the fallback is off and the failure is reported as before.
  */
 import { execFile } from "node:child_process";
+import { config } from "./config";
 import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
@@ -36,7 +37,7 @@ export const PSD_TOOLS_SCRIPT = [
 
 /** Returns the configured Python executable, or null when the fallback is off. */
 export function psdToolsPython(): string | null {
-  const p = (process.env.PSD_TOOLS_PYTHON || "").trim();
+  const p = (config.psdToolsPython || "").trim();
   return p.length > 0 ? p : null;
 }
 

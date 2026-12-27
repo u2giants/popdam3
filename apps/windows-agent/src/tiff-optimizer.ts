@@ -10,6 +10,7 @@ import { existsSync } from "node:fs";
 import { execFile, execFileSync } from "node:child_process";
 import { promisify } from "node:util";
 import { logger } from "./common/logger.js";
+import { config } from "./config";
 import { shouldSkipFolder, shouldSkipPath } from "@popdam/path-filters";
 
 // Print files can carry any number of spot-colour channels. The library refuses more
@@ -39,7 +40,7 @@ const execFileAsync = promisify(execFile);
 // ── ImageMagick discovery ───────────────────────────────────────
 
 function findImageMagick(): string | null {
-  if (process.env.IM_PATH) return process.env.IM_PATH;
+  if (config.imagemagickPath) return config.imagemagickPath;
 
   const candidates = [
     "C:\\Program Files\\ImageMagick-7.1.2-Q16-HDRI\\magick.exe",

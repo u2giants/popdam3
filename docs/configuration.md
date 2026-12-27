@@ -182,6 +182,42 @@ Key secrets: `BREVO_API_KEY` (email invites), `OPENROUTER_API_KEY` (AI models), 
 
 ---
 
+## Windows Agent (`apps/windows-agent`) runtime
+
+The agent loads its environment at startup. Invalid integer settings use the listed default and are reported at startup. Blank settings use the default. Cloud configuration received by heartbeat can update rendering and NAS settings at runtime.
+
+| Var | Purpose |
+|-----|---------|
+| `POPDAM_SERVER_URL` | Preferred server URL. Falls back to `SUPABASE_URL`. |
+| `SUPABASE_URL` | Fallback server URL. One server URL is required to start. |
+| `AGENT_KEY` | Agent authentication key. Default blank; a persisted key may be loaded. |
+| `AGENT_NAME` | Agent name. Default `windows-render-agent`. |
+| `POPDAM_PAIRING_CODE` | One-time pairing code. Falls back to `PAIRING_CODE`, then `BOOTSTRAP_TOKEN`, then blank. |
+| `PAIRING_CODE` | First pairing code fallback. Default blank. |
+| `BOOTSTRAP_TOKEN` | Second pairing code fallback. Default blank. |
+| `DO_SPACES_KEY` | Spaces access key. Default blank; heartbeat can supply it. |
+| `DO_SPACES_SECRET` | Spaces secret. Default blank; heartbeat can supply it. |
+| `DO_SPACES_BUCKET` | Spaces bucket. Default `popdam`; heartbeat can supply it. |
+| `DO_SPACES_REGION` | Spaces region. Default `nyc3`; heartbeat can supply it. |
+| `DO_SPACES_ENDPOINT` | Spaces endpoint. Default `https://nyc3.digitaloceanspaces.com`; heartbeat can supply it. |
+| `NAS_HOST` | NAS host. Default blank; heartbeat can supply it. |
+| `NAS_SHARE` | NAS share. Default blank; heartbeat can supply it. |
+| `NAS_MOUNT_PATH` | NAS mount path. Default blank; heartbeat can supply it. |
+| `RENDER_CONCURRENCY` | Concurrent render jobs. Default 6, range 1–32. The server can update this limit. |
+| `POLL_INTERVAL_MS` | Poll interval in milliseconds. Default 3,000, range 1–300,000. |
+| `ILLUSTRATOR_PATH` | Optional Illustrator executable override. Default unset. |
+| `GS_PATH` | Optional Ghostscript executable override. Default unset. |
+| `IM_PATH` | Optional ImageMagick executable override. Default unset. |
+| `INKSCAPE_PATH` | Optional Inkscape executable override. Default unset. |
+| `POPPLER_PATH` | Optional Poppler executable or directory override. Default unset. |
+| `PSD_TOOLS_PYTHON` | Optional Python executable for the PSD fallback. Default blank disables it. Whitespace is trimmed. |
+| `POPDAM_DATA_FILE` | Optional persisted agent configuration file override. Default is the PopDAM directory under Windows application data. |
+| `_SAVED_AGENT_ID` | Internal value loaded from persisted pairing data. Default blank. |
+
+Tool overrides are read on demand. Windows owns `ProgramData`, `LOCALAPPDATA` and `USERPROFILE`. The shared logger reads `LOG_LEVEL`. Indra provisioning and OCR use `INDRA_OCR_PYTHON` and `INDRA_OCR_MODEL_DIR` at runtime. The updater reads `POPDAM_LAUNCHER`, `POPDAM_PREVIOUS_VERSION` and `POPDAM_ROLLBACK_DIST`. The maintenance controller passes `POPDAM_LEASE_ROOT`, `POPDAM_LEASE_JSON` and `POPDAM_LEASE_ACTION` to its child process. `TENANTS` is checked only to refuse the retired configuration. Build identity comes from the installed package and runtime. Test settings stay with their tests.
+
+---
+
 ## Bridge Agent (`apps/bridge-agent`)
 
 Configuration comes from the agent's `admin_config` entries (fetched from Supabase on startup via heartbeat) and from environment variables set in the Synology Docker Compose file.
