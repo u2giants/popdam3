@@ -1,16 +1,18 @@
 /**
  * Issue 2039: what the remote update does and reports, seen from outside the program.
  * The real agent runs against a stand-in server; its `docker` calls are answered here.
- * Written against the updater of 1.17.24, before any change to it.
+ * The first part was written against 1.17.24, before any change to the update code. The second
+ * part expects the same reports when the separate updater container does the work.
  */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
+import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, test, type TestContext } from "node:test";
+import { createUpdater } from "../../bridge-updater/src/updater.ts";
 
 const IMAGE = "ghcr.io/u2giants/popdam-bridge:stable";
 const PATH_FILTERS = new URL("../../../packages/path-filters/index.ts", import.meta.url).href;
@@ -48,6 +50,7 @@ type Answers = Array<[start: string, stdout: string | null]>;
 async function runAgent(t: TestContext, command: "check_update" | "apply_update", answers: Answers, options: {
   folder: string;
   until: (seen: { reports: Report[]; docker: string[][] }) => boolean;
+  updaterDir?: string;
 }) {
   const reports: Report[] = [];
   const docker: string[][] = [];
@@ -69,7 +72,7 @@ async function runAgent(t: TestContext, command: "check_update" | "apply_update"
       PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, TEMP: options.folder, TMP: options.folder, TMPDIR: options.folder,
       POPDAM_SERVER_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, AGENT_KEY: "test",
       POPDAM_DATA_FILE: join(options.folder, "agent-config.json"), SCAN_ROOTS: options.folder, NAS_CONTAINER_MOUNT_ROOT: options.folder,
-      TEST_DOCKER: JSON.stringify(answers),
+      TEST_DOCKER: JSON.stringify(answers), ...(options.updaterDir && { POPDAM_UPDATER_DIR: options.updaterDir }),
     },
     stdio: ["ignore", "pipe", "pipe", "ipc"],
   });
@@ -182,4 +185,87 @@ describe("remote update with the Docker socket in the bridge", { concurrency: 4 
       assert.ok(!docker.some(([verb]) => ["rm", "stop", "rename", "kill"].includes(verb)), "the running bridge is not touched");
     });
   }
+});
+
+describe("remote update through the updater container", { concurrency: 4 }, () => {
+  /** The real updater program with a stand-in Docker, in a loop like its own. `fail` is the docker verb that goes wrong. */
+  function startUpdater(t: TestContext, folder: string, options: { fail?: string; latest?: string } = {}) {
+    const updaterDir = `${folder}/updater`;
+    for (const part of ["request", "status"]) mkdirSync(`${updaterDir}/${part}`, { recursive: true });
+    const calls: string[][] = [];
+    const labels = composeLabels(folder);
+    const updater = createUpdater({
+      requestFile: `${updaterDir}/request/request.json`, statusFile: `${updaterDir}/status/status.json`,
+      projectDir: folder, bridge: "popdam-bridge", self: "updater", log: () => {},
+      docker: async (args) => {
+        calls.push(args);
+        if (args[0] === options.fail) throw new Error(`Command failed: docker ${args[0]} (test)`);
+        if (args[0] !== "inspect") return "";
+        if (args[3] === "{{json .}}") return JSON.stringify({ Id: "abc", Image: "sha256:updater", Config: { Labels: labels }, Mounts: [{ Source: folder, Destination: folder }] });
+        return args[1] === IMAGE ? options.latest ?? "sha256:new" : "sha256:old";
+      },
+    });
+    const timer = setInterval(() => { void updater.poll(); }, 50);
+    t.after(() => clearInterval(timer));
+    return { updaterDir, calls };
+  }
+  const started = { ...STARTED, container_id: hostname() };
+
+  for (const [name, latest, available] of [["finds a newer image", "sha256:new", true], ["finds nothing newer", "sha256:old", false]] as const) {
+    test(`a check ${name}`, { timeout: 60_000 }, async (t) => {
+      const folder = projectFolder(t);
+      const { updaterDir } = startUpdater(t, folder, { latest });
+      const { reports, docker } = await runAgent(t, "check_update", [], { folder, updaterDir, until: ({ reports }) => reports.length > 0 });
+      assert.deepEqual(reports.map(withoutTimes), [{
+        current_digest: "sha256:old", latest_digest: latest, update_available: available, checked_tag: "stable", checked_at: "time",
+      }]);
+      assert.deepEqual(docker, [], "the bridge itself never calls docker");
+    });
+  }
+
+  test("a check reports a failed pull", { timeout: 60_000 }, async (t) => {
+    const folder = projectFolder(t);
+    const { updaterDir } = startUpdater(t, folder, { fail: "pull" });
+    const { reports } = await runAgent(t, "check_update", [], { folder, updaterDir, until: ({ reports }) => reports.length > 0 });
+    assert.deepEqual(reports.map(withoutTimes), [{ error: "Command failed: docker pull (test)", update_available: false, checked_at: "time" }]);
+  });
+
+  test("an update says it started and leaves the rest to the updater", { timeout: 60_000 }, async (t) => {
+    const folder = projectFolder(t);
+    const { updaterDir, calls } = startUpdater(t, folder);
+    const { reports, docker } = await runAgent(t, "apply_update", [], { folder, updaterDir, until: ({ reports }) => reports.length > 0 && calls.some(([verb]) => verb === "run") });
+    assert.deepEqual(reports.map(withoutTimes), [started]);
+    assert.equal(calls.filter(([verb]) => verb === "run").length, 1);
+    assert.deepEqual(docker, [], "the bridge itself never calls docker");
+  });
+
+  const failures: Array<[name: string, options: { fail?: string; compose?: boolean }, reports: Report[]]> = [
+    ["Docker cannot be reached", { fail: "version" }, [
+      started, failure("Docker socket not accessible — ensure /var/run/docker.sock is mounted in docker-compose.yml. Error: Command failed: docker version (test)"),
+    ]],
+    ["the pull fails", { fail: "pull" }, [started, failure("docker pull failed: Command failed: docker pull (test)")]],
+    ["the Compose run fails", { fail: "run" }, [
+      started, failure("docker compose recreation failed; current container was left recoverable: Command failed: docker run (test)"),
+    ]],
+    ["there is no Compose file", { compose: false }, [
+      started, failure("No Compose file found; self-update stopped without replacing the running container"),
+    ]],
+  ];
+  for (const [name, options, expected] of failures) {
+    test(`an update reports a failure and leaves the bridge running when ${name}`, { timeout: 60_000 }, async (t) => {
+      const folder = projectFolder(t, options.compose);
+      const { updaterDir } = startUpdater(t, folder, options);
+      const { reports } = await runAgent(t, "apply_update", [], { folder, updaterDir, until: ({ reports }) => reports.at(-1)?.status === "failed" });
+      assert.deepEqual(reports.map(withoutTimes), expected);
+    });
+  }
+
+  test("an updater that does not answer is reported, and its request is withdrawn", { timeout: 60_000 }, async (t) => {
+    const folder = projectFolder(t);
+    const updaterDir = `${folder}/updater`;
+    mkdirSync(`${updaterDir}/request`, { recursive: true });
+    const { reports } = await runAgent(t, "apply_update", [], { folder, updaterDir, until: ({ reports }) => reports.length > 1 });
+    assert.deepEqual(reports.map(withoutTimes), [started, failure("The updater is not answering. Check that the popdam-bridge-updater container is running.")]);
+    assert.deepEqual(readdirSync(`${updaterDir}/request`), []);
+  });
 });

@@ -89,6 +89,9 @@ export const config = {
   thumbConcurrency: optionalInt("THUMB_CONCURRENCY", 0),
   ingestBatchSize: optionalInt("INGEST_BATCH_SIZE", 0),
 
+  // Folder shared with the updater container; empty when the Compose file has none (#2039)
+  updaterDir: optional("POPDAM_UPDATER_DIR", ""),
+
   // Persistent config path
   agentConfigPath: AGENT_CONFIG_PATH,
 
