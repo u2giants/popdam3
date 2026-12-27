@@ -21,7 +21,7 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Write one strict number reader | ⬜ open | lead-only | none yet |
+| 1 | Write one strict number reader | Tested in drafts | lead-only | [Worker #2680](https://github.com/u2giants/popdam3/pull/2680), [shared agent reader #2681](https://github.com/u2giants/popdam3/pull/2681); 36 focused tests passed |
 | 2 | Use it in the worker | ⬜ open | helper-ok | none yet |
 | 3 | Use it in the agents | ⬜ open | helper-ok | none yet |
 | 4 | Keep the guide true | ⬜ open | helper-ok | none yet |
@@ -61,7 +61,7 @@ On December 24, 2026 the owner asked for a review of this repository against cur
 - Settings are also read directly elsewhere. A text search found: worker 10 reads in 7 files, bridge 22 in 4, Windows agent 53 in 13.
 - `required()` in the worker is good: it names the missing setting and stops.
 - `docs/configuration.md` lists the settings by hand.
-- Nothing for this plan is started.
+- The reader and tests are published in draft pull requests #2680 and #2681. No startup path uses them yet. The [agent setting inventory](https://github.com/u2giants/popdam3/issues/2193#issuecomment-8125842913) captures the current main reads and exceptions.
 
 ## 6. Findings and root cause
 
