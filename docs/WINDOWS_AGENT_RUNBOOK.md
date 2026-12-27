@@ -404,7 +404,7 @@ Open hardening plan (retry vs fail, bounded download, parser fallbacks): [issues
 
 ## 12. TIFF compression (Settings → File Health → TIFF Compression)
 
-**Who does what (#2543).** The Windows agent finds the TIFF files and reads their dates, on the second file server. The Bridge Agent compresses them and removes kept originals, on the main file server. The sync then brings the smaller file to the second server. Never compress on the second server: nothing flows back, so the main server keeps the large file. A file changed there also gets a second copy with "Conflict" in its name once the main server's copy changes.
+**Who does what (#2543).** The Windows agent finds the TIFF files and reads their dates, on the second file server. The Bridge Agent compresses them and removes kept originals, on the main file server. **Open (#2543, seen live December 26, 2026):** Synology Drive does not notice a change made from inside a container, so the second server keeps the large file until something on the main server opens the file for writing over the network, for example the next normal save. Setting its date again is not enough. Never compress on the second server: nothing flows back, so the main server keeps the large file. A file changed there also gets a second copy with "Conflict" in its name once the main server's copy changes.
 
 `apps/bridge-agent/src/tiff-lossless.ts` deflates the stored image bytes of an uncompressed TIFF and copies everything else as it is. It never decodes colours, so colour space, bit depth, colour profile, spot and alpha channels, Photoshop layers, resolution and metadata stay the same. Do not go back to an image library or ImageMagick for the rewrite: both drop some of that (#2318).
 
