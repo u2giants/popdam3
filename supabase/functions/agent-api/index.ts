@@ -3732,7 +3732,7 @@ async function handleTranscribeStyleGuidePdfPage(body: Record<string, unknown>, 
     { data: lease, error: leaseError },
     { data: file, error: fileError },
   ] = await Promise.all([
-    db.from("style_guide_pdf_text").select("status,claimed_by,claim_expires_at,content_identity")
+    db.from("style_guide_pdf_text").select("status,claimed_by,claim_expires_at,content_identity,extracted_text")
       .eq("style_guide_file_id", fileId).maybeSingle(),
     db.from("style_guide_files").select("is_active,file_extension").eq("id", fileId).maybeSingle(),
   ]);
@@ -3745,6 +3745,10 @@ async function handleTranscribeStyleGuidePdfPage(body: Record<string, unknown>, 
   } catch (error) {
     return err((error as Error).message, 409);
   }
+  // Read again with the file unchanged (the claim clears this text when the file moves):
+  // the text already stored stands in for the cover, so a re-read is never paid for twice.
+  const stored = lease?.extracted_text?.trim();
+  if (stored) return json({ ok: true, text: stored });
   const result = await transcribeConfiguredPdfPage(db, body);
   if (result instanceof Response) return result;
   // Completion still belongs to complete-style-guide-pdf-text. Return no

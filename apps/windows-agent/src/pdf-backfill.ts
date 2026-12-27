@@ -32,7 +32,7 @@ import { paidAiHoldReason, renderPdfPagesForIndra, supplementWithIndra } from ".
 import { RESCAN_SIZE_LIMIT_BYTES, RESCAN_SIZE_ERROR, rescanBatchShouldStop } from "./pdf-rescan-policy.js";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const dynamicImport = new Function("m", "return import(m)") as (m: string) => Promise<any>;
+export const dynamicImport = new Function("m", "return import(m)") as (m: string) => Promise<any>;
 
 const PDF_SIZE_LIMIT_BYTES = 100 * 1024 * 1024;
 const THUMBNAIL_WIDTH = 800;
