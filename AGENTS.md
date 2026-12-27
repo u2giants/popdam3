@@ -87,6 +87,7 @@ src/                     ← React web app (Vite + Tailwind + Shadcn)
 supabase/functions/      ← Deno edge functions (_shared/ = shared handlers)
 apps/worker/             ← Railway cloud worker (handlers/ per operation)
 apps/bridge-agent/       ← Synology NAS scanner + thumbnailer
+apps/bridge-updater/     ← updates the bridge on the NAS; the only one with the Docker socket
 apps/windows-agent/      ← Windows render agent (Inkscape/IM/GS/Poppler/Indra OCR)
 apps/image-embed-worker/ ← GPU embed poller (edge-dev)
 apps/text-embed/         ← SigLIP2 query-tower embedding service
@@ -110,6 +111,7 @@ src/
 supabase/functions/
 apps/worker/src/
 apps/bridge-agent/src/
+apps/bridge-updater/src/
 apps/windows-agent/src/
 apps/popdam-helper/src/
 packages/path-filters/src/
