@@ -23,12 +23,20 @@ describe("ingestion rules", () => {
     expect(explainIngestion("Decor/@eaDir/art.psd", []).ingested).toBe(false);
   });
 
-  it("shows the server rejection of ___old folders without excluding __old", () => {
-    expect(explainIngestion("Decor/___OLD/art.psd", [])).toEqual({
-      ingested: false,
-      reason: 'The server rejects files in folder "___OLD".',
-    });
-    expect(explainIngestion("Decor/__old/art.psd", []).ingested).toBe(true);
+  it("names the server only for folders the scanner would read", () => {
+    for (const folder of ["__old", "___OLD", "temp", "Temp"]) {
+      expect(explainIngestion(`Decor/${folder}/art.psd`, []), folder).toEqual({
+        ingested: false,
+        reason: `The server rejects files in folder "${folder}".`,
+      });
+    }
+    for (const folder of [".temp", ".hg", ".trash", ".recycle.bin", "_old", ".git"]) {
+      expect(explainIngestion(`Decor/${folder}/art.psd`, []), folder).toEqual({
+        ingested: false,
+        reason: `Folder "${folder}" is always skipped.`,
+      });
+    }
+    expect(explainIngestion("Decor/temporary/temp.psd", []).ingested).toBe(true);
   });
 
   it("includes mockup raster filenames without admitting unrelated images", () => {
@@ -45,8 +53,8 @@ describe("ingestion rules", () => {
     expect(explainIngestion("a/spec sheet.pdf", [rule("pdf_include", "spec sheet", false)]).ingested).toBe(false);
     expect(explainIngestion("a/photo.jpg", [rule("image_include", "photo")]).ingested).toBe(true);
     expect(explainIngestion("a/draft-art.psd", [rule("filename_exclude", "draft")]).ingested).toBe(false);
-    expect(explainIngestion("Temp/art.psd", [rule("folder_exclude", "temp")]).ingested).toBe(false);
-    expect(explainIngestion("Temporary/art.psd", [rule("folder_exclude", "temp")]).ingested).toBe(true);
+    expect(explainIngestion("Drafts/art.psd", [rule("folder_exclude", "drafts")]).ingested).toBe(false);
+    expect(explainIngestion("Drafts 2/art.psd", [rule("folder_exclude", "drafts")]).ingested).toBe(true);
   });
 
   it("takes any PDF in a New Structure style folder that has no art file", () => {
