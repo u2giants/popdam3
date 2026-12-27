@@ -211,6 +211,16 @@ describe("remote update through the updater container", { concurrency: 4 }, () =
   }
   const started = { ...STARTED, container_id: hostname() };
 
+  // First, because it waits the full 30 seconds while the others run beside it.
+  test("an updater that does not answer is reported, and its request is withdrawn", { timeout: 60_000 }, async (t) => {
+    const folder = projectFolder(t);
+    const updaterDir = `${folder}/updater`;
+    mkdirSync(`${updaterDir}/request`, { recursive: true });
+    const { reports } = await runAgent(t, "apply_update", [], { folder, updaterDir, until: ({ reports }) => reports.length > 1 });
+    assert.deepEqual(reports.map(withoutTimes), [started, failure("The updater is not answering. Check that the popdam-bridge-updater container is running.")]);
+    assert.deepEqual(readdirSync(`${updaterDir}/request`), []);
+  });
+
   for (const [name, latest, available] of [["finds a newer image", "sha256:new", true], ["finds nothing newer", "sha256:old", false]] as const) {
     test(`a check ${name}`, { timeout: 60_000 }, async (t) => {
       const folder = projectFolder(t);
@@ -259,13 +269,4 @@ describe("remote update through the updater container", { concurrency: 4 }, () =
       assert.deepEqual(reports.map(withoutTimes), expected);
     });
   }
-
-  test("an updater that does not answer is reported, and its request is withdrawn", { timeout: 60_000 }, async (t) => {
-    const folder = projectFolder(t);
-    const updaterDir = `${folder}/updater`;
-    mkdirSync(`${updaterDir}/request`, { recursive: true });
-    const { reports } = await runAgent(t, "apply_update", [], { folder, updaterDir, until: ({ reports }) => reports.length > 1 });
-    assert.deepEqual(reports.map(withoutTimes), [started, failure("The updater is not answering. Check that the popdam-bridge-updater container is running.")]);
-    assert.deepEqual(readdirSync(`${updaterDir}/request`), []);
-  });
 });
