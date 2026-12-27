@@ -18,6 +18,7 @@ import { maintenancePausesClaims, maintenanceBlocksConsumedUpdate } from "./main
 
 import { config } from "./config";
 import { logger } from "./common/logger.js";
+import { backgroundCallback } from "./background-callback";
 import * as api from "./api-client";
 import {
   existsSync, renameSync, unlinkSync, mkdirSync,
@@ -84,12 +85,13 @@ export function initUpdater(opts: {
   agentId: string;
 }) {
   activeJobsRef = opts.getActiveJobs;
+  const check = backgroundCallback("Agent update check", () => checkForUpdate(opts.agentId));
 
   // Initial check after 30s (let agent settle first)
-  setTimeout(() => checkForUpdate(opts.agentId), 30_000);
+  setTimeout(check, 30_000);
 
   // Periodic check every 10 minutes
-  checkTimer = setInterval(() => checkForUpdate(opts.agentId), CHECK_INTERVAL_MS);
+  checkTimer = setInterval(check, CHECK_INTERVAL_MS);
 
   logger.info("Self-updater initialized", { checkIntervalMinutes: 10 });
 }
@@ -259,7 +261,7 @@ async function performUpdateCheck(agentId: string, forceApply: boolean, bypassId
       logger.info("Deferring update — render jobs active", {
         activeJobs: activeJobsRef(),
       });
-      setTimeout(() => checkForUpdate(agentId, forceApply), 30_000);
+      setTimeout(backgroundCallback("Agent update retry", () => checkForUpdate(agentId, forceApply)), 30_000);
       return;
     }
     if (bypassIdleCheck && activeJobsRef() > 0) {

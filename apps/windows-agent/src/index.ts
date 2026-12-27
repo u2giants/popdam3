@@ -17,6 +17,7 @@ import { resolveExistingSmbPath } from "./smb-resolve";
 import { config } from "./config";
 import { ClaimAccounting, maintenancePausesClaims, currentCommandDeferral, heartbeatDelivery } from "./maintenance-lease";
 import { getLogTail, logger } from "./common/logger.js";
+import { backgroundCallback } from "./background-callback";
 import { applyCentralAiKeys, type HeartbeatAiKeys } from "./common/central-ai-keys.js";
 import * as api from "./api-client";
 import { type CompatWorker, type PdfRenderResult, renderFile, renderNativeImage } from "./renderer";
@@ -270,9 +271,10 @@ function startPreflightRecheck() {
       }
       await runHealthCheck();
     }
-    setTimeout(loop, PREFLIGHT_RECHECK_MS);
+    setTimeout(tick, PREFLIGHT_RECHECK_MS);
   };
-  setTimeout(loop, PREFLIGHT_RECHECK_MS);
+  const tick = backgroundCallback("Preflight recheck", loop);
+  setTimeout(tick, PREFLIGHT_RECHECK_MS);
 }
 
 // ── Heartbeat ───────────────────────────────────────────────────
@@ -457,7 +459,7 @@ function startHeartbeat() {
     const scheduleNext = () => {
       if (!nextScheduled) {
         nextScheduled = true;
-        setTimeout(loop, api.suggestedHeartbeatDelayMs());
+        setTimeout(tick, api.suggestedHeartbeatDelayMs());
       }
     };
     try {
@@ -475,7 +477,11 @@ function startHeartbeat() {
         node_version: config.nodeVersion,
         installer_needed: updateState.installerNeeded,
       }, getLogTail(50), indraStatus, deferral), async (response) => {
-      applyCloudConfig(response);
+      applyCloudConfig(response).catch((error: unknown) => {
+        logger.error("Could not apply heartbeat configuration", {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      });
       consecutiveHeartbeatFailures = 0;
       // HTTP has completed; keep regular authenticated heartbeats/config flowing
       // while this delivery remains counted through any long command operation.
@@ -503,7 +509,8 @@ function startHeartbeat() {
     // Slow down after repeated auth failures instead of retrying every 30s.
     scheduleNext();
   };
-  setTimeout(loop, api.suggestedHeartbeatDelayMs());
+  const tick = backgroundCallback("Heartbeat", loop);
+  setTimeout(tick, api.suggestedHeartbeatDelayMs());
   logger.info("Heartbeat started (30s interval, backs off on auth failures)");
 }
 
@@ -783,10 +790,11 @@ function startPolling() {
       }
     }
 
-    setTimeout(loop, config.pollIntervalMs);
+    setTimeout(tick, config.pollIntervalMs);
   };
 
-  setTimeout(loop, config.pollIntervalMs);
+  const tick = backgroundCallback("Render polling", loop);
+  setTimeout(tick, config.pollIntervalMs);
 
   logger.info("Polling started", {
     intervalMs: config.pollIntervalMs,
@@ -915,15 +923,20 @@ async function main() {
     }
   }
 
-  // 3. First heartbeat — fetch cloud config before processing
+  // 3. First heartbeat — apply cloud config without delaying later check-ins.
   try {
     const initialResponse = await api.heartbeat(agentId, undefined, healthStatus, undefined, undefined, indraStatus);
-    applyCloudConfig(initialResponse);
-    logger.info("Initial cloud config applied", {
-      nasHost: cloudNasHost,
-      nasShare: cloudNasShare,
-      spacesBucket: cloudSpacesBucket,
-    });
+    applyCloudConfig(initialResponse)
+      .then(() => logger.info("Initial cloud config applied", {
+        nasHost: cloudNasHost,
+        nasShare: cloudNasShare,
+        spacesBucket: cloudSpacesBucket,
+      }))
+      .catch((error: unknown) => {
+        logger.error("Could not apply initial cloud configuration", {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      });
   } catch (e) {
     logger.warn("Initial heartbeat failed — will retry on timer", { error: (e as Error).message });
   }
@@ -988,7 +1001,7 @@ function startTiffScanChecker() {
 
   const loop = async () => {
     if (!canStartAuxiliaryClaim(tiffScanRunning)) {
-      setTimeout(loop, TIFF_SCAN_CHECK_MS);
+      setTimeout(tick, TIFF_SCAN_CHECK_MS);
       return;
     }
 
@@ -997,7 +1010,7 @@ function startTiffScanChecker() {
       const resp = await api.callApi("claim-tiff-scan", {});
       const reqValue = (resp?.request as Record<string, unknown> | null) ?? null;
       if (!reqValue) {
-        setTimeout(loop, TIFF_SCAN_CHECK_MS);
+        setTimeout(tick, TIFF_SCAN_CHECK_MS);
         return;
       }
 
@@ -1027,7 +1040,7 @@ function startTiffScanChecker() {
           error: nasMapResult.error,
         });
         tiffScanRunning = false;
-        setTimeout(loop, TIFF_SCAN_CHECK_MS);
+        setTimeout(tick, TIFF_SCAN_CHECK_MS);
         return;
       }
 
@@ -1096,10 +1109,11 @@ function startTiffScanChecker() {
       tiffScanRunning = false;
     }
 
-    setTimeout(loop, TIFF_SCAN_CHECK_MS);
+    setTimeout(tick, TIFF_SCAN_CHECK_MS);
   };
 
-  setTimeout(loop, TIFF_SCAN_CHECK_MS);
+  const tick = backgroundCallback("TIFF scan check", loop);
+  setTimeout(tick, TIFF_SCAN_CHECK_MS);
 }
 
 // ── TIFF date re-inspection ─────────────────────────────────────
@@ -1109,7 +1123,7 @@ function startTiffReinspectPolling() {
 
   const loop = async () => {
     if (!canStartAuxiliaryClaim(tiffScanRunning)) {
-      setTimeout(loop, REINSPECT_POLL_MS);
+      setTimeout(tick, REINSPECT_POLL_MS);
       return;
     }
 
@@ -1122,7 +1136,7 @@ function startTiffReinspectPolling() {
 
       const jobs = (resp?.jobs as Array<Record<string, unknown>> | undefined) ?? [];
       if (jobs.length === 0) {
-        setTimeout(loop, REINSPECT_POLL_MS);
+        setTimeout(tick, REINSPECT_POLL_MS);
         return;
       }
 
@@ -1144,7 +1158,7 @@ function startTiffReinspectPolling() {
             error: msg,
           }).catch(() => {});
         }
-        setTimeout(loop, REINSPECT_POLL_MS);
+        setTimeout(tick, REINSPECT_POLL_MS);
         return;
       }
 
@@ -1195,10 +1209,11 @@ function startTiffReinspectPolling() {
       }
     } finally { auxiliaryWork--; }
 
-    setTimeout(loop, REINSPECT_POLL_MS);
+    setTimeout(tick, REINSPECT_POLL_MS);
   };
 
-  setTimeout(loop, REINSPECT_POLL_MS);
+  const tick = backgroundCallback("TIFF reinspection", loop);
+  setTimeout(tick, REINSPECT_POLL_MS);
   logger.info("TIFF date re-inspection polling started (7s interval)");
 }
 
@@ -1211,7 +1226,7 @@ function startHygieneScanChecker() {
 
   const loop = async () => {
     if (!canStartAuxiliaryClaim(hygieneScanRunning)) {
-      setTimeout(loop, CHECK_MS);
+      setTimeout(tick, CHECK_MS);
       return;
     }
 
@@ -1220,7 +1235,7 @@ function startHygieneScanChecker() {
       const resp = await api.callApi("claim-hygiene-scan", {});
       const reqValue = (resp?.request as Record<string, unknown> | null) ?? null;
       if (!reqValue) {
-        setTimeout(loop, CHECK_MS);
+        setTimeout(tick, CHECK_MS);
         return;
       }
 
@@ -1245,7 +1260,7 @@ function startHygieneScanChecker() {
           error: nasMapResult.error,
         });
         hygieneScanRunning = false;
-        setTimeout(loop, CHECK_MS);
+        setTimeout(tick, CHECK_MS);
         return;
       }
 
@@ -1376,10 +1391,11 @@ function startHygieneScanChecker() {
       hygieneScanRunning = false;
     }
 
-    setTimeout(loop, CHECK_MS);
+    setTimeout(tick, CHECK_MS);
   };
 
-  setTimeout(loop, CHECK_MS);
+  const tick = backgroundCallback("Hygiene scan check", loop);
+  setTimeout(tick, CHECK_MS);
   logger.info("Hygiene scan checker started (30s interval)");
 }
 
@@ -1445,4 +1461,9 @@ const isJunkName = (filename: string) => PATH_RULES.junkFilePrefixes.some((prefi
       await new Promise((r) => setTimeout(r, delay));
     }
   }
-})();
+})().catch((error: unknown) => {
+  logger.error("Unexpected startup failure", {
+    error: error instanceof Error ? error.message : String(error),
+    stack: error instanceof Error ? error.stack : undefined,
+  });
+});
