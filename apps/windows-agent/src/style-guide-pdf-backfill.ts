@@ -51,7 +51,7 @@ export async function runStyleGuidePdfBackfill(
   while (Date.now() - startedAt < PASS_BUDGET_MS) {
     let jobs: api.StyleGuidePdfTextJob[];
     try {
-      jobs = await api.claimStyleGuidePdfText(agentId);
+      jobs = await api.claimStyleGuidePdfText(agentId, !!indraPython());
     } catch (error) {
       logger.error("PopSG PDF extraction: claim failed; stopping until the next heartbeat", {
         error: (error as Error).message,
@@ -64,6 +64,11 @@ export async function runStyleGuidePdfBackfill(
     // live, and the inside pages of ten guides can take longer than that.
     const covers: Array<{ job: api.StyleGuidePdfTextJob; cover: PdfExtractionLike }> = [];
     for (const job of jobs) {
+      if (job.cover) {
+        const [method, ...reason] = job.cover.extraction_method.split(": ");
+        covers.push({ job, cover: { ...job.cover, extraction_method: method, extraction_error: reason.join(": ") || null } });
+        continue;
+      }
       try {
         const cover = await processOne(
           {
@@ -94,6 +99,7 @@ export async function runStyleGuidePdfBackfill(
       // Saved one by one, so a restart never loses a guide that was already read.
       for (const { job, cover } of covers) {
         const read = await readInsidePages(cover, basename(job.relative_path), () => resolvePath(job.relative_path));
+        if (needsInsidePages(cover)) read.extraction_method += "+inside";
         await api.completeStyleGuidePdfText([{
           style_guide_file_id: job.style_guide_file_id,
           content_identity: job.content_identity,
