@@ -193,7 +193,8 @@ Key env vars (set in `deploy/synology/docker-compose.yml`):
 | `SUPABASE_URL` | Supabase project URL |
 | `SUPABASE_SERVICE_ROLE_KEY` | Service-role key for agent API auth |
 | `AGENT_API_KEY` | Pre-shared key (must match `admin_config`) |
-| `POPDAM_CONTAINER_NAME` | Canonical container name (used for self-update; prevents accumulation of `-old-*` containers) |
+| `POPDAM_UPDATER_DIR` | Bridge: folder shared with the updater container (`request` and `status` inside it). Set in the Compose file |
+| `POPDAM_CONTAINER_NAME` | Updater: name of the bridge container it updates. Set in the Compose file |
 | `POPDAM_IMAGE_TAG` | Injected at Docker build time; shown in heartbeat version info |
 | `POPDAM_BUILD_SHA` | Injected at Docker build time; shown in heartbeat version info |
 | `NAS_MOUNT` | Container-side mount path for NAS volume |

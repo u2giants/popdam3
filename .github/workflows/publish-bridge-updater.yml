@@ -1,6 +1,7 @@
 name: Publish Bridge Updater
 
-# The small container on the NAS that updates the bridge (#2039). Only main publishes.
+# The small container on the NAS that updates the bridge (#2039). Pull requests run the
+# end-to-end update with real Docker; only main publishes.
 on:
   push:
     branches: [main]
@@ -11,6 +12,10 @@ on:
     branches: [main]
     paths:
       - "apps/bridge-updater/**"
+      - "apps/bridge-agent/Dockerfile"
+      - "apps/bridge-agent/src/index.ts"
+      - "apps/bridge-agent/src/updater-client.ts"
+      - "deploy/synology/docker-compose.yml"
       - ".github/workflows/publish-bridge-updater.yml"
 
 env:
@@ -30,15 +35,19 @@ jobs:
         with:
           node-version: 26.13.1
 
-      # The type check borrows the bridge agent's packages; the updater has none.
-      - name: Unit tests
+      - name: Build the bridge program
         run: |
           npm ci --prefix apps/bridge-agent
+          (cd packages/path-filters && node ../../apps/bridge-agent/node_modules/typescript/bin/tsc)
+          npm run build --prefix apps/bridge-agent
+
+      - name: Unit tests
+        run: |
           npm run typecheck --prefix apps/bridge-updater
           npm test --prefix apps/bridge-updater
 
-      - name: Build the image
-        run: docker build apps/bridge-updater
+      - name: Update a bridge for real, from old to new and again
+        run: sudo env "PATH=$PATH" CI=true node apps/bridge-updater/e2e/run.mjs
 
   publish:
     needs: prove
