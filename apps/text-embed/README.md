@@ -59,6 +59,8 @@ At start each worker logs the server's memory before and after loading, its own
 resident memory and the seconds it took (`memory ...`, `models loaded ...`). Read
 them through Coolify's application log.
 
+The container runs as the ordinary user `embed`, which can read the models but not change them (#2039).
+
 ## Tests
 
 ```bash
