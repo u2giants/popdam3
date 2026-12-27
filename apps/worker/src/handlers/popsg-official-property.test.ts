@@ -65,8 +65,8 @@ test("the same name from folder and record is saved once, with the record as evi
   assert.equal(tags[0].evidence.resolution_id, "decision-1");
 });
 
-test("a listed file keeps today's Property only while nothing else gives it one", () => {
-  for (const mode of ["off", "add", "replace"]) {
+test("without add, a listed file keeps its name only while nothing else gives it a Property", () => {
+  for (const mode of ["off", "replace"]) {
     for (const files of ["all", "listed"]) {
       const s = setting(mode, files, { "Old Name": ["a"] });
       const run = (id: string, tags: PopSGTagCandidate[], official = [] as ReturnType<typeof row>[]) =>
@@ -77,6 +77,19 @@ test("a listed file keeps today's Property only while nothing else gives it one"
       assert.deepEqual(run("b", []), []);
     }
   }
+});
+
+test("add always keeps a listed file's name beside the other Properties, and only once", () => {
+  const s = setting("add", "all", { "Old Name": ["a"] });
+  const run = (tags: PopSGTagCandidate[], official = [] as ReturnType<typeof row>[]) =>
+    properties(applyOfficialProperties("a", tags, official, s));
+  assert.deepEqual(run([]), ["path:old name"]);
+  assert.deepEqual(run([], [row("a", "Castle Movie")]), ["path:castle movie", "path:old name"]);
+  assert.deepEqual(run([folder("castle")], [row("a", "Castle Movie")]),
+    ["path:castle", "path:castle movie", "path:old name"]);
+  assert.deepEqual(run([folder("old name")], [row("a", "Castle Movie")]), ["path:castle movie", "path:old name"]);
+  assert.deepEqual(run([], [row("a", "Old Name")]), ["path:old name"]);
+  assert.deepEqual(properties(applyOfficialProperties("b", [], [row("b", "Castle Movie")], s)), ["path:castle movie"]);
 });
 
 test("a listed file's folder tag of the same name becomes its Property, not a second tag", () => {

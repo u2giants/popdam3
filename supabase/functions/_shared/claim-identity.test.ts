@@ -15,6 +15,10 @@ function routerFixture() {
   let handler: (request: Request) => Promise<Response>;
   const client = {
     from(table: string) {
+      if (table === "tiff_optimization_queue") {
+        const empty = { select: () => empty, eq: () => empty, limit: () => empty, maybeSingle: async () => ({ data: null, error: null }) };
+        return empty;
+      }
       if (table !== "agent_registrations") throw new Error(`Unexpected table ${table}`);
       let suppliedHash: unknown;
       return {
@@ -28,7 +32,7 @@ function routerFixture() {
           return this;
         },
         async maybeSingle() {
-          return { data: suppliedHash === hash(key) ? { id: pairedId, agent_name: "Synthetic", agent_type: "windows-render" } : null, error: null };
+          return { data: suppliedHash === hash(key) ? { id: pairedId, agent_name: "Synthetic", agent_type: "bridge" } : null, error: null };
         },
       };
     },
