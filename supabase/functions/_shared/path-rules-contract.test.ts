@@ -5,6 +5,8 @@ import { dirname, join } from "node:path";
 import type { Counters } from "../../../apps/bridge-agent/src/api-client";
 import { shouldSkipFolder, shouldSkipPath } from "../../../packages/path-filters/index";
 import { isExcludedDirectory, isExcludedRelativePath, isJunkPrefix, JUNK_FILENAMES } from "./path-filters.ts";
+import { EXCLUDED_FOLDERS, explainIngestion, INGEST_REJECTED_FOLDERS } from "./ingestion-rules.ts";
+import { PATH_RULES } from "./path-rules.generated.ts";
 import { FailingDb } from "./failing-db-harness.ts";
 import { handleClearJunkRenderJobs } from "./admin-handlers/agent-handlers.ts";
 
@@ -154,6 +156,21 @@ describe("folder names", () => {
         expect(found.some((p) => p.startsWith(`${names[i]}/`)), names[i]).toBe(!agents);
       });
     }
+  });
+
+  it("the settings tester agrees with the scanner and the server", () => {
+    const { everyProgram, agentsOnly, serverOnly } = PATH_RULES.folders;
+    const listed = [...everyProgram, ...agentsOnly, ...serverOnly];
+    for (const name of [...listed, ...FOLDERS.map(([folder]) => folder)]) {
+      for (const variant of variants(name)) {
+        const refused = shouldSkipFolder(variant) || isExcludedDirectory(variant);
+        expect(explainIngestion(`Decor/${variant}/art.psd`, []).ingested, variant).toBe(!refused);
+      }
+    }
+    // Settings shows both lists; together they must name every folder the server refuses.
+    const shown = [...EXCLUDED_FOLDERS, ...INGEST_REJECTED_FOLDERS];
+    for (const name of listed.filter(isExcludedDirectory)) expect(shown, name).toContain(name);
+    for (const name of INGEST_REJECTED_FOLDERS) expect(isExcludedDirectory(name), name).toBe(true);
   });
 
   it("an excluded folder is found at any depth", async () => {
