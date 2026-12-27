@@ -608,7 +608,11 @@ describe("transcribe-style-guide-pdf-page", () => {
     vi.stubGlobal("fetch", request);
     database({
       style_guide_pdf_text: [{
-        style_guide_file_id: id, status: "claimed", claimed_by, content_identity, extracted_text,
+        style_guide_file_id: id,
+        status: "claimed",
+        claimed_by,
+        content_identity,
+        extracted_text,
         claim_expires_at: new Date(Date.now() + 60_000).toISOString(),
       }],
       style_guide_files: [{ id, is_active: true, file_extension: "pdf" }],
