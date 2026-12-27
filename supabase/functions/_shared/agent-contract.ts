@@ -782,6 +782,7 @@ export interface CompleteStyleGuideCrawlReply extends OkReply {
 }
 
 export interface ClaimStyleGuidePdfTextRequest {
+  inside_pages?: boolean;
   /** Sent, not read. */
   agent_id?: string;
 }
@@ -793,6 +794,7 @@ export interface ClaimStyleGuidePdfTextReply extends OkReply {
     relative_path: string;
     content_identity: string;
     attempts: number;
+    cover?: { extracted_text: string; extraction_method: string; page_count: number };
   }>;
   /** "running", "completed", "waiting_for_popdam", or the stored status. */
   status: string;

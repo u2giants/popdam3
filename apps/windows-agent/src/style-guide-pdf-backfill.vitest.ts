@@ -43,3 +43,16 @@ it("claims no further batch once the pass has run its time, so render jobs get a
   await run();
   expect(api.claimStyleGuidePdfText).toHaveBeenCalledTimes(2);
 });
+
+it("keeps the existing cover without another cover request and marks the inside-page attempt", async () => {
+  vi.mocked(api.claimStyleGuidePdfText).mockResolvedValueOnce([{
+    ...job("existing"),
+    cover: { extraction_method: "ai_vision", extracted_text: "Saved cover", page_count: 3 },
+  }]).mockResolvedValue([]);
+  await run();
+  expect(steps).toEqual(["save existing extracted"]);
+  expect(api.completeStyleGuidePdfText).toHaveBeenLastCalledWith([expect.objectContaining({
+    extracted_text: "Saved cover",
+    extraction_method: "ai_vision+inside: pages 2-3 not read: Indra is not installed",
+  })]);
+});
