@@ -282,7 +282,7 @@ INGEST_BATCH_SIZE=100
               <div className="space-y-2">
                 <label className="text-xs text-muted-foreground font-semibold">Container Mount Path</label>
                 <Input value={state.nasContainerMount || ""} onChange={(e) => update("nasContainerMount", e.target.value)} className="font-mono text-xs" />
-                <p className="text-xs text-muted-foreground">Path inside the Docker container (read-only). Usually fine to leave as default.</p>
+                <p className="text-xs text-muted-foreground">Path inside the Docker container. Usually fine to leave as default.</p>
               </div>
 
               <div className="space-y-2">
