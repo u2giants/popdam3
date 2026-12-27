@@ -18,6 +18,7 @@
  */
 
 import { createClient } from "./supabase-js.ts";
+import type { Database } from "./typed-client.ts";
 import { serviceClient } from "./service-client.ts";
 import { claimsServiceRole, extractBearerToken, isServiceRoleToken, rolesGrantAdmin } from "./auth-policy.ts";
 
@@ -91,7 +92,7 @@ export async function authenticateUser(
       return { ok: true, userId: "system", via: "service_role" };
     }
     if (opts.allowVerifiedLegacyServiceRole && claimsServiceRole(token)) {
-      const verifier = createClient(
+      const verifier = createClient<Database>(
         Deno.env.get("SUPABASE_URL")!,
         token,
         { global: { headers: { Authorization: `Bearer ${token}` } } },
@@ -101,7 +102,7 @@ export async function authenticateUser(
     }
   }
 
-  const anonClient = createClient(
+  const anonClient = createClient<Database>(
     Deno.env.get("SUPABASE_URL")!,
     Deno.env.get("SUPABASE_ANON_KEY")!,
     { global: { headers: { Authorization: `Bearer ${token}` } } },

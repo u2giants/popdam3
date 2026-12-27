@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeSubject, maskEmail, maskEmailsInText, summarizeProviderBody } from "./log-redact.ts";
+import { describeSubject, maskEmail, maskEmailsInText, redactLogText, summarizeProviderBody } from "./log-redact.ts";
 
 describe("maskEmail", () => {
   it("keeps the first local-part character and the full domain", () => {
@@ -72,5 +72,22 @@ describe("summarizeProviderBody", () => {
     expect(summary.length).toBe(53);
     expect(summary).not.toContain("secret@");
     expect(summarizeProviderBody("oops secret@corp.com")).toBe("oops s***@corp.com");
+  });
+});
+
+describe("redactLogText", () => {
+  it.each([
+    ['invalid input syntax for type uuid: "red flowers"', 'invalid input syntax for type uuid: "<hidden>"'],
+    ['syntax error in tsquery: "red flowers', 'syntax error in tsquery: "<hidden>"'],
+    ['Unexpected token r, "red "flowers" is not valid JSON', 'Unexpected token r, "<hidden>" is not valid JSON'],
+    ["Key (name)=(red flowers) already exists", "Key (name)=(<hidden>) already exists"],
+    ["key sb_secret_abc123 refused", "key <key> refused"],
+  ])("hides the value repeated in %s", (text, expected) => {
+    expect(redactLogText(text)).toBe(expected);
+  });
+
+  it("keeps the names that show where a fault is", () => {
+    const text = 'column "sku" of relation "assets" does not exist';
+    expect(redactLogText(text)).toBe(text);
   });
 });

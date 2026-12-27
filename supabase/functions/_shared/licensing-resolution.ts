@@ -1,6 +1,6 @@
 /** Resolve licensing from the ColdLion item mirror and curated taxonomy only. */
 
-import type { ServiceClient } from "./service-client.ts";
+import type { TypedClient } from "./typed-client.ts";
 import type { ParsedSku } from "./sku-parser.ts";
 import { canonicalItems } from "./canonical-erp-items.ts";
 
@@ -41,7 +41,7 @@ export interface LicensingMaps {
   propertiesByLicensorAndCode: Map<string, SourceIdentity>;
 }
 
-function itemKey(styleNumber: string, divisionCode: string | null): string {
+function itemKey(styleNumber: string | null, divisionCode: string | null): string {
   return `${divisionCode ?? ""}|${styleNumber}`;
 }
 
@@ -68,14 +68,14 @@ function uniqueByKey<T>(entries: Array<[string | null, T]>): Map<string, T> {
   return new Map(entries.filter(([key]) => key && counts.get(key) === 1) as Array<[string, T]>);
 }
 
-async function licensorByCode(db: ServiceClient, code: string, maps?: LicensingMaps): Promise<SourceIdentity | null> {
+async function licensorByCode(db: TypedClient, code: string, maps?: LicensingMaps): Promise<SourceIdentity | null> {
   if (maps) return maps.licensorsByCode.get(code) ?? null;
   const { data, error } = await db.schema("core").from("licensor").select("id, name").eq("code", code).limit(2);
   if (error) throw new Error(`Licensor code lookup failed: ${error.message}`);
   return data?.length === 1 ? { id: data[0].id, name: data[0].name } : null;
 }
 
-async function propertyByCode(db: ServiceClient, licensorId: string, code: string, maps?: LicensingMaps): Promise<SourceIdentity | null> {
+async function propertyByCode(db: TypedClient, licensorId: string, code: string, maps?: LicensingMaps): Promise<SourceIdentity | null> {
   if (maps) return maps.propertiesByLicensorAndCode.get(`${licensorId}|${code}`) ?? null;
   const { data, error } = await db.schema("core").from("property").select("id, name")
     .eq("licensor_id", licensorId).eq("code", code).limit(2);
@@ -84,7 +84,7 @@ async function propertyByCode(db: ServiceClient, licensorId: string, code: strin
 }
 
 export async function loadAuthoritativeLicensingMaps(
-  db: ServiceClient,
+  db: TypedClient,
   styleNumbers: string[],
 ): Promise<LicensingMaps> {
   const erpPromise = styleNumbers.length > 0
@@ -133,7 +133,7 @@ export async function loadAuthoritativeLicensingMaps(
 }
 
 async function licensorBySlotCode(
-  db: ServiceClient,
+  db: TypedClient,
   divisionCode: string,
   code: string,
   maps?: LicensingMaps,
@@ -154,11 +154,11 @@ async function licensorBySlotCode(
 /**
  * ColdLion's licensor code and property code can name different licensors, and
  * the item mirror then answers with the property's owner. Either can be the
- * right one, so a product already filed under the licensor code's own licensor
- * was corrected and keeps its licensing (#2175). Null means ERP's answer stands.
+ * right one. A stored MG05 match is only a candidate for #2175, since scans
+ * also populate it. Never keep a Property outside that Licensor's catalog.
  */
 async function correctedProductLicensing(
-  db: ServiceClient,
+  db: TypedClient,
   sku: string,
   erp: ErpLicensing,
   mirrorLicensorId: string,
@@ -168,26 +168,30 @@ async function correctedProductLicensing(
   const slotLicensor = await licensorBySlotCode(db, erp.division_code, erp.mg05_code, maps);
   if (!slotLicensor || slotLicensor.id === mirrorLicensorId) return null;
   const { data, error } = await db.from("style_groups")
-    .select("licensor_id, licensor_code, licensor_name, property_id, property_code, property_name")
+    .select("licensor_id, licensor_code, licensor_name, property_id")
     .eq("sku", sku).eq("licensor_id", slotLicensor.id).limit(1).maybeSingle();
   if (error) throw new Error(`Product licensing lookup failed: ${error.message}`);
-  if (!data) return null;
+  if (!data?.property_id) return null;
+  const { data: property, error: propertyError } = await db.schema("core").from("property")
+    .select("id, code, name").eq("id", data.property_id).eq("licensor_id", slotLicensor.id).maybeSingle();
+  if (propertyError) throw new Error(`Authoritative property relationship lookup failed: ${propertyError.message}`);
+  if (!property) return null;
   return {
     is_licensed: true,
     licensor_id: data.licensor_id,
     licensor_code: data.licensor_code,
     licensor_name: data.licensor_name,
-    property_id: data.property_id,
-    property_code: data.property_code,
-    property_name: data.property_name,
+    property_id: property.id,
+    property_code: property.code,
+    property_name: property.name,
     unresolved_licensor: false,
-    unresolved_property: !data.property_id,
+    unresolved_property: false,
     reason: "kept_corrected_product_licensing",
   };
 }
 
 export async function resolveAuthoritativeLicensing(
-  db: ServiceClient,
+  db: TypedClient,
   isLicensed: boolean,
   parsed: ParsedSku | null,
   maps?: LicensingMaps,

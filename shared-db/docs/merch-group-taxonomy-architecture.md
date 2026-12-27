@@ -481,17 +481,19 @@ Side by side:
 **There is no join, no FK, and no reconciliation code between them.** A licensor created in
 `licenseList` is invisible to every screen that reads MG05.
 
-### 4.6 A fully-designed v2 hierarchy exists and is completely unused
+### 4.6 The two-table redesign is dropped: do not build on it
 
-`dflow."merchGroupMaster"` and `dflow."merchGroupRelations"` externalize the hierarchy into a
-proper edge table — real FKs with `ON DELETE CASCADE`, `is_active DEFAULT true`, proper
-timestamp types, a `CHECK (parent_mg_id <> child_mg_id)` anti-cycle guard, and two unique
-indexes covering the grandparent/parent/child triple.
+`merchGroupMaster` and `merchGroupRelations` (one row per code, plus a separate edge table)
+were built for a redesign that no application ever used. **Uma dropped it on December 24,
+2026** (popcre/designflow-item-master#441). It also conflicts with the settled strict-tree
+rule: the same code under two parents is two separate codes, so one `merchGroup` row per
+parent is correct
+([rule](business-rules/merchandise-and-product-taxonomy.md)). The live table stays
+`merchGroup`.
 
-**Neither table has a Sequelize model in any of the six repos, and no application code
-references them.** They hold ~1,389 edges and 2,017 master rows. This is a correct
-replacement for `merchGroup.parent_id` that was built and never adopted. Anyone fixing the
-hierarchy should look here first rather than designing a third scheme.
+#8200 retires the tables and their two functions, `get_child_id` and `get_parent_id`, by
+renaming them to `*_retired_20261224`. Check that issue for what has been applied where.
+Renaming them back is the undo.
 
 ### 4.7 Who can create what
 

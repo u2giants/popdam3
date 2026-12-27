@@ -21,13 +21,13 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Find which Windows calls are slow on purpose | ⬜ open | lead-only | none yet |
-| 2 | Limit the Windows agent's calls | ⬜ open | lead-only | none yet |
-| 3 | Limit the update download by silence | ⬜ open | lead-only | none yet |
-| 4 | Limit the helper's ordinary calls | ⬜ open | helper-ok | none yet |
-| 5 | Limit uploads by silence | ⬜ open | lead-only | none yet |
-| 6 | Limit the last server and bridge calls | ⬜ open | helper-ok | none yet |
-| 7 | Prove it live | ⬜ open | lead-only | none yet |
+| 1 | Find which Windows calls are slow on purpose | ✅ done | lead-only | [table](https://github.com/u2giants/popdam3/issues/2187#issuecomment-8071360827), December 25, 2026 |
+| 2 | Limit the Windows agent's calls | 🔄 built, not released | lead-only | [#2520](https://github.com/u2giants/popdam3/pull/2520), goes out first in the shared Windows release agreed on #2053 |
+| 3 | Limit the update download by silence | 🔄 built, not released | lead-only | [#2520](https://github.com/u2giants/popdam3/pull/2520) |
+| 4 | Limit the helper's ordinary calls | ✅ done | helper-ok | [#2524](https://github.com/u2giants/popdam3/pull/2524), Helper 1.4.33, released December 25, 2026; [installed Helpers updated themselves](https://github.com/u2giants/popdam3/actions/runs/51822030409) |
+| 5 | Limit uploads by silence | ✅ done | lead-only | [#2524](https://github.com/u2giants/popdam3/pull/2524), Helper 1.4.33, released December 25, 2026; [run against the real file server](https://github.com/u2giants/popdam3/issues/2187#issuecomment-8071778498) |
+| 6 | Limit the last server and bridge calls | 🔄 server live, bridge not released | helper-ok | [#2514](https://github.com/u2giants/popdam3/pull/2514) (server, live December 25, 2026), [#2521](https://github.com/u2giants/popdam3/pull/2521) (bridge, waits for a bridge release) |
+| 7 | Prove it live | 🔄 started | lead-only | Server: both agents check in, all calls answer. Open: Windows agent and bridge after their releases; an upload through an installed Helper needs [#2528](https://github.com/u2giants/popdam3/issues/2528) first. Mac check: not before January 15, 2027 (owner decision, December 24, 2026) |
 
 - [ ] live proof
 

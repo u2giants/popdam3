@@ -91,6 +91,9 @@ only popcre.com addresses get CRM automatically.
 - An administrator may let in anyone else by hand.
 - An invitation to another POP application, such as PopDAM, is not permission to
   use CRM. It does not change that person's access to the other application.
+- **One approved exception (Albert Hazan, 2026-12-25, Q84, "A"):** the AI's own
+  test login, used to check changes on the live CRM, keeps its CRM access. It is
+  the only one. Any other test login outside popcre.com needs its own approval.
 
 ## Named customers stated by the owner
 
@@ -112,6 +115,7 @@ only popcre.com addresses get CRM automatically.
 
 - Shoppers World and Forman Mills are one customer, Forman Mills. Customer rates are kept in the shared customer list, not here.
 - HomeSense Canada is separate from TJX. It belongs to TJX Canada, which also covers Winners (his earlier customer-list decisions, `docs/coldlion-customer-dedupe-review.md`).
+- Homegoods is its own customer, separate from TJX (Albert Hazan, 2026-12-25, Questions for Albert Q138: "A", which linked every PopDAM file in a Homegoods folder to Homegoods). The spellings "Homegoods" and "Home Goods" mean Homegoods. TJ Maxx and Marshalls stay under TJX.
 - Every app, including the DesignFlow RFQ customer list, follows this.
 
 ## What the ColdLion customer list is and is not

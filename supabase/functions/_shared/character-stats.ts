@@ -4,6 +4,8 @@
 // api.dam_publish_character_usage, a single upsert statement, so a failure
 // never leaves a half-reset table.
 
+import type { Json, TypedClient } from "./typed-client.ts";
+
 export interface CharacterUsageRow {
   core_character_id: string;
   usage_count: number;
@@ -40,8 +42,7 @@ const PAGE = 1000;
 
 /** Counts every live link, plans the changes and publishes them. Throws, writing nothing, when a read fails. */
 export async function rebuildCharacterStats(
-  // deno-lint-ignore no-explicit-any
-  db: any,
+  db: TypedClient,
   threshold: number,
 ): Promise<{ total: number; priorityCount: number }> {
   const tally = new Map<string, number>();
@@ -74,7 +75,7 @@ export async function rebuildCharacterStats(
 
   const { changed, priorityCount } = planCharacterStats(existing, tally, threshold);
   if (changed.length > 0) {
-    const { error } = await db.schema("api").rpc("dam_publish_character_usage", { p_rows: changed });
+    const { error } = await db.schema("api").rpc("dam_publish_character_usage", { p_rows: changed as unknown as Json });
     if (error) throw new Error(`character stats publish failed: ${error.message}`);
   }
   return { total: tally.size, priorityCount };

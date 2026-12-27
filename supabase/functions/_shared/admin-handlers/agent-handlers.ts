@@ -6,13 +6,16 @@
  * render queue ops, pairing codes, bootstrap tokens, agent updates.
  */
 
-import { err, formatPostgrestError, json, optionalString, requireString, serviceClient } from "../admin-utils.ts";
+import { err, formatPostgrestError, json, optionalString, requireString, serviceClient as untypedServiceClient } from "../admin-utils.ts";
+import type { Json, TypedClient } from "../typed-client.ts";
 import { redactAdminConfigValues } from "../admin-config-secret.ts";
 import { agentRecordFailure, changeAgentRecord, changeAllAgentRecords } from "../agent-metadata.ts";
 import { okOrThrow, rowOrThrow } from "../db-result.ts";
 import { generatePairingCode } from "../pairing-code.ts";
 import { shouldFlagWindowsRenderers } from "../agent-update-scope.ts";
-import { CLEANUP_JUNK_FILENAMES, isJunkFile } from "../path-filters.ts";
+import { CLEANUP_JUNK_FILENAMES, isAgentExcludedRelativePath, isExcludedRelativePath, isJunkFile } from "../path-filters.ts";
+
+const serviceClient = (): TypedClient => untypedServiceClient();
 
 /** Ids travel in the request address, which the server refuses above 8 KB (#998). */
 const ID_CHUNK = 100;
@@ -242,7 +245,7 @@ export async function handleStopScan(_body: Record<string, unknown>, userId: str
     .maybeSingle();
   if (progressFetchErr) return err(progressFetchErr.message, 500);
 
-  const progressVal = (progressRow?.value as Record<string, unknown>) || {};
+  const progressVal = (progressRow?.value as { [key: string]: Json | undefined }) || {};
   const counters = typeof progressVal.counters === "object" && progressVal.counters !== null ? progressVal.counters : {};
 
   const { error: progressErr } = await db.from("admin_config").upsert({
@@ -364,8 +367,9 @@ export async function handleListRenderJobs(body: Record<string, unknown>) {
     .order("created_at", { ascending: false })
     .limit(50);
 
-  if (statusFilter && ["pending", "completed", "failed", "claimed", "processing"].includes(statusFilter)) {
-    query = query.eq("status", statusFilter);
+  const status = (["pending", "completed", "failed", "claimed", "processing"] as const).find((known) => known === statusFilter);
+  if (status) {
+    query = query.eq("status", status);
   }
 
   const { data, error } = await query;
@@ -423,24 +427,69 @@ export async function handleClearFailedSGRenders() {
 
 // ── send-test-render ────────────────────────────────────────────────
 
+const TEST_RENDER_TYPES = ["ai", "psd", "pdf"] as const;
+const TEST_RENDER_PAGE_SIZE = 200;
+const TEST_RENDER_MAX_PAGES = 10;
+const TEST_RENDER_MAX_FALLBACK_BYTES = 25 * 1024 * 1024;
+
+interface TestRenderCandidate {
+  id: string;
+  relative_path: string | null;
+  filename: string | null;
+  file_size: number | null;
+}
+
+function isEligibleTestRenderAsset(asset: TestRenderCandidate): boolean {
+  const relPath = asset.relative_path?.trim() ?? "";
+  if (!relPath) return false;
+  const normalizedPath = relPath.replace(/\\/g, "/");
+  if (isAgentExcludedRelativePath(normalizedPath) || isExcludedRelativePath(normalizedPath)) return false;
+  const segments = normalizedPath.split("/").filter(Boolean);
+  const filename = asset.filename?.trim() || segments[segments.length - 1] || "";
+  if (!filename) return false;
+  return !isJunkFile(filename, normalizedPath, CLEANUP_JUNK_FILENAMES);
+}
+
 export async function handleSendTestRender() {
   const db = serviceClient();
+  let assetId: string | null = null;
+  let oversizeBackupId: string | null = null;
 
-  const { data: assets, error: aErr } = await db
-    .from("assets")
-    .select("id")
-    .eq("thumbnail_error", "no_pdf_compat")
-    .eq("is_deleted", false)
-    .is("thumbnail_url", null)
-    .order("created_at", { ascending: false })
-    .limit(1);
+  for (let page = 0; page < TEST_RENDER_MAX_PAGES; page++) {
+    const from = page * TEST_RENDER_PAGE_SIZE;
+    const to = from + TEST_RENDER_PAGE_SIZE - 1;
+    const { data: assets, error: aErr } = await db
+      .from("assets")
+      .select("id, relative_path, filename, file_size")
+      .eq("is_deleted", false)
+      .is("file_missing_at", null)
+      .is("thumbnail_error", null)
+      .not("thumbnail_url", "is", null)
+      .not("hires_url", "is", null)
+      .in("file_type", [...TEST_RENDER_TYPES])
+      .order("last_seen_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(from, to);
 
-  if (aErr) return err(aErr.message, 500);
-  if (!assets || assets.length === 0) {
-    return err("No assets with 'no_pdf_compat' error found to test with");
+    if (aErr) return err(aErr.message, 500);
+    for (const candidate of (assets as TestRenderCandidate[] | null) ?? []) {
+      if (!isEligibleTestRenderAsset(candidate)) continue;
+      if ((candidate.file_size ?? 0) <= TEST_RENDER_MAX_FALLBACK_BYTES) {
+        assetId = candidate.id;
+        break;
+      }
+      if (!oversizeBackupId) oversizeBackupId = candidate.id;
+    }
+    if (assetId) break;
+    if (!assets || assets.length < TEST_RENDER_PAGE_SIZE) break;
   }
 
-  const assetId = assets[0].id;
+  if (!assetId) assetId = oversizeBackupId;
+
+  if (!assetId) {
+    return err("No eligible renderable assets found to test with");
+  }
+
   okOrThrow(await db.from("render_queue").delete().eq("asset_id", assetId).in("status", ["pending", "claimed"]), "the render queue");
 
   const { data: job, error: jErr } = await db

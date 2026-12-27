@@ -14,9 +14,10 @@ export const RESTORE_REQUEST_KEY = "SNAPSHOT_RESTORE_REQUEST";
 export const RESTORE_RESULT_KEY = "SNAPSHOT_RESTORE_RESULT";
 
 import { rowOrThrow } from "./db-result.ts";
+import type { Database, Json, TypedClient } from "./typed-client.ts";
 
-// deno-lint-ignore no-explicit-any
-type Db = any;
+type Db = TypedClient;
+type SettingRow = Database["public"]["Tables"]["admin_config"]["Insert"];
 type Out = { status: number; body: Record<string, unknown> };
 const ok = (body: Record<string, unknown>): Out => ({ status: 200, body: { ok: true, ...body } });
 const fail = (status: number, error: string): Out => ({ status, body: { error } });
@@ -41,7 +42,7 @@ async function readKey(db: Db, key: string): Promise<Record<string, unknown> | n
 }
 
 async function writeKey(db: Db, key: string, value: Record<string, unknown>, userId?: string) {
-  const row: Record<string, unknown> = { key, value, updated_at: new Date().toISOString() };
+  const row: SettingRow = { key, value: value as NonNullable<Json>, updated_at: new Date().toISOString() };
   if (userId) row.updated_by = userId;
   const { error } = await db.from("admin_config").upsert(row, { onConflict: "key" });
   if (error) throw new Error(error.message);

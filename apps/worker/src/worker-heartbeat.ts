@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { db } from "./supabase.js";
 import { logger } from "./logger.js";
 import { withDependencyTimeout } from "./bounded-dependency.js";
+import { asJson } from "./db-values.js";
 
 const HEARTBEAT_INTERVAL_MS = 60_000;
 let lastHeartbeatAt = 0;
@@ -26,7 +27,7 @@ async function writeHeartbeat(status: WorkerHeartbeat["status"], now: Date): Pro
     instance: WORKER_INSTANCE,
     updated_at: updatedAt,
   };
-  const { error } = await db().from("admin_config").upsert({ key: WORKER_HEARTBEAT_KEY, value, updated_at: updatedAt });
+  const { error } = await db().from("admin_config").upsert({ key: WORKER_HEARTBEAT_KEY, value: asJson(value), updated_at: updatedAt });
   if (error) throw new Error(`Worker heartbeat failed: ${error.message}`);
 }
 

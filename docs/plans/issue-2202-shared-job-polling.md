@@ -1,7 +1,7 @@
 ---
 summary: "Issue 2202 plan, performance review rank 6 of 17. Ask for job status once per screen, not once per card. Read its STATUS first."
 kind: plan
-status: open
+status: done
 read-when: Implementing issue 2202, or changing how screens show background job progress
 ---
 
@@ -13,7 +13,7 @@ Handoff: [HANDOFF.d/2026-12-24T2330Z-al8960ofc-claude-performance-plans.md](../.
 
 Impact rank: **6 of 17** in the performance review. Severity: **Medium**. One open administrator tab downloads the whole job record about 26 times a minute while nothing is running.
 
-Written December 24, 2026 by Claude from the December 24, 2026 performance review. Plan only; nothing has been changed. Code references are to `main` at `7be17764f`. Line numbers drift, so find the named function first.
+Written December 24, 2026 by Claude from the December 24, 2026 performance review. The problem described below is the state before the change. Code references are to `main` at `7be17764f`. Line numbers drift, so find the named function first.
 
 ## STATUS
 
@@ -24,9 +24,9 @@ A fresh session starts at the first open row.
 | 1 | Record today's behaviour and the waste | ✅ done | lead-only | [#2334](https://github.com/u2giants/popdam3/pull/2334): on the old code only the count test failed (14 requests instead of 2) |
 | 2 | Share one answer | ✅ done | lead-only | [#2334](https://github.com/u2giants/popdam3/pull/2334), live December 25, 2026, 2:37 AM EST |
 | 3 | Move the other timers onto it | ✅ done | helper-ok | [#2348](https://github.com/u2giants/popdam3/pull/2348), live December 25, 2026, 3:40 AM EST |
-| 4 | Check it in the real app | 🔄 in progress | lead-only | Idle: one request every 30 seconds. Hidden: none in 81 seconds. Start and Stop work ([picture](../verification/issue-2202/start-then-stop.png)). Still to do: the count with a job running, during the nightly rebuild on December 26, 2026, just after 1:00 AM EST |
+| 4 | Check it in the real app | ✅ done | lead-only | Idle: one request every 30 seconds. Hidden: none in 81 seconds. Start and Stop work ([picture](../verification/issue-2202/start-then-stop.png)). Job running: 17 requests in 61 seconds during the nightly rebuild, December 26, 2026, 1:04 to 1:05 AM EST ([count](https://github.com/u2giants/popdam3/issues/2202#issuecomment-8086190823)) |
 
-- [ ] live proof (only the running count is missing)
+- [x] live proof
 
 Where the work differs from the plan below:
 
@@ -174,11 +174,11 @@ N/A for outside input. The cases that matter are timing ones and are in step 1: 
 
 **Done when:**
 
-- [ ] One request per interval per tab, none when hidden, none for people who are not administrators.
-- [ ] Start, Queue, Resume, Stop and warnings behave as before.
-- [ ] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
-- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
-- [ ] This STATUS table and any guide the change makes stale are updated.
+- [x] One request per interval per tab, none when hidden, none for people who are not administrators.
+- [x] Start, Queue, Resume, Stop and warnings behave as before. Start and Stop were pressed live; Queue, Resume and warnings are proven by tests only.
+- [x] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
+- [x] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
+- [x] This STATUS table and any guide the change makes stale are updated.
 
 **Risks:** A shared answer that fails affects all cards at once. The three-failure warning must still appear.
 

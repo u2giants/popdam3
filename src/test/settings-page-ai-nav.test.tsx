@@ -26,6 +26,13 @@ vi.mock("@/pages/settings/HelperPasswordCard", () => ({
   HelperPasswordCard: () => <div>HelperPasswordCard</div>,
 }));
 
+vi.mock("@/pages/settings/AgentStatusSection", () => ({ AgentStatusSection: () => <div>AgentStatusSection</div> }));
+vi.mock("@/pages/settings/AgentThroughputChart", () => ({ AgentThroughputChart: () => null }));
+vi.mock("@/components/settings/WorkerManagementTab", () => ({
+  NasStorageTab: () => null, ImageOutputTab: () => null, ScanningTab: () => null,
+  LiveScanMonitor: () => null, UpdateAgentButton: () => null,
+}));
+
 import SettingsPage from "@/pages/SettingsPage";
 
 function renderSettingsPage(initialEntry = "/settings?tab=ai-settings") {
@@ -123,5 +130,24 @@ describe("SettingsPage AI Settings navigation", () => {
     fireEvent.mouseDown(option);
 
     expect(await screen.findByTitle("PopDAM Step 2 AI Features")).toBeInTheDocument();
+  });
+
+  it("opens the first Agents page from an old PopSG Connection link, with normal pairing (issue 2111)", async () => {
+    renderSettingsPage("/settings?tab=agents&sub=popsg");
+
+    expect(await screen.findByText("AgentStatusSection")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /generate/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Install Bundles" })).toBeInTheDocument();
+    expect(screen.queryByText(/PopSG Connection/)).not.toBeInTheDocument();
+  });
+
+  it("does not offer PopSG Connection in the Settings search", () => {
+    renderSettingsPage("/settings?tab=general");
+
+    const search = screen.getByPlaceholderText("Search settings…");
+    fireEvent.focus(search);
+    fireEvent.change(search, { target: { value: "PopSG Connection" } });
+
+    expect(screen.queryByRole("button", { name: /PopSG Connection/ })).not.toBeInTheDocument();
   });
 });

@@ -23,7 +23,11 @@ const BROKEN = "Thumbnail not found in storage (404)";
 const file = (n: number, fields: Record<string, unknown> = {}) => ({
   // Real ids are 36 characters, which is what makes a long list pass the address limit.
   id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
+  filename: `art-${n}.ai`,
+  relative_path: `Decor/art-${n}.ai`,
+  file_type: "ai",
   is_deleted: false,
+  file_missing_at: null,
   thumbnail_url: null,
   thumbnail_error: "no_pdf_compat",
   ...fields,
@@ -101,9 +105,81 @@ describe("requeueing files", () => {
     expect(db.rows("assets")[0].thumbnail_error).toBeNull();
   });
 
+  const rendered = (n: number, fields: Record<string, unknown> = {}) =>
+    file(n, {
+      thumbnail_url: `https://example.test/thumb-${n}.jpg`,
+      hires_url: `https://example.test/hires-${n}.jpg`,
+      thumbnail_error: null,
+      file_size: 2 * 1024 * 1024,
+      ...fields,
+    });
+
   it("does not send a test render when the old job could not be removed", async () => {
-    const db = database({ assets: [file(1)] }).fail("delete", "render_queue");
+    const db = database({ assets: [rendered(1)] }).fail("delete", "render_queue");
     await expect(handleSendTestRender()).rejects.toThrow("Could not save the render queue");
+    expect(db.writes).toEqual([]);
+  });
+
+  it("picks an eligible healthy rendered asset and skips excluded, junk, missing, unsupported, and broken files", async () => {
+    const eligible = rendered(9, { relative_path: "Decor/Projects/eligible.ai", filename: "eligible.ai" });
+    const db = database({
+      assets: [
+        rendered(1, { relative_path: "Decor/_old/old.ai", filename: "old.ai" }),
+        rendered(2, { relative_path: "Decor/@eaDir/meta.ai", filename: "meta.ai" }),
+        rendered(3, { relative_path: "Decor/TEMP/tmp.ai", filename: "tmp.ai" }),
+        rendered(4, { relative_path: "Decor\\TEMP\\win-tmp.ai", filename: "win-tmp.ai" }),
+        rendered(5, { relative_path: "Decor/._junk.ai", filename: "._junk.ai" }),
+        rendered(6, { relative_path: "Decor/missing.ai", filename: "missing.ai", file_missing_at: "2026-12-20T00:00:00Z" }),
+        rendered(7, { relative_path: "Decor/photo.jpg", filename: "photo.jpg", file_type: "jpg" }),
+        file(8, { relative_path: "Decor/Projects/broken.ai", filename: "broken.ai" }),
+        rendered(10, { relative_path: "Decor/Projects/no-hires.ai", filename: "no-hires.ai", hires_url: null }),
+        eligible,
+      ],
+    });
+    const body = await (await handleSendTestRender()).json();
+    expect(body).toMatchObject({ ok: true, asset_id: eligible.id });
+    expect(db.rows("render_queue")).toMatchObject([{ asset_id: eligible.id, status: "pending" }]);
+  });
+
+  it("paginates past more than 200 excluded rendered files", async () => {
+    const excluded = Array.from({ length: 205 }, (_, n) => rendered(n, { relative_path: `Decor/_old/art-${n}.ai` }));
+    const eligible = rendered(999, { relative_path: "Decor/Projects/valid.pdf", filename: "valid.pdf", file_type: "pdf" });
+    const db = database({ assets: [...excluded, eligible] });
+    const body = await (await handleSendTestRender()).json();
+    expect(body).toMatchObject({ ok: true, asset_id: eligible.id });
+    expect(db.rows("render_queue")).toMatchObject([{ asset_id: eligible.id, status: "pending" }]);
+  });
+
+  it("prefers a rendered asset under 25 MB and uses an oversize one only when no smaller file exists", async () => {
+    const oversize = rendered(2, {
+      relative_path: "Decor/Projects/huge.psd",
+      filename: "huge.psd",
+      file_type: "psd",
+      file_size: 40 * 1024 * 1024,
+    });
+    const rightSized = rendered(3, {
+      relative_path: "Decor/Projects/small.ai",
+      filename: "small.ai",
+      file_type: "ai",
+      file_size: 2 * 1024 * 1024,
+    });
+    database({ assets: [oversize, rightSized] });
+    expect(await (await handleSendTestRender()).json()).toMatchObject({ ok: true, asset_id: rightSized.id });
+
+    database({ assets: [oversize] });
+    expect(await (await handleSendTestRender()).json()).toMatchObject({ ok: true, asset_id: oversize.id });
+  });
+
+  it("returns 400 and writes no job when no eligible rendered asset exists", async () => {
+    const db = database({
+      assets: [
+        file(1, { relative_path: "Decor/Projects/broken.ai" }),
+        rendered(2, { relative_path: "Decor/_old/old.ai" }),
+        rendered(3, { relative_path: "Decor/missing.ai", file_missing_at: "2026-12-20T00:00:00Z" }),
+      ],
+    });
+    const res = await handleSendTestRender();
+    expect(res.status).toBe(400);
     expect(db.writes).toEqual([]);
   });
 

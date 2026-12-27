@@ -14,6 +14,7 @@ import { extractBearerToken } from "./auth-policy.ts";
 import { err } from "./http.ts";
 import { requireDamAccess, searchAccessStatus } from "./search-access.ts";
 import { createClient } from "./supabase-js.ts";
+import type { Database } from "./typed-client.ts";
 
 const ACCESS_CHECK_TIMEOUT_MS = 10_000;
 
@@ -22,7 +23,7 @@ export async function damAccessRefusal(req: Request): Promise<Response | null> {
   const parsed = extractBearerToken(req.headers.get("Authorization"), "strict");
   if (parsed.kind !== "token") return err("Unauthorized", 401);
   try {
-    const caller = createClient(
+    const caller = createClient<Database>(
       Deno.env.get("SUPABASE_URL")!,
       Deno.env.get("SUPABASE_ANON_KEY")!,
       { global: { headers: { Authorization: `Bearer ${parsed.token}` } } },
