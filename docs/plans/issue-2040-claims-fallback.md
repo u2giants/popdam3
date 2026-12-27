@@ -23,9 +23,11 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Add tests for the present behaviour | ⬜ open | helper-ok | none yet |
-| 2 | Fall back only when the service could not answer | ⬜ open | lead-only | none yet |
+| 1 | Add tests for the present behaviour | ✅ done | helper-ok, done by the lead | `_shared/admin-auth.test.ts`, 19 tests with the real library and signed tokens. On the unchanged code only the six rejection cases failed |
+| 2 | Fall back only when the service could not answer | ✅ code done, not yet deployed | lead-only | All 19 tests pass. See the note below on 521 and 522 |
 | 3 | Prove it live | ⬜ open | lead-only | none yet |
+
+**Note on step 2 (December 26, 2026).** The error's own `status` is not enough. During the database upgrade that evening the sign-in service answered 500, 521 and 522. The library turns the web-page 521 and 522 answers into an unknown error without a status, and section 8 rejects those, so real people would have been refused during a real outage. The code therefore reads the status actually received. The rule in section 8 is unchanged.
 
 ## 1. The goal
 
