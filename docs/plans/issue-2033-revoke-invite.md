@@ -30,6 +30,8 @@ A fresh session starts at the first open row.
 | 5 | Mark invitations accepted for single sign-on | ✅ done | lead-only | popcre/shared-db#8227, [popcre/shared-db#8230](https://github.com/popcre/shared-db/pull/8230), in production 5:02 PM EST on December 24, 2026. No rows needed correcting |
 | 6 | Prove it live | ✅ done | lead-only | December 24, 2026: refusal and cancelled test invitation, recorded on issue 2033 |
 
+**Changed after delivery:** [PR 2326](https://github.com/u2giants/popdam3/pull/2326), live since December 24, 2026, answered review finding 2135. Cancelling an invitation now never deletes an account, so every line below about removing an unused account is history. The current rule is in [AUTHENTICATION.md](../AUTHENTICATION.md), section Invitations.
+
 **Found while building (December 24, 2026):**
 
 - Sending an invitation creates no account, and signing up by email or Google marks the invitation accepted at once. A pending invitation with a matching account is therefore nearly always a person who joined another way. Step 6 was corrected to match.
