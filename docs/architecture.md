@@ -51,7 +51,7 @@ Evidence: supabase/functions/_shared/db-result.ts
 
 ### Bridge Agent
 
-Located in `apps/bridge-agent/`. A TypeScript/Node.js process packaged as a Docker image (`ghcr.io/u2giants/popdam-bridge`, tag `:stable` for production). Runs in Docker on the Synology NAS via a reference compose file in `deploy/synology/`.
+Located in `apps/bridge-agent/`. A TypeScript/Node.js process packaged as a Docker image (`ghcr.io/u2giants/popdam-bridge`, tag `:stable` for production). Runs in Docker on the Synology NAS via a reference compose file in `deploy/synology/`. A second small container, `apps/bridge-updater/`, does the bridge's updates, so that the program that opens design files has no access to Docker (#2039).
 
 **What it does:** registers with `agent-api` using a one-time pairing code, then enters a continuous loop. Receives commands via Supabase Realtime (instant) or heartbeat polling (fallback every 30 s). On a scan command: validates roots → walks the NAS filesystem → computes quick hash (first 64 KB + last 64 KB + file size) → generates thumbnails using MuPDF and Sharp → uploads thumbnails to DigitalOcean Spaces → calls `agent-api` to ingest metadata into Supabase. Also handles PDF text sampling, AI sentinel file detection, PopSG style guide crawls, and self-update.
 
@@ -59,7 +59,7 @@ Located in `apps/bridge-agent/`. A TypeScript/Node.js process packaged as a Dock
 
 **Multi-tenant support:** `tenant-supervisor.ts` spawns one child process per tenant when the `TENANTS` env var is set. In the standard single-tenant install this is unused.
 
-**Key env vars:** `SUPABASE_URL`, `AGENT_KEY`, `SUPABASE_ANON_KEY` (for Realtime), `NAS_CONTAINER_MOUNT_ROOT`, `SCAN_ROOTS`, `DO_SPACES_*`, `POPDAM_CONTAINER_NAME`.
+**Key env vars:** `SUPABASE_URL`, `AGENT_KEY`, `SUPABASE_ANON_KEY` (for Realtime), `NAS_CONTAINER_MOUNT_ROOT`, `SCAN_ROOTS`, `DO_SPACES_*`, `POPDAM_UPDATER_DIR`.
 
 ### Worker
 
