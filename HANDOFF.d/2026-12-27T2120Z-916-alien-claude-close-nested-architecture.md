@@ -94,7 +94,7 @@ On December 24, 2026 Albert asked for an architecture review ([report](https://g
 | [2111](https://github.com/u2giants/popdam3/issues/2111) unused agent mode | **Closed**, live proof | |
 
 - The only unmerged work is draft 2564, branch `claude/issue-2107-step5-snapshot-versions` at [2d2a1d65](https://github.com/u2giants/popdam3/commit/2d2a1d650), pushed.
-- No release turn, database claim or lock is held. The database closeout check of this chat and of the 2105 and 2107 chats passed with zero.
+- No release turn, database claim or lock is held. The database closeout check of this chat and of the 2105 and 2107 chats passed with zero; 2104 and 2108 made no database claim.
 - The worker's own start line of 4:06 PM says 4 by day and 1 by night.
 - Every timer inside the chats is gone. One stored check stays (section 6, "Scheduled tasks").
 
@@ -149,8 +149,10 @@ None. The chats' details are in section 6 and in the comments linked there.
 
 - **2104:** turns were counted in batches, the next job was chosen by last save, and a job not saved for 10 minutes was called dead. Together these starved a waiting job. Fixed and proven live on December 25.
 - **How to see two jobs together:** the worker logs `tick: processing op` when a job's turn starts, and `tick: op completed`, `tick: yielding after max batches` or `tick: turn over; ...` when it ends, each with `opKey` ([operation-run.ts](https://github.com/u2giants/popdam3/blob/main/apps/worker/src/operation-run.ts)). Two different `opKey` values whose turns overlap prove it. In the hours at limit 4 so far, only two short runs were found, and they did not overlap.
+- **2104, limits:** at most about 12 jobs can run at once, one per lane, even at 20. After 5 AM the day limit of 4 applies, so up to 3 unrelated jobs may start beside 2206's run; 2206 was told on issue 2053.
+- **Database figures:** it was upgraded on December 26 at about 6:20 PM and has answered faster since. Do not compare with figures from before.
 - **2105:** the live worker is built from `apps/worker` alone. Import shared files as `../../../supabase/functions/_shared/<file>.js`, never `../vendor/`. Tests must not import files from outside that folder. This is not yet in [INFRASTRUCTURE.md](https://github.com/u2giants/popdam3/blob/main/docs/INFRASTRUCTURE.md); S1 adds it.
-- **2105, never seen live:** a backfill run, the new Reprocess Metadata counts, and an automatic resume of the five changed jobs. Tests prove them. `cleanup-mega-group-tags` starts over on purpose, because it deletes tags.
+- **2105, never seen live:** a backfill run, the new Reprocess Metadata counts, and an automatic resume of the five changed jobs. Tests prove them. `cleanup-mega-group-tags` starts over on purpose, because it deletes tags: do not restart the worker while it runs.
 - **2107:** installed agents send no request id for PDF samples, so the server finds the request by which agent holds it. `DIR_BROWSE`, `PATH_TEST` and `SCAN` must keep updating their old settings row as a wake-up signal, because the installed bridge watches it.
 - **2108:** the `bootstrap` log line of December 25, 12:36 PM was our own test. Server logs last about 7 days, and one search covers at most 24 hours.
 - **Database slow on December 26, 8:09 to 8:13 PM** on the style-guide tables: `claim_style_guide_pdf_text` hit the time limit six times. Cause not found; it was not the worker. Recorded on [2206](https://github.com/u2giants/popdam3/issues/2206#issuecomment-8109185804). It did not come back that evening. If it repeats, open an issue and look for the heavy read, read-only.
@@ -273,7 +275,7 @@ Albert picks. The app showed him a card for S1 and S2 only; both cards are withd
 
 **S2. Find why new files sometimes wait for tagging** ([2529](https://github.com/u2giants/popdam3/issues/2529))
 
-- **Why:** the worker checks regularly for new files that need AI tagging. From December 24, 12:10 PM to December 25, 12:02 PM, 11 checks failed: ten at the 10-second limit, one when the database stopped the PopSG query. Two more failed on December 27, at 3:22 and 4:14 AM, during 2206's run. New files may be tagged late.
+- **Why:** the worker checks regularly for new files that need AI tagging. From December 24, 12:10 PM to December 25, 12:02 PM, 11 checks failed: ten at the 10-second limit, one when the database stopped the PopSG query. Seven more failed on December 27: at 3:22 and 4:14 AM, during 2206's run, and five between 9:14 AM and 12:15 PM, when no listed job was progressing. So heavy jobs are not the only cause. New files may be tagged late.
 - **Do:** find the slow step from evidence in `maybeQueueAutoTagging` ([auto-tag-new.ts](https://github.com/u2giants/popdam3/blob/main/apps/worker/src/auto-tag-new.ts)): the worker's log and, read-only, the query plans of its reads (`get_ai_tag_candidates`, the PopSG file and tagging-state reads, the settings reads, the stall alert). Check whether files really waited, and whether the failures come with other heavy work. Fix the cause; do not only raise the limit, skip the check or hide the error. Decide whether a check that passes its limit can still finish later and queue a second time; if so, prevent it with a test. A database change starts in `popcre/shared-db` (skill `shared-db-change`).
 - **Tell** issue [2199](https://github.com/u2giants/popdam3/issues/2199) what changes: it edited the same file, and its stored proofs need this check to work.
 - **Done when:** the cause is on the issue with times before and after, the fix is live, a full day of the log has no failed check, and the issue is closed.
