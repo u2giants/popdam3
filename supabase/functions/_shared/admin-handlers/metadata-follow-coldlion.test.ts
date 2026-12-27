@@ -106,6 +106,28 @@ describe("files follow ColdLion", () => {
     await expect(run([file(1)]).result).rejects.toThrow("leave_alone");
   });
 
+  it("honors a plain reason for both files and groups", async () => {
+    setting = { data: { value: { on: true, leave_alone: { ABC12DYMM01: "hold" } } }, error: null };
+    const { writes, result } = run([file(1)], coldLion, 1, null, [file(2)]);
+    expect(await result).toMatchObject({ updated: 0 });
+    expect(writes).toHaveLength(0);
+  });
+
+  it("corrects only licensing on unnumbered files still in the same group", async () => {
+    const { writes, result } = run([
+      file(1, { file_sku: null, fallback_group_id: id(5) }),
+      file(2, { file_sku: "", fallback_group_id: id(5) }),
+      file(3),
+    ]);
+    expect(await result).toMatchObject({ updated: 3 });
+    for (const [index, sku] of [null, ""].entries()) {
+      expect(writes[index].guards.slice(0, 2)).toEqual([["style_group_id", id(5)], ["sku", sku]]);
+      expect(writes[index].updates).toMatchObject({ property_id: "minnie" });
+      expect(writes[index].updates).not.toHaveProperty("division_code");
+    }
+    expect(writes[2].updates).toHaveProperty("division_code");
+  });
+
   it("corrects a group that no file of its own decides, after the last page and without its division", async () => {
     const groups = [file(5, { division_code: null }), file(6, { sku: "LEFT12ALONE" })];
     const { writes, result } = run([], coldLion, 3, null, groups);

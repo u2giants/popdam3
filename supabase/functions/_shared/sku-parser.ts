@@ -113,12 +113,12 @@ export interface ParsedSku {
  * creation date is authoritative; the file date is only a fallback for SKUs
  * the ColdLion mirror does not know.
  */
-async function isLegacyItem(sku: string, fileDate?: string | null): Promise<{ legacy: boolean; division: string | null }> {
+async function isLegacyItem(sku: string, fileDate?: string | null): Promise<{ known: boolean; legacy: boolean; division: string | null }> {
   // A failed look-up fails the file, which is then read again. Treating it as "not in
   // ColdLion" saved a division guessed from the first letter (popcre/shared-db#8411).
   const info = await getColdLionItemInfo(sku);
-  if (info) return { legacy: info.createdTime.slice(0, 10) < MG_REWORK_CUTOFF, division: info.divisionCode };
-  return { legacy: !!fileDate && fileDate.slice(0, 10) < MG_REWORK_CUTOFF, division: null };
+  if (info) return { known: true, legacy: info.createdTime.slice(0, 10) < MG_REWORK_CUTOFF, division: info.divisionCode };
+  return { known: false, legacy: !!fileDate && fileDate.slice(0, 10) < MG_REWORK_CUTOFF, division: null };
 }
 
 async function getMgLookupOrEmpty(mgTypeCode: string, divisionCode: string): Promise<Record<string, string>> {
@@ -158,7 +158,8 @@ export async function parseSku(filename: string, opts: { fileDate?: string | nul
   // Resolve MG names. Pre-rework items use the old flat per-division lists;
   // current items scope MG02 by MG01, and MG03 by MG01+MG02.
   const era = await isLegacyItem(base, opts.fileDate);
-  if (byPosition && !era.division) return null;
+  // A historical item confirms the filename format without supplying a current division.
+  if (byPosition && !era.known) return null;
   let mg01_name: string, mg02_name: string, mg03_name: string;
   if (era.legacy) {
     const div = era.division === "EH001" || (!era.division && licensor_code === "ZZ") ? "EH001" : "CW001";
