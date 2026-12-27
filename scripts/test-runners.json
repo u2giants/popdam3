@@ -39,6 +39,13 @@
       "patterns": ["scripts/search-eval/*.test.mjs"]
     },
     {
+      "name": "type-aware lint",
+      "workflow": ".github/workflows/ci.yml",
+      "run": "npm run lint:types",
+      "source": "package.json",
+      "patterns": ["scripts/lint/type-aware-lint.test.mjs"]
+    },
+    {
       "name": "folder rename",
       "workflow": ".github/workflows/ci.yml",
       "run": "node --test tools/folder-rename/*.test.mjs",
