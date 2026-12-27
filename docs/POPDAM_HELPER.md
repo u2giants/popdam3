@@ -287,7 +287,7 @@ The Helper runs on **Electron 45** (from 1.4.31), which gets security fixes unti
 - **Before Electron 46:** `credentials.ts` uses `safeStorage` methods that 46 removes. Move it to the `...Async` ones; they read what is already stored.
 - **Mac notifications:** since Electron 42, macOS refuses notifications from an unsigned app. `showNotification` in `tray.ts` then shows the same text through macOS's script tool.
 - **Package updates:** `npm audit fix` can quietly install an older `electron-updater`. Check that its version did not go down.
-- **Accepted audit exception (December 24, 2026):** `tar` 7 inside `electron-builder` 26 is rated high. It only unpacks electron-builder's own downloads on the build machine and is not in the installers. electron-builder 27 uses the fixed `tar` 8; move to it once it is released, and remove this line.
+- **Fixed versions forced (December 26, 2026, #2629):** `overrides` in `package.json` give `electron-builder` 26 and `electron-updater` the fixed `tar` 8, `minimatch` 11 and `semver` 7.8, which their own version ranges do not allow. Each entry names only the affected old range. electron-builder 27 uses `tar` 8 itself; when moving to it, remove the entries that are no longer needed.
 - **Weekly check:** `.github/workflows/check-runtime-support.yml` runs `scripts/check-runtime-support.mjs` every Monday against `endoflife.date` and keeps one open issue when any Node or Electron version in the repository is ended or within 60 days of end-of-life. It is advisory and never blocks a merge.
 
 ## Auto-update
