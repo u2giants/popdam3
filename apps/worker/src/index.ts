@@ -10,7 +10,7 @@
  */
 
 import { concurrentRunLimit } from "./concurrent-run-limit.js";
-import { config } from "./config.js";
+import { config, startupSettingProblems } from "./config.js";
 import { logger } from "./logger.js";
 import { flushOpenRouterCallLog } from "./openrouter-call-log.js";
 import { flushProviderHealth } from "./provider-health.js";
@@ -51,6 +51,11 @@ async function saveOwnState(): Promise<void> {
 installCrashHandlers(saveBeforeExit);
 
 async function main() {
+  if (startupSettingProblems.length) {
+    logger.error("worker: invalid startup settings; defaults used", { problems: startupSettingProblems });
+  } else {
+    logger.info("worker: startup settings valid");
+  }
   logger.info("worker: starting", {
     supabase_url: config.supabaseUrl,
     poll_interval_ms: config.pollIntervalMs,

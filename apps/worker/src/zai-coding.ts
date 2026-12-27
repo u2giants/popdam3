@@ -8,6 +8,7 @@
 // BUSY_WAIT_MS => the caller's normal OpenRouter path. Images must be base64 data URLs
 // (remote image URLs fail with code 1210). `reasoning_content` is ignored.
 import { requirePooledModel } from "./model-pool.js";
+import { config } from "./config.js";
 import { logger } from "./logger.js";
 import { resolveDirectProviderApiKey } from "./provider-api-key.js";
 import { CentralAiKeyUnavailableError, getCentralKeyStatus, getSharedPopdamKey } from "./shared-ai-config.js";
@@ -38,7 +39,7 @@ export async function getZaiCodingApiKey(): Promise<string> {
 /** admin_config.ZAI_CODING_CONCURRENCY: starting cap on concurrent subscription calls. 0 disables. */
 export async function zaiCodingCap(): Promise<number> {
   if (capOverride !== null) return capOverride;
-  const raw = Number(await resolveDirectProviderApiKey("ZAI_CODING_CONCURRENCY", process.env.ZAI_CODING_CONCURRENCY ?? "") || "6");
+  const raw = Number(await resolveDirectProviderApiKey("ZAI_CODING_CONCURRENCY", String(config.zaiCodingConcurrency)) || "6");
   return Number.isFinite(raw) && raw >= 0 ? Math.floor(raw) : 6;
 }
 
@@ -97,7 +98,7 @@ export async function zaiCodingOnly(): Promise<boolean> {
   if (!warnedOnlyFlag) {
     warnedOnlyFlag = true;
     // Env only: no network read on the chat hot path.
-    if (/^(on|true|1|yes)$/i.test((process.env.ZAI_CODING_ONLY ?? "").trim())) logger.warn("zai-coding: ZAI_CODING_ONLY is retired and ignored; busy GLM waits, OpenRouter on no credit or a GLM problem");
+    if (/^(on|true|1|yes)$/i.test(config.zaiCodingOnly.trim())) logger.warn("zai-coding: ZAI_CODING_ONLY is retired and ignored; busy GLM waits, OpenRouter on no credit or a GLM problem");
   }
   return false;
 }
