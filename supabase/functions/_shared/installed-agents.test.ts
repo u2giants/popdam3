@@ -103,7 +103,7 @@ function world(agent: InstalledAgent["agent"]): FailingDb {
     agent_registrations: [
       registration("agent-1", agent, KEY, agent === "bridge" ? {} : orders),
       ...(agent === "bridge"
-        ? [registration("agent-2", "windows-render", "other-key", { health: { healthy: true }, version_info: { version: "0.17.7.275" } })]
+        ? [registration("agent-2", "windows-render", "other-key", { health: { healthy: true }, version_info: { version: "0.17.7.279" } })]
         : []),
     ],
     admin_config: Object.entries(SETTINGS).map(([key, value]) => ({ key, value })),
@@ -180,6 +180,12 @@ describe.each(INSTALLED_AGENTS)("$agent $version", ({ agent, messages }) => {
         known("asset-2", "edited.ai", { quick_hash: "hash-edited", thumbnail_url: "https://example.test/e.jpg" }),
         known("asset-3", "same.ai", { quick_hash: "hash-same", thumbnail_url: "https://example.test/s.jpg" }),
         known("asset-4", "no-picture.ai", { quick_hash: "hash-none", thumbnail_url: null, thumbnail_error: "no_pdf_compat" }),
+        known("asset-5", "no-large-picture.ai", {
+          quick_hash: "hash-small",
+          thumbnail_url: "https://example.test/n.jpg",
+          hires_url: null,
+          content_sha256: "sha-5",
+        }),
       ];
     }
     const answer = await send(action, message);
@@ -197,6 +203,15 @@ describe("what the installed agents send is saved", () => {
     const { relative_path, filename, thumbnail_url, hires_url, quick_hash, nas_ino } = message;
     expect(db.rows("assets")[1]).toMatchObject({ relative_path, filename, thumbnail_url, hires_url, quick_hash, nas_ino });
   });
+
+  it.each(example("bridge", "take in a file again without its full hash"))(
+    "bridge %s: a full hash left out stays stored",
+    async (_version, { action, send: message }) => {
+      const db = state.db = world("bridge");
+      await send(action, message);
+      expect(db.rows("assets")[0].content_sha256).toBe("sha-1");
+    },
+  );
 
   it.each(example("windows-render", "finish a thumbnail"))("windows %s: a finished thumbnail", async (_version, { action, send: message }) => {
     const db = state.db = world("windows-render");

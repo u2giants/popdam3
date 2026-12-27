@@ -10,7 +10,7 @@
  * When an agent version is released, add it to INSTALLED_AGENTS. Reuse the messages when
  * its api-client.ts did not change:
  *
- *   { agent: "bridge", version: "1.18.0", commit: "abc1234", messages: { ...BRIDGE_1_17_21, "check-in": {...} } }
+ *   { agent: "bridge", version: "1.18.0", commit: "abc1234", messages: { ...BRIDGE_1_17_24, "check-in": {...} } }
  *
  * Remove a version only when Settings shows no agent on it. If a server change makes a
  * test fail here, change the server, not the example.
@@ -99,13 +99,13 @@ const guideFile = {
   thumbnail_error: null,
 };
 
-const BRIDGE_1_17_21: InstalledAgent["messages"] = {
+const BRIDGE_1_17_24: InstalledAgent["messages"] = {
   "check-in": {
     action: "heartbeat",
     send: {
       agent_id: "agent-1",
       counters: { files_checked: 5, candidates_found: 2, ingested_new: 1, errors: 0 },
-      version_info: { image_tag: "stable", version: "1.17.21", build_sha: "abc1234" },
+      version_info: { image_tag: "stable", version: "1.17.24", build_sha: "abc1234" },
       diagnostics: {
         mount_root_path: "/mnt/test",
         scan_roots: ["/mnt/test/art"],
@@ -158,17 +158,23 @@ const BRIDGE_1_17_21: InstalledAgent["messages"] = {
         { relative_path: "art/edited.ai", modified_at: DATE, file_size: 2 },
         { relative_path: "art/same.ai", modified_at: DATE, file_size: 1, hires_backfill_eligible: true },
         { relative_path: "art/no-picture.ai", modified_at: DATE, file_size: 1 },
+        { relative_path: "art/no-large-picture.ai", modified_at: DATE, file_size: 1, hires_backfill_eligible: true },
       ],
     },
     reads: {
       changed: ["art/new.ai", "art/edited.ai"],
       old_sheets: [],
-      needs_thumbnail: ["art/no-picture.ai"],
+      needs_thumbnail: ["art/no-picture.ai", "art/no-large-picture.ai"],
       existing_content_identities: [
         { relative_path: "art/same.ai", filename: "same.ai", quick_hash: "hash-same" },
         { relative_path: "art/no-picture.ai", filename: "no-picture.ai", quick_hash: "hash-none" },
+        { relative_path: "art/no-large-picture.ai", filename: "no-large-picture.ai", quick_hash: "hash-small" },
       ],
-      existing_thumbnails: [{ relative_path: "art/edited.ai", quick_hash: "hash-edited", thumbnail_url: "https://example.test/e.jpg" }],
+      existing_thumbnails: [
+        { relative_path: "art/edited.ai", quick_hash: "hash-edited", thumbnail_url: "https://example.test/e.jpg" },
+        // Without has_content_hash the bridge reads the whole file again.
+        { relative_path: "art/no-large-picture.ai", quick_hash: "hash-small", thumbnail_url: "https://example.test/n.jpg", has_content_hash: true },
+      ],
     },
   },
   "take in a new file": {
@@ -192,6 +198,20 @@ const BRIDGE_1_17_21: InstalledAgent["messages"] = {
     action: "ingest",
     send: {
       ...file,
+      thumbnail_url: undefined,
+      hires_url: undefined,
+      width: undefined,
+      height: undefined,
+      thumbnail_error: "deferred_to_windows_agent",
+    },
+    reads: { action: "updated", asset_id: "asset-1" },
+  },
+  // The server said it has the full hash, so the bridge leaves it out.
+  "take in a file again without its full hash": {
+    action: "ingest",
+    send: {
+      ...file,
+      content_sha256: undefined,
       thumbnail_url: undefined,
       hires_url: undefined,
       width: undefined,
@@ -243,10 +263,10 @@ const windowsCheckIn: Json = {
   counters: {},
   health: { healthy: true, nasHealthy: true, lastPreflightError: null, lastPreflightAt: DATE },
   version_info: {
-    version: "0.17.7.275",
+    version: "0.17.7.279",
     build_sha: "abc1234",
     update_available: false,
-    latest_version: "0.17.7.275",
+    latest_version: "0.17.7.279",
     last_update_check: DATE,
     updating: false,
     update_error: null,
@@ -279,11 +299,11 @@ const PAUSE = { nonce: "a".repeat(32), expires_at: Date.parse("2026-06-01T12:02:
 const NO_COMMANDS = expect.toSatisfy((commands) => Object.keys(commands as object).length === 0, "is empty");
 const updateReport = (status: string, error?: string): MessageExample => ({
   action: "report-update-status",
-  send: { agent_id: "agent-1", status, old_version: "0.17.7.274", new_version: "0.17.7.275", error },
+  send: { agent_id: "agent-1", status, old_version: "0.17.7.278", new_version: "0.17.7.279", error },
   reads: { ok: true },
 });
 
-const WINDOWS_0_17_7_275: InstalledAgent["messages"] = {
+const WINDOWS_0_17_7_279: InstalledAgent["messages"] = {
   "check-in": {
     action: "heartbeat",
     send: windowsCheckIn,
@@ -384,6 +404,6 @@ const WINDOWS_0_17_7_275: InstalledAgent["messages"] = {
 };
 
 export const INSTALLED_AGENTS: InstalledAgent[] = [
-  { agent: "bridge", version: "1.17.21", commit: "bd2e53493", messages: BRIDGE_1_17_21 },
-  { agent: "windows-render", version: "0.17.7.275", commit: "fe15e1f1b", messages: WINDOWS_0_17_7_275 },
+  { agent: "bridge", version: "1.17.24", commit: "6f7edc41", messages: BRIDGE_1_17_24 },
+  { agent: "windows-render", version: "0.17.7.279", commit: "3940fe89b", messages: WINDOWS_0_17_7_279 },
 ];
