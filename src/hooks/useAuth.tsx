@@ -25,23 +25,47 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let active = true;
+    let authChanged = false;
+    let observedSession: Session | null = null;
+
     // Set up auth state listener FIRST
     const { data: { subscription } } = externalSupabase.auth.onAuthStateChange(
-      (_event, session) => {
+      (event, session) => {
+        if (!active || (event === "INITIAL_SESSION" && authChanged)) return;
+        if (event !== "INITIAL_SESSION") authChanged = true;
+        observedSession = session;
         setSession(session);
         setUser(session?.user ?? null);
         setLoading(false);
       }
     );
 
-    // Then check for existing session
-    externalSupabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-      setUser(session?.user ?? null);
-      setLoading(false);
-    });
+    const checkSession = async () => {
+      try {
+        const { data, error } = await externalSupabase.auth.getSession();
+        if (error) throw error;
+        // A sign-in or sign-out event can arrive while this check is pending.
+        if (active && !authChanged) {
+          setSession(data.session);
+          setUser(data.session?.user ?? null);
+        }
+      } catch {
+        // Keep any session already reported by Supabase through its listener.
+        if (active && !authChanged && !observedSession) {
+          toast.error("Could not check your sign-in. Check your connection and try again.");
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    // The check handles lookup failures and always finishes loading.
+    void checkSession();
 
-    return () => subscription.unsubscribe();
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
   }, []);
 
   const signOut = useCallback(async () => {

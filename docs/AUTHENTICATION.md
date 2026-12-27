@@ -175,6 +175,12 @@ The redirect tests cover password sign-in, a Microsoft callback in a new documen
 
 All paths produce a Supabase JWT. Sessions are stored in `localStorage` under the key `sb-popdam-auth-token` and auto-refreshed by the Supabase client. The `AuthProvider` in `src/hooks/useAuth.tsx` listens to `onAuthStateChange` and provides the session to the rest of the app.
 
+A failed initial session check ends loading and preserves a session already reported by the authentication listener. A newer sign-in or sign-out from the listener takes precedence over the startup check.
+
+Evidence: src/hooks/useAuth.test.tsx
+
+<!-- kb-decision {"id":"popdam3.auth-initial-session-check-initial-session-check","kind":"incident","scope":"auth-initial-session-check","authority":"application","date":"2026-12-27","status":"settled","source":"docs/AUTHENTICATION.md#session-storage","terms":["initial session check","network error during sign-in"],"bindings":[],"includes":["A failed initial session check ends loading and preserves a session already reported by the authentication listener. A newer sign-in or sign-out from the listener takes precedence over the startup check."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ## Authorization: three axes across two schemas
 
 Being signed in is not one permission question but three. The first two live in
