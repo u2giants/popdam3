@@ -121,6 +121,14 @@ function world(agent: InstalledAgent["agent"]): FailingDb {
     render_queue: [{ id: "job-1", asset_id: "asset-1", status: "claimed", attempts: 1, claimed_at: NOW }],
     style_guide_files: [{ id: "guide-1", relative_path: "licensor/property/Guide One/page 1.pdf", file_extension: "pdf", filename: "page 1.pdf" }],
     style_guide_render_queue: [{ id: "sg-job-1", style_guide_file_id: "guide-1", status: "claimed", attempts: 1 }],
+    tiff_optimization_queue: [{
+      id: "tiff-1",
+      status: "processing",
+      claimed_by: "agent-1",
+      relative_path: "Decor/Synthetic/Sheet B.tif",
+      file_created_at: DATE,
+      mode: "test",
+    }],
     style_guide_crawl_runs: [{ id: "run-1", roots_scanned: ["/mnt/test/guides"], reconcile_requested_at: null }],
   });
   Object.assign(db.rpcs, {
@@ -129,6 +137,7 @@ function world(agent: InstalledAgent["agent"]): FailingDb {
     get_sg_nas_password: () => "synthetic-guide-value",
     get_render_z_nas_password: () => "synthetic-value",
     claim_render_jobs: () => db.rows("render_queue"),
+    claim_tiff_jobs: () => db.rows("tiff_optimization_queue"),
     claim_sg_render_jobs: () => db.rows("style_guide_render_queue"),
     upsert_style_guide_crawl_files: () => [{ id: "00000000-0000-4000-8000-000000000001" }],
     count_style_guide_crawl_seen: () => 1,
