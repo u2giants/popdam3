@@ -103,7 +103,7 @@ function world(agent: InstalledAgent["agent"]): FailingDb {
     agent_registrations: [
       registration("agent-1", agent, KEY, agent === "bridge" ? {} : orders),
       ...(agent === "bridge"
-        ? [registration("agent-2", "windows-render", "other-key", { health: { healthy: true }, version_info: { version: "0.17.7.275" } })]
+        ? [registration("agent-2", "windows-render", "other-key", { health: { healthy: true }, version_info: { version: "0.17.7.279" } })]
         : []),
     ],
     admin_config: Object.entries(SETTINGS).map(([key, value]) => ({ key, value })),
@@ -121,6 +121,14 @@ function world(agent: InstalledAgent["agent"]): FailingDb {
     render_queue: [{ id: "job-1", asset_id: "asset-1", status: "claimed", attempts: 1, claimed_at: NOW }],
     style_guide_files: [{ id: "guide-1", relative_path: "licensor/property/Guide One/page 1.pdf", file_extension: "pdf", filename: "page 1.pdf" }],
     style_guide_render_queue: [{ id: "sg-job-1", style_guide_file_id: "guide-1", status: "claimed", attempts: 1 }],
+    tiff_optimization_queue: [{
+      id: "tiff-1",
+      status: "processing",
+      claimed_by: "agent-1",
+      relative_path: "Decor/Synthetic/Sheet B.tif",
+      file_created_at: DATE,
+      mode: "test",
+    }],
     style_guide_crawl_runs: [{ id: "run-1", roots_scanned: ["/mnt/test/guides"], reconcile_requested_at: null }],
   });
   Object.assign(db.rpcs, {
@@ -129,6 +137,7 @@ function world(agent: InstalledAgent["agent"]): FailingDb {
     get_sg_nas_password: () => "synthetic-guide-value",
     get_render_z_nas_password: () => "synthetic-value",
     claim_render_jobs: () => db.rows("render_queue"),
+    claim_tiff_jobs: () => db.rows("tiff_optimization_queue"),
     claim_sg_render_jobs: () => db.rows("style_guide_render_queue"),
     upsert_style_guide_crawl_files: () => [{ id: "00000000-0000-4000-8000-000000000001" }],
     count_style_guide_crawl_seen: () => 1,
@@ -180,6 +189,12 @@ describe.each(INSTALLED_AGENTS)("$agent $version", ({ agent, messages }) => {
         known("asset-2", "edited.ai", { quick_hash: "hash-edited", thumbnail_url: "https://example.test/e.jpg" }),
         known("asset-3", "same.ai", { quick_hash: "hash-same", thumbnail_url: "https://example.test/s.jpg" }),
         known("asset-4", "no-picture.ai", { quick_hash: "hash-none", thumbnail_url: null, thumbnail_error: "no_pdf_compat" }),
+        known("asset-5", "no-large-picture.ai", {
+          quick_hash: "hash-small",
+          thumbnail_url: "https://example.test/n.jpg",
+          hires_url: null,
+          content_sha256: "sha-5",
+        }),
       ];
     }
     const answer = await send(action, message);
@@ -197,6 +212,15 @@ describe("what the installed agents send is saved", () => {
     const { relative_path, filename, thumbnail_url, hires_url, quick_hash, nas_ino } = message;
     expect(db.rows("assets")[1]).toMatchObject({ relative_path, filename, thumbnail_url, hires_url, quick_hash, nas_ino });
   });
+
+  it.each(example("bridge", "take in a file again without its full hash"))(
+    "bridge %s: a full hash left out stays stored",
+    async (_version, { action, send: message }) => {
+      const db = state.db = world("bridge");
+      await send(action, message);
+      expect(db.rows("assets")[0].content_sha256).toBe("sha-1");
+    },
+  );
 
   it.each(example("windows-render", "finish a thumbnail"))("windows %s: a finished thumbnail", async (_version, { action, send: message }) => {
     const db = state.db = world("windows-render");

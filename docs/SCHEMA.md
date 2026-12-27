@@ -331,7 +331,7 @@ DISTINCT `licensor_name, property_folder` pairs for the sidebar tree. `security_
 Per style guide (`licensor_name`, `property_folder`): most recent referencing design (`style_groups.latest_file_date`) + `archive_candidate` flag (unused by any design in 3 years). Reliability scales with `sku_files_used` resolution coverage — **not yet trustworthy** (see POPSG.md / HANDOFF.md).
 
 #### `tiff_optimization_queue`
-Queue for TIFF compression jobs run by the Windows Agent.
+TIFF files found by the Windows Agent, and the compression jobs run by the Bridge Agent.
 - `id uuid PK`, `asset_id uuid FK assets`, `status queue_status`, `claimed_by text`, `claimed_at`, `completed_at`, `error_message text`
 
 ---
@@ -405,8 +405,8 @@ Tracks TIFF files on the NAS that are candidates for compression optimization.
 - `file_modified_at timestamptz NOT NULL`
 - `file_created_at timestamptz NULL`
 - `compression_type text NULL` — `none`, `zip`, `lzw`, `packbits`, `jpeg`, `deflate`
-- `status text NOT NULL DEFAULT 'scanned'` — `scanned`, `queued_test`, `queued_process`, `processing`, `completed`, `failed`
-- `mode text NULL` — `test` or `process`
+- `status text NOT NULL DEFAULT 'scanned'` — `scanned`, `queued_test`, `queued_process`, `queued_delete`, `processing`, `completed`, `failed`
+- `mode text NULL` — `test`, `process` or `delete`
 - `new_file_size bigint NULL` — size after compression
 - `new_filename text NULL`
 - `new_file_modified_at timestamptz NULL`

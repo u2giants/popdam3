@@ -85,7 +85,12 @@ export async function handleListTiffFiles(body: Record<string, unknown>) {
     db.from("tiff_optimization_queue").select("id", { count: "exact", head: true }).neq("compression_type", "none").not("compression_type", "is", null),
     db.from("tiff_optimization_queue").select("id", { count: "exact", head: true }).eq("status", "completed"),
     db.from("tiff_optimization_queue").select("id", { count: "exact", head: true }).eq("status", "failed"),
-    db.from("tiff_optimization_queue").select("id", { count: "exact", head: true }).in("status", ["queued_test", "queued_process", "processing"]),
+    db.from("tiff_optimization_queue").select("id", { count: "exact", head: true }).in("status", [
+      "queued_test",
+      "queued_process",
+      "queued_delete",
+      "processing",
+    ]),
   ]);
 
   const summary = {
@@ -128,14 +133,17 @@ export async function handleDeleteTiffOriginals(body: Record<string, unknown>) {
 
   const db = serviceClient();
 
-  const { error } = await db.from("tiff_optimization_queue")
-    .update({ status: "queued_delete", error_message: null })
+  // The agent compares both files before it removes one.
+  const { data, error } = await db.from("tiff_optimization_queue")
+    .update({ status: "queued_delete", error_message: null, claimed_by: null, claimed_at: null })
     .in("id", ids)
+    .in("status", ["scanned", "failed", "completed"])
     .eq("original_backed_up", true)
-    .eq("original_deleted", false);
+    .eq("original_deleted", false)
+    .select("id");
 
   if (error) return err(error.message, 500);
-  return json({ ok: true, queued: ids.length });
+  return json({ ok: true, queued: data.length });
 }
 
 // ── clear-tiff-scan ─────────────────────────────────────────────────

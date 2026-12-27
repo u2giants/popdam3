@@ -28,11 +28,12 @@ import { createLivenessWatchdog, startEventLoopBackstop, setActivity, getActivit
 import { exec } from "node:child_process";
 import { stat, readFile, writeFile, mkdir, readdir } from "node:fs/promises";
 import { setIngestionRules, validateScanRoots, scanFiles, type FileCandidate, type ScanCallbacks } from "./scanner.js";
-import { computeContentSha256 } from "./content-sha256.js";
+import { contentHashForIngest } from "./content-sha256.js";
 import { computeQuickHash } from "./hasher.js";
 import { generateThumbnail, isAiWithoutPdfCompat, isBlankThumbnail, type PdfThumbnailResult } from "./thumbnailer.js";
 import { uploadThumbnail, uploadHires, uploadPdfPage, reinitializeS3Client } from "./uploader.js";
 import { randomUUID } from "node:crypto";
+import { hostname } from "node:os";
 import { dirname, join, basename } from "node:path";
 import { startRealtimeWatcher } from "./realtime-watcher.js";
 import { crawlStyleGuides } from "./style-guide-crawler.js";
@@ -41,6 +42,7 @@ import { runPdfBackfill } from "./pdf-backfill.js";
 import { runAiSentinelScan } from "./ai-sentinel-scanner.js";
 import { verifyPendingCheckins } from "./checkin-verifier.js";
 import { SkuSerialQueue, skuFromRelativePath } from "./sku-serial-queue.js";
+import { askUpdater } from "./updater-client.js";
 import { dispatchCommands } from "./commands/dispatch.js";
 import { createCoalescedReporter } from "./coalesced-progress.js";
 import { createBridgeCommandHandlers } from "./commands/heartbeat-commands.js";
@@ -48,6 +50,7 @@ import { runCompatAudit, runCompatAuditPreview } from "./handlers/compat-audit.j
 import { processSiblingScanRequests } from "./handlers/sibling-scan.js";
 import { handlePathTest, handleDirBrowse } from "./handlers/path-tools.js";
 import { handleSnapshotRestore, handleSnapshotVersions } from "./handlers/snapshot-commands.js";
+import { createTiffWorker, startTiffJobs } from "./tiff-jobs.js";
 
 // ── State ───────────────────────────────────────────────────────
 
@@ -69,6 +72,8 @@ let isAuditingCompatThumbnails = false;
 let isPreviewingCompatThumbnails = false;
 let isAiSentinelScanning = false;
 let isBlankThumbCleanupRunning = false;
+let isTiffJobRunning = false;
+let isStopping = false;
 let scanContentIdentitySeen: Set<string> = new Set();
 let styleGroupQueue = new SkuSerialQueue();
 
@@ -427,6 +432,7 @@ const livenessWatchdog = createLivenessWatchdog({
       compat_preview: isPreviewingCompatThumbnails,
       style_guide_crawl: isCrawlingStyleGuides,
       blank_thumb_cleanup: isBlankThumbCleanupRunning,
+      tiff_job: isTiffJobRunning,
     },
     counters: { ...counters },
     last_error: lastError,
@@ -1267,9 +1273,6 @@ async function processFile(file: FileCandidate) {
   try {
     // 1. Quick hash
     const { quick_hash, quick_hash_version } = await computeQuickHash(file.absolutePath);
-    // Full-content hash for the cross-volume move fallback (#1198 item 3).
-    // Streams the file once; only processed (changed/new) files get here.
-    const content_sha256 = await computeContentSha256(file.absolutePath);
     const contentIdentityKey = `${quick_hash}\0${file.filename}`;
     const skipMoveDetection = scanContentIdentitySeen.has(contentIdentityKey);
     scanContentIdentitySeen.add(contentIdentityKey);
@@ -1294,6 +1297,9 @@ async function processFile(file: FileCandidate) {
       windowsAgentHealthy,
       pendingRenderJobs,
     );
+
+    // Full-content hash for the cross-volume move fallback (#1198 item 3). Reads the whole file.
+    const contentHash = await contentHashForIngest(file.absolutePath, quick_hash, existingThumbnailByPath.get(file.relativePath), deferDecision.defer);
 
     // ── Step 2b: Either defer or attempt local thumbnail ──
     if (deferDecision.defer) {
@@ -1326,7 +1332,7 @@ async function processFile(file: FileCandidate) {
       quick_hash_version,
       nas_volume: file.nasVolume ?? null,
       nas_ino: file.nasIno ?? null,
-      content_sha256,
+      ...contentHash,
       thumbnail_url: thumb.thumbnailUrl,
       hires_url: thumb.hiresUrl,
       thumbnail_error: thumb.thumbnailError,
@@ -1439,12 +1445,38 @@ async function runBlankThumbCleanup(
 }
 
 // ── Self-Update Handlers ────────────────────────────────────────
+// Where the Compose file has the updater container, that does the work (#2039). An older
+// Compose file gives this container the Docker socket instead; those keep the old way below
+// for one release.
 
-async function handleCheckUpdate() {
-  logger.info("Checking for Docker image update...");
+async function readImageDigests(pullImage: string): Promise<{ currentDigest: string; latestDigest: string }> {
+  if (config.updaterDir) {
+    const status = await askUpdater(config.updaterDir, "check");
+    return { currentDigest: status.current_digest ?? "", latestDigest: status.latest_digest ?? "" };
+  }
   const { execFile } = await import("node:child_process");
   const { promisify } = await import("node:util");
   const execFileAsync = promisify(execFile);
+
+  await execFileAsync("docker", ["pull", pullImage, "--quiet"]);
+
+  // Detect current container ID from hostname (Docker sets hostname = container ID
+  // by default). This avoids hardcoding a container name that may differ between
+  // Synology Container Manager stacks (e.g. "popdam-popdam-bridge-1" vs "popdam-bridge").
+  const { stdout: hostnameOut } = await execFileAsync("hostname");
+  const containerId = hostnameOut.trim();
+
+  const { stdout: currentDigest } = await execFileAsync(
+    "docker", ["inspect", containerId, "--format={{.Image}}"]
+  );
+  const { stdout: latestDigest } = await execFileAsync(
+    "docker", ["inspect", pullImage, "--format={{.Id}}"]
+  );
+  return { currentDigest: currentDigest.trim(), latestDigest: latestDigest.trim() };
+}
+
+async function handleCheckUpdate() {
+  logger.info("Checking for Docker image update...");
 
   // Always check :stable — never use the running container's version tag,
   // which would always compare against itself and never detect a newer image.
@@ -1452,32 +1484,18 @@ async function handleCheckUpdate() {
   const pullImage = `ghcr.io/u2giants/popdam-bridge:${checkTag}`;
 
   try {
-    await execFileAsync("docker", ["pull", pullImage, "--quiet"]);
-
-    // Detect current container ID from hostname (Docker sets hostname = container ID
-    // by default). This avoids hardcoding a container name that may differ between
-    // Synology Container Manager stacks (e.g. "popdam-popdam-bridge-1" vs "popdam-bridge").
-    const { stdout: hostnameOut } = await execFileAsync("hostname");
-    const containerId = hostnameOut.trim();
-
-    const { stdout: currentDigest } = await execFileAsync(
-      "docker", ["inspect", containerId, "--format={{.Image}}"]
-    );
-    const { stdout: latestDigest } = await execFileAsync(
-      "docker", ["inspect", pullImage, "--format={{.Id}}"]
-    );
-
-    const updateAvailable = currentDigest.trim() !== latestDigest.trim();
+    const { currentDigest, latestDigest } = await readImageDigests(pullImage);
+    const updateAvailable = currentDigest !== latestDigest;
 
     await api.reportUpdateStatus({
-      current_digest: currentDigest.trim(),
-      latest_digest: latestDigest.trim(),
+      current_digest: currentDigest,
+      latest_digest: latestDigest,
       update_available: updateAvailable,
       checked_tag: checkTag,
       checked_at: new Date().toISOString(),
     });
 
-    logger.info("Update check complete", { updateAvailable, tag: checkTag, containerId, currentDigest: currentDigest.trim(), latestDigest: latestDigest.trim() });
+    logger.info("Update check complete", { updateAvailable, tag: checkTag, currentDigest, latestDigest });
   } catch (e) {
     logger.error("Update check failed", { error: (e as Error).message });
     await api.reportUpdateStatus({
@@ -1488,7 +1506,23 @@ async function handleCheckUpdate() {
   }
 }
 
+async function applyUpdateThroughUpdater(updaterDir: string) {
+  logger.info("Update requested — asking the updater container");
+  const startedAt = new Date().toISOString();
+  await api.reportUpdateStatus({ status: "updating", started_at: startedAt, container_id: hostname() })
+    .catch((e) => logger.warn("Could not report the started update", { error: (e as Error).message }));
+  try {
+    await askUpdater(updaterDir, "apply");
+  } catch (e) {
+    const msg = (e as Error).message;
+    logger.error("Update stopped", { error: msg });
+    await api.reportUpdateStatus({ status: "failed", error: msg, started_at: startedAt, failed_at: new Date().toISOString() })
+      .catch((err) => logger.error("Could not report the failed update", { error: (err as Error).message }));
+  }
+}
+
 async function handleApplyUpdate() {
+  if (config.updaterDir) return applyUpdateThroughUpdater(config.updaterDir);
   logger.info("Self-update requested — pulling latest image and restarting container");
   const { execFile } = await import("node:child_process");
   const { promisify } = await import("node:util");
@@ -1803,13 +1837,23 @@ async function main() {
   // 3. Start Realtime watcher (instant scan-request delivery when SUPABASE_ANON_KEY is set)
   const cleanupRealtime = startRealtimeWatcher(config.supabaseUrl, config.supabaseAnonKey, agentId, onRealtimeScanRequest);
 
+  // 3b. TIFF compression queue: this agent writes on the main file server (#2543)
+  startTiffJobs(createTiffWorker(
+    { claim: async (recover) => isStopping ? null : await api.claimTiffJob(recover), complete: api.completeTiffJob },
+    () => cloudMountRoot || config.nasContainerMountRoot,
+    (busy) => { isTiffJobRunning = busy; },
+  ));
+
   // 4. Graceful shutdown — close Realtime WebSocket so the server-side subscription is
   // released immediately rather than waiting for the TCP timeout (up to ~90s on Synology).
   // Without this, each container restart leaves an orphaned subscription on the Supabase
   // Realtime server until it detects the dead connection, which can accumulate over time.
   const shutdown = async (signal: string) => {
     logger.info(`Received ${signal} — closing Realtime connection and exiting`);
+    isStopping = true;
     await cleanupRealtime();
+    // Let a TIFF finish if it can within Docker's ten seconds. One that is cut off is put back at the next start.
+    for (let i = 0; isTiffJobRunning && i < 70; i++) await new Promise((r) => setTimeout(r, 100));
     process.exit(0);
   };
   process.on("SIGTERM", () => { shutdown("SIGTERM").catch(() => process.exit(0)); });
@@ -1829,36 +1873,21 @@ process.on("unhandledRejection", (reason) => {
     stack: reason instanceof Error ? reason.stack : undefined,
   });
 });
-// After an uncaught exception the program may be in any state. Docker or the tenant
-// supervisor starts it again. On Linux the log line is written before the exit.
+// After an uncaught exception the program may be in any state. Docker starts it again.
+// On Linux the log line is written before the exit.
 process.on("uncaughtException", (err) => {
   logger.error("Uncaught exception; restarting", { error: err?.message ?? String(err), stack: err?.stack });
   process.exit(1);
 });
 
-// ── Multi-tenant entry: if TENANTS env is set and we are NOT a child, run supervisor ──
-import { parseTenants, runSupervisor } from "./tenant-supervisor.js";
+// ── Entry ────────────────────────────────────────────────────────
 
 async function entry() {
-  if (!process.env.POPDAM_TENANT_CHILD) {
-    let tenants;
-    try {
-      tenants = parseTenants();
-    } catch (e) {
-      logger.error("Invalid TENANTS configuration — exiting", { error: (e as Error).message });
-      process.exit(1);
-    }
-    if (tenants && tenants.length > 0) {
-      runSupervisor(tenants);
-      return; // supervisor manages children; do not run main()
-    }
-  } else {
-    logger.info("Running as tenant child", {
-      tenant: process.env.POPDAM_TENANT_NAME,
-      configFile: process.env.POPDAM_DATA_FILE,
-    });
+  // Refuse the removed several-databases mode instead of starting as something else (#2111).
+  if (process.env.TENANTS?.trim()) {
+    logger.error("This agent no longer supports TENANTS");
+    process.exit(1);
   }
-  // Single-tenant fallback (legacy behavior)
   await main();
 }
 
