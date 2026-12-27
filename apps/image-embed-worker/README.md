@@ -114,13 +114,20 @@ with `IMAGE_SIM_REEMBED_IN_PROGRESS`).
 
 ## Install on a GPU Windows box (edge-dev runbook)
 
-Proven environment: Python 3.13 + `.venv` in `D:\ai\siglip2-embed`.
+Proven environment: Python 3.13 + `.venv` in `D:\ai\popdam-image-embed-worker`.
+
+The folder is on a slow disk: a first start takes minutes, and a check that reads
+another environment there slows the running worker.
 
 1. Copy this folder from the repo to the GPU box (e.g.
    `D:\ai\popdam-image-embed-worker`), or update the existing copy after a
    repo change.
 2. Create the venv and install pins:
-   `python -m venv .venv && .venv\Scripts\pip install -r requirements.txt`
+   `python -m venv .venv && .venv\Scripts\pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cu124`
+   (without that address Windows gets a torch that cannot use the graphics card).
+   To change a package, build the new environment beside the old one, compare the
+   vectors of fixed pictures in both, stop the task while the queues are empty,
+   swap the folders and start it. Keep the old folder to go back to.
 3. Create protected files next to the script (never commit them):
    - `worker.dsn` — the full pooler DSN (`sslmode=require`)
    - `worker.stamp` — the exact `IMAGE_SIM_EMBEDDING_MODEL` value

@@ -50,6 +50,7 @@ import { runCompatAudit, runCompatAuditPreview } from "./handlers/compat-audit.j
 import { processSiblingScanRequests } from "./handlers/sibling-scan.js";
 import { handlePathTest, handleDirBrowse } from "./handlers/path-tools.js";
 import { handleSnapshotRestore, handleSnapshotVersions } from "./handlers/snapshot-commands.js";
+import { createTiffWorker, startTiffJobs } from "./tiff-jobs.js";
 
 // ── State ───────────────────────────────────────────────────────
 
@@ -71,6 +72,8 @@ let isAuditingCompatThumbnails = false;
 let isPreviewingCompatThumbnails = false;
 let isAiSentinelScanning = false;
 let isBlankThumbCleanupRunning = false;
+let isTiffJobRunning = false;
+let isStopping = false;
 let scanContentIdentitySeen: Set<string> = new Set();
 let styleGroupQueue = new SkuSerialQueue();
 
@@ -429,6 +432,7 @@ const livenessWatchdog = createLivenessWatchdog({
       compat_preview: isPreviewingCompatThumbnails,
       style_guide_crawl: isCrawlingStyleGuides,
       blank_thumb_cleanup: isBlankThumbCleanupRunning,
+      tiff_job: isTiffJobRunning,
     },
     counters: { ...counters },
     last_error: lastError,
@@ -1833,13 +1837,23 @@ async function main() {
   // 3. Start Realtime watcher (instant scan-request delivery when SUPABASE_ANON_KEY is set)
   const cleanupRealtime = startRealtimeWatcher(config.supabaseUrl, config.supabaseAnonKey, agentId, onRealtimeScanRequest);
 
+  // 3b. TIFF compression queue: this agent writes on the main file server (#2543)
+  startTiffJobs(createTiffWorker(
+    { claim: async (recover) => isStopping ? null : await api.claimTiffJob(recover), complete: api.completeTiffJob },
+    () => cloudMountRoot || config.nasContainerMountRoot,
+    (busy) => { isTiffJobRunning = busy; },
+  ));
+
   // 4. Graceful shutdown — close Realtime WebSocket so the server-side subscription is
   // released immediately rather than waiting for the TCP timeout (up to ~90s on Synology).
   // Without this, each container restart leaves an orphaned subscription on the Supabase
   // Realtime server until it detects the dead connection, which can accumulate over time.
   const shutdown = async (signal: string) => {
     logger.info(`Received ${signal} — closing Realtime connection and exiting`);
+    isStopping = true;
     await cleanupRealtime();
+    // Let a TIFF finish if it can within Docker's ten seconds. One that is cut off is put back at the next start.
+    for (let i = 0; isTiffJobRunning && i < 70; i++) await new Promise((r) => setTimeout(r, 100));
     process.exit(0);
   };
   process.on("SIGTERM", () => { shutdown("SIGTERM").catch(() => process.exit(0)); });
