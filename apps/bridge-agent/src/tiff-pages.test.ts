@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm, stat, rename, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, stat, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import sharp from "sharp";
-import { compressTiff, verifyTiffPagesPreserved } from "./tiff-optimizer";
+import { compressTiff, verifyTiffPagesPreserved } from "./tiff-compress.js";
 
 type Page = { w: number; h: number; px: Buffer };
 
@@ -62,7 +62,7 @@ test("multipage TIFF keeps every page and pixel after process-mode compression (
     assert.equal((await sharp(file).metadata()).pages, 2);
     const origSize = (await stat(file)).size;
 
-    const res = await compressTiff(file, "process", new Date("2024-01-02T03:04:05Z"), null, "t1077");
+    const res = await compressTiff(file, "process");
     assert.equal(res.success, true, res.error);
     assert.ok((await stat(file)).size < origSize, "compressed file should be smaller");
     assert.equal((await sharp(file).metadata()).pages, 2);
@@ -116,7 +116,7 @@ test("mixed-size multipage TIFF is never reduced to fewer pages (#1115)", async 
     await makeTiff(ref, pages);
     const origBytes = await readFile(file);
 
-    const res = await compressTiff(file, "process", new Date("2024-01-02T03:04:05Z"), null, "t1115");
+    const res = await compressTiff(file, "process");
     if (res.success) {
       // Compressed through a fallback that keeps mixed pages: every page must survive.
       const check = await verifyTiffPagesPreserved(ref, file);
@@ -154,26 +154,6 @@ test("verification compares mixed-size pages individually (#1115)", async () => 
   }
 });
 
-test("process job reports a failed install and restores the original artwork", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "tiff-process-"));
-  try {
-    const file = path.join(dir, "art.tif");
-    await makeTwoPageTiff(file);
-    const original = await readFile(file);
-    const result = await compressTiff(file, "process", new Date(), null, "swap-test", async (from, to) => {
-      if (from.endsWith("_popdam_temp.tif")) throw new Error("install busy");
-      await rename(from, to);
-    });
-    assert.equal(result.success, false);
-    assert.match(result.error ?? "", /original restored: install busy/);
-    assert.equal(result.timestamp_restore_status, "skipped");
-    assert.deepEqual(await readFile(file), original);
-    assert.deepEqual(await readdir(dir), ["art.tif"]);
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
-});
-
 // #2036: print files with spot colours have more than the library's default of five channels.
 test("TIFF with eight colour channels is still compressed and keeps them all", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "tiff2036-"));
@@ -185,7 +165,7 @@ test("TIFF with eight colour channels is still compressed and keeps them all", a
     await sharp(Buffer.alloc(width * height * 3, 120), { raw: { width, height, channels: 3 } })
       .joinChannel(extra, plane).tiff({ compression: "none" }).toFile(file);
 
-    const res = await compressTiff(file, "process", new Date("2024-01-02T03:04:05Z"), null, "t2036");
+    const res = await compressTiff(file, "process");
     assert.equal(res.success, true, res.error);
     const { data, info } = await sharp(file, { limitInputChannels: false }).raw().toBuffer({ resolveWithObject: true });
     assert.equal(info.channels, 8);

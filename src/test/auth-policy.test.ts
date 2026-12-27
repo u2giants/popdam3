@@ -77,6 +77,13 @@ describe("claimsServiceRole", () => {
     expect(claimsServiceRole(unsignedJwt({ role: "authenticated" }))).toBe(false);
     expect(claimsServiceRole("not-a-jwt")).toBe(false);
   });
+
+  it("recognizes a named server key, never a public or malformed one", () => {
+    expect(claimsServiceRole("sb_secret_example-key_1")).toBe(true);
+    expect(claimsServiceRole("sb_publishable_example")).toBe(false);
+    expect(claimsServiceRole("sb_secret_")).toBe(false);
+    expect(claimsServiceRole("x sb_secret_example")).toBe(false);
+  });
 });
 
 describe("rolesGrantAdmin", () => {
