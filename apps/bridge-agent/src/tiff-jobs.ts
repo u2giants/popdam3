@@ -3,7 +3,7 @@ import { shouldSkipPath } from "@popdam/path-filters";
 import type { TiffJob } from "./api-client.js";
 import { resolveUnderRoot } from "./common/path-containment.js";
 import { logger } from "./common/logger.js";
-import { compressTiff, deleteKeptOriginal, failed, type TiffJobResult } from "./tiff-compress.js";
+import { compressTiff, deleteKeptOriginal, failed, recoverInterrupted, type TiffJobResult } from "./tiff-compress.js";
 
 const TIFF_POLL_MS = 10_000;
 
@@ -15,6 +15,8 @@ export async function runTiffJob(job: TiffJob, mountRoot: string): Promise<TiffJ
   } catch (e) {
     return failed((e as Error).message.slice(0, 500));
   }
+  if (job.interrupted && job.mode !== "delete") return await recoverInterrupted(filePath);
+  if (job.interrupted) return failed("The agent restarted during this job. Run it again");
   if (job.mode === "delete") return await deleteKeptOriginal(filePath);
   if (job.mode !== "test" && job.mode !== "process") return failed(`Unknown kind of job: ${job.mode}`);
   const result = await compressTiff(filePath, job.mode);
@@ -23,24 +25,40 @@ export async function runTiffJob(job: TiffJob, mountRoot: string): Promise<TiffJ
 }
 
 export interface TiffQueue {
-  claim(afterStart: boolean): Promise<TiffJob | null>;
+  claim(recover: boolean): Promise<TiffJob | null>;
   complete(job: TiffJob, result: TiffJobResult): Promise<void>;
 }
 
-/** Take and run jobs until none is left. The first claim after a start also releases jobs the last run left behind. */
+/**
+ * Take and run jobs until none is left. After a start, or a claim whose answer was lost,
+ * the next claim first asks for a job this agent left unfinished. A result is kept until
+ * the server has taken it: without it, the original that a test kept would be forgotten.
+ */
 export function createTiffWorker(queue: TiffQueue, mountRoot: () => string, setBusy: (busy: boolean) => void) {
-  let afterStart = true;
+  let recover = true;
+  let unreported: { job: TiffJob; result: TiffJobResult } | null = null;
   return async () => {
     for (;;) {
-      const job = await queue.claim(afterStart);
-      afterStart = false;
+      if (unreported) {
+        const { job, result } = unreported;
+        try {
+          await queue.complete(job, result);
+          logger.info("TIFF job finished", { jobId: job.id, mode: job.mode, success: result.success, error: result.error });
+        } catch (e) {
+          if ((e as { status?: number }).status !== 400) throw e;
+          logger.error("The server refused the result of a TIFF job", { jobId: job.id, error: (e as Error).message });
+        }
+        unreported = null;
+      }
+      const asked = recover;
+      recover = true;
+      const job = await queue.claim(asked);
+      recover = job?.interrupted === true;
       if (!job) return;
       setBusy(true);
       try {
-        logger.info("TIFF job started", { jobId: job.id, mode: job.mode });
-        const result = await runTiffJob(job, mountRoot());
-        await queue.complete(job, result);
-        logger.info("TIFF job finished", { jobId: job.id, mode: job.mode, success: result.success, error: result.error });
+        logger.info("TIFF job started", { jobId: job.id, mode: job.mode, interrupted: job.interrupted === true });
+        unreported = { job, result: await runTiffJob(job, mountRoot()) };
       } finally {
         setBusy(false);
       }

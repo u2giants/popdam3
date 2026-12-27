@@ -664,7 +664,7 @@ export interface ClaimTiffRequest {
   agent_id?: string;
   /** Missing: 1 for jobs (kept between 1 and 50), 50 for re-inspection (1 to 200). */
   batch_size?: number;
-  /** Jobs only: the first claim after a start. Jobs this agent left unfinished are then marked as failed. */
+  /** Jobs only: after a start or a lost answer. The agent then first gets back a job it left unfinished. */
   after_start?: boolean;
 }
 export interface ClaimTiffJobReply extends OkReply {
@@ -678,6 +678,8 @@ export interface ClaimTiffJobReply extends OkReply {
     /** "test", "process", or "delete" for the original that a test kept. */
     mode: string;
   }>;
+  /** The job was handed out before and not finished: put the file in order, then report it. */
+  interrupted?: boolean;
 }
 export interface CompleteTiffJobRequest {
   job_id: string;

@@ -4,12 +4,13 @@
  * The artwork is rewritten in place, never replaced by another file: its creation
  * date, owner and rights belong to the file on disk and stay as they are. A full
  * copy of the original is made and compared first, and goes only after the rewritten
- * file is proven against it (#2318). Working files end in .tmp, which the sync to
- * the second file server skips.
+ * file is proven against it (#2318). A restart in between puts the original back
+ * (recoverInterrupted). Working files end in .tmp, which the sync to the second file
+ * server skips.
  */
 import type { Stats } from "node:fs";
 import { createReadStream } from "node:fs";
-import { chown, open, stat, unlink, utimes } from "node:fs/promises";
+import { chown, open, rename, stat, unlink, utimes } from "node:fs/promises";
 import path from "node:path";
 import sharp, { type SharpOptions } from "sharp";
 import { computeContentSha256 } from "./content-sha256.js";
@@ -47,6 +48,18 @@ export function keptOriginalPath(filePath: string): string {
   return path.join(dir, `${name}_big${ext}`);
 }
 
+// Working files of a job, beside the artwork. The name of the original's copy is given
+// only to a full, compared copy, so that a restart can rely on it.
+const compressedPath = (filePath: string) => `${filePath}.popdam_new.tmp`;
+const originalPath = (filePath: string) => `${filePath}.popdam_original.tmp`;
+const partialPath = (filePath: string) => `${filePath}.popdam_copying.tmp`;
+
+/** The two steps that write, replaceable by tests. */
+export interface TiffIo {
+  copyToNew: typeof copyToNew;
+  rewrite: typeof rewrite;
+}
+
 const unchangedSince = (a: Stats, b: Stats) => a.size === b.size && a.mtimeMs === b.mtimeMs && a.ino === b.ino;
 
 async function sameContent(a: string, b: string): Promise<boolean> {
@@ -55,30 +68,78 @@ async function sameContent(a: string, b: string): Promise<boolean> {
 }
 
 /**
- * Write the content of one file into another and onto the disk. "wx" makes a new
- * file, "r+" rewrites an existing one. Node's own copyFile also sets the access
- * mode, which on a Synology removes the file's permission list.
+ * Copy a file to a new one and onto the disk. Node's own copyFile also sets the
+ * access mode, which on a Synology removes the file's permission list.
  */
-export async function copyContent(from: string, to: string, flags: "wx" | "r+"): Promise<void> {
-  const target = await open(to, flags);
+export async function copyToNew(from: string, to: string): Promise<void> {
+  const target = await open(to, "wx");
   try {
     // On an open file, writeFile continues where the last one ended.
     for await (const chunk of createReadStream(from, { highWaterMark: 1 << 20 })) await target.writeFile(chunk);
-    await target.truncate((await stat(from)).size);
     await target.sync();
   } finally {
     await target.close();
   }
 }
 
-/** Rewrite the artwork with other content and put its dates back. */
-async function rewrite(from: string, filePath: string, dates: Stats, copy: typeof copyContent): Promise<Stats> {
-  await copy(from, filePath, "r+");
+class SavedMeanwhileError extends Error {
+  constructor() {
+    super("someone saved the file");
+  }
+}
+
+/**
+ * Rewrite the artwork with other content and put its dates back. `expected` is the
+ * file as last seen; `wrote` gets every later state of our own making. Writing stops
+ * as soon as the file changes in any other way, so a newer save is not covered.
+ */
+export async function rewrite(from: string, filePath: string, expected: Stats, dates: Stats, wrote: (now: Stats) => void): Promise<void> {
+  const target = await open(filePath, "r+");
+  let last = expected;
+  try {
+    const untouched = async () => {
+      if (!unchangedSince(last, await target.stat())) throw new SavedMeanwhileError();
+    };
+    const note = async () => wrote(last = await target.stat());
+    for await (const chunk of createReadStream(from, { highWaterMark: 1 << 20 })) {
+      await untouched();
+      try {
+        await target.writeFile(chunk);
+      } finally {
+        await note(); // Also after a write that failed halfway: that part is ours too.
+      }
+    }
+    await untouched();
+    await target.truncate((await stat(from)).size);
+    await target.sync();
+    await note();
+  } finally {
+    await target.close();
+  }
+  // By name: a program that saves by swapping files has put another file here.
+  if (!unchangedSince(last, await stat(filePath))) throw new SavedMeanwhileError();
   await utimes(filePath, dates.atimeMs / 1000, dates.mtimeMs / 1000);
   const now = await stat(filePath);
+  if (now.ino !== last.ino || now.size !== last.size) throw new SavedMeanwhileError();
+  wrote(now);
   if (Math.abs(now.mtimeMs - dates.mtimeMs) > DATE_TOLERANCE_MS) throw new Error("the modified date could not be put back");
-  return now;
 }
+
+/** Put a renamed file's new name onto the disk. Windows, used only for tests, cannot do this. */
+async function syncFolder(filePath: string): Promise<void> {
+  if (process.platform === "win32") return;
+  const folder = await open(path.dirname(filePath), "r");
+  try {
+    await folder.sync();
+  } finally {
+    await folder.close();
+  }
+}
+
+const exists = (file: string) => stat(file).then(() => true, (e) => {
+  if (hasCode(e, "ENOENT")) return false;
+  throw e;
+});
 
 /**
  * Compress one TIFF. "test" keeps the original beside it with _big in its name;
@@ -87,9 +148,9 @@ async function rewrite(from: string, filePath: string, dates: Stats, copy: typeo
 export async function compressTiff(
   filePath: string,
   mode: "test" | "process",
-  copy: typeof copyContent = copyContent,
+  io: TiffIo = { copyToNew, rewrite },
 ): Promise<TiffJobResult> {
-  const compressed = `${filePath}.popdam_new.tmp`;
+  const compressed = compressedPath(filePath);
   try {
     const before = await stat(filePath);
     // Left by an interrupted run; the name is only ever ours.
@@ -118,7 +179,7 @@ export async function compressTiff(
         original_deleted: false,
       };
     }
-    return await install(filePath, compressed, before, mode, copy);
+    return await install(filePath, compressed, before, mode, io);
   } catch (e) {
     return failed(message(e));
   } finally {
@@ -131,55 +192,49 @@ async function install(
   compressed: string,
   before: Stats,
   mode: "test" | "process",
-  copy: typeof copyContent,
+  io: TiffIo,
 ): Promise<TiffJobResult> {
-  const original = mode === "test" ? keptOriginalPath(filePath) : `${filePath}.popdam_original.tmp`;
+  const original = originalPath(filePath), partial = partialPath(filePath), kept = keptOriginalPath(filePath);
   const originalName = path.basename(original);
+  const keptExists = `there is already a file named ${path.basename(kept)} beside it`;
 
   // ── Step 1: a full copy of the original, compared before the artwork is touched ──
-  try {
-    await copy(filePath, original, "wx");
-  } catch (e) {
-    if (hasCode(e, "EEXIST")) {
-      return leftUnchanged(mode === "test"
-        ? `there is already a file named ${originalName} beside it`
-        : `an earlier run was stopped halfway and left ${originalName} beside it. Compare the two before removing either`);
-    }
-    await unlink(original).catch(() => {});
-    throw e;
+  if (mode === "test" && await exists(kept)) return leftUnchanged(keptExists);
+  if (await exists(original)) {
+    return leftUnchanged(`an earlier run was stopped halfway and left ${originalName} beside it. Compare the two before removing either`);
   }
   try {
-    await utimes(original, before.atimeMs / 1000, before.mtimeMs / 1000);
-    await chown(original, before.uid, before.gid);
-    const copied = await sameContent(filePath, original);
-    const saved = !unchangedSince(before, await stat(filePath));
-    if (saved || !copied) {
-      await unlink(original);
-      return leftUnchanged(
-        saved ? "someone saved the file while it was being compressed. Try again" : "the original could not be copied first",
-      );
-    }
-  } catch (e) {
-    await unlink(original).catch(() => {});
-    throw e;
+    await unlink(partial).catch(() => {});
+    await io.copyToNew(filePath, partial);
+    await utimes(partial, before.atimeMs / 1000, before.mtimeMs / 1000);
+    await chown(partial, before.uid, before.gid);
+    const copied = await sameContent(filePath, partial);
+    if (!unchangedSince(before, await stat(filePath))) return leftUnchanged("someone saved the file while it was being compressed. Try again");
+    if (!copied) return leftUnchanged("the original could not be copied first");
+    await rename(partial, original);
+    await syncFolder(original);
+  } finally {
+    await unlink(partial).catch(() => {});
   }
 
   // ── Step 2: rewrite the artwork in place and prove it against that copy ──
-  let installed: Stats | null = null;
+  let ours = before;
+  const wrote = (now: Stats) => void (ours = now);
   let problem: string;
   try {
-    installed = await rewrite(compressed, filePath, before, copy);
+    await io.rewrite(compressed, filePath, before, before, wrote);
     const check = await verifyTiffLossless(original, filePath);
-    if (check.ok && unchangedSince(installed, await stat(filePath))) {
+    if (check.ok && unchangedSince(ours, await stat(filePath))) {
+      if (mode === "test" && await exists(kept)) throw new Error(keptExists);
       // The artwork is proven. A copy that cannot be removed is reported, not undone.
-      const leftover = mode === "test" ? null : await unlink(original).then(() => null, message);
+      const leftover = await (mode === "test" ? rename(original, kept) : unlink(original)).then(() => null, message);
       return {
         success: true,
-        ...(leftover && { error: `Compressed, but ${originalName} could not be removed (${leftover})` }),
-        new_file_size: installed.size,
+        ...(leftover && { error: `Compressed, but the original is still in ${originalName} (${leftover})` }),
+        new_file_size: ours.size,
         new_filename: path.basename(filePath),
-        new_file_modified_at: installed.mtime.toISOString(),
-        original_backed_up: mode === "test",
+        new_file_modified_at: ours.mtime.toISOString(),
+        original_backed_up: mode === "test" && !leftover,
         original_deleted: mode === "process" && !leftover,
       };
     }
@@ -188,17 +243,76 @@ async function install(
     problem = `the compressed file could not be installed (${message(e)})`;
   }
 
-  // ── Step 3: put the original back, unless someone saved a newer file meanwhile ──
+  // ── Step 3: put the original back, but never over a file that someone else saved ──
+  const saved = `Someone saved the file while it was being compressed. Their file was kept; open it to check it. The original is in ${originalName}`;
   try {
-    if (installed && !unchangedSince(installed, await stat(filePath))) {
-      return failed(`Someone saved the file just after it was compressed. Their file was kept, and the original is in ${originalName}`);
-    }
-    await rewrite(original, filePath, before, copy);
-    if (!(await sameContent(original, filePath))) throw new Error("the content differs");
-    await unlink(original);
+    if (!unchangedSince(ours, await stat(filePath))) return failed(saved);
+    await putBack(filePath, ours, wrote, io);
     return leftUnchanged(problem);
   } catch (e) {
+    if (e instanceof SavedMeanwhileError) return failed(saved);
     return failed(`${problem}, and the original could not be put back (${message(e)}). The original is in ${originalName}`);
+  }
+}
+
+/** Write the copy of the original back into the artwork, compare, then remove the copy. */
+async function putBack(filePath: string, expected: Stats, wrote: (now: Stats) => void, io: TiffIo): Promise<void> {
+  const original = originalPath(filePath);
+  await io.rewrite(original, filePath, expected, await stat(original), wrote);
+  if (!(await sameContent(original, filePath))) throw new Error("the content differs");
+  await unlink(original);
+}
+
+/**
+ * After a restart during a job: if the rewrite was cut off, put the original back.
+ * This happens only while the file holds nothing but parts of the original and of our
+ * compressed version. Anything else was saved by someone since, and stays.
+ */
+export async function recoverInterrupted(filePath: string, io: TiffIo = { copyToNew, rewrite }): Promise<TiffJobResult> {
+  const original = originalPath(filePath), compressed = compressedPath(filePath), name = path.basename(original);
+  const restarted = "The agent restarted during this job";
+  try {
+    if (await exists(original)) {
+      const now = await stat(filePath);
+      if (!(await sameContent(original, filePath)) && !(await holdsOnly(filePath, original, compressed))) {
+        return failed(`${restarted}, and someone saved the file since. Their file was kept; the original is in ${name}. Compare the two before removing either`);
+      }
+      await putBack(filePath, now, () => {}, io);
+    }
+    await unlink(compressed).catch(() => {});
+    await unlink(partialPath(filePath)).catch(() => {});
+    return failed(`${restarted}. Run it again`);
+  } catch (e) {
+    return failed(`${restarted}, and the file could not be put in order (${message(e)}). If ${name} is beside it, that is the original`);
+  }
+}
+
+/** Whether every 4 KB block of a file is that of the original or of the compressed version. */
+async function holdsOnly(filePath: string, original: string, compressed: string): Promise<boolean> {
+  if (!(await exists(compressed))) return false;
+  const BLOCK = 4096, STEP = 1 << 20;
+  const files = [await open(filePath, "r")];
+  try {
+    files.push(await open(original, "r"), await open(compressed, "r"));
+    const buffers = files.map(() => Buffer.alloc(STEP));
+    const size = (await files[0].stat()).size;
+    for (let at = 0; at < size; at += STEP) {
+      const [file, old, small] = await Promise.all(files.map(async (f, i) => {
+        let got = 0;
+        for (let n = 1; n > 0 && got < STEP; got += n) n = (await f.read(buffers[i], got, STEP - got, at + got)).bytesRead;
+        return buffers[i].subarray(0, got);
+      }));
+      for (let start = 0; start < file.length; start += BLOCK) {
+        const part = file.subarray(start, start + BLOCK);
+        const before = old.subarray(start, start + BLOCK), after = small.subarray(start, start + BLOCK);
+        // Where the shorter version ends inside a block, the rest is still the original's.
+        const mixed = Buffer.concat([after, before.subarray(after.length)]);
+        if (![before, after, mixed].some((b) => b.subarray(0, part.length).equals(part))) return false;
+      }
+    }
+    return true;
+  } finally {
+    for (const f of files) await f.close();
   }
 }
 

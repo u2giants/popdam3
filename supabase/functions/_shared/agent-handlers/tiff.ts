@@ -218,13 +218,14 @@ export async function handleClaimTiffJob(body: Record<string, unknown>, agentId:
   const db = serviceClient();
 
   if (body.after_start === true) {
-    okOrThrow(
-      await db.from("tiff_optimization_queue")
-        .update({ status: "failed", error_message: "The agent restarted during this job. Run it again." })
-        .eq("status", "processing")
-        .eq("claimed_by", agentId),
-      "the interrupted TIFF jobs",
-    );
+    // The agent gets its unfinished job back first: it may have to put the original back.
+    const left = await db.from("tiff_optimization_queue")
+      .select("id, relative_path, filename, file_size, file_modified_at, file_created_at, mode")
+      .eq("status", "processing").eq("claimed_by", agentId).limit(1).maybeSingle();
+    if (left.error) return err(left.error.message, 500);
+    if (left.data) {
+      return json<ClaimTiffJobReply>({ ok: true, jobs: [{ ...left.data, mode: left.data.mode ?? "process" }], interrupted: true });
+    }
   }
   const batchSize = typeof body.batch_size === "number" ? Math.min(Math.max(Math.trunc(body.batch_size), 1), TIFF_JOB_MAX_BATCH) : 1;
 

@@ -71,6 +71,7 @@ let isPreviewingCompatThumbnails = false;
 let isAiSentinelScanning = false;
 let isBlankThumbCleanupRunning = false;
 let isTiffJobRunning = false;
+let isStopping = false;
 let scanContentIdentitySeen: Set<string> = new Set();
 let styleGroupQueue = new SkuSerialQueue();
 
@@ -1808,7 +1809,7 @@ async function main() {
 
   // 3b. TIFF compression queue: this agent writes on the main file server (#2543)
   startTiffJobs(createTiffWorker(
-    { claim: api.claimTiffJob, complete: api.completeTiffJob },
+    { claim: async (recover) => isStopping ? null : await api.claimTiffJob(recover), complete: api.completeTiffJob },
     () => cloudMountRoot || config.nasContainerMountRoot,
     (busy) => { isTiffJobRunning = busy; },
   ));
@@ -1819,7 +1820,10 @@ async function main() {
   // Realtime server until it detects the dead connection, which can accumulate over time.
   const shutdown = async (signal: string) => {
     logger.info(`Received ${signal} — closing Realtime connection and exiting`);
+    isStopping = true;
     await cleanupRealtime();
+    // Let a TIFF finish if it can within Docker's ten seconds. One that is cut off is put back at the next start.
+    for (let i = 0; isTiffJobRunning && i < 70; i++) await new Promise((r) => setTimeout(r, 100));
     process.exit(0);
   };
   process.on("SIGTERM", () => { shutdown("SIGTERM").catch(() => process.exit(0)); });
