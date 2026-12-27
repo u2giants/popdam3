@@ -76,6 +76,12 @@ and AGENTS.md / runbook chapters.
   rows needs `set local statement_timeout` (30 minutes at most) or an online form.
   `scripts/check-sql.sh` warns about this while the change is being written.
 
+The lock watcher protects a statement it saw alongside other matching statements for the rest of that push attempt, even if the other sessions finish. A sole match without that history can still be cancelled.
+
+Evidence: scripts/lock_guarded_push.py
+
+<!-- kb-decision {"id":"shared-db.migration-lock-guard-migration-lock-guard","kind":"incident","scope":"migration-lock-guard","authority":"application","date":"2026-12-27","status":"settled","source":"docs/deployment.md#large-and-busy-tables-8186","terms":["lock guard","duplicate statements"],"bindings":[],"includes":["The lock watcher protects a statement it saw alongside other matching statements for the rest of that push attempt, even if the other sessions finish. A sole match without that history can still be cancelled."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ## Rollback
 
 | Failure | Recovery |
