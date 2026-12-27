@@ -596,3 +596,41 @@ describe("ingest file identity number (#2207)", () => {
     expect(typeof db.rows("assets")[0].nas_ino).toBe("number");
   });
 });
+
+describe("transcribe-style-guide-pdf-page", () => {
+  const id = "a5910ae1-fde6-43cd-bcb9-3b0b519d9aa5";
+  const content_identity = "0".repeat(32);
+  const page = {
+    style_guide_file_id: id,
+    content_identity,
+    model: "meta-direct/muse-ember-1.1",
+    image_base64: Buffer.from("89504e470d0a1a0a00000000", "hex").toString("base64"),
+  };
+  const read = async (extracted_text: string | null, claimed_by = "agent-1") => {
+    const request = vi.fn(async () => new Response("{}", { status: 500 }));
+    vi.stubGlobal("fetch", request);
+    database({
+      style_guide_pdf_text: [{
+        style_guide_file_id: id,
+        status: "claimed",
+        claimed_by,
+        content_identity,
+        extracted_text,
+        claim_expires_at: new Date(Date.now() + 60_000).toISOString(),
+      }],
+      style_guide_files: [{ id, is_active: true, file_extension: "pdf" }],
+    }, "windows-render");
+    return { answer: await call("transcribe-style-guide-pdf-page", page), request };
+  };
+
+  it("answers an unchanged guide's re-read with its stored text and pays nothing", async () => {
+    const { answer, request } = await read(" SHREK cover ");
+    expect(answer).toEqual({ status: 200, body: { ok: true, text: "SHREK cover" } });
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it("still goes on to the provider step for a guide never read, and refuses another agent's claim", async () => {
+    expect((await read(null)).answer.body.text).toBeUndefined();
+    expect((await read("SHREK cover", "agent-2")).answer.status).toBe(409);
+  });
+});

@@ -121,6 +121,7 @@ Runtime configuration lives in the `admin_config` table (`key`, `value` jsonb co
 | `SEARCH_AUTO_EMBED_ENABLED` | Boolean search-index freshness switch; absent/false is off, true permits one bounded worker batch per minute |
 | `POPSG_SEARCH_MODE` / `POPSG_SEARCH_MIN_SEMANTIC_SCORE` | PopSG meaning-based search (name-vector expansion) in `dam-search-ai`: `keyword` (default; absence = keyword) or `hybrid`; live production value `hybrid` since 2026-11-06 per owner ruling. `POPSG_SEARCH_MIN_SEMANTIC_SCORE` is the semantic floor, returned by `dam-search-ai` action `popsg-query-embedding`; hybrid embedding failures return an error and Retry; only catalog product codes intentionally skip embedding. |
 | `TEXT_EMBED_URL` / `TEXT_EMBED_KEY` | apps/text-embed (SigLIP2 text tower) endpoint and shared secret; the edge `dam-search-ai` function embeds typed queries with it from Supabase function secrets |
+| `REBUILD_ASSET_BATCH_SIZE` | Files checked in each `rebuild_style_groups_batch` call of the Style Group rebuild. Live value **200**; without the row the worker uses 100. 500 was tried on December 25 and 26, 2026 and rejected: 2,023 s and 1,884 s in calls and a longest call of 50 s, against 1,109 s and 1,319 s and 17 s at 200 on December 23 and 24. The function also changed on December 24 (popcre/shared-db#8214), so the cause of the slowdown is not separated. 1,000 was not tried. The function's limit is 120 s a call. Never change the value while a rebuild is running. Figures: [#2209](https://github.com/u2giants/popdam3/issues/2209#issuecomment-8087329088). |
 | `SCAN_REQUEST` | Pending scan trigger flags for agents |
 | `STYLE_GUIDE_CRAWL_REQUEST` | Pending PopSG crawl trigger |
 | `ERP_LAST_SYNC_DATE` | Watermark for incremental ERP sync |
@@ -192,7 +193,8 @@ Key env vars (set in `deploy/synology/docker-compose.yml`):
 | `SUPABASE_URL` | Supabase project URL |
 | `SUPABASE_SERVICE_ROLE_KEY` | Service-role key for agent API auth |
 | `AGENT_API_KEY` | Pre-shared key (must match `admin_config`) |
-| `POPDAM_CONTAINER_NAME` | Canonical container name (used for self-update; prevents accumulation of `-old-*` containers) |
+| `POPDAM_UPDATER_DIR` | Bridge: folder shared with the updater container (`request` and `status` inside it). Set in the Compose file |
+| `POPDAM_CONTAINER_NAME` | Updater: name of the bridge container it updates. Set in the Compose file |
 | `POPDAM_IMAGE_TAG` | Injected at Docker build time; shown in heartbeat version info |
 | `POPDAM_BUILD_SHA` | Injected at Docker build time; shown in heartbeat version info |
 | `NAS_MOUNT` | Container-side mount path for NAS volume |

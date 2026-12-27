@@ -213,8 +213,21 @@ export async function handleReportTiffScan(body: Record<string, unknown>) {
 
 // ── Route: claim-tiff-job ───────────────────────────────────────────
 
-export async function handleClaimTiffJob(body: Record<string, unknown>, agentId: string) {
+/** Only the bridge agent works on the main file server; the second server's copy never flows back (#2543). */
+export async function handleClaimTiffJob(body: Record<string, unknown>, agentId: string, agentType: string) {
+  if (agentType !== "bridge") return json<ClaimTiffJobReply>({ ok: true, jobs: [] });
   const db = serviceClient();
+
+  if (body.after_start === true) {
+    // The agent gets its unfinished job back first: it may have to put the original back.
+    const left = await db.from("tiff_optimization_queue")
+      .select("id, relative_path, filename, file_size, file_modified_at, file_created_at, mode")
+      .eq("status", "processing").eq("claimed_by", agentId).limit(1).maybeSingle();
+    if (left.error) return err(left.error.message, 500);
+    if (left.data) {
+      return json<ClaimTiffJobReply>({ ok: true, jobs: [{ ...left.data, mode: left.data.mode ?? "process" }], interrupted: true });
+    }
+  }
   const batchSize = typeof body.batch_size === "number" ? Math.min(Math.max(Math.trunc(body.batch_size), 1), TIFF_JOB_MAX_BATCH) : 1;
 
   const { data, error } = await db.rpc("claim_tiff_jobs", {
@@ -223,9 +236,19 @@ export async function handleClaimTiffJob(body: Record<string, unknown>, agentId:
   });
 
   if (error) return err(error.message, 500);
-  if (!data || data.length === 0) return json<ClaimTiffJobReply>({ ok: true, jobs: [] });
+  if (data && data.length > 0) return json<ClaimTiffJobReply>({ ok: true, jobs: data });
 
-  return json<ClaimTiffJobReply>({ ok: true, jobs: data });
+  // The database function hands out compression only, so a queued delete is taken here.
+  const next = await db.from("tiff_optimization_queue").select("id").eq("status", "queued_delete").limit(1).maybeSingle();
+  if (next.error) return err(next.error.message, 500);
+  if (!next.data) return json<ClaimTiffJobReply>({ ok: true, jobs: [] });
+  const claimed = await db.from("tiff_optimization_queue")
+    .update({ status: "processing", mode: "delete", claimed_by: agentId, claimed_at: new Date().toISOString() })
+    .eq("id", next.data.id)
+    .eq("status", "queued_delete")
+    .select("id, relative_path, filename, file_size, file_modified_at, file_created_at");
+  if (claimed.error) return err(claimed.error.message, 500);
+  return json<ClaimTiffJobReply>({ ok: true, jobs: claimed.data.map((job) => ({ ...job, mode: "delete" })) });
 }
 
 export async function handleClaimTiffReinspect(body: Record<string, unknown>, agentId: string) {
@@ -352,8 +375,9 @@ export async function handleCompleteTiffJob(body: Record<string, unknown>) {
   const errorMsg = optionalString(body, "error");
   const db = serviceClient();
 
+  // The file stays compressed whether or not its kept original could go.
   const updates: ReportedColumns<CompleteTiffJobRequest> & TiffJobUpdate = {
-    status: success ? "completed" : "failed",
+    status: success || body.mode === "delete" ? "completed" : "failed",
     processed_at: new Date().toISOString(),
     error_message: errorMsg || null,
   };

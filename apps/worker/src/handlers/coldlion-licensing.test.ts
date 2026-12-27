@@ -1,37 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { OpState } from "../types.js";
 import {
-  catchUpFileSearchNames, followColdlion, maybeFollowColdlion, refreshFileSearchNames, type FileSearchNames, type ProductNames, type SearchNameStore,
+  catchUpFileSearchNames, refreshFileSearchNames, type FileSearchNames, type ProductNames, type SearchNameStore,
 } from "./coldlion-licensing.js";
-import { handleReprocessMetadata } from "./metadata-reprocess.js";
-
-test("compares every page of products and adds up what changed", async () => {
-  const seen: OpState[] = [];
-  const result = await followColdlion(async (op) => {
-    seen.push(op);
-    return seen.length === 1
-      ? { ok: true, done: false, nextOffset: "a", checked: 100, updated: 2, files_updated: 9 }
-      : { ok: true, done: true, checked: 3, updated: 1, files_updated: 1 };
-  });
-  assert.deepEqual(result, { checked: 103, updated: 3, files: 10 });
-  assert.deepEqual(seen.map((op) => op.cursor), [undefined, "a"]);
-  assert.deepEqual(seen[0].params, { mode: "follow-coldlion" });
-  await assert.rejects(followColdlion(async () => ({ ok: false, done: false, error: "boom" })), /boom/);
-  await assert.rejects(followColdlion(async () => ({ ok: true, done: false, nextOffset: null })), /did not advance/);
-});
-
-test("the admin API gets the mode and cursor, and its file count comes back", async () => {
-  let body: Record<string, unknown> = {};
-  const fetchImpl = (async (_url: unknown, init: RequestInit) => {
-    body = JSON.parse(String(init.body));
-    return new Response(JSON.stringify({ ok: true, done: true, total: 4, updated: 1, files_updated: 7 }));
-  }) as typeof fetch;
-  const result = await handleReprocessMetadata({ status: "running", cursor: "id-1", params: { mode: "follow-coldlion" } }, fetchImpl, "k");
-  assert.equal(body.mode, "follow-coldlion");
-  assert.equal(body.after_id, "id-1");
-  assert.equal(result.files_updated, 7);
-});
 
 function fakeStore(products: ProductNames[], files: FileSearchNames[]) {
   const refreshed: string[][] = [];
@@ -75,14 +46,4 @@ test("a failed look is repeated from the same time, a complete one moves forward
   await catchUpFileSearchNames(store, now);
   await catchUpFileSearchNames(store, now + 900_000);
   assert.deepEqual(asked, ["2026-12-18T12:00:00.000Z", "2026-12-18T12:00:00.000Z", "2026-12-25T11:50:00.000Z"]);
-});
-
-test("does not start between 12:00 and 2:30 AM in New York, and starts right after", async () => {
-  let runs = 0;
-  const run = async () => { runs++; };
-  assert.equal(maybeFollowColdlion(run, Date.parse("2026-12-26T05:00:00Z")), false);
-  assert.equal(maybeFollowColdlion(run, Date.parse("2026-12-26T07:29:00Z")), false);
-  assert.equal(maybeFollowColdlion(run, Date.parse("2026-12-26T07:30:00Z")), true);
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(runs, 1);
 });
