@@ -39,8 +39,8 @@ Separate DAM app for licensor **style guides** (art libraries, no products). Ing
 ## Repo strategy
 Separate repo: `https://github.com/u2giants/popsg`. New Lovable project pushes there.
 
-## Bridge Agent v2 (DONE in this repo)
-`apps/bridge-agent/src/tenant-supervisor.ts` already supports `TENANTS=[{name,server_url,agent_key,scan_roots,do_spaces,...}]`. Per-tenant config at `/data/agent-config-<tenant>.json`. See `docs/MULTI_TENANT_AGENTS.md`.
+## One agent for several databases (removed)
+The `TENANTS` agent mode was removed in #2111. An agent with `TENANTS` set logs "This agent no longer supports TENANTS" and stops.
 
 ## PopSG project state (as of 2026-04-22)
 - Lovable project id: `dff64d7c-76d5-4775-b519-5fde11a819c4`, URL `https://popsg.lovable.app`

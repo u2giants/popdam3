@@ -158,10 +158,10 @@ Users can sign up or sign in with email + password. Sign-up requires a pending i
 An invitation is a row in `public.invitations`; sending one creates no login account. The account is created when the person signs up, and the invitation is used only at that moment.
 
 - **Inviting** an address that already has an account is refused with 409, because that invitation could never be used.
-- **Cancelling** (`revoke-invite`) removes the invitation. It also deletes the login account only if that account was created after the invitation, has never signed in, uses only the email method, holds no admin role and still has the invited address. Any other account is kept. The answer carries `account_removed` and `reason`.
-- If the account cannot be checked or deleted, cancelling returns an error and the invitation stays listed.
+- **Cancelling** (`revoke-invite`) removes the invitation and never deletes a login account. Before December 24, 2026 it could; [PR 2326](https://github.com/u2giants/popdam3/pull/2326) removed that, because an invitation records no account and a matching address does not prove a link. The answer carries `account_removed` (always false) and `reason`, which says whether an account exists.
+- If the account cannot be checked, cancelling returns an error and the invitation stays listed. If the person accepts while it is being cancelled, the answer is 409 and nothing changes.
 
-The rule is in `supabase/functions/_shared/invite-revocation.ts`. Deleting a login account also removes its profile, roles and app access in the database, so do not loosen it.
+The rule is in `supabase/functions/_shared/invite-revocation.ts`. Deleting a login account also removes its profile, roles and app access in the database, so do not add deletion back.
 
 ---
 
