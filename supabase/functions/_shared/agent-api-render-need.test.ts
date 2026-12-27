@@ -113,12 +113,46 @@ describe("which files are rendered", () => {
     expect(openJobs()).toHaveLength(1);
   });
 
-  it("picks files edited since they were added before the rest, within the allowance", async () => {
-    const paths = ["1", "2", "3", "4", "5"].map((n) => `x/${n}.ai`);
-    const db = database();
-    db.rows("assets").push(...paths.map((path, i) => file({ id: path, relative_path: path, modified_at: i === 4 ? EDITED : SAVED })));
-    const files = paths.map((path, i) => ({ relative_path: path, modified_at: i === 4 ? EDITED : SAVED, file_size: 10 }));
-    expect((await call("check-changed", { files })).needs_thumbnail).toEqual(["x/5.ai", "x/1.ai", "x/2.ai"]);
+  it("picks up to 10 edited files and up to 3 others, neither using up the other", async () => {
+    const pick = async (edited: number, others: number) => {
+      const rows = [
+        ...Array.from({ length: others }, (_, i) => ({ relative_path: `x/other-${i}.ai`, modified_at: SAVED })),
+        ...Array.from({ length: edited }, (_, i) => ({ relative_path: `x/edited-${i}.ai`, modified_at: EDITED })),
+      ];
+      database().rows("assets").push(...rows.map((row) => file({ id: row.relative_path, ...row })));
+      const picked: string[] = (await call("check-changed", { files: rows.map((row) => ({ ...row, file_size: 10 })) })).needs_thumbnail;
+      const editedPicked = picked.filter((path) => path.includes("edited")).length;
+      return [editedPicked, picked.length - editedPicked];
+    };
+    expect(await pick(12, 5)).toEqual([10, 3]);
+    expect(await pick(0, 5)).toEqual([0, 3]);
+    expect(await pick(12, 0)).toEqual([10, 0]);
+  });
+
+  it("every file picked as edited is accepted by the render queue and gets a new address", async () => {
+    // Saved again since it was added; replaced by an older version; refreshed before and now out of date.
+    for (const overrides of [{ modified_at: EDITED }, { width: null, height: null }, { thumbnail_url: `${PICTURE}?v=1` }]) {
+      database(file(overrides));
+      expect((await check()).needs_thumbnail).toEqual([PATH]);
+      await queue();
+      await complete(claim());
+      expect(stored().thumbnail_url).toBe(`${PICTURE}?v=${Date.parse(stored().modified_at as string)}`);
+      expect((await check()).needs_thumbnail).toEqual([]);
+    }
+  });
+
+  it("tells the bridge a picked file has a full hash only when its record has one", async () => {
+    const flag = async (overrides: Record<string, unknown>) => {
+      database(file(overrides));
+      return (await check()).existing_thumbnails.map((entry: { has_content_hash?: boolean }) => entry.has_content_hash);
+    };
+    expect(await flag({ content_sha256: "sha-1" })).toEqual([true]);
+    expect(await flag({ content_sha256: null })).toEqual([undefined]);
+    // A changed file is never flagged, so its full hash is made again.
+    database(file({ content_sha256: "sha-1" }));
+    const changed = await call("check-changed", { files: [{ relative_path: PATH, modified_at: "2026-12-20T00:00:00.000Z", file_size: 11 }] });
+    expect(changed.changed).toEqual([PATH]);
+    expect(changed.existing_thumbnails[0].has_content_hash).toBeUndefined();
   });
 
   it("(b) refuses a file that has both pictures", async () => {

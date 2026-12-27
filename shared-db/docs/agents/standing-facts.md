@@ -56,7 +56,7 @@ have already happened in this repo, more than once.
    before any other MCP call. All preview work goes through the Supabase CLI /
    psql, and you must verify `cat supabase/.temp/project-ref` immediately before
    every push.
-7. **Preview (`rjyboqwcdzcocqgmsyel`) is a SHARED, MUTABLE resource** holding a
+7. **Preview (ref: `ai-private-config value supabase_shared_preview_ref`) is a SHARED, MUTABLE resource** holding a
    full clone of production data. It is currently **NOT a clean baseline** —
    other sessions have written to it. Never assume it is empty, never assume it
    matches production, and treat anything you apply there as visible to everyone

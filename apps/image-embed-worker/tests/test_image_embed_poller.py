@@ -378,22 +378,85 @@ def test_dam_search_missing_thumbnail_does_not_block_valid_neighbor(monkeypatch,
     assert p.search_done == p.search_failed == 1
 
 
-def test_sg_claim_fits_round_budget(monkeypatch):
+def _claim_sizes(p):
+    return {"index": p.index_claim_size(),
+            "dam": p.claim_size("dam", p.args.search_batch),
+            "sg": p.claim_size("sg", config.SG_SEARCH_CLAIM_BATCH),
+            "text": p.claim_size("text", p.args.text_batch)}
+
+
+def _tune(p, monkeypatch, lane, seconds, claimed, most):
+    monkeypatch.setattr(p.clock, "work_seconds", lambda: seconds)
+    p.tune_batch(lane, claimed, most)
+
+
+def test_lane_claims_start_at_their_maximum(monkeypatch):
+    p, _calls = _search_poller(monkeypatch, [])
+    assert _claim_sizes(p) == {"index": 32, "dam": 64, "sg": 32, "text": 64}
+
+
+def test_slow_period_shrinks_every_lane_alike_and_never_to_one(monkeypatch):
+    """#2600: 32 pictures took 542 s and style guides alone fell to 1 per round."""
+    p, _calls = _search_poller(monkeypatch, [])
+    for lane, most in (("index", 32), ("dam", 64), ("sg", 32), ("text", 64)):
+        _tune(p, monkeypatch, lane, 542.0, 32, most)
+    assert _claim_sizes(p) == {"index": 8, "dam": 8, "sg": 8, "text": 8}
+    _tune(p, monkeypatch, "sg", 80.0, 1, 32)
+    assert p.claim_size("sg", 32) == 8
+
+
+def test_lane_claim_fits_round_budget_and_recovers(monkeypatch):
     p, calls = _search_poller(monkeypatch, [])
+    _tune(p, monkeypatch, "sg", 60.0, 32, 32)
     p.claim_sg_docs()
-    assert calls[-1][1][0] == 1
-    p.tune_sg_batch(5.0, 1)
-    assert p.sg_batch == 4
-    p.tune_sg_batch(4.0, 4)
-    assert p.sg_batch == 20
-    p.tune_sg_batch(5.0, 32)
-    assert p.sg_batch == 32
+    assert calls[-1][1][0] == 10
+    _tune(p, monkeypatch, "sg", 5.0, 10, 32)
     p.claim_sg_docs()
     assert calls[-1][1][0] == 32
-    p.tune_sg_batch(60.0, 32)
-    assert p.sg_batch == 10
-    p.tune_sg_batch(40.0, 1)
-    assert p.sg_batch == 1
+
+
+def test_lane_minimum_never_exceeds_a_smaller_configured_batch(monkeypatch):
+    p, _calls = _search_poller(monkeypatch, [])
+    p.args.batch = 4
+    _tune(p, monkeypatch, "index", 500.0, 4, 4)
+    assert p.index_claim_size() == 4
+
+
+def test_search_batch_log_reports_seconds_per_stage(monkeypatch, capsys):
+    import json
+    p, _calls = _search_poller(monkeypatch, [_row("first"), _row("second")])
+    monkeypatch.setattr(p, "serve_query_lane_between_saves", lambda: None)
+    assert p.poll_search_lane() == "claimed"
+    seconds = json.loads(capsys.readouterr().out)["seconds"]
+    assert set(seconds) == {"claim", "download", "prepare", "model", "save", "query", "total", "cpu"}
+
+
+def test_index_batch_log_reports_seconds_per_stage(monkeypatch, capsys):
+    import json
+    import numpy as np
+    p, _calls = _search_poller(monkeypatch, [])
+    saved = []
+    monkeypatch.setattr(poller, "complete_job", lambda conn, job_id, *rest: saved.append(job_id))
+    monkeypatch.setattr(p, "claim_index_jobs", lambda: [("job", "asset")])
+    monkeypatch.setattr(p, "lookup_thumbnails", lambda ids: {"asset": ("https://cdn/x.jpg", False)})
+    ones = np.ones((1, config.DIM), dtype=np.float32)
+    monkeypatch.setattr(poller, "embed_both", lambda images, models: (ones, ones))
+    assert p.poll_index_lane() is True
+    event = json.loads(capsys.readouterr().out)
+    assert event["event"] == "index_batch" and event["claimed"] == 1 and event["done"] == 1
+    assert set(event["seconds"]) == {"claim", "download", "prepare", "model", "save", "total", "cpu"}
+    assert saved == ["job"]
+
+
+def test_main_sets_normal_priority_before_any_work(monkeypatch, tmp_path):
+    dsn = tmp_path / "w.dsn"
+    dsn.write_text("postgresql://x")
+    order = []
+    monkeypatch.setattr(poller, "use_normal_priority", lambda: order.append("priority"))
+    monkeypatch.setattr(poller.Poller, "run_text_only", lambda self: order.append("run") or 0)
+    monkeypatch.setattr(poller.sys, "argv", ["x", "--text-only", "--dsn-file", str(dsn)])
+    assert poller.main() == 0
+    assert order == ["priority", "run"]
 
 
 @pytest.mark.parametrize("lane", ["dam", "sg"])
@@ -402,7 +465,6 @@ def test_search_batch_serves_queries_and_tunes_only_from_document_work(monkeypat
     if lane == "sg":
         rows = [(None, *row[1:]) for row in rows]
     p, _calls = _search_poller(monkeypatch, rows)
-    p.sg_batch = 32
     seconds = 0
     saves_at_query = []
 
@@ -421,7 +483,9 @@ def test_search_batch_serves_queries_and_tunes_only_from_document_work(monkeypat
     monkeypatch.setattr(p, "serve_query_lane_between_saves", serve_query)
     assert p.poll_search_lane(lambda: rows, lane=lane) == "claimed"
     assert saves_at_query == [1, 2]
-    assert p.sg_batch == (2 if lane == "sg" else 32)
+    # 20 s of saves for 2 documents; the 60 s of picture searches do not count.
+    assert p.clock.work_seconds() == 20
+    assert p.lane_batch == {lane: config.LANE_BATCH_MIN}
 
 
 def test_query_lane_is_served_between_saves(monkeypatch):
@@ -436,7 +500,7 @@ def test_query_lane_is_served_between_saves(monkeypatch):
     assert jobs == ["job"]
 
 
-def test_sg_claim_yields_after_one_document_without_changing_dam_batch(monkeypatch):
+def test_search_lanes_claim_their_own_batch(monkeypatch):
     p, calls = _search_poller(monkeypatch, [])
     monkeypatch.delattr(p, "claim_search_docs")
     assert config.SEARCH_CLAIM_BATCH == 64
@@ -444,7 +508,7 @@ def test_sg_claim_yields_after_one_document_without_changing_dam_batch(monkeypat
     p.claim_sg_docs()
     p.claim_search_docs()
     assert "claim_sg_search_embedding_documents" in calls[0][0]
-    assert calls[0][1] == (1, "test-search", 900)
+    assert calls[0][1] == (32, "test-search", 900)
     assert "claim_dam_search_embedding_documents" in calls[1][0]
     assert calls[1][1] == (64, "test-search", 900)
 

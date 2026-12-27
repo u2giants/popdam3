@@ -6,6 +6,7 @@ import { useIsAdmin } from "./useIsAdmin";
 import {
   bulkOperationsQuery, isBusy, POLL_IDLE_MS, pollInterval, useSaveBulkOperation, type BulkOperations,
 } from "./useBulkOperations";
+import { canResumeFrom } from "../../supabase/functions/_shared/operation-policy.js";
 
 /**
  * Server-side persistent operation hook.
@@ -53,33 +54,10 @@ export interface OperationState {
 export const STATUS_CHECK_FAILED_MESSAGE = "Could not check this job's status. Nothing was changed. Please try again.";
 
 const IDLE: OperationState = { status: "idle" };
-const AI_CURSOR_RE = /^ai1:\d+:[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const UUID_CURSOR_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const POPSG_CONSENSUS_CURSOR_RE = /^consensus:[A-Za-z0-9_-]+$/;
 
-export function isResumableOperationCursor(operationKey: string, cursor: unknown): boolean {
-  const isAiTagOperation = operationKey === "ai-tag-untagged" || operationKey === "ai-tag-all" || operationKey === "ai-tag-groups";
-  // Cursor 0 is the start of a run (e.g. stopped during its first provider
-  // batch, whose saved job must be resumed, not dropped); any other number is a
-  // legacy offset.
-  if (isAiTagOperation) return cursor === 0 || (typeof cursor === "string" && AI_CURSOR_RE.test(cursor));
-  // Style Group profiling keysets by style_groups.id — a bare UUID cursor.
-  if (operationKey === "ai-tag-group-profiles") {
-    return cursor === 0 || (typeof cursor === "string" && UUID_CURSOR_RE.test(cursor));
-  }
-  // Fill-missing-licensing reprocessing keysets by assets.id; resume keeps its params.
-  if (operationKey === "reprocess-metadata" && typeof cursor === "string") return UUID_CURSOR_RE.test(cursor);
-  // Image-embed backfill keysets its stale-asset enumeration by assets.id.
-  if (operationKey === "rebuild-image-vectors" && typeof cursor === "string") return UUID_CURSOR_RE.test(cursor);
-  // ERP enrichment and classification both use item UUID keyset checkpoints.
-  if ((operationKey === "erp-enrichment" || operationKey === "erp-classify") && typeof cursor === "string") {
-    return UUID_CURSOR_RE.test(cursor);
-  }
-  if (operationKey === "tag-popsg-files") {
-    return typeof cursor === "string"
-      && (UUID_CURSOR_RE.test(cursor) || POPSG_CONSENSUS_CURSOR_RE.test(cursor));
-  }
-  return typeof cursor === "number" && Number.isFinite(cursor) && cursor >= 0;
+function canResume(key: string, state: OperationState) {
+  return (state.status === "interrupted" || state.status === "failed") &&
+    canResumeFrom(key, state.cursor, state.params);
 }
 
 export function usePersistentOperation(operationKey: string) {
@@ -105,9 +83,9 @@ export function usePersistentOperation(operationKey: string) {
    * The state a button acts on. A tab that was hidden may hold an old one, and
    * acting on it could start paid work twice, so an old answer is read again first.
    */
-  const readCurrent = useCallback(async () => {
+  const readCurrent = useCallback(async (staleTime = POLL_IDLE_MS) => {
     try {
-      const ops = await queryClient.fetchQuery({ ...bulkOperationsQuery(call), staleTime: POLL_IDLE_MS });
+      const ops = await queryClient.fetchQuery({ ...bulkOperationsQuery(call), staleTime });
       return select(ops);
     } catch (e) {
       toast.error(STATUS_CHECK_FAILED_MESSAGE);
@@ -122,6 +100,16 @@ export function usePersistentOperation(operationKey: string) {
     [saveOperation, operationKey],
   );
 
+  const readForStart = useCallback(async (forceRestart = false) => {
+    if (!isAdmin) return;
+    const resuming = !forceRestart && canResume(operationKey, state);
+    const current = await readCurrent(resuming ? 0 : POLL_IDLE_MS);
+    const shouldResume = !forceRestart && canResume(operationKey, current);
+    // A stale Resume must never become a fresh start or target a different run.
+    if (resuming && (!shouldResume || current.run_id !== state.run_id)) return;
+    return { state: current, shouldResume };
+  }, [isAdmin, operationKey, state, readCurrent]);
+
   // ── Start a server-side operation ───────────────────────────────
   const start = useCallback(
     async (options?: {
@@ -130,15 +118,12 @@ export function usePersistentOperation(operationKey: string) {
       initialProgress?: OperationProgress;
       forceRestart?: boolean;
     }) => {
-      const state = await readCurrent();
+      const job = await readForStart(options?.forceRestart);
+      if (!job) return;
+      const { state, shouldResume } = job;
       // Allow force restart even when running
       if (state.status === "running" && !options?.forceRestart) return;
       if (options?.confirmMessage && !confirm(options.confirmMessage)) return;
-
-      const shouldResume =
-        options?.forceRestart !== true &&
-        (state.status === "interrupted" || state.status === "failed") &&
-        isResumableOperationCursor(operationKey, state.cursor);
 
       const now = new Date().toISOString();
       const running: OperationState = {
@@ -158,7 +143,7 @@ export function usePersistentOperation(operationKey: string) {
       };
       await persistState(running);
     },
-    [readCurrent, persistState, operationKey],
+    [readForStart, persistState],
   );
 
   // ── Add to Queue ────────────────────────────────────────────────
@@ -168,12 +153,9 @@ export function usePersistentOperation(operationKey: string) {
       initialProgress?: OperationProgress;
       forceRestart?: boolean;
     }) => {
-      const state = await readCurrent();
-      const shouldResume =
-        options?.forceRestart !== true &&
-        (state.status === "interrupted" || state.status === "failed") &&
-        isResumableOperationCursor(operationKey, state.cursor);
-
+      const job = await readForStart(options?.forceRestart);
+      if (!job) return;
+      const { state, shouldResume } = job;
       const now = new Date().toISOString();
       const queued: OperationState = {
         status: "queued",
@@ -191,30 +173,33 @@ export function usePersistentOperation(operationKey: string) {
       };
       await persistState(queued);
     },
-    [readCurrent, persistState, operationKey],
+    [readForStart, persistState],
   );
 
   // ── Stop (mark as interrupted by user) ─────────────────────────
   const stop = useCallback(async () => {
+    if (!isAdmin) return;
+    const current = await readCurrent(0);
+    if (current.status !== "running" || current.run_id !== state.run_id) return;
     const interrupted: OperationState = {
-      ...(await readCurrent()),
+      ...current,
       status: "interrupted",
       interruption_reason_code: "user_stop",
       error: "Stopped by user",
       updated_at: new Date().toISOString(),
     };
     await persistState(interrupted);
-  }, [readCurrent, persistState]);
+  }, [isAdmin, state.run_id, readCurrent, persistState]);
 
   // ── Reset to idle ───────────────────────────────────────────────
   const reset = useCallback(async () => {
-    await persistState(IDLE);
-  }, [persistState]);
+    if (isAdmin) await persistState(IDLE);
+  }, [isAdmin, persistState]);
 
   const isActive = state.status === "running";
   const isQueued = state.status === "queued";
   const isInterrupted = state.status === "interrupted";
   const isCompletedWithRepair = state.status === "completed_with_repair";
 
-  return { state, start, queue, stop, reset, isActive, isQueued, isInterrupted, isCompletedWithRepair, isHydrating };
+  return { state, isAdmin, start, queue, stop, reset, isActive, isQueued, isInterrupted, isCompletedWithRepair, isHydrating };
 }

@@ -5,6 +5,7 @@ import { TERMINAL_ERROR_CODES } from "./handlers/popsg-ai-tag.js";
 import { db } from "./supabase.js";
 import { logger } from "./logger.js";
 import { alertTerminalFailure, type AlertDelivery, type TerminalRun } from "./terminal-outcomes.js";
+import { orNull } from "./db-values.js";
 
 export const STALL_AFTER_MS = 2 * 60 * 60 * 1000;
 export const STALL_REPEAT_MS = 24 * 60 * 60 * 1000;
@@ -91,7 +92,7 @@ async function popdamProgress(): Promise<TaggingProgress> {
   while (true) {
     const waiting = rows(await db().rpc("get_ai_tag_candidates", {
       p_mode: "untagged", p_limit: 200,
-      p_after_tier: cursor?.primary_sort_tier ?? null, p_after_id: cursor?.id ?? null,
+      p_after_tier: orNull(cursor?.primary_sort_tier ?? null), p_after_id: orNull(cursor?.id ?? null),
     }), "PopDAM waiting");
     if (!waiting.length) return progress;
     const files = rows(await db().from("assets").select("created_at").in("id", waiting.map(f => f.id)), "PopDAM files");

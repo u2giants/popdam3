@@ -6,7 +6,8 @@
 // like AI_TAG_PARALLEL_RUN; its run_id must equal the operation's run_id.
 import { db } from "../supabase.js";
 import { logger } from "../logger.js";
-import { ZaiCodingError } from "../openrouter.js";
+import { isCreditExhaustedError } from "../ai-endpoint-route.js";
+import { isOpenRouterLimitError, OpenRouterError, ZaiCodingError } from "../openrouter.js";
 import { isMetaDirectModel, MetaModelApiError } from "../meta-model-api.js";
 import { ColabVisionApiError } from "../colab-vision-api.js";
 import type { OutputAttempt } from "../structured-output.js";
@@ -21,6 +22,7 @@ import {
 } from "./ai-tagging-shared.js";
 import { normalizePopSGTag, type PopSGTagFacet } from "./popsg-tags.js";
 import { cachedLoader, loadPopSGCatalog, loadPopSGFileScrapeCharacters, resolvePopSGGuide, type PopSGGuide } from "./popsg-catalog-guide.js";
+import { asJson } from "../db-values.js";
 
 export const POPSG_VISION_RULE_VERSION = "vision-v2";
 export const POPSG_AI_TAG_CONFIG_KEY = "AI_TAG_POPSG_RUN";
@@ -93,7 +95,7 @@ export function popsgVisionTags(tagData: Record<string, unknown>, model: string,
 /** Normalized licensor, property, character and character-alias names (3+ characters); `brands` holds the first two kinds. */
 export const loadLicensedNames = cachedLoader("licensed names", async (): Promise<{ names: Set<string>; brands: Set<string> }> => {
   const names = new Set<string>(), brands = new Set<string>();
-  const sources: Array<[string, string]> = [["licensor", "name"], ["property", "name"], ["character", "name"], ["character_alias", "alias"]];
+  const sources = [["licensor", "name"], ["property", "name"], ["character", "name"], ["character_alias", "alias"]] as const;
   for (const [table, column] of sources) {
     for (let from = 0; ; from += 1000) {
       const { data, error } = await db().schema("core").from(table).select(column).order(column).range(from, from + 999);
@@ -125,8 +127,8 @@ async function saveTags(file: PopSGVisionFile, tagData: Record<string, unknown>,
   const ids = new Map((found.data ?? []).map(t => [t.normalized_tag as string, t.id as string]));
   if (names.some(name => !ids.get(name))) throw new Error("Incomplete tag lookup");
   const links = rows.map(r => ({
-    style_guide_file_id: file.id, tag_id: ids.get(r.normalized), source: "vision_ai", facet: r.facet,
-    confidence: r.confidence, status: "accepted", evidence: r.evidence, inherited: false, rule_version: POPSG_VISION_RULE_VERSION,
+    style_guide_file_id: file.id, tag_id: ids.get(r.normalized)!, source: "vision_ai", facet: r.facet,
+    confidence: r.confidence, status: "accepted", evidence: asJson(r.evidence), inherited: false, rule_version: POPSG_VISION_RULE_VERSION,
   }));
   const saved = await client.from("style_guide_file_tags").upsert(links, { onConflict: "style_guide_file_id,tag_id,source,rule_version" });
   if (saved.error) throw new Error(`file tag insert: ${saved.error.message}`);
@@ -284,8 +286,10 @@ export async function tagPopSGFile(
       break;
     } catch (e) {
       lastError = e instanceof Error ? e.message : String(e);
-      // Nothing was sent, so nothing is saved: the file keeps its attempts and still counts as waiting.
-      if (e instanceof TaggingRefusedError) return { outcome: "refused", error: lastError };
+      // The route has already tried any available backup. A final billing refusal costs no attempt.
+      const creditRefused = assigned && isMetaDirectModel(assigned.primary) && e instanceof OpenRouterError
+        && !isTagProviderContentFilterRefusal(e) && (isOpenRouterLimitError(e.status, e.body) || isCreditExhaustedError(e));
+      if (e instanceof TaggingRefusedError || creditRefused) return { outcome: "refused", error: lastError };
       recordPopSGModelError(e);
       // Require a provider error so generic errors stay eligible for later passes (#1584).
       if (isTagProviderContentFilterRefusal(e)) {
@@ -312,10 +316,18 @@ export async function tagPopSGFile(
   return { outcome: "failed", error: `AI call error: ${lastError.slice(0, 300)}` };
 }
 
+type PopSGVisionState = { status: string; attempt_count: number; rule_version?: string | null; error_code?: string | null };
+
+/** The automatic check and the tagging pass must agree on which files still need work. */
+export function popSGVisionDone(st: PopSGVisionState | undefined): boolean {
+  if (!st || (st.rule_version ?? POPSG_VISION_RULE_VERSION) !== POPSG_VISION_RULE_VERSION) return false;
+  return st.status === "completed" || (st.status === "failed" && (st.attempt_count >= MAX_ATTEMPTS || TERMINAL_ERROR_CODES.has(st.error_code ?? "")));
+}
+
 export interface PopSGAiTagDeps {
   config?: unknown;
   fetchPage?: (afterId: string | null, limit: number, createdSince?: string) => Promise<PopSGVisionFile[]>;
-  doneStates?: (ids: string[]) => Promise<Map<string, { status: string; attempt_count: number; rule_version?: string | null; error_code?: string | null }>>;
+  doneStates?: (ids: string[]) => Promise<Map<string, PopSGVisionState>>;
   loadScrapeCharacters?: (ids: string[]) => Promise<Map<string, string[]>>;
   tagFile?: (file: PopSGVisionFile, model: string, attempts: number, scrapeCharacterIds?: readonly string[]) => Promise<PopSGTagOutcome>;
 }
@@ -337,7 +349,7 @@ async function fetchPageDefault(afterId: string | null, limit: number, createdSi
   if (error) throw new Error(`candidate fetch: ${error.message}`);
   return (data ?? []) as PopSGVisionFile[];
 }
-async function doneStatesDefault(ids: string[]) {
+export async function loadPopSGVisionStates(ids: string[]) {
   const { data, error } = await db().from("style_guide_tagging_state").select("style_guide_file_id, status, attempt_count, rule_version, error_code").eq("pipeline", "vision").in("style_guide_file_id", ids);
   if (error) throw new Error(`state fetch: ${error.message}`);
   return new Map((data ?? []).map(r => [r.style_guide_file_id as string, { status: r.status as string, attempt_count: Number(r.attempt_count) || 0, rule_version: (r.rule_version as string | null) ?? null, error_code: (r.error_code as string | null) ?? null }]));
@@ -362,10 +374,10 @@ export async function handlePopSGAiTag(opState: OpState, deps: PopSGAiTagDeps = 
   try { createdSince = createdSinceParam(opState.params?.created_since); }
   catch (error) { return { ok: false, done: false, error: String(error), error_stage: "candidate_fetch" }; }
   let files: PopSGVisionFile[];
-  let states: Map<string, { status: string; attempt_count: number; rule_version?: string | null; error_code?: string | null }>;
+  let states: Map<string, PopSGVisionState>;
   try {
     files = await (deps.fetchPage ?? fetchPageDefault)(cursor, run.concurrency * PAGE_MULTIPLIER, createdSince);
-    states = files.length ? await (deps.doneStates ?? doneStatesDefault)(files.map(f => f.id)) : new Map();
+    states = files.length ? await (deps.doneStates ?? loadPopSGVisionStates)(files.map(f => f.id)) : new Map();
   } catch (error) { return { ok: false, done: false, error: String(error), error_stage: "candidate_fetch" }; }
   if (!files.length) {
     // The pass reached the end. A full pass counts only when the rule version it
@@ -382,13 +394,7 @@ export async function handlePopSGAiTag(opState: OpState, deps: PopSGAiTagDeps = 
     }
     return { ok: true, done: true, tagged: 0, skipped: 0, failed: 0, failure_samples: [], skip_samples: [], nextOffset: cursor ?? 0, ...fullPass };
   }
-  // A file is done only when tagged (or terminally refused) by this rule version; older picture tags are redone (#1505).
-  const isDone = (id: string) => {
-    const st = states.get(id);
-    if (!st || (st.rule_version ?? POPSG_VISION_RULE_VERSION) !== POPSG_VISION_RULE_VERSION) return false;
-    return st.status === "completed" || (st.status === "failed" && (st.attempt_count >= MAX_ATTEMPTS || TERMINAL_ERROR_CODES.has(st.error_code ?? "")));
-  };
-  const todo = files.filter(f => !isDone(f.id));
+  const todo = files.filter(f => !popSGVisionDone(states.get(f.id)));
   const skipped = files.length - todo.length;
   // Undefined when the batch lookup is skipped, so tagPopSGFile does its own (#1532).
   let scrapeChars: Map<string, string[]> | undefined;

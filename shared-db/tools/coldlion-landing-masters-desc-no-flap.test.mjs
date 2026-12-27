@@ -48,7 +48,8 @@ test("loader logs slot history on code change only and never blanks a known labe
   const sql = buildMasterLoadSql({ loads: [], itemSlots: [], affectedItemGrains: [] });
   assert.match(sql, /where t\.company_code is null or t\.mg_code is distinct from s\.mg_code;/);
   assert.match(sql, /mg_desc=coalesce\(excluded\.mg_desc, coldlion\.item_merch_group\.mg_desc\)/);
-  // #8158: the same null-safe comparison decides whether the row is written at all.
+  // Refresh unchanged slots until both readers use parent dates.
+  assert.match(sql, /where not exists \(\s+select 1 from pg_catalog\.pg_attribute[^;]+a\.attname = 'last_seen_at'[^;]+like 'Not proof of presence \(#8158\):%'\s+\)\s+or \(coldlion\.item_merch_group\.mg_code/);
   assert.match(sql, /is distinct from \(excluded\.mg_code, coalesce\(excluded\.mg_desc, coldlion\.item_merch_group\.mg_desc\), excluded\.source_hash\);/);
 });
 

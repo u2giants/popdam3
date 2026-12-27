@@ -193,6 +193,7 @@ export default function LibraryPage() {
     queryClient.invalidateQueries({ queryKey: ["style-group-asset-count"] });
     queryClient.invalidateQueries({ queryKey: ["filter-counts"] });
     queryClient.invalidateQueries({ queryKey: ["ungrouped-asset-count"] });
+    queryClient.invalidateQueries({ queryKey: ["total-asset-count"] });
     queryClient.invalidateQueries({ queryKey: ["assets"] });
   }, [queryClient]);
 

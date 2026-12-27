@@ -98,7 +98,7 @@ test("only a different worker that was heard from recently holds up a start", ()
   assert.equal(previousWorkerActive(beat(), NOW), true);
   assert.equal(previousWorkerActive(beat({ status: "stopped" }), NOW), false);
   assert.equal(previousWorkerActive(beat({ instance: WORKER_INSTANCE }), NOW), false);
-  assert.equal(previousWorkerActive(beat({ instance: undefined }), NOW), false, "written by an older version");
+  assert.equal(previousWorkerActive(beat({ instance: undefined }), NOW), true, "written by an older version");
   assert.equal(previousWorkerActive(beat({ updated_at: new Date(NOW - PREVIOUS_WORKER_SILENT_MS).toISOString() }), NOW), false);
   assert.equal(previousWorkerActive(null, NOW), false);
 });
@@ -119,6 +119,7 @@ test("a starting worker waits until the previous one reports that it stopped", a
 
 test("the wait ends when the previous worker was killed, and never passes its limit", async () => {
   resetStopForTests();
+  assert.equal(await waited(() => beat({ instance: undefined })), PREVIOUS_WORKER_SILENT_MS - 30_000);
   assert.equal(await waited(() => beat()), PREVIOUS_WORKER_SILENT_MS - 30_000);
   assert.equal(await waited((nowMs) => beat({ updated_at: new Date(nowMs).toISOString() })), HANDOVER_LIMIT_MS);
   assert.equal(await waited(() => { throw new Error("database unavailable"); }), HANDOVER_LIMIT_MS);
