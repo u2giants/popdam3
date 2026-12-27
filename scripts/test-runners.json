@@ -77,6 +77,14 @@
       "patterns": ["src/**/*.test.ts", "../../packages/agent-common/src/!(factory-approval-parse).test.ts"]
     },
     {
+      "name": "bridge updater",
+      "workflow": ".github/workflows/ci.yml",
+      "run": "npm test --prefix apps/bridge-updater",
+      "source": "apps/bridge-updater/package.json",
+      "cwd": "apps/bridge-updater",
+      "patterns": ["src/*.test.ts"]
+    },
+    {
       "name": "windows agent",
       "workflow": ".github/workflows/ci.yml",
       "run": "npm test --prefix apps/windows-agent",
