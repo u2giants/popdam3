@@ -422,6 +422,12 @@ Tracks TIFF files on the NAS that are candidates for compression optimization.
 
 Indexes: `idx_tiff_opt_status`, `idx_tiff_opt_compression`
 
+After a lost claim reply, the bridge asks for its own unfinished TIFF job. The server recovery lookup requires the original agent ID, and the shared database claim function does not expire processing rows. A job claimed by an agent that never returns needs the separate shared database repair tracked in popcre/shared-db#8607.
+
+Evidence: apps/bridge-agent/src/tiff-jobs.ts
+
+<!-- kb-decision {"id":"popdam3.tiff-compression-claim-recovery-tiff-compression-claim-recovery","kind":"incident","scope":"tiff-compression-claim-recovery","authority":"application","date":"2026-12-27","status":"settled","source":"docs/SCHEMA.md#33-tiff_optimization_queue","terms":["TIFF Compression","lost claim reply","expired claims"],"bindings":[],"includes":["Same agent can recover an interrupted TIFF job after a lost reply"],"excludes":["Another agent cannot recover the prior claim through normal polling"],"exception_to":[],"supersedes":[]} -->
+
 ### 3.3 hygiene_findings
 File quality issues found during hygiene scans (embedded rasters, oversized layers, etc.).
 
