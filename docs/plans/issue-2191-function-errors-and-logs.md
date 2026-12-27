@@ -23,9 +23,9 @@ A fresh session starts at the first open row.
 |---|------|-------|-----|----------|
 | 1 | Catch everything at the front door | ✅ live December 25, 2026, 4:47 PM EST | lead-only | [#2572](https://github.com/u2giants/popdam3/pull/2572) |
 | 2 | Use the built-in server | ✅ live December 25, 2026, 5:51 PM EST | lead-only | [#2592](https://github.com/u2giants/popdam3/pull/2592) |
-| 3 | Tell bad requests from faults | 🟡 written, not merged; conflicts with `main`; goes after #2594 | lead-only | [#2595](https://github.com/u2giants/popdam3/pull/2595) |
-| 4 | Name a missing setting | 🟡 written, not merged; conflicts with `main` | helper-ok | [#2594](https://github.com/u2giants/popdam3/pull/2594) |
-| 5 | Write logs that can be searched | 🟡 small functions written, not merged; `admin-api` and `agent-api` after #2057 | helper-ok | [#2594](https://github.com/u2giants/popdam3/pull/2594) |
+| 3 | Tell bad requests from faults | 🟡 refreshed against `main` on December 27, 2026; release follows #2594 | lead-only | [#2595](https://github.com/u2giants/popdam3/pull/2595) |
+| 4 | Name a missing setting | 🟡 refreshed against `main` on December 27, 2026; release pending | helper-ok | [#2594](https://github.com/u2giants/popdam3/pull/2594) |
+| 5 | Write logs that can be searched | 🟡 small-function changes refreshed; `admin-api` and `agent-api` logging after #2057 | helper-ok | [#2594](https://github.com/u2giants/popdam3/pull/2594) |
 | 6 | Prove it live | 🟡 references are in the live log; the screen side and the 400 answers are open | lead-only | comment of December 27, 2026 on #2191 |
 
 - [ ] live proof
