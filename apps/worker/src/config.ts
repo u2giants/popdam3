@@ -18,7 +18,11 @@ function optional(key: string, fallback: string): string {
 export function readWorkerSettings(env: NodeJS.ProcessEnv = process.env) {
   const { intSetting, problems } = createEnvironmentReader(env);
   const dayLimit = intSetting("WORKER_MAX_CONCURRENT_RUNS", 1, { min: 1, max: 4 });
-  const retryHours = Number(env.RICH_PDF_RETRY_AFTER_HOURS ?? 24);
+  let retryHours = Number(env.RICH_PDF_RETRY_AFTER_HOURS?.trim() || 24);
+  if (!Number.isFinite(retryHours) || retryHours <= 0) {
+    problems.push("RICH_PDF_RETRY_AFTER_HOURS must be a positive finite number; using its default");
+    retryHours = 24;
+  }
   const settings = {
     pollIntervalMs: intSetting("WORKER_POLL_INTERVAL_MS", 1_000, { min: 1, max: 300_000 }),
     maxConcurrentRuns: dayLimit,
@@ -26,7 +30,7 @@ export function readWorkerSettings(env: NodeJS.ProcessEnv = process.env) {
     maxConcurrentRunsOffHours: intSetting("WORKER_MAX_CONCURRENT_RUNS_OFF_HOURS", dayLimit, { min: 1, max: 20 }),
     aiBatchConcurrency: intSetting("AI_BATCH_CONCURRENCY", 50, { min: 1, max: 200 }),
     aiBatchSize: intSetting("AI_BATCH_SIZE", 50, { min: 1, max: 1_000 }),
-    richPdfRetryAfterHours: Number.isFinite(retryHours) && retryHours > 0 ? retryHours : 24,
+    richPdfRetryAfterHours: retryHours,
     richPdfMetaBatchSize: intSetting("RICH_PDF_META_BATCH_SIZE", 20, { min: 1, max: 1_000 }),
     richPdfBatchSize: intSetting("RICH_PDF_BATCH_SIZE", 1_000, { min: 1, max: 10_000 }),
     metaContributorConcurrency: intSetting("META_CONTRIBUTOR_CONCURRENCY", 2, { min: 1, max: 32 }),
