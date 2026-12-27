@@ -23,7 +23,7 @@ None. The coordinator already raised its question B about the live release and o
 
 ## 3. Current state
 
-The shared error handler and built-in request server were already live through [#2572](https://github.com/u2giants/popdam3/pull/2572) and [#2592](https://github.com/u2giants/popdam3/pull/2592). The other two changes are pushed and GitHub reported each mergeable, with CI starting:
+The shared error handler and built-in request server were already live through [#2572](https://github.com/u2giants/popdam3/pull/2572) and [#2592](https://github.com/u2giants/popdam3/pull/2592). The other two changes are pushed and GitHub reported both mergeable. All applicable checks passed, including the [#2594 CI run](https://github.com/u2giants/popdam3/actions/runs/52142038187) and [#2595 CI run](https://github.com/u2giants/popdam3/actions/runs/52142036633):
 
 - [#2594](https://github.com/u2giants/popdam3/pull/2594), at [fda62d047](https://github.com/u2giants/popdam3/commit/fda62d0476744f406d5faa69e4dc6cfeb74d16fe), is the settings and logging change. It includes the sign-in service's handling of upstream outages, the current ColdLion failure handling and the current shared app access read. No required setting remains expressed as `Deno.env.get(...)!`.
 - [#2595](https://github.com/u2giants/popdam3/pull/2595), at [d1bceae34](https://github.com/u2giants/popdam3/commit/d1bceae34e7aa468256e4ee2da2d1cec40771b0f), follows #2594. Current agent routes and their arguments match `main`. Invalid `after_id` values are typed as request errors. Authentication still runs before any administrator-only error details are returned.
