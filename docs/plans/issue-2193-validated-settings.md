@@ -22,10 +22,10 @@ A fresh session starts at the first open row.
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
 | 1 | Write one strict number reader | Implemented and tested locally | lead-only | [Worker #2680](https://github.com/u2giants/popdam3/pull/2680), [shared agent reader #2681](https://github.com/u2giants/popdam3/pull/2681); 36 focused tests passed |
-| 2 | Use it in the worker | Implemented and tested locally | helper-ok | [#2680](https://github.com/u2giants/popdam3/pull/2680). A local startup named both malformed settings without printing their values. |
+| 2 | Use it in the worker | Live and verified | helper-ok | [#2680](https://github.com/u2giants/popdam3/pull/2680). All 1,373 tests passed and the [live startup](https://github.com/u2giants/popdam3/issues/2193#issuecomment-8126511701) reported valid settings. |
 | 3 | Use it in the agents | Implemented and tested locally | helper-ok | [Bridge #2681](https://github.com/u2giants/popdam3/pull/2681), [Windows #2696](https://github.com/u2giants/popdam3/pull/2696). Both built and reported both malformed settings without values. |
 | 4 | Keep the guide true | Implemented and tested locally | helper-ok | Each program has a configuration guide comparison that detects a missing row. |
-| 5 | Prove it live | ⬜ open | lead-only | none yet |
+| 5 | Prove it live | Worker verified; agents pending | lead-only | [Worker startup proof](https://github.com/u2giants/popdam3/issues/2193#issuecomment-8126511701). The bridge and Windows [release turns](https://github.com/u2giants/popdam3/issues/2053#issuecomment-8125937698) follow #2039. |
 
 - [ ] live proof
 

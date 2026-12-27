@@ -3,12 +3,12 @@
 issue: 2193
 status: OPEN
 owner: codex/01a2b871
-summary: Preserve tested startup settings readers while worker and agent integration waits for the required helper.
+summary: The worker startup validation is live. The tested agents await their coordinated releases.
 kind: handoff
 read-when: Resuming issue 2193 startup settings validation.
 ---
 
-# PopDAM startup settings: tested readers ready for integration
+# PopDAM startup settings: worker live, agent releases queued
 
 ## 0. Business decisions only the owner can make
 
@@ -24,7 +24,7 @@ The best-practices audit identified number settings that accept a mistyped value
 
 ## 3. Checked state
 
-- [Worker #2680](https://github.com/u2giants/popdam3/pull/2680) is ready with the startup validation and its guide row comparison. All 1,373 final local tests passed. The built entry point reported malformed settings by name and omitted their fixture values.
+- [Worker #2680](https://github.com/u2giants/popdam3/pull/2680) is merged and live. Railway ran the exact merge and reported settings valid and polling started. [Worker startup proof](https://github.com/u2giants/popdam3/issues/2193#issuecomment-8126511701). The [worker turn was returned](https://github.com/u2giants/popdam3/issues/2053#issuecomment-8126511949). All 1,373 final local tests passed. The built entry point reported malformed settings by name and omitted their fixture values.
 - [Bridge #2681](https://github.com/u2giants/popdam3/pull/2681) and [Windows #2696](https://github.com/u2giants/popdam3/pull/2696) are ready in draft form. Both builds and 23 focused settings and guide tests per agent passed. Each built entry point named malformed fixture settings and omitted their values. The Windows draft is based on the bridge draft and its pull request diff changes only Windows and its own guide section.
 - The helper finished all integration and guide work. The [agent read inventory](https://github.com/u2giants/popdam3/issues/2193#issuecomment-8125842913) explains moves and intentional exceptions. The [future release request](https://github.com/u2giants/popdam3/issues/2053#issuecomment-8125937698) asks for a combined bridge and Windows turn after #2039. No release turn is held.
 
@@ -43,7 +43,7 @@ The best-practices audit identified number settings that accept a mistyped value
 
 ## 6. Exact next steps
 
-1. Verify the final [worker #2680](https://github.com/u2giants/popdam3/pull/2680) CI and rerun the release task gate. Take the worker turn on [2053](https://github.com/u2giants/popdam3/issues/2053) with the rollback revision. Refresh [PopDAM Diagnostics](https://dam.designflow.app/settings?tab=diagnostics) and check the job queue immediately before merge. The last verified worker revision before this release was [75f985ef3](https://github.com/u2giants/popdam3/commit/75f985ef324c188f22bcb87c7714c78036a89c37). Pass when Railway runs the exact merge and reports settings valid and polling started. Record the redacted startup message and give the turn back.
+1. The worker is already released. Verify that [#2680](https://github.com/u2giants/popdam3/pull/2680) and the [live evidence](https://github.com/u2giants/popdam3/issues/2193#issuecomment-8126511701) meet the worker portion of acceptance. Its pre-release rollback revision was [75f985ef3](https://github.com/u2giants/popdam3/commit/75f985ef324c188f22bcb87c7714c78036a89c37). Continue at the bridge.
 2. Ask the active bridge release owner on [2053](https://github.com/u2giants/popdam3/issues/2053) for the version and turn after #2039. Add the agreed bridge version to [#2681](https://github.com/u2giants/popdam3/pull/2681). The shared package triggers both agent releases, so coordinate both turns together. Pass when the bridge runs the exact merge and both agents have checked in on the expected new versions. Record bridge startup evidence and release both turns.
 3. After the bridge lands, retarget [Windows #2696](https://github.com/u2giants/popdam3/pull/2696) to main. Integrate current main and verify its file list contains only Windows and its guide section. Take a separate Windows turn. Pass when the Windows agent has installed the exact merge, its settings-valid line is visible, and its heartbeat is healthy.
 4. Post all three startup receipts on [2193](https://github.com/u2giants/popdam3/issues/2193) with setting values removed. Update [the plan](https://github.com/u2giants/popdam3/blob/main/docs/plans/issue-2193-validated-settings.md) and issue STATUS together. Pass when every section 13 requirement has evidence. Report to the coordinator for issue closure.
