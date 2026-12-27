@@ -1,4 +1,5 @@
 import { isModelNotInPoolError } from "./model-pool-core.js";
+import { config } from "./config.js";
 import { fetch as undiciFetch, type RequestInit as UndiciRequestInit, type Response as UndiciResponse } from "undici";
 import { requirePooledModel } from "./model-pool.js";
 import { accountFingerprint } from "./batch-provider.js";
@@ -112,7 +113,7 @@ export const MODEL_NOT_FOUND_RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 15_0
 // Contributor models enforce a small team-wide in-flight cap and report overflow
 // as 404/503 rather than 429 (measured 2026-09-23: 12 parallel -> 3 succeed).
 // The team is shared with other POP apps, so keep this worker's share small.
-const CONTRIBUTOR_MAX_IN_FLIGHT = Math.max(1, Number(process.env.META_CONTRIBUTOR_CONCURRENCY) || 2);
+const CONTRIBUTOR_MAX_IN_FLIGHT = config.metaContributorConcurrency;
 let contributorInFlight = 0;
 const contributorWaiters: Array<() => void> = [];
 
