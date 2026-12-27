@@ -33,6 +33,7 @@ import { computeQuickHash } from "./hasher.js";
 import { generateThumbnail, isAiWithoutPdfCompat, isBlankThumbnail, type PdfThumbnailResult } from "./thumbnailer.js";
 import { uploadThumbnail, uploadHires, uploadPdfPage, reinitializeS3Client } from "./uploader.js";
 import { randomUUID } from "node:crypto";
+import { hostname } from "node:os";
 import { dirname, join, basename } from "node:path";
 import { startRealtimeWatcher } from "./realtime-watcher.js";
 import { crawlStyleGuides } from "./style-guide-crawler.js";
@@ -41,6 +42,7 @@ import { runPdfBackfill } from "./pdf-backfill.js";
 import { runAiSentinelScan } from "./ai-sentinel-scanner.js";
 import { verifyPendingCheckins } from "./checkin-verifier.js";
 import { SkuSerialQueue, skuFromRelativePath } from "./sku-serial-queue.js";
+import { askUpdater } from "./updater-client.js";
 import { dispatchCommands } from "./commands/dispatch.js";
 import { createCoalescedReporter } from "./coalesced-progress.js";
 import { createBridgeCommandHandlers } from "./commands/heartbeat-commands.js";
@@ -1439,12 +1441,38 @@ async function runBlankThumbCleanup(
 }
 
 // ── Self-Update Handlers ────────────────────────────────────────
+// Where the Compose file has the updater container, that does the work (#2039). An older
+// Compose file gives this container the Docker socket instead; those keep the old way below
+// for one release.
 
-async function handleCheckUpdate() {
-  logger.info("Checking for Docker image update...");
+async function readImageDigests(pullImage: string): Promise<{ currentDigest: string; latestDigest: string }> {
+  if (config.updaterDir) {
+    const status = await askUpdater(config.updaterDir, "check");
+    return { currentDigest: status.current_digest ?? "", latestDigest: status.latest_digest ?? "" };
+  }
   const { execFile } = await import("node:child_process");
   const { promisify } = await import("node:util");
   const execFileAsync = promisify(execFile);
+
+  await execFileAsync("docker", ["pull", pullImage, "--quiet"]);
+
+  // Detect current container ID from hostname (Docker sets hostname = container ID
+  // by default). This avoids hardcoding a container name that may differ between
+  // Synology Container Manager stacks (e.g. "popdam-popdam-bridge-1" vs "popdam-bridge").
+  const { stdout: hostnameOut } = await execFileAsync("hostname");
+  const containerId = hostnameOut.trim();
+
+  const { stdout: currentDigest } = await execFileAsync(
+    "docker", ["inspect", containerId, "--format={{.Image}}"]
+  );
+  const { stdout: latestDigest } = await execFileAsync(
+    "docker", ["inspect", pullImage, "--format={{.Id}}"]
+  );
+  return { currentDigest: currentDigest.trim(), latestDigest: latestDigest.trim() };
+}
+
+async function handleCheckUpdate() {
+  logger.info("Checking for Docker image update...");
 
   // Always check :stable — never use the running container's version tag,
   // which would always compare against itself and never detect a newer image.
@@ -1452,32 +1480,18 @@ async function handleCheckUpdate() {
   const pullImage = `ghcr.io/u2giants/popdam-bridge:${checkTag}`;
 
   try {
-    await execFileAsync("docker", ["pull", pullImage, "--quiet"]);
-
-    // Detect current container ID from hostname (Docker sets hostname = container ID
-    // by default). This avoids hardcoding a container name that may differ between
-    // Synology Container Manager stacks (e.g. "popdam-popdam-bridge-1" vs "popdam-bridge").
-    const { stdout: hostnameOut } = await execFileAsync("hostname");
-    const containerId = hostnameOut.trim();
-
-    const { stdout: currentDigest } = await execFileAsync(
-      "docker", ["inspect", containerId, "--format={{.Image}}"]
-    );
-    const { stdout: latestDigest } = await execFileAsync(
-      "docker", ["inspect", pullImage, "--format={{.Id}}"]
-    );
-
-    const updateAvailable = currentDigest.trim() !== latestDigest.trim();
+    const { currentDigest, latestDigest } = await readImageDigests(pullImage);
+    const updateAvailable = currentDigest !== latestDigest;
 
     await api.reportUpdateStatus({
-      current_digest: currentDigest.trim(),
-      latest_digest: latestDigest.trim(),
+      current_digest: currentDigest,
+      latest_digest: latestDigest,
       update_available: updateAvailable,
       checked_tag: checkTag,
       checked_at: new Date().toISOString(),
     });
 
-    logger.info("Update check complete", { updateAvailable, tag: checkTag, containerId, currentDigest: currentDigest.trim(), latestDigest: latestDigest.trim() });
+    logger.info("Update check complete", { updateAvailable, tag: checkTag, currentDigest, latestDigest });
   } catch (e) {
     logger.error("Update check failed", { error: (e as Error).message });
     await api.reportUpdateStatus({
@@ -1488,7 +1502,23 @@ async function handleCheckUpdate() {
   }
 }
 
+async function applyUpdateThroughUpdater(updaterDir: string) {
+  logger.info("Update requested — asking the updater container");
+  const startedAt = new Date().toISOString();
+  await api.reportUpdateStatus({ status: "updating", started_at: startedAt, container_id: hostname() })
+    .catch((e) => logger.warn("Could not report the started update", { error: (e as Error).message }));
+  try {
+    await askUpdater(updaterDir, "apply");
+  } catch (e) {
+    const msg = (e as Error).message;
+    logger.error("Update stopped", { error: msg });
+    await api.reportUpdateStatus({ status: "failed", error: msg, started_at: startedAt, failed_at: new Date().toISOString() })
+      .catch((err) => logger.error("Could not report the failed update", { error: (err as Error).message }));
+  }
+}
+
 async function handleApplyUpdate() {
+  if (config.updaterDir) return applyUpdateThroughUpdater(config.updaterDir);
   logger.info("Self-update requested — pulling latest image and restarting container");
   const { execFile } = await import("node:child_process");
   const { promisify } = await import("node:util");

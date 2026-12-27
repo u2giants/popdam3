@@ -1,5 +1,8 @@
 # PopDAM Bridge Agent — Synology Container Manager
 # Import: Container Manager → Project → Create → select this folder
+#
+# Two containers on purpose (#2039). The bridge opens design files, so it must never get the
+# Docker socket: a harmful file could then take over the whole NAS. Only the updater has it.
 version: "3.8"
 services:
   bridge-agent:
@@ -8,21 +11,21 @@ services:
     # Required: the heartbeat watchdog (#167) exits non-zero when heartbeats
     # stop succeeding and relies on this policy to start a fresh process.
     restart: unless-stopped
+    # Only the rights to read and write staff files and keep their owner, mode and times.
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, FSETID]
     # json-file (not Synology's default "db" driver) so logs survive container
     # restarts and rotate themselves: at most 5 x 20 MB per container (#167).
-    logging:
+    logging: &logging
       driver: json-file
       options:
         max-size: "20m"
         max-file: "5"
     env_file: .env
     environment:
-      # Canonical container name — anchors the self-update path so it never
-      # inherits a mutated name from a previous update cycle.
-      POPDAM_CONTAINER_NAME: popdam-bridge
-      # Keep the project definition visible inside the container so the
-      # fail-safe updater can recreate this Compose-owned service.
-      POPDAM_COMPOSE_PATH: /app/compose/docker-compose.yml
+      # Where the bridge asks for an update and reads how it went.
+      POPDAM_UPDATER_DIR: /updater
     volumes:
       # PopDAM uses short-lived marker writes and check-in verification on its
       # primary mount. Keep only the independent Style Guides crawl read-only.
@@ -32,6 +35,29 @@ services:
       # Without this, the agent re-pairs on every container recreate, invalidating the old
       # key mid-flight and causing 401 errors on any in-progress API calls.
       - /volume1/docker/popdam/data:/data
-      - /volume1/docker/popdam:/app/compose:ro
-      # Docker socket: required for remote updates from PopDAM UI
+      - update-request:/updater/request
+      - update-status:/updater/status:ro
+
+  # Does the update that the PopDAM screen asks for, and nothing else. It sees no design files.
+  # An update never replaces this container; see docs/deployment.md for a new version of it.
+  bridge-updater:
+    image: ghcr.io/u2giants/popdam-bridge-updater:stable
+    container_name: popdam-bridge-updater
+    restart: unless-stopped
+    network_mode: none
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    logging: *logging
+    environment:
+      # Canonical name of the container it updates.
+      POPDAM_CONTAINER_NAME: popdam-bridge
+    volumes:
       - /var/run/docker.sock:/var/run/docker.sock
+      - /volume1/docker/popdam:/project:ro
+      - update-request:/request:ro
+      - update-status:/status
+
+volumes:
+  update-request:
+  update-status:
