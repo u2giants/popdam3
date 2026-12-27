@@ -37,15 +37,19 @@ test("invalid worker settings use defaults and report only names and ranges", ()
     aiBatchConcurrency: 50, aiBatchSize: 50, richPdfRetryAfterHours: 24,
     richPdfMetaBatchSize: 20, richPdfBatchSize: 1000, metaContributorConcurrency: 2, zaiCodingConcurrency: 6,
   });
-  assert.equal(problems.length, 9);
-  assert.ok(problems.every(problem => /^[A-Z_]+ must be an integer between \d+ and \d+; using its default$/.test(problem)));
+  assert.equal(problems.length, 10);
+  const retryProblem = "RICH_PDF_RETRY_AFTER_HOURS must be a positive finite number; using its default";
+  assert.ok(problems.includes(retryProblem));
+  assert.ok(problems.every(problem => problem === retryProblem || /^[A-Z_]+ must be an integer between \d+ and \d+; using its default$/.test(problem)));
 });
 
 test("unset off-hours follows the validated day limit and blank settings use defaults", () => {
   const { settings, problems } = readWorkerSettings({
     WORKER_MAX_CONCURRENT_RUNS: "3", WORKER_MAX_CONCURRENT_RUNS_OFF_HOURS: " ", ZAI_CODING_CONCURRENCY: "",
+    RICH_PDF_RETRY_AFTER_HOURS: " ",
   });
   assert.equal(settings.maxConcurrentRunsOffHours, 3);
   assert.equal(settings.zaiCodingConcurrency, 6);
+  assert.equal(settings.richPdfRetryAfterHours, 24);
   assert.deepEqual(problems, []);
 });
