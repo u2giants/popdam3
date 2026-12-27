@@ -111,12 +111,15 @@ describe("claim-tiff-job", () => {
     expect(state.db.writes.filter((w) => w.name !== "agent_registrations")).toEqual([]);
   });
 
-  it("releases only this agent's interrupted jobs, only after a start", async () => {
+  it("gives an agent its own unfinished job back first, only when it asks", async () => {
     queue({ id: "mine", status: "processing", claimed_by: "agent-1" }, { id: "other", status: "processing", claimed_by: "agent-2" });
-    await send("claim-tiff-job", {});
-    expect(row("mine")).toMatchObject({ status: "processing" });
-    await send("claim-tiff-job", { after_start: true });
-    expect(row("mine")).toMatchObject({ status: "failed", error_message: expect.stringMatching(/restarted/) });
+    expect((await send("claim-tiff-job", {})).body).toEqual({ ok: true, jobs: [] });
+    const reply = (await send("claim-tiff-job", { after_start: true })).body;
+    expect(reply).toMatchObject({ interrupted: true, jobs: [{ id: "mine" }] });
+    expect(reply.jobs).toHaveLength(1);
+    await send("complete-tiff-job", { job_id: "mine", success: false, error: "The agent restarted" });
+    expect(row("mine")).toMatchObject({ status: "failed", error_message: "The agent restarted" });
+    expect((await send("claim-tiff-job", { after_start: true })).body).toEqual({ ok: true, jobs: [] });
     expect(row("other")).toMatchObject({ status: "processing" });
   });
 

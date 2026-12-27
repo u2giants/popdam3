@@ -650,11 +650,14 @@ export interface TiffJob {
   relative_path: string;
   file_created_at: string | null;
   mode: string;
+  /** This agent had the job already and did not finish it. */
+  interrupted?: boolean;
 }
 
-export async function claimTiffJob(afterStart: boolean): Promise<TiffJob | null> {
-  const data = await callApi("claim-tiff-job", { batch_size: 1, after_start: afterStart });
-  return (data.jobs as TiffJob[] | undefined)?.[0] ?? null;
+export async function claimTiffJob(recover: boolean): Promise<TiffJob | null> {
+  const data = await callApi("claim-tiff-job", { batch_size: 1, after_start: recover });
+  const job = (data.jobs as TiffJob[] | undefined)?.[0];
+  return job ? { ...job, interrupted: data.interrupted === true } : null;
 }
 
 export async function completeTiffJob(job: TiffJob, result: TiffJobResult): Promise<void> {
