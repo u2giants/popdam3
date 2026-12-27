@@ -33,7 +33,11 @@ function run(command, args, { fails = false, cwd } = {}) {
   return fails ? result.status !== 0 : result.stdout.trim();
 }
 const docker = (...args) => run("docker", args);
-const compose = (...args) => run("docker", ["compose", "-p", "popdam", ...args], { cwd: PROJECT });
+/** Also forgets the last check-in, so that only the bridge started here can be the next one seen. */
+function compose(...args) {
+  lastCheckIn = null;
+  return run("docker", ["compose", "-p", "popdam", ...args], { cwd: PROJECT });
+}
 const inspect = (name) => JSON.parse(docker("inspect", name))[0];
 const step = (text) => console.log(`\n== ${new Date().toISOString().slice(11, 19)} ${text}`);
 
@@ -69,6 +73,7 @@ await new Promise((resolve) => server.listen(0, "0.0.0.0", resolve));
 /** Like the button: the running bridge gets the command on its next check-in, at most 30 seconds later. */
 function press(button) {
   reports.length = 0;
+  lastCheckIn = null;
   command = button;
 }
 const runs = (build) => until(`a check-in from build ${build}`, () => lastCheckIn?.build === build);
@@ -159,8 +164,8 @@ function fileTraces() {
   chownSync(`${DESIGNS}/staff`, 1024, 100);
   docker("exec", "popdam-bridge", "sh", "-ec", `cd /mnt/nas/mac/staff
     touch -d 2026-01-02T03:04:05Z changed copied moved
-    echo made > created; echo changed >> changed; cp -p copied copy; mv moved moved-here; chown 1033:100 created; chmod 2660 created`);
-  return run("stat", ["-c", "%n %u:%g %a", "created", "changed", "copied", "copy", "moved-here", "."], { cwd: `${DESIGNS}/staff` });
+    echo made > made; echo made > created; echo changed >> changed; cp -p copied copy; mv moved moved-here; chown 1033:100 created; chmod 2660 created`);
+  return run("stat", ["-c", "%n %u:%g %a", "made", "created", "changed", "copied", "copy", "moved-here", "."], { cwd: `${DESIGNS}/staff` });
 }
 
 /** Presses "Update" with an image that cannot start, and returns how that leaves the machine. */
@@ -201,7 +206,6 @@ try {
   step("the one-time change to the new Compose file");
   writeFileSync(`${PROJECT}/docker-compose.yml`, NEW_COMPOSE);
   docker("tag", "e2e/build-a", BRIDGE);
-  lastCheckIn = null;
   compose("up", "-d");
   await runs("build-a");
   assertOneBridge();
