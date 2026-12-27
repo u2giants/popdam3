@@ -52,7 +52,7 @@ async function readHead(filePath: string, n = 512): Promise<string> {
   try {
     const buf = Buffer.alloc(n);
     const { bytesRead } = await fh.read(buf, 0, n, 0);
-    return buf.slice(0, bytesRead).toString("latin1");
+    return buf.subarray(0, bytesRead).toString("latin1");
   } finally {
     await fh.close();
   }

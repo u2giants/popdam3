@@ -67,13 +67,23 @@ export function createTiffWorker(queue: TiffQueue, mountRoot: () => string, setB
 }
 
 export function startTiffJobs(work: () => Promise<void>): void {
+  const schedule = () => {
+    setTimeout(() => {
+      loop().catch((error) => {
+        logger.error("TIFF job polling stopped", {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      });
+    }, TIFF_POLL_MS);
+  };
+
   const loop = async () => {
     try {
       await work();
     } catch (e) {
       logger.warn("TIFF jobs paused", { error: (e as Error).message });
     }
-    setTimeout(loop, TIFF_POLL_MS);
+    schedule();
   };
-  setTimeout(loop, TIFF_POLL_MS);
+  schedule();
 }
