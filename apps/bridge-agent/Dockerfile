@@ -62,26 +62,14 @@ FROM node:26.13.1-bookworm-slim AS runtime
 ARG POPDAM_IMAGE_TAG=latest
 ARG POPDAM_BUILD_SHA=unknown
 
-# Install runtime dependencies + Docker CLI for self-update via Docker socket
+# Install runtime dependencies. No Docker client: apps/bridge-updater does the updates (#2039).
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
-    curl \
     dumb-init \
     libvips42 \
     ghostscript \
     graphicsmagick \
   && rm -rf /var/lib/apt/lists/*
-
-# Install Docker CLI (no daemon) for self-update support
-RUN curl -fsSL https://download.docker.com/linux/static/stable/x86_64/docker-27.4.1.tgz \
-    | tar xz --strip-components=1 -C /usr/local/bin docker/docker \
-  && docker --version
-
-# Install Docker Compose plugin
-RUN mkdir -p /usr/local/lib/docker/cli-plugins \
-  && curl -fsSL "https://github.com/docker/compose/releases/download/v2.32.4/docker-compose-linux-x86_64" \
-     -o /usr/local/lib/docker/cli-plugins/docker-compose \
-  && chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
 
 # Indra OCR (scanned-PDF text step; see src/common/indra-ocr.ts). Own venv, models
 # baked into the image so the NAS never downloads at run time. Model license
@@ -119,8 +107,8 @@ RUN printf '{"build_sha":"%s","image_tag":"%s"}\n' "${POPDAM_BUILD_SHA}" "${POPD
 ENV POPDAM_IMAGE_TAG=${POPDAM_IMAGE_TAG}
 ENV POPDAM_BUILD_SHA=${POPDAM_BUILD_SHA}
 
-# Run as root to access Docker socket for self-update.
-# This is a private NAS appliance, not a public-facing service.
+# Root, so that files made for staff keep the owner and rights they have today. The Compose
+# file takes away every right that is not about files, and this container has no Docker socket.
 
 HEALTHCHECK NONE
 

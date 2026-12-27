@@ -25,7 +25,6 @@ import { applyCentralAiKeys, type HeartbeatAiKeys } from "./common/central-ai-ke
 import * as api from "./api-client.js";
 import { readFileSync, writeFileSync, unlinkSync } from "node:fs";
 import { createLivenessWatchdog, startEventLoopBackstop, setActivity, getActivity, withTimeout } from "./liveness-watchdog.js";
-import { exec } from "node:child_process";
 import { stat, readFile, writeFile, mkdir, readdir } from "node:fs/promises";
 import { setIngestionRules, validateScanRoots, scanFiles, type FileCandidate, type ScanCallbacks } from "./scanner.js";
 import { contentHashForIngest } from "./content-sha256.js";
@@ -190,7 +189,6 @@ function resetCounters() {
 
 let cloudScanRoots: string[] | null = null; // null = use env fallback
 let cloudMountRoot: string | null = null;
-let cloudNasHostPath: string | null = null; // NAS host-side path (e.g. /volume1/mac), used for Docker-based marker writes
 let cloudBatchSize: number | null = null;
 let cloudConcurrency: number | null = null;
 let cloudScanMinDate: string | null = null;
@@ -494,7 +492,7 @@ function onRealtimeScanRequest() {
 
 interface CloudConfig {
   do_spaces?: { key?: string; secret?: string; bucket: string; region: string; endpoint: string };
-  scanning?: { container_mount_root?: string; nas_host_path?: string; roots: string[]; batch_size: number; scan_min_date?: string | null; ingestion_rules?: unknown; adaptive_polling: { idle_seconds: number; active_seconds: number } };
+  scanning?: { container_mount_root?: string; roots: string[]; batch_size: number; scan_min_date?: string | null; ingestion_rules?: unknown; adaptive_polling: { idle_seconds: number; active_seconds: number } };
   resource_guard?: { cpu_percentage_limit: number; memory_limit_mb: number; concurrency: number };
   auto_scan?: { enabled: boolean; interval_hours: number };
   windows_render_mode?: "fallback_only" | "primary";
@@ -519,45 +517,10 @@ interface CloudConfig {
 // Per-root marker write status — included in heartbeat diagnostics
 const markerStatuses: Record<string, { ok: boolean; method?: string; error?: string; at: string }> = {};
 
-async function writeMarkerViaDocker(
-  containerPath: string,
-  containerMountRoot: string,
-  nasHostPath: string,
-  marker: object,
-): Promise<void> {
-  const cleanContainerRoot = containerMountRoot.replace(/\/+$/, "");
-  const cleanHostRoot = nasHostPath.replace(/\/+$/, "");
-  if (!containerPath.startsWith(cleanContainerRoot)) {
-    throw new Error(`Container path ${containerPath} is not under mount root ${cleanContainerRoot}`);
-  }
-  const relative = containerPath.slice(cleanContainerRoot.length);
-  const hostPath = cleanHostRoot + relative;
-
-  const { execFile } = await import("node:child_process");
-  const { promisify } = await import("node:util");
-  const execFileAsync = promisify(execFile);
-
-  // Pass JSON content via env var to avoid any shell escaping issues.
-  // printf "%s" avoids echo adding a trailing newline or interpreting escapes.
-  const markerJson = JSON.stringify(marker, null, 2);
-  await execFileAsync("docker", [
-    "run", "--rm",
-    "-e", `MARKER_CONTENT=${markerJson}`,
-    "-v", `${hostPath}:/w`,
-    "alpine",
-    "sh", "-c", 'printf "%s" "$MARKER_CONTENT" > /w/pop-root.json',
-  ], { timeout: 30_000 } as never);
-}
-
-// A read-only root fails every heartbeat; do not start a container each time.
-const MARKER_DOCKER_RETRY_MS = 60 * 60 * 1000;
-const markerDockerRetryAfter = new Map<string, number>();
-
 async function ensureRootMarkers(
   rootMappings: Array<{ root_id: string; display_name: string; server_path: string }>,
 ): Promise<void> {
   const mountRoot = (cloudMountRoot || config.nasContainerMountRoot).replace(/\/+$/, "");
-  const nasHostPath = (cloudNasHostPath || "").replace(/\/+$/, "");
 
   // Synology internal stores that must never be traversed or written to.
   // These directories contain millions of opaque file objects; writing or searching
@@ -614,42 +577,16 @@ async function ensureRootMarkers(
       schema_version: 1,
     };
 
-    // Try direct write first
+    // This program is root with a writable mount, so only a read-only mount or a fault refuses
+    // this. There is no way round it through Docker any more (#2039): the check-in reports it.
     try {
       await writeFile(markerPath, JSON.stringify(marker, null, 2), "utf-8");
       logger.info("Root marker written (direct)", { rootId: rm.root_id, path: markerPath });
       markerStatuses[rm.root_id] = { ok: true, method: "direct", at: new Date().toISOString() };
-      continue;
-    } catch (directErr) {
-      const code = (directErr as NodeJS.ErrnoException).code;
-      logger.warn("Root marker: direct write failed — trying Docker fallback", {
-        rootId: rm.root_id, path: markerPath, code,
-      });
-
-      // Docker fallback: spin up a one-shot container that mounts the directory
-      // as root and writes the marker, bypassing any POSIX permission issue.
-      if (!nasHostPath) {
-        logger.error("Root marker: Docker fallback unavailable (NAS_HOST_PATH not configured)", { rootId: rm.root_id });
-        markerStatuses[rm.root_id] = { ok: false, error: `direct_write_failed:${code}_no_host_path`, at: new Date().toISOString() };
-        continue;
-      }
-      const retryAfter = markerDockerRetryAfter.get(rm.root_id) ?? 0;
-      if (Date.now() < retryAfter) {
-        markerStatuses[rm.root_id] = { ok: false, error: "docker_write_backoff", at: new Date().toISOString() };
-        continue;
-      }
-      try {
-        await writeMarkerViaDocker(rootPath, mountRoot, nasHostPath, marker);
-        markerDockerRetryAfter.delete(rm.root_id);
-        logger.info("Root marker written (Docker fallback)", { rootId: rm.root_id, path: markerPath });
-        markerStatuses[rm.root_id] = { ok: true, method: "docker", at: new Date().toISOString() };
-      } catch (dockerErr) {
-        markerDockerRetryAfter.set(rm.root_id, Date.now() + MARKER_DOCKER_RETRY_MS);
-        logger.error("Root marker: Docker fallback also failed", {
-          rootId: rm.root_id, error: (dockerErr as Error).message,
-        });
-        markerStatuses[rm.root_id] = { ok: false, error: `docker_write_failed:${(dockerErr as Error).message}`, at: new Date().toISOString() };
-      }
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code;
+      logger.error("Root marker: write failed", { rootId: rm.root_id, path: markerPath, code });
+      markerStatuses[rm.root_id] = { ok: false, error: `direct_write_failed:${code}`, at: new Date().toISOString() };
     }
   }
 }
@@ -670,9 +607,6 @@ function applyCloudConfig(cfg: CloudConfig) {
   if (cfg.scanning) {
     if (cfg.scanning.container_mount_root) {
       cloudMountRoot = cfg.scanning.container_mount_root;
-    }
-    if (cfg.scanning.nas_host_path) {
-      cloudNasHostPath = cfg.scanning.nas_host_path;
     }
     if (cfg.scanning.roots && cfg.scanning.roots.length > 0) {
       cloudScanRoots = cfg.scanning.roots;
@@ -1444,47 +1378,20 @@ async function runBlankThumbCleanup(
   }
 }
 
-// ── Self-Update Handlers ────────────────────────────────────────
-// Where the Compose file has the updater container, that does the work (#2039). An older
-// Compose file gives this container the Docker socket instead; those keep the old way below
-// for one release.
-
-async function readImageDigests(pullImage: string): Promise<{ currentDigest: string; latestDigest: string }> {
-  if (config.updaterDir) {
-    const status = await askUpdater(config.updaterDir, "check");
-    return { currentDigest: status.current_digest ?? "", latestDigest: status.latest_digest ?? "" };
-  }
-  const { execFile } = await import("node:child_process");
-  const { promisify } = await import("node:util");
-  const execFileAsync = promisify(execFile);
-
-  await execFileAsync("docker", ["pull", pullImage, "--quiet"]);
-
-  // Detect current container ID from hostname (Docker sets hostname = container ID
-  // by default). This avoids hardcoding a container name that may differ between
-  // Synology Container Manager stacks (e.g. "popdam-popdam-bridge-1" vs "popdam-bridge").
-  const { stdout: hostnameOut } = await execFileAsync("hostname");
-  const containerId = hostnameOut.trim();
-
-  const { stdout: currentDigest } = await execFileAsync(
-    "docker", ["inspect", containerId, "--format={{.Image}}"]
-  );
-  const { stdout: latestDigest } = await execFileAsync(
-    "docker", ["inspect", pullImage, "--format={{.Id}}"]
-  );
-  return { currentDigest: currentDigest.trim(), latestDigest: latestDigest.trim() };
-}
+// ── Updates ─────────────────────────────────────────────────────
+// The updater container does the work (#2039): this program opens design files, so it has no
+// access to Docker.
 
 async function handleCheckUpdate() {
   logger.info("Checking for Docker image update...");
 
-  // Always check :stable — never use the running container's version tag,
-  // which would always compare against itself and never detect a newer image.
+  // The updater always checks :stable (apps/bridge-updater/src/updater.ts).
   const checkTag = "stable";
-  const pullImage = `ghcr.io/u2giants/popdam-bridge:${checkTag}`;
 
   try {
-    const { currentDigest, latestDigest } = await readImageDigests(pullImage);
+    const status = await askUpdater(config.updaterDir, "check");
+    const currentDigest = status.current_digest ?? "";
+    const latestDigest = status.latest_digest ?? "";
     const updateAvailable = currentDigest !== latestDigest;
 
     await api.reportUpdateStatus({
@@ -1506,184 +1413,19 @@ async function handleCheckUpdate() {
   }
 }
 
-async function applyUpdateThroughUpdater(updaterDir: string) {
+async function handleApplyUpdate() {
   logger.info("Update requested — asking the updater container");
   const startedAt = new Date().toISOString();
   await api.reportUpdateStatus({ status: "updating", started_at: startedAt, container_id: hostname() })
     .catch((e) => logger.warn("Could not report the started update", { error: (e as Error).message }));
   try {
-    await askUpdater(updaterDir, "apply");
+    await askUpdater(config.updaterDir, "apply");
   } catch (e) {
     const msg = (e as Error).message;
     logger.error("Update stopped", { error: msg });
     await api.reportUpdateStatus({ status: "failed", error: msg, started_at: startedAt, failed_at: new Date().toISOString() })
       .catch((err) => logger.error("Could not report the failed update", { error: (err as Error).message }));
   }
-}
-
-async function handleApplyUpdate() {
-  if (config.updaterDir) return applyUpdateThroughUpdater(config.updaterDir);
-  logger.info("Self-update requested — pulling latest image and restarting container");
-  const { execFile } = await import("node:child_process");
-  const { promisify } = await import("node:util");
-  const execFileAsync = promisify(execFile);
-
-  const startedAt = new Date().toISOString();
-  const NEW_IMAGE = "ghcr.io/u2giants/popdam-bridge:stable";
-
-  // ── Pre-flight: verify Docker socket is accessible ────────────────
-  try {
-    await execFileAsync("docker", ["version", "--format", "{{.Server.Version}}"]);
-  } catch (e) {
-    const msg = `Docker socket not accessible — ensure /var/run/docker.sock is mounted in docker-compose.yml. Error: ${(e as Error).message}`;
-    logger.error("Self-update pre-flight failed", { error: msg });
-    await api.reportUpdateStatus({ status: "failed", error: msg, started_at: startedAt, failed_at: new Date().toISOString() }).catch(() => {});
-    return;
-  }
-
-  // Get container ID from hostname (Docker sets hostname = short container ID).
-  const containerId = (await execFileAsync("hostname")).stdout.trim();
-  logger.info("Self-update starting", { containerId });
-
-  await api.reportUpdateStatus({ status: "updating", started_at: startedAt, container_id: containerId }).catch(() => {});
-
-  // ── Step 1: Pull the latest :stable image ─────────────────────────
-  try {
-    logger.info(`Pulling ${NEW_IMAGE} ...`);
-    await execFileAsync("docker", ["pull", NEW_IMAGE], { timeout: 240_000 } as never);
-    logger.info("Pull complete");
-  } catch (e) {
-    const msg = `docker pull failed: ${(e as Error).message}`;
-    logger.error("Self-update pull failed", { error: msg });
-    await api.reportUpdateStatus({ status: "failed", error: msg, started_at: startedAt, failed_at: new Date().toISOString() }).catch(() => {});
-    return;
-  }
-
-  // ── Step 2: Inspect container to find compose project dir ─────────
-  // Docker Compose sets com.docker.compose.project.working_dir on all
-  // containers it creates — use that to find the compose file without
-  // requiring POPDAM_COMPOSE_PATH to be set.
-  let composePath: string | null = null;
-  try {
-    const { stdout: workingDirOut } = await execFileAsync("docker", [
-      "inspect", containerId,
-      "--format", '{{index .Config.Labels "com.docker.compose.project.working_dir"}}',
-    ]);
-    const workingDir = workingDirOut.trim();
-    if (workingDir) {
-      for (const name of ["docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml"]) {
-        const candidate = `${workingDir}/${name}`;
-        try { await stat(candidate); composePath = candidate; break; } catch { /* try next */ }
-      }
-    }
-  } catch { /* inspect failed — fall through */ }
-
-  // Fallback 2: try the host-side directories of every bind mount.
-  // On Synology, the compose project dir is often mounted into the container
-  // (e.g. /volume1/docker/popdam:/app/compose), so checking the host side of
-  // each bind is more reliable than the label path when CM rewrites labels.
-  if (!composePath) {
-    try {
-      const { stdout: bindsOut } = await execFileAsync("docker", [
-        "inspect", containerId, "--format", "{{json .HostConfig.Binds}}",
-      ]);
-      const binds: string[] = JSON.parse(bindsOut.trim()) ?? [];
-      for (const bind of binds) {
-        const hostDir = bind.split(":")[0];
-        if (!hostDir || hostDir === "/var/run/docker.sock") continue;
-        for (const name of ["docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml"]) {
-          const candidate = `${hostDir}/${name}`;
-          try { await stat(candidate); composePath = candidate; break; } catch { /* try next */ }
-        }
-        if (composePath) break;
-      }
-    } catch { /* fall through */ }
-  }
-
-  // Fallback 3: explicit env var or known Synology Container Manager project paths
-  if (!composePath) {
-    const envPath = process.env.POPDAM_COMPOSE_PATH;
-    if (envPath) {
-      composePath = envPath;
-    } else {
-      for (const candidate of [
-        "/volume1/docker/popdam/docker-compose.yml",
-        "/volume1/docker/popdam3/docker-compose.yml",
-        "/volume1/docker/popdam-bridge/docker-compose.yml",
-      ]) {
-        try { await stat(candidate); composePath = candidate; break; } catch { /* try next */ }
-      }
-    }
-  }
-
-  // ── Step 3a: Recreate via docker compose from a detached helper ───
-  // Compose must NOT run inside this container: (1) the in-container path
-  // (/app/compose) makes Compose derive the wrong project name ("compose"),
-  // so it tries to create a second "popdam-bridge" and hits a name conflict;
-  // (2) recreating this container would kill the Compose CLI mid-recreate.
-  // A one-shot helper from the freshly pulled image runs Compose against the
-  // HOST project directory under the real project name. If this container
-  // is not Compose-owned yet, the helper parks it, lets Compose create the
-  // service, and restores it untouched if Compose fails.
-  if (composePath) {
-    try {
-      const { stdout: inspectOut } = await execFileAsync("docker", [
-        "inspect", containerId, "--format", "{{json .}}",
-      ]);
-      const info = JSON.parse(inspectOut.trim());
-      const labels: Record<string, string> = info?.Config?.Labels ?? {};
-      const mounts: Array<{ Source: string; Destination: string }> = info?.Mounts ?? [];
-      const composeDir = composePath.slice(0, composePath.lastIndexOf("/")) || "/";
-      const composeFile = composePath.slice(composePath.lastIndexOf("/") + 1);
-      const hostDir =
-        mounts.find((m) => m.Destination === composeDir)?.Source
-        ?? labels["com.docker.compose.project.working_dir"]
-        ?? composeDir;
-      const project = labels["com.docker.compose.project"]
-        || hostDir.split("/").filter(Boolean).pop()
-        || "popdam";
-      const canonicalName = process.env.POPDAM_CONTAINER_NAME || "popdam-bridge";
-      const parked = `${canonicalName}-preupdate`;
-      const q = (v: string) => `'${v.replace(/'/g, "'\\''")}'`;
-      const dc = `docker compose -p ${q(project)} -f ${q(composeFile)}`;
-      const script = [
-        "set -u",
-        `cd ${q(hostDir)} || exit 1`,
-        `${dc} config --quiet || exit 1`,
-        `owner="$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' ${q(containerId)} 2>/dev/null || true)"`,
-        `if [ "$owner" = ${q(project)} ]; then exec ${dc} up -d --force-recreate; fi`,
-        `docker rm -f ${q(parked)} >/dev/null 2>&1 || true`,
-        `docker rename ${q(containerId)} ${q(parked)} || exit 1`,
-        `docker stop -t 30 ${q(containerId)} || true`,
-        `if ${dc} up -d --force-recreate; then docker rm ${q(containerId)}; exit 0; fi`,
-        `echo "compose up failed; restoring previous container" >&2`,
-        `docker rm -f ${q(canonicalName)} >/dev/null 2>&1 || true`,
-        `docker rename ${q(containerId)} ${q(canonicalName)}`,
-        `docker start ${q(containerId)}`,
-        "exit 1",
-      ].join("\n");
-      logger.info("Recreating container via compose helper", { composePath, hostDir, project });
-      await execFileAsync("docker", [
-        "run", "-d", "--rm",
-        "--name", `${canonicalName}-updater-${Date.now()}`,
-        "-v", "/var/run/docker.sock:/var/run/docker.sock",
-        "-v", `${hostDir}:${hostDir}:ro`,
-        "--entrypoint", "sh",
-        NEW_IMAGE, "-c", script,
-      ]);
-    } catch (e) {
-      const msg = `docker compose recreation failed; current container was left recoverable: ${(e as Error).message}`;
-      logger.error("Self-update stopped safely", { error: msg });
-      await api.reportUpdateStatus({ status: "failed", error: msg, started_at: startedAt, failed_at: new Date().toISOString() }).catch(() => {});
-    }
-    return;
-  }
-
-  // Never synthesize a replacement with docker run. That loses Compose
-  // ownership and can strand or overwrite host-specific configuration.
-  const msg = "No Compose file found; self-update stopped without replacing the running container";
-  logger.error("Self-update stopped safely", { error: msg });
-  await api.reportUpdateStatus({ status: "failed", error: msg, started_at: startedAt, failed_at: new Date().toISOString() }).catch(() => {});
 }
 
 /**

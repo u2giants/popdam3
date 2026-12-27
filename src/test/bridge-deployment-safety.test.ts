@@ -27,15 +27,16 @@ describe("bridge deployment safety", () => {
   });
 
   it("does not synthesize unmanaged replacement containers", () => {
-    const entrypoint = read("apps/bridge-agent/src/index.ts");
-    expect(entrypoint).not.toContain("recreateViaDockerRun");
-    expect(entrypoint).toContain("No Compose file found; self-update stopped without replacing the running container");
+    const updater = read("apps/bridge-updater/src/updater.ts");
+    expect(updater).not.toContain("recreateViaDockerRun");
+    expect(updater).toContain("No Compose file found; self-update stopped without replacing the running container");
   });
 
   it("bridge image has no docker client or socket mount", () => {
     const [bridge, updater] = read("deploy/synology/docker-compose.yml").split(/^ {2}bridge-updater:$/m);
     expect(bridge).not.toMatch(/docker\.sock|privileged:|SYS_ADMIN/);
     expect(bridge).toContain("POPDAM_UPDATER_DIR: /updater");
+    expect(read("apps/bridge-agent/Dockerfile")).not.toMatch(/download\.docker\.com|cli-plugins|docker:|compose-bin/);
     expect(bridge).toContain("cap_drop: [ALL]");
     expect(updater).toContain("/var/run/docker.sock:/var/run/docker.sock");
     expect(updater).toContain("/volume1/docker/popdam:/project:ro");
