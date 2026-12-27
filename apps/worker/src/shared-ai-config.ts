@@ -249,7 +249,9 @@ export class CentralAiKeyUnavailableError extends Error {
   constructor(public provider: string, public status: CentralKeyStatus) {
     super(centralKeyErrorMessage(provider, status));
     this.name = "CentralAiKeyUnavailableError";
-    alertMissingCentralKey(provider, status, this.message);
+    alertMissingCentralKey(provider, status, this.message).catch(() => {
+      logger.error("missing-AI-key Teams alert did not complete", { provider, status });
+    });
   }
 }
 

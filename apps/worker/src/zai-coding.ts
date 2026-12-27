@@ -124,15 +124,17 @@ export async function zaiCodingOnlyCompletion(request: ChatCompletionRequest, ti
   if (await effectiveCap().catch(() => 0) === 0) throw endpointError("z.ai subscription is disabled (ZAI_CODING_CONCURRENCY=0)");
   const messages = await ensureBase64ImageMessages(request.messages);
   const deadline = Date.now() + maxWaitMs;
-  let lastError: unknown = null;
+  let lastError: Error | null = null;
   for (let attempt = 0; attempt < 6; attempt++) {
     const key = await zaiCodingWaitForSlot(request.model, Math.max(0, deadline - Date.now()));
     if (!key) break;
     try { return await zaiCodingChatCompletion(key, { ...request, messages }, timeoutMs); }
     catch (error) {
-      lastError = error;
       const status = (error as { status?: number }).status;
       if (!(status === 429 || (status !== undefined && status >= 500))) throw error;
+      lastError = error instanceof Error
+        ? error
+        : Object.assign(new Error(String(error), { cause: error }), error);
       if (Date.now() >= deadline) break;
     }
   }
