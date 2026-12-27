@@ -90,6 +90,7 @@ import {
   pdfBackfillAfterRecheck,
   pdfBackfillAgentType,
 } from "../_shared/pdf-backfill-state.ts";
+import { claimPopSgPdfs } from "../_shared/popsg-pdf-reread.ts";
 import { poolFromCentral } from "../_shared/central-pool.ts";
 import { pdfVisionModels, pdfVisionModelToRun } from "../_shared/pdf-vision-models.ts";
 import { parsePdfSheetFields } from "../_shared/pdf-sheet-fields.ts";
@@ -3826,7 +3827,7 @@ async function transcribeConfiguredPdfPage(
   }
 }
 
-async function handleClaimStyleGuidePdfText(agentId: string, agentType: string) {
+async function handleClaimStyleGuidePdfText(agentId: string, agentType: string, insidePages: boolean) {
   if (agentType !== "windows-render") return err("PopSG PDF extraction requires a Windows render agent", 403);
   const db = serviceClient();
   const [sg, dam] = (await Promise.all([
@@ -3837,14 +3838,7 @@ async function handleClaimStyleGuidePdfText(agentId: string, agentType: string) 
     return json({ ok: true, jobs: [], status: dam.status === "running" ? "waiting_for_popdam" : sg.status ?? "idle" });
   }
 
-  const { data, error } = await db.rpc("claim_style_guide_pdf_text", {
-    p_worker_id: agentId,
-    p_batch_size: 10,
-    p_claim_ttl: "15 minutes",
-    p_max_attempts: 3,
-  });
-  if (error) return err(`claim_style_guide_pdf_text failed: ${error.message}`, 500);
-  const jobs = (data ?? []) as unknown[];
+  const jobs = await claimPopSgPdfs(db, agentId, insidePages);
   if (jobs.length === 0) {
     // Set-only atomic merge: never write back the stale counters read above.
     okOrThrow(
@@ -4969,7 +4963,7 @@ corsServe(async (req: Request) => {
       case "complete-sg-render":
         return await handleCompleteSgRender(body);
       case "claim-style-guide-pdf-text":
-        return await handleClaimStyleGuidePdfText(agentId, agentType);
+        return await handleClaimStyleGuidePdfText(agentId, agentType, body.inside_pages === true);
       case "transcribe-style-guide-pdf-page":
         return await handleTranscribeStyleGuidePdfPage(body, agentId, agentType);
       case "transcribe-pdf-page":
