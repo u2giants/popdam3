@@ -7,30 +7,40 @@ const coverMethods = ["ocr_text", "ai_vision", "likely_scanned"]
   .flatMap((method) => [`extraction_method.eq.${method}`, `extraction_method.like.${method}:*`]).join(",");
 
 async function queuePopSgCoverRereads(db: ServiceClient, limit: number) {
-  const candidates = rowOrThrow(await db.from("style_guide_pdf_text")
-    .select("style_guide_file_id,style_guide_files!inner(is_active,file_extension)")
-    .eq("style_guide_files.is_active", true)
-    .or("file_extension.ilike.pdf,file_extension.ilike..pdf", { referencedTable: "style_guide_files" })
-    .eq("status", "extracted").gt("page_count", 1).or(coverMethods)
-    .order("style_guide_file_id").limit(limit), "PopSG PDF covers");
+  const candidates = rowOrThrow(
+    await db.from("style_guide_pdf_text")
+      .select("style_guide_file_id,style_guide_files!inner(is_active,file_extension)")
+      .eq("style_guide_files.is_active", true)
+      .or("file_extension.ilike.pdf,file_extension.ilike..pdf", { referencedTable: "style_guide_files" })
+      .eq("status", "extracted").gt("page_count", 1).or(coverMethods)
+      .order("style_guide_file_id").limit(limit),
+    "PopSG PDF covers",
+  );
   if (!candidates?.length) return [];
 
   // Keep the cover and identity. The normal claim clears stale text on replacement.
   // Recheck eligibility so a concurrent claim or completed reread wins.
-  return rowOrThrow(await db.from("style_guide_pdf_text").update({ status: "pending" })
-    .in("style_guide_file_id", candidates.map((row) => row.style_guide_file_id))
-    .eq("status", "extracted").gt("page_count", 1).or(coverMethods)
-    .select("style_guide_file_id,content_identity,extracted_text,extraction_method,page_count"), "queued PopSG PDF covers") ?? [];
+  return rowOrThrow(
+    await db.from("style_guide_pdf_text").update({ status: "pending" })
+      .in("style_guide_file_id", candidates.map((row) => row.style_guide_file_id))
+      .eq("status", "extracted").gt("page_count", 1).or(coverMethods)
+      .select("style_guide_file_id,content_identity,extracted_text,extraction_method,page_count"),
+    "queued PopSG PDF covers",
+  ) ?? [];
 }
 
 export async function claimPopSgPdfs(db: ServiceClient, agentId: string, insidePages: boolean) {
   const limit = 10;
-  const claim = async () => rowOrThrow(await db.rpc("claim_style_guide_pdf_text", {
-    p_worker_id: agentId,
-    p_batch_size: limit,
-    p_claim_ttl: "15 minutes",
-    p_max_attempts: 3,
-  }), "claim_style_guide_pdf_text") ?? [];
+  const claim = async () =>
+    rowOrThrow(
+      await db.rpc("claim_style_guide_pdf_text", {
+        p_worker_id: agentId,
+        p_batch_size: limit,
+        p_claim_ttl: "15 minutes",
+        p_max_attempts: 3,
+      }),
+      "claim_style_guide_pdf_text",
+    ) ?? [];
 
   const jobs = await claim();
   if (jobs.length || !insidePages) return jobs;
