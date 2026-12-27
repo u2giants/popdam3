@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 // ── Load persisted agent key from data volume ──
-// Multi-tenant supervisor sets POPDAM_DATA_FILE per child; otherwise default to agent-config.json
+// POPDAM_DATA_FILE names the file; otherwise agent-config.json in POPDAM_DATA_DIR
 const AGENT_CONFIG_PATH = process.env.POPDAM_DATA_FILE
   ? process.env.POPDAM_DATA_FILE
   : join(process.env.POPDAM_DATA_DIR || "/data", "agent-config.json");
@@ -88,6 +88,9 @@ export const config = {
   // Performance
   thumbConcurrency: optionalInt("THUMB_CONCURRENCY", 0),
   ingestBatchSize: optionalInt("INGEST_BATCH_SIZE", 0),
+
+  // Folder shared with the updater container; empty when the Compose file has none (#2039)
+  updaterDir: optional("POPDAM_UPDATER_DIR", ""),
 
   // Persistent config path
   agentConfigPath: AGENT_CONFIG_PATH,

@@ -1,4 +1,6 @@
+import { createHash } from "node:crypto";
 import { authenticateUser as sharedAuthenticateUser, requireAdmin } from "../_shared/admin-auth.ts";
+import { extractBearerToken } from "../_shared/auth-policy.ts";
 import {
   countAssetsMatchingExclusion,
   getIngestionRules,
@@ -9,8 +11,10 @@ import {
 import { corsServe, err, json } from "../_shared/http.ts";
 import { changeAgentRecord, changeAllAgentRecords } from "../_shared/agent-metadata.ts";
 import { findRunningConflict } from "../_shared/operation-constants.ts";
+import type { Json } from "../_shared/db-values.ts";
 import { serviceClient } from "../_shared/service-client.ts";
 import { countOrThrow, okOrThrow, rowOrThrow } from "../_shared/db-result.ts";
+import { cancel, current, enqueue } from "../_shared/agent-requests.ts";
 import { isAllowedThumbnailUrl, optionalString, requireString } from "../_shared/validators.ts";
 import { fetchThumbnail, ThumbnailFetchError } from "../_shared/thumbnail-fetch.ts";
 import { formatPostgrestError, withRetry } from "../_shared/admin-utils.ts";
@@ -21,6 +25,7 @@ import { CENTRAL_KEY_CONFIG_NAMES, CENTRAL_PROVIDER_KEY_NAMES, centralKeyError, 
 import { requiredAuth } from "../_shared/admin-action-access.ts";
 import { damAccessRefusal } from "../_shared/dam-gate.ts";
 import { findAccountIdsByEmail, revokeInvitation } from "../_shared/invite-revocation.ts";
+import { listActiveAppsByAuthUserId, setUserAppsByAuthUserId } from "../_shared/shared-app-access.ts";
 
 // ── Extracted handler modules ───────────────────────────────────────
 import {
@@ -338,9 +343,9 @@ async function handleInviteUser(
   // Apps the invitee should be granted access to
   const appsRaw = body.apps;
   const validApps = ["popdam", "styleguides"] as const;
-  let apps: string[] = ["popdam"];
+  let apps: Array<typeof validApps[number]> = ["popdam"];
   if (Array.isArray(appsRaw) && appsRaw.length > 0) {
-    apps = appsRaw.map(String).filter((a) => validApps.includes(a as typeof validApps[number]));
+    apps = appsRaw.map(String).filter((a): a is typeof validApps[number] => validApps.includes(a as typeof validApps[number]));
     if (apps.length === 0) {
       return err("At least one valid app must be selected (popdam, styleguides)");
     }
@@ -376,7 +381,7 @@ async function handleInviteUser(
   // invited_by is nullable, so store NULL rather than failing the insert.
   const { data, error } = await db
     .from("invitations")
-    .insert({ email, role: roleStr, invited_by: userId === "system" ? null : userId, apps })
+    .insert({ email, role: roleStr as "admin" | "user", invited_by: userId === "system" ? null : userId, apps })
     .select("id, email, role, apps, created_at")
     .single();
 
@@ -429,10 +434,13 @@ async function handleListUsers() {
   const db = serviceClient();
   const { data, error } = await db
     .from("profiles")
-    .select("user_id, email, full_name, created_at, user_roles(role), app_access(app)")
+    .select("user_id, email, full_name, created_at, user_roles(role)")
     .order("created_at", { ascending: false });
 
   if (error) return err(error.message, 500);
+
+  const access = await listActiveAppsByAuthUserId();
+  if (!access.ok) return err(access.error, 500);
 
   return json({
     ok: true,
@@ -443,14 +451,14 @@ async function handleListUsers() {
       created_at: u.created_at,
       isAdmin: Array.isArray(u.user_roles) &&
         (u.user_roles as { role: string }[]).some((r) => r.role === "admin"),
-      apps: Array.isArray(u.app_access) ? (u.app_access as { app: string }[]).map((a) => a.app) : [],
+      apps: access.appsByAuthUserId.get(u.user_id) ?? [],
     })),
   });
 }
 
 // ── Route: set-user-apps ────────────────────────────────────────────
 
-async function handleSetUserApps(body: Record<string, unknown>, _userId: string) {
+async function handleSetUserApps(req: Request, body: Record<string, unknown>, _userId: string) {
   const targetUserId = requireString(body, "user_id");
   const appsRaw = body.apps;
   if (!Array.isArray(appsRaw)) {
@@ -459,34 +467,13 @@ async function handleSetUserApps(body: Record<string, unknown>, _userId: string)
   const validApps = ["popdam", "styleguides"] as const;
   const apps = appsRaw
     .map(String)
-    .filter((a) => validApps.includes(a as typeof validApps[number]));
+    .filter((a): a is typeof validApps[number] => validApps.includes(a as typeof validApps[number]));
 
-  const db = serviceClient();
-
-  // Replace the user's app_access rows with exactly the requested set
-  // Grant first, then revoke, so a failed write can never leave the user with no access.
-  const { data: current, error: readErr } = await db
-    .from("app_access")
-    .select("app")
-    .eq("user_id", targetUserId);
-  if (readErr) return err(readErr.message, 500);
-  const held = new Set((current ?? []).map((row: { app: string }) => row.app));
-
-  const missing = apps.filter((app) => !held.has(app));
-  if (missing.length > 0) {
-    const rows = missing.map((app) => ({ user_id: targetUserId, app, granted_by: _userId === "system" ? null : _userId }));
-    const { error: insErr } = await db.from("app_access").insert(rows);
-    if (insErr) return err(insErr.message, 500);
-  }
-
-  const extra = [...held].filter((app) => !apps.includes(app as typeof validApps[number]));
-  if (extra.length > 0) {
-    const { error: delErr } = await db
-      .from("app_access")
-      .delete()
-      .eq("user_id", targetUserId)
-      .in("app", extra);
-    if (delErr) return err(delErr.message, 500);
+  const parsed = extractBearerToken(req.headers.get("Authorization") ?? req.headers.get("authorization"), "strict");
+  const actorBearerToken = parsed.kind === "token" ? parsed.token : undefined;
+  const result = await setUserAppsByAuthUserId(targetUserId, apps, _userId, actorBearerToken);
+  if (!result.ok) {
+    return err(result.error, result.status);
   }
 
   return json({ ok: true, apps });
@@ -500,7 +487,7 @@ async function readConfig(db: ReturnType<typeof serviceClient>, key: string): Pr
 }
 
 async function saveConfig(db: ReturnType<typeof serviceClient>, key: string, value: Record<string, unknown>): Promise<void> {
-  okOrThrow(await db.from("admin_config").upsert({ key, value, updated_at: new Date().toISOString() }), key);
+  okOrThrow(await db.from("admin_config").upsert({ key, value: value as NonNullable<Json>, updated_at: new Date().toISOString() }), key);
 }
 
 // ── Route: update-bulk-op (atomic single-op update via RPC) ─────────
@@ -515,14 +502,13 @@ async function handleUpdateBulkOp(body: Record<string, unknown>) {
   const expectedRevision = typeof body.expected_revision === "number" ? body.expected_revision : null;
   const db = serviceClient();
 
-  // Guard: if this call is transitioning the op to running/queued, check cross-lane conflicts.
-  // The bulk-job-runner also checks this at promotion time, but catching it here gives the
-  // user immediate feedback instead of silently deferring.
+  // Guard: a job may not start beside one it conflicts with. It may be queued: the worker
+  // starts a queued job only after the conflicting one has ended.
   const newStatus = (opState as Record<string, unknown>).status;
   if (newStatus === "running" || newStatus === "queued") {
     const allOps = (await readConfig(db, "BULK_OPERATIONS") as Record<string, { status: string }> | null) ?? {};
     const conflictingOp = findRunningConflict(opKey, allOps);
-    if (conflictingOp) {
+    if (conflictingOp && newStatus === "running") {
       return err(
         `Cannot start '${opKey}': '${conflictingOp}' is currently running and writes to the same tables. Stop it first or wait for it to complete.`,
         409,
@@ -532,9 +518,10 @@ async function handleUpdateBulkOp(body: Record<string, unknown>) {
 
   const { data, error } = await db.rpc("update_bulk_operation", {
     p_op_key: opKey,
-    p_op_state: opState,
-    p_only_if_status: onlyIfStatus,
-    p_expected_revision: expectedRevision,
+    p_op_state: opState as Json,
+    // These two may be null; the generated type only knows "left out".
+    p_only_if_status: onlyIfStatus as string,
+    p_expected_revision: expectedRevision as number,
   });
 
   if (error) return err(`update_bulk_operation failed: ${error.message}`, 500);
@@ -718,7 +705,7 @@ async function handleBrowseStyleGuideFiles(body: Record<string, unknown>) {
     "the file types",
   );
 
-  const uniqueExts = [...new Set((exts || []).map((e: { file_extension: string }) => e.file_extension))];
+  const uniqueExts = [...new Set((exts || []).map((e) => e.file_extension))];
 
   return json({
     ok: true,
@@ -1125,22 +1112,31 @@ async function handleGetPdfBackfillStatus() {
 }
 
 async function getPopSgPdfCoverage(db: ReturnType<typeof serviceClient>) {
-  const statuses = ["pending", "claimed", "extracted", "failed", "skipped"] as const;
-  // Count active files only, so the statuses add up to active_pdfs.
-  const activeText = () =>
-    db.from("style_guide_pdf_text").select("style_guide_file_id, style_guide_files!inner(is_active)", { count: "exact", head: true })
-      .eq("style_guide_files.is_active", true);
-  const [active, tooLarge, ...counts] = await Promise.all([
-    db.from("style_guide_files").select("id", { count: "exact", head: true })
-      .eq("is_active", true).in("file_extension", ["pdf", ".pdf"]),
-    activeText().eq("status", "skipped").like("terminal_reason", "File exceeds%"),
-    ...statuses.map((status) => activeText().eq("status", status)),
-  ]);
-  return {
-    active_pdfs: countOrThrow(active, "the number of style guide PDFs"),
-    skipped_too_large: countOrThrow(tooLarge, "the number of PDFs too large to read"),
-    statuses: Object.fromEntries(statuses.map((status, index) => [status, countOrThrow(counts[index], `the number of ${status} PDFs`)])),
-  };
+  const statuses = { pending: 0, claimed: 0, extracted: 0, failed: 0, skipped: 0 };
+  let active_pdfs = 0;
+  let skipped_too_large = 0;
+  const pageSize = 1000;
+  while (true) {
+    const result = await db.from("style_guide_files")
+      .select("relative_path, size_bytes::text, modified_at::text, style_guide_pdf_text(content_identity, status, terminal_reason)")
+      .eq("is_active", true).in("file_extension", ["pdf", ".pdf"])
+      .order("id").range(active_pdfs, active_pdfs + pageSize - 1);
+    const files = rowOrThrow(result, "style guide PDFs") ?? [];
+    active_pdfs += files.length;
+    for (const file of files) {
+      const relation = file.style_guide_pdf_text;
+      const text = Array.isArray(relation) ? relation[0] : relation;
+      if (!text) continue;
+      // Match claim_style_guide_pdf_text, including PostgreSQL's timestamp spelling.
+      const identity = createHash("md5")
+        .update([file.relative_path, file.size_bytes, file.modified_at].join("|")).digest("hex");
+      if (text.content_identity !== identity) continue; // Replacement is waiting.
+      statuses[text.status as keyof typeof statuses]++;
+      if (text.status === "skipped" && text.terminal_reason?.startsWith("File exceeds")) skipped_too_large++;
+    }
+    if (files.length < pageSize) break;
+  }
+  return { active_pdfs, skipped_too_large, statuses };
 }
 
 async function handleTriggerPopSgPdfBackfill() {
@@ -1197,11 +1193,9 @@ async function handleTriggerPdfTextSample(body: Record<string, unknown>) {
     if (error) return err(error.message, 500);
     if (!assets || assets.length === 0) return err("None of the specified asset IDs were found", 404);
 
-    await saveConfig(db, "PDF_TEXT_SAMPLE_REQUEST", {
-      status: "pending",
+    await enqueue(db, "PDF_TEXT_SAMPLE", {
       mode: "targeted",
       assets: assets.map((a) => ({ id: a.id, relative_path: a.relative_path, filename: a.filename })),
-      requested_at: new Date().toISOString(),
     });
 
     return json({ ok: true, queued: assets.length, mode: "targeted" });
@@ -1234,11 +1228,9 @@ async function handleTriggerPdfTextSample(body: Record<string, unknown>) {
     selected = shuffled.slice(0, 25);
   }
 
-  await saveConfig(db, "PDF_TEXT_SAMPLE_REQUEST", {
-    status: "pending",
+  await enqueue(db, "PDF_TEXT_SAMPLE", {
     mode,
     assets: selected.map((a) => ({ id: a.id, relative_path: a.relative_path, filename: a.filename })),
-    requested_at: new Date().toISOString(),
   });
 
   return json({ ok: true, queued: selected.length, mode });
@@ -1249,13 +1241,9 @@ async function handleTriggerPdfTextSample(body: Record<string, unknown>) {
 async function handleGetPdfTextSamples() {
   const db = serviceClient();
 
-  // Parallel: get request status, samples, and agent heartbeats. All are needed: without
-  // the agents a waiting request would be closed below as if none were registered.
-  const [configResult, samplesResult, agentsResult, policyResult] = await Promise.all([
-    db.from("admin_config")
-      .select("value, updated_at")
-      .eq("key", "PDF_TEXT_SAMPLE_REQUEST")
-      .maybeSingle(),
+  // Parallel: get request status, samples, and agent heartbeats.
+  const [sampleRequest, samplesResult, agentsResult, policyResult] = await Promise.all([
+    current(db, "PDF_TEXT_SAMPLE"),
     db.from("pdf_text_samples")
       .select("id,asset_id,filename,relative_path,extraction_method,extracted_text,page_count,char_count,extraction_error,sampled_at")
       .order("sampled_at", { ascending: false })
@@ -1268,7 +1256,6 @@ async function handleGetPdfTextSamples() {
       .maybeSingle(),
   ]);
 
-  const requestRow = rowOrThrow(configResult, "PDF_TEXT_SAMPLE_REQUEST");
   let samples = (rowOrThrow(samplesResult, "the PDF samples") ?? []) as Array<Record<string, unknown>>;
   const agents = rowOrThrow(agentsResult, "the agents") ?? [];
   const policyRow = rowOrThrow(policyResult, "WINDOWS_RENDER_POLICY");
@@ -1312,94 +1299,22 @@ async function handleGetPdfTextSamples() {
 
   const targetOnline = targetAgentType === "bridge" ? bridgeOnline : windowsOnline;
 
-  // ── Auto-timeout stuck requests ──
-  let request = requestRow?.value as Record<string, unknown> | null;
-
-  if (request) {
-    const status = request.status as string;
-    const PENDING_TIMEOUT_MS = 3 * 60 * 1000; // 3 min
-    const PROCESSING_TIMEOUT_MS = 5 * 60 * 1000; // 5 min
-
-    if (status === "pending") {
-      const requestedAt = request.requested_at as string | undefined;
-      const elapsed = requestedAt ? now - new Date(requestedAt).getTime() : Infinity;
-
-      if (elapsed > PENDING_TIMEOUT_MS) {
-        // Build a specific reason
-        const reasons: string[] = [];
-        if (agents.length === 0) {
-          reasons.push("No agents registered at all.");
-        } else {
-          const targetAgents = agentStatus.filter((a) => a.type === targetAgentType);
-          if (targetAgents.length === 0) {
-            reasons.push(`No ${targetAgentType} agents registered. Policy mode: "${policyMode}".`);
-          } else {
-            for (const a of targetAgents) {
-              if (!a.online) {
-                const ago = a.last_heartbeat_seconds_ago !== null
-                  ? `last heartbeat ${Math.round(a.last_heartbeat_seconds_ago / 60)}m ago`
-                  : "never heartbeated";
-                reasons.push(`${a.name} (${a.type}) is OFFLINE — ${ago}.`);
-              }
-            }
-            if (reasons.length === 0) {
-              reasons.push(`${targetAgentType} agent is online but did not claim the request within 3 minutes. Check agent logs.`);
-            }
-          }
-        }
-
-        const errorMsg = `Auto-timeout: No agent claimed this request after 3 minutes. ${reasons.join(" ")}`;
-        const timedOut = {
-          ...request,
-          status: "error",
-          error: errorMsg,
-          timed_out_at: new Date().toISOString(),
-        };
-        await saveConfig(db, "PDF_TEXT_SAMPLE_REQUEST", timedOut);
-        request = timedOut;
-      }
-    } else if (status === "processing") {
-      const progress = request.progress as Record<string, unknown> | undefined;
-      const lastProgressUpdate = progress?.updated_at as string | undefined;
-      const claimedAt = request.claimed_at as string | undefined;
-      const lastActivity = lastProgressUpdate || claimedAt;
-      const elapsed = lastActivity ? now - new Date(lastActivity).getTime() : Infinity;
-
-      if (elapsed > PROCESSING_TIMEOUT_MS) {
-        const claimedBy = request.claimed_by_agent_name as string || "unknown agent";
-        const processed = (progress?.processed as number) ?? 0;
-        const total = (progress?.total as number) ?? 0;
-        const currentFile = progress?.current_file as string || null;
-        const currentStep = progress?.current_step as string || null;
-
-        let detail = `Agent "${claimedBy}" stopped reporting progress after ${Math.round(elapsed / 60000)}m.`;
-        detail += ` Processed ${processed}/${total} PDFs.`;
-        if (currentFile) detail += ` Last file: "${currentFile}".`;
-        if (currentStep) detail += ` Last step: "${currentStep}".`;
-
-        // Check if claiming agent is still online
-        const claimingAgentId = request.claimed_by_agent_id as string | undefined;
-        const claimingAgent = agentStatus.find((a) => a.id === claimingAgentId);
-        if (claimingAgent && !claimingAgent.online) {
-          detail += ` Agent "${claimingAgent.name}" is now OFFLINE (last heartbeat ${
-            claimingAgent.last_heartbeat_seconds_ago !== null ? Math.round(claimingAgent.last_heartbeat_seconds_ago / 60) + "m ago" : "never"
-          }).`;
-        } else if (!claimingAgent) {
-          detail += ` Claiming agent (ID: ${claimingAgentId?.slice(0, 8)}…) not found in registrations.`;
-        }
-
-        const errorMsg = `Auto-timeout: ${detail}`;
-        const timedOut = {
-          ...request,
-          status: "error",
-          error: errorMsg,
-          timed_out_at: new Date().toISOString(),
-        };
-        await saveConfig(db, "PDF_TEXT_SAMPLE_REQUEST", timedOut);
-        request = timedOut;
-      }
+  // A request waits until an agent takes it, so nothing is closed here. A reset one is not shown.
+  const request = sampleRequest && sampleRequest.status !== "cancelled"
+    ? {
+      id: sampleRequest.id,
+      status: { waiting: "pending", taken: "processing", done: "completed", failed: "error" }[sampleRequest.status],
+      mode: sampleRequest.payload.mode,
+      requested_at: sampleRequest.created_at,
+      claimed_by_agent_id: sampleRequest.taken_by,
+      claimed_by_agent_name: agentStatus.find((a) => a.id === sampleRequest.taken_by)?.name ?? null,
+      claimed_at: sampleRequest.taken_at,
+      progress: sampleRequest.progress,
+      error: sampleRequest.error,
+      completed_at: sampleRequest.finished_at,
+      count: sampleRequest.result?.count ?? null,
     }
-  }
+    : null;
 
   // Enrich samples with thumbnail_url from assets, plus sibling replacement thumbnail
   // for sentinel .ai files (their own thumbnail renders the Adobe boilerplate warning,
@@ -1572,7 +1487,7 @@ corsServe(async (req: Request) => {
       case "list-users":
         return await handleListUsers();
       case "set-user-apps":
-        return await handleSetUserApps(body, userId);
+        return await handleSetUserApps(req, body, userId);
 
       // ── Agents (from agent-handlers.ts) ──
       case "generate-agent-key":
@@ -1864,7 +1779,9 @@ corsServe(async (req: Request) => {
         return await handleGetPdfTextSamples();
       case "reset-pdf-text-sample": {
         const db = serviceClient();
-        okOrThrow(await db.from("admin_config").delete().eq("key", "PDF_TEXT_SAMPLE_REQUEST"), "PDF_TEXT_SAMPLE_REQUEST");
+        // The request the screen shows, which may have ended since. Older open tabs do not name it.
+        const id = optionalString(body, "request_id") ?? (await current(db, "PDF_TEXT_SAMPLE"))?.id;
+        if (id) await cancel(db, id, "Reset by an administrator.");
         return json({ ok: true });
       }
 

@@ -36,7 +36,7 @@ Saves one or more admin config values.
 | Field | Type | Notes |
 |-------|------|-------|
 | `entries` | `Record<string, unknown>` | Key/value pairs to set |
-| `expected_updated_at` | `Record<string, string \| null>` | Optional. For each key, the `updated_at` that `get-config` returned, or `null` if it was not set. If any differs now, nothing is saved and the answer is 409, unless that setting already holds exactly the value being sent (the web app resends a save whose answer was lost). Without this field the save is not checked. |
+| `expected_updated_at` | `Record<string, string \| null>` | Optional. If provided, include every saved key with the `updated_at` that `get-config` returned, or `null` if it was not set. Empty or incomplete maps return 400. Any timestamp mismatch returns 409 and saves nothing, even if the value matches. Without this field the save is not checked. |
 
 Returns: `{ ok: true }`.
 
@@ -241,8 +241,22 @@ Optional `created_after` (a date) limits the fill to newer files. The worker run
 the last 45 days (`apps/worker/src/handlers/late-licensing.ts`), because artwork often arrives before ColdLion has the
 item. The nightly Style Group rebuild then copies the licensor and property to the group.
 
+`mode: "follow-coldlion"` (with the `after_id` cursor) compares every file that has an item number with its ColdLion item,
+500 at a time, and corrects the division, licensor and property where they differ. ColdLion corrects items after their
+files were read, and intake never looks at an unchanged file again. A blank or unresolved ColdLion answer never replaces a
+value, and an item that ColdLion lists more than once is left alone. When the latest submissions all name another
+Property, licensing is held until licensing decides; such a PDF does not prove ColdLion wrong (owner ruling 6.50).
+Merchandise groups and size are not touched (popcre/shared-db#8444). After the last page it
+corrects the licensor and property of Style Groups themselves where no file of their own names one, because the rebuild
+takes both from the files and would never correct those.
+
+The `admin_config` setting `FILES_FOLLOW_COLDLION` is `{"on": false, "leave_alone": {"<item number>": {"division": "<reason>", "licensing": "<reason>"}}}`; only the parts named for an item are held. Items on
+the list keep what they have; the Style Group rebuild in shared-db skips the same items. Without the list the mode refuses
+to run. `on` adds the division; the licensor and property always follow. The worker runs it once a day (same file, `followColdLion`), goes on within 15 minutes when it had to stop, and never
+beside another worker job, a file scan or between midnight and 5 AM New York time.
+
 ### `backfill-sku-names`
-Fills in licensor/property code names from lookup tables for assets and style_groups. Processes 500 records per iteration, maximum 10,000 total.
+Old server action that no screen calls; it stops at 10,000 records. The "Backfill SKU Names" button runs the worker job of the same name (`docs/BULK_JOBS.md`). This action is removed once that job is proved live (#2105).
 
 ### `get-filter-options`
 Returns all available filter facets (licensors, properties, workflow_status values, etc.) for the library UI filter sidebar. No body parameters.
@@ -389,7 +403,7 @@ Marks ERP items as dismissed (excluded from enrichment pipeline).
 ## TIFF Pipeline
 
 ### `trigger-tiff-scan`
-Signals the Bridge Agent to scan for TIFF files and populate `tiff_optimization_queue`.
+Signals the Windows Agent to scan for TIFF files and populate `tiff_optimization_queue`.
 
 ### `list-tiff-files`
 Returns TIFF files from the optimization queue with summary counts.
@@ -407,20 +421,20 @@ Queues scanned TIFF files for processing by the Bridge Agent.
 | Field | Type | Notes |
 |-------|------|-------|
 | `ids` | `string[]` | UUIDs from tiff_optimization_queue |
-| `mode` | `string` | `test` (dry run, no changes) or `process` (compress + replace) |
+| `mode` | `string` | `test` (compress, keep the original as `_big`) or `process` (compress, keep no original) |
 
 ### `delete-tiff-originals`
-Marks processed TIFF files for original deletion by the Bridge Agent.
+Queues the removal of kept originals (`_big`) by the Bridge Agent, which first compares each with its compressed file. Files that a job is working on are skipped. Returns the number queued.
 
 | Field | Type | Notes |
 |-------|------|-------|
 | `ids` | `string[]` | UUIDs from tiff_optimization_queue |
 
 ### `clear-tiff-scan`
-Deletes all rows from `tiff_optimization_queue`. Resets the entire TIFF scan state.
+Clears the scan. Rows of compressed files and of a running job stay, as the record of what was replaced.
 
 ### `refresh-tiff-dates`
-Re-reads filesystem timestamps for the specified TIFF files from the Bridge Agent.
+Has the Windows Agent read the dates of the specified TIFF files again.
 
 | Field | Type | Notes |
 |-------|------|-------|

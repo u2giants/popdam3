@@ -4,7 +4,8 @@
  * coldlion.merch_group_detail and items in plm.item (source_system 'coldlion').
  */
 
-import { createClient, type SupabaseClient } from "./supabase-js.ts";
+import { createClient } from "./supabase-js.ts";
+import type { Database, TypedClient } from "./typed-client.ts";
 
 const COMPANY = "EDGEHOME";
 
@@ -21,16 +22,16 @@ export class ColdLionConfigError extends Error {
   }
 }
 
-let _db: SupabaseClient | null = null;
+let _db: TypedClient | null = null;
 
-function mirrorDb(): SupabaseClient {
+function mirrorDb(): TypedClient {
   if (_db) return _db;
   const url = Deno.env.get("SUPABASE_URL");
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!url || !serviceKey) {
     throw new ColdLionConfigError("SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is not set");
   }
-  _db = createClient(url, serviceKey);
+  _db = createClient<Database>(url, serviceKey);
   return _db;
 }
 
@@ -90,16 +91,18 @@ export type ColdLionItemInfo = { createdTime: string; divisionCode: string };
 const itemCache = new Map<string, ColdLionItemInfo | null>();
 
 /**
- * Creation date and division of one ColdLion item, or null when the mirror has
- * no such item. Throws on read failure so callers never mistake it for "new".
+ * First creation date and division of one ColdLion item, or null when the mirror has
+ * no such item. Only a current item gives a division (popcre/shared-db#7835).
+ * Throws on read failure so callers never mistake it for "new".
  */
 export async function getColdLionItemInfo(itemNo: string): Promise<ColdLionItemInfo | null> {
   const key = itemNo.toUpperCase();
   if (itemCache.has(key)) return itemCache.get(key)!;
   const rows = await readMirror<{ created_time: string | null; division_code: string | null }>(
-    `SELECT raw ->> 'createdTime' AS created_time, raw ->> 'divisionCode' AS division_code
-      FROM plm.item WHERE source_system = 'coldlion' AND upper(trim(item_number)) = '${safeCode(key, "item number")}'
-      ORDER BY raw ->> 'createdTime' LIMIT 1`,
+    `SELECT min(i.raw ->> 'createdTime') AS created_time,
+        (array_agg(i.raw ->> 'divisionCode' ORDER BY i.raw ->> 'createdTime') FILTER (WHERE nc.id IS NULL))[1] AS division_code
+      FROM plm.item i LEFT JOIN plm.item_not_current nc ON nc.id = i.id
+      WHERE i.source_system = 'coldlion' AND upper(trim(i.item_number)) = '${safeCode(key, "item number")}'`,
   );
   const hit = rows[0];
   const info = hit?.created_time ? { createdTime: String(hit.created_time), divisionCode: String(hit.division_code ?? "") } : null;

@@ -1,7 +1,7 @@
 ---
 summary: "Issue 2109 plan, architecture review rank 6 of 8. Check database calls against the real database. Read its STATUS first."
 kind: plan
-status: open
+status: done
 read-when: Implementing issue 2109, or changing the code its section 5 names
 ---
 
@@ -24,12 +24,12 @@ A fresh session starts at the first open row.
 | 1 | Describe the schemas the code uses | ✅ done | lead-only | [#2275](https://github.com/u2giants/popdam3/pull/2275) |
 | 2 | Switch on the website | ✅ done | helper-ok | [#2275](https://github.com/u2giants/popdam3/pull/2275), [live check](https://github.com/u2giants/popdam3/issues/2109#issuecomment-8057809343) |
 | 3 | Remove the casts in the website | ✅ done | helper-ok | [#2286](https://github.com/u2giants/popdam3/pull/2286), [#2287](https://github.com/u2giants/popdam3/pull/2287), [#2288](https://github.com/u2giants/popdam3/pull/2288), [#2309](https://github.com/u2giants/popdam3/pull/2309), [#2310](https://github.com/u2giants/popdam3/pull/2310), [#2404](https://github.com/u2giants/popdam3/pull/2404), [#2454](https://github.com/u2giants/popdam3/pull/2454); [live check of the last two parts](https://github.com/u2giants/popdam3/issues/2109#issuecomment-8068000296) |
-| 4 | Switch on the worker, group by group | ⬜ open | lead-only | none yet |
-| 5 | Switch on the server functions | ⬜ open | lead-only | none yet |
-| 6 | Keep it switched on | ⬜ open | helper-ok | none yet |
-| 7 | Prove it live | 🟡 in progress | lead-only | Website part of steps 1 to 3 [checked](https://github.com/u2giants/popdam3/issues/2109#issuecomment-8057809343); worker and server functions follow steps 4 and 5 |
+| 4 | Switch on the worker, in one pull request | ✅ done | lead-only | 57 errors, not 125, after `core` and `api` joined the description. Fixed in [#2476](https://github.com/u2giants/popdam3/pull/2476), the last line in [#2563](https://github.com/u2giants/popdam3/pull/2563). A job at 2:05 PM EST on December 25, 2026 read 11,660 rows and saved 13 on this code |
+| 5 | Switch on the server functions | ✅ done | lead-only | 90 errors, [counted per folder](https://github.com/u2giants/popdam3/issues/2109#issuecomment-8071121114), none a real fault. [#2561](https://github.com/u2giants/popdam3/pull/2561), then [#2569](https://github.com/u2giants/popdam3/pull/2569) for nine shared files that still took an unchecked client (one keeps unchecked filters, see `docs/architecture.md`). Live since December 25, 2026, 3:51 PM EST |
+| 6 | Keep it switched on | ✅ done | helper-ok | [#2565](https://github.com/u2giants/popdam3/pull/2565): a lint warning for a client without a type. [#2569](https://github.com/u2giants/popdam3/pull/2569): `scripts/check-db-columns.mjs` for the names the client's own types accept, such as a column in a filter. Both are advisory |
+| 7 | Prove it live | ✅ done | lead-only | [Final proof](https://github.com/u2giants/popdam3/issues/2109#issuecomment-8076192973): a misspelled column in each program, the running versions, and three screens |
 
-- [ ] live proof
+- [x] live proof
 
 ## 1. The goal
 
@@ -91,7 +91,7 @@ No wrong column name was found in the website trial. The worker's 125 errors wer
 **Locked (December 24, 2026, by this review unless a source is named):**
 
 - The order is website, worker, server functions.
-- The description is generated, never edited by hand. Where a program needs its own copy, the same step writes the same bytes.
+- The description is generated, never edited by hand. Where a program needs its own copy, the same step writes the same bytes. The worker is the exception (step 4).
 - No error is silenced with `any` or `@ts-ignore`. A stored value of open shape is checked by a small function that returns a known shape or nothing.
 - The `dam` schema stays reached through its public wrappers (`docs/decisions/2026-10-25-dam-schema-reached-through-public-wrappers.md`).
 - New checks are advisory (owner ruling, October 30, 2026).
@@ -99,7 +99,7 @@ No wrong column name was found in the website trial. The worker's 125 errors wer
 **Open, for the implementer to decide:**
 
 - Which schemas to add. Suggested: `public`, `core` and `api`. This repository is public, so add a schema only if its structure is already published in the `shared-db/` copy here. For anything else, write a small type for just the columns used.
-- Where the worker and server copies live. Suggested: `apps/worker/vendor/` and `supabase/functions/_shared/`, compared by the check issue 2061 adds.
+- Nothing about copies: the server functions need none (step 5), and the worker copy is `apps/worker/src/database.types.ts` (step 4).
 
 ## 9. The plan
 
@@ -137,7 +137,8 @@ Steps 1 to 3 are the website and can ship first. Each worker or server group is 
 ### Step 4. Switch on the worker, group by group
 
 - **Where:** `apps/worker/src/supabase.ts`; the files in section 5
-- **Change:** Add a second, typed client function beside `db()`. Move one handler file at a time to it, smallest first, then make it the only one. Type the calls to `core` and `api`.
+- **Change:** Type `db()` itself, in one pull request. Every worker merge restarts the worker, and 57 errors fit in one review.
+- **The worker's copy:** `apps/worker/src/database.types.ts` is a copy of the website's file. The automatic refresh does not write it, because any change in `apps/worker/` can restart the worker, and the refresh runs several times a day. Instead, `ci.yml` checks the worker against the newest description. When that step fails, run `npm run types:refresh` in `apps/worker` and fix what the build reports.
 - **Behavior when done:** No behavior changes.
 - **Depends on:** step 1; after issue 2058 for `operation-loop.ts`
 - **You'll know it worked when:** the worker build passes and its tests pass without being edited
@@ -145,8 +146,9 @@ Steps 1 to 3 are the website and can ship first. Each worker or server group is 
 
 ### Step 5. Switch on the server functions
 
-- **Where:** `supabase/functions/_shared/service-client.ts` and the other `createClient` calls
-- **Change:** Count the errors first and put the number on this issue. Then use the same method, one function folder per pull request.
+- **Where:** `supabase/functions/_shared/typed-client.ts`; each folder moves to it from `service-client.ts`, which is typed last
+- **No copy of the description:** `typed-client.ts` imports the types of the website's file, and none of it is in the released code. Do not let the automatic refresh write under `supabase/functions/`: a waiting release would take that commit for newer code and skip itself.
+- **Change:** Count the errors first and put the number on this issue. Then use the same method, one function folder per pull request. Folders with no errors get no pull request of their own: typing `service-client.ts` at the end covers them. The client does not refuse an unknown column in an update when the table is one of two; give such an update an explicit type, as `scoped-tag-review-handlers.ts` does. It also accepts a misspelled name for an optional function argument; `satisfies RpcArgs<"name">` from `_shared/db-values.ts` refuses it. Most calls do not have that yet.
 - **Behavior when done:** No behavior changes.
 - **Depends on:** step 4 and issue 2055
 - **You'll know it worked when:** `deno check` passes for each folder, and its tests pass
@@ -206,17 +208,17 @@ N/A: this changes how code is checked, not what it accepts. The one outside valu
 
 **Done when:**
 
-- [ ] Every database client in the website, worker and server functions uses the generated description.
-- [ ] A misspelled column fails the type check.
-- [ ] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
-- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
-- [ ] This STATUS table and any guide the change makes stale are updated.
+- [x] Every database client in the website, worker and server functions uses the generated description.
+- [x] A misspelled column fails the type check. (In a filter: the column check, because the client accepts it.)
+- [x] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
+- [x] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
+- [x] This STATUS table and any guide the change makes stale are updated.
 
 **Risks:** Low. A fix made only to please the compiler could change behavior, so tests are not edited in the same pull request.
 
 **Rollback:** Revert the pull request for that program.
 
-**Open questions:** How many errors the server functions have. Step 5 counts them first.
+**Open questions:** None. The server functions had 90 errors. `docs/architecture.md` says what the check does not cover.
 
 ## Lead launch prompt
 

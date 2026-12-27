@@ -44,11 +44,25 @@ describe("refuseStaleConfigSave", () => {
     expect(refusal?.message).toContain("(B)");
   });
 
-  it("accepts the same save arriving twice, whatever order the keys come back in", async () => {
+  it("refuses a stale timestamp even when the submitted value matches", async () => {
     const { db } = database([
       { key: "IMAGE_OUTPUT", value: { preview_height: 1200, jpeg_quality: 90 }, updated_at: LATER },
     ]);
-    expect(await refuseStaleConfigSave(db, entries, { IMAGE_OUTPUT: LOADED })).toBeNull();
+    expect(await refuseStaleConfigSave(db, entries, { IMAGE_OUTPUT: LOADED })).toMatchObject({ status: 409 });
+  });
+
+  it("refuses a mixed save when the stale setting already holds the submitted value", async () => {
+    const { db } = database([
+      { key: "A", value: 1, updated_at: LOADED },
+      { key: "B", value: 2, updated_at: LATER },
+    ]);
+    expect(await refuseStaleConfigSave(db, { A: 2, B: 2 }, { A: LOADED, B: LOADED })).toMatchObject({ status: 409 });
+  });
+
+  it("rejects incomplete timestamps before reading settings", async () => {
+    const { db, read } = database([]);
+    expect(await refuseStaleConfigSave(db, { A: 1, B: 2 }, { A: null })).toMatchObject({ status: 400 });
+    expect(read).not.toHaveBeenCalled();
   });
 
   it("answers 500 when the current settings cannot be read", async () => {
@@ -66,6 +80,7 @@ describe("refuseStaleConfigSave", () => {
     ["text", "yesterday"],
     ["a list", [LOADED]],
     ["null", null],
+    ["an empty object", {}],
     ["an unknown key", { SCAN_ROOTS: LOADED }],
     ["a time that is a number", { IMAGE_OUTPUT: 5 }],
   ])("answers 400, without reading, on %s", async (_name, expected) => {

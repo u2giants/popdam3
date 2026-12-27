@@ -10,7 +10,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.18"
+    PostgrestVersion: "17.2"
   }
   api: {
     Tables: {
@@ -2510,6 +2510,10 @@ export type Database = {
           updated_at: string
         }[]
       }
+      crm_delete_department: {
+        Args: { p_department_id: string }
+        Returns: undefined
+      }
       crm_email_routing_recent: {
         Args: { p_limit?: number }
         Returns: {
@@ -2702,6 +2706,14 @@ export type Database = {
           sender: string
           subject: string
         }[]
+      }
+      crm_rename_division: {
+        Args: { p_from: string; p_to: string }
+        Returns: Json
+      }
+      crm_route_sender_backlog: {
+        Args: { p_department_id: string; p_message_id: string }
+        Returns: Json
       }
       crm_set_customer_logo: {
         Args: { p_customer_id: string; p_logo_url?: string }
@@ -3073,6 +3085,10 @@ export type Database = {
         Returns: Json
       }
       import_paul_frank_catalog: { Args: { p_capture: Json }; Returns: Json }
+      import_publisher_character_roster: {
+        Args: { p_packet: Json }
+        Returns: Json
+      }
       import_sabr_catalog: { Args: { p_capture: Json }; Returns: Json }
       mg06_site_path: {
         Args: { p_licensor_site: string; p_property_id: string }
@@ -3712,37 +3728,6 @@ export type Database = {
   }
   core: {
     Tables: {
-      age_group: {
-        Row: {
-          created_at: string
-          created_by: number
-          id: number
-          is_active: boolean
-          name: string
-          updated_at: string | null
-          updated_by: number | null
-        }
-        ComputedFields: never
-        Insert: {
-          created_at?: string
-          created_by: number
-          id?: number
-          is_active?: boolean
-          name: string
-          updated_at?: string | null
-          updated_by?: number | null
-        }
-        Update: {
-          created_at?: string
-          created_by?: number
-          id?: number
-          is_active?: boolean
-          name?: string
-          updated_at?: string | null
-          updated_by?: number | null
-        }
-        Relationships: []
-      }
       ai_app_feature_assignment: {
         Row: {
           app_slug: string
@@ -4056,43 +4041,6 @@ export type Database = {
         }
         Relationships: []
       }
-      art_types: {
-        Row: {
-          code: string
-          created_at: string
-          created_by: number
-          divisioncode_id: number
-          id: number
-          is_active: boolean
-          name: string
-          updated_at: string | null
-          updated_by: number | null
-        }
-        ComputedFields: never
-        Insert: {
-          code: string
-          created_at?: string
-          created_by: number
-          divisioncode_id: number
-          id?: number
-          is_active?: boolean
-          name: string
-          updated_at?: string | null
-          updated_by?: number | null
-        }
-        Update: {
-          code?: string
-          created_at?: string
-          created_by?: number
-          divisioncode_id?: number
-          id?: number
-          is_active?: boolean
-          name?: string
-          updated_at?: string | null
-          updated_by?: number | null
-        }
-        Relationships: []
-      }
       artist: {
         Row: {
           created_at: string
@@ -4121,40 +4069,6 @@ export type Database = {
           normalized_name?: never
           status?: "active" | "inactive" | "archived" | "deleted" | "potential"
           updated_at?: string
-        }
-        Relationships: []
-      }
-      artist_types: {
-        Row: {
-          code: string
-          created_at: string
-          created_by: number
-          id: number
-          is_active: boolean
-          name: string
-          updated_at: string | null
-          updated_by: number | null
-        }
-        ComputedFields: never
-        Insert: {
-          code: string
-          created_at?: string
-          created_by: number
-          id?: number
-          is_active?: boolean
-          name: string
-          updated_at?: string | null
-          updated_by?: number | null
-        }
-        Update: {
-          code?: string
-          created_at?: string
-          created_by?: number
-          id?: number
-          is_active?: boolean
-          name?: string
-          updated_at?: string | null
-          updated_by?: number | null
         }
         Relationships: []
       }
@@ -4720,106 +4634,6 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
-      }
-      externalVendor: {
-        Row: {
-          active: string | null
-          address1: string | null
-          address2: string | null
-          address3: string | null
-          city: string | null
-          companyCode: string | null
-          countryCode: string | null
-          createdTime: string | null
-          createdUser: string | null
-          email: string | null
-          faxNo: string | null
-          femaExpDate: string | null
-          glCode: string | null
-          id: number
-          modTime: string | null
-          modUser: string | null
-          nbcExpDate: string | null
-          payTermCode: string | null
-          phoneNo: string | null
-          separateCheck: string | null
-          state: string | null
-          udf01: string | null
-          udf02: string | null
-          udf03: string | null
-          udf04: string | null
-          udfDate01: string | null
-          udfDate02: string | null
-          vendorCode: string
-          vendorDesc: string | null
-          zipCode: string | null
-        }
-        ComputedFields: never
-        Insert: {
-          active?: string | null
-          address1?: string | null
-          address2?: string | null
-          address3?: string | null
-          city?: string | null
-          companyCode?: string | null
-          countryCode?: string | null
-          createdTime?: string | null
-          createdUser?: string | null
-          email?: string | null
-          faxNo?: string | null
-          femaExpDate?: string | null
-          glCode?: string | null
-          id?: never
-          modTime?: string | null
-          modUser?: string | null
-          nbcExpDate?: string | null
-          payTermCode?: string | null
-          phoneNo?: string | null
-          separateCheck?: string | null
-          state?: string | null
-          udf01?: string | null
-          udf02?: string | null
-          udf03?: string | null
-          udf04?: string | null
-          udfDate01?: string | null
-          udfDate02?: string | null
-          vendorCode: string
-          vendorDesc?: string | null
-          zipCode?: string | null
-        }
-        Update: {
-          active?: string | null
-          address1?: string | null
-          address2?: string | null
-          address3?: string | null
-          city?: string | null
-          companyCode?: string | null
-          countryCode?: string | null
-          createdTime?: string | null
-          createdUser?: string | null
-          email?: string | null
-          faxNo?: string | null
-          femaExpDate?: string | null
-          glCode?: string | null
-          id?: never
-          modTime?: string | null
-          modUser?: string | null
-          nbcExpDate?: string | null
-          payTermCode?: string | null
-          phoneNo?: string | null
-          separateCheck?: string | null
-          state?: string | null
-          udf01?: string | null
-          udf02?: string | null
-          udf03?: string | null
-          udf04?: string | null
-          udfDate01?: string | null
-          udfDate02?: string | null
-          vendorCode?: string
-          vendorDesc?: string | null
-          zipCode?: string | null
-        }
-        Relationships: []
       }
       factory: {
         Row: {
@@ -5688,7 +5502,7 @@ export type Database = {
           },
         ]
       }
-      merchGroupMaster: {
+      merchGroupMaster_retired_20261224: {
         Row: {
           companyCode_fk: string | null
           companyCode_id_fk: number | null
@@ -5746,7 +5560,7 @@ export type Database = {
         }
         Relationships: []
       }
-      merchGroupRelations: {
+      merchGroupRelations_retired_20261224: {
         Row: {
           child_mg_id: number
           createdTime: string | null
@@ -5789,21 +5603,21 @@ export type Database = {
             foreignKeyName: "merchGroupRelations_child_mg_id_fkey"
             columns: ["child_mg_id"]
             isOneToOne: false
-            referencedRelation: "merchGroupMaster"
+            referencedRelation: "merchGroupMaster_retired_20261224"
             referencedColumns: ["mg_id"]
           },
           {
             foreignKeyName: "merchGroupRelations_grand_parent_mg_id_fkey"
             columns: ["grand_parent_mg_id"]
             isOneToOne: false
-            referencedRelation: "merchGroupMaster"
+            referencedRelation: "merchGroupMaster_retired_20261224"
             referencedColumns: ["mg_id"]
           },
           {
             foreignKeyName: "merchGroupRelations_parent_mg_id_fkey"
             columns: ["parent_mg_id"]
             isOneToOne: false
-            referencedRelation: "merchGroupMaster"
+            referencedRelation: "merchGroupMaster_retired_20261224"
             referencedColumns: ["mg_id"]
           },
         ]
@@ -7478,67 +7292,6 @@ export type Database = {
         }
         Relationships: []
       }
-      vendor: {
-        Row: {
-          factory_id_fk: number | null
-          vendor_access: string | null
-          vendor_address1: string | null
-          vendor_address2: string | null
-          vendor_company_name: string | null
-          vendor_company_nickname: string | null
-          vendor_country: string | null
-          vendor_email: string | null
-          vendor_id: number
-          vendor_lastname: string | null
-          vendor_name: string | null
-          vendor_passw: string | null
-          vendor_phone1: string | null
-          vendor_phone2: string | null
-          vendor_profile_photo: string | null
-          vendor_status: string | null
-          vendor_wechatId: string | null
-        }
-        ComputedFields: never
-        Insert: {
-          factory_id_fk?: number | null
-          vendor_access?: string | null
-          vendor_address1?: string | null
-          vendor_address2?: string | null
-          vendor_company_name?: string | null
-          vendor_company_nickname?: string | null
-          vendor_country?: string | null
-          vendor_email?: string | null
-          vendor_id?: number
-          vendor_lastname?: string | null
-          vendor_name?: string | null
-          vendor_passw?: string | null
-          vendor_phone1?: string | null
-          vendor_phone2?: string | null
-          vendor_profile_photo?: string | null
-          vendor_status?: string | null
-          vendor_wechatId?: string | null
-        }
-        Update: {
-          factory_id_fk?: number | null
-          vendor_access?: string | null
-          vendor_address1?: string | null
-          vendor_address2?: string | null
-          vendor_company_name?: string | null
-          vendor_company_nickname?: string | null
-          vendor_country?: string | null
-          vendor_email?: string | null
-          vendor_id?: number
-          vendor_lastname?: string | null
-          vendor_name?: string | null
-          vendor_passw?: string | null
-          vendor_phone1?: string | null
-          vendor_phone2?: string | null
-          vendor_profile_photo?: string | null
-          vendor_status?: string | null
-          vendor_wechatId?: string | null
-        }
-        Relationships: []
-      }
       vendor_contact: {
         Row: {
           contact_id: string | null
@@ -7581,25 +7334,6 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
-      }
-      vendorGroup: {
-        Row: {
-          factory_ids: number[] | null
-          id: number
-          name: string
-        }
-        ComputedFields: never
-        Insert: {
-          factory_ids?: number[] | null
-          id?: number
-          name: string
-        }
-        Update: {
-          factory_ids?: number[] | null
-          id?: number
-          name?: string
-        }
-        Relationships: []
       }
     }
     Views: {
@@ -8105,80 +7839,6 @@ export type Database = {
   }
   public: {
     Tables: {
-      _bak_functional_wall_20261204: {
-        Row: {
-          k: string | null
-          row: Json | null
-        }
-        ComputedFields: never
-        Insert: {
-          k?: string | null
-          row?: Json | null
-        }
-        Update: {
-          k?: string | null
-          row?: Json | null
-        }
-        Relationships: []
-      }
-      _bak_subq_fix_20261203: {
-        Row: {
-          ai_model: string | null
-          ai_prompt_version: string | null
-          classification_source: string | null
-          confidence: number | null
-          created_at: string | null
-          erp_item_id: string | null
-          external_id: string | null
-          id: string | null
-          input_context: Json | null
-          item_identity_status: string | null
-          plm_item_id: string | null
-          predicted_category: string | null
-          rationale: string | null
-          reviewed_at: string | null
-          reviewed_by: string | null
-          status: string | null
-        }
-        ComputedFields: never
-        Insert: {
-          ai_model?: string | null
-          ai_prompt_version?: string | null
-          classification_source?: string | null
-          confidence?: number | null
-          created_at?: string | null
-          erp_item_id?: string | null
-          external_id?: string | null
-          id?: string | null
-          input_context?: Json | null
-          item_identity_status?: string | null
-          plm_item_id?: string | null
-          predicted_category?: string | null
-          rationale?: string | null
-          reviewed_at?: string | null
-          reviewed_by?: string | null
-          status?: string | null
-        }
-        Update: {
-          ai_model?: string | null
-          ai_prompt_version?: string | null
-          classification_source?: string | null
-          confidence?: number | null
-          created_at?: string | null
-          erp_item_id?: string | null
-          external_id?: string | null
-          id?: string | null
-          input_context?: Json | null
-          item_identity_status?: string | null
-          plm_item_id?: string | null
-          predicted_category?: string | null
-          rationale?: string | null
-          reviewed_at?: string | null
-          reviewed_by?: string | null
-          status?: string | null
-        }
-        Relationships: []
-      }
       admin_config: {
         Row: {
           key: string
@@ -8282,6 +7942,109 @@ export type Database = {
           metadata?: NonNullable<Json>
         }
         Relationships: []
+      }
+      agent_request_kinds: {
+        Row: {
+          agent_types: string[]
+          kind: string
+          lease_seconds: number
+          max_tries: number
+          single_open: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          agent_types: string[]
+          kind: string
+          lease_seconds?: number
+          max_tries?: number
+          single_open?: boolean
+        }
+        Update: {
+          agent_types?: string[]
+          kind?: string
+          lease_seconds?: number
+          max_tries?: number
+          single_open?: boolean
+        }
+        Relationships: []
+      }
+      agent_requests: {
+        Row: {
+          created_at: string
+          error: string | null
+          finished_at: string | null
+          id: string
+          kind: string
+          lease_ends_at: string | null
+          lease_seconds: number
+          max_tries: number
+          payload: NonNullable<Json>
+          progress: Json | null
+          requested_by: string | null
+          result: Json | null
+          single_open: boolean
+          status: string
+          taken_at: string | null
+          taken_by: string | null
+          target_agent_id: string | null
+          target_agent_type: string | null
+          tries: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          error?: string | null
+          finished_at?: string | null
+          id?: string
+          kind: string
+          lease_ends_at?: string | null
+          lease_seconds: number
+          max_tries: number
+          payload?: NonNullable<Json>
+          progress?: Json | null
+          requested_by?: string | null
+          result?: Json | null
+          single_open: boolean
+          status?: string
+          taken_at?: string | null
+          taken_by?: string | null
+          target_agent_id?: string | null
+          target_agent_type?: string | null
+          tries?: number
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          error?: string | null
+          finished_at?: string | null
+          id?: string
+          kind?: string
+          lease_ends_at?: string | null
+          lease_seconds?: number
+          max_tries?: number
+          payload?: NonNullable<Json>
+          progress?: Json | null
+          requested_by?: string | null
+          result?: Json | null
+          single_open?: boolean
+          status?: string
+          taken_at?: string | null
+          taken_by?: string | null
+          target_agent_id?: string | null
+          target_agent_type?: string | null
+          tries?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_requests_kind_fkey"
+            columns: ["kind"]
+            isOneToOne: false
+            referencedRelation: "agent_request_kinds"
+            referencedColumns: ["kind"]
+          },
+        ]
       }
       ai_sentinel_cleanup_log: {
         Row: {
@@ -8518,39 +8281,6 @@ export type Database = {
         }
         Relationships: []
       }
-      app_access: {
-        Row: {
-          app: Database["public"]["Enums"]["app_name"]
-          granted_at: string
-          granted_by: string | null
-          id: string
-          user_id: string
-        }
-        ComputedFields: never
-        Insert: {
-          app: Database["public"]["Enums"]["app_name"]
-          granted_at?: string
-          granted_by?: string | null
-          id?: string
-          user_id: string
-        }
-        Update: {
-          app?: Database["public"]["Enums"]["app_name"]
-          granted_at?: string
-          granted_by?: string | null
-          id?: string
-          user_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "app_access_user_id_fkey"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["user_id"]
-          },
-        ]
-      }
       asset_characters: {
         Row: {
           asset_id: string
@@ -8747,39 +8477,6 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "asset_effective_tags_asset_id_fkey"
-            columns: ["asset_id"]
-            isOneToOne: false
-            referencedRelation: "assets"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      asset_licensor_characters: {
-        Row: {
-          asset_id: string
-          character_id: string
-          model: string | null
-          source: string
-          tagged_at: string
-        }
-        ComputedFields: never
-        Insert: {
-          asset_id: string
-          character_id: string
-          model?: string | null
-          source?: string
-          tagged_at?: string
-        }
-        Update: {
-          asset_id?: string
-          character_id?: string
-          model?: string | null
-          source?: string
-          tagged_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "asset_licensor_characters_asset_id_fkey"
             columns: ["asset_id"]
             isOneToOne: false
             referencedRelation: "assets"
@@ -10941,6 +10638,7 @@ export type Database = {
       style_groups: {
         Row: {
           asset_count: number | null
+          chosen_cover_asset_id: string | null
           cover_description: string | null
           created_at: string | null
           customer: string | null
@@ -10999,6 +10697,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           asset_count?: number | null
+          chosen_cover_asset_id?: string | null
           cover_description?: string | null
           created_at?: string | null
           customer?: string | null
@@ -11058,6 +10757,7 @@ export type Database = {
         }
         Update: {
           asset_count?: number | null
+          chosen_cover_asset_id?: string | null
           cover_description?: string | null
           created_at?: string | null
           customer?: string | null
@@ -11116,6 +10816,13 @@ export type Database = {
             | null
         }
         Relationships: [
+          {
+            foreignKeyName: "style_groups_chosen_cover_asset_id_fkey"
+            columns: ["chosen_cover_asset_id"]
+            isOneToOne: false
+            referencedRelation: "assets"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "style_groups_primary_asset_id_fkey"
             columns: ["primary_asset_id"]
@@ -12534,6 +12241,10 @@ export type Database = {
         Returns: number
       }
       bulk_insert_pdf_text_samples: { Args: { p_rows: Json }; Returns: number }
+      cancel_agent_request: {
+        Args: { p_reason?: string; p_request_id: string }
+        Returns: boolean
+      }
       character_suggestion_queue: {
         Args: { p_limit?: number; p_since: string }
         Returns: {
@@ -12550,6 +12261,20 @@ export type Database = {
       check_taxonomy_sync_health: {
         Args: { p_max_success_age?: string; p_options?: Json }
         Returns: Json
+      }
+      claim_agent_requests: {
+        Args: {
+          p_agent_id: string
+          p_kinds: string[]
+          p_only_if_named?: string[]
+        }
+        Returns: {
+          kind: string
+          lease_ends_at: string
+          payload: Json
+          request_id: string
+          tries: number
+        }[]
       }
       claim_dam_search_embedding_documents: {
         Args: {
@@ -12905,6 +12630,19 @@ export type Database = {
           skipped_count: number
         }[]
       }
+      enqueue_agent_request: {
+        Args: {
+          p_kind: string
+          p_payload?: Json
+          p_requested_by?: string
+          p_target_agent_id?: string
+          p_target_agent_type?: string
+        }
+        Returns: {
+          created: boolean
+          request_id: string
+        }[]
+      }
       execute_readonly_query: { Args: { query_text: string }; Returns: Json }
       expand_dam_search_queries: {
         Args: { p_query: string }
@@ -13105,6 +12843,17 @@ export type Database = {
           order_line_id: string
           row_index: number
         }[]
+      }
+      finish_agent_request: {
+        Args: {
+          p_agent_id: string
+          p_error?: string
+          p_request_id: string
+          p_result?: Json
+          p_status: string
+          p_try?: number
+        }
+        Returns: string
       }
       finish_sku_style_guide_catchup: {
         Args: Record<PropertyKey, never>
@@ -13453,6 +13202,15 @@ export type Database = {
       parse_pdf_files_used: { Args: { p_asset_id: string }; Returns: number }
       parse_pdf_files_used_v2: { Args: { p_asset_id: string }; Returns: number }
       popdam_inspector_query: { Args: { query_text: string }; Returns: Json }
+      popsg_file_official_properties: {
+        Args: { p_file_ids: string[] }
+        Returns: {
+          property_name: string
+          resolution_id: string
+          source_system: string
+          style_guide_file_id: string
+        }[]
+      }
       popsg_file_scrape_characters: {
         Args: { p_file_ids: string[] }
         Returns: {
@@ -13767,6 +13525,15 @@ export type Database = {
       relink_dam_order_lines_bulk: { Args: { p_limit?: number }; Returns: Json }
       remove_style_guide_manual_tag: {
         Args: { p_file_id: string; p_tag_id: string }
+        Returns: boolean
+      }
+      renew_agent_request: {
+        Args: {
+          p_agent_id: string
+          p_progress?: Json
+          p_request_id: string
+          p_try?: number
+        }
         Returns: boolean
       }
       replace_asset_ai_tag_result: {

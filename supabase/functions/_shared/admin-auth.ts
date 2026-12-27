@@ -17,7 +17,8 @@
  * toolchain, so this file's type gate is the deploy workflow.
  */
 
-import { createClient } from "./supabase-js.ts";
+import { createClient, isAuthRetryableFetchError } from "./supabase-js.ts";
+import type { Database } from "./typed-client.ts";
 import { serviceClient } from "./service-client.ts";
 import { claimsServiceRole, extractBearerToken, isServiceRoleToken, rolesGrantAdmin } from "./auth-policy.ts";
 
@@ -43,13 +44,16 @@ export interface AuthOpts {
    */
   allowServiceRole?: boolean;
   /**
-   * admin-api only: accept the legacy service-role JWT after Supabase itself
-   * verifies its signature and service access. Needed by the Railway worker;
-   * deployed edge functions hold the newer sb_secret key under the same env name.
+   * admin-api and dam-search-ai only: accept another server key (a caller's own
+   * `sb_secret_` key, or the legacy service-role JWT) after Supabase itself
+   * accepts it and grants service access. Needed by the Railway worker and the
+   * production checks, whose key differs from the one these functions hold.
    */
   allowVerifiedLegacyServiceRole?: boolean;
   /**
-   * Fall back to `auth.getClaims()` when `auth.getUser()` rejects the token.
+   * Fall back to `auth.getClaims()` (signature and expiry only) when the
+   * sign-in service could not answer `auth.getUser()`. When it did answer, its
+   * refusal stands: the user may be signed out, blocked or removed (#2040).
    * Default false. Only `admin-api` has ever done this; enabling it elsewhere
    * would widen authentication, not refactor it.
    */
@@ -59,6 +63,16 @@ export interface AuthOpts {
    * Default 1; `admin-api` passes 3 to match its previous `withRetry()`.
    */
   roleQueryAttempts?: number;
+}
+
+/**
+ * True when the sign-in service could not answer: no reply, 429 or 5xx. Any
+ * other error, known or not, is a refusal. `httpStatus` is the status really
+ * received, because the library drops it when the error body is a web page
+ * (521 and 522 from the network edge in front of the service).
+ */
+function isAuthServiceUnavailable(error: unknown, httpStatus: number | undefined): boolean {
+  return isAuthRetryableFetchError(error) || httpStatus === 429 || (httpStatus ?? 0) >= 500;
 }
 
 /**
@@ -91,7 +105,7 @@ export async function authenticateUser(
       return { ok: true, userId: "system", via: "service_role" };
     }
     if (opts.allowVerifiedLegacyServiceRole && claimsServiceRole(token)) {
-      const verifier = createClient(
+      const verifier = createClient<Database>(
         Deno.env.get("SUPABASE_URL")!,
         token,
         { global: { headers: { Authorization: `Bearer ${token}` } } },
@@ -101,24 +115,35 @@ export async function authenticateUser(
     }
   }
 
-  const anonClient = createClient(
+  let httpStatus: number | undefined;
+  const anonClient = createClient<Database>(
     Deno.env.get("SUPABASE_URL")!,
     Deno.env.get("SUPABASE_ANON_KEY")!,
-    { global: { headers: { Authorization: `Bearer ${token}` } } },
+    {
+      global: {
+        headers: { Authorization: `Bearer ${token}` },
+        fetch: async (input, init) => {
+          const response = await fetch(input, init);
+          httpStatus = response.status;
+          return response;
+        },
+      },
+    },
   );
 
   try {
     let sub: string | undefined;
     const { data: { user }, error: userError } = await anonClient.auth.getUser(token);
     if (userError || !user?.id) {
-      if (opts.allowClaimsFallback && typeof anonClient.auth.getClaims === "function") {
+      if (opts.allowClaimsFallback && isAuthServiceUnavailable(userError, httpStatus)) {
+        console.warn("Sign-in service unavailable, checking the token itself. Status:", httpStatus ?? "no reply");
         const { data, error: claimsError } = await anonClient.auth.getClaims(token);
         if (!claimsError && data?.claims?.sub) {
           sub = data.claims.sub as string;
         }
       }
       if (!sub) {
-        console.error("Auth failed — getUser:", userError);
+        console.error("Auth failed — getUser status:", httpStatus ?? "no reply", userError);
         return { ok: false, status: 401, reason: "invalid_token" };
       }
     } else {

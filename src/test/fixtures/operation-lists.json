@@ -59,7 +59,8 @@
       "reprocess-metadata",
       "propagate-group-tags",
       "ai-tag-group-profiles",
-      "refresh-group-metadata"
+      "refresh-group-metadata",
+      "cleanup-mega-group-tags"
     ],
     "ai-tag-new": [
       "ai-tag-parallel",
@@ -67,7 +68,8 @@
       "reprocess-metadata",
       "propagate-group-tags",
       "ai-tag-group-profiles",
-      "refresh-group-metadata"
+      "refresh-group-metadata",
+      "cleanup-mega-group-tags"
     ],
     "ai-tag-all": [
       "ai-tag-parallel",
@@ -76,6 +78,7 @@
       "propagate-group-tags",
       "ai-tag-group-profiles",
       "refresh-group-metadata",
+      "cleanup-mega-group-tags",
       "rebuild-image-vectors"
     ],
     "ai-tag-groups": [
@@ -84,7 +87,8 @@
       "reprocess-metadata",
       "propagate-group-tags",
       "ai-tag-group-profiles",
-      "refresh-group-metadata"
+      "refresh-group-metadata",
+      "cleanup-mega-group-tags"
     ],
     "ai-tag-parallel": [
       "ai-tag-popsg",
@@ -96,7 +100,8 @@
       "reprocess-metadata",
       "propagate-group-tags",
       "ai-tag-group-profiles",
-      "refresh-group-metadata"
+      "refresh-group-metadata",
+      "cleanup-mega-group-tags"
     ],
     "ai-tag-group-profiles": [
       "rebuild-style-groups",
@@ -143,10 +148,14 @@
       "ai-tag-parallel",
       "ai-tag-bakeoff",
       "rich-pdf-extract",
-      "ai-tag-group-profiles"
+      "ai-tag-group-profiles",
+      "reprocess-metadata",
+      "backfill-sku-names",
+      "erp-enrichment"
     ],
     "rich-pdf-extract": [
-      "rebuild-style-groups"
+      "rebuild-style-groups",
+      "relink-orphaned-assets"
     ],
     "ai-tag-popsg": [
       "ai-tag-parallel"
@@ -159,17 +168,30 @@
       "ai-tag-parallel",
       "ai-tag-bakeoff",
       "erp-enrichment",
-      "ai-tag-group-profiles"
+      "ai-tag-group-profiles",
+      "rebuild-style-groups"
     ],
     "backfill-sku-names": [
-      "erp-enrichment"
+      "erp-enrichment",
+      "rebuild-style-groups"
     ],
     "erp-enrichment": [
       "reprocess-metadata",
-      "backfill-sku-names"
+      "backfill-sku-names",
+      "rebuild-style-groups"
     ],
     "rebuild-image-vectors": [
       "ai-tag-all"
+    ],
+    "cleanup-mega-group-tags": [
+      "ai-tag-untagged",
+      "ai-tag-new",
+      "ai-tag-all",
+      "ai-tag-groups",
+      "ai-tag-parallel"
+    ],
+    "relink-orphaned-assets": [
+      "rich-pdf-extract"
     ]
   }
 }

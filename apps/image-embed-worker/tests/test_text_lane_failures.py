@@ -24,6 +24,8 @@ def worker(monkeypatch):
     finally:
         sys.modules.pop("text_embedder", None)
     p = object.__new__(module.Poller)
+    p.lane_batch = {}
+    p.args = SimpleNamespace(text_batch=64)
     p.text_done = p.text_failed = p.text_stale = 0
     p.text_embedder = SimpleNamespace(embed=lambda texts: np.ones((len(texts), module.config.TEXT_DIM)))
     p.serve_query_lane_between_saves = lambda: None

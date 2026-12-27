@@ -71,8 +71,9 @@ export function buildSgNasUpserts(
   return { rows };
 }
 
-// deno-lint-ignore no-explicit-any
-type Db = any;
+import type { TypedClient } from "../typed-client.ts";
+
+type Db = TypedClient;
 
 export async function handleGetSgNasConfig(db: Db): Promise<SgNasConfigView> {
   const { data, error } = await db

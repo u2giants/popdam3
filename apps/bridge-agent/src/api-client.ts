@@ -12,6 +12,7 @@
 import { config } from "./config.js";
 import { logger } from "./common/logger.js";
 import { createAgentApiTransport } from "./common/agent-api-transport.js";
+import type { TiffJobResult } from "./tiff-compress.js";
 
 // ── Auth-failure backoff (issue #141) ───────────────────────────────
 // A stale/revoked agent key is permanent until re-paired. Hammering every 30s
@@ -68,6 +69,7 @@ export async function pair(
       pairing_code: pairingCode,
       agent_name: agentName,
     }),
+    signal: AbortSignal.timeout(30_000),
   });
 
   const data = await res.json();
@@ -315,6 +317,8 @@ export interface CheckChangedResult {
     relative_path: string;
     quick_hash: string;
     thumbnail_url: string;
+    /** Only on unchanged files: the record already has a full-content hash. */
+    has_content_hash?: boolean;
   }>;
 }
 
@@ -639,4 +643,23 @@ export interface BlankThumbCleanupResult {
 
 export async function completeBlankThumbCleanup(results: BlankThumbCleanupResult[]): Promise<void> {
   await callApi("complete-blank-thumb-cleanup", { results }, 60_000);
+}
+
+export interface TiffJob {
+  id: string;
+  relative_path: string;
+  file_created_at: string | null;
+  mode: string;
+  /** This agent had the job already and did not finish it. */
+  interrupted?: boolean;
+}
+
+export async function claimTiffJob(recover: boolean): Promise<TiffJob | null> {
+  const data = await callApi("claim-tiff-job", { batch_size: 1, after_start: recover });
+  const job = (data.jobs as TiffJob[] | undefined)?.[0];
+  return job ? { ...job, interrupted: data.interrupted === true } : null;
+}
+
+export async function completeTiffJob(job: TiffJob, result: TiffJobResult): Promise<void> {
+  await callApi("complete-tiff-job", { job_id: job.id, mode: job.mode, ...result });
 }

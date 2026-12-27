@@ -38,6 +38,7 @@ server
 
 # Auto-generated Supabase types
 src/integrations/supabase/types.ts
+apps/worker/src/database.types.ts
 
 # Electron build temp
 apps/popdam-helper/.webpack/
