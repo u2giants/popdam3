@@ -24,8 +24,8 @@ A fresh session starts at the first open row.
 | 1 | Record today's output | ✅ done | lead-only | 60 made-up paths recorded from the unchanged tagger; the paging tests failed on it |
 | 2 | Read every name, and look up instead of looping | ✅ merged and live | lead-only | same tags on 5,000 real files with today's names; seven times faster with every name loaded; [pull request 2469](https://github.com/u2giants/popdam3/pull/2469), live December 25, 2026, 12:03 PM EST |
 | 3 | Compare before saving | ✅ done | lead-only | figures on the issue; ordinary-word names settled by question 139 ([rule](https://github.com/popcre/shared-db/pull/8426)); question 140 led to step 3a |
-| 3a | Add the official Property from the licensor's own file record | 🔄 built, first lookup merged, correction and tagger not | lead-only | lookup: shared-db pull requests [8472](https://github.com/popcre/shared-db/pull/8472) (merged) and its correction [8514](https://github.com/popcre/shared-db/pull/8514); tagger: `popsg-official-property.ts`; all 225,774 files run locally for each possible answer to question 154 |
-| 4 | Run it and measure | ⬜ open; waits for step 3a and question 154 | lead-only | none yet |
+| 3a | Add the official Property from the licensor's own file record | ✅ live, setting written in step 4 | lead-only | lookup: shared-db pull requests [8472](https://github.com/popcre/shared-db/pull/8472) and [8514](https://github.com/popcre/shared-db/pull/8514), on production December 25, 2026; tagger: pull requests [2538](https://github.com/u2giants/popdam3/pull/2538) and [2604](https://github.com/u2giants/popdam3/pull/2604); question 154 answered December 26, 2026: all files, add ([rule](https://github.com/popcre/shared-db/pull/8578)) |
+| 4 | Run it and measure | 🔄 tags saved, undo rehearsed, totals recounted; first 5,000 files next | lead-only | save of December 26, 2026, 7:20 PM EST; figures go on the issue |
 
 - [ ] live proof
 
@@ -129,10 +129,12 @@ Steps 1 and 2 are one pull request. Step 3 comes before any run that saves tags.
 - **Why:** The owner's answer to question 140: use the style-guide assets' file names, which belong to a style guide, which belongs to a Property.
 - **Where:** `public.popsg_file_official_properties` (shared database) and `apps/worker/src/handlers/popsg-official-property.ts`
 - **Rule:** Same file name, same licensor's folder, and an approved creative-to-submission decision in force. If several records share the name, only a Property that all of them have counts; a record without any Property means no name. Inferred links give nothing. The one creative-site entry that covers all Mickey art is left out, because ruling 6.44 divides it into three Properties.
-- **Setting:** `admin_config` key `POPSG_OFFICIAL_PROPERTY` = `{ mode: off|add|replace, files: all|listed, listed: { "<Property>": ["<file id>"] } }`. No setting means off. Either answer to question 154 is a value of this setting, not new code.
+- **Setting:** `admin_config` key `POPSG_OFFICIAL_PROPERTY` = `{ mode: off|add|replace, files: all|listed, listed: { "<Property>": ["<file id>"] }, lookupIds: ["<file id>"] }`. No setting means off.
+- **`lookupIds` (optional):** with `files: listed`, only these files are looked up, while every listed file still keeps its tag. Each one must also be in `listed`. It has no effect with `files: all`.
+- **The setting in use (question 154, December 26, 2026: "all files, and add"):** `mode: add`, `files: all`, `listed` = the 7,492 files below, no `lookupIds`. The folder's Property stays and the official one is added beside it. The exact value holds licensed names, so it is kept in the private folder as `setting-q154-A.json`.
 - **The listed files:** `listed` holds 7,492 files and the Property tag each has today: the 5,445 question 140 files, and 2,047 whose folder carries a short form of an official name or the name of a known group. A listed file keeps that tag only while neither its folder nor its record gives it a Property. That is 3,147 files.
 - **Counts, all 225,774 files:** 138,997 get an official Property. 32,701 of them would otherwise have none. With `replace`, 35,851 lose a folder Property. (Pull request 8514 took 421 names away: another record of the same file name has no Property.)
-- **Removals that stand:** 1,925 files end without the Property they have today, because the word is ordinary or names a character or a general group. If question 154 is answered "question 140 files only", about 3,800 more would, and those are reviewed first.
+- **Removals that stand:** 1,925 files end without the Property they have today, because the word is ordinary or names a character or a general group.
 - **Failure:** A failed or cut-off lookup, or a setting that is not valid, fails the batch. No file is saved as if it had no record.
 - **Speed:** Recent runs saved one file at a time at 57 to 83 ms each, so a full run would take 3.5 to 5 hours with or without the lookup. The tagger now saves four files at once, all taking their tags in the same order. The lookup took 14.7 seconds for 5,000 files, about 11 minutes for all.
 - **Known limit:** About five files share a file name with another film's art. A rule that also asks for a word in common with the path would remove about 20,000 names, almost all right, to catch them, so it was left out.
@@ -142,9 +144,12 @@ Steps 1 and 2 are one pull request. Step 3 comes before any run that saves tags.
 ### Step 4. Run it and measure
 
 - **Where:** Settings, Operations page
-- **Change:** Save all tags again right before the run, and set `POPSG_OFFICIAL_PROPERTY` to the answer to question 154. Start the full run at a quiet time with no paid job running. After its first 5,000 files, check the pace and that none failed; stop if it would take longer than July's run. Record duration, files changed and tags added.
+- **Change:** Save all tags right before the run, and set `POPSG_OFFICIAL_PROPERTY` as described in step 3a. Start the full run at a quiet time with no paid job running. After its first 5,000 files, check the pace and that none failed; stop if it would take longer than July's run. Record duration, files changed and tags added.
+- **The save:** `save.py` in the private bake-off folder `popdam3/2026-12-25-popsg-character-names` wrote all 1,213,565 folder-name, file-name and folder tags to `save-2026-12-26-before-run`. The run touches no other tags. No tag in the save was set or confirmed by a person.
+- **Undo:** (1) Stop the job. (2) Set `POPSG_OFFICIAL_PROPERTY` to `{ "mode": "off", "files": "all" }`. (3) Run `restore.py apply <save folder> <last file id the run reached>` from the same folder; `check` first shows the counts and changes nothing. It takes the run's tags out and puts the saved ones back with their own ids and dates. It keeps tags a person set, confirmed or rejected, and files added after the save. It can be run again safely. Rehearsed on a local database with 875 files: every saved row came back identical.
+- **Totals just before the run (December 26, 2026):** unchanged at 138,997, 32,701, 35,851 and 1,925, on 225,774 files.
 - **Behavior when done:** Every file has its character tags, in less time than July's run.
-- **Depends on:** steps 3 and 3a, and the answer to question 154
+- **Depends on:** steps 3 and 3a
 - **You'll know it worked when:** the figures are on this issue and ten files are checked in PopSG
 - **Who:** `lead-only` — it changes live tags and is a live-proof judgment
 
