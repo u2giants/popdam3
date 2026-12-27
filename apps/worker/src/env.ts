@@ -13,7 +13,11 @@ export function createEnvironmentReader(env: NodeJS.ProcessEnv = process.env) {
       return value;
     }
 
-    problems.push(`${name} must be an integer between ${min} and ${max}; using its default`);
+    if (/KEY|SECRET|TOKEN|PASS/i.test(name)) {
+      problems.push(name);
+    } else {
+      problems.push(`${name} must be an integer between ${min} and ${max}; using its default`);
+    }
     return fallback;
   }
 
