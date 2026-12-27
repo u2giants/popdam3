@@ -10,6 +10,7 @@ import { canonicalItems } from "../canonical-erp-items.js";
 import { persistOpState } from "../operation-loop.js";
 import type { OpState } from "../types.js";
 import { ERP_MISSING_CATEGORY_OR } from "./erp.js";
+import { storedOperations } from "../db-values.js";
 
 export { shouldAutoStartErpClassify } from "./erp-classify-check.js";
 
@@ -17,7 +18,7 @@ export const maybeAutoStartErpClassify = createErpClassifyCheck({
   async loadCurrent() {
     const { data, error } = await db().from("admin_config").select("value").eq("key", "BULK_OPERATIONS").maybeSingle();
     if (error) throw new Error(error.message);
-    return (data?.value as Record<string, OpState> | null)?.["erp-classify"];
+    return storedOperations(data?.value)["erp-classify"];
   },
   async countSince(since) {
     const { count, error: countError } = await canonicalItems(db())

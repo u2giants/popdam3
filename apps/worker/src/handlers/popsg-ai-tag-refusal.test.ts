@@ -1,6 +1,7 @@
 // PopSG follows the ruled order when Meta refuses the account (#2312).
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { OpenRouterError } from "../openrouter.js";
 import { MetaModelApiError } from "../meta-model-api.js";
 import { isMetaAccountRefusal, META_REFUSAL_PAUSE_MS, metaTaggingKey, resetMetaRefusalForTests } from "../meta-refusal.js";
 import { setModelPoolForTests } from "../model-pool.js";
@@ -8,7 +9,7 @@ import { isTransientInterruption } from "../operation-retry.js";
 import { classifyError } from "../operation-state.js";
 import { setCentralModelsForTests, setSharedPopdamKeysForTests } from "../shared-ai-config.js";
 import type { OpState } from "../types.js";
-import { handlePopSGAiTag, tagPopSGFile, type PopSGTagFileDeps, type PopSGVisionFile } from "./popsg-ai-tag.js";
+import { handlePopSGAiTag, popSGVisionDone, tagPopSGFile, type PopSGTagFileDeps, type PopSGVisionFile } from "./popsg-ai-tag.js";
 
 const META = "meta-direct/muse-ember-1.1", TWIN = "meta/muse-ember-1.1", BACKUP = "z-ai/glm-5.3-flash";
 const assigned = { primary: META, fallback: BACKUP as string | null, providerPin: null };
@@ -79,6 +80,23 @@ test("when every step refuses, the file keeps its attempts and still counts as w
     const r = await tag(() => billing(), { models: { ...assigned, fallback } });
     assert.deepEqual([r.outcome, r.asked, r.saved, r.writes], ["refused", [FIRST, SECOND], [], []]);
   }
+});
+
+test("OpenRouter and backup credit refusals leave a previously failed file waiting", async () => {
+  const r = await tag(step => step === LAST ? new OpenRouterError(403, "insufficient credits")
+    : step === OPENROUTER ? new OpenRouterError(402, "payment required") : billing(), { attempts: 3 });
+  assert.deepEqual([r.outcome, r.asked, r.saved, r.writes], ["refused", [FIRST, SECOND, OPENROUTER, LAST], [], []]);
+  const prior = { status: "failed", attempt_count: 2, error_code: "ai_call" };
+  assert.equal(popSGVisionDone(prior), false);
+  assert.equal(popSGVisionDone({ ...prior, attempt_count: 3 }), true);
+  assert.equal(popSGVisionDone({ ...prior, error_code: "content_filtered" }), true);
+  assert.equal(popSGVisionDone({ ...prior, status: "completed" }), true);
+});
+
+test("OpenRouter billing refusal with no backup uses no attempt", async () => {
+  const r = await tag(step => step === OPENROUTER ? new OpenRouterError(402, "billing") : billing(),
+    { models: { ...assigned, fallback: null } });
+  assert.deepEqual([r.outcome, r.asked, r.writes], ["refused", [FIRST, SECOND, OPENROUTER], []]);
 });
 
 test("a real failure still uses an attempt and does not change the step", async () => {

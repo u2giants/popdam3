@@ -4,6 +4,8 @@ import { sha256Hex, toHex } from "./crypto.ts";
  * Credentials are read from admin_config (DO_SPACES_KEY, DO_SPACES_SECRET, SPACES_CONFIG).
  */
 
+const SPACES_DELETE_TIMEOUT_MS = 15_000;
+
 export interface SpacesCredentials {
   key: string;
   secret: string;
@@ -88,6 +90,7 @@ export async function deleteSpacesObject(
       "x-amz-date": amzDate,
       "authorization": authorization,
     },
+    signal: AbortSignal.timeout(SPACES_DELETE_TIMEOUT_MS),
   });
 
   if (res.status === 204 || res.status === 200) return true;

@@ -102,7 +102,8 @@ PostgREST. Fetch the segment slice and sort/filter within the browser table.
   CRM can display assignee/owner/salesperson names under `security_invoker` views.
 - Account/contact writes go through `security definer` RPCs guarded by
   `app.has_app_access('crm')`, so baseline `core` admin-only write RLS stays intact.
-- `crm.*` writes rely on the existing baseline `crm_write` policy (sales/licensing/admin).
+- `crm.*` writes rely on the existing baseline `crm_write` policy (sales/licensing/admin;
+  since `20261226193000` it also requires `app.has_app_access('crm')`).
 
 ## Realtime
 

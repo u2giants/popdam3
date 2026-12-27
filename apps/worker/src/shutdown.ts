@@ -29,6 +29,19 @@ export function sleepUnlessStopping(ms: number): Promise<void> {
   });
 }
 
+// A scheduling timeout releases the loop, but the underlying work can still be saving.
+const backgroundWork = new Set<Promise<unknown>>();
+
+export function trackBackgroundWork<T>(work: Promise<T>): Promise<T> {
+  backgroundWork.add(work);
+  return work.finally(() => { backgroundWork.delete(work); });
+}
+
+/** Called once scheduling has stopped, while the heartbeat still holds off the next worker. */
+export async function backgroundWorkFinished(): Promise<void> {
+  await Promise.allSettled(backgroundWork);
+}
+
 export function resetStopForTests(): void {
   controller = new AbortController();
 }

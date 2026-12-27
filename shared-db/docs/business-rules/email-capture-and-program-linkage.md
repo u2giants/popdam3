@@ -1,15 +1,16 @@
 ---
-summary: "Settled rules (Albert, 2026-08-25) on which emails are captured: interim external-participant rule, and program linkage that will override it."
+summary: "Settled rules (Albert) on which emails are captured, how program linkage will override that, and whose meetings go into the CRM."
 kind: living
 status: current
-read-when: changing which emails the capture pipeline stores
+read-when: changing which emails or meetings the capture pipeline stores
 ---
 
 # Email capture and program linkage
 
 **Status:** Settled
 
-Authority: Albert Hazan, 2026-08-25. Both rules below are Settled: rule 1 is the
+Authority: Albert Hazan, 2026-08-25, for email; the meetings section carries its own
+date. Both email rules below are Settled: rule 1 is the
 interim behaviour in force today, and rule 2 is the settled intent that replaces
 it and is not yet implemented.
 
@@ -66,6 +67,22 @@ individual mailboxes. The authority listed above confirms the rule.
 Capturing a salesperson's mailbox is a per-person decision, not automatic on
 hire. A mailbox is captured only when POP intends that person's customer and
 program correspondence to be part of the business record.
+
+## Whose meetings go into the CRM
+
+**Settled (Albert Hazan, December 25, 2026, about 1:01 PM EST, answer to question 132, typed in the Claude chat "Open GitHub issues triage"):**
+
+> "Q132: only Sales (Adam, Jack), Sales assistant (Fabiola), and creative directors (Elizabeth, Maria) meetings get ingested"
+
+He was asked whether every colleague's Fireflies meetings should go into the CRM, including 81 that were missing since April 2026.
+
+- **Goes in:** meetings of Sales (Adam, Jack), the Sales assistant (Fabiola) and the creative directors (Elizabeth, Maria).
+- **Stays out:** every other colleague's meetings, even when the CRM can read them in Fireflies.
+- He chose none of the offered choices, so whether someone from outside POP took part is not the test. The external-participation rule above is about email only.
+
+**Unknown:** whether a meeting counts as one of theirs when they only attended it and another colleague recorded it, whether their older missing meetings are brought in, and what happens when one of these people changes role or a new one joins.
+
+Source record: [popcrm-web#178](https://github.com/u2giants/popcrm-web/issues/178).
 
 ## Related
 

@@ -196,7 +196,7 @@ Files outside project-owned areas that were intentionally modified:
 
 | Task | Files to touch | Files NOT to touch |
 |------|---------------|-------------------|
-| Add/fix admin UI bulk operation | `src/components/settings/diagnostics/`, `apps/worker/src/handlers/`, `apps/worker/src/operation-dispatch.ts`, `supabase/functions/_shared/operation-constants.ts` | — |
+| Add/fix admin UI bulk operation | `src/components/settings/diagnostics/`, `apps/worker/src/handlers/`, `apps/worker/src/operation-dispatch.ts`, `supabase/functions/_shared/operation-policy.js` (steps: `docs/BULK_JOBS.md`) | — |
 | Add/fix edge function route | `supabase/functions/admin-api/index.ts` or `agent-api/index.ts`, `supabase/functions/_shared/admin-handlers/` | `src/integrations/supabase/types.ts` (auto-generated) |
 | DB schema change | Canonical `/worksp/shared-db/supabase/migrations/` via shared-db branch + PR | This repo's `supabase/migrations/`; any existing migration file |
 | Fix style group rebuild | `apps/worker/src/handlers/style-groups.ts`, DB functions in canonical `/worksp/shared-db/supabase/migrations/` | this repo's `supabase/migrations/` |
@@ -335,6 +335,7 @@ Full entries live in [`docs/idiosyncrasies.md`](idiosyncrasies.md) — read the 
 | AI provider keys (Anthropic, OpenAI, OpenRouter, Google, Meta, ScaleDown) | All AI calls (worker, edge, agents via heartbeat) | ONLY the POP Admin Portal sealed store `core.ai_app_provider_key`; no admin_config row, no env var | No | Per selected model — see `docs/runbooks/ai-provider-key-rotation.md` |
 | `WORKER_POLL_INTERVAL_MS` / `AI_BATCH_CONCURRENCY` / `AI_BATCH_SIZE` | Worker tuning knobs | Railway env vars | No | Optional |
 | `WORKER_MAX_CONCURRENT_RUNS` | How many bulk jobs may have a turn at the same time (default 1); see `docs/BULK_JOBS.md`, Lane System | Railway env vars | No | Optional |
+| `WORKER_MAX_CONCURRENT_RUNS_OFF_HOURS` | How many bulk jobs may have a turn at the same time from 10 PM to 5 AM New York time (default: the day limit); see `docs/BULK_JOBS.md`, Lane System | Railway env vars | No | Optional |
 | `SUPABASE_ACCESS_TOKEN` | CI → Supabase CLI for edge-function deploys/types | GitHub secret | No | Yes |
 | `EXTERNAL_SUPABASE_PROJECT_ID` | CI → Supabase CLI target project | GitHub secret | No | Yes |
 | `GHCR_PAT` | GHCR push fallback (frontend) + bridge agent CI | GitHub secret | No | Yes |
