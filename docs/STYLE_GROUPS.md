@@ -158,7 +158,7 @@ The `trg_sync_cover_description_to_style_group` trigger fires when `assets.cover
 | `property_code` | `text NULL` | Property short code |
 | `property_name` | `text NULL` | Property display name |
 | `product_category` | `text NULL` | Top-level product category |
-| `division_code` | `text NULL` | Division code (from ERP) |
+| `division_code` | `text NULL` | Division code (from ERP). Blank when ColdLion does not have the item; never guessed |
 | `division_name` | `text NULL` | Division display name |
 | `mg01_code` through `mg06_code` | `text NULL` | Merchandise group codes (6 tiers) |
 | `mg01_name` through `mg06_name` | `text NULL` | Merchandise group names (6 tiers) |

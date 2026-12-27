@@ -241,6 +241,20 @@ Optional `created_after` (a date) limits the fill to newer files. The worker run
 the last 45 days (`apps/worker/src/handlers/late-licensing.ts`), because artwork often arrives before ColdLion has the
 item. The nightly Style Group rebuild then copies the licensor and property to the group.
 
+`mode: "follow-coldlion"` (with the `after_id` cursor) compares every file that has an item number with its ColdLion item,
+500 at a time, and corrects the division, licensor and property where they differ. ColdLion corrects items after their
+files were read, and intake never looks at an unchanged file again. A blank or unresolved ColdLion answer never replaces a
+value, and an item that ColdLion lists more than once is left alone. When the latest submissions all name another
+Property, licensing is held until licensing decides; such a PDF does not prove ColdLion wrong (owner ruling 6.50).
+Merchandise groups and size are not touched (popcre/shared-db#8444). After the last page it
+corrects the licensor and property of Style Groups themselves where no file of their own names one, because the rebuild
+takes both from the files and would never correct those.
+
+The `admin_config` setting `FILES_FOLLOW_COLDLION` is `{"on": false, "leave_alone": {"<item number>": {"division": "<reason>", "licensing": "<reason>"}}}`; only the parts named for an item are held. Items on
+the list keep what they have; the Style Group rebuild in shared-db skips the same items. Without the list the mode refuses
+to run. `on` adds the division; the licensor and property always follow. The worker runs it once a day (same file, `followColdLion`), goes on within 15 minutes when it had to stop, and never
+beside another worker job, a file scan or between midnight and 5 AM New York time.
+
 ### `backfill-sku-names`
 Old server action that no screen calls; it stops at 10,000 records. The "Backfill SKU Names" button runs the worker job of the same name (`docs/BULK_JOBS.md`). This action is removed once that job is proved live (#2105).
 
