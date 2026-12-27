@@ -3,8 +3,11 @@ import { beforeEach, expect, it, vi } from "vitest";
 const items = vi.hoisted(() => ({ known: new Set<string>() }));
 vi.mock("./coldlion.ts", () => ({
   ColdLionConfigError: class extends Error {},
-  getColdLionItemInfo: async (sku: string) =>
-    sku === "ZZ128DYMM01" ? Promise.reject(new Error("mirror down")) : items.known.has(sku) ? { createdTime: "2026-12-05", divisionCode: "CW001" } : null,
+  getColdLionItemInfo: async (sku: string) => {
+    if (sku === "ZZ128DYMM01") throw new Error("mirror down");
+    if (!items.known.has(sku)) return null;
+    return { createdTime: "2026-12-05", divisionCode: sku === "ZZ0RTWBNE01" ? "" : "CW001" };
+  },
   getMgLookup: async () => ({}),
 }));
 import { parseSku } from "./sku-parser.ts";
@@ -28,6 +31,11 @@ it.each([
     division_name: "POP",
     is_licensed: true,
   });
+});
+
+it("recognizes a historical item without taking its retired division", async () => {
+  items.known.add("ZZ0RTWBNE01");
+  expect(await parseSku("ZZ0RTWBNE01_ART.ai")).toMatchObject({ sku: "ZZ0RTWBNE01", division_code: null, division_name: null });
 });
 
 it("does not read an unknown code or an ordinary word as a SKU", async () => {
