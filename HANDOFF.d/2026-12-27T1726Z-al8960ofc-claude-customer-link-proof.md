@@ -6,11 +6,9 @@ owner: claude/handoff-customer-link-proof
 # HANDOFF: last proof of automatic customer links (2026-12-27T1726Z, al8960ofc/claude)
 
 ## 0. Business decisions only the owner can make
-- BLOCKING: none for the proof.
-- RECOVERABLE: none.
-- NOT PART OF THIS WORK, AND NOBODY IS ON IT: 2,254 older files have a customer link that differs from what their folder resolves to now. Nearly all belong to one retailer that was once grouped under its parent and now has its own record. Recommendation: first check the split read-only against the business rules, then ask the owner to approve one exact correction. Nothing needs an answer before that check.
+None.
 
-Already settled, do not ask again: the owner approved filling the missing links on December 24, 2026, and that is done. Two folder labels were ruled not to be customers, so their 97 style groups stay unlinked.
+Already settled, do not ask again: the owner approved filling the missing links on December 24, 2026, and that is done. Two folder labels were ruled not to be customers, so their 97 style groups stay unlinked. The 2,254 older files whose link differed from their folder were corrected on December 25, 2026, 10:11 to 10:13 AM EST, after the owner's answer to Q138 (A): https://github.com/u2giants/popdam3/issues/2299#issuecomment-8069673685. The rule is in https://github.com/popcre/shared-db/pull/8425. A live recount on December 27 found 0 left. Do not redo it.
 
 ## 1. What this application is
 PopDAM is POP Creations' library of design files, used by staff at https://dam.designflow.app. Code: https://github.com/u2giants/popdam3. Its data is in the company's shared Supabase database (project `qsllyeztdwjgirsysgai`). Changes to that database's structure are made in https://github.com/popcre/shared-db. A "style group" is one product's set of files. Each file and group sits in a folder, and the folder name says which customer it is for.
@@ -82,9 +80,7 @@ where t.created_at > '2026-12-25 03:26:56-05';
 
 Then close both issues. Post no customer names, SKUs or file paths.
 
-Step 2, separate and not started: the 2,254 files in section 0. Read "Not included" in https://github.com/u2giants/popdam3/issues/2299. You will know it worked when the split is confirmed or rejected with evidence and an exact correction is ready for the owner's OK.
-
-Step 3: delete this file once step 1 is closed and step 2 has its own issue. You will know it worked when the file is gone from `main`.
+Step 2: delete this file once step 1 is done. You will know it worked when the file is gone from `main`.
 
 ## 7. Constraints and gotchas
 - Production is read-only for this check. A data correction needs the owner's OK. Structure changes go through https://github.com/popcre/shared-db only.
