@@ -63,11 +63,6 @@ describe("admin sentinel actions report failed writes", () => {
     database(tables()).fail("delete", "pdf_text_samples");
     expect((await call("snooze-ai-sentinel", { asset_ids: ["a"] })).status).toBe(500);
   });
-
-  it("reports a sample request that could not be reset", async () => {
-    database().fail("delete", "admin_config");
-    expect((await call("reset-pdf-text-sample")).status).toBe(500);
-  });
 });
 
 describe("PDF text runs", () => {
@@ -112,14 +107,14 @@ describe("PDF text runs", () => {
 });
 
 describe("PDF samples", () => {
-  const waiting = { status: "pending", requested_at: old, assets: [] };
-
-  it("a waiting request is not closed because the agents could not be read", async () => {
-    const db = database(settings({ PDF_TEXT_SAMPLE_REQUEST: waiting })).fail("select", "agent_registrations");
-    expect((await call("get-pdf-text-samples")).status).toBe(500);
-    expect(db.config("PDF_TEXT_SAMPLE_REQUEST")).toEqual(waiting);
-    db.recover();
-    expect((await call("get-pdf-text-samples")).body.request.status).toBe("error");
+  it("a waiting request keeps waiting, however long no agent takes it", async () => {
+    const db = database({
+      ...settings({}),
+      agent_requests: [{ id: "r1", kind: "PDF_TEXT_SAMPLE", status: "waiting", payload: { mode: "sample", assets: [] }, created_at: old }],
+    });
+    const { body } = await call("get-pdf-text-samples");
+    expect(body.request).toMatchObject({ status: "pending", mode: "sample", requested_at: old, claimed_by_agent_name: null });
+    expect(db.rows("agent_requests")[0].status).toBe("waiting");
   });
 
   it("shows the thumbnails of a long list", async () => {
@@ -153,6 +148,20 @@ describe("invitations and jobs", () => {
     const db = database().fail("select", "admin_config", "BULK_OPERATIONS");
     expect((await call("update-bulk-op", { op_key: "ai-tag", op_state: { status: "queued" } })).status).toBe(500);
     expect(db.writes).toEqual([]);
+  });
+
+  it.each([
+    ["cleanup-mega-group-tags", "ai-tag-all"],
+    ["relink-orphaned-assets", "rich-pdf-extract"],
+    ["erp-enrichment", "backfill-sku-names"],
+  ])("%s can wait in the queue but not start while %s runs (#2515)", async (job, running) => {
+    const db = database(settings({ BULK_OPERATIONS: { [running]: { status: "running" } } }));
+    const saved: unknown[] = [];
+    db.rpcs.update_bulk_operation = (args: unknown) => (saved.push(args), {});
+    expect((await call("update-bulk-op", { op_key: job, op_state: { status: "running" } })).status).toBe(409);
+    expect(saved).toEqual([]);
+    expect((await call("update-bulk-op", { op_key: job, op_state: { status: "queued" } })).status).toBe(200);
+    expect(saved).toHaveLength(1);
   });
 
   it("answers 404 only for a bake-off that does not exist", async () => {

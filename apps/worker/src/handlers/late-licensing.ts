@@ -30,16 +30,19 @@ export async function fillLateLicensing(
   return result;
 }
 
-let lastCheckAt = 0;
-let inFlight = false;
-
-/** Called every loop tick; runs in the background so other jobs never wait for it. */
-export function maybeFillLateLicensing(run: () => Promise<unknown> = () => fillLateLicensing(), now = Date.now()): boolean {
-  if (inFlight || now - lastCheckAt < CHECK_MS) return false;
-  lastCheckAt = now;
-  inFlight = true;
-  void Promise.resolve().then(run)
-    .catch((error) => logger.warn("late-licensing: check failed", { error: error instanceof Error ? error.message : String(error) }))
-    .finally(() => { inFlight = false; });
-  return true;
+/** A check called every loop tick that runs in the background, so other jobs never wait for it. */
+export function backgroundCheck(name: string, everyMs: number, check: () => Promise<unknown>) {
+  let lastCheckAt = 0;
+  let inFlight = false;
+  return (run = check, now = Date.now()): boolean => {
+    if (inFlight || now - lastCheckAt < everyMs) return false;
+    lastCheckAt = now;
+    inFlight = true;
+    void Promise.resolve().then(run)
+      .catch((error) => logger.warn(`${name}: check failed`, { error: error instanceof Error ? error.message : String(error) }))
+      .finally(() => { inFlight = false; });
+    return true;
+  };
 }
+
+export const maybeFillLateLicensing = backgroundCheck("late-licensing", CHECK_MS, () => fillLateLicensing());

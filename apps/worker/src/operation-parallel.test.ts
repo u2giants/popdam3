@@ -89,6 +89,23 @@ test("two unrelated jobs progress at the same time, and the limit holds", async 
   assert.equal(w.ops[EMBED].cursor, 1);
 });
 
+test("when the limit drops, a job too many stops after its saved batch and goes on later", async (t) => {
+  const { w, counts, answer, until } = setup(t, { [CLEANUP]: op(), [EMBED]: op() });
+  await startReadyJob(2);
+  await startReadyJob(2);
+  await startReadyJob(1);
+  assert.deepEqual(active(), [CLEANUP, EMBED], "a batch in progress is not cut short");
+  await answer(CLEANUP);
+  await until(() => !activeJobs().has(CLEANUP), "the first to save steps aside");
+  assert.equal(w.ops[CLEANUP].progress?.groups_processed, 1);
+  assert.equal(w.ops[CLEANUP].status, "running");
+  await answer(EMBED);
+  await until(() => counts[EMBED] === 2, "the other keeps its turn");
+  assert.deepEqual(active(), [EMBED]);
+  await startReadyJob(2);
+  await until(() => counts[CLEANUP] === 2, "it goes on when there is room");
+});
+
 test("with a limit of one, jobs run one after another", async (t) => {
   const { counts, until } = setup(t, { [CLEANUP]: op({ updated_at: iso(-2_000) }), [EMBED]: op() });
   await startReadyJob(1);
@@ -98,9 +115,22 @@ test("with a limit of one, jobs run one after another", async (t) => {
   assert.equal(counts[EMBED], 0);
 });
 
-for (const [why, first, second] of [["in the same lane", CLEANUP, RELINK], ["that conflicts", TAG, REPROCESS]] as const) {
+const SINGLE = "ai-tag-single-11111111-1111-4111-8111-111111111111";
+const DELETES_NEW_TAGS = [TAG, "ai-tag-untagged", "ai-tag-new", "ai-tag-groups", "ai-tag-parallel", SINGLE]
+  .flatMap((tagging) => [["that would lose new tags", CLEANUP, tagging], ["that would lose new tags", tagging, CLEANUP]] as const);
+
+for (const [why, first, second] of [
+  ["in the same lane", CLEANUP, RELINK],
+  ["that conflicts", TAG, REPROCESS],
+  ...DELETES_NEW_TAGS,
+  ["that would save a PDF result without its group", PDF, RELINK],
+  ["that would save a PDF result without its group", RELINK, PDF],
+  ...["erp-enrichment", REPROCESS, "backfill-sku-names"].flatMap((job) => [
+    ["that writes the same group fields", "rebuild-style-groups", job], ["that writes the same group fields", job, "rebuild-style-groups"],
+  ] as const),
+] as const) {
   for (const status of ["running", "queued", "interrupted"] as const) {
-    test(`a job (${status}) ${why} is not started beside an active one, nor called stuck`, async (t) => {
+    test(`${second} (${status}), a job ${why}, is not started beside ${first}, nor called stuck`, async (t) => {
       const { w } = setup(t, {
         [first]: op(),
         [second]: op({ status, updated_at: iso(-20 * 60_000), ...(status === "interrupted" ? { interruption_reason_code: "gateway_timeout" } : {}) }),

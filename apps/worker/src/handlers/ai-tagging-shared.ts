@@ -1,3 +1,4 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { CentralAiKeyUnavailableError } from "../shared-ai-config.js";
 import { isMetaDirectModel, isTerminalMetaModelApiError, MetaModelApiError, metaChatCompletion } from "../meta-model-api.js";
 import {
@@ -33,6 +34,17 @@ import {
 import { ASSET_TAG_CATEGORIES, normalizeMetadataTag } from "../tagging-metadata-policy.js";
 import { canonicalItems } from "../canonical-erp-items.js";
 import { displayCharacterName } from "./tag-finish.js";
+
+/**
+ * `dam` is not a schema that the worker's connection can read, so the generated
+ * description leaves it out and this read always fails (issue #2474). These are
+ * only the columns it asks for.
+ */
+type DamDescriptions = SupabaseClient<{ dam: {
+  Tables: { sku_human_description: { Row: { sku: string; description: string | null }; Insert: never; Update: never; Relationships: [] } };
+  Views: Record<never, never>;
+  Functions: Record<never, never>;
+} }, "dam">;
 
 const THUMBNAIL_FETCH_TIMEOUT_MS = 20_000;
 /** A file's structured-output ladder starts no new step after this long. */
@@ -521,11 +533,12 @@ export async function buildImageTaggingPrompt(asset: TaggingPromptAsset, options
   // large licensor whose property has no links, the model gets no characters:
   // a broad list let it attach Spider-Man to spider webs, Deadpool, etc.
   if (!scope.unlicensed && scope.property_id) {
+    const propertyId = scope.property_id;
     const { data: links, error: linksError } = await cachedCharacterQuery(`property:${scope.property_id}:associations`, () => client
       .schema("core")
       .from("property_character_associations")
       .select("character:character_id(id, name, status)")
-      .eq("property_id", scope.property_id)
+      .eq("property_id", propertyId)
       .eq("is_current", true));
     checkedCharacterRead(linksError, links);
     characters = ((links ?? []) as unknown as { character: { id: string; name: string } | null }[])
@@ -536,7 +549,7 @@ export async function buildImageTaggingPrompt(asset: TaggingPromptAsset, options
       .schema("core")
       .from("property_character_source_edge")
       .select("character:character_id(id, name, status)")
-      .eq("property_id", scope.property_id)
+      .eq("property_id", propertyId)
       .eq("evidence_kind", "co_occurrence")
       .eq("is_current", true));
     checkedCharacterRead(edgesError, edges);
@@ -549,11 +562,12 @@ export async function buildImageTaggingPrompt(asset: TaggingPromptAsset, options
     }
   }
   if (!scope.unlicensed && characters.length === 0 && scope.licensor_id) {
+    const licensorId = scope.licensor_id;
     const { data: licensorChars, error: licensorError } = await cachedCharacterQuery(`licensor:${scope.licensor_id}:characters`, () => client
       .schema("core")
       .from("character")
       .select("id, name, status")
-      .eq("licensor_id", scope.licensor_id)
+      .eq("licensor_id", licensorId)
       .order("name")
       .limit(LICENSOR_CHARACTER_LIST_LIMIT + 1));
     checkedCharacterRead(licensorError, licensorChars);
@@ -590,7 +604,7 @@ export async function buildImageTaggingPrompt(asset: TaggingPromptAsset, options
     const erpItem = erpRows?.length === 1 ? erpRows[0] : null;
     erpDescription = erpItem?.item_description ?? null;
 
-    const { data: humanDescription, error: humanDescriptionError } = await client
+    const { data: humanDescription, error: humanDescriptionError } = await (client as unknown as DamDescriptions)
       .schema("dam")
       .from("sku_human_description")
       .select("description")

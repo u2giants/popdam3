@@ -150,6 +150,18 @@ describe("useConfigSave", () => {
     expect(saves()).toEqual([{ NAS_HOST_PATH: "t1" }, { NAS_HOST_PATH: "t2" }]);
   });
 
+  it("keeps the draft mounted when a refusal is followed by a failed reload", async () => {
+    call.mockResolvedValue(at("t1"));
+    const { config, form } = await openForm(true);
+    const generation = config().generation;
+    call.mockRejectedValueOnce(new Error("[409] changed")).mockRejectedValueOnce(new Error("[502] down"));
+    await act(async () => {
+      await expect(form.result.current({ NAS_HOST_PATH: "/mine" })).rejects.toThrow("Could not reload the current values");
+    });
+    expect(config().generation).toBe(generation);
+    expect(config().updatedAt("NAS_HOST_PATH")).toBe("t1");
+  });
+
   it("reloads and restarts the form on a refusal, but not on another error", async () => {
     call.mockResolvedValue(at("t1"));
     const { config, form } = await openForm(false);

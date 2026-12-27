@@ -53,14 +53,14 @@ const SCREENS: SettingsScreen[] = [
     what: "the DigitalOcean Spaces settings",
     buttons: [/Save Spaces Config/, /^Show$/, /^Hide$/],
     stored: {
-      SPACES_CONFIG: { bucket: "stored-bucket", region: "ams3", endpoint: "https://ams3.example.test", public_base_url: "https://files.example.test" },
+      SPACES_CONFIG: { bucket_name: "stored-bucket", region: "ams3", endpoint: "https://ams3.example.test", public_base_url: "https://files.example.test" },
     },
     save: () => {
       fireEvent.change(screen.getByPlaceholderText("popdam"), { target: { value: "new-bucket" } });
       fireEvent.click(screen.getByRole("button", { name: /Save Spaces Config/ }));
     },
     sent: {
-      SPACES_CONFIG: { bucket: "new-bucket", region: "ams3", endpoint: "https://ams3.example.test", public_base_url: "https://files.example.test" },
+      SPACES_CONFIG: { bucket_name: "new-bucket", region: "ams3", endpoint: "https://ams3.example.test", public_base_url: "https://files.example.test" },
     },
   },
   {

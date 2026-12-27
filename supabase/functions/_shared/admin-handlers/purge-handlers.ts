@@ -5,7 +5,7 @@
 import { refreshStyleGroupCounts } from "../style-group-counts-refresh.ts";
 import { err, json } from "../http.ts";
 import { countOrThrow } from "../db-result.ts";
-import { serviceClient } from "../service-client.ts";
+import { typedServiceClient as serviceClient } from "../typed-client.ts";
 import { partitionStyleGroupsByOccupancy } from "../style-group-occupancy.ts";
 
 export async function handlePurgeOldAssets(body: Record<string, unknown>) {

@@ -62,12 +62,12 @@ export function LiveProgressPanel({ request, agentStatuses, targetAgentType }: {
               {!anyTargetOnline && targetAgents.length > 0 && (
                 <p className="text-xs text-destructive">
                   ⚠ Target agent{targetAgents.length > 1 ? "s" : ""} ({targetAgents.map((a) => a.name).join(", ")}) {targetAgents.length > 1 ? "are" : "is"} OFFLINE.
-                  {" "}Request will auto-timeout at 3 minutes.
+                  {" "}The request waits until it is back.
                 </p>
               )}
               {targetAgents.length === 0 && (
                 <p className="text-xs text-destructive">
-                  ⚠ No {targetAgentType} agents registered. This request cannot be claimed. Will auto-timeout at 3 minutes.
+                  ⚠ No {targetAgentType} agents registered. The request waits until there is one.
                 </p>
               )}
             </div>
