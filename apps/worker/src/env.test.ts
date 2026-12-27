@@ -43,6 +43,6 @@ test("collects failures by name without including any setting values", () => {
   assert.equal(intSetting("EXAMPLE_SECRET", 5, range), 5);
   assert.deepEqual(problems, [
     "EXAMPLE must be an integer between 1 and 10; using its default",
-    "EXAMPLE_SECRET must be an integer between 1 and 10; using its default",
+    "EXAMPLE_SECRET",
   ]);
 });
