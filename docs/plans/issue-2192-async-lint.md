@@ -13,7 +13,7 @@ Handoff: [HANDOFF.d/2026-12-24T2324Z-al8960ofc-claude-best-practices-plans.md](.
 
 Impact rank: **10 of 11** in the best-practices review. Severity: **Low**. No tool notices when code forgets to handle a failed background step. A few such slips can already tell people "copied" or save a bad download when the real thing did not happen.
 
-Written December 24, 2026 by Claude from the December 24, 2026 best-practices review. Plan only; nothing has been changed. Code references are to `main` at `4af2d58d9`. Line numbers drift, so find the named function first.
+Written December 24, 2026 from the best-practices review of `main` at `4af2d58d9`. The STATUS table records progress. The December 27 recheck at `294fa5b1b` found that the old PopSG agent tab was gone. The current Settings copy control also reported success after falling back to a manual prompt, so step 1 covers that control and keeps its prompt.
 
 ## STATUS
 
@@ -21,7 +21,7 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Fix the slips people can see | ⬜ open | helper-ok | none yet |
+| 1 | Fix the slips people can see | 🟨 verified locally | helper-ok | Clipboard rejection and success on Downloads and Setup, rejected installer response with no download, normal installer, and sign-in regression tests passed. |
 | 2 | Turn on the rules | ⬜ open | lead-only | none yet |
 | 3 | Clear the findings that matter | ⬜ open | lead-only | none yet |
 | 4 | Prove it live | ⬜ open | lead-only | none yet |
@@ -63,7 +63,7 @@ On December 24, 2026 the owner asked for a review of this repository against cur
 - **Sign-in check with no failure handler:** `src/hooks/useAuth.tsx:38` and `src/pages/ResetPasswordPage.tsx:31` call `auth.getSession()`.
 - **Windows agent:** `applyCloudConfig(response)` is called without waiting (`src/index.ts:474`, `:930`). **Worker:** `shared-ai-config.ts:252`.
 - Outdated features in use: two `Buffer.slice` calls, and one in `PopAdminEmbed.tsx:82`.
-- Nothing for this plan is started. The trial settings were not kept.
+- The trial lint settings were not kept. See STATUS for the current implementation.
 
 ## 6. Findings and root cause
 

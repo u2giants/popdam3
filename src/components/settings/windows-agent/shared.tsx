@@ -1,18 +1,21 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Copy, Check } from "lucide-react";
+import { copyText } from "@/lib/copy-text";
 
 // ── Copy Button ─────────────────────────────────────────────────────
 
 export function CopyBtn({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
-  const copy = () => {
-    navigator.clipboard.writeText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
+  const copy = async () => {
+    setCopied(false);
+    if (await copyText(text)) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    }
   };
   return (
-    <Button variant="ghost" size="icon" className="h-6 w-6 shrink-0" onClick={copy}>
+    <Button variant="ghost" size="icon" className="h-6 w-6 shrink-0" aria-label="Copy" onClick={copy}>
       {copied ? <Check className="h-3 w-3 text-[hsl(var(--success))]" /> : <Copy className="h-3 w-3" />}
     </Button>
   );

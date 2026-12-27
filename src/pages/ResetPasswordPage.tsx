@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { externalSupabase } from "@/lib/external-supabase";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,24 +15,42 @@ export default function ResetPasswordPage() {
   const [confirm, setConfirm] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [ready, setReady] = useState(false);
+  const [verification, setVerification] = useState<"checking" | "ready" | "unavailable">("checking");
 
   // Supabase fires PASSWORD_RECOVERY when it detects a recovery token in the URL hash.
   // We wait for that event before showing the form so we know the session is valid.
   useEffect(() => {
+    let active = true;
     const { data: { subscription } } = externalSupabase.auth.onAuthStateChange((event) => {
-      if (event === "PASSWORD_RECOVERY") {
-        setReady(true);
+      if (active && event === "PASSWORD_RECOVERY") {
+        setVerification("ready");
       }
     });
 
     // Also handle the case where the session is already established
     // (e.g. user refreshed the page after the hash was consumed)
-    externalSupabase.auth.getSession().then(({ data: { session } }) => {
-      if (session) setReady(true);
-    });
+    const markUnavailable = () => {
+      if (active) setVerification((previous) => previous === "ready" ? previous : "unavailable");
+    };
+    const checkSession = async () => {
+      try {
+        const { data, error } = await externalSupabase.auth.getSession();
+        if (active && !error && data.session) {
+          setVerification("ready");
+        } else {
+          markUnavailable();
+        }
+      } catch {
+        markUnavailable();
+      }
+    };
+    // The check handles lookup failures and preserves a verified recovery event.
+    void checkSession();
 
-    return () => subscription.unsubscribe();
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -74,14 +92,23 @@ export default function ResetPasswordPage() {
           <CardHeader className="space-y-1 pb-4">
             <CardTitle className="text-xl">Set new password</CardTitle>
             <CardDescription>
-              {ready ? "Choose a new password for your account." : "Verifying your reset link…"}
+              {verification === "ready" && "Choose a new password for your account."}
+              {verification === "checking" && "Verifying your reset link…"}
             </CardDescription>
           </CardHeader>
           <CardContent>
-            {!ready ? (
+            {verification === "checking" ? (
               <div className="flex justify-center py-4">
                 <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
               </div>
+            ) : verification === "unavailable" ? (
+              <Alert variant="destructive">
+                <AlertCircle className="h-4 w-4" />
+                <AlertDescription>
+                  Could not verify your reset link. Reopen it or{" "}
+                  <Link to="/login" className="underline">return to sign in</Link> to request a new one.
+                </AlertDescription>
+              </Alert>
             ) : (
               <form onSubmit={handleSubmit} className="space-y-3">
                 <div className="space-y-1.5">
