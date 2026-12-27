@@ -6,7 +6,7 @@ owner: claude/71adc684 (coordinator chat, closed; the next coordinator owns this
 
 # Maintainability fixes: coordinator handoff, nine of ten closed, one fix and seven suggested tasks not started
 
-Written December 27, 2026 by the coordinator chat "2. Code Quality & Maintainability FIX - PopDAM", when Albert closed it and asked that all suggested tasks and everything else open go in here. All times are EST (New York). Facts were checked December 27, 2026, 4:00 to 4:15 PM, against `main` at [55409abc](https://github.com/u2giants/popdam3/commit/55409abcf).
+Written December 27, 2026 by the coordinator chat "2. Code Quality & Maintainability FIX - PopDAM", when Albert closed it and asked that all suggested tasks and everything else open go in here. All times are EST (New York). Facts were checked that day at about 4:00 PM against `main` at [55409abc](https://github.com/u2giants/popdam3/commit/55409abcf).
 
 It replaces the state and order in the [first handoff of December 24](https://github.com/u2giants/popdam3/blob/main/HANDOFF.d/2026-12-24T1751Z-916-alien-claude-maintainability-plans.md), which still says "none started". Task 13 says when both files go.
 
