@@ -17,7 +17,7 @@ Written December 24, 2026 by Claude from the December 24, 2026 best-practices re
 
 ## STATUS
 
-A fresh session starts at the first open row.
+A fresh session starts at the first open row and reads the [handoff of December 27, 2026](../../HANDOFF.d/2026-12-27T1535Z-al8960ofc-claude-text-search-health.md).
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
@@ -27,6 +27,7 @@ A fresh session starts at the first open row.
 | 4 | Raise an alarm when search is down | ✅ done | helper-ok | 2231 (ffab6307) and 2245 (1aa0325e); scheduled run 51704259493 and release-started run 51711425918 passed. The failing case is proven by tests |
 | 5 | Find out why some searches fail | ⬜ open: count the logged reasons on December 31, 2026, by 7:50 PM EST | lead-only | early finding: timeouts, inferred from timing. Logs are kept 7 days; the query is on the issue |
 | 6 | Prove it live | ✅ done | lead-only | live proof comment on the issue, December 24, 2026 |
+| 7 | Notice searches that are too slow (2670) | ⬜ open: the outage email change waits for Albert's go-ahead; the overnight proof is not done | lead-only | 2672 (75f985ef), the service checks itself every minute, live December 27, 2026. Email change: u2giants/ansible pull request 53, not merged |
 
 - [ ] live proof
 
