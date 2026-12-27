@@ -176,6 +176,12 @@ A change here alters the Windows agent's runtime fingerprint, so that release re
 
 **Folder and junk-file names** are all in `supabase/functions/_shared/path-rules.json`. It has separate sections because the programs grew apart over time, not by a decision: for example the agents scan a folder named `TEMP` and the server then refuses its files, while the agents skip `_old` and the server would accept it. `path-rules-contract.test.ts` records every such answer. Moving a name between sections adds or hides files, so it is a business choice.
 
+The junk files count of a scan (rejected_junk_file) adds two things: files refused by the shared folder and file rules, and .ai files the bridge has already found unusable (on the ignore list, with a PDF beside them, or saved without PDF content). To compare the rules between two scans, use files found, less files checked, wrong type and .ai files with a PDF beside them.
+
+Evidence: apps/bridge-agent/src/index.ts
+
+<!-- kb-decision {"id":"popdam3.issue-2061-junk-count-what-the-junk-files-count-of-a-scan-contains","kind":"incident","scope":"issue-2061-junk-count","authority":"application","date":"2026-12-26","status":"settled","source":"docs/KNOWN_QUIRKS.md#10-generated-copies-of-shared-rules","terms":["rejected_junk_file","junk files","scan counters","path rules"],"bindings":[],"includes":["The junk files count of a scan (rejected_junk_file) adds two things: files refused by the shared folder and file rules, and .ai files the bridge has already found unusable (on the ignore list, with a PDF beside them, or saved without PDF content). To compare the rules between two scans, use files found, less files checked, wrong type and .ai files with a PDF beside them."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ---
 
 ## 11. `Record<string, unknown>` Instead of Proper Types
