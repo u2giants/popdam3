@@ -5,7 +5,7 @@ import { type DbWriteResult, writeWithRetry } from "./sg-render-completion.ts";
 
 // Execute the actual route against an in-memory Supabase query interface.
 const source = readFileSync(new URL("../agent-api/index.ts", import.meta.url), "utf8");
-const route = source.slice(source.indexOf("const ALLOWED_UPDATE_FIELDS"), source.indexOf("// ── Route: move-asset"));
+const route = source.slice(source.indexOf("const ALLOWED_UPDATE_FIELDS"), source.indexOf("// ── Route: scan-progress"));
 const compiled = ts.transpileModule(route, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
 async function run(
   results: Array<DbWriteResult | Error>,

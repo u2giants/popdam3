@@ -36,7 +36,7 @@ Saves one or more admin config values.
 | Field | Type | Notes |
 |-------|------|-------|
 | `entries` | `Record<string, unknown>` | Key/value pairs to set |
-| `expected_updated_at` | `Record<string, string \| null>` | Optional. For each key, the `updated_at` that `get-config` returned, or `null` if it was not set. If any differs now, nothing is saved and the answer is 409, unless that setting already holds exactly the value being sent (the web app resends a save whose answer was lost). Without this field the save is not checked. |
+| `expected_updated_at` | `Record<string, string \| null>` | Optional. If provided, include every saved key with the `updated_at` that `get-config` returned, or `null` if it was not set. Empty or incomplete maps return 400. Any timestamp mismatch returns 409 and saves nothing, even if the value matches. Without this field the save is not checked. |
 
 Returns: `{ ok: true }`.
 
@@ -242,7 +242,7 @@ the last 45 days (`apps/worker/src/handlers/late-licensing.ts`), because artwork
 item. The nightly Style Group rebuild then copies the licensor and property to the group.
 
 ### `backfill-sku-names`
-Fills in licensor/property code names from lookup tables for assets and style_groups. Processes 500 records per iteration, maximum 10,000 total.
+Old server action that no screen calls; it stops at 10,000 records. The "Backfill SKU Names" button runs the worker job of the same name (`docs/BULK_JOBS.md`). This action is removed once that job is proved live (#2105).
 
 ### `get-filter-options`
 Returns all available filter facets (licensors, properties, workflow_status values, etc.) for the library UI filter sidebar. No body parameters.

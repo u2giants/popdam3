@@ -267,6 +267,20 @@ Evidence: docs/business-rules/product-development-workflow.md#late-samples
 
 <!-- kb-decision {"id":"shared-db.late-samples-late-samples","kind":"incident","scope":"late-samples","authority":"owner","date":"2026-12-24","status":"settled","source":"docs/business-rules/product-development-workflow.md#late-samples","terms":["late sample","sample delay","design files sent late"],"bindings":[],"includes":["A late sample is a process failure, not a one-time allowance: The Oracle finds which step took too long (factory, licensor approval, or design files) and reports the pattern."],"excludes":[],"exception_to":[],"supersedes":[]} -->
 
+## The factory for a sample
+
+**Status: Settled. Authority: Albert Hazan, typed in chat, 2026-12-25 (EST).** He was asked
+whether the person who types the sample request date in Master Data may also pick the factory
+(Q145). His words:
+
+> "'Sample Vendor' = Factory from albert. I (albert) choose this."
+
+- The **Sample Vendor** column in Master Data is the **factory**.
+- **Albert Hazan chooses it.** The person who types the sample request date does not, and
+  neither does Oracle.
+- A factory name that Oracle reads in an email is evidence of where a sample was made. It is
+  not the choice, and must be marked as read from email.
+
 ## Proposed rules awaiting confirmation
 
 The historical PM/PIM plan describes detailed POP and Spruce transitions,

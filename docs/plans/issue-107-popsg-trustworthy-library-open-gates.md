@@ -1,7 +1,7 @@
 ---
-summary: Issue #107 plan: PopSG complete trustworthy searchable library — gates 7–10, all complete December 24, 2026.
+summary: Issue #107 plan: PopSG complete trustworthy searchable library — gates 7–10, acceptance evidence pending (#2397).
 kind: plan
-status: done
+status: open
 read-when: implementing or planning issue work for issue-107
 ---
 
@@ -25,13 +25,13 @@ Parent plan: [plan_popsg_production_readiness.md](../../plan_popsg_production_re
 | 8b. Second-slice filters (modified-date, content availability) wired in the UI | ⏹ outside current scope | The November 4 scope on the issue keeps steps 7, 9 and 10. The database supports these filters; the page does not offer them. |
 | 8c. Semantic half (depends on #706) | ✅ complete | #706 closed November 6 |
 | 9a. Changed-night proof from the 8 consecutive ordinary crawls | ✅ complete | 35 crawls in a row completed, November 20 to December 23. [acceptance-2026-12-24.json](../../verification/popsg-readiness/acceptance-2026-12-24.json) |
-| 9b. Same-window NAS/DB comparison with explained-difference ledger | ✅ complete | 0 unexplained differences. [acceptance-2026-12-24.json](../../verification/popsg-readiness/acceptance-2026-12-24.json) |
-| 9c. Signed-in role/filter/page journeys, desktop + mobile, both modes | ✅ complete | Desktop and phone checks pass; three faults found and fixed (PRs #2082, #2304). A staff role was checked at the database only. [final-acceptance.md](../../verification/popsg-readiness/final-acceptance.md) |
+| 9b. Same-window NAS/DB comparison with explained-difference ledger | Open | The private ledger reference and SHA-256 are missing. [final-acceptance.md](../../verification/popsg-readiness/final-acceptance.md) |
+| 9c. Signed-in role/filter/page journeys, desktop + mobile, both modes | Open | Staff browser checks and filename, path, tag and known PDF text searches are unverified. [final-acceptance.md](../../verification/popsg-readiness/final-acceptance.md) |
 | 9c2. Observation, keyword rollback, saved-data freshness | ✅ complete | The December 24 crawl added 632 files, all 165 expected files among them; totals refreshed afterwards. [final-acceptance.md](../../verification/popsg-readiness/final-acceptance.md) |
-| 9d. `verification/popsg-readiness/final-acceptance.md` | ✅ complete | [final-acceptance.md](../../verification/popsg-readiness/final-acceptance.md) |
-| 10. Docs, STATUS, close #107, retire handoffs | ✅ complete | This change; #107 closed with it. |
+| 9d. `verification/popsg-readiness/final-acceptance.md` | Open | Missing large-drop simulation, Edge deployment and Railway worker identifiers, and evidence from 9b and 9c. [final-acceptance.md](../../verification/popsg-readiness/final-acceptance.md) |
+| 10. Docs, STATUS, close #107, retire handoffs | Open | #107 closed before acceptance was fully documented. Track outstanding proof in #2397. |
 
-**Where a fresh session starts:** nothing is left in this plan.
+**Resume with the open evidence checks in step 9.**
 
 ---
 

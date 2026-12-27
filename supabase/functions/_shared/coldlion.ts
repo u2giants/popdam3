@@ -4,7 +4,8 @@
  * coldlion.merch_group_detail and items in plm.item (source_system 'coldlion').
  */
 
-import { createClient, type SupabaseClient } from "./supabase-js.ts";
+import { createClient } from "./supabase-js.ts";
+import type { Database, TypedClient } from "./typed-client.ts";
 
 const COMPANY = "EDGEHOME";
 
@@ -21,16 +22,16 @@ export class ColdLionConfigError extends Error {
   }
 }
 
-let _db: SupabaseClient | null = null;
+let _db: TypedClient | null = null;
 
-function mirrorDb(): SupabaseClient {
+function mirrorDb(): TypedClient {
   if (_db) return _db;
   const url = Deno.env.get("SUPABASE_URL");
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!url || !serviceKey) {
     throw new ColdLionConfigError("SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is not set");
   }
-  _db = createClient(url, serviceKey);
+  _db = createClient<Database>(url, serviceKey);
   return _db;
 }
 

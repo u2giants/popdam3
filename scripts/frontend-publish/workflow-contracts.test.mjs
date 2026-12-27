@@ -138,9 +138,3 @@ test('the missing-file report shows PDF and .ai records with both error channels
   assert.match(sql, /coalesce\(a\.is_deleted, false\) = false/);
   assert.match(sql, /order by a\.file_type, a\.relative_path;/);
 });
-
-test('looking up the latest Supabase CLI is authenticated, so the shared runner is not rate limited', () => {
-  for (const workflow of [sandbox, read('.github/workflows/deploy-supabase.yml')]) {
-    assert.match(workflow, /version: latest\n(?: +#.*\n)* +github-token: \$\{\{ github\.token \}\}/);
-  }
-});

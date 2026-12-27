@@ -5,25 +5,27 @@ const MAX_TEXT = 2_000;
 
 const reported = new Set<string>();
 
-function describe(error: unknown): { message: string; stack: string } {
-  if (error instanceof Error) return { message: `${error.name}: ${error.message}`, stack: error.stack ?? "" };
-  // Database errors are plain objects. Take only the message: the rest can hold row contents.
-  const message = (error as { message?: unknown } | null | undefined)?.message;
-  return { message: typeof message === "string" ? message : "A value that is not an error was thrown", stack: "" };
+// Error text, custom names and even the first stack line can repeat private input.
+const errorTypes = new Set(["TypeError", "RangeError", "ReferenceError", "SyntaxError", "URIError", "PageLoadError"]);
+
+function safeStack(stack: string): string {
+  // Keep source coordinates only, never function names, URLs or the exception text.
+  return stack.split("\n").flatMap((line) => {
+    const frame = line.match(/\.m?js:(\d{1,9}):(\d{1,9})\)?$/);
+    return frame ? ["at " + frame[1] + ":" + frame[2]] : [];
+  }).join("\n").slice(0, MAX_TEXT);
 }
 
-/**
- * Sends a website error to the server's log (#2185): the message, the stack, the
- * page path without its query, and the build. The server masks personal data.
- * A failed report is ignored on purpose: reporting must never cause an error.
- */
+/** Report a category and source locations. Reporting must never cause an error. */
 export async function reportError(error: unknown): Promise<void> {
   try {
-    const { message, stack } = describe(error);
+    const text = (error as { message?: unknown } | null)?.message;
+    const message = typeof text === "string" ? text : "";
+    const name = error instanceof Error ? error.name : "Error";
     // A harmless browser notice that grids trigger while resizing.
     if (message.includes("ResizeObserver loop")) return;
     const path = window.location.pathname;
-    const key = `${path} ${message}`;
+    const key = `${path} ${name} ${message}`;
     if (reported.size >= MAX_REPORTS_PER_PAGE_LOAD || reported.has(key)) return;
     reported.add(key);
     // The server accepts signed-in people only.
@@ -31,8 +33,8 @@ export async function reportError(error: unknown): Promise<void> {
     if (!data.session) return;
     await externalSupabase.functions.invoke("report-client-error", {
       body: {
-        message: message.slice(0, MAX_TEXT),
-        stack: stack.slice(0, MAX_TEXT),
+        message: errorTypes.has(name) ? name : "Error",
+        stack: error instanceof Error ? safeStack(error.stack ?? "") : "",
         path: path.slice(0, 200),
         commit: __APP_COMMIT__,
       },

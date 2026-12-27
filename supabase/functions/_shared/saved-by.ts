@@ -11,9 +11,9 @@
  */
 
 import { rowOrThrow } from "./db-result.ts";
+import type { TypedClient } from "./typed-client.ts";
 
-// deno-lint-ignore no-explicit-any
-type Db = any;
+type Db = TypedClient;
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
 export interface VersionIn {

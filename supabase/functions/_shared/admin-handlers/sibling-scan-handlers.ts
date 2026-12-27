@@ -5,7 +5,7 @@
 import { refreshStyleGroupCounts } from "../style-group-counts-refresh.ts";
 import { err, json } from "../http.ts";
 import { okOrThrow, rowOrThrow } from "../db-result.ts";
-import { serviceClient } from "../service-client.ts";
+import { type Database, typedServiceClient as serviceClient } from "../typed-client.ts";
 import { hasParentSegment, isAllowedThumbnailUrl, requireString } from "../validators.ts";
 
 const SIBLING_SCAN_CACHE_TTL_MS = 10 * 60 * 1000;
@@ -319,9 +319,10 @@ export async function handleIngestSiblingImages(body: Record<string, unknown>, u
     .eq("value->>folder_path", folderPath).eq("value->>status", "completed")
     .order("updated_at", { ascending: false }).limit(1).maybeSingle();
   if (scanError) return err(scanError.message, 500);
-  if (!Array.isArray(scan?.value?.images)) return err("Scan this folder first");
+  const scannedImages = (scan?.value as { images?: unknown } | null | undefined)?.images;
+  if (!Array.isArray(scannedImages)) return err("Scan this folder first");
   const scanned = new Map<string, Record<string, unknown>>();
-  for (const file of scan.value.images) {
+  for (const file of scannedImages) {
     if (typeof file?.relative_path === "string" && file.relative_path.startsWith(folderPath + "/")) {
       scanned.set(file.relative_path, file);
     }
@@ -378,7 +379,7 @@ export async function handleIngestSiblingImages(body: Record<string, unknown>, u
 
     // Determine file_type from extension
     const ext = filename.split(".").pop()?.toLowerCase() ?? "";
-    const extMap: Record<string, string> = { psd: "psd", ai: "ai", jpg: "jpg", jpeg: "jpg", png: "png", pdf: "pdf" };
+    const extMap: Record<string, Database["public"]["Enums"]["file_type"]> = { psd: "psd", ai: "ai", jpg: "jpg", jpeg: "jpg", png: "png", pdf: "pdf" };
     const fileType = extMap[ext] ?? "jpg";
 
     const { data: inserted, error: insertErr } = await db

@@ -5,6 +5,8 @@
  * Node/Vitest (complete-checkin.test.ts) can import and execute it directly.
  */
 
+import type { Database, TypedClient } from "../_shared/typed-client.ts";
+
 export const VERIFY_FLAG_MS = 30 * 60 * 1000; // T1: 30 minutes
 export const VERIFY_RESOLVE_MS = 2 * 60 * 60 * 1000; // T2: 2 hours
 
@@ -12,32 +14,19 @@ export interface DbError {
   message: string;
 }
 
-/** The checkout this route reads; must match the columns it selects. */
-export interface CompleteCheckinRead {
-  data: {
-    id: string;
-    asset_id: string;
-    status: string;
-    source_hash: string | null;
-    checkin_hash: string | null;
-  } | null;
-  error: DbError | null;
-}
-
 export interface CompleteCheckinUpdateChain {
   eq(column: string, value: unknown): PromiseLike<{ error: DbError | null }>;
 }
 
+/** The smallest stand-in a test needs. The route itself uses the real client's types. */
 export interface CompleteCheckinDb {
   from(table: string): {
-    // The real client's filter type is too deep for the compiler to compare here,
-    // so the result is typed where it is read (CompleteCheckinRead).
     select(columns: string): any;
     update(patch: Record<string, unknown>): CompleteCheckinUpdateChain;
   };
 }
 
-export interface CompleteCheckinDeps<TDb extends CompleteCheckinDb = CompleteCheckinDb> {
+export interface CompleteCheckinDeps<TDb = CompleteCheckinDb> {
   requireDamCaller: (req: Request) => Promise<{ userId: string } | Response>;
   serviceClient: () => TDb;
   isCheckinVerificationEnabled: (db: TDb) => Promise<boolean>;
@@ -59,7 +48,7 @@ function defaultErr(message: string, status = 400): Response {
   return defaultJson({ ok: false, error: message }, status);
 }
 
-export function makeCompleteCheckin<TDb extends CompleteCheckinDb = CompleteCheckinDb>(
+export function makeCompleteCheckin<TDb = CompleteCheckinDb>(
   deps: CompleteCheckinDeps<TDb>,
 ): (req: Request) => Promise<Response> {
   const {
@@ -91,9 +80,10 @@ export function makeCompleteCheckin<TDb extends CompleteCheckinDb = CompleteChec
     } = body;
     if (!checkout_id) return err("checkout_id required");
 
-    const db = serviceClient();
+    const callerDb = serviceClient();
+    const db = callerDb as unknown as TypedClient;
 
-    const { data: checkout, error: loadErr }: CompleteCheckinRead = await db
+    const { data: checkout, error: loadErr } = await db
       .from("asset_checkouts")
       .select("id, asset_id, status, source_hash, checkin_hash")
       .eq("id", checkout_id)
@@ -117,7 +107,7 @@ export function makeCompleteCheckin<TDb extends CompleteCheckinDb = CompleteChec
       return err(`Checkout is in status '${checkout.status}', cannot complete`, 409);
     }
 
-    const useVerification = source_provider === "seafile" && await isCheckinVerificationEnabled(db);
+    const useVerification = source_provider === "seafile" && await isCheckinVerificationEnabled(callerDb);
 
     const nowMs = now();
     const nowIso = new Date(nowMs).toISOString();
@@ -162,7 +152,7 @@ export function makeCompleteCheckin<TDb extends CompleteCheckinDb = CompleteChec
     // Writing the asset before releasing the checkout means a failure here leaves
     // the checkout in a retryable status; the helper keeps its job and retries.
     if (final_quick_hash || final_size) {
-      const assetUpdate: Record<string, unknown> = { updated_at: nowIso };
+      const assetUpdate: Database["public"]["Tables"]["assets"]["Update"] = { updated_at: nowIso };
       if (final_quick_hash) assetUpdate.quick_hash = final_quick_hash;
       if (final_size) assetUpdate.file_size = final_size;
       const { error: assetErr } = await db.from("assets").update(assetUpdate).eq("id", checkout.asset_id);

@@ -71,10 +71,6 @@ function relativeTime(dateStr: string): string {
   return `${Math.floor(months / 12)}y ago`;
 }
 
-function isSuperseded(asset: Asset): boolean {
-  return asset.workflow_status === "discontinued";
-}
-
 export default function AssetListView({ assets, selectedIds, onSelect, isLoading }: AssetListViewProps) {
   if (isLoading && assets.length === 0) {
     return (
@@ -114,7 +110,6 @@ export default function AssetListView({ assets, selectedIds, onSelect, isLoading
         {assets.map((asset) => {
           const displayName = getAssetDisplayName(asset);
           const selected = selectedIds.has(asset.id);
-          const superseded = isSuperseded(asset);
           const skuLine = asset.sku ?? null;
           const subtitleParts = [asset.property_name, asset.licensor_name].filter(Boolean);
           const subtitle = subtitleParts.length > 0 ? subtitleParts.join(" · ") : null;
@@ -143,12 +138,14 @@ export default function AssetListView({ assets, selectedIds, onSelect, isLoading
                 >
                   {displayName}
                 </div>
-                <div
-                  className="text-[11px] leading-tight mt-0.5"
-                  style={{ color: "var(--pd-fg-subtle)" }}
-                >
-                  {superseded ? "superseded" : "current version"}
-                </div>
+                {asset.workflow_status === "discontinued" && (
+                  <div
+                    className="text-[11px] leading-tight mt-0.5"
+                    style={{ color: "var(--pd-fg-subtle)" }}
+                  >
+                    Discontinued
+                  </div>
+                )}
               </div>
 
               {/* Style group */}
