@@ -20,7 +20,7 @@ For creative artwork, submissions, or the identity of a licensor sharing a
 portal, use the company library's [Licensing Master Data](https://github.com/popcre/shared-db/blob/main/docs/business-rules/licensing-master-data.md#authority)
 and its [portal-purpose rules](https://github.com/popcre/shared-db/blob/main/docs/business-rules/licensing-master-data.md#marvel-portal-authority).
 
-**One Docker image, two tenants, one Supabase project.** Both `dam.designflow.app` and `sg.designflow.app` run from the same container and connect to the same Supabase project (`qsllyeztdwjgirsysgai`). Mode detection in `src/lib/app-mode.ts` reads `window.location.host` and switches routes and UI — it does **not** switch Supabase clients.
+**One Docker image, two sites, one Supabase project.** Both `dam.designflow.app` and `sg.designflow.app` run from the same container and connect to the same Supabase project (`qsllyeztdwjgirsysgai`). Mode detection in `src/lib/app-mode.ts` reads `window.location.host` and switches routes and UI — it does **not** switch Supabase clients.
 
 | | PopDAM | PopSG |
 |---|---|---|
@@ -111,31 +111,9 @@ All PopSG edge functions live in `supabase/functions/` — the same directory as
 
 ## Pairing a Bridge Agent
 
-The same bridge agent binary serves PopSG. It uses the PopDAM project's `agent-api` edge function.
+One bridge agent serves both PopDAM and PopSG, because they share one database. PopSG needs no agent, pairing or setting of its own: once the agent is paired in PopDAM, it also takes the style-guide crawls.
 
-### Step 1 — Generate a pairing code in the UI
-
-In the PopSG Settings page (`sg.designflow.app/settings`), enter an agent name and click "Generate code". A 15-minute pairing code appears.
-
-### Step 2 — Configure the agent
-
-The bridge agent reads `TENANTS` env var or individual `TENANT_n_*` vars. Point it at the PopDAM project's agent-api endpoint:
-
-```yaml
-TENANT_1_NAME: bridge-nas
-TENANT_1_API_URL: https://qsllyeztdwjgirsysgai.supabase.co/functions/v1/agent-api
-TENANT_1_PAIRING_CODE: "ABCD-EFGH-IJKL-MNOP"   # from Settings page
-TENANT_1_AGENT_KEY: ""                            # filled by agent after pairing
-NAS_MOUNT: /nas
-```
-
-### Step 3 — Restart the container
-
-```bash
-docker compose up -d bridge-agent
-```
-
-The agent pairs on first start, stores the key, and begins heartbeating. Trigger the first crawl from the PopSG Settings page.
+To pair a new or replaced agent, open PopDAM (`dam.designflow.app`), Settings → Agents → Bridge Agent (NAS), generate a pairing code and follow [Agent Pairing & Onboarding](ONBOARDING.md#9-agent-pairing--onboarding). Then start the first crawl from the PopSG Settings page.
 
 ---
 
