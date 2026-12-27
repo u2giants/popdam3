@@ -23,8 +23,8 @@ A fresh session starts at the first open row.
 |---|------|-------|-----|----------|
 | 1 | Fix the slips people can see | ✅ live | helper-ok | [#2684](https://github.com/u2giants/popdam3/pull/2684), [live proof](https://github.com/u2giants/popdam3/issues/2192#issuecomment-8126235297). |
 | 2 | Turn on the rules | ✅ active in CI | lead-only | [#2695](https://github.com/u2giants/popdam3/pull/2695) passed [CI](https://github.com/u2giants/popdam3/actions/runs/52146047677) with 121 warnings and zero errors. Basic lint took 15.1 s locally. The separate pass took 26.6 s including the fixture. |
-| 3 | Clear the findings that matter | 🟨 in progress | lead-only | The worker has zero warnings and passed [live proof](https://github.com/u2giants/popdam3/issues/2192#issuecomment-8126864081). [Bridge draft #2701](https://github.com/u2giants/popdam3/pull/2701) awaits the agreed version. Windows changes have zero warnings locally. |
-| 4 | Prove it live | 🟨 behavior verified | lead-only | PopDAM and PopSG served the merged revision. Copy refusal and success and the installer test passed. Screenshot attachment is blocked. |
+| 3 | Clear the findings that matter | Blocked on bridge release | lead-only | [Worker](https://github.com/u2giants/popdam3/issues/2192#issuecomment-8126864081) and [Windows](https://github.com/u2giants/popdam3/issues/2192#issuecomment-8127376972) are live with zero findings. [Both websites](https://github.com/u2giants/popdam3/issues/2192#issuecomment-8127408046) are live with 69 advisory findings. [Bridge draft #2701](https://github.com/u2giants/popdam3/pull/2701) passed CI at zero findings and awaits the coordinated version. |
+| 4 | Prove it live | Browser behavior verified. Screenshot attachment blocked. | lead-only | [Desktop and mobile tests](https://github.com/u2giants/popdam3/issues/2192#issuecomment-8126235297) proved clipboard failure and success, a refused installer error page, and a normal installer download. The screenshots are preserved privately. |
 
 - [ ] live proof
 
@@ -177,8 +177,8 @@ On December 24, 2026 the owner asked for a review of this repository against cur
 
 **Done when:**
 
-- [ ] Copy and download tell the truth.
-- [ ] The five rules run on the website, worker and both agents.
+- [x] Copy and download tell the truth.
+- [x] The five rules run on the website, worker and both agents.
 - [ ] The worker and agents have no findings, and the website's count is recorded.
 - [ ] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
 - [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
@@ -188,7 +188,7 @@ On December 24, 2026 the owner asked for a review of this repository against cur
 
 **Rollback:** Revert the pull request for that program.
 
-**Open questions:** The website's exact count (step 2), and whether lint stays fast enough.
+**Open proof:** The bridge still needs its coordinated, versioned deployment. The browser screenshot upload is blocked. Website lint ended at 69 advisory warnings. Its separate lint step and fixture took 26.6 seconds locally.
 
 ## Lead launch prompt
 
