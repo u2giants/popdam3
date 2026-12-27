@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { CURRENT_APP } from "@/lib/app-mode";
 import { toast } from "sonner";
+import { bridgeCompose } from "../../supabase/functions/_shared/bridge-compose.ts";
 
 function CopyBlock({ label, content }: { label: string; content: string }) {
   const [copied, setCopied] = useState(false);
@@ -164,26 +165,12 @@ INGEST_BATCH_SIZE=100
 # automatically via PopDAM Settings → NAS & Storage. No manual editing needed.
 `;
 
-  const composeContent = `# PopDAM Bridge Agent — docker-compose.yml
-# Deploy via Synology Container Manager > Project > Import
-# No source code on NAS — pre-built image only.
-# NOTE: Uses cpu_shares (not cpus/NanoCPUs) for Synology kernel compatibility.
-#   256 shares ≈ 20% priority, 1024 ≈ default, 8192 ≈ 80% priority.
-
-version: "3.8"
-services:
-  bridge-agent:
-    image: ghcr.io/u2giants/popdam-bridge:latest
-    container_name: popdam-bridge
-    restart: unless-stopped
-    env_file: .env
-    cpu_shares: ${state.cpuShares}
-    mem_limit: ${state.memLimit}
-    volumes:
-      - ${state.nasHostPath}:${state.nasContainerMount}:ro
-      # Docker socket: required for remote updates from PopDAM UI
-      - /var/run/docker.sock:/var/run/docker.sock
-`;
+  const composeContent = bridgeCompose({
+    designsHostPath: state.nasHostPath,
+    designsMountPath: state.nasContainerMount,
+    cpuShares: state.cpuShares,
+    memLimit: state.memLimit,
+  });
 
   return (
     <div className="container max-w-3xl py-8 space-y-6">

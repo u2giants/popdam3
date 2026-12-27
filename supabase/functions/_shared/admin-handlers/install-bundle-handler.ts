@@ -6,6 +6,7 @@ import { corsHeaders, err, json } from "../http.ts";
 import { typedServiceClient as serviceClient } from "../typed-client.ts";
 import { optionalString, requireString } from "../validators.ts";
 import { generatePairingCode } from "../pairing-code.ts";
+import { bridgeCompose } from "../bridge-compose.ts";
 
 export async function handleGenerateInstallBundle(
   body: Record<string, unknown>,
@@ -73,48 +74,12 @@ export async function handleGenerateInstallBundle(
     ].join("\n") + "\n";
 
     // ── docker-compose.yml ──
-    let compose = [
-      "# PopDAM Bridge Agent — Synology Container Manager",
-      "# Import: Container Manager → Project → Create → select this folder",
-      'version: "3.8"',
-      "services:",
-      "  bridge-agent:",
-      "    image: ghcr.io/u2giants/popdam-bridge:" + updateChannel,
-      "    container_name: popdam-bridge",
-      "    restart: unless-stopped",
-      "    env_file: .env",
-      "    cpu_shares: 1024",
-      "    mem_limit: 2g",
-      "    volumes:",
-      `      - ${nasHostPath}:${containerMountRoot}`,
-      "      - popdam-data:/data",
-      "      - /var/run/docker.sock:/var/run/docker.sock",
-    ].join("\n");
-
-    if (enableWatchtower) {
-      compose += "\n" + [
-        "",
-        "  watchtower:",
-        "    image: containrrr/watchtower",
-        "    container_name: popdam-watchtower",
-        "    restart: unless-stopped",
-        "    volumes:",
-        "      - /var/run/docker.sock:/var/run/docker.sock",
-        "    environment:",
-        "      - WATCHTOWER_POLL_INTERVAL=3600",
-        "      - WATCHTOWER_CLEANUP=true",
-        "      - WATCHTOWER_SCOPE=popdam",
-        "    labels:",
-        '      - "com.centurylinklabs.watchtower.scope=popdam"',
-      ].join("\n");
-      compose = compose.replace(
-        "      - /var/run/docker.sock:/var/run/docker.sock\n",
-        "      - /var/run/docker.sock:/var/run/docker.sock\n    labels:\n" +
-          '      - "com.centurylinklabs.watchtower.scope=popdam"\n',
-      );
-    }
-
-    compose += "\n\nvolumes:\n  popdam-data:\n";
+    const compose = bridgeCompose({
+      designsHostPath: nasHostPath,
+      designsMountPath: containerMountRoot,
+      channel: updateChannel,
+      watchtower: enableWatchtower,
+    });
 
     // ── README.txt ──
     const readme = [
