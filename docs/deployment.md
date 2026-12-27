@@ -357,6 +357,12 @@ The updater validates Compose before mutation, recreates only `bridge-agent`, wa
 
 ---
 
+To prove a new version of the bridge's picture library (sharp) live, open a style group in the library and press Find Sibling Files before and after the update, then compare the pictures. The bridge makes those pictures itself, always at the same address per file. Library thumbnails prove nothing about the bridge while the render policy sends them all to the Windows agent.
+
+Evidence: apps/bridge-agent/src/handlers/sibling-scan.ts
+
+<!-- kb-decision {"id":"popdam3.bridge-picture-library-proof-prove-the-bridge-s-picture-library-live","kind":"incident","scope":"bridge-picture-library-proof","authority":"application","date":"2026-12-26","status":"settled","source":"docs/deployment.md#bridge-agent-deployment","terms":["bridge picture library","sharp upgrade","Find Sibling Files","live proof"],"bindings":[],"includes":["To prove a new version of the bridge's picture library (sharp) live, open a style group in the library and press Find Sibling Files before and after the update, then compare the pictures. The bridge makes those pictures itself, always at the same address per file. Library thumbnails prove nothing about the bridge while the render policy sends them all to the Windows agent."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ## Worker Deployment
 
 The cloud worker (`apps/worker/`) runs on Railway as a persistent Node.js process.

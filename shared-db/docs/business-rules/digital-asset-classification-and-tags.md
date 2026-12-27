@@ -145,6 +145,29 @@ Evidence: docs/business-rules/digital-asset-classification-and-tags.md
 
 <!-- kb-decision {"id":"shared-db.popsg-property-and-character-names-harry-potter-peanuts-and-tom-and-jerry-are-properties","kind":"rule","scope":"popsg-property-and-character-names","authority":"owner","date":"2026-12-25","status":"settled","source":"docs/business-rules/digital-asset-classification-and-tags.md#harry-potter-peanuts-and-tom-and-jerry-are-properties","terms":["Harry Potter","Peanuts","Tom & Jerry"],"bindings":[],"includes":["Harry Potter as a Property and as a Character","Peanuts and Tom & Jerry as Properties"],"excludes":["Other names missing from the official Property list, which are not decided"],"exception_to":[],"supersedes":[]} -->
 
+### Every style-guide file also gets the official Property of its record
+
+**Status:** Settled (Albert Hazan, chat, 2026-12-26)
+
+> "Q154: A"
+
+Question 154 asked whether a PopSG file should take the official Property from the licensor's own record of the same
+file. Choice A was: "Yes, all files, and add the official Property beside the folder name."
+
+- The folder's own Property tag stays. The official one is added beside it.
+- It counts only when the file name and the licensor match, and every record with that name gives the same Property.
+- Mickey and Minnie art gets no official Property this way, because
+  [ruling 6.44](../owner-rulings-part-4.md#644-owner-ruling--solo-minnie-goes-under-minnie--minnie--me-the-mickey-mouse-family--minnie--me-placement-is-deleted-albert-hazan-2026-11-25) divides it into three Properties. A file whose name also belongs to a
+  record without a Property gets none either.
+- A file that would lose its Property under the stricter name rules keeps the one it has.
+- No paid AI is used for this.
+
+In PopSG, every file also gets the official Property from the licensor's own record of the same file, beside the Property from its folder name.
+
+Evidence: docs/business-rules/digital-asset-classification-and-tags.md
+
+<!-- kb-decision {"id":"shared-db.popsg-official-property-every-style-guide-file-also-gets-the-official-property-of-its-record","kind":"rule","scope":"popsg-official-property","authority":"owner","date":"2026-12-26","status":"settled","source":"docs/business-rules/digital-asset-classification-and-tags.md#every-style-guide-file-also-gets-the-official-property-of-its-record","terms":["official Property","PopSG Property tag","style-guide file record"],"bindings":[],"includes":["PopSG style-guide files whose name and licensor match official records that all give the same Property"],"excludes":["Mickey and Minnie art","Files whose name also belongs to a record without a Property"],"exception_to":[],"supersedes":[]} -->
+
 ## Unknown or Proposed decisions
 
 Who may create new manual vocabulary, which non-taxonomy facets are official, propagation thresholds, year treatment, and the threshold for AI enrichment remain Proposed until approved. Application plans may test options but must not present them as Settled.
