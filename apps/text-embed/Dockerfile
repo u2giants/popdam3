@@ -21,6 +21,10 @@ ENV HF_HUB_OFFLINE=1
 
 COPY main.py ./
 
+# The service only reads the models and main.py, which stay root's (#2039).
+RUN useradd --create-home --uid 10001 embed
+USER embed
+
 ENV PORT=8090
 EXPOSE 8090
 HEALTHCHECK --interval=30s --timeout=5s --start-period=120s CMD curl -fsS http://127.0.0.1:8090/health || exit 1
@@ -33,8 +37,11 @@ CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8090", "--workers", 
 
 FROM runtime AS test
 COPY requirements-dev.txt test_main.py ./
+USER root
 RUN pip install --no-cache-dir --require-hashes -r requirements-dev.txt
-RUN PYTHONDONTWRITEBYTECODE=1 python -m pytest -q test_main.py && touch /tmp/tests-passed
+# As the user the service runs as, so a model that user cannot read fails the build.
+USER embed
+RUN test "$(id -u)" != 0 && PYTHONDONTWRITEBYTECODE=1 python -m pytest -q -p no:cacheprovider test_main.py && touch /tmp/tests-passed
 
 FROM runtime
 COPY --from=test /tmp/tests-passed /app/.tests-passed

@@ -6,7 +6,7 @@ owner: unassigned (written by the closed session for issue 2041)
 
 # Thumbnail addresses: two older gaps left after issue 2041
 
-Written December 27, 2026, about 12:15 AM EST. All times are EST. Code links are fixed to commit [37cf49a3](https://github.com/u2giants/popdam3/commit/37cf49a34d0cfdfaffb9ecf080a88164b9d72baf). Line numbers drift, so find the named function first.
+Written December 26, 2026, about 7:15 PM EST. All times are EST. Code links are fixed to commit [37cf49a3](https://github.com/u2giants/popdam3/commit/37cf49a34d0cfdfaffb9ecf080a88164b9d72baf). Line numbers drift, so find the named function first.
 
 ## 0. Business decisions only the owner can make
 
@@ -41,7 +41,7 @@ PopDAM is POP Creations' internal picture and artwork library, at https://dam.de
 1. [The export download](https://github.com/u2giants/popdam3/blob/37cf49a34d0cfdfaffb9ecf080a88164b9d72baf/supabase/functions/admin-api/index.ts#L194). A cover stored under `/siblings/` gets "Thumbnail URL is not allowed" (400), and the spreadsheet says "Image fetch failed". On December 24, 2026 there were 2 such covers and 10 such files. **Seen live.**
 2. [`handleIngestSiblingImages`](https://github.com/u2giants/popdam3/blob/37cf49a34d0cfdfaffb9ecf080a88164b9d72baf/supabase/functions/_shared/admin-handlers/sibling-scan-handlers.ts#L353), the step behind the "Alternative Images" button that adds scanned pictures to a style group. The bridge agent always stores those previews under `/siblings/` ([scan](https://github.com/u2giants/popdam3/blob/37cf49a34d0cfdfaffb9ecf080a88164b9d72baf/apps/bridge-agent/src/handlers/sibling-scan.ts#L113-L117), [upload](https://github.com/u2giants/popdam3/blob/37cf49a34d0cfdfaffb9ecf080a88164b9d72baf/apps/bridge-agent/src/uploader.ts#L88-L97)). So every scanned picture that has a preview should be refused with "thumbnail_url is not an allowed thumbnail host". **Found by reading the code only. Not seen live.**
 
-**Gap B, not started: a picture address that does not exist.** `cdn.designflow.app` has no DNS record (checked again December 27, 2026, 12:11 AM: "no such name"). These guides still give it as the picture address:
+**Gap B, not started: a picture address that does not exist.** `cdn.designflow.app` has no DNS record (checked again December 26, 2026, 7:11 PM: "no such name"). These guides still give it as the picture address:
 
 - [docs/architecture.md, line 89](https://github.com/u2giants/popdam3/blob/37cf49a34d0cfdfaffb9ecf080a88164b9d72baf/docs/architecture.md#L89) and [line 229](https://github.com/u2giants/popdam3/blob/37cf49a34d0cfdfaffb9ecf080a88164b9d72baf/docs/architecture.md#L229)
 - [docs/agents-reference.md, line 226](https://github.com/u2giants/popdam3/blob/37cf49a34d0cfdfaffb9ecf080a88164b9d72baf/docs/agents-reference.md#L226)
@@ -62,7 +62,7 @@ It is also in two allowed lists: [validators.ts](https://github.com/u2giants/pop
 
 ## 6. Exact next steps
 
-1. Search the open issues for "siblings" and "Alternative Images" (none matched on December 27, 2026). Open one issue for both gaps and link this file. Done when the issue exists.
+1. Search the open issues for "siblings" and "Alternative Images" (none matched on December 26, 2026). Open one issue for both gaps and link this file. Done when the issue exists.
 2. Confirm Gap A's second effect without changing anything: read the add-image code above and look for past attempts in the records you can read. Do not add a picture in production only to test. Done when the issue says what was confirmed and how.
 3. Write the failing test first: in the scan tests, change the sample preview to `https://popdam.nyc3.digitaloceanspaces.com/siblings/one.jpg`. Done when "ingest uses the scan's file facts" fails with the refusal above.
 4. Change `isAllowedThumbnailUrl` to accept `/siblings/` as well as `/thumbnails/`, on the same hosts only. Keep refusing every other folder, and test both sides. Done when the new and existing tests pass.
