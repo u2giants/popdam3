@@ -8,6 +8,7 @@ import { buildProductCategoryOrFilter } from "@/lib/product-category-filters";
 import { type DamDocumentType, invalidateSearchMode, searchAccessStatus, buildDamSearchFilters, fetchHybridSearchPage, getSearchMode, parseDamSearchFacets, keepAcrossFacetChange, sortByRank } from "@/lib/dam-search";
 import { sortByConceptThenRank } from "@/lib/search-concept-rank";
 import { DEFAULT_VISIBILITY_DATE } from "@/lib/visibility-date";
+import { queryError } from "@/lib/query-error";
 import {
   clearFullTextSearchIdCaches,
   clearStyleGroupRankedListCache,
@@ -467,7 +468,7 @@ export function useAssets(
             signal,
           )
         : null;
-      if (countResult?.error) throw countResult.error;
+      if (countResult?.error) throw queryError(countResult.error);
       const count = countResult ? countResult.count : pageResult.count;
 
       const assets = (data ?? []) as Asset[];

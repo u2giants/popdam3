@@ -13,7 +13,7 @@ vi.mock("@/integrations/supabase/client", () => {
         select: () => ({ in: async () => ({ data: [{ key: "SCAN_PROGRESS", value: h.progress }], error: null }) }),
       }),
       channel: () => channel,
-      removeChannel: vi.fn(),
+      removeChannel: vi.fn().mockResolvedValue("ok"),
     },
   };
 });
