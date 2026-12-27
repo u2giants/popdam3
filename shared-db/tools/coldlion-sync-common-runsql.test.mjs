@@ -611,16 +611,22 @@ test("readOnly adds --read-only, and retries without it on a CLI that lacks the 
   runSql("select 1;", { linked: true, readOnly: true, spawn: v3 });
   assert.ok(calls[0].includes("--read-only"));
 
-  calls.length = 0;
-  const v2 = (cmd, args) => {
-    calls.push(args);
-    return args.includes("--read-only")
-      ? { status: 1, stdout: "", stderr: "Error: unknown flag: --read-only" }
-      : { status: 0, stdout: "[]", stderr: "" };
-  };
-  assert.equal(runSql("select 1;", { linked: true, readOnly: true, spawn: v2 }), "[]");
-  assert.equal(calls.length, 2);
-  assert.ok(!calls[1].includes("--read-only"));
+  // The second wording is what the pinned v2.105.0 prints (#8441).
+  for (const refusal of [
+    "Error: unknown flag: --read-only",
+    "ERROR\n  Unrecognized flag: --read-only in command supabase db query",
+  ]) {
+    calls.length = 0;
+    const v2 = (cmd, args) => {
+      calls.push(args);
+      return args.includes("--read-only")
+        ? { status: 1, stdout: "", stderr: refusal }
+        : { status: 0, stdout: "[]", stderr: "" };
+    };
+    assert.equal(runSql("select 1;", { linked: true, readOnly: true, spawn: v2 }), "[]");
+    assert.equal(calls.length, 2);
+    assert.ok(!calls[1].includes("--read-only"));
+  }
 
   calls.length = 0;
   runSql("select 1;", { linked: true, spawn: v3 });
