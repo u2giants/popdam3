@@ -11,7 +11,8 @@ export interface OfficialPropertySetting {
   // listed: look up all listed files unless lookupIds selects a subset.
   files: "all" | "listed";
   lookupIds?: ReadonlySet<string>;
-  // File id -> the Property tag that file keeps while nothing else gives it one.
+  // File id -> a Property tag that file keeps: always with "add", otherwise only
+  // while nothing else gives it one.
   listed: ReadonlyMap<string, string>;
 }
 
@@ -102,7 +103,10 @@ export function applyOfficialProperties(
   out.push(...found);
 
   const listedName = setting.listed.get(fileId);
-  if (!listedName || out.some((tag) => tag.facet === "property")) return out;
+  if (!listedName) return out;
+  const name = normalizePopSGTag(listedName);
+  // "add" always keeps the listed name; the other modes only when nothing else gives a Property.
+  if (out.some((tag) => tag.facet === "property" && (setting.mode !== "add" || tag.tag === name))) return out;
   const kept = property(listedName, { kept_property: listedName });
   return [...out.filter((tag) => tag.source !== "path" || tag.tag !== kept.tag), kept];
 }
