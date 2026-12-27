@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { reportError } from "@/lib/report-error";
 
 export type CrawlStatus = "idle" | "queued" | "running" | "completed" | "failed";
 
@@ -62,10 +63,10 @@ export function useCrawlProgress(): CrawlProgress {
         schema: "public",
         table: "admin_config",
         filter: "key=eq.STYLE_GUIDE_CRAWL_REQUEST",
-      }, () => queryClient.invalidateQueries({ queryKey: ["crawl-progress"] }))
+      }, () => { void queryClient.invalidateQueries({ queryKey: ["crawl-progress"] }); })
       .subscribe();
 
-    return () => { supabase.removeChannel(channel); };
+    return () => { supabase.removeChannel(channel).catch(reportError); };
   }, [queryClient]);
 
   return data ?? DEFAULT;
