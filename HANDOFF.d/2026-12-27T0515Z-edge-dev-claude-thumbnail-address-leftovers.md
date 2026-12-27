@@ -6,7 +6,7 @@ owner: unassigned (written by the closed session for issue 2041)
 
 # Thumbnail addresses: two older gaps left after issue 2041
 
-Written December 27, 2026, about 12:25 AM EST. All times are EST. Code links are fixed to commit [37cf49a3](https://github.com/u2giants/popdam3/commit/37cf49a34d0cfdfaffb9ecf080a88164b9d72baf). Line numbers drift, so find the named function first.
+Written December 27, 2026, about 12:15 AM EST. All times are EST. Code links are fixed to commit [37cf49a3](https://github.com/u2giants/popdam3/commit/37cf49a34d0cfdfaffb9ecf080a88164b9d72baf). Line numbers drift, so find the named function first.
 
 ## 0. Business decisions only the owner can make
 
