@@ -21,11 +21,11 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Find out why it is 200 | ⬜ open | helper-ok | none yet |
-| 2 | Set 500 and watch one night | ⬜ open | lead-only | none yet |
-| 3 | Try 1,000, then record the value | ⬜ open | lead-only | none yet |
+| 1 | Find out why it is 200 | ✅ done: no reason recorded | helper-ok | [finding](https://github.com/u2giants/popdam3/issues/2209#issuecomment-8051366235) |
+| 2 | Set 500 and watch one night | ✅ done: two nights, 500 rejected | lead-only | [night 1](https://github.com/u2giants/popdam3/issues/2209#issuecomment-8059526144), [night 2](https://github.com/u2giants/popdam3/issues/2209#issuecomment-8087274266) |
+| 3 | Try 1,000, then record the value | ✅ done: 1,000 ruled out, back at 200, noted in [configuration.md](../configuration.md) | lead-only | [decision](https://github.com/u2giants/popdam3/issues/2209#issuecomment-8087329088) |
 
-- [ ] live proof
+- [ ] live proof: the December 27, 2026, 1:00 AM EST rebuild at 200, compared with December 23 and 24
 
 ## 1. The goal
 

@@ -90,10 +90,17 @@ import {
   pdfBackfillAfterRecheck,
   pdfBackfillAgentType,
 } from "../_shared/pdf-backfill-state.ts";
+import { claimPopSgPdfs } from "../_shared/popsg-pdf-reread.ts";
 import { poolFromCentral } from "../_shared/central-pool.ts";
 import { pdfVisionModels, pdfVisionModelToRun } from "../_shared/pdf-vision-models.ts";
 import { parsePdfSheetFields } from "../_shared/pdf-sheet-fields.ts";
-import { assertPopSgPdfVisionLease, openRouterPdfModel, transcribePdfPageAlongRoute, validatePopSgPdfPage } from "../_shared/popsg-pdf-vision.ts";
+import {
+  assertPopSgPdfVisionLease,
+  openRouterPdfModel,
+  PdfPageRefusedError,
+  transcribePdfPageAlongRoute,
+  validatePopSgPdfPage,
+} from "../_shared/popsg-pdf-vision.ts";
 import {
   buildSgCrawlCompletionUpdate,
   buildSgIngestCompletionUpdate,
@@ -106,7 +113,14 @@ import {
 import { parseCrawlSeenCount, parseCrawlUpsertIds } from "../_shared/sg-crawl-replies.ts";
 import { failExhaustedSgRenderJobs, persistSgRenderCompletion, SG_RENDER_MAX_ATTEMPTS } from "../_shared/sg-render-completion.ts";
 import { admitOldSheets, isBeforeScanCutoff } from "../_shared/old-sheets.ts";
-import { assignStyleGroup, isStrayFile, itemDetailFields, STYLE_GROUP_ASSIGNMENT_COLUMNS, unassignStyleGroup } from "../_shared/style-group-assignment.ts";
+import {
+  assignStyleGroup,
+  isStrayFile,
+  itemDetailFields,
+  keepKnownDivision,
+  STYLE_GROUP_ASSIGNMENT_COLUMNS,
+  unassignStyleGroup,
+} from "../_shared/style-group-assignment.ts";
 import {
   AI_INHERITANCE_COLUMNS,
   inheritedAiFields,
@@ -1330,6 +1344,9 @@ async function handleIngest(
     }
   }
 
+  // ColdLion may no longer have an item whose division it gave us earlier.
+  keepKnownDivision(skuFields, existingByHash ?? existingByPath);
+
   if (existingByHash) {
     const oldPath = existingByHash.relative_path;
     const reDerived = await deriveMetadataFromPath(relativePath, db);
@@ -2310,7 +2327,7 @@ async function handleCheckChanged(body: Record<string, unknown>) {
         db
           .from("assets")
           .select(
-            "id, is_deleted, last_seen_at, relative_path, filename, created_at, modified_at, file_size, quick_hash, thumbnail_url, thumbnail_error, hires_url, width, height",
+            "id, is_deleted, last_seen_at, relative_path, filename, created_at, modified_at, file_size, quick_hash, content_sha256, thumbnail_url, thumbnail_error, hires_url, width, height",
           )
           .in("relative_path", paths)
       ),
@@ -2331,6 +2348,7 @@ async function handleCheckChanged(body: Record<string, unknown>) {
     filename: string | null;
     file_size: number | null;
     quick_hash: string | null;
+    content_sha256: string | null;
     thumbnail_url: string | null;
     thumbnail_error: string | null;
     hires_url: string | null;
@@ -2347,6 +2365,7 @@ async function handleCheckChanged(body: Record<string, unknown>) {
       filename: asset.filename,
       file_size: asset.file_size,
       quick_hash: asset.quick_hash,
+      content_sha256: asset.content_sha256,
       thumbnail_url: asset.thumbnail_url,
       thumbnail_error: asset.thumbnail_error,
       hires_url: asset.hires_url,
@@ -2364,13 +2383,12 @@ async function handleCheckChanged(body: Record<string, unknown>) {
   const existingContentIdentities: Array<{ relative_path: string; filename: string; quick_hash: string }> = [];
   // Changed-on-disk files that already have a thumbnail: when the content hash
   // turns out equal the bridge reuses the stored name instead of orphaning it.
-  const existingThumbnails: Array<{ relative_path: string; quick_hash: string; thumbnail_url: string }> = [];
+  const existingThumbnails: Array<{ relative_path: string; quick_hash: string; thumbnail_url: string; has_content_hash?: true }> = [];
   const PERMANENT_THUMB_ERRORS = ["no_preview_or_render_failed"];
   // Hi-res backfill (popdam3#1272): re-render a few unchanged assets per batch
   // that predate the hi-res rendition. Only thumbnails that hit the 800px cap
   // (or whose size was never recorded) can have a larger source.
   const selectBackfill = createHiresBackfillSelector();
-  const backfillCandidates: Array<{ path: string; eligible: boolean; edited: boolean }> = [];
   // Unchanged hidden records need their latest history entry to tell whether a
   // returning file revives them (#2405). Everything else stays untouched.
   const unchangedHidden: Array<{ path: string; id: string; last_seen_at: string; quick_hash: string | null; thumbnail_url: string | null }> = [];
@@ -2432,15 +2450,12 @@ async function handleCheckChanged(body: Record<string, unknown>) {
     ) {
       needsThumbnail.push(rp);
     } else {
-      backfillCandidates.push({ path: rp, eligible: f.hires_backfill_eligible !== false, edited: existing.modified_at > existing.created_at });
+      const thumbnail = selectBackfill(existing, rp, f.hires_backfill_eligible !== false);
+      if (!thumbnail) continue;
+      needsThumbnail.push(rp);
+      // The bridge reads an unchanged file in full only when its record has no full hash (#2197).
+      existingThumbnails.push(existing.content_sha256 ? { ...thumbnail, has_content_hash: true } : thumbnail);
     }
-  }
-  // Files edited since they were added may show an old picture, so they go before the rest.
-  for (const { path, eligible } of [...backfillCandidates.filter((c) => c.edited), ...backfillCandidates.filter((c) => !c.edited)]) {
-    const thumbnail = selectBackfill(existingMap.get(path)!, path, eligible);
-    if (!thumbnail) continue;
-    needsThumbnail.push(path);
-    existingThumbnails.push(thumbnail);
   }
 
   if (unchangedHidden.length > 0) {
@@ -3728,7 +3743,7 @@ async function handleTranscribeStyleGuidePdfPage(body: Record<string, unknown>, 
     { data: lease, error: leaseError },
     { data: file, error: fileError },
   ] = await Promise.all([
-    db.from("style_guide_pdf_text").select("status,claimed_by,claim_expires_at,content_identity")
+    db.from("style_guide_pdf_text").select("status,claimed_by,claim_expires_at,content_identity,extracted_text")
       .eq("style_guide_file_id", fileId).maybeSingle(),
     db.from("style_guide_files").select("is_active,file_extension").eq("id", fileId).maybeSingle(),
   ]);
@@ -3741,6 +3756,10 @@ async function handleTranscribeStyleGuidePdfPage(body: Record<string, unknown>, 
   } catch (error) {
     return err((error as Error).message, 409);
   }
+  // Read again with the file unchanged (the claim clears this text when the file moves):
+  // the text already stored stands in for the cover, so a re-read is never paid for twice.
+  const stored = lease?.extracted_text?.trim();
+  if (stored) return json({ ok: true, text: stored });
   const result = await transcribeConfiguredPdfPage(db, body);
   if (result instanceof Response) return result;
   // Completion still belongs to complete-style-guide-pdf-text. Return no
@@ -3795,7 +3814,7 @@ async function transcribeConfiguredPdfPage(
   if (!Array.isArray(central.runtime?.assignments)) return err("PDF transcription settings could not be read", 503);
   const model = pdfVisionModelToRun(pdfVisionModels(central.runtime.assignments), body.model);
   if (!model) return err("PDF transcription requires a model selected in Settings", 403);
-  const pool = poolFromCentral(central.runtime.pool, [model]);
+  const pool = poolFromCentral(central.runtime.pool, [model, openRouterPdfModel(model)]);
   const poolRefusal = modelPoolRefusal(model, pool);
   if (poolRefusal) return err(`MODEL_NOT_IN_POOL: ${poolRefusal}`, 403);
   const metaKeys = ["meta", "meta-backup"].flatMap((id) => central.keys.get(id) ?? []);
@@ -3814,11 +3833,11 @@ async function transcribeConfiguredPdfPage(
   try {
     return { text: await transcribePdfPageAlongRoute(model, { meta: metaKeys, openRouter }, body.image_base64 as string) };
   } catch (error) {
-    return err((error as Error).message, 502);
+    return err((error as Error).message, error instanceof PdfPageRefusedError ? 403 : 502);
   }
 }
 
-async function handleClaimStyleGuidePdfText(agentId: string, agentType: string) {
+async function handleClaimStyleGuidePdfText(agentId: string, agentType: string, insidePages: boolean) {
   if (agentType !== "windows-render") return err("PopSG PDF extraction requires a Windows render agent", 403);
   const db = serviceClient();
   const [sg, dam] = (await Promise.all([
@@ -3829,14 +3848,7 @@ async function handleClaimStyleGuidePdfText(agentId: string, agentType: string) 
     return json({ ok: true, jobs: [], status: dam.status === "running" ? "waiting_for_popdam" : sg.status ?? "idle" });
   }
 
-  const { data, error } = await db.rpc("claim_style_guide_pdf_text", {
-    p_worker_id: agentId,
-    p_batch_size: 10,
-    p_claim_ttl: "15 minutes",
-    p_max_attempts: 3,
-  });
-  if (error) return err(`claim_style_guide_pdf_text failed: ${error.message}`, 500);
-  const jobs = (data ?? []) as unknown[];
+  const jobs = await claimPopSgPdfs(db, agentId, insidePages);
   if (jobs.length === 0) {
     // Set-only atomic merge: never write back the stale counters read above.
     okOrThrow(
@@ -4937,7 +4949,7 @@ corsServe(async (req: Request) => {
       case "report-tiff-scan":
         return await handleReportTiffScan(body);
       case "claim-tiff-job":
-        return await handleClaimTiffJob(body, agentId);
+        return await handleClaimTiffJob(body, agentId, agentType);
       case "claim-tiff-reinspect":
         return await handleClaimTiffReinspect(body, agentId);
       case "complete-tiff-job":
@@ -4961,7 +4973,7 @@ corsServe(async (req: Request) => {
       case "complete-sg-render":
         return await handleCompleteSgRender(body);
       case "claim-style-guide-pdf-text":
-        return await handleClaimStyleGuidePdfText(agentId, agentType);
+        return await handleClaimStyleGuidePdfText(agentId, agentType, body.inside_pages === true);
       case "transcribe-style-guide-pdf-page":
         return await handleTranscribeStyleGuidePdfPage(body, agentId, agentType);
       case "transcribe-pdf-page":

@@ -1,8 +1,6 @@
 /**
- * Keep products, files and search in step with ColdLion licensing (popdam3#2581).
- *
- * followColdlion compares every product with the ColdLion copy again. The rules
- * live in the edge function (follow-coldlion.ts).
+ * Keep file search records in step with their product's licensing (popdam3#2581). The
+ * comparison with ColdLion itself is followColdLion in late-licensing.ts.
  *
  * refreshFileSearchNames: a file's search record takes its licensor and property
  * from the product, but a product change rebuilds only the product's own record.
@@ -11,11 +9,8 @@
  */
 import { logger } from "../logger.js";
 import { db } from "../supabase.js";
-import type { BatchResult, OpState } from "../types.js";
 import { backgroundCheck } from "./late-licensing.js";
-import { handleReprocessMetadata } from "./metadata-reprocess.js";
 
-const FOLLOW_MS = 3 * 60 * 60 * 1000;
 const SEARCH_MS = 15 * 60 * 1000;
 /** After a restart, look back far enough to cover an outage. */
 const LOOKBACK_MS = 7 * 24 * 60 * 60 * 1000;
@@ -26,25 +21,6 @@ const PRODUCT_PAGE = 500;
 const PRODUCTS_PER_READ = 10;
 /** One record takes up to about 0.1 second and a statement may take 8. */
 const FILES_PER_REFRESH = 20;
-
-export async function followColdlion(
-  step: (op: OpState) => Promise<BatchResult> = handleReprocessMetadata,
-): Promise<{ checked: number; updated: number; files: number }> {
-  const result = { checked: 0, updated: 0, files: 0 };
-  let cursor: string | undefined;
-  for (;;) {
-    const page = await step({ status: "running", params: { mode: "follow-coldlion" }, cursor });
-    if (!page.ok) throw new Error(page.error ?? "following ColdLion failed");
-    result.checked += Number(page.checked ?? 0);
-    result.updated += Number(page.updated ?? 0);
-    result.files += Number(page.files_updated ?? 0);
-    if (page.done) break;
-    if (typeof page.nextOffset !== "string" || page.nextOffset === cursor) throw new Error("following ColdLion did not advance");
-    cursor = page.nextOffset;
-  }
-  logger.info("coldlion-licensing: compared products with ColdLion", result);
-  return result;
-}
 
 export interface ProductNames {
   id: string;
@@ -122,13 +98,5 @@ export async function catchUpFileSearchNames(store: SearchNameStore = liveStore,
   return result;
 }
 
-const followCheck = backgroundCheck("coldlion-licensing", FOLLOW_MS, () => followColdlion());
-
-/** Never starts between 12:00 and 2:30 AM in New York, the time of the nightly rebuild and its measurements. */
-export function maybeFollowColdlion(run?: () => Promise<unknown>, now = Date.now()): boolean {
-  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "numeric", hourCycle: "h23" }).formatToParts(now);
-  const part = (type: string) => Number(parts.find((p) => p.type === type)?.value);
-  return part("hour") * 60 + part("minute") >= 150 && followCheck(run, now);
-}
 
 export const maybeRefreshFileSearchNames = backgroundCheck("file-search-names", SEARCH_MS, () => catchUpFileSearchNames());

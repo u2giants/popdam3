@@ -88,7 +88,7 @@ export async function loadAuthoritativeLicensingMaps(
   styleNumbers: string[],
 ): Promise<LicensingMaps> {
   const erpPromise = styleNumbers.length > 0
-    ? canonicalItems(db).select("style_number, division_code, licensor_code, property_code, mg05_code")
+    ? canonicalItems(db).select("style_number, division_code, licensor_code, property_code, mg05_code, is_current")
       .in("style_number", [...new Set(styleNumbers)])
     : Promise.resolve({ data: [], error: null });
   const [
@@ -109,10 +109,13 @@ export async function loadAuthoritativeLicensingMaps(
   if (propertyError) throw new Error(`Authoritative property catalog failed: ${propertyError.message}`);
   if (licensorError) throw new Error(`Authoritative licensor catalog failed: ${licensorError.message}`);
 
+  // An item listed twice, once not current, has one answer: the current row (popcre/shared-db#7835).
+  const current = new Set((erpRows ?? []).filter((row) => row.is_current !== false).map((row) => row.style_number));
+  const items = (erpRows ?? []).filter((row) => row.is_current !== false || !current.has(row.style_number));
   const propertyParents = new Map((properties ?? []).map((row) => [row.id, row.licensor_id]));
   return {
-    erpByStyleAndDivision: new Map((erpRows ?? []).map((row) => [itemKey(row.style_number, row.division_code), row])),
-    erpByStyle: uniqueByKey((erpRows ?? []).map((row) => [row.style_number, row])),
+    erpByStyleAndDivision: new Map(items.map((row) => [itemKey(row.style_number, row.division_code), row])),
+    erpByStyle: uniqueByKey(items.map((row) => [row.style_number, row])),
     licensorsBySourceId: new Map(
       (refs ?? []).filter((row) => row.entity_table === "licensor")
         .map((row) => [row.source_id, { id: row.entity_id, name: row.source_name }]),
@@ -201,7 +204,7 @@ export async function resolveAuthoritativeLicensing(
   if (!parsed) return isLicensed ? emptyResolution("licensed_asset_has_no_parseable_sku", true) : emptyResolution(null, false);
 
   let erp: ErpLicensing | null = maps?.erpByStyleAndDivision.get(itemKey(parsed.sku, parsed.division_code)) ?? null;
-  if (!maps) {
+  if (!maps && parsed.division_code) {
     const { data, error } = await canonicalItems(db)
       .select("division_code, licensor_code, property_code, mg05_code")
       .eq("style_number", parsed.sku)
@@ -211,7 +214,7 @@ export async function resolveAuthoritativeLicensing(
     if (error) throw new Error(`Authoritative ColdLion item lookup failed: ${error.message}`);
     erp = data;
   }
-  // The filename parser guesses the division; when that guess misses, a style
+  // Without a division, or when it does not match, a style
   // number that exists in only one ERP division is still an exact match.
   if (!erp) {
     if (maps) erp = maps.erpByStyle.get(parsed.sku) ?? null;
