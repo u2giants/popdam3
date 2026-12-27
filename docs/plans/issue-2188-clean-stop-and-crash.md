@@ -1,7 +1,7 @@
 ---
 summary: "Issue 2188 plan, best-practices review rank 6 of 11. Make the worker and agents stop and crash cleanly. Read its STATUS first."
 kind: plan
-status: open
+status: done
 read-when: Implementing issue 2188, or changing the code its section 5 names
 ---
 
@@ -25,11 +25,11 @@ A fresh session starts at the first open row.
 | 2 | Stop between batches | ✅ done | lead-only | [#2242](https://github.com/u2giants/popdam3/pull/2242), live December 24, 2026, 9:10 PM EST |
 | 3 | Give it time to stop | ✅ done | lead-only | [#2242](https://github.com/u2giants/popdam3/pull/2242): 600 seconds to finish and no overlap, both read back from Railway; the longest measured batch was 270 seconds |
 | 4 | Close the overlap, if step 1 shows it is real | ✅ done | lead-only | [#2242](https://github.com/u2giants/popdam3/pull/2242): it was real. Saves check the revision, and a new worker waits for the old one to leave |
-| 5 | Restart after an uncaught exception | 🟡 bridge not installed | lead-only | Worker [#2255](https://github.com/u2giants/popdam3/pull/2255) live December 25, 2026, 12:06 AM EST; Windows [#2256](https://github.com/u2giants/popdam3/pull/2256) live December 24, 10:13 PM EST; the bridge installs 1.17.22 on December 26 or later |
-| 6 | Handle failures of background commands | 🟡 bridge not installed | helper-ok | [#2241](https://github.com/u2giants/popdam3/pull/2241): Windows live December 24, 8:22 PM EST; the bridge gets it with 1.17.22 |
-| 7 | Prove it live | 🟡 in progress | lead-only | Worker handover with a job running proved December 25, 2026, 12:06 AM EST, on the issue. Left: the bridge install, and one day of watching each agent |
+| 5 | Restart after an uncaught exception | ✅ done | lead-only | Worker [#2255](https://github.com/u2giants/popdam3/pull/2255) live December 25, 2026, 12:06 AM EST; Windows [#2256](https://github.com/u2giants/popdam3/pull/2256) live December 24, 10:13 PM EST; bridge 1.17.22 live December 26, 9:17 AM EST. The restart itself is proved by tests; no live program was crashed on purpose |
+| 6 | Handle failures of background commands | ✅ done | helper-ok | [#2241](https://github.com/u2giants/popdam3/pull/2241): Windows live December 24, 8:22 PM EST; bridge live December 26, 9:17 AM EST, with 1.17.22 |
+| 7 | Prove it live | ✅ done | lead-only | Worker handover with a job running proved December 25, 2026, 12:06 AM EST, on the issue. The Windows agent's one-day watch ended December 25, 10:23 PM EST, without a crash. The bridge's ended December 27, 9:17 AM EST: no crash or unplanned restart found; [evidence, and the short stretches it does not cover](https://github.com/u2giants/popdam3/issues/2188#issuecomment-8122773972) |
 
-- [ ] live proof
+- [x] live proof
 
 ## 1. The goal
 
@@ -202,11 +202,11 @@ N/A for outside input: this handles signals and faults, not data. The hostile si
 **Done when:**
 
 - [x] A stop during a long job ends within the drain time with the batch saved.
-- [ ] An uncaught exception restarts each program; a rejection does not.
-- [ ] Every background command logs its failure by name.
-- [ ] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
-- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
-- [ ] This STATUS table and any guide the change makes stale are updated.
+- [x] An uncaught exception restarts each program; a rejection does not.
+- [x] Every background command logs its failure by name.
+- [x] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
+- [x] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
+- [x] This STATUS table and any guide the change makes stale are updated.
 
 **Risks:** A fault that happens at every start would now restart the program repeatedly where it used to limp on. Step 6 and the live check cover this.
 

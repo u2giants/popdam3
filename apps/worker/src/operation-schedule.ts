@@ -12,10 +12,12 @@
  * conflicts, whatever their saved status says.
  */
 import { conflictsFor, getOperationLane } from "../../../supabase/functions/_shared/operation-policy.js";
+import { isStopping, trackBackgroundWork } from "./shutdown.js";
 import { maybeQueueAutoTagging } from "./auto-tag-new.js";
 import { withDependencyTimeout } from "./bounded-dependency.js";
 import { maybeSuggestCharacters } from "./handlers/character-prefill.js";
-import { maybeFillLateLicensing } from "./handlers/late-licensing.js";
+import { maybeRefreshFileSearchNames } from "./handlers/coldlion-licensing.js";
+import { maybeFillLateLicensing, maybeFollowColdLion } from "./handlers/late-licensing.js";
 import { processPendingPopSGTags } from "./handlers/popsg-tags.js";
 import { maybeMirrorSeaDrive } from "./handlers/seadrive-mirror.js";
 import { logger } from "./logger.js";
@@ -33,6 +35,7 @@ import { getSharedPopdamKey } from "./shared-ai-config.js";
 import { ableToSaveSince, activeJobs, longestWaitingFirst, recordTurn } from "./operation-turns.js";
 import { db } from "./supabase.js";
 import type { OpState } from "./types.js";
+import { storedOperations } from "./db-values.js";
 
 /** Every job by its key, in the order the database returned them. */
 export type Operations = Record<string, OpState>;
@@ -50,7 +53,7 @@ export function runningTagConflict(opKey: string, running: Iterable<string>): bo
 
 export function getLane(opKey: string): string {
   if (opKey.startsWith("ai-tag-single-")) return "ai-tagging";
-  // Keep the worker's existing PopSG queue and resume lane.
+  // The table puts it beside embed-dam-search; the worker runs it in its own lane so neither waits for the other.
   if (opKey === "sg-embed-search") return opKey;
   return getOperationLane(opKey);
 }
@@ -76,7 +79,7 @@ function isDueAutoResume(opKey: string, op: OpState): boolean {
   return op.status === "interrupted" &&
     op.interruption_reason_code !== "user_stop" &&
     isTransientInterruption(op.interruption_reason_code) &&
-    isValidAutoResumeCursor(opKey, op.cursor) &&
+    isValidAutoResumeCursor(opKey, op.cursor, op.params) &&
     (!op.next_auto_resume_at || new Date(op.next_auto_resume_at).getTime() <= Date.now()) &&
     (op.auto_resume_attempts ?? 0) < AUTO_RESUME_MAX_ATTEMPTS;
 }
@@ -95,18 +98,25 @@ export async function runMaintenance(): Promise<void> {
   }
   try {
     // That job writes the same tags.
-    if (!activeJobs().has("tag-popsg-files")) await withDependencyTimeout("PopSG pending-tag maintenance", processPendingPopSGTags());
+    if (isStopping()) return;
+    if (!activeJobs().has("tag-popsg-files")) {
+      await withDependencyTimeout("PopSG pending-tag maintenance", trackBackgroundWork(processPendingPopSGTags()));
+    }
   } catch (error) {
     logger.warn("tick: PopSG maintenance exceeded its budget; continuing to queued operations", { error: String(error) });
   }
 
   try {
-    await withDependencyTimeout("Automatic tagging of new files", maybeQueueAutoTagging());
+    if (isStopping()) return;
+    await withDependencyTimeout("Automatic tagging of new files", trackBackgroundWork(maybeQueueAutoTagging()));
   } catch (error) {
     logger.warn("tick: automatic new-file tagging check failed; continuing", { error: String(error) });
   }
+  if (isStopping()) return;
   maybeSuggestCharacters();
   maybeFillLateLicensing();
+  maybeFollowColdLion();
+  maybeRefreshFileSearchNames();
 }
 
 /**
@@ -150,7 +160,7 @@ export async function loadOperations(busy = NONE): Promise<Operations | null> {
     return null;
   }
 
-  const allOps = (configRow?.value as Operations) || {};
+  const allOps = storedOperations(configRow?.value);
   for (const [key, state] of Object.entries(allOps)) if (!busy.has(key)) reconcileHeldAcknowledgement(key, state);
   if (await releaseLostSubmissions(allOps, busy)) return null;
   synchronizeMetaReservations(allOps);
@@ -252,6 +262,7 @@ function groupingWaitsForTagging(ops: Operations): boolean {
 
 /** Whether another job, without a turn of its own, could use the worker if this one's turn ended now. */
 export function anotherJobIsReady(opKey: string, ops: Operations): boolean {
+  // The nightly grouping takes its turn between two tagging batches.
   if (opKey === "ai-tag-parallel" && groupingWaitsForTagging(ops)) return true;
   return Object.entries(ops).some(([key, op]) => key !== opKey && !activeJobs().has(key) && (
     op.status === "running" ||

@@ -72,6 +72,12 @@ jobs:
       - name: Build worker
         run: npm run build --prefix apps/worker
 
+      # Advisory (#2109): column names the type check cannot refuse. Shows them in the log, never fails the job.
+      - name: Database column names
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: node scripts/check-db-columns.mjs
+
       - name: Test worker
         run: npm run test --prefix apps/worker
 
@@ -106,8 +112,19 @@ jobs:
           npm ci --prefix apps/bridge-agent
           npm run pretest --prefix apps/bridge-agent
 
+      # The TIFF job tests load @popdam/path-filters/dist, which is not in git.
+      - name: Build path-filters package
+        working-directory: packages/path-filters
+        run: ../../apps/bridge-agent/node_modules/.bin/tsc
+
       - name: Test bridge-agent
         run: npm test --prefix apps/bridge-agent
+
+      # No packages of its own; the type check borrows the bridge agent's.
+      - name: Test bridge-updater
+        run: |
+          npm run typecheck --prefix apps/bridge-updater
+          npm test --prefix apps/bridge-updater
 
       - name: Install worker dependencies
         run: npm ci --prefix apps/worker
@@ -117,6 +134,15 @@ jobs:
 
       - name: Test worker
         run: npm test --prefix apps/worker
+
+      # The worker ships with its own copy of the database description, so that
+      # the automatic refresh does not restart it (#2109). This step checks the
+      # worker against the newest description. If it fails, run
+      # `npm run types:refresh` in apps/worker and fix what the build reports.
+      - name: Check the worker against the newest database description
+        run: |
+          npm run types:refresh --prefix apps/worker
+          npm run build --prefix apps/worker
 
   # Advisory, like every check here (owner ruling, October 30, 2026). Issue #2056:
   # these tests existed for months and nothing ran them.

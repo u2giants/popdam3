@@ -13,7 +13,7 @@ Handoff: [HANDOFF.d/2026-12-24T2330Z-al8960ofc-claude-performance-plans.md](../.
 
 Impact rank: **10 of 17** in the performance review. Severity: **Medium**. The tagger knows only the first 1,000 of 17,012 character names, and loading the rest as it stands would make it about nine times slower.
 
-Written December 24, 2026 by Claude from the December 24, 2026 performance review. Plan only; nothing has been changed. Code references are to `main` at `7be17764f`. Line numbers drift, so find the named function first.
+Written December 24, 2026 by Claude from the December 24, 2026 performance review. Code references are to `main` at `7be17764f`. Line numbers drift, so find the named function first.
 
 ## STATUS
 
@@ -21,10 +21,11 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Record today's output | ⬜ open | lead-only | none yet |
-| 2 | Read every name, and look up instead of looping | ⬜ open | lead-only | none yet |
-| 3 | Compare before saving | ⬜ open | lead-only | none yet |
-| 4 | Run it and measure | ⬜ open | lead-only | none yet |
+| 1 | Record today's output | ✅ done | lead-only | 60 made-up paths recorded from the unchanged tagger; the paging tests failed on it |
+| 2 | Read every name, and look up instead of looping | ✅ merged and live | lead-only | same tags on 5,000 real files with today's names; seven times faster with every name loaded; [pull request 2469](https://github.com/u2giants/popdam3/pull/2469), live December 25, 2026, 12:03 PM EST |
+| 3 | Compare before saving | ✅ done | lead-only | figures on the issue; ordinary-word names settled by question 139 ([rule](https://github.com/popcre/shared-db/pull/8426)); question 140 led to step 3a |
+| 3a | Add the official Property from the licensor's own file record | ✅ live, setting written in step 4 | lead-only | lookup: shared-db pull requests [8472](https://github.com/popcre/shared-db/pull/8472) and [8514](https://github.com/popcre/shared-db/pull/8514), on production December 25, 2026; tagger: pull requests [2538](https://github.com/u2giants/popdam3/pull/2538) and [2604](https://github.com/u2giants/popdam3/pull/2604); question 154 answered December 26, 2026: all files, add ([rule](https://github.com/popcre/shared-db/pull/8578)) |
+| 4 | Run it and measure | 🔄 first 5,200 files done and checked; the full run starts again from the first file once pull request 2646 is live and the go-ahead is given | lead-only | December 26, 2026, 7:28 to 7:30 PM EST: 21 ms a file, none failed, no deadlock, every file as predicted; save made at 7:20 PM EST |
 
 - [ ] live proof
 
@@ -60,7 +61,7 @@ On December 24, 2026 the owner asked for a performance review of this repository
 - `inferTaxonomyTags` (about line 386) tests every name of three or more letters against each folder name and file name.
 - `inferPopSGTags` (about line 405) builds the lookup tables again for each file (`buildPopSGTaxonomyLookups`).
 - `readAll` in `handlers/popsg-catalog-guide.ts:135` already reads a table page by page. It is the function to reuse.
-- Nothing for this plan is started: no branch, commit or deployment exists.
+- This section describes the code before step 2.
 
 ## 6. Findings and root cause
 
@@ -123,12 +124,34 @@ Steps 1 and 2 are one pull request. Step 3 comes before any run that saves tags.
 - **You'll know it worked when:** counts are on this issue, no tag present before is lost, and the ten most frequent new names have been checked
 - **Who:** `lead-only` — it judges whether new tags are right
 
+### Step 3a. Add the official Property from the licensor's own file record
+
+- **Why:** The owner's answer to question 140: use the style-guide assets' file names, which belong to a style guide, which belongs to a Property.
+- **Where:** `public.popsg_file_official_properties` (shared database) and `apps/worker/src/handlers/popsg-official-property.ts`
+- **Rule:** Same file name, same licensor's folder, and an approved creative-to-submission decision in force. If several records share the name, only a Property that all of them have counts; a record without any Property means no name. Inferred links give nothing. The one creative-site entry that covers all Mickey art is left out, because ruling 6.44 divides it into three Properties.
+- **Setting:** `admin_config` key `POPSG_OFFICIAL_PROPERTY` = `{ mode: off|add|replace, files: all|listed, listed: { "<Property>": ["<file id>"] }, lookupIds: ["<file id>"] }`. No setting means off.
+- **`lookupIds` (optional):** with `files: listed`, only these files are looked up, while every listed file still keeps its tag. Each one must also be in `listed`. It has no effect with `files: all`.
+- **The setting in use (question 154, December 26, 2026: "all files, and add"):** `mode: add`, `files: all`, `listed` = the 7,492 files below, no `lookupIds`. The folder's Property stays and the official one is added beside it. The exact value holds licensed names, so it is kept in the private folder as `setting-q154-A.json`.
+- **The listed files:** `listed` holds 7,492 files and the Property tag each has today: the 5,445 question 140 files, and 2,047 whose folder carries a short form of an official name or the name of a known group. With `add`, a listed file always keeps that tag beside its other Properties; with `replace` or `off`, only while nothing else gives it one (pull request [2646](https://github.com/u2giants/popdam3/pull/2646); before that, `add` dropped it too, so the full run starts only once it is live).
+- **Counts, all 225,774 files:** 138,997 get an official Property. 32,701 of them would otherwise have none. With `replace`, 35,851 lose a folder Property. (Pull request 8514 took 421 names away: another record of the same file name has no Property.)
+- **Removals that stand:** 1,925 files end without the Property they have today, because the word is ordinary or names a character or a general group.
+- **Failure:** A failed or cut-off lookup, or a setting that is not valid, fails the batch. No file is saved as if it had no record.
+- **Speed:** Recent runs saved one file at a time at 57 to 83 ms each, so a full run would take 3.5 to 5 hours with or without the lookup. The tagger now saves four files at once, all taking their tags in the same order. The lookup took 14.7 seconds for 5,000 files, about 11 minutes for all.
+- **Known limit:** About five files share a file name with another film's art. A rule that also asks for a word in common with the path would remove about 20,000 names, almost all right, to catch them, so it was left out.
+- **Not included:** Characters from the same records, now https://github.com/u2giants/popdam3/issues/2537.
+- **Old names and search:** PopSG search matches whole words in the file name, the folder path and the tags, and the Property filter uses the folder, not the tags. In the forecast of December 26, 2026, 44,313 files lose a Property name they have today, but only 1,079 of them would no longer be found by it, all through two ordinary words that were never their Property. So no name was added to `listed`.
+- **Search index:** changed files are copied to the search index 5,000 an hour, by the hourly job. A copied file loses its picture-search entry until POP's own graphics computer makes it again.
+- **You'll know it worked when:** the tests pass, and after step 4 no listed file is left without a Property
+
 ### Step 4. Run it and measure
 
 - **Where:** Settings, Operations page
-- **Change:** After deployment start the full run at a quiet time with no paid job running. Record duration, files changed and tags added.
+- **Change:** Save all tags right before the run, and set `POPSG_OFFICIAL_PROPERTY` as described in step 3a. Start the full run at a quiet time with no paid job running. After its first 5,000 files, check the pace and that none failed; stop if it would take longer than July's run. Record duration, files changed and tags added.
+- **The save:** `save.py` in the private bake-off folder `popdam3/2026-12-25-popsg-character-names` wrote all 1,213,565 folder-name, file-name and folder tags to `save-2026-12-26-before-run`. The run touches no other tags. No tag in the save was set or confirmed by a person.
+- **Undo:** (1) Stop the job. (2) Set `POPSG_OFFICIAL_PROPERTY` to `{ "mode": "off", "files": "all" }`. (3) Run `restore.py apply <save folder> <last file id the run reached>` from the same folder. Take that id from `style_guide_tagging_state` (the highest file id completed since the start), not from the job's cursor: a batch in progress when the job is stopped is still saved. `check` first shows the counts and changes nothing. It takes the run's tags out and puts the saved ones back with their own ids and dates. It keeps tags a person set, confirmed or rejected, and files added after the save. It can be run again safely. Rehearsed on a local database with 875 files: every saved row came back identical.
+- **Totals just before the run (December 26, 2026):** unchanged at 138,997, 32,701, 35,851 and 1,925, on 225,774 files.
 - **Behavior when done:** Every file has its character tags, in less time than July's run.
-- **Depends on:** step 3
+- **Depends on:** steps 3 and 3a
 - **You'll know it worked when:** the figures are on this issue and ten files are checked in PopSG
 - **Who:** `lead-only` — it changes live tags and is a live-proof judgment
 
@@ -189,7 +212,7 @@ Steps 1 and 2 are one pull request. Step 3 comes before any run that saves tags.
 ```text
 You are the lead session for https://github.com/u2giants/popdam3/issues/2206 (Let the PopSG folder tagger know all 17,000 character names, quickly).
 Read the whole plan first, then AGENTS.md and only what it routes for this work. Recheck section 5 against current origin/main before editing.
-Do these steps yourself: 1, 2, 3, 4. No step goes to a helper.
+Do these steps yourself: 1, 2, 3, 3a, 4. No step goes to a helper.
 Your helper is your own tool's smaller model — Haiku (high effort) for Claude Opus, Luna (high) for Sol, GLM Flash for GLM MAX, Mimo Flash for Mimo Pro. Never a full-strength model.
 Rules: https://github.com/popcre/ai-devops/blob/main/templates/system/model-tier-delegation.md
 The helper returns finished work or an evidenced blocker. It makes no design decisions, merges nothing and posts nothing. It asks you when a step's stop-and-ask trigger fires. Take a step back after 30 minutes without progress.

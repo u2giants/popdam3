@@ -2,7 +2,7 @@
  * Unit tests for Deno-compatible path filters
  */
 
-import { isExcludedDirectory, isExcludedRelativePath, isJunkPrefix, JUNK_FILENAMES } from "./path-filters.ts";
+import { isAgentExcludedRelativePath, isExcludedDirectory, isExcludedRelativePath, isJunkPrefix, JUNK_FILENAMES } from "./path-filters.ts";
 
 describe("JUNK_FILENAMES", () => {
   it("should contain expected junk filenames", () => {
@@ -93,5 +93,69 @@ describe("isExcludedRelativePath", () => {
     expect(isExcludedRelativePath("Decor/art.psd")).toBe(false);
     expect(isExcludedRelativePath("Decor/TEMP")).toBe(false);
     expect(isExcludedRelativePath("Decor/NODE_MODULES")).toBe(false);
+  });
+});
+
+describe("isAgentExcludedRelativePath", () => {
+  it("excludes agent-only folders regardless of case", () => {
+    for (
+      const path of [
+        "Decor/_old/art.ai",
+        "Decor/_OLD/art.ai",
+        "Decor/sample/art.ai",
+        "Decor/recovered/art.ai",
+        "Decor/@eaDir/art.ai",
+        "Decor/#recycle/art.ai",
+        "Decor/$RECYCLE.BIN/art.ai",
+      ]
+    ) {
+      expect(isAgentExcludedRelativePath(path), path).toBe(true);
+    }
+  });
+
+  it("excludes agent-prefixed and shared excluded folders", () => {
+    for (
+      const path of [
+        "Decor/.cache/art.ai",
+        "Decor/$work/art.ai",
+        "Decor/@proofs/art.ai",
+        "Decor/#scratch/art.ai",
+        "Decor/__MACOSX/art.ai",
+        "Decor/node_modules/art.ai",
+        "Decor/.git/art.ai",
+      ]
+    ) {
+      expect(isAgentExcludedRelativePath(path), path).toBe(true);
+    }
+  });
+
+  it("excludes hidden, junk, backslash, and empty paths", () => {
+    for (
+      const path of [
+        "",
+        "Decor/.DS_Store",
+        "Decor/._art.ai",
+        "Decor/~$art.ai",
+        "Decor/.hidden.ai",
+        "Decor/.localized",
+        "Decor\\Sub\\_old\\art.ai",
+        "Decor\\@eaDir\\art.ai",
+      ]
+    ) {
+      expect(isAgentExcludedRelativePath(path), path).toBe(true);
+    }
+  });
+
+  it("allows normal artwork paths", () => {
+    for (
+      const path of [
+        "Decor/Projects/Disney/art.ai",
+        "Decor/samples/art.ai",
+        "Decor/my_old/art.ai",
+        "Decor\\Projects\\art.psd",
+      ]
+    ) {
+      expect(isAgentExcludedRelativePath(path), path).toBe(false);
+    }
   });
 });

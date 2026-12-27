@@ -1,7 +1,7 @@
 ---
-summary: Issue 2040 plan, low severity security finding. Stop admin services accepting rejected sign-ins. Read its STATUS first.
+summary: Issue 2040 plan, low severity security finding, done. Admin services refuse a sign-in the sign-in service refuses, and tolerate only an outage of it.
 kind: plan
-status: open
+status: done
 read-when: Implementing issue 2040, or changing the code its section 5 names
 ---
 
@@ -15,7 +15,7 @@ Audit report: [docs/audit-2026-12-24-security.md](../audit-2026-12-24-security.m
 
 Severity: **Low**. The gap lasts only until the old sign-in token expires, and administrator actions still need the administrator role in the database.
 
-Written December 24, 2026 by Claude from the December 24 security audit. Plan only; nothing has been changed. Code references are to `origin/main` at `1196c7b2`. Line numbers drift, so find the named function first.
+Written December 24, 2026 by Claude from the December 24 security audit. Code references are to `origin/main` at `1196c7b2`. Line numbers drift, so find the named function first.
 
 ## STATUS
 
@@ -23,9 +23,11 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Add tests for the present behaviour | ⬜ open | helper-ok | none yet |
-| 2 | Fall back only when the service could not answer | ⬜ open | lead-only | none yet |
-| 3 | Prove it live | ⬜ open | lead-only | none yet |
+| 1 | Add tests for the present behaviour | ✅ done | helper-ok, done by the lead | `_shared/admin-auth.test.ts`, 19 tests with the real library and signed tokens. On the unchanged code only the six rejection cases failed |
+| 2 | Fall back only when the service could not answer | ✅ done | lead-only | #2633, merge `10decbdf`. All 19 tests pass. See the note below on 521 and 522 |
+| 3 | Prove it live | ✅ done | lead-only | [Live proof](https://github.com/u2giants/popdam3/issues/2040#issuecomment-8108947804): the ended sign-in got 200 before and 401 after |
+
+**Note on step 2 (December 26, 2026).** The error's own `status` is not enough. During the database upgrade that evening the sign-in service answered 500, 521 and 522. The library turns the web-page 521 and 522 answers into an unknown error without a status, and section 8 rejects those, so real people would have been refused during a real outage. The code therefore reads the status actually received. The rule in section 8 is unchanged.
 
 ## 1. The goal
 
@@ -148,10 +150,10 @@ On December 24, 2026 the owner asked for a full security audit of this repositor
 
 **Done when:**
 
-- [ ] A signed-out or removed user's token is refused by admin-api.
-- [ ] Tests in section 10 are added and CI is green on the pull request, which is committed, pushed and merged through the normal path.
-- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
-- [ ] This STATUS table and any guide the change makes stale are updated.
+- [x] A signed-out or removed user's token is refused by admin-api.
+- [x] Tests in section 10 are added and CI is green on the pull request, which is committed, pushed and merged through the normal path.
+- [x] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
+- [x] This STATUS table and any guide the change makes stale are updated.
 
 **Risks:** An outage reported as a 4xx would sign people out for its duration. The log line shows it.
 

@@ -17,12 +17,12 @@ import { runOperation } from "./operation-run.js";
 import {
   chooseRun, loadOperations, markStaleRuns, promoteQueued, resumeInterrupted, runMaintenance, yieldParallelTagging,
 } from "./operation-schedule.js";
-import { activeJobs, beginTurn, endTurn } from "./operation-turns.js";
+import { activeJobs, beginTurn, endTurn, setTurnLimit } from "./operation-turns.js";
 import { isStopping } from "./shutdown.js";
 
 export { dispatch, scopeSingleAssetTag } from "./operation-dispatch.js";
 export { buildResultMessage, detectFailureKillSwitch, mergeProgress, qualifyRebuildRowCounts } from "./operation-progress.js";
-export { operationBatchLimit, POPSG_BATCHES_PER_TICK } from "./operation-run.js";
+export { operationBatchLimit } from "./operation-run.js";
 export { getLane, runningTagConflict, STALE_RUN_MINUTES, STALE_RUN_MS } from "./operation-schedule.js";
 export {
   classifyError, interruptionReason, needsWaitHeartbeat, nextAutoResumeAt, normalizeBatchError, persistOpState,
@@ -77,6 +77,7 @@ export async function tick(): Promise<void> {
  * active, without waiting for it. False: the worker is full and nothing was done.
  */
 export async function startReadyJob(limit: number): Promise<boolean> {
+  setTurnLimit(limit);
   if (activeRuns.size >= limit) return false;
   const started = await schedulePass();
   if (!started) return true;

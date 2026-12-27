@@ -11,6 +11,7 @@ import { createHash, randomBytes } from "crypto";
 import { storeSession } from "./credentials";
 import { discoverSupabaseConfig } from "./damClient";
 import { getConfig, saveConfig } from "./config";
+import { fetchWithLimit } from "./http";
 import { log } from "./logger";
 import { LOCAL_SERVER_PORT } from "@shared/constants";
 
@@ -97,7 +98,7 @@ export async function completeMicrosoftOAuthCallback(url: URL): Promise<{ ok: bo
     if (!code) throw new Error("Microsoft sign-in did not return an auth code.");
 
     const { supabaseUrl, supabaseAnonKey } = await ensureSupabaseConfig();
-    const res = await fetch(`${supabaseUrl.replace(/\/$/, "")}/auth/v1/token?grant_type=pkce`, {
+    const res = await fetchWithLimit(`${supabaseUrl.replace(/\/$/, "")}/auth/v1/token?grant_type=pkce`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

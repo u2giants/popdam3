@@ -196,7 +196,7 @@ Files outside project-owned areas that were intentionally modified:
 
 | Task | Files to touch | Files NOT to touch |
 |------|---------------|-------------------|
-| Add/fix admin UI bulk operation | `src/components/settings/diagnostics/`, `apps/worker/src/handlers/`, `apps/worker/src/operation-dispatch.ts`, `supabase/functions/_shared/operation-constants.ts` | — |
+| Add/fix admin UI bulk operation | `src/components/settings/diagnostics/`, `apps/worker/src/handlers/`, `apps/worker/src/operation-dispatch.ts`, `supabase/functions/_shared/operation-policy.js` (steps: `docs/BULK_JOBS.md`) | — |
 | Add/fix edge function route | `supabase/functions/admin-api/index.ts` or `agent-api/index.ts`, `supabase/functions/_shared/admin-handlers/` | `src/integrations/supabase/types.ts` (auto-generated) |
 | DB schema change | Canonical `/worksp/shared-db/supabase/migrations/` via shared-db branch + PR | This repo's `supabase/migrations/`; any existing migration file |
 | Fix style group rebuild | `apps/worker/src/handlers/style-groups.ts`, DB functions in canonical `/worksp/shared-db/supabase/migrations/` | this repo's `supabase/migrations/` |
@@ -227,6 +227,7 @@ Files outside project-owned areas that were intentionally modified:
 | Railway worker service | `apps/worker/` project in Railway | Railway dashboard | Auto-deploys from `main` changes matching `/apps/worker/**` |
 | GHCR frontend image | `ghcr.io/u2giants/popdam-frontend` | `.github/workflows/publish-frontend.yml` | Published by the frontend workflow as `:latest`, `:sha-<full-sha>`, `:sha-<short-sha>`, and `:<short-sha>`; user-scoped package uses `GHCR_PAT` when package Actions access blocks `GITHUB_TOKEN` |
 | GHCR bridge agent image | `ghcr.io/u2giants/popdam-bridge` (`:stable`) | `.github/workflows/publish-bridge-agent.yml` | `:stable` is used by NAS compose + self-update |
+| GHCR bridge updater image | `ghcr.io/u2giants/popdam-bridge-updater` (`:stable`) | `.github/workflows/publish-bridge-updater.yml` | Installed by hand on the NAS; the button updates only the bridge |
 | pg_cron job | `nightly-sg-crawl` | migration files | PopSG crawl |
 | pg_cron job | `nightly-rebuild-style-groups` | migration files | Queues the nightly rebuild (06:00 UTC), then recounts files per group |
 | pg_cron job | `purge-render-queue-old-rows` / `purge-sg-render-queue-old-rows` | migration files | Queue retention |
@@ -247,7 +248,8 @@ Files outside project-owned areas that were intentionally modified:
 | `popdam-frontend` | React/Vite static web app for PopDAM + PopSG | Coolify on VPS | Coolify app `qxj8a0j3tpa9lq4q5rs6pezy`; domains `dam.designflow.app`, `sg.designflow.app` | `ghcr.io/u2giants/popdam-frontend:sha-<full-sha>` from `.github/workflows/publish-frontend.yml` + `Dockerfile.ci` |
 | `coolify-proxy` | Traefik reverse proxy for Coolify apps | Coolify on VPS | Traefik service `https-0-qxj8a0j3tpa9lq4q5rs6pezy@docker` routes to frontend | `traefik:v3.6` managed by Coolify |
 | Railway worker | Persistent batch processor for AI tagging, ERP, style groups, SeaDrive mirror | Railway | Railway service for `apps/worker/` (verified project/service/environment identifiers: `docs/INFRASTRUCTURE.md` → Railway Worker) | `apps/worker/Dockerfile`; Railway rebuilds for `main` changes matching `/apps/worker/**` |
-| `popdam-bridge` | Synology NAS scanner, thumbnailer, upload/check-in verifier | Synology Container Manager / docker compose | Host `edgesynology1` (edgesynology2 copy retired 2026-09-23, #141); compose reference `deploy/synology/docker-compose.yml` | `ghcr.io/u2giants/popdam-bridge:stable` from `.github/workflows/publish-bridge-agent.yml` |
+| `popdam-bridge` | Synology NAS scanner, thumbnailer, upload/check-in verifier, TIFF compression | Synology Container Manager / docker compose | Host `edgesynology1` (edgesynology2 copy retired 2026-09-23, #141); compose reference `deploy/synology/docker-compose.yml` | `ghcr.io/u2giants/popdam-bridge:stable` from `.github/workflows/publish-bridge-agent.yml` |
+| `popdam-bridge-updater` | Updates `popdam-bridge` when asked; the only PopDAM container with the Docker socket (#2039) | Same Compose project | Same host | `ghcr.io/u2giants/popdam-bridge-updater:stable` from `.github/workflows/publish-bridge-updater.yml` |
 | Windows render agent | Windows render (Inkscape, ImageMagick, Ghostscript, Poppler, Indra OCR — no Illustrator) and PDF text backfill agent | Manual Windows VM install | Release channel `windows-agent-latest` | `apps/windows-agent/`, packaged by `.github/workflows/publish-windows-agent.yml` |
 | Image-embed GPU poller | Embeds thumbnails for image similarity (DINOv3+SigLIP2 dual vectors; claim/heartbeat/complete queue loop; never embeds — poller only) | Windows Task Scheduler task `PopDAM-ImageEmbedWorker` on `edge-dev` (RTX 3060 Ti; manual install per `apps/image-embed-worker/README.md`) | none (runs from repo source, `requirements.txt` pinned) | `apps/image-embed-worker/`; DB login `dam_image_embed_login` |
 | POP DAM Helper | Designer desktop checkout/check-in helper | End-user desktop install | Release channel `popdam-helper-latest` | `apps/popdam-helper/`, packaged by `.github/workflows/publish-popdam-helper.yml` |
@@ -335,6 +337,7 @@ Full entries live in [`docs/idiosyncrasies.md`](idiosyncrasies.md) — read the 
 | AI provider keys (Anthropic, OpenAI, OpenRouter, Google, Meta, ScaleDown) | All AI calls (worker, edge, agents via heartbeat) | ONLY the POP Admin Portal sealed store `core.ai_app_provider_key`; no admin_config row, no env var | No | Per selected model — see `docs/runbooks/ai-provider-key-rotation.md` |
 | `WORKER_POLL_INTERVAL_MS` / `AI_BATCH_CONCURRENCY` / `AI_BATCH_SIZE` | Worker tuning knobs | Railway env vars | No | Optional |
 | `WORKER_MAX_CONCURRENT_RUNS` | How many bulk jobs may have a turn at the same time (default 1); see `docs/BULK_JOBS.md`, Lane System | Railway env vars | No | Optional |
+| `WORKER_MAX_CONCURRENT_RUNS_OFF_HOURS` | How many bulk jobs may have a turn at the same time from 10 PM to 5 AM New York time (default: the day limit); see `docs/BULK_JOBS.md`, Lane System | Railway env vars | No | Optional |
 | `SUPABASE_ACCESS_TOKEN` | CI → Supabase CLI for edge-function deploys/types | GitHub secret | No | Yes |
 | `EXTERNAL_SUPABASE_PROJECT_ID` | CI → Supabase CLI target project | GitHub secret | No | Yes |
 | `GHCR_PAT` | GHCR push fallback (frontend) + bridge agent CI | GitHub secret | No | Yes |
@@ -356,9 +359,9 @@ Full entries live in [`docs/idiosyncrasies.md`](idiosyncrasies.md) — read the 
 | `POPDAM_SERVER_URL` / `POPDAM_PAIRING_CODE` | Bridge agent install/pairing values; server URL falls back to `SUPABASE_URL` | NAS bridge `.env` or install bundle | Yes for bridge dev | Yes for new bridge installs |
 | `SUPABASE_ANON_KEY` | Optional agent Realtime watcher and some edge-function anon clients | Agent `.env`, Supabase function env | No | Optional; without it bridge commands wait for heartbeat |
 | `NAS_CONTAINER_MOUNT_ROOT` / `SCAN_ROOTS` | Bridge scan root inside the container | NAS bridge `.env`, heartbeat config | Yes for bridge dev | Yes |
-| `POPDAM_CONTAINER_NAME` / `POPDAM_COMPOSE_PATH` | Bridge self-update target container and optional host compose path | NAS docker compose / bridge `.env` | No | Yes for reliable self-update |
+| `POPDAM_UPDATER_DIR` / `POPDAM_CONTAINER_NAME` | Folder the bridge shares with its updater / container the updater updates | NAS docker compose | No | Yes for remote update |
 | `POPDAM_IMAGE_TAG` / `POPDAM_BUILD_SHA` | Build metadata reported by agents | Docker build args/env from image workflows | No | Yes for drift detection |
-| `TENANTS` / `POPDAM_DATA_DIR` / `POPDAM_DATA_FILE` | Multi-tenant bridge supervisor and persisted agent config paths | Bridge `.env` / supervisor child env | No | Optional |
+| `POPDAM_DATA_DIR` / `POPDAM_DATA_FILE` | Where the agent keeps its saved pairing (`POPDAM_DATA_DIR`: bridge only) | Bridge `.env` / Windows agent environment | No | Optional |
 | `WINDOWS_AGENT_NAS_HOST` / `WINDOWS_AGENT_NAS_SHARE` / `WINDOWS_AGENT_NAS_USER` / `WINDOWS_REPAIR_CODE` | Windows render agent NAS mapping and repair flow | `admin_config`, Windows agent local config | No | Optional, Windows-agent only. As of 2026-10-15 cutover, `WINDOWS_AGENT_NAS_USER` = `popdam-render`; plaintext `WINDOWS_AGENT_NAS_PASS` is deleted — passwords come from Vault RPCs `get/set_render_z_nas_password` and `get/set_sg_nas_password` (service_role-only). |
 | `HELPER_*` keys (`HELPER_DAM_URL`, `HELPER_SEAFILE_LIBRARIES`, etc.) | Helper checkout/check-in provider config | `admin_config`, returned by `helper-api /config` | No | Yes for Helper installs |
 | `COLDLION_API_KEY` / `COLDLION_*` | ColdLion / ERP integration credentials and endpoint config | Supabase Vault and `admin_config` | No | Only for the prepack landing loader script. PopDAM app code never calls the ColdLion API — it reads the shared-db mirror (`coldlion.merch_group_detail`, `plm.item`); see `docs/ADMIN_OPERATIONS.md` → ColdLion Integration |

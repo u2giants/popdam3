@@ -1,8 +1,8 @@
 ---
 summary: "Issue 2061 plan, maintainability review rank 9 of 10. Keep one copy of each shared rule. Read its STATUS first."
 kind: plan
-status: open
-read-when: Implementing issue 2061, or changing the code its section 5 names
+status: done
+read-when: Changing which folders or files PopDAM skips, or asking how issue 2061 was proved
 ---
 
 # Plan: Keep one copy of each shared rule (issue 2061)
@@ -13,7 +13,7 @@ Handoff: [HANDOFF.d/2026-12-24T1751Z-916-alien-claude-maintainability-plans.md](
 
 Impact rank: **9 of 10** in the maintainability review. Severity: **Medium**. The rules for which files and folders to ignore are kept by hand in several places and have already drifted apart.
 
-Written December 24, 2026 by Claude from the December 24, 2026 maintainability review. Plan only; nothing has been changed. Code references are to `main` at `d09e8137`. Line numbers drift, so find the named function first.
+Written December 24, 2026 by Claude from the December 24, 2026 maintainability review. The plan is finished; see STATUS. Code references are to `main` at `d09e8137`. Line numbers drift, so find the named function first.
 
 ## STATUS
 
@@ -25,9 +25,9 @@ A fresh session starts at the first open row.
 | 2 | Move the lists into one data file | ✅ done | lead-only | [PR 2272](https://github.com/u2giants/popdam3/pull/2272) server; [PR 2331](https://github.com/u2giants/popdam3/pull/2331) agents and Settings |
 | 3 | Generate the copies | ✅ done | helper-ok | [PR 2331](https://github.com/u2giants/popdam3/pull/2331) agents; [PR 2328](https://github.com/u2giants/popdam3/pull/2328) worker |
 | 4 | Replace the skipping tests | ✅ done | helper-ok | [PR 2328](https://github.com/u2giants/popdam3/pull/2328) |
-| 5 | Prove it live | 🔄 server and worker live | lead-only | ["Before" scan](https://github.com/u2giants/popdam3/issues/2061#issuecomment-8055767732); the "after" scan follows the next bridge install, December 26, 2026 after 9:00 AM EST |
+| 5 | Prove it live | ✅ done | lead-only | [Live proof](https://github.com/u2giants/popdam3/issues/2061#issuecomment-8107407937): the same folders and files are skipped as before, December 26, 2026 |
 
-- [ ] live proof
+- [x] live proof
 
 **Changes to the plan, December 24, 2026:**
 
@@ -206,9 +206,9 @@ Which folders *should* be ignored is a business choice. This plan does not make 
 
 - [x] Each rule has one original, and every copy is generated and compared.
 - [x] The differences between programs are listed in the data file.
-- [ ] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
-- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
-- [ ] This STATUS table and any guide the change makes stale are updated.
+- [x] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
+- [x] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
+- [x] This STATUS table and any guide the change makes stale are updated.
 
 **Risks:** A name moved to the wrong section would hide or add files. Step 1 records every name first.
 

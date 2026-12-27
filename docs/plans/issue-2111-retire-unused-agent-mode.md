@@ -1,7 +1,7 @@
 ---
 summary: "Issue 2111 plan, architecture review rank 8 of 8. Retire the unused 'several databases' agent mode and the dead PopSG Connection screen. Read its STATUS first."
 kind: plan
-status: open
+status: done
 read-when: Implementing issue 2111, or changing the code its section 5 names
 ---
 
@@ -21,13 +21,13 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Check every machine | ⬜ open | lead-only | none yet |
-| 2 | Remove the dead screen | ⬜ open | helper-ok | none yet |
-| 3 | Remove the agent mode | ⬜ open | lead-only | none yet |
-| 4 | Correct the guides | ⬜ open | helper-ok | none yet |
-| 5 | Prove it live | ⬜ open | lead-only | none yet |
+| 1 | Check every machine | ✅ done December 25, 2026 | lead-only | No machine uses the mode: [result](https://github.com/u2giants/popdam3/issues/2111#issuecomment-8067523728) |
+| 2 | Remove the dead screen | ✅ live December 25, 2026 | helper-ok | [#2448](https://github.com/u2giants/popdam3/pull/2448), version `bb3deb8c`, [screenshot](../verification/2026-12-25-issue-2111-agents-page.png) |
+| 3 | Remove the agent mode | ✅ live December 26, 2026 | lead-only | Bridge [#2451](https://github.com/u2giants/popdam3/pull/2451), merged inside [#2321](https://github.com/u2giants/popdam3/pull/2321) (1.17.23); Windows [#2452](https://github.com/u2giants/popdam3/pull/2452) (0.17.7.279) |
+| 4 | Correct the guides | ✅ done December 26, 2026 | helper-ok | [#2453](https://github.com/u2giants/popdam3/pull/2453) |
+| 5 | Prove it live | ✅ done December 26, 2026 | lead-only | [Both agents, a scan and its pictures](https://github.com/u2giants/popdam3/issues/2111#issuecomment-8109063393) |
 
-- [ ] live proof
+- [x] live proof
 
 ## 1. The goal
 
@@ -180,11 +180,11 @@ N/A: this removes a start-up mode and a screen. The one input, the `TENANTS` set
 
 **Done when:**
 
-- [ ] The "PopSG Connection" screen is gone.
-- [ ] The agent mode is removed, or the machine that uses it is recorded and the code kept.
-- [ ] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
-- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
-- [ ] This STATUS table and any guide the change makes stale are updated.
+- [x] The "PopSG Connection" screen is gone.
+- [x] The agent mode is removed, or the machine that uses it is recorded and the code kept.
+- [x] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
+- [x] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
+- [x] This STATUS table and any guide the change makes stale are updated.
 
 **Risks:** An agent that uses the mode would stop. Step 1 and the clear refusal message guard against that.
 

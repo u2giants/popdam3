@@ -21,13 +21,13 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Find which Windows calls are slow on purpose | ⬜ open | lead-only | none yet |
-| 2 | Limit the Windows agent's calls | ⬜ open | lead-only | none yet |
-| 3 | Limit the update download by silence | ⬜ open | lead-only | none yet |
-| 4 | Limit the helper's ordinary calls | ⬜ open | helper-ok | none yet |
-| 5 | Limit uploads by silence | ⬜ open | lead-only | none yet |
-| 6 | Limit the last server and bridge calls | ⬜ open | helper-ok | none yet |
-| 7 | Prove it live | ⬜ open | lead-only | none yet |
+| 1 | Find which Windows calls are slow on purpose | ✅ done | lead-only | [table](https://github.com/u2giants/popdam3/issues/2187#issuecomment-8071360827), December 25, 2026 |
+| 2 | Limit the Windows agent's calls | ✅ done | lead-only | [#2520](https://github.com/u2giants/popdam3/pull/2520), released December 26, 2026; [live proof](https://github.com/u2giants/popdam3/issues/2187#issuecomment-8124009283). Two test improvements: [#2556](https://github.com/u2giants/popdam3/issues/2556) |
+| 3 | Limit the update download by silence | ✅ done | lead-only | [#2520](https://github.com/u2giants/popdam3/pull/2520); the agent has [updated itself](https://github.com/u2giants/popdam3/issues/2187#issuecomment-8124009283) since |
+| 4 | Limit the helper's ordinary calls | ✅ done | helper-ok | [#2524](https://github.com/u2giants/popdam3/pull/2524), Helper 1.4.33, released December 25, 2026; [installed Helpers updated themselves](https://github.com/u2giants/popdam3/actions/runs/51822030409) |
+| 5 | Limit uploads by silence | ✅ done | lead-only | [#2524](https://github.com/u2giants/popdam3/pull/2524), Helper 1.4.33, released December 25, 2026; [run against the real file server](https://github.com/u2giants/popdam3/issues/2187#issuecomment-8071778498) |
+| 6 | Limit the last server and bridge calls | ✅ done | helper-ok | [#2514](https://github.com/u2giants/popdam3/pull/2514) (server, live December 25, 2026); #2521 went out inside [#2321](https://github.com/u2giants/popdam3/pull/2321), [bridge 1.17.23](https://github.com/u2giants/popdam3/issues/2187#issuecomment-8099519482), December 26, 2026 |
+| 7 | Prove it live | 🔄 partly | lead-only | [Server, Windows agent and bridge run well](https://github.com/u2giants/popdam3/issues/2187#issuecomment-8124009283). Open: one full working day of check-ins; an upload through an installed Helper with a network cut (needs [#2528](https://github.com/u2giants/popdam3/issues/2528)); Mac check, not before January 15, 2027 (owner decision, December 24, 2026) |
 
 - [ ] live proof
 

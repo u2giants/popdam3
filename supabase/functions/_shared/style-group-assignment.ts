@@ -6,6 +6,13 @@
  * reconciliation operation repairs any historic drift.
  */
 
+import type { Database } from "../../../src/integrations/supabase/types.ts";
+
+type Tables = Database["public"]["Tables"];
+type AssetUpdate = Tables["assets"]["Update"];
+
+// db-columns-ok: a website test loads this file, so the server client's type cannot be used here.
+// The rows and the column list are checked; the filters are not (#2109).
 type QueryStart = (...args: any[]) => any;
 /** Named, not an index signature: the client's own query class has none. */
 type Query = { select: QueryStart; update: QueryStart; upsert: QueryStart };
@@ -46,7 +53,7 @@ export const STYLE_GROUP_ASSIGNMENT_COLUMNS = [
   "mg03_name",
   "size_code",
   "size_name",
-] as const;
+] as const satisfies ReadonlyArray<keyof Tables["style_groups"]["Row"]>;
 
 /**
  * A file named for another style (a copied mockup left in this folder) carries that
@@ -58,6 +65,28 @@ export function isStrayFile(fileSku: unknown, groupSku: string): boolean {
   const file = fileSku.toUpperCase();
   const group = groupSku.toUpperCase();
   return !file.startsWith(group) && !group.startsWith(file);
+}
+
+/**
+ * The item details a file supplies to its group. A file whose name has no item
+ * number (a room picture, an old artwork) knows none of them and must not blank
+ * the group's (#2512). Nor does a file whose item ColdLion does not have: its
+ * division is unknown (popcre/shared-db#8411).
+ */
+export function itemDetailFields(skuFields: Record<string, unknown>): Record<string, unknown> {
+  if (!skuFields.sku) return {};
+  return Object.fromEntries(
+    ["division", "mg01", "mg02", "mg03", "size"].flatMap((kind) => [`${kind}_code`, `${kind}_name`])
+      .filter((column) => skuFields.division_code || !column.startsWith("division"))
+      .map((column) => [column, skuFields[column] ?? null]),
+  );
+}
+
+/** A file read again keeps its division when ColdLion no longer answers for the same item. */
+export function keepKnownDivision(skuFields: Record<string, unknown>, existing: Record<string, unknown> | null): void {
+  if (skuFields.division_code || !skuFields.sku || existing?.sku !== skuFields.sku) return;
+  delete skuFields.division_code;
+  delete skuFields.division_name;
 }
 
 function sameValue(left: unknown, right: unknown): boolean {
@@ -84,7 +113,7 @@ export async function unassignStyleGroup(
   assetId: string,
 ): Promise<void> {
   const cleared = await db.from("assets")
-    .update({ style_group_id: null })
+    .update({ style_group_id: null } satisfies AssetUpdate)
     .eq("id", assetId)
     .not("style_group_id", "is", null);
   if (cleared.error) throw new Error(`asset style group clear failed: ${cleared.error.message}`);
@@ -139,7 +168,7 @@ export async function assignStyleGroup(
   // search document when membership has not changed.
   if (currentStyleGroupId !== groupId) {
     const assignmentQuery = db.from("assets")
-      .update({ style_group_id: groupId })
+      .update({ style_group_id: groupId } satisfies AssetUpdate)
       .eq("id", assetId)
       // `neq` alone excludes NULL in SQL, leaving newly ingested assets ungrouped.
       .or(`style_group_id.is.null,style_group_id.neq.${groupId}`);

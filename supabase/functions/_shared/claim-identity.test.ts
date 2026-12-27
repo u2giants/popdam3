@@ -6,7 +6,8 @@ import ts from "typescript";
 
 // Execute the actual edge router, authentication and claim handler. Only module
 // boundaries are replaced: no network, server listener, or real job can exist.
-function routerFixture(action = "claim-tiff-job") {
+function routerFixture() {
+  const action = "claim-tiff-job";
   const pairedId = "00000000-0000-4000-8000-000000000001";
   const key = "synthetic-agent-key";
   const hash = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -14,6 +15,10 @@ function routerFixture(action = "claim-tiff-job") {
   let handler: (request: Request) => Promise<Response>;
   const client = {
     from(table: string) {
+      if (table === "tiff_optimization_queue") {
+        const empty = { select: () => empty, eq: () => empty, limit: () => empty, maybeSingle: async () => ({ data: null, error: null }) };
+        return empty;
+      }
       if (table !== "agent_registrations") throw new Error(`Unexpected table ${table}`);
       let suppliedHash: unknown;
       return {
@@ -27,12 +32,12 @@ function routerFixture(action = "claim-tiff-job") {
           return this;
         },
         async maybeSingle() {
-          return { data: suppliedHash === hash(key) ? { id: pairedId, agent_name: "Synthetic", agent_type: "windows-render" } : null, error: null };
+          return { data: suppliedHash === hash(key) ? { id: pairedId, agent_name: "Synthetic", agent_type: "bridge" } : null, error: null };
         },
       };
     },
     async rpc(name: string, params: Record<string, unknown>) {
-      expect(name).toBe(action === "claim" ? "claim_jobs" : "claim_tiff_jobs");
+      expect(name).toBe("claim_tiff_jobs");
       claims.push(params);
       return { data: [], error: null };
     },
@@ -97,14 +102,6 @@ function routerFixture(action = "claim-tiff-job") {
 }
 
 describe("actual agent router claim identity", () => {
-  it("claims bulk jobs using the authenticated registration without a body identity", async () => {
-    const fixture = routerFixture("claim");
-    const response = await fixture.request({ batch_size: 3 });
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ ok: true, jobs: [] });
-    expect(fixture.claims).toEqual([{ p_agent_id: fixture.pairedId, p_batch_size: 3 }]);
-  });
-
   it.each([
     ["mismatched", { agent_id: "00000000-0000-4000-8000-000000000002" }],
     ["missing", {}],

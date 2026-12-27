@@ -106,7 +106,9 @@ describe("canonical licensor/property contract", () => {
           continue;
         }
         if (!/\.(?:ts|tsx|js|mjs|cjs|cs|py|sql)$/.test(name)) continue;
-        if (/\.test\.|[\\/]test[\\/]/.test(path) || path.endsWith(join("integrations", "supabase", "types.ts"))) continue;
+        // The generated description of the database, and the worker's copy of it (#2109).
+        const generated = [join("integrations", "supabase", "types.ts"), join("apps", "worker", "src", "database.types.ts")];
+        if (/\.test\.|[\\/]test[\\/]/.test(path) || generated.some((file) => path.endsWith(file))) continue;
         const src = readFileSync(path, "utf8");
         for (const re of retired) if (re.test(src)) offenders.push(`${path.slice(root.length + 1)}: ${re}`);
       }
@@ -155,13 +157,13 @@ describe("canonical licensor/property contract", () => {
       expect(src).not.toMatch(/coldlion\.com|EhpApi|COLDLION_API_KEY|fetch\(/);
     }
     expect(coldlion).toContain("coldlion.merch_group_detail");
-    expect(coldlion).toContain("FROM plm.item WHERE source_system = 'coldlion'");
+    expect(coldlion).toMatch(/FROM plm\.item i [\s\S]*WHERE i\.source_system = 'coldlion'/);
     expect(coldlion).toContain("class ColdLionConfigError");
     expect(coldlion).toContain("SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is not set");
     expect(coldlion).not.toContain("return {};");
     // Config errors must propagate out of the non-fatal lookup fallbacks.
     expect(parser).toContain("if (e instanceof ColdLionConfigError) throw e;");
-    expect(parser.match(/instanceof ColdLionConfigError/g)?.length).toBe(2);
+    expect(parser.match(/instanceof ColdLionConfigError/g)?.length).toBe(parser.match(/catch \(/g)?.length);
     expect(handlers).toContain("getMgLookup");
   });
 

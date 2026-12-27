@@ -22,6 +22,7 @@ import {
   loadProviderHealthBucketsOnce,
 } from "./provider-health.js";
 import type { ChatCompletionRequest, ChatMessage, OpenRouterProviderInfo } from "./openrouter.js";
+import { orNull } from "./db-values.js";
 
 /** `prefer` is the legacy name of `validated` ("Validated performance"); both mean the same. */
 export type AiProviderRegistryStatus = "allow" | "block" | "validated" | "prefer";
@@ -712,7 +713,7 @@ export function reportProviderObservation(input: ProviderObservationInput): void
           p_task_scope: input.taskScope?.trim() || "*",
           p_reporting_app: REPORTING_APP,
           p_outcome: input.outcome,
-          p_detail: detail,
+          p_detail: orNull(detail),
         }),
       );
       if (error && Date.now() - lastObservationWarnAt > LOG_THROTTLE_MS) {

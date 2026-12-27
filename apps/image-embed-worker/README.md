@@ -46,7 +46,13 @@ lanes from `dam.image_embed_jobs`:
   `search_lane_error`, cools down 10 minutes and retries — the other lanes
   keep working.
 
-PopSG lane (#706): the same service embeds `style_guide_search_documents` thumbnails through the `*_sg_search_embedding*` RPCs, same model and no border-crop. Its claim is sized from the last round's seconds per document to fit a 20-second round, between 1 and 32 documents. It checks for work again after 1 second when it found some and after 30 seconds when it found none (`SG_SEARCH_POLL_S`, `SG_SEARCH_IDLE_POLL_S`); documents without a thumbnail are never claimed and are reported as `waiting_for_thumbnail_documents` (popcre/shared-db#8172). Uploaded-image searches are served between saves, and DAM gets its turn between rounds; DAM keeps its configured batch size (64 by default). Batch and claim-error logs identify `lane: dam` or `lane: sg`. `--no-search-lane` disables it too.
+PopSG lane (#706): the same service embeds `style_guide_search_documents` thumbnails through the `*_sg_search_embedding*` RPCs, same model and no border-crop. It claims up to 32 documents. It checks for work again after 1 second when it found some and after 30 seconds when it found none (`SG_SEARCH_POLL_S`, `SG_SEARCH_IDLE_POLL_S`); documents without a thumbnail are never claimed and are reported as `waiting_for_thumbnail_documents` (popcre/shared-db#8172). Uploaded-image searches are served between saves, and DAM gets its turn between rounds. Batch and claim-error logs identify `lane: dam` or `lane: sg`. `--no-search-lane` disables it too.
+
+**Fair lane shares (#2600).** The batch sizes above are maximums. After each round, a lane's next claim is sized from its own pace to fit 20 seconds, and never below 8 (`LANE_ROUND_BUDGET_S`, `LANE_BATCH_MIN`). All four background lanes follow the same rule, so a slow period shortens every round alike.
+
+**Priority (#2600).** Task Scheduler starts tasks below normal priority by default. On a busy computer that leaves the worker almost no processor time: in a test with competing work on the same cores, picture preparation ran about 200 times slower, against 2 times at normal priority. The service now sets itself to normal priority at start and logs `process_priority` with the priority before and after.
+
+**Finding a slow stage.** Every batch line carries `seconds`: `claim`, `download`, `prepare` (decode and crop), `model`, `save`, `query` (picture searches answered in between), `total` and `cpu` (processor time used by the process). Much time in `prepare` with little `cpu` means other programs kept the worker waiting; in `model` it can also be the graphics card.
 
 Text-meaning lane (#1037 Step 4): embeds each search document's catalog text (descriptions, licensor, property, characters, folders — built server-side by `dam.search_text_embedding_input`) into `dam.search_text_vectors` with `Qwen/Qwen3-Embedding-0.6B` at revision `97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3`: fp16 on the GPU, left padding, last-token pooling, L2-normalized, `halfvec(1024)`, document side with **no** instruction prefix. Claim batch 64 / lease 600 s / poll 2 s while work exists, 30 s when idle (`TEXT_*` in `config.py`); style groups claim first, server-side. RPCs: `claim_dam_search_text_embedding_documents`, `upsert_dam_search_text_embedding`, `mark_dam_search_text_embedding_error`; progress: `select * from public.get_dam_search_text_embedding_status()` (as postgres). The model stamp written is the `model` value the claim returns (`admin_config.SEARCH_TEXT_EMBEDDING_MODEL`); if it differs from `config.TEXT_MODEL_STAMP` the lane refuses to embed, logs `text_lane_error` and cools down. Inputs longer than 512 tokens are truncated, never failed; empty inputs are marked permanent. The model loads on first work (~1.3 GB of GPU memory) and is released after 10 idle minutes. A missing grant or RPC logs one `text_lane_error`, cools down 10 minutes and retries — the other lanes keep working. `--no-text-lane` disables it; `--text-model-path` points at a local snapshot folder (edge-dev passes the pinned snapshot under `D:\models\huggingface\hub` so the service never downloads). Measured on edge-dev: about 80 documents per second of GPU time; the database round trip per save sets the real rate (see #1037).
 
@@ -108,13 +114,20 @@ with `IMAGE_SIM_REEMBED_IN_PROGRESS`).
 
 ## Install on a GPU Windows box (edge-dev runbook)
 
-Proven environment: Python 3.13 + `.venv` in `D:\ai\siglip2-embed`.
+Proven environment: Python 3.13 + `.venv` in `D:\ai\popdam-image-embed-worker`.
+
+The folder is on a slow disk: a first start takes minutes, and a check that reads
+another environment there slows the running worker.
 
 1. Copy this folder from the repo to the GPU box (e.g.
    `D:\ai\popdam-image-embed-worker`), or update the existing copy after a
    repo change.
 2. Create the venv and install pins:
-   `python -m venv .venv && .venv\Scripts\pip install -r requirements.txt`
+   `python -m venv .venv && .venv\Scripts\pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cu124`
+   (without that address Windows gets a torch that cannot use the graphics card).
+   To change a package, build the new environment beside the old one, compare the
+   vectors of fixed pictures in both, stop the task while the queues are empty,
+   swap the folders and start it. Keep the old folder to go back to.
 3. Create protected files next to the script (never commit them):
    - `worker.dsn` — the full pooler DSN (`sslmode=require`)
    - `worker.stamp` — the exact `IMAGE_SIM_EMBEDDING_MODEL` value
@@ -156,6 +169,13 @@ Proven environment: Python 3.13 + `.venv` in `D:\ai\siglip2-embed`.
    is `S4U` and there are two triggers. The Production Canary workflow
    opens an alert issue when the heartbeat goes stale
    (`public.image_embed_status().workers_fresh`).
+
+   **Loading a new version (#2600).** `Stop-ScheduledTask` does not end the
+   running Python processes, and a normal `Stop-Process` is refused: ending them
+   needs an administrator window. Until they end they hold `service.log` open,
+   so the task cannot start the new version beside them. Match the process by ID
+   and start time, end it, then start the task. Confirm that `service.log` shows
+   `process_priority` with `"now": "normal"`, then `service_start`.
 
    `run_service.cmd` (create alongside the script):
 

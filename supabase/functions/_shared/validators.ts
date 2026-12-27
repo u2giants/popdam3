@@ -51,6 +51,22 @@ export function optionalNumber(
   return v;
 }
 
+/** A size or count: a whole number, zero or more. */
+export function requireCount(obj: Record<string, unknown>, key: string): number {
+  const v = obj[key];
+  if (typeof v !== "number" || !Number.isInteger(v) || v < 0) {
+    throw new Error(`Field ${key} must be a whole number of zero or more`);
+  }
+  return v;
+}
+
+/** A date text the database can store. It is returned unchanged. */
+export function requireTimestamp(obj: Record<string, unknown>, key: string): string {
+  const v = requireString(obj, key);
+  if (Number.isNaN(Date.parse(v))) throw new Error(`Field ${key} must be a date`);
+  return v;
+}
+
 /**
  * Validates and canonicalizes a relative path:
  * - POSIX separators (/)

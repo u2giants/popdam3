@@ -17,11 +17,13 @@
  * admin_config.CHARACTER_PREFILL = {"enabled": true, "since": "2026-12-01"}.
  */
 import { requireCentralModels } from "../shared-ai-config.js";
+import { isStopping, trackBackgroundWork } from "../shutdown.js";
 import { db } from "../supabase.js";
 import { logger } from "../logger.js";
 import { getOpenRouterApiKey } from "../openrouter-key.js";
 import { decideYesNo } from "../decisions.js";
 import { displayCharacterName } from "./tag-finish.js";
+import { asJson } from "../db-values.js";
 
 export const CHARACTER_PREFILL_TASK_KEY = "character_prefill";
 export const PICK_AT = 0.86;
@@ -231,6 +233,7 @@ export async function suggestCharacters(deps: CharacterPrefillDeps = defaultDeps
   const apiKey = await deps.apiKey();
   if (!apiKey) throw new Error("No OpenRouter key is configured");
   for (let i = 0; i < styles.length; i += CONCURRENCY) {
+    if (isStopping()) break;
     await Promise.all(styles.slice(i, i + CONCURRENCY).map(async (style) => {
       try {
         const names = [...askableCharacters(style.candidates).keys()];
@@ -262,7 +265,7 @@ export function maybeSuggestCharacters(run: () => Promise<unknown> = suggestChar
   if (inFlight || now - lastCheckAt < CHECK_MS) return false;
   lastCheckAt = now;
   inFlight = true;
-  void Promise.resolve().then(run)
+  void trackBackgroundWork(Promise.resolve().then(run))
     .catch((error) => logger.warn("character-prefill: check failed", { error: error instanceof Error ? error.message : String(error) }))
     .finally(() => { inFlight = false; });
   return true;
@@ -288,7 +291,7 @@ const defaultDeps: CharacterPrefillDeps = {
   async queue(since, limit) {
     const { data, error } = await db().rpc("character_suggestion_queue", { p_since: since, p_limit: limit });
     if (error) throw new Error(`character suggestion queue: ${error.message}`);
-    return (data ?? []) as QueuedStyle[];
+    return (data ?? []) as unknown as QueuedStyle[];
   },
   async image(url) {
     const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
@@ -302,7 +305,7 @@ const defaultDeps: CharacterPrefillDeps = {
   ask: (model, apiKey, state, imageDataUrl, names) =>
     decideYesNo({ model, apiKey, state, imageDataUrl, questions: Object.fromEntries(names.map((name) => [name, `${name} shown?`])) }),
   async save(row) {
-    const { data, error } = await db().rpc("save_character_suggestion", { p_row: row });
+    const { data, error } = await db().rpc("save_character_suggestion", { p_row: asJson(row) });
     if (error) throw new Error(`save character suggestion: ${error.message}`);
     return data === true;
   },
