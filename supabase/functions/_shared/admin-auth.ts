@@ -44,9 +44,10 @@ export interface AuthOpts {
    */
   allowServiceRole?: boolean;
   /**
-   * admin-api only: accept the legacy service-role JWT after Supabase itself
-   * verifies its signature and service access. Needed by the Railway worker;
-   * deployed edge functions hold the newer sb_secret key under the same env name.
+   * admin-api and dam-search-ai only: accept another server key (a caller's own
+   * `sb_secret_` key, or the legacy service-role JWT) after Supabase itself
+   * accepts it and grants service access. Needed by the Railway worker and the
+   * production checks, whose key differs from the one these functions hold.
    */
   allowVerifiedLegacyServiceRole?: boolean;
   /**
