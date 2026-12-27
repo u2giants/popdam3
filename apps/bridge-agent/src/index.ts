@@ -19,7 +19,7 @@ import { retireConfirmedStaleRecords } from "./stale-record-retirement.js";
 import { isSkippedByScanCutoff, pickOldSheets, runCheckChangedPreflight, reusableThumbnailId } from "./check-changed-preflight.js";
 import { reconcileMissingFiles } from "./missing-file-reconciliation.js";
 import { recheckStatePath, runWithDailyRecheck } from "./missing-recheck-state.js";
-import { config } from "./config.js";
+import { config, startupSettingProblems } from "./config.js";
 import { getLogTail, logger } from "./common/logger.js";
 import { applyCentralAiKeys, type HeartbeatAiKeys } from "./common/central-ai-keys.js";
 import * as api from "./api-client.js";
@@ -113,15 +113,15 @@ function readBuildInfo(): { build_sha: string; image_tag: string } {
       const info = JSON.parse(readFileSync(loc, "utf-8"));
       if (info && (info.build_sha || info.image_tag)) {
         return {
-          build_sha: info.build_sha || process.env.POPDAM_BUILD_SHA || "unknown",
-          image_tag: info.image_tag || process.env.POPDAM_IMAGE_TAG || "unknown",
+          build_sha: info.build_sha || config.buildShaFallback,
+          image_tag: info.image_tag || config.imageTagFallback,
         };
       }
     } catch { /* try next location, then fall back to env */ }
   }
   return {
-    build_sha: process.env.POPDAM_BUILD_SHA || "unknown",
-    image_tag: process.env.POPDAM_IMAGE_TAG || "unknown",
+    build_sha: config.buildShaFallback,
+    image_tag: config.imageTagFallback,
   };
 }
 const { build_sha: buildSha, image_tag: imageTag } = readBuildInfo();
@@ -411,11 +411,7 @@ async function probeStat(path: string): Promise<void> {
 // One heartbeat can legitimately take ~5.5 min (5 attempts x 60s fetch timeout
 // + backoff + stat probes), so the watchdog never fires sooner than 10 min —
 // HEARTBEAT_WATCHDOG_MINUTES can only raise it.
-const WATCHDOG_MIN_MINUTES = 10;
-const WATCHDOG_TIMEOUT_MS = (() => {
-  const minutes = Number(process.env.HEARTBEAT_WATCHDOG_MINUTES);
-  return (Number.isFinite(minutes) ? Math.max(minutes, WATCHDOG_MIN_MINUTES) : WATCHDOG_MIN_MINUTES) * 60_000;
-})();
+const WATCHDOG_TIMEOUT_MS = config.heartbeatWatchdogMinutes * 60_000;
 
 const livenessWatchdog = createLivenessWatchdog({
   timeoutMs: WATCHDOG_TIMEOUT_MS,
@@ -1749,6 +1745,11 @@ async function doPairing(): Promise<void> {
 // ── Bootstrap ───────────────────────────────────────────────────
 
 async function main() {
+  if (startupSettingProblems.length) {
+    logger.error("Bridge agent: invalid startup settings; defaults used", { problems: startupSettingProblems });
+  } else {
+    logger.info("Bridge agent: startup settings valid");
+  }
   logger.info("PopDAM Bridge Agent starting", {
     version: packageVersion,
     imageTag,

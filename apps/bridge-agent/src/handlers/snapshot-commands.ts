@@ -2,7 +2,7 @@
 import * as api from "../api-client.js";
 import { config } from "../config.js";
 import { logger } from "../common/logger.js";
-import { addNasSavers } from "./saved-by-nas.js";
+import { addNasSavers, nasFileActivity } from "./saved-by-nas.js";
 import { listSnapshotVersions, restoreFromSnapshot, type RestoreRequest } from "./snapshot-tools.js";
 
 /** Request ids being worked on; a heartbeat re-delivers a command until it is answered. */
@@ -22,7 +22,7 @@ async function listVersions(cmd: { request_id: string; candidates: string[] }) {
   logger.info("Snapshot versions requested", { requestId: cmd.request_id, candidates: cmd.candidates.length });
   try {
     const { versions, truncated } = await listSnapshotVersions(config.nasContainerMountRoot, cmd.candidates);
-    await api.reportSnapshotVersions(cmd.request_id, { ok: true, versions: await addNasSavers(versions), truncated });
+    await api.reportSnapshotVersions(cmd.request_id, { ok: true, versions: await addNasSavers(versions, nasFileActivity(config.nasFileActivityFallback)), truncated });
   } catch (e) {
     const msg = (e as Error).message ?? String(e);
     logger.warn("Snapshot versions failed", { error: msg });

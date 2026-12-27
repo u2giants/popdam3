@@ -167,8 +167,8 @@ export function setNasFileActivity(cfg: { url?: string; token?: string } | null)
   const token = typeof cfg?.token === "string" ? cfg.token.trim() : "";
   fromServer = url && token ? { url, token } : null;
 }
-function currentEnv(): { url?: string; token?: string } {
-  return fromServer ?? { url: process.env.NAS_FILE_ACTIVITY_URL?.trim(), token: process.env.NAS_FILE_ACTIVITY_TOKEN?.trim() };
+export function nasFileActivity(fallback: { url?: string; token?: string }): { url?: string; token?: string } {
+  return fromServer ?? fallback;
 }
 
 /** Why a log read gave no answer; counted per listing and logged once. */
@@ -224,7 +224,7 @@ async function readEvents(
 
 export async function addNasSavers<T extends SnapshotVersion>(
   versions: T[],
-  env: { url?: string; token?: string } = currentEnv(),
+  env: { url?: string; token?: string } = nasFileActivity({}),
   fetchFn: Fetch = fetch,
   deadlineMs = LISTING_DEADLINE_MS,
   warn: (msg: string, meta: Record<string, unknown>) => void = (m, meta) => console.warn(`[saved-by-nas] ${m}`, JSON.stringify(meta)),
