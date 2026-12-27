@@ -1,6 +1,7 @@
 import { logger } from "../logger.js";
 import { db } from "../supabase.js";
 import type { BatchResult, OpState } from "../types.js";
+import { orNull } from "../db-values.js";
 
 /**
  * rebuild-image-vectors — enqueue/status ONLY backfill (plan Step 4b).
@@ -60,7 +61,7 @@ export async function handleImageEmbedBackfill(op: OpState): Promise<BatchResult
   const afterAssetId = parseCursor(op);
 
   const { data: pageData, error: pageError } = await db().rpc("image_embed_stale_assets", {
-    p_after_asset_id: afterAssetId,
+    p_after_asset_id: orNull(afterAssetId),
     p_limit: STALE_PAGE_SIZE,
   });
   if (pageError) {

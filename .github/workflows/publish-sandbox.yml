@@ -75,9 +75,10 @@ jobs:
       # the sandbox site; production never honors that setting.
       - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
         with:
-          version: latest
-          # Anonymous lookups of "latest" hit the rate limit on the shared runner (run 51640634646).
-          github-token: ${{ github.token }}
+          # Raise by hand, together with deploy-supabase.yml (#2189).
+          version: 3.8.0
+      - name: Print the Supabase CLI version
+        run: supabase --version
       - name: Deploy the search function to the preview project
         env:
           URL: ${{ vars.SANDBOX_SUPABASE_URL }}

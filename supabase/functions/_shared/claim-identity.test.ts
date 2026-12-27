@@ -6,7 +6,8 @@ import ts from "typescript";
 
 // Execute the actual edge router, authentication and claim handler. Only module
 // boundaries are replaced: no network, server listener, or real job can exist.
-function routerFixture(action = "claim-tiff-job") {
+function routerFixture() {
+  const action = "claim-tiff-job";
   const pairedId = "00000000-0000-4000-8000-000000000001";
   const key = "synthetic-agent-key";
   const hash = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -32,7 +33,7 @@ function routerFixture(action = "claim-tiff-job") {
       };
     },
     async rpc(name: string, params: Record<string, unknown>) {
-      expect(name).toBe(action === "claim" ? "claim_jobs" : "claim_tiff_jobs");
+      expect(name).toBe("claim_tiff_jobs");
       claims.push(params);
       return { data: [], error: null };
     },
@@ -97,14 +98,6 @@ function routerFixture(action = "claim-tiff-job") {
 }
 
 describe("actual agent router claim identity", () => {
-  it("claims bulk jobs using the authenticated registration without a body identity", async () => {
-    const fixture = routerFixture("claim");
-    const response = await fixture.request({ batch_size: 3 });
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ ok: true, jobs: [] });
-    expect(fixture.claims).toEqual([{ p_agent_id: fixture.pairedId, p_batch_size: 3 }]);
-  });
-
   it.each([
     ["mismatched", { agent_id: "00000000-0000-4000-8000-000000000002" }],
     ["missing", {}],

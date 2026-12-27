@@ -48,6 +48,8 @@ export const config = {
   // How many jobs may have a turn at the same time. 1: one after another.
   // Lanes and conflicts still decide which jobs may run together.
   maxConcurrentRuns: Math.max(1, optionalInt("WORKER_MAX_CONCURRENT_RUNS", 1)),
+  // The same from 10 PM to 5 AM New York time (concurrent-run-limit.ts). Not set: the limit above.
+  maxConcurrentRunsOffHours: Math.max(1, optionalInt("WORKER_MAX_CONCURRENT_RUNS_OFF_HOURS", optionalInt("WORKER_MAX_CONCURRENT_RUNS", 1))),
 
   // Parallel AI calls per AI tagging batch.
   // With the persistent worker (no 45s timeout) we can sustain high concurrency.

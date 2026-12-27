@@ -106,7 +106,9 @@ describe("canonical licensor/property contract", () => {
           continue;
         }
         if (!/\.(?:ts|tsx|js|mjs|cjs|cs|py|sql)$/.test(name)) continue;
-        if (/\.test\.|[\\/]test[\\/]/.test(path) || path.endsWith(join("integrations", "supabase", "types.ts"))) continue;
+        // The generated description of the database, and the worker's copy of it (#2109).
+        const generated = [join("integrations", "supabase", "types.ts"), join("apps", "worker", "src", "database.types.ts")];
+        if (/\.test\.|[\\/]test[\\/]/.test(path) || generated.some((file) => path.endsWith(file))) continue;
         const src = readFileSync(path, "utf8");
         for (const re of retired) if (re.test(src)) offenders.push(`${path.slice(root.length + 1)}: ${re}`);
       }

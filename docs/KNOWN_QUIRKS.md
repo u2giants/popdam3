@@ -184,7 +184,7 @@ A change here alters the Windows agent's runtime fingerprint, so that release re
 
 **What it looks like**: Lazy typing that defeats TypeScript's purpose.
 
-**Why**: Admin-api uses action-based routing where each action has different payload shapes. The `useAdminApi` hook is a generic caller. Zod validation on the edge function side provides runtime type safety.
+**Why**: Admin-api uses action-based routing where each action has different payload shapes. The `useAdminApi` hook is a generic caller. The server checks fields with `_shared/validators.ts`.
 
 ---
 
@@ -682,11 +682,17 @@ Therefore PopSG tagging (`apps/worker/src/handlers/popsg-tags.ts`) must resolve 
 property **by value** against `core.licensor` (name + merch-group `code`) and `core.property`
 — never by folder position — and only emits those facets on an exact match or curated alias.
 
+A Property can also come from the licensor's own record of the file with the same name
+(`popsg-official-property.ts`, `public.popsg_file_official_properties`). The `admin_config`
+setting `POPSG_OFFICIAL_PROPERTY` turns it on and says whether it is added to the folder's
+Property or replaces it. The saver stores any source it does not know as `path`, so the
+record is named in the tag's evidence.
+
 ---
 
 ## 78. Re-running a PDF text sample on a missing file erases its stored text
 
-**What it looks like**: A targeted `PDF_TEXT_SAMPLE_REQUEST` re-run turns a good `pdf_text_samples` row into `extraction_method = 'failed'`, `extracted_text = null`, `extraction_error = 'ENOENT…'`.
+**What it looks like**: A targeted `PDF_TEXT_SAMPLE` re-run turns a good `pdf_text_samples` row into `extraction_method = 'failed'`, `extracted_text = null`, `extraction_error = 'ENOENT…'`.
 **Why**: The result upsert replaces the whole row. If the file has moved on disk since the asset was indexed, the failure overwrites the earlier text.
 **What to do**: Back up the rows (asset_id, extracted_text, char_count, extraction_method, sampled_at) before any bulk re-run, and restore failed rows from the backup afterwards. Done this way in #410 (Indra OCR re-run, 2026-10-14): 3 of 899 files were missing and kept their old text.
 

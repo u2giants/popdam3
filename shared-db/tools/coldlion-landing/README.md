@@ -15,7 +15,8 @@ does not use history windows or the window ledger. It fetches seasons per
 division, excludes EP001, and reconciles cleared item merchandise-group slots
 without truncating any item table.
 
-An unchanged `coldlion.item_merch_group` slot is not rewritten (#8158), so that table's `run_id`,
+Until migration 20261226165404 switches both readers to item dates, every slot is refreshed.
+Afterwards, unchanged `coldlion.item_merch_group` slots are skipped (#8158), so the table's `run_id`,
 `fetched_at` and `last_seen_at` say when a slot last changed, not when it was last seen. A slot is
 present when its item row is: read `last_seen_at` on `item_header` (or `item_detail` for a SKU
 slot), or use `plm.coldlion_item_merch_group`, which does this. Every other master table still

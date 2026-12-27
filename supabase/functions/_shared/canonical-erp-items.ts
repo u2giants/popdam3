@@ -1,6 +1,6 @@
 import { type CanonicalItemIdentity, uniqueCanonicalItemIds } from "./canonical-item-identity.js";
 export { type CanonicalItemIdentity, canonicalItemKey, canonicalItemMatchKey, uniqueCanonicalItemIds } from "./canonical-item-identity.js";
-import type { ServiceClient } from "./service-client.ts";
+import type { TypedClient } from "./typed-client.ts";
 
 export const CANONICAL_ITEM_SCHEMA = "api";
 export const CANONICAL_ITEM_VIEW = "plm_item_list";
@@ -15,11 +15,11 @@ export interface CanonicalMgFields {
   mg06_code?: string | null;
 }
 
-export function canonicalItems(db: ServiceClient) {
+export function canonicalItems(db: TypedClient) {
   return db.schema(CANONICAL_ITEM_SCHEMA).from(CANONICAL_ITEM_VIEW);
 }
 
-export async function canonicalItemIdMap(db: ServiceClient, items: CanonicalItemIdentity[]): Promise<Map<string, string>> {
+export async function canonicalItemIdMap(db: TypedClient, items: CanonicalItemIdentity[]): Promise<Map<string, string>> {
   const sourceIds = [...new Set(items.map((item) => item.source_id).filter(Boolean))];
   if (sourceIds.length === 0) return new Map();
   // The plm schema is not exposed through the REST API; read it through the
@@ -30,7 +30,7 @@ export async function canonicalItemIdMap(db: ServiceClient, items: CanonicalItem
       FROM plm.item WHERE source_system = 'coldlion' AND item_number IN (${list})`,
   });
   if (error) throw new Error(`Failed to resolve canonical item IDs: ${error.message}`);
-  return uniqueCanonicalItemIds(Array.isArray(data) ? data : []);
+  return uniqueCanonicalItemIds(Array.isArray(data) ? data as Parameters<typeof uniqueCanonicalItemIds>[0] : []);
 }
 
 export function canonicalItemKeySql(alias = "e"): string {

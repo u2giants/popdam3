@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   One-time cleanup of stale PopDAM/ImageMagick temp files on a Windows machine.
 

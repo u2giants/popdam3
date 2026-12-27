@@ -21,9 +21,9 @@ Worker liveness is independent of operation length: `startHeartbeatTimer()` (`ap
 
 **Authoritative code locations:**
 - Orchestrator: `apps/worker/src/operation-loop.ts` (Railway); what happens before a batch (stale runs, resume, queue, choosing the job) is in `operation-schedule.ts`, one job's batches in `operation-run.ts`, sending paid provider batches in `operation-submission.ts`, and which handler runs in `operation-dispatch.ts`
-- Operation definitions: `supabase/functions/_shared/operation-constants.ts`
-- Railway-native handlers: `apps/worker/src/handlers/` — AI tagging, style groups, relink-orphaned, ERP, tag propagation
-- Admin-api handlers (called by Railway via HTTP): `supabase/functions/_shared/admin-handlers/` — metadata reprocessing, SKU backfill, some ERP ops
+- Job definitions: `OPERATIONS` in `supabase/functions/_shared/operation-policy.js`
+- Railway-native handlers: `apps/worker/src/handlers/` — AI tagging, style groups, relink-orphaned, ERP, tag propagation, SKU name backfill
+- Admin-api handlers (called by Railway via HTTP): `supabase/functions/_shared/admin-handlers/` — metadata reprocessing, some ERP ops
 
 ---
 
@@ -48,7 +48,7 @@ Image-tagging prompts cache only successful static instruction and character-cat
 | `cleanup-mega-group-tags` | style-groups | asset_tags, asset_characters, assets | manual |
 | `relink-orphaned-assets` | style-groups | assets (style_group_id) | manual |
 | `reprocess-metadata` | metadata | assets (licensor_id, property_id, is_licensed (ERP first, folder fallback), workflow_status, SKU fields) | manual |
-| `backfill-sku-names` | metadata | assets, style_groups (licensor/property codes) | manual |
+| `backfill-sku-names` | metadata | assets, style_groups (Licensor and Property names that still equal their code) | manual |
 | `erp-enrichment` | erp | assets, style_groups (ERP codes) | manual |
 | `erp-classify` | erp | product_category_predictions | manual |
 | `rich-pdf-extract` | rich-pdf | dam.pdf_rich_extraction, style_groups.rich_metadata, assets.product_material/product_dimensions | manual (Settings → PDF Text → Rich PDF Extraction) |
@@ -94,7 +94,14 @@ Model routing follows the owner ruling of 2026-12-01 2:46 PM EST: when the GLM s
 
 Jobs in the **same lane** are automatically serialized — the runner will not promote a queued job until the running job in that lane finishes or is stopped.
 
-Jobs in **different lanes** may be running at the same time, subject to the conflict map below. At most `WORKER_MAX_CONCURRENT_RUNS` of them (default 1; `maxConcurrentRuns` in `config.ts`) have a turn at the same moment, and the rest take turns:
+Jobs in **different lanes** may be running at the same time, subject to the conflict map below. A limit says how many of them have a turn at the same moment (`concurrentRunLimit` in `concurrent-run-limit.ts`); the rest take turns. The [owner ruling](decisions/2026-12-25-how-many-jobs-run-together.md) allows up to 4, and up to 20 from 10 PM to 5 AM New York time:
+
+- **By day:** `WORKER_MAX_CONCURRENT_RUNS`, default 1.
+- **From 10 PM to 5 AM New York time:** `WORKER_MAX_CONCURRENT_RUNS_OFF_HOURS`, default the day limit. When the night ends, each job too many stops after its next saved batch (`tooManyTurns` in `operation-turns.ts`) and goes on when there is room.
+
+Lanes and conflicts keep the real number lower: there are 12 lanes in the worker, and some exclude each other.
+
+How turns work:
 
 - **Starting a job:** once a second, while fewer jobs than the limit are active, `startReadyJob` in `operation-loop.ts` starts one more. It never starts a job that is already active, one in the lane of an active job, or one that conflicts with an active job (`blockedByBusy` in `operation-schedule.ts`). A stopped job holds its lane until its last batch is over.
 - **Failures and shutdown:** one job failing never stops another. On shutdown every active job finishes and saves its batch (`activeJobsFinished`).
@@ -106,7 +113,7 @@ Jobs in **different lanes** may be running at the same time, subject to the conf
 
 ## Cross-Lane Conflict Map — READ THIS BEFORE ADDING JOBS
 
-**Location:** `OP_CONFLICTS` in `supabase/functions/_shared/operation-constants.ts`
+**Location:** `conflicts` of each job in `OPERATIONS`, `supabase/functions/_shared/operation-policy.js`; `OP_CONFLICTS` is built from it
 
 Some jobs in *different* lanes write to the same database rows. Running them at the same time causes row-lock contention, which can trigger PostgreSQL `statement timeout` errors (error code 57014) and interrupt both jobs.
 
@@ -120,8 +127,13 @@ Some jobs in *different* lanes write to the same database rows. Running them at 
 | `ai-tag-*` / `ai-tag-bakeoff` ↔ `rebuild-style-groups` | Rebuild can move a file to another group, clear `style_group_id` where the path no longer has a SKU, and remove empty groups (steps: `docs/STYLE_GROUPS.md`). AI tagging reads `style_group_id` to scope tag propagation; bake-off samples/evaluates thumbnail-backed assets and should not run while style-group assignment is being rewritten. **Data integrity/evaluation risk.** |
 | `ai-tag-*` / `ai-tag-bakeoff` ↔ `reprocess-metadata` | Production tagging and metadata reprocessing both write overlapping asset fields; bake-off evaluates the same metadata/prompt context and should not be mixed with a metadata rewrite. **Data integrity/evaluation risk.** |
 | `reprocess-metadata` ↔ `erp-enrichment` | Both write overlapping asset metadata columns. **Data integrity risk.** |
-| `backfill-sku-names` ↔ `erp-enrichment` | Both write licensor/property code columns on `assets` and `style_groups`. **Data integrity risk.** |
+| `backfill-sku-names` ↔ `erp-enrichment` | Both write Licensor and Property columns on `assets` and `style_groups`. **Data integrity risk.** |
 | `rich-pdf-extract` ↔ `rebuild-style-groups` | Rebuild reassigns `style_group_id`, which the rich-PDF rollup keys on to write `style_groups.rich_metadata` and project asset facets. **Data integrity risk.** (`rich-pdf-extract` needs its model's provider key in the POP Admin Portal — it fails fast with a named `CENTRAL_AI_KEY_UNAVAILABLE` error otherwise.) |
+| `cleanup-mega-group-tags` ↔ `ai-tag-*` that write files (not the bake-off or `ai-tag-group-profiles`, which write no file tags) | Tagging saves the tags first and `ai_tagged_at` last. The cleanup deletes AI tags of files with no `ai_tagged_at`, and tags more than 5 minutes newer than it. In between those two saves it deletes the new, paid tags, and "AI Tag Untagged" skips the file afterwards (#2506). **Data loss.** |
+| `rebuild-style-groups` ↔ `erp-enrichment`, `reprocess-metadata`, `backfill-sku-names` | The rebuild reads the files' fields and writes the group from them, so it can put an old value back over one the other job just saved, until the next nightly rebuild. **Data integrity risk.** The nightly rebuild waits until the other job has ended. |
+| `relink-orphaned-assets` ↔ `rich-pdf-extract` | The PDF job reads the file's group before its AI call and saves it with the result. A file linked in between keeps its result without a group, so the group never shows it. **Data loss.** |
+
+**Checked and left without a conflict (#2104, December 25, 2026):** every other pair of lanes, in the code and the live database functions and triggers. They write different columns or rows, or the last save wins exactly as when they run one after another. Some lock the same file and group rows in opposite order (`rich-pdf-extract` beside tagging). If Postgres then cancels one request as a deadlock, it undoes all of it, and the worker sends the same request again (`deadlock-retry.ts`).
 
 ### Incident history: ai-tag-* ↔ propagate-group-tags
 
@@ -136,22 +148,21 @@ The conflict map is checked in **four** places:
 1. **UI — `requestOp` from `useOperationLauncher`** (used by `AiTaggingTab.tsx` and `OperationsTab.tsx`): Before starting any job, the UI fetches the current `BULK_OPERATIONS` state and checks both same-lane conflicts and cross-lane `OP_CONFLICTS`. If a conflict is detected (running or queued), a **ConflictDialog** is shown giving the user the option to queue the new job to run automatically after the conflicting one finishes. This prevents the race before it ever reaches the server. If the state cannot be read, nothing starts and the user is told. The `OP_CONFLICTS` map has one copy, `supabase/functions/_shared/operation-policy.js`; the web app reads it through `src/components/settings/diagnostics/types.ts`.
 2. **Railway worker — queue promotion:** A queued job will not be promoted to `running` if a conflicting job is already running. It stays queued and is reconsidered at the start of the next round (`promoteQueued`), one second after the current turn ends by default.
 3. **Railway worker — auto-resume:** An interrupted job will not be auto-resumed if a conflicting job is running. The cooldown timer still counts down; it will resume once the conflict clears.
-4. **`admin-api` — `update-bulk-op` route:** If anything tries to set a job to `running` or `queued` while a conflicting job is running, the API returns HTTP 409 with a message explaining which job is blocking it. This is the last line of defence if the UI check is bypassed.
+4. **`admin-api` — `update-bulk-op` route:** If anything tries to set a job to `running` while a conflicting job is running, the API returns HTTP 409 with a message explaining which job is blocking it. Setting it to `queued` is allowed (#2515): check 2 starts it once the conflict clears. This is the last line of defence if the UI check is bypassed.
 
 ### How to add a new job
 
-1. Add the new job's key and lane to `OP_LANES` in **both**:
-   - `supabase/functions/_shared/operation-constants.ts` (backend)
-   - `src/components/settings/diagnostics/types.ts` (frontend)
-2. Identify every table the new job writes to. Check the table against the "Tables written" column above.
-3. If any existing job writes the same table, add symmetric entries to `OP_CONFLICTS` in **both** files:
-   ```typescript
-   "new-job-key":    ["existing-job-that-shares-table"],
-   "existing-job":   [...existingConflicts, "new-job-key"],
-   ```
-4. Add a handler. For Railway-native ops (no edge function involvement), add a handler file in `apps/worker/src/handlers/`, import it in `operation-dispatch.ts`, and wire `mergeProgress` and `buildResultMessage` cases. For ops that call through admin-api, add the handler in `supabase/functions/_shared/admin-handlers/` and register the route in `admin-api/index.ts`. Update `OP_ACTIONS` in `operation-constants.ts` for admin-api-routed ops.
-5. Update the job inventory table above.
-6. Update this doc.
+`apps/worker/src/operation-registry.test.ts` checks every job in the table for each part below and names the one that lacks it. An exception goes in its short lists, with the reason.
+
+1. **One record** in `OPERATIONS`, `supabase/functions/_shared/operation-policy.js`: the key, its display name, its lane, and what position it saves. The fields are described in `operation-policy.d.ts`. The website, the server functions and the worker all read this record.
+2. **Conflicts.** List every table the job writes and compare with "Tables written" above. If a job in another lane writes the same table, add each job to the other's `conflicts`. `src/test/operation-registry-sync.test.ts` compares names, lanes and conflicts with a saved copy, `src/test/fixtures/operation-lists.json`; change that copy in the same commit.
+3. **One handler** in `apps/worker/src/handlers/`, and its line in the `HANDLERS` table of `operation-dispatch.ts`. Without it the worker answers "Unknown operation".
+4. **One counter rule** in `mergeProgress` (`operation-progress.ts`), and the closing message in `buildResultMessage`. Without the rule the screen shows only the last batch's counts.
+5. **Resuming.** `canResumeFrom` in `operation-policy.js` decides from the record's `position`, for the worker and the browser. Add an example to `src/test/fixtures/resume-positions.json`; both sides test that list.
+6. Run `node scripts/sync-shared-copies.mjs`, which writes the worker's copy of the table. CI fails if the copy is old.
+7. Add the job to the inventory table above.
+
+A pull request that changes the table publishes the website, the server functions and the worker together.
 
 ---
 
@@ -163,6 +174,10 @@ backoff with jitter (about 15 s, 30 s, 1 min, 2 min, then 5 min), gives up after
 10 attempts, and does not promote a retry while its lane or a configured
 cross-lane conflict is active. User stops, invalid/legacy cursors, permissions,
 missing RPCs, and schema/contract errors never auto-resume.
+
+A job marked `resume: "never"` in the job table starts over instead.
+`cleanup-mega-group-tags` is one: it deletes tags it picks when it runs, so a
+later resume could delete tags added in between.
 
 For AI candidate-fetch statement timeouts, the first retry keeps the configured
 page size; subsequent retries reduce `50 -> 25 -> 10`. A successful page clears

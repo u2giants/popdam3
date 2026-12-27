@@ -28,7 +28,7 @@ import { createLivenessWatchdog, startEventLoopBackstop, setActivity, getActivit
 import { exec } from "node:child_process";
 import { stat, readFile, writeFile, mkdir, readdir } from "node:fs/promises";
 import { setIngestionRules, validateScanRoots, scanFiles, type FileCandidate, type ScanCallbacks } from "./scanner.js";
-import { computeContentSha256 } from "./content-sha256.js";
+import { contentHashForIngest } from "./content-sha256.js";
 import { computeQuickHash } from "./hasher.js";
 import { generateThumbnail, isAiWithoutPdfCompat, isBlankThumbnail, type PdfThumbnailResult } from "./thumbnailer.js";
 import { uploadThumbnail, uploadHires, uploadPdfPage, reinitializeS3Client } from "./uploader.js";
@@ -1267,9 +1267,6 @@ async function processFile(file: FileCandidate) {
   try {
     // 1. Quick hash
     const { quick_hash, quick_hash_version } = await computeQuickHash(file.absolutePath);
-    // Full-content hash for the cross-volume move fallback (#1198 item 3).
-    // Streams the file once; only processed (changed/new) files get here.
-    const content_sha256 = await computeContentSha256(file.absolutePath);
     const contentIdentityKey = `${quick_hash}\0${file.filename}`;
     const skipMoveDetection = scanContentIdentitySeen.has(contentIdentityKey);
     scanContentIdentitySeen.add(contentIdentityKey);
@@ -1294,6 +1291,9 @@ async function processFile(file: FileCandidate) {
       windowsAgentHealthy,
       pendingRenderJobs,
     );
+
+    // Full-content hash for the cross-volume move fallback (#1198 item 3). Reads the whole file.
+    const contentHash = await contentHashForIngest(file.absolutePath, quick_hash, existingThumbnailByPath.get(file.relativePath), deferDecision.defer);
 
     // ── Step 2b: Either defer or attempt local thumbnail ──
     if (deferDecision.defer) {
@@ -1326,7 +1326,7 @@ async function processFile(file: FileCandidate) {
       quick_hash_version,
       nas_volume: file.nasVolume ?? null,
       nas_ino: file.nasIno ?? null,
-      content_sha256,
+      ...contentHash,
       thumbnail_url: thumb.thumbnailUrl,
       hires_url: thumb.hiresUrl,
       thumbnail_error: thumb.thumbnailError,
@@ -1829,36 +1829,21 @@ process.on("unhandledRejection", (reason) => {
     stack: reason instanceof Error ? reason.stack : undefined,
   });
 });
-// After an uncaught exception the program may be in any state. Docker or the tenant
-// supervisor starts it again. On Linux the log line is written before the exit.
+// After an uncaught exception the program may be in any state. Docker starts it again.
+// On Linux the log line is written before the exit.
 process.on("uncaughtException", (err) => {
   logger.error("Uncaught exception; restarting", { error: err?.message ?? String(err), stack: err?.stack });
   process.exit(1);
 });
 
-// ── Multi-tenant entry: if TENANTS env is set and we are NOT a child, run supervisor ──
-import { parseTenants, runSupervisor } from "./tenant-supervisor.js";
+// ── Entry ────────────────────────────────────────────────────────
 
 async function entry() {
-  if (!process.env.POPDAM_TENANT_CHILD) {
-    let tenants;
-    try {
-      tenants = parseTenants();
-    } catch (e) {
-      logger.error("Invalid TENANTS configuration — exiting", { error: (e as Error).message });
-      process.exit(1);
-    }
-    if (tenants && tenants.length > 0) {
-      runSupervisor(tenants);
-      return; // supervisor manages children; do not run main()
-    }
-  } else {
-    logger.info("Running as tenant child", {
-      tenant: process.env.POPDAM_TENANT_NAME,
-      configFile: process.env.POPDAM_DATA_FILE,
-    });
+  // Refuse the removed several-databases mode instead of starting as something else (#2111).
+  if (process.env.TENANTS?.trim()) {
+    logger.error("This agent no longer supports TENANTS");
+    process.exit(1);
   }
-  // Single-tenant fallback (legacy behavior)
   await main();
 }
 
