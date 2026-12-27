@@ -442,7 +442,8 @@ export function runSql(sql, { linked = false, readOnly = false, spawn = spawnSyn
     // project when output is json ("Confirmation required ... pass --read-only"), which broke
     // the read-only production checks from 2026-11-02. `--read-only` runs the statement in a
     // read-only transaction (the database itself refuses writes). CLI v2 has no such flag, so
-    // an "unknown flag" refusal retries once without it; v2 never asked for confirmation.
+    // an "unknown flag" (or, from v2.105, "Unrecognized flag") refusal retries once
+    // without it; v2 never asked for confirmation.
     const baseArgs = ["db", "query", "--linked", "--output", "json", "--file", file];
     const args = readOnly ? [...baseArgs, "--read-only"] : baseArgs;
     const cliEnv = { ...process.env };
@@ -467,7 +468,7 @@ export function runSql(sql, { linked = false, readOnly = false, spawn = spawnSyn
       killSignal: "SIGKILL",
     };
     let result = spawn("supabase", args, spawnOptions);
-    if (readOnly && result.status !== 0 && /unknown flag: --read-only/.test(String(result.stderr ?? ""))) {
+    if (readOnly && result.status !== 0 && /(?:unknown|unrecognized) flag: --read-only/i.test(String(result.stderr ?? ""))) {
       result = spawn("supabase", baseArgs, spawnOptions);
     }
     if (result.error) {

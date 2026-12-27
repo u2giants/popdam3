@@ -125,8 +125,13 @@ const FOLLOW_PAGE = 500;
 /** A new licensor or property also rebuilds the file's search record; 20 at once ran out of time on December 25, 2026. */
 const LICENSING_CHUNK = 10;
 const FOLLOW_COLUMNS = ["division_code", "licensor_id", "property_id"] as const;
-type LeaveAlone = Record<string, { division?: string; licensing?: string }>;
-type FollowRow = Pick<AssetRow, "id" | "sku" | typeof FOLLOW_COLUMNS[number]> & { cl_division: string; submission_differs: boolean };
+type LeaveAlone = Record<string, string | { division?: string; licensing?: string }>;
+type FollowRow = Pick<AssetRow, "id" | "sku" | typeof FOLLOW_COLUMNS[number]> & {
+  cl_division: string;
+  submission_differs: boolean;
+  file_sku?: string | null;
+  fallback_group_id?: string | null;
+};
 
 /**
  * Groups with files, none of whose own files names a Licensor or Property. The rebuild
@@ -141,9 +146,15 @@ const UNLED_GROUPS = `SELECT g.id, g.sku, g.division_code, g.licensor_id, g.prop
 
 export function followColdLionSql(after: string | null, table: "assets" | "style_groups" = "assets", division = false): string {
   if (after !== null && !UUID_RE.test(after)) throw new Error("after_id must be a UUID");
-  const files = `SELECT id, sku, division_code, licensor_id, property_id FROM public.assets
-      WHERE is_deleted = false AND sku IS NOT NULL${after ? ` AND id > '${after}'` : ""}
-      ORDER BY id LIMIT ${FOLLOW_PAGE}`;
+  // The rebuild also takes licensing from unnumbered files. Correct existing
+  // values through their group, without giving those files an item or division.
+  const files = `SELECT a.id, coalesce(nullif(a.sku, ''), sg.sku) AS sku, a.sku AS file_sku,
+        sg.id AS fallback_group_id, a.division_code, a.licensor_id, a.property_id
+      FROM public.assets a LEFT JOIN public.style_groups sg ON nullif(a.sku, '') IS NULL AND sg.id = a.style_group_id
+      WHERE a.is_deleted = false AND (nullif(a.sku, '') IS NOT NULL
+        OR (sg.sku IS NOT NULL AND (a.licensor_id IS NOT NULL OR a.property_id IS NOT NULL)))
+        ${after ? `AND a.id > '${after}'` : ""}
+      ORDER BY a.id LIMIT ${FOLLOW_PAGE}`;
   return `WITH page AS MATERIALIZED (
       ${table === "assets" ? files : UNLED_GROUPS}
     ), item AS MATERIALIZED (
@@ -213,7 +224,7 @@ async function followPage(
   // Files of one item that hold the same values now need the same change: one write each.
   const same = new Map<string, FollowRow[]>();
   for (const file of page.files) {
-    const key = [file.sku, ...FOLLOW_COLUMNS.map((column) => file[column])].join("|");
+    const key = JSON.stringify([file.sku, file.file_sku, file.fallback_group_id, ...FOLLOW_COLUMNS.map((column) => file[column])]);
     same.set(key, [...(same.get(key) ?? []), file]);
   }
   const maps = same.size > 0 ? await deps.loadMaps(db, [...new Set(page.files.map((file) => file.sku as string))]) : undefined;
@@ -222,8 +233,10 @@ async function followPage(
   for (const files of same.values()) {
     const now = files[0];
     const held = leaveAlone[now.sku as string] ?? {};
+    // Older entries stored a single reason for holding the whole item.
+    if (typeof held === "string") continue;
     const updates: Record<string, unknown> = {};
-    if (division && !held.division && now.division_code !== now.cl_division) {
+    if (division && !now.fallback_group_id && !held.division && now.division_code !== now.cl_division) {
       updates.division_code = now.cl_division;
       updates.division_name = divisionName(now.cl_division);
     }
@@ -239,8 +252,13 @@ async function followPage(
     // Skip a file that something else changed since it was read.
     const size = "property_id" in updates ? LICENSING_CHUNK : files.length;
     for (let i = 0; i < files.length; i += size) {
-      let guarded = db.from(table as "assets").update(updates).in("id", files.slice(i, i + size).map((file) => file.id))
-        .eq("sku", now.sku as string);
+      let guarded = db.from(table as "assets").update(updates).in("id", files.slice(i, i + size).map((file) => file.id));
+      if (now.fallback_group_id) {
+        guarded = guarded.eq("style_group_id", now.fallback_group_id);
+        guarded = now.file_sku === null ? guarded.is("sku", null) : guarded.eq("sku", "");
+      } else {
+        guarded = guarded.eq("sku", now.sku as string);
+      }
       for (const column of FOLLOW_COLUMNS) guarded = now[column] === null ? guarded.is(column, null) : guarded.eq(column, now[column] as string);
       const { data: written, error: updateErr } = await guarded.select("id");
       if (updateErr) throw new Error(`${table} of item ${now.sku}: ${updateErr.message}`);
