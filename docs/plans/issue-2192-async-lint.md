@@ -21,10 +21,10 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Fix the slips people can see | 🟨 verified locally | helper-ok | Clipboard rejection and success on Downloads and Setup, rejected installer response with no download, normal installer, and sign-in regression tests passed. |
-| 2 | Turn on the rules | ⬜ open | lead-only | none yet |
+| 1 | Fix the slips people can see | ✅ live | helper-ok | [#2684](https://github.com/u2giants/popdam3/pull/2684), [live proof](https://github.com/u2giants/popdam3/issues/2192#issuecomment-8126235297). |
+| 2 | Turn on the rules | 🟨 verified locally | lead-only | Basic lint took 15.1 s. The separate advisory pass took 26.6 s including its fixture. It reported 121 warnings and zero errors. |
 | 3 | Clear the findings that matter | ⬜ open | lead-only | none yet |
-| 4 | Prove it live | ⬜ open | lead-only | none yet |
+| 4 | Prove it live | 🟨 behavior verified | lead-only | PopDAM and PopSG served the merged revision. Copy refusal and success and the installer test passed. Screenshot attachment is blocked. |
 
 - [ ] live proof
 
@@ -78,6 +78,7 @@ On December 24, 2026 the owner asked for a review of this repository against cur
 - Most of the 184 "misused" are ordinary button handlers. The setting in section 8 leaves them out.
 - `useAuth.tsx`: if that first call failed, the loading spinner could stay. This is from reading and was not reproduced.
 - The trial covered non-test files. The website's first count may include a few copied files, so count again in step 2.
+- The December 27, 2026 baseline from the five advisory rules was 84 website, 4 worker, 3 bridge agent and 30 Windows agent warnings. The fixture confirmed a forgotten promise is reported and a regular query invalidation is allowed.
 
 ## 7. Approaches considered and rejected
 
