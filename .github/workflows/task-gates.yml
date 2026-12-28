@@ -1,6 +1,7 @@
 name: Task Gates
 on:
   pull_request:
+  merge_group:
   push:
     branches: [main]
   workflow_dispatch:
@@ -11,6 +12,7 @@ permissions:
   contents: read
 jobs:
   route:
+    if: github.event_name != 'merge_group'
     uses: popcre/ai-devops/.github/workflows/edge-dev4-route.yml@ci-stable
     with:
       heartbeat: ${{ vars.EDGE_DEV4_RUNNER_HEARTBEAT }}
@@ -18,7 +20,7 @@ jobs:
 
   verify:
     needs: route
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && github.event_name != 'merge_group' }}
     runs-on: ${{ fromJSON(needs.route.outputs.runs_on || '"ubuntu-latest"') }}
     timeout-minutes: 5
     steps:
@@ -43,3 +45,30 @@ jobs:
           ai-repo-policy | jq -e '.repository == "u2giants/popdam3"'
           bash scripts/test-task-gates.sh
           bash scripts/test-supabase-deploy-target.sh
+
+  # Check all open automatic fixes when a source PR changes (#3384).
+  stale-fixes:
+    if: >-
+      github.event_name == 'merge_group' ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       github.actor != 'dependabot[bot]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Check out the fixer (trusted main, never the PR head)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: popcre/ai-devops
+          ref: main
+          persist-credentials: false
+      - name: Retire fixes whose source changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AI_GH_SIGNATURE: Posted by Task Gates workflow run ${{ github.run_id }}
+        run: python3 tools/ci/review-fixer-state.py retire-moved

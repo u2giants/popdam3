@@ -9,6 +9,7 @@ const read = path => readFileSync(new URL(`../../${path}`, import.meta.url), 'ut
 const production = read('.github/workflows/publish-frontend.yml');
 const sandbox = read('.github/workflows/publish-sandbox.yml');
 const fixer = read('.github/workflows/review-fixer.yml');
+const taskGates = read('.github/workflows/task-gates.yml');
 
 const pushPaths = workflow => {
   const block = workflow.match(/^    paths:\n((?:      - .*\n)+)/m);
@@ -112,20 +113,43 @@ for (const [name, URL_, KEY, status] of [
 
 // ── Review fixer caller (#819, #849) ──
 
-test('the fixer runs for labeled and closed findings, and only for this repository', () => {
-  const gate = fixer.match(/^    if: >-\n((?:      .*\n)+)/m)?.[1].replace(/\s+/g, ' ');
+test('the fixer filters issue events to labeled and closed review findings', () => {
+  const gate = fixer.match(/^    if: >-\n((?:      .*\n)+)/m)?.[1].trim().replace(/\s+/g, ' ');
   assert.ok(gate, 'Expected a job gate');
+  assert.ok(gate.startsWith("github.event_name != 'issues' || "));
   assert.ok(gate.includes("(github.event.action == 'labeled' && github.event.label.name == 'review-finding')"));
   assert.ok(gate.includes("(github.event.action == 'closed' && contains(github.event.issue.labels.*.name, 'review-finding'))"));
-  assert.ok(gate.includes('github.event.pull_request.head.repo.full_name == github.repository'));
-  assert.ok(!gate.includes('head.repo.fork'));
+  assert.doesNotMatch(gate, /pull_request/);
 });
 
 test('the fixer honours explicit inputs and keeps its trigger set', () => {
   assert.match(fixer, /^      issue: \$\{\{ inputs\.issue \|\| github\.event\.issue\.number \}\}$/m);
   assert.match(fixer, /^      runner_labels: \$\{\{ inputs\.runner_labels \|\| /m);
   const triggers = [...fixer.split(/^permissions:/m)[0].split(/^on:\n/m)[1].matchAll(/^  (\w+):/gm)].map(m => m[1]);
-  assert.deepEqual(triggers, ['pull_request_target', 'issues', 'schedule', 'workflow_dispatch', 'workflow_call']);
+  assert.deepEqual(triggers, ['issues', 'schedule', 'workflow_dispatch', 'workflow_call']);
+  assert.match(fixer, /^  issues:\n    types: \[labeled, closed\]$/m);
+  assert.match(fixer, /^  schedule:\n    - cron: '17 \*\/2 \* \* \*'$/m);
+});
+
+test('Task Gates runs only the advisory stale-fixes job on merge groups', () => {
+  assert.match(taskGates, /^on:\n  pull_request:\n  merge_group:\n/m);
+  const [existingJobs, staleFixes] = taskGates.split(/^  stale-fixes:\n/m);
+  assert.ok(staleFixes, 'Expected stale-fixes job');
+  assert.match(existingJobs, /^  route:\n    if: github\.event_name != 'merge_group'$/m);
+  assert.match(existingJobs, /^  verify:\n    needs: route\n    if: \$\{\{ !cancelled\(\) && github\.event_name != 'merge_group' \}\}$/m);
+  assert.doesNotMatch(taskGates, /^    needs: .*stale-fixes/m);
+  assert.match(staleFixes, /^    continue-on-error: true$/m);
+  assert.match(staleFixes, /^    timeout-minutes: 5$/m);
+});
+
+test('stale-fixes uses trusted code and write permissions only on eligible events', () => {
+  const staleFixes = taskGates.split(/^  stale-fixes:\n/m)[1];
+  const gate = staleFixes.match(/^    if: >-\n((?:      .*\n)+)/m)?.[1].trim().replace(/\s+/g, ' ');
+  assert.equal(gate, "github.event_name == 'merge_group' || (github.event_name == 'pull_request' && " +
+    "github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')");
+  assert.match(staleFixes, /^    permissions:\n      contents: read\n      issues: write\n      pull-requests: write$/m);
+  assert.match(staleFixes, /^        uses: actions\/checkout@[0-9a-f]{40}[^\n]*\n        with:\n          repository: popcre\/ai-devops\n          ref: main\n          persist-credentials: false$/m);
+  assert.match(staleFixes, /^          GH_TOKEN: \$\{\{ github\.token \}\}\n          AI_GH_SIGNATURE: Posted by Task Gates workflow run \$\{\{ github\.run_id \}\}\n        run: python3 tools\/ci\/review-fixer-state\.py retire-moved$/m);
 });
 
 // ── Missing-file report (#849) ──
