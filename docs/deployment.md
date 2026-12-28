@@ -51,13 +51,19 @@ A missing image-pin credential or a rejected PATCH stops deployment before the d
 
 **What a workflow may use:** since December 25, 2026, repository settings enforce three rules.
 
-- Every action is pinned to a full commit, for example `actions/checkout@<40 characters> # v4.4.0`. A tag such as `@v4` stops the run before it starts. Shared `popcre/ai-devops` workflows stay at `@main`.
+- Every action is pinned to a full commit, for example `actions/checkout@<40 characters> # v4.4.0`. A tag such as `@v4` stops the run before it starts. Shared `popcre/ai-devops` workflow calls use `@ci-stable`.
 - Only GitHub's own actions, `popcre/*`, and the outside actions on the allow-list may run. Before a workflow uses a new outside action, add it to `patterns_allowed` in the `actions/permissions/selected-actions` setting through the GitHub API.
 - A workflow without a `permissions:` block gets read-only rights, so each workflow states the rights it needs.
 
 A run that ends at once as `startup_failure` with no jobs usually breaks one of the first two rules. The list and the earlier values are in [issue 2038](https://github.com/u2giants/popdam3/issues/2038).
 
 **CI path filters:** `publish-frontend.yml` does not trigger on changes to `docs/**` or top-level `.md` files. The website is also built from some shared server rules, so a change to `operation-policy.js`, `config-utils.ts`, `folder-rules/**`, `image-similarity-config.ts`, `ingestion-rules.ts`, `mg-lookup.ts`, `path-rules.generated.ts`, `product-code.ts`, `search-access.ts` or `semantic-floor.ts` in `supabase/functions/_shared/` publishes it too. `scripts/frontend-publish/workflow-contracts.test.mjs` follows the website's imports and names any shared file missing from that list; in CI it only warns. `deploy-supabase.yml` does not trigger on frontend source changes.
+
+The advisory stale-fixes job in Task Gates retires automatic fixes when their source pull requests change. It covers same-repository pull requests across all target branches, excluding Dependabot, and merge-group events. It runs trusted popcre/ai-devops main code. Review-fixer handles labeled and closed review findings, scheduled sweeps, manual dispatches, and reusable calls.
+
+Evidence: scripts/frontend-publish/workflow-contracts.test.mjs
+
+<!-- kb-decision {"id":"popdam3.automatic-review-fix-retirement-automatic-review-fix-retirement","kind":"incident","scope":"automatic-review-fix-retirement","authority":"application","date":"2026-12-28","status":"settled","source":"docs/deployment.md#github-actions-workflows","terms":["review-fixer","stale-fixes","Task Gates","automatic fix retirement"],"bindings":[],"includes":["Same-repository pull requests and merge groups use the advisory stale-fixes job."],"excludes":["Fork and Dependabot pull requests cannot run stale-fixes. The job does not gate merging."],"exception_to":[],"supersedes":[]} -->
 
 ### OrderList Integration Live Proof
 
