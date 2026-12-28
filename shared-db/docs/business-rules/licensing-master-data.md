@@ -82,6 +82,16 @@ Where the canonical submission lists and reviewed mappings live (private reposit
 - **Mickey plus anyone else** (ColdLion MG06 `MMF`, "Mickey Group"): Disney OPA property **"Standard Characters"**.
 - Separate properties: never merge them or link one to another's OPA property. The database already carries these paths (migration `20261204000500`).
 
+## Characters named on a Marvel submission
+
+**Settled - Albert Hazan, 2026-12-20. Verbatim: "missing ancillary characters that are hard to see is fine. you can drop those. i think marvel mainly wants to know the main characters in the art when we submit."** Record: [popcre/designflow-frontend#836](https://github.com/popcre/designflow-frontend/issues/836).
+
+On a Marvel submission, name the main characters in the art. Ancillary characters that are hard to see may be left out; a clearly visible main character may not.
+
+Evidence: docs/business-rules/licensing-master-data.md#characters-named-on-a-marvel-submission
+
+<!-- kb-decision {"id":"shared-db.marvel-submission-characters-characters-named-on-a-marvel-submission","kind":"incident","scope":"marvel-submission-characters","authority":"owner","date":"2026-12-28","status":"settled","source":"docs/business-rules/licensing-master-data.md#characters-named-on-a-marvel-submission","terms":["main characters","ancillary characters","characters on submission","Marvel characters"],"bindings":[],"includes":["On a Marvel submission, name the main characters in the art. Ancillary characters that are hard to see may be left out; a clearly visible main character may not."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ## Licensor naming aliases
 
 **Settled - Albert Hazan, 2026-09-06.** The Licensor recorded as `VM` / "Viacom Multi" is Paramount, and is also the Nickelodeon licensor. Paramount, Viacom and Nickelodeon are one Licensor under this single record, not three. Any item, property or asset whose description names Paramount or Nickelodeon resolves to this Licensor. Never create a separate Paramount or Nickelodeon Licensor, and never report such an item as having an unknown Licensor because the word "Paramount" does not appear in the Licensor list.
