@@ -155,6 +155,7 @@ the decision and its authority in one topic.
 | Asking ColdLion a question or checking its answer, API response shape | [How ColdLion answers questions — and why that matters](erp-orders-and-source-meaning-part-2.md#how-coldlion-answers-questions--and-why-that-matters) · [Not every endpoint answers in the same shape](erp-orders-and-source-meaning-part-2.md#not-every-endpoint-answers-in-the-same-shape) |
 | Choosing the exact submission Property for an item, replacing ColdLion MG06 choices | [Submission Property identity and the ColdLion cutover](licensing-master-data.md#submission-property-identity-and-the-coldlion-cutover) |
 | Mickey or Minnie artwork | [Mickey and Minnie solo art: which submission Property and Character](licensing-master-data.md#mickey-and-minnie-solo-art-which-submission-property-and-character) |
+| Which characters to name on a Marvel submission, main or background characters | [Characters named on a Marvel submission](licensing-master-data.md#characters-named-on-a-marvel-submission) |
 | Licensor known by several names, Paramount, Viacom, Nickelodeon | [Licensor naming aliases](licensing-master-data.md#licensor-naming-aliases) |
 | Whether a Warner Bros. Property is licensed | [Warner Bros. contract entitlement](licensing-master-data.md#warner-bros-contract-entitlement) |
 | WildBrain, Strawberry Shortcake | [WildBrain Strawberry Shortcake property scope](licensing-master-data.md#wildbrain-strawberry-shortcake-property-scope) |
