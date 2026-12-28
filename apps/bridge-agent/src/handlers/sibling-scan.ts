@@ -135,38 +135,42 @@ export async function processSiblingScanRequests(getMountRoot: () => string) {
   siblingScanInProgress = true;
 
   try {
-    // Claim up to SIBLING_SCAN_CONCURRENCY requests at once, process in parallel,
-    // then repeat until the queue is empty.
-    while (true) {
-      const claims = await Promise.all(
-        Array.from({ length: SIBLING_SCAN_CONCURRENCY }, () => api.claimSiblingScan())
-      );
-      const requests = Array.from(
-        new Map(
-          claims
-            .filter((r): r is api.SiblingScanRequest => r !== null)
-            .map((r) => [r.request_id, r])
-        ).values()
-      );
-      if (requests.length === 0) break;
-
-      logger.info(`Sibling scan: processing ${requests.length} folders in parallel`);
-      await Promise.all(requests.map(async (r) => {
-        try {
-          await executeSiblingScan(r, getMountRoot());
-        } catch (e) {
-          const message = (e as Error).message;
-          logger.error("Sibling scan worker error", { requestId: r.request_id, error: message });
-          try {
-            await api.completeSiblingScan(r.request_id, "failed", [], `Bridge Agent error: ${message}`);
-          } catch (completeErr) {
-            logger.error("Failed to report sibling scan failure", {
-              requestId: r.request_id,
-              error: (completeErr as Error).message,
-            });
+    let empty = false;
+    while (!empty) {
+      const first = await api.claimSiblingScan();
+      if (!first) break;
+      const requests = new Map([[first.request_id, first]]);
+      try {
+        // Claim in order so our own requests do not race for the same row.
+        // The scans themselves still run in parallel.
+        for (let i = 1; i < SIBLING_SCAN_CONCURRENCY; i++) {
+          const request = await api.claimSiblingScan();
+          if (!request) {
+            empty = true;
+            break;
           }
+          requests.set(request.request_id, request);
         }
-      }));
+      } finally {
+        // Finish work already claimed even if a later claim failed.
+        logger.info(`Sibling scan: processing ${requests.size} folders in parallel`);
+        await Promise.all(Array.from(requests.values(), async (r) => {
+          try {
+            await executeSiblingScan(r, getMountRoot());
+          } catch (e) {
+            const message = (e as Error).message;
+            logger.error("Sibling scan worker error", { requestId: r.request_id, error: message });
+            try {
+              await api.completeSiblingScan(r.request_id, "failed", [], `Bridge Agent error: ${message}`);
+            } catch (completeErr) {
+              logger.error("Failed to report sibling scan failure", {
+                requestId: r.request_id,
+                error: (completeErr as Error).message,
+              });
+            }
+          }
+        }));
+      }
     }
   } catch (e) {
     logger.error("Sibling scan error", { error: (e as Error).message });
