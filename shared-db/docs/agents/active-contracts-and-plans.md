@@ -136,7 +136,8 @@ AI sessions from breaking each other through the one database they all depend on
 >   Only a success clears an alarm: cancelled and skipped runs do not.
 > - **Production applies:** the first failed run is recorded by migration version and
 >   cleared when that version is delivered. It only reads the finished run: retries continue
->   and no attempt is used up.
+>   and no attempt is used up. The migrations workflow reports its own end, because GitHub
+>   sends no `workflow_run` event for a run that its own token started.
 
 > ## ⚠️ A structural migration returning to shared-db carries its live-proof probe
 >
