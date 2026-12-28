@@ -462,7 +462,8 @@ Albert's words, about 3:42 PM EST, answering question 159:
 - The embellishment is part of the internal Core Product Type name. This replaces the 2026-11-27 line that kept finishes and embellishments out of it.
 - The Customs name keeps only the details that matter for customs. In his example both the embellishment and "flush mount" drop out.
 - His example shows the wording he wants. It does not change who approves: Sourcing approves Customs names, and the named approvers approve Core Product Types.
-- **Not settled yet:** how existing approved plain types without an embellishment are adjusted, and whether every embellished type needs a Customs Core Product Type. A separate session works on these.
+- **Not settled yet:** how existing approved plain types without an embellishment are adjusted. A separate session works on this.
+- **Embellished Core Product Types inherit the plain Customs Core Product Type by default — Settled, owner ruling by Albert Hazan, 2026-12-28 (Q19):** `"Inherit the plain type's Customs Core Product Type by default — decorative finishes rarely change tariff classification, avoiding repeat reviews while keeping manual overrides for exceptions like LED."` Embellished Core Product Types inherit their plain Core Product Type's Customs Core Product Type by default until Sourcing manually overrides exceptions (such as LED lighting) that affect tariff classification.
 - **Which embellishments split a Core Product Type — Settled, owner ruling by Albert Hazan, 2026-12-26 (6:28 PM EST, answer to Q6):** `"option A."` Only standard coded Product Sub-Sub-Type (MG03) embellishments split into their own Core Product Type (each mapping to one exact MG01 › MG02 › MG03 path). Secondary or rare un-coded finishes do not create separate Core Product Types; they go in the Description Builder's optional extra embellishment / free-form detail field.
 
 **When a Customs name is needed:** only where the internal name is not usable for customs.
@@ -493,7 +494,7 @@ Answer A, as he was shown it: "Yes, build it. Sourcing decides when a Customs na
 - **Everyone else** (Design, Sales, Licensing, factories) does not see the list, an item's Customs name, or the Customs name in an HTS lookup, and cannot choose or create one.
 - This narrows "the user gets to choose" in question 142 to these users.
 
-**Assumption, not Albert's words:** Production may choose, create, rename and retire a Customs Product Type; deciding that one is needed and approving it stays with Sourcing, as question 142 settled.
+**Settled — owner ruling by Albert Hazan, 2026-12-28 (Q20):** `"Keep Sourcing and administrators as the only approvers"`. Production stays limited to viewing and editing draft Customs Core Product Types (choosing, creating, renaming, and retiring), while only Sourcing and administrators decide whether a name is needed and approve it.
 
 **Assumption, not Albert's words:** a Customs Product Type created during a classification awaits Sourcing's approval, and no other item can use it until then. These rules do not say whether it may count for that one classification meanwhile, so that result is shown as provisional.
 
