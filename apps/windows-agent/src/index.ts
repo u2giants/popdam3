@@ -6,7 +6,7 @@
  *   2. Register with cloud API as agent_type = 'windows-render'
  *   3. Run preflight health checks (NAS access)
  *   4. Start heartbeat timer (every 30s)
- *   5. Poll render_queue for pending jobs (every 3s, up to N concurrent)
+ *   5. Poll for render jobs (every 3s when busy, up to N concurrent)
  *      — only if healthy
  *
  * Rendering uses Sharp + Ghostscript. Hygiene scans use Illustrator ExtendScript.
@@ -29,6 +29,7 @@ import { inspectAiFile } from "./ai-raster-inspector";
 import { captureTimestamps } from "./tiff-timestamps";
 import { createNasMountGuard, ensureNasMapped } from "./nas-mapper";
 import { nasReadyForClaim, sgReadyForClaim } from "./claim-gate";
+import { createRenderPollDelay, RENDER_MAX_POLL_MS } from "./poll-delay";
 import { resetSkipWarnings, shouldSkipFolder, shouldSkipPath } from "@popdam/path-filters";
 import { startJanitor } from "./janitor";
 import path from "node:path";
@@ -703,47 +704,68 @@ async function processSgJob(job: api.SgRenderJob): Promise<void> {
 
 function startPolling() {
   const maxConcurrency = config.renderConcurrency;
+  const nextDelay = createRenderPollDelay(config.pollIntervalMs);
 
   // Backoff + remount-on-change for the main Z: share (see nas-mapper.ts).
   const cloudNasGuard = createNasMountGuard();
+  let shareCheckTimer: ReturnType<typeof setTimeout>;
+  let shareCheck: ReturnType<typeof nasReadyForClaim> | undefined;
+  const exclusiveWork = () => isBackfillingPdfText || isBackfillingSgPdfText ||
+    isSamplingPdfText || isRunningCompatAudit || isRunningCompatAuditPreview;
+  const claimsPaused = () => stopAcceptingJobs || maintenancePausesClaims(
+    activeJobs, claimAccounting.inFlight + heartbeatDelivery.inFlight + auxiliaryWork,
+    exclusiveWork() || getUpdateState().updating,
+  );
+  const checkMainShare = () => {
+    if (shareCheck) return shareCheck;
+    clearTimeout(shareCheckTimer);
+    shareCheckTimer = setTimeout(checkShareWhileIdle, RENDER_MAX_POLL_MS);
+    shareCheck = nasReadyForClaim(cloudNasHost, () =>
+      cloudNasGuard(cloudNasMountPath, {
+        host: cloudNasHost,
+        share: cloudNasShare,
+        username: cloudNasUsername,
+        password: cloudNasPassword,
+      })).then((result) => {
+      if (!result.ready) {
+        logger.warn("Main NAS unavailable — skipping PopDAM claims until remap succeeds", { error: result.error });
+        healthStatus = { ...healthStatus, healthy: false, nasHealthy: false, lastPreflightError: result.error || null };
+      } else if (!healthStatus.healthy) {
+        healthStatus = { ...healthStatus, healthy: true, nasHealthy: true, lastPreflightError: null };
+      }
+      return result;
+    }).finally(() => { shareCheck = undefined; });
+    return shareCheck;
+  };
+  // A slow cloud claim must not delay the connectivity check. Share probes
+  // never overlap, and the original remount backoff still applies.
+  const checkShareWhileIdle = backgroundCallback("Render share check", async () => {
+    if (shareCheck || !configReceived || claimsPaused()) {
+      shareCheckTimer = setTimeout(checkShareWhileIdle, RENDER_MAX_POLL_MS);
+      return;
+    }
+    await checkMainShare();
+  });
+  shareCheckTimer = setTimeout(checkShareWhileIdle, RENDER_MAX_POLL_MS);
+
   const loop = async () => {
+    let outcome: "skipped" | "empty" | "work" = "skipped";
     if (!configReceived) {
       logger.debug("Skipping poll — waiting for cloud config (NAS host + Spaces credentials)");
     } else if (stopAcceptingJobs) {
       logger.debug("Skipping poll — job claiming halted (force_stop_jobs active)");
-    } else if (
-      isBackfillingPdfText || isBackfillingSgPdfText || isSamplingPdfText ||
-      isRunningCompatAudit || isRunningCompatAuditPreview
-    ) {
+    } else if (exclusiveWork()) {
       logger.debug("Skipping render claims — an exclusive maintenance workload is active");
     } else {
       // Fill all available slots — try PopDAM jobs first, then SG jobs
       while (activeJobs < maxConcurrency) {
-        if (maintenancePausesClaims(activeJobs, claimAccounting.inFlight + heartbeatDelivery.inFlight + auxiliaryWork, isBackfillingPdfText || isBackfillingSgPdfText || isSamplingPdfText || isRunningCompatAudit || isRunningCompatAuditPreview || getUpdateState().updating)) break;
+        if (claimsPaused()) break;
         try {
-          // Never claim a PopDAM job against a dead Z: mapping. ensureNasMapped is a
-          // cheap access check while the share is reachable; when the SMB session has
-          // dropped (for example after the NAS password was rotated) it remaps with the
-          // credentials the latest heartbeat delivered from admin_config. If that still
-          // fails, no PopDAM job is claimed (so none is consumed as a failure).
-          const zGate = await nasReadyForClaim(cloudNasHost, () =>
-            cloudNasGuard(cloudNasMountPath, {
-              host: cloudNasHost,
-              share: cloudNasShare,
-              username: cloudNasUsername,
-              password: cloudNasPassword,
-            }));
-          if (!zGate.ready) {
-            // Skip only PopDAM claims; PopSG jobs use their own share and still run.
-            // The gate retries the remap on every poll with the latest credentials.
-            logger.warn("Main NAS unavailable — skipping PopDAM claims until remap succeeds", { error: zGate.error });
-            healthStatus = { ...healthStatus, healthy: false, nasHealthy: false, lastPreflightError: zGate.error || null };
-          } else if (!healthStatus.healthy) {
-            healthStatus = { ...healthStatus, healthy: true, nasHealthy: true, lastPreflightError: null };
-          }
-          if (maintenancePausesClaims(activeJobs, claimAccounting.inFlight + heartbeatDelivery.inFlight + auxiliaryWork, isBackfillingPdfText || isBackfillingSgPdfText || isSamplingPdfText || isRunningCompatAudit || isRunningCompatAuditPreview || getUpdateState().updating)) break;
+          const zGate = await checkMainShare();
+          if (claimsPaused()) break;
           const job = zGate.ready ? await claimAccounting.claim(() => api.claimRender(agentId), (claimed) => { if (claimed) activeJobs++; }) : null;
           if (job) {
+            outcome = "work";
             if (!job.relative_path) {
               logger.error("Claimed job missing relative_path", { jobId: job.job_id });
               try { await api.completeRender(job.job_id, false, undefined, "Asset missing relative_path"); } finally { activeJobs--; }
@@ -760,13 +782,15 @@ function startPolling() {
           // No PopDAM job — try SG job (ensure SG NAS is mapped first)
           // Health is per share: the main-NAS gate above guards PopDAM claims, and
           // PopSG claims are guarded by their own share mapping here.
+          if (claimsPaused()) break;
           const sgReady = await sgReadyForClaim(
             // toSgUncPath reads from the PopSG mount only when one is set; otherwise
             // it builds the path on the main mount/host, so readiness follows that.
             Boolean((cloudSgNasMountPath || "").trim()), zGate.ready, ensureSgNasMapped);
-          if (maintenancePausesClaims(activeJobs, claimAccounting.inFlight + heartbeatDelivery.inFlight + auxiliaryWork, isBackfillingPdfText || isBackfillingSgPdfText || isSamplingPdfText || isRunningCompatAudit || isRunningCompatAuditPreview || getUpdateState().updating)) break;
+          if (claimsPaused()) break;
           const sgJob = sgReady ? await claimAccounting.claim(() => api.claimSgRender(agentId), (claimed) => { if (claimed) activeJobs++; }) : null;
           if (sgJob) {
+            outcome = "work";
             if (!sgJob.relative_path) {
               logger.error("Claimed SG job missing relative_path", { jobId: sgJob.job_id });
               try { await api.completeSgRender(sgJob.job_id, false, undefined, "File missing relative_path"); } finally { activeJobs--; }
@@ -781,16 +805,18 @@ function startPolling() {
           }
 
           // Nothing available
+          if ((zGate.ready || sgReady) && outcome !== "work") outcome = "empty";
           if (activeJobs === 0) logger.debug("No render jobs available");
           break;
         } catch (e) {
           logger.error("Polling error", { error: (e as Error).message });
+          if (outcome !== "work") outcome = "empty";
           break;
         }
       }
     }
 
-    setTimeout(tick, config.pollIntervalMs);
+    setTimeout(tick, nextDelay(outcome));
   };
 
   const tick = backgroundCallback("Render polling", loop);
@@ -1120,13 +1146,15 @@ function startTiffScanChecker() {
 
 function startTiffReinspectPolling() {
   const REINSPECT_POLL_MS = 7_000;
+  const IDLE_POLL_MS = 30_000;
 
   const loop = async () => {
-    if (!canStartAuxiliaryClaim(tiffScanRunning)) {
+    if (stopAcceptingJobs || !canStartAuxiliaryClaim(tiffScanRunning)) {
       setTimeout(tick, REINSPECT_POLL_MS);
       return;
     }
 
+    let delay = IDLE_POLL_MS;
     auxiliaryWork++; // Before claim HTTP; held through all returned work/completion.
     try {
       const resp = await api.callApi("claim-tiff-reinspect", {
@@ -1135,10 +1163,8 @@ function startTiffReinspectPolling() {
       });
 
       const jobs = (resp?.jobs as Array<Record<string, unknown>> | undefined) ?? [];
-      if (jobs.length === 0) {
-        setTimeout(tick, REINSPECT_POLL_MS);
-        return;
-      }
+      if (jobs.length === 0) return;
+      delay = 0;
 
       // Ensure NAS is mapped/authenticated before reading timestamps
       const nasMapResult = await ensureNasMapped(cloudNasMountPath, {
@@ -1158,7 +1184,6 @@ function startTiffReinspectPolling() {
             error: msg,
           }).catch(() => {});
         }
-        setTimeout(tick, REINSPECT_POLL_MS);
         return;
       }
 
@@ -1207,14 +1232,15 @@ function startTiffReinspectPolling() {
       if (!(e as Error).message?.includes("Unknown action")) {
         logger.debug("TIFF re-inspection poll error", { error: (e as Error).message });
       }
-    } finally { auxiliaryWork--; }
-
-    setTimeout(tick, REINSPECT_POLL_MS);
+    } finally {
+      auxiliaryWork--;
+      setTimeout(tick, delay);
+    }
   };
 
   const tick = backgroundCallback("TIFF reinspection", loop);
   setTimeout(tick, REINSPECT_POLL_MS);
-  logger.info("TIFF date re-inspection polling started (7s interval)");
+  logger.info("TIFF date re-inspection polling started", { idleIntervalMs: IDLE_POLL_MS });
 }
 
 // ── Hygiene Scan Checker (AI Raster Inspection) ─────────────────

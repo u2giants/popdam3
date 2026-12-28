@@ -84,7 +84,7 @@ test('actual TIFF and hygiene loops pause claims and count HTTP before await thr
    return tasks.shift()!;
   };
   let paused=true;let finish!:(value:unknown)=>void;let claims=0;
-  const context:any={auxiliaryWork:0,activeJobs:0,claimAccounting:{inFlight:0},heartbeatDelivery:{inFlight:0},
+  const context:any={auxiliaryWork:0,activeJobs:0,stopAcceptingJobs:false,claimAccounting:{inFlight:0},heartbeatDelivery:{inFlight:0},
    isBackfillingPdfText:false,isBackfillingSgPdfText:false,isSamplingPdfText:false,isRunningCompatAudit:false,isRunningCompatAuditPreview:false,
    getUpdateState:()=>({updating:false}),configReceived:true,healthStatus:{healthy:true},tiffScanRunning:false,hygieneScanRunning:false,
    agentId:'test',logger:{info:()=>{},debug:()=>{},error:()=>{}},

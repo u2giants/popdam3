@@ -13,7 +13,7 @@ Handoff: [HANDOFF.d/2026-12-24T2330Z-al8960ofc-claude-performance-plans.md](../.
 
 Impact rank: **8 of 17** in the performance review. Severity: **Medium**. Nearly half of all agent requests to the server, about 92,000 a day, are agents asking for work that is not there.
 
-Written December 24, 2026 by Claude from the December 24, 2026 performance review. Plan only; nothing has been changed. Code references are to `main` at `7be17764f`. Line numbers drift, so find the named function first.
+Written December 24, 2026 by Claude from the December 24, 2026 performance review. Originally based on `7be17764f`; section 5 was rechecked against `274df63c8`.
 
 ## STATUS
 
@@ -21,9 +21,9 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Add the waiting rule with its tests | ⬜ open | helper-ok | none yet |
-| 2 | Use it in the three Windows loops | ⬜ open | lead-only | none yet |
-| 3 | Ask once for sibling folders | ⬜ open | helper-ok | none yet |
+| 1 | Add the waiting rule with its tests | ⬜ open | helper-ok | Implemented in Windows draft; awaiting release |
+| 2 | Use it in the two Windows loops | ⬜ open | lead-only | Implemented in Windows draft; awaiting release |
+| 3 | Ask once for sibling folders | ⬜ open | helper-ok | Separate bridge draft; version bump reserved for #2053 |
 | 4 | Measure after release | ⬜ open | lead-only | none yet |
 
 - [ ] live proof
@@ -46,7 +46,7 @@ On December 24, 2026 the owner asked for a performance review of this repository
 
 **In:**
 
-- The render, TIFF and TIFF date-check loops in `apps/windows-agent/src/index.ts`.
+- The render and TIFF date-check loops in `apps/windows-agent/src/index.ts`.
 - The sibling-folder request in `apps/bridge-agent/src/handlers/sibling-scan.ts`.
 
 **NOT in this plan:**
@@ -54,14 +54,15 @@ On December 24, 2026 the owner asked for a performance review of this repository
 - How requests are stored and handed out ([issue 2107](https://github.com/u2giants/popdam3/issues/2107)).
 - Heartbeats, which carry stop commands and settings.
 - Retiring TIFF or hygiene features, which are unused today but still offered.
+- The bridge's TIFF compression and Delete Originals queue, which took over the former Windows TIFF job loop in #2543.
 
 ## 5. Current state of the code
 
-- `startPolling` (`apps/windows-agent/src/index.ts`, about line 695) asks for a PopDAM render and then a PopSG render every `pollIntervalMs`, 3 seconds by default (`config.ts:123`). When a job is found it fills its free places at once.
-- The same loop checks that the file share is still connected and reconnects it, and respects stop and maintenance flags.
-- `startTiffPolling` (about line 1119) asks every 5 seconds; `startTiffReinspectPolling` (about line 1230) every 7. The TIFF and hygiene scan checks already use 30.
-- `processSiblingScanRequests` (`sibling-scan.ts:141`) sends 4 claims at once on each 30-second heartbeat, whether or not any work exists.
-- Nothing for this plan is started: no branch, commit or deployment exists.
+- On `274df63c8`, `startPolling` still asks PopDAM first, then PopSG, every `pollIntervalMs` (3 seconds by default) and fills free places immediately. It checks each queue's file share before claiming.
+- Preserve the request limits from #2187, shutdown behavior from #2188, and named asynchronous timer error handling from #2192. #2193's worker validation is live; its agent changes are still in separate PRs #2681 and #2696. Check for overlap in the Windows interval setting when those changes land.
+- #2543 removed Windows `startTiffPolling`. The bridge handles TIFF compression and Delete Originals in `apps/bridge-agent/src/tiff-jobs.ts`, at a 10-second interval. Windows still runs `startTiffReinspectPolling` every 7 seconds and the TIFF and hygiene scan checks every 30 seconds.
+- `processSiblingScanRequests` still sends 4 simultaneous claims on an idle heartbeat. The #2197 edited-file rendering and #2200 missing-file scan changes are already present and outside these polling loops.
+- The drafts target this baseline. Release waits for the #2197 December 29 final check and the bridge's #2053 release turn. Live proof stays open.
 
 ## 6. Findings and root cause
 
@@ -89,13 +90,13 @@ Together they led to 448 finished renders. The TIFF queue and the hygiene findin
 **Locked (December 24, 2026, by this review unless a source is named):**
 
 - Renders: 3 seconds while busy. After 5 empty answers in a row, wait 6, then 12, then 15 seconds, and never longer. Any job returns it to 3.
-- TIFF job and TIFF date check: 30 seconds when empty; at once after a job was found.
+- Windows TIFF date check: 30 seconds when empty; at once after a job was found. The original Windows TIFF job rule was superseded by the move in #2543.
 - Sibling folders: one claim first; three more only if it returns work.
 - The file-share check keeps running at least every 15 seconds.
 
 **Open, for the implementer to decide:**
 
-- Whether a failed request counts as empty. Suggested: yes, so a server problem is not made worse.
+- Failed requests count as empty, so a server problem does not cause faster retries.
 
 ## 9. The plan
 
@@ -111,9 +112,9 @@ Two pull requests, one for each agent, because they are released separately. Let
 - **Who:** `helper-ok` — the numbers and cases are given
 - **Stop and ask the lead if:** nothing expected
 
-### Step 2. Use it in the three Windows loops
+### Step 2. Use it in the two Windows loops
 
-- **Where:** `startPolling`, `startTiffPolling`, `startTiffReinspectPolling` in `apps/windows-agent/src/index.ts`
+- **Where:** `startPolling` and `startTiffReinspectPolling` in `apps/windows-agent/src/index.ts`
 - **Change:** Count empty answers in each loop. A pass that was skipped because of a stop flag, maintenance or missing settings keeps the busy interval and does not count. Any job, from either render queue, resets the count. `POLL_INTERVAL_MS` stays the busy interval.
 - **Behavior when done:** An idle night sends about a fifth of today's requests.
 - **Depends on:** step 1
@@ -122,7 +123,7 @@ Two pull requests, one for each agent, because they are released separately. Let
 
 ### Step 3. Ask once for sibling folders
 
-- **Where:** `apps/bridge-agent/src/handlers/sibling-scan.ts:136-160`; its test; the version in `apps/bridge-agent/package.json`
+- **Where:** `apps/bridge-agent/src/handlers/sibling-scan.ts` and its test. The #2053 coordinator bumps the version in `apps/bridge-agent/package.json` during the release turn.
 - **Change:** Claim one. If it returns work, claim up to three more and process them together, then repeat until a claim comes back empty.
 - **Behavior when done:** One request on an idle heartbeat instead of four; the same speed when work exists.
 - **Depends on:** nothing
