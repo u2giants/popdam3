@@ -73,56 +73,80 @@ async function processOne(
   let numPages: number | null = null;
   let mupdfDoc: ReturnType<typeof mupdf.Document.openDocument> | null = null;
 
-  // Step 1: mupdf text extraction
-  try {
-    mupdfDoc = mupdf.Document.openDocument(buffer, "application/pdf");
-    numPages = mupdfDoc.countPages();
-    const parts: string[] = [];
-    for (let p = 0; p < numPages; p++) {
-      parts.push(mupdfDoc.loadPage(p).toStructuredText("preserve-whitespace").asText());
-    }
-    rawText = parts.join("\n").trim();
-  } catch (e) {
-    logger.warn("PDF backfill: mupdf text failed", { filename: asset.filename, error: (e as Error).message });
-  }
-
-  // Step 2: render page 0 — always when thumbnail needed, or when text < 100 chars (OCR fallback)
   let pngBuffer: Buffer | null = null;
   let sampleThumbnailUrl: string | null = null;
   let assetThumbnailUrl: string | null = null;
 
-  if (asset.needs_thumbnail || rawText.length < 100) {
+  try {
+    // Step 1: mupdf text extraction
     try {
-      if (!mupdfDoc) {
-        mupdfDoc = mupdf.Document.openDocument(buffer, "application/pdf");
-        numPages = mupdfDoc.countPages();
-      }
-      const page = mupdfDoc.loadPage(0);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const pixmap = page.toPixmap([2, 0, 0, 2, 0, 0] as any, (mupdf as any).ColorSpace.DeviceRGB, false);
-      pngBuffer = Buffer.from(pixmap.asPNG() as Uint8Array);
-
-      // Upload hi-res page image (for pdf_text_samples.thumbnail_url — OCR/AI input)
-      try {
-        sampleThumbnailUrl = await uploadPdfPage(asset.id, 0, pngBuffer);
-      } catch (e) {
-        logger.warn("PDF backfill: page upload failed (non-fatal)", { filename: asset.filename, error: (e as Error).message });
-      }
-
-      // Generate 800px JPEG thumbnail for assets.thumbnail_url
-      if (asset.needs_thumbnail) {
+      mupdfDoc = mupdf.Document.openDocument(buffer, "application/pdf");
+      numPages = mupdfDoc.countPages();
+      const parts: string[] = [];
+      for (let p = 0; p < numPages; p++) {
+        const page = mupdfDoc.loadPage(p);
         try {
-          const jpegBuffer = await sharp(pngBuffer)
-            .resize({ width: THUMBNAIL_WIDTH, withoutEnlargement: true })
-            .jpeg({ quality: 85 })
-            .toBuffer();
-          assetThumbnailUrl = await uploadThumbnail(asset.id, jpegBuffer);
-        } catch (e) {
-          logger.warn("PDF backfill: thumbnail generate failed (non-fatal)", { filename: asset.filename, error: (e as Error).message });
+          const structuredText = page.toStructuredText("preserve-whitespace");
+          try {
+            parts.push(structuredText.asText());
+          } finally {
+            structuredText.destroy?.();
+          }
+        } finally {
+          page.destroy?.();
         }
       }
+      rawText = parts.join("\n").trim();
     } catch (e) {
-      logger.warn("PDF backfill: page render failed", { filename: asset.filename, error: (e as Error).message });
+      logger.warn("PDF backfill: mupdf text failed", { filename: asset.filename, error: (e as Error).message });
+    }
+
+    // Step 2: render page 0 — always when thumbnail needed, or when text < 100 chars (OCR fallback)
+    if (asset.needs_thumbnail || rawText.length < 100) {
+      try {
+        if (!mupdfDoc) {
+          mupdfDoc = mupdf.Document.openDocument(buffer, "application/pdf");
+          numPages = mupdfDoc.countPages();
+        }
+        const page = mupdfDoc.loadPage(0);
+        try {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const pixmap = page.toPixmap([2, 0, 0, 2, 0, 0] as any, (mupdf as any).ColorSpace.DeviceRGB, false);
+          try {
+            pngBuffer = Buffer.from(pixmap.asPNG() as Uint8Array);
+          } finally {
+            pixmap.destroy?.();
+          }
+        } finally {
+          page.destroy?.();
+        }
+      } catch (e) {
+        logger.warn("PDF backfill: page render failed", { filename: asset.filename, error: (e as Error).message });
+      }
+    }
+  } finally {
+    mupdfDoc?.destroy?.();
+  }
+
+  if (pngBuffer) {
+    // Upload hi-res page image (for pdf_text_samples.thumbnail_url — OCR/AI input)
+    try {
+      sampleThumbnailUrl = await uploadPdfPage(asset.id, 0, pngBuffer);
+    } catch (e) {
+      logger.warn("PDF backfill: page upload failed (non-fatal)", { filename: asset.filename, error: (e as Error).message });
+    }
+
+    // Generate 800px JPEG thumbnail for assets.thumbnail_url
+    if (asset.needs_thumbnail) {
+      try {
+        const jpegBuffer = await sharp(pngBuffer)
+          .resize({ width: THUMBNAIL_WIDTH, withoutEnlargement: true })
+          .jpeg({ quality: 85 })
+          .toBuffer();
+        assetThumbnailUrl = await uploadThumbnail(asset.id, jpegBuffer);
+      } catch (e) {
+        logger.warn("PDF backfill: thumbnail generate failed (non-fatal)", { filename: asset.filename, error: (e as Error).message });
+      }
     }
   }
 
