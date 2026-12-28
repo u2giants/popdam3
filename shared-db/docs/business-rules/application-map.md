@@ -187,6 +187,7 @@ the decision and its authority in one topic.
 | Licensing stage times for a licensor (timeline not set up, shared or lapsed), licensor approval lead time | [Licensor coverage](production-milestones-and-dates.md#licensor-coverage-settled-albert-hazan-2026-10-15) · [Licensor timeline groupings](production-milestones-and-dates.md#licensor-timeline-groupings-settled-albert-hazan-2026-10-18) |
 | Waiting time between stages, changing completed dates | [No waits between stages](production-milestones-and-dates.md#no-waits-between-stages-settled-yuchen-via-albert-hazan-2026-10-15) · [History](production-milestones-and-dates.md#history) |
 | RFQ item ready to become Active, old sales price after a cost change | [Quote readiness and price history](rfq-pricing.md#quote-readiness-and-price-history) |
+| Group column on the RFQ grid, hidden Group column, Group versus RFQ Group | [The RFQ Group column (unused)](rfq-pricing.md#the-rfq-group-column-unused) |
 | Same factory quoting twice, what a vendor may change on a quote | [Duplicate factory rule](rfq-pricing.md#duplicate-factory-rule) · [Permissions](rfq-pricing.md#permissions) |
 | Who can see factory prices, quotes or costs; change history for sales, design or production | [Who may see factory prices](rfq-pricing.md#who-may-see-factory-prices) |
 | Sample batch import or failed sample action, sample history and photos | [Validation and failure](samples-inventory-and-shipping.md#validation-and-failure) · [History and evidence](samples-inventory-and-shipping.md#history-and-evidence) |

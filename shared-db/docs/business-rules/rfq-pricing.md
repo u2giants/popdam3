@@ -88,6 +88,20 @@ The price sent to Sales must retain the duty and container-cost assumptions that
 in force when the price was set. Later cost changes must not make an old sales price look
 as though it was calculated from the new assumptions.
 
+## The RFQ Group column (unused)
+
+**Status:** Settled (owner ruling, December 28, 2026).
+
+Albert Hazan's words: "right now we're not using Group. hide it by default for everyone until we decide if/what to use it for."
+
+- The RFQ grid column named `Group` is hidden by default for everyone, including
+  people whose saved grid layout showed it. Anyone who has the column can still show
+  it from the column list, and a layout they save afterwards keeps it shown.
+- `RFQ Group` is a different column. It is in use and stays visible.
+- Existing `Group` values stay stored. The ruling does not remove the column, make it
+  read-only, or change any merchandise-group code.
+- What `Group` will be used for, if anything, is undecided. Albert Hazan decides.
+
 ## Pricing scenarios
 
 ### Cost known, required margin known
