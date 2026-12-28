@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   buildPopSGTaxonomyLookups,
   buildCanonicalAliasEntries,
+  handlePopSGFileTags,
   inferPopSGTags,
   normalizePopSGTag,
   resolvePopSGField,
@@ -198,3 +199,44 @@ function candidateDepth(candidate: ReturnType<typeof inferPopSGTags>[number] | u
 function candidateInherited(candidate: ReturnType<typeof inferPopSGTags>[number] | undefined): unknown {
   return candidate?.inherited;
 }
+
+test("records the database message when saving deterministic tags fails", async (t) => {
+  const file = fixture({
+    filename: "example.ai",
+    relative_path: "Example/example.ai",
+    directory_path: "Example",
+    licensor_name: null,
+    property_folder: null,
+    style_guide_folder: null,
+  });
+  const message = "example tag save rejected";
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    const path = new URL(input instanceof Request ? input.url : String(input)).pathname;
+    switch (path) {
+      case "/rest/v1/rpc/get_style_guide_deterministic_tag_batch_v2":
+        return Response.json([file]);
+      case "/rest/v1/licensor":
+        return Response.json([{ id: "fixture", name: "Example Licensor", code: "WB" }]);
+      case "/rest/v1/property":
+      case "/rest/v1/character":
+      case "/rest/v1/licensor_alias":
+      case "/rest/v1/property_alias":
+        return Response.json([]);
+      case "/rest/v1/admin_config":
+        return Response.json([]);
+      case "/rest/v1/rpc/replace_style_guide_deterministic_tags":
+        return Response.json({ message, code: "23514", details: null, hint: null }, { status: 400 });
+      case "/rest/v1/rpc/refresh_style_guide_folder_consensus_batch":
+        return Response.json([{ done: true }]);
+      default:
+        throw new Error("Unexpected fixture request " + path);
+    }
+  });
+
+  const result = await handlePopSGFileTags({ status: "running" });
+  assert.equal(result.ok, true);
+  assert.equal(result.processed, 0);
+  assert.equal(result.failed, 1);
+  assert.ok(Array.isArray(result.failure_samples));
+  assert.equal(result.failure_samples[0]?.error, message);
+});

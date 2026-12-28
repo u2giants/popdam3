@@ -760,7 +760,7 @@ async function processBatch(
           p_rule_version: POPSG_TAG_RULE_VERSION,
         },
       );
-      if (writeError) throw writeError;
+      if (writeError) throw new Error(writeError.message);
       processed += 1;
       tagsWritten += Number(written ?? tags.length);
     } catch (error) {
