@@ -2,7 +2,8 @@ name: review-fixer
 
 # Automatic fixer for `review-finding` issues (popcre/ai-devops
 # plan_skinny-review.md, stage G, #2075). The trusted fixer code comes from
-# popcre/ai-devops main; it fixes real findings on review-fix/<issue> or closes
+# the tested popcre/ai-devops @ci-stable tag (popcre/ai-devops#3984).
+# It fixes real findings on review-fix/<issue> or closes
 # the issue as not planned with evidence. PR updates only retire stale
 # automatic fix PRs; they never start another model run (#2171).
 # Push and delete triggers were removed (step 1.5, popcre/ai-devops#2402).
@@ -50,7 +51,7 @@ jobs:
         (github.event.action == 'closed' && contains(github.event.issue.labels.*.name, 'review-finding'))) &&
       (github.event_name != 'pull_request_target' ||
         github.event.pull_request.head.repo.full_name == github.repository)
-    uses: popcre/ai-devops/.github/workflows/review-fixer.yml@main
+    uses: popcre/ai-devops/.github/workflows/review-fixer.yml@ci-stable
     with:
       issue: ${{ inputs.issue || github.event.issue.number }}
       runner_labels: ${{ inputs.runner_labels || '["self-hosted", "Linux", "X64", "ai-devops-linux"]' }}
