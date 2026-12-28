@@ -23,7 +23,7 @@ A fresh session starts at the first open row.
 |---|------|-------|-----|----------|
 | 1 | See how SeaDrive behaves | ✅ done (December 25, 2026) | lead-only | [Measurements](https://github.com/u2giants/popdam3/issues/2213#issuecomment-8070129694): the size is full before the download starts, so it proves nothing |
 | 2 | Check space on disk first | ✅ released (December 25, 2026) | helper-ok | Helper 1.4.32, [PR 2507](https://github.com/u2giants/popdam3/pull/2507); [release proof](https://github.com/u2giants/popdam3/issues/2213#issuecomment-8071967388). Replaced the same day by 1.4.33 (#2187), which contains it. Out for [Windows and Mac](https://github.com/u2giants/popdam3/issues/2213#issuecomment-8072698418); Mac behaviour is unchanged |
-| 3 | Check one real checkout | ⬜ open | lead-only | [Starting states verified on Windows](https://github.com/u2giants/popdam3/issues/2213#issuecomment-8127354605). Windows denied desktop pointer access before either checkout. |
+| 3 | Check one real checkout | ⬜ open | lead-only | [Starting states verified on Windows](https://github.com/u2giants/popdam3/issues/2213#issuecomment-8127354605). Resume from the signed-in desktop on AL8960OFC using the [handoff](../../HANDOFF.d/2026-12-27T1825Z-edge-dev4-codex-checkout-proof-blocked.md). |
 
 - [ ] live proof
 
