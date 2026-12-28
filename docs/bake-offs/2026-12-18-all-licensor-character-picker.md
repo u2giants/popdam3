@@ -230,6 +230,24 @@ The rescoring script reproduces the published old-key figures for Gemini, the tw
 
 **Decision:** keep Gemini Decision 2. Every suggestion stays confirmed by a person until accuracy reaches 95%.
 
+## Can it tell a movie poster or photograph from other art? (2026-12-28)
+
+**Decision: no. Nothing was built.** The licensing team uses the "As Portrayed By Robert Englund" entry for Freddy
+Krueger when the art is a movie poster or features photography of the character
+([rule](https://github.com/popcre/shared-db/blob/main/docs/business-rules/licensing-master-data.md#freddy-krueger-and-venom-which-submission-character-entry)).
+The live model was asked about all 41 PopDAM pictures of related designs, with two added questions: "Is the artwork a
+movie poster?" and "Is Fred Krueger shown as a photograph of the actor, rather than drawn, painted or a silhouette?"
+A design switched to the actor entry when either scored 0.86 or more.
+
+- Eight pictures have a known answer from the licensing team. The three plain ones stayed plain, but only **2 of the 5**
+  actor ones switched. The other three are treated photographs that look like one the team files as plain.
+- Of the five designs that switched, **three show the 2010 film's poster**, where another actor played Freddy. Robert
+  Englund's name would be wrong there.
+- One poster passed on one product (0.90) and failed on another (0.74).
+- The team's rule asked as one question scored 0.92 on a design the team files as plain.
+
+Two full runs gave the same five switches. The plain entry stays the suggestion and a person changes it.
+
 ## Evidence archive
 
 The licensing team's answers and the rescoring script are in
@@ -242,3 +260,7 @@ were verified. It contains no artwork files or keys. The Marvel pictures' sample
 
 The wider-list re-test (raw scores, lists, scoring scripts) is in the private Dropbox folder "Character check", file
 `wider-marvel-list-retest-2026-12-20.zip`, SHA-256 starting `995d6af5f6c9253c`. It contains no artwork or keys.
+
+The 2026-12-28 poster and photograph test (scripts, scores) is in
+`Dropbox/ai/bake-offs/popdam3/2026-12-28-krueger-poster-photo-test.zip`, SHA-256 starting `885f499278125ef1`. It contains
+no artwork or keys.
