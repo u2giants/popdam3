@@ -163,6 +163,12 @@ The Windows agent reads every active `.pdf` into `style_guide_pdf_text`. A finis
 
 ---
 
+A guide whose inside pages were tried has `+inside` in its `extraction_method`. When no ordinary PDF is waiting, the claim queues extracted multi-page guides without that mark (`ocr_text`, `ai_vision` and `likely_scanned`) ten at a time and hands their stored cover text to the agent, so old guides need no manual re-queue.
+
+Evidence: supabase/functions/_shared/popsg-pdf-reread.ts
+
+<!-- kb-decision {"id":"popdam3.popsg-inside-pages-reread-popsg-inside-pages-re-read","kind":"incident","scope":"popsg-inside-pages-reread","authority":"application","date":"2026-12-28","status":"settled","source":"docs/POPSG.md#pdf-text","terms":["popsg inside pages","re-read old guides"],"bindings":[],"includes":["A guide whose inside pages were tried has `+inside` in its `extraction_method`. When no ordinary PDF is waiting, the claim queues extracted multi-page guides without that mark (`ocr_text`, `ai_vision` and `likely_scanned`) ten at a time and hands their stored cover text to the agent, so old guides need no manual re-queue."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ## Nightly Crawl
 
 A `pg_cron` job (`nightly-sg-crawl`) fires at **02:00 UTC every day** (= 9pm EST / 10pm EDT). It upserts `STYLE_GUIDE_CRAWL_REQUEST = { status: "pending" }` into `admin_config`. The bridge agent picks this up on its next heartbeat and begins a full crawl.
