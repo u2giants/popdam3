@@ -92,6 +92,17 @@ Evidence: docs/business-rules/licensing-master-data.md#characters-named-on-a-mar
 
 <!-- kb-decision {"id":"shared-db.marvel-submission-characters-characters-named-on-a-marvel-submission","kind":"incident","scope":"marvel-submission-characters","authority":"owner","date":"2026-12-28","status":"settled","source":"docs/business-rules/licensing-master-data.md#characters-named-on-a-marvel-submission","terms":["main characters","ancillary characters","characters on submission","Marvel characters"],"bindings":[],"includes":["On a Marvel submission, name the main characters in the art. Ancillary characters that are hard to see may be left out; a clearly visible main character may not."],"excludes":[],"exception_to":[],"supersedes":[]} -->
 
+## Freddy Krueger and Venom: which submission Character entry
+
+**Settled - Ilona (Licensing), 2026-12-28, 5:08 PM EST, in the shared Licensing group chat.** Verbatim on Krueger: "If the artwork is a movie poster or features photography of the character Fred Krueger, then I select "Robert Englund" version." Verbatim on Venom: "When DesignFlow doesn't know the style guide, it should continue to suggest "Venom ( Spider-Man)"". Record: [popcre/designflow-frontend#836](https://github.com/popcre/designflow-frontend/issues/836).
+
+- **Krueger, movie poster or photography of the character:** "Fred Krueger As Portrayed By Robert Englund".
+- **Krueger, other artwork:** plain "Fred Krueger". This is inferred from the entries Ilona confirmed; Ilona did not state it as a rule.
+- **Venom, style guide unknown:** suggest "Venom ( Spider-Man )" first. When the style guide is known, it decides the entry.
+- Both are suggestions only. A person on the licensing team confirms every one.
+
+**Unknown: art from the 2010 film.** Warner Bros. lists that film as its own Property, with Freddy played by Jackie Earle Haley, not Robert Englund. Ilona was not asked about it. Do not apply the Robert Englund entry to 2010 film art without asking.
+
 ## Licensor naming aliases
 
 **Settled - Albert Hazan, 2026-09-06.** The Licensor recorded as `VM` / "Viacom Multi" is Paramount, and is also the Nickelodeon licensor. Paramount, Viacom and Nickelodeon are one Licensor under this single record, not three. Any item, property or asset whose description names Paramount or Nickelodeon resolves to this Licensor. Never create a separate Paramount or Nickelodeon Licensor, and never report such an item as having an unknown Licensor because the word "Paramount" does not appear in the Licensor list.
