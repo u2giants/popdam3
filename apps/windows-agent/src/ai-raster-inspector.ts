@@ -12,7 +12,7 @@
 
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { stat, readFile, writeFile, mkdtemp, rm } from "node:fs/promises";
+import { stat, readFile, writeFile, mkdtemp, rm, open } from "node:fs/promises";
 import { existsSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -330,22 +330,13 @@ async function parseEmbeddedImages(filePath: string): Promise<InspectionResult |
   const st = await stat(filePath);
   const readSize = Math.min(st.size, MAX_READ);
 
-  const fd = await import("node:fs").then(fs =>
-    new Promise<number>((resolve, reject) =>
-      fs.open(filePath, "r", (err, fd) => err ? reject(err) : resolve(fd))
-    )
-  );
-
   const buf = Buffer.alloc(readSize);
-  await new Promise<void>((resolve, reject) => {
-    import("node:fs").then(fs => {
-      fs.read(fd, buf, 0, readSize, 0, (err) => {
-        fs.close(fd, () => {});
-        if (err) reject(err);
-        else resolve();
-      });
-    });
-  });
+  const file = await open(filePath, "r");
+  try {
+    await file.read(buf, 0, readSize, 0);
+  } finally {
+    await file.close();
+  }
 
   const content = buf.toString("latin1");
   const imagePattern = /<<[^>]*\/Subtype\s*\/Image[^>]*>>/g;

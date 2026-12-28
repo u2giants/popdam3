@@ -180,7 +180,8 @@ canonical item links. A pre-refresh database backup was taken before replacement
   does not reload again for its own live message. A hidden tab reloads when it is looked at again. The sheet also reloads
   once after a lost live connection returns, and when someone comes back to a
   sheet that was closed, because only the open sheet is listened to. Otherwise
-  returning to the browser tab within 5 minutes downloads nothing
+  returning to the browser tab within 5 minutes reuses the sheet rows.
+  The row count and small lookup lists may still refresh
   ([#2211](https://github.com/u2giants/popdam3/issues/2211)).
 - Grid pagination defaults to 1,500 rows per page, with 500 and 1,000 row options.
 - The current deployed Master Data page requests a 1,500-row first wave (a

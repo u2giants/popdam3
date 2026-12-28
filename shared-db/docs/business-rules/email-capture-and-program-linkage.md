@@ -9,8 +9,8 @@ read-when: changing which emails or meetings the capture pipeline stores
 
 **Status:** Settled
 
-Authority: Albert Hazan, 2026-08-25, for email; the meetings section carries its own
-date. Both email rules below are Settled: rule 1 is the
+Authority: Albert Hazan, 2026-08-25, for email capture. The shared-domain routing
+and meetings sections carry their own dates. Both email capture rules below are Settled: rule 1 is the
 interim behaviour in force today, and rule 2 is the settled intent that replaces
 it and is not yet implemented.
 
@@ -67,6 +67,20 @@ individual mailboxes. The authority listed above confirms the rule.
 Capturing a salesperson's mailbox is a per-person decision, not automatic on
 hire. A mailbox is captured only when POP intends that person's customer and
 program correspondence to be part of the business record.
+
+## Routing email on a shared Customer domain
+
+**Settled (Albert Hazan, 2026-12-27).** Keep separate companies as separate
+Customers when they have separate Buyers, decision makers and deals, even if
+one owns the other and both use the same email domain. The shared domain can
+identify the possible Customers. It cannot decide where an individual email
+belongs.
+
+Use evidence that points to one Customer, such as an identifiable company
+participant, a verified Buyer relationship with that Customer, or an exact
+reference to that Customer's Program. If the available evidence is missing or
+points to different Customers, leave the email unassigned for staff review.
+The company that owns the domain has no priority over the other company.
 
 ## Whose meetings go into the CRM
 

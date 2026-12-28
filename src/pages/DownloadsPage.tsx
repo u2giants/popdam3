@@ -6,6 +6,8 @@ import { useState, useCallback, useEffect } from "react";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
 import { supabase } from "@/integrations/supabase/client";
 import { parseSeaDriveLatest, type SeaDriveLatest } from "@/lib/seadrive-latest";
+import { copyText } from "@/lib/copy-text";
+import { toast } from "sonner";
 
 const SEADRIVE_FALLBACK = "https://www.seafile.com/en/download/";
 
@@ -14,6 +16,7 @@ function useBlobDownload() {
   return useCallback(async (path: string, filename: string) => {
     try {
       const res = await fetch(path);
+      if (!res.ok) throw new Error("Download failed");
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -23,27 +26,28 @@ function useBlobDownload() {
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
-    } catch (e) {
-      console.error("Download failed:", e);
+    } catch {
+      toast.error("Could not download the installer. Please try again.");
     }
   }, []);
 }
 
 function CopyBlock({ text, label }: { text: string; label: string }) {
   const [copied, setCopied] = useState(false);
-  const copy = () => {
-    navigator.clipboard.writeText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const copy = async () => {
+    setCopied(false);
+    if (await copyText(text)) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }
   };
-  
 
   return (
     <div className="space-y-1">
       <label className="text-xs text-muted-foreground">{label}</label>
       <div className="flex items-center gap-2 bg-[hsl(var(--surface-overlay))] border border-border rounded-md p-2">
         <code className="text-xs font-mono text-foreground flex-1 break-all">{text}</code>
-        <Button variant="ghost" size="icon" className="h-6 w-6 shrink-0" onClick={copy}>
+        <Button variant="ghost" size="icon" className="h-6 w-6 shrink-0" aria-label={`Copy ${label}`} onClick={copy}>
           {copied ? <Check className="h-3 w-3 text-[hsl(var(--success))]" /> : <Copy className="h-3 w-3" />}
         </Button>
       </div>

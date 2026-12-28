@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
   channel: vi.fn(),
   on: vi.fn(),
   subscribe: vi.fn(),
-  removeChannel: vi.fn(),
+  removeChannel: vi.fn().mockResolvedValue("ok"),
 }));
 
 vi.mock("@/integrations/supabase/client", () => ({
@@ -48,9 +48,9 @@ function serve(rows: Row[]) {
   });
 }
 
-/** The query builder: select() returns it, returns() yields the response. */
+/** The query builder: select() returns it, overrideTypes() yields the response. */
 const respond = (data: unknown, error: unknown = null) => ({
-  returns: () => Promise.resolve({ data, error }),
+  overrideTypes: () => Promise.resolve({ data, error }),
 });
 
 const minutesAgo = (minutes: number): string =>
