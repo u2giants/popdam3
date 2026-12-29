@@ -28,7 +28,7 @@ on:
       runner_labels:
         description: JSON list of runner labels (a self-hosted runner where Codex is logged in)
         type: string
-        default: '["self-hosted", "Linux", "X64", "ai-devops-linux"]'
+        default: '["self-hosted", "ai-devops-ai"]'
 
 permissions:
   contents: read
@@ -43,7 +43,7 @@ jobs:
     uses: popcre/ai-devops/.github/workflows/review-fixer.yml@ci-stable
     with:
       issue: ${{ inputs.issue || github.event.issue.number }}
-      runner_labels: ${{ inputs.runner_labels || '["self-hosted", "Linux", "X64", "ai-devops-linux"]' }}
+      runner_labels: ${{ inputs.runner_labels || '["self-hosted", "ai-devops-ai"]' }}
     permissions:
       contents: read
       issues: write
