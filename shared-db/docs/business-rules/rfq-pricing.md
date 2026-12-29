@@ -112,6 +112,16 @@ gross sell price = cost basis ÷
      - logistics percentage ÷ 100 - margin percentage ÷ 100)
 ```
 
+### When deductions reach 100% or more
+
+**Status:** Settled (owner ruling, December 29, 2026 — Q28).
+
+Albert Hazan's words: "Blank the sell price out (matches the browser today) so staff notice and re-enter a valid margin or price. highlight the royalty, dilution, logistics, and margin fields in red and put a tooltip on them and the price fields that a price can't be calculated because those 4 fields add up to more than 100%"
+
+- When `royalty + dilution + logistics load + margin >= 100%`, the calculated sell price is blanked out (`null`). It does not keep the stale previous sell price.
+- The four deduction fields (royalty, dilution, logistics load, and margin) are highlighted in red.
+- Those four fields and the sell price fields carry a tooltip explaining that a price cannot be calculated because those four fields add up to 100% or more.
+
 ### Sell price known, margin unknown
 
 **Settled, December 23, 2026 (owner statement, Albert Hazan, chat).** Asked to confirm
