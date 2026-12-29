@@ -47,8 +47,8 @@ with fixed entries moved to `docs/archive/quirks-fixed-history.md`. Tool: `ai-do
 workflow checks out `popcre/ai-devops` at `env.DOC_HEALTH_TOOLKIT_REF`.
 The keeper attempts index repair when other faults are present. Unrelated faults,
 failed scans, and index repairs without a confirmed recent pull request stay visible
-in the rolling issue. The keeper uses the existing workflow credential for publishing
-until the GitHub App installation can write repository contents.
+in the rolling issue. The keeper uses a repository-scoped GitHub App token to push the
+index repair and open its pull request. It uses the workflow token for reads and issue updates.
 
 ## 3. What triggered this work
 
