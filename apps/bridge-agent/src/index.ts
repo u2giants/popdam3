@@ -27,14 +27,14 @@ import { readFileSync, writeFileSync, unlinkSync } from "node:fs";
 import { createLivenessWatchdog, startEventLoopBackstop, setActivity, getActivity, withTimeout } from "./liveness-watchdog.js";
 import { exec } from "node:child_process";
 import { stat, readFile, writeFile, mkdir, readdir } from "node:fs/promises";
-import { setIngestionRules, validateScanRoots, scanFiles, type FileCandidate, type ScanCallbacks } from "./scanner.js";
+import { findEligiblePdfSibling, setIngestionRules, validateScanRoots, scanFiles, type FileCandidate, type ScanCallbacks } from "./scanner.js";
 import { contentHashForIngest } from "./content-sha256.js";
 import { computeQuickHash } from "./hasher.js";
 import { generateThumbnail, isAiWithoutPdfCompat, isBlankThumbnail, type PdfThumbnailResult } from "./thumbnailer.js";
 import { uploadThumbnail, uploadHires, uploadPdfPage, reinitializeS3Client } from "./uploader.js";
 import { randomUUID } from "node:crypto";
 import { hostname } from "node:os";
-import { dirname, join, basename } from "node:path";
+import { dirname, join } from "node:path";
 import { startRealtimeWatcher } from "./realtime-watcher.js";
 import { crawlStyleGuides } from "./style-guide-crawler.js";
 import { runPdfTextSample, type PdfSampleAsset, type AiModelDef } from "./pdf-text-sampler.js";
@@ -1240,21 +1240,12 @@ async function processFile(file: FileCandidate) {
       return;
     }
 
-    // 2. PDF sibling check: if Foo.pdf exists in the same directory, skip Foo.ai.
-    //    The PDF is the canonical distributable; the .ai is redundant source.
-    const dir = dirname(file.absolutePath);
-    const base = basename(file.filename, ".ai");
-    const pdfSiblingPath = join(dir, `${base}.pdf`);
-    try {
-      await stat(pdfSiblingPath);
-      // PDF sibling exists — record and skip forever
-      logger.info("Skipping .ai: PDF sibling exists — recording in ignore list", { ai: file.relativePath, pdf: pdfSiblingPath });
+    // 2. PDF eligibility can change with the rules or directory contents.
+    const pdfSiblingPath = await findEligiblePdfSibling(file.absolutePath);
+    if (pdfSiblingPath) {
+      logger.info("Skipping .ai: eligible PDF sibling exists", { ai: file.relativePath, pdf: pdfSiblingPath });
       counters.rejected_junk_file++;
-      aiIgnoreSet.add(file.relativePath);
-      api.markAiIgnored(file.relativePath, "pdf_sibling").catch(() => {});
       return;
-    } catch {
-      // No sibling — continue
     }
 
     // 3. Skip Adobe's PDF placeholder page. Native PostScript passes through
