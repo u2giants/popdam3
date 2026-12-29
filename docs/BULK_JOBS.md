@@ -96,14 +96,14 @@ Jobs in the **same lane** are automatically serialized — the runner will not p
 
 Jobs in **different lanes** may be running at the same time, subject to the conflict map below. A limit says how many of them have a turn at the same moment (`concurrentRunLimit` in `concurrent-run-limit.ts`); the rest take turns. The [owner ruling](decisions/2026-12-25-how-many-jobs-run-together.md) allows up to 4, and up to 20 from 10 PM to 5 AM New York time:
 
-- **By day:** `WORKER_MAX_CONCURRENT_RUNS`, default 1.
-- **From 10 PM to 5 AM New York time:** `WORKER_MAX_CONCURRENT_RUNS_OFF_HOURS`, default the day limit. When the night ends, each job too many stops after its next saved batch (`tooManyTurns` in `operation-turns.ts`) and goes on when there is room.
+- **By day:** `WORKER_MAX_CONCURRENT_RUNS`, default 1. Production: 4 since December 26, 2026.
+- **From 10 PM to 5 AM New York time:** `WORKER_MAX_CONCURRENT_RUNS_OFF_HOURS`, default the day limit. Production: 1 on December 28, 2026; [#2104](https://github.com/u2giants/popdam3/issues/2104) raises it to 4 after the PopSG tagging run of #2206. When the night ends, each job too many stops after its next saved batch (`tooManyTurns` in `operation-turns.ts`) and goes on when there is room.
 
-Lanes and conflicts keep the real number lower: there are 12 lanes in the worker, and some exclude each other.
+The worker's `worker: starting` log line shows both limits. Lanes and conflicts keep the real number lower: there are 12 lanes in the worker, and some exclude each other.
 
 How turns work:
 
-- **Starting a job:** once a second, while fewer jobs than the limit are active, `startReadyJob` in `operation-loop.ts` starts one more. It never starts a job that is already active, one in the lane of an active job, or one that conflicts with an active job (`blockedByBusy` in `operation-schedule.ts`). A stopped job holds its lane until its last batch is over.
+- **Starting a job:** once per pass (`WORKER_POLL_INTERVAL_MS`, default 1 second; 5 seconds in production on December 28, 2026), while fewer jobs than the limit are active, `startReadyJob` in `operation-loop.ts` starts one more. It never starts a job that is already active, one in the lane of an active job, or one that conflicts with an active job (`blockedByBusy` in `operation-schedule.ts`). A stopped job holds its lane until its last batch is over.
 - **Failures and shutdown:** one job failing never stops another. On shutdown every active job finishes and saves its batch (`activeJobsFinished`).
 - **Who is next:** the running job that has waited longest since its last turn; a job that has had none goes first (`longestWaitingFirst` in `operation-turns.ts`).
 - **How long a turn lasts:** at most 50 batches (`operationBatchLimit` in `operation-run.ts`: 5 for `ai-tag-popsg`, 1 for `ai-tag-bakeoff`). After 5 minutes (`TURN_LENGTH_MS`) it ends at the next saved batch if another job is ready to run (`anotherJobIsReady`). A batch is never cut short.
