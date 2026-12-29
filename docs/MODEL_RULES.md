@@ -79,7 +79,8 @@ run per call in image tagging, even when the model ID ends in `:batch`.
   inline multimodal requests. Image bytes and prompts exist only in the submission
   request and are never saved in `BULK_OPERATIONS`. Vision Bake-Off excludes
   `:batch` variants because it has no durable job state.
-- There is no default model. No Google/Gemini model runs through the worker unless Image Tagging explicitly selects the direct batch route `google-direct/<model>:batch`, which uses `GOOGLE_AI_API_KEY`.
+- There is no default model.
+- **Gemini is not approved for image tagging (owner ruling, Albert Hazan, 2026-12-13):** "gemini was never approved as an image tagging model. route it to Muse Ember 1.1". Since PR #1990 the worker sends any Gemini image-tagging choice to `meta-direct/muse-ember-1.1` (`apps/worker/src/handlers/ai-tagging.ts`). Wherever this file still describes a `google-direct/*:batch` image-tagging choice, this ruling wins.
 - To change the model: Settings → AI Settings → Step 2 · AI Features, which shows the POP Admin Portal.
 - Output contract: every model must return `tags`, `ai_description`, `scene_description`, and `content_type`. The worker accepts OpenRouter tool calling, JSON-schema structured outputs, or JSON mode, then validates the required fields before storing a result.
 - Description contract: `ai_description` is not a creative caption; it is a concise, search-friendly sentence for designers/salespeople looking for reusable licensed product assets. `scene_description` is a literal visual sentence.
