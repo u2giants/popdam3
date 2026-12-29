@@ -161,6 +161,7 @@ the decision and its authority in one topic.
 | Whether a Warner Bros. Property is licensed | [Warner Bros. contract entitlement](licensing-master-data.md#warner-bros-contract-entitlement) |
 | WildBrain, Strawberry Shortcake | [WildBrain Strawberry Shortcake property scope](licensing-master-data.md#wildbrain-strawberry-shortcake-property-scope) |
 | Marvel style guides, creative assets or submissions, which portal to use | [Marvel portal authority](licensing-master-data.md#marvel-portal-authority) · [OPA cannot separate Marvel from Disney](licensing-master-data.md#opa-cannot-separate-marvel-from-disney) |
+| Which Disney OPA form or template a product is submitted on (Home, Stationery, Toys; paperweights, desk items) | [Which OPA submission form a product goes on](licensing-master-data.md#which-opa-submission-form-a-product-goes-on) |
 | Whether we have rights to a Disney-family Property, compliant or non-compliant in OPA | [OPA submissions presence is authority for entitlement](licensing-master-data.md#opa-submissions-presence-is-authority-for-entitlement) · [Disney source-purpose authority](licensing-master-data.md#disney-source-purpose-authority) |
 | Submissions versus Creative Property lists | [Source-purpose presentation](licensing-master-data.md#source-purpose-presentation) |
 | Disney withdrew or updated artwork, sunset date | [Disney DCP Vault artwork withdrawal signals](licensing-master-data.md#disney-dcp-vault-artwork-withdrawal-signals) |
