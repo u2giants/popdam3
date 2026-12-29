@@ -430,4 +430,4 @@ pg_cron runs inside Supabase; all jobs are defined in migration files. Current a
 | `purge-sg-render-queue-old-rows` | `15 3 * * *` | Same for `style_guide_render_queue` |
 | `purge-asset-path-history-old-rows` | `30 3 * * *` | Deletes `asset_path_history` rows older than 400 days |
 
-The `invoke-bulk-job-runner` cron was removed in migration `20260322000000` — do not re-add it (the `bulk-job-runner` edge function is a deployed no-op; all batch work runs in the Railway worker).
+The `invoke-bulk-job-runner` cron was removed in migration `20260322000000` — do not re-add it (the `bulk-job-runner` edge function no longer exists; all batch work runs in the Railway worker).

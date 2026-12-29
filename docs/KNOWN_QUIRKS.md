@@ -257,9 +257,9 @@ copies hid a revoked key during the 2026-12-09 Anthropic rotation.
 
 ---
 
-## 19. `bulk-job-runner` Edge Function Is a No-Op Stub
+## 19. `bulk-job-runner` Edge Function Was Removed
 
-The Railway worker replaced it. The source is gone but the last deployed copy is still live. Do not add logic to it. See [the removed functions](idiosyncrasies.md#three-edge-functions-were-removed-ai-tag-bulk-job-runner-erp-sync).
+The Railway worker replaced it. Its source and its live copy are both gone. Do not bring it back. See [the removed functions](idiosyncrasies.md#three-edge-functions-were-removed-ai-tag-bulk-job-runner-erp-sync).
 
 ---
 

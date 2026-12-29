@@ -302,8 +302,8 @@ Full entries live in [`docs/idiosyncrasies.md`](idiosyncrasies.md) — read the 
 - Master Data style tracker is temporary; companywide business rules own source authority
 - Sibling file scans need a 10-minute lease/expiry
 - `app/` symlink at repo root
-- `bulk-job-runner` edge function is a deployed no-op; its source was removed (#220)
-- Three edge functions were removed: `ai-tag`, `bulk-job-runner`, `erp-sync` (two still have a live copy)
+- `bulk-job-runner` edge function no longer exists (#220, #2409)
+- Three edge functions were removed: `ai-tag`, `bulk-job-runner`, `erp-sync` (none is deployed)
 - PopSG file tagging (`tag-popsg-files`) runs in the Railway worker, not an edge function
 - `verify_jwt = false` on `admin-api` in `supabase/config.toml`
 - Style group rebuild `finalize_stats` calls `reconcile_style_group_stats_batch` in a loop
