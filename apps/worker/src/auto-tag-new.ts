@@ -148,9 +148,15 @@ export async function maybeQueueAutoTagging(deps: AutoTagDeps = defaultDeps): Pr
     logger.warn("auto-tag: stalled-tagging check failed", { error: error instanceof Error ? error.message : String(error) });
   }
   const popdam = ops[POPDAM_AUTO_OP];
-  if (idle(POPDAM_AUTO_OP, popdam, now) && (await popdamWaiting()).length > 0) {
-    const state = freshQueuedState(`auto-${nowIso}`, nowIso, popdam);
-    if (await deps.queue(POPDAM_AUTO_OP, state, popdam?.state_revision ?? 0)) queued.push(POPDAM_AUTO_OP);
+  // A failed PopDAM read must not hold back PopSG; the check still reports it at the end.
+  let popdamFailure: { error: unknown } | undefined;
+  try {
+    if (idle(POPDAM_AUTO_OP, popdam, now) && (await popdamWaiting()).length > 0) {
+      const state = freshQueuedState(`auto-${nowIso}`, nowIso, popdam);
+      if (await deps.queue(POPDAM_AUTO_OP, state, popdam?.state_revision ?? 0)) queued.push(POPDAM_AUTO_OP);
+    }
+  } catch (error) {
+    popdamFailure = { error };
   }
 
   const popsg = ops[POPSG_AUTO_OP];
@@ -171,6 +177,7 @@ export async function maybeQueueAutoTagging(deps: AutoTagDeps = defaultDeps): Pr
     }
   }
   if (queued.length) logger.info("auto-tag: queued automatic tagging", { ops: queued });
+  if (popdamFailure) throw popdamFailure.error;
   return queued;
 }
 

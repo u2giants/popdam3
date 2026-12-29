@@ -175,16 +175,16 @@ test("a quiet library gets a full PopSG pass at seven days (#2386)", async () =>
 });
 
 test("one check reads the waiting PopDAM files once, for the alert and the queue (#2529)", async () => {
-  let reads = 0;
+  let reads = 0, alertSaw = 0;
   const { d } = deps({
     popdamWaiting: async () => { reads++; return WAITING; },
-    alertIfStalled: async (_ops, waiting) => { assert.equal((await waiting()).length, 1); },
+    alertIfStalled: async (_ops, waiting) => { alertSaw = (await waiting()).length; },
   }, { "ai-tag-popsg": { status: "running" } });
   assert.deepEqual(await maybeQueueAutoTagging(d), ["ai-tag-new"]);
-  assert.equal(reads, 1);
+  assert.deepEqual([reads, alertSaw], [1, 1]);
 });
 
-test("a failed read of the waiting files is reported and not repeated in the same check (#2529)", async () => {
+test("a failed read of the waiting files is reported, not repeated, and does not hold back PopSG (#2529)", async () => {
   let reads = 0;
   const { d, calls } = deps({
     popdamWaiting: async () => { reads++; throw new Error("statement timeout"); },
@@ -192,7 +192,7 @@ test("a failed read of the waiting files is reported and not repeated in the sam
   });
   await assert.rejects(maybeQueueAutoTagging(d), /statement timeout/);
   assert.equal(reads, 1);
-  assert.equal(calls.length, 0);
+  assert.deepEqual(calls.map(c => c.key), ["ai-tag-popsg"]);
 });
 
 test("a check that finishes after its time limit cannot queue a second run (#2529)", async () => {
