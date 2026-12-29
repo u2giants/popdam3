@@ -44,7 +44,11 @@ PopDAM (`u2giants/popdam3`, `main`) — POP Creations' Digital Asset Manager. It
 `read-when`), `docs/agents-reference.md`, deep dives in `docs/`, quirk registry `docs/KNOWN_QUIRKS.md`
 with fixed entries moved to `docs/archive/quirks-fixed-history.md`. Tool: `ai-doc-health` from
 `popcre/ai-devops` (rules `docs/doc-health.md` there; config `.doc-health.json` here). The keeper
-workflow checks out `popcre/ai-devops` at `env.DOC_HEALTH_TOOLKIT_REF` (`doc-health.yml:35`).
+workflow checks out `popcre/ai-devops` at `env.DOC_HEALTH_TOOLKIT_REF`.
+The keeper attempts index repair when other faults are present. Unrelated faults,
+failed scans, and index repairs without a confirmed recent pull request stay visible
+in the rolling issue. The keeper uses the existing workflow credential for publishing
+until the GitHub App installation can write repository contents.
 
 ## 3. What triggered this work
 
