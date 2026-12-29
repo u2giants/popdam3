@@ -3,6 +3,8 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { opEnv } from "./op-read.mjs";
+
 export const COLDLION_BASE_URL = "http://x5.coldlion.com/EhpApi";
 export const COLDLION_API_KEY_REF =
   "op://vibe_coding/Coldlion ERP API key x5.coldlion.com/credential";
@@ -10,6 +12,7 @@ export const COLDLION_API_KEY_REF =
 export function readColdlionApiKey() {
   if (process.env.COLDLION_API_KEY) return process.env.COLDLION_API_KEY;
   const result = spawnSync("op", ["read", COLDLION_API_KEY_REF], {
+    env: opEnv(),
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
   });
