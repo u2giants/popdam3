@@ -149,7 +149,7 @@ select cron.schedule(
 );
 ```
 
-The function's source is gone; the live copy is a no-op. See [idiosyncrasies.md](idiosyncrasies.md#three-edge-functions-were-removed-ai-tag-bulk-job-runner-erp-sync).
+The function no longer exists: its source and its live copy are both removed. See [idiosyncrasies.md](idiosyncrasies.md#three-edge-functions-were-removed-ai-tag-bulk-job-runner-erp-sync).
 
 ### Vault Secret Setup
 
@@ -243,7 +243,7 @@ See `docs/ADMIN_OPERATIONS.md` for the complete route reference.
 
 ### 3 to 5. Removed: `ai-tag`, `bulk-job-runner`, `erp-sync`
 
-See [idiosyncrasies.md](idiosyncrasies.md#three-edge-functions-were-removed-ai-tag-bulk-job-runner-erp-sync) for dates and live state.
+See [idiosyncrasies.md](idiosyncrasies.md#three-edge-functions-were-removed-ai-tag-bulk-job-runner-erp-sync) for dates. None is deployed.
 
 `erp-sync` was retired by owner ruling: ColdLion (`plm.item`) is the canonical item master. Its last successful run was May 21, 2026. `erp_items_current` and `erp_items_raw` still exist as frozen tables in the shared database. Dropping them is a shared-db decision, tracked there.
 

@@ -117,23 +117,23 @@ Open follow-ups (error display, docs, credential proof): [`plans/issue-1304-prod
 **Actually:** Dead symlink to an old build snapshot. Has no effect on the build or runtime.
 **Do not change because:** Ignore entirely; it has no build/runtime role.
 
-## `bulk-job-runner` edge function is a deployed no-op
+## `bulk-job-runner` edge function no longer exists
 
-**Looks like:** A real function that runs batch jobs, or one that is gone because it has no folder in `supabase/functions/`.
-**Actually:** Its source was removed on October 11, 2026 (#220), but the live project still has the last deployed copy, because `deploy-supabase.yml` deploys the folders that exist and deletes nothing. It returns `{ ok: true, message: "replaced by railway worker" }`. All batch work runs in the Railway worker. The pg_cron schedule that used to call it was removed in migration `20260322000000`.
-**Do not change because:** Adding logic here would conflict with the Railway worker.
+**Looks like:** A function that runs batch jobs, because old migrations and code comments still name it.
+**Actually:** Its source was removed on October 11, 2026 (#220) and its live copy was deleted on December 28, 2026 (#2409). All batch work runs in the Railway worker. The pg_cron schedule that used to call it was removed in migration `20260322000000`.
+**Do not change because:** Bringing it back would conflict with the Railway worker.
 
 ## Three edge functions were removed: `ai-tag`, `bulk-job-runner`, `erp-sync`
 
-None has a folder in `supabase/functions/`. Live state read from the project's function list on December 24, 2026:
+None has a folder in `supabase/functions/`, and none is deployed: their addresses answer 404. Checked against the live project's function list on December 28, 2026:
 
-| Function | Source removed | Still deployed? | What does its work now |
+| Function | Source removed | Live copy | What does its work now |
 |---|---|---|---|
-| `ai-tag` | July 14, 2026 | No | The Railway worker (`apps/worker/src/handlers/ai-tagging.ts`) |
-| `bulk-job-runner` | October 11, 2026 | Yes, a no-op | The Railway worker |
-| `erp-sync` | September 6, 2026 | Yes, the old code; administrators only | Nothing. Items are read from ColdLion through `api.plm_item_list` |
+| `ai-tag` | July 14, 2026 | Gone by December 24, 2026 | The Railway worker (`apps/worker/src/handlers/ai-tagging.ts`) |
+| `bulk-job-runner` | October 11, 2026 | Deleted December 28, 2026 | The Railway worker |
+| `erp-sync` | September 6, 2026 | Deleted December 28, 2026 | Nothing. Items are read from ColdLion through `api.plm_item_list` |
 
-No request reached any of them in the 24 hours before that check. Do not call them or restore their source. Deleting the two live copies is a separate decision, tracked on #2110.
+Do not restore them. `deploy-supabase.yml` deploys the folders that exist and deletes nothing, so removing a function's folder leaves its live copy running until someone deletes it from the live project. The request-log evidence and the undo are on #2409.
 
 ## PopSG file tagging (`tag-popsg-files`) runs in the Railway worker, not an edge function
 
