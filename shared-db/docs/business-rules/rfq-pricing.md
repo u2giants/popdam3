@@ -104,6 +104,26 @@ was "Keep words allowed, up to 255 characters."
 - No price, cost, freight or margin is calculated from it. A new calculation that needs
   a plain number must handle items whose Quantity is words.
 
+## RFQ freight, Case Pack, general FOB margin, and competitor retail
+
+**Status:** Settled (owner ruling, December 29, 2026, Q30).
+
+Asked how DesignFlow should validate and clean up legacy non-numeric values in four RFQ
+fields — freight, competitor retail, Case Pack, and general FOB margin (`gen_fob_margin`)
+— Albert Hazan answered:
+
+> "Q30: freight field is used in calculations so clear out anything that is not a positive number and enforce that going forward. competitor retail does not appear in calculations so it doesn't have to strictly be a number. case pack: clear out any values that are not positive integers and enforce that going forward. for 'FOB margin' you mean because the % sign appears there? if so, just remove that character and leave the numerical characters there and add the % as a display character on your side and going forward enforce only positive numbers going in there"
+
+- **Freight:** positive numbers (`> 0`) only. Freight is used in pricing calculations; clear
+  any legacy value that is not a positive number and enforce positive numbers going forward.
+- **Competitor retail:** free text is allowed. Competitor retail is not used in calculations,
+  so it does not have to be strictly numeric.
+- **Case Pack:** positive integers (`1, 2, 3, ...`) only. Clear any legacy value that is not
+  a positive integer and enforce positive integers going forward.
+- **General FOB margin:** positive numbers (`> 0`) only, stored without `%`. Strip the `%`
+  character from legacy numeric values (leaving the numerical characters), display `%` as a
+  formatting character on the frontend, and enforce positive numbers going forward.
+
 ## The RFQ Group column (unused)
 
 **Status:** Settled (owner ruling, December 28, 2026).

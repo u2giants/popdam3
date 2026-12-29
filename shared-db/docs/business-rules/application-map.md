@@ -191,6 +191,7 @@ the decision and its authority in one topic.
 | Waiting time between stages, changing completed dates | [No waits between stages](production-milestones-and-dates.md#no-waits-between-stages-settled-yuchen-via-albert-hazan-2026-10-15) · [History](production-milestones-and-dates.md#history) |
 | RFQ item ready to become Active, old sales price after a cost change | [Quote readiness and price history](rfq-pricing.md#quote-readiness-and-price-history) |
 | RFQ Quantity or MOQ written in words, "1200 * 4 designs", quantity range, number of designs | [RFQ Quantity may be written in words](rfq-pricing.md#rfq-quantity-may-be-written-in-words) |
+| RFQ freight, Case Pack, general FOB margin (`%` sign), or competitor retail validation and legacy non-numeric cleanup | [RFQ freight, Case Pack, general FOB margin, and competitor retail](rfq-pricing.md#rfq-freight-case-pack-general-fob-margin-and-competitor-retail) |
 | Group column on the RFQ grid, hidden Group column, Group versus RFQ Group | [The RFQ Group column (unused)](rfq-pricing.md#the-rfq-group-column-unused) |
 | Same factory quoting twice, what a vendor may change on a quote | [Duplicate factory rule](rfq-pricing.md#duplicate-factory-rule) · [Permissions](rfq-pricing.md#permissions) |
 | Who can see factory prices, quotes or costs; change history for sales, design or production | [Who may see factory prices](rfq-pricing.md#who-may-see-factory-prices) |
