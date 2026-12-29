@@ -88,6 +88,16 @@ are saved before the worker yields. A replacement Railway process reconnects to
 that ID instead of submitting the page again. The check cadence is at least 10
 seconds; OpenRouter retains batch inputs and outputs for 30 days.
 
+### Importing shared files in the worker
+
+Railway builds the worker from `apps/worker` alone. The Dockerfile puts the files of `apps/worker/vendor` at `/supabase/functions/_shared/` in the image, and nothing at `vendor/`.
+
+- Import a shared file by its place in the repository: `../../../supabase/functions/_shared/<file>.js` from `src/`, one more `../` from `src/handlers/`. Never import `../vendor/<file>.js`: it works in the repository but not in the image.
+- For a new shared file, add its `.js` and `.d.ts` copies to `vendor/`, both `COPY` lines to the Dockerfile, and its original to the paths of `worker-start-check.yml`.
+- Tests are built with the worker, so a test must not import a file from outside `apps/worker` either, except a shared file as above. Read such a file when the test runs.
+
+[`worker-start-check.yml`](../.github/workflows/worker-start-check.yml) fails when a version breaks this.
+
 ### Railway Environment Variables
 
 The worker reads service credentials from Railway. For OpenRouter and Google AI,
