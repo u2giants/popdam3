@@ -261,3 +261,22 @@ Albert initially said at `2026-12-04 6:25 AM EST` (`#6208`) to *"update all 112 
 - The live scraped licensor submissions site (including current compliance and selectability) is always the canonical authority for MG06 Property values — never an old approval PDF by itself, and never the retired November 12 specificity heuristic.
 - Any ColdLion MG06 value that is non-compliant or not selectable on the live submissions site (41 Disney/Marvel styles on `#6208`) must move to the compliant submissions-site Property using the division's active MG06 code.
 - When both ColdLion's current Property and an item's approval PDF name valid, compliant live submissions-site Properties (the remaining 66 styles on `#6208`), an old PDF does not automatically override ColdLion; choosing between valid compliant options requires an owner or licensing decision.
+
+### 6.51 OWNER RULING — Property names stay out of public projects; use ID numbers (Albert Hazan, 2026-12-29)
+
+Albert's exact words, 2026-12-29, about Property names in public GitHub projects:
+
+> "Github takes it down for IP infringement. what's the other way to do this?"
+
+He was then asked (question 188): "Shall we keep Property names only in our private GitHub project, and use ID numbers for them in the public ones?" His answer:
+
+> "Q188: A"
+
+Answer A, as he was shown it: "Yes. New notes use ID numbers from now on, and names in the present public files are moved out step by step."
+
+**Effect:**
+- **New text** in any public POP repository (files, issues, pull requests, comments, commit messages) names a Property by its `core.property` id, or by its ColdLion code together with the licensor's code. The name itself goes only in a private repository; licensor data belongs in the private `u2giants/licensor-source-data`.
+- **Existing files** are cleaned step by step. Until a file is cleaned, do not copy names out of it into new public text.
+- **Unchanged:** this repository stays public (6.7). Licensor names may be used. Names still belong in the applications and the database; this ruling is about public repositories only.
+- **Not decided:** cleaning old versions out of git history. Do not rewrite history on the strength of this ruling.
+- **Supersedes** the part of [6.7](owner-rulings-part-2.md) that let the Disney property and character list stay here, and Albert's 2026-08-29 statement that names of properties are not private data. It extends to every licensor the Paramount limit in 6.13-A.

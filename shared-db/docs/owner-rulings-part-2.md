@@ -133,6 +133,8 @@ has no authority. See the central licensing architecture document.
 > explicit and twice-repeated instruction.** Do **not** make it private again, and do not
 > re-raise the question.
 >
+> **Part (2) is superseded on 2026-12-29 by [6.51](owner-rulings-part-4.md): Property names no longer go in public repositories. Part (1) stands.**
+>
 > **(2) OWNER RULING — the Disney OPA property/character extract is NOT sensitive
 > (Albert Hazan, 2026-08-07).** `docs/verification/opa-characters-20260806/opa-characters.csv`
 > — 10,262 rows of Disney property and character names with Disney's own IDs — may stay in
