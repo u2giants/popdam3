@@ -90,6 +90,12 @@ Since 2026-12-01 (PRs #1613, #1615), every five minutes the worker checks for ne
 
 Model routing follows the owner ruling of 2026-12-01 2:46 PM EST: when the GLM subscription is busy the worker waits for it; OpenRouter is used only when the subscription is out of credit, GLM returns an error, or it stays busy for more than 10 minutes.
 
+With no PopDAM file waiting, get_ai_tag_candidates checks every untagged file whose group is already tagged. It is fast only while its two index-only scans stay out of the assets table, so that table is vacuumed about every two thousand dead rows (popcre/shared-db#8648) and the worker makes this read at most once per check. Before, the read took over nine seconds from disk and the check timed out. If it fails again, look at Heap Fetches in its plan first.
+
+Evidence: apps/worker/src/auto-tag-new.ts
+
+<!-- kb-decision {"id":"popdam3.auto-tag-new-files-automatic-tagging-check-speed","kind":"incident","scope":"auto-tag-new-files","authority":"application","date":"2026-12-28","status":"settled","source":"docs/BULK_JOBS.md#automatic-tagging-of-new-files","terms":["automatic tagging","get_ai_tag_candidates","new-file tagging check failed"],"bindings":[],"includes":["With no PopDAM file waiting, get_ai_tag_candidates checks every untagged file whose group is already tagged. It is fast only while its two index-only scans stay out of the assets table, so that table is vacuumed about every two thousand dead rows (popcre/shared-db#8648) and the worker makes this read at most once per check. Before, the read took over nine seconds from disk and the check timed out. If it fails again, look at Heap Fetches in its plan first."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ## Lane System
 
 Jobs in the **same lane** are automatically serialized — the runner will not promote a queued job until the running job in that lane finishes or is stopped.
