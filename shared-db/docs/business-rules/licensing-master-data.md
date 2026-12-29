@@ -281,6 +281,14 @@ This reading was flagged as a policy judgement — not a mechanical fact — by 
 
 Authorized licensor sources run at least weekly. Within their Property coverage, an authorized source wins disagreements about Property spelling or ownership. Outside that coverage, ColdLion-only Property data under a Licensor with no scrape data is canonical. ColdLion remains authoritative for Licensor names and normally for Property Active/Inactive, except where a signed entitlement schedule is explicitly controlling, as it is for Warner Bros. The §6.48 ruling directs corrections to ColdLion. When identity or coverage is ambiguous, retain evidence and send it to review rather than guessing.
 
+## Disney diversity question: which characters count as women
+
+**Settled, owner ruling by Albert Hazan, 2026-12-14.** On Disney's diversity question, only human or mostly human female characters count as women. That includes mermaids, mutants and humanoid aliens.
+
+- **Do not count:** anthropomorphic female animals, creatures, puppets and droids.
+- Albert's words, 1:15 PM EST: "i don't think we're going to do anthropomorphic female characters as women", followed by two well-known examples, an animal and a puppet, which are left out here under [ruling 6.51](../owner-rulings-part-4.md).
+- **Evidence:** the ruling and its use in the live suggestions are recorded on popcre/designflow-backend#842.
+
 ## Implementation and evidence
 
 The detailed source matrix, entity model, provenance rules, and structural contract remain in [`../core-master-data-consolidation-aim.md`](../core-master-data-consolidation-aim.md). This page is the companywide business authority.
