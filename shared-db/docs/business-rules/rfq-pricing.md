@@ -88,6 +88,22 @@ The price sent to Sales must retain the duty and container-cost assumptions that
 in force when the price was set. Later cost changes must not make an old sales price look
 as though it was calculated from the new assumptions.
 
+## RFQ Quantity may be written in words
+
+**Status:** Settled (owner ruling, December 29, 2026, Q195).
+
+Asked whether staff may keep writing words in the RFQ Quantity box, such as
+"1200 * 4 designs", or must enter one plain number, Albert Hazan answered: "A", which
+was "Keep words allowed, up to 255 characters."
+
+- **Allowed:** a plain number, a number of designs ("1200 * 4 designs") or a range
+  ("1000-1500").
+- **Refused:** only text longer than 255 characters, or a negative number.
+- Never convert existing words to a number, and never let the Quantity of an RFQ item
+  block another change to it, such as choosing a factory.
+- No price, cost, freight or margin is calculated from it. A new calculation that needs
+  a plain number must handle items whose Quantity is words.
+
 ## The RFQ Group column (unused)
 
 **Status:** Settled (owner ruling, December 28, 2026).
