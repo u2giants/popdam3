@@ -160,6 +160,17 @@ No refresh hard-deletes licensing Master Data.
 
 - OPA is the Submissions workflow for Disney, Marvel, Lucasfilm / Star Wars, and Pixar. Marvel submissions remain under the Disney OPA branch by business rule.
 
+### Which OPA submission form a product goes on
+
+**Settled for paperweights - Ilona (Licensing), 2026-12-29, 1:31 PM EST, in the shared Licensing group chat.** Verbatim: "The right template depends on two things 1) the licensing properties 2) the type of product. 3) is it print on demand submission?" Paperweights "are expected to be submitted under template Stationary Products should be North America > Stationary > Standard."
+
+- **Paperweights:** Stationery, Standard, North America. Not Home, although the contract lists them under home office.
+- **Other products (Historical, read from about 180 past submissions, December 2026):** desk mats, sticky note holders, pencil cups, headphone stands and canvas paint kits went on Stationery; phone stands on Toys; perpetual calendars, hanging organizers and everything outside the MG01 types T and S on Home.
+- **Star Wars / Lucasfilm:** the same forms in the Lucas branch.
+- **Unknown:** a T or S product type with no past submission, and which form a print on demand submission takes. The Licensing employee chooses. Do not guess from the product name.
+
+DesignFlow applies this in `helpers/licensorSubmissionForm.js` of `designflow-item-master`.
+
 ### OPA cannot separate Marvel from Disney
 <!-- kb-decision {"id":"shared-db.opa-disney-branch","kind":"exception","scope":"opa-disney-branch","authority":"owner","date":"2026-11-12","status":"settled","source":"docs/business-rules/licensing-master-data.md#opa-cannot-separate-marvel-from-disney","terms":["Disney","Marvel","OPA","submission branch","signed contract","Lucasfilm"],"bindings":[],"includes":["Marvel submissions use Disney creation branch","Signed contract schedule governs Disney versus Marvel Property placement","Lucasfilm retains its separate OPA branch and contract agreement rule"],"excludes":["Disney branch label as proof of Disney ownership","Portal grouping as canonical licensor identity"],"exception_to":["shared-db.licensor-identity"],"supersedes":[]} -->
 
