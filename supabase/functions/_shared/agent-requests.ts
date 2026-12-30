@@ -246,7 +246,11 @@ export async function newest(
 // Only one sentinel batch can be open. Save its successor before releasing that slot
 // so a failed enqueue (or a lost finish reply) can be recovered on the next check-in.
 export async function finishSentinelBatch(
-  db: Db, scan: AgentRequest, agentId: string, counts: { found: number; processed: number }, batch: { id: string }[],
+  db: Db,
+  scan: AgentRequest,
+  agentId: string,
+  counts: { found: number; processed: number },
+  batch: { id: string }[],
 ) {
   const next = batch.length ? { ...scan.payload, ...counts, batch, last_id: batch[batch.length - 1].id } : null;
   const ended = await finish(db, scan, { id: agentId }, { result: next ? { ...counts, next_sentinel_batch: next } : counts });

@@ -187,8 +187,13 @@ describe.each(INSTALLED_AGENTS)("$agent $version", ({ agent, messages }) => {
     // Each message runs in isolation. The bridge already claimed run-1 before reporting it.
     if (action === "complete-style-guide-crawl") {
       db.rows("agent_requests").push({
-        id: "crawl-1", kind: "STYLE_GUIDE_CRAWL", status: "taken", taken_by: "agent-1", tries: 1,
-        progress: { run_id: "run-1" }, lease_ends_at: new Date(Date.now() + 600_000).toISOString(),
+        id: "crawl-1",
+        kind: "STYLE_GUIDE_CRAWL",
+        status: "taken",
+        taken_by: "agent-1",
+        tries: 1,
+        progress: { run_id: "run-1" },
+        lease_ends_at: new Date(Date.now() + 600_000).toISOString(),
       });
     }
     if (action === "check-changed") {
