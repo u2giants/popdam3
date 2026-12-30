@@ -75,10 +75,10 @@ import {
   current,
   enqueue,
   finish,
-  finishSentinelBatch,
+  finishBatch,
   heldBy,
   progress,
-  recoverSentinelBatch,
+  recoverBatches,
   renewScanReport,
   requestScan,
   takeNightlyCrawl,
@@ -691,9 +691,9 @@ async function handleHeartbeat(
     const nightly = configMap.STYLE_GUIDE_CRAWL_REQUEST as Record<string, unknown> | undefined;
     if (agentType === "bridge") {
       try {
-        await recoverSentinelBatch(db);
+        await recoverBatches(db);
       } catch (e) {
-        console.error("[heartbeat] could not restore the next sentinel batch:", (e as Error).message);
+        console.error("[heartbeat] could not restore the next batch:", (e as Error).message);
       }
     }
     try {
@@ -3869,6 +3869,10 @@ const SENTINEL_TEXT = "This is an Adobe® Illustrator® File that was saved with
 
 async function handleCompleteAiSentinelScan(body: Record<string, unknown>, agentId: string) {
   const db = serviceClient();
+  // A late report, or one of another agent, changes nothing.
+  const scan = await heldBy(db, { id: agentId }, "AI_SENTINEL_SCAN");
+  if (!scan) return json({ ok: true });
+
   const results = (body.results as Array<{ asset_id: string; filename: string; relative_path: string; is_sentinel: boolean }>) ?? [];
 
   const sentinelFiles = results.filter((r) => r.is_sentinel);
@@ -3888,9 +3892,6 @@ async function handleCompleteAiSentinelScan(body: Record<string, unknown>, agent
     }));
     okOrThrow(await db.rpc("bulk_insert_pdf_text_samples", { p_rows: rows }), "the files found by the scan");
   }
-
-  const scan = await heldBy(db, { id: agentId }, "AI_SENTINEL_SCAN");
-  if (!scan) return json({ ok: true });
 
   // Each request holds one batch and the figures of the batches before it.
   const { total_ai, batch_size, last_id, ...figures } = scan.payload as {
@@ -3916,7 +3917,7 @@ async function handleCompleteAiSentinelScan(body: Record<string, unknown>, agent
     "the next files to scan",
   ) ?? [];
 
-  await finishSentinelBatch(db, scan, agentId, { found: newFound, processed: newProcessed }, nextBatch);
+  await finishBatch(db, "AI_SENTINEL_SCAN", scan, agentId, { found: newFound, processed: newProcessed }, nextBatch);
 
   return json({ ok: true, found: newFound, processed: newProcessed });
 }
@@ -3927,6 +3928,10 @@ const BLANK_THUMB_BATCH_SIZE_AGENT = 25;
 
 async function handleCompleteBlankThumbCleanup(body: Record<string, unknown>, agentId: string) {
   const db = serviceClient();
+  // A late report, or one of another agent, changes nothing.
+  const cleanup = await heldBy(db, { id: agentId }, "BLANK_THUMB_CLEANUP");
+  if (!cleanup) return json({ ok: true });
+
   const results = (body.results as Array<{ asset_id: string; thumbnail_url: string; file_type: string; relative_path: string; is_blank: boolean }>) ?? [];
 
   const blankResults = results.filter((r) => r.is_blank);
@@ -3947,9 +3952,6 @@ async function handleCompleteBlankThumbCleanup(body: Record<string, unknown>, ag
     }
   }
 
-  const cleanup = await heldBy(db, { id: agentId }, "BLANK_THUMB_CLEANUP");
-  if (!cleanup) return json({ ok: true });
-
   // Each request holds one batch and the figures of the batches before it.
   const { total, last_id, ...figures } = cleanup.payload as { total: number; last_id: string; processed: number; cleaned: number };
   const counted = { processed: figures.processed + results.length, cleaned: figures.cleaned + blankResults.length };
@@ -3967,10 +3969,7 @@ async function handleCompleteBlankThumbCleanup(body: Record<string, unknown>, ag
     "the next thumbnails to check",
   ) ?? [];
 
-  const ended = await finish(db, cleanup, { id: agentId }, { result: counted });
-  if (ended.state === "finished" && nextBatch.length > 0) {
-    await enqueue(db, "BLANK_THUMB_CLEANUP", { ...cleanup.payload, ...counted, batch: nextBatch, last_id: nextBatch[nextBatch.length - 1].id });
-  }
+  await finishBatch(db, "BLANK_THUMB_CLEANUP", cleanup, agentId, counted, nextBatch);
 
   return json({ ok: true, ...counted });
 }
