@@ -81,7 +81,7 @@ Phase 2A verification is
 5. The early database function did not independently prove all configured header divisions,
    unique header keys, or one page record per pair. The correction migration does.
 6. Fresh baseline comparison found 542 exact-compatible-code source rows, two NASA name-only
-   rows, two FRIDA KAHLO cross-entity collisions, 14 unmatched source rows, and 10
+   rows, two FR/FK cross-entity collisions, 14 unmatched source rows, and 10
    canonical-only rows. These are Phase 3 evidence, not Phase 2A link decisions.
 7. The operational runner is now physically preview-only: apply mode accepts only
    `rjyboqwcdzcocqgmsyel` and rejects production, unknown, absent, or ambiguous targets.
@@ -134,7 +134,7 @@ DesignFlow parent/status evidence under the accelerated plan.
 ## 9. Open questions and risks
 
 - Phase 2B must determine whether the live result matches the dated 560-row baseline.
-- FRIDA KAHLO's Licensor code collides with an existing canonical Property code and must
+- FR/FK's Licensor code collides with an existing canonical Property code and must
   remain quarantined across entity types.
 - NASA is active canonical `X-NASA` but ColdLion `NA`; matching is a later human-reviewed
   decision.
@@ -147,7 +147,7 @@ The implementation changes later-phase assumptions in three explicit ways:
 
 1. Phases 2B–7 must treat `20260724061000` as the final function contract after
    `20260724060000`.
-2. Phase 3 must include the FRIDA KAHLO cross-entity collision and the complete baseline
+2. Phase 3 must include the FR/FK cross-entity collision and the complete baseline
    exception ledger, not only NASA/ZAG/FRIENDS TV.
 3. Phase 4 replay/immutability evidence can use full raw row hashes and snapshot hashes;
    later tests must verify non-name source-field changes are detected.

@@ -49,7 +49,7 @@ schedule, no app deployment, no DesignFlow deprecation.
   exact-compatible matches are **proposed** (`auto_eligible`, `phase4-proposed-auto-mapping.csv`,
   hash `1230f5a12d0f2a3029f1d3df17fc5b5f` → 271 distinct canonical UUIDs). The 2 NASA rows are a
   pending link (`phase4-pending-link-mapping.csv`, hash `2edf77b7ddd8d0405f93d020003b9540`, owner
-  Albert). 26 rows are not-linked (2 FRIDA KAHLO licensor, 2 ZAG, 12 ColdLion-only properties, 10
+  Albert). 26 rows are not-linked (2 FR/FK licensor, 2 ZAG, 12 ColdLion-only properties, 10
   canonical-only incl. FRIENDS TV).
 - **Immutability:** Phase 3 writes nothing, so the Phase 2B baseline hashes are authoritative
   (`coverage-summary.json` → `phase2_baseline_carried_forward`). A one-off read-only preview
@@ -94,9 +94,9 @@ represent live preview.
    was unchanged (immutability corroborated), so Phase 3 layered typed dispositions + owners + a
    Phase 4 mapping on top of the existing Phase 2 classification.
 3. **The two dangerous collisions resolve cleanly by entity type.** `FK` and `FR` each appear as both
-   a licensor and a property; the typed natural key keeps them separate: FRIDA KAHLO *licensor*
-   quarantines while FRIDA KAHLO *property* auto-matches; FRIENDS TV *licensor* FR is preserved while
-   ColdLion property FR (1ST ORDER TROOPER) auto-matches to canonical property FR.
+   a licensor and a property; the typed natural key keeps them separate: FR/FK *licensor*
+   quarantines while FR/FK *property* auto-matches; FRIENDS TV *licensor* FR is preserved while
+   ColdLion property FR (SW/FR) auto-matches to canonical property FR.
 4. **NASA is the only cross-code same-entity match** (ColdLion `NA` → canonical `X-NASA` by unique
    normalized name). It is an alias/rename candidate gated on Albert because the code differs; any
    link preserves canonical code `X-NASA`.
@@ -125,7 +125,7 @@ represent live preview.
 6. Prove post-run: UUID set, row counts, status hash, parent-edge hash, and dependent-FK counts
    unchanged; ColdLion source refs now = approved count; DesignFlow refs still 505; 0 canonical
    creates; rollback of links rehearsed.
-7. Explicitly rule Phase 5 yes/no from the not-linked list (FRIDA KAHLO licensor, ZAG, 12
+7. Explicitly rule Phase 5 yes/no from the not-linked list (FR/FK licensor, ZAG, 12
    ColdLion-only properties).
 8. Forward-impact audit before handoff.
 
@@ -138,7 +138,7 @@ candidates — those are not in the approved mapping.
   `(division, mgTypeCode)`). `FK`/`FR`/`1P`/`CB`/… are reused across licensor(05)/property(06).
 - Field ownership (plan §5.2): the NASA link preserves canonical code `X-NASA`; Phase 4 reports drift,
   never overwrites code/name. Status/parent are Supabase-owned and never touched by linking.
-- Lapsed licenses (NASA, ZAG, FRIDA KAHLO) must never be activated/resurrected by source presence.
+- Lapsed licenses (NASA, ZAG, FR/FK) must never be activated/resurrected by source presence.
 - Preview DB access (only if re-capturing `immutability.json` or re-deriving live): use Node `pg` from
   `C:\repos\oracle\node_modules` against the preview pooler; credentials from 1Password vault
   `vibe_coding`. Never print or commit secret values; never use production credentials/URLs.
@@ -158,9 +158,9 @@ candidates — those are not in the approved mapping.
 - **NASA cross-code link:** approve linking ColdLion `NA` → canonical `X-NASA` (preserve code)?
 - **FRIENDS TV (FR) option 1/2/3:** remain curated/DesignFlow-only (recommended), map to a verified
   ColdLion key, or retire via approved lifecycle change?
-- **Phase 5 creates:** does Albert want canonical records for ZAG licensor, FRIDA KAHLO licensor, or
-  any of the 12 ColdLion-only properties (Shrek 5, Peanuts 75th, Cheers, The Exorcist, The Lost Boys,
-  Supergirl Theatrical 2026)? Each property needs an approved parent first; if none, Phase 5 is
+- **Phase 5 creates:** does Albert want canonical records for ZAG licensor, FR/FK licensor, or
+  any of the 12 ColdLion-only properties (NB/55, Peanuts 75th, VM/CHR, WB/EX, The WB/LB,
+  WB/SG Theatrical 2026)? Each property needs an approved parent first; if none, Phase 5 is
   explicitly "not needed."
 - **canonical-only review:** confirm the 5 `X-` licensors + 4 properties (ADT, OGW, RS, SFS) remain
   as-is.
@@ -172,7 +172,7 @@ change — only new read-only/local tools + evidence):
 
 1. **Phase 4** has an exact frozen input that is **empty until a human approves** (proposed 542→271,
    hash `1230f5a1…`; pending NASA 2, hash `2edf77b7…`).
-2. **Phase 5** candidates are a specific enumerated list (FRIDA KAHLO licensor, ZAG, 12 ColdLion-only
+2. **Phase 5** candidates are a specific enumerated list (FR/FK licensor, ZAG, 12 ColdLion-only
    properties), not an open "if found."
 3. **Phase 6 historical assumption:** DesignFlow was healthy again and the original plan expected a
    14-day clock. Albert retired that elapsed-time gate on 2026-07-26; current readiness uses

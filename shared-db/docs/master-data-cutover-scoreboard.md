@@ -207,7 +207,7 @@ parent-child relationship is missing.** Verified against the live ColdLion Swagg
 Returns a plain array (not a paged envelope). Fields: `createdTime`, `createdUser`, `modTime`,
 `modUser`, `companyCode`, `divisionCode`, `mgTypeCode`, `mgCode`, `mgDesc`, `itemNoCode`,
 `mgCategory`, `mgCode2`. Live samples — licensor `1P` = "TOEI - ONE PIECE", `CB` = "CARE
-BEARS"; property `55` = "SHREK 5", `75` = "PEANUTS 75TH ANNIVERSARY".
+BEARS"; property `55` = "NB/55", `75` = "PN/75".
 
 `mgTypeCode` meaning is **per-division** and must be read from `/merchGroupHeaders`, never
 hardcoded. In `CW001` and `SP001`, `05` = Licensor and `06` = Property — but in `EH001` the

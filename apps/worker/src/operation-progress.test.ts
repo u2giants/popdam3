@@ -257,8 +257,8 @@ test(`${BAKE}: failure samples stamped and list keeps newest 100 when one goes o
 // ── rebuild-style-groups ──
 
 const RS = "rebuild-style-groups";
-const RS_KEYS = ["rows_examined", "rows_written", "rebuild_counts_exact", "groups", "assigned", "cleared", "groups_deleted", "total_groups_before_delete", "total_processed", "total_assets", "counts_processed", "primaries_processed", "finalize_total_groups", "stage", "substage"];
-const RS_EMPTY = { rows_examined: undefined, rows_written: undefined, rebuild_counts_exact: undefined, groups: 0, assigned: 0, cleared: 0, groups_deleted: 0, total_groups_before_delete: 0, total_processed: 0, total_assets: 0, counts_processed: 0, primaries_processed: 0, finalize_total_groups: 0, stage: undefined, substage: undefined };
+const RS_KEYS = ["rows_examined", "rows_written", "rebuild_counts_exact", "groups", "groups_added", "assigned", "cleared", "groups_deleted", "total_groups_before_delete", "total_processed", "total_assets", "counts_processed", "primaries_processed", "finalize_total_groups", "stage", "substage"];
+const RS_EMPTY = { rows_examined: undefined, rows_written: undefined, rebuild_counts_exact: undefined, groups: 0, groups_added: 0, assigned: 0, cleared: 0, groups_deleted: 0, total_groups_before_delete: 0, total_processed: 0, total_assets: 0, counts_processed: 0, primaries_processed: 0, finalize_total_groups: 0, stage: undefined, substage: undefined };
 
 test(`${RS}: empty start stores every key, row counts and stages undefined`, () => {
   const r = merge(RS, {}, {});
@@ -267,11 +267,11 @@ test(`${RS}: empty start stores every key, row counts and stages undefined`, () 
 });
 
 test(`${RS}: non-rebuild stage sums counts, maxes totals, takes batch stage and sub, keeps prev row counts`, () => {
-  const prev = { groups: 1, assigned: 2, cleared: 3, groups_deleted: 4, total_groups_before_delete: 5, total_processed: 6, total_assets: 7, counts_processed: 8, primaries_processed: 9, finalize_total_groups: 10, rows_examined: 11, rows_written: 12, rebuild_counts_exact: true, stage: "prev_stage", substage: "prev_sub" };
-  const r = merge(RS, prev, { stage: "other", sub: "batch_sub", groups_created: 20, assets_assigned: 30, cleared_assets: 40, groups_deleted: 50, total_groups_before_delete: 60, total_processed: 70, total_assets: 80, counts_processed: 90, primaries_processed: 100, finalize_total_groups: 110, rows_examined: 999 });
+  const prev = { groups: 1, groups_added: 1, assigned: 2, cleared: 3, groups_deleted: 4, total_groups_before_delete: 5, total_processed: 6, total_assets: 7, counts_processed: 8, primaries_processed: 9, finalize_total_groups: 10, rows_examined: 11, rows_written: 12, rebuild_counts_exact: true, stage: "prev_stage", substage: "prev_sub" };
+  const r = merge(RS, prev, { stage: "other", sub: "batch_sub", groups_created: 20, groups_added: 5, assets_assigned: 30, cleared_assets: 40, groups_deleted: 50, total_groups_before_delete: 60, total_processed: 70, total_assets: 80, counts_processed: 90, primaries_processed: 100, finalize_total_groups: 110, rows_examined: 999 });
   assert.deepStrictEqual(r, {
     rows_examined: 11, rows_written: 12, rebuild_counts_exact: true,
-    groups: 21, assigned: 32, cleared: 43, groups_deleted: 54,
+    groups: 21, groups_added: 6, assigned: 32, cleared: 43, groups_deleted: 54,
     total_groups_before_delete: 60, total_processed: 70, total_assets: 80,
     counts_processed: 90, primaries_processed: 100, finalize_total_groups: 110,
     stage: "other", substage: "batch_sub",
@@ -284,9 +284,9 @@ test(`${RS}: a larger prev max value is kept`, () => {
 });
 
 test(`${RS}: missing numbers count as 0 and zero keeps prev values`, () => {
-  assert.deepStrictEqual(merge(RS, { groups: 3 }, { assets_assigned: 4 }), { ...RS_EMPTY, groups: 3, assigned: 4 });
-  assert.deepStrictEqual(merge(RS, { groups: 5, total_processed: 0 }, { groups_created: 0, total_processed: 0 }), { ...RS_EMPTY, groups: 5 });
-  assert.deepStrictEqual(merge(RS, { groups: 0, cleared: 4 }, { groups_created: 3, cleared_assets: 0 }), { ...RS_EMPTY, groups: 3, cleared: 4 });
+  assert.deepStrictEqual(merge(RS, { groups: 3, groups_added: 1 }, { assets_assigned: 4 }), { ...RS_EMPTY, groups: 3, groups_added: 1, assigned: 4 });
+  assert.deepStrictEqual(merge(RS, { groups: 5, groups_added: 0, total_processed: 0 }, { groups_created: 0, total_processed: 0 }), { ...RS_EMPTY, groups: 5 });
+  assert.deepStrictEqual(merge(RS, { groups: 0, cleared: 4 }, { groups_created: 3, groups_added: 3, cleared_assets: 0 }), { ...RS_EMPTY, groups: 3, groups_added: 3, cleared: 4 });
 });
 
 test(`${RS}: stage falls back to prev, substage prefers sub then substage then prev`, () => {
@@ -296,13 +296,13 @@ test(`${RS}: stage falls back to prev, substage prefers sub then substage then p
 });
 
 test(`${RS}: a batch with ok false adds no counts but still updates stage and substage`, () => {
-  const prev = { groups: 1, stage: "a", substage: "b", total_processed: 4, rows_examined: 5, rows_written: 6, rebuild_counts_exact: true };
+  const prev = { groups: 1, groups_added: 0, stage: "a", substage: "b", total_processed: 4, rows_examined: 5, rows_written: 6, rebuild_counts_exact: true };
   const r = merge(RS, prev, { ok: false, stage: "rebuild_assets", sub: "s2", groups_created: 9, rows_examined: 3, assets_assigned: 2, assets_ungrouped: 1, rebuild_counts_exact: true, total_processed: 2 });
   assert.deepStrictEqual(r, { ...RS_EMPTY, rows_examined: 5, rows_written: 6, rebuild_counts_exact: true, groups: 1, total_processed: 4, stage: "rebuild_assets", substage: "s2" });
 });
 
 test(`${RS}: fresh prefix with exact batch and matching total_processed stores exact row counts`, () => {
-  const r = merge(RS, {}, { stage: "rebuild_assets", sub: "sx", groups_created: 2, assets_assigned: 3, rows_examined: 12, assets_ungrouped: 13, rebuild_counts_exact: true, total_processed: 12 });
+  const r = merge(RS, {}, { stage: "rebuild_assets", sub: "sx", groups_created: 2, groups_added: 0, assets_assigned: 3, rows_examined: 12, assets_ungrouped: 13, rebuild_counts_exact: true, total_processed: 12 });
   // examined = 12; written = 3 + 13 = 16; total_processed 12 equals examined
   assert.deepStrictEqual(r, { ...RS_EMPTY, rows_examined: 12, rows_written: 16, rebuild_counts_exact: true, groups: 2, assigned: 3, total_processed: 12, stage: "rebuild_assets", substage: "sx" });
 });
@@ -340,6 +340,29 @@ test(`${RS}: non-rebuild stage carries previous row counts and ignores batch row
   assert.deepStrictEqual(r, { ...RS_EMPTY, rows_examined: 100, rows_written: 50, rebuild_counts_exact: true, stage: "other", substage: "z" });
 });
 
+test(`${RS}: the closing message separates created from refreshed groups`, () => {
+  const run = [
+    { stage: "rebuild_assets", groups_created: 100, groups_added: 0, assets_assigned: 0 },
+    { stage: "rebuild_assets", groups_created: 40, groups_added: 3, assets_assigned: 7 },
+    { stage: "finalize_stats", counts_processed: 100 },
+  ].reduce<Record<string, unknown>>((saved, batch) => merge(RS, saved, batch), {});
+  assert.match(buildResultMessage(RS, run), /^Created 3 style groups, refreshed existing ones 137 times, assigned 7 assets\./);
+  const none = merge(RS, {}, { stage: "rebuild_assets", groups_created: 13140, groups_added: 0 });
+  assert.match(buildResultMessage(RS, none), /^Created 0 style groups, refreshed existing ones 13140 times,/);
+});
+
+test(`${RS}: when the created part is unknown for any batch, the message does not claim it`, () => {
+  const known = { stage: "rebuild_assets", groups_created: 5, groups_added: 5 };
+  const unknown = { stage: "rebuild_assets", groups_created: 5 };
+  for (const batches of [[known, unknown], [unknown, known]]) {
+    const run = batches.reduce<Record<string, unknown>>((saved, batch) => merge(RS, saved, batch), {});
+    assert.equal(run.groups_added, null);
+    assert.match(buildResultMessage(RS, run), /^Created or refreshed 10 style groups, /);
+  }
+  // A run that began under an older version saved no created part.
+  assert.equal(merge(RS, { groups: 3 }, known).groups_added, null);
+});
+
 // ── reconcile-style-group-stats (stage taken from batch.sub) ──
 
 const RC = "reconcile-style-group-stats";
@@ -351,10 +374,10 @@ test(`${RC}: empty start gives zeros and an undefined stage`, () => {
   assert.deepStrictEqual(Object.keys(r), ["counts_processed", "primaries_processed", "total_groups", "stage"]);
 });
 
-test(`${RC}: normal add keeps the larger value per count and takes the batch sub as stage`, () => {
+test(`${RC}: adds up the pages, keeps the larger total and takes the batch sub as stage`, () => {
   const prev = { counts_processed: 5, primaries_processed: 6, total_groups: 7, stage: "old" };
-  assert.deepStrictEqual(merge(RC, prev, { counts_processed: 1, primaries_processed: 2, total_groups: 3, sub: "new" }), { counts_processed: 5, primaries_processed: 6, total_groups: 7, stage: "new" });
-  assert.deepStrictEqual(merge(RC, prev, { counts_processed: 8, primaries_processed: 9, total_groups: 10, sub: "new" }), { counts_processed: 8, primaries_processed: 9, total_groups: 10, stage: "new" });
+  assert.deepStrictEqual(merge(RC, prev, { counts_processed: 1, primaries_processed: 2, total_groups: 3, sub: "new" }), { counts_processed: 6, primaries_processed: 8, total_groups: 7, stage: "new" });
+  assert.deepStrictEqual(merge(RC, prev, { counts_processed: 8, primaries_processed: 9, total_groups: 10, sub: "new" }), { counts_processed: 13, primaries_processed: 15, total_groups: 10, stage: "new" });
 });
 
 test(`${RC}: missing values count as 0 and an empty or missing sub keeps prev stage`, () => {
