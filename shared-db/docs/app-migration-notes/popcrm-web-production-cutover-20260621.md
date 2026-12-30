@@ -80,6 +80,8 @@ whose CRM profile was linked to an older Google Auth user with a different
 email. Production inspection found this was the only mismatched-email CRM
 profile at the time of the fix.
 
+2026-12-26 note: the current rule is [Who gets CRM access automatically](../business-rules/customers-contacts-and-organizations.md#who-gets-crm-access-automatically).
+
 ### service_role grants
 `20260621164759_service_role_grants.sql` — usage + ALL on tables/sequences for
 `app, core, crm, pim, plm, ingest, api`, plus default privileges on

@@ -282,7 +282,7 @@ async function isAiWithoutPdfCompat(filePath: string): Promise<boolean> {
   try {
     const buf = Buffer.alloc(READ_SIZE);
     const { bytesRead } = await fh.read(buf, 0, READ_SIZE, 0);
-    head = buf.slice(0, bytesRead).toString("latin1");
+    head = buf.subarray(0, bytesRead).toString("latin1");
   } finally {
     await fh.close();
   }

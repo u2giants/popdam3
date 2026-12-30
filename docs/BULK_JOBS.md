@@ -1,5 +1,5 @@
 ---
-summary: Bulk operations run by the persistent Railway worker: the lane system, operation loop, conflict map; the bulk-job-runner edge function is a no-op stub.
+summary: Bulk operations run by the persistent Railway worker: the lane system, operation loop, conflict map; the bulk-job-runner edge function was removed.
 kind: living
 status: current
 read-when: adding or fixing a bulk operation
@@ -9,7 +9,7 @@ read-when: adding or fixing a bulk operation
 
 > Active implementation plan: [`../plan_openrouter_batch_restart_recovery.md`](../plan_openrouter_batch_restart_recovery.md). Read its STATUS table before changing asynchronous OpenRouter Image Tagging recovery.
 
-Bulk operations are orchestrated by a **persistent Node.js worker running on Railway** (`apps/worker/`), not by the `bulk-job-runner` Supabase edge function. The edge function is a deployed no-op stub kept for backward compatibility (see quirk #19 in [docs/KNOWN_QUIRKS.md](KNOWN_QUIRKS.md)).
+Bulk operations are orchestrated by a **persistent Node.js worker running on Railway** (`apps/worker/`), not by the `bulk-job-runner` Supabase edge function. That edge function was removed (see quirk #19 in [docs/KNOWN_QUIRKS.md](KNOWN_QUIRKS.md)).
 
 The worker polls `admin_config.BULK_OPERATIONS` every **1 second** by default (`WORKER_POLL_INTERVAL_MS`, configurable). When it finds an operation with `status: "running"`, it gives the job a turn (see [Lane System](#lane-system)): it processes a batch, writes progress back, and loops. It has no Supabase edge-function timeout constraint — it runs until the operation completes, the user stops it, or it errors. The pg_cron schedule that previously called the edge function every minute was removed in migration `20260322000000`.
 
@@ -90,20 +90,26 @@ Since 2026-12-01 (PRs #1613, #1615), every five minutes the worker checks for ne
 
 Model routing follows the owner ruling of 2026-12-01 2:46 PM EST: when the GLM subscription is busy the worker waits for it; OpenRouter is used only when the subscription is out of credit, GLM returns an error, or it stays busy for more than 10 minutes.
 
+With no PopDAM file waiting, get_ai_tag_candidates checks every untagged file whose group is already tagged. It is fast only while its two index-only scans stay out of the assets table, so that table is vacuumed about every two thousand dead rows (popcre/shared-db#8648) and the worker makes this read at most once per check. Before, the read took over nine seconds from disk and the check timed out. If it fails again, look at Heap Fetches in its plan first.
+
+Evidence: apps/worker/src/auto-tag-new.ts
+
+<!-- kb-decision {"id":"popdam3.auto-tag-new-files-automatic-tagging-check-speed","kind":"incident","scope":"auto-tag-new-files","authority":"application","date":"2026-12-28","status":"settled","source":"docs/BULK_JOBS.md#automatic-tagging-of-new-files","terms":["automatic tagging","get_ai_tag_candidates","new-file tagging check failed"],"bindings":[],"includes":["With no PopDAM file waiting, get_ai_tag_candidates checks every untagged file whose group is already tagged. It is fast only while its two index-only scans stay out of the assets table, so that table is vacuumed about every two thousand dead rows (popcre/shared-db#8648) and the worker makes this read at most once per check. Before, the read took over nine seconds from disk and the check timed out. If it fails again, look at Heap Fetches in its plan first."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ## Lane System
 
 Jobs in the **same lane** are automatically serialized — the runner will not promote a queued job until the running job in that lane finishes or is stopped.
 
 Jobs in **different lanes** may be running at the same time, subject to the conflict map below. A limit says how many of them have a turn at the same moment (`concurrentRunLimit` in `concurrent-run-limit.ts`); the rest take turns. The [owner ruling](decisions/2026-12-25-how-many-jobs-run-together.md) allows up to 4, and up to 20 from 10 PM to 5 AM New York time:
 
-- **By day:** `WORKER_MAX_CONCURRENT_RUNS`, default 1.
-- **From 10 PM to 5 AM New York time:** `WORKER_MAX_CONCURRENT_RUNS_OFF_HOURS`, default the day limit. When the night ends, each job too many stops after its next saved batch (`tooManyTurns` in `operation-turns.ts`) and goes on when there is room.
+- **By day:** `WORKER_MAX_CONCURRENT_RUNS`, default 1. Production: 4 since December 26, 2026.
+- **From 10 PM to 5 AM New York time:** `WORKER_MAX_CONCURRENT_RUNS_OFF_HOURS`, default the day limit. Production: 1 on December 28, 2026; [#2104](https://github.com/u2giants/popdam3/issues/2104) raises it to 4 after the PopSG tagging run of #2206. When the night ends, each job too many stops after its next saved batch (`tooManyTurns` in `operation-turns.ts`) and goes on when there is room.
 
-Lanes and conflicts keep the real number lower: there are 12 lanes in the worker, and some exclude each other.
+The worker's `worker: starting` log line shows both limits. Lanes and conflicts keep the real number lower: there are 12 lanes in the worker, and some exclude each other.
 
 How turns work:
 
-- **Starting a job:** once a second, while fewer jobs than the limit are active, `startReadyJob` in `operation-loop.ts` starts one more. It never starts a job that is already active, one in the lane of an active job, or one that conflicts with an active job (`blockedByBusy` in `operation-schedule.ts`). A stopped job holds its lane until its last batch is over.
+- **Starting a job:** once per pass (`WORKER_POLL_INTERVAL_MS`, default 1 second; 5 seconds in production on December 28, 2026), while fewer jobs than the limit are active, `startReadyJob` in `operation-loop.ts` starts one more. It never starts a job that is already active, one in the lane of an active job, or one that conflicts with an active job (`blockedByBusy` in `operation-schedule.ts`). A stopped job holds its lane until its last batch is over.
 - **Failures and shutdown:** one job failing never stops another. On shutdown every active job finishes and saves its batch (`activeJobsFinished`).
 - **Who is next:** the running job that has waited longest since its last turn; a job that has had none goes first (`longestWaitingFirst` in `operation-turns.ts`).
 - **How long a turn lasts:** at most 50 batches (`operationBatchLimit` in `operation-run.ts`: 5 for `ai-tag-popsg`, 1 for `ai-tag-bakeoff`). After 5 minutes (`TURN_LENGTH_MS`) it ends at the next saved batch if another job is ready to run (`anotherJobIsReady`). A batch is never cut short.

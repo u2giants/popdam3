@@ -77,8 +77,8 @@ This table is made from `agent-contract.ts`. Change that file, then run the test
 | `complete-sibling-scan` | bridge | agent key | Answer that request |
 | `claim-tiff-scan` | windows | agent key | Take a requested TIFF scan |
 | `report-tiff-scan` | windows | agent key | Report TIFF files found, progress and the end |
-| `claim-tiff-job` | windows | agent key | Take a TIFF compression job |
-| `complete-tiff-job` | windows | agent key | Report a TIFF compression job's result |
+| `claim-tiff-job` | bridge | agent key | Take a job to compress a TIFF or remove its kept original |
+| `complete-tiff-job` | bridge | agent key | Report that job's result |
 | `claim-tiff-reinspect` | windows | agent key | Take compressed TIFF files whose dates must be read again |
 | `complete-tiff-reinspect` | windows | agent key | Report those dates |
 | `claim-hygiene-scan` | windows | agent key | Take a requested check of `.ai` files |
@@ -140,6 +140,12 @@ When a method finds two or more records, it proves nothing and the next one is t
 **`claim-*` messages** hand out work to the agent that the key belongs to. An `agent_id` in the body is ignored.
 
 ---
+
+check-changed loads hidden records (is_deleted true) alongside live ones. An unchanged hidden file (matching file_size and at most 1 ms mtime drift) whose latest asset_path_history entry does not trigger revival via revivalSeenAt is left off changed, needs_thumbnail, existing_content_identities, existing_thumbnails, and old_sheets. Changed hidden files and unconsumed revivable retirements (retired-missing-from-nas or retired-stale-duplicate) are still sent (#2405).
+
+Evidence: supabase/functions/_shared/agent-api-check-changed-hidden.test.ts
+
+<!-- kb-decision {"id":"popdam3.check-changed-hidden-files-unchanged-non-revivable-hidden-files-skipped-by-check-changed","kind":"incident","scope":"check-changed-hidden-files","authority":"application","date":"2026-12-25","status":"settled","source":"docs/API_CONTRACTS.md#4-rules-for-agent-messages","terms":["check-changed","hidden files","is_deleted","revivalSeenAt","isRevivableRetirement"],"bindings":[],"includes":["check-changed loads hidden records (is_deleted true) alongside live ones. An unchanged hidden file (matching file_size and at most 1 ms mtime drift) whose latest asset_path_history entry does not trigger revival via revivalSeenAt is left off changed, needs_thumbnail, existing_content_identities, existing_thumbnails, and old_sheets. Changed hidden files and unconsumed revivable retirements (retired-missing-from-nas or retired-stale-duplicate) are still sent (#2405)."],"excludes":[],"exception_to":[],"supersedes":[]} -->
 
 ## 5) Admin messages
 

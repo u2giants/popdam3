@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ClaimAccounting,inspectMaintenanceLease,HeartbeatDelivery} from './maintenance-lease';
+import { backgroundCallback } from './background-callback';
 const request=JSON.stringify({nonce:'a'.repeat(32),expires_at:2000,host:'EDGE-ALIEN'});
 test('pause cannot certify active jobs, in-flight claims or exclusive work idle',()=>{
  assert.equal(inspectMaintenanceLease(request,1000,1,0,false).idle,false);
@@ -74,28 +75,39 @@ test('actual TIFF and hygiene loops pause claims and count HTTP before await thr
   return parsed.statements.find(node=>ts.isFunctionDeclaration(node)&&node.name?.text===name)!.getText(parsed);
  }
  const guard=functionSource('canStartAuxiliaryClaim');
- for(const name of ['startTiffScanChecker','startTiffPolling','startTiffReinspectPolling','startHygieneScanChecker']) {
+ for(const name of ['startTiffScanChecker','startTiffReinspectPolling','startHygieneScanChecker']) {
   const body=functionSource(name);
-  const callbacks:Array<()=>Promise<void>>=[];let paused=true;let finish!:(value:unknown)=>void;let claims=0;
+  const callbacks: Array<() => void> = [];
+  const tasks: Array<Promise<void>> = [];
+  const runNext = () => {
+   callbacks.shift()!();
+   return tasks.shift()!;
+  };
+  let paused=true;let finish!:(value:unknown)=>void;let claims=0;
   const context:any={auxiliaryWork:0,activeJobs:0,claimAccounting:{inFlight:0},heartbeatDelivery:{inFlight:0},
    isBackfillingPdfText:false,isBackfillingSgPdfText:false,isSamplingPdfText:false,isRunningCompatAudit:false,isRunningCompatAuditPreview:false,
    getUpdateState:()=>({updating:false}),configReceived:true,healthStatus:{healthy:true},tiffScanRunning:false,hygieneScanRunning:false,
    agentId:'test',logger:{info:()=>{},debug:()=>{},error:()=>{}},
-   maintenancePausesClaims:()=>paused,setTimeout:(fn:()=>Promise<void>)=>callbacks.push(fn),
+   maintenancePausesClaims:()=>paused,setTimeout:(fn:()=>void)=>callbacks.push(fn),
+   backgroundCallback: (label: string, work: () => Promise<void>) => backgroundCallback(label, () => {
+    const task = work();
+    tasks.push(task);
+    return task;
+   }),
    api:{callApi:()=>{claims++;return new Promise(resolve=>{finish=resolve})}}};
   vm.runInNewContext(ts.transpileModule(guard+'\n'+body+`\n${name}();`,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,context);
-  await callbacks.shift()!();assert.equal(claims,0,name+' refuses new claim while paused');
+  await runNext();assert.equal(claims,0,name+' refuses new claim while paused');
   paused=false;
   context.healthStatus.healthy=false;
-  await callbacks.shift()!();assert.equal(claims,0,name+' skips while unhealthy');
+  await runNext();assert.equal(claims,0,name+' skips while unhealthy');
   context.healthStatus.healthy=true;context.configReceived=false;
-  await callbacks.shift()!();assert.equal(claims,0,name+' skips before configuration');
+  await runNext();assert.equal(claims,0,name+' skips before configuration');
   context.configReceived=true;
   const busyFlag=name==='startHygieneScanChecker'?'hygieneScanRunning':'tiffScanRunning';
   context[busyFlag]=true;
-  await callbacks.shift()!();assert.equal(claims,0,name+' skips while its busy flag is set');
+  await runNext();assert.equal(claims,0,name+' skips while its busy flag is set');
   context[busyFlag]=false;
-  const running=callbacks.shift()!();
+  const running=runNext();
   assert.equal(claims,1);assert.equal(context.auxiliaryWork,1,name+' counts before HTTP await');
   paused=true;assert.equal(inspectMaintenanceLease(request,1000,0,context.auxiliaryWork,false).idle,false);
   finish({request:null,jobs:[]});await running;
@@ -105,7 +117,7 @@ test('actual TIFF and hygiene loops pause claims and count HTTP before await thr
    Object.assign(context,{cloudNasMountPath:'Z:',cloudNasHost:'read-host',cloudNasShare:'mac',cloudNasUsername:'user',cloudNasPassword:'private',
     ensureNasMapped:()=>new Promise(resolve=>{nasDone=resolve})});
    context.api.callApi=async(action:string)=>action.startsWith('claim-')?{request:{request_id:'owned'}}:{};
-   paused=false;const work=callbacks.shift()!();await new Promise(resolve=>setImmediate(resolve));
+   paused=false;const work=runNext();await new Promise(resolve=>setImmediate(resolve));
    assert.equal(context.auxiliaryWork,1,name+' retains count through NAS work after claim returned');
    paused=true;assert.equal(inspectMaintenanceLease(request,1000,0,context.auxiliaryWork,false).idle,false);
    nasDone({ok:false,error:'bounded-test'});await work;

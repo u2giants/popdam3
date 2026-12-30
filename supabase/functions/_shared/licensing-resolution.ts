@@ -88,7 +88,7 @@ export async function loadAuthoritativeLicensingMaps(
   styleNumbers: string[],
 ): Promise<LicensingMaps> {
   const erpPromise = styleNumbers.length > 0
-    ? canonicalItems(db).select("style_number, division_code, licensor_code, property_code, mg05_code")
+    ? canonicalItems(db).select("style_number, division_code, licensor_code, property_code, mg05_code, is_current")
       .in("style_number", [...new Set(styleNumbers)])
     : Promise.resolve({ data: [], error: null });
   const [
@@ -109,10 +109,13 @@ export async function loadAuthoritativeLicensingMaps(
   if (propertyError) throw new Error(`Authoritative property catalog failed: ${propertyError.message}`);
   if (licensorError) throw new Error(`Authoritative licensor catalog failed: ${licensorError.message}`);
 
+  // An item listed twice, once not current, has one answer: the current row (popcre/shared-db#7835).
+  const current = new Set((erpRows ?? []).filter((row) => row.is_current !== false).map((row) => row.style_number));
+  const items = (erpRows ?? []).filter((row) => row.is_current !== false || !current.has(row.style_number));
   const propertyParents = new Map((properties ?? []).map((row) => [row.id, row.licensor_id]));
   return {
-    erpByStyleAndDivision: new Map((erpRows ?? []).map((row) => [itemKey(row.style_number, row.division_code), row])),
-    erpByStyle: uniqueByKey((erpRows ?? []).map((row) => [row.style_number, row])),
+    erpByStyleAndDivision: new Map(items.map((row) => [itemKey(row.style_number, row.division_code), row])),
+    erpByStyle: uniqueByKey(items.map((row) => [row.style_number, row])),
     licensorsBySourceId: new Map(
       (refs ?? []).filter((row) => row.entity_table === "licensor")
         .map((row) => [row.source_id, { id: row.entity_id, name: row.source_name }]),
@@ -154,8 +157,8 @@ async function licensorBySlotCode(
 /**
  * ColdLion's licensor code and property code can name different licensors, and
  * the item mirror then answers with the property's owner. Either can be the
- * right one, so a product already filed under the licensor code's own licensor
- * was corrected and keeps its licensing (#2175). Null means ERP's answer stands.
+ * right one. A stored MG05 match is only a candidate for #2175, since scans
+ * also populate it. Never keep a Property outside that Licensor's catalog.
  */
 async function correctedProductLicensing(
   db: TypedClient,
@@ -168,20 +171,24 @@ async function correctedProductLicensing(
   const slotLicensor = await licensorBySlotCode(db, erp.division_code, erp.mg05_code, maps);
   if (!slotLicensor || slotLicensor.id === mirrorLicensorId) return null;
   const { data, error } = await db.from("style_groups")
-    .select("licensor_id, licensor_code, licensor_name, property_id, property_code, property_name")
+    .select("licensor_id, licensor_code, licensor_name, property_id")
     .eq("sku", sku).eq("licensor_id", slotLicensor.id).limit(1).maybeSingle();
   if (error) throw new Error(`Product licensing lookup failed: ${error.message}`);
-  if (!data) return null;
+  if (!data?.property_id) return null;
+  const { data: property, error: propertyError } = await db.schema("core").from("property")
+    .select("id, code, name").eq("id", data.property_id).eq("licensor_id", slotLicensor.id).maybeSingle();
+  if (propertyError) throw new Error(`Authoritative property relationship lookup failed: ${propertyError.message}`);
+  if (!property) return null;
   return {
     is_licensed: true,
     licensor_id: data.licensor_id,
     licensor_code: data.licensor_code,
     licensor_name: data.licensor_name,
-    property_id: data.property_id,
-    property_code: data.property_code,
-    property_name: data.property_name,
+    property_id: property.id,
+    property_code: property.code,
+    property_name: property.name,
     unresolved_licensor: false,
-    unresolved_property: !data.property_id,
+    unresolved_property: false,
     reason: "kept_corrected_product_licensing",
   };
 }
@@ -197,7 +204,7 @@ export async function resolveAuthoritativeLicensing(
   if (!parsed) return isLicensed ? emptyResolution("licensed_asset_has_no_parseable_sku", true) : emptyResolution(null, false);
 
   let erp: ErpLicensing | null = maps?.erpByStyleAndDivision.get(itemKey(parsed.sku, parsed.division_code)) ?? null;
-  if (!maps) {
+  if (!maps && parsed.division_code) {
     const { data, error } = await canonicalItems(db)
       .select("division_code, licensor_code, property_code, mg05_code")
       .eq("style_number", parsed.sku)
@@ -207,7 +214,7 @@ export async function resolveAuthoritativeLicensing(
     if (error) throw new Error(`Authoritative ColdLion item lookup failed: ${error.message}`);
     erp = data;
   }
-  // The filename parser guesses the division; when that guess misses, a style
+  // Without a division, or when it does not match, a style
   // number that exists in only one ERP division is still an exact match.
   if (!erp) {
     if (maps) erp = maps.erpByStyle.get(parsed.sku) ?? null;

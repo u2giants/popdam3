@@ -16,8 +16,12 @@ export function parseArgs(argv) {
   const args = { company: COMPANY_CODE, dryRun: false };
   for (let index=0; index<argv.length; index+=1) {
     if (argv[index] === "--customers-only") { args.customersOnly=true; continue; }
+    if (argv[index] === "--vendors-only") { args.vendorsOnly=true; continue; }
     if (argv[index] === "--dry-run") { args.dryRun=true; continue; }
     throw new Error(`unknown argument ${argv[index]}`);
+  }
+  if (args.customersOnly && args.vendorsOnly) {
+    throw new Error("--customers-only and --vendors-only cannot be combined");
   }
   return args;
 }
@@ -76,6 +80,27 @@ export async function collectCustomers({ companyCode=COMPANY_CODE, apiKey, fetch
   }
   return {
     loads: [makeLoad("customer", spec, rows, "coldlion-landing sync-customers",
+      startedAt, new Date().toISOString(), companyCode, requestEvidence)],
+    itemSlots: [],
+    affectedItemGrains: [],
+    includeItemSlots: false,
+  };
+}
+
+export async function collectVendors({ companyCode=COMPANY_CODE, apiKey, fetchOptions={} } = {}) {
+  const spec = MASTER_SPECS.vendor;
+  const requestEvidence = [];
+  const startedAt = new Date().toISOString();
+  const rows = await fetchVariants(spec, { companyCode }, apiKey, {
+    requestGate: makeGate(fetchOptions.pauseMs ?? 3000),
+    ...fetchOptions,
+    onResponse: (entry) => requestEvidence.push(entry),
+  });
+  if (!rows.length || !rows.some((row) => String(row.active ?? "").trim().toUpperCase() === "Y")) {
+    throw new Error("ColdLion vendor refresh requires active rows");
+  }
+  return {
+    loads: [makeLoad("vendor", spec, rows, "coldlion-landing sync-vendors",
       startedAt, new Date().toISOString(), companyCode, requestEvidence)],
     itemSlots: [],
     affectedItemGrains: [],
@@ -180,7 +205,9 @@ export async function main(argv=process.argv.slice(2), dependencies={}) {
   const readKey=dependencies.readApiKey ?? readColdlionApiKey;
   const collect = args.customersOnly
     ? dependencies.collectCustomers ?? collectCustomers
-    : dependencies.collectMasters ?? collectMasters;
+    : args.vendorsOnly
+      ? dependencies.collectVendors ?? collectVendors
+      : dependencies.collectMasters ?? collectMasters;
   const recordFailure=dependencies.recordMasterFailure ?? recordMasterFailure;
   const target=prove();
   console.log(`target ${target.database} at ${target.host}`);

@@ -63,11 +63,13 @@ export function isServiceRoleToken(
 }
 
 /**
- * Does a JWT-shaped token claim Supabase's service_role? This is only a cheap
- * pre-filter. Callers must still prove the signature by using the token against
- * Supabase before granting access.
+ * Does a token claim to be a Supabase server key: a JWT with the service_role
+ * claim, or a named `sb_secret_` key (each server caller has its own)? This is
+ * only a cheap pre-filter. Callers must still prove the token by using it
+ * against Supabase before granting access.
  */
 export function claimsServiceRole(token: string): boolean {
+  if (/^sb_secret_[\w-]+$/.test(token)) return true;
   const parts = token.split(".");
   if (parts.length !== 3) return false;
   try {

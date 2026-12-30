@@ -1,6 +1,7 @@
 import { useEffect, useCallback, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { reportError } from "@/lib/report-error";
 import type { ScanCounters } from "./useAgentStatus";
 
 export type ScanProgressStatus = "idle" | "queued" | "running" | "completed" | "completed_with_warnings" | "completed_with_errors" | "failed" | "stale";
@@ -124,6 +125,7 @@ export function useScanProgress(): ScanProgress & { pollNow: () => void } {
   });
 
   useEffect(() => {
+    const refresh = () => { void queryClient.invalidateQueries({ queryKey: ["scan-progress"] }); };
     const channel = supabase
       // Unique topic per mount: supabase.channel() reuses an existing channel by
       // topic, so a shared name lets one unmount tear down another consumer's
@@ -134,16 +136,16 @@ export function useScanProgress(): ScanProgress & { pollNow: () => void } {
         schema: "public",
         table: "admin_config",
         filter: "key=eq.SCAN_PROGRESS",
-      }, () => queryClient.invalidateQueries({ queryKey: ["scan-progress"] }))
+      }, refresh)
       .on("postgres_changes", {
         event: "*",
         schema: "public",
         table: "admin_config",
         filter: "key=eq.SCAN_REQUEST",
-      }, () => queryClient.invalidateQueries({ queryKey: ["scan-progress"] }))
+      }, refresh)
       .subscribe();
 
-    return () => { supabase.removeChannel(channel); };
+    return () => { supabase.removeChannel(channel).catch(reportError); };
   }, [queryClient]);
 
   const pollNow = useCallback(() => {

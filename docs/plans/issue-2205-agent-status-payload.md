@@ -1,7 +1,7 @@
 ---
 summary: "Issue 2205 plan, performance review rank 9 of 17. Fetch only the agent details the page header shows. Read its STATUS first."
 kind: plan
-status: open
+status: done
 read-when: Implementing issue 2205, or changing the agent status shown across the app
 ---
 

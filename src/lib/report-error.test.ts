@@ -20,14 +20,15 @@ describe("reportError", () => {
     window.history.replaceState(null, "", "/library?q=typed+text#part");
   });
 
-  it("sends the message, stack, path without its query, and commit", async () => {
+  it("sends only the error category, stack coordinates, path without its query, and commit", async () => {
     const { reportError } = await pageLoad();
-    const error = new TypeError("x is not a function");
+    const error = new TypeError("Alice entered secret-token");
+    error.stack = "TypeError: Alice entered secret-token\n    at Alice (https://example.org/private.js:10:23)\nfn@https://example.org/app.js:20:5";
     await reportError(error);
     expect(sent()).toEqual([{
       name: "report-client-error",
-      message: "TypeError: x is not a function",
-      stack: error.stack!.slice(0, 2_000),
+      message: "TypeError",
+      stack: "at 10:23\nat 20:5",
       path: "/library",
       commit: "aaaaaaa1",
     }]);
@@ -42,14 +43,17 @@ describe("reportError", () => {
     expect(client.invoke).toHaveBeenCalledTimes(5);
   });
 
-  it("takes only the message of a thrown object, and cuts long text", async () => {
+  it("withholds thrown values, custom names and object messages, and bounds the stack", async () => {
     const { reportError } = await pageLoad();
-    await reportError({ message: "m".repeat(5_000), details: "row contents" });
+    const error = new Error("typed text");
+    error.name = "Alice";
+    error.stack = "at Alice (https://example.org/app.js:123:45)\n".repeat(500);
+    await reportError(error);
+    await reportError({ message: "secret-token", details: "row contents" });
     await reportError("typed text");
-    await reportError(undefined);
-    expect(sent()[0].message).toHaveLength(2_000);
-    expect(sent()[1].message).toBe("A value that is not an error was thrown");
-    expect(JSON.stringify(sent())).not.toMatch(/row contents|typed text/);
+    expect(sent()[0].stack).toHaveLength(2_000);
+    expect(sent().map((r) => r.message)).toEqual(["Error", "Error", "Error"]);
+    expect(JSON.stringify(sent())).not.toMatch(/Alice|secret-token|row contents|typed text/);
   });
 
   it("sends nothing when signed out, or for the harmless resize notice", async () => {
@@ -70,8 +74,8 @@ describe("reportError", () => {
   it("reports uncaught errors and rejections from the window", async () => {
     const { reportUncaughtErrors } = await pageLoad();
     reportUncaughtErrors();
-    window.dispatchEvent(new ErrorEvent("error", { message: "click failed", error: new Error("click failed") }));
-    window.dispatchEvent(Object.assign(new Event("unhandledrejection"), { reason: new Error("await failed") }));
-    await vi.waitFor(() => expect(sent().map((r) => r.message)).toEqual(["Error: click failed", "Error: await failed"]));
+    window.dispatchEvent(new ErrorEvent("error", { message: "click failed", error: new TypeError("click failed") }));
+    window.dispatchEvent(Object.assign(new Event("unhandledrejection"), { reason: new RangeError("await failed") }));
+    await vi.waitFor(() => expect(sent().map((r) => r.message)).toEqual(["TypeError", "RangeError"]));
   });
 });

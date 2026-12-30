@@ -4,11 +4,12 @@ import { maybeQueueAutoTagging, queueThroughGuardedWrite, resetAutoTagForTests, 
 import { requestTaggingRestart } from "./meta-refusal.js";
 import type { OpState } from "./types.js";
 
+const WAITING = [{ id: "a", primary_sort_tier: 1 }];
 function deps(over: Partial<AutoTagDeps> = {}, ops: Record<string, OpState> = {}) {
   const calls: Array<{ key: string; state: OpState; rev: number }> = [];
   let t = 1_000_000_000_000;
   const d: AutoTagDeps = {
-    enabled: async () => true, popdamPending: async () => true, nextStepReady: async () => true, popsgPending: async () => true,
+    enabled: async () => true, popdamWaiting: async () => WAITING, nextStepReady: async () => true, popsgPending: async () => true,
     popsgRunId: async () => "popsg-run", loadOps: async () => ops,
     queue: async (key, state, rev) => { calls.push({ key, state, rev }); return true; },
     alertIfStalled: async () => undefined, now: () => t, ...over,
@@ -34,7 +35,9 @@ test("leaves running or queued runs alone", async () => {
 });
 
 test("does nothing when nothing is waiting, when switched off, or between checks", async () => {
-  const idle = deps({ popdamPending: async () => false, popsgPending: async () => false });
+  const idle = deps({ popdamWaiting: async () => [], popsgPending: async () => false }, {
+    "ai-tag-popsg": { status: "completed", progress: { full_pass: { finished_at: new Date(1_000_000_000_000 - DAY_MS).toISOString(), rule_version: "vision-v2" } } },
+  });
   assert.deepEqual(await maybeQueueAutoTagging(idle.d), []);
   resetAutoTagForTests();
   assert.deepEqual(await maybeQueueAutoTagging(deps({ enabled: async () => false }).d), []);
@@ -58,7 +61,7 @@ test("runs Meta refused carry on from the same place at once; other failures sti
   const refused: OpState = { status: "failed", error: "Meta refused the batch submission (HTTP 402, billing); fix billing", updated_at, state_revision: 4 };
   const run = async (ops: Record<string, OpState>, over: Partial<AutoTagDeps> = {}) => {
     resetAutoTagForTests();
-    const s = deps({ popsgPending: async () => false, ...over }, ops);
+    const s = deps({ ...over }, { "ai-tag-popsg": { status: "running" }, ...ops });
     return { queued: await maybeQueueAutoTagging(s.d), calls: s.calls };
   };
   const groups = { ...refused, cursor: "place", params: { group_ids: ["g"] }, progress: { tagged: 3 } } as OpState;
@@ -70,13 +73,13 @@ test("runs Meta refused carry on from the same place at once; other failures sti
   assert.equal(both.calls[1].rev, 4);
   assert.deepEqual([both.calls[1].state.cursor, both.calls[1].state.params, both.calls[1].state.progress], ["place", { group_ids: ["g"] }, { tagged: 3 }]);
   assert.equal(both.calls[1].state.external_job, undefined);
-  assert.deepEqual((await run({ "ai-tag-groups": groups }, { nextStepReady: async () => false, popdamPending: async () => false })).queued, [], "no step left");
+  assert.deepEqual((await run({ "ai-tag-groups": groups }, { nextStepReady: async () => false, popdamWaiting: async () => [] })).queued, [], "no step left");
   assert.deepEqual((await run({ "ai-tag-new": { ...refused, error: "Meta rejected the batch submission (HTTP 400)" } })).queued, []);
   assert.deepEqual((await run({ "ai-tag-new": { ...refused, status: "interrupted", interruption_reason_code: "user_stop" } })).queued, [], "Stop holds");
 });
 
 test("a refused run is picked up without waiting for the next five-minute check", async () => {
-  const s = deps({ popsgPending: async () => false, popdamPending: async () => false });
+  const s = deps({ popdamWaiting: async () => [] }, { "ai-tag-popsg": { status: "running" } });
   await maybeQueueAutoTagging(s.d);
   s.ops["ai-tag-new"] = { status: "failed", error: "Meta refused the batch submission (HTTP 402, billing)", updated_at: new Date(1_000_000_000_000).toISOString() };
   assert.deepEqual(await maybeQueueAutoTagging(s.d), []);
@@ -158,4 +161,59 @@ test("automatic PopSG run has no window when the last full pass used an older ru
   const full_pass = { finished_at: new Date(now - DAY_MS).toISOString(), rule_version: "vision-v1" };
   const state = await popsgQueuedState({ "ai-tag-popsg": { status: "completed", updated_at: new Date(0).toISOString(), progress: { full_pass } } });
   assert.equal(state.params?.created_since, undefined);
+});
+
+test("a quiet library gets a full PopSG pass at seven days (#2386)", async () => {
+  const full_pass = { finished_at: new Date(1_000_000_000_000 - 7 * DAY_MS + AUTO_TAG_CHECK_MS).toISOString(), rule_version: "vision-v2" };
+  const { d, calls, advance } = deps({ popdamWaiting: async () => [], popsgPending: async () => false }, {
+    "ai-tag-popsg": { status: "completed", progress: { full_pass } },
+  });
+  assert.deepEqual(await maybeQueueAutoTagging(d), []);
+  advance(AUTO_TAG_CHECK_MS);
+  assert.deepEqual(await maybeQueueAutoTagging(d), ["ai-tag-popsg"]);
+  assert.deepEqual(calls[0].state.params, { automatic: true, rule_version: "vision-v2" });
+});
+
+test("one check reads the waiting PopDAM files once, for the alert and the queue (#2529)", async () => {
+  let reads = 0, alertSaw = 0;
+  const { d } = deps({
+    popdamWaiting: async () => { reads++; return WAITING; },
+    alertIfStalled: async (_ops, waiting) => { alertSaw = (await waiting()).length; },
+  }, { "ai-tag-popsg": { status: "running" } });
+  assert.deepEqual(await maybeQueueAutoTagging(d), ["ai-tag-new"]);
+  assert.deepEqual([reads, alertSaw], [1, 1]);
+});
+
+test("a failed read of the waiting files is reported, not repeated, and does not hold back PopSG (#2529)", async () => {
+  let reads = 0;
+  const { d, calls } = deps({
+    popdamWaiting: async () => { reads++; throw new Error("statement timeout"); },
+    alertIfStalled: (_ops, waiting) => waiting(),
+  });
+  await assert.rejects(maybeQueueAutoTagging(d), /statement timeout/);
+  assert.equal(reads, 1);
+  assert.deepEqual(calls.map(c => c.key), ["ai-tag-popsg"]);
+});
+
+test("a check that finishes after its time limit cannot queue a second run (#2529)", async () => {
+  // The database's rule: a write must name the revision that is stored now.
+  let stored: OpState = { status: "completed", state_revision: 3, updated_at: new Date(0).toISOString() };
+  const writes: string[] = [];
+  const queue: AutoTagDeps["queue"] = (opKey, state, rev) => queueThroughGuardedWrite(opKey, state, rev, async (_fn, params) => {
+    if (params.p_expected_revision !== stored.state_revision) return { data: { ok: false, reason: "revision_conflict" }, error: null };
+    stored = { ...(params.p_op_state as OpState), state_revision: stored.state_revision! + 1 };
+    writes.push(stored.run_id!);
+    return { data: { ok: true }, error: null };
+  }, () => undefined);
+  let release!: () => void;
+  const slow = new Promise<void>(resolve => { release = resolve; });
+  const loadOps = async () => ({ "ai-tag-new": stored, "ai-tag-popsg": { status: "running" } as OpState });
+  const late = deps({ loadOps, queue, popdamWaiting: async () => { await slow; return WAITING; } });
+  const lateCheck = maybeQueueAutoTagging(late.d);
+  const next = deps({ loadOps, queue });
+  next.advance(AUTO_TAG_CHECK_MS);
+  assert.deepEqual(await maybeQueueAutoTagging(next.d), ["ai-tag-new"]);
+  release();
+  assert.deepEqual(await lateCheck, []);
+  assert.equal(writes.length, 1);
 });

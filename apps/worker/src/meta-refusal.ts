@@ -145,7 +145,7 @@ export async function callAlongTaggingRoute<T>(
  * is the caller's. The key argument is ignored: this picks the key itself.
  */
 export async function metaRoutedCompletion(_apiKey: string, request: ChatCompletionRequest, timeoutMs?: number): Promise<ChatCompletionResult> {
-  let refusal: unknown;
+  let refusal: Error | undefined;
   for (const id of META_KEY_IDS) {
     if (isRefused(id, Date.now())) continue;
     const key = await getSharedPopdamKey(id);
@@ -154,7 +154,9 @@ export async function metaRoutedCompletion(_apiKey: string, request: ChatComplet
       return await withMetaRefusalNoted(key, () => metaChatCompletion(key, request, timeoutMs));
     } catch (error) {
       if (!isMetaAccountRefusal(error)) throw error;
-      refusal = error;
+      refusal = error instanceof Error
+        ? error
+        : Object.assign(new Error("Meta account refused", { cause: error }), error);
     }
   }
   const twin = openRouterTwin(request.model);
@@ -162,8 +164,19 @@ export async function metaRoutedCompletion(_apiKey: string, request: ChatComplet
     throw refusal ?? new MetaModelApiError(402, "Meta refuses every key, and the same model is not approved for OpenRouter");
   }
   if (refusal) logger.warn("meta: account refused, using the same model through OpenRouter", { model: twin });
-  const result = await chatCompletion(await getOpenRouterApiKey(), { ...request, model: twin }, timeoutMs);
-  return { ...result, providerInfo: result.providerInfo && { ...result.providerInfo, routedModel: twin } };
+  try {
+    const result = await chatCompletion(await getOpenRouterApiKey(), { ...request, model: twin }, timeoutMs);
+    if (!result.toolCalls?.length && !result.content?.trim()) throw new Error("OpenRouter returned an empty reply");
+    return { ...result, providerInfo: { ...result.providerInfo, routedModel: twin } };
+  } catch (error) {
+    // Preserve the provider error for callers that have no backup.
+    throw Object.assign(error instanceof Error ? error : new Error(String(error)), { metaTwinFailed: true });
+  }
+}
+
+/** Only an exhausted account route, never a direct Meta content refusal, moves to step four. */
+export function metaRouteNeedsBackup(error: unknown): boolean {
+  return isMetaAccountRefusal(error) || (error as { metaTwinFailed?: boolean } | null)?.metaTwinFailed === true;
 }
 
 /** The model to record for an answer of metaRoutedCompletion: the one that really answered. */
@@ -173,7 +186,7 @@ export function answeringModel(assigned: string, providerInfo?: OpenRouterProvid
 
 /** Errors of metaRoutedCompletion that another attempt on the same route cannot fix. */
 export function isTerminalMetaRouteError(error: unknown): boolean {
-  return isTerminalMetaModelApiError(error) || isTerminalOpenRouterError(error);
+  return isTerminalMetaModelApiError(error) || isTerminalOpenRouterError(error) || metaRouteNeedsBackup(error);
 }
 
 /** A run just ended on a refusal: look for tagging work now instead of at the next check. */

@@ -68,6 +68,7 @@ read-when: a citation says AGENTS.md §6.x or owner-rulings.md and you need to f
 | [6.48](owner-rulings-part-4.md#648-owner-ruling--move-sa-under-nasa-coldlion-is-authoritative-fix-mistakes-at-the-source-albert-hazan-2026-11-30) | OWNER RULING — move SA under NASA and correct ColdLion mistakes at the source (Albert Hazan, 2026-11-30) |
 | [6.49](owner-rulings-part-4.md#649-owner-ruling--ignore-coldlion-production-milestones-designflow-tracks-production-albert-hazan-2026-12-02) | OWNER RULING — ignore ColdLion production milestones; DesignFlow tracks production (Albert Hazan, 2026-12-02) |
 | [6.50](owner-rulings-part-4.md#650-owner-ruling--live-licensor-submissions-site-outranks-coldlion-mg06-and-old-approval-pdfs-albert-hazan-2026-12-04) | OWNER RULING — live licensor submissions site outranks ColdLion MG06 and old approval PDFs (Albert Hazan, 2026-12-04) |
+| [6.51](owner-rulings-part-4.md#651-owner-ruling--property-names-stay-out-of-public-projects-use-id-numbers-albert-hazan-2026-12-29) | OWNER RULING — Property names stay out of public projects; use ID numbers (Albert Hazan, 2026-12-29) |
 
 ---
 

@@ -448,6 +448,24 @@ Answer A, as he was shown it: "Yes. Each item keeps one real product type, with 
 
 **The "POP internal product name" is the Core Product Type, not a separate field (Settled, Albert Hazan, December 25, 2026, about 2:45 PM EST, answer to question 160):** "i guess you're right, Core Product Type is POP's internal name for it". No sixth name field is added.
 
+#### The Core Product Type includes the embellishment — Settled, owner ruling by Albert Hazan, 2026-12-25
+
+Albert's words, about 3:42 PM EST, answering question 159:
+
+> "we need to change the strategy and this needs to be documented. since we're separating customs product type from core product type, we need to include embellishment in the (pop internal) Core Product Type. so for example "Framed Flush Mount MDF W High Gloss One Piece Group Image Map Background 6x36"" (BRG631P1P01)"" needs to be "Flush mount framed MDF wall art Hi Gloss", not "Flush mount framed MDF wall art". The Customs Product Type would be "framed MDF wall art" - because those are the details that are relevant for customs purposes."
+
+| Name | His example for item BRG631P1P01 |
+|---|---|
+| Core Product Type (internal) | Flush mount framed MDF wall art Hi Gloss |
+| Customs Core Product Type | framed MDF wall art |
+
+- The embellishment is part of the internal Core Product Type name. This replaces the 2026-11-27 line that kept finishes and embellishments out of it.
+- The Customs name keeps only the details that matter for customs. In his example both the embellishment and "flush mount" drop out.
+- His example shows the wording he wants. It does not change who approves: Sourcing approves Customs names, and the named approvers approve Core Product Types.
+- **Not settled yet:** how existing approved plain types without an embellishment are adjusted. A separate session works on this.
+- **Embellished Core Product Types inherit the plain Customs Core Product Type by default — Settled, owner ruling by Albert Hazan, 2026-12-28 (Q19):** `"Inherit the plain type's Customs Core Product Type by default — decorative finishes rarely change tariff classification, avoiding repeat reviews while keeping manual overrides for exceptions like LED."` Embellished Core Product Types inherit their plain Core Product Type's Customs Core Product Type by default until Sourcing manually overrides exceptions (such as LED lighting) that affect tariff classification.
+- **Which embellishments split a Core Product Type — Settled, owner ruling by Albert Hazan, 2026-12-26 (6:28 PM EST, answer to Q6):** `"option A."` Only standard coded Product Sub-Sub-Type (MG03) embellishments split into their own Core Product Type (each mapping to one exact MG01 › MG02 › MG03 path). Secondary or rare un-coded finishes do not create separate Core Product Types; they go in the Description Builder's optional extra embellishment / free-form detail field.
+
 **When a Customs name is needed:** only where the internal name is not usable for customs.
 
 - **Not needed:** the internal name is enough for the HTS AI classification. Albert's example is "nonwoven storage cube", which he said is "(probably)" enough.
@@ -465,8 +483,18 @@ Answer A, as he was shown it: "Yes, build it. Sourcing decides when a Customs na
 - **Who decides:** Sourcing decides, once per Core Product Type, whether a Customs name is needed, and approves the name.
 - **One list, reused:** Customs names form a list. Several Core Product Types can map to the same Customs Product Type.
 - **Checked facts only:** every fact in a Customs name comes from the tech pack or signed spec sheet, the factory in writing, or POP staff who examined the real sample. AI may suggest, never approve.
-- **During HTS classification:** when the system has trouble or has questions, the user can choose a Customs Product Type from the list or create a new one there.
+- **During HTS classification:** when the system has trouble or has questions, the user can choose a Customs Product Type from the list or create a new one there. Since December 26, 2026 this means only the users named in the next rule.
 - **Automatic short names stop** for new items and quote lines. Those already stored are no longer used and are cleared. Names typed by staff stay.
+
+**Who may see and edit Customs Product Types (Settled, Albert Hazan, December 26, 2026, 7:23 PM EST):**
+
+> "Customs Product Types is only visible/editable by admins and production/sourcing users."
+
+- **Allowed:** admins, Production and Sourcing.
+- **Everyone else** (Design, Sales, Licensing, factories) does not see the list, an item's Customs name, or the Customs name in an HTS lookup, and cannot choose or create one.
+- This narrows "the user gets to choose" in question 142 to these users.
+
+**Settled — owner ruling by Albert Hazan, 2026-12-28 (Q20):** `"Keep Sourcing and administrators as the only approvers"`. Production stays limited to viewing and editing draft Customs Core Product Types (choosing, creating, renaming, and retiring), while only Sourcing and administrators decide whether a name is needed and approve it.
 
 **Assumption, not Albert's words:** a Customs Product Type created during a classification awaits Sourcing's approval, and no other item can use it until then. These rules do not say whether it may count for that one classification meanwhile, so that result is shown as provisional.
 
@@ -495,10 +523,17 @@ Work issue: popcre/designflow-item-master#194. Built and running on the sandbox 
 - Clarifies the 2026-11-09..12 and 2026-11-27 assembled-description rules below: the actual Core Product Type continues to govern internal grouping/reporting, MG01–MG03 resolution, and U.S. Customs (HTS) classification, while on **licensed products** the Item Description's product-type slot uses the mapped contract-compliant licensor-compatible wording when an exception override exists, and otherwise uses the actual Core Product Type wording directly.
 - Connects this taxonomy to [`licensing-master-data.md`](licensing-master-data.md) (licensor contract compliance) and [`tariff-and-hts-classification.md`](tariff-and-hts-classification.md) (HTS classification continues reading the actual Core Product Type, never the licensor-facing wording).
 
+**Settled — owner ruling by Albert Hazan, 2026-12-26 (6:00 PM EST):**
+- **Second free-form detail field in the Description Builder:** in addition to the free-form artwork field, the Description Builder includes a second optional free-form field placed directly after the embellishment dropdown to capture a second embellishment or rare product detail that does not need a dropdown value. Albert's exact words:
+  > "i think we need a 2nd free-form field (in addition to the one for describing the artwork) right after embellishment dropdown in order to capture a detail that may not be in the dropdowns (a 2nd embellishment or some other rare detail that doesn't need a dropdown value)"
+- This supersedes the 2026-11-26 pick-list-only restriction that cleared typed free text from the extra embellishment slot.
+- **Dynamic character budget for free-form fields (Settled, owner ruling by Albert Hazan, 2026-12-26, 6:28 PM EST):** `"the free-form fields have to be limited with the full description character limit in mind. if a designer chooses a primary embellishment then they have less rooom for the free-form one."` Both free-form fields (extra detail and artwork description) share the remaining space inside the 100-character Item Description limit and shrink dynamically as the Core Product Type (including any primary embellishment), optional embellishment dropdown, Licensor/Property, and Size consume characters.
+- **Settled character ceilings (owner ruling by Albert Hazan, 2026-12-26, 6:50 PM EST — rejecting 50-char artwork cap after 1,500-item / 1,167-clean-item study):** `"50 characters for Artwork description is way overkill. and our past data doesn't support it"` → `"Looks good."` Ceilings inside the 100-character Item Description limit: **Core Product Type ≤ 45 chars** (target ≤ 36 for licensed divisions), **Extra Detail ≤ 22 pure chars** (prints as `"with <text>"` when alone or `"and <text>"` beside a printed main embellishment), **Artwork Description ≤ 35 chars max with a 15-character protected floor** (uniform 35 default; 30 licensed / 40 generic split optional later).
+
 **Settled later (Albert, 2026-11-25 to 2026-11-27):**
 - Every item-creation path uses the builder, including the PDF item-sheet upload (2026-11-26); the signed-sheet exemption was withdrawn.
 - In a description the product type is one unbroken span and the artwork is one unbroken span; a type is never pieced together from two places (2026-11-25).
-- Core product types serve two purposes: internal grouping and reporting, and customs (HTS) lookup. Finishes and embellishments stay out of the type name (2026-11-27).
+- Core product types serve two purposes: internal grouping and reporting, and customs (HTS) lookup. ~~Finishes and embellishments stay out of the type name (2026-11-27).~~ Replaced on 2026-12-25: [the Core Product Type includes the embellishment](#the-core-product-type-includes-the-embellishment--settled-owner-ruling-by-albert-hazan-2026-12-25).
 - No core product type exists without a material. When the description leaves it out, the item's tech pack is read; if that does not state it either, the item is held, never given a material-less type (2026-11-27).
 
 **Settled (Albert, 2026-11-09 to 2026-11-12):**

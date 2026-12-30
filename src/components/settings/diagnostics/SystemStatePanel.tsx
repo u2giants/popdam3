@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Database, Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { reportError } from "@/lib/report-error";
 
 const STATE_KEYS = ["SCAN_REQUEST", "SCAN_PROGRESS", "BULK_OPERATIONS"] as const;
 type StateKey = typeof STATE_KEYS[number];
@@ -37,6 +38,7 @@ export default function SystemStatePanel() {
   });
 
   useEffect(() => {
+    const refresh = () => { void queryClient.invalidateQueries({ queryKey: ["system-state-raw"] }); };
     const channel = supabase
       .channel("system-state-realtime")
       .on("postgres_changes", {
@@ -44,22 +46,22 @@ export default function SystemStatePanel() {
         schema: "public",
         table: "admin_config",
         filter: "key=eq.SCAN_REQUEST",
-      }, () => queryClient.invalidateQueries({ queryKey: ["system-state-raw"] }))
+      }, refresh)
       .on("postgres_changes", {
         event: "*",
         schema: "public",
         table: "admin_config",
         filter: "key=eq.SCAN_PROGRESS",
-      }, () => queryClient.invalidateQueries({ queryKey: ["system-state-raw"] }))
+      }, refresh)
       .on("postgres_changes", {
         event: "*",
         schema: "public",
         table: "admin_config",
         filter: "key=eq.BULK_OPERATIONS",
-      }, () => queryClient.invalidateQueries({ queryKey: ["system-state-raw"] }))
+      }, refresh)
       .subscribe();
 
-    return () => { supabase.removeChannel(channel); };
+    return () => { supabase.removeChannel(channel).catch(reportError); };
   }, [queryClient]);
 
   const handleClear = useCallback(async (key: string, resetValue: unknown) => {

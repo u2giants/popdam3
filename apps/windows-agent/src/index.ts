@@ -17,13 +17,14 @@ import { resolveExistingSmbPath } from "./smb-resolve";
 import { config } from "./config";
 import { ClaimAccounting, maintenancePausesClaims, currentCommandDeferral, heartbeatDelivery } from "./maintenance-lease";
 import { getLogTail, logger } from "./common/logger.js";
+import { backgroundCallback } from "./background-callback";
 import { applyCentralAiKeys, type HeartbeatAiKeys } from "./common/central-ai-keys.js";
 import * as api from "./api-client";
 import { type CompatWorker, type PdfRenderResult, renderFile, renderNativeImage } from "./renderer";
 import { reinitializeS3Client, uploadHires, uploadPdfPage, uploadSgThumbnail, uploadThumbnail } from "./uploader";
 import { type HealthStatus, runPreflight } from "./preflight";
 import { getUpdateState, initUpdater, postRestartHealthCheck, RESTART_EXIT_CODE, triggerImmediateUpdate } from "./updater";
-import { compressTiff, deleteOriginalBackup, scanTiffFiles, setTimestampConfig, type TiffScanResult } from "./tiff-optimizer";
+import { scanTiffFiles, type TiffScanResult } from "./tiff-optimizer";
 import { inspectAiFile } from "./ai-raster-inspector";
 import { captureTimestamps } from "./tiff-timestamps";
 import { createNasMountGuard, ensureNasMapped } from "./nas-mapper";
@@ -270,9 +271,10 @@ function startPreflightRecheck() {
       }
       await runHealthCheck();
     }
-    setTimeout(loop, PREFLIGHT_RECHECK_MS);
+    setTimeout(tick, PREFLIGHT_RECHECK_MS);
   };
-  setTimeout(loop, PREFLIGHT_RECHECK_MS);
+  const tick = backgroundCallback("Preflight recheck", loop);
+  setTimeout(tick, PREFLIGHT_RECHECK_MS);
 }
 
 // ── Heartbeat ───────────────────────────────────────────────────
@@ -457,7 +459,7 @@ function startHeartbeat() {
     const scheduleNext = () => {
       if (!nextScheduled) {
         nextScheduled = true;
-        setTimeout(loop, api.suggestedHeartbeatDelayMs());
+        setTimeout(tick, api.suggestedHeartbeatDelayMs());
       }
     };
     try {
@@ -475,7 +477,11 @@ function startHeartbeat() {
         node_version: config.nodeVersion,
         installer_needed: updateState.installerNeeded,
       }, getLogTail(50), indraStatus, deferral), async (response) => {
-      applyCloudConfig(response);
+      applyCloudConfig(response).catch((error: unknown) => {
+        logger.error("Could not apply heartbeat configuration", {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      });
       consecutiveHeartbeatFailures = 0;
       // HTTP has completed; keep regular authenticated heartbeats/config flowing
       // while this delivery remains counted through any long command operation.
@@ -503,7 +509,8 @@ function startHeartbeat() {
     // Slow down after repeated auth failures instead of retrying every 30s.
     scheduleNext();
   };
-  setTimeout(loop, api.suggestedHeartbeatDelayMs());
+  const tick = backgroundCallback("Heartbeat", loop);
+  setTimeout(tick, api.suggestedHeartbeatDelayMs());
   logger.info("Heartbeat started (30s interval, backs off on auth failures)");
 }
 
@@ -783,10 +790,11 @@ function startPolling() {
       }
     }
 
-    setTimeout(loop, config.pollIntervalMs);
+    setTimeout(tick, config.pollIntervalMs);
   };
 
-  setTimeout(loop, config.pollIntervalMs);
+  const tick = backgroundCallback("Render polling", loop);
+  setTimeout(tick, config.pollIntervalMs);
 
   logger.info("Polling started", {
     intervalMs: config.pollIntervalMs,
@@ -915,15 +923,20 @@ async function main() {
     }
   }
 
-  // 3. First heartbeat — fetch cloud config before processing
+  // 3. First heartbeat — apply cloud config without delaying later check-ins.
   try {
     const initialResponse = await api.heartbeat(agentId, undefined, healthStatus, undefined, undefined, indraStatus);
-    applyCloudConfig(initialResponse);
-    logger.info("Initial cloud config applied", {
-      nasHost: cloudNasHost,
-      nasShare: cloudNasShare,
-      spacesBucket: cloudSpacesBucket,
-    });
+    applyCloudConfig(initialResponse)
+      .then(() => logger.info("Initial cloud config applied", {
+        nasHost: cloudNasHost,
+        nasShare: cloudNasShare,
+        spacesBucket: cloudSpacesBucket,
+      }))
+      .catch((error: unknown) => {
+        logger.error("Could not apply initial cloud configuration", {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      });
   } catch (e) {
     logger.warn("Initial heartbeat failed — will retry on timer", { error: (e as Error).message });
   }
@@ -960,19 +973,16 @@ async function main() {
     agentId,
   });
 
-  // 9. Start TIFF job polling
-  startTiffPolling();
-
-  // 10. Check for TIFF scan requests periodically
+  // 9. Check for TIFF scan requests periodically
   startTiffScanChecker();
 
-  // 11. Start date re-inspection polling for already-processed TIFFs
+  // 10. Start date re-inspection polling for already-processed TIFFs
   startTiffReinspectPolling();
 
-  // 12. Start temp janitor (cleanup stale render artifacts)
+  // 11. Start temp janitor (cleanup stale render artifacts)
   startJanitor();
 
-  // 13. Start hygiene scan checker (AI raster inspection)
+  // 12. Start hygiene scan checker (AI raster inspection)
   startHygieneScanChecker();
 
   logger.info("Windows Render Agent ready", {
@@ -991,7 +1001,7 @@ function startTiffScanChecker() {
 
   const loop = async () => {
     if (!canStartAuxiliaryClaim(tiffScanRunning)) {
-      setTimeout(loop, TIFF_SCAN_CHECK_MS);
+      setTimeout(tick, TIFF_SCAN_CHECK_MS);
       return;
     }
 
@@ -1000,7 +1010,7 @@ function startTiffScanChecker() {
       const resp = await api.callApi("claim-tiff-scan", {});
       const reqValue = (resp?.request as Record<string, unknown> | null) ?? null;
       if (!reqValue) {
-        setTimeout(loop, TIFF_SCAN_CHECK_MS);
+        setTimeout(tick, TIFF_SCAN_CHECK_MS);
         return;
       }
 
@@ -1030,7 +1040,7 @@ function startTiffScanChecker() {
           error: nasMapResult.error,
         });
         tiffScanRunning = false;
-        setTimeout(loop, TIFF_SCAN_CHECK_MS);
+        setTimeout(tick, TIFF_SCAN_CHECK_MS);
         return;
       }
 
@@ -1099,131 +1109,21 @@ function startTiffScanChecker() {
       tiffScanRunning = false;
     }
 
-    setTimeout(loop, TIFF_SCAN_CHECK_MS);
+    setTimeout(tick, TIFF_SCAN_CHECK_MS);
   };
 
-  setTimeout(loop, TIFF_SCAN_CHECK_MS);
+  const tick = backgroundCallback("TIFF scan check", loop);
+  setTimeout(tick, TIFF_SCAN_CHECK_MS);
 }
 
-// ── TIFF Job Polling ────────────────────────────────────────────
-
-function startTiffPolling() {
-  const TIFF_POLL_MS = 5_000;
-
-  const loop = async () => {
-    if (!canStartAuxiliaryClaim(tiffScanRunning)) {
-      setTimeout(loop, TIFF_POLL_MS);
-      return;
-    }
-
-    auxiliaryWork++; // Before claim HTTP; held through all returned work/completion.
-    try {
-      const resp = await api.callApi("claim-tiff-job", {
-        agent_id: agentId,
-        batch_size: 1,
-      });
-
-      const jobs = resp?.jobs as Array<Record<string, unknown>>;
-      if (jobs && jobs.length > 0) {
-        for (const job of jobs) {
-          const jobId = job.id as string;
-          const relativePath = job.relative_path as string;
-          const mode = job.mode as "test" | "process";
-          const fileModifiedAt = new Date(job.file_modified_at as string);
-          const fileCreatedAt = job.file_created_at ? new Date(job.file_created_at as string) : null;
-
-          logger.info("Processing TIFF job", { jobId, relativePath, mode });
-
-          // Centralized path exclusion check
-          if (shouldSkipPath(relativePath, logger.warn)) {
-            logger.info("Skipping excluded TIFF path", { jobId, relativePath });
-            await api.callApi("complete-tiff-job", {
-              job_id: jobId,
-              success: false,
-              error: "Skipped: excluded by path filter",
-            });
-            continue;
-          }
-
-          let filePath: string;
-          try {
-            filePath = toUncPath(relativePath);
-          } catch (e) {
-            logger.warn("Rejected unsafe TIFF path", { jobId, relativePath });
-            await api.callApi("complete-tiff-job", {
-              job_id: jobId,
-              success: false,
-              error: (e as Error).message.slice(0, 500),
-            });
-            continue;
-          }
-
-          try {
-            const result = await compressTiff(filePath, mode, fileModifiedAt, fileCreatedAt, jobId);
-
-            await api.callApi("complete-tiff-job", {
-              job_id: jobId,
-              success: result.success,
-              error: result.error,
-              error_code: result.error_code,
-              new_file_size: result.new_file_size,
-              new_filename: result.new_filename,
-              new_file_modified_at: result.new_file_modified_at,
-              new_file_created_at: result.new_file_created_at,
-              original_backed_up: result.original_backed_up,
-              original_deleted: result.original_deleted,
-              timestamp_restore_status: result.timestamp_restore_status,
-              creation_time_restored: result.creation_time_restored,
-              mtime_restored: result.mtime_restored,
-              verification_details: result.verification_details,
-            });
-
-            if (result.success) {
-              logger.info("TIFF job completed", {
-                jobId,
-                mode,
-                newSize: result.new_file_size,
-                timestamp_restore_status: result.timestamp_restore_status,
-                mtime_restored: result.mtime_restored,
-                creation_time_restored: result.creation_time_restored,
-              });
-            } else {
-              logger.warn("TIFF job failed", {
-                jobId,
-                error: result.error,
-                error_code: result.error_code,
-                timestamp_restore_status: result.timestamp_restore_status,
-              });
-            }
-          } catch (e) {
-            logger.error("TIFF job error", { jobId, error: (e as Error).message });
-            await api.callApi("complete-tiff-job", {
-              job_id: jobId,
-              success: false,
-              error: (e as Error).message,
-            }).catch(() => {});
-          }
-        }
-      }
-    } catch (e) {
-      if (!(e as Error).message?.includes("Unknown action")) {
-        logger.debug("TIFF poll error", { error: (e as Error).message });
-      }
-    } finally { auxiliaryWork--; }
-
-    setTimeout(loop, TIFF_POLL_MS);
-  };
-
-  setTimeout(loop, TIFF_POLL_MS);
-  logger.info("TIFF job polling started (5s interval)");
-}
+// ── TIFF date re-inspection ─────────────────────────────────────
 
 function startTiffReinspectPolling() {
   const REINSPECT_POLL_MS = 7_000;
 
   const loop = async () => {
     if (!canStartAuxiliaryClaim(tiffScanRunning)) {
-      setTimeout(loop, REINSPECT_POLL_MS);
+      setTimeout(tick, REINSPECT_POLL_MS);
       return;
     }
 
@@ -1236,7 +1136,7 @@ function startTiffReinspectPolling() {
 
       const jobs = (resp?.jobs as Array<Record<string, unknown>> | undefined) ?? [];
       if (jobs.length === 0) {
-        setTimeout(loop, REINSPECT_POLL_MS);
+        setTimeout(tick, REINSPECT_POLL_MS);
         return;
       }
 
@@ -1258,7 +1158,7 @@ function startTiffReinspectPolling() {
             error: msg,
           }).catch(() => {});
         }
-        setTimeout(loop, REINSPECT_POLL_MS);
+        setTimeout(tick, REINSPECT_POLL_MS);
         return;
       }
 
@@ -1309,10 +1209,11 @@ function startTiffReinspectPolling() {
       }
     } finally { auxiliaryWork--; }
 
-    setTimeout(loop, REINSPECT_POLL_MS);
+    setTimeout(tick, REINSPECT_POLL_MS);
   };
 
-  setTimeout(loop, REINSPECT_POLL_MS);
+  const tick = backgroundCallback("TIFF reinspection", loop);
+  setTimeout(tick, REINSPECT_POLL_MS);
   logger.info("TIFF date re-inspection polling started (7s interval)");
 }
 
@@ -1325,7 +1226,7 @@ function startHygieneScanChecker() {
 
   const loop = async () => {
     if (!canStartAuxiliaryClaim(hygieneScanRunning)) {
-      setTimeout(loop, CHECK_MS);
+      setTimeout(tick, CHECK_MS);
       return;
     }
 
@@ -1334,7 +1235,7 @@ function startHygieneScanChecker() {
       const resp = await api.callApi("claim-hygiene-scan", {});
       const reqValue = (resp?.request as Record<string, unknown> | null) ?? null;
       if (!reqValue) {
-        setTimeout(loop, CHECK_MS);
+        setTimeout(tick, CHECK_MS);
         return;
       }
 
@@ -1359,7 +1260,7 @@ function startHygieneScanChecker() {
           error: nasMapResult.error,
         });
         hygieneScanRunning = false;
-        setTimeout(loop, CHECK_MS);
+        setTimeout(tick, CHECK_MS);
         return;
       }
 
@@ -1490,10 +1391,11 @@ function startHygieneScanChecker() {
       hygieneScanRunning = false;
     }
 
-    setTimeout(loop, CHECK_MS);
+    setTimeout(tick, CHECK_MS);
   };
 
-  setTimeout(loop, CHECK_MS);
+  const tick = backgroundCallback("Hygiene scan check", loop);
+  setTimeout(tick, CHECK_MS);
   logger.info("Hygiene scan checker started (30s interval)");
 }
 
@@ -1522,33 +1424,16 @@ process.on("unhandledRejection", (reason) => {
 const MAIN_RETRY_BASE_MS = 10_000; // backoff base
 const MAIN_RETRY_MAX_MS = 300_000; // cap at 5 minutes
 
-// ── Multi-tenant entry: if TENANTS env is set and we are NOT a child, run supervisor ──
-import { parseTenants, runSupervisor } from "./tenant-supervisor";
-
 /** macOS resource forks and temporary files, which are never artwork. */
 const isJunkName = (filename: string) => PATH_RULES.junkFilePrefixes.some((prefix) => filename.startsWith(prefix));
 
 (async () => {
-  if (!process.env.POPDAM_TENANT_CHILD) {
-    let tenants;
-    try {
-      tenants = parseTenants();
-    } catch (e) {
-      logger.error("Invalid TENANTS configuration — exiting", { error: (e as Error).message });
-      process.exit(1);
-    }
-    if (tenants && tenants.length > 0) {
-      runSupervisor(tenants);
-      return; // supervisor manages children
-    }
-  } else {
-    logger.info("Running as tenant child", {
-      tenant: process.env.POPDAM_TENANT_NAME,
-      configFile: process.env.POPDAM_DATA_FILE,
-    });
+  // Refuse the removed several-databases mode instead of starting as something else (#2111).
+  if (process.env.TENANTS?.trim()) {
+    logger.error("This agent no longer supports TENANTS");
+    process.exit(1);
   }
 
-  // Single-tenant fallback (legacy behavior) with resilient retry
   let attempt = 0;
   while (true) {
     attempt += 1;
@@ -1576,4 +1461,9 @@ const isJunkName = (filename: string) => PATH_RULES.junkFilePrefixes.some((prefi
       await new Promise((r) => setTimeout(r, delay));
     }
   }
-})();
+})().catch((error: unknown) => {
+  logger.error("Unexpected startup failure", {
+    error: error instanceof Error ? error.message : String(error),
+    stack: error instanceof Error ? error.stack : undefined,
+  });
+});

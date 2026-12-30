@@ -56,8 +56,8 @@ Albert Hazan's exact words (2026-10-21): “completely remove the backwards
 licensing prevention. it's doing more damage than it's helping”. Confirmed
 retired on 2026-10-25. Licensing statuses may now move in any order; no
 application may block, or require a reason or role for, a backwards move.
-The one exception is moving **forward** on the PopPIM Licensed lists
-([step order below](#poppim-licensed-lists--step-order)).
+The one exception is the PopPIM Licensed lists, which have their own limits on
+moving forward and back ([step order below](#poppim-licensed-lists--step-order)).
 Everything below in this section is historical record only and must not be
 implemented.
 
@@ -82,9 +82,10 @@ If any condition is missing, the status does not move backwards.
 
 ### PopPIM Licensed lists — step order
 
-**Status: Settled for moving forward; Proposed for moving back.
-Authority: Jessica Cortazar, Teams group with Albert Hazan, 2026-12-24
-(question Q-UJZJ, which Albert sent to Jessica on 2026-12-23).**
+**Status: Settled. Authority: Jessica Cortazar, Teams group with Albert Hazan,
+2026-12-24 (question Q-UJZJ, step order) and 2026-12-28 (question Q-VNC6, moving
+back). Albert Hazan sent both questions to Jessica, the second one as “the
+expert for all things” Project Management.**
 
 **Question:** should products on the new Licensed lists follow the steps in
 order (A), or may staff move them to any step (B)?
@@ -96,12 +97,16 @@ only when it goes to step 11, Ready to Submit.
 
 - **Forward (Settled):** to the next step only. A step may be passed over only
   if it is marked *can be skipped* below.
-- **Back (Proposed, not a rule yet):** Jessica wants one step back, or straight
-  back to Ready to Submit. This conflicts with Albert's 2026-10-21 ruling above,
-  so that ruling stays in force until Albert decides (question 89 on the
-  Questions for Albert page). Do not block a backwards move meanwhile.
+- **Back (Settled 2026-12-28):** to the previous step only, passing over steps
+  marked *can be skipped*, or straight back to step 11, Ready to Submit. The app
+  stops any other move back.
+- **Fixing a mistake (Settled 2026-12-28):** the person who made the last change
+  may correct it, even where the limit would stop the move. Nobody else may go
+  around the limit. Jessica's words: “A. The same person who made the last change
+  can fix it in case it was a mistake”.
 - **Scope:** only the PopPIM Licensed lists. Every other licensing status keeps
-  the any-order rule. The lists are designed but not built
+  the any-order rule from Albert's 2026-10-21 ruling above. The lists are
+  designed but not built
   ([popcre/shared-db#7214](https://github.com/popcre/shared-db/issues/7214)).
 
 | Steps | Track | Can be skipped |
@@ -299,8 +304,8 @@ is historical evidence, not the official current rule.
 ## Unknowns to collect
 
 - The complete current POP lifecycle, including required approvals. (Licensing
-  status may move in any order, as settled above, except moving forward on the
-  PopPIM Licensed lists; rollback for other statuses is still open.)
+  status may move in any order, as settled above, except on the PopPIM Licensed
+  lists; rollback for other statuses is still open.)
 - The complete current Spruce lifecycle.
 - Which job owns each next action.
 - Which transitions are allowed to skip stages and who may approve the exception.

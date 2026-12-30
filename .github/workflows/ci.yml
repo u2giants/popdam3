@@ -69,6 +69,11 @@ jobs:
       - name: Install worker dependencies
         run: npm ci --prefix apps/worker
 
+      - name: Type-aware lint (advisory)
+        continue-on-error: true
+        timeout-minutes: 5
+        run: npm run lint:types
+
       - name: Build worker
         run: npm run build --prefix apps/worker
 
@@ -112,8 +117,19 @@ jobs:
           npm ci --prefix apps/bridge-agent
           npm run pretest --prefix apps/bridge-agent
 
+      # The TIFF job tests load @popdam/path-filters/dist, which is not in git.
+      - name: Build path-filters package
+        working-directory: packages/path-filters
+        run: ../../apps/bridge-agent/node_modules/.bin/tsc
+
       - name: Test bridge-agent
         run: npm test --prefix apps/bridge-agent
+
+      # No packages of its own; the type check borrows the bridge agent's.
+      - name: Test bridge-updater
+        run: |
+          npm run typecheck --prefix apps/bridge-updater
+          npm test --prefix apps/bridge-updater
 
       - name: Install worker dependencies
         run: npm ci --prefix apps/worker
