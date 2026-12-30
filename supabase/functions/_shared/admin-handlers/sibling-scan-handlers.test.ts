@@ -5,7 +5,13 @@ const state = vi.hoisted(() => ({ db: undefined as unknown as FailingDb }));
 vi.mock("../service-client.ts", () => ({ serviceClient: () => state.db.client }));
 vi.mock("../style-group-counts-refresh.ts", () => ({ refreshStyleGroupCounts: () => Promise.resolve({ ok: true }) }));
 
-import { handleGetSiblingScanByFolder, handleGetSiblingScanResult, handleIngestSiblingImages, handleListSiblingImages, queueSiblingScan } from "./sibling-scan-handlers.ts";
+import {
+  handleGetSiblingScanByFolder,
+  handleGetSiblingScanResult,
+  handleIngestSiblingImages,
+  handleListSiblingImages,
+  queueSiblingScan,
+} from "./sibling-scan-handlers.ts";
 
 type Row = Record<string, unknown>;
 const USER = "user-901";
@@ -107,7 +113,12 @@ describe("ingest-sibling-images", () => {
 
   it("uses the scan's file facts, not the browser's", async () => {
     addScan("arts/group", [scanned]);
-    const { body } = await ingest([{ relative_path: scanned.relative_path, filename: "forged.exe", file_size: 999999, thumbnail_url: "https://evil.invalid/file" }]);
+    const { body } = await ingest([{
+      relative_path: scanned.relative_path,
+      filename: "forged.exe",
+      file_size: 999999,
+      thumbnail_url: "https://evil.invalid/file",
+    }]);
     expect(body.summary).toEqual({ created: 1, linked: 0, errors: 0 });
     expect(assets()).toMatchObject([{ ...scanned, style_group_id: "g1" }]);
   });
@@ -129,7 +140,10 @@ describe("ingest-sibling-images", () => {
     addScan("arts/group", [scanned]);
     assets().push({ id: "asset-existing", relative_path: scanned.relative_path, style_group_id: "g2" });
     const { body } = await ingest([{ relative_path: scanned.relative_path }]);
-    expect(body).toMatchObject({ summary: { created: 0, linked: 1, errors: 0 }, results: [{ filename: "one.jpg", action: "linked", asset_id: "asset-existing" }] });
+    expect(body).toMatchObject({
+      summary: { created: 0, linked: 1, errors: 0 },
+      results: [{ filename: "one.jpg", action: "linked", asset_id: "asset-existing" }],
+    });
     expect(assets()).toMatchObject([{ style_group_id: "g1" }]);
   });
 });

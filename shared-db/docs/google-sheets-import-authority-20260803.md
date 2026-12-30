@@ -236,7 +236,7 @@ Queried directly against `supabase_migrations.schema_migrations` on production:
 | `20260722213000_vendor_sync_guarded_importer` | **applied** |
 | `20260723140000_plm_import_master_data_preserve_customer_status` | **applied** |
 | `20260802170000_plm_import_preserve_curated_licensor_property_status` | **NOT APPLIED** |
-| `20260802171000_owner_ruling_friends_tv_frida_kahlo` | **NOT APPLIED** |
+| `20260802171000_owner_ruling_friends_tv_frfk` | **NOT APPLIED** |
 
 Production's highest recorded version is `20260802194100`
 (`fix_style_tracker_rfq_index_predicate`), so both 2026-08-02 files sort *below* the remote
@@ -297,7 +297,7 @@ here** — `supabase/migrations/` is owned by another agent this session, and se
 Albert's call.
 
 ### Step 1 — Promote what is already written and merged
-`20260802170000` (status durability) and `20260802171000` (the FRIENDS TV / FRIDA KAHLO ruling)
+`20260802170000` (status durability) and `20260802171000` (the FRIENDS TV / FR/FK ruling)
 are merged to `main` and absent from production. Promoting them via the §5.1 bounded temp
 checkout closes §2.2 with code that already exists and has been reviewed. **Smallest possible
 first move; needs only Albert's production-window approval.**

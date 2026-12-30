@@ -79,12 +79,12 @@ built on the wrong field and is withdrawn.
 - **5 are multi-license assortments** — `MB9306`, `MB9307`, `VS6216`, `VS1408`,
   `21341`. Blank is the correct state for an assortment head.
 - **2 are uncleaned test rows** — `V6B87W201` and `V6B87W202`, both described
-  "Uma – Test Item" and both carrying property `W2 WICKED PART II`. They should
+  "Uma – Test Item" and both carrying property `W2 NB/W2`. They should
   be deleted, not filled in.
 - **1 is a genuinely routable product**: **`VSZ93SH01`**, created 2024,
-  `13x19"x1.5" NBC Shrek Green Vibes Only Palin Canvas`, property `SH SHREK`.
+  `13x19"x1.5" NBC NB/SH Green Vibes Only Palin Canvas`, property `SH NB/SH`.
   It routes to **NBCUniversal, not Disney** — the basis is the item's own
-  property code `SH SHREK` plus the "NBC" in its controlled description, not a
+  property code `SH NB/SH` plus the "NBC" in its controlled description, not a
   guess from the artwork.
 
 ## Superseded: the database-derived chain, and why it was invalidated

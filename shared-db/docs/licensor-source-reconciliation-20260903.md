@@ -40,9 +40,9 @@ Absence in a source is not a delete instruction (#640 §4).
 
 **The dominant finding is not misattribution — it is a level mismatch.** For the Warner
 family, `core.property` is largely populated with **characters**, not properties: 11 of the
-14 `DC` rows (BATMAN, SUPERMAN, HARLEY QUINN, …) match Warner's **character** catalogue, not
-its property catalogue. The same pattern holds for `SW` (CHEWBACCA, DARTH VADER, BB-8) and
-`MV` (THANOS, GROOT, HULK). A reconciliation that treats these as properties will report them
+14 `DC` rows (WB/BM, WB/SM, WB/HQ, …) match Warner's **character** catalogue, not
+its property catalogue. The same pattern holds for `SW` (SW/CB, SW/DV, SW/B8) and
+`MV` (MV/TN, MV/GR, MV/HU). A reconciliation that treats these as properties will report them
 as "missing from the licensor" when the licensor does carry them — one level down.
 
 ---
@@ -80,7 +80,7 @@ Result of that cross-tab (matched source rows → core licensor):
   one portal's output three ways.
 - Warner STARLABS → `WB` WARNER BROS, with `DC` and `HP` as separate `core.licensor` rows.
   Warner's own `plm.wb_franchise` confirms this at franchise level: its 8 franchises are
-  Adult Swim, Cartoon Network, **DC**, Hanna-Barbera, **Harry Potter**, HBO, Looney Tunes,
+  Adult Swim, Cartoon Network, **DC**, Hanna-Barbera, **WB/HP**, HBO, WB/LT,
   Warner Bros. So `DC`/`HP` are Warner franchises in the source and licensors in our data.
   **Superseded 2026-11-01:** that split was wrong; both are properties under Warner Bros ([ruling 6.34](owner-rulings.md)).
 - Paramount Creative Library → `VM` VIACOM MULTI. Clean: **every** Paramount match landed on
@@ -144,7 +144,7 @@ And the other direction — `core.property` rows found in **none** of the four e
 | `SW` STAR WARS | 28 | 1 | 27 |
 | `VM` VIACOM MULTI | 23 | 10 | 13 |
 | `DC` DC | 14 | **0** | 14 |
-| `HP` HARRY POTTER | 12 | **0** | 12 |
+| `HP` WB/HP | 12 | **0** | 12 |
 
 `DC` and `HP` scoring zero against a *property* comparison, while 11 of 14 `DC` rows match
 Warner's *character* catalogue, is the level mismatch in one line.
@@ -160,19 +160,19 @@ All 9 come from Disney OPA; Paramount, NBCU and Warner produced **none**.
 
 The 9 rows — source id, source name, matched `core.property` code and licensor — are
 listed in `u2giants/licensor-source-data` (private). They are not reproduced here. In aggregate: **6** are Marvel,
-**1** Star Wars, and **2** (`Blaze`, `Peanuts`) carry no studio attribution at all.
+**1** Star Wars, and **2** (`VM/BZ`, `Peanuts`) carry no studio attribution at all.
 
 **Two distinct things are in that set and they must not be reported as one number.**
 
 - **6 Marvel rows are the sub-brand split of §1**, not errors. Disney's portal
   legitimately carries Marvel and Star Wars; our data files them under sibling licensors.
-- **2 rows (`Blaze`, `Peanuts`) are NOT a Disney attribution claim at all — see the
+- **2 rows (`VM/BZ`, `Peanuts`) are NOT a Disney attribution claim at all — see the
   correction in §4.1a.** They were reported here as owner decisions in error.
 
-### 4.1a CORRECTION (2026-09-03, owner challenge) — `Blaze` and `Peanuts` are not Disney claims
+### 4.1a CORRECTION (2026-09-03, owner challenge) — `VM/BZ` and `Peanuts` are not Disney claims
 
 The owner questioned whether Disney's OPA portal really lists `Peanuts` and
-"Blaze and the Monster Machines". It does not, and §4.1 above overstated the evidence.
+"VM/BZ and the Monster Machines". It does not, and §4.1 above overstated the evidence.
 
 `plm.opa_property` is a **multi-studio** landing table. Each row's studio is resolved
 separately in `plm.opa_property_studio_resolution`, and most rows have no studio at all:
@@ -188,7 +188,7 @@ separately in `plm.opa_property_studio_resolution`, and most rows have no studio
 
 Checked directly on production:
 
-- `Blaze` — `studio_code` **null**, `resolution_status` **`unresolved`**.
+- `VM/BZ` — `studio_code` **null**, `resolution_status` **`unresolved`**.
 - `Peanuts` — `studio_code` **null**, `resolution_status` **`unresolved`**.
 
 So neither row carries a Disney studio attribution. Calling the whole portal "Disney OPA"
@@ -198,7 +198,7 @@ conflict between Disney and `core.property` for either title, and therefore **no
 decision to make**. Both are withdrawn.
 
 The 6 Marvel rows in the §4.1 table are unaffected — they do carry `studio_code = marvel`,
-`canonical`. `The Mandalorian` has **no studio resolution row at all**, so it is
+`canonical`. `SW/MD` has **no studio resolution row at all**, so it is
 also not a Disney claim; it belongs with the unresolved population, not the sub-brand split.
 
 **Rule this establishes:** a source-system label derived from the modal licensor describes the
@@ -221,23 +221,23 @@ relative to ours, plus the naming noise in §5. It is not a work item.
 Named examples, split by what they appear to be:
 
 *Character-level rows filed as properties (the level mismatch, §0):*
-`BATMAN` `BM` / DC · `SUPERMAN` `SM` / DC · `HARLEY QUINN` `HQ` / DC · `WONDER WOMAN` `WW` / DC ·
-`HERMIONE` `HR` / HP · `DUMBLEDORE` `DD` / HP · `VOLDEMORT` `VT` / HP ·
-`CHEWBACCA` `CB` / SW · `DARTH VADER` `DV` / SW · `BB-8` `B8` / SW ·
-`THANOS` `TN` / MV · `GROOT` `GR` / MV · `HULK` `HU` / MV
+`WB/BM` `BM` / DC · `WB/SM` `SM` / DC · `WB/HQ` `HQ` / DC · `WB/WW` `WW` / DC ·
+`WB/HR` `HR` / HP · `WB/DD` `DD` / HP · `WB/VT` `VT` / HP ·
+`SW/CB` `CB` / SW · `SW/DV` `DV` / SW · `SW/B8` `B8` / SW ·
+`MV/TN` `TN` / MV · `MV/GR` `GR` / MV · `MV/HU` `HU` / MV
 
 *Genuine property-level rows our data has and the extracts do not:*
-`GAME OF THRONES` `GT` / WB · `FRIENDS` `FN` / WB · `SEINFELD` `SN` / WB ·
-`LORD OF THE RINGS` `LR` / WB · `RICK & MORTY` `RK` / WB · `TED LASSO` `TL` / WB ·
-`JURASSIC WORLD/JURASSIC PARK` `JR` / NB · `WICKED PART I` `W1` / NB · `SCARFACE` `SF` / NB ·
-`CURIOUS GEORGE` `CG` / NB · `SPONGEBOB` `SB` / VM · `GARFIELD` `GE` / VM ·
-`NINJA TURTLES GROUP` `NT` / VM (with `DONATELLO` `DN`, `LEONARDO` `EN`, `RAPHAEL` `RA`,
-`MICHAELANGELO` `MA` as separate rows — character level again)
+`WB/GT` `GT` / WB · `FRIENDS` `FN` / WB · `WB/SN` `SN` / WB ·
+`WB/LR` `LR` / WB · `WB/RK` `RK` / WB · `WB/TL` `TL` / WB ·
+`NB/JR` `JR` / NB · `NB/W1` `W1` / NB · `NB/SF` `SF` / NB ·
+`NB/CG` `CG` / NB · `VM/SB` `SB` / VM · `VM/GE` `GE` / VM ·
+`VM/NT` `NT` / VM (with `VM/DN` `DN`, `VM/EN` `EN`, `VM/RA` `RA`,
+`VM/MA` `MA` as separate rows — character level again)
 
 *Confirmed structural gap named in the issue:* `core.property` has **zero** rows with code
-`EX` and zero rows named like Exorcist, while `plm.wb_property` carries **3** Exorcist labels.
-Positive control on the same query shape: `core.property` names like `%batman%` returns **2**,
-so the query can and does return non-empty — the Exorcist zero is a real absence.
+`EX` and zero rows named like WB/EX, while `plm.wb_property` carries **3** WB/EX labels.
+Positive control on the same query shape: `core.property` names like `%WB/BM%` returns **2**,
+so the query can and does return non-empty — the WB/EX zero is a real absence.
 
 ### 4.4 Zero stored resolutions — the whole comparison is unbacked
 
@@ -277,9 +277,9 @@ Named examples are in `u2giants/licensor-source-data` (private).
 ## 6. What I could NOT determine
 
 1. ~~**Whether the 2 genuine disagreements are wrong.**~~ **WITHDRAWN — see §4.1a.** Neither
-   `Blaze` nor `Peanuts` carries a Disney studio attribution; there was no disagreement and no
+   `VM/BZ` nor `Peanuts` carries a Disney studio attribution; there was no disagreement and no
    owner decision.
-2. **Whether the Marvel / Star Wars / DC / Harry Potter licensor split is intended.** (DC and Harry Potter answered 2026-11-01: not licensors, [ruling 6.34](owner-rulings.md).) It is
+2. **Whether the Marvel / Star Wars / DC / WB/HP licensor split is intended.** (DC and WB/HP answered 2026-11-01: not licensors, [ruling 6.34](owner-rulings.md).) It is
    consistent across all 260 core rows, which reads as deliberate, but nothing in the database
    records the intent. Owner decision, and it changes what "correct attribution" even means.
 3. **Anything about fuzzy matches.** Exact-key matching only. Titles that differ by more than

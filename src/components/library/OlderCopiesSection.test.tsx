@@ -101,14 +101,28 @@ describe("Older copies list wording", () => {
 });
 
 describe("Older copies timeout (#1674)", () => {
-  it("names the real wait time when the NAS helper never answers", async () => {
+  it.each([
+    [11, { ok: true, versions: [] }, /No older copies/],
+    [33, { ok: false, error: "Agent stopped before finishing" }, /Agent stopped before finishing/],
+  ] as const)("can read the original search after %i minutes", async (minutes, result, message) => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     admin.isAdmin = true;
-    api.call = vi.fn(async (action: string) => action === "request-snapshot-versions" ? { request_id: "r1" } : { result: null });
+    const readyAt = Date.now() + minutes * 60_000;
+    api.call = vi.fn(async (action: string) => {
+      if (action === "request-snapshot-versions") return { request_id: "r1" };
+      if (action === "get-saved-by") return { versions: [] };
+      return { result: Date.now() >= readyAt ? result : null };
+    });
     render(<OlderCopiesSection assetId="a" relativePath="a/x.psd" fileSize={1} modifiedAt="2020-01-01T00:00:00Z" />);
     fireEvent.click(screen.getByText("Find older copies"));
     await vi.advanceTimersByTimeAsync(95_000);
     await waitFor(() => screen.getByText(/did not answer within 90 seconds/));
+    vi.setSystemTime(readyAt);
+    fireEvent.click(screen.getByText("Check this search again"));
+    await vi.advanceTimersByTimeAsync(2500);
+    await waitFor(() => screen.getByText(message));
+    expect(api.call.mock.calls.filter(([action]) => action === "request-snapshot-versions")).toHaveLength(1);
+    expect(api.call).toHaveBeenCalledWith("get-snapshot-versions-result", { request_id: "r1" });
   });
 });
 

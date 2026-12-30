@@ -535,11 +535,11 @@ This is the centerpiece of the taxonomy screen. Provide a master/detail or expan
 
 ```text
 ▸ Marvel — 34 properties
-    • Avengers
-    • Spider-Man
-    • X-Men
+    • MV/AV
+    • MV/SP
+    • MV/XM
 ▸ Disney — 21 properties
-    • Frozen
+    • DY/FZ
 ```
 
 Each Licensor shows name, status, Property count, divisions/source codes, and source

@@ -8,6 +8,8 @@ on:
   pull_request:
     paths:
       - '**/*.md'
+      - '**/*.csv'
+      - '**/*.txt'
       - '.doc-health.json'
       - '.doc-reachability.json'
   # The Monday run is driven by the first push of the week instead of only a
@@ -32,7 +34,7 @@ permissions:
   contents: read
 
 env:
-  DOC_HEALTH_TOOLKIT_REF: d5991d28b519ab94fde67a969e78146614cc31f1
+  DOC_HEALTH_TOOLKIT_REF: 6efb0c7c60aa8e31d475621c3e2a14399e6bf660
 
 jobs:
   pull-request:
