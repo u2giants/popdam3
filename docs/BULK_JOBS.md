@@ -96,6 +96,21 @@ Evidence: apps/worker/src/auto-tag-new.ts
 
 <!-- kb-decision {"id":"popdam3.auto-tag-new-files-automatic-tagging-check-speed","kind":"incident","scope":"auto-tag-new-files","authority":"application","date":"2026-12-28","status":"settled","source":"docs/BULK_JOBS.md#automatic-tagging-of-new-files","terms":["automatic tagging","get_ai_tag_candidates","new-file tagging check failed"],"bindings":[],"includes":["With no PopDAM file waiting, get_ai_tag_candidates checks every untagged file whose group is already tagged. It is fast only while its two index-only scans stay out of the assets table, so that table is vacuumed about every two thousand dead rows (popcre/shared-db#8648) and the worker makes this read at most once per check. Before, the read took over nine seconds from disk and the check timed out. If it fails again, look at Heap Fetches in its plan first."],"excludes":[],"exception_to":[],"supersedes":[]} -->
 
+## Superseded labels
+
+Once a day the worker works out which design files a newer file has replaced and stores the result for the "Superseded" label (#2748). It is a background check, not a bulk job: it has no lane, no job card and no entry in `BULK_OPERATIONS`.
+
+- **Rule:** `apps/worker/src/superseded-rule.ts`. The business rule it follows is [Superseded design files](https://github.com/popcre/shared-db/blob/main/docs/business-rules/digital-assets-and-file-integrity.md#superseded-design-files).
+- **Run:** `apps/worker/src/handlers/superseded-labels.ts`. It looks every 15 minutes whether a run is due, and also runs once after each worker start. It never runs beside a job or a scan, or between midnight and 5 AM New York time; when it gives way, it begins again at the next look. A run reads all design files, because one new file can change the label of others, and saves only what changed. The first live run took 26 seconds for 123,549 files.
+- **Safety stop:** with more than 1,000 labels stored, a run that would remove more than half of them writes nothing and logs `superseded-labels: nothing written, because most labels would disappear`. It looks again after a day. If the change is right, clear the stored labels with `apply_superseded_changes`; the next run fills them again.
+- **Corrections:** an administrator's "Not superseded" is stored beside the computed result, and the run never changes it.
+- **Log:** `superseded-labels: finished`, with counts only.
+- **Off switch:** `SUPERSEDED_LABEL_ENABLED` ([configuration](configuration.md)) hides the label. The daily run goes on.
+
+Table and functions: [schema](SCHEMA.md#27b-damasset_superseded-2748-owned-by-popcreshared-db).
+
+---
+
 ## Lane System
 
 Jobs in the **same lane** are automatically serialized — the runner will not promote a queued job until the running job in that lane finishes or is stopped.

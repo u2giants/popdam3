@@ -156,6 +156,12 @@ Evidence: apps/worker/src/handlers/ai-tagging-shared.ts
 - `UNIQUE(share, old_path, renamed_at)`; admin-read RLS; written only by the service role. **Never purged** — see `docs/PATH_ATTRIBUTES.md` §8.
 - Functions: `dam.path_as_of(share, path, at)`, `dam.path_candidates(share, asset_id)`, service-role wrapper `public.dam_asset_path_candidates(asset_id)`.
 
+### 2.7b `dam.asset_superseded` (#2748, owned by popcre/shared-db)
+- `asset_id uuid PK` → `assets` (cascade), `computed_reason text NULL` (`name` or `folder`), `newer_asset_id uuid NULL` → `assets` (set null), `computed_at timestamptz NULL`, `correction boolean NULL`, `corrected_by uuid NULL`, `corrected_at timestamptz NULL`
+- The label shows when `coalesce(correction, computed_reason is not null)` is true, so a person's correction always wins.
+- No direct access. Four functions in `public`: `get_superseded_labels(p_asset_ids)` for signed-in users (at most 1,000 files; nothing while `SUPERSEDED_LABEL_ENABLED` is not `true`), `set_superseded_correction(p_asset_id, p_superseded)` for administrators (null removes the correction), and `list_computed_superseded` and `apply_superseded_changes` for the worker (at most 1,000 rows and 500 changes a call).
+- Filled once a day: [Superseded labels](BULK_JOBS.md#superseded-labels).
+
 ### 2.8 processing_queue
 - `id uuid PK`
 - `asset_id uuid FK`
