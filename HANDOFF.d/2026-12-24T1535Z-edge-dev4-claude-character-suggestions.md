@@ -61,7 +61,7 @@ Not started: comparing all confirmed characters with the suggestions.
 ## 5. Root causes and key findings
 
 - A SKU with the wrong property offers the wrong characters, so staff cannot confirm it. The cure is the property code in ColdLion, never an edit in DesignFlow.
-- In DesignFlow, the property DY/MM offers only "DY/MM". DY/MMF (code MMF) offers only "DY/MMF (OPA 361)".
+- In DesignFlow, DY/MM offers only its solo character. DY/MMF offers only Disney OPA Property 361. These codes stand for names and are not display labels.
 - For Marvel, the property follows the style guide of the art on the licensing sheet. This is live in the database function `plm.style_guide_opa_property`.
 - A needs_review mark is often by design: the character is real but is not on the licensing team's approved list.
 - Two SKUs were confirmed with no characters. Their descriptions mention only buildings, so this was not treated as a fault.
@@ -72,7 +72,7 @@ Not started: comparing all confirmed characters with the suggestions.
 1. On Monday, December 28, 2026, read the group chat named in the private comment for anything newer than 9:48 AM EST, December 24. Done when you can say who answered and what.
 2. If the property question on two SKUs is answered, post it on https://github.com/popcre/designflow-data-syncing/issues/371 and thank the person in the chat. Done when the comment is on that issue.
 3. Answer any other question they asked, in that chat. If nobody has answered, tell the owner; send another reminder only if the owner asks for one. Done when no staff question is unanswered.
-4. Read the property code of the SKU under "Promised" in the private comment. If it is now MMF, check that DesignFlow offers "DY/MMF (OPA 361)", then tell the licensing contact in the chat. The code change itself belongs to https://github.com/popcre/shared-db/issues/6208. Done when the message is sent.
+4. Read the property code of the SKU under "Promised" in the private comment. If it is now MMF, check that DesignFlow offers only the exact label shown for Property 361 on Disney’s live OPA site, then tell the licensing contact in the chat. The code change itself belongs to https://github.com/popcre/shared-db/issues/6208. Done when the message is sent.
 5. Check issue 836 for the scheduled report first. If it is missing, count statuses with the query in section 8 and compare `confirmed_picks` with `suggested_picks` for every confirmed SKU: exact matches, names added, names removed, separately for "suggested" and "needs_review". Count properties with one fixed answer separately. Done when totals, with no SKUs, are on issue 836.
 6. Look for the miss that matters: an unflagged SKU where a person added a main character. If names recur, send them to the licensing team as one short yes or no list. Done when each such name is listed, or there are none.
 7. Find out why 57 licensed SKUs have no suggestion. Start with the queue function that [character-prefill.ts](https://github.com/u2giants/popdam3/blob/main/apps/worker/src/handlers/character-prefill.ts) calls, and whether those SKUs have a picture in PopDAM. Done when each has a stated reason. Fix only a real fault.

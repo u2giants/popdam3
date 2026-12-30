@@ -61,11 +61,13 @@ Both showed up in "DY/WP clock" results and were labelled must-find in the searc
 
 ## 5. Current state (verified 2026-11-25, read-only)
 
+Codes in this plan stand for names, even inside quotes (owner ruling 6.51). Never use them literally as Property names, tags, description text or search terms. Resolve each licensor/Property code pair to its stored name in the database for Q1–Q3. Get the exact tag and search phrases from this plan's private original in `u2giants/licensor-source-data/public-repo-originals/`. Stop if any value cannot be verified.
+
 Queries; run them through the Supabase Management API read-only endpoint (§12):
 - **Q1, test-set labels.** Read the case with `c->>'id' = 'mng-003'` from `jsonb_array_elements(value->'cases')` of `admin_config` key `SEARCH_EVAL_SET_V1`. List the `dam.must_find` and `dam.irrelevant` IDs, joined to `style_groups.property_name`.
   Result: 8 `must_find`, all "DY/WP"; 5 `irrelevant`, which include the NB/SH clock ("NB/SH") and the DY/PN pencil cup ("DY/PN").
 - **Q2, the NB/SH clock.** Use the `irrelevant` group with property "NB/SH". Result: no DY/WP text in any description, and zero active DY/WP tags.
-- **Q3, the DY/PN pencil cup.** Use the `irrelevant` group with property "DY/PN". It has 10 live files and 4 active `asset_tags` rows with `tag = 'DY/WP'` and `source = 'ai'`:
+- **Q3, the DY/PN pencil cup.** Use the `irrelevant` group with property "DY/PN". It has 10 live files and 4 active `asset_tags` rows with the exact DY/WP tag from the private original and `source = 'ai'`:
   - one on the **cover** file, with model `z-ai/glm-5.3-flash`; that file's `ai_description` also mentions DY/WP;
   - three on other files, with `model` null, which marks legacy group-propagated tags (one of those files was last tagged by `qwen/qwen3-vl-32b-instruct`).
   No file is linked to a DY/WP character in `asset_characters`. None of the group-level descriptions mention DY/WP.
@@ -99,7 +101,7 @@ Open: whether to correct the cover's `ai_description` text. Do it only if the ap
 **Step 2. Correct the data.** `lead-only`: production data.
 - For each file where DY/WP is **not** depicted, use the app's tag review (the scoped tag section on the file's detail panel, which calls `review-scoped-tag` or `remove-scoped-tag`) to reject or remove the "DY/WP" tag.
 - If the cover's AI description wrongly names DY/WP and the app has a description edit, correct it; otherwise record it (§8).
-- Gate: re-run Q3. There are zero active "DY/WP" tags on the files judged not-dywp, and the rejected tags show as rejected in the file panel.
+- Gate: re-run Q3 on the same group. The cover must still have the active DY/WP tag. Verify that all three other files have no active copy and show the rejection in the file panel.
 - Stop-and-ask trigger: the tag-review UI is not available to the signed-in role. Then use an admin session; never use SQL.
 
 **Step 3. Live proof.** `lead-only`.
