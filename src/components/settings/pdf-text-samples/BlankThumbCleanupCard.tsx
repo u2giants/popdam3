@@ -16,7 +16,7 @@ export function BlankThumbCleanupCard() {
     queryFn: () => call<{ ok: boolean; cleanup: Record<string, unknown> | null }>("get-blank-thumb-cleanup-status"),
     refetchInterval: (query) => {
       const c = query.state.data?.cleanup as Record<string, unknown> | null;
-      return (c?.status === "scanning" || c?.status === "claimed") ? 3000 : 15000;
+      return (c?.status === "pending" || c?.status === "claimed") ? 3000 : 15000;
     },
   });
 
@@ -36,15 +36,19 @@ export function BlankThumbCleanupCard() {
   const processed = (cleanup?.processed as number) ?? 0;
   const cleaned = (cleanup?.cleaned as number) ?? 0;
   const percent = total > 0 ? Math.min(100, Math.round((processed / total) * 100)) : 0;
-  const isRunning = status === "scanning" || status === "claimed";
+  const isRunning = status === "pending" || status === "claimed";
+  const failed = status === "error" || status === "cancelled";
 
   const statusBadge = (() => {
     switch (status) {
-      case "scanning":
+      case "pending":
       case "claimed":
         return <Badge className="bg-blue-100 text-blue-800 gap-1"><Loader2 className="h-3 w-3 animate-spin" /> Scanning</Badge>;
       case "completed":
         return <Badge className="bg-green-100 text-green-800 gap-1"><CheckCircle2 className="h-3 w-3" /> Completed</Badge>;
+      case "error":
+      case "cancelled":
+        return <Badge variant="destructive">Stopped</Badge>;
       default:
         return <Badge variant="outline" className="text-muted-foreground">Idle</Badge>;
     }
@@ -62,7 +66,7 @@ export function BlankThumbCleanupCard() {
             {statusBadge}
           </div>
           <div className="flex items-center gap-2">
-            {(status === "completed") && (
+            {(status === "completed" || failed) && (
               <Button size="sm" variant="outline" onClick={() => triggerMutation.mutate()} disabled={triggerMutation.isPending}>
                 {triggerMutation.isPending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="mr-1.5 h-3.5 w-3.5" />}
                 Re-run
@@ -88,6 +92,7 @@ export function BlankThumbCleanupCard() {
               <span>{isRunning ? `${percent}%` : status === "completed" ? "Done" : ""}</span>
             </div>
             {isRunning && <Progress value={percent} className="h-2" />}
+            {failed && <p className="text-xs text-destructive">{String(cleanup.error ?? "The scan stopped.")}</p>}
           </div>
         )}
       </CardContent>
