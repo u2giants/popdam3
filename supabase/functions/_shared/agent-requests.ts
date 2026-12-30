@@ -133,13 +133,17 @@ export async function finish(
  * The request of this kind the agent works on now, or null. For an agent that does
  * not send the request's id; it holds at most one of a kind.
  */
-export async function heldBy(db: Db, agent: { id: string }, kind: string): Promise<AgentRequest | null> {
+export async function heldBy(
+  db: Db,
+  agent: { id: string },
+  kind: string,
+): Promise<AgentRequest & { progress: Record<string, unknown> | null } | null> {
   return rowOrThrow(
-    await db.from("agent_requests").select("id, kind, payload, tries")
+    await db.from("agent_requests").select("id, kind, payload, tries, progress")
       .eq("kind", kind).eq("status", "taken").eq("taken_by", agent.id)
       .order("taken_at", { ascending: false }).limit(1).maybeSingle(),
     `the ${kind} request of the agent`,
-  ) as AgentRequest | null;
+  ) as Awaited<ReturnType<typeof heldBy>>;
 }
 
 export interface AgentRequestStatus {
@@ -174,6 +178,24 @@ export async function current(db: Db, kind: string): Promise<AgentRequestStatus 
     return stopped ? { ...request, status: "waiting", taken_by: null, taken_at: null } : request;
   }
   return rowOrThrow(await requests().order("created_at", { ascending: false }).limit(1).maybeSingle(), what) as AgentRequestStatus | null;
+}
+
+const SCAN_STATUS = { waiting: "pending", taken: "claimed", done: "completed", failed: "error", cancelled: "cancelled" };
+
+/** A request in the form the scan screens read: its figures next to one status word. */
+export function asScan(request: AgentRequestStatus | null): Record<string, unknown> | null {
+  if (!request) return null;
+  return {
+    ...request.payload,
+    ...request.progress,
+    ...request.result,
+    status: SCAN_STATUS[request.status],
+    request_id: request.id,
+    requested_at: request.created_at,
+    claimed_at: request.taken_at,
+    completed_at: request.finished_at,
+    error: request.error,
+  };
 }
 
 /** One request by its id, or null. For who asked it and waits for the answer. */

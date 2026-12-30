@@ -325,8 +325,6 @@ const HEARTBEAT_CONFIG_KEYS_WINDOWS = [
   // The six AI provider keys are NOT admin_config keys: they come only from the
   // central sealed store (core.ai_app_provider_key) — see loadCentralPopdamKeys.
   "OPENAI_ROUTE",
-  "COMPAT_AUDIT_REQUEST", // windows-only: OCR runs on Windows agent to avoid NAS CPU load
-  "COMPAT_AUDIT_PREVIEW_REQUEST",
 ];
 
 function getConfigKeysForAgent(agentType: string): string[] {
@@ -754,33 +752,6 @@ async function handleHeartbeat(
     }
   }
 
-  // ── Compat audit claim/dispatch ──
-  // Only dispatched to Windows render agents — OCR via Tesseract would spike CPU on Synology NAS.
-  let compatAuditCommand: Record<string, unknown> = {};
-  if (agentType === "windows-render" && !commandDeferral) {
-    const auditReq = configMap.COMPAT_AUDIT_REQUEST as Record<string, unknown> | undefined;
-    if (auditReq && auditReq.status === "pending") {
-      const nowIso = new Date().toISOString();
-      const claimedReq: Record<string, unknown> = {
-        ...auditReq,
-        status: "processing",
-        claimed_by_agent_id: agentId,
-        claimed_at: nowIso,
-      };
-      if (await claim("COMPAT_AUDIT_REQUEST", claimedReq)) compatAuditCommand = { audit_compat_thumbnails: true };
-    } else {
-      // Preview scan (all batches, no clearing — reports which would be flagged so user can confirm)
-      const previewReq = configMap.COMPAT_AUDIT_PREVIEW_REQUEST as Record<string, unknown> | undefined;
-      const previewStale = previewReq?.status === "processing" && previewReq?.claimed_at &&
-        (Date.now() - new Date(previewReq.claimed_at as string).getTime()) > 5 * 60 * 1000;
-      if (previewReq && (previewReq.status === "pending" || previewStale)) {
-        const nowIso = new Date().toISOString();
-        const claimedPreview = { ...previewReq, status: "processing", claimed_by_agent_id: agentId, claimed_at: nowIso };
-        if (await claim("COMPAT_AUDIT_PREVIEW_REQUEST", claimedPreview)) compatAuditCommand = { audit_compat_preview: true };
-      }
-    }
-  }
-
   // ── AI Sentinel Scan claim/dispatch ──
   let aiSentinelScanCommand: Record<string, unknown> = {};
   if (agentType === "bridge") {
@@ -961,7 +932,6 @@ async function handleHeartbeat(
         return crawlReq.status === "pending" || (crawlReq.status === "claimed" && crawlReq.claimed_by === agentId);
       })(),
       ...listCommands,
-      ...compatAuditCommand,
       ...aiSentinelScanCommand,
       ...blankThumbCleanupCommand,
       // PDF backfill: prefer the Windows render agent (keeps all text-extraction CPU off
@@ -4421,8 +4391,13 @@ async function handlePdfTextSampleProgress(
 
 const COMPAT_AUDIT_BATCH_SIZE = 200;
 
-async function handleGetCompatAuditBatch(body: Record<string, unknown>) {
+async function handleGetCompatAuditBatch(body: Record<string, unknown>, agentId: string) {
   const db = serviceClient();
+  // The full audit gives no other sign of life than asking for its next files.
+  for (const kind of ["COMPAT_AUDIT", "COMPAT_AUDIT_PREVIEW"]) {
+    const request = await heldBy(db, { id: agentId }, kind);
+    if (request) await progress(db, request, { id: agentId });
+  }
   // Prefer keyset cursor (after_id) — O(1) with PK index, no timeout at large offsets.
   // Legacy offset still accepted for backward compat with older agent versions.
   const afterId = optionalString(body, "after_id");
@@ -4479,81 +4454,52 @@ async function handleClearCompatThumbnails(body: Record<string, unknown>) {
 }
 
 // ── Route: update-compat-audit-preview ───────────────────────────────
-// Called by bridge-agent and windows-agent after each batch during a preview scan.
+// Called by the Windows agent after each batch during a preview scan.
 // The body's `flagged` holds only the assets flagged since the previous write;
 // they are appended to the stored list (merged by asset id, so repeats are harmless).
 
-async function handleUpdateCompatAuditPreview(body: Record<string, unknown>) {
-  const db = serviceClient();
-  const scanned = optionalNumber(body, "scanned") ?? 0;
-  const flagged = (body.flagged as Array<Record<string, unknown>>) ?? [];
-  const nowIso = new Date().toISOString();
+async function savePreviewProgress(db: ReturnType<typeof serviceClient>, body: Record<string, unknown>, agentId: string) {
+  const request = await heldBy(db, { id: agentId }, "COMPAT_AUDIT_PREVIEW");
+  if (!request) return null;
+  const figures = {
+    scanned: optionalNumber(body, "scanned") ?? 0,
+    flagged: mergeCompatAuditFlagged(request.progress?.flagged, body.flagged),
+  };
+  await progress(db, request, { id: agentId }, figures);
+  return { request, figures };
+}
 
-  const current = await readRequest(db, "COMPAT_AUDIT_PREVIEW_REQUEST");
-  if (!current) return json({ ok: true, ignored: true });
-
-  await saveRequest(db, "COMPAT_AUDIT_PREVIEW_REQUEST", {
-    ...current,
-    status: "scanning",
-    scanned,
-    flagged: mergeCompatAuditFlagged(current.flagged, flagged),
-  });
-
-  return json({ ok: true });
+async function handleUpdateCompatAuditPreview(body: Record<string, unknown>, agentId: string) {
+  const saved = await savePreviewProgress(serviceClient(), body, agentId);
+  return json(saved ? { ok: true } : { ok: true, ignored: true });
 }
 
 // ── Route: complete-compat-audit-preview ─────────────────────────────
-// Called by bridge-agent and windows-agent when the full preview scan finishes.
-// Appends any flagged assets not yet delivered (merged by id) so the admin UI
-// can display the complete list before the user commits to the destructive full audit.
+// Called when the full preview scan finishes. Appends any flagged assets not yet
+// delivered, so the admin UI can display the complete list before the user commits
+// to the destructive full audit. A failed scan keeps what it found in its progress.
 
-async function handleCompleteCompatAuditPreview(body: Record<string, unknown>) {
+async function handleCompleteCompatAuditPreview(body: Record<string, unknown>, agentId: string) {
   const db = serviceClient();
-  const scanned = optionalNumber(body, "scanned") ?? 0;
-  const flagged = (body.flagged as Array<Record<string, unknown>>) ?? [];
-  const errorMsg = optionalString(body, "error") ?? null;
-  const nowIso = new Date().toISOString();
-
-  const current = await readRequest(db, "COMPAT_AUDIT_PREVIEW_REQUEST");
-  if (!current) return json({ ok: true, ignored: true });
-
-  const updated: Record<string, unknown> = {
-    ...current,
-    status: errorMsg ? "error" : "completed",
-    completed_at: nowIso,
-    scanned,
-    flagged: mergeCompatAuditFlagged(current.flagged, flagged),
-  };
-  if (errorMsg) updated.error = errorMsg.slice(0, 500);
-
-  await saveRequest(db, "COMPAT_AUDIT_PREVIEW_REQUEST", updated);
-
+  const saved = await savePreviewProgress(db, body, agentId);
+  if (!saved) return json({ ok: true, ignored: true });
+  const error = optionalString(body, "error");
+  await finish(db, saved.request, { id: agentId }, error ? { error: error.slice(0, 500) } : { result: saved.figures });
   return json({ ok: true });
 }
 
 // ── Route: complete-compat-audit ─────────────────────────────────────
-// Called by bridge-agent when the audit loop finishes.
+// Called when the audit loop finishes.
 
-async function handleCompleteCompatAudit(body: Record<string, unknown>) {
+async function handleCompleteCompatAudit(body: Record<string, unknown>, agentId: string) {
   const db = serviceClient();
-  const cleared = optionalNumber(body, "cleared") ?? 0;
-  const scanned = optionalNumber(body, "scanned") ?? 0;
-  const errorMsg = optionalString(body, "error") ?? null;
-  const nowIso = new Date().toISOString();
-
-  const current = await readRequest(db, "COMPAT_AUDIT_REQUEST");
-  if (!current) return json({ ok: true, ignored: true });
-
-  const updated: Record<string, unknown> = {
-    ...current,
-    status: errorMsg ? "error" : "completed",
-    completed_at: nowIso,
-    result: { scanned, cleared },
-  };
-  if (errorMsg) updated.error = errorMsg.slice(0, 500);
-
-  await saveRequest(db, "COMPAT_AUDIT_REQUEST", updated);
-
+  const request = await heldBy(db, { id: agentId }, "COMPAT_AUDIT");
+  if (!request) return json({ ok: true, ignored: true });
+  const figures = { scanned: optionalNumber(body, "scanned") ?? 0, cleared: optionalNumber(body, "cleared") ?? 0 };
+  const error = optionalString(body, "error");
+  // What a failed audit already cleared stays visible in its progress.
+  if (error) await progress(db, request, { id: agentId }, figures);
+  await finish(db, request, { id: agentId }, error ? { error: error.slice(0, 500) } : { result: figures });
   return json({ ok: true });
 }
 
@@ -4946,15 +4892,15 @@ corsServe(async (req: Request) => {
       case "pdf-text-sample-progress":
         return await handlePdfTextSampleProgress(body, agentId);
       case "get-compat-audit-batch":
-        return await handleGetCompatAuditBatch(body);
+        return await handleGetCompatAuditBatch(body, agentId);
       case "clear-compat-thumbnails":
         return await handleClearCompatThumbnails(body);
       case "complete-compat-audit":
-        return await handleCompleteCompatAudit(body);
+        return await handleCompleteCompatAudit(body, agentId);
       case "update-compat-audit-preview":
-        return await handleUpdateCompatAuditPreview(body);
+        return await handleUpdateCompatAuditPreview(body, agentId);
       case "complete-compat-audit-preview":
-        return await handleCompleteCompatAuditPreview(body);
+        return await handleCompleteCompatAuditPreview(body, agentId);
       case "load-ai-ignore-list": {
         const db = serviceClient();
         const { data, error } = await db

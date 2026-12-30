@@ -12,7 +12,11 @@ const AGENT_TYPES: Record<string, string[]> = {
   SNAPSHOT_VERSIONS: ["bridge"],
   DIR_BROWSE: ["bridge"],
   PATH_TEST: ["bridge"],
+  COMPAT_AUDIT: ["windows-render"],
+  COMPAT_AUDIT_PREVIEW: ["windows-render"],
 };
+/** Kinds that allow one open request at a time. */
+const SINGLE_OPEN = ["COMPAT_AUDIT", "COMPAT_AUDIT_PREVIEW"];
 const LEASE_MS = 600_000;
 const MAX_TRIES = 3;
 
@@ -28,6 +32,8 @@ export function agentRequestRpcs(rows: (table: string) => Row[]): Record<string,
   return {
     enqueue_agent_request: (a) => {
       if (!AGENT_TYPES[a.p_kind as string]) throw new Error(`unknown agent request kind ${a.p_kind}`);
+      const open = SINGLE_OPEN.includes(a.p_kind as string) && requests().find((r) => r.kind === a.p_kind && !r.finished_at);
+      if (open) return [{ request_id: open.id, created: false }];
       const id = randomUUID();
       requests().push({
         id,

@@ -350,8 +350,6 @@ describe("heartbeat", () => {
       ["SCAN_REQUEST", "bridge", { status: "pending", request_id: "scan-1" }, "update", "force_scan"],
       ["AI_SENTINEL_SCAN_REQUEST", "bridge", { status: "scanning", batch: [{ id: "a" }] }, "upsert", "trigger_ai_sentinel_scan"],
       ["BLANK_THUMB_CLEANUP_REQUEST", "bridge", { status: "scanning", batch: [{ id: "a" }] }, "upsert", "trigger_blank_thumb_cleanup"],
-      ["COMPAT_AUDIT_REQUEST", "windows-render", { status: "pending" }, "upsert", "audit_compat_thumbnails"],
-      ["COMPAT_AUDIT_PREVIEW_REQUEST", "windows-render", { status: "pending" }, "upsert", "audit_compat_preview"],
       ["AGENT_UPDATE_REQUEST", "bridge", { action: "check", requested_at: new Date().toISOString() }, "delete", "check_update"],
     ] as const,
   )("delivers %s at the next check-in when its claim could not be saved", async (key, agentType, value, op, command) => {
@@ -498,17 +496,11 @@ describe("other reports", () => {
   it.each(
     [
       ["get-latest-build", {}, "select", "WINDOWS_LATEST_BUILD"],
-      ["complete-compat-audit", {}, "upsert", "COMPAT_AUDIT_REQUEST"],
-      ["update-compat-audit-preview", {}, "select", "COMPAT_AUDIT_PREVIEW_REQUEST"],
-      ["complete-compat-audit-preview", {}, "upsert", "COMPAT_AUDIT_PREVIEW_REQUEST"],
       ["clear-checkpoint", {}, "delete", "SCAN_CHECKPOINT"],
       ["claim-style-guide-pdf-text", {}, "select", "PDF_BACKFILL"],
     ] as const,
   )("%s reports a database failure", async (action, body, op, key) => {
-    const db = database(
-      { admin_config: ["COMPAT_AUDIT_REQUEST", "COMPAT_AUDIT_PREVIEW_REQUEST"].map((name) => ({ key: name, value: { status: "processing" } })) },
-      "windows-render",
-    ).fail(op, "admin_config", key);
+    const db = database({}, "windows-render").fail(op, "admin_config", key);
     expect((await call(action, body)).status).toBe(500);
     db.recover();
     expect((await call(action, body)).status).toBe(200);

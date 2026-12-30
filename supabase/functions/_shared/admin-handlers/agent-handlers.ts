@@ -10,6 +10,7 @@ import { err, formatPostgrestError, json, optionalString, requireString, service
 import type { Json, TypedClient } from "../typed-client.ts";
 import { redactAdminConfigValues } from "../admin-config-secret.ts";
 import { agentRecordFailure, changeAgentRecord, changeAllAgentRecords } from "../agent-metadata.ts";
+import { asScan, current, enqueue } from "../agent-requests.ts";
 import { okOrThrow, rowOrThrow } from "../db-result.ts";
 import { generatePairingCode } from "../pairing-code.ts";
 import { shouldFlagWindowsRenderers } from "../agent-update-scope.ts";
@@ -1109,68 +1110,26 @@ export async function handleRequeueBrokenThumbnails() {
 }
 
 // ── trigger-compat-audit ─────────────────────────────────────────────────────
-// Sets COMPAT_AUDIT_REQUEST so the next bridge-agent heartbeat picks it up.
-// The agent reads every AI source file with a thumbnail and clears any that
-// contain the Illustrator /CompatibilityAlert form (no PDF compat saves).
+// The Windows agent looks at the thumbnail of every AI file and clears the ones
+// that show Illustrator's "no PDF compatibility" page.
 
 export async function handleTriggerCompatAudit() {
-  const db = serviceClient();
-  const requestId = crypto.randomUUID();
-  const now = new Date().toISOString();
-
-  const { error } = await db.from("admin_config").upsert({
-    key: "COMPAT_AUDIT_REQUEST",
-    value: {
-      request_id: requestId,
-      status: "pending",
-      requested_at: now,
-    },
-    updated_at: now,
-  });
-
-  if (error) return err(error.message, 500);
-
-  return json({ ok: true, request_id: requestId });
+  const { id } = await enqueue(serviceClient(), "COMPAT_AUDIT", {});
+  return json({ ok: true, request_id: id });
 }
 
 // ── trigger-compat-audit-preview ──────────────────────────────────────────────
-// Sets COMPAT_AUDIT_PREVIEW_REQUEST so the bridge agent scans the first batch
-// and reports back which assets are flagged — without clearing anything.
+// The same scan, which only reports what it finds and clears nothing.
 
 export async function handleTriggerCompatAuditPreview() {
-  const db = serviceClient();
-  const requestId = crypto.randomUUID();
-  const now = new Date().toISOString();
-
-  const { error } = await db.from("admin_config").upsert({
-    key: "COMPAT_AUDIT_PREVIEW_REQUEST",
-    value: {
-      request_id: requestId,
-      status: "pending",
-      requested_at: now,
-    },
-    updated_at: now,
-  });
-
-  if (error) return err(error.message, 500);
-  return json({ ok: true, request_id: requestId });
+  const { id } = await enqueue(serviceClient(), "COMPAT_AUDIT_PREVIEW", {});
+  return json({ ok: true, request_id: id });
 }
 
 // ── get-compat-audit-preview-result ───────────────────────────────────────────
-// Returns the current COMPAT_AUDIT_PREVIEW_REQUEST value (status + flagged list).
 
 export async function handleGetCompatAuditPreviewResult() {
-  const db = serviceClient();
-  const data = rowOrThrow(
-    await db
-      .from("admin_config")
-      .select("value")
-      .eq("key", "COMPAT_AUDIT_PREVIEW_REQUEST")
-      .maybeSingle(),
-    "the audit preview",
-  );
-
-  return json({ ok: true, preview: data?.value ?? null });
+  return json({ ok: true, preview: asScan(await current(serviceClient(), "COMPAT_AUDIT_PREVIEW")) });
 }
 
 // ── doctor ──────────────────────────────────────────────────────────
