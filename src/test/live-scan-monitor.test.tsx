@@ -10,7 +10,7 @@ vi.mock("@/integrations/supabase/client", () => {
   return {
     supabase: {
       from: () => ({
-        select: () => ({ in: async () => ({ data: [{ key: "SCAN_PROGRESS", value: h.progress }], error: null }) }),
+        select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { value: h.progress }, error: null }) }) }),
       }),
       channel: () => channel,
       removeChannel: vi.fn().mockResolvedValue("ok"),
