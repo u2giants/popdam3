@@ -11,7 +11,7 @@ import { handleReportTiffScan } from "../agent-handlers/tiff.ts";
 import { requireBridgeLatest } from "../bridge-version.ts";
 import { getCachedConfig } from "../metadata-derivation.ts";
 import { lookupSavedBy } from "../saved-by.ts";
-import { getVersionsResult, requestSnapshotVersions } from "../snapshot-requests.ts";
+import { getSnapshotResult, requestSnapshotVersions } from "../snapshot-requests.ts";
 import { handleDeleteAiPdfDuplicates } from "./ai-duplicate-handlers.ts";
 import {
   handleGetAiSentinelStatus,
@@ -56,9 +56,9 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("a failed read or write is reported", () => {
   const cases: Array<[string, "select" | "upsert" | "delete", string, () => Promise<Response | null>]> = [
-    ["blank thumbnail status", "select", "admin_config", () => handleGetBlankThumbCleanupStatus()],
+    ["blank thumbnail status", "select", "agent_requests", () => handleGetBlankThumbCleanupStatus()],
     ["blank thumbnail start", "select", "assets", () => handleTriggerBlankThumbCleanup()],
-    ["blank thumbnail start, saving", "upsert", "admin_config", () => handleTriggerBlankThumbCleanup()],
+    ["blank thumbnail start, saving", "rpc", "enqueue_agent_request", () => handleTriggerBlankThumbCleanup()],
     ["sentinel scan start, saving", "rpc", "enqueue_agent_request", () => handleTriggerAiSentinelScan({})],
     ["sentinel scan start, bridge", "select", "agent_registrations", () => handleTriggerAiSentinelScan({})],
     ["untagged count", "select", "assets", () => handleCountUntaggedAssets()],
@@ -257,6 +257,6 @@ describe("shared lookups", () => {
     await expect(lookupSavedBy(db.client, { asset_id: ASSET_ID }, { token: null, syncEmails: [] })).rejects.toThrow("Could not read the file");
     db.recover();
     db.fail("select", "agent_requests");
-    await expect(getVersionsResult(db.client, { request_id: "r" })).rejects.toThrow("Could not read the SNAPSHOT_VERSIONS request");
+    await expect(getSnapshotResult(db.client, "SNAPSHOT_VERSIONS", { request_id: "r" })).rejects.toThrow("Could not read the SNAPSHOT_VERSIONS request");
   });
 });
