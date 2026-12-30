@@ -13162,6 +13162,15 @@ export type Database = {
           source_system: string
         }[]
       }
+      load_pdf_answers: {
+        Args: { p_rows: Json; p_run: string }
+        Returns: {
+          app: string
+          file_id: string
+          summary_result: string
+          type_result: string
+        }[]
+      }
       mark_dam_search_embedding_error: {
         Args: {
           p_category?: string
@@ -13935,6 +13944,10 @@ export type Database = {
           p_related_run_id?: string
         }
         Returns: Json
+      }
+      undo_pdf_answers: {
+        Args: { p_file_ids?: string[]; p_limit?: number; p_run: string }
+        Returns: number
       }
       update_bulk_operation: {
         Args: {
