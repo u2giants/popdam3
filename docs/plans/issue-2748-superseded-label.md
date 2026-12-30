@@ -1,5 +1,5 @@
 ---
-summary: "Issue 2748 plan: show a Superseded label on design files that a newer file has replaced. Rule, table, daily check, three screens, off switch, undo. Read its STATUS first."
+summary: "Issue 2748 plan: a Superseded label on design files that a newer file has replaced. Rule, table, daily check, screens, undo. Read its STATUS first."
 kind: plan
 status: open
 read-when: Implementing issue 2748, or changing how PopDAM labels files as Discontinued or Superseded
