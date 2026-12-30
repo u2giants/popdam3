@@ -13043,6 +13043,7 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
+      get_sku_human_description: { Args: { p_sku: string }; Returns: string }
       get_style_guide_deterministic_tag_batch: {
         Args: { p_after_id?: string; p_limit?: number; p_rebuild?: boolean }
         Returns: {
