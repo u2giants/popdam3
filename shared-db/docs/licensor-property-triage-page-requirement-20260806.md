@@ -240,7 +240,7 @@ cleanly (an empty queue is a normal state, not a blank screen).
 | Queue | What is in it | Why it needs a human |
 |---|---|---|
 | **1. Unparented properties** | Properties that arrived with no licensor. Expect ~111, of which ~51 active, pending the live re-count (§1.2). | Only a human reading the description and the items can say who owns it. |
-| **2. Parent looks wrong** | Properties whose stated parent disagrees with the evidence — the known Harry Potter and NASA products filed under DISNEY, plus anything the importer quarantined as a disagreement. | The feed and the curated value both claim to be right. |
+| **2. Parent looks wrong** | Properties whose stated parent disagrees with the evidence — the known WB/HP and NASA products filed under DISNEY, plus anything the importer quarantined as a disagreement. | The feed and the curated value both claim to be right. |
 | **3. Code collisions across licensors** | Property codes that exist under more than one licensor. See §5 — this is the queue that makes code-only matching provably unsafe. | Two rows with the same code are two different things and must stay two different things. |
 | **4. Inactive rows** | Properties (and licensors) marked inactive in DesignFlow, now ingested rather than dropped. Note `is_active` on licensors is measurably meaningless: **499 of 503 edges point at a licensor that is not `is_active`** (`docs/dflow-parent-logic-and-curation-home-20260803.md:127`). | Albert decides whether inactive means retired, or just neglected. Mostly the latter. |
 | **5. Childless licensors** | Licensors with no properties under them. Expect ~43 (82 total minus 39 actually used as a parent). | Some are real but unused; some are duplicates of a licensor that *does* have children. |
@@ -329,7 +329,7 @@ the only role that can write at all.
 **Albert's ruling, recorded as settled:**
 
 > **A property's CODE is meaningless on its own. The DESCRIPTION decides the licensor.**
-> *"A CC described as Coco is Disney; a CC described as Coca Cola is Coca Cola."*
+> *"A CC described as DY/CC is Disney; a CC described as Coca Cola is Coca Cola."*
 
 This is not a preference about screen layout. It is a statement about what the data means, and it
 drives the whole design:
@@ -340,7 +340,7 @@ drives the whole design:
 2. **Therefore the triage screen leads with the description**, and the description must be visible
    before any action can be taken. It is not behind a hover, a tooltip, or an expand chevron.
 3. **Therefore the screen must never ask "which licensor does CC belong to?"** — a question with no
-   correct answer. It asks *"which licensor does **Coco** belong to?"*, showing the description, the
+   correct answer. It asks *"which licensor does **DY/CC** belong to?"*, showing the description, the
    items, and the style guide.
 4. **Therefore any suggestion the screen offers is ranked by descriptive and item evidence**, and
    labelled as a suggestion. A code match may be *displayed* as one weak signal among several. It

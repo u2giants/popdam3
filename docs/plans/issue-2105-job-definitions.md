@@ -1,7 +1,7 @@
 ---
 summary: "Issue 2105 plan, architecture review rank 2 of 8. One definition per background job, and repair the dead backfill button. Read its STATUS first."
 kind: plan
-status: open
+status: done
 read-when: Implementing issue 2105, or changing the code its section 5 names
 ---
 
@@ -26,12 +26,12 @@ A fresh session starts at the first open row.
 | 3 | Build the shared table | ✅ live | lead-only | #2457, 8:57 AM EST, December 25, 2026 |
 | 4 | Use the table in the worker | ✅ live | lead-only | #2464, 9:46 AM EST, December 25, 2026 |
 | 5 | Use the same resume rule in the browser | ✅ live | helper-ok | #2464, `resume-positions.json` |
-| 6 | Rewrite the guide | ✅ merged | helper-ok | #2464; the unused server action goes after the live proof |
-| 7 | Prove it live | ⛔ waiting for approval | lead-only | request and counts are on the issue |
+| 6 | Rewrite the guide | ✅ done | helper-ok | #2464; the unused server action is removed after the live proof |
+| 7 | Prove it live | ✅ done | lead-only | December 30, 2026: first press 4 files (23 to 19), second press 0, "Reconcile Stats" completed; counts are on the issue |
 
 Added in step 2, agreed by the coordinator (#2466): five of the six jobs that never continued after an interruption now do, and "Reprocess Metadata" adds up its counts. `cleanup-mega-group-tags` keeps starting over, because it deletes tags.
 
-- [ ] live proof
+- [x] live proof
 
 ## 1. The goal
 
@@ -212,11 +212,11 @@ N/A: the jobs read PopDAM's own records and fixed job names. An unknown job name
 
 **Done when:**
 
-- [ ] The "Backfill SKU Names" button finishes and reports true counts.
-- [ ] A test fails when any job lacks a handler, a name, a counter rule or a resume rule.
-- [ ] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
-- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
-- [ ] This STATUS table and any guide the change makes stale are updated.
+- [x] The "Backfill SKU Names" button finishes and reports true counts.
+- [x] A test fails when any job lacks a handler, a name, a counter rule or a resume rule.
+- [x] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
+- [x] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
+- [x] This STATUS table and any guide the change makes stale are updated.
 
 **Risks:** A wrong conflict or resume rule could let two jobs write the same rows or stop one resuming. The comparison with today's lists in step 3 exists to catch that.
 

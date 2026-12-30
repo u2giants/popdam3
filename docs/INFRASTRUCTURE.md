@@ -219,7 +219,7 @@ All run on Supabase Edge Runtime (Deno). The complete list is in [architecture.m
 - `tag-propagation-handlers.ts` — group metadata refresh, including the old `bulk-propagate-group-tags` and `sync-group-tags` names
 - `erp-handlers.ts` — apply-erp-enrichment
 - `erp-browse-handlers.ts` — erp-enrichment-stats, erp-review-queue, erp-review-action, erp-items-browse
-- `metadata-handlers.ts` — reprocess-asset-metadata, backfill-sku-names
+- `metadata-handlers.ts` — reprocess-asset-metadata
 - `purge-handlers.ts` — purge-old-assets
 - `install-bundle-handler.ts` — generate-install-bundle
 - `tiff-handlers.ts` — TIFF scan and optimization

@@ -17,9 +17,9 @@ Evidence: docs/decisions/2026-08-06-feed-does-not-drop-records.md
 
 ## Decision
 
-Ingest feeds must not drop records when codes collide across licensors (e.g., `CC` for Coco under Disney vs. Coca-Cola under Coca-Cola). Property codes are unique only per `(licensor_id, code)`.
+Ingest feeds must not drop records when codes collide across licensors (e.g., `CC` for DY/CC under Disney vs. Coca-Cola under Coca-Cola). Property codes are unique only per `(licensor_id, code)`.
 
-> "If the CC is connected to a description that says Coco, it's Disney. If it says Coca Cola, it's under the Coca Cola licensor." — Albert Hazan, 2026-08-06
+> "If the CC is connected to a description that says DY/CC, it's Disney. If it says Coca Cola, it's under the Coca Cola licensor." — Albert Hazan, 2026-08-06
 
 ## Why
 

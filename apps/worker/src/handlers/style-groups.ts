@@ -43,6 +43,10 @@ export type RebuildState = {
   stage_started_at?: string;
   finalize_sub?: string;
   finalize_cursor?: number;
+  counts_processed?: number;
+  primaries_processed?: number;
+  /** Creation time of the newest group already counted as created. */
+  last_group_created_at?: string | null;
 };
 
 export type RebuildWatermark = {
@@ -195,6 +199,37 @@ async function countRowsForProgress(
   return { count: res.count ?? null, error: null };
 }
 
+/** How far the worker's clock may run ahead of the database's. */
+const CLOCK_MARGIN_MS = 2000;
+
+/**
+ * How many of the groups a rebuild batch wrote are new. The database function
+ * returns created and refreshed groups as one number, so this counts the groups
+ * created since the batch began, after the newest one already counted. A group
+ * an upload creates in those same seconds can be counted too, never more than
+ * the batch wrote. For the closing message only, so a failed read is "unknown"
+ * and never stops the rebuild.
+ */
+async function countCreatedGroups(
+  client: DB, written: number, batchStarted: number, lastCounted: string | null | undefined,
+): Promise<{ added?: number; last?: string | null }> {
+  if (written === 0) return { added: 0, last: lastCounted };
+  const from = batchStarted - CLOCK_MARGIN_MS;
+  const since = lastCounted && Date.parse(lastCounted) > from ? lastCounted : new Date(from).toISOString();
+  try {
+    const { data, count, error } = await client.from("style_groups")
+      .select("created_at", { count: "exact" }).gt("created_at", since)
+      .order("created_at", { ascending: false }).limit(1);
+    if (!error && typeof count === "number") {
+      return { added: Math.min(count, written), last: data?.[0]?.created_at ?? lastCounted };
+    }
+    logger.warn("rebuild-style-groups: created groups not counted", { error: formatError(error) });
+  } catch (error) {
+    logger.warn("rebuild-style-groups: created groups not counted", { error: formatError(error) });
+  }
+  return { last: lastCounted };
+}
+
 function isStatementTimeout(msg: string): boolean {
   return msg.includes("57014") || msg.toLowerCase().includes("statement timeout") || msg.toLowerCase().includes("lock timeout");
 }
@@ -263,6 +298,9 @@ export function normalizeRebuildState(state: RebuildState | null): RebuildState 
     started_at: state?.started_at ?? new Date().toISOString(),
     finalize_sub: state?.finalize_sub,
     finalize_cursor: state?.finalize_cursor,
+    counts_processed: state?.counts_processed,
+    primaries_processed: state?.primaries_processed,
+    last_group_created_at: state?.last_group_created_at,
   };
 }
 
@@ -585,6 +623,8 @@ async function handleRebuildStyleGroupsWithClient(opState: OpState, client: DB):
     try { selectedRows = rebuildProcessedRows(row, state.watermark, rebuildBatch); }
     catch (error) { return { ok: false, done: false, error: formatError(error), error_stage: "rebuild_assets" }; }
     const totalProcessed = (state.total_processed ?? 0) + selectedRows;
+    const created = await countCreatedGroups(client, row.groups_created ?? 0, started, state.last_group_created_at);
+    state = { ...state, last_group_created_at: created.last };
 
     const nextState: RebuildState = reachedEnd
       ? { ...state, stage: "finalize_stats", last_stats_group_id: null, total_processed: totalProcessed, stage_started_at: new Date().toISOString() }
@@ -598,6 +638,7 @@ async function handleRebuildStyleGroupsWithClient(opState: OpState, client: DB):
       done: false,
       stage: "rebuild_assets",
       groups_created: row.groups_created ?? 0,
+      ...(created.added === undefined ? {} : { groups_added: created.added }),
       assets_assigned: row.assets_assigned ?? 0,
       assets_ungrouped: row.assets_ungrouped ?? 0,
       rows_examined: selectedRows,
@@ -663,9 +704,18 @@ async function handleRebuildStyleGroupsWithClient(opState: OpState, client: DB):
     const isDone = (row.done as boolean) ?? false;
     const nextCursor = (row.next_cursor as string | null) ?? null;
     const processed = (row.processed as number) ?? 0;
+    // Running totals, saved with the cursor so that no page is lost or counted twice.
+    const totals = {
+      counts_processed: (state.counts_processed ?? 0) + (sub === "counts" ? processed : 0),
+      primaries_processed: (state.primaries_processed ?? 0) + (sub === "primaries" ? processed : 0),
+    };
+    // Every group gets its counts first, so that total is what the covers work towards.
+    const finalizeTotal = sub === "primaries" || returnedSub === "counts_done"
+      ? { finalize_total_groups: totals.counts_processed }
+      : {};
 
     if (isDone || returnedSub === "complete") {
-      const nextState = { ...state, stage: "delete_groups" as const, last_group_id: null, stage_started_at: new Date().toISOString() };
+      const nextState = { ...state, ...totals, stage: "delete_groups" as const, last_group_id: null, stage_started_at: new Date().toISOString() };
       await saveState(client, nextState);
       logCheckpoint("checkpoint_saved", opState, state, checkpointCursor(state), nextState);
       return {
@@ -673,9 +723,8 @@ async function handleRebuildStyleGroupsWithClient(opState: OpState, client: DB):
         done: false,
         stage: "finalize_stats",
         sub: "complete",
-        counts_processed: processed,
-        primaries_processed: processed,
-        finalize_total_groups: processed,
+        ...totals,
+        ...finalizeTotal,
         total_assets: state.total_assets ?? 0,
         nextOffset: (typeof opState.cursor === "number" ? opState.cursor : 0) + 1,
       };
@@ -687,6 +736,7 @@ async function handleRebuildStyleGroupsWithClient(opState: OpState, client: DB):
 
     const nextState: RebuildState = {
       ...state,
+      ...totals,
       finalize_sub: nextSub,
       last_stats_group_id: nextStatsCursor,
     };
@@ -698,7 +748,8 @@ async function handleRebuildStyleGroupsWithClient(opState: OpState, client: DB):
       done: false,
       stage: "finalize_stats",
       sub: returnedSub,
-      counts_processed: processed,
+      ...totals,
+      ...finalizeTotal,
       total_assets: state.total_assets ?? 0,
       nextOffset: (typeof opState.cursor === "number" ? opState.cursor : 0) + 1,
     };
@@ -775,13 +826,15 @@ export async function handleReconcileStyleGroupStats(opState: OpState): Promise<
   const nextCursor = (row.next_cursor as string | null) ?? null;
   const processed = (row.processed as number) ?? 0;
 
+  // A page counts only for the stage it belongs to.
+  const counted = {
+    counts_processed: sub === "counts" ? processed : 0,
+    primaries_processed: sub === "primaries" ? processed : 0,
+  };
+
   if (isDone || returnedSub === "complete") {
-    return {
-      ok: true,
-      done: true,
-      counts_processed: processed,
-      primaries_processed: processed,
-    };
+    // Moving past the last page keeps a run that is resumed here from counting it again.
+    return { ok: true, done: true, sub: "complete", ...counted, ...(nextCursor ? { nextOffset: `${sub}:${nextCursor}` } : {}) };
   }
 
   // counts_done → switch to primaries
@@ -792,8 +845,8 @@ export async function handleReconcileStyleGroupStats(opState: OpState): Promise<
   return {
     ok: true,
     done: false,
-    counts_processed: sub === "counts" ? processed : 0,
-    primaries_processed: sub === "primaries" ? processed : 0,
+    sub: nextSub,
+    ...counted,
     nextOffset,
   };
 }

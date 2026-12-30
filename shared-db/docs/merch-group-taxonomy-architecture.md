@@ -249,7 +249,7 @@ only when division copies agree and no higher-authority entitlement or owner rul
 
 **(c) Codes are only unique within `(division, mgTypeCode)`.**
 The same code means different things in different slots. Real example: **`FR` is a
-*property* in Coldlion meaning "1ST ORDER TROOPER"** (Star Wars), while in our
+*property* in Coldlion meaning "SW/FR"** (Star Wars), while in our
 `core.licensor` `FR` is **"FRIENDS TV"**. Any lookup keyed on `mgCode` alone will collide.
 There is a live instance of exactly this bug — see §9.3.
 
@@ -620,7 +620,7 @@ asymmetric in a way that matters:
 Net effect: **a licensor disappears when its last active property is deactivated**, not when
 the licensor itself is flagged. An inactive licensor with one active property still appears.
 
-So the answer to "are NASA/ZAG/FRIDA KAHLO stale in our DB, or filtered by DesignFlow?" —
+So the answer to "are NASA/ZAG/FRFK stale in our DB, or filtered by DesignFlow?" —
 **DesignFlow is filtering them, correctly, and it is the only layer that could.** Our data
 is not stale. The 20-vs-22 gap is the system working as designed.
 
@@ -770,7 +770,7 @@ makes every subsequent ERP update look stale and be skipped forever. Respect it.
 
 `core.licensor` carries `FR` = FRIENDS TV (1 property), sourced from
 `plm.licensor_import` id `199`, division `1`. **Coldlion has no `FR` licensor in CW001 or
-SP001** — there, `FR` is a *property* meaning "1ST ORDER TROOPER". Because the ETL has no
+SP001** — there, `FR` is a *property* meaning "SW/FR". Because the ETL has no
 delete or tombstone path, a licensor removed from (or never present in) Coldlion persists in
 DesignFlow indefinitely. Either it was created directly in PLM, or it was removed from
 Coldlion after an earlier sync. Both are unresolvable from data alone — **it needs a human

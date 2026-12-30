@@ -1,4 +1,3 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { CentralAiKeyUnavailableError } from "../shared-ai-config.js";
 import { isMetaDirectModel, isTerminalMetaModelApiError, MetaModelApiError, metaChatCompletion } from "../meta-model-api.js";
 import {
@@ -34,17 +33,6 @@ import {
 import { ASSET_TAG_CATEGORIES, normalizeMetadataTag } from "../tagging-metadata-policy.js";
 import { canonicalItems } from "../canonical-erp-items.js";
 import { displayCharacterName } from "./tag-finish.js";
-
-/**
- * `dam` is not a schema that the worker's connection can read, so the generated
- * description leaves it out and this read always fails (issue #2474). These are
- * only the columns it asks for.
- */
-type DamDescriptions = SupabaseClient<{ dam: {
-  Tables: { sku_human_description: { Row: { sku: string; description: string | null }; Insert: never; Update: never; Relationships: [] } };
-  Views: Record<never, never>;
-  Functions: Record<never, never>;
-} }, "dam">;
 
 const THUMBNAIL_FETCH_TIMEOUT_MS = 20_000;
 /** A file's structured-output ladder starts no new step after this long. */
@@ -604,15 +592,7 @@ export async function buildImageTaggingPrompt(asset: TaggingPromptAsset, options
     const erpItem = erpRows?.length === 1 ? erpRows[0] : null;
     erpDescription = erpItem?.item_description ?? null;
 
-    const { data: humanDescription, error: humanDescriptionError } = await (client as unknown as DamDescriptions)
-      .schema("dam")
-      .from("sku_human_description")
-      .select("description")
-      .eq("sku", asset.sku)
-      .maybeSingle();
-    itemDescription = humanDescription?.description ?? null;
-
-    if (humanDescriptionError && asset.style_group_id) {
+    if (asset.style_group_id) {
       const { data: styleGroup, error: styleGroupError } = await client
         .from("style_groups")
         .select("sku, item_description")
@@ -622,6 +602,12 @@ export async function buildImageTaggingPrompt(asset: TaggingPromptAsset, options
       // Only this file's own product: a group holding another SKU would hand it
       // a different product's description as "authoritative" context.
       itemDescription = styleGroup?.sku === asset.sku ? styleGroup?.item_description ?? null : null;
+    } else {
+      // No group to hold the description, so read the product's own (#2474).
+      const { data: ownDescription, error: ownDescriptionError } = await client
+        .rpc("get_sku_human_description", { p_sku: asset.sku });
+      contextUnread("product description", ownDescriptionError);
+      itemDescription = ownDescription ?? null;
     }
   }
 

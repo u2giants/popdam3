@@ -338,7 +338,7 @@ needed, not likely unnecessary, until counted.
 ### Extra findings from the same reads
 
 - **Licensor `FR` "FRIENDS TV" is still `active` on production with 1 property.** The 2026-08-02 owner
-  ruling that FR was never a real licensor (migration `20260802171000_owner_ruling_friends_tv_frida_kahlo.sql`)
+  ruling that FR was never a real licensor (migration `20260802171000_owner_ruling_friends_tv_frfk.sql`)
   is **not promoted to production** — `supabase_migrations.schema_migrations` has no row for `20260802171000`.
 - **Six licensors have zero properties:** `X-NASA` (NASA), which is `active`, plus the five `potential`
   ones (`X-ANHEUSERBUSCH`, `X-FORD`, `X-MILLERCOORS`, `X-NCAA`, `X-NFL`). **None of these could have
