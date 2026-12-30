@@ -1,4 +1,5 @@
 import { getAssetDisplayName } from "@/lib/path-utils";
+import type { SupersededLabels } from "@/hooks/useSupersededLabels";
 import type { Asset } from "@/types/assets";
 import { ImageOff } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -8,6 +9,7 @@ interface AssetListViewProps {
   selectedIds: Set<string>;
   onSelect: (id: string, event: React.MouseEvent) => void;
   isLoading: boolean;
+  supersededLabels: SupersededLabels;
 }
 
 // Colors keyed by file_type enum value
@@ -71,7 +73,7 @@ function relativeTime(dateStr: string): string {
   return `${Math.floor(months / 12)}y ago`;
 }
 
-export default function AssetListView({ assets, selectedIds, onSelect, isLoading }: AssetListViewProps) {
+export default function AssetListView({ assets, selectedIds, onSelect, isLoading, supersededLabels }: AssetListViewProps) {
   if (isLoading && assets.length === 0) {
     return (
       <div className="p-4 space-y-2">
@@ -110,6 +112,8 @@ export default function AssetListView({ assets, selectedIds, onSelect, isLoading
         {assets.map((asset) => {
           const displayName = getAssetDisplayName(asset);
           const selected = selectedIds.has(asset.id);
+          const discontinued = asset.workflow_status === "discontinued";
+          const superseded = !!supersededLabels.get(asset.id)?.superseded;
           const skuLine = asset.sku ?? null;
           const subtitleParts = [asset.property_name, asset.licensor_name].filter(Boolean);
           const subtitle = subtitleParts.length > 0 ? subtitleParts.join(" · ") : null;
@@ -138,12 +142,14 @@ export default function AssetListView({ assets, selectedIds, onSelect, isLoading
                 >
                   {displayName}
                 </div>
-                {asset.workflow_status === "discontinued" && (
+                {(discontinued || superseded) && (
                   <div
-                    className="text-[11px] leading-tight mt-0.5"
+                    className="flex gap-1 text-[11px] leading-tight mt-0.5"
                     style={{ color: "var(--pd-fg-subtle)" }}
                   >
-                    Discontinued
+                    {discontinued && <span>Discontinued</span>}
+                    {discontinued && superseded && <span aria-hidden="true">·</span>}
+                    {superseded && <span>Superseded</span>}
                   </div>
                 )}
               </div>

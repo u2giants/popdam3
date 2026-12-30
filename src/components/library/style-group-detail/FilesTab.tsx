@@ -3,6 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import type { SupersededLabels } from "@/hooks/useSupersededLabels";
 import { formatFilename } from "@/lib/format-filename";
 import { getAssetDisplayName, getPathDisplayModes } from "@/lib/path-utils";
 import { cn } from "@/lib/utils";
@@ -15,12 +16,13 @@ interface FilesTabProps extends Pick<StyleGroupDetail,
   "handleOpenAssetFolder" | "handleCopyPath"
 > {
   filesGrid: boolean;
+  supersededLabels: SupersededLabels;
 }
 
 export function FilesTab({
   filesGrid, assetsLoading, orderedAssets, localPrimaryId, thumbStrip, detailAsset, nasConfig,
   setSelectedAssetId, setCarouselIndex, setCover, handleAssetCheckout, handleOpenAssetFolder,
-  handleCopyPath,
+  handleCopyPath, supersededLabels,
 }: FilesTabProps) {
   return (
     <div className={cn("p-3", filesGrid ? "grid content-start gap-1.5 [grid-template-columns:repeat(auto-fill,minmax(240px,1fr))]" : "space-y-1")}>
@@ -88,6 +90,9 @@ export function FilesTab({
                       )}
                       {asset.workflow_status === "discontinued" && (
                         <Badge variant="outline" className="text-[9px] h-4 px-1 text-muted-foreground/60">Discontinued</Badge>
+                      )}
+                      {supersededLabels.get(asset.id)?.superseded && (
+                        <Badge variant="outline" className="text-[9px] h-4 px-1 text-muted-foreground/60">Superseded</Badge>
                       )}
                       {isCover && (
                         <Badge variant="default" className="text-[9px] h-4 px-1 gap-0.5">

@@ -2,6 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import AssetListView from "@/components/library/AssetListView";
 import { FilesTab } from "@/components/library/style-group-detail/FilesTab";
+import type { SupersededLabels } from "@/hooks/useSupersededLabels";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { Asset } from "@/types/assets";
 
@@ -16,25 +17,32 @@ const file = {
   workflow_status: "product_ideas",
 } satisfies Partial<Asset>;
 const files = [file, { ...file, id: "a2", workflow_status: "discontinued" }] as Asset[];
+const noLabels: SupersededLabels = new Map();
+const firstSuperseded: SupersededLabels = new Map([
+  ["a1", { superseded: true, reason: "folder", newerAssetId: null, corrected: false }],
+]);
 
 afterEach(cleanup);
 
-function expectOneDiscontinuedLabel() {
+/** "Superseded" shows only on a file in the map (#2748); "Current version" never does. */
+function expectOneDiscontinuedLabel(labels: SupersededLabels) {
   expect(screen.getAllByText("Discontinued")).toHaveLength(1);
-  expect(screen.queryByText(/current version|superseded/i)).not.toBeInTheDocument();
+  expect(screen.queryAllByText("Superseded")).toHaveLength(labels.size);
+  expect(screen.queryByText(/current version/i)).not.toBeInTheDocument();
 }
 
 describe("Discontinued label (#2109)", () => {
-  it("marks only the discontinued file in the Library list", () => {
-    render(<AssetListView assets={files} selectedIds={new Set()} onSelect={() => {}} isLoading={false} />);
-    expectOneDiscontinuedLabel();
+  it.each([noLabels, firstSuperseded])("marks only the discontinued file in the Library list", (labels) => {
+    render(<AssetListView assets={files} selectedIds={new Set()} onSelect={() => {}} isLoading={false} supersededLabels={labels} />);
+    expectOneDiscontinuedLabel(labels);
   });
 
-  it("marks only the discontinued file in a Style Group's file list", () => {
+  it.each([noLabels, firstSuperseded])("marks only the discontinued file in a Style Group's file list", (labels) => {
     render(
       <TooltipProvider>
         <FilesTab
           filesGrid={false}
+          supersededLabels={labels}
           assetsLoading={false}
           orderedAssets={files}
           localPrimaryId={null}
@@ -50,6 +58,6 @@ describe("Discontinued label (#2109)", () => {
         />
       </TooltipProvider>,
     );
-    expectOneDiscontinuedLabel();
+    expectOneDiscontinuedLabel(labels);
   });
 });
