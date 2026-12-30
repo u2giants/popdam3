@@ -4490,7 +4490,7 @@ change written, no database modified.**
 - **Handoff:** [`fix_characters_style_guides_handoff.md`](../../fix_characters_style_guides_handoff.md)
 - **Model (read before touching anything):** [`docs/style-guides-characters-and-royalties.md`](../../docs/style-guides-characters-and-royalties.md)
 - **Licensing-team review sheet + regenerator:** [`docs/verification/style-guide-property-mapping-20260726/`](../../docs/verification/style-guide-property-mapping-20260726/README.md)
-- **Disney's OWN property→character list, captured from the OPA portal (2026-08-06):** [`docs/verification/opa-characters-20260806/README.md`](../../docs/verification/opa-characters-20260806/README.md) — 10,262 rows, 1,445 properties, 9,591 distinct character names, carrying Disney's own IDs. **Requested as a lookup table; NOT built.** Request + supplement in `COORDINATOR_INTAKE.md` `## REQUEST QUEUE`, PR #466. Reproducible in ~2 minutes (Albert's MFA login is the only manual step); the snippet is in that README.
+- **Disney's OWN property→character list, captured from the OPA portal (2026-08-06):** kept in the private `u2giants/licensor-source-data` — 10,262 rows, 1,445 properties, 9,591 distinct character names, carrying Disney's own IDs. **Requested as a lookup table; NOT built.** Request + supplement in `COORDINATOR_INTAKE.md` `## REQUEST QUEUE`, PR #466. Reproducible in ~2 minutes (Albert's MFA login is the only manual step); the snippet is in that README.
 
 > ### ❌ DISPROVED SAME DAY (2026-08-06) — do NOT re-raise "the OPA extract looks like `dflow.properties_and_characters`"
 >

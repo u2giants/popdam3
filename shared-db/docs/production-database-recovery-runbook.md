@@ -1,14 +1,15 @@
 ---
 summary: "Production database damaged, rows lost or project gone: forward fix or restored copy, and what cannot be recovered today (#8185)."
 kind: living
-status: open
+status: current
 read-when: "a bad migration, wrongly deleted production rows, a lost or unreachable production project, or the alarm 'Production database backup needs attention'"
 ---
 
 # Production database recovery
 
-**Not yet rehearsed.** Nobody has restored this database. Times and the
-reconnection steps are unproven until the first drill is recorded below.
+The temporary database copy first showed healthy after 22 minutes 13 seconds
+in the December 30, 2026 drill. The sampled counts matched and deletion was
+verified. Startup isolation and application reconnection still lack proof.
 
 ## Pick the event
 
@@ -45,6 +46,22 @@ Each production apply saves `production-restore-point.json` with its evidence: t
 time just before the change, the last applied migration, the newest restorable time
 and the gap in minutes. It is backup age, not a guaranteed restore point.
 
+## Recovery targets
+
+- **Recovery point (RPO):** Proposed target of at most five minutes of database
+  changes lost while point-in-time backup is healthy and the project survives.
+  The December 30 drill selected a point 2 minutes 25 seconds before launch.
+  That selection measures the age of the chosen point. Use the actual backup
+  position and the time of damage to calculate the loss in an incident.
+- **Recovery time (RTO):** Proposed target of 30 minutes from launch to a
+  database copy ready for read-only verification, based on 22 minutes 13 seconds
+  in the December 30 drill. Application reconnection, sign-in, and file recovery
+  still need end-to-end evidence before setting an application recovery target.
+
+Albert decides what loss and downtime the business can accept. The figures here
+apply to a recoverable database. See [lost project](#4-the-project-is-gone)
+for the independent backup gap.
+
 ## Before any restore
 
 1. Write the exact time of the damage in EST on a new issue, with object names
@@ -72,21 +89,33 @@ and the gap in minutes. It is backup age, not a guaranteed restore point.
 
 ## 2. Wrongly deleted or changed rows
 
-1. In the Supabase dashboard of production, open Database, Backups, Restore to a
-   new project. Choose a moment just before the damage. Read the price first; a
-   new paid project needs Albert's yes.
-2. **The copy's timed jobs start by themselves and cannot be stopped beforehand.**
-   As soon as it opens, on the copy and never on production:
-   prove the project reference is not `qsllyeztdwjgirsysgai`, save the names of the
-   active jobs, then switch every job off and check that no row is active.
-   On December 24, 2026 all 21 active jobs worked only inside the database and no
-   trigger made outgoing calls. Check again before relying on that.
-3. Compare the damaged rows in the copy with production. Rows that changed
+A Supabase physical restore into a new project can run copied jobs and extensions
+at startup. The timed restore drill requires evidence of isolation before startup.
+Disabling copied jobs after readiness does not establish startup isolation.
+
+1. Prove that the copy cannot start jobs or call live systems from startup. If
+   isolation cannot be proved, stop the drill. For a logical backup, use the provider's
+   [logical restore procedure](https://supabase.com/docs/guides/platform/migrating-within-supabase/backup-restore)
+   to inspect or remove jobs and outgoing calls before they can run. For a
+   point-in-time restore, ask Supabase support for an isolated route if needed.
+2. The Supabase dashboard route is **Database → Backups → Restore to a new
+   project**. Choose a moment just before the damage. Read the price first. A new
+   paid project needs Albert's yes.
+3. After startup, verify the temporary project reference and name against the
+   planned target before changing anything. Confirm zero active timed jobs and
+   retain only counts in the public record.
+4. Compare the damaged rows in the copy with production. Rows that changed
    correctly after the chosen moment must not be overwritten.
-4. Copy back only the missing or damaged rows. That is a production data change:
+5. Copy back only the missing or damaged rows. That is a production data change:
    it goes through the normal route, with a rehearsal and a before/after count.
-5. Delete the copy the same day and record the deletion on the issue. Deleting
-   the wrong project destroys it and its backups: read the reference twice.
+6. Delete the copy the same day and record the deletion on the issue. Immediately
+   before deletion, verify the name and reference twice and confirm the target is
+   neither production nor preview. Then confirm the copy is absent from the
+   project list and production is healthy.
+
+Evidence: docs/production-database-recovery-runbook.md#2-wrongly-deleted-or-changed-rows
+
+<!-- kb-decision {"id":"shared-db.recovery-drill-startup-isolation-restore-drill-startup-isolation","kind":"incident","scope":"recovery-drill-startup-isolation","authority":"application","date":"2026-12-30","status":"settled","source":"docs/production-database-recovery-runbook.md#2-wrongly-deleted-or-changed-rows","terms":["restore drill","startup isolation","copied scheduled jobs"],"bindings":[],"includes":["Prove job and outbound isolation before starting a timed drill."],"excludes":["Treating a shutdown after readiness as proof of startup isolation."],"exception_to":[],"supersedes":[]} -->
 
 ## 3. Project exists but is damaged
 
@@ -164,10 +193,35 @@ when the position is healthy.
 3. If continuous backup is off or stale, open Database, Backups in the dashboard
    and contact Supabase support. Hold destructive migrations until it is healthy.
 
+The December 30, 2026 scheduled check [passed in GitHub Actions](https://github.com/popcre/shared-db/actions/runs/52808079992/job/163462502966).
+The same day's [alarm drill](https://github.com/popcre/shared-db/issues/8703)
+fed the check a 61-minute-old restore point. The reporter opened a test issue,
+updated that same issue on a second failure, then closed it after a read-only
+check found the live backup was one minute old. The scheduled alarm was untouched.
+
 ## Drills
 
 Counts, times and object names only. Never row data.
 
+The December 25, 2026 decision on Q101 authorized one drill up to $10 with
+same-day deletion. The daily backup check continues. No recurring restore drill
+was authorized. [Decision record](https://github.com/popcre/shared-db/issues/8185#issuecomment-8076457284)
+
 | Date | Restored moment | Start and end (EST) | Compared | Copy deleted | Corrections made here |
 |---|---|---|---|---|---|
-| none yet | | | | | |
+| December 30, 2026 | 1:25:58 PM EST | 1:28:23 PM to first observed healthy at 1:50:36 PM (22m 13s) | Ledger, login roles, extensions, app schema table counts, and eight row counts matched concurrent read-only production checks. | Deletion accepted 1:50:41 PM EST. At 1:50:46 PM EST the project was absent from the list, its detail returned HTTP 404, and production was healthy. | Require proof of isolation from startup. Verify deletion in both the project list and by direct lookup. |
+
+- Both databases had 1,376 migration ledger entries (head `20261230173445`),
+  18 custom login roles and 15 extensions. Table counts matched in `api` (0),
+  `core` (73), `crm` (16), `dam` (40), `pim` (26), `plm` (437) and `public` (72).
+  The `dflow` schema was absent from both.
+- Row counts matched in `core.licensor` (39), `core.property` (856),
+  `core.character` (17,043), `core.customer` (839), `core.factory` (177),
+  `public.assets` (193,313), `crm.opportunity` (1), and `pim.product` (18,053).
+  The production comparison was read during the drill. A restore-time baseline
+  was unavailable.
+- All 22 copied timed jobs were active when first read. The copy-only shutdown
+  request returned HTTP 400. The sampled job history showed zero starts since
+  launch. The copy was deleted before a second shutdown attempt. Job history
+  alone cannot prove outbound isolation. The drill did not run an application
+  against the copy, so the full acceptance check in #8185 remains open.
