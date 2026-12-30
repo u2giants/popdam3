@@ -412,8 +412,7 @@ it("two restores wait for each other, each is handed out once, and each has its 
   state.db.tables.assets = [A, B].map((id) => ({ id, relative_path: `art/${id}.ai`, filename: `${id}.ai`, is_deleted: false }));
   state.db.rpcs.dam_asset_path_candidates = ({ p_asset_id }) => [`old/${p_asset_id}.ai`];
   const snapshot = "GMT-05-2026.05.01-01.00.00";
-  const restore = async (id: string) =>
-    (await admin("request-snapshot-restore", { asset_id: id, snapshot, source_path: `old/${id}.ai` })).body.request_id;
+  const restore = async (id: string) => (await admin("request-snapshot-restore", { asset_id: id, snapshot, source_path: `old/${id}.ai` })).body.request_id;
   const result = async (request_id: string) => (await admin("get-snapshot-restore-result", { request_id })).body.result;
   const first = await restore(A);
   later(1);
