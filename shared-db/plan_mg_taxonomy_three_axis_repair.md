@@ -182,8 +182,8 @@ These are one product. Together they block **3,168 items — 31% of the entire s
 Confirmed by direct measurement: 25 post-change items mention canvas together with a storage form. The parser assigns product type `Canvas` to every one of them, while the ERP correctly classifies them as Soft Storage:
 
 ```
-stored=N|B1|X1   parsed='Canvas'   Disney Toy Story Canvas Storage Bin Woody Running Stars Baby Pattern
-stored=N|B1|X1   parsed='Canvas'   Disney Stitch Canvas w EVA Bin Stitch with planets stars pattern
+stored=N|B1|X1   parsed='Canvas'   Disney DY/TY Canvas Storage Bin Woody Running Stars Baby Pattern
+stored=N|B1|X1   parsed='Canvas'   DY/LS Canvas w EVA Bin DY/LS with planets stars pattern
 stored=N|B1|R1   parsed='Canvas'   Disney Cars Half Canvas Half Cotton Rope Storage Bin White McQueen
 ```
 

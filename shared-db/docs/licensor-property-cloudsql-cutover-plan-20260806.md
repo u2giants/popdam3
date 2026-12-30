@@ -32,7 +32,7 @@ gets a short plain-English tag in brackets the first time it appears.
 ## 0. The short version
 
 Licensors and Properties are the list of who owns a brand (the **licensor** — Disney, Warner) and
-the individual brands underneath it (the **property** — Harry Potter, NASA). That two-level list
+the individual brands underneath it (the **property** — WB/HP, NASA). That two-level list
 drives royalty reporting, product filtering and asset tagging across four applications.
 
 Today the master copy lives in DesignFlow's own production database (Cloud SQL). Albert wants it to
@@ -214,7 +214,7 @@ before Steps 1–3 re-arms the overwrite."* The sync being dead is currently the
 protecting curated data**. Fixing blocker 2 before blocker 5 actively makes the system worse.
 
 **Edge 2 — B5/B6 → B7 (fix the 9 wrong parents). NON-NEGOTIABLE.**
-Correcting Harry Potter and NASA out from under DISNEY writes `core.property.licensor_id`. While
+Correcting WB/HP and NASA out from under DISNEY writes `core.property.licensor_id`. While
 `plm.import_master_data()` still re-derives `licensor_id` from the feed's nesting, the next
 successful run reverts the correction. Doing B7 first means doing it twice.
 
@@ -268,7 +268,7 @@ what "rollback" means.** *(Added after Grok review.)* Once the shared copy holds
 and `FR` is gone, the Cloud SQL copy is **no longer a clean mirror** — it still holds the known-bad
 parents. Repointing back therefore reinstates data we deliberately fixed. See §5, phase 5.
 
-**Edge 11 — the owner ruling on Harry Potter / NASA → B7 *execution*, though not its
+**Edge 11 — the owner ruling on WB/HP / NASA → B7 *execution*, though not its
 evidence-gathering.** Desk research parallelises; the write does not.
 
 **Edge 12 — the `FR`-removal window couples P2 and P4 as a delivery constraint.** PR #408 must ship
@@ -281,7 +281,7 @@ a design edge, but it is hard.
 |---|---|
 | **B9 lane repair** ∥ **B5/B6 function rewrite** ∥ **B4 object authoring** | Three different files, three different agents, no shared object. The lane touches `.github/workflows/` and `scripts/`; B5/B6 touches `plm.import_master_data()`; B4 adds new `core.*` objects. |
 | **B3 measurement** ∥ **everything** | Two `SELECT count(*)` statements against a read-only Cloud SQL account. Cannot affect anything. |
-| **B7 evidence-gathering** ∥ **B5/B6** | Establishing *which* licensor Harry Potter and NASA belong under is desk research and an owner ruling. Only the *write* is gated. |
+| **B7 evidence-gathering** ∥ **B5/B6** | Establishing *which* licensor WB/HP and NASA belong under is desk research and an owner ruling. Only the *write* is gated. |
 | **B1 app-code survey** ∥ **everything** | Reading four repositories to find every read of licensor/property. Nobody has done this and it is on the critical path for phase 5. |
 | **B8 DesignFlow endpoint fix** ∥ **phases 1–4** | Different repository, different team, different release train. |
 
@@ -392,7 +392,7 @@ Implements `docs/google-sheets-import-authority-20260803.md` §5, steps 1–3b a
 
 | Step | What | Closes |
 |---|---|---|
-| 2.1 | Promote `20260802170000` (status durability) and `20260802171000` (FRIENDS TV / FRIDA KAHLO ruling) to production. Both are merged to `main` and absent from production. **Smallest possible first move.** ⚠️ `20260802171000` only marks `FR` inactive and is **SUPERSEDED** by Albert's 2026-08-03 ruling that `FR` must be **removed entirely** — promote it for the FRIDA KAHLO half, then supersede it forward. | part of B5 |
+| 2.1 | Promote `20260802170000` (status durability) and `20260802171000` (FRIENDS TV / FR/FK ruling) to production. Both are merged to `main` and absent from production. **Smallest possible first move.** ⚠️ `20260802171000` only marks `FR` inactive and is **SUPERSEDED** by Albert's 2026-08-03 ruling that `FR` must be **removed entirely** — promote it for the FR/FK half, then supersede it forward. | part of B5 |
 | 2.2 | Stop writing `core.property.licensor_id` on an existing row. INSERT-only. Disagreements land as evidence in a quarantine row, following the `plm.coldlion_promotion_quarantine` pattern — never silently reconciled. | B5 |
 | 2.3 | Fix the match scoping **in the same migration as 2.2**. Making `licensor_id` INSERT-only does not close §2.8 and can worsen it: a disagreement that used to re-parent will instead fall through to an INSERT and create a live duplicate. Un-scope keys 2–3 so a curated row under a different parent is still found, and treat key disagreement as a **possible match to quarantine**, not an absence to insert. | B6 |
 | 2.4 | `name`: allow rewrite only when normalized-equivalent (case/whitespace), refuse otherwise. `code`: INSERT-only — a code is an identifier, and a "normalized-equivalent" code change is a re-key, not a cosmetic fix. | B6 |
@@ -498,8 +498,8 @@ history intact.
 
 | Step | What | Notes |
 |---|---|---|
-| 4.1 | Fix the 9 wrong parents — 34 Harry Potter products and 38 NASA products currently filed under DISNEY. | Backfill migration writing through the audit trail with `source_channel = 'owner_ruling'`. **Needs the owner ruling on the correct parent first** (§8, decision 4). Note the wording in the intake is ambiguous: "9 properties" against "34 + 38 products" — 34 and 38 are **product counts**, not property counts. Confirm the actual property count before writing the migration. |
-| 4.2 | Execute the 7-step mapping sequence in the exact order Albert fixed on 2026-08-03: import `FK`, `NA`, `ZG`; re-point property `FK`; re-home anything under `FR`; reconcile `X-NASA` → `NA`; **remove `FR` LAST**. | ⚠️ Rulings are FINAL after two reversals — do not re-litigate. `FR` is **removed entirely**, not marked inactive. FRIDA KAHLO **stays** as a real licensor. X-NASA **goes**. |
+| 4.1 | Fix the 9 wrong parents — 34 WB/HP products and 38 NASA products currently filed under DISNEY. | Backfill migration writing through the audit trail with `source_channel = 'owner_ruling'`. **Needs the owner ruling on the correct parent first** (§8, decision 4). Note the wording in the intake is ambiguous: "9 properties" against "34 + 38 products" — 34 and 38 are **product counts**, not property counts. Confirm the actual property count before writing the migration. |
+| 4.2 | Execute the 7-step mapping sequence in the exact order Albert fixed on 2026-08-03: import `FK`, `NA`, `ZG`; re-point property `FK`; re-home anything under `FR`; reconcile `X-NASA` → `NA`; **remove `FR` LAST**. | ⚠️ Rulings are FINAL after two reversals — do not re-litigate. `FR` is **removed entirely**, not marked inactive. FR/FK **stays** as a real licensor. X-NASA **goes**. |
 | 4.3 | Record every ruling in `core.taxonomy_owner_ruling`. | |
 | 4.4 | Revive the master-data feed (the dead 502 endpoint). **ONLY after phase 2 is in production.** | This is the edge that must not be crossed early. |
 | 4.5 | Backfill an audit row for each of the existing 256 parented properties with `source_channel = 'migration_backfill'` and `previous_licensor_id` null. | Makes the audit trail complete from day one rather than starting mid-history. |
@@ -513,7 +513,7 @@ rule on.
 one production change with the `FR` removal work (`AGENTS.md` §6.5). Any production window in this
 phase must respect that pairing.
 
-**Acceptance test.** `FR` does not exist. `X-NASA` does not exist. FRIDA KAHLO exists and is a
+**Acceptance test.** `FR` does not exist. `X-NASA` does not exist. FR/FK exists and is a
 licensor. No property's `licensor_id` points at a removed row. Every one of the 9 corrections has an
 audit row with a named decider and non-blank evidence. A snapshot of all property statuses was taken
 **before** 4.2 started and is stored — there is no history table, so without it "go back and
@@ -584,7 +584,7 @@ untouched**, so repointing back is always mechanically available. **But after ph
 back is a CONNECTION rollback, not a DATA rollback.** *(This was wrong in the first draft and is the
 sharpest finding of the independent review.)*
 
-Concretely: Cloud SQL still holds Harry Potter and NASA under DISNEY, and still holds `FR`. Rolling
+Concretely: Cloud SQL still holds WB/HP and NASA under DISNEY, and still holds `FR`. Rolling
 an app back onto it therefore **reinstates the exact data we deliberately corrected.** So:
 
 - **Valid reason to roll back:** the app cannot read the shared copy — a connection, permission,
@@ -742,8 +742,8 @@ one. **B: allow a property to have no owner at all** — more honest, but it cha
 every screen that joins the two lists, across four applications. *Recommendation: A, and only after
 we have the live count, which we can now get.*
 
-**Decision 4 — Where do Harry Potter and NASA actually belong?**
-Thirty-four Harry Potter products and thirty-eight NASA products are currently filed under Disney.
+**Decision 4 — Where do WB/HP and NASA actually belong?**
+Thirty-four WB/HP products and thirty-eight NASA products are currently filed under Disney.
 Nobody has written down who they should be filed under instead. This needs your answer before we can
 correct it, and your answer gets recorded as the evidence for the change.
 

@@ -22,9 +22,9 @@ ColdLion for the first time this morning. Twenty-seven of the 285 codes were cre
 are exactly these 27. **A licence created yesterday cannot be a lapsed licence.** The whole reason for
 caution here — "ColdLion has no expiry flag, so it keeps returning dead licences" — does not apply to them.
 
-**3. The lapsed licences everyone was worried about are not in this list.** NASA, ZAG and FRIDA KAHLO were
+**3. The lapsed licences everyone was worried about are not in this list.** NASA, ZAG and FR/FK were
 the named examples of dead licences that would get resurrected. NASA is recorded as a **licensor**, not a
-property. Frida Kahlo already has a matching record. Neither ZAG nor any of the three appears among the 33.
+property. FR/FK already has a matching record. Neither ZAG nor any of the three appears among the 33.
 **The specific risk that made this a policy question is not present in the actual data.**
 
 The oldest of the 33 was created in ColdLion in January 2025. There is nothing in this list from the
@@ -46,7 +46,7 @@ The oldest of the 33 was created in ColdLion in January 2025. There is nothing i
 **None of the 33 codes appears on a single product record.** ColdLion's item feed carries 14,527 items with
 a property code on them; not one uses any of these 33. So volume cannot separate them — nothing here is
 sitting on 400 styles. (Some codes do show asset counts in PopDAM, but PopDAM's codes are a different code
-space that collides with ColdLion's — PopDAM's "BB" is Big Bird under Sesame Street, not The Brady Bunch. I
+space that collides with ColdLion's — PopDAM's "BB" is Big Bird under Sesame Street, not VM/BB. I
 discarded those numbers as misleading rather than present them.)
 
 ---
@@ -62,10 +62,10 @@ her answer.
 
 | Code | Property name as ColdLion gives it | Created in ColdLion | Licensor evidence |
 |---|---|---|---|
-| `EX` | THE EXORCIST | 2026-04-21 | Inferred — Warner Bros. Confirmed by Laura, round 1. |
-| `LB` | THE LOST BOYS | 2026-04-21 | Inferred — Warner Bros. Confirmed by Laura, round 1. |
+| `EX` | WB/EX | 2026-04-21 | Inferred — Warner Bros. Confirmed by Laura, round 1. |
+| `LB` | THE WB/LB | 2026-04-21 | Inferred — Warner Bros. Confirmed by Laura, round 1. |
 
-> One flag worth your eye: PopDAM currently files eight Exorcist assets under **NBC**, not Warner Bros. Laura
+> One flag worth your eye: PopDAM currently files eight WB/EX assets under **NBC**, not Warner Bros. Laura
 > said Warner Bros and Warner Bros is right. If `EX` is admitted, the PopDAM tagging is wrong and is worth a
 > separate look — but it does not change this decision.
 
@@ -73,20 +73,20 @@ her answer.
 
 | Code | Property name as ColdLion gives it | Created in ColdLion | Licensor evidence |
 |---|---|---|---|
-| `55` | SHREK 5 | 2025-01-20 | **From our records** — we already hold SHREK (`SH`) under NBC. This is its sequel. |
-| `MY` | THE MUMMY | 2026-07-30 | Inferred — Universal. |
+| `55` | NB/55 | 2025-01-20 | **From our records** — we already hold NB/SH (`SH`) under NBC. This is its sequel. |
+| `MY` | NB/MY | 2026-07-30 | Inferred — Universal. |
 
 ### Peanuts Worldwide — 1 code · recommend ADMIT
 
 | Code | Property name as ColdLion gives it | Created in ColdLion | Licensor evidence |
 |---|---|---|---|
-| `75` | PEANUTS 75TH ANNIVERSARY | 2025-01-06 | **From our records** — we already hold PEANUTS (`UT`) under Peanuts Worldwide. |
+| `75` | PN/75 | 2025-01-06 | **From our records** — we already hold PEANUTS (`UT`) under Peanuts Worldwide. |
 
 ### DC — 1 code · recommend ADMIT
 
 | Code | Property name as ColdLion gives it | Created in ColdLion | Licensor evidence |
 |---|---|---|---|
-| `SGT` | SUPERGIRL THEATRICAL 2026 | 2026-01-16 | **From our records** — we already hold SUPERGIRL (`SG`) under DC. A 2026 film cannot be lapsed. |
+| `SGT` | WB/SGT THEATRICAL 2026 | 2026-01-16 | **From our records** — we already hold WB/SG (`SG`) under DC. A 2026 film cannot be lapsed. |
 
 ### Viacom Multi (Paramount) — 27 codes · recommend ADMIT as a block
 
@@ -100,33 +100,33 @@ data-confirmed rather than inferred.
 
 | Code | Property name as ColdLion gives it | Created in ColdLion | Licensor evidence |
 |---|---|---|---|
-| `SM1` | SCREAM (2022) | 2026-07-30 | **From our records** — SCREAM (`SCM`) is already ours under Viacom Multi. |
-| `SM6` | SCREAM 6 (2023) | 2026-07-30 | **From our records** — same franchise as `SCM`. |
-| `SM7` | SCREAM 7 (2026) | 2026-07-30 | **From our records** — same franchise as `SCM`. A 2026 film. |
-| `GE1` | GARFIELD (2024) | 2026-07-30 | **From our records** — GARFIELD (`GE`) is already ours under Viacom Multi. |
-| `TNT` | TALES OF THE TMNT (2024 Series) | 2026-07-30 | Inferred — Paramount/Nickelodeon. We already hold NINJA TURTLES GROUP. |
-| `CU` | CLUELESS | 2026-07-30 | Inferred — Paramount film library. |
-| `FB` | FERRIS BUELLER’S DAY OFF | 2026-07-30 | Inferred — Paramount film library. |
-| `FG` | FORREST GUMP | 2026-07-30 | Inferred — Paramount film library. |
+| `SM1` | VM/SM1 | 2026-07-30 | **From our records** — VM/SCM (`SCM`) is already ours under Viacom Multi. |
+| `SM6` | VM/SM6 | 2026-07-30 | **From our records** — same franchise as `SCM`. |
+| `SM7` | VM/SM7 | 2026-07-30 | **From our records** — same franchise as `SCM`. A 2026 film. |
+| `GE1` | VM/GE1 | 2026-07-30 | **From our records** — VM/GE (`GE`) is already ours under Viacom Multi. |
+| `TNT` | TALES OF THE VM/NT (2024 Series) | 2026-07-30 | Inferred — Paramount/Nickelodeon. We already hold VM/NT. |
+| `CU` | VM/CU | 2026-07-30 | Inferred — Paramount film library. |
+| `FB` | VM/FB | 2026-07-30 | Inferred — Paramount film library. |
+| `FG` | VM/FG | 2026-07-30 | Inferred — Paramount film library. |
 | `GRE` | GREASE | 2026-07-30 | Inferred — Paramount film library. |
-| `FSD` | FLASHDANCE | 2026-07-30 | Inferred — Paramount film library. |
-| `FE` | FOOTLOOSE (1984) | 2026-07-30 | Inferred — Paramount film library. |
-| `MG1` | MEAN GIRLS (2004) | 2026-07-30 | Inferred — Paramount film library. |
-| `MG2` | MEAN GIRLS (2024) | 2026-07-30 | Inferred — Paramount film library. |
-| `AM1` | ANCHORMAN: THE LEGEND OF RON BURGUNDY | 2026-07-30 | Inferred — Paramount released it. Slightly less certain, see below. |
-| `AM2` | ANCHORMAN 2: THE LEGEND CONTINUES | 2026-07-30 | Inferred — as `AM1`. |
-| `BB` | THE BRADY BUNCH | 2026-07-30 | Inferred — CBS library, now Paramount. |
-| `CHR` | CHEERS | 2026-01-05 | Inferred — CBS library, now Paramount. The one older title in this group. |
-| `HDS` | HAPPY DAYS | 2026-07-30 | Inferred — CBS library, now Paramount. |
+| `FSD` | VM/FSD | 2026-07-30 | Inferred — Paramount film library. |
+| `FE` | VM/FE | 2026-07-30 | Inferred — Paramount film library. |
+| `MG1` | VM/MG1 | 2026-07-30 | Inferred — Paramount film library. |
+| `MG2` | VM/MG2 | 2026-07-30 | Inferred — Paramount film library. |
+| `AM1` | VM/AM1 | 2026-07-30 | Inferred — Paramount released it. Slightly less certain, see below. |
+| `AM2` | VM/AM2 | 2026-07-30 | Inferred — as `AM1`. |
+| `BB` | VM/BB | 2026-07-30 | Inferred — CBS library, now Paramount. |
+| `CHR` | VM/CHR | 2026-01-05 | Inferred — CBS library, now Paramount. The one older title in this group. |
+| `HDS` | VM/HDS | 2026-07-30 | Inferred — CBS library, now Paramount. |
 | `TZ3` | TWLIGHT ZONE (1959) *(ColdLion's spelling)* | 2026-07-30 | Inferred — CBS library, now Paramount. |
-| `TZ1` | THE TWILIGHT ZONE (1985) | 2026-07-30 | Inferred — CBS library, now Paramount. |
-| `TZ2` | THE TWILIGHT ZONE (2019) | 2026-07-30 | Inferred — CBS library, now Paramount. |
-| `BH` | BEVERLY HILLS 90210 (1990) | 2026-07-30 | Inferred — CBS library, now Paramount. |
-| `90` | 90210 (2008) | 2026-07-30 | Inferred — CBS library, now Paramount. |
-| `MGM` | MIGHTY MOUSE | 2026-07-30 | Inferred — Terrytoons, CBS library, now Paramount. Less certain, see below. |
+| `TZ1` | VM/TZ1 | 2026-07-30 | Inferred — CBS library, now Paramount. |
+| `TZ2` | VM/TZ2 | 2026-07-30 | Inferred — CBS library, now Paramount. |
+| `BH` | VM/BH | 2026-07-30 | Inferred — CBS library, now Paramount. |
+| `90` | VM/90 | 2026-07-30 | Inferred — CBS library, now Paramount. |
+| `MGM` | VM/MGM | 2026-07-30 | Inferred — Terrytoons, CBS library, now Paramount. Less certain, see below. |
 | `WND` | IT'S A WONDERFUL LIFE (B/W) | 2026-07-30 | Inferred — Paramount holds it. Less certain, see below. |
-| `EP` | EMILY IN PARIS | 2026-07-30 | Inferred — Paramount produces it. Less certain, see below. |
-| `YS` | YELLOWSTONE | 2026-07-30 | Inferred — Paramount. |
+| `EP` | VM/EP | 2026-07-30 | Inferred — Paramount produces it. Less certain, see below. |
+| `YS` | VM/YS | 2026-07-30 | Inferred — Paramount. |
 
 ---
 
@@ -142,10 +142,10 @@ attribution is inference rather than a record, and getting a parent wrong is wor
 
 | Code | Property | Why I am asking |
 |---|---|---|
-| `AM1` / `AM2` | ANCHORMAN 1 and 2 | DreamWorks production, Paramount release. Whether the licence sits with Paramount or NBCUniversal is a contract question, not a data one. |
-| `MGM` | MIGHTY MOUSE | Terrytoons has changed hands more than once. Paramount is my best read, not a confident one. |
+| `AM1` / `AM2` | VM/AM1 1 and 2 | DreamWorks production, Paramount release. Whether the licence sits with Paramount or NBCUniversal is a contract question, not a data one. |
+| `MGM` | VM/MGM | Terrytoons has changed hands more than once. Paramount is my best read, not a confident one. |
 | `WND` | IT'S A WONDERFUL LIFE | Long-disputed ownership. Paramount holds it today, but confirm before filing. |
-| `EP` | EMILY IN PARIS | Paramount produces it, Netflix distributes it. Which of those we license from matters. |
+| `EP` | VM/EP | Paramount produces it, Netflix distributes it. Which of those we license from matters. |
 
 **Everything else I am confident in.** The seven marked **from our records** are not inference at all — they
 are sequels and editions of franchises we already license, filed under the licensor we already use.
