@@ -88,6 +88,15 @@ The price sent to Sales must retain the duty and container-cost assumptions that
 in force when the price was set. Later cost changes must not make an old sales price look
 as though it was calculated from the new assumptions.
 
+### An expired factory price is not a response
+
+**Settled by Albert Hazan, 2026-12-30:** "when a price on RFQ expires (6+ months old it goes grey) the 'res' column has to reflect that. expired prices should count as 0"
+
+- A factory price expires when it is more than 6 calendar months old. A price from the same calendar day six months ago is still current.
+- In the RFQ Res column, an expired factory price counts as 0 responses. The number of factories asked does not change.
+- A factory with both an expired and a current price on the item counts once.
+- How DesignFlow applies it (not part of the ruling): a price with no date is shown grey and also counts as 0, and fields locked by a factory price stay locked after it expires.
+
 ## RFQ Quantity may be written in words
 
 **Status:** Settled (owner ruling, December 29, 2026, Q195).
