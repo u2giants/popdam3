@@ -44,7 +44,7 @@ Use this exact shape for every new quirk:
 ## `.ai` "no PDF compatibility" ≠ empty — these files STILL contain real artwork (corrected 2026-07-03)
 
 **Looks like:** An `.ai` saved without "Create PDF Compatible File" is an empty placeholder containing "only Adobe's boilerplate warning" — junk that is safe to delete/hide. (The ".ai Sentinel Cleanup" feature and an earlier version of this quirk both assumed this. **It is wrong.**)
-**Actually:** Such a file still contains **all of its native Illustrator artwork** (the PGF layer). Only the *embedded PDF preview* is a boilerplate stub. Tools that read the PDF layer — mupdf, Sharp, Ghostscript's PDF path, `isAiWithoutPdfCompat()`/`isAiSentinel()` — correctly see "no PDF content", but that is **not** the same as "no artwork". Evidence gathered 2026-07-03: of 140 flagged files, median size **745 KB** (up to 657 MB), each with a **unique `quick_hash`** (no empty-stub cluster), names like `spdrmn pth.ai` / `Pooh diecut block art-REV.ai`, and even 4–8 KB files render real art. A native renderer (**Inkscape/Ghostscript reading the native AI, not the PDF**) recovers the artwork — which is how the Windows agent's Inkscape path produces real thumbnails for these files.
+**Actually:** Such a file still contains **all of its native Illustrator artwork** (the PGF layer). Only the *embedded PDF preview* is a boilerplate stub. Tools that read the PDF layer — mupdf, Sharp, Ghostscript's PDF path, `isAiWithoutPdfCompat()`/`isAiSentinel()` — correctly see "no PDF content", but that is **not** the same as "no artwork". Evidence gathered 2026-07-03: of 140 flagged files, median size **745 KB** (up to 657 MB), each with a **unique `quick_hash`** (no empty-stub cluster), names like `spdrmn pth.ai` / `DY/WP diecut block art-REV.ai`, and even 4–8 KB files render real art. A native renderer (**Inkscape/Ghostscript reading the native AI, not the PDF**) recovers the artwork — which is how the Windows agent's Inkscape path produces real thumbnails for these files.
 **Do not repeat this mistake:** Do **not** delete or hide `.ai` files based on PDF-layer sentinel detection alone. The ".ai Sentinel Cleanup" card (`ai-sentinel-handlers.ts`) *soft-deletes* (`is_deleted=true`) + clears the thumbnail + adds to `scanner_ai_ignores` — the NAS source file is untouched (recoverable), but ~1,319 real artworks were already hidden from the catalog under the false "empty placeholder" premise. The reliable "has recoverable art" signal is a **non-blank native render**, surfaced by the compat-thumbnail audit (below), not a PDF-text match.
 **Detection code:** `apps/bridge-agent/src/ai-sentinel-detect.ts` (`isAiSentinel`/`inspectAiPage`, added 2026-07-03) does marker-text + draw-op probe on page 0. This only inspects the PDF layer, so it does **not** distinguish "empty" from "native art present" — it agrees these are PDF-sentinels. `get_ai_sentinel_stats` (re-homed to `shared-db`, exact-phrase match) counts them; migration `supabase/migrations/20260702120000_*.sql` here is **orphaned** (app repos no longer run `db push`; the `forbid-shared-db-bypass.yml` guard even blocks deleting it — leave it inert).
 
@@ -324,11 +324,11 @@ October 11 live origin comparison disproved treating every such 404 as a capacit
 
 **Do not change because:** Quietly applying name exclusions to `.ai`/`.psd` could hide real artwork behind a typo'd or over-broad admin rule. Extending coverage is an explicit decision with the affected file list reviewed first.
 
-## DC and Harry Potter belong to Warner Bros
+## DC and WB/HP belong to Warner Bros
 
-Owner ruling, Albert Hazan, 2026-11-01: "DC and Harry Potter were not left out. they used to (Wrongly) be listed as their own licensors. that was wrong, they are properties under Warner Bros, which is how it is now."
+Owner ruling, Albert Hazan, 2026-11-01: "DC and WB/HP were not left out. they used to (Wrongly) be listed as their own licensors. that was wrong, they are properties under Warner Bros, which is how it is now."
 
-DC and Harry Potter are properties under the Warner Bros licensor (`WB`), never licensors. Character and property work resolves them through the Warner scrape. A `DC` or `HP` SKU code, or a `DC`/`HP` row in `core.licensor`, does not make either one a licensor.
+DC and WB/HP are properties under the Warner Bros licensor (`WB`), never licensors. Character and property work resolves them through the Warner scrape. A `DC` or `HP` SKU code, or a `DC`/`HP` row in `core.licensor`, does not make either one a licensor.
 
 Live data as of 2026-11-01 7:35 AM EST had not caught up: `core.licensor` still held active `DC` (14 properties, 557 style groups) and `HP` (12 properties, 179 style groups) rows with no characters. Re-measure before relying on these rows.
 
@@ -349,14 +349,14 @@ Live data as of 2026-11-01 7:35 AM EST had not caught up: `core.licensor` still 
 
 **Looks like:** `resolveAuthoritativeLicensing` returns the stored product licensing, although ERP decides licensing.
 **Actually:** ColdLion's licensor code (MG05) and property code (MG06) can name different licensors. The item mirror then answers with the property's owner. A product already filed under the MG05 licensor keeps its licensing (reason `kept_corrected_product_licensing`). Every other product gets the mirror's answer, and so does this one once the two codes agree.
-**Why:** Either code can be the wrong one. X-Men '97 items carry Marvel with a Disney property code, where Marvel is right; a Nightmare Before Christmas item carries NBC with a Disney property code, where Disney is right. Taking the mirror's answer every time undid corrections (#2175).
+**Why:** Either code can be the wrong one. MV/XM '97 items carry Marvel with a Disney property code, where Marvel is right; a DY/NX item carries NBC with a Disney property code, where Disney is right. Taking the mirror's answer every time undid corrections (#2175).
 **Do not change because:** Always trusting one of the two codes files some products under the wrong licensor, and the tagger then offers that licensor's characters.
 
 ## A product change does not refresh its files' search records inside the database
 
 **Looks like:** `trg_dam_search_style_groups_refresh` rebuilds only the product's own search record, although each file's record takes its licensor and property from the product. A trigger that also rebuilds the files looks like the obvious repair.
 **Actually:** The worker does it. Every 15 minutes `refreshFileSearchNames` (`apps/worker/src/handlers/coldlion-licensing.ts`) looks at products changed since its last look and rebuilds the file records whose names differ, 20 at a time.
-**Why:** One file record takes up to about 0.1 second. Renaming one large property (Spider-Man: 878 products, 9,257 files) would rebuild all of them inside one statement, about 13 minutes, and time out the rename (#2581).
+**Why:** One file record takes up to about 0.1 second. Renaming one large property (MV/SP: 878 products, 9,257 files) would rebuild all of them inside one statement, about 13 minutes, and time out the rename (#2581).
 **Do not change because:** A trigger would block property renames and the nightly regrouping.
 
 ## Files are compared with ColdLion again every day
