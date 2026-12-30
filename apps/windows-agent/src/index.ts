@@ -14,7 +14,7 @@
 
 import { toSmbClientRelativePath } from "./smb-names";
 import { resolveExistingSmbPath } from "./smb-resolve";
-import { config } from "./config";
+import { config, startupSettingProblems } from "./config";
 import { ClaimAccounting, maintenancePausesClaims, currentCommandDeferral, heartbeatDelivery } from "./maintenance-lease";
 import { getLogTail, logger } from "./common/logger.js";
 import { applyCentralAiKeys, type HeartbeatAiKeys } from "./common/central-ai-keys.js";
@@ -1416,6 +1416,12 @@ const isJunkName = (filename: string) => PATH_RULES.junkFilePrefixes.some((prefi
   if (process.env.TENANTS?.trim()) {
     logger.error("This agent no longer supports TENANTS");
     process.exit(1);
+  }
+
+  if (startupSettingProblems.length) {
+    logger.error("Windows agent: invalid startup settings; defaults used", { problems: startupSettingProblems });
+  } else {
+    logger.info("Windows agent: startup settings valid");
   }
 
   let attempt = 0;

@@ -37,6 +37,7 @@ import { readdirSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { logger } from "./common/logger.js";
+import { config } from "./config";
 import { readFileWithinLimit } from "./common/bounded-read.js";
 import { isPenPathExport, penPathExportToSvg } from "./pen-path-export.js";
 import { isCompatAlertBuffer, createCompatAuditWorker } from "./compat-audit";
@@ -90,7 +91,7 @@ export interface PdfRenderResult extends RenderResult {
 // ── Ghostscript path discovery ──────────────────────────────────
 
 function findGhostscript(): string {
-  if (process.env.GS_PATH) return process.env.GS_PATH;
+  if (config.ghostscriptPath) return config.ghostscriptPath;
 
   const gsRoot = "C:\\Program Files\\gs";
   try {
@@ -122,7 +123,7 @@ const GS_EXE = findGhostscript();
 // ── ImageMagick path discovery ──────────────────────────────────
 
 function findImageMagick(): string | null {
-  if (process.env.IM_PATH) return process.env.IM_PATH;
+  if (config.imagemagickPath) return config.imagemagickPath;
 
   // Dynamically scan Program Files for any ImageMagick-* installation
   const programFiles = "C:\\Program Files";
@@ -161,7 +162,7 @@ const IM_EXE = findImageMagick();
 // ── Inkscape path discovery ─────────────────────────────────────
 
 function findInkscape(): string | null {
-  if (process.env.INKSCAPE_PATH) return process.env.INKSCAPE_PATH;
+  if (config.inkscapePath) return config.inkscapePath;
 
   const candidates = [
     "C:\\Program Files\\Inkscape\\bin\\inkscape.exe",
@@ -195,8 +196,8 @@ const INKSCAPE_EXE = findInkscape();
 
 function findPoppler(): string | null {
   // POPPLER_PATH may point to the pdftoppm binary directly, or to the bin/ directory
-  if (process.env.POPPLER_PATH) {
-    const p = process.env.POPPLER_PATH;
+  if (config.popplerPath) {
+    const p = config.popplerPath;
     const exe = p.toLowerCase().endsWith("pdftoppm.exe") ? p : path.join(p, "pdftoppm.exe");
     if (existsSync(exe)) {
       logger.info("Found Poppler (pdftoppm) via POPPLER_PATH", { path: exe });

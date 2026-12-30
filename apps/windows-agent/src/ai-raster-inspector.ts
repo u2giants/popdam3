@@ -11,6 +11,7 @@
  */
 
 import { execFile } from "node:child_process";
+import { config } from "./config";
 import { promisify } from "node:util";
 import { stat, readFile, writeFile, mkdtemp, rm } from "node:fs/promises";
 import { existsSync, readdirSync } from "node:fs";
@@ -25,8 +26,8 @@ const EMBEDDED_RASTER_THRESHOLD_BYTES = 5 * 1024 * 1024; // 5 MB
 // ── Illustrator path discovery ──────────────────────────────────
 
 function findIllustrator(): string | null {
-  if (process.env.ILLUSTRATOR_PATH) {
-    return existsSync(process.env.ILLUSTRATOR_PATH) ? process.env.ILLUSTRATOR_PATH : null;
+  if (config.illustratorPath) {
+    return existsSync(config.illustratorPath) ? config.illustratorPath : null;
   }
 
   const roots = [
@@ -58,7 +59,7 @@ function findIllustrator(): string | null {
 // ── Ghostscript path discovery ──────────────────────────────────
 
 function findGhostscript(): string {
-  if (process.env.GS_PATH) return process.env.GS_PATH;
+  if (config.ghostscriptPath) return config.ghostscriptPath;
   const gsRoot = "C:\\Program Files\\gs";
   try {
     const versions = readdirSync(gsRoot)
