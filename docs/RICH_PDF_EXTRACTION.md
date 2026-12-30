@@ -103,7 +103,7 @@ Those `/tmp` files contain the full raw extracted PDF text and Qwen's per-docume
 Qwen repeatedly identified these useful fields across the sample:
 
 - Source art/file references from "Files Used" sections, including `CC...`, PSD/TIF/AI filenames, and licensor asset IDs.
-- Style-guide reference names more specific than licensor/property, such as `Disney Princess`, `Encanto`, and `Marvel's Spider-man`.
+- Style-guide reference names more specific than licensor/property, such as `DY/PN`, `DY/EC`, and `Marvel's MV/SP`.
 - Designer and technical designer names, often already mappable to existing fields.
 - Approval/submission dates.
 - Product dimensions, including cases where print area and total physical dimensions differ.

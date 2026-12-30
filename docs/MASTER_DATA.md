@@ -261,9 +261,9 @@ After approving/dismissing a value, the UI removes it immediately from the dropd
 
 ## Source authority
 
-Owner ruling, Albert Hazan, 2026-11-01: "DC and Harry Potter were not left out. they used to (Wrongly) be listed as their own licensors. that was wrong, they are properties under Warner Bros, which is how it is now."
+Owner ruling, Albert Hazan, 2026-11-01: "DC and WB/HP were not left out. they used to (Wrongly) be listed as their own licensors. that was wrong, they are properties under Warner Bros, which is how it is now."
 
-DC and Harry Potter are properties under the Warner Bros licensor (`WB`), never licensors. Character and property work resolves them through the Warner scrape. A `DC` or `HP` SKU code, or a `DC`/`HP` row in `core.licensor`, does not make either one a licensor.
+DC and WB/HP are properties under the Warner Bros licensor (`WB`), never licensors. Character and property work resolves them through the Warner scrape. A `DC` or `HP` SKU code, or a `DC`/`HP` row in `core.licensor`, does not make either one a licensor.
 
 Live data as of 2026-11-01 7:35 AM EST had not caught up: `core.licensor` still held active `DC` (14 properties, 557 style groups) and `HP` (12 properties, 179 style groups) rows with no characters. Re-measure before relying on these rows.
 
@@ -310,8 +310,8 @@ MG01 -> MG02 -> MG03 -> Licensor + Property -> Art Description -> Size
 
 Examples:
 
-- `Printed Glass Shadowbox Marvel Spider-Man Building Hopping 16x20" x1.2"`
-- `PE Rattan 2-Tier Wall Shelf Disney Princess Floral Icons 12x16"`
+- `Printed Glass Shadowbox Marvel MV/SP Building Hopping 16x20" x1.2"`
+- `PE Rattan 2-Tier Wall Shelf DY/PN Floral Icons 12x16"`
 - `Coir Doormat Coca-Cola Classic Logo 18x30"`
 
 Picker sources:
