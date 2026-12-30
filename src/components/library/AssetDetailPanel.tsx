@@ -47,9 +47,11 @@ import { Constants } from "@/integrations/supabase/types";
 import { cn } from "@/lib/utils";
 import { useCompactChrome } from "@/hooks/use-compact-chrome";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
+import { useSupersededLabels } from "@/hooks/useSupersededLabels";
 import { useEffectiveAssetTags } from "@/hooks/useEffectiveAssetTags";
 import { ScopedTagSections } from "@/components/library/ScopedTagSections";
 import CheckoutBar from "@/components/library/CheckoutBar";
+import SupersededDetails from "@/components/library/SupersededDetails";
 import OlderCopiesSection from "@/components/library/OlderCopiesSection";
 import { useScopedTagMutation } from "@/hooks/useScopedTagMutation";
 import { useSingleAssetTagging } from "@/hooks/useSingleAssetTagging";
@@ -177,6 +179,8 @@ interface AssetDetailPanelProps {
   asset: Asset;
   onClose: () => void;
   onOpenGroup?: (groupId: string) => void;
+  /** Opens another file in this panel. */
+  onOpenAsset?: (assetId: string) => void;
   /** Panel width in px (driven by the drag-to-resize handle). */
   width?: number;
 }
@@ -184,7 +188,7 @@ interface AssetDetailPanelProps {
 /** Above this width the content reflows into two columns to use the space. */
 const WIDE_THRESHOLD = 620;
 
-export default function AssetDetailPanel({ asset, onClose, onOpenGroup, width = 408 }: AssetDetailPanelProps) {
+export default function AssetDetailPanel({ asset, onClose, onOpenGroup, onOpenAsset, width = 408 }: AssetDetailPanelProps) {
   const wide = width >= WIDE_THRESHOLD;
   const compact = useCompactChrome();
   const queryClient = useQueryClient();
@@ -197,6 +201,8 @@ export default function AssetDetailPanel({ asset, onClose, onOpenGroup, width = 
   const typeColor = getTypeColor(fileType);
   const typeHue = getTypeHue(fileType);
   const displayName = getAssetDisplayName(asset);
+  const { labels, ready: labelsReady } = useSupersededLabels([asset.id]);
+  const supersededLabel = labels.get(asset.id);
 
   // ── NAS config ──────────────────────────────────────────────
   const nasConfig = useNasConfig();
@@ -451,6 +457,14 @@ export default function AssetDetailPanel({ asset, onClose, onOpenGroup, width = 
                 Discontinued
               </span>
             )}
+            {supersededLabel?.superseded && (
+              <span
+                className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold"
+                style={{ background: "var(--pd-surface-3)", color: "var(--pd-fg-muted)" }}
+              >
+                Superseded
+              </span>
+            )}
             {/* Type · size */}
             <span
               className="uppercase tracking-wide"
@@ -496,6 +510,7 @@ export default function AssetDetailPanel({ asset, onClose, onOpenGroup, width = 
               </Tooltip>
             </div>
           </div>
+          <SupersededDetails asset={asset} label={supersededLabel} ready={labelsReady} onOpenAsset={onOpenAsset} />
         </div>
 
         {/* ── Scrollable content ────────────────────────────────── */}
