@@ -138,13 +138,24 @@ export async function heldBy(
   db: Db,
   agent: { id: string },
   kind: string,
-): Promise<AgentRequest & { progress: Record<string, unknown> | null; created_at: string } | null> {
+): Promise<AgentRequest & { progress: Record<string, unknown> | null; created_at: string; lease_ends_at: string } | null> {
   return rowOrThrow(
-    await db.from("agent_requests").select("id, kind, payload, tries, progress, created_at")
+    await db.from("agent_requests").select("id, kind, payload, tries, progress, created_at, lease_ends_at")
       .eq("kind", kind).eq("status", "taken").eq("taken_by", agent.id)
       .order("taken_at", { ascending: false }).limit(1).maybeSingle(),
     `the ${kind} request of the agent`,
   ) as Awaited<ReturnType<typeof heldBy>>;
+}
+
+/** Check the reported session before renewing. Renewal alone can revive an expired lease. */
+export async function renewScanReport(db: Db, agentId: string, kind: "TIFF_SCAN" | "STYLE_GUIDE_CRAWL", session: string | null) {
+  if (!session) return null;
+  const request = await heldBy(db, { id: agentId }, kind);
+  if (!request) return null;
+  // A silent TIFF scan can still finish until cancelled or reclaimed. Crawls must keep their lease alive.
+  if (kind === "STYLE_GUIDE_CRAWL" && !(Date.parse(request.lease_ends_at) > Date.now())) return null;
+  if ((kind === "TIFF_SCAN" ? request.id : request.progress?.run_id) !== session) return null;
+  return await progress(db, request, { id: agentId }) ? request : null;
 }
 
 /** For an agent that asks for its scan itself: takes the request that waits, in the form the agent reads. */
@@ -193,15 +204,17 @@ const SCAN_STATUS = { waiting: "pending", taken: "claimed", done: "completed", f
 /** A request in the form the scan screens read: its figures next to one status word. */
 export function asScan(request: AgentRequestStatus | null): Record<string, unknown> | null {
   if (!request) return null;
+  const { next_sentinel_batch, ...result } = request.result ?? {};
+  const pending = request.status === "done" && !!next_sentinel_batch;
   return {
     ...request.payload,
     ...request.progress,
-    ...request.result,
-    status: SCAN_STATUS[request.status],
+    ...result,
+    status: pending ? "pending" : SCAN_STATUS[request.status],
     request_id: request.id,
     requested_at: request.created_at,
     claimed_at: request.taken_at,
-    completed_at: request.finished_at,
+    completed_at: pending ? null : request.finished_at,
     error: request.error,
   };
 }
@@ -228,6 +241,23 @@ export async function newest(
     await query.order("created_at", { ascending: false }).limit(1).maybeSingle(),
     `the ${kind} request`,
   ) as Awaited<ReturnType<typeof find>>;
+}
+
+// Only one sentinel batch can be open. Save its successor before releasing that slot
+// so a failed enqueue (or a lost finish reply) can be recovered on the next check-in.
+export async function finishSentinelBatch(
+  db: Db, scan: AgentRequest, agentId: string, counts: { found: number; processed: number }, batch: { id: string }[],
+) {
+  const next = batch.length ? { ...scan.payload, ...counts, batch, last_id: batch[batch.length - 1].id } : null;
+  const ended = await finish(db, scan, { id: agentId }, { result: next ? { ...counts, next_sentinel_batch: next } : counts });
+  if (next && ended.state === "finished") await enqueue(db, "AI_SENTINEL_SCAN", next);
+}
+
+export async function recoverSentinelBatch(db: Db) {
+  const last = await newest(db, "AI_SENTINEL_SCAN", {});
+  if (last?.status === "done" && last.result?.next_sentinel_batch) {
+    await enqueue(db, "AI_SENTINEL_SCAN", last.result.next_sentinel_batch as Record<string, unknown>);
+  }
 }
 
 /** The ids of this person's open requests of this kind, oldest first. */
