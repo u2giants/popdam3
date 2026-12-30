@@ -138,6 +138,18 @@ the list still uses `SYNC_TOKEN`. To undo one repository, take it out of the lis
 request. Only the App is added, and only to those seven rulesets. In `poppim-web` a
 second ruleset holds the ban on deletion and force pushes, so the App keeps to it.
 
+**The key's other jobs have their own logins.** Each token names one job's
+repositories and permissions, and lasts one hour.
+
+| Job | Login | Reach |
+|---|---|---|
+| Release checker, contract sync, weekly repack (writes) | `popcre-shared-db-automation` | this repository; key only in the `production` environment |
+| The same jobs' reads of the applications, the generated types proof, the licensor catalogue packet | `pop-ai-watchers` | read-only token for the repositories named in the step |
+| Author lane audit | `popcre-shared-db-settings-read` | this repository's settings, read only |
+
+The release checker opens its alarms as its App, so it knows its own alarms by
+that login. A record that must come from the operator account still does.
+
 Prove a real push and read back the exact source commit in each of the nine
 consumers. Retire the old token after all its other jobs have moved and passed
 their own live checks.

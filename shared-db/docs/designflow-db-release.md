@@ -155,8 +155,9 @@ Current read-only production catalogs independently check the
 declared columns, schema access and runtime privileges. Already applied source is
 idempotent success only after both checks. No application data is queried or copied.
 
-The existing central `SYNC_TOKEN` authenticates canonical operator effects and
-cross-repository source reads. A separate short-lived token from the existing
+The `popcre-shared-db-automation` App, installed on this repository only,
+authenticates canonical operator effects; its key is a `production` environment
+secret. Source reads use a read-only `pop-ai-watchers` token. A separate short-lived token from the existing
 `pop-ai-watchers` App (ID5112061), limited to the six application repositories,
 publishes statuses with status-write and content-read permissions. The publisher
 refuses another identity or a missing token; there is no PAT fallback for statuses.
