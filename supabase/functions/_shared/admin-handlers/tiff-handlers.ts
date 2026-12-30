@@ -119,6 +119,10 @@ export async function handleDeleteTiffOriginals(body: Record<string, unknown>) {
 
 export async function handleClearTiffScan() {
   const db = serviceClient();
+  // A scan that still runs would fill the list again.
+  const scan = await current(db, "TIFF_SCAN");
+  if (scan) await cancel(db, scan.id, "The scan list was cleared.");
+
   // A row with a new file size is the only record that an original was replaced,
   // and a rescan keeps that value. A running job may still replace one (#2318).
   const { error } = await db.from("tiff_optimization_queue").delete()
@@ -126,8 +130,5 @@ export async function handleClearTiffScan() {
     .neq("status", "processing");
   if (error) return err(error.message, 500);
 
-  // A scan that still runs would fill the list again.
-  const scan = await current(db, "TIFF_SCAN");
-  if (scan) await cancel(db, scan.id, "The scan list was cleared.");
   return json({ ok: true });
 }
