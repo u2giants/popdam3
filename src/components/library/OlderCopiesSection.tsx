@@ -33,6 +33,7 @@ const savedByKey = (v: { source_path: string; size: number; mtime: string }) => 
 type State =
   | { kind: "idle" }
   | { kind: "searching" }
+  | { kind: "pending"; requestId: string }
   | { kind: "listed"; versions: MergedVersion[]; truncated: boolean }
   | { kind: "restoring" }
   | { kind: "restored"; path: string }
@@ -40,6 +41,7 @@ type State =
 
 const POLL_MS = 2000;
 const TIMEOUT_MS = 90_000;
+const timeoutMessage = `The NAS helper did not answer within ${TIMEOUT_MS / 1000} seconds`;
 
 const fmtSize = (n: number) =>
   n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GB` : n >= 1024 ** 2 ? `${(n / 1024 ** 2).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
@@ -123,20 +125,22 @@ function OlderCopiesInner({ assetId, relativePath, fileSize, modifiedAt, onSearc
       const { result } = await call<{ result: Record<string, unknown> | null }>(action, { request_id: requestId });
       if (result) return result;
     }
-    throw new Error(`The NAS helper did not answer within ${TIMEOUT_MS / 1000} seconds`);
+    return null;
   }
 
-  async function find() {
-    onSearchStart?.();
+  async function find(requestId?: string) {
+    if (!requestId) onSearchStart?.();
     const seq = ++searchSeq.current;
     const stale = () => seq !== searchSeq.current;
     setState({ kind: "searching" });
     setSavedBy({});
     setSavedBySettled(false);
     try {
-      const { request_id } = await call<{ request_id: string }>("request-snapshot-versions", { asset_id: assetId });
-      const r = await poll("get-snapshot-versions-result", request_id);
+      const id = requestId ?? (await call<{ request_id: string }>("request-snapshot-versions", { asset_id: assetId })).request_id;
+      const r = await poll("get-snapshot-versions-result", id);
       if (stale()) return;
+      // The bridge can retry long after this browser wait ends (#2107).
+      if (!r) return setState({ kind: "pending", requestId: id });
       if (!r.ok) throw new Error(String(r.error ?? "Search failed"));
       const raw = (r.versions as SnapshotVersion[]) ?? [];
       setState({ kind: "listed", versions: mergeVersions(raw), truncated: r.truncated === true });
@@ -164,6 +168,7 @@ function OlderCopiesInner({ assetId, relativePath, fileSize, modifiedAt, onSearc
         asset_id: assetId, snapshot: v.last_snapshot, source_path: v.source_path,
       });
       const r = await poll("get-snapshot-restore-result", request_id);
+      if (!r) throw new Error(timeoutMessage);
       if (!r.ok) throw new Error(String(r.error ?? "Restore failed"));
       setState({ kind: "restored", path: String(r.restored_relative_path) });
     } catch (e) {
@@ -181,9 +186,15 @@ function OlderCopiesInner({ assetId, relativePath, fileSize, modifiedAt, onSearc
         <Archive className="h-3.5 w-3.5" /> Older copies · {relativePath.split("/").pop()}
       </h4>
       {offline && <p className="text-[11px]" style={muted}>The NAS helper is offline, so snapshots cannot be read right now.</p>}
-      <Button size="sm" variant="outline" disabled={offline || busy} onClick={find}>
+      <Button size="sm" variant="outline" disabled={offline || busy} onClick={() => find()}>
         {state.kind === "searching" ? <><Loader2 className="h-3.5 w-3.5 animate-spin mr-1" />Searching snapshots…</> : "Find older copies"}
       </Button>
+      {state.kind === "pending" && (
+        <div className="space-y-1">
+          <p className="text-[11px]" style={muted}>{timeoutMessage}. You can check this search again without starting a new one.</p>
+          <Button size="sm" variant="outline" onClick={() => find(state.requestId)}>Check this search again</Button>
+        </div>
+      )}
 
       {state.kind === "listed" && state.versions.length === 0 && (
         <p className="text-[11px]" style={muted}>No older copies of this file were found in the snapshots.</p>
