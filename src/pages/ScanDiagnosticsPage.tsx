@@ -120,19 +120,17 @@ export default function ScanDiagnosticsPage() {
   const { data, isLoading, refetch } = useQuery({
     queryKey: ["scan-diagnostics"],
     queryFn: async () => {
-      const res = await call("get-config", { keys: ["SCAN_PROGRESS", "SCAN_REQUEST"] });
+      const res = await call("get-config", { keys: ["SCAN_PROGRESS"] });
       const progress = (res?.config?.SCAN_PROGRESS?.value ?? res?.config?.SCAN_PROGRESS) as Record<string, unknown> | null;
-      const request = (res?.config?.SCAN_REQUEST?.value ?? res?.config?.SCAN_REQUEST) as Record<string, unknown> | null;
-      return { progress, request };
+      return { progress };
     },
     refetchInterval: 10_000,
     enabled: !isAdminLoading && isAdmin,
   });
 
   const progress = data?.progress;
-  const request = data?.request;
   const status = (progress?.status as string) || "idle";
-  const error = (progress?.error as string) || (request?.error as string) || undefined;
+  const error = (progress?.error as string) || undefined;
   const counters = (progress?.counters as ScanCounters) || {};
   const skippedDirs = Array.isArray(progress?.skipped_dirs) ? progress.skipped_dirs as string[] : [];
   const updatedAt = progress?.updated_at as string | undefined;

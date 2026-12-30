@@ -147,7 +147,6 @@ Files older than `SCAN_MIN_DATE` are skipped, except the sheets `check-changed` 
 ### 3.6 Scan outcome and history (#1117)
 - `completed_with_errors` means at least one real error. Unresolved licensor/property results alone end the scan `completed_with_warnings`.
 - Every finished run is appended to `admin_config.SCAN_HISTORY` (newest first, last 200) with start, finish, duration, status and counters.
-- `complete-sibling-scan` deletes finished `sibling_scan_request_*` rows older than one day.
 
 ---
 
@@ -160,7 +159,7 @@ At startup:
   - log a loud error
   - increment `roots_invalid` / `roots_unreadable`
   - refuse to scan (exit non-zero or mark scan failed)
-  - report a specific failure message through `scan-progress.error` / `SCAN_REQUEST.error`; a terminal failed scan with no diagnostic text is not an acceptable final state.
+  - report a specific failure message through `scan-progress.error`; a terminal failed scan with no diagnostic text is not an acceptable final state.
 
 ### 4.2 Symlink Prevention
 - The scanner MUST NOT follow symbolic links.

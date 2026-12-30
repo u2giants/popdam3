@@ -1,4 +1,4 @@
-/** Requests to the bridge on the list of agent requests (#2107), through the real admin-api and agent-api. */
+/** The kinds of request on the list of agent requests (#2107), through the real admin-api and agent-api. */
 import { createHash, randomUUID } from "node:crypto";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { FailingDb } from "./failing-db-harness.ts";
@@ -19,7 +19,7 @@ vi.mock("./admin-auth.ts", () => ({
 }));
 vi.mock("./dam-gate.ts", async (original) => ({ ...await original<object>(), damAccessRefusal: () => Promise.resolve(null) }));
 
-const KEYS = { "agent-1": "synthetic-bridge-1", "agent-2": "synthetic-bridge-2" };
+const KEYS = { "agent-1": "synthetic-bridge-1", "agent-2": "synthetic-bridge-2", windows: "synthetic-windows" };
 type Agent = keyof typeof KEYS;
 const MINUTE = 60_000;
 const [A, B] = [randomUUID(), randomUUID()];
@@ -63,7 +63,7 @@ beforeEach(() => {
     agent_registrations: Object.entries(KEYS).map(([id, key]) => ({
       id,
       agent_name: id,
-      agent_type: "bridge",
+      agent_type: id === "windows" ? "windows-render" : "bridge",
       agent_key_hash: createHash("sha256").update(key).digest("hex"),
       metadata: {},
     })),
@@ -202,4 +202,157 @@ it("a path test uses the saved folders and gives its result to who asked", async
   expect(await result()).toBeNull();
   await agent("agent-1", "report-path-test", { request_id, results: { mount_root_valid: true, scan_root_results: [] } });
   expect(await result()).toEqual({ request_id, mount_root_valid: true, scan_root_results: [], tested_at: new Date().toISOString() });
+});
+
+const flag = (id: string) => ({ id, relative_path: `art/${id}.ai`, thumbnail_url: `https://example.test/${id}.jpg` });
+const preview = async () => (await admin("get-compat-audit-preview-result", {})).body.preview;
+
+it("a thumbnail preview keeps every flag the agent sends in parts, also when it fails", async () => {
+  const id = (await admin("trigger-compat-audit-preview", {})).body.request_id;
+  expect((await admin("trigger-compat-audit-preview", {})).body.request_id).toBe(id);
+  expect(await preview()).toMatchObject({ status: "pending", request_id: id });
+  expect(await commandsFor("agent-1")).not.toHaveProperty("audit_compat_preview");
+  expect(await commandsFor("windows")).toMatchObject({ audit_compat_preview: true });
+  await agent("windows", "update-compat-audit-preview", { scanned: 200, flagged: [flag("a")] });
+  expect(await preview()).toMatchObject({ status: "claimed", scanned: 200, flagged: [flag("a")] });
+  await agent("windows", "complete-compat-audit-preview", { scanned: 210, flagged: [flag("a"), flag("b")], error: "stopped" });
+  expect(await preview()).toMatchObject({ status: "error", error: "stopped", scanned: 210, flagged: [flag("a"), flag("b")] });
+});
+
+it("a full audit stays with the agent as long as it asks for files, and is offered again when it stops", async () => {
+  await admin("trigger-compat-audit", {});
+  expect(await commandsFor("windows")).toMatchObject({ audit_compat_thumbnails: true });
+  for (let i = 0; i < 3; i++) {
+    later(9);
+    await agent("windows", "get-compat-audit-batch", {});
+    expect(await commandsFor("windows")).not.toHaveProperty("audit_compat_thumbnails");
+  }
+  later(11);
+  expect(await commandsFor("windows")).toMatchObject({ audit_compat_thumbnails: true });
+  await agent("windows", "complete-compat-audit", { scanned: 5, cleared: 2 });
+  expect(state.db.rows("agent_requests")).toMatchObject([{ status: "done", tries: 2, result: { scanned: 5, cleared: 2 } }]);
+  expect(await commandsFor("windows")).not.toHaveProperty("audit_compat_thumbnails");
+  expect(state.db.rows("admin_config")).toEqual([]);
+});
+
+const scanState = async (kind: string) => (await admin("get-scan-request", { kind })).body.request;
+
+it("a stopped scan is told to stop, and one whose agent stopped is offered again from the start", async () => {
+  const id = (await admin("trigger-hygiene-scan", {})).body.request_id;
+  const take = async () => (await agent("windows", "claim-hygiene-scan", {})).body.request?.request_id;
+  const tell = async (more: Json) => (await agent("windows", "report-hygiene-findings", { findings: [], session_id: id, ...more })).body;
+  expect((await agent("agent-1", "claim-hygiene-scan", {})).body.request).toBeNull();
+  expect(await take()).toBe(id);
+  await tell({ progress: { files_checked: 7 } });
+  expect(await scanState("HYGIENE_SCAN")).toMatchObject({ status: "claimed", request_id: id, progress: { files_checked: 7 } });
+  later(11);
+  expect(await scanState("HYGIENE_SCAN")).toMatchObject({ status: "pending", claimed_at: null });
+  expect(await take()).toBe(id);
+  expect((await admin("cancel-scan-request", { kind: "HYGIENE_SCAN" })).body.cancelled).toBe(true);
+  expect(await tell({})).toMatchObject({ cancelled: true });
+  await tell({ done: true, error: "Scan cancelled by user" });
+  expect(await scanState("HYGIENE_SCAN")).toMatchObject({ status: "cancelled" });
+});
+
+it("a TIFF scan that was silent for longer than its time still ends as done", async () => {
+  const id = (await admin("trigger-tiff-scan", {})).body.request_id;
+  await agent("windows", "claim-tiff-scan", {});
+  later(13);
+  await agent("windows", "report-tiff-scan", { files: [], session_id: id, done: true });
+  expect(await scanState("TIFF_SCAN")).toMatchObject({ status: "completed", request_id: id });
+});
+
+it("reads the dates of all asked TIFF files once, in parts, and refuses a second question meanwhile", async () => {
+  state.db.tables.tiff_optimization_queue = ["a", "b", "c", "d"].map((id) => ({ id, relative_path: `art/${id}.tif`, status: "completed" }));
+  await admin("refresh-tiff-dates", { ids: ["a", "b", "d"] });
+  expect((await admin("refresh-tiff-dates", {})).status).toBe(409);
+  const next = async () => (await agent("windows", "claim-tiff-reinspect", { batch_size: 2 })).body;
+  expect((await next()).jobs.map((job: Json) => job.id)).toEqual(["a", "b"]);
+  expect((await next()).jobs.map((job: Json) => job.id)).toEqual(["d"]);
+  expect(await next()).toEqual({ ok: true, jobs: [], done: true });
+  expect(state.db.rows("agent_requests")).toMatchObject([{ status: "done", result: { processed_count: 3 } }]);
+});
+
+it("a sentinel scan goes through all files in batches, and a batch whose agent stopped is offered again", async () => {
+  const count = 120;
+  state.db.tables.assets = Array.from({ length: count }, (_, i) => {
+    const id = `ai-${String(i).padStart(3, "0")}`;
+    return { id, filename: `${id}.ai`, relative_path: `art/${id}.ai`, file_type: "ai", is_deleted: false };
+  });
+  state.db.tables.admin_config = [{ key: "BRIDGE_LATEST_BUILD", value: { version: "1.0.0" } }];
+  for (const row of state.db.rows("agent_registrations")) row.metadata = { version_info: { version: "1.0.0" } };
+  expect((await admin("trigger-ai-sentinel-scan", {})).status).toBe(200);
+  const seen: unknown[] = [];
+  const batch = async () => (await commandsFor("agent-1")).ai_sentinel_scan_assets as Json[] | undefined;
+  const first = await batch();
+  expect(first).toHaveLength(50);
+  later(11);
+  for (let files = await batch(); files; files = await batch()) {
+    seen.push(...files.map((file) => file.id));
+    later(1);
+    await agent("agent-1", "complete-ai-sentinel-scan", { results: files.map((file) => ({ asset_id: file.id, is_sentinel: file.id === "ai-007" })) });
+  }
+  expect(new Set(seen).size).toBe(count);
+  expect(seen).toHaveLength(count);
+  expect((await admin("get-ai-sentinel-status", {})).body.scan_request).toMatchObject({ status: "completed", found: 1, processed: count, total_ai: count });
+});
+
+it("a crawl whose bridge stopped goes on in the same run, and the screens follow it", async () => {
+  const shown = () => state.db.config("STYLE_GUIDE_CRAWL_PROGRESS");
+  const claim = async () => (await agent("agent-1", "claim-style-guide-crawl", {})).body;
+  const { request_id } = (await admin("trigger-style-guide-crawl", {})).body;
+  expect((await admin("trigger-style-guide-crawl", {})).body.request_id).toBe(request_id);
+  expect((await commandsFor("agent-1")).trigger_style_guide_crawl).toBe(true);
+  expect((await commandsFor("agent-1")).trigger_style_guide_crawl).toBe(false);
+  const { run_id } = await claim();
+  expect(shown()).toEqual({ status: "running", request_id });
+  // Reports keep the request with the bridge, however long the crawl takes.
+  for (let i = 0; i < 3; i++) {
+    later(9);
+    await agent("agent-1", "complete-style-guide-crawl", { run_id, files: [], done: false });
+  }
+  expect((await commandsFor("agent-2")).trigger_style_guide_crawl).toBe(false);
+  later(11);
+  expect((await commandsFor("agent-1")).trigger_style_guide_crawl).toBe(true);
+  expect(await claim()).toMatchObject({ run_id, resumed: true });
+  await agent("agent-1", "complete-style-guide-crawl", { run_id, files: [], done: true, total_files: 0, error: "No access" });
+  expect(shown()).toMatchObject({ status: "failed", error: "No access" });
+  expect((await admin("get-style-guide-crawl-status", {})).body.request).toMatchObject({ status: "error", error: "No access", files_found: 0 });
+  // The next crawl is a new run.
+  later(1);
+  await admin("trigger-style-guide-crawl", {});
+  await commandsFor("agent-1");
+  expect((await claim()).run_id).not.toBe(run_id);
+});
+
+it("the nightly crawl, asked for in the settings, goes through the list once", async () => {
+  state.db.rows("admin_config").push({ key: "STYLE_GUIDE_CRAWL_REQUEST", value: { status: "pending" } });
+  expect((await commandsFor("agent-1")).trigger_style_guide_crawl).toBe(true);
+  expect((await commandsFor("agent-2")).trigger_style_guide_crawl).toBe(false);
+  expect(state.db.rows("agent_requests")).toMatchObject([{ kind: "STYLE_GUIDE_CRAWL", status: "taken" }]);
+  expect(state.db.config("STYLE_GUIDE_CRAWL_REQUEST")).toEqual({ status: "moved" });
+});
+
+it("a scan is queued on the screen, wakes the bridge, and ends with its report or with Stop", async () => {
+  state.db.rows("admin_config").push({ key: "SCAN_PROGRESS", value: { status: "idle" } });
+  const last = () => state.db.rows("agent_requests").at(-1);
+  const { request_id } = (await admin("trigger-scan", {})).body;
+  expect(state.db.config("SCAN_PROGRESS")).toEqual({ status: "queued" });
+  expect(state.db.config("SCAN_REQUEST")).toMatchObject({ status: "pending" });
+  expect((await admin("trigger-scan", {})).body.request_id).toBe(request_id);
+  expect(await commandsFor("agent-1")).toMatchObject({ force_scan: true, scan_session_id: request_id });
+  await agent("agent-1", "scan-progress", { session_id: request_id, status: "running" });
+  // A scan the agent started by itself does not touch the request.
+  await agent("agent-1", "scan-progress", { session_id: "own-scan", status: "completed" });
+  expect(last()).toMatchObject({ status: "taken" });
+  await agent("agent-1", "scan-progress", { session_id: request_id, status: "completed_with_errors", counters: { errors: 1 } });
+  expect(last()).toMatchObject({ status: "done", result: { status: "completed_with_errors", counters: { errors: 1 } } });
+
+  await admin("trigger-scan", { agent_id: "agent-2" });
+  expect((await commandsFor("agent-1")).force_scan).toBe(false);
+  await admin("stop-scan", {});
+  expect(last()).toMatchObject({ status: "cancelled" });
+  await admin("trigger-scan", {});
+  await admin("reset-scan-state", {});
+  expect(last()).toMatchObject({ status: "cancelled" });
 });
