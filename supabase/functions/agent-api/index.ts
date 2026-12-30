@@ -7,7 +7,6 @@ const MAX_CLAIM_BATCH = 5;
 const LEASE_DURATION_MINUTES = 5;
 const MAX_RENDER_ATTEMPTS = 5;
 const FAILED_RENDER_JOBS_BEFORE_GIVING_UP = 3;
-const REQUEST_AGE_MS = 5 * 60 * 1000; // 5 minutes
 const WINDOWS_OFFLINE_MS = 5 * 60 * 1000; // 5 minutes
 const COUNTER_HISTORY_LIMIT = 60;
 const ADAPTIVE_IDLE_SECONDS = 30;
@@ -148,7 +147,7 @@ import { appendScanHistory, buildScanHistoryEntry, SCAN_HISTORY_KEY, TERMINAL_SC
 import { emitIndexedWriteReceipt } from "../_shared/indexed-write-receipt.ts";
 import { pickWindowsNasPassword } from "../_shared/windows-nas-password.ts";
 import { handleClaimFactoryApprovalForms, handleCompleteFactoryApprovalForm } from "./factory-approval.ts";
-import { reportResult, reportVersions, RESTORE_REQUEST_KEY, RESTORE_RESULT_KEY, snapshotCommands } from "../_shared/snapshot-requests.ts";
+import { reportSnapshot } from "../_shared/snapshot-requests.ts";
 
 // A misspelled column in a row built from these is a type error (#2109).
 type Tables = Database["public"]["Tables"];
@@ -212,10 +211,6 @@ async function authenticateAgent(
 async function readRequest(db: ReturnType<typeof serviceClient>, key: string): Promise<Record<string, unknown> | null> {
   const row = rowOrThrow(await db.from("admin_config").select("value").eq("key", key).maybeSingle(), key);
   return (row?.value as Record<string, unknown> | null | undefined) ?? null;
-}
-
-async function saveRequest(db: ReturnType<typeof serviceClient>, key: string, value: Record<string, unknown>): Promise<void> {
-  okOrThrow(await db.from("admin_config").upsert({ key, value: value as NonNullable<Json>, updated_at: new Date().toISOString() }, { onConflict: "key" }), key);
 }
 
 // ── Route: register ─────────────────────────────────────────────────
@@ -295,11 +290,9 @@ const HEARTBEAT_CONFIG_KEYS_COMMON = [
 const HEARTBEAT_CONFIG_KEYS_BRIDGE = [
   "NAS_FILE_ACTIVITY", // {url, token}: read-only "saved by" lookup on the office NAS (popdam3#1342)
   ...HEARTBEAT_CONFIG_KEYS_COMMON,
-  "AGENT_UPDATE_REQUEST", // bridge-only: Windows agents use trigger_update in their own metadata
   "SCAN_ROOTS",
   "NAS_CONTAINER_MOUNT_ROOT",
   "NAS_HOST_PATH",
-  "SNAPSHOT_RESTORE_REQUEST",
   "SCAN_PROGRESS",
   "SCAN_ALLOWED_SUBFOLDERS",
   "SCAN_MIN_DATE",
@@ -310,7 +303,6 @@ const HEARTBEAT_CONFIG_KEYS_BRIDGE = [
   // central sealed store (core.ai_app_provider_key) — see loadCentralPopdamKeys.
   "OPENAI_ROUTE",
   "PDF_BACKFILL",
-  "BLANK_THUMB_CLEANUP_REQUEST",
 ];
 
 // Config keys needed only by Windows render agents
@@ -613,34 +605,11 @@ async function handleHeartbeat(
     if (result instanceof Response) return result;
   }
 
-  // A command goes out only when its claim was saved. Otherwise the request stays as it
-  // is and the next check-in delivers it. Never throw here: one-shot commands are cleared.
-  const saved = (key: string, result: { error: { code?: string } | null }): boolean => {
-    if (result.error) console.error(`[heartbeat] ${key} not saved, so not delivered now:`, result.error.code);
-    return !result.error;
-  };
-  const claim = async (key: string, value: Record<string, unknown>): Promise<boolean> =>
-    saved(key, await db.from("admin_config").upsert({ key, value: value as NonNullable<Json>, updated_at: new Date().toISOString() }));
-
   // ── Auto-scan config ──
   const autoScanConfig = (configMap.AUTO_SCAN_CONFIG as {
     enabled: boolean;
     interval_hours: number;
   }) || { enabled: false, interval_hours: 6 };
-
-  // ── Update command from admin ──
-  const updateRequest = configMap.AGENT_UPDATE_REQUEST as Record<string, unknown> | undefined;
-  let checkUpdate = false;
-  let applyUpdate = false;
-
-  if (agentType === "bridge" && updateRequest && updateRequest.requested_at) {
-    const requestAge = Date.now() - new Date(updateRequest.requested_at as string).getTime();
-    // Delivered once: cleared first, and not delivered when it could not be cleared.
-    if (requestAge < REQUEST_AGE_MS && saved("AGENT_UPDATE_REQUEST", await db.from("admin_config").delete().eq("key", "AGENT_UPDATE_REQUEST"))) {
-      checkUpdate = updateRequest.action === "check";
-      applyUpdate = updateRequest.action === "apply";
-    }
-  }
 
   // ── Windows agent health + pending render jobs ──
   let windowsHealthy = false;
@@ -732,29 +701,15 @@ async function handleHeartbeat(
     }
   }
 
-  // ── Blank thumbnail cleanup claim/dispatch ──
-  let blankThumbCleanupCommand: Record<string, unknown> = {};
-  if (agentType === "bridge") {
-    const cleanupReq = configMap.BLANK_THUMB_CLEANUP_REQUEST as Record<string, unknown> | undefined;
-    if (cleanupReq?.status === "scanning") {
-      const nowIso = new Date().toISOString();
-      const assets = (cleanupReq.batch as unknown[]) ?? [];
-      if (await claim("BLANK_THUMB_CLEANUP_REQUEST", { ...cleanupReq, status: "claimed", claimed_by_agent_id: agentId, claimed_at: nowIso })) {
-        blankThumbCleanupCommand = { trigger_blank_thumb_cleanup: true, blank_thumb_cleanup_assets: assets };
-      }
-    } else if (cleanupReq?.status === "claimed") {
-      const claimedAt = cleanupReq.claimed_at as string | undefined;
-      if (claimedAt && Date.now() - new Date(claimedAt).getTime() > 10 * 60 * 1000) {
-        await claim("BLANK_THUMB_CLEANUP_REQUEST", { ...cleanupReq, status: "scanning", claimed_by_agent_id: null, claimed_at: null });
-      }
+  // The repair code works once, so it is cleared before it is delivered. When that fails, the
+  // next check-in delivers it. Never throw here: one-shot commands are cleared.
+  if (!commandDeferral && configMap.WINDOWS_REPAIR_CODE) {
+    const { error } = await db.from("admin_config").delete().eq("key", "WINDOWS_REPAIR_CODE");
+    if (error) {
+      console.error("[heartbeat] WINDOWS_REPAIR_CODE not cleared, so not delivered now:", error.code);
+      delete configMap.WINDOWS_REPAIR_CODE;
     }
   }
-
-  // The repair code works once, so it is cleared before it is delivered.
-  if (
-    !commandDeferral && configMap.WINDOWS_REPAIR_CODE &&
-    !saved("WINDOWS_REPAIR_CODE", await db.from("admin_config").delete().eq("key", "WINDOWS_REPAIR_CODE"))
-  ) delete configMap.WINDOWS_REPAIR_CODE;
 
   // ── Build response ──
   const responsePayload = {
@@ -877,9 +832,9 @@ async function handleHeartbeat(
       abort_scan: scanAbort || forceStop,
       test_paths: null,
       browse_dir: null,
-      ...(agentType === "bridge" ? snapshotCommands(configMap) : {}),
-      check_update: checkUpdate,
-      apply_update: applyUpdate,
+      ...(agentType === "bridge" ? { snapshot_versions: null, snapshot_restore: null } : {}),
+      check_update: false,
+      apply_update: false,
       trigger_update: record.trigger_update === true,
       force_restart: record.force_restart === true,
       force_apply_update: record.force_apply_update === true,
@@ -887,7 +842,6 @@ async function handleHeartbeat(
       repair_pairing_code: (configMap.WINDOWS_REPAIR_CODE as string) || null,
       trigger_style_guide_crawl: false,
       ...listCommands,
-      ...blankThumbCleanupCommand,
       // PDF backfill: prefer the Windows render agent (keeps all text-extraction CPU off
       // the Synology); fall back to the bridge agent only when no healthy Windows agent is
       // available, so the backfill still proceeds if the Windows VM is down.
@@ -2458,6 +2412,9 @@ async function handleReportUpdateStatus(
   });
 
   if (error) return err(error.message, 500);
+  // The first report ends the request; an update reports more while it runs.
+  const request = agentType === "bridge" ? await heldBy(db, { id: agentId }, "AGENT_UPDATE") : null;
+  if (request) await finish(db, request, { id: agentId }, { result: fields });
   return json({ ok: true });
 }
 
@@ -3965,7 +3922,7 @@ async function handleCompleteAiSentinelScan(body: Record<string, unknown>, agent
 
 const BLANK_THUMB_BATCH_SIZE_AGENT = 25;
 
-async function handleCompleteBlankThumbCleanup(body: Record<string, unknown>) {
+async function handleCompleteBlankThumbCleanup(body: Record<string, unknown>, agentId: string) {
   const db = serviceClient();
   const results = (body.results as Array<{ asset_id: string; thumbnail_url: string; file_type: string; relative_path: string; is_blank: boolean }>) ?? [];
 
@@ -3987,50 +3944,32 @@ async function handleCompleteBlankThumbCleanup(body: Record<string, unknown>) {
     }
   }
 
-  // Read current state and advance
-  const req = await readRequest(db, "BLANK_THUMB_CLEANUP_REQUEST");
-  if (!req) return json({ ok: true });
+  const cleanup = await heldBy(db, { id: agentId }, "BLANK_THUMB_CLEANUP");
+  if (!cleanup) return json({ ok: true });
 
-  const total = (req.total as number) ?? 0;
-  const newProcessed = ((req.processed as number) ?? 0) + results.length;
-  const newCleaned = ((req.cleaned as number) ?? 0) + blankResults.length;
-  const lastId = req.last_id as string | null;
-  const nowIso = new Date().toISOString();
+  // Each request holds one batch and the figures of the batches before it.
+  const { total, last_id, ...figures } = cleanup.payload as { total: number; last_id: string; processed: number; cleaned: number };
+  const counted = { processed: figures.processed + results.length, cleaned: figures.cleaned + blankResults.length };
 
-  const done = newProcessed >= total || results.length < BLANK_THUMB_BATCH_SIZE_AGENT;
+  // Read before the batch ends: after a failed read the same batch is offered again.
+  const nextBatch = counted.processed >= total || results.length < BLANK_THUMB_BATCH_SIZE_AGENT ? [] : rowOrThrow(
+    await db
+      .from("assets")
+      .select("id, thumbnail_url, file_type, relative_path")
+      .not("thumbnail_url", "is", null)
+      .eq("is_deleted", false)
+      .gt("id", last_id)
+      .order("id", { ascending: true })
+      .limit(BLANK_THUMB_BATCH_SIZE_AGENT),
+    "the next thumbnails to check",
+  ) ?? [];
 
-  if (done) {
-    await saveRequest(db, "BLANK_THUMB_CLEANUP_REQUEST", { ...req, status: "completed", processed: newProcessed, cleaned: newCleaned, completed_at: nowIso });
-  } else {
-    // A failed read stops here, so the cleanup is not marked completed by mistake.
-    const nextBatch = rowOrThrow(
-      await db
-        .from("assets")
-        .select("id, thumbnail_url, file_type, relative_path")
-        .not("thumbnail_url", "is", null)
-        .eq("is_deleted", false)
-        .gt("id", lastId ?? "00000000-0000-0000-0000-000000000000")
-        .order("id", { ascending: true })
-        .limit(BLANK_THUMB_BATCH_SIZE_AGENT),
-      "the next thumbnails to check",
-    );
-
-    if (!nextBatch || nextBatch.length === 0) {
-      await saveRequest(db, "BLANK_THUMB_CLEANUP_REQUEST", { ...req, status: "completed", processed: newProcessed, cleaned: newCleaned, completed_at: nowIso });
-    } else {
-      const nextLastId = nextBatch[nextBatch.length - 1].id as string;
-      await saveRequest(db, "BLANK_THUMB_CLEANUP_REQUEST", {
-        ...req,
-        status: "scanning",
-        processed: newProcessed,
-        cleaned: newCleaned,
-        batch: nextBatch,
-        last_id: nextLastId,
-      });
-    }
+  const ended = await finish(db, cleanup, { id: agentId }, { result: counted });
+  if (ended.state === "finished" && nextBatch.length > 0) {
+    await enqueue(db, "BLANK_THUMB_CLEANUP", { ...cleanup.payload, ...counted, batch: nextBatch, last_id: nextBatch[nextBatch.length - 1].id });
   }
 
-  return json({ ok: true, processed: newProcessed, cleaned: newCleaned });
+  return json({ ok: true, ...counted });
 }
 
 // ── Route: complete-pdf-text-sample ─────────────────────────────────
@@ -4555,12 +4494,9 @@ corsServe(async (req: Request) => {
         return await handleReportPathTest(body, agentId);
       case "report-dir-browse":
         return await handleReportDirBrowse(body, agentId);
-      case "report-snapshot-versions": {
-        const r = await reportVersions(serviceClient(), agentId, body);
-        return json(r.body, r.status);
-      }
+      case "report-snapshot-versions":
       case "report-snapshot-restore": {
-        const r = await reportResult(serviceClient(), RESTORE_REQUEST_KEY, RESTORE_RESULT_KEY, body);
+        const r = await reportSnapshot(serviceClient(), agentId, body);
         return json(r.body, r.status);
       }
       case "list-live-asset-paths":
@@ -4657,7 +4593,7 @@ corsServe(async (req: Request) => {
         return await handleCompleteAiSentinelScan(body, agentId);
       }
       case "complete-blank-thumb-cleanup":
-        return await handleCompleteBlankThumbCleanup(body);
+        return await handleCompleteBlankThumbCleanup(body, agentId);
       case "claim-checkin-verifications":
         return await handleClaimCheckinVerifications(body);
       case "report-checkin-verification":

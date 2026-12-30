@@ -255,14 +255,17 @@ describe("batch jobs", () => {
   });
 
   it("thumbnail cleanup is not completed by a failed read", async () => {
-    const cleanup = { status: "claimed", total: 60, processed: 0, cleaned: 0, last_id: "a" };
+    const cleanup = { ...sentinel, kind: "BLANK_THUMB_CLEANUP", payload: { total: 60, processed: 0, cleaned: 0, last_id: "a" } };
     const results = Array.from({ length: 25 }, (_, i) => ({ asset_id: `old-${i}`, file_type: "ai", relative_path: `x/${i}.ai`, is_blank: false }));
-    const db = database({ ...config("BLANK_THUMB_CLEANUP_REQUEST", cleanup), assets }).fail("select", "assets");
+    const db = database({ agent_requests: [cleanup], assets }).fail("select", "assets");
     expect((await call("complete-blank-thumb-cleanup", { results })).status).toBe(500);
-    expect(db.config("BLANK_THUMB_CLEANUP_REQUEST")).toEqual(cleanup);
+    expect(db.rows("agent_requests")).toEqual([cleanup]);
     db.recover();
     await call("complete-blank-thumb-cleanup", { results });
-    expect(db.config("BLANK_THUMB_CLEANUP_REQUEST")).toMatchObject({ status: "scanning", last_id: "b", processed: 25 });
+    expect(db.rows("agent_requests")).toMatchObject([
+      { status: "done", result: { processed: 25, cleaned: 0 } },
+      { status: "waiting", payload: { last_id: "b", processed: 25, batch: [{ id: "b" }] } },
+    ]);
   });
 
   it("claim-pdf-backfill-batch does not answer idle when the request cannot be read", async () => {
@@ -356,21 +359,6 @@ describe("heartbeat", () => {
     expect((db.rows("agent_registrations")[0].metadata as Record<string, unknown>).force_restart).toBe(true);
     db.recover();
     expect((await beat()).status).toBe(200);
-  });
-
-  it.each(
-    [
-      ["BLANK_THUMB_CLEANUP_REQUEST", "bridge", { status: "scanning", batch: [{ id: "a" }] }, "upsert", "trigger_blank_thumb_cleanup"],
-      ["AGENT_UPDATE_REQUEST", "bridge", { action: "check", requested_at: new Date().toISOString() }, "delete", "check_update"],
-    ] as const,
-  )("delivers %s at the next check-in when its claim could not be saved", async (key, agentType, value, op, command) => {
-    const db = start(settings([key, value]), agentType).fail(op, "admin_config", key).fail("upsert", "admin_config", key);
-    const failed = await beat();
-    expect(failed.status).toBe(200);
-    expect(JSON.stringify(failed.body)).not.toContain(`"${command}":true`);
-    expect(db.config(key)).toEqual(value);
-    db.recover();
-    expect(JSON.stringify((await beat()).body)).toContain(`"${command}":true`);
   });
 });
 
