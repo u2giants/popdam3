@@ -312,8 +312,8 @@ Each path has a copy-to-clipboard button.
 Allows discovery and ingestion of sibling JPG, PNG, and eligible PDF files that sit in the same NAS folder as the group's design files but haven't been ingested yet (photography, renders, mockups, or useful PDFs).
 
 **Flow:**
-1. Click "Find Sibling Files" — calls `list-sibling-images`, which either returns a recent completed result or creates a `sibling_scan_request_*` row in `admin_config`.
-2. UI polls `get-sibling-scan-result` for results. The request may be `pending` or `claimed` while the Bridge Agent works.
+1. Click "Find Sibling Files" — calls `list-sibling-images`, which either returns a recent completed result or adds a `SIBLING_SCAN` request.
+2. UI polls `get-sibling-scan-result` for results. The request is `pending` while the Bridge Agent works.
 3. If a request stays `claimed` for more than 10 minutes, the admin API marks it failed so the UI can show a retryable error instead of waiting forever.
 4. Results list shows thumbnails of discovered files with filename and file size.
 5. User selects desired files and clicks "Ingest Selected".

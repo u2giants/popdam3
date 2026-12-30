@@ -481,12 +481,7 @@ The state of the last file hygiene or TIFF scan, and the stop button. An agent t
 
 Sibling files are JPG/PNG/eligible PDF files that sit in the same NAS folder as a PSD or AI design file. They represent approved product photography, renders, mockups, or PDFs that should be linked to the same style group.
 
-Scan requests are lightweight `admin_config` rows named `sibling_scan_request_*`. The web UI creates them through `list-sibling-images`, the Bridge Agent claims them through `claim-sibling-scan`, and the agent finishes them through `complete-sibling-scan`.
-
-Important: `claimed` is a lease, not a terminal state. A Bridge Agent can restart or throw after claiming a request; without expiry, the UI will wait forever and future scans for the same folder will keep reusing the stuck row. Keep the 10-minute stale-claim handling in both places:
-- `supabase/functions/_shared/admin-handlers/sibling-scan-handlers.ts` expires old claimed rows as a retryable failure for the UI.
-- `supabase/functions/agent-api/index.ts` lets the Bridge Agent reclaim stale claimed rows.
-- `apps/bridge-agent/src/index.ts` reports a failed scan if a per-request worker throws after claiming.
+Scan requests are `SIBLING_SCAN` requests on the list of agent requests (`agent_requests`, issue 2107). The web UI creates them through `list-sibling-images`, the Bridge Agent takes them through `claim-sibling-scan`, and finishes them through `complete-sibling-scan`. A request whose agent stops is offered again after 10 minutes, at most 3 times. A person may have 3 open at a time.
 
 ### `list-sibling-images`
 Lists potential sibling files for a folder or style group.

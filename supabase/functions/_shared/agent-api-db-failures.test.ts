@@ -225,23 +225,33 @@ describe("report-hygiene-findings", () => {
 });
 
 describe("batch jobs", () => {
-  const sentinel = { status: "claimed", batch_size: 1, total_ai: 5, processed: 0, found: 0, last_id: "a" };
+  const sentinel = {
+    id: "scan-1",
+    kind: "AI_SENTINEL_SCAN",
+    payload: { batch_size: 1, total_ai: 5, processed: 0, found: 0, last_id: "a" },
+    status: "taken",
+    taken_by: "agent-1",
+    tries: 1,
+  };
   const scanned = { results: [{ asset_id: "a", filename: "a.ai", relative_path: "x/a.ai", is_sentinel: true }] };
   const assets = [{ id: "b", filename: "b.ai", relative_path: "x/b.ai", file_type: "ai", is_deleted: false, thumbnail_url: "t" }];
 
   it("sentinel scan is not completed by a failed read", async () => {
-    const db = database({ ...config("AI_SENTINEL_SCAN_REQUEST", sentinel), assets }).fail("select", "assets");
+    const db = database({ agent_requests: [sentinel], assets }).fail("select", "assets");
     expect((await call("complete-ai-sentinel-scan", scanned)).status).toBe(500);
-    expect(db.config("AI_SENTINEL_SCAN_REQUEST")).toEqual(sentinel);
+    expect(db.rows("agent_requests")).toEqual([sentinel]);
     db.recover();
     expect((await call("complete-ai-sentinel-scan", scanned)).status).toBe(200);
-    expect(db.config("AI_SENTINEL_SCAN_REQUEST")).toMatchObject({ status: "scanning", last_id: "b", found: 1, processed: 1 });
+    expect(db.rows("agent_requests")).toMatchObject([
+      { status: "done", result: { found: 1, processed: 1 } },
+      { status: "waiting", payload: { last_id: "b", found: 1, processed: 1, batch: [{ id: "b" }] } },
+    ]);
   });
 
   it("sentinel scan does not count files it could not store", async () => {
-    const db = database({ ...config("AI_SENTINEL_SCAN_REQUEST", sentinel), assets }).fail("rpc", "bulk_insert_pdf_text_samples");
+    const db = database({ agent_requests: [sentinel], assets }).fail("rpc", "bulk_insert_pdf_text_samples");
     expect((await call("complete-ai-sentinel-scan", scanned)).status).toBe(500);
-    expect(db.config("AI_SENTINEL_SCAN_REQUEST")).toEqual(sentinel);
+    expect(db.rows("agent_requests")).toEqual([sentinel]);
   });
 
   it("thumbnail cleanup is not completed by a failed read", async () => {
@@ -285,7 +295,7 @@ describe("requests and settings", () => {
   });
 
   it("claim-hygiene-scan and complete-sibling-scan report a failed read", async () => {
-    database().fail("rpc", "claim_agent_requests").fail("select", "admin_config");
+    database().fail("rpc", "claim_agent_requests").fail("rpc", "finish_agent_request");
     expect((await call("claim-hygiene-scan")).status).toBe(500);
     expect((await call("complete-sibling-scan", { request_id: "r1", status: "completed" })).status).toBe(500);
   });
@@ -350,7 +360,6 @@ describe("heartbeat", () => {
   it.each(
     [
       ["SCAN_REQUEST", "bridge", { status: "pending", request_id: "scan-1" }, "update", "force_scan"],
-      ["AI_SENTINEL_SCAN_REQUEST", "bridge", { status: "scanning", batch: [{ id: "a" }] }, "upsert", "trigger_ai_sentinel_scan"],
       ["BLANK_THUMB_CLEANUP_REQUEST", "bridge", { status: "scanning", batch: [{ id: "a" }] }, "upsert", "trigger_blank_thumb_cleanup"],
       ["AGENT_UPDATE_REQUEST", "bridge", { action: "check", requested_at: new Date().toISOString() }, "delete", "check_update"],
     ] as const,
