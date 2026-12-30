@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { FailingDb } from "../../supabase/functions/_shared/failing-db-harness.ts";
 import {
-  asScan, cancel, claimFor, current, enqueue, finishSentinelBatch, progress, recoverSentinelBatch, renewScanReport,
+  asScan, cancel, claimFor, current, enqueue, finishBatch, progress, recoverBatches, renewScanReport,
 } from "../../supabase/functions/_shared/agent-requests.ts";
 
 async function start(kind) {
@@ -39,25 +39,25 @@ test("crawl reports require the right run, a live lease and a successful renewal
   assert.equal(await renewScanReport(db.client, "b", scan.kind, "run"), null);
 });
 
-test("a failed sentinel enqueue stays pending and the next check-in recovers exactly one successor", async () => {
-  const { db, scan } = await start("AI_SENTINEL_SCAN");
+for (const kind of ["AI_SENTINEL_SCAN", "BLANK_THUMB_CLEANUP"]) test(`a failed ${kind} enqueue stays pending and the next check-in recovers exactly one successor`, async () => {
+  const { db, scan } = await start(kind);
   db.rows("agent_requests")[0].created_at = new Date(0).toISOString();
   const counts = { found: 1, processed: 1 };
   const batch = [{ id: "second" }];
   db.fail("rpc", "enqueue_agent_request");
-  await assert.rejects(finishSentinelBatch(db.client, scan, "a", counts, batch), /Could not save/);
+  await assert.rejects(finishBatch(db.client, scan.kind, scan, "a", counts, batch), /Could not save/);
   const status = async () => asScan(await current(db.client, scan.kind));
   const pending = await status();
   assert.equal(pending.status, "pending");
   assert.equal(pending.completed_at, null);
-  assert.equal("next_sentinel_batch" in pending, false);
+  assert.equal("next_batch" in pending, false);
   db.recover();
-  await recoverSentinelBatch(db.client);
-  await recoverSentinelBatch(db.client);
+  await recoverBatches(db.client);
+  await recoverBatches(db.client);
   const [next] = await claimFor(db.client, { id: "b" }, [scan.kind]);
   assert.deepEqual(next.payload, { total_ai: 2, ...counts, batch, last_id: "second" });
-  await finishSentinelBatch(db.client, next, "b", { found: 1, processed: 2 }, []);
-  await recoverSentinelBatch(db.client);
+  await finishBatch(db.client, scan.kind, next, "b", { found: 1, processed: 2 }, []);
+  await recoverBatches(db.client);
   assert.equal(db.rows("agent_requests").length, 2);
   assert.equal((await status()).status, "completed");
 });

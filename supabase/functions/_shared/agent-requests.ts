@@ -204,8 +204,8 @@ const SCAN_STATUS = { waiting: "pending", taken: "claimed", done: "completed", f
 /** A request in the form the scan screens read: its figures next to one status word. */
 export function asScan(request: AgentRequestStatus | null): Record<string, unknown> | null {
   if (!request) return null;
-  const { next_sentinel_batch, ...result } = request.result ?? {};
-  const pending = request.status === "done" && !!next_sentinel_batch;
+  const { next_batch, ...result } = request.result ?? {};
+  const pending = request.status === "done" && !!next_batch;
   return {
     ...request.payload,
     ...request.progress,
@@ -243,24 +243,29 @@ export async function newest(
   ) as Awaited<ReturnType<typeof find>>;
 }
 
-// Only one sentinel batch can be open. Save its successor before releasing that slot
+type BatchKind = "AI_SENTINEL_SCAN" | "BLANK_THUMB_CLEANUP";
+
+// Only one batch of a kind can be open. Save its successor before releasing that slot
 // so a failed enqueue (or a lost finish reply) can be recovered on the next check-in.
-export async function finishSentinelBatch(
+export async function finishBatch(
   db: Db,
-  scan: AgentRequest,
+  kind: BatchKind,
+  request: AgentRequest,
   agentId: string,
-  counts: { found: number; processed: number },
+  counts: Record<string, number>,
   batch: { id: string }[],
 ) {
-  const next = batch.length ? { ...scan.payload, ...counts, batch, last_id: batch[batch.length - 1].id } : null;
-  const ended = await finish(db, scan, { id: agentId }, { result: next ? { ...counts, next_sentinel_batch: next } : counts });
-  if (next && ended.state === "finished") await enqueue(db, "AI_SENTINEL_SCAN", next);
+  const next = batch.length ? { ...request.payload, ...counts, batch, last_id: batch[batch.length - 1].id } : null;
+  const ended = await finish(db, request, { id: agentId }, { result: next ? { ...counts, next_batch: next } : counts });
+  if (next && ended.state === "finished") await enqueue(db, kind, next);
 }
 
-export async function recoverSentinelBatch(db: Db) {
-  const last = await newest(db, "AI_SENTINEL_SCAN", {});
-  if (last?.status === "done" && last.result?.next_sentinel_batch) {
-    await enqueue(db, "AI_SENTINEL_SCAN", last.result.next_sentinel_batch as Record<string, unknown>);
+export async function recoverBatches(db: Db) {
+  for (const kind of ["AI_SENTINEL_SCAN", "BLANK_THUMB_CLEANUP"] as const) {
+    const last = await newest(db, kind, {});
+    if (last?.status === "done" && last.result?.next_batch) {
+      await enqueue(db, kind, last.result.next_batch as Record<string, unknown>);
+    }
   }
 }
 

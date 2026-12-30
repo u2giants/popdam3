@@ -268,6 +268,15 @@ describe("batch jobs", () => {
     ]);
   });
 
+  it("a late batch report changes nothing", async () => {
+    const ended = [sentinel, { ...sentinel, kind: "BLANK_THUMB_CLEANUP" }].map((request) => ({ ...request, status: "cancelled" }));
+    const db = database({ agent_requests: ended, assets });
+    const blank = { asset_id: "b", file_type: "ai", relative_path: "x/b.ai", is_blank: true };
+    expect((await call("complete-ai-sentinel-scan", scanned)).status).toBe(200);
+    expect((await call("complete-blank-thumb-cleanup", { results: [blank] })).status).toBe(200);
+    expect(db.writes.filter((write) => /asset|ignore|sample/.test(write.name))).toEqual([]);
+  });
+
   it("claim-pdf-backfill-batch does not answer idle when the request cannot be read", async () => {
     database(config("PDF_BACKFILL", { status: "running" })).fail("select", "admin_config", "PDF_BACKFILL");
     expect((await call("claim-pdf-backfill-batch")).status).toBe(500);
