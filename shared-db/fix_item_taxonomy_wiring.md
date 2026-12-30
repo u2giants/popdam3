@@ -181,8 +181,7 @@ then the open questions were settled against the **live** shared DB. These decis
   - `merchGroup05` → `core.licensor.code` (e.g. item `MV` → licensor MARVEL).
   - `merchGroup06` → `core.property.code` **scoped to the resolved `licensor_id`**.
 - **Property MUST resolve within its licensor.** Codes collide across types: `SM` is licensor
-  SESAME STREET *and* property WB/SM (under DC); `WW` is licensor WWE *and* property WONDER
-  WOMAN (under DC). Resolving property by code alone is wrong. Resolve licensor first (from the
+  SESAME STREET *and* property WB/SM (under DC); `WW` is licensor WWE *and* property WB/WW (under DC). Resolving property by code alone is wrong. Resolve licensor first (from the
   licensor slot), then `property = (licensor_id, code)` — matches `core.property unique(licensor_id, code)`.
 - `licensor_id` is taken from the **resolved property's parent FK** when a property resolves
   (property parent wins, per debate). The licensor slot (`merchGroup05`) is used to resolve the

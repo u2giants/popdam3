@@ -75,8 +75,7 @@ Where the canonical submission lists and reviewed mappings live (private reposit
 - **2026-08-23** Warner's licensed properties are defined by the signed
   agreement + Amendments 1–3 (163 properties; confidential list only in the
   private `licensor-source-data` repo).
-- **2026-09-25** WildBrain has exactly **one** POP property: Strawberry
-  Shortcake Classic.
+- **2026-09-25** WildBrain has exactly **one** POP property: SS/SSH.
 - **2026-10-11** An item's property must **exactly match the licensor's
   submission vocabulary**; ColdLion never enlarges an authorized vocabulary;
   **similar names are never a mapping**.

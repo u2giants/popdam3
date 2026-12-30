@@ -74,8 +74,7 @@ end to end.** That is the model. The plan file is only the sequence.
   - **Verified: production is untouched.** Both `to_regclass` lookups return null and version
     `20260727230000` is absent from the production ledger.
   - Deliberate design choices — **do not "fix" these**: no likeness column (likeness belongs on
-    the app-owned `dam.style_guide_file`); `property_id` is nullable (titles like DY/LC, Kim
-    Possible and property bd3152c3-ec56-4f8e-968e-4a37d77cf064 have no ColdLion code and no placeholder property may be invented);
+    the app-owned `dam.style_guide_file`); `property_id` is nullable (titles like DY/LC, DY/KPB and property bd3152c3-ec56-4f8e-968e-4a37d77cf064 have no ColdLion code and no placeholder property may be invented);
     sub-style guides are a self-reference, not a level between property and character.
 - **Phase 3 identity rules — BUILT AND TESTED, NOT RUN.** PRs #298, #299, #321 merged.
   - `tools/resolve-character-identity.mjs` + `tools/resolve-character-identity.test.mjs`

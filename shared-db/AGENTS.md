@@ -165,6 +165,8 @@ This repository runs no application containers. The external services (Supabase 
 Supabase preview branch, GitHub Actions, consumer app hosts) are tabled in
 [`docs/agents/router-detail.md`](docs/agents/router-detail.md#container-and-service-inventory).
 
+**Property names never go in this public repository** (owner ruling 6.51, 2026-12-29). Write the codes instead: `XX/YY` = licensor code / Property code, or `property <core.property id>` ([how to read them](docs/owner-rulings-part-4.md#651-owner-ruling--property-names-stay-out-of-public-projects-use-id-numbers-albert-hazan-2026-12-29)).
+
 ## What to ignore
 
 Do not load these into context (also reflected in `.claudeignore` / `.cursorignore` and `.gitignore`):
@@ -314,7 +316,7 @@ and [`docs/agents/owner-rulings.md`](docs/agents/owner-rulings.md). They bind ex
 - **Albert is not a technical reviewer (2026-09-30).** Production risk classes are accepted by the
   automatic promotion workflow, never by Albert ([`owner-rulings.md` §6.23](docs/owner-rulings.md)).
 - **The signed contract places OPA Properties under Disney, Marvel or Star Wars — never re-ask Albert (2026-08-31, reaffirmed 2026-11-12)** ([`owner-rulings.md` §6.36](docs/owner-rulings.md)).
-- **Mickey only → "Mickey Mouse Family" > "Mickey Mouse"; Minnie only → "Minnie" > "Minnie & Me" (never under "Mickey Mouse Family", §6.44, 2026-11-25); Mickey plus anyone else → "Standard Characters". X-Men is the same property as X-Men Classic (2026-11-13) — never re-ask** ([`owner-rulings.md` §6.38, §6.44](docs/owner-rulings.md)).
+- **DY/MM only → "DY/MM family (OPA 372)" > "DY/MM"; DY/ME only → "property d0cffef7-0ad9-4c86-9773-29472b5a393d" > "DY/ME" (never under "DY/MM family (OPA 372)", §6.44, 2026-11-25); DY/MM plus anyone else → "DY/MMF (OPA 361)". property 6e40f49b-f363-430e-989d-425dddafafdd is the same property as MV/XM (2026-11-13) — never re-ask** ([`owner-rulings.md` §6.38, §6.44](docs/owner-rulings.md)).
 - **One independent review is enough (2026-10-14)** ([`owner-rulings.md` §6.27](docs/owner-rulings.md)).
 - **§0.0-D — there is no orchestrator; structural work is claim-first (2026-10-02).** A session needing
   a SHAPE change claims the exact objects on the existing issue and does the change itself. Declare

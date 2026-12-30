@@ -563,8 +563,7 @@ row 2), and both repositories **do** exist on this machine now (`C:\repos\poppim
 
 **Where the "closing window" actually belongs.** *(Corrected after Grok review — the first draft used
 it as a phase 5 ordering argument, and both parties agreed that was wrong.)* `pim.product.property_id`
-holding zero rows is a **phase 4 deadline, not a phase 5 ordering argument**: finish the Harry
-Potter / NASA and `FR` corrections **before** poppim starts writing `property_id` rows, so that
+holding zero rows is a **phase 4 deadline, not a phase 5 ordering argument**: finish the WB/HP / NASA and `FR` corrections **before** poppim starts writing `property_id` rows, so that
 product rows never accumulate against a tree still known to be wrong. It says nothing about which
 app to cut over first.
 
