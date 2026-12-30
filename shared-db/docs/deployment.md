@@ -113,11 +113,40 @@ in production. Dropping the column would erase saved categories.
 - **A consumer starts reading a path:** add the path to
   `scripts/consumer-mirror/must-arrive.txt`. If a line in the exclusion list
   covers it, add a `+ ` line above that one.
-- **What stops a copy, with nothing changed:** a list that is absent or empty, a
+- **What stops a copy, with nothing changed:** a list that is absent or empty,
+  a path that leaves the source or a required path that follows a link, a
   must-arrive path that would not be sent in full, or more removals than the
   limit. The failed `sync` job says which.
 - **New top-level names** are sent by default and named in the job summary.
 - **Undo:** revert the list. The next copy puts every file back.
+
+### Mirror publishing credential
+
+Two private GitHub Apps do the copying, one owned by `popcre` and one by
+`u2giants`. Each has repository Contents read/write only, no webhook, and only its
+own repositories from the sync matrix. Their keys are in 1Password and in the
+secrets `MIRROR_APP_PRIVATE_KEY_POPCRE` and `MIRROR_APP_PRIVATE_KEY_U2GIANTS`; their
+numbers are in the variables `MIRROR_APP_ID_POPCRE` and `MIRROR_APP_ID_U2GIANTS`.
+
+The variable `MIRROR_APP_TARGETS` is a JSON list of the repositories that have
+moved, such as `["popcre/designflow-bff"]`. A listed repository gets a token for
+itself alone, and the job fails if that token cannot be made. A repository not in
+the list still uses `SYNC_TOKEN`. To undo one repository, take it out of the list.
+
+**The App needs an exemption where the branch has rules.** The six DesignFlow
+`develop` branches require the secret-scan check, and `poppim-web` requires a pull
+request. Only the App is added, and only to those seven rulesets. In `poppim-web` a
+second ruleset holds the ban on deletion and force pushes, so the App keeps to it.
+
+Prove a real push and read back the exact source commit in each of the nine
+consumers. Retire the old token after all its other jobs have moved and passed
+their own live checks.
+
+The sync job uses the legacy token only for a target missing from MIRROR_APP_TARGETS. For a listed target it mints a Contents write installation token for exactly one matrix repository and fails if minting fails.
+
+Evidence: scripts/test_publish_mirror.py
+
+<!-- kb-decision {"id":"shared-db.consumer-mirror-credential-activation-mirror-publishing-credential","kind":"incident","scope":"consumer-mirror-credential-activation","authority":"application","date":"2026-12-30","status":"settled","source":"docs/deployment.md#mirror-publishing-credential","terms":["consumer mirror","mirror credential","MIRROR_APP_TARGETS","SYNC_TOKEN"],"bindings":[],"includes":["The sync job uses the legacy token only for a target missing from MIRROR_APP_TARGETS. For a listed target it mints a Contents write installation token for exactly one matrix repository and fails if minting fails."],"excludes":[],"exception_to":[],"supersedes":[]} -->
 
 ## Environment layout
 

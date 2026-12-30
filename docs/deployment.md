@@ -348,7 +348,7 @@ The bridge agent runs as a Docker container on the Synology NAS, managed by `doc
 
 **Updating on the NAS (two paths):**
 
-Primary — in-app self-update: Admin UI → Settings → Agents → Update. This sets an `UPDATE_REQUEST` command in `admin_config`. The agent receives it on the next heartbeat, and asks the updater container, which pulls `:stable` and recreates the bridge through its existing Compose file, run from a one-shot helper container under the host project name (see KNOWN_QUIRKS #26). If Compose cannot be found or fails, the update stops visibly and preserves the running container; there is no unmanaged `docker run` fallback.
+Primary — in-app self-update: Admin UI → Settings → Agents → Update. This adds an `AGENT_UPDATE` request to `agent_requests`. The agent receives it once, on the next heartbeat within 5 minutes, and asks the updater container, which pulls `:stable` and recreates the bridge through its existing Compose file, run from a one-shot helper container under the host project name (see KNOWN_QUIRKS #26). If Compose cannot be found or fails, the update stops visibly and preserves the running container; there is no unmanaged `docker run` fallback.
 
 Fallback — manual on NAS:
 ```bash

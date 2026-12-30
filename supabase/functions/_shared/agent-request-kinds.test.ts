@@ -356,3 +356,73 @@ it("a scan is queued on the screen, wakes the bridge, and ends with its report o
   await admin("reset-scan-state", {});
   expect(last()).toMatchObject({ status: "cancelled" });
 });
+
+it("a clean-up of blank pictures goes through all files in batches, and a batch whose agent stopped is offered again", async () => {
+  const count = 60;
+  state.db.tables.assets = Array.from({ length: count }, (_, i) => {
+    const id = `ai-${String(i).padStart(3, "0")}`;
+    return { id, relative_path: `art/${id}.psd`, file_type: "psd", is_deleted: false, thumbnail_url: "https://example.test/t.jpg" };
+  });
+  expect((await admin("trigger-blank-thumb-cleanup", {})).body).toMatchObject({ ok: true, total: count });
+  const status = async () => (await admin("get-blank-thumb-cleanup-status", {})).body.cleanup;
+  expect(await status()).toMatchObject({ status: "pending", processed: 0, total: count });
+  const batch = async () => (await commandsFor("agent-1")).blank_thumb_cleanup_assets as Json[] | undefined;
+  expect(await batch()).toHaveLength(25);
+  expect(await status()).toMatchObject({ status: "claimed" });
+  later(11);
+  const seen: unknown[] = [];
+  for (let files = await batch(); files; files = await batch()) {
+    seen.push(...files.map((file) => file.id));
+    later(1);
+    await agent("agent-1", "complete-blank-thumb-cleanup", { results: files.map((file) => ({ asset_id: file.id, is_blank: file.id === "ai-007" })) });
+  }
+  expect(seen).toHaveLength(count);
+  expect(new Set(seen).size).toBe(count);
+  expect(await status()).toMatchObject({ status: "completed", cleaned: 1, processed: count, total: count });
+  expect(state.db.rows("assets").filter((file) => file.thumbnail_url === null).map((file) => file.id)).toEqual(["ai-007"]);
+});
+
+const update = async (update_action: string) => (await admin("trigger-agent-update", { update_action, agent_type: "bridge" })).body.request_id;
+const updateFor = async (id: Agent) => {
+  const { check_update, apply_update } = await commandsFor(id);
+  return { check_update, apply_update };
+};
+
+it("an update is handed out once, and an install replaces an open check", async () => {
+  const check = await update("check");
+  const install = await update("apply");
+  expect(install).not.toBe(check);
+  expect(await updateFor("agent-1")).toEqual({ check_update: false, apply_update: true });
+  later(11);
+  expect(await updateFor("agent-1")).toEqual({ check_update: false, apply_update: false });
+  await update("check");
+  expect(await updateFor("agent-1")).toEqual({ check_update: true, apply_update: false });
+  await agent("agent-1", "report-update-status", { update_available: false });
+  expect(state.db.rows("agent_requests").map((row) => row.status)).toEqual(["cancelled", "failed", "done"]);
+});
+
+it("an update nobody waits for any more is not started", async () => {
+  await update("apply");
+  later(6);
+  expect(await updateFor("agent-1")).toEqual({ check_update: false, apply_update: false });
+});
+
+it("two restores wait for each other, each is handed out once, and each has its own answer", async () => {
+  const [A, B] = [randomUUID(), randomUUID()];
+  state.db.tables.assets = [A, B].map((id) => ({ id, relative_path: `art/${id}.ai`, filename: `${id}.ai`, is_deleted: false }));
+  state.db.rpcs.dam_asset_path_candidates = ({ p_asset_id }) => [`old/${p_asset_id}.ai`];
+  const snapshot = "GMT-05-2026.05.01-01.00.00";
+  const restore = async (id: string) => (await admin("request-snapshot-restore", { asset_id: id, snapshot, source_path: `old/${id}.ai` })).body.request_id;
+  const result = async (request_id: string) => (await admin("get-snapshot-restore-result", { request_id })).body.result;
+  const first = await restore(A);
+  later(1);
+  const second = await restore(B);
+  expect((await commandsFor("agent-1")).snapshot_restore).toEqual({ request_id: first, snapshot, source_path: `old/${A}.ai`, destination_dir: "art" });
+  const restored = { ok: true, restored_relative_path: "art/restored.ai", size: 7 };
+  await agent("agent-1", "report-snapshot-restore", { request_id: first, ...restored });
+  expect(await result(first)).toEqual({ request_id: first, ...restored });
+  expect((await commandsFor("agent-1")).snapshot_restore).toMatchObject({ request_id: second });
+  later(11);
+  expect((await commandsFor("agent-1")).snapshot_restore).toBeNull();
+  expect(await result(second)).toMatchObject({ ok: false, error: expect.stringContaining("stopped before finishing") });
+});

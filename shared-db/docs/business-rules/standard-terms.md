@@ -21,7 +21,7 @@ This is POP's glossary. The first tables list terms that a rule sets. [Terms sta
 
 He asked that every session "only refer to it as that. and all other terms for which we have set a standard."
 
-- Once POP has set a term, use exactly that term every time. A synonym is wrong even when the reader could guess it.
+- Once POP has set a term, use exactly that term every time. A synonym staff do not use is wrong, even when the reader could guess it. Where staff use two words for one thing, [both are right](#terms-staff-use).
 - Quotations, code and field names, and another company's own name for a thing stay as they are. Give the standard term beside them.
 - This page lists terms. The linked section owns each rule. If the two disagree, the linked section wins and this page is corrected.
 - A term missing here is not settled by this page. Look for it in the linked topics. Do not invent one.
@@ -107,9 +107,15 @@ All are settled in [Core identities](samples-inventory-and-shipping.md#core-iden
 
 He gave the reason: Claude has called things by "a different term than we use internally and it confuses me and employees that claude talks to. like calling a licensor concept approval or prepro approval a 'go-ahead'."
 
-- **What is settled:** the word to use. The meanings are a plain reading of how staff use the word. They are not new business rules. If a topic page says otherwise, the topic page wins.
+**More than one word can be right.** Owner ruling by Albert Hazan, 2026-12-30, when asked to pick between two words staff use:
+
+> "if staff use both then they're both ok. the rule is not that each action can have only one name, it's that the wording must be the same as our wording"
+
+- **The test:** do staff use this word for this thing? If yes, it is fine. If no, do not use it.
+- **What is settled:** the wording. The meanings are a plain reading of how staff use the word. They are not new business rules. If a topic page says otherwise, the topic page wins.
 - **Used** is how often the term turned up in staff emails, Teams messages and ClickUp comments from July 1 to December 30, 2026. Each spelling counts once per message. Claude's own Teams messages and mail from outside companies are left out. Only the opening part of each message was counted, and some emails quote earlier ones, so read the numbers as a comparison, not an exact count.
-- **Also fine** lists other forms staff use for the same thing. Use the bold term when writing.
+- The bold term is the one staff use most. **Also fine** lists other words staff use for the same thing, and they are equally correct. Never correct a person for using one.
+- **Do not use** lists words checked against the same messages: staff do not use them for that thing, or use them for something else. "None" means no wrong word is listed, not that any word will do.
 
 ### Approvals
 
@@ -118,14 +124,14 @@ Always say which approval it is and who gives it. In the same period staff wrote
 | Term | Meaning | Also fine | Do not use | Used |
 |---|---|---|---|---|
 | **Concept approval** | The Licensor's approval of the design. The statuses are Concept Submitted, Concept Needs Revisions, Concept Approved w Comments and Concept Approved. | concept approved | "go-ahead", "sign-off", "green light", "design approval" | 398 |
-| **PPS** | Pre-production sample: the sample the factory makes before mass production. | pre-production sample | "prototype" | counted in the next two rows |
+| **PPS** | Pre-production sample: the sample the factory makes before mass production. | pre-production sample | "prototype", which staff use for an early 3D model | counted in the next two rows |
 | **PPS approval** | The Licensor's approval of the PPS, usually given from PPS photos. | PPS approved | "go-ahead", "sign-off" | 188 |
 | **Pre-production approval** | The Licensor's approval at the pre-production stage. The Licensed lists show it as its own step after PPS approval, so do not swap the two names. | prepro approval, pre-pro approved | "go-ahead", "sign-off" | 47 |
 | **Production approval** | The Licensor's approval at the production stage, after pre-production approval. | production approved | "final sign-off" | 45 |
 | **Licensor approval** | Any approval the Licensor gives. Name the stage when it is known. | licensor approved | "go-ahead", "sign-off", "clearance" | 428 |
 | **Buyer approval** | The customer's Buyer approving a design or sample. It is separate from Licensor approval. | buyer approved | "customer sign-off" | 251 |
 | **Internal approval** | POP's own approval, issued by Licensing while the Licensor's is still pending. It is never the Licensor's approval, and alone it [does not authorize production](product-development-workflow.md#starting-production-before-licensor-approval). | internal PPS approval | "licensor approval", "go-ahead" | 332 |
-| **Revisions** | Changes the Licensor or Buyer asks for before approving. | needs revisions | "rejection", when only changes were asked for | 660 |
+| **Revisions** | Changes the Licensor or Buyer asks for before approving. | needs revisions, rejection | none | 660 |
 | **Resubmit** | Send a revised design or sample to the Licensor again. | resubmitted | "refile" | 338 |
 
 ### Design files and documents
@@ -134,14 +140,14 @@ Always say which approval it is and who gives it. In the same period staff wrote
 |---|---|---|---|---|
 | **Tech pack** | The product specification file sent to the factory for sampling and production. | techpack | "spec sheet", which staff use for a customer's vendor form | 2,476 |
 | **Licensing sheet** | The sheet for a SKU that is submitted to the Licensor for approval. | none | "submission sheet", "submission form" | 409 |
-| **Sales sheet** | The sheet of designs shown to a customer. | none | "sell sheet" (6 uses) | 186 |
-| **Costing sheet** | The sheet used to get a product costed. | none | "cost sheet" (9 uses), "quote sheet" (27 uses) | 260 |
-| **Art file** | The working artwork file for a design. | none | "design asset" | 499 |
-| **Mockup** | A picture showing the design on the product. | mock up | "comp view" (21 uses) | 1,082 |
-| **CAD** | The drawing of the product, often sent by the factory for a check before sampling. | none | "blueprint", "schematic" | 233 |
+| **Sales sheet** | The sheet of designs shown to a customer. | sell sheet | none | 186 |
+| **Costing sheet** | The sheet used to get a product costed. | quote sheet, cost sheet | "pricing form" | 260 |
+| **Art file** | The working artwork file for a design. | none | none | 499 |
+| **Mockup** | A picture showing the design on the product. | mock up, comp view | none | 1,082 |
+| **CAD** | The drawing of the product, often sent by the factory for a check before sampling. | none | none | 233 |
 | **Style guide** | The Licensor's official artwork and rules for a Property. | styleguide | "brand guide" | 472 |
-| **Legal line** | The Licensor's legal wording printed on the product or packaging. | none | "copyright line", "legal text" | 871 |
-| **Trend board** | The collected references that set a design direction. | none | "mood board" (8 uses) | 120 |
+| **Legal line** | The Licensor's legal wording printed on the product or packaging. | none | "copyright line" | 871 |
+| **Trend board** | The collected references that set a design direction. | mood board | "concept board" | 120 |
 
 ### Packaging
 
@@ -158,37 +164,31 @@ Always say which approval it is and who gives it. In the same period staff wrote
 
 | Term | Meaning | Also fine | Do not use | Used |
 |---|---|---|---|---|
-| **Sample request** | The message asking a factory to make samples. | none | "sample order" | 1,439 |
+| **Sample request** | The message asking a factory to make samples. | none | "sample order", which staff use for an order of contractual samples | 1,439 |
 | **PPS photos** | The factory's photos of the PPS, sent for approval. | none | "proof photos" | 576 |
-| **Sample ready date** | When the factory says the sample will be finished. | sample ready time | "sample ETA" | 1,033 |
+| **Sample ready date** | When the factory says the sample will be finished. | sample ready time, sample ETA | none | 1,033 |
 | **Revised sample** | A new sample made after changes were asked for. | resample | "second prototype" | 236 |
 | **Top sample** | A finished piece sent to the Buyer for approval before the order ships. | none | "golden sample" | 91 |
-| **Mass production** | The factory making the full order. | bulk production (49 uses) | "manufacturing run" | 554 |
-| **Factory** | The company that makes the product. | none | "vendor" (403 uses), "supplier" (288) or "manufacturer" (34) as POP's own word | 4,341 |
-| **Reorder** | A customer ordering an existing item again. | re-order | "repeat order" (12 uses), "replenishment" | 185 |
+| **Mass production** | The factory making the full order. | bulk production | "manufacturing run" | 554 |
+| **Factory** | The company that makes the product. | vendor, supplier, manufacturer | "vendor" where the reader could think it means POP, which is its customers' vendor | 4,341 |
+| **Reorder** | A customer ordering an existing item again. | re-order, repeat order | "replenishment", which staff use for a customer's ongoing restock program | 185 |
 
 ### Sales, items and systems
 
 | Term | Meaning | Also fine | Do not use | Used |
 |---|---|---|---|---|
-| **SKU** | POP's code for one item. | none | "item number" (11 uses), "product ID" | 3,778 |
-| **RFQ** | The request to price a product, kept in DesignFlow. | none | "quote request", "bid" | 1,029 |
-| **On-shelf date** | When the customer wants the product in its stores. | on shelf | "launch date" | 135 |
+| **SKU** | POP's code for one item. | style number, item number | none | 3,778 |
+| **Picks** | The designs a Buyer chose. | selections | "chosen assortment" | 393 |
+| **RFQ** | The request to price a product, kept in DesignFlow. | none | none | 1,029 |
+| **On-shelf date** | When the customer wants the product in its stores. | on shelf | none | 135 |
 | **Order List** | POP's working list of orders, by line number. | orderlist | "order log", "PO tracker" | 141 |
 | **POG** | The customer's plan of which products go where on a shelf. | planogram | "shelf map" | 53 |
-| **DesignFlow** | POP's product system. | Dflow | "the portal" | most common full spelling |
-| **ColdLion** | POP's ERP. | none | "Coldlion", "Cold Lion" | 410, against 171 for the other two spellings |
-| **NY office** and **Ningbo office** | POP's offices in New York and in Ningbo, China. | New York office | "headquarters", "the China branch" | NY 216 |
-
-### Words still open
-
-Staff use both words, and nobody has picked one. Until someone does, use the word the other person used. Tracked in [popcre/shared-db#8064](https://github.com/popcre/shared-db/issues/8064).
-
-- **Picks** (393) and **selections** (167), for the designs a Buyer chose. The settled step name is Buyer Picks. The count for "picks" includes the ordinary verb.
-- **SKU** (3,778) and **style number** (219). Whether they always mean the same code is not settled.
+| **DesignFlow** | POP's product system. | Dflow | "the portal", which staff use for a customer's vendor site | most common full spelling |
+| **ColdLion** | POP's ERP. | Coldlion, Cold Lion | "the accounting system" | 410 |
+| **NY office** and **Ningbo office** | POP's offices in New York and in Ningbo, China. | New York office, China office | "headquarters", "the China branch" | NY 216 |
 
 ## Adding or changing a term
 
-In Terms staff use, add a row only when a count from company messages shows that one word clearly leads. Never quote a message or name a person there.
+In Terms staff use, add a word only when company messages show that staff use it for that thing. List every word they use. Never quote a message or name a person there.
 
-In every other table, add a row only for a term that a Settled section, a dated owner ruling or a live screen name already sets. Settle the rule in its own topic first, then link it here. If sources use two words for one thing, leave it out until Albert or the topic's named authority picks one.
+In every other table, add a row only for a term that a Settled section, a dated owner ruling or a live screen name already sets. Settle the rule in its own topic first, then link it here. If staff use two words for one thing, both are right: list both. Ask only when the two words may mean different things.
