@@ -74,7 +74,7 @@ He was asked: "Shall PopDAM get a 'Superseded' label that uses this list of term
 - Numbered photos, and plain copies of the same size.
 - Discontinued. It is a separate label about the product, not the file.
 
-**Approved and being built, not visible to staff yet** (December 30, 2026). Albert started the build himself. The work is [u2giants/popdam3#2748](https://github.com/u2giants/popdam3/issues/2748); until it is finished, PopDAM shows no "Superseded" label.
+**Live in PopDAM since December 30, 2026.** Staff see the "Superseded" label, its reason and a link to the newer file in the Library list, the file panel and a Style Group's file list. PopDAM compares all design files once a day. An administrator can mark a file "Not superseded"; the daily check keeps that correction. Built under [u2giants/popdam3#2748](https://github.com/u2giants/popdam3/issues/2748), with the [live proof](https://github.com/u2giants/popdam3/issues/2748#issuecomment-8234152397).
 
 An ending on a design file name such as v2, ver2, (1) or (2) marks an updated file; that, not Discontinued, is what superseded means.
 
