@@ -496,6 +496,15 @@ Answer A, as he was shown it: "Yes, build it. Sourcing decides when a Customs na
 
 **Settled — owner ruling by Albert Hazan, 2026-12-28 (Q20):** `"Keep Sourcing and administrators as the only approvers"`. Production stays limited to viewing and editing draft Customs Core Product Types (choosing, creating, renaming, and retiring), while only Sourcing and administrators decide whether a name is needed and approve it.
 
+**One list, separate customs and licensor fields, and who fills in each (Settled, Albert Hazan, December 30, 2026, 12:28 PM EST, answer to question 98):** asked "Should one list hold the special product wording for both licensors and customs, and who fills it in?", his exact words:
+
+> "one list, but different fields for customs and for licensor. licensor filled in by licensing or design team members and admins. customs filled in by production team members and admins."
+
+- **One list:** the Core Product Type list. Each Core Product Type has its own Customs field and its own Licensor field. The wording in one never stands in for the other.
+- **Licensor field, what changes:** any licensing or design team member, and admins, may now fill it in. Before, it was the licensing team and named people only.
+- **Customs field, unchanged:** Production and admins fill it in. Read with the two rulings above, which this answer did not withdraw: Sourcing keeps its access, and only Sourcing and admins approve. Design and Licensing still do not see customs names.
+- **Nobody loses access:** Carlos, Marcel and Maria keep the licensor access they were given on December 10, 2026.
+
 **Assumption, not Albert's words:** a Customs Product Type created during a classification awaits Sourcing's approval, and no other item can use it until then. These rules do not say whether it may count for that one classification meanwhile, so that result is shown as provisional.
 
 **Proposed, advice from Claude and Codex, not an owner ruling:** a Customs name is never chosen to reach a duty rate, and one Customs name serves a whole Core Product Type only when it is true of every item of that type.
@@ -514,7 +523,7 @@ Work issue: popcre/designflow-item-master#194. Built and running on the sandbox 
 - **Scope:** Applies to **licensed products only**. Non-licensed products continue using the Core Product Type wording directly in the Item Description.
 - **Mapping and builder rule:** Each Core Product Type maps to a licensor-compatible product description for licensed products. The designer and/or Carlos chooses the actual Core Product Type (the real internal and customs product description), and the product description builder uses the mapped licensor-compatible product description in the Item Description.
 - **Per-licensor, many-to-one mapping (Settled, 2026-12-10):** The mapping is **per licensor** — each `(Core Product Type, Licensor)` pair maps to that licensor's contract-compliant product description. Multiple Core Product Types may map to the **same** licensor-compatible product description.
-- **Mapping list and maintainers (Settled, 2026-12-10):** **Carlos**, **the licensing team**, **Marcel**, and **Maria** (in addition to admins) can all view and maintain the Core Product Type → licensor-compatible product description mapping list. This section identifies its maintainers but gives no storage location for the mapping list.
+- **Mapping list and maintainers (Settled, 2026-12-10):** **Carlos**, **the licensing team**, **Marcel**, and **Maria** (in addition to admins) can all view and maintain the Core Product Type → licensor-compatible product description mapping list. This section identifies its maintainers but gives no storage location for the mapping list. Since December 30, 2026, any design team member may also maintain it: [one list, separate fields](#internal-customs-and-licensor-core-product-type--settled-owner-ruling-by-albert-hazan-2026-12-25).
 - **Contract-specific product lists:** Confidential contract-specific product lists stay in approved private repositories and never enter this public library. This instruction concerns the contract lists. It does not say where the description mapping is stored.
 - **Unmapped licensed types are explicitly licensed (Settled, 2026-12-11):** Most licensed Core Product Types should **not** have a mapping — that is expected and desirable because it means POP is explicitly licensed for that item under the contract and does not need to substitute a closest contract-worded product type. Mappings are **per-licensor exception overrides** added only for ambiguous products requiring contract-compliant wording. When no mapping exists for a licensed `(Core Product Type, Licensor)` pair, the product description builder uses the actual Core Product Type wording directly with **no error, no block, and no warning**, and an unmapped pair is never flagged as a defect.
 
