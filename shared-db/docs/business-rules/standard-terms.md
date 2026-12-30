@@ -1,5 +1,5 @@
 ---
-summary: "POP standard terms (owner, 2026-12-21): the exact word for each set business term, its meaning, words not to use, and the rule that settles it."
+summary: "POP glossary (owner, 2026-12-21 and 2026-12-30): the exact word for approvals, files, packaging, samples and orders, and the words not to use."
 kind: living
 status: current
 read-when: naming a POP business term such as Core Product Type in any reply, issue, document, screen or brief, or checking which word is the standard one
@@ -8,6 +8,8 @@ read-when: naming a POP business term such as Core Product Type in any reply, is
 # Standard terms
 
 **Status:** Settled
+
+This is POP's glossary. The first tables list terms that a rule sets. [Terms staff use](#terms-staff-use) lists everyday words taken from company messages.
 
 ## Use only the standard term
 
@@ -52,7 +54,7 @@ He asked that every session "only refer to it as that. and all other terms for w
 | **Property** | A licensed title owned by one Licensor, under the exact name in that Licensor's submission system where one is captured. | "Licensor"; a creative or art-library spelling | [Scraped submission Properties are canonical](licensing-master-data.md#scraped-submission-properties-are-canonical) · [Relationships](licensing-master-data.md#relationships) |
 | **Paramount** | The name shown for the one Licensor that ColdLion records as `VM`, "Viacom Multi". | "Viacom" as the shown name; "Viacom" or "Nickelodeon" as a separate Licensor | [Assembled item descriptions](merchandise-and-product-taxonomy.md#assembled-item-descriptions-designers-pick-parts) · [Licensor naming aliases](licensing-master-data.md#licensor-naming-aliases) |
 | **BA#** | The approval or submission number a Licensor gives one of our styles (Brand Assurance number). | "Disney Ref", "Project Number", "Component #" or "Submission #" as POP's term: each is one Licensor's own name for it | [BA#](product-development-workflow.md#licensor-approval--submission-number-ba) |
-| **Approval** | A yes from whoever holds the decision, for example the Licensor's approval. | "sign-off" | [Starting production before licensor approval](product-development-workflow.md#starting-production-before-licensor-approval) |
+| **Approval** | A yes from whoever holds the decision, for example the Licensor's approval. Say which one: see [Approvals](#approvals). | "sign-off", "go-ahead", "green light", "clearance" | [Starting production before licensor approval](product-development-workflow.md#starting-production-before-licensor-approval) |
 
 ## Orders and shipping terms
 
@@ -97,6 +99,96 @@ All are settled in [Core identities](samples-inventory-and-shipping.md#core-iden
 | **Buyer** | A contact who qualifies through a company labeled Active Customer or Potential Customer. | Any POP employee | [Contacts and departments](customers-contacts-and-organizations.md#contacts-and-departments) |
 | **Festive article** | A Heading 9505 product whose actual artwork explicitly invokes the holiday. | "spooky", "fall", "harvest" or seasonal art treated as festive | [Festive articles](tariff-and-hts-classification.md#festive-articles-heading-9505-require-visual-artwork-review) |
 
+## Terms staff use
+
+**Settled as wording, owner instruction by Albert Hazan, 2026-12-30.** His words:
+
+> "we need to build a glossary of terms we use in this company. based off the emails, teams messages, and clickup activity."
+
+He gave the reason: Claude has called things by "a different term than we use internally and it confuses me and employees that claude talks to. like calling a licensor concept approval or prepro approval a 'go-ahead'."
+
+- **What is settled:** the word to use. The meanings are a plain reading of how staff use the word. They are not new business rules. If a topic page says otherwise, the topic page wins.
+- **Used** is how often the term turned up in staff emails, Teams messages and ClickUp comments from July 1 to December 30, 2026. Each spelling counts once per message. Claude's own Teams messages and mail from outside companies are left out. Only the opening part of each message was counted, and some emails quote earlier ones, so read the numbers as a comparison, not an exact count.
+- **Also fine** lists other forms staff use for the same thing. Use the bold term when writing.
+
+### Approvals
+
+Always say which approval it is and who gives it. In the same period staff wrote "licensor sign-off" and "licensor clearance" 0 times, "the go-ahead" 5 times and "green light" 7 times, for any kind of permission.
+
+| Term | Meaning | Also fine | Do not use | Used |
+|---|---|---|---|---|
+| **Concept approval** | The Licensor's approval of the design. The statuses are Concept Submitted, Concept Needs Revisions, Concept Approved w Comments and Concept Approved. | concept approved | "go-ahead", "sign-off", "green light", "design approval" | 398 |
+| **PPS** | Pre-production sample: the sample the factory makes before mass production. | pre-production sample | "prototype" | counted in the next two rows |
+| **PPS approval** | The Licensor's approval of the PPS, usually given from PPS photos. | PPS approved | "go-ahead", "sign-off" | 188 |
+| **Pre-production approval** | The Licensor's approval at the pre-production stage. The Licensed lists show it as its own step after PPS approval, so do not swap the two names. | prepro approval, pre-pro approved | "go-ahead", "sign-off" | 47 |
+| **Production approval** | The Licensor's approval at the production stage, after pre-production approval. | production approved | "final sign-off" | 45 |
+| **Licensor approval** | Any approval the Licensor gives. Name the stage when it is known. | licensor approved | "go-ahead", "sign-off", "clearance" | 428 |
+| **Buyer approval** | The customer's Buyer approving a design or sample. It is separate from Licensor approval. | buyer approved | "customer sign-off" | 251 |
+| **Internal approval** | POP's own approval, issued by Licensing while the Licensor's is still pending. It is never the Licensor's approval, and alone it [does not authorize production](product-development-workflow.md#starting-production-before-licensor-approval). | internal PPS approval | "licensor approval", "go-ahead" | 332 |
+| **Revisions** | Changes the Licensor or Buyer asks for before approving. | needs revisions | "rejection", when only changes were asked for | 660 |
+| **Resubmit** | Send a revised design or sample to the Licensor again. | resubmitted | "refile" | 338 |
+
+### Design files and documents
+
+| Term | Meaning | Also fine | Do not use | Used |
+|---|---|---|---|---|
+| **Tech pack** | The product specification file sent to the factory for sampling and production. | techpack | "spec sheet", which staff use for a customer's vendor form | 2,476 |
+| **Licensing sheet** | The sheet for a SKU that is submitted to the Licensor for approval. | none | "submission sheet", "submission form" | 409 |
+| **Sales sheet** | The sheet of designs shown to a customer. | none | "sell sheet" (6 uses) | 186 |
+| **Costing sheet** | The sheet used to get a product costed. | none | "cost sheet" (9 uses), "quote sheet" (27 uses) | 260 |
+| **Art file** | The working artwork file for a design. | none | "design asset" | 499 |
+| **Mockup** | A picture showing the design on the product. | mock up | "comp view" (21 uses) | 1,082 |
+| **CAD** | The drawing of the product, often sent by the factory for a check before sampling. | none | "blueprint", "schematic" | 233 |
+| **Style guide** | The Licensor's official artwork and rules for a Property. | styleguide | "brand guide" | 472 |
+| **Legal line** | The Licensor's legal wording printed on the product or packaging. | none | "copyright line", "legal text" | 871 |
+| **Trend board** | The collected references that set a design direction. | none | "mood board" (8 uses) | 120 |
+
+### Packaging
+
+| Term | Meaning | Also fine | Used |
+|---|---|---|---|
+| **Belly band** | The printed band wrapped around a product. | bellyband | 110 |
+| **Header card** | The printed card a hanging product is attached to at the top. | none | 35 |
+| **Hang tag** | The printed tag attached to a product. | hangtag | 221 |
+| **UPC sticker** | The sticker that carries the product's UPC. | UPC label | 104 |
+| **Color box** | The printed box a product is packed in. | none | 114 |
+| **Die line** | The outline that shows where packaging or a product is cut. | dieline | 226 |
+
+### Sampling and production terms
+
+| Term | Meaning | Also fine | Do not use | Used |
+|---|---|---|---|---|
+| **Sample request** | The message asking a factory to make samples. | none | "sample order" | 1,439 |
+| **PPS photos** | The factory's photos of the PPS, sent for approval. | none | "proof photos" | 576 |
+| **Sample ready date** | When the factory says the sample will be finished. | sample ready time | "sample ETA" | 1,033 |
+| **Revised sample** | A new sample made after changes were asked for. | resample | "second prototype" | 236 |
+| **Top sample** | A finished piece sent to the Buyer for approval before the order ships. | none | "golden sample" | 91 |
+| **Mass production** | The factory making the full order. | bulk production (49 uses) | "manufacturing run" | 554 |
+| **Factory** | The company that makes the product. | none | "vendor" (403 uses), "supplier" (288) or "manufacturer" (34) as POP's own word | 4,341 |
+| **Reorder** | A customer ordering an existing item again. | re-order | "repeat order" (12 uses), "replenishment" | 185 |
+
+### Sales, items and systems
+
+| Term | Meaning | Also fine | Do not use | Used |
+|---|---|---|---|---|
+| **SKU** | POP's code for one item. | none | "item number" (11 uses), "product ID" | 3,778 |
+| **RFQ** | The request to price a product, kept in DesignFlow. | none | "quote request", "bid" | 1,029 |
+| **On-shelf date** | When the customer wants the product in its stores. | on shelf | "launch date" | 135 |
+| **Order List** | POP's working list of orders, by line number. | orderlist | "order log", "PO tracker" | 141 |
+| **POG** | The customer's plan of which products go where on a shelf. | planogram | "shelf map" | 53 |
+| **DesignFlow** | POP's product system. | Dflow | "the portal" | most common full spelling |
+| **ColdLion** | POP's ERP. | none | "Coldlion", "Cold Lion" | 410, against 171 for the other two spellings |
+| **NY office** and **Ningbo office** | POP's offices in New York and in Ningbo, China. | New York office | "headquarters", "the China branch" | NY 216 |
+
+### Words still open
+
+Staff use both words, and nobody has picked one. Until someone does, use the word the other person used. Tracked in [popcre/shared-db#8064](https://github.com/popcre/shared-db/issues/8064).
+
+- **Picks** (393) and **selections** (167), for the designs a Buyer chose. The settled step name is Buyer Picks. The count for "picks" includes the ordinary verb.
+- **SKU** (3,778) and **style number** (219). Whether they always mean the same code is not settled.
+
 ## Adding or changing a term
 
-Add a row only for a term that a Settled section, a dated owner ruling or a live screen name already sets. Settle the rule in its own topic first, then link it here. If sources use two words for one thing, leave it out until Albert or the topic's named authority picks one.
+In Terms staff use, add a row only when a count from company messages shows that one word clearly leads. Never quote a message or name a person there.
+
+In every other table, add a row only for a term that a Settled section, a dated owner ruling or a live screen name already sets. Settle the rule in its own topic first, then link it here. If sources use two words for one thing, leave it out until Albert or the topic's named authority picks one.
