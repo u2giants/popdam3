@@ -47,7 +47,6 @@ import {
   handleListRenderJobs,
   handleRemoveAgentRegistration,
   handleRenderQueueStats,
-  handleRequestPathTest,
   handleRequeueAllNoPreview,
   handleRequeueBrokenThumbnails,
   handleRequeueRenderJob,
@@ -93,7 +92,12 @@ import {
 } from "../_shared/admin-handlers/erp-browse-handlers.ts";
 
 import { handleGenerateInstallBundle } from "../_shared/admin-handlers/install-bundle-handler.ts";
-import { handleGetDirBrowseResult, handleRequestDirBrowse } from "../_shared/admin-handlers/dir-browse-handlers.ts";
+import {
+  handleGetDirBrowseResult,
+  handleGetPathTestResult,
+  handleRequestDirBrowse,
+  handleRequestPathTest,
+} from "../_shared/admin-handlers/dir-browse-handlers.ts";
 import {
   handleGetSavedBy,
   handleGetSnapshotRestoreResult,
@@ -1558,10 +1562,12 @@ corsServe(async (req: Request) => {
         return await handleGetCompatAuditPreviewResult();
       case "request-path-test":
         return await handleRequestPathTest(userId);
+      case "get-path-test-result":
+        return await handleGetPathTestResult(body);
       case "request-dir-browse":
         return await handleRequestDirBrowse(body, userId);
       case "get-dir-browse-result":
-        return await handleGetDirBrowseResult();
+        return await handleGetDirBrowseResult(body);
       // Restore from snapshot (popdam3#963) — admin only (not in DAM_USER_ACTIONS)
       case "request-snapshot-versions":
         return await handleRequestSnapshotVersions(body, userId);
