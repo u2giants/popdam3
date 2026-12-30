@@ -195,6 +195,7 @@ describe("report-tiff-scan", () => {
 it("clearing a TIFF scan keeps the record of replaced files, also after a rescan (#2318)", async () => {
   const row = (name: string, more: Record<string, unknown>) => ({ id: name, relative_path: `folder/${name}`, filename: name, new_file_size: null, ...more });
   const db = database({
+    agent_requests: [{ id: "scan-2", kind: "TIFF_SCAN", status: "taken", taken_by: "agent-1", tries: 1 }],
     tiff_optimization_queue: [
       row("scanned.tif", { status: "scanned" }),
       row("left-alone.tif", { status: "failed", processed_at: "2026-12-24" }),
@@ -203,8 +204,11 @@ it("clearing a TIFF scan keeps the record of replaced files, also after a rescan
       row("replaced.tif", { status: "completed", new_file_size: 10, original_deleted: true }),
     ],
   });
-  await handleReportTiffScan({ session_id: "scan-2", files: [{ relative_path: "folder/replaced.tif", filename: "replaced.tif", ...TIFF_FACTS }] }, "agent-1");
+  const report = (filename: string) =>
+    handleReportTiffScan({ session_id: "scan-2", files: [{ relative_path: `folder/${filename}`, filename, ...TIFF_FACTS }] }, "agent-1");
+  expect((await report("replaced.tif")).status).toBe(200);
   expect((await handleClearTiffScan()).status).toBe(200);
+  expect((await report("late.tif")).status).toBe(409);
   expect(db.rows("tiff_optimization_queue").map((r) => r.filename)).toEqual(["running.tif", "replaced.tif"]);
   expect(db.rows("tiff_optimization_queue")[1]).toMatchObject({ new_file_size: 10, original_deleted: true });
 });

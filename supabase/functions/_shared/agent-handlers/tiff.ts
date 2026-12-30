@@ -10,7 +10,7 @@ import type {
 } from "../agent-contract.ts";
 import { err, json } from "../http.ts";
 import { okOrThrow } from "../db-result.ts";
-import { claimFor, claimScan, finish, heldBy, progress } from "../agent-requests.ts";
+import { type AgentRequest, claimFor, claimScan, finish, heldBy, progress, renewScanReport } from "../agent-requests.ts";
 import { isExcludedRelativePath } from "../path-filters.ts";
 import type { Database, Json } from "../typed-client.ts";
 import { serviceClient } from "../service-client.ts";
@@ -63,10 +63,9 @@ function checkedTiff(file: unknown): ScannedTiff {
 type Db = ReturnType<typeof serviceClient>;
 
 /** The agent stops the scan when its files are refused, so the request must end too. */
-async function markTiffScanFailed(db: Db, sessionId: string | null, agentId: string) {
-  if (!sessionId) return;
+async function markTiffScanFailed(db: Db, request: AgentRequest, agentId: string) {
   try {
-    await finish(db, { id: sessionId }, { id: agentId }, { error: "Some files could not be saved. Start the scan again." });
+    await finish(db, request, { id: agentId }, { error: "Some files could not be saved. Start the scan again." });
   } catch (e) {
     console.error("report-tiff-scan could not mark the scan as failed:", (e as Error).message);
   }
@@ -89,9 +88,9 @@ export async function handleReportTiffScan(body: Record<string, unknown>, agentI
 
   const db = serviceClient();
 
-  // The agent says it started
-  if (scanStatus === "claimed" && sessionId) {
-    await progress(db, { id: sessionId }, { id: agentId });
+  const request = await renewScanReport(db, agentId, "TIFF_SCAN", sessionId);
+  if (!request) return err("This agent no longer holds the TIFF scan.", 409);
+  if (scanStatus === "claimed") {
     return json<ReportTiffScanReply>({ ok: true, status: "claimed" });
   }
 
@@ -99,7 +98,7 @@ export async function handleReportTiffScan(body: Record<string, unknown>, agentI
   try {
     files = body.files.map(checkedTiff);
   } catch (e) {
-    await markTiffScanFailed(db, sessionId, agentId);
+    await markTiffScanFailed(db, request, agentId);
     throw e;
   }
 
@@ -107,31 +106,32 @@ export async function handleReportTiffScan(body: Record<string, unknown>, agentI
   const CHUNK = 200;
   let inserted = 0;
   for (let i = 0; i < files.length; i += CHUNK) {
+    if (i > 0 && !await progress(db, request, { id: agentId })) return err("This agent no longer holds the TIFF scan.", 409);
     const chunk = files.slice(i, i + CHUNK);
     const rows = chunk
       .filter((f) => !isExcludedRelativePath(f.relative_path))
-      .map((f) => ({ ...f, status: "scanned", scan_session_id: sessionId }));
+      .map((f) => ({ ...f, status: "scanned", scan_session_id: request.id }));
 
     const { error } = await db.from("tiff_optimization_queue")
       .upsert(rows, { onConflict: "relative_path", ignoreDuplicates: false });
     if (error) {
-      await markTiffScanFailed(db, sessionId, agentId);
+      await markTiffScanFailed(db, request, agentId);
       okOrThrow({ error }, "the TIFF files");
     }
     inserted += rows.length;
   }
 
-  if (sessionId && done) {
+  if (done) {
     await finish(
       db,
-      { id: sessionId },
+      request,
       { id: agentId },
       scanError ? { error: scanError } : { result: { total_files: inserted, ...(progressCounters ? { progress: progressCounters } : {}) } },
     );
-  } else if (sessionId) {
+  } else {
     // Progress only; the files themselves are saved.
     try {
-      await progress(db, { id: sessionId }, { id: agentId }, { files_reported_so_far: inserted, progress: progressCounters ?? {} });
+      await progress(db, request, { id: agentId }, { files_reported_so_far: inserted, progress: progressCounters ?? {} });
     } catch (e) {
       console.error("report-tiff-scan could not save progress:", (e as Error).message);
     }

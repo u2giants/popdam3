@@ -75,8 +75,11 @@ import {
   current,
   enqueue,
   finish,
+  finishSentinelBatch,
   heldBy,
   progress,
+  recoverSentinelBatch,
+  renewScanReport,
   requestScan,
   takeNightlyCrawl,
   wakeForNext,
@@ -686,6 +689,13 @@ async function handleHeartbeat(
     const scan = configMap.SCAN_PROGRESS as Record<string, unknown> | undefined;
     const scans = scan?.status === "running" && savedWithin(scan.updated_at, SCAN_SILENT_MS);
     const nightly = configMap.STYLE_GUIDE_CRAWL_REQUEST as Record<string, unknown> | undefined;
+    if (agentType === "bridge") {
+      try {
+        await recoverSentinelBatch(db);
+      } catch (e) {
+        console.error("[heartbeat] could not restore the next sentinel batch:", (e as Error).message);
+      }
+    }
     try {
       if (nightly?.status === "pending") await takeNightlyCrawl(db);
       listCommands = await takeCommands(db, {
@@ -2845,13 +2855,10 @@ async function handleCompleteStyleGuideCrawl(body: Record<string, unknown>, agen
 
   if (!runId) return err("run_id is required");
 
-  // Every report keeps the request with the agent. A run nobody waits for any more has none.
-  const held = await heldBy(db, { id: agentId }, "STYLE_GUIDE_CRAWL");
-  const request = held?.progress?.run_id === runId ? held : null;
-  if (request) await progress(db, request, { id: agentId });
+  const request = await renewScanReport(db, agentId, "STYLE_GUIDE_CRAWL", runId);
+  if (!request) return err("This agent no longer holds the crawl.", 409);
   /** Ends the request, and shows how the crawl ended. */
   const endRequest = async (failure?: string) => {
-    if (!request) return;
     const figures = { files_found: finalFileCount, inaccessible_roots: inaccessibleRoots };
     if (failure) await progress(db, request, { id: agentId }, { run_id: runId, ...figures });
     await saveCrawlProgress(db, {
@@ -3909,11 +3916,7 @@ async function handleCompleteAiSentinelScan(body: Record<string, unknown>, agent
     "the next files to scan",
   ) ?? [];
 
-  const counted = { found: newFound, processed: newProcessed };
-  const ended = await finish(db, scan, { id: agentId }, { result: counted });
-  if (ended.state === "finished" && nextBatch.length > 0) {
-    await enqueue(db, "AI_SENTINEL_SCAN", { ...scan.payload, ...counted, batch: nextBatch, last_id: nextBatch[nextBatch.length - 1].id });
-  }
+  await finishSentinelBatch(db, scan, agentId, { found: newFound, processed: newProcessed }, nextBatch);
 
   return json({ ok: true, found: newFound, processed: newProcessed });
 }
