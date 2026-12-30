@@ -1,7 +1,7 @@
 /** Admin-only "Older copies" actions (u2giants/popdam3#963). Logic: ../snapshot-requests.ts. */
 import { json } from "../http.ts";
 import { typedServiceClient as serviceClient } from "../typed-client.ts";
-import { getResult, requestSnapshotRestore, requestSnapshotVersions, RESTORE_RESULT_KEY, VERSIONS_RESULT_KEY } from "../snapshot-requests.ts";
+import { getResult, getVersionsResult, requestSnapshotRestore, requestSnapshotVersions, RESTORE_RESULT_KEY } from "../snapshot-requests.ts";
 
 import { lookupSavedBy } from "../saved-by.ts";
 
@@ -11,7 +11,7 @@ export async function handleRequestSnapshotVersions(body: Record<string, unknown
   return send(await requestSnapshotVersions(serviceClient(), body, userId));
 }
 export async function handleGetSnapshotVersionsResult(body: Record<string, unknown>) {
-  return send(await getResult(serviceClient(), VERSIONS_RESULT_KEY, body));
+  return send(await getVersionsResult(serviceClient(), body));
 }
 export async function handleRequestSnapshotRestore(body: Record<string, unknown>, userId: string) {
   return send(await requestSnapshotRestore(serviceClient(), body, userId));

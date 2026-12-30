@@ -21,7 +21,7 @@
 ## Postconditions
 
 - ok Decor/Character Licensed/____New Structure/In Development/Customer Adopted/Dollar General: 9692 assets before, 9692 under new name, 0 left under old
-- FAIL 20 sampled files exist at their new location; missing: Decor/Character Licensed/____New Structure/In Development/Customer Adopted/Dollar_General/Dollar General Kids Summer 2027/_working files/Stitch/NHN44DYLS_v1_art.ai
+- FAIL 20 sampled files exist at their new location; missing: Decor/Character Licensed/____New Structure/In Development/Customer Adopted/Dollar_General/Dollar General Kids Summer 2027/_working files/DYLS/NHN44DYLS_v1_art.ai
 
 - finished: 2026-11-25T22:05:38.439Z
 - result: PROBLEMS — see above

@@ -154,7 +154,7 @@ Shipped and working (verified live 2026-10-26/27, and by tests):
   groups). Sampled production 2026-10-27: keyword hits across ~3k groups —
   canvas 370, framed 108, shadowbox 38, clock 18, lenticular 19, sign 23,
   mat 43, tapestry 12, tray 6, mdf 3. Descriptions read like "Bombers Framed
-  Print", "Spider-Man Web Comic Canvas", "Venom And Spiderman Framed
+  Print", "MV/SP Web Comic Canvas", "MV/VN And MV/SP Framed
   Lenticular".
 - **Lenticular artboards render to PDF page images**: the tool's lenticular
   mode uses artboard 1 = image A, artboard 2 = image B from one `.ai`/PDF;
