@@ -22,7 +22,7 @@ Albert wants a comprehensive implementation plan for every open issue in u2giant
 | #914 | **Closed**: moot. Live production check: the RPC excludes `(5,9)`, tier 5 = techpack+thumb and tier 9 = mockup no-thumb. | — |
 | #797 | Plan | [issue-797-character-relink-script-hardening.md](../docs/plans/issue-797-character-relink-script-hardening.md) |
 | #908 | Plan | [issue-908-comp-cover-rank-parity.md](../docs/plans/issue-908-comp-cover-rank-parity.md) |
-| #1193 | Plan (half already resolved; see its STATUS) | [issue-1193-pooh-catalog-data-correction.md](../docs/plans/issue-1193-pooh-catalog-data-correction.md) |
+| #1193 | Plan (half already resolved; see its STATUS) | [issue-1193-dywp-catalog-data-correction.md](../docs/plans/issue-1193-dywp-catalog-data-correction.md) |
 | #1271 | Plan | [issue-1271-colab-vision-hardening.md](../docs/plans/issue-1271-colab-vision-hardening.md) |
 | #1313 (+ folded #1325) | Plan | [issue-1313-shared-character-cutover-leftovers.md](../docs/plans/issue-1313-shared-character-cutover-leftovers.md) |
 | #1322 (+ folded #1366), #1316 (+ folded #1318), #1243 | One combined plan | [issue-1322-ai-provider-routing-hardening.md](../docs/plans/issue-1322-ai-provider-routing-hardening.md) |

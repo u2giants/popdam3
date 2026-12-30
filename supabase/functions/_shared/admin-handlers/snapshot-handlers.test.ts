@@ -1,17 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { requiredAuth } from "../admin-action-access.ts";
-import {
-  getResult,
-  reportResult,
-  requestSnapshotRestore,
-  requestSnapshotVersions,
-  RESTORE_REQUEST_KEY,
-  RESTORE_RESULT_KEY,
-  snapshotCommands,
-  VERSIONS_REQUEST_KEY,
-  VERSIONS_RESULT_KEY,
-} from "../snapshot-requests.ts";
+import { getResult, reportResult, requestSnapshotRestore, RESTORE_REQUEST_KEY, RESTORE_RESULT_KEY, snapshotCommands } from "../snapshot-requests.ts";
 
 const A = "11111111-1111-4111-8111-111111111111";
 const B = "22222222-2222-4222-8222-222222222222";
@@ -84,31 +74,19 @@ describe("snapshot restore requests (popdam3#963)", () => {
     expect(src).toContain('requiredAuth(action) === "dam"');
   });
 
-  it("versions request carries server-computed candidates and is delivered to the bridge", async () => {
+  it("a restore is refused while one is pending, and a report with the wrong request_id is ignored", async () => {
     const db = fakeDb();
-    const r = await requestSnapshotVersions(db, { asset_id: A, candidates: ["evil"] }, "u");
-    expect(r.status).toBe(200);
-    const cmds = snapshotCommands(Object.fromEntries(db.config));
-    expect(cmds.snapshot_versions?.candidates).toEqual(["Decor/Cust Adopted/Ross/a.psd", "Decor/Customer Adopted/Ross/a.psd"]);
-    expect(cmds.snapshot_restore).toBeNull();
-    // a second request while the first is pending is refused, not overwritten
-    expect((await requestSnapshotVersions(db, { asset_id: B }, "u2")).status).toBe(409);
-  });
-
-  it("snapshot report with wrong request_id is ignored", async () => {
-    const db = fakeDb();
-    const { body } = await requestSnapshotVersions(db, { asset_id: A }, "u");
-    const stale = await reportResult(db, VERSIONS_REQUEST_KEY, VERSIONS_RESULT_KEY, { request_id: "foreign", versions: [{}] });
-    expect(stale.body.ignored).toBe(true);
-    expect(db.config.get(VERSIONS_REQUEST_KEY)?.status).toBe("pending");
-    expect(db.config.has(VERSIONS_RESULT_KEY)).toBe(false);
-    await reportResult(db, VERSIONS_REQUEST_KEY, VERSIONS_RESULT_KEY, { request_id: body.request_id, ok: true, versions: [] });
-    expect(db.config.get(VERSIONS_REQUEST_KEY)?.status).toBe("completed");
-    expect((await getResult(db, VERSIONS_RESULT_KEY, { request_id: "other" })).body.result).toBeNull();
-    expect((await getResult(db, VERSIONS_RESULT_KEY, { request_id: body.request_id })).body.result).toMatchObject({ ok: true });
-    // restore result path too
-    await requestSnapshotRestore(db, { asset_id: A, snapshot: SNAP, source_path: "Decor/Cust Adopted/Ross/a.psd" }, "u");
-    expect((await reportResult(db, RESTORE_REQUEST_KEY, RESTORE_RESULT_KEY, { request_id: "x" })).body.ignored).toBe(true);
+    const ask = () => requestSnapshotRestore(db, { asset_id: A, snapshot: SNAP, source_path: "Decor/Cust Adopted/Ross/a.psd" }, "u");
+    const { body } = await ask();
+    expect(snapshotCommands(Object.fromEntries(db.config))).toMatchObject({ snapshot_versions: null, snapshot_restore: { request_id: body.request_id } });
+    expect((await ask()).status).toBe(409);
+    const report = (request_id: unknown) => reportResult(db, RESTORE_REQUEST_KEY, RESTORE_RESULT_KEY, { request_id, ok: true });
+    expect((await report("foreign")).body.ignored).toBe(true);
+    expect(db.config.has(RESTORE_RESULT_KEY)).toBe(false);
+    expect((await report(body.request_id)).body.ignored).toBeUndefined();
+    expect(snapshotCommands(Object.fromEntries(db.config)).snapshot_restore).toBeNull();
+    expect((await getResult(db, RESTORE_RESULT_KEY, { request_id: "other" })).body.result).toBeNull();
+    expect((await getResult(db, RESTORE_RESULT_KEY, { request_id: body.request_id })).body.result).toMatchObject({ ok: true });
   });
 
   it("a restored copy with a suffixed name is ingested as a new asset, not as a move", () => {
@@ -125,10 +103,9 @@ describe("snapshot restore requests (popdam3#963)", () => {
 
   it("agent-api wires snapshot keys, delivery and report routes", () => {
     const src = readFileSync(new URL("../../agent-api/index.ts", import.meta.url), "utf-8");
-    expect(src).toContain('"SNAPSHOT_VERSIONS_REQUEST"');
     expect(src).toContain('"SNAPSHOT_RESTORE_REQUEST"');
     expect(src).toContain('case "report-snapshot-versions"');
     expect(src).toContain('case "report-snapshot-restore"');
-    expect(src).toContain("snapshotCommands(configMap)");
+    expect(src).toContain("snapshotCommands(configMap, snapshotVersions)");
   });
 });

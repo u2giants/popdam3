@@ -45,7 +45,7 @@ Calls `reconcile_style_group_stats_batch` for 100 groups at a time. Updates `ass
 ### Step 3: Select covers (`finalize_stats`, sub-stage `primaries`)
 Calls the same function for 25 groups at a time. Chooses each group's `primary_asset_id` (see Primary Asset Selection below). A cover a user picked by hand (`set_style_group_cover`) is stored in the same column with no marker, so this step replaces it.
 
-Steps 2 and 3 also run on their own as the `reconcile-style-group-stats` operation. Each call has `SET statement_timeout = '120s'`.
+Steps 2 and 3 also run on their own as the `reconcile-style-group-stats` operation. Both jobs report how many groups each step has handled; a page repeated after an interruption is counted once. The rebuild's closing message separates created from refreshed groups: `rebuild_style_groups_batch` returns them as one number (`groups_created`), so the worker counts the new ones by `created_at`. Each call has `SET statement_timeout = '120s'`.
 
 ### Step 4: Remove empty groups (`delete_groups`)
 Deletes only groups whose `asset_count` is 0 and that a second check of the live files (`findEmptyGroupIds`) confirms are empty.

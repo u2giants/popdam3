@@ -127,7 +127,7 @@ Fake client: `schema("core").from("character")` answering `in()` and `ilike()` f
 1. **"a model-returned id from the offered core.character catalogue is accepted and named"** — asset with `property_id: P`; catalogue rows A(P), B(P); output `character_ids: [A]` → `characterIds: [A]`, `characterNames: ["A"]`, no `rejected_character_ids`.
 2. **"an id outside the asset's property is rejected and reported"** — output `[C]` where C belongs to property Q and the description does not mention C → `characterIds: []`, `debug.rejected_character_ids: [C]`.
 3. **"a retired licensor character is never accepted even when returned by id"** — row with `status: "archived"` → rejected.
-4. **"explicit character names resolve unambiguously within the property"** — `character_names: ["Stitch"]`, two rows named Stitch under P and Q, asset property P → the P row only.
+4. **"explicit character names resolve unambiguously within the property"** — `character_names: ["DY/LS"]`, two rows named DY/LS under P and Q, asset property P → the P row only.
 5. **"legacy catalogue ids are not consulted"** — fake client throws if `from("dam_character_catalog")` is called; run the resolver → no throw.
 - **Gate:** `npm run test --prefix apps/worker` green; tests 1 and 5 fail against the current code (verify once).
 
@@ -178,7 +178,7 @@ Adversarial cases (external input = model output and catalogue rows):
 | model `character_ids` | legacy `public.characters` id | step 3 test 5 (never consulted) |
 | model `character_ids` | archived/deleted core row | step 3 test 3 |
 | model `character_names` | ambiguous across properties | step 3 test 4 |
-| model `character_names` | "Venom - Do Not Use", "Marvel logo" | add **"retired labels never resolve by name"** (reuse the regex from `ai-tagging-shared.ts:383`) |
+| model `character_names` | "MV/VN - Do Not Use", "Marvel logo" | add **"retired labels never resolve by name"** (reuse the regex from `ai-tagging-shared.ts:383`) |
 | property links | > 400 rows, duplicates across links/edges | step 5 tests |
 | stats page | > 1000 links (PostgREST cap) | existing paging loop; stats test asserts the loop runs to exhaustion with a 1001-row fake |
 

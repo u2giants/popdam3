@@ -58,6 +58,11 @@ const latestNonZero: Rule = (prev, batch, field) => num(batch[field]) || num(pre
 const latest: Rule = (prev, batch, field) => batch[field] ?? prev[field] ?? 0;
 /** As `latest`, but stays unset until a batch supplies it. */
 const latestIfAny: Rule = (prev, batch, field) => batch[field] ?? prev[field];
+/** As `add`, but unknown (null) once any part of the sum is unknown. `whole` is the count it is a part of. */
+const addIfKnown = (whole: string, batchWhole: string): Rule => (prev, batch, field) => {
+  const unknown = (source: Fields, of: string) => num(source[of]) > 0 && typeof source[field] !== "number";
+  return unknown(prev, whole) || unknown(batch, batchWhole) ? null : num(prev[field]) + num(batch[field]);
+};
 const lastSamples = (limit: number): Rule => (prev, batch, field) =>
   [...list(prev[field]), ...list(batch[field])].slice(-limit);
 /**
@@ -96,12 +101,15 @@ const GROUP_REFRESH: Record<string, Rule> = {
 
 const REBUILD: Record<string, Rule> = {
   groups: addFrom("groups_created"),
+  // `groups` counts created and refreshed together; this is the created part.
+  groups_added: addIfKnown("groups", "groups_created"),
   assigned: addFrom("assets_assigned"),
   cleared: addFrom("cleared_assets"),
   groups_deleted: add,
   total_groups_before_delete: largest,
   total_processed: largest,
   total_assets: largest,
+  // The rebuild handler reports these as running totals.
   counts_processed: largest,
   primaries_processed: largest,
   finalize_total_groups: largest,
@@ -129,8 +137,9 @@ const PROGRESS_RULES: Record<string, Record<string, Rule>> = {
     failure_samples: lastFailures(100, "evaluated", "failed"),
   },
   "reconcile-style-group-stats": {
-    counts_processed: largest,
-    primaries_processed: largest,
+    // Each page reports its own number, only under the stage it belongs to.
+    counts_processed: add,
+    primaries_processed: add,
     total_groups: largest,
     stage: (prev, batch) => batch.sub || prev.stage,
   },
@@ -310,7 +319,10 @@ export function buildResultMessage(opKey: string, progress: Record<string, unkno
         && isRebuildRowCount(progress.rows_examined) && isRebuildRowCount(progress.rows_written)
         ? `${progress.rows_examined} assets checked, ${progress.rows_written} assignments changed`
         : "Asset check/change counts unavailable for this run";
-      return `Created ${progress.groups} style groups, assigned ${progress.assigned} assets. ${counts}`;
+      const groups = typeof progress.groups_added === "number"
+        ? `Created ${progress.groups_added} style groups, refreshed existing ones ${num(progress.groups) - progress.groups_added} times`
+        : `Created or refreshed ${num(progress.groups)} style groups`;
+      return `${groups}, assigned ${progress.assigned} assets. ${counts}`;
     }
     case "reconcile-style-group-stats":
       return `Reconciled counts for ${progress.counts_processed || 0} groups, primaries for ${progress.primaries_processed || 0} groups`;

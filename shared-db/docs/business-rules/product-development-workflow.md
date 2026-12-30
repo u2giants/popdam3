@@ -272,6 +272,19 @@ Evidence: docs/business-rules/product-development-workflow.md#late-samples
 
 <!-- kb-decision {"id":"shared-db.late-samples-late-samples","kind":"incident","scope":"late-samples","authority":"owner","date":"2026-12-24","status":"settled","source":"docs/business-rules/product-development-workflow.md#late-samples","terms":["late sample","sample delay","design files sent late"],"bindings":[],"includes":["A late sample is a process failure, not a one-time allowance: The Oracle finds which step took too long (factory, licensor approval, or design files) and reports the pattern."],"excludes":[],"exception_to":[],"supersedes":[]} -->
 
+### Time to send the design files to the factory
+
+**Status: Confirmed by staff, December 28, 2026, 5:28 PM EST,** in the shared Teams group with
+Albert Hazan (Teams reference Q-PSN7), to a question asked on Albert's instruction. It is staff's
+statement of the normal time, not a ruling by Albert.
+
+- **Normal time: two working days**, counted from the Licensor's concept approval.
+- **Both conditions must hold:** a factory is already chosen, **and** no RFQ line has to be made.
+- **Condition not met, or not known:** this rule gives no time. Do not call the design files late
+  because of it. No normal time has been stated for those cases.
+- **Who acts:** Design sends the files. Albert Hazan chooses the factory (see
+  [The factory for a sample](#the-factory-for-a-sample)).
+
 ## The factory for a sample
 
 **Status: Settled. Authority: Albert Hazan, typed in chat, 2026-12-25 (EST).** He was asked

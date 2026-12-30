@@ -32,7 +32,7 @@ For Albert's exact phrases, clearly relevant results out of twenty:
 
 | Query | Current | C-RADIO |
 |---|---:|---:|
-| spiderman floor covering | 2 | 2 |
+| MV/SP floor covering | 2 | 2 |
 | coirmat | 20 | 20 |
 | doormat | 20 | 20 |
 | lapdesk | 5 | 3 |
@@ -59,7 +59,7 @@ Uncertain-result precision upper bounds: 14.0%, 14.0%, 14.4%, 14.6%, respectivel
 | RADIO summary | 13/22 | 17/22 | 0.471 |
 | RADIO DINO adaptor | 13/22 | 15/22 | 0.483 |
 
-Pairs were established before seeing RADIO rankings. They include a held Shrek mat and its spec, a Wicked mat and its spec, Mickey and Care Bears mats, Sonic and Stitch storage art, a Spider-Man mask design, clocks, a Snoopy frame and a Jack phone stand. One query is only a black frame corner; it is a deliberately hard part/fragment case. Removing it leaves the first-ten count unchanged at 13/21 for all four methods. Exact target IDs are private; duplicate spec exports can count as visually good matches without being the designated exact target. No claim is made about recall across all 140,204 assets.
+Pairs were established before seeing RADIO rankings. They include a held NB/SH mat and its spec, a NB/W1 mat and its spec, DY/MM and Care Bears mats, Sonic and DY/LS storage art, a MV/SP mask design, clocks, a Snoopy frame and a Jack phone stand. One query is only a black frame corner; it is a deliberately hard part/fragment case. Removing it leaves the first-ten count unchanged at 13/21 for all four methods. Exact target IDs are private; duplicate spec exports can count as visually good matches without being the designated exact target. No claim is made about recall across all 140,204 assets.
 
 **Performance on edge-dev:** PyTorch 2.6.0+cu124; batch one; same 55 thumbnails; first five warmups excluded. Current uses its actual native processors and fp32 recipe. RADIO uses bfloat16 autocast, preserves aspect ratio, scales its long edge to 512 and snaps dimensions to multiples of sixteen. Both use the production border crop unchanged. The measured interval is synchronized GPU image forward passes, excluding downloads, crop, image preprocessing, text encoding and result ranking.
 
