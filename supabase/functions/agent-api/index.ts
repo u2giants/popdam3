@@ -2798,7 +2798,7 @@ async function handleReportHygieneFindings(body: Record<string, unknown>, agentI
 // ── Route: claim-style-guide-crawl ──────────────────────────────────
 
 /** What every PopSG user sees of the crawl. The Windows agent's PDF run reads it too. */
-async function saveCrawlProgress(db: TypedClient, value: Record<string, unknown>): Promise<void> {
+async function saveCrawlProgress(db: ReturnType<typeof serviceClient>, value: Record<string, unknown>): Promise<void> {
   okOrThrow(
     await db.from("admin_config").upsert({ key: "STYLE_GUIDE_CRAWL_PROGRESS", value: value as NonNullable<Json>, updated_at: new Date().toISOString() }),
     "the crawl progress",
