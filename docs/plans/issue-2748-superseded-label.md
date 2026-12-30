@@ -1,7 +1,7 @@
 ---
 summary: "Issue 2748 plan: a Superseded label on design files that a newer file has replaced. Rule, table, daily check, screens, undo. Read its STATUS first."
 kind: plan
-status: open
+status: done
 read-when: Implementing issue 2748, or changing how PopDAM labels files as Discontinued or Superseded
 ---
 
@@ -9,31 +9,32 @@ read-when: Implementing issue 2748, or changing how PopDAM labels files as Disco
 
 Issue: https://github.com/u2giants/popdam3/issues/2748
 
-Handoff: [HANDOFF.d/2026-12-30T1715Z-edge-dev4-claude-2748-superseded-label.md](../../HANDOFF.d/2026-12-30T1715Z-edge-dev4-claude-2748-superseded-label.md)
-
 Business rule: [Superseded design files](https://github.com/popcre/shared-db/blob/main/docs/business-rules/digital-assets-and-file-integrity.md#superseded-design-files) in `popcre/shared-db`. That page is the authority; this plan says how to build it.
 
 Written December 30, 2026 by Claude. Code references are to `main` at `c0e45811a`. Line numbers drift, so find the named function first.
 
 ## STATUS
 
-**Not approved for building. The owner decides, and starts the build in a separate session himself.**
-
-Albert Hazan, December 30, 2026, 12:02 PM EST: "Q203 is a No. as i said, it needs a full plan written out and it will NOT be built here". Question 203 asked whether to build the label as in a short plan. So no session starts on its own, on a coordinator's word, or because this plan exists. The build starts only when Albert himself opens a session for it. That session then begins at the first open row.
+**Live since December 30, 2026, in variant B.** Every step is done. The text below is the plan as it was written; how the label works now is in [Bulk jobs](../BULK_JOBS.md#superseded-labels).
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 0 | Confirm Albert's go-ahead and his choice, A or B | ⬜ open | lead-only | |
-| 1 | Table and four functions in the shared database | ⬜ open | lead-only | |
-| 2 | Rule module and its tests | ⬜ open | helper-ok | |
-| 3 | Prove the rule against the private expected list | ⬜ open | lead-only | |
-| 4 | Daily check in the worker | ⬜ open | lead-only | |
-| 5 | Labels, reason and correction on three screens | ⬜ open | helper-ok | |
-| 6 | First live run, with the label still hidden | ⬜ open | lead-only | |
-| 7 | Switch on, check each screen, prove correction and undo | ⬜ open | lead-only | |
-| 8 | Guides, issue and handoff closed | ⬜ open | helper-ok | |
+| 0 | Confirm Albert's go-ahead and his choice, A or B | ✅ done | lead-only | Albert started the build himself. His choice, 2:03 PM EST: "Q213: B", recorded in [shared-db PR 8710](https://github.com/popcre/shared-db/pull/8710) |
+| 1 | Table and four functions in the shared database | ✅ done | lead-only | [shared-db PR 8698](https://github.com/popcre/shared-db/pull/8698), migration `20261230184649` |
+| 2 | Rule module and its tests | ✅ done | helper-ok | [PR 2763](https://github.com/u2giants/popdam3/pull/2763) |
+| 3 | Prove the rule against the private expected list | ✅ done | lead-only | 4,673 expected, 4,673 found, 0 differences: [counts](https://github.com/u2giants/popdam3/issues/2748#issuecomment-8231811082) |
+| 4 | Daily check in the worker | ✅ done | lead-only | [PR 2763](https://github.com/u2giants/popdam3/pull/2763) |
+| 5 | Labels, reason and correction on three screens | ✅ done | helper-ok | [PR 2767](https://github.com/u2giants/popdam3/pull/2767) |
+| 6 | First live run, with the label still hidden | ✅ done | lead-only | 4,678 stored, 4,678 computed again, 0 differences: [first live run](https://github.com/u2giants/popdam3/issues/2748#issuecomment-8233838133) |
+| 7 | Switch on, check each screen, prove correction and undo | ✅ done | lead-only | All five live checks pass: [results and timings](https://github.com/u2giants/popdam3/issues/2748#issuecomment-8234152397) |
+| 8 | Guides, issue and handoff closed | ✅ done | helper-ok | [Bulk jobs](../BULK_JOBS.md#superseded-labels), [schema](../SCHEMA.md#27b-damasset_superseded-2748-owned-by-popcreshared-db), [setting](../configuration.md), and the rule page in [shared-db PR 8731](https://github.com/popcre/shared-db/pull/8731) |
 
-- [ ] live proof
+Built differently from the plan:
+
+- When the safety stop refuses a run, the check looks again after a day, not every 15 minutes.
+- Reading ends at an empty page, not at a short one, because the database may return fewer rows than asked for.
+
+- [x] live proof
 
 ---
 
@@ -333,13 +334,13 @@ New: `superseded-rule.test.ts`, `superseded-labels.test.ts`, `supersededLabel.te
 
 **Done when:**
 
-- [ ] Albert's go-ahead and his choice, A or B, are recorded in shared-db.
-- [ ] Table and functions are live, with their tests.
-- [ ] Zero differences from the private expected list.
-- [ ] Worker and website merged with green checks, and the running versions match the merged commits.
-- [ ] The first live run equals a fresh run of the rule.
-- [ ] The five live checks of step 7 are on issue 2748.
-- [ ] Guides updated, handoff deleted, issue closed.
+- [x] Albert's go-ahead and his choice, A or B, are recorded in shared-db.
+- [x] Table and functions are live, with their tests.
+- [x] Zero differences from the private expected list.
+- [x] Worker and website merged with green checks, and the running versions match the merged commits.
+- [x] The first live run equals a fresh run of the rule.
+- [x] The five live checks of step 7 are on issue 2748.
+- [x] Guides updated, handoff deleted, issue closed.
 
 **Undo, smallest first:**
 
