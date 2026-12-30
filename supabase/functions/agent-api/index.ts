@@ -69,7 +69,19 @@ import {
 } from "../_shared/hires-backfill.ts";
 import { persistDamRenderCompletion } from "../_shared/dam-render-completion.ts";
 import { okOrThrow, rowOrThrow } from "../_shared/db-result.ts";
-import { answer, claimFor, claimScan, requestScan, takeNightlyCrawl, current, enqueue, finish, heldBy, progress, wakeForNext } from "../_shared/agent-requests.ts";
+import {
+  answer,
+  claimFor,
+  claimScan,
+  current,
+  enqueue,
+  finish,
+  heldBy,
+  progress,
+  requestScan,
+  takeNightlyCrawl,
+  wakeForNext,
+} from "../_shared/agent-requests.ts";
 import { takeCommands } from "../_shared/agent-request-commands.ts";
 import { writeWithRetry } from "../_shared/sg-render-completion.ts";
 import { optionalNumber, optionalString, requireCanonicalRelativePath, requireExactString, requireString } from "../_shared/validators.ts";
@@ -1718,7 +1730,12 @@ async function handleScanProgress(body: Record<string, unknown>, agentId: string
     }
 
     if (request) {
-      await finish(db, request, { id: agentId }, status === "failed" ? { error: scanError ?? "Scan failed" } : { result: { status, counters: counters ?? {} } });
+      await finish(
+        db,
+        request,
+        { id: agentId },
+        status === "failed" ? { error: scanError ?? "Scan failed" } : { result: { status, counters: counters ?? {} } },
+      );
     }
 
     // Clear stale scan_abort / force_stop flags from agent metadata so future

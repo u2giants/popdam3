@@ -122,9 +122,12 @@ export async function handleReportTiffScan(body: Record<string, unknown>, agentI
   }
 
   if (sessionId && done) {
-    await finish(db, { id: sessionId }, { id: agentId }, scanError
-      ? { error: scanError }
-      : { result: { total_files: inserted, ...(progressCounters ? { progress: progressCounters } : {}) } });
+    await finish(
+      db,
+      { id: sessionId },
+      { id: agentId },
+      scanError ? { error: scanError } : { result: { total_files: inserted, ...(progressCounters ? { progress: progressCounters } : {}) } },
+    );
   } else if (sessionId) {
     // Progress only; the files themselves are saved.
     try {
