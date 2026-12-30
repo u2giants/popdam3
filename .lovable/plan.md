@@ -69,9 +69,9 @@ TENANTS=[
 
 On ingest, derive `style_guide_id` from path:
 
-- `relative_path` = `Disney/Frozen 2024/Characters/Elsa/poses/elsa-skate.png`
+- `relative_path` = `Disney/DYFZ 2024/Characters/Elsa/poses/elsa-skate.png`
 - segments[0] = licensor → `Disney`
-- segments[1] = property → `Frozen 2024`
+- segments[1] = property → `DY/FZ 2024`
 - segments[2] = style guide name → `Characters` (the card)
 - All deeper segments are metadata (`subfolder_path` = `Elsa/poses`)
 
