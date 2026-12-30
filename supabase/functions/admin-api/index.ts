@@ -14,7 +14,7 @@ import { findRunningConflict } from "../_shared/operation-constants.ts";
 import type { Json } from "../_shared/db-values.ts";
 import { serviceClient } from "../_shared/service-client.ts";
 import { countOrThrow, okOrThrow, rowOrThrow } from "../_shared/db-result.ts";
-import { cancel, current, enqueue } from "../_shared/agent-requests.ts";
+import { asScan, cancel, current, enqueue } from "../_shared/agent-requests.ts";
 import { isAllowedThumbnailUrl, optionalString, requireString } from "../_shared/validators.ts";
 import { fetchThumbnail, ThumbnailFetchError } from "../_shared/thumbnail-fetch.ts";
 import { formatPostgrestError, withRetry } from "../_shared/admin-utils.ts";
@@ -133,12 +133,8 @@ import {
   handleTriggerBlankThumbCleanup,
 } from "../_shared/admin-handlers/ai-sentinel-handlers.ts";
 
-import {
-  handleListHygieneFindings,
-  handleStopHygieneScan,
-  handleTriggerHygieneScan,
-  handleUpdateHygieneFindings,
-} from "../_shared/admin-handlers/hygiene-handlers.ts";
+import { handleListHygieneFindings, handleTriggerHygieneScan, handleUpdateHygieneFindings } from "../_shared/admin-handlers/hygiene-handlers.ts";
+import { handleCancelScanRequest, handleGetScanRequest } from "../_shared/admin-handlers/scan-request-handlers.ts";
 import { refuseStaleConfigSave } from "../_shared/admin-handlers/config-save-guard.ts";
 import { handleGetSgNasConfig, handleSetSgNasConfig } from "../_shared/admin-handlers/sg-nas-handlers.ts";
 import { handlePlanGridBulkEdit } from "../_shared/admin-handlers/grid-ai-handler.ts";
@@ -619,18 +615,8 @@ async function handleTriggerWindowsUpdate(
 // ── Route: trigger-style-guide-crawl ────────────────────────────────
 
 async function handleTriggerStyleGuideCrawl(userId: string) {
-  const db = serviceClient();
-  const requestId = crypto.randomUUID();
-  okOrThrow(
-    await db.from("admin_config").upsert({
-      key: "STYLE_GUIDE_CRAWL_REQUEST",
-      value: { request_id: requestId, status: "pending", requested_at: new Date().toISOString(), requested_by: userId },
-      updated_at: new Date().toISOString(),
-      updated_by: userId,
-    }),
-    "STYLE_GUIDE_CRAWL_REQUEST",
-  );
-  return json({ ok: true, request_id: requestId });
+  const { id } = await enqueue(serviceClient(), "STYLE_GUIDE_CRAWL", {}, { requestedBy: userId });
+  return json({ ok: true, request_id: id });
 }
 
 // ── Route: get-style-guide-crawl-status ─────────────────────────────
@@ -638,7 +624,7 @@ async function handleTriggerStyleGuideCrawl(userId: string) {
 async function handleGetStyleGuideCrawlStatus() {
   const db = serviceClient();
 
-  const request = await readConfig(db, "STYLE_GUIDE_CRAWL_REQUEST");
+  const request = asScan(await current(db, "STYLE_GUIDE_CRAWL"));
 
   const recentRuns = rowOrThrow(
     await db.from("style_guide_crawl_runs").select("*").order("created_at", { ascending: false }).limit(5),
@@ -1684,7 +1670,11 @@ corsServe(async (req: Request) => {
       case "trigger-hygiene-scan":
         return await handleTriggerHygieneScan(body, userId);
       case "stop-hygiene-scan":
-        return await handleStopHygieneScan(userId);
+        return await handleCancelScanRequest({ kind: "HYGIENE_SCAN" });
+      case "get-scan-request":
+        return await handleGetScanRequest(body);
+      case "cancel-scan-request":
+        return await handleCancelScanRequest(body);
 
       // ── Misc inline ──
       case "run-query":

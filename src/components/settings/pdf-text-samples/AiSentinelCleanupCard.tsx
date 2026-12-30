@@ -36,7 +36,7 @@ export interface SentinelLogEntry {
 }
 
 export interface AiSentinelScanRequest {
-  status: "scanning" | "claimed" | "completed" | "error";
+  status: "pending" | "claimed" | "completed" | "error" | "cancelled";
   target: number;
   found: number;
   processed: number;
@@ -59,7 +59,7 @@ export function AiSentinelCleanupCard() {
     queryFn: () => call<{ ok: boolean; stats: AiSentinelStats; pending_files: SentinelPendingFile[]; recent_log: SentinelLogEntry[]; scan_request: AiSentinelScanRequest | null }>("get-ai-sentinel-status"),
     refetchInterval: (q) => {
       const sr = q.state.data?.scan_request;
-      return (sr?.status === "scanning" || sr?.status === "claimed") ? 4000 : 15000;
+      return (sr?.status === "pending" || sr?.status === "claimed") ? 4000 : 15000;
     },
   });
 
@@ -142,7 +142,7 @@ export function AiSentinelCleanupCard() {
   const log = status?.recent_log ?? [];
   const pendingFiles = status?.pending_files ?? [];
   const scanRequest = status?.scan_request ?? null;
-  const isScanning = scanRequest?.status === "scanning" || scanRequest?.status === "claimed";
+  const isScanning = scanRequest?.status === "pending" || scanRequest?.status === "claimed";
   const selectedCount = selectedIds.size;
   const sampledPct = stats ? Math.round((stats.sampled / Math.max(stats.total_ai, 1)) * 100) : 0;
   const scanPct = scanRequest && scanRequest.total_ai > 0

@@ -371,9 +371,9 @@ The **Install Bundles** tab provides downloadable ZIP packages for the Bridge Ag
 The Bridge Agent's scan lifecycle:
 
 ```
-Admin clicks "Scan" → admin_config.SCAN_REQUEST set
+Admin clicks "Scan" → SCAN request added to agent_requests
        ↓
-Agent heartbeat returns SCAN_REQUEST (or Realtime delivers instantly)
+Agent heartbeat returns it (the SCAN_REQUEST settings row wakes the bridge at once)
        ↓
 Agent validates scan roots (stat() each one — fail-fast if missing)
        ↓

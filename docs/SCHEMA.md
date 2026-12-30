@@ -220,7 +220,7 @@ Stores:
 - `SCAN_MIN_DATE`
 - `SPACES_CONFIG` — DigitalOcean Spaces non-secret config (bucket, region, endpoint, public_base_url)
 - `BULK_OPERATIONS` — state for all bulk jobs (see `docs/BULK_JOBS.md`)
-- `SCAN_REQUEST` — pending scan trigger flags for agents
+- `SCAN_REQUEST` — only wakes the bridge for a new scan; the request is in `agent_requests`
 - `ERP_LAST_SYNC_DATE` — watermark for incremental ERP sync
 - `ERP_SYNC_ENDPOINT` — override ERP API URL
 - `ERP_CATEGORY_CUTOFF_DATE` — items before this date have mg_category nulled (legacy)

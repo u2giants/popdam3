@@ -53,7 +53,7 @@ Use this exact shape for every new quirk:
 **Looks like:** "Audit AI Compat Thumbnails" (Settings → Windows Agent) OCRs thumbnails for the word "compatibility" to find the warning-page thumbnails.
 **Actually (fixed 2026-07-03):** the OCR check matched the literal `"compatibility"`, but Adobe's warning says "PDF **Compatible** File" — so it flagged **0**, ran ~1 img/sec (≈12 h full-library), and died on a transient 502. `apps/windows-agent/src/compat-audit.ts` now detects via a **256-bit dHash** against a small reference set of the fixed warning image (threshold 30; validated: boilerplate hashes to distance 0, real art ≥53), with 16-way fetch concurrency + batch-fetch retry. It flags → clears (`thumbnail_url=null`) → re-queues for **native** render (Inkscape). A full 45,841-thumbnail scan takes ~8 min and found **547** boilerplate thumbnails.
 **Do not change because:** reverting to OCR silently flags nothing. If you change the warning-page render, recompute the reference dHashes in `COMPAT_REF_HASHES`.
-**Dispatch note (2026-10-20):** compat requests are sent only to `windows-render` agents (`agent-api` gates on `agentType`), so the OCR-based compat handler still sitting in `apps/bridge-agent/src/handlers/compat-audit.ts` never runs. Do not put Indra (or any OCR engine) in it — retire it if it comes up for cleanup.
+**Dispatch note (2026-10-20):** compat requests are sent only to `windows-render` agents (their kinds in `agent_request_kinds` allow only that type), so the OCR-based compat handler still sitting in `apps/bridge-agent/src/handlers/compat-audit.ts` never runs. Do not put Indra (or any OCR engine) in it — retire it if it comes up for cleanup.
 
 ## Windows agent self-update was silently frozen (WINDOWS_LATEST_BUILD, fixed 2026-07-03)
 
@@ -104,12 +104,6 @@ Open follow-ups (error display, docs, credential proof): [`plans/issue-1304-prod
 **Actually:** the Master Data style tracker is a temporary Google Sheet replica. Follow the company library for [customer identity](https://github.com/popcre/shared-db/blob/main/docs/business-rules/customers-contacts-and-organizations.md#business-identities) and [licensing source authority](https://github.com/popcre/shared-db/blob/main/docs/business-rules/licensing-master-data.md#authority), including its portal and contract exceptions. Email/domain noise belongs only in `crm.ingested_domain` and must never create, promote into, source-ref, FK to, or otherwise associate with customers.
 **Why:** the tracker is a working surface over companywide Master Data, not an independent source of business truth.
 **Do not change because:** do not write new canonical values from unreviewed tracker text, and do not restore the superseded rule that PLM APIs arbitrate licensing truth. Start at the [companywide application and task map](https://github.com/u2giants/shared-db/blob/main/docs/business-rules/application-map.md); use `docs/MASTER_DATA.md` only for DAM implementation details.
-
-## Sibling file scans need a 10-minute lease/expiry
-
-**Looks like:** `claimed` sibling scan requests should be treated exactly like `pending` requests until the Bridge Agent completes them.
-**Actually:** The "Find Sibling Files" UI stores folder-scan jobs as `admin_config` rows named `sibling_scan_request_*`. The Bridge Agent claims a row, scans the NAS folder for sibling JPG/PNG/eligible PDF files, then reports completion through `complete-sibling-scan`. If the agent restarts or throws after claiming, the row can otherwise stay `claimed` forever and the UI will sit at "Waiting for Bridge Agent..." indefinitely.
-**Do not change because:** `supabase/functions/_shared/admin-handlers/sibling-scan-handlers.ts` intentionally expires stale `claimed` rows after 10 minutes, and `supabase/functions/agent-api/index.ts` intentionally lets the Bridge Agent reclaim stale claims. `apps/bridge-agent/src/index.ts` also reports a failed scan when a per-request worker throws. Keep these together so a dead agent/request becomes a retryable failure instead of blocking future scans for the same folder.
 
 ## `app/` symlink at repo root
 

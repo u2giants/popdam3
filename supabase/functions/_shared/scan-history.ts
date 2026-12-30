@@ -55,17 +55,3 @@ export function appendScanHistory(
   const prior = Array.isArray(existing) ? existing as ScanHistoryEntry[] : [];
   return [entry, ...prior.filter((e) => e && e.session_id !== entry.session_id)].slice(0, limit);
 }
-
-/** Finished sibling-scan requests are only useful as a short-lived cache. */
-export const SIBLING_SCAN_RETENTION_MS = 24 * 60 * 60 * 1000;
-
-export function isExpiredSiblingScanRow(
-  value: unknown,
-  updatedAt: string | null | undefined,
-  nowMs: number,
-): boolean {
-  const status = (value as Record<string, unknown> | null)?.status;
-  if (status !== "completed" && status !== "failed") return false;
-  const updatedMs = updatedAt ? Date.parse(updatedAt) : NaN;
-  return Number.isFinite(updatedMs) && nowMs - updatedMs > SIBLING_SCAN_RETENTION_MS;
-}
