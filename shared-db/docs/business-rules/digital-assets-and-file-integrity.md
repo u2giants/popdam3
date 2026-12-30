@@ -68,12 +68,13 @@ He was asked: "Shall PopDAM get a 'Superseded' label that uses this list of term
 **What does not count:**
 
 - A pair whose saved dates disagree with the names, such as a marked file that is older than the plain one. Neither file gets the label.
+- A design file in an OLD, archive, previous or "do not use" folder that is newer than every file of the same name outside such folders. Someone may have put the newest file in the wrong folder, so the date decides. Settled (Albert Hazan, chat, 2026-12-30, 2:03 PM EST: "Q213: B"). He was asked: "Should a design file that sits in an OLD-type folder get PopDAM's new 'Superseded' label even when it is newer than every file of the same name outside that folder?" Choice B read: "No, they do not. The date decides (4,673 files in total)." A file in such a folder with no file of the same name outside still gets the label.
 - "copy", a bare 2 or _2, single letters, "wip", "approved", and conflict files made by the file sync.
 - v1, v2, v3 without a full style number. These are usually different design ideas, not versions.
 - Numbered photos, and plain copies of the same size.
 - Discontinued. It is a separate label about the product, not the file.
 
-**Not built yet:** PopDAM shows no "Superseded" label until Albert has seen the short plan and said yes to it.
+**Approved and being built, not visible to staff yet** (December 30, 2026). Albert started the build himself. The work is [u2giants/popdam3#2748](https://github.com/u2giants/popdam3/issues/2748); until it is finished, PopDAM shows no "Superseded" label.
 
 An ending on a design file name such as v2, ver2, (1) or (2) marks an updated file; that, not Discontinued, is what superseded means.
 
@@ -85,7 +86,13 @@ The older file of a pair gets the Superseded label, and so does a design file in
 
 Evidence: docs/business-rules/digital-assets-and-file-integrity.md#superseded-design-files
 
-<!-- kb-decision {"id":"shared-db.superseded-design-files-which-design-file-is-superseded","kind":"incident","scope":"superseded-design-files","authority":"owner","date":"2026-12-30","status":"settled","source":"docs/business-rules/digital-assets-and-file-integrity.md#superseded-design-files","terms":["superseded label","older file","OLD folder","newer version of a design file"],"bindings":[],"includes":["older file with a newer dated or revised twin","design file in an OLD, archive, previous or do not use folder","(1) or (2) on a newer design file of a different size"],"excludes":["pairs whose saved dates disagree with the names","copy, wip, approved, single letters, sync conflict files","v1 v2 v3 without a full style number"],"exception_to":[],"supersedes":["shared-db.superseded-design-files-superseded-design-files"]} -->
+<!-- kb-decision {"id":"shared-db.superseded-design-files-which-design-file-is-superseded","kind":"incident","scope":"superseded-design-files","authority":"owner","date":"2026-12-30","status":"superseded","source":"docs/business-rules/digital-assets-and-file-integrity.md#superseded-design-files","terms":["superseded label","older file","OLD folder","newer version of a design file"],"bindings":[],"includes":["older file with a newer dated or revised twin","design file in an OLD, archive, previous or do not use folder","(1) or (2) on a newer design file of a different size"],"excludes":["pairs whose saved dates disagree with the names","copy, wip, approved, single letters, sync conflict files","v1 v2 v3 without a full style number"],"exception_to":[],"supersedes":["shared-db.superseded-design-files-superseded-design-files"]} -->
+
+The older file of a pair gets the Superseded label, and so does a design file in an OLD, archive, previous or do not use folder, unless it is newer than every file of the same name outside such folders; the saved dates must agree with the names.
+
+Evidence: docs/business-rules/digital-assets-and-file-integrity.md#superseded-design-files
+
+<!-- kb-decision {"id":"shared-db.superseded-design-files-newer-file-in-an-old-folder","kind":"incident","scope":"superseded-design-files","authority":"owner","date":"2026-12-30","status":"settled","source":"docs/business-rules/digital-assets-and-file-integrity.md#superseded-design-files","terms":["superseded label","older file","OLD folder","newer version of a design file"],"bindings":[],"includes":["The older file of a pair gets the Superseded label, and so does a design file in an OLD, archive, previous or do not use folder, unless it is newer than every file of the same name outside such folders; the saved dates must agree with the names."],"excludes":[],"exception_to":[],"supersedes":["shared-db.superseded-design-files-which-design-file-is-superseded"]} -->
 
 ## Related evidence and implementation guidance
 
