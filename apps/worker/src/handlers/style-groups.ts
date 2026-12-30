@@ -774,9 +774,6 @@ export async function handleReconcileStyleGroupStats(opState: OpState): Promise<
     cursor = rest === "null" || rest === "" ? null : rest;
   }
 
-  // The last page was saved, but the run stopped before it was marked complete.
-  if (sub === "complete") return { ok: true, done: true, sub: "complete" };
-
   const batchSize = sub === "primaries" ? PRIMARIES_BATCH : COUNTS_BATCH;
 
   const started = Date.now();
@@ -836,8 +833,8 @@ export async function handleReconcileStyleGroupStats(opState: OpState): Promise<
   };
 
   if (isDone || returnedSub === "complete") {
-    // Moving the cursor past the last page keeps a resumed run from counting it again.
-    return { ok: true, done: true, sub: "complete", ...counted, nextOffset: "complete:null" };
+    // Moving past the last page keeps a run that is resumed here from counting it again.
+    return { ok: true, done: true, sub: "complete", ...counted, ...(nextCursor ? { nextOffset: `${sub}:${nextCursor}` } : {}) };
   }
 
   // counts_done → switch to primaries
