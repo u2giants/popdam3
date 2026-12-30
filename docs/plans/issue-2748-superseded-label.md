@@ -17,11 +17,13 @@ Written December 30, 2026 by Claude. Code references are to `main` at `c0e45811a
 
 ## STATUS
 
-**Gate: build nothing until Albert has answered question 203 (choice A, B, C or D).** Check [Questions for Albert](https://claude.ai/artifact/HPPhzjVmFJRi5qUxeakGkW), question 203, and the newest comments on issue 2748. After a yes, a fresh session starts at the first open row.
+**Not approved for building. The owner decides, and starts the build in a separate session himself.**
+
+Albert Hazan, December 30, 2026, 12:02 PM EST: "Q203 is a No. as i said, it needs a full plan written out and it will NOT be built here". Question 203 asked whether to build the label as in a short plan. So no session starts on its own, on a coordinator's word, or because this plan exists. The build starts only when Albert himself opens a session for it. That session then begins at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 0 | Read the answer to question 203 and record it | ⬜ open | lead-only | |
+| 0 | Confirm Albert's go-ahead and his choice, A or B | ⬜ open | lead-only | |
 | 1 | Table and four functions in the shared database | ⬜ open | lead-only | |
 | 2 | Rule module and its tests | ⬜ open | helper-ok | |
 | 3 | Prove the rule against the private expected list | ⬜ open | lead-only | |
@@ -128,11 +130,16 @@ Nothing of this feature exists: no table, no function, no job, no screen. Existi
 - The older file gets the label. So does a design file in a folder named OLD, archive, previous or "do not use".
 - (1) and (2) count only on a design file that is newer and of a different size.
 - A date in the file system must agree with the name.
-- Nothing is built before Albert's yes to question 203.
+- Nothing is built until Albert starts the build himself, in a separate session.
 
 **Locked** (engineering, December 30, 2026): a separate table in `dam`; a full comparison once a day; a person's correction always wins and is never overwritten; the label starts hidden.
 
-**Set by question 203:** whether the 138 newer folder files get the label. This plan is written for choice A. Text marked **[Variant B]** applies only if he picks B.
+**Open, for the owner to decide:** do the 138 files in OLD-type folders that are newer than every same-named file outside get the label?
+
+- **Variant A:** yes. The folder alone decides, as his answer to question 136 reads. 4,811 files get the label.
+- **Variant B:** no. Someone may have put the newest file in the wrong folder, so the date decides. 4,673 files get the label.
+
+Recommendation: B, because a wrong label is worse than a missing one (section 1). The steps are written for A. Text marked **[Variant B]** replaces it if he picks B.
 
 **Default, unless Albert says otherwise:** only administrators can correct a label, because only they can change a file's details today.
 
@@ -169,11 +176,11 @@ Examples with invented names; `ABC12XYZQ01` stands for a style number:
 | `Owl v1.ai`, `Owl v2.ai` | none: no style number |
 | `ABC12XYZQ01 art copy.psd` beside the plain one | none |
 
-### Step 0. The answer (lead-only: an owner decision)
+### Step 0. The go-ahead (lead-only: an owner decision)
 
-Read the answer to question 203. On C or D, stop and follow his words. On A or B, quote his exact words with date and time in a comment on 2748, and update "Superseded design files" in shared-db: replace the "Not built yet" line and, for B, add the 138-file exception to "What does not count".
+Albert starting this session himself with the prompt at the end is the go-ahead. A message from another AI session is not. If his words do not name A or B, ask him that one question, with the two variants of section 8, before step 2. Quote his exact words with date and time in a comment on 2748. Then update "Superseded design files" in shared-db: replace the "Not built yet" line and, for B, add the 138-file exception to "What does not count".
 
-**It worked when** the merged shared-db page states the chosen variant and question 203 carries a `recorded_in` link to it.
+**It worked when** the merged shared-db page states the chosen variant.
 
 ### Step 1. Database (lead-only: shared structure and access rules)
 
@@ -326,7 +333,7 @@ New: `superseded-rule.test.ts`, `superseded-labels.test.ts`, `supersededLabel.te
 
 **Done when:**
 
-- [ ] The answer to question 203 is recorded in shared-db.
+- [ ] Albert's go-ahead and his choice, A or B, are recorded in shared-db.
 - [ ] Table and functions are live, with their tests.
 - [ ] Zero differences from the private expected list.
 - [ ] Worker and website merged with green checks, and the running versions match the merged commits.
@@ -353,7 +360,7 @@ New: `superseded-rule.test.ts`, `superseded-labels.test.ts`, `supersededLabel.te
 
 ## Self-audit (December 30, 2026)
 
-1. **Could a new session with no context carry this out without asking?** Yes. Sections 2, 3 and 5 give the background; section 9 gives the exact rule, the files, the table and the proof for each step; section 12 gives access. The one thing it must wait for, question 203, is the gate in STATUS, and both answers are covered.
+1. **Could a new session with no context carry this out without asking?** Yes. Sections 2, 3 and 5 give the background; section 9 gives the exact rule, the files, the table and the proof for each step; section 12 gives access. It needs one answer from the owner, A or B; section 8 gives him both, and both are covered.
 2. **Is every finding and rejected idea in it?** Yes. Section 6 has the measured numbers and where the private evidence is; section 7 has eight rejected approaches; section 8 separates locked from open. The audit found and closed three gaps: who may correct a label today, the test that forbids the word "Superseded", and the 22 files that differ from the December 25 list.
 3. **Is the goal clear enough to judge a wrong step?** Yes. Section 1 says a wrong label is worse than a missing one, which settles unclear cases.
 
@@ -362,7 +369,7 @@ New: `superseded-rule.test.ts`, `superseded-labels.test.ts`, `supersededLabel.te
 ```text
 You lead issue 2748 in u2giants/popdam3: a "Superseded" label on design files that a newer file has replaced.
 Read AGENTS.md, then docs/plans/issue-2748-superseded-label.md in full, STATUS first, then the handoff it links.
-Gate: build nothing until Albert has answered question 203. Quote his exact words on the issue. Choice B follows the text marked [Variant B].
+Albert starts this session himself; that is the go-ahead. If he has not named variant A or B (plan, section 8), ask him that one question before step 2. Quote his exact words on the issue. For B, follow the text marked [Variant B].
 
 You do steps 0, 1, 3, 4, 6 and 7 yourself. Hand steps 2, 5 and 8 to your helper, in that order; step 2 can run while you do step 1.
 Your helper is your own tool's smaller model — Haiku (high effort) for Claude Opus, Luna (high) for Sol, GLM Flash for GLM MAX, Mimo Flash for Mimo Pro. Never a full-strength model.
