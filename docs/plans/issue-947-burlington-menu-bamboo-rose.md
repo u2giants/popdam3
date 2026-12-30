@@ -100,7 +100,7 @@ All three PRs are merged and live. PR #946 moved the two buttons into the Burlin
 | f4 | Fact map upper-cases keys, lookups use `l.sku` verbatim | **Open** | `bamboo-rose-sheet.ts:66` vs `:91`, `:102`, `:139` |
 | f5 | Test sorts rows, so order is untested; options and checks paths untested | **Open** | `src/test/bamboo-rose-sheet.test.ts:41-58` |
 | f6 | Doc says 67 rows; fixture has 68 entries | **Open (verify)** | `docs/ORDER_LIST.md:251`; `burlington-bamboo-rose-2026-10-20.expected.json` array length 68 |
-| f7 | Personal defaults `ANNA BATMAN` / `jsafdieh@popcre.com` in source | **Open** | `BambooRoseDialog.tsx:21` |
+| f7 | Personal defaults `ANNA B` / `jsafdieh@popcre.com` in source | **Open** | `BambooRoseDialog.tsx:21` |
 
 ### #1034 (PR #1033)
 
@@ -131,7 +131,7 @@ Open (criteria): the exact wording of the "Burlington missing" error — plain E
 ### Step 0 — Re-verify (lead-only)
 ```
 git grep -n "Import buy sheet" src/components/orders/BambooRoseDialog.tsx
-git grep -n "ANNA BATMAN" src
+git grep -n "ANNA B" src
 gh run list -R u2giants/popdam3 --branch main --workflow ci.yml -L 1
 node -e "console.log(require('./src/test/fixtures/burlington-bamboo-rose-2026-10-20.expected.json').length)"
 ```
@@ -143,7 +143,7 @@ File `src/components/orders/BambooRoseDialog.tsx`.
 2. Before the query (`:52`): if `parsed.lines.length === 0`, throw `This HFC has no style lines with a quantity, so there is nothing to fill.` — never send empty `.in()` lists.
 3. Download (`:66-71`): `document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);`. Extract into a small `downloadBlob(bytes, fileName)` helper in the same file (or `src/lib/download.ts` if one already exists — `git grep -n "createObjectURL" src` first and reuse an existing helper if there is one).
 4. Defaults (`:21`): initial `buyer` and `vendorEmail` from `localStorage.getItem("popdam.bambooRose.defaults")` (JSON `{buyer, vendorEmail}`), else `""`; keep `packSuffix: "V2"`. Save them on successful download. Disable Download until both are non-blank and show "Fill in Buyer and Vendor email." under the button.
-You'll know it worked when the dialog tests in section 10 pass and `git grep -n "jsafdieh\|ANNA BATMAN" src` returns nothing.
+You'll know it worked when the dialog tests in section 10 pass and `git grep -n "jsafdieh\|ANNA B" src` returns nothing.
 Stop-and-ask trigger: an existing download helper behaves differently (for example a different revoke delay) — ask before changing it.
 
 ### Step 2 — Template writer and key case (helper-ok; pure functions, tests named)

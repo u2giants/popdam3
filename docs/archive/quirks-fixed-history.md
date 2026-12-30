@@ -190,10 +190,10 @@ not free text. Older bake-off prompting asked the model to return
 PopDAM usage shortcut computed by `rebuild-character-stats` from existing
 `asset_characters` links. Rare/new-but-valid characters can be
 `is_priority=false`, and missing taxonomy rows cannot be returned as UUIDs at
-all. Example found on 2026-07-13: models could describe Poppy from Trolls, but
-there was no Poppy row under the Trolls property; Frosty had a row but was not
+all. Example found on 2026-07-13: models could describe Poppy from NB/TR, but
+there was no Poppy row under the NB/TR property; Frosty had a row but was not
 priority. In broad no-property prompts, models also chose unrelated UUIDs such
-as Woody Woodpecker, T.O.T.S., or Batman because the UUID list was too noisy.
+as Woody Woodpecker, property 0e8ea9e3-554d-4401-b489-84de5e5d89cf, or WB/BM because the UUID list was too noisy.
 
 **How it was fixed**: The bake-off worker now lets models return
 `character_names` as well as `character_ids`, includes all characters for a
@@ -254,7 +254,7 @@ the fix either — the schema permits it.
 
 **Looks like:** two PopSG style guides are dated 22 years in the future.
 
-**Actually:** 136 source files in two Trolls folders all had the same corrupt NAS mtime,
+**Actually:** 136 source files in two NB/TR folders all had the same corrupt NAS mtime,
 `2048-12-31 23:00:00 -0500`. The grouped PopSG view showed two cards because it displays
 the newest member-file date. The file contents were intact and all 136 files contained valid
 embedded Adobe/PDF modification dates, which were used to restore the authoritative files on

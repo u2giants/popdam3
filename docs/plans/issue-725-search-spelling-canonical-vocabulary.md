@@ -105,7 +105,7 @@ Live, read-only, 2026-11-04 about 6:05 PM EST: `core.licensor` 27 vs `public.lic
 
 **Step 6. Land and measure.** Push, `bin/ai-pr-wait 720`. Merge is edge and frontend only, so it does not restart the worker; check that nothing else in the merged PR touches `apps/worker`. Before and after, measure warm and cold `search` times with the tester login for 5 fixed queries, including `captian america` and `xqzvplm`. You'll know it worked when warm p95 rises by no more than 150 ms and no search exceeds its previous time by more than the 800 ms budget on cold start. If not, lower the budget and flag it on #725.
 
-**Step 7. Live proof.** Signed in as the tester at https://dam.designflow.app: `captian america` returns Captain America work; `xqzvplm` returns no lookalikes; a canonical-only licensor name, misspelled, corrects to it (pick one from `core.licensor` missing from `public.licensors`); a name only in legacy `public.properties` is not suggested. Check PopSG too at https://sg.designflow.app. You'll know it worked when screenshots and timings are on #725 (no secrets, no Setup screen). Then close, or leave `- [ ] live proof` on it.
+**Step 7. Live proof.** Signed in as the tester at https://dam.designflow.app: `captian america` returns MV/CA work; `xqzvplm` returns no lookalikes; a canonical-only licensor name, misspelled, corrects to it (pick one from `core.licensor` missing from `public.licensors`); a name only in legacy `public.properties` is not suggested. Check PopSG too at https://sg.designflow.app. You'll know it worked when screenshots and timings are on #725 (no secrets, no Setup screen). Then close, or leave `- [ ] live proof` on it.
 
 ### Adversarial cases (typed text and catalog names are external input)
 
@@ -117,7 +117,7 @@ Live, read-only, 2026-11-04 about 6:05 PM EST: `core.licensor` 27 vs `public.lic
 | query | non-Latin text | `non-Latin words are left as typed` |
 | lookup | never resolves | `a slow lookup stops at the budget and searches as typed` |
 | lookup | throws in vocabulary or one count | `a failed lookup searches as typed` |
-| catalog name | `Venom - Do Not Use`, `Foo Logo` | `retired labels add no words to the vocabulary` |
+| catalog name | `MV/VN - Do Not Use`, `Foo Logo` | `retired labels add no words to the vocabulary` |
 | catalog row | `archived` status, null name | `archived or nameless rows add no words` |
 | vocabulary order | same candidates shuffled | `equal candidates resolve the same way in any order` |
 
