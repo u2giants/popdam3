@@ -22,6 +22,8 @@ const COMMANDS: Record<string, (request: AgentRequest, checkIn: CheckIn) => Comm
   PATH_TEST: ({ id }, { mountRoot, scanRoots }) => ({
     test_paths: { request_id: id, container_mount_root: mountRoot, scan_roots: scanRoots },
   }),
+  COMPAT_AUDIT: () => ({ audit_compat_thumbnails: true }),
+  COMPAT_AUDIT_PREVIEW: () => ({ audit_compat_preview: true }),
 };
 
 /** Takes the requests that wait for this agent. Kinds its type may not take are skipped by the database. */

@@ -1,4 +1,4 @@
-/** Requests to the bridge on the list of agent requests (#2107), through the real admin-api and agent-api. */
+/** The kinds of request on the list of agent requests (#2107), through the real admin-api and agent-api. */
 import { createHash, randomUUID } from "node:crypto";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { FailingDb } from "./failing-db-harness.ts";
@@ -19,7 +19,7 @@ vi.mock("./admin-auth.ts", () => ({
 }));
 vi.mock("./dam-gate.ts", async (original) => ({ ...await original<object>(), damAccessRefusal: () => Promise.resolve(null) }));
 
-const KEYS = { "agent-1": "synthetic-bridge-1", "agent-2": "synthetic-bridge-2" };
+const KEYS = { "agent-1": "synthetic-bridge-1", "agent-2": "synthetic-bridge-2", windows: "synthetic-windows" };
 type Agent = keyof typeof KEYS;
 const MINUTE = 60_000;
 const [A, B] = [randomUUID(), randomUUID()];
@@ -63,7 +63,7 @@ beforeEach(() => {
     agent_registrations: Object.entries(KEYS).map(([id, key]) => ({
       id,
       agent_name: id,
-      agent_type: "bridge",
+      agent_type: id === "windows" ? "windows-render" : "bridge",
       agent_key_hash: createHash("sha256").update(key).digest("hex"),
       metadata: {},
     })),
@@ -202,4 +202,35 @@ it("a path test uses the saved folders and gives its result to who asked", async
   expect(await result()).toBeNull();
   await agent("agent-1", "report-path-test", { request_id, results: { mount_root_valid: true, scan_root_results: [] } });
   expect(await result()).toEqual({ request_id, mount_root_valid: true, scan_root_results: [], tested_at: new Date().toISOString() });
+});
+
+const flag = (id: string) => ({ id, relative_path: `art/${id}.ai`, thumbnail_url: `https://example.test/${id}.jpg` });
+const preview = async () => (await admin("get-compat-audit-preview-result", {})).body.preview;
+
+it("a thumbnail preview keeps every flag the agent sends in parts, also when it fails", async () => {
+  const id = (await admin("trigger-compat-audit-preview", {})).body.request_id;
+  expect((await admin("trigger-compat-audit-preview", {})).body.request_id).toBe(id);
+  expect(await preview()).toMatchObject({ status: "pending", request_id: id });
+  expect(await commandsFor("agent-1")).not.toHaveProperty("audit_compat_preview");
+  expect(await commandsFor("windows")).toMatchObject({ audit_compat_preview: true });
+  await agent("windows", "update-compat-audit-preview", { scanned: 200, flagged: [flag("a")] });
+  expect(await preview()).toMatchObject({ status: "claimed", scanned: 200, flagged: [flag("a")] });
+  await agent("windows", "complete-compat-audit-preview", { scanned: 210, flagged: [flag("a"), flag("b")], error: "stopped" });
+  expect(await preview()).toMatchObject({ status: "error", error: "stopped", scanned: 210, flagged: [flag("a"), flag("b")] });
+});
+
+it("a full audit stays with the agent as long as it asks for files, and is offered again when it stops", async () => {
+  await admin("trigger-compat-audit", {});
+  expect(await commandsFor("windows")).toMatchObject({ audit_compat_thumbnails: true });
+  for (let i = 0; i < 3; i++) {
+    later(9);
+    await agent("windows", "get-compat-audit-batch", {});
+    expect(await commandsFor("windows")).not.toHaveProperty("audit_compat_thumbnails");
+  }
+  later(11);
+  expect(await commandsFor("windows")).toMatchObject({ audit_compat_thumbnails: true });
+  await agent("windows", "complete-compat-audit", { scanned: 5, cleared: 2 });
+  expect(state.db.rows("agent_requests")).toMatchObject([{ status: "done", tries: 2, result: { scanned: 5, cleared: 2 } }]);
+  expect(await commandsFor("windows")).not.toHaveProperty("audit_compat_thumbnails");
+  expect(state.db.rows("admin_config")).toEqual([]);
 });

@@ -53,7 +53,6 @@ export async function run(body: Record<string, unknown>, agentType = "windows-re
   const config: Record<string, unknown> = {
     WINDOWS_REPAIR_CODE: "fixture-code",
     WINDOWS_AGENT_NAS_HOST: "fixture-nas",
-    COMPAT_AUDIT_REQUEST: { status: "pending" },
     ...extraConfig,
   };
   const writes: Array<{ table: string; action: string; payload?: any; filters: Record<string, unknown> }> = [];
