@@ -322,33 +322,20 @@ export async function handleTriggerBlankThumbCleanup() {
   if (!firstBatch || firstBatch.length === 0) return err("No assets with thumbnails found", 404);
 
   const lastId = firstBatch[firstBatch.length - 1].id as string;
-  const nowIso = new Date().toISOString();
 
-  okOrThrow(
-    await db.from("admin_config").upsert({
-      key: "BLANK_THUMB_CLEANUP_REQUEST",
-      value: {
-        status: "scanning",
-        total,
-        processed: 0,
-        cleaned: 0,
-        batch: firstBatch,
-        last_id: lastId,
-        started_at: nowIso,
-      },
-      updated_at: nowIso,
-    }),
-    "the clean-up request",
-  );
+  // complete-blank-thumb-cleanup asks for the next batch until all pictures are checked.
+  await enqueue(db, "BLANK_THUMB_CLEANUP", {
+    total,
+    processed: 0,
+    cleaned: 0,
+    batch: firstBatch,
+    last_id: lastId,
+    started_at: new Date().toISOString(),
+  });
 
   return json({ ok: true, total, batch_size: BLANK_THUMB_BATCH_SIZE });
 }
 
 export async function handleGetBlankThumbCleanupStatus() {
-  const db = serviceClient();
-  const data = rowOrThrow(
-    await db.from("admin_config").select("value").eq("key", "BLANK_THUMB_CLEANUP_REQUEST").maybeSingle(),
-    "the clean-up request",
-  );
-  return json({ ok: true, cleanup: data?.value ?? null });
+  return json({ ok: true, cleanup: asScan(await current(serviceClient(), "BLANK_THUMB_CLEANUP")) });
 }

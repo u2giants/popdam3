@@ -10,7 +10,7 @@ import { err, formatPostgrestError, json, optionalString, requireString, service
 import type { Json, TypedClient } from "../typed-client.ts";
 import { redactAdminConfigValues } from "../admin-config-secret.ts";
 import { agentRecordFailure, changeAgentRecord, changeAllAgentRecords } from "../agent-metadata.ts";
-import { asScan, cancelCurrent, current, enqueue, requestScan } from "../agent-requests.ts";
+import { asScan, cancel, cancelCurrent, current, enqueue, requestScan } from "../agent-requests.ts";
 import { okOrThrow, rowOrThrow } from "../db-result.ts";
 import { generatePairingCode } from "../pairing-code.ts";
 import { shouldFlagWindowsRenderers } from "../agent-update-scope.ts";
@@ -701,25 +701,19 @@ export async function handleTriggerAgentUpdate(
   }
 
   const db = serviceClient();
-  const requestId = crypto.randomUUID();
+  let requestId: string = crypto.randomUUID();
   const actorId = userId === "system" ? null : userId;
   const requestedAt = new Date().toISOString();
 
   if (agentType !== "windows-render") {
-    const { error } = await db.from("admin_config").upsert({
-      key: "AGENT_UPDATE_REQUEST",
-      value: {
-        request_id: requestId,
-        requested_at: requestedAt,
-        requested_by: actorId,
-        action,
-        agent_type: agentType,
-      },
-      updated_at: new Date().toISOString(),
-      updated_by: actorId,
-    });
-
-    if (error) return err(error.message, 500);
+    const ask = () => enqueue(db, "AGENT_UPDATE", { action, requested_at: requestedAt }, { agentType: "bridge", requestedBy: userId });
+    let request = await ask();
+    if (!request.created) {
+      // The newest wish counts: an install must not be lost behind an open check.
+      await cancel(db, request.id, "Replaced by a newer update request");
+      request = await ask();
+    }
+    requestId = request.id;
   }
 
   if (!shouldFlagWindowsRenderers(action, agentType)) {
