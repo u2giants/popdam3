@@ -123,7 +123,7 @@ ERP customers: designflow-data-syncing `models/lib.model.js:1335` (`getExternalC
 - **Keep copying, but fix the sync** (chunking, batching, scheduling) — done and partly shipped on 2026-11-23 (popdam3 #1289, #1290; #1294 closed unmerged). Rejected by the owner: the data is already shared; copying needs credentials, schedules, a second store, and was 95% incomplete.
 - **Expose schema `plm` to the API** — rejected: widens the whole PLM schema to every app; use a narrow function/view instead.
 - **Delete `public.licensors`/`properties` first** — rejected: `public.characters` and `plm.style_tracker_item_bridge` still reference them (found 2026-11-23; an earlier chat message wrongly said "nothing reads them").
-- **Map characters by name only** — rejected: ~1,357 names are ambiguous; licensing ownership must come from licensor scrapes/shared records (owner rulings: licensing from scrapes, never ask Albert; DC and Harry Potter are properties of Warner Bros., never licensors).
+- **Map characters by name only** — rejected: ~1,357 names are ambiguous; licensing ownership must come from licensor scrapes/shared records (owner rulings: licensing from scrapes, never ask Albert; DC and WB/HP are properties of Warner Bros., never licensors).
 - **Drop the copied style-group name columns outright** — rejected: ~114 search/filter functions and the cold-statement performance ceiling (see memory "Cold/warm statement ceiling") depend on them; replace with automatically derived values instead (N1).
 - **Replace `externalVendor` with `coldlion.vendor`** — rejected for now: the ERP feed lacks most vendor fields; owned by #1273.
 
@@ -201,7 +201,7 @@ D2 ──► D1                       (independent; DesignFlow stops writing bef
 - Secrets: never print; use `op run`/`op_run` or `supabase secrets set --env-file`.
 - Times in EST.
 - The worker test script disables the schedule via env; removing the schedule removes that prefix too.
-- Licensing ownership: from licensor scrapes, never ask Albert; DC and Harry Potter are Warner properties.
+- Licensing ownership: from licensor scrapes, never ask Albert; DC and WB/HP are Warner properties.
 
 ### 12. Access and environment
 
