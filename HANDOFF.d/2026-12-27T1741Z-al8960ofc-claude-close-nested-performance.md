@@ -142,7 +142,7 @@ They hold the detail of their tasks: exact queries, limits, ways back. Do not ed
 - Task 5: [final picture count](https://github.com/u2giants/popdam3/blob/main/HANDOFF.d/2026-12-27T1725Z-al8960ofc-claude-2197-scan-picture-loop.md)
 - Task 6: [filter-list call count](https://github.com/u2giants/popdam3/blob/main/HANDOFF.d/2026-12-27T1724Z-al8960ofc-claude-2198-call-count-check.md)
 - Task 10: [PopSG tagging live proofs](https://github.com/u2giants/popdam3/blob/main/HANDOFF.d/2026-12-25T1924Z-al8960ofc-claude-popsg-tagging-live-proofs.md)
-- Task 15: [customer link proof](https://github.com/u2giants/popdam3/blob/main/HANDOFF.d/2026-12-27T1726Z-al8960ofc-claude-customer-link-proof.md)
+- Task 15: [customer link proof](https://github.com/u2giants/popdam3/blob/c768e767a83286853b33285efa32698472d86fc2/HANDOFF.d/2026-12-27T1726Z-al8960ofc-claude-customer-link-proof.md)
 - Task 16: [Master Data first load](https://github.com/u2giants/popdam3/blob/98a572c138c8bda01a6fea582ca589e545232269/HANDOFF.d/2026-12-25T1648Z-al8960ofc-claude-master-data-first-load-gap.md)
 
 ### Reminders and stored checks
