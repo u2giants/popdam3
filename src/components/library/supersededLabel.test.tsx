@@ -14,7 +14,7 @@ import type { Asset } from "@/types/assets";
 type Row = { asset_id: string; superseded: boolean; reason: string | null; newer_asset_id: string | null; corrected: boolean };
 
 const { state, rpc } = vi.hoisted(() => {
-  const state = { admin: false, on: true as unknown, rows: [] as unknown[], error: null as { message: string } | null, refused: null as { message: string } | null, newer: null as unknown };
+  const state = { admin: false, on: true as unknown, rows: [] as unknown[], error: null as { message: string } | null, refused: null as { message: string } | null, newer: null as Asset | null };
   return { state, rpc: vi.fn() };
 });
 
@@ -22,8 +22,13 @@ vi.mock("@/integrations/supabase/client", () => {
   const from = (table: string) => {
     // Only a one-row read gets a row; the panel's other reads are lists and get none.
     let single = false;
-    const row = () => (table === "admin_config" ? { value: state.on } : table === "assets" ? state.newer : null);
+    let matches = true;
+    const row = () => (table === "admin_config" ? { value: state.on } : table === "assets" && matches ? state.newer : null);
     const chain: Record<string, unknown> = {};
+    chain.is = (column: string, value: unknown) => {
+      if (column === "file_missing_at" && value === null) matches = state.newer?.file_missing_at == null;
+      return chain;
+    };
     for (const m of ["select", "eq", "order", "limit", "in"]) chain[m] = () => chain;
     chain.maybeSingle = () => { single = true; return chain; };
     chain.then = (res: (v: unknown) => unknown) => Promise.resolve({ data: single ? row() : null, error: null }).then(res);
@@ -118,6 +123,14 @@ describe("Superseded label (#2748)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Front v2.ai" }));
     expect(onOpenAsset).toHaveBeenCalledWith("n1");
     expect(screen.getByText(/A newer version exists/)).toBeInTheDocument();
+  });
+
+  it("keeps the folder reason without a link when the newer file is missing from the NAS", async () => {
+    state.rows = [{ ...byName, reason: "folder" }];
+    state.newer = { ...newer, file_missing_at: "2026-12-29T00:00:00Z" };
+    renderPanel();
+    expect(await screen.findByText("This file is in an OLD folder")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Front v2.ai" })).not.toBeInTheDocument();
   });
 
   it.each([

@@ -96,6 +96,7 @@ export function useLinkedAsset(assetId: string | null) {
         .select("*")
         .eq("id", assetId!)
         .eq("is_deleted", false)
+        .is("file_missing_at", null)
         .maybeSingle();
       if (error) throw new Error(error.message);
       return data as Asset | null;
