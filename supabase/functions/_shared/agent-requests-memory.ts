@@ -7,7 +7,12 @@ import { randomUUID } from "node:crypto";
 
 type Row = Record<string, unknown>;
 
-const AGENT_TYPES: Record<string, string[]> = { PDF_TEXT_SAMPLE: ["bridge", "windows-render"], SNAPSHOT_VERSIONS: ["bridge"] };
+const AGENT_TYPES: Record<string, string[]> = {
+  PDF_TEXT_SAMPLE: ["bridge", "windows-render"],
+  SNAPSHOT_VERSIONS: ["bridge"],
+  DIR_BROWSE: ["bridge"],
+  PATH_TEST: ["bridge"],
+};
 const LEASE_MS = 600_000;
 const MAX_TRIES = 3;
 

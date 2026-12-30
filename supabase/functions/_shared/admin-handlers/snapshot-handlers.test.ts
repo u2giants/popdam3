@@ -106,6 +106,6 @@ describe("snapshot restore requests (popdam3#963)", () => {
     expect(src).toContain('"SNAPSHOT_RESTORE_REQUEST"');
     expect(src).toContain('case "report-snapshot-versions"');
     expect(src).toContain('case "report-snapshot-restore"');
-    expect(src).toContain("snapshotCommands(configMap, snapshotVersions)");
+    expect(src).toContain("snapshotCommands(configMap)");
   });
 });
