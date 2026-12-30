@@ -1,4 +1,4 @@
-/** The search for older copies on the list of agent requests (#2107), through the real admin-api and agent-api. */
+/** Requests to the bridge on the list of agent requests (#2107), through the real admin-api and agent-api. */
 import { createHash, randomUUID } from "node:crypto";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { FailingDb } from "./failing-db-harness.ts";
@@ -134,4 +134,72 @@ it("a waiting PDF sample and a search are both handed out, and a failed claim lo
   expect(await searchFor("agent-1")).toBeNull();
   state.db.recover();
   expect(await commandsFor("agent-1")).toMatchObject({ trigger_pdf_text_sample: true, snapshot_versions: { request_id: id } });
+});
+
+const listing = (name: string) => ({ entries: [{ name, is_dir: true }] });
+const browse = async (path: string) => (await admin("request-dir-browse", { path })).body.request_id as string;
+const folder = async (request_id?: string) => (await admin("get-dir-browse-result", { request_id })).body.result;
+const reportFolder = async (id: Agent, request_id: string, path: string) =>
+  (await agent(id, "report-dir-browse", { request_id, path, ...listing(path) })).body.stored;
+const config = (key: string) => state.db.rows("admin_config").find((row) => row.key === key)?.value;
+
+it("two folders asked close together are both listed, each for its own screen", async () => {
+  const first = await browse("one");
+  later(1);
+  const second = await browse("two");
+  expect((await commandsFor("agent-1")).browse_dir).toEqual({ request_id: first, path: "one" });
+  expect(await folder(first)).toBeNull();
+  expect(await reportFolder("agent-1", second, "two")).toBe(false);
+  expect(await reportFolder("agent-1", first, "one")).toBe(true);
+  expect((await commandsFor("agent-1")).browse_dir).toEqual({ request_id: second, path: "two" });
+  await reportFolder("agent-1", second, "two");
+  expect(await folder(first)).toMatchObject({ request_id: first, path: "one", listed_at: expect.any(String), ...listing("one") });
+  expect(await folder(second)).toMatchObject({ request_id: second, path: "two" });
+  // A tab opened before this change names no request.
+  expect(await folder()).toMatchObject({ request_id: second });
+});
+
+it("wakes the bridge for a new request and for the next one, with no details in the settings row", async () => {
+  const waiting = () => ({ status: "pending", requested_at: new Date().toISOString() });
+  const first = await browse("one");
+  expect(config("DIR_BROWSE_REQUEST")).toEqual(waiting());
+  await browse("two");
+  await commandsFor("agent-1");
+  later(1);
+  await reportFolder("agent-1", first, "one");
+  expect(config("DIR_BROWSE_REQUEST")).toEqual(waiting());
+  await admin("request-path-test", {});
+  expect(config("PATH_TEST_REQUEST")).toEqual(waiting());
+  for (const key of ["DIR_BROWSE_RESULT", "PATH_TEST_RESULT"]) expect(config(key)).toBeUndefined();
+});
+
+it("keeps the request when the bridge cannot be woken", async () => {
+  state.db.fail("upsert", "admin_config");
+  const id = await browse("one");
+  state.db.recover();
+  expect((await commandsFor("agent-1")).browse_dir).toEqual({ request_id: id, path: "one" });
+});
+
+it("a folder the agent could not read, and one it never answered, both show why", async () => {
+  const denied = await browse("one");
+  await commandsFor("agent-1");
+  await agent("agent-1", "report-dir-browse", { request_id: denied, path: "one", entries: [], error: "outside the scan folders" });
+  expect(await folder(denied)).toMatchObject({ error: "outside the scan folders" });
+  const lost = await browse("two");
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    expect((await commandsFor("agent-1")).browse_dir).toEqual({ request_id: lost, path: "two" });
+    later(11);
+  }
+  await commandsFor("agent-1");
+  expect(await folder(lost)).toMatchObject({ error: expect.stringContaining("stopped before finishing") });
+});
+
+it("a path test uses the saved folders and gives its result to who asked", async () => {
+  state.db.rows("admin_config").push({ key: "NAS_CONTAINER_MOUNT_ROOT", value: "/mnt/test" }, { key: "SCAN_ROOTS", value: ["/mnt/test/art"] });
+  const { request_id } = (await admin("request-path-test", {})).body;
+  const result = async () => (await admin("get-path-test-result", { request_id })).body.result;
+  expect((await commandsFor("agent-1")).test_paths).toEqual({ request_id, container_mount_root: "/mnt/test", scan_roots: ["/mnt/test/art"] });
+  expect(await result()).toBeNull();
+  await agent("agent-1", "report-path-test", { request_id, results: { mount_root_valid: true, scan_root_results: [] } });
+  expect(await result()).toEqual({ request_id, mount_root_valid: true, scan_root_results: [], tested_at: new Date().toISOString() });
 });

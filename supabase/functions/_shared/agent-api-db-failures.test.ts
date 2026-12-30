@@ -502,7 +502,6 @@ describe("other reports", () => {
       ["update-compat-audit-preview", {}, "select", "COMPAT_AUDIT_PREVIEW_REQUEST"],
       ["complete-compat-audit-preview", {}, "upsert", "COMPAT_AUDIT_PREVIEW_REQUEST"],
       ["clear-checkpoint", {}, "delete", "SCAN_CHECKPOINT"],
-      ["report-path-test", { request_id: "r", results: { ok: true } }, "upsert", "PATH_TEST_RESULT"],
       ["claim-style-guide-pdf-text", {}, "select", "PDF_BACKFILL"],
     ] as const,
   )("%s reports a database failure", async (action, body, op, key) => {

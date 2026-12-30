@@ -176,14 +176,42 @@ export async function current(db: Db, kind: string): Promise<AgentRequestStatus 
   return rowOrThrow(await requests().order("created_at", { ascending: false }).limit(1).maybeSingle(), what) as AgentRequestStatus | null;
 }
 
-/** How a request ended: its result, or why it failed or was cancelled. Null while it is open or unknown. */
-export async function outcomeOf(db: Db, kind: string, id: string): Promise<{ result: Record<string, unknown> } | { error: string } | null> {
-  const request = rowOrThrow(
-    await db.from("agent_requests").select("status, result, error").eq("kind", kind).eq("id", id).maybeSingle(),
+/** One request by its id, or null. For who asked it and waits for the answer. */
+export async function find(db: Db, kind: string, id: string): Promise<Pick<AgentRequestStatus, "id" | "status" | "result" | "error" | "finished_at"> | null> {
+  return rowOrThrow(
+    await db.from("agent_requests").select("id, status, result, error, finished_at").eq("kind", kind).eq("id", id).maybeSingle(),
     `the ${kind} request`,
-  ) as Pick<AgentRequestStatus, "status" | "result" | "error"> | null;
-  if (!request || request.status === "waiting" || request.status === "taken") return null;
-  return request.status === "done" ? { result: request.result ?? {} } : { error: request.error ?? "The request failed." };
+  ) as Awaited<ReturnType<typeof find>>;
+}
+
+/** The result of an ended request, or why it failed or was cancelled in the same form. Null while it is open or unknown. */
+export function outcomeOf(request: Pick<AgentRequestStatus, "status" | "result" | "error" | "finished_at"> | null): Record<string, unknown> | null {
+  if (!request?.finished_at) return null;
+  return request.status === "done" ? request.result ?? {} : { ok: false, error: request.error ?? "The request failed." };
+}
+
+/** Saves an agent's answer to the request it names. False: the agent does not hold it, so the answer is late or not its own. */
+export async function answer(db: Db, agentId: string, id: string, result: Record<string, unknown>): Promise<boolean> {
+  return (await finish(db, { id }, { id: agentId }, { result })).state === "finished";
+}
+
+type WatchedKind = "DIR_BROWSE" | "PATH_TEST";
+
+/**
+ * Makes the bridge check in now instead of within 30 seconds: it watches this settings
+ * row. The row only says that something waits. A failure costs time, not the request.
+ */
+export async function wakeBridge(db: Db, kind: WatchedKind): Promise<void> {
+  const now = new Date().toISOString();
+  const { error } = await db.from("admin_config").upsert({ key: `${kind}_REQUEST`, value: { status: "pending", requested_at: now }, updated_at: now });
+  if (error) console.error(`[agent-requests] the bridge was not woken for ${kind}:`, error.message);
+}
+
+/** After an answer: wakes the bridge when another request of this kind waits. */
+export async function wakeForNext(db: Db, kind: WatchedKind): Promise<void> {
+  const { data, error } = await db.from("agent_requests").select("id").eq("kind", kind).eq("status", "waiting").limit(1);
+  if (error) console.error(`[agent-requests] the next ${kind} was not looked up:`, error.message);
+  else if (data.length > 0) await wakeBridge(db, kind);
 }
 
 /** Cancels an open request. False: it had already ended. */
