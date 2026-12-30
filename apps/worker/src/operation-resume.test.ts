@@ -8,6 +8,7 @@ import { handleRefreshGroupMetadata, type RefreshGroupRow, type StoredAuthoritat
 import { handleRelinkOrphanedAssets } from "./handlers/relink-orphaned.js";
 import { dispatch } from "./operation-dispatch.js";
 import { buildResultMessage, mergeProgress } from "./operation-progress.js";
+import { isValidAutoResumeCursor } from "./operation-retry.js";
 import type { DB } from "./supabase.js";
 import type { OpState } from "./types.js";
 
@@ -40,15 +41,18 @@ test("Reconcile Stats asks for the same groups again when a save was lost", asyn
   assert.deepEqual(again, first);
 });
 
+const groupId = (n: number) => `aaaaaaaa-aaaa-4aaa-8aaa-${String(n).padStart(12, "0")}`;
+
 /** Runs Reconcile Stats over 230 groups; `lost` pages are run but their save never lands. */
 async function reconcileRun(t: TestContext, lost: number[]) {
-  const pages: Record<string, unknown[]> = {
-    counts: [100, 100, 30].map((processed, i) => ({ next_cursor: `c${i + 1}`, processed, sub: i === 2 ? "counts_done" : "counts", done: false })),
-    primaries: [25, 25, 25, 25, 25, 25, 25, 25, 25, 5].map((processed, i) => ({ next_cursor: `p${i + 1}`, processed, sub: "primaries", done: i === 9 })),
-  };
   t.mock.method(globalThis, "fetch", async (_url: unknown, init?: RequestInit) => {
-    const { p_sub, p_cursor } = JSON.parse(String(init?.body));
-    return Response.json([pages[p_sub][p_cursor ? Number(p_cursor.slice(1)) : 0]]);
+    // As reconcile_style_group_stats_batch answers.
+    const { p_sub, p_cursor, p_batch_size } = JSON.parse(String(init?.body));
+    const from = p_cursor ? Number(p_cursor.slice(-12)) : 0;
+    const processed = Math.min(p_batch_size, 230 - from);
+    const last = processed < p_batch_size;
+    if (processed === 0) return Response.json([{ next_cursor: null, processed, sub: p_sub === "counts" ? "counts_done" : "complete", done: p_sub === "primaries" }]);
+    return Response.json([{ next_cursor: groupId(from + processed), processed, sub: p_sub === "counts" && last ? "counts_done" : p_sub, done: p_sub === "primaries" && last }]);
   });
   const key = "reconcile-style-group-stats";
   let saved: { cursor: number | string; progress: Record<string, unknown> } = { cursor: 0, progress: {} };
@@ -77,6 +81,7 @@ test("Reconcile Stats counts a repeated page once, in either step and on the las
 
 test("Reconcile Stats stopped between its last page and its completion does not count that page again", async (t) => {
   const { saved } = await reconcileRun(t, []);
+  assert.equal(isValidAutoResumeCursor("reconcile-style-group-stats", saved.cursor), true, "it resumes by itself");
   const again = await dispatch("reconcile-style-group-stats", at(saved.cursor));
   assert.equal(again.done, true);
   assert.equal(buildResultMessage("reconcile-style-group-stats", mergeProgress("reconcile-style-group-stats", saved.progress, again)), ALL_GROUPS);
