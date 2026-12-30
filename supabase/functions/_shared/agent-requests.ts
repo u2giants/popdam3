@@ -146,6 +146,13 @@ export async function heldBy(
   ) as Awaited<ReturnType<typeof heldBy>>;
 }
 
+/** For an agent that asks for its scan itself: takes the request that waits, in the form the agent reads. */
+export async function claimScan(db: Db, agentId: string, kind: string): Promise<Record<string, unknown> | null> {
+  const [request] = await claimFor(db, { id: agentId }, [kind]);
+  if (!request) return null;
+  return { ...request.payload, request_id: request.id, status: "claimed", claimed_by: agentId, claimed_at: new Date().toISOString() };
+}
+
 export interface AgentRequestStatus {
   id: string;
   /** "waiting" also covers a request whose agent stopped: it is offered again. */

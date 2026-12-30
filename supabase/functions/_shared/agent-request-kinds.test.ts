@@ -234,3 +234,41 @@ it("a full audit stays with the agent as long as it asks for files, and is offer
   expect(await commandsFor("windows")).not.toHaveProperty("audit_compat_thumbnails");
   expect(state.db.rows("admin_config")).toEqual([]);
 });
+
+const scanState = async (kind: string) => (await admin("get-scan-request", { kind })).body.request;
+
+it("a stopped scan is told to stop, and one whose agent stopped is offered again from the start", async () => {
+  const id = (await admin("trigger-hygiene-scan", {})).body.request_id;
+  const take = async () => (await agent("windows", "claim-hygiene-scan", {})).body.request?.request_id;
+  const tell = async (more: Json) => (await agent("windows", "report-hygiene-findings", { findings: [], session_id: id, ...more })).body;
+  expect((await agent("agent-1", "claim-hygiene-scan", {})).body.request).toBeNull();
+  expect(await take()).toBe(id);
+  await tell({ progress: { files_checked: 7 } });
+  expect(await scanState("HYGIENE_SCAN")).toMatchObject({ status: "claimed", request_id: id, progress: { files_checked: 7 } });
+  later(11);
+  expect(await scanState("HYGIENE_SCAN")).toMatchObject({ status: "pending", claimed_at: null });
+  expect(await take()).toBe(id);
+  expect((await admin("cancel-scan-request", { kind: "HYGIENE_SCAN" })).body.cancelled).toBe(true);
+  expect(await tell({})).toMatchObject({ cancelled: true });
+  await tell({ done: true, error: "Scan cancelled by user" });
+  expect(await scanState("HYGIENE_SCAN")).toMatchObject({ status: "cancelled" });
+});
+
+it("a TIFF scan that was silent for longer than its time still ends as done", async () => {
+  const id = (await admin("trigger-tiff-scan", {})).body.request_id;
+  await agent("windows", "claim-tiff-scan", {});
+  later(13);
+  await agent("windows", "report-tiff-scan", { files: [], session_id: id, done: true });
+  expect(await scanState("TIFF_SCAN")).toMatchObject({ status: "completed", request_id: id });
+});
+
+it("reads the dates of all asked TIFF files once, in parts, and refuses a second question meanwhile", async () => {
+  state.db.tables.tiff_optimization_queue = ["a", "b", "c", "d"].map((id) => ({ id, relative_path: `art/${id}.tif`, status: "completed" }));
+  await admin("refresh-tiff-dates", { ids: ["a", "b", "d"] });
+  expect((await admin("refresh-tiff-dates", {})).status).toBe(409);
+  const next = async () => (await agent("windows", "claim-tiff-reinspect", { batch_size: 2 })).body;
+  expect((await next()).jobs.map((job: Json) => job.id)).toEqual(["a", "b"]);
+  expect((await next()).jobs.map((job: Json) => job.id)).toEqual(["d"]);
+  expect(await next()).toEqual({ ok: true, jobs: [], done: true });
+  expect(state.db.rows("agent_requests")).toMatchObject([{ status: "done", result: { processed_count: 3 } }]);
+});

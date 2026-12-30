@@ -202,23 +202,25 @@ describe("queue-render", () => {
 });
 
 describe("report-hygiene-findings", () => {
-  const cancelled = { status: "cancelled", session_id: "scan-1", findings_so_far: 4 };
+  const held = { id: "scan-1", kind: "HYGIENE_SCAN", payload: {}, status: "taken", taken_by: "agent-1", tries: 1, progress: { findings_so_far: 4 } };
+  const report = (more = {}) => call("report-hygiene-findings", { findings: [], session_id: "scan-1", ...more });
 
-  it("hygiene report does not revive a cancelled scan", async () => {
-    const db = database(config("HYGIENE_SCAN_REQUEST", cancelled)).fail("select", "admin_config", "HYGIENE_SCAN_REQUEST");
-    expect((await call("report-hygiene-findings", { findings: [], session_id: "scan-1" })).status).toBe(500);
-    expect((await call("report-hygiene-findings", { findings: [], session_id: "scan-1", done: true })).status).toBe(500);
-    expect(db.config("HYGIENE_SCAN_REQUEST")).toEqual(cancelled);
+  it("does not say whether to stop when the request cannot be read, and stops a cancelled scan", async () => {
+    const db = database({ agent_requests: [{ ...held, status: "cancelled" }] }, "windows-render").fail("select", "agent_requests");
+    expect((await report()).status).toBe(500);
+    expect((await report({ done: true })).status).toBe(500);
     db.recover();
-    expect((await call("report-hygiene-findings", { findings: [], session_id: "scan-1" })).body.cancelled).toBe(true);
+    expect((await report()).body.cancelled).toBe(true);
+    await report({ done: true, error: "Scan cancelled by user" });
+    expect(db.rows("agent_requests")[0].status).toBe("cancelled");
   });
 
   it("reports a final state that could not be saved", async () => {
-    const db = database(config("HYGIENE_SCAN_REQUEST", { status: "claimed" })).fail("upsert", "admin_config");
-    expect((await call("report-hygiene-findings", { findings: [], session_id: "scan-1", done: true })).status).toBe(500);
+    const db = database({ agent_requests: [held] }, "windows-render").fail("rpc", "finish_agent_request");
+    expect((await report({ done: true })).status).toBe(500);
     db.recover();
-    expect((await call("report-hygiene-findings", { findings: [], session_id: "scan-1", done: true })).status).toBe(200);
-    expect(db.config("HYGIENE_SCAN_REQUEST")?.status).toBe("completed");
+    expect((await report({ done: true })).status).toBe(200);
+    expect(db.rows("agent_requests")[0]).toMatchObject({ status: "done", result: { total_findings: 4 } });
   });
 });
 
@@ -283,7 +285,7 @@ describe("requests and settings", () => {
   });
 
   it("claim-hygiene-scan and complete-sibling-scan report a failed read", async () => {
-    database().fail("select", "admin_config");
+    database().fail("rpc", "claim_agent_requests").fail("select", "admin_config");
     expect((await call("claim-hygiene-scan")).status).toBe(500);
     expect((await call("complete-sibling-scan", { request_id: "r1", status: "completed" })).status).toBe(500);
   });

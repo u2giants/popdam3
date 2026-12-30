@@ -70,7 +70,7 @@ import {
 } from "../_shared/hires-backfill.ts";
 import { persistDamRenderCompletion } from "../_shared/dam-render-completion.ts";
 import { okOrThrow, rowOrThrow } from "../_shared/db-result.ts";
-import { answer, current, finish, heldBy, progress, wakeForNext } from "../_shared/agent-requests.ts";
+import { answer, claimScan, current, finish, heldBy, progress, wakeForNext } from "../_shared/agent-requests.ts";
 import { takeCommands } from "../_shared/agent-request-commands.ts";
 import { writeWithRetry } from "../_shared/sg-render-completion.ts";
 import { optionalNumber, optionalString, requireCanonicalRelativePath, requireExactString, requireString } from "../_shared/validators.ts";
@@ -2914,39 +2914,9 @@ async function handleCompleteSiblingScan(body: Record<string, unknown>) {
   return json({ ok: true });
 }
 
-// ── Route: claim-hygiene-scan ───────────────────────────────────────
-
-async function handleClaimHygieneScan(_body: Record<string, unknown>, agentId: string) {
-  const db = serviceClient();
-  const req = await readRequest(db, "HYGIENE_SCAN_REQUEST");
-
-  // Windows polls again only after its scan exits. If the final report failed,
-  // let that same agent rescan without counting the previous pass twice.
-  const retry = req?.status === "claimed" && req.claimed_by === agentId;
-  if (!req || (req.status !== "pending" && !retry)) {
-    return json({ ok: true, request: null });
-  }
-
-  const claimed = {
-    ...req,
-    ...(retry ? { findings_so_far: 0, progress: {} } : {}),
-    status: "claimed",
-    claimed_by: agentId,
-    claimed_at: new Date().toISOString(),
-  };
-
-  const { error: claimErr } = await db.from("admin_config").upsert(
-    { key: "HYGIENE_SCAN_REQUEST", value: claimed, updated_at: new Date().toISOString() },
-    { onConflict: "key" },
-  );
-
-  if (claimErr) return err(claimErr.message, 500);
-  return json({ ok: true, request: claimed });
-}
-
 // ── Route: report-hygiene-findings ──────────────────────────────────
 
-async function handleReportHygieneFindings(body: Record<string, unknown>) {
+async function handleReportHygieneFindings(body: Record<string, unknown>, agentId: string) {
   const findings = body.findings as Array<Record<string, unknown>>;
   const sessionId = optionalString(body, "session_id");
   const done = body.done === true;
@@ -3018,46 +2988,21 @@ async function handleReportHygieneFindings(body: Record<string, unknown>) {
     }
   }
 
-  // Read current state to MERGE (not overwrite) — preserves claimed_at, claimed_by, etc.
-  // A failed read must stop here: an empty state would revive a cancelled scan.
-  const currentState = await readRequest(db, "HYGIENE_SCAN_REQUEST") ?? {};
-
-  // Check if scan was cancelled (status changed to "cancelled")
-  const isCancelled = currentState.status === "cancelled";
-
-  // Update progress on every batch (not just when done)
-  if (sessionId && !done && !isCancelled) {
-    const merged: Record<string, unknown> = {
-      ...currentState,
-      updated_at: new Date().toISOString(),
-      findings_so_far: inserted + ((currentState.findings_so_far as number) || 0),
-    };
-    if (progressCounters) {
-      merged.progress = progressCounters;
+  // An agent that no longer holds its request is told to stop. A failed read must stop
+  // here too, or a cancelled scan would run on.
+  const held = await heldBy(db, { id: agentId }, "HYGIENE_SCAN");
+  const request = held?.id === sessionId ? held : null;
+  if (request) {
+    const found = inserted + (Number(request.progress?.findings_so_far) || 0);
+    const figures = { findings_so_far: found, progress: progressCounters ?? {} };
+    if (!done) await progress(db, request, { id: agentId }, figures);
+    else {
+      if (scanError) await progress(db, request, { id: agentId }, figures);
+      await finish(db, request, { id: agentId }, scanError ? { error: scanError } : { result: { ...figures, total_findings: found } });
     }
-    // The findings above are saved; only the progress figures are at stake.
-    const { error: progressErr } = await db.from("admin_config").upsert({
-      key: "HYGIENE_SCAN_REQUEST",
-      value: merged as NonNullable<Json>,
-      updated_at: new Date().toISOString(),
-    }, { onConflict: "key" });
-    if (progressErr) console.warn(`[report-hygiene-findings] progress not saved: ${progressErr.message}`);
   }
 
-  // If done, mark scan request as completed
-  if (done && sessionId) {
-    const finalValue: Record<string, unknown> = {
-      ...currentState,
-      status: scanError ? "error" : (isCancelled ? "cancelled" : "completed"),
-      completed_at: new Date().toISOString(),
-      total_findings: ((currentState.findings_so_far as number) || 0) + inserted,
-    };
-    if (scanError) finalValue.error = scanError;
-    if (progressCounters) finalValue.progress = progressCounters;
-    await saveRequest(db, "HYGIENE_SCAN_REQUEST", finalValue);
-  }
-
-  return json({ ok: true, inserted, cancelled: isCancelled });
+  return json({ ok: true, inserted, cancelled: !request });
 }
 
 // ── Route: claim-style-guide-crawl ──────────────────────────────────
@@ -4844,7 +4789,7 @@ corsServe(async (req: Request) => {
       case "claim-tiff-scan":
         return await handleClaimTiffScan(body, agentId);
       case "report-tiff-scan":
-        return await handleReportTiffScan(body);
+        return await handleReportTiffScan(body, agentId);
       case "claim-tiff-job":
         return await handleClaimTiffJob(body, agentId, agentType);
       case "claim-tiff-reinspect":
@@ -4858,9 +4803,9 @@ corsServe(async (req: Request) => {
       case "complete-sibling-scan":
         return await handleCompleteSiblingScan(body);
       case "claim-hygiene-scan":
-        return await handleClaimHygieneScan(body, agentId);
+        return json({ ok: true, request: await claimScan(serviceClient(), agentId, "HYGIENE_SCAN") });
       case "report-hygiene-findings":
-        return await handleReportHygieneFindings(body);
+        return await handleReportHygieneFindings(body, agentId);
       case "claim-style-guide-crawl":
         return await handleClaimStyleGuideCrawl(body, agentId);
       case "complete-style-guide-crawl":

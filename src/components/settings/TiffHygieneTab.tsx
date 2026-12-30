@@ -145,13 +145,12 @@ export default function TiffHygieneTab() {
 
   const {
     isScanning: isAgentScanning,
-    isStale,
     status: scanReqStatus,
     error: scanReqError,
     value: scanReqValue,
     markStarted,
     refreshStatus,
-  } = useAgentScanStatus("TIFF_SCAN_REQUEST", refetch);
+  } = useAgentScanStatus("TIFF_SCAN", refetch);
 
   const scanMutation = useMutation({
     mutationFn: () => call("trigger-tiff-scan"),
@@ -318,7 +317,6 @@ export default function TiffHygieneTab() {
             scanRequest={scanReqValue}
             triggerPending={scanMutation.isPending}
             label="TIFF"
-            isStale={isStale}
           />
 
           {/* Summary stats */}
@@ -441,31 +439,7 @@ export default function TiffHygieneTab() {
               <Loader2 className="h-4 w-4 animate-spin" /> Loading...
             </div>
           ) : files.length === 0 ? (
-            isStale ? (
-              <div className="flex flex-col items-center gap-2 py-8 text-sm">
-                <XCircle className="h-5 w-5 text-destructive" />
-                <p className="text-destructive font-medium">TIFF scan timed out</p>
-                <p className="text-muted-foreground text-xs max-w-md text-center">
-                  The Windows Agent claimed the scan but never reported back (likely crashed or restarted during the scan).
-                </p>
-                <div className="flex gap-2 mt-2">
-                  <Button
-                    variant="default" size="sm" className="text-xs gap-1.5"
-                    onClick={async () => {
-                      try {
-                        await call("set-config", { entries: { TIFF_SCAN_REQUEST: { status: "cancelled" } } });
-                        refreshStatus();
-                        toast.info("Stale scan cleared — you can retry now");
-                      } catch (e) {
-                        toast.error((e as Error).message);
-                      }
-                    }}
-                  >
-                    <RefreshCw className="h-3 w-3" /> Clear &amp; Retry
-                  </Button>
-                </div>
-              </div>
-            ) : isAgentScanning ? (
+            isAgentScanning ? (
               <div className="flex flex-col items-center gap-2 py-8 text-sm text-muted-foreground">
                 <Loader2 className="h-5 w-5 animate-spin text-primary" />
                 <p>Waiting for Windows Agent to scan the filesystem...</p>
@@ -474,7 +448,7 @@ export default function TiffHygieneTab() {
                   variant="ghost" size="sm" className="text-xs text-destructive mt-2"
                   onClick={async () => {
                     try {
-                      await call("set-config", { entries: { TIFF_SCAN_REQUEST: { status: "cancelled" } } });
+                      await call("cancel-scan-request", { kind: "TIFF_SCAN" });
                       refreshStatus();
                       toast.info("Scan request cancelled");
                     } catch (e) {

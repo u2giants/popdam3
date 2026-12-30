@@ -431,10 +431,10 @@ Queues the removal of kept originals (`_big`) by the Bridge Agent, which first c
 | `ids` | `string[]` | UUIDs from tiff_optimization_queue |
 
 ### `clear-tiff-scan`
-Clears the scan. Rows of compressed files and of a running job stay, as the record of what was replaced.
+Cancels a scan that is open and clears the list. Rows of compressed files and of a running job stay, as the record of what was replaced.
 
 ### `refresh-tiff-dates`
-Has the Windows Agent read the dates of the specified TIFF files again.
+Has the Windows Agent read the dates of the specified TIFF files again. Refused with 409 while an earlier one is open.
 
 | Field | Type | Notes |
 |-------|------|-------|
@@ -445,7 +445,7 @@ Has the Windows Agent read the dates of the specified TIFF files again.
 ## File Hygiene
 
 ### `trigger-hygiene-scan`
-Requests the Bridge Agent to run file hygiene checks.
+Requests the Windows Agent to run file hygiene checks. While a scan is open, it returns the `request_id` of that one.
 
 | Field | Type | Notes |
 |-------|------|-------|
@@ -468,8 +468,12 @@ Changes the status of one or more findings.
 | `ids` | `string[]` | UUIDs from hygiene_findings |
 | `status` | `string` | `open`, `dismissed`, or `resolved` |
 
-### `stop-hygiene-scan`
-Signals the Bridge Agent to abort the active hygiene scan.
+### `get-scan-request` and `cancel-scan-request`
+The state of the last file hygiene or TIFF scan, and the stop button. An agent that is scanning stops at its next report. `stop-hygiene-scan` (no parameters) is the same stop for file hygiene.
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `kind` | `string` | `HYGIENE_SCAN` or `TIFF_SCAN` |
 
 ---
 
