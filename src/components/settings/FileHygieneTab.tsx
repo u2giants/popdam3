@@ -105,8 +105,8 @@ export default function FileHygieneTab() {
     }),
   });
 
-  const { isScanning: isAgentScanning, isStale, value: scanReqValue, markStarted, refreshStatus } =
-    useAgentScanStatus("HYGIENE_SCAN_REQUEST", refetch);
+  const { isScanning: isAgentScanning, value: scanReqValue, markStarted, refreshStatus } =
+    useAgentScanStatus("HYGIENE_SCAN", refetch);
 
   const summary = data?.summary || {};
 
@@ -150,7 +150,7 @@ export default function FileHygieneTab() {
   });
 
   const stopMutation = useMutation({
-    mutationFn: () => call("stop-hygiene-scan", {}),
+    mutationFn: () => call("stop-hygiene-scan"),
     onSuccess: () => {
       toast.success("Stop signal sent — scan will halt on the next progress report");
       refreshStatus();
@@ -234,7 +234,6 @@ export default function FileHygieneTab() {
             scanRequest={scanReqValue}
             triggerPending={scanMutation.isPending}
             label="File Hygiene"
-            isStale={isStale}
             onStop={() => stopMutation.mutate()}
             stopPending={stopMutation.isPending}
           />

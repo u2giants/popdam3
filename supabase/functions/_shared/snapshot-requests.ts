@@ -61,8 +61,7 @@ export async function requestSnapshotVersions(db: Db, body: Record<string, unkno
   if (!asset) return fail(404, "Asset not found");
   const list = await candidates(db, asset.id);
   // "system" is the server itself, not a person's id.
-  const requestedBy = userId === "system" ? undefined : userId;
-  const { id } = await enqueue(db, VERSIONS_KIND, { asset_id: asset.id, candidates: list }, { requestedBy });
+  const { id } = await enqueue(db, VERSIONS_KIND, { asset_id: asset.id, candidates: list }, { requestedBy: userId });
   return ok({ request_id: id, candidates: list });
 }
 

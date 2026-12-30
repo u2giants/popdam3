@@ -56,7 +56,8 @@ export default function StyleGuideCrawlTab() {
   const lastRun = data?.last_run as Record<string, unknown> | null;
   const totalActive = (data?.total_active_files as number) ?? 0;
   const status = request?.status as string | null;
-  const isActive = status === "pending" || status === "claimed" || status === "running";
+  const failed = status === "error" || status === "cancelled";
+  const isActive = status === "pending" || status === "claimed";
 
   const files = (fileData?.files || []) as Array<Record<string, unknown>>;
   const totalFiles = (fileData?.total as number) ?? 0;
@@ -108,21 +109,21 @@ export default function StyleGuideCrawlTab() {
               <Badge variant="outline" className="gap-1 text-[hsl(var(--success))]">
                 <CheckCircle2 className="h-3 w-3" /> Idle
               </Badge>
-            ) : status === "failed" ? (
+            ) : failed ? (
               <Badge variant="destructive" className="gap-1">
                 <XCircle className="h-3 w-3" /> Failed
               </Badge>
             ) : (
               <Badge variant="secondary" className="gap-1 animate-pulse">
                 <Loader2 className="h-3 w-3 animate-spin" />
-                {status === "pending" ? "Waiting for agent..." : status === "claimed" ? "Starting..." : "Running..."}
+                {status === "pending" ? "Waiting for agent..." : "Running..."}
               </Badge>
             )}
           </div>
 
           {statusError && <p role="alert" className="text-xs text-destructive">Could not load the crawl status: {statusError.message}</p>}
 
-          {status === "failed" && request?.error ? (
+          {failed && request?.error ? (
             <div className="text-xs text-destructive bg-destructive/10 rounded-md p-2">
               {request.error as string}
             </div>

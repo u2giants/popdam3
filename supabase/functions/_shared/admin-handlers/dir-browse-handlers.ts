@@ -9,7 +9,7 @@ type Kind = "DIR_BROWSE" | "PATH_TEST";
 async function ask(kind: Kind, payload: Record<string, unknown>, userId: string) {
   const db = serviceClient();
   // "system" is the server itself, not a person's id.
-  const { id } = await enqueue(db, kind, payload, { requestedBy: userId === "system" ? undefined : userId });
+  const { id } = await enqueue(db, kind, payload, { requestedBy: userId });
   await wakeBridge(db, kind);
   return json({ ok: true, request_id: id });
 }

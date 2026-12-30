@@ -45,7 +45,8 @@ export async function enqueue(
       p_payload: payload as Json,
       p_target_agent_type: (options.agentType ?? null) as string,
       p_target_agent_id: (options.agentId ?? null) as string,
-      p_requested_by: (options.requestedBy ?? null) as string,
+      // "system" is a trusted server, not a person.
+      p_requested_by: (options.requestedBy === "system" ? null : options.requestedBy ?? null) as string,
     }),
     `the ${kind} request`,
   );
@@ -133,13 +134,24 @@ export async function finish(
  * The request of this kind the agent works on now, or null. For an agent that does
  * not send the request's id; it holds at most one of a kind.
  */
-export async function heldBy(db: Db, agent: { id: string }, kind: string): Promise<AgentRequest | null> {
+export async function heldBy(
+  db: Db,
+  agent: { id: string },
+  kind: string,
+): Promise<AgentRequest & { progress: Record<string, unknown> | null; created_at: string } | null> {
   return rowOrThrow(
-    await db.from("agent_requests").select("id, kind, payload, tries")
+    await db.from("agent_requests").select("id, kind, payload, tries, progress, created_at")
       .eq("kind", kind).eq("status", "taken").eq("taken_by", agent.id)
       .order("taken_at", { ascending: false }).limit(1).maybeSingle(),
     `the ${kind} request of the agent`,
-  ) as AgentRequest | null;
+  ) as Awaited<ReturnType<typeof heldBy>>;
+}
+
+/** For an agent that asks for its scan itself: takes the request that waits, in the form the agent reads. */
+export async function claimScan(db: Db, agentId: string, kind: string): Promise<Record<string, unknown> | null> {
+  const [request] = await claimFor(db, { id: agentId }, [kind]);
+  if (!request) return null;
+  return { ...request.payload, request_id: request.id, status: "claimed", claimed_by: agentId, claimed_at: new Date().toISOString() };
 }
 
 export interface AgentRequestStatus {
@@ -176,12 +188,56 @@ export async function current(db: Db, kind: string): Promise<AgentRequestStatus 
   return rowOrThrow(await requests().order("created_at", { ascending: false }).limit(1).maybeSingle(), what) as AgentRequestStatus | null;
 }
 
+const SCAN_STATUS = { waiting: "pending", taken: "claimed", done: "completed", failed: "error", cancelled: "cancelled" };
+
+/** A request in the form the scan screens read: its figures next to one status word. */
+export function asScan(request: AgentRequestStatus | null): Record<string, unknown> | null {
+  if (!request) return null;
+  return {
+    ...request.payload,
+    ...request.progress,
+    ...request.result,
+    status: SCAN_STATUS[request.status],
+    request_id: request.id,
+    requested_at: request.created_at,
+    claimed_at: request.taken_at,
+    completed_at: request.finished_at,
+    error: request.error,
+  };
+}
+
 /** One request by its id, or null. For who asked it and waits for the answer. */
 export async function find(db: Db, kind: string, id: string): Promise<Pick<AgentRequestStatus, "id" | "status" | "result" | "error" | "finished_at"> | null> {
   return rowOrThrow(
     await db.from("agent_requests").select("id, status, result, error, finished_at").eq("kind", kind).eq("id", id).maybeSingle(),
     `the ${kind} request`,
   ) as Awaited<ReturnType<typeof find>>;
+}
+
+/** The newest request of this kind whose payload has these values, or null. */
+export async function newest(
+  db: Db,
+  kind: string,
+  payload: Record<string, string>,
+  status?: "done",
+): Promise<Awaited<ReturnType<typeof find>>> {
+  let query = db.from("agent_requests").select("id, status, result, error, finished_at").eq("kind", kind);
+  for (const [key, value] of Object.entries(payload)) query = query.eq(`payload->>${key}`, value);
+  if (status) query = query.eq("status", status);
+  return rowOrThrow(
+    await query.order("created_at", { ascending: false }).limit(1).maybeSingle(),
+    `the ${kind} request`,
+  ) as Awaited<ReturnType<typeof find>>;
+}
+
+/** The ids of this person's open requests of this kind, oldest first. */
+export async function openOf(db: Db, kind: string, requestedBy: string): Promise<string[]> {
+  const { data } = okOrThrow(
+    await db.from("agent_requests").select("id").eq("kind", kind).eq("payload->>requested_by", requestedBy)
+      .in("status", ["waiting", "taken"]).order("created_at").order("id").limit(100),
+    `the open ${kind} requests`,
+  );
+  return (data ?? []).map((row) => row.id);
 }
 
 /** The result of an ended request, or why it failed or was cancelled in the same form. Null while it is open or unknown. */
@@ -195,7 +251,7 @@ export async function answer(db: Db, agentId: string, id: string, result: Record
   return (await finish(db, { id }, { id: agentId }, { result })).state === "finished";
 }
 
-type WatchedKind = "DIR_BROWSE" | "PATH_TEST";
+type WatchedKind = "SCAN" | "DIR_BROWSE" | "PATH_TEST";
 
 /**
  * Makes the bridge check in now instead of within 30 seconds: it watches this settings
@@ -207,11 +263,42 @@ export async function wakeBridge(db: Db, kind: WatchedKind): Promise<void> {
   if (error) console.error(`[agent-requests] the bridge was not woken for ${kind}:`, error.message);
 }
 
+/** Asks for a scan of the art folders. Returns the open one when there is one already. */
+export async function requestScan(db: Db, options: { agentId?: string; requestedBy?: string } = {}): Promise<string> {
+  const { id, created } = await enqueue(db, "SCAN", {}, options);
+  if (created) {
+    // Screens show "queued" until the scan reports, unless they still show another scan.
+    okOrThrow(
+      await db.from("admin_config").update({ value: { status: "queued" }, updated_at: new Date().toISOString() })
+        .eq("key", "SCAN_PROGRESS").eq("value->>status", "idle"),
+      "the scan progress",
+    );
+    await wakeBridge(db, "SCAN");
+  }
+  return id;
+}
+
+/** The nightly database job asks for a crawl in a settings row. Puts that on the list; repeating it is safe. */
+export async function takeNightlyCrawl(db: Db): Promise<void> {
+  await enqueue(db, "STYLE_GUIDE_CRAWL", {});
+  okOrThrow(
+    await db.from("admin_config").update({ value: { status: "moved" }, updated_at: new Date().toISOString() })
+      .eq("key", "STYLE_GUIDE_CRAWL_REQUEST").eq("value->>status", "pending"),
+    "the nightly crawl",
+  );
+}
+
 /** After an answer: wakes the bridge when another request of this kind waits. */
 export async function wakeForNext(db: Db, kind: WatchedKind): Promise<void> {
   const { data, error } = await db.from("agent_requests").select("id").eq("kind", kind).eq("status", "waiting").limit(1);
   if (error) console.error(`[agent-requests] the next ${kind} was not looked up:`, error.message);
   else if (data.length > 0) await wakeBridge(db, kind);
+}
+
+/** Cancels the request of this kind that is in work, else the next one waiting. False: none is open. */
+export async function cancelCurrent(db: Db, kind: string, reason: string): Promise<boolean> {
+  const request = await current(db, kind);
+  return !!request && !request.finished_at && await cancel(db, request.id, reason);
 }
 
 /** Cancels an open request. False: it had already ended. */
