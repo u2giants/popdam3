@@ -135,10 +135,10 @@ import {
 
 import {
   handleListHygieneFindings,
-  handleStopHygieneScan,
   handleTriggerHygieneScan,
   handleUpdateHygieneFindings,
 } from "../_shared/admin-handlers/hygiene-handlers.ts";
+import { handleCancelScanRequest, handleGetScanRequest } from "../_shared/admin-handlers/scan-request-handlers.ts";
 import { refuseStaleConfigSave } from "../_shared/admin-handlers/config-save-guard.ts";
 import { handleGetSgNasConfig, handleSetSgNasConfig } from "../_shared/admin-handlers/sg-nas-handlers.ts";
 import { handlePlanGridBulkEdit } from "../_shared/admin-handlers/grid-ai-handler.ts";
@@ -1686,7 +1686,11 @@ corsServe(async (req: Request) => {
       case "trigger-hygiene-scan":
         return await handleTriggerHygieneScan(body, userId);
       case "stop-hygiene-scan":
-        return await handleStopHygieneScan(userId);
+        return await handleCancelScanRequest({ kind: "HYGIENE_SCAN" });
+      case "get-scan-request":
+        return await handleGetScanRequest(body);
+      case "cancel-scan-request":
+        return await handleCancelScanRequest(body);
 
       // ── Misc inline ──
       case "run-query":

@@ -14,9 +14,12 @@ const AGENT_TYPES: Record<string, string[]> = {
   PATH_TEST: ["bridge"],
   COMPAT_AUDIT: ["windows-render"],
   COMPAT_AUDIT_PREVIEW: ["windows-render"],
+  HYGIENE_SCAN: ["windows-render"],
+  TIFF_SCAN: ["windows-render"],
+  TIFF_REINSPECT: ["windows-render"],
 };
 /** Kinds that allow one open request at a time. */
-const SINGLE_OPEN = ["COMPAT_AUDIT", "COMPAT_AUDIT_PREVIEW"];
+const SINGLE_OPEN = ["COMPAT_AUDIT", "COMPAT_AUDIT_PREVIEW", "HYGIENE_SCAN", "TIFF_SCAN", "TIFF_REINSPECT"];
 const LEASE_MS = 600_000;
 const MAX_TRIES = 3;
 

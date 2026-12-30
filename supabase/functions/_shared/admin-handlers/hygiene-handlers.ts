@@ -2,6 +2,7 @@
  * Extracted admin-api handlers for file hygiene scanning and management.
  */
 
+import { enqueue } from "../agent-requests.ts";
 import { err, json } from "../http.ts";
 import { countOrThrow, okOrThrow, rowOrThrow } from "../db-result.ts";
 import { typedServiceClient as serviceClient } from "../typed-client.ts";
@@ -61,56 +62,10 @@ export async function handleUpdateHygieneFindings(body: Record<string, unknown>,
 // ── trigger-hygiene-scan ────────────────────────────────────────────
 
 export async function handleTriggerHygieneScan(body: Record<string, unknown>, userId: string) {
-  const checkTypes = (body.check_types as string[]) || ["ai_embedded_raster"];
-  const db = serviceClient();
-
-  okOrThrow(
-    await db.from("admin_config").upsert({
-      key: "HYGIENE_SCAN_REQUEST",
-      value: {
-        status: "pending",
-        check_types: checkTypes,
-        requested_by: userId,
-        requested_at: new Date().toISOString(),
-        request_id: crypto.randomUUID(),
-      },
-      updated_at: new Date().toISOString(),
-    }, { onConflict: "key" }),
-    "the hygiene scan request",
-  );
-
-  return json({ ok: true });
-}
-
-// ── stop-hygiene-scan ───────────────────────────────────────────────
-
-export async function handleStopHygieneScan(userId: string) {
-  const db = serviceClient();
-
-  const data = rowOrThrow(
-    await db.from("admin_config")
-      .select("value").eq("key", "HYGIENE_SCAN_REQUEST").maybeSingle(),
-    "the hygiene scan request",
-  );
-  const current = (data?.value as Record<string, unknown>) ?? {};
-
-  if (current.status !== "pending" && current.status !== "claimed") {
-    return json({ ok: true, message: "No active scan to stop" });
-  }
-
-  okOrThrow(
-    await db.from("admin_config").upsert({
-      key: "HYGIENE_SCAN_REQUEST",
-      value: {
-        ...current,
-        status: "cancelled",
-        cancelled_by: userId,
-        cancelled_at: new Date().toISOString(),
-      },
-      updated_at: new Date().toISOString(),
-    }, { onConflict: "key" }),
-    "the hygiene scan request",
-  );
-
-  return json({ ok: true, message: "Scan cancellation requested" });
+  const { id } = await enqueue(serviceClient(), "HYGIENE_SCAN", {
+    check_types: (body.check_types as string[]) || ["ai_embedded_raster"],
+    requested_by: userId,
+    requested_at: new Date().toISOString(),
+  });
+  return json({ ok: true, request_id: id });
 }
