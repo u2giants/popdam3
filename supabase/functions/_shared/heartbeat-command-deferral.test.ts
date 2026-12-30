@@ -34,7 +34,7 @@ describe("real heartbeat command deferral", () => {
   it("restarts a finished PopSG PDF run after a later crawl, from the Windows agent only", async () => {
     const config = {
       POPSG_PDF_BACKFILL: { status: "completed", started_at: "2026-12-10T20:03:56Z", processed: 1 },
-      STYLE_GUIDE_CRAWL_REQUEST: { status: "completed", completed_at: "2026-12-24T03:07:33Z" },
+      STYLE_GUIDE_CRAWL_PROGRESS: { status: "completed", completed_at: "2026-12-24T03:07:33Z" },
     };
     const restarts = async (agentType: string) => (await run({}, agentType, config)).writes.filter((x) => x.filters.key === "POPSG_PDF_BACKFILL");
     const [restart] = await restarts("windows-render");

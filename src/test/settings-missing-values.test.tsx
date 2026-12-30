@@ -85,7 +85,7 @@ describe("settings screens with values missing", () => {
   });
 
   it("shows a failed crawl that gave no reason and has never run", async () => {
-    responses["get-style-guide-crawl-status"] = { request: { status: "failed" }, last_run: null };
+    responses["get-style-guide-crawl-status"] = { request: { status: "error" }, last_run: null };
     show(<StyleGuideCrawlTab />);
     expect(await screen.findByText("Failed")).toBeInTheDocument();
     expect(screen.getByText("Never")).toBeInTheDocument();

@@ -159,7 +159,7 @@ At startup:
   - log a loud error
   - increment `roots_invalid` / `roots_unreadable`
   - refuse to scan (exit non-zero or mark scan failed)
-  - report a specific failure message through `scan-progress.error` / `SCAN_REQUEST.error`; a terminal failed scan with no diagnostic text is not an acceptable final state.
+  - report a specific failure message through `scan-progress.error`; a terminal failed scan with no diagnostic text is not an acceptable final state.
 
 ### 4.2 Symlink Prevention
 - The scanner MUST NOT follow symbolic links.
