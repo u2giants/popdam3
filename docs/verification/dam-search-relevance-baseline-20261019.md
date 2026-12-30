@@ -12,7 +12,7 @@
 |---|---:|---:|---:|---|
 | Paraphrase (rarer terms) | 4 | ~2.3s | 3.4s | OK under 8s |
 | Multi-attribute / broad tags | 3 | ~7.6s | 7.7s | near ceiling |
-| Exact common character (spider-man, stitch) | 2 | — | **>8s timeout** | breaches 8s viewer ceiling |
+| Exact common character (MV/SP, stitch) | 2 | — | **>8s timeout** | breaches 8s viewer ceiling |
 | Broad tag (wall art canvas) | 1 | — | **>8s timeout** | breaches ceiling |
 | Style-group character (stitch) | 1 | — | **>8s timeout (503)** | same |
 | No-match token | 1 | 1.8s | — | **BUG: returns 40 rows** — expected 0 |
@@ -29,7 +29,7 @@ Warm repeat of a common 3k-hit query: 1.5s / 1.6s / 3.0s after first hit. Cold f
 | Paraphrase NDCG@10 semantic ≥ +10% rel (or +0.10 abs) | **pending semantic** | keyword paraphrase baseline recorded in private suite |
 | No overall NDCG@10 regression | pending | |
 | No known wrong-property in top 5 | pending | |
-| Performance: warm p95 ≤3s / cold ≤6s / statements <8s | **FAIL on common terms** | spider-man / stitch / wall-art-canvas exceed 8s |
+| Performance: warm p95 ≤3s / cold ≤6s / statements <8s | **FAIL on common terms** | MV/SP / stitch / wall-art-canvas exceed 8s |
 | No-match returns empty | **FAIL** | nonsense token returns 40 rows |
 
 ## Performance defect (must fix before activation)

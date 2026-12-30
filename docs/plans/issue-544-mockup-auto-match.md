@@ -374,7 +374,7 @@ start Phase B by re-reading §5 and §8.
 
 | External input | Hostile / odd case | Required behavior | Test (vitest name) |
 |---|---|---|---|
-| description | "Venom Framed 3D Lenticular" | lenticular (rule 5 before 11) | `pickMockupRoute ranks lenticular above framed` |
+| description | "MV/VN Framed 3D Lenticular" | lenticular (rule 5 before 11) | `pickMockupRoute ranks lenticular above framed` |
 | description | "MDF Shadowbox with Die-Cut 3D Layer" | shadowbox (rule 4 before 12) | `pickMockupRoute ranks shadowbox above plaque` |
 | description | "Die-cut MDF Photo Frame" | photoframe (rule 7 before 10/12) | `pickMockupRoute sends photo frame to photoframe` |
 | description | "Arched Framed Canvas" | shapedcanvas? no — "arch canvas" needs adjacency; expect `framed` (rule 11) unless "arched canvas" literal | `pickMockupRoute treats arched framed canvas as framed` |

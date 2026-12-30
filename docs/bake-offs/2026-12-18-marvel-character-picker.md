@@ -76,7 +76,7 @@ The free-model run was stopped after two designs each had failed eight tries, pl
 - **Candidates:** 96 distinct characters, from the rows the licensing team marked green in their mapping
   workbook, with civilian and costume names merged.
   **The list was not narrowed by property:** every design was offered all 96, with the property given only as text.
-  A Spider-Man style has 12 green rows of its own, so a narrower list is the first follow-up test
+  A MV/SP style has 12 green rows of its own, so a narrower list is the first follow-up test
   ([#2004](https://github.com/u2giants/popdam3/issues/2004)).
 - **Answer key:** Claude Opus 5.5 labeled the pictures and froze the key before reading any run answers, except
   for one connection-test design. **No person has checked it.** Doubtful characters were marked optional and
