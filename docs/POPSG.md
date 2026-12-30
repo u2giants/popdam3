@@ -47,7 +47,7 @@ Key tables in the shared Supabase project:
 | `style_guide_crawl_runs` | One row per crawl run (started, completed, file count). |
 | `agent_registrations` | Bridge agents that have paired. Keyed by `agent_key_hash`. |
 | `agent_pairings` | One-time pairing codes (15-min TTL). |
-| `admin_config` | Key/value config store. PopSG keys: `scan_roots`, `STYLE_GUIDE_CRAWL_REQUEST`, `SCAN_PROGRESS`, `POLLING_CONFIG`. |
+| `admin_config` | Key/value config store. PopSG keys: `scan_roots`, `STYLE_GUIDE_CRAWL_PROGRESS`, `SCAN_PROGRESS`, `POLLING_CONFIG`. |
 | `app_access` | Per-user app entitlement. Values: `popdam`, `styleguides`. |
 
 ## PopSG Library Browsing
@@ -96,7 +96,7 @@ All PopSG edge functions live in `supabase/functions/` — the same directory as
 | `pair` | none | Consume pairing code, register agent, return permanent `agent_key` |
 | `heartbeat` | agent key | Update agent health, return `scan_roots` + any pending crawl command |
 | `scan-progress` | agent key | Write `SCAN_PROGRESS` to `admin_config` |
-| `claim-style-guide-crawl` | agent key | Claim `STYLE_GUIDE_CRAWL_REQUEST`, create `style_guide_crawl_runs` row |
+| `claim-style-guide-crawl` | agent key | Give the folders of the `STYLE_GUIDE_CRAWL` request the bridge took, and create or resume its `style_guide_crawl_runs` row |
 | `complete-style-guide-crawl` | agent key | Upsert file batches, finalize run on `done=true` |
 
 ### `admin-api` (JWT + admin role)
@@ -104,7 +104,7 @@ All PopSG edge functions live in `supabase/functions/` — the same directory as
 | Action | Description |
 |---|---|
 | `doctor` | Returns agents, last crawl run, active file count, current config |
-| `trigger-scan` | Writes `STYLE_GUIDE_CRAWL_REQUEST` to `admin_config` |
+| `trigger-style-guide-crawl` | Adds a `STYLE_GUIDE_CRAWL` request to `agent_requests`, or returns the open one |
 | `get-scan-status` | Returns crawl request state, scan progress, and 5 most recent runs |
 
 ---
@@ -120,11 +120,11 @@ To pair a new or replaced agent, open PopDAM (`dam.designflow.app`), Settings �
 ## Agent Crawl Flow
 
 ```
-Admin UI / admin-api "trigger-scan"
-  └─► writes STYLE_GUIDE_CRAWL_REQUEST { status: "pending" } to admin_config
+Admin UI / admin-api "trigger-style-guide-crawl"
+  └─► adds a STYLE_GUIDE_CRAWL request to agent_requests (#2107)
 
 Bridge agent heartbeat (every 5–30s)
-  └─► receives commands.trigger_crawl = true
+  └─► receives commands.trigger_style_guide_crawl = true
   └─► calls claim-style-guide-crawl
         ─► creates style_guide_crawl_runs row (status: running)
         ─► returns run_id + roots
@@ -138,7 +138,7 @@ Agent finishes:
   └─► calls complete-style-guide-crawl { run_id, files: [], done: true, total_files: N }
         ─► marks run completed
         ─► marks stale files is_active = false
-        ─► updates STYLE_GUIDE_CRAWL_REQUEST { status: "completed" }
+        ─► ends the request, and writes STYLE_GUIDE_CRAWL_PROGRESS for the screens
   └─► calls scan-progress { session_id, status: "completed" }
 ```
 
@@ -171,7 +171,7 @@ Evidence: supabase/functions/_shared/popsg-pdf-reread.ts
 
 ## Nightly Crawl
 
-A `pg_cron` job (`nightly-sg-crawl`) fires at **02:00 UTC every day** (= 9pm EST / 10pm EDT). It upserts `STYLE_GUIDE_CRAWL_REQUEST = { status: "pending" }` into `admin_config`. The bridge agent picks this up on its next heartbeat and begins a full crawl.
+A `pg_cron` job (`nightly-sg-crawl`) fires at **02:00 UTC every day** (= 9pm EST / 10pm EDT). It upserts `STYLE_GUIDE_CRAWL_REQUEST = { status: "pending" }` into `admin_config`. At the next heartbeat of the bridge the server puts it on the list of agent requests (`agent_requests`) and the bridge begins a full crawl.
 
 - The cron expression is UTC-fixed (see Known Quirks #38 for why `cron.timezone` can't be changed)
 - Manual trigger still works: Settings → File Health → Style Guide Crawl → "Trigger Crawl"
