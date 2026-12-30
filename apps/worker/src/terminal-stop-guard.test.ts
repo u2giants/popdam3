@@ -62,6 +62,8 @@ test("real tick does not record a terminal failure after a concurrent Stop refus
     if (url.pathname.endsWith("/rpc/get_ai_tag_candidates")) return Response.json([]);
     // The background look-ups that keep files equal to ColdLion are unrelated to this operation.
     if (url.pathname.endsWith("/admin-api") && /fill-missing-licensing|follow-coldlion/.test(String(init?.body))) return Response.json({ ok: true, done: true });
+    // So is the daily look at which files a newer one replaced; it only reads here.
+    if (url.pathname.endsWith("/rpc/list_computed_superseded")) return Response.json([]);
     if ((init?.method ?? "GET") !== "GET") terminalCalls.push(url.pathname);
     return Response.json([]);
   };
