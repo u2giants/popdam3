@@ -255,9 +255,6 @@ the list keep what they have; the Style Group rebuild in shared-db skips the sam
 to run. `on` adds the division; the licensor and property always follow. The worker runs it once a day (same file, `followColdLion`), goes on within 15 minutes when it had to stop, and never
 beside another worker job, a file scan or between midnight and 5 AM New York time.
 
-### `backfill-sku-names`
-Old server action that no screen calls; it stops at 10,000 records. The "Backfill SKU Names" button runs the worker job of the same name (`docs/BULK_JOBS.md`). This action is removed once that job is proved live (#2105).
-
 ### `get-filter-options`
 Returns all available filter facets (licensors, properties, workflow_status values, etc.) for the library UI filter sidebar. No body parameters.
 

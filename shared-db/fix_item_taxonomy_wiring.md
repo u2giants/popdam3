@@ -117,7 +117,7 @@ For each imported item row, resolve taxonomy ids via `core.taxonomy_source_ref` 
 Coldlion has no reliable licensor/property active flag; DesignFlow owns it. The resolver must
 **not** resurrect a lapsed license: if an item references a property/licensor that DesignFlow has
 marked inactive/absent, wire the FK (for history) but do **not** flip the taxonomy row active.
-Naming names from the plan: NASA, ZAG, FRIDA KAHLO are known lapsed — a naive sync would revive
+Naming names from the plan: NASA, ZAG, FR/FK are known lapsed — a naive sync would revive
 them. Add a guard + test for exactly this.
 
 ## 4. Phased rollout (additive first, cutover last — reversible at each step)
@@ -142,12 +142,12 @@ break — additive columns (`property_id`, `licensor_id`) are fine, removed/rena
 The FK ids are added; the legacy text codes stay in the view during a deprecation window.
 
 ## 6. Tests (Albert rule #13 — required)
-- Resolver resolves a known Marvel/Avengers item (CW001) to the right `property_id`/`licensor_id`.
+- Resolver resolves a known Marvel/MV/AV item (CW001) to the right `property_id`/`licensor_id`.
 - `(division, mg_type, code)` composite key: a code that is a licensor in one division and a
   property in another resolves correctly in each (the `FR` case).
 - An unresolved code lands in `plm.item_import_unresolved` and increments `rows_unresolved` — not a
   silent NULL.
-- A lapsed license (NASA/ZAG/FRIDA KAHLO) referenced by an item does **not** flip the taxonomy active.
+- A lapsed license (NASA/ZAG/FRFK) referenced by an item does **not** flip the taxonomy active.
 - A forced resolver failure writes a durable `status='failed'` `ingest.sync_run` row.
 
 ## 7. Open questions to settle in the Kimi debate (before Codex builds)
@@ -181,7 +181,7 @@ then the open questions were settled against the **live** shared DB. These decis
   - `merchGroup05` → `core.licensor.code` (e.g. item `MV` → licensor MARVEL).
   - `merchGroup06` → `core.property.code` **scoped to the resolved `licensor_id`**.
 - **Property MUST resolve within its licensor.** Codes collide across types: `SM` is licensor
-  SESAME STREET *and* property SUPERMAN (under DC); `WW` is licensor WWE *and* property WONDER
+  SESAME STREET *and* property WB/SM (under DC); `WW` is licensor WWE *and* property WONDER
   WOMAN (under DC). Resolving property by code alone is wrong. Resolve licensor first (from the
   licensor slot), then `property = (licensor_id, code)` — matches `core.property unique(licensor_id, code)`.
 - `licensor_id` is taken from the **resolved property's parent FK** when a property resolves
@@ -204,7 +204,7 @@ then the open questions were settled against the **live** shared DB. These decis
 
 ### 7b.4 Resolver is READ-ONLY on `core.*`
 Hard rule (stronger than "don't flip active"): the resolver **never writes `core.*`**. Lapsed
-licenses (NASA/ZAG/FRIDA KAHLO) were filtered out upstream (`is_active:true`) and simply won't
+licenses (NASA/ZAG/FRFK) were filtered out upstream (`is_active:true`) and simply won't
 resolve → their items go to unresolved and keep legacy codes. No resurrection is even possible.
 
 ### 7b.5 Outcomes are {resolved, partially-resolved, ambiguous, unresolved} — all first-class

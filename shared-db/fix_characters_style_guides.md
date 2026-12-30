@@ -137,7 +137,7 @@ The licensing team returned all 153 answers on 2026-07-27:
 
 Read-only character and franchise rules classify all 338 `MULTIPLE` appearances:
 248 by the closest specific existing MG06 franchise, 13 by one unique same-licensor historical
-match, and 66 by the existing `MV` Marvel Assorted Styles catch-all. Nine non-character labels
+match, and 66 by the existing `MV` MV/MV catch-all. Nine non-character labels
 and two royalty sentinels are excluded. **No licensing follow-up remains.** Evidence:
 [`docs/verification/style-guide-licensing-review-20260727/`](docs/verification/style-guide-licensing-review-20260727/README.md).
 
@@ -294,7 +294,7 @@ rule — see model doc §7 question 4. **This is the single most likely place to
 - zero orphan bridge rows at either end
 - **idempotency:** running the backfill twice changes nothing the second time
 - sentinels absent from `core.character`
-- spot-check Batman: **one** character row, **15** bridge rows
+- spot-check WB/BM: **one** character row, **15** bridge rows
 
 **Exit:** all checks green on preview, evidence written to `docs/verification/`.
 
@@ -343,7 +343,7 @@ contacted.**
   (182 sentinels, 135 self-named guides, 111 "general" royalty labels, 101 logos, 31 grouping
   combinations, 13 do-not-use, 17 covered combinations).
 - **154 appearances need a human identity decision**, concentrated in 30 style guides (Pirates,
-  Toy Story 3, Looney Tunes, Camp Rock…). All are one-row-names-many-characters combinations whose
+  property b8375195-4d22-44b4-aa91-26747c358c5e, WB/LT, DY/CR1…). All are one-row-names-many-characters combinations whose
   components exist nowhere else, so splitting would invent names. Answerable as **one policy
   question**, not 154 rows.
 - **36 characters need a human property decision** (98 appearances): a character's style guides
@@ -352,20 +352,20 @@ contacted.**
 
 **Owner answers recorded 2026-07-29 (two of three):**
 
-1. **`MU` → `MV` for the `Marvel Universe` style guide is authorized.** *"MU for Marvel was a typo
-   from Laura. MU is MUPPETS, under Disney. MV is Marvel Assorted Styles."* Recorded as a dated,
+1. **`MU` → `MV` for the `MV/MV` style guide is authorized.** *"MU for Marvel was a typo
+   from Laura. MU is DY/MU, under Disney. MV is MV/MV."* Recorded as a dated,
    attributed correction in `authorized-licensing-corrections.csv`; the licensing evidence file is
    untouched and still shows the original `MU`.
 2. **New cross-licensor validation rule.** A style guide's resolved property must belong to the
    **same licensor** as the style guide. Mismatches **fail closed** and are reported, never
    auto-corrected. Re-run over all 211 coded style guides it found **five failures** the old
-   code-only validation could never catch: `Lost Boys (1987)` → `LB` and `Exorcist (1973)` → `EX`
+   code-only validation could never catch: `WB/LB (1987)` → `LB` and `WB/EX (1973)` → `EX`
    (valid Coldlion codes with **no `core.property` row** — dangling FKs), `Black Adam (2022)` →
-   `BP` (BLACK PANTHER, licensor Marvel), `Big Hero 6 TV` → `BK` (BIG LEBOWSKI, licensor NBC), and
-   `Coco` → `CC` (licensor `ZZ` DTR - NO LICENSE). **All five still need an answer.**
-3. **Likeness and movie do not split a character, but the detail is now preserved.** *"For Batman,
+   `BP` (MV/BP, licensor Marvel), `property c4a9d702-9956-4c9b-9d3f-9500faf75c47` → `BK` (NB/BK, licensor NBC), and
+   `DY/CC` → `CC` (licensor `ZZ` DTR - NO LICENSE). **All five still need an answer.**
+3. **Likeness and movie do not split a character, but the detail is now preserved.** *"For WB/BM,
    with likeness we still use code BM… But we do add the fact that it's movie to the description."*
-   Identity and property are unchanged (one Batman, `BM`); the stripped text is captured onto the
+   Identity and property are unchanged (one WB/BM, `BM`); the stripped text is captured onto the
    existing `core.style_guide_character.metadata` jsonb — never on `core.character`, and no
    likeness boolean anywhere in `core.*` (likeness stays on `dam.style_guide_file`, model doc
    §2.2). 3,543 appearances carry preserved detail: 2,132 guide context, 1,036 portrayal, 319
@@ -387,9 +387,9 @@ and exits non-zero if it finds any. **Never accept a returned sheet on its answe
 **Resolved — do not re-ask:**
 
 - 25 of the 36 property tie-breaks: single, valid, in-options codes.
-- `Black Adam (2022)` and `Big Hero 6 TV`: answered `NONE`. Settled as drops.
-- `Lost Boys (1987)` → `LB` and `Exorcist (1973)` → `EX`: **her answers were correct.** Verified in
-  the ColdLion feed — `EX` = THE EXORCIST, `LB` = THE LOST BOYS, both parented to `WB`. **The gap
+- `Black Adam (2022)` and `property c4a9d702-9956-4c9b-9d3f-9500faf75c47`: answered `NONE`. Settled as drops.
+- `WB/LB (1987)` → `LB` and `WB/EX (1973)` → `EX`: **her answers were correct.** Verified in
+  the ColdLion feed — `EX` = WB/EX, `LB` = THE WB/LB, both parented to `WB`. **The gap
   is ours, not licensing's:** neither code has a `core.property` row. **These are no longer
   licensing questions.** They join the missing-property-code problem (§8a).
 
@@ -401,11 +401,11 @@ and exits non-zero if it finds any. **Never accept a returned sheet on its answe
   the sheet asked for names in an answer column where every other row wanted a code.** Not a
   reviewer error. **The lesson: when one sheet mixes question types, constrain the answer format
   per row — free text will be answered in the format the surrounding rows imply.**
-- 8 Deadpool/X-Men characters answered `DP, XM` — two codes where axis 1 permits exactly one.
+- 8 MV/DP/MV/XM characters answered `DP, XM` — two codes where axis 1 permits exactly one.
 - `C004` (Blade) blank; `C006` answered with a sentence naming three characters;
   `C033` (Maxwell Lord) answered `JL`, which was not offered and **is absent from
   `core.property`** (same class as `EX`/`LB`).
-- `Coco` re-confirmed as `CC`, which still sits under licensor `ZZ` (DTR - NO LICENSE) while the
+- `DY/CC` re-confirmed as `CC`, which still sits under licensor `ZZ` (DTR - NO LICENSE) while the
   guide is Disney.
 
 ### Licensing round 2 — SENT (2026-07-31)
@@ -420,7 +420,7 @@ cannot recur:
 - 154 × `NOT CHARACTERS - DROP THE ROW` / `REAL CHARACTERS - I LISTED THEM`, with a separate
   free-text column for names used only in the second case;
 - the 11 remaining property rows carry only their own valid codes plus `NONE`;
-- `A005` (Coco) carries `CC` / `NONE`.
+- `A005` (DY/CC) carries `CC` / `NONE`.
 
 Each row also shows *what you answered last time* and *why I am asking again*, and the workbook's
 first sheet states plainly that the mix-up was our sheet's fault.
@@ -443,9 +443,9 @@ Breakdown of the 154 combination rows: **126 `REAL CHARACTERS`, 20 `DROP`, 8 bla
 |---|---|---|
 | `B038` (`Yosemite Sam & Harley Davidson`) | Dropdown blank, but the note reads *"This is a collab they did. Not an actual character"* | **Recorded as DROP. Not re-asked** — the note is unambiguous. |
 | `B007` (`Cars - King, Mario and Ferrari car only`) | Picked `REAL CHARACTERS`, left the names cell empty | **Not re-asked.** Under the 2026-08-04 ruling the row stays whole and the resolver never consumed a name list, so nothing is missing. |
-| `B039`–`B042` (Ant-Man & Wasp Logo ×3, Moon Girl & Devil Dinosaur - Gen) | Answered a different question in NOTES (*"No property code"*) — the wording mentioned codes | Re-asked, codes removed from the wording entirely. |
-| `B043`–`B045` (Mickey & Donald Show, Mickey & Pluto, Morty & Ferdy) | Same failure | Re-asked as characters-or-label only. |
-| `A005` (Coco) | Dropdown blank, but the note reads *"CC is the code used for products made by POP in the past. (MBZ80DYCC01)"* | Re-asked as a one-line confirmation tick. The licensor conflict behind it is ours to fix (§8a) and is not put to the reviewer. |
+| `B039`–`B042` (property 79a34691-42b3-4092-a7c9-2cc7b6009cc7 & Wasp Logo ×3, property 4168850e-6cb9-4e9e-ac77-eb5bad0da9f2 - Gen) | Answered a different question in NOTES (*"No property code"*) — the wording mentioned codes | Re-asked, codes removed from the wording entirely. |
+| `B043`–`B045` (DY/MM & Donald Show, DY/MM & Pluto, Morty & Ferdy) | Same failure | Re-asked as characters-or-label only. |
+| `A005` (DY/CC) | Dropdown blank, but the note reads *"CC is the code used for products made by POP in the past. (MBZ80DYCC01)"* | Re-asked as a one-line confirmation tick. The licensor conflict behind it is ours to fix (§8a) and is not put to the reviewer. |
 
 ### Licensing round 3 — BUILT (2026-08-04)
 
@@ -478,14 +478,14 @@ These are **settled rulings**, not proposals:
 
 | Ref | Row | Laura's answer | Disposition |
 |---|---|---|---|
-| `A005` | Disney / `Coco` / `Coco` | **`CC`** | **SETTLED as a licensing fact:** `CC` is the property code POP used for Coco. Her note states `CC` is the code used for products POP made in the past and cites one concrete produced item number as evidence. **That item number is deliberately NOT reproduced here** — it is a real internal POP item identifier and the workbook carrying it is deliberately uncommitted (see the note above); the coordinator holds it out of band. ⚠️ **Her answer names a CODE, not a row.** Property codes are not globally unique (see the 2026-08-06 owner rulings below), so *which licensor's* `CC` she meant is an open technical question, not something this table settles. |
-| `B039` | Marvel / `...Quantumania - No Likeness` / `Marvel Studios\` Ant-Man & Wasp Logo ( Marvel Studios\` Ant-Man Wasp Quantuma` | **IT IS JUST A LOGO OR TITLE** | **SETTLED — DROP.** Non-character. Also settles the round-2 `NONE` ambiguity ("drop the row" vs "no property code") as *drop*. |
-| `B040` | Marvel / `...Quantumania - No Likeness` / `Marvel Studios\` Ant-Man & Wasp Logo ( MS\` Ant-Man Wasp Quantumania )` | **IT IS JUST A LOGO OR TITLE** | **SETTLED — DROP.** Non-character. |
+| `A005` | Disney / `DY/CC` / `DY/CC` | **`CC`** | **SETTLED as a licensing fact:** `CC` is the property code POP used for DY/CC. Her note states `CC` is the code used for products POP made in the past and cites one concrete produced item number as evidence. **That item number is deliberately NOT reproduced here** — it is a real internal POP item identifier and the workbook carrying it is deliberately uncommitted (see the note above); the coordinator holds it out of band. ⚠️ **Her answer names a CODE, not a row.** Property codes are not globally unique (see the 2026-08-06 owner rulings below), so *which licensor's* `CC` she meant is an open technical question, not something this table settles. |
+| `B039` | Marvel / `...Quantumania - No Likeness` / `Marvel Studios\` property 79a34691-42b3-4092-a7c9-2cc7b6009cc7 & Wasp Logo ( Marvel Studios\` property 79a34691-42b3-4092-a7c9-2cc7b6009cc7 Wasp Quantuma` | **IT IS JUST A LOGO OR TITLE** | **SETTLED — DROP.** Non-character. Also settles the round-2 `NONE` ambiguity ("drop the row" vs "no property code") as *drop*. |
+| `B040` | Marvel / `...Quantumania - No Likeness` / `Marvel Studios\` property 79a34691-42b3-4092-a7c9-2cc7b6009cc7 & Wasp Logo ( MS\` property b9977cd0-4a8e-4f26-b8fa-b0bd29b8dee0 )` | **IT IS JUST A LOGO OR TITLE** | **SETTLED — DROP.** Non-character. |
 | `B041` | Marvel / `...Quantumania - With Likeness` / same logo row | **IT IS JUST A LOGO OR TITLE** | **SETTLED — DROP.** Non-character. Confirms the likeness variant behaves identically, consistent with the owner's likeness rule. |
-| `B042` | Marvel / `Marvel's Moon Girl and Devil Dinosaur` / `Moon Girl & Devil Dinosaur - Gen ( Marvel\`s Moon Girl and Devil Dinosaur )` | **IT SHOWS THE CHARACTERS** | **SETTLED — KEEP as ONE row.** See the `- Gen` ruling below: this answer is authoritative. |
-| `B043` | Disney / `Mickey Mouse` / `Mickey & Donald Show` | **IT SHOWS THE CHARACTERS** | **SETTLED — KEEP as ONE row**, named by its own label, per the 2026-08-04 ruling. |
-| `B044` | Disney / `Mickey Mouse` / `Mickey & Pluto - Back To School` | **IT SHOWS THE CHARACTERS** | **SETTLED — KEEP as ONE row**, named by its own label. |
-| `B045` | Disney / `Mickey Mouse Family` / `Morty & Ferdy` | **IT SHOWS THE CHARACTERS** | **SETTLED — KEEP as ONE row**. |
+| `B042` | Marvel / `property 4168850e-6cb9-4e9e-ac77-eb5bad0da9f2` / `property 4168850e-6cb9-4e9e-ac77-eb5bad0da9f2 - Gen ( Marvel\`s property 4168850e-6cb9-4e9e-ac77-eb5bad0da9f2 )` | **IT SHOWS THE CHARACTERS** | **SETTLED — KEEP as ONE row.** See the `- Gen` ruling below: this answer is authoritative. |
+| `B043` | Disney / `DY/MM` / `DY/MM & Donald Show` | **IT SHOWS THE CHARACTERS** | **SETTLED — KEEP as ONE row**, named by its own label, per the 2026-08-04 ruling. |
+| `B044` | Disney / `DY/MM` / `DY/MM & Pluto - Back To School` | **IT SHOWS THE CHARACTERS** | **SETTLED — KEEP as ONE row**, named by its own label. |
+| `B045` | Disney / `DY/MM family (OPA 372)` / `Morty & Ferdy` | **IT SHOWS THE CHARACTERS** | **SETTLED — KEEP as ONE row**. |
 
 Rolled up: **3 DROP (`B039`–`B041`), 4 KEEP-as-one-character (`B042`–`B045`), 1 code confirmation
 (`A005` = `CC`).**
@@ -496,7 +496,7 @@ all 195 original decisions now carry a usable licensing answer or a recorded dis
 Laura's reply" again.** Any document that still says so is stale as of 2026-08-06.
 
 **Consequence for `B043`/`B044`:** the canonical characters will literally be named
-`Mickey & Donald Show` and `Mickey & Pluto - Back To School`. That looks odd and is **exactly what
+`DY/MM & Donald Show` and `DY/MM & Pluto - Back To School`. That looks odd and is **exactly what
 the 2026-08-04 ruling mandates.** Do not "fix" it later.
 
 **Still outstanding (NOT licensing, and NOT closed by the above):** the `EX` / `LB` / `JL`
@@ -509,14 +509,14 @@ affected. Recorded as a queue entry, not skipped silently — see `COORDINATOR_I
 
 ### 8-OWNER. OWNER RULINGS — 2026-08-06 (Albert Hazan) — SETTLED, DO NOT RE-LITIGATE
 
-#### Ruling 1 — **Coco IS a Disney license.**
+#### Ruling 1 — **DY/CC IS a Disney license.**
 
 Albert, 2026-08-06. This is a **settled owner decision** about a commercial fact, not a data guess.
 
-**What it supersedes.** Every previous statement in this repository that treats *"`Coco` sits
+**What it supersedes.** Every previous statement in this repository that treats *"`DY/CC` sits
 under a licensor named NO LICENSE"* as possibly deliberate — a real commercial fact that should
-stay — is **SUPERSEDED as of 2026-08-06**. The open question *"is the property `Coco` correctly
-filed under a licensor named NO LICENSE?"* is **ANSWERED: no.** Coco is a Disney license.
+stay — is **SUPERSEDED as of 2026-08-06**. The open question *"is the property `DY/CC` correctly
+filed under a licensor named NO LICENSE?"* is **ANSWERED: no.** DY/CC is a Disney license.
 
 **⚠️ READ THIS BEFORE ACTING ON THE RULING — the obvious next step is NOT the right one.**
 
@@ -533,7 +533,7 @@ global row, is **wrong and superseded**.
 **What follows.**
 
 - The `A005` cross-licensor conflict is **RESOLVED as a licensing/ownership question.** Laura's
-  `CC` answer and the Disney `Coco` style guide are consistent with each other: Coco is Disney.
+  `CC` answer and the Disney `DY/CC` style guide are consistent with each other: DY/CC is Disney.
   The fail-closed cross-licensor rule (owner answer #2, 2026-07-29) is not in dispute; what is
   unresolved is purely *which row the style guide should point at*.
 - Item **A3** in `docs/characters-style-guides-phase1-reverification-20260802.md` is **no longer
@@ -541,10 +541,10 @@ global row, is **wrong and superseded**.
   below.
 - **The database work is an OPEN QUESTION, not a defined change.** Three candidate fixes, none
   chosen, and **this document does not choose between them**:
-  1. point the Disney `Coco` style guide at a `CC` property row that **already exists under the
+  1. point the Disney `DY/CC` style guide at a `CC` property row that **already exists under the
      Disney licensor**, if one does; or
   2. **create** a `CC` property under the Disney licensor; or
-  3. something else entirely — including that the Disney-side Coco property may carry a code other
+  3. something else entirely — including that the Disney-side DY/CC property may carry a code other
      than `CC`, or that the `ZZ` row is a separate, legitimately distinct row that is simply not
      the one this style guide should use.
 - Answering it requires reading the live licensor → property hierarchy. **No session may decide
@@ -584,7 +584,7 @@ unique.** Both are filed as queue entries; neither was changed by this session:
 
 #### Ruling 2 — **`B042` "- Gen" is authoritative; the `GENERAL_ROYALTY_LABEL` risk is RESOLVED.**
 
-Albert, 2026-08-06: **Albert himself put the `Moon Girl & Devil Dinosaur - Gen` question to
+Albert, 2026-08-06: **Albert himself put the `property 4168850e-6cb9-4e9e-ac77-eb5bad0da9f2 - Gen` question to
 Laura.** The question therefore reached her with the owner's own framing, and her answer —
 **IT SHOWS THE CHARACTERS** — is **authoritative**.
 
@@ -625,7 +625,7 @@ burned two full licensing round trips as a result.
 > counts as stale for a *different* reason (ColdLion now returns 285, not 322).
 
 This is **policy, not a bug**. ColdLion has **no expiry flag**, so it still returns lapsed licences
-(NASA, ZAG, FRIDA KAHLO among them). Admitting the unmatched codes wholesale would resurrect dead
+(NASA, ZAG, FR/FK among them). Admitting the unmatched codes wholesale would resurrect dead
 licences into master data. Widening the approved set is an explicit owner decision — see the
 frozen 542-mapping artifact described in
 [`plan_coldlion_licensor_property_accelerated_cutover.md`](plan_coldlion_licensor_property_accelerated_cutover.md).
@@ -636,9 +636,9 @@ the owner rules on those codes. Until then the affected style guides must keep a
 
 Three things the owner must decide before the backfill runs:
 
-1. ~~**Batman resolves to 17 bridge rows, not the 15 in this plan's exit check.**~~ **ANSWERED
-   2026-07-29 — accepted.** The extra two are `Batman As Portrayed By Christian Bale` (*Batman
-   Begins 2005*) and `Batman (non-talent likeness)` (*Dark Knight Rises 2012*), both Batman under
+1. ~~**WB/BM resolves to 17 bridge rows, not the 15 in this plan's exit check.**~~ **ANSWERED
+   2026-07-29 — accepted.** The extra two are `WB/BM As Portrayed By Christian Bale` (*WB/BM
+   Begins 2005*) and `WB/BM (non-talent likeness)` (*WB/DK2 2012*), both WB/BM under
    the owner's own likeness rule. Movies and actor renditions do not split the character and do not
    get their own MG06 code. **This plan's "15 bridge rows" exit check is superseded by 17.**
 2. ~~**STILL OPEN — the 154 combination rows:** exclude them (recommended, invents nothing), split
@@ -665,9 +665,9 @@ above:
   rule.** 1,302 of the 6,538 characters appear only under never-designed or no-code style guides,
   so by the owner's own rule they must carry a **null** `property_id` and no placeholder property
   may be invented. Only a *dangling* FK is a failure.
-- **"spot-check Batman: 15 bridge rows"** measures 17 under these rules (see point 1 below).
+- **"spot-check WB/BM: 15 bridge rows"** measures 17 under these rules (see point 1 below).
 
-3. ~~**The licensing answer `MU` for the `Marvel Universe` style guide is almost certainly wrong.**~~
+3. ~~**The licensing answer `MU` for the `MV/MV` style guide is almost certainly wrong.**~~
    **CONFIRMED AND CORRECTED 2026-07-29** — see the owner answers above. Four further defective
    answers surfaced by the new cross-licensor rule remain open.
 
@@ -764,11 +764,11 @@ model doc §6.
 3. **Assuming the likeness split was a contract artifact** irrelevant to classification. It is a
    real royalty rule (Marvel only, +2%) and attaches to the **style-guide asset file**.
 4. **Matching style guides only against `core.property` (256 rows).** Missed that Coldlion carries
-   318 distinct properties, and that `TS = "TOY STORY 4"` is the Toy Story bucket. Match against
+   318 distinct properties, and that `TS = "DY/TS"` is the DY/TS bucket. Match against
    the Coldlion dictionary, not our narrower mirror.
-5. **One-directional prefix matching.** "Toy Story" is not a prefix of "TOY STORY 4", so the whole
-   Toy Story franchise looked absent. Match both directions plus token overlap.
-6. **Unconstrained folder matching.** Produced cross-licensor nonsense (Pirates of the Caribbean →
+5. **One-directional prefix matching.** "DY/TY" is not a prefix of "DY/TS", so the whole
+   DY/TY franchise looked absent. Match both directions plus token overlap.
+6. **Unconstrained folder matching.** Produced cross-licensor nonsense (property 30c782dd-51e6-4a12-884a-f91347890da4 →
    a Marvel archive folder). Constrain candidates to the same licensor.
 7. **Over-tightening the matcher** to remove low-confidence noise. Dropped good matches and cut
    coverage. For a human review sheet, a visible low-confidence guess beats a blank.
@@ -807,5 +807,5 @@ model doc §6.
 | 2026-07-31 | Licensing round 1 returned 194/195 answered but only **29 usable**. All 154 combination rows came back as MG06 property codes because the sheet asked for names in a code-shaped answer column — our defect, not the reviewer's. `LB`/`EX` confirmed correct and reclassified as our missing-property problem (§8a). Round 2 built with **166 locked dropdowns** and sent. Recorded the 66 missing ColdLion property codes as an owner policy decision, not a bug. |
 | 2026-08-04 | **Owner ruling: multi-character style-guide rows are NOT split — they stay as one row.** Closes §8a point 2, the last of the three pre-backfill owner decisions. Combination rows need only the binary real-or-drop classification; the free-text names column is dead and the echoed-name rows need no further work. Round 2 returned 157/166 with zero format failures. Round 3 built as **8 rows** (`A005`, `B039`–`B045`): `B038` recorded as DROP from its own note and `B007` closed by the ruling, so neither is re-asked. Round 3 keeps the locked dropdowns and adds required answers plus a `NONE OF THESE FIT` escape. |
 | 2026-08-06 | **Licensing round 3 RETURNED — 8 of 8 answered, zero blanks, zero format failures. THE LICENSING QUESTION STREAM IS CLOSED; there is no round 4.** `A005` = `CC`; `B039`–`B041` DROP as logos; `B042`–`B045` KEEP as one character row each. Source: Laura, round-3 workbook, 2026-08-06. Nothing further is outstanding with Laura — every document still saying "awaiting Laura's reply" is stale from this date. |
-| 2026-08-06 | **OWNER RULING (Albert Hazan): Coco IS a Disney license.** Supersedes any reading that `Coco` under a "NO LICENSE" licensor was deliberate, and closes that open question. **Same date, same owner: property codes are NOT globally unique** — licensor→property is parent-child and the same code may exist under many licensors, so *"re-parent `CC` to Disney"* is not a meaningful instruction and must not be planned in those words. The remaining database work is an **OPEN QUESTION** (point the guide at an existing Disney `CC`, create one, or something else), filed as a question in `COORDINATOR_INTAKE.md`, **not** a defined change. |
+| 2026-08-06 | **OWNER RULING (Albert Hazan): DY/CC IS a Disney license.** Supersedes any reading that `DY/CC` under a "NO LICENSE" licensor was deliberate, and closes that open question. **Same date, same owner: property codes are NOT globally unique** — licensor→property is parent-child and the same code may exist under many licensors, so *"re-parent `CC` to Disney"* is not a meaningful instruction and must not be planned in those words. The remaining database work is an **OPEN QUESTION** (point the guide at an existing Disney `CC`, create one, or something else), filed as a question in `COORDINATOR_INTAKE.md`, **not** a defined change. |
 | 2026-08-06 | **OWNER RULING (Albert Hazan): the `B042` "- Gen" answer is authoritative** — Albert put that question to Laura himself. The `GENERAL_ROYALTY_LABEL` collision risk against `B042` is **RESOLVED, not open.** The separate observation that the exclusion regex matches only the spelled-out word "general" (so other `- Gen` rows may behave inconsistently) is recorded as a **low-priority** queue entry, not work. |

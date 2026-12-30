@@ -47,15 +47,15 @@ and put its results in front of the reviewer. Do not just record them in a log.
 
    | Marker in the name (case-insensitive) | Expected Licensor |
    | --- | --- |
-   | `Marvel`, `Marvels`, `S.H.I.E.L.D`, `Luke Cage`, `Defenders`, `Avengers`, `Spider-Man`, `X-Men` | Marvel (`MV`) |
-   | `Star Wars`, `Lucasfilm`, `Mandalorian`, `Jedi` | Lucasfilm / Star Wars (`SW`) |
+   | `Marvel`, `Marvels`, `S.H.I.E.L.D`, `Luke Cage`, `Defenders`, `MV/AV`, `MV/SP`, `MV/XM` | Marvel (`MV`) |
+   | `Star Wars`, `Lucasfilm`, `SW/MD`, `Jedi` | Lucasfilm / Star Wars (`SW`) |
    | `Pixar` | Disney (`DY`) unless contract says otherwise |
-   | `DC `, `Batman`, `Superman`, `Justice League` | DC (`DC`) |
-   | `Harry Potter`, `Hogwarts`, `Wizarding World` | Harry Potter (`HP`) |
+   | `DC `, `WB/BM`, `WB/SM`, `WB/DC` | DC (`DC`) |
+   | `WB/HP`, `Hogwarts`, `Wizarding World` | WB/HP (`HP`) |
 
    Match whole words, so that "DC" does not match inside another word.
 2. **Crossovers are expected, not errors, but they still get flagged.** Titles such as
-   "Disney 100th Celebration (Single Franchise: Marvel)" or "Phineas and Ferb - Mission Marvel"
+   "Disney 100th Celebration (Single Franchise: Marvel)" or "property 9bb8640e-6390-456c-b400-2ea9764fbfe4 - Mission Marvel"
    legitimately name two Licensors. Flag them as `crossover - verify`, never silently re-file
    them. Royalties and Minimum Guarantees are tracked per Licensor, so a wrong Licensor is a
    money error, not a cosmetic one.

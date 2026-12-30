@@ -76,7 +76,7 @@ import { handleBackfillPdfFilesUsed, handleResolveSkuFilesUsed } from "../_share
 
 import { handleApplyErpEnrichment } from "../_shared/admin-handlers/erp-handlers.ts";
 
-import { handleBackfillSkuNames, handleReprocessAssetMetadata } from "../_shared/admin-handlers/metadata-handlers.ts";
+import { handleReprocessAssetMetadata } from "../_shared/admin-handlers/metadata-handlers.ts";
 
 import { handlePurgeExcludedSubfolderAssets, handlePurgeOldAssets } from "../_shared/admin-handlers/purge-handlers.ts";
 import { handlePurgeOldAssetsPreview, handleRenderQueueTabCounts, handleStyleGroupHealthCounts } from "../_shared/admin-handlers/diagnostic-count-handlers.ts";
@@ -1583,8 +1583,6 @@ corsServe(async (req: Request) => {
       // ── Metadata (from metadata-handlers.ts) ──
       case "reprocess-asset-metadata":
         return await handleReprocessAssetMetadata(body);
-      case "backfill-sku-names":
-        return await handleBackfillSkuNames();
 
       // ── AI tagging (from ai-tagging-handlers.ts) ──
       case "count-untagged-assets":

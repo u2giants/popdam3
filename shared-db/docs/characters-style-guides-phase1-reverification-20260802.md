@@ -170,7 +170,7 @@ three are correctly absent from the round-2 sheet because Laura already answered
    true for all three, so far so good.
 2. **VERIFIED (repo artifact, 2026-08-02):** `EX` and `LB` **are real ColdLion codes**. Both are
    listed in [`docs/coldlion-unmatched-properties-by-licensor-20260731.md`](coldlion-unmatched-properties-by-licensor-20260731.md)
-   lines 58–59 as `EX` = THE EXORCIST and `LB` = THE LOST BOYS, both Warner Bros, both annotated
+   lines 58–59 as `EX` = WB/EX and `LB` = THE WB/LB, both Warner Bros, both annotated
    "Confirmed by Laura, round 1". **`JL` appears nowhere in that file** — `grep -c "JL"` returns
    `0`. `JL` is therefore **not among the unmatched ColdLion codes awaiting an admission
    ruling.** Stated precisely: `JL` is absent from `core.property` **and** absent from the
@@ -181,7 +181,7 @@ three are correctly absent from the round-2 sheet because Laura already answered
 3. **VERIFIED (repo artifact, 2026-08-02):** `C033` / Maxwell Lord **is in the round-2 sheet**,
    contrary to the claim that `JL` is absent from it. Extracted from
    `licensing-questions-for-laura-round2-20260731.xlsx`, sheet 2, its row reads:
-   `C033 | Character sits under two or more MG06 codes | Warner Bros | Justice League Core | Supergirl: Television Series (2015) | Superman (2025) | Wonder Woman 1984 (2020) | Maxwell Lord | JL | You answered "JL". That code was not one of the choices and does not exist in our property list. | Pick exactly ONE code.`
+   `C033 | Character sits under two or more MG06 codes | Warner Bros | WB/JG | WB/SG: Television Series (2015) | WB/SM (2025) | WB/WW 1984 (2020) | Maxwell Lord | JL | You answered "JL". That code was not one of the choices and does not exist in our property list. | Pick exactly ONE code.`
    Its dropdown is `"JG,SG,SM,WW,NONE"` — `JL` is deliberately **not** offered.
 
 **Impact.** `JL` is **not** blocked on Albert. It is blocked on **Laura**, and it was correctly
@@ -205,7 +205,7 @@ in round 1, some came back as MG06 codes — `TS` 27, `LT` 13, `CR` 7, `HSM` 7, 
 back `NONE`. **Those code counts sum to 58, not 154**; 58 + 95 = 153 of the 154, with one row
 (`C004`, Blade) recorded as blank. This subset structure is the plan's own account and could not
 be re-verified, because **Laura's returned round-1 workbook is not committed to this repo** (§3.3).
-The association of `CR` specifically with *Camp Rock* likewise rests on plan prose and is
+The association of `CR` specifically with *DY/CR1* likewise rests on plan prose and is
 **UNVERIFIED-TODAY**.
 
 **VERIFIED (production, 2026-08-02):** what each of those codes actually resolves to in
@@ -213,25 +213,25 @@ The association of `CR` specifically with *Camp Rock* likewise rests on plan pro
 
 | Code | `core.property.name` | Licensor |
 |---|---|---|
-| `TS` | TOY STORY 4 | `DY` DISNEY |
-| `LT` | LOONEY TUNES | `WB` WARNER BROS |
+| `TS` | DY/TS | `DY` DISNEY |
+| `LT` | WB/LT | `WB` WARNER BROS |
 | **`CR`** | **CREATURE** | **`ZZ` DTR - NO LICENSE** |
-| `HSM` | HIGH SCHOOL MUSICAL | `DY` DISNEY |
-| `MM` | MICKEY MOUSE | `DY` DISNEY |
-| `CC` | COCO | **`ZZ` DTR - NO LICENSE** |
-| `MU` | MUPPETS | `DY` DISNEY |
-| `MV` | MARVEL ASSORTED STYLES | `MV` MARVEL |
+| `HSM` | DY/HSM | `DY` DISNEY |
+| `MM` | DY/MM | `DY` DISNEY |
+| `CC` | DY/CC | **`ZZ` DTR - NO LICENSE** |
+| `MU` | DY/MU | `DY` DISNEY |
+| `MV` | MV/MV | `MV` MARVEL |
 
-The plan already flags `CC` (Coco under `ZZ`) as unresolved. It does **not** flag `CR`. `CR` in
+The plan already flags `CC` (DY/CC under `ZZ`) as unresolved. It does **not** flag `CR`. `CR` in
 `core.property` is **CREATURE under `ZZ` DTR - NO LICENSE** (verified), and per the plan's prose
-the seven `CR` answers were Camp Rock rows — a Disney property (unverified). This is the same
+the seven `CR` answers were DY/CR1 rows — a Disney property (unverified). This is the same
 defect class as `MU`→`MV`
 (a code that looks right and means something else entirely), which the owner already had to correct
 by hand.
 
 **Impact.** Those round-1 answers were correctly discarded as unusable, so **nothing is corrupted
 today**. The risk is forward-looking: if any future step salvages the round-1 code answers rather
-than waiting for round 2, seven Camp Rock rows would attach to a no-license property. The
+than waiting for round 2, seven DY/CR1 rows would attach to a no-license property. The
 cross-licensor validation rule the owner authorised on 2026-07-29 would catch it — **provided it
 is run over round-2 answers too.**
 
@@ -269,11 +269,11 @@ is a paragraph.
 | **166 open rows** | ✅ | sheet 2 contains **167** `<row>` elements = 1 header + **166** data rows |
 | **166 data validations** — every answer cell a locked dropdown | ✅ | **166** `<dataValidation>` elements on sheet 2 |
 | 154 × `NOT CHARACTERS - DROP THE ROW` / `REAL CHARACTERS - I LISTED THEM` | ✅ | that exact `formula1` occurs **154** times |
-| The 11 remaining property rows carry only their own valid codes plus `NONE` | ✅ | the other 12 validations are `"DP,XM,NONE"` ×7, `"DP,MV,XM,NONE"`, `"MV,AV,GM,NONE"`, `"BM,SM,WW,NONE"`, `"JG,SG,SM,WW,NONE"` (= `C033`), `"CC,NONE"` (= `A005` Coco). 11 property tie-breaks + Coco = 12. |
-| `A005` (Coco) carries `CC` / `NONE` | ✅ | `"CC,NONE"` present exactly once |
-| The 29 resolved rows were removed | ✅ (partially) | `Lost Boys`, `Exorcist`, `Black Adam`, `Big Hero` all absent from the sheet text |
+| The 11 remaining property rows carry only their own valid codes plus `NONE` | ✅ | the other 12 validations are `"DP,XM,NONE"` ×7, `"DP,MV,XM,NONE"`, `"MV,AV,GM,NONE"`, `"BM,SM,WW,NONE"`, `"JG,SG,SM,WW,NONE"` (= `C033`), `"CC,NONE"` (= `A005` DY/CC). 11 property tie-breaks + DY/CC = 12. |
+| `A005` (DY/CC) carries `CC` / `NONE` | ✅ | `"CC,NONE"` present exactly once |
+| The 29 resolved rows were removed | ✅ (partially) | `WB/LB`, `WB/EX`, `Black Adam`, `property c4a9d702-9956-4c9b-9d3f-9500faf75c47` all absent from the sheet text |
 
-**Reconciliation.** 154 combination + 11 property tie-breaks + 1 Coco = **166** ✓, matching both
+**Reconciliation.** 154 combination + 11 property tie-breaks + 1 DY/CC = **166** ✓, matching both
 the plan's decomposition and the file. The plan's "11" **includes** `C033`. §5 splits `C033` out
 separately, giving 154 + 10 + 1 + 1 = 166; the two decompositions are alternatives, not addends.
 
@@ -292,7 +292,7 @@ Phase 3 is the next executable phase. It is **not** dispatchable today. Its prec
 |---|---|---:|---|
 | L1 | Round-2 return: are the combination rows real characters or labels? | 154 | Sent 2026-07-31. **Outstanding.** |
 | L2 | Round-2 return: the property tie-breaks **excluding `C033`** — 7 × `DP,XM,NONE`, 1 × `DP,MV,XM,NONE`, 1 × `MV,AV,GM,NONE`, 1 × `BM,SM,WW,NONE` | 10 | Sent 2026-07-31. **Outstanding.** |
-| L3 | Round-2 return: `A005` Coco — `CC` or `NONE` | 1 | Sent 2026-07-31. **Outstanding.** |
+| L3 | Round-2 return: `A005` DY/CC — `CC` or `NONE` | 1 | Sent 2026-07-31. **Outstanding.** |
 | L4 | **`C033` Maxwell Lord (`JL`)** — re-asked with `JG/SG/SM/WW/NONE` | 1 | **Outstanding. Currently misfiled as an owner blocker — see §3.1.** |
 | | **Total** | **166** | 154 + 10 + 1 + 1 = 166 ✓ |
 
@@ -321,9 +321,9 @@ Phase 3 is the next executable phase. It is **not** dispatchable today. Its prec
 >   2026-08-04 that combination rows **stay as one row and are never split**
 >   (`fix_characters_style_guides.md` §8a point 2). There is nothing left to ask.
 >   **Do not put `A2` to Albert.**
-> - **`A3` — ✅ ANSWERED as an owner question, 2026-08-06: "Coco IS a Disney
+> - **`A3` — ✅ ANSWERED as an owner question, 2026-08-06: "DY/CC IS a Disney
 >   license"** (Albert Hazan). The cross-licensor conflict against `A005` is
->   **RESOLVED** — Laura's `CC` answer and the Disney `Coco` style guide agree.
+>   **RESOLVED** — Laura's `CC` answer and the Disney `DY/CC` style guide agree.
 >   ⚠️ **What remains is a technical OPEN QUESTION, not a re-parenting task.**
 >   **Property codes are NOT globally unique** — `core.property` is keyed
 >   `unique (licensor_id, code)`
@@ -341,9 +341,9 @@ Phase 3 is the next executable phase. It is **not** dispatchable today. Its prec
 
 | # | Item | Status |
 |---|---|---|
-| A1 | **Admit the unmatched ColdLion property codes?** Specifically `EX` (THE EXORCIST) and `LB` (THE LOST BOYS) — both real ColdLion codes, both confirmed by Laura, **neither has a `core.property` row**. 66 ColdLion codes are unmatched overall (51 still active), and ColdLion has no expiry flag, so a blanket admission would resurrect lapsed licences. | **Open.** Ready to ask; the table exists in `docs/coldlion-unmatched-properties-by-licensor-20260731.md`. **Do not re-ask Laura — she already answered correctly.** |
+| A1 | **Admit the unmatched ColdLion property codes?** Specifically `EX` (WB/EX) and `LB` (THE WB/LB) — both real ColdLion codes, both confirmed by Laura, **neither has a `core.property` row**. 66 ColdLion codes are unmatched overall (51 still active), and ColdLion has no expiry flag, so a blanket admission would resurrect lapsed licences. | **Open.** Ready to ask; the table exists in `docs/coldlion-unmatched-properties-by-licensor-20260731.md`. **Do not re-ask Laura — she already answered correctly.** |
 | A2 | **The 154 combination rows — policy fallback.** The plan recommends excluding them (invents nothing). If Laura's round-2 answers are again unusable, the owner must choose exclude / split / decide the 30 style guides individually. | **Open but NOT askable yet — contingent on L1.** Do not put this to Albert before Laura's round-2 return has been validated. |
-| A3 | **`Coco` → `CC` sits under licensor `ZZ` DTR - NO LICENSE** while the style guide is Disney. Verified on production today. Even a `CC` answer from Laura leaves a cross-licensor violation the authorised fail-closed rule will reject. | **Open.** This is a master-data question, not a licensing one. |
+| A3 | **`DY/CC` → `CC` sits under licensor `ZZ` DTR - NO LICENSE** while the style guide is Disney. Verified on production today. Even a `CC` answer from Laura leaves a cross-licensor violation the authorised fail-closed rule will reject. | **Open.** This is a master-data question, not a licensing one. |
 
 ### Not blocked — internal work that could start now if the coordinator chooses
 
@@ -369,7 +369,7 @@ Stated explicitly, per the dispatch requirement:
   only he can rule, but it only becomes *askable* once Laura's round-2 answers arrive and are
   judged usable or not. A reader of §5's table alone would wrongly file it as ready to ask today.
   **It is not.**
-- **`A3` may not be unblocked by `L3`.** Even if Laura re-confirms `CC` for Coco, `CC` still sits
+- **`A3` may not be unblocked by `L3`.** Even if Laura re-confirms `CC` for DY/CC, `CC` still sits
   under licensor `ZZ` (verified today), so the owner-authorised fail-closed cross-licensor rule
   will still reject it. `L3` and `A3` must be resolved together, not in sequence.
 - **The "9,622 appearances → 6,538 characters" figure is *half* provisional.** The **9,622** input
