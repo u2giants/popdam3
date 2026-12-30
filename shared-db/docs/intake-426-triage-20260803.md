@@ -85,7 +85,7 @@ separate intake block's finding that ColdLion transmits three licensors we do no
 
 Preview also holds both migrations in its ledger (`20260802170000
 plm_import_preserve_curated_licensor_property_status`, `20260802171000
-owner_ruling_friends_tv_frida_kahlo`) and both `core.taxonomy_owner_ruling` rows — ruling (a) on
+owner_ruling_friends_tv_frfk`) and both `core.taxonomy_owner_ruling` rows — ruling (a) on
 licensor `FR` and ruling (b) on property `FK`, both `ruled_by = "Albert Hazan (owner)"`,
 `ruled_at = 2026-08-02 08:00:00 -04`, created `2026-08-02 10:12:34 -04` (14:12:34 UTC).
 

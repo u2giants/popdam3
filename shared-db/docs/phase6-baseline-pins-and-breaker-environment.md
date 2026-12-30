@@ -17,7 +17,7 @@ Two fix-forward migrations. Neither edits an applied migration.
 
 `20260726180000` pinned the Phase 4 baseline as PL/pgSQL `constant` declarations in
 two functions. On 2026-08-02 the approved owner ruling in
-`20260802171000_owner_ruling_friends_tv_frida_kahlo.sql` set a licensor to
+`20260802171000_owner_ruling_friends_tv_frfk.sql` set a licensor to
 `inactive`. That is correct data, and it changed `core.licensor`'s status hash from
 `d9b07759bf80ff227e2fa9bd635d2138` to `00bf7069fff79b9deab1d14dbd9112b2`. The pinned
 constant could not follow, because an applied migration is immutable.

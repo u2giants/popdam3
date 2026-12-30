@@ -91,7 +91,7 @@ owner (recorded in model doc §6). The most important correction:
 
 > `type='PROPERTY'` rows in `dflow.properties_and_characters` are **style guides**, not properties.
 > `type='CHARACTER'` rows are character **appearances** — one per style guide — not distinct
-> characters. Batman is **one** character appearing in **15** style guides.
+> characters. WB/BM is **one** character appearing in **15** style guides.
 
 Acting on the literal column names would have created 313 style guides as properties and
 permanently corrupted the property list and every property picker. That is why the work so far
@@ -140,7 +140,7 @@ raw returned file, and read-only `MULTIPLE` character reconciliation are under
 
 Results: 32 existing MG06 codes, 118 never designed, and three multiple. Of 338 character
 appearances under the multiple style guides, 248 use specific existing franchise rules, 13 keep
-one unique same-licensor historical match, 66 use `MV` Marvel Assorted Styles, nine
+one unique same-licensor historical match, 66 use `MV` MV/MV, nine
 non-character labels are excluded, and two royalty sentinels are excluded. No licensing
 follow-up remains.
 
@@ -264,7 +264,7 @@ Evidence is in
 | Date | Decision |
 |---|---|
 | 2026-07-23 | `core.character.property_id` stays a **single** FK. Ownership is linear; multiplicity goes in the new `core.style_guide_character` bridge. |
-| 2026-07-24 | The canonical property list **mirrors Coldlion** (what POP produces / holds a code for), not everything licensed. Disney Classics fold into the existing `CP` = "CLASSIC PROPERTIES". Titles with no code (Luca, Kim Possible, Inside Out) get **no** property; **no placeholder is invented**. |
+| 2026-07-24 | The canonical property list **mirrors Coldlion** (what POP produces / holds a code for), not everything licensed. Disney Classics fold into the existing `CP` = "DY/CP". Titles with no code (DY/LC, DY/KPB, property bd3152c3-ec56-4f8e-968e-4a37d77cf064) get **no** property; **no placeholder is invented**. |
 | 2026-07-26 | Character identities and style-guide **names/associations** are shared (`core.*`). Style-guide **files** are PopDAM/PopSG-only (`dam.style_guide_file`). |
 
 **Risks, highest first:**

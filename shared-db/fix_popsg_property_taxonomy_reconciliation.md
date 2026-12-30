@@ -121,7 +121,7 @@ These rules are already decided and must not be reopened during implementation:
    must not be promoted into `core.property`.
 6. **The canonical Property list follows ColdLion-coded business Properties.**
    Merely being licensed for a title is insufficient.
-7. **Disney Classics use the existing `CP — CLASSIC PROPERTIES` Property only
+7. **Disney Classics use the existing `CP — DY/CP` Property only
    under the owner rule in
    `docs/style-guides-characters-and-royalties.md` §5A.0.** That authority owns
    the title examples and interpretation. “Titles like them” is not permission
@@ -899,15 +899,15 @@ parent, name, or code proof is missing. Fifteen blank observations and 21 PSG-1
 structural-pattern rows are human-review `non_property` candidates.
 
 Two exact PopSG observations overlap the existing ColdLion Phase 5 candidate ledger:
-`CHEERS` / `CHR` and `THE EXORCIST` / `EX`. They are routed to the existing Phase 5 re-entry
+`VM/CHR` / `CHR` and `WB/EX` / `EX`. They are routed to the existing Phase 5 re-entry
 mechanism. No second candidate ledger or canonical row was created. The resolved PopSG Licensor is
 evidence only; ColdLion supplies no parent and Phase 5 still has zero approved creates.
 Phase 5 matching is exact normalized **name only**. Bare codes are metadata and cannot nominate a
 create candidate.
 
 No inventory observation exactly matched the owner-list text for Disney Classics or documented
-no-code titles. In particular, `the lion king` affects 521 files but does not byte-normalize to the
-approved-list text `lion king`; it remains open rather than receiving an inferred `CP` mapping.
+no-code titles. In particular, `the property 54c265cf-f3fd-41e6-bba9-8d486ceaee09` affects 521 files but does not byte-normalize to the
+approved-list text `property 54c265cf-f3fd-41e6-bba9-8d486ceaee09`; it remains open rather than receiving an inferred `CP` mapping.
 It also has multiple same-parent PSG-1 reviewer candidates, so its exact disposition is
 `ambiguous`, not merely a Classics exact-text miss.
 
@@ -930,7 +930,7 @@ fast-forward. ColdLion Phase 6 remains **IN PROGRESS** on preview. Accelerated r
 Forward-impact audit after rereading PSG-3 through PSG-7:
 
 - PSG-3 must show the frozen queues separately and route the two create candidates to ColdLion
-  Phase 5; it must show `the lion king` as ambiguous and separate automatic classification from
+  Phase 5; it must show `the property 54c265cf-f3fd-41e6-bba9-8d486ceaee09` as ambiguous and separate automatic classification from
   owner activation.
 - PSG-4 must bind any approval to an exact unchanged batch hash.
 - PSG-5 has no approved at-risk removal subset yet, must treat `batch-06` as non-approvable, and
@@ -980,14 +980,14 @@ proof after separate authority exists.
 Unit, fixture, role, component, and no-write contract tests pass (19). The full PopDAM suite passes
 (93 tests across 22 files). The production build passes.
 Seven real-browser screenshots prove the administrator flow, cross-Licensor lock, designer lock,
-open Lion King row, locked ColdLion candidates, owner hash, exclusions, and export surface. Full
+open property 54c265cf-f3fd-41e6-bba9-8d486ceaee09 row, locked ColdLion candidates, owner hash, exclusions, and export surface. Full
 evidence and source hashes are in
 [`docs/verification/popsg-property-reconciliation-20260727-psg3/`](docs/verification/popsg-property-reconciliation-20260727-psg3/README.md).
 
 The first Grok review required corrections for phase status, ambiguity handling, mixed-Licensor
 export, signed-key enforcement, security tests, hidden rows, and related medium findings. The
 second review then found a stale prepare-dialog screenshot and three low-risk hardening gaps.
-The screenshot now starts from an empty set on Winnie the Pooh / 6,887 files. Both preparation
+The screenshot now starts from an empty set on DY/WP / 6,887 files. Both preparation
 and export enforce membership in the signed 51-key set, parent-proof text renders only for an
 equal Licensor parent, and starting a pending set immediately locks rows from other Licensors.
 All corrections are implemented and locally verified. The final Grok follow-up returned PASS with
@@ -1091,7 +1091,7 @@ create a PSG-5 migration, branch, or preview change**. `git fetch --all`, `git b
 Only `batch-01-exact-existing` (51 `exact_existing`, same-parent decisions / 44,331 active files,
 SHA-256 `f59118aa0eac1772473ec21b427b6b79ad923c16328d5e8318015fd53a46643e`) is approved. Batch 02,
 canonical creates, the 6,961-row `currently-tagged-at-risk.csv` removals, ambiguous rows
-(including `the lion king`), deferred rows, CHEERS/THE EXORCIST (routed to ColdLion Phase 5), and
+(including `the property 54c265cf-f3fd-41e6-bba9-8d486ceaee09`), deferred rows, VM/CHR/WB/EX (routed to ColdLion Phase 5), and
 all eight hard-coded `LICENSOR_ALIASES` remain unapproved/unresolved. None of these were
 activated, written, or perturbed this session.
 
@@ -1329,8 +1329,8 @@ SHA-256 `f59118aa0eac1772473ec21b427b6b79ad923c16328d5e8318015fd53a46643e` — i
 
 **Still NOT approved and NOT activated:** Batch 02 (`non_property`), canonical creates, the
 **6,961-row `currently-tagged-at-risk.csv` removals** (evidence only — `batch-06` is explicitly
-non-approvable), all `ambiguous` rows **including `the lion king`** (521 files, locked),
-all `deferred` rows, and `CHEERS` / `THE EXORCIST` (routed to the ColdLion Phase 5 gate, which
+non-approvable), all `ambiguous` rows **including `the property 54c265cf-f3fd-41e6-bba9-8d486ceaee09`** (521 files, locked),
+all `deferred` rows, and `VM/CHR` / `WB/EX` (routed to the ColdLion Phase 5 gate, which
 still has zero approved creates). Nothing in this session activated, wrote, or perturbed any of
 these.
 

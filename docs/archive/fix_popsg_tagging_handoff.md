@@ -236,8 +236,7 @@ Already on `origin/main` (`f196613`…`590809a`). **Verify:** `git log origin/ma
 Railway didn't rebuild.
 
 ### 6.3 — Property matching / reconciliation (MEDIUM — the big remaining gap)
-Property is ~75% unmatched. Top unmatched values (DY/MM, DY/PN, DC, Harry
-Potter, DY/LS, WB/LT, Sonic…) are mostly **real properties missing from
+Property is ~75% unmatched. Top unmatched values (DY/MM, DY/PN, DC, WB/HP, DY/LS, WB/LT, Sonic…) are mostly **real properties missing from
 `core.property`** (256 rows), NOT nicknames — so aliases alone won't fix it. Options
 discussed with the user (decision NOT finalized — he dismissed the scope question):
 either (a) build the Settings **reconciliation GUI** (per unmatched value: alias to

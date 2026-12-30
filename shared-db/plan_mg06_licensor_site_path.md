@@ -9,7 +9,7 @@ read-when: executing the MG06 licensor-site path store (issues 2541/6150)
 
 Handoff: [HANDOFF.d/2026-12-06T1955Z-edge-dev3-claude-mg06-6208-tail.md](HANDOFF.d/2026-12-06T1955Z-edge-dev3-claude-mg06-6208-tail.md)
 
-Supporting docs: [Albert's MG06 sheet vs the handoff](docs/mg06-sheet-vs-handoff-2026-11-12.md) | [Ilona confirmation email draft](docs/mg06-ilona-confirmation-email-draft-2026-11-12.md) | [OPA product lines and Minnie findings](docs/opa-product-lines-minnie-styleguide.md)
+Supporting docs: [Albert's MG06 sheet vs the handoff](docs/mg06-sheet-vs-handoff-2026-11-12.md) | [Ilona confirmation email draft](docs/mg06-ilona-confirmation-email-draft-2026-11-12.md) | [OPA product lines and DY/ME findings](docs/opa-product-lines-dyme-styleguide.md)
 
 ## STATUS (read first — do not re-plan)
 
@@ -22,7 +22,7 @@ Supporting docs: [Albert's MG06 sheet vs the handoff](docs/mg06-sheet-vs-handoff
 | 4 | SQL contract tests | ⬜ open | — |
 | 5 | Land through shared-db pipeline (preview → production) | ⬜ open | — |
 | 6 | Populate with the values found 2026-11-11 | ⬜ open | — |
-| 7 | Capture Range/Packaging/Line Sheet property lists | ✅ done 2026-11-12 | docs/opa-product-lines-minnie-styleguide.md |
+| 7 | Capture Range/Packaging/Line Sheet property lists | ✅ done 2026-11-12 | docs/opa-product-lines-dyme-styleguide.md |
 | 8 | Add brand (Disney/Lucas) to site path; Style Guide stays optional, chosen from design file | ⬜ open | same doc §c |
 
 **Fresh session starts at step 0 (check it is done), then step 1.**
@@ -37,7 +37,7 @@ OPA site, `https://opa.disney.com`) automatically, so licensing staff stop copy-
 On those forms a person picks a **property**, then ticks **characters** inside it. Our item
 field for property is ColdLion **MG06** ("merch group 06" = Property, in the licensed
 divisions). MG06 names must stay short for people (owner ruling 2026-11-11: display
-"Mickey Mouse", not "Mickey Mouse Family > Mickey Mouse"). So the system needs a hidden
+"DY/MM", not "DY/MM family (OPA 372) > DY/MM"). So the system needs a hidden
 record, per MG06 value, of **exactly where the AI clicks on each licensor site**.
 
 Done means: for any active MG06 value, a program can ask "for licensor X, which site
@@ -52,26 +52,26 @@ used by DesignFlow, POP DAM and other POP apps. No app runs from it. Migrations 
 Load the `shared-db-change` skill before any structural work.
 
 ### 3. Trigger
-2026-11-11: licensing (Ilona) asked for MG06 values "Mickey Mouse standalone, Minnie Mouse
-standalone, Mickey with other characters". Investigation showed Disney OPA's real structure:
-- OPA property **"Mickey Mouse Family"** contains characters Mickey Mouse, Minnie Mouse,
+2026-11-11: licensing (Ilona) asked for MG06 values "DY/MM standalone, DY/ME
+standalone, DY/MM with other characters". Investigation showed Disney OPA's real structure:
+- OPA property **"DY/MM family (OPA 372)"** contains characters DY/MM, DY/ME,
   Pluto, Big Bad Pete, Clarabelle Cow, Horace Horsecollar, Morty, Ferdie, Morty & Ferdy,
   Chief O`Hara.
-- OPA property **"Mickey Mouse"** is NOT the classic character; it holds old art programs
-  (Mickey's 60th, Tuff Mickey, Mickey & Donald Show…).
-- OPA **"Minnie"** holds Minnie & Me, Totally Minnie, Totally Minnie With Friends.
-- OPA **"Standard Characters"** = Mickey with Donald, Goofy etc. (Donald Duck Family is
+- OPA property **"property 9d21dead-7f6f-4ba2-abd1-b49c9adfe84f"** is NOT the classic character; it holds old art programs
+  (DY/MM's 60th, Tuff DY/MM, DY/MM & Donald Show…).
+- OPA **"property d0cffef7-0ad9-4c86-9773-29472b5a393d"** holds DY/ME, Totally DY/ME, Totally DY/ME With Friends.
+- OPA **"DY/MMF (OPA 361)"** = DY/MM with Donald, property fb4b52e0-c6d9-4c16-bbb9-99a1fd38b9e0 etc. (property a0bafe59-024a-464d-b4de-09eddeb6da26 is
   not on our Home contract list.)
-So MG06 "MICKEY MOUSE" (Mickey alone) must map to path `Mickey Mouse Family > Mickey Mouse`.
-- Owner ruling 2026-11-12: Mickey plus anyone else (Minnie, Pluto, Goofy, …) is
-  submitted as **"Standard Characters"**, never under any character inside
-  "Mickey Mouse Family" — even though Minnie and Pluto are listed there.
+So MG06 "DY/MM" (DY/MM alone) must map to path `DY/MM family (OPA 372) > DY/MM`.
+- Owner ruling 2026-11-12: DY/MM plus anyone else (DY/ME, Pluto, property fb4b52e0-c6d9-4c16-bbb9-99a1fd38b9e0, …) is
+  submitted as **"DY/MMF (OPA 361)"**, never under any character inside
+  "DY/MM family (OPA 372)" — even though DY/ME and Pluto are listed there.
 - Owner ruling 2026-11-16 (docs/owner-rulings-part-4.md §6.43), verbatim:
-  "2026-11-16 (Mickey/Minnie): MM = Mickey alone ("Mickey Mouse"); new code ME = Minnie
-  alone ("Minnie & Me"; avoid letters I/L; MN is Minions); MMF renamed "Mickey Group" in
-  ColdLion and its licensor-site value is OPA "Standard Characters"."
-  So path rows: `MM` → Mickey Mouse Family > Mickey Mouse; `ME` → Minnie > Minnie & Me;
-  `MMF` ("Mickey Group") → Standard Characters.
+  "2026-11-16 (DY/MM and DY/ME): MM = DY/MM alone ("DY/MM"); new code ME = DY/ME
+  alone ("DY/ME"; avoid letters I/L; MN is NB/MN); MMF renamed "DY/MMF" in
+  ColdLion and its licensor-site value is OPA "DY/MMF (OPA 361)"."
+  So path rows: `MM` → DY/MM family (OPA 372) > DY/MM; `ME` → property d0cffef7-0ad9-4c86-9773-29472b5a393d > DY/ME;
+  `MMF` ("DY/MMF") → DY/MMF (OPA 361).
 
 ### 4. Scope
 In: one table + one read function + tests + loading the path rows.
@@ -85,8 +85,8 @@ than what the data covers.
 ### 5. Current state
 - ColdLion MG06 copy: `core."merchGroup"` (`"mgTypeCode"='06'`, columns `mg_code`,
   `"ItemNoCode"`, `mg_desc`, `is_active`, `"divisionCode_fk"`). Note `mg_code` and
-  `"ItemNoCode"` differ for some rows (BACK TO THE FUTURE: mg_code `BTF`, ItemNoCode `BF`).
-- Canonical properties: `core.property` (e.g. code `MM`, name `MICKEY MOUSE`).
+  `"ItemNoCode"` differ for some rows (NB/BTF: mg_code `BTF`, ItemNoCode `BF`).
+- Canonical properties: `core.property` (e.g. code `MM`, name `DY/MM`).
 - Scraped OPA vocab: `plm.opa_property` (licensed_property_id, property_name) and
   `plm.opa_property_character` (property → character, with OPA ids).
 - Other licensors' scraped vocab: `plm.wb_property`, `plm.nbcu_property`,
@@ -96,13 +96,13 @@ than what the data covers.
 
 ### 6. Key findings
 - MG06 alone cannot pick checkboxes; the path must include the character level where the
-  MG06 value means a character (Mickey, Minnie).
-- Store OPA **ids** as well as names: names can repeat across levels ("Mickey Mouse" is
+  MG06 value means a character (DY/MM, DY/ME).
+- Store OPA **ids** as well as names: names can repeat across levels ("DY/MM" is
   both a property and a character).
 
 ### 7. Rejected approaches
-- Long MG06 names like "Mickey Mouse Family > Mickey Mouse" — rejected by owner (too wordy).
-- Relying only on DesignFlow's per-style character field — rejected for Mickey/Minnie:
+- Long MG06 names like "DY/MM family (OPA 372) > DY/MM" — rejected by owner (too wordy).
+- Relying only on DesignFlow's per-style character field — rejected for DY/MM and DY/ME:
   Ilona wants standalone values, and the MG06 must be enough to submit.
 - Putting the path in `core.property.metadata` JSON — rejected: untyped, no per-licensor
   or multi-row support, untestable.
@@ -130,12 +130,12 @@ ordinal int not null default 1, source_evidence text not null, is_current boolea
 null default true, created_at, updated_at)`; unique on (property_id, licensor_site,
 site_property_name, coalesce(site_character_name,'')). RLS on; read for authenticated,
 write only for service role. Behaviour: one MG06 value can have several rows (e.g.
-Standard Characters).
+DY/MMF (OPA 361)).
 Done when: migration applies on a clean preview and `\d` shows the table + RLS.
 
 **Step 3 — function** `api.mg06_site_path(p_property_id uuid, p_licensor_site text)`
 returns rows (site_property_name, site_property_id, site_character_name,
-site_character_id) where is_current. Done when: it returns the Mickey row after step 6.
+site_character_id) where is_current. Done when: it returns the DY/MM row after step 6.
 
 **Step 4 — tests** `supabase/tests/property_site_path.sql`: (a) insert + read back;
 (b) duplicate path rejected; (c) anon cannot read; (d) authenticated cannot write;
@@ -156,9 +156,9 @@ promotion (never a manual production command).
 `shared-db-change`. Values found 2026-11-11 (Disney OPA, Home line):
 | MG06 display | Site property | Site character |
 |---|---|---|
-| MICKEY MOUSE | Mickey Mouse Family | Mickey Mouse |
-| Minnie Mouse (new) | Minnie | Minnie & Me |
-| Standard Characters (new) | Standard Characters | Standard Characters |
+| DY/MM | DY/MM family (OPA 372) | DY/MM |
+| DY/ME (new) | property d0cffef7-0ad9-4c86-9773-29472b5a393d | DY/ME |
+| DY/MMF (OPA 361) (new) | DY/MMF (OPA 361) | DY/MMF (OPA 361) |
 Plus, for every other MG06 value the corrected list (step 0) keeps, one row with the
 exact site property name and no character (characters come from the style). Look up each
 OPA id in `plm.opa_property` / `plm.opa_property_character`. Done when every active
@@ -181,8 +181,8 @@ owner's Chrome session on edge-dev3; never enter credentials.
 Done: steps 1–6 merged, CI green, production promoted, count query shows full coverage,
 STATUS updated with evidence, handoff updated.
 Risks: OPA renames a property → path stale (mitigate: nightly compare with
-`plm.opa_property`, follow-up). Minnie path "Minnie & Me" confirmed 2026-11-12: 406/406 past
-OPA Minnie picks (docs/opa-product-lines-minnie-styleguide.md).
+`plm.opa_property`, follow-up). DY/ME path "DY/ME" confirmed 2026-11-12: 406/406 past
+OPA DY/ME picks (docs/opa-product-lines-dyme-styleguide.md).
 
 ### Self-audit (2026-11-11)
 1. Fresh session could execute without asking? Yes — goal §1, objects §5, steps §9.

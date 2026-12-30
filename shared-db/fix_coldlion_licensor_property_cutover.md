@@ -132,11 +132,11 @@ Today:
   22 ColdLion licensors and 258 ColdLion properties. After the merged PopSG
   manual backfill, Phase 1 production verification found 26 canonical licensors
   and 256 canonical properties. Counts are dated evidence, never hard-coded guards.
-- ColdLion still returns lapsed licenses such as NASA, ZAG, and FRIDA KAHLO with no inactive
+- ColdLion still returns lapsed licenses such as NASA, ZAG, and FR/FK with no inactive
   marker.
 - ColdLion does not transmit property→licensor parent edges.
 - `FR` is a known collision: it is a DesignFlow/Supabase licensor for FRIENDS TV, while the
-  ColdLion licensed-division data contains `FR` as a property code for “1ST ORDER TROOPER.”
+  ColdLion licensed-division data contains `FR` as a property code for “SW/FR.”
 
 The desired change is therefore not “replace `core.*` with ColdLion.” It is:
 
@@ -195,7 +195,7 @@ The first implementation PR must record a dated baseline under
 - all current ColdLion and DesignFlow source references;
 - all parent edges;
 - all unmatched and ambiguous records;
-- the current disposition of NASA, ZAG, FRIDA KAHLO, and FRIENDS TV;
+- the current disposition of NASA, ZAG, FR/FK, and FRIENDS TV;
 - every database object and application query depending on `core.licensor`,
   `core.property`, `plm.licensor_import`, or `plm.property_import`.
 
@@ -224,7 +224,7 @@ AGENTS.md §6 checks first and serialize the work.
 3. **No automatic deletion or inactivation.** Absence from a ColdLion pull creates drift or
    review work; it never deletes or inactivates a canonical row.
 4. **No automatic activation.** Presence in ColdLion does not activate a canonical row.
-   This prevents resurrection of NASA, ZAG, FRIDA KAHLO, or any other lapsed license.
+   This prevents resurrection of NASA, ZAG, FR/FK, or any other lapsed license.
 5. **Never classify by `mgTypeCode` alone.** Resolve
    `(companyCode, divisionCode, mgTypeCode) → mgTypeDesc` from
    `/merchGroupHeaders`, and accept only explicitly recognized licensed-division meanings.
@@ -651,13 +651,13 @@ Before any canonical linking:
   business decision says otherwise;
 - every property retains an existing valid parent or has an approved parent decision;
 - the ledger explains the apparent count differences, including manually curated PopSG rows;
-- the four named cases—NASA, ZAG, FRIDA KAHLO, FRIENDS TV—have explicit dispositions.
+- the four named cases—NASA, ZAG, FR/FK, FRIENDS TV—have explicit dispositions.
 
 ---
 
 ## 8. Named high-risk cases
 
-### 8.1 NASA, ZAG, and FRIDA KAHLO
+### 8.1 NASA, ZAG, and FR/FK
 
 These appear active-looking in ColdLion because the API has no lifecycle flag.
 
@@ -687,7 +687,7 @@ Known facts:
 - `core.licensor` has `FR = FRIENDS TV`, with a property relationship, sourced through
   DesignFlow.
 - ColdLion has no corresponding `FR` licensor in the licensed divisions measured.
-- ColdLion uses `FR` as a property code for “1ST ORDER TROOPER.”
+- ColdLion uses `FR` as a property code for “SW/FR.”
 
 Automatic behavior:
 
@@ -961,7 +961,7 @@ agree). 570-row ruling ledger = 100% coverage (560 ColdLion source + 10 canonica
 canonical UUIDs matched + 10 canonical-only = 26 licensors + 256 properties) with zero unexplained
 ambiguity (no code/name collisions). Typed dispositions: 542 `auto_link_eligible` (exact
 code+name agree, same entity), 2 `nasa_name_only_pending` (NASA → `X-NASA`, alias/rename
-candidate), 2 `frida_kahlo_cross_entity_quarantine` (FK licensor; canonical FK is a property),
+candidate), 2 `frfk_cross_entity_quarantine` (FK licensor; canonical FK is a property),
 2 `zag_coldlion_only_lapsed`, 12 `coldlion_only_new_candidate`, 9 `canonical_only_preserve`, 1
 `friends_tv_curated_only`. Every non-automatic decision (`pending_human`) names Albert Hazan as
 owner; none is approved. Immutability corroborated (all 14 baseline checks pass).
@@ -1170,7 +1170,7 @@ All items must be true:
 - [ ] Preview migration and importer tests pass.
 - [ ] Reconciliation covers 100% of records.
 - [ ] No unresolved ambiguous/entity-type matches.
-- [ ] NASA, ZAG, FRIDA KAHLO, and FRIENDS TV have recorded dispositions.
+- [ ] NASA, ZAG, FR/FK, and FRIENDS TV have recorded dispositions.
 - [ ] Canonical UUID preservation is proven.
 - [ ] Canonical status preservation is proven.
 - [ ] Property parent-edge preservation is proven.
@@ -1321,7 +1321,7 @@ This is deliberately separate from implementation.
 6. Run the identical full snapshot again. Prove idempotency: no duplicates,
    stable source hashes/links, expected last-seen changes only, and no canonical
    changes.
-7. Categorize every ColdLion and canonical row; inspect NASA, ZAG, FRIDA KAHLO,
+7. Categorize every ColdLion and canonical row; inspect NASA, ZAG, FR/FK,
    FRIENDS TV/`FR`, collisions, canonical-only, ColdLion-only, and inactive cases.
 8. Compare with a trustworthy dated DesignFlow snapshot. If DesignFlow is
    unavailable/stale, record that explicitly and do not start the parallel-run clock.
@@ -1361,7 +1361,7 @@ Per-phase cold-start contracts:
   an updated DB Data Admin rollback fixture, and a trustworthy DesignFlow baseline.
   Deliver: a row-level ruling ledger for every source/canonical row, named-case
   dispositions, alias/rename decisions, parent evidence, and zero unexplained
-  ambiguity. The starting exception ledger must include the freshly measured FRIDA KAHLO
+  ambiguity. The starting exception ledger must include the freshly measured FR/FK
   Licensor-to-canonical-Property code collision, not only NASA, ZAG, and FRIENDS TV. No
   canonical link/create is allowed. Exit: 100% categorized,
   human owners named for every non-automatic decision, and Phase 4's exact
@@ -1377,14 +1377,14 @@ Per-phase cold-start contracts:
   (`approved_mappings = []`, hash `d41d8cd98f00b204e9800998ecf8427e`); `phase4-proposed-auto-mapping.csv`
   (542 exact-compatible rows → 271 distinct canonical UUIDs, **proposed** not approved, hash
   `1230f5a12d0f2a3029f1d3df17fc5b5f`); `phase4-pending-link-mapping.csv` (2 NASA → `X-NASA`, hash
-  `2edf77b7ddd8d0405f93d020003b9540`, owner Albert). The FRIDA KAHLO licensor (×2), ZAG (×2), 12
+  `2edf77b7ddd8d0405f93d020003b9540`, owner Albert). The FR/FK licensor (×2), ZAG (×2), 12
   ColdLion-only properties, and 10 canonical-only UUIDs (incl. FRIENDS TV) are NOT in any link
   mapping. Fully reproducible locally with `node tools/generate-coldlion-licensor-property-phase3-report.mjs`
   + `node --test tools/coldlion-licensor-property-phase3.test.mjs`.
 - **Phase 4 — approved linking: COMPLETE on preview (2026-07-26).** The pinned 542-row input
   produced 542 deterministic ColdLion source refs and 542 typed mirror links; two identical
   reruns were 0 inserted / 0 updated / 542 unchanged. Canonical counts, UUIDs, statuses, and
-  parents stayed unchanged; rollback was rehearsed. NASA, FRIDA KAHLO Licensor, ZAG,
+  parents stayed unchanged; rollback was rehearsed. NASA, FR/FK Licensor, ZAG,
   ColdLion-only, canonical-only, and FRIENDS TV were excluded. Evidence:
   `docs/verification/coldlion-licensor-property-phase4-20260725/`.
 - **Phase 5 — approved new records: NOT NEEDED / BLOCKED (2026-07-26).** Zero canonical creates
@@ -1393,9 +1393,9 @@ Per-phase cold-start contracts:
   Deliver: conservative canonical creation plus source refs and audit evidence.
   Exit: every new row traces to approval, no unresolved parent/status, all app
   visibility reviewed, and recovery defaults to inactive/unexposed—not delete.
-  **Phase 5 candidate set (from Phase 3 Tier C/D/E):** ZAG licensor (`ZG`), FRIDA KAHLO licensor
-  (`FK`, lapsed), and the 12 ColdLion-only properties (each in CW001+SP001: `55` Shrek 5, `75`
-  Peanuts 75th, `CHR` Cheers, `EX` The Exorcist, `LB` The Lost Boys, `SGT` Supergirl Theatrical
+  **Phase 5 candidate set (from Phase 3 Tier C/D/E):** ZAG licensor (`ZG`), FR/FK licensor
+  (`FK`, lapsed), and the 12 ColdLion-only properties (each in CW001+SP001: `55` NB/55, `75`
+  Peanuts 75th, `CHR` VM/CHR, `EX` WB/EX, `LB` The WB/LB, `SGT` WB/SGT Theatrical
   2026). Each property requires an approved `licensor_id` parent before any app visibility. If Albert
   approves none, Phase 5 is explicitly **not needed**. NASA needs no create (canonical `X-NASA`
   already exists; it is a Phase 4 link).
