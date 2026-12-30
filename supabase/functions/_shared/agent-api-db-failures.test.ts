@@ -301,9 +301,10 @@ describe("requests and settings", () => {
   });
 
   it("a style guide crawl is not claimed without its folders", async () => {
-    const db = database(config("STYLE_GUIDE_CRAWL_REQUEST", { status: "pending" })).fail("select", "admin_config", "STYLE_GUIDE_SCAN_ROOTS");
+    const request = { id: "crawl-1", kind: "STYLE_GUIDE_CRAWL", status: "taken", taken_by: "agent-1", tries: 1, progress: null };
+    const db = database({ agent_requests: [request] }).fail("select", "admin_config", "STYLE_GUIDE_SCAN_ROOTS");
     expect((await call("claim-style-guide-crawl")).status).toBe(500);
-    expect(db.config("STYLE_GUIDE_CRAWL_REQUEST")).toEqual({ status: "pending" });
+    expect(db.rows("agent_requests")).toEqual([request]);
     expect(db.rows("style_guide_crawl_runs")).toEqual([]);
   });
 });
@@ -359,7 +360,6 @@ describe("heartbeat", () => {
 
   it.each(
     [
-      ["SCAN_REQUEST", "bridge", { status: "pending", request_id: "scan-1" }, "update", "force_scan"],
       ["BLANK_THUMB_CLEANUP_REQUEST", "bridge", { status: "scanning", batch: [{ id: "a" }] }, "upsert", "trigger_blank_thumb_cleanup"],
       ["AGENT_UPDATE_REQUEST", "bridge", { action: "check", requested_at: new Date().toISOString() }, "delete", "check_update"],
     ] as const,
@@ -452,11 +452,11 @@ describe("scan-progress", () => {
   });
 
   it("asks for the final report again when the scan request could not be closed", async () => {
-    const db = start().fail("update", "admin_config", "SCAN_REQUEST");
+    const db = start().fail("rpc", "finish_agent_request");
     expect((await call("scan-progress", { session_id: "scan-1", status: "completed" })).status).toBe(500);
     db.recover();
     expect((await call("scan-progress", { session_id: "scan-1", status: "completed" })).status).toBe(200);
-    expect(db.config("SCAN_REQUEST")?.status).toBe("completed");
+    expect(db.rows("agent_requests")[0]).toMatchObject({ status: "done", result: { status: "completed" } });
   });
 
   it("does not replace the scan history when it could not be read", async () => {
@@ -467,7 +467,7 @@ describe("scan-progress", () => {
   });
 
   function start() {
-    const db = database(config("SCAN_REQUEST", { status: "claimed", request_id: "scan-1" }));
+    const db = database({ agent_requests: [{ id: "scan-1", kind: "SCAN", status: "taken", taken_by: "agent-1", tries: 1 }] });
     db.rpcs.agent_registrations_apply_metadata = () => ({});
     return db;
   }

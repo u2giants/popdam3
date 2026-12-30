@@ -18,10 +18,12 @@ const AGENT_TYPES: Record<string, string[]> = {
   TIFF_SCAN: ["windows-render"],
   TIFF_REINSPECT: ["windows-render"],
   AI_SENTINEL_SCAN: ["bridge"],
+  STYLE_GUIDE_CRAWL: ["bridge"],
+  SCAN: ["bridge"],
   SIBLING_SCAN: ["bridge"],
 };
 /** Kinds that allow one open request at a time. */
-const SINGLE_OPEN = ["COMPAT_AUDIT", "COMPAT_AUDIT_PREVIEW", "HYGIENE_SCAN", "TIFF_SCAN", "TIFF_REINSPECT", "AI_SENTINEL_SCAN"];
+const SINGLE_OPEN = ["COMPAT_AUDIT", "COMPAT_AUDIT_PREVIEW", "HYGIENE_SCAN", "TIFF_SCAN", "TIFF_REINSPECT", "AI_SENTINEL_SCAN", "STYLE_GUIDE_CRAWL", "SCAN"];
 const LEASE_MS = 600_000;
 const MAX_TRIES = 3;
 

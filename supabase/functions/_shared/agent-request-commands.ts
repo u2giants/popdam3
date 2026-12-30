@@ -11,6 +11,8 @@ export interface CheckIn {
   agentId: string;
   /** Kinds this agent may take only when the request names its type. */
   onlyIfNamed: string[];
+  /** Kinds this agent cannot start now. They wait. */
+  notNow: string[];
   mountRoot: string;
   scanRoots: string[];
 }
@@ -22,6 +24,9 @@ const COMMANDS: Record<string, (request: AgentRequest, checkIn: CheckIn) => Comm
   PATH_TEST: ({ id }, { mountRoot, scanRoots }) => ({
     test_paths: { request_id: id, container_mount_root: mountRoot, scan_roots: scanRoots },
   }),
+  SCAN: ({ id }) => ({ force_scan: true, scan_session_id: id }),
+  // The bridge then asks for the crawl itself (claim-style-guide-crawl).
+  STYLE_GUIDE_CRAWL: () => ({ trigger_style_guide_crawl: true }),
   COMPAT_AUDIT: () => ({ audit_compat_thumbnails: true }),
   COMPAT_AUDIT_PREVIEW: () => ({ audit_compat_preview: true }),
   AI_SENTINEL_SCAN: ({ payload }) => ({ trigger_ai_sentinel_scan: true, ai_sentinel_scan_assets: payload.batch }),
@@ -29,6 +34,6 @@ const COMMANDS: Record<string, (request: AgentRequest, checkIn: CheckIn) => Comm
 
 /** Takes the requests that wait for this agent. Kinds its type may not take are skipped by the database. */
 export async function takeCommands(db: Pick<TypedClient, "from" | "rpc">, checkIn: CheckIn): Promise<Commands> {
-  const taken = await claimFor(db, { id: checkIn.agentId }, Object.keys(COMMANDS), checkIn.onlyIfNamed);
+  const taken = await claimFor(db, { id: checkIn.agentId }, Object.keys(COMMANDS).filter((kind) => !checkIn.notNow.includes(kind)), checkIn.onlyIfNamed);
   return Object.assign({}, ...taken.map((request) => COMMANDS[request.kind](request, checkIn)));
 }

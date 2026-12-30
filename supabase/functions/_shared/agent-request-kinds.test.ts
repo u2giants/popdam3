@@ -296,3 +296,63 @@ it("a sentinel scan goes through all files in batches, and a batch whose agent s
   expect(seen).toHaveLength(count);
   expect((await admin("get-ai-sentinel-status", {})).body.scan_request).toMatchObject({ status: "completed", found: 1, processed: count, total_ai: count });
 });
+
+it("a crawl whose bridge stopped goes on in the same run, and the screens follow it", async () => {
+  const shown = () => state.db.config("STYLE_GUIDE_CRAWL_PROGRESS");
+  const claim = async () => (await agent("agent-1", "claim-style-guide-crawl", {})).body;
+  const { request_id } = (await admin("trigger-style-guide-crawl", {})).body;
+  expect((await admin("trigger-style-guide-crawl", {})).body.request_id).toBe(request_id);
+  expect((await commandsFor("agent-1")).trigger_style_guide_crawl).toBe(true);
+  expect((await commandsFor("agent-1")).trigger_style_guide_crawl).toBe(false);
+  const { run_id } = await claim();
+  expect(shown()).toEqual({ status: "running", request_id });
+  // Reports keep the request with the bridge, however long the crawl takes.
+  for (let i = 0; i < 3; i++) {
+    later(9);
+    await agent("agent-1", "complete-style-guide-crawl", { run_id, files: [], done: false });
+  }
+  expect((await commandsFor("agent-2")).trigger_style_guide_crawl).toBe(false);
+  later(11);
+  expect((await commandsFor("agent-1")).trigger_style_guide_crawl).toBe(true);
+  expect(await claim()).toMatchObject({ run_id, resumed: true });
+  await agent("agent-1", "complete-style-guide-crawl", { run_id, files: [], done: true, total_files: 0, error: "No access" });
+  expect(shown()).toMatchObject({ status: "failed", error: "No access" });
+  expect((await admin("get-style-guide-crawl-status", {})).body.request).toMatchObject({ status: "error", error: "No access", files_found: 0 });
+  // The next crawl is a new run.
+  later(1);
+  await admin("trigger-style-guide-crawl", {});
+  await commandsFor("agent-1");
+  expect((await claim()).run_id).not.toBe(run_id);
+});
+
+it("the nightly crawl, asked for in the settings, goes through the list once", async () => {
+  state.db.rows("admin_config").push({ key: "STYLE_GUIDE_CRAWL_REQUEST", value: { status: "pending" } });
+  expect((await commandsFor("agent-1")).trigger_style_guide_crawl).toBe(true);
+  expect((await commandsFor("agent-2")).trigger_style_guide_crawl).toBe(false);
+  expect(state.db.rows("agent_requests")).toMatchObject([{ kind: "STYLE_GUIDE_CRAWL", status: "taken" }]);
+  expect(state.db.config("STYLE_GUIDE_CRAWL_REQUEST")).toEqual({ status: "moved" });
+});
+
+it("a scan is queued on the screen, wakes the bridge, and ends with its report or with Stop", async () => {
+  state.db.rows("admin_config").push({ key: "SCAN_PROGRESS", value: { status: "idle" } });
+  const last = () => state.db.rows("agent_requests").at(-1);
+  const { request_id } = (await admin("trigger-scan", {})).body;
+  expect(state.db.config("SCAN_PROGRESS")).toEqual({ status: "queued" });
+  expect(state.db.config("SCAN_REQUEST")).toMatchObject({ status: "pending" });
+  expect((await admin("trigger-scan", {})).body.request_id).toBe(request_id);
+  expect(await commandsFor("agent-1")).toMatchObject({ force_scan: true, scan_session_id: request_id });
+  await agent("agent-1", "scan-progress", { session_id: request_id, status: "running" });
+  // A scan the agent started by itself does not touch the request.
+  await agent("agent-1", "scan-progress", { session_id: "own-scan", status: "completed" });
+  expect(last()).toMatchObject({ status: "taken" });
+  await agent("agent-1", "scan-progress", { session_id: request_id, status: "completed_with_errors", counters: { errors: 1 } });
+  expect(last()).toMatchObject({ status: "done", result: { status: "completed_with_errors", counters: { errors: 1 } } });
+
+  await admin("trigger-scan", { agent_id: "agent-2" });
+  expect((await commandsFor("agent-1")).force_scan).toBe(false);
+  await admin("stop-scan", {});
+  expect(last()).toMatchObject({ status: "cancelled" });
+  await admin("trigger-scan", {});
+  await admin("reset-scan-state", {});
+  expect(last()).toMatchObject({ status: "cancelled" });
+});

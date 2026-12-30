@@ -45,7 +45,8 @@ export async function enqueue(
       p_payload: payload as Json,
       p_target_agent_type: (options.agentType ?? null) as string,
       p_target_agent_id: (options.agentId ?? null) as string,
-      p_requested_by: (options.requestedBy ?? null) as string,
+      // "system" is a trusted server, not a person.
+      p_requested_by: (options.requestedBy === "system" ? null : options.requestedBy ?? null) as string,
     }),
     `the ${kind} request`,
   );
@@ -137,9 +138,9 @@ export async function heldBy(
   db: Db,
   agent: { id: string },
   kind: string,
-): Promise<AgentRequest & { progress: Record<string, unknown> | null } | null> {
+): Promise<AgentRequest & { progress: Record<string, unknown> | null; created_at: string } | null> {
   return rowOrThrow(
-    await db.from("agent_requests").select("id, kind, payload, tries, progress")
+    await db.from("agent_requests").select("id, kind, payload, tries, progress, created_at")
       .eq("kind", kind).eq("status", "taken").eq("taken_by", agent.id)
       .order("taken_at", { ascending: false }).limit(1).maybeSingle(),
     `the ${kind} request of the agent`,
@@ -250,7 +251,7 @@ export async function answer(db: Db, agentId: string, id: string, result: Record
   return (await finish(db, { id }, { id: agentId }, { result })).state === "finished";
 }
 
-type WatchedKind = "DIR_BROWSE" | "PATH_TEST";
+type WatchedKind = "SCAN" | "DIR_BROWSE" | "PATH_TEST";
 
 /**
  * Makes the bridge check in now instead of within 30 seconds: it watches this settings
@@ -262,11 +263,42 @@ export async function wakeBridge(db: Db, kind: WatchedKind): Promise<void> {
   if (error) console.error(`[agent-requests] the bridge was not woken for ${kind}:`, error.message);
 }
 
+/** Asks for a scan of the art folders. Returns the open one when there is one already. */
+export async function requestScan(db: Db, options: { agentId?: string; requestedBy?: string } = {}): Promise<string> {
+  const { id, created } = await enqueue(db, "SCAN", {}, options);
+  if (created) {
+    // Screens show "queued" until the scan reports, unless they still show another scan.
+    okOrThrow(
+      await db.from("admin_config").update({ value: { status: "queued" }, updated_at: new Date().toISOString() })
+        .eq("key", "SCAN_PROGRESS").eq("value->>status", "idle"),
+      "the scan progress",
+    );
+    await wakeBridge(db, "SCAN");
+  }
+  return id;
+}
+
+/** The nightly database job asks for a crawl in a settings row. Puts that on the list; repeating it is safe. */
+export async function takeNightlyCrawl(db: Db): Promise<void> {
+  await enqueue(db, "STYLE_GUIDE_CRAWL", {});
+  okOrThrow(
+    await db.from("admin_config").update({ value: { status: "moved" }, updated_at: new Date().toISOString() })
+      .eq("key", "STYLE_GUIDE_CRAWL_REQUEST").eq("value->>status", "pending"),
+    "the nightly crawl",
+  );
+}
+
 /** After an answer: wakes the bridge when another request of this kind waits. */
 export async function wakeForNext(db: Db, kind: WatchedKind): Promise<void> {
   const { data, error } = await db.from("agent_requests").select("id").eq("kind", kind).eq("status", "waiting").limit(1);
   if (error) console.error(`[agent-requests] the next ${kind} was not looked up:`, error.message);
   else if (data.length > 0) await wakeBridge(db, kind);
+}
+
+/** Cancels the request of this kind that is in work, else the next one waiting. False: none is open. */
+export async function cancelCurrent(db: Db, kind: string, reason: string): Promise<boolean> {
+  const request = await current(db, kind);
+  return !!request && !request.finished_at && await cancel(db, request.id, reason);
 }
 
 /** Cancels an open request. False: it had already ended. */

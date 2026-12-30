@@ -10,7 +10,7 @@ import { err, formatPostgrestError, json, optionalString, requireString, service
 import type { Json, TypedClient } from "../typed-client.ts";
 import { redactAdminConfigValues } from "../admin-config-secret.ts";
 import { agentRecordFailure, changeAgentRecord, changeAllAgentRecords } from "../agent-metadata.ts";
-import { asScan, current, enqueue } from "../agent-requests.ts";
+import { asScan, cancelCurrent, current, enqueue, requestScan } from "../agent-requests.ts";
 import { okOrThrow, rowOrThrow } from "../db-result.ts";
 import { generatePairingCode } from "../pairing-code.ts";
 import { shouldFlagWindowsRenderers } from "../agent-update-scope.ts";
@@ -189,7 +189,6 @@ export async function handleTriggerScan(
 ) {
   const targetAgentId = optionalString(body, "agent_id");
   const db = serviceClient();
-  const requestId = crypto.randomUUID();
 
   // Auto-clear force_stop / scan_abort on all agents when user explicitly
   // triggers a scan — the user's intent is unambiguous.
@@ -211,20 +210,7 @@ export async function handleTriggerScan(
     }
   }
 
-  const { error } = await db.from("admin_config").upsert({
-    key: "SCAN_REQUEST",
-    value: {
-      request_id: requestId,
-      status: "pending",
-      requested_at: new Date().toISOString(),
-      requested_by: userId,
-      target_agent_id: targetAgentId,
-    },
-    updated_at: new Date().toISOString(),
-    updated_by: userId,
-  });
-
-  if (error) return err(error.message, 500);
+  const requestId = await requestScan(db, { agentId: targetAgentId ?? undefined, requestedBy: userId });
   return json({ ok: true, request_id: requestId, force_stop_cleared: anyCleared });
 }
 
@@ -264,28 +250,7 @@ export async function handleStopScan(_body: Record<string, unknown>, userId: str
   });
   if (progressErr) return err(progressErr.message, 500);
 
-  // Cancel any pending/claimed request
-  const { data: reqRow, error: reqFetchErr } = await db
-    .from("admin_config")
-    .select("value")
-    .eq("key", "SCAN_REQUEST")
-    .maybeSingle();
-  if (reqFetchErr) return err(reqFetchErr.message, 500);
-
-  if (reqRow) {
-    const reqVal = (reqRow.value as Record<string, unknown>) || {};
-    if (reqVal.status === "pending" || reqVal.status === "claimed") {
-      const { error: reqUpdateErr } = await db
-        .from("admin_config")
-        .update({
-          value: { ...reqVal, status: "canceled", canceled_at: now, canceled_by: userId },
-          updated_at: now,
-          updated_by: actorId,
-        })
-        .eq("key", "SCAN_REQUEST");
-      if (reqUpdateErr) return err(reqUpdateErr.message, 500);
-    }
-  }
+  await cancelCurrent(db, "SCAN", "Stopped by a user.");
 
   return json({ ok: true });
 }
@@ -313,23 +278,7 @@ export async function handleResetScanState() {
   });
   if (progressErr) return err(progressErr.message, 500);
 
-  const { data: reqRow, error: reqFetchErr } = await db
-    .from("admin_config")
-    .select("value")
-    .eq("key", "SCAN_REQUEST")
-    .maybeSingle();
-  if (reqFetchErr) return err(reqFetchErr.message, 500);
-
-  if (reqRow) {
-    const reqVal = (reqRow.value as Record<string, unknown>) || {};
-    if (reqVal.status === "pending" || reqVal.status === "claimed") {
-      const { error: reqUpdateErr } = await db.from("admin_config").update({
-        value: { ...reqVal, status: "canceled", canceled_at: now },
-        updated_at: now,
-      }).eq("key", "SCAN_REQUEST");
-      if (reqUpdateErr) return err(reqUpdateErr.message, 500);
-    }
-  }
+  await cancelCurrent(db, "SCAN", "Reset by a user.");
 
   const { error: checkpointErr } = await db
     .from("admin_config")

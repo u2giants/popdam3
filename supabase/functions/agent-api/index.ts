@@ -69,7 +69,7 @@ import {
 } from "../_shared/hires-backfill.ts";
 import { persistDamRenderCompletion } from "../_shared/dam-render-completion.ts";
 import { okOrThrow, rowOrThrow } from "../_shared/db-result.ts";
-import { answer, claimFor, claimScan, current, enqueue, finish, heldBy, progress, wakeForNext } from "../_shared/agent-requests.ts";
+import { answer, claimFor, claimScan, requestScan, takeNightlyCrawl, current, enqueue, finish, heldBy, progress, wakeForNext } from "../_shared/agent-requests.ts";
 import { takeCommands } from "../_shared/agent-request-commands.ts";
 import { writeWithRetry } from "../_shared/sg-render-completion.ts";
 import { optionalNumber, optionalString, requireCanonicalRelativePath, requireExactString, requireString } from "../_shared/validators.ts";
@@ -288,12 +288,12 @@ const HEARTBEAT_CONFIG_KEYS_BRIDGE = [
   "NAS_CONTAINER_MOUNT_ROOT",
   "NAS_HOST_PATH",
   "SNAPSHOT_RESTORE_REQUEST",
-  "SCAN_REQUEST",
+  "SCAN_PROGRESS",
   "SCAN_ALLOWED_SUBFOLDERS",
   "SCAN_MIN_DATE",
   "INGESTION_RULES",
   "STYLE_GUIDE_SCAN_ROOTS",
-  "STYLE_GUIDE_CRAWL_REQUEST",
+  "STYLE_GUIDE_CRAWL_REQUEST", // written by the nightly database job only
   // The six AI provider keys are NOT admin_config keys: they come only from the
   // central sealed store (core.ai_app_provider_key) — see loadCentralPopdamKeys.
   "OPENAI_ROUTE",
@@ -319,7 +319,7 @@ const HEARTBEAT_CONFIG_KEYS_WINDOWS = [
   "WINDOWS_REPAIR_CODE",
   "PDF_BACKFILL", // windows is now the primary full-library backfill processor
   "POPSG_PDF_BACKFILL", // trigger_popsg_pdf_backfill reads this key; absent = command always false
-  "STYLE_GUIDE_CRAWL_REQUEST", // a crawl finished after the last PopSG PDF run restarts it (#107)
+  "STYLE_GUIDE_CRAWL_PROGRESS", // a crawl finished after the last PopSG PDF run restarts it (#107)
   // The six AI provider keys are NOT admin_config keys: they come only from the
   // central sealed store (core.ai_app_provider_key) — see loadCentralPopdamKeys.
   "OPENAI_ROUTE",
@@ -332,6 +332,17 @@ function getConfigKeysForAgent(agentType: string): string[] {
 
 /** Commands an agent carries out once. The heartbeat that delivers one clears it. */
 const ONE_SHOT_COMMANDS = ["trigger_update", "force_restart", "force_apply_update", "force_stop_jobs"] as const;
+
+/** As often as the fastest screen that polls the scan (Scan Diagnostics). */
+const SCAN_PROGRESS_SAVE_MS = 10_000;
+/** A scan without a report for this long has stopped; the screens call it stale then too. */
+const SCAN_SILENT_MS = 3 * 60_000;
+
+/** False for a missing, unreadable or future time. */
+function savedWithin(savedAt: unknown, ms: number): boolean {
+  const age = Date.now() - Date.parse(String(savedAt));
+  return age >= 0 && age < ms;
+}
 
 async function handleHeartbeat(
   body: Record<string, unknown>,
@@ -508,7 +519,7 @@ async function handleHeartbeat(
 
     // Each finished PopSG crawl can add or change PDFs. Restart a finished extraction once
     // per crawl; the claim call finds the new or changed ones and completes at once if none.
-    if (isPopSgPdfRestartDue(configMap.POPSG_PDF_BACKFILL, configMap.STYLE_GUIDE_CRAWL_REQUEST)) {
+    if (isPopSgPdfRestartDue(configMap.POPSG_PDF_BACKFILL, configMap.STYLE_GUIDE_CRAWL_PROGRESS)) {
       const nowIso = new Date().toISOString();
       const next = {
         ...(configMap.POPSG_PDF_BACKFILL as Record<string, unknown>),
@@ -577,33 +588,15 @@ async function handleHeartbeat(
   const scanAbort = record.scan_abort === true;
   const forceStop = record.force_stop === true;
 
-  // ── Durable scan request from admin_config ──
-  const scanRequest = configMap.SCAN_REQUEST as Record<string, unknown> | undefined;
-  let forceScan = false;
-  let scanSessionId: string | null = null;
-
-  const isPending = scanRequest?.status === "pending";
-  // Also re-trigger if the request was claimed by THIS agent but the scan never started
-  // (e.g. agent restarted after claiming — common after a container rebuild).
-  const isOrphanedClaim = scanRequest?.status === "claimed" && scanRequest?.claimed_by === agentId;
-
-  const startsScan = !!scanRequest &&
-    (isPending || isOrphanedClaim) &&
-    (!scanRequest.target_agent_id ||
-      scanRequest.target_agent_id === agentId) &&
-    !forceStop &&
-    agentType === "bridge";
-
   // ── Clear the commands this response delivers, so they fire once ──
   // Before anything else is claimed: if this fails, nothing was consumed and the next
   // check-in delivers it all. Clear only flags seen above. One set since then stays for
-  // the next check-in, including a Stop that arrives while a scan is being started.
+  // the next check-in.
   const delivered = commandDeferral ? [] : ONE_SHOT_COMMANDS.filter((command) => record[command] === true);
-  const cleared: string[] = startsScan && scanAbort ? [...delivered, "scan_abort"] : delivered;
-  if (cleared.length > 0) {
+  if (delivered.length > 0) {
     const result = await changeAgentRecord(db, "heartbeat", agentId, {
-      set: Object.fromEntries(cleared.map((flag) => [flag, false])),
-      unset: cleared.includes("trigger_update") ? ["update_requested_by", "update_requested_at"] : [],
+      set: Object.fromEntries(delivered.map((flag) => [flag, false])),
+      unset: delivered.includes("trigger_update") ? ["update_requested_by", "update_requested_at"] : [],
     });
     if (result instanceof Response) return result;
   }
@@ -616,35 +609,6 @@ async function handleHeartbeat(
   };
   const claim = async (key: string, value: Record<string, unknown>): Promise<boolean> =>
     saved(key, await db.from("admin_config").upsert({ key, value: value as NonNullable<Json>, updated_at: new Date().toISOString() }));
-
-  if (startsScan) {
-    let claimed = true;
-    if (isPending) {
-      // Claim the pending request
-      const claimedValue = {
-        ...scanRequest,
-        status: "claimed",
-        claimed_by: agentId,
-        claimed_at: new Date().toISOString(),
-      };
-      claimed = saved(
-        "SCAN_REQUEST",
-        await db
-          .from("admin_config")
-          .update({
-            value: claimedValue,
-            updated_at: new Date().toISOString(),
-          })
-          .eq("key", "SCAN_REQUEST"),
-      );
-    }
-    // For orphaned claims: leave status as "claimed" — just re-deliver force_scan command
-
-    if (claimed) {
-      forceScan = true;
-      scanSessionId = scanRequest.request_id as string;
-    }
-  }
 
   // ── Auto-scan config ──
   const autoScanConfig = (configMap.AUTO_SCAN_CONFIG as {
@@ -737,9 +701,15 @@ async function handleHeartbeat(
     const policy = (configMap.WINDOWS_RENDER_POLICY as Record<string, unknown> | null) || null;
     const useBridge = policy?.mode === "fallback_only" || (policy?.require_windows_healthy === true && !windowsHealthy);
     const mayTakeAny = agentType === (useBridge ? "bridge" : "windows-render");
+    // A stopped agent starts no scan, and one that scans already would ignore the command.
+    const scan = configMap.SCAN_PROGRESS as Record<string, unknown> | undefined;
+    const scans = scan?.status === "running" && savedWithin(scan.updated_at, SCAN_SILENT_MS);
+    const nightly = configMap.STYLE_GUIDE_CRAWL_REQUEST as Record<string, unknown> | undefined;
     try {
+      if (nightly?.status === "pending") await takeNightlyCrawl(db);
       listCommands = await takeCommands(db, {
         agentId,
+        notNow: scanAbort || forceStop || scans ? ["SCAN"] : [],
         onlyIfNamed: mayTakeAny ? [] : ["PDF_TEXT_SAMPLE"],
         mountRoot: (configMap.NAS_CONTAINER_MOUNT_ROOT as string) || "",
         scanRoots,
@@ -890,8 +860,8 @@ async function handleHeartbeat(
     },
     ...(commandDeferral ? { command_deferral: commandDeferral } : {}),
     commands: commandDeferral ? {} : {
-      force_scan: forceScan,
-      scan_session_id: scanSessionId,
+      force_scan: false,
+      scan_session_id: null,
       abort_scan: scanAbort || forceStop,
       test_paths: null,
       browse_dir: null,
@@ -903,13 +873,7 @@ async function handleHeartbeat(
       force_apply_update: record.force_apply_update === true,
       force_stop_jobs: record.force_stop_jobs === true,
       repair_pairing_code: (configMap.WINDOWS_REPAIR_CODE as string) || null,
-      trigger_style_guide_crawl: (() => {
-        // Deliver crawl command if a pending request exists and agent is a bridge
-        if (agentType !== "bridge") return false;
-        const crawlReq = configMap.STYLE_GUIDE_CRAWL_REQUEST as Record<string, unknown> | undefined;
-        if (!crawlReq) return false;
-        return crawlReq.status === "pending" || (crawlReq.status === "claimed" && crawlReq.claimed_by === agentId);
-      })(),
+      trigger_style_guide_crawl: false,
       ...listCommands,
       ...blankThumbCleanupCommand,
       // PDF backfill: prefer the Windows render agent (keeps all text-extraction CPU off
@@ -1674,15 +1638,6 @@ async function handleUpdateAsset(body: Record<string, unknown>) {
 
 // ── Route: scan-progress ────────────────────────────────────────────
 
-/** As often as the fastest screen that polls the scan (Scan Diagnostics); screens call it stale after 3 minutes. */
-const SCAN_PROGRESS_SAVE_MS = 10_000;
-
-/** False for a missing, unreadable or future time, so the report is saved. */
-function savedWithin(savedAt: unknown, ms: number): boolean {
-  const age = Date.now() - Date.parse(String(savedAt));
-  return age >= 0 && age < ms;
-}
-
 async function handleScanProgress(body: Record<string, unknown>, agentId: string) {
   const sessionId = requireString(body, "session_id");
   const status = requireString(body, "status");
@@ -1729,15 +1684,19 @@ async function handleScanProgress(body: Record<string, unknown>, agentId: string
   if (skippedDirs && skippedDirs.length > 0) progressValue.skipped_dirs = skippedDirs;
   else if (Array.isArray(prev.skipped_dirs)) progressValue.skipped_dirs = prev.skipped_dirs;
 
-  const { error } = await db.from("admin_config").upsert({
-    key: "SCAN_PROGRESS",
-    value: progressValue as NonNullable<Json>,
-    updated_at: new Date().toISOString(),
-  });
+  const row = { key: "SCAN_PROGRESS", value: progressValue as NonNullable<Json>, updated_at: new Date().toISOString() };
+  const { error } = status === "running" && prev.status === "running"
+    // Only over a running status: the final report may have been saved since it was read above.
+    ? await db.from("admin_config").update(row).eq("key", row.key).eq("value->>status", "running")
+    : await db.from("admin_config").upsert(row);
 
   if (error) return err(error.message, 500);
 
-  // When scan completes or fails, also update SCAN_REQUEST if session matches
+  // A scan the agent started by itself has no request.
+  const held = await heldBy(db, { id: agentId }, "SCAN");
+  const request = held?.id === sessionId ? held : null;
+  if (request && status === "running") await progress(db, request, { id: agentId });
+
   if (TERMINAL_STATUSES.has(status)) {
     // Run history is telemetry: a failure here must not fail the final report.
     try {
@@ -1758,23 +1717,8 @@ async function handleScanProgress(body: Record<string, unknown>, agentId: string
       console.warn("[scan-progress] failed to record scan history", (e as Error).message);
     }
 
-    const reqVal = await readRequest(db, "SCAN_REQUEST");
-    if (reqVal?.request_id === sessionId) {
-      okOrThrow(
-        await db
-          .from("admin_config")
-          .update({
-            value: {
-              ...reqVal,
-              status,
-              completed_at: new Date().toISOString(),
-              ...(scanError ? { error: scanError } : {}),
-            },
-            updated_at: new Date().toISOString(),
-          })
-          .eq("key", "SCAN_REQUEST"),
-        "SCAN_REQUEST",
-      );
+    if (request) {
+      await finish(db, request, { id: agentId }, status === "failed" ? { error: scanError ?? "Scan failed" } : { result: { status, counters: counters ?? {} } });
     }
 
     // Clear stale scan_abort / force_stop flags from agent metadata so future
@@ -2125,27 +2069,12 @@ async function handleCompleteRender(body: Record<string, unknown>) {
 
 async function handleTriggerScan(_body: Record<string, unknown>) {
   const db = serviceClient();
-  const requestId = crypto.randomUUID();
 
   // Clear abort flags on all agents
   const cleared = await changeAllAgentRecords(db, "trigger-scan", { set: { scan_abort: false, force_stop: false } });
   if (cleared) return cleared;
 
-  const { error } = await db.from("admin_config").upsert({
-    key: "SCAN_REQUEST",
-    value: {
-      request_id: requestId,
-      status: "pending",
-      requested_at: new Date().toISOString(),
-      requested_by: "agent-api",
-      target_agent_id: null,
-    },
-    updated_at: new Date().toISOString(),
-    updated_by: "agent-api",
-  });
-
-  if (error) return err(error.message, 500);
-  return json({ ok: true, request_id: requestId });
+  return json({ ok: true, request_id: await requestScan(db) });
 }
 
 // ── Route: get-scan-roots ───────────────────────────────────────────
@@ -2868,18 +2797,26 @@ async function handleReportHygieneFindings(body: Record<string, unknown>, agentI
 
 // ── Route: claim-style-guide-crawl ──────────────────────────────────
 
-async function handleClaimStyleGuideCrawl(_body: Record<string, unknown>, agentId: string) {
+/** What every PopSG user sees of the crawl. The Windows agent's PDF run reads it too. */
+async function saveCrawlProgress(db: TypedClient, value: Record<string, unknown>): Promise<void> {
+  okOrThrow(
+    await db.from("admin_config").upsert({ key: "STYLE_GUIDE_CRAWL_PROGRESS", value: value as NonNullable<Json>, updated_at: new Date().toISOString() }),
+    "the crawl progress",
+  );
+}
+
+/** The check-in mostly took the request already; then this only gives the crawl's folders. */
+async function handleClaimStyleGuideCrawl(agentId: string) {
   const db = serviceClient();
 
-  const req = await readRequest(db, "STYLE_GUIDE_CRAWL_REQUEST");
-  if (!req) return json({ ok: true, run_id: null });
+  let request = await heldBy(db, { id: agentId }, "STYLE_GUIDE_CRAWL");
+  if (!request) {
+    if ((await readRequest(db, "STYLE_GUIDE_CRAWL_REQUEST"))?.status === "pending") await takeNightlyCrawl(db);
+    await claimFor(db, { id: agentId }, ["STYLE_GUIDE_CRAWL"]);
+    request = await heldBy(db, { id: agentId }, "STYLE_GUIDE_CRAWL");
+  }
+  if (!request) return json({ ok: true, run_id: null });
 
-  const isPending = req.status === "pending";
-  const isOrphan = req.status === "claimed" && req.claimed_by === agentId;
-
-  if (!isPending && !isOrphan) return json({ ok: true, run_id: null });
-
-  // Read roots
   const rootsRow = rowOrThrow(
     await db
       .from("admin_config")
@@ -2888,47 +2825,41 @@ async function handleClaimStyleGuideCrawl(_body: Record<string, unknown>, agentI
       .maybeSingle(),
     "the style guide folders",
   );
-
   const roots = (rootsRow?.value as string[]) || [];
 
-  // A bridge restart must resume the already claimed run instead of creating a
-  // competing crawl. Older claims have no run_id and fall through once.
-  if (isOrphan && typeof req.run_id === "string" && req.run_id) {
-    return json({ ok: true, run_id: req.run_id, roots, resumed: true });
-  }
+  // A crawl that stopped halfway goes on in the same run: only one crawl is open at a
+  // time, so a run that began after the request was made belongs to it.
+  const last = rowOrThrow(
+    await db.from("style_guide_crawl_runs").select("id, started_at").eq("status", "running").eq("agent_id", agentId)
+      .order("started_at", { ascending: false }).limit(1).maybeSingle(),
+    "the crawl",
+  );
+  const resumed = !!last?.started_at && Date.parse(last.started_at) >= Date.parse(request.created_at);
+  const run = resumed ? last : rowOrThrow(
+    await db
+      .from("style_guide_crawl_runs")
+      .insert({
+        status: "running",
+        agent_id: agentId,
+        roots_scanned: roots,
+        started_at: new Date().toISOString(),
+      })
+      .select("id")
+      .single(),
+    "the crawl",
+  );
+  if (!run) return err("Could not start the crawl", 500);
 
-  // Claim the request
-  await saveRequest(db, "STYLE_GUIDE_CRAWL_REQUEST", { ...req, status: "claimed", claimed_by: agentId, claimed_at: new Date().toISOString() });
-
-  // Create crawl run
-  const { data: run, error: runErr } = await db
-    .from("style_guide_crawl_runs")
-    .insert({
-      status: "running",
-      agent_id: agentId,
-      roots_scanned: roots,
-      started_at: new Date().toISOString(),
-    })
-    .select("id")
-    .single();
-
-  if (runErr) return err(runErr.message, 500);
-
-  await saveRequest(db, "STYLE_GUIDE_CRAWL_REQUEST", {
-    ...req,
-    status: "claimed",
-    claimed_by: agentId,
-    claimed_at: new Date().toISOString(),
-    run_id: run.id,
-  });
+  await progress(db, request, { id: agentId }, { run_id: run.id });
+  await saveCrawlProgress(db, { status: "running", request_id: request.id });
 
   console.log(`[claim-style-guide-crawl] Agent ${agentId} claimed crawl, run_id=${run.id}`);
-  return json({ ok: true, run_id: run.id, roots });
+  return json({ ok: true, run_id: run.id, roots, ...(resumed ? { resumed } : {}) });
 }
 
 // ── Route: complete-style-guide-crawl ───────────────────────────────
 
-async function handleCompleteStyleGuideCrawl(body: Record<string, unknown>) {
+async function handleCompleteStyleGuideCrawl(body: Record<string, unknown>, agentId: string) {
   const db = serviceClient();
   const runId = body.run_id as string;
   const files = (body.files as Record<string, unknown>[]) || [];
@@ -2939,6 +2870,25 @@ async function handleCompleteStyleGuideCrawl(body: Record<string, unknown>) {
   const finalFileCount = totalFiles ?? 0;
 
   if (!runId) return err("run_id is required");
+
+  // Every report keeps the request with the agent. A run nobody waits for any more has none.
+  const held = await heldBy(db, { id: agentId }, "STYLE_GUIDE_CRAWL");
+  const request = held?.progress?.run_id === runId ? held : null;
+  if (request) await progress(db, request, { id: agentId });
+  /** Ends the request, and shows how the crawl ended. */
+  const endRequest = async (failure?: string) => {
+    if (!request) return;
+    const figures = { files_found: finalFileCount, inaccessible_roots: inaccessibleRoots };
+    if (failure) await progress(db, request, { id: agentId }, { run_id: runId, ...figures });
+    await saveCrawlProgress(db, {
+      status: failure ? "failed" : "completed",
+      request_id: request.id,
+      completed_at: new Date().toISOString(),
+      files_found: finalFileCount,
+      ...(failure ? { error: failure } : {}),
+    });
+    await finish(db, request, { id: agentId }, failure ? { error: failure } : { result: figures });
+  };
 
   // Server-side guard: PopSG only stores files it can render a preview for.
   // Mirrors INGESTABLE_EXTENSIONS in apps/bridge-agent/src/style-guide-crawler.ts
@@ -3066,13 +3016,7 @@ async function handleCompleteStyleGuideCrawl(body: Record<string, unknown>) {
         "the crawl",
       );
 
-      await saveRequest(db, "STYLE_GUIDE_CRAWL_REQUEST", {
-        status: "failed",
-        error: effectiveCrawlError,
-        completed_at: new Date().toISOString(),
-        files_found: finalFileCount,
-        inaccessible_roots: inaccessibleRoots,
-      });
+      await endRequest(effectiveCrawlError);
     } else {
       // Persist the accepted ingest result before asking the database guard to
       // evaluate this run. The guard deliberately reads files_found from the
@@ -3220,13 +3164,7 @@ async function handleCompleteStyleGuideCrawl(body: Record<string, unknown>) {
           "the crawl",
         );
 
-        await saveRequest(db, "STYLE_GUIDE_CRAWL_REQUEST", {
-          status: "failed",
-          error: reconcileFailure,
-          completed_at: new Date().toISOString(),
-          files_found: finalFileCount,
-          inaccessible_roots: inaccessibleRoots,
-        });
+        await endRequest(reconcileFailure ?? "The crawl could not be completed.");
 
         console.log(
           `[complete-style-guide-crawl] Run ${runId} done=${done}, files=${finalFileCount}, error=${reconcileFailure}`,
@@ -3250,12 +3188,7 @@ async function handleCompleteStyleGuideCrawl(body: Record<string, unknown>) {
         return err(`Crawl completion failed: ${completeErr.message}`, 500);
       }
 
-      await saveRequest(db, "STYLE_GUIDE_CRAWL_REQUEST", {
-        status: "completed",
-        completed_at: new Date().toISOString(),
-        files_found: finalFileCount,
-        inaccessible_roots: inaccessibleRoots,
-      });
+      await endRequest();
     }
     console.log(
       `[complete-style-guide-crawl] Run ${runId} done=${done}, files=${finalFileCount}, error=${effectiveCrawlError || "none"}`,
@@ -4643,9 +4576,9 @@ corsServe(async (req: Request) => {
       case "report-hygiene-findings":
         return await handleReportHygieneFindings(body, agentId);
       case "claim-style-guide-crawl":
-        return await handleClaimStyleGuideCrawl(body, agentId);
+        return await handleClaimStyleGuideCrawl(agentId);
       case "complete-style-guide-crawl":
-        return await handleCompleteStyleGuideCrawl(body);
+        return await handleCompleteStyleGuideCrawl(body, agentId);
       case "claim-sg-render":
         return await handleClaimSgRender(body, agentId);
       case "complete-sg-render":

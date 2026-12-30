@@ -81,8 +81,8 @@ Located in `apps/popdam-helper/`. An Electron desktop application (built with el
 
 ### 1. Asset Ingestion
 
-1. Admin triggers a scan from the web UI (Settings → Agents) or the bridge agent receives a `SCAN_REQUEST` from `admin_config`.
-2. `admin-api` writes the command; the bridge agent picks it up on the next heartbeat or via Supabase Realtime.
+1. Admin triggers a scan from the web UI (Settings → Agents) or the bridge agent starts one by itself on its schedule.
+2. `admin-api` adds a `SCAN` request to `agent_requests`; the bridge agent takes it at its next heartbeat. The `SCAN_REQUEST` settings row only wakes the bridge through Supabase Realtime.
 3. Bridge agent walks the NAS filesystem, collects the scan candidates, and calls `check-changed` across the scan before ingesting files. Unchanged rows seed a per-scan `(quick_hash, filename)` identity set; new/changed files are hashed (first/last 64 KB + size). If the same identity is seen more than once in a scan, later copies bypass hash move detection and settle as path-specific asset rows.
 4. For new/changed files, the bridge agent generates a thumbnail (MuPDF for PDF, Sharp for images, queues to Windows Agent for `.ai`), uploads it to DigitalOcean Spaces bucket `popdam` (CDN: `cdn.designflow.app`), and records the `thumbnail_url`.
 5. Bridge agent calls `POST /agent/ingest` on `agent-api` for each processed file, bounded by the agent's thumbnail/ingest concurrency. `agent-api` upserts rows into `assets`, setting `relative_path` (canonical POSIX, no leading slash), `quick_hash`, `modified_at` (filesystem mtime, never server time), `thumbnail_url`, and derived metadata. Hash move detection is used only when the incoming path has no existing row, the candidate is unique by `(quick_hash, filename)`, and the bridge did not mark the file as a duplicate seen in the current scan.
