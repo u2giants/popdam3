@@ -115,9 +115,10 @@ export function RebuildStatusDetail({ state }: { state: { status: string; cursor
         const done = stepIndex === 2
           ? (p.primaries_processed as number) || 0
           : (p.counts_processed as number) || 0;
-        const rate = calcRate(done, stageElapsed);
+        // No number yet: a 0 would read as if no cover had been selected.
+        if (stepIndex === 2 && done === 0) return null;
         const label = stepIndex === 2 ? "Cover images selected" : "Group counts computed";
-        return <ProgressRow label={label} done={done} total={totalGroups} ratePerMin={rate} suffix="groups" />;
+        return <ProgressRow label={label} done={done} total={totalGroups} ratePerMin={null} suffix="groups" />;
       })()}
 
       {stepIndex === 3 && (() => {
@@ -300,7 +301,7 @@ export function StyleGroupsSection({ requestOp }: { requestOp: RequestOpFn }) {
               <TooltipContent side="bottom" className="max-w-[260px] text-center">
                 {rebuildOp.isInterrupted
                   ? "Resume the interrupted rebuild from where it stopped"
-                  : "Puts every file in the group for its folder's SKU. Existing groups are kept; only groups with no files left are removed."}
+                  : "Checks every file and puts it in the group for its folder's SKU. Files in a folder without a recognized SKU stay ungrouped. Existing groups are kept; only groups with no files left are removed."}
               </TooltipContent>
             </Tooltip>
           </TooltipProvider>
@@ -495,7 +496,7 @@ export function StyleGroupsSection({ requestOp }: { requestOp: RequestOpFn }) {
             {/* Sub-stage indicator */}
             {reconcileOp.state.progress && (() => {
               const p = reconcileOp.state.progress;
-              const sub = (p.stage as string) || "counts";
+              const sub = reconcileOp.state.status === "completed" ? "complete" : (p.stage as string) || "counts";
               const totalGroups = (p.total_groups as number) || 0;
               
               // Freeze elapsed for rate calculation at updated_at for terminal states
@@ -539,8 +540,10 @@ export function StyleGroupsSection({ requestOp }: { requestOp: RequestOpFn }) {
                   {/* Primaries progress */}
                   {(sub === "primaries" || sub === "complete") && (() => {
                     const done = (p.primaries_processed as number) || 0;
-                    const rate = calcRate(done, elapsedMs);
-                    return <ProgressRow label="Groups with covers selected" done={done} total={totalGroups > 0 ? totalGroups : null} ratePerMin={rate} suffix="groups" />;
+                    if (done === 0) return null;
+                    // Every group gets its counts first, so that is how many covers there are to select.
+                    const total = sub === "primaries" ? (p.counts_processed as number) || null : null;
+                    return <ProgressRow label="Groups with covers selected" done={done} total={total} ratePerMin={null} suffix="groups" />;
                   })()}
                 </div>
               );

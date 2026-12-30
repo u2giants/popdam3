@@ -321,3 +321,80 @@ test("a failure while adding late-join character links never fails the rebuild",
   assert.equal(result.ok, true);
   assert.equal(result.done, true);
 });
+
+/** A rebuild client whose style_groups reads answer from `createdAt`, the groups that exist. */
+function countingClient(createdAt: string[] | Error, pages: unknown[]) {
+  const fake = fakeRebuildClient({
+    state: { stage: "rebuild_assets", total_assets: 9 },
+    rpc: async () => ({ data: [pages.shift()], error: null }),
+  });
+  const base = fake.client as unknown as { from: (table: string) => unknown; rpc: () => unknown };
+  let reads = 0;
+  const client = {
+    rpc: () => base.rpc(),
+    from: (table: string) => {
+      if (table !== "style_groups") return base.from(table);
+      reads += 1;
+      let since = "";
+      const query = {
+        select: () => query, order: () => query,
+        gt: (_column: string, value: string) => { since = value; return query; },
+        limit: async () => {
+          if (createdAt instanceof Error) return { data: null, count: null, error: { message: createdAt.message } };
+          const found = createdAt.filter((at) => Date.parse(at) > Date.parse(since)).sort().reverse();
+          return { data: found.slice(0, 1).map((created_at) => ({ created_at })), count: found.length, error: null };
+        },
+      };
+      return query;
+    },
+  };
+  return { client: client as unknown as DB, getState: fake.getState, getReads: () => reads };
+}
+const manualRun: OpState = { status: "running", run_id: "manual", cursor: 1 };
+const assignPage = (groups_created: number) => ({ done: false, next_cursor: "a", groups_created, assets_assigned: 0, assets_ungrouped: 0 });
+
+test("a rebuild tells new groups from refreshed ones, and counts each new group once", async () => {
+  const created = ["2020-01-01T00:00:00.000Z"];
+  const { client, getReads } = countingClient(created, [assignPage(0), assignPage(50), assignPage(4), assignPage(6)]);
+  const added = async () => (await handleRebuildStyleGroups(manualRun, client)).groups_added;
+  assert.equal(await added(), 0);
+  assert.equal(getReads(), 0, "nothing written, nothing to ask");
+  assert.equal(await added(), 0, "50 existing groups refreshed");
+  created.push(new Date().toISOString());
+  assert.equal(await added(), 1);
+  assert.equal(await added(), 0, "the same new group is not counted by the next batch");
+});
+
+test("a rebuild goes on when the new groups cannot be counted, and does not guess", async () => {
+  const { client } = countingClient(new Error("statement timeout"), [assignPage(5)]);
+  const { result } = await captureLogs(() => handleRebuildStyleGroups(manualRun, client));
+  assert.equal(result.ok, true);
+  assert.equal(result.groups_created, 5);
+  assert.equal("groups_added" in result, false);
+});
+
+test("the rebuild reports running totals for counts and covers, each under its own step", async () => {
+  const pages = [
+    { next_cursor: "a", processed: 100, sub: "counts", done: false },
+    { next_cursor: "b", processed: 40, sub: "counts_done", done: false },
+    { next_cursor: "c", processed: 25, sub: "primaries", done: false },
+    { next_cursor: "d", processed: 25, sub: "primaries", done: false },
+    { next_cursor: null, processed: 0, sub: "complete", done: true },
+  ];
+  const { client } = fakeRebuildClient({
+    state: { stage: "finalize_stats", total_assets: 9 },
+    rpc: async () => ({ data: [pages.shift()], error: null }),
+  });
+  const seen = [];
+  for (let i = 0; i < 5; i++) {
+    const r = await handleRebuildStyleGroups(manualRun, client);
+    seen.push([r.sub, r.counts_processed, r.primaries_processed, r.finalize_total_groups]);
+  }
+  assert.deepEqual(seen, [
+    ["counts", 100, 0, undefined],
+    ["counts_done", 140, 0, 140],
+    ["primaries", 140, 25, 140],
+    ["primaries", 140, 50, 140],
+    ["complete", 140, 50, 140],
+  ]);
+});
