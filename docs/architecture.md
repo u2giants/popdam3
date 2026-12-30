@@ -97,7 +97,7 @@ Located in `apps/popdam-helper/`. An Electron desktop application (built with el
 ### 3. Sibling Scan
 
 1. Frontend calls `admin-api` route `list-sibling-images` or `ingest-sibling-images`.
-2. Admin-api writes a `sibling_scan_request_*` row to `admin_config`.
+2. Admin-api adds a `SIBLING_SCAN` request to `agent_requests`.
 3. Bridge agent claims the request via `agent-api` route `claim-sibling-scan`, walks the specified folder looking for sibling JPG/PNG/eligible PDF files alongside existing assets, and reports results through `complete-sibling-scan`.
 4. `claimed` is a lease. Admin-api expires stale claimed rows after 10 minutes, and agent-api allows the Bridge Agent to reclaim stale claims. Do not remove this; otherwise a Bridge Agent restart or exception can leave the UI waiting forever for the same folder.
 5. Admin-api handler (`sibling-scan-handlers.ts`) ingests confirmed siblings into `assets`.

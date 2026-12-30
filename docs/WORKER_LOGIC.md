@@ -147,7 +147,6 @@ Files older than `SCAN_MIN_DATE` are skipped, except the sheets `check-changed` 
 ### 3.6 Scan outcome and history (#1117)
 - `completed_with_errors` means at least one real error. Unresolved licensor/property results alone end the scan `completed_with_warnings`.
 - Every finished run is appended to `admin_config.SCAN_HISTORY` (newest first, last 200) with start, finish, duration, status and counters.
-- `complete-sibling-scan` deletes finished `sibling_scan_request_*` rows older than one day.
 
 ---
 

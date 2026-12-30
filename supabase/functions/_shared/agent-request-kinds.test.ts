@@ -272,3 +272,27 @@ it("reads the dates of all asked TIFF files once, in parts, and refuses a second
   expect(await next()).toEqual({ ok: true, jobs: [], done: true });
   expect(state.db.rows("agent_requests")).toMatchObject([{ status: "done", result: { processed_count: 3 } }]);
 });
+
+it("a sentinel scan goes through all files in batches, and a batch whose agent stopped is offered again", async () => {
+  const count = 120;
+  state.db.tables.assets = Array.from({ length: count }, (_, i) => {
+    const id = `ai-${String(i).padStart(3, "0")}`;
+    return { id, filename: `${id}.ai`, relative_path: `art/${id}.ai`, file_type: "ai", is_deleted: false };
+  });
+  state.db.tables.admin_config = [{ key: "BRIDGE_LATEST_BUILD", value: { version: "1.0.0" } }];
+  for (const row of state.db.rows("agent_registrations")) row.metadata = { version_info: { version: "1.0.0" } };
+  expect((await admin("trigger-ai-sentinel-scan", {})).status).toBe(200);
+  const seen: unknown[] = [];
+  const batch = async () => (await commandsFor("agent-1")).ai_sentinel_scan_assets as Json[] | undefined;
+  const first = await batch();
+  expect(first).toHaveLength(50);
+  later(11);
+  for (let files = await batch(); files; files = await batch()) {
+    seen.push(...files.map((file) => file.id));
+    later(1);
+    await agent("agent-1", "complete-ai-sentinel-scan", { results: files.map((file) => ({ asset_id: file.id, is_sentinel: file.id === "ai-007" })) });
+  }
+  expect(new Set(seen).size).toBe(count);
+  expect(seen).toHaveLength(count);
+  expect((await admin("get-ai-sentinel-status", {})).body.scan_request).toMatchObject({ status: "completed", found: 1, processed: count, total_ai: count });
+});

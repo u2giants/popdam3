@@ -59,14 +59,14 @@ describe("a failed read or write is reported", () => {
     ["blank thumbnail status", "select", "admin_config", () => handleGetBlankThumbCleanupStatus()],
     ["blank thumbnail start", "select", "assets", () => handleTriggerBlankThumbCleanup()],
     ["blank thumbnail start, saving", "upsert", "admin_config", () => handleTriggerBlankThumbCleanup()],
-    ["sentinel scan start, saving", "upsert", "admin_config", () => handleTriggerAiSentinelScan({})],
+    ["sentinel scan start, saving", "rpc", "enqueue_agent_request", () => handleTriggerAiSentinelScan({})],
     ["sentinel scan start, bridge", "select", "agent_registrations", () => handleTriggerAiSentinelScan({})],
     ["untagged count", "select", "assets", () => handleCountUntaggedAssets()],
     ["folder list", "select", "agent_requests", () => handleGetDirBrowseResult({})],
     ["item statistics", "select", "product_category_predictions", () => handleErpEnrichmentStats()],
     ["hygiene start", "rpc", "enqueue_agent_request", () => handleTriggerHygieneScan({}, "user-1")],
     ["scan stop", "select", "agent_requests", () => handleCancelScanRequest({ kind: "HYGIENE_SCAN" })],
-    ["folder scan result", "select", "admin_config", () => handleGetSiblingScanByFolder({ folder_path: "folder" })],
+    ["folder scan result", "select", "agent_requests", () => handleGetSiblingScanByFolder({ folder_path: "folder" })],
     ["TIFF clear", "select", "agent_requests", () => handleClearTiffScan()],
   ];
   it.each(cases)("%s", async (_name, op, table, run) => {
@@ -147,7 +147,7 @@ describe("sentinel clean-up", () => {
     }],
   });
 
-  it.each([["upsert", "scanner_ai_ignores"], ["insert", "admin_config"], ["insert", "ai_sentinel_cleanup_log"], ["update", "assets"]] as const)(
+  it.each([["upsert", "scanner_ai_ignores"], ["rpc", "enqueue_agent_request"], ["insert", "ai_sentinel_cleanup_log"], ["update", "assets"]] as const)(
     "finishes on a repeat after a failed %s on %s",
     async (op, table) => {
       const db = database(tables()).fail(op, table);
@@ -224,9 +224,12 @@ it("a sibling picture is reported as linked only when it was saved", async () =>
   const path = "folder/a.jpg";
   const db = database({
     style_groups: [{ id: "group-1", sku: "S", folder_path: "folder" }],
-    admin_config: [{
-      key: "sibling_scan_request_1",
-      value: { folder_path: "folder", status: "completed", images: [{ relative_path: path, filename: "a.jpg" }] },
+    agent_requests: [{
+      kind: "SIBLING_SCAN",
+      payload: { folder_path: "folder" },
+      status: "done",
+      result: { images: [{ relative_path: path, filename: "a.jpg" }] },
+      finished_at: new Date().toISOString(),
     }],
     assets: [{ id: ASSET_ID, relative_path: path }],
   });

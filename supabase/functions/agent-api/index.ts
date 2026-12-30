@@ -8,7 +8,6 @@ const LEASE_DURATION_MINUTES = 5;
 const MAX_RENDER_ATTEMPTS = 5;
 const FAILED_RENDER_JOBS_BEFORE_GIVING_UP = 3;
 const REQUEST_AGE_MS = 5 * 60 * 1000; // 5 minutes
-const SIBLING_SCAN_LEASE_MS = 10 * 60 * 1000; // 10 minutes
 const WINDOWS_OFFLINE_MS = 5 * 60 * 1000; // 5 minutes
 const COUNTER_HISTORY_LIMIT = 60;
 const ADAPTIVE_IDLE_SECONDS = 30;
@@ -70,7 +69,7 @@ import {
 } from "../_shared/hires-backfill.ts";
 import { persistDamRenderCompletion } from "../_shared/dam-render-completion.ts";
 import { okOrThrow, rowOrThrow } from "../_shared/db-result.ts";
-import { answer, claimScan, current, finish, heldBy, progress, wakeForNext } from "../_shared/agent-requests.ts";
+import { answer, claimFor, claimScan, current, enqueue, finish, heldBy, progress, wakeForNext } from "../_shared/agent-requests.ts";
 import { takeCommands } from "../_shared/agent-request-commands.ts";
 import { writeWithRetry } from "../_shared/sg-render-completion.ts";
 import { optionalNumber, optionalString, requireCanonicalRelativePath, requireExactString, requireString } from "../_shared/validators.ts";
@@ -133,7 +132,7 @@ import {
 import { findArtworkCopies, IDENTITY_COLUMNS } from "../_shared/surviving-copy.ts";
 import { handleRetireMissingAssets } from "../_shared/retire-missing-handler.ts";
 import { mergeCompatAuditFlagged } from "../_shared/compat-audit-preview-merge.ts";
-import { appendScanHistory, buildScanHistoryEntry, isExpiredSiblingScanRow, SCAN_HISTORY_KEY, TERMINAL_SCAN_STATUSES } from "../_shared/scan-history.ts";
+import { appendScanHistory, buildScanHistoryEntry, SCAN_HISTORY_KEY, TERMINAL_SCAN_STATUSES } from "../_shared/scan-history.ts";
 import { emitIndexedWriteReceipt } from "../_shared/indexed-write-receipt.ts";
 import { pickWindowsNasPassword } from "../_shared/windows-nas-password.ts";
 import { handleClaimFactoryApprovalForms, handleCompleteFactoryApprovalForm } from "./factory-approval.ts";
@@ -299,7 +298,6 @@ const HEARTBEAT_CONFIG_KEYS_BRIDGE = [
   // central sealed store (core.ai_app_provider_key) — see loadCentralPopdamKeys.
   "OPENAI_ROUTE",
   "PDF_BACKFILL",
-  "AI_SENTINEL_SCAN_REQUEST",
   "BLANK_THUMB_CLEANUP_REQUEST",
 ];
 
@@ -752,25 +750,6 @@ async function handleHeartbeat(
     }
   }
 
-  // ── AI Sentinel Scan claim/dispatch ──
-  let aiSentinelScanCommand: Record<string, unknown> = {};
-  if (agentType === "bridge") {
-    const scanReq = configMap.AI_SENTINEL_SCAN_REQUEST as Record<string, unknown> | undefined;
-    if (scanReq?.status === "scanning") {
-      const nowIso = new Date().toISOString();
-      const assets = (scanReq.batch as unknown[]) ?? [];
-      if (await claim("AI_SENTINEL_SCAN_REQUEST", { ...scanReq, status: "claimed", claimed_by_agent_id: agentId, claimed_at: nowIso })) {
-        aiSentinelScanCommand = { trigger_ai_sentinel_scan: true, ai_sentinel_scan_assets: assets };
-      }
-    } else if (scanReq?.status === "claimed") {
-      // Reset stale claims (agent died mid-batch)
-      const claimedAt = scanReq.claimed_at as string | undefined;
-      if (claimedAt && Date.now() - new Date(claimedAt).getTime() > 10 * 60 * 1000) {
-        await claim("AI_SENTINEL_SCAN_REQUEST", { ...scanReq, status: "scanning", claimed_by_agent_id: null, claimed_at: null });
-      }
-    }
-  }
-
   // ── Blank thumbnail cleanup claim/dispatch ──
   let blankThumbCleanupCommand: Record<string, unknown> = {};
   if (agentType === "bridge") {
@@ -932,7 +911,6 @@ async function handleHeartbeat(
         return crawlReq.status === "pending" || (crawlReq.status === "claimed" && crawlReq.claimed_by === agentId);
       })(),
       ...listCommands,
-      ...aiSentinelScanCommand,
       ...blankThumbCleanupCommand,
       // PDF backfill: prefer the Windows render agent (keeps all text-extraction CPU off
       // the Synology); fall back to the bridge agent only when no healthy Windows agent is
@@ -2777,141 +2755,24 @@ async function handleNotifyBuild(
 }
 
 // ── Route: claim-sibling-scan ────────────────────────────────────────
-// Bridge Agent claims the oldest pending sibling scan request, or reclaims a
-// stale claimed request after its lease expires.
 
-async function handleClaimSiblingScan(_body: Record<string, unknown>, agentId: string) {
-  const db = serviceClient();
-
-  // Fetch all sibling_scan_request_* keys that may be claimable.
-  const { data: rows, error: fetchErr } = await db
-    .from("admin_config")
-    .select("key, value, updated_at")
-    .like("key", "sibling_scan_request_%")
-    // Only open requests. Finished rows are never deleted, so without this
-    // filter the oldest finished rows filled the window and no new request
-    // was ever claimed (dead since 2026-06-09). Newest first: the newest
-    // request is the one a user is watching a spinner for.
-    .in("value->>status", ["pending", "claimed"])
-    .order("updated_at", { ascending: false })
-    .limit(50);
-
-  if (fetchErr) return err(fetchErr.message, 500);
-
-  const pendingRequests: Array<{ key: string; value: Record<string, unknown> }> = [];
-  const now = Date.now();
-  for (const row of rows || []) {
-    const val = row.value as Record<string, unknown>;
-    const claimedAt = typeof val?.claimed_at === "string" ? Date.parse(val.claimed_at) : Date.parse(row.updated_at);
-    const isStaleClaim = val?.status === "claimed" && (!Number.isFinite(claimedAt) || now - claimedAt > SIBLING_SCAN_LEASE_MS);
-    if (val && (val.status === "pending" || isStaleClaim)) {
-      pendingRequests.push({ key: row.key, value: val });
-    }
-  }
-
-  if (pendingRequests.length === 0) {
-    return json({ ok: true, request: null });
-  }
-
-  // Claim the newest one
-  const oldest = pendingRequests[0];
-  const requestId = oldest.key.replace("sibling_scan_request_", "");
-
-  const claimedValue = {
-    ...oldest.value,
-    status: "claimed",
-    claimed_by: agentId,
-    claimed_at: new Date().toISOString(),
-  };
-
-  const { error: claimErr } = await db
-    .from("admin_config")
-    .update({ value: claimedValue, updated_at: new Date().toISOString() })
-    .eq("key", oldest.key);
-
-  if (claimErr) return err(claimErr.message, 500);
-
-  console.log(`[claim-sibling-scan] Agent ${agentId} claimed request ${requestId} for folder ${oldest.value.folder_path}`);
-
-  return json({
-    ok: true,
-    request: {
-      request_id: requestId,
-      folder_path: oldest.value.folder_path,
-      extensions: oldest.value.extensions ?? [".jpg", ".jpeg", ".png"],
-    },
-  });
+async function handleClaimSiblingScan(agentId: string) {
+  const [request] = await claimFor(serviceClient(), { id: agentId }, ["SIBLING_SCAN"]);
+  if (!request) return json({ ok: true, request: null });
+  const { folder_path, extensions } = request.payload;
+  return json({ ok: true, request: { request_id: request.id, folder_path, extensions } });
 }
 
 // ── Route: complete-sibling-scan ────────────────────────────────────
 // Bridge Agent reports completion or failure of a sibling scan.
 
-const SIBLING_SWEEP_DELETE_CHUNK = 50;
-
-async function handleCompleteSiblingScan(body: Record<string, unknown>) {
-  const requestId = requireString(body, "request_id");
-  const status = requireString(body, "status"); // "completed" | "failed"
-  const images = (body.images as Array<Record<string, unknown>>) || [];
-  const errorMessage = optionalString(body, "error_message");
-  const db = serviceClient();
-
-  const configKey = `sibling_scan_request_${requestId}`;
-
-  const oldVal = await readRequest(db, configKey);
-  if (!oldVal) return err("Request not found", 404);
-
-  const newVal = {
-    ...oldVal,
-    status,
-    processed_at: new Date().toISOString(),
-    images: status === "completed" ? images : [],
-    error_message: status === "failed" ? errorMessage : null,
-  };
-
-  const { error: updErr } = await db
-    .from("admin_config")
-    .update({ value: newVal as NonNullable<Json>, updated_at: new Date().toISOString() })
-    .eq("key", configKey);
-
-  if (updErr) return err(updErr.message, 500);
-
-  // Finished requests are only a 10-minute result cache; nothing else removed
-  // them, so they piled up for months (#1117). Sweep old ones here.
-  try {
-    const oldRows = rowOrThrow(
-      await db
-        .from("admin_config")
-        .select("key, value, updated_at")
-        .like("key", "sibling_scan_request_%")
-        .order("updated_at", { ascending: true })
-        .limit(500),
-      "the old scan requests",
-    );
-    const nowMs = Date.now();
-    const expired = (oldRows ?? [])
-      .filter((r: { key: string; value: unknown; updated_at: string }) => r.key !== configKey && isExpiredSiblingScanRow(r.value, r.updated_at, nowMs))
-      .map((r: { key: string }) => r.key);
-    // The key list travels in the request URL: 500 keys overflow it and the
-    // delete fails without throwing, so go in URL-sized groups and check each.
-    let removed = 0;
-    for (let i = 0; i < expired.length; i += SIBLING_SWEEP_DELETE_CHUNK) {
-      const { error: sweepError } = await db
-        .from("admin_config")
-        .delete()
-        .in("key", expired.slice(i, i + SIBLING_SWEEP_DELETE_CHUNK));
-      if (sweepError) {
-        console.warn("[complete-sibling-scan] cleanup chunk failed", sweepError.message);
-        break;
-      }
-      removed += Math.min(SIBLING_SWEEP_DELETE_CHUNK, expired.length - i);
-    }
-    if (removed > 0) console.log(`[complete-sibling-scan] Removed ${removed} finished request rows`);
-  } catch (e) {
-    console.warn("[complete-sibling-scan] cleanup failed", (e as Error).message);
-  }
-
-  console.log(`[complete-sibling-scan] Request ${requestId}: ${status}, ${images.length} images`);
-  return json({ ok: true });
+async function handleCompleteSiblingScan(body: Record<string, unknown>, agentId: string) {
+  const id = requireString(body, "request_id");
+  const outcome = requireString(body, "status") === "completed"
+    ? { result: { images: body.images ?? [] } }
+    : { error: optionalString(body, "error_message") ?? "Scan failed" };
+  const { state } = await finish(serviceClient(), { id }, { id: agentId }, outcome);
+  return state === "refused" ? err("Request not found", 404) : json({ ok: true });
 }
 
 // ── Route: report-hygiene-findings ──────────────────────────────────
@@ -4091,9 +3952,8 @@ async function handlePdfBackfillProgress(body: Record<string, unknown>) {
 // ── Route: complete-ai-sentinel-scan ────────────────────────────────
 
 const SENTINEL_TEXT = "This is an Adobe® Illustrator® File that was saved without PDF Content.";
-const AI_SENTINEL_BATCH_SIZE = 100;
 
-async function handleCompleteAiSentinelScan(body: Record<string, unknown>) {
+async function handleCompleteAiSentinelScan(body: Record<string, unknown>, agentId: string) {
   const db = serviceClient();
   const results = (body.results as Array<{ asset_id: string; filename: string; relative_path: string; is_sentinel: boolean }>) ?? [];
 
@@ -4115,61 +3975,37 @@ async function handleCompleteAiSentinelScan(body: Record<string, unknown>) {
     okOrThrow(await db.rpc("bulk_insert_pdf_text_samples", { p_rows: rows }), "the files found by the scan");
   }
 
-  // Read current scan state
-  const scan = await readRequest(db, "AI_SENTINEL_SCAN_REQUEST");
+  const scan = await heldBy(db, { id: agentId }, "AI_SENTINEL_SCAN");
   if (!scan) return json({ ok: true });
 
-  const totalAiForScan = (scan.total_ai as number) ?? 999_999;
-  const target = (scan.target as number) || totalAiForScan;
-  const batchSize = (scan.batch_size as number) ?? AI_SENTINEL_BATCH_SIZE;
-  const newFound = ((scan.found as number) ?? 0) + sentinelFiles.length;
-  const newProcessed = ((scan.processed as number) ?? 0) + results.length;
-  const lastId = scan.last_id as string | null;
+  // Each request holds one batch and the figures of the batches before it.
+  const { total_ai, batch_size, last_id, ...figures } = scan.payload as {
+    total_ai: number;
+    batch_size: number;
+    last_id: string;
+    found: number;
+    processed: number;
+  };
+  const newFound = figures.found + sentinelFiles.length;
+  const newProcessed = figures.processed + results.length;
 
-  const done = newProcessed >= totalAiForScan || results.length < batchSize;
+  // Read before the batch ends: after a failed read the same batch is offered again.
+  const nextBatch = newProcessed >= total_ai || results.length < batch_size ? [] : rowOrThrow(
+    await db
+      .from("assets")
+      .select("id, filename, relative_path")
+      .eq("file_type", "ai")
+      .eq("is_deleted", false)
+      .gt("id", last_id)
+      .order("id", { ascending: true })
+      .limit(batch_size),
+    "the next files to scan",
+  ) ?? [];
 
-  if (done) {
-    await saveRequest(db, "AI_SENTINEL_SCAN_REQUEST", {
-      ...scan,
-      status: "completed",
-      found: newFound,
-      processed: newProcessed,
-      completed_at: new Date().toISOString(),
-    });
-  } else {
-    // Advance: fetch next batch after last_id (keyset pagination — O(1) on PK index)
-    // A failed read stops here, so the scan is not marked completed by mistake.
-    const nextBatch = rowOrThrow(
-      await db
-        .from("assets")
-        .select("id, filename, relative_path")
-        .eq("file_type", "ai")
-        .eq("is_deleted", false)
-        .gt("id", lastId ?? "00000000-0000-0000-0000-000000000000")
-        .order("id", { ascending: true })
-        .limit(batchSize),
-      "the next files to scan",
-    );
-
-    if (!nextBatch || nextBatch.length === 0) {
-      await saveRequest(db, "AI_SENTINEL_SCAN_REQUEST", {
-        ...scan,
-        status: "completed",
-        found: newFound,
-        processed: newProcessed,
-        completed_at: new Date().toISOString(),
-      });
-    } else {
-      const nextLastId = nextBatch[nextBatch.length - 1].id as string;
-      await saveRequest(db, "AI_SENTINEL_SCAN_REQUEST", {
-        ...scan,
-        status: "scanning",
-        found: newFound,
-        processed: newProcessed,
-        batch: nextBatch,
-        last_id: nextLastId,
-      });
-    }
+  const counted = { found: newFound, processed: newProcessed };
+  const ended = await finish(db, scan, { id: agentId }, { result: counted });
+  if (ended.state === "finished" && nextBatch.length > 0) {
+    await enqueue(db, "AI_SENTINEL_SCAN", { ...scan.payload, ...counted, batch: nextBatch, last_id: nextBatch[nextBatch.length - 1].id });
   }
 
   return json({ ok: true, found: newFound, processed: newProcessed });
@@ -4799,9 +4635,9 @@ corsServe(async (req: Request) => {
       case "complete-tiff-reinspect":
         return await handleCompleteTiffReinspect(body);
       case "claim-sibling-scan":
-        return await handleClaimSiblingScan(body, agentId);
+        return await handleClaimSiblingScan(agentId);
       case "complete-sibling-scan":
-        return await handleCompleteSiblingScan(body);
+        return await handleCompleteSiblingScan(body, agentId);
       case "claim-hygiene-scan":
         return json({ ok: true, request: await claimScan(serviceClient(), agentId, "HYGIENE_SCAN") });
       case "report-hygiene-findings":
@@ -4868,7 +4704,7 @@ corsServe(async (req: Request) => {
         return json({ ok: true });
       }
       case "complete-ai-sentinel-scan": {
-        return await handleCompleteAiSentinelScan(body);
+        return await handleCompleteAiSentinelScan(body, agentId);
       }
       case "complete-blank-thumb-cleanup":
         return await handleCompleteBlankThumbCleanup(body);

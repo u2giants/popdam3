@@ -213,6 +213,32 @@ export async function find(db: Db, kind: string, id: string): Promise<Pick<Agent
   ) as Awaited<ReturnType<typeof find>>;
 }
 
+/** The newest request of this kind whose payload has these values, or null. */
+export async function newest(
+  db: Db,
+  kind: string,
+  payload: Record<string, string>,
+  status?: "done",
+): Promise<Awaited<ReturnType<typeof find>>> {
+  let query = db.from("agent_requests").select("id, status, result, error, finished_at").eq("kind", kind);
+  for (const [key, value] of Object.entries(payload)) query = query.eq(`payload->>${key}`, value);
+  if (status) query = query.eq("status", status);
+  return rowOrThrow(
+    await query.order("created_at", { ascending: false }).limit(1).maybeSingle(),
+    `the ${kind} request`,
+  ) as Awaited<ReturnType<typeof find>>;
+}
+
+/** The ids of this person's open requests of this kind, oldest first. */
+export async function openOf(db: Db, kind: string, requestedBy: string): Promise<string[]> {
+  const { data } = okOrThrow(
+    await db.from("agent_requests").select("id").eq("kind", kind).eq("payload->>requested_by", requestedBy)
+      .in("status", ["waiting", "taken"]).order("created_at").order("id").limit(100),
+    `the open ${kind} requests`,
+  );
+  return (data ?? []).map((row) => row.id);
+}
+
 /** The result of an ended request, or why it failed or was cancelled in the same form. Null while it is open or unknown. */
 export function outcomeOf(request: Pick<AgentRequestStatus, "status" | "result" | "error" | "finished_at"> | null): Record<string, unknown> | null {
   if (!request?.finished_at) return null;

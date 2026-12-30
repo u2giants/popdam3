@@ -24,6 +24,7 @@ const COMMANDS: Record<string, (request: AgentRequest, checkIn: CheckIn) => Comm
   }),
   COMPAT_AUDIT: () => ({ audit_compat_thumbnails: true }),
   COMPAT_AUDIT_PREVIEW: () => ({ audit_compat_preview: true }),
+  AI_SENTINEL_SCAN: ({ payload }) => ({ trigger_ai_sentinel_scan: true, ai_sentinel_scan_assets: payload.batch }),
 };
 
 /** Takes the requests that wait for this agent. Kinds its type may not take are skipped by the database. */
