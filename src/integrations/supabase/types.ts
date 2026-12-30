@@ -12201,6 +12201,13 @@ export type Database = {
         Args: { p_asset_id: string; p_creative: string; p_technical: string }
         Returns: Record<string, unknown>
       }
+      apply_superseded_changes: {
+        Args: { p_clear: string[]; p_set: Json }
+        Returns: {
+          cleared_count: number
+          set_count: number
+        }[]
+      }
       approve_licensor_alias: {
         Args: {
           p_alias: string
@@ -13085,6 +13092,16 @@ export type Database = {
           tracker_row_id: string
         }[]
       }
+      get_superseded_labels: {
+        Args: { p_asset_ids: string[] }
+        Returns: {
+          asset_id: string
+          corrected: boolean
+          newer_asset_id: string
+          reason: string
+          superseded: boolean
+        }[]
+      }
       has_app_access: {
         Args: {
           _app: Database["public"]["Enums"]["app_name"]
@@ -13144,6 +13161,14 @@ export type Database = {
       link_dam_order_lines_scoped: {
         Args: { p_line_ids: string[] }
         Returns: Json
+      }
+      list_computed_superseded: {
+        Args: { p_after: string; p_limit: number }
+        Returns: {
+          asset_id: string
+          newer_asset_id: string
+          reason: string
+        }[]
       }
       list_licensor_aliases: {
         Args: Record<PropertyKey, never>
@@ -13812,6 +13837,10 @@ export type Database = {
       set_sg_nas_password: { Args: { p_password: string }; Returns: undefined }
       set_style_group_cover: {
         Args: { p_asset_id: string; p_group_id: string }
+        Returns: undefined
+      }
+      set_superseded_correction: {
+        Args: { p_asset_id: string; p_superseded: boolean }
         Returns: undefined
       }
       sku_declared_style_guide_label: {
