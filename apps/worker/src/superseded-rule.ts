@@ -111,16 +111,20 @@ function lastMarker(name: string): { kind: string; base: string } | null {
   return null;
 }
 
-function withoutMarkers(name: string): { root: string; kinds: string[] } {
+function withoutMarkers(name: string) {
   const kinds: string[] = [];
+  let version: string | undefined;
   let root = name;
   while (kinds.length <= 5) {
     const found = lastMarker(root);
     if (!found || found.base.length < 4) break;
+    if (["vN", "vNletter", "versionN"].includes(found.kind)) {
+      version ??= root.slice(found.base.length).match(/\d+(?:\.\d|[a-e])?/)?.[0];
+    }
     kinds.push(found.kind);
     root = found.base;
   }
-  return { root, kinds };
+  return { root, kinds, version };
 }
 
 const hasStyleNumber = (name: string) => name.split(/[ .()]/).some((part) => STYLE_NUMBER.test(part));
@@ -181,21 +185,29 @@ export function findSuperseded(files: DesignFile[]): Map<string, Superseded> {
     result.set(entry.id, { reason: "folder", newerAssetId: linked ? best.id : null });
   }
 
-  const versions: Array<Entry & { root: string; kinds: string[] }> = [];
+  const versions: Array<Entry & ReturnType<typeof withoutMarkers>> = [];
   for (const entry of elsewhere) {
     if (entry.folder.toLowerCase().includes("photo") || SKIP_FOLDER.test(entry.folder) || entry.key.includes("conflict")) continue;
     if (NAMED_OLD.test(entry.key)) result.set(entry.id, { reason: "name", newerAssetId: null });
     else versions.push({ ...entry, ...withoutMarkers(entry.key) });
   }
 
-  for (const group of groupBy(versions, (entry) => `${entry.folder}/${entry.ext}/${entry.root}`).values()) {
+  for (const filesByName of groupBy(versions, (entry) => `${entry.folder}/${entry.ext}/${entry.root}`).values()) {
+    if (filesByName.length < 2) continue;
+    const plain = filesByName.some((entry) => !entry.kinds.length);
+    const styled = hasStyleNumber(filesByName[0].root);
+    const group = filesByName.filter((entry) =>
+      (!entry.version || (plain && styled)) && (plain || !entry.kinds.includes("paren")));
     if (group.length < 2 || !group.some((entry) => entry.kinds.length)) continue;
     // Numbered design ideas, not versions.
-    if (group.every((entry) => entry.kinds.length) && !hasStyleNumber(group[0].root) &&
+    if (!plain && !styled &&
         !group.some((entry) => entry.kinds.some((kind) => DATES.has(kind)))) continue;
     const winner = newest(group);
     // Name and date disagree.
     if (!winner.kinds.length) continue;
+    const version = winner.version;
+    if (version && (Number.parseInt(version, 10) < 2 ||
+        group.some((entry) => entry.version && entry.version.localeCompare(version, "en", { numeric: true }) > 0))) continue;
     for (const entry of group) {
       if (entry === winner || winner.time - entry.time <= SAME_SAVE_MS || winner.size === entry.size) continue;
       result.set(entry.id, { reason: "name", newerAssetId: winner.id });

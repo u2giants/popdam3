@@ -82,9 +82,23 @@ test("short and marker-only names never throw", () => {
 test("design ideas are not versions", () => {
   assert.ok(!replaces("Night Owl (1).ai", "Night Owl (2).ai"));
   assert.ok(replaces("Night Owl 051224.ai", "Night Owl 061224.ai"), "a date says which one is newer");
-  assert.ok(replaces("ABC12XYZQ01 owl v1.ai", "ABC12XYZQ01 owl v2.ai"), "one product");
-  assert.ok(replaces("Night Owl.ai", "Night Owl v2.ai"), "a plain file beside it");
+  assert.ok(!replaces("ABC12XYZQ01 owl v1.ai", "ABC12XYZQ01 owl v2.ai"), "no plain file");
+  assert.ok(!replaces("Night Owl.ai", "Night Owl v2.ai"), "no full style number");
+  assert.ok(!replaces("Night Owl.ai", "Night Owl version 2.ai"));
+  assert.ok(!replaces("ABC12XYZQ01 owl (1).ai", "ABC12XYZQ01 owl (2).ai"));
+  assert.ok(replaces("Night Owl.ai", "Night Owl (1).ai"));
   assert.ok(!replaces("Owl.ai", "Owl v2.ai"), "the name left over is too short to compare");
+});
+
+test("a lower version saved last cannot replace a higher version", () => {
+  const plain = "ABC12XYZQ01 owl.ai";
+  const v2 = "ABC12XYZQ01 owl v2.ai";
+  assert.deepEqual(labels(inOrder(plain, v2, "ABC12XYZQ01 owl v1.ai")), {});
+  assert.deepEqual(labels(inOrder(plain, "ABC12XYZQ01 owl ver10.ai", v2)), {});
+  assert.deepEqual(labels(inOrder(plain, "ABC12XYZQ01 owl v1.ai", v2)), {
+    [`Decor/${plain}`]: ["name", `Decor/${v2}`],
+    "Decor/ABC12XYZQ01 owl v1.ai": ["name", `Decor/${v2}`],
+  });
 });
 
 test("sync conflict files are left out", () => {
