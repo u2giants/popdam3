@@ -128,7 +128,7 @@ real-product ones run through `classify_semantic_signature`:
 - 7 no answer (`needs_review`), e.g. "Marvel Acrylic **Pencil Case** …", "Disney MDF **die-cut block** …",
   "DC Comics MDF **floating character box** …", "**MDF Print Framed** 16"x20" …" (word order),
   "Disney **dome block tabletop décor** …", "Peanuts XLarge **Box Lift-Off Greyboard Storage** …",
-  "Marvel **DoubleLayer Diecut Art** Hulk".
+  "Marvel **DoubleLayer Diecut Art** MV/HU".
 - 4 wrong: "Memory Foam **Floor Mat**" → Door Mat; "canvas **growth chart**" → Canvas;
   "3pcs **folding canvas-texture frame set with 3 markers**" → Canvas; "Coca-Cola **Desk Mat**" →
   material Rubber with no material in the text (a default was invented).

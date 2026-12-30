@@ -1,11 +1,11 @@
 ---
-summary: Owner ruling 2026-08-02 on FRIENDS TV (FR) and FRIDA KAHLO (FK) licensors, status durability fix and migrations 20260802170000/171000; half applied.
+summary: Owner ruling 2026-08-02 on FRIENDS TV (FR) and FR/FK (FK) licensors, status durability fix and migrations 20260802170000/171000; half applied.
 kind: archive
 status: stale
-read-when: tracing the FRIENDS TV and FRIDA KAHLO licensor ruling and status durability fix
+read-when: tracing the FRIENDS TV and FR/FK licensor ruling and status durability fix
 ---
 
-# Owner ruling, 2026-08-02 — FRIENDS TV (`FR`) and FRIDA KAHLO (`FK`)
+# Owner ruling, 2026-08-02 — FRIENDS TV (`FR`) and FR/FK (`FK`)
 
 **Status:** half applied, half blocked on decisions only Albert can make.
 **Migrations:** `20260802170000`, `20260802171000`.
@@ -46,9 +46,9 @@ missing tranche.
 ## 2. What Albert ruled
 
 1. Licensor `FR` "FRIENDS TV" **was never a real licensor** — created by mistake.
-2. "FRIDA KAHLO" was a **property** under a **FRIDA KAHLO licensor**, and that licensor is
+2. "FR/FK" was a **property** under a **FR/FK licensor**, and that licensor is
    now **defunct**.
-3. Therefore the live mapping — property `FK` (FRIDA KAHLO) → licensor `FR` (FRIENDS TV) —
+3. Therefore the live mapping — property `FK` (FR/FK) → licensor `FR` (FRIENDS TV) —
    is **wrong on both halves**.
 
 ## 3. The production facts the ruling lands on
@@ -56,7 +56,7 @@ missing tranche.
 | Row | Detail |
 |---|---|
 | `core.licensor` `FR` "FRIENDS TV" | was `active`; id `2b2caddf-…`; sourced from DesignFlow PLM |
-| `core.property` `FK` "FRIDA KAHLO" | `active`; id `cb26ec58-…`; parent = `FR` |
+| `core.property` `FK` "FR/FK" | `active`; id `cb26ec58-…`; parent = `FR` |
 | Properties under `FR` | exactly **1** — `FK`, and nothing else |
 | Characters under `FK` | **0** |
 | Unrelated but important | property `FN` "FRIENDS" already sits correctly under `WB` WARNER BROS — the real TV series is not affected by any of this |
@@ -75,14 +75,14 @@ relationship are all intact, and every change reverses with a one-line update.
 
 ## 5. What was **not** done, and why — decisions for Albert
 
-The FRIDA KAHLO half is **recorded but not applied**. Four questions block it:
+The FR/FK half is **recorded but not applied**. Four questions block it:
 
-1. **Should a FRIDA KAHLO licensor be created in our master data at all**, given it is defunct
+1. **Should a FR/FK licensor be created in our master data at all**, given it is defunct
    and does not appear in the DesignFlow PLM feed?
 2. **If yes, what licensor code?** `FR` is taken by FRIENDS TV and codes are unique. The
    established convention for licensors absent from the PLM/ColdLion feed is an `X-` prefix
    (`X-NASA`, `X-FORD`, `X-NFL`, added by migration `20260724021500`), which points at
-   `X-FRIDAKAHLO` — but assigning a master-data code is a business call, not an engineering one.
+   `X-frfk` — but assigning a master-data code is a business call, not an engineering one.
 3. **Should property `FK` be re-pointed to it, and should `FK` itself also go inactive**, since
    its licensor is defunct?
 4. **The durability blocker.** `plm.import_master_data()` still re-points an existing property

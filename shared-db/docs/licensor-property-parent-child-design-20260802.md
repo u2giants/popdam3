@@ -242,7 +242,7 @@ globally unique.
 > or it will bind rows to the wrong licensor silently.
 >
 > Same date, related ruling: **the code alone is meaningless — the DESCRIPTION decides the
-> licensor.** The live `CC` case proves it: one `CC` row named `COCO` sits under licensor `ZZ`
+> licensor.** The live `CC` case proves it: one `CC` row named `DY/CC` sits under licensor `ZZ`
 > (DTR - NO LICENSE) and all 14 items filed there are Coca-Cola merchandise by description.
 
 ### 2.2 `core.licensor`
@@ -626,7 +626,7 @@ The coordinator puts these to Albert. I am not asking them.
    Should fixing that feed be scheduled before this work, so curation happens on current data rather
    than a month-old snapshot?
 6. **Two approved pieces of work are sitting unpromoted on production** — the licensor-alias table and
-   the ColdLion promotion audit table. The FRIENDS TV / FRIDA KAHLO ruling recorded on 2 August also
+   the ColdLion promotion audit table. The FRIENDS TV / FR/FK ruling recorded on 2 August also
    does not appear to have reached production (FR still reads as active there). Should those be
    promoted before or alongside this change?
 

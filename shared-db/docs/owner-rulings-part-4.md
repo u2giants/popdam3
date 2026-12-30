@@ -77,13 +77,13 @@ Verbatim from Albert's chat (2026-10-28):
 
 Posted by MiMo chat unknown on edge-dev
 
-### 6.34 OWNER RULING — DC and Harry Potter are properties under Warner Bros (Albert Hazan, 2026-11-01)
+### 6.34 OWNER RULING — DC and WB/HP are properties under Warner Bros (Albert Hazan, 2026-11-01)
 
 Verbatim from Albert, relayed from the PopDAM session (2026-11-01):
 
-> "DC and Harry Potter were not left out. they used to (Wrongly) be listed as their own licensors. that was wrong, they are properties under Warner Bros, which is how it is now. document that everywhere it needs to be documented"
+> "DC and WB/HP were not left out. they used to (Wrongly) be listed as their own licensors. that was wrong, they are properties under Warner Bros, which is how it is now. document that everywhere it needs to be documented"
 
-**Effect.** DC and Harry Potter are not licensors. Their Properties belong to `WB` WARNER BROS, and their Characters resolve through the Warner scrape. Migration `20261101153043` moves their `core.property` rows to `WB`.
+**Effect.** DC and WB/HP are not licensors. Their Properties belong to `WB` WARNER BROS, and their Characters resolve through the Warner scrape. Migration `20261101153043` moves their `core.property` rows to `WB`.
 
 Albert confirmed the move of existing rows, verbatim (2026-11-01): "Yes, move them".
 
@@ -113,7 +113,7 @@ The decision is the 2026-08-31 ruling in [licensing-master-data.md, "OPA cannot 
 - An OPA Property named by an exact franchise-title clause of the contract is placed under that clause's studio. Character mentions inside another clause do not count.
 - An OPA Property no clause names stays unplaced (no studio guess from OPA branch, names or source labels) until a clause, direct OPA Star Wars scope, or a separate owner ruling places it.
 - Names stay exactly as the submissions site writes them (§6.31).
-- Applied by issue #2541 (13 Properties, including Standard Characters).
+- Applied by issue #2541 (13 Properties, including DY/MMF (OPA 361)).
 
 ### 6.37 OWNER RULING — core.property is ColdLion's Property list, filled daily from the landing (Albert Hazan, 2026-11-12)
 
@@ -127,17 +127,17 @@ Verbatim Albert, 2026-11-12 4:16 PM EST:
 
 **Effect.** `core.property` takes ColdLion MG06 codes, names and active/inactive status from `coldlion.merch_group_detail` every day (`plm.sync_core_property_from_coldlion`, migration `20261112232209`, issue #6194). Rows not in ColdLion are untouched and nothing is deleted. Where it conflicts with 6.31 on a ColdLion-coded row's name, ColdLion's name wins; the earlier name stays in the row's metadata.
 
-### 6.38 OWNER RULING — Mickey Mouse, Minnie & Me and Standard Characters are separate properties; X-Men is X-Men Classic (Albert Hazan, 2026-11-13)
+### 6.38 OWNER RULING — DY/MM, DY/ME and DY/MMF (OPA 361) are separate properties; property 6e40f49b-f363-430e-989d-425dddafafdd is MV/XM (Albert Hazan, 2026-11-13)
 
-Verbatim Albert, 2026-11-13 2:19 PM EST, answering whether Disney OPA "Mickey Mouse" (372) and "Standard Characters" (361), and "X-Men" (640) and "X-Men Classic" (1107), are the same properties:
+Verbatim Albert, 2026-11-13 2:19 PM EST, answering whether Disney OPA "DY/MM" (372) and "DY/MMF (OPA 361)" (361), and "property 6e40f49b-f363-430e-989d-425dddafafdd" (640) and "MV/XM" (1107), are the same properties:
 
-> "1) X-Men is the same property as X-Men Classic.
-> 2) we went over this extensively, document it conspicuously: if a design has only mickey in it, it goes under 'Mickey Mouse' which sits under 'Mickey Mouse Family'. if a design has only Minnie in it, it goes under 'Minnie & Me' which sits under 'Mickey Mouse Family'. If a design has Mickey + anyone else in it, it goes under 'Standard Characters'"
+> "1) property 6e40f49b-f363-430e-989d-425dddafafdd is the same property as MV/XM.
+> 2) we went over this extensively, document it conspicuously: if a design has only DY/MM in it, it goes under 'DY/MM' which sits under 'DY/MM family (OPA 372)'. if a design has only DY/ME in it, it goes under 'DY/ME' which sits under 'DY/MM family (OPA 372)'. If a design has DY/MM + anyone else in it, it goes under 'DY/MMF (OPA 361)'"
 
 **Effect.**
-- **Mickey only → "Mickey Mouse" (under "Mickey Mouse Family"); Mickey plus anyone else → "Standard Characters".** These are separate properties; never merge them or link one to another's OPA property. **Minnie half superseded by 6.44 (2026-11-25): solo Minnie is "Minnie" > "Minnie & Me", not under "Mickey Mouse Family".**
-- POP's `core.property` MM "Standard Characters" (nickname "Mickey Group") links to OPA 361, not OPA 372 (corrected in migration `20261113183820`, shared-db#6269).
-- X-Men (OPA 640) and X-Men Classic are one property: POP's XM row keeps its OPA link. **Superseded for X-Men by 6.40 (2026-11-14) — see there; the submissions site scrape wins.**
+- **DY/MM only → "DY/MM" (under "DY/MM family (OPA 372)"); DY/MM plus anyone else → "DY/MMF (OPA 361)".** These are separate properties; never merge them or link one to another's OPA property. **DY/ME half superseded by 6.44 (2026-11-25): solo DY/ME is "property d0cffef7-0ad9-4c86-9773-29472b5a393d" > "DY/ME", not under "DY/MM family (OPA 372)".**
+- POP's `core.property` MM "DY/MMF (OPA 361)" (nickname "DY/MMF") links to OPA 361, not OPA 372 (corrected in migration `20261113183820`, shared-db#6269).
+- property 6e40f49b-f363-430e-989d-425dddafafdd (OPA 640) and MV/XM are one property: POP's XM row keeps its OPA link. **Superseded for property 6e40f49b-f363-430e-989d-425dddafafdd by 6.40 (2026-11-14) — see there; the submissions site scrape wins.**
 - Do not re-ask. Applies to the #2541 placement repair on shared-db#6209.
 
 ### 6.39 OWNER RULING — No ColdLion Property values are inactivated now; Ilona and Laura decide later (Albert Hazan, 2026-11-13)
@@ -154,15 +154,15 @@ Verbatim Albert, 2026-11-13 4:01 PM EST, after a draft sheet for Jamielynn propo
 
 Albert later retired the individual DY/SA property in [§6.47](#647-owner-ruling--retire-misfiled-legacy-mg06-property-dysa-albert-hazan-2026-11-29). [§6.48](#648-owner-ruling--move-sa-under-nasa-coldlion-is-authoritative-fix-mistakes-at-the-source-albert-hazan-2026-11-30) supersedes that retirement.
 
-### 6.40 OWNER RULING — the one-property X-Men half of 6.38 is dropped; the submissions site scrape wins (Albert Hazan, 2026-11-14)
+### 6.40 OWNER RULING — the one-property property 6e40f49b-f363-430e-989d-425dddafafdd half of 6.38 is dropped; the submissions site scrape wins (Albert Hazan, 2026-11-14)
 
-Verbatim Albert, 2026-11-14, after being shown that the OPA submissions site scrape lists OPA 640 "X-Men" and OPA 1107 "X-Men Classic" as separate entries (separate licensedPropertyIDs and brandPropertyIDs), and being asked whether to treat OPA 640 as an alias of OPA 1107:
+Verbatim Albert, 2026-11-14, after being shown that the OPA submissions site scrape lists OPA 640 "property 6e40f49b-f363-430e-989d-425dddafafdd" and OPA 1107 "MV/XM" as separate entries (separate licensedPropertyIDs and brandPropertyIDs), and being asked whether to treat OPA 640 as an alias of OPA 1107:
 
-> "if it contradicts the submission site scrape drop my one-property X-Men ruling"
+> "if it contradicts the submission site scrape drop my one-property property 6e40f49b-f363-430e-989d-425dddafafdd ruling"
 > "ask GitHub Support to delete the 15 dead runs"
 
 **Effect.**
-- The submissions site scrape is the identity source of truth. It lists OPA 640 and OPA 1107 as separate properties, so they ARE separate shared properties — the one-property X-Men half of 6.38 is dropped. The Mickey half of 6.38 (Mickey Mouse, Minnie & Me and Standard Characters are three separate properties) stands unchanged; the scrape agrees with it.
+- The submissions site scrape is the identity source of truth. It lists OPA 640 and OPA 1107 as separate properties, so they ARE separate shared properties — the one-property property 6e40f49b-f363-430e-989d-425dddafafdd half of 6.38 is dropped. The DY/MM half of 6.38 (DY/MM, DY/ME and DY/MMF (OPA 361) are three separate properties) stands unchanged; the scrape agrees with it.
 - Each OPA entry keeps its exact site spelling as its licensor-submission name. Never rename a shared `core.property` row to a different OPA entry's name (that is the error 20261113041225 made).
 - The #2541 placement repair on shared-db#6209 creates the missing records and re-points the links accordingly (migration `20261115041745`).
 - Also authorized 2026-11-14: file the GitHub Support request to purge the 15 GitHub-locked ghost workflow runs from the 2026-11-11 wedge (issue #6215).
@@ -187,21 +187,21 @@ Verbatim Albert, 2026-11-16 7:44 AM EST:
 
 **Effect** (issue #6463, migration `20261117020100`). Refines 6.41: the canonical licensor list is MG05 from the licensed divisions CW001 and SP001 only. Every merchandise-group read filters by division; an MG06 value's MG05 parent is resolved within its own division. EH001 art themes made licensors on 2026-11-16 (DF, RB) are retired as inactive, recoverably.
 
-### 6.43 OWNER RULING — Mickey/Minnie: MM is Mickey alone, new code ME is Minnie alone, MMF is Mickey Group → Standard Characters (Albert Hazan, 2026-11-16)
+### 6.43 OWNER RULING — DY/MM and DY/ME: MM is DY/MM alone, new code ME is DY/ME alone, MMF is DY/MMF → DY/MMF (OPA 361) (Albert Hazan, 2026-11-16)
 
 Verbatim Albert ruling, 2026-11-16, as recorded by the coordinator handoff (issue #6208):
 
-> "2026-11-16 (Mickey/Minnie): MM = Mickey alone ("Mickey Mouse"); new code ME = Minnie alone ("Minnie & Me"; avoid letters I/L; MN is Minions); MMF renamed "Mickey Group" in ColdLion and its licensor-site value is OPA "Standard Characters"."
+> "2026-11-16 (DY/MM and DY/ME): MM = DY/MM alone ("DY/MM"); new code ME = DY/ME alone ("DY/ME"; avoid letters I/L; MN is NB/MN); MMF renamed "DY/MMF" in ColdLion and its licensor-site value is OPA "DY/MMF (OPA 361)"."
 
-**Effect.** Refines 6.38 with ColdLion codes. MG06 `MM` ("Mickey Mouse") is Mickey alone. New MG06 code `ME` ("Minnie & Me") is Minnie alone; codes avoid the letters I and L, and `MN` is already Minions. MG06 `MMF` is renamed "Mickey Group" in ColdLion (a ColdLion change, not a shared-db write) and maps to licensor-site value OPA "Standard Characters".
+**Effect.** Refines 6.38 with ColdLion codes. MG06 `MM` ("DY/MM") is DY/MM alone. New MG06 code `ME` ("DY/ME") is DY/ME alone; codes avoid the letters I and L, and `MN` is already NB/MN. MG06 `MMF` is renamed "DY/MMF" in ColdLion (a ColdLion change, not a shared-db write) and maps to licensor-site value OPA "DY/MMF (OPA 361)".
 
-### 6.44 OWNER RULING — solo Minnie goes under "Minnie" > "Minnie & Me"; the "Mickey Mouse Family > Minnie & Me" placement is deleted (Albert Hazan, 2026-11-25)
+### 6.44 OWNER RULING — solo DY/ME goes under "property d0cffef7-0ad9-4c86-9773-29472b5a393d" > "DY/ME"; the "DY/MM family (OPA 372) > DY/ME" placement is deleted (Albert Hazan, 2026-11-25)
 
-Verbatim Albert, 2026-11-25 3:59 PM EST, asked whether solo Minnie art goes under "Mickey Mouse Family > Minnie & Me" (6.38) or "Minnie > Minnie & Me":
+Verbatim Albert, 2026-11-25 3:59 PM EST, asked whether solo DY/ME art goes under "DY/MM family (OPA 372) > DY/ME" (6.38) or "property d0cffef7-0ad9-4c86-9773-29472b5a393d > DY/ME":
 
-> "'Minnie > Minnie & Me'. delete the 'Mickey Mouse Family > Minnie & Me' decision."
+> "'property d0cffef7-0ad9-4c86-9773-29472b5a393d > DY/ME'. delete the 'DY/MM family (OPA 372) > DY/ME' decision."
 
-**Effect.** Solo Minnie art (ColdLion MG06 `ME`) is submitted under the Disney OPA root property **"Minnie"**, character **"Minnie & Me"** — never under "Mickey Mouse Family". This replaces the Minnie half of 6.38 and the "under Mickey Mouse Family" wording of 6.43. Mickey alone ("Mickey Mouse Family" > "Mickey Mouse") and Mickey plus anyone ("Standard Characters") are unchanged. The database already carries this path (migration `20261204000500`); no data change.
+**Effect.** Solo DY/ME art (ColdLion MG06 `ME`) is submitted under the Disney OPA root property **"property d0cffef7-0ad9-4c86-9773-29472b5a393d"**, character **"DY/ME"** — never under "DY/MM family (OPA 372)". This replaces the DY/ME half of 6.38 and the "under DY/MM family (OPA 372)" wording of 6.43. DY/MM alone ("DY/MM family (OPA 372)" > "DY/MM") and DY/MM plus anyone ("DY/MMF (OPA 361)") are unchanged. The database already carries this path (migration `20261204000500`); no data change.
 
 ### 6.45 OWNER RULING — every licensor's approval / submission number is the BA#, under its own name (Albert Hazan, 2026-11-27)
 
@@ -277,6 +277,7 @@ Answer A, as he was shown it: "Yes. New notes use ID numbers from now on, and na
 **Effect:**
 - **New text** in any public POP repository (files, issues, pull requests, comments, commit messages) names a Property by its `core.property` id, or by its ColdLion code together with the licensor's code. The name itself goes only in a private repository; licensor data belongs in the private `u2giants/licensor-source-data`.
 - **Existing files** are cleaned step by step. Until a file is cleaned, do not copy names out of it into new public text.
+- **Reading a cleaned file:** `XX/YY` is the licensor's ColdLion code and the Property's ColdLion code; `property <uuid>` is a `core.property` id, used where the Property has no code. Look the name up in the database. Inside a quotation the code stands for the name the speaker used. `DY/MM family (OPA 372)` and `DY/MMF (OPA 361)` add the Disney submission site's own id where two of its options share a code. The original files are in the private `u2giants/licensor-source-data`, folder `public-repo-originals/`.
 - **Unchanged:** this repository stays public (6.7). Licensor names may be used. Names still belong in the applications and the database; this ruling is about public repositories only.
 - **Not decided:** cleaning old versions out of git history. Do not rewrite history on the strength of this ruling.
 - **Supersedes** the part of [6.7](owner-rulings-part-2.md) that let the Disney property and character list stay here, and Albert's 2026-08-29 statement that names of properties are not private data. It extends to every licensor the Paramount limit in 6.13-A.

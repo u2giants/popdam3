@@ -11,7 +11,7 @@ read-when: reviewing the temporary PopDAM licensor write stop
 
 **Repo:** `u2giants/popdam3`. **Status: TEMPORARY.** This is a stop-the-bleeding change. It must be labelled TEMPORARY in the code and in the docs. The permanent fix is a separate, larger piece of work described at the bottom. Do not delete this label until that work ships.
 
-**Background you need, in three sentences.** PopDAM derives an asset's licensor and property two ways: by slicing characters out of the filename SKU, and by reading the licensor out of a folder name at a fixed position in the path. Both are wrong often enough to be a compliance risk — a real example is product `AAH62NBEX01`, nine Exorcist assets whose SKU encodes `NB` (NBC) when the licensor is Warner Bros, and 9,973 assets whose licensor foreign key disagrees with their own licensor code. We now have the ColdLion API and data direct from licensors, so PopDAM should not be guessing any of this.
+**Background you need, in three sentences.** PopDAM derives an asset's licensor and property two ways: by slicing characters out of the filename SKU, and by reading the licensor out of a folder name at a fixed position in the path. Both are wrong often enough to be a compliance risk — a real example is product `AAH62NBEX01`, nine WB/EX assets whose SKU encodes `NB` (NBC) when the licensor is Warner Bros, and 9,973 assets whose licensor foreign key disagrees with their own licensor code. We now have the ColdLion API and data direct from licensors, so PopDAM should not be guessing any of this.
 
 ## The one asymmetry that makes this fix possible — read this before touching anything
 
