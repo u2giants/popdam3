@@ -139,7 +139,7 @@ See `docs/SEARCH_PERFORMANCE.md` for the search monitoring and embedding runbook
 | `api.plm_item_list` | View of the ColdLion item master; the source for ERP enrichment and classification |
 | `erp_items_current`, `erp_items_raw`, `erp_sync_runs` | Frozen tables from the retired DesignFlow item feed (last sync May 21, 2026) |
 | `product_category_predictions` | AI classification proposals; statuses: `pending`, `auto_applied`, `approved`, `rejected`, `unclassifiable` |
-| `admin_config` | Key/value config and lightweight job queue. Keys include `BULK_OPERATIONS`, `SCAN_REQUEST`, `SPACES_CONFIG`, `OPENROUTER_API_KEY`, `BRIDGE_LATEST_BUILD` |
+| `admin_config` | Key/value config and the worker's lightweight job queue. Requests to the agents are in `agent_requests`. Keys include `BULK_OPERATIONS`, `SPACES_CONFIG`, `OPENROUTER_API_KEY`, `BRIDGE_LATEST_BUILD` |
 | `agent_registrations` | Registered agents; hashed keys, last heartbeat timestamp |
 | `agent_pairings` | One-time pairing codes (15-minute TTL) |
 | `profiles` | User profiles |
