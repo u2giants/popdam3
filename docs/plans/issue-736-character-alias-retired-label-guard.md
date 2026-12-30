@@ -27,7 +27,7 @@ Written 2026-11-04 by Claude (plan only; no implementation started).
 
 ## 1. The ultimate goal
 
-Staff search by character. When a sheet says a character's everyday name, and the licensor files it under another label, the file should still link to the right character. But labels the licensor has retired ("Venom - Do Not Use"), logos and "(general)" rows must never become a character link, whichever route found them. The alias feature must not open a back door around that rule.
+Staff search by character. When a sheet says a character's everyday name, and the licensor files it under another label, the file should still link to the right character. But labels the licensor has retired ("MV/VN - Do Not Use"), logos and "(general)" rows must never become a character link, whichever route found them. The alias feature must not open a back door around that rule.
 
 **If a step conflicts with this goal, the goal wins: stop and flag it.**
 
@@ -76,7 +76,7 @@ Live, read-only, 2026-11-04 about 6:05 PM EST: 1 alias row, 0 aliases pointing a
 
 - **Add a database constraint forbidding aliases to retired rows:** a DB rule for a worker invariant, and retired labels are matched by text pattern; the worker guard is needed anyway.
 - **Query `normalized_alias` with `.eq` instead of `ilike`:** a different normaliser from the worker's (it would change matching); not needed for this finding.
-- **Filter only the target name, not the alias text:** an alias literally reading "Venom - Do Not Use" would then match a wanted name; check both.
+- **Filter only the target name, not the alias text:** an alias literally reading "MV/VN - Do Not Use" would then match a wanted name; check both.
 - **Merge first, fix later:** the PR would ship the back door during a paid run.
 
 ## 8. Design decisions
@@ -104,8 +104,8 @@ Live, read-only, 2026-11-04 about 6:05 PM EST: 1 alias row, 0 aliases pointing a
 
 | Input | Hostile case | Test |
 |---|---|---|
-| alias target name | `Venom - Do Not Use`, status active | `an alias never links a retired or logo character` |
-| alias target name | `Mickey Logo`, `Foo (general)` | same test, table-driven |
+| alias target name | `MV/VN - Do Not Use`, status active | `an alias never links a retired or logo character` |
+| alias target name | `DY/MM Logo`, `Foo (general)` | same test, table-driven |
 | alias text | `Hero - Do Not Use` to a good target | `an alias whose own text is retired is ignored` |
 | alias target | `archived`, `deleted`, null embed | `an alias to an archived or missing character is ignored` |
 | existing ids | upper-case UUID equals target | `an alias does not duplicate an id already chosen in another case` |

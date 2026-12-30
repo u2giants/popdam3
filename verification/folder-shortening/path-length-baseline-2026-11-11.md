@@ -17,7 +17,7 @@ Longest: 329 characters. Over 200: 23,211. Over 240: 1,770 (these fail even via 
 Premise confirmed: the Windows 260-character limit fits the complaint.
 
 The longest paths are deep working subfolders, not only the top folders, e.g.:
-- 329 — `…/Customer Adopted/Dollar General/2027/Dollar General Pop Spruce Impulse 2027/_working files/Perpetual Calendar/_assets/DCPVault-04Sep2026/3040881-nightmare-before-christmas-…-style-guide/character-art/3040881_ca207.ai` (an unzipped licensor vault with very long folder names)
+- 329 — `…/Customer Adopted/Dollar General/2027/Dollar General Pop Spruce Impulse 2027/_working files/Perpetual Calendar/_assets/DCPVault-04Sep2026/3040881-dynx-…-style-guide/character-art/3040881_ca207.ai` (an unzipped licensor vault with very long folder names)
 - 325 (×9) — `…/_FINISHED/Ross_finished/Ross_Q1 Q2 Dev_SS24_NEEDS REVISIONS/_preliminary files/_round 1_091323/11x14'' 2 piece canvas set w glitter or foil/preliminary assets/_extra designs from Gina/<SKU>/Option 2/Canvass Mock Up/<SKU>_set mockup-01.jpg`
 - 309 — `…/____New Structure/Product Ideas/2024-07_Polyester gardening gloves and Garden tools/Multiple Customers- Licensed Garden Tools Costing 6-2024/For Factory/…`
 - 308 — `…/_FINISHED/Burlington_finished/Burlington Lap Desks, Pencil Cups, DIY Julie Greer SS25/_Working files/_preliminary files/Strawberry Shortcake/…`
