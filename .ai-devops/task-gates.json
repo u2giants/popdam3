@@ -147,6 +147,10 @@
       "class": "deployment"
     },
     {
+      "glob": "apps/bridge-updater/**",
+      "class": "deployment"
+    },
+    {
       "glob": "apps/windows-agent/**",
       "class": "deployment"
     },

@@ -573,7 +573,7 @@ export default function AssetDetailPanel({ asset, onClose, onOpenGroup, width = 
                     </DlRow>
                   )}
                   <DlRow label="Size">{formatSize(asset.file_size)}</DlRow>
-                  {asset.width && asset.height && (
+                  {(asset.width ?? 0) > 0 && (asset.height ?? 0) > 0 && (
                     <DlRow label="Dimensions">{asset.width} × {asset.height}</DlRow>
                   )}
                   <DlRow label="Workflow">

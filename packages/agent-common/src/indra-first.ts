@@ -87,14 +87,14 @@ export async function supplementWithIndra(
   }
 }
 
-/** Render up to maxPages pages (2x, capped at 4000px) as PNGs. `mupdf` is the caller's loaded module. */
+/** Render up to maxPages pages from firstPage (0-based; 2x, capped at 4000px) as PNGs. `mupdf` is the caller's loaded module. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function renderPdfPagesForIndra(mupdf: any, buffer: Buffer, maxPages: number): Buffer[] {
+export function renderPdfPagesForIndra(mupdf: any, buffer: Buffer, maxPages: number, firstPage = 0): Buffer[] {
   const doc = mupdf.Document.openDocument(buffer, "application/pdf");
   const pngs: Buffer[] = [];
   try {
-    const n = Math.min(doc.countPages(), maxPages);
-    for (let p = 0; p < n; p++) {
+    const end = Math.min(doc.countPages(), firstPage + maxPages);
+    for (let p = firstPage; p < end; p++) {
       const page = doc.loadPage(p);
       try {
         const [x0, y0, x1, y1] = page.getBounds() as number[];

@@ -55,6 +55,12 @@ Evidence: src/test/order-list-grid.test.tsx
 
 <!-- kb-decision {"id":"popdam3.node26-web-tests-web-tests-on-node-26","kind":"incident","scope":"node26-web-tests","authority":"application","date":"2026-12-24","status":"settled","source":"docs/development.md#frontend-react-web-app","terms":["Node 26","localStorage","npm test failures"],"bindings":[],"includes":["On Node 26, npm test fails 13 tests in 5 files because Node hides localStorage unless a storage file is given. These are not real failures. Set NODE_OPTIONS to --no-experimental-webstorage first. CI uses Node 24 and is not affected."],"excludes":[],"exception_to":[],"supersedes":[]} -->
 
+Run npm run lint:types after installing worker and agent dependencies, building packages/path-filters, and syncing shared source through the agent pretest scripts. The pass reports warnings for the website, worker, bridge agent and Windows agent. CI runs it as an advisory step after those dependencies are ready.
+
+Evidence: scripts/lint/type-aware-lint.test.mjs
+
+<!-- kb-decision {"id":"popdam3.advisory-type-aware-lint-advisory-type-aware-lint","kind":"incident","scope":"advisory-type-aware-lint","authority":"application","date":"2026-12-27","status":"settled","source":"docs/development.md#frontend-react-web-app","terms":["type-aware lint","async promise warnings","lint:types"],"bindings":[],"includes":["Run npm run lint:types after installing worker and agent dependencies, building packages/path-filters, and syncing shared source through the agent pretest scripts. The pass reports warnings for the website, worker, bridge agent and Windows agent. CI runs it as an advisory step after those dependencies are ready."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ### Running against the shared-db preview database
 
 Set **both** of these to point a local run at the preview branch instead of

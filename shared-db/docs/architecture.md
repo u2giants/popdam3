@@ -92,6 +92,12 @@ Exposed PostgREST schemas today: `public, graphql_public, api, crm, pim, core, a
 | Schema ownership map | `docs/unified-supabase-schema-map.md` |
 | Implementation notes / gaps | `docs/implementation/schema-implementation-notes.md`, `docs/unified-supabase-migration-gaps.md` |
 
+The nightly Style Group rebuild uses only current ColdLion items to decide item facts. Cover refresh preserves the saved timestamp when its four primary fields are unchanged.
+
+Evidence: supabase/migrations/20261228073032_style_group_current_items_and_cover_changes.sql
+
+<!-- kb-decision {"id":"shared-db.popdam-style-group-rebuild-popdam-nightly-style-group-rebuild","kind":"incident","scope":"popdam-style-group-rebuild","authority":"application","date":"2026-12-28","status":"settled","source":"docs/architecture.md#contracts","terms":["Style Group rebuild","ColdLion current item","cover refresh","updated_at"],"bindings":[],"includes":["The nightly Style Group rebuild uses only current ColdLion items to decide item facts. Cover refresh preserves the saved timestamp when its four primary fields are unchanged."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ## Constraints that shape the design
 
 - **One shared database** — no "just this app" isolation (AGENTS.md §3).

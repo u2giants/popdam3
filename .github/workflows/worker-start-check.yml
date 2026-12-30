@@ -1,0 +1,90 @@
+# Proves that the Railway worker can start (issue 2730). An early version of pull
+# request 2464 passed every other check and could not have started.
+#
+# Advisory only: this workflow is never a merge gate (owner ruling, October 30, 2026).
+# It builds the image from apps/worker alone, exactly as Railway does, then loads
+# the built program inside it. The container has no network and only placeholder
+# settings, so it cannot reach the database, take a job or call an AI service.
+
+name: Worker start check
+
+on:
+  pull_request:
+    branches: [main]
+    paths: &paths
+      - "apps/worker/**"
+      # The originals of the files copied into apps/worker/vendor.
+      - "supabase/functions/_shared/canonical-item-identity.*"
+      - "supabase/functions/_shared/changed-fields.*"
+      - "supabase/functions/_shared/operation-policy.*"
+      - "supabase/functions/_shared/tag-asset-contract.*"
+      - "supabase/functions/_shared/tag-style-group-contract.*"
+      - "supabase/functions/_shared/tagging-metadata-policy.*"
+      - ".github/workflows/worker-start-check.yml"
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  worker-starts:
+    name: Worker can start
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Placeholders. Port 9 on the container itself answers nothing.
+      SUPABASE_URL: http://127.0.0.1:9
+      SUPABASE_SERVICE_ROLE_KEY: placeholder
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Build the image from the worker's own folder
+        run: |
+          if ! docker build --progress=plain --tag worker-start-check apps/worker; then
+            echo "::error title=The live worker would not start::The worker's image cannot be built from this version. Import shared files as docs/INFRASTRUCTURE.md, Railway Worker, says."
+            exit 1
+          fi
+
+      - name: Load every built file
+        run: |
+          # index.js starts the worker, so the next step runs it by itself.
+          cat > "$RUNNER_TEMP/load.mjs" <<'JS'
+          import { readdirSync } from "node:fs";
+          const files = readdirSync("/app/dist", { recursive: true })
+            .filter((file) => file.endsWith(".js") && !file.endsWith(".test.js") && file !== "index.js");
+          let failed = files.length === 0 ? 1 : 0;
+          for (const file of files) {
+            try {
+              await import(`/app/dist/${file}`);
+            } catch (error) {
+              failed++;
+              console.error(`${file}: ${error?.stack ?? error}`);
+            }
+          }
+          console.log(`files=${files.length} failed=${failed}`);
+          process.exit(failed ? 1 : 0);
+          JS
+          if ! timeout 120 docker run --rm --network none -e SUPABASE_URL -e SUPABASE_SERVICE_ROLE_KEY \
+            -v "$RUNNER_TEMP/load.mjs:/load.mjs:ro" --entrypoint node worker-start-check /load.mjs; then
+            echo "::error title=The live worker would not start::A file of the built worker cannot be loaded. The log above names it."
+            exit 1
+          fi
+
+      - name: Start the worker without network
+        run: |
+          # It must get as far as its start line. It then stops, because it finds no database.
+          timeout 120 docker run --rm --network none -e SUPABASE_URL -e SUPABASE_SERVICE_ROLE_KEY \
+            worker-start-check > "$RUNNER_TEMP/start.log" 2>&1 || true
+          cat "$RUNNER_TEMP/start.log"
+          if ! grep -q '"msg":"worker: starting"' "$RUNNER_TEMP/start.log"; then
+            echo "::error title=The live worker would not start::The worker stopped before its start line. The log above gives the reason."
+            exit 1
+          fi

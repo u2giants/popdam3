@@ -82,6 +82,27 @@ Where the canonical submission lists and reviewed mappings live (private reposit
 - **Mickey plus anyone else** (ColdLion MG06 `MMF`, "Mickey Group"): Disney OPA property **"Standard Characters"**.
 - Separate properties: never merge them or link one to another's OPA property. The database already carries these paths (migration `20261204000500`).
 
+## Characters named on a Marvel submission
+
+**Settled - Albert Hazan, 2026-12-20. Verbatim: "missing ancillary characters that are hard to see is fine. you can drop those. i think marvel mainly wants to know the main characters in the art when we submit."** Record: [popcre/designflow-frontend#836](https://github.com/popcre/designflow-frontend/issues/836).
+
+On a Marvel submission, name the main characters in the art. Ancillary characters that are hard to see may be left out; a clearly visible main character may not.
+
+Evidence: docs/business-rules/licensing-master-data.md#characters-named-on-a-marvel-submission
+
+<!-- kb-decision {"id":"shared-db.marvel-submission-characters-characters-named-on-a-marvel-submission","kind":"incident","scope":"marvel-submission-characters","authority":"owner","date":"2026-12-28","status":"settled","source":"docs/business-rules/licensing-master-data.md#characters-named-on-a-marvel-submission","terms":["main characters","ancillary characters","characters on submission","Marvel characters"],"bindings":[],"includes":["On a Marvel submission, name the main characters in the art. Ancillary characters that are hard to see may be left out; a clearly visible main character may not."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
+## Freddy Krueger and Venom: which submission Character entry
+
+**Settled - Ilona (Licensing), 2026-12-28, 5:08 PM EST, in the shared Licensing group chat.** Verbatim on Krueger: "If the artwork is a movie poster or features photography of the character Fred Krueger, then I select "Robert Englund" version." Verbatim on Venom: "When DesignFlow doesn't know the style guide, it should continue to suggest "Venom ( Spider-Man)"". Record: [popcre/designflow-frontend#836](https://github.com/popcre/designflow-frontend/issues/836).
+
+- **Krueger, movie poster or photography of the character:** "Fred Krueger As Portrayed By Robert Englund".
+- **Krueger, other artwork:** plain "Fred Krueger". This is inferred from the entries Ilona confirmed; Ilona did not state it as a rule.
+- **Venom, style guide unknown:** suggest "Venom ( Spider-Man )" first. When the style guide is known, it decides the entry.
+- Both are suggestions only. A person on the licensing team confirms every one.
+
+**Unknown: art from the 2010 film.** Warner Bros. lists that film as its own Property, with Freddy played by Jackie Earle Haley, not Robert Englund. Ilona was not asked about it. Do not apply the Robert Englund entry to 2010 film art without asking.
+
 ## Licensor naming aliases
 
 **Settled - Albert Hazan, 2026-09-06.** The Licensor recorded as `VM` / "Viacom Multi" is Paramount, and is also the Nickelodeon licensor. Paramount, Viacom and Nickelodeon are one Licensor under this single record, not three. Any item, property or asset whose description names Paramount or Nickelodeon resolves to this Licensor. Never create a separate Paramount or Nickelodeon Licensor, and never report such an item as having an unknown Licensor because the word "Paramount" does not appear in the Licensor list.
@@ -138,6 +159,19 @@ No refresh hard-deletes licensing Master Data.
 **Status: Settled. Authority: Albert Hazan, 2026-08-26 and 2026-08-27.**
 
 - OPA is the Submissions workflow for Disney, Marvel, Lucasfilm / Star Wars, and Pixar. Marvel submissions remain under the Disney OPA branch by business rule.
+
+### Which OPA submission form a product goes on
+
+**Settled for paperweights - Ilona (Licensing), 2026-12-29, 1:31 PM EST, in the shared Licensing group chat.** Verbatim: "The right template depends on two things 1) the licensing properties 2) the type of product. 3) is it print on demand submission?" Paperweights "are expected to be submitted under template Stationary Products should be North America > Stationary > Standard."
+
+- **Paperweights:** Disney's "Stationery Standard (NA)" form, never Home. Ilona described them as "home office"; the current Disney contract lists paperweights in its Stationery product category, which agrees with the form.
+- **Other products (Historical, read from 172 past submissions, December 2026):** desk mats, sticky note holders, pencil cups, headphone stands and canvas paint kits went on Stationery; phone stands on Toys; perpetual calendars, hanging organizers and everything outside the MG01 types T and S on Home.
+- **Property:** it chose only the brand version of the form. Every Star Wars submission used the "(Lucas)" version, and every Disney and Marvel one the plain version. No other effect of the property was found.
+- **Print on demand (Historical):** six desk mat submissions were marked print on demand. All six used the ordinary Stationery form, with print on demand written in the text. Whether it changes the form for any other product is **Unknown**.
+- **Desk organizer sets with pencil cups (Proposed):** Stationery, because the contract's Stationery category names desk organizers and pencil cups. No past submission shows it.
+- **Unknown:** desktop organizers with a phone holder, recipe boxes and memo holders, and any other T or S type with no past submission. The Licensing employee chooses. Do not guess from the product name.
+
+DesignFlow applies this in `helpers/licensorSubmissionForm.js` of `designflow-item-master`.
 
 ### OPA cannot separate Marvel from Disney
 <!-- kb-decision {"id":"shared-db.opa-disney-branch","kind":"exception","scope":"opa-disney-branch","authority":"owner","date":"2026-11-12","status":"settled","source":"docs/business-rules/licensing-master-data.md#opa-cannot-separate-marvel-from-disney","terms":["Disney","Marvel","OPA","submission branch","signed contract","Lucasfilm"],"bindings":[],"includes":["Marvel submissions use Disney creation branch","Signed contract schedule governs Disney versus Marvel Property placement","Lucasfilm retains its separate OPA branch and contract agreement rule"],"excludes":["Disney branch label as proof of Disney ownership","Portal grouping as canonical licensor identity"],"exception_to":["shared-db.licensor-identity"],"supersedes":[]} -->
@@ -259,6 +293,14 @@ This reading was flagged as a policy judgement — not a mechanical fact — by 
 ## Refresh cadence and conflict handling
 
 Authorized licensor sources run at least weekly. Within their Property coverage, an authorized source wins disagreements about Property spelling or ownership. Outside that coverage, ColdLion-only Property data under a Licensor with no scrape data is canonical. ColdLion remains authoritative for Licensor names and normally for Property Active/Inactive, except where a signed entitlement schedule is explicitly controlling, as it is for Warner Bros. The §6.48 ruling directs corrections to ColdLion. When identity or coverage is ambiguous, retain evidence and send it to review rather than guessing.
+
+## Disney diversity question: which characters count as women
+
+**Settled, owner ruling by Albert Hazan, 2026-12-14.** On Disney's diversity question, only human or mostly human female characters count as women. That includes mermaids, mutants and humanoid aliens.
+
+- **Do not count:** anthropomorphic female animals, creatures, puppets and droids.
+- Albert's words, 1:15 PM EST: "i don't think we're going to do anthropomorphic female characters as women", followed by two well-known examples, an animal and a puppet, which are left out here under [ruling 6.51](../owner-rulings-part-4.md).
+- **Evidence:** the ruling and its use in the live suggestions are recorded on popcre/designflow-backend#842.
 
 ## Implementation and evidence
 

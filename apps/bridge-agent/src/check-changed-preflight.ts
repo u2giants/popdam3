@@ -20,7 +20,7 @@ export interface PreflightChunkResult {
   old_sheets: string[];
   needs_thumbnail: string[];
   existing_content_identities: Array<{ relative_path: string; filename: string; quick_hash: string }>;
-  existing_thumbnails: Array<{ relative_path: string; quick_hash: string; thumbnail_url: string }>;
+  existing_thumbnails: Array<{ relative_path: string; quick_hash: string; thumbnail_url: string; has_content_hash?: boolean }>;
 }
 
 export interface PreflightDeps {

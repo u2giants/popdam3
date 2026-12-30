@@ -88,6 +88,56 @@ The price sent to Sales must retain the duty and container-cost assumptions that
 in force when the price was set. Later cost changes must not make an old sales price look
 as though it was calculated from the new assumptions.
 
+## RFQ Quantity may be written in words
+
+**Status:** Settled (owner ruling, December 29, 2026, Q195).
+
+Asked whether staff may keep writing words in the RFQ Quantity box, such as
+"1200 * 4 designs", or must enter one plain number, Albert Hazan answered: "A", which
+was "Keep words allowed, up to 255 characters."
+
+- **Allowed:** a plain number, a number of designs ("1200 * 4 designs") or a range
+  ("1000-1500").
+- **Refused:** only text longer than 255 characters, or a negative number.
+- Never convert existing words to a number, and never let the Quantity of an RFQ item
+  block another change to it, such as choosing a factory.
+- No price, cost, freight or margin is calculated from it. A new calculation that needs
+  a plain number must handle items whose Quantity is words.
+
+## RFQ freight, Case Pack, general FOB margin, and competitor retail
+
+**Status:** Settled (owner ruling, December 29, 2026, Q30).
+
+Asked how DesignFlow should validate and clean up legacy non-numeric values in four RFQ
+fields — freight, competitor retail, Case Pack, and general FOB margin (`gen_fob_margin`)
+— Albert Hazan answered:
+
+> "Q30: freight field is used in calculations so clear out anything that is not a positive number and enforce that going forward. competitor retail does not appear in calculations so it doesn't have to strictly be a number. case pack: clear out any values that are not positive integers and enforce that going forward. for 'FOB margin' you mean because the % sign appears there? if so, just remove that character and leave the numerical characters there and add the % as a display character on your side and going forward enforce only positive numbers going in there"
+
+- **Freight:** positive numbers (`> 0`) only. Freight is used in pricing calculations; clear
+  any legacy value that is not a positive number and enforce positive numbers going forward.
+- **Competitor retail:** free text is allowed. Competitor retail is not used in calculations,
+  so it does not have to be strictly numeric.
+- **Case Pack:** positive integers (`1, 2, 3, ...`) only. Clear any legacy value that is not
+  a positive integer and enforce positive integers going forward.
+- **General FOB margin:** positive numbers (`> 0`) only, stored without `%`. Strip the `%`
+  character from legacy numeric values (leaving the numerical characters), display `%` as a
+  formatting character on the frontend, and enforce positive numbers going forward.
+
+## The RFQ Group column (unused)
+
+**Status:** Settled (owner ruling, December 28, 2026).
+
+Albert Hazan's words: "right now we're not using Group. hide it by default for everyone until we decide if/what to use it for."
+
+- The RFQ grid column named `Group` is hidden by default for everyone, including
+  people whose saved grid layout showed it. Anyone who has the column can still show
+  it from the column list, and a layout they save afterwards keeps it shown.
+- `RFQ Group` is a different column. It is in use and stays visible.
+- Existing `Group` values stay stored. The ruling does not remove the column, make it
+  read-only, or change any merchandise-group code.
+- What `Group` will be used for, if anything, is undecided. Albert Hazan decides.
+
 ## Pricing scenarios
 
 ### Cost known, required margin known
@@ -97,6 +147,16 @@ gross sell price = cost basis ÷
   (1 - royalty percentage ÷ 100 - dilution percentage ÷ 100
      - logistics percentage ÷ 100 - margin percentage ÷ 100)
 ```
+
+### When deductions reach 100% or more
+
+**Status:** Settled (owner ruling, December 29, 2026 — Q28).
+
+Albert Hazan's words: "Blank the sell price out (matches the browser today) so staff notice and re-enter a valid margin or price. highlight the royalty, dilution, logistics, and margin fields in red and put a tooltip on them and the price fields that a price can't be calculated because those 4 fields add up to more than 100%"
+
+- When `royalty + dilution + logistics load + margin >= 100%`, the calculated sell price is blanked out (`null`). It does not keep the stale previous sell price.
+- The four deduction fields (royalty, dilution, logistics load, and margin) are highlighted in red.
+- Those four fields and the sell price fields carry a tooltip explaining that a price cannot be calculated because those four fields add up to 100% or more.
 
 ### Sell price known, margin unknown
 

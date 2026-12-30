@@ -7,24 +7,23 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { toast } from "sonner";
+import { copyText } from "@/lib/copy-text";
 import { isInstallConfirmed, isStatusForRequest } from "@/lib/agent-update-confirmation";
 import { windowsRuntimeState } from "@/lib/windows-agent-runtime";
 
 export function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
-  const copy = () => {
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(text).catch(() => {
-        prompt("Copy this value:", text);
-      });
+  const copy = async () => {
+    setCopied(false);
+    if (await copyText(text)) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
     } else {
       prompt("Copy this value:", text);
     }
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
   };
   return (
-    <Button variant="ghost" size="icon" className="h-6 w-6 shrink-0" onClick={copy}>
+    <Button variant="ghost" size="icon" className="h-6 w-6 shrink-0" aria-label="Copy value" onClick={copy}>
       {copied ? <Check className="h-3 w-3 text-success" /> : <Copy className="h-3 w-3" />}
     </Button>
   );

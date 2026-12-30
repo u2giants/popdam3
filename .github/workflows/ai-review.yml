@@ -14,9 +14,9 @@ permissions:
 
 jobs:
   review:
-    uses: popcre/ai-devops/.github/workflows/ai-review.yml@main
+    uses: popcre/ai-devops/.github/workflows/ai-review.yml@ci-stable
     with:
-      runner_labels: '["self-hosted", "Linux", "X64", "ai-devops-linux"]'
+      runner_labels: '["self-hosted", "ai-devops-ai"]'
     permissions:
       contents: read
       checks: write

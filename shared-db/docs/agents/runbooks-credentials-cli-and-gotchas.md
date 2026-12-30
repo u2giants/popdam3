@@ -99,7 +99,8 @@ Gotchas added 2026-07-16 (each cost real time; all verified):
 Preview branch credentials live in 1Password item
 `Supabase Preview Branch Credentials - shared POP database (shared-db-schema-rehearsal)`.
 Use the same pattern: authenticate the CLI with the Supabase PAT, then link to
-preview project `rjyboqwcdzcocqgmsyel` with that branch's database password
+the current preview project (its ref changes when preview is rebuilt; read it with
+`ai-private-config value supabase_shared_preview_ref`, never from a guide) with that branch's database password
 before running preview dry-runs or pushes.
 
 **That title cannot be used in an `op://` reference** (verified 2026-07-29): the
@@ -109,7 +110,7 @@ the password lives in the `DB_PASSWORD` field:
 
 ```bash
 PREVIEW_DB_PASSWORD="$(op read 'op://vibe_coding/qbvfk7umc3n75ejekd65zwd4ty/DB_PASSWORD')"
-supabase link --project-ref rjyboqwcdzcocqgmsyel --password "$PREVIEW_DB_PASSWORD"
+supabase link --project-ref "$(ai-private-config value supabase_shared_preview_ref)" --password "$PREVIEW_DB_PASSWORD"
 ```
 
 Item IDs can be re-keyed by 1Password, so if that ID 404s, re-resolve it with
@@ -360,6 +361,16 @@ These bit the CRM production cutover (2026-06-21). PM/PIM will hit the same ones
   ... to authenticated` alongside its policy; see
   `20260715220500_grant_crm_write_dml_to_authenticated.sql` and
   `docs/app-migration-notes/popcrm-web-20260716.md`.
+- **Add a policy only where row security is on (issue #8171).** Postgres ignores a policy
+  while `relrowsecurity` is off; the grant alone gives the access. The `dflow_prod` tables
+  have row security off by design, because their services sign in with their own logins. So
+  a read for Oracle or any other login there is only `grant select (<columns>)`: never add
+  a policy, and never switch row security on to make one work. Check first:
+  `select relrowsecurity from pg_class where oid = '<schema>."<table>"'::regclass;`. If it
+  is on, the login needs both the grant and a policy. Do not copy the policy from the older
+  Oracle read migrations (`20261225172445`, `20261225172447`, `20261225193804`,
+  `20261226163600`, `20261226165710`); `20261226233948` removed those. The advisory step
+  "Look for access rules with no effect" in the database contract tests warns about a new one.
 - **Admin-only read RPCs cannot be live-proven with the read-only role (#3947, #4081,
   2026-10-08).** `api.db_data_admin_*` list functions refuse the read-only inspection role.
   The working proof method: one production transaction, `set local role authenticated` with
@@ -388,3 +399,9 @@ The check `supabase/tests against an ephemeral database` may start from a copy s
 Evidence: scripts/contract_db_copy.py
 
 <!-- kb-decision {"id":"shared-db.contract-test-saved-copy-contract-test-database-starts-from-a-saved-copy","kind":"rule","scope":"contract-test-saved-copy","authority":"application","date":"2026-12-23","status":"settled","source":"docs/agents/runbooks-credentials-cli-and-gotchas.md#11-hosted-supabase-gotchas-do-not-relearn-these-the-hard-way","terms":["saved database copy","contract-test replay","CONTRACT_DB_COPY","pass 1 pass 2 snapshot"],"bindings":[],"includes":["The check `supabase/tests against an ephemeral database` may start from a copy saved by the push run on main. New migrations use the after-pass-1 copy. The after-pass-2 copy is only for an identical migration list: with newer ones the schema ends up wrong and every contract test still passes. Any other difference means the full rebuild. Repository variable CONTRACT_DB_COPY=off forces it. Close PostgreSQL with pg_ctl before copying; docker stop leaves a crashed copy."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
+When pass 2 requires an object removed by a later pass-1 migration, keep the older object through pass 2 and apply the later removal before saving or testing the finished CI database.
+
+Evidence: supabase/tests/fixtures/ci-post-replay-cleanup.sql
+
+<!-- kb-decision {"id":"shared-db.ci-bootstrap-cleanup-clean-up-retired-ci-objects-after-pass-2","kind":"incident","scope":"ci-bootstrap-cleanup","authority":"application","date":"2026-12-28","status":"settled","source":"docs/agents/runbooks-credentials-cli-and-gotchas.md#11-hosted-supabase-gotchas-do-not-relearn-these-the-hard-way","terms":["CI baseline","pass 2 replay","retired schema objects"],"bindings":[],"includes":["When pass 2 requires an object removed by a later pass-1 migration, keep the older object through pass 2 and apply the later removal before saving or testing the finished CI database."],"excludes":[],"exception_to":[],"supersedes":[]} -->

@@ -18,6 +18,7 @@
 
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
+import { opEnv } from "./op-read.mjs";
 
 // `pg` is loaded lazily (via loadPg) so the pure, unit-tested helpers below import without
 // it. `pg` is not a repo dependency — install it into a scratch dir when running for real
@@ -48,7 +49,7 @@ export function classifyPull(rows) {
 
 export function readApiKey() {
   if (process.env.COLDLION_API_KEY) return process.env.COLDLION_API_KEY;
-  const r = spawnSync("op", ["read", API_KEY_REF], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  const r = spawnSync("op", ["read", API_KEY_REF], { env: opEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   if (r.status !== 0) throw new Error("COLDLION_API_KEY not set and `op read` failed for the Coldlion key.");
   return r.stdout.trim();
 }

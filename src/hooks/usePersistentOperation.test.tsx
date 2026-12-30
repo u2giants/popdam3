@@ -74,6 +74,13 @@ describe("how often seven cards ask", () => {
 });
 
 describe("a card shown to someone who is not an administrator", () => {
+  it("refuses a direct bulk tagging action with a selection", async () => {
+    role.isAdmin = false;
+    const { result } = draw(["ai-tag-groups"]);
+    await press(() => result.current[0].start({ params: { group_ids: ["selected"] } }));
+    expect(call).not.toHaveBeenCalled();
+  });
+
   it("sends no request in two minutes and is not hydrating", async () => {
     role.isAdmin = false;
     server = { "ai-tag-all": { status: "running" } };
@@ -177,6 +184,17 @@ describe("what a card shows", () => {
     expect(saves()[0]).toMatchObject({ expected_revision: 4, op_state: { external_job } });
   });
 
+  it.each(["start", "queue", "stop"] as const)("does not %s a job that finished elsewhere", async (action) => {
+    server = { "ai-tag-all": { status: action === "stop" ? "running" : "interrupted", cursor: 0 } };
+    const { result } = draw(["ai-tag-all"]);
+    await wait(0);
+    server = { "ai-tag-all": { status: "completed" } };
+    await press(() => result.current[0][action]());
+    expect(reads()).toBe(2);
+    expect(saves()).toHaveLength(0);
+    expect(result.current[0].state.status).toBe("completed");
+  });
+
   it("resumes from the saved place", async () => {
     server = {
       "ai-tag-all": { status: "interrupted", cursor: 0, state_revision: 4, params: { a: 1 }, external_job: { phase: "pending" } },
@@ -194,7 +212,7 @@ describe("what a card shows", () => {
     server = { "ai-tag-all": { status: "running" } };
     const { result } = draw(["ai-tag-all"]);
     await wait(0);
-    call.mockRejectedValueOnce(new Error("[409] revision_conflict"));
+    call.mockResolvedValueOnce(answer(server)).mockRejectedValueOnce(new Error("[409] revision_conflict"));
     await act(async () => { await expect(result.current[0].stop()).rejects.toThrow("revision_conflict"); });
     expect(result.current[0].isActive).toBe(true);
   });
@@ -243,15 +261,20 @@ describe("sharing one answer safely", () => {
     expect(reads()).toBe(2);
   });
 
-  it("does not let an answer that was on its way when Stop was pressed bring the old state back", async () => {
+  it("does not let an answer that was on its way when Stop was saved bring the old state back", async () => {
     server = { "ai-tag-all": { status: "running" } };
     const { result } = draw(["ai-tag-all"]);
     await wait(0);
     let finish!: (value: unknown) => void;
     const before = answer(server);
-    call.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    let finishSave!: () => void;
+    call.mockResolvedValueOnce(before)
+      .mockImplementationOnce((_, payload) => new Promise((resolve) => { finishSave = () => resolve(save(payload)); }))
+      .mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    const stopping = result.current[0].stop();
     await wait(3_000);
-    await press(() => result.current[0].stop());
+    finishSave();
+    await press(() => stopping);
     finish(before);
     await wait(0);
     expect(result.current[0].isInterrupted).toBe(true);

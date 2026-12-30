@@ -10,7 +10,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.18"
+    PostgrestVersion: "17.2"
   }
   api: {
     Tables: {
@@ -3728,37 +3728,6 @@ export type Database = {
   }
   core: {
     Tables: {
-      age_group: {
-        Row: {
-          created_at: string
-          created_by: number
-          id: number
-          is_active: boolean
-          name: string
-          updated_at: string | null
-          updated_by: number | null
-        }
-        ComputedFields: never
-        Insert: {
-          created_at?: string
-          created_by: number
-          id?: number
-          is_active?: boolean
-          name: string
-          updated_at?: string | null
-          updated_by?: number | null
-        }
-        Update: {
-          created_at?: string
-          created_by?: number
-          id?: number
-          is_active?: boolean
-          name?: string
-          updated_at?: string | null
-          updated_by?: number | null
-        }
-        Relationships: []
-      }
       ai_app_feature_assignment: {
         Row: {
           app_slug: string
@@ -4072,43 +4041,6 @@ export type Database = {
         }
         Relationships: []
       }
-      art_types: {
-        Row: {
-          code: string
-          created_at: string
-          created_by: number
-          divisioncode_id: number
-          id: number
-          is_active: boolean
-          name: string
-          updated_at: string | null
-          updated_by: number | null
-        }
-        ComputedFields: never
-        Insert: {
-          code: string
-          created_at?: string
-          created_by: number
-          divisioncode_id: number
-          id?: number
-          is_active?: boolean
-          name: string
-          updated_at?: string | null
-          updated_by?: number | null
-        }
-        Update: {
-          code?: string
-          created_at?: string
-          created_by?: number
-          divisioncode_id?: number
-          id?: number
-          is_active?: boolean
-          name?: string
-          updated_at?: string | null
-          updated_by?: number | null
-        }
-        Relationships: []
-      }
       artist: {
         Row: {
           created_at: string
@@ -4137,40 +4069,6 @@ export type Database = {
           normalized_name?: never
           status?: "active" | "inactive" | "archived" | "deleted" | "potential"
           updated_at?: string
-        }
-        Relationships: []
-      }
-      artist_types: {
-        Row: {
-          code: string
-          created_at: string
-          created_by: number
-          id: number
-          is_active: boolean
-          name: string
-          updated_at: string | null
-          updated_by: number | null
-        }
-        ComputedFields: never
-        Insert: {
-          code: string
-          created_at?: string
-          created_by: number
-          id?: number
-          is_active?: boolean
-          name: string
-          updated_at?: string | null
-          updated_by?: number | null
-        }
-        Update: {
-          code?: string
-          created_at?: string
-          created_by?: number
-          id?: number
-          is_active?: boolean
-          name?: string
-          updated_at?: string | null
-          updated_by?: number | null
         }
         Relationships: []
       }
@@ -4736,106 +4634,6 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
-      }
-      externalVendor: {
-        Row: {
-          active: string | null
-          address1: string | null
-          address2: string | null
-          address3: string | null
-          city: string | null
-          companyCode: string | null
-          countryCode: string | null
-          createdTime: string | null
-          createdUser: string | null
-          email: string | null
-          faxNo: string | null
-          femaExpDate: string | null
-          glCode: string | null
-          id: number
-          modTime: string | null
-          modUser: string | null
-          nbcExpDate: string | null
-          payTermCode: string | null
-          phoneNo: string | null
-          separateCheck: string | null
-          state: string | null
-          udf01: string | null
-          udf02: string | null
-          udf03: string | null
-          udf04: string | null
-          udfDate01: string | null
-          udfDate02: string | null
-          vendorCode: string
-          vendorDesc: string | null
-          zipCode: string | null
-        }
-        ComputedFields: never
-        Insert: {
-          active?: string | null
-          address1?: string | null
-          address2?: string | null
-          address3?: string | null
-          city?: string | null
-          companyCode?: string | null
-          countryCode?: string | null
-          createdTime?: string | null
-          createdUser?: string | null
-          email?: string | null
-          faxNo?: string | null
-          femaExpDate?: string | null
-          glCode?: string | null
-          id?: never
-          modTime?: string | null
-          modUser?: string | null
-          nbcExpDate?: string | null
-          payTermCode?: string | null
-          phoneNo?: string | null
-          separateCheck?: string | null
-          state?: string | null
-          udf01?: string | null
-          udf02?: string | null
-          udf03?: string | null
-          udf04?: string | null
-          udfDate01?: string | null
-          udfDate02?: string | null
-          vendorCode: string
-          vendorDesc?: string | null
-          zipCode?: string | null
-        }
-        Update: {
-          active?: string | null
-          address1?: string | null
-          address2?: string | null
-          address3?: string | null
-          city?: string | null
-          companyCode?: string | null
-          countryCode?: string | null
-          createdTime?: string | null
-          createdUser?: string | null
-          email?: string | null
-          faxNo?: string | null
-          femaExpDate?: string | null
-          glCode?: string | null
-          id?: never
-          modTime?: string | null
-          modUser?: string | null
-          nbcExpDate?: string | null
-          payTermCode?: string | null
-          phoneNo?: string | null
-          separateCheck?: string | null
-          state?: string | null
-          udf01?: string | null
-          udf02?: string | null
-          udf03?: string | null
-          udf04?: string | null
-          udfDate01?: string | null
-          udfDate02?: string | null
-          vendorCode?: string
-          vendorDesc?: string | null
-          zipCode?: string | null
-        }
-        Relationships: []
       }
       factory: {
         Row: {
@@ -5704,7 +5502,7 @@ export type Database = {
           },
         ]
       }
-      merchGroupMaster: {
+      merchGroupMaster_retired_20261224: {
         Row: {
           companyCode_fk: string | null
           companyCode_id_fk: number | null
@@ -5762,7 +5560,7 @@ export type Database = {
         }
         Relationships: []
       }
-      merchGroupRelations: {
+      merchGroupRelations_retired_20261224: {
         Row: {
           child_mg_id: number
           createdTime: string | null
@@ -5805,21 +5603,21 @@ export type Database = {
             foreignKeyName: "merchGroupRelations_child_mg_id_fkey"
             columns: ["child_mg_id"]
             isOneToOne: false
-            referencedRelation: "merchGroupMaster"
+            referencedRelation: "merchGroupMaster_retired_20261224"
             referencedColumns: ["mg_id"]
           },
           {
             foreignKeyName: "merchGroupRelations_grand_parent_mg_id_fkey"
             columns: ["grand_parent_mg_id"]
             isOneToOne: false
-            referencedRelation: "merchGroupMaster"
+            referencedRelation: "merchGroupMaster_retired_20261224"
             referencedColumns: ["mg_id"]
           },
           {
             foreignKeyName: "merchGroupRelations_parent_mg_id_fkey"
             columns: ["parent_mg_id"]
             isOneToOne: false
-            referencedRelation: "merchGroupMaster"
+            referencedRelation: "merchGroupMaster_retired_20261224"
             referencedColumns: ["mg_id"]
           },
         ]
@@ -7494,67 +7292,6 @@ export type Database = {
         }
         Relationships: []
       }
-      vendor: {
-        Row: {
-          factory_id_fk: number | null
-          vendor_access: string | null
-          vendor_address1: string | null
-          vendor_address2: string | null
-          vendor_company_name: string | null
-          vendor_company_nickname: string | null
-          vendor_country: string | null
-          vendor_email: string | null
-          vendor_id: number
-          vendor_lastname: string | null
-          vendor_name: string | null
-          vendor_passw: string | null
-          vendor_phone1: string | null
-          vendor_phone2: string | null
-          vendor_profile_photo: string | null
-          vendor_status: string | null
-          vendor_wechatId: string | null
-        }
-        ComputedFields: never
-        Insert: {
-          factory_id_fk?: number | null
-          vendor_access?: string | null
-          vendor_address1?: string | null
-          vendor_address2?: string | null
-          vendor_company_name?: string | null
-          vendor_company_nickname?: string | null
-          vendor_country?: string | null
-          vendor_email?: string | null
-          vendor_id?: number
-          vendor_lastname?: string | null
-          vendor_name?: string | null
-          vendor_passw?: string | null
-          vendor_phone1?: string | null
-          vendor_phone2?: string | null
-          vendor_profile_photo?: string | null
-          vendor_status?: string | null
-          vendor_wechatId?: string | null
-        }
-        Update: {
-          factory_id_fk?: number | null
-          vendor_access?: string | null
-          vendor_address1?: string | null
-          vendor_address2?: string | null
-          vendor_company_name?: string | null
-          vendor_company_nickname?: string | null
-          vendor_country?: string | null
-          vendor_email?: string | null
-          vendor_id?: number
-          vendor_lastname?: string | null
-          vendor_name?: string | null
-          vendor_passw?: string | null
-          vendor_phone1?: string | null
-          vendor_phone2?: string | null
-          vendor_profile_photo?: string | null
-          vendor_status?: string | null
-          vendor_wechatId?: string | null
-        }
-        Relationships: []
-      }
       vendor_contact: {
         Row: {
           contact_id: string | null
@@ -7597,25 +7334,6 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
-      }
-      vendorGroup: {
-        Row: {
-          factory_ids: number[] | null
-          id: number
-          name: string
-        }
-        ComputedFields: never
-        Insert: {
-          factory_ids?: number[] | null
-          id?: number
-          name: string
-        }
-        Update: {
-          factory_ids?: number[] | null
-          id?: number
-          name?: string
-        }
-        Relationships: []
       }
     }
     Views: {
@@ -8562,39 +8280,6 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
-      }
-      app_access: {
-        Row: {
-          app: Database["public"]["Enums"]["app_name"]
-          granted_at: string
-          granted_by: string | null
-          id: string
-          user_id: string
-        }
-        ComputedFields: never
-        Insert: {
-          app: Database["public"]["Enums"]["app_name"]
-          granted_at?: string
-          granted_by?: string | null
-          id?: string
-          user_id: string
-        }
-        Update: {
-          app?: Database["public"]["Enums"]["app_name"]
-          granted_at?: string
-          granted_by?: string | null
-          id?: string
-          user_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "app_access_user_id_fkey"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["user_id"]
-          },
-        ]
       }
       asset_characters: {
         Row: {
@@ -13517,6 +13202,15 @@ export type Database = {
       parse_pdf_files_used: { Args: { p_asset_id: string }; Returns: number }
       parse_pdf_files_used_v2: { Args: { p_asset_id: string }; Returns: number }
       popdam_inspector_query: { Args: { query_text: string }; Returns: Json }
+      popsg_file_official_properties: {
+        Args: { p_file_ids: string[] }
+        Returns: {
+          property_name: string
+          resolution_id: string
+          source_system: string
+          style_guide_file_id: string
+        }[]
+      }
       popsg_file_scrape_characters: {
         Args: { p_file_ids: string[] }
         Returns: {

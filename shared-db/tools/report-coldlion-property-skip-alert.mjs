@@ -13,13 +13,12 @@
 //
 // Public repository: the plan names ColdLion codes only, never licensed source rows.
 //
-//   node tools/report-coldlion-property-skip-alert.mjs --linked --out plan.json
+//   node tools/report-coldlion-property-skip-alert.mjs --out plan.json   (env: PRODUCTION_PROJECT_REF, SUPABASE_ACCESS_TOKEN)
 // Exit: 0 nothing outstanding, 1 alert outstanding (plan written), 2 probe unreadable.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import { pathToFileURL } from "node:url";
-import { runSql } from "./coldlion-sync-common.mjs";
-import { parseResult } from "./check-coldlion-property-scrape-names.mjs";
+import { parseResult, readRows } from "./check-coldlion-property-scrape-names.mjs";
 
 export const SOURCE_NAME = "coldlion_core_property_sync";
 export const ISSUE_TITLE = "ColdLion MG06 values skipped: no licensor found (property sync)";
@@ -110,7 +109,7 @@ export function parsePaginated(text) {
   return out;
 }
 
-function main(argv) {
+async function main(argv) {
   const d = argv.indexOf("--find-duplicate");
   if (d >= 0) {
     const plan = JSON.parse(fs.readFileSync(argv[d + 1], "utf8"));
@@ -118,11 +117,10 @@ function main(argv) {
     process.stdout.write(n == null ? "" : String(n));
     return 0;
   }
-  const linked = argv.includes("--linked");
   const i = argv.indexOf("--out");
   let plan;
   try {
-    plan = buildPlan(parseResult(runSql(ALERT_SQL, { linked, readOnly: true })));
+    plan = buildPlan(parseResult(await readRows(ALERT_SQL)));
   } catch (e) {
     plan = { ok: false, deliver: false, reason: `alert probe failed: ${e.message}` };
   }
@@ -134,5 +132,5 @@ function main(argv) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  process.exit(main(process.argv.slice(2)));
+  process.exit(await main(process.argv.slice(2)));
 }
