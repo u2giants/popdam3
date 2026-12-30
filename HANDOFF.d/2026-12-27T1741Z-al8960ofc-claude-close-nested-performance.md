@@ -138,7 +138,7 @@ They hold the detail of their tasks: exact queries, limits, ways back. Do not ed
 - Task 1: [PopSG tag run](https://github.com/u2giants/popdam3/blob/main/HANDOFF.d/2026-12-27T1725Z-al8960ofc-claude-popsg-tag-run-night-2.md)
 - Tasks 2, 8 and 9: [Style Group rebuild](https://github.com/u2giants/popdam3/blob/main/HANDOFF.d/2026-12-27T1729Z-al8960ofc-claude-8411-rebuild-proof.md)
 - Task 3: [check-out proof](https://github.com/u2giants/popdam3/blob/main/HANDOFF.d/2026-12-27T1721Z-al8960ofc-claude-2213-checkout-proof.md)
-- Task 4: [weekly rebuild check](https://github.com/u2giants/popdam3/blob/main/HANDOFF.d/2026-12-27T1730Z-al8960ofc-claude-2209-weekly-rebuild-check.md)
+- Task 4: [weekly rebuild check](https://github.com/u2giants/popdam3/blob/235938348be4c7e301f85ee2fb8b12d14520e068/HANDOFF.d/2026-12-27T1730Z-al8960ofc-claude-2209-weekly-rebuild-check.md)
 - Task 5: [final picture count](https://github.com/u2giants/popdam3/blob/main/HANDOFF.d/2026-12-27T1725Z-al8960ofc-claude-2197-scan-picture-loop.md)
 - Task 6: [filter-list call count](https://github.com/u2giants/popdam3/blob/main/HANDOFF.d/2026-12-27T1724Z-al8960ofc-claude-2198-call-count-check.md)
 - Task 10: [PopSG tagging live proofs](https://github.com/u2giants/popdam3/blob/main/HANDOFF.d/2026-12-25T1924Z-al8960ofc-claude-popsg-tagging-live-proofs.md)
