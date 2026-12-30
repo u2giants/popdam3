@@ -115,9 +115,9 @@ export function RebuildStatusDetail({ state }: { state: { status: string; cursor
         const done = stepIndex === 2
           ? (p.primaries_processed as number) || 0
           : (p.counts_processed as number) || 0;
-        // No number yet: a 0 would read as if no cover had been selected.
+        // No number yet: a 0 would read as if nothing had been done.
         if (stepIndex === 2 && done === 0) return null;
-        const label = stepIndex === 2 ? "Cover images selected" : "Group counts computed";
+        const label = stepIndex === 2 ? "Groups checked for a cover" : "Group counts computed";
         return <ProgressRow label={label} done={done} total={totalGroups} ratePerMin={null} suffix="groups" />;
       })()}
 
@@ -541,9 +541,9 @@ export function StyleGroupsSection({ requestOp }: { requestOp: RequestOpFn }) {
                   {(sub === "primaries" || sub === "complete") && (() => {
                     const done = (p.primaries_processed as number) || 0;
                     if (done === 0) return null;
-                    // Every group gets its counts first, so that is how many covers there are to select.
+                    // Every group gets its counts first, so that is how many there are to check.
                     const total = sub === "primaries" ? (p.counts_processed as number) || null : null;
-                    return <ProgressRow label="Groups with covers selected" done={done} total={total} ratePerMin={null} suffix="groups" />;
+                    return <ProgressRow label="Groups checked for a cover" done={done} total={total} ratePerMin={null} suffix="groups" />;
                   })()}
                 </div>
               );

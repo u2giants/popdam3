@@ -63,12 +63,12 @@ it("says on the rebuild button that files without a recognized SKU stay ungroupe
   expect((await screen.findByRole("tooltip")).textContent).toContain("Files in a folder without a recognized SKU stay ungrouped.");
 });
 
-it("shows no number of selected covers until there is one", () => {
+it("shows no number for covers until there is one", () => {
   const covers = (primaries_processed: number) => ({ status: "running", progress: { stage: "finalize_stats", substage: "primaries", counts_processed: 140, finalize_total_groups: 140, primaries_processed } });
   const view = render(<RebuildStatusDetail state={covers(0)} />);
-  expect(screen.queryByText("Cover images selected")).toBeNull();
+  expect(screen.queryByText("Groups checked for a cover")).toBeNull();
   view.rerender(<RebuildStatusDetail state={covers(25)} />);
-  expect(screen.getByText("Cover images selected").parentElement?.textContent).toContain("25 / 140 groups");
+  expect(screen.getByText("Groups checked for a cover").parentElement?.textContent).toContain("25 / 140 groups");
 });
 
 it("shows the worker's closing message, created apart from refreshed", () => {
@@ -88,5 +88,5 @@ it.each([
 it("shows a running Reconcile on the step it is on", () => {
   renderPanel({ status: "running", progress: { stage: "primaries", counts_processed: 230, primaries_processed: 50 } });
   expect([isDone("1. Compute counts"), isDone("2. Select covers")]).toEqual([true, false]);
-  expect(screen.getByText("Groups with covers selected").parentElement?.textContent).toContain("50 / 230 groups");
+  expect(screen.getByText("Groups checked for a cover").parentElement?.textContent).toContain("50 / 230 groups");
 });
