@@ -1,7 +1,7 @@
 ---
 summary: "Issue 2107 plan, architecture review rank 4 of 8. Give the agents their work through one safe request list. Read its STATUS first."
 kind: plan
-status: open
+status: done
 read-when: Implementing issue 2107, or changing the code its section 5 names
 ---
 
@@ -25,11 +25,11 @@ A fresh session starts at the first open row.
 | 2 | Create the table and functions | ✅ done | lead-only | [popcre/shared-db#8407](https://github.com/popcre/shared-db/pull/8407), version `20261226165916`; every database row of "Adversarial cases" is a passing test there |
 | 3 | Add one server helper | ✅ done | helper-ok | [#2462](https://github.com/u2giants/popdam3/pull/2462): `agent-requests.ts` with tests; nothing calls it yet |
 | 4 | Move the first kind: PDF text sample | ✅ done | lead-only | [#2523](https://github.com/u2giants/popdam3/pull/2523): `pdf-text-sample-requests.test.ts` covers two in a row and an agent that stops; the step 1 test passes unedited. The live test is step 7 |
-| 5 | Move the other kinds, one pull request each | ⬜ open | lead-only | none yet |
-| 6 | Remove the old slots | ⬜ open | lead-only | none yet |
-| 7 | Prove it live | ⬜ open | lead-only | none yet |
+| 5 | Move the other kinds | ✅ done | lead-only | [#2564](https://github.com/u2giants/popdam3/pull/2564) older copies, [#2752](https://github.com/u2giants/popdam3/pull/2752) folder listing and path test, [#2753](https://github.com/u2giants/popdam3/pull/2753) all scans, [#2761](https://github.com/u2giants/popdam3/pull/2761) blank pictures, bridge update and restore; the step 1 test passes unedited |
+| 6 | Remove the old slots | ✅ done | lead-only | The code left with each pull request of step 5. The 16 old rows were saved privately and deleted on December 30, 2026. Four rows stay: three wake-up rows, and `STYLE_GUIDE_CRAWL_REQUEST` for the nightly job |
+| 7 | Prove it live | ✅ done | lead-only | Request ids, times and results are on [issue 2107](https://github.com/u2giants/popdam3/issues/2107). `COMPAT_AUDIT` ran in tests only: the owner did not approve a full live run (Q205) |
 
-- [ ] live proof
+- [x] live proof
 
 ## 1. The goal
 
@@ -237,15 +237,15 @@ Agents call in from outside the server, so their messages are treated as untrust
 
 **Done when:**
 
-- [ ] No request to an agent is replaced, lost or left "processing" after its agent stops.
-- [ ] A new kind of request needs a name, a handler and no new hand-out code.
-- [ ] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
-- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
-- [ ] This STATUS table and any guide the change makes stale are updated.
+- [x] No request to an agent is replaced, lost or left "processing" after its agent stops.
+- [x] A new kind of request needs a name, a handler and no new hand-out code.
+- [x] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
+- [x] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
+- [x] This STATUS table and any guide the change makes stale are updated.
 
 **Risks:** A mistake in the check-in function affects every agent at once. Moving one kind at a time, with recorded messages, limits that.
 
-**Rollback:** Revert the pull request for that kind. Its old row format is still understood until step 6.
+**Rollback:** Revert the pull request for that kind. The old rows are gone; the server creates a row again when it needs one.
 
 **Open questions:** Whether staff have noticed any lost or stuck request. The logs were not read.
 
