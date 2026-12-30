@@ -43,7 +43,7 @@ export function followMayRun(scan: { status?: string } | undefined, jobs: number
   return scan?.status !== "running" && jobs === 0 && hour >= 5;
 }
 
-async function mayRunNow(): Promise<boolean> {
+export async function mayRunNow(): Promise<boolean> {
   const config = await readConfig<{ status?: string }>(["SCAN_PROGRESS"]);
   return followMayRun(config.SCAN_PROGRESS, activeJobs().size);
 }
