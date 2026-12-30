@@ -124,7 +124,7 @@ data-confirmed rather than inferred.
 | `BH` | VM/BH | 2026-07-30 | Inferred — CBS library, now Paramount. |
 | `90` | VM/90 | 2026-07-30 | Inferred — CBS library, now Paramount. |
 | `MGM` | VM/MGM | 2026-07-30 | Inferred — Terrytoons, CBS library, now Paramount. Less certain, see below. |
-| `WND` | IT'S A WONDERFUL LIFE (B/W) | 2026-07-30 | Inferred — Paramount holds it. Less certain, see below. |
+| `WND` | VM/WND | 2026-07-30 | Inferred — Paramount holds it. Less certain, see below. |
 | `EP` | VM/EP | 2026-07-30 | Inferred — Paramount produces it. Less certain, see below. |
 | `YS` | VM/YS | 2026-07-30 | Inferred — Paramount. |
 
@@ -144,7 +144,7 @@ attribution is inference rather than a record, and getting a parent wrong is wor
 |---|---|---|
 | `AM1` / `AM2` | VM/AM1 1 and 2 | DreamWorks production, Paramount release. Whether the licence sits with Paramount or NBCUniversal is a contract question, not a data one. |
 | `MGM` | VM/MGM | Terrytoons has changed hands more than once. Paramount is my best read, not a confident one. |
-| `WND` | IT'S A WONDERFUL LIFE | Long-disputed ownership. Paramount holds it today, but confirm before filing. |
+| `WND` | VM/WND | Long-disputed ownership. Paramount holds it today, but confirm before filing. |
 | `EP` | VM/EP | Paramount produces it, Netflix distributes it. Which of those we license from matters. |
 
 **Everything else I am confident in.** The seven marked **from our records** are not inference at all — they

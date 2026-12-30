@@ -74,8 +74,7 @@ and put its results in front of the reviewer. Do not just record them in a log.
 ## Verified baseline (2026-10-15 workbook)
 
 On the "Unassigned Submissions" tab, the word `Marvel` alone flags **9** `DY` rows: 3 of the 4
-above plus 6 crossovers (four "Disney 100th Celebration … Marvel" variants and two "Phineas and
-Ferb - Mission Marvel" variants). **Luke Cage is not caught by the word `Marvel`.** That is why
+above plus 6 crossovers (four "Disney 100th Celebration … Marvel" variants and two "property 9bb8640e-6390-456c-b400-2ea9764fbfe4 - Mission Marvel" variants). **Luke Cage is not caught by the word `Marvel`.** That is why
 the marker table must include franchise and character names, and why name markers are only a
 net, not proof. For Disney OPA, also flag every `DY` row that contains no Disney marker and does
 match a known Marvel property or character name in `core.property` / `core.character` under

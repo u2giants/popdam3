@@ -227,8 +227,7 @@ same codes are "Big Theme"/"Little Theme", and in `EP001` "Product Line"/"Produc
 **Two traps for whoever builds the sync:**
 
 - **Codes collide across entity types *within the same division*.** Live proof in CW001:
-  `mgCode = "1P"` is **both** a licensor (TOEI - ONE PIECE) *and* a property (ONE PIECE
-  GENERAL ART). The previously documented `FR` case is the same class of problem. Keys must
+  `mgCode = "1P"` is **both** a licensor (TOEI - ONE PIECE) *and* a property (1P/1P). The previously documented `FR` case is the same class of problem. Keys must
   be `(divisionCode, mgTypeCode, mgCode)` — **never `mgCode` alone**.
 - **No active/inactive flag** exists anywhere in the merch-group payload, so the active-only
   promotion rule used for customers and vendors has no equivalent input here.
