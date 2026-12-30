@@ -2,7 +2,7 @@
 issue: 2748
 status: BLOCKED
 owner: claude/2748-superseded-plan
-summary: "Issue 2748: the plan for the Superseded label is written. Building waits for Albert's answer to question 203."
+summary: "Issue 2748: the plan for the Superseded label is written. Not approved for building: Albert starts the build himself."
 kind: ops
 read-when: Starting or continuing issue 2748, the Superseded label
 ---
@@ -13,7 +13,8 @@ The plan is [docs/plans/issue-2748-superseded-label.md](../docs/plans/issue-2748
 
 ## 0. Business decisions only the owner can make
 
-- **Question 203**, on [Questions for Albert](https://claude.ai/artifact/HPPhzjVmFJRi5qUxeakGkW): build the label as in the short plan? A: yes. B: yes, but no label for the 138 files in OLD-type folders that are newer than the same-named file outside. Not answered when this was written.
+- **Whether and when to build.** Not approved for building. The owner decides, and starts the build in a separate session himself. His words, December 30, 2026, 12:02 PM EST: "Q203 is a No. as i said, it needs a full plan written out and it will NOT be built here".
+- **A or B:** do the 138 files in OLD-type folders that are newer than every same-named file outside get the label (A) or not (B)? Plan, section 8.
 - Already settled, do not ask again: the older file gets the label, and which terms and folders count (question 136, "Q136: A", December 30, 2026).
 
 ## 1. What this application is
@@ -41,8 +42,8 @@ Show staff which design files a newer one has replaced, so nobody works from an 
 
 ## 6. Exact next steps
 
-1. Read the answer to question 203. *Ready when his exact words are on issue 2748.*
-2. Start a fresh session with the launch prompt at the end of the plan.
+1. Wait. No AI session starts the build. *Ready when Albert opens a session for it himself.*
+2. That session uses the launch prompt at the end of the plan and starts at step 0.
 
 ## 7. Constraints
 
@@ -54,4 +55,4 @@ Plan, section 12. Private evidence: the owner's Dropbox folder `ai/popdam3-super
 
 ## 9. Open questions and risks
 
-Question 203 only. Risks: plan, section 13.
+The two owner decisions in section 0. Risks: plan, section 13.
