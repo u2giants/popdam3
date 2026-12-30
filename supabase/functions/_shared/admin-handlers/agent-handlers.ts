@@ -1173,26 +1173,6 @@ export async function handleGetCompatAuditPreviewResult() {
   return json({ ok: true, preview: data?.value ?? null });
 }
 
-export async function handleRequestPathTest(userId: string) {
-  const db = serviceClient();
-  const requestId = crypto.randomUUID();
-
-  const { error } = await db.from("admin_config").upsert({
-    key: "PATH_TEST_REQUEST",
-    value: {
-      request_id: requestId,
-      status: "pending",
-      requested_at: new Date().toISOString(),
-      requested_by: userId,
-    },
-    updated_at: new Date().toISOString(),
-    updated_by: userId,
-  });
-
-  if (error) return err(error.message, 500);
-  return json({ ok: true, request_id: requestId });
-}
-
 // ── doctor ──────────────────────────────────────────────────────────
 
 export async function handleDoctor() {

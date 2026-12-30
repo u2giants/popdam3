@@ -102,15 +102,9 @@ describe("settings screens with values missing", () => {
   it("shows path test results that carry no test time", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      vi.spyOn(crypto, "randomUUID").mockReturnValue("00000000-0000-4000-8000-000000000000");
-      responses["get-config"] = {
-        config: {
-          PATH_TEST_RESULT: {
-            value: { request_id: "00000000-0000-4000-8000-000000000000", mount_root_valid: true, scan_root_results: [] },
-          },
-        },
-      };
-      show(<PathTestButton hostPath="/h" mountRoot="/m" scanRoots={[]} />);
+      responses["request-path-test"] = { request_id: "request-1" };
+      responses["get-path-test-result"] = { result: { request_id: "request-1", mount_root_valid: true, scan_root_results: [] } };
+      show(<PathTestButton mountRoot="/m" />);
       fireEvent.click(screen.getByRole("button", { name: /Test Paths/ }));
       await vi.advanceTimersByTimeAsync(3500);
       expect(await screen.findByText("Path Test Results")).toBeInTheDocument();

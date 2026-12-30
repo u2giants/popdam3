@@ -217,7 +217,7 @@ Alias for `retry-failed-jobs` for consistency.
 Queues all assets that have a `thumbnail_error` set for re-rendering. No body parameters.
 
 ### `request-path-test`
-Requests the Bridge Agent to run a path validation test and report back. No body parameters.
+Asks the Bridge Agent to test the saved volume path and scan folders. No body parameters. Returns `request_id`. Ask `get-path-test-result` with it until `result` is not null; a request that failed gives `result.error`.
 
 ---
 

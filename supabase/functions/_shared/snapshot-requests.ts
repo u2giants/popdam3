@@ -13,7 +13,7 @@ export const VERSIONS_KIND = "SNAPSHOT_VERSIONS";
 export const RESTORE_REQUEST_KEY = "SNAPSHOT_RESTORE_REQUEST";
 export const RESTORE_RESULT_KEY = "SNAPSHOT_RESTORE_RESULT";
 
-import { type AgentRequest, enqueue, finish, outcomeOf } from "./agent-requests.ts";
+import { answer, enqueue, find, outcomeOf } from "./agent-requests.ts";
 import { rowOrThrow } from "./db-result.ts";
 import type { Database, Json, TypedClient } from "./typed-client.ts";
 
@@ -104,18 +104,16 @@ export async function getResult(db: Db, resultKey: string, body: Record<string, 
 export async function getVersionsResult(db: Db, body: Record<string, unknown>): Promise<Out> {
   const requestId = body.request_id;
   if (typeof requestId !== "string" || !requestId) return fail(400, "Missing request_id");
-  const outcome = await outcomeOf(db, VERSIONS_KIND, requestId);
-  if (!outcome) return ok({ result: null });
   // The agent's own answer says ok or not; a request that ended without one is a failed search.
-  return ok({ result: { request_id: requestId, ...("result" in outcome ? outcome.result : { ok: false, error: outcome.error }) } });
+  const outcome = outcomeOf(await find(db, VERSIONS_KIND, requestId));
+  return ok({ result: outcome && { request_id: requestId, ...outcome } });
 }
 
 /** Agent side: the answer counts only from the agent that holds the request. */
 export async function reportVersions(db: Db, agentId: string, body: Record<string, unknown>): Promise<Out> {
   const { action: _action, request_id: id, ...result } = body;
   if (typeof id !== "string" || !id) return fail(400, "Missing request_id");
-  const { state } = await finish(db, { id }, { id: agentId }, { result });
-  return ok(state === "finished" ? {} : { ignored: true });
+  return ok(await answer(db, agentId, id, result) ? {} : { ignored: true });
 }
 
 /** Agent side: store the result and close the request only when request_id matches. */
@@ -137,11 +135,11 @@ export async function reportResult(
   return ok({});
 }
 
-/** Heartbeat delivery to the bridge: the search it just took, and a pending restore. */
-export function snapshotCommands(configMap: Record<string, unknown>, versions?: AgentRequest) {
+/** Heartbeat delivery to the bridge: a pending restore. A search comes from agent-request-commands.ts. */
+export function snapshotCommands(configMap: Record<string, unknown>) {
   const r = configMap[RESTORE_REQUEST_KEY] as Record<string, unknown> | undefined;
   return {
-    snapshot_versions: versions ? { request_id: versions.id, candidates: versions.payload.candidates as string[] } : null,
+    snapshot_versions: null,
     snapshot_restore: r?.status === "pending"
       ? {
         request_id: String(r.request_id),

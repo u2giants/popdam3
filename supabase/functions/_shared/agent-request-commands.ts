@@ -1,0 +1,31 @@
+/**
+ * How each kind of request (agent-requests.ts, #2107) reaches an agent in the reply to
+ * its check-in. A new kind needs one line here and no other hand-out code.
+ */
+import { type AgentRequest, claimFor } from "./agent-requests.ts";
+import type { TypedClient } from "./typed-client.ts";
+
+type Commands = Record<string, unknown>;
+
+export interface CheckIn {
+  agentId: string;
+  /** Kinds this agent may take only when the request names its type. */
+  onlyIfNamed: string[];
+  mountRoot: string;
+  scanRoots: string[];
+}
+
+const COMMANDS: Record<string, (request: AgentRequest, checkIn: CheckIn) => Commands> = {
+  PDF_TEXT_SAMPLE: ({ payload }) => ({ trigger_pdf_text_sample: true, pdf_text_sample_assets: payload.assets }),
+  SNAPSHOT_VERSIONS: ({ id, payload }) => ({ snapshot_versions: { request_id: id, candidates: payload.candidates } }),
+  DIR_BROWSE: ({ id, payload }) => ({ browse_dir: { request_id: id, path: payload.path } }),
+  PATH_TEST: ({ id }, { mountRoot, scanRoots }) => ({
+    test_paths: { request_id: id, container_mount_root: mountRoot, scan_roots: scanRoots },
+  }),
+};
+
+/** Takes the requests that wait for this agent. Kinds its type may not take are skipped by the database. */
+export async function takeCommands(db: Pick<TypedClient, "from" | "rpc">, checkIn: CheckIn): Promise<Commands> {
+  const taken = await claimFor(db, { id: checkIn.agentId }, Object.keys(COMMANDS), checkIn.onlyIfNamed);
+  return Object.assign({}, ...taken.map((request) => COMMANDS[request.kind](request, checkIn)));
+}

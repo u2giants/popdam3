@@ -70,7 +70,8 @@ import {
 } from "../_shared/hires-backfill.ts";
 import { persistDamRenderCompletion } from "../_shared/dam-render-completion.ts";
 import { okOrThrow, rowOrThrow } from "../_shared/db-result.ts";
-import { type AgentRequest, claimFor, current, finish, heldBy, progress } from "../_shared/agent-requests.ts";
+import { answer, current, finish, heldBy, progress, wakeForNext } from "../_shared/agent-requests.ts";
+import { takeCommands } from "../_shared/agent-request-commands.ts";
 import { writeWithRetry } from "../_shared/sg-render-completion.ts";
 import { optionalNumber, optionalString, requireCanonicalRelativePath, requireExactString, requireString } from "../_shared/validators.ts";
 import { findPagedMoveCandidate } from "../_shared/move-candidates.ts";
@@ -130,14 +131,13 @@ import {
   staleRetirementRefusal,
 } from "../_shared/stale-asset-retirement.ts";
 import { findArtworkCopies, IDENTITY_COLUMNS } from "../_shared/surviving-copy.ts";
-import { storeDirBrowseReport } from "../_shared/dir-browse-report.ts";
 import { handleRetireMissingAssets } from "../_shared/retire-missing-handler.ts";
 import { mergeCompatAuditFlagged } from "../_shared/compat-audit-preview-merge.ts";
 import { appendScanHistory, buildScanHistoryEntry, isExpiredSiblingScanRow, SCAN_HISTORY_KEY, TERMINAL_SCAN_STATUSES } from "../_shared/scan-history.ts";
 import { emitIndexedWriteReceipt } from "../_shared/indexed-write-receipt.ts";
 import { pickWindowsNasPassword } from "../_shared/windows-nas-password.ts";
 import { handleClaimFactoryApprovalForms, handleCompleteFactoryApprovalForm } from "./factory-approval.ts";
-import { reportResult, reportVersions, RESTORE_REQUEST_KEY, RESTORE_RESULT_KEY, snapshotCommands, VERSIONS_KIND } from "../_shared/snapshot-requests.ts";
+import { reportResult, reportVersions, RESTORE_REQUEST_KEY, RESTORE_RESULT_KEY, snapshotCommands } from "../_shared/snapshot-requests.ts";
 
 // A misspelled column in a row built from these is a type error (#2109).
 type Tables = Database["public"]["Tables"];
@@ -288,8 +288,6 @@ const HEARTBEAT_CONFIG_KEYS_BRIDGE = [
   "SCAN_ROOTS",
   "NAS_CONTAINER_MOUNT_ROOT",
   "NAS_HOST_PATH",
-  "PATH_TEST_REQUEST",
-  "DIR_BROWSE_REQUEST",
   "SNAPSHOT_RESTORE_REQUEST",
   "SCAN_REQUEST",
   "SCAN_ALLOWED_SUBFOLDERS",
@@ -652,33 +650,6 @@ async function handleHeartbeat(
     }
   }
 
-  // ── Path test request ──
-  const pathTestRequest = configMap.PATH_TEST_REQUEST as Record<string, unknown> | undefined;
-
-  let testPaths: {
-    request_id: string;
-    container_mount_root: string;
-    scan_roots: string[];
-  } | null = null;
-
-  if (pathTestRequest && pathTestRequest.status === "pending") {
-    testPaths = {
-      request_id: pathTestRequest.request_id as string,
-      container_mount_root: (configMap.NAS_CONTAINER_MOUNT_ROOT as string) || "",
-      scan_roots: scanRoots,
-    };
-  }
-
-  // ── Dir browse request ──
-  const dirBrowseRequest = configMap.DIR_BROWSE_REQUEST as Record<string, unknown> | undefined;
-  let browseDir: { request_id: string; path: string } | null = null;
-  if (dirBrowseRequest && dirBrowseRequest.status === "pending") {
-    browseDir = {
-      request_id: dirBrowseRequest.request_id as string,
-      path: (dirBrowseRequest.path as string) || "",
-    };
-  }
-
   // ── Auto-scan config ──
   const autoScanConfig = (configMap.AUTO_SCAN_CONFIG as {
     enabled: boolean;
@@ -765,17 +736,18 @@ async function handleHeartbeat(
   const pendingRenderJobs = renderQueueResult.count ?? 0;
 
   // ── Requests from the list (agent-requests.ts) ──
-  let pdfTextSampleCommand: Record<string, unknown> = {};
-  let snapshotVersions: AgentRequest | undefined;
+  let listCommands: Record<string, unknown> = {};
   if (!commandDeferral) {
     const policy = (configMap.WINDOWS_RENDER_POLICY as Record<string, unknown> | null) || null;
     const useBridge = policy?.mode === "fallback_only" || (policy?.require_windows_healthy === true && !windowsHealthy);
     const mayTakeAny = agentType === (useBridge ? "bridge" : "windows-render");
     try {
-      const taken = await claimFor(db, { id: agentId }, ["PDF_TEXT_SAMPLE", VERSIONS_KIND], mayTakeAny ? [] : ["PDF_TEXT_SAMPLE"]);
-      snapshotVersions = taken.find((request) => request.kind === VERSIONS_KIND);
-      const sample = taken.find((request) => request.kind === "PDF_TEXT_SAMPLE");
-      if (sample) pdfTextSampleCommand = { trigger_pdf_text_sample: true, pdf_text_sample_assets: sample.payload.assets };
+      listCommands = await takeCommands(db, {
+        agentId,
+        onlyIfNamed: mayTakeAny ? [] : ["PDF_TEXT_SAMPLE"],
+        mountRoot: (configMap.NAS_CONTAINER_MOUNT_ROOT as string) || "",
+        scanRoots,
+      });
     } catch (e) {
       // Never throw here: one-shot commands are cleared. The requests stay for the next check-in.
       console.error("[heartbeat] requests not taken:", (e as Error).message);
@@ -971,9 +943,9 @@ async function handleHeartbeat(
       force_scan: forceScan,
       scan_session_id: scanSessionId,
       abort_scan: scanAbort || forceStop,
-      test_paths: testPaths,
-      browse_dir: browseDir,
-      ...(agentType === "bridge" ? snapshotCommands(configMap, snapshotVersions) : {}),
+      test_paths: null,
+      browse_dir: null,
+      ...(agentType === "bridge" ? snapshotCommands(configMap) : {}),
       check_update: checkUpdate,
       apply_update: applyUpdate,
       trigger_update: record.trigger_update === true,
@@ -988,7 +960,7 @@ async function handleHeartbeat(
         if (!crawlReq) return false;
         return crawlReq.status === "pending" || (crawlReq.status === "claimed" && crawlReq.claimed_by === agentId);
       })(),
-      ...pdfTextSampleCommand,
+      ...listCommands,
       ...compatAuditCommand,
       ...aiSentinelScanCommand,
       ...blankThumbCleanupCommand,
@@ -2249,44 +2221,28 @@ async function handleGetScanRoots(agentId: string) {
 
 // ── Route: report-path-test ─────────────────────────────────────────
 
-async function handleReportPathTest(body: Record<string, unknown>) {
+async function handleReportPathTest(body: Record<string, unknown>, agentId: string) {
   const requestId = requireString(body, "request_id");
   const results = body.results as Record<string, unknown>;
   if (!results) return err("Missing 'results' object");
 
   const db = serviceClient();
-
-  await saveRequest(db, "PATH_TEST_RESULT", {
-    request_id: requestId,
-    tested_at: new Date().toISOString(),
-    ...results,
-  });
-
-  okOrThrow(
-    await db
-      .from("admin_config")
-      .update({
-        value: { request_id: requestId, status: "completed" },
-        updated_at: new Date().toISOString(),
-      })
-      .eq("key", "PATH_TEST_REQUEST"),
-    "PATH_TEST_REQUEST",
-  );
-
+  if (await answer(db, agentId, requestId, results)) await wakeForNext(db, "PATH_TEST");
   return json({ ok: true });
 }
 
 // ── Route: report-dir-browse ─────────────────────────────────────────
 
-async function handleReportDirBrowse(body: Record<string, unknown>) {
+async function handleReportDirBrowse(body: Record<string, unknown>, agentId: string) {
   const requestId = requireString(body, "request_id");
   const path = optionalString(body, "path") ?? "";
-  const browseError = optionalString(body, "error");
+  const error = optionalString(body, "error");
   const entries = body.entries;
   if (!Array.isArray(entries)) return err("Missing 'entries' array");
 
-  const { stored, error } = await storeDirBrowseReport(serviceClient(), { requestId, path, entries, error: browseError ?? null });
-  if (error) return err(error, 500);
+  const db = serviceClient();
+  const stored = await answer(db, agentId, requestId, { path, entries, ...(error ? { error } : {}) });
+  if (stored) await wakeForNext(db, "DIR_BROWSE");
   return json({ ok: true, stored });
 }
 
@@ -4919,9 +4875,9 @@ corsServe(async (req: Request) => {
         logUnexpectedCaller(action, agentId);
         return await handleGetScanRoots(agentId);
       case "report-path-test":
-        return await handleReportPathTest(body);
+        return await handleReportPathTest(body, agentId);
       case "report-dir-browse":
-        return await handleReportDirBrowse(body);
+        return await handleReportDirBrowse(body, agentId);
       case "report-snapshot-versions": {
         const r = await reportVersions(serviceClient(), agentId, body);
         return json(r.body, r.status);

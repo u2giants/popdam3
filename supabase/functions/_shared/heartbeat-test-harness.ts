@@ -5,11 +5,11 @@
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { agentRecordFailure, changeAgentRecord } from "./agent-metadata.ts";
-import { claimFor } from "./agent-requests.ts";
+import { takeCommands } from "./agent-request-commands.ts";
 import { okOrThrow, rowOrThrow } from "./db-result.ts";
 import { err } from "./http.ts";
 import { pickWindowsNasPassword } from "./windows-nas-password.ts";
-import { snapshotCommands, VERSIONS_KIND } from "./snapshot-requests.ts";
+import { snapshotCommands } from "./snapshot-requests.ts";
 import { modelPoolRefusal, unpooledAssignments } from "./model-pool-core.ts";
 import { isPdfBackfillAutoRecheckDue, isPopSgPdfRestartDue, pdfBackfillAfterRecheck, pdfBackfillAgentType } from "./pdf-backfill-state.ts";
 import { type CentralPoolRow, poolFromCentral } from "./central-pool.ts";
@@ -146,10 +146,9 @@ export async function run(body: Record<string, unknown>, agentType = "windows-re
     "rowOrThrow",
     "agentRecordFailure",
     "changeAgentRecord",
-    "claimFor",
+    "takeCommands",
     "pickWindowsNasPassword",
     "snapshotCommands",
-    "VERSIONS_KIND",
     "getSharedPopdamRuntimeConfig",
     "loadCentralPopdamKeys",
     "centralKeyError",
@@ -172,10 +171,9 @@ export async function run(body: Record<string, unknown>, agentType = "windows-re
     rowOrThrow,
     agentRecordFailure,
     changeAgentRecord,
-    claimFor,
+    takeCommands,
     pickWindowsNasPassword,
     snapshotCommands,
-    VERSIONS_KIND,
     async () => null,
     async () => ({ keys: new Map(), status: {}, updatedAt: {}, runtime: options.central ?? null }),
     (p: string) => `missing ${p}`,

@@ -151,7 +151,7 @@ Evidence: supabase/functions/_shared/agent-api-check-changed-hidden.test.ts
 
 `admin-api` also takes one `POST` with an `action`. [ADMIN_OPERATIONS.md](ADMIN_OPERATIONS.md) describes many of them; the full list is the `switch` in `supabase/functions/admin-api/index.ts`, and no test compares the two.
 
-`request-dir-browse` takes an optional `path` (empty: the scan folders) and answers `request_id`. An agent gets the request at its next check-in as `browse_dir`. Ask `get-dir-browse-result` until its `result.request_id` is yours; it answers null or the newest result.
+`request-dir-browse` takes an optional `path` (empty: the scan folders) and answers `request_id`. An agent gets the request at its next check-in as `browse_dir`. Ask `get-dir-browse-result` with that `request_id` until its `result` is not null. Requests wait their turn, and each keeps its own answer.
 
 ---
 
