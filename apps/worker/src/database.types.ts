@@ -12201,6 +12201,13 @@ export type Database = {
         Args: { p_asset_id: string; p_creative: string; p_technical: string }
         Returns: Record<string, unknown>
       }
+      apply_superseded_changes: {
+        Args: { p_clear: string[]; p_set: Json }
+        Returns: {
+          cleared_count: number
+          set_count: number
+        }[]
+      }
       approve_licensor_alias: {
         Args: {
           p_alias: string
@@ -13085,6 +13092,16 @@ export type Database = {
           tracker_row_id: string
         }[]
       }
+      get_superseded_labels: {
+        Args: { p_asset_ids: string[] }
+        Returns: {
+          asset_id: string
+          corrected: boolean
+          newer_asset_id: string
+          reason: string
+          superseded: boolean
+        }[]
+      }
       has_app_access: {
         Args: {
           _app: Database["public"]["Enums"]["app_name"]
@@ -13145,6 +13162,14 @@ export type Database = {
         Args: { p_line_ids: string[] }
         Returns: Json
       }
+      list_computed_superseded: {
+        Args: { p_after: string; p_limit: number }
+        Returns: {
+          asset_id: string
+          newer_asset_id: string
+          reason: string
+        }[]
+      }
       list_licensor_aliases: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -13160,6 +13185,15 @@ export type Database = {
           licensor_name: string
           normalized_alias: string
           source_system: string
+        }[]
+      }
+      load_pdf_answers: {
+        Args: { p_rows: Json; p_run: string }
+        Returns: {
+          app: string
+          file_id: string
+          summary_result: string
+          type_result: string
         }[]
       }
       mark_dam_search_embedding_error: {
@@ -13805,6 +13839,10 @@ export type Database = {
         Args: { p_asset_id: string; p_group_id: string }
         Returns: undefined
       }
+      set_superseded_correction: {
+        Args: { p_asset_id: string; p_superseded: boolean }
+        Returns: undefined
+      }
       sku_declared_style_guide_label: {
         Args: { p_text: string }
         Returns: string
@@ -13935,6 +13973,10 @@ export type Database = {
           p_related_run_id?: string
         }
         Returns: Json
+      }
+      undo_pdf_answers: {
+        Args: { p_file_ids?: string[]; p_limit?: number; p_run: string }
+        Returns: number
       }
       update_bulk_operation: {
         Args: {
