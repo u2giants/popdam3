@@ -52,9 +52,9 @@ which already exist and already enforce the shape this screen needs:
   approved row must carry `approved_by` and `approved_at`;
 - `decision_reason` is `NOT NULL` and non-blank — a decision must say why;
 - the member table allows **more than one** OPA Property per decision, which is
-  what the animated-plus-live-action clauses need (Pinocchio, The Little Mermaid,
-  The Jungle Book, Moana, Alice in Wonderland) and what the bundled-sequel clauses
-  need (Cars, Toy Story, the Star Wars original and prequel trilogies);
+  what the animated-plus-live-action clauses need (DY/PNC, The property e374df2c-7b49-4c0c-bed9-70ab48d6af36,
+  The DY/JB, property 32ac26d1-6b95-40f2-b265-ba3f8d832211, DY/AW) and what the bundled-sequel clauses
+  need (Cars, DY/TY, the Star Wars original and prequel trilogies);
 - `contract_asserted_studio_code` accepts `marvel`, so a contract assertion of
   Marvel can be recorded against an OPA Property that sits on the `disney` branch.
 

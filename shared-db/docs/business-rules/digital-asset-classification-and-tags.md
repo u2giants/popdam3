@@ -126,24 +126,24 @@ Evidence: docs/business-rules/digital-asset-classification-and-tags.md
 
 <!-- kb-decision {"id":"shared-db.popsg-ordinary-word-character-names-a-character-named-like-an-ordinary-word-is-not-tagged-from-a-folder-name","kind":"rule","scope":"popsg-ordinary-word-character-names","authority":"owner","date":"2026-12-25","status":"settled","source":"docs/business-rules/digital-asset-classification-and-tags.md#a-character-named-like-an-ordinary-word-is-not-tagged-from-a-folder-name","terms":["ordinary word character name","PopSG character tag"],"bindings":[],"includes":["Characters whose whole name is one ordinary word, such as Star, May, Island or Holiday, found in a folder or file name"],"excludes":["Names of two or more words","Tags from the picture AI or a person"],"exception_to":[],"supersedes":[]} -->
 
-### Harry Potter, Peanuts and Tom and Jerry are Properties
+### WB/HP, Peanuts and WB/TJ are Properties
 
 **Status:** Settled (Albert Hazan, chat, 2026-12-25)
 
-> "Harry Potter is a property and a character, Peanuts is a property, Tom & Jerry is a property."
+> "WB/HP is a property and a character, Peanuts is a property, WB/TJ is a property."
 
 This was part of the answer to question 140. The rest of that question, about other names that are missing from the
 official Property list, is still open.
 
-- Harry Potter is a Property and also a Character. It is not a Licensor: see
-  [ruling 6.34](../owner-rulings-part-4.md#634-owner-ruling--dc-and-harry-potter-are-properties-under-warner-bros-albert-hazan-2026-11-01).
-- Peanuts and Tom & Jerry are Properties.
+- WB/HP is a Property and also a Character. It is not a Licensor: see
+  [ruling 6.34](../owner-rulings-part-4.md#634-owner-ruling--dc-and-wbhp-are-properties-under-warner-bros-albert-hazan-2026-11-01).
+- Peanuts and WB/TJ are Properties.
 
-Harry Potter, Peanuts and Tom & Jerry are Properties, and Harry Potter is a Character too.
+WB/HP, Peanuts and WB/TJ are Properties, and WB/HP is a Character too.
 
 Evidence: docs/business-rules/digital-asset-classification-and-tags.md
 
-<!-- kb-decision {"id":"shared-db.popsg-property-and-character-names-harry-potter-peanuts-and-tom-and-jerry-are-properties","kind":"rule","scope":"popsg-property-and-character-names","authority":"owner","date":"2026-12-25","status":"settled","source":"docs/business-rules/digital-asset-classification-and-tags.md#harry-potter-peanuts-and-tom-and-jerry-are-properties","terms":["Harry Potter","Peanuts","Tom & Jerry"],"bindings":[],"includes":["Harry Potter as a Property and as a Character","Peanuts and Tom & Jerry as Properties"],"excludes":["Other names missing from the official Property list, which are not decided"],"exception_to":[],"supersedes":[]} -->
+<!-- kb-decision {"id":"shared-db.popsg-property-and-character-names-wbhp-peanuts-and-wbtj-are-properties","kind":"rule","scope":"popsg-property-and-character-names","authority":"owner","date":"2026-12-25","status":"settled","source":"docs/business-rules/digital-asset-classification-and-tags.md#wbhp-peanuts-and-wbtj-are-properties","terms":["WB/HP","Peanuts","WB/TJ"],"bindings":[],"includes":["WB/HP as a Property and as a Character","Peanuts and WB/TJ as Properties"],"excludes":["Other names missing from the official Property list, which are not decided"],"exception_to":[],"supersedes":[]} -->
 
 ### Every style-guide file also gets the official Property of its record
 
@@ -156,8 +156,8 @@ file. Choice A was: "Yes, all files, and add the official Property beside the fo
 
 - The folder's own Property tag stays. The official one is added beside it.
 - It counts only when the file name and the licensor match, and every record with that name gives the same Property.
-- Mickey and Minnie art gets no official Property this way, because
-  [ruling 6.44](../owner-rulings-part-4.md#644-owner-ruling--solo-minnie-goes-under-minnie--minnie--me-the-mickey-mouse-family--minnie--me-placement-is-deleted-albert-hazan-2026-11-25) divides it into three Properties. A file whose name also belongs to a
+- DY/MM and DY/ME art gets no official Property this way, because
+  [ruling 6.44](../owner-rulings-part-4.md#644-owner-ruling--solo-dyme-goes-under-property-d0cffef7-0ad9-4c86-9773-29472b5a393d--dyme-the-dymm-family-opa-372--dyme-placement-is-deleted-albert-hazan-2026-11-25) divides it into three Properties. A file whose name also belongs to a
   record without a Property gets none either.
 - A file that would lose its Property under the stricter name rules keeps the one it has.
 - No paid AI is used for this.
@@ -166,7 +166,7 @@ In PopSG, every file also gets the official Property from the licensor's own rec
 
 Evidence: docs/business-rules/digital-asset-classification-and-tags.md
 
-<!-- kb-decision {"id":"shared-db.popsg-official-property-every-style-guide-file-also-gets-the-official-property-of-its-record","kind":"rule","scope":"popsg-official-property","authority":"owner","date":"2026-12-26","status":"settled","source":"docs/business-rules/digital-asset-classification-and-tags.md#every-style-guide-file-also-gets-the-official-property-of-its-record","terms":["official Property","PopSG Property tag","style-guide file record"],"bindings":[],"includes":["PopSG style-guide files whose name and licensor match official records that all give the same Property"],"excludes":["Mickey and Minnie art","Files whose name also belongs to a record without a Property"],"exception_to":[],"supersedes":[]} -->
+<!-- kb-decision {"id":"shared-db.popsg-official-property-every-style-guide-file-also-gets-the-official-property-of-its-record","kind":"rule","scope":"popsg-official-property","authority":"owner","date":"2026-12-26","status":"settled","source":"docs/business-rules/digital-asset-classification-and-tags.md#every-style-guide-file-also-gets-the-official-property-of-its-record","terms":["official Property","PopSG Property tag","style-guide file record"],"bindings":[],"includes":["PopSG style-guide files whose name and licensor match official records that all give the same Property"],"excludes":["DY/MM and DY/ME art","Files whose name also belongs to a record without a Property"],"exception_to":[],"supersedes":[]} -->
 
 ## Unknown or Proposed decisions
 

@@ -74,8 +74,8 @@ end to end.** That is the model. The plan file is only the sequence.
   - **Verified: production is untouched.** Both `to_regclass` lookups return null and version
     `20260727230000` is absent from the production ledger.
   - Deliberate design choices — **do not "fix" these**: no likeness column (likeness belongs on
-    the app-owned `dam.style_guide_file`); `property_id` is nullable (titles like Luca, Kim
-    Possible and Inside Out have no ColdLion code and no placeholder property may be invented);
+    the app-owned `dam.style_guide_file`); `property_id` is nullable (titles like DY/LC, Kim
+    Possible and property bd3152c3-ec56-4f8e-968e-4a37d77cf064 have no ColdLion code and no placeholder property may be invented);
     sub-style guides are a self-reference, not a level between property and character.
 - **Phase 3 identity rules — BUILT AND TESTED, NOT RUN.** PRs #298, #299, #321 merged.
   - `tools/resolve-character-identity.mjs` + `tools/resolve-character-identity.test.mjs`
@@ -88,13 +88,13 @@ end to end.** That is the model. The plan file is only the sequence.
 - 9,622 character appearances → **6,538 canonical characters**.
 - 8,878 auto-resolved · 590 excluded · **154 pending a human decision**.
 - Property tie-breaks needing a human: **36 characters** (98 appearances).
-- Batman resolves to **1** character, code `BM`, **17** style guides — *not* the 15 the plan
+- WB/BM resolves to **1** character, code `BM`, **17** style guides — *not* the 15 the plan
   originally predicted. The owner accepted 17.
 
 ### 2.4 Owner decisions already made — treat as settled
 
-- **`MU` → `MV`.** Licensing answered `MU` for the "Marvel Universe" style guide. `MU` is
-  **MUPPETS** (Disney); `MV` is Marvel Assorted Styles. Owner confirmed it was a typo on
+- **`MU` → `MV`.** Licensing answered `MU` for the "MV/MV" style guide. `MU` is
+  **DY/MU** (Disney); `MV` is MV/MV. Owner confirmed it was a typo on
   2026-07-29. Recorded in
   `docs/verification/character-identity-rules-20260728/authorized-licensing-corrections.csv`.
   The original licensing evidence file was deliberately **not** overwritten.
@@ -119,7 +119,7 @@ Requirements the plan sets, all of which must be recorded:
 - Reconciliation checks that must all pass and be recorded: counts in vs out with every
   exclusion explained by number; zero duplicate bridge rows; zero **dangling** `property_id`;
   zero orphan bridge rows; **idempotency — running twice changes nothing the second time**;
-  sentinels absent from `core.character`; Batman = 1 character, 17 bridge rows.
+  sentinels absent from `core.character`; WB/BM = 1 character, 17 bridge rows.
 
 > **A plan check was corrected.** The original exit criterion "zero characters with a missing
 > `property_id`" was **impossible** — 1,302 characters legitimately have none under the
@@ -195,7 +195,7 @@ blocks everyone.
 
 **Why 66 ColdLion property codes have no `core.property` row (verified count):** it is
 **policy, not a bug**. ColdLion has **no expiry flag**, so it still returns lapsed licences
-(NASA, ZAG, Frida Kahlo among them). Approving the unmatched codes wholesale would resurrect
+(NASA, ZAG, FR/FK among them). Approving the unmatched codes wholesale would resurrect
 dead licences into master data. Widening the approved set is a deliberate owner decision.
 
 ### 3.4 Where each entity actually stands (verified 2026-07-31)
@@ -252,9 +252,9 @@ Laura is the licensing coordinator. She is **not** technical and does not read o
 
 **Resolved (29 rows, removed from round 2):**
 - 25 of 36 character conflicts: clean, single, valid codes.
-- Black Adam and Big Hero 6: answered `NONE`, settled as drops.
-- Lost Boys (`LB`) and The Exorcist (`EX`): **her answers were correct.** Verified in the
-  ColdLion feed — `EX` = THE EXORCIST and `LB` = THE LOST BOYS, both parented to `WB`
+- Black Adam and property c4a9d702-9956-4c9b-9d3f-9500faf75c47: answered `NONE`, settled as drops.
+- WB/LB (`LB`) and WB/EX (`EX`): **her answers were correct.** Verified in the
+  ColdLion feed — `EX` = WB/EX and `LB` = THE WB/LB, both parented to `WB`
   (Warner Bros). **The gap is on our side**: neither code has a `core.property` row, so they
   would create dangling links. **This is our fix, not a licensing question.**
 
@@ -264,14 +264,14 @@ Laura is the licensing coordinator. She is **not** technical and does not read o
   `HSM` 7, `MM` 4) or `NONE` (95). Property codes answer a different question, and `NONE` is
   ambiguous between "drop the row" and "no property code". **This was my sheet's fault** — the
   answer column asked for names in a sheet where every other row wanted a code.
-- 8 Deadpool/X-Men characters answered `DP, XM` — two codes where exactly one is allowed.
+- 8 MV/DP/MV/XM characters answered `DP, XM` — two codes where exactly one is allowed.
 - `C004` Blade left blank.
 - `C006` answered with a sentence naming three characters instead of one code.
 - `C033` Maxwell Lord answered `JL` — not among the offered options and **verified absent** from
   `core.property`.
-- `A005` Coco confirmed as `CC` again; `CC` sits under a licensor literally named
+- `A005` DY/CC confirmed as `CC` again; `CC` sits under a licensor literally named
   "DTR - NO LICENSE" while the guide is Disney.
-  > **UPDATED 2026-08-06.** Laura re-confirmed `CC` in round 3, and **Albert has ruled: Coco IS a
+  > **UPDATED 2026-08-06.** Laura re-confirmed `CC` in round 3, and **Albert has ruled: DY/CC IS a
   > Disney license.** The licensing side is settled. ⚠️ **This is NOT a "re-parent `CC` to Disney"
   > job** — property codes are **not globally unique** (`core.property` is keyed
   > `(licensor_id, code)`), so the same code can exist under many licensors and a bare `CC` does
@@ -362,7 +362,7 @@ non-zero if any are found. The sheet generator is `tools/build-licensing-questio
    vendor sync therefore still cannot run from this machine. Unfixed and flagged, not papered over.
 5. **Assuming `source_character_id` solves character identity.** It looks like a stable ID but is
    **verified** near-unique per row: 9,386 distinct values for 9,622 appearances, max 2 uses each.
-   Batman alone carries dozens. It is not a shortcut.
+   WB/BM alone carries dozens. It is not a shortcut.
 6. **Asking Laura for names in a code-shaped column.** See §4.2. Cost a full round trip.
 7. **Letting a subagent settle a business rule.** A subagent decided unprompted that an actor's
    name does not split a character identity. It happened to match the owner's later ruling, but

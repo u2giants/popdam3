@@ -2920,7 +2920,7 @@ re-parent 26 of the 51 approved decisions.
 
 Only `batch-01-exact-existing` (51 rows / 44,331 files / `f59118aa…643e`) is approved. **Not
 approved:** Batch 02, canonical creates, the 6,961 at-risk removals, all ambiguous rows including
-`the lion king`, all deferred rows, CHEERS and THE EXORCIST (ColdLion Phase 5 gate, zero approved
+`the property 54c265cf-f3fd-41e6-bba9-8d486ceaee09`, all deferred rows, VM/CHR and WB/EX (ColdLion Phase 5 gate, zero approved
 creates). Production holds ~15 deliberately unpromoted migrations from other workstreams — never
 `--include-all` against the full repo set.
 
@@ -3062,7 +3062,7 @@ parent_edges 51/51, package `e4ad02fd…0f68`). `node scripts/popsg-property-psg
 
 Only `batch-01-exact-existing` is approved. **Not approved:** Batch 02, canonical creates, the
 6,961 at-risk removals (`batch-06` is explicitly non-approvable), all ambiguous rows including
-`the lion king` (521 files, locked), all deferred rows, and CHEERS / THE EXORCIST (routed to the
+`the property 54c265cf-f3fd-41e6-bba9-8d486ceaee09` (521 files, locked), all deferred rows, and VM/CHR / WB/EX (routed to the
 ColdLion Phase 5 gate, which still has zero approved creates). Production `qsllyeztdwjgirsysgai`
 holds ~15 deliberately unpromoted migrations from other workstreams — never `--include-all`.
 
@@ -3669,7 +3669,7 @@ contract — PopDAM calls it as-is from `src/pages/StylesPage.tsx` (`searchCandi
 
 Owner-confirmed 2026-07-27:
 
-- **`Frida Kahlo`** and **`ZAG Miraculous`** are real licenses that were **not renewed**. They
+- **`FR/FK`** and **`ZAG DY/MC`** are real licenses that were **not renewed**. They
   should exist in `core.licensor` with `status = 'inactive'` (not absent). 4 and 1 tracker rows
   respectively. Once added, defect (1) must already be fixed or they will still be invisible to
   the matcher — they will have no `taxonomy_source_ref` either.
@@ -3703,7 +3703,7 @@ Owner-confirmed 2026-07-27:
    ```sql
    select * from public.search_style_tracker_link_candidates('licensor','NASA',8,'fuzzy');
    select * from public.search_style_tracker_link_candidates('factory','Rita Okay Home',8,'fuzzy');
-   select * from public.search_style_tracker_link_candidates('licensor','Frida Kahlo',8,'fuzzy');
+   select * from public.search_style_tracker_link_candidates('licensor','FR/FK',8,'fuzzy');
    ```
 4. No-regression — these already work and must be unchanged in both result and rank order:
    ```sql
@@ -3833,8 +3833,8 @@ activation, rebuild, or ColdLion production action was part of that merge.
 - PSG-5 preview implementation is authorized as of 2026-07-29. Batch 02, canonical creates,
   6,961 at-risk removals, ambiguous/deferred rows, production changes, and PSG-6 remain
   unapproved.
-- CHEERS and THE EXORCIST remain routed to the ColdLion Phase 5 gate.
-- `the lion king` remains ambiguous and locked.
+- VM/CHR and WB/EX remain routed to the ColdLion Phase 5 gate.
+- `the property 54c265cf-f3fd-41e6-bba9-8d486ceaee09` remains ambiguous and locked.
 - PSG-5 must resolve all eight hard-coded Licensor aliases and refresh the worker baseline.
 - PSG-6 must not overlap ColdLion Phase 7.
 
@@ -3948,7 +3948,7 @@ High, or Medium findings.
    The code now fails closed, derives the signed key set, tests the boundaries, and exposes all
    rows through paging.
 6. The second Grok review found a stale prepare-dialog screenshot plus three hardening gaps.
-   The screenshot now starts empty on Winnie the Pooh / 6,887 files; synthetic off-key rows fail
+   The screenshot now starts empty on DY/WP / 6,887 files; synthetic off-key rows fail
    closed; parent proof text is conditional; and a started set immediately locks other Licensors.
 7. The first GitHub CI run failed because npm had supplied `@testing-library/dom` indirectly but
    Bun's frozen install did not. Declaring it directly fixed dependency ownership.
@@ -3975,8 +3975,8 @@ High, or Medium findings.
 ### Constraints and moving state
 
 - The accelerated ColdLion plan still shows Steps 1–10 open. Production Phase 7 is forbidden.
-- CHEERS and THE EXORCIST remain locked and routed to ColdLion Phase 5.
-- `the lion king` remains ambiguous and locked.
+- VM/CHR and WB/EX remain locked and routed to ColdLion Phase 5.
+- `the property 54c265cf-f3fd-41e6-bba9-8d486ceaee09` remains ambiguous and locked.
 - The 6,961-row signed risk file remains evidence only.
 - PSG-5 must decide all eight hard-coded Licensor aliases and take a fresh worker behavior baseline.
 - PSG-6 still needs the moving ColdLion checkpoint, Albert sign-off, and a named production window.
@@ -4052,10 +4052,10 @@ findings. PSG-2 remains draft and incomplete at Albert's exact-hash gate:
   `f59118aa0eac1772473ec21b427b6b79ad923c16328d5e8318015fd53a46643e`.
 - The owner index includes non-approvable `batch-06-at-risk-observation`, which points to the
   immutable 6,961-row PSG-1 risk file and signed hash. It cannot approve removals.
-- Two proposed create candidates, `CHEERS` / `CHR` and `THE EXORCIST` / `EX`, are exact
+- Two proposed create candidates, `VM/CHR` / `CHR` and `WB/EX` / `EX`, are exact
   overlaps with the existing ColdLion Phase 5 ledger. No create is approved.
-- `the lion king` affects 521 files but remains open because the approved owner-list text is
-  `lion king`; it also has multiple same-parent reviewer candidates, so it is `ambiguous`.
+- `the property 54c265cf-f3fd-41e6-bba9-8d486ceaee09` affects 521 files but remains open because the approved owner-list text is
+  `property 54c265cf-f3fd-41e6-bba9-8d486ceaee09`; it also has multiple same-parent reviewer candidates, so it is `ambiguous`.
 - ColdLion Phase 6 remains IN PROGRESS on preview. Accelerated readiness Steps 1–10 remain open.
 - PSG-1's PopDAM worker hash used raw CRLF working-tree bytes:
   `1fe0f7214cabf15bd0cd5035c95897d40f18c8990172fa394bfb654c796f2ce3`.
@@ -4087,7 +4087,7 @@ findings. PSG-2 remains draft and incomplete at Albert's exact-hash gate:
 - Same-parent deterministic evidence settles only 51 rows. Similarity hints cannot settle the
   remaining observations.
 - The strict approved Classics list produces no exact proposal. Owner review must decide whether
-  `the lion king` is the same approved title as `lion king`; code must not assume it.
+  `the property 54c265cf-f3fd-41e6-bba9-8d486ceaee09` is the same approved title as `property 54c265cf-f3fd-41e6-bba9-8d486ceaee09`; code must not assume it.
 - Fifteen blank Property observations are explicit non-Property candidates rather than silent
   gaps. Twenty-one more rows came from PSG-1 structural-pattern evidence.
 - The two PopSG create candidates already exist in ColdLion's Phase 5 candidate set. A separate
@@ -4128,8 +4128,8 @@ Shared-db branch: `codex/popsg-property-psg2-20260727`. Phase-start shared-db ba
 
 ### 9. Open questions and risks
 
-Albert has not approved any PSG-2 batch. The most important open title is `the lion king`
-(521 files). The 36 non-Property candidates need business confirmation. Cheers and The Exorcist
+Albert has not approved any PSG-2 batch. The most important open title is `the property 54c265cf-f3fd-41e6-bba9-8d486ceaee09`
+(521 files). The 36 non-Property candidates need business confirmation. VM/CHR and WB/EX
 need the existing ColdLion Phase 5 create/parent decision if they are ever to become canonical.
 ColdLion accelerated readiness remains a moving parallel workstream and must be rechecked before
 every later PSG phase.
@@ -4137,7 +4137,7 @@ every later PSG phase.
 ### PSG-3 through PSG-7 forward-impact audit
 
 - PSG-3 must show the five immutable queues separately, route create candidates to Phase 5, and
-  keep `the lion king` ambiguous. It must separate automatic classification from owner activation.
+  keep `the property 54c265cf-f3fd-41e6-bba9-8d486ceaee09` ambiguous. It must separate automatic classification from owner activation.
 - PSG-4 must approve exact unchanged hashes.
 - PSG-5 has no approved at-risk removal subset, must keep batch-06 non-approvable, and still owns
   all eight Licensor aliases. It must rebaseline if PopDAM worker behavior changes.
@@ -4562,7 +4562,7 @@ proceed.
 **Naming trap that has already caused three modelling errors:** in
 `dflow.properties_and_characters`, `type='PROPERTY'` rows are **style guides**, not properties, and
 `type='CHARACTER'` rows are character **appearances** (one per style guide), not distinct
-characters. Batman is one character in 15 style guides.
+characters. WB/BM is one character in 15 style guides.
 
 ## PopSG Property taxonomy reconciliation — OPUS 5-REVISED FORMAL PLAN, NOT STARTED (2026-07-26)
 
@@ -6093,7 +6093,7 @@ Prior documentation was wrong on two points, both now fixed in-place:
 
 `core.licensor` carries `FR` = FRIENDS TV (1 property), from `plm.licensor_import` id 199,
 division 1. **Coldlion has no `FR` licensor** in either licensed division — there, `FR` is a
-*property* meaning "1ST ORDER TROOPER."
+*property* meaning "SW/FR."
 
 Because the ETL has no delete or tombstone path, either it was created directly in PLM or it
 was removed from Coldlion after an earlier sync. **The data cannot distinguish these.** It is

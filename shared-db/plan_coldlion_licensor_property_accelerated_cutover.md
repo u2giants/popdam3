@@ -776,7 +776,7 @@ implementation; these are the changes a Step 8–10 session must absorb.
    quarantine queue silently becomes stale master data.
 8. **A first production cycle is expected to quarantine, not to be empty.** On preview each clean
    cycle quarantines 18 `new_source_record` rows — the deliberately unapproved ColdLion-only
-   candidates (NASA, ZAG, FRIDA KAHLO and similar). A cycle reporting **zero** quarantines on
+   candidates (NASA, ZAG, FR/FK and similar). A cycle reporting **zero** quarantines on
    production is more suspicious than one reporting a stable count.
 9. **Rollback is unchanged in shape but gains one lever:** setting
    `COLDLION_LICENSOR_PROPERTY_PRODUCTION_ENABLED` to anything other than `true` stops the entire
@@ -933,7 +933,7 @@ inside the approved Step 9 window.
 10. ColdLion presence must never activate a canonical row.
 11. Natural keys require company + division + merch-group type + code; never match on code alone.
 12. `FR` cannot cross-match a ColdLion Property to the FRIENDS TV Licensor.
-13. NASA, ZAG, FRIDA KAHLO, ColdLion-only candidates, and all other unapproved records remain
+13. NASA, ZAG, FR/FK, ColdLion-only candidates, and all other unapproved records remain
     outside the approved mapping/create set.
 14. Failures survive rollback and are never overwritten.
 15. Exact GitHub schedule strings select lanes; never use wall-clock routing.

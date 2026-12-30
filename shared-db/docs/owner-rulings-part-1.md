@@ -77,7 +77,7 @@ between property and character. The legacy table
 `dflow.properties_and_characters` is misleadingly named — its `type='PROPERTY'` rows are
 **style guides**, not properties, and its `type='CHARACTER'` rows are character *appearances*
 (one per style guide), not distinct characters — those 9,622 rows are the **style-guide ↔
-character bridge**, not a canonical character list. Batman is one character appearing
+character bridge**, not a canonical character list. WB/BM is one character appearing
 in 15 style guides, each with its own external id. That doc also records the Marvel-only +2% talent-likeness
 royalty rule and the fact that likeness attaches to a **style guide asset (file)**, never to a
 character. Two AI sessions have already corrupted their understanding by reading those column
@@ -334,7 +334,7 @@ curated field at all on a matched row.** Gap-filling a matched row becomes permi
 'active'` on every matched row of every re-pull. The corrective migration
 `20260802170000_plm_import_preserve_curated_licensor_property_status.sql` is merged to `main`
 but is **NOT applied to production**. Until it is, a single re-run silently reverts every
-curated ruling, **including the 2026-08-02 FRIENDS TV / FRIDA KAHLO decision (§6.3 neighbours)**.
+curated ruling, **including the 2026-08-02 FRIENDS TV / FR/FK decision (§6.3 neighbours)**.
 The daily `systemd/plm-sync.timer` lane still exists; it has simply not succeeded since
 2026-07-08. **Do not run, re-enable, or repair that lane before the fix is applied.**
 Full evidence, every overwrite path, and the scoped proposal (not an implementation):
@@ -497,7 +497,7 @@ permission shortcut.
 > "hold it and ship it together with the removal work"
 > — Albert Hazan, 2026-08-03, answering whether to promote the two merged migrations
 > `20260802170000` (durable curated licensor/property status) and the ruling originally recorded in `20260802171000`
-> (the FRIENDS TV / FRIDA KAHLO ruling) to production now, or hold them and combine them
+> (the FRIENDS TV / FR/FK ruling) to production now, or hold them and combine them
 > with the `FR` removal work as ONE production change.
 
 This is a standing decision, ruled by the owner. **It is settled — do not re-ask it, do not treat
@@ -532,17 +532,17 @@ explanation of what happened. **The ship set is therefore now assemblable, and i
 safety control on the same terms as the ones above, so it lives in the guard, in
 `test_the_real_fr_removal_version_is_registered_by_name`, and here.
 
-**The FRIDA KAHLO property is DELETED, not re-homed — and that removes the last sequencing
+**The FR/FK property is DELETED, not re-homed — and that removes the last sequencing
 dependency (owner ruling, 2026-08-20).** `core.property.licensor_id` is `NOT NULL` and `ON DELETE
-RESTRICT`, and one Property row (`FK` "FRIDA KAHLO", `cb26ec58-0edb-4d45-8c0b-ba283ffb23f8`) pointed
-at `FR`. Albert ruled: *"FRIDA KAHLO was never supposed to be under Friends. they have no relation
-to each other. and FRIDA KAHLO is a defunct license anyway. you can delete it if that's the easiest
+RESTRICT`, and one Property row (`FK` "FR/FK", `cb26ec58-0edb-4d45-8c0b-ba283ffb23f8`) pointed
+at `FR`. Albert ruled: *"FR/FK was never supposed to be under Friends. they have no relation
+to each other. and FR/FK is a defunct license anyway. you can delete it if that's the easiest
 way to get this done."* So `20260820183334` deletes that row too, bounded to its exact primary key,
 through the same guarded one-use mechanism under a second write kind
 `owner_ruling_fk_removal`. **The bundle no longer waits on #1238.**
 
 This satisfies 6.5's re-homing step by a different disposal, not by skipping it: 6.5 called for
-bringing in a real FRIDA KAHLO licensor and re-pointing `FK` onto it; the owner says the licence is
+bringing in a real FR/FK licensor and re-pointing `FK` onto it; the owner says the licence is
 defunct, so there is nothing to re-point to. The outcome 6.5 requires — nothing left pointed at
 `FR`, and `FR` removed last — is met exactly. It is also where 6.15 was sending that row anyway.
 
@@ -598,8 +598,8 @@ divergence is **KNOWN, EXPECTED and ACCEPTED** — it is the direct result of th
 or as an incident. It resolves when the removal work ships, and only then.
 
 **What "the removal work" is.** A single ordered change in which nothing is orphaned at any step:
-bring the real FRIDA KAHLO licensor in from ColdLion with proper `core.taxonomy_source_ref`
-provenance; re-point property `FK` FRIDA KAHLO onto it; re-home **every remaining row that still
+bring the real FR/FK licensor in from ColdLion with proper `core.taxonomy_source_ref`
+provenance; re-point property `FK` FR/FK onto it; re-home **every remaining row that still
 references `FR`** to its correct home — in practice the FRIENDS property under `WB`, which is where
 anything genuinely about the TV series belongs (as measured on 2026-08-02, `FK` was the *only*
 property under `FR`, with zero characters, so this step is expected to move nothing; **prove that

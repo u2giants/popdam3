@@ -65,7 +65,7 @@ every source/canonical row, audit preview consumers, and perform the forward-imp
    `parsePriorCounts` now supports both plus the existing psql format, with regression tests.
 2. The full typed reconciliation matches the Phase 0 ledger: 542 exact compatible-code
    source rows, 2 NASA name-only rows, 14 ColdLion-only rows, 10 canonical-only rows, and
-   2 true unmatched FRIDA KAHLO Licensor-to-Property collisions.
+   2 true unmatched FR/FK Licensor-to-Property collisions.
 3. The database opened 30 conservative conflict findings for 15 codes used by both entity
    types in both divisions. Most still have an exact same-entity canonical match. Phase 3
    must not treat those 30 findings as 30 unmatched collisions.
@@ -85,7 +85,7 @@ every source/canonical row, audit preview consumers, and perform the forward-imp
    (256/256 agree) are in
    [`docs/verification/coldlion-licensor-property-phase3-20260725/`](docs/verification/coldlion-licensor-property-phase3-20260725/README.md).
    The 30 conservative database findings are correctly distinguished from the two true unmatched
-   `FK` collisions, and NASA/ZAG/FRIDA KAHLO/FRIENDS TV each have explicit dispositions.
+   `FK` collisions, and NASA/ZAG/FRFK/FRIENDS TV each have explicit dispositions.
 
    **Phase 4 is BLOCKED:** Phase 3 recorded no human approval, so the frozen approved-mapping
    input is empty (`approved_mapping_hash = d41d8cd98f00b204e9800998ecf8427e`). The 542

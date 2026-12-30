@@ -50,7 +50,7 @@ makes.
 AXIS 1 — OWNERSHIP (strictly linear, one parent each)
 
    Licensor  ──1:N──▶  Property  ──1:N──▶  Character
-   e.g. WB              Batman              Batman, Joker, Catwoman
+   e.g. WB              WB/BM              WB/BM, Joker, Catwoman
 
    A character belongs to exactly ONE property.
    A property belongs to exactly ONE licensor.
@@ -59,8 +59,8 @@ AXIS 1 — OWNERSHIP (strictly linear, one parent each)
 AXIS 2 — STYLE (many-to-many, cross-cutting)
 
    Style guide  ◀──M:N──▶  Character
-   "Batman Core"            Batman
-   "Batman Returns (1992)"  Joker
+   "WB/BM"            WB/BM
+   "WB/BM Returns (1992)"  Joker
    "Arkham Knight"          Catwoman
 
    A style guide contains MANY characters.
@@ -70,7 +70,7 @@ AXIS 2 — STYLE (many-to-many, cross-cutting)
 **A style guide is a style of art. It is not a property, not a character, and not a level in
 the ownership hierarchy.** It is a separate thing that *references* characters.
 
-So "Batman" is **one** character. It belongs to **one** property (Batman) under **one** licensor
+So "WB/BM" is **one** character. It belongs to **one** property (WB/BM) under **one** licensor
 (WB). It appears in **15** style guides. Those 15 style-guide appearances are edges on axis 2 —
 they never multiply the character on axis 1.
 
@@ -87,28 +87,28 @@ The two axes have opposite cardinality, so any model that chains them produces o
 The canonical model must therefore carry **both**: a single `property_id` on the character
 (axis 1) **and** a style-guide ↔ character bridge table (axis 2).
 
-> "Batman Beyond: Animated Series, Batman Core, Batman Forever (1995), Batman Returns (1992):
-> these are not different characters, these are all Batman. They happen to be different
-> sub-style guides within the Batman Style Guide. And the same character will appear in many
+> "WB/BM Beyond: Animated Series, WB/BM, WB/BM Forever (1995), WB/BM Returns (1992):
+> these are not different characters, these are all WB/BM. They happen to be different
+> sub-style guides within the WB/BM Style Guide. And the same character will appear in many
 > of these, but that doesn't mean it's different characters. It's just a different style of
 > art. That's what a sub-style guide is." — owner, 2026-07-23
 
 ### 1.2 The consequences that keep biting people
 
-1. **The same character recurs across many style guides.** Batman is one character. He appears
-   in at least 15 style guides. Fifteen rows describing Batman are **fifteen renditions of one
+1. **The same character recurs across many style guides.** WB/BM is one character. He appears
+   in at least 15 style guides. Fifteen rows describing WB/BM are **fifteen renditions of one
    character**, not fifteen characters.
 2. **A per-style-guide row carries its own external id.** The upstream licensing system issues
    a distinct `source_character_id` for each (style guide × character) pair. **An external id
    identifies a character *appearance*, not a character.** Deduplicating on that id will never
-   collapse Batman.
+   collapse WB/BM.
 3. **Counting rows counts artwork entries, not characters.** Any report that says "we have
    9,622 characters" is counting style-guide entries. The 9,622 legacy rows **are the axis-2
    bridge** — (style guide × character) edges — not a character list.
 4. **A character's parent is its property, never its style guide.** Resolving "which property
    does this character belong to?" must not go through a style guide.
-5. **Sub-style guides do not create a hierarchy on axis 1.** "Batman Core" and
-   "Batman Returns (1992)" are two style guides in the same style family. That family
+5. **Sub-style guides do not create a hierarchy on axis 1.** "WB/BM" and
+   "WB/BM Returns (1992)" are two style guides in the same style family. That family
    relationship is style metadata; it is **not** a parent chain that a character inherits
    ownership through.
 
@@ -132,7 +132,7 @@ The canonical model must therefore carry **both**: a single `property_id` on the
 > character.** — owner, 2026-07-23
 
 So the "With Likeness" / "No Likeness" naming seen throughout the legacy licensing data
-(`Marvel Studios' Thunderbolts - With Likeness`, `Captain Marvel Movie - No Likeness`, and
+(`property 5527cacf-1cbd-44c9-b8db-b1339c6fa548`, `MV/CM`, and
 dozens more) is describing **which style guide the artwork came from**, at the level of the
 asset file. It is not a character attribute, and a character does not become a different
 character because a likeness version exists.
@@ -200,21 +200,21 @@ multi-parent rows, no duplicate `(style_guide, character, licensor)` triples, an
 |---|---:|---:|
 | `NO REPORTABLE ELEMENTS` *(sentinel)* | 154 | 154 |
 | `NO CHARACTER LIKENESS` *(sentinel)* | 15 | 15 |
-| **BATMAN** | **15** | **15** |
+| **WB/BM** | **15** | **15** |
 | `LOGO` *(sentinel)* | 13 | 13 |
 | JASON VOORHEES | 12 | 12 |
 | JOKER | 11 | 11 |
 | BANE | 11 | 11 |
 | CATWOMAN | 10 | 10 |
 | BATMOBILE | 10 | 10 |
-| HARLEY QUINN | 10 | 10 |
+| WB/HQ | 10 | 10 |
 
-Batman's 15 rows, each in a different style guide, each with its own `source_character_id`:
-Batman & Robin (1997) · Batman Beyond: Animated Series · Batman Returns (1992) ·
-Batman: Animated Series (1992) · Batman: Arkham Asylum · Batman: Arkham City ·
-Batman: Arkham Knight · Batman: Arkham Origins · Batman: Television Series (1966) ·
-The Dark Knight (2008) · DC Super Friends Collection Comics · Green Lantern Core ·
-Injustice: Gods Among Us · Justice League Core · Suicide Squad (2016).
+WB/BM's 15 rows, each in a different style guide, each with its own `source_character_id`:
+WB/BM & Robin (1997) · WB/BM Beyond: Animated Series · WB/BM Returns (1992) ·
+WB/BM: Animated Series (1992) · WB/BM: Arkham Asylum · WB/BC ·
+WB/BM: Arkham Knight · WB/BM: Arkham Origins · WB/BM: Television Series (1966) ·
+The WB/DK1 (2008) · DC Super Friends Collection Comics · WB/GN ·
+Injustice: Gods Among Us · WB/JG · Suicide Squad (2016).
 
 ### 4.1a Axis 2 is genuinely many-to-many — measured both directions
 
@@ -250,9 +250,9 @@ docs, and conversation:
 
 | Say | Mean | Do **not** call it |
 |---|---|---|
-| **Property** | the franchise being licensed (Batman, Harry Potter) | "licensed property id" alone |
-| **Style guide** / **sub-style guide** | an art style within a property (Batman Core, Arkham Knight) | a property; a character group |
-| **Character** | the character identity (Batman) — one row regardless of style | a style-guide entry |
+| **Property** | the franchise being licensed (WB/BM, WB/HP) | "licensed property id" alone |
+| **Style guide** / **sub-style guide** | an art style within a property (WB/BM, Arkham Knight) | a property; a character group |
+| **Character** | the character identity (WB/BM) — one row regardless of style | a style-guide entry |
 | **Character appearance** | one character as rendered in one style guide | a character |
 | **Merch-group property** | the Coldlion MG06 classification code | the same thing as a licensing property |
 
@@ -291,7 +291,7 @@ Key points:
 - **Historical, superseded 2026-08-16:** this document previously said
   `core.character.property_id` should stay a single relationship. The current business rule
   allows a Character to belong to multiple Properties.
-- **`core.style_guide_character` is where multiplicity lives.** Batman = 1 character row +
+- **`core.style_guide_character` is where multiplicity lives.** WB/BM = 1 character row +
   15 bridge rows.
 - **Sub-style guides** are modelled as `parent_style_guide_id` self-reference on the style guide,
   *not* as a level between property and character.
@@ -365,20 +365,20 @@ The legacy data does not store a style guide's owning **property** (only its lic
 The owner supplied the rules that resolve it. Apply them in order:
 
 1. **Named property exists in Coldlion MG06 → use it.** Most style guides are named after a
-   property that Coldlion already carries (e.g. every `Batman *` style guide → the `Batman`
+   property that Coldlion already carries (e.g. every `WB/BM *` style guide → the `WB/BM`
    property). This is the bulk of the mapping.
 2. **Disney Classics → the `CP` bucket property.** Classic Disney titles are **not** separate
    properties in our catalog. They are grouped under one Coldlion property:
-   **`CP` = "CLASSIC PROPERTIES"** (licensor DISNEY, active; present in both Coldlion MG06 and
+   **`CP` = "DY/CP"** (licensor DISNEY, active; present in both Coldlion MG06 and
    `core.property`). Confirmed classics that map to `CP`:
-   **Bambi, Lion King, Aristocats, Jungle Book, 101 Dalmatians**.
-   > "Bambi, Lion King, Aristocats, Jungle Book and 101 Dalmatians are considered Classics so
+   **DY/BMB, property 54c265cf-f3fd-41e6-bba9-8d486ceaee09, DY/AC, DY/JB, DY/1D**.
+   > "DY/BMB, property 54c265cf-f3fd-41e6-bba9-8d486ceaee09, DY/AC, DY/JB and DY/1D are considered Classics so
    > we use the CP MG06." — owner, 2026-07-24
    Related Coldlion classics buckets, for reference: `MP` "MIXED PROPERTIES (DISNEY CLASSICS)",
-   `CBC` "CARE BEARS CLASSIC", `SC` "SONIC CLASSIC".
+   `CBC` "CB/CBC", `SC` "SE/SC".
 3. **No code exists → do not invent a property.** Some titles have **no property code at all**
-   because POP has never produced against them. Confirmed examples: **Luca, Kim Possible,
-   Inside Out.** Their style guides (and the characters under them) **cannot** be given a real
+   because POP has never produced against them. Confirmed examples: **DY/LC, DY/KPB,
+   property bd3152c3-ec56-4f8e-968e-4a37d77cf064.** Their style guides (and the characters under them) **cannot** be given a real
    property parent today, and **no placeholder property is to be created** to force a link. They
    wait until the business assigns a code, or are loaded with a null property and flagged.
 
@@ -413,7 +413,7 @@ for. Multiple style guides cannot carry one property because their characters sp
 
 The three multiple style guides contain 338 appearances. The final read-only character/franchise
 rules map 248 appearances to the closest specific existing MG06 franchise, preserve 13 unique
-same-licensor historical matches, map 66 to the existing `MV` Marvel Assorted Styles catch-all,
+same-licensor historical matches, map 66 to the existing `MV` MV/MV catch-all,
 and exclude nine non-character labels plus two royalty sentinels. No licensing follow-up remains. Evidence:
 [`verification/style-guide-licensing-review-20260727/`](verification/style-guide-licensing-review-20260727/README.md).
 
@@ -426,7 +426,7 @@ licensed for a title is not enough to make it a property.**
 
 - Classic titles do not each become a property; they collapse into the **`CP`** bucket (§5A.0
   rule 2).
-- Titles with no code (Luca, Kim Possible, Inside Out) are **not** added as properties, even
+- Titles with no code (DY/LC, DY/KPB, property bd3152c3-ec56-4f8e-968e-4a37d77cf064) are **not** added as properties, even
   though POP is licensed for them (§5A.0 rule 3).
 
 So the earlier idea of adding ~186 "missing" properties to cover every licensed title is
@@ -482,7 +482,7 @@ things in different systems (see the merch-group doc's opening warning). Ask fir
 3a. **Which property does each character belong to?** Follows from §5A.0 via the character's
    owning style guide. Well-defined except for no-code titles.
 4. **What is the true distinct-character count?** At most 8,307 by normalized name, but names
-   carry qualifiers (`ROBIN AKA DICK GRAYSON`, `HARLEY QUINN AKA DR. HARLEEN FRANCIS QUINZEL`)
+   carry qualifiers (`ROBIN AKA DICK GRAYSON`, `WB/HQ AKA DR. HARLEEN FRANCIS QUINZEL`)
    so real identity resolution needs rules, and probably a human pass.
 5. ~~**Where do style guide assets (files) live?**~~ **RESOLVED 2026-07-26.** They are the
    279,783 rows in `public.style_guide_files` (crawled from `edge1:/volume1/styleguides` by

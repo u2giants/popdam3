@@ -115,7 +115,7 @@ not a POP Property and is not highlighted red. The source row is kept; exclusion
 is a recorded decision, not a delete. First use: WildBrain Strawberry Shortcake,
 where only Classic is a POP Property (business rule "WildBrain Strawberry
 Shortcake property scope"); the Creative root and Classic eras map to the
-Submissions option Strawberry Shortcake Classic, and the other eras are excluded.
+Submissions option SS/SSH, and the other eras are excluded.
 
 Property Matching (`api.db_data_admin_scraped_properties`) is a separate
 matching workbench and is unchanged: an excluded identity stays listed there,
