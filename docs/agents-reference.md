@@ -385,7 +385,7 @@ Full runbooks: [docs/deployment.md](deployment.md), [docs/POPDAM_HELPER.md](POPD
 | Frontend | merge PR to main → publish-frontend.yml → GHCR → Coolify | Gate is erify (lint). Green CI ≠ live site if Coolify cannot pull GHCR. |
 | Supabase edge functions | merge PR to main → deploy-supabase.yml | No supabase db push here — shared migrations go through canonical /worksp/shared-db. |
 | Railway worker | main changes matching `/apps/worker/**` auto-deploy | No manual step. |
-| Bridge agent | publish-bridge-agent.yml → :stable | Bump pps/bridge-agent/package.json version in the same commit (without a bump the NAS sees no update). The NAS applies it only on request: admin_config `AGENT_UPDATE_REQUEST` `{action:"apply"}` (the in-app Update button); `force_apply_update` metadata is Windows-only. |
+| Bridge agent | publish-bridge-agent.yml → :stable | Bump pps/bridge-agent/package.json version in the same commit (without a bump the NAS sees no update). The NAS applies it only on request: an `AGENT_UPDATE` request with action `apply` in `agent_requests` (the in-app Update button); `force_apply_update` metadata is Windows-only. |
 | Windows render agent | publish-windows-agent.yml → GitHub Release | Inkscape/ImageMagick/Ghostscript/Poppler/Indra OCR — no Illustrator. |
 | Image-embed GPU poller | manual install on `edge-dev` per `apps/image-embed-worker/README.md` (Task Scheduler `PopDAM-ImageEmbedWorker`) | No GHCR/Railway path — runs from repo source. Vector/schema changes go through canonical shared-db only. |
 | POP DAM Helper | publish-popdam-helper.yml → GitHub Release | Installers stay **unsigned forever** (owner decision). Never cache the electron-builder NSIS toolchain. Helper OAuth/SeaDrive rules: docs/POPDAM_HELPER.md + docs/KNOWN_QUIRKS.md. |
