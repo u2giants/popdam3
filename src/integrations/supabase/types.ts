@@ -959,6 +959,29 @@ export type Database = {
         ComputedFields: never
         Relationships: []
       }
+      crm_email_suggestion_list: {
+        Row: {
+          body_preview: string | null
+          company_id: string | null
+          department_id: string | null
+          id: string | null
+          received_at: string | null
+          recipients: string | null
+          routing_method: string | null
+          routing_status: string | null
+          sender: string | null
+          subject: string | null
+          suggested_company_id: string | null
+          suggested_company_name: string | null
+          suggested_department_id: string | null
+          suggested_department_name: string | null
+          suggested_opportunity_id: string | null
+          suggested_opportunity_name: string | null
+          suggestion_method: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
       crm_factory_picker_list: {
         Row: {
           code: string | null
