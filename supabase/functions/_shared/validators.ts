@@ -92,16 +92,18 @@ export function requireCanonicalRelativePath(
   return p;
 }
 
-/** Only thumbnails hosted on our own CDN/Spaces may be stored or fetched. */
+/**
+ * Only previews in our own Spaces bucket may be stored or fetched:
+ * `/thumbnails/` (items) and `/siblings/` (the Alternative Images scan).
+ */
 export function isAllowedThumbnailUrl(rawUrl: string): boolean {
   try {
     const url = new URL(rawUrl);
     if (url.protocol !== "https:") return false;
-    if (!url.pathname.startsWith("/thumbnails/")) return false;
+    if (!/^\/(?:thumbnails|siblings)\//.test(url.pathname)) return false;
     return [
       "popdam.nyc3.digitaloceanspaces.com",
       "popdam.nyc3.cdn.digitaloceanspaces.com",
-      "cdn.designflow.app",
     ].includes(url.hostname);
   } catch {
     return false;

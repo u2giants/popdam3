@@ -43,7 +43,7 @@ A designer or licensing reviewer can drop a picture into PopDAM and immediately 
 
 ## 2. What this application is
 
-**PopDAM** (`C:\repos\popdam3`, `u2giants/popdam3`) is an internal Digital Asset Manager for licensed consumer-product art. Web app at `dam.designflow.app` / `sg.designflow.app`. Thumbnails on DigitalOcean Spaces (`cdn.designflow.app`). Postgres = shared Supabase **`qsllyeztdwjgirsysgai`**. Railway worker `apps/worker/`; bridge `apps/bridge-agent/`; windows agent `apps/windows-agent/`; React `src/`; Deno edge `supabase/functions/`.
+**PopDAM** (`C:\repos\popdam3`, `u2giants/popdam3`) is an internal Digital Asset Manager for licensed consumer-product art. Web app at `dam.designflow.app` / `sg.designflow.app`. Thumbnails on DigitalOcean Spaces (`popdam.nyc3.digitaloceanspaces.com`). Postgres = shared Supabase **`qsllyeztdwjgirsysgai`**. Railway worker `apps/worker/`; bridge `apps/bridge-agent/`; windows agent `apps/windows-agent/`; React `src/`; Deno edge `supabase/functions/`.
 
 **Critical house rule (Muse finding 1):** `dam` is **not** in `pgrst.db_schemas`. Any PostgREST call to `dam.*` fails **`Invalid schema: dam`** even for `service_role` (`docs/KNOWN_QUIRKS.md` #64, `docs/idiosyncrasies.md` “dam schema”). Edge/Railway **must** use `public` `SECURITY DEFINER` wrappers (precedent: `public.get_pdf_rich_extraction_hashes` / `public.upsert_pdf_rich_extraction`). Direct SQL (poller over pooler) may use `dam.*`.
 
