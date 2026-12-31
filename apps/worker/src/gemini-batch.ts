@@ -13,7 +13,6 @@ const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 const MAX_DIRECT_BATCH_REQUESTS = 3;
 const IMAGE_FETCH_TIMEOUT_MS = 20_000;
 const TRUSTED_THUMBNAIL_HOSTS = new Set([
-  "cdn.designflow.app",
   "popdam.nyc3.digitaloceanspaces.com",
   "popdam.nyc3.cdn.digitaloceanspaces.com",
 ]);

@@ -100,7 +100,12 @@ it("the screen reads a scan by its id and by its folder, and no result older tha
 });
 
 describe("ingest-sibling-images", () => {
-  const scanned = { relative_path: "arts/group/one.jpg", filename: "one.jpg", file_size: 123, thumbnail_url: "https://cdn.designflow.app/thumbnails/one.jpg" };
+  const scanned = {
+    relative_path: "arts/group/one.jpg",
+    filename: "one.jpg",
+    file_size: 123,
+    thumbnail_url: "https://popdam.nyc3.digitaloceanspaces.com/siblings/0a1b2c3d4e5f6071.jpg",
+  };
 
   it("refuses a path the scan did not find, and never relinks its asset", async () => {
     addScan("arts/group", [scanned]);
