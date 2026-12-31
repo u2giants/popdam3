@@ -88,6 +88,20 @@ Plain restatement:
 - Archiving (deleting) a contact stays limited to administrators and sales only.
 - Archiving a customer keeps its own limits.
 
+**Updated by Albert Hazan, 2026-12-28 (Questions for Albert, Q167):** "sales
+assistants should be able to" Create or change a department; Create programs,
+archive them or change their stage
+
+- Administrators, sales, sales assistants and licensing may create or change a
+  department, create a program, archive it, and change its stage in POP CRM.
+- Everyone needs CRM access as well as the role.
+- Deleting a department and renaming a division stay with administrators (next
+  section).
+- He was also shown removing a contact from CRM lists and removing or merging
+  customers, and did not name them. Sales assistants may not do those.
+- Changing anything else on a program was not part of the question. It keeps its
+  own limits.
+
 ## Who may use Data Admin and the admin settings in CRM
 
 **Settled by Albert Hazan, 2026-11-18:** "Yes, admins only"

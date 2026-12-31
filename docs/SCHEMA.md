@@ -545,7 +545,7 @@ One-time pairing codes for Bootstrap registration of new agents.
 
 Indexes: `idx_agent_pairings_code WHERE status = 'pending'`
 
-Pairing codes are short-lived (default 15 minutes). A new agent reads the code from its `.env`, calls `POST /agent/bootstrap`, and the code is consumed. The generate-install-bundle action creates a pairing code automatically and embeds it in the downloaded config files.
+Pairing codes are short-lived (default 15 minutes). A new agent reads the code from its `.env`, sends the `pair` message to `agent-api`, and the code is consumed. The generate-install-bundle action creates a pairing code automatically and embeds it in the downloaded config files.
 
 ### 3.9 app_access
 Per-user entitlement for each app (`popdam` or `styleguides`). Controls which UI the user can access after login.

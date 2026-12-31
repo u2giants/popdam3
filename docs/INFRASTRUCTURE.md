@@ -241,7 +241,7 @@ See `docs/ADMIN_OPERATIONS.md` for the complete route reference.
 
 **Key routes:**
 - `POST /agent/register` — first-time registration with raw key
-- `POST /agent/bootstrap` — pairing-code based first-time registration
+- `POST /agent/pair` — pairing-code based first-time registration
 - `POST /agent/heartbeat` — liveness signal + counter update. Returns full config payload including scanning roots, resource limits, DigitalOcean Spaces settings and credentials, scan commands, and update requests.
 - `POST /agent/ingest` — ingest or update a single asset (idempotent)
 - `POST /agent/scan-progress` — report scan session progress
