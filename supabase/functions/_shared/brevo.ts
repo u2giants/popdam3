@@ -8,7 +8,8 @@
  * see ./log-redact.ts for the masking rules.
  */
 
-import { describeSubject, maskEmail, maskEmailsInText, summarizeProviderBody } from "./log-redact.ts";
+import { maskEmail, maskEmailsInText, summarizeProviderBody } from "./log-redact.ts";
+import { logger } from "./logger.ts";
 
 /** One attempt only: a slow provider may still send, so a second try could send twice (#2187). */
 const BREVO_TIMEOUT_MS = 15_000;
@@ -54,7 +55,7 @@ export async function sendBrevoEmail(params: SendEmailParams): Promise<BrevoResu
   };
   if (params.textContent) body.textContent = params.textContent;
 
-  console.log(`[brevo] Sending email to=${maskEmail(params.to)} from=${sender.email} ${describeSubject(params.subject)}`);
+  logger.info("Sending email", { to: maskEmail(params.to), from: sender.email, subject_chars: params.subject.length });
 
   let res: Response;
   let rawText: string;
@@ -74,18 +75,18 @@ export async function sendBrevoEmail(params: SendEmailParams): Promise<BrevoResu
   } catch (fetchErr) {
     if (fetchErr instanceof Error && fetchErr.name === "TimeoutError") {
       const error = `Brevo did not answer within ${BREVO_TIMEOUT_MS / 1000} seconds. The email may still arrive.`;
-      console.error(`[brevo] ${error}`);
+      logger.error("Brevo did not answer in time; the email may still arrive", { timeout_seconds: BREVO_TIMEOUT_MS / 1000 });
       return { ok: false, error };
     }
     const msg = maskEmailsInText(fetchErr instanceof Error ? fetchErr.message : String(fetchErr));
-    console.error(`[brevo] Network error: ${msg}`);
+    logger.error("Brevo network error", { reason: msg });
     return { ok: false, error: `Network error calling Brevo: ${msg}` };
   }
 
   const bodySummary = summarizeProviderBody(rawText);
 
   if (!res.ok) {
-    console.error(`[brevo] API error [${res.status}]: ${bodySummary}`);
+    logger.error("Brevo API error", { http_status: res.status, response: bodySummary });
     return {
       ok: false,
       error: `Brevo API error [${res.status}]: ${bodySummary}`,
@@ -93,14 +94,14 @@ export async function sendBrevoEmail(params: SendEmailParams): Promise<BrevoResu
       rawBody: bodySummary,
     };
   }
-  console.log(`[brevo] HTTP ${res.status} — ${bodySummary}`);
+  logger.info("Brevo accepted the request", { http_status: res.status, response: bodySummary });
 
   // Parse the response body
   let data: Record<string, unknown>;
   try {
     data = JSON.parse(rawText);
   } catch {
-    console.warn(`[brevo] Could not parse JSON response: ${bodySummary}`);
+    logger.warn("Brevo response was not valid JSON", { response: bodySummary });
     return {
       ok: true,
       httpStatus: res.status,
@@ -112,7 +113,7 @@ export async function sendBrevoEmail(params: SendEmailParams): Promise<BrevoResu
   const messageId = data.messageId as string | undefined;
 
   if (!messageId) {
-    console.warn(`[brevo] Brevo returned ${res.status} but NO messageId: ${bodySummary}`);
+    logger.warn("Brevo returned success without a message id", { http_status: res.status, response: bodySummary });
     return {
       ok: true,
       httpStatus: res.status,
@@ -123,7 +124,7 @@ export async function sendBrevoEmail(params: SendEmailParams): Promise<BrevoResu
     };
   }
 
-  console.log(`[brevo] Success — messageId: ${messageId}`);
+  logger.info("Brevo email sent", { message_id: messageId });
   return { ok: true, messageId, httpStatus: res.status };
 }
 

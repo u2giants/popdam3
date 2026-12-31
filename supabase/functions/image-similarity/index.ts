@@ -19,6 +19,9 @@
  *     503 unavailable; everything else 200 with a stable body shape.
  */
 
+import { logger } from "../_shared/logger.ts";
+import { setRequestAction } from "../_shared/request-context.ts";
+import { requiredEnv } from "../_shared/env.ts";
 import { createClient } from "../_shared/supabase-js.ts";
 import { corsServe, err, json } from "../_shared/http.ts";
 import { type Database, orNull, typedServiceClient } from "../_shared/typed-client.ts";
@@ -84,8 +87,8 @@ async function fleetFresh(): Promise<boolean> {
 
 function callerClient(req: Request) {
   return createClient<Database>(
-    Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_ANON_KEY")!,
+    requiredEnv("SUPABASE_URL"),
+    requiredEnv("SUPABASE_ANON_KEY"),
     { global: { headers: { Authorization: req.headers.get("Authorization")! } } },
   );
 }
@@ -125,6 +128,7 @@ corsServe(async (req) => {
 
   const body = await req.json().catch(() => ({})) as Record<string, unknown>;
   const action = typeof body.action === "string" ? body.action : "search";
+  setRequestAction(action);
 
   // Feature gate: hide the whole surface while IMAGE_SIM_ENABLED is false.
   const configRows = await readConfigRows();
@@ -178,7 +182,7 @@ corsServe(async (req) => {
   try {
     fresh = await fleetFresh();
   } catch (error) {
-    console.error("image_embed_status failed", error);
+    logger.error("Image embed worker status check failed", { error });
     return bodyWith("unavailable", { reason: "Embed worker status unavailable" }, 503);
   }
   if (!fresh) {
