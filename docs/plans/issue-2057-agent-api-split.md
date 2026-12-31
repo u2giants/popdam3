@@ -1,7 +1,7 @@
 ---
 summary: "Issue 2057 plan, maintainability review rank 5 of 10. Split the agent and admin services by feature. Read its STATUS first."
 kind: plan
-status: open
+status: done
 read-when: Implementing issue 2057, or changing the code its section 5 names
 ---
 
@@ -13,7 +13,7 @@ Handoff: [HANDOFF.d/2026-12-24T1751Z-916-alien-claude-maintainability-plans.md](
 
 Impact rank: **5 of 10** in the maintainability review. Severity: **Medium**. One 5,359-line file answers about 70 kinds of request from every agent, so any change to it puts all of them at risk.
 
-Written December 24, 2026 by Claude from the December 24, 2026 maintainability review. Plan only; nothing has been changed. Code references are to `main` at `d09e8137`. Line numbers drift, so find the named function first.
+Written December 24, 2026 by Claude from the December 24, 2026 maintainability review. Done December 31, 2026. Code references are to `main` at `d09e8137`. Line numbers drift, so find the named function first.
 
 ## STATUS
 
@@ -21,15 +21,15 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Pin the routes and the text-reading tests | ⬜ open | lead-only | none yet |
-| 2 | Move the style-guide handlers | ⬜ open | helper-ok | none yet |
-| 3 | Move PDF, clean-up, audit and check-in handlers | ⬜ open | helper-ok | none yet |
-| 4 | Move assets, rendering, scanning and registration | ⬜ open | lead-only | none yet |
-| 5 | Move and divide the heartbeat | ⬜ open | lead-only | none yet |
-| 6 | Finish admin-api | ⬜ open | helper-ok | none yet |
-| 7 | Prove it live | ⬜ open | lead-only | none yet |
+| 1 | Pin the routes and the text-reading tests | ✅ done | lead-only | [2797](https://github.com/u2giants/popdam3/pull/2797) |
+| 2 | Move the style-guide handlers | ✅ done | helper-ok | [2798](https://github.com/u2giants/popdam3/pull/2798) |
+| 3 | Move PDF, clean-up, audit and check-in handlers | ✅ done | helper-ok | [2799](https://github.com/u2giants/popdam3/pull/2799) [2800](https://github.com/u2giants/popdam3/pull/2800) [2801](https://github.com/u2giants/popdam3/pull/2801) [2802](https://github.com/u2giants/popdam3/pull/2802) [2803](https://github.com/u2giants/popdam3/pull/2803) |
+| 4 | Move assets, rendering, scanning and registration | ✅ done | lead-only | [2804](https://github.com/u2giants/popdam3/pull/2804) [2805](https://github.com/u2giants/popdam3/pull/2805) [2806](https://github.com/u2giants/popdam3/pull/2806) [2807](https://github.com/u2giants/popdam3/pull/2807) [2808](https://github.com/u2giants/popdam3/pull/2808) [2809](https://github.com/u2giants/popdam3/pull/2809) |
+| 5 | Move and divide the heartbeat | ✅ done | lead-only | [2810](https://github.com/u2giants/popdam3/pull/2810) moved, [2811](https://github.com/u2giants/popdam3/pull/2811) divided |
+| 6 | Finish admin-api | ✅ done | helper-ok | [2812](https://github.com/u2giants/popdam3/pull/2812) [2813](https://github.com/u2giants/popdam3/pull/2813) [2814](https://github.com/u2giants/popdam3/pull/2814) |
+| 7 | Prove it live | ✅ done | lead-only | a line per release in the comments of the issue |
 
-- [ ] live proof
+- [x] live proof: December 31, 2026, in the comments of the issue
 
 ## 1. The goal
 
@@ -200,17 +200,21 @@ N/A: requests, sign-in and permission checks do not change. The route tests in s
 
 **Done when:**
 
-- [ ] `agent-api/index.ts` and `admin-api/index.ts` hold no feature handlers beyond those named above.
-- [ ] No new handler file is over about 900 lines, or the reason is written here.
-- [ ] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
-- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
-- [ ] This STATUS table and any guide the change makes stale are updated.
+- [x] `agent-api/index.ts` and `admin-api/index.ts` hold no feature handlers beyond those named above.
+- [x] No new handler file is over about 900 lines, or the reason is written here.
+- [x] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
+- [x] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
+- [x] This STATUS table and any guide the change makes stale are updated.
 
 **Risks:** A missed import stops the whole service at start. Type-checking first (see [Type-check the server functions before they deploy](https://github.com/u2giants/popdam3/issues/2055)) and the immediate live check cover it.
 
 **Rollback:** Revert the one pull request that moved the feature.
 
-**Open questions:** Whether `handleIngest` should be divided later. Decide after it stands alone.
+**Decided:** `handleIngest` is not divided. It is the one long function left (its file has 498 lines), but it does one job, and nothing asks for a change there now. Divide it with recorded replies, as `heartbeat-reply.test.ts` does, when a change needs it.
+
+**What differs from the plan:** the list of agent messages is `_shared/agent-contract.ts` (issue 2108), so step 1 added only the list for `admin-api`, `_shared/admin-routes.test.ts`. `handleRegister` receives the sign-in as an argument, because sign-in stays in `index.ts`. `_shared/admin-handlers/agent-handlers.ts` (1,381 lines) was there before and is not part of this plan.
+
+**Left over:** a comment in `apps/bridge-agent/src/sg-ingest-filter.ts` still says the server's list of file types is in `agent-api/index.ts`; it is in `_shared/agent-handlers/style-guides.ts`. Changing it publishes a bridge release, so change it with the next one.
 
 ## Lead launch prompt
 

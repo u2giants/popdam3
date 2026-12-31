@@ -226,6 +226,12 @@ All run on Supabase Edge Runtime (Deno). The complete list is in [architecture.m
 - `sibling-scan-handlers.ts` — sibling image discovery and ingest
 - `hygiene-handlers.ts` — file hygiene scanning
 - `coldlion-handlers.ts` — ColdLion API integration
+- `pdf-backfill-handlers.ts`, `pdf-text-sample-handlers.ts` — PDF text runs and the PDF sample
+- `style-guide-handlers.ts` — style-guide crawl and file list
+- `tagging-comparison-handlers.ts` — comparison of AI tagging models
+- `ai-model-handlers.ts`, `ai-sentinel-handlers.ts`, `agent-build-handlers.ts`, `bulk-operation-handlers.ts`, `thumbnail-handlers.ts`
+
+`index.ts` keeps sign-in, settings, users and the router.
 
 Note: `style-group-handlers.ts` was deleted — rebuild-style-groups, reconcile-style-group-stats, cleanup-mega-group-tags, and relink-orphaned-assets are now handled directly by the Railway worker (`apps/worker/src/handlers/style-groups.ts`, `relink-orphaned.ts`).
 
@@ -238,6 +244,14 @@ See `docs/ADMIN_OPERATIONS.md` for the complete route reference.
 **Purpose:** All communication from the Bridge Agent (NAS) and Windows Render Agent flows through this function. It is the only entry point for agents.
 
 **Auth:** `x-agent-key` header (raw key hashed with SHA-256 and compared against `agent_registrations.agent_key_hash`). No JWT.
+
+**Handler modules** (in `supabase/functions/_shared/agent-handlers/`; `index.ts` keeps sign-in and the router):
+- `heartbeat.ts`, `heartbeat-commands.ts` — check-in: status, settings and commands
+- `registration.ts`, `agent-updates.ts` — pairing, registration and new agent versions
+- `ingest.ts`, `asset-changes.ts`, `scan-control.ts`, `sibling-hygiene.ts` — scans and file records
+- `render-queue.ts`, `tiff.ts`, `style-guides.ts` — previews, TIFF work and style guides
+- `pdf-backfill.ts`, `pdf-text-sample.ts`, `pdf-pages.ts` — PDF text
+- `maintenance-scans.ts`, `compat-audit.ts`, `checkin-verification.ts` — clean-up, audit and Seafile receipts
 
 **Key routes:**
 - `POST /agent/register` — first-time registration with raw key
