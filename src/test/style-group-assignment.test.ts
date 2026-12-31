@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
-import fs from "node:fs";
-import path from "node:path";
 import { assignStyleGroup, changedStyleGroupFields } from "../../supabase/functions/_shared/style-group-assignment";
+import { functionSource } from "../../supabase/functions/_shared/service-source";
 import { SkuSerialQueue, skuFromRelativePath } from "../../apps/bridge-agent/src/sku-serial-queue";
 
 function query(result: any) {
@@ -103,8 +102,7 @@ describe("style-group ingestion assignment", () => {
   });
 
   it("awaits assignment on new, updated, and moved ingest paths without exact count queries", () => {
-    const source = fs.readFileSync(path.resolve(__dirname, "../../supabase/functions/agent-api/index.ts"), "utf8");
-    const ingestionSource = source.slice(source.indexOf("// ── Style group assignment helper"), source.indexOf("// ── Route: update-asset"));
+    const ingestionSource = functionSource("agent", "assignToStyleGroup") + functionSource("agent", "handleIngest");
     expect((ingestionSource.match(/await assignToStyleGroup\(/g) ?? [])).toHaveLength(3);
     expect(ingestionSource).not.toContain('select("*", { count: "exact", head: true })');
     expect(ingestionSource).not.toContain('update({ asset_count: memberCount })');

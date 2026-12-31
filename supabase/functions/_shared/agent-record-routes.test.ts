@@ -1,18 +1,27 @@
-import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+const state = vi.hoisted(() => ({ db: null as unknown, handler: null as unknown as (req: Request) => Promise<Response> }));
+vi.mock("./http-server.ts", () => ({ serve: (handler: (req: Request) => Promise<Response>) => (state.handler = handler) }));
+vi.mock("./service-client.ts", () => ({ serviceClient: () => state.db }));
+vi.mock("./supabase-js.ts", () => ({ createClient: () => state.db }));
+vi.mock("./agent-requests.ts", async (original) => ({ ...await original<Record<string, unknown>>(), heldBy: () => Promise.resolve(null) }));
+beforeAll(async () => {
+  vi.stubGlobal("Deno", { env: { get: () => undefined } });
+  await import("../agent-api/index.ts");
+}, 60_000);
+afterAll(() => {
+  vi.unstubAllGlobals();
+});
 
 // Runs the actual agent router with the real agent-metadata and scan-history code.
-// Only the database client, the key hash and the HTTP helpers are replaced.
+// Only the database client and the lookup of the running scan request are replaced.
 function routerFixture() {
   const agentId = "00000000-0000-4000-8000-000000000001";
   const key = "synthetic-agent-key";
   const hash = (value: string) => createHash("sha256").update(value).digest("hex");
   const writes: string[] = [];
   const rpcCalls: Array<{ name: string; params: Record<string, unknown> }> = [];
-  let handler: (request: Request) => Promise<Response>;
 
   // Every query answers "no rows" except the agent lookup that authenticates the key.
   const table = (name: string) => {
@@ -34,69 +43,19 @@ function routerFixture() {
     };
     return query;
   };
-  const client = {
+  state.db = {
     from: table,
     async rpc(name: string, params: Record<string, unknown>) {
       rpcCalls.push({ name, params: JSON.parse(JSON.stringify(params)) });
       return { data: {}, error: null };
     },
   };
-  const http = {
-    corsServe(callback: (request: Request) => Promise<Response>) {
-      handler = callback;
-    },
-    json: (value: unknown) => Response.json(value),
-    err: (message: string, status = 400) => Response.json({ error: message }, { status }),
-  };
-  const compile = (text: string) =>
-    ts.transpileModule(text, {
-      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-    }).outputText;
-  const load = (file: string, require: (name: string) => unknown) => {
-    const exports: Record<string, unknown> = {};
-    runInNewContext(compile(readFileSync(new URL(file, import.meta.url), "utf8")), { exports, require, Response, console });
-    return exports;
-  };
-  const validators = load("./validators.ts", () => ({}));
-  const scanHistory = load("./scan-history.ts", () => ({}));
-  const dbResult = load("./db-result.ts", () => ({}));
-  const agentMetadata = load("./agent-metadata.ts", (name: string) => {
-    if (name.endsWith("/http.ts")) return http;
-    throw new Error(`Unexpected dependency ${name}`);
-  });
-
-  const require = (name: string): unknown => {
-    if (name.endsWith("/http.ts")) return http;
-    if (name.endsWith("/service-client.ts")) return { serviceClient: () => client };
-    if (name.endsWith("/crypto.ts")) return { sha256Hex: async (value: string) => hash(value) };
-    if (name.endsWith("/validators.ts")) return validators;
-    if (name.endsWith("/scan-history.ts")) return scanHistory;
-    if (name.endsWith("/db-result.ts")) return dbResult;
-    if (name.endsWith("/agent-metadata.ts")) return agentMetadata;
-    if (name.endsWith("/agent-requests.ts")) return { heldBy: async () => null };
-    return new Proxy({}, {
-      get(_target, property) {
-        throw new Error(`Unexpected dependency ${name}:${String(property)}`);
-      },
-    });
-  };
-  const source = readFileSync(new URL("../agent-api/index.ts", import.meta.url), "utf8");
-  runInNewContext(compile(source), {
-    exports: {},
-    require,
-    Request,
-    Response,
-    URL,
-    Date,
-    Deno: { env: { get: () => undefined } },
-    console: { warn() {}, error() {}, log() {} },
-  });
   return {
     agentId,
     writes,
     rpcCalls,
     request: (body: Record<string, unknown>) =>
-      handler(
+      state.handler(
         new Request("http://localhost/functions/v1/agent-api", {
           method: "POST",
           headers: { "Content-Type": "application/json", "x-agent-key": key },

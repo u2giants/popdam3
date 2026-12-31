@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
+import { serviceSource } from "../service-source.ts";
 import { buildSgNasUpserts, handleGetSgNasConfig, handleSetSgNasConfig, SG_NAS_PASSWORD_KEY, toSgNasConfigView } from "./sg-nas-handlers.ts";
 
 const PASS = "test-fixture-pass";
@@ -88,7 +89,7 @@ describe("PopSG NAS config is write-only for the password (#194)", () => {
   });
 
   it("agent-api reads the PopSG password from Vault, not admin_config", () => {
-    const src = readFileSync(new URL("../../agent-api/index.ts", import.meta.url), "utf8");
+    const src = serviceSource("agent");
     expect(src).toContain('db.rpc("get_sg_nas_password")');
     // The key may appear only in comments, never as a string literal the code reads.
     expect(src).not.toMatch(/["'`]WINDOWS_AGENT_SG_NAS_PASS["'`]/);

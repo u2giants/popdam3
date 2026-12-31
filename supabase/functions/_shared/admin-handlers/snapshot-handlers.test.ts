@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { requiredAuth } from "../admin-action-access.ts";
+import { serviceSource } from "../service-source.ts";
 import { requestSnapshotRestore } from "../snapshot-requests.ts";
 
 const A = "11111111-1111-4111-8111-111111111111";
@@ -77,7 +78,7 @@ describe("snapshot restore requests (popdam3#963)", () => {
   it("a restored copy with a suffixed name is ingested as a new asset, not as a move", () => {
     // Move detection requires same quick_hash AND the same exact disk basename
     // (whitespace included); the restore suffix changes the name.
-    const src = readFileSync(new URL("../../agent-api/index.ts", import.meta.url), "utf-8");
+    const src = serviceSource("agent");
     const i = src.indexOf("Move detection: same file relocated");
     const block = src.slice(i, i + 4000);
     expect(block).toMatch(/\.eq\("quick_hash", quickHash\)/);

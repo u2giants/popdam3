@@ -1,7 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { run } from "./heartbeat-test-harness.ts";
-
-vi.mock("./http-server.ts", () => ({ serve: vi.fn() }));
 
 const nonce = "abcdef0123456789abcdef0123456789";
 const request = () => ({ command_deferral: { nonce, expires_at: Date.now() + 60000 }, counters: { processed: 3 } });

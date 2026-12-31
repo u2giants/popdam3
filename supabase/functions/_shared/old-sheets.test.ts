@@ -1,7 +1,7 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { labelsFromFilename } from "../../../apps/worker/src/handlers/tag-finish.ts";
 import { admitOldSheets, isBeforeScanCutoff, isSheetFilename } from "./old-sheets.ts";
+import { functionSource } from "./service-source.ts";
 
 const ROOT = "Decor/Character Licensed/____New Structure";
 
@@ -83,11 +83,10 @@ describe("old sheets (#2022)", () => {
   });
 
   it("guards ingest itself and never rewrites the group from an old sheet", () => {
-    const source = readFileSync(new URL("../agent-api/index.ts", import.meta.url), "utf8");
-    const ingest = source.slice(source.indexOf("async function handleIngest("), source.indexOf("async function handleRetireStaleAsset"));
+    const ingest = functionSource("agent", "handleIngest");
     expect(ingest.indexOf("admitOldSheets(db, [relativePath])")).toBeGreaterThan(-1);
     expect(ingest.indexOf("admitOldSheets(db, [relativePath])")).toBeLessThan(ingest.indexOf("Move detection"));
     expect(ingest.match(/beforeCutoff\);/g)).toHaveLength(3);
-    expect(source).toContain("membershipOnly ? { sku } : {");
+    expect(functionSource("agent", "assignToStyleGroup")).toContain("membershipOnly ? { sku } : {");
   });
 });

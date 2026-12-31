@@ -16,11 +16,7 @@ const HYGIENE_CHUNK_SIZE = 100;
 const LOG_TAIL_LINES = 50;
 const PDF_TEXT_SAMPLE_PROGRESS_LIMIT = 25;
 const MAX_FUTURE_FILE_DATE_MS = 24 * 60 * 60 * 1000;
-const INDEXED_WRITE_MEASUREMENT = Deno.env.get("POP_INDEXED_WRITE_MEASUREMENT") === "1";
 
-function logIndexedWriteResult(table: string, path: string, attempted: number | null, succeeded: number | null): void {
-  emitIndexedWriteReceipt(INDEXED_WRITE_MEASUREMENT, table, path, attempted, succeeded);
-}
 /**
  * Extensions PopSG will store. Allow-list on purpose: unrenderable files
  * (fonts, web/code, archives, video, 3D, office docs, temp files) never enter
@@ -50,8 +46,7 @@ import {
   handleReportTiffScan,
 } from "../_shared/agent-handlers/tiff.ts";
 import { changedFields } from "../_shared/changed-fields.js";
-import { type ParsedSku, parseSku } from "../_shared/sku-parser.ts";
-import { extractSkuFolder } from "../_shared/style-grouping.ts";
+import { parseSku } from "../_shared/sku-parser.ts";
 import { isExcludedRelativePath, isJunkFile, isJunkPrefix } from "../_shared/path-filters.ts";
 import { talentLikenessFromFilename } from "../_shared/talent-likeness.ts";
 import { corsServe, err, json } from "../_shared/http.ts";
@@ -73,7 +68,6 @@ import {
   claimFor,
   claimScan,
   current,
-  enqueue,
   finish,
   finishBatch,
   heldBy,
@@ -88,8 +82,8 @@ import { writeWithRetry } from "../_shared/sg-render-completion.ts";
 import { optionalNumber, optionalString, requireCanonicalRelativePath, requireExactString, requireString } from "../_shared/validators.ts";
 import { findPagedMoveCandidate } from "../_shared/move-candidates.ts";
 import { type FileIdentity, moveMatchTier } from "../_shared/file-identity.ts";
-import { type DerivedMetadata, deriveMetadataFromPath, getCachedConfig } from "../_shared/metadata-derivation.ts";
-import { type LicensingResolution, resolveAuthoritativeLicensing } from "../_shared/licensing-resolution.ts";
+import { deriveMetadataFromPath, getCachedConfig } from "../_shared/metadata-derivation.ts";
+import { resolveAuthoritativeLicensing } from "../_shared/licensing-resolution.ts";
 import { markAiIgnored } from "../_shared/mark-ai-ignored.ts";
 import { agentRecordFailure, changeAgentRecord } from "../_shared/agent-metadata.ts";
 import { sha256Hex, toHex } from "../_shared/crypto.ts";
@@ -126,14 +120,7 @@ import {
 import { parseCrawlSeenCount, parseCrawlUpsertIds } from "../_shared/sg-crawl-replies.ts";
 import { failExhaustedSgRenderJobs, persistSgRenderCompletion, SG_RENDER_MAX_ATTEMPTS } from "../_shared/sg-render-completion.ts";
 import { admitOldSheets, isBeforeScanCutoff } from "../_shared/old-sheets.ts";
-import {
-  assignStyleGroup,
-  isStrayFile,
-  itemDetailFields,
-  keepKnownDivision,
-  STYLE_GROUP_ASSIGNMENT_COLUMNS,
-  unassignStyleGroup,
-} from "../_shared/style-group-assignment.ts";
+import { keepKnownDivision, STYLE_GROUP_ASSIGNMENT_COLUMNS } from "../_shared/style-group-assignment.ts";
 import {
   AI_INHERITANCE_COLUMNS,
   inheritedAiFields,
@@ -146,10 +133,12 @@ import { findArtworkCopies, IDENTITY_COLUMNS } from "../_shared/surviving-copy.t
 import { handleRetireMissingAssets } from "../_shared/retire-missing-handler.ts";
 import { mergeCompatAuditFlagged } from "../_shared/compat-audit-preview-merge.ts";
 import { appendScanHistory, buildScanHistoryEntry, SCAN_HISTORY_KEY, TERMINAL_SCAN_STATUSES } from "../_shared/scan-history.ts";
-import { emitIndexedWriteReceipt } from "../_shared/indexed-write-receipt.ts";
 import { pickWindowsNasPassword } from "../_shared/windows-nas-password.ts";
 import { handleClaimFactoryApprovalForms, handleCompleteFactoryApprovalForm } from "./factory-approval.ts";
 import { reportSnapshot } from "../_shared/snapshot-requests.ts";
+import { INDEXED_WRITE_MEASUREMENT, logIndexedWriteResult } from "../_shared/agent-handlers/indexed-write-log.ts";
+import { acceptedCommandDeferral, getConfigKeysForAgent } from "../_shared/agent-handlers/heartbeat-commands.ts";
+import { assignToStyleGroup, buildSkuFields } from "../_shared/agent-handlers/style-group.ts";
 
 // A misspelled column in a row built from these is a type error (#2109).
 type Tables = Database["public"]["Tables"];
@@ -257,83 +246,6 @@ async function handleRegister(req: Request, body: Record<string, unknown>) {
 
   if (error) return err(error.message, 500);
   return json({ ok: true, agent_id: auth.agentId });
-}
-
-// ── Route: heartbeat ────────────────────────────────────────────────
-
-// A short, nonce-bound maintenance heartbeat must not consume work the caller
-// cannot execute. Unknown/legacy callers retain normal command delivery.
-function acceptedCommandDeferral(body: Record<string, unknown>, agentType: string, nowMs: number) {
-  if (agentType !== "windows-render") return null;
-  const request = body.command_deferral;
-  if (!request || typeof request !== "object" || Array.isArray(request)) return null;
-  const { nonce, expires_at } = request as Record<string, unknown>;
-  if (
-    typeof nonce !== "string" || !/^[a-f0-9]{32}$/.test(nonce) ||
-    typeof expires_at !== "number" || !Number.isFinite(expires_at) ||
-    expires_at <= nowMs || expires_at > nowMs + 5 * 60 * 1000
-  ) return null;
-  return { nonce, expires_at };
-}
-
-// Config keys needed by ALL agent types
-const HEARTBEAT_CONFIG_KEYS_COMMON = [
-  "SPACES_CONFIG",
-  "RESOURCE_GUARD",
-  "POLLING_CONFIG",
-  "AUTO_SCAN_CONFIG",
-  "WINDOWS_RENDER_MODE",
-  "WINDOWS_RENDER_POLICY",
-  "DO_SPACES_KEY",
-  "DO_SPACES_SECRET",
-];
-
-// Config keys needed only by bridge agents (Linux/Docker)
-const HEARTBEAT_CONFIG_KEYS_BRIDGE = [
-  "NAS_FILE_ACTIVITY", // {url, token}: read-only "saved by" lookup on the office NAS (popdam3#1342)
-  ...HEARTBEAT_CONFIG_KEYS_COMMON,
-  "SCAN_ROOTS",
-  "NAS_CONTAINER_MOUNT_ROOT",
-  "NAS_HOST_PATH",
-  "SCAN_PROGRESS",
-  "SCAN_ALLOWED_SUBFOLDERS",
-  "SCAN_MIN_DATE",
-  "INGESTION_RULES",
-  "STYLE_GUIDE_SCAN_ROOTS",
-  "STYLE_GUIDE_CRAWL_REQUEST", // written by the nightly database job only
-  // The six AI provider keys are NOT admin_config keys: they come only from the
-  // central sealed store (core.ai_app_provider_key) — see loadCentralPopdamKeys.
-  "OPENAI_ROUTE",
-  "PDF_BACKFILL",
-];
-
-// Config keys needed only by Windows render agents
-const HEARTBEAT_CONFIG_KEYS_WINDOWS = [
-  ...HEARTBEAT_CONFIG_KEYS_COMMON,
-  "WINDOWS_AGENT_NAS_HOST",
-  "WINDOWS_AGENT_NAS_SHARE",
-  "WINDOWS_AGENT_NAS_USER",
-  "WINDOWS_AGENT_NAS_PASS",
-  "WINDOWS_AGENT_NAS_MOUNT_PATH",
-  "WINDOWS_AGENT_SG_NAS_HOST",
-  "WINDOWS_AGENT_SG_NAS_SHARE",
-  "WINDOWS_AGENT_SG_NAS_MOUNT_PATH",
-  "WINDOWS_AGENT_SG_NAS_USER",
-  // WINDOWS_AGENT_SG_NAS_PASS is not in admin_config any more: it lives in Vault
-  // and is read server-side through get_sg_nas_password() (shared-db#4168).
-  "WINDOWS_AGENT_RENDER_CONCURRENCY",
-  "WINDOWS_REPAIR_CODE",
-  "PDF_BACKFILL", // windows is now the primary full-library backfill processor
-  "POPSG_PDF_BACKFILL", // trigger_popsg_pdf_backfill reads this key; absent = command always false
-  "STYLE_GUIDE_CRAWL_PROGRESS", // a crawl finished after the last PopSG PDF run restarts it (#107)
-  // The six AI provider keys are NOT admin_config keys: they come only from the
-  // central sealed store (core.ai_app_provider_key) — see loadCentralPopdamKeys.
-  "OPENAI_ROUTE",
-];
-
-function getConfigKeysForAgent(agentType: string): string[] {
-  if (agentType === "windows-render") return HEARTBEAT_CONFIG_KEYS_WINDOWS;
-  return HEARTBEAT_CONFIG_KEYS_BRIDGE; // bridge and unknown types
 }
 
 /** Commands an agent carries out once. The heartbeat that delivers one clears it. */
@@ -871,106 +783,6 @@ async function handleHeartbeat(
   };
 
   return json(responsePayload);
-}
-
-// ── Style group assignment helper ────────────────────────────────────
-
-function buildSkuFields(
-  parsed: ParsedSku | null,
-  licensing: LicensingResolution,
-): AssetUpdate {
-  const skuFields: AssetUpdate = parsed
-    ? {
-      sku: parsed.sku,
-      mg01_code: parsed.mg01_code,
-      mg01_name: parsed.mg01_name,
-      mg02_code: parsed.mg02_code,
-      mg02_name: parsed.mg02_name,
-      mg03_code: parsed.mg03_code,
-      mg03_name: parsed.mg03_name,
-      size_code: parsed.size_code,
-      size_name: parsed.size_name,
-      sku_sequence: parsed.sku_sequence,
-      division_code: parsed.division_code,
-      division_name: parsed.division_name,
-      // NOTE: is_licensed is intentionally EXCLUDED here.
-      // ERP decides is_licensed when it knows the item; the folder flag is the fallback (#596).
-    }
-    : {};
-  // Licensing fields come from the authoritative ColdLion item mirror, never
-  // from filename character positions or folders. Explicit nulls clear stale
-  // guesses when the source has no answer.
-  skuFields.licensor_id = licensing.licensor_id;
-  skuFields.property_id = licensing.property_id;
-  skuFields.licensor_code = licensing.licensor_code;
-  skuFields.licensor_name = licensing.licensor_name;
-  skuFields.property_code = licensing.property_code;
-  skuFields.property_name = licensing.property_name;
-  return skuFields;
-}
-
-async function assignToStyleGroup(
-  relativePath: string,
-  assetId: string,
-  skuFields: Record<string, unknown>,
-  derived: Pick<DerivedMetadata, "is_licensed">,
-  licensing: LicensingResolution,
-  db: ReturnType<typeof serviceClient>,
-  existing?: { styleGroupId: string | null; group?: Record<string, unknown> | null },
-  membershipOnly = false,
-): Promise<void> {
-  try {
-    const sku = extractSkuFolder(relativePath);
-    if (!sku) {
-      // A path that yields no SKU must not keep a style group: the stale group
-      // resolves the wrong licensor for the asset in the DAM libraries
-      // (reconciler direction 1b) until the nightly rebuild would clear it.
-      if (existing?.styleGroupId) await unassignStyleGroup(db, assetId);
-      return;
-    }
-
-    // Derive folder_path as the path up to and including the SKU folder
-    const parts = relativePath.split("/");
-    const skuIdx = parts.lastIndexOf(sku);
-    const folderPath = skuIdx >= 0 ? parts.slice(0, skuIdx + 1).join("/") : parts.slice(0, -1).join("/");
-
-    // Keep style_groups licensing aligned with ERP-first licensing rule (#596)
-    // An old sheet joins its group without rewriting the group's current details.
-    const groupFields: Record<string, unknown> = membershipOnly ? { sku } : {
-      sku,
-      folder_path: folderPath,
-      // Licensing is written only when ERP answered for this file; a file whose
-      // name has no style number (e.g. a tech-pack PDF) must not blank its group.
-      ...(licensing.is_licensed != null
-        ? {
-          is_licensed: licensing.is_licensed,
-          licensor_id: licensing.licensor_id,
-          licensor_code: skuFields.licensor_code ?? null,
-          licensor_name: skuFields.licensor_name ?? null,
-          property_id: licensing.property_id,
-          property_code: skuFields.property_code ?? null,
-          property_name: skuFields.property_name ?? null,
-        }
-        : {}),
-      ...itemDetailFields(skuFields),
-    };
-
-    await assignStyleGroup(db, {
-      assetId,
-      sku,
-      groupFields,
-      existingGroup: existing?.group,
-      currentStyleGroupId: existing?.styleGroupId,
-      strayFile: isStrayFile(skuFields.sku, sku),
-      onAssetUpdate: INDEXED_WRITE_MEASUREMENT
-        ? (attempted, succeeded) => logIndexedWriteResult("public.assets", "style-group-assignment", attempted, succeeded)
-        : undefined,
-    });
-  } catch (e) {
-    // This is deliberately propagated. The bridge retries failed ingest calls,
-    // making a post-write assignment failure visible and recoverable.
-    throw new Error(`style group assignment failed for asset ${assetId}: ${(e as Error).message}`);
-  }
 }
 
 // ── Route: ingest ───────────────────────────────────────────────────

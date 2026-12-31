@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { isLiveName, RETIRED_LABEL } from "../../supabase/functions/_shared/retired-labels";
+import { serviceSource } from "../../supabase/functions/_shared/service-source";
 import { describe, expect, it } from "vitest";
 
 // Normalize CRLF so source-shape assertions hold on Windows checkouts
@@ -63,15 +64,13 @@ describe("canonical licensor/property contract", () => {
       "apps/worker/src/handlers/ai-tagging-shared.ts",
       "apps/worker/src/handlers/ai-tag-bakeoff.ts",
       "apps/worker/src/handlers/group-metadata-refresh.ts",
-      "supabase/functions/admin-api/index.ts",
-      "supabase/functions/agent-api/index.ts",
       "supabase/functions/export-table/index.ts",
       "supabase/functions/export-sql-dump/index.ts",
       "supabase/functions/_shared/export-tables.ts",
       "src/components/settings/ApisTab.tsx",
     ];
-    for (const path of files) {
-      const src = read(path);
+    const sources = files.map((path) => [path, read(path)]);
+    for (const [path, src] of [...sources, ["agent-api", serviceSource("agent")], ["admin-api", serviceSource("admin")]]) {
       expect(src, path).not.toMatch(/\.from\(\s*["'](?:characters|dam_character_catalog)["']\s*\)/);
       expect(src, path).not.toContain("public.characters");
     }
@@ -79,11 +78,11 @@ describe("canonical licensor/property contract", () => {
     expect(tagging).toContain('client.from("asset_characters").upsert(rows');
     // dam is not an API schema: a direct call always fails (docs/KNOWN_QUIRKS.md).
     const usageReaders = [
-      "supabase/functions/admin-api/index.ts",
       "supabase/functions/_shared/character-stats.ts",
       "src/components/settings/ApisTab.tsx",
     ];
     for (const path of usageReaders) expect(read(path), path).not.toContain('.schema("dam")');
+    expect(serviceSource("admin")).not.toContain('.schema("dam")');
   });
 
   it("no app code references the retired shared lists (popcre/shared-db#6996, #8187)", () => {
@@ -140,7 +139,7 @@ describe("canonical licensor/property contract", () => {
   });
 
   it("writes honest nulls and reports unresolved licensing", () => {
-    const agentApi = read("supabase/functions/agent-api/index.ts");
+    const agentApi = serviceSource("agent");
     const bridge = read("apps/bridge-agent/src/index.ts");
     expect(agentApi).toContain("licensor_id: licensing.licensor_id");
     expect(agentApi).toContain("property_id: licensing.property_id");
