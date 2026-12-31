@@ -859,6 +859,11 @@ export interface CompletePdfTextSampleRequest {
   /** Missing or empty: nothing is done, so the request stays open. */
   results?: Array<PdfTextResult & { thumbnail_url?: string | null; /** Sent, not read. */ skip_reason?: string }>;
 }
+export interface CompletePdfTextSampleReply extends OkReply {
+  /** The results are not for the request this agent holds. Nothing of them is saved. */
+  ignored?: true;
+  reason?: "not_the_held_request";
+}
 export interface PdfTextSampleProgressRequest {
   processed?: number | null;
   total?: number | null;
@@ -1042,7 +1047,7 @@ export interface AgentMessages {
   "transcribe-pdf-page": { request: TranscribePdfPageRequest; reply: TranscribeReply };
   "complete-pdf-backfill-batch": { request: CompletePdfBackfillBatchRequest; reply: CompletePdfBackfillBatchReply };
   "pdf-backfill-progress": { request: PdfBackfillProgressRequest; reply: OkReply };
-  "complete-pdf-text-sample": { request: CompletePdfTextSampleRequest; reply: OkReply };
+  "complete-pdf-text-sample": { request: CompletePdfTextSampleRequest; reply: CompletePdfTextSampleReply };
   "pdf-text-sample-progress": { request: PdfTextSampleProgressRequest; reply: PdfTextSampleProgressReply };
   "get-compat-audit-batch": { request: GetCompatAuditBatchRequest; reply: GetCompatAuditBatchReply };
   "clear-compat-thumbnails": { request: ClearCompatThumbnailsRequest; reply: ClearCompatThumbnailsReply };

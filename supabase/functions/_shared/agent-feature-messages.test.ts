@@ -212,3 +212,104 @@ describe("complete-style-guide-pdf-text", () => {
     expect(calls.complete_style_guide_pdf_text_v2).toEqual([]);
   });
 });
+
+// What an agent read in one PDF, as the bridge sends it.
+const pdfText = {
+  asset_id: "asset-1",
+  filename: " Licensing Sheet.pdf",
+  relative_path: "Decor/ Licensing Sheet.pdf",
+  extraction_method: "pdf_text",
+  extracted_text: "Files used: art.ai\n",
+  page_count: 2,
+  char_count: 19,
+  extraction_error: null,
+};
+const badPdfTexts: Array<[string, unknown, RegExp]> = [
+  ["results that are no list", { 0: pdfText }, /results/],
+  ["an oversized list", Array(1001).fill(pdfText), /at most 1000/],
+  ["no file name, after a good result", [pdfText, { ...pdfText, filename: undefined }], /filename/],
+  ["no reading method", [{ ...pdfText, extraction_method: null }], /extraction_method/],
+  ["a text that is none", [{ ...pdfText, extracted_text: ["a"] }], /extracted_text/],
+  ["a negative page count", [{ ...pdfText, page_count: -1 }], /page_count/],
+];
+
+describe("PDF text runs", () => {
+  let calls: Record<string, Json[]>;
+
+  beforeEach(() => {
+    database("bridge", {
+      admin_config: [{ key: "PDF_BACKFILL", value: { status: "running", total: 5 } }],
+      assets: [{ id: "asset-1", sku: "ITEM", thumbnail_url: null }],
+      sku_files_used: [],
+    });
+    state.db.rpcs.bulk_insert_pdf_text_samples = (args) => (args.p_rows as Json[]).length;
+    state.db.rpcs.count_pdf_backfill_remaining = () => 3;
+    calls = recorded("bulk_insert_pdf_text_samples", "admin_config_apply_counters");
+  });
+
+  it("stores what was read, exactly as sent", async () => {
+    const sent = { ...pdfText, sample_thumbnail_url: null, asset_thumbnail_url: "https://example.test/a.jpg", unknown_field: 1 };
+    const failed = { asset_id: null, filename: "b.pdf", relative_path: "b.pdf", extraction_method: "error", extraction_error: "unreadable" };
+    expect(await send("complete-pdf-backfill-batch", { results: [sent, failed] })).toEqual({ status: 200, body: { ok: true, remaining: 3 } });
+    expect(calls.bulk_insert_pdf_text_samples[0].p_rows).toEqual([
+      { ...pdfText, ocr_engine: null, thumbnail_url: null, sampled_at: expect.any(String) },
+      { ...failed, extracted_text: null, page_count: null, char_count: 0, ocr_engine: null, thumbnail_url: null, sampled_at: expect.any(String) },
+    ]);
+    expect(state.db.rows("sku_files_used")).toMatchObject([{ sku: "ITEM", file_name: "art.ai" }]);
+    expect(state.db.rows("assets")[0].thumbnail_url).toBe("https://example.test/a.jpg");
+  });
+
+  it.each(badPdfTexts)("refuses %s and stores nothing", async (_what, results, reason) => {
+    await expectRefused("complete-pdf-backfill-batch", { results }, reason);
+    expect(calls).toEqual({ bulk_insert_pdf_text_samples: [], admin_config_apply_counters: [] });
+  });
+
+  it("records progress, and refuses a count that is none", async () => {
+    const progress = { processed: 1, total: 5, current_file: "a.pdf", current_step: null };
+    expect(await send("pdf-backfill-progress", progress)).toEqual({ status: 200, body: { ok: true } });
+    expect(calls.admin_config_apply_counters[0].p_set).toMatchObject({ live_processed: 1, live_total: 5, live_remaining: 4, live_current_file: "a.pdf" });
+    await expectRefused("pdf-backfill-progress", { ...progress, processed: "1" }, /processed/);
+    expect(calls.admin_config_apply_counters).toHaveLength(1);
+  });
+});
+
+describe("PDF text sample", () => {
+  const asked = { payload: { assets: [{ id: "asset-1", filename: pdfText.filename }] } };
+  let calls: Record<string, Json[]>;
+
+  beforeEach(() => {
+    database("bridge", { agent_requests: [held("PDF_TEXT_SAMPLE", asked)] });
+    calls = recorded("bulk_insert_pdf_text_samples");
+  });
+
+  it("stores what was read, exactly as sent", async () => {
+    const sent = { ...pdfText, ocr_engine: "tesseract", thumbnail_url: "https://example.test/a.jpg", skip_reason: "none" };
+    expect(await send("complete-pdf-text-sample", { results: [sent] })).toEqual({ status: 200, body: { ok: true } });
+    expect(calls.bulk_insert_pdf_text_samples[0].p_rows).toEqual([{ ...pdfText, ocr_engine: "tesseract", thumbnail_url: "https://example.test/a.jpg" }]);
+    expect(state.db.rows("agent_requests")[0].status).toBe("done");
+  });
+
+  it.each(badPdfTexts)("refuses %s and stores nothing", async (_what, results, reason) => {
+    await expectRefused("complete-pdf-text-sample", { results }, reason);
+    expect(calls.bulk_insert_pdf_text_samples).toEqual([]);
+  });
+
+  it("records progress, and refuses a list that is none", async () => {
+    const file_results = [{ filename: pdfText.filename, status: "ok" }];
+    const progress = { processed: 1, total: 1, current_file: null, current_step: "reading", file_results };
+    expect(await send("pdf-text-sample-progress", progress)).toEqual({ status: 200, body: { ok: true } });
+    expect(state.db.rows("agent_requests")[0].progress).toMatchObject(progress);
+    await expectRefused("pdf-text-sample-progress", { ...progress, file_results: "all" }, /file_results/);
+    await expectRefused("pdf-text-sample-progress", { ...progress, total: -1 }, /total/);
+  });
+});
+
+describe("transcribe-pdf-page", () => {
+  it.each<[string, Json, RegExp]>([
+    ["no file", { image_base64: "AAAA", model: "m" }, /asset_id/],
+    ["no picture", { asset_id: "00000000-0000-4000-8000-000000000001", model: "m" }, /./],
+  ])("refuses %s", (_what, body, reason) => {
+    database("bridge");
+    return expectRefused("transcribe-pdf-page", body, reason);
+  });
+});
