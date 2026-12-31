@@ -314,7 +314,13 @@ export interface CheckChangedReply extends OkReply {
   /** Unchanged files that need a new picture. */
   needs_thumbnail: string[];
   existing_content_identities: Array<{ relative_path: string; filename: string; quick_hash: string }>;
-  existing_thumbnails: Array<{ relative_path: string; quick_hash: string; thumbnail_url: string }>;
+  existing_thumbnails: Array<{
+    relative_path: string;
+    quick_hash: string;
+    thumbnail_url: string;
+    /** The file is unchanged and its full hash is stored, so the bridge need not read it in full. */
+    has_content_hash?: true;
+  }>;
 }
 
 export interface IngestRequest {
@@ -457,7 +463,7 @@ export interface UpdateAssetRequest {
   design_ref?: unknown;
   design_style?: unknown;
   /** The only one an agent sends. */
-  pdf_page2_url?: unknown;
+  pdf_page2_url?: string | null;
 }
 export interface AssetIdReply extends OkReply {
   asset_id: string;

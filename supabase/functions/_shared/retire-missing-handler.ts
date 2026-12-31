@@ -1,4 +1,5 @@
 /** agent-api route retire-missing-assets. */
+import type { RetireMissingAssetsReply } from "./agent-contract.ts";
 import { err, json } from "./http.ts";
 import { serviceClient } from "./service-client.ts";
 import { RETIRED_MISSING_MARKER, type RetirementIdentity } from "./stale-asset-retirement.ts";
@@ -127,7 +128,9 @@ export async function handleRetireMissingAssets(body: Record<string, unknown>) {
       .in("id", keptIds.slice(i, i + RETIRE_MISSING_CHUNK))
       .is("file_missing_at", null)
       .select("id");
-    if (error) return json({ ok: true, retired: 0, kept: keptIds.length, flagged, cleared, skipped, partial: true, error: error.message });
+    if (error) {
+      return json<RetireMissingAssetsReply>({ ok: true, retired: 0, kept: keptIds.length, flagged, cleared, skipped, partial: true, error: error.message });
+    }
     flagged += (data ?? []).length;
   }
   for (let i = 0; i < clearIds.length; i += RETIRE_MISSING_CHUNK) {
@@ -137,7 +140,9 @@ export async function handleRetireMissingAssets(body: Record<string, unknown>) {
       .in("id", clearIds.slice(i, i + RETIRE_MISSING_CHUNK))
       .not("file_missing_at", "is", null)
       .select("id");
-    if (error) return json({ ok: true, retired: 0, kept: keptIds.length, flagged, cleared, skipped, partial: true, error: error.message });
+    if (error) {
+      return json<RetireMissingAssetsReply>({ ok: true, retired: 0, kept: keptIds.length, flagged, cleared, skipped, partial: true, error: error.message });
+    }
     cleared += (data ?? []).length;
   }
 
@@ -172,7 +177,7 @@ export async function handleRetireMissingAssets(body: Record<string, unknown>) {
   );
   // Work done before a failure is reported, not lost: a 500 would make the
   // bridge retry rows already retired and hide the count.
-  return json({
+  return json<RetireMissingAssetsReply>({
     ok: true,
     retired: outcome.retired,
     kept,

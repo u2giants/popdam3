@@ -426,3 +426,76 @@ describe("check-in receipts", () => {
     ["a hash that is no text", { final_hash: 7 }, /final_hash/],
   ])("refuses %s", (_what, more, reason) => expectRefused("report-checkin-verification", { ...verified, ...more }, reason));
 });
+
+describe("files on the file server", () => {
+  const file = { relative_path: "Decor/ a.psd", modified_at: DATE, file_size: 10 };
+
+  beforeEach(() => {
+    database("bridge", {
+      admin_config: [],
+      assets: [{ id: "asset-1", ...file, relative_path: "Decor/known.psd", filename: "known.psd", quick_hash: "hash", is_deleted: false, thumbnail_url: null }],
+    });
+  });
+
+  it("answers the change check, for names exactly as sent", async () => {
+    const answer = await send("check-changed", {
+      files: [file, { ...file, relative_path: "Decor/known.psd", hires_backfill_eligible: false, unknown_field: 1 }],
+    });
+    expect(answer).toEqual({
+      status: 200,
+      body: {
+        ok: true,
+        changed: [file.relative_path],
+        old_sheets: [],
+        needs_thumbnail: [],
+        existing_content_identities: [{ relative_path: "Decor/known.psd", filename: "known.psd", quick_hash: "hash" }],
+        existing_thumbnails: [],
+      },
+    });
+  });
+
+  it.each<[string, unknown, RegExp]>([
+    ["no files", undefined, /non-empty/],
+    ["too many files", Array(501).fill(file), /at most 500/],
+    ["a file without a path", [file, { ...file, relative_path: null }], /relative_path/],
+    ["a file without a date", [{ ...file, modified_at: undefined }], /modified_at/],
+    ["a size that is none", [{ ...file, file_size: "10" }], /file_size/],
+  ])("refuses a change check with %s", (_what, files, reason) => expectRefused("check-changed", { files }, reason));
+
+  it("lists the stored files, and refuses a position that is none", async () => {
+    const answer = await send("list-live-asset-paths", { after_id: null });
+    expect(answer).toMatchObject({ status: 200, body: { ok: true, assets: [{ id: "asset-1", relative_path: "Decor/known.psd" }], next_after_id: null } });
+    await expectRefused("list-live-asset-paths", { after_id: 1 }, /after_id/);
+  });
+
+  it("stores the picture of a second page", async () => {
+    const pdf_page2_url = "https://example.test/2.jpg";
+    await expectRefused("update-asset", { asset_id: "asset-1", pdf_page2_url: 2 }, /pdf_page2_url/);
+    await expectRefused("update-asset", { asset_id: "asset-1", relative_path: "other" }, /No valid fields/);
+    expect(await send("update-asset", { asset_id: "asset-1", pdf_page2_url })).toEqual({ status: 200, body: { ok: true, asset_id: "asset-1" } });
+    expect(state.db.rows("assets")[0]).toMatchObject({ pdf_page2_url, relative_path: "Decor/known.psd" });
+  });
+
+  it("keeps a record whose copy is not known", async () => {
+    const message = { asset_id: "asset-1", surviving_asset_id: "asset-2", confirmed_absent_path: "Decor/known.psd" };
+    expect(await send("retire-stale-asset", message)).toEqual({ status: 200, body: { ok: true, retired: false, reason: "not_found" } });
+    await expectRefused("retire-stale-asset", { ...message, confirmed_absent_path: undefined }, /confirmed_absent_path/);
+  });
+
+  it("refuses missing files without a path", () => expectRefused("retire-missing-assets", { assets: [{ asset_id: "asset-1" }] }, /confirmed_absent_path/));
+
+  const taken = { ...file, filename: " a.psd", file_type: "psd", quick_hash: "hash-2", quick_hash_version: 2, nas_ino: "12345678901234567890" };
+
+  it("leaves out a system file", async () => {
+    const junk = { ...taken, relative_path: "Decor/._a.psd", filename: "._a.psd" };
+    expect(await send("ingest", junk)).toEqual({ status: 200, body: { ok: true, action: "skipped", reason: "junk file" } });
+  });
+
+  it.each<[string, Json, RegExp]>([
+    ["no name", { filename: null }, /filename/],
+    ["no hash", { quick_hash: undefined }, /quick_hash/],
+    ["an unknown type", { file_type: "gif" }, /file_type/],
+    ["a width that is none", { width: "800" }, /width/],
+    ["an empty part in its path", { relative_path: "Decor//a.psd" }, /relative_path/],
+  ])("refuses a file with %s", (_what, more, reason) => expectRefused("ingest", { ...taken, ...more }, reason));
+});

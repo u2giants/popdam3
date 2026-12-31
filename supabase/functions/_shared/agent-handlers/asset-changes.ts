@@ -1,6 +1,7 @@
 /**
  * Changes to files PopDAM already knows: the changed-file check, edits, and files that are gone.
  */
+import type { AssetIdReply, CheckChangedReply, CheckChangedRequest, ListLiveAssetPathsReply, RetireStaleAssetReply } from "../agent-contract.ts";
 import { groupAssetLookupPaths } from "../asset-lookup-groups.ts";
 import { rowOrThrow } from "../db-result.ts";
 import { createHiresBackfillSelector } from "../hires-backfill.ts";
@@ -19,7 +20,7 @@ import {
 } from "../stale-asset-retirement.ts";
 import { IDENTITY_COLUMNS } from "../surviving-copy.ts";
 import type { Database } from "../typed-client.ts";
-import { optionalString, requireString } from "../validators.ts";
+import { objectList, optionalString, requireCount, requireExactString, requireString } from "../validators.ts";
 
 type Tables = Database["public"]["Tables"];
 type AssetUpdate = Tables["assets"]["Update"];
@@ -46,10 +47,10 @@ export async function handleRetireStaleAsset(body: Record<string, unknown>) {
   if (readError) return err(readError.message, 500);
   const stale = rows?.find((r) => r.id === staleId);
   const survivor = rows?.find((r) => r.id === survivorId);
-  if (!stale || !survivor) return json({ ok: true, retired: false, reason: "not_found" });
+  if (!stale || !survivor) return json<RetireStaleAssetReply>({ ok: true, retired: false, reason: "not_found" });
 
   const refusal = staleRetirementRefusal(stale, survivor, absentPath);
-  if (refusal) return json({ ok: true, retired: false, reason: refusal });
+  if (refusal) return json<RetireStaleAssetReply>({ ok: true, retired: false, reason: refusal });
 
   const { count: openCheckouts, error: checkoutError } = await db
     .from("asset_checkouts")
@@ -57,7 +58,7 @@ export async function handleRetireStaleAsset(body: Record<string, unknown>) {
     .eq("asset_id", staleId)
     .is("checked_in_at", null);
   if (checkoutError) return err(checkoutError.message, 500);
-  if (openCheckouts) return json({ ok: true, retired: false, reason: "open_checkout" });
+  if (openCheckouts) return json<RetireStaleAssetReply>({ ok: true, retired: false, reason: "open_checkout" });
 
   const inherited = inheritedAiFields(stale, survivor);
   if (Object.keys(inherited).length > 0) {
@@ -110,7 +111,7 @@ export async function handleRetireStaleAsset(body: Record<string, unknown>) {
 
   const { error: retireError } = await db.from("assets").update({ is_deleted: true }).eq("id", staleId).eq("is_deleted", false);
   if (retireError) return err(retireError.message, 500);
-  return json({ ok: true, retired: true });
+  return json<RetireStaleAssetReply>({ ok: true, retired: true });
 }
 
 // ── Route: list-live-asset-paths ────────────────────────────────────
@@ -133,7 +134,7 @@ export async function handleListLiveAssetPaths(body: Record<string, unknown>) {
   const { data, error } = await query;
   if (error) return err(error.message, 500);
   const rows = data ?? [];
-  return json({
+  return json<ListLiveAssetPathsReply>({
     ok: true,
     assets: rows,
     next_after_id: rows.length === LIVE_PATH_PAGE_SIZE ? rows[rows.length - 1].id : null,
@@ -176,6 +177,7 @@ export async function handleUpdateAsset(body: Record<string, unknown>) {
     }
   }
 
+  optionalString(body, "pdf_page2_url");
   if (Object.keys(updates).length === 0) {
     return err("No valid fields to update");
   }
@@ -189,7 +191,7 @@ export async function handleUpdateAsset(body: Record<string, unknown>) {
   );
 
   if (!saved.ok) return err(saved.error.message, 500);
-  return json({ ok: true, asset_id: assetId });
+  return json<AssetIdReply>({ ok: true, asset_id: assetId });
 }
 
 // ── Main router ─────────────────────────────────────────────────────
@@ -197,18 +199,16 @@ export async function handleUpdateAsset(body: Record<string, unknown>) {
 // ── Route: check-changed ─────────────────────────────────────────────
 
 export async function handleCheckChanged(body: Record<string, unknown>) {
-  const files = body.files;
-  if (!Array.isArray(files) || files.length === 0) {
-    return err("files must be a non-empty array");
-  }
-
-  // Cap batch size to prevent abuse
-  if (files.length > 500) {
-    return err("files array exceeds maximum batch size of 500");
-  }
+  const files = objectList(body, "files", CHECK_CHANGED_MAX_BATCH).map((f): CheckChangedRequest["files"][number] => ({
+    relative_path: requireExactString(f, "relative_path"),
+    modified_at: requireString(f, "modified_at"),
+    file_size: requireCount(f, "file_size"),
+    hires_backfill_eligible: f.hires_backfill_eligible !== false,
+  }));
+  if (files.length === 0) return err("files must be a non-empty array");
 
   const db = serviceClient();
-  const relativePaths = files.map((f: Record<string, unknown>) => f.relative_path as string);
+  const relativePaths = files.map((f) => f.relative_path);
 
   // Fetch existing assets by relative_path. The IN list travels in the request
   // URL, so long NAS paths overflow the gateway limit (400/414) when hundreds
@@ -277,10 +277,10 @@ export async function handleCheckChanged(body: Record<string, unknown>) {
   const needsThumbnail: string[] = [];
   // Existing unchanged rows seed the bridge agent's per-scan content identity
   // set, so duplicate copies later in traversal can bypass hash move detection.
-  const existingContentIdentities: Array<{ relative_path: string; filename: string; quick_hash: string }> = [];
+  const existingContentIdentities: CheckChangedReply["existing_content_identities"] = [];
   // Changed-on-disk files that already have a thumbnail: when the content hash
   // turns out equal the bridge reuses the stored name instead of orphaning it.
-  const existingThumbnails: Array<{ relative_path: string; quick_hash: string; thumbnail_url: string; has_content_hash?: true }> = [];
+  const existingThumbnails: CheckChangedReply["existing_thumbnails"] = [];
   const PERMANENT_THUMB_ERRORS = ["no_preview_or_render_failed"];
   // Hi-res backfill (popdam3#1272): re-render a few unchanged assets per batch
   // that predate the hi-res rendition. Only thumbnails that hit the 800px cap
@@ -290,9 +290,8 @@ export async function handleCheckChanged(body: Record<string, unknown>) {
   // returning file revives them (#2405). Everything else stays untouched.
   const unchangedHidden: Array<{ path: string; id: string; last_seen_at: string; quick_hash: string | null; thumbnail_url: string | null }> = [];
 
-  for (const file of files) {
-    const f = file as Record<string, unknown>;
-    const rp = f.relative_path as string;
+  for (const f of files) {
+    const rp = f.relative_path;
     const existing = existingMap.get(rp);
 
     if (!existing) {
@@ -300,9 +299,9 @@ export async function handleCheckChanged(body: Record<string, unknown>) {
       continue;
     }
 
-    const incomingMod = new Date(f.modified_at as string).getTime();
+    const incomingMod = new Date(f.modified_at).getTime();
     const existingMod = new Date(existing.modified_at).getTime();
-    const incomingSize = f.file_size as number;
+    const incomingSize = f.file_size;
 
     // A ≤1ms mtime delta is stat-precision noise, not a save. Node's number and
     // bigint stats round fractional milliseconds differently — bridge 1.16.34
@@ -409,11 +408,11 @@ export async function handleCheckChanged(body: Record<string, unknown>) {
   const oldSheets = await admitOldSheets(
     db,
     files
-      .filter((f: Record<string, unknown>) => toProcess.has(f.relative_path as string) && isBeforeScanCutoff(f.modified_at as string, scanMinDate))
-      .map((f: Record<string, unknown>) => f.relative_path as string),
+      .filter((f) => toProcess.has(f.relative_path) && isBeforeScanCutoff(f.modified_at, scanMinDate))
+      .map((f) => f.relative_path),
   );
 
-  return json({
+  return json<CheckChangedReply>({
     ok: true,
     changed,
     old_sheets: oldSheets,

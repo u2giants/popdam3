@@ -1,6 +1,7 @@
 /**
  * File intake: an agent reports a new, changed or moved file.
  */
+import type { IngestReply } from "../agent-contract.ts";
 import { changedFields } from "../changed-fields.js";
 import { okOrThrow, rowOrThrow } from "../db-result.ts";
 import { type FileIdentity, moveMatchTier } from "../file-identity.ts";
@@ -77,13 +78,13 @@ export async function handleIngest(
 
   // Reject paths that match the centralized exclusion filter
   if (isExcludedRelativePath(relativePath)) {
-    return json({ ok: true, skipped: true, reason: "excluded_path", id: null });
+    return json<IngestReply>({ ok: true, skipped: true, reason: "excluded_path", id: null });
   }
   const filename = requireExactString(body, "filename");
 
   // ── Junk-file guard: skip system/temp files before any DB work ──
   if (isJunkFile(filename.trim(), relativePath)) {
-    return json({ ok: true, action: "skipped", reason: "junk file" });
+    return json<IngestReply>({ ok: true, action: "skipped", reason: "junk file" });
   }
 
   // ── Configurable subfolder filter ──
@@ -100,7 +101,7 @@ export async function handleIngest(
     if (ingestDecorIndex !== -1) {
       const ingestSubFolder = (ingestParts[ingestDecorIndex + 1] || "").toLowerCase();
       if (!allowedSubfolders.includes(ingestSubFolder)) {
-        return json({ ok: true, action: "rejected_subfolder", reason: "ignored folder" });
+        return json<IngestReply>({ ok: true, action: "rejected_subfolder", reason: "ignored folder" });
       }
     }
   }
@@ -108,7 +109,7 @@ export async function handleIngest(
   // Defense in depth: reject files inside ___OLD folders
   const hasOldFolder = ingestParts.some((p) => p.toLowerCase() === "___old");
   if (hasOldFolder) {
-    return json({ ok: true, action: "noop", reason: "excluded ___old folder" });
+    return json<IngestReply>({ ok: true, action: "noop", reason: "excluded ___old folder" });
   }
 
   const fileType = requireString(body, "file_type");
@@ -149,7 +150,7 @@ export async function handleIngest(
   // that already exists (owner ruling 2026-12-24, #2022).
   const beforeCutoff = isBeforeScanCutoff(modifiedAt, await getCachedConfig<string>(db, "SCAN_MIN_DATE"));
   if (beforeCutoff && (await admitOldSheets(db, [relativePath])).length === 0) {
-    return json({ ok: true, action: "skipped", reason: "before_scan_min_date" });
+    return json<IngestReply>({ ok: true, action: "skipped", reason: "before_scan_min_date" });
   }
 
   const derived = await deriveMetadataFromPath(relativePath, db);
@@ -312,7 +313,7 @@ export async function handleIngest(
       styleGroupId: (existingByHash.style_group_id as string | null) ?? null,
     }, beforeCutoff);
 
-    return json({
+    return json<IngestReply>({
       ok: true,
       action: "moved",
       asset_id: existingByHash.id,
@@ -425,7 +426,7 @@ export async function handleIngest(
       group: relatedGroup as Record<string, unknown> | null,
     }, beforeCutoff);
 
-    return json({
+    return json<IngestReply>({
       ok: true,
       action: "updated",
       asset_id: existingByPath.id,
@@ -494,5 +495,5 @@ export async function handleIngest(
     }
   }
 
-  return json({ ok: true, action: "created", stale_candidates: staleCandidates, asset_id: newAsset.id, needs_group_rebuild: true, licensing });
+  return json<IngestReply>({ ok: true, action: "created", stale_candidates: staleCandidates, asset_id: newAsset.id, needs_group_rebuild: true, licensing });
 }
