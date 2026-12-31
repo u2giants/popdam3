@@ -118,7 +118,7 @@ NOT in this plan:
 
 ## 8. Design decisions
 
-- **LOCKED (anchor contract, shared-db migration comment):** anchor `null` → no relative floor; the admin floor (`SEARCH_MIN_SEMANTIC_SCORE`) still applies; an anchor **error** after its retry still fails the search (the Nov 2026 "288 groups for spiderman coir" flood rule, `index.ts:733-736`).
+- **LOCKED (anchor contract, shared-db migration comment):** anchor `null` → no relative floor; the admin floor (`SEARCH_MIN_SEMANTIC_SCORE`) still applies; an anchor **error** after its retry still fails the search (the Nov 2026 "288 groups for MV/SP coir" flood rule, `index.ts:733-736`).
 - **LOCKED (owner D1/D4, #1037):** a failed name lookup still answers "Search unavailable" after its retry.
 - **LOCKED:** explicit sidebar filters scope the anchor the same way they scope the search: `licensorId` → `dam_search_semantic_anchor_scoped` with that id (when no named-licensor scope already applies); `characterId` → named anchor with `requiredCharacterIds: [characterId]`; `propertyId` → named anchor with `semanticPropertyIds: [propertyId]`, `semanticPropertyCharacterIds: []`. If both a named scope and explicit filters exist, the named anchor receives the union of keys. The web app sends `licensorId` and `propertyId` as single id strings (`src/lib/dam-search.ts:47-48`); it never sends `characterId`, which only API callers (the worker, scripts) can pass — handle it when present, the same way.
 - **LOCKED:** name lookup = up to two attempts, each with its own 4 s timeout, both bound to `requestSignal`; no wait between attempts.

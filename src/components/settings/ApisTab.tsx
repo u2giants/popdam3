@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
+import { queryError } from "@/lib/query-error";
 
 // ── Taxonomy API Section ────────────────────────────────────────────
 
@@ -30,7 +31,7 @@ async function fetchAllPages<Row>(
   const all: Row[] = [];
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await readPage(from, from + PAGE - 1);
-    if (error) throw error;
+    if (error) throw queryError(error);
     all.push(...(data ?? []));
     if (!data || data.length < PAGE) return all;
   }

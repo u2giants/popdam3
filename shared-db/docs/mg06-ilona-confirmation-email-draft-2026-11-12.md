@@ -16,27 +16,27 @@ forms automatically. In the October review workbook you marked a few values that
 what we see in recent submissions. "Styles" below means distinct styles submitted to the
 licensor since January 2025. Could you confirm or correct each item?
 
-1. **Minnie (Disney OPA property).** You marked it "inactivate". It was used on 55 styles since
+1. **DY/ME (Disney OPA property).** You marked it "inactivate". It was used on 55 styles since
    Jan 2025. *Our proposal:* keep it active.
-2. **Preschool CG Minnie (& Friends) and Preschool CG Mickey (& Friends).** You marked both
+2. **property 5562ffad-fe6f-41b4-811d-e6d0beef1f6b and property d78aabdd-beb3-429e-ac0a-9d1e65d2b0ec.** You marked both
    "inactivate". They were used on 6 and 4 styles. *Our proposal:* keep both active.
-3. **Care Bears Classic (CBC).** You marked "inactivate – contract expired". 25 styles since
-   Jan 2025 (Care Bears Unlock the Magic: 1). *Our proposal:* inactivate only if the license
+3. **CB/CBC (CBC).** You marked "inactivate – contract expired". 25 styles since
+   Jan 2025 (CB/CBU: 1). *Our proposal:* inactivate only if the license
    has really ended; please confirm the end date.
 4. **Paw Patrol – Chase (CH).** You marked "inactivate – contract expired". 1 style since
    Jan 2025. *Our proposal:* inactivate, if the license end is confirmed.
-5. **Disney CP "Classic Properties".** You picked "Classic Characters". 47 styles since
+5. **Disney CP "DY/CP".** You picked "DY/CP". 47 styles since
    Jan 2025, spread over many properties. *Our proposal:* split it into specific properties
-   (Winnie the Pooh Classic, Aristocats, Bambi, etc.) instead of one catch-all.
-6. **For your information — Rugrats (RG).** Decided: Rugrats stays inactive. Existing styles keep
+   (DY/WC, DY/AC, DY/BMB, etc.) instead of one catch-all.
+6. **For your information — VM/RG (RG).** Decided: VM/RG stays inactive. Existing styles keep
    it; no new styles can use it.
-7. **For your information — Mickey Mouse Family.** Mickey Mouse Family is now the parent value;
-   MICKEY MOUSE and the other family characters sit under it. 208 styles move from
-   "Standard Characters" to Mickey Mouse Family. Styles showing Mickey with other characters
-   (Minnie, Pluto, Goofy…) stay on "Standard Characters", as Disney's site requires (9 styles).
+7. **For your information — DY/MM family (OPA 372).** DY/MM family (OPA 372) is now the parent value;
+   DY/MM and the other family characters sit under it. 208 styles move from
+   "DY/MMF (OPA 361)" to DY/MM family (OPA 372). Styles showing DY/MM with other characters
+   (DY/ME, Pluto, property fb4b52e0-c6d9-4c16-bbb9-99a1fd38b9e0…) stay on "DY/MMF (OPA 361)", as Disney's site requires (9 styles).
 
-All other values you marked "inactivate – contract expired" (Paw Patrol group, JoJo Siwa,
-Dora, Blaze, Shimmer & Shine, Space Jam, Frida Kahlo, Peanuts 75th, etc.) have no styles since
+All other values you marked "inactivate – contract expired" (PP/PP, PP/JJ,
+VM/DA, VM/BZ, VM/SS, Space Jam, FR/FK, Peanuts 75th, etc.) have no styles since
 Jan 2025, so we will follow your marks.
 
 Thank you!

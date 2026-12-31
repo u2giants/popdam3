@@ -75,7 +75,7 @@ every consumer repo on each push to `main`.
 
 **Business vocabulary you need.** POP Creations sells licensed merchandise. A **licensor** is
 the rights holder (Disney, Warner Bros., Paramount, NBCUniversal). A **property** is a title
-or brand under a licensor (FROZEN, BATMAN). A **character** belongs to one or more properties.
+or brand under a licensor (DY/FZ, WB/BM). A **character** belongs to one or more properties.
 A **style guide** is a pack of approved artwork for a property; Paramount's portal calls the
 same concept a **Collection**. **ColdLion** is the ERP that runs the actual business.
 **DesignFlow** is the PLM system. Both are internal bookkeeping systems. The licensor portals
@@ -346,7 +346,7 @@ for eleven days and is currently violated in production.
    the capture-scoped row. It also has to be added to ~47 tables and kept in sync by hand.
 
 3. **Add a marker before each known re-seed** (the recommendation in the previous session's
-   handoff §0 item 5, for the COCO ruling). **REJECTED by the owner on 2026-08-14**: "I went
+   handoff §0 item 5, for the DY/CC ruling). **REJECTED by the owner on 2026-08-14**: "I went
    over this 1000 times ... our changes need to be persistent." A per-sync reminder is a
    band-aid under the standing no-band-aids rule; the structure must carry the guarantee.
 
@@ -384,7 +384,7 @@ for eleven days and is currently violated in production.
 | `core.property.licensor_id` stays a single FK, no junction table | 2026-08-13 | Measured true one-to-many: 513 parent edges over 266 properties, zero properties with two licensors. |
 | Scrapes outrank internal systems (ColdLion/DesignFlow) as the authority on what a property is | 2026-08-13 | Portals are the source. |
 | A ColdLion pull writes name/code only, never `licensor_id` or `status`, and never deletes | 2026-08-13 | Column-scoped by ruling. |
-| COCO belongs under DISNEY; `ZZ` is an upstream mistake; not pushed upstream | 2026-08-13 | `core.property` already correct. This plan is what stops a re-seed reverting it. |
+| DY/CC belongs under DISNEY; `ZZ` is an upstream mistake; not pushed upstream | 2026-08-13 | `core.property` already correct. This plan is what stops a re-seed reverting it. |
 
 **OPEN — your judgment, decide and write down what you chose.**
 
@@ -426,7 +426,7 @@ This issue may neither split that bundle nor write to production.
   in §12, by explicit version.
 - **Why first:** until it lands, one re-run of the Master Data import silently reverts
   `core.property.licensor_id` and forces `status='active'` on every matched row. That includes
-  the COCO ruling.
+  the DY/CC ruling.
 - **Judgment call:** if reading the file shows it has been superseded by a later migration,
   do not apply it — record which migration superseded it and mark this step N/A with that
   evidence.
@@ -800,7 +800,7 @@ around it by applying each migration to preview explicitly by version. Do the sa
    Shape A work actually costs once Steps 2–5 exist.
 5. **Should `plm.taxonomy_resolution_review` fold into this?** Issue #941 proposes adding
    notification/upstream-fix columns to it; it was de-prioritised on 2026-08-14 because its
-   only motivating item (COCO) closed without an upstream push. It is arguably the same
+   only motivating item (DY/CC) closed without an upstream push. It is arguably the same
    problem. Recommendation: leave separate; note the overlap on #941.
 
 ---

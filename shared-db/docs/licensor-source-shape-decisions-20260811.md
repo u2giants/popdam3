@@ -99,7 +99,7 @@ both null together NO; element name `metadata_element_id`; type `data_type`; ord
 preserved YES via `value_ordinal`; position `source_path`; order meaning beyond array
 position NOT KNOWN.
 
-Missing three (Garfield / Invader Zim / The Garfield Movie): capture-mode field **NO**;
+Missing three (VM/GE / VM/ZM / VM/GE1): capture-mode field **NO**;
 fresh full capture NOT KNOWN; addition to existing NOT KNOWN.
 
 ---

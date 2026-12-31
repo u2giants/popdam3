@@ -1,7 +1,7 @@
 /**
  * Proves the remote update with real Docker and the real images' own names (#2039):
  *
- *   sudo env "PATH=$PATH" node apps/bridge-updater/e2e/run.mjs
+ *   sudo env "PATH=$PATH" CI=true node apps/bridge-updater/e2e/run.mjs
  *
  * For a throwaway Linux machine only, such as a CI runner: it makes that machine take a
  * registry of its own for ghcr.io, and creates /volume1. Before it, build the bridge program
@@ -18,7 +18,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
-if (process.platform !== "linux" || process.getuid() !== 0 || !process.env.CI) throw new Error("For a throwaway Linux machine, as root, with CI set");
+if (process.platform !== "linux" || process.getuid() !== 0 || process.env.CI !== "true") throw new Error("For a throwaway Linux machine, as root, with CI=true");
+
+// Claim a fresh test volume before any host changes. Never reuse an existing NAS tree.
+mkdirSync("/volume1");
 
 const REPO = join(import.meta.dirname, "../../..");
 const BRIDGE = "ghcr.io/u2giants/popdam-bridge:stable";

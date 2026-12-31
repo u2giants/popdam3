@@ -40,6 +40,7 @@
 import { readLinkedProjectRefSync, repoRootFrom } from "./check-supabase-link-state.mjs";
 import { pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
+import { opEnv } from "./op-read.mjs";
 
 import { runSql, sqlDollarQuote, isClientSpawnFault, isClientUriFault
 } from "./coldlion-sync-common.mjs";
@@ -521,7 +522,7 @@ export function buildTaskUrl(listId, { page = 0, dateUpdatedGt = null, includeCl
 // =====================================================================================
 function readOpRef(ref, envValue, envName) {
   if (envValue) return envValue;
-  const result = spawnSync("op", ["read", ref], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  const result = spawnSync("op", ["read", ref], { env: opEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   if (result.status !== 0) {
     throw new Error(`${envName} is not set and \`op read\` failed for the documented 1Password reference.`);
   }

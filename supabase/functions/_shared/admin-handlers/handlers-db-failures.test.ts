@@ -11,7 +11,7 @@ import { handleReportTiffScan } from "../agent-handlers/tiff.ts";
 import { requireBridgeLatest } from "../bridge-version.ts";
 import { getCachedConfig } from "../metadata-derivation.ts";
 import { lookupSavedBy } from "../saved-by.ts";
-import { getResult, requestSnapshotVersions } from "../snapshot-requests.ts";
+import { getSnapshotResult, requestSnapshotVersions } from "../snapshot-requests.ts";
 import { handleDeleteAiPdfDuplicates } from "./ai-duplicate-handlers.ts";
 import {
   handleGetAiSentinelStatus,
@@ -23,7 +23,8 @@ import {
 import { handleCountUntaggedAssets } from "./ai-tagging-handlers.ts";
 import { handleGetDirBrowseResult } from "./dir-browse-handlers.ts";
 import { handleErpEnrichmentStats, handleErpReviewQueue } from "./erp-browse-handlers.ts";
-import { handleListHygieneFindings, handleStopHygieneScan, handleTriggerHygieneScan } from "./hygiene-handlers.ts";
+import { handleListHygieneFindings, handleTriggerHygieneScan } from "./hygiene-handlers.ts";
+import { handleCancelScanRequest } from "./scan-request-handlers.ts";
 import { handlePurgeOldAssets } from "./purge-handlers.ts";
 import { handleGetSiblingScanByFolder, handleIngestSiblingImages } from "./sibling-scan-handlers.ts";
 import { handleClearTiffScan, handleListTiffFiles } from "./tiff-handlers.ts";
@@ -55,18 +56,18 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("a failed read or write is reported", () => {
   const cases: Array<[string, "select" | "upsert" | "delete", string, () => Promise<Response | null>]> = [
-    ["blank thumbnail status", "select", "admin_config", () => handleGetBlankThumbCleanupStatus()],
+    ["blank thumbnail status", "select", "agent_requests", () => handleGetBlankThumbCleanupStatus()],
     ["blank thumbnail start", "select", "assets", () => handleTriggerBlankThumbCleanup()],
-    ["blank thumbnail start, saving", "upsert", "admin_config", () => handleTriggerBlankThumbCleanup()],
-    ["sentinel scan start, saving", "upsert", "admin_config", () => handleTriggerAiSentinelScan({})],
+    ["blank thumbnail start, saving", "rpc", "enqueue_agent_request", () => handleTriggerBlankThumbCleanup()],
+    ["sentinel scan start, saving", "rpc", "enqueue_agent_request", () => handleTriggerAiSentinelScan({})],
     ["sentinel scan start, bridge", "select", "agent_registrations", () => handleTriggerAiSentinelScan({})],
     ["untagged count", "select", "assets", () => handleCountUntaggedAssets()],
-    ["folder list", "select", "admin_config", () => handleGetDirBrowseResult()],
+    ["folder list", "select", "agent_requests", () => handleGetDirBrowseResult({})],
     ["item statistics", "select", "product_category_predictions", () => handleErpEnrichmentStats()],
-    ["hygiene start", "upsert", "admin_config", () => handleTriggerHygieneScan({}, "user-1")],
-    ["hygiene stop", "select", "admin_config", () => handleStopHygieneScan("user-1")],
-    ["folder scan result", "select", "admin_config", () => handleGetSiblingScanByFolder({ folder_path: "folder" })],
-    ["TIFF clear", "delete", "admin_config", () => handleClearTiffScan()],
+    ["hygiene start", "rpc", "enqueue_agent_request", () => handleTriggerHygieneScan({}, "user-1")],
+    ["scan stop", "select", "agent_requests", () => handleCancelScanRequest({ kind: "HYGIENE_SCAN" })],
+    ["folder scan result", "select", "agent_requests", () => handleGetSiblingScanByFolder({ folder_path: "folder" })],
+    ["TIFF clear", "select", "agent_requests", () => handleClearTiffScan()],
   ];
   it.each(cases)("%s", async (_name, op, table, run) => {
     database({ agent_registrations: [bridge], assets: [{ id: ASSET_ID, file_type: "ai", is_deleted: false, thumbnail_url: "https://example.test/t.jpg" }] })
@@ -75,9 +76,9 @@ describe("a failed read or write is reported", () => {
   });
 
   it("does not say there is no scan to stop when the scan could not be read", async () => {
-    const db = database({ admin_config: [{ key: "HYGIENE_SCAN_REQUEST", value: { status: "claimed" } }] });
-    expect((await handleStopHygieneScan("user-1")).status).toBe(200);
-    expect(db.config("HYGIENE_SCAN_REQUEST")?.status).toBe("cancelled");
+    const db = database({ agent_requests: [{ id: "scan-1", kind: "HYGIENE_SCAN", status: "taken", finished_at: null }] });
+    expect(await (await handleCancelScanRequest({ kind: "HYGIENE_SCAN" })).json()).toEqual({ ok: true, cancelled: true });
+    expect(db.rows("agent_requests")[0].status).toBe("cancelled");
   });
 
   it("does not show a failed count as zero", async () => {
@@ -146,7 +147,7 @@ describe("sentinel clean-up", () => {
     }],
   });
 
-  it.each([["upsert", "scanner_ai_ignores"], ["insert", "admin_config"], ["insert", "ai_sentinel_cleanup_log"], ["update", "assets"]] as const)(
+  it.each([["upsert", "scanner_ai_ignores"], ["rpc", "enqueue_agent_request"], ["insert", "ai_sentinel_cleanup_log"], ["update", "assets"]] as const)(
     "finishes on a repeat after a failed %s on %s",
     async (op, table) => {
       const db = database(tables()).fail(op, table);
@@ -175,24 +176,26 @@ describe("sentinel clean-up", () => {
 const TIFF_FACTS = { file_size: 1, file_modified_at: "2026-01-02T03:04:05.678Z" };
 
 describe("report-tiff-scan", () => {
+  const scan = { id: "scan-1", kind: "TIFF_SCAN", status: "taken", taken_by: "agent-1", tries: 1 };
   const report = { session_id: "scan-1", done: true, files: [{ relative_path: "folder/a.tif", filename: "a.tif", ...TIFF_FACTS }] };
 
   it("ends the scan as failed when files could not be saved", async () => {
-    const db = database().fail("upsert", "tiff_optimization_queue");
-    await answersFailure(() => handleReportTiffScan(report));
-    expect(db.config("TIFF_SCAN_REQUEST")).toMatchObject({ status: "error", request_id: "scan-1" });
+    const db = database({ agent_requests: [scan] }).fail("upsert", "tiff_optimization_queue");
+    await answersFailure(() => handleReportTiffScan(report, "agent-1"));
+    expect(db.rows("agent_requests")[0]).toMatchObject({ status: "failed" });
   });
 
   it("completes a normal scan", async () => {
-    const db = database();
-    expect((await handleReportTiffScan(report)).status).toBe(200);
-    expect(db.config("TIFF_SCAN_REQUEST")).toMatchObject({ status: "completed", total_files: 1 });
+    const db = database({ agent_requests: [scan] });
+    expect((await handleReportTiffScan(report, "agent-1")).status).toBe(200);
+    expect(db.rows("agent_requests")[0]).toMatchObject({ status: "done", result: { total_files: 1 } });
   });
 });
 
 it("clearing a TIFF scan keeps the record of replaced files, also after a rescan (#2318)", async () => {
   const row = (name: string, more: Record<string, unknown>) => ({ id: name, relative_path: `folder/${name}`, filename: name, new_file_size: null, ...more });
   const db = database({
+    agent_requests: [{ id: "scan-2", kind: "TIFF_SCAN", status: "taken", taken_by: "agent-1", tries: 1 }],
     tiff_optimization_queue: [
       row("scanned.tif", { status: "scanned" }),
       row("left-alone.tif", { status: "failed", processed_at: "2026-12-24" }),
@@ -201,8 +204,11 @@ it("clearing a TIFF scan keeps the record of replaced files, also after a rescan
       row("replaced.tif", { status: "completed", new_file_size: 10, original_deleted: true }),
     ],
   });
-  await handleReportTiffScan({ session_id: "scan-2", files: [{ relative_path: "folder/replaced.tif", filename: "replaced.tif", ...TIFF_FACTS }] });
+  const report = (filename: string) =>
+    handleReportTiffScan({ session_id: "scan-2", files: [{ relative_path: `folder/${filename}`, filename, ...TIFF_FACTS }] }, "agent-1");
+  expect((await report("replaced.tif")).status).toBe(200);
   expect((await handleClearTiffScan()).status).toBe(200);
+  expect((await report("late.tif")).status).toBe(409);
   expect(db.rows("tiff_optimization_queue").map((r) => r.filename)).toEqual(["running.tif", "replaced.tif"]);
   expect(db.rows("tiff_optimization_queue")[1]).toMatchObject({ new_file_size: 10, original_deleted: true });
 });
@@ -222,9 +228,12 @@ it("a sibling picture is reported as linked only when it was saved", async () =>
   const path = "folder/a.jpg";
   const db = database({
     style_groups: [{ id: "group-1", sku: "S", folder_path: "folder" }],
-    admin_config: [{
-      key: "sibling_scan_request_1",
-      value: { folder_path: "folder", status: "completed", images: [{ relative_path: path, filename: "a.jpg" }] },
+    agent_requests: [{
+      kind: "SIBLING_SCAN",
+      payload: { folder_path: "folder" },
+      status: "done",
+      result: { images: [{ relative_path: path, filename: "a.jpg" }] },
+      finished_at: new Date().toISOString(),
     }],
     assets: [{ id: ASSET_ID, relative_path: path }],
   });
@@ -251,7 +260,7 @@ describe("shared lookups", () => {
     await expect(requestSnapshotVersions(db.client, { asset_id: ASSET_ID }, "user-1")).rejects.toThrow("Could not read the file");
     await expect(lookupSavedBy(db.client, { asset_id: ASSET_ID }, { token: null, syncEmails: [] })).rejects.toThrow("Could not read the file");
     db.recover();
-    db.fail("select", "admin_config");
-    await expect(getResult(db.client, "SNAPSHOT_VERSIONS_RESULT", { request_id: "r" })).rejects.toThrow("Could not read the request");
+    db.fail("select", "agent_requests");
+    await expect(getSnapshotResult(db.client, "SNAPSHOT_VERSIONS", { request_id: "r" })).rejects.toThrow("Could not read the SNAPSHOT_VERSIONS request");
   });
 });

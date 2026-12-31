@@ -3,6 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import type { SupersededLabels } from "@/hooks/useSupersededLabels";
 import { formatFilename } from "@/lib/format-filename";
 import { getAssetDisplayName, getPathDisplayModes } from "@/lib/path-utils";
 import { cn } from "@/lib/utils";
@@ -15,12 +16,13 @@ interface FilesTabProps extends Pick<StyleGroupDetail,
   "handleOpenAssetFolder" | "handleCopyPath"
 > {
   filesGrid: boolean;
+  supersededLabels: SupersededLabels;
 }
 
 export function FilesTab({
   filesGrid, assetsLoading, orderedAssets, localPrimaryId, thumbStrip, detailAsset, nasConfig,
   setSelectedAssetId, setCarouselIndex, setCover, handleAssetCheckout, handleOpenAssetFolder,
-  handleCopyPath,
+  handleCopyPath, supersededLabels,
 }: FilesTabProps) {
   return (
     <div className={cn("p-3", filesGrid ? "grid content-start gap-1.5 [grid-template-columns:repeat(auto-fill,minmax(240px,1fr))]" : "space-y-1")}>
@@ -34,6 +36,8 @@ export function FilesTab({
           const hasThumb = !!asset.thumbnail_url;
           const thumbIdx = thumbStrip.findIndex((a) => a.id === asset.id);
           const isViewing = asset.id === detailAsset?.id;
+          // Faint text is too weak on the selected row's tinted background.
+          const smallText = (faint: string) => (isViewing ? "text-foreground" : faint);
           const displayName = getAssetDisplayName(asset);
           const uncPath = nasConfig ? getPathDisplayModes(asset.relative_path, nasConfig, null).uncHost : null;
 
@@ -44,7 +48,7 @@ export function FilesTab({
                   className={cn(
                     "group flex items-center gap-2.5 rounded-lg px-2.5 py-2 cursor-pointer transition-colors border",
                     isViewing
-                      ? "bg-[var(--pd-accent,hsl(var(--primary)/0.08))] border-[var(--pd-accent,hsl(var(--primary)/0.3))]"
+                      ? "bg-[var(--pd-accent-soft,hsl(var(--primary)/0.08))] border-[var(--pd-accent,hsl(var(--primary)/0.3))]"
                       : "border-transparent hover:bg-[hsl(var(--muted)/0.5)] hover:border-[var(--pd-border,hsl(var(--border)))]"
                   )}
                   aria-current={isViewing || undefined}
@@ -80,14 +84,17 @@ export function FilesTab({
                       {formatFilename(displayName, filesGrid ? 34 : 26)}
                     </p>
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-[11px] text-muted-foreground">{formatSize(asset.file_size)}</span>
+                      <span className={cn("text-[11px]", smallText("text-muted-foreground"))}>{formatSize(asset.file_size)}</span>
                       {hasThumb ? (
-                        <span className="text-[10px] text-green-600 dark:text-green-400">preview ready</span>
+                        <span className={cn("text-[10px]", smallText("text-green-600 dark:text-green-400"))}>preview ready</span>
                       ) : (
-                        <span className="text-[10px] text-muted-foreground/50">no preview</span>
+                        <span className={cn("text-[10px]", smallText("text-muted-foreground/50"))}>no preview</span>
                       )}
                       {asset.workflow_status === "discontinued" && (
-                        <Badge variant="outline" className="text-[9px] h-4 px-1 text-muted-foreground/60">Discontinued</Badge>
+                        <Badge variant="outline" className={cn("text-[9px] h-4 px-1", smallText("text-muted-foreground/60"))}>Discontinued</Badge>
+                      )}
+                      {supersededLabels.get(asset.id)?.superseded && (
+                        <Badge variant="outline" className={cn("text-[9px] h-4 px-1", smallText("text-muted-foreground/60"))}>Superseded</Badge>
                       )}
                       {isCover && (
                         <Badge variant="default" className="text-[9px] h-4 px-1 gap-0.5">

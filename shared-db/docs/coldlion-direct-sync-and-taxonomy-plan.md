@@ -27,7 +27,7 @@ Albert chose **Option B (direct Coldlion)** on 2026-07-15.
 >    in EH001 and "Product Line" in EP001. Keying on the number alone is a data-corruption bug.
 > 2. Coldlion **does** have explicit licensors and properties (22 and 258 in CW001). What it
 >    lacks is the relationship between them **and any active/inactive flag** — so a direct
->    Coldlion sync would resurrect lapsed licenses (NASA, ZAG, FRIDA KAHLO) unless `is_active`
+>    Coldlion sync would resurrect lapsed licenses (NASA, ZAG, FR/FK) unless `is_active`
 >    keeps coming from DesignFlow or becomes ours to own.
 > 3. Merch-group codes are unique only within `(division, mgTypeCode)`. `FR` is a licensor in
 >    our DB and a *property* in Coldlion.
@@ -91,14 +91,14 @@ relationships; Coldlion does not expose them.
 
 Confirmed live taxonomy (row counts 2026-07-15):
 - `core.licensor` (20) → `core.property` (256), strict `licensor_id` FK. Verified sample:
-  AARDMAN ANIMATIONS → {Shaun the Sheep, Wallace & Gromit}; CARE BEARS → {Baby, Classic, Unlock the Magic}.
+  AARDMAN ANIMATIONS → {AA/SSE, AA/WG}; CARE BEARS → {Baby, Classic, Unlock the Magic}.
 - `core."merchGroup"` (3,645) + `core."merchGroupRelations"` (1,389 grandparent→parent→child edges)
   + `core."merchGroupMaster"` (2,017) + `core."merchGroupHeaders"` (45).
 - `core.taxonomy_source_ref` (505) bridges `designflow_plm` source codes → `core.property` (468) / `core.licensor` (37).
 
 **What Coldlion gives us:** each item carries flat *pointer codes* only —
 `merchGroup01/02/03` (product Type/Sub-Type/Sub-Sub-Type), **`merchGroup05` = licensor**,
-**`merchGroup06` = property** (both confirmed empirically: `DY`→DISNEY, `LS`→LILO AND STITCH;
+**`merchGroup06` = property** (both confirmed empirically: `DY`→DISNEY, `LS`→DY/LS;
 `AN`→ANIMAL NON-JUVENILE, `AKF`→LAKE/FISHING). Coldlion's `/merchGroupDetails?mgTypeCode=NN`
 returns the code→name dictionary per division, but **no parent-child edges** — those only
 exist in DesignFlow.

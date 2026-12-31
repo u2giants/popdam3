@@ -1,5 +1,5 @@
 ---
-summary: Bulk operations run by the persistent Railway worker: the lane system, operation loop, conflict map; the bulk-job-runner edge function is a no-op stub.
+summary: Bulk operations run by the persistent Railway worker: the lane system, operation loop, conflict map; the bulk-job-runner edge function was removed.
 kind: living
 status: current
 read-when: adding or fixing a bulk operation
@@ -9,7 +9,7 @@ read-when: adding or fixing a bulk operation
 
 > Active implementation plan: [`../plan_openrouter_batch_restart_recovery.md`](../plan_openrouter_batch_restart_recovery.md). Read its STATUS table before changing asynchronous OpenRouter Image Tagging recovery.
 
-Bulk operations are orchestrated by a **persistent Node.js worker running on Railway** (`apps/worker/`), not by the `bulk-job-runner` Supabase edge function. The edge function is a deployed no-op stub kept for backward compatibility (see quirk #19 in [docs/KNOWN_QUIRKS.md](KNOWN_QUIRKS.md)).
+Bulk operations are orchestrated by a **persistent Node.js worker running on Railway** (`apps/worker/`), not by the `bulk-job-runner` Supabase edge function. That edge function was removed (see quirk #19 in [docs/KNOWN_QUIRKS.md](KNOWN_QUIRKS.md)).
 
 The worker polls `admin_config.BULK_OPERATIONS` every **1 second** by default (`WORKER_POLL_INTERVAL_MS`, configurable). When it finds an operation with `status: "running"`, it gives the job a turn (see [Lane System](#lane-system)): it processes a batch, writes progress back, and loops. It has no Supabase edge-function timeout constraint — it runs until the operation completes, the user stops it, or it errors. The pg_cron schedule that previously called the edge function every minute was removed in migration `20260322000000`.
 
@@ -90,20 +90,41 @@ Since 2026-12-01 (PRs #1613, #1615), every five minutes the worker checks for ne
 
 Model routing follows the owner ruling of 2026-12-01 2:46 PM EST: when the GLM subscription is busy the worker waits for it; OpenRouter is used only when the subscription is out of credit, GLM returns an error, or it stays busy for more than 10 minutes.
 
+With no PopDAM file waiting, get_ai_tag_candidates checks every untagged file whose group is already tagged. It is fast only while its two index-only scans stay out of the assets table, so that table is vacuumed about every two thousand dead rows (popcre/shared-db#8648) and the worker makes this read at most once per check. Before, the read took over nine seconds from disk and the check timed out. If it fails again, look at Heap Fetches in its plan first.
+
+Evidence: apps/worker/src/auto-tag-new.ts
+
+<!-- kb-decision {"id":"popdam3.auto-tag-new-files-automatic-tagging-check-speed","kind":"incident","scope":"auto-tag-new-files","authority":"application","date":"2026-12-28","status":"settled","source":"docs/BULK_JOBS.md#automatic-tagging-of-new-files","terms":["automatic tagging","get_ai_tag_candidates","new-file tagging check failed"],"bindings":[],"includes":["With no PopDAM file waiting, get_ai_tag_candidates checks every untagged file whose group is already tagged. It is fast only while its two index-only scans stay out of the assets table, so that table is vacuumed about every two thousand dead rows (popcre/shared-db#8648) and the worker makes this read at most once per check. Before, the read took over nine seconds from disk and the check timed out. If it fails again, look at Heap Fetches in its plan first."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
+## Superseded labels
+
+Once a day the worker works out which design files a newer file has replaced and stores the result for the "Superseded" label (#2748). It is a background check, not a bulk job: it has no lane, no job card and no entry in `BULK_OPERATIONS`.
+
+- **Rule:** `apps/worker/src/superseded-rule.ts`. The business rule it follows is [Superseded design files](https://github.com/popcre/shared-db/blob/main/docs/business-rules/digital-assets-and-file-integrity.md#superseded-design-files).
+- **Run:** `apps/worker/src/handlers/superseded-labels.ts`. It looks every 15 minutes whether a run is due, and also runs once after each worker start. It never runs beside a job or a scan, or between midnight and 5 AM New York time; when it gives way, it begins again at the next look. A run reads all design files, because one new file can change the label of others, and saves only what changed. The first live run took 26 seconds for 123,549 files.
+- **Safety stop:** with more than 1,000 labels stored, a run that would remove more than half of them writes nothing and logs `superseded-labels: nothing written, because most labels would disappear`. It looks again after a day. If the change is right, clear the stored labels with `apply_superseded_changes`; the next run fills them again.
+- **Corrections:** an administrator's "Not superseded" is stored beside the computed result, and the run never changes it.
+- **Log:** `superseded-labels: finished`, with counts only.
+- **Off switch:** `SUPERSEDED_LABEL_ENABLED` ([configuration](configuration.md)) hides the label. The daily run goes on.
+
+Table and functions: [schema](SCHEMA.md#27b-damasset_superseded-2748-owned-by-popcreshared-db).
+
+---
+
 ## Lane System
 
 Jobs in the **same lane** are automatically serialized — the runner will not promote a queued job until the running job in that lane finishes or is stopped.
 
-Jobs in **different lanes** may be running at the same time, subject to the conflict map below. A limit says how many of them have a turn at the same moment (`concurrentRunLimit` in `concurrent-run-limit.ts`); the rest take turns. The [owner ruling](decisions/2026-12-25-how-many-jobs-run-together.md) allows up to 4, and up to 20 from 10 PM to 5 AM New York time:
+Jobs in **different lanes** may be running at the same time, subject to the conflict map below. A limit says how many of them have a turn at the same moment (`concurrentRunLimit` in `concurrent-run-limit.ts`); the rest take turns. The [owner ruling](decisions/2026-12-31-four-jobs-day-and-night.md) allows up to 4, day and night:
 
-- **By day:** `WORKER_MAX_CONCURRENT_RUNS`, default 1.
-- **From 10 PM to 5 AM New York time:** `WORKER_MAX_CONCURRENT_RUNS_OFF_HOURS`, default the day limit. When the night ends, each job too many stops after its next saved batch (`tooManyTurns` in `operation-turns.ts`) and goes on when there is room.
+- **By day:** `WORKER_MAX_CONCURRENT_RUNS`, default 1. Production: 4 since December 26, 2026.
+- **From 10 PM to 5 AM New York time:** `WORKER_MAX_CONCURRENT_RUNS_OFF_HOURS`, default the day limit. Production: 4 since December 31, 2026, 10:11 AM EST. The setting accepts up to 20, but the ruling allows 4. The PopSG tagging run of #2206 may ask for 1, for that run only. When a limit drops, each job too many stops after its next saved batch (`tooManyTurns` in `operation-turns.ts`) and goes on when there is room.
 
-Lanes and conflicts keep the real number lower: there are 12 lanes in the worker, and some exclude each other.
+The worker's `worker: starting` log line shows both limits. Lanes and conflicts keep the real number lower: there are 12 lanes in the worker, and some exclude each other.
 
 How turns work:
 
-- **Starting a job:** once a second, while fewer jobs than the limit are active, `startReadyJob` in `operation-loop.ts` starts one more. It never starts a job that is already active, one in the lane of an active job, or one that conflicts with an active job (`blockedByBusy` in `operation-schedule.ts`). A stopped job holds its lane until its last batch is over.
+- **Starting a job:** once per pass (`WORKER_POLL_INTERVAL_MS`, default 1 second; 5 seconds in production on December 28, 2026), while fewer jobs than the limit are active, `startReadyJob` in `operation-loop.ts` starts one more. It never starts a job that is already active, one in the lane of an active job, or one that conflicts with an active job (`blockedByBusy` in `operation-schedule.ts`). A stopped job holds its lane until its last batch is over.
 - **Failures and shutdown:** one job failing never stops another. On shutdown every active job finishes and saves its batch (`activeJobsFinished`).
 - **Who is next:** the running job that has waited longest since its last turn; a job that has had none goes first (`longestWaitingFirst` in `operation-turns.ts`).
 - **How long a turn lasts:** at most 50 batches (`operationBatchLimit` in `operation-run.ts`: 5 for `ai-tag-popsg`, 1 for `ai-tag-bakeoff`). After 5 minutes (`TURN_LENGTH_MS`) it ends at the next saved batch if another job is ready to run (`anotherJobIsReady`). A batch is never cut short.
@@ -133,7 +154,7 @@ Some jobs in *different* lanes write to the same database rows. Running them at 
 | `rebuild-style-groups` ↔ `erp-enrichment`, `reprocess-metadata`, `backfill-sku-names` | The rebuild reads the files' fields and writes the group from them, so it can put an old value back over one the other job just saved, until the next nightly rebuild. **Data integrity risk.** The nightly rebuild waits until the other job has ended. |
 | `relink-orphaned-assets` ↔ `rich-pdf-extract` | The PDF job reads the file's group before its AI call and saves it with the result. A file linked in between keeps its result without a group, so the group never shows it. **Data loss.** |
 
-**Checked and left without a conflict (#2104, December 25, 2026):** every other pair of lanes, in the code and the live database functions and triggers. They write different columns or rows, or the last save wins exactly as when they run one after another. Some lock the same file and group rows in opposite order (`rich-pdf-extract` beside tagging). If Postgres then cancels one request as a deadlock, it undoes all of it, and the worker sends the same request again (`deadlock-retry.ts`).
+**Checked and left without a conflict (#2104, December 25, 2026; the night jobs again on December 31):** every other pair of lanes, in the code and the live database functions and triggers. They write different columns or rows, or the last save wins exactly as when they run one after another. Some lock the same file and group rows in opposite order (`rich-pdf-extract` beside tagging). If Postgres then cancels one request as a deadlock, it undoes all of it, and the worker sends the same request again (`deadlock-retry.ts`).
 
 ### Incident history: ai-tag-* ↔ propagate-group-tags
 

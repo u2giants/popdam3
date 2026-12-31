@@ -10,6 +10,7 @@ import type {
 } from "../agent-contract.ts";
 import { err, json } from "../http.ts";
 import { okOrThrow } from "../db-result.ts";
+import { type AgentRequest, claimFor, claimScan, finish, heldBy, progress, renewScanReport } from "../agent-requests.ts";
 import { isExcludedRelativePath } from "../path-filters.ts";
 import type { Database, Json } from "../typed-client.ts";
 import { serviceClient } from "../service-client.ts";
@@ -39,44 +40,7 @@ const TIFF_REINSPECT_DEFAULT_BATCH = 50;
 // ── Route: claim-tiff-scan ──────────────────────────────────────────
 
 export async function handleClaimTiffScan(_body: Record<string, unknown>, agentId: string) {
-  const db = serviceClient();
-
-  const { data: row, error } = await db
-    .from("admin_config")
-    .select("value")
-    .eq("key", "TIFF_SCAN_REQUEST")
-    .maybeSingle();
-
-  if (error) return err(error.message, 500);
-
-  const req = (row?.value as Record<string, unknown> | undefined) ?? undefined;
-  if (!req || req.status !== "pending") {
-    return json<ClaimStoredScanReply>({ ok: true, request: null });
-  }
-
-  if (req.target_agent_id && req.target_agent_id !== agentId) {
-    return json<ClaimStoredScanReply>({ ok: true, request: null });
-  }
-
-  const claimed = {
-    ...req,
-    status: "claimed" as const,
-    claimed_by: agentId,
-    claimed_at: new Date().toISOString(),
-  };
-
-  const { error: claimErr } = await db.from("admin_config").upsert(
-    {
-      key: "TIFF_SCAN_REQUEST",
-      value: claimed,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: "key" },
-  );
-
-  if (claimErr) return err(claimErr.message, 500);
-
-  return json<ClaimStoredScanReply>({ ok: true, request: claimed });
+  return json<ClaimStoredScanReply>({ ok: true, request: await claimScan(serviceClient(), agentId, "TIFF_SCAN") as ClaimStoredScanReply["request"] });
 }
 
 // ── Route: report-tiff-scan ─────────────────────────────────────────
@@ -96,17 +60,18 @@ function checkedTiff(file: unknown): ScannedTiff {
   };
 }
 
-/** The agent stops the scan when its files are refused, so the request must not stay claimed. */
-async function markTiffScanFailed(db: ReturnType<typeof serviceClient>, sessionId: string | null) {
-  const { error } = await db.from("admin_config").upsert({
-    key: "TIFF_SCAN_REQUEST",
-    value: { status: "error", request_id: sessionId, error: "Some files could not be saved. Start the scan again." },
-    updated_at: new Date().toISOString(),
-  }, { onConflict: "key" });
-  if (error) console.error("report-tiff-scan could not mark the scan as failed:", error.code);
+type Db = ReturnType<typeof serviceClient>;
+
+/** The agent stops the scan when its files are refused, so the request must end too. */
+async function markTiffScanFailed(db: Db, request: AgentRequest, agentId: string) {
+  try {
+    await finish(db, request, { id: agentId }, { error: "Some files could not be saved. Start the scan again." });
+  } catch (e) {
+    console.error("report-tiff-scan could not mark the scan as failed:", (e as Error).message);
+  }
 }
 
-export async function handleReportTiffScan(body: Record<string, unknown>) {
+export async function handleReportTiffScan(body: Record<string, unknown>, agentId: string) {
   const sessionId = optionalString(body, "session_id");
   const done = body.done === true;
   const scanError = optionalString(body, "error");
@@ -123,20 +88,9 @@ export async function handleReportTiffScan(body: Record<string, unknown>) {
 
   const db = serviceClient();
 
-  // If agent is just reporting status (claimed / error), update config
-  if (scanStatus === "claimed" && sessionId) {
-    okOrThrow(
-      await db.from("admin_config").upsert({
-        key: "TIFF_SCAN_REQUEST",
-        value: {
-          status: "claimed",
-          request_id: sessionId,
-          claimed_at: new Date().toISOString(),
-        },
-        updated_at: new Date().toISOString(),
-      }),
-      "the scan request",
-    );
+  const request = await renewScanReport(db, agentId, "TIFF_SCAN", sessionId);
+  if (!request) return err("This agent no longer holds the TIFF scan.", 409);
+  if (scanStatus === "claimed") {
     return json<ReportTiffScanReply>({ ok: true, status: "claimed" });
   }
 
@@ -144,7 +98,7 @@ export async function handleReportTiffScan(body: Record<string, unknown>) {
   try {
     files = body.files.map(checkedTiff);
   } catch (e) {
-    await markTiffScanFailed(db, sessionId);
+    await markTiffScanFailed(db, request, agentId);
     throw e;
   }
 
@@ -152,59 +106,35 @@ export async function handleReportTiffScan(body: Record<string, unknown>) {
   const CHUNK = 200;
   let inserted = 0;
   for (let i = 0; i < files.length; i += CHUNK) {
+    if (i > 0 && !await progress(db, request, { id: agentId })) return err("This agent no longer holds the TIFF scan.", 409);
     const chunk = files.slice(i, i + CHUNK);
     const rows = chunk
       .filter((f) => !isExcludedRelativePath(f.relative_path))
-      .map((f) => ({ ...f, status: "scanned", scan_session_id: sessionId }));
+      .map((f) => ({ ...f, status: "scanned", scan_session_id: request.id }));
 
     const { error } = await db.from("tiff_optimization_queue")
       .upsert(rows, { onConflict: "relative_path", ignoreDuplicates: false });
     if (error) {
-      await markTiffScanFailed(db, sessionId);
+      await markTiffScanFailed(db, request, agentId);
       okOrThrow({ error }, "the TIFF files");
     }
     inserted += rows.length;
   }
 
-  // Update progress on every batch (not just when done)
-  if (sessionId && !done) {
-    const progressUpdate: Record<string, unknown> = {
-      status: "claimed",
-      request_id: sessionId,
-      claimed_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-      files_reported_so_far: inserted,
-    };
-    if (progressCounters) {
-      progressUpdate.progress = progressCounters;
-    }
-    // Progress only; the files themselves are saved.
-    const { error } = await db.from("admin_config").upsert({
-      key: "TIFF_SCAN_REQUEST",
-      value: progressUpdate as NonNullable<Json>,
-      updated_at: new Date().toISOString(),
-    }, { onConflict: "key" });
-    if (error) console.error("report-tiff-scan could not save progress:", error.code);
-  }
-
-  // If done, mark scan request as completed (or failed)
-  if (done && sessionId) {
-    const finalValue: Record<string, unknown> = {
-      status: scanError ? "error" : "completed",
-      request_id: sessionId,
-      completed_at: new Date().toISOString(),
-      total_files: inserted,
-    };
-    if (scanError) finalValue.error = scanError;
-    if (progressCounters) finalValue.progress = progressCounters;
-    okOrThrow(
-      await db.from("admin_config").upsert({
-        key: "TIFF_SCAN_REQUEST",
-        value: finalValue as NonNullable<Json>,
-        updated_at: new Date().toISOString(),
-      }),
-      "the scan request",
+  if (done) {
+    await finish(
+      db,
+      request,
+      { id: agentId },
+      scanError ? { error: scanError } : { result: { total_files: inserted, ...(progressCounters ? { progress: progressCounters } : {}) } },
     );
+  } else {
+    // Progress only; the files themselves are saved.
+    try {
+      await progress(db, request, { id: agentId }, { files_reported_so_far: inserted, progress: progressCounters ?? {} });
+    } catch (e) {
+      console.error("report-tiff-scan could not save progress:", (e as Error).message);
+    }
   }
 
   return json<ReportTiffScanReply>({ ok: true, inserted });
@@ -256,42 +186,15 @@ export async function handleClaimTiffReinspect(body: Record<string, unknown>, ag
     ? Math.min(Math.max(Math.trunc(body.batch_size), TIFF_REINSPECT_MIN_BATCH), TIFF_REINSPECT_MAX_BATCH)
     : TIFF_REINSPECT_DEFAULT_BATCH;
 
-  const { data: row, error: reqErr } = await db
-    .from("admin_config")
-    .select("value")
-    .eq("key", "TIFF_REINSPECT_REQUEST")
-    .maybeSingle();
+  // Each question takes the next files, so the same request is asked for many times.
+  const agent = { id: agentId };
+  const held = await heldBy(db, agent, "TIFF_REINSPECT");
+  const request = held ?? (await claimFor(db, agent, ["TIFF_REINSPECT"]))[0];
+  if (!request) return json<ClaimTiffReinspectReply>({ ok: true, jobs: [], done: true });
 
-  if (reqErr) return err(reqErr.message, 500);
-
-  const req = (row?.value as Record<string, unknown> | undefined) ?? undefined;
-  if (!req || (req.status !== "pending" && req.status !== "claimed")) {
-    return json<ClaimTiffReinspectReply>({ ok: true, jobs: [], done: true });
-  }
-
-  const nowIso = new Date().toISOString();
-  const currentStatus = req.status as string;
-  const claimedBy = typeof req.claimed_by === "string" ? req.claimed_by : null;
-
-  if (currentStatus === "pending") {
-    const { error: claimErr } = await db.from("admin_config").upsert({
-      key: "TIFF_REINSPECT_REQUEST",
-      value: {
-        ...req,
-        status: "claimed",
-        claimed_by: agentId,
-        claimed_at: nowIso,
-      },
-      updated_at: nowIso,
-    }, { onConflict: "key" });
-    if (claimErr) return err(claimErr.message, 500);
-  } else if (claimedBy && claimedBy !== agentId) {
-    return json<ClaimTiffReinspectReply>({ ok: true, jobs: [], done: false });
-  }
-
-  const requestedIds = Array.isArray(req.ids) ? (req.ids.filter((v): v is string => typeof v === "string" && v.length > 0)) : [];
-  const lastId = typeof req.last_id === "string" && req.last_id.length > 0 ? req.last_id : null;
-  const processedCount = typeof req.processed_count === "number" ? req.processed_count : 0;
+  const requestedIds = Array.isArray(request.payload.ids) ? request.payload.ids as string[] : [];
+  const lastId = held?.progress?.last_id;
+  const processedCount = Number(held?.progress?.processed_count) || 0;
 
   let query = db.from("tiff_optimization_queue")
     .select("id, relative_path")
@@ -300,40 +203,19 @@ export async function handleClaimTiffReinspect(body: Record<string, unknown>, ag
     .limit(batchSize);
 
   if (requestedIds.length > 0) query = query.in("id", requestedIds);
-  if (lastId) query = query.gt("id", lastId);
+  if (typeof lastId === "string") query = query.gt("id", lastId);
 
   const { data: jobs, error: jobsErr } = await query;
   if (jobsErr) return err(jobsErr.message, 500);
 
   if (!jobs || jobs.length === 0) {
-    const { error: doneErr } = await db.from("admin_config").upsert({
-      key: "TIFF_REINSPECT_REQUEST",
-      value: {
-        ...req,
-        status: "completed",
-        completed_at: nowIso,
-        processed_count: processedCount,
-      },
-      updated_at: nowIso,
-    }, { onConflict: "key" });
-    if (doneErr) return err(doneErr.message, 500);
+    await finish(db, request, agent, { result: { processed_count: processedCount } });
     return json<ClaimTiffReinspectReply>({ ok: true, jobs: [], done: true });
   }
 
-  const newLastId = jobs[jobs.length - 1].id;
-  const { error: progErr } = await db.from("admin_config").upsert({
-    key: "TIFF_REINSPECT_REQUEST",
-    value: {
-      ...req,
-      status: "claimed",
-      claimed_by: agentId,
-      claimed_at: nowIso,
-      processed_count: processedCount + jobs.length,
-      last_id: newLastId,
-    },
-    updated_at: nowIso,
-  }, { onConflict: "key" });
-  if (progErr) return err(progErr.message, 500);
+  // Cancelled in the meantime: no more files.
+  const next = { processed_count: processedCount + jobs.length, last_id: jobs[jobs.length - 1].id };
+  if (!await progress(db, request, agent, next)) return json<ClaimTiffReinspectReply>({ ok: true, jobs: [], done: true });
 
   return json<ClaimTiffReinspectReply>({ ok: true, jobs, done: false });
 }

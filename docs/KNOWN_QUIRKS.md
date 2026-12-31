@@ -257,9 +257,9 @@ copies hid a revoked key during the 2026-12-09 Anthropic rotation.
 
 ---
 
-## 19. `bulk-job-runner` Edge Function Is a No-Op Stub
+## 19. `bulk-job-runner` Edge Function Was Removed
 
-The Railway worker replaced it. The source is gone but the last deployed copy is still live. Do not add logic to it. See [the removed functions](idiosyncrasies.md#three-edge-functions-were-removed-ai-tag-bulk-job-runner-erp-sync).
+The Railway worker replaced it. Its source and its live copy are both gone. Do not bring it back. See [the removed functions](idiosyncrasies.md#three-edge-functions-were-removed-ai-tag-bulk-job-runner-erp-sync).
 
 ---
 
@@ -558,7 +558,7 @@ Moved to [KNOWN_QUIRKS-ai-tagging.md](KNOWN_QUIRKS-ai-tagging.md): vision models
 
 **Why**: Keeping `dam` unexposed means those tables aren't reachable from the API at all (no RLS surface to get wrong). The tradeoff is that server-side code can't use `.schema("dam").from(...)`.
 
-**Future sessions should**: Access `dam.*` from the worker/edge through **`public` `SECURITY DEFINER` functions** (granted to `service_role`), never a direct PostgREST table call. Existing examples: `public.get_pdf_rich_extraction_hashes(uuid[])`, `public.upsert_pdf_rich_extraction(...)`, and the `public.refresh_dam_search_*` / `refresh_style_group_rich_metadata` rollups. Do **not** "fix" this by adding `dam` to `pgrst.db_schemas` — that broadens the shared API surface for all apps and would need RLS on every `dam` table. Note: the two-level tagging path's `dam.sku_human_description` read hits the same wall but has a working fallback to `style_groups.item_description`, so it degrades silently rather than erroring — if you rely on that read, route it through an RPC too.
+**Future sessions should**: Access `dam.*` from the worker/edge through **`public` `SECURITY DEFINER` functions** (granted to `service_role`), never a direct PostgREST table call. Existing examples: `public.get_pdf_rich_extraction_hashes(uuid[])`, `public.upsert_pdf_rich_extraction(...)`, and the `public.refresh_dam_search_*` / `refresh_style_group_rich_metadata` rollups. Do **not** "fix" this by adding `dam` to `pgrst.db_schemas` — that broadens the shared API surface for all apps and would need RLS on every `dam` table. AI tagging reads the product description of a file without a Style Group through `public.get_sku_human_description(text)`; a file in a group uses the group's stored description (#2474).
 
 ## 65. Shared-db Migrations May Already Be Applied When You Push; Out-of-Order Needs `--include-all` (2026-07-15)
 

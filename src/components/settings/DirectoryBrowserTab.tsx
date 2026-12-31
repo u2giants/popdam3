@@ -1,7 +1,6 @@
 import { useState, useCallback, useRef, useEffect } from "react";
 import { formatDate } from "@/lib/format-date";
 import { useAdminApi } from "@/hooks/useAdminApi";
-import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -50,7 +49,7 @@ export default function DirectoryBrowserTab() {
   const [history, setHistory] = useState<string[]>([]);
   const [helperAvailable, setHelperAvailable] = useState<boolean | null>(null);
   // Each browse gets a sequence number. Only the newest request may update the
-  // view; older responses (Realtime, polling or HTTP) are dropped when they arrive.
+  // view; older responses (polling or HTTP) are dropped when they arrive.
   const latestRequestRef = useRef(0);
 
   // Detect whether the local helper is running and has roots configured
@@ -66,7 +65,7 @@ export default function DirectoryBrowserTab() {
     if (!isLatest()) throw new Error("superseded");
 
     return new Promise<BrowseResult>((resolve, reject) => {
-      // Timers and the channel are local to this request, so a newer request
+      // The timers are local to this request, so a newer request
       // never clears or reuses them.
       let settled = false;
       let polling = false;
@@ -75,7 +74,6 @@ export default function DirectoryBrowserTab() {
         settled = true;
         clearInterval(pollTimer);
         clearTimeout(timeoutHandle);
-        channel.unsubscribe();
       };
 
       const fail = (msg: string) => {
@@ -94,19 +92,6 @@ export default function DirectoryBrowserTab() {
         resolve(r);
       };
 
-      // Primary: Realtime — fires the instant the agent writes DIR_BROWSE_RESULT
-      const channel = supabase
-        .channel(`dir-browse-${request_id}`)
-        .on(
-          "postgres_changes",
-          { event: "UPDATE", schema: "public", table: "admin_config", filter: "key=eq.DIR_BROWSE_RESULT" },
-          (payload) => {
-            finish(payload.new.value as BrowseResult | null);
-          }
-        )
-        .subscribe();
-
-      // Fallback: poll every 500ms in case Realtime misses the event.
       // One poll in flight at a time; stop as soon as a newer selection exists.
       const pollTimer = setInterval(async () => {
         if (settled) return;
@@ -117,7 +102,7 @@ export default function DirectoryBrowserTab() {
         if (polling) return;
         polling = true;
         try {
-          const resp = await call("get-dir-browse-result");
+          const resp = await call("get-dir-browse-result", { request_id });
           finish(resp?.result as BrowseResult | null);
         } catch { /* keep polling */ } finally {
           polling = false;

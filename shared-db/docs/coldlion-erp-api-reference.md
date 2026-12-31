@@ -108,7 +108,7 @@ re-pulled the same day (see the division matrix below).
 > | `8` | `SP001` | Spruce Lic |
 > | `9` | `EH001` | Spruce non-Lic |
 >
-> Worked example — item `BRT10DYWP01` ("Disney Winnie the Pooh Metal Bow Frame…"),
+> Worked example — item `BRT10DYWP01` ("Disney DY/WP Metal Bow Frame…"),
 > `div_code_fk = 1` in DesignFlow, returned by `GET /items` as:
 >
 > ```
@@ -354,7 +354,7 @@ Live counts and samples, CW001 (2026-07-23):
 | Query | Count | Samples |
 |---|---|---|
 | `mgTypeCode=05` (licensor) | **22** | `1P` = TOEI - ONE PIECE, `AA` = AARDMAN ANIMATIONS, `CB` = CARE BEARS, `CC` = COCA COLA |
-| `mgTypeCode=06` (property) | **258** | `1P` = ONE PIECE GENERAL ART, `3P` = C3PO, `55` = SHREK 5, `75` = PEANUTS 75TH ANNIVERSARY |
+| `mgTypeCode=06` (property) | **258** | `1P` = 1P/1P, `3P` = SW/3P, `55` = NB/55, `75` = PN/75 |
 
 Three structural limits, all confirmed by field inspection rather than assumed:
 
@@ -367,7 +367,7 @@ Three structural limits, all confirmed by field inspection rather than assumed:
   properties. Synchronization abstains where division copies conflict, identity is ambiguous, or
   a signed entitlement schedule / explicit owner ruling has higher authority.
 - **`mgCode` collides across entity types within a single division.** Live proof in CW001:
-  **`1P` is both a licensor (TOEI - ONE PIECE) and a property (ONE PIECE GENERAL ART).**
+  **`1P` is both a licensor (TOEI - ONE PIECE) and a property (1P/1P).**
   Any key must be `(divisionCode, mgTypeCode, mgCode)` — **never `mgCode` alone.** This is
   sharper than the previously documented `FR` case, which at least spanned two systems.
 

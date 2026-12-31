@@ -33,10 +33,8 @@ the failing line.
 
 ## `010_pre_adoption_baseline.sql`
 
-The **schema only** of every relation, function, trigger, policy and grant that exists in
-production but that no migration in this repository creates: 126 tables, 1 view, 157
-primary/unique/check constraints, 151 indexes, 54 foreign keys, 60 functions, 25 triggers
-and 509 access-rule statements.
+The baseline supplies the older schema that the throwaway database needs to replay
+migrations. It includes only schema definitions and access rules.
 
 Functions, triggers and grants are not optional extras, and each was learned the hard way
 from a measured run:
@@ -54,12 +52,12 @@ dependency order, and a SQL-language function is validated when it is created:
 `CREATE OR REPLACE` is idempotent, so a second pass resolves every forward reference
 without anyone hand-maintaining an ordering.
 
-The job summary reports the baseline's statement-error count on every run. **Two are
-expected**: the first pass of the function block cannot create
-`claim_pdf_backfill_batch` or `count_pdf_backfill_remaining` before
-`is_style_guide_source_pdf` exists, and the second pass lands them. More than two usually
-means a migration has started creating an object the baseline also creates — delete it
-from the baseline rather than leaving both.
+The job summary compares statement errors with the two expected failures by
+routine and error text. The first function block cannot create
+`public.claim_pdf_backfill_batch` or `public.compute_primary_sort_tier` before
+`public.is_style_guide_source_pdf` exists. The second function block creates them.
+The summary also names migrations and access rules when baseline SQL can undo
+a pass-1 change that pass 2 leaves unresolved. These checks are advisory.
 
 **No rows. Not one.** No production data, no personal data, no licensed data. Test data
 belongs in `020_test_fixture_seed.sql` and is synthetic.
@@ -74,38 +72,21 @@ at best and a conflict at worst. The only consumer that needs it is a from-empty
 which only ever happens inside the CI runner. So it lives outside
 `supabase/migrations/`, owns no version, and is applied only by the workflow.
 
-### How to re-capture it
+### When to trim it
 
-Read-only, from production, schema only. Nothing below writes anything.
+Keep the baseline at its pre-adoption shape. A wholesale recapture would replace
+the older definitions that guarded migrations expect to find. When a migration in
+pass 1 takes ownership of a definition or access rule, remove the superseded
+baseline entry and note the owning migration. If pass 2 needs the older object
+to replay, keep it for that pass and apply the later change immediately after.
+For example, [`ci-post-replay-cleanup.sql`](../tests/fixtures/ci-post-replay-cleanup.sql) removes the three retired production-order
+copy tables after the older policy migration has replayed. The
+[replay runbook](../../docs/agents/runbooks-credentials-cli-and-gotchas.md#11-hosted-supabase-gotchas-do-not-relearn-these-the-hard-way)
+also describes how saved copies use this sequence.
 
-1. **Compute the object set — do not hand-pick it.** Parse every
-   `CREATE TABLE|VIEW <schema>.<name>` out of `supabase/migrations/*.sql`. The baseline
-   set is every relation in `public`, `plm`, `dam`, `dflow`, `core` and `api` that this
-   parse does **not** name.
-2. **Generate the DDL** with a single `SELECT` against production that assembles
-   `CREATE TABLE` from `pg_attribute` + `pg_attrdef`, `pg_get_constraintdef` for
-   constraints, `pg_get_indexdef` for indexes and `pg_get_viewdef` for views — ordered
-   tables → keys/checks → indexes → foreign keys → views.
-3. **Run it read-only.** Use the Supabase Management API query endpoint
-   (`POST /v1/projects/{ref}/database/query`) with `read_only: true`, authenticated with
-   the *Supabase CLI Personal Access Token* item in the `vibe_coding` 1Password vault.
-   Never `psql` into production, never `apply_migration`, never `supabase db push`.
-4. **Emit only foreign keys whose target is also in the baseline set.** A key pointing at
-   a table that a *migration* creates would be added twice.
-5. **Emit nothing a migration also creates** — not a column it `ADD`s, not an index,
-   constraint or policy name it creates on the same table. This file is the *pre*-adoption
-   shape. A duplicate makes the migration abort and, because migrations apply in a single
-   transaction, loses every other statement in that file.
-6. **Scan the result before committing**: no `INSERT`/`COPY`, no email addresses, and
-   read the distinct string literals — they must be nothing but column names and enum
-   labels.
-
-### When it is wrong
-
-It is a snapshot of production's *current* shape for these objects, which is the shape a
-from-empty replay must reach. If a future migration starts creating one of these objects
-itself, **delete it from the baseline** — otherwise the workflow reports a duplicate. Every
-run prints the baseline's statement-error count, so that drift is visible, never silent.
+The full rebuild on `main` publishes catalog names and definition hashes for
+the baseline's objects. The weekly read-only drift job compares that snapshot
+with production and includes the result in [the rolling drift issue](https://github.com/popcre/shared-db/issues/6356).
 
 ## `020_test_fixture_seed.sql`
 
@@ -146,9 +127,10 @@ its own transaction, which is the behaviour under test.
 
 ```
 start empty stack
-  PASS 1   replay all 429 migrations, record failures        <- unchanged
+  PASS 1   replay migrations, record successes and failures
   BASELINE apply 010_pre_adoption_baseline.sql
   PASS 2   re-run ONLY the pass-1 failures
+  CLEANUP  apply ci-post-replay-cleanup.sql
   SEED     apply 020_test_fixture_seed.sql
   TESTS    run every supabase/tests/*.sql
 ```

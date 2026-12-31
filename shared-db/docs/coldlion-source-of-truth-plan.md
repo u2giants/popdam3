@@ -130,7 +130,7 @@ The workflow was written, tested and rehearsed; it is simply not merged. See §7
 Somebody had to decide, one row at a time, "this ColdLion licensor really is the same company as
 this licensor already in our database." That decision cannot be automated safely, because ColdLion
 reuses the same short code to mean different things — `FR` is a *property* in ColdLion meaning
-"1ST ORDER TROOPER" and a *licensor* in our database meaning "FRIENDS TV". Get that wrong and the
+"SW/FR" and a *licensor* in our database meaning "FRIENDS TV". Get that wrong and the
 taxonomy is silently corrupted for every app at once.
 
 So Albert reviewed and approved a list of exactly **542 safe matches** on 2026-07-25: 38 licensor
@@ -141,7 +141,7 @@ since is only allowed to touch rows on that list.
 **So the 33 unmatched property codes are policy, not a bug.** They are codes Albert did not
 approve, because approving them would mean either (a) creating brand-new records in a table that
 eleven other things point at, or (b) guessing at an identity match. The plan explicitly names
-NASA, ZAG and FRIDA KAHLO as records deliberately left outside the approved set. **Historical
+NASA, ZAG and FR/FK as records deliberately left outside the approved set. **Historical
 premise superseded 2026-08-24:** this decision originally assumed ColdLion had no lifecycle flag;
 merchandise groups now expose functioning `active` values. Current lifecycle authority is defined
 in `docs/coldlion-open-questions.md` §4 and `docs/business-rules/licensing-master-data.md`.

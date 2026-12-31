@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { reportError } from "@/lib/report-error";
 
 export type CrawlStatus = "idle" | "queued" | "running" | "completed" | "failed";
 
@@ -18,22 +19,14 @@ async function fetchCrawlProgress(): Promise<CrawlProgress> {
   const { data, error } = await supabase
     .from("admin_config")
     .select("value")
-    .eq("key", "STYLE_GUIDE_CRAWL_REQUEST")
+    .eq("key", "STYLE_GUIDE_CRAWL_PROGRESS")
     .maybeSingle();
 
   if (error || !data?.value) return DEFAULT;
 
   const v = data.value as Record<string, unknown>;
-  const rawStatus = v.status as string;
-
-  let status: CrawlStatus = "idle";
-  if (rawStatus === "pending") status = "queued";
-  else if (rawStatus === "claimed") status = "running";
-  else if (rawStatus === "completed") status = "completed";
-  else if (rawStatus === "failed") status = "failed";
-
   return {
-    status,
+    status: (v.status as CrawlStatus | undefined) ?? "idle",
     requestId: v.request_id as string | undefined,
     filesFound: v.files_found as number | undefined,
     completedAt: v.completed_at as string | undefined,
@@ -61,11 +54,11 @@ export function useCrawlProgress(): CrawlProgress {
         event: "*",
         schema: "public",
         table: "admin_config",
-        filter: "key=eq.STYLE_GUIDE_CRAWL_REQUEST",
-      }, () => queryClient.invalidateQueries({ queryKey: ["crawl-progress"] }))
+        filter: "key=eq.STYLE_GUIDE_CRAWL_PROGRESS",
+      }, () => { void queryClient.invalidateQueries({ queryKey: ["crawl-progress"] }); })
       .subscribe();
 
-    return () => { supabase.removeChannel(channel); };
+    return () => { supabase.removeChannel(channel).catch(reportError); };
   }, [queryClient]);
 
   return data ?? DEFAULT;

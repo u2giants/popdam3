@@ -104,7 +104,7 @@ All three are done above. It also suggested routing by design type, which the sa
   Warner 67, NBCUniversal 41, Star Wars 21, Viacom 16, Sega 10, Peanuts, One Piece, Strawberry Shortcake, Care
   Bears and Paw Patrol 5 each, Sesame Street 3. Properties were sampled by the square root of their size, with near-duplicate pictures removed.
 - **Excluded:** four new designs with a blank or wrong picture or filed under the wrong property. Properties built on real people or with
-  no characters were not sampled: WWE, JoJo Siwa, Friends, The Office, Scarface, Game of Thrones, NASA and
+  no characters were not sampled: WWE, PP/JJ, Friends, NB/FC, NB/SF, WB/GT, NASA and
   Coca-Cola. They are untested.
 - **Split:** 201 tuning and 201 held-out, balanced by property and by none, one or several characters.
 - **Candidate lists (test only):** non-Marvel lists were written by Claude for this test. Marvel lists are the
@@ -151,7 +151,7 @@ picture, each under one main cause:
   errors it is 62 of 66 (94%). One AI session judged the causes by eye, so neither number is proof.
 - All four model errors were on designs the 0.20 to 0.95 band already sends to a person. (Corrected 2026-12-20:
   one design first counted as a model error was a list gap.)
-- The list gaps were mostly guest characters (for example Hulk on a Spider-Man cover). The model cannot flag a name it
+- The list gaps were mostly guest characters (for example MV/HU on a MV/SP cover). The model cannot flag a name it
   was never offered, so these are silent misses.
 - The answer key was wrong on at least one of the 24 too: it also missed a guest villain. That is why people check it.
 
@@ -163,7 +163,7 @@ that every model got right. The scores above will be redone from their answers.
 
 ## Re-test on wider Marvel lists (2026-12-20)
 
-**Why:** the live lists offered only the licensing team's picks, so a Spider-Man design could not name Hulk.
+**Why:** the live lists offered only the licensing team's picks, so a MV/SP design could not name MV/HU.
 
 **How it is scored now.** Only main characters count. Source, Albert Hazan (owner), 2026-12-20: "missing ancillary
 characters that are hard to see is fine. you can drop those. i think marvel mainly wants to know the main characters
@@ -172,7 +172,7 @@ in the art when we submit." and, on a visible character that was never offered t
 **The new list:** licensing picks, then common guest stars from past forms (ticked on at least three Marvel styles),
 then the property's scraped portal characters. Costume and name variants fold into one character. A scraped list over
 60 names is cut to names staff have used. Offering every scraped name was tried first: it found fewer characters,
-because rare names ("Masked Marvel", "Superior Spider-Man") drew false maybes, and it flagged twice as many designs.
+because rare names ("Masked Marvel", "Superior MV/SP") drew false maybes, and it flagged twice as many designs.
 
 | Marvel designs, Gemini Decision 2 | Live list before | Wider list |
 |---|---|---|
@@ -191,14 +191,14 @@ because rare names ("Masked Marvel", "Superior Spider-Man") drew false maybes, a
 - Most new flags are the rule working: a character not on the licensing team's list always goes to a person.
 - **Limit:** 30 characters the old lists could not name were added to the answer key after seeing the new picks, each
   checked against the picture by one AI session. No person has checked the key, so treat "0 wrong picks" as
-  "none found", not as proof. The Black Panther in Avengers Doomsday art is Shuri, and either name counts as right.
-- **Guest stars:** past forms usually file the whole design under Marvel Universe when a guest from another family
+  "none found", not as proof. The MV/BP in MV/AD1 art is Shuri, and either name counts as right.
+- **Guest stars:** past forms usually file the whole design under MV/MV when a guest from another family
   appears. The person is told so.
 
 **Live since 2026-12-20, 2:58 PM EST.** All 92 new licensed styles were asked again; none had been confirmed by a person.
-The 15 of 16 Marvel styles that show a character now name the right main ones, checked by eye. Eight Avengers Doomsday
+The 15 of 16 Marvel styles that show a character now name the right main ones, checked by eye. Eight MV/AD1
 styles had no characters to choose from before. Seven now do, and the eighth shows only text. Most Marvel styles
-(14 of 16) still go to a person, because Doomsday, Venom and guest characters are not on the licensing team's list.
+(14 of 16) still go to a person, because Doomsday, MV/VN and guest characters are not on the licensing team's list.
 
 ## Check by the licensing team (2026-12-24)
 
@@ -230,6 +230,24 @@ The rescoring script reproduces the published old-key figures for Gemini, the tw
 
 **Decision:** keep Gemini Decision 2. Every suggestion stays confirmed by a person until accuracy reaches 95%.
 
+## Can it tell a movie poster or photograph from other art? (2026-12-28)
+
+**Decision: no. Nothing was built.** The licensing team uses the "As Portrayed By Robert Englund" entry for Freddy
+Krueger when the art is a movie poster or features photography of the character
+([rule](https://github.com/popcre/shared-db/blob/main/docs/business-rules/licensing-master-data.md#freddy-krueger-and-mvvn-which-submission-character-entry)).
+The live model was asked about all 41 PopDAM pictures of related designs, with two added questions: "Is the artwork a
+movie poster?" and "Is Fred Krueger shown as a photograph of the actor, rather than drawn, painted or a silhouette?"
+A design switched to the actor entry when either scored 0.86 or more.
+
+- Eight pictures have a known answer from the licensing team. The three plain ones stayed plain, but only **2 of the 5**
+  actor ones switched. The other three are treated photographs that look like one the team files as plain.
+- Of the five designs that switched, **three show the 2010 film's poster**, where another actor played Freddy. Robert
+  Englund's name would be wrong there.
+- One poster passed on one product (0.90) and failed on another (0.74).
+- The team's rule asked as one question scored 0.92 on a design the team files as plain.
+
+Two full runs gave the same five switches. The plain entry stays the suggestion and a person changes it.
+
 ## Evidence archive
 
 The licensing team's answers and the rescoring script are in
@@ -242,3 +260,7 @@ were verified. It contains no artwork files or keys. The Marvel pictures' sample
 
 The wider-list re-test (raw scores, lists, scoring scripts) is in the private Dropbox folder "Character check", file
 `wider-marvel-list-retest-2026-12-20.zip`, SHA-256 starting `995d6af5f6c9253c`. It contains no artwork or keys.
+
+The 2026-12-28 poster and photograph test (scripts, scores) is in
+`Dropbox/ai/bake-offs/popdam3/2026-12-28-krueger-poster-photo-test.zip`, SHA-256 starting `885f499278125ef1`. It contains
+no artwork or keys.

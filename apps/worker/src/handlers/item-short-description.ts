@@ -213,12 +213,14 @@ export async function handleShortenItemDescriptions(opState: OpState): Promise<B
       try {
         let short = "";
         let model = "";
-        let lastError: unknown = null;
+        let lastError: Error | null = null;
         for (const writer of writers) {
           try { ({ short, model } = await writer.shorten(input)); break; }
           catch (e) {
             if (isModelNotInPoolError(e)) throw e;
-            lastError = e;
+            lastError = e instanceof Error
+              ? e
+              : Object.assign(new Error(String(e), { cause: e }), e);
             if (writer !== writers[writers.length - 1]) logger.warn("shorten-item-descriptions: primary failed, trying backup", { style_group_id: row.id, model: writer.model, error: (e instanceof Error ? e.message : String(e)).slice(0, 200) });
           }
         }
