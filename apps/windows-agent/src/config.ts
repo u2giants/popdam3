@@ -18,6 +18,7 @@ console.log("[config] POPDAM_PAIRING_CODE loaded:", !!process.env.POPDAM_PAIRING
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { readInstalledRuntimeId } from "./runtime-id";
+import { RENDER_MAX_POLL_MS } from "./poll-delay";
 
 // ── Persistent config paths ──
 // POPDAM_DATA_FILE names the file; otherwise the default below.
@@ -97,6 +98,7 @@ function migrateSupabaseUrl(url: string): string {
 // NOTE: Do NOT throw here — let main() handle the error so the process
 // can log properly and retry instead of crashing at module-load time.
 const serverUrl = migrateSupabaseUrl(optional("POPDAM_SERVER_URL", optional("SUPABASE_URL", "")));
+const busyPollIntervalMs = optionalInt("POLL_INTERVAL_MS", 3_000);
 
 export const config = {
   // Cloud API
@@ -121,7 +123,7 @@ export const config = {
 
   // Concurrency + Polling
   renderConcurrency: optionalInt("RENDER_CONCURRENCY", 6),
-  pollIntervalMs: optionalInt("POLL_INTERVAL_MS", 3_000),
+  pollIntervalMs: busyPollIntervalMs > 0 ? Math.min(busyPollIntervalMs, RENDER_MAX_POLL_MS) : 3_000,
 
   // Persistent config paths
   agentConfigPath: AGENT_CONFIG_PATH,
