@@ -71,8 +71,7 @@ function sentByAgent(app: string): string[] {
 
 function guideTable(): string {
   const lines = messages.map(([action, m]) => {
-    const sentBy = m.sentBy === "none" ? "no known caller" : m.sentBy;
-    return `| \`${action}\` | ${sentBy} | ${m.signIn}${m.onlyFor ? `, \`${m.onlyFor}\` only` : ""} | ${m.purpose} |`;
+    return `| \`${action}\` | ${m.sentBy} | ${m.signIn}${m.onlyFor ? `, \`${m.onlyFor}\` only` : ""} | ${m.purpose} |`;
   });
   return ["| Message | Sent by | Sign-in | What it is for |", "|---|---|---|---|", ...lines].join("\n");
 }
@@ -83,7 +82,7 @@ beforeAll(async () => {
   vi.unstubAllGlobals();
 }, 60_000);
 beforeEach(() => {
-  vi.stubGlobal("Deno", { env: { get: (name: string) => (name === "DEPLOY_WEBHOOK_KEY" ? "synthetic-deploy-key" : undefined) } });
+  vi.stubGlobal("Deno", { env: { get: () => undefined } });
   vi.stubGlobal("fetch", () => Promise.reject(new Error("no network in this test")));
   for (const method of ["log", "warn", "error"] as const) vi.spyOn(console, method).mockImplementation(() => {});
 });
@@ -108,7 +107,7 @@ describe("agent-contract.ts", () => {
     expect(withoutKey.status === 401, "refused without a key").toBe(message.signIn !== "none");
     for (const type of ["bridge", "windows-render"] as const) {
       const { status } = await send(action, type);
-      expect(status === 401, "refused with an agent key").toBe(message.signIn === "deploy key");
+      expect(status, "accepted with an agent key").not.toBe(401);
       expect(status === 403, `refused for ${type}`).toBe(message.onlyFor !== undefined && message.onlyFor !== type);
     }
   });
@@ -120,15 +119,15 @@ describe("agent-contract.ts", () => {
     expect(sentByAgent(app).filter((action) => !unused.includes(action))).toEqual(expected.sort());
   });
 
-  it("logs who sends a message no program should send, and never what was in it", async () => {
+  it("refuses and logs a removed message, and never what was in it", async () => {
     const warn = vi.mocked(console.warn);
     for (const action of ["get-config", "bootstrap", "notify-build", "trigger-scan", "get-scan-roots"]) {
       warn.mockClear();
-      await send(action);
+      expect((await send(action)).status, action).toBe(404);
       const lines = warn.mock.calls.map(([line]) => String(line)).filter((line) => line.includes(action));
-      const signedIn = !["bootstrap", "notify-build"].includes(action);
-      expect(lines, action).toContainEqual(expect.stringMatching(signedIn ? /from agent agent-1$/ : /from agent not signed in$/));
+      expect(lines, action).toContainEqual(expect.stringMatching(/refused unknown action .* from agent agent-1$/));
       expect(lines.join(), action).not.toContain("Synthetic");
+      expect((await send(action, "bridge", false)).status, `${action} without a key`).toBe(401);
     }
   });
 

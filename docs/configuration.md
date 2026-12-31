@@ -100,7 +100,6 @@ macOS signing/notarization is wired but secrets are **not yet configured**. With
 |--------|---------------|---------|
 | `GITHUB_TOKEN` | Auto-provided | Create GitHub Releases |
 | `SUPABASE_URL` | Supabase project URL | Notify cloud of new version |
-| `DEPLOY_WEBHOOK_KEY` | Deploy key | Authenticate `notify-build` call to agent-api |
 
 ---
 

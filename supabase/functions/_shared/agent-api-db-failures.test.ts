@@ -299,13 +299,6 @@ describe("requests and settings", () => {
     expect(db.writes).toEqual([]);
   });
 
-  it("get-scan-roots answers 500, not 404, when the record cannot be read", async () => {
-    const db = database().fail("select", "agent_registrations", "agent-1");
-    expect((await call("get-scan-roots")).status).toBe(500);
-    db.recover();
-    expect((await call("get-scan-roots")).body.scan_roots).toEqual(["/scan"]);
-  });
-
   it("claim-hygiene-scan and complete-sibling-scan report a failed read", async () => {
     database().fail("rpc", "claim_agent_requests").fail("rpc", "finish_agent_request");
     expect((await call("claim-hygiene-scan")).status).toBe(500);

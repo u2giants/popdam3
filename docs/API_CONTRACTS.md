@@ -27,7 +27,7 @@ A normal answer is `{ "ok": true, ... }`. A refusal has an HTTP error status and
 
 - `verify_jwt = false`: agents have no user login.
 - The caller sends its key in the `x-agent-key` header. The server compares the SHA-256 hash with the stored one, and takes the agent's identity and type from that record, never from the body.
-- The table's "Sign-in" column shows the exceptions: pairing uses a one-time code, `notify-build` the `x-deploy-key` header, and `get-latest-build` is public.
+- The table's "Sign-in" column shows the exceptions: pairing uses a one-time code and `get-latest-build` is public.
 - Used only by the bridge agent and the Windows agent.
 
 ### admin-api
@@ -49,11 +49,9 @@ This table is made from `agent-contract.ts`. Change that file, then run the test
 |---|---|---|---|
 | `register` | both | agent key | Refresh the agent's own record at start |
 | `pair` | both | none | Exchange a one-time pairing code for a permanent key |
-| `bootstrap` | no known caller | none | Old name of `pair` |
 | `heartbeat` | both | agent key | Report health; receive settings and commands |
 | `report-update-status` | both | agent key | Report how a self-update went |
 | `get-latest-build` | windows | none | Ask for the newest agent build |
-| `notify-build` | no known caller | deploy key | Record a new agent build |
 | `check-changed` | bridge | agent key | Ask which scanned files are new, changed or need a picture |
 | `ingest` | bridge | agent key | Add, update or move one file |
 | `retire-stale-asset` | bridge | agent key | Hide a duplicate record whose file is gone |
@@ -105,8 +103,6 @@ This table is made from `agent-contract.ts`. Change that file, then run the test
 | `report-checkin-verification` | bridge | agent key | Report whether the file arrived |
 | `claim-factory-approval-forms` | windows | agent key, `windows-render` only | Take factory approval forms to read |
 | `complete-factory-approval-form` | windows | agent key, `windows-render` only | Report what a form says |
-| `get-scan-roots` | no known caller | agent key | Read the scan folders in the agent's record |
-| `trigger-scan` | no known caller | agent key | Ask for a scan |
 <!-- agent-messages:end -->
 
 ## 4) Rules for agent messages
