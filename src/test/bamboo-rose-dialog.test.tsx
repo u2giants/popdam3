@@ -10,7 +10,7 @@ vi.mock("@/lib/buy-sheet-import", () => ({
 }));
 vi.mock("@/lib/bamboo-rose-sheet", () => ({
   buildBambooRoseRows: () => ({ rows: [{}], checks: [] }),
-  fillBambooRoseTemplate: async () => new Uint8Array([1]),
+  fillBambooRoseTemplate: async () => new Uint8Array(new SharedArrayBuffer(4), 1, 2),
 }));
 
 import { BambooRoseDialog } from "@/components/orders/BambooRoseDialog";
@@ -54,6 +54,7 @@ describe("Bamboo Rose dialog", () => {
     fireEvent.click(button);
     await waitFor(() => expect(localStorage.getItem("popdam.bambooRose.defaults")).toBeTruthy());
     expect(attached).toBe(true);
+    expect(URL.createObjectURL).toHaveBeenCalledWith(expect.objectContaining({ size: 2 }));
     expect(revokedEarly).toBe(false);
     expect(JSON.parse(localStorage.getItem("popdam.bambooRose.defaults")!)).toEqual({ buyer: "A Buyer", vendorEmail: "sales@example.com" });
   });
