@@ -1,0 +1,84 @@
+name: Publish Bridge Updater
+
+# The small container on the NAS that updates the bridge (#2039). Pull requests run the
+# end-to-end update with real Docker; only main publishes.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/bridge-updater/**"
+      - ".github/workflows/publish-bridge-updater.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "apps/bridge-updater/**"
+      - "apps/bridge-agent/Dockerfile"
+      - "apps/bridge-agent/src/index.ts"
+      - "apps/bridge-agent/src/updater-client.ts"
+      - "deploy/synology/docker-compose.yml"
+      - ".github/workflows/publish-bridge-updater.yml"
+
+env:
+  IMAGE: ghcr.io/u2giants/popdam-bridge-updater
+
+permissions:
+  contents: read
+
+jobs:
+  prove:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 26.13.1
+
+      - name: Build the bridge program
+        run: |
+          npm ci --prefix apps/bridge-agent
+          (cd packages/path-filters && node ../../apps/bridge-agent/node_modules/typescript/bin/tsc)
+          npm run build --prefix apps/bridge-agent
+
+      - name: Unit tests
+        run: |
+          npm run typecheck --prefix apps/bridge-updater
+          npm test --prefix apps/bridge-updater
+
+      - name: Update a bridge for real, from old to new and again
+        run: sudo env "PATH=$PATH" CI=true node apps/bridge-updater/e2e/run.mjs
+
+  publish:
+    needs: prove
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Log in to GHCR
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Name the tag of this commit
+        id: tag
+        run: echo "sha=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push
+        uses: docker/build-push-action@ca052bb54ab0790a636c9b5f226502c73d547a25 # v5.4.0
+        with:
+          context: apps/bridge-updater
+          push: true
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          tags: |
+            ${{ env.IMAGE }}:stable
+            ${{ env.IMAGE }}:sha-${{ steps.tag.outputs.sha }}

@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { StyleGroup } from "@/hooks/useStyleGroups";
 import { useCompactChrome } from "@/hooks/use-compact-chrome";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
+import { useSupersededLabels } from "@/hooks/useSupersededLabels";
 import { ActivityTab } from "./style-group-detail/ActivityTab";
 import { FilesTab } from "./style-group-detail/FilesTab";
 import { Footer } from "./style-group-detail/Footer";
@@ -40,6 +41,12 @@ export default function StyleGroupDetailPanel({ group, onClose, width = 408 }: S
   const [searchedFiles, setSearchedFiles] = useState<ReadonlySet<string>>(new Set());
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const detail = useStyleGroupDetail(group);
+  // Only the files list shows labels, so nothing is asked before it is open.
+  const labelledIds = useMemo(
+    () => (activeTab === "files" ? (detail.groupAssets ?? []).map((asset) => asset.id) : []),
+    [activeTab, detail.groupAssets],
+  );
+  const { labels: supersededLabels } = useSupersededLabels(labelledIds);
 
   const heroEl = (
     <Hero
@@ -125,6 +132,7 @@ export default function StyleGroupDetailPanel({ group, onClose, width = 408 }: S
       {activeTab === "files" && (
         <FilesTab
           filesGrid={filesGrid}
+          supersededLabels={supersededLabels}
           assetsLoading={detail.assetsLoading}
           orderedAssets={detail.orderedAssets}
           localPrimaryId={detail.localPrimaryId}

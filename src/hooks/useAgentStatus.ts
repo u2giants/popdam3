@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { reportError } from "@/lib/report-error";
 
 export type AgentOnlineStatus = "online" | "offline";
 
@@ -121,7 +122,7 @@ async function fetchAgentStatus(): Promise<AgentStatusInfo> {
   const { data, error } = await supabase
     .from("agent_registrations")
     .select(AGENT_STATUS_COLUMNS)
-    .returns<AgentStatusRow[]>();
+    .overrideTypes<AgentStatusRow[], { merge: false }>();
 
   if (error || !data) {
     return {
@@ -204,10 +205,10 @@ export function useAgentStatus(enabled = true): AgentStatusInfo {
         event: "*",
         schema: "public",
         table: "agent_registrations",
-      }, () => queryClient.invalidateQueries({ queryKey: ["agent-status"] }))
+      }, () => { void queryClient.invalidateQueries({ queryKey: ["agent-status"] }); })
       .subscribe();
 
-    return () => { supabase.removeChannel(channel); };
+    return () => { supabase.removeChannel(channel).catch(reportError); };
   }, [enabled, queryClient]);
 
   return data ?? DEFAULT_STATUS;

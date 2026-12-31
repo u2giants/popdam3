@@ -107,6 +107,8 @@ Mitigations in place:
   and the Postgres search working set warm. Slow runs never fail the canary — a
   slow warm-up is the very cost being hidden. If all three searches fail (HTTP 5xx
   or no answer), the canary fails and opens the alert issue (#2190).
+- Each copy of the text search service runs one real search on itself every minute,
+  meant to keep its models in memory (#2670). `/health/search` reports the last result.
 - `dam-search-ai` starts the spelling-vocabulary load as soon as a search
   arrives, so it overlaps the catalog checks and embed instead of serializing
   inside that search's spelling step.
@@ -117,8 +119,8 @@ growth means database cache misses; `spelling` growth means isolate churn.
 
 ## Search outage email
 
-**Status, December 24, 2026: built and merged (u2giants/ansible pull request 48), not
-yet installed on the server.** Until it is, no outage email is sent.
+**Status: live since December 25, 2026, 12:11 PM EST.** The mail service accepted a marked
+test email at 2:21 PM EST that day.
 
 **Owner ruling, Albert, December 24, 2026 (about 10:23 PM EST), "Q90: A":** check the
 text search service every 5 minutes and send one email per outage, only after two failed

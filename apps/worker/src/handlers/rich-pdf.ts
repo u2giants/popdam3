@@ -14,6 +14,7 @@
  */
 
 import { requirePooledModel } from "../model-pool.js";
+import { config } from "../config.js";
 import { createHash } from "node:crypto";
 import { db } from "../supabase.js";
 import Anthropic from "@anthropic-ai/sdk";
@@ -21,7 +22,7 @@ import { isStyleGuideSourcePdf } from "./ai-tagging-shared.js";
 import { logger } from "../logger.js";
 import { CentralAiKeyUnavailableError, getCentralKeyStatus, getSharedPopdamKey, requireCentralModels } from "../shared-ai-config.js";
 import { isMetaDirectModel, metaModelId } from "../meta-model-api.js";
-import { answeringModel, isTerminalMetaRouteError, metaRoutedCompletion } from "../meta-refusal.js";
+import { answeringModel, isTerminalMetaRouteError, metaRouteNeedsBackup, metaRoutedCompletion } from "../meta-refusal.js";
 import { getMetaApiKey } from "../provider-api-key.js";
 import type { BatchResult, OpState } from "../types.js";
 import { asJson, orNull } from "../db-values.js";
@@ -418,7 +419,7 @@ async function gatherWork(offset: number, target: number): Promise<{ items: Rich
   let scanOffset = offset, scanned = 0, exhausted = false, skipped = 0;
   const items: RichPdfItem[] = [];
   const texts = new Map<string, { filename: string; text: string }>();
-  const retryAfterHours = Number(process.env.RICH_PDF_RETRY_AFTER_HOURS ?? 24);
+  const retryAfterHours = config.richPdfRetryAfterHours;
 
   for (let w = 0; w < maxScanWindows && items.length < target; w++) {
     const { data: rows, error } = await client
@@ -469,6 +470,8 @@ async function readMetaDirect(
   texts: Map<string, { filename: string; text: string }>,
   groups: Set<string>,
   model: string,
+  backup: string | null,
+  anthropicKey: string,
 ): Promise<{ ok: number; failed: number; terminalError?: string }> {
   let ok = 0;
   let failed = 0;
@@ -483,16 +486,26 @@ async function readMetaDirect(
       let outcome: { text: string } | { error: string };
       let usedModel = model;
       try {
-        const res = await metaRoutedCompletion("", {
-          model,
+        const user = richPdfUserMessage(item.doc_kind, textEntry.filename, textEntry.text);
+        const readMeta = (selected: string) => metaRoutedCompletion("", {
+          model: selected,
           messages: [
             { role: "system", content: buildRichPdfSystemPrompt() },
-            { role: "user", content: richPdfUserMessage(item.doc_kind, textEntry.filename, textEntry.text) },
+            { role: "user", content: user },
           ],
           response_format: { type: "json_object" },
           max_tokens: 8000,
         }, 120_000);
-        usedModel = answeringModel(model, res.providerInfo);
+        const res = await readMeta(model).catch(async (error) => {
+          if (!backup || backup === model || !metaRouteNeedsBackup(error)) throw error;
+          usedModel = richPdfModelFromSetting(backup);
+          if (isMetaDirectModel(usedModel)) return readMeta(usedModel);
+          await requirePooledModel(`anthropic-direct/${usedModel}`);
+          if (!anthropicKey) throw new CentralAiKeyUnavailableError("anthropic", await getCentralKeyStatus("anthropic"));
+          const message = await anthropicBatchClient(anthropicKey).messages.create(richPdfRequestParams(user, usedModel));
+          return { content: messageText(message), providerInfo: undefined };
+        });
+        usedModel = answeringModel(usedModel, res.providerInfo);
         const content = res.content;
         if (!content?.trim()) throw new Error("Meta Model API returned an empty reply");
         outcome = { text: content };
@@ -625,8 +638,7 @@ export async function handleRichPdfExtract(opState: OpState): Promise<BatchResul
       if (!metaKey) {
         return { ok: false, done: false, error: new CentralAiKeyUnavailableError("meta", await getCentralKeyStatus("meta")).message };
       }
-      const metaTargetRaw = Number(process.env.RICH_PDF_META_BATCH_SIZE ?? 20);
-      const metaTarget = Number.isFinite(metaTargetRaw) && metaTargetRaw > 0 ? metaTargetRaw : 20;
+      const metaTarget = config.richPdfMetaBatchSize;
       const work = await gatherWork(offset, metaTarget);
       if (work.items.length === 0) {
         return { ok: true, done: work.exhausted, processed: 0, skipped: work.skipped, scanned: work.scanned, nextOffset: work.scanOffset };
@@ -634,7 +646,7 @@ export async function handleRichPdfExtract(opState: OpState): Promise<BatchResul
       const byId = await lookupApplyItems(work.items);
       const activeItems = work.items.map((item) => byId.get(item.asset_id)).filter((item): item is RichPdfApplyItem => Boolean(item));
       const { ok: processed, failed, terminalError } = activeItems.length > 0
-        ? await readMetaDirect(activeItems, work.texts, groups, activeModel)
+        ? await readMetaDirect(activeItems, work.texts, groups, activeModel, configured.fallback, anthropicKey)
         : { ok: 0, failed: 0 };
       await rollUp(groups);
       if (terminalError) {
@@ -650,8 +662,7 @@ export async function handleRichPdfExtract(opState: OpState): Promise<BatchResul
     if (!anthropicKey) {
       return { ok: false, done: false, error: new CentralAiKeyUnavailableError("anthropic", await getCentralKeyStatus("anthropic")).message };
     }
-    const batchTarget = Number(process.env.RICH_PDF_BATCH_SIZE ?? 1000);
-    const work = await gatherWork(offset, Number.isFinite(batchTarget) && batchTarget > 0 ? batchTarget : 1000);
+    const work = await gatherWork(offset, config.richPdfBatchSize);
     if (work.items.length === 0) {
       return { ok: true, done: work.exhausted, processed: 0, skipped: work.skipped, scanned: work.scanned, nextOffset: work.scanOffset };
     }

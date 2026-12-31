@@ -94,6 +94,7 @@ updates:
     directories:
       - /
       - /apps/bridge-agent
+      - /apps/bridge-updater
       - /apps/worker
       - /apps/text-embed
     schedule:

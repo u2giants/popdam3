@@ -123,7 +123,7 @@ The 11 pending, in order — the five OPA migrations are only the last five:
 20260803201000  temp status watch hardening
 20260804120000  taxonomy baseline pins table
 20260804120100  taxonomy breaker environment and provenance
-20260807030000  owner ruling — Coco is a Disney license
+20260807030000  owner ruling — DY/CC is a Disney license
 20260807170000  opa property/character landing
 20260807170100  opa property/character importer
 20260807180000  opa sync reentrancy fix

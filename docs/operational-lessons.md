@@ -27,7 +27,7 @@ same handoffs is in the carryover file in `HANDOFF.d/`.
 ## Session decisions to keep
 
 - 452 unresolved records were deliberately left unchanged: never guess a match (November 2026).
-- Leftover sibling-request rows are harmless, and repeated `asset_path_history` rows stay (2026-11-19).
+- Sibling-request rows are gone since December 30, 2026 (issue 2107); repeated `asset_path_history` rows stay (2026-11-19).
 
 ## Undo records
 

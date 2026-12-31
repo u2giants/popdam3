@@ -13,9 +13,9 @@ import { logger } from "./logger.js";
 import { taggingRoute, takeTaggingRestart } from "./meta-refusal.js";
 import type { OpState } from "./types.js";
 import { isTransientInterruption, isValidAutoResumeCursor } from "./operation-retry.js";
-import { alertStalledTagging, stallAlertDeps } from "./tagging-stall-alert.js";
+import { alertStalledTagging, popdamWaitingPage, stallAlertDeps, type PopdamWaiting } from "./tagging-stall-alert.js";
 import { assignedVisionModels } from "./handlers/ai-tagging.js";
-import { POPSG_AI_TAG_CONFIG_KEY, POPSG_VISION_RULE_VERSION } from "./handlers/popsg-ai-tag.js";
+import { loadPopSGVisionStates, popSGVisionDone, POPSG_AI_TAG_CONFIG_KEY, POPSG_VISION_RULE_VERSION } from "./handlers/popsg-ai-tag.js";
 import { asJson, storedOperations, type RpcArgs, type RpcName } from "./db-values.js";
 
 export const AUTO_TAG_CHECK_MS = 5 * 60 * 1000;
@@ -61,7 +61,8 @@ function refusedByMeta(opKey: string, op: OpState, now: number): boolean {
 
 export interface AutoTagDeps {
   enabled(): Promise<boolean>;
-  popdamPending(): Promise<boolean>;
+  /** The first page of PopDAM files waiting for a tag. */
+  popdamWaiting(): Promise<PopdamWaiting>;
   /** A Meta key, OpenRouter or the backup is left to tag with. */
   nextStepReady(): Promise<boolean>;
   /** A PopSG file added since then lacks a finished picture-tag record. */
@@ -69,7 +70,7 @@ export interface AutoTagDeps {
   popsgRunId(): Promise<string | null>;
   loadOps(): Promise<Record<string, OpState>>;
   queue(opKey: string, state: OpState, expectedRevision: number): Promise<boolean>;
-  alertIfStalled(ops: Record<string, OpState>): Promise<unknown>;
+  alertIfStalled(ops: Record<string, OpState>, popdamWaiting: () => Promise<PopdamWaiting>): Promise<unknown>;
   now(): number;
 }
 
@@ -136,35 +137,47 @@ export async function maybeQueueAutoTagging(deps: AutoTagDeps = defaultDeps): Pr
     }
   }
   if (!enabled) return queued;
+  // Read at most once per check (#2529): with nothing waiting this is the slowest
+  // read here, and the alert and the queue decision need the same answer.
+  let waiting: Promise<PopdamWaiting> | undefined;
+  const popdamWaiting = () => waiting ??= deps.popdamWaiting();
   // A failed check or alert never stops the tagging it watches.
   try {
-    await deps.alertIfStalled(ops);
+    await deps.alertIfStalled(ops, popdamWaiting);
   } catch (error) {
     logger.warn("auto-tag: stalled-tagging check failed", { error: error instanceof Error ? error.message : String(error) });
   }
   const popdam = ops[POPDAM_AUTO_OP];
-  if (idle(POPDAM_AUTO_OP, popdam, now) && await deps.popdamPending()) {
-    const state = freshQueuedState(`auto-${nowIso}`, nowIso, popdam);
-    if (await deps.queue(POPDAM_AUTO_OP, state, popdam?.state_revision ?? 0)) queued.push(POPDAM_AUTO_OP);
+  // A failed PopDAM read must not hold back PopSG; the check still reports it at the end.
+  let popdamFailure: { error: unknown } | undefined;
+  try {
+    if (idle(POPDAM_AUTO_OP, popdam, now) && (await popdamWaiting()).length > 0) {
+      const state = freshQueuedState(`auto-${nowIso}`, nowIso, popdam);
+      if (await deps.queue(POPDAM_AUTO_OP, state, popdam?.state_revision ?? 0)) queued.push(POPDAM_AUTO_OP);
+    }
+  } catch (error) {
+    popdamFailure = { error };
   }
 
   const popsg = ops[POPSG_AUTO_OP];
   const createdSince = new Date(now - POPSG_LOOKBACK_MS).toISOString();
-  if (idle(POPSG_AUTO_OP, popsg, now) && await deps.popsgPending(createdSince)) {
+  const fullPass = fullPassDue(popsg, now);
+  if (idle(POPSG_AUTO_OP, popsg, now) && (fullPass || await deps.popsgPending(createdSince))) {
     // The PopSG handler only runs when its run_id matches AI_TAG_POPSG_RUN.
     const runId = await deps.popsgRunId();
     if (runId) {
       const state = freshQueuedState(runId, nowIso, popsg);
       // The window is fixed here, so a resumed run keeps it. The weekly full pass
       // has none and picks up older files that were missed.
-      state.params = { automatic: true, ...(fullPassDue(popsg, now) ? { rule_version: POPSG_VISION_RULE_VERSION } : { created_since: createdSince }) };
+      state.params = { automatic: true, ...(fullPass ? { rule_version: POPSG_VISION_RULE_VERSION } : { created_since: createdSince }) };
       if (popsg?.progress?.full_pass) state.progress = { full_pass: popsg.progress.full_pass };
       if (await deps.queue(POPSG_AUTO_OP, state, popsg?.state_revision ?? 0)) queued.push(POPSG_AUTO_OP);
     } else {
-      logger.warn("auto-tag: PopSG files are waiting but AI_TAG_POPSG_RUN has no run_id");
+      logger.warn("auto-tag: PopSG tagging is due but AI_TAG_POPSG_RUN has no run_id");
     }
   }
-  if (queued.length) logger.info("auto-tag: queued tagging for newly arrived files", { ops: queued });
+  if (queued.length) logger.info("auto-tag: queued automatic tagging", { ops: queued });
+  if (popdamFailure) throw popdamFailure.error;
   return queued;
 }
 
@@ -174,11 +187,7 @@ const defaultDeps: AutoTagDeps = {
     if (error) throw new Error(`auto-tag switch check: ${error.message}`);
     return (data?.value as { enabled?: boolean } | null)?.enabled !== false;
   },
-  async popdamPending() {
-    const { data, error } = await db().rpc("get_ai_tag_candidates", { p_mode: "untagged", p_limit: 1 });
-    if (error) throw new Error(`auto-tag PopDAM check: ${error.message}`);
-    return Array.isArray(data) && data.length > 0;
-  },
+  popdamWaiting: () => popdamWaitingPage(),
   async nextStepReady() {
     return !(await taggingRoute(await assignedVisionModels())).stuck;
   },
@@ -189,10 +198,8 @@ const defaultDeps: AutoTagDeps = {
     const ids = (files ?? []).map(f => f.id as string);
     for (let i = 0; i < ids.length; i += 200) {
       const slice = ids.slice(i, i + 200);
-      const { data: states, error: stateError } = await db().from("style_guide_tagging_state").select("style_guide_file_id")
-        .eq("pipeline", "vision").in("status", ["completed", "failed"]).in("style_guide_file_id", slice);
-      if (stateError) throw new Error(`auto-tag PopSG state check: ${stateError.message}`);
-      if ((states ?? []).length < slice.length) return true;
+      const states = await loadPopSGVisionStates(slice);
+      if (slice.some(id => !popSGVisionDone(states.get(id)))) return true;
     }
     return false;
   },
@@ -208,6 +215,6 @@ const defaultDeps: AutoTagDeps = {
     return storedOperations(data?.value);
   },
   queue: (opKey, state, expectedRevision) => queueThroughGuardedWrite(opKey, state, expectedRevision),
-  alertIfStalled: ops => alertStalledTagging(stallAlertDeps(opKey => ops[opKey]?.error)),
+  alertIfStalled: (ops, popdamWaiting) => alertStalledTagging(stallAlertDeps(opKey => ops[opKey]?.error, popdamWaiting)),
   now: () => Date.now(),
 };

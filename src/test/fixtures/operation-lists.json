@@ -148,7 +148,10 @@
       "ai-tag-parallel",
       "ai-tag-bakeoff",
       "rich-pdf-extract",
-      "ai-tag-group-profiles"
+      "ai-tag-group-profiles",
+      "reprocess-metadata",
+      "backfill-sku-names",
+      "erp-enrichment"
     ],
     "rich-pdf-extract": [
       "rebuild-style-groups",
@@ -165,14 +168,17 @@
       "ai-tag-parallel",
       "ai-tag-bakeoff",
       "erp-enrichment",
-      "ai-tag-group-profiles"
+      "ai-tag-group-profiles",
+      "rebuild-style-groups"
     ],
     "backfill-sku-names": [
-      "erp-enrichment"
+      "erp-enrichment",
+      "rebuild-style-groups"
     ],
     "erp-enrichment": [
       "reprocess-metadata",
-      "backfill-sku-names"
+      "backfill-sku-names",
+      "rebuild-style-groups"
     ],
     "rebuild-image-vectors": [
       "ai-tag-all"

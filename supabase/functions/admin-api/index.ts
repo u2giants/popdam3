@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { authenticateUser as sharedAuthenticateUser, requireAdmin } from "../_shared/admin-auth.ts";
+import { extractBearerToken } from "../_shared/auth-policy.ts";
 import {
   countAssetsMatchingExclusion,
   getIngestionRules,
@@ -13,7 +14,7 @@ import { findRunningConflict } from "../_shared/operation-constants.ts";
 import type { Json } from "../_shared/db-values.ts";
 import { serviceClient } from "../_shared/service-client.ts";
 import { countOrThrow, okOrThrow, rowOrThrow } from "../_shared/db-result.ts";
-import { cancel, current, enqueue } from "../_shared/agent-requests.ts";
+import { asScan, cancel, current, enqueue } from "../_shared/agent-requests.ts";
 import { isAllowedThumbnailUrl, optionalString, requireString } from "../_shared/validators.ts";
 import { fetchThumbnail, ThumbnailFetchError } from "../_shared/thumbnail-fetch.ts";
 import { formatPostgrestError, withRetry } from "../_shared/admin-utils.ts";
@@ -24,6 +25,7 @@ import { CENTRAL_KEY_CONFIG_NAMES, CENTRAL_PROVIDER_KEY_NAMES, centralKeyError, 
 import { requiredAuth } from "../_shared/admin-action-access.ts";
 import { damAccessRefusal } from "../_shared/dam-gate.ts";
 import { findAccountIdsByEmail, revokeInvitation } from "../_shared/invite-revocation.ts";
+import { listActiveAppsByAuthUserId, setUserAppsByAuthUserId } from "../_shared/shared-app-access.ts";
 
 // ── Extracted handler modules ───────────────────────────────────────
 import {
@@ -45,7 +47,6 @@ import {
   handleListRenderJobs,
   handleRemoveAgentRegistration,
   handleRenderQueueStats,
-  handleRequestPathTest,
   handleRequeueAllNoPreview,
   handleRequeueBrokenThumbnails,
   handleRequeueRenderJob,
@@ -75,7 +76,7 @@ import { handleBackfillPdfFilesUsed, handleResolveSkuFilesUsed } from "../_share
 
 import { handleApplyErpEnrichment } from "../_shared/admin-handlers/erp-handlers.ts";
 
-import { handleBackfillSkuNames, handleReprocessAssetMetadata } from "../_shared/admin-handlers/metadata-handlers.ts";
+import { handleReprocessAssetMetadata } from "../_shared/admin-handlers/metadata-handlers.ts";
 
 import { handlePurgeExcludedSubfolderAssets, handlePurgeOldAssets } from "../_shared/admin-handlers/purge-handlers.ts";
 import { handlePurgeOldAssetsPreview, handleRenderQueueTabCounts, handleStyleGroupHealthCounts } from "../_shared/admin-handlers/diagnostic-count-handlers.ts";
@@ -91,7 +92,12 @@ import {
 } from "../_shared/admin-handlers/erp-browse-handlers.ts";
 
 import { handleGenerateInstallBundle } from "../_shared/admin-handlers/install-bundle-handler.ts";
-import { handleGetDirBrowseResult, handleRequestDirBrowse } from "../_shared/admin-handlers/dir-browse-handlers.ts";
+import {
+  handleGetDirBrowseResult,
+  handleGetPathTestResult,
+  handleRequestDirBrowse,
+  handleRequestPathTest,
+} from "../_shared/admin-handlers/dir-browse-handlers.ts";
 import {
   handleGetSavedBy,
   handleGetSnapshotRestoreResult,
@@ -127,12 +133,8 @@ import {
   handleTriggerBlankThumbCleanup,
 } from "../_shared/admin-handlers/ai-sentinel-handlers.ts";
 
-import {
-  handleListHygieneFindings,
-  handleStopHygieneScan,
-  handleTriggerHygieneScan,
-  handleUpdateHygieneFindings,
-} from "../_shared/admin-handlers/hygiene-handlers.ts";
+import { handleListHygieneFindings, handleTriggerHygieneScan, handleUpdateHygieneFindings } from "../_shared/admin-handlers/hygiene-handlers.ts";
+import { handleCancelScanRequest, handleGetScanRequest } from "../_shared/admin-handlers/scan-request-handlers.ts";
 import { refuseStaleConfigSave } from "../_shared/admin-handlers/config-save-guard.ts";
 import { handleGetSgNasConfig, handleSetSgNasConfig } from "../_shared/admin-handlers/sg-nas-handlers.ts";
 import { handlePlanGridBulkEdit } from "../_shared/admin-handlers/grid-ai-handler.ts";
@@ -432,10 +434,13 @@ async function handleListUsers() {
   const db = serviceClient();
   const { data, error } = await db
     .from("profiles")
-    .select("user_id, email, full_name, created_at, user_roles(role), app_access(app)")
+    .select("user_id, email, full_name, created_at, user_roles(role)")
     .order("created_at", { ascending: false });
 
   if (error) return err(error.message, 500);
+
+  const access = await listActiveAppsByAuthUserId();
+  if (!access.ok) return err(access.error, 500);
 
   return json({
     ok: true,
@@ -446,14 +451,14 @@ async function handleListUsers() {
       created_at: u.created_at,
       isAdmin: Array.isArray(u.user_roles) &&
         (u.user_roles as { role: string }[]).some((r) => r.role === "admin"),
-      apps: Array.isArray(u.app_access) ? (u.app_access as { app: string }[]).map((a) => a.app) : [],
+      apps: access.appsByAuthUserId.get(u.user_id) ?? [],
     })),
   });
 }
 
 // ── Route: set-user-apps ────────────────────────────────────────────
 
-async function handleSetUserApps(body: Record<string, unknown>, _userId: string) {
+async function handleSetUserApps(req: Request, body: Record<string, unknown>, _userId: string) {
   const targetUserId = requireString(body, "user_id");
   const appsRaw = body.apps;
   if (!Array.isArray(appsRaw)) {
@@ -464,32 +469,11 @@ async function handleSetUserApps(body: Record<string, unknown>, _userId: string)
     .map(String)
     .filter((a): a is typeof validApps[number] => validApps.includes(a as typeof validApps[number]));
 
-  const db = serviceClient();
-
-  // Replace the user's app_access rows with exactly the requested set
-  // Grant first, then revoke, so a failed write can never leave the user with no access.
-  const { data: current, error: readErr } = await db
-    .from("app_access")
-    .select("app")
-    .eq("user_id", targetUserId);
-  if (readErr) return err(readErr.message, 500);
-  const held = new Set((current ?? []).map((row) => row.app));
-
-  const missing = apps.filter((app) => !held.has(app));
-  if (missing.length > 0) {
-    const rows = missing.map((app) => ({ user_id: targetUserId, app, granted_by: _userId === "system" ? null : _userId }));
-    const { error: insErr } = await db.from("app_access").insert(rows);
-    if (insErr) return err(insErr.message, 500);
-  }
-
-  const extra = [...held].filter((app) => !apps.includes(app as typeof validApps[number]));
-  if (extra.length > 0) {
-    const { error: delErr } = await db
-      .from("app_access")
-      .delete()
-      .eq("user_id", targetUserId)
-      .in("app", extra);
-    if (delErr) return err(delErr.message, 500);
+  const parsed = extractBearerToken(req.headers.get("Authorization") ?? req.headers.get("authorization"), "strict");
+  const actorBearerToken = parsed.kind === "token" ? parsed.token : undefined;
+  const result = await setUserAppsByAuthUserId(targetUserId, apps, _userId, actorBearerToken);
+  if (!result.ok) {
+    return err(result.error, result.status);
   }
 
   return json({ ok: true, apps });
@@ -631,18 +615,8 @@ async function handleTriggerWindowsUpdate(
 // ── Route: trigger-style-guide-crawl ────────────────────────────────
 
 async function handleTriggerStyleGuideCrawl(userId: string) {
-  const db = serviceClient();
-  const requestId = crypto.randomUUID();
-  okOrThrow(
-    await db.from("admin_config").upsert({
-      key: "STYLE_GUIDE_CRAWL_REQUEST",
-      value: { request_id: requestId, status: "pending", requested_at: new Date().toISOString(), requested_by: userId },
-      updated_at: new Date().toISOString(),
-      updated_by: userId,
-    }),
-    "STYLE_GUIDE_CRAWL_REQUEST",
-  );
-  return json({ ok: true, request_id: requestId });
+  const { id } = await enqueue(serviceClient(), "STYLE_GUIDE_CRAWL", {}, { requestedBy: userId });
+  return json({ ok: true, request_id: id });
 }
 
 // ── Route: get-style-guide-crawl-status ─────────────────────────────
@@ -650,7 +624,7 @@ async function handleTriggerStyleGuideCrawl(userId: string) {
 async function handleGetStyleGuideCrawlStatus() {
   const db = serviceClient();
 
-  const request = await readConfig(db, "STYLE_GUIDE_CRAWL_REQUEST");
+  const request = asScan(await current(db, "STYLE_GUIDE_CRAWL"));
 
   const recentRuns = rowOrThrow(
     await db.from("style_guide_crawl_runs").select("*").order("created_at", { ascending: false }).limit(5),
@@ -1503,7 +1477,7 @@ corsServe(async (req: Request) => {
       case "list-users":
         return await handleListUsers();
       case "set-user-apps":
-        return await handleSetUserApps(body, userId);
+        return await handleSetUserApps(req, body, userId);
 
       // ── Agents (from agent-handlers.ts) ──
       case "generate-agent-key":
@@ -1574,10 +1548,12 @@ corsServe(async (req: Request) => {
         return await handleGetCompatAuditPreviewResult();
       case "request-path-test":
         return await handleRequestPathTest(userId);
+      case "get-path-test-result":
+        return await handleGetPathTestResult(body);
       case "request-dir-browse":
         return await handleRequestDirBrowse(body, userId);
       case "get-dir-browse-result":
-        return await handleGetDirBrowseResult();
+        return await handleGetDirBrowseResult(body);
       // Restore from snapshot (popdam3#963) — admin only (not in DAM_USER_ACTIONS)
       case "request-snapshot-versions":
         return await handleRequestSnapshotVersions(body, userId);
@@ -1593,8 +1569,6 @@ corsServe(async (req: Request) => {
       // ── Metadata (from metadata-handlers.ts) ──
       case "reprocess-asset-metadata":
         return await handleReprocessAssetMetadata(body);
-      case "backfill-sku-names":
-        return await handleBackfillSkuNames();
 
       // ── AI tagging (from ai-tagging-handlers.ts) ──
       case "count-untagged-assets":
@@ -1696,7 +1670,11 @@ corsServe(async (req: Request) => {
       case "trigger-hygiene-scan":
         return await handleTriggerHygieneScan(body, userId);
       case "stop-hygiene-scan":
-        return await handleStopHygieneScan(userId);
+        return await handleCancelScanRequest({ kind: "HYGIENE_SCAN" });
+      case "get-scan-request":
+        return await handleGetScanRequest(body);
+      case "cancel-scan-request":
+        return await handleCancelScanRequest(body);
 
       // ── Misc inline ──
       case "run-query":

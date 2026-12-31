@@ -16,9 +16,11 @@ import { isStopping, trackBackgroundWork } from "./shutdown.js";
 import { maybeQueueAutoTagging } from "./auto-tag-new.js";
 import { withDependencyTimeout } from "./bounded-dependency.js";
 import { maybeSuggestCharacters } from "./handlers/character-prefill.js";
-import { maybeFillLateLicensing } from "./handlers/late-licensing.js";
+import { maybeRefreshFileSearchNames } from "./handlers/coldlion-licensing.js";
+import { maybeFillLateLicensing, maybeFollowColdLion } from "./handlers/late-licensing.js";
 import { processPendingPopSGTags } from "./handlers/popsg-tags.js";
 import { maybeMirrorSeaDrive } from "./handlers/seadrive-mirror.js";
+import { maybeRefreshSupersededLabels } from "./handlers/superseded-labels.js";
 import { logger } from "./logger.js";
 import { observePausedMetaResponse, synchronizeMetaReservations } from "./meta-model-api.js";
 import { isTransientInterruption, isValidAutoResumeCursor } from "./operation-retry.js";
@@ -114,6 +116,9 @@ export async function runMaintenance(): Promise<void> {
   if (isStopping()) return;
   maybeSuggestCharacters();
   maybeFillLateLicensing();
+  maybeFollowColdLion();
+  maybeRefreshFileSearchNames();
+  maybeRefreshSupersededLabels();
 }
 
 /**

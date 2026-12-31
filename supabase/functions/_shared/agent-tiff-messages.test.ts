@@ -34,11 +34,11 @@ beforeEach(() => {
     agent_registrations: [{
       id: "agent-1",
       agent_name: "Synthetic",
-      agent_type: "windows-render",
+      agent_type: "bridge",
       agent_key_hash: createHash("sha256").update(KEY).digest("hex"),
       metadata: {},
     }],
-    admin_config: [{ key: "TIFF_SCAN_REQUEST", value: { status: "claimed", request_id: "scan-1" } }],
+    agent_requests: [{ id: "scan-1", kind: "TIFF_SCAN", payload: {}, status: "taken", taken_by: "agent-1", tries: 1 }],
     tiff_optimization_queue: [{ id: "job-1", status: "processing" }, { id: "job-2", status: "completed" }],
   });
 });
@@ -64,7 +64,7 @@ describe("report-tiff-scan", () => {
     expect(await report([{ ...file, unknown_field: 1 }], { progress: { files_found: 1 } })).toEqual({ status: 200, body: { ok: true, inserted: 1 } });
     expect(saved()).toEqual([expect.objectContaining({ ...file, status: "scanned", scan_session_id: "scan-1" })]);
     expect(saved()[0]).not.toHaveProperty("unknown_field");
-    expect(state.db.config("TIFF_SCAN_REQUEST")).toMatchObject({ status: "claimed", files_reported_so_far: 1, progress: { files_found: 1 } });
+    expect(state.db.rows("agent_requests")[0]).toMatchObject({ status: "taken", progress: { files_reported_so_far: 1, progress: { files_found: 1 } } });
   });
 
   it.each([
@@ -79,13 +79,55 @@ describe("report-tiff-scan", () => {
     expect(answer.status).toBeGreaterThanOrEqual(400);
     expect(answer.body).toEqual({ ok: false, error: expect.stringMatching(reason) });
     expect(saved()).toEqual([]);
-    expect(state.db.config("TIFF_SCAN_REQUEST")).toMatchObject({ status: "error", request_id: "scan-1" });
+    expect(state.db.rows("agent_requests")[0]).toMatchObject({ status: "failed", error: expect.stringContaining("could not be saved") });
   });
 
   it("refuses an oversized list and progress that is no object", async () => {
     expect((await report(Array(1001).fill(file))).status).toBe(400);
     expect((await report([file], { progress: "half" })).status).toBe(400);
     expect(saved()).toEqual([]);
+  });
+});
+
+describe("claim-tiff-job", () => {
+  const queue = (...rows: Record<string, unknown>[]) => (state.db.tables.tiff_optimization_queue = rows);
+  const row = (id: string) => state.db.rows("tiff_optimization_queue").find((r) => r.id === id);
+
+  it("hands out compression first, then a queued delete, and says which it is", async () => {
+    const compress = [{ id: "job-1", relative_path: "art/a.tif", mode: "process" }];
+    queue({ id: "job-2", relative_path: "art/b.tif", status: "queued_delete", mode: "test" }, { id: "job-3", status: "completed" });
+    state.db.rpcs.claim_tiff_jobs = () => compress.splice(0);
+    expect((await send("claim-tiff-job", {})).body.jobs).toEqual([expect.objectContaining({ id: "job-1", mode: "process" })]);
+    expect(row("job-2")).toMatchObject({ status: "queued_delete" });
+    expect((await send("claim-tiff-job", {})).body.jobs).toEqual([expect.objectContaining({ id: "job-2", relative_path: "art/b.tif", mode: "delete" })]);
+    expect(row("job-2")).toMatchObject({ status: "processing", claimed_by: "agent-1" });
+    expect(await send("claim-tiff-job", {})).toEqual({ status: 200, body: { ok: true, jobs: [] } });
+  });
+
+  it("gives the Windows agent nothing and changes nothing", async () => {
+    state.db.rows("agent_registrations")[0].agent_type = "windows-render";
+    queue({ id: "job-2", status: "queued_delete" }, { id: "job-4", status: "processing", claimed_by: "agent-1" });
+    expect(await send("claim-tiff-job", { after_start: true })).toEqual({ status: 200, body: { ok: true, jobs: [] } });
+    expect(state.db.writes.filter((w) => w.name !== "agent_registrations")).toEqual([]);
+  });
+
+  it("gives an agent its own unfinished job back first, only when it asks", async () => {
+    queue({ id: "mine", status: "processing", claimed_by: "agent-1" }, { id: "other", status: "processing", claimed_by: "agent-2" });
+    expect((await send("claim-tiff-job", {})).body).toEqual({ ok: true, jobs: [] });
+    const reply = (await send("claim-tiff-job", { after_start: true })).body;
+    expect(reply).toMatchObject({ interrupted: true, jobs: [{ id: "mine" }] });
+    expect(reply.jobs).toHaveLength(1);
+    await send("complete-tiff-job", { job_id: "mine", success: false, error: "The agent restarted" });
+    expect(row("mine")).toMatchObject({ status: "failed", error_message: "The agent restarted" });
+    expect((await send("claim-tiff-job", { after_start: true })).body).toEqual({ ok: true, jobs: [] });
+    expect(row("other")).toMatchObject({ status: "processing" });
+  });
+
+  it.each([["select"], ["update"]] as const)("reports a failed %s", async (op) => {
+    queue({ id: "job-2", status: "queued_delete" });
+    state.db.fail(op, "tiff_optimization_queue");
+    expect((await send("claim-tiff-job", {})).status).toBe(500);
+    expect(row("job-2")).toMatchObject({ status: "queued_delete" });
   });
 });
 
@@ -105,6 +147,14 @@ describe("complete-tiff-job", () => {
     expect(answer).toEqual({ status: 200, body: { ok: true } });
     expect(job()).toMatchObject({ status: "completed", error_message: null, ...result });
     expect(job()).not.toHaveProperty("mtime_restored");
+  });
+
+  it("ends a delete as completed, with the reason when the original was kept", async () => {
+    await send("complete-tiff-job", { job_id: "job-1", mode: "delete", success: false, error: "Original kept: it differs" });
+    expect(job()).toMatchObject({ status: "completed", error_message: "Original kept: it differs" });
+    expect(job()).not.toHaveProperty("original_deleted");
+    await send("complete-tiff-job", { job_id: "job-1", mode: "delete", success: true, original_deleted: true });
+    expect(job()).toMatchObject({ status: "completed", error_message: null, original_deleted: true });
   });
 
   it("stores a failed job that carries only an error", async () => {

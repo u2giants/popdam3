@@ -27,7 +27,7 @@ A normal answer is `{ "ok": true, ... }`. A refusal has an HTTP error status and
 
 - `verify_jwt = false`: agents have no user login.
 - The caller sends its key in the `x-agent-key` header. The server compares the SHA-256 hash with the stored one, and takes the agent's identity and type from that record, never from the body.
-- The table's "Sign-in" column shows the exceptions: pairing uses a one-time code, `notify-build` the `x-deploy-key` header, and `get-latest-build` is public.
+- The table's "Sign-in" column shows the exceptions: pairing uses a one-time code and `get-latest-build` is public.
 - Used only by the bridge agent and the Windows agent.
 
 ### admin-api
@@ -49,11 +49,9 @@ This table is made from `agent-contract.ts`. Change that file, then run the test
 |---|---|---|---|
 | `register` | both | agent key | Refresh the agent's own record at start |
 | `pair` | both | none | Exchange a one-time pairing code for a permanent key |
-| `bootstrap` | no known caller | none | Old name of `pair` |
 | `heartbeat` | both | agent key | Report health; receive settings and commands |
 | `report-update-status` | both | agent key | Report how a self-update went |
 | `get-latest-build` | windows | none | Ask for the newest agent build |
-| `notify-build` | no known caller | deploy key | Record a new agent build |
 | `check-changed` | bridge | agent key | Ask which scanned files are new, changed or need a picture |
 | `ingest` | bridge | agent key | Add, update or move one file |
 | `retire-stale-asset` | bridge | agent key | Hide a duplicate record whose file is gone |
@@ -77,8 +75,8 @@ This table is made from `agent-contract.ts`. Change that file, then run the test
 | `complete-sibling-scan` | bridge | agent key | Answer that request |
 | `claim-tiff-scan` | windows | agent key | Take a requested TIFF scan |
 | `report-tiff-scan` | windows | agent key | Report TIFF files found, progress and the end |
-| `claim-tiff-job` | windows | agent key | Take a TIFF compression job |
-| `complete-tiff-job` | windows | agent key | Report a TIFF compression job's result |
+| `claim-tiff-job` | bridge | agent key | Take a job to compress a TIFF or remove its kept original |
+| `complete-tiff-job` | bridge | agent key | Report that job's result |
 | `claim-tiff-reinspect` | windows | agent key | Take compressed TIFF files whose dates must be read again |
 | `complete-tiff-reinspect` | windows | agent key | Report those dates |
 | `claim-hygiene-scan` | windows | agent key | Take a requested check of `.ai` files |
@@ -105,8 +103,6 @@ This table is made from `agent-contract.ts`. Change that file, then run the test
 | `report-checkin-verification` | bridge | agent key | Report whether the file arrived |
 | `claim-factory-approval-forms` | windows | agent key, `windows-render` only | Take factory approval forms to read |
 | `complete-factory-approval-form` | windows | agent key, `windows-render` only | Report what a form says |
-| `get-scan-roots` | no known caller | agent key | Read the scan folders in the agent's record |
-| `trigger-scan` | no known caller | agent key | Ask for a scan |
 <!-- agent-messages:end -->
 
 ## 4) Rules for agent messages
@@ -141,11 +137,17 @@ When a method finds two or more records, it proves nothing and the next one is t
 
 ---
 
+check-changed loads hidden records (is_deleted true) alongside live ones. An unchanged hidden file (matching file_size and at most 1 ms mtime drift) whose latest asset_path_history entry does not trigger revival via revivalSeenAt is left off changed, needs_thumbnail, existing_content_identities, existing_thumbnails, and old_sheets. Changed hidden files and unconsumed revivable retirements (retired-missing-from-nas or retired-stale-duplicate) are still sent (#2405).
+
+Evidence: supabase/functions/_shared/agent-api-check-changed-hidden.test.ts
+
+<!-- kb-decision {"id":"popdam3.check-changed-hidden-files-unchanged-non-revivable-hidden-files-skipped-by-check-changed","kind":"incident","scope":"check-changed-hidden-files","authority":"application","date":"2026-12-25","status":"settled","source":"docs/API_CONTRACTS.md#4-rules-for-agent-messages","terms":["check-changed","hidden files","is_deleted","revivalSeenAt","isRevivableRetirement"],"bindings":[],"includes":["check-changed loads hidden records (is_deleted true) alongside live ones. An unchanged hidden file (matching file_size and at most 1 ms mtime drift) whose latest asset_path_history entry does not trigger revival via revivalSeenAt is left off changed, needs_thumbnail, existing_content_identities, existing_thumbnails, and old_sheets. Changed hidden files and unconsumed revivable retirements (retired-missing-from-nas or retired-stale-duplicate) are still sent (#2405)."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ## 5) Admin messages
 
 `admin-api` also takes one `POST` with an `action`. [ADMIN_OPERATIONS.md](ADMIN_OPERATIONS.md) describes many of them; the full list is the `switch` in `supabase/functions/admin-api/index.ts`, and no test compares the two.
 
-`request-dir-browse` takes an optional `path` (empty: the scan folders) and answers `request_id`. An agent gets the request at its next check-in as `browse_dir`. Ask `get-dir-browse-result` until its `result.request_id` is yours; it answers null or the newest result.
+`request-dir-browse` takes an optional `path` (empty: the scan folders) and answers `request_id`. An agent gets the request at its next check-in as `browse_dir`. Ask `get-dir-browse-result` with that `request_id` until its `result` is not null. Requests wait their turn, and each keeps its own answer.
 
 ---
 

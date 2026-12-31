@@ -35,7 +35,8 @@ A run goes through these steps, in this order. The key in brackets is the stage 
 ### Step 1: Assign to groups (`rebuild_assets`)
 Calls the `rebuild_style_groups_batch` PostgreSQL function in batches (default 100 files). It:
 - Finds the SKU in each file's `relative_path` with `style_group_key_for_sku()`: the first folder that is purely alphanumeric, at least 7 characters long, and has at least one letter and one digit.
-- Inserts a `style_groups` row for a new SKU, or updates the existing row for that SKU (`ON CONFLICT (sku) DO UPDATE`). A value that is blank on the file never clears one on the group. Both rebuilds exclude copied mockups named for another style when choosing metadata for an existing group (shared-db #8214). For a new group, a rebuild prefers a matching file but can use a copied mockup if the batch contains only copies for that SKU. During ingestion, a copied mockup arriving first creates the group with only the folder SKU and path (`isStrayFile`, #680).
+- Inserts a `style_groups` row for a new SKU, or updates the existing row for that SKU (`ON CONFLICT (sku) DO UPDATE`). A value that is blank on the file never clears one on the group. Both rebuilds exclude copied mockups named for another style when choosing metadata for an existing group (shared-db #8214). For a new group, a rebuild prefers a matching file but can use a copied mockup if there are only copies for that SKU. During ingestion, a copied mockup arriving first creates the group with only the folder SKU and path (`isStrayFile`, #680).
+- Judges each group from all of its live files, not only those in the batch, so every batch size gives the same answer (popcre/shared-db#8411). When the files disagree, ColdLion decides Licensor with Property, and division. Every other detail, and a division ColdLion does not decide, stays what the group shows now while a file still has it, else comes from the first file; Licensor and Property come from the last file. MG01, MG02 and MG03 do not follow ColdLion, because its codes were rebuilt in May 2025 and older items keep their old meaning; for the same code, a name never gives way to a blank or a bare code. ColdLion's size code is a placeholder and is not used. For an item in the setting `FILES_FOLLOW_COLDLION` → `leave_alone`, ColdLion does not decide the part named there (`division`, `licensing`). It also does not decide licensing while the newest submissions all name one other Property.
 - Sets `assets.style_group_id` where it differs, and clears it for a file whose path no longer contains a SKU.
 
 ### Step 2: Compute counts (`finalize_stats`, sub-stage `counts`)
@@ -44,7 +45,7 @@ Calls `reconcile_style_group_stats_batch` for 100 groups at a time. Updates `ass
 ### Step 3: Select covers (`finalize_stats`, sub-stage `primaries`)
 Calls the same function for 25 groups at a time. Chooses each group's `primary_asset_id` (see Primary Asset Selection below). A cover a user picked by hand (`set_style_group_cover`) is stored in the same column with no marker, so this step replaces it.
 
-Steps 2 and 3 also run on their own as the `reconcile-style-group-stats` operation. Each call has `SET statement_timeout = '120s'`.
+Steps 2 and 3 also run on their own as the `reconcile-style-group-stats` operation. Both jobs report how many groups each step has handled; a page repeated after an interruption is counted once. The rebuild's closing message separates created from refreshed groups: `rebuild_style_groups_batch` returns them as one number (`groups_created`), so the worker counts the new ones by `created_at`. Each call has `SET statement_timeout = '120s'`.
 
 ### Step 4: Remove empty groups (`delete_groups`)
 Deletes only groups whose `asset_count` is 0 and that a second check of the live files (`findEmptyGroupIds`) confirms are empty.
@@ -158,7 +159,7 @@ The `trg_sync_cover_description_to_style_group` trigger fires when `assets.cover
 | `property_code` | `text NULL` | Property short code |
 | `property_name` | `text NULL` | Property display name |
 | `product_category` | `text NULL` | Top-level product category |
-| `division_code` | `text NULL` | Division code (from ERP) |
+| `division_code` | `text NULL` | Division code (from ERP). Blank when ColdLion does not have the item; never guessed |
 | `division_name` | `text NULL` | Division display name |
 | `mg01_code` through `mg06_code` | `text NULL` | Merchandise group codes (6 tiers) |
 | `mg01_name` through `mg06_name` | `text NULL` | Merchandise group names (6 tiers) |

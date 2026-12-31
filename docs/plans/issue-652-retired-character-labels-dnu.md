@@ -26,7 +26,7 @@ Written 2026-11-04 by Claude (plan only; no implementation started).
 
 ## 1. The ultimate goal
 
-When the AI tags artwork with characters, it must only ever pick from the licensor's current, usable character list. Labels the licensor has retired — rows named like "Venom - DO NOT USE", "DNU - Disney Lorcana", "(DNU) Batman Forever Logo", "Cars - Planes (Discontinued Do Not Use)" — must never be shown to the model or accepted from it, because a tag like that on an asset would tell the team the art uses a character the licensor says may not be used. Today the spelled-out phrase is blocked but the licensors' `DNU` abbreviation (19 live rows) is not.
+When the AI tags artwork with characters, it must only ever pick from the licensor's current, usable character list. Labels the licensor has retired — rows named like "MV/VN - DO NOT USE", "property a2ba131d-d3d3-469c-a039-f9bb9df1d0d1", "(DNU) WB/BM Forever Logo", "Cars - Planes (Discontinued Do Not Use)" — must never be shown to the model or accepted from it, because a tag like that on an asset would tell the team the art uses a character the licensor says may not be used. Today the spelled-out phrase is blocked but the licensors' `DNU` abbreviation (19 live rows) is not.
 
 **If a step conflicts with this goal, the goal wins — stop and flag it.**
 
@@ -39,7 +39,7 @@ PopDAM (`u2giants/popdam3`) manages licensed consumer-product artwork. The Railw
 Advisory review (StepFun) of merged PR #651 (`190db3a2`, one-line regex filter) raised on #652:
 
 1. **No test** covers the new filter (`character-scope.test.ts`, `character-reference-validation.test.ts` untouched). Still true on `main` — no test mentions "Do Not Use"/"DNU"/"logo" (grep of both files, 2026-11-04).
-2. **Regex misses the canonical `DNU` marker.** shared-db's resolver treats `[['dnu','start'], ['do not use','start']]` as `DO_NOT_USE_LABEL` (`shared-db/tools/resolve-character-identity.mjs:129`, `classifyNonCharacterLabel` `:140`). Still true: the current worker filter is `/do not use|\blogo\b|no character likeness/i` (`apps/worker/src/handlers/ai-tagging-shared.ts:371`). Live production counts (read-only, 2026-11-04): **79** `core.character` names contain "do not use", **19** carry a `DNU` token (e.g. "DNU - Disney Lorcana", "DNU - 1602 Spider-Man ( Marvel Games ) - DNU", "(DNU) Batman Forever (1995)  Logo", "DNU Ben Mears as portrayed by Lewis Pullman"), **1** says "Discontinued" (also contains "Do Not Use"), and only **1** row is non-`active` — so the `status` filter added later does not catch retirement; the name is the only signal.
+2. **Regex misses the canonical `DNU` marker.** shared-db's resolver treats `[['dnu','start'], ['do not use','start']]` as `DO_NOT_USE_LABEL` (`shared-db/tools/resolve-character-identity.mjs:129`, `classifyNonCharacterLabel` `:140`). Still true: the current worker filter is `/do not use|\blogo\b|no character likeness/i` (`apps/worker/src/handlers/ai-tagging-shared.ts:371`). Live production counts (read-only, 2026-11-04): **79** `core.character` names contain "do not use", **19** carry a `DNU` token (e.g. "property a2ba131d-d3d3-469c-a039-f9bb9df1d0d1", "DNU - 1602 MV/SP ( MV/GM ) - DNU", "(DNU) WB/BM Forever (1995)  Logo", "DNU Ben Mears as portrayed by Lewis Pullman"), **1** says "Discontinued" (also contains "Do Not Use"), and only **1** row is non-`active` — so the `status` filter added later does not catch retirement; the name is the only signal.
 3. **Non-blocking:** no `docs/idiosyncrasies.md` entry records the rule.
 
 Fixer bot deferred (source PR closed).
@@ -58,7 +58,7 @@ In: widen the name filter to the canonical markers; express it once as an export
 
 - `apps/worker/src/handlers/ai-tagging-shared.ts`
   - Property links `:343-352`, co-occurrence edges `:354-364` (`select("character:character_id(id, name, status)")`), licensor fallback `:365-368` (`select("id, name, status")`, `LICENSOR_CHARACTER_LIST_LIMIT`).
-  - **`:370-371`**: the filter — comment "Licensor-retired labels ("Venom - Do Not Use") and logos must never be offered as characters." then `characters = [...new Map(characters.filter(c => !["archived","deleted"].includes(c.status ?? "") && !/do not use|\blogo\b|no character likeness/i.test(c.name)).map(c => [c.id, c])).values()].sort(...)`.
+  - **`:370-371`**: the filter — comment "Licensor-retired labels ("MV/VN - Do Not Use") and logos must never be offered as characters." then `characters = [...new Map(characters.filter(c => !["archived","deleted"].includes(c.status ?? "") && !/do not use|\blogo\b|no character likeness/i.test(c.name)).map(c => [c.id, c])).values()].sort(...)`.
   - Binding `:373-377` (`normalizeCharacterIds` → `onCharacterCatalog(ids)`), prompt context `:378+`. Filter runs before both consumers (good; reviewer confirmed no divergence window).
 - History on this file: `190db3a2` (#651 regex), `e89e3769` (#653 edges), `8b25bef8`/`338850e0`/`4f43af49` (#680 owner rules, status filter, scan junk).
 - Tests (`node --test` via `npm test --prefix apps/worker`, `apps/worker/package.json:9`):
@@ -96,7 +96,7 @@ In: widen the name filter to the canonical markers; express it once as an export
 
 **Step 2 — tests.**
 - `apps/worker/src/handlers/character-scope.test.ts`, new cases using the existing `catalogClient`/`offered` helpers:
-  - `test("licensor-retired labels are never offered, in any marker form", …)`: links = `[{id: uuid(1), name: "Venom"}, {id: uuid(2), name: "Venom - DO NOT USE"}, {id: uuid(3), name: "DNU - Disney Lorcana"}, {id: uuid(4), name: "(DNU) Batman Forever (1995)  Logo"}, {id: uuid(5), name: "Cars - Planes (Discontinued Do Not Use)"}, {id: uuid(6), name: "DNU Ben Mears as portrayed by Lewis Pullman"}]` → offered ids `== [uuid(1)]`.
+  - `test("licensor-retired labels are never offered, in any marker form", …)`: links = `[{id: uuid(1), name: "MV/VN"}, {id: uuid(2), name: "MV/VN - DO NOT USE"}, {id: uuid(3), name: "property a2ba131d-d3d3-469c-a039-f9bb9df1d0d1"}, {id: uuid(4), name: "(DNU) WB/BM Forever (1995)  Logo"}, {id: uuid(5), name: "Cars - Planes (Discontinued Do Not Use)"}, {id: uuid(6), name: "DNU Ben Mears as portrayed by Lewis Pullman"}]` → offered ids `== [uuid(1)]`.
   - `test("a retired label in the licensor fallback and in co-occurrence edges is dropped too", …)`: put a DNU row in `licensorChars` and one in `edges`; assert only the clean sibling ids are offered.
   - `test("isRetiredCharacterLabel matches the canonical markers only", …)`: table of names → boolean: `"DNU-Old Art"` true, `"Skyward Falls - DNU Old Art"` true, `"Do Not Use"` true, `"Discontinued line"` true, `"Donut Man"` false, `"Dnumber"` false, `null` false, `""` false.
 - `apps/worker/src/handlers/character-reference-validation.test.ts`: extend the prompt-capturing case at `:30` (or add `test("a retired label never reaches the prompt text or the schema binding", …)`) asserting the captured prompt does not contain `"DO NOT USE"` / `"DNU"` while the sibling name is present, and the bound ids exclude the retired id.
@@ -106,8 +106,8 @@ Adversarial cases (external input = licensor-scraped names):
 
 | Input name | Hostile case | Test |
 |---|---|---|
-| `"Venom - DO NOT USE"` | spelled-out marker, uppercase | retired labels never offered |
-| `"DNU - Disney Lorcana"` | abbreviation at start | retired labels never offered |
+| `"MV/VN - DO NOT USE"` | spelled-out marker, uppercase | retired labels never offered |
+| `"property a2ba131d-d3d3-469c-a039-f9bb9df1d0d1"` | abbreviation at start | retired labels never offered |
 | `"(DNU) …Logo"` | abbreviation inside parentheses | retired labels never offered |
 | `"… - DNU"` | abbreviation at end | isRetiredCharacterLabel table |
 | `"Donut Man"`, `"Dnumber"` | false positive on substring | isRetiredCharacterLabel table |
@@ -129,7 +129,7 @@ Adversarial cases (external input = licensor-scraped names):
 
 - Feature branch + PR; AI merges; never push to `main`. Railway deploys the worker automatically on `main`.
 - No DB changes here; a retirement flag belongs to `popcre/shared-db` claim-first (`shared-db-change` skill). Never edit the vendored `shared-db/` mirror.
-- Licensor/property/character master data comes from scrapes; never hand-edit rows or ask Albert which characters are retired (memory: "Licensing from scrapes"). DC and Harry Potter are Warner properties, never licensors (ruling 2026-11-01) — irrelevant to the filter but relevant if you pick a DC asset for proof.
+- Licensor/property/character master data comes from scrapes; never hand-edit rows or ask Albert which characters are retired (memory: "Licensing from scrapes"). DC and WB/HP are Warner properties, never licensors (ruling 2026-11-01) — irrelevant to the filter but relevant if you pick a DC asset for proof.
 - Worker tests use `node:test` with fake Supabase clients — no network. `SUPABASE_URL`/`SUPABASE_SERVICE_ROLE_KEY` dummies are set by the npm script.
 - Keep the filter before `onCharacterCatalog` (reviewer's noted regression risk).
 - Prose changes to `docs/*.md` pass the prose-merge gate (`docs/idiosyncrasies.md:290`).

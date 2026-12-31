@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type LicensingMaps, resolveAuthoritativeLicensing } from "./licensing-resolution.ts";
+import { type LicensingMaps, loadAuthoritativeLicensingMaps, resolveAuthoritativeLicensing } from "./licensing-resolution.ts";
 
 const parsed = (sku: string) => ({ sku, division_code: "CW001" }) as never;
 const maps = (erp: { licensor_code: string | null; property_code: string | null }): LicensingMaps => ({
@@ -80,10 +80,12 @@ describe("resolveAuthoritativeLicensing", () => {
       property_code: "XM",
       property_name: "X-Men Classic",
     };
+    const marvelProperty = { id: "xmen", licensor_id: "marvel", code: "XM", name: "X-Men Classic" };
     const kept = { is_licensed: true, licensor_id: "marvel", property_id: "xmen", property_name: "X-Men Classic", unresolved_property: false };
 
     it("keeps a product corrected to the licensor code's licensor", async () => {
-      const r = await resolveAuthoritativeLicensing(fakeDb({ style_groups: [marvelProduct] }), true, parsed("SKU1"), conflictMaps());
+      const db = fakeDb({ style_groups: [marvelProduct], property: [marvelProperty] });
+      const r = await resolveAuthoritativeLicensing(db, true, parsed("SKU1"), conflictMaps());
       expect(r).toMatchObject(kept);
     });
 
@@ -92,7 +94,7 @@ describe("resolveAuthoritativeLicensing", () => {
         style_groups: [marvelProduct],
         plm_item_list: [{ style_number: "SKU1", ...erp }],
         licensor: [{ id: "marvel", code: "MV", name: "MARVEL" }, { id: "disney", code: "DY", name: "DISNEY" }],
-        property: [{ id: "dplus", licensor_id: "disney", code: "DYP", name: "Disney Plus" }],
+        property: [marvelProperty, { id: "dplus", licensor_id: "disney", code: "DYP", name: "Disney Plus" }],
       });
       expect(await resolveAuthoritativeLicensing(db, true, parsed("SKU1"))).toMatchObject(kept);
     });
@@ -121,5 +123,39 @@ describe("resolveAuthoritativeLicensing", () => {
       await expect(resolveAuthoritativeLicensing(fakeDb({}, { message: "down" }), true, parsed("SKU1"), conflictMaps()))
         .rejects.toThrow("Product licensing lookup failed: down");
     });
+  });
+});
+
+describe("ColdLion items that are not current", () => {
+  const row = (division_code: string, is_current: boolean) => ({
+    style_number: "SKU1",
+    division_code,
+    licensor_code: "MV",
+    property_code: "SP",
+    mg05_code: null,
+    is_current,
+  });
+  const load = (items: unknown[]) => {
+    const from = (table: string) => {
+      const query = {
+        select: () => query,
+        eq: () => query,
+        in: () => query,
+        then: (done: (result: unknown) => unknown) => Promise.resolve({ data: table === "plm_item_list" ? items : [], error: null }).then(done),
+      };
+      return query;
+    };
+    return loadAuthoritativeLicensingMaps({ schema: () => ({ from }) } as never, ["SKU1"]);
+  };
+
+  it("gives the current row when the item is listed twice", async () => {
+    const maps = await load([row("CW001", false), row("SP001", true)]);
+    expect([...maps.erpByStyleAndDivision.keys()]).toEqual(["SP001|SKU1"]);
+    expect(maps.erpByStyle.get("SKU1")).toMatchObject({ division_code: "SP001" });
+  });
+
+  it("keeps the only row there is, so a re-scan does not blank the file", async () => {
+    const maps = await load([row("CW001", false)]);
+    expect(maps.erpByStyle.get("SKU1")).toMatchObject({ division_code: "CW001" });
   });
 });

@@ -18,18 +18,18 @@ import { maintenancePausesClaims, maintenanceBlocksConsumedUpdate } from "./main
 
 import { config } from "./config";
 import { logger } from "./common/logger.js";
+import { backgroundCallback } from "./background-callback";
 import * as api from "./api-client";
 import {
   existsSync, renameSync, unlinkSync, mkdirSync,
-  rmSync, createWriteStream, statSync,
+  rmSync, statSync,
 } from "node:fs";
 import { writeFile, readFile, mkdir } from "node:fs/promises";
-import { pipeline } from "node:stream/promises";
-import { Readable } from "node:stream";
 import { createHash } from "node:crypto";
 import { execSync, spawn } from "node:child_process";
 import path from "node:path";
 import { assertTrustedDownloadUrl, assertTrustedFinalUrl, normalizeChecksum } from "./update-guard";
+import { downloadToFile } from "./download";
 import { releaseNeedsInstaller } from "./runtime-id";
 
 // ── Types ──────────────────────────────────────────────────────
@@ -85,12 +85,13 @@ export function initUpdater(opts: {
   agentId: string;
 }) {
   activeJobsRef = opts.getActiveJobs;
+  const check = backgroundCallback("Agent update check", () => checkForUpdate(opts.agentId));
 
   // Initial check after 30s (let agent settle first)
-  setTimeout(() => checkForUpdate(opts.agentId), 30_000);
+  setTimeout(check, 30_000);
 
   // Periodic check every 10 minutes
-  checkTimer = setInterval(() => checkForUpdate(opts.agentId), CHECK_INTERVAL_MS);
+  checkTimer = setInterval(check, CHECK_INTERVAL_MS);
 
   logger.info("Self-updater initialized", { checkIntervalMinutes: 10 });
 }
@@ -260,7 +261,7 @@ async function performUpdateCheck(agentId: string, forceApply: boolean, bypassId
       logger.info("Deferring update — render jobs active", {
         activeJobs: activeJobsRef(),
       });
-      setTimeout(() => checkForUpdate(agentId, forceApply), 30_000);
+      setTimeout(backgroundCallback("Agent update retry", () => checkForUpdate(agentId, forceApply)), 30_000);
       return;
     }
     if (bypassIdleCheck && activeJobsRef() > 0) {
@@ -319,15 +320,7 @@ async function applyUpdate(info: UpdateInfo, agentId: string): Promise<void> {
 
     // 1. Download dist.zip
     logger.info("Downloading update...", { url: info.download_url });
-    const res = await fetch(info.download_url);
-    if (!res.ok || !res.body) {
-      throw new Error(`Download failed: ${res.status} ${res.statusText}`);
-    }
-    if (res.url) assertTrustedFinalUrl(res.url);
-
-    const ws = createWriteStream(zipPath);
-    const nodeStream = Readable.fromWeb(res.body as import("stream/web").ReadableStream);
-    await pipeline(nodeStream, ws);
+    await downloadToFile(info.download_url, zipPath, assertTrustedFinalUrl);
 
     const zipSize = statSync(zipPath).size;
     logger.info("Download complete", { size: `${(zipSize / 1024).toFixed(0)} KB` });

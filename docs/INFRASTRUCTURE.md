@@ -88,6 +88,16 @@ are saved before the worker yields. A replacement Railway process reconnects to
 that ID instead of submitting the page again. The check cadence is at least 10
 seconds; OpenRouter retains batch inputs and outputs for 30 days.
 
+### Importing shared files in the worker
+
+Railway builds the worker from `apps/worker` alone. The Dockerfile puts the files of `apps/worker/vendor` at `/supabase/functions/_shared/` in the image, and nothing at `vendor/`.
+
+- Import a shared file by its place in the repository: `../../../supabase/functions/_shared/<file>.js` from `src/`, one more `../` from `src/handlers/`. Never import `../vendor/<file>.js`: it works in the repository but not in the image.
+- For a new shared file, add its `.js` and `.d.ts` copies to `vendor/`, both `COPY` lines to the Dockerfile, and its original to the paths of `worker-start-check.yml`.
+- Tests are built with the worker, so a test must not import a file from outside `apps/worker` either, except a shared file as above. Read such a file when the test runs.
+
+[`worker-start-check.yml`](../.github/workflows/worker-start-check.yml) fails when a version breaks this.
+
 ### Railway Environment Variables
 
 The worker reads service credentials from Railway. For OpenRouter and Google AI,
@@ -149,7 +159,7 @@ select cron.schedule(
 );
 ```
 
-The function's source is gone; the live copy is a no-op. See [idiosyncrasies.md](idiosyncrasies.md#three-edge-functions-were-removed-ai-tag-bulk-job-runner-erp-sync).
+The function no longer exists: its source and its live copy are both removed. See [idiosyncrasies.md](idiosyncrasies.md#three-edge-functions-were-removed-ai-tag-bulk-job-runner-erp-sync).
 
 ### Vault Secret Setup
 
@@ -209,7 +219,7 @@ All run on Supabase Edge Runtime (Deno). The complete list is in [architecture.m
 - `tag-propagation-handlers.ts` — group metadata refresh, including the old `bulk-propagate-group-tags` and `sync-group-tags` names
 - `erp-handlers.ts` — apply-erp-enrichment
 - `erp-browse-handlers.ts` — erp-enrichment-stats, erp-review-queue, erp-review-action, erp-items-browse
-- `metadata-handlers.ts` — reprocess-asset-metadata, backfill-sku-names
+- `metadata-handlers.ts` — reprocess-asset-metadata
 - `purge-handlers.ts` — purge-old-assets
 - `install-bundle-handler.ts` — generate-install-bundle
 - `tiff-handlers.ts` — TIFF scan and optimization
@@ -231,7 +241,7 @@ See `docs/ADMIN_OPERATIONS.md` for the complete route reference.
 
 **Key routes:**
 - `POST /agent/register` — first-time registration with raw key
-- `POST /agent/bootstrap` — pairing-code based first-time registration
+- `POST /agent/pair` — pairing-code based first-time registration
 - `POST /agent/heartbeat` — liveness signal + counter update. Returns full config payload including scanning roots, resource limits, DigitalOcean Spaces settings and credentials, scan commands, and update requests.
 - `POST /agent/ingest` — ingest or update a single asset (idempotent)
 - `POST /agent/scan-progress` — report scan session progress
@@ -243,7 +253,7 @@ See `docs/ADMIN_OPERATIONS.md` for the complete route reference.
 
 ### 3 to 5. Removed: `ai-tag`, `bulk-job-runner`, `erp-sync`
 
-See [idiosyncrasies.md](idiosyncrasies.md#three-edge-functions-were-removed-ai-tag-bulk-job-runner-erp-sync) for dates and live state.
+See [idiosyncrasies.md](idiosyncrasies.md#three-edge-functions-were-removed-ai-tag-bulk-job-runner-erp-sync) for dates. None is deployed.
 
 `erp-sync` was retired by owner ruling: ColdLion (`plm.item`) is the canonical item master. Its last successful run was May 21, 2026. `erp_items_current` and `erp_items_raw` still exist as frozen tables in the shared database. Dropping them is a shared-db decision, tracked there.
 

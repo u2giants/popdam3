@@ -36,6 +36,13 @@ PostgreSQL with extensions `pg_cron`, `pg_net`, `pg_trgm`, `pgcrypto`, `pgsodium
 
 The Deno edge functions are listed in the Key Edge Functions section. Functions that require CORS preflight have `verify_jwt = false` in `supabase/config.toml`; JWT verification is done inside the function body. Shared code lives in `supabase/functions/_shared/`.
 
+**Database names are checked against the real database (#2109).** The website, the worker and the server functions all create their client with the generated `Database` type: `src/lib/external-supabase.ts`, `apps/worker/src/supabase.ts` and `supabase/functions/_shared/service-client.ts`. A function that takes a client as a parameter uses `TypedClient` (`_shared/typed-client.ts`) or `DB` (worker), never `any`. Give a row that is built in steps its table's type, for example `Database["public"]["Tables"]["assets"]["Update"]`.
+
+- **The type check refuses** a wrong table, a wrong column in `select` or `update`, and a wrong name or missing required argument of a database function. It stops the website and worker builds. For the server functions it runs as the advisory `deno-check`: a red check does not stop the merge or the release, so read it before you merge.
+- **`node scripts/check-db-columns.mjs` compares the names the client's own types let through:** columns in filters, `order`, `or`, `onConflict` and `insert`, optional arguments of database functions, and calls on an untyped client. CI runs it as an advisory step of `lint-test-build`, which only shows its result in the log.
+- **Nothing checks** a name put together while the program runs (such as `` `${field}_name` `` or a row typed `Record<string, unknown>`), names inside a `Json` value, SQL text, and a file marked `db-columns-ok:` (today only the filters of `_shared/style-group-assignment.ts`). Test those by hand after a rename.
+- The website and the server functions are compared with `types.ts`, which every `deploy-supabase.yml` run writes. The worker uses its own copy, `apps/worker/src/database.types.ts`, which `npm run types:refresh` in `apps/worker` updates. `ci.yml` compares the worker with the newest description and shows when that is needed.
+
 A supabase-js call never throws, it returns data and error. Wrap a call whose result chooses an outcome in rowOrThrow, okOrThrow or countOrThrow from supabase/functions/_shared/db-result.ts (the worker has its own copy), or write a comment that says why the error may be ignored. scripts/check-dropped-db-errors.mjs lists the calls that do neither. Send at most 100 ids in one filter, because a request address over 8 KB is refused.
 
 Evidence: supabase/functions/_shared/db-result.ts
@@ -44,15 +51,13 @@ Evidence: supabase/functions/_shared/db-result.ts
 
 ### Bridge Agent
 
-Located in `apps/bridge-agent/`. A TypeScript/Node.js process packaged as a Docker image (`ghcr.io/u2giants/popdam-bridge`, tag `:stable` for production). Runs in Docker on the Synology NAS via a reference compose file in `deploy/synology/`.
+Located in `apps/bridge-agent/`. A TypeScript/Node.js process packaged as a Docker image (`ghcr.io/u2giants/popdam-bridge`, tag `:stable` for production). Runs in Docker on the Synology NAS via a reference compose file in `deploy/synology/`. A second small container, `apps/bridge-updater/`, does the bridge's updates, so that the program that opens design files has no access to Docker (#2039).
 
 **What it does:** registers with `agent-api` using a one-time pairing code, then enters a continuous loop. Receives commands via Supabase Realtime (instant) or heartbeat polling (fallback every 30 s). On a scan command: validates roots → walks the NAS filesystem → computes quick hash (first 64 KB + last 64 KB + file size) → generates thumbnails using MuPDF and Sharp → uploads thumbnails to DigitalOcean Spaces → calls `agent-api` to ingest metadata into Supabase. Also handles PDF text sampling, AI sentinel file detection, PopSG style guide crawls, and self-update.
 
 **Communication:** outbound HTTPS only. The cloud never initiates connections to the NAS. Commands are delivered via the heartbeat response payload or Supabase Realtime channel.
 
-**Multi-tenant support:** `tenant-supervisor.ts` spawns one child process per tenant when the `TENANTS` env var is set. In the standard single-tenant install this is unused.
-
-**Key env vars:** `SUPABASE_URL`, `AGENT_KEY`, `SUPABASE_ANON_KEY` (for Realtime), `NAS_CONTAINER_MOUNT_ROOT`, `SCAN_ROOTS`, `DO_SPACES_*`, `POPDAM_CONTAINER_NAME`.
+**Key env vars:** `SUPABASE_URL`, `AGENT_KEY`, `SUPABASE_ANON_KEY` (for Realtime), `NAS_CONTAINER_MOUNT_ROOT`, `SCAN_ROOTS`, `DO_SPACES_*`, `POPDAM_UPDATER_DIR`.
 
 ### Worker
 
@@ -76,8 +81,8 @@ Located in `apps/popdam-helper/`. An Electron desktop application (built with el
 
 ### 1. Asset Ingestion
 
-1. Admin triggers a scan from the web UI (Settings → Agents) or the bridge agent receives a `SCAN_REQUEST` from `admin_config`.
-2. `admin-api` writes the command; the bridge agent picks it up on the next heartbeat or via Supabase Realtime.
+1. Admin triggers a scan from the web UI (Settings → Agents) or the bridge agent starts one by itself on its schedule.
+2. `admin-api` adds a `SCAN` request to `agent_requests`; the bridge agent takes it at its next heartbeat. The `SCAN_REQUEST` settings row only wakes the bridge through Supabase Realtime.
 3. Bridge agent walks the NAS filesystem, collects the scan candidates, and calls `check-changed` across the scan before ingesting files. Unchanged rows seed a per-scan `(quick_hash, filename)` identity set; new/changed files are hashed (first/last 64 KB + size). If the same identity is seen more than once in a scan, later copies bypass hash move detection and settle as path-specific asset rows.
 4. For new/changed files, the bridge agent generates a thumbnail (MuPDF for PDF, Sharp for images, queues to Windows Agent for `.ai`), uploads it to DigitalOcean Spaces bucket `popdam` (CDN: `cdn.designflow.app`), and records the `thumbnail_url`.
 5. Bridge agent calls `POST /agent/ingest` on `agent-api` for each processed file, bounded by the agent's thumbnail/ingest concurrency. `agent-api` upserts rows into `assets`, setting `relative_path` (canonical POSIX, no leading slash), `quick_hash`, `modified_at` (filesystem mtime, never server time), `thumbnail_url`, and derived metadata. Hash move detection is used only when the incoming path has no existing row, the candidate is unique by `(quick_hash, filename)`, and the bridge did not mark the file as a duplicate seen in the current scan.
@@ -92,7 +97,7 @@ Located in `apps/popdam-helper/`. An Electron desktop application (built with el
 ### 3. Sibling Scan
 
 1. Frontend calls `admin-api` route `list-sibling-images` or `ingest-sibling-images`.
-2. Admin-api writes a `sibling_scan_request_*` row to `admin_config`.
+2. Admin-api adds a `SIBLING_SCAN` request to `agent_requests`.
 3. Bridge agent claims the request via `agent-api` route `claim-sibling-scan`, walks the specified folder looking for sibling JPG/PNG/eligible PDF files alongside existing assets, and reports results through `complete-sibling-scan`.
 4. `claimed` is a lease. Admin-api expires stale claimed rows after 10 minutes, and agent-api allows the Bridge Agent to reclaim stale claims. Do not remove this; otherwise a Bridge Agent restart or exception can leave the UI waiting forever for the same folder.
 5. Admin-api handler (`sibling-scan-handlers.ts`) ingests confirmed siblings into `assets`.
@@ -111,8 +116,8 @@ The PopDAM library search uses indexed database RPCs before applying the normal 
 
 - `search_assets_full_text(query, limit)` returns matching `assets.id` values from indexed asset metadata plus `pdf_text_samples.extracted_text`.
 - `search_style_groups_full_text(query, limit)` returns matching `style_groups.id` values from indexed group metadata plus member asset/PDF matches.
-- Search query expansion lives in shared DB as `dam_search_synonyms` plus `expand_dam_search_queries(query)`. It normalizes hyphen/slash/underscore spacing and applies curated business-language aliases before ranking, so searches like `spiderman canvas`, `mickeymouse canvas`, and `starwars wallart` match the spaced/punctuated vocabulary stored in DAM metadata.
-- GIN indexes and search RPCs live in canonical `shared-db` migrations `20260709150000_dam_full_text_search.sql`, `20260709151000_dam_full_text_search_preserve_substring.sql`, `20260713215134_dam_search_index_speed.sql`, `20260713221518_dam_hybrid_search_foundation.sql`, `20260714165000_dam_search_spiderman_normalization.sql`, and `20260714173500_dam_search_synonyms.sql`.
+- Search query expansion lives in shared DB as `dam_search_synonyms` plus `expand_dam_search_queries(query)`. It normalizes hyphen/slash/underscore spacing and applies curated business-language aliases before ranking, so searches like `MV/SP canvas`, `DY/MM canvas`, and `starwars wallart` match the spaced/punctuated vocabulary stored in DAM metadata.
+- GIN indexes and search RPCs live in canonical `shared-db` migrations `20260709150000_dam_full_text_search.sql`, `20260709151000_dam_full_text_search_preserve_substring.sql`, `20260713215134_dam_search_index_speed.sql`, `20260713221518_dam_hybrid_search_foundation.sql`, `20260714165000_dam_search_mvsp_normalization.sql`, and `20260714173500_dam_search_synonyms.sql`.
 
 The current search foundation adds `dam_search_documents`, a flattened document table with a stored generated `tsvector`, trigram indexes for SKU/path-style substring fields, `pg_stat_statements`/`index_advisor` support, and optional pgvector embeddings. `search_assets_full_text` and `search_style_groups_full_text` remain compatibility wrappers over the new document search RPC. The frontend caps the RPC handoff at 500 IDs and still uses that capped indexed result set for broad matches. If the RPC times out or is missing during a deploy ordering mismatch, it falls back to the older metadata substring search. This preserves SKU-prefix behavior such as `3fz` matching `3FZ93DYEC01`, while making narrower tech-pack/licensor-sheet text queries searchable through the extracted PDF text index.
 
@@ -134,7 +139,7 @@ See `docs/SEARCH_PERFORMANCE.md` for the search monitoring and embedding runbook
 | `api.plm_item_list` | View of the ColdLion item master; the source for ERP enrichment and classification |
 | `erp_items_current`, `erp_items_raw`, `erp_sync_runs` | Frozen tables from the retired DesignFlow item feed (last sync May 21, 2026) |
 | `product_category_predictions` | AI classification proposals; statuses: `pending`, `auto_applied`, `approved`, `rejected`, `unclassifiable` |
-| `admin_config` | Key/value config and lightweight job queue. Keys include `BULK_OPERATIONS`, `SCAN_REQUEST`, `SPACES_CONFIG`, `OPENROUTER_API_KEY`, `BRIDGE_LATEST_BUILD` |
+| `admin_config` | Key/value config and the worker's lightweight job queue. Requests to the agents are in `agent_requests`. Keys include `BULK_OPERATIONS`, `SPACES_CONFIG`, `OPENROUTER_API_KEY`, `BRIDGE_LATEST_BUILD` |
 | `agent_registrations` | Registered agents; hashed keys, last heartbeat timestamp |
 | `agent_pairings` | One-time pairing codes (15-minute TTL) |
 | `profiles` | User profiles |
@@ -268,6 +273,7 @@ Three separate edge-function surfaces, never mixed:
 - No endpoint accepts arbitrary shell commands or raw command strings.
 - Agent keys: store only hashes; the raw key is shown once on creation and never returned again.
 - All edge functions use `corsServe()` from `supabase/functions/_shared/http.ts`, which validates request `Origin` against an allowlist (`dam.designflow.app`, `sg.designflow.app`, localhost on any port, and the sandbox address when one is set).
+- Every edge function answer carries an `X-Request-Id`. A function that throws answers a readable 500 with that id as the reference. Search the function logs for the id to find the lines of that request; write them with `logger` from `_shared/logger.ts`, which masks addresses, tokens and keys, never with `console`.
 - `verify_jwt = false` on `admin-api`/`agent-api` is intentional (CORS preflight carries no auth header) — verification happens inside the function body. See `docs/KNOWN_QUIRKS.md` #4.
 
 ---

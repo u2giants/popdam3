@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { agentRecordFailure, changeAgentRecord } from "./agent-metadata.ts";
-import { claimFor } from "./agent-requests.ts";
+import { takeCommands } from "./agent-request-commands.ts";
 import { okOrThrow, rowOrThrow } from "./db-result.ts";
 import { err } from "./http.ts";
 import { pickWindowsNasPassword } from "./windows-nas-password.ts";
@@ -34,6 +34,8 @@ export interface RunOptions {
   central?: { assignments: Array<Record<string, unknown>>; pool: CentralPoolRow[] };
   /** The sample request that waits, and the agent type it names, if any. */
   sample?: { agentType?: string };
+  /** The id of the scan request that waits, if any. */
+  scan?: string;
   /** Runs right after the n-th write of the record, like another handler changing it then. */
   afterWrite?: (n: number, record: Record<string, unknown>) => void;
 }
@@ -53,7 +55,6 @@ export async function run(body: Record<string, unknown>, agentType = "windows-re
   const config: Record<string, unknown> = {
     WINDOWS_REPAIR_CODE: "fixture-code",
     WINDOWS_AGENT_NAS_HOST: "fixture-nas",
-    COMPAT_AUDIT_REQUEST: { status: "pending" },
     ...extraConfig,
   };
   const writes: Array<{ table: string; action: string; payload?: any; filters: Record<string, unknown> }> = [];
@@ -63,7 +64,9 @@ export async function run(body: Record<string, unknown>, agentType = "windows-re
       if (name === "claim_agent_requests") {
         writes.push({ table: "agent_requests", action: "claim", payload: args, filters: {} });
         const mayTake = sample && (sample.agentType ? sample.agentType === agentType : args.p_only_if_named.length === 0);
-        return { data: mayTake ? [{ request_id: "sample", kind: "PDF_TEXT_SAMPLE", payload: { assets: ["fixture"] }, tries: 1 }] : [], error: null };
+        const taken = mayTake ? [{ request_id: "sample", kind: "PDF_TEXT_SAMPLE", payload: { assets: ["fixture"] }, tries: 1 }] : [];
+        const scan = options.scan && args.p_kinds.includes("SCAN") ? [{ request_id: options.scan, kind: "SCAN", payload: {}, tries: 1 }] : [];
+        return { data: [...taken, ...scan], error: null };
       }
       if (name !== "agent_registrations_apply_metadata") return { data: null, error: null };
       if (++agentWrites === failWrite) return { data: null, error: { message: "database unavailable" } };
@@ -146,7 +149,7 @@ export async function run(body: Record<string, unknown>, agentType = "windows-re
     "rowOrThrow",
     "agentRecordFailure",
     "changeAgentRecord",
-    "claimFor",
+    "takeCommands",
     "pickWindowsNasPassword",
     "snapshotCommands",
     "getSharedPopdamRuntimeConfig",
@@ -171,7 +174,7 @@ export async function run(body: Record<string, unknown>, agentType = "windows-re
     rowOrThrow,
     agentRecordFailure,
     changeAgentRecord,
-    claimFor,
+    takeCommands,
     pickWindowsNasPassword,
     snapshotCommands,
     async () => null,

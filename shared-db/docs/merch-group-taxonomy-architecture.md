@@ -249,7 +249,7 @@ only when division copies agree and no higher-authority entitlement or owner rul
 
 **(c) Codes are only unique within `(division, mgTypeCode)`.**
 The same code means different things in different slots. Real example: **`FR` is a
-*property* in Coldlion meaning "1ST ORDER TROOPER"** (Star Wars), while in our
+*property* in Coldlion meaning "SW/FR"** (Star Wars), while in our
 `core.licensor` `FR` is **"FRIENDS TV"**. Any lookup keyed on `mgCode` alone will collide.
 There is a live instance of exactly this bug — see §9.3.
 
@@ -481,17 +481,19 @@ Side by side:
 **There is no join, no FK, and no reconciliation code between them.** A licensor created in
 `licenseList` is invisible to every screen that reads MG05.
 
-### 4.6 A fully-designed v2 hierarchy exists and is completely unused
+### 4.6 The two-table redesign is dropped: do not build on it
 
-`dflow."merchGroupMaster"` and `dflow."merchGroupRelations"` externalize the hierarchy into a
-proper edge table — real FKs with `ON DELETE CASCADE`, `is_active DEFAULT true`, proper
-timestamp types, a `CHECK (parent_mg_id <> child_mg_id)` anti-cycle guard, and two unique
-indexes covering the grandparent/parent/child triple.
+`merchGroupMaster` and `merchGroupRelations` (one row per code, plus a separate edge table)
+were built for a redesign that no application ever used. **Uma dropped it on December 24,
+2026** (popcre/designflow-item-master#441). It also conflicts with the settled strict-tree
+rule: the same code under two parents is two separate codes, so one `merchGroup` row per
+parent is correct
+([rule](business-rules/merchandise-and-product-taxonomy.md)). The live table stays
+`merchGroup`.
 
-**Neither table has a Sequelize model in any of the six repos, and no application code
-references them.** They hold ~1,389 edges and 2,017 master rows. This is a correct
-replacement for `merchGroup.parent_id` that was built and never adopted. Anyone fixing the
-hierarchy should look here first rather than designing a third scheme.
+#8200 retires the tables and their two functions, `get_child_id` and `get_parent_id`, by
+renaming them to `*_retired_20261224`. Check that issue for what has been applied where.
+Renaming them back is the undo.
 
 ### 4.7 Who can create what
 
@@ -618,7 +620,7 @@ asymmetric in a way that matters:
 Net effect: **a licensor disappears when its last active property is deactivated**, not when
 the licensor itself is flagged. An inactive licensor with one active property still appears.
 
-So the answer to "are NASA/ZAG/FRIDA KAHLO stale in our DB, or filtered by DesignFlow?" —
+So the answer to "are NASA/ZAG/FRFK stale in our DB, or filtered by DesignFlow?" —
 **DesignFlow is filtering them, correctly, and it is the only layer that could.** Our data
 is not stale. The 20-vs-22 gap is the system working as designed.
 
@@ -768,7 +770,7 @@ makes every subsequent ERP update look stale and be skipped forever. Respect it.
 
 `core.licensor` carries `FR` = FRIENDS TV (1 property), sourced from
 `plm.licensor_import` id `199`, division `1`. **Coldlion has no `FR` licensor in CW001 or
-SP001** — there, `FR` is a *property* meaning "1ST ORDER TROOPER". Because the ETL has no
+SP001** — there, `FR` is a *property* meaning "SW/FR". Because the ETL has no
 delete or tombstone path, a licensor removed from (or never present in) Coldlion persists in
 DesignFlow indefinitely. Either it was created directly in PLM, or it was removed from
 Coldlion after an earlier sync. Both are unresolvable from data alone — **it needs a human

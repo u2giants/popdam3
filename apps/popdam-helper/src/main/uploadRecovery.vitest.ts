@@ -146,3 +146,16 @@ it.each([{ synologyUrl: null }, { synologyShare: null }, { synologyShare: undefi
     expect(queue.getPendingJobs()[0].status).toBe("failed");
   },
 );
+
+it("retries only completion when the server unlocked the asset but its reply was lost", async () => {
+  const { completeCheckin } = await import("./damClient");
+  vi.mocked(completeCheckin).mockImplementationOnce(async () => {
+    stored.set(A, "newer"); // A newer check-in landed before the retry.
+    throw new Error("Timed out");
+  });
+  const queue = await run(job("a"));
+  expect(uploads).toEqual(["a.ai"]);
+  expect(stored.get(A)).toBe("newer");
+  expect(completed).toEqual(["a"]);
+  expect(queue.getPendingJobs()).toEqual([]);
+});

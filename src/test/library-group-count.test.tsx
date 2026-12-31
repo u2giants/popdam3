@@ -20,6 +20,7 @@ vi.mock("@/hooks/useAssets", () => ({
   useFilterCounts: () => ({}), useVisibilityDate: () => ({}), usePathFacets: () => ({}),
   useProductMaterials: () => ({}), isDamAccessDenied: () => false,
 }));
+vi.mock("@/hooks/useSupersededLabels", () => ({ useSupersededLabels: () => ({ labels: new Map(), ready: false }), useLinkedAsset: () => ({}) }));
 vi.mock("@/hooks/useDamCustomers", () => ({ useDamCustomerFacets: () => ({}) }));
 vi.mock("@/hooks/useAgentStatus", () => ({ useAgentStatus: () => ({}) }));
 vi.mock("@/hooks/useScanProgress", () => ({ useScanProgress: () => ({}) }));

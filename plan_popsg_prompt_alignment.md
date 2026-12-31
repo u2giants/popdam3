@@ -94,7 +94,7 @@ When Albert asked why `muse-ember-1.1` beat GLM/Luna on PopDAM Image Tagging yet
 | PopSG guide resolver | `apps/worker/src/handlers/popsg-catalog-guide.ts:21-26,61-111` | Maps `file.licensor_name` via `POPSG_LICENSOR_CATALOG_MAP`, matches properties within mapped licensors, merges licensor-scoped `scrapeCharacterIds` (`line 91`) capped at `LICENSOR_CHARACTER_LIST_LIMIT` (400). |
 | Shared PopDAM contract | `supabase/functions/_shared/tag-asset-contract.js:22-208` (+ mirror `apps/worker/vendor/tag-asset-contract.js`) | Exports `TAG_ASSET_SCHEMA` and `buildTaggingSystemPrompt`. Note: `src/test/worker-tag-contract-sync.test.ts:14` only tests parity between those two PopDAM copies. |
 | Shared model caller & validator | `apps/worker/src/handlers/ai-tagging-shared.ts:157-205,277-293,471-606,662-842` | `callTagAssetModel` runs three separate structured-output validation closures: `validateZaiTagData` (`line 686`), `anthropicDirect` (`line 741`), and `runOnce` (`line 792`), all hardcoded to `tagAssetSchemaForCharacters` + `validateTagAssetData` (which requires `ai_description`, `scene_description`, `content_type`). |
-| Existing unit tests | `apps/worker/src/handlers/popsg-ai-tag.test.ts:49-62,134-160` | Contains an old real character fixture (`"Batman"` at `line 50`) and asserts keeping `"Example Show logo"` (`line 61`). |
+| Existing unit tests | `apps/worker/src/handlers/popsg-ai-tag.test.ts:49-62,134-160` | Contains an old real character fixture (`"WB/BM"` at `line 50`) and asserts keeping `"Example Show logo"` (`line 61`). |
 
 ---
 
@@ -210,7 +210,7 @@ All four design points from the 2026-12-10 `/ask-codex` (`gpt-6.2-astra` `low`) 
 #### Step 4 — Write & run unit tests (`helper-ok` with lead review)
 - **Target:** `apps/worker/src/handlers/popsg-ai-tag.test.ts` (and `apps/worker/src/handlers/popsg-catalog-guide.test.ts` check).
 - **Behavior:**
-  - Replace the real character fixture `"Batman"` at `popsg-ai-tag.test.ts:50` with a synthetic fixture (`"Synthetic Hero"`).
+  - Replace the real character fixture `"WB/BM"` at `popsg-ai-tag.test.ts:50` with a synthetic fixture (`"Synthetic Hero"`).
   - Update the `"Example Show logo"` assertion (`line 61`) to match Locked Decision 3 (Option B2 drops `"Example Show logo"`).
   - Add all 8 test cases from the Adversarial-Cases Table above (using synthetic names only!).
   - With four valid tags, verify that a JSON-object response missing `character_ids` fails validation and that the same payload with explicit `character_ids: []` passes. Keep the foreign-ID rejection case.
@@ -264,7 +264,7 @@ All four design points from the 2026-12-10 `/ask-codex` (`gpt-6.2-astra` `low`) 
 ## 10. Tests Required
 
 1. **New/updated unit tests in `apps/worker/src/handlers/popsg-ai-tag.test.ts`** (all synthetic names):
-   - Replace `"Batman"` fixture at `line 50` with `"Synthetic Hero"`; update `"Example Show logo"` expectation (`line 61`) to match Option B2.
+   - Replace `"WB/BM"` fixture at `line 50` with `"Synthetic Hero"`; update `"Example Show logo"` expectation (`line 61`) to match Option B2.
    - Option B2 source-precedence & allowlist checks: drops licensors, properties, multi-word characters/aliases unconditionally; blocks overlapping `licensor`/`property` + `character` even if allowlisted; blocks single-word character mislabeled `category: "color"`; allows exact allowlisted color/medium tags (`"navy blue"`, `"line art"`, `"art"`, `"vector"`); enforces `>=3`-char alias threshold + whole-word boundaries; fails cleanly (`"No usable tags"`) when all tags are filtered out.
    - Schema & transport checks: `validatePopSGTagData` accepts slim `{ asset_tags, character_ids }` without PopDAM fields; `popSGTagSchemaForCharacters([])` enforces `maxItems: 0`; foreign `character_ids` rejected; **all three** `callTagAssetModel` validation paths (`ai-tagging-shared.ts:686, 736, 792`) honor PopSG `schema`/`validate` overrides.
    - Prompt hygiene check: `tagPopSGFile` / `buildPopSGTaggingSystemPrompt` contains zero `Path:`, zero licensor/property/style-guide folder strings, zero contradictory PopDAM instructions, and includes the explicit no-copy-from-filename rule.

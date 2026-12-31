@@ -176,6 +176,12 @@ A change here alters the Windows agent's runtime fingerprint, so that release re
 
 **Folder and junk-file names** are all in `supabase/functions/_shared/path-rules.json`. It has separate sections because the programs grew apart over time, not by a decision: for example the agents scan a folder named `TEMP` and the server then refuses its files, while the agents skip `_old` and the server would accept it. `path-rules-contract.test.ts` records every such answer. Moving a name between sections adds or hides files, so it is a business choice.
 
+The junk files count of a scan (rejected_junk_file) adds two things: files refused by the shared folder and file rules, and .ai files the bridge has already found unusable (on the ignore list, with a PDF beside them, or saved without PDF content). To compare the rules between two scans, use files found, less files checked, wrong type and .ai files with a PDF beside them.
+
+Evidence: apps/bridge-agent/src/index.ts
+
+<!-- kb-decision {"id":"popdam3.issue-2061-junk-count-what-the-junk-files-count-of-a-scan-contains","kind":"incident","scope":"issue-2061-junk-count","authority":"application","date":"2026-12-26","status":"settled","source":"docs/KNOWN_QUIRKS.md#10-generated-copies-of-shared-rules","terms":["rejected_junk_file","junk files","scan counters","path rules"],"bindings":[],"includes":["The junk files count of a scan (rejected_junk_file) adds two things: files refused by the shared folder and file rules, and .ai files the bridge has already found unusable (on the ignore list, with a PDF beside them, or saved without PDF content). To compare the rules between two scans, use files found, less files checked, wrong type and .ai files with a PDF beside them."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ---
 
 ## 11. `Record<string, unknown>` Instead of Proper Types
@@ -251,9 +257,9 @@ copies hid a revoked key during the 2026-12-09 Anthropic rotation.
 
 ---
 
-## 19. `bulk-job-runner` Edge Function Is a No-Op Stub
+## 19. `bulk-job-runner` Edge Function Was Removed
 
-The Railway worker replaced it. The source is gone but the last deployed copy is still live. Do not add logic to it. See [the removed functions](idiosyncrasies.md#three-edge-functions-were-removed-ai-tag-bulk-job-runner-erp-sync).
+The Railway worker replaced it. Its source and its live copy are both gone. Do not bring it back. See [the removed functions](idiosyncrasies.md#three-edge-functions-were-removed-ai-tag-bulk-job-runner-erp-sync).
 
 ---
 
@@ -307,13 +313,15 @@ The Railway worker replaced it. The source is gone but the last deployed copy is
 
 ## 26. Bridge Agent Self-Update Must Remain Compose-Owned and Fail Closed
 
-**Files**: `apps/bridge-agent/src/index.ts`
+**Files**: `apps/bridge-updater/src/updater.ts`, `apps/bridge-agent/src/updater-client.ts`
+
+**Two containers (#2039)**: the bridge opens design files, so it has no Docker socket. It writes a request ("check" or "apply", nothing else) into a volume that `popdam-bridge-updater` can only read; the updater does the work and answers in a volume that the bridge can only read. Never give the bridge the socket back, and never let a request name an image, container or option. An update recreates only the `bridge-agent` service: recreating the updater from within would stop it half-way. For one release, a bridge whose Compose file has no `POPDAM_UPDATER_DIR` still uses the socket itself.
 
 **Why**: A 2026-09-03 update incident proved that synthesizing a replacement with `docker run` is unsafe. A bad image first crash-looped; the fallback then detached the replacement from Compose, inherited host-specific configuration, and created repeated name conflicts. The recovery was prolonged further by a stale saved environment and an unsupported Synology CPU limit in the reference Compose file.
 
 **Required contract**: self-update only runs through an existing Compose file. Missing Compose state or a Compose failure is reported and leaves the running container recoverable; it never falls back to `docker run`, renames containers, strips read-only flags, or prunes backups. The manual updater validates Compose first, never runs `compose down`, verifies stability for 45 seconds, and restores the prior image if verification fails.
 
-**Compose must not run inside the bridge (fixed 1.16.16, 2026-10-01)**: run from inside the container, Compose sees `/app/compose` and derives project name `compose` instead of the host project `popdam`, so it tries to create a second `popdam-bridge` ("container name already in use"); it would also be killed when it stops its own container. The agent now launches a detached one-shot helper (`popdam-bridge-updater-<ts>`, from the pulled `:stable` image) that runs `docker compose -p <project>` against the host project dir mounted at the same path. If the running container is not Compose-owned, the helper renames it to `popdam-bridge-preupdate`, stops it, runs Compose, and restores it on failure. Live-proven on edgesynology1 via an in-app update.
+**Compose must not run inside the bridge (fixed 1.16.16, 2026-10-01)**: run from inside the container, Compose sees `/app/compose` and derives project name `compose` instead of the host project `popdam`, so it tries to create a second `popdam-bridge` ("container name already in use"); it would also be killed when it stops its own container. The updater launches a one-shot helper (`popdam-bridge-updater-<ts>`, from its own image) that runs `docker compose -p <project>` against the host project dir mounted at the same path. If the running container is not Compose-owned, the helper renames it to `popdam-bridge-preupdate`, stops it, runs Compose, and restores it on failure. Live-proven on edgesynology1 via an in-app update.
 
 **Build/runtime validation**: build identity remains baked into immutable `/app/build-info.json`. The Docker build must also import the compiled eligibility module from the clean runtime stage, so a missing JSON artifact cannot publish. Do not replace this with a host build or a test against a dirty local `dist/` directory.
 
@@ -550,7 +558,7 @@ Moved to [KNOWN_QUIRKS-ai-tagging.md](KNOWN_QUIRKS-ai-tagging.md): vision models
 
 **Why**: Keeping `dam` unexposed means those tables aren't reachable from the API at all (no RLS surface to get wrong). The tradeoff is that server-side code can't use `.schema("dam").from(...)`.
 
-**Future sessions should**: Access `dam.*` from the worker/edge through **`public` `SECURITY DEFINER` functions** (granted to `service_role`), never a direct PostgREST table call. Existing examples: `public.get_pdf_rich_extraction_hashes(uuid[])`, `public.upsert_pdf_rich_extraction(...)`, and the `public.refresh_dam_search_*` / `refresh_style_group_rich_metadata` rollups. Do **not** "fix" this by adding `dam` to `pgrst.db_schemas` — that broadens the shared API surface for all apps and would need RLS on every `dam` table. Note: the two-level tagging path's `dam.sku_human_description` read hits the same wall but has a working fallback to `style_groups.item_description`, so it degrades silently rather than erroring — if you rely on that read, route it through an RPC too.
+**Future sessions should**: Access `dam.*` from the worker/edge through **`public` `SECURITY DEFINER` functions** (granted to `service_role`), never a direct PostgREST table call. Existing examples: `public.get_pdf_rich_extraction_hashes(uuid[])`, `public.upsert_pdf_rich_extraction(...)`, and the `public.refresh_dam_search_*` / `refresh_style_group_rich_metadata` rollups. Do **not** "fix" this by adding `dam` to `pgrst.db_schemas` — that broadens the shared API surface for all apps and would need RLS on every `dam` table. AI tagging reads the product description of a file without a Style Group through `public.get_sku_human_description(text)`; a file in a group uses the group's stored description (#2474).
 
 ## 65. Shared-db Migrations May Already Be Applied When You Push; Out-of-Order Needs `--include-all` (2026-07-15)
 
@@ -681,6 +689,12 @@ Consequences seen in production:
 Therefore PopSG tagging (`apps/worker/src/handlers/popsg-tags.ts`) must resolve licensor and
 property **by value** against `core.licensor` (name + merch-group `code`) and `core.property`
 — never by folder position — and only emits those facets on an exact match or curated alias.
+
+A Property can also come from the licensor's own record of the file with the same name
+(`popsg-official-property.ts`, `public.popsg_file_official_properties`). The `admin_config`
+setting `POPSG_OFFICIAL_PROPERTY` turns it on and says whether it is added to the folder's
+Property or replaces it. The saver stores any source it does not know as `path`, so the
+record is named in the tag's evidence.
 
 ---
 

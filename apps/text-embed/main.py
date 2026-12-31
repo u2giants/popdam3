@@ -8,6 +8,8 @@ POST /embed-text        {"text": "..."}    -> {"ok":true,"dim":768,"model":"..."
 POST /embed-text-batch  {"texts": ["..."]} -> {"ok":true,"dim":768,"model":"...","vectors":[[...],...],
                                                "text_dim":1024,"text_model":"...","text_vectors":[[...],...]}
 GET  /health                               -> {"ok":true,"git_sha":"...","model":"...","text_model":"...",...}
+GET  /health/search                        -> the same plus took_ms and age_s of the last self-check;
+                                              503 when a real search batch fails or is too slow
 
 The batch route also returns the Qwen3 text-meaning vector per text (#1037):
 query side, instruction prefix, last-token pooling, L2 normalize. When those
@@ -19,10 +21,12 @@ import copy
 import hmac
 import logging
 import os
+import threading
 import time
 from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeoutError
+from contextlib import asynccontextmanager
 from typing import Annotated
 
 
@@ -43,6 +47,7 @@ _load_started = time.perf_counter()
 
 import torch
 from fastapi import FastAPI, Header, HTTPException
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from transformers import AutoModel, AutoProcessor, AutoTokenizer
 
@@ -78,7 +83,21 @@ QUERY_PREFIX = "Instruct: Given a product search query, retrieve matching produc
 # Typed queries are short; cap the tokens so a pasted paragraph cannot stall the CPU.
 TEXT_MAX_TOKENS = int(os.environ.get("TEXT_MAX_TOKENS", "64"))
 
-app = FastAPI(title="PopDAM SigLIP2 text embed", version="1.0.0")
+# Each worker runs one small real batch this often. It shows whether searches are
+# answered in time, and it keeps the models in memory: left idle on the shared server
+# they went cold, and the first searches after that missed the time limit (#2670).
+SELF_CHECK_SECONDS = 60
+# Older than this, the self-check itself has stopped.
+SELF_CHECK_MAX_AGE_SECONDS = 180
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    threading.Thread(target=_self_check_loop, daemon=True, name="self-check").start()
+    yield
+
+
+app = FastAPI(title="PopDAM SigLIP2 text embed", version="1.0.0", lifespan=_lifespan)
 
 _device = "cuda" if torch.cuda.is_available() else "cpu"
 _processor = AutoProcessor.from_pretrained(MODEL_ID)
@@ -233,6 +252,49 @@ def health() -> dict:
     }
 
 
+# (finished at, problem or None, milliseconds) of this worker's last self-check.
+_last_self_check: tuple[float, str | None, int] | None = None
+
+
+def _self_check() -> None:
+    global _last_self_check
+    started = time.perf_counter()
+    try:
+        problem = _embed_batch(["frame"]).get("text_error")
+    except Exception:
+        logging.exception("Search self-check failed")
+        problem = "failed"
+    took_ms = int((time.perf_counter() - started) * 1000)
+    if problem is None and took_ms > SEARCH_LIMIT_SECONDS * 1000:
+        problem = "timeout"
+    if problem:
+        logging.error("Search self-check: %s after %d ms", problem, took_ms)
+    _last_self_check = (time.monotonic(), problem, took_ms)
+
+
+def _self_check_loop() -> None:
+    while True:
+        _self_check()
+        time.sleep(SELF_CHECK_SECONDS)
+
+
+# Not part of /health: Coolify and the proxy use that one, and would take the only
+# running copy out of service over a slow minute.
+@app.get("/health/search")
+def health_search() -> JSONResponse:
+    if _last_self_check is None:
+        return JSONResponse({"ok": False, "problem": "not checked yet"}, status_code=503)
+    finished, problem, took_ms = _last_self_check
+    age_s = int(time.monotonic() - finished)
+    if problem is None and age_s > SELF_CHECK_MAX_AGE_SECONDS:
+        problem = "self-check stopped"
+    if problem:
+        return JSONResponse(
+            {"ok": False, "problem": problem, "took_ms": took_ms, "age_s": age_s}, status_code=503
+        )
+    return JSONResponse({**health(), "took_ms": took_ms, "age_s": age_s})
+
+
 @app.post("/embed-text")
 def embed_text_route(
     body: EmbedRequest,
@@ -264,6 +326,14 @@ def embed_text_batch_route(
     texts = [t.strip() for t in body.texts]
     if not all(texts):
         raise HTTPException(status_code=400, detail="empty text in batch")
+    return _embed_batch(texts)
+
+
+# Leaves room for transport inside the search caller's four-second deadline.
+SEARCH_LIMIT_SECONDS = 3
+
+
+def _embed_batch(texts: list[str]) -> dict:
     started = time.perf_counter()
     # Both models in parallel: torch releases the GIL during the forward pass.
     text_future = _pool.submit(_embed_query_texts, texts) if _text_model is not None else None
@@ -273,8 +343,9 @@ def embed_text_batch_route(
     meaning = {"text_error": "failed"}
     if text_future is not None:
         try:
-            # Leave room for transport inside the search caller's four-second deadline.
-            text_vectors = text_future.result(timeout=max(0, 3 - (time.perf_counter() - started)))
+            text_vectors = text_future.result(
+                timeout=max(0, SEARCH_LIMIT_SECONDS - (time.perf_counter() - started))
+            )
             if len(text_vectors) != len(texts) or any(len(v) != TEXT_DIM for v in text_vectors):
                 raise ValueError("bad text dims in batch")
             meaning = {"text_vectors": text_vectors, "text_dim": TEXT_DIM, "text_model": TEXT_MODEL_STAMP}
