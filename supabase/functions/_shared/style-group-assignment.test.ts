@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
+import { functionSource, serviceSource } from "./service-source.ts";
 import { assignStyleGroup, isStrayFile, itemDetailFields, keepKnownDivision, unassignStyleGroup } from "./style-group-assignment.ts";
 
 function fixtureDb(result: { data: Array<{ id: string }> | null; error: { message: string } | null }) {
@@ -30,7 +30,7 @@ describe("item details a file supplies to its group (#2512)", () => {
   });
 
   it("is what file intake uses", () => {
-    const source = readFileSync(new URL("../agent-api/index.ts", import.meta.url), "utf8");
+    const source = serviceSource("agent");
     expect(source).toContain("...itemDetailFields(skuFields)");
     expect(source).not.toMatch(/division_code: skuFields\.division_code/);
   });
@@ -115,16 +115,12 @@ describe("stale style-group clearing (issue #990)", () => {
   });
 
   it("is wired into every path change in agent-api", () => {
-    const source = readFileSync(new URL("../agent-api/index.ts", import.meta.url), "utf8");
-    const assign = source.slice(
-      source.indexOf("async function assignToStyleGroup("),
-      source.indexOf("// ── Route: ingest"),
-    );
+    const assign = functionSource("agent", "assignToStyleGroup");
     // No-SKU path + a held group → clear; an already-ungrouped asset is not rewritten.
     expect(assign).toMatch(/if \(!sku\) \{[\s\S]*if \(existing\?\.styleGroupId\) await unassignStyleGroup\(db, assetId\);/);
 
     // Move detection during ingestion passes the held group id so the clear is conditional.
-    expect(source).toMatch(
+    expect(functionSource("agent", "handleIngest")).toMatch(
       /assignToStyleGroup\(relativePath, existingByHash\.id, skuFields, reDerived, licensing, db, \{\s*styleGroupId: \(existingByHash\.style_group_id as string \| null\) \?\? null/,
     );
   });

@@ -1,8 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { run } from "./heartbeat-test-harness.ts";
 
-vi.mock("./http-server.ts", () => ({ serve: vi.fn() }));
-
 const idle = { trigger_update: false, force_restart: false, force_apply_update: false, force_stop_jobs: false };
 const windowsReport = {
   counters: {},
