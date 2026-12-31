@@ -151,13 +151,20 @@ describe("invitations and jobs", () => {
   });
 
   const transition = {
-    op_key: "tag-popsg-files", op_state: { status: "running", run_id: "new" },
-    only_if_status: "interrupted", only_if_run_id: "old", only_if_state_revision: 459,
+    op_key: "tag-popsg-files",
+    op_state: { status: "running", run_id: "new" },
+    only_if_status: "interrupted",
+    only_if_run_id: "old",
+    only_if_state_revision: 459,
   };
   it.each([
-    { only_if_run_id: undefined }, { only_if_state_revision: undefined },
-    { only_if_state_revision: -1 }, { only_if_state_revision: 1.5 },
-    { expected_revision: 460 }, { only_if_status: "queued" }, { op_key: "ai-tag" },
+    { only_if_run_id: undefined },
+    { only_if_state_revision: undefined },
+    { only_if_state_revision: -1 },
+    { only_if_state_revision: 1.5 },
+    { expected_revision: 460 },
+    { only_if_status: "queued" },
+    { op_key: "ai-tag" },
   ])("rejects incomplete or inconsistent protected conditions %j", async (change) => {
     const db = database(settings({ BULK_OPERATIONS: {} }));
     expect((await call("update-bulk-op", { ...transition, ...change })).status).toBe(400);
@@ -170,8 +177,13 @@ describe("invitations and jobs", () => {
     const op_state = { status, run_id: status === "running" ? "new" : "old" };
     const only_if_status = status === "running" ? "interrupted" : "running";
     expect((await call("update-bulk-op", { ...transition, op_state, only_if_status })).status).toBe(409);
-    expect(saved).toEqual([{ p_op_key: transition.op_key, p_op_state: op_state,
-      p_only_if_status: only_if_status, p_expected_revision: 459, p_expected_run_id: "old" }]);
+    expect(saved).toEqual([{
+      p_op_key: transition.op_key,
+      p_op_state: op_state,
+      p_only_if_status: only_if_status,
+      p_expected_revision: 459,
+      p_expected_run_id: "old",
+    }]);
   });
 
   it.each([

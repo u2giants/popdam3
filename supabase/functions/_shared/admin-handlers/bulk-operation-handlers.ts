@@ -21,11 +21,13 @@ export async function handleUpdateBulkOp(body: Record<string, unknown>) {
   const revision = guarded ? body.only_if_state_revision : body.expected_revision;
   const expectedRevision = typeof revision === "number" ? revision : null;
   const runId = body.only_if_run_id;
-  if (guarded && (opKey !== "tag-popsg-files" ||
+  if (
+    guarded && (opKey !== "tag-popsg-files" ||
       (onlyIfStatus !== "running" && onlyIfStatus !== "interrupted") ||
       typeof runId !== "string" || !runId.trim() ||
       expectedRevision === null || !Number.isSafeInteger(expectedRevision) || expectedRevision < 0 ||
-      ("expected_revision" in body && body.expected_revision !== expectedRevision))) {
+      ("expected_revision" in body && body.expected_revision !== expectedRevision))
+  ) {
     return err("Invalid protected bulk operation conditions", 400);
   }
 
