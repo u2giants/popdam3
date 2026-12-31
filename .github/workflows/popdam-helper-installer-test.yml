@@ -99,6 +99,8 @@ jobs:
   mac:
     name: Mac installers, Apple Mac test
     if: github.event_name == 'pull_request'
+    outputs:
+      intel-installer: ${{ steps.intel.outputs.artifact-id }}
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
@@ -111,7 +113,8 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npx electron-builder --mac --publish never
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - id: intel
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: mac-intel-installer
           path: apps/popdam-helper/release/POP-DAM-Helper-Mac-x64.dmg
@@ -133,6 +136,9 @@ jobs:
   mac-intel:
     name: Intel Mac test
     needs: mac
+    # The installer exists before the Apple reinstall check. Keep both results
+    # visible even if Apple fails. Never run without this build's artifact.
+    if: ${{ !cancelled() && needs.mac.outputs.intel-installer != '' }}
     runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
