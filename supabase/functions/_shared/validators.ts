@@ -60,6 +60,43 @@ export function requireCount(obj: Record<string, unknown>, key: string): number 
   return v;
 }
 
+/** The same, or null when it is missing. */
+export function optionalCount(obj: Record<string, unknown>, key: string): number | null {
+  return obj[key] === undefined || obj[key] === null ? null : requireCount(obj, key);
+}
+
+/** Any text, kept exactly as sent. It may be empty. */
+export function requireText(obj: Record<string, unknown>, key: string): string {
+  const v = obj[key];
+  if (typeof v !== "string") throw new Error(`Field ${key} must be a string`);
+  return v;
+}
+
+/** Any text, kept exactly as sent, or null when it is missing or empty. */
+export function optionalText(obj: Record<string, unknown>, key: string): string | null {
+  return obj[key] === undefined || obj[key] === null ? null : requireText(obj, key) || null;
+}
+
+/** Far more than an agent sends in one message. */
+export const LIST_LIMIT = 1000;
+
+function checkedList(obj: Record<string, unknown>, key: string, of: string, fits: (item: unknown) => boolean): unknown[] {
+  const v = obj[key] ?? [];
+  if (!Array.isArray(v) || !v.every(fits)) throw new Error(`Field ${key} must be a list of ${of}`);
+  if (v.length > LIST_LIMIT) throw new Error(`Field ${key} must hold at most ${LIST_LIMIT}`);
+  return v;
+}
+
+/** A list of objects. Missing counts as empty. */
+export function objectList(obj: Record<string, unknown>, key: string): Record<string, unknown>[] {
+  return checkedList(obj, key, "objects", (item) => typeof item === "object" && item !== null && !Array.isArray(item)) as Record<string, unknown>[];
+}
+
+/** A list of texts. Missing counts as empty. */
+export function stringList(obj: Record<string, unknown>, key: string): string[] {
+  return checkedList(obj, key, "texts", (item) => typeof item === "string") as string[];
+}
+
 /** A date text the database can store. It is returned unchanged. */
 export function requireTimestamp(obj: Record<string, unknown>, key: string): string {
   const v = requireString(obj, key);
