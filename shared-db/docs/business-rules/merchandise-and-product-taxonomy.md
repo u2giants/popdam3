@@ -243,7 +243,8 @@ MG10 means Demographic, also called Age Group, in the three current divisions. I
 He was asked: "May we stop trying to fill in merchandise codes on all the older items, and do only the ones still in use?" The recommended choice read: "Yes, do only the 130 or so in use. The rest get codes when they are stocked or ordered again."
 
 - An older active item without a valid MG01, MG02 and MG03 combination gets codes when it is in use: invoiced in 2026, in stock, or on a 2026 order.
-- Other older items wait until they are stocked or ordered again. A missing code on one of them is accepted, not a fault.
+- Other older items without a valid combination wait until they are stocked or ordered again. A missing code on one of them is accepted, not a fault.
+- This is about **missing** codes only. An older item that has a code belonging to another parent also moves to its proper value, even when it is not in use ([rule](#older-items-on-another-parents-value-move-in-two-waves--settled-owner-ruling-by-albert-hazan-2026-12-31)).
 - The codes are still entered in ColdLion, never in DesignFlow.
 
 Older items without valid merchandise codes get them only when in use; the rest wait until stocked or ordered again.
@@ -251,6 +252,21 @@ Older items without valid merchandise codes get them only when in use; the rest 
 Evidence: docs/business-rules/merchandise-and-product-taxonomy.md
 
 <!-- kb-decision {"id":"shared-db.older-items-missing-mg-codes-which-older-items-get-missing-merchandise-codes","kind":"rule","scope":"older-items-missing-mg-codes","authority":"owner","date":"2026-12-24","status":"settled","source":"docs/business-rules/merchandise-and-product-taxonomy.md#which-older-items-get-missing-merchandise-codes","terms":["older items","missing merchandise codes"],"bindings":[],"includes":["Items invoiced in 2026, in stock or on a 2026 order"],"excludes":["Older items that are not in use"],"exception_to":[],"supersedes":[]} -->
+
+### Older items on another parent's value move in two waves — Settled, owner ruling by Albert Hazan, 2026-12-31
+
+He was asked whether older items that are no longer in use should also move to their proper merchandise-group value in ColdLion (Q249). Exact words: "Yes, move them too, but after the items in use and not in the same spreadsheet. so as not to overwhelm her."
+
+- **Applies to** older items that have a code, but on a value that belongs to a different parent. "In use" is defined above.
+- **First wave:** the items in use.
+- **Second wave:** the items not in use, afterwards and in a separate spreadsheet. Never put the two waves in one spreadsheet.
+- Removing the repeated parent links, and then making the database refuse a second parent, still come after both waves ([repair order](#mg02--mg03-parent-child-tree--settled-owner-ruling-by-albert-hazan-2026-11-19)).
+
+Older items coded on an MG value of another parent move to their proper value in two waves: items in use first, items not in use afterwards in a separate spreadsheet.
+
+Evidence: docs/business-rules/merchandise-and-product-taxonomy.md
+
+<!-- kb-decision {"id":"shared-db.older-items-two-waves-older-items-move-in-two-waves","kind":"incident","scope":"older-items-two-waves","authority":"owner","date":"2026-12-31","status":"settled","source":"docs/business-rules/merchandise-and-product-taxonomy.md#older-items-on-another-parents-value-move-in-two-waves--settled-owner-ruling-by-albert-hazan-2026-12-31","terms":["older items","not in use","repeated parent","second wave","separate spreadsheet"],"bindings":[],"includes":["Older items coded on an MG value of another parent move to their proper value in two waves: items in use first, items not in use afterwards in a separate spreadsheet."],"excludes":[],"exception_to":[],"supersedes":[]} -->
 
 ## `mgCategory`
 
@@ -334,11 +350,12 @@ to use the stable category code, not the display label.
 - **MG03 is not always a material.** Depending on the branch, it can be a material (MDF, Glass), an embellishment (Foil, Glitter), or a finer sub-type (Vintage alarm). Call it the Product Sub-Sub-Type, not "material".
 - **Every MG value has only one parent. DesignFlow never creates an MG value; it links a ColdLion value that has none (owner ruling by Albert Hazan, 2026-12-30).** Exact words: "we don't create MG values on our side. we only use what coldlion gives us. the only thing we can do on our side is set an MG value's parent-child relationship once it comes in on the coldlion API and is not linked to any parent". A value is one Division + MG type + `mgCategory` + code.
   - **The actual code is the value; the display name and display code are only labels (owner ruling by Albert Hazan, 2026-12-30).** Exact words: "None under one MG02 is not the same as None under a different MG02. The display name and display code are not what's central to an MG value, it's the 2-digit MG code". So "None" is no exception to the one-parent rule: None under each MG02 is its own value with its own actual code. Never match, merge or share values because their names or display codes are the same.
+  - **The same name may exist under different parents, at MG02 and at MG03 (owner ruling by Albert Hazan, 2026-12-31).** Exact words: "it's not just MG02. allow the same MG02 name under another MG01 and same MG03 name under another MG02." Each one is a separate value with its own actual code and one parent. A repeated name under a different parent is never a reason to refuse a new code. This ruling does not cover the same name twice under one parent; that is still checked as a duplicate.
   - **Allowed:** ColdLion sends a value that has no parent in DesignFlow. Link it once, under the MG01 > MG02 it was requested for.
   - **Not allowed: a second parent.** Asked about values that already have one (Q200), Albert answered the same day: "if an mg value is needed we must have coldlion add that missing MG value and on our side we record the parent child relationship so that when the value comes over the coldlion API in it's automatically linked. every MG value can have only 1 parent."
   - **When a value is needed under another MG02,** ColdLion adds a new value for that exact MG01 > MG02, even when a value with the same name already exists under a different parent. Example: Storage Nonwoven is under Cube-Collapsible, so nonwoven toy chests need a new ColdLion value for Chest. Record its parent when it is requested, and link it when it arrives. If no real product needs the value there, request nothing.
   - **Automatic linking is the required behavior, not yet what every request does** (checked 2026-12-30). Until it is, link the arrived value to its recorded parent.
-  - **Older values with several parents are existing exceptions, not a precedent** (127 active MG03 values on live on 2026-12-30, mostly from the original list). Twelve active MG02 values have the same fault, under more than one MG01. Order of repair (owner answer to Q219, 2026-12-30): "before you do this you have to reconcile the items that use the 2nd, 3rd, 4th parent relationships. check if a proper MG03 exists under each item's correct MG01+MG02." So move the items first, then remove the repeats, then make the database refuse a second parent.
+  - **Older values with several parents are existing exceptions, not a precedent** (127 active MG03 values on live on 2026-12-30, mostly from the original list). Twelve active MG02 values have the same fault, under more than one MG01. Order of repair (owner answer to Q219, 2026-12-30): "before you do this you have to reconcile the items that use the 2nd, 3rd, 4th parent relationships. check if a proper MG03 exists under each item's correct MG01+MG02." So move the items first ([in use, then not in use](#older-items-on-another-parents-value-move-in-two-waves--settled-owner-ruling-by-albert-hazan-2026-12-31)), then remove the repeats, then make the database refuse a second parent.
   - This replaces the 2026-11-19 sentence that told readers to link an existing code under another MG02. An AI wrote that sentence; no record of Albert saying it was found.
 - **When nothing under the MG02 fits, don't force the nearest existing child.** A value ColdLion does not have goes through the new-code request, for that exact MG01 > MG02. That also applies when the same name exists under another parent.
 - **Frame material is not coded on framed prints.** A framed print (MG01 B Framed > MG02 R1 Print) codes the print and any embellishment, not what the frame is made of.
