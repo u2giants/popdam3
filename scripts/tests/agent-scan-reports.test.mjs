@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { FailingDb } from "../../supabase/functions/_shared/failing-db-harness.ts";
 import {
-  asScan, cancel, claimFor, current, enqueue, finishBatch, progress, recoverBatches, renewScanReport,
+  asScan, cancel, claimFor, current, enqueue, finishBatch, heldBatch, progress, recoverBatches, renewScanReport,
 } from "../../supabase/functions/_shared/agent-requests.ts";
 
 async function start(kind) {
@@ -60,4 +60,14 @@ for (const kind of ["AI_SENTINEL_SCAN", "BLANK_THUMB_CLEANUP"]) test(`a failed $
   await recoverBatches(db.client);
   assert.equal(db.rows("agent_requests").length, 2);
   assert.equal((await status()).status, "completed");
+});
+
+for (const kind of ["AI_SENTINEL_SCAN", "BLANK_THUMB_CLEANUP"]) test(`a retried ${kind} report cannot finish the same agent's next batch`, async () => {
+  const { db, scan } = await start(kind);
+  const report = (...ids) => heldBatch(db.client, "a", kind, ids.map((asset_id) => ({ asset_id })));
+  assert.equal((await report("first")).id, scan.id);
+  await finishBatch(db.client, kind, scan, "a", { processed: 1 }, [{ id: "second" }]);
+  const [next] = await claimFor(db.client, { id: "a" }, [kind]);
+  assert.equal(await report("first"), null);
+  assert.equal((await report("second")).id, next.id);
 });
