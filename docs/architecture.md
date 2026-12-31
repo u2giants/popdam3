@@ -51,15 +51,13 @@ Evidence: supabase/functions/_shared/db-result.ts
 
 ### Bridge Agent
 
-Located in `apps/bridge-agent/`. A TypeScript/Node.js process packaged as a Docker image (`ghcr.io/u2giants/popdam-bridge`, tag `:stable` for production). Runs in Docker on the Synology NAS via a reference compose file in `deploy/synology/`.
+Located in `apps/bridge-agent/`. A TypeScript/Node.js process packaged as a Docker image (`ghcr.io/u2giants/popdam-bridge`, tag `:stable` for production). Runs in Docker on the Synology NAS via a reference compose file in `deploy/synology/`. A second small container, `apps/bridge-updater/`, does the bridge's updates, so that the program that opens design files has no access to Docker (#2039).
 
 **What it does:** registers with `agent-api` using a one-time pairing code, then enters a continuous loop. Receives commands via Supabase Realtime (instant) or heartbeat polling (fallback every 30 s). On a scan command: validates roots → walks the NAS filesystem → computes quick hash (first 64 KB + last 64 KB + file size) → generates thumbnails using MuPDF and Sharp → uploads thumbnails to DigitalOcean Spaces → calls `agent-api` to ingest metadata into Supabase. Also handles PDF text sampling, AI sentinel file detection, PopSG style guide crawls, and self-update.
 
 **Communication:** outbound HTTPS only. The cloud never initiates connections to the NAS. Commands are delivered via the heartbeat response payload or Supabase Realtime channel.
 
-**Multi-tenant support:** `tenant-supervisor.ts` spawns one child process per tenant when the `TENANTS` env var is set. In the standard single-tenant install this is unused.
-
-**Key env vars:** `SUPABASE_URL`, `AGENT_KEY`, `SUPABASE_ANON_KEY` (for Realtime), `NAS_CONTAINER_MOUNT_ROOT`, `SCAN_ROOTS`, `DO_SPACES_*`, `POPDAM_CONTAINER_NAME`.
+**Key env vars:** `SUPABASE_URL`, `AGENT_KEY`, `SUPABASE_ANON_KEY` (for Realtime), `NAS_CONTAINER_MOUNT_ROOT`, `SCAN_ROOTS`, `DO_SPACES_*`, `POPDAM_UPDATER_DIR`.
 
 ### Worker
 
@@ -83,8 +81,8 @@ Located in `apps/popdam-helper/`. An Electron desktop application (built with el
 
 ### 1. Asset Ingestion
 
-1. Admin triggers a scan from the web UI (Settings → Agents) or the bridge agent receives a `SCAN_REQUEST` from `admin_config`.
-2. `admin-api` writes the command; the bridge agent picks it up on the next heartbeat or via Supabase Realtime.
+1. Admin triggers a scan from the web UI (Settings → Agents) or the bridge agent starts one by itself on its schedule.
+2. `admin-api` adds a `SCAN` request to `agent_requests`; the bridge agent takes it at its next heartbeat. The `SCAN_REQUEST` settings row only wakes the bridge through Supabase Realtime.
 3. Bridge agent walks the NAS filesystem, collects the scan candidates, and calls `check-changed` across the scan before ingesting files. Unchanged rows seed a per-scan `(quick_hash, filename)` identity set; new/changed files are hashed (first/last 64 KB + size). If the same identity is seen more than once in a scan, later copies bypass hash move detection and settle as path-specific asset rows.
 4. For new/changed files, the bridge agent generates a thumbnail (MuPDF for PDF, Sharp for images, queues to Windows Agent for `.ai`), uploads it to DigitalOcean Spaces bucket `popdam` (CDN: `cdn.designflow.app`), and records the `thumbnail_url`.
 5. Bridge agent calls `POST /agent/ingest` on `agent-api` for each processed file, bounded by the agent's thumbnail/ingest concurrency. `agent-api` upserts rows into `assets`, setting `relative_path` (canonical POSIX, no leading slash), `quick_hash`, `modified_at` (filesystem mtime, never server time), `thumbnail_url`, and derived metadata. Hash move detection is used only when the incoming path has no existing row, the candidate is unique by `(quick_hash, filename)`, and the bridge did not mark the file as a duplicate seen in the current scan.
@@ -99,7 +97,7 @@ Located in `apps/popdam-helper/`. An Electron desktop application (built with el
 ### 3. Sibling Scan
 
 1. Frontend calls `admin-api` route `list-sibling-images` or `ingest-sibling-images`.
-2. Admin-api writes a `sibling_scan_request_*` row to `admin_config`.
+2. Admin-api adds a `SIBLING_SCAN` request to `agent_requests`.
 3. Bridge agent claims the request via `agent-api` route `claim-sibling-scan`, walks the specified folder looking for sibling JPG/PNG/eligible PDF files alongside existing assets, and reports results through `complete-sibling-scan`.
 4. `claimed` is a lease. Admin-api expires stale claimed rows after 10 minutes, and agent-api allows the Bridge Agent to reclaim stale claims. Do not remove this; otherwise a Bridge Agent restart or exception can leave the UI waiting forever for the same folder.
 5. Admin-api handler (`sibling-scan-handlers.ts`) ingests confirmed siblings into `assets`.
@@ -118,8 +116,8 @@ The PopDAM library search uses indexed database RPCs before applying the normal 
 
 - `search_assets_full_text(query, limit)` returns matching `assets.id` values from indexed asset metadata plus `pdf_text_samples.extracted_text`.
 - `search_style_groups_full_text(query, limit)` returns matching `style_groups.id` values from indexed group metadata plus member asset/PDF matches.
-- Search query expansion lives in shared DB as `dam_search_synonyms` plus `expand_dam_search_queries(query)`. It normalizes hyphen/slash/underscore spacing and applies curated business-language aliases before ranking, so searches like `spiderman canvas`, `mickeymouse canvas`, and `starwars wallart` match the spaced/punctuated vocabulary stored in DAM metadata.
-- GIN indexes and search RPCs live in canonical `shared-db` migrations `20260709150000_dam_full_text_search.sql`, `20260709151000_dam_full_text_search_preserve_substring.sql`, `20260713215134_dam_search_index_speed.sql`, `20260713221518_dam_hybrid_search_foundation.sql`, `20260714165000_dam_search_spiderman_normalization.sql`, and `20260714173500_dam_search_synonyms.sql`.
+- Search query expansion lives in shared DB as `dam_search_synonyms` plus `expand_dam_search_queries(query)`. It normalizes hyphen/slash/underscore spacing and applies curated business-language aliases before ranking, so searches like `MV/SP canvas`, `DY/MM canvas`, and `starwars wallart` match the spaced/punctuated vocabulary stored in DAM metadata.
+- GIN indexes and search RPCs live in canonical `shared-db` migrations `20260709150000_dam_full_text_search.sql`, `20260709151000_dam_full_text_search_preserve_substring.sql`, `20260713215134_dam_search_index_speed.sql`, `20260713221518_dam_hybrid_search_foundation.sql`, `20260714165000_dam_search_mvsp_normalization.sql`, and `20260714173500_dam_search_synonyms.sql`.
 
 The current search foundation adds `dam_search_documents`, a flattened document table with a stored generated `tsvector`, trigram indexes for SKU/path-style substring fields, `pg_stat_statements`/`index_advisor` support, and optional pgvector embeddings. `search_assets_full_text` and `search_style_groups_full_text` remain compatibility wrappers over the new document search RPC. The frontend caps the RPC handoff at 500 IDs and still uses that capped indexed result set for broad matches. If the RPC times out or is missing during a deploy ordering mismatch, it falls back to the older metadata substring search. This preserves SKU-prefix behavior such as `3fz` matching `3FZ93DYEC01`, while making narrower tech-pack/licensor-sheet text queries searchable through the extracted PDF text index.
 
@@ -141,7 +139,7 @@ See `docs/SEARCH_PERFORMANCE.md` for the search monitoring and embedding runbook
 | `api.plm_item_list` | View of the ColdLion item master; the source for ERP enrichment and classification |
 | `erp_items_current`, `erp_items_raw`, `erp_sync_runs` | Frozen tables from the retired DesignFlow item feed (last sync May 21, 2026) |
 | `product_category_predictions` | AI classification proposals; statuses: `pending`, `auto_applied`, `approved`, `rejected`, `unclassifiable` |
-| `admin_config` | Key/value config and lightweight job queue. Keys include `BULK_OPERATIONS`, `SCAN_REQUEST`, `SPACES_CONFIG`, `OPENROUTER_API_KEY`, `BRIDGE_LATEST_BUILD` |
+| `admin_config` | Key/value config and the worker's lightweight job queue. Requests to the agents are in `agent_requests`. Keys include `BULK_OPERATIONS`, `SPACES_CONFIG`, `OPENROUTER_API_KEY`, `BRIDGE_LATEST_BUILD` |
 | `agent_registrations` | Registered agents; hashed keys, last heartbeat timestamp |
 | `agent_pairings` | One-time pairing codes (15-minute TTL) |
 | `profiles` | User profiles |

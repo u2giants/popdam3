@@ -44,7 +44,7 @@ Use this exact shape for every new quirk:
 ## `.ai` "no PDF compatibility" ≠ empty — these files STILL contain real artwork (corrected 2026-07-03)
 
 **Looks like:** An `.ai` saved without "Create PDF Compatible File" is an empty placeholder containing "only Adobe's boilerplate warning" — junk that is safe to delete/hide. (The ".ai Sentinel Cleanup" feature and an earlier version of this quirk both assumed this. **It is wrong.**)
-**Actually:** Such a file still contains **all of its native Illustrator artwork** (the PGF layer). Only the *embedded PDF preview* is a boilerplate stub. Tools that read the PDF layer — mupdf, Sharp, Ghostscript's PDF path, `isAiWithoutPdfCompat()`/`isAiSentinel()` — correctly see "no PDF content", but that is **not** the same as "no artwork". Evidence gathered 2026-07-03: of 140 flagged files, median size **745 KB** (up to 657 MB), each with a **unique `quick_hash`** (no empty-stub cluster), names like `spdrmn pth.ai` / `Pooh diecut block art-REV.ai`, and even 4–8 KB files render real art. A native renderer (**Inkscape/Ghostscript reading the native AI, not the PDF**) recovers the artwork — which is how the Windows agent's Inkscape path produces real thumbnails for these files.
+**Actually:** Such a file still contains **all of its native Illustrator artwork** (the PGF layer). Only the *embedded PDF preview* is a boilerplate stub. Tools that read the PDF layer — mupdf, Sharp, Ghostscript's PDF path, `isAiWithoutPdfCompat()`/`isAiSentinel()` — correctly see "no PDF content", but that is **not** the same as "no artwork". Evidence gathered 2026-07-03: of 140 flagged files, median size **745 KB** (up to 657 MB), each with a **unique `quick_hash`** (no empty-stub cluster), names like `spdrmn pth.ai` / `DY/WP diecut block art-REV.ai`, and even 4–8 KB files render real art. A native renderer (**Inkscape/Ghostscript reading the native AI, not the PDF**) recovers the artwork — which is how the Windows agent's Inkscape path produces real thumbnails for these files.
 **Do not repeat this mistake:** Do **not** delete or hide `.ai` files based on PDF-layer sentinel detection alone. The ".ai Sentinel Cleanup" card (`ai-sentinel-handlers.ts`) *soft-deletes* (`is_deleted=true`) + clears the thumbnail + adds to `scanner_ai_ignores` — the NAS source file is untouched (recoverable), but ~1,319 real artworks were already hidden from the catalog under the false "empty placeholder" premise. The reliable "has recoverable art" signal is a **non-blank native render**, surfaced by the compat-thumbnail audit (below), not a PDF-text match.
 **Detection code:** `apps/bridge-agent/src/ai-sentinel-detect.ts` (`isAiSentinel`/`inspectAiPage`, added 2026-07-03) does marker-text + draw-op probe on page 0. This only inspects the PDF layer, so it does **not** distinguish "empty" from "native art present" — it agrees these are PDF-sentinels. `get_ai_sentinel_stats` (re-homed to `shared-db`, exact-phrase match) counts them; migration `supabase/migrations/20260702120000_*.sql` here is **orphaned** (app repos no longer run `db push`; the `forbid-shared-db-bypass.yml` guard even blocks deleting it — leave it inert).
 
@@ -53,13 +53,13 @@ Use this exact shape for every new quirk:
 **Looks like:** "Audit AI Compat Thumbnails" (Settings → Windows Agent) OCRs thumbnails for the word "compatibility" to find the warning-page thumbnails.
 **Actually (fixed 2026-07-03):** the OCR check matched the literal `"compatibility"`, but Adobe's warning says "PDF **Compatible** File" — so it flagged **0**, ran ~1 img/sec (≈12 h full-library), and died on a transient 502. `apps/windows-agent/src/compat-audit.ts` now detects via a **256-bit dHash** against a small reference set of the fixed warning image (threshold 30; validated: boilerplate hashes to distance 0, real art ≥53), with 16-way fetch concurrency + batch-fetch retry. It flags → clears (`thumbnail_url=null`) → re-queues for **native** render (Inkscape). A full 45,841-thumbnail scan takes ~8 min and found **547** boilerplate thumbnails.
 **Do not change because:** reverting to OCR silently flags nothing. If you change the warning-page render, recompute the reference dHashes in `COMPAT_REF_HASHES`.
-**Dispatch note (2026-10-20):** compat requests are sent only to `windows-render` agents (`agent-api` gates on `agentType`), so the OCR-based compat handler still sitting in `apps/bridge-agent/src/handlers/compat-audit.ts` never runs. Do not put Indra (or any OCR engine) in it — retire it if it comes up for cleanup.
+**Dispatch note (2026-10-20):** compat requests are sent only to `windows-render` agents (their kinds in `agent_request_kinds` allow only that type), so the OCR-based compat handler still sitting in `apps/bridge-agent/src/handlers/compat-audit.ts` never runs. Do not put Indra (or any OCR engine) in it — retire it if it comes up for cleanup.
 
 ## Windows agent self-update was silently frozen (WINDOWS_LATEST_BUILD, fixed 2026-07-03)
 
 **Looks like:** `publish-windows-agent.yml` "succeeds", so the Windows render agent is on the latest build.
 **Actually:** the self-updater compares its version to `admin_config.WINDOWS_LATEST_BUILD`. That pointer was **frozen at `0.16.1.147` from 2026-06-20** because the publish step notified the cloud via the `notify-build` edge function using **`DEPLOY_WEBHOOK_KEY`** — a secret **not carried into the new Virginia project at the 2026-06-20 cutover** — and the step was `continue-on-error: true`, so it 401'd silently. The agent ran a **2-week-old build** the whole time. Fixed by rewriting the step to upsert `WINDOWS_LATEST_BUILD` via **PostgREST + `EXTERNAL_SUPABASE_SERVICE_ROLE_KEY`** (exactly how `publish-bridge-agent.yml` already does it — which is why the bridge never had this problem), dropping `continue-on-error`, and using `curl -sf`.
-**Do not repeat this mistake:** the `notify-build`/`DEPLOY_WEBHOOK_KEY` path is still un-set in prod — do not route agent build notifications through it; use the PostgREST/service-role write. To push a Windows-agent build to a stuck agent immediately, upsert `WINDOWS_LATEST_BUILD` in prod `admin_config` with `{version, download_url, installer_url, checksum_sha256 (must match the release zip), commit_sha}`. See `docs/WINDOWS_AGENT_RUNBOOK.md`.
+**Do not repeat this mistake:** the `notify-build` message and its `DEPLOY_WEBHOOK_KEY` were removed from the server on 2026-12-31 (#2108) — do not add them back for agent build notifications; use the PostgREST/service-role write. To push a Windows-agent build to a stuck agent immediately, upsert `WINDOWS_LATEST_BUILD` in prod `admin_config` with `{version, download_url, installer_url, checksum_sha256 (must match the release zip), commit_sha}`. See `docs/WINDOWS_AGENT_RUNBOOK.md`.
 
 ## ERP `product_category` cutoff date (2025-05-10)
 
@@ -105,35 +105,29 @@ Open follow-ups (error display, docs, credential proof): [`plans/issue-1304-prod
 **Why:** the tracker is a working surface over companywide Master Data, not an independent source of business truth.
 **Do not change because:** do not write new canonical values from unreviewed tracker text, and do not restore the superseded rule that PLM APIs arbitrate licensing truth. Start at the [companywide application and task map](https://github.com/u2giants/shared-db/blob/main/docs/business-rules/application-map.md); use `docs/MASTER_DATA.md` only for DAM implementation details.
 
-## Sibling file scans need a 10-minute lease/expiry
-
-**Looks like:** `claimed` sibling scan requests should be treated exactly like `pending` requests until the Bridge Agent completes them.
-**Actually:** The "Find Sibling Files" UI stores folder-scan jobs as `admin_config` rows named `sibling_scan_request_*`. The Bridge Agent claims a row, scans the NAS folder for sibling JPG/PNG/eligible PDF files, then reports completion through `complete-sibling-scan`. If the agent restarts or throws after claiming, the row can otherwise stay `claimed` forever and the UI will sit at "Waiting for Bridge Agent..." indefinitely.
-**Do not change because:** `supabase/functions/_shared/admin-handlers/sibling-scan-handlers.ts` intentionally expires stale `claimed` rows after 10 minutes, and `supabase/functions/agent-api/index.ts` intentionally lets the Bridge Agent reclaim stale claims. `apps/bridge-agent/src/index.ts` also reports a failed scan when a per-request worker throws. Keep these together so a dead agent/request becomes a retryable failure instead of blocking future scans for the same folder.
-
 ## `app/` symlink at repo root
 
 **Looks like:** An older version of the frontend code.
 **Actually:** Dead symlink to an old build snapshot. Has no effect on the build or runtime.
 **Do not change because:** Ignore entirely; it has no build/runtime role.
 
-## `bulk-job-runner` edge function is a deployed no-op
+## `bulk-job-runner` edge function no longer exists
 
-**Looks like:** A real function that runs batch jobs, or one that is gone because it has no folder in `supabase/functions/`.
-**Actually:** Its source was removed on October 11, 2026 (#220), but the live project still has the last deployed copy, because `deploy-supabase.yml` deploys the folders that exist and deletes nothing. It returns `{ ok: true, message: "replaced by railway worker" }`. All batch work runs in the Railway worker. The pg_cron schedule that used to call it was removed in migration `20260322000000`.
-**Do not change because:** Adding logic here would conflict with the Railway worker.
+**Looks like:** A function that runs batch jobs, because old migrations and code comments still name it.
+**Actually:** Its source was removed on October 11, 2026 (#220) and its live copy was deleted on December 28, 2026 (#2409). All batch work runs in the Railway worker. The pg_cron schedule that used to call it was removed in migration `20260322000000`.
+**Do not change because:** Bringing it back would conflict with the Railway worker.
 
 ## Three edge functions were removed: `ai-tag`, `bulk-job-runner`, `erp-sync`
 
-None has a folder in `supabase/functions/`. Live state read from the project's function list on December 24, 2026:
+None has a folder in `supabase/functions/`, and none is deployed: their addresses answer 404. Checked against the live project's function list on December 28, 2026:
 
-| Function | Source removed | Still deployed? | What does its work now |
+| Function | Source removed | Live copy | What does its work now |
 |---|---|---|---|
-| `ai-tag` | July 14, 2026 | No | The Railway worker (`apps/worker/src/handlers/ai-tagging.ts`) |
-| `bulk-job-runner` | October 11, 2026 | Yes, a no-op | The Railway worker |
-| `erp-sync` | September 6, 2026 | Yes, the old code; administrators only | Nothing. Items are read from ColdLion through `api.plm_item_list` |
+| `ai-tag` | July 14, 2026 | Gone by December 24, 2026 | The Railway worker (`apps/worker/src/handlers/ai-tagging.ts`) |
+| `bulk-job-runner` | October 11, 2026 | Deleted December 28, 2026 | The Railway worker |
+| `erp-sync` | September 6, 2026 | Deleted December 28, 2026 | Nothing. Items are read from ColdLion through `api.plm_item_list` |
 
-No request reached any of them in the 24 hours before that check. Do not call them or restore their source. Deleting the two live copies is a separate decision, tracked on #2110.
+Do not restore them. `deploy-supabase.yml` deploys the folders that exist and deletes nothing, so removing a function's folder leaves its live copy running until someone deletes it from the live project. The request-log evidence and the undo are on #2409.
 
 ## PopSG file tagging (`tag-popsg-files`) runs in the Railway worker, not an edge function
 
@@ -324,11 +318,11 @@ October 11 live origin comparison disproved treating every such 404 as a capacit
 
 **Do not change because:** Quietly applying name exclusions to `.ai`/`.psd` could hide real artwork behind a typo'd or over-broad admin rule. Extending coverage is an explicit decision with the affected file list reviewed first.
 
-## DC and Harry Potter belong to Warner Bros
+## DC and WB/HP belong to Warner Bros
 
-Owner ruling, Albert Hazan, 2026-11-01: "DC and Harry Potter were not left out. they used to (Wrongly) be listed as their own licensors. that was wrong, they are properties under Warner Bros, which is how it is now."
+Owner ruling, Albert Hazan, 2026-11-01: "DC and WB/HP were not left out. they used to (Wrongly) be listed as their own licensors. that was wrong, they are properties under Warner Bros, which is how it is now."
 
-DC and Harry Potter are properties under the Warner Bros licensor (`WB`), never licensors. Character and property work resolves them through the Warner scrape. A `DC` or `HP` SKU code, or a `DC`/`HP` row in `core.licensor`, does not make either one a licensor.
+DC and WB/HP are properties under the Warner Bros licensor (`WB`), never licensors. Character and property work resolves them through the Warner scrape. A `DC` or `HP` SKU code, or a `DC`/`HP` row in `core.licensor`, does not make either one a licensor.
 
 Live data as of 2026-11-01 7:35 AM EST had not caught up: `core.licensor` still held active `DC` (14 properties, 557 style groups) and `HP` (12 properties, 179 style groups) rows with no characters. Re-measure before relying on these rows.
 
@@ -349,19 +343,19 @@ Live data as of 2026-11-01 7:35 AM EST had not caught up: `core.licensor` still 
 
 **Looks like:** `resolveAuthoritativeLicensing` returns the stored product licensing, although ERP decides licensing.
 **Actually:** ColdLion's licensor code (MG05) and property code (MG06) can name different licensors. The item mirror then answers with the property's owner. A product already filed under the MG05 licensor keeps its licensing (reason `kept_corrected_product_licensing`). Every other product gets the mirror's answer, and so does this one once the two codes agree.
-**Why:** Either code can be the wrong one. X-Men '97 items carry Marvel with a Disney property code, where Marvel is right; a Nightmare Before Christmas item carries NBC with a Disney property code, where Disney is right. Taking the mirror's answer every time undid corrections (#2175).
+**Why:** Either code can be the wrong one. MV/XM '97 items carry Marvel with a Disney property code, where Marvel is right; a DY/NX item carries NBC with a Disney property code, where Disney is right. Taking the mirror's answer every time undid corrections (#2175).
 **Do not change because:** Always trusting one of the two codes files some products under the wrong licensor, and the tagger then offers that licensor's characters.
 
 ## A product change does not refresh its files' search records inside the database
 
 **Looks like:** `trg_dam_search_style_groups_refresh` rebuilds only the product's own search record, although each file's record takes its licensor and property from the product. A trigger that also rebuilds the files looks like the obvious repair.
 **Actually:** The worker does it. Every 15 minutes `refreshFileSearchNames` (`apps/worker/src/handlers/coldlion-licensing.ts`) looks at products changed since its last look and rebuilds the file records whose names differ, 20 at a time.
-**Why:** One file record takes up to about 0.1 second. Renaming one large property (Spider-Man: 878 products, 9,257 files) would rebuild all of them inside one statement, about 13 minutes, and time out the rename (#2581).
+**Why:** One file record takes up to about 0.1 second. Renaming one large property (MV/SP: 878 products, 9,257 files) would rebuild all of them inside one statement, about 13 minutes, and time out the rename (#2581).
 **Do not change because:** A trigger would block property renames and the nightly regrouping.
 
-## Every product is compared with ColdLion again every 3 hours
+## Files are compared with ColdLion again every day
 
 **Looks like:** Licensing is set when a file is added, changed or moved, so a value corrected by hand in PopDAM should stay.
-**Actually:** The worker's `followColdlion` runs `reprocess-asset-metadata` in the mode `follow-coldlion` (`supabase/functions/_shared/admin-handlers/follow-coldlion.ts`). Where ColdLion gives both a licensor and a property and they differ, it writes the product, then the product's own files. It never blanks anything. The #2175 exception (above) still applies. It leaves alone the items on the list in the `admin_config` setting `FILES_FOLLOW_COLDLION` (`leave_alone`, item number to reason) and does not run without that list. It also holds a product whose newest submission PDFs all name one other Property, until licensing decides: an old PDF does not override ColdLion, nor prove it wrong (owner ruling 6.50). It never starts between 12:00 and 2:30 AM New York time.
-**Why:** ColdLion edits to products already filed never arrived: 578 products were behind on December 25, 2026 (#2581). The files must be written too, because the nightly regrouping copies licensing from a product's files back to the product.
+**Actually:** The worker's `followColdLion` (`apps/worker/src/handlers/late-licensing.ts`) runs `reprocess-asset-metadata` in the mode `follow-coldlion` once a day, never between midnight and 5 AM New York time. It writes files where ColdLion gives both a licensor and a property and they differ; the nightly rebuild then corrects the product. Rules and exceptions: `docs/ADMIN_OPERATIONS.md`, `reprocess-asset-metadata`. The #2175 exception (above) still applies.
+**Why:** ColdLion edits to products already filed never arrived: 578 products were behind on December 25, 2026 (#2581). It writes files, because the nightly rebuild copies licensing from a product's files back to the product.
 **Do not change because:** A wrong licensor or property is corrected in ColdLion, never only in PopDAM ([Authority](https://github.com/popcre/shared-db/blob/main/docs/business-rules/licensing-master-data.md#authority)). The manual `reprocess-metadata` job is not a substitute: it blanks licensing on files whose name has no style number.

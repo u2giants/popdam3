@@ -302,6 +302,7 @@ export interface StyleGuidePdfTextJob {
   relative_path: string;
   content_identity: string;
   attempts: number;
+  cover?: { extracted_text: string; extraction_method: string; page_count: number };
 }
 
 export interface StyleGuidePdfTextResult {
@@ -314,8 +315,8 @@ export interface StyleGuidePdfTextResult {
   terminal_reason: string | null;
 }
 
-export async function claimStyleGuidePdfText(agentId: string): Promise<StyleGuidePdfTextJob[]> {
-  const data = await callApi("claim-style-guide-pdf-text", { agent_id: agentId });
+export async function claimStyleGuidePdfText(agentId: string, insidePages: boolean): Promise<StyleGuidePdfTextJob[]> {
+  const data = await callApi("claim-style-guide-pdf-text", { agent_id: agentId, inside_pages: insidePages });
   return (data.jobs as StyleGuidePdfTextJob[]) ?? [];
 }
 

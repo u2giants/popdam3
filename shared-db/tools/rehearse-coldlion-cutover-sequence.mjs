@@ -51,6 +51,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { PREVIEW_PROJECT_REF, PRODUCTION_PROJECT_REF } from "./phase6-preview-guards.mjs";
+import { opEnv } from "./op-read.mjs";
 
 const steps = [];
 let failures = 0;
@@ -143,7 +144,7 @@ process.stdout.write(
 record("Supabase CLI is authenticated", "§3A",
   run("supabase", ["projects", "list"]).ok, "supabase projects list");
 
-const apiKeyProbe = run("op", ["read", "op://vibe_coding/Coldlion ERP API key x5.coldlion.com/credential"]);
+const apiKeyProbe = run("op", ["read", "op://vibe_coding/Coldlion ERP API key x5.coldlion.com/credential"], { env: opEnv() });
 record("ColdLion API key is retrievable (value never printed)", "§3A",
   apiKeyProbe.ok, apiKeyProbe.ok ? "retrieved" : "op read failed");
 

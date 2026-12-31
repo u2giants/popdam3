@@ -189,7 +189,7 @@ should stop writing `divisionCode_id_fk`:
 
 > "put this mapping back in designflow-data-syncing/helpers/utility.js (remapMGDetail):
 > CW001 → 1, SP001 → 8, EH001 → 9 and fill dflow_prod."merchGroup" rows that already have
-> divisionCode_fk set and divisionCode_id_fk null, including Casper. Those numbers will not be
+> divisionCode_fk set and divisionCode_id_fk null, including NB/G5. Those numbers will not be
 > written into the shared database."
 
 So §6.17 governs the shared taxonomy and anything new: the numeric ids are still not modelled,

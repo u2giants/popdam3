@@ -8,6 +8,7 @@
     "build": "tsc --noEmit -p tsconfig.app.json && vite build",
     "build:dev": "vite build --mode development",
     "lint": "eslint .",
+    "lint:types": "node --test scripts/lint/type-aware-lint.test.mjs && eslint --config eslint.types.config.js \"src/**/*.{ts,tsx}\" \"apps/{worker,bridge-agent,windows-agent}/src/**/*.{ts,tsx}\"",
     "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc -p .railway/tsconfig.json && node --test tests/railway-config.test.mjs",
     "preview": "vite preview",
     "sync:coldlion-prepacks": "node scripts/sync-coldlion-prepacks.mjs",

@@ -73,6 +73,7 @@ function routerFixture() {
     if (name.endsWith("/scan-history.ts")) return scanHistory;
     if (name.endsWith("/db-result.ts")) return dbResult;
     if (name.endsWith("/agent-metadata.ts")) return agentMetadata;
+    if (name.endsWith("/agent-requests.ts")) return { heldBy: async () => null };
     return new Proxy({}, {
       get(_target, property) {
         throw new Error(`Unexpected dependency ${name}:${String(property)}`);

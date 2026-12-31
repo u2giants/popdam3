@@ -41,7 +41,9 @@ A missing image-pin credential or a rejected PATCH stops deployment before the d
 | Publish Frontend Image | `publish-frontend.yml` | Push to `main` touching `src/**`, `public/**`, `index.html`, `package.json`, `package-lock.json`, `vite.config.ts`, `tailwind.config.ts`, `postcss.config.js`, `tsconfig*.json`, `Dockerfile`, `Dockerfile.ci`, `nginx.conf`, the shared rules the website uses (see CI path filters below), or the workflow file; also `workflow_dispatch` | `npm ci` → `vite build` → GHCR login via `GHCR_PAT` or `GITHUB_TOKEN` → `docker/build-push-action` with `Dockerfile.ci` → push to GHCR (`:latest`, `:sha-<full-sha>`, `:sha-<short-sha>`, `:<short-sha>`) → pin full-SHA tag in Coolify → POST deploy → verify live commit |
 | Deploy Supabase Edge Functions | `deploy-supabase.yml` | Push to `main` touching `supabase/functions/**` or the workflow file; also `workflow_dispatch` | Wait for any running release → end green if `main` already has newer functions → deploy all edge functions except `_shared` and fail the job if any deploy fails → generate TypeScript types → commit types back to `main` with `[skip ci]` |
 | Edge Functions Format | `edge-functions-format.yml` | Push or PR to `main` touching `supabase/functions/**/*.ts`; also `workflow_dispatch` | Runs `deno fmt` on `supabase/functions/` and commits any formatting changes back |
+| Worker start check | `worker-start-check.yml` | Push or PR to `main` touching `apps/worker/**` or the original of a file copied into `apps/worker/vendor`; also `workflow_dispatch` | Builds the worker's image as Railway does and loads it without network or secrets. A failure means the live worker would not start from that version: do not merge it. Advisory: it never blocks a merge |
 | Edge Functions Typecheck | `edge-functions-typecheck.yml` | Push or PR to `main` touching `supabase/functions/**`; also `workflow_dispatch` | Runs `deno check` on every edge function. Advisory: it never blocks a merge, and the deployment does not wait for it |
+| Publish Bridge Updater | `publish-bridge-updater.yml` | Push to `main` touching `apps/bridge-updater/**` (pull requests run its end-to-end update without publishing) | Builds and pushes `ghcr.io/u2giants/popdam-bridge-updater` with tags `:stable` and `:sha-<sha>` |
 | Publish Bridge Agent | `publish-bridge-agent.yml` | Push to `main` touching `apps/bridge-agent/**` or `packages/path-filters/**`; also tags matching `bridge-v*` | Builds and pushes Docker image `ghcr.io/u2giants/popdam-bridge` to GHCR with tags `:latest`, `:stable`, `:v{version}`, `:<sha>`; upserts `BRIDGE_LATEST_BUILD` in `admin_config` via Supabase PostgREST |
 | Publish Windows Agent | `publish-windows-agent.yml` | Push to `main` touching `apps/windows-agent/**` or `packages/path-filters/**` | Builds TypeScript, bundles Node.js runtime, creates NSIS installer and zip artifact, creates versioned GitHub Release and updates `windows-agent-latest` release, POSTs `notify-build` to `agent-api` |
 | Publish PopDAM Helper | `publish-popdam-helper.yml` | Push to `main` touching `apps/popdam-helper/**`; also `workflow_dispatch` | Builds Electron app for Windows (x64 NSIS installer) and macOS (arm64 + x64 DMG) in parallel, publishes all artifacts to GitHub Release `popdam-helper-latest` |
@@ -50,13 +52,19 @@ A missing image-pin credential or a rejected PATCH stops deployment before the d
 
 **What a workflow may use:** since December 25, 2026, repository settings enforce three rules.
 
-- Every action is pinned to a full commit, for example `actions/checkout@<40 characters> # v4.4.0`. A tag such as `@v4` stops the run before it starts. Shared `popcre/ai-devops` workflows stay at `@main`.
+- Every action is pinned to a full commit, for example `actions/checkout@<40 characters> # v4.4.0`. A tag such as `@v4` stops the run before it starts. Shared `popcre/ai-devops` workflow calls use `@ci-stable`.
 - Only GitHub's own actions, `popcre/*`, and the outside actions on the allow-list may run. Before a workflow uses a new outside action, add it to `patterns_allowed` in the `actions/permissions/selected-actions` setting through the GitHub API.
 - A workflow without a `permissions:` block gets read-only rights, so each workflow states the rights it needs.
 
 A run that ends at once as `startup_failure` with no jobs usually breaks one of the first two rules. The list and the earlier values are in [issue 2038](https://github.com/u2giants/popdam3/issues/2038).
 
 **CI path filters:** `publish-frontend.yml` does not trigger on changes to `docs/**` or top-level `.md` files. The website is also built from some shared server rules, so a change to `operation-policy.js`, `config-utils.ts`, `folder-rules/**`, `image-similarity-config.ts`, `ingestion-rules.ts`, `mg-lookup.ts`, `path-rules.generated.ts`, `product-code.ts`, `search-access.ts` or `semantic-floor.ts` in `supabase/functions/_shared/` publishes it too. `scripts/frontend-publish/workflow-contracts.test.mjs` follows the website's imports and names any shared file missing from that list; in CI it only warns. `deploy-supabase.yml` does not trigger on frontend source changes.
+
+The advisory stale-fixes job in Task Gates retires automatic fixes when their source pull requests change. It covers same-repository pull requests across all target branches, excluding Dependabot, and merge-group events. It runs trusted popcre/ai-devops main code. Review-fixer handles labeled and closed review findings, scheduled sweeps, manual dispatches, and reusable calls.
+
+Evidence: scripts/frontend-publish/workflow-contracts.test.mjs
+
+<!-- kb-decision {"id":"popdam3.automatic-review-fix-retirement-automatic-review-fix-retirement","kind":"incident","scope":"automatic-review-fix-retirement","authority":"application","date":"2026-12-28","status":"settled","source":"docs/deployment.md#github-actions-workflows","terms":["review-fixer","stale-fixes","Task Gates","automatic fix retirement"],"bindings":[],"includes":["Same-repository pull requests and merge groups use the advisory stale-fixes job."],"excludes":["Fork and Dependabot pull requests cannot run stale-fixes. The job does not gate merging."],"exception_to":[],"supersedes":[]} -->
 
 ### OrderList Integration Live Proof
 
@@ -334,13 +342,13 @@ The `VPS_SSH_KEY` GitHub secret was removed on 2026-05-15. GitHub Actions no lon
 
 ## Bridge Agent Deployment
 
-The bridge agent runs as a Docker container on the Synology NAS, managed by `docker-compose` with the reference file at `deploy/synology/docker-compose.yml`. The image is `ghcr.io/u2giants/popdam-bridge:stable`.
+The bridge agent runs as a Docker container on the Synology NAS, managed by `docker-compose` with the reference file at `deploy/synology/docker-compose.yml`. The image is `ghcr.io/u2giants/popdam-bridge:stable`. A second container, `popdam-bridge-updater`, holds the Docker socket and does the updates (#2039); the bridge itself has no access to Docker.
 
 **Building and publishing (automated):** `publish-bridge-agent.yml` triggers when `apps/bridge-agent/**` or `packages/path-filters/**` changes. It builds and pushes the image with tags `:stable`, `:latest`, `:v{semver}`, and `:<sha>`. After a successful push, it upserts `BRIDGE_LATEST_BUILD` in the `admin_config` table so the admin UI can show the current build.
 
 **Updating on the NAS (two paths):**
 
-Primary — in-app self-update: Admin UI → Settings → Agents → Update. This sets an `UPDATE_REQUEST` command in `admin_config`. The agent receives it on the next heartbeat, pulls `:stable`, and recreates through its existing Compose file, run from a detached one-shot helper container under the host project name (see KNOWN_QUIRKS #26). If Compose cannot be found or fails, the update stops visibly and preserves the running container; there is no unmanaged `docker run` fallback.
+Primary — in-app self-update: Admin UI → Settings → Agents → Update. This adds an `AGENT_UPDATE` request to `agent_requests`. The agent receives it once, on the next heartbeat within 5 minutes, and asks the updater container, which pulls `:stable` and recreates the bridge through its existing Compose file, run from a one-shot helper container under the host project name (see KNOWN_QUIRKS #26). If Compose cannot be found or fails, the update stops visibly and preserves the running container; there is no unmanaged `docker run` fallback.
 
 Fallback — manual on NAS:
 ```bash
@@ -350,9 +358,17 @@ sudo ./update.sh
 
 The updater validates Compose before mutation, recreates only `bridge-agent`, waits through the restart window, confirms zero restarts plus Compose ownership, and restores the prior image on failure. Never use `docker compose down` for a bridge update. The PopDAM NAS mount must be writable for marker/check-in behavior; the independent Style Guides mount remains read-only. The reference Compose intentionally omits `deploy.resources.limits.cpus` because the Synology kernel rejects Docker NanoCPU controls.
 
+**A new version of the updater itself** does not install with the button. On the NAS, in the project folder: `sudo docker compose -p popdam pull bridge-updater`, then `sudo docker compose -p popdam up -d --no-deps bridge-updater`. The bridge keeps running. The same goes for any change of the Compose file: save the present file first, and use `up -d` with the project name `popdam`, or Compose makes a second bridge.
+
 **Versioning:** bump `apps/bridge-agent/package.json` version in the same commit as any bridge agent change (patch/minor/major per impact).
 
 ---
+
+To prove a new version of the bridge's picture library (sharp) live, open a style group in the library and press Find Sibling Files before and after the update, then compare the pictures. The bridge makes those pictures itself, always at the same address per file. Library thumbnails prove nothing about the bridge while the render policy sends them all to the Windows agent.
+
+Evidence: apps/bridge-agent/src/handlers/sibling-scan.ts
+
+<!-- kb-decision {"id":"popdam3.bridge-picture-library-proof-prove-the-bridge-s-picture-library-live","kind":"incident","scope":"bridge-picture-library-proof","authority":"application","date":"2026-12-26","status":"settled","source":"docs/deployment.md#bridge-agent-deployment","terms":["bridge picture library","sharp upgrade","Find Sibling Files","live proof"],"bindings":[],"includes":["To prove a new version of the bridge's picture library (sharp) live, open a style group in the library and press Find Sibling Files before and after the update, then compare the pictures. The bridge makes those pictures itself, always at the same address per file. Library thumbnails prove nothing about the bridge while the render policy sends them all to the Windows agent."],"excludes":[],"exception_to":[],"supersedes":[]} -->
 
 ## Worker Deployment
 
@@ -414,4 +430,4 @@ pg_cron runs inside Supabase; all jobs are defined in migration files. Current a
 | `purge-sg-render-queue-old-rows` | `15 3 * * *` | Same for `style_guide_render_queue` |
 | `purge-asset-path-history-old-rows` | `30 3 * * *` | Deletes `asset_path_history` rows older than 400 days |
 
-The `invoke-bulk-job-runner` cron was removed in migration `20260322000000` — do not re-add it (the `bulk-job-runner` edge function is a deployed no-op; all batch work runs in the Railway worker).
+The `invoke-bulk-job-runner` cron was removed in migration `20260322000000` — do not re-add it (the `bulk-job-runner` edge function no longer exists; all batch work runs in the Railway worker).

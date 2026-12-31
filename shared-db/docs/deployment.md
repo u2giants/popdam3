@@ -76,6 +76,12 @@ and AGENTS.md / runbook chapters.
   rows needs `set local statement_timeout` (30 minutes at most) or an online form.
   `scripts/check-sql.sh` warns about this while the change is being written.
 
+The lock watcher protects a statement it saw alongside other matching statements for the rest of that push attempt, even if the other sessions finish. A sole match without that history can still be cancelled.
+
+Evidence: scripts/lock_guarded_push.py
+
+<!-- kb-decision {"id":"shared-db.migration-lock-guard-migration-lock-guard","kind":"incident","scope":"migration-lock-guard","authority":"application","date":"2026-12-27","status":"settled","source":"docs/deployment.md#large-and-busy-tables-8186","terms":["lock guard","duplicate statements"],"bindings":[],"includes":["The lock watcher protects a statement it saw alongside other matching statements for the rest of that push attempt, even if the other sessions finish. A sole match without that history can still be cancelled."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ## Rollback
 
 | Failure | Recovery |
@@ -107,11 +113,58 @@ in production. Dropping the column would erase saved categories.
 - **A consumer starts reading a path:** add the path to
   `scripts/consumer-mirror/must-arrive.txt`. If a line in the exclusion list
   covers it, add a `+ ` line above that one.
-- **What stops a copy, with nothing changed:** a list that is absent or empty, a
+- **What stops a copy, with nothing changed:** a list that is absent or empty,
+  a path that leaves the source or a required path that follows a link, a
   must-arrive path that would not be sent in full, or more removals than the
   limit. The failed `sync` job says which.
 - **New top-level names** are sent by default and named in the job summary.
 - **Undo:** revert the list. The next copy puts every file back.
+
+### Mirror publishing credential
+
+Two private GitHub Apps do the copying, one owned by `popcre` and one by
+`u2giants`. Each has repository Contents read/write only, no webhook, and only its
+own repositories from the sync matrix. Their keys are in 1Password and in the
+secrets `MIRROR_APP_PRIVATE_KEY_POPCRE` and `MIRROR_APP_PRIVATE_KEY_U2GIANTS`; their
+numbers are in the variables `MIRROR_APP_ID_POPCRE` and `MIRROR_APP_ID_U2GIANTS`.
+
+Each repository gets a token for itself alone, and the job fails if that token
+cannot be made. A new consumer must be added to its owner's App installation
+before it joins the matrix.
+
+**The App needs an exemption where the branch has rules.** The six DesignFlow
+`develop` branches require the secret-scan check, and `poppim-web` requires a pull
+request. Only the App is added, and only to those seven rulesets. In `poppim-web` a
+second ruleset holds the ban on deletion and force pushes, so the App keeps to it.
+
+**The key's other jobs have their own logins.** Each token names one job's
+repositories and permissions, and lasts one hour.
+
+| Job | Login | Reach |
+|---|---|---|
+| Release checker, contract sync, weekly repack (writes) | `popcre-shared-db-automation` | this repository; key only in the `production` environment |
+| The same jobs' reads of the applications, the generated types proof, the licensor catalogue packet | `pop-ai-watchers` | read-only token for the repositories named in the step |
+| Author lane audit | `popcre-shared-db-settings-read` | this repository's settings, read only |
+
+The release checker opens its alarms as its App, so it knows its own alarms by
+that login. A record that must come from the operator account still does.
+
+The owner's all-access key (`SYNC_TOKEN`) did all of this until December 30, 2026.
+No workflow uses it, and a test fails if one does.
+
+Replaced on December 30, 2026 by the rule below it:
+
+The sync job uses the legacy token only for a target missing from MIRROR_APP_TARGETS. For a listed target it mints a Contents write installation token for exactly one matrix repository and fails if minting fails.
+
+Evidence: scripts/test_publish_mirror.py
+
+<!-- kb-decision {"id":"shared-db.consumer-mirror-credential-activation-mirror-publishing-credential","kind":"incident","scope":"consumer-mirror-credential-activation","authority":"application","date":"2026-12-30","status":"superseded","source":"docs/deployment.md#mirror-publishing-credential","terms":["consumer mirror","mirror credential","MIRROR_APP_TARGETS","SYNC_TOKEN"],"bindings":[],"includes":["The sync job uses the legacy token only for a target missing from MIRROR_APP_TARGETS. For a listed target it mints a Contents write installation token for exactly one matrix repository and fails if minting fails."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
+The sync job mints a Contents write installation token for exactly one matrix repository from its owner's private App and fails if minting fails. There is no fallback key.
+
+Evidence: scripts/test_publish_mirror.py
+
+<!-- kb-decision {"id":"shared-db.consumer-mirror-credential-activation-mirror-publishing-credential-app-only","kind":"incident","scope":"consumer-mirror-credential-activation","authority":"application","date":"2026-12-30","status":"settled","source":"docs/deployment.md#mirror-publishing-credential","terms":["consumer mirror","mirror credential","SYNC_TOKEN"],"bindings":[],"includes":["The sync job mints a Contents write installation token for exactly one matrix repository from its owner's private App and fails if minting fails. There is no fallback key."],"excludes":[],"exception_to":[],"supersedes":["shared-db.consumer-mirror-credential-activation-mirror-publishing-credential"]} -->
 
 ## Environment layout
 

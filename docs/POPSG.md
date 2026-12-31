@@ -20,7 +20,7 @@ For creative artwork, submissions, or the identity of a licensor sharing a
 portal, use the company library's [Licensing Master Data](https://github.com/popcre/shared-db/blob/main/docs/business-rules/licensing-master-data.md#authority)
 and its [portal-purpose rules](https://github.com/popcre/shared-db/blob/main/docs/business-rules/licensing-master-data.md#marvel-portal-authority).
 
-**One Docker image, two tenants, one Supabase project.** Both `dam.designflow.app` and `sg.designflow.app` run from the same container and connect to the same Supabase project (`qsllyeztdwjgirsysgai`). Mode detection in `src/lib/app-mode.ts` reads `window.location.host` and switches routes and UI — it does **not** switch Supabase clients.
+**One Docker image, two sites, one Supabase project.** Both `dam.designflow.app` and `sg.designflow.app` run from the same container and connect to the same Supabase project (`qsllyeztdwjgirsysgai`). Mode detection in `src/lib/app-mode.ts` reads `window.location.host` and switches routes and UI — it does **not** switch Supabase clients.
 
 | | PopDAM | PopSG |
 |---|---|---|
@@ -47,7 +47,7 @@ Key tables in the shared Supabase project:
 | `style_guide_crawl_runs` | One row per crawl run (started, completed, file count). |
 | `agent_registrations` | Bridge agents that have paired. Keyed by `agent_key_hash`. |
 | `agent_pairings` | One-time pairing codes (15-min TTL). |
-| `admin_config` | Key/value config store. PopSG keys: `scan_roots`, `STYLE_GUIDE_CRAWL_REQUEST`, `SCAN_PROGRESS`, `POLLING_CONFIG`. |
+| `admin_config` | Key/value config store. PopSG keys: `scan_roots`, `STYLE_GUIDE_CRAWL_PROGRESS`, `SCAN_PROGRESS`, `POLLING_CONFIG`. |
 | `app_access` | Per-user app entitlement. Values: `popdam`, `styleguides`. |
 
 ## PopSG Library Browsing
@@ -96,7 +96,7 @@ All PopSG edge functions live in `supabase/functions/` — the same directory as
 | `pair` | none | Consume pairing code, register agent, return permanent `agent_key` |
 | `heartbeat` | agent key | Update agent health, return `scan_roots` + any pending crawl command |
 | `scan-progress` | agent key | Write `SCAN_PROGRESS` to `admin_config` |
-| `claim-style-guide-crawl` | agent key | Claim `STYLE_GUIDE_CRAWL_REQUEST`, create `style_guide_crawl_runs` row |
+| `claim-style-guide-crawl` | agent key | Give the folders of the `STYLE_GUIDE_CRAWL` request the bridge took, and create or resume its `style_guide_crawl_runs` row |
 | `complete-style-guide-crawl` | agent key | Upsert file batches, finalize run on `done=true` |
 
 ### `admin-api` (JWT + admin role)
@@ -104,49 +104,27 @@ All PopSG edge functions live in `supabase/functions/` — the same directory as
 | Action | Description |
 |---|---|
 | `doctor` | Returns agents, last crawl run, active file count, current config |
-| `trigger-scan` | Writes `STYLE_GUIDE_CRAWL_REQUEST` to `admin_config` |
+| `trigger-style-guide-crawl` | Adds a `STYLE_GUIDE_CRAWL` request to `agent_requests`, or returns the open one |
 | `get-scan-status` | Returns crawl request state, scan progress, and 5 most recent runs |
 
 ---
 
 ## Pairing a Bridge Agent
 
-The same bridge agent binary serves PopSG. It uses the PopDAM project's `agent-api` edge function.
+One bridge agent serves both PopDAM and PopSG, because they share one database. PopSG needs no agent, pairing or setting of its own: once the agent is paired in PopDAM, it also takes the style-guide crawls.
 
-### Step 1 — Generate a pairing code in the UI
-
-In the PopSG Settings page (`sg.designflow.app/settings`), enter an agent name and click "Generate code". A 15-minute pairing code appears.
-
-### Step 2 — Configure the agent
-
-The bridge agent reads `TENANTS` env var or individual `TENANT_n_*` vars. Point it at the PopDAM project's agent-api endpoint:
-
-```yaml
-TENANT_1_NAME: bridge-nas
-TENANT_1_API_URL: https://qsllyeztdwjgirsysgai.supabase.co/functions/v1/agent-api
-TENANT_1_PAIRING_CODE: "ABCD-EFGH-IJKL-MNOP"   # from Settings page
-TENANT_1_AGENT_KEY: ""                            # filled by agent after pairing
-NAS_MOUNT: /nas
-```
-
-### Step 3 — Restart the container
-
-```bash
-docker compose up -d bridge-agent
-```
-
-The agent pairs on first start, stores the key, and begins heartbeating. Trigger the first crawl from the PopSG Settings page.
+To pair a new or replaced agent, open PopDAM (`dam.designflow.app`), Settings → Agents → Bridge Agent (NAS), generate a pairing code and follow [Agent Pairing & Onboarding](ONBOARDING.md#9-agent-pairing--onboarding). Then start the first crawl from the PopSG Settings page.
 
 ---
 
 ## Agent Crawl Flow
 
 ```
-Admin UI / admin-api "trigger-scan"
-  └─► writes STYLE_GUIDE_CRAWL_REQUEST { status: "pending" } to admin_config
+Admin UI / admin-api "trigger-style-guide-crawl"
+  └─► adds a STYLE_GUIDE_CRAWL request to agent_requests (#2107)
 
 Bridge agent heartbeat (every 5–30s)
-  └─► receives commands.trigger_crawl = true
+  └─► receives commands.trigger_style_guide_crawl = true
   └─► calls claim-style-guide-crawl
         ─► creates style_guide_crawl_runs row (status: running)
         ─► returns run_id + roots
@@ -160,7 +138,7 @@ Agent finishes:
   └─► calls complete-style-guide-crawl { run_id, files: [], done: true, total_files: N }
         ─► marks run completed
         ─► marks stale files is_active = false
-        ─► updates STYLE_GUIDE_CRAWL_REQUEST { status: "completed" }
+        ─► ends the request, and writes STYLE_GUIDE_CRAWL_PROGRESS for the screens
   └─► calls scan-progress { session_id, status: "completed" }
 ```
 
@@ -179,15 +157,21 @@ The Windows Render Agent generates thumbnails for `style_guide_files`. The pipel
 
 ### PDF text
 
-The Windows agent reads every active `.pdf` into `style_guide_pdf_text`. A finished run (`admin_config.POPSG_PDF_BACKFILL`) restarts by itself once per completed crawl (`isPopSgPdfRestartDue`, #107), so new and changed PDFs are read the same night; a paused run stays paused, and it waits while the PopDAM PDF run is active. Accepted terminal outcomes are "too large" (extraction size limit), "no readable text" (AI vision also found none) and "failed" after three attempts (for example an empty file). A page image over the server's 6 MB limit is shrunk by the agent before AI reading (`packages/agent-common/src/pdf-page-image.ts`, #2346). Settings → PDF Search Coverage counts active files only, and its tiles add up to the active total.
+The Windows agent reads every active `.pdf` into `style_guide_pdf_text`. A finished run (`admin_config.POPSG_PDF_BACKFILL`) restarts by itself once per completed crawl (`isPopSgPdfRestartDue`, #107), so new and changed PDFs are read the same night; a paused run stays paused, and it waits while the PopDAM PDF run is active. Accepted terminal outcomes are "too large" (extraction size limit), "no readable text" (AI vision also found none) and "failed" after three attempts (for example an empty file). A page image over the server's 6 MB limit is shrunk by the agent before AI reading (`packages/agent-common/src/pdf-page-image.ts`, #2346). A PDF with almost no stored text gets its cover from the normal cascade and pages 2 onward from Indra only, never paid AI (`apps/windows-agent/src/style-guide-inside-pages.ts`). When an unchanged PDF is read again, `transcribe-style-guide-pdf-page` returns the text already stored instead of paying for the cover again; an `extraction_method` containing "not read:" names pages Indra could not read. Render jobs wait while the run works, so it stops claiming after 10 minutes (`PASS_BUDGET_MS`) and continues on the next heartbeat with no render job active. Settings → PDF Search Coverage counts active files only, and its tiles add up to the active total.
 
 **Known large failure categories**: see Known Quirks #23 and #34 for the full breakdown and fixes.
 
 ---
 
+A guide whose inside pages were tried has `+inside` in its `extraction_method`. When no ordinary PDF is waiting, the claim queues extracted multi-page guides without that mark (`ocr_text`, `ai_vision` and `likely_scanned`) ten at a time and hands their stored cover text to the agent, so old guides need no manual re-queue.
+
+Evidence: supabase/functions/_shared/popsg-pdf-reread.ts
+
+<!-- kb-decision {"id":"popdam3.popsg-inside-pages-reread-popsg-inside-pages-re-read","kind":"incident","scope":"popsg-inside-pages-reread","authority":"application","date":"2026-12-28","status":"settled","source":"docs/POPSG.md#pdf-text","terms":["popsg inside pages","re-read old guides"],"bindings":[],"includes":["A guide whose inside pages were tried has `+inside` in its `extraction_method`. When no ordinary PDF is waiting, the claim queues extracted multi-page guides without that mark (`ocr_text`, `ai_vision` and `likely_scanned`) ten at a time and hands their stored cover text to the agent, so old guides need no manual re-queue."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ## Nightly Crawl
 
-A `pg_cron` job (`nightly-sg-crawl`) fires at **02:00 UTC every day** (= 9pm EST / 10pm EDT). It upserts `STYLE_GUIDE_CRAWL_REQUEST = { status: "pending" }` into `admin_config`. The bridge agent picks this up on its next heartbeat and begins a full crawl.
+A `pg_cron` job (`nightly-sg-crawl`) fires at **02:00 UTC every day** (= 9pm EST / 10pm EDT). It upserts `STYLE_GUIDE_CRAWL_REQUEST = { status: "pending" }` into `admin_config`. At the next heartbeat of the bridge the server puts it on the list of agent requests (`agent_requests`) and the bridge begins a full crawl.
 
 - The cron expression is UTC-fixed (see Known Quirks #38 for why `cron.timezone` can't be changed)
 - Manual trigger still works: Settings → File Health → Style Guide Crawl → "Trigger Crawl"

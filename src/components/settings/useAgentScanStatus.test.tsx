@@ -8,14 +8,10 @@ vi.mock("@/hooks/useAdminApi", () => ({ useAdminApi: () => ({ call }) }));
 
 import { useAgentScanStatus } from "./useAgentScanStatus";
 
-const KEY = "TEST_SCAN_REQUEST";
 const START = new Date("2026-01-01T12:00:00Z").getTime();
-const at = (minutes: number) => new Date(START + minutes * 60_000).toISOString();
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
-function answer(value: unknown, wrapped = true) {
-  call.mockResolvedValue({ config: value === undefined ? {} : { [KEY]: wrapped ? { value } : value } });
-}
+const answer = (request: unknown) => call.mockResolvedValue({ request });
 
 async function open() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -23,7 +19,7 @@ async function open() {
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
   const refreshResults = vi.fn();
-  const view = renderHook(() => useAgentScanStatus(KEY, refreshResults), { wrapper });
+  const view = renderHook(() => useAgentScanStatus("TIFF_SCAN", refreshResults), { wrapper });
   await wait(1);
   return { ...view, refreshResults };
 }
@@ -38,67 +34,35 @@ describe("useAgentScanStatus", () => {
 
   it.each([
     ["pending", { status: "pending" }, true],
-    ["claimed", { status: "claimed", claimed_at: at(0) }, true],
+    ["claimed", { status: "claimed" }, true],
     ["completed", { status: "completed" }, false],
     ["cancelled", { status: "cancelled" }, false],
-    ["never requested", undefined, false],
+    ["never requested", null, false],
   ])("scanning while pending or claimed: %s", async (_name, value, scanning) => {
     answer(value);
     const { result } = await open();
-    expect(result.current).toMatchObject({ isScanning: scanning, isStale: false, status: value?.status });
+    expect(result.current).toMatchObject({ isScanning: scanning, status: value?.status });
   });
 
-  it("reads the setting as a plain value too, with its error", async () => {
-    answer({ status: "error", error: "No access" }, false);
+  it("asks for its own kind of scan and passes its error on", async () => {
+    answer({ status: "error", error: "No access" });
     const { result } = await open();
+    expect(call).toHaveBeenCalledWith("get-scan-request", { kind: "TIFF_SCAN" });
     expect(result.current).toMatchObject({ isScanning: false, status: "error", error: "No access" });
   });
 
-  it("stale thirty minutes after a claim, while the screen stays open", async () => {
-    answer({ status: "claimed", claimed_at: at(0) });
+  it("keeps looking at a long scan, also when its agent stopped and it waits again", async () => {
+    answer({ status: "claimed" });
     const { result } = await open();
-    await wait(29.9 * 60_000);
-    expect(result.current).toMatchObject({ isScanning: true, isStale: false });
-    await wait(12_000);
-    expect(result.current).toMatchObject({ isScanning: false, isStale: true });
-  });
-
-  it("goes stale even when the server stops answering", async () => {
-    answer({ status: "claimed", claimed_at: at(0) });
-    const { result } = await open();
-    call.mockRejectedValue(new Error("offline"));
-    await wait(30 * 60_000 + 6_000);
-    expect(result.current).toMatchObject({ isScanning: false, isStale: true });
-  });
-
-  it("does not call a long scan stale while the agent still reports progress", async () => {
-    answer({ status: "claimed", claimed_at: at(-120), updated_at: at(-1) });
-    const { result } = await open();
-    expect(result.current).toMatchObject({ isScanning: true, isStale: false });
-  });
-
-  it("recovers by itself when a quiet scan reports again", async () => {
-    answer({ status: "claimed", claimed_at: at(-31) });
-    const { result } = await open();
-    expect(result.current).toMatchObject({ isScanning: false, isStale: true });
-    answer({ status: "claimed", claimed_at: at(1) });
-    await wait(61_000);
-    expect(result.current).toMatchObject({ isScanning: true, isStale: false });
-  });
-
-  it("a new scan can start after a stale one", async () => {
-    answer({ status: "claimed", claimed_at: at(-60) });
-    const { result } = await open();
-    expect(result.current.isStale).toBe(true);
+    await wait(60 * 60_000);
+    expect(result.current.isScanning).toBe(true);
     answer({ status: "pending" });
-    act(() => result.current.markStarted());
-    expect(result.current).toMatchObject({ isScanning: true, isStale: false });
-    await wait(1);
-    expect(result.current).toMatchObject({ isScanning: true, isStale: false, status: "pending" });
+    await wait(5_010);
+    expect(result.current).toMatchObject({ isScanning: true, status: "pending" });
   });
 
   it("refreshes once when the scan ends", async () => {
-    answer({ status: "claimed", claimed_at: at(0) });
+    answer({ status: "claimed" });
     const { result, refreshResults } = await open();
     await wait(5_000);
     expect(refreshResults).toHaveBeenCalledTimes(1);
@@ -132,7 +96,7 @@ describe("useAgentScanStatus", () => {
     // The old "completed" answer is about the previous scan.
     expect(result.current.isScanning).toBe(true);
     answer({ status: "completed" });
-    await wait(5_000);
+    await wait(5_010);
     expect(result.current.isScanning).toBe(false);
   });
 });

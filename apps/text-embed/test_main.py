@@ -6,6 +6,7 @@ import struct
 import subprocess
 import sys
 import threading
+import time
 
 import pytest
 
@@ -168,6 +169,67 @@ def test_slow_qwen_is_reported_as_timeout(monkeypatch, caplog):
     assert body["text_error"] == "timeout"
     assert 2900 <= body["took_ms"] < 4000
     assert "secretquery" not in caplog.text
+
+
+def test_search_health_is_good_after_a_normal_batch(monkeypatch):
+    monkeypatch.setattr(main, "_last_self_check", None)
+    assert client.get("/health/search").status_code == 503
+    main._embed_batch(["frame"])  # warm, so a busy build machine does not decide the result
+    main._self_check()
+    r = client.get("/health/search")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["ok"] and body["model"] == main.MODEL_STAMP and body["text_model"] == main.TEXT_MODEL_STAMP
+    assert body["took_ms"] < 3000
+
+
+def test_search_health_fails_when_a_batch_is_too_slow(monkeypatch):
+    monkeypatch.setattr(main, "_last_self_check", None)
+    release = threading.Event()
+    def slow(texts):
+        release.wait(10)
+        return [[0.0] * 1024 for _ in texts]
+    monkeypatch.setattr(main, "_embed_query_texts", slow)
+    try:
+        main._self_check()
+    finally:
+        release.set()
+    r = client.get("/health/search")
+    assert r.status_code == 503
+    assert r.json()["ok"] is False and r.json()["problem"] == "timeout"
+    # The proxy's health address must not take the only copy out of service.
+    assert client.get("/health").status_code == 200
+
+
+def test_search_health_fails_when_the_whole_batch_is_slow_or_broken(monkeypatch):
+    monkeypatch.setattr(main, "_last_self_check", None)
+    monkeypatch.setattr(main, "SEARCH_LIMIT_SECONDS", 0.01)
+    monkeypatch.setattr(main, "_embed_batch", lambda texts: time.sleep(0.05) or {})
+    main._self_check()
+    assert client.get("/health/search").json()["problem"] == "timeout"
+    def broken(texts):
+        raise RuntimeError("model unavailable")
+    monkeypatch.setattr(main, "_embed_batch", broken)
+    main._self_check()
+    assert client.get("/health/search").json()["problem"] == "failed"
+
+
+def test_search_health_fails_when_the_self_check_stopped(monkeypatch):
+    old = time.monotonic() - main.SELF_CHECK_MAX_AGE_SECONDS - 5
+    monkeypatch.setattr(main, "_last_self_check", (old, None, 200))
+    r = client.get("/health/search")
+    assert r.status_code == 503 and r.json()["problem"] == "self-check stopped"
+
+
+def test_the_running_service_checks_itself(monkeypatch):
+    monkeypatch.setattr(main, "_last_self_check", None)
+    with TestClient(main.app) as running:
+        for _ in range(100):
+            r = running.get("/health/search")
+            if r.status_code == 200:
+                break
+            time.sleep(0.1)
+    assert r.status_code == 200, r.text
 
 
 def test_single_and_batch_share_one_text_limit():

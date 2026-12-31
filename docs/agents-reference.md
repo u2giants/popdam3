@@ -227,6 +227,7 @@ Files outside project-owned areas that were intentionally modified:
 | Railway worker service | `apps/worker/` project in Railway | Railway dashboard | Auto-deploys from `main` changes matching `/apps/worker/**` |
 | GHCR frontend image | `ghcr.io/u2giants/popdam-frontend` | `.github/workflows/publish-frontend.yml` | Published by the frontend workflow as `:latest`, `:sha-<full-sha>`, `:sha-<short-sha>`, and `:<short-sha>`; user-scoped package uses `GHCR_PAT` when package Actions access blocks `GITHUB_TOKEN` |
 | GHCR bridge agent image | `ghcr.io/u2giants/popdam-bridge` (`:stable`) | `.github/workflows/publish-bridge-agent.yml` | `:stable` is used by NAS compose + self-update |
+| GHCR bridge updater image | `ghcr.io/u2giants/popdam-bridge-updater` (`:stable`) | `.github/workflows/publish-bridge-updater.yml` | Installed by hand on the NAS; the button updates only the bridge |
 | pg_cron job | `nightly-sg-crawl` | migration files | PopSG crawl |
 | pg_cron job | `nightly-rebuild-style-groups` | migration files | Queues the nightly rebuild (06:00 UTC), then recounts files per group |
 | pg_cron job | `purge-render-queue-old-rows` / `purge-sg-render-queue-old-rows` | migration files | Queue retention |
@@ -247,7 +248,8 @@ Files outside project-owned areas that were intentionally modified:
 | `popdam-frontend` | React/Vite static web app for PopDAM + PopSG | Coolify on VPS | Coolify app `qxj8a0j3tpa9lq4q5rs6pezy`; domains `dam.designflow.app`, `sg.designflow.app` | `ghcr.io/u2giants/popdam-frontend:sha-<full-sha>` from `.github/workflows/publish-frontend.yml` + `Dockerfile.ci` |
 | `coolify-proxy` | Traefik reverse proxy for Coolify apps | Coolify on VPS | Traefik service `https-0-qxj8a0j3tpa9lq4q5rs6pezy@docker` routes to frontend | `traefik:v3.6` managed by Coolify |
 | Railway worker | Persistent batch processor for AI tagging, ERP, style groups, SeaDrive mirror | Railway | Railway service for `apps/worker/` (verified project/service/environment identifiers: `docs/INFRASTRUCTURE.md` → Railway Worker) | `apps/worker/Dockerfile`; Railway rebuilds for `main` changes matching `/apps/worker/**` |
-| `popdam-bridge` | Synology NAS scanner, thumbnailer, upload/check-in verifier | Synology Container Manager / docker compose | Host `edgesynology1` (edgesynology2 copy retired 2026-09-23, #141); compose reference `deploy/synology/docker-compose.yml` | `ghcr.io/u2giants/popdam-bridge:stable` from `.github/workflows/publish-bridge-agent.yml` |
+| `popdam-bridge` | Synology NAS scanner, thumbnailer, upload/check-in verifier, TIFF compression | Synology Container Manager / docker compose | Host `edgesynology1` (edgesynology2 copy retired 2026-09-23, #141); compose reference `deploy/synology/docker-compose.yml` | `ghcr.io/u2giants/popdam-bridge:stable` from `.github/workflows/publish-bridge-agent.yml` |
+| `popdam-bridge-updater` | Updates `popdam-bridge` when asked; the only PopDAM container with the Docker socket (#2039) | Same Compose project | Same host | `ghcr.io/u2giants/popdam-bridge-updater:stable` from `.github/workflows/publish-bridge-updater.yml` |
 | Windows render agent | Windows render (Inkscape, ImageMagick, Ghostscript, Poppler, Indra OCR — no Illustrator) and PDF text backfill agent | Manual Windows VM install | Release channel `windows-agent-latest` | `apps/windows-agent/`, packaged by `.github/workflows/publish-windows-agent.yml` |
 | Image-embed GPU poller | Embeds thumbnails for image similarity (DINOv3+SigLIP2 dual vectors; claim/heartbeat/complete queue loop; never embeds — poller only) | Windows Task Scheduler task `PopDAM-ImageEmbedWorker` on `edge-dev` (RTX 3060 Ti; manual install per `apps/image-embed-worker/README.md`) | none (runs from repo source, `requirements.txt` pinned) | `apps/image-embed-worker/`; DB login `dam_image_embed_login` |
 | POP DAM Helper | Designer desktop checkout/check-in helper | End-user desktop install | Release channel `popdam-helper-latest` | `apps/popdam-helper/`, packaged by `.github/workflows/publish-popdam-helper.yml` |
@@ -300,8 +302,8 @@ Full entries live in [`docs/idiosyncrasies.md`](idiosyncrasies.md) — read the 
 - Master Data style tracker is temporary; companywide business rules own source authority
 - Sibling file scans need a 10-minute lease/expiry
 - `app/` symlink at repo root
-- `bulk-job-runner` edge function is a deployed no-op; its source was removed (#220)
-- Three edge functions were removed: `ai-tag`, `bulk-job-runner`, `erp-sync` (two still have a live copy)
+- `bulk-job-runner` edge function no longer exists (#220, #2409)
+- Three edge functions were removed: `ai-tag`, `bulk-job-runner`, `erp-sync` (none is deployed)
 - PopSG file tagging (`tag-popsg-files`) runs in the Railway worker, not an edge function
 - `verify_jwt = false` on `admin-api` in `supabase/config.toml`
 - Style group rebuild `finalize_stats` calls `reconcile_style_group_stats_batch` in a loop
@@ -349,7 +351,6 @@ Full entries live in [`docs/idiosyncrasies.md`](idiosyncrasies.md) — read the 
 | `CSC_LINK` / `CSC_KEY_PASSWORD` | Helper macOS Developer ID signing cert | GitHub secrets | No | Only for signed Helper DMGs |
 | `APPLE_ID` / `APPLE_APP_SPECIFIC_PASSWORD` / `APPLE_TEAM_ID` | Helper macOS notarization | GitHub secrets | No | Only for notarized Helper DMGs |
 | `EXTERNAL_SUPABASE_SERVICE_ROLE_KEY` | Bridge agent CI → admin_config update | GitHub secret | No | Yes |
-| `DEPLOY_WEBHOOK_KEY` | Windows-agent release workflow → `agent-api/notify-build` | GitHub secret | No | Yes for Windows-agent release notification |
 | `BREVO_API_KEY` | Invite-email delivery from edge functions | Supabase function secret / Vault | No | Yes if invite email is enabled |
 | `DO_SPACES_KEY` / `DO_SPACES_SECRET` / `DO_SPACES_BUCKET` / `DO_SPACES_REGION` / `DO_SPACES_ENDPOINT` | Thumbnail/asset object storage credentials and endpoint | `admin_config` and agent heartbeat; some handlers read `DO_SPACES_*` config rows | No | Yes for thumbnail upload/delete and SeaDrive mirror |
 | `AGENT_KEY` | Bridge agent credential written/persisted after pairing | NAS bridge `.env` or `/data/agent-config.json` | Yes for bridge dev | Yes |
@@ -357,9 +358,9 @@ Full entries live in [`docs/idiosyncrasies.md`](idiosyncrasies.md) — read the 
 | `POPDAM_SERVER_URL` / `POPDAM_PAIRING_CODE` | Bridge agent install/pairing values; server URL falls back to `SUPABASE_URL` | NAS bridge `.env` or install bundle | Yes for bridge dev | Yes for new bridge installs |
 | `SUPABASE_ANON_KEY` | Optional agent Realtime watcher and some edge-function anon clients | Agent `.env`, Supabase function env | No | Optional; without it bridge commands wait for heartbeat |
 | `NAS_CONTAINER_MOUNT_ROOT` / `SCAN_ROOTS` | Bridge scan root inside the container | NAS bridge `.env`, heartbeat config | Yes for bridge dev | Yes |
-| `POPDAM_CONTAINER_NAME` / `POPDAM_COMPOSE_PATH` | Bridge self-update target container and optional host compose path | NAS docker compose / bridge `.env` | No | Yes for reliable self-update |
+| `POPDAM_UPDATER_DIR` / `POPDAM_CONTAINER_NAME` | Folder the bridge shares with its updater / container the updater updates | NAS docker compose | No | Yes for remote update |
 | `POPDAM_IMAGE_TAG` / `POPDAM_BUILD_SHA` | Build metadata reported by agents | Docker build args/env from image workflows | No | Yes for drift detection |
-| `TENANTS` / `POPDAM_DATA_DIR` / `POPDAM_DATA_FILE` | Multi-tenant bridge supervisor and persisted agent config paths | Bridge `.env` / supervisor child env | No | Optional |
+| `POPDAM_DATA_DIR` / `POPDAM_DATA_FILE` | Where the agent keeps its saved pairing (`POPDAM_DATA_DIR`: bridge only) | Bridge `.env` / Windows agent environment | No | Optional |
 | `WINDOWS_AGENT_NAS_HOST` / `WINDOWS_AGENT_NAS_SHARE` / `WINDOWS_AGENT_NAS_USER` / `WINDOWS_REPAIR_CODE` | Windows render agent NAS mapping and repair flow | `admin_config`, Windows agent local config | No | Optional, Windows-agent only. As of 2026-10-15 cutover, `WINDOWS_AGENT_NAS_USER` = `popdam-render`; plaintext `WINDOWS_AGENT_NAS_PASS` is deleted — passwords come from Vault RPCs `get/set_render_z_nas_password` and `get/set_sg_nas_password` (service_role-only). |
 | `HELPER_*` keys (`HELPER_DAM_URL`, `HELPER_SEAFILE_LIBRARIES`, etc.) | Helper checkout/check-in provider config | `admin_config`, returned by `helper-api /config` | No | Yes for Helper installs |
 | `COLDLION_API_KEY` / `COLDLION_*` | ColdLion / ERP integration credentials and endpoint config | Supabase Vault and `admin_config` | No | Only for the prepack landing loader script. PopDAM app code never calls the ColdLion API — it reads the shared-db mirror (`coldlion.merch_group_detail`, `plm.item`); see `docs/ADMIN_OPERATIONS.md` → ColdLion Integration |
@@ -383,7 +384,7 @@ Full runbooks: [docs/deployment.md](deployment.md), [docs/POPDAM_HELPER.md](POPD
 | Frontend | merge PR to main → publish-frontend.yml → GHCR → Coolify | Gate is erify (lint). Green CI ≠ live site if Coolify cannot pull GHCR. |
 | Supabase edge functions | merge PR to main → deploy-supabase.yml | No supabase db push here — shared migrations go through canonical /worksp/shared-db. |
 | Railway worker | main changes matching `/apps/worker/**` auto-deploy | No manual step. |
-| Bridge agent | publish-bridge-agent.yml → :stable | Bump pps/bridge-agent/package.json version in the same commit (without a bump the NAS sees no update). The NAS applies it only on request: admin_config `AGENT_UPDATE_REQUEST` `{action:"apply"}` (the in-app Update button); `force_apply_update` metadata is Windows-only. |
+| Bridge agent | publish-bridge-agent.yml → :stable | Bump pps/bridge-agent/package.json version in the same commit (without a bump the NAS sees no update). The NAS applies it only on request: an `AGENT_UPDATE` request with action `apply` in `agent_requests` (the in-app Update button); `force_apply_update` metadata is Windows-only. |
 | Windows render agent | publish-windows-agent.yml → GitHub Release | Inkscape/ImageMagick/Ghostscript/Poppler/Indra OCR — no Illustrator. |
 | Image-embed GPU poller | manual install on `edge-dev` per `apps/image-embed-worker/README.md` (Task Scheduler `PopDAM-ImageEmbedWorker`) | No GHCR/Railway path — runs from repo source. Vector/schema changes go through canonical shared-db only. |
 | POP DAM Helper | publish-popdam-helper.yml → GitHub Release | Installers stay **unsigned forever** (owner decision). Never cache the electron-builder NSIS toolchain. Helper OAuth/SeaDrive rules: docs/POPDAM_HELPER.md + docs/KNOWN_QUIRKS.md. |

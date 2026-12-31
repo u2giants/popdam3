@@ -100,7 +100,7 @@ PopDAM is a **hybrid system** split into "Brain" (cloud) and "Muscle" (on-premis
 │ (Synology     │      │ (Office PC)    │
 │  Docker)      │      │                │
 │ - scan files  │      │ - render .ai   │
-│ - thumbnail   │      │ - TIFF optim.  │
+│ - thumbnail   │      │ - TIFF scan    │
 │ - upload to   │      │ - hygiene scan │
 │   DO Spaces   │      │                │
 └───────┬───────┘      └────────┬───────┘
@@ -167,7 +167,7 @@ popdam3/
 │
 ├── apps/
 │   ├── bridge-agent/             # Synology NAS scanner + thumbnailer
-│   ├── windows-agent/            # Windows rendering + TIFF optimization
+│   ├── windows-agent/            # Windows rendering + TIFF scan
 │   ├── worker/                   # Railway-hosted background worker
 │   └── popdam-helper/            # Windows/macOS Electron app (checkout/checkin workflow)
 │
@@ -233,8 +233,8 @@ Full schema details are in `docs/SCHEMA.md`. Here are the key concepts:
 | `asset_tags` | AI-generated and manual tags on assets. |
 | `asset_characters` | Which Disney/Marvel characters appear in each asset. |
 | `licensors` | Disney, Warner Bros, Nickelodeon, etc. |
-| `properties` | Frozen, Spider-Man, PAW Patrol (belong to a licensor). |
-| `characters` | Elsa, Mickey Mouse (belong to a property). |
+| `properties` | DY/FZ, MV/SP, PAW Patrol (belong to a licensor). |
+| `characters` | Elsa, DY/MM (belong to a property). |
 | `processing_queue` | Render jobs for the Bridge/Windows agents. |
 | `render_queue` | Specifically for Windows Agent rendering (with lease-based claiming). |
 | `admin_config` | Key-value config store (scan roots, feature flags, bulk op state). |
@@ -252,7 +252,7 @@ Full schema details are in `docs/SCHEMA.md`. Here are the key concepts:
 
 ### Key columns on `assets`
 
-- **`relative_path`** — Canonical POSIX path from NAS share root. No leading slash. e.g., `Decor/Projects/Disney/Frozen/HXP8RNBHN02/art.psd`
+- **`relative_path`** — Canonical POSIX path from NAS share root. No leading slash. e.g., `Decor/Projects/Disney/DYFZ/HXP8RNBHN02/art.psd`
 - **`quick_hash`** — First 64KB + last 64KB + file size, hashed. Used for move detection.
 - **`modified_at`** — From filesystem `mtime`. NOT NULL, no default — agent must supply it.
 - **`file_created_at`** — From filesystem `birthtime` when available.
@@ -371,9 +371,9 @@ The **Install Bundles** tab provides downloadable ZIP packages for the Bridge Ag
 The Bridge Agent's scan lifecycle:
 
 ```
-Admin clicks "Scan" → admin_config.SCAN_REQUEST set
+Admin clicks "Scan" → SCAN request added to agent_requests
        ↓
-Agent heartbeat returns SCAN_REQUEST (or Realtime delivers instantly)
+Agent heartbeat returns it (the SCAN_REQUEST settings row wakes the bridge at once)
        ↓
 Agent validates scan roots (stat() each one — fail-fast if missing)
        ↓
@@ -446,7 +446,7 @@ A **style group** represents one "product" — all the files (art, mockups, tech
 ### How SKUs are extracted
 The system walks the `relative_path` segments looking for a folder name that is purely alphanumeric, length ≥ 7, and contains both letters and digits. The first matching segment is the SKU. Example:
 ```
-Decor/Projects/Disney/Frozen/HXP8RNBHN02/Tech Pack/art.psd
+Decor/Projects/Disney/DYFZ/HXP8RNBHN02/Tech Pack/art.psd
                                 ↑ SKU = HXP8RNBHN02
 ```
 
@@ -564,7 +564,7 @@ Detailed spec in `docs/PATH_UTILS.md`. Key rules:
 - POSIX slashes (`/`)
 - No leading or trailing slash
 - No `..` traversal
-- Example: `Decor/Projects/Disney/Frozen/HXP8RNBHN02/art.psd`
+- Example: `Decor/Projects/Disney/DYFZ/HXP8RNBHN02/art.psd`
 
 ### Display modes (derived from config)
 The `path-utils.ts` library converts `relative_path` into display formats based on `admin_config`:

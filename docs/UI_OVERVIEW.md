@@ -40,7 +40,7 @@ Protected app routes require an authenticated user with at least the `user` role
 
 Click-through directory browser available from the top nav. It prefers the local POP DAM Helper for fast local filesystem browsing when the Helper is running and has roots configured. If the Helper is not available, it falls back to the bridge-agent directory-browse flow, which is admin-only because it uses `admin-api`.
 
-**How it works:** The UI first probes `http://localhost:47380/status`. When the Helper is present, browse requests call `http://localhost:47380/browse?path=...`. Otherwise the UI posts a `request-dir-browse` action to admin-api with a path, which writes a `DIR_BROWSE_REQUEST` key to `admin_config`. The bridge agent picks this up on its next heartbeat (within 30s), lists the directory, and posts results back via `report-dir-browse`. The UI polls `get-dir-browse-result` until the `request_id` matches.
+**How it works:** The UI first probes `http://localhost:47380/status`. When the Helper is present, browse requests call `http://localhost:47380/browse?path=...`. Otherwise the UI posts a `request-dir-browse` action to admin-api with a path, which adds a `DIR_BROWSE` request to `agent_requests` and wakes the bridge agent. It takes the request at its next heartbeat (within 30s), lists the directory, and posts results back via `report-dir-browse`. The UI polls `get-dir-browse-result` until the `request_id` matches.
 
 - Empty path = lists configured scan roots
 - Click any folder to navigate into it
@@ -312,8 +312,8 @@ Each path has a copy-to-clipboard button.
 Allows discovery and ingestion of sibling JPG, PNG, and eligible PDF files that sit in the same NAS folder as the group's design files but haven't been ingested yet (photography, renders, mockups, or useful PDFs).
 
 **Flow:**
-1. Click "Find Sibling Files" — calls `list-sibling-images`, which either returns a recent completed result or creates a `sibling_scan_request_*` row in `admin_config`.
-2. UI polls `get-sibling-scan-result` for results. The request may be `pending` or `claimed` while the Bridge Agent works.
+1. Click "Find Sibling Files" — calls `list-sibling-images`, which either returns a recent completed result or adds a `SIBLING_SCAN` request.
+2. UI polls `get-sibling-scan-result` for results. The request is `pending` while the Bridge Agent works.
 3. If a request stays `claimed` for more than 10 minutes, the admin API marks it failed so the UI can show a retryable error instead of waiting forever.
 4. Results list shows thumbnails of discovered files with filename and file size.
 5. User selects desired files and clicks "Ingest Selected".
@@ -436,7 +436,7 @@ Configures DigitalOcean Spaces connection (bucket, region, endpoint, public base
 ### Tab: TIFF Optimization
 - **TIFF file list:** Table of all files in `tiff_optimization_queue` with size, compression type, and status. Filter by status and compression type.
 - **Queue controls:** Select files and queue for test-mode or process-mode compression.
-- **Delete originals:** After successful compression, queue original files for deletion.
+- **Delete originals:** Removes the `_big` originals that Test kept, each only after a comparison with its compressed file. A refusal shows under the file name.
 - **Scan controls:** Trigger TIFF scan, clear scan data, refresh file dates.
 
 ### Tab: Operations

@@ -27,6 +27,7 @@ same stamp.
 | Endpoint | Body | Response |
 |---|---|---|
 | `GET /health` | — | `{ok, git_sha, model, device, dim, text_model, text_dim}` |
+| `GET /health/search` | — | the same plus `took_ms`, `age_s`; 503 with `problem` when a real search batch fails or is too slow |
 | `POST /embed-text` | `{text}` (1–8000 characters) | `{ok, dim, model, vector[768], took_ms}` |
 | `POST /embed-text-batch` | `{texts: [up to 16, each 1–8000 characters]}` | `{ok, dim, model, vectors[768][], text_dim, text_model, text_vectors[1024][], took_ms}` |
 
@@ -39,8 +40,15 @@ logs `Text-meaning model ... failed to load` and exits; Uvicorn starts it again.
 `EMBED_ALLOW_PARTIAL=true` lets it start with pictures only, for local work only,
 never on a server; `/health` then omits the text-model fields.
 
+Each worker runs one small real batch on itself every minute (#2670). That is meant to
+keep the models in memory: left idle on the shared server they went cold, and the first
+searches after that missed the 3-second limit. `/health/search` reports the last result
+of the worker that answers, without running anything, so it is cheap and safe to leave
+open. The outage email uses it. Do not point Coolify at it: a slow minute would take the
+only copy out of service.
+
 Auth: both POST routes require an `X-Embed-Key` header matching `EMBED_API_KEY`;
-a missing or wrong key is 401. `/health` needs no key. If `EMBED_API_KEY` is
+a missing or wrong key is 401. The two health addresses need no key. If `EMBED_API_KEY` is
 missing or blank the service refuses to start: each worker exits with an error
 naming the setting, nothing answers, and the container turns unhealthy.
 `EMBED_ALLOW_NO_KEY=true` allows running without a key for local work only, never
@@ -58,6 +66,8 @@ CPU quota using the eval harness.
 At start each worker logs the server's memory before and after loading, its own
 resident memory and the seconds it took (`memory ...`, `models loaded ...`). Read
 them through Coolify's application log.
+
+The container runs as the ordinary user `embed`, which can read the models but not change them (#2039).
 
 ## Tests
 
