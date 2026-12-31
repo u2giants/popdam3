@@ -83,7 +83,7 @@ Two `BEFORE` triggers keep the columns in sync — there is no batch step for on
 - `style_groups.trg_set_path_attrs` — `BEFORE INSERT OR UPDATE OF folder_path` → `trg_set_sg_path_attrs()`
 
 When a designer moves a file between folders:
-1. The scanner re-ingests; `agent-api` detects the move by `quick_hash` (same content, new path) and runs `UPDATE assets SET relative_path = <new path>` (`supabase/functions/agent-api/index.ts`, move-detection branch). That fires the asset trigger → stage/customer/program recompute.
+1. The scanner re-ingests; `agent-api` detects the move by `quick_hash` (same content, new path) and runs `UPDATE assets SET relative_path = <new path>` (`supabase/functions/_shared/agent-handlers/ingest.ts`, move-detection branch). That fires the asset trigger → stage/customer/program recompute.
 2. The same ingest calls `assignToStyleGroup`, which upserts the `style_group` with `folder_path` recomputed from the new path (`onConflict: sku`) → fires the group trigger → the group's attributes recompute.
 
 Caveats:

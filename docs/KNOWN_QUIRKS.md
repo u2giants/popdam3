@@ -116,21 +116,21 @@ When you test with `execute_sql`, run any write in its own call: a later
 
 ---
 
-## 5. `admin-api` Is a 1,268-Line "Monolith"
+## 5. `admin-api` Is One Function for Every Admin Action
 
-**File**: `supabase/functions/admin-api/index.ts`
+**File**: `supabase/functions/admin-api/index.ts` (sign-in, settings, users and the router)
 
 **What it looks like**: God function that should be split into separate edge functions.
 
-**Why**: All admin actions share the same auth flow (JWT validation → admin role check → CORS headers → error handling). Creating 50+ separate edge functions would duplicate this boilerplate in each one, increase cold-start costs, and make deployment more complex. The actual business logic is extracted into `_shared/admin-handlers/` — the main file is essentially just a router.
+**Why**: All admin actions share the same auth flow (JWT validation → admin role check → CORS headers → error handling). Creating 100+ separate edge functions would duplicate this boilerplate in each one, increase cold-start costs, and make deployment more complex. Each feature has its own file in `_shared/admin-handlers/`; put a new handler there, not in `index.ts`. `_shared/admin-routes.test.ts` fails when an action is lost.
 
 ---
 
-## 6. `agent-api` Is Even Larger (~4,100 Lines)
+## 6. `agent-api` Is One Function for Every Agent Message
 
-**File**: `supabase/functions/agent-api/index.ts`
+**File**: `supabase/functions/agent-api/index.ts` (sign-in and the router only)
 
-**Why**: Same rationale as admin-api but even more so — agent auth (SHA-256 key hashing + lookup) is non-trivial and must be consistent. The ingest, scan, render, hygiene, style-guide, PDF backfill, and check-in verification routes share substantial metadata derivation/config lookup logic that benefits from in-memory caches.
+**Why**: Same rationale as admin-api: agent sign-in (SHA-256 key hashing + lookup) must be the same for every message. Each feature has its own file in `_shared/agent-handlers/`, for example `ingest.ts`, `render-queue.ts`, `style-guides.ts` and `heartbeat.ts` (#2057). Put a new handler there. `_shared/heartbeat-reply.test.ts` records what a check-in answers and writes; when it fails, an installed agent would see something different.
 
 ---
 
@@ -409,7 +409,7 @@ The Railway worker replaced it. Its source and its live copy are both gone. Do n
 
 ## 37. AI Model Pickers Fetch Guardrailed OpenRouter Models Live
 
-**Files**: `src/components/settings/ApisTab.tsx`, `src/components/settings/AiTagBakeoffTab.tsx`, `src/components/settings/PdfTextSamplesTab.tsx`, `supabase/functions/admin-api/index.ts`
+**Files**: `src/components/settings/ApisTab.tsx`, `src/components/settings/AiTagBakeoffTab.tsx`, `src/components/settings/PdfTextSamplesTab.tsx`, `supabase/functions/_shared/admin-handlers/ai-model-handlers.ts`
 
 **What it looks like**: The dropdowns should just list every OpenRouter model that supports the task.
 
@@ -489,7 +489,7 @@ The Railway worker replaced it. Its source and its live copy are both gone. Do n
 
 **Why**: At crawl completion, `reconcile_stale_sg_files_batch(root_label, run_id, batch_size, min_ratio)` (the bounded, ratio-guarded replacement for the dropped `deactivate_stale_sg_files` wrapper, shared-db #2934) flips `is_active = false` for file under that root whose `crawl_run_id != current run`. That is correct for normal deletes/renames, but a bad crawl can hide real files because the resolver and UI filter `is_active`. On 2026-06-10, an empty/inaccessible crawl was suspected while investigating PopSG's "No style guides yet" state.
 
-**Current guard**: `supabase/functions/agent-api/index.ts` now treats a final `files_found = 0` style-guide crawl as failed and skips stale cleanup. It also excludes `inaccessible_roots` from stale cleanup. This prevents a fully empty/unmounted root from mass-deactivating the active library.
+**Current guard**: `supabase/functions/_shared/agent-handlers/style-guides.ts` now treats a final `files_found = 0` style-guide crawl as failed and skips stale cleanup. It also excludes `inaccessible_roots` from stale cleanup. This prevents a fully empty/unmounted root from mass-deactivating the active library.
 
 **Remaining watchout**: there is still no percentage/drop floor for suspiciously low but nonzero crawls. Do not assume a large inactive count means true deletions; compare `style_guide_crawl_runs.files_found` and active counts against the prior successful crawl before trusting stale cleanup.
 

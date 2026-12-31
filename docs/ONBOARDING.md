@@ -155,7 +155,8 @@ popdam3/
 │   │   ├── helper-api/           # Desktop helper checkout/check-in
 │   │   ├── ...                   # Full list: architecture.md, Key Edge Functions
 │   │   ├── _shared/              # Shared code for all edge functions
-│   │   │   ├── admin-handlers/   # Extracted handler modules for admin-api
+│   │   │   ├── admin-handlers/   # admin-api, one file per feature
+│   │   │   ├── agent-handlers/   # agent-api, one file per feature
 │   │   │   ├── http.ts           # corsServe(), json(), err() — CORS + HTTP helpers
 │   │   │   ├── service-client.ts # Creates Supabase client with service role key
 │   │   │   ├── sku-parser.ts     # SKU → metadata extraction
@@ -276,7 +277,7 @@ This means old files without thumbnails are hidden from browse views but still t
 
 There are **two separate edge functions** for different auth models. They must never be combined.
 
-### `agent-api` (2,781 lines)
+### `agent-api` (one file per feature in `_shared/agent-handlers/`)
 - **Auth**: `x-agent-key` header → SHA-256 hashed → looked up in `agent_registrations`
 - **`verify_jwt = false`** in config.toml (agents don't have user JWTs)
 - **Callers**: Bridge Agent, Windows Agent
@@ -284,7 +285,7 @@ There are **two separate edge functions** for different auth models. They must n
 - The heartbeat response doubles as a **config sync channel** — agents receive scan roots, feature flags, and command signals via heartbeat responses
 - Config keys are **filtered by agent type**: bridge agents receive AI API keys and scan config; Windows agents receive NAS credentials and render settings. Neither agent type receives the other's secrets.
 
-### `admin-api` (1,268 lines)
+### `admin-api` (one file per feature in `_shared/admin-handlers/`)
 - **Auth**: User JWT (Bearer token) + admin role check via `user_roles` table
 - **`verify_jwt = false`** in config.toml (but JWT is verified manually inside the function because CORS preflight requests don't carry auth headers)
 - **Callers**: Web app (via `useAdminApi` hook)
