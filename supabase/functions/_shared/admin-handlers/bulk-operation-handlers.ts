@@ -16,8 +16,21 @@ export async function handleUpdateBulkOp(body: Record<string, unknown>) {
   if (typeof opKey !== "string" || !opKey) return err("op_key is required");
   if (!opState || typeof opState !== "object") return err("op_state is required");
 
+  const guarded = "only_if_run_id" in body || "only_if_state_revision" in body;
   const onlyIfStatus = typeof body.only_if_status === "string" ? body.only_if_status : null;
-  const expectedRevision = typeof body.expected_revision === "number" ? body.expected_revision : null;
+  const revision = guarded ? body.only_if_state_revision : body.expected_revision;
+  const expectedRevision = typeof revision === "number" ? revision : null;
+  const runId = body.only_if_run_id;
+  if (
+    guarded && (opKey !== "tag-popsg-files" ||
+      (onlyIfStatus !== "running" && onlyIfStatus !== "interrupted") ||
+      typeof runId !== "string" || !runId.trim() ||
+      expectedRevision === null || !Number.isSafeInteger(expectedRevision) || expectedRevision < 0 ||
+      ("expected_revision" in body && body.expected_revision !== expectedRevision))
+  ) {
+    return err("Invalid protected bulk operation conditions", 400);
+  }
+
   const db = serviceClient();
 
   // Guard: a job may not start beside one it conflicts with. It may be queued: the worker
@@ -34,13 +47,16 @@ export async function handleUpdateBulkOp(body: Record<string, unknown>) {
     }
   }
 
-  const { data, error } = await db.rpc("update_bulk_operation", {
+  const args = {
     p_op_key: opKey,
     p_op_state: opState as Json,
     // These two may be null; the generated type only knows "left out".
     p_only_if_status: onlyIfStatus as string,
     p_expected_revision: expectedRevision as number,
-  });
+  };
+  const { data, error } = guarded
+    ? await db.rpc("update_popsg_tag_run", { ...args, p_expected_run_id: runId as string })
+    : await db.rpc("update_bulk_operation", args);
 
   if (error) return err(`update_bulk_operation failed: ${error.message}`, 500);
   if (
