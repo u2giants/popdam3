@@ -245,6 +245,16 @@ export async function newest(
 
 type BatchKind = "AI_SENTINEL_SCAN" | "BLANK_THUMB_CLEANUP";
 
+// The bridge reports every file, but no request id. A retry can arrive after
+// the same bridge has taken the next batch, so match the files before writing.
+export async function heldBatch(db: Db, agentId: string, kind: BatchKind, results: { asset_id: string }[]) {
+  const request = await heldBy(db, { id: agentId }, kind);
+  const batch = request?.payload.batch;
+  if (!Array.isArray(batch) || !batch.length || !Array.isArray(results) || results.length !== batch.length) return null;
+  const remaining = new Set(batch.map((file) => file.id));
+  return results.every((row) => typeof row?.asset_id === "string" && remaining.delete(row.asset_id)) ? request : null;
+}
+
 // Only one batch of a kind can be open. Save its successor before releasing that slot
 // so a failed enqueue (or a lost finish reply) can be recovered on the next check-in.
 export async function finishBatch(
