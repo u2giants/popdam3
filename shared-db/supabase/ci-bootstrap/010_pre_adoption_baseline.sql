@@ -2025,6 +2025,7 @@ CREATE TABLE IF NOT EXISTS public.processing_queue (
   completed_at timestamp with time zone,
   error_message text,
   created_at timestamp with time zone DEFAULT now() NOT NULL);
+-- The three retired prod_order tables support 20261021190604 in pass 2; ci-post-replay-cleanup.sql applies the drops owned by 20261225091103.
 CREATE TABLE IF NOT EXISTS public.prod_order_headers_current (
   id uuid DEFAULT gen_random_uuid() NOT NULL,
   external_id text NOT NULL,
@@ -2327,13 +2328,7 @@ ALTER TABLE plm."licensingMilestone" ADD CONSTRAINT "licensingMilestone_pkey" PR
 ALTER TABLE plm."licensingMilestone" ADD CONSTRAINT unique_item_stage_designflow_1774369813518 UNIQUE (itemheader_id_fk, stage);
 ALTER TABLE plm."licensingStatus" ADD CONSTRAINT "licensingStatus_pkey" PRIMARY KEY (id);
 ALTER TABLE plm."productUserAssignment" ADD CONSTRAINT "productUserAssignment_pkey" PRIMARY KEY (id);
-ALTER TABLE plm.sample ADD CONSTRAINT sample_pkey PRIMARY KEY (sample_id_pk);
-ALTER TABLE plm.sample_attachment ADD CONSTRAINT sample_attachment_pkey PRIMARY KEY (sample_attachment_id);
-ALTER TABLE plm.sample_box ADD CONSTRAINT sample_box_pkey PRIMARY KEY (box_id_pk);
-ALTER TABLE plm.sample_comments ADD CONSTRAINT sample_comments_pkey PRIMARY KEY (id);
-ALTER TABLE plm.sample_event ADD CONSTRAINT sample_event_pkey PRIMARY KEY (event_id_pk);
-ALTER TABLE plm.sample_factory_group ADD CONSTRAINT sample_factory_group_pkey PRIMARY KEY (factory_group_id_pk);
-ALTER TABLE plm.sample_shipment_item ADD CONSTRAINT sample_shipment_item_pkey PRIMARY KEY (shipment_item_id_pk);
+-- Sample primary keys are owned by 20261115153254_sandbox_catchup_sample_tables.sql.
 ALTER TABLE public.admin_config ADD CONSTRAINT admin_config_pkey PRIMARY KEY (key);
 ALTER TABLE public.agent_pairings ADD CONSTRAINT agent_pairings_agent_type_check CHECK ((agent_type = ANY (ARRAY['bridge'::text, 'windows-render'::text])));
 ALTER TABLE public.agent_pairings ADD CONSTRAINT agent_pairings_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'consumed'::text, 'expired'::text])));
@@ -2442,27 +2437,7 @@ BEGIN
 END;
 $function$;
 
-CREATE OR REPLACE FUNCTION public.backfill_pdf_files_used()
- RETURNS integer
- LANGUAGE plpgsql
-AS $function$
-DECLARE
-  v_id    uuid;
-  v_total int := 0;
-BEGIN
-  FOR v_id IN (
-    SELECT DISTINCT asset_id
-    FROM pdf_text_samples
-    WHERE asset_id IS NOT NULL
-      AND extracted_text IS NOT NULL
-      AND char_count > 100
-  ) LOOP
-    v_total := v_total + parse_pdf_files_used(v_id);
-  END LOOP;
-  RETURN v_total;
-END;
-$function$;
-
+-- public.backfill_pdf_files_used and public.parse_pdf_files_used are owned by 20261030043848_sku_style_guide_links.sql.
 CREATE OR REPLACE FUNCTION public.bulk_assign_style_groups(p_assignments jsonb)
  RETURNS integer
  LANGUAGE sql
@@ -3290,73 +3265,6 @@ CREATE OR REPLACE FUNCTION public.normalize_for_sg_match(p text)
  IMMUTABLE
 AS $function$
   SELECT regexp_replace(lower(regexp_replace(p, '\.[^.]+$', '')), '[^a-z0-9]', '', 'g')
-$function$;
-
-CREATE OR REPLACE FUNCTION public.parse_pdf_files_used(p_asset_id uuid)
- RETURNS integer
- LANGUAGE plpgsql
-AS $function$
-DECLARE
-  v_sku     text;
-  v_ftype   text;
-  v_fname   text;
-  v_text    text;
-  v_lines   text[];
-  v_in_sect boolean := false;
-  v_line    text;
-  v_trimmed text;
-  v_count   int := 0;
-  v_entry   text;
-  v_inline  text;
-BEGIN
-  SELECT sku, file_type::text, filename INTO v_sku, v_ftype, v_fname FROM assets WHERE id = p_asset_id;
-  IF v_sku IS NULL OR v_sku = '' THEN RETURN 0; END IF;
-
-  -- Style Guide Sources are parsed ONLY from licensing-sheet / tech-pack PDFs.
-  IF NOT public.is_style_guide_source_pdf(v_ftype, v_fname) THEN RETURN 0; END IF;
-
-  SELECT extracted_text INTO v_text
-  FROM pdf_text_samples
-  WHERE asset_id = p_asset_id AND extracted_text IS NOT NULL
-  ORDER BY sampled_at DESC LIMIT 1;
-  IF v_text IS NULL THEN RETURN 0; END IF;
-
-  v_lines := string_to_array(v_text, E'\n');
-  FOREACH v_line IN ARRAY v_lines LOOP
-    v_trimmed := trim(v_line);
-
-    IF v_trimmed ~* '^\s*(files?\s+used|source\s+files?|art\s+files?|design\s+files?)\s*:' THEN
-      v_in_sect := true;
-      v_inline := trim(regexp_replace(v_trimmed, '(?i)^\s*(files?\s+used|source\s+files?|art\s+files?|design\s+files?)\s*:\s*', ''));
-      IF v_inline <> '' THEN
-        FOREACH v_entry IN ARRAY string_to_array(v_inline, ',') LOOP
-          v_entry := trim(v_entry);
-          IF v_entry <> '' AND length(v_entry) >= 2 AND NOT v_entry ~ '^\d+$' THEN
-            INSERT INTO sku_files_used (sku, file_name, source)
-            VALUES (v_sku, v_entry, 'pdf_text')
-            ON CONFLICT (sku, file_name) DO NOTHING;
-            v_count := v_count + 1;
-          END IF;
-        END LOOP;
-        v_in_sect := false;
-      END IF;
-      CONTINUE;
-    END IF;
-
-    IF v_in_sect THEN
-      IF v_trimmed = '' OR v_trimmed ~ '^\S[^:]*:\s*$' THEN
-        v_in_sect := false;
-        CONTINUE;
-      END IF;
-      IF v_trimmed ~ '^\d+$' OR length(v_trimmed) < 2 THEN CONTINUE; END IF;
-      INSERT INTO sku_files_used (sku, file_name, source)
-      VALUES (v_sku, v_trimmed, 'pdf_text')
-      ON CONFLICT (sku, file_name) DO NOTHING;
-      v_count := v_count + 1;
-    END IF;
-  END LOOP;
-  RETURN v_count;
-END;
 $function$;
 
 CREATE OR REPLACE FUNCTION public.propagate_group_tags_batch(p_cursor uuid DEFAULT NULL::uuid, p_batch_size integer DEFAULT 100)
@@ -4267,27 +4175,6 @@ BEGIN
 END;
 $function$;
 
-CREATE OR REPLACE FUNCTION public.backfill_pdf_files_used()
- RETURNS integer
- LANGUAGE plpgsql
-AS $function$
-DECLARE
-  v_id    uuid;
-  v_total int := 0;
-BEGIN
-  FOR v_id IN (
-    SELECT DISTINCT asset_id
-    FROM pdf_text_samples
-    WHERE asset_id IS NOT NULL
-      AND extracted_text IS NOT NULL
-      AND char_count > 100
-  ) LOOP
-    v_total := v_total + parse_pdf_files_used(v_id);
-  END LOOP;
-  RETURN v_total;
-END;
-$function$;
-
 CREATE OR REPLACE FUNCTION public.bulk_assign_style_groups(p_assignments jsonb)
  RETURNS integer
  LANGUAGE sql
@@ -5115,73 +5002,6 @@ CREATE OR REPLACE FUNCTION public.normalize_for_sg_match(p text)
  IMMUTABLE
 AS $function$
   SELECT regexp_replace(lower(regexp_replace(p, '\.[^.]+$', '')), '[^a-z0-9]', '', 'g')
-$function$;
-
-CREATE OR REPLACE FUNCTION public.parse_pdf_files_used(p_asset_id uuid)
- RETURNS integer
- LANGUAGE plpgsql
-AS $function$
-DECLARE
-  v_sku     text;
-  v_ftype   text;
-  v_fname   text;
-  v_text    text;
-  v_lines   text[];
-  v_in_sect boolean := false;
-  v_line    text;
-  v_trimmed text;
-  v_count   int := 0;
-  v_entry   text;
-  v_inline  text;
-BEGIN
-  SELECT sku, file_type::text, filename INTO v_sku, v_ftype, v_fname FROM assets WHERE id = p_asset_id;
-  IF v_sku IS NULL OR v_sku = '' THEN RETURN 0; END IF;
-
-  -- Style Guide Sources are parsed ONLY from licensing-sheet / tech-pack PDFs.
-  IF NOT public.is_style_guide_source_pdf(v_ftype, v_fname) THEN RETURN 0; END IF;
-
-  SELECT extracted_text INTO v_text
-  FROM pdf_text_samples
-  WHERE asset_id = p_asset_id AND extracted_text IS NOT NULL
-  ORDER BY sampled_at DESC LIMIT 1;
-  IF v_text IS NULL THEN RETURN 0; END IF;
-
-  v_lines := string_to_array(v_text, E'\n');
-  FOREACH v_line IN ARRAY v_lines LOOP
-    v_trimmed := trim(v_line);
-
-    IF v_trimmed ~* '^\s*(files?\s+used|source\s+files?|art\s+files?|design\s+files?)\s*:' THEN
-      v_in_sect := true;
-      v_inline := trim(regexp_replace(v_trimmed, '(?i)^\s*(files?\s+used|source\s+files?|art\s+files?|design\s+files?)\s*:\s*', ''));
-      IF v_inline <> '' THEN
-        FOREACH v_entry IN ARRAY string_to_array(v_inline, ',') LOOP
-          v_entry := trim(v_entry);
-          IF v_entry <> '' AND length(v_entry) >= 2 AND NOT v_entry ~ '^\d+$' THEN
-            INSERT INTO sku_files_used (sku, file_name, source)
-            VALUES (v_sku, v_entry, 'pdf_text')
-            ON CONFLICT (sku, file_name) DO NOTHING;
-            v_count := v_count + 1;
-          END IF;
-        END LOOP;
-        v_in_sect := false;
-      END IF;
-      CONTINUE;
-    END IF;
-
-    IF v_in_sect THEN
-      IF v_trimmed = '' OR v_trimmed ~ '^\S[^:]*:\s*$' THEN
-        v_in_sect := false;
-        CONTINUE;
-      END IF;
-      IF v_trimmed ~ '^\d+$' OR length(v_trimmed) < 2 THEN CONTINUE; END IF;
-      INSERT INTO sku_files_used (sku, file_name, source)
-      VALUES (v_sku, v_trimmed, 'pdf_text')
-      ON CONFLICT (sku, file_name) DO NOTHING;
-      v_count := v_count + 1;
-    END IF;
-  END LOOP;
-  RETURN v_count;
-END;
 $function$;
 
 CREATE OR REPLACE FUNCTION public.propagate_group_tags_batch(p_cursor uuid DEFAULT NULL::uuid, p_batch_size integer DEFAULT 100)
@@ -6238,13 +6058,7 @@ ALTER TABLE plm.item_prod_order_detail_associations ADD CONSTRAINT item_prod_ord
 ALTER TABLE plm."licensingFeedbackReply" ADD CONSTRAINT "licensingFeedbackReply_licensing_status_id_fk_fkey" FOREIGN KEY (licensing_status_id_fk) REFERENCES plm."licensingStatus"(id) ON DELETE CASCADE;
 ALTER TABLE plm."licensingStatus" ADD CONSTRAINT "licensingStatus_tagged_group_id_fkey" FOREIGN KEY (tagged_group_id) REFERENCES plm.groups(id);
 ALTER TABLE plm."productUserAssignment" ADD CONSTRAINT "productUserAssignment_item_id_fk_fkey" FOREIGN KEY (item_id_fk) REFERENCES plm."itemHeader"(item_id_pk) ON UPDATE CASCADE ON DELETE CASCADE;
-ALTER TABLE plm.sample ADD CONSTRAINT sample_box_id_fk_fkey FOREIGN KEY (box_id_fk) REFERENCES plm.sample_box(box_id_pk) ON UPDATE CASCADE ON DELETE SET NULL;
-ALTER TABLE plm.sample ADD CONSTRAINT sample_factory_group_id_fk_fkey FOREIGN KEY (factory_group_id_fk) REFERENCES plm.sample_factory_group(factory_group_id_pk) ON UPDATE CASCADE ON DELETE SET NULL;
-ALTER TABLE plm.sample_attachment ADD CONSTRAINT sample_attachment_sample_id_fk_fkey FOREIGN KEY (sample_id_fk) REFERENCES plm.sample(sample_id_pk) ON UPDATE CASCADE ON DELETE CASCADE;
-ALTER TABLE plm.sample_comments ADD CONSTRAINT sample_comments_sample_id_fk_fkey FOREIGN KEY (sample_id_fk) REFERENCES plm.sample(sample_id_pk) ON UPDATE CASCADE ON DELETE CASCADE;
-ALTER TABLE plm.sample_event ADD CONSTRAINT sample_event_sample_id_fk_fkey FOREIGN KEY (sample_id_fk) REFERENCES plm.sample(sample_id_pk) ON UPDATE CASCADE ON DELETE SET NULL;
-ALTER TABLE plm.sample_shipment_item ADD CONSTRAINT sample_shipment_item_box_id_fk_fkey FOREIGN KEY (box_id_fk) REFERENCES plm.sample_box(box_id_pk) ON UPDATE CASCADE ON DELETE SET NULL;
-ALTER TABLE plm.sample_shipment_item ADD CONSTRAINT sample_shipment_item_sample_id_fk_fkey FOREIGN KEY (sample_id_fk) REFERENCES plm.sample(sample_id_pk) ON UPDATE CASCADE ON DELETE CASCADE;
+-- Sample foreign keys are owned by 20261115153254_sandbox_catchup_sample_tables.sql.
 ALTER TABLE public.agent_pairings ADD CONSTRAINT agent_pairings_agent_registration_id_fkey FOREIGN KEY (agent_registration_id) REFERENCES agent_registrations(id) ON DELETE CASCADE;
 ALTER TABLE public.asset_characters ADD CONSTRAINT asset_characters_asset_id_fkey FOREIGN KEY (asset_id) REFERENCES assets(id) ON DELETE CASCADE;
 ALTER TABLE public.asset_characters ADD CONSTRAINT asset_characters_character_id_fkey FOREIGN KEY (character_id) REFERENCES characters(id) ON DELETE CASCADE;
@@ -6687,11 +6501,6 @@ grant EXECUTE on function public.auto_queue_render() to service_role;
 grant EXECUTE on function public.auto_queue_render() to anon;
 grant EXECUTE on function public.auto_queue_render() to authenticated;
 grant EXECUTE on function public.auto_queue_render() to postgres;
-grant EXECUTE on function public.backfill_pdf_files_used() to anon;
-grant EXECUTE on function public.backfill_pdf_files_used() to authenticated;
-grant EXECUTE on function public.backfill_pdf_files_used() to service_role;
-grant EXECUTE on function public.backfill_pdf_files_used() to public;
-grant EXECUTE on function public.backfill_pdf_files_used() to postgres;
 grant EXECUTE on function public.bulk_assign_style_groups(p_assignments jsonb) to service_role;
 grant EXECUTE on function public.bulk_assign_style_groups(p_assignments jsonb) to postgres;
 grant EXECUTE on function public.bulk_assign_style_groups(p_assignments jsonb) to authenticated;
@@ -6784,11 +6593,6 @@ grant EXECUTE on function public.normalize_for_sg_match(p text) to service_role;
 grant EXECUTE on function public.normalize_for_sg_match(p text) to anon;
 grant EXECUTE on function public.normalize_for_sg_match(p text) to authenticated;
 grant EXECUTE on function public.normalize_for_sg_match(p text) to postgres;
-grant EXECUTE on function public.parse_pdf_files_used(p_asset_id uuid) to service_role;
-grant EXECUTE on function public.parse_pdf_files_used(p_asset_id uuid) to postgres;
-grant EXECUTE on function public.parse_pdf_files_used(p_asset_id uuid) to authenticated;
-grant EXECUTE on function public.parse_pdf_files_used(p_asset_id uuid) to anon;
-grant EXECUTE on function public.parse_pdf_files_used(p_asset_id uuid) to public;
 grant EXECUTE on function public.propagate_group_tags_batch(p_cursor uuid, p_batch_size integer) to service_role;
 grant EXECUTE on function public.propagate_group_tags_batch(p_cursor uuid, p_batch_size integer) to authenticated;
 grant EXECUTE on function public.propagate_group_tags_batch(p_cursor uuid, p_batch_size integer) to postgres;

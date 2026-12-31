@@ -20,94 +20,26 @@ const STALE_THRESHOLD_MS = 3 * 60 * 1000; // 3 minutes
 
 const DEFAULT_PROGRESS: ScanProgress = { status: "idle" };
 
-const TERMINAL_REQUEST_STATUSES = new Set(["completed", "completed_with_warnings", "completed_with_errors", "failed"]);
-
-function parseScanProgress(
-  raw: unknown,
-  rawRequest: unknown,
-): ScanProgress {
-  // Extract SCAN_REQUEST terminal info for cross-referencing
-  const reqObj = (rawRequest && typeof rawRequest === "object") ? rawRequest as Record<string, unknown> : null;
-  const reqStatus = reqObj?.status as string | undefined;
-  const reqSessionId = reqObj?.request_id as string | undefined;
-
-  if (raw && typeof raw === "object") {
-    const sp = raw as Record<string, unknown>;
-    let status = (sp.status as ScanProgressStatus) || "idle";
-    const updatedAt = sp.updated_at as string | undefined;
-    const progressSessionId = sp.session_id as string | undefined;
-
-    // ── Cross-reference fix: if SCAN_REQUEST is terminal but SCAN_PROGRESS
-    // is still "running" for the same session, trust SCAN_REQUEST.
-    // This handles the race condition where fire-and-forget "running" updates
-    // overwrite the terminal status in the database.
-    if (
-      status === "running" &&
-      reqStatus &&
-      TERMINAL_REQUEST_STATUSES.has(reqStatus) &&
-      progressSessionId &&
-      reqSessionId === progressSessionId
-    ) {
-      status = reqStatus as ScanProgressStatus;
-    }
-
-    // Staleness detection (only if still "running" after cross-reference)
-    if (status === "running" && updatedAt) {
-      const elapsed = Date.now() - new Date(updatedAt).getTime();
-      if (elapsed > STALE_THRESHOLD_MS) {
-        status = "stale";
-      }
-    }
-
-    // Synthetic "queued" status
-    if (
-      (status === "idle" || !status) &&
-      reqObj
-    ) {
-      if (reqStatus === "pending" || reqStatus === "claimed") {
-        status = "queued";
-      }
-    }
-
-    return {
-      status,
-      session_id: progressSessionId,
-      counters: sp.counters as ScanCounters | undefined,
-      current_path: sp.current_path as string | undefined,
-      error: sp.error as string | undefined,
-      updated_at: updatedAt,
-      skipped_dirs: Array.isArray(sp.skipped_dirs) ? sp.skipped_dirs as string[] : undefined,
-    };
-  }
-
-  // No SCAN_PROGRESS — check if there's a pending request
-  let status: ScanProgressStatus = "idle";
-  if (reqObj) {
-    if (reqStatus === "pending" || reqStatus === "claimed") {
-      status = "queued";
-    }
-  }
-  return { status };
-}
-
 async function fetchScanProgress(): Promise<ScanProgress> {
   const { data, error } = await supabase
     .from("admin_config")
-    .select("key, value")
-    .in("key", ["SCAN_PROGRESS", "SCAN_REQUEST"]);
+    .select("value")
+    .eq("key", "SCAN_PROGRESS")
+    .maybeSingle();
 
   if (error) throw error;
+  if (!data?.value || typeof data.value !== "object") return DEFAULT_PROGRESS;
 
-  const config: Record<string, unknown> = {};
-  for (const row of data ?? []) {
-    config[row.key] = row.value;
-  }
-
-  return parseScanProgress(config.SCAN_PROGRESS, config.SCAN_REQUEST);
+  const progress = data.value as unknown as ScanProgress;
+  const status = progress.status || "idle";
+  // A running scan that no longer reports.
+  const stale = status === "running" && !!progress.updated_at &&
+    Date.now() - new Date(progress.updated_at).getTime() > STALE_THRESHOLD_MS;
+  return { ...progress, status: stale ? "stale" : status };
 }
 
 /**
- * Reads SCAN_PROGRESS + SCAN_REQUEST directly from admin_config via Supabase JS client.
+ * Reads SCAN_PROGRESS directly from admin_config via Supabase JS client.
  * Realtime subscription pushes invalidations on any change — no polling.
  * admin_config has USING (true) SELECT RLS so all authenticated users can read it.
  */
@@ -136,12 +68,6 @@ export function useScanProgress(): ScanProgress & { pollNow: () => void } {
         schema: "public",
         table: "admin_config",
         filter: "key=eq.SCAN_PROGRESS",
-      }, refresh)
-      .on("postgres_changes", {
-        event: "*",
-        schema: "public",
-        table: "admin_config",
-        filter: "key=eq.SCAN_REQUEST",
       }, refresh)
       .subscribe();
 

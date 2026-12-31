@@ -217,7 +217,7 @@ Alias for `retry-failed-jobs` for consistency.
 Queues all assets that have a `thumbnail_error` set for re-rendering. No body parameters.
 
 ### `request-path-test`
-Requests the Bridge Agent to run a path validation test and report back. No body parameters.
+Asks the Bridge Agent to test the saved volume path and scan folders. No body parameters. Returns `request_id`. Ask `get-path-test-result` with it until `result` is not null; a request that failed gives `result.error`.
 
 ---
 
@@ -254,9 +254,6 @@ The `admin_config` setting `FILES_FOLLOW_COLDLION` is `{"on": false, "leave_alon
 the list keep what they have; the Style Group rebuild in shared-db skips the same items. Without the list the mode refuses
 to run. `on` adds the division; the licensor and property always follow. The worker runs it once a day (same file, `followColdLion`), goes on within 15 minutes when it had to stop, and never
 beside another worker job, a file scan or between midnight and 5 AM New York time.
-
-### `backfill-sku-names`
-Old server action that no screen calls; it stops at 10,000 records. The "Backfill SKU Names" button runs the worker job of the same name (`docs/BULK_JOBS.md`). This action is removed once that job is proved live (#2105).
 
 ### `get-filter-options`
 Returns all available filter facets (licensors, properties, workflow_status values, etc.) for the library UI filter sidebar. No body parameters.
@@ -431,10 +428,10 @@ Queues the removal of kept originals (`_big`) by the Bridge Agent, which first c
 | `ids` | `string[]` | UUIDs from tiff_optimization_queue |
 
 ### `clear-tiff-scan`
-Clears the scan. Rows of compressed files and of a running job stay, as the record of what was replaced.
+Cancels a scan that is open and clears the list. Rows of compressed files and of a running job stay, as the record of what was replaced.
 
 ### `refresh-tiff-dates`
-Has the Windows Agent read the dates of the specified TIFF files again.
+Has the Windows Agent read the dates of the specified TIFF files again. Refused with 409 while an earlier one is open.
 
 | Field | Type | Notes |
 |-------|------|-------|
@@ -445,7 +442,7 @@ Has the Windows Agent read the dates of the specified TIFF files again.
 ## File Hygiene
 
 ### `trigger-hygiene-scan`
-Requests the Bridge Agent to run file hygiene checks.
+Requests the Windows Agent to run file hygiene checks. While a scan is open, it returns the `request_id` of that one.
 
 | Field | Type | Notes |
 |-------|------|-------|
@@ -468,8 +465,12 @@ Changes the status of one or more findings.
 | `ids` | `string[]` | UUIDs from hygiene_findings |
 | `status` | `string` | `open`, `dismissed`, or `resolved` |
 
-### `stop-hygiene-scan`
-Signals the Bridge Agent to abort the active hygiene scan.
+### `get-scan-request` and `cancel-scan-request`
+The state of the last file hygiene or TIFF scan, and the stop button. An agent that is scanning stops at its next report. `stop-hygiene-scan` (no parameters) is the same stop for file hygiene.
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `kind` | `string` | `HYGIENE_SCAN` or `TIFF_SCAN` |
 
 ---
 
@@ -477,12 +478,7 @@ Signals the Bridge Agent to abort the active hygiene scan.
 
 Sibling files are JPG/PNG/eligible PDF files that sit in the same NAS folder as a PSD or AI design file. They represent approved product photography, renders, mockups, or PDFs that should be linked to the same style group.
 
-Scan requests are lightweight `admin_config` rows named `sibling_scan_request_*`. The web UI creates them through `list-sibling-images`, the Bridge Agent claims them through `claim-sibling-scan`, and the agent finishes them through `complete-sibling-scan`.
-
-Important: `claimed` is a lease, not a terminal state. A Bridge Agent can restart or throw after claiming a request; without expiry, the UI will wait forever and future scans for the same folder will keep reusing the stuck row. Keep the 10-minute stale-claim handling in both places:
-- `supabase/functions/_shared/admin-handlers/sibling-scan-handlers.ts` expires old claimed rows as a retryable failure for the UI.
-- `supabase/functions/agent-api/index.ts` lets the Bridge Agent reclaim stale claimed rows.
-- `apps/bridge-agent/src/index.ts` reports a failed scan if a per-request worker throws after claiming.
+Scan requests are `SIBLING_SCAN` requests on the list of agent requests (`agent_requests`, issue 2107). The web UI creates them through `list-sibling-images`, the Bridge Agent takes them through `claim-sibling-scan`, and finishes them through `complete-sibling-scan`. A request whose agent stops is offered again after 10 minutes, at most 3 times. A person may have 3 open at a time.
 
 ### `list-sibling-images`
 Lists potential sibling files for a folder or style group.

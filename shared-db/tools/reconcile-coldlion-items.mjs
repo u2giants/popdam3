@@ -1,13 +1,14 @@
-import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
 import { pathToFileURL } from "node:url";
+
+import { opRead } from "./op-read.mjs";
 
 const PROD_REF = "qsllyeztdwjgirsysgai";
 const API_BASE = "http://x5.coldlion.com/EhpApi";
 const SUPABASE_URL = `https://${PROD_REF}.supabase.co`;
 
 function secret(ref) {
-  return execFileSync("op", ["read", ref], { encoding: "utf8" }).trim();
+  return opRead(ref);
 }
 
 async function getAllColdLionItems(apiKey) {

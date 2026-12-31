@@ -26,7 +26,7 @@ Nothing is left in this plan. Retiring the interim table is popcre/shared-db#818
 
 ## 1. Ultimate goal
 
-When AI tagging re-tags a picture, its character links (Mickey, Elsa and so on) are never lost because a save failed partway. The Settings page's character-usage numbers are real numbers, backed by tests that would catch a broken lookup. The last leftover copy of character links (`asset_licensor_characters`) ends up owned by someone with a plan to retire it, instead of lingering. PopDAM then uses only the one shared character list, as Albert asked in the "no copies of shared data" effort.
+When AI tagging re-tags a picture, its character links (DY/MM, Elsa and so on) are never lost because a save failed partway. The Settings page's character-usage numbers are real numbers, backed by tests that would catch a broken lookup. The last leftover copy of character links (`asset_licensor_characters`) ends up owned by someone with a plan to retire it, instead of lingering. PopDAM then uses only the one shared character list, as Albert asked in the "no copies of shared data" effort.
 
 **If a step conflicts with this goal, the goal wins. Stop and flag it on the issue.**
 

@@ -2,17 +2,13 @@ name: review-fixer
 
 # Automatic fixer for `review-finding` issues (popcre/ai-devops
 # plan_skinny-review.md, stage G, #2075). The trusted fixer code comes from
-# popcre/ai-devops main; it fixes real findings on review-fix/<issue> or closes
-# the issue as not planned with evidence. PR updates only retire stale
-# automatic fix PRs; they never start another model run (#2171).
-# Push and delete triggers were removed (step 1.5, popcre/ai-devops#2402).
-# GitHub blocks pull_request_target on public repositories by default
-# (enforced 2026-12-02). Repository Actions policy 29159 allows it for this
-# workflow path only; without it every PR-event run ends in startup_failure.
+# the tested popcre/ai-devops @ci-stable tag (popcre/ai-devops#3984).
+# It fixes real findings on review-fix/<issue> or closes the issue as not
+# planned with evidence. The advisory stale-fixes job in Task Gates handles
+# stale automatic fixes when source PRs change (#3384).
+# Finding-closed events and the two-hourly sweep still handle retirement here.
 
 on:
-  pull_request_target:
-    types: [synchronize, closed]
   issues:
     types: [labeled, closed]
   schedule:
@@ -32,28 +28,22 @@ on:
       runner_labels:
         description: JSON list of runner labels (a self-hosted runner where Codex is logged in)
         type: string
-        default: '["self-hosted", "Linux", "X64", "ai-devops-linux"]'
+        default: '["self-hosted", "ai-devops-ai"]'
 
 permissions:
   contents: read
 
 jobs:
   fix:
-    # Fork PRs never invoke the trusted fixer with base-repo write tokens
-    # (#606 finding 2): pull_request_target fires for fork synchronize/closed
-    # events too, so require a same-repository head before the job runs. The
-    # name comparison also refuses a deleted head repository (null).
     # A closed finding has no event label; its issue labels decide (#819).
     if: >-
-      (github.event_name != 'issues' ||
+      github.event_name != 'issues' ||
         (github.event.action == 'labeled' && github.event.label.name == 'review-finding') ||
-        (github.event.action == 'closed' && contains(github.event.issue.labels.*.name, 'review-finding'))) &&
-      (github.event_name != 'pull_request_target' ||
-        github.event.pull_request.head.repo.full_name == github.repository)
-    uses: popcre/ai-devops/.github/workflows/review-fixer.yml@main
+        (github.event.action == 'closed' && contains(github.event.issue.labels.*.name, 'review-finding'))
+    uses: popcre/ai-devops/.github/workflows/review-fixer.yml@ci-stable
     with:
       issue: ${{ inputs.issue || github.event.issue.number }}
-      runner_labels: ${{ inputs.runner_labels || '["self-hosted", "Linux", "X64", "ai-devops-linux"]' }}
+      runner_labels: ${{ inputs.runner_labels || '["self-hosted", "ai-devops-ai"]' }}
     permissions:
       contents: read
       issues: write

@@ -33,25 +33,32 @@ describe("handleTriggerAgentUpdate", () => {
   });
 
   it.each(["bridge", "windows-render", "all"])("applies only to the requested scope %s", async (scope) => {
-    const upsert = vi.fn().mockResolvedValue({ error: null });
-    const rpc = vi.fn().mockResolvedValue({ data: { trigger_update: true }, error: null });
+    const calls: string[] = [];
+    const rpc = vi.fn((name: string, _args?: unknown) => {
+      calls.push(name);
+      return Promise.resolve({ data: name === "enqueue_agent_request" ? [{ request_id: "request-1", created: true }] : { trigger_update: true }, error: null });
+    });
     const select = vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ data: [{ id: "renderer" }] }) });
-    const from = vi.fn((table: string) => table === "admin_config" ? { upsert } : { select });
-    vi.mocked(serviceClient).mockReturnValue({ from, rpc } as unknown as ReturnType<typeof serviceClient>);
+    vi.mocked(serviceClient).mockReturnValue({ from: () => ({ select }), rpc } as unknown as ReturnType<typeof serviceClient>);
 
     const response = await handleTriggerAgentUpdate({ update_action: "apply", agent_type: scope }, "system");
     expect(response.status).toBe(200);
-    if (scope === "windows-render") {
-      expect(upsert).not.toHaveBeenCalled();
-    } else {
-      expect(upsert).toHaveBeenCalledWith(expect.objectContaining({
-        key: "AGENT_UPDATE_REQUEST",
-        value: expect.objectContaining({ agent_type: scope }),
-      }));
+    expect(calls).toEqual([
+      ...(scope === "windows-render" ? [] : ["enqueue_agent_request"]),
+      ...(scope === "bridge" ? [] : ["agent_registrations_apply_metadata"]),
+    ]);
+    if (scope !== "windows-render") {
+      expect(rpc).toHaveBeenCalledWith(
+        "enqueue_agent_request",
+        expect.objectContaining({
+          p_kind: "AGENT_UPDATE",
+          p_payload: { action: "apply", requested_at: expect.any(String) },
+          p_target_agent_type: "bridge",
+          p_requested_by: null,
+        }),
+      );
     }
-    if (scope === "bridge") {
-      expect(rpc).not.toHaveBeenCalled();
-    } else {
+    if (scope !== "bridge") {
       expect(rpc).toHaveBeenCalledWith("agent_registrations_apply_metadata", {
         p_agent_id: "renderer",
         p_set: { trigger_update: true, update_requested_by: null, update_requested_at: expect.any(String) },

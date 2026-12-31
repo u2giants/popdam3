@@ -1,10 +1,9 @@
 /**
- * Extracted admin-api handlers for metadata reprocessing and SKU backfill.
+ * Extracted admin-api handlers for metadata reprocessing.
  */
 
 import { RequestError } from "../request-error.ts";
 import { err, json } from "../http.ts";
-import { okOrThrow } from "../db-result.ts";
 import { type Database, type TypedClient, typedServiceClient as serviceClient } from "../typed-client.ts";
 import { divisionName, type ParsedSku, parseSku } from "../sku-parser.ts";
 import { keepKnownDivision } from "../style-group-assignment.ts";
@@ -393,57 +392,4 @@ export async function handleReprocessAssetMetadata(body: Record<string, unknown>
     unresolved_property: unresolvedProperty,
     nextOffset: done ? null : offset + BATCH_SIZE,
   });
-}
-
-// ── Route: backfill-sku-names ──────────────────────────────────────
-
-export async function handleBackfillSkuNames() {
-  const db = serviceClient();
-  const BATCH = 500;
-  let updated = 0;
-  let groupsUpdated = 0;
-  let offset = 0;
-  const MAX = 10000;
-
-  while (offset < MAX) {
-    const { data: assets, error } = await db
-      .from("assets")
-      .select("id, filename, licensor_code, licensor_name, property_code, property_name, style_group_id")
-      .eq("is_deleted", false)
-      .not("sku", "is", null)
-      .not("licensor_code", "is", null)
-      .order("id")
-      .range(offset, offset + BATCH - 1);
-
-    if (error) return err(error.message, 500);
-    if (!assets || assets.length === 0) break;
-    offset += assets.length;
-
-    const needsBackfill = assets.filter((a: any) => (a.licensor_name === a.licensor_code) || (a.property_name === a.property_code));
-
-    for (const asset of needsBackfill) {
-      const parsed = await parseSku(asset.filename);
-      if (!parsed) continue;
-
-      const updates: Record<string, unknown> = {};
-      if (parsed.licensor_name && asset.licensor_name === asset.licensor_code) {
-        updates.licensor_name = parsed.licensor_name;
-      }
-      if (parsed.property_name && asset.property_name === asset.property_code) {
-        updates.property_name = parsed.property_name;
-      }
-
-      if (Object.keys(updates).length > 0) {
-        // Correcting the file removes it from needsBackfill on retry.
-        if (asset.style_group_id) {
-          okOrThrow(await db.from("style_groups").update(updates).eq("id", asset.style_group_id), "the group");
-          groupsUpdated++;
-        }
-        okOrThrow(await db.from("assets").update(updates).eq("id", asset.id), "the file");
-        updated++;
-      }
-    }
-  }
-
-  return json({ ok: true, assets_updated: updated, groups_updated: groupsUpdated, assets_checked: offset });
 }

@@ -38,7 +38,7 @@ beforeEach(() => {
       agent_key_hash: createHash("sha256").update(KEY).digest("hex"),
       metadata: {},
     }],
-    admin_config: [{ key: "TIFF_SCAN_REQUEST", value: { status: "claimed", request_id: "scan-1" } }],
+    agent_requests: [{ id: "scan-1", kind: "TIFF_SCAN", payload: {}, status: "taken", taken_by: "agent-1", tries: 1 }],
     tiff_optimization_queue: [{ id: "job-1", status: "processing" }, { id: "job-2", status: "completed" }],
   });
 });
@@ -64,7 +64,7 @@ describe("report-tiff-scan", () => {
     expect(await report([{ ...file, unknown_field: 1 }], { progress: { files_found: 1 } })).toEqual({ status: 200, body: { ok: true, inserted: 1 } });
     expect(saved()).toEqual([expect.objectContaining({ ...file, status: "scanned", scan_session_id: "scan-1" })]);
     expect(saved()[0]).not.toHaveProperty("unknown_field");
-    expect(state.db.config("TIFF_SCAN_REQUEST")).toMatchObject({ status: "claimed", files_reported_so_far: 1, progress: { files_found: 1 } });
+    expect(state.db.rows("agent_requests")[0]).toMatchObject({ status: "taken", progress: { files_reported_so_far: 1, progress: { files_found: 1 } } });
   });
 
   it.each([
@@ -79,7 +79,7 @@ describe("report-tiff-scan", () => {
     expect(answer.status).toBeGreaterThanOrEqual(400);
     expect(answer.body).toEqual({ ok: false, error: expect.stringMatching(reason) });
     expect(saved()).toEqual([]);
-    expect(state.db.config("TIFF_SCAN_REQUEST")).toMatchObject({ status: "error", request_id: "scan-1" });
+    expect(state.db.rows("agent_requests")[0]).toMatchObject({ status: "failed", error: expect.stringContaining("could not be saved") });
   });
 
   it("refuses an oversized list and progress that is no object", async () => {

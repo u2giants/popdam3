@@ -302,8 +302,8 @@ Full entries live in [`docs/idiosyncrasies.md`](idiosyncrasies.md) — read the 
 - Master Data style tracker is temporary; companywide business rules own source authority
 - Sibling file scans need a 10-minute lease/expiry
 - `app/` symlink at repo root
-- `bulk-job-runner` edge function is a deployed no-op; its source was removed (#220)
-- Three edge functions were removed: `ai-tag`, `bulk-job-runner`, `erp-sync` (two still have a live copy)
+- `bulk-job-runner` edge function no longer exists (#220, #2409)
+- Three edge functions were removed: `ai-tag`, `bulk-job-runner`, `erp-sync` (none is deployed)
 - PopSG file tagging (`tag-popsg-files`) runs in the Railway worker, not an edge function
 - `verify_jwt = false` on `admin-api` in `supabase/config.toml`
 - Style group rebuild `finalize_stats` calls `reconcile_style_group_stats_batch` in a loop
@@ -351,7 +351,6 @@ Full entries live in [`docs/idiosyncrasies.md`](idiosyncrasies.md) — read the 
 | `CSC_LINK` / `CSC_KEY_PASSWORD` | Helper macOS Developer ID signing cert | GitHub secrets | No | Only for signed Helper DMGs |
 | `APPLE_ID` / `APPLE_APP_SPECIFIC_PASSWORD` / `APPLE_TEAM_ID` | Helper macOS notarization | GitHub secrets | No | Only for notarized Helper DMGs |
 | `EXTERNAL_SUPABASE_SERVICE_ROLE_KEY` | Bridge agent CI → admin_config update | GitHub secret | No | Yes |
-| `DEPLOY_WEBHOOK_KEY` | Windows-agent release workflow → `agent-api/notify-build` | GitHub secret | No | Yes for Windows-agent release notification |
 | `BREVO_API_KEY` | Invite-email delivery from edge functions | Supabase function secret / Vault | No | Yes if invite email is enabled |
 | `DO_SPACES_KEY` / `DO_SPACES_SECRET` / `DO_SPACES_BUCKET` / `DO_SPACES_REGION` / `DO_SPACES_ENDPOINT` | Thumbnail/asset object storage credentials and endpoint | `admin_config` and agent heartbeat; some handlers read `DO_SPACES_*` config rows | No | Yes for thumbnail upload/delete and SeaDrive mirror |
 | `AGENT_KEY` | Bridge agent credential written/persisted after pairing | NAS bridge `.env` or `/data/agent-config.json` | Yes for bridge dev | Yes |
@@ -385,7 +384,7 @@ Full runbooks: [docs/deployment.md](deployment.md), [docs/POPDAM_HELPER.md](POPD
 | Frontend | merge PR to main → publish-frontend.yml → GHCR → Coolify | Gate is erify (lint). Green CI ≠ live site if Coolify cannot pull GHCR. |
 | Supabase edge functions | merge PR to main → deploy-supabase.yml | No supabase db push here — shared migrations go through canonical /worksp/shared-db. |
 | Railway worker | main changes matching `/apps/worker/**` auto-deploy | No manual step. |
-| Bridge agent | publish-bridge-agent.yml → :stable | Bump pps/bridge-agent/package.json version in the same commit (without a bump the NAS sees no update). The NAS applies it only on request: admin_config `AGENT_UPDATE_REQUEST` `{action:"apply"}` (the in-app Update button); `force_apply_update` metadata is Windows-only. |
+| Bridge agent | publish-bridge-agent.yml → :stable | Bump pps/bridge-agent/package.json version in the same commit (without a bump the NAS sees no update). The NAS applies it only on request: an `AGENT_UPDATE` request with action `apply` in `agent_requests` (the in-app Update button); `force_apply_update` metadata is Windows-only. |
 | Windows render agent | publish-windows-agent.yml → GitHub Release | Inkscape/ImageMagick/Ghostscript/Poppler/Indra OCR — no Illustrator. |
 | Image-embed GPU poller | manual install on `edge-dev` per `apps/image-embed-worker/README.md` (Task Scheduler `PopDAM-ImageEmbedWorker`) | No GHCR/Railway path — runs from repo source. Vector/schema changes go through canonical shared-db only. |
 | POP DAM Helper | publish-popdam-helper.yml → GitHub Release | Installers stay **unsigned forever** (owner decision). Never cache the electron-builder NSIS toolchain. Helper OAuth/SeaDrive rules: docs/POPDAM_HELPER.md + docs/KNOWN_QUIRKS.md. |

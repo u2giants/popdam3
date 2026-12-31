@@ -1,18 +1,15 @@
 import { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
-import { Loader2, AlertTriangle, CheckCircle2, XCircle, Clock, Square, Ban, ExternalLink } from "lucide-react";
+import { Loader2, CheckCircle2, XCircle, Clock, Square, Ban } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 interface ScanProgressPanelProps {
-  /** Raw config value from the scan request key */
+  /** The last scan request, from useAgentScanStatus */
   scanRequest: Record<string, unknown> | undefined;
   /** Whether the local trigger mutation is pending */
   triggerPending: boolean;
   /** Human-readable label, e.g. "File Hygiene" or "TIFF" */
   label: string;
-  /** Whether the agent has gone silent; from useAgentScanStatus, which owns the rule */
-  isStale: boolean;
   /** Called when user clicks Stop */
   onStop?: () => void;
   /** Whether stop is in progress */
@@ -38,7 +35,7 @@ function truncatePath(p: string | undefined): string {
 }
 
 export function ScanProgressPanel({
-  scanRequest, triggerPending, label, isStale,
+  scanRequest, triggerPending, label,
   onStop, stopPending,
 }: ScanProgressPanelProps) {
   const [now, setNow] = useState(Date.now());
@@ -60,8 +57,6 @@ export function ScanProgressPanel({
 
   const claimedAt = scanRequest?.claimed_at as string | undefined;
   const completedAt = scanRequest?.completed_at as string | undefined;
-  const cancelledAt = scanRequest?.cancelled_at as string | undefined;
-  const updatedAt = scanRequest?.updated_at as string | undefined;
   const scanError = scanRequest?.error as string | undefined;
 
   // Progress counters from agent
@@ -78,12 +73,9 @@ export function ScanProgressPanel({
   // Elapsed time
   const startTime = claimedAt ? new Date(claimedAt).getTime() : 0;
   const endTime = isCompleted || isError || isCancelled
-    ? (completedAt ? new Date(completedAt).getTime() : (cancelledAt ? new Date(cancelledAt).getTime() : now))
+    ? (completedAt ? new Date(completedAt).getTime() : now)
     : now;
   const elapsed = startTime > 0 ? endTime - startTime : 0;
-
-  // An agent that stopped before its first report leaves only claimed_at.
-  const lastUpdate = updatedAt ? new Date(updatedAt).getTime() : startTime;
 
   // Waiting for agent (pending but not yet claimed)
   const isWaiting = status === "pending" || triggerPending;
@@ -98,7 +90,6 @@ export function ScanProgressPanel({
       "rounded-md border p-3 space-y-2 text-xs",
       isCancelled ? "border-muted-foreground/30 bg-muted/30" :
       isError ? "border-destructive/40 bg-destructive/5" :
-      isStale ? "border-[hsl(var(--warning)/0.4)] bg-[hsl(var(--warning)/0.05)]" :
       isCompleted ? "border-[hsl(var(--success)/0.3)] bg-[hsl(var(--success)/0.05)]" :
       "border-primary/30 bg-primary/5"
     )}>
@@ -111,16 +102,10 @@ export function ScanProgressPanel({
               <span className="font-medium text-muted-foreground">Waiting for agent…</span>
             </>
           )}
-          {isActive && claimedAt && !isStale && (
+          {isActive && claimedAt && (
             <>
               <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
               <span className="font-medium text-primary">{label} scan running</span>
-            </>
-          )}
-          {isStale && (
-            <>
-              <AlertTriangle className="h-3.5 w-3.5 text-[hsl(var(--warning))]" />
-              <span className="font-medium text-[hsl(var(--warning))]">{label} scan may be stuck</span>
             </>
           )}
           {isCompleted && (
@@ -208,16 +193,6 @@ export function ScanProgressPanel({
         <p className="text-muted-foreground">
           Agent claimed the scan but hasn't reported progress yet. This could mean it's still traversing directories
           or waiting for Illustrator to open the first file (can take 30-60s).
-        </p>
-      )}
-
-      {/* Stale warning */}
-      {isStale && (
-        <p className="text-[hsl(var(--warning))]">
-          No update from the agent in {formatElapsed(now - lastUpdate)}. The agent may have crashed or lost connectivity.{" "}
-          <Link to="/settings/scan-diagnostics" className="underline underline-offset-2 hover:no-underline inline-flex items-center gap-1">
-            <ExternalLink className="h-3 w-3" /> View diagnostics
-          </Link>
         </p>
       )}
 

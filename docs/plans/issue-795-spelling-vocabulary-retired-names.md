@@ -47,7 +47,7 @@ When someone at POP Creations mistypes a search in PopDAM or PopSG ("captian ame
 
 The advisory AI reviewer on PR #794 (merged Nov 5, 2026) and PR #834 filed findings. Still open on `main` at `787c20b8`:
 
-1. **Retired names enter the vocabulary** (#795 finding 1). `loadNames` (`index.ts:87-99`) selects only `name`, with no `status` filter and no retired-label filter. About 885 of ~15,000 characters are retired-looking labels ("Mickey - No Character Likeness", "Marvel Logo", "Venom - Do Not Use") and nearly all are `status = 'active'` (see `docs/plans/issue-652-retired-character-labels-dnu.md`). Their words ("logo", "general", "likeness", "elements") can become spelling corrections.
+1. **Retired names enter the vocabulary** (#795 finding 1). `loadNames` (`index.ts:87-99`) selects only `name`, with no `status` filter and no retired-label filter. About 885 of ~15,000 characters are retired-looking labels ("DY/MM - No Character Likeness", "Marvel Logo", "MV/VN - Do Not Use") and nearly all are `status = 'active'` (see `docs/plans/issue-652-retired-character-labels-dnu.md`). Their words ("logo", "general", "likeness", "elements") can become spelling corrections.
 2. **`knownFullNames` only grows** (#835 finding 3). The module-level set (`index.ts:82`) is added to at `index.ts:246` and never cleared, so a renamed or retired name stays "known" for the life of the server instance and suppresses PopSG name expansion for that exact query.
 3. **Silent save failure** (#835 finding 4). `rebuildSpellingNames` (`index.ts:102-114`) ignores the `error` returned by the `admin_config` upsert, so a failed write leaves every cold start re-reading ~17 pages without anyone knowing.
 4. **Useless work on keyword PopSG searches** (#835 finding 2). The `popsg-query-embedding` action always awaits `spellingLookup.vocabulary()` (`index.ts:531`) even when `POPSG_SEARCH_MODE` is `keyword`, where the vocabulary cannot change the answer.
@@ -77,7 +77,7 @@ NOT in this plan:
   - `:120-132` `spellingNames`: reads the saved row; missing → rebuild inline; older than 1 h → background rebuild via `EdgeRuntime.waitUntil`.
   - `:237-255` `spellingLookup.vocabulary()`: product words at weight 1,000,000, every saved name at 1,000,000 via `addNameToVocabulary`, and `knownFullNames.add(...)`.
   - `:505-547` `popsg-query-embedding` action; `:531` unconditional `await spellingLookup.vocabulary()`; `:532` exact-name check; `:535` `zeroResultFallback(..., knownFullNames, vocabulary, ...)` used only in hybrid mode.
-  - `:191` the named-character lookup also passes `knownFullNames` to `namedLookupKeys` (spacing variants such as "spider man"). Rebuilding the set in Step 3 must keep it populated.
+  - `:191` the named-character lookup also passes `knownFullNames` to `namedLookupKeys` (spacing variants such as "MV/SP"). Rebuilding the set in Step 3 must keep it populated.
 - `supabase/functions/_shared/search-spelling.ts`: word cap 16 (`:15,106`), two-stage budget 4 s / 1.5 s (`:16-23,122-124`), 4 concurrent counts (`:14,141`), alphabetical tie-break (`:75`). Tests in `search-spelling.test.ts`.
 - `apps/worker/src/handlers/ai-tagging-shared.ts:259` `NOT_A_CHARACTER` — the canonical retired-label pattern used by tagging (`:296,478` also drop `archived`/`deleted`). Tested at `apps/worker/src/handlers/tag-finish.test.ts:163`.
 - `src/test/core-licensor-property-contract.test.ts` — source-shape contract test reading `index.ts` as text.
@@ -141,17 +141,17 @@ NOT in this plan:
 **Step 7 — Land and prove.** `lead-only`.
 - Branch, PR to `main`, required checks green, merge (the AI merges; reviews are advisory). Confirm `deploy-supabase.yml` ran for the merge SHA.
 - The new saved row is built at once because Step 2 renamed the key (`SEARCH_SPELLING_NAMES_V2`): the first search after deploy finds no row and rebuilds inline. Record the new row's `built_at` (read-only SQL). After the live proof below passes, delete the old `SEARCH_SPELLING_NAMES` row: nothing reads it any more and it is rebuildable from the core tables (record its `built_at` and name count on #795 first, so the deletion is documented).
-- Live proof (signed in as a viewer at https://dam.designflow.app): searching `logoo` must not be corrected to "logo"; `captian amercia` must still correct to "captain america"; `batmn` still corrects. Read-only SQL: the saved row contains no name matching the retired pattern.
+- Live proof (signed in as a viewer at https://dam.designflow.app): searching `logoo` must not be corrected to "logo"; `captian amercia` must still correct to "MV/CA"; `batmn` still corrects. Read-only SQL: the saved row contains no name matching the retired pattern.
 - Comment on #795 with merge SHA, deploy run, saved-row check and the three searches; close #795. Tell #725 that its Steps 2–3 are delivered.
 
 ## 10. Tests required
 
 New, in `supabase/functions/_shared/retired-labels.test.ts`:
 - "matches the worker's retired-label pattern exactly" — reads `apps/worker/src/handlers/ai-tagging-shared.ts` as text and compares the regex source and flags.
-- "drops archived, deleted and retired-label names and keeps live ones" — `isLiveName` table: ("Mickey Mouse","active")→true, ("Marvel Logo","active")→false, ("Venom - Do Not Use","active")→false, ("Elsa","archived")→false, ("Elsa","deleted")→false, ("Elsa",null)→true.
+- "drops archived, deleted and retired-label names and keeps live ones" — `isLiveName` table: ("DY/MM","active")→true, ("Marvel Logo","active")→false, ("MV/VN - Do Not Use","active")→false, ("Elsa","archived")→false, ("Elsa","deleted")→false, ("Elsa",null)→true.
 
 New, in `supabase/functions/dam-search-ai/index.test.ts`:
-- "retired labels never become spelling corrections" — saved row missing, core pages return "Marvel Logo" (active) and "Captain America"; `spelling` action on `logoo` returns `corrected: null`; on `captian` returns "captain".
+- "retired labels never become spelling corrections" — saved row missing, core pages return "Marvel Logo" (active) and "MV/CA"; `spelling` action on `logoo` returns `corrected: null`; on `captian` returns "captain".
 - "a name removed from the saved list is no longer an exact name after refresh".
 - "a failed save is logged and still returns the names".
 - "keyword PopSG search reads no vocabulary" — asserts no `admin_config` read of `SEARCH_SPELLING_NAMES`.

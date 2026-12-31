@@ -27,7 +27,7 @@ Licensing Master Data consists of Licensors, Properties, Characters, Style Guide
 - Internal spelling may be retained as an alias but must not replace a source-owned official name.
 - Absence from a source never proves that an entity ceased to exist. Preserve the row and flag disappearance for review.
 - Property codes are unique only with their owning Licensor. Never resolve a Property from its code alone.
-- Item or Property letters do not identify a Licensor without the accompanying description. `CC`, for example, can refer to Disney's Coco or Coca-Cola depending on the description.
+- Item or Property letters do not identify a Licensor without the accompanying description. `CC`, for example, can refer to Disney's DY/CC or Coca-Cola depending on the description.
 - `DY` and `DS` both describe the same Disney company for licensing identity. They must not create two Disney Licensors.
 
 ### Disney, Marvel, and Lucasfilm / Star Wars are three separate Licensors
@@ -73,14 +73,35 @@ Where the canonical submission lists and reviewed mappings live (private reposit
 - Other licensors' scraped submission vocabularies: `api.db_data_admin_scraped_source_inventory('property')` in production, rows with `source_purpose='Submissions'`.
 - Paramount = Viacom = Nickelodeon is the one `VM` Licensor: [licensing-master-data.md § Licensor naming aliases](licensing-master-data.md#licensor-naming-aliases).
 
-## Mickey and Minnie solo art: which submission Property and Character
+## DY/MM and DY/ME solo art: which submission Property and Character
 
-**Settled - Albert Hazan, 2026-11-25 (ruling 6.44), refining 6.38 and 6.43. Verbatim 2026-11-25: "'Minnie > Minnie & Me'. delete the 'Mickey Mouse Family > Minnie & Me' decision."** Records: [owner-rulings §6.38, §6.43, §6.44](../owner-rulings-part-4.md).
+**Settled - Albert Hazan, 2026-11-25 (ruling 6.44), refining 6.38 and 6.43. Verbatim 2026-11-25: "'property d0cffef7-0ad9-4c86-9773-29472b5a393d > DY/ME'. delete the 'DY/MM family (OPA 372) > DY/ME' decision."** Records: [owner-rulings §6.38, §6.43, §6.44](../owner-rulings-part-4.md).
 
-- **Mickey alone** (ColdLion MG06 `MM`, "Mickey Mouse"): Disney OPA property **"Mickey Mouse Family"**, character **"Mickey Mouse"**. Never the root "Mickey Mouse" property for solo Mickey art.
-- **Minnie alone** (ColdLion MG06 `ME`, "Minnie & Me"): Disney OPA root property **"Minnie"**, character **"Minnie & Me"**. Never under "Mickey Mouse Family".
-- **Mickey plus anyone else** (ColdLion MG06 `MMF`, "Mickey Group"): Disney OPA property **"Standard Characters"**.
+- **DY/MM alone** (ColdLion MG06 `MM`, "DY/MM"): Disney OPA property **"DY/MM family (OPA 372)"**, character **"DY/MM"**. Never the root "property 9d21dead-7f6f-4ba2-abd1-b49c9adfe84f" property for solo DY/MM art.
+- **DY/ME alone** (ColdLion MG06 `ME`, "DY/ME"): Disney OPA root property **"property d0cffef7-0ad9-4c86-9773-29472b5a393d"**, character **"DY/ME"**. Never under "DY/MM family (OPA 372)".
+- **DY/MM plus anyone else** (ColdLion MG06 `MMF`, "DY/MMF"): Disney OPA property **"DY/MMF (OPA 361)"**.
 - Separate properties: never merge them or link one to another's OPA property. The database already carries these paths (migration `20261204000500`).
+
+## Characters named on a Marvel submission
+
+**Settled - Albert Hazan, 2026-12-20. Verbatim: "missing ancillary characters that are hard to see is fine. you can drop those. i think marvel mainly wants to know the main characters in the art when we submit."** Record: [popcre/designflow-frontend#836](https://github.com/popcre/designflow-frontend/issues/836).
+
+On a Marvel submission, name the main characters in the art. Ancillary characters that are hard to see may be left out; a clearly visible main character may not.
+
+Evidence: docs/business-rules/licensing-master-data.md#characters-named-on-a-marvel-submission
+
+<!-- kb-decision {"id":"shared-db.marvel-submission-characters-characters-named-on-a-marvel-submission","kind":"incident","scope":"marvel-submission-characters","authority":"owner","date":"2026-12-28","status":"settled","source":"docs/business-rules/licensing-master-data.md#characters-named-on-a-marvel-submission","terms":["main characters","ancillary characters","characters on submission","Marvel characters"],"bindings":[],"includes":["On a Marvel submission, name the main characters in the art. Ancillary characters that are hard to see may be left out; a clearly visible main character may not."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
+## Freddy Krueger and MV/VN: which submission Character entry
+
+**Settled - Ilona (Licensing), 2026-12-28, 5:08 PM EST, in the shared Licensing group chat.** Verbatim on Krueger: "If the artwork is a movie poster or features photography of the character Fred Krueger, then I select "Robert Englund" version." Verbatim on MV/VN: "When DesignFlow doesn't know the style guide, it should continue to suggest "MV/VN ( MV/SP)"". Record: [popcre/designflow-frontend#836](https://github.com/popcre/designflow-frontend/issues/836).
+
+- **Krueger, movie poster or photography of the character:** "Fred Krueger As Portrayed By Robert Englund".
+- **Krueger, other artwork:** plain "Fred Krueger". This is inferred from the entries Ilona confirmed; Ilona did not state it as a rule.
+- **MV/VN, style guide unknown:** suggest "MV/VN ( MV/SP )" first. When the style guide is known, it decides the entry.
+- Both are suggestions only. A person on the licensing team confirms every one.
+
+**Unknown: art from the 2010 film.** Warner Bros. lists that film as its own Property, with Freddy played by Jackie Earle Haley, not Robert Englund. Ilona was not asked about it. Do not apply the Robert Englund entry to 2010 film art without asking.
 
 ## Licensor naming aliases
 
@@ -91,6 +112,12 @@ Where the canonical submission lists and reviewed mappings live (private reposit
 A Property discovered by an authorized licensor source starts Potential. A ColdLion-only Property under a Licensor with no authorized scrape data may be created from ColdLion's name and ownership as canonical truth, subject to identity and collision safeguards. Guarded ColdLion membership then makes it Active or Inactive (§6.48: ColdLion status is authoritative; mistakes in ColdLion are fixed at the source in ColdLion). A ColdLion Property inside a scrape-covered Licensor's scope still waits for the authorized scrape or Licensing review when its canonical match is unresolved.
 
 No refresh hard-deletes licensing Master Data.
+
+### Requesting a Property that is off or missing
+
+**Settled - Albert Hazan, 2026-12-30.** Carlos, admins and the staff an admin turns on may ask in DesignFlow for a Property that is switched off or missing in ColdLion. It is picked from the licensor's own submission site list, never typed, and ColdLion adds it exactly as that site spells it. An admin approves. When ColdLion sends it, our side links it to its Licensor and fills in the licensor's Property ID by itself.
+
+Not included: a Property that is already on, one whose licensor is not settled, and one the licensor lists as not allowed, unless the owner recorded an exception for that exact ID. This ruling is about Properties; who requests product codes is unchanged. Source: `popcre/designflow-backend` `docs/decisions/2026-12-24-request-mg-code-rules.md` (private).
 
 ## Warner Bros. contract entitlement
 
@@ -109,10 +136,10 @@ No refresh hard-deletes licensing Master Data.
 
 **Status: Settled. Authority: Laura, POP licensing team, confirmed 2026-09-25 and relayed by Albert Hazan the same day.**
 
-- For POP Creations, the Licensor WildBrain has exactly **one** Strawberry Shortcake Property: **Strawberry Shortcake Classic**, the option of that name in WildBrain CPLG's MediaBox Product Approvals (Submissions) system.
+- For POP Creations, the Licensor WildBrain has exactly **one** Strawberry Shortcake Property: **SS/SSH**, the option of that name in WildBrain CPLG's MediaBox Product Approvals (Submissions) system.
 - The Submissions system also offers `Strawberry Shortcake Bitty` and `Strawberry Shortcake Publishing`, and the rest of the WildBrain CPLG agency roster. None of these is ingested as a POP Property. The capture is kept only as private source evidence.
 - From the WildBrain Creative site (the WildBrain DAM Franchise / Era hierarchy), the eras `Strawberry Shortcake: 2003`, `Strawberry Shortcake: Berry in the Big City`, and `Strawberry Shortcake: Bitty` are **not ingested**.
-- The Creative-site root `Strawberry Shortcake`, and `Strawberry Shortcake: Classic`, both map to the Submissions Property `Strawberry Shortcake Classic`. This is an explicit owner-reviewed equivalence, not a name match.
+- The Creative-site root `Strawberry Shortcake`, and `SS/SSH`, both map to the Submissions Property `SS/SSH`. This is an explicit owner-reviewed equivalence, not a name match.
 - The exact source identities and decisions live only in the private `u2giants/licensor-source-data` repository at `wildbrain/creative-to-submissions-strawberry-shortcake.csv` and `wildbrain/submissions/README.md`.
 
 ## Relationships
@@ -139,13 +166,26 @@ No refresh hard-deletes licensing Master Data.
 
 - OPA is the Submissions workflow for Disney, Marvel, Lucasfilm / Star Wars, and Pixar. Marvel submissions remain under the Disney OPA branch by business rule.
 
+### Which OPA submission form a product goes on
+
+**Settled for paperweights - Ilona (Licensing), 2026-12-29, 1:31 PM EST, in the shared Licensing group chat.** Verbatim: "The right template depends on two things 1) the licensing properties 2) the type of product. 3) is it print on demand submission?" Paperweights "are expected to be submitted under template Stationary Products should be North America > Stationary > Standard."
+
+- **Paperweights:** Disney's "Stationery Standard (NA)" form, never Home. Ilona described them as "home office"; the current Disney contract lists paperweights in its Stationery product category, which agrees with the form.
+- **Other products (Historical, read from 172 past submissions, December 2026):** desk mats, sticky note holders, pencil cups, headphone stands and canvas paint kits went on Stationery; phone stands on Toys; perpetual calendars, hanging organizers and everything outside the MG01 types T and S on Home.
+- **Property:** it chose only the brand version of the form. Every Star Wars submission used the "(Lucas)" version, and every Disney and Marvel one the plain version. No other effect of the property was found.
+- **Print on demand (Historical):** six desk mat submissions were marked print on demand. All six used the ordinary Stationery form, with print on demand written in the text. Whether it changes the form for any other product is **Unknown**.
+- **Desk organizer sets with pencil cups (Proposed):** Stationery, because the contract's Stationery category names desk organizers and pencil cups. No past submission shows it.
+- **Unknown:** desktop organizers with a phone holder, recipe boxes and memo holders, and any other T or S type with no past submission. The Licensing employee chooses. Do not guess from the product name.
+
+DesignFlow applies this in `helpers/licensorSubmissionForm.js` of `designflow-item-master`.
+
 ### OPA cannot separate Marvel from Disney
 <!-- kb-decision {"id":"shared-db.opa-disney-branch","kind":"exception","scope":"opa-disney-branch","authority":"owner","date":"2026-11-12","status":"settled","source":"docs/business-rules/licensing-master-data.md#opa-cannot-separate-marvel-from-disney","terms":["Disney","Marvel","OPA","submission branch","signed contract","Lucasfilm"],"bindings":[],"includes":["Marvel submissions use Disney creation branch","Signed contract schedule governs Disney versus Marvel Property placement","Lucasfilm retains its separate OPA branch and contract agreement rule"],"excludes":["Disney branch label as proof of Disney ownership","Portal grouping as canonical licensor identity"],"exception_to":["shared-db.licensor-identity"],"supersedes":[]} -->
 
 **Status: Settled. Authority: Albert Hazan, 2026-08-31. Reaffirmed 2026-11-12 — do NOT ask Albert again whether the contract may place OPA Properties ([owner-rulings §6.36](../owner-rulings-part-4.md#636-owner-ruling--the-signed-contract-places-opa-properties-under-disney-marvel-or-star-wars-do-not-re-ask-albert-hazan-2026-08-31-reaffirmed-2026-11-12)).**
 
 - Disney OPA includes Marvel submissions within the Disney creation branch. Lucasfilm / Star Wars has its own branch.
-- This is confirmed in the captured OPA data, not assumed. Every captured OPA Property carries exactly one branch, and only two branch values exist: `disney` (1,445 Properties) and `lucasfilm` (74). Marvel Properties such as Avengers, Black Panther, and Deadpool Classic sit under `disney` and are identical to non-Marvel Disney Properties on every other captured axis (region, line of business, product type, template, workflow). No hidden backend separator exists behind the OPA front end.
+- This is confirmed in the captured OPA data, not assumed. Every captured OPA Property carries exactly one branch, and only two branch values exist: `disney` (1,445 Properties) and `lucasfilm` (74). Marvel Properties such as MV/AV, MV/BP, and MV/DP sit under `disney` and are identical to non-Marvel Disney Properties on every other captured axis (region, line of business, product type, template, workflow). No hidden backend separator exists behind the OPA front end.
 - Consequence: OPA branch membership can prove that a Property is *not* Lucasfilm / Star Wars, but it can never distinguish Marvel from Disney. Direct OPA scope is therefore insufficient authority for the Disney-versus-Marvel question.
 - Ruling: for the Disney and Marvel split only, the signed contract schedule is the controlling authority. Contract section membership decides Marvel versus Disney, and an OPA `disney` branch value must not be treated as a contradiction of a contract clause that places the Property under Marvel. Lucasfilm / Star Wars is unaffected and keeps the existing contract-and-OPA agreement rule.
 - Because OPA cannot separate them, every scrape or generated list that groups OPA rows by Licensor must run the plausibility check in [`../licensor-assignment-sanity-check.md`](../licensor-assignment-sanity-check.md). Without it, four Marvel properties sat under Disney in the 2026-10-15 mapping workbook.
@@ -171,7 +211,7 @@ See [the structural and private-loader contract](../app-migration-notes/opa-rout
 - Ruling: "If they appear in the OPA submissions system we have rights, regardless of the contract and we'll go by the submissions system." A Disney-family Property present in the captured OPA submissions system is licensed to POP, whether or not a signed contract clause names it.
 - This governs ENTITLEMENT only - whether POP holds rights to a Property. It does not disturb the 2026-08-31 ruling above, which governs STUDIO PLACEMENT: whether a Property is Marvel or Disney is still decided by the signed contract schedule, because OPA branch membership cannot distinguish them.
 - Consequence for DCP Creative: a DCP Vault source identity may acquire studio placement through an approved exact-source-identity crosswalk to OPA `licensed_property_id` values alone, with no contract assertion. The resolution ledger records this by leaving the contract assertion columns null; a null there now means "authority is the submissions system", not "authority is missing".
-- Why this was needed: the K2557 crosswalk only ever created resolution rows for contract-named Properties. 180 captured DCP Vault identities had no ledger row at all, so they presented as "DCP Creative - unresolved authority" permanently while being invisible to the review queue, which lists only identities that already carry a pending row. Cinderella was the owner-reported example - matched to OPA Properties 115 and 959 by name, named by no clause.
+- Why this was needed: the K2557 crosswalk only ever created resolution rows for contract-named Properties. 180 captured DCP Vault identities had no ledger row at all, so they presented as "DCP Creative - unresolved authority" permanently while being invisible to the review queue, which lists only identities that already carry a pending row. property 44809937-39ab-4ea8-8354-ed25b2d00f3f was the owner-reported example - matched to OPA Properties 115 and 959 by name, named by no clause.
 - Applied 2026-09-05: 96 of those 180 resolve to exactly one OPA Property and were recorded as approved on submissions-system authority. The remaining 84 have no OPA Property at all and are therefore NOT covered by this ruling; they are mostly shorts, umbrella and marketing slugs. Absence from OPA is not by itself a ruling that POP lacks rights - it is an open question.
 - A Property absent from OPA gains nothing from this rule. Entitlement for those still needs a contract clause or a separate owner ruling.
 - Signed agreements and schedules govern POP entitlement and every explicit Property-to-Licensor relationship they state. Direct captured OPA creation-branch membership governs submissions-system Property scope and relationships. Neither authority may be inferred from normalized names, canonical Master Data ownership, source labels, or landing-table families. Contract and direct OPA disagreement fails closed with both concrete assertions retained for Licensing review.
@@ -259,6 +299,14 @@ This reading was flagged as a policy judgement — not a mechanical fact — by 
 ## Refresh cadence and conflict handling
 
 Authorized licensor sources run at least weekly. Within their Property coverage, an authorized source wins disagreements about Property spelling or ownership. Outside that coverage, ColdLion-only Property data under a Licensor with no scrape data is canonical. ColdLion remains authoritative for Licensor names and normally for Property Active/Inactive, except where a signed entitlement schedule is explicitly controlling, as it is for Warner Bros. The §6.48 ruling directs corrections to ColdLion. When identity or coverage is ambiguous, retain evidence and send it to review rather than guessing.
+
+## Disney diversity question: which characters count as women
+
+**Settled, owner ruling by Albert Hazan, 2026-12-14.** On Disney's diversity question, only human or mostly human female characters count as women. That includes mermaids, mutants and humanoid aliens.
+
+- **Do not count:** anthropomorphic female animals, creatures, puppets and droids.
+- Albert's words, 1:15 PM EST: "i don't think we're going to do anthropomorphic female characters as women", followed by two well-known examples, an animal and a puppet, which are left out here under [ruling 6.51](../owner-rulings-part-4.md).
+- **Evidence:** the ruling and its use in the live suggestions are recorded on popcre/designflow-backend#842.
 
 ## Implementation and evidence
 

@@ -187,7 +187,7 @@ describe("invitations and jobs", () => {
   it.each(
     [
       ["get-latest-agent-build", "select", "admin_config"],
-      ["trigger-style-guide-crawl", "upsert", "admin_config"],
+      ["trigger-style-guide-crawl", "rpc", "enqueue_agent_request"],
       ["get-style-guide-crawl-status", "select", "style_guide_crawl_runs"],
       ["get-style-guide-crawl-status", "select", "style_guide_files"],
       ["get-popsg-pdf-backfill-status", "select", "style_guide_files"],

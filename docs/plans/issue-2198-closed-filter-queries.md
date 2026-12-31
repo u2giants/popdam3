@@ -1,7 +1,7 @@
 ---
 summary: "Issue 2198 plan, performance review rank 2 of 17. Load the Library's filter lists only when the filter panel is open. Read its STATUS first."
 kind: plan
-status: open
+status: done
 read-when: Implementing issue 2198, or changing what the Library page loads
 ---
 
@@ -13,19 +13,19 @@ Handoff: [HANDOFF.d/2026-12-24T2330Z-al8960ofc-claude-performance-plans.md](../.
 
 Impact rank: **2 of 17** in the performance review. Severity: **High**. Every fresh visit to the Library runs about three seconds of database work for a panel that is closed.
 
-Written December 24, 2026 by Claude from the December 24, 2026 performance review. Plan only; nothing has been changed. Code references are to `main` at `7be17764f`. Line numbers drift, so find the named function first.
+Written December 24, 2026 by Claude from the December 24, 2026 performance review. Implementation and verification completed December 31, 2026. Code references are to `main` at `7be17764f`. Line numbers drift, so find the named function first.
 
 ## STATUS
 
-A fresh session starts at the first open row.
+All three steps passed.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
 | 1 | Record the wasted requests in a test | ✅ done | helper-ok | New tests failed on the old code: all four asked while the panel was closed ([PR 2238](https://github.com/u2giants/popdam3/pull/2238)) |
 | 2 | Ask only when the panel is open | ✅ done | helper-ok | Same tests pass; merged as `7875809a1` ([PR 2238](https://github.com/u2giants/popdam3/pull/2238)) |
-| 3 | Check it in the real app | 🟨 live check passed; call-count comparison due December 31, 2026, 7:32 PM EST | lead-only | [Live results](https://github.com/u2giants/popdam3/issues/2198#issuecomment-8050959420); [exact December 31 check](https://github.com/u2giants/popdam3/issues/2198#issuecomment-8126132609) |
+| 3 | Check it in the real app | ✅ done | lead-only | [Signed-in check](https://github.com/u2giants/popdam3/issues/2198#issuecomment-8050959420) and [December 28–30 counts](https://github.com/u2giants/popdam3/issues/2198#issuecomment-8259875819). Across 140 Library counts, Customer, Materials and folder programs averaged 0.221, 0.143 and 0.236 requests each. All three passed the 0.5 limit. |
 
-- [ ] live proof
+- [x] live proof
 
 ## 1. The goal
 
@@ -160,11 +160,11 @@ N/A: no outside input changes. The panel shows the same server answers as today,
 
 **Done when:**
 
-- [ ] Opening the Library sends none of the four requests.
-- [ ] The panel's lists, scoping and active filters behave as before.
-- [ ] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
-- [ ] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
-- [ ] This STATUS table and any guide the change makes stale are updated.
+- [x] Opening the Library sends none of the four requests.
+- [x] The panel's lists, scoping and active filters behave as before.
+- [x] Tests in section 10 are added and CI is green on each pull request, which is committed, pushed and merged through the normal path.
+- [x] The deployed revision is confirmed to be the merged one, and the live proof is recorded on this issue.
+- [x] This STATUS table and any guide the change makes stale are updated.
 
 **Risks:** The first opening of the panel shows a short wait, up to a few seconds for materials.
 

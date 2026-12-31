@@ -100,7 +100,6 @@ macOS signing/notarization is wired but secrets are **not yet configured**. With
 |--------|---------------|---------|
 | `GITHUB_TOKEN` | Auto-provided | Create GitHub Releases |
 | `SUPABASE_URL` | Supabase project URL | Notify cloud of new version |
-| `DEPLOY_WEBHOOK_KEY` | Deploy key | Authenticate `notify-build` call to agent-api |
 
 ---
 
@@ -122,14 +121,14 @@ Runtime configuration lives in the `admin_config` table (`key`, `value` jsonb co
 | `POPSG_SEARCH_MODE` / `POPSG_SEARCH_MIN_SEMANTIC_SCORE` | PopSG meaning-based search (name-vector expansion) in `dam-search-ai`: `keyword` (default; absence = keyword) or `hybrid`; live production value `hybrid` since 2026-11-06 per owner ruling. `POPSG_SEARCH_MIN_SEMANTIC_SCORE` is the semantic floor, returned by `dam-search-ai` action `popsg-query-embedding`; hybrid embedding failures return an error and Retry; only catalog product codes intentionally skip embedding. |
 | `TEXT_EMBED_URL` / `TEXT_EMBED_KEY` | apps/text-embed (SigLIP2 text tower) endpoint and shared secret; the edge `dam-search-ai` function embeds typed queries with it from Supabase function secrets |
 | `REBUILD_ASSET_BATCH_SIZE` | Files checked in each `rebuild_style_groups_batch` call of the Style Group rebuild. Live value **200**; without the row the worker uses 100. 500 was tried on December 25 and 26, 2026 and rejected: 2,023 s and 1,884 s in calls and a longest call of 50 s, against 1,109 s and 1,319 s and 17 s at 200 on December 23 and 24. The function also changed on December 24 (popcre/shared-db#8214), so the cause of the slowdown is not separated. 1,000 was not tried. On December 27, at 200 with the later function change (popcre/shared-db#8417) and after a database upgrade, calls took 251 s. The function's limit is 120 s a call. Never change the value while a rebuild is running. Figures: [#2209](https://github.com/u2giants/popdam3/issues/2209#issuecomment-8087329088). |
-| `SCAN_REQUEST` | Pending scan trigger flags for agents |
-| `STYLE_GUIDE_CRAWL_REQUEST` | Pending PopSG crawl trigger |
+| `SCAN_REQUEST` | Only wakes the bridge for a new scan. The request itself is in `agent_requests` |
+| `STYLE_GUIDE_CRAWL_REQUEST` | Written by the nightly database job only; the server moves it to `agent_requests` |
+| `STYLE_GUIDE_CRAWL_PROGRESS` | State of the last PopSG crawl, for the screens |
 | `ERP_LAST_SYNC_DATE` | Watermark for incremental ERP sync |
 | `ERP_CATEGORY_CUTOFF_DATE` | Items before this date have mg_category nulled (legacy) |
 | `BRIDGE_LATEST_BUILD` | Latest published bridge agent build: `{ version, sha, published_at, ... }`. The `sha` (git commit) is the immutable identity the admin UI compares the agent's reported `build_sha` against to detect drift — see the "Agent `version` can lie" quirk in `AGENTS.md`. |
 | `AI_TASK_MODELS`, `AI_MODEL_POOL`, `PDF_EXTRACTION_CONFIG`, `AI_MODELS` | Retired 2026-12-24: not read, saving refused. Models are chosen only in the POP Admin Portal ([ruling](decisions/2026-12-24-models-only-in-central-admin.md)). |
-| `BLANK_THUMB_CLEANUP_REQUEST` | Pending blank thumbnail cleanup trigger |
-| `UPDATE_REQUEST` | Bridge agent self-update trigger |
+| `SUPERSEDED_LABEL_ENABLED` | Boolean switch for the "Superseded" label (#2748). Only the JSON value `true` shows it; `false` or no row hides it at the next page load, with no redeploy. `true` since December 30, 2026. The stored labels and corrections stay ([Superseded labels](BULK_JOBS.md#superseded-labels)). |
 | `CHECKIN_VERIFICATION_ENABLED` | **Feature flag** (boolean). When true, Seafile-sourced check-ins park in `verifying` until the bridge agent confirms receipt on the Synology (size + quick-hash); when false/absent they complete immediately on upload. Activated 2026-06-09. Set to `false` for instant rollback — no redeploy. See the "Seafile check-ins park in `verifying`" quirk in `AGENTS.md`. |
 
 ### AI model dropdown refresh
@@ -217,7 +216,7 @@ Runs on Railway. Environment variables are set in the Railway project dashboard.
 | `COLAB_VISION_API_KEY` | Optional Colab vision key fallback. Default blank. The central configuration wins. |
 | `WORKER_POLL_INTERVAL_MS` | Poll interval in milliseconds. Default 1,000, range 1–300,000. |
 | `WORKER_MAX_CONCURRENT_RUNS` | Daytime job limit. Default 1, range 1–4. The owner permits up to 4 when jobs do not collide and other work stays healthy. |
-| `WORKER_MAX_CONCURRENT_RUNS_OFF_HOURS` | Job limit from 10 PM to 5 AM EST/EDT. Defaults to the validated daytime limit, range 1–20. The owner permits up to 20 under the same conditions. |
+| `WORKER_MAX_CONCURRENT_RUNS_OFF_HOURS` | Job limit from 10 PM to 5 AM EST/EDT. Defaults to the validated daytime limit, range 1–20. The owner permits up to 4 at night too, under the same conditions ([ruling](decisions/2026-12-31-four-jobs-day-and-night.md)). |
 | `AI_BATCH_CONCURRENCY` | Parallel AI calls per batch. Default 50, range 1–200. |
 | `AI_BATCH_SIZE` | Assets per AI tagging batch. Default 50, range 1–1,000. |
 | `RICH_PDF_RETRY_AFTER_HOURS` | Failed extraction cooldown in hours. Default 24. Positive finite fractions are accepted. Unchanged successful extractions stay skipped. |

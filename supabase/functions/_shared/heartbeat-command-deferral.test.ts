@@ -34,7 +34,7 @@ describe("real heartbeat command deferral", () => {
   it("restarts a finished PopSG PDF run after a later crawl, from the Windows agent only", async () => {
     const config = {
       POPSG_PDF_BACKFILL: { status: "completed", started_at: "2026-12-10T20:03:56Z", processed: 1 },
-      STYLE_GUIDE_CRAWL_REQUEST: { status: "completed", completed_at: "2026-12-24T03:07:33Z" },
+      STYLE_GUIDE_CRAWL_PROGRESS: { status: "completed", completed_at: "2026-12-24T03:07:33Z" },
     };
     const restarts = async (agentType: string) => (await run({}, agentType, config)).writes.filter((x) => x.filters.key === "POPSG_PDF_BACKFILL");
     const [restart] = await restarts("windows-render");
@@ -42,14 +42,7 @@ describe("real heartbeat command deferral", () => {
     expect(restart.filters["value->>status"]).toBe("completed");
     expect(await restarts("bridge")).toEqual([]);
   });
-  it("does not claim stale audit preview during deferral", async () => {
-    const { writes } = await run(request(), "windows-render", {
-      COMPAT_AUDIT_REQUEST: null,
-      COMPAT_AUDIT_PREVIEW_REQUEST: { status: "processing", claimed_at: "2000-01-01" },
-    });
-    expect(writes.filter((x) => x.action === "upsert")).toEqual([]);
-  });
-  it("next ordinary heartbeat delivers and clears retained one-shots and claims sample/audit", async () => {
+  it("next ordinary heartbeat delivers and clears retained one-shots and takes the waiting request", async () => {
     const { response, writes, record } = await run({});
     expect(response.command_deferral).toBeUndefined();
     expect(response.commands).toMatchObject({
@@ -59,9 +52,8 @@ describe("real heartbeat command deferral", () => {
       force_stop_jobs: true,
       repair_pairing_code: "fixture-code",
       trigger_pdf_text_sample: true,
-      audit_compat_thumbnails: true,
     });
-    expect(writes.filter((x) => x.action === "upsert").map((x) => x.payload.key)).toEqual(["COMPAT_AUDIT_REQUEST"]);
+    expect(writes.filter((x) => x.action === "upsert").map((x) => x.payload.key)).toEqual([]);
     expect(writes.some((x) => x.action === "delete" && x.filters.key === "WINDOWS_REPAIR_CODE")).toBe(true);
     expect(writes.filter((x) => x.table === "agent_registrations")).toHaveLength(2);
     expect(record).toMatchObject({ trigger_update: false, force_restart: false, force_apply_update: false, force_stop_jobs: false });

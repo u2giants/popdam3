@@ -202,55 +202,79 @@ describe("queue-render", () => {
 });
 
 describe("report-hygiene-findings", () => {
-  const cancelled = { status: "cancelled", session_id: "scan-1", findings_so_far: 4 };
+  const held = { id: "scan-1", kind: "HYGIENE_SCAN", payload: {}, status: "taken", taken_by: "agent-1", tries: 1, progress: { findings_so_far: 4 } };
+  const report = (more = {}) => call("report-hygiene-findings", { findings: [], session_id: "scan-1", ...more });
 
-  it("hygiene report does not revive a cancelled scan", async () => {
-    const db = database(config("HYGIENE_SCAN_REQUEST", cancelled)).fail("select", "admin_config", "HYGIENE_SCAN_REQUEST");
-    expect((await call("report-hygiene-findings", { findings: [], session_id: "scan-1" })).status).toBe(500);
-    expect((await call("report-hygiene-findings", { findings: [], session_id: "scan-1", done: true })).status).toBe(500);
-    expect(db.config("HYGIENE_SCAN_REQUEST")).toEqual(cancelled);
+  it("does not say whether to stop when the request cannot be read, and stops a cancelled scan", async () => {
+    const db = database({ agent_requests: [{ ...held, status: "cancelled" }] }, "windows-render").fail("select", "agent_requests");
+    expect((await report()).status).toBe(500);
+    expect((await report({ done: true })).status).toBe(500);
     db.recover();
-    expect((await call("report-hygiene-findings", { findings: [], session_id: "scan-1" })).body.cancelled).toBe(true);
+    expect((await report()).body.cancelled).toBe(true);
+    await report({ done: true, error: "Scan cancelled by user" });
+    expect(db.rows("agent_requests")[0].status).toBe("cancelled");
   });
 
   it("reports a final state that could not be saved", async () => {
-    const db = database(config("HYGIENE_SCAN_REQUEST", { status: "claimed" })).fail("upsert", "admin_config");
-    expect((await call("report-hygiene-findings", { findings: [], session_id: "scan-1", done: true })).status).toBe(500);
+    const db = database({ agent_requests: [held] }, "windows-render").fail("rpc", "finish_agent_request");
+    expect((await report({ done: true })).status).toBe(500);
     db.recover();
-    expect((await call("report-hygiene-findings", { findings: [], session_id: "scan-1", done: true })).status).toBe(200);
-    expect(db.config("HYGIENE_SCAN_REQUEST")?.status).toBe("completed");
+    expect((await report({ done: true })).status).toBe(200);
+    expect(db.rows("agent_requests")[0]).toMatchObject({ status: "done", result: { total_findings: 4 } });
   });
 });
 
 describe("batch jobs", () => {
-  const sentinel = { status: "claimed", batch_size: 1, total_ai: 5, processed: 0, found: 0, last_id: "a" };
+  const sentinel = {
+    id: "scan-1",
+    kind: "AI_SENTINEL_SCAN",
+    payload: { batch_size: 1, total_ai: 5, processed: 0, found: 0, last_id: "a" },
+    status: "taken",
+    taken_by: "agent-1",
+    tries: 1,
+  };
   const scanned = { results: [{ asset_id: "a", filename: "a.ai", relative_path: "x/a.ai", is_sentinel: true }] };
   const assets = [{ id: "b", filename: "b.ai", relative_path: "x/b.ai", file_type: "ai", is_deleted: false, thumbnail_url: "t" }];
 
   it("sentinel scan is not completed by a failed read", async () => {
-    const db = database({ ...config("AI_SENTINEL_SCAN_REQUEST", sentinel), assets }).fail("select", "assets");
+    const db = database({ agent_requests: [sentinel], assets }).fail("select", "assets");
     expect((await call("complete-ai-sentinel-scan", scanned)).status).toBe(500);
-    expect(db.config("AI_SENTINEL_SCAN_REQUEST")).toEqual(sentinel);
+    expect(db.rows("agent_requests")).toEqual([sentinel]);
     db.recover();
     expect((await call("complete-ai-sentinel-scan", scanned)).status).toBe(200);
-    expect(db.config("AI_SENTINEL_SCAN_REQUEST")).toMatchObject({ status: "scanning", last_id: "b", found: 1, processed: 1 });
+    expect(db.rows("agent_requests")).toMatchObject([
+      { status: "done", result: { found: 1, processed: 1 } },
+      { status: "waiting", payload: { last_id: "b", found: 1, processed: 1, batch: [{ id: "b" }] } },
+    ]);
   });
 
   it("sentinel scan does not count files it could not store", async () => {
-    const db = database({ ...config("AI_SENTINEL_SCAN_REQUEST", sentinel), assets }).fail("rpc", "bulk_insert_pdf_text_samples");
+    const db = database({ agent_requests: [sentinel], assets }).fail("rpc", "bulk_insert_pdf_text_samples");
     expect((await call("complete-ai-sentinel-scan", scanned)).status).toBe(500);
-    expect(db.config("AI_SENTINEL_SCAN_REQUEST")).toEqual(sentinel);
+    expect(db.rows("agent_requests")).toEqual([sentinel]);
   });
 
   it("thumbnail cleanup is not completed by a failed read", async () => {
-    const cleanup = { status: "claimed", total: 60, processed: 0, cleaned: 0, last_id: "a" };
+    const cleanup = { ...sentinel, kind: "BLANK_THUMB_CLEANUP", payload: { total: 60, processed: 0, cleaned: 0, last_id: "a" } };
     const results = Array.from({ length: 25 }, (_, i) => ({ asset_id: `old-${i}`, file_type: "ai", relative_path: `x/${i}.ai`, is_blank: false }));
-    const db = database({ ...config("BLANK_THUMB_CLEANUP_REQUEST", cleanup), assets }).fail("select", "assets");
+    const db = database({ agent_requests: [cleanup], assets }).fail("select", "assets");
     expect((await call("complete-blank-thumb-cleanup", { results })).status).toBe(500);
-    expect(db.config("BLANK_THUMB_CLEANUP_REQUEST")).toEqual(cleanup);
+    expect(db.rows("agent_requests")).toEqual([cleanup]);
     db.recover();
     await call("complete-blank-thumb-cleanup", { results });
-    expect(db.config("BLANK_THUMB_CLEANUP_REQUEST")).toMatchObject({ status: "scanning", last_id: "b", processed: 25 });
+    expect(db.rows("agent_requests")).toMatchObject([
+      { status: "done", result: { processed: 25, cleaned: 0 } },
+      { status: "waiting", payload: { last_id: "b", processed: 25, batch: [{ id: "b" }] } },
+    ]);
+  });
+
+  it("a late batch report changes nothing", async () => {
+    const ended = [sentinel, { ...sentinel, kind: "BLANK_THUMB_CLEANUP" }].map((request) => ({ ...request, status: "cancelled" }));
+    const db = database({ agent_requests: ended, assets });
+    const blank = { asset_id: "b", file_type: "ai", relative_path: "x/b.ai", is_blank: true };
+    expect((await call("complete-ai-sentinel-scan", scanned)).status).toBe(200);
+    expect((await call("complete-blank-thumb-cleanup", { results: [blank] })).status).toBe(200);
+    expect(db.writes.filter((write) => /asset|ignore|sample/.test(write.name))).toEqual([]);
   });
 
   it("claim-pdf-backfill-batch does not answer idle when the request cannot be read", async () => {
@@ -278,23 +302,17 @@ describe("requests and settings", () => {
     expect(db.writes).toEqual([]);
   });
 
-  it("get-scan-roots answers 500, not 404, when the record cannot be read", async () => {
-    const db = database().fail("select", "agent_registrations", "agent-1");
-    expect((await call("get-scan-roots")).status).toBe(500);
-    db.recover();
-    expect((await call("get-scan-roots")).body.scan_roots).toEqual(["/scan"]);
-  });
-
   it("claim-hygiene-scan and complete-sibling-scan report a failed read", async () => {
-    database().fail("select", "admin_config");
+    database().fail("rpc", "claim_agent_requests").fail("rpc", "finish_agent_request");
     expect((await call("claim-hygiene-scan")).status).toBe(500);
     expect((await call("complete-sibling-scan", { request_id: "r1", status: "completed" })).status).toBe(500);
   });
 
   it("a style guide crawl is not claimed without its folders", async () => {
-    const db = database(config("STYLE_GUIDE_CRAWL_REQUEST", { status: "pending" })).fail("select", "admin_config", "STYLE_GUIDE_SCAN_ROOTS");
+    const request = { id: "crawl-1", kind: "STYLE_GUIDE_CRAWL", status: "taken", taken_by: "agent-1", tries: 1, progress: null };
+    const db = database({ agent_requests: [request] }).fail("select", "admin_config", "STYLE_GUIDE_SCAN_ROOTS");
     expect((await call("claim-style-guide-crawl")).status).toBe(500);
-    expect(db.config("STYLE_GUIDE_CRAWL_REQUEST")).toEqual({ status: "pending" });
+    expect(db.rows("agent_requests")).toEqual([request]);
     expect(db.rows("style_guide_crawl_runs")).toEqual([]);
   });
 });
@@ -346,25 +364,6 @@ describe("heartbeat", () => {
     expect((db.rows("agent_registrations")[0].metadata as Record<string, unknown>).force_restart).toBe(true);
     db.recover();
     expect((await beat()).status).toBe(200);
-  });
-
-  it.each(
-    [
-      ["SCAN_REQUEST", "bridge", { status: "pending", request_id: "scan-1" }, "update", "force_scan"],
-      ["AI_SENTINEL_SCAN_REQUEST", "bridge", { status: "scanning", batch: [{ id: "a" }] }, "upsert", "trigger_ai_sentinel_scan"],
-      ["BLANK_THUMB_CLEANUP_REQUEST", "bridge", { status: "scanning", batch: [{ id: "a" }] }, "upsert", "trigger_blank_thumb_cleanup"],
-      ["COMPAT_AUDIT_REQUEST", "windows-render", { status: "pending" }, "upsert", "audit_compat_thumbnails"],
-      ["COMPAT_AUDIT_PREVIEW_REQUEST", "windows-render", { status: "pending" }, "upsert", "audit_compat_preview"],
-      ["AGENT_UPDATE_REQUEST", "bridge", { action: "check", requested_at: new Date().toISOString() }, "delete", "check_update"],
-    ] as const,
-  )("delivers %s at the next check-in when its claim could not be saved", async (key, agentType, value, op, command) => {
-    const db = start(settings([key, value]), agentType).fail(op, "admin_config", key).fail("upsert", "admin_config", key);
-    const failed = await beat();
-    expect(failed.status).toBe(200);
-    expect(JSON.stringify(failed.body)).not.toContain(`"${command}":true`);
-    expect(db.config(key)).toEqual(value);
-    db.recover();
-    expect(JSON.stringify((await beat()).body)).toContain(`"${command}":true`);
   });
 });
 
@@ -446,11 +445,11 @@ describe("scan-progress", () => {
   });
 
   it("asks for the final report again when the scan request could not be closed", async () => {
-    const db = start().fail("update", "admin_config", "SCAN_REQUEST");
+    const db = start().fail("rpc", "finish_agent_request");
     expect((await call("scan-progress", { session_id: "scan-1", status: "completed" })).status).toBe(500);
     db.recover();
     expect((await call("scan-progress", { session_id: "scan-1", status: "completed" })).status).toBe(200);
-    expect(db.config("SCAN_REQUEST")?.status).toBe("completed");
+    expect(db.rows("agent_requests")[0]).toMatchObject({ status: "done", result: { status: "completed" } });
   });
 
   it("does not replace the scan history when it could not be read", async () => {
@@ -461,7 +460,7 @@ describe("scan-progress", () => {
   });
 
   function start() {
-    const db = database(config("SCAN_REQUEST", { status: "claimed", request_id: "scan-1" }));
+    const db = database({ agent_requests: [{ id: "scan-1", kind: "SCAN", status: "taken", taken_by: "agent-1", tries: 1 }] });
     db.rpcs.agent_registrations_apply_metadata = () => ({});
     return db;
   }
@@ -501,18 +500,11 @@ describe("other reports", () => {
   it.each(
     [
       ["get-latest-build", {}, "select", "WINDOWS_LATEST_BUILD"],
-      ["complete-compat-audit", {}, "upsert", "COMPAT_AUDIT_REQUEST"],
-      ["update-compat-audit-preview", {}, "select", "COMPAT_AUDIT_PREVIEW_REQUEST"],
-      ["complete-compat-audit-preview", {}, "upsert", "COMPAT_AUDIT_PREVIEW_REQUEST"],
       ["clear-checkpoint", {}, "delete", "SCAN_CHECKPOINT"],
-      ["report-path-test", { request_id: "r", results: { ok: true } }, "upsert", "PATH_TEST_RESULT"],
       ["claim-style-guide-pdf-text", {}, "select", "PDF_BACKFILL"],
     ] as const,
   )("%s reports a database failure", async (action, body, op, key) => {
-    const db = database(
-      { admin_config: ["COMPAT_AUDIT_REQUEST", "COMPAT_AUDIT_PREVIEW_REQUEST"].map((name) => ({ key: name, value: { status: "processing" } })) },
-      "windows-render",
-    ).fail(op, "admin_config", key);
+    const db = database({}, "windows-render").fail(op, "admin_config", key);
     expect((await call(action, body)).status).toBe(500);
     db.recover();
     expect((await call(action, body)).status).toBe(200);

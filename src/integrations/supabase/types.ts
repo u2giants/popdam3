@@ -3099,6 +3099,15 @@ export type Database = {
           site_property_name: string
         }[]
       }
+      off_licensor_properties: {
+        Args: { p_licensor_code: string }
+        Returns: {
+          division_code: string
+          division_id: number
+          mg_code: string
+          mg_name: string
+        }[]
+      }
       oracle_user_directory: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -3598,6 +3607,28 @@ export type Database = {
           mg_type_code: string
           selectable: boolean
           status: string
+        }[]
+      }
+      requestable_submission_properties: {
+        Args: {
+          p_licensor_code?: string
+          p_limit?: number
+          p_search?: string
+          p_submission_property_id?: string
+          p_submission_source?: string
+        }
+        Returns: {
+          divisions: Json
+          existing_mg_code: string
+          licensor_code: string
+          rights_exception: boolean
+          rights_observed_at: string
+          rights_reason: string
+          rights_status: string
+          site_property_name: string
+          state: string
+          submission_property_id: string
+          submission_source: string
         }[]
       }
       resolve_item_mg_category: {
@@ -5752,6 +5783,7 @@ export type Database = {
           id: number
           mg_category: string | null
           note: string | null
+          request_kind: string
           status: number
           updated_by: number | null
           updated_time: string | null
@@ -5764,6 +5796,7 @@ export type Database = {
           id?: never
           mg_category?: string | null
           note?: string | null
+          request_kind?: string
           status?: number
           updated_by?: number | null
           updated_time?: string | null
@@ -5775,6 +5808,7 @@ export type Database = {
           id?: never
           mg_category?: string | null
           note?: string | null
+          request_kind?: string
           status?: number
           updated_by?: number | null
           updated_time?: string | null
@@ -5871,17 +5905,29 @@ export type Database = {
       }
       mgCodeRequestDivision: {
         Row: {
+          arrival_note: string | null
+          arrival_state: string | null
+          arrived_at: string | null
+          arrived_mg_code: string | null
           division_id: number
           id: number
           request_id: number
         }
         ComputedFields: never
         Insert: {
+          arrival_note?: string | null
+          arrival_state?: string | null
+          arrived_at?: string | null
+          arrived_mg_code?: string | null
           division_id: number
           id?: never
           request_id: number
         }
         Update: {
+          arrival_note?: string | null
+          arrival_state?: string | null
+          arrived_at?: string | null
+          arrived_mg_code?: string | null
           division_id?: number
           id?: never
           request_id?: number
@@ -5891,6 +5937,58 @@ export type Database = {
             foreignKeyName: "mgCodeRequestDivision_request_id_fkey"
             columns: ["request_id"]
             isOneToOne: false
+            referencedRelation: "mgCodeRequest"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      mgCodeRequestProperty: {
+        Row: {
+          existing_mg_code: string | null
+          licensor_code: string
+          property_id: string | null
+          request_id: number
+          rights_observed_at: string | null
+          rights_status: string
+          site_property_name: string
+          submission_property_id: string
+          submission_source: string
+        }
+        ComputedFields: never
+        Insert: {
+          existing_mg_code?: string | null
+          licensor_code: string
+          property_id?: string | null
+          request_id: number
+          rights_observed_at?: string | null
+          rights_status: string
+          site_property_name: string
+          submission_property_id: string
+          submission_source: string
+        }
+        Update: {
+          existing_mg_code?: string | null
+          licensor_code?: string
+          property_id?: string | null
+          request_id?: number
+          rights_observed_at?: string | null
+          rights_status?: string
+          site_property_name?: string
+          submission_property_id?: string
+          submission_source?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mgCodeRequestProperty_property_id_fkey"
+            columns: ["property_id"]
+            isOneToOne: false
+            referencedRelation: "property"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "mgCodeRequestProperty_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: true
             referencedRelation: "mgCodeRequest"
             referencedColumns: ["id"]
           },
@@ -6687,6 +6785,37 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      property_rights_exception: {
+        Row: {
+          authority: string
+          ended_at: string | null
+          granted_at: string
+          licensor_code: string
+          reference: string
+          submission_property_id: string
+          submission_source: string
+        }
+        ComputedFields: never
+        Insert: {
+          authority: string
+          ended_at?: string | null
+          granted_at?: string
+          licensor_code: string
+          reference: string
+          submission_property_id: string
+          submission_source: string
+        }
+        Update: {
+          authority?: string
+          ended_at?: string | null
+          granted_at?: string
+          licensor_code?: string
+          reference?: string
+          submission_property_id?: string
+          submission_source?: string
+        }
+        Relationships: []
       }
       property_site_path: {
         Row: {
@@ -12201,6 +12330,13 @@ export type Database = {
         Args: { p_asset_id: string; p_creative: string; p_technical: string }
         Returns: Record<string, unknown>
       }
+      apply_superseded_changes: {
+        Args: { p_clear: string[]; p_set: Json }
+        Returns: {
+          cleared_count: number
+          set_count: number
+        }[]
+      }
       approve_licensor_alias: {
         Args: {
           p_alias: string
@@ -13043,6 +13179,7 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
+      get_sku_human_description: { Args: { p_sku: string }; Returns: string }
       get_style_guide_deterministic_tag_batch: {
         Args: { p_after_id?: string; p_limit?: number; p_rebuild?: boolean }
         Returns: {
@@ -13082,6 +13219,16 @@ export type Database = {
           designflow_depth: string
           item_id_pk: number
           tracker_row_id: string
+        }[]
+      }
+      get_superseded_labels: {
+        Args: { p_asset_ids: string[] }
+        Returns: {
+          asset_id: string
+          corrected: boolean
+          newer_asset_id: string
+          reason: string
+          superseded: boolean
         }[]
       }
       has_app_access: {
@@ -13144,6 +13291,14 @@ export type Database = {
         Args: { p_line_ids: string[] }
         Returns: Json
       }
+      list_computed_superseded: {
+        Args: { p_after: string; p_limit: number }
+        Returns: {
+          asset_id: string
+          newer_asset_id: string
+          reason: string
+        }[]
+      }
       list_licensor_aliases: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -13159,6 +13314,15 @@ export type Database = {
           licensor_name: string
           normalized_alias: string
           source_system: string
+        }[]
+      }
+      load_pdf_answers: {
+        Args: { p_rows: Json; p_run: string }
+        Returns: {
+          app: string
+          file_id: string
+          summary_result: string
+          type_result: string
         }[]
       }
       mark_dam_search_embedding_error: {
@@ -13804,6 +13968,10 @@ export type Database = {
         Args: { p_asset_id: string; p_group_id: string }
         Returns: undefined
       }
+      set_superseded_correction: {
+        Args: { p_asset_id: string; p_superseded: boolean }
+        Returns: undefined
+      }
       sku_declared_style_guide_label: {
         Args: { p_text: string }
         Returns: string
@@ -13934,6 +14102,10 @@ export type Database = {
           p_related_run_id?: string
         }
         Returns: Json
+      }
+      undo_pdf_answers: {
+        Args: { p_file_ids?: string[]; p_limit?: number; p_run: string }
+        Returns: number
       }
       update_bulk_operation: {
         Args: {

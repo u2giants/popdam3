@@ -133,6 +133,8 @@ has no authority. See the central licensing architecture document.
 > explicit and twice-repeated instruction.** Do **not** make it private again, and do not
 > re-raise the question.
 >
+> **Part (2) is superseded on 2026-12-29 by [6.51](owner-rulings-part-4.md): Property names no longer go in public repositories. Part (1) stands.**
+>
 > **(2) OWNER RULING — the Disney OPA property/character extract is NOT sensitive
 > (Albert Hazan, 2026-08-07).** `docs/verification/opa-characters-20260806/opa-characters.csv`
 > — 10,262 rows of Disney property and character names with Disney's own IDs — may stay in
@@ -359,13 +361,13 @@ this section's number.
 Five rulings, all given the same day, all **settled**. Do not re-ask them, do not treat them as an
 AI's preference, and do not reorder ruling 5.
 
-**1. Coco IS a Disney license.** This closes the long-open question of whether `Coco` sitting under a
+**1. DY/CC IS a Disney license.** This closes the long-open question of whether `DY/CC` sitting under a
 "NO LICENSE" licensor was deliberate. It was not. Detail and the resulting open technical question
 live in [`fix_characters_style_guides.md`](../fix_characters_style_guides.md).
 
 **2. The CODE alone is meaningless — the DESCRIPTION decides the licensor.**
 
-> "If the CC is connected to a description that says Coco, it's Disney. If it says Coca Cola, it's
+> "If the CC is connected to a description that says DY/CC, it's Disney. If it says Coca Cola, it's
 > under the Coca Cola licensor."
 > — Albert Hazan, 2026-08-06
 
@@ -414,7 +416,7 @@ Recorded so nobody re-measures it, and so nobody quotes the one number that is *
 | `core.character` | **EMPTY on production** (0 rows) |
 | `plm.item` | **EMPTY** (0 rows) — the modeled item master was built and never populated |
 | `public.erp_items_current` vs `plm."itemHeader"` | 17,703 vs 19,563 rows; **14 items exist only in `plm."itemHeader"`** |
-| The `CC` case | `core.property` holds one `CC` row named `COCO` under licensor `ZZ` (DTR - NO LICENSE). All **14** items filed there are Coca-Cola merchandise **by description**. Seven items under licensor `DY` (Disney) + property `CC` are genuinely Coco. The real COCA COLA licensor exists but is **INACTIVE with zero items** |
+| The `CC` case | `core.property` holds one `CC` row named `DY/CC` under licensor `ZZ` (DTR - NO LICENSE). All **14** items filed there are Coca-Cola merchandise **by description**. Seven items under licensor `DY` (Disney) + property `CC` are genuinely DY/CC. The real COCA COLA licensor exists but is **INACTIVE with zero items** |
 | Item numbering | `AAA00LLPP00` — chars 6-7 licensor, 8-9 property — holds for **~77%** of items |
 | Parent edges pointing at a non-active licensor | **499 of 503.** Nobody knows what "inactive" means in this data — do not infer it |
 | ⚠️ "241 of 322 property codes (75%) under more than one licensor" | **UNVERIFIED.** This figure has been quoted verbally but is recorded **nowhere** in the repo and was not reproduced on 2026-08-06. **Do not state 75% as fact.** Re-measure before using it |

@@ -36,6 +36,9 @@ function database(rows: Row[], fail?: "read" | "write", gone: string[] = []) {
         const found = rows.find((r) => r.id === id) ?? null;
         return Promise.resolve(fail === "read" ? down : { data: found, error: null });
       },
+      in: () => query,
+      order: () => query,
+      limit: () => query,
       update: () => (write = true, query),
       upsert: () => (write = true, query),
       delete: () => (write = true, query),
@@ -56,6 +59,7 @@ function database(rows: Row[], fail?: "read" | "write", gone: string[] = []) {
   // Behaves like the shared-db function: named keys only, JSON in and out. A read
   // failure fails it too, since the change reads and writes the record in one step.
   const rpc = async (name: string, args: Record<string, any>) => {
+    if (name === "enqueue_agent_request") return { data: [{ request_id: "request-1", created: false }], error: null };
     const payload = JSON.parse(JSON.stringify(args));
     calls.push({ name, args: payload });
     if (fail) return down;
