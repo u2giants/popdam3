@@ -55,6 +55,7 @@ it("the Windows agent schedules another check-in after a scheduled check-in time
     logger: { info: vi.fn(), debug, warn: vi.fn(), error },
   }));
   vi.doMock("./config", () => ({
+    startupSettingProblems: [],
     config: {
       supabaseUrl: "https://fixture.example",
       agentApiUrl: "https://fixture.example/agent-api",
@@ -110,8 +111,8 @@ it("the Windows agent schedules another check-in after a scheduled check-in time
     expect(error).toHaveBeenCalledTimes(1);
   } finally {
     for (const event of ["uncaughtException", "unhandledRejection"] as const) {
-      for (const listener of process.listeners(event)) {
-        if (!originalListeners[event].includes(listener)) process.removeListener(event, listener);
+      for (const listener of (event === "uncaughtException" ? process.listeners("uncaughtException") : process.listeners("unhandledRejection"))) {
+        if (!originalListeners[event].some(original => original === listener)) process.removeListener(event, listener);
       }
     }
     vi.clearAllTimers();
