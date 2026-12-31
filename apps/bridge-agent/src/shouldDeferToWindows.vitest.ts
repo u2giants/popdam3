@@ -3,17 +3,8 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import type { WindowsRenderPolicy } from "./common/agent-contract.js";
 import type { FileCandidate } from "./scanner.js";
-
-interface WindowsRenderPolicy {
-  mode: "fallback_only" | "shared" | "primary";
-  shared_percent: number;
-  shared_types: ("psd" | "ai" | "pdf")[];
-  shared_min_mb: number;
-  require_windows_healthy: boolean;
-  max_pending_jobs: number;
-  final_fallback_on_local_failure: boolean;
-}
 
 function shouldDeferToWindows(
   file: FileCandidate,

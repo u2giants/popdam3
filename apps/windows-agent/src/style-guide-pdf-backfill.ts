@@ -1,3 +1,4 @@
+import type { StyleGuidePdfTextJob } from "./common/agent-contract.js";
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
 import { renderPdfPagesForIndra } from "./common/indra-first.js";
@@ -49,7 +50,7 @@ export async function runStyleGuidePdfBackfill(
   let processed = 0;
 
   while (Date.now() - startedAt < PASS_BUDGET_MS) {
-    let jobs: api.StyleGuidePdfTextJob[];
+    let jobs: StyleGuidePdfTextJob[];
     try {
       jobs = await api.claimStyleGuidePdfText(agentId, !!indraPython());
     } catch (error) {
@@ -62,7 +63,7 @@ export async function runStyleGuidePdfBackfill(
 
     // Every cover first: paid AI may read a cover only while the 15-minute claim is
     // live, and the inside pages of ten guides can take longer than that.
-    const covers: Array<{ job: api.StyleGuidePdfTextJob; cover: PdfExtractionLike }> = [];
+    const covers: Array<{ job: StyleGuidePdfTextJob; cover: PdfExtractionLike }> = [];
     for (const job of jobs) {
       if (job.cover) {
         const [method, ...reason] = job.cover.extraction_method.split(": ");

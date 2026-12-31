@@ -1,4 +1,3 @@
-import type { CommandDeferral } from "./maintenance-lease";
 /**
  * Cloud API client for Windows Render Agent.
  * Handles registration, heartbeat, claim-render, and complete-render.
@@ -13,13 +12,34 @@ import type { CommandDeferral } from "./maintenance-lease";
 import { config } from "./config";
 import { logger } from "./common/logger.js";
 import { createAgentApiTransport } from "./common/agent-api-transport.js";
+import type {
+  AgentAction,
+  AgentMessages,
+  AssetPicture,
+  BackfillResult,
+  CommandDeferral,
+  CompleteFactoryApprovalFormRequest,
+  DirEntry,
+  FactoryApprovalFormJob,
+  GetLatestBuildReply,
+  HeartbeatReply,
+  HeartbeatRequest,
+  PdfTextSampleProgressRequest,
+  PdfTextSampleResult,
+  RenderJob,
+  ReportUpdateStatusRequest,
+  SgRenderJob,
+  StyleGuidePdfTextJob,
+  StyleGuidePdfTextResult,
+  UpdateAssetRequest,
+} from "./common/agent-contract.js";
 import type { IndraStatus } from "./indra-provision";
 
 // ── Time limits (#2187) ─────────────────────────────────────────────
 // The slowest successful call measured over a day took 19s. These actions do
 // more work, or cost more to lose, than the default allows for.
 const DEFAULT_LIMIT_MS = 30_000;
-const SLOW_ACTION_LIMITS_MS: Record<string, number> = {
+const SLOW_ACTION_LIMITS_MS: Partial<Record<AgentAction, number>> = {
   // Paid. The server gives up on the provider at 55s; never send it twice.
   "transcribe-pdf-page": 60_000,
   "transcribe-style-guide-pdf-page": 60_000,
@@ -54,7 +74,7 @@ export function isAuthFailure(): boolean {
   return transport.isAuthFailure();
 }
 
-export function callApi(action: string, payload: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
+export function callApi<A extends AgentAction>(action: A, payload: AgentMessages[A]["request"]): Promise<AgentMessages[A]["reply"]> {
   return transport.callApi(action, payload, SLOW_ACTION_LIMITS_MS[action]);
 }
 
@@ -66,94 +86,19 @@ export async function register(agentName: string): Promise<string> {
     agent_type: "windows-render",
     agent_key: config.agentKey,
   });
-  return data.agent_id as string;
-}
-
-export interface WindowsHeartbeatResponse {
-  command_deferral?: CommandDeferral;
-  ok: boolean;
-  config?: {
-    do_spaces?: {
-      key: string;
-      secret: string;
-      bucket: string;
-      region: string;
-      endpoint: string;
-    };
-    windows_agent?: {
-      nas_host: string;
-      nas_share: string;
-      nas_username?: string;
-      nas_password?: string;
-      nas_mount_path?: string;
-      sg_nas_host?: string;
-      sg_nas_share?: string;
-      sg_nas_mount_path?: string;
-      sg_nas_username?: string;
-      sg_nas_password?: string;
-      render_concurrency?: number;
-    };
-    ai?: {
-      anthropic_api_key?: string;
-      google_ai_api_key?: string;
-      openai_api_key?: string;
-      straitly_api_key?: string;
-      openrouter_api_key?: string;
-      openai_route?: "direct" | "openrouter";
-      scaledown_api_key?: string;
-      key_status?: Record<string, string>;
-      key_errors?: Record<string, string>;
-      models?: Array<{ id: string; provider: string; apiModel: string; capabilities: string[] }>;
-      ai_task_models?: Record<string, string>;
-      pdf_extraction?: { ai_vision_model_id?: string } | null;
-    };
-  };
-  commands?: {
-    trigger_update?: boolean;
-    trigger_pdf_text_sample?: boolean;
-    pdf_text_sample_assets?: unknown[];
-    trigger_pdf_backfill?: boolean;
-    trigger_popsg_pdf_backfill?: boolean;
-    force_restart?: boolean;
-    force_apply_update?: boolean;
-    force_stop_jobs?: boolean;
-    repair_pairing_code?: string | null;
-    audit_compat_thumbnails?: boolean;
-    audit_compat_preview?: boolean;
-    browse_dir?: { request_id: string; path: string } | null;
-  };
-}
-
-export interface AgentHealthPayload {
-  healthy: boolean;
-  nasHealthy: boolean;
-  lastPreflightError: string | null;
-  lastPreflightAt: string | null;
-}
-
-export interface WindowsVersionInfo {
-  build_sha?: string | null;
-  version: string;
-  update_available: boolean;
-  latest_version: string | null;
-  last_update_check: string | null;
-  updating: boolean;
-  update_error: string | null;
-  runtime_id: string;
-  node_version: string;
-  installer_needed: boolean;
+  return data.agent_id;
 }
 
 export async function heartbeat(
   agentId: string,
   lastError?: string,
-  health?: AgentHealthPayload,
-  versionInfo?: WindowsVersionInfo,
+  health?: HeartbeatRequest["health"],
+  versionInfo?: HeartbeatRequest["version_info"],
   logTail?: string[],
   ocrIndra?: IndraStatus,
   commandDeferral?: CommandDeferral,
-): Promise<WindowsHeartbeatResponse> {
-  const data = await callApi("heartbeat", {
+): Promise<HeartbeatReply> {
+  return callApi("heartbeat", {
     agent_id: agentId,
     counters: {},
     command_deferral: commandDeferral,
@@ -163,31 +108,11 @@ export async function heartbeat(
     log_tail: logTail ?? undefined,
     ocr_indra: ocrIndra ?? undefined,
   });
-  return data as unknown as WindowsHeartbeatResponse;
-}
-
-export interface RenderJob {
-  job_id: string;
-  asset_id: string;
-  relative_path: string;
-  file_type: string;
-  filename: string;
-  /** NAS-reported size and modified time, used to pick the 8.3 name Windows lists. */
-  file_size?: number | null;
-  modified_at?: string | null;
-}
-
-export interface SgRenderJob {
-  job_id: string;
-  style_guide_file_id: string;
-  relative_path: string;
-  file_type: string;
-  filename: string;
 }
 
 export async function claimRender(agentId: string): Promise<RenderJob | null> {
   const data = await callApi("claim-render", { agent_id: agentId });
-  const job = data.job as RenderJob | null;
+  const job = data.job;
   if (!job || !job.job_id) return null;
   return job;
 }
@@ -212,7 +137,7 @@ export async function completeRender(
 
 export async function claimSgRender(agentId: string): Promise<SgRenderJob | null> {
   const data = await callApi("claim-sg-render", { agent_id: agentId });
-  const job = data.job as SgRenderJob | null;
+  const job = data.job;
   if (!job || !job.job_id) return null;
   return job;
 }
@@ -231,11 +156,11 @@ export async function completeSgRender(
   });
 }
 
-export async function completePdfTextSample(results: unknown[]): Promise<void> {
+export async function completePdfTextSample(results: PdfTextSampleResult[]): Promise<void> {
   await callApi("complete-pdf-text-sample", { results });
 }
 
-export async function reportPdfTextSampleProgress(payload: Record<string, unknown>): Promise<void> {
+export async function reportPdfTextSampleProgress(payload: PdfTextSampleProgressRequest): Promise<void> {
   await callApi("pdf-text-sample-progress", payload);
 }
 
@@ -243,36 +168,8 @@ export async function reportPdfTextSampleProgress(payload: Record<string, unknow
 // Same agent-type-agnostic endpoints the bridge agent uses; routed here once the
 // Windows agent is the designated backfill processor (see agent-api trigger_pdf_backfill).
 
-export interface BackfillAsset {
-  id: string;
-  filename: string;
-  relative_path: string;
-  needs_thumbnail: boolean;
-}
-
-export interface BackfillResult {
-  asset_id: string;
-  filename: string;
-  relative_path: string;
-  extraction_method: string;
-  extracted_text: string | null;
-  ocr_engine?: string | null;
-  page_count: number | null;
-  char_count: number;
-  extraction_error: string | null;
-  sample_thumbnail_url: string | null;
-  asset_thumbnail_url: string | null;
-}
-
-export async function claimPdfBackfillBatch(): Promise<{
-  assets: BackfillAsset[];
-  remaining: number;
-  total: number;
-  status: string;
-  mode?: string;
-}> {
-  const data = await callApi("claim-pdf-backfill-batch", {});
-  return data as { assets: BackfillAsset[]; remaining: number; total: number; status: string; mode?: string };
+export function claimPdfBackfillBatch(): Promise<AgentMessages["claim-pdf-backfill-batch"]["reply"]> {
+  return callApi("claim-pdf-backfill-batch", {});
 }
 
 export async function completePdfBackfillBatch(
@@ -280,7 +177,7 @@ export async function completePdfBackfillBatch(
   mode?: string,
 ): Promise<{ remaining: number }> {
   const data = await callApi("complete-pdf-backfill-batch", { results, ...(mode ? { mode } : {}) });
-  return { remaining: (data.remaining as number) ?? 0 };
+  return { remaining: data.remaining ?? 0 };
 }
 
 export async function reportPdfBackfillProgress(
@@ -296,28 +193,9 @@ export async function reportPdfBackfillProgress(
   }
 }
 
-export interface StyleGuidePdfTextJob {
-  style_guide_file_id: string;
-  root_label: string;
-  relative_path: string;
-  content_identity: string;
-  attempts: number;
-  cover?: { extracted_text: string; extraction_method: string; page_count: number };
-}
-
-export interface StyleGuidePdfTextResult {
-  style_guide_file_id: string;
-  content_identity: string;
-  status: "extracted" | "failed" | "skipped";
-  extraction_method: string | null;
-  extracted_text: string | null;
-  page_count: number | null;
-  terminal_reason: string | null;
-}
-
 export async function claimStyleGuidePdfText(agentId: string, insidePages: boolean): Promise<StyleGuidePdfTextJob[]> {
   const data = await callApi("claim-style-guide-pdf-text", { agent_id: agentId, inside_pages: insidePages });
-  return (data.jobs as StyleGuidePdfTextJob[]) ?? [];
+  return data.jobs ?? [];
 }
 
 export async function completeStyleGuidePdfText(results: StyleGuidePdfTextResult[]): Promise<void> {
@@ -351,16 +229,9 @@ export async function transcribeStyleGuidePdfPage(job: StyleGuidePdfTextJob, pag
  */
 export async function updateAsset(
   assetId: string,
-  fields: Record<string, unknown>,
+  fields: Omit<UpdateAssetRequest, "asset_id">,
 ): Promise<void> {
   await callApi("update-asset", { asset_id: assetId, ...fields });
-}
-
-export interface DirEntry {
-  name: string;
-  is_dir: boolean;
-  size?: number;
-  modified?: string;
 }
 
 export async function reportDirBrowse(
@@ -465,43 +336,18 @@ export async function pair(
 
 // ── Self-update API ────────────────────────────────────────
 
-export interface LatestBuildInfo {
-  latest_version: string;
-  download_url: string;
-  checksum_sha256: string;
-  release_notes?: string;
-  published_at?: string;
-  runtime_id?: string | null;
+export function getLatestBuild(): Promise<GetLatestBuildReply> {
+  return callApi("get-latest-build", { agent_type: "windows-render" });
 }
 
-export async function getLatestBuild(): Promise<LatestBuildInfo> {
-  const data = await callApi("get-latest-build", { agent_type: "windows-render" });
-  return data as unknown as LatestBuildInfo;
-}
-
-export interface UpdateStatusPayload {
-  agent_id: string;
-  status: "restarting" | "completed" | "failed" | "rolled_back" | "installer_required";
-  old_version: string;
-  new_version: string;
-  error?: string;
-}
-
-export async function reportUpdateStatus(payload: UpdateStatusPayload): Promise<void> {
-  await callApi("report-update-status", payload as unknown as Record<string, unknown>);
+export async function reportUpdateStatus(payload: ReportUpdateStatusRequest): Promise<void> {
+  await callApi("report-update-status", payload);
 }
 
 // ── Compat Audit ────────────────────────────────────────────────────────────
 
-export interface CompatAuditAsset {
-  id: string;
-  relative_path: string;
-  thumbnail_url?: string;
-}
-
-export async function getCompatAuditBatch(afterId: string | null): Promise<{ assets: CompatAuditAsset[]; batch_size: number }> {
-  const data = await callApi("get-compat-audit-batch", afterId ? { after_id: afterId } : {});
-  return data as { assets: CompatAuditAsset[]; batch_size: number };
+export function getCompatAuditBatch(afterId: string | null): Promise<AgentMessages["get-compat-audit-batch"]["reply"]> {
+  return callApi("get-compat-audit-batch", afterId ? { after_id: afterId } : {});
 }
 
 export async function clearCompatThumbnails(assetIds: string[]): Promise<void> {
@@ -512,22 +358,16 @@ export async function completeCompatAudit(scanned: number, cleared: number, erro
   await callApi("complete-compat-audit", { scanned, cleared, error });
 }
 
-export interface CompatAuditPreviewFlagged {
-  id: string;
-  thumbnail_url: string;
-  relative_path: string;
-}
-
 export async function updateCompatAuditPreview(
   scanned: number,
-  flagged: CompatAuditPreviewFlagged[],
+  flagged: AssetPicture[],
 ): Promise<void> {
   await callApi("update-compat-audit-preview", { scanned, flagged });
 }
 
 export async function completeCompatAuditPreview(
   scanned: number,
-  flagged: CompatAuditPreviewFlagged[],
+  flagged: AssetPicture[],
   error?: string,
 ): Promise<void> {
   await callApi("complete-compat-audit-preview", { scanned, flagged, error });
@@ -544,35 +384,12 @@ export async function bootstrap(
 
 // ── Factory approval forms (Disney FAMA / NBCU LMS, shared-db#7070) ──────────
 
-export interface FactoryApprovalFormJob {
-  id: string;
-  /** "disney" or "nbcu"; anything else is refused by the parser. */
-  program: string;
-  file_name: string | null;
-  download_url: string;
-  /** Claims so far, this one included (older edge functions omit it: treat as 1). */
-  attempts?: number;
-}
-
 export async function claimFactoryApprovalForms(limit = 10): Promise<FactoryApprovalFormJob[]> {
   const data = await callApi("claim-factory-approval-forms", { limit });
   if (!Array.isArray(data.forms)) return [];
-  return (data.forms as unknown[]).filter((f): f is FactoryApprovalFormJob => {
-    const o = f as Record<string, unknown> | null;
-    return !!o && typeof o.id === "string" && typeof o.download_url === "string";
-  });
+  return data.forms.filter((form) => typeof form?.id === "string" && typeof form.download_url === "string");
 }
 
-export async function completeFactoryApprovalForm(result: {
-  form_id: string;
-  ocr_text: string | null;
-  name: string | null;
-  number: string | null;
-  expires_on: string | null;
-  issued_on: string | null;
-  form_reference: string | null;
-  aliases: string[] | null;
-  error: string | null;
-}): Promise<void> {
-  await callApi("complete-factory-approval-form", result as unknown as Record<string, unknown>);
+export async function completeFactoryApprovalForm(result: CompleteFactoryApprovalFormRequest): Promise<void> {
+  await callApi("complete-factory-approval-form", result);
 }

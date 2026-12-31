@@ -70,6 +70,7 @@ export const COPIES = [
     ["central-pool.ts", "apps/worker/src"],
     ["model-pool-core.ts", "packages/agent-common/src"],
     ["ingestion-rules.ts", "packages/agent-common/src"],
+    ["agent-contract.ts", "packages/agent-common/src"],
   ].map(([name, folder]) => ({ from: `${SHARED}/${name}`, to: `${folder}/${name}`, render: nodeImports })),
 ];
 

@@ -2,6 +2,7 @@ import { lstatSync, readFileSync, realpathSync, writeFileSync, renameSync } from
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import type { CommandDeferral } from './common/agent-contract.js';
 export interface Lease { nonce: string; expires_at: number; host: string }
 export class ClaimAccounting {
   inFlight = 0;
@@ -11,7 +12,6 @@ export class ClaimAccounting {
     finally { this.inFlight--; }
   }
 }
-export interface CommandDeferral { nonce: string; expires_at: number }
 export class HeartbeatDelivery {
   inFlight = 0;
   private confirmed: CommandDeferral | undefined;

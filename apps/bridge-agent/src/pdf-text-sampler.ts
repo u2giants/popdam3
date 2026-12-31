@@ -34,8 +34,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import { indraPython, ocrPngWithIndra, ocrPngsWithIndra } from "./common/indra-ocr.js";
 import { paidAiHoldReason, renderPdfPagesForIndra, supplementWithIndra } from "./common/indra-first.js";
 import { callPdfAiVision } from "./common/pdf-ai-vision.js";
-import { runPdfSampleBatch, type FileProgressEntry, type PdfSampleAsset, type PdfTextSampleResult } from "./common/pdf-sample-batch.js";
-export type { PdfSampleAsset, PdfTextSampleResult } from "./common/pdf-sample-batch.js";
+import type { PdfSampleAsset, PdfTextSampleResult } from "./common/agent-contract.js";
+import { runPdfSampleBatch, type FileProgressEntry } from "./common/pdf-sample-batch.js";
 
 export interface AiModelDef {
   id: string;
@@ -355,7 +355,7 @@ export async function runPdfTextSample(
         filename: asset.filename,
         status: result.extraction_method === "failed" ? "failed" : "success",
         method: result.extraction_method,
-        chars: result.char_count,
+        chars: result.char_count ?? 0,
         error: result.skip_reason ?? result.extraction_error ?? undefined,
       };
     },

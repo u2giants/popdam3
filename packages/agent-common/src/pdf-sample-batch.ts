@@ -1,25 +1,5 @@
+import type { PdfSampleAsset, PdfTextSampleResult } from "./agent-contract.js";
 import { logger } from "./logger.js";
-
-export interface PdfSampleAsset {
-  id: string;
-  relative_path: string;
-  filename: string;
-}
-
-export interface PdfTextSampleResult {
-  asset_id: string;
-  filename: string;
-  relative_path: string;
-  extraction_method: "pdf_text" | "likely_scanned" | "failed" | "ocr_text" | "ai_vision" | "skipped";
-  extracted_text: string | null;
-  ocr_engine?: string | null;
-  page_count: number | null;
-  char_count: number;
-  extraction_error: string | null;
-  thumbnail_url?: string;
-  /** Set when a file was intentionally skipped rather than failing */
-  skip_reason?: string;
-}
 
 export interface FileProgressEntry {
   filename: string;

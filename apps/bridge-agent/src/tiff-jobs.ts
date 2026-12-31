@@ -1,13 +1,13 @@
 /** The queue behind Settings → File Health → TIFF Compression, one job at a time. */
 import { shouldSkipPath } from "@popdam/path-filters";
-import type { TiffJob } from "./api-client.js";
+import type { ClaimedTiffJob } from "./api-client.js";
 import { resolveUnderRoot } from "./common/path-containment.js";
 import { logger } from "./common/logger.js";
 import { compressTiff, deleteKeptOriginal, failed, recoverInterrupted, type TiffJobResult } from "./tiff-compress.js";
 
 const TIFF_POLL_MS = 10_000;
 
-export async function runTiffJob(job: TiffJob, mountRoot: string): Promise<TiffJobResult> {
+export async function runTiffJob(job: ClaimedTiffJob, mountRoot: string): Promise<TiffJobResult> {
   if (shouldSkipPath(job.relative_path, logger.warn)) return failed("Skipped: excluded by path filter");
   let filePath: string;
   try {
@@ -25,8 +25,8 @@ export async function runTiffJob(job: TiffJob, mountRoot: string): Promise<TiffJ
 }
 
 export interface TiffQueue {
-  claim(recover: boolean): Promise<TiffJob | null>;
-  complete(job: TiffJob, result: TiffJobResult): Promise<void>;
+  claim(recover: boolean): Promise<ClaimedTiffJob | null>;
+  complete(job: ClaimedTiffJob, result: TiffJobResult): Promise<void>;
 }
 
 /**
@@ -36,7 +36,7 @@ export interface TiffQueue {
  */
 export function createTiffWorker(queue: TiffQueue, mountRoot: () => string, setBusy: (busy: boolean) => void) {
   let recover = true;
-  let unreported: { job: TiffJob; result: TiffJobResult } | null = null;
+  let unreported: { job: ClaimedTiffJob; result: TiffJobResult } | null = null;
   return async () => {
     for (;;) {
       if (unreported) {

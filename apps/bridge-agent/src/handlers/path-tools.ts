@@ -1,4 +1,5 @@
 /** Moved out of index.ts (#234) — pure move, no behavior change. */
+import type { DirEntry } from "../common/agent-contract.js";
 import { stat, readdir, realpath } from "node:fs/promises";
 import path from "node:path";
 import * as api from "../api-client.js";
@@ -56,7 +57,7 @@ export async function handleDirBrowse(cmd: { request_id: string; path: string })
   const target = cmd.path.trim();
   logger.info("Dir browse requested", { requestId: cmd.request_id, path: target });
 
-  let entries: api.DirEntry[];
+  let entries: DirEntry[];
   try {
     if (!target) {
       // Empty path → list scan roots
@@ -78,7 +79,7 @@ export async function handleDirBrowse(cmd: { request_id: string; path: string })
       const rawEntries = await readdir(target, { withFileTypes: true });
       entries = await Promise.all(
         rawEntries.map(async (e) => {
-          const entry: api.DirEntry = { name: e.name, is_dir: e.isDirectory() };
+          const entry: DirEntry = { name: e.name, is_dir: e.isDirectory() };
           if (!e.isDirectory()) {
             try {
               const s = await stat(`${target}/${e.name}`);

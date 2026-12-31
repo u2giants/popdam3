@@ -18,6 +18,7 @@
  * changes, so a stuck check-in can't drive repeated full reads.
  */
 
+import type { CheckinVerificationItem } from "./common/agent-contract.js";
 import { resolveUnderRoot } from "./common/path-containment.js";
 import { stat } from "node:fs/promises";
 import * as api from "./api-client.js";
@@ -204,7 +205,7 @@ const defaultResolveStuckDeps: ResolveStuckDeps = {
 };
 
 export async function resolveStuck(
-  item: api.CheckinVerificationItem,
+  item: CheckinVerificationItem,
   absPath: string,
   deps: ResolveStuckDeps = defaultResolveStuckDeps,
 ): Promise<void> {

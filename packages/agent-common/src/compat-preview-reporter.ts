@@ -8,28 +8,24 @@
  * so a retried write cannot create duplicates.
  */
 
-export interface CompatPreviewFlag {
-  id: string;
-  thumbnail_url: string;
-  relative_path: string;
-}
+import type { AssetPicture } from "./agent-contract.js";
 
 export interface CompatPreviewReporterOptions {
   /** Live progress write, called after each batch with only the newly flagged assets. */
-  progress: (scanned: number, flagged: CompatPreviewFlag[]) => Promise<void>;
+  progress: (scanned: number, flagged: AssetPicture[]) => Promise<void>;
   /** Final write. Carries any flags not yet delivered; its errors propagate to the caller. */
-  complete: (scanned: number, flagged: CompatPreviewFlag[], error?: string) => Promise<void>;
+  complete: (scanned: number, flagged: AssetPicture[], error?: string) => Promise<void>;
   /** Called when a progress write fails, so the failure is visible in logs. */
   onProgressError: (error: unknown, scanned: number) => void;
 }
 
 export class CompatPreviewReporter {
-  private pending: CompatPreviewFlag[] = [];
+  private pending: AssetPicture[] = [];
 
   constructor(private readonly opts: CompatPreviewReporterOptions) {}
 
   /** Records one flagged asset for the next write. */
-  record(flag: CompatPreviewFlag): void {
+  record(flag: AssetPicture): void {
     this.pending.push(flag);
   }
 
