@@ -1,8 +1,8 @@
 /**
  * Two scans of the bridge agent: images next to a file, and file hygiene.
  */
-import type { ClaimSiblingScanReply, OkReply, ReportHygieneFindingsReply } from "../agent-contract.ts";
-import { claimFor, finish, heldBy, progress } from "../agent-requests.ts";
+import type { ClaimSiblingScanReply, ClaimStoredScanReply, OkReply, ReportHygieneFindingsReply } from "../agent-contract.ts";
+import { claimFor, claimScan, finish, heldBy, progress } from "../agent-requests.ts";
 import { err, json } from "../http.ts";
 import { isExcludedRelativePath } from "../path-filters.ts";
 import { serviceClient } from "../service-client.ts";
@@ -30,6 +30,12 @@ export async function handleCompleteSiblingScan(body: Record<string, unknown>, a
     : { error: optionalString(body, "error_message") ?? "Scan failed" };
   const { state } = await finish(serviceClient(), { id }, { id: agentId }, outcome);
   return state === "refused" ? err("Request not found", 404) : json<OkReply>({ ok: true });
+}
+
+// ── Route: claim-hygiene-scan ───────────────────────────────────────
+
+export async function handleClaimHygieneScan(agentId: string) {
+  return json<ClaimStoredScanReply>({ ok: true, request: await claimScan(serviceClient(), agentId, "HYGIENE_SCAN") as ClaimStoredScanReply["request"] });
 }
 
 // ── Route: report-hygiene-findings ──────────────────────────────────
