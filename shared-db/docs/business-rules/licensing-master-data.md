@@ -113,6 +113,12 @@ A Property discovered by an authorized licensor source starts Potential. A ColdL
 
 No refresh hard-deletes licensing Master Data.
 
+### Requesting a Property that is off or missing
+
+**Settled - Albert Hazan, 2026-12-30.** Carlos, admins and the staff an admin turns on may ask in DesignFlow for a Property that is switched off or missing in ColdLion. It is picked from the licensor's own submission site list, never typed, and ColdLion adds it exactly as that site spells it. An admin approves. When ColdLion sends it, our side links it to its Licensor and fills in the licensor's Property ID by itself.
+
+Not included: a Property that is already on, one whose licensor is not settled, and one the licensor lists as not allowed, unless the owner recorded an exception for that exact ID. This ruling is about Properties; who requests product codes is unchanged. Source: `popcre/designflow-backend` `docs/decisions/2026-12-24-request-mg-code-rules.md` (private).
+
 ## Warner Bros. contract entitlement
 
 **Status: Settled. Authority: Albert Hazan, 2026-08-23, based on the countersigned Warner Bros. agreement and Amendments 1-3.**
