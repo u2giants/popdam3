@@ -1,6 +1,7 @@
 /**
  * The heartbeat: saves what an agent reports and answers with its settings and commands.
  */
+import type { HeartbeatCommands, HeartbeatConfig, HeartbeatReply } from "../agent-contract.ts";
 import { agentRecordFailure, changeAgentRecord } from "../agent-metadata.ts";
 import { takeCommands } from "../agent-request-commands.ts";
 import { recoverBatches, takeNightlyCrawl } from "../agent-requests.ts";
@@ -13,7 +14,7 @@ import { pdfVisionModels } from "../pdf-vision-models.ts";
 import { serviceClient } from "../service-client.ts";
 import { centralKeyError, loadCentralPopdamKeys } from "../shared-ai-config.ts";
 import type { Json } from "../typed-client.ts";
-import { optionalString } from "../validators.ts";
+import { optionalObject, optionalString, stringList } from "../validators.ts";
 import { pickWindowsNasPassword } from "../windows-nas-password.ts";
 import { acceptedCommandDeferral, getConfigKeysForAgent } from "./heartbeat-commands.ts";
 import { savedWithin, SCAN_SILENT_MS } from "./scan-control.ts";
@@ -47,14 +48,14 @@ type AgentRecord = Record<string, unknown>;
 
 /** Saves what the agent reports. Returns its record as just saved, or the answer to a failure. */
 async function saveReport(db: Db, body: Record<string, unknown>, agentId: string): Promise<AgentRecord | Response> {
-  const counters = body.counters as Record<string, unknown> | undefined;
+  const counters = optionalObject(body, "counters");
   const lastError = optionalString(body, "last_error");
-  const health = body.health as Record<string, unknown> | undefined;
-  const versionInfo = body.version_info as Record<string, unknown> | undefined;
-  const diagnostics = body.diagnostics as Record<string, unknown> | undefined;
-  const logTail = Array.isArray(body.log_tail) ? (body.log_tail as string[]).slice(-LOG_TAIL_LINES) : undefined;
+  const health = optionalObject(body, "health");
+  const versionInfo = optionalObject(body, "version_info");
+  const diagnostics = optionalObject(body, "diagnostics");
+  const logTail = body.log_tail ? stringList(body, "log_tail", Infinity).slice(-LOG_TAIL_LINES) : undefined;
   // Indra OCR engine status from the Windows agent (startup check / self-provision).
-  const ocrIndra = body.ocr_indra as Record<string, unknown> | undefined;
+  const ocrIndra = optionalObject(body, "ocr_indra");
 
   // ── Fetch agent metadata (needed for update) ──
   // Stop on a failed read: writing back a record built from nothing would erase
@@ -120,7 +121,7 @@ async function saveReport(db: Db, body: Record<string, unknown>, agentId: string
       // Recent log lines from Windows agent — stored for remote viewing
       log_tail: logTail,
       // Indra OCR status from the Windows agent
-      ocr_indra: ocrIndra && typeof ocrIndra === "object" ? ocrIndra : undefined,
+      ocr_indra: ocrIndra,
     },
   });
 }
@@ -249,13 +250,13 @@ async function loadSettings(db: Db, agentType: string) {
 }
 
 /** The limits the schedule of the Resource Guard sets for this hour. */
-function resourceLimits(guard: Record<string, unknown>, now: Date): Record<string, unknown> {
+function resourceLimits(guard: Record<string, unknown>, now: Date): HeartbeatConfig["resource_guard"] {
   const schedules = guard.schedules as Array<Record<string, unknown>> | undefined;
 
-  let resourceDirectives: Record<string, unknown> = {
-    cpu_percentage_limit: guard.default_cpu_shares ?? 50,
-    memory_limit_mb: guard.default_memory_limit_mb ?? 512,
-    concurrency: guard.default_thumb_concurrency ?? 2,
+  let resourceDirectives: HeartbeatConfig["resource_guard"] = {
+    cpu_percentage_limit: (guard.default_cpu_shares as number | undefined) ?? 50,
+    memory_limit_mb: (guard.default_memory_limit_mb as number | undefined) ?? 512,
+    concurrency: (guard.default_thumb_concurrency as number | undefined) ?? 2,
   };
 
   if (schedules && schedules.length > 0) {
@@ -276,9 +277,9 @@ function resourceLimits(guard: Record<string, unknown>, now: Date): Record<strin
         hour < endHour
       ) {
         resourceDirectives = {
-          cpu_percentage_limit: sched.cpu_shares ?? resourceDirectives.cpu_percentage_limit,
-          memory_limit_mb: sched.memory_limit_mb ?? resourceDirectives.memory_limit_mb,
-          concurrency: sched.thumb_concurrency ?? resourceDirectives.concurrency,
+          cpu_percentage_limit: (sched.cpu_shares as number | undefined) ?? resourceDirectives.cpu_percentage_limit,
+          memory_limit_mb: (sched.memory_limit_mb as number | undefined) ?? resourceDirectives.memory_limit_mb,
+          concurrency: (sched.thumb_concurrency as number | undefined) ?? resourceDirectives.concurrency,
         };
         break;
       }
@@ -366,7 +367,7 @@ async function claimWork(
   agent: { id: string; type: string; stopped: boolean },
   configMap: Settings,
   windowsHealthy: boolean,
-): Promise<Record<string, unknown>> {
+): Promise<HeartbeatCommands> {
   const policy = (configMap.WINDOWS_RENDER_POLICY as Record<string, unknown> | null) || null;
   const useBridge = policy?.mode === "fallback_only" || (policy?.require_windows_healthy === true && !windowsHealthy);
   const mayTakeAny = agent.type === (useBridge ? "bridge" : "windows-render");
@@ -410,7 +411,7 @@ async function clearRepairCode(db: Db, configMap: Settings): Promise<void> {
 }
 
 /** The AI keys and models the POP Admin Portal gives to agents. */
-async function aiSettings(configMap: Settings) {
+async function aiSettings(configMap: Settings): Promise<HeartbeatConfig["ai"]> {
   // Central-only: provider keys come ONLY from core.ai_app_provider_key. A missing or
   // undecryptable key is delivered as "" plus a named status, so agents fail loudly
   // instead of silently keeping a stale key.
@@ -471,7 +472,7 @@ async function aiSettings(configMap: Settings) {
 }
 
 /** The "config" part of the reply. */
-async function buildConfig(configMap: Settings, agentType: string, now: Date, windowsHealthy: boolean, pendingRenderJobs: number) {
+async function buildConfig(configMap: Settings, agentType: string, now: Date, windowsHealthy: boolean, pendingRenderJobs: number): Promise<HeartbeatConfig> {
   // Spaces
   const spacesConfig = (configMap.SPACES_CONFIG as Record<string, string>) || {};
 
@@ -516,8 +517,8 @@ async function buildConfig(configMap: Settings, agentType: string, now: Date, wi
     auto_scan: autoScanConfig,
     windows_render_mode: (configMap.WINDOWS_RENDER_MODE as string) || "fallback_only",
     // Scoped, read-only key (synology-monitor nas-api /file-activity only), popdam3#1342.
-    nas_file_activity: agentType === "bridge" ? (configMap.NAS_FILE_ACTIVITY as Record<string, unknown>) ?? null : null,
-    windows_render_policy: (configMap.WINDOWS_RENDER_POLICY as Record<string, unknown>) || null,
+    nas_file_activity: agentType === "bridge" ? (configMap.NAS_FILE_ACTIVITY as HeartbeatConfig["nas_file_activity"]) ?? null : null,
+    windows_render_policy: (configMap.WINDOWS_RENDER_POLICY as HeartbeatConfig["windows_render_policy"]) || null,
     windows_healthy: windowsHealthy,
     pending_render_jobs: pendingRenderJobs ?? 0,
     windows_agent: {
@@ -551,8 +552,8 @@ function buildCommands(
   agentType: string,
   stopped: boolean,
   { windowsBackfillCapable, windowsRescanCapable }: WindowsAbilities,
-  listCommands: Record<string, unknown>,
-) {
+  listCommands: HeartbeatCommands,
+): HeartbeatCommands {
   return {
     force_scan: false,
     scan_session_id: null,
@@ -622,13 +623,13 @@ export async function handleHeartbeat(
   const windows = windowsAbilities(windowsAgents, now);
   await recheckFinishedPdfBackfill(db, configMap, agentType, windows.windowsBackfillCapable);
 
-  let listCommands: Record<string, unknown> = {};
+  let listCommands: HeartbeatCommands = {};
   if (!commandDeferral) {
     listCommands = await claimWork(db, { id: agentId, type: agentType, stopped }, configMap, windows.windowsHealthy);
     if (configMap.WINDOWS_REPAIR_CODE) await clearRepairCode(db, configMap);
   }
 
-  return json({
+  return json<HeartbeatReply>({
     ok: true,
     config: await buildConfig(configMap, agentType, now, windows.windowsHealthy, pendingRenderJobs),
     ...(commandDeferral ? { command_deferral: commandDeferral } : {}),

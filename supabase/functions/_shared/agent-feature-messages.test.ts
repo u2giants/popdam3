@@ -637,3 +637,50 @@ describe("pairing and updates", () => {
     expect(await send("get-latest-build", { agent_type: "windows-render" })).toMatchObject({ status: 200, body: { ok: true, latest_version: "0.0.0" } });
   });
 });
+
+// heartbeat-reply.test.ts has the good check-ins, with the full reply to each.
+describe("a check-in that is wrong", () => {
+  it.each<[string, Json, RegExp]>([
+    ["counters", { counters: 5 }, /counters/],
+    ["a version", { version_info: "1.0.0" }, /version_info/],
+    ["health", { health: [true] }, /health/],
+    ["checks", { diagnostics: "good" }, /diagnostics/],
+    ["a log", { log_tail: "line" }, /log_tail/],
+    ["an error", { last_error: { a: 1 } }, /last_error/],
+  ])("is refused for %s that is none", (_what, body, reason) => {
+    database("windows-render", { admin_config: [] });
+    return expectRefused("heartbeat", { counters: { files: 1 }, ...body }, reason);
+  });
+});
+
+describe("older copies of a file", () => {
+  it.each<[string, string, Json]>([
+    ["report-snapshot-versions", "SNAPSHOT_VERSIONS", { ok: true, versions: [{ snapshot: "s" }], truncated: false }],
+    ["report-snapshot-restore", "SNAPSHOT_RESTORE", { ok: true, restored_relative_path: "Decor/ a.ai", size: 3 }],
+  ])("%s stores the answer", async (action, kind, result) => {
+    database("bridge", { agent_requests: [held(kind)] });
+    expect((await send(action, result)).body).toEqual({ error: "Missing request_id" });
+    expect(state.db.rows("agent_requests")[0].status).toBe("taken");
+    expect(await send(action, { request_id: "request-1", ...result })).toEqual({ status: 200, body: { ok: true } });
+    expect(state.db.rows("agent_requests")[0]).toMatchObject({ status: "done", result });
+  });
+});
+
+describe("factory approval forms", () => {
+  it("stores what was read, and leaves out a date that is none", async () => {
+    database("windows-render");
+    const calls = recorded("record_factory_approval_form_ocr");
+    const message = { form_id: "form-1", ocr_text: "text", name: "Synthetic", number: "12", expires_on: "2026-02-31", aliases: ["Other"] };
+    await expectRefused("complete-factory-approval-form", { ...message, form_id: 7 }, /form_id required/);
+    expect(await send("complete-factory-approval-form", message)).toEqual({ status: 200, body: { ok: true } });
+    expect(calls.record_factory_approval_form_ocr).toMatchObject([{ p_form_id: "form-1", p_name: "Synthetic", p_expires_on: null, p_aliases: ["Other"] }]);
+  });
+
+  it("offers forms to the Windows agent only", async () => {
+    database("windows-render");
+    state.db.rpcs.claim_factory_approval_form_ocr = () => [];
+    expect(await send("claim-factory-approval-forms", { limit: 5 })).toEqual({ status: 200, body: { ok: true, forms: [] } });
+    database("bridge");
+    await expectRefused("claim-factory-approval-forms", { limit: 5 }, /Windows render agent only/);
+  });
+});

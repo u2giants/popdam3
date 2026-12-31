@@ -1,3 +1,4 @@
+import type { ClaimFactoryApprovalFormsReply, OkReply } from "../_shared/agent-contract.ts";
 import type { err, json } from "../_shared/http.ts";
 import { type CoreRpcArgs, orNull } from "../_shared/db-values.ts";
 import type { TypedClient } from "../_shared/typed-client.ts";
@@ -36,7 +37,7 @@ export async function handleClaimFactoryApprovalForms(
   const { data, error } = await db.schema("core").rpc("claim_factory_approval_form_ocr", { p_limit: limit });
   if (error) return err(`claim_factory_approval_form_ocr failed: ${error.message}`, 500);
   const rows = data ?? [];
-  const forms = [];
+  const forms: ClaimFactoryApprovalFormsReply["forms"] = [];
   for (const r of rows) {
     const attempts = Number(r.ocr_attempts) || 1;
     try {
@@ -69,7 +70,7 @@ export async function handleClaimFactoryApprovalForms(
     }
   }
   console.log(`[agent-api] claim-factory-approval-forms agent=${agentId} claimed=${rows.length} delivered=${forms.length}`);
-  return json({ ok: true, forms });
+  return json<ClaimFactoryApprovalFormsReply>({ ok: true, forms });
 }
 
 export async function handleCompleteFactoryApprovalForm(
@@ -99,5 +100,5 @@ export async function handleCompleteFactoryApprovalForm(
   );
   if (error) return err(`record_factory_approval_form_ocr failed: ${error.message}`, 500);
   console.log(`[agent-api] complete-factory-approval-form agent=${agentId} form=${c.formId} ${c.error ? "failed" : "done"}`);
-  return json({ ok: true });
+  return json<OkReply>({ ok: true });
 }
