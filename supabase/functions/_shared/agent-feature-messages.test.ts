@@ -499,3 +499,141 @@ describe("files on the file server", () => {
     ["an empty part in its path", { relative_path: "Decor//a.psd" }, /relative_path/],
   ])("refuses a file with %s", (_what, more, reason) => expectRefused("ingest", { ...taken, ...more }, reason));
 });
+
+describe("product previews", () => {
+  beforeEach(() => {
+    database("windows-render", {
+      assets: [{ id: "asset-1", relative_path: "Decor/a.psd", filename: "a.psd", file_type: "psd", thumbnail_url: null }],
+      render_queue: [],
+    });
+    state.db.rpcs.claim_render_jobs = () => [{ id: "job-1", asset_id: "asset-1", attempts: 1, lease_expires_at: DATE }];
+  });
+
+  it("puts a file in the queue once", async () => {
+    const answer = await send("queue-render", { asset_id: "asset-1", reason: "no_pdf_compat" });
+    expect(answer).toEqual({ status: 200, body: { ok: true, job_id: state.db.rows("render_queue")[0].id } });
+    await expectRefused("queue-render", { asset_id: null }, /asset_id/);
+  });
+
+  it("hands out jobs, and refuses a number that is none", async () => {
+    const calls = recorded("claim_render_jobs");
+    const job = { job_id: "job-1", asset_id: "asset-1", relative_path: "Decor/a.psd", file_type: "psd", filename: "a.psd", attempts: 1 };
+    expect(await send("claim-render", { agent_id: "agent-1", batch_size: 50 })).toMatchObject({ status: 200, body: { ok: true, job, jobs: [job] } });
+    expect(calls.claim_render_jobs).toMatchObject([{ p_agent_id: "agent-1", p_batch_size: 5 }]);
+    await expectRefused("claim-render", { batch_size: "2" }, /batch_size/);
+    expect(calls.claim_render_jobs).toHaveLength(1);
+  });
+
+  it.each<[string, Json, RegExp]>([
+    ["no job", { success: true }, /job_id/],
+    ["a picture that is no text", { job_id: "job-1", success: true, thumbnail_url: 7 }, /thumbnail_url/],
+  ])("refuses a result with %s", (_what, body, reason) => expectRefused("complete-render", body, reason));
+});
+
+describe("the scan and the folder checks", () => {
+  const report = { session_id: "scan-1", status: "running", counters: { files_checked: 3 }, current_path: "Decor/a", skipped_dirs: ["Decor/ b"] };
+
+  it("saves the progress of a scan, and says when it did not", async () => {
+    database("bridge", { admin_config: [], agent_requests: [] });
+    expect(await send("scan-progress", report)).toEqual({ status: 200, body: { ok: true } });
+    expect(state.db.rows("admin_config")[0].value).toMatchObject(report);
+    expect(await send("scan-progress", report)).toEqual({ status: 200, body: { ok: true, skipped: "saved_recently" } });
+  });
+
+  it.each<[string, Json, RegExp]>([
+    ["no scan", { session_id: undefined }, /session_id/],
+    ["counters that are none", { counters: [3] }, /counters/],
+    ["folders that are no texts", { skipped_dirs: [{}] }, /skipped_dirs/],
+  ])("refuses progress with %s", (_what, more, reason) => {
+    database("bridge", { admin_config: [], agent_requests: [] });
+    return expectRefused("scan-progress", { ...report, ...more }, reason);
+  });
+
+  it("stores the answer to a folder check", async () => {
+    database("bridge", { agent_requests: [held("PATH_TEST")] });
+    const results = { mount_root_valid: true, scan_root_results: [{ path: "/mnt/a", valid: true, file_count: 2 }] };
+    await expectRefused("report-path-test", { request_id: "request-1", results: "good" }, /results/);
+    await expectRefused("report-path-test", { results }, /request_id/);
+    expect(await send("report-path-test", { request_id: "request-1", results })).toEqual({ status: 200, body: { ok: true } });
+    expect(state.db.rows("agent_requests")[0]).toMatchObject({ status: "done", result: results });
+  });
+
+  it("stores a folder of any size", async () => {
+    database("bridge", { agent_requests: [held("DIR_BROWSE")] });
+    const entries = Array.from({ length: 1200 }, (_, n) => ({ name: ` ${n}`, is_dir: true }));
+    await expectRefused("report-dir-browse", { request_id: "request-1", path: "" }, /entries/);
+    await expectRefused("report-dir-browse", { request_id: "request-1", path: "", entries: ["a"] }, /entries/);
+    expect(await send("report-dir-browse", { request_id: "request-1", path: "", entries })).toEqual({ status: 200, body: { ok: true, stored: true } });
+    expect(state.db.rows("agent_requests")[0]).toMatchObject({ status: "done", result: { path: "", entries } });
+  });
+});
+
+describe("images next to a file, and file hygiene", () => {
+  it("stores the images found", async () => {
+    database("bridge", { agent_requests: [held("SIBLING_SCAN")] });
+    const images = [{ filename: " a.png", relative_path: "Decor/ a.png", file_size: 3 }];
+    const message = { request_id: "request-1", status: "completed", images };
+    await expectRefused("complete-sibling-scan", { ...message, images: [" a.png"] }, /images/);
+    await expectRefused("complete-sibling-scan", { ...message, status: undefined }, /status/);
+    expect(await send("complete-sibling-scan", message)).toEqual({ status: 200, body: { ok: true } });
+    expect(state.db.rows("agent_requests")[0]).toMatchObject({ status: "done", result: { images } });
+  });
+
+  const finding = { relative_path: "Decor/ a.ai", filename: " a.ai", check_type: "ai_embedded_raster", severity: "critical", details: { embedded_count: 1 } };
+
+  it("stores the findings of a scan", async () => {
+    database("windows-render", { agent_requests: [held("HYGIENE_SCAN")], hygiene_findings: [] });
+    const message = { findings: [finding], session_id: "request-1", done: false, progress: { files_checked: 5 } };
+    expect(await send("report-hygiene-findings", message)).toEqual({ status: 200, body: { ok: true, inserted: 1, cancelled: false } });
+    expect(state.db.rows("hygiene_findings")).toMatchObject([{
+      ...finding,
+      asset_id: null,
+      status: "open",
+      scan_session_id: "request-1",
+      found_by_agent: null,
+    }]);
+  });
+
+  it.each<[string, Json, RegExp]>([
+    ["no findings", { findings: undefined }, /findings must be an array/],
+    ["a finding without a path, after a good one", { findings: [finding, { ...finding, relative_path: 1 }] }, /relative_path/],
+    ["details that are none", { findings: [{ ...finding, details: "big" }] }, /details/],
+    ["progress that is none", { findings: [], progress: 5 }, /progress/],
+  ])("refuses a report with %s", (_what, body, reason) => {
+    database("windows-render", { agent_requests: [held("HYGIENE_SCAN")], hygiene_findings: [] });
+    return expectRefused("report-hygiene-findings", { session_id: "request-1", ...body }, reason);
+  });
+});
+
+describe("pairing and updates", () => {
+  it("refreshes the record of a paired agent", async () => {
+    database("bridge");
+    const message = { agent_name: "Synthetic", agent_type: "bridge", agent_key: KEY };
+    await expectRefused("register", { ...message, agent_type: "other" }, /agent_type/);
+    await expectRefused("register", { ...message, agent_name: "" }, /agent_name/);
+    expect(await send("register", message)).toEqual({ status: 200, body: { ok: true, agent_id: "agent-1" } });
+  });
+
+  it("pairs with a code once", async () => {
+    const expires_at = new Date(Date.now() + 60_000).toISOString();
+    database("bridge", { agent_pairings: [{ id: "pairing-1", pairing_code: "synthetic", agent_type: "windows-render", status: "pending", expires_at }] });
+    const message = { pairing_code: "synthetic", agent_name: "Second" };
+    await expectRefused("pair", { ...message, pairing_code: 7 }, /pairing_code/);
+    const answer = await send("pair", message);
+    expect(answer).toEqual({
+      status: 200,
+      body: { ok: true, agent_id: expect.any(String), agent_key: expect.any(String), agent_type: "windows-render" },
+    });
+    expect((await send("pair", message)).status).toBe(401);
+  });
+
+  it("stores the state of an update, and names the newest build", async () => {
+    database("windows-render", { admin_config: [] });
+    const message = { status: "completed", old_version: "1.0.0", new_version: "1.0.1", error: null };
+    await expectRefused("report-update-status", { ...message, status: "maybe" }, /status/);
+    await expectRefused("get-latest-build", { agent_type: 1 }, /agent_type/);
+    expect(await send("report-update-status", message)).toEqual({ status: 200, body: { ok: true } });
+    expect(state.db.rows("admin_config")[0].value).toMatchObject({ status: "completed", new_version: "1.0.1", agent_id: "agent-1" });
+    expect(await send("get-latest-build", { agent_type: "windows-render" })).toMatchObject({ status: 200, body: { ok: true, latest_version: "0.0.0" } });
+  });
+});

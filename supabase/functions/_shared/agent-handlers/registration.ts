@@ -2,6 +2,7 @@
  * Pairing a new agent with the one-time code an administrator made, and
  * refreshing the row of an agent that is paired already.
  */
+import type { AgentType, PairReply, RegisterReply } from "../agent-contract.ts";
 import { sha256Hex, toHex } from "../crypto.ts";
 import { err, json } from "../http.ts";
 import { serviceClient } from "../service-client.ts";
@@ -55,7 +56,7 @@ export async function handleRegister(
     .eq("id", auth.agentId);
 
   if (error) return err(error.message, 500);
-  return json({ ok: true, agent_id: auth.agentId });
+  return json<RegisterReply>({ ok: true, agent_id: auth.agentId });
 }
 
 // ── Route: pair (unified pairing code flow for bridge + windows) ────
@@ -186,10 +187,10 @@ export async function handlePair(body: Record<string, unknown>) {
     .eq("id", pairing.id);
   if (linkErr) console.error("[pair] could not link the code to its agent:", linkErr.code);
 
-  return json({
+  return json<PairReply>({
     ok: true,
     agent_id: agentData.id,
     agent_key: rawKey,
-    agent_type: pairing.agent_type,
+    agent_type: pairing.agent_type as AgentType,
   });
 }

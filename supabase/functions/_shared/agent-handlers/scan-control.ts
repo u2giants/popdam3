@@ -1,6 +1,7 @@
 /**
  * The file-server scan: its progress, and the folder checks an administrator asks for.
  */
+import type { OkReply, ReportDirBrowseReply, ScanProgressReply } from "../agent-contract.ts";
 import { changeAgentRecord } from "../agent-metadata.ts";
 import { answer, finish, heldBy, progress, wakeForNext } from "../agent-requests.ts";
 import { okOrThrow, rowOrThrow } from "../db-result.ts";
@@ -8,7 +9,7 @@ import { err, json } from "../http.ts";
 import { appendScanHistory, buildScanHistoryEntry, SCAN_HISTORY_KEY, TERMINAL_SCAN_STATUSES } from "../scan-history.ts";
 import { serviceClient } from "../service-client.ts";
 import type { Json } from "../typed-client.ts";
-import { optionalString, requireString } from "../validators.ts";
+import { objectList, optionalObject, optionalString, requireString, stringList } from "../validators.ts";
 import { readRequest } from "./stored-config.ts";
 
 /** As often as the fastest screen that polls the scan (Scan Diagnostics). */
@@ -28,10 +29,10 @@ export function savedWithin(savedAt: unknown, ms: number): boolean {
 export async function handleScanProgress(body: Record<string, unknown>, agentId: string) {
   const sessionId = requireString(body, "session_id");
   const status = requireString(body, "status");
-  const counters = body.counters as Record<string, unknown> | undefined;
+  const counters = optionalObject(body, "counters");
   const currentPath = optionalString(body, "current_path");
   const reportedError = optionalString(body, "error");
-  const skippedDirs = Array.isArray(body.skipped_dirs) ? body.skipped_dirs as string[] : undefined;
+  const skippedDirs = stringList(body, "skipped_dirs", Infinity);
 
   const db = serviceClient();
 
@@ -45,14 +46,14 @@ export async function handleScanProgress(body: Record<string, unknown>, agentId:
   // the final "completed/failed" call due to HTTP pipelining races.
   const TERMINAL_STATUSES = TERMINAL_SCAN_STATUSES;
   if (status === "running" && TERMINAL_STATUSES.has(prev.status as string)) {
-    return json({ ok: true, skipped: "terminal_status_already_set" });
+    return json<ScanProgressReply>({ ok: true, skipped: "terminal_status_already_set" });
   }
 
   // The bridge reports every 2 to 3 seconds. A scan already shown as running is saved
   // again only when the saved report is due (shared-db#8159). A change of scan or of
   // status, and any error, is saved at once.
   if (status === "running" && prev.status === "running" && !reportedError && savedWithin(prev.updated_at, SCAN_PROGRESS_SAVE_MS)) {
-    return json({ ok: true, skipped: "saved_recently" });
+    return json<ScanProgressReply>({ ok: true, skipped: "saved_recently" });
   }
 
   const progressValue: Record<string, unknown> = {
@@ -68,7 +69,7 @@ export async function handleScanProgress(body: Record<string, unknown>, agentId:
   const startedAt = typeof prev.started_at === "string" ? prev.started_at : progressValue.updated_at as string;
   progressValue.started_at = startedAt;
   // Include skipped_dirs if present in this update, else keep those of an earlier one
-  if (skippedDirs && skippedDirs.length > 0) progressValue.skipped_dirs = skippedDirs;
+  if (skippedDirs.length > 0) progressValue.skipped_dirs = skippedDirs;
   else if (Array.isArray(prev.skipped_dirs)) progressValue.skipped_dirs = prev.skipped_dirs;
 
   const row = { key: "SCAN_PROGRESS", value: progressValue as NonNullable<Json>, updated_at: new Date().toISOString() };
@@ -124,7 +125,7 @@ export async function handleScanProgress(body: Record<string, unknown>, agentId:
     if (cleared instanceof Response) return cleared;
   }
 
-  return json({ ok: true });
+  return json<ScanProgressReply>({ ok: true });
 }
 
 function synthesizeScanFailure(counters: Record<string, unknown> | undefined, currentPath?: string): string {
@@ -160,12 +161,12 @@ function synthesizeScanFailure(counters: Record<string, unknown> | undefined, cu
 
 export async function handleReportPathTest(body: Record<string, unknown>, agentId: string) {
   const requestId = requireString(body, "request_id");
-  const results = body.results as Record<string, unknown>;
+  const results = optionalObject(body, "results");
   if (!results) return err("Missing 'results' object");
 
   const db = serviceClient();
   if (await answer(db, agentId, requestId, results)) await wakeForNext(db, "PATH_TEST");
-  return json({ ok: true });
+  return json<OkReply>({ ok: true });
 }
 
 // ── Route: report-dir-browse ─────────────────────────────────────────
@@ -174,13 +175,13 @@ export async function handleReportDirBrowse(body: Record<string, unknown>, agent
   const requestId = requireString(body, "request_id");
   const path = optionalString(body, "path") ?? "";
   const error = optionalString(body, "error");
-  const entries = body.entries;
-  if (!Array.isArray(entries)) return err("Missing 'entries' array");
+  if (!body.entries) return err("Missing 'entries' array");
+  const entries = objectList(body, "entries", Infinity);
 
   const db = serviceClient();
   const stored = await answer(db, agentId, requestId, { path, entries, ...(error ? { error } : {}) });
   if (stored) await wakeForNext(db, "DIR_BROWSE");
-  return json({ ok: true, stored });
+  return json<ReportDirBrowseReply>({ ok: true, stored });
 }
 
 // ── Route: clear-checkpoint ─────────────────────────────────────────
@@ -188,5 +189,5 @@ export async function handleReportDirBrowse(body: Record<string, unknown>, agent
 export async function handleClearCheckpoint() {
   const db = serviceClient();
   okOrThrow(await db.from("admin_config").delete().eq("key", "SCAN_CHECKPOINT"), "SCAN_CHECKPOINT");
-  return json({ ok: true });
+  return json<OkReply>({ ok: true });
 }
