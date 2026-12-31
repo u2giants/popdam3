@@ -3191,6 +3191,13 @@ export type Database = {
         }
         Returns: Json
       }
+      pm_add_project_skus: {
+        Args: { p_item_ids: string[]; p_project_product_id: string }
+        Returns: {
+          plm_item_id: string
+          product_id: string
+        }[]
+      }
       pm_begin_activity_triage: {
         Args: {
           p_comment_id: string
@@ -3301,6 +3308,51 @@ export type Database = {
       pm_list_active_jev_triage: {
         Args: Record<PropertyKey, never>
         Returns: Json
+      }
+      pm_list_board_columns: {
+        Args: { p_list_id: string }
+        Returns: {
+          column_key: string
+          name: string
+          sort_position: number
+        }[]
+      }
+      pm_list_board_page: {
+        Args: {
+          p_after_id?: string
+          p_after_updated_at?: string
+          p_limit?: number
+          p_list_id: string
+          p_search?: string
+        }
+        Returns: {
+          active_sku_count: number
+          can_undo: boolean
+          code: string
+          column_key: string
+          company_name: string
+          cover_url: string
+          flow_list_id: string
+          item_number: string
+          licensor_name: string
+          name: string
+          plm_item_id: string
+          product_id: string
+          project_name: string
+          project_product_id: string
+          property_name: string
+          step_name: string
+          updated_at: string
+        }[]
+      }
+      pm_list_boards: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          board_kind: string
+          list_id: string
+          name: string
+          sort_order: number
+        }[]
       }
       pm_list_reviewed_jev_triage: {
         Args: Record<PropertyKey, never>
@@ -3573,6 +3625,16 @@ export type Database = {
           title: string
         }[]
       }
+      pm_set_list_stage: {
+        Args: { p_column_key: string; p_list_id: string; p_product_id: string }
+        Returns: {
+          column_key: string
+          list_id: string
+          product_id: string
+          step_name: string
+          updated_at: string
+        }[]
+      }
       pm_set_product_stage: {
         Args: { p_product_id: string; p_target_stage_id: string }
         Returns: {
@@ -3582,6 +3644,10 @@ export type Database = {
           stage: string
           updated_at: string
         }[]
+      }
+      pm_set_sku_state: {
+        Args: { p_product_id: string; p_reason?: string; p_state: string }
+        Returns: undefined
       }
       pm_update_dependency_status: {
         Args: { p_activity_id: string; p_status: string }
@@ -14165,6 +14231,16 @@ export type Database = {
       update_dam_order_tracking: {
         Args: { p_order_id: string; p_patch: Json }
         Returns: string
+      }
+      update_popsg_tag_run: {
+        Args: {
+          p_expected_revision: number
+          p_expected_run_id: string
+          p_only_if_status: string
+          p_op_key: string
+          p_op_state: Json
+        }
+        Returns: Json
       }
       upsert_dam_order_customer_settings: {
         Args: { p_customer: string; p_suffix: string }
