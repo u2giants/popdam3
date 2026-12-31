@@ -170,27 +170,68 @@ async function processSinglePdf(
 
   const buffer = await readFile(fullPath);
 
-  let rawText = "";
+  let text = "";
   let numPages: number | null = null;
   let mupdfDoc: ReturnType<typeof mupdf.Document.openDocument> | null = null;
 
-  // ── Step 1: mupdf text extraction ───────────────────────────────────
-  await reportProgress(index, total, asset.filename, "mupdf", fileResults);
+  let pngBuffer: Buffer | null = null;
   try {
-    mupdfDoc = mupdf.Document.openDocument(buffer, "application/pdf");
-    numPages = mupdfDoc.countPages();
-    const parts: string[] = [];
-    for (let p = 0; p < numPages; p++) {
-      parts.push(mupdfDoc.loadPage(p).toStructuredText("preserve-whitespace").asText());
+    // ── Step 1: mupdf text extraction ───────────────────────────────────
+    await reportProgress(index, total, asset.filename, "mupdf", fileResults);
+    try {
+      mupdfDoc = mupdf.Document.openDocument(buffer, "application/pdf");
+      numPages = mupdfDoc.countPages();
+      const parts: string[] = [];
+      for (let p = 0; p < numPages; p++) {
+        const page = mupdfDoc.loadPage(p);
+        try {
+          const structuredText = page.toStructuredText("preserve-whitespace");
+          try {
+            parts.push(structuredText.asText());
+          } finally {
+            structuredText.destroy?.();
+          }
+        } finally {
+          page.destroy?.();
+        }
+      }
+      text = parts.join("\n").trim();
+    } catch (mupdfErr) {
+      logger.warn("PDF text sample: mupdf text extraction failed", {
+        filename: asset.filename, error: (mupdfErr as Error).message,
+      });
     }
-    rawText = parts.join("\n");
-  } catch (mupdfErr) {
-    logger.warn("PDF text sample: mupdf text extraction failed", {
-      filename: asset.filename, error: (mupdfErr as Error).message,
-    });
+
+    if (text.length < 100) {
+      // ── Step 2: render page 0 to PNG ────────────────────────────────────
+      await reportProgress(index, total, asset.filename, "rendering", fileResults);
+      try {
+        if (!mupdfDoc) {
+          mupdfDoc = mupdf.Document.openDocument(buffer, "application/pdf");
+          numPages = mupdfDoc.countPages();
+        }
+        const page = mupdfDoc.loadPage(0);
+        try {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const pixmap = page.toPixmap([2, 0, 0, 2, 0, 0] as any, (mupdf as any).ColorSpace.DeviceRGB, false);
+          try {
+            pngBuffer = Buffer.from(pixmap.asPNG() as Uint8Array);
+          } finally {
+            pixmap.destroy?.();
+          }
+        } finally {
+          page.destroy?.();
+        }
+      } catch (renderErr) {
+        logger.warn("PDF text sample: mupdf page render failed", {
+          filename: asset.filename, error: (renderErr as Error).message,
+        });
+      }
+    }
+  } finally {
+    mupdfDoc?.destroy?.();
   }
 
-  const text = rawText.trim();
   const charCount = text.length;
 
   if (charCount >= 100) {
@@ -207,19 +248,8 @@ async function processSinglePdf(
     };
   }
 
-  // ── Step 2: render page 0 to PNG ────────────────────────────────────
-  await reportProgress(index, total, asset.filename, "rendering", fileResults);
-  let pngBuffer: Buffer | null = null;
   let thumbnailUrl: string | undefined;
-  try {
-    if (!mupdfDoc) {
-      mupdfDoc = mupdf.Document.openDocument(buffer, "application/pdf");
-      numPages = mupdfDoc.countPages();
-    }
-    const page = mupdfDoc.loadPage(0);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const pixmap = page.toPixmap([2, 0, 0, 2, 0, 0] as any, (mupdf as any).ColorSpace.DeviceRGB, false);
-    pngBuffer = Buffer.from(pixmap.asPNG() as Uint8Array);
+  if (pngBuffer) {
     // Upload thumbnail so the UI can show a preview (best-effort, non-fatal)
     try {
       thumbnailUrl = await uploadPdfPage(asset.id, 0, pngBuffer);
@@ -228,10 +258,6 @@ async function processSinglePdf(
         filename: asset.filename, error: (uploadErr as Error).message,
       });
     }
-  } catch (renderErr) {
-    logger.warn("PDF text sample: mupdf page render failed", {
-      filename: asset.filename, error: (renderErr as Error).message,
-    });
   }
 
   // ── Step 3: OCR via Indra (tesseract.js only where Indra is not installed) ────────────────────────────────────

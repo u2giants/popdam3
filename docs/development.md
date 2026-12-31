@@ -163,6 +163,12 @@ npm run dev          # tsx watch
 npm run build
 ```
 
+The bridge backfill, both samplers and both Illustrator compatibility probes release the MuPDF documents, pages, structured text, pixmaps and devices they open. Copy PNG bytes before release and keep the sampler document alive through the drawing fallback.
+
+Evidence: apps/windows-agent/src/pdf-resources.vitest.ts
+
+<!-- kb-decision {"id":"popdam3.agent-pdf-memory-release-pdf-memory-release-in-the-agents","kind":"incident","scope":"agent-pdf-memory-release","authority":"application","date":"2026-12-28","status":"settled","source":"docs/development.md#individual-apps","terms":["PDF memory release","MuPDF cleanup","agent PDF sampler"],"bindings":[],"includes":["The bridge backfill, both samplers and both Illustrator compatibility probes release the MuPDF documents, pages, structured text, pixmaps and devices they open. Copy PNG bytes before release and keep the sampler document alive through the drawing fallback."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ## Git Workflow
 
 Make application changes on a feature branch and open a pull request to `main`.

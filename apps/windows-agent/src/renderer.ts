@@ -308,24 +308,42 @@ async function isAiWithoutPdfCompat(filePath: string): Promise<boolean> {
     const fileBuffer = await readFileWithinLimit(withLongPathPrefix(filePath), 16 * 1024 * 1024);
     if (!fileBuffer) return false;
     const doc = mupdf.Document.openDocument(fileBuffer, "application/pdf");
-    if (doc.countPages() === 0) return false;
-    const page = doc.loadPage(0);
-    const text: string = page.toStructuredText("preserve-whitespace").asText();
-    if (!text.includes("saved without PDF Content")) return false;
+    try {
+      if (doc.countPages() === 0) return false;
+      const page = doc.loadPage(0);
+      try {
+        let text: string;
+        const structuredText = page.toStructuredText("preserve-whitespace");
+        try {
+          text = structuredText.asText();
+        } finally {
+          structuredText.destroy?.();
+        }
+        if (!text.includes("saved without PDF Content")) return false;
 
-    // Marker present — probe draw ops to tell a text-only placeholder apart from
-    // real artwork that merely carries the CompatibilityAlert text.
-    let imageOps = 0;
-    let pathOps = 0;
-    const probe = new mupdf.Device({
-      fillImage() { imageOps++; },
-      fillImageMask() { imageOps++; },
-      fillShade() { imageOps++; },
-      fillPath() { pathOps++; },
-      strokePath() { pathOps++; },
-    });
-    page.run(probe, mupdf.Matrix.identity);
-    return imageOps === 0 && pathOps <= 3;
+        // Marker present — probe draw ops to tell a text-only placeholder apart from
+        // real artwork that merely carries the CompatibilityAlert text.
+        let imageOps = 0;
+        let pathOps = 0;
+        const probe = new mupdf.Device({
+          fillImage() { imageOps++; },
+          fillImageMask() { imageOps++; },
+          fillShade() { imageOps++; },
+          fillPath() { pathOps++; },
+          strokePath() { pathOps++; },
+        });
+        try {
+          page.run(probe, mupdf.Matrix.identity);
+        } finally {
+          probe.destroy?.();
+        }
+        return imageOps === 0 && pathOps <= 3;
+      } finally {
+        page.destroy?.();
+      }
+    } finally {
+      doc.destroy?.();
+    }
   } catch {
     return false;
   }

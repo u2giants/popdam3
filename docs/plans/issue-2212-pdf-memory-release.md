@@ -21,8 +21,8 @@ A fresh session starts at the first open row.
 
 | # | Step | State | Who | Evidence |
 |---|------|-------|-----|----------|
-| 1 | Record what is released, in tests | ⬜ open | helper-ok | none yet |
-| 2 | Release in all five places | ⬜ open | lead-only | none yet |
+| 1 | Record what is released, in tests | ✅ verified | helper-ok | Against `274df63c8`, 23 cases across all five sites opened 87 objects and released zero. Six cases opened nothing. |
+| 2 | Release in all five places | ✅ verified locally | lead-only | All 29 cases pass. They release all 87 objects with zero uses after release. The draft leaves the bridge version bump for release after #2204. |
 | 3 | Measure once | ⬜ open | lead-only | none yet |
 
 - [ ] live proof

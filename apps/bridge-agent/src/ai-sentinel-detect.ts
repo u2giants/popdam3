@@ -82,35 +82,53 @@ export async function inspectAiPage(filePath: string): Promise<AiPageInfo> {
     return { isSentinel: false, oldFormat: false, pageCount: 0, pageText: "" };
   }
   const doc = mupdf.Document.openDocument(fileBuffer, "application/pdf");
-  const pageCount = doc.countPages();
-  if (pageCount === 0) {
-    return { isSentinel: false, oldFormat: false, pageCount: 0, pageText: "" };
+  try {
+    const pageCount = doc.countPages();
+    if (pageCount === 0) {
+      return { isSentinel: false, oldFormat: false, pageCount: 0, pageText: "" };
+    }
+
+    const page = doc.loadPage(0);
+    try {
+      let pageText: string;
+      const structuredText = page.toStructuredText("preserve-whitespace");
+      try {
+        pageText = structuredText.asText();
+      } finally {
+        structuredText.destroy?.();
+      }
+
+      // No marker → definitely real content.
+      if (!pageText.includes(AI_SENTINEL_MARKER)) {
+        return { isSentinel: false, oldFormat: false, pageCount, pageText };
+      }
+
+      // Marker present — distinguish a true placeholder (text only) from real
+      // artwork that merely embeds the CompatibilityAlert text. Probe draw ops:
+      // any image/gradient, or more than a couple of vector ops, means real art.
+      let imageOps = 0;
+      let pathOps = 0;
+      const probe = new mupdf.Device({
+        fillImage() { imageOps++; },
+        fillImageMask() { imageOps++; },
+        fillShade() { imageOps++; },
+        fillPath() { pathOps++; },
+        strokePath() { pathOps++; },
+      });
+      try {
+        page.run(probe, mupdf.Matrix.identity);
+      } finally {
+        probe.destroy?.();
+      }
+
+      const isSentinel = imageOps === 0 && pathOps <= MAX_SENTINEL_PAINT_OPS;
+      return { isSentinel, oldFormat: false, pageCount, pageText };
+    } finally {
+      page.destroy?.();
+    }
+  } finally {
+    doc.destroy?.();
   }
-
-  const page = doc.loadPage(0);
-  const pageText = page.toStructuredText("preserve-whitespace").asText();
-
-  // No marker → definitely real content.
-  if (!pageText.includes(AI_SENTINEL_MARKER)) {
-    return { isSentinel: false, oldFormat: false, pageCount, pageText };
-  }
-
-  // Marker present — distinguish a true placeholder (text only) from real
-  // artwork that merely embeds the CompatibilityAlert text. Probe draw ops:
-  // any image/gradient, or more than a couple of vector ops, means real art.
-  let imageOps = 0;
-  let pathOps = 0;
-  const probe = new mupdf.Device({
-    fillImage() { imageOps++; },
-    fillImageMask() { imageOps++; },
-    fillShade() { imageOps++; },
-    fillPath() { pathOps++; },
-    strokePath() { pathOps++; },
-  });
-  page.run(probe, mupdf.Matrix.identity);
-
-  const isSentinel = imageOps === 0 && pathOps <= MAX_SENTINEL_PAINT_OPS;
-  return { isSentinel, oldFormat: false, pageCount, pageText };
 }
 
 /** Convenience wrapper: true if the .ai file is a placeholder sentinel. */
