@@ -1,6 +1,7 @@
 /**
  * Agent updates: the newest build, and what an agent reports about installing it.
  */
+import type { GetLatestBuildReply, OkReply } from "../agent-contract.ts";
 import { finish, heldBy } from "../agent-requests.ts";
 import { err, json } from "../http.ts";
 import { serviceClient } from "../service-client.ts";
@@ -90,7 +91,7 @@ export async function handleReportUpdateStatus(
   // The first report ends the request; an update reports more while it runs.
   const request = agentType === "bridge" ? await heldBy(db, { id: agentId }, "AGENT_UPDATE") : null;
   if (request) await finish(db, request, { id: agentId }, { result: fields });
-  return json({ ok: true });
+  return json<OkReply>({ ok: true });
 }
 
 // ── Route: get-latest-build (for self-update) ───────────────────────
@@ -104,11 +105,11 @@ export async function handleGetLatestBuild(
 
   const configKey = agentType === "bridge" ? "BRIDGE_LATEST_BUILD" : "WINDOWS_LATEST_BUILD";
 
-  const val = await readRequest(db, configKey);
+  const val = await readRequest(db, configKey) as Partial<Record<string, string>> | null;
 
   if (!val) {
     const repoBase = "https://github.com/u2giants/popdam3/releases";
-    return json({
+    return json<GetLatestBuildReply>({
       ok: true,
       latest_version: "0.0.0",
       download_url: agentType === "bridge"
@@ -120,7 +121,7 @@ export async function handleGetLatestBuild(
     });
   }
 
-  return json({
+  return json<GetLatestBuildReply>({
     ok: true,
     latest_version: val.version || "0.0.0",
     download_url: val.download_url || "",

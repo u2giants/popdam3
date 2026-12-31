@@ -1,13 +1,14 @@
 /**
  * The queue of product previews the Windows agent draws.
  */
+import type { ClaimRenderReply, CompleteRenderReply, QueueRenderReply, RenderJob } from "../agent-contract.ts";
 import { persistDamRenderCompletion } from "../dam-render-completion.ts";
 import { okOrThrow, rowOrThrow } from "../db-result.ts";
 import { knownDimensions, needsHiresRender, versionedPictureUrl } from "../hires-backfill.ts";
 import { err, json } from "../http.ts";
 import { isExcludedRelativePath, isJunkPrefix } from "../path-filters.ts";
 import { serviceClient } from "../service-client.ts";
-import { optionalNumber, optionalString, requireString } from "../validators.ts";
+import { optionalCount, optionalNumber, optionalString, requireString } from "../validators.ts";
 import { quotesFailedCompletion } from "./render-reports.ts";
 
 const MAX_CLAIM_BATCH = 5;
@@ -39,11 +40,11 @@ export async function handleQueueRender(body: Record<string, unknown>) {
   if (asset) {
     // Check full relative_path against centralized filter
     if (isExcludedRelativePath(asset.relative_path)) {
-      return json({ ok: true, job_id: null, skipped: true, reason: "excluded path" });
+      return json<QueueRenderReply>({ ok: true, job_id: null, skipped: true, reason: "excluded path" });
     }
     // Also catch junk filenames (resource forks, temp files)
     if (isJunkPrefix(asset.filename)) {
-      return json({ ok: true, job_id: null, skipped: true, reason: "junk file" });
+      return json<QueueRenderReply>({ ok: true, job_id: null, skipped: true, reason: "junk file" });
     }
     // Skip re-queuing if the asset already has a working thumbnail and needs no other render.
     // The Synology NAS periodically touches file mtimes (indexer/media service),
@@ -52,7 +53,7 @@ export async function handleQueueRender(body: Record<string, unknown>) {
     // job already produced a valid thumbnail. This guard stops that loop. It must use
     // the change check's own rule, or files picked there are refused here forever (#2197).
     if (asset.thumbnail_url && !needsHiresRender(asset)) {
-      return json({ ok: true, job_id: null, skipped: true, reason: "already_has_thumbnail" });
+      return json<QueueRenderReply>({ ok: true, job_id: null, skipped: true, reason: "already_has_thumbnail" });
     }
   }
 
@@ -69,7 +70,7 @@ export async function handleQueueRender(body: Record<string, unknown>) {
   );
 
   if (existing) {
-    return json({ ok: true, job_id: existing.id, already_queued: true });
+    return json<QueueRenderReply>({ ok: true, job_id: existing.id, already_queued: true });
   }
 
   const { data, error } = await db
@@ -79,7 +80,7 @@ export async function handleQueueRender(body: Record<string, unknown>) {
     .single();
 
   if (error) return err(error.message, 500);
-  return json({ ok: true, job_id: data.id });
+  return json<QueueRenderReply>({ ok: true, job_id: data.id });
 }
 
 // ── Route: claim-render ─────────────────────────────────────────────
@@ -131,7 +132,7 @@ async function failExhaustedRenderJobs(db: ReturnType<typeof serviceClient>, now
 }
 
 export async function handleClaimRender(body: Record<string, unknown>, agentId: string) {
-  const batchSize = Math.min((body.batch_size as number) || 1, MAX_CLAIM_BATCH);
+  const batchSize = Math.min(optionalCount(body, "batch_size") || 1, MAX_CLAIM_BATCH);
   const db = serviceClient();
 
   await failExhaustedRenderJobs(db, new Date().toISOString());
@@ -149,7 +150,7 @@ export async function handleClaimRender(body: Record<string, unknown>, agentId: 
   );
 
   if (!claimedJobs || claimedJobs.length === 0) {
-    return json({ ok: true, job: null, jobs: [] });
+    return json<ClaimRenderReply>({ ok: true, job: null, jobs: [] });
   }
 
   // Fetch asset details for all claimed jobs. A failure leaves them claimed until the
@@ -163,10 +164,10 @@ export async function handleClaimRender(body: Record<string, unknown>, agentId: 
     "the claimed files",
   );
 
-  const assetMap = new Map((assets || []).map((a: Record<string, unknown>) => [a.id, a]));
+  const assetMap = new Map((assets || []).map((a) => [a.id, a]));
 
-  const jobResults = claimedJobs.map((j: Record<string, unknown>) => {
-    const asset = assetMap.get(j.asset_id) as Record<string, unknown> | undefined;
+  const jobResults = claimedJobs.map((j): RenderJob => {
+    const asset = assetMap.get(j.asset_id);
     return {
       job_id: j.id,
       asset_id: j.asset_id,
@@ -181,7 +182,7 @@ export async function handleClaimRender(body: Record<string, unknown>, agentId: 
   });
 
   // Backward compat: single job in `job` field
-  return json({
+  return json<ClaimRenderReply>({
     ok: true,
     job: jobResults[0] || null,
     jobs: jobResults,
@@ -207,7 +208,7 @@ export async function handleCompleteRender(body: Record<string, unknown>) {
   const thumbnailUrl = optionalString(body, "thumbnail_url");
   const errorMsg = optionalString(body, "error");
 
-  if (quotesFailedCompletion(success, errorMsg)) return json({ ok: true, noop: true, reason: "will be claimed again" });
+  if (quotesFailedCompletion(success, errorMsg)) return json<CompleteRenderReply>({ ok: true, noop: true, reason: "will be claimed again" });
 
   const db = serviceClient();
 
@@ -265,7 +266,7 @@ export async function handleCompleteRender(body: Record<string, unknown>) {
         .eq("id", jobId).eq("status", "completed").eq("completed_at", completedAt),
   }, { success, thumbnailUrl, errorMsg, now: new Date().toISOString() });
   if (!completion.ok) return err(completion.error, 500);
-  if (completion.noop) return json({ ok: true, noop: true, reason: "job not in flight" });
+  if (completion.noop) return json<CompleteRenderReply>({ ok: true, noop: true, reason: "job not in flight" });
 
   if (superseded) {
     const { error } = await db.from("render_queue").insert({ asset_id: job.asset_id, status: "pending" });
@@ -307,5 +308,5 @@ export async function handleCompleteRender(body: Record<string, unknown>) {
     }
   }
 
-  return json({ ok: true });
+  return json<CompleteRenderReply>({ ok: true });
 }

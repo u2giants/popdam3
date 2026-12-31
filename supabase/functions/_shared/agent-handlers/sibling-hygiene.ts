@@ -1,12 +1,13 @@
 /**
  * Two scans of the bridge agent: images next to a file, and file hygiene.
  */
+import type { ClaimSiblingScanReply, OkReply, ReportHygieneFindingsReply } from "../agent-contract.ts";
 import { claimFor, finish, heldBy, progress } from "../agent-requests.ts";
 import { err, json } from "../http.ts";
 import { isExcludedRelativePath } from "../path-filters.ts";
 import { serviceClient } from "../service-client.ts";
 import type { Json } from "../typed-client.ts";
-import { optionalString, requireString } from "../validators.ts";
+import { objectList, optionalObject, optionalString, requireExactString, requireString } from "../validators.ts";
 
 const HYGIENE_CHUNK_SIZE = 100;
 
@@ -14,9 +15,9 @@ const HYGIENE_CHUNK_SIZE = 100;
 
 export async function handleClaimSiblingScan(agentId: string) {
   const [request] = await claimFor(serviceClient(), { id: agentId }, ["SIBLING_SCAN"]);
-  if (!request) return json({ ok: true, request: null });
-  const { folder_path, extensions } = request.payload;
-  return json({ ok: true, request: { request_id: request.id, folder_path, extensions } });
+  if (!request) return json<ClaimSiblingScanReply>({ ok: true, request: null });
+  const { folder_path, extensions } = request.payload as { folder_path: string; extensions: string[] };
+  return json<ClaimSiblingScanReply>({ ok: true, request: { request_id: request.id, folder_path, extensions } });
 }
 
 // ── Route: complete-sibling-scan ────────────────────────────────────
@@ -25,24 +26,30 @@ export async function handleClaimSiblingScan(agentId: string) {
 export async function handleCompleteSiblingScan(body: Record<string, unknown>, agentId: string) {
   const id = requireString(body, "request_id");
   const outcome = requireString(body, "status") === "completed"
-    ? { result: { images: body.images ?? [] } }
+    ? { result: { images: objectList(body, "images", Infinity) } }
     : { error: optionalString(body, "error_message") ?? "Scan failed" };
   const { state } = await finish(serviceClient(), { id }, { id: agentId }, outcome);
-  return state === "refused" ? err("Request not found", 404) : json({ ok: true });
+  return state === "refused" ? err("Request not found", 404) : json<OkReply>({ ok: true });
 }
 
 // ── Route: report-hygiene-findings ──────────────────────────────────
 
 export async function handleReportHygieneFindings(body: Record<string, unknown>, agentId: string) {
-  const findings = body.findings as Array<Record<string, unknown>>;
+  if (!Array.isArray(body.findings)) return err("findings must be an array");
+  const findings = objectList(body, "findings", Infinity).map((f) => ({
+    asset_id: optionalString(f, "asset_id"),
+    relative_path: requireExactString(f, "relative_path"),
+    filename: requireExactString(f, "filename"),
+    check_type: requireString(f, "check_type"),
+    severity: optionalString(f, "severity") ?? "warning",
+    details: (optionalObject(f, "details") ?? {}) as NonNullable<Json>,
+    found_by_agent: optionalString(f, "found_by_agent"),
+  }));
   const sessionId = optionalString(body, "session_id");
   const done = body.done === true;
   const scanError = optionalString(body, "error");
 
-  // Accept progress counters from agent
-  const progressCounters = body.progress as Record<string, unknown> | undefined;
-
-  if (!Array.isArray(findings)) return err("findings must be an array");
+  const progressCounters = optionalObject(body, "progress");
 
   const db = serviceClient();
 
@@ -52,18 +59,8 @@ export async function handleReportHygieneFindings(body: Record<string, unknown>,
   for (let i = 0; i < findings.length; i += CHUNK) {
     const chunk = findings.slice(i, i + CHUNK);
     const rows = chunk
-      .filter((f) => !isExcludedRelativePath(f.relative_path as string))
-      .map((f) => ({
-        asset_id: (f.asset_id as string) || null,
-        relative_path: f.relative_path as string,
-        filename: f.filename as string,
-        check_type: f.check_type as string,
-        severity: (f.severity as string) || "warning",
-        status: "open",
-        details: (f.details || {}) as NonNullable<Json>,
-        scan_session_id: sessionId,
-        found_by_agent: (f.found_by_agent as string) || null,
-      }));
+      .filter((f) => !isExcludedRelativePath(f.relative_path))
+      .map((f) => ({ ...f, status: "open", scan_session_id: sessionId }));
 
     if (rows.length === 0) continue;
 
@@ -119,5 +116,5 @@ export async function handleReportHygieneFindings(body: Record<string, unknown>,
     }
   }
 
-  return json({ ok: true, inserted, cancelled: !request });
+  return json<ReportHygieneFindingsReply>({ ok: true, inserted, cancelled: !request });
 }

@@ -427,8 +427,8 @@ export interface ScanProgressRequest {
   skipped_dirs?: string[];
 }
 export interface ScanProgressReply extends OkReply {
-  /** The scan had already ended, so a late "running" was dropped. */
-  skipped?: "terminal_status_already_set";
+  /** Not saved: the scan had already ended, or its last "running" was saved seconds ago. */
+  skipped?: "terminal_status_already_set" | "saved_recently";
 }
 
 export interface LoadAiIgnoreListReply extends OkReply {

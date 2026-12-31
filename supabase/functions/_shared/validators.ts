@@ -93,14 +93,23 @@ function checkedList(obj: Record<string, unknown>, key: string, of: string, limi
   return v;
 }
 
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** An object, or undefined when it is missing. */
+export function optionalObject(obj: Record<string, unknown>, key: string): Record<string, unknown> | undefined {
+  const v = obj[key] ?? undefined;
+  if (v !== undefined && !isObject(v)) throw new Error(`Field ${key} must be an object`);
+  return v;
+}
+
 /** A list of objects. Missing counts as empty. */
 export function objectList(obj: Record<string, unknown>, key: string, limit = LIST_LIMIT): Record<string, unknown>[] {
-  return checkedList(obj, key, "objects", limit, (item) => typeof item === "object" && item !== null && !Array.isArray(item)) as Record<string, unknown>[];
+  return checkedList(obj, key, "objects", limit, isObject) as Record<string, unknown>[];
 }
 
 /** A list of texts. Missing counts as empty. */
-export function stringList(obj: Record<string, unknown>, key: string): string[] {
-  return checkedList(obj, key, "texts", LIST_LIMIT, (item) => typeof item === "string") as string[];
+export function stringList(obj: Record<string, unknown>, key: string, limit = LIST_LIMIT): string[] {
+  return checkedList(obj, key, "texts", limit, (item) => typeof item === "string") as string[];
 }
 
 /** A date text the database can store. It is returned unchanged. */
